@@ -13,6 +13,9 @@ export class ScriptedProcess implements GroupProcess {
   readonly exited: Promise<number>;
   stdinEnded = false;
   killed = false;
+  /** ms that group members outlive the leader after kill(); kill() resolves only once they are gone. */
+  groupLingerMs = 0;
+  groupGone = false;
   private resolveExit: (code: number) => void = () => undefined;
   private hasExited = false;
   private pendingInput = '';
@@ -64,6 +67,8 @@ export class ScriptedProcess implements GroupProcess {
     this.killed = true;
     this.exit(143);
     await this.exited;
+    if (this.groupLingerMs > 0) await new Promise((resolve) => setTimeout(resolve, this.groupLingerMs));
+    this.groupGone = true;
   }
 
   private receive(text: string): void {

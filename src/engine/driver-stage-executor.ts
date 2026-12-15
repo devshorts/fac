@@ -322,7 +322,7 @@ export class StageExecutor {
       const task = record.state;
       const outcome = await new CheckTrialRunner({ shell, env }).run(candidates.value, {
         cwd: paths.absolute(task.worktree),
-        env: buildCommandEnv({ task, workflow: config.workflow, paths }),
+        env: buildCommandEnv({ task, workflow: config.workflow, paths, cliArgv: this.deps.cliArgv }),
         logPath,
         shouldStop: () => channel.control() === 'stop',
       });

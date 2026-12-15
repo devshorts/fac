@@ -1,0 +1,28 @@
+import type { InboxEvent, TaskState } from './task-state.js';
+
+/** Held by exactly one driver per task. Created atomically (open 'wx') with {pid, startedAt}. */
+export interface DriverLock {
+  release(): void;
+}
+
+/** File-backed task persistence under .factory/tasks/<id>/. Implemented by FileTaskStore. */
+export interface TaskStore {
+  /** Atomically claims the next free T-NNN by mkdir of its task folder. */
+  allocateId(): string;
+  /** First write of state.yaml for a freshly allocated id. */
+  init(state: TaskState): void;
+  /** All tasks sorted by id. Unreadable task folders are skipped. */
+  list(): TaskState[];
+  load(taskId: string): TaskState;
+  /** Validates, then writes via temp file + rename so readers never see a torn file. */
+  save(state: TaskState): void;
+  appendInbox(taskId: string, event: InboxEvent): void;
+  /** Events from line index fromLine onward. Malformed lines are skipped but still advance the cursor. */
+  readInbox(taskId: string, fromLine: number): { events: InboxEvent[]; nextCursor: number };
+  /** Returns undefined when another live process holds the lock. Steals a lock whose pid is dead. */
+  acquireLock(taskId: string): DriverLock | undefined;
+  isDriverAlive(taskId: string): boolean;
+  writeTaskFile(taskId: string, name: string, content: string): void;
+  readTaskFile(taskId: string, name: string): string | undefined;
+  taskFileMtime(taskId: string, name: string): Date | undefined;
+}

@@ -1,0 +1,128 @@
+import type { FactoryConfig, Gate, Persona, PersonaStage, Workflow } from '../config/schema.js';
+import type { FactoryPaths } from '../paths/factory-paths.js';
+import type { InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
+
+/** Outcome of executing one stage, fed to applyStageResult (engine/transitions.ts). */
+export type StageResult =
+  | { kind: 'pass'; needsHuman?: boolean }
+  | { kind: 'fail'; reason: string; failureContext: string }
+  | { kind: 'error'; reason: string }
+  | { kind: 'stopped' };
+
+/**
+ * transitions.ts: pure. Rules:
+ * error -> failed (note=reason).
+ * stopped -> paused (note "stopped by user").
+ * fail + onFail -> loops[stage]+1; if > maxLoops -> blocked, else stage=onFail, status ready,
+ *   pendingFeedback = failureContext.
+ * fail without onFail -> blocked (note=reason).
+ * pass -> gate auto: next stage (status ready) or done when last; gate human: awaiting_gate;
+ *   gate if-needed: awaiting_gate when needsHuman !== false, else like auto.
+ * Always sets updatedAt=now and clears pendingFeedback on pass.
+ */
+export type ApplyStageResult = (input: {
+  task: TaskState;
+  workflow: Workflow;
+  result: StageResult;
+  now: string;
+}) => TaskState;
+
+/** What the driver must do after an inbox event is applied. */
+export type InboxEffect =
+  | { kind: 'none' }
+  /** Resume the last session of the current stage with this text, then re-evaluate the gate. */
+  | { kind: 'revise'; text: string }
+  /** Resume the last session of the current stage with this text; state unchanged afterwards. */
+  | { kind: 'chat'; text: string };
+
+/**
+ * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).
+ * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate; else ignored.
+ * reply(stage,text): if awaiting_gate and stage matches -> status ready, effect revise; else ignored.
+ * message(text): awaiting_gate -> same as reply for the current stage; other statuses -> effect chat.
+ * pause: ready|running -> paused. stop: same as pause. resume: paused|blocked|failed -> ready, note cleared,
+ *   loops[stage] reset to 0. Ignored otherwise.
+ * Ignored events still return {task with updatedAt unchanged, effect none}.
+ */
+export type ApplyInboxEvent = (input: {
+  task: TaskState;
+  workflow: Workflow;
+  event: InboxEvent;
+  now: string;
+}) => { task: TaskState; effect: InboxEffect };
+
+/** prompt.ts: pure. Builds the persona prompt for one run. */
+export interface PromptInput {
+  persona: Persona;
+  stage: PersonaStage;
+  task: TaskState;
+  /** Absolute task folder. */
+  taskDir: string;
+  /** Absolute worktree path. */
+  worktree: string;
+  /** Read-file existence, name -> exists. */
+  readsPresent: ReadonlyMap<string, boolean>;
+  config: Pick<FactoryConfig, 'contextDocs' | 'localNotes'>;
+  /** FAC_* variables, shown to the persona as facts. */
+  env: Readonly<Record<string, string>>;
+  /** Human feedback or failure context to act on in this run. */
+  feedback?: string;
+}
+
+export interface BuiltPrompt {
+  systemPrompt: string;
+  firstMessage: string;
+}
+
+export type BuildPrompt = (input: PromptInput) => BuiltPrompt;
+
+/** signals.ts: pure. Last `VERDICT: PASS|FAIL` and `NEEDS_HUMAN: YES|NO` across all turns (case-insensitive). */
+export type ParseSignals = (turnTexts: readonly string[]) => { verdict?: 'pass' | 'fail'; needsHuman?: boolean };
+
+/** command-env.ts: pure. FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH, FAC_BASE_REF,
+ * FAC_WORKTREE, FAC_REPO_ROOT, plus FAC_VAR_<UPPER_SNAKE> for each workflow var. All paths absolute. */
+export type BuildCommandEnv = (input: { task: TaskState; workflow: Workflow; paths: FactoryPaths }) => Record<string, string>;
+
+export interface TaskView {
+  task: TaskState;
+  driverAlive: boolean;
+  /** status is running but no live driver holds the lock (crashed). */
+  stale: boolean;
+  /** Most recent run, if any. */
+  lastRun?: RunRecord;
+  /** Waiting on the human: awaiting_gate, blocked, failed, or stale. */
+  needsYou: boolean;
+  gate: Gate | undefined;
+}
+
+export interface ResumeTarget {
+  argv: string[];
+  cwd: string;
+}
+
+/** factory-app.ts: the facade the CLI, TUI and skill use. Every mutating call appends to the inbox and then
+ * ensures a driver is running. Throws FactoryError (engine/errors.ts) with a human-readable message. */
+export interface FactoryAppApi {
+  readonly paths: FactoryPaths;
+  readonly config: FactoryConfig;
+  listTasks(): TaskView[];
+  getTask(taskId: string): TaskView;
+  /** Allocates id, creates branch + worktree, writes brief.md, state ready at first stage. Starts a driver when start. */
+  newTask(input: { title: string; brief: string; start: boolean }): TaskState;
+  approve(taskId: string): void;
+  reply(taskId: string, text: string): void;
+  say(taskId: string, text: string): void;
+  pause(taskId: string): void;
+  stop(taskId: string): void;
+  resume(taskId: string): void;
+  /** Removes the worktree (branch kept). Refuses while a driver is alive. */
+  clean(taskId: string, options: { force: boolean }): void;
+  /** Spawns `fac drive <id>` detached unless a live driver holds the lock. */
+  ensureDriver(taskId: string): void;
+  /** Interactive resume for the latest run with a session id. Undefined when none. */
+  resumeTarget(taskId: string): ResumeTarget | undefined;
+  /** Human-readable line for a raw run log line of the given run. */
+  formatLogLine(run: RunRecord, raw: string): string | undefined;
+  /** Runs the driver loop in this process until the task rests. */
+  drive(taskId: string): Promise<TaskState>;
+}

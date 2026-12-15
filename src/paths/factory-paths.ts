@@ -1,0 +1,63 @@
+import path from 'node:path';
+
+/** All on-disk locations for one repo's factory. repoRoot is the MAIN checkout, never a worktree. */
+export class FactoryPaths {
+  constructor(readonly repoRoot: string) {}
+
+  get factoryDir(): string {
+    return path.join(this.repoRoot, '.factory');
+  }
+
+  get workflowFile(): string {
+    return path.join(this.factoryDir, 'factory.yaml');
+  }
+
+  get personasDir(): string {
+    return path.join(this.factoryDir, 'personas');
+  }
+
+  get contextDir(): string {
+    return path.join(this.factoryDir, 'context');
+  }
+
+  get tasksDir(): string {
+    return path.join(this.factoryDir, 'tasks');
+  }
+
+  get worktreesDir(): string {
+    return path.join(this.factoryDir, 'worktrees');
+  }
+
+  taskDir(taskId: string): string {
+    return path.join(this.tasksDir, taskId);
+  }
+
+  stateFile(taskId: string): string {
+    return path.join(this.taskDir(taskId), 'state.yaml');
+  }
+
+  inboxFile(taskId: string): string {
+    return path.join(this.taskDir(taskId), 'inbox.jsonl');
+  }
+
+  lockFile(taskId: string): string {
+    return path.join(this.taskDir(taskId), 'driver.lock');
+  }
+
+  driverLogFile(taskId: string): string {
+    return path.join(this.taskDir(taskId), 'driver.log');
+  }
+
+  runLogFile(taskId: string, runId: string): string {
+    return path.join(this.taskDir(taskId), 'runs', `${runId}.jsonl`);
+  }
+
+  /** Relative worktree path as stored in TaskState.worktree. */
+  relativeWorktree(taskId: string): string {
+    return path.join('.factory', 'worktrees', taskId);
+  }
+
+  absolute(relativeToRepo: string): string {
+    return path.join(this.repoRoot, relativeToRepo);
+  }
+}

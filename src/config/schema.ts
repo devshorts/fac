@@ -1,0 +1,123 @@
+import { z } from 'zod';
+
+const NAME = /^[a-z][a-z0-9-]*$/;
+
+export const RunnerKindSchema = z.enum(['claude', 'agy']);
+export type RunnerKind = z.infer<typeof RunnerKindSchema>;
+
+/**
+ * task-files: may read the repo and write only inside the task folder (no shell beyond read-only git).
+ * full: may edit the worktree and run commands.
+ */
+export const PermissionLevelSchema = z.enum(['task-files', 'full']);
+export type PermissionLevel = z.infer<typeof PermissionLevelSchema>;
+
+export const PersonaSchema = z.strictObject({
+  name: z.string().regex(NAME),
+  description: z.string().min(1),
+  runner: RunnerKindSchema.default('claude'),
+  model: z.string().optional(),
+  permissions: PermissionLevelSchema.default('task-files'),
+  /** Extra claude tool rules auto-approved on top of the permission level, e.g. "Bash(pnpm test:*)". */
+  allowedTools: z.array(z.string()).default([]),
+  /** Task-folder file names given to the persona as inputs. Missing files are listed as not yet written. */
+  reads: z.array(z.string()).default([]),
+  /** Task-folder file names the persona must write during the run. Checked after the run by mtime. */
+  writes: z.array(z.string()).default([]),
+  /** When set, the driver writes the persona's final turn text into this task-folder file. */
+  captureTo: z.string().optional(),
+  /** When true the persona must end with `VERDICT: PASS` or `VERDICT: FAIL`; a missing verdict counts as FAIL. */
+  verdict: z.boolean().default(false),
+  prompt: z.string().min(1),
+});
+export type Persona = z.infer<typeof PersonaSchema>;
+
+/**
+ * Gates apply AFTER a stage passes.
+ * auto: continue. human: wait for approve/reply. if-needed: wait only when the persona says `NEEDS_HUMAN: YES`
+ * (a missing signal counts as YES).
+ */
+export const GateSchema = z.enum(['auto', 'human', 'if-needed']);
+export type Gate = z.infer<typeof GateSchema>;
+
+const stageCommon = {
+  name: z.string().regex(NAME),
+  description: z.string().min(1),
+  gate: GateSchema.default('auto'),
+};
+
+const loopFields = {
+  /** Stage to jump back to when this stage fails. Must be an earlier stage. */
+  onFail: z.string().optional(),
+  /** How many times this stage may fail back to onFail before the task is blocked. */
+  maxLoops: z.number().int().positive().default(2),
+};
+
+export const PersonaStageSchema = z.strictObject({ ...stageCommon, ...loopFields, persona: z.string() });
+export type PersonaStage = z.infer<typeof PersonaStageSchema>;
+
+/** Runs `sh -c <run>` in the task worktree with the FAC_* environment (see engine/command-env.ts). */
+export const CommandStageSchema = z.strictObject({ ...stageCommon, ...loopFields, run: z.string().min(1) });
+export type CommandStage = z.infer<typeof CommandStageSchema>;
+
+/** Removes the task worktree (branch is kept). Blocks if the worktree is dirty. */
+export const CleanupStageSchema = z.strictObject({ ...stageCommon, action: z.literal('cleanup') });
+export type CleanupStage = z.infer<typeof CleanupStageSchema>;
+
+export const StageSchema = z.union([PersonaStageSchema, CommandStageSchema, CleanupStageSchema]);
+export type Stage = z.infer<typeof StageSchema>;
+
+export function isPersonaStage(stage: Stage): stage is PersonaStage {
+  return 'persona' in stage;
+}
+
+export function isCommandStage(stage: Stage): stage is CommandStage {
+  return 'run' in stage;
+}
+
+export function isCleanupStage(stage: Stage): stage is CleanupStage {
+  return 'action' in stage;
+}
+
+/** claude --permission-mode used for personas with permissions: full. */
+export const ClaudeFullModeSchema = z.enum(['auto', 'bypassPermissions']);
+export type ClaudeFullMode = z.infer<typeof ClaudeFullModeSchema>;
+
+export const WorkflowSchema = z
+  .strictObject({
+    baseBranch: z.string().default('main'),
+    branchPrefix: z.string().default('factory/'),
+    /** Shell command run once in a new worktree before the first stage, e.g. "pnpm install". */
+    setup: z.string().optional(),
+    /** Exported to commands and personas as FAC_VAR_<NAME_UPPER_SNAKE>. */
+    vars: z.record(z.string(), z.string()).default({}),
+    claudeFullMode: ClaudeFullModeSchema.default('auto'),
+    stages: z.array(StageSchema).min(1),
+  })
+  .superRefine((workflow, ctx) => {
+    const seen = new Set<string>();
+    workflow.stages.forEach((stage, index) => {
+      if (seen.has(stage.name)) {
+        ctx.addIssue({ code: 'custom', path: ['stages', index, 'name'], message: `duplicate stage "${stage.name}"` });
+      }
+      if ('onFail' in stage && stage.onFail !== undefined && !seen.has(stage.onFail)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['stages', index, 'onFail'],
+          message: `onFail "${stage.onFail}" must name an earlier stage`,
+        });
+      }
+      seen.add(stage.name);
+    });
+  });
+export type Workflow = z.infer<typeof WorkflowSchema>;
+
+/** Everything loaded from a repo's .factory folder. Produced by config/loader.ts. */
+export interface FactoryConfig {
+  workflow: Workflow;
+  personas: ReadonlyMap<string, Persona>;
+  /** context/*.md, file name -> content, sorted by name. */
+  contextDocs: ReadonlyArray<{ name: string; content: string }>;
+  /** personas/<name>.local.md, persona name -> content. */
+  localNotes: ReadonlyMap<string, string>;
+}

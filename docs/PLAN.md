@@ -1,0 +1,138 @@
+# fac v1 implementation plan
+
+Contracts are code, not prose: read `src/config/schema.ts`, `src/tasks/task-state.ts`, `src/tasks/task-store.ts`,
+`src/git/git-service.ts`, `src/process/process-launcher.ts`, `src/runners/runner.ts`, `src/engine/engine-contracts.ts`,
+`src/paths/factory-paths.ts`, `src/env/runtime-env.ts`, `src/engine/errors.ts`. Do not change those files; if a
+contract is wrong, implement against it anyway and report the problem in your final message.
+
+## What fac is
+
+A per-repo software factory. `fac init` copies default personas + workflow into `<repo>/.factory/`. A task moves
+through workflow stages; each stage is a persona run (claude or agy CLI), a shell command, or cleanup. One git
+worktree + branch per task under `.factory/worktrees/T-NNN`. A detached `fac drive T-NNN` process runs stages until
+the task rests (gate, paused, blocked, failed, done). The user watches and steers from the `fac` TUI or the
+`/factory` Claude skill. All IPC is files: the TUI/CLI append to `inbox.jsonl` and start a driver; only the driver
+mutates `state.yaml` after creation.
+
+`.factory/.gitignore` contains `worktrees/` and `tasks/`. Only factory.yaml, personas/ and context/ are committed.
+
+## Default workflow (defaults/factory.yaml)
+
+| stage | kind | gate | notes |
+|---|---|---|---|
+| intake | persona intake | auto | turns the raw item (brief.md) into a structured brief: problem, scope, acceptance criteria |
+| plan | persona planner (claude opus) | auto | writes plan.md: approach, contracts first, files to touch, test plan |
+| plan-review | persona plan-critic (agy, model gemini-4-neon-high, captureTo plan-review.md) | auto | independent critique, ranked |
+| synthesize | persona synthesizer | if-needed | merges critique into plan.md, writes questions.md; NEEDS_HUMAN: YES only when questions need the user |
+| design | persona designer | if-needed | if the change touches UI: design.md (+ optional artifact) and NEEDS_HUMAN: YES; else writes design.md "No UI changes." and NEEDS_HUMAN: NO |
+| build | persona builder (permissions full) | auto | implements plan, writes and runs tests, commits all work on the branch |
+| review | persona reviewer (verdict) | auto | onFail build, maxLoops 2; FAIL when any high or medium finding; writes review.md |
+| pr | command | auto | onFail build, maxLoops 1; refuses dirty tree or zero commits; push; create PR if none (title FAC_TASK_TITLE, body plan.md) |
+| ci | persona ci-shepherd (permissions full, verdict) | auto | `gh pr checks --watch`; fixes failures, pushes, repeats up to 3 times; PASS when green or when the repo has no checks |
+| merge | command | auto | `gh pr merge "$FAC_BRANCH" --squash` |
+| deploy | command | auto | fetch, `git checkout --detach origin/$FAC_BASE_BRANCH`, then `sh -c "$FAC_VAR_DEPLOY"` |
+| cleanup | action cleanup | auto | removes worktree |
+
+`vars.deploy` default: a command that prints "Set vars.deploy in .factory/factory.yaml" to stderr and exits 1.
+`setup` default: unset (comment shows `pnpm install`).
+Extra persona shipped but unused by default: copy-pass (agy, reviews user-facing copy, captureTo copy-review.md).
+Every persona and stage has a one-line `description` (used by help output).
+
+## Permission mapping (verified against installed CLIs)
+
+claude (`claude -p --input-format stream-json --output-format stream-json --verbose`):
+- new session: `--session-id <uuid>`; resume: `--resume <id>` (never both).
+- task-files: `--permission-mode dontAsk --allowedTools Read Glob Grep Write Edit "Bash(git diff:*)" "Bash(git log:*)"
+  "Bash(git show:*)" "Bash(git status:*)"` plus persona.allowedTools.
+- full: `--permission-mode <workflow.claudeFullMode>` (auto | bypassPermissions) plus `--allowedTools` persona.allowedTools if any.
+- `--append-system-prompt <systemPrompt>`, `--model`, `--add-dir <dir>` per addDir.
+- stdin messages: `{"type":"user","message":{"role":"user","content":"<text>"}}\n`. A `{"type":"result",...}` line
+  ends a turn (`result` field holds the final text, `is_error` boolean, `session_id`).
+- VERIFIED: a message written to stdin mid-turn (during a tool call) is folded into the SAME turn; there is not one
+  result per message. So: keep reading results until exit; after each result, if messages arrived since that
+  result, send them and wait for another result; otherwise close stdin. Process exit ends the run.
+- interactive: `['claude', '--resume', id]`.
+
+agy (`~/.local/bin/agy`; resolve via PATH first, fallback `$HOME/.local/bin/agy`):
+- One process per turn (no stdin streaming): `agy -p <text> --output-format stream-json --model <m>
+  --disable-slash-commands --print-timeout 0s`; follow-up turns add `--conversation <id>`.
+- task-files: `--mode accept-edits --sandbox`; full: `--mode auto --dangerously-skip-permissions`.
+- `--add-dir <dir>` per addDir. No system prompt flag: prepend systemPrompt to the first message.
+- Events (NDJSON): `{"event":"init","conversation_id":"..."}`, then
+  `{"event":"step_update","step_update":{"step_index":N,"state":"ACTIVE|DONE","step_type":"agent_response|tool|user_input","text_delta":"...","tool_name":"..."}}`.
+  Turn text = concatenated text_delta of the highest step_index whose step_type is agent_response.
+- Messages that arrive during a turn are sent as the next turn after the process exits (loop until none pending,
+  honoring control()). pause -> stop after current turn; stop -> kill.
+- interactive: `[agyPath, '--conversation', id]`.
+
+## Driver (engine/driver.ts, class TaskDriver)
+
+```
+drive(id):
+  loop:
+    lock = store.acquireLock(id) or return current state
+    try: runUntilRest(id)
+    finally: lock.release()
+    if store.readInbox(id, state.inboxCursor).events is empty: return state   # lost-wakeup double check
+runUntilRest:
+  task = load; if status == running (stale from a crash): status = ready
+  loop:
+    drain inbox past inboxCursor through applyInboxEvent, persisting inboxCursor with each event;
+      execute effects (revise -> rerun current persona stage resuming its last session with the text;
+      chat -> resume last session with the text, record run, no state change)
+    if status in RESTING_STATUSES or paused: return
+    if !setupDone and workflow.setup: run setup command (RunRecord kind setup); fail -> failed
+    status = running; save
+    result = execute stage; task = applyStageResult(...); save
+```
+- Persona stage: fresh session unless revising. feedback = task.pendingFeedback. After the run: write captureTo from
+  the last turn text; check each `writes` file exists with mtime >= run start (else fail "did not write X");
+  verdict persona with missing/FAIL verdict -> fail with failureContext = review file contents (writes) or last turn.
+  needsHuman from signals. Non-zero exit -> error. stopped -> stopped.
+- During a run, RunChannel.takeMessages() drains `message` events from the inbox (advancing inboxCursor in state);
+  control() returns pause/stop when such events appear (consume them; pause then lands as status paused after the
+  run, the stage is NOT advanced: re-run on resume).
+- Command stage: ShellRunner in worktree with buildCommandEnv; exit 0 pass, else fail with failureContext = tail.
+- Cleanup stage: refuse if dirty -> fail "worktree has uncommitted changes"; else removeWorktree.
+- SIGTERM/SIGINT on `fac drive`: launcher.killAll(), status paused note "driver interrupted", release lock, exit 130.
+- Each RunRecord is appended to task.runs and saved as soon as it starts (so the TUI can tail it) and updated on end.
+
+## FactoryApp (engine/factory-app.ts) implements FactoryAppApi
+
+- `FactoryApp.open(cwd, deps)` resolves main repo root via GitService.mainRepoRoot, loads config. Throws FactoryError
+  "No .factory here; run `fac init`" when missing.
+- newTask: id = allocateId; branch = `${branchPrefix}${id}-${slug(title)}` (slug: lowercase, [a-z0-9-], max 40);
+  baseRef = revParse(repoRoot, workflow.baseBranch); addWorktree; write brief.md (`# title\n\nbrief`); init state.
+- Mutating calls validate status and throw FactoryError with a hint (e.g. approve when not awaiting_gate).
+- ensureDriver spawns `deps.driverArgv + ['drive', id]` detached, cwd repoRoot, stdout/stderr appended to driver.log,
+  `unref()`.
+
+## CLI (src/cli.ts, commander)
+
+Every command and option has a description and an example in its help.
+
+`fac` (no args) -> TUI. `fac init [--force]`, `fac new <title...> [--brief <text>|--brief-file <path>] [--no-start]`,
+`fac status [id] [--json]`, `fac approve <id>`, `fac reply <id> <text...>`, `fac say <id> <text...>`,
+`fac pause <id>`, `fac stop <id>`, `fac resume <id>`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,
+`fac open <id>` (interactive resume in the worktree), `fac workflow` (stages with gate + description),
+`fac personas` (name, runner, model, description), `fac drive <id>` (internal, still documented),
+`fac help [command]`. Top-level help lists commands grouped (everyday / steering / inspect / internal) plus a short
+"how it works" paragraph. Errors: FactoryError -> message to stderr, exit 1, no stack.
+
+## TUI (src/tui/, Ink)
+
+Task list (needs-you first, then running, then rest; done hidden unless `a`), detail (title, stage, status, gate,
+branch, worktree, session id, resume command, task files present), live log tail (last ~15 formatted lines of the
+latest run, refreshed every 1s). Keys: up/down or j/k select, enter approve, r reply (one-line input), R reply in
+$EDITOR, t talk (one-line input), n new task ($EDITOR template: first line title, rest brief), o open in claude/agy
+(refuse while driver alive: "pause or stop first, or press c"), c copy resume command (pbcopy), f open a task file in
+$EDITOR (cycle with f), p pause/resume toggle, s stop, x clean, a show all, ? help overlay listing every key, q quit.
+Spawning $EDITOR or an interactive agent: unmount Ink, setRawMode(false), spawnSync with stdio inherit, remount.
+Status line shows the last action result or error.
+
+## Testing
+
+vitest, colocated `*.spec.ts`. Use real git in temp dirs (`fs.mkdtempSync(os.tmpdir())`) and real files. A fake
+AgentRunner (src/testing/fake-runner.ts, scripted turn texts + files to write) is acceptable because the real
+runners call paid LLM CLIs. Runner parsing is tested with recorded NDJSON fixtures. Inject RuntimeEnv for time/ids.
+`pnpm typecheck` and `pnpm test` must both pass.

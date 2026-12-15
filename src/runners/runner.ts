@@ -1,0 +1,52 @@
+import type { ClaudeFullMode, PermissionLevel, RunnerKind } from '../config/schema.js';
+
+/** What the driver wants the live run to do, checked every poll. */
+export type RunControl = 'continue' | 'pause' | 'stop';
+
+/** Bridge from the task inbox to a live run. Implemented by the driver. */
+export interface RunChannel {
+  /** Drains user messages that arrived since the last call. */
+  takeMessages(): string[];
+  /** pause: finish after the current turn. stop: kill the process group now. */
+  control(): RunControl;
+}
+
+export interface RunRequest {
+  cwd: string;
+  /** Short persona instructions. claude: --append-system-prompt. agy: prepended to firstMessage. */
+  systemPrompt: string;
+  /** Task context and the stage instruction. */
+  firstMessage: string;
+  model?: string;
+  permissions: PermissionLevel;
+  claudeFullMode: ClaudeFullMode;
+  allowedTools: string[];
+  /** Extra directories the agent may access (the task folder, since cwd is the worktree). */
+  addDirs: string[];
+  /** Continue an existing session instead of starting a new one. */
+  resumeSessionId?: string;
+  /** Absolute path; every raw stdout line of the runner is appended here. */
+  logPath: string;
+  channel: RunChannel;
+  /** Called once the session id is known so the driver can persist it before the run ends. */
+  onSessionId(sessionId: string): void;
+  pollMs?: number;
+}
+
+export interface RunOutcome {
+  sessionId: string;
+  exitCode: number;
+  /** Final assistant text of each completed turn, in order. */
+  turnTexts: string[];
+  /** True when the run ended because control() returned 'stop'. */
+  stopped: boolean;
+}
+
+export interface AgentRunner {
+  readonly kind: RunnerKind;
+  run(request: RunRequest): Promise<RunOutcome>;
+  /** argv to resume the session interactively in a terminal, e.g. ['claude', '--resume', id]. */
+  interactiveArgv(sessionId: string): string[];
+  /** One human-readable line for a raw log line, or undefined to hide it. */
+  formatLogLine(raw: string): string | undefined;
+}

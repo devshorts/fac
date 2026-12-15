@@ -296,6 +296,15 @@ describe('x key', () => {
     expect(inboxTypes(h, taskId)).toEqual([]);
   });
 
+  it('says it is checking the task while the preview runs', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+
+    const { controls } = await press(h, { taskId, action: 'cancel-task' });
+
+    expect(controls.notices).toEqual([`Checking ${taskId}...`]);
+  });
+
   it('cancels the armed task and disarms', async () => {
     const h = harness();
     const taskId = taskWithStatus(h, 'paused');

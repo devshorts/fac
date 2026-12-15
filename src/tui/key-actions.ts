@@ -369,6 +369,7 @@ async function cancelTask(deps: KeyActionDeps): Promise<void> {
     return;
   }
   const { task } = requireSelected(deps);
+  deps.controls.notify(`Checking ${task.id}...`);
   const preview = await deps.app.previewCancel(task.id);
   deps.controls.armCancel({ taskId: task.id }, cancelNotice(preview));
 }

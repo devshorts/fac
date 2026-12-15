@@ -309,7 +309,7 @@ export class StageExecutor {
    */
   private trialChecks(stage: TrialChecksStage, run: StageRun): Promise<StageResult> {
     const { record, channel } = run;
-    const { paths, store, config, shell, env } = this.deps;
+    const { paths, store, shell, env } = this.deps;
     return this.recordedRun({ stage: stage.name, kind: 'trial-checks', record }, async (logPath) => {
       const name = ONBOARDING_FILES.candidates;
       const candidates = parseOnboardingFile({ name, raw: store.readTaskFile(record.taskId, name), schema: CandidatesSchema });
@@ -322,7 +322,7 @@ export class StageExecutor {
       const task = record.state;
       const outcome = await new CheckTrialRunner({ shell, env }).run(candidates.value, {
         cwd: paths.absolute(task.worktree),
-        env: buildCommandEnv({ task, workflow: config.workflow, paths, cliArgv: this.deps.cliArgv }),
+        env: this.commandEnv(task),
         logPath,
         shouldStop: () => channel.control() === 'stop',
       });

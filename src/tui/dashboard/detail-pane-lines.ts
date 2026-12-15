@@ -8,10 +8,10 @@ import { compactStatusLine, sessionLabel } from '../../views/task-labels.js';
 import type { DashboardRow } from '../../views/task-order.js';
 import type { LineEditorState } from '../line-editor.js';
 import { lineInputSpans } from '../line-input-spans.js';
+import { promptRoute, type PromptRoute } from '../prompt-route.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from '../text/styled-text.js';
 import { cutLines, labelledRow, wrapSpans } from '../text/word-wrap.js';
-import { promptRoute, type PromptRoute } from './prompt-route.js';
 
 const LABEL_WIDTH = 10;
 const EVIDENCE_INDENT = 2;

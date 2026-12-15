@@ -1,7 +1,9 @@
 import { clamp } from './clamp.js';
-import type { ViewTab } from './task-view/task-view-state.js';
+import { NO_TASK_FILES, type ViewTab } from './task-view/task-view-state.js';
 
 export const OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS = 100;
+/** From this width the Files tab shows its diff beside the list. */
+export const FILES_SIDE_BY_SIDE_MIN_COLUMNS = 100;
 export const DASHBOARD_SPLIT_MIN_COLUMNS = 120;
 /** At and above this width the dashboard detail gets 60% instead of 55%. */
 export const DASHBOARD_WIDE_MIN_COLUMNS = 200;
@@ -31,7 +33,10 @@ export const PANEL_BODY_TOP = 1;
 export const BOX_BODY_LEFT = 2;
 /** The Chat input box: borders and one text row. */
 export const CHAT_INPUT_ROWS = 3;
+/** The Files message input: borders, its title and one text row. */
+export const FILE_CHAT_INPUT_ROWS = 4;
 const MIN_PANEL_ROWS = 5;
+const MIN_DIFF_ROWS = 4;
 
 /** 0-based cells. */
 export interface Box {
@@ -78,11 +83,36 @@ export interface OverviewLayout {
   readonly noticeRows: number;
 }
 
-export interface FilesLayout {
+export interface ContextLayout {
   readonly listOuter: number;
   readonly listRows: number;
   readonly readerWidth: number;
   readonly readerViewport: number;
+}
+
+export interface FilesLayout {
+  readonly arrangement: 'side-by-side' | 'stacked';
+  /** Its first inner row is the summary. */
+  readonly list: Box;
+  /** Its last inner rows are the status. */
+  readonly diff: Box;
+  /** Under the diff; undefined while the input is closed. */
+  readonly input: Box | undefined;
+  readonly listWidth: number;
+  /** Changed files shown. */
+  readonly listRows: number;
+  readonly diffWidth: number;
+  /** Diff rows shown. */
+  readonly diffViewport: number;
+  /** Diff rows shown once the input opens, with one status row. */
+  readonly diffViewportUnderInput: number;
+}
+
+/** What takes rows from the diff on the Files tab. */
+export interface FilesTabRows {
+  readonly inputOpen: boolean;
+  /** Rows of the status under the diff: more than one only for a wrapped error. */
+  readonly statusRows: number;
 }
 
 export interface TaskViewLayout {
@@ -96,6 +126,7 @@ export interface TaskViewLayout {
   /** panelRows - 5 (borders, 3-row input box). */
   readonly chatViewport: number;
   readonly overview: OverviewLayout;
+  readonly context: ContextLayout;
   readonly files: FilesLayout;
 }
 
@@ -105,8 +136,8 @@ export interface TaskViewPaneBoxes {
   readonly panel: Box;
   /** Inside the panel, under the Chat history. */
   readonly chatInput: Box;
-  readonly filesList: Box;
-  readonly filesReader: Box;
+  readonly contextList: Box;
+  readonly contextReader: Box;
 }
 
 export interface OverviewCardBoxes {
@@ -260,8 +291,9 @@ function overviewLayout(input: OverviewInput & { readonly noticeRows: number }):
   };
 }
 
-function filesLayout(input: { columns: number; panelRows: number; fileNames: readonly string[] }): FilesLayout {
-  const longest = Math.max(0, ...input.fileNames.map((name) => name.length));
+function contextLayout(input: { columns: number; panelRows: number; fileNames: readonly string[] }): ContextLayout {
+  const rows = input.fileNames.length === 0 ? [NO_TASK_FILES] : input.fileNames;
+  const longest = Math.max(...rows.map((row) => row.length));
   const listOuter = Math.min(Math.max(longest + 6, 16), Math.floor(input.columns / 3));
   return {
     listOuter,
@@ -270,6 +302,44 @@ function filesLayout(input: { columns: number; panelRows: number; fileNames: rea
     readerViewport: Math.max(input.panelRows - CARD_CHROME_ROWS - 1, 0),
   };
 }
+
+/** Outer columns of the Files list and diff: a third of the screen for the list, within 24-48 columns. */
+function filesOuterWidths(columns: number): { list: number; diff: number } {
+  if (columns < FILES_SIDE_BY_SIDE_MIN_COLUMNS) return { list: columns, diff: columns };
+  const list = clamp(Math.floor(columns / 3), 24, 48);
+  return { list, diff: columns - list };
+}
+
+/** Text width of the diff card; the width its status is wrapped at before the layout is built. */
+export function filesDiffWidth(columns: number): number {
+  return innerWidth(filesOuterWidths(columns).diff);
+}
+
+function filesLayout(input: { columns: number; panelRows: number; tab: FilesTabRows }): FilesLayout {
+  const { columns, panelRows, tab } = input;
+  const sideBySide = columns >= FILES_SIDE_BY_SIDE_MIN_COLUMNS;
+  const outer = filesOuterWidths(columns);
+  const listHeight = sideBySide ? panelRows : clamp(Math.floor(panelRows / 3), 5, 9);
+  const list = { x: 0, y: PANEL_TOP, width: outer.list, height: listHeight };
+  const diffTop = sideBySide ? PANEL_TOP : PANEL_TOP + listHeight;
+  const diffRoom = sideBySide ? panelRows : panelRows - listHeight;
+  const diffHeight = (inputOpen: boolean) => Math.max(diffRoom - (inputOpen ? FILE_CHAT_INPUT_ROWS : 0), MIN_DIFF_ROWS);
+  const viewport = (height: number, statusRows: number) => Math.max(height - CARD_CHROME_ROWS - statusRows, 0);
+  const diff = { x: sideBySide ? outer.list : 0, y: diffTop, width: outer.diff, height: diffHeight(tab.inputOpen) };
+  return {
+    arrangement: sideBySide ? 'side-by-side' : 'stacked',
+    list,
+    diff,
+    input: tab.inputOpen ? { ...diff, y: diff.y + diff.height, height: FILE_CHAT_INPUT_ROWS } : undefined,
+    listWidth: innerWidth(outer.list),
+    listRows: Math.max(listHeight - CARD_CHROME_ROWS, 0),
+    diffWidth: innerWidth(outer.diff),
+    diffViewport: viewport(diff.height, tab.statusRows),
+    diffViewportUnderInput: viewport(diffHeight(true), 1),
+  };
+}
+
+const CLOSED_FILES_TAB: FilesTabRows = { inputOpen: false, statusRows: 1 };
 
 export function taskViewLayout(input: {
   rows: number;
@@ -280,6 +350,8 @@ export function taskViewLayout(input: {
   artifactRows: number;
   /** The boards notice row shows above the Overview cards. */
   notice: boolean;
+  /** Absent: the input is closed and the status takes one row. */
+  filesTab?: FilesTabRows | undefined;
 }): TaskViewLayout {
   const { columns } = input;
   const panelRows = Math.max(input.rows - VIEW_CHROME_ROWS, MIN_PANEL_ROWS);
@@ -297,7 +369,8 @@ export function taskViewLayout(input: {
       decisionCount: input.decisionCount,
       artifactRows: input.artifactRows,
     }),
-    files: filesLayout({ columns, panelRows, fileNames: input.fileNames }),
+    context: contextLayout({ columns, panelRows, fileNames: input.fileNames }),
+    files: filesLayout({ columns, panelRows, tab: input.filesTab ?? CLOSED_FILES_TAB }),
   };
 }
 
@@ -324,7 +397,7 @@ export function overviewCardBoxes(layout: TaskViewLayout): OverviewCardBoxes {
 }
 
 export function taskViewPaneBoxes(layout: TaskViewLayout): TaskViewPaneBoxes {
-  const { columns, panelRows, files } = layout;
+  const { columns, panelRows, context } = layout;
   const panel = { x: 0, y: PANEL_TOP, width: columns, height: panelRows };
   const chatInput = {
     x: BOX_BODY_LEFT,
@@ -335,12 +408,12 @@ export function taskViewPaneBoxes(layout: TaskViewLayout): TaskViewPaneBoxes {
   return {
     panel,
     chatInput,
-    filesList: { ...panel, width: files.listOuter },
-    filesReader: { ...panel, x: files.listOuter, width: columns - files.listOuter },
+    contextList: { ...panel, width: context.listOuter },
+    contextReader: { ...panel, x: context.listOuter, width: columns - context.listOuter },
   };
 }
 
-/** Visible lines of the tab's scrollable text: chat -> chatViewport, brief/log -> textViewport, files -> readerViewport, overview -> 0. */
+/** Visible lines of the tab's scrollable text: chat -> chatViewport, brief/log -> textViewport, context -> readerViewport, files -> diffViewport, overview -> 0. */
 export function viewportFor(tab: ViewTab, layout: TaskViewLayout): number {
   switch (tab) {
     case 'chat':
@@ -348,8 +421,10 @@ export function viewportFor(tab: ViewTab, layout: TaskViewLayout): number {
     case 'brief':
     case 'log':
       return layout.textViewport;
+    case 'context':
+      return layout.context.readerViewport;
     case 'files':
-      return layout.files.readerViewport;
+      return layout.files.diffViewport;
     case 'overview':
       return 0;
   }

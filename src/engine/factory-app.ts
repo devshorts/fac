@@ -5,6 +5,8 @@ import { loadFactoryConfig } from '../config/loader.js';
 import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
+import type { ChangeSet } from '../git/change-set.js';
+import { ChangedFilesReader } from '../git/changed-files-reader.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import type { DiffBases, WorktreeChanges } from '../git/git-service.js';
 import { GhPullRequestService } from '../github/gh-pull-request-service.js';
@@ -369,9 +371,24 @@ export class FactoryApp implements FactoryAppApi {
 
   async worktreeChanges(taskId: string): Promise<WorktreeChanges | undefined> {
     const task = this.load(taskId);
-    const worktree = this.paths.absolute(task.worktree);
-    if (!fs.existsSync(worktree)) return undefined;
-    return this.deps.git.worktreeChanges(worktree, this.diffBases(task));
+    const worktree = this.worktreeOf(task);
+    return worktree === undefined ? undefined : this.deps.git.worktreeChanges(worktree, this.diffBases(task));
+  }
+
+  changeSet(taskId: string): ChangeSet {
+    const task = this.load(taskId);
+    return new ChangedFilesReader(this.deps.git).read({
+      worktree: this.worktreeOf(task),
+      repoRoot: this.paths.repoRoot,
+      branch: task.branch,
+      baseRef: task.baseRef,
+      baseBranch: this.comparedBranch(task.kind),
+    });
+  }
+
+  worktreeHead(taskId: string): string | undefined {
+    const worktree = this.worktreeOf(this.load(taskId));
+    return worktree === undefined ? undefined : this.deps.git.revParse(worktree, 'HEAD');
   }
 
   resumeTarget(taskId: string): ResumeTarget | undefined {
@@ -540,12 +557,20 @@ export class FactoryApp implements FactoryAppApi {
     return kind === 'onboard' ? 'HEAD' : this.config.workflow.baseBranch;
   }
 
-  /**
-   * Onboard tasks start from whatever was checked out, so only their recorded cut sha is a meaningful base. A change
-   * task's branch can be ahead of the local base branch, because the driver moves it to origin's.
-   */
+  private worktreeOf(task: Pick<TaskState, 'worktree'>): string | undefined {
+    const worktree = this.paths.absolute(task.worktree);
+    return fs.existsSync(worktree) ? worktree : undefined;
+  }
+
+  /** Onboard tasks start from whatever was checked out, so only their recorded cut sha is a meaningful base. */
+  private comparedBranch(kind: TaskKind): string | undefined {
+    return kind === 'onboard' ? undefined : this.config.workflow.baseBranch;
+  }
+
+  /** A change task's branch can be ahead of the local base branch, because the driver moves it to origin's. */
   private diffBases(task: Pick<TaskState, 'kind' | 'baseRef'>): DiffBases {
-    return task.kind === 'onboard' ? [task.baseRef] : [this.config.workflow.baseBranch, task.baseRef];
+    const branch = this.comparedBranch(task.kind);
+    return branch === undefined ? [task.baseRef] : [branch, task.baseRef];
   }
 
   private requireNoActiveOnboarding(): void {

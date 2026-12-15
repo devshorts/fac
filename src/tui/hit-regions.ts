@@ -12,6 +12,7 @@ import {
   type DashboardLayout,
   type TaskViewLayout,
 } from './screen-layout.js';
+import { hunkAtRow } from './task-view/files/hunk-selection.js';
 import { tabStripCells, type ViewState, type ViewTab } from './task-view/task-view-state.js';
 import type { StyledLine } from './text/styled-text.js';
 
@@ -23,14 +24,17 @@ export type PaneId =
   | 'chat-history'
   | 'chat-input'
   | 'text'
+  | 'context-list'
+  | 'context-reader'
   | 'files-list'
-  | 'files-reader'
+  | 'files-diff'
+  | 'files-input'
   | 'dashboard-list'
   | 'dashboard-detail';
 
 export type HitTarget =
   | { readonly kind: 'tab'; readonly tab: ViewTab }
-  /** row: content index at the hit row (files-list: file index; dashboard-list: task index). */
+  /** row: content index at the hit row (context-list and files-list: file index; files-diff: hunk index; dashboard-list: task index). */
   | { readonly kind: 'pane'; readonly pane: PaneId; readonly row: number | undefined }
   /** linkIndex: index into ArtifactsSummary.links when the link is an Artifacts row. */
   | { readonly kind: 'link'; readonly url: string; readonly linkIndex: number | undefined }
@@ -162,26 +166,66 @@ function textRegions(layout: TaskViewLayout, panes: PaneContents): HitRegion[] {
   return [paneRegion(panel, 'text'), ...paneLinks(panes.text, panelBodyOrigin(panel), layout.textViewport)];
 }
 
-function filesRegions(request: { layout: TaskViewLayout; state: ViewState; fileCount: number; panes: PaneContents }): HitRegion[] {
-  const { layout, state, fileCount, panes } = request;
-  const { listRows, readerViewport } = layout.files;
-  const { filesList: list, filesReader: reader } = taskViewPaneBoxes(layout);
-  const start = listWindowStart(state.file, fileCount, listRows);
-  const shown = Math.max(Math.min(listRows, fileCount - start), 0);
-  const rows = Array.from({ length: shown }, (_, index): HitRegion => ({
-    x: list.x,
-    y: list.y + CARD_BODY_TOP + index,
-    width: list.width,
+/** One region per visible list row under the card's first inner row; row = the item's index. */
+function listRowRegions(request: { box: Box; pane: PaneId; rows: number; count: number; selected: number }): HitRegion[] {
+  const { box, pane, rows, count, selected } = request;
+  const start = listWindowStart(selected, count, rows);
+  const shown = Math.max(Math.min(rows, count - start), 0);
+  return Array.from({ length: shown }, (_, index) => ({
+    x: box.x,
+    y: box.y + CARD_BODY_TOP + index,
+    width: box.width,
     height: 1,
-    target: { kind: 'pane', pane: 'files-list', row: start + index },
+    target: { kind: 'pane', pane, row: start + index },
   }));
+}
+
+function contextRegions(request: { layout: TaskViewLayout; state: ViewState; fileCount: number; panes: PaneContents }): HitRegion[] {
+  const { layout, state, fileCount, panes } = request;
+  const { listRows, readerViewport } = layout.context;
+  const { contextList: list, contextReader: reader } = taskViewPaneBoxes(layout);
   return [
-    paneRegion(list, 'files-list'),
-    ...rows,
-    paneRegion(reader, 'files-reader'),
-    ...paneLinks(panes['files-reader'], cardBodyOrigin(reader), readerViewport),
+    paneRegion(list, 'context-list'),
+    ...listRowRegions({ box: list, pane: 'context-list', rows: listRows, count: fileCount, selected: state.file }),
+    paneRegion(reader, 'context-reader'),
+    ...paneLinks(panes['context-reader'], cardBodyOrigin(reader), readerViewport),
   ];
 }
+
+/** What the Files tab shows, beside the diff's lines. */
+export interface FilesRegionsInput {
+  /** Changed files. */
+  readonly count: number;
+  readonly hunkRows: readonly number[];
+}
+
+/** One region per visible diff row; row = the hunk it belongs to. */
+function diffRowRegions(layout: TaskViewLayout, content: PaneContent | undefined, hunkRows: readonly number[]): HitRegion[] {
+  if (content === undefined || hunkRows.length === 0) return [];
+  const { diff, diffViewport } = layout.files;
+  const shown = Math.max(Math.min(diffViewport, content.lines.length - content.scroll), 0);
+  return Array.from({ length: shown }, (_, index) => ({
+    x: diff.x,
+    y: diff.y + CARD_BODY_TOP + index,
+    width: diff.width,
+    height: 1,
+    target: { kind: 'pane', pane: 'files-diff', row: hunkAtRow(hunkRows, content.scroll + index) },
+  }));
+}
+
+function filesRegions(request: { layout: TaskViewLayout; state: ViewState; panes: PaneContents; changes: FilesRegionsInput }): HitRegion[] {
+  const { layout, state, panes, changes } = request;
+  const { list, diff, input, listRows } = layout.files;
+  return [
+    paneRegion(list, 'files-list'),
+    ...listRowRegions({ box: list, pane: 'files-list', rows: listRows, count: changes.count, selected: state.change }),
+    paneRegion(diff, 'files-diff'),
+    ...diffRowRegions(layout, panes['files-diff'], changes.hunkRows),
+    ...(input === undefined ? [] : [paneRegion(input, 'files-input')]),
+  ];
+}
+
+const NO_CHANGES: FilesRegionsInput = { count: 0, hunkRows: [] };
 
 function panelRegions(request: {
   layout: TaskViewLayout;
@@ -189,6 +233,7 @@ function panelRegions(request: {
   fileCount: number;
   panes: PaneContents;
   artifactRows: readonly number[];
+  changes?: FilesRegionsInput;
 }): HitRegion[] {
   switch (request.state.tab) {
     case 'overview':
@@ -198,8 +243,10 @@ function panelRegions(request: {
     case 'brief':
     case 'log':
       return textRegions(request.layout, request.panes);
+    case 'context':
+      return contextRegions(request);
     case 'files':
-      return filesRegions(request);
+      return filesRegions({ ...request, changes: request.changes ?? NO_CHANGES });
   }
 }
 
@@ -213,6 +260,8 @@ export function taskViewRegions(request: {
   panes: PaneContents;
   /** Artifacts card: row index of each link (artifactLines().selectableRows). */
   artifactRows: readonly number[];
+  /** Files tab only. */
+  changes?: FilesRegionsInput;
 }): HitRegion[] {
   return [...tabRegions(request.fileCount), ...panelRegions(request)];
 }

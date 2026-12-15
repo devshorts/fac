@@ -430,6 +430,66 @@ describe('FactoryApp.worktreeChanges', () => {
   });
 });
 
+describe('FactoryApp.changeSet', () => {
+  it('lists the changed files of the worktree, then of the kept branch once the worktree is cleaned', () => {
+    const h = harness();
+    const task = h.newTask();
+    h.commitInWorktree(task, { files: { 'done.txt': 'one\ntwo\n' }, message: 'work' });
+    fs.writeFileSync(path.join(h.worktreePath(task), 'wip.txt'), 'wip\n');
+
+    const before = h.app.changeSet(task.id);
+    h.app.clean(task.id, { force: true });
+    const after = h.app.changeSet(task.id);
+
+    expect(before.source.kind).toBe('worktree');
+    expect(before.files.map(({ path: name, commit }) => `${name} ${commit}`)).toEqual(['done.txt committed', 'wip.txt uncommitted']);
+    expect(after.source).toEqual({ kind: 'branch', branch: task.branch });
+    expect(after.files.map(({ path: name, commit }) => `${name} ${commit}`)).toEqual(['done.txt committed']);
+  });
+
+  it('lists only the files of the task after the branch moved past origin/main', async () => {
+    const h = harness();
+    h.repo.addBareOrigin();
+    h.repo.git('fetch', '-q', 'origin');
+    const task = h.newTask();
+    h.repo.advanceOriginMain({ files: { 'other.txt': 'other task\n' }, message: 'other task' });
+    h.runner.enqueue({ turns: [{ text: 'Built.' }] });
+
+    const gated = await h.drive(task.id);
+
+    expect(gated.baseRef).not.toBe(h.repo.git('rev-parse', 'origin/main'));
+    expect(h.app.changeSet(task.id).files).toEqual([]);
+
+    h.commitInWorktree(task, { files: { 'done.txt': 'one\n' }, message: 'work' });
+
+    expect(h.app.changeSet(task.id).files.map((file) => file.path)).toEqual(['done.txt']);
+  });
+
+  it('compares an onboard task with the commit it was cut from', () => {
+    const h = harness();
+    const task = h.newTask();
+    h.repo.git('update-ref', 'refs/remotes/origin/main', 'main');
+    setState(h, task.id, { kind: 'onboard' });
+
+    expect(h.app.changeSet(task.id).source).toEqual({ kind: 'worktree', base: task.baseRef.slice(0, 8) });
+  });
+
+  it('rejects an unknown task', () => {
+    expect(() => harness().app.changeSet('T-999')).toThrow(/No task T-999/);
+  });
+});
+
+describe('FactoryApp.worktreeHead', () => {
+  it('reads the HEAD commit, and undefined once the worktree is cleaned', () => {
+    const h = harness();
+    const task = h.newTask();
+
+    expect(h.app.worktreeHead(task.id)).toBe(task.baseRef);
+    h.app.clean(task.id, { force: true });
+    expect(h.app.worktreeHead(task.id)).toBeUndefined();
+  });
+});
+
 describe('FactoryApp.open', () => {
   it('tells the user to run fac init when .factory is missing', () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-bare-')));

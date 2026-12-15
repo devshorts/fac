@@ -124,13 +124,18 @@ export class KeyBindingSet {
     return joinKeys(actions.flatMap((action) => this.firstKey(action, scope) ?? []));
   }
 
-  /** The footer of a scope in table order. Unbound actions are left out, and so is an item with no bound action. */
+  /**
+   * The footer of a scope, by `order`, then table order. Unbound actions are left out, and so is an item with no
+   * bound action.
+   */
   footer(scope: KeyScope): readonly FooterItem[] {
-    return this.inScope(scope).flatMap(({ row }) => {
-      const { footer } = row;
-      if (footer === undefined || !(footer.scopes ?? row.scopes).includes(scope)) return [];
+    const rows = this.inScope(scope).flatMap(({ row: { action, scopes, footer } }) =>
+      footer === undefined || !(footer.scopes ?? scopes).includes(scope) ? [] : [{ action, footer }],
+    );
+    const ordered = rows.toSorted((left, right) => (left.footer.order ?? 0) - (right.footer.order ?? 0));
+    return ordered.flatMap(({ action, footer }) => {
       const key = joinKeys(
-        (footer.actions ?? [row.action]).flatMap((action) => this.textsOf(action, scope, FOOTER_ANY_KEY_TEXT).slice(0, footer.count ?? 1)),
+        (footer.actions ?? [action]).flatMap((named) => this.textsOf(named, scope, FOOTER_ANY_KEY_TEXT).slice(0, footer.count ?? 1)),
       );
       return key === undefined ? [] : [{ key, label: footer.label }];
     });

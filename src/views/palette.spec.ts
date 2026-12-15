@@ -15,6 +15,7 @@ describe('PALETTE', () => {
       text: '#c9d1d9',
       bright: '#f0f6fc',
       border: '#3a414a',
+      hunk: '#5fa8b8',
       ink: '#0d1117',
     });
   });

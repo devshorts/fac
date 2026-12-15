@@ -41,6 +41,45 @@ describe('helpLines', () => {
     expect(text).toMatch(/^esc +Leave the prompt; the draft stays$/m);
   });
 
+  it('names the task files in the Context section', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
+    const start = text.indexOf('Task view: Context');
+
+    expect(text.slice(start + 1, start + 8).map((line) => line.split(/ {2,}/))).toEqual([
+      ['up/k', 'Select the previous task file; at the top, focus the tab bar'],
+      ['down/j', 'Select the next task file'],
+      ['right/enter/l', 'Read the selected task file'],
+      ['esc', 'Focus the tab bar'],
+      ['up/k', 'Scroll the task file up'],
+      ['down/j', 'Scroll the task file down'],
+      ['esc', 'Return to the task files'],
+    ]);
+  });
+
+  it('names the changed files, the diff and the message input in the Files section', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
+    const start = text.indexOf('Task view: Files');
+
+    expect(text.slice(start + 1, start + 15).map((line) => line.split(/ {2,}/))).toEqual([
+      ['up/k', 'Select the previous changed file; at the top, focus the tab bar'],
+      ['down/j', 'Select the next changed file'],
+      ['right/enter/l', "Show the selected file's diff"],
+      ['esc', 'Focus the tab bar'],
+      ['up/k', 'Scroll the diff up'],
+      ['down/j', 'Scroll the diff down'],
+      ['[', 'Select the previous hunk'],
+      [']', 'Select the next hunk'],
+      ['e', 'Show more lines of a long diff'],
+      ['u', 'Reload the changes from git'],
+      ['m', 'Ask the agent about the selected lines'],
+      ['esc', 'Return to the changed files'],
+      ['enter', 'Send the message with the file and lines attached'],
+      ['esc', 'Close the message input; the draft stays'],
+    ]);
+    expect(start).toBeGreaterThan(text.indexOf('Task view: Context'));
+    expect(start).toBeLessThan(text.indexOf('Task view: Chat input'));
+  });
+
   it('lists n and the new-task form keys', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const section = text.slice(text.indexOf('In the new-task form'));

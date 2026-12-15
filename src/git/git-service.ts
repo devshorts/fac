@@ -50,6 +50,16 @@ export interface FetchBranchRequest {
 /** Refs to compare a checkout with; at least one. */
 export type DiffBases = readonly [string, ...string[]];
 
+/** The new side of a diff: a commit, or the checkout with its uncommitted edits and untracked files (not ignored ones). */
+export type DiffTarget = { readonly kind: 'commit'; readonly ref: string } | { readonly kind: 'worktree' };
+
+export interface UnifiedDiffRequest {
+  readonly cwd: string;
+  /** Commit-ish of the old side. */
+  readonly from: string;
+  readonly to: DiffTarget;
+}
+
 /**
  * Thin wrapper over the git CLI. Implemented by CliGitService. Throws GitError on non-zero exit; async methods
  * reject with it.
@@ -89,6 +99,16 @@ export interface GitService {
   remoteBranchExists(request: RemoteBranchRequest): boolean;
   /** `git push <remote> --delete <branch>`. */
   deleteRemoteBranch(request: RemoteBranchRequest): void;
+  /**
+   * The commit closest to `ref` that it shares with any of `bases`. Throws GitError when a ref does not exist or they
+   * share no history.
+   */
+  mergeBase(cwd: string, ref: string, bases: DiffBases): string;
+  /**
+   * `git diff` text with a/ and b/ prefixes, three context lines and renames detected, whatever the user's git config
+   * says; '' when the sides are equal. Leaves the real index alone. Throws GitError.
+   */
+  unifiedDiff(request: UnifiedDiffRequest): string;
 }
 
 /** One file of a numstat diff. Binary files count 0 insertions and 0 deletions. */

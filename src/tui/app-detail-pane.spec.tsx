@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import { FactoryError } from '../engine/errors.js';
 import { agentRun, commandRun, pipelineTestConfig, taskView } from '../testing/fake-factory-app.js';
 import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
@@ -183,6 +184,20 @@ describe('dashboard prompt', () => {
     expect(h.app.resume).toHaveBeenCalledWith('T-002');
     expect(h.app.say.mock.invocationCallOrder[0]).toBeLessThan(h.app.resume.mock.invocationCallOrder[0] ?? 0);
     expect(h.frame()).toContain('Sent to T-002 and resumed it.');
+  });
+
+  it('clears a queued message when the task does not resume, so it cannot be sent twice', async () => {
+    const h = await started([running, blockedAtStructure('T-002')]);
+    h.app.resume.mockImplementation(() => {
+      throw new FactoryError('the driver did not start');
+    });
+
+    await h.press('j', 'k');
+    await h.type('keep the module whole');
+    await h.press(KEYS.enter);
+
+    expect(h.statusRow()).toContain('Sent to T-002, but it did not resume: the driver did not start');
+    expect(h.frame()).not.toContain('> keep the module whole');
   });
 
   it('replies to a gate after m', async () => {

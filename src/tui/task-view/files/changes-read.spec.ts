@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+
+import { FactoryError } from '../../../engine/errors.js';
+import { GitError } from '../../../git/git-error.js';
+import { agentRun, EMPTY_CHANGE_SET, taskView } from '../../../testing/fake-factory-app.js';
+import { changesKey, readChangeSet, type ChangesRequest } from './changes-read.js';
+
+const RUN = agentRun('001-build', { stage: 'build', persona: 'builder', startedAt: '2026-01-01T10:00:00.000Z' });
+const REQUEST: ChangesRequest = { view: taskView('T-001', { status: 'running', runs: [RUN] }), head: 'abc', refresh: 0 };
+
+describe('changesKey', () => {
+  it('stays the same for the same request', () => {
+    expect(changesKey({ ...REQUEST })).toBe(changesKey(REQUEST));
+  });
+
+  it.each<{ name: string; next: Partial<ChangesRequest> }>([
+    { name: 'the refresh count changes', next: { refresh: 1 } },
+    { name: 'HEAD moves', next: { head: 'def' } },
+    { name: 'the worktree goes away', next: { head: undefined } },
+    { name: 'a run ends', next: { view: taskView('T-001', { status: 'running', runs: [{ ...RUN, endedAt: '2026-01-01T11:00:00.000Z' }] }) } },
+    { name: 'the task changes', next: { view: taskView('T-002', { status: 'running', runs: [RUN] }) } },
+  ])('changes when $name', ({ next }) => {
+    expect(changesKey({ ...REQUEST, ...next })).not.toBe(changesKey(REQUEST));
+  });
+});
+
+describe('readChangeSet', () => {
+  function failingWith(error: Error) {
+    return {
+      changeSet: () => {
+        throw error;
+      },
+    };
+  }
+
+  it('returns the change set', () => {
+    expect(readChangeSet({ changeSet: () => EMPTY_CHANGE_SET }, 'T-001')).toEqual({ kind: 'read', set: EMPTY_CHANGE_SET });
+  });
+
+  it.each([
+    { name: "git's own words", error: new GitError(['diff', 'abc'], 'fatal: bad object abc\n'), message: 'fatal: bad object abc' },
+    { name: 'the command when git printed nothing', error: new GitError(['diff', 'abc'], ' \n'), message: 'git diff abc failed: no output' },
+    { name: "fac's message", error: new FactoryError('No task T-001'), message: 'No task T-001' },
+  ])('reports a failure with $name', ({ error, message }) => {
+    expect(readChangeSet(failingWith(error), 'T-001')).toEqual({ kind: 'failed', message });
+  });
+
+  it('passes on any other error', () => {
+    expect(() => readChangeSet(failingWith(new TypeError('bug')), 'T-001')).toThrow(TypeError);
+  });
+});

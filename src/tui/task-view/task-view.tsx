@@ -5,7 +5,9 @@ import { Card } from '../card.js';
 import { overviewCardBoxes, PANEL_TOP, taskViewPaneBoxes, type TaskViewLayout } from '../screen-layout.js';
 import type { StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
-import { FilesTab } from './files-tab.js';
+import { ContextTab } from './context-tab.js';
+import type { FilesFrame } from './files/files-panes.js';
+import { FilesTab } from './files/files-tab.js';
 import { OverviewTab } from './overview-tab.js';
 import type { OverviewWindows } from './overview-windows.js';
 import { TaskViewHeaderView } from './task-view-header-view.js';
@@ -28,6 +30,10 @@ export interface TaskViewProps {
   readonly selectedArtifactRow: number | undefined;
   /** <ChatInput>, rendered on the Chat tab only. */
   readonly chatInput: ReactNode;
+  /** Set on the Files tab only. */
+  readonly files: FilesFrame | undefined;
+  /** <FileChatInput>, rendered on the Files tab while it is open. */
+  readonly fileChatInput: ReactNode;
 }
 
 const EMPTY_TEXT = { chat: 'Nothing said yet.', brief: 'No brief.md yet.', log: 'No output yet.' } as const;
@@ -49,17 +55,21 @@ function Panel(props: TaskViewProps) {
           columns={layout.columns}
         />
       );
-    case 'files':
+    case 'context':
       return (
-        <FilesTab
+        <ContextTab
           fileNames={fileNames}
           selected={state.file}
           focus={state.focus}
-          layout={layout.files}
+          layout={layout.context}
           boxes={taskViewPaneBoxes(layout)}
           lines={lines}
           scroll={scroll}
         />
+      );
+    case 'files':
+      return props.files === undefined ? null : (
+        <FilesTab files={props.files} focus={state.focus} layout={layout.files} scroll={scroll} chatInput={props.fileChatInput} />
       );
     case 'chat':
       return (

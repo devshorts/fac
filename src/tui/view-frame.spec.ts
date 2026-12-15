@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
+import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { dashboardRows } from '../views/task-order.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
 import { hitTest } from './hit-regions.js';
 import { CARD_BODY_TOP, PANEL_TOP } from './screen-layout.js';
+import type { FileChatStatus } from './task-view/files/files-panes.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
 import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
+import { span } from './text/styled-text.js';
 import { buildDashboardFrame, buildViewFrame, selectedArtifactRow, selectedLinkOf, viewPanes } from './view-frame.js';
 
 const PR_URL = 'https://github.com/acme/app/pull/6';
@@ -34,7 +37,7 @@ function viewData(): TaskViewData {
 const DETAIL: TaskDetailData = { resumeCommand: undefined, files: ['brief.md', 'design.md'], logTitle: 'Log', logLines: ['started'] };
 
 function frameAt(state: Partial<ViewState>) {
-  return buildViewFrame({ data: viewData(), detail: DETAIL, viewState: { ...INITIAL_VIEW, ...state }, size: SIZE });
+  return buildViewFrame({ data: viewData(), detail: DETAIL, viewState: { ...INITIAL_VIEW, ...state }, size: SIZE, files: undefined });
 }
 
 describe('buildViewFrame', () => {
@@ -60,11 +63,47 @@ describe('buildViewFrame', () => {
   });
 });
 
+describe('buildViewFrame on the Files tab', () => {
+  const LONG = changedFile('a.ts', {
+    hunks: [1, 50].map((start) => changedHunk({ start, lines: Array.from({ length: 11 }, () => '+x') })),
+  });
+
+  function filesFrameAt(state: Partial<ViewState>, message?: FileChatStatus) {
+    return buildViewFrame({
+      data: viewData(),
+      detail: DETAIL,
+      viewState: { ...INITIAL_VIEW, tab: 'files', focus: 'panel', ...state },
+      size: SIZE,
+      files: { changes: { kind: 'read', set: sampleChangeSet([LONG, changedFile('b.ts')]) }, message, keys: { reload: 'u', showMore: 'e' } },
+    });
+  }
+
+  it('feeds the diff to the focus machine and the hit regions', () => {
+    const frame = filesFrameAt({ scroll: 10 });
+
+    expect(frame.focus).toMatchObject({ changePaths: ['a.ts', 'b.ts'], hunkRows: [0, 12], lineCount: 24 });
+    expect(Object.keys(viewPanes(frame))).toEqual(['files-diff']);
+    const { diff } = frame.layout.files;
+    expect(hitTest(frame.regions, { x: 5, y: diff.y + CARD_BODY_TOP + 1 })).toEqual({ kind: 'pane', pane: 'files-diff', row: 0 });
+    expect(hitTest(frame.regions, { x: 5, y: diff.y + CARD_BODY_TOP + 2 })).toEqual({ kind: 'pane', pane: 'files-diff', row: 1 });
+  });
+
+  it('gives an error the rows it wraps onto, out of the diff', () => {
+    const error = { spans: [span(`Not sent: ${'word '.repeat(28)}`, 'red')], error: true };
+
+    const plain = filesFrameAt({});
+    const failed = filesFrameAt({}, error);
+
+    expect(failed.files?.status).toHaveLength(2);
+    expect(failed.focus.viewport).toBe(plain.focus.viewport - 1);
+  });
+});
+
 describe('viewPanes', () => {
   it.each([
     { tab: 'overview' as const, panes: ['overview-brief', 'overview-artifacts', 'overview-decisions', 'overview-live-chat'] },
     { tab: 'chat' as const, panes: ['chat-history'] },
-    { tab: 'files' as const, panes: ['files-reader'] },
+    { tab: 'context' as const, panes: ['context-reader'] },
     { tab: 'brief' as const, panes: ['text'] },
   ])('$tab', ({ tab, panes }) => {
     const frame = frameAt({ tab });

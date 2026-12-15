@@ -15,7 +15,7 @@ export interface TaskViewDataRequest {
   readonly chats: RunChatCache;
   readonly links: RunLogLinkScanner;
   readonly view: TaskView;
-  /** Task file names in Files order. */
+  /** Task file names in Context order. */
   readonly files: readonly string[];
 }
 

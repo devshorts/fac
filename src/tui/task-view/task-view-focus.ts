@@ -2,18 +2,19 @@ import { clampIndex } from '../clamp.js';
 import type { HitTarget, PaneId } from '../hit-regions.js';
 import type { ViewKeyScope } from '../key-bindings.js';
 import type { MouseEvent } from '../terminal/mouse-events.js';
-import { clampScroll, FOLLOW, VIEW_TABS, type ScrollCard, type ViewState, type ViewTab } from './task-view-state.js';
+import { followHunk, selectChange } from './files/files-transitions.js';
+import type { DiffWindow } from './files/hunk-selection.js';
+import { clampScroll, DIFF_START, FOLLOW, VIEW_TABS, type ScrollCard, type ViewState, type ViewTab } from './task-view-state.js';
 
 /** show-log opens the Log tab at the end of the output. */
 export type FocusKey = 'up' | 'down' | 'left' | 'right' | 'esc' | 'tab' | 'show-log';
 
-export interface FocusContext {
+/** lineCount: lines of the scrollable text of the current tab. viewport: its visible lines (viewportFor(tab, layout)). */
+export interface FocusContext extends DiffWindow {
   readonly fileCount: number;
+  /** Paths of the changed files in list order; empty on every tab but Files. */
+  readonly changePaths: readonly string[];
   readonly linkCount: number;
-  /** Lines of the scrollable text of the current tab (textTabLines length). */
-  readonly lineCount: number;
-  /** Visible lines of that text (viewportFor(tab, layout)). */
-  readonly viewport: number;
 }
 
 export interface FocusStep {
@@ -53,7 +54,8 @@ function scrolled(offset: number, request: ScrollRequest): number {
 
 function scrollText(state: ViewState, delta: number, context: FocusContext): ViewState {
   const follow = state.tab === 'chat';
-  return { ...state, scroll: scrolled(state.scroll, { delta, follow, lineCount: context.lineCount, viewport: context.viewport }) };
+  const scroll = scrolled(state.scroll, { delta, follow, lineCount: context.lineCount, viewport: context.viewport });
+  return state.tab === 'files' ? followHunk({ ...state, scroll }, context) : { ...state, scroll };
 }
 
 function initialScroll(tab: ViewTab): number {
@@ -61,7 +63,7 @@ function initialScroll(tab: ViewTab): number {
 }
 
 function showTab(state: ViewState, tab: ViewTab): ViewState {
-  return tab === state.tab ? state : { ...state, tab, scroll: initialScroll(tab) };
+  return tab === state.tab ? state : { ...state, ...DIFF_START, tab, scroll: initialScroll(tab) };
 }
 
 function stepTab(state: ViewState, delta: -1 | 1): ViewState {
@@ -123,13 +125,28 @@ function stepFileList(state: ViewState, key: FocusKey, context: FocusContext): V
   }
 }
 
+function stepChangeList(state: ViewState, key: FocusKey, { changePaths }: FocusContext): ViewState {
+  switch (key) {
+    case 'up':
+      return state.change > 0 ? selectChange(state, state.change - 1, changePaths) : { ...state, focus: 'tabs' };
+    case 'down':
+      return selectChange(state, state.change + 1, changePaths);
+    case 'right':
+      return changePaths.length > 0 ? { ...state, focus: 'reader' } : state;
+    default:
+      return state;
+  }
+}
+
 function stepPanel(state: ViewState, key: FocusKey, context: FocusContext): ViewState {
   if (key === 'esc') return { ...state, focus: 'tabs' };
   switch (state.tab) {
     case 'overview':
       return stepOverview(state, key, context);
-    case 'files':
+    case 'context':
       return stepFileList(state, key, context);
+    case 'files':
+      return stepChangeList(state, key, context);
     default:
       return stepTextPanel(state, key, context);
   }
@@ -143,6 +160,7 @@ function stepReader(state: ViewState, key: FocusKey, context: FocusContext): Vie
 }
 
 function stepInput(state: ViewState, key: FocusKey, context: FocusContext): ViewState {
+  if (state.tab === 'files') return key === 'esc' ? { ...state, focus: 'panel' } : state;
   switch (key) {
     case 'esc':
       return { ...state, focus: 'tabs' };
@@ -176,18 +194,26 @@ export function stepFocus(state: ViewState, key: FocusKey, context: FocusContext
   }
 }
 
+const PANEL_SCOPES: Readonly<Record<ViewTab, ViewKeyScope>> = {
+  overview: 'overview',
+  chat: 'text',
+  brief: 'text',
+  context: 'context',
+  files: 'files',
+  log: 'text',
+};
+
 /** The key scope of the focused level. */
 export function viewKeyScope(state: Pick<ViewState, 'tab' | 'focus'>): ViewKeyScope {
   switch (state.focus) {
     case 'tabs':
       return 'tabs';
     case 'reader':
-      return 'reader';
+      return state.tab === 'files' ? 'diff' : 'reader';
     case 'input':
-      return 'input';
+      return state.tab === 'files' ? 'files-input' : 'input';
     case 'panel':
-      if (state.tab === 'overview') return 'overview';
-      return state.tab === 'files' ? 'context' : 'text';
+      return PANEL_SCOPES[state.tab];
   }
 }
 
@@ -199,9 +225,10 @@ const CARD_OF_PANE: Partial<Record<PaneId, ScrollCard>> = {
 
 const PANE_FOCUS: Partial<Record<PaneId, ViewState['focus']>> = {
   text: 'panel',
-  'files-reader': 'reader',
+  'context-reader': 'reader',
   'chat-history': 'input',
   'chat-input': 'input',
+  'files-input': 'input',
   'overview-brief': 'panel',
   'overview-artifacts': 'panel',
   'overview-decisions': 'panel',
@@ -222,19 +249,33 @@ function wheelPane(state: ViewState, pane: PaneId, request: { delta: number; con
   switch (pane) {
     case 'text':
     case 'chat-history':
-    case 'files-reader':
+    case 'context-reader':
+    case 'files-diff':
       return scrollText(state, delta * WHEEL_LINES, context);
     case 'overview-artifacts':
       return { ...state, link: clampIndex(clampIndex(state.link, context.linkCount) + delta, context.linkCount) };
-    case 'files-list':
+    case 'context-list':
       return { ...state, file: clampIndex(clampIndex(state.file, context.fileCount) + delta, context.fileCount), scroll: 0 };
+    case 'files-list':
+      return selectChange(state, state.change + delta, context.changePaths);
     default:
       return state;
   }
 }
 
-function pressPane(state: ViewState, target: Extract<HitTarget, { kind: 'pane' }>): ViewState {
-  if (target.pane === 'files-list') {
+function pressFilesPane(state: ViewState, pane: 'files-list' | 'files-diff', request: { row: number | undefined; context: FocusContext }): ViewState {
+  const { row, context } = request;
+  if (pane === 'files-list') {
+    return { ...selectChange(state, row ?? state.change, context.changePaths), focus: 'panel' };
+  }
+  return context.changePaths.length === 0 ? state : { ...state, focus: 'reader', hunk: row ?? state.hunk };
+}
+
+function pressPane(state: ViewState, target: Extract<HitTarget, { kind: 'pane' }>, context: FocusContext): ViewState {
+  if (target.pane === 'files-list' || target.pane === 'files-diff') {
+    return pressFilesPane(state, target.pane, { row: target.row, context });
+  }
+  if (target.pane === 'context-list') {
     return target.row === undefined
       ? { ...state, focus: 'panel' }
       : { ...state, focus: 'panel', file: target.row, scroll: 0 };
@@ -243,12 +284,12 @@ function pressPane(state: ViewState, target: Extract<HitTarget, { kind: 'pane' }
   return focus === undefined ? state : { ...state, focus };
 }
 
-function press(state: ViewState, target: HitTarget): MouseStep {
+function press(state: ViewState, target: HitTarget, context: FocusContext): MouseStep {
   switch (target.kind) {
     case 'tab':
       return { state: { ...showTab(state, target.tab), focus: 'tabs' }, openUrl: undefined };
     case 'pane':
-      return { state: pressPane(state, target), openUrl: undefined };
+      return { state: pressPane(state, target, context), openUrl: undefined };
     case 'link': {
       const selected = target.linkIndex === undefined ? state : { ...state, link: target.linkIndex, focus: 'panel' as const };
       return { state: selected, openUrl: target.url };
@@ -271,6 +312,6 @@ export function stepMouse(
     const delta = event.button === 'up' ? -1 : 1;
     return { state: pane === undefined ? state : wheelPane(state, pane, { delta, context }), openUrl: undefined };
   }
-  if (event.kind === 'press' && event.button === 'left') return press(state, target);
+  if (event.kind === 'press' && event.button === 'left') return press(state, target, context);
   return { state, openUrl: undefined };
 }

@@ -71,9 +71,10 @@ describe('taskViewRegions', () => {
   it.each([
     { point: { x: 1, y: 3 }, expected: { kind: 'tab', tab: 'overview' } },
     { point: { x: 12, y: 3 }, expected: { kind: 'tab', tab: 'chat' } },
-    { point: { x: 30, y: 3 }, expected: { kind: 'tab', tab: 'files' } },
-    { point: { x: 40, y: 3 }, expected: { kind: 'tab', tab: 'log' } },
-    { point: { x: 37, y: 3 }, expected: undefined },
+    { point: { x: 30, y: 3 }, expected: { kind: 'tab', tab: 'context' } },
+    { point: { x: 40, y: 3 }, expected: { kind: 'tab', tab: 'files' } },
+    { point: { x: 48, y: 3 }, expected: { kind: 'tab', tab: 'log' } },
+    { point: { x: 39, y: 3 }, expected: undefined },
   ])('maps tab label cells: ($point.x, 3)', ({ point, expected }) => {
     expect(hitTest(regionsFor({}), point)).toEqual(expected);
   });
@@ -98,16 +99,45 @@ describe('taskViewRegions', () => {
     expect(hitTest(regions, { x: 10, y: artifactsTop + 2 })).toEqual({ kind: 'link', url: PR_URL, linkIndex: 0 });
   });
 
-  it('maps the Files list rows through the window start, and the reader', () => {
+  it('maps the Files list rows to files, the diff rows to hunks and the rest of each card to its pane', () => {
+    const layout = taskViewLayout({
+      columns: 120,
+      rows: 40,
+      fileNames: [],
+      decisionCount: 0,
+      artifactRows: 1,
+      notice: false,
+      filesTab: { inputOpen: true, statusRows: 1 },
+    });
+    const regions = taskViewRegions({
+      layout,
+      state: { ...INITIAL_VIEW, tab: 'files', focus: 'input' },
+      fileCount: 0,
+      panes: { 'files-diff': { lines: Array.from({ length: 40 }, () => plainLine('x')), scroll: 4 } },
+      artifactRows: [],
+      changes: { count: 2, hunkRows: [0, 6, 20] },
+    });
+
+    expect(hitTest(regions, { x: 3, y: 6 })).toEqual(pane('files-list'));
+    expect(hitTest(regions, { x: 3, y: 7 })).toEqual(pane('files-list', 0));
+    expect(hitTest(regions, { x: 3, y: 8 })).toEqual(pane('files-list', 1));
+    expect(hitTest(regions, { x: 3, y: 9 })).toEqual(pane('files-list'));
+    expect(hitTest(regions, { x: 60, y: 6 })).toEqual(pane('files-diff'));
+    expect(hitTest(regions, { x: 60, y: 7 })).toEqual(pane('files-diff', 0));
+    expect(hitTest(regions, { x: 60, y: 9 })).toEqual(pane('files-diff', 1));
+    expect(hitTest(regions, { x: 60, y: 36 })).toEqual(pane('files-input'));
+  });
+
+  it('maps the Context list rows through the window start, and the reader', () => {
     const fileNames = Array.from({ length: 40 }, (_, index) => `f${index}.md`);
     const layout = layoutAt(100, 40, fileNames);
-    const regions = regionsFor({ tab: 'files', file: 35 }, { layout, fileCount: 40 });
+    const regions = regionsFor({ tab: 'context', file: 35 }, { layout, fileCount: 40 });
 
-    expect(layout.files.listRows).toBe(30);
-    expect(hitTest(regions, { x: 3, y: 7 })).toEqual(pane('files-list', 6));
-    expect(hitTest(regions, { x: 3, y: 36 })).toEqual(pane('files-list', 35));
-    expect(hitTest(regions, { x: 3, y: 5 })).toEqual(pane('files-list'));
-    expect(hitTest(regions, { x: 50, y: 20 })).toEqual(pane('files-reader'));
+    expect(layout.context.listRows).toBe(30);
+    expect(hitTest(regions, { x: 3, y: 7 })).toEqual(pane('context-list', 6));
+    expect(hitTest(regions, { x: 3, y: 36 })).toEqual(pane('context-list', 35));
+    expect(hitTest(regions, { x: 3, y: 5 })).toEqual(pane('context-list'));
+    expect(hitTest(regions, { x: 50, y: 20 })).toEqual(pane('context-reader'));
   });
 
   it('maps Chat history, its links and the input box', () => {

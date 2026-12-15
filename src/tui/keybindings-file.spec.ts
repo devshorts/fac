@@ -109,6 +109,15 @@ describe('KeybindingsFile.load', () => {
     expect(keys.resolve(' ', inkKey({ meta: true }), 'prompt')).toBe('up');
   });
 
+  it('remaps the list of changed files without touching the list of task documents', () => {
+    const keys = withYaml('files: {nav-right: [z]}\ndiff: {next-hunk: [n]}').keybindings.load();
+
+    expect(keys.resolve('z', inkKey(), 'files')).toBe('nav-right');
+    expect(keys.resolve('n', inkKey(), 'diff')).toBe('next-hunk');
+    expect(keys.resolve('z', inkKey(), 'context')).toBeUndefined();
+    expect(keys.resolve('l', inkKey(), 'context')).toBe('nav-right');
+  });
+
   it.each(TEXT_SCOPES)('keeps letters as text in %s', (scope, target) => {
     const action = DEFAULT_KEY_BINDINGS.inScope(scope)[0]?.row.action;
 
@@ -120,13 +129,7 @@ describe('KeybindingsFile.load', () => {
       name: 'an unknown context',
       yaml: 'dashbord: {approve: [g]}',
       problem:
-        'dashbord: unknown context; valid contexts: dashboard, prompt, tabs, overview, text, context, reader, input, confirm, help, graph, stage-pick, new-task-text, new-task-choice',
-    },
-    {
-      name: 'files, which is not the name of the document list',
-      yaml: 'files: {nav-right: [e]}',
-      problem:
-        'files: unknown context; valid contexts: dashboard, prompt, tabs, overview, text, context, reader, input, confirm, help, graph, stage-pick, new-task-text, new-task-choice',
+        'dashbord: unknown context; valid contexts: dashboard, prompt, tabs, overview, text, context, reader, files, diff, files-input, input, confirm, help, graph, stage-pick, new-task-text, new-task-choice',
     },
     {
       name: 'an unknown action',

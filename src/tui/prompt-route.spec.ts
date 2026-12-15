@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { GateSource, TaskStatus } from '../../tasks/task-state.js';
-import { promptRoute, sendPrompt } from './prompt-route.js';
+import { FactoryError } from '../engine/errors.js';
+import type { GateSource, TaskStatus } from '../tasks/task-state.js';
+import { promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
 
 class RecordingApp {
   readonly say = vi.fn<(taskId: string, text: string) => void>();
@@ -35,6 +36,18 @@ describe('sendPrompt', () => {
     expect(app.say.mock.invocationCallOrder[0]).toBeLessThan(app.resume.mock.invocationCallOrder[0] ?? 0);
     expect(app.reply).not.toHaveBeenCalled();
     expect(status).toBe('Sent to T-001 and resumed it.');
+  });
+
+  it('tells a queued message apart from an unsent one when the resume fails', () => {
+    const app = new RecordingApp();
+    app.resume.mockImplementation(() => {
+      throw new FactoryError('T-001 is done');
+    });
+
+    const send = () => sendPrompt(app, { taskId: 'T-001', route: 'say-then-resume', text: 'Use the old API.' });
+
+    expect(send).toThrow(ResumeAfterSayError);
+    expect(send).toThrow('Sent to T-001, but it did not resume: T-001 is done');
   });
 
   it('replies at a gate as the TUI', () => {

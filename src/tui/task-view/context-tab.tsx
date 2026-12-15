@@ -1,19 +1,19 @@
 import { Box } from 'ink';
 
 import { Card } from '../card.js';
-import { innerWidth, listWindowStart, type FilesLayout, type TaskViewPaneBoxes } from '../screen-layout.js';
+import { innerWidth, listWindowStart, type ContextLayout, type TaskViewPaneBoxes } from '../screen-layout.js';
 import { span, type StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
 import { clipSpans } from '../text/word-wrap.js';
-import type { FocusLevel } from './task-view-state.js';
+import { NO_TASK_FILES, type FocusLevel } from './task-view-state.js';
 
-export interface FilesTabProps {
+export interface ContextTabProps {
   readonly fileNames: readonly string[];
   readonly selected: number;
   /** 'panel' -> list border cyan; 'reader' -> reader border cyan. */
   readonly focus: FocusLevel;
-  readonly layout: FilesLayout;
-  readonly boxes: Pick<TaskViewPaneBoxes, 'filesList' | 'filesReader'>;
+  readonly layout: ContextLayout;
+  readonly boxes: Pick<TaskViewPaneBoxes, 'contextList' | 'contextReader'>;
   /** The selected file rendered. */
   readonly lines: readonly StyledLine[];
   readonly scroll: number;
@@ -27,9 +27,9 @@ function fileRow(request: { name: string; selected: boolean; focus: FocusLevel; 
   return { spans: clipSpans([styled], width) };
 }
 
-function listLines(props: FilesTabProps): StyledLine[] {
+function listLines(props: ContextTabProps): StyledLine[] {
   const { fileNames, selected, focus, layout, boxes } = props;
-  const width = innerWidth(boxes.filesList.width);
+  const width = innerWidth(boxes.contextList.width);
   const start = listWindowStart(selected, fileNames.length, layout.listRows);
   return fileNames
     .slice(start, start + layout.listRows)
@@ -37,16 +37,16 @@ function listLines(props: FilesTabProps): StyledLine[] {
 }
 
 /** The task file list beside a reader pane showing the selected file as markdown. */
-export function FilesTab(props: FilesTabProps) {
+export function ContextTab(props: ContextTabProps) {
   const { fileNames, selected, focus, layout, boxes, lines, scroll } = props;
-  const { filesList, filesReader } = boxes;
+  const { contextList, contextReader } = boxes;
   const name = fileNames[selected];
   return (
-    <Box height={filesList.height} flexShrink={0}>
-      <Card title="Files" focused={focus === 'panel'} width={filesList.width} height={filesList.height}>
-        <TextViewport lines={listLines(props)} scroll={0} height={layout.listRows} emptyText="No files yet." position={false} />
+    <Box height={contextList.height} flexShrink={0}>
+      <Card title="Context" focused={focus === 'panel'} width={contextList.width} height={contextList.height}>
+        <TextViewport lines={listLines(props)} scroll={0} height={layout.listRows} emptyText={NO_TASK_FILES} position={false} />
       </Card>
-      <Card title={name ?? ''} focused={focus === 'reader'} width={filesReader.width} height={filesReader.height}>
+      <Card title={name ?? ''} focused={focus === 'reader'} width={contextReader.width} height={contextReader.height}>
         <TextViewport
           lines={name === undefined ? [] : lines}
           scroll={scroll}

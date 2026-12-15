@@ -139,7 +139,7 @@ describe('KeyBindingSet.helpRows', () => {
 
     expect(rows.slice(0, 2)).toEqual([
       { key: 'g', description: 'Approve the gate the task waits on (asks first) (in dashboard)' },
-      { key: 'a', description: 'Approve the gate the task waits on (asks first) (in tabs, overview, text, context, reader)' },
+      { key: 'a', description: 'Approve the gate the task waits on (asks first) (in tabs, overview, text, context, reader, files, diff)' },
     ]);
     expect(rows).toContainEqual({
       key: '(none)',

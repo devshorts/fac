@@ -1,0 +1,47 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { packageDefaultsDir } from './config/init.js';
+
+const ROOT = path.dirname(packageDefaultsDir());
+
+/** Production sources under src/<dir>, by repo path. */
+function sourcesOf(dir: string): { file: string; text: string }[] {
+  return fs
+    .readdirSync(path.join(ROOT, 'src', dir), { recursive: true, encoding: 'utf8' })
+    .filter((name) => /(?<!\.spec)\.tsx?$/.test(name))
+    .map((name) => path.join('src', dir, name))
+    .map((file) => ({ file, text: fs.readFileSync(path.join(ROOT, file), 'utf8') }));
+}
+
+function filesMatching(dir: string, pattern: RegExp): string[] {
+  return sourcesOf(dir)
+    .filter(({ file, text }) => !file.startsWith(path.join('src', 'testing')) && pattern.test(text))
+    .map(({ file }) => file);
+}
+
+describe('reading diffs', () => {
+  it('parses unified diffs in one adapter over a declared library', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
+
+    expect(manifest.dependencies).toHaveProperty('parse-git-diff');
+    expect(filesMatching('', /from 'parse-git-diff'/)).toEqual(['src/git/unified-diff.ts']);
+    expect(filesMatching('', /['"`/^]@@ /)).toEqual(['src/git/unified-diff.ts']);
+  });
+
+  it('keeps git and the change model free of the terminal UI', () => {
+    expect([...filesMatching('git', /from '[^']*\/tui\//), ...filesMatching('views', /from '[^']*\/tui\//)]).toEqual([]);
+  });
+
+  it('runs git only through the git service', () => {
+    expect(filesMatching('', /execFileSync\('git'/)).toEqual(['src/git/cli-git-service.ts']);
+  });
+});
+
+describe('the layers', () => {
+  it('keeps the engine and git below the views', () => {
+    expect([...filesMatching('engine', /from '[^']*\/views\//), ...filesMatching('git', /from '[^']*\/views\//)]).toEqual([]);
+  });
+});

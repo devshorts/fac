@@ -13,6 +13,7 @@ const STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
   done: 'done',
   paused: 'paused',
   ready: 'ready',
+  cancelled: 'cancelled',
 };
 
 const STATUS_TONES: Readonly<Record<TaskStatus, Tone>> = {
@@ -23,6 +24,7 @@ const STATUS_TONES: Readonly<Record<TaskStatus, Tone>> = {
   done: 'green',
   paused: 'muted',
   ready: 'muted',
+  cancelled: 'muted',
 };
 
 /** The pill word, e.g. "waiting on you"; a stale driver appends " (stale)". */

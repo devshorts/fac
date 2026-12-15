@@ -150,7 +150,7 @@ stages:
     gateNote: 'CI is green. Approving merges PR #${FAC_PR_NUMBER} and deploys ${FAC_BASE_BRANCH}.'
 
   - name: merge
-    description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request
+    description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request and queue a held task for any open medium review findings
     # The merge approval is the ci stage's gate above; a gate here would wait only after merging.
     # To merge automatically, set the ci stage's gate to `auto` or delete its gate line.
     onFail: build
@@ -176,6 +176,13 @@ stages:
         exit 1
       fi
       gh pr merge "$FAC_BRANCH" --squash
+      # The pull request is merged, so nothing below may fail the stage.
+      followups="$FAC_TASK_DIR/followups.md"
+      if grep -q '[^[:space:]]' "$followups" 2>/dev/null; then
+        if ! eval "$FAC_CLI"' new --hold --brief-file "$followups" "Follow-ups from $FAC_TASK_ID: $FAC_TASK_TITLE"'; then
+          echo "the follow-up task was not created; the open findings are in $followups" >&2
+        fi
+      fi
 
   - name: deploy
     description: Check out the merged base branch and run vars.deploy

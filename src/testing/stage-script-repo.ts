@@ -83,6 +83,19 @@ export class StageScriptRepo {
     this.store.removeTaskFile(this.task.id, name);
   }
 
+  /** The tasks the stage scripts created, each with its brief.md. */
+  createdTasks(): { task: TaskState; brief: string | undefined }[] {
+    return this.store
+      .list()
+      .filter((task) => task.id !== this.task.id)
+      .map((task) => ({ task, brief: this.store.readTaskFile(task.id, TASK_BRIEF_FILE) }));
+  }
+
+  /** Makes every later `fac` command in the repo fail, because it cannot load its config. */
+  breakFactoryConfig(): void {
+    this.repo.writeFile('.factory/factory.yaml', 'stages: []\n');
+  }
+
   commitOnBranch(input: { files: Record<string, string>; message: string }): void {
     for (const [relativePath, content] of Object.entries(input.files)) {
       this.repo.writeFile(relativePath, content);

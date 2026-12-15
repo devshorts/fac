@@ -380,6 +380,31 @@ describe('FactoryApp.clean', () => {
   });
 });
 
+describe('FactoryApp.changeSize', () => {
+  it('splits the worktree changes against the base branch into committed and uncommitted', () => {
+    const h = harness();
+    const task = h.newTask();
+    const worktree = h.repo.paths.absolute(task.worktree);
+    fs.writeFileSync(path.join(worktree, 'done.txt'), 'one\ntwo\n');
+    execFileSync('git', ['add', '.'], { cwd: worktree });
+    execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'work'], { cwd: worktree });
+    fs.writeFileSync(path.join(worktree, 'wip.txt'), 'wip\n');
+
+    expect(h.app.changeSize(task.id)).toEqual({
+      committed: [{ path: 'done.txt', insertions: 2, deletions: 0 }],
+      uncommitted: [{ path: 'wip.txt', insertions: 1, deletions: 0 }],
+    });
+  });
+
+  it('reads undefined once the worktree is cleaned', () => {
+    const h = harness();
+    const task = h.newTask();
+    h.app.clean(task.id, { force: true });
+
+    expect(h.app.changeSize(task.id)).toBeUndefined();
+  });
+});
+
 describe('FactoryApp.open', () => {
   it('tells the user to run fac init when .factory is missing', () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-bare-')));

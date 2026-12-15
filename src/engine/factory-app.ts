@@ -5,6 +5,7 @@ import { loadFactoryConfig } from '../config/loader.js';
 import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { CliGitService } from '../git/cli-git-service.js';
+import type { WorktreeChanges } from '../git/git-service.js';
 import { GhPullRequestLookup } from '../github/gh-pull-request-lookup.js';
 import { buildPrBody } from '../github/pr-body.js';
 import { snapshotFactoryDir } from '../onboard/factory-snapshot.js';
@@ -324,6 +325,13 @@ export class FactoryApp implements FactoryAppApi {
     }
   }
 
+  changeSize(taskId: string): WorktreeChanges | undefined {
+    const task = this.load(taskId);
+    const worktree = this.paths.absolute(task.worktree);
+    if (!fs.existsSync(worktree)) return undefined;
+    return this.deps.git.worktreeChanges(worktree, this.diffBase(task));
+  }
+
   resumeTarget(taskId: string): ResumeTarget | undefined {
     const task = this.load(taskId);
     const session = latestAgentSession(task);
@@ -460,6 +468,11 @@ export class FactoryApp implements FactoryAppApi {
   /** Onboarding proposes baseBranch, so an onboard task starts from whatever is checked out. */
   private baseRefName(kind: TaskKind): string {
     return kind === 'onboard' ? 'HEAD' : this.config.workflow.baseBranch;
+  }
+
+  /** Onboard tasks start from whatever was checked out, so only their recorded cut sha is a meaningful base. */
+  private diffBase(task: Pick<TaskState, 'kind' | 'baseRef'>): string {
+    return task.kind === 'onboard' ? task.baseRef : this.config.workflow.baseBranch;
   }
 
   private requireNoActiveOnboarding(): void {

@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { CliGitService, GitError } from './cli-git-service.js';
+import { CliGitService, GitError, parseNumStat } from './cli-git-service.js';
 
 class TempRepo {
   readonly root: string;
@@ -155,12 +155,72 @@ describe('CliGitService', () => {
     });
   });
 
+  it('splits worktree changes into committed and uncommitted, untracked files included', () => {
+    repo.git('checkout', '-q', '-b', 'task');
+    fs.writeFileSync(repo.path('README.md'), 'hello\nmore\nlines\n');
+    fs.writeFileSync(repo.path('added.txt'), 'a\nb\nc\n');
+    repo.git('add', '.');
+    repo.git('commit', '-q', '-m', 'work');
+    fs.writeFileSync(repo.path('README.md'), 'changed\nmore\nlines\n');
+    fs.writeFileSync(repo.path('untracked.txt'), 'x\ny\n');
+    fs.writeFileSync(repo.path('.gitignore'), 'ignored.txt\n');
+    fs.writeFileSync(repo.path('ignored.txt'), 'never counted\n');
+    const statusBefore = repo.git('status', '--porcelain');
+
+    const changes = git.worktreeChanges(repo.root, 'main');
+
+    expect(changes.committed).toEqual([
+      { path: 'README.md', insertions: 2, deletions: 0 },
+      { path: 'added.txt', insertions: 3, deletions: 0 },
+    ]);
+    expect(changes.uncommitted).toEqual([
+      { path: '.gitignore', insertions: 1, deletions: 0 },
+      { path: 'README.md', insertions: 1, deletions: 1 },
+      { path: 'untracked.txt', insertions: 2, deletions: 0 },
+    ]);
+    expect(repo.git('status', '--porcelain')).toBe(statusBefore);
+  });
+
+  it('counts committed changes from the merge base, so later base commits do not show', () => {
+    repo.git('checkout', '-q', '-b', 'task');
+    fs.writeFileSync(repo.path('task.txt'), 'task\n');
+    repo.git('add', '.');
+    repo.git('commit', '-q', '-m', 'task');
+    repo.git('checkout', '-q', 'main');
+    fs.writeFileSync(repo.path('base.txt'), 'base\n');
+    repo.git('add', '.');
+    repo.git('commit', '-q', '-m', 'base moved on');
+    repo.git('checkout', '-q', 'task');
+
+    expect(git.worktreeChanges(repo.root, 'main')).toEqual({
+      committed: [{ path: 'task.txt', insertions: 1, deletions: 0 }],
+      uncommitted: [],
+    });
+  });
+
+  it('reports no changes for a checkout equal to its base', () => {
+    expect(git.worktreeChanges(repo.root, 'main')).toEqual({ committed: [], uncommitted: [] });
+  });
+
   it('throws GitError carrying stderr', () => {
     const failure = captureError(() => git.revParse(repo.root, 'no-such-branch'));
 
     expect(failure).toBeInstanceOf(GitError);
     expect((failure as GitError).stderr).not.toBe('');
     expect((failure as GitError).message).toContain('git rev-parse');
+  });
+});
+
+describe('parseNumStat', () => {
+  it('reads NUL-separated numstat records and counts binary files as zero lines', () => {
+    expect(parseNumStat('3\t1\tsrc/a b.ts\u0000-\t-\tlogo.png\u0000')).toEqual([
+      { path: 'src/a b.ts', insertions: 3, deletions: 1 },
+      { path: 'logo.png', insertions: 0, deletions: 0 },
+    ]);
+  });
+
+  it('reads empty output as no files', () => {
+    expect(parseNumStat('')).toEqual([]);
   });
 });
 

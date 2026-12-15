@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { PersonaSchema, WorkflowSchema, type FactoryConfig } from '../config/schema.js';
 import type { FactoryAppApi, PauseInput, QueuedTaskView, ResumeOptions, TaskView } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
+import type { WorktreeChanges } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import { orderQueue, planMove, queueEntries, withRanks, type QueueMove } from '../queue/task-queue.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
@@ -140,6 +141,9 @@ export class FakeFactoryApp implements FactoryAppApi {
     this.views = this.views.map((view, index) => ({ ...view, task: ranked[index] ?? view.task }));
     return [];
   });
+  /** Returns `changes`, which tests set. */
+  readonly changeSize = vi.fn<(taskId: string) => WorktreeChanges | undefined>(() => this.changes);
+  changes: WorktreeChanges | undefined = undefined;
   /** Inbox events per task id. */
   readonly inbox = new Map<string, InboxEvent[]>();
 

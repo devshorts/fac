@@ -1,4 +1,5 @@
 import type { FactoryConfig, Persona, PersonaStage, TaskSize, Workflow } from '../config/schema.js';
+import type { WorktreeChanges } from '../git/git-service.js';
 import type { OnboardingReview } from '../onboard/onboarding-review.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ChatLogParser } from '../runners/runner.js';
@@ -238,6 +239,11 @@ export interface FactoryAppApi {
   clean(taskId: string, options: { force: boolean }): void;
   /** Spawns `fac drive <id>` detached unless a live driver holds the lock. */
   ensureDriver(taskId: string): void;
+  /**
+   * The task worktree's changes: committed since the merge base with the base branch (task.baseRef for onboard
+   * tasks), and uncommitted, untracked files included. undefined when the worktree is gone. Throws GitError.
+   */
+  changeSize(taskId: string): WorktreeChanges | undefined;
   /** Interactive resume for the latest run with a session id. Undefined when none. */
   resumeTarget(taskId: string): ResumeTarget | undefined;
   /** Human-readable line for a raw run log line of the given run. */

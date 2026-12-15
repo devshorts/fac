@@ -1,0 +1,173 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { FactoryError } from '../engine/errors.js';
+import { FactoryPaths } from '../paths/factory-paths.js';
+import { initFactory } from './init.js';
+import { FactoryConfigError, loadFactoryConfig } from './loader.js';
+
+const WORKFLOW = `
+stages:
+  - name: plan
+    description: Plan it
+    persona: planner
+  - name: ship
+    description: Ship it
+    run: echo ship
+`;
+
+const PLANNER = `
+name: planner
+description: Plans
+prompt: Write a plan.
+`;
+
+class FactoryFixture {
+  readonly paths: FactoryPaths;
+
+  constructor(root: string) {
+    this.paths = new FactoryPaths(root);
+  }
+
+  write(relativeToFactory: string, content: string): void {
+    const file = path.join(this.paths.factoryDir, relativeToFactory);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+  }
+
+  configError(): FactoryConfigError {
+    try {
+      loadFactoryConfig(this.paths);
+    } catch (error) {
+      if (error instanceof FactoryConfigError) return error;
+      throw error;
+    }
+    throw new Error('expected loadFactoryConfig to throw FactoryConfigError');
+  }
+}
+
+describe('loadFactoryConfig', () => {
+  let root: string;
+  let fixture: FactoryFixture;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-loader-'));
+    fixture = new FactoryFixture(root);
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('loads the workflow, personas with defaults, context docs, and local notes', () => {
+    fixture.write('factory.yaml', WORKFLOW);
+    fixture.write('personas/planner.yaml', PLANNER);
+    fixture.write('personas/planner.local.md', 'Prefer small steps.');
+    fixture.write('context/b.md', 'second');
+    fixture.write('context/a.md', 'first');
+    fixture.write('context/README.md', 'for humans');
+    fixture.write('context/notes.txt', 'ignored');
+
+    const config = loadFactoryConfig(fixture.paths);
+
+    expect(config.workflow.stages.map((stage) => stage.name)).toEqual(['plan', 'ship']);
+    expect(config.workflow.baseBranch).toBe('main');
+    expect(config.personas.get('planner')).toMatchObject({ runner: 'claude', permissions: 'task-files', reads: [] });
+    expect(config.contextDocs).toEqual([
+      { name: 'a.md', content: 'first' },
+      { name: 'b.md', content: 'second' },
+    ]);
+    expect(config.localNotes.get('planner')).toBe('Prefer small steps.');
+  });
+
+  it('throws a FactoryError pointing at fac init when factory.yaml is missing', () => {
+    expect(() => loadFactoryConfig(fixture.paths)).toThrow(FactoryError);
+    expect(() => loadFactoryConfig(fixture.paths)).toThrow(/run `fac init`/);
+  });
+
+  it('reports every schema issue with file and path', () => {
+    fixture.write('factory.yaml', 'stages:\n  - name: plan\n    persona: planner\n    bogus: 1\n');
+    fixture.write('personas/planner.yaml', 'name: planner\nrunner: gpt\nprompt: hi\n');
+
+    const error = fixture.configError();
+
+    const locations = error.issues.map((issue) => `${issue.file} ${issue.path}`);
+    expect(locations).toContain('.factory/personas/planner.yaml description');
+    expect(locations).toContain('.factory/personas/planner.yaml runner');
+    expect(locations.some((location) => location.startsWith('.factory/factory.yaml stages.0'))).toBe(true);
+    expect(error.message).toMatch(/^Invalid factory config \(\d+ problems\):\n {2}\.factory\//);
+  });
+
+  it('rejects a persona whose name differs from its file stem', () => {
+    fixture.write('factory.yaml', WORKFLOW);
+    fixture.write('personas/planner.yaml', PLANNER.replace('name: planner', 'name: architect'));
+
+    const error = fixture.configError();
+
+    expect(error.issues).toContainEqual({
+      file: '.factory/personas/planner.yaml',
+      path: 'name',
+      message: 'name "architect" must match the file name "planner"',
+    });
+  });
+
+  it('rejects a stage that names an unknown persona', () => {
+    fixture.write('factory.yaml', WORKFLOW);
+
+    const error = fixture.configError();
+
+    expect(error.issues).toEqual([
+      expect.objectContaining({ file: '.factory/factory.yaml', path: 'stages.0.persona' }),
+    ]);
+    expect(error.message).toContain('unknown persona "planner"');
+  });
+
+  it('reports invalid YAML as a file-level issue', () => {
+    fixture.write('factory.yaml', 'stages: [\n');
+
+    const error = fixture.configError();
+
+    expect(error.issues[0]).toMatchObject({ file: '.factory/factory.yaml', path: '' });
+    expect(error.message).toContain('.factory/factory.yaml: invalid YAML');
+  });
+
+  it('loads the shipped defaults with a description on every stage and persona', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const config = loadFactoryConfig(fixture.paths);
+
+    expect(config.workflow.stages.map((stage) => stage.name)).toEqual([
+      'intake', 'plan', 'plan-review', 'synthesize', 'design', 'build', 'review', 'pr', 'ci', 'merge', 'deploy',
+      'cleanup',
+    ]);
+    expect([...config.personas.keys()].sort()).toEqual([
+      'builder', 'ci-shepherd', 'copy-pass', 'designer', 'intake', 'plan-critic', 'planner', 'reviewer',
+      'synthesizer',
+    ]);
+    for (const described of [...config.workflow.stages, ...config.personas.values()]) {
+      expect(described.description.trim().length).toBeGreaterThan(10);
+    }
+    expect(config.workflow.vars['deploy']).toContain('Set vars.deploy');
+    expect(config.workflow.setup).toBeUndefined();
+    expect(config.contextDocs).toEqual([]);
+  });
+
+  it('ships persona settings the default workflow depends on', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const { personas } = loadFactoryConfig(fixture.paths);
+
+    expect(personas.get('plan-critic')).toMatchObject({
+      runner: 'agy', model: 'gemini-4-hydrogen-high', captureTo: 'plan-review.md',
+    });
+    expect(personas.get('copy-pass')).toMatchObject({ runner: 'agy', captureTo: 'copy-review.md' });
+    expect(personas.get('builder')).toMatchObject({ permissions: 'full' });
+    expect(personas.get('reviewer')).toMatchObject({ verdict: true, writes: ['review.md'] });
+    expect(personas.get('ci-shepherd')).toMatchObject({ permissions: 'full', verdict: true });
+    expect(personas.get('synthesizer')?.writes).toEqual(['plan.md', 'questions.md']);
+    expect(personas.get('designer')?.writes).toEqual(['design.md']);
+  });
+});

@@ -8,7 +8,7 @@ export interface GroupProcess {
   readonly stderr: Readable;
   /** Exit code; 128 + signal number when killed by a signal. */
   readonly exited: Promise<number>;
-  /** SIGTERM to the group, then SIGKILL after 5s if still alive. Resolves when exited. */
+  /** SIGTERM to the group, then SIGKILL after the grace period if any member is still alive. Resolves once the whole group is gone. */
   kill(): Promise<void>;
 }
 

@@ -1,0 +1,133 @@
+import type { Stage, Workflow } from '../config/schema.js';
+import type { InboxEvent, TaskState } from '../tasks/task-state.js';
+import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from './engine-contracts.js';
+import { nextStage, requireStage } from './stage-lookup.js';
+
+type Transition = { task: TaskState; effect: InboxEffect };
+
+const NO_EFFECT: InboxEffect = { kind: 'none' };
+
+function advance(task: TaskState, workflow: Workflow): TaskState {
+  const next = nextStage(workflow, task.stage);
+  const { note: _note, pendingFeedback: _feedback, ...rest } = task;
+  if (next === undefined) {
+    return { ...rest, status: 'done' };
+  }
+  return { ...rest, stage: next.name, status: 'ready' };
+}
+
+function awaitGate(task: TaskState): TaskState {
+  const { pendingFeedback: _feedback, ...rest } = task;
+  return { ...rest, status: 'awaiting_gate', note: `Approve or reply to continue past "${task.stage}"` };
+}
+
+function applyPass(task: TaskState, workflow: Workflow, needsHuman: boolean | undefined): TaskState {
+  const gate = requireStage(workflow, task.stage).gate;
+  const waits = gate === 'human' || (gate === 'if-needed' && needsHuman !== false);
+  return waits ? awaitGate(task) : advance(task, workflow);
+}
+
+function loopTarget(stage: Stage): { onFail: string; maxLoops: number } | undefined {
+  if (!('onFail' in stage) || stage.onFail === undefined) {
+    return undefined;
+  }
+  return { onFail: stage.onFail, maxLoops: stage.maxLoops };
+}
+
+function applyFail(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'fail' }>): TaskState {
+  const target = loopTarget(requireStage(workflow, task.stage));
+  if (target === undefined) {
+    return { ...task, status: 'blocked', note: result.reason };
+  }
+
+  const count = (task.loops[task.stage] ?? 0) + 1;
+  const loops = { ...task.loops, [task.stage]: count };
+  if (count > target.maxLoops) {
+    return { ...task, loops, status: 'blocked', note: `${result.reason} (failed ${count} times)` };
+  }
+
+  const { note: _note, ...rest } = task;
+  return { ...rest, loops, stage: target.onFail, status: 'ready', pendingFeedback: result.failureContext };
+}
+
+function applyResult(task: TaskState, workflow: Workflow, result: StageResult): TaskState {
+  switch (result.kind) {
+    case 'pass':
+      return applyPass(task, workflow, result.needsHuman);
+    case 'fail':
+      return applyFail(task, workflow, result);
+    case 'error':
+      return { ...task, status: 'failed', note: result.reason };
+    case 'stopped':
+      return { ...task, status: 'paused', note: 'stopped by user' };
+  }
+}
+
+export const applyStageResult: ApplyStageResult = ({ task, workflow, result, now }) => ({
+  ...applyResult(task, workflow, result),
+  updatedAt: now,
+});
+
+function ignored(task: TaskState): Transition {
+  return { task, effect: NO_EFFECT };
+}
+
+function atGate(task: TaskState, stage: string): boolean {
+  return task.status === 'awaiting_gate' && task.stage === stage;
+}
+
+function revise(task: TaskState, text: string, now: string): Transition {
+  const { note: _note, ...rest } = task;
+  return { task: { ...rest, status: 'ready', pendingFeedback: text, updatedAt: now }, effect: { kind: 'revise', text } };
+}
+
+function halt(task: TaskState, note: string, now: string): Transition {
+  if (task.status !== 'ready' && task.status !== 'running') {
+    return ignored(task);
+  }
+  return { task: { ...task, status: 'paused', note, updatedAt: now }, effect: NO_EFFECT };
+}
+
+function resume(task: TaskState, now: string): Transition {
+  if (task.status !== 'paused' && task.status !== 'blocked' && task.status !== 'failed') {
+    return ignored(task);
+  }
+  const { note: _note, ...rest } = task;
+  const loops = { ...task.loops, [task.stage]: 0 };
+  return { task: { ...rest, loops, status: 'ready', updatedAt: now }, effect: NO_EFFECT };
+}
+
+function approve(task: TaskState, workflow: Workflow, input: { stage: string; now: string }): Transition {
+  if (!atGate(task, input.stage)) {
+    return ignored(task);
+  }
+  return { task: { ...advance(task, workflow), updatedAt: input.now }, effect: NO_EFFECT };
+}
+
+function message(task: TaskState, text: string, now: string): Transition {
+  if (task.status === 'awaiting_gate') {
+    return revise(task, text, now);
+  }
+  return { task, effect: { kind: 'chat', text } };
+}
+
+function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEvent; now: string }): Transition {
+  const { event, now } = input;
+  switch (event.type) {
+    case 'approve':
+      return approve(task, workflow, { stage: event.stage, now });
+    case 'reply':
+      return atGate(task, event.stage) ? revise(task, event.text, now) : ignored(task);
+    case 'message':
+      return message(task, event.text, now);
+    case 'pause':
+      return halt(task, 'paused by user', now);
+    case 'stop':
+      return halt(task, 'stopped by user', now);
+    case 'resume':
+      return resume(task, now);
+  }
+}
+
+export const applyInboxEvent: ApplyInboxEvent = ({ task, workflow, event, now }) =>
+  applyEvent(task, workflow, { event, now });

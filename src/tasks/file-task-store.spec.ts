@@ -1,0 +1,249 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { RuntimeEnv } from '../env/runtime-env.js';
+import { FactoryPaths } from '../paths/factory-paths.js';
+import { FileTaskStore } from './file-task-store.js';
+import type { TaskState } from './task-state.js';
+
+const NOW = '2026-01-02T03:04:05.000Z';
+
+class CountingEnv implements RuntimeEnv {
+  private next = 0;
+
+  now(): Date {
+    return new Date(NOW);
+  }
+
+  uuid(): string {
+    this.next += 1;
+    return `uuid-${this.next}`;
+  }
+}
+
+function sampleState(id: string): TaskState {
+  return {
+    id,
+    title: `Task ${id}`,
+    branch: `fac/${id}`,
+    worktree: `.factory/worktrees/${id}`,
+    baseRef: 'abc123',
+    stage: 'intake',
+    status: 'ready',
+    setupDone: false,
+    loops: {},
+    inboxCursor: 0,
+    runs: [],
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+}
+
+function deadPid(): number {
+  return spawnSync('true').pid ?? 999999;
+}
+
+describe('FileTaskStore', () => {
+  let paths: FactoryPaths;
+  let store: FileTaskStore;
+
+  beforeEach(() => {
+    paths = new FactoryPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-store-')));
+    store = new FileTaskStore(paths, new CountingEnv());
+  });
+
+  afterEach(() => {
+    fs.rmSync(paths.repoRoot, { recursive: true, force: true });
+  });
+
+  describe('allocateId', () => {
+    it('starts at T-001', () => {
+      expect(store.allocateId()).toBe('T-001');
+    });
+
+    it('continues after the highest existing task folder', () => {
+      fs.mkdirSync(paths.taskDir('T-007'), { recursive: true });
+
+      expect(store.allocateId()).toBe('T-008');
+      expect(store.allocateId()).toBe('T-009');
+    });
+
+    it('creates the task folder', () => {
+      const id = store.allocateId();
+
+      expect(fs.statSync(paths.taskDir(id)).isDirectory()).toBe(true);
+    });
+  });
+
+  describe('state', () => {
+    it('round-trips through save and load', () => {
+      const id = store.allocateId();
+      const state = { ...sampleState(id), note: 'waiting' };
+
+      store.init(state);
+
+      expect(store.load(id)).toEqual(state);
+    });
+
+    it('rejects an invalid state without touching the file', () => {
+      const id = store.allocateId();
+      store.init(sampleState(id));
+
+      expect(() => store.save({ ...sampleState(id), status: 'bogus' as TaskState['status'] })).toThrow();
+      expect(store.load(id).status).toBe('ready');
+    });
+
+    it('leaves no temp files behind', () => {
+      const id = store.allocateId();
+
+      store.init(sampleState(id));
+      store.save({ ...sampleState(id), stage: 'plan' });
+
+      expect(fs.readdirSync(paths.taskDir(id))).toEqual(['state.yaml']);
+    });
+
+    it('lists tasks sorted by id and skips unreadable folders', () => {
+      for (const id of ['T-010', 'T-002', 'T-003']) {
+        fs.mkdirSync(paths.taskDir(id), { recursive: true });
+      }
+      store.init(sampleState('T-010'));
+      store.init(sampleState('T-002'));
+      fs.writeFileSync(paths.stateFile('T-003'), 'not: [valid');
+
+      expect(store.list().map((task) => task.id)).toEqual(['T-002', 'T-010']);
+    });
+
+    it('throws a FactoryError for an unknown task', () => {
+      expect(() => store.load('T-404')).toThrow('No task T-404');
+    });
+  });
+
+  describe('inbox', () => {
+    it('reads events from a cursor', () => {
+      const id = store.allocateId();
+      store.appendInbox(id, { type: 'pause', at: NOW });
+      store.appendInbox(id, { type: 'message', text: 'hi', at: NOW });
+
+      const all = store.readInbox(id, 0);
+      const rest = store.readInbox(id, 1);
+
+      expect(all).toEqual({
+        events: [
+          { type: 'pause', at: NOW },
+          { type: 'message', text: 'hi', at: NOW },
+        ],
+        nextCursor: 2,
+      });
+      expect(rest.events).toEqual([{ type: 'message', text: 'hi', at: NOW }]);
+    });
+
+    it('skips malformed lines but advances the cursor past them', () => {
+      const id = store.allocateId();
+      fs.writeFileSync(paths.inboxFile(id), 'garbage\n{"type":"nope"}\n');
+      store.appendInbox(id, { type: 'resume', at: NOW });
+
+      expect(store.readInbox(id, 0)).toEqual({ events: [{ type: 'resume', at: NOW }], nextCursor: 3 });
+    });
+
+    it('does not consume a line that is still being written', () => {
+      const id = store.allocateId();
+      fs.writeFileSync(paths.inboxFile(id), '{"type":"stop","at":"x"}\n{"type":"pa');
+
+      expect(store.readInbox(id, 0).nextCursor).toBe(1);
+    });
+
+    it('returns nothing when there is no inbox yet', () => {
+      const id = store.allocateId();
+
+      expect(store.readInbox(id, 0)).toEqual({ events: [], nextCursor: 0 });
+    });
+  });
+
+  describe('driver lock', () => {
+    it('is exclusive while the holder is alive', () => {
+      const id = store.allocateId();
+
+      const lock = store.acquireLock(id);
+
+      expect(lock).toBeDefined();
+      expect(store.acquireLock(id)).toBeUndefined();
+      expect(store.isDriverAlive(id)).toBe(true);
+    });
+
+    it('records pid and start time', () => {
+      const id = store.allocateId();
+
+      store.acquireLock(id);
+
+      expect(JSON.parse(fs.readFileSync(paths.lockFile(id), 'utf8'))).toEqual({ pid: process.pid, startedAt: NOW });
+    });
+
+    it('frees the lock on release', () => {
+      const id = store.allocateId();
+
+      store.acquireLock(id)?.release();
+
+      expect(store.isDriverAlive(id)).toBe(false);
+      expect(store.acquireLock(id)).toBeDefined();
+    });
+
+    it('steals a lock whose process is gone', () => {
+      const id = store.allocateId();
+      const pid = deadPid();
+      fs.writeFileSync(paths.lockFile(id), JSON.stringify({ pid, startedAt: NOW }));
+
+      expect(store.isDriverAlive(id)).toBe(false);
+      expect(store.acquireLock(id)).toBeDefined();
+      expect(JSON.parse(fs.readFileSync(paths.lockFile(id), 'utf8')).pid).toBe(process.pid);
+      expect(fs.readdirSync(paths.taskDir(id))).toEqual(['driver.lock']);
+    });
+
+    it('uses the injected pid probe', () => {
+      const id = store.allocateId();
+      store.acquireLock(id);
+      const blind = new FileTaskStore(paths, new CountingEnv(), { isPidAlive: () => false, pid: 4242 });
+
+      expect(blind.isDriverAlive(id)).toBe(false);
+      expect(blind.acquireLock(id)).toBeDefined();
+    });
+
+    it('release does not delete a lock another driver took over', () => {
+      const id = store.allocateId();
+      const first = store.acquireLock(id);
+      const thief = new FileTaskStore(paths, new CountingEnv(), { isPidAlive: () => false, pid: 4242 });
+      thief.acquireLock(id);
+
+      first?.release();
+
+      expect(JSON.parse(fs.readFileSync(paths.lockFile(id), 'utf8')).pid).toBe(4242);
+    });
+  });
+
+  describe('task files', () => {
+    it('writes, reads and stats files, creating subfolders', () => {
+      const id = store.allocateId();
+
+      store.writeTaskFile(id, 'notes/plan.md', '# plan');
+
+      expect(store.readTaskFile(id, 'notes/plan.md')).toBe('# plan');
+      expect(store.taskFileMtime(id, 'notes/plan.md')).toBeInstanceOf(Date);
+    });
+
+    it('returns undefined for missing files', () => {
+      const id = store.allocateId();
+
+      expect(store.readTaskFile(id, 'missing.md')).toBeUndefined();
+      expect(store.taskFileMtime(id, 'missing.md')).toBeUndefined();
+    });
+
+    it('refuses names that escape the task folder', () => {
+      const id = store.allocateId();
+
+      expect(() => store.writeTaskFile(id, '../escape.md', 'x')).toThrow('inside the task folder');
+    });
+  });
+});

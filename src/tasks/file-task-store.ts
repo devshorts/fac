@@ -1,0 +1,209 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+import YAML from 'yaml';
+
+import { FactoryError } from '../engine/errors.js';
+import type { RuntimeEnv } from '../env/runtime-env.js';
+import type { FactoryPaths } from '../paths/factory-paths.js';
+import { DriverLockFile, probePid, type PidProbe } from './driver-lock-file.js';
+import { InboxEventSchema, TaskStateSchema, type InboxEvent, type TaskState } from './task-state.js';
+import type { DriverLock, TaskStore } from './task-store.js';
+
+const TASK_ID = /^T-(\d{3,})$/;
+
+export interface FileTaskStoreOptions {
+  isPidAlive?: PidProbe;
+  pid?: number;
+}
+
+export class FileTaskStore implements TaskStore {
+  private readonly isPidAlive: PidProbe;
+  private readonly pid: number;
+
+  constructor(
+    private readonly paths: FactoryPaths,
+    private readonly env: RuntimeEnv,
+    options: FileTaskStoreOptions = {},
+  ) {
+    this.isPidAlive = options.isPidAlive ?? probePid;
+    this.pid = options.pid ?? process.pid;
+  }
+
+  allocateId(): string {
+    fs.mkdirSync(this.paths.tasksDir, { recursive: true });
+    for (let n = this.highestTaskNumber() + 1; ; n += 1) {
+      const id = formatTaskId(n);
+      if (this.tryMkdir(this.paths.taskDir(id))) {
+        return id;
+      }
+    }
+  }
+
+  init(state: TaskState): void {
+    this.save(state);
+  }
+
+  list(): TaskState[] {
+    return this.taskIds()
+      .map((id) => this.tryLoad(id))
+      .filter((state): state is TaskState => state !== undefined);
+  }
+
+  load(taskId: string): TaskState {
+    let raw: string;
+    try {
+      raw = fs.readFileSync(this.paths.stateFile(taskId), 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new FactoryError(`No task ${taskId}`);
+      }
+      throw error;
+    }
+    return TaskStateSchema.parse(YAML.parse(raw));
+  }
+
+  save(state: TaskState): void {
+    const valid = TaskStateSchema.parse(state);
+    this.writeAtomically(this.paths.stateFile(valid.id), YAML.stringify(valid));
+  }
+
+  appendInbox(taskId: string, event: InboxEvent): void {
+    const valid = InboxEventSchema.parse(event);
+    fs.appendFileSync(this.paths.inboxFile(taskId), `${JSON.stringify(valid)}\n`);
+  }
+
+  readInbox(taskId: string, fromLine: number): { events: InboxEvent[]; nextCursor: number } {
+    const lines = completeLines(this.readOptional(this.paths.inboxFile(taskId)) ?? '');
+    const events = lines
+      .slice(fromLine)
+      .map(parseInboxLine)
+      .filter((event): event is InboxEvent => event !== undefined);
+    return { events, nextCursor: Math.max(fromLine, lines.length) };
+  }
+
+  acquireLock(taskId: string): DriverLock | undefined {
+    return this.lockFile(taskId).acquire({ pid: this.pid, startedAt: this.env.now().toISOString() });
+  }
+
+  isDriverAlive(taskId: string): boolean {
+    return this.lockFile(taskId).isHeldByLiveProcess();
+  }
+
+  writeTaskFile(taskId: string, name: string, content: string): void {
+    const filePath = this.taskFilePath(taskId, name);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    this.writeAtomically(filePath, content);
+  }
+
+  readTaskFile(taskId: string, name: string): string | undefined {
+    return this.readOptional(this.taskFilePath(taskId, name));
+  }
+
+  taskFileMtime(taskId: string, name: string): Date | undefined {
+    try {
+      return fs.statSync(this.taskFilePath(taskId, name)).mtime;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  private lockFile(taskId: string): DriverLockFile {
+    return new DriverLockFile({
+      path: this.paths.lockFile(taskId),
+      isPidAlive: this.isPidAlive,
+      uniqueSuffix: () => this.env.uuid(),
+      now: () => this.env.now(),
+    });
+  }
+
+  private taskIds(): string[] {
+    let entries: string[];
+    try {
+      entries = fs.readdirSync(this.paths.tasksDir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return [];
+      }
+      throw error;
+    }
+    return entries.filter((entry) => TASK_ID.test(entry)).sort((a, b) => taskNumber(a) - taskNumber(b));
+  }
+
+  private highestTaskNumber(): number {
+    return this.taskIds().reduce((highest, id) => Math.max(highest, taskNumber(id)), 0);
+  }
+
+  private tryMkdir(dir: string): boolean {
+    try {
+      fs.mkdirSync(dir);
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  private tryLoad(taskId: string): TaskState | undefined {
+    try {
+      return this.load(taskId);
+    } catch {
+      return undefined;
+    }
+  }
+
+  private taskFilePath(taskId: string, name: string): string {
+    const taskDir = this.paths.taskDir(taskId);
+    const filePath = path.resolve(taskDir, name);
+    if (!filePath.startsWith(`${taskDir}${path.sep}`)) {
+      throw new FactoryError(`Task file name must stay inside the task folder: ${name}`);
+    }
+    return filePath;
+  }
+
+  private writeAtomically(filePath: string, content: string): void {
+    const tmp = `${filePath}.${this.env.uuid()}.tmp`;
+    fs.writeFileSync(tmp, content);
+    fs.renameSync(tmp, filePath);
+  }
+
+  private readOptional(filePath: string): string | undefined {
+    try {
+      return fs.readFileSync(filePath, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+}
+
+function formatTaskId(n: number): string {
+  return `T-${String(n).padStart(3, '0')}`;
+}
+
+function taskNumber(taskId: string): number {
+  return Number(TASK_ID.exec(taskId)?.[1] ?? 0);
+}
+
+/** A trailing line without its newline may still be mid-append, so it is not consumed yet. */
+function completeLines(content: string): string[] {
+  const lines = content.split('\n');
+  lines.pop();
+  return lines;
+}
+
+function parseInboxLine(line: string): InboxEvent | undefined {
+  try {
+    const parsed = InboxEventSchema.safeParse(JSON.parse(line));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}

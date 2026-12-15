@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Persona, PersonaStage } from '../config/schema.js';
+import { EngineFixtures } from '../testing/engine-fixtures.js';
+import type { PromptInput } from './engine-contracts.js';
+import { buildPrompt } from './prompt.js';
+
+const TASK_DIR = '/repo/.factory/tasks/T-001';
+const WORKTREE = '/repo/.factory/worktrees/T-001';
+
+function stage(overrides: Partial<PersonaStage> = {}): PersonaStage {
+  return { name: 'plan', description: 'Write the plan', gate: 'auto', persona: 'planner', maxLoops: 2, ...overrides };
+}
+
+function promptInput(overrides: { persona?: Partial<Persona> } & Partial<Omit<PromptInput, 'persona'>> = {}): PromptInput {
+  const { persona, ...rest } = overrides;
+  return {
+    persona: EngineFixtures.persona(persona),
+    stage: stage(),
+    task: EngineFixtures.task(),
+    taskDir: TASK_DIR,
+    worktree: WORKTREE,
+    readsPresent: new Map(),
+    config: { contextDocs: [], localNotes: new Map() },
+    env: {},
+    ...rest,
+  };
+}
+
+describe('buildPrompt systemPrompt', () => {
+  it('is the persona prompt when there is no local note', () => {
+    expect(buildPrompt(promptInput()).systemPrompt).toBe('You plan.');
+  });
+
+  it('appends the local note for the persona', () => {
+    const config = { contextDocs: [], localNotes: new Map([['planner', 'Prefer pnpm.']]) };
+
+    const { systemPrompt } = buildPrompt(promptInput({ config }));
+
+    expect(systemPrompt.startsWith('You plan.')).toBe(true);
+    expect(systemPrompt).toContain('Prefer pnpm.');
+  });
+
+  it('ignores local notes for other personas', () => {
+    const config = { contextDocs: [], localNotes: new Map([['builder', 'Build note']]) };
+
+    expect(buildPrompt(promptInput({ config })).systemPrompt).toBe('You plan.');
+  });
+});
+
+describe('buildPrompt firstMessage', () => {
+  const cases: Array<{ name: string; input: PromptInput; contains: string[]; excludes?: string[] }> = [
+    {
+      name: 'task facts',
+      input: promptInput(),
+      contains: ['T-001', 'Add login', 'factory/T-001-add-login', WORKTREE, TASK_DIR, 'Write the plan'],
+      excludes: ['VERDICT', 'NEEDS_HUMAN', '## Inputs', '## Outputs', '## Feedback', '## Context', '## Environment'],
+    },
+    {
+      name: 'inputs with absolute paths and missing markers',
+      input: promptInput({
+        persona: { reads: ['brief.md', 'plan.md'] },
+        readsPresent: new Map([
+          ['brief.md', true],
+          ['plan.md', false],
+        ]),
+      }),
+      contains: [`- ${TASK_DIR}/brief.md\n`, `- ${TASK_DIR}/plan.md (not yet written)`],
+      excludes: ['brief.md (not yet written)'],
+    },
+    {
+      name: 'reads absent from the map count as not yet written',
+      input: promptInput({ persona: { reads: ['design.md'] } }),
+      contains: [`${TASK_DIR}/design.md (not yet written)`],
+    },
+    {
+      name: 'outputs with absolute paths and the check notice',
+      input: promptInput({ persona: { writes: ['plan.md'] } }),
+      contains: ['Write these files; they are checked after you finish', `- ${TASK_DIR}/plan.md`],
+    },
+    {
+      name: 'captureTo note',
+      input: promptInput({ persona: { captureTo: 'plan-review.md' } }),
+      contains: [`${TASK_DIR}/plan-review.md`],
+    },
+    {
+      name: 'verdict instruction',
+      input: promptInput({ persona: { verdict: true } }),
+      contains: ['VERDICT: PASS', 'VERDICT: FAIL'],
+      excludes: ['NEEDS_HUMAN'],
+    },
+    {
+      name: 'needs human instruction for if-needed gate',
+      input: promptInput({ stage: stage({ gate: 'if-needed' }) }),
+      contains: ['NEEDS_HUMAN: YES', 'NEEDS_HUMAN: NO'],
+      excludes: ['VERDICT'],
+    },
+    {
+      name: 'no needs human instruction for human gate',
+      input: promptInput({ stage: stage({ gate: 'human' }) }),
+      contains: [],
+      excludes: ['NEEDS_HUMAN'],
+    },
+    {
+      name: 'FAC facts',
+      input: promptInput({ env: { FAC_TASK_ID: 'T-001', FAC_VAR_DEPLOY: 'make deploy' } }),
+      contains: ['FAC_TASK_ID=T-001', 'FAC_VAR_DEPLOY=make deploy'],
+    },
+    {
+      name: 'context docs',
+      input: promptInput({
+        config: {
+          contextDocs: [{ name: 'architecture.md', content: 'Hexagonal layout.' }],
+          localNotes: new Map(),
+        },
+      }),
+      contains: ['architecture.md', 'Hexagonal layout.'],
+    },
+    {
+      name: 'feedback block',
+      input: promptInput({ feedback: 'Split the migration into two steps.' }),
+      contains: ['## Feedback', 'Split the migration into two steps.'],
+    },
+    {
+      name: 'blank feedback is omitted',
+      input: promptInput({ feedback: '   ' }),
+      contains: [],
+      excludes: ['## Feedback'],
+    },
+  ];
+
+  it.each(cases)('$name', ({ input, contains, excludes = [] }) => {
+    const { firstMessage } = buildPrompt(input);
+
+    for (const text of contains) {
+      expect(firstMessage).toContain(text);
+    }
+    for (const text of excludes) {
+      expect(firstMessage).not.toContain(text);
+    }
+  });
+
+  it('is ASCII markdown with the feedback last', () => {
+    const input = promptInput({
+      persona: { reads: ['brief.md'], writes: ['plan.md'], verdict: true },
+      env: { FAC_TASK_ID: 'T-001' },
+      feedback: 'Do better.',
+    });
+
+    const { firstMessage } = buildPrompt(input);
+
+    expect(firstMessage).toMatch(/^[\x00-\x7f]*$/);
+    expect(firstMessage.trimEnd().endsWith('Do better.')).toBe(true);
+  });
+});

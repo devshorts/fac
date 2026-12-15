@@ -1,0 +1,4 @@
+{"stream":"stdout","text":"Enumerating objects: 5, done."}
+{"stream":"stdout","text":""}
+{"stream":"stderr","text":"remote: Create a pull request for 'factory/T-001-dark-mode'"}
+{"stream":"stdout","text":"https://github.com/example/repo/pull/12"}

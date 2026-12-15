@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "postbuild": "chmod +x dist/cli.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm test"
@@ -28,5 +29,6 @@
     "ink-testing-library": "^4.0.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
-  }
+  },
+  "packageManager": "pnpm@10.14.0"
 }

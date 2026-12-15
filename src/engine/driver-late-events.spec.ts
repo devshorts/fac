@@ -1,0 +1,137 @@
+import { afterEach, describe, expect, it } from 'vitest';
+
+import type { InboxEvent } from '../tasks/task-state.js';
+import { DriverHarness } from '../testing/driver-harness.js';
+import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
+
+const PERSONAS: PersonaInput[] = [{ name: 'builder', description: 'Builds', prompt: 'You build.' }];
+
+const buildStage = { name: 'build', description: 'Build', persona: 'builder' };
+const polishStage = { name: 'polish', description: 'Polish', persona: 'builder' };
+const doneRun = { turns: [{ text: 'Done.' }] };
+
+type LateEvent = InboxEvent extends infer E ? (E extends InboxEvent ? Omit<E, 'at'> : never) : never;
+
+const harnesses: DriverHarness[] = [];
+
+afterEach(() => {
+  harnesses.splice(0).forEach((created) => created.dispose());
+});
+
+function harness(workflow: WorkflowInput): DriverHarness {
+  const created = DriverHarness.create({ workflow, personas: PERSONAS });
+  harnesses.push(created);
+  return created;
+}
+
+/** Appends the event after the first agent run returns, after the runner's last poll of the channel. */
+function appendAfterFirstRun(h: DriverHarness, taskId: string, event: LateEvent): void {
+  const play = h.runner.run.bind(h.runner);
+  let appended = false;
+  h.runner.run = async (request) => {
+    const outcome = await play(request);
+    if (!appended) {
+      appended = true;
+      h.append(taskId, { ...event, at: h.at() } as InboxEvent);
+    }
+    return outcome;
+  };
+}
+
+function inboxLine(text: string): string {
+  return JSON.stringify({ type: 'message', text, at: '2026-01-01T00:00:00.000Z' });
+}
+
+describe('TaskDriver control events after the last poll', () => {
+  it.each([
+    ['stop', 'stopped by user'],
+    ['pause', 'paused by user'],
+  ] as const)('parks the task at the unadvanced stage on a late %s', async (type, note) => {
+    const h = harness({ stages: [buildStage, polishStage] });
+    const task = h.newTask();
+    h.runner.enqueue(doneRun, doneRun);
+    appendAfterFirstRun(h, task.id, { type });
+
+    const parked = await h.drive(task.id);
+
+    expect(parked).toMatchObject({ status: 'paused', stage: 'build', note });
+    expect(parked.runs.map((run) => run.stage)).toEqual(['build']);
+  });
+});
+
+describe('TaskDriver messages after the last poll', () => {
+  it('resumes the session that just ran with a late message before advancing', async () => {
+    const h = harness({ stages: [buildStage, polishStage] });
+    const task = h.newTask();
+    h.runner.enqueue(doneRun, { turns: [{ text: 'Did X too.' }] }, doneRun);
+    appendAfterFirstRun(h, task.id, { type: 'message', text: 'also do X' });
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(h.runner.runs[1]?.request).toMatchObject({ firstMessage: 'also do X', resumeSessionId: h.runner.runs[0]?.sessionId });
+    expect(done.runs.map((run) => [run.stage, run.sessionId])).toEqual([
+      ['build', 'fake-session-1'],
+      ['build', 'fake-session-1'],
+      ['polish', 'fake-session-2'],
+    ]);
+  });
+
+  it('carries a message sent during a command stage to the next persona run', async () => {
+    const h = harness({
+      stages: [{ name: 'lint', description: 'Lint', run: `echo '${inboxLine('use port 8080')}' >> "$FAC_TASK_DIR/inbox.jsonl"` }, buildStage],
+    });
+    const task = h.newTask();
+    h.runner.enqueue(doneRun);
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(h.runner.runs[0]?.request.firstMessage).toContain('use port 8080');
+  });
+
+  it('keeps a message sent during the last command stage as feedback with a note', async () => {
+    const h = harness({
+      stages: [{ name: 'lint', description: 'Lint', run: `echo '${inboxLine('use port 8080')}' >> "$FAC_TASK_DIR/inbox.jsonl"` }],
+    });
+    const task = h.newTask();
+
+    const done = await h.drive(task.id);
+
+    expect(done).toMatchObject({ status: 'done', pendingFeedback: 'use port 8080' });
+    expect(done.note).toContain('lint');
+  });
+});
+
+describe('TaskDriver inbox draining', () => {
+  it('records a failed chat as a note instead of crashing the driver', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'crash' }], exitCode: 2 });
+    await h.drive(task.id);
+
+    h.app.say(task.id, 'why did you crash?');
+    const after = await h.drive(task.id);
+
+    expect(after).toMatchObject({ status: 'failed', inboxCursor: 1 });
+    expect(after.note).toContain('builder exited with code 2');
+    expect(after.note).toContain('no scripted run left');
+  });
+
+  it('leaves inbox events after the one being applied unread when interrupted', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'crash' }], exitCode: 2 });
+    await h.drive(task.id);
+    h.app.say(task.id, 'first');
+    h.app.say(task.id, 'second');
+    const driver = h.driver();
+    let interrupted: Promise<void> | undefined;
+    h.runner.enqueue({ turns: [{ text: 'Answer.', during: () => void (interrupted = driver.interrupt()) }] });
+
+    await driver.drive(task.id);
+    await interrupted;
+
+    expect(h.task(task.id).inboxCursor).toBe(1);
+  });
+});

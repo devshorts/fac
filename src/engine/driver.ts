@@ -1,0 +1,263 @@
+import type { FactoryConfig, RunnerKind } from '../config/schema.js';
+import type { RuntimeEnv } from '../env/runtime-env.js';
+import type { GitService } from '../git/git-service.js';
+import type { FactoryPaths } from '../paths/factory-paths.js';
+import type { ProcessLauncher, ShellRunner } from '../process/process-launcher.js';
+import type { AgentRunner } from '../runners/runner.js';
+import { type InboxEvent, RESTING_STATUSES, type TaskState } from '../tasks/task-state.js';
+import type { TaskStore } from '../tasks/task-store.js';
+import { HeldLock } from './driver-held-lock.js';
+import { InboxReader } from './driver-inbox-reader.js';
+import { PersonaRuns } from './driver-persona-runs.js';
+import { InboxRunChannel } from './driver-run-channel.js';
+import { StageExecutor } from './driver-stage-executor.js';
+import { TaskRecord } from './driver-task-record.js';
+import type { StageResult } from './engine-contracts.js';
+import { findStage } from './stage-lookup.js';
+import { applyInboxEvent, applyStageResult } from './transitions.js';
+
+export interface DriverDeps {
+  paths: FactoryPaths;
+  config: FactoryConfig;
+  store: TaskStore;
+  git: GitService;
+  shell: ShellRunner;
+  runners: Record<RunnerKind, AgentRunner>;
+  launcher: ProcessLauncher;
+  /** now() must be wall-clock time: persona `writes` are checked against file mtimes. */
+  env: RuntimeEnv;
+}
+
+export const INTERRUPTED_NOTE = 'driver interrupted';
+export const INTERRUPTED_EXIT_CODE = 130;
+
+/** Runs one task's stages until it rests. The only writer of state.yaml after a task is created. */
+export class TaskDriver {
+  private halted = false;
+  private held: HeldLock | undefined;
+  private readonly personaRuns: PersonaRuns;
+  private readonly stages: StageExecutor;
+  private readonly inbox: InboxReader;
+
+  constructor(private readonly deps: DriverDeps) {
+    this.inbox = new InboxReader(deps.store);
+    this.personaRuns = new PersonaRuns(deps);
+    this.stages = new StageExecutor({ ...deps, personaRuns: this.personaRuns });
+  }
+
+  async drive(taskId: string): Promise<TaskState> {
+    for (;;) {
+      const lock = this.deps.store.acquireLock(taskId);
+      if (lock === undefined) return this.deps.store.load(taskId);
+
+      const rested = await this.runLocked(new HeldLock(taskId, lock));
+      if (this.halted || !this.hasUnreadEvents(rested)) return rested;
+    }
+  }
+
+  /** Kills live children and parks the task as paused. Called from SIGTERM/SIGINT handlers. */
+  async interrupt(): Promise<void> {
+    this.halted = true;
+    await this.deps.launcher.killAll();
+    const held = this.held;
+    if (held === undefined) return;
+
+    const task = this.deps.store.load(held.taskId);
+    if (task.status === 'ready' || task.status === 'running') {
+      const now = this.deps.env.now().toISOString();
+      this.deps.store.save({ ...task, status: 'paused', note: INTERRUPTED_NOTE, updatedAt: now });
+    }
+    held.release();
+  }
+
+  private async runLocked(held: HeldLock): Promise<TaskState> {
+    this.held = held;
+    try {
+      return await this.runUntilRest(held.taskId);
+    } finally {
+      this.held = undefined;
+      held.release();
+    }
+  }
+
+  private hasUnreadEvents(task: TaskState): boolean {
+    return this.deps.store.readInbox(task.id, task.inboxCursor).events.length > 0;
+  }
+
+  private async runUntilRest(taskId: string): Promise<TaskState> {
+    const record = this.openRecord(taskId);
+    const deferred: InboxEvent[] = [];
+    for (;;) {
+      const revision = await this.drainInbox(record, deferred);
+      if (this.halted || RESTING_STATUSES.has(record.state.status)) return record.state;
+      await this.advance(record, { revision, deferred });
+    }
+  }
+
+  private openRecord(taskId: string): TaskRecord {
+    const { store, paths, env } = this.deps;
+    const record = new TaskRecord({ store, paths, env, halted: () => this.halted }, store.load(taskId));
+    if (record.state.status === 'running') {
+      record.update((task) => ({ ...task, status: 'ready' }));
+    }
+    return record;
+  }
+
+  private async advance(record: TaskRecord, input: { revision?: string; deferred: InboxEvent[] }): Promise<void> {
+    const setup = this.deps.config.workflow.setup;
+    record.update((task) => ({ ...task, status: 'running' }));
+
+    if (!record.state.setupDone && setup !== undefined) {
+      await this.runStep(record, {
+        deferred: input.deferred,
+        execute: (channel) => this.stages.setup(setup, { record, channel }),
+        onPass: () => record.update((task) => ({ ...task, setupDone: true, status: 'ready' })),
+      });
+      return;
+    }
+
+    const stage = findStage(this.deps.config.workflow, record.state.stage);
+    if (stage === undefined) {
+      this.applyResult(record, { kind: 'error', reason: `Stage "${record.state.stage}" is not in the workflow` });
+      return;
+    }
+    await this.runStep(record, {
+      deferred: input.deferred,
+      execute: (channel) => this.stages.execute(stage, { record, channel, revision: input.revision }),
+    });
+  }
+
+  private async runStep(
+    record: TaskRecord,
+    step: {
+      deferred: InboxEvent[];
+      execute: (channel: InboxRunChannel) => Promise<StageResult>;
+      onPass?: () => void;
+    },
+  ): Promise<void> {
+    const stage = record.state.stage;
+    const channel = new InboxRunChannel(this.deps.store, record);
+    const result = await step.execute(channel);
+    const leftovers = channel.leftovers();
+    const halt = channel.haltRequested;
+
+    if (halt !== undefined && result.kind !== 'stopped') {
+      this.applyEvent(record, { type: halt, at: record.nowIso() });
+    } else if (result.kind === 'pass' && step.onPass !== undefined) {
+      step.onPass();
+    } else {
+      this.applyResult(record, result);
+    }
+    this.handOver(record, { stage, leftovers, deferred: step.deferred });
+  }
+
+  /**
+   * Leftover messages cannot become chats: the session that ran has already had its chance (persona stages deliver
+   * late messages before returning) and the task may have moved to a stage with no session. At a gate they are
+   * replies; otherwise they wait as feedback for the next persona run.
+   */
+  private handOver(record: TaskRecord, input: { stage: string; leftovers: InboxEvent[]; deferred: InboxEvent[] }): void {
+    if (record.state.status === 'awaiting_gate') {
+      input.deferred.push(...input.leftovers);
+      return;
+    }
+    const texts: string[] = [];
+    for (const event of input.leftovers) {
+      if (event.type === 'message') texts.push(event.text);
+      else input.deferred.push(event);
+    }
+    if (texts.length === 0) return;
+
+    const note = `Messages sent during "${input.stage}" are held for the next agent run`;
+    record.update((task) => ({
+      ...task,
+      pendingFeedback: [task.pendingFeedback, ...texts].filter((text) => text !== undefined).join('\n\n'),
+      note: withNote(task.note, note),
+    }));
+  }
+
+  private applyResult(record: TaskRecord, result: StageResult): void {
+    const { workflow } = this.deps.config;
+    record.replace(applyStageResult({ task: record.state, workflow, result, now: record.nowIso() }));
+  }
+
+  /** Applies one event; an inbox event also moves the cursor past its line in the same save. */
+  private applyEvent(record: TaskRecord, event: InboxEvent, cursor?: number): ReturnType<typeof applyInboxEvent>['effect'] {
+    const { workflow } = this.deps.config;
+    const applied = applyInboxEvent({ task: record.state, workflow, event, now: record.nowIso() });
+    const next = cursor === undefined ? applied.task : { ...applied.task, inboxCursor: cursor };
+    if (next !== record.state) record.replace(next);
+    return applied.effect;
+  }
+
+  /**
+   * Applies queued and new inbox events one at a time. The cursor passes an event only once it is applied, and the
+   * inbox is re-read after each one because a chat's channel may consume the lines that follow it.
+   * Returns the revise text, if any event asked for one.
+   */
+  private async drainInbox(record: TaskRecord, deferred: InboxEvent[]): Promise<string | undefined> {
+    let revision: string | undefined;
+    while (!this.halted) {
+      const next = this.takeEvent(record, deferred);
+      if (next === undefined) break;
+
+      const effect = this.applyEvent(record, next.event, next.cursor);
+      if (effect.kind === 'revise') revision = revision === undefined ? effect.text : `${revision}\n\n${effect.text}`;
+      if (effect.kind === 'chat') await this.chat(record, { text: effect.text, deferred });
+    }
+    return revision;
+  }
+
+  private takeEvent(record: TaskRecord, deferred: InboxEvent[]): { event: InboxEvent; cursor?: number } | undefined {
+    const queued = deferred.shift();
+    if (queued !== undefined) return { event: queued };
+
+    const unread = this.inbox.next(record.taskId, record.state.inboxCursor);
+    if (unread.event !== undefined) return unread;
+    if (unread.cursor !== record.state.inboxCursor) {
+      record.update((task) => ({ ...task, inboxCursor: unread.cursor }));
+    }
+    return undefined;
+  }
+
+  private async chat(record: TaskRecord, input: { text: string; deferred: InboxEvent[] }): Promise<void> {
+    const stage = record.state.stage;
+    const session = this.personaRuns.lastSession(record, stage);
+    if (session === undefined) return;
+
+    const channel = new InboxRunChannel(this.deps.store, record);
+    try {
+      const persona = this.personaRuns.persona(session.persona);
+      await this.personaRuns.chat({ record, channel, stage, persona, text: input.text, sessionId: session.sessionId });
+    } catch (error) {
+      record.update((task) => ({ ...task, note: withNote(task.note, `chat failed: ${(error as Error).message}`) }));
+    } finally {
+      input.deferred.push(...channel.leftoversWithControl());
+    }
+  }
+}
+
+function withNote(note: string | undefined, line: string): string {
+  return note === undefined ? line : `${note}\n${line}`;
+}
+
+export interface SignalHandlerOptions {
+  exit: (code: number) => void;
+  signals: readonly NodeJS.Signals[];
+}
+
+/** Interrupt on SIGTERM/SIGINT: kill children, mark the task paused, release the lock, exit 130. */
+export function installDriverSignalHandlers(
+  driver: Pick<TaskDriver, 'interrupt'>,
+  options: Partial<SignalHandlerOptions> = {},
+): () => void {
+  const exit = options.exit ?? ((code: number) => process.exit(code));
+  const signals = options.signals ?? (['SIGTERM', 'SIGINT'] as const);
+  const handler = (): void => {
+    void driver.interrupt().finally(() => exit(INTERRUPTED_EXIT_CODE));
+  };
+  for (const signal of signals) process.once(signal, handler);
+  return () => {
+    for (const signal of signals) process.off(signal, handler);
+  };
+}

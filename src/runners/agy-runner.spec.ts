@@ -1,0 +1,132 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { RuntimeEnv } from '../env/runtime-env.js';
+import { AgyRunner } from './agy-runner.js';
+import { readFixture, RunRequestFactory } from './testing/run-request-factory.js';
+import { ScriptedProcessLauncher, type ScriptedProcess } from './testing/scripted-process.js';
+
+const FIXED_TIME = new Date('2026-01-01T00:00:00Z');
+const env: RuntimeEnv = { now: () => FIXED_TIME, uuid: () => 'unused' };
+const FIXTURE_TEXT = '## Findings\n\n1. High: the plan skips migrations.\n\nVERDICT: FAIL';
+
+function responseLine(text: string): string {
+  return JSON.stringify({
+    event: 'step_update',
+    step_update: { step_index: 1, state: 'DONE', step_type: 'agent_response', text_delta: text },
+  });
+}
+
+function playFixture(child: ScriptedProcess): void {
+  readFixture('agy-turn.ndjson').forEach((line) => child.emit(line));
+  child.exit(0);
+}
+
+describe('AgyRunner', () => {
+  let factory: RunRequestFactory;
+
+  beforeEach(() => {
+    factory = new RunRequestFactory();
+  });
+
+  afterEach(() => {
+    factory.cleanup();
+  });
+
+  it('runs one turn with the system prompt prepended and records the conversation id', async () => {
+    const launcher = new ScriptedProcessLauncher(playFixture);
+
+    const outcome = await new AgyRunner({ launcher, env, agyPath: '/opt/agy' }).run(factory.create());
+
+    const child = launcher.spawned[0]!;
+    expect(outcome).toEqual({ sessionId: 'conv-7f3a9c21', exitCode: 0, turnTexts: [FIXTURE_TEXT], stopped: false });
+    expect(child.command).toBe('/opt/agy');
+    expect(child.args.slice(0, 2)).toEqual(['-p', 'You are the planner.\n\nWrite plan.md.']);
+    expect(child.args).not.toContain('--conversation');
+    expect(child.stdinEnded).toBe(true);
+    expect(factory.sessionIds).toEqual(['conv-7f3a9c21']);
+    expect(factory.logLines()).toEqual(readFixture('agy-turn.ndjson'));
+  });
+
+  it('sends messages that arrived during a turn as the next turn of the conversation', async () => {
+    const launcher = new ScriptedProcessLauncher((child, index) => {
+      if (index === 0) {
+        factory.channel.queueMessage('first note');
+        factory.channel.queueMessage('second note');
+        playFixture(child);
+        return;
+      }
+      child.emit(responseLine('noted'));
+      child.exit(0);
+    });
+
+    const outcome = await new AgyRunner({ launcher, env }).run(factory.create());
+
+    const followUp = launcher.spawned[1]!;
+    expect(launcher.spawned).toHaveLength(2);
+    expect(followUp.args.slice(0, 2)).toEqual(['-p', 'first note\n\nsecond note']);
+    expect(followUp.args).toEqual(expect.arrayContaining(['--conversation', 'conv-7f3a9c21']));
+    expect(outcome.turnTexts).toEqual([FIXTURE_TEXT, 'noted']);
+  });
+
+  it('on pause finishes the current turn and leaves pending messages', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      factory.channel.queueControl('pause');
+      factory.channel.queueMessage('later');
+      setTimeout(() => playFixture(child), 30);
+    });
+
+    const outcome = await new AgyRunner({ launcher, env }).run(factory.create());
+
+    expect(launcher.spawned).toHaveLength(1);
+    expect(outcome).toMatchObject({ turnTexts: [FIXTURE_TEXT], stopped: false });
+    expect(factory.channel.messages).toEqual(['later']);
+  });
+
+  it('kills the turn on stop', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      child.emit(readFixture('agy-turn.ndjson')[0]!);
+      factory.channel.queueControl('stop');
+    });
+
+    const outcome = await new AgyRunner({ launcher, env }).run(factory.create());
+
+    expect(outcome).toEqual({ sessionId: 'conv-7f3a9c21', exitCode: 143, turnTexts: [], stopped: true });
+    expect(launcher.spawned[0]!.killed).toBe(true);
+  });
+
+  it('resumes a conversation without repeating the system prompt', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      child.emit(JSON.stringify({ event: 'init', conversation_id: 'conv-old' }));
+      child.emit(responseLine('revised'));
+      child.exit(0);
+    });
+
+    const outcome = await new AgyRunner({ launcher, env }).run(
+      factory.create({ resumeSessionId: 'conv-old', firstMessage: 'Revise it.' }),
+    );
+
+    const child = launcher.spawned[0]!;
+    expect(child.args.slice(0, 2)).toEqual(['-p', 'Revise it.']);
+    expect(child.args).toEqual(expect.arrayContaining(['--conversation', 'conv-old']));
+    expect(factory.sessionIds).toEqual(['conv-old']);
+    expect(outcome).toEqual({ sessionId: 'conv-old', exitCode: 0, turnTexts: ['revised'], stopped: false });
+  });
+
+  it('stops looping after a failed turn even with messages pending', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      factory.channel.queueMessage('pending');
+      child.exit(2);
+    });
+
+    const outcome = await new AgyRunner({ launcher, env }).run(factory.create());
+
+    expect(launcher.spawned).toHaveLength(1);
+    expect(outcome).toEqual({ sessionId: '', exitCode: 2, turnTexts: [''], stopped: false });
+  });
+
+  it('builds the interactive argv and formats log lines', () => {
+    const runner = new AgyRunner({ launcher: new ScriptedProcessLauncher(() => undefined), env, agyPath: '/opt/agy' });
+
+    expect(runner.interactiveArgv('conv-1')).toEqual(['/opt/agy', '--conversation', 'conv-1']);
+    expect(runner.formatLogLine(responseLine('hello'))).toBe('hello');
+  });
+});

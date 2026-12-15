@@ -1,0 +1,301 @@
+import fs from 'node:fs';
+
+import { loadFactoryConfig } from '../config/loader.js';
+import type { FactoryConfig } from '../config/schema.js';
+import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
+import { CliGitService } from '../git/cli-git-service.js';
+import { FactoryPaths } from '../paths/factory-paths.js';
+import { LoggedShellRunner } from '../process/logged-shell-runner.js';
+import { NodeProcessLauncher } from '../process/node-process-launcher.js';
+import { formatCommandLogLine } from '../runners/log-format.js';
+import { createRunners } from '../runners/runner-registry.js';
+import { FileTaskStore } from '../tasks/file-task-store.js';
+import type { InboxEvent, RunRecord, TaskState, TaskStatus } from '../tasks/task-state.js';
+import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
+import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
+import type { FactoryAppApi, ResumeTarget, TaskView } from './engine-contracts.js';
+import { FactoryError } from './errors.js';
+import { findStage } from './stage-lookup.js';
+import { hasCurrentStageSession } from './stage-session.js';
+import { taskSlug } from './task-slug.js';
+
+export interface FactoryAppDeps extends DriverDeps {
+  driverStarter: DriverStarter;
+}
+
+export interface FactoryAppOpenDeps {
+  /** argv prefix that runs this CLI, e.g. [process.execPath, cliPath]; `drive <id>` is appended. */
+  driverArgv: string[];
+  env?: RuntimeEnv;
+}
+
+const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
+const STEERABLE: readonly TaskStatus[] = ['ready', 'running'];
+
+interface NewTaskPlan {
+  id: string;
+  title: string;
+  brief: string;
+}
+
+/** The facade the CLI, TUI and skill use. Mutations go through the inbox; a driver applies them. */
+export class FactoryApp implements FactoryAppApi {
+  readonly paths: FactoryAppDeps['paths'];
+  readonly config: FactoryConfig;
+
+  constructor(private readonly deps: FactoryAppDeps) {
+    this.paths = deps.paths;
+    this.config = deps.config;
+  }
+
+  static open(cwd: string, deps: FactoryAppOpenDeps): FactoryApp {
+    const env = deps.env ?? systemEnv;
+    const git = new CliGitService();
+    const paths = new FactoryPaths(FactoryApp.repoRootOf(git, cwd));
+    const config = loadFactoryConfig(paths);
+    const launcher = new NodeProcessLauncher();
+    return new FactoryApp({
+      paths,
+      config,
+      env,
+      git,
+      launcher,
+      store: new FileTaskStore(paths, env),
+      shell: new LoggedShellRunner(launcher),
+      runners: createRunners({ launcher, env }),
+      driverStarter: new DetachedDriverStarter(paths, deps.driverArgv),
+    });
+  }
+
+  private static repoRootOf(git: CliGitService, cwd: string): string {
+    try {
+      return git.mainRepoRoot(cwd);
+    } catch {
+      throw new FactoryError(`${cwd} is not inside a git repository; run fac from your repo`);
+    }
+  }
+
+  listTasks(): TaskView[] {
+    return this.deps.store.list().map((task) => this.view(task));
+  }
+
+  getTask(taskId: string): TaskView {
+    return this.view(this.load(taskId));
+  }
+
+  newTask(input: { title: string; brief: string; start: boolean }): TaskState {
+    const title = input.title.trim();
+    if (title === '') throw new FactoryError('A task needs a title, e.g. fac new "Add dark mode"');
+
+    const id = this.deps.store.allocateId();
+    const state = this.createTaskOrDiscard({ id, title, brief: input.brief });
+    if (input.start) this.ensureDriver(id);
+    return state;
+  }
+
+  approve(taskId: string): void {
+    const task = this.requireStatus(taskId, ['awaiting_gate'], 'approve');
+    this.send(taskId, { type: 'approve', stage: task.stage, at: this.nowIso() });
+  }
+
+  reply(taskId: string, text: string): void {
+    const body = this.requireText(text, 'reply');
+    const task = this.requireStatus(taskId, ['awaiting_gate'], 'reply to');
+    this.send(taskId, { type: 'reply', stage: task.stage, text: body, at: this.nowIso() });
+  }
+
+  say(taskId: string, text: string): void {
+    const body = this.requireText(text, 'say');
+    const task = this.load(taskId);
+    if (!this.hasListener(task)) {
+      throw new FactoryError(
+        `Nothing would hear this: ${taskId} is ${task.status} with no running driver and no agent session at stage ` +
+          `${task.stage}. Use \`fac reply ${taskId}\` at a gate, or \`fac resume ${taskId}\` first.`,
+      );
+    }
+    this.send(taskId, { type: 'message', text: body, at: this.nowIso() });
+  }
+
+  pause(taskId: string): void {
+    this.requireSteerable(taskId, 'pause');
+    this.send(taskId, { type: 'pause', at: this.nowIso() });
+  }
+
+  stop(taskId: string): void {
+    this.requireSteerable(taskId, 'stop');
+    this.send(taskId, { type: 'stop', at: this.nowIso() });
+  }
+
+  /** Continues a paused, blocked or failed task; starts a ready task that has no driver (fac new --no-start). */
+  resume(taskId: string): void {
+    const task = this.requireStatus(taskId, ['ready', 'running', 'paused', 'blocked', 'failed'], 'resume');
+    if (task.status === 'ready' || task.status === 'running') {
+      if (this.deps.store.isDriverAlive(taskId)) throw new FactoryError(`${taskId} is already running.`);
+      this.ensureDriver(taskId);
+      return;
+    }
+    this.send(taskId, { type: 'resume', at: this.nowIso() });
+  }
+
+  clean(taskId: string, options: { force: boolean }): void {
+    const task = this.load(taskId);
+    if (this.deps.store.isDriverAlive(taskId)) {
+      throw new FactoryError(`${taskId} has a running driver; run \`fac pause ${taskId}\` or \`fac stop ${taskId}\` first`);
+    }
+    const worktreePath = this.paths.absolute(task.worktree);
+    if (!fs.existsSync(worktreePath)) {
+      throw new FactoryError(`${taskId} has no worktree at ${task.worktree}; nothing to clean`);
+    }
+    if (!options.force && !this.deps.git.isClean(worktreePath)) {
+      throw new FactoryError(`${task.worktree} has uncommitted changes; commit them or run \`fac clean ${taskId} --force\``);
+    }
+    this.deps.git.removeWorktree({ repoRoot: this.paths.repoRoot, worktreePath, force: options.force });
+  }
+
+  ensureDriver(taskId: string): void {
+    if (!this.deps.store.isDriverAlive(taskId)) {
+      this.deps.driverStarter.start(taskId);
+    }
+  }
+
+  resumeTarget(taskId: string): ResumeTarget | undefined {
+    const task = this.load(taskId);
+    const run = task.runs.findLast((candidate) => candidate.sessionId !== undefined && candidate.runner !== undefined);
+    if (run?.sessionId === undefined || run.runner === undefined) return undefined;
+
+    const worktree = this.paths.absolute(task.worktree);
+    return {
+      argv: this.deps.runners[run.runner].interactiveArgv(run.sessionId),
+      cwd: fs.existsSync(worktree) ? worktree : this.paths.repoRoot,
+    };
+  }
+
+  formatLogLine(run: RunRecord, raw: string): string | undefined {
+    if (run.runner === undefined) return formatCommandLogLine(raw);
+    return this.deps.runners[run.runner].formatLogLine(raw);
+  }
+
+  async drive(taskId: string): Promise<TaskState> {
+    this.load(taskId);
+    const driver = new TaskDriver(this.deps);
+    const uninstall = installDriverSignalHandlers(driver);
+    try {
+      return await driver.drive(taskId);
+    } finally {
+      uninstall();
+    }
+  }
+
+  private view(task: TaskState): TaskView {
+    const driverAlive = this.deps.store.isDriverAlive(task.id);
+    const stale = task.status === 'running' && !driverAlive;
+    return {
+      task,
+      driverAlive,
+      stale,
+      lastRun: task.runs.at(-1),
+      needsYou: stale || NEEDS_YOU.has(task.status),
+      gate: findStage(this.config.workflow, task.stage)?.gate,
+    };
+  }
+
+  private createTaskOrDiscard(plan: NewTaskPlan): TaskState {
+    let worktreeAdded = false;
+    try {
+      return this.createTask(plan, () => {
+        worktreeAdded = true;
+      });
+    } catch (error) {
+      this.discardTask(plan.id, worktreeAdded);
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new FactoryError(`Could not create ${plan.id}: ${reason}`);
+    }
+  }
+
+  private createTask(plan: NewTaskPlan, onWorktreeAdded: () => void): TaskState {
+    const { store, git, paths, config } = this.deps;
+    const slug = taskSlug(plan.title);
+    const branch = `${config.workflow.branchPrefix}${plan.id}${slug === '' ? '' : `-${slug}`}`;
+    const baseRef = git.revParse(paths.repoRoot, config.workflow.baseBranch);
+    const worktree = paths.relativeWorktree(plan.id);
+    git.addWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(worktree), branch, baseRef });
+    onWorktreeAdded();
+    store.writeTaskFile(plan.id, 'brief.md', `# ${plan.title}\n\n${plan.brief}`);
+
+    const state = this.initialState({ id: plan.id, title: plan.title, branch, worktree, baseRef });
+    store.init(state);
+    return state;
+  }
+
+  /** Best effort: the original failure is what the user needs to see, so cleanup errors are not rethrown. */
+  private discardTask(taskId: string, worktreeAdded: boolean): void {
+    const { paths, git } = this.deps;
+    if (worktreeAdded) {
+      try {
+        git.removeWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(paths.relativeWorktree(taskId)), force: true });
+      } catch {
+        // The task folder below is still removed; a leftover worktree shows in `git worktree list`.
+      }
+    }
+    fs.rmSync(paths.taskDir(taskId), { recursive: true, force: true });
+  }
+
+  private hasListener(task: TaskState): boolean {
+    return task.status === 'awaiting_gate' || this.deps.store.isDriverAlive(task.id) || hasCurrentStageSession(task);
+  }
+
+  /** pause/stop act on a driver: one that runs the task, or one that chats on a resting task. */
+  private requireSteerable(taskId: string, verb: string): void {
+    if (this.deps.store.isDriverAlive(taskId)) {
+      this.load(taskId);
+      return;
+    }
+    this.requireStatus(taskId, STEERABLE, verb);
+  }
+
+  private initialState(input: Pick<TaskState, 'id' | 'title' | 'branch' | 'worktree' | 'baseRef'>): TaskState {
+    const first = this.config.workflow.stages[0];
+    if (first === undefined) throw new FactoryError('The workflow has no stages; add one to .factory/factory.yaml');
+    const now = this.nowIso();
+    return {
+      ...input,
+      stage: first.name,
+      status: 'ready',
+      setupDone: false,
+      loops: {},
+      inboxCursor: 0,
+      runs: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  private load(taskId: string): TaskState {
+    return this.deps.store.load(taskId);
+  }
+
+  private requireStatus(taskId: string, allowed: readonly TaskStatus[], verb: string): TaskState {
+    const task = this.load(taskId);
+    if (!allowed.includes(task.status)) {
+      throw new FactoryError(
+        `Cannot ${verb} ${taskId}: it is ${task.status} (allowed when ${allowed.join(' or ')}). See \`fac status ${taskId}\`.`,
+      );
+    }
+    return task;
+  }
+
+  private requireText(text: string, verb: string): string {
+    const body = text.trim();
+    if (body === '') throw new FactoryError(`Nothing to ${verb}: give a message, e.g. fac ${verb} T-001 "use the v2 API"`);
+    return body;
+  }
+
+  private send(taskId: string, event: InboxEvent): void {
+    this.deps.store.appendInbox(taskId, event);
+    this.ensureDriver(taskId);
+  }
+
+  private nowIso(): string {
+    return this.deps.env.now().toISOString();
+  }
+}

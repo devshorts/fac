@@ -1,0 +1,225 @@
+import fs from 'node:fs';
+
+import {
+  type CleanupStage,
+  type CommandStage,
+  type FactoryConfig,
+  type Persona,
+  type PersonaStage,
+  type Stage,
+  isCleanupStage,
+  isCommandStage,
+} from '../config/schema.js';
+import type { RuntimeEnv } from '../env/runtime-env.js';
+import type { GitService } from '../git/git-service.js';
+import type { FactoryPaths } from '../paths/factory-paths.js';
+import type { ShellRunner } from '../process/process-launcher.js';
+import type { RunKind } from '../tasks/task-state.js';
+import type { TaskStore } from '../tasks/task-store.js';
+import { buildCommandEnv } from './command-env.js';
+import type { StageResult } from './engine-contracts.js';
+import type { InboxRunChannel } from './driver-run-channel.js';
+import type { PersonaRuns } from './driver-persona-runs.js';
+import type { TaskRecord } from './driver-task-record.js';
+import { buildPrompt } from './prompt.js';
+import { parseSignals } from './signals.js';
+
+export interface StageExecutorDeps {
+  paths: FactoryPaths;
+  config: FactoryConfig;
+  store: TaskStore;
+  git: GitService;
+  shell: ShellRunner;
+  personaRuns: PersonaRuns;
+  /** now() must be wall-clock time: it is compared with file mtimes. */
+  env: RuntimeEnv;
+}
+
+export interface StageRun {
+  record: TaskRecord;
+  channel: InboxRunChannel;
+  /** Feedback from a reply at the gate: resume the stage's last session with it. */
+  revision?: string;
+}
+
+/** Runs one stage (or the setup command) and reports its StageResult. Never changes status itself. */
+export class StageExecutor {
+  constructor(private readonly deps: StageExecutorDeps) {}
+
+  async execute(stage: Stage, run: StageRun): Promise<StageResult> {
+    try {
+      if (isCleanupStage(stage)) return this.cleanup(stage, run);
+      if (isCommandStage(stage)) return await this.command(stage, run);
+      return await this.persona(stage, run);
+    } catch (error) {
+      return { kind: 'error', reason: `${stage.name}: ${(error as Error).message}` };
+    }
+  }
+
+  async setup(command: string, run: StageRun): Promise<StageResult> {
+    const result = await this.shellRun({ command, kind: 'setup' }, run);
+    if (result.kind === 'fail') {
+      return { kind: 'error', reason: `setup failed: ${result.reason}\n${result.failureContext}` };
+    }
+    return result;
+  }
+
+  promptFor(stage: PersonaStage, input: { record: TaskRecord; persona: Persona; feedback?: string }) {
+    const { record, persona } = input;
+    const task = record.state;
+    return buildPrompt({
+      persona,
+      stage,
+      task,
+      taskDir: this.deps.paths.taskDir(task.id),
+      worktree: this.deps.paths.absolute(task.worktree),
+      readsPresent: new Map(persona.reads.map((name) => [name, this.mtimeOf(task.id, name) !== undefined])),
+      config: this.deps.config,
+      env: buildCommandEnv({ task, workflow: this.deps.config.workflow, paths: this.deps.paths }),
+      feedback: input.feedback,
+    });
+  }
+
+  private async persona(stage: PersonaStage, run: StageRun): Promise<StageResult> {
+    const { record } = run;
+    const runs = this.deps.personaRuns;
+    const persona = runs.persona(stage.persona);
+    const startedAt = this.deps.env.now().getTime();
+    const resumeSessionId = run.revision === undefined ? undefined : runs.lastSession(record, stage.name)?.sessionId;
+    const prompt = this.promptFor(stage, { record, persona, feedback: run.revision ?? record.state.pendingFeedback });
+
+    const { runId, outcome } = await runs.run({ record, channel: run.channel, stage: stage.name, persona, prompt, resumeSessionId });
+    if (outcome.stopped) return { kind: 'stopped' };
+    if (outcome.exitCode !== 0) {
+      return { kind: 'error', reason: `${persona.name} exited with code ${outcome.exitCode}` };
+    }
+
+    const result = this.finishPersonaRun({ record, persona, runId, startedAt, turnTexts: outcome.turnTexts });
+    await this.deliverLateMessages({ record, channel: run.channel, stage: stage.name, persona, sessionId: outcome.sessionId });
+    return result;
+  }
+
+  private finishPersonaRun(input: {
+    record: TaskRecord;
+    persona: Persona;
+    runId: string;
+    startedAt: number;
+    turnTexts: readonly string[];
+  }): StageResult {
+    const { record, persona, startedAt } = input;
+    const signals = parseSignals(input.turnTexts);
+    record.updateRun(input.runId, { verdict: signals.verdict, needsHuman: signals.needsHuman });
+    const lastTurn = input.turnTexts.at(-1) ?? '';
+    if (persona.captureTo !== undefined) {
+      this.deps.store.writeTaskFile(record.taskId, persona.captureTo, lastTurn);
+    }
+    return this.judgePersona({ record, persona, startedAt, verdict: signals.verdict, lastTurn, needsHuman: signals.needsHuman });
+  }
+
+  /**
+   * Messages that arrived after the agent's final turn belong to the session that just ran, so they are sent there
+   * before the stage result moves the task on. A pause or stop ends delivery; the driver handles it.
+   */
+  private async deliverLateMessages(input: {
+    record: TaskRecord;
+    channel: InboxRunChannel;
+    stage: string;
+    persona: Persona;
+    sessionId: string;
+  }): Promise<void> {
+    const { channel } = input;
+    for (;;) {
+      if (channel.control() !== 'continue') return;
+      const messages = channel.takeMessages();
+      if (messages.length === 0) return;
+
+      await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
+    }
+  }
+
+  private judgePersona(input: {
+    record: TaskRecord;
+    persona: Persona;
+    startedAt: number;
+    verdict: 'pass' | 'fail' | undefined;
+    needsHuman: boolean | undefined;
+    lastTurn: string;
+  }): StageResult {
+    const { persona, record } = input;
+    const unwritten = this.unwritten(record.taskId, { names: persona.writes, since: input.startedAt });
+    if (unwritten.length > 0) {
+      const reason = `${persona.name} did not write ${unwritten.join(', ')}`;
+      return { kind: 'fail', reason, failureContext: reason };
+    }
+    if (persona.verdict && input.verdict !== 'pass') {
+      const reason = input.verdict === 'fail' ? `${persona.name} verdict FAIL` : `${persona.name} gave no verdict`;
+      return { kind: 'fail', reason, failureContext: this.failureContext(record.taskId, persona) ?? input.lastTurn };
+    }
+    return { kind: 'pass', needsHuman: input.needsHuman };
+  }
+
+  private failureContext(taskId: string, persona: Persona): string | undefined {
+    const sections = persona.writes.flatMap((name) => {
+      const content = this.deps.store.readTaskFile(taskId, name);
+      return content === undefined ? [] : [`## ${name}\n\n${content}`];
+    });
+    return sections.length > 0 ? sections.join('\n\n') : undefined;
+  }
+
+  private unwritten(taskId: string, input: { names: readonly string[]; since: number }): string[] {
+    return input.names.filter((name) => {
+      const mtime = this.mtimeOf(taskId, name);
+      return mtime === undefined || mtime < input.since;
+    });
+  }
+
+  private mtimeOf(taskId: string, name: string): number | undefined {
+    return this.deps.store.taskFileMtime(taskId, name)?.getTime();
+  }
+
+  private command(stage: CommandStage, run: StageRun): Promise<StageResult> {
+    return this.shellRun({ command: stage.run, kind: 'command' }, run);
+  }
+
+  private async shellRun(input: { command: string; kind: RunKind }, run: StageRun): Promise<StageResult> {
+    const { record, channel } = run;
+    const task = record.state;
+    const started = record.startRun({ stage: task.stage, kind: input.kind });
+    const result = await this.deps.shell.run({
+      command: input.command,
+      cwd: this.deps.paths.absolute(task.worktree),
+      env: buildCommandEnv({ task, workflow: this.deps.config.workflow, paths: this.deps.paths }),
+      logPath: started.logPath,
+      shouldStop: () => channel.control() === 'stop',
+    });
+    record.endRun(started.runId, { exitCode: result.exitCode });
+
+    if (result.stopped) return { kind: 'stopped' };
+    if (result.exitCode === 0) return { kind: 'pass' };
+    return { kind: 'fail', reason: `command exited with code ${result.exitCode}`, failureContext: result.tail.join('\n') };
+  }
+
+  private cleanup(stage: CleanupStage, run: StageRun): StageResult {
+    const { record } = run;
+    const worktreePath = this.deps.paths.absolute(record.state.worktree);
+    const started = record.startRun({ stage: stage.name, kind: 'cleanup' });
+    let exitCode = 1;
+    try {
+      const result = this.removeWorktree(worktreePath);
+      if (result.kind === 'pass') exitCode = 0;
+      return result;
+    } finally {
+      record.endRun(started.runId, { exitCode });
+    }
+  }
+
+  private removeWorktree(worktreePath: string): StageResult {
+    if (!fs.existsSync(worktreePath)) return { kind: 'pass' };
+    if (!this.deps.git.isClean(worktreePath)) {
+      const reason = 'worktree has uncommitted changes';
+      return { kind: 'fail', reason, failureContext: reason };
+    }
+    this.deps.git.removeWorktree({ repoRoot: this.deps.paths.repoRoot, worktreePath, force: false });
+    return { kind: 'pass' };
+  }
+}

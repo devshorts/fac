@@ -1,0 +1,86 @@
+import type { FactoryConfig, Persona, RunnerKind } from '../config/schema.js';
+import type { AgentRunner, RunChannel, RunOutcome } from '../runners/runner.js';
+import type { FactoryPaths } from '../paths/factory-paths.js';
+import type { BuiltPrompt } from './engine-contracts.js';
+import type { TaskRecord } from './driver-task-record.js';
+import { FactoryError } from './errors.js';
+import { lastStageSession, type StageSession } from './stage-session.js';
+
+export interface PersonaRunDeps {
+  paths: FactoryPaths;
+  config: FactoryConfig;
+  runners: Record<RunnerKind, AgentRunner>;
+}
+
+export interface PersonaRunInput {
+  record: TaskRecord;
+  channel: RunChannel;
+  stage: string;
+  persona: Persona;
+  prompt: BuiltPrompt;
+  resumeSessionId?: string;
+}
+
+export interface FinishedPersonaRun {
+  runId: string;
+  outcome: RunOutcome;
+}
+
+/** Starts one persona run, keeping its RunRecord in task.runs current from start to end. */
+export class PersonaRuns {
+  constructor(private readonly deps: PersonaRunDeps) {}
+
+  persona(name: string): Persona {
+    const persona = this.deps.config.personas.get(name);
+    if (persona === undefined) {
+      throw new FactoryError(`Persona "${name}" is not defined; add .factory/personas/${name}.yaml`);
+    }
+    return persona;
+  }
+
+  async run(input: PersonaRunInput): Promise<FinishedPersonaRun> {
+    const { record, persona } = input;
+    const started = record.startRun({
+      stage: input.stage,
+      kind: 'persona',
+      persona: persona.name,
+      runner: persona.runner,
+      model: persona.model,
+      sessionId: input.resumeSessionId,
+    });
+
+    try {
+      const outcome = await this.deps.runners[persona.runner].run({
+        cwd: this.deps.paths.absolute(record.state.worktree),
+        systemPrompt: input.prompt.systemPrompt,
+        firstMessage: input.prompt.firstMessage,
+        model: persona.model,
+        permissions: persona.permissions,
+        claudeFullMode: this.deps.config.workflow.claudeFullMode,
+        allowedTools: persona.allowedTools,
+        addDirs: [this.deps.paths.taskDir(record.taskId)],
+        resumeSessionId: input.resumeSessionId,
+        logPath: started.logPath,
+        channel: input.channel,
+        onSessionId: (sessionId) => record.updateRun(started.runId, { sessionId }),
+      });
+      record.endRun(started.runId, { sessionId: outcome.sessionId, exitCode: outcome.exitCode });
+      return { runId: started.runId, outcome };
+    } catch (error) {
+      record.endRun(started.runId, { exitCode: null });
+      throw error;
+    }
+  }
+
+  /** Resumes a finished session with one user turn; the state of the task is left to the caller. */
+  chat(input: Omit<PersonaRunInput, 'prompt' | 'resumeSessionId'> & { text: string; sessionId: string }): Promise<FinishedPersonaRun> {
+    const { text, sessionId, ...run } = input;
+    const prompt = { systemPrompt: input.persona.prompt, firstMessage: text };
+    return this.run({ ...run, prompt, resumeSessionId: sessionId });
+  }
+
+  /** Session of the most recent run of this stage that has one. */
+  lastSession(record: TaskRecord, stage: string): StageSession | undefined {
+    return lastStageSession(record.state.runs, stage);
+  }
+}

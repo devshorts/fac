@@ -1,0 +1,10 @@
+{"event":"init","conversation_id":"conv-7f3a9c21"}
+{"event":"step_update","step_update":{"step_index":0,"state":"DONE","step_type":"user_input","text_delta":"Review plan.md and rank the problems."}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"Reading the plan"}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":" now."}}
+{"event":"step_update","step_update":{"step_index":1,"state":"DONE","step_type":"agent_response","text_delta":""}}
+{"event":"step_update","step_update":{"step_index":2,"state":"ACTIVE","step_type":"tool","text_delta":"","tool_name":"view_file"}}
+{"event":"step_update","step_update":{"step_index":2,"state":"DONE","step_type":"tool","text_delta":"","tool_name":"view_file"}}
+{"event":"step_update","step_update":{"step_index":3,"state":"ACTIVE","step_type":"agent_response","text_delta":"## Findings\n\n1. High: the plan"}}
+{"event":"step_update","step_update":{"step_index":3,"state":"ACTIVE","step_type":"agent_response","text_delta":" skips migrations.\n"}}
+{"event":"step_update","step_update":{"step_index":3,"state":"DONE","step_type":"agent_response","text_delta":"\nVERDICT: FAIL"}}

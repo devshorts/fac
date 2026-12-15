@@ -1,0 +1,95 @@
+import { parseAgyLine } from './agy-protocol.js';
+import { objectArrayField, objectField, parseJsonObject, stringField, type JsonObject } from './json-line.js';
+
+const TEXT_LIMIT = 200;
+const INPUT_LIMIT = 80;
+const SUMMARY_KEYS = ['command', 'file_path', 'path', 'pattern', 'url', 'query', 'description', 'prompt'];
+
+export function shortText(text: string, limit: number = TEXT_LIMIT): string {
+  const line = text.split('\n').find((candidate) => candidate.trim().length > 0)?.trim() ?? '';
+  return line.length > limit ? `${line.slice(0, limit - 3)}...` : line;
+}
+
+function nonEmpty(text: string): string | undefined {
+  return text.length > 0 ? text : undefined;
+}
+
+function summarizeToolInput(input: JsonObject | undefined): string {
+  if (input === undefined) return '';
+  const key = SUMMARY_KEYS.find((candidate) => typeof input[candidate] === 'string');
+  const fallback = Object.values(input).find((value): value is string => typeof value === 'string');
+  const value = key === undefined ? fallback : stringField(input, key);
+  return value === undefined ? '' : shortText(value, INPUT_LIMIT);
+}
+
+function formatClaudeBlock(block: JsonObject): string | undefined {
+  const type = stringField(block, 'type');
+  if (type === 'text') return nonEmpty(shortText(stringField(block, 'text') ?? ''));
+  if (type === 'tool_use') {
+    const summary = summarizeToolInput(objectField(block, 'input'));
+    return `tool: ${stringField(block, 'name') ?? '?'}${summary.length > 0 ? ` ${summary}` : ''}`;
+  }
+  return undefined;
+}
+
+function formatClaudeAssistant(record: JsonObject): string | undefined {
+  const message = objectField(record, 'message');
+  if (message === undefined) return undefined;
+  const parts = objectArrayField(message, 'content')
+    .map(formatClaudeBlock)
+    .filter((part): part is string => part !== undefined);
+  return parts.length > 0 ? parts.join(' | ') : undefined;
+}
+
+function userText(message: JsonObject): string {
+  const content = message['content'];
+  if (typeof content === 'string') return content;
+  const texts = objectArrayField(message, 'content').filter((block) => stringField(block, 'type') === 'text');
+  return texts.map((block) => stringField(block, 'text') ?? '').join('\n');
+}
+
+function formatClaudeUser(record: JsonObject): string | undefined {
+  const message = objectField(record, 'message');
+  if (message === undefined) return undefined;
+  const text = shortText(userText(message));
+  return text.length > 0 ? `you: ${text}` : undefined;
+}
+
+function formatClaudeResult(record: JsonObject): string {
+  const label = record['is_error'] === true ? 'result (error)' : 'result';
+  return `${label}: ${shortText(stringField(record, 'result') ?? stringField(record, 'subtype') ?? '')}`;
+}
+
+/** Shows assistant text, tool calls, user messages and results; hides init, rate limits, thinking, tool output. */
+export function formatClaudeLogLine(raw: string): string | undefined {
+  const record = parseJsonObject(raw);
+  if (record === undefined) return nonEmpty(shortText(raw));
+  const type = stringField(record, 'type');
+  if (type === 'assistant') return formatClaudeAssistant(record);
+  if (type === 'user') return formatClaudeUser(record);
+  if (type === 'result') return formatClaudeResult(record);
+  return undefined;
+}
+
+/** Shows response text, tool starts and user input; hides init, thinking and step completions. */
+export function formatAgyLogLine(raw: string): string | undefined {
+  const line = parseAgyLine(raw);
+  if (line.kind !== 'step') return parseJsonObject(raw) === undefined ? nonEmpty(shortText(raw)) : undefined;
+  const { step } = line;
+  const text = shortText(step.textDelta);
+  if (step.type === 'agent_response') return nonEmpty(text);
+  if (step.type === 'user_input') return text.length > 0 ? `you: ${text}` : undefined;
+  if (step.type === 'tool' && step.state === 'ACTIVE' && step.toolName !== undefined) {
+    return `tool: ${step.toolName}${text.length > 0 ? ` ${shortText(text, INPUT_LIMIT)}` : ''}`;
+  }
+  return undefined;
+}
+
+/** Shell output lines logged as {"stream":"stdout"|"stderr","text":"..."}. */
+export function formatCommandLogLine(raw: string): string | undefined {
+  const record = parseJsonObject(raw);
+  if (record === undefined) return nonEmpty(shortText(raw));
+  const text = shortText(stringField(record, 'text') ?? '');
+  if (text.length === 0) return undefined;
+  return stringField(record, 'stream') === 'stderr' ? `stderr: ${text}` : text;
+}

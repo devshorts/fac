@@ -1,0 +1,178 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { RuntimeEnv } from '../env/runtime-env.js';
+import { ClaudeRunner } from './claude-runner.js';
+import { RunRequestFactory } from './testing/run-request-factory.js';
+import { ScriptedProcessLauncher, type ScriptedProcess } from './testing/scripted-process.js';
+
+const SESSION = '11111111-2222-4333-8444-555555555555';
+const FIXED_TIME = new Date('2026-01-01T00:00:00Z');
+const env: RuntimeEnv = { now: () => FIXED_TIME, uuid: () => SESSION };
+
+function initLine(sessionId: string = SESSION): string {
+  return JSON.stringify({ type: 'system', subtype: 'init', session_id: sessionId });
+}
+
+function assistantLine(text: string): string {
+  return JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] }, session_id: SESSION });
+}
+
+function resultLine(text: string, sessionId: string = SESSION): string {
+  return JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: sessionId });
+}
+
+function sentTexts(child: ScriptedProcess): unknown[] {
+  return child.stdinLines.map((line) => (JSON.parse(line) as { message: { content: unknown } }).message.content);
+}
+
+function exitOnStdinEnd(child: ScriptedProcess): void {
+  child.onStdinEnd(() => child.exit(0));
+}
+
+function onNthMessage(child: ScriptedProcess, handlers: Array<() => void>): void {
+  let count = 0;
+  child.onStdinLine(() => {
+    handlers[count]?.();
+    count += 1;
+  });
+}
+
+describe('ClaudeRunner', () => {
+  let factory: RunRequestFactory;
+
+  beforeEach(() => {
+    factory = new RunRequestFactory();
+  });
+
+  afterEach(() => {
+    factory.cleanup();
+  });
+
+  it('runs one turn in a preassigned session, closes stdin after the result and logs every line', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [() => [initLine(), assistantLine('working'), resultLine('done')].forEach((line) => child.emit(line))]);
+      exitOnStdinEnd(child);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
+
+    const child = launcher.spawned[0]!;
+    expect(outcome).toEqual({ sessionId: SESSION, exitCode: 0, turnTexts: ['done'], stopped: false });
+    expect(factory.sessionIds).toEqual([SESSION]);
+    expect(child.command).toBe('claude');
+    expect(child.args).toEqual(expect.arrayContaining(['--session-id', SESSION]));
+    expect(sentTexts(child)).toEqual(['Write plan.md.']);
+    expect(child.stdinEnded).toBe(true);
+    expect(factory.logLines()).toHaveLength(4);
+    expect(JSON.parse(factory.logLines()[3]!)).toMatchObject({ type: 'result', result: 'done' });
+  });
+
+  it('forwards a message that arrives mid-turn into the same turn', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [
+        () => {
+          child.emit(assistantLine('reading files'));
+          factory.channel.queueMessage('also check the README');
+        },
+        () => child.emit(resultLine('folded both')),
+      ]);
+      exitOnStdinEnd(child);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
+
+    expect(outcome.turnTexts).toEqual(['folded both']);
+    expect(sentTexts(launcher.spawned[0]!)).toEqual(['Write plan.md.', 'also check the README']);
+  });
+
+  it('sends messages that arrived before a result and waits for another result', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [
+        () => {
+          factory.channel.queueMessage('follow up');
+          child.emit(resultLine('one'));
+        },
+        () => child.emit(resultLine('two')),
+      ]);
+      exitOnStdinEnd(child);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create({ pollMs: 60_000 }));
+
+    expect(outcome.turnTexts).toEqual(['one', 'two']);
+    expect(sentTexts(launcher.spawned[0]!)).toEqual(['Write plan.md.', 'follow up']);
+    expect(launcher.spawned[0]!.stdinEnded).toBe(true);
+  });
+
+  it('kills the process group on stop', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [
+        () => {
+          child.emit(assistantLine('long task'));
+          factory.channel.queueControl('stop');
+        },
+      ]);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
+
+    expect(outcome).toEqual({ sessionId: SESSION, exitCode: 143, turnTexts: [], stopped: true });
+    expect(launcher.spawned[0]!.killed).toBe(true);
+  });
+
+  it('on pause closes stdin after the current result and leaves later messages in the inbox', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [
+        () => {
+          factory.channel.queueControl('pause');
+          setTimeout(() => {
+            factory.channel.queueMessage('later');
+            child.emit(resultLine('paused turn'));
+          }, 30);
+        },
+      ]);
+      exitOnStdinEnd(child);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
+
+    expect(outcome).toMatchObject({ turnTexts: ['paused turn'], stopped: false, exitCode: 0 });
+    expect(sentTexts(launcher.spawned[0]!)).toEqual(['Write plan.md.']);
+    expect(factory.channel.messages).toEqual(['later']);
+  });
+
+  it('resumes a session and reports a session id that changes', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [() => child.emit(resultLine('resumed', 'new-session'))]);
+      exitOnStdinEnd(child);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env, claudePath: '/bin/claude' }).run(
+      factory.create({ resumeSessionId: 'old-session' }),
+    );
+
+    const child = launcher.spawned[0]!;
+    expect(child.command).toBe('/bin/claude');
+    expect(child.args).toEqual(expect.arrayContaining(['--resume', 'old-session']));
+    expect(child.args).not.toContain('--session-id');
+    expect(factory.sessionIds).toEqual(['old-session', 'new-session']);
+    expect(outcome.sessionId).toBe('new-session');
+  });
+
+  it('returns the exit code when the process exits without a result', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [() => child.exit(1)]);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
+
+    expect(outcome).toEqual({ sessionId: SESSION, exitCode: 1, turnTexts: [], stopped: false });
+  });
+
+  it('builds the interactive resume argv and formats log lines', () => {
+    const runner = new ClaudeRunner({ launcher: new ScriptedProcessLauncher(() => undefined), env });
+
+    expect(runner.interactiveArgv('abc')).toEqual(['claude', '--resume', 'abc']);
+    expect(runner.formatLogLine(resultLine('all good'))).toBe('result: all good');
+    expect(runner.formatLogLine(initLine())).toBeUndefined();
+  });
+});

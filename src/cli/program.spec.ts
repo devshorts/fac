@@ -1,0 +1,86 @@
+import type { Command } from 'commander';
+import { describe, expect, it } from 'vitest';
+
+import { FactoryError } from '../engine/errors.js';
+import type { CliContext } from './cli-context.js';
+import { HELP_GROUPS } from './command-spec.js';
+import { allCommandSpecs, buildProgram } from './program.js';
+
+const unusedContext: CliContext = {
+  io: { out: () => undefined, err: () => undefined },
+  openApp: () => Promise.reject(new Error('not used')),
+  initRepo: () => {
+    throw new Error('not used');
+  },
+  launchTui: () => Promise.reject(new Error('not used')),
+  runInteractive: () => 0,
+  readFile: () => '',
+  sleep: () => Promise.resolve(),
+  exit: () => undefined,
+};
+
+function helpOf(command: Command): string {
+  let text = '';
+  command.configureOutput({ writeOut: (chunk) => (text += chunk) });
+  command.outputHelp();
+  return text;
+}
+
+function examplesBlock(help: string): string {
+  return help.slice(help.indexOf('Examples:'));
+}
+
+describe('fac help', () => {
+  const program = buildProgram(unusedContext);
+  const commands = program.commands;
+
+  it('registers every command spec', () => {
+    const names = commands.map((command) => command.name());
+
+    expect(names).toEqual([...allCommandSpecs(unusedContext).map((spec) => spec.name), 'help']);
+  });
+
+  it('prints help for the named command', async () => {
+    let text = '';
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });
+
+    await helpProgram.parseAsync(['help', 'new'], { from: 'user' });
+
+    expect(text).toContain('Usage: fac new');
+    expect(text).toContain('Examples:');
+  });
+
+  it('rejects help for an unknown command', async () => {
+    const helpProgram = buildProgram(unusedContext);
+
+    await expect(helpProgram.parseAsync(['help', 'bogus'], { from: 'user' })).rejects.toThrow(FactoryError);
+  });
+
+  it.each(commands.map((command) => [command.name(), command] as const))(
+    '%s has a description, described arguments and options, and examples that use every option',
+    (_name, command) => {
+      const help = helpOf(command);
+
+      expect(command.description().length).toBeGreaterThan(0);
+      expect(help).toContain('Examples:');
+      for (const argument of command.registeredArguments) {
+        expect(argument.description.length, argument.name()).toBeGreaterThan(0);
+      }
+      for (const option of command.options) {
+        expect(option.description.length, option.flags).toBeGreaterThan(0);
+        expect(examplesBlock(help), option.flags).toContain(option.short ?? option.long ?? option.flags);
+      }
+    },
+  );
+
+  it('groups top-level help and explains how fac works', () => {
+    const help = helpOf(program);
+
+    for (const group of HELP_GROUPS) {
+      expect(help).toContain(`${group}:`);
+    }
+    expect(help).toContain('How it works:');
+    expect(help).toContain('help [command]');
+    expect(help).toContain('Examples:');
+  });
+});

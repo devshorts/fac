@@ -1,0 +1,32 @@
+import fs from 'node:fs';
+import readline from 'node:readline';
+import type { Readable } from 'node:stream';
+
+const TAIL_LINES = 40;
+
+export type StreamName = 'stdout' | 'stderr';
+
+/** Appends each output line to a JSONL log and keeps the last lines in memory. */
+export class ShellOutputLog {
+  private readonly lines: string[] = [];
+
+  constructor(private readonly logPath: string) {}
+
+  async follow(stream: Readable, name: StreamName): Promise<void> {
+    for await (const text of readline.createInterface({ input: stream, crlfDelay: Infinity })) {
+      this.record(name, text);
+    }
+  }
+
+  tail(): string[] {
+    return [...this.lines];
+  }
+
+  private record(stream: StreamName, text: string): void {
+    fs.appendFileSync(this.logPath, `${JSON.stringify({ stream, text })}\n`);
+    this.lines.push(text);
+    if (this.lines.length > TAIL_LINES) {
+      this.lines.shift();
+    }
+  }
+}

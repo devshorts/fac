@@ -1,0 +1,349 @@
+import { describe, expect, it } from 'vitest';
+
+import { EngineFixtures, FIXTURE_CREATED_AT, FIXTURE_NOW } from '../testing/engine-fixtures.js';
+import type { InboxEvent, TaskState } from '../tasks/task-state.js';
+import type { InboxEffect, StageResult } from './engine-contracts.js';
+import { FactoryError } from './errors.js';
+import { applyInboxEvent, applyStageResult } from './transitions.js';
+
+const workflow = EngineFixtures.standardWorkflow();
+const AT = '2026-01-01T12:00:00.000Z';
+
+function stageResult(task: TaskState, result: StageResult): TaskState {
+  return applyStageResult({ task, workflow, result, now: FIXTURE_NOW });
+}
+
+function inbox(task: TaskState, event: InboxEvent): { task: TaskState; effect: InboxEffect } {
+  return applyInboxEvent({ task, workflow, event, now: FIXTURE_NOW });
+}
+
+interface StageCase {
+  name: string;
+  task: Partial<TaskState>;
+  result: StageResult;
+  expected: Partial<TaskState>;
+}
+
+interface InboxCase {
+  name: string;
+  task: Partial<TaskState>;
+  event: InboxEvent;
+  expected: Partial<TaskState>;
+  effect: InboxEffect;
+  absent?: Array<keyof TaskState>;
+}
+
+const NONE: InboxEffect = { kind: 'none' };
+
+describe('applyStageResult', () => {
+  const cases: StageCase[] = [
+    {
+      name: 'pass at auto gate advances to the next stage',
+      task: { stage: 'plan' },
+      result: { kind: 'pass' },
+      expected: { stage: 'synth', status: 'ready' },
+    },
+    {
+      name: 'pass at human gate waits even when needsHuman is false',
+      task: { stage: 'review' },
+      result: { kind: 'pass', needsHuman: false },
+      expected: { stage: 'review', status: 'awaiting_gate' },
+    },
+    {
+      name: 'pass at if-needed gate with needsHuman true waits',
+      task: { stage: 'synth' },
+      result: { kind: 'pass', needsHuman: true },
+      expected: { stage: 'synth', status: 'awaiting_gate' },
+    },
+    {
+      name: 'pass at if-needed gate with missing needsHuman waits',
+      task: { stage: 'synth' },
+      result: { kind: 'pass' },
+      expected: { stage: 'synth', status: 'awaiting_gate' },
+    },
+    {
+      name: 'pass at if-needed gate with needsHuman false advances',
+      task: { stage: 'synth' },
+      result: { kind: 'pass', needsHuman: false },
+      expected: { stage: 'build', status: 'ready' },
+    },
+    {
+      name: 'pass at the last stage is done',
+      task: { stage: 'cleanup' },
+      result: { kind: 'pass' },
+      expected: { stage: 'cleanup', status: 'done' },
+    },
+    {
+      name: 'error fails the task with the reason',
+      task: { stage: 'build' },
+      result: { kind: 'error', reason: 'exit 2' },
+      expected: { stage: 'build', status: 'failed', note: 'exit 2' },
+    },
+    {
+      name: 'stopped pauses the task',
+      task: { stage: 'build' },
+      result: { kind: 'stopped' },
+      expected: { stage: 'build', status: 'paused', note: 'stopped by user' },
+    },
+    {
+      name: 'fail without onFail blocks',
+      task: { stage: 'plan' },
+      result: { kind: 'fail', reason: 'did not write plan.md', failureContext: 'ctx' },
+      expected: { stage: 'plan', status: 'blocked', note: 'did not write plan.md' },
+    },
+    {
+      name: 'first fail with onFail loops back with feedback',
+      task: { stage: 'review' },
+      result: { kind: 'fail', reason: 'verdict FAIL', failureContext: 'fix the bug' },
+      expected: { stage: 'build', status: 'ready', loops: { review: 1 }, pendingFeedback: 'fix the bug' },
+    },
+    {
+      name: 'fail reaching maxLoops still loops back',
+      task: { stage: 'review', loops: { review: 1 } },
+      result: { kind: 'fail', reason: 'verdict FAIL', failureContext: 'again' },
+      expected: { stage: 'build', status: 'ready', loops: { review: 2 }, pendingFeedback: 'again' },
+    },
+    {
+      name: 'fail beyond maxLoops blocks',
+      task: { stage: 'review', loops: { review: 2 } },
+      result: { kind: 'fail', reason: 'verdict FAIL', failureContext: 'again' },
+      expected: { stage: 'review', status: 'blocked', loops: { review: 3 } },
+    },
+    {
+      name: 'command stage honors its own maxLoops',
+      task: { stage: 'pr', loops: { pr: 1 } },
+      result: { kind: 'fail', reason: 'push failed', failureContext: 'tail' },
+      expected: { stage: 'pr', status: 'blocked', loops: { pr: 2 } },
+    },
+    {
+      name: 'cleanup stage fail blocks',
+      task: { stage: 'cleanup' },
+      result: { kind: 'fail', reason: 'worktree has uncommitted changes', failureContext: '' },
+      expected: { stage: 'cleanup', status: 'blocked', note: 'worktree has uncommitted changes' },
+    },
+  ];
+
+  it.each(cases)('$name', ({ task, result, expected }) => {
+    const before = EngineFixtures.task(task);
+
+    const after = stageResult(before, result);
+
+    expect(after).toMatchObject({ ...expected, updatedAt: FIXTURE_NOW });
+  });
+
+  it('clears pendingFeedback and note when a pass advances', () => {
+    const before = EngineFixtures.task({ stage: 'build', pendingFeedback: 'fix it', note: 'old' });
+
+    const after = stageResult(before, { kind: 'pass' });
+
+    expect(after.pendingFeedback).toBeUndefined();
+    expect(after.note).toBeUndefined();
+  });
+
+  it('clears pendingFeedback when a pass waits at the gate and names the stage in the note', () => {
+    const before = EngineFixtures.task({ stage: 'review', pendingFeedback: 'fix it' });
+
+    const after = stageResult(before, { kind: 'pass' });
+
+    expect(after.pendingFeedback).toBeUndefined();
+    expect(after.note).toContain('review');
+  });
+
+  it('notes the reason and count when blocked beyond maxLoops', () => {
+    const before = EngineFixtures.task({ stage: 'review', loops: { review: 2 } });
+
+    const after = stageResult(before, { kind: 'fail', reason: 'verdict FAIL', failureContext: 'x' });
+
+    expect(after.note).toContain('verdict FAIL');
+    expect(after.note).toContain('3');
+  });
+
+  it('does not mutate the input task', () => {
+    const before = EngineFixtures.task({ stage: 'review', loops: { review: 1 } });
+    const snapshot = structuredClone(before);
+
+    stageResult(before, { kind: 'fail', reason: 'r', failureContext: 'c' });
+
+    expect(before).toEqual(snapshot);
+  });
+
+  it('throws a FactoryError for a stage not in the workflow', () => {
+    const before = EngineFixtures.task({ stage: 'ghost' });
+
+    expect(() => stageResult(before, { kind: 'pass' })).toThrow(FactoryError);
+  });
+});
+
+function messageChatCases(): InboxCase[] {
+  return (['ready', 'paused', 'blocked', 'failed', 'done'] as const).map((status) => ({
+    name: `message while ${status} chats without changing state`,
+    task: { stage: 'build', status },
+    event: { type: 'message', text: 'how is it going?', at: AT },
+    expected: { stage: 'build', status, updatedAt: FIXTURE_CREATED_AT },
+    effect: { kind: 'chat', text: 'how is it going?' },
+  }));
+}
+
+function haltCases(): InboxCase[] {
+  const kinds = [
+    { type: 'pause', note: 'paused by user' },
+    { type: 'stop', note: 'stopped by user' },
+  ] as const;
+  const applied = (['ready', 'running'] as const).flatMap((status) =>
+    kinds.map(({ type, note }) => ({
+      name: `${type} while ${status} pauses`,
+      task: { stage: 'build', status },
+      event: { type, at: AT },
+      expected: { stage: 'build', status: 'paused' as const, note, updatedAt: FIXTURE_NOW },
+      effect: NONE,
+    })),
+  );
+  const ignoredCases = (['awaiting_gate', 'paused', 'blocked', 'failed', 'done'] as const).flatMap((status) =>
+    kinds.map(({ type }) => ({
+      name: `${type} while ${status} is ignored`,
+      task: { stage: 'build', status },
+      event: { type, at: AT },
+      expected: { status, updatedAt: FIXTURE_CREATED_AT },
+      effect: NONE,
+    })),
+  );
+  return [...applied, ...ignoredCases];
+}
+
+function resumeCases(): InboxCase[] {
+  const applied = (['paused', 'blocked', 'failed'] as const).map((status) => ({
+    name: `resume while ${status} readies and resets loops for the stage`,
+    task: { stage: 'review', status, note: 'why', loops: { review: 3, build: 1 } },
+    event: { type: 'resume' as const, at: AT },
+    expected: {
+      stage: 'review',
+      status: 'ready' as const,
+      loops: { review: 0, build: 1 },
+      updatedAt: FIXTURE_NOW,
+    },
+    effect: NONE,
+    absent: ['note' as const],
+  }));
+  const ignoredCases = (['ready', 'running', 'awaiting_gate', 'done'] as const).map((status) => ({
+    name: `resume while ${status} is ignored`,
+    task: { stage: 'review', status, loops: { review: 1 } },
+    event: { type: 'resume' as const, at: AT },
+    expected: { status, loops: { review: 1 }, updatedAt: FIXTURE_CREATED_AT },
+    effect: NONE,
+  }));
+  return [...applied, ...ignoredCases];
+}
+
+describe('applyInboxEvent', () => {
+  const cases: InboxCase[] = [
+    {
+      name: 'approve at the matching gate advances',
+      task: { stage: 'review', status: 'awaiting_gate', note: 'waiting' },
+      event: { type: 'approve', stage: 'review', at: AT },
+      expected: { stage: 'pr', status: 'ready', updatedAt: FIXTURE_NOW },
+      effect: NONE,
+      absent: ['note'],
+    },
+    {
+      name: 'approve at the last stage gate is done',
+      task: { stage: 'cleanup', status: 'awaiting_gate' },
+      event: { type: 'approve', stage: 'cleanup', at: AT },
+      expected: { stage: 'cleanup', status: 'done', updatedAt: FIXTURE_NOW },
+      effect: NONE,
+    },
+    {
+      name: 'stale approve for an earlier stage is ignored',
+      task: { stage: 'review', status: 'awaiting_gate' },
+      event: { type: 'approve', stage: 'synth', at: AT },
+      expected: { stage: 'review', status: 'awaiting_gate', updatedAt: FIXTURE_CREATED_AT },
+      effect: NONE,
+    },
+    {
+      name: 'approve when not at a gate is ignored',
+      task: { stage: 'review', status: 'ready' },
+      event: { type: 'approve', stage: 'review', at: AT },
+      expected: { stage: 'review', status: 'ready', updatedAt: FIXTURE_CREATED_AT },
+      effect: NONE,
+    },
+    {
+      name: 'reply at the matching gate revises',
+      task: { stage: 'synth', status: 'awaiting_gate', note: 'waiting' },
+      event: { type: 'reply', stage: 'synth', text: 'use postgres', at: AT },
+      expected: {
+        stage: 'synth',
+        status: 'ready',
+        pendingFeedback: 'use postgres',
+        updatedAt: FIXTURE_NOW,
+      },
+      effect: { kind: 'revise', text: 'use postgres' },
+      absent: ['note'],
+    },
+    {
+      name: 'reply for another stage is ignored',
+      task: { stage: 'review', status: 'awaiting_gate' },
+      event: { type: 'reply', stage: 'synth', text: 'late', at: AT },
+      expected: { stage: 'review', status: 'awaiting_gate', updatedAt: FIXTURE_CREATED_AT },
+      effect: NONE,
+    },
+    {
+      name: 'reply when not at a gate is ignored',
+      task: { stage: 'synth', status: 'paused' },
+      event: { type: 'reply', stage: 'synth', text: 'late', at: AT },
+      expected: { stage: 'synth', status: 'paused', updatedAt: FIXTURE_CREATED_AT },
+      effect: NONE,
+    },
+    {
+      name: 'message at a gate revises the current stage',
+      task: { stage: 'review', status: 'awaiting_gate' },
+      event: { type: 'message', text: 'tighten tests', at: AT },
+      expected: { stage: 'review', status: 'ready', pendingFeedback: 'tighten tests', updatedAt: FIXTURE_NOW },
+      effect: { kind: 'revise', text: 'tighten tests' },
+    },
+    ...messageChatCases(),
+    ...haltCases(),
+    ...resumeCases(),
+  ];
+
+  it.each(cases)('$name', ({ task, event, expected, effect, absent = [] }) => {
+    const before = EngineFixtures.task(task);
+
+    const after = inbox(before, event);
+
+    expect(after.task).toMatchObject(expected);
+    expect(after.effect).toEqual(effect);
+    for (const key of absent) {
+      expect(after.task[key]).toBeUndefined();
+    }
+  });
+
+  it('returns the same task object for ignored events', () => {
+    const before = EngineFixtures.task({ stage: 'review', status: 'ready' });
+
+    const after = inbox(before, { type: 'approve', stage: 'review', at: AT });
+
+    expect(after.task).toBe(before);
+  });
+
+  it('a doubled approve advances only one gate', () => {
+    const gated = EngineFixtures.task({ stage: 'synth', status: 'awaiting_gate' });
+    const approveSynth: InboxEvent = { type: 'approve', stage: 'synth', at: AT };
+
+    const first = inbox(gated, approveSynth).task;
+    const second = inbox(first, approveSynth).task;
+
+    expect(first).toMatchObject({ stage: 'build', status: 'ready' });
+    expect(second).toBe(first);
+  });
+
+  it('a stale approve cannot pass a later gate the task reached in between', () => {
+    const atSynth = EngineFixtures.task({ stage: 'synth', status: 'awaiting_gate' });
+    const approveSynth: InboxEvent = { type: 'approve', stage: 'synth', at: AT };
+    const approved = inbox(atSynth, approveSynth).task;
+    const atReview: TaskState = { ...approved, stage: 'review', status: 'awaiting_gate' };
+
+    const after = inbox(atReview, approveSynth);
+
+    expect(after.task).toBe(atReview);
+    expect(after.effect).toEqual(NONE);
+  });
+});

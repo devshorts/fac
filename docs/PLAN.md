@@ -22,7 +22,7 @@ mutates `state.yaml` after creation.
 |---|---|---|---|
 | intake | persona intake | auto | turns the raw item (brief.md) into a structured brief: problem, scope, acceptance criteria |
 | plan | persona planner (claude opus) | auto | writes plan.md: approach, contracts first, files to touch, test plan |
-| plan-review | persona plan-critic (agy, model gemini-4-neon-high, captureTo plan-review.md) | auto | independent critique, ranked |
+| plan-review | persona plan-critic (agy, model gemini-4-hydrogen-high, captureTo plan-review.md) | auto | independent critique, ranked |
 | synthesize | persona synthesizer | if-needed | merges critique into plan.md, writes questions.md; NEEDS_HUMAN: YES only when questions need the user |
 | design | persona designer | if-needed | if the change touches UI: design.md (+ optional artifact) and NEEDS_HUMAN: YES; else writes design.md "No UI changes." and NEEDS_HUMAN: NO |
 | build | persona builder (permissions full) | auto | implements plan, writes and runs tests, commits all work on the branch |

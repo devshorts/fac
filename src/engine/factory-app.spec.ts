@@ -1,0 +1,279 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import type { RuntimeEnv } from '../env/runtime-env.js';
+import type { FactoryPaths } from '../paths/factory-paths.js';
+import { FileTaskStore } from '../tasks/file-task-store.js';
+import type { RunRecord, TaskState } from '../tasks/task-state.js';
+import type { TaskStore } from '../tasks/task-store.js';
+import { DriverHarness } from '../testing/driver-harness.js';
+import { FactoryApp } from './factory-app.js';
+import { FactoryError } from './errors.js';
+
+const harnesses: DriverHarness[] = [];
+
+interface HarnessOptions {
+  baseBranch?: string;
+  store?: (paths: FactoryPaths, env: RuntimeEnv) => TaskStore;
+}
+
+function harness(options: HarnessOptions = {}): DriverHarness {
+  const created = DriverHarness.create({
+    store: options.store,
+    workflow: {
+      branchPrefix: 'fac/',
+      ...(options.baseBranch === undefined ? {} : { baseBranch: options.baseBranch }),
+      stages: [
+        { name: 'build', description: 'Build', persona: 'builder', gate: 'human' },
+        { name: 'cleanup', description: 'Clean up', action: 'cleanup' },
+      ],
+    },
+    personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
+  });
+  harnesses.push(created);
+  return created;
+}
+
+afterEach(() => {
+  harnesses.splice(0).forEach((created) => created.dispose());
+});
+
+class FailingInitStore extends FileTaskStore {
+  override init(): void {
+    throw new Error('disk full');
+  }
+}
+
+function setState(h: DriverHarness, taskId: string, patch: Partial<TaskState>): void {
+  h.store.save({ ...h.task(taskId), ...patch });
+}
+
+function builderRun(stage: string): RunRecord {
+  return {
+    runId: 'run-1',
+    stage,
+    kind: 'persona',
+    persona: 'builder',
+    runner: 'claude',
+    sessionId: 'session-1',
+    startedAt: '2026-01-01T00:00:00.000Z',
+    logPath: 'runs/run-1.jsonl',
+  };
+}
+
+function holdDriverLock(h: DriverHarness, taskId: string): void {
+  if (h.store.acquireLock(taskId) === undefined) throw new Error(`could not lock ${taskId}`);
+}
+
+function inboxTypes(h: DriverHarness, taskId: string): string[] {
+  return h.store.readInbox(taskId, 0).events.map((event) => event.type);
+}
+
+describe('FactoryApp.newTask', () => {
+  it('creates a branch, worktree, brief and ready state at the first stage', () => {
+    const h = harness();
+
+    const task = h.app.newTask({ title: 'Add Dark Mode: toggle!', brief: 'Users want it.', start: true });
+
+    expect(task).toMatchObject({ id: 'T-001', branch: 'fac/T-001-add-dark-mode-toggle', stage: 'build', status: 'ready' });
+    expect(task.baseRef).toBe(h.repo.git('rev-parse', 'main'));
+    expect(h.worktreeExists(task)).toBe(true);
+    expect(h.taskFile(task.id, 'brief.md')).toBe('# Add Dark Mode: toggle!\n\nUsers want it.');
+    expect(h.starter.started).toEqual(['T-001']);
+  });
+
+  it('rejects an empty title', () => {
+    const h = harness();
+
+    expect(() => h.app.newTask({ title: '  ', brief: '', start: false })).toThrow(FactoryError);
+  });
+
+  it('leaves no task folder when the base branch does not exist', () => {
+    const h = harness({ baseBranch: 'no-such-branch' });
+
+    expect(() => h.newTask()).toThrow(FactoryError);
+
+    expect(fs.existsSync(h.repo.paths.taskDir('T-001'))).toBe(false);
+  });
+
+  it('leaves no task folder and reports git when the branch already exists', () => {
+    const h = harness();
+    h.repo.git('branch', 'fac/T-001-add-login');
+
+    expect(() => h.newTask()).toThrow(/already exists/);
+
+    expect(fs.existsSync(h.repo.paths.taskDir('T-001'))).toBe(false);
+  });
+
+  it('removes the worktree and task folder when a step after the worktree fails', () => {
+    const h = harness({ store: (paths, env) => new FailingInitStore(paths, env) });
+
+    expect(() => h.newTask()).toThrow(FactoryError);
+
+    expect(fs.existsSync(h.repo.paths.taskDir('T-001'))).toBe(false);
+    expect(fs.existsSync(h.repo.paths.absolute(h.repo.paths.relativeWorktree('T-001')))).toBe(false);
+  });
+});
+
+describe('FactoryApp steering', () => {
+  it('refuses approve when the task is not at a gate', () => {
+    const h = harness();
+    const task = h.newTask();
+
+    expect(() => h.app.approve(task.id)).toThrow(/Cannot approve T-001: it is ready \(allowed when awaiting_gate\)/);
+  });
+
+  it('appends inbox events and starts a driver', () => {
+    const h = harness();
+    const task = h.newTask();
+    setState(h, task.id, { runs: [builderRun('build')] });
+
+    h.app.say(task.id, 'use the v2 API');
+    h.app.pause(task.id);
+
+    expect(h.store.readInbox(task.id, 0).events.map((event) => event.type)).toEqual(['message', 'pause']);
+    expect(h.starter.started).toEqual([task.id, task.id]);
+  });
+
+  it('toggles nothing on a paused task without a driver', () => {
+    const h = harness();
+    const task = h.newTask();
+    setState(h, task.id, { status: 'paused' });
+
+    expect(() => h.app.pause(task.id)).toThrow(/Cannot pause T-001: it is paused/);
+    expect(() => h.app.stop(task.id)).toThrow(/Cannot stop T-001: it is paused/);
+  });
+
+  it('pauses and stops a chat that runs on a resting task', () => {
+    const h = harness();
+    const task = h.newTask();
+    setState(h, task.id, { status: 'blocked' });
+    holdDriverLock(h, task.id);
+
+    h.app.pause(task.id);
+    h.app.stop(task.id);
+
+    expect(inboxTypes(h, task.id)).toEqual(['pause', 'stop']);
+  });
+
+  it('refuses say when nothing would hear it', () => {
+    const h = harness();
+    const task = h.newTask();
+    setState(h, task.id, { status: 'done', stage: 'cleanup', runs: [builderRun('build')] });
+
+    expect(() => h.app.say(task.id, 'hello')).toThrow(/no agent session at stage cleanup.*fac resume T-001/);
+    expect(inboxTypes(h, task.id)).toEqual([]);
+  });
+
+  it('accepts say at a gate, with a stage session, or with a live driver', () => {
+    const h = harness();
+    const atGate = h.newTask('At gate');
+    setState(h, atGate.id, { status: 'awaiting_gate' });
+    const withSession = h.newTask('With session');
+    setState(h, withSession.id, { status: 'blocked', runs: [builderRun('build')] });
+    const withDriver = h.newTask('With driver');
+    setState(h, withDriver.id, { status: 'blocked' });
+    holdDriverLock(h, withDriver.id);
+
+    h.app.say(atGate.id, 'one');
+    h.app.say(withSession.id, 'two');
+    h.app.say(withDriver.id, 'three');
+
+    expect([atGate, withSession, withDriver].map((task) => inboxTypes(h, task.id))).toEqual([
+      ['message'],
+      ['message'],
+      ['message'],
+    ]);
+  });
+
+  it('starts a task created without a driver on resume', () => {
+    const h = harness();
+    const task = h.newTask();
+
+    h.app.resume(task.id);
+
+    expect(h.starter.started).toEqual([task.id]);
+    expect(inboxTypes(h, task.id)).toEqual([]);
+  });
+
+  it('restarts the driver of a running task whose driver died', () => {
+    const h = harness();
+    const task = h.newTask();
+    setState(h, task.id, { status: 'running' });
+
+    h.app.resume(task.id);
+
+    expect(h.starter.started).toEqual([task.id]);
+  });
+
+  it('refuses to resume a running task whose driver is alive', () => {
+    const h = harness();
+    const task = h.newTask();
+    setState(h, task.id, { status: 'running' });
+    holdDriverLock(h, task.id);
+
+    expect(() => h.app.resume(task.id)).toThrow(/T-001 is already running/);
+  });
+
+  it('refuses to resume a ready task whose driver is running', () => {
+    const h = harness();
+    const task = h.newTask();
+    holdDriverLock(h, task.id);
+
+    expect(() => h.app.resume(task.id)).toThrow(/T-001 is already running/);
+  });
+
+  it('lists tasks with gate and needs-you flags', async () => {
+    const h = harness();
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'Built.' }] });
+    await h.drive(task.id);
+
+    const [view] = h.app.listTasks();
+
+    expect(view).toMatchObject({ needsYou: true, gate: 'human', driverAlive: false, stale: false });
+    expect(h.app.resumeTarget(task.id)).toEqual({
+      argv: ['fake-agent', '--resume', 'fake-session-1'],
+      cwd: h.repo.paths.absolute(task.worktree),
+    });
+  });
+});
+
+describe('FactoryApp.clean', () => {
+  it('refuses a dirty worktree unless forced', () => {
+    const h = harness();
+    const task = h.newTask();
+    fs.writeFileSync(path.join(h.repo.paths.absolute(task.worktree), 'wip.txt'), 'wip');
+
+    expect(() => h.app.clean(task.id, { force: false })).toThrow(/uncommitted changes/);
+    h.app.clean(task.id, { force: true });
+
+    expect(h.worktreeExists(task)).toBe(false);
+  });
+});
+
+describe('FactoryApp.open', () => {
+  it('tells the user to run fac init when .factory is missing', () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-bare-')));
+    execFileSync('git', ['init', '-q'], { cwd: root });
+
+    try {
+      expect(() => FactoryApp.open(root, { driverArgv: ['fac'] })).toThrow(/run `fac init`/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('opens from inside a task worktree at the main repo root', () => {
+    const h = harness();
+    const task = h.newTask();
+
+    const app = FactoryApp.open(h.repo.paths.absolute(task.worktree), { driverArgv: ['fac'] });
+
+    expect(app.paths.repoRoot).toBe(h.repo.root);
+  });
+});

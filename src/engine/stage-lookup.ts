@@ -1,0 +1,23 @@
+import type { Stage, Workflow } from '../config/schema.js';
+import { FactoryError } from './errors.js';
+
+export function findStage(workflow: Workflow, name: string): Stage | undefined {
+  return workflow.stages.find((stage) => stage.name === name);
+}
+
+export function requireStage(workflow: Workflow, name: string): Stage {
+  const stage = findStage(workflow, name);
+  if (stage === undefined) {
+    throw new FactoryError(`Stage "${name}" is not in the workflow; check .factory/factory.yaml`);
+  }
+  return stage;
+}
+
+/** The stage after `name`, or undefined when `name` is the last stage. */
+export function nextStage(workflow: Workflow, name: string): Stage | undefined {
+  const index = workflow.stages.findIndex((stage) => stage.name === name);
+  if (index < 0) {
+    throw new FactoryError(`Stage "${name}" is not in the workflow; check .factory/factory.yaml`);
+  }
+  return workflow.stages[index + 1];
+}

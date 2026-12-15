@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import type { RuntimeEnv } from '../env/runtime-env.js';
+import { createRunners } from './runner-registry.js';
+import { ScriptedProcessLauncher } from './testing/scripted-process.js';
+
+const FIXED_TIME = new Date('2026-01-01T00:00:00Z');
+const env: RuntimeEnv = { now: () => FIXED_TIME, uuid: () => 'id' };
+
+describe('createRunners', () => {
+  it('returns one runner per kind keyed by its kind', () => {
+    const runners = createRunners({ launcher: new ScriptedProcessLauncher(() => undefined), env, agyPath: '/opt/agy' });
+
+    expect(runners.claude.kind).toBe('claude');
+    expect(runners.agy.kind).toBe('agy');
+    expect(runners.agy.interactiveArgv('c')).toEqual(['/opt/agy', '--conversation', 'c']);
+  });
+
+  it('resolves an agy path when none is given', () => {
+    const runners = createRunners({ launcher: new ScriptedProcessLauncher(() => undefined), env });
+
+    expect(runners.agy.interactiveArgv('c')[0]).toMatch(/agy$/);
+  });
+});

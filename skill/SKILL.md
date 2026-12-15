@@ -1,0 +1,108 @@
+---
+name: factory
+description: Drive the fac software factory from a Claude session - list tasks, start new ones, present gates (plan, questions, design, review) to the user, relay their answers, and watch runs. Use when the user mentions fac, the factory, a task id like T-001, or asks what the factory needs from them.
+---
+
+# factory
+
+`fac` runs a per-repo software factory. Each task has its own branch and worktree, and a
+background driver walks it through the stages in `.factory/factory.yaml`. Your job is to be
+the user's hands and eyes: show them what the factory needs, carry their decisions back, and
+never decide for them.
+
+Run every command from inside the repo. `fac help <command>` prints usage and examples.
+
+## See what is going on
+
+```sh
+fac status --json
+```
+
+This prints an array of TaskView objects. The fields that matter:
+
+- `task.id`, `task.title`, `task.stage`, `task.status`, `task.note`
+- `needsYou`: true when the task waits on the user (`awaiting_gate`, `blocked`, `failed`, or a
+  crashed driver shown as `stale`)
+- `gate`: the gate of the current stage (`auto`, `human`, `if-needed`)
+- `driverAlive`: a driver process is working on it now
+
+Lead with the tasks where `needsYou` is true. Summarize each in one line: id, title, stage,
+status and the note.
+
+`fac workflow` lists the stages; `fac personas` lists who runs them.
+
+## Start a task
+
+```sh
+fac new "<title>" --brief "<what and why>"
+fac new "<title>" --brief-file <path>
+```
+
+Write the brief from what the user told you: the problem, the desired behaviour, and any
+constraints they named. Do not invent requirements. A driver starts at once.
+
+## Present a gate
+
+When a task is `awaiting_gate`, read its folder, `.factory/tasks/<id>/`. The files depend on
+the stage:
+
+| stage | read |
+|---|---|
+| plan, synthesize | `plan.md`, then `questions.md` if present |
+| design | `design.md` |
+| review | `review.md` |
+| any | `brief.md` for the original request, `task.note` for why it stopped |
+
+Show the user the parts they must decide on: open questions word for word, the plan's
+approach and contracts in short form, the design choices, or the review findings. Quote
+the file; do not paraphrase a question into a different question. Then ask what they want.
+
+Relay their answer with exactly one of:
+
+```sh
+fac approve <id>              # the user accepts as is
+fac reply <id> "<answer>"     # the user wants changes or answered questions; the stage re-runs
+```
+
+Pass the user's words through. When they answer several questions, keep the question
+numbers from `questions.md` so the persona can match them.
+
+**Never approve on the user's behalf.** Approve only after the user says so in this
+conversation, for that task and that gate. "Looks fine" about a different task, an earlier
+gate, or a general "keep going" is not approval. When unsure, ask.
+
+## Steer a running task
+
+```sh
+fac say <id> "<message>"   # talk to the agent; the task state does not change
+fac pause <id>             # stop after the current turn; the stage re-runs on resume
+fac stop <id>              # kill the run now; the task pauses
+fac resume <id>            # start a --no-start task, restart a stale one, or continue a paused, blocked or failed task
+```
+
+For `blocked` or `failed` tasks, read `task.note`, the last log (below) and the stage's
+files, explain the cause, and let the user choose: resume, reply with guidance, or stop.
+
+## Watch runs
+
+```sh
+fac logs <id>        # latest run, formatted
+fac logs <id> -f     # follow until the task rests (gate, paused, blocked, failed, done)
+```
+
+`fac logs <id> -f` can run for a long time. Start it in the background or under the Monitor
+tool and wait for it to exit instead of polling in a loop; when it exits, run
+`fac status <id> --json` and report the new state. Do not block the conversation on a stage
+that may take many minutes.
+
+## Hand the session to the user
+
+`fac open <id>` resumes the agent's session interactively in the worktree. It is for the
+user's terminal, not for you; suggest it when they want to talk to the agent directly. The
+task must be paused or stopped first.
+
+## When something fails
+
+`fac` prints errors as one line on stderr and exits 1. The message says what to do (for
+example "run `fac init`" or "pause or stop first"). Show it to the user; do not retry with
+different flags to work around it.

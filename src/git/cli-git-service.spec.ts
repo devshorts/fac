@@ -1,0 +1,100 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { CliGitService, GitError } from './cli-git-service.js';
+
+class TempRepo {
+  readonly root: string;
+
+  constructor() {
+    this.root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-git-')));
+    this.git('init', '-q', '-b', 'main');
+    this.git('config', 'user.email', 'fac@example.com');
+    this.git('config', 'user.name', 'fac');
+    this.git('config', 'commit.gpgsign', 'false');
+    fs.writeFileSync(path.join(this.root, 'README.md'), 'hello\n');
+    this.git('add', '.');
+    this.git('commit', '-q', '-m', 'initial');
+  }
+
+  git(...args: string[]): string {
+    return execFileSync('git', args, { cwd: this.root, encoding: 'utf8' }).trim();
+  }
+
+  path(...parts: string[]): string {
+    return path.join(this.root, ...parts);
+  }
+
+  dispose(): void {
+    fs.rmSync(this.root, { recursive: true, force: true });
+  }
+}
+
+describe('CliGitService', () => {
+  const git = new CliGitService();
+  let repo: TempRepo;
+
+  beforeEach(() => {
+    repo = new TempRepo();
+  });
+
+  afterEach(() => {
+    repo.dispose();
+  });
+
+  it('resolves a ref to its commit sha', () => {
+    expect(git.revParse(repo.root, 'main')).toBe(repo.git('rev-parse', 'HEAD'));
+  });
+
+  it('adds a worktree on a new branch and finds the main root from inside it', () => {
+    const worktreePath = repo.path('.factory', 'worktrees', 'T-001');
+    const baseRef = git.revParse(repo.root, 'main');
+
+    git.addWorktree({ repoRoot: repo.root, worktreePath, branch: 'fac/T-001', baseRef });
+
+    expect(fs.existsSync(path.join(worktreePath, 'README.md'))).toBe(true);
+    expect(repo.git('-C', worktreePath, 'branch', '--show-current')).toBe('fac/T-001');
+    expect(git.mainRepoRoot(worktreePath)).toBe(repo.root);
+    expect(git.mainRepoRoot(repo.root)).toBe(repo.root);
+  });
+
+  it('reports untracked files as dirty', () => {
+    expect(git.isClean(repo.root)).toBe(true);
+
+    fs.writeFileSync(repo.path('new.txt'), 'x');
+
+    expect(git.isClean(repo.root)).toBe(false);
+  });
+
+  it('removes a worktree, refusing a dirty one unless forced', () => {
+    const worktreePath = repo.path('wt');
+    git.addWorktree({ repoRoot: repo.root, worktreePath, branch: 'b', baseRef: 'main' });
+    fs.writeFileSync(path.join(worktreePath, 'dirty.txt'), 'x');
+
+    expect(() => git.removeWorktree({ repoRoot: repo.root, worktreePath, force: false })).toThrow(GitError);
+    git.removeWorktree({ repoRoot: repo.root, worktreePath, force: true });
+
+    expect(fs.existsSync(worktreePath)).toBe(false);
+  });
+
+  it('throws GitError carrying stderr', () => {
+    const failure = captureError(() => git.revParse(repo.root, 'no-such-branch'));
+
+    expect(failure).toBeInstanceOf(GitError);
+    expect((failure as GitError).stderr).not.toBe('');
+    expect((failure as GitError).message).toContain('git rev-parse');
+  });
+});
+
+function captureError(action: () => unknown): unknown {
+  try {
+    action();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}

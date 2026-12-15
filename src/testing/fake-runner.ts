@@ -1,0 +1,109 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+import type { RunnerKind } from '../config/schema.js';
+import type { AgentRunner, RunOutcome, RunRequest } from '../runners/runner.js';
+
+export interface ScriptedTurn {
+  text: string;
+  /** Task-folder file name -> content, written before the turn ends. */
+  files?: Record<string, string>;
+  /** Called while the turn is in progress, e.g. to append inbox events mid-run. */
+  during?: (request: RunRequest) => void | Promise<void>;
+}
+
+/**
+ * One scripted run. The first turn always runs; later turns run only in reply to messages taken from the channel.
+ * Messages beyond the scripted turns get an echo turn.
+ */
+export interface ScriptedRun {
+  turns: ScriptedTurn[];
+  exitCode?: number;
+}
+
+export interface RecordedRun {
+  request: RunRequest;
+  sessionId: string;
+  /** Message batches taken from the channel, one per follow-up turn. */
+  messages: string[][];
+}
+
+/** An AgentRunner that plays back scripted runs instead of calling an LLM CLI. */
+export class FakeRunner implements AgentRunner {
+  readonly runs: RecordedRun[] = [];
+  private readonly script: ScriptedRun[] = [];
+  private sessions = 0;
+
+  constructor(readonly kind: RunnerKind = 'claude') {}
+
+  /** Queues runs in the order the driver will start them. */
+  enqueue(...runs: ScriptedRun[]): this {
+    this.script.push(...runs);
+    return this;
+  }
+
+  get remaining(): number {
+    return this.script.length;
+  }
+
+  async run(request: RunRequest): Promise<RunOutcome> {
+    const scripted = this.script.shift();
+    if (scripted === undefined) {
+      throw new Error(`FakeRunner: no scripted run left for: ${request.firstMessage.slice(0, 80)}`);
+    }
+    const sessionId = request.resumeSessionId ?? this.nextSessionId();
+    const recorded: RecordedRun = { request, sessionId, messages: [] };
+    this.runs.push(recorded);
+    request.onSessionId(sessionId);
+
+    return this.playTurns(scripted, recorded);
+  }
+
+  interactiveArgv(sessionId: string): string[] {
+    return ['fake-agent', '--resume', sessionId];
+  }
+
+  formatLogLine(raw: string): string | undefined {
+    return raw;
+  }
+
+  private async playTurns(scripted: ScriptedRun, recorded: RecordedRun): Promise<RunOutcome> {
+    const { request } = recorded;
+    const turnTexts: string[] = [];
+    const outcome = (stopped: boolean): RunOutcome => ({
+      sessionId: recorded.sessionId,
+      exitCode: stopped ? 143 : (scripted.exitCode ?? 0),
+      turnTexts,
+      stopped,
+    });
+
+    for (let index = 0; ; index += 1) {
+      const turn = scripted.turns[index] ?? { text: 'Received.' };
+      await this.playTurn(turn, request);
+      turnTexts.push(turn.text);
+
+      const control = request.channel.control();
+      if (control === 'stop') return outcome(true);
+      if (control === 'pause') return outcome(false);
+      const messages = request.channel.takeMessages();
+      if (messages.length === 0) return outcome(false);
+      recorded.messages.push(messages);
+    }
+  }
+
+  private async playTurn(turn: ScriptedTurn, request: RunRequest): Promise<void> {
+    await turn.during?.(request);
+    const taskDir = request.addDirs[0];
+    for (const [name, content] of Object.entries(turn.files ?? {})) {
+      if (taskDir === undefined) throw new Error('FakeRunner: request has no task folder in addDirs');
+      fs.writeFileSync(path.join(taskDir, name), content);
+    }
+    fs.mkdirSync(path.dirname(request.logPath), { recursive: true });
+    fs.appendFileSync(request.logPath, `${JSON.stringify({ text: turn.text })}\n`);
+  }
+
+  private nextSessionId(): string {
+    this.sessions += 1;
+    return `fake-session-${this.sessions}`;
+  }
+}

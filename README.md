@@ -1,0 +1,102 @@
+# fac
+
+A per-repo software factory. You describe a change; agent personas take it through intake,
+planning, plan review, design, build, code review, pull request, CI, merge and deploy. The
+factory stops and asks you only when it needs a decision.
+
+## Install
+
+Requires Node 24+, pnpm, git, and the `claude` CLI (the `agy` CLI too if you keep the
+second-model reviewers). `gh` is used by the pr, ci and merge stages.
+
+```sh
+pnpm install
+pnpm build
+pnpm link --global      # or: npm link
+```
+
+To drive fac from Claude Code, install the skill:
+
+```sh
+ln -s "$PWD/skill" ~/.claude/skills/factory
+```
+
+## Quick start
+
+```sh
+cd ~/src/my-repo
+fac init                                   # writes .factory/
+git add .factory && git commit -m "Add fac"
+fac new "Add CSV export to reports" --brief "Users want a CSV button on the reports page"
+fac                                        # watch and steer
+```
+
+When a task waits on you, read its files under `.factory/tasks/<id>/`, then press enter
+(approve) or `r` (reply) in the dashboard, or run `fac approve <id>` / `fac reply <id> "..."`.
+
+`fac help` lists every command; `fac help <command>` shows its options and examples.
+
+## How it works
+
+Each task gets a branch and a git worktree under `.factory/worktrees/<id>`, so tasks run in
+parallel without touching your checkout. A background driver runs the workflow stages in
+order. A stage is an agent persona (claude or agy), a shell command, or cleanup. After a stage
+passes, its gate decides whether to continue or wait for you. Failed reviews and checks loop
+back to an earlier stage a bounded number of times before the task blocks.
+
+Everything is files. Task state, the inbox of your messages, run logs and the documents the
+personas write (`plan.md`, `questions.md`, `design.md`, `review.md`) live in
+`.factory/tasks/<id>/`. The dashboard, the CLI and the skill only append to the inbox and start
+a driver; the driver alone changes task state.
+
+## Configure
+
+`fac init` writes three things you own and commit:
+
+- `.factory/factory.yaml`: the workflow. Stages, gates (`auto`, `human`, `if-needed`), loops
+  (`onFail`, `maxLoops`), the base branch, a `setup` command for new worktrees, and `vars`
+  (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the deploy stage can pass, or remove
+  the stage. The file's header comment documents every field.
+- `.factory/personas/<name>.yaml`: who runs each persona stage. Runner, model, permissions
+  (`task-files` or `full`), the files it reads and must write, and its prompt. Put
+  repo-specific notes for one persona in `<name>.local.md` next to it.
+- `.factory/context/*.md`: facts every persona gets on every run: architecture, conventions,
+  commands, product voice. Keep them short.
+
+`fac workflow` and `fac personas` show what fac loaded.
+
+## Dashboard keys
+
+Run `fac` and press `?` for this list.
+
+| key | action |
+|---|---|
+| up/k, down/j | select a task |
+| enter | approve the gate the selected task is waiting on |
+| r | reply to the gate with a one-line answer |
+| R | reply to the gate with a longer answer written in $EDITOR |
+| t | send a one-line message to the agent without changing the task state |
+| n | new task in $EDITOR: first line is the title, the rest is the brief |
+| o | open the latest agent session in claude/agy (pause or stop the task first) |
+| c | copy the command that resumes the latest agent session |
+| f | open a task file in $EDITOR; press again for the next |
+| p | pause after the current turn; start a task created with `--no-start`, or resume a paused, blocked or failed one |
+| s | kill the running stage now; the task pauses |
+| x | remove the task worktree (the branch is kept) |
+| a | show or hide done tasks |
+| ? | show help |
+| q | quit (tasks keep running) |
+
+## Troubleshooting
+
+- **"No .factory/factory.yaml here; run `fac init`"**: run fac inside a repo where `fac init` has run.
+  Worktrees work too; fac finds the main checkout.
+- **A task shows `running (stale)`**: its driver died. `fac resume <id>` starts a new driver,
+  which re-runs the current stage; `.factory/tasks/<id>/driver.log` shows the crash.
+- **A stage fails at once**: `fac logs <id>` shows the last run. A missing `claude`, `agy` or
+  `gh` on PATH shows up there.
+- **`fac open` refuses**: a driver is running. `fac pause <id>` (finish the turn) or
+  `fac stop <id>` (kill it) first.
+- **Deploy fails with "Set vars.deploy"**: set `vars.deploy` in `.factory/factory.yaml`.
+- **`fac: command not found` after building**: rerun `pnpm link --global` and check that
+  pnpm's global bin directory is on PATH (`pnpm bin --global`).

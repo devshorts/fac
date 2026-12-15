@@ -1,0 +1,142 @@
+import type { TaskView } from '../engine/engine-contracts.js';
+import { FactoryError } from '../engine/errors.js';
+import { gateLabel, statusLabel } from '../views/task-labels.js';
+import type { CliContext } from './cli-context.js';
+import type { CommandSpec, Invocation } from './command-spec.js';
+import { formatTable } from './text-table.js';
+
+export function everydayCommands(context: CliContext): CommandSpec[] {
+  return [initCommand(context), newCommand(context), statusCommand(context)];
+}
+
+function initCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'init',
+    description: 'Create .factory/ in this repo with the default workflow, personas and context folder',
+    group: 'Everyday',
+    options: [{ flags: '--force', description: 'Overwrite files that already exist with the defaults' }],
+    examples: [
+      { run: 'fac init', explain: 'Set up .factory/ in the current repo; existing files are kept' },
+      { run: 'fac init --force', explain: 'Reset every default file to the shipped version' },
+    ],
+    action: (invocation) => {
+      const outcome = context.initRepo(invocation.flag('force'));
+      context.io.out(`Factory in ${outcome.repoRoot}/.factory`);
+      outcome.created.forEach((file) => context.io.out(`  created  ${file}`));
+      outcome.skipped.forEach((file) => context.io.out(`  kept     ${file} (use --force to overwrite)`));
+      context.io.out('Next: commit .factory/, then run `fac new "<title>"`.');
+    },
+  };
+}
+
+function newCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'new',
+    description: 'Create a task (branch + worktree) and start driving it through the workflow',
+    group: 'Everyday',
+    arguments: [{ syntax: '<title...>', description: 'Task title; quotes are optional' }],
+    options: [
+      { flags: '--brief <text>', description: 'Longer description of the work, saved as brief.md' },
+      { flags: '--brief-file <path>', description: 'Read the brief from a file instead' },
+      { flags: '--no-start', description: 'Create the task without starting a driver; start it later with fac resume' },
+    ],
+    examples: [
+      { run: 'fac new Add dark mode toggle', explain: 'Create a task with only a title and start it' },
+      {
+        run: 'fac new "Fix login timeout" --brief "Sessions expire after 5 min; should be 30"',
+        explain: 'Give the intake persona more to work with',
+      },
+      { run: 'fac new Rework billing --brief-file notes/billing.md', explain: 'Use a written brief' },
+      { run: 'fac new Spike: search index --no-start', explain: 'Create the branch and worktree without running any stage' },
+    ],
+    action: async (invocation) => {
+      const app = await context.openApp();
+      const task = app.newTask({
+        title: invocation.text(0),
+        brief: readBrief(context, invocation),
+        start: invocation.flag('start'),
+      });
+      context.io.out(`Created ${task.id} on ${task.branch} at stage ${task.stage}.`);
+      const next = invocation.flag('start')
+        ? `Driver started; watch with \`fac\` or \`fac logs ${task.id} -f\`.`
+        : `Not started; run \`fac resume ${task.id}\` to start it in the background, or \`fac drive ${task.id}\` in the foreground.`;
+      context.io.out(next);
+    },
+  };
+}
+
+function readBrief(context: CliContext, invocation: Invocation): string {
+  const text = invocation.optionText('brief');
+  const file = invocation.optionText('briefFile');
+  if (text !== undefined && file !== undefined) {
+    throw new FactoryError('Use either --brief or --brief-file, not both.');
+  }
+  if (file !== undefined) {
+    return context.readFile(file);
+  }
+  return text ?? '';
+}
+
+function statusCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'status',
+    description: 'Show tasks: id, stage, status, gate and title (one task in detail when an id is given)',
+    group: 'Everyday',
+    arguments: [{ syntax: '[id]', description: 'Task id, e.g. T-001; omit for all tasks' }],
+    options: [{ flags: '--json', description: 'Print TaskView JSON (always an array) for scripts and the skill' }],
+    examples: [
+      { run: 'fac status', explain: 'Table of every task' },
+      { run: 'fac status T-001', explain: 'Details for one task' },
+      { run: 'fac status --json', explain: 'Machine-readable list of all tasks' },
+    ],
+    action: async (invocation) => {
+      const app = await context.openApp();
+      const id = invocation.optionalText(0);
+      const views = id === undefined ? app.listTasks() : [app.getTask(id)];
+      context.io.out(renderStatus(views, { json: invocation.flag('json'), single: id !== undefined }));
+    },
+  };
+}
+
+function renderStatus(views: readonly TaskView[], format: { json: boolean; single: boolean }): string {
+  if (format.json) {
+    return JSON.stringify(views, null, 2);
+  }
+  const [first] = views;
+  if (format.single && first !== undefined) {
+    return formatTaskDetail(first);
+  }
+  return formatStatusTable(views);
+}
+
+export function formatStatusTable(views: readonly TaskView[]): string {
+  if (views.length === 0) {
+    return 'No tasks yet. Create one with `fac new <title>`.';
+  }
+  const rows = views.map((view) => [
+    view.task.id,
+    view.task.stage,
+    statusLabel(view),
+    gateLabel(view),
+    view.task.title,
+  ]);
+  return formatTable(['ID', 'STAGE', 'STATUS', 'GATE', 'TITLE'], rows);
+}
+
+export function formatTaskDetail(view: TaskView): string {
+  const { task } = view;
+  const rows = [
+    ['id', task.id],
+    ['title', task.title],
+    ['stage', task.stage],
+    ['status', statusLabel(view)],
+    ['gate', gateLabel(view)],
+    ['needs you', view.needsYou ? 'yes' : 'no'],
+    ['driver', view.driverAlive ? 'running' : 'not running'],
+    ['branch', task.branch],
+    ['worktree', task.worktree],
+    ['note', task.note ?? '-'],
+    ['last run', view.lastRun === undefined ? '-' : `${view.lastRun.stage} (${view.lastRun.runId})`],
+  ];
+  return rows.map(([label, value]) => `${(label ?? '').padEnd(10)} ${value ?? ''}`).join('\n');
+}

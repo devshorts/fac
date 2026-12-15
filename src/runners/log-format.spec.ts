@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { formatAgyLogLine, formatClaudeLogLine, formatCommandLogLine, shortText } from './log-format.js';
+import { readFixture } from './testing/run-request-factory.js';
+
+function formatAll(lines: string[], format: (raw: string) => string | undefined): string[] {
+  return lines.map(format).filter((line): line is string => line !== undefined);
+}
+
+describe('formatClaudeLogLine', () => {
+  it('shows text, tools and the result of a recorded turn and hides noise', () => {
+    expect(formatAll(readFixture('claude-turn.ndjson'), formatClaudeLogLine)).toEqual([
+      "I'll read the brief and the existing code.",
+      'tool: Read /repo/.factory/tasks/T-001/brief.md',
+      'tool: Bash git log --oneline -5',
+      'tool: Write /repo/.factory/tasks/T-001/plan.md',
+      'Plan written to plan.md.',
+      'result: Plan written to plan.md.',
+    ]);
+  });
+
+  it('shows messages the runner sent as you lines', () => {
+    const sent = JSON.stringify({ type: 'user', message: { role: 'user', content: 'use postgres\nplease' } });
+
+    expect(formatClaudeLogLine(sent)).toBe('you: use postgres');
+  });
+
+  it('marks error results', () => {
+    const raw = JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true });
+
+    expect(formatClaudeLogLine(raw)).toBe('result (error): error_max_turns');
+  });
+});
+
+describe('formatAgyLogLine', () => {
+  it('shows user input, response text and tool starts of a recorded turn', () => {
+    expect(formatAll(readFixture('agy-turn.ndjson'), formatAgyLogLine)).toEqual([
+      'you: Review plan.md and rank the problems.',
+      'Reading the plan',
+      'now.',
+      'tool: view_file',
+      '## Findings',
+      'skips migrations.',
+      'VERDICT: FAIL',
+    ]);
+  });
+});
+
+describe('formatCommandLogLine', () => {
+  it('shows stdout text, labels stderr and hides blank lines', () => {
+    expect(formatAll(readFixture('command.jsonl'), formatCommandLogLine)).toEqual([
+      'Enumerating objects: 5, done.',
+      "stderr: remote: Create a pull request for 'factory/T-001-dark-mode'",
+      'https://github.com/example/repo/pull/12',
+    ]);
+  });
+});
+
+describe('shortText', () => {
+  it('keeps the first non-blank line and truncates to the limit', () => {
+    expect(shortText(`\n  ${'a'.repeat(300)}\nsecond`)).toBe(`${'a'.repeat(197)}...`);
+  });
+});

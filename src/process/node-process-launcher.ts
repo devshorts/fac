@@ -1,0 +1,47 @@
+import { spawn } from 'node:child_process';
+
+import { FactoryError } from '../engine/errors.js';
+import { ChildGroup } from './child-group.js';
+import type { GroupProcess, ProcessLauncher, SpawnOptions } from './process-launcher.js';
+
+const DEFAULT_KILL_GRACE_MS = 5000;
+
+export interface NodeProcessLauncherOptions {
+  /** Delay between SIGTERM and SIGKILL. */
+  killGraceMs?: number;
+}
+
+export class NodeProcessLauncher implements ProcessLauncher {
+  private readonly live = new Set<ChildGroup>();
+  private readonly killGraceMs: number;
+
+  constructor(options: NodeProcessLauncherOptions = {}) {
+    this.killGraceMs = options.killGraceMs ?? DEFAULT_KILL_GRACE_MS;
+  }
+
+  spawn(command: string, args: string[], options: SpawnOptions): GroupProcess {
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: { ...process.env, ...options.env },
+      detached: true,
+      stdio: 'pipe',
+    });
+    if (child.pid === undefined) {
+      child.on('error', () => undefined);
+      throw new FactoryError(`Could not start ${command} in ${options.cwd}`);
+    }
+    const group = new ChildGroup(child, child.pid, this.killGraceMs);
+    this.track(group);
+    return group;
+  }
+
+  async killAll(): Promise<void> {
+    await Promise.all([...this.live].map((group) => group.kill()));
+  }
+
+  /** Tracked until the whole group is gone, so background members that outlive the leader are still killed. */
+  private track(group: ChildGroup): void {
+    this.live.add(group);
+    void group.gone.then(() => this.live.delete(group));
+  }
+}

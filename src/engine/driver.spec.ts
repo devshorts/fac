@@ -1,0 +1,287 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { DriverHarness, type DriverHarnessInput } from '../testing/driver-harness.js';
+import { ReleaseHookStore } from '../testing/release-hook-store.js';
+import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
+
+const PERSONAS: PersonaInput[] = [
+  { name: 'planner', description: 'Plans', writes: ['plan.md'], prompt: 'You plan.' },
+  { name: 'synthesizer', description: 'Synthesizes', prompt: 'You synthesize.' },
+  { name: 'builder', description: 'Builds', prompt: 'You build.' },
+  { name: 'reviewer', description: 'Reviews', writes: ['review.md'], verdict: true, prompt: 'You review.' },
+];
+
+const harnesses: DriverHarness[] = [];
+
+function harness(workflow: WorkflowInput, extra: Partial<DriverHarnessInput> = {}): DriverHarness {
+  const created = DriverHarness.create({ workflow, personas: PERSONAS, ...extra });
+  harnesses.push(created);
+  return created;
+}
+
+afterEach(() => {
+  harnesses.splice(0).forEach((created) => created.dispose());
+});
+
+const planStage = (gate: 'auto' | 'human' = 'auto') => ({ name: 'plan', description: 'Plan', persona: 'planner', gate });
+const buildStage = { name: 'build', description: 'Build', persona: 'builder' };
+const planRun = { turns: [{ text: 'Planned.', files: { 'plan.md': '# Plan' } }] };
+const buildRun = { turns: [{ text: 'Built.' }] };
+
+describe('TaskDriver gates', () => {
+  it('stops at a human gate and advances after approve', async () => {
+    const h = harness({ stages: [planStage('human'), buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue(planRun, buildRun);
+
+    const gated = await h.drive(task.id);
+    expect(gated).toMatchObject({ stage: 'plan', status: 'awaiting_gate' });
+
+    h.app.approve(task.id);
+    expect(h.starter.started).toEqual([task.id]);
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(done.runs.map((run) => run.stage)).toEqual(['plan', 'build']);
+  });
+
+  it('skips an if-needed gate when the persona says NEEDS_HUMAN: NO', async () => {
+    const h = harness({
+      stages: [{ name: 'synth', description: 'Synth', persona: 'synthesizer', gate: 'if-needed' }, buildStage],
+    });
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'No questions.\nNEEDS_HUMAN: NO' }] }, buildRun);
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(done.runs.map((run) => [run.stage, run.needsHuman])).toEqual([
+      ['synth', false],
+      ['build', undefined],
+    ]);
+  });
+
+  it('waits at an if-needed gate when the persona gives no signal', async () => {
+    const h = harness({
+      stages: [{ name: 'synth', description: 'Synth', persona: 'synthesizer', gate: 'if-needed' }, buildStage],
+    });
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'Some questions.' }] });
+
+    expect(await h.drive(task.id)).toMatchObject({ stage: 'synth', status: 'awaiting_gate' });
+  });
+});
+
+describe('TaskDriver failures', () => {
+  it('loops a failing review back to build and blocks after maxLoops', async () => {
+    const h = harness({
+      stages: [buildStage, { name: 'review', description: 'Review', persona: 'reviewer', onFail: 'build', maxLoops: 2 }],
+    });
+    const task = h.newTask();
+    const failingReview = (n: number) => ({
+      turns: [{ text: `Found bugs.\nVERDICT: FAIL`, files: { 'review.md': `finding ${n}: off by one` } }],
+    });
+    h.runner.enqueue(buildRun, failingReview(1), buildRun, failingReview(2), buildRun, failingReview(3));
+
+    const blocked = await h.drive(task.id);
+
+    expect(blocked).toMatchObject({ status: 'blocked', stage: 'review', loops: { review: 3 } });
+    expect(blocked.note).toContain('reviewer verdict FAIL');
+    expect(h.runner.runs[2]?.request.firstMessage).toContain('finding 1: off by one');
+    expect(h.runner.remaining).toBe(0);
+  });
+
+  it('fails a persona stage that did not write its file', async () => {
+    const h = harness({ stages: [planStage(), buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'I forgot to write the plan.' }] });
+
+    const blocked = await h.drive(task.id);
+
+    expect(blocked).toMatchObject({ status: 'blocked', stage: 'plan', note: 'planner did not write plan.md' });
+  });
+
+  it('fails the task when the agent exits non-zero', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'crash' }], exitCode: 2 });
+
+    expect(await h.drive(task.id)).toMatchObject({ status: 'failed', note: 'builder exited with code 2' });
+  });
+});
+
+describe('TaskDriver inbox during a run', () => {
+  it('delivers a message that arrives mid-run through the channel', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    const during = () => h.append(task.id, { type: 'message', text: 'also add a test', at: h.at() });
+    h.runner.enqueue({ turns: [{ text: 'Working.', during }, { text: 'Added the test.' }] });
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(h.runner.runs[0]?.messages).toEqual([['also add a test']]);
+    expect(done.inboxCursor).toBe(1);
+  });
+
+  it('pauses after the run without advancing the stage, and re-runs it on resume', async () => {
+    const h = harness({ stages: [planStage(), buildStage] });
+    const task = h.newTask();
+    const during = () => h.append(task.id, { type: 'pause', at: h.at() });
+    h.runner.enqueue({ turns: [{ text: 'Planned.', files: { 'plan.md': '# Plan' }, during }] });
+
+    const paused = await h.drive(task.id);
+    expect(paused).toMatchObject({ status: 'paused', stage: 'plan', note: 'paused by user' });
+
+    h.app.resume(task.id);
+    h.runner.enqueue(planRun, buildRun);
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(done.runs.map((run) => run.stage)).toEqual(['plan', 'plan', 'build']);
+  });
+
+  it('revises the stage in its last session when the user replies at the gate', async () => {
+    const h = harness({ stages: [planStage('human'), buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue(planRun);
+    await h.drive(task.id);
+
+    h.app.reply(task.id, 'split the plan into two phases');
+    h.runner.enqueue({ turns: [{ text: 'Revised.', files: { 'plan.md': '# Plan v2' } }] });
+    const regated = await h.drive(task.id);
+
+    expect(regated).toMatchObject({ stage: 'plan', status: 'awaiting_gate' });
+    const revision = h.runner.runs[1]?.request;
+    expect(revision?.resumeSessionId).toBe(h.runner.runs[0]?.sessionId);
+    expect(revision?.firstMessage).toContain('split the plan into two phases');
+  });
+
+  it('chats with the last session without changing state when the task is resting', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'crash' }], exitCode: 2 });
+    await h.drive(task.id);
+
+    h.app.say(task.id, 'why did you crash?');
+    h.runner.enqueue({ turns: [{ text: 'Out of disk.' }] });
+    const after = await h.drive(task.id);
+
+    expect(after).toMatchObject({ status: 'failed', stage: 'build' });
+    expect(h.runner.runs[1]?.request).toMatchObject({ firstMessage: 'why did you crash?', resumeSessionId: 'fake-session-1' });
+    expect(after.runs).toHaveLength(2);
+  });
+});
+
+describe('TaskDriver command and cleanup stages', () => {
+  it('runs a command stage in the worktree with the FAC_* environment', async () => {
+    const h = harness({
+      vars: { deployTarget: 'prod' },
+      stages: [{ name: 'ship', description: 'Ship', run: 'echo "$FAC_TASK_ID $FAC_BRANCH $FAC_VAR_DEPLOY_TARGET $(pwd)" > "$FAC_TASK_DIR/env.txt"' }],
+    });
+    const task = h.newTask();
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    const worktree = h.repo.paths.absolute(task.worktree);
+    expect(h.taskFile(task.id, 'env.txt')).toBe(`${task.id} ${task.branch} prod ${worktree}\n`);
+    expect(done.runs[0]).toMatchObject({ kind: 'command', exitCode: 0 });
+  });
+
+  it('sends a failing command back to its onFail stage with the output tail', async () => {
+    const h = harness({
+      stages: [buildStage, { name: 'ship', description: 'Ship', run: 'echo boom; exit 3', onFail: 'build', maxLoops: 1 }],
+    });
+    const task = h.newTask();
+    h.runner.enqueue(buildRun, buildRun);
+
+    const blocked = await h.drive(task.id);
+
+    expect(blocked).toMatchObject({ status: 'blocked', stage: 'ship' });
+    expect(blocked.note).toContain('command exited with code 3');
+    expect(h.runner.runs[1]?.request.firstMessage).toContain('boom');
+  });
+
+  it('runs the setup command once before the first stage', async () => {
+    const h = harness({ setup: 'echo ready > setup.txt', stages: [buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue(buildRun);
+
+    const done = await h.drive(task.id);
+
+    expect(done).toMatchObject({ status: 'done', setupDone: true });
+    expect(done.runs.map((run) => run.kind)).toEqual(['setup', 'persona']);
+    expect(fs.existsSync(path.join(h.repo.paths.absolute(task.worktree), 'setup.txt'))).toBe(true);
+  });
+
+  it('removes the worktree and keeps the branch in a cleanup stage', async () => {
+    const h = harness({ stages: [{ name: 'cleanup', description: 'Clean up', action: 'cleanup' }] });
+    const task = h.newTask();
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(h.worktreeExists(task)).toBe(false);
+    expect(h.repo.git('branch', '--list', task.branch)).toContain(task.branch);
+  });
+
+  it('blocks cleanup when the worktree has uncommitted changes', async () => {
+    const h = harness({ stages: [{ name: 'cleanup', description: 'Clean up', action: 'cleanup' }] });
+    const task = h.newTask();
+    fs.writeFileSync(path.join(h.repo.paths.absolute(task.worktree), 'wip.txt'), 'wip');
+
+    const blocked = await h.drive(task.id);
+
+    expect(blocked).toMatchObject({ status: 'blocked', note: 'worktree has uncommitted changes' });
+    expect(h.worktreeExists(task)).toBe(true);
+  });
+});
+
+describe('TaskDriver wakeups', () => {
+  it('processes an event appended right after the lock is released', async () => {
+    let store: ReleaseHookStore | undefined;
+    const h = harness(
+      { stages: [planStage('human'), buildStage] },
+      { store: (paths, env) => (store = new ReleaseHookStore(paths, env)) },
+    );
+    const task = h.newTask();
+    h.runner.enqueue(planRun, buildRun);
+    store?.onFirstRelease((taskId) => h.append(taskId, { type: 'approve', stage: 'plan', at: h.at() }));
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+  });
+
+  it('returns the current state without running when another driver holds the lock', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    const lock = h.store.acquireLock(task.id);
+
+    const state = await h.drive(task.id);
+    lock?.release();
+
+    expect(state.status).toBe('ready');
+    expect(h.runner.runs).toHaveLength(0);
+  });
+
+  it('marks the task paused when interrupted mid-run', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    const driver = h.driver();
+    let interrupted: Promise<void> | undefined;
+    h.runner.enqueue({ turns: [{ text: 'Working.', during: () => void (interrupted = driver.interrupt()) }] });
+
+    await driver.drive(task.id);
+    await interrupted;
+
+    expect(h.task(task.id)).toMatchObject({ status: 'paused', note: 'driver interrupted', stage: 'build' });
+    const lock = h.store.acquireLock(task.id);
+    expect(lock).toBeDefined();
+    lock?.release();
+  });
+});

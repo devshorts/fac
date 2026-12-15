@@ -1,4 +1,4 @@
-import { isCleanupStage, isCommandStage, type FactoryConfig, type Stage } from '../config/schema.js';
+import { isCleanupStage, isCommandStage, loopTarget, type FactoryConfig, type Stage } from '../config/schema.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 import { questionsCommand } from './gate-commands.js';
@@ -76,10 +76,8 @@ function stageRunner(stage: Stage): string {
 
 /** "build (max 1)" when the stage has onFail; "-" otherwise (no onFail, or a cleanup stage). */
 function onFailCell(stage: Stage): string {
-  if ('onFail' in stage && stage.onFail !== undefined) {
-    return `${stage.onFail} (max ${stage.maxLoops})`;
-  }
-  return '-';
+  const target = loopTarget(stage);
+  return target === undefined ? '-' : `${target.onFail} (max ${target.maxLoops})`;
 }
 
 export function formatWorkflow(config: FactoryConfig): string {

@@ -102,6 +102,12 @@ export function isCleanupStage(stage: Stage): stage is CleanupStage {
   return 'action' in stage;
 }
 
+/** Where a failing stage loops back to and how often; undefined when it has no onFail (or is a cleanup stage). */
+export function loopTarget(stage: Stage): { onFail: string; maxLoops: number } | undefined {
+  if (!('onFail' in stage) || stage.onFail === undefined) return undefined;
+  return { onFail: stage.onFail, maxLoops: stage.maxLoops };
+}
+
 /** claude --permission-mode used for personas with permissions: full. */
 export const ClaudeFullModeSchema = z.enum(['auto', 'bypassPermissions']);
 export type ClaudeFullMode = z.infer<typeof ClaudeFullModeSchema>;
@@ -123,11 +129,12 @@ export const WorkflowSchema = z
       if (seen.has(stage.name)) {
         ctx.addIssue({ code: 'custom', path: ['stages', index, 'name'], message: `duplicate stage "${stage.name}"` });
       }
-      if ('onFail' in stage && stage.onFail !== undefined && !seen.has(stage.onFail)) {
+      const onFail = loopTarget(stage)?.onFail;
+      if (onFail !== undefined && !seen.has(onFail)) {
         ctx.addIssue({
           code: 'custom',
           path: ['stages', index, 'onFail'],
-          message: `onFail "${stage.onFail}" must name an earlier stage`,
+          message: `onFail "${onFail}" must name an earlier stage`,
         });
       }
       const ref = stage.skipUnless?.stage;

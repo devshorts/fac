@@ -1,6 +1,7 @@
 import {
   isCleanupStage,
   isCommandStage,
+  loopTarget,
   TaskSizeSchema,
   type Gate,
   type Persona,
@@ -107,11 +108,10 @@ function graphNode(stage: Stage, input: WorkflowGraphInput): GraphNode {
 
 function graphEdges(stages: readonly Stage[]): GraphEdge[] {
   const next = stages.slice(1).map((stage, index): GraphEdge => ({ kind: 'next', from: stages[index]?.name ?? '', to: stage.name }));
-  const loops = stages.flatMap((stage): GraphEdge[] =>
-    'onFail' in stage && stage.onFail !== undefined
-      ? [{ kind: 'loop', from: stage.name, to: stage.onFail, maxLoops: stage.maxLoops }]
-      : [],
-  );
+  const loops = stages.flatMap((stage): GraphEdge[] => {
+    const target = loopTarget(stage);
+    return target === undefined ? [] : [{ kind: 'loop', from: stage.name, to: target.onFail, maxLoops: target.maxLoops }];
+  });
   return [...next, ...loops];
 }
 

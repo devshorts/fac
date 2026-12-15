@@ -14,6 +14,8 @@ export interface TaskListProps {
   /** Waiting text per row; undefined leaves the column blank. */
   readonly waitingFor: (view: TaskView) => string | undefined;
   readonly layout: DashboardLayout;
+  /** Highlight the right border: the divider is grabbed. */
+  readonly dividerActive: boolean;
 }
 
 function listLines(props: TaskListProps): StyledLine[] {
@@ -36,7 +38,7 @@ function listLines(props: TaskListProps): StyledLine[] {
  * group under a dim heading. Shows as many lines as fit and keeps the selection in view.
  */
 export function TaskList(props: TaskListProps) {
-  const { layout, showAll } = props;
+  const { layout, showAll, dividerActive } = props;
   return (
     <Card
       title={`Tasks${showAll ? ' (all)' : ''}`}
@@ -44,6 +46,7 @@ export function TaskList(props: TaskListProps) {
       focused={false}
       width={layout.list.width}
       height={layout.list.height}
+      highlightEdge={dividerActive ? 'right' : undefined}
     >
       <TextViewport
         lines={listLines(props)}

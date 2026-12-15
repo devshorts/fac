@@ -66,6 +66,10 @@ export interface TuiControls {
   quit(): void;
   /** Moves the f cursor to the next task file. */
   advanceFile(): void;
+  /** Moves the dashboard divider SPLIT_STEP_COLUMNS left (-1) or right (+1) and saves the ratio. */
+  nudgeSplit(direction: -1 | 1): void;
+  /** Restores the default dashboard split and saves that. */
+  resetSplit(): void;
 }
 
 export interface KeyActionDeps {
@@ -291,6 +295,9 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     'queue-down': () => moveSelectedQueued(deps, { kind: 'down' }),
     'queue-top': () => moveSelectedQueued(deps, { kind: 'top' }),
     'queue-bottom': () => moveSelectedQueued(deps, { kind: 'bottom' }),
+    'split-narrow': () => controls.nudgeSplit(-1),
+    'split-widen': () => controls.nudgeSplit(1),
+    'split-reset': () => controls.resetSplit(),
     'nav-up': () => controls.navigate('up'),
     'nav-down': () => controls.navigate('down'),
     'nav-left': () => controls.navigate('left'),

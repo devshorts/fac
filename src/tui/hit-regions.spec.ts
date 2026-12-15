@@ -150,4 +150,20 @@ describe('dashboardRegions', () => {
     expect(hitTest(regions, { x: 3, y: 3 })).toEqual(pane('dashboard-list'));
     expect(hitTest(regions, { x: 3, y: 4 })).toEqual(pane('dashboard-list', 1));
   });
+
+  it('maps the two border columns where the list meets the detail to the divider', () => {
+    const layout = dashboardLayout({ columns: 160, rows: 40 });
+    const regions = dashboardRegions({ layout, lineTasks: [0, 1] });
+
+    expect(hitTest(regions, { x: layout.list.width - 1, y: 3 })).toEqual({ kind: 'divider' });
+    expect(hitTest(regions, { x: layout.list.width, y: 10 })).toEqual({ kind: 'divider' });
+    expect(hitTest(regions, { x: layout.list.width - 2, y: 3 })).toEqual(pane('dashboard-list', 1));
+    expect(hitTest(regions, { x: layout.list.width + 1, y: 10 })).toEqual(pane('dashboard-detail'));
+  });
+
+  it('has no divider when stacked', () => {
+    const regions = dashboardRegions({ layout: dashboardLayout({ columns: 80, rows: 24 }), lineTasks: [0, 1] });
+
+    expect(regions.some((region) => region.target.kind === 'divider')).toBe(false);
+  });
 });

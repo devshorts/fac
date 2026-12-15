@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DASHBOARD_SPLIT,
+  dashboardDivider,
   dashboardLayout,
   helpLayout,
   listWindowStart,
+  nudgeSplit,
   overviewArtifactsWidth,
   overviewCardBoxes,
   PANEL_TOP,
+  ratioForLeft,
+  SPLIT_STEP_COLUMNS,
+  splitWidths,
   taskViewLayout,
   taskViewPaneBoxes,
   viewportFor,
   type Box,
   type TaskViewLayout,
+  type VerticalSplitSpec,
 } from './screen-layout.js';
 
 function overlaps(a: Box, b: Box): boolean {
@@ -55,6 +62,74 @@ describe('dashboardLayout', () => {
   it('gives a stacked detail its fields plus borders, at most half the body', () => {
     expect(dashboardLayout({ columns: 80, rows: 40 }).detail.height).toBe(14);
     expect(dashboardLayout({ columns: 80, rows: 24 }).detail.height).toBe(11);
+  });
+});
+
+describe('splitWidths', () => {
+  const spec: VerticalSplitSpec = { minLeft: 30, minRight: 40, defaultLeft: (columns) => Math.round(columns / 4) };
+
+  it('turns a ratio into left and right widths that fill the columns', () => {
+    expect(splitWidths(160, 0.5, spec)).toEqual({ left: 80, right: 80 });
+  });
+
+  it('uses the default left width when the ratio is undefined', () => {
+    expect(splitWidths(160, undefined, spec)).toEqual({ left: 40, right: 120 });
+  });
+
+  it.each([
+    { name: 'a small ratio keeps the left minimum', ratio: 0.1, expected: { left: 30, right: 130 } },
+    { name: 'a large ratio keeps the right minimum', ratio: 0.9, expected: { left: 120, right: 40 } },
+  ])('$name', ({ ratio, expected }) => {
+    expect(splitWidths(160, ratio, spec)).toEqual(expected);
+  });
+
+  it('gives the left side its minimum when the columns cannot hold both minimums', () => {
+    expect(splitWidths(60, 0.5, spec)).toEqual({ left: 30, right: 30 });
+  });
+
+  it('turns a left width into a clamped ratio', () => {
+    expect(ratioForLeft(160, 80, spec)).toBe(0.5);
+    expect(ratioForLeft(160, 10, spec)).toBe(30 / 160);
+    expect(ratioForLeft(160, 150, spec)).toBe(120 / 160);
+  });
+
+  it('nudges the divider by a column step from the current widths', () => {
+    expect(splitWidths(160, nudgeSplit({ columns: 160, ratio: undefined, deltaColumns: SPLIT_STEP_COLUMNS }, spec), spec).left).toBe(44);
+    expect(splitWidths(160, nudgeSplit({ columns: 160, ratio: 0.5, deltaColumns: -SPLIT_STEP_COLUMNS }, spec), spec).left).toBe(76);
+    expect(nudgeSplit({ columns: 160, ratio: 30 / 160, deltaColumns: -SPLIT_STEP_COLUMNS }, spec)).toBe(30 / 160);
+  });
+});
+
+describe('dashboardLayout with a split ratio', () => {
+  it.each(Array.from({ length: 141 }, (_, index) => 120 + index))('an undefined ratio at %i columns matches the default', (columns) => {
+    expect(dashboardLayout({ columns, rows: 40 }, undefined)).toEqual(dashboardLayout({ columns, rows: 40 }));
+  });
+
+  it('keeps the ratio when the terminal widens', () => {
+    expect(dashboardLayout({ columns: 160, rows: 40 }, 0.5).list.width).toBe(80);
+    expect(dashboardLayout({ columns: 200, rows: 40 }, 0.5).list.width).toBe(100);
+    expect(dashboardLayout({ columns: 200, rows: 40 }, 0.5).detail).toEqual({ x: 100, y: 0, width: 100, height: 38 });
+  });
+
+  it('clamps the list and detail to their minimums', () => {
+    expect(dashboardLayout({ columns: 160, rows: 40 }, 0.1).list.width).toBe(DASHBOARD_SPLIT.minLeft);
+    expect(dashboardLayout({ columns: 160, rows: 40 }, 0.95).detail.width).toBe(DASHBOARD_SPLIT.minRight);
+  });
+
+  it('ignores the ratio when stacked', () => {
+    expect(dashboardLayout({ columns: 80, rows: 40 }, 0.3)).toEqual(dashboardLayout({ columns: 80, rows: 40 }));
+  });
+});
+
+describe('dashboardDivider', () => {
+  it('is the two border columns where the list meets the detail', () => {
+    const layout = dashboardLayout({ columns: 160, rows: 40 }, 0.5);
+
+    expect(dashboardDivider(layout)).toEqual({ x: 79, y: 0, width: 2, height: 38 });
+  });
+
+  it('is undefined when stacked', () => {
+    expect(dashboardDivider(dashboardLayout({ columns: 80, rows: 40 }))).toBeUndefined();
   });
 });
 

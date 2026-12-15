@@ -13,13 +13,20 @@ export interface TaskDetailProps {
   /** The file the next f press opens. */
   readonly nextFile: string | undefined;
   readonly layout: DashboardLayout;
+  /** Highlight the left border: the divider is grabbed. */
+  readonly dividerActive: boolean;
 }
 
-export function TaskDetail({ view, waiting, resumeCommand, files, nextFile, layout }: TaskDetailProps) {
+export function TaskDetail({ view, waiting, resumeCommand, files, nextFile, layout, dividerActive }: TaskDetailProps) {
   const lines =
     view === undefined ? [] : taskDetailLines({ view, waiting, resumeCommand, files, nextFile, width: layout.detailWidth });
   return (
-    <Card focused={false} width={layout.detail.width} height={layout.detail.height}>
+    <Card
+      focused={false}
+      width={layout.detail.width}
+      height={layout.detail.height}
+      highlightEdge={dividerActive ? 'left' : undefined}
+    >
       <TextViewport lines={lines} scroll={0} height={layout.detailRows} emptyText="" position={false} />
     </Card>
   );

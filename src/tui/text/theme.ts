@@ -9,3 +9,5 @@ export function toneColor(tone: Tone): string {
 
 export const BORDER_COLOR: string = PALETTE.border;
 export const FOCUS_BORDER_COLOR: string = PALETTE.cyan;
+/** The dashboard divider while it is grabbed: a step brighter than BORDER_COLOR. */
+export const DIVIDER_ACTIVE_COLOR: string = PALETTE.dim;

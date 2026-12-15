@@ -1,8 +1,8 @@
 import { onExit } from 'signal-exit';
 
-/** Button press/release reporting (1000) with SGR coordinates (1006); off in reverse order. */
-export const MOUSE_REPORTING_ON = '\u001B[?1000h\u001B[?1006h';
-export const MOUSE_REPORTING_OFF = '\u001B[?1006l\u001B[?1000l';
+/** Button press/release (1000), motion while a button is held (1002), SGR coordinates (1006); off in reverse order. */
+export const MOUSE_REPORTING_ON = '\u001B[?1000h\u001B[?1002h\u001B[?1006h';
+export const MOUSE_REPORTING_OFF = '\u001B[?1006l\u001B[?1002l\u001B[?1000l';
 
 /** What App needs to switch reporting; the M key and the config read through it. */
 export interface MouseModeControl {

@@ -34,7 +34,7 @@ import { resolveKeyAction, type KeyScope } from './key-bindings.js';
 import { EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
-import { helpLayout, taskViewPaneBoxes } from './screen-layout.js';
+import { DASHBOARD_SPLIT, DASHBOARD_SPLIT_MIN_COLUMNS, helpLayout, SPLIT_STEP_COLUMNS, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
@@ -47,6 +47,8 @@ import { TerminalMouseMode, type MouseModeControl } from './terminal/terminal-mo
 import { StyledLineText } from './text/styled-line.js';
 import { span, type StyledLine } from './text/styled-text.js';
 import { clipSpans } from './text/word-wrap.js';
+import { dashboardSplitStore, UNSAVED_UI_PREFERENCES, type UiPreferencesStore } from './ui-preferences.js';
+import { useSplitRatio } from './use-split-ratio.js';
 import { useTaskViews } from './use-task-views.js';
 import { buildDashboardFrame, buildViewFrame, selectedArtifactRow, selectedLinkOf, type ViewFrame } from './view-frame.js';
 
@@ -67,6 +69,8 @@ export interface TuiAppProps {
   readonly startedFromQueue?: readonly string[];
   /** URL of the live `fac web` server, read on every poll; undefined when none runs. */
   readonly dashboardUrl: () => string | undefined;
+  /** Where the dashboard split ratio is loaded from and saved to; defaults to a store that keeps nothing. */
+  readonly preferences?: UiPreferencesStore;
 }
 
 interface StatusLine {
@@ -75,6 +79,7 @@ interface StatusLine {
 }
 
 const LIST_SCREEN: Screen = { kind: 'list' };
+const STACKED_SPLIT_NOTICE = `Widen the terminal to ${DASHBOARD_SPLIT_MIN_COLUMNS} columns to resize the panes.`;
 
 function selectionAfterMove(visible: readonly TaskViewData[], selected: TaskViewData | undefined, delta: number) {
   const index = selected === undefined ? 0 : visible.indexOf(selected);
@@ -124,6 +129,7 @@ export function App({
   mouse = SILENT_MOUSE,
   startedFromQueue = [],
   dashboardUrl,
+  preferences = UNSAVED_UI_PREFERENCES,
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
   const size = useWindowSize();
@@ -139,10 +145,18 @@ export function App({
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW);
   const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
   const [chatDrafts, setChatDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
+  const splitStore = useMemo(() => dashboardSplitStore(preferences), [preferences]);
+  const split = useSplitRatio({ store: splitStore, spec: DASHBOARD_SPLIT, columns: size.columns, onError: notifyError });
   const chats = useMemo(() => new RunChatCache(app), [app]);
   const links = useMemo(() => new RunLogLinkScanner(app), [app]);
 
   useEffect(() => mouse.setEnabled(mouseOn), [mouse, mouseOn]);
+
+  const onDashboard = screen.kind === 'list' && mode.kind === 'browse';
+  const dropDivider = split.drop;
+  useEffect(() => {
+    if (!onDashboard) dropDivider();
+  }, [onDashboard, dropDivider]);
 
   const rows = useMemo(() => dashboardRows(views, showAll), [views, showAll]);
   const visible = useMemo(() => rows.map((row) => row.view), [rows]);
@@ -167,7 +181,7 @@ export function App({
     [app, chats, links, viewed, detail],
   );
   const frame = viewData === undefined ? undefined : buildViewFrame({ data: viewData, detail, viewState, size });
-  const dashboard = buildDashboardFrame(size, rows, selected);
+  const dashboard = buildDashboardFrame({ size, rows, selected, ratio: split.ratio });
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width).length, help.viewport);
   const graphHeight = graphViewportLines(help, graphLines.length);
@@ -221,6 +235,7 @@ export function App({
     navigate,
     toggleMouse: () => {
       setMouseOn(!mouseOn);
+      split.drop();
       notify(mouseOn ? 'Mouse off: drag to select text.' : 'Mouse on.');
     },
     closeHelp: () => setMode({ kind: 'browse' }),
@@ -252,6 +267,14 @@ export function App({
     closeStagePicker: () => setMode({ kind: 'browse' }),
     quit: () => exit(),
     advanceFile: () => setFileCursor((value) => value + 1),
+    nudgeSplit: (direction) => {
+      if (dashboard.layout.arrangement !== 'split') {
+        notify(STACKED_SPLIT_NOTICE);
+        return;
+      }
+      split.nudge(direction * SPLIT_STEP_COLUMNS);
+    },
+    resetSplit: split.reset,
   };
 
   const runAction = (action: DispatchedAction) => {
@@ -285,7 +308,7 @@ export function App({
   };
 
   const onMouse = (event: MouseEvent) => {
-    const command = routeMouse(event, { mode: mode.kind, frame, dashboard, visible });
+    const command = routeMouse(event, { mode: mode.kind, frame, dashboard, visible, dragging: split.isGrabbed() });
     switch (command.kind) {
       case 'scroll-help':
         scrollHelp(command.delta);
@@ -306,6 +329,15 @@ export function App({
       case 'view':
         setViewState(command.state);
         if (command.openUrl !== undefined) openLink(command.openUrl);
+        return;
+      case 'divider-grab':
+        split.grab(command.x, dashboard.layout.list.width);
+        return;
+      case 'divider-move':
+        split.moveTo(command.x);
+        return;
+      case 'divider-drop':
+        split.drop();
         return;
       case 'none':
         return;
@@ -408,6 +440,7 @@ export function App({
         files={detail.files}
         nextFile={nextFile}
         layout={dashboard.layout}
+        dividerActive={split.dragging}
       />
     );
   };

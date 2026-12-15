@@ -11,7 +11,14 @@ import { buildDashboardFrame, buildViewFrame } from './view-frame.js';
 
 const SIZE = { columns: 80, rows: 30 };
 const VIEWS = [taskView('T-001', { status: 'paused' }), taskView('T-002', { status: 'paused' })];
-const DASHBOARD = buildDashboardFrame(SIZE, dashboardRows(VIEWS, false), VIEWS[0]);
+const DASHBOARD = buildDashboardFrame({ size: SIZE, rows: dashboardRows(VIEWS, false), selected: VIEWS[0], ratio: undefined });
+const SPLIT_DASHBOARD = buildDashboardFrame({
+  size: { columns: 160, rows: 40 },
+  rows: dashboardRows(VIEWS, false),
+  selected: VIEWS[0],
+  ratio: undefined,
+});
+const DIVIDER_X = SPLIT_DASHBOARD.layout.list.width - 1;
 
 function wheel(button: 'up' | 'down', x = 3, y = 3): MouseEvent {
   return { kind: 'wheel', button, x, y };
@@ -21,8 +28,20 @@ function leftPress(x: number, y: number): MouseEvent {
   return { kind: 'press', button: 'left', x, y };
 }
 
+function leftDrag(x: number, y: number): MouseEvent {
+  return { kind: 'drag', button: 'left', x, y };
+}
+
+function leftRelease(x: number, y: number): MouseEvent {
+  return { kind: 'release', button: 'left', x, y };
+}
+
 function dashboardContext(overrides: Partial<MouseRouteContext> = {}): MouseRouteContext {
-  return { mode: 'browse', frame: undefined, dashboard: DASHBOARD, visible: VIEWS, ...overrides };
+  return { mode: 'browse', frame: undefined, dashboard: DASHBOARD, visible: VIEWS, dragging: false, ...overrides };
+}
+
+function splitContext(dragging: boolean): MouseRouteContext {
+  return dashboardContext({ dashboard: SPLIT_DASHBOARD, dragging });
 }
 
 describe('routeMouse', () => {
@@ -48,6 +67,23 @@ describe('routeMouse', () => {
     expect(routeMouse(wheel('down'), dashboardContext())).toEqual({ kind: 'move-selection', delta: 1 });
     expect(routeMouse(leftPress(3, 3), dashboardContext())).toEqual({ kind: 'select-task', taskId: 'T-002' });
     expect(routeMouse(leftPress(3, 20), dashboardContext())).toEqual({ kind: 'none' });
+  });
+
+  it('grabs the divider on a left press over it', () => {
+    expect(routeMouse(leftPress(DIVIDER_X, 10), splitContext(false))).toEqual({ kind: 'divider-grab', x: DIVIDER_X });
+    expect(routeMouse({ kind: 'press', button: 'right', x: DIVIDER_X, y: 10 }, splitContext(false))).toEqual({ kind: 'none' });
+  });
+
+  it('ignores a drag that did not start on the divider', () => {
+    expect(routeMouse(leftDrag(40, 10), splitContext(false))).toEqual({ kind: 'none' });
+  });
+
+  it('moves the divider while dragging and drops it on release or the next press', () => {
+    expect(routeMouse(leftDrag(40, 10), splitContext(true))).toEqual({ kind: 'divider-move', x: 40 });
+    expect(routeMouse(leftDrag(150, 30), splitContext(true))).toEqual({ kind: 'divider-move', x: 150 });
+    expect(routeMouse(leftRelease(40, 10), splitContext(true))).toEqual({ kind: 'divider-drop' });
+    expect(routeMouse(leftPress(3, 3), splitContext(true))).toEqual({ kind: 'divider-drop' });
+    expect(routeMouse(wheel('down'), splitContext(true))).toEqual({ kind: 'none' });
   });
 
   it('steps the task view state from the hit target', () => {

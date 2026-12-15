@@ -8,6 +8,9 @@ export type KeyAction =
   | 'queue-down'
   | 'queue-top'
   | 'queue-bottom'
+  | 'split-narrow'
+  | 'split-widen'
+  | 'split-reset'
   | 'nav-up'
   | 'nav-down'
   | 'nav-left'
@@ -525,6 +528,31 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     footer: { key: '?', label: 'help', scopes: LIST_AND_TABS },
     helpSection: 'everywhere',
     matches: char('?'),
+  },
+  {
+    action: 'split-narrow',
+    scopes: LIST,
+    key: '<',
+    description: 'Narrow the task list; drag the border between the panes too',
+    footer: { key: '</>/=', label: 'resize' },
+    helpSection: 'list',
+    matches: char('<'),
+  },
+  {
+    action: 'split-widen',
+    scopes: LIST,
+    key: '>',
+    description: 'Widen the task list',
+    helpSection: 'list',
+    matches: char('>'),
+  },
+  {
+    action: 'split-reset',
+    scopes: LIST,
+    key: '=',
+    description: 'Restore the default split of the list and the detail',
+    helpSection: 'list',
+    matches: char('='),
   },
   {
     action: 'quit',

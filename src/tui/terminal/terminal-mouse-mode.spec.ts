@@ -106,8 +106,8 @@ describe('suspendingHandoff', () => {
 });
 
 describe('reporting sequences', () => {
-  it('turns on button reporting with SGR coordinates and turns both off in reverse order', () => {
-    expect(MOUSE_REPORTING_ON).toBe('\u001B[?1000h\u001B[?1006h');
-    expect(MOUSE_REPORTING_OFF).toBe('\u001B[?1006l\u001B[?1000l');
+  it('turns on button reporting, motion while a button is held and SGR coordinates, and turns them off in reverse order', () => {
+    expect(MOUSE_REPORTING_ON).toBe('\u001B[?1000h\u001B[?1002h\u001B[?1006h');
+    expect(MOUSE_REPORTING_OFF).toBe('\u001B[?1006l\u001B[?1002l\u001B[?1000l');
   });
 });

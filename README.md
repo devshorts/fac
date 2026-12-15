@@ -90,6 +90,7 @@ Run `fac` and press `?` for this list.
 | enter | open the selected task in the task view |
 | K/shift+up, J/shift+down | move the selected queued task up or down one place (option+up/down too) |
 | T/shift+home, B/shift+end | move the selected queued task to the top or bottom of the queue |
+| <, >, = | narrow or widen the task list beside the detail, or restore the default split |
 | left/h, right/l | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Files, Log |
 | down/j, enter | task view, tab bar: focus the tab; on Chat, focus the message input |
 | up/k, down/j | inside a tab: scroll, or on Overview select a link; up at the top returns to the tab bar |
@@ -154,9 +155,11 @@ border. The five tabs:
 Every screen re-lays out when the terminal is resized.
 
 Mouse mode is on by default: the wheel scrolls the pane under the pointer, and a click selects a tab,
-focuses a pane or opens a link. While it is on, Option-drag selects text in iTerm2; `M` turns it off for
-the session, and `tui: { mouse: false }` in `.factory/factory.yaml` starts with it off. Links are also
-terminal hyperlinks, so cmd-click opens them in terminals that support them.
+focuses a pane or opens a link. Dragging the border between the task list and the detail resizes them.
+While mouse mode is on, Option-drag selects text in iTerm2; `M` turns it off for the session, and
+`tui: { mouse: false }` in `.factory/factory.yaml` starts with it off. fac keeps the split in `ui.yml`
+under `$XDG_CONFIG_HOME/fac/` (default `~/.config/fac/`). Links are also terminal hyperlinks, so
+cmd-click opens them in terminals that support them.
 
 ## Queue
 

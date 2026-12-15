@@ -13,7 +13,7 @@ function frameOf(branch: string): string {
   const view = taskView('T-001', { status: 'running' });
   const long = { ...view, task: { ...view.task, branch } };
   const { lastFrame, unmount } = render(
-    <TaskDetail view={long} waiting={undefined} resumeCommand={undefined} files={[]} nextFile={undefined} layout={LAYOUT} />,
+    <TaskDetail view={long} waiting={undefined} resumeCommand={undefined} files={[]} nextFile={undefined} layout={LAYOUT} dividerActive={false} />,
   );
   const frame = stripVTControlCharacters(lastFrame() ?? '');
   unmount();

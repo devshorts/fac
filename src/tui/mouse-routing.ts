@@ -14,7 +14,12 @@ export type MouseCommand =
   | { readonly kind: 'scroll-graph'; readonly delta: number }
   | { readonly kind: 'move-selection'; readonly delta: -1 | 1 }
   | { readonly kind: 'select-task'; readonly taskId: string }
-  | { readonly kind: 'view'; readonly state: ViewState; readonly openUrl: string | undefined };
+  | { readonly kind: 'view'; readonly state: ViewState; readonly openUrl: string | undefined }
+  /** A left press on the dashboard divider at column x. */
+  | { readonly kind: 'divider-grab'; readonly x: number }
+  /** The pointer moved to column x with the divider grabbed. */
+  | { readonly kind: 'divider-move'; readonly x: number }
+  | { readonly kind: 'divider-drop' };
 
 export interface MouseRouteContext {
   /** 'line' and 'confirm' ignore the mouse. */
@@ -24,6 +29,8 @@ export interface MouseRouteContext {
   readonly dashboard: Pick<DashboardFrame, 'regions'>;
   /** Dashboard tasks in list order. */
   readonly visible: readonly TaskView[];
+  /** The dashboard divider is grabbed. */
+  readonly dragging: boolean;
 }
 
 const NONE: MouseCommand = { kind: 'none' };
@@ -37,8 +44,20 @@ function routeHelp(event: MouseEvent): MouseCommand {
   return event.kind === 'press' ? { kind: 'close-help' } : NONE;
 }
 
+/**
+ * While dragging, a press also drops: the release is lost when the pointer leaves the terminal, and the next
+ * press must not leave the divider stuck to the pointer.
+ */
+function routeDrag(event: MouseEvent): MouseCommand {
+  if (event.kind === 'drag' && event.button === 'left') return { kind: 'divider-move', x: event.x };
+  if (event.kind === 'release' || event.kind === 'press') return { kind: 'divider-drop' };
+  return NONE;
+}
+
 function routeDashboard(event: MouseEvent, context: MouseRouteContext): MouseCommand {
+  if (context.dragging) return routeDrag(event);
   const target = hitTest(context.dashboard.regions, event);
+  if (target?.kind === 'divider' && event.kind === 'press' && event.button === 'left') return { kind: 'divider-grab', x: event.x };
   if (target?.kind !== 'pane' || target.pane !== 'dashboard-list') return NONE;
   if (event.kind === 'wheel') return { kind: 'move-selection', delta: wheelDelta(event) };
   const clicked = target.row === undefined ? undefined : context.visible[target.row];

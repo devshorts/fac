@@ -63,6 +63,14 @@ describe('resolveKeyAction', () => {
     expect(resolveKeyAction('l', inkKey(), 'list')).toBeUndefined();
   });
 
+  it('moves the dashboard divider with < and > and resets it with = in the list only', () => {
+    expect(resolveKeyAction('<', inkKey(), 'list')).toBe('split-narrow');
+    expect(resolveKeyAction('>', inkKey(), 'list')).toBe('split-widen');
+    expect(resolveKeyAction('=', inkKey(), 'list')).toBe('split-reset');
+    expect(resolveKeyAction('>', inkKey(), 'tabs')).toBeUndefined();
+    expect(footerEntries('list')).toContainEqual({ key: '</>/=', label: 'resize' });
+  });
+
   it('opens the graph with g from the list only, and scrolls or closes it inside', () => {
     expect(resolveKeyAction('g', inkKey(), 'list')).toBe('graph');
     expect(resolveKeyAction('g', inkKey(), 'tabs')).toBeUndefined();
@@ -196,7 +204,7 @@ describe('KEY_BINDINGS', () => {
 
 describe('footerEntries', () => {
   it.each([
-    { scope: 'list', expected: 'up/down move  enter open  J/K reorder  a approve  t talk  b back to stage  g graph  ? help' },
+    { scope: 'list', expected: 'up/down move  enter open  J/K reorder  a approve  t talk  b back to stage  g graph  ? help  </>/= resize' },
     { scope: 'tabs', expected: 'left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help' },
     { scope: 'overview', expected: 'up/down select link  esc back to tabs  c copy  o open' },
     { scope: 'text', expected: 'up/down scroll  esc back to tabs' },

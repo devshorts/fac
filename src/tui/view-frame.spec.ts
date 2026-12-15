@@ -77,17 +77,25 @@ describe('buildDashboardFrame', () => {
   it('windows the list so the selected task has a row region', () => {
     const views = Array.from({ length: 40 }, (_, index) => taskView(`T-${String(index).padStart(3, '0')}`, { status: 'ready' }));
 
-    const frame = buildDashboardFrame(SIZE, dashboardRows(views, false), views[39]);
+    const frame = buildDashboardFrame({ size: SIZE, rows: dashboardRows(views, false), selected: views[39], ratio: undefined });
 
     const rows = frame.regions.flatMap((region) => (region.target.kind === 'pane' && region.target.row !== undefined ? [region.target.row] : []));
     expect(rows.at(-1)).toBe(39);
     expect(rows).toHaveLength(frame.layout.listRows);
   });
 
+  it('lays the split out at the ratio', () => {
+    const views = [taskView('T-001', { status: 'ready' })];
+
+    const frame = buildDashboardFrame({ size: { columns: 160, rows: 40 }, rows: dashboardRows(views, false), selected: views[0], ratio: 0.5 });
+
+    expect(frame.layout.list.width).toBe(80);
+  });
+
   it('gives the queue heading line no row, so the rows below it still hit their tasks', () => {
     const views = [taskView('T-001', { status: 'running', runs: [] }), taskView('T-002', { status: 'ready', queueRank: 'a0' })];
 
-    const frame = buildDashboardFrame(SIZE, dashboardRows(views, false), views[0]);
+    const frame = buildDashboardFrame({ size: SIZE, rows: dashboardRows(views, false), selected: views[0], ratio: undefined });
 
     const top = frame.layout.list.y + CARD_BODY_TOP;
     expect(hitTest(frame.regions, { x: 3, y: top })).toEqual({ kind: 'pane', pane: 'dashboard-list', row: 0 });

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -17,6 +18,7 @@ import { FactoryPaths } from './paths/factory-paths.js';
 import { systemLinkOpener, type LinkOpener } from './process/link-opener.js';
 import { probePid } from './tasks/driver-lock-file.js';
 import { launchTui } from './tui/launch-tui.js';
+import { uiPreferencesFile } from './tui/ui-preferences.js';
 import type { WebHost } from './web/web-host.js';
 import { WebRecordFile } from './web/web-record-file.js';
 import { webUiDir } from './web/web-server.js';
@@ -92,6 +94,7 @@ function createContext(cwd: string): CliContext {
         linkOpener,
         startedFromQueue,
         dashboardUrl: () => new WebRecordFile(opened.paths.webRecordFile, probePid).readLive()?.url,
+        uiPreferencesFile: uiPreferencesFile({ xdgConfigHome: process.env.XDG_CONFIG_HOME, home: os.homedir() }),
       }),
     runInteractive,
     readFile,

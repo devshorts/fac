@@ -78,4 +78,16 @@ describe('cancelling a task with x', () => {
 
     expect(h.frame()).toContain(NOTICE);
   });
+
+  it('types x while the dashboard prompt has focus, and cancels once it is left', async () => {
+    const h = TuiHarness.create([taskView('T-001', { status: 'blocked' })]);
+    harnesses.push(h);
+    await h.start();
+
+    await h.press('m', 'x', 'x');
+    expect(h.app.previewCancel).not.toHaveBeenCalled();
+
+    await h.press(KEYS.esc, 'x', 'x');
+    expect(h.app.cancel).toHaveBeenCalledWith('T-001', { source: 'tui' });
+  });
 });

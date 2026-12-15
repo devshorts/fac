@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { errorMessage } from './key-actions.js';
+import { errorMessage } from '../engine/errors.js';
 import { nudgeSplit, ratioForLeft, type SplitRatio, type VerticalSplitSpec } from './screen-layout.js';
 import type { SplitRatioStore } from './ui-preferences.js';
 

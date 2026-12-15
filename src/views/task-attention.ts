@@ -21,7 +21,7 @@ export type FailureEvidence =
 
 /** Why a task needs the person, if it does. */
 export type Attention =
-  /** ready, running, paused or done. */
+  /** ready, running, paused, done or cancelled. */
   | { readonly kind: 'none' }
   /** Status running, but no live driver holds the lock. */
   | { readonly kind: 'stale' }

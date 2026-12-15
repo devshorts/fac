@@ -119,12 +119,13 @@ describe('resolveKeyAction', () => {
     expect(resolveKeyAction('l', inkKey(), 'list')).toBeUndefined();
   });
 
-  it('cancels with x and cleans with W in the list and the task view, not in the input', () => {
+  it('cancels with x and cleans with W in the list and the task view, not in the inputs', () => {
     (['list', 'tabs', 'overview', 'text', 'files', 'reader'] as const).forEach((scope) => {
       expect(resolveKeyAction('x', inkKey(), scope)).toBe('cancel-task');
       expect(resolveKeyAction('W', inkKey({ shift: true }), scope)).toBe('clean');
     });
     expect(resolveKeyAction('x', inkKey(), 'input')).toBeUndefined();
+    expect(resolveKeyAction('x', inkKey(), 'prompt')).toBeUndefined();
     expect(keyText('cancel-task')).toBe('x');
     expect(keyText('clean')).toBe('W');
   });

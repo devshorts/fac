@@ -48,6 +48,24 @@ const STRUCTURE_PROMPT_PHRASES = [
   'Do not edit code',
 ] as const;
 
+const ONBOARDER_PROMPT_PHRASES = [
+  'Testing setup -> builder, reviewer',
+  'Checks -> builder, reviewer, `check`',
+  'Review standards -> reviewer, builder, planner',
+  'Architecture and contracts -> planner, plan-critic, builder',
+  'UI -> designer, copy-pass, `designStage`',
+  'CI -> ci-shepherd',
+  'Deploy -> `deploy`',
+  'Setup -> `setup`',
+  'holding the facts the routing table above sends to it',
+  'Deploy facts set the `deploy` value; fac never runs the deploy command during onboarding',
+  'cites the source file',
+  'no file trees',
+  'gate.json',
+  'Questions with ids `setup`, `check` and `deploy`, always',
+  'The summary lists, for each persona that gets a .local.md draft, the facts routed to it',
+] as const;
+
 const WORKFLOW = `
 stages:
   - name: plan
@@ -594,6 +612,16 @@ stages:
     expect(designer.allowedTools).toEqual([]);
   });
 
+  it('ships an onboarder prompt with the concern routing, citation rule and gate summary', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const prompt = loadFactoryConfig(fixture.paths).personas.get('onboarder')!.prompt.replace(/\s+/g, ' ');
+
+    for (const phrase of ONBOARDER_PROMPT_PHRASES) {
+      expect(prompt).toContain(phrase);
+    }
+  });
+
 });
 
 describe('shipped factory files', () => {
@@ -618,6 +646,28 @@ describe('shipped factory files', () => {
 
     expect(start).toBeGreaterThanOrEqual(0);
     expect(leadIn).toContain('task.note');
+  });
+
+  it('tells the skill to start onboarding when asked to set up fac', () => {
+    const skill = fs.readFileSync(path.join(PACKAGE_ROOT, 'skill', 'SKILL.md'), 'utf8');
+    const start = skill.indexOf('## Set up fac in a repo');
+    const section = skill.slice(start, skill.indexOf('\n## ', start + 1));
+
+    expect(start).toBeGreaterThanOrEqual(0);
+    for (const phrase of ['set up fac here', 'fac init --onboard', 'fac onboard', 'fac questions <id>', 'Present a gate']) {
+      expect(section).toContain(phrase);
+    }
+  });
+
+  it('starts the README Quick start with fac init --onboard', () => {
+    const readme = fs.readFileSync(path.join(PACKAGE_ROOT, 'README.md'), 'utf8');
+    const quickStart = readme.slice(readme.indexOf('## Quick start'));
+    const [, block = '', prose = ''] = /```sh\n([\s\S]*?)```\n([\s\S]*?)\n## /.exec(quickStart) ?? [];
+    const firstFacLine = block.split('\n').find((line) => line.startsWith('fac '));
+
+    expect(firstFacLine).toMatch(/^fac init --onboard/);
+    expect(prose).toContain('.factory/');
+    expect(prose).toContain('approve');
   });
 
   it.each([packageDefaultsDir(), path.join(PACKAGE_ROOT, '.factory')])('documents maxParallel in %s/factory.yaml', (dir) => {

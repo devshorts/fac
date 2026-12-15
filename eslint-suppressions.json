@@ -182,9 +182,6 @@
   "src/git/cli-git-service.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 9
-    },
-    "test-isolation/no-sleep": {
-      "count": 1
     }
   },
   "src/github/gh-pull-request-service.spec.ts": {
@@ -346,9 +343,6 @@
   },
   "src/tui/app-cancel.spec.tsx": {
     "test-isolation/no-shared-test-state": {
-      "count": 1
-    },
-    "test-isolation/no-sleep": {
       "count": 1
     }
   },

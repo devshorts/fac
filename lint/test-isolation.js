@@ -177,6 +177,18 @@ function isTimer(callee) {
   );
 }
 
+/**
+ * A namespace or default import can reach every timer, so it counts.
+ * @param {import('estree').ImportDeclaration['specifiers'][number]} specifier
+ * @returns {boolean}
+ */
+function importsTimer(specifier) {
+  return (
+    specifier.type !== 'ImportSpecifier' ||
+    (specifier.imported.type === 'Identifier' && timerFunctions.has(specifier.imported.name))
+  );
+}
+
 /** @type {import('eslint').Rule.RuleModule} */
 export const noSleep = {
   meta: {
@@ -193,8 +205,12 @@ export const noSleep = {
         }
       },
       ImportDeclaration(node) {
-        if (typeof node.source.value === 'string' && timerPromiseModules.has(node.source.value)) {
-          context.report({ node, messageId: 'sleep' });
+        if (typeof node.source.value !== 'string' || !timerPromiseModules.has(node.source.value)) {
+          return;
+        }
+
+        for (const specifier of node.specifiers.filter(importsTimer)) {
+          context.report({ node: specifier, messageId: 'sleep' });
         }
       },
     };

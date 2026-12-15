@@ -15,7 +15,7 @@ import { buildProgram } from './cli/program.js';
 import { initFactory } from './config/init.js';
 import { FactoryError } from './engine/errors.js';
 import { FactoryApp } from './engine/factory-app.js';
-import { cliEnvironment, processEnvironment } from './env/process.environment.js';
+import { cliEnvironment } from './env/process.environment.js';
 import { systemEnv } from './env/runtime-env.js';
 import { CliGitService } from './git/cli-git-service.js';
 import { FactoryPaths } from './paths/factory-paths.js';
@@ -83,7 +83,7 @@ function webHost(opener: LinkOpener): WebHost {
 function createContext(cwd: string): CliContext {
   let app: Promise<FactoryAppApi> | undefined;
   const cliArgv = [process.execPath, fileURLToPath(import.meta.url)];
-  const { childEnvironment, editor, xdgConfigHome } = cliEnvironment(processEnvironment());
+  const { childEnvironment, editor, xdgConfigHome } = cliEnvironment();
   const linkOpener = systemLinkOpener(process.platform, childEnvironment);
   const userConfig = UserConfigPaths.resolve({ xdgConfigHome, home: os.homedir() });
 

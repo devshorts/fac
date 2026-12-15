@@ -1,7 +1,8 @@
 import { Box, Text } from 'ink';
 
 import { StyledLineText } from '../text/styled-line.js';
-import { span, type Span } from '../text/styled-text.js';
+import { type Span } from '../text/styled-text.js';
+import { tabStripSpans } from '../text/tab-strip-spans.js';
 import { BORDER_COLOR } from '../text/theme.js';
 import { tabStripCells, type ViewTab } from './task-view-state.js';
 
@@ -12,16 +13,9 @@ export interface ViewTabStripProps {
   readonly barFocused: boolean;
 }
 
-function labelSpan(text: string, selected: boolean, barFocused: boolean): Span {
-  if (!selected) return span(text, 'dim');
-  return barFocused ? span(text, 'ink', { background: 'cyan', bold: true }) : span(text, 'cyan', { bold: true, underline: true });
-}
-
 function stripSpans(active: ViewTab, fileCount: number, barFocused: boolean): Span[] {
-  return tabStripCells(fileCount).flatMap((cell, index) => [
-    ...(index === 0 ? [] : [span(' ', 'dim')]),
-    labelSpan(` ${cell.label} `, cell.tab === active, barFocused),
-  ]);
+  const cells = tabStripCells(fileCount).map((cell) => ({ id: cell.tab, label: cell.label }));
+  return tabStripSpans(cells, active, barFocused);
 }
 
 /** The five tab labels on one row, then a one-row rule in the border colour. */

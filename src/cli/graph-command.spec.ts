@@ -6,11 +6,13 @@ import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
+import { findingSummary } from '../graph/file-flow-labels.js';
+import type { FileFindingKind, FileFlow } from '../graph/file-flow.js';
 import type { WorkflowGraph } from '../graph/workflow-graph.js';
 import { CapturingCliContext } from '../testing/capturing-cli-context.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { GraphFixtures } from '../testing/graph-fixtures.js';
+import { GraphFixtures, type GraphConfig } from '../testing/graph-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { buildProgram } from './program.js';
 
@@ -25,6 +27,13 @@ afterEach(() => {
 /** A temp repo running the workflow and personas `fac init` ships. */
 function shipped(): DriverHarness {
   const config = ShippedConfig.load();
+  const created = DriverHarness.create({ workflow: config.workflow, personas: [...config.personas.values()] });
+  harnesses.push(created);
+  return created;
+}
+
+/** A temp repo running a synthetic GraphFixtures config. */
+function harnessOf(config: GraphConfig): DriverHarness {
   const created = DriverHarness.create({ workflow: config.workflow, personas: [...config.personas.values()] });
   harnesses.push(created);
   return created;
@@ -54,6 +63,13 @@ async function run(h: DriverHarness, args: string[], options: { cwd?: string } =
   const context = new CapturingCliContext(h.app, options);
   await buildProgram(context).parseAsync(['graph', ...args], { from: 'user' });
   return context;
+}
+
+async function graphHelp(h: DriverHarness): Promise<string> {
+  let text = '';
+  const program = buildProgram(new CapturingCliContext(h.app)).configureOutput({ writeOut: (chunk) => (text += chunk) });
+  await program.parseAsync(['help', 'graph'], { from: 'user' });
+  return text;
 }
 
 function seedLargeTask(h: DriverHarness): string {
@@ -220,5 +236,108 @@ describe('fac graph', () => {
 
   it('--task with an unknown id rejects', async () => {
     await expect(run(shipped(), ['--task', 'T-999'])).rejects.toThrow(new FactoryError('No task T-999'));
+  });
+});
+
+describe('fac graph --files', () => {
+  const FINDING_KINDS: readonly FileFindingKind[] = ['read-before-write', 'unread', 'loop-back'];
+
+  it('--help lists --files and --check with examples', async () => {
+    const help = await graphHelp(shipped());
+
+    expect(help).toContain('--files');
+    expect(help).toContain('--check');
+    expect(help).toContain('$ fac graph --files\n');
+    expect(help).toContain('$ fac graph --files --check');
+  });
+
+  it('prints By stage with runners and command stages without branches', async () => {
+    const { output } = await run(shipped(), ['--files']);
+
+    const lines = output.split('\n');
+    expect(lines[0]).toBe('By stage');
+    expect(lineOf(output, '\u2500\u2500 intake')).toContain('intake (claude)');
+    const pr = lines.findIndex((line) => line.endsWith('\u2500\u2500 pr  command'));
+    expect(pr).toBeGreaterThan(0);
+    expect(lines[pr + 1]).toMatch(/\u2500\u2500 ci /);
+  });
+
+  it('prints By file with writers, readers, loop-backs and unread files', async () => {
+    const { output } = await run(shipped(), ['--files']);
+
+    expect(output).toContain('\nBy file\n');
+    expect(output).toContain('written by: fac, intake');
+    expect(output).toContain('loop-back: review.md -> build');
+    expect(output).toMatch(/ci\.md\n.*written by: ci\n.*unread/);
+  });
+
+  it('--size small lists only the small lane stages', async () => {
+    const { output } = await run(shipped(), ['--files', '--size', 'small']);
+
+    expect(output).not.toContain('plan-review');
+    expect(output).not.toContain('\u2500\u2500 design ');
+    expect(output).toContain('\u2500\u2500 build ');
+  });
+
+  it('--json prints the file flow', async () => {
+    const { output } = await run(shipped(), ['--files', '--json']);
+
+    const flow = JSON.parse(output) as FileFlow;
+    expect(flow.stages.find((stage) => stage.stage === 'ci')).toMatchObject({ reads: ['plan.md', 'review.md'], writes: ['ci.md'] });
+    expect(flow.files.find((entry) => entry.file === 'plan.md')?.writtenBy).toEqual(['plan', 'synthesize']);
+    expect(flow.findings.length).toBeGreaterThan(0);
+    expect(flow.findings.every((finding) => FINDING_KINDS.includes(finding.kind))).toBe(true);
+  });
+
+  it('--svg <file> writes the file-flow SVG under the current directory', async () => {
+    const cwd = tempCwd();
+
+    const { output } = await run(shipped(), ['--files', '--svg', 'out/f.svg'], { cwd });
+
+    const file = path.join(cwd, 'out', 'f.svg');
+    expect(output).toBe(file);
+    const svg = fs.readFileSync(file, 'utf8');
+    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(Object.keys(new XMLParser().parse(svg) as object)).toEqual(['svg']);
+    expect(svg).toContain('class="read loop-back"');
+  });
+
+  it('--svg alone writes .factory/workflow-files.svg', async () => {
+    const h = shipped();
+
+    const { output } = await run(h, ['--files', '--svg'], { cwd: tempCwd() });
+
+    expect(output).toBe(path.join(h.repo.root, '.factory', 'workflow-files.svg'));
+    expect(fs.existsSync(output)).toBe(true);
+  });
+
+  it('--svg with a blank file names the files SVG', async () => {
+    await expect(run(shipped(), ['--files', '--svg', ''])).rejects.toThrow(
+      new FactoryError('--svg needs a file name; omit it to write .factory/workflow-files.svg.'),
+    );
+  });
+
+  it('--check exits 1 with one stderr line per blocking finding, and not at all when clean', async () => {
+    const { notesOnly, clean } = GraphFixtures.files();
+
+    const onShipped = await run(shipped(), ['--files', '--check']);
+    const onNotes = await run(harnessOf(notesOnly), ['--files', '--check']);
+    const onClean = await run(harnessOf(clean), ['--files', '--check']);
+
+    expect(onShipped.exitCodes).toEqual([1]);
+    expect(onShipped.errLines).toEqual(['unread: ci.md (written by ci)']);
+    expect(onShipped.output).toContain('By stage');
+    expect(onNotes.exitCodes).toEqual([1]);
+    expect(onNotes.errLines).toEqual([findingSummary({ kind: 'read-before-write', file: 'notes.md', reader: 'notesy' })]);
+    expect(onClean.exitCodes).toEqual([]);
+    expect(onClean.errLines).toEqual([]);
+  });
+
+  it('--check without --files rejects', async () => {
+    await expect(run(shipped(), ['--check'])).rejects.toThrow(new FactoryError('--check needs --files.'));
+  });
+
+  it('--task with --files rejects', async () => {
+    await expect(run(shipped(), ['--files', '--task', 'T-001'])).rejects.toThrow(new FactoryError('--task cannot be combined with --files.'));
   });
 });

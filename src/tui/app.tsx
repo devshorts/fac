@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
 import { configForTask } from '../engine/task-workflow.js';
-import { graphTextLines } from '../graph/graph-text.js';
+import { buildFileFlow } from '../graph/file-flow.js';
+import { fileFlowTextLines } from '../graph/file-flow-text.js';
+import { graphTextLines, type GraphTextLine } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import type { TaskState } from '../tasks/task-state.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
@@ -14,7 +16,7 @@ import { pbcopyClipboard, type Clipboard } from './clipboard.js';
 import { Dashboard } from './dashboard/dashboard.js';
 import { EMPTY_DETAIL, readTaskDetail } from './dashboard/task-detail-data.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
-import { GraphOverlay, graphViewportLines } from './graph-overlay.js';
+import { GraphOverlay, graphViewportLines, nextGraphTab, type GraphTab } from './graph-overlay.js';
 import { HelpOverlay, helpLines, KeyFooter } from './help-overlay.js';
 import {
   errorMessage,
@@ -125,10 +127,14 @@ export function App({
 
   const rows = useMemo(() => dashboardRows(views, showAll), [views, showAll]);
   const visible = useMemo(() => rows.map((row) => row.view), [rows]);
-  const graphLines = useMemo(
-    () => graphTextLines(buildWorkflowGraph({ workflow: app.config.workflow, personas: app.config.personas })),
-    [app],
-  );
+  const graphTabs = useMemo((): Record<GraphTab, GraphTextLine[]> => {
+    const { workflow, personas } = app.config;
+    return {
+      workflow: graphTextLines(buildWorkflowGraph({ workflow, personas })),
+      files: fileFlowTextLines(buildFileFlow({ workflow, personas })),
+    };
+  }, [app]);
+  const graphLines = mode.kind === 'graph' ? graphTabs[mode.tab] : graphTabs.workflow;
   const selected = visible.find((view) => view.task.id === selectedId) ?? visible[0];
   const viewed = screen.kind === 'view' ? views.find((view) => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
@@ -211,8 +217,10 @@ export function App({
     },
     toggleAll: () => setShowAll((value) => !value),
     showHelp: () => setMode({ kind: 'help', scroll: 0 }),
-    showGraph: () => setMode({ kind: 'graph', scroll: 0 }),
+    showGraph: () => setMode({ kind: 'graph', tab: 'workflow', scroll: 0 }),
     scrollGraph,
+    switchGraphTab: () =>
+      setMode((value) => (value.kind === 'graph' ? { kind: 'graph', tab: nextGraphTab(value.tab), scroll: 0 } : value)),
     closeGraph: () => setMode({ kind: 'browse' }),
     quit: () => exit(),
     advanceFile: () => setFileCursor((value) => value + 1),
@@ -341,7 +349,9 @@ export function App({
       return <HelpOverlay layout={help} scroll={Math.min(mode.scroll, helpBottom)} />;
     }
     if (mode.kind === 'graph') {
-      return <GraphOverlay lines={graphLines} layout={help} scroll={clampScroll(mode.scroll, graphLines.length, graphHeight)} />;
+      return (
+        <GraphOverlay tab={mode.tab} lines={graphLines} layout={help} scroll={clampScroll(mode.scroll, graphLines.length, graphHeight)} />
+      );
     }
     if (frame !== undefined) {
       return (

@@ -6,6 +6,8 @@ import type { FactoryAppApi } from '../engine/engine-contracts.js';
 export class CapturingCliContext implements CliContext {
   readonly outLines: string[] = [];
   readonly errLines: string[] = [];
+  /** Every code passed to exit(), in order; exit() returns instead of ending the process. */
+  readonly exitCodes: number[] = [];
   readonly io = {
     out: (text: string): void => {
       this.outLines.push(text);
@@ -58,7 +60,7 @@ export class CapturingCliContext implements CliContext {
     return Promise.resolve();
   }
 
-  exit(): void {
-    throw new Error('CapturingCliContext: exit is not used');
+  exit(code: number): void {
+    this.exitCodes.push(code);
   }
 }

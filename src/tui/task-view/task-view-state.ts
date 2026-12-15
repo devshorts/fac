@@ -1,4 +1,4 @@
-const BRIEF_FILE = 'brief.md';
+import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 
 /** Scroll value that pins the viewport to the bottom, so new lines stay in view. */
 export const FOLLOW = Number.POSITIVE_INFINITY;
@@ -86,7 +86,7 @@ export function showFile(state: ViewState, files: readonly string[], file: strin
   if (file === undefined || !files.includes(file)) {
     return state;
   }
-  if (file === BRIEF_FILE) {
+  if (file === TASK_BRIEF_FILE) {
     return { ...state, tab: 'brief', focus: 'panel', scroll: 0 };
   }
   return { ...state, tab: 'files', focus: 'panel', file: files.indexOf(file), scroll: 0 };

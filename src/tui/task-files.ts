@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
+
 /** Task files in the order the Files tab lists them; other *.md files follow, sorted by name. */
 export const TASK_FILE_ORDER: readonly string[] = [
-  'brief.md',
+  TASK_BRIEF_FILE,
   'plan.md',
   'plan-review.md',
   'questions.md',

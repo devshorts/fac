@@ -5,6 +5,7 @@ import type { FactoryConfig } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import { configForTask } from '../../engine/task-workflow.js';
 import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
+import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
 import { sessionLabel, sizeDetailLabel, stagePersona } from '../../views/task-labels.js';
 import type { OverviewLayout, TaskViewLayout } from '../screen-layout.js';
@@ -81,7 +82,6 @@ export interface TaskViewModel {
   readonly stagePersona: string | undefined;
 }
 
-const BRIEF_FILE = 'brief.md';
 const DECISIONS_FILE = 'decisions.md';
 const DESIGN_FILE = /^design.*\.md$/;
 const LABEL_WIDTH = 8;
@@ -245,7 +245,7 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
   const config = configForTask(sources.config, sources.view.task);
   return {
     header: buildHeader(sources.view, config),
-    brief: fileLines(sources.files, BRIEF_FILE),
+    brief: fileLines(sources.files, TASK_BRIEF_FILE),
     artifacts: buildArtifactsSummary({
       branch: sources.view.task.branch,
       facts: taskFacts(sources.view),
@@ -315,7 +315,7 @@ export function textTabLines(
     case 'chat':
       return chatLines(content.chat, { width: layout.textWidth, expandTools: state.toolsExpanded, dividers: true });
     case 'brief':
-      return renderMarkdown(fileLines(content.files, BRIEF_FILE), layout.textWidth);
+      return renderMarkdown(fileLines(content.files, TASK_BRIEF_FILE), layout.textWidth);
     case 'files':
       return renderMarkdown(content.files[state.file]?.lines ?? [], layout.files.readerWidth);
     case 'log':

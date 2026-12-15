@@ -28,6 +28,7 @@ import {
 import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
 import type { QueueMove } from '../queue/task-queue.js';
 import { TASK_ARTIFACT_FILE, type TaskArtifact, parseArtifactUrl, readTaskArtifact } from '../tasks/task-artifact.js';
+import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import {
   holdOf,
   type Hold,
@@ -407,7 +408,7 @@ export class FactoryApp implements FactoryAppApi {
     const worktree = paths.relativeWorktree(plan.id);
     git.addWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(worktree), branch, baseRef });
     onWorktreeAdded(branch);
-    store.writeTaskFile(plan.id, 'brief.md', `# ${plan.title}\n\n${plan.brief}`);
+    store.writeTaskFile(plan.id, TASK_BRIEF_FILE, `# ${plan.title}\n\n${plan.brief}`);
 
     const state = this.initialState(
       { id: plan.id, title: plan.title, kind: plan.kind, branch, worktree, baseRef },

@@ -72,7 +72,9 @@ a driver; the driver alone changes task state.
   commands, product voice. Keep them short.
 
 `fac workflow` and `fac personas` show what fac loaded. `fac graph` draws the workflow as a tree with one
-branch per task size; `fac graph --svg` writes it to `.factory/workflow.svg`.
+branch per task size; `fac graph --svg` writes it to `.factory/workflow.svg`. `fac graph --files` shows which
+stage reads and writes each task file, and `fac graph --files --check` exits 1 when a stage reads a file no stage
+writes or a stage writes a file no stage reads.
 
 ## Dashboard keys
 
@@ -104,7 +106,7 @@ Run `fac` and press `?` for this list.
 | s | kill the running stage now; the task pauses |
 | x | remove the task worktree (the branch is kept) |
 | A | show or hide done tasks |
-| g | show the workflow graph; up/down scroll it |
+| g | show the workflow graph; up/down scroll it, left/right switch between the workflow and files tabs |
 | ? | show help |
 | q | quit (tasks keep running) |
 

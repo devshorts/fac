@@ -1,18 +1,12 @@
 import { graphHeading, loopLabel, runnerLabel } from './graph-labels.js';
+import { ARROW_DEFS, attrs, boxWidthFor, escapeXml, SVG_COLOR, textElement } from './svg-markup.js';
 import { laneSizes, loopEdges, type GraphLane, type GraphNode, type LaneStage, type LoopEdge, type WorkflowGraph } from './workflow-graph.js';
-
-/** Neutral greys on white so the diagram reads in light-mode viewers; meaning never rides on colour. */
-const COLOR = { stroke: '#333333', text: '#222222', fill: '#ffffff' } as const;
 
 /** Pixels. */
 const LAYOUT = {
   margin: 20,
   labelWidth: 80,
   boxHeight: 52,
-  minBoxWidth: 120,
-  /** Rough advance of one character, used to size boxes to the longest label. */
-  charWidth: 7,
-  boxPadding: 16,
   columnGap: 36,
   /** Space between rows; also holds the run-count label under each box. */
   rowGap: 28,
@@ -49,23 +43,8 @@ interface Frame {
   left: number;
 }
 
-function escapeXml(text: string): string {
-  return text.replace(/[&<>"']/g, (char) => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot', "'": 'apos' }[char] ?? ''};`);
-}
-
-function attrs(values: Record<string, string | number>): string {
-  return Object.entries(values)
-    .map(([name, value]) => `${name}="${escapeXml(String(value))}"`)
-    .join(' ');
-}
-
-function textElement(className: string, at: Record<string, string | number>, content: string): string {
-  return `<text ${attrs({ class: className, ...at })}>${escapeXml(content)}</text>`;
-}
-
 function boxWidth(graph: WorkflowGraph): number {
-  const longest = Math.max(...graph.nodes.flatMap((node) => [node.id.length, runnerLabel(node.runner).length]));
-  return Math.max(LAYOUT.minBoxWidth, longest * LAYOUT.charWidth + LAYOUT.boxPadding);
+  return boxWidthFor(graph.nodes.flatMap((node) => [node.id, runnerLabel(node.runner)]));
 }
 
 function columnX(frame: Frame, stage: string): number {
@@ -106,7 +85,7 @@ function gateMarker(node: GraphNode, right: number, top: number): string {
   if (node.gate === 'auto') return '';
   const cx = right - LAYOUT.gateRadius - 4;
   const cy = top + LAYOUT.gateRadius + 4;
-  const circle = `<circle ${attrs({ cx, cy, r: LAYOUT.gateRadius, fill: COLOR.fill, stroke: COLOR.stroke })}/>`;
+  const circle = `<circle ${attrs({ cx, cy, r: LAYOUT.gateRadius, fill: SVG_COLOR.fill, stroke: SVG_COLOR.stroke })}/>`;
   const letter = textElement('gate-letter', { x: cx, y: cy + 4, 'font-size': 12, 'text-anchor': 'middle' }, node.gate === 'human' ? 'H' : '?');
   return `<g class="gate gate-${node.gate}">${circle}${letter}</g>`;
 }
@@ -124,8 +103,8 @@ function stageGroup(frame: Frame, node: GraphNode, laneStage: LaneStage, boxTop:
     width: frame.boxWidth,
     height: LAYOUT.boxHeight,
     rx: 6,
-    fill: COLOR.fill,
-    stroke: COLOR.stroke,
+    fill: SVG_COLOR.fill,
+    stroke: SVG_COLOR.stroke,
     'stroke-width': current ? 3 : 1,
   })}/>`;
   const parts = [
@@ -147,7 +126,7 @@ function nextArrows(frame: Frame, row: RowLayout): string[] {
     const from = running[index] ?? to;
     const x1 = columnX(frame, from) + frame.boxWidth;
     const x2 = columnX(frame, to);
-    return `<line ${attrs({ class: 'next', x1, y1: y, x2, y2: y, stroke: COLOR.stroke, 'marker-end': 'url(#arrow)' })}/>`;
+    return `<line ${attrs({ class: 'next', x1, y1: y, x2, y2: y, stroke: SVG_COLOR.stroke, 'marker-end': 'url(#arrow)' })}/>`;
   });
 }
 
@@ -161,7 +140,7 @@ function loopPath(frame: Frame, row: RowLayout, loop: PlacedLoop): string {
     class: 'loop',
     d,
     fill: 'none',
-    stroke: COLOR.stroke,
+    stroke: SVG_COLOR.stroke,
     'stroke-dasharray': '6 4',
     'marker-end': 'url(#arrow)',
   })}/>`;
@@ -198,14 +177,6 @@ function frameOf(graph: WorkflowGraph): Frame {
   };
 }
 
-const ARROW_DEFS = [
-  '<defs>',
-  `  <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">`,
-  `    <path d="M 0 0 L 10 5 L 0 10 z" fill="${COLOR.stroke}"/>`,
-  '  </marker>',
-  '</defs>',
-];
-
 /** A standalone SVG document: one row per lane, one column per stage, loops arcing above each row. */
 export function renderGraphSvg(graph: WorkflowGraph): string {
   const frame = frameOf(graph);
@@ -221,14 +192,14 @@ export function renderGraphSvg(graph: WorkflowGraph): string {
     viewBox: `0 0 ${width} ${height}`,
     role: 'img',
     'font-family': 'sans-serif',
-    fill: COLOR.text,
+    fill: SVG_COLOR.text,
   });
   return [
     `<svg ${root}>`,
     `<title>${escapeXml(`fac ${graphHeading(graph, ', ')}`)}</title>`,
     `<desc>${escapeXml(description(graph))}</desc>`,
     ...ARROW_DEFS,
-    `<rect ${attrs({ width: '100%', height: '100%', fill: COLOR.fill })}/>`,
+    `<rect ${attrs({ width: '100%', height: '100%', fill: SVG_COLOR.fill })}/>`,
     ...rows.map((row) => laneGroup(frame, row)),
     '</svg>',
     '',

@@ -33,6 +33,7 @@ export type KeyAction =
   | 'graph'
   | 'graph-scroll-up'
   | 'graph-scroll-down'
+  | 'graph-tab'
   | 'graph-close'
   | 'help'
   | 'quit'
@@ -47,7 +48,7 @@ export type ViewKeyScope = 'tabs' | 'overview' | 'text' | 'files' | 'reader' | '
 
 /**
  * list: the task list. confirm: the "Approve <stage> for <id>? y/n" prompt. help: the ? overlay.
- * graph: the workflow graph overlay opened with g.
+ * graph: the graph overlay opened with g, with its workflow and files tabs.
  */
 export type KeyScope = 'list' | ViewKeyScope | 'confirm' | 'help' | 'graph';
 
@@ -555,6 +556,15 @@ const GRAPH_ROWS: readonly KeyBinding[] = [
     description: 'Scroll the graph down',
     helpSection: 'graph',
     matches: down,
+  },
+  {
+    action: 'graph-tab',
+    scopes: GRAPH,
+    key: 'left/right',
+    description: 'Switch between the workflow and files tabs',
+    footer: { key: 'left/right', label: 'tab' },
+    helpSection: 'graph',
+    matches: (input, key) => key.leftArrow || key.rightArrow || char('h')(input, key) || char('l')(input, key),
   },
   {
     action: 'graph-close',

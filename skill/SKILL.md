@@ -32,7 +32,8 @@ Lead with the tasks where `needsYou` is true. Summarize each in one line: id, ti
 status and the note.
 
 `fac workflow` lists the stages; `fac personas` lists who runs them. `fac graph` shows which stages each
-task size runs and where stages loop back; `fac graph --task <id>` shows the path one task took.
+task size runs and where stages loop back; `fac graph --task <id>` shows the path one task took;
+`fac graph --files` shows which stage reads and writes each task file.
 
 ## Start a task
 

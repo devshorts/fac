@@ -151,8 +151,9 @@ Every command and option has a description and an example in its help.
 current gate's boards published), `fac say <id> <text...>`,
 `fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id>`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,
 `fac open <id>` (interactive resume in the worktree), `fac workflow` (stages with gate + description),
-`fac graph [--size <size>] [--svg [file]] [--task <id>] [--json]` (the workflow as a text tree with one branch per
-size, an SVG, or JSON; `--task` overlays one task's runs),
+`fac graph [--size <size>] [--svg [file]] [--task <id>] [--json] [--files [--check]]` (the workflow as a text tree
+with one branch per size, an SVG, or JSON; `--task` overlays one task's runs; `--files` shows which stages read and
+write each task file, and `--check` exits 1 on a file read before any stage writes it or written and never read),
 `fac personas` (name, runner, model, description), `fac stats [id] [--json]` (per-stage wall time, tokens, cost,
 runs and loops; with no id, every task plus the median time to merge and each stage's share of wall time),
 `fac drive <id>` (internal, still documented),

@@ -1,0 +1,10 @@
+By stage
+└── notesy  notesy (claude)
+    └── reads
+        └── notes.md   <- read-before-write: no stage writes notes.md
+
+By file
+├── brief.md
+│   └── written by: fac
+└── notes.md
+    └── read by: notesy

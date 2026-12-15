@@ -20,8 +20,17 @@ const unusedContext: CliContext = {
   writeFile: () => '',
   sleep: () => Promise.resolve(),
   exit: () => undefined,
-  get web(): never {
-    throw new Error('not used');
+  web: {
+    pid: 0,
+    assetsDir: '',
+    get env(): never {
+      throw new Error('not used');
+    },
+    isPidAlive: () => false,
+    openUrl: () => {
+      throw new Error('not used');
+    },
+    untilStopped: () => Promise.reject(new Error('not used')),
   },
 };
 

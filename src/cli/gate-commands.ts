@@ -3,6 +3,8 @@ import { declaredGateNote } from '../engine/stage-lookup.js';
 import { configForTask } from '../engine/task-workflow.js';
 import {
   BOARDS_NOT_PUBLISHED,
+  classifyPreview,
+  type GateOption,
   type GateQuestion,
   type GateQuestions,
   describeMarkdownFiles,
@@ -154,8 +156,18 @@ export function formatGateQuestions(gate: GateQuestions, target: GateQuestionsTa
 
 function formatQuestion(question: GateQuestion, number: number): string {
   const pick = question.multiSelect ? 'pick one or more' : 'pick one';
-  const options = question.options.map((option) => `   - ${option.label}: ${option.description}`);
+  const options = question.options.flatMap(formatOption);
   return [`${number}. ${question.question} [${question.id}, ${pick}]`, ...options, '   - Other: your own answer'].join(
     '\n',
   );
+}
+
+function formatOption(option: GateOption): string[] {
+  return [`   - ${option.label}: ${option.description}`, ...previewLines(option).map((line) => `     ${line}`)];
+}
+
+function previewLines(option: GateOption): string[] {
+  if (option.preview === undefined) return [];
+  const preview = classifyPreview(option.preview);
+  return preview.kind === 'url' ? [preview.url] : preview.lines;
 }

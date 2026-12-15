@@ -161,6 +161,29 @@ describe('fac questions', () => {
     expect(GateQuestionsSchema.parse(JSON.parse(cli.output()))).toEqual(GateFixture.validGate());
   });
 
+  it('prints option previews under their options and in --json', async () => {
+    const url = 'https://claude.ai/design/p/9f2c41/row-menu';
+    const table = '  ID  NAME\n  1   alpha\n\n';
+    const gate = GateFixture.validGate();
+    const [store, formats] = gate.questions;
+    if (store?.options[1] === undefined || formats?.options[1] === undefined) throw new Error('fixture has options');
+    store.options[1].preview = url;
+    formats.options[1].preview = table;
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': JSON.stringify(gate) });
+
+    await cli.run('questions', task.id);
+    const text = cli.output();
+    cli.context.out.length = 0;
+    await cli.run('questions', task.id, '--json');
+
+    expect(text).toContain(`   - Postgres: One store for everything.\n     ${url}\n   - Other: your own answer`);
+    expect(text).toContain(
+      '   - JSON: Keeps nested fields.\n       ID  NAME\n       1   alpha\n   - Other: your own answer',
+    );
+    expect(JSON.parse(cli.output())).toEqual(gate);
+  });
+
   it('refuses a task that is not at a gate', async () => {
     const cli = new GateCli();
     const task = cli.h.newTask();

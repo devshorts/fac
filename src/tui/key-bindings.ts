@@ -488,6 +488,13 @@ export function resolveKeyAction(input: string, key: Key, scope: KeyScope): KeyA
   return bindingsInScope(scope).find((binding) => binding.matches(input, key))?.action;
 }
 
+/** The ? overlay key of the first row bound to `action`, so text that names a key follows the table. */
+export function keyText(action: KeyAction): string {
+  const binding = KEY_BINDINGS.find((row) => row.action === action);
+  if (binding === undefined) throw new Error(`No key is bound to ${action}`);
+  return binding.key;
+}
+
 /** The footer of a scope: entries of in-scope bindings whose footer applies to the scope, in table order. */
 export function footerEntries(scope: KeyScope): readonly FooterEntry[] {
   return bindingsInScope(scope).flatMap((binding) => {

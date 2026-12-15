@@ -7,9 +7,18 @@ import {
   footerEntries,
   HELP_SECTIONS,
   KEY_BINDINGS,
+  keyText,
   resolveKeyAction,
   type KeyScope,
 } from './key-bindings.js';
+
+describe('keyText', () => {
+  it("returns the overlay key of the action's row", () => {
+    expect(keyText('pause')).toBe('p');
+    expect(keyText('show-log')).toBe('L');
+    expect(keyText('approve')).toBe('a');
+  });
+});
 
 describe('resolveKeyAction', () => {
   it('approves with a in the list and the task view and toggles done tasks with A in the list only', () => {

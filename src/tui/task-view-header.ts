@@ -2,6 +2,7 @@ import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
+import { keyText, type KeyAction } from './key-bindings.js';
 import { span, type Span, type StyledLine } from './styled-text.js';
 import type { Tone } from './theme.js';
 import { clipSpans } from './word-wrap.js';
@@ -16,6 +17,8 @@ export interface StageChip {
 export type StatusGlyph = '+' | 'x' | '...';
 
 export interface NoteKey {
+  readonly action: KeyAction;
+  /** keyText(action). */
   readonly key: string;
   readonly label: string;
 }
@@ -59,27 +62,34 @@ const STATUS_TONES: Record<TaskStatus, Tone> = {
   done: 'green',
 };
 
-const RETRY_KEYS: readonly NoteKey[] = [
-  { key: 'p', label: 'retry' },
-  { key: 'r', label: 'reply' },
-  { key: 'L', label: 'see the output' },
+type NoteAction = Omit<NoteKey, 'key'>;
+
+const RETRY_ACTIONS: readonly NoteAction[] = [
+  { action: 'pause', label: 'retry' },
+  { action: 'reply', label: 'reply' },
+  { action: 'show-log', label: 'see the output' },
 ];
 
-const NOTE_KEYS: Record<TaskStatus, readonly NoteKey[]> = {
-  ready: [{ key: 'p', label: 'start' }],
+/** The pause action starts, resumes and retries, so each status names its own label for it. */
+const NOTE_ACTIONS: Record<TaskStatus, readonly NoteAction[]> = {
+  ready: [{ action: 'pause', label: 'start' }],
   running: [
-    { key: 't', label: 'talk' },
-    { key: 's', label: 'stop' },
+    { action: 'talk', label: 'talk' },
+    { action: 'stop', label: 'stop' },
   ],
   awaiting_gate: [
-    { key: 'a', label: 'approve' },
-    { key: 'r', label: 'reply' },
+    { action: 'approve', label: 'approve' },
+    { action: 'reply', label: 'reply' },
   ],
-  paused: [{ key: 'p', label: 'resume' }],
-  blocked: RETRY_KEYS,
-  failed: RETRY_KEYS,
+  paused: [{ action: 'pause', label: 'resume' }],
+  blocked: RETRY_ACTIONS,
+  failed: RETRY_ACTIONS,
   done: [],
 };
+
+function noteKeys(status: TaskStatus): NoteKey[] {
+  return NOTE_ACTIONS[status].map((entry) => ({ ...entry, key: keyText(entry.action) }));
+}
 
 const FALLBACK_TEXT: Record<Exclude<TaskStatus, 'running' | 'awaiting_gate'>, string> = {
   ready: 'not started',
@@ -142,7 +152,7 @@ export function buildHeader(view: TaskView, config: WorkflowConfig): TaskViewHea
     note: {
       glyph: statusGlyph(task.status),
       text: `${task.stage}: ${noteText(view, config)}`,
-      keys: NOTE_KEYS[task.status],
+      keys: noteKeys(task.status),
     },
   };
 }

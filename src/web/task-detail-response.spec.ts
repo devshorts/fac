@@ -94,13 +94,13 @@ describe('buildTaskDetailResponse over files', () => {
     const config = { ...tuiTestConfig(), personas: ShippedConfig.load().personas };
     const runs = [
       agentRun('r1', { stage: 'apply', persona: 'onboarder', startedAt: '2026-01-01T10:00:00.000Z' }),
-      agentRun('r2', { stage: 'onboard', persona: 'onboarder', startedAt: '2026-01-01T11:00:00.000Z' }),
+      agentRun('r2', { stage: 'scan', persona: 'onboarder', startedAt: '2026-01-01T11:00:00.000Z' }),
     ];
-    app = new FakeFactoryApp(app.paths, [taskView('T-001', { status: 'running', stage: 'onboard', kind: 'onboard', runs })], config);
+    app = new FakeFactoryApp(app.paths, [taskView('T-001', { status: 'running', stage: 'scan', kind: 'onboard', runs })], config);
 
     const response = buildTaskDetailResponse(app, new RunLogCaches(app), app.getTask('T-001'));
 
-    expect(response.stats.stages.map((stage) => stage.stage)).toEqual(['onboard', 'apply']);
+    expect(response.stats.stages.map((stage) => stage.stage)).toEqual(['scan', 'apply']);
   });
 
   it('gives an empty brief when brief.md is missing', () => {

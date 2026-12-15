@@ -4,10 +4,15 @@ import path from 'node:path';
 
 import { render } from 'ink-testing-library';
 
+import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { App } from '../tui/app.js';
-import { FakeFactoryApp, type LoggedRunRecord } from './fake-factory-app.js';
+import { TAB_STRIP_ROW } from '../tui/screen-layout.js';
+import { PALETTE } from '../tui/theme.js';
+import { TerminalMouseMode } from '../tui/terminal-mouse-mode.js';
+import { AnsiFrame } from './ansi-frame.js';
+import { FakeFactoryApp, tuiTestConfig, type LoggedRunRecord } from './fake-factory-app.js';
 
 export const KEYS = {
   up: '\u001B[A',
@@ -19,13 +24,25 @@ export const KEYS = {
   esc: '\u001B',
 } as const;
 
+export interface TerminalSize {
+  readonly columns: number;
+  readonly rows: number;
+}
+
+/** One agent turn in a fake-runner log: text, or a tool call. */
+export type RunTurn = string | { readonly tool: string };
+
+const DEFAULT_SIZE: TerminalSize = { columns: 100, rows: 40 };
 const SETTLE_MS = 50;
 const POLL_MS = 10;
 const WAIT_TIMEOUT_MS = 2000;
 const LINE_INPUT_HINT = '(enter to send, esc to cancel)';
-const TAB_LABEL = /^(Overview|Chat|Brief|Log|[\w.-]+\.md)$/;
+const CHAT_INPUT_FOOTER = 'esc leave input';
+const TAB_LABEL = /^ (Overview|Chat|Brief|Files \(\d+\)|Log) $/;
 
 export interface TuiHarnessOptions {
+  readonly size?: Partial<TerminalSize>;
+  readonly config?: FactoryConfig;
   /** Ids the queue started just before launch. */
   readonly startedFromQueue?: readonly string[];
 }
@@ -34,17 +51,21 @@ export interface TuiHarnessOptions {
 export class TuiHarness {
   readonly copied: string[] = [];
   readonly opened: string[] = [];
+  /** Sequences App wrote through its MouseModeControl. */
+  readonly mouseWrites: string[] = [];
   private instance: ReturnType<typeof render> | undefined;
 
   private constructor(
     private readonly root: string,
     readonly app: FakeFactoryApp,
-    private readonly options: TuiHarnessOptions,
+    private size: TerminalSize,
+    private readonly startedFromQueue: readonly string[],
   ) {}
 
   static create(views: TaskView[], options: TuiHarnessOptions = {}): TuiHarness {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-tui-'));
-    return new TuiHarness(root, new FakeFactoryApp(new FactoryPaths(root), views), options);
+    const app = new FakeFactoryApp(new FactoryPaths(root), views, options.config ?? tuiTestConfig());
+    return new TuiHarness(root, app, { ...DEFAULT_SIZE, ...options.size }, options.startedFromQueue ?? []);
   }
 
   writeTaskFile(taskId: string, name: string, content: string): void {
@@ -53,16 +74,25 @@ export class TuiHarness {
     fs.writeFileSync(file, content);
   }
 
-  /** Appends turns to a fake-runner run log, one {"text": ...} line each. */
-  writeRunLog(taskId: string, run: LoggedRunRecord, turns: readonly string[]): void {
-    const lines = turns.map((text) => `${JSON.stringify({ text })}\n`).join('');
-    const file = path.join(this.app.paths.taskDir(taskId), run.logPath);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.appendFileSync(file, lines);
+  /** Appends turns to a fake-runner run log: {"text": ...} per text turn, {"tool": ...} per tool turn. */
+  writeRunLog(taskId: string, run: LoggedRunRecord, turns: readonly RunTurn[]): void {
+    this.writeRawRunLog(
+      taskId,
+      run,
+      turns.map((turn) => JSON.stringify(typeof turn === 'string' ? { text: turn } : turn)),
+    );
   }
 
-  /** Renders App; call after writing files so the first frame sees them. */
+  /** Appends raw JSONL lines to a run's log (command runs). */
+  writeRawRunLog(taskId: string, run: LoggedRunRecord, lines: readonly string[]): void {
+    const file = path.join(this.app.paths.taskDir(taskId), run.logPath);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, lines.map((line) => `${line}\n`).join(''));
+  }
+
+  /** Renders App at the harness size; call after writing files so the first frame sees them. */
   async start(): Promise<void> {
+    const mouse = new TerminalMouseMode((sequence) => void this.mouseWrites.push(sequence));
     this.instance = render(
       <App
         app={this.app}
@@ -70,9 +100,21 @@ export class TuiHarness {
         pollMs={60_000}
         clipboard={{ copy: (text) => void this.copied.push(text) }}
         linkOpener={{ open: (url) => void this.opened.push(url) }}
-        startedFromQueue={this.options.startedFromQueue}
+        mouse={mouse}
+        startedFromQueue={this.startedFromQueue}
       />,
     );
+    this.applySize();
+    await settle();
+  }
+
+  /**
+   * ink-testing-library's Stdout has a getter-only `columns` and no `rows`, so the size is defined on the
+   * instance and announced with 'resize', which Ink's useWindowSize listens to.
+   */
+  async resize(size: TerminalSize): Promise<void> {
+    this.size = size;
+    this.applySize();
     await settle();
   }
 
@@ -85,14 +127,24 @@ export class TuiHarness {
   }
 
   /**
-   * Types into the open r/t line input: waits until the input is on screen, writes the text and waits until
-   * it echoes back, so a slow render under parallel test load cannot drop keys.
+   * Types into the open r line input or the focused Chat input: waits until the input is on screen,
+   * writes the text and waits until it echoes back, so a slow render cannot drop keys.
    */
   async type(text: string): Promise<void> {
-    await this.waitFor((frame) => frame.includes(LINE_INPUT_HINT));
+    await this.waitFor((frame) => frame.includes(LINE_INPUT_HINT) || frame.includes(CHAT_INPUT_FOOTER));
     await settle();
     this.rendered().stdin.write(text);
-    await this.waitFor((frame) => frame.includes(text));
+    await this.waitFor((frame) => frame.includes(text.slice(-20)));
+  }
+
+  /** Writes an SGR left press at 0-based (x, y), then the release. */
+  async click(point: { x: number; y: number }): Promise<void> {
+    await this.press(`\u001B[<0;${point.x + 1};${point.y + 1}M`, `\u001B[<0;${point.x + 1};${point.y + 1}m`);
+  }
+
+  /** Writes one SGR wheel report at 0-based (x, y). */
+  async wheel(direction: 'up' | 'down', point: { x: number; y: number }): Promise<void> {
+    await this.press(`\u001B[<${direction === 'up' ? 64 : 65};${point.x + 1};${point.y + 1}M`);
   }
 
   /** Polls the frame until `predicate` holds; throws after WAIT_TIMEOUT_MS. */
@@ -104,28 +156,53 @@ export class TuiHarness {
     throw new Error(`Timed out waiting for the frame:\n${this.frame()}`);
   }
 
+  /** Plain frame: every SGR and OSC 8 sequence removed. */
   frame(): string {
-    return this.rendered().lastFrame() ?? '';
+    return this.styledFrame().rows.join('\n');
+  }
+
+  styledFrame(): AnsiFrame {
+    return AnsiFrame.parse(this.rendered().lastFrame() ?? '');
   }
 
   frameCount(): number {
     return this.rendered().frames.length;
   }
 
-  /** The single bracketed tab label in the frame, or undefined. Test file contents must not contain such labels. */
+  /** Label of the selected tab: the tab-strip label filled cyan or underlined; undefined outside the task view. */
   activeTab(): string | undefined {
-    const matches = [...this.frame().matchAll(/\[([^\]\s]+)\]/g)]
-      .map((match) => match[1] ?? '')
-      .filter((label) => TAB_LABEL.test(label));
-    if (matches.length > 1) {
-      throw new Error(`More than one active tab: ${matches.join(', ')}`);
-    }
-    return matches[0];
+    return this.selectedTabCell()?.label.trim();
+  }
+
+  /** 'tabs' when the selected tab is filled, 'panel' when it is underlined. */
+  tabCue(): 'tabs' | 'panel' | undefined {
+    const cell = this.selectedTabCell();
+    if (cell === undefined) return undefined;
+    return cell.filled ? 'tabs' : 'panel';
   }
 
   dispose(): void {
     this.instance?.unmount();
     fs.rmSync(this.root, { recursive: true, force: true });
+  }
+
+  private selectedTabCell(): { label: string; filled: boolean } | undefined {
+    const frame = this.styledFrame();
+    const row = frame.rows[TAB_STRIP_ROW] ?? '';
+    for (const match of row.matchAll(/ [^ ][^ ]*(?: \(\d+\))? /g)) {
+      if (!TAB_LABEL.test(match[0])) continue;
+      const style = frame.styleAt(TAB_STRIP_ROW, match.index);
+      if (style.bg === PALETTE.cyan) return { label: match[0], filled: true };
+      if (style.underline) return { label: match[0], filled: false };
+    }
+    return undefined;
+  }
+
+  private applySize(): void {
+    const { stdout } = this.rendered();
+    Object.defineProperty(stdout, 'columns', { value: this.size.columns, configurable: true });
+    Object.defineProperty(stdout, 'rows', { value: this.size.rows, configurable: true });
+    stdout.emit('resize');
   }
 
   private rendered(): ReturnType<typeof render> {

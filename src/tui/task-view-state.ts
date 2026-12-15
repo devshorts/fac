@@ -1,88 +1,72 @@
-/** Task files that get a view tab, in tab order (brief.md is the Brief tab). Other *.md files follow, sorted by name. */
-export const TASK_FILE_ORDER: readonly string[] = [
-  'brief.md',
-  'plan.md',
-  'plan-review.md',
-  'questions.md',
-  'design.md',
-  'review.md',
-  'ci.md',
-];
-
 const BRIEF_FILE = 'brief.md';
-
-/** Lines a text tab shows at once. Fixed; does not follow terminal height. */
-export const VIEW_VIEWPORT_LINES = 20;
 
 /** Scroll value that pins the viewport to the bottom, so new lines stay in view. */
 export const FOLLOW = Number.POSITIVE_INFINITY;
 
-export type ViewTab =
-  | { readonly kind: 'overview' }
-  | { readonly kind: 'chat' }
-  | { readonly kind: 'brief' }
-  | { readonly kind: 'file'; readonly name: string }
-  | { readonly kind: 'log' };
+export type ViewTab = 'overview' | 'chat' | 'brief' | 'files' | 'log';
+export const VIEW_TABS: readonly ViewTab[] = ['overview', 'chat', 'brief', 'files', 'log'];
+
+/** tabs: the tab bar. panel: inside Overview/Brief/Log, or the Files list. reader: the Files reader. input: the Chat input. */
+export type FocusLevel = 'tabs' | 'panel' | 'reader' | 'input';
+
+/** Overview cards that scroll. Artifacts moves its link selection instead. */
+export type ScrollCard = 'brief' | 'decisions' | 'liveChat';
 
 export interface ViewState {
   readonly tab: ViewTab;
-  /** Index of the first line shown on a text tab; 0 = top, FOLLOW = bottom. */
+  readonly focus: FocusLevel;
+  /** First line shown of the current tab's scrollable text (Brief, Log, Chat history, Files reader); 0 = top, FOLLOW = bottom. */
   readonly scroll: number;
-  /** Index of the selected link in the Overview's Artifacts list. */
+  /** Selected Overview link index. */
   readonly link: number;
+  /** Selected Files entry index. */
+  readonly file: number;
+  /** Chat: tool runs expanded. */
+  readonly toolsExpanded: boolean;
+  /** First line shown of each scrollable Overview card (mouse wheel); clamped at render. */
+  readonly cardScroll: Readonly<Record<ScrollCard, number>>;
 }
 
-export const OVERVIEW_TAB: ViewTab = { kind: 'overview' };
-export const CHAT_TAB: ViewTab = { kind: 'chat' };
-export const BRIEF_TAB: ViewTab = { kind: 'brief' };
-export const LOG_TAB: ViewTab = { kind: 'log' };
-export const INITIAL_VIEW: ViewState = { tab: OVERVIEW_TAB, scroll: 0, link: 0 };
+export const INITIAL_VIEW: ViewState = {
+  tab: 'overview',
+  focus: 'tabs',
+  scroll: 0,
+  link: 0,
+  file: 0,
+  toolsExpanded: false,
+  cardScroll: { brief: 0, decisions: FOLLOW, liveChat: FOLLOW },
+};
 
-/** Stable identity for a tab: 'overview' | 'chat' | 'brief' | 'log' | 'file:<name>'. */
-export function tabId(tab: ViewTab): string {
-  return tab.kind === 'file' ? `file:${tab.name}` : tab.kind;
-}
-
-const FIXED_LABELS: Record<Exclude<ViewTab['kind'], 'file'>, string> = {
+const FIXED_LABELS: Record<Exclude<ViewTab, 'files'>, string> = {
   overview: 'Overview',
   chat: 'Chat',
   brief: 'Brief',
   log: 'Log',
 };
 
-/** Text shown in the tab strip. */
-export function tabLabel(tab: ViewTab): string {
-  return tab.kind === 'file' ? tab.name : FIXED_LABELS[tab.kind];
+/** 'Overview' | 'Chat' | 'Brief' | `Files (${fileCount})` | 'Log'. */
+export function tabLabel(tab: ViewTab, fileCount: number): string {
+  return tab === 'files' ? `Files (${fileCount})` : FIXED_LABELS[tab];
 }
 
-/** Overview, Chat, Brief, one tab per task file except brief.md (in the order given), then Log. */
-export function viewTabs(files: readonly string[]): ViewTab[] {
-  const fileTabs = files.filter((name) => name !== BRIEF_FILE).map((name): ViewTab => ({ kind: 'file', name }));
-  return [OVERVIEW_TAB, CHAT_TAB, BRIEF_TAB, ...fileTabs, LOG_TAB];
+/** Column span of each tab label in the tab strip row: ` <label> ` with one space between. */
+export interface TabCell {
+  readonly tab: ViewTab;
+  readonly label: string;
+  readonly start: number;
+  readonly width: number;
 }
 
-function indexOfTab(tabs: readonly ViewTab[], tab: ViewTab): number {
-  const id = tabId(tab);
-  return tabs.findIndex((candidate) => tabId(candidate) === id);
-}
-
-function initialScroll(tab: ViewTab): number {
-  return tab.kind === 'chat' ? FOLLOW : 0;
-}
-
-/** The state's tab if it is still in `tabs`; otherwise INITIAL_VIEW. */
-export function resolveView(state: ViewState, tabs: readonly ViewTab[]): ViewState {
-  return indexOfTab(tabs, state.tab) >= 0 ? state : INITIAL_VIEW;
-}
-
-/** Moves one tab left (-1) or right (+1), clamped at both ends. Resets the scroll when the tab changes. */
-export function stepTab(state: ViewState, tabs: readonly ViewTab[], delta: -1 | 1): ViewState {
-  const index = Math.max(indexOfTab(tabs, state.tab), 0);
-  const next = tabs[Math.min(Math.max(index + delta, 0), tabs.length - 1)];
-  if (next === undefined || tabId(next) === tabId(state.tab)) {
-    return state;
+export function tabStripCells(fileCount: number): readonly TabCell[] {
+  const cells: TabCell[] = [];
+  let start = 0;
+  for (const tab of VIEW_TABS) {
+    const label = tabLabel(tab, fileCount);
+    const width = label.length + 2;
+    cells.push({ tab, label, start, width });
+    start += width + 1;
   }
-  return { ...state, tab: next, scroll: initialScroll(next) };
+  return cells;
 }
 
 /** Clamps an offset to [0, max(0, lineCount - viewport)]. */
@@ -90,32 +74,19 @@ export function clampScroll(offset: number, lineCount: number, viewport: number)
   return Math.min(Math.max(offset, 0), Math.max(0, lineCount - viewport));
 }
 
-/**
- * Scrolls a text tab by `delta` lines. Clamps the stored offset to the current text first (it may have
- * shrunk since the last poll), then steps and clamps again. On Chat, reaching the bottom follows new lines.
- * No-op on Overview.
- */
-export function scrollBy(state: ViewState, request: { delta: -1 | 1; lineCount: number; viewport: number }): ViewState {
-  if (state.tab.kind === 'overview') {
-    return state;
-  }
-  const bottom = clampScroll(FOLLOW, request.lineCount, request.viewport);
-  const current = clampScroll(state.scroll, request.lineCount, request.viewport);
-  const next = clampScroll(current + request.delta, request.lineCount, request.viewport);
-  return { ...state, scroll: state.tab.kind === 'chat' && next === bottom ? FOLLOW : next };
+/** Clamps `file` to the current file list (files may disappear between polls). */
+export function resolveView(state: ViewState, fileCount: number): ViewState {
+  const file = Math.min(state.file, Math.max(fileCount - 1, 0));
+  return file === state.file ? state : { ...state, file };
 }
 
-/** Moves the selected Overview link, clamped to [0, count - 1]. */
-export function moveLink(state: ViewState, delta: -1 | 1, count: number): ViewState {
-  return { ...state, link: Math.min(Math.max(state.link + delta, 0), Math.max(count - 1, 0)) };
-}
-
-/** Shows the tab for `file` (brief.md is the Brief tab) with the scroll at the top; keeps the state when it has no tab. */
-export function showFile(state: ViewState, tabs: readonly ViewTab[], file: string | undefined): ViewState {
-  const wanted: ViewTab | undefined =
-    file === undefined ? undefined : file === BRIEF_FILE ? BRIEF_TAB : { kind: 'file', name: file };
-  if (wanted === undefined || indexOfTab(tabs, wanted) < 0) {
+/** brief.md -> Brief tab; another existing file -> Files tab with that file selected, focus 'panel', scroll 0; else unchanged. */
+export function showFile(state: ViewState, files: readonly string[], file: string | undefined): ViewState {
+  if (file === undefined || !files.includes(file)) {
     return state;
   }
-  return { ...state, tab: wanted, scroll: 0 };
+  if (file === BRIEF_FILE) {
+    return { ...state, tab: 'brief', focus: 'panel', scroll: 0 };
+  }
+  return { ...state, tab: 'files', focus: 'panel', file: files.indexOf(file), scroll: 0 };
 }

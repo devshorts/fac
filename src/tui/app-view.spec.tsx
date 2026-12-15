@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
-import { BOARDS_NOT_PUBLISHED } from '../tasks/gate-questions.js';
-import { agentRun, taskView } from '../testing/fake-factory-app.js';
-import { KEYS, TuiHarness } from '../testing/tui-harness.js';
+import { agentRun, commandRun, taskView } from '../testing/fake-factory-app.js';
+import { KEYS, TuiHarness, type TerminalSize } from '../testing/tui-harness.js';
+import { PANEL_TOP, TAB_STRIP_ROW } from './screen-layout.js';
+import { PALETTE } from './theme.js';
 
 const harnesses: TuiHarness[] = [];
 
-function harness(views: TaskView[]): TuiHarness {
-  const h = TuiHarness.create(views);
+function harness(views: TaskView[], size?: Partial<TerminalSize>): TuiHarness {
+  const h = TuiHarness.create(views, { size });
   harnesses.push(h);
   return h;
 }
@@ -21,11 +22,15 @@ function numbered(count: number): string {
   return Array.from({ length: count }, (_, index) => `line ${String(index + 1).padStart(2, '0')}`).join('\n');
 }
 
-function tabStrip(frame: string): string {
-  return frame.split('\n').find((line) => line.includes('Overview')) ?? '';
+function rows(h: TuiHarness): string[] {
+  return h.frame().split('\n');
 }
 
 const PLAN_RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });
+const PR_RUN = commandRun('p1', { stage: 'pr', startedAt: '2026-01-01T12:00:00.000Z', exitCode: 0 });
+const PR_URL = 'https://github.com/acme/app/pull/6';
+const CREATING_LINE = JSON.stringify({ stream: 'stderr', text: 'Creating pull request for factory/T-001 into main' });
+const URL_LINE = JSON.stringify({ stream: 'stdout', text: PR_URL });
 
 describe('task view', () => {
   it('opens on enter with the header and Overview, and esc returns to the list', async () => {
@@ -36,7 +41,6 @@ describe('task view', () => {
 
     expect(h.activeTab()).toBe('Overview');
     expect(h.frame()).toContain('T-001  Task T-001');
-    expect(h.frame()).toContain('stage plan  size -  status running  persona planner (claude)');
     expect(h.frame()).not.toContain('T-002');
 
     await h.press(KEYS.esc);
@@ -45,28 +49,16 @@ describe('task view', () => {
     expect(h.frame()).toContain('T-002');
   });
 
-  it('shows the latest session name and id in the header', async () => {
-    const h = harness([taskView('T-001', { status: 'running', runs: [{ ...PLAN_RUN, sessionId: 'sid-1' }] })]);
-    await h.start();
-
-    await h.press(KEYS.enter);
-
-    expect(h.frame()).toContain('session fac T-001 plan (planner) (sid-1)');
-  });
-
-  it('shows Overview, Chat, Brief, existing files in order, then Log', async () => {
-    const h = harness([taskView('T-001', { status: 'running' })]);
+  it('shows exactly five tabs on one line at 80 columns', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })], { columns: 80 });
     ['design.md', 'brief.md', 'plan.md', 'notes.md'].forEach((name) => h.writeTaskFile('T-001', name, 'x'));
     await h.start();
 
     await h.press(KEYS.enter);
-    const strip = tabStrip(h.frame());
-    const order = ['Overview', 'Chat', 'Brief', 'plan.md', 'design.md', 'notes.md', 'Log'].map((label) => strip.indexOf(label));
+    const strip = rows(h)[TAB_STRIP_ROW] ?? '';
 
-    expect(order.every((position) => position >= 0)).toBe(true);
-    expect(order).toEqual(order.toSorted((a, b) => a - b));
-    expect(strip).not.toContain('questions.md');
-    expect(strip).not.toContain('brief.md');
+    expect(strip.trim().replace(/ +/g, ' ')).toBe('Overview Chat Brief Files (4) Log');
+    expect(rows(h).slice(0, PANEL_TOP).some((row) => row.includes('plan.md'))).toBe(false);
   });
 
   it('shows why the last run was skipped on the Log tab', async () => {
@@ -99,42 +91,40 @@ describe('task view', () => {
     await h.press('l');
     expect(h.activeTab()).toBe('Brief');
     expect(h.frame()).toContain('BRIEF BODY');
-    await h.press('l');
+    await h.press('l', 'l');
     expect(h.activeTab()).toBe('Log');
     expect(h.frame()).toContain('No output yet.');
     await h.press(KEYS.right);
     expect(h.activeTab()).toBe('Log');
     await h.press('h');
-    expect(h.activeTab()).toBe('Brief');
+    expect(h.activeTab()).toBe('Files (1)');
   });
 
-  it('scrolls a file tab one line at a time and stops at both ends', async () => {
+  it('scrolls Brief one line at a time inside the panel and stops at the bottom', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
-    h.writeTaskFile('T-001', 'plan.md', numbered(40));
+    h.writeTaskFile('T-001', 'brief.md', numbered(40));
     await h.start();
-    await h.press(KEYS.enter, 'l', 'l', 'l');
-    expect(h.activeTab()).toBe('plan.md');
+    await h.press(KEYS.enter, 'l', 'l', KEYS.down);
+    expect(h.tabCue()).toBe('panel');
 
     expect(h.frame()).toContain('line 01');
-    expect(h.frame()).not.toContain('line 21');
-    const top = h.frame();
-    await h.press('k');
-    expect(h.frame()).toBe(top);
+    expect(h.frame()).toContain('lines 1-30 of 40');
+    expect(h.frame()).not.toContain('line 31');
 
     await h.press('j');
-    expect(h.frame()).toContain('line 21');
+    expect(h.frame()).toContain('line 31');
     expect(h.frame()).not.toContain('line 01');
     await h.press(KEYS.up);
     expect(h.frame()).toContain('line 01');
 
-    await h.press(...Array.from({ length: 20 }, () => KEYS.down));
-    expect(h.frame()).toContain('lines 21-40 of 40');
+    await h.press(...Array.from({ length: 12 }, () => KEYS.down));
+    expect(h.frame()).toContain('lines 11-40 of 40');
     const bottom = h.frame();
     await h.press('j');
     expect(h.frame()).toBe(bottom);
   });
 
-  it('shows your reply and the agent reply in the Chat tab, oldest first', async () => {
+  it('shows the agent and your reply in Chat under a stage divider, oldest first', async () => {
     const view = taskView('T-001', { status: 'awaiting_gate', runs: [PLAN_RUN] });
     const h = harness([view]);
     h.writeRunLog('T-001', PLAN_RUN, ['Plan written; one question.']);
@@ -145,74 +135,55 @@ describe('task view', () => {
     const frame = h.frame();
 
     expect(h.activeTab()).toBe('Chat');
-    expect(frame).toContain('planner (plan)  2026-01-01 10:00');
-    expect(frame).toContain('you replied at plan  2026-01-01 11:00');
+    expect(frame).toContain('--- plan 10:00');
+    expect(frame).toContain('planner      10:00  Plan written; one question.');
+    expect(frame).toContain('you          11:00  Use the cache.');
     expect(frame.indexOf('Plan written; one question.')).toBeLessThan(frame.indexOf('Use the cache.'));
+    expect(h.styledFrame().styleOf('planner ')?.fg).toBe(PALETTE.magenta);
+    expect(h.styledFrame().styleOf('you      ')?.fg).toBe(PALETTE.cyan);
   });
 
-  it('sends a message typed into the Chat input and esc leaves the input', async () => {
+  it('t focuses the pinned Chat input; enter sends and esc leaves without cancelling', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     await h.start();
     await h.press(KEYS.enter, 'l');
-    expect(h.frame()).toContain('t to type a message to the agent');
+    expect(h.frame()).toContain('down to type a message');
+    await h.press(KEYS.left);
 
     await h.press('t');
+    expect(h.activeTab()).toBe('Chat');
     await h.type('keep it small');
     await h.press(KEYS.enter);
     expect(h.app.say).toHaveBeenCalledWith('T-001', 'keep it small');
-    expect(h.activeTab()).toBe('Chat');
+    expect(h.frame()).toContain('Sent to T-001.');
 
-    await h.press('t');
     await h.type('draft');
     await h.press(KEYS.esc);
     expect(h.app.say).toHaveBeenCalledTimes(1);
-    expect(h.frame()).toContain('Cancelled.');
+    expect(h.frame()).not.toContain('Cancelled.');
     expect(h.activeTab()).toBe('Chat');
+    expect(h.tabCue()).toBe('tabs');
   });
 
-  it('lists artifacts on Overview; up/down select, c copies and o opens the selected link', async () => {
+  it('lists the PR first among the links; inside the panel c copies and o opens the selected link', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     h.writeTaskFile('T-001', 'design.md', 'Design canvas: https://claude.ai/artifact/abc');
     h.writeTaskFile('T-001', 'review.md', 'PR https://github.com/acme/app/pull/7');
     await h.start();
     await h.press(KEYS.enter);
 
-    expect(h.frame()).toContain('Design canvas: https://claude.ai/artifact/abc');
-    expect(h.frame()).toContain('pull request: https://github.com/acme/app/pull/7');
+    expect(h.frame()).toContain('PR      #7');
+    expect(h.frame()).toContain('Design canvas');
+    expect(h.frame()).toContain('design  design.md');
 
-    await h.press('c');
-    expect(h.copied).toEqual(['https://claude.ai/artifact/abc']);
+    await h.press(KEYS.down, 'c');
+    expect(h.copied).toEqual(['https://github.com/acme/app/pull/7']);
 
     await h.press('j', 'o');
-    expect(h.opened).toEqual(['https://github.com/acme/app/pull/7']);
+    expect(h.opened).toEqual(['https://claude.ai/artifact/abc']);
   });
 
-  it('shows the unpublished boards notice on one line above Brief and Artifacts', async () => {
-    const h = harness([taskView('T-001', { status: 'awaiting_gate', stage: 'design', boardsUnpublished: true })]);
-    await h.start();
-
-    await h.press(KEYS.enter);
-    const lines = h.frame().split('\n');
-    const notice = lines.findIndex((line) => line.includes(BOARDS_NOT_PUBLISHED));
-    const columns = lines.findIndex((line) => line.includes('Brief') && line.includes('Artifacts'));
-
-    expect(notice).toBeGreaterThanOrEqual(0);
-    expect(notice).toBeLessThan(columns);
-  });
-
-  it('lists the recorded canvas first and hides the notice once published', async () => {
-    const url = 'https://claude.ai/artifact/canvas';
-    const h = harness([taskView('T-001', { status: 'awaiting_gate', stage: 'design', artifactUrl: url })]);
-    h.writeTaskFile('T-001', 'review.md', 'PR https://github.com/acme/app/pull/7');
-    await h.start();
-
-    await h.press(KEYS.enter);
-
-    expect(h.frame()).toContain(`> design canvas: ${url}`);
-    expect(h.frame()).not.toContain(BOARDS_NOT_PUBLISHED);
-  });
-
-  it('shows the brief preview, decisions and live chat on Overview', async () => {
+  it('shows the rendered brief, decisions and live chat on Overview', async () => {
     const view = taskView('T-001', { status: 'awaiting_gate', runs: [PLAN_RUN] });
     const h = harness([view]);
     h.writeTaskFile('T-001', 'brief.md', '# Tabs\n\nAdd tabs.\nLine three.\nLine four.\n');
@@ -224,13 +195,25 @@ describe('task view', () => {
     await h.press(KEYS.enter);
     const frame = h.frame();
 
-    expect(frame).toContain('Line three.');
-    expect(frame).not.toContain('Line four.');
-    expect(frame).toContain('more in the Brief tab');
-    expect(frame).toContain('- Approved plan (you)');
-    expect(frame).toContain('- Keep the footer short (designer)');
-    expect(frame).toContain('planner: Plan written.');
-    expect(frame).toContain('you: approved plan');
+    expect(frame).toContain('Tabs');
+    expect(frame).not.toContain('# Tabs');
+    expect(frame).toContain('Line four.');
+    expect(frame).not.toContain('more lines');
+    expect(frame).toContain('+ Approved plan (you)');
+    expect(frame).toContain('+ Keep the footer short (designer)');
+    expect(frame).toContain('Plan written.');
+    expect(frame).toContain('approved plan');
+  });
+
+  it('ends a brief that does not fit the card with a count of the lines below', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })]);
+    h.writeTaskFile('T-001', 'brief.md', numbered(20));
+    await h.start();
+
+    await h.press(KEYS.enter);
+
+    expect(h.frame()).toMatch(/\d+ more lines/);
+    expect(h.frame()).not.toContain('line 20');
   });
 
   it('r replies to the viewed task from inside the view', async () => {
@@ -243,5 +226,120 @@ describe('task view', () => {
 
     expect(h.app.reply).toHaveBeenCalledWith('T-002', 'go on');
     expect(h.activeTab()).toBe('Overview');
+  });
+});
+
+describe('Files tab', () => {
+  it('lists every task file and reads the selected one', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })]);
+    h.writeTaskFile('T-001', 'brief.md', '# Brief title\n');
+    h.writeTaskFile('T-001', 'plan.md', '# Plan title\n');
+    h.writeTaskFile('T-001', 'design.md', 'design body');
+    h.writeTaskFile('T-001', 'notes.md', 'notes body');
+    await h.start();
+    await h.press(KEYS.enter, 'l', 'l', 'l');
+    expect(h.activeTab()).toBe('Files (4)');
+
+    ['brief.md', 'plan.md', 'design.md', 'notes.md'].forEach((name) => expect(h.frame()).toContain(name));
+
+    await h.press(KEYS.down);
+    expect(h.frame()).toContain('> brief.md');
+    expect(h.frame()).toContain('Brief title');
+    expect(h.frame()).not.toContain('# Brief title');
+
+    await h.press('j');
+    expect(h.frame()).toContain('> plan.md');
+    expect(h.frame()).toContain('Plan title');
+  });
+});
+
+describe('header', () => {
+  it('shows id, title, stages, one pill and a note', async () => {
+    const h = harness([taskView('T-001', { status: 'blocked', stage: 'synthesize', note: 'command exited with code 1' })]);
+    await h.start();
+
+    await h.press(KEYS.enter);
+    const header = rows(h).slice(0, 3);
+
+    expect(header[0]).toContain('T-001');
+    expect(header[1]).toContain('plan  synthesize  design');
+    expect(header[2]).toContain('x synthesize: command exited with code 1');
+    expect(header.join('\n').match(/blocked/g)).toHaveLength(1);
+    expect(h.frame()).not.toContain('Waiting on you:');
+    const styled = h.styledFrame();
+    expect(styled.styleOf('T-001')?.bold).toBe(true);
+    expect(styled.styleOf('synthesize')?.fg).toBe(PALETTE.red);
+    expect(styled.styleOf(' blocked ')?.bg).toBe(PALETTE.red);
+  });
+});
+
+describe('Overview cards', () => {
+  it('renders four cards, Brief and Artifacts at 3:2, Live chat down to the status row', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })], { columns: 100, rows: 40 });
+    h.writeTaskFile('T-001', 'brief.md', 'brief');
+    await h.start();
+    await h.press(KEYS.enter);
+    const frame = rows(h);
+    const styled = h.styledFrame();
+
+    const firstTop = frame.findIndex((row) => row.includes('╭'));
+    expect(firstTop).toBe(PANEL_TOP);
+    expect([...(frame[firstTop] ?? '').matchAll(/╭─*╮/g)].map((match) => match[0].length)).toEqual([60, 40]);
+    expect(frame[firstTop + 1]).toMatch(/Brief .*Artifacts/);
+    ['Decisions', 'Live chat'].forEach((heading) => {
+      const row = frame.findIndex((line) => line.startsWith(`│ ${heading}`));
+      expect(frame[row - 1]?.startsWith('╭')).toBe(true);
+    });
+    expect(styled.styleOf('╭')?.fg).toBe(PALETTE.border);
+    const headingRow = firstTop + 1;
+    const brief = styled.styleAt(headingRow, frame[headingRow]?.indexOf('Brief') ?? 0);
+    expect(brief.fg).toBe(PALETTE.cyan);
+    expect(brief.bold).toBe(true);
+    expect(frame).toHaveLength(40);
+    expect(frame[40 - 3]?.startsWith('╰')).toBe(true);
+  });
+});
+
+describe('Artifacts', () => {
+  async function prHarness(logLines: readonly string[], files: Record<string, string> = {}): Promise<TuiHarness> {
+    const h = harness([taskView('T-001', { status: 'running', runs: [PR_RUN] })]);
+    h.writeRawRunLog('T-001', PR_RUN, logLines);
+    Object.entries(files).forEach(([name, content]) => h.writeTaskFile('T-001', name, content));
+    await h.start();
+    await h.press(KEYS.enter);
+    return h;
+  }
+
+  it('shows the PR from a command run log with its state and the branch', async () => {
+    const h = await prHarness([CREATING_LINE, URL_LINE]);
+
+    expect(h.frame()).toContain('PR      #6 open');
+    expect(h.frame()).toContain('branch  factory/T-001');
+    expect(h.frame()).not.toContain('No links yet');
+
+    await h.press(KEYS.down, 'c');
+    expect(h.copied).toEqual([PR_URL]);
+  });
+
+  it('shows no state word when the log only has the URL', async () => {
+    const h = await prHarness([URL_LINE]);
+    const row = rows(h).find((line) => line.includes('PR      #6')) ?? '';
+
+    expect(row).not.toMatch(/#6 (open|merged|closed)/);
+  });
+
+  it('lists design files', async () => {
+    const h = await prHarness([URL_LINE], { 'design.md': 'design' });
+
+    expect(h.frame()).toContain('design  design.md');
+  });
+
+  it('says No links yet only when there is no PR, design file or link', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })]);
+    await h.start();
+    await h.press(KEYS.enter);
+
+    expect(h.frame()).toContain('No links yet.');
+    expect(h.frame()).toContain('branch  factory/T-001');
   });
 });

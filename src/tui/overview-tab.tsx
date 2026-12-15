@@ -1,71 +1,71 @@
-import { Box, Text } from 'ink';
+import { Box } from 'ink';
 
-import { StyledLineText } from './styled-line.js';
-import type { TaskViewModel } from './task-view-model.js';
+import { Card } from './card.js';
+import type { PaneContent } from './hit-regions.js';
+import type { OverviewWindows } from './overview-windows.js';
+import type { OverviewLayout } from './screen-layout.js';
+import type { StyledLine } from './styled-text.js';
+import { TextViewport } from './text-viewport.js';
 
 export interface OverviewTabProps {
-  readonly model: TaskViewModel;
-  /** Index of the selected artifact link. */
-  readonly link: number;
+  readonly windows: OverviewWindows;
+  readonly layout: OverviewLayout;
+  /** Full outer width. */
+  readonly columns: number;
+  /** Row of the selected Artifacts link (selectableRows[link]); undefined when there is none. */
+  readonly selectedRow: number | undefined;
+  /** Shown after the Live chat heading: model.stagePersona. */
+  readonly liveChatSubtitle: string | undefined;
+  /** Panel focus: Artifacts border cyan and the selected link highlighted. */
+  readonly focused: boolean;
 }
 
-const DECISIONS_SHOWN = 6;
+function highlighted(line: StyledLine): StyledLine {
+  return { spans: line.spans.map((piece) => ({ ...piece, tone: 'ink', background: 'cyan' })) };
+}
 
-function BriefColumn({ preview }: { readonly preview: readonly string[] }) {
-  return (
-    <Box flexDirection="column" width="40%" paddingRight={2}>
-      <Text bold>Brief</Text>
-      {preview.length === 0 ? <Text dimColor>No brief.md yet.</Text> : null}
-      {preview.map((line, index) => (
-        <Text key={index} wrap="truncate-end">
-          {line}
-        </Text>
-      ))}
-      <Text dimColor>more in the Brief tab</Text>
-    </Box>
+function CardBody({ content, rows }: { readonly content: PaneContent; readonly rows: number }) {
+  return <TextViewport lines={content.lines} scroll={content.scroll} height={rows} emptyText="" position={false} />;
+}
+
+function artifactsContent(windows: OverviewWindows, selectedRow: number | undefined, focused: boolean): PaneContent {
+  if (!focused || selectedRow === undefined) return windows.artifacts;
+  const lines = windows.artifacts.lines.map((line, index) => (index === selectedRow ? highlighted(line) : line));
+  return { ...windows.artifacts, lines };
+}
+
+/** Brief and Artifacts (side by side or stacked), then Decisions, then Live chat taking the leftover rows. */
+export function OverviewTab({ windows, layout, columns, selectedRow, liveChatSubtitle, focused }: OverviewTabProps) {
+  const sideBySide = layout.arrangement === 'side-by-side';
+  const brief = (
+    <Card title="Brief" focused={false} width={layout.briefOuter} height={layout.briefBody + 3}>
+      <CardBody content={windows.brief} rows={layout.briefBody} />
+    </Card>
   );
-}
-
-function ArtifactsColumn({ model, link }: OverviewTabProps) {
-  return (
-    <Box flexDirection="column" width="60%">
-      <Text bold>Artifacts</Text>
-      {model.artifacts.length === 0 ? <Text dimColor>No links yet.</Text> : null}
-      {model.artifacts.map((artifact, index) => (
-        <Text key={artifact.url} wrap="truncate-end" inverse={index === link}>
-          {`${index === link ? '> ' : '  '}${artifact.label}: ${artifact.url}`}
-        </Text>
-      ))}
-      {model.artifacts.length > 0 ? <Text dimColor>up/down select  c copy  o open</Text> : null}
-    </Box>
+  const artifacts = (
+    <Card title="Artifacts" focused={focused} width={layout.artifactsOuter} height={layout.artifactsBody + 3}>
+      <CardBody content={artifactsContent(windows, selectedRow, focused)} rows={layout.artifactsBody} />
+    </Card>
   );
-}
-
-/** The task view's first tab: the unpublished boards notice, brief and artifacts side by side, then decisions and the latest chat. */
-export function OverviewTab({ model, link }: OverviewTabProps) {
-  const decisions = model.decisions.slice(-DECISIONS_SHOWN);
   return (
-    <Box flexDirection="column">
-      {model.boardsNotice === undefined ? null : (
-        <Text color="yellow" wrap="truncate-end">
-          {model.boardsNotice}
-        </Text>
+    <Box flexDirection="column" flexShrink={0}>
+      {sideBySide ? (
+        <Box flexShrink={0}>
+          {brief}
+          {artifacts}
+        </Box>
+      ) : (
+        <>
+          {brief}
+          {artifacts}
+        </>
       )}
-      <Box>
-        <BriefColumn preview={model.briefPreview} />
-        <ArtifactsColumn model={model} link={link} />
-      </Box>
-      <Text bold>Decisions</Text>
-      {decisions.length === 0 ? <Text dimColor>None yet.</Text> : null}
-      {decisions.map((decision, index) => (
-        <Text key={index} wrap="truncate-end">{`- ${decision}`}</Text>
-      ))}
-      <Text bold>Live chat</Text>
-      {model.liveChat.length === 0 ? <Text dimColor>Nothing said yet.</Text> : null}
-      {model.liveChat.map((line, index) => (
-        <StyledLineText key={index} line={line} />
-      ))}
-      <Text dimColor>t to type a message</Text>
+      <Card title="Decisions" focused={false} width={columns} height={layout.decisionsBody + 3}>
+        <CardBody content={windows.decisions} rows={layout.decisionsBody} />
+      </Card>
+      <Card title="Live chat" subtitle={liveChatSubtitle} focused={false} width={columns} height={layout.liveChatBody + 3}>
+        <CardBody content={windows.liveChat} rows={layout.liveChatBody} />
+      </Card>
     </Box>
   );
 }

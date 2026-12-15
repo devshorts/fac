@@ -120,6 +120,12 @@ export function loopTarget(stage: Stage): { onFail: string; maxLoops: number } |
 export const ClaudeFullModeSchema = z.enum(['auto', 'bypassPermissions']);
 export type ClaudeFullMode = z.infer<typeof ClaudeFullModeSchema>;
 
+export const TuiSettingsSchema = z.strictObject({
+  /** SGR mouse reporting in the TUI; M toggles it for the session. */
+  mouse: z.boolean().default(true),
+});
+export type TuiSettings = z.infer<typeof TuiSettingsSchema>;
+
 export const WorkflowSchema = z
   .strictObject({
     baseBranch: z.string().default('main'),
@@ -132,6 +138,7 @@ export const WorkflowSchema = z
     vars: z.record(z.string(), z.string()).default({}),
     claudeFullMode: ClaudeFullModeSchema.default('auto'),
     stages: z.array(StageSchema).min(1),
+    tui: TuiSettingsSchema.prefault({}),
   })
   .superRefine((workflow, ctx) => {
     const seen = new Map<string, Stage>();

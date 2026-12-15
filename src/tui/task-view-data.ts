@@ -1,5 +1,6 @@
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { RunChatCache } from './run-chat-cache.js';
+import type { RunLogLinkScanner } from './run-log-link-scanner.js';
 import { readTaskFileLines } from './task-files.js';
 import { buildTaskViewModel, type TaskFileText, type TaskViewModel } from './task-view-model.js';
 
@@ -11,15 +12,14 @@ export interface TaskViewData {
 export interface TaskViewDataRequest {
   readonly app: FactoryAppApi;
   readonly chats: RunChatCache;
+  readonly links: RunLogLinkScanner;
   readonly view: TaskView;
-  /** Task file names in tab order. */
+  /** Task file names in Files order. */
   readonly files: readonly string[];
-  /** Columns available for text. */
-  readonly width: number;
 }
 
 /** Reads the task files, inbox and run logs the task view shows, then builds its model. */
-export function readTaskViewData({ app, chats, view, files, width }: TaskViewDataRequest): TaskViewData {
+export function readTaskViewData({ app, chats, links, view, files }: TaskViewDataRequest): TaskViewData {
   const taskId = view.task.id;
   const taskDir = app.paths.taskDir(taskId);
   const fileTexts = files.map((name) => ({ name, lines: readTaskFileLines(taskDir, name) }));
@@ -29,7 +29,8 @@ export function readTaskViewData({ app, chats, view, files, width }: TaskViewDat
     files: fileTexts,
     events: app.inboxEvents(taskId),
     runChats: chats.read(taskId, view.task.runs),
-    width,
+    runLogLinks: links.read(taskId, view.task.runs),
+    taskDir,
   });
   return { model, files: fileTexts };
 }

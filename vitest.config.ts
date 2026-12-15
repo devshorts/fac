@@ -5,5 +5,6 @@ export default defineConfig({
     include: ['src/**/*.spec.ts', 'src/**/*.spec.tsx'],
     exclude: [...configDefaults.exclude, 'src/**/*.live.spec.ts'],
     testTimeout: 20000,
+    env: { FORCE_COLOR: '3' },
   },
 });

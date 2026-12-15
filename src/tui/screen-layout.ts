@@ -1,0 +1,262 @@
+import type { ViewTab } from './task-view-state.js';
+
+export const OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS = 100;
+export const DASHBOARD_SPLIT_MIN_COLUMNS = 120;
+/** At and above this width the dashboard detail gets 60% instead of 55%. */
+export const DASHBOARD_WIDE_MIN_COLUMNS = 200;
+
+/** Rows outside the panel: title, stage strip, note, tab strip, tab rule, status row, footer. */
+export const VIEW_CHROME_ROWS = 7;
+/** Rows below every screen body: status row and footer, one row each. */
+export const STATUS_ROWS = 2;
+/** Frame row where the task view panel starts: header rows 0-2, tab strip row 3, rule row 4. */
+export const PANEL_TOP = 5;
+/** Frame row of the task view tab strip. */
+export const TAB_STRIP_ROW = 3;
+/** Detail fields today: waiting, title, stage, status, gate, note, branch, worktree, session, resume, files. */
+export const DETAIL_ROWS = 11;
+
+/** Border (2) plus paddingX 1 on both sides. */
+const BOX_CHROME_COLUMNS = 4;
+/** Top border, heading row, bottom border. */
+const CARD_CHROME_ROWS = 3;
+const MIN_PANEL_ROWS = 5;
+
+/** 0-based cells. */
+export interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface TerminalSize {
+  readonly columns: number;
+  readonly rows: number;
+}
+
+export interface DashboardLayout {
+  readonly arrangement: 'split' | 'stacked';
+  readonly list: Box;
+  readonly detail: Box;
+  /** Task rows shown: list.height - 3 (borders, "Tasks" heading). */
+  readonly listRows: number;
+  /** Text widths inside the boxes: width - 4 (border + paddingX 1). */
+  readonly listWidth: number;
+  readonly detailWidth: number;
+  /** detail.height - 2. */
+  readonly detailRows: number;
+}
+
+export interface OverviewLayout {
+  readonly arrangement: 'side-by-side' | 'stacked';
+  readonly briefOuter: number;
+  readonly artifactsOuter: number;
+  /** Text widths inside a card: outer - 4. */
+  readonly briefWidth: number;
+  readonly artifactsWidth: number;
+  /** columns - 4 (Decisions, Live chat). */
+  readonly fullWidth: number;
+  /** Body rows (heading and borders excluded); every card's outer height is body + 3. */
+  readonly decisionsBody: number;
+  readonly briefBody: number;
+  readonly artifactsBody: number;
+  /** panelRows minus every other card's outer height minus 3; at least 0. */
+  readonly liveChatBody: number;
+}
+
+export interface FilesLayout {
+  readonly listOuter: number;
+  readonly listRows: number;
+  readonly readerWidth: number;
+  readonly readerViewport: number;
+}
+
+export interface TaskViewLayout {
+  readonly columns: number;
+  /** max(rows - VIEW_CHROME_ROWS, 5); every panel box gets exactly this height. */
+  readonly panelRows: number;
+  /** columns - 4: Brief, Log, Chat. */
+  readonly textWidth: number;
+  /** textWidth - 4: text columns inside the Chat input box. */
+  readonly chatInputWidth: number;
+  /** panelRows - 3 (borders, position line). */
+  readonly textViewport: number;
+  /** panelRows - 5 (borders, 3-row input box). */
+  readonly chatViewport: number;
+  readonly overview: OverviewLayout;
+  readonly files: FilesLayout;
+}
+
+export interface OverviewCardBoxes {
+  readonly brief: Box;
+  readonly artifacts: Box;
+  readonly decisions: Box;
+  readonly liveChat: Box;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+function innerWidth(outer: number): number {
+  return Math.max(outer - BOX_CHROME_COLUMNS, 0);
+}
+
+function splitDashboard({ columns, rows }: TerminalSize): { list: Box; detail: Box } {
+  const share = columns >= DASHBOARD_WIDE_MIN_COLUMNS ? 0.6 : 0.55;
+  const detailWidth = Math.round(columns * share);
+  const listWidth = columns - detailWidth;
+  return {
+    list: { x: 0, y: 0, width: listWidth, height: rows },
+    detail: { x: listWidth, y: 0, width: detailWidth, height: rows },
+  };
+}
+
+function stackDashboard({ columns, rows }: TerminalSize): { list: Box; detail: Box } {
+  const detailHeight = clamp(DETAIL_ROWS + 2, 5, Math.floor(rows / 2));
+  const listHeight = rows - detailHeight;
+  return {
+    list: { x: 0, y: 0, width: columns, height: listHeight },
+    detail: { x: 0, y: listHeight, width: columns, height: detailHeight },
+  };
+}
+
+export function dashboardLayout(size: TerminalSize): DashboardLayout {
+  const body = { columns: size.columns, rows: Math.max(size.rows - STATUS_ROWS, 0) };
+  const split = size.columns >= DASHBOARD_SPLIT_MIN_COLUMNS;
+  const { list, detail } = split ? splitDashboard(body) : stackDashboard(body);
+  return {
+    arrangement: split ? 'split' : 'stacked',
+    list,
+    detail,
+    listRows: Math.max(list.height - 3, 0),
+    listWidth: innerWidth(list.width),
+    detailWidth: innerWidth(detail.width),
+    detailRows: Math.max(detail.height - 2, 0),
+  };
+}
+
+interface OverviewInput {
+  readonly columns: number;
+  readonly panelRows: number;
+  readonly decisionCount: number;
+  readonly artifactRows: number;
+}
+
+function overviewBodies(input: OverviewInput, sideBySide: boolean) {
+  const decisionsBody = clamp(input.decisionCount, 1, 4);
+  const decisionsOuter = decisionsBody + CARD_CHROME_ROWS;
+  const reserved = CARD_CHROME_ROWS * 3;
+  if (sideBySide) {
+    const briefBody = clamp(input.panelRows - decisionsOuter - reserved, 2, 7);
+    const liveChatBody = input.panelRows - (briefBody + CARD_CHROME_ROWS) - decisionsOuter - CARD_CHROME_ROWS;
+    return { decisionsBody, briefBody, artifactsBody: briefBody, liveChatBody: Math.max(liveChatBody, 0) };
+  }
+  const artifactsBody = clamp(input.artifactRows, 1, 4);
+  const artifactsOuter = artifactsBody + CARD_CHROME_ROWS;
+  const briefBody = clamp(input.panelRows - decisionsOuter - artifactsOuter - reserved, 1, 5);
+  const liveChatBody =
+    input.panelRows - (briefBody + CARD_CHROME_ROWS) - artifactsOuter - decisionsOuter - CARD_CHROME_ROWS;
+  return { decisionsBody, briefBody, artifactsBody, liveChatBody: Math.max(liveChatBody, 0) };
+}
+
+function overviewLayout(input: OverviewInput): OverviewLayout {
+  const sideBySide = input.columns >= OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS;
+  const briefOuter = sideBySide ? Math.round((input.columns * 3) / 5) : input.columns;
+  const artifactsOuter = sideBySide ? input.columns - briefOuter : input.columns;
+  return {
+    arrangement: sideBySide ? 'side-by-side' : 'stacked',
+    briefOuter,
+    artifactsOuter,
+    briefWidth: innerWidth(briefOuter),
+    artifactsWidth: innerWidth(artifactsOuter),
+    fullWidth: innerWidth(input.columns),
+    ...overviewBodies(input, sideBySide),
+  };
+}
+
+function filesLayout(input: { columns: number; panelRows: number; fileNames: readonly string[] }): FilesLayout {
+  const longest = Math.max(0, ...input.fileNames.map((name) => name.length));
+  const listOuter = Math.min(Math.max(longest + 6, 16), Math.floor(input.columns / 3));
+  return {
+    listOuter,
+    listRows: Math.max(input.panelRows - 3, 0),
+    readerWidth: Math.max(input.columns - listOuter - BOX_CHROME_COLUMNS, 1),
+    readerViewport: Math.max(input.panelRows - 4, 0),
+  };
+}
+
+export function taskViewLayout(input: {
+  rows: number;
+  columns: number;
+  fileNames: readonly string[];
+  decisionCount: number;
+  /** artifactLines(...).lines.length at the full width; used only when stacked. */
+  artifactRows: number;
+}): TaskViewLayout {
+  const { columns } = input;
+  const panelRows = Math.max(input.rows - VIEW_CHROME_ROWS, MIN_PANEL_ROWS);
+  return {
+    columns,
+    panelRows,
+    textWidth: innerWidth(columns),
+    chatInputWidth: innerWidth(innerWidth(columns)),
+    textViewport: panelRows - 3,
+    chatViewport: panelRows - 5,
+    overview: overviewLayout({ columns, panelRows, decisionCount: input.decisionCount, artifactRows: input.artifactRows }),
+    files: filesLayout({ columns, panelRows, fileNames: input.fileNames }),
+  };
+}
+
+/** Frame boxes of the four Overview cards; outer height of each is its body + 3. */
+export function overviewCardBoxes(layout: TaskViewLayout): OverviewCardBoxes {
+  const { overview, columns } = layout;
+  const briefHeight = overview.briefBody + CARD_CHROME_ROWS;
+  const artifactsHeight = overview.artifactsBody + CARD_CHROME_ROWS;
+  const sideBySide = overview.arrangement === 'side-by-side';
+  const brief = { x: 0, y: PANEL_TOP, width: overview.briefOuter, height: briefHeight };
+  const artifacts = sideBySide
+    ? { x: overview.briefOuter, y: PANEL_TOP, width: overview.artifactsOuter, height: artifactsHeight }
+    : { x: 0, y: PANEL_TOP + briefHeight, width: columns, height: artifactsHeight };
+  const decisionsTop = sideBySide ? PANEL_TOP + briefHeight : artifacts.y + artifactsHeight;
+  const decisions = { x: 0, y: decisionsTop, width: columns, height: overview.decisionsBody + CARD_CHROME_ROWS };
+  const liveChat = {
+    x: 0,
+    y: decisionsTop + decisions.height,
+    width: columns,
+    height: overview.liveChatBody + CARD_CHROME_ROWS,
+  };
+  return { brief, artifacts, decisions, liveChat };
+}
+
+/** Visible lines of the tab's scrollable text: chat -> chatViewport, brief/log -> textViewport, files -> readerViewport, overview -> 0. */
+export function viewportFor(tab: ViewTab, layout: TaskViewLayout): number {
+  switch (tab) {
+    case 'chat':
+      return layout.chatViewport;
+    case 'brief':
+    case 'log':
+      return layout.textViewport;
+    case 'files':
+      return layout.files.readerViewport;
+    case 'overview':
+      return 0;
+  }
+}
+
+/** First visible index of a list window that keeps `selected` in view. */
+export function listWindowStart(selected: number, count: number, rows: number): number {
+  if (rows <= 0) return 0;
+  return clamp(selected - rows + 1, 0, Math.max(count - rows, 0));
+}
+
+/** The ? overlay: full width, rows - STATUS_ROWS tall; text viewport = height - 2. */
+export function helpLayout(size: TerminalSize): { readonly box: Box; readonly viewport: number; readonly width: number } {
+  const height = Math.max(size.rows - STATUS_ROWS, 2);
+  return {
+    box: { x: 0, y: 0, width: size.columns, height },
+    viewport: height - 2,
+    width: innerWidth(size.columns),
+  };
+}

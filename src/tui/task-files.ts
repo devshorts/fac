@@ -1,7 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { TASK_FILE_ORDER } from './task-view-state.js';
+/** Task files in the order the Files tab lists them; other *.md files follow, sorted by name. */
+export const TASK_FILE_ORDER: readonly string[] = [
+  'brief.md',
+  'plan.md',
+  'plan-review.md',
+  'questions.md',
+  'design.md',
+  'review.md',
+  'ci.md',
+];
 
 /** Known task files in TASK_FILE_ORDER, then the rest sorted by name. */
 export function orderTaskFiles(names: readonly string[]): string[] {

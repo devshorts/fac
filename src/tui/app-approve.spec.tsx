@@ -44,7 +44,7 @@ describe('approving a gate', () => {
 
     expect(h.app.approve).not.toHaveBeenCalled();
     expect(h.frame()).toContain(PROMPT);
-    expect(h.activeTab()).toBe('design.md');
+    expect(h.activeTab()).toBe('Files (2)');
     expect(h.frame()).toContain('DESIGN BODY');
   });
 
@@ -99,11 +99,12 @@ describe('approving a gate', () => {
 
     await h.press('a');
     expect(h.frame()).toContain(PROMPT);
-    expect(h.activeTab()).toBe('design.md');
+    expect(h.activeTab()).toBe('Files (2)');
+    expect(h.frame()).toContain('DESIGN BODY');
 
     await h.press('y');
     expect(h.app.approve).toHaveBeenCalledWith('T-001');
-    expect(h.activeTab()).toBe('design.md');
+    expect(h.activeTab()).toBe('Files (2)');
   });
 
   it.each([
@@ -140,11 +141,12 @@ describe('waiting on you', () => {
     expect(h.frame()).toContain('Waiting on you: blocked');
   });
 
-  it('puts the waiting text in the task view header', async () => {
+  it('puts what the gate waits for in the header note', async () => {
     const h = await started(AT_DESIGN, DESIGN_FILES);
 
     await h.press(KEYS.enter);
 
-    expect(h.frame()).toContain('Waiting on you: review design');
+    expect(h.frame()).toContain('design: review design');
+    expect(h.frame()).not.toContain('Waiting on you:');
   });
 });

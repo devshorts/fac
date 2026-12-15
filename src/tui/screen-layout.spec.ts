@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  dashboardLayout,
+  helpLayout,
+  listWindowStart,
+  overviewCardBoxes,
+  PANEL_TOP,
+  taskViewLayout,
+  viewportFor,
+  type Box,
+  type TaskViewLayout,
+} from './screen-layout.js';
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+function area(box: Box): number {
+  return box.width * box.height;
+}
+
+function viewLayout(size: { columns: number; rows: number }, decisionCount = 0): TaskViewLayout {
+  return taskViewLayout({ ...size, fileNames: ['brief.md', 'plan.md'], decisionCount, artifactRows: 2 });
+}
+
+function overviewCardRows(layout: TaskViewLayout): number {
+  const { overview } = layout;
+  const cards = [overview.briefBody, overview.decisionsBody, overview.liveChatBody];
+  const stackedArtifacts = overview.arrangement === 'stacked' ? [overview.artifactsBody] : [];
+  return [...cards, ...stackedArtifacts].reduce((sum, body) => sum + body + 3, 0);
+}
+
+describe('dashboardLayout', () => {
+  it.each([
+    { columns: 80, rows: 24, arrangement: 'stacked', detailWidth: 80 },
+    { columns: 120, rows: 40, arrangement: 'split', detailWidth: 66 },
+    { columns: 200, rows: 60, arrangement: 'split', detailWidth: 120 },
+  ])('$columns x $rows is $arrangement', ({ columns, rows, arrangement, detailWidth }) => {
+    const layout = dashboardLayout({ columns, rows });
+
+    expect(layout.arrangement).toBe(arrangement);
+    expect(layout.detail.width).toBe(detailWidth);
+    expect(overlaps(layout.list, layout.detail)).toBe(false);
+    expect(area(layout.list) + area(layout.detail)).toBe(columns * (rows - 2));
+    expect(layout.listRows).toBe(layout.list.height - 3);
+    expect(layout.listWidth).toBe(layout.list.width - 4);
+    expect(layout.detailWidth).toBe(layout.detail.width - 4);
+    expect(layout.detailRows).toBe(layout.detail.height - 2);
+  });
+
+  it('gives a stacked detail its fields plus borders, at most half the body', () => {
+    expect(dashboardLayout({ columns: 80, rows: 40 }).detail.height).toBe(13);
+    expect(dashboardLayout({ columns: 80, rows: 24 }).detail.height).toBe(11);
+  });
+});
+
+describe('taskViewLayout', () => {
+  it.each([
+    { columns: 80, rows: 24, arrangement: 'stacked', panelRows: 17 },
+    { columns: 120, rows: 40, arrangement: 'side-by-side', panelRows: 33 },
+    { columns: 200, rows: 60, arrangement: 'side-by-side', panelRows: 53 },
+  ])('$columns x $rows lays the Overview out $arrangement with cards filling the panel', ({ columns, rows, arrangement, panelRows }) => {
+    const layout = viewLayout({ columns, rows });
+
+    expect(layout.panelRows).toBe(panelRows);
+    expect(layout.overview.arrangement).toBe(arrangement);
+    expect(overviewCardRows(layout)).toBe(panelRows);
+  });
+
+  it.each([
+    { rows: 50, columns: 100, decisionCount: 0, brief: 7, artifacts: 7, decisions: 1, liveChat: 26 },
+    { rows: 30, columns: 100, decisionCount: 3, brief: 7, artifacts: 7, decisions: 3, liveChat: 4 },
+    { rows: 24, columns: 100, decisionCount: 9, brief: 2, artifacts: 2, decisions: 4, liveChat: 2 },
+    { rows: 50, columns: 80, decisionCount: 0, brief: 5, artifacts: 2, decisions: 1, liveChat: 23 },
+    { rows: 30, columns: 80, decisionCount: 3, brief: 3, artifacts: 2, decisions: 3, liveChat: 3 },
+    { rows: 24, columns: 80, decisionCount: 9, brief: 1, artifacts: 2, decisions: 4, liveChat: 0 },
+  ])(
+    '$columns x $rows with $decisionCount decisions sizes the card bodies',
+    ({ rows, columns, decisionCount, brief, artifacts, decisions, liveChat }) => {
+      const { overview } = viewLayout({ columns, rows }, decisionCount);
+
+      expect([overview.briefBody, overview.artifactsBody, overview.decisionsBody, overview.liveChatBody]).toEqual([
+        brief,
+        artifacts,
+        decisions,
+        liveChat,
+      ]);
+    },
+  );
+
+  it('splits Brief and Artifacts 3:2 side by side and full width when stacked', () => {
+    expect(viewLayout({ columns: 100, rows: 40 }).overview).toMatchObject({
+      briefOuter: 60,
+      artifactsOuter: 40,
+      briefWidth: 56,
+      artifactsWidth: 36,
+      fullWidth: 96,
+    });
+    expect(viewLayout({ columns: 80, rows: 40 }).overview).toMatchObject({ briefOuter: 80, artifactsOuter: 80 });
+  });
+
+  it('sizes text panes and the chat history from the panel', () => {
+    const layout = viewLayout({ columns: 100, rows: 40 });
+
+    expect(layout).toMatchObject({ columns: 100, panelRows: 33, textWidth: 96, chatInputWidth: 92, textViewport: 30, chatViewport: 28 });
+    expect(viewLayout({ columns: 100, rows: 8 }).panelRows).toBe(5);
+  });
+
+  it('fits the Files list to the longest name within 16 columns and a third of the width', () => {
+    const files = (fileNames: string[], columns: number) =>
+      taskViewLayout({ rows: 40, columns, fileNames, decisionCount: 0, artifactRows: 1 }).files;
+
+    expect(files(['a.md'], 100)).toEqual({ listOuter: 16, listRows: 30, readerWidth: 80, readerViewport: 29 });
+    expect(files(['a-rather-long-file-name.md'], 120).listOuter).toBe(32);
+    expect(files(['a-very-very-very-long-file-name.md'], 90).listOuter).toBe(30);
+  });
+});
+
+describe('overviewCardBoxes', () => {
+  it('puts Brief and Artifacts on one row when side by side', () => {
+    const boxes = overviewCardBoxes(viewLayout({ columns: 100, rows: 40 }));
+
+    expect(boxes.brief).toEqual({ x: 0, y: PANEL_TOP, width: 60, height: 10 });
+    expect(boxes.artifacts).toEqual({ x: 60, y: PANEL_TOP, width: 40, height: 10 });
+    expect(boxes.decisions).toEqual({ x: 0, y: PANEL_TOP + 10, width: 100, height: 4 });
+    expect(boxes.liveChat).toEqual({ x: 0, y: PANEL_TOP + 14, width: 100, height: 19 });
+  });
+
+  it('stacks the cards below 100 columns', () => {
+    const boxes = overviewCardBoxes(viewLayout({ columns: 80, rows: 24 }));
+
+    expect(boxes.brief).toEqual({ x: 0, y: PANEL_TOP, width: 80, height: 4 });
+    expect(boxes.artifacts).toEqual({ x: 0, y: PANEL_TOP + 4, width: 80, height: 5 });
+    expect(boxes.decisions.y).toBe(PANEL_TOP + 9);
+    expect(boxes.liveChat.y).toBe(PANEL_TOP + 13);
+  });
+});
+
+describe('viewportFor', () => {
+  it.each([
+    { tab: 'chat', expected: 28 },
+    { tab: 'brief', expected: 30 },
+    { tab: 'log', expected: 30 },
+    { tab: 'files', expected: 29 },
+    { tab: 'overview', expected: 0 },
+  ] as const)('$tab shows $expected lines', ({ tab, expected }) => {
+    expect(viewportFor(tab, viewLayout({ columns: 100, rows: 40 }))).toBe(expected);
+  });
+});
+
+describe('listWindowStart', () => {
+  it.each([
+    { selected: 0, count: 30, rows: 10, expected: 0 },
+    { selected: 9, count: 30, rows: 10, expected: 0 },
+    { selected: 10, count: 30, rows: 10, expected: 1 },
+    { selected: 29, count: 30, rows: 10, expected: 20 },
+    { selected: 3, count: 5, rows: 10, expected: 0 },
+    { selected: 3, count: 5, rows: 0, expected: 0 },
+  ])('selected $selected of $count in $rows rows starts at $expected', ({ selected, count, rows, expected }) => {
+    expect(listWindowStart(selected, count, rows)).toBe(expected);
+  });
+});
+
+describe('helpLayout', () => {
+  it.each([
+    { columns: 80, rows: 24 },
+    { columns: 120, rows: 40 },
+    { columns: 200, rows: 60 },
+  ])('fills $columns x $rows above the status row and footer', ({ columns, rows }) => {
+    expect(helpLayout({ columns, rows })).toEqual({
+      box: { x: 0, y: 0, width: columns, height: rows - 2 },
+      viewport: rows - 4,
+      width: columns - 4,
+    });
+  });
+});

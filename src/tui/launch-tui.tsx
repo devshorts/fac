@@ -2,6 +2,7 @@ import { render } from 'ink';
 
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import { App } from './app.js';
+import { restoreMouseOnExit, TerminalMouseMode } from './terminal-mouse-mode.js';
 
 export interface TuiOptions {
   /** $VISUAL/$EDITOR value. */
@@ -11,6 +12,16 @@ export interface TuiOptions {
 }
 
 export async function launchTui(app: FactoryAppApi, options: TuiOptions): Promise<void> {
-  const instance = render(<App app={app} editor={options.editor} startedFromQueue={options.startedFromQueue} />, { alternateScreen: true });
-  await instance.waitUntilExit();
+  const mouse = new TerminalMouseMode((sequence) => process.stdout.write(sequence));
+  const unregister = restoreMouseOnExit(mouse);
+  try {
+    const instance = render(
+      <App app={app} editor={options.editor} mouse={mouse} startedFromQueue={options.startedFromQueue} />,
+      { alternateScreen: true },
+    );
+    await instance.waitUntilExit();
+  } finally {
+    mouse.setEnabled(false);
+    unregister();
+  }
 }

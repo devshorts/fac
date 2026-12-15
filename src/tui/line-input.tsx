@@ -19,7 +19,7 @@ export interface LineInputProps {
 
 const SEND_HINT = '  (enter to send, esc to cancel)';
 
-/** One-line text entry: enter submits, escape cancels. */
+/** One-line text entry: enter submits and clears the line, escape cancels. */
 export function LineInput({ prompt, onSubmit, onCancel, width, hint = SEND_HINT, error }: LineInputProps) {
   const [editor, setEditor] = useState(EMPTY_EDITOR);
 
@@ -31,6 +31,7 @@ export function LineInput({ prompt, onSubmit, onCancel, width, hint = SEND_HINT,
           return;
         }
         if (key.return) {
+          setEditor(EMPTY_EDITOR);
           onSubmit(editor.text.trim());
           return;
         }

@@ -7,12 +7,13 @@ import {
   briefChoiceError,
   choiceLine,
   EMPTY_TITLE_ERROR,
+  FORM_HINT,
   moveChoice,
   newTaskConfirmation,
   pickChoice,
   stepAfterEditor,
   submitText,
-  textPrompt,
+  textStepRow,
   TITLE_STEP,
   type ChoicePick,
   type ChoiceStep,
@@ -115,12 +116,21 @@ describe('briefChoiceError', () => {
   });
 });
 
-describe('textPrompt', () => {
+describe('textStepRow', () => {
   it('asks for the title, then for the brief using the same prompt as the brief choice row', () => {
     const briefRow = lineText(choiceLine(choiceStep(submitText(TITLE_STEP, 'Add CSV')), 200));
 
-    expect(textPrompt(TITLE_STEP)).toBe('New task title:');
-    expect(briefRow.startsWith(textPrompt({ kind: 'brief-line', title: 'Add CSV' }))).toBe(true);
+    expect(textStepRow(TITLE_STEP)).toEqual({ prompt: 'New task title:', hint: FORM_HINT });
+    expect(textStepRow({ kind: 'brief-line', title: 'Add CSV' })).toEqual({ prompt: 'Brief:', hint: FORM_HINT });
+    expect(briefRow.startsWith('Brief:')).toBe(true);
+  });
+
+  it('gives the hint columns to the typed title while an error shows', () => {
+    expect(textStepRow({ kind: 'title', error: EMPTY_TITLE_ERROR })).toEqual({
+      prompt: 'New task title:',
+      hint: '',
+      error: EMPTY_TITLE_ERROR,
+    });
   });
 });
 
@@ -143,10 +153,21 @@ describe('choiceLine', () => {
     expect(line.spans.find((piece) => piece.text === 'start now')).toMatchObject({ tone: 'dim' });
   });
 
-  it('shows an error in red before the prompt and clips to the width', () => {
-    const line = choiceLine(choiceStep(stepAfterEditor('Add CSV', undefined)), 10);
+  it('shows an error in red before the prompt', () => {
+    const line = choiceLine(choiceStep(briefChoiceError('Add CSV', 'Editor exited with code 1.')), 80);
 
-    expect(line.spans[0]).toMatchObject({ tone: 'red' });
-    expect(lineText(line)).toHaveLength(10);
+    expect(line.spans[0]).toMatchObject({ text: 'Editor exited with code 1. ', tone: 'red' });
+    expect(lineText(line)).toBe('Editor exited with code 1. Brief:  one line  [$EDITOR]  no brief');
+  });
+
+  it('cuts a long error so every option stays in view', () => {
+    const text = lineText(choiceLine(choiceStep(briefChoiceError('Add CSV', 'x'.repeat(200))), 80));
+
+    expect(text).toHaveLength(80);
+    expect(text).toMatch(/^x+\.\.\. Brief: {2}one line {2}\[\$EDITOR\] {2}no brief$/);
+  });
+
+  it('drops the error and clips the options when the row is narrower than them', () => {
+    expect(lineText(choiceLine(choiceStep(briefChoiceError('Add CSV', 'Failed.')), 16))).toBe('Brief:  one line');
   });
 });

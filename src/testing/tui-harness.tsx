@@ -43,10 +43,13 @@ const DEFAULT_SIZE: TerminalSize = { columns: 100, rows: 40 };
 const SETTLE_MS = 50;
 const POLL_MS = 10;
 const WAIT_TIMEOUT_MS = 2000;
-/** The tail of every LineInput hint: the r/t line and the new-task form's text steps. */
+/** The tail of the r/t line's LineInput hint. */
 const LINE_INPUT_HINT = 'esc to cancel)';
+const NEW_TASK_TEXT_FOOTER = 'enter next  esc cancel';
 const CHAT_INPUT_FOOTER = 'esc leave input';
 const PROMPT_FOOTER = 'esc leave prompt';
+/** One of these is on screen whenever typed text goes to an input. */
+const TEXT_ENTRY_MARKERS = [LINE_INPUT_HINT, NEW_TASK_TEXT_FOOTER, CHAT_INPUT_FOOTER, PROMPT_FOOTER];
 const TAB_LABEL = /^ (Overview|Chat|Brief|Files \(\d+\)|Log) $/;
 /** A task-list row: the border, a space, the three-column gutter, then the id. */
 const SELECTED_ROW = /^│ [ !\d]{3}(T-\d{3}) /;
@@ -190,7 +193,7 @@ export class TuiHarness {
    * writes the text and waits until it echoes back, so a slow render cannot drop keys.
    */
   async type(text: string): Promise<void> {
-    await this.waitFor((frame) => [LINE_INPUT_HINT, CHAT_INPUT_FOOTER, PROMPT_FOOTER].some((marker) => frame.includes(marker)));
+    await this.waitFor((frame) => TEXT_ENTRY_MARKERS.some((marker) => frame.includes(marker)));
     await settle();
     this.rendered().stdin.write(text);
     await this.waitFor((frame) => frame.includes(text.slice(-20)));

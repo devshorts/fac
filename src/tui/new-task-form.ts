@@ -1,8 +1,8 @@
 import type { TaskSize } from '../config/schema.js';
 import type { NewTaskInput, NewTaskResult } from '../engine/engine-contracts.js';
 import { clampIndex } from './clamp.js';
-import { span, type Span, type StyledLine } from './text/styled-text.js';
-import { clipSpans } from './text/word-wrap.js';
+import { span, spansWidth, type Span, type StyledLine } from './text/styled-text.js';
+import { clipSpans, truncateText } from './text/word-wrap.js';
 
 export const BRIEF_CHOICES = ['line', 'editor', 'none'] as const;
 export const SIZE_CHOICES = ['intake', 'small', 'medium', 'large'] as const;
@@ -41,16 +41,25 @@ export type ChoicePick =
   | { readonly kind: 'submit'; readonly input: NewTaskInput };
 
 export const TITLE_STEP: TextStep = { kind: 'title' };
-export const EMPTY_TITLE_ERROR = 'A title is required: type one, or press esc to cancel.';
+export const EMPTY_TITLE_ERROR = 'A title is required.';
 const EMPTY_EDITOR_BRIEF_ERROR = 'The editor brief was empty: pick again.';
 export const FORM_HINT = '  (enter for next, esc to cancel)';
 
-function briefPrompt(title: string): string {
-  return `Brief for "${title}":`;
+const TITLE_PROMPT = 'New task title:';
+const BRIEF_PROMPT = 'Brief:';
+
+/** What LineInput shows around the typed text. */
+export interface TextStepRow {
+  readonly prompt: string;
+  readonly hint: string;
+  readonly error?: string;
 }
 
-export function textPrompt(step: TextStep): string {
-  return step.kind === 'title' ? 'New task title:' : briefPrompt(step.title);
+/** An error replaces the hint: together they leave fewer than ten columns to type in on an 80-column row. */
+export function textStepRow(step: TextStep): TextStepRow {
+  if (step.kind === 'brief-line') return { prompt: BRIEF_PROMPT, hint: FORM_HINT };
+  if (step.error === undefined) return { prompt: TITLE_PROMPT, hint: FORM_HINT };
+  return { prompt: TITLE_PROMPT, hint: '', error: step.error };
 }
 
 export function isTextStep(step: NewTaskStep): step is TextStep {
@@ -144,7 +153,7 @@ export function newTaskConfirmation(input: NewTaskInput, result: NewTaskResult):
 function choiceRow(step: ChoiceStep): { prompt: string; labels: readonly string[] } {
   switch (step.kind) {
     case 'brief-choice':
-      return { prompt: briefPrompt(step.title), labels: BRIEF_CHOICES.map((choice) => BRIEF_LABELS[choice]) };
+      return { prompt: BRIEF_PROMPT, labels: BRIEF_CHOICES.map((choice) => BRIEF_LABELS[choice]) };
     case 'size':
       return { prompt: 'Size:', labels: SIZE_CHOICES.map((choice) => SIZE_LABELS[choice]) };
     case 'start':
@@ -159,9 +168,19 @@ function optionSpans(labels: readonly string[], cursor: number): Span[] {
   ]);
 }
 
-/** The choice row: an error in red first, the prompt in cyan, the chosen option bright and bracketed, the rest dim. */
+/** The error and the space after it, cut to `room` columns; nothing when not even one character fits. */
+function errorSpans(step: ChoiceStep, room: number): Span[] {
+  if (step.kind !== 'brief-choice' || step.error === undefined || room < 2) return [];
+  return [span(`${truncateText(step.error, room - 1)} `, 'red')];
+}
+
+/**
+ * The choice row: an error in red first, the prompt in cyan, the chosen option bright and bracketed, the rest dim.
+ * The error gets only the columns the prompt and the options leave.
+ */
 export function choiceLine(step: ChoiceStep, width: number): StyledLine {
   const { prompt, labels } = choiceRow(step);
-  const error = step.kind === 'brief-choice' && step.error !== undefined ? [span(`${step.error} `, 'red')] : [];
-  return { spans: clipSpans([...error, span(prompt, 'cyan'), ...optionSpans(labels, step.cursor)], width) };
+  const options = [span(prompt, 'cyan'), ...optionSpans(labels, step.cursor)];
+  const error = errorSpans(step, width - spansWidth(options));
+  return { spans: clipSpans([...error, ...options], width) };
 }

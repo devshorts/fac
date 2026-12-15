@@ -7,12 +7,15 @@ import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
 import { EMPTY_TITLE_ERROR } from './new-task-form.js';
 
+const NARROW = { columns: 80 };
+const LONG_TITLE = 'Resize the dashboard panes by dragging the divider with the mouse';
+
 const harnesses: TuiHarness[] = [];
 
-async function started(handoff = new SavingEditorHandoff('')): Promise<TuiHarness> {
+async function started(handoff = new SavingEditorHandoff(''), size: { columns?: number } = {}): Promise<TuiHarness> {
   const h = TuiHarness.create(
     [taskView('T-001', { status: 'running' }), taskView('T-002', { status: 'ready', queueRank: 'a0' })],
-    { handoff },
+    { handoff, size },
   );
   harnesses.push(h);
   await h.start();
@@ -28,7 +31,7 @@ async function enterTitle(h: TuiHarness, title: string): Promise<void> {
   await h.press('n');
   await h.type(title);
   await h.press(KEYS.enter);
-  await h.waitFor((frame) => frame.includes(`Brief for "${title}":`));
+  await h.waitFor(() => h.statusRow().includes('Brief:'));
 }
 
 /** From the size step: enter accepts the default size, then the start step's chosen option. */
@@ -160,6 +163,51 @@ describe('TUI new-task form', () => {
     await h.waitFor((frame) => frame.includes(EMPTY_TITLE_ERROR) && frame.includes('New task title:'));
     expect(h.app.newTask).not.toHaveBeenCalled();
     expect(h.styledFrame().styleOf(EMPTY_TITLE_ERROR)?.fg).toBe(PALETTE.red);
+  });
+
+  it('shows the title retyped after an empty submit at 80 columns', async () => {
+    const h = await started(new SavingEditorHandoff(''), NARROW);
+    await h.press('n');
+    await h.waitFor((frame) => frame.includes('New task title:'));
+    await h.press(KEYS.enter);
+    await h.waitFor((frame) => frame.includes(EMPTY_TITLE_ERROR));
+
+    await h.type('Add CSV export to the reports');
+
+    expect(h.statusRow()).toContain(`${EMPTY_TITLE_ERROR} New task title: Add CSV export to the reports`);
+  });
+
+  it('clears the typed spaces after a blank title', async () => {
+    const h = await started();
+    await h.press('n');
+    await h.waitFor((frame) => frame.includes('New task title:'));
+    await h.press(' ', ' ', ' ', KEYS.enter);
+    await h.waitFor((frame) => frame.includes(EMPTY_TITLE_ERROR));
+
+    await h.type('Add CSV');
+
+    expect(h.statusRow()).toContain('New task title: Add CSV');
+  });
+
+  it('shows every brief option and the typed brief under a long title at 80 columns', async () => {
+    const h = await started(new SavingEditorHandoff(''), NARROW);
+
+    await enterTitle(h, LONG_TITLE);
+    expect(h.statusRow()).toContain('[one line]  $EDITOR  no brief');
+    await h.press(KEYS.enter);
+    await h.type('Drag the divider to resize.');
+
+    expect(h.statusRow()).toContain('Drag the divider to resize.');
+  });
+
+  it('keeps every brief option beside the empty editor error at 80 columns', async () => {
+    const h = await started(new SavingEditorHandoff(''), NARROW);
+
+    await enterTitle(h, LONG_TITLE);
+    await h.press(KEYS.right, KEYS.enter);
+
+    await h.waitFor((frame) => frame.includes('The editor brief was empty: pick again.'));
+    expect(h.statusRow()).toContain('one line  [$EDITOR]  no brief');
   });
 
   it('shows a newTask error in red and keeps taking keys', async () => {

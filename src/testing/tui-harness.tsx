@@ -6,6 +6,7 @@ import { render } from 'ink-testing-library';
 
 import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { RuntimeEnv } from '../env/runtime-env.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { App } from '../tui/app.js';
 import { TAB_STRIP_ROW, type TerminalSize } from '../tui/screen-layout.js';
@@ -14,6 +15,7 @@ import { FileUiPreferences } from '../tui/ui-preferences.js';
 import { PALETTE } from '../views/palette.js';
 import { AnsiFrame } from './ansi-frame.js';
 import { FakeFactoryApp, tuiTestConfig, type LoggedRunRecord } from './fake-factory-app.js';
+import { SettableClockEnv } from './settable-clock-env.js';
 
 export const KEYS = {
   up: '\u001B[A',
@@ -42,7 +44,11 @@ const POLL_MS = 10;
 const WAIT_TIMEOUT_MS = 2000;
 const LINE_INPUT_HINT = '(enter to send, esc to cancel)';
 const CHAT_INPUT_FOOTER = 'esc leave input';
+const PROMPT_FOOTER = 'esc leave prompt';
 const TAB_LABEL = /^ (Overview|Chat|Brief|Files \(\d+\)|Log) $/;
+/** A task-list row: the border, a space, the three-column gutter, then the id. */
+const SELECTED_ROW = /^│ [ !\d]{3}(T-\d{3}) /;
+const TASK_ID_COLUMN = 5;
 
 export interface TuiHarnessOptions {
   readonly size?: Partial<TerminalSize>;
@@ -51,7 +57,11 @@ export interface TuiHarnessOptions {
   readonly startedFromQueue?: readonly string[];
   /** The ui.yml App loads and saves; defaults to <temp root>/xdg/fac/ui.yml. */
   readonly uiPreferencesFile?: string;
+  /** The clock App reads; defaults to 2026-01-01T12:00:00Z. */
+  readonly now?: Date;
 }
+
+const DEFAULT_NOW = new Date('2026-01-01T12:00:00.000Z');
 
 /** Renders <App> over a temp repo root with a FakeFactoryApp; owns the temp dir. */
 export class TuiHarness {
@@ -68,15 +78,23 @@ export class TuiHarness {
     readonly app: FakeFactoryApp,
     private size: TerminalSize,
     private readonly options: { readonly startedFromQueue: readonly string[]; readonly uiPreferencesFile: string },
+    private readonly env: RuntimeEnv,
   ) {}
 
   static create(views: TaskView[], options: TuiHarnessOptions = {}): TuiHarness {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-tui-'));
     const app = new FakeFactoryApp(new FactoryPaths(root), views, options.config ?? tuiTestConfig());
-    return new TuiHarness(root, app, { ...DEFAULT_SIZE, ...options.size }, {
-      startedFromQueue: options.startedFromQueue ?? [],
-      uiPreferencesFile: options.uiPreferencesFile ?? path.join(root, 'xdg', 'fac', 'ui.yml'),
-    });
+    const env = new SettableClockEnv(options.now ?? DEFAULT_NOW);
+    return new TuiHarness(
+      root,
+      app,
+      { ...DEFAULT_SIZE, ...options.size },
+      {
+        startedFromQueue: options.startedFromQueue ?? [],
+        uiPreferencesFile: options.uiPreferencesFile ?? path.join(root, 'xdg', 'fac', 'ui.yml'),
+      },
+      env,
+    );
   }
 
   get uiPreferencesFile(): string {
@@ -119,6 +137,7 @@ export class TuiHarness {
         startedFromQueue={this.options.startedFromQueue}
         dashboardUrl={() => this.dashboardUrl}
         preferences={new FileUiPreferences(this.options.uiPreferencesFile)}
+        env={this.env}
       />,
     );
     this.applySize();
@@ -156,11 +175,11 @@ export class TuiHarness {
   }
 
   /**
-   * Types into the open r line input or the focused Chat input: waits until the input is on screen,
+   * Types into the open r line input, the focused Chat input or the dashboard prompt: waits until the input is on screen,
    * writes the text and waits until it echoes back, so a slow render cannot drop keys.
    */
   async type(text: string): Promise<void> {
-    await this.waitFor((frame) => frame.includes(LINE_INPUT_HINT) || frame.includes(CHAT_INPUT_FOOTER));
+    await this.waitFor((frame) => [LINE_INPUT_HINT, CHAT_INPUT_FOOTER, PROMPT_FOOTER].some((marker) => frame.includes(marker)));
     await settle();
     this.rendered().stdin.write(text);
     await this.waitFor((frame) => frame.includes(text.slice(-20)));
@@ -205,12 +224,24 @@ export class TuiHarness {
     return this.styledFrame().rows.join('\n');
   }
 
+  /** The last frame as written, escape sequences included. */
+  rawFrame(): string {
+    return this.rendered().lastFrame() ?? '';
+  }
+
   styledFrame(): AnsiFrame {
     return AnsiFrame.parse(this.rendered().lastFrame() ?? '');
   }
 
   frameCount(): number {
     return this.rendered().frames.length;
+  }
+
+  /** Id of the task-list row filled cyan; undefined when no row is selected or outside the list. */
+  selectedTaskId(): string | undefined {
+    const frame = this.styledFrame();
+    const row = frame.rows.findIndex((text, index) => SELECTED_ROW.test(text) && frame.styleAt(index, TASK_ID_COLUMN).bg === PALETTE.cyan);
+    return SELECTED_ROW.exec(frame.rows[row] ?? '')?.[1];
   }
 
   /** Label of the selected tab: the tab-strip label filled cyan or underlined; undefined outside the task view. */

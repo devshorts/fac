@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { PersonaSchema, WorkflowSchema, type FactoryConfig } from '../config/schema.js';
 import type { FactoryAppApi, PauseInput, QueuedTaskView, ResumeOptions, TaskView } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
+import type { WorktreeChanges } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import { orderQueue, planMove, queueEntries, withRanks, type QueueMove } from '../queue/task-queue.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
@@ -117,6 +118,29 @@ export function tuiTestConfig(): FactoryConfig {
   };
 }
 
+/**
+ * Workflow plan (planner writes plan.md, human gate), structure (critic writes structure.md, loops back to plan),
+ * then the command stage pr.
+ */
+export function pipelineTestConfig(): FactoryConfig {
+  const personas = [
+    { name: 'planner', description: 'Plans', prompt: 'You plan.', writes: ['plan.md'] },
+    { name: 'critic', description: 'Reviews structure', prompt: 'You review.', writes: ['structure.md'] },
+  ].map((input) => PersonaSchema.parse(input));
+  return {
+    workflow: WorkflowSchema.parse({
+      stages: [
+        { name: 'plan', description: 'Plan it', persona: 'planner', gate: 'human' },
+        { name: 'structure', description: 'Review structure', persona: 'critic', onFail: 'plan', maxLoops: 2 },
+        { name: 'pr', description: 'Open the PR', run: 'gh pr create', onFail: 'plan' },
+      ],
+    }),
+    personas: new Map(personas.map((persona) => [persona.name, persona])),
+    contextDocs: [],
+    localNotes: new Map(),
+  };
+}
+
 /** FactoryAppApi fake: vi.fn for mutating calls, fixed views, real FactoryPaths over a temp repo root. */
 export class FakeFactoryApp implements FactoryAppApi {
   readonly approve = vi.fn<(taskId: string) => void>();
@@ -140,6 +164,9 @@ export class FakeFactoryApp implements FactoryAppApi {
     this.views = this.views.map((view, index) => ({ ...view, task: ranked[index] ?? view.task }));
     return [];
   });
+  /** Returns `changes`, which tests set. */
+  readonly worktreeChanges = vi.fn<(taskId: string) => WorktreeChanges | undefined>(() => this.changes);
+  changes: WorktreeChanges | undefined = undefined;
   /** Inbox events per task id. */
   readonly inbox = new Map<string, InboxEvent[]>();
 

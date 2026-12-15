@@ -163,6 +163,13 @@ export const RESTING_STATUSES: ReadonlySet<TaskStatus> = new Set([
   'done',
 ]);
 
+/** A stopped task: blocked or failed, waiting for the person to say what to change and resume. */
+export type StoppedStatus = Extract<TaskStatus, 'blocked' | 'failed'>;
+
+export function isStopped(status: TaskStatus): status is StoppedStatus {
+  return status === 'blocked' || status === 'failed';
+}
+
 /** Queued: ready and never driven. A task leaves the queue for good once a driver records a run. */
 export function isQueued(task: Pick<TaskState, 'status' | 'runs'>): boolean {
   return task.status === 'ready' && task.runs.length === 0;

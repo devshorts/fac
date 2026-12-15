@@ -167,8 +167,11 @@ runs and loops; with no id, every task plus the median time to merge and each st
 ## TUI (src/tui/, Ink)
 
 Task list (needs-you first, then running, then rest; done hidden unless `A`; each needs-you row says what it waits
-for), and a detail box for the selected task (title, stage, status, gate, branch, worktree, session id, resume
-command, task files present). enter opens a full-screen task view: a header (title, stage strip with a status
+for), and a detail pane for the selected task written for the person: why it needs them (the failing stage, its
+loop count and evidence such as review findings, rebase conflicts or the last stderr lines; or the gate summary and
+its questions), a one-line prompt that messages the task (resuming a stopped one), the change size with
+uncommitted work shown apart, decisions, the PR and artifact links, and one status line with time in stage. A key
+shows the driver internals (branch, worktree, session id, resume command, task files). enter opens a full-screen task view: a header (title, stage strip with a status
 pill, a note line with the next keys) and five tabs: Overview (a notice while design boards are unpublished, brief,
 artifacts with the recorded design canvas first and the pull request found in task files, agent replies or command
 logs, decisions, live chat), Chat (inbox events and agent turns with stage dividers

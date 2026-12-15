@@ -1,0 +1,195 @@
+import { afterEach, describe, expect, it } from 'vitest';
+
+import type { TaskView } from '../engine/engine-contracts.js';
+import { agentRun, commandRun, pipelineTestConfig, taskView } from '../testing/fake-factory-app.js';
+import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
+import { KEYS, TuiHarness } from '../testing/tui-harness.js';
+
+const harnesses: TuiHarness[] = [];
+
+afterEach(() => {
+  harnesses.splice(0).forEach((h) => h.dispose());
+});
+
+const STRUCTURE_RUN = agentRun('r1', { stage: 'structure', persona: 'critic', startedAt: '2026-01-01T11:00:00.000Z' });
+const PR_RUN = commandRun('r2', { stage: 'pr', startedAt: '2026-01-01T11:30:00.000Z', exitCode: 1 });
+const PR_URL = 'https://github.com/acme/app/pull/6';
+const STRUCTURE_MD = ['# Structure', '', '## Findings', '1. high, src/a.ts: split the module', '2. low, src/b.ts: rename it', '', '## Summary', 'Fix.'].join('\n');
+
+function blockedAtStructure(id: string): TaskView {
+  const view = taskView(id, { status: 'blocked', stage: 'structure', runs: [STRUCTURE_RUN], note: 'structure failed (failed 3 times)' });
+  return { ...view, task: { ...view.task, loops: { structure: 3 } } };
+}
+
+async function started(views: TaskView[], setup: (h: TuiHarness) => void = () => undefined): Promise<TuiHarness> {
+  const h = TuiHarness.create(views, { config: pipelineTestConfig(), now: new Date('2026-01-01T11:10:00.000Z') });
+  harnesses.push(h);
+  setup(h);
+  await h.start();
+  return h;
+}
+
+function stderrLine(text: string): string {
+  return JSON.stringify({ stream: 'stderr', text });
+}
+
+describe('dashboard detail pane', () => {
+  it('opens with why a task is blocked: the stage, the loops and the findings', async () => {
+    const h = await started([blockedAtStructure('T-001')], (harness) => harness.writeTaskFile('T-001', 'structure.md', STRUCTURE_MD));
+
+    expect(h.frame()).toContain('Blocked at structure after 3 loops');
+    expect(h.frame()).toContain('Findings in structure.md');
+    expect(h.frame()).toContain('1. high, src/a.ts: split the module');
+    expect(h.frame()).toContain('2. low, src/b.ts: rename it');
+  });
+
+  it('lists the conflicting files of a failed pr rebase', async () => {
+    const view = taskView('T-001', { status: 'blocked', stage: 'pr', runs: [PR_RUN], note: 'pr failed' });
+    const h = await started([view], (harness) =>
+      harness.writeRawRunLog('T-001', PR_RUN, [
+        stderrLine('rebase conflict: factory/T-001 does not rebase cleanly onto origin/main; conflicting files:'),
+        stderrLine('src/a.ts'),
+        stderrLine('src/b.ts'),
+      ]),
+    );
+
+    expect(h.frame()).toContain('Conflicting files');
+    expect(h.frame()).toMatch(/ {2}src\/a\.ts/);
+    expect(h.frame()).toMatch(/ {2}src\/b\.ts/);
+  });
+
+  it('shows the gate summary and its questions with their options', async () => {
+    const view = taskView('T-001', { status: 'awaiting_gate', stage: 'plan' });
+    const h = await started([view], (harness) => harness.writeTaskFile('T-001', 'gate.json', GateFixture.validGateFile('plan')));
+
+    expect(h.frame()).toContain('Pick the session store and the export formats.');
+    expect(h.frame()).toContain(STORE_QUESTION);
+    expect(h.frame()).toContain('Redis (Recommended) / Postgres');
+  });
+
+  it('links a merged PR with an OSC 8 hyperlink', async () => {
+    const run = commandRun('r3', { stage: 'pr', startedAt: '2026-01-01T11:00:00.000Z', exitCode: 0 });
+    const h = await started([taskView('T-001', { status: 'done', stage: 'pr', runs: [run] })], (harness) =>
+      harness.writeRawRunLog('T-001', run, [JSON.stringify({ stream: 'stdout', text: `Merged pull request ${PR_URL}` })]),
+    );
+    await h.press('A');
+
+    expect(h.frame()).toContain('#6 merged');
+    expect(h.rawFrame()).toContain(`\u001B]8;;${PR_URL}`);
+  });
+
+  it('shows the status line with time in stage from the injected clock', async () => {
+    const view = taskView('T-001', { status: 'running', stage: 'structure', runs: [STRUCTURE_RUN] });
+    const h = await started([view]);
+
+    expect(h.frame()).toContain('structure  -  running  10m00s in stage');
+    expect(h.frame()).not.toContain('Blocked');
+  });
+
+  it('shows the change size, committed apart from uncommitted', async () => {
+    const h = await started([taskView('T-001', { status: 'running', stage: 'structure' })], (harness) => {
+      harness.app.changes = {
+        committed: [{ path: 'a.ts', insertions: 10, deletions: 2 }],
+        uncommitted: [{ path: 'b.ts', insertions: 1, deletions: 0 }],
+      };
+    });
+
+    expect(h.frame()).toContain('1 file +10 -2 (* 1 file +1 -0 uncommitted)');
+  });
+
+  it('toggles branch, worktree, session and resume with i', async () => {
+    const h = await started([taskView('T-001', { status: 'running', stage: 'structure' })]);
+    const internals = /^.*│(branch|worktree|session|resume) /m;
+
+    expect(h.frame()).not.toMatch(internals);
+    await h.press('i');
+    expect(h.frame()).toContain('branch    factory/T-001');
+    expect(h.frame()).toContain('worktree  .factory/worktrees/T-001');
+    await h.press('i');
+    expect(h.frame()).not.toContain('branch    factory/T-001');
+  });
+
+  it('reads the change size once across re-renders and again on u', async () => {
+    const h = await started([taskView('T-001', { status: 'running', stage: 'structure' })]);
+
+    await h.press('i', 'i');
+    expect(h.app.worktreeChanges).toHaveBeenCalledTimes(1);
+    await h.press('u');
+    expect(h.app.worktreeChanges).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('dashboard prompt', () => {
+  const running = taskView('T-001', { status: 'running', stage: 'structure' });
+
+  it('focuses when the selection moves onto a blocked task; esc returns keys to the list', async () => {
+    const h = await started([running, blockedAtStructure('T-002')]);
+
+    expect(h.frame()).toContain('m say');
+    await h.press('j', 'k');
+    expect(h.frame()).toContain('esc leave prompt');
+    await h.press(KEYS.esc);
+    expect(h.frame()).toContain('m say');
+    await h.press('j');
+    expect(h.frame()).toContain('> m: message the running agent');
+    expect(h.frame()).toContain('m say');
+  });
+
+  it('says the text, then resumes a blocked task on enter', async () => {
+    const h = await started([running, blockedAtStructure('T-002')]);
+
+    await h.press('j', 'k');
+    await h.type('keep the module whole');
+    await h.press(KEYS.enter);
+
+    expect(h.app.say).toHaveBeenCalledWith('T-002', 'keep the module whole');
+    expect(h.app.resume).toHaveBeenCalledWith('T-002');
+    expect(h.app.say.mock.invocationCallOrder[0]).toBeLessThan(h.app.resume.mock.invocationCallOrder[0] ?? 0);
+    expect(h.frame()).toContain('Sent to T-002 and resumed it.');
+  });
+
+  it('replies to a gate after m', async () => {
+    const h = await started([taskView('T-001', { status: 'awaiting_gate', stage: 'plan' })]);
+
+    await h.press('m');
+    await h.type('pick redis');
+    await h.press(KEYS.enter);
+
+    expect(h.app.reply).toHaveBeenCalledWith('T-001', 'pick redis');
+    expect(h.app.say).not.toHaveBeenCalled();
+  });
+
+  it('says to a running task after m without resuming it', async () => {
+    const h = await started([running]);
+
+    await h.press('m');
+    await h.type('smaller steps');
+    await h.press(KEYS.enter);
+
+    expect(h.app.say).toHaveBeenCalledWith('T-001', 'smaller steps');
+    expect(h.app.resume).not.toHaveBeenCalled();
+  });
+
+  it('keeps letters as text while focused, so list keys do nothing', async () => {
+    const h = await started([running]);
+
+    await h.press('m');
+    await h.type('quit');
+
+    expect(h.frame()).toContain('> quit');
+    expect(h.frame()).toContain('esc leave prompt');
+  });
+});
+
+describe('dashboard prompt with stderr evidence', () => {
+  it('shows the last stderr lines of a failed command run', async () => {
+    const view = taskView('T-001', { status: 'failed', stage: 'pr', runs: [PR_RUN], note: 'pr exited 1' });
+    const lines = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => stderrLine(`stderr ${n}`));
+    const h = await started([view], (harness) => harness.writeRawRunLog('T-001', PR_RUN, [JSON.stringify({ stream: 'stdout', text: 'out' }), ...lines]));
+
+    expect(h.frame()).toContain('Last stderr');
+    expect(h.frame()).toContain('stderr 8');
+    expect(h.frame()).toContain('stderr 4');
+    expect(h.frame()).not.toContain('stderr 3');
+  });
+});

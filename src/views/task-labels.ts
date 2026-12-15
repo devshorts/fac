@@ -4,6 +4,7 @@ import type { ResumeTarget } from '../engine/resume-target.js';
 import type { TaskView } from '../engine/task-view.js';
 import { latestAgentSession } from '../tasks/agent-session.js';
 import type { Hold, SizeSource, TaskState } from '../tasks/task-state.js';
+import { formatDuration } from './duration-label.js';
 
 export function statusLabel(view: TaskView): string {
   return view.stale ? `${view.task.status} (stale)` : view.task.status;
@@ -27,6 +28,19 @@ const SIZE_SOURCE_WORDS: Readonly<Record<SizeSource, string>> = {
 export function sizeDetailLabel(view: TaskView): string {
   const { size } = view.task;
   return size === undefined ? '-' : `${size.value} (${SIZE_SOURCE_WORDS[size.source]})`;
+}
+
+/** startedAt of the earliest run in the trailing streak of runs whose stage is task.stage; undefined when none. */
+export function stageStartedAt(task: Pick<TaskState, 'stage' | 'runs'>): string | undefined {
+  const lastOther = task.runs.findLastIndex((run) => run.stage !== task.stage);
+  return task.runs[lastOther + 1]?.startedAt;
+}
+
+/** `<stage>  <size>  <status>  <duration> in stage`; the duration is '-' before the stage has a run. */
+export function compactStatusLine(view: TaskView, now: Date): string {
+  const started = stageStartedAt(view.task);
+  const inStage = started === undefined ? '-' : formatDuration(now.getTime() - Date.parse(started));
+  return [view.task.stage, sizeLabel(view), statusLabel(view), `${inStage} in stage`].join('  ');
 }
 
 /** "<session name> (<session id>)" of the latest agent session; undefined before one exists. */

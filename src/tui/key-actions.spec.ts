@@ -44,6 +44,10 @@ class RecordingControls implements TuiControls {
   closedStagePickers = 0;
   readonly splitNudges: (-1 | 1)[] = [];
   splitResets = 0;
+  promptFocuses = 0;
+  promptLeaves = 0;
+  internalsToggles = 0;
+  changeRefreshes = 0;
 
   notify(text: string): void {
     this.notices.push(text);
@@ -98,6 +102,18 @@ class RecordingControls implements TuiControls {
   resetSplit(): void {
     this.splitResets += 1;
   }
+  focusPrompt(): void {
+    this.promptFocuses += 1;
+  }
+  leavePrompt(): void {
+    this.promptLeaves += 1;
+  }
+  toggleInternals(): void {
+    this.internalsToggles += 1;
+  }
+  refreshChanges(): void {
+    this.changeRefreshes += 1;
+  }
 }
 
 interface Pressed {
@@ -141,6 +157,41 @@ function taskWithStatus(h: DriverHarness, status: TaskStatus): string {
 function inboxTypes(h: DriverHarness, taskId: string): string[] {
   return h.store.readInbox(taskId, 0).events.map((event) => event.type);
 }
+
+describe('dashboard pane keys', () => {
+  it.each<TaskStatus>(['blocked', 'failed', 'awaiting_gate', 'running'])('m focuses the prompt of a %s task', async (status) => {
+    const h = harness();
+    const taskId = taskWithStatus(h, status);
+
+    const { controls } = await press(h, { taskId, action: 'focus-prompt' });
+
+    expect(controls.promptFocuses).toBe(1);
+    expect(controls.notices).toEqual([]);
+  });
+
+  it('m says why there is nothing to message on a paused task', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+
+    const { controls } = await press(h, { taskId, action: 'focus-prompt' });
+
+    expect(controls.promptFocuses).toBe(0);
+    expect(controls.notices).toEqual([`${taskId} is paused; m messages a blocked, failed, gated or running task.`]);
+  });
+
+  it('esc leaves the prompt, i toggles internals and u refreshes the change size', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'running');
+
+    const left = await press(h, { taskId, action: 'leave-prompt' });
+    const toggled = await press(h, { taskId, action: 'toggle-internals' });
+    const refreshed = await press(h, { taskId, action: 'refresh-changes' });
+
+    expect(left.controls.promptLeaves).toBe(1);
+    expect(toggled.controls.internalsToggles).toBe(1);
+    expect(refreshed.controls.changeRefreshes).toBe(1);
+  });
+});
 
 describe('p key', () => {
   it.each<TaskStatus>(['paused', 'blocked', 'failed'])('resumes a %s task', async (status) => {

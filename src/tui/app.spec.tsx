@@ -37,15 +37,11 @@ function listOrder(frame: string): string[] {
   return [...frame.matchAll(/^│ [ !\d]{3}(T-\d{3}) /gm)].map((match) => match[1] ?? '');
 }
 
-function selectedTask(frame: string): string | undefined {
-  return /(T-\d{3}) {2}Task T-\d{3}/.exec(frame)?.[1];
-}
-
 /** Presses down until `taskId` is selected, waiting for each step so a fast key never reads a stale selection. */
 async function selectDown(h: TuiHarness, ...path: string[]): Promise<void> {
   for (const taskId of path) {
     await h.press(KEYS.down);
-    await h.waitFor((frame) => selectedTask(frame) === taskId);
+    await h.waitFor(() => h.selectedTaskId() === taskId);
   }
 }
 
@@ -71,7 +67,7 @@ describe('TUI App task list', () => {
     expect(frame).not.toContain('T-002');
   });
 
-  it("shows each task's size in the list and the selected task's size in the detail pane", async () => {
+  it("shows each task's size in the list and the selected task's size in the detail pane status line", async () => {
     const h = await started([
       taskView('T-001', { status: 'running', size: { value: 'small', source: 'given' } }),
       taskView('T-002', { status: 'running' }),
@@ -80,7 +76,7 @@ describe('TUI App task list', () => {
 
     expect(lines.find((line) => line.includes('T-001') && line.includes('Task T-001'))).toMatch(/T-001\s+small\s+running/);
     expect(lines.find((line) => line.includes('T-002') && line.includes('Task T-002'))).toMatch(/T-002\s+-\s+running/);
-    expect(h.frame()).toMatch(/size\s+small \(set by --size\)/);
+    expect(h.frame()).toContain('plan  small  running');
   });
 
   it('shows the task note in the detail pane', async () => {
@@ -122,7 +118,7 @@ describe('TUI App task list', () => {
     await reorder(h, key, ['T-001', 'T-003', 'T-002', 'T-004']);
 
     expect(h.app.moveQueued).toHaveBeenCalledWith('T-002', { kind: 'down' });
-    expect(selectedTask(h.frame())).toBe('T-002');
+    expect(h.selectedTaskId()).toBe('T-002');
     expect(h.frame()).toContain('Moved T-002 to 2 of 3.');
   });
 
@@ -138,7 +134,7 @@ describe('TUI App task list', () => {
     await reorder(h, key, ['T-001', 'T-003', 'T-002', 'T-004']);
 
     expect(h.app.moveQueued).toHaveBeenCalledWith('T-003', { kind: 'up' });
-    expect(selectedTask(h.frame())).toBe('T-003');
+    expect(h.selectedTaskId()).toBe('T-003');
   });
 
   it.each([
@@ -151,7 +147,7 @@ describe('TUI App task list', () => {
     await reorder(h, key, order);
 
     expect(h.app.moveQueued).toHaveBeenCalledWith('T-004', { kind });
-    expect(selectedTask(h.frame())).toBe('T-004');
+    expect(h.selectedTaskId()).toBe('T-004');
   });
 
   it.each([
@@ -171,7 +167,7 @@ describe('TUI App task list', () => {
 
     await reorder(h, 'J', ['T-003', 'T-002', 'T-004']);
 
-    expect(selectedTask(h.frame())).toBe('T-002');
+    expect(h.selectedTaskId()).toBe('T-002');
   });
 
   it('says when the task is already first or last', async () => {
@@ -195,7 +191,7 @@ describe('TUI App task list', () => {
 
     expect(h.app.moveQueued).not.toHaveBeenCalled();
     expect(listOrder(h.frame())).toEqual(['T-001', 'T-002', 'T-003', 'T-004']);
-    expect(selectedTask(h.frame())).toBe('T-001');
+    expect(h.selectedTaskId()).toBe('T-001');
   });
 
   it('names the tasks the queue started at launch', async () => {
@@ -255,7 +251,7 @@ describe('TUI App task list', () => {
   it('shows the short list footer', async () => {
     const h = await started([taskView('T-001', { status: 'running' })]);
 
-    expect(h.frame()).toContain('up/down move  enter open  J/K reorder  a approve  t talk  b back to stage  g graph  ? help');
+    expect(h.frame()).toContain('up/down move  enter open  J/K reorder  m say  a approve  t talk  b back to stage  g graph  ? help');
     expect(h.frame()).not.toContain('A all');
   });
 

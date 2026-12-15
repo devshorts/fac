@@ -9,6 +9,7 @@ import {
   TASK_FILE_ORDER,
   linesOfTaskFile,
   listTaskFiles,
+  readTaskFile,
   readTaskFileLines,
   readTaskFiles,
 } from './task-files.js';
@@ -60,5 +61,12 @@ describe('task files', () => {
 
   it('reads a missing file as no lines', () => {
     expect(readTaskFileLines(dir, 'missing.md')).toEqual([]);
+  });
+
+  it('reads a file whole, or undefined when it is missing', () => {
+    fs.writeFileSync(path.join(dir, 'gate.json'), '{"a":1}\n');
+
+    expect(readTaskFile(dir, 'gate.json')).toBe('{"a":1}\n');
+    expect(readTaskFile(dir, 'missing.json')).toBeUndefined();
   });
 });

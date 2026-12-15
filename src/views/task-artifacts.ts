@@ -1,5 +1,6 @@
 import type { TaskView } from '../engine/task-view.js';
 import type { ChatEntry } from './chat-model.js';
+import { findPullRequest, type PullRequestRef } from './pull-request-ref.js';
 import { scanUrls } from './url-scan.js';
 
 export interface Artifact {
@@ -71,4 +72,19 @@ export function taskTextSources(files: readonly TaskFileLines[], chat: readonly 
 /** The recorded canvas link, then artifacts in the task files, then in the agents' replies; first mention wins. */
 export function findTaskArtifacts({ artifactUrl, files, chat }: TaskArtifactSources): Artifact[] {
   return dedupeArtifacts([...recordedArtifacts(artifactUrl), ...findArtifacts(taskTextSources(files, chat))]);
+}
+
+/** A task's pull request and its links. */
+export interface TaskArtifacts {
+  readonly pullRequest: PullRequestRef | undefined;
+  /** The PR url first when found, then findTaskArtifacts. */
+  readonly links: readonly Artifact[];
+}
+
+/** findTaskArtifacts plus the PR, read from the task texts and the run log links (RunLogLinkScanner.read). */
+export function findTaskLinks(request: TaskArtifactSources & { runLogLinks: readonly string[] }): TaskArtifacts {
+  const texts = taskTextSources(request.files, request.chat).map((source) => source.text);
+  const pullRequest = findPullRequest([...texts, ...request.runLogLinks]);
+  const prLink: Artifact[] = pullRequest === undefined ? [] : [{ label: 'pull request', url: pullRequest.url }];
+  return { pullRequest, links: [...prLink, ...findTaskArtifacts(request)] };
 }

@@ -5,9 +5,9 @@ import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import { CapturingCliContext } from '../testing/capturing-cli-context.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
+import { formatDuration } from '../views/duration-label.js';
 import type { FactoryStats, TaskStats } from '../views/task-stats.js';
 import { buildProgram } from './program.js';
-import { formatDuration } from './stats-command.js';
 
 const CREATED = '2026-02-01T10:00:00.000Z';
 const MINUTE = 60_000;
@@ -185,23 +185,5 @@ describe('fac stats', () => {
     const { output } = await run(h, ['stats']);
 
     expect(output).toContain('Tasks: 1 (0 merged)\nMedian time to merge: -');
-  });
-});
-
-describe('formatDuration', () => {
-  it.each([
-    [0, '0s'],
-    [499, '0s'],
-    [500, '1s'],
-    [42_000, '42s'],
-    [59_500, '1m00s'],
-    [252_000, '4m12s'],
-    [245_000, '4m05s'],
-    [3_599_500, '1h00m'],
-    [3_661_000, '1h01m'],
-    [3_900_000, '1h05m'],
-    [-5, '0s'],
-  ])('%d ms -> %s', (ms, expected) => {
-    expect(formatDuration(ms)).toBe(expected);
   });
 });

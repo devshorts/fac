@@ -44,4 +44,22 @@ export interface GitService {
    * when git cannot diff them, e.g. a missing right side.
    */
   diffNoIndex(request: DiffNoIndexRequest): string;
+  /** Committed and uncommitted changes of the checkout at cwd against `base` (a ref). Leaves the real index alone. */
+  worktreeChanges(cwd: string, base: string): WorktreeChanges;
+}
+
+/** One file of a numstat diff. Binary files count 0 insertions and 0 deletions. */
+export interface FileChange {
+  /** Relative to the worktree root. */
+  readonly path: string;
+  readonly insertions: number;
+  readonly deletions: number;
+}
+
+/** A task branch's changes, split by whether they are committed yet. */
+export interface WorktreeChanges {
+  /** Files changed between the merge base of `base` and HEAD, and HEAD. */
+  readonly committed: readonly FileChange[];
+  /** Files changed between HEAD and the working tree, untracked files included (ignored files excluded). */
+  readonly uncommitted: readonly FileChange[];
 }

@@ -8,8 +8,8 @@ import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
 import { buildChat, foldChat, thinkingPersona, type ChatBlock, type ChatEntry, type RunChat } from '../../views/chat-model.js';
-import { findPullRequest, type PullRequestRef } from '../../views/pull-request-ref.js';
-import { findTaskArtifacts, taskTextSources, type Artifact, type TaskFileLines } from '../../views/task-artifacts.js';
+import type { PullRequestRef } from '../../views/pull-request-ref.js';
+import { findTaskLinks, type Artifact, type TaskFileLines } from '../../views/task-artifacts.js';
 import { buildDecisions } from '../../views/task-decisions.js';
 import { DECISIONS_FILE, linesOfTaskFile } from '../../views/task-files.js';
 import { sessionLabel, sizeDetailLabel, stagePersona } from '../../views/task-labels.js';
@@ -96,16 +96,17 @@ export function buildArtifactsSummary(request: {
   chat: readonly ChatEntry[];
   runLogLinks: readonly string[];
 }): ArtifactsSummary {
-  const texts = taskTextSources(request.files, request.chat).map((source) => source.text);
-  const pullRequest = findPullRequest([...texts, ...request.runLogLinks]);
-  const others = findTaskArtifacts({ artifactUrl: request.canvasUrl, files: request.files, chat: request.chat });
-  const prLink: Artifact[] = pullRequest === undefined ? [] : [{ label: 'pull request', url: pullRequest.url }];
+  const found = findTaskLinks({
+    artifactUrl: request.canvasUrl,
+    files: request.files,
+    chat: request.chat,
+    runLogLinks: request.runLogLinks,
+  });
   return {
-    pullRequest,
+    ...found,
     branch: request.branch,
     facts: request.facts,
     designFiles: designFileArtifacts(request.taskDir, request.files),
-    links: [...prLink, ...others],
   };
 }
 

@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { FactoryError } from '../engine/errors.js';
@@ -6,9 +8,13 @@ import type {
   AddWorktreeRequest,
   DeleteBranchRequest,
   DiffNoIndexRequest,
+  FileChange,
   GitService,
   RemoveWorktreeRequest,
+  WorktreeChanges,
 } from './git-service.js';
+
+const NUMSTAT = ['diff', '--numstat', '-z', '--no-renames'];
 
 export class GitError extends FactoryError {
   constructor(
@@ -64,13 +70,53 @@ export class CliGitService implements GitService {
     }
   }
 
-  private git(cwd: string, args: string[]): string {
+  worktreeChanges(cwd: string, base: string): WorktreeChanges {
+    return {
+      committed: parseNumStat(this.run(cwd, [...NUMSTAT, `${base}...HEAD`])),
+      uncommitted: this.uncommittedChanges(cwd),
+    };
+  }
+
+  /**
+   * A throwaway index holds HEAD plus intent-to-add entries for untracked files, so `git diff HEAD` sees new
+   * files without touching the checkout's real index.
+   */
+  private uncommittedChanges(cwd: string): FileChange[] {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-index-'));
+    const env = { ...process.env, GIT_INDEX_FILE: path.join(dir, 'index') };
     try {
-      return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+      this.run(cwd, ['read-tree', 'HEAD'], env);
+      this.run(cwd, ['add', '--all', '--intent-to-add'], env);
+      return parseNumStat(this.run(cwd, [...NUMSTAT, 'HEAD'], env));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  private git(cwd: string, args: string[]): string {
+    return this.run(cwd, args).trim();
+  }
+
+  private run(cwd: string, args: string[], env?: NodeJS.ProcessEnv): string {
+    try {
+      return execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (error) {
       throw new GitError(args, stderrOf(error));
     }
   }
+}
+
+/** `git diff --numstat -z --no-renames` output: `<added>\t<deleted>\t<path>\0` per file; binary files show `-`. */
+export function parseNumStat(output: string): FileChange[] {
+  return output.split('\0').flatMap((record): FileChange[] => {
+    const [added, deleted, ...rest] = record.split('\t');
+    if (added === undefined || deleted === undefined || rest.length === 0) return [];
+    return [{ path: rest.join('\t'), insertions: lineCount(added), deletions: lineCount(deleted) }];
+  });
+}
+
+function lineCount(field: string): number {
+  return field === '-' ? 0 : Number(field);
 }
 
 function stderrOf(error: unknown): string {

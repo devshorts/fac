@@ -89,11 +89,28 @@ export function formatAgyLogLine(raw: string): string | undefined {
   return undefined;
 }
 
+interface CommandLogRecord {
+  readonly stream: string | undefined;
+  readonly text: string;
+}
+
+function parseCommandLogLine(raw: string): CommandLogRecord | undefined {
+  const record = parseJsonObject(raw);
+  if (record === undefined) return undefined;
+  return { stream: stringField(record, 'stream'), text: stringField(record, 'text') ?? '' };
+}
+
 /** Shell output lines logged as {"stream":"stdout"|"stderr","text":"..."}. */
 export function formatCommandLogLine(raw: string): string | undefined {
-  const record = parseJsonObject(raw);
+  const record = parseCommandLogLine(raw);
   if (record === undefined) return nonEmpty(shortText(raw));
-  const text = shortText(stringField(record, 'text') ?? '');
+  const text = shortText(record.text);
   if (text.length === 0) return undefined;
-  return stringField(record, 'stream') === 'stderr' ? `stderr: ${text}` : text;
+  return record.stream === 'stderr' ? `stderr: ${text}` : text;
+}
+
+/** The full text of a stderr command log line; undefined for stdout and unparsable lines. */
+export function commandLogStderr(raw: string): string | undefined {
+  const record = parseCommandLogLine(raw);
+  return record?.stream === 'stderr' ? record.text : undefined;
 }

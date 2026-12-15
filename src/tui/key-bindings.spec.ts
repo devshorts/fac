@@ -145,6 +145,24 @@ describe('resolveKeyAction', () => {
     expect(resolveKeyAction('', inkKey({ escape: true }), 'help')).toBe('help-close');
   });
 
+  it('focuses the prompt with m, toggles internals with i and refreshes changes with u in the list only', () => {
+    expect(resolveKeyAction('m', inkKey(), 'list')).toBe('focus-prompt');
+    expect(resolveKeyAction('i', inkKey(), 'list')).toBe('toggle-internals');
+    expect(resolveKeyAction('u', inkKey(), 'list')).toBe('refresh-changes');
+    expect(resolveKeyAction('m', inkKey(), 'tabs')).toBeUndefined();
+    expect(resolveKeyAction('i', inkKey(), 'tabs')).toBeUndefined();
+  });
+
+  it('sends with enter, leaves with esc and moves with arrows in the prompt, where letters stay text', () => {
+    expect(resolveKeyAction('\r', inkKey({ return: true }), 'prompt')).toBe('send-prompt');
+    expect(resolveKeyAction('', inkKey({ escape: true }), 'prompt')).toBe('leave-prompt');
+    expect(resolveKeyAction('', inkKey({ upArrow: true }), 'prompt')).toBe('up');
+    expect(resolveKeyAction('', inkKey({ downArrow: true }), 'prompt')).toBe('down');
+    ['m', 'i', 'u', 'k', 'j', 'a', 'q', 't', '?'].forEach((letter) => {
+      expect(resolveKeyAction(letter, inkKey(), 'prompt')).toBeUndefined();
+    });
+  });
+
   it('toggles mouse mode with M wherever task keys work', () => {
     expect(resolveKeyAction('M', inkKey({ shift: true }), 'list')).toBe('toggle-mouse');
     expect(resolveKeyAction('M', inkKey({ shift: true }), 'overview')).toBe('toggle-mouse');
@@ -153,6 +171,7 @@ describe('resolveKeyAction', () => {
 
 const SCOPES: readonly KeyScope[] = [
   'list',
+  'prompt',
   'tabs',
   'overview',
   'text',
@@ -173,7 +192,7 @@ const SAMPLE_KEYS: readonly { readonly input: string; readonly key: Key }[] = [
   { input: '', key: inkKey({ return: true }) },
   { input: '', key: inkKey({ escape: true }) },
   { input: '', key: inkKey({ tab: true }) },
-  ...['h', 'j', 'k', 'l', 'a', 'q', 'c', 'o', 'g'].map((input) => ({ input, key: inkKey() })),
+  ...['h', 'j', 'k', 'l', 'a', 'q', 'c', 'o', 'g', 'm', 'i', 'u'].map((input) => ({ input, key: inkKey() })),
   ...['M', 'L', 'A', 'R'].map((input) => ({ input, key: inkKey({ shift: true }) })),
 ];
 
@@ -204,7 +223,8 @@ describe('KEY_BINDINGS', () => {
 
 describe('footerEntries', () => {
   it.each([
-    { scope: 'list', expected: 'up/down move  enter open  J/K reorder  a approve  t talk  b back to stage  g graph  ? help  </>/= resize' },
+    { scope: 'list', expected: 'up/down move  enter open  J/K reorder  m say  a approve  t talk  b back to stage  g graph  ? help  </>/= resize' },
+    { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'tabs', expected: 'left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help' },
     { scope: 'overview', expected: 'up/down select link  esc back to tabs  c copy  o open' },
     { scope: 'text', expected: 'up/down scroll  esc back to tabs' },

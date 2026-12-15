@@ -1,4 +1,5 @@
 import type { RunUsage } from '../tasks/task-state.js';
+import { formatDuration } from '../views/duration-label.js';
 import { factoryStats, taskStats, type FactoryStats, type StageTotals, type TaskStats } from '../views/task-stats.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
@@ -69,23 +70,6 @@ export function formatFactoryStats(stats: FactoryStats): string {
   ].join('\n');
 }
 
-/**
- * Rounds to whole seconds first. Under a minute: "42s"; under an hour: "4m05s"; otherwise "1h05m" (seconds dropped,
- * not rounded into minutes).
- */
-export function formatDuration(ms: number): string {
-  const totalSeconds = Math.round(Math.max(0, ms) / 1000);
-  if (totalSeconds < 60) {
-    return `${totalSeconds}s`;
-  }
-  const seconds = totalSeconds % 60;
-  const totalMinutes = Math.floor(totalSeconds / 60);
-  if (totalSeconds < 3600) {
-    return `${totalMinutes}m${pad2(seconds)}s`;
-  }
-  return `${Math.floor(totalMinutes / 60)}h${pad2(totalMinutes % 60)}m`;
-}
-
 function totalsCells(totals: StageTotals): string[] {
   return [formatDuration(totals.wallMs), ...usageCells(totals.usage), String(totals.runs), String(totals.loops)];
 }
@@ -112,6 +96,3 @@ function formatShare(share: number): string {
   return `${(share * 100).toFixed(1)}%`;
 }
 
-function pad2(value: number): string {
-  return String(value).padStart(2, '0');
-}

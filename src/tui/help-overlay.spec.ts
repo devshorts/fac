@@ -24,4 +24,14 @@ describe('helpLines', () => {
     expect(text.some((line) => line.startsWith('>') && line.includes('Widen the task list'))).toBe(true);
     expect(text.some((line) => line.startsWith('=') && line.includes('default split'))).toBe(true);
   });
+
+  it('lists the dashboard pane keys and the prompt section', () => {
+    const text = helpLines(100).map(lineText).join('\n');
+
+    expect(text).toMatch(/^m +Type a message to the selected task in the detail pane$/m);
+    expect(text).toMatch(/^i +Show or hide branch, worktree, session and resume in the pane$/m);
+    expect(text).toMatch(/^u +Count the changed files and lines of the selected task again$/m);
+    expect(text).toContain('In the task list: prompt');
+    expect(text).toMatch(/^esc +Leave the prompt; the draft stays$/m);
+  });
 });

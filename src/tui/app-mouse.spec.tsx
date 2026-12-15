@@ -191,17 +191,17 @@ describe('dashboard', () => {
   it('a click selects a task row and the wheel moves the selection', async () => {
     const h = harness([taskView('T-001', { status: 'paused' }), taskView('T-002', { status: 'paused' })]);
     await h.start();
-    expect(h.frame()).toContain('T-001  Task T-001');
+    expect(h.selectedTaskId()).toBe('T-001');
 
     const second = cellOf(h, 'T-002  -       paused');
     await h.click(second);
 
-    expect(h.frame()).toContain('T-002  Task T-002');
+    expect(h.selectedTaskId()).toBe('T-002');
     expect(h.styledFrame().styleAt(second.y, second.x).bg).toBe(PALETTE.cyan);
 
     await h.wheel('up', second);
 
-    expect(h.frame()).toContain('T-001  Task T-001');
+    expect(h.selectedTaskId()).toBe('T-001');
   });
 });
 
@@ -240,15 +240,18 @@ describe('mouse mode', () => {
   });
 });
 
+/** The list section heading, not the prompt section's "In the task list: prompt". */
+const LIST_HEADING = /In the task list +│/;
+
 describe('help overlay', () => {
   it('scrolls with the wheel and closes on a click', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     await h.start();
     await h.press('?');
-    expect(h.frame()).toContain('In the task list');
+    expect(h.frame()).toMatch(LIST_HEADING);
 
     await h.wheel('down', { x: 4, y: 4 });
-    expect(h.frame()).not.toContain('In the task list');
+    expect(h.frame()).not.toMatch(LIST_HEADING);
 
     await h.click({ x: 4, y: 4 });
     expect(h.frame()).not.toContain('Task view: tab bar');

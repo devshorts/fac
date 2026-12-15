@@ -60,4 +60,5 @@ prompt: |
 
   Every run, including a revision, rewrites onboarding.md, proposal.json and gate.json. When this run
   carries a human reply or answers, revise the drafts and set proposal.json to the values the human
-  picked, and make those the recommended options in gate.json.
+  picked, and make those the recommended options in gate.json. Delete every draft you no longer
+  propose: fac applies every file left in drafts/.

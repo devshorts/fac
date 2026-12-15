@@ -1,9 +1,9 @@
 import type { ChangedFile, ChangedHunk, ChangeSource } from '../../../git/change-set.js';
 import { commitStateLabel } from '../../../views/changed-files.js';
 import { filesDiffWidth, type FilesLayout, type FilesTabRows } from '../../screen-layout.js';
-import { EMPTY_LINE, plainLine, span, type Span, type StyledLine } from '../../text/styled-text.js';
+import { plainLine, span, type Span, type StyledLine } from '../../text/styled-text.js';
 import { terminalText } from '../../text/terminal-text.js';
-import { clipSpans, ELLIPSIS, wrapSpans } from '../../text/word-wrap.js';
+import { clipSpans, cutLines, wrapSpans } from '../../text/word-wrap.js';
 import type { ViewState } from '../task-view-state.js';
 import type { ChangesRead } from './changes-read.js';
 import { diffLines } from './diff-lines.js';
@@ -113,11 +113,7 @@ export function diffPane(
 /** The rows of a message: an error wrapped and cut at MAX_STATUS_ROWS, anything else on one row. */
 function messageLines({ spans, error }: FileChatStatus, width: number): StyledLine[] {
   if (!error) return [{ spans: clipSpans(spans, width) }];
-  const rows = wrapSpans(spans, { width, indent: 0 });
-  if (rows.length <= MAX_STATUS_ROWS) return rows;
-  const last = rows[MAX_STATUS_ROWS - 1] ?? EMPTY_LINE;
-  const cut = [...clipSpans(last.spans, width - ELLIPSIS.length), span(ELLIPSIS, 'red')];
-  return [...rows.slice(0, MAX_STATUS_ROWS - 1), { spans: cut }];
+  return cutLines(wrapSpans(spans, { width, indent: 0 }), { rows: MAX_STATUS_ROWS, width });
 }
 
 /** Rows the status takes under the diff. */

@@ -11,9 +11,18 @@ import { sessionResumeCommandLine } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
 import type { Clipboard } from './clipboard.js';
 import { promptRoute } from './dashboard/prompt-route.js';
-import { draftTemplate, parseDraft, parseNewTaskDraft } from './editor-draft.js';
+import { draftTemplate, parseDraft } from './editor-draft.js';
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
 import type { InputOnlyAction, KeyAction } from './key-bindings.js';
+import {
+  isTextStep,
+  moveChoice,
+  newTaskConfirmation,
+  pickChoice,
+  stepAfterEditor,
+  type ChoiceStep,
+  type NewTaskStep,
+} from './new-task-form.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
 export type LinePurpose = 'reply' | 'talk';
@@ -79,6 +88,10 @@ export interface TuiControls {
   toggleInternals(): void;
   /** Re-reads the selected task's change size. */
   refreshChanges(): void;
+  /** Opens the new-task form at its title step. */
+  openNewTask(): void;
+  setNewTaskStep(step: NewTaskStep): void;
+  closeNewTask(): void;
 }
 
 export interface KeyActionDeps {
@@ -90,6 +103,8 @@ export interface KeyActionDeps {
   readonly pendingApproval: PendingApproval | undefined;
   /** Set while the stage picker is open. */
   readonly pickedStage: PickedStage | undefined;
+  /** Set while the new-task form is open. */
+  readonly newTaskStep: NewTaskStep | undefined;
   /** The Overview's selected artifact link; set only while Overview shows one. c and o act on it. */
   readonly selectedLink: string | undefined;
   readonly launcher: EditorLauncher;
@@ -119,15 +134,51 @@ async function replyInEditor(deps: KeyActionDeps): Promise<void> {
   deps.controls.notify(`Replied to ${task.id}.`);
 }
 
-async function newTaskInEditor(deps: KeyActionDeps): Promise<void> {
-  const template = draftTemplate('First line is the title; the rest is the brief. Save empty to cancel.');
-  const draft = parseNewTaskDraft(await editText(deps.launcher, template));
-  if (draft === undefined) {
-    deps.controls.notify('New task cancelled (empty).');
-    return;
+function requireChoiceStep(deps: KeyActionDeps): ChoiceStep {
+  const step = deps.newTaskStep;
+  if (step === undefined || isTextStep(step)) {
+    throw new Error('No choice to pick.');
   }
-  const { task, started } = deps.app.newTask({ title: draft.title, brief: draft.brief, after: [] });
-  deps.controls.notify(`Created ${task.id} on ${task.branch}; ${started ? 'started' : 'queued until a slot is free'}.`);
+  return step;
+}
+
+async function editBrief(deps: KeyActionDeps, title: string): Promise<void> {
+  const template = draftTemplate(`Brief for "${title}". Save empty to pick again.`);
+  try {
+    const text = await editText(deps.launcher, template);
+    deps.controls.setNewTaskStep(stepAfterEditor(title, parseDraft(text)));
+  } catch (error) {
+    deps.controls.setNewTaskStep({ kind: 'brief-choice', title, cursor: 1, error: errorMessage(error) });
+  }
+}
+
+/** Closes the form before creating the task so a thrown error still leaves the dashboard usable. */
+async function pickNewTaskChoice(deps: KeyActionDeps): Promise<void> {
+  const pick = pickChoice(requireChoiceStep(deps));
+  switch (pick.kind) {
+    case 'step':
+      deps.controls.setNewTaskStep(pick.step);
+      return;
+    case 'edit-brief':
+      await editBrief(deps, pick.title);
+      return;
+    case 'submit': {
+      deps.controls.closeNewTask();
+      const result = deps.app.newTask(pick.input);
+      deps.controls.select(result.task.id);
+      deps.controls.notify(newTaskConfirmation(pick.input, result));
+      return;
+    }
+  }
+}
+
+function moveNewTaskChoice(deps: KeyActionDeps, delta: -1 | 1): void {
+  deps.controls.setNewTaskStep(moveChoice(requireChoiceStep(deps), delta));
+}
+
+function cancelNewTask(deps: KeyActionDeps): void {
+  deps.controls.closeNewTask();
+  deps.controls.notify('New task cancelled.');
 }
 
 async function openSession(deps: KeyActionDeps): Promise<void> {
@@ -296,10 +347,10 @@ function onSelected(deps: KeyActionDeps, apply: (taskId: string) => string): Key
   };
 }
 
-/** Every action the App dispatches; the Chat input and the dashboard prompt handle the rest themselves. */
+/** Every action the App dispatches; the text inputs handle the rest themselves. */
 export type DispatchedAction = Exclude<KeyAction, InputOnlyAction>;
 
-const INPUT_ONLY: ReadonlySet<KeyAction> = new Set<InputOnlyAction>(['send-message', 'send-prompt']);
+const INPUT_ONLY: ReadonlySet<KeyAction> = new Set<InputOnlyAction>(['send-message', 'send-prompt', 'form-submit-text']);
 
 export function isDispatchedAction(action: KeyAction): action is DispatchedAction {
   return !INPUT_ONLY.has(action);
@@ -335,7 +386,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     reply: () => controls.askLine('reply', requireSelected(deps).task.id),
     'reply-editor': () => replyInEditor(deps),
     talk: () => controls.askLine('talk', requireSelected(deps).task.id),
-    new: () => newTaskInEditor(deps),
+    new: () => controls.openNewTask(),
     open: () => openSession(deps),
     copy: () => copyResume(deps),
     file: () => openTaskFile(deps),
@@ -367,6 +418,10 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     'leave-prompt': () => controls.leavePrompt(),
     'toggle-internals': () => controls.toggleInternals(),
     'refresh-changes': () => controls.refreshChanges(),
+    'form-prev': () => moveNewTaskChoice(deps, -1),
+    'form-next': () => moveNewTaskChoice(deps, 1),
+    'form-pick': () => pickNewTaskChoice(deps),
+    'form-cancel': () => cancelNewTask(deps),
   };
 }
 

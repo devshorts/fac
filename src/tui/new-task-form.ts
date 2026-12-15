@@ -1,0 +1,155 @@
+import type { TaskSize } from '../config/schema.js';
+import type { NewTaskInput, NewTaskResult } from '../engine/engine-contracts.js';
+import { clampIndex } from './clamp.js';
+import { span, type Span, type StyledLine } from './text/styled-text.js';
+import { clipSpans } from './text/word-wrap.js';
+
+export const BRIEF_CHOICES = ['line', 'editor', 'none'] as const;
+export const SIZE_CHOICES = ['intake', 'small', 'medium', 'large'] as const;
+export const START_CHOICES = ['start', 'hold'] as const;
+
+type BriefChoice = (typeof BRIEF_CHOICES)[number];
+type SizeChoice = (typeof SIZE_CHOICES)[number];
+type StartChoice = (typeof START_CHOICES)[number];
+
+const BRIEF_LABELS: Record<BriefChoice, string> = { line: 'one line', editor: '$EDITOR', none: 'no brief' };
+const SIZE_LABELS: Record<SizeChoice, string> = { intake: 'let intake decide', small: 'small', medium: 'medium', large: 'large' };
+const START_LABELS: Record<StartChoice, string> = { start: 'start now', hold: 'queue held' };
+
+/** The form's steps in order: title, brief choice (and one-line brief), size, start. Each carries the draft so far. */
+export type NewTaskStep =
+  | { readonly kind: 'title'; readonly error?: string }
+  | { readonly kind: 'brief-choice'; readonly title: string; readonly cursor: number; readonly error?: string }
+  | { readonly kind: 'brief-line'; readonly title: string }
+  | { readonly kind: 'size'; readonly title: string; readonly brief: string; readonly cursor: number }
+  | {
+      readonly kind: 'start';
+      readonly title: string;
+      readonly brief: string;
+      readonly size: TaskSize | undefined;
+      readonly cursor: number;
+    };
+
+/** Steps the LineInput handles. */
+export type TextStep = Extract<NewTaskStep, { kind: 'title' | 'brief-line' }>;
+/** Steps that pick one option from a row. */
+export type ChoiceStep = Exclude<NewTaskStep, TextStep>;
+
+export type ChoicePick =
+  | { readonly kind: 'step'; readonly step: NewTaskStep }
+  | { readonly kind: 'edit-brief'; readonly title: string }
+  | { readonly kind: 'submit'; readonly input: NewTaskInput };
+
+export const TITLE_STEP: TextStep = { kind: 'title' };
+export const EMPTY_TITLE_ERROR = 'A title is required: type one, or press esc to cancel.';
+const EMPTY_EDITOR_BRIEF_ERROR = 'The editor brief was empty: pick again.';
+
+export function isTextStep(step: NewTaskStep): step is TextStep {
+  return step.kind === 'title' || step.kind === 'brief-line';
+}
+
+export function submitText(step: TextStep, text: string): NewTaskStep {
+  const trimmed = text.trim();
+  if (step.kind === 'brief-line') return { kind: 'size', title: step.title, brief: trimmed, cursor: 0 };
+  if (trimmed.length === 0) return { kind: 'title', error: EMPTY_TITLE_ERROR };
+  return { kind: 'brief-choice', title: trimmed, cursor: 0 };
+}
+
+function choiceCount(step: ChoiceStep): number {
+  switch (step.kind) {
+    case 'brief-choice':
+      return BRIEF_CHOICES.length;
+    case 'size':
+      return SIZE_CHOICES.length;
+    case 'start':
+      return START_CHOICES.length;
+  }
+}
+
+export function moveChoice(step: ChoiceStep, delta: -1 | 1): ChoiceStep {
+  return { ...step, cursor: clampIndex(step.cursor + delta, choiceCount(step)) };
+}
+
+function choiceAt<T>(choices: readonly T[], cursor: number): T {
+  const choice = choices[clampIndex(cursor, choices.length)];
+  if (choice === undefined) throw new Error('No choice to pick.');
+  return choice;
+}
+
+function pickBrief(step: Extract<ChoiceStep, { kind: 'brief-choice' }>): ChoicePick {
+  const choice = choiceAt(BRIEF_CHOICES, step.cursor);
+  if (choice === 'line') return { kind: 'step', step: { kind: 'brief-line', title: step.title } };
+  if (choice === 'editor') return { kind: 'edit-brief', title: step.title };
+  return { kind: 'step', step: { kind: 'size', title: step.title, brief: '', cursor: 0 } };
+}
+
+function pickSize(step: Extract<ChoiceStep, { kind: 'size' }>): ChoicePick {
+  const choice = choiceAt(SIZE_CHOICES, step.cursor);
+  const size = choice === 'intake' ? undefined : choice;
+  return { kind: 'step', step: { kind: 'start', title: step.title, brief: step.brief, size, cursor: 0 } };
+}
+
+function pickStart(step: Extract<ChoiceStep, { kind: 'start' }>): ChoicePick {
+  const held = choiceAt(START_CHOICES, step.cursor) === 'hold';
+  const input: NewTaskInput = {
+    title: step.title,
+    brief: step.brief,
+    after: [],
+    ...(step.size === undefined ? {} : { size: step.size }),
+    ...(held ? { hold: { source: 'tui' as const } } : {}),
+  };
+  return { kind: 'submit', input };
+}
+
+export function pickChoice(step: ChoiceStep): ChoicePick {
+  switch (step.kind) {
+    case 'brief-choice':
+      return pickBrief(step);
+    case 'size':
+      return pickSize(step);
+    case 'start':
+      return pickStart(step);
+  }
+}
+
+/** The step after the $EDITOR brief: back to the brief choice when the saved text was empty. */
+export function stepAfterEditor(title: string, brief: string | undefined): NewTaskStep {
+  if (brief === undefined) return { kind: 'brief-choice', title, cursor: 1, error: EMPTY_EDITOR_BRIEF_ERROR };
+  return { kind: 'size', title, brief, cursor: 0 };
+}
+
+function startOutcome(input: NewTaskInput, result: NewTaskResult): string {
+  if (result.started) return 'started';
+  if (input.hold !== undefined) return 'held: press p to start it';
+  return 'queued until a slot is free';
+}
+
+export function newTaskConfirmation(input: NewTaskInput, result: NewTaskResult): string {
+  const sized = input.size === undefined ? '' : `, size ${input.size}`;
+  return `Created ${result.task.id}${sized}; ${startOutcome(input, result)}.`;
+}
+
+function choiceRow(step: ChoiceStep): { prompt: string; labels: readonly string[] } {
+  switch (step.kind) {
+    case 'brief-choice':
+      return { prompt: `Brief for "${step.title}":`, labels: BRIEF_CHOICES.map((choice) => BRIEF_LABELS[choice]) };
+    case 'size':
+      return { prompt: 'Size:', labels: SIZE_CHOICES.map((choice) => SIZE_LABELS[choice]) };
+    case 'start':
+      return { prompt: 'Start:', labels: START_CHOICES.map((choice) => START_LABELS[choice]) };
+  }
+}
+
+function optionSpans(labels: readonly string[], cursor: number): Span[] {
+  return labels.flatMap((label, index) => [
+    span('  ', 'dim'),
+    index === cursor ? span(`[${label}]`, 'bright', { bold: true }) : span(label, 'dim'),
+  ]);
+}
+
+/** The choice row: an error in red first, the prompt in cyan, the chosen option bright and bracketed, the rest dim. */
+export function choiceLine(step: ChoiceStep, width: number): StyledLine {
+  const { prompt, labels } = choiceRow(step);
+  const error = step.kind === 'brief-choice' && step.error !== undefined ? [span(`${step.error} `, 'red')] : [];
+  return { spans: clipSpans([...error, span(prompt, 'cyan'), ...optionSpans(labels, step.cursor)], width) };
+}

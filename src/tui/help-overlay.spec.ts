@@ -34,4 +34,12 @@ describe('helpLines', () => {
     expect(text).toContain('In the task list: prompt');
     expect(text).toMatch(/^esc +Leave the prompt; the draft stays$/m);
   });
+
+  it('lists n and the new-task form keys', () => {
+    const text = helpLines(100).map(lineText);
+    const section = text.slice(text.indexOf('In the new-task form'));
+
+    expect(text.some((line) => /^n +New task: title, brief, size and start, one step at a time$/.test(line))).toBe(true);
+    expect(section.slice(1, 6).map((line) => line.split(/ {2,}/)[0])).toEqual(['enter', 'left/h', 'right/l', 'enter', 'esc']);
+  });
 });

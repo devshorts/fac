@@ -289,6 +289,15 @@ describe('applyStageResult lastFailure', () => {
     expect(after.lastFailure).toEqual({ stage: task.stage, reason: 'verdict FAIL', context: 'fix the bug' });
   });
 
+  it.each([
+    { name: 'conflict that loops back', task: { stage: 'pr' } },
+    { name: 'conflict beyond conflictLoops', task: { stage: 'pr', conflictLoops: { pr: 5 } } },
+  ])('$name records the failure', ({ task }) => {
+    const after = stageResult(EngineFixtures.task(task), CONFLICT);
+
+    expect(after.lastFailure).toEqual({ stage: 'pr', reason: CONFLICT.reason, context: CONFLICT.failureContext });
+  });
+
   it('a pass of the failed stage clears it', () => {
     const before = EngineFixtures.task({ stage: 'review', lastFailure: { stage: 'review', reason: 'r', context: 'c' } });
 
@@ -440,6 +449,14 @@ describe('applyInboxEvent resume --from', () => {
 
     expect(after).toMatchObject({ stage: 'pr', status: 'ready', loops: { build: 1, review: 1, pr: 0 } });
     expect(after.pendingFeedback).toContain('rebase conflict: shared.txt');
+  });
+
+  it('resume from build resets the conflict counters of the stages it re-enters', () => {
+    const before = blockedAtPr({ conflictLoops: { plan: 1, build: 1, pr: 6 } });
+
+    const after = inbox(before, { type: 'resume', from: 'build', at: AT }).task;
+
+    expect(after.conflictLoops).toEqual({ plan: 1, build: 0, review: 0, pr: 0 });
   });
 
   it('a failed task with no lastFailure resumes without feedback and drops stale feedback', () => {

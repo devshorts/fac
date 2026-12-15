@@ -4,8 +4,7 @@ import type { SuspendTerminal, TerminalSuspension } from 'ink';
 import { describe, expect, it } from 'vitest';
 
 import { suspendingHandoff } from './editor-launch.js';
-import { MOUSE_REPORTING_OFF, MOUSE_REPORTING_ON } from './mouse-events.js';
-import { restoreMouseOnExit, TerminalMouseMode } from './terminal-mouse-mode.js';
+import { MOUSE_REPORTING_OFF, MOUSE_REPORTING_ON, restoreMouseOnExit, TerminalMouseMode } from './terminal-mouse-mode.js';
 
 function recordingMode(): { mode: TerminalMouseMode; writes: string[] } {
   const writes: string[] = [];
@@ -103,5 +102,12 @@ describe('suspendingHandoff', () => {
       /Could not start fac-no-such-command/,
     );
     expect(mode.enabled).toBe(true);
+  });
+});
+
+describe('reporting sequences', () => {
+  it('turns on button reporting with SGR coordinates and turns both off in reverse order', () => {
+    expect(MOUSE_REPORTING_ON).toBe('\u001B[?1000h\u001B[?1006h');
+    expect(MOUSE_REPORTING_OFF).toBe('\u001B[?1006l\u001B[?1000l');
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MOUSE_REPORTING_OFF, MOUSE_REPORTING_ON, mouseEventsIn, parseMouseInput } from './mouse-events.js';
+import { mouseEventsIn, parseMouseInput } from './mouse-events.js';
 
 describe('parseMouseInput', () => {
   it.each([
@@ -39,12 +39,5 @@ describe('mouseEventsIn', () => {
 
   it('finds nothing in plain keys', () => {
     expect(mouseEventsIn('hello\r')).toEqual([]);
-  });
-});
-
-describe('reporting sequences', () => {
-  it('turns on button reporting with SGR coordinates and turns both off in reverse order', () => {
-    expect(MOUSE_REPORTING_ON).toBe('\u001B[?1000h\u001B[?1006h');
-    expect(MOUSE_REPORTING_OFF).toBe('\u001B[?1006l\u001B[?1000l');
   });
 });

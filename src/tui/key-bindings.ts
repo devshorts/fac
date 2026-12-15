@@ -539,7 +539,15 @@ const CONFIRM_ROWS: readonly KeyBinding[] = [
 ];
 
 const GRAPH_ROWS: readonly KeyBinding[] = [
-  { action: 'graph-scroll-up', scopes: GRAPH, key: 'up/k', description: 'Scroll the graph up', helpSection: 'graph', matches: up },
+  {
+    action: 'graph-scroll-up',
+    scopes: GRAPH,
+    key: 'up/k',
+    description: 'Scroll the graph up',
+    footer: { key: 'up/down', label: 'scroll' },
+    helpSection: 'graph',
+    matches: up,
+  },
   {
     action: 'graph-scroll-down',
     scopes: GRAPH,
@@ -548,7 +556,15 @@ const GRAPH_ROWS: readonly KeyBinding[] = [
     helpSection: 'graph',
     matches: down,
   },
-  { action: 'graph-close', scopes: GRAPH, key: 'esc', description: 'Close the graph', helpSection: 'graph', matches: escape },
+  {
+    action: 'graph-close',
+    scopes: GRAPH,
+    key: 'esc',
+    description: 'Close the graph',
+    footer: { key: 'esc', label: 'close' },
+    helpSection: 'graph',
+    matches: escape,
+  },
 ];
 
 const HELP_ROWS: readonly KeyBinding[] = [

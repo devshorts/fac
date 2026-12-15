@@ -8,18 +8,19 @@ import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import type { TaskState } from '../tasks/task-state.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';
+import type { Mode, Screen } from './app-mode.js';
 import { clampIndex } from './clamp.js';
 import { pbcopyClipboard, type Clipboard } from './clipboard.js';
 import { Dashboard } from './dashboard/dashboard.js';
 import { EMPTY_DETAIL, readTaskDetail } from './dashboard/task-detail-data.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
+import { GraphOverlay, graphViewportLines } from './graph-overlay.js';
 import { HelpOverlay, helpLines, KeyFooter } from './help-overlay.js';
 import {
   errorMessage,
   keyActionHandlers,
   sendLine,
   type DispatchedAction,
-  type LinePurpose,
   type PendingApproval,
   type TuiControls,
 } from './key-actions.js';
@@ -63,14 +64,6 @@ export interface TuiAppProps {
   readonly startedFromQueue?: readonly string[];
 }
 
-type Screen = { kind: 'list' } | { kind: 'view'; taskId: string };
-
-type Mode =
-  | { kind: 'browse' }
-  | { kind: 'help'; scroll: number }
-  | { kind: 'line'; purpose: LinePurpose; taskId: string }
-  | { kind: 'confirm'; pending: PendingApproval; returnTo: Screen };
-
 interface StatusLine {
   text: string;
   error: boolean;
@@ -91,6 +84,7 @@ function launchStatus(startedFromQueue: readonly string[]): string {
 function keyScopeOf(mode: Mode, frame: ViewFrame | undefined): KeyScope {
   if (mode.kind === 'confirm') return 'confirm';
   if (mode.kind === 'help') return 'help';
+  if (mode.kind === 'graph') return 'graph';
   return frame === undefined ? 'list' : viewKeyScope(frame.shown);
 }
 
@@ -134,8 +128,6 @@ export function App({
     () => graphTextLines(buildWorkflowGraph({ workflow: app.config.workflow, personas: app.config.personas })),
     [app],
   );
-  // The task list stays above the overlay: one row per task (or the empty notice), its title and its border.
-  const graphHeight = graphViewportLines({ rows: size.rows, listRows: Math.max(visible.length, 1) + 3 });
   const selected = visible.find((view) => view.task.id === selectedId) ?? visible[0];
   const viewed = screen.kind === 'view' ? views.find((view) => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
@@ -151,6 +143,7 @@ export function App({
   const dashboard = buildDashboardFrame(size, visible, selected);
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width).length, help.viewport);
+  const graphHeight = graphViewportLines(help, graphLines.length);
   const scope = keyScopeOf(mode, frame);
   const shown = frame?.shown ?? viewState;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
@@ -160,6 +153,9 @@ export function App({
 
   const scrollHelp = (delta: number) =>
     setMode((value) => (value.kind === 'help' ? { ...value, scroll: clampScroll(value.scroll + delta, helpBottom + help.viewport, help.viewport) } : value));
+
+  const scrollGraph = (delta: number) =>
+    setMode((value) => (value.kind === 'graph' ? { ...value, scroll: clampScroll(value.scroll + delta, graphLines.length, graphHeight) } : value));
 
   const navigate = (key: FocusKey) => {
     if (mode.kind === 'help') {
@@ -212,6 +208,9 @@ export function App({
     },
     toggleAll: () => setShowAll((value) => !value),
     showHelp: () => setMode({ kind: 'help', scroll: 0 }),
+    showGraph: () => setMode({ kind: 'graph', scroll: 0 }),
+    scrollGraph,
+    closeGraph: () => setMode({ kind: 'browse' }),
     quit: () => exit(),
     advanceFile: () => setFileCursor((value) => value + 1),
   };
@@ -253,6 +252,9 @@ export function App({
         return;
       case 'close-help':
         setMode({ kind: 'browse' });
+        return;
+      case 'scroll-graph':
+        scrollGraph(command.delta);
         return;
       case 'move-selection':
         controls.moveSelection(command.delta);
@@ -334,6 +336,9 @@ export function App({
   const body = (): ReactNode => {
     if (mode.kind === 'help') {
       return <HelpOverlay layout={help} scroll={Math.min(mode.scroll, helpBottom)} />;
+    }
+    if (mode.kind === 'graph') {
+      return <GraphOverlay lines={graphLines} layout={help} scroll={clampScroll(mode.scroll, graphLines.length, graphHeight)} />;
     }
     if (frame !== undefined) {
       return (

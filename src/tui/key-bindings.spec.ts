@@ -170,7 +170,7 @@ describe('footerEntries', () => {
     { scope: 'reader', expected: 'up/down scroll  esc back to files' },
     { scope: 'input', expected: 'enter send  up/down scroll  tab expand tools  esc leave input' },
     { scope: 'confirm', expected: 'y approve  n/esc cancel' },
-    { scope: 'graph', expected: '' },
+    { scope: 'graph', expected: 'up/down scroll  esc close' },
     { scope: 'help', expected: 'up/down scroll  any key close' },
   ] as const)('lists the footer of $scope', ({ scope, expected }) => {
     expect(

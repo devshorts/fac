@@ -1,4 +1,5 @@
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { ModeKind } from './app-mode.js';
 import { hitTest } from './hit-regions.js';
 import { stepMouse, WHEEL_LINES } from './task-view/task-view-focus.js';
 import type { ViewState } from './task-view/task-view-state.js';
@@ -10,15 +11,14 @@ export type MouseCommand =
   | { readonly kind: 'none' }
   | { readonly kind: 'scroll-help'; readonly delta: number }
   | { readonly kind: 'close-help' }
+  | { readonly kind: 'scroll-graph'; readonly delta: number }
   | { readonly kind: 'move-selection'; readonly delta: -1 | 1 }
   | { readonly kind: 'select-task'; readonly taskId: string }
   | { readonly kind: 'view'; readonly state: ViewState; readonly openUrl: string | undefined };
 
-/** The App modes the mouse cares about; 'line' and 'confirm' ignore it. */
-export type MouseMode = 'browse' | 'help' | 'line' | 'confirm';
-
 export interface MouseRouteContext {
-  readonly mode: MouseMode;
+  /** 'line' and 'confirm' ignore the mouse. */
+  readonly mode: ModeKind;
   /** The task view frame; undefined on the dashboard. */
   readonly frame: Pick<ViewFrame, 'shown' | 'regions' | 'mouse'> | undefined;
   readonly dashboard: Pick<DashboardFrame, 'regions'>;
@@ -51,6 +51,7 @@ function routeDashboard(event: MouseEvent, context: MouseRouteContext): MouseCom
 /** Pure: maps a mouse event to the command for the current mode and screen. */
 export function routeMouse(event: MouseEvent, context: MouseRouteContext): MouseCommand {
   if (context.mode === 'help') return routeHelp(event);
+  if (context.mode === 'graph') return event.kind === 'wheel' ? { kind: 'scroll-graph', delta: wheelDelta(event) * WHEEL_LINES } : NONE;
   if (context.mode !== 'browse') return NONE;
   const { frame } = context;
   if (frame === undefined) return routeDashboard(event, context);

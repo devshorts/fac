@@ -33,6 +33,11 @@ describe('routeMouse', () => {
     expect(routeMouse(event, dashboardContext({ mode: 'help' }))).toEqual(expected);
   });
 
+  it('scrolls the graph with the wheel and ignores presses on it', () => {
+    expect(routeMouse(wheel('down'), dashboardContext({ mode: 'graph' }))).toEqual({ kind: 'scroll-graph', delta: 3 });
+    expect(routeMouse(leftPress(5, 5), dashboardContext({ mode: 'graph' }))).toEqual({ kind: 'none' });
+  });
+
   it('ignores the mouse while a line prompt or the approve prompt is open', () => {
     expect(routeMouse(leftPress(3, 3), dashboardContext({ mode: 'line' }))).toEqual({ kind: 'none' });
     expect(routeMouse(leftPress(3, 3), dashboardContext({ mode: 'confirm' }))).toEqual({ kind: 'none' });

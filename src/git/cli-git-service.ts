@@ -25,7 +25,7 @@ const NUMSTAT = ['diff', '--numstat', '-z', '--no-renames'];
 /** `git ls-remote --exit-code` exits 2 when no ref matches. */
 const LS_REMOTE_NO_MATCH = 2;
 
-/** Makes git and ssh fail instead of asking for credentials. */
+/** Makes git fail instead of asking for credentials. ssh also asks on the terminal, which only BatchMode stops. */
 const NO_PROMPT_ENV = { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS_REQUIRE: 'never' };
 
 interface GitRunOptions {
@@ -72,7 +72,8 @@ export class CliGitService implements GitService {
   fetchBranch(request: FetchBranchRequest): string {
     const { cwd, remote, branch, timeoutMs } = request;
     const args = ['fetch', '--quiet', '--no-tags', '--refmap=', remote, `refs/heads/${branch}`];
-    this.run(cwd, args, { env: { ...process.env, ...NO_PROMPT_ENV }, timeoutMs });
+    const env = { ...process.env, ...NO_PROMPT_ENV, GIT_SSH_COMMAND: `${this.sshCommand(cwd)} -o BatchMode=yes` };
+    this.run(cwd, args, { env, timeoutMs });
     return this.revParse(cwd, 'FETCH_HEAD');
   }
 
@@ -146,6 +147,14 @@ export class CliGitService implements GitService {
 
   deleteRemoteBranch(request: RemoteBranchRequest): void {
     this.git(request.repoRoot, ['push', request.remote, '--delete', request.branch]);
+  }
+
+  /** The shell command git would run for ssh, in git's order of precedence. */
+  private sshCommand(cwd: string): string {
+    const { GIT_SSH_COMMAND, GIT_SSH } = process.env;
+    const configured = GIT_SSH_COMMAND || this.git(cwd, ['config', '--default', '', '--get', 'core.sshCommand']);
+    if (configured !== '') return configured;
+    return GIT_SSH ? '"$GIT_SSH"' : 'ssh';
   }
 
   private hasRemote(repoRoot: string, remote: string): boolean {

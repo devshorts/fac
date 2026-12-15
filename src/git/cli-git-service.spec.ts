@@ -3,8 +3,9 @@ import net from 'node:net';
 import path from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SshStub } from '../testing/ssh-stub.js';
 import { TempRepo } from '../testing/temp-repo.js';
 import { CliGitService, parseNumStat } from './cli-git-service.js';
 import { GitError } from './git-error.js';
@@ -300,6 +301,60 @@ describe('CliGitService', () => {
       } finally {
         await new Promise((resolve) => silent.close(resolve));
       }
+    });
+
+    describe('over ssh', () => {
+      /** A command that fails, for the sources that must lose to the one under test. */
+      const UNUSED = 'false';
+      let ssh: SshStub;
+
+      beforeEach(() => {
+        ssh = SshStub.create();
+        repo.git('remote', 'set-url', 'origin', `ssh://host.invalid${repo.originDir}`);
+        vi.stubEnv('GIT_SSH_COMMAND', undefined);
+        vi.stubEnv('GIT_SSH', undefined);
+        vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null');
+      });
+
+      afterEach(() => {
+        vi.unstubAllEnvs();
+        ssh.remove();
+      });
+
+      /** Fetches origin's newest commit and returns the args ssh got. */
+      function fetchOverSsh(): string[] {
+        const newest = advanceOrigin();
+
+        expect(fetchMain()).toBe(newest);
+
+        return ssh.calls();
+      }
+
+      it('turns off prompts in plain ssh', () => {
+        vi.stubEnv('PATH', ssh.path());
+
+        expect(fetchOverSsh()).toEqual([expect.stringMatching(/^-o BatchMode=yes /)]);
+      });
+
+      it('turns off prompts in the GIT_SSH program', () => {
+        vi.stubEnv('GIT_SSH', ssh.program);
+
+        expect(fetchOverSsh()).toEqual([expect.stringMatching(/^-o BatchMode=yes /)]);
+      });
+
+      it('keeps the arguments of core.sshCommand, which wins over GIT_SSH', () => {
+        vi.stubEnv('GIT_SSH', UNUSED);
+        repo.git('config', 'core.sshCommand', `${ssh.program} -i configured-key`);
+
+        expect(fetchOverSsh()).toEqual([expect.stringMatching(/^-i configured-key -o BatchMode=yes /)]);
+      });
+
+      it('keeps the arguments of GIT_SSH_COMMAND, which wins over core.sshCommand', () => {
+        repo.git('config', 'core.sshCommand', UNUSED);
+        vi.stubEnv('GIT_SSH_COMMAND', `${ssh.program} -i env-key`);
+
+        expect(fetchOverSsh()).toEqual([expect.stringMatching(/^-i env-key -o BatchMode=yes /)]);
+      });
     });
   });
 

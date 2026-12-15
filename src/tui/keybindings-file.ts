@@ -5,7 +5,7 @@ import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 
 import { FactoryConfigError, type ConfigIssue } from '../config/loader.js';
-import { FactoryError } from '../engine/errors.js';
+import { errorMessage, FactoryError } from '../engine/errors.js';
 import { DEFAULT_KEY_BINDINGS, KeyBindingSet, type EffectiveBinding, type KeyOverrides } from './key-binding-set.js';
 import { ANY_OTHER_KEY, KEY_SCOPES, type KeyAction, type KeyScope } from './key-bindings.js';
 import { parseKeySpec, typesText, type KeySpec } from './key-spec.js';
@@ -30,10 +30,6 @@ const TEMPLATE_HEADER = `# fac keybindings. Uncomment an action to change its ke
 `;
 
 type IssuePath = readonly PropertyKey[];
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && (error as NodeJS.ErrnoException).code === code;
@@ -172,7 +168,7 @@ export class KeybindingsFile {
       if (hasCode(error, 'EEXIST') && this.exists()) {
         throw new FactoryError(`${this.file} already exists; edit it, or move it aside and run fac keys --init again.`);
       }
-      throw new FactoryError(`Could not write ${this.file}: ${errorText(error)}`);
+      throw new FactoryError(`Could not write ${this.file}: ${errorMessage(error)}`);
     }
   }
 
@@ -181,7 +177,7 @@ export class KeybindingsFile {
       return fs.readFileSync(this.file, 'utf8');
     } catch (error) {
       if (hasCode(error, 'ENOENT')) return undefined;
-      throw this.invalid([this.wholeFileIssue(`could not read the file: ${errorText(error)}`)]);
+      throw this.invalid([this.wholeFileIssue(`could not read the file: ${errorMessage(error)}`)]);
     }
   }
 
@@ -189,7 +185,7 @@ export class KeybindingsFile {
     try {
       return parseYaml(yaml);
     } catch (error) {
-      throw this.invalid([this.wholeFileIssue(`invalid YAML: ${errorText(error)}`)]);
+      throw this.invalid([this.wholeFileIssue(`invalid YAML: ${errorMessage(error)}`)]);
     }
   }
 

@@ -41,11 +41,16 @@ function ArtifactsColumn({ model, link }: OverviewTabProps) {
   );
 }
 
-/** The task view's first tab: brief and artifacts side by side, then decisions and the latest chat. */
+/** The task view's first tab: the unpublished boards notice, brief and artifacts side by side, then decisions and the latest chat. */
 export function OverviewTab({ model, link }: OverviewTabProps) {
   const decisions = model.decisions.slice(-DECISIONS_SHOWN);
   return (
     <Box flexDirection="column">
+      {model.boardsNotice === undefined ? null : (
+        <Text color="yellow" wrap="truncate-end">
+          {model.boardsNotice}
+        </Text>
+      )}
       <Box>
         <BriefColumn preview={model.briefPreview} />
         <ArtifactsColumn model={model} link={link} />

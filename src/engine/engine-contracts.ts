@@ -119,6 +119,10 @@ export interface TaskView {
   /** Waiting on the human: awaiting_gate, blocked, failed, or stale. */
   needsYou: boolean;
   gate: Gate | undefined;
+  /** URL recorded by `fac artifact`; absent until recorded. */
+  artifactUrl?: string;
+  /** The current stage's gate.json lists boards and has no published URL. */
+  boardsUnpublished: boolean;
 }
 
 export interface ResumeTarget {
@@ -148,6 +152,12 @@ export interface FactoryAppApi {
   /** Resolves answers against gateQuestions(taskId) and sends them as a reply. */
   answer(taskId: string, answers: GateAnswers): void;
   say(taskId: string, text: string): void;
+  /**
+   * Validates url (parseArtifactUrl), writes artifact.json, and sets artifact.published in gate.json when gate.json
+   * reads ok for task.stage and has `artifact`. Any status. Throws FactoryError "No task <id>" for an unknown task.
+   * Returns the stage whose gate.json it updated, or undefined when it left gate.json alone.
+   */
+  recordArtifact(taskId: string, url: string): string | undefined;
   pause(taskId: string): void;
   stop(taskId: string): void;
   resume(taskId: string): void;

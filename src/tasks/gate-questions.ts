@@ -51,11 +51,23 @@ export const GateQuestionSchema = z
   });
 export type GateQuestion = z.infer<typeof GateQuestionSchema>;
 
+/** An https:// URL, e.g. a published design canvas. */
+export const HttpsUrlSchema = z.url({ protocol: /^https$/ });
+
+export const GateArtifactSchema = z.strictObject({
+  /** Kebab-case board names; each board is the task-folder file design/<name>.dc.html. */
+  boards: z.array(z.string().regex(KEBAB_CASE, 'board names must be kebab-case, e.g. "overview"')),
+  /** Set only by `fac artifact` once a Claude session has published the boards. */
+  published: HttpsUrlSchema.optional(),
+});
+export type GateArtifact = z.infer<typeof GateArtifactSchema>;
+
 export const GateQuestionsSchema = z
   .strictObject({
     stage: z.string().min(1),
     summary: z.string().trim().min(1),
     questions: z.array(GateQuestionSchema).max(4),
+    artifact: GateArtifactSchema.optional(),
   })
   .superRefine((gate, ctx) => {
     const seen = new Set<string>();
@@ -71,6 +83,14 @@ export const GateQuestionsSchema = z
     });
   });
 export type GateQuestions = z.infer<typeof GateQuestionsSchema>;
+
+export const BOARDS_NOT_PUBLISHED = 'boards not published yet: open this task from Claude to publish them';
+
+/** True when the gate lists at least one board and has no published URL. */
+export function hasUnpublishedBoards(gate: GateQuestions): boolean {
+  const artifact = gate.artifact;
+  return artifact !== undefined && artifact.boards.length > 0 && artifact.published === undefined;
+}
 
 /** Outcome of reading gate.json for a stage. */
 export type GateQuestionsRead =
@@ -180,6 +200,10 @@ export const GATE_QUESTIONS_CONTRACT = `interface GateQuestions {
       description: string;  // one sentence: what choosing this means
     }>;
   }>;
+  artifact?: {              // only when you wrote design boards
+    boards: string[];       // kebab-case names of the boards you wrote: design/<name>.dc.html
+    published?: string;     // never set this; fac records it after a Claude session publishes
+  };
 }`;
 
 /** A valid example; the prompt shows it as JSON with stage set to the current stage. */

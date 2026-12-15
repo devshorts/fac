@@ -19,10 +19,12 @@ import {
   type GateQuestions,
   describeGateProblem,
   describeMarkdownFiles,
+  hasUnpublishedBoards,
   readGateQuestions,
   stageMarkdownFiles,
 } from '../tasks/gate-questions.js';
 import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
+import { TASK_ARTIFACT_FILE, type TaskArtifact, parseArtifactUrl, readTaskArtifact } from '../tasks/task-artifact.js';
 import type { InboxEvent, RunRecord, TaskState, TaskStatus } from '../tasks/task-state.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
@@ -146,6 +148,14 @@ export class FactoryApp implements FactoryAppApi {
     this.send(taskId, { type: 'message', text: body, at: this.nowIso() });
   }
 
+  recordArtifact(taskId: string, url: string): string | undefined {
+    const published = parseArtifactUrl(url);
+    const task = this.load(taskId);
+    const artifact: TaskArtifact = { url: published, recordedAt: this.nowIso() };
+    this.deps.store.writeTaskFile(taskId, TASK_ARTIFACT_FILE, JSON.stringify(artifact, null, 2));
+    return this.markGatePublished(task, published);
+  }
+
   pause(taskId: string): void {
     this.requireSteerable(taskId, 'pause');
     this.send(taskId, { type: 'pause', at: this.nowIso() });
@@ -235,7 +245,29 @@ export class FactoryApp implements FactoryAppApi {
       lastRun: task.runs.at(-1),
       needsYou: stale || NEEDS_YOU.has(task.status),
       gate: findStage(this.config.workflow, task.stage)?.gate,
+      artifactUrl: readTaskArtifact(this.deps.store.readTaskFile(task.id, TASK_ARTIFACT_FILE))?.url,
+      boardsUnpublished: this.boardsUnpublished(task),
     };
+  }
+
+  private readCurrentGate(task: TaskState): GateQuestions | undefined {
+    const read = readGateQuestions(this.deps.store.readTaskFile(task.id, GATE_QUESTIONS_FILE), task.stage);
+    return read.kind === 'ok' ? read.gate : undefined;
+  }
+
+  private boardsUnpublished(task: TaskState): boolean {
+    const gate = this.readCurrentGate(task);
+    return gate !== undefined && hasUnpublishedBoards(gate);
+  }
+
+  /** Sets artifact.published in the current stage's gate.json; the stage when it wrote, else undefined. */
+  private markGatePublished(task: TaskState, url: string): string | undefined {
+    const gate = this.readCurrentGate(task);
+    if (gate?.artifact === undefined) return undefined;
+
+    const updated: GateQuestions = { ...gate, artifact: { ...gate.artifact, published: url } };
+    this.deps.store.writeTaskFile(task.id, GATE_QUESTIONS_FILE, JSON.stringify(updated, null, 2));
+    return task.stage;
   }
 
   private createTaskOrDiscard(plan: NewTaskPlan): TaskState {

@@ -157,6 +157,7 @@ export function formatTaskDetail(view: TaskView): string {
     ['note', task.note ?? '-'],
     ['last run', view.lastRun === undefined ? '-' : `${view.lastRun.stage} (${view.lastRun.runId})`],
     ['session', sessionLabel(view.task) ?? '-'],
+    ['canvas', view.artifactUrl ?? '-'],
   ];
   return rows.map(([label, value]) => `${(label ?? '').padEnd(10)} ${value ?? ''}`).join('\n');
 }

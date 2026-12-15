@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import { BOARDS_NOT_PUBLISHED } from '../tasks/gate-questions.js';
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
@@ -184,6 +185,31 @@ describe('task view', () => {
 
     await h.press('j', 'o');
     expect(h.opened).toEqual(['https://github.com/acme/app/pull/7']);
+  });
+
+  it('shows the unpublished boards notice on one line above Brief and Artifacts', async () => {
+    const h = harness([taskView('T-001', { status: 'awaiting_gate', stage: 'design', boardsUnpublished: true })]);
+    await h.start();
+
+    await h.press(KEYS.enter);
+    const lines = h.frame().split('\n');
+    const notice = lines.findIndex((line) => line.includes(BOARDS_NOT_PUBLISHED));
+    const columns = lines.findIndex((line) => line.includes('Brief') && line.includes('Artifacts'));
+
+    expect(notice).toBeGreaterThanOrEqual(0);
+    expect(notice).toBeLessThan(columns);
+  });
+
+  it('lists the recorded canvas first and hides the notice once published', async () => {
+    const url = 'https://claude.ai/artifact/canvas';
+    const h = harness([taskView('T-001', { status: 'awaiting_gate', stage: 'design', artifactUrl: url })]);
+    h.writeTaskFile('T-001', 'review.md', 'PR https://github.com/acme/app/pull/7');
+    await h.start();
+
+    await h.press(KEYS.enter);
+
+    expect(h.frame()).toContain(`> design canvas: ${url}`);
+    expect(h.frame()).not.toContain(BOARDS_NOT_PUBLISHED);
   });
 
   it('shows the brief preview, decisions and live chat on Overview', async () => {

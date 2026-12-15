@@ -45,7 +45,7 @@ describe('initFactory', () => {
       runner: 'claude',
       permissions: 'task-files',
       reads: ['brief.md'],
-      writes: ['proposal.json', 'onboarding.md'],
+      writes: [],
     });
     expect(formatPersonas(config).split('\n').find((line) => line.startsWith('onboarder'))).toContain('claude');
   });

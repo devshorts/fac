@@ -517,7 +517,7 @@ stages:
     expect(intakePrompt).not.toContain('or UI work');
     expect(intakePrompt).toContain('when unsure between two sizes, pick the smaller');
     expect(personas.get('plan-critic')?.prompt).toContain('FINDINGS: YES');
-    expect(personas.get('planner')?.prompt).toContain('150 lines');
+    expect(personas.get('planner')?.prompt).toContain('1000 lines');
     expect(personas.get('planner')?.prompt).toContain('NEEDS_HUMAN: YES');
     for (const name of ['builder', 'reviewer']) {
       expect(personas.get(name)?.prompt.replace(/\s+/g, ' '), name).toContain('When plan.md does not exist');

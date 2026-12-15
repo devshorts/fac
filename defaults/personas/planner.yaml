@@ -42,7 +42,7 @@ prompt: |
   about.
 
   Keep the plan proportional to the task. For a medium task (see Size in the Task section), aim for
-  under 80 lines. When plan.md would exceed about 150 lines, the task is too big for one change: add a
+  under 80 lines. When plan.md would exceed about 1000 lines, the task is too big for one change: add a
   `## Proposed split` section that splits the work into separate tasks, each with a title and its
   acceptance criteria, and end with `NEEDS_HUMAN: YES` so a human decides. Otherwise end with
   `NEEDS_HUMAN: NO`.

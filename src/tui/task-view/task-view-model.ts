@@ -9,8 +9,9 @@ import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
 import { buildChat, foldChat, thinkingPersona, type ChatBlock, type ChatEntry, type RunChat } from '../../views/chat-model.js';
 import { findPullRequest, type PullRequestRef } from '../../views/pull-request-ref.js';
-import { dedupeArtifacts, findArtifacts, type Artifact } from '../../views/task-artifacts.js';
+import { dedupeArtifacts, findArtifacts, type Artifact, type TaskFileLines } from '../../views/task-artifacts.js';
 import { buildDecisions } from '../../views/task-decisions.js';
+import { DECISIONS_FILE, linesOfTaskFile } from '../../views/task-files.js';
 import { sessionLabel, sizeDetailLabel, stagePersona } from '../../views/task-labels.js';
 import type { OverviewLayout, TaskViewLayout } from '../screen-layout.js';
 import { safeLinkUrl } from '../terminal/terminal-hyperlink.js';
@@ -47,16 +48,11 @@ export interface ArtifactLines {
   readonly selectableRows: readonly number[];
 }
 
-export interface TaskFileText {
-  readonly name: string;
-  readonly lines: readonly string[];
-}
-
 /** Everything the task view is built from; read by the caller, so this module stays pure. */
 export interface TaskViewSources {
   readonly view: TaskView;
   readonly config: Pick<FactoryConfig, 'workflow' | 'personas'>;
-  readonly files: readonly TaskFileText[];
+  readonly files: readonly TaskFileLines[];
   readonly events: readonly InboxEvent[];
   readonly runChats: readonly RunChat[];
   /** From RunLogLinkScanner.read. */
@@ -78,11 +74,10 @@ export interface TaskViewModel {
   readonly stagePersona: string | undefined;
 }
 
-const DECISIONS_FILE = 'decisions.md';
 const DESIGN_FILE = /^design.*\.md$/;
 const LABEL_WIDTH = 8;
 
-function designFileArtifacts(taskDir: string, files: readonly TaskFileText[]): Artifact[] {
+function designFileArtifacts(taskDir: string, files: readonly TaskFileLines[]): Artifact[] {
   return files.flatMap((file) => {
     if (!DESIGN_FILE.test(file.name)) return [];
     const url = safeLinkUrl(pathToFileURL(path.join(taskDir, file.name)).href);
@@ -97,7 +92,7 @@ export function buildArtifactsSummary(request: {
   canvasUrl: string | undefined;
   /** Absolute task folder, for design file urls. */
   taskDir: string;
-  files: readonly TaskFileText[];
+  files: readonly TaskFileLines[];
   agentTexts: readonly { source: string; text: string }[];
   runLogLinks: readonly string[];
 }): ArtifactsSummary {
@@ -166,10 +161,6 @@ export function artifactLines(summary: ArtifactsSummary, width: number): Artifac
   return { lines, selectableRows };
 }
 
-function fileLines(files: readonly TaskFileText[], name: string): readonly string[] {
-  return files.find((file) => file.name === name)?.lines ?? [];
-}
-
 function agentTexts(chat: readonly ChatEntry[]): { source: string; text: string }[] {
   return chat.flatMap((entry) =>
     entry.kind === 'agent' && entry.item.kind === 'text' ? [{ source: `${entry.persona} reply`, text: entry.item.text }] : [],
@@ -193,7 +184,7 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
   const config = configForTask(sources.config, sources.view.task);
   return {
     header: buildHeader(sources.view, config),
-    brief: fileLines(sources.files, TASK_BRIEF_FILE),
+    brief: linesOfTaskFile(sources.files, TASK_BRIEF_FILE),
     artifacts: buildArtifactsSummary({
       branch: sources.view.task.branch,
       facts: taskFacts(sources.view),
@@ -204,7 +195,7 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
       runLogLinks: sources.runLogLinks,
     }),
     boardsNotice: sources.view.boardsUnpublished ? BOARDS_NOT_PUBLISHED : undefined,
-    decisions: buildDecisions(sources.events, fileLines(sources.files, DECISIONS_FILE)),
+    decisions: buildDecisions(sources.events, linesOfTaskFile(sources.files, DECISIONS_FILE)),
     chat: foldChat(entries, thinkingPersona(sources.view)),
     stagePersona: stagePersonaText(config, sources.view.task.stage),
   };
@@ -240,7 +231,7 @@ export function overviewCards(model: TaskViewModel, layout: OverviewLayout, arti
 /** What the text tabs are drawn from. */
 export interface TextTabContent {
   readonly chat: readonly ChatBlock[];
-  readonly files: readonly TaskFileText[];
+  readonly files: readonly TaskFileLines[];
   readonly logTitle: string;
   readonly logLines: readonly string[];
 }
@@ -263,7 +254,7 @@ export function textTabLines(
     case 'chat':
       return chatLines(content.chat, { width: layout.textWidth, expandTools: state.toolsExpanded, dividers: true });
     case 'brief':
-      return renderMarkdown(fileLines(content.files, TASK_BRIEF_FILE), layout.textWidth);
+      return renderMarkdown(linesOfTaskFile(content.files, TASK_BRIEF_FILE), layout.textWidth);
     case 'files':
       return renderMarkdown(content.files[state.file]?.lines ?? [], layout.files.readerWidth);
     case 'log':

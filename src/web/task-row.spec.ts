@@ -9,7 +9,7 @@ import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
 import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { BLOCKED_NOTE, WebFixture } from '../testing/web-fixture.js';
 import { RunLogCaches } from './run-log-caches.js';
-import { buildDashboardResponse, buildTaskRow } from './task-row.js';
+import { buildDashboardResponse, buildTaskRow, readTaskRowSource } from './task-row.js';
 
 describe('buildTaskRow', () => {
   let fixture: WebFixture;
@@ -23,7 +23,7 @@ describe('buildTaskRow', () => {
   });
 
   function row(taskId: string) {
-    return buildTaskRow(fixture.app, new RunLogCaches(fixture.app), fixture.app.getTask(taskId));
+    return buildTaskRow(fixture.app, new RunLogCaches(fixture.app), readTaskRowSource(fixture.app, fixture.app.getTask(taskId)));
   }
 
   it('gives a task at a gate its questions, answer commands and fac approve', () => {
@@ -87,8 +87,8 @@ describe('buildTaskRow over a fake app', () => {
     ]);
     const logs = new RunLogCaches(app);
 
-    expect(buildTaskRow(app, logs, app.getTask('T-001')).next).toEqual({ kind: 'none', note: 'driver stopped' });
-    expect(buildTaskRow(app, logs, app.getTask('T-002')).next).toEqual({ kind: 'none', note: 'killed' });
+    expect(buildTaskRow(app, logs, readTaskRowSource(app, app.getTask('T-001'))).next).toEqual({ kind: 'none', note: 'driver stopped' });
+    expect(buildTaskRow(app, logs, readTaskRowSource(app, app.getTask('T-002'))).next).toEqual({ kind: 'none', note: 'killed' });
   });
 
   it('finds the pull request a command run printed', () => {
@@ -99,7 +99,7 @@ describe('buildTaskRow over a fake app', () => {
     fs.mkdirSync(path.join(paths.taskDir('T-001'), 'runs'), { recursive: true });
     fs.writeFileSync(path.join(paths.taskDir('T-001'), run.logPath), 'https://github.com/acme/app/pull/41\n');
 
-    const found = buildTaskRow(app, new RunLogCaches(app), app.getTask('T-001')).pullRequest;
+    const found = buildTaskRow(app, new RunLogCaches(app), readTaskRowSource(app, app.getTask('T-001'))).pullRequest;
 
     fs.rmSync(root, { recursive: true, force: true });
     expect(found).toEqual({ number: 41, url: 'https://github.com/acme/app/pull/41', state: undefined });

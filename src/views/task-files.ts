@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
+import type { TaskFileLines } from './task-artifacts.js';
+
+export const DECISIONS_FILE = 'decisions.md';
 
 /** Task files in the order the Files tab lists them; other *.md files follow, sorted by name. */
 export const TASK_FILE_ORDER: readonly string[] = [
@@ -42,4 +45,14 @@ export function readTaskFileLines(taskDir: string, name: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** Every file listTaskFiles names, with its lines. */
+export function readTaskFiles(taskDir: string): TaskFileLines[] {
+  return listTaskFiles(taskDir).map((name) => ({ name, lines: readTaskFileLines(taskDir, name) }));
+}
+
+/** The lines of the file called `name`; [] when `files` has none. */
+export function linesOfTaskFile(files: readonly TaskFileLines[], name: string): readonly string[] {
+  return files.find((file) => file.name === name)?.lines ?? [];
 }

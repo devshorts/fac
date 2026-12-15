@@ -3,7 +3,7 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { ChatEntry } from '../../src/views/chat-model.js';
 import type { TaskStats } from '../../src/views/task-stats.js';
-import type { TaskDetailResponse, TaskRow } from '../../src/web/web-api-contracts.js';
+import { BRIEF_LINES, type TaskDetailResponse, type TaskRow } from '../../src/web/web-api-contracts.js';
 import { BriefMarkdown } from './brief-markdown.js';
 import { CopyCommand } from './copy-command.js';
 import { ApiRequestError, queryKeys, type DashboardClient } from './dashboard-client.js';
@@ -57,7 +57,7 @@ function DetailCards({ detail }: { detail: TaskDetailResponse }) {
       <div className="grid2">
         <Card title="Brief" empty={detail.briefMarkdown === '' ? 'No brief.md yet.' : undefined}>
           <BriefMarkdown source={detail.briefMarkdown} />
-          <div className="muted footnote">First 80 lines of brief.md</div>
+          <div className="muted footnote">First {BRIEF_LINES} lines of brief.md</div>
         </Card>
         <Card title="Artifacts" empty={detail.artifacts.length === 0 ? 'No links yet' : undefined}>
           <ul className="mono">

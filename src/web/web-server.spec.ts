@@ -13,7 +13,7 @@ import { STORE_QUESTION } from '../testing/gate-fixture.js';
 import { EventStreamReader, rawRequest } from '../testing/web-test-client.js';
 import { WebFixture } from '../testing/web-fixture.js';
 import { RunLogCaches } from './run-log-caches.js';
-import { buildTaskRow } from './task-row.js';
+import { buildTaskRow, readTaskRowSource } from './task-row.js';
 import type { DashboardResponse, TaskDetailResponse } from './web-api-contracts.js';
 import { PortInUseError, startWebServer, type RunningWebServer } from './web-server.js';
 
@@ -104,7 +104,7 @@ describe('startWebServer over fixture tasks', () => {
 
     expect(status).toBe(200);
     expect(body.stages).toEqual(['synthesize', 'build']);
-    const expected = buildTaskRow(fixture.app, new RunLogCaches(fixture.app), fixture.app.getTask('T-001'));
+    const expected = buildTaskRow(fixture.app, new RunLogCaches(fixture.app), readTaskRowSource(fixture.app, fixture.app.getTask('T-001')));
     expect(body.tasks[0]).toEqual(JSON.parse(JSON.stringify(expected)));
   });
 

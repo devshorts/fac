@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { loadFactoryConfig } from '../config/loader.js';
+import { CliGitService } from '../git/cli-git-service.js';
 import { CheckTrialsSchema } from '../onboard/onboarding-files.js';
 import { GateQuestionsSchema } from '../tasks/gate-questions.js';
 import type { TaskState } from '../tasks/task-state.js';
@@ -65,6 +66,21 @@ describe('FactoryApp onboarding', () => {
     expect(h.worktreeExists(task)).toBe(true);
     expect(h.taskFile(task.id, 'brief.md')).toContain('# Onboard fac to this repo');
     expect(h.starter.started).toEqual([task.id]);
+  });
+
+  it('keeps an onboard task on the commit it was cut from', async () => {
+    const h = harness();
+    h.repo.addBareOrigin();
+    const { task } = h.app.startOnboarding({ hold: { source: 'cli' } });
+    h.repo.advanceOriginMain({ files: { 'other.txt': 'other task\n' }, message: 'other task' });
+    h.runner.enqueue(...OnboardingFixture.onboarderRuns());
+
+    const gated = await h.drive(task.id);
+
+    const cutFrom = h.repo.git('rev-parse', 'HEAD');
+    expect(gated).toMatchObject({ status: 'awaiting_gate', baseRef: cutFrom });
+    expect(new CliGitService().revParse(h.repo.paths.absolute(task.worktree), 'HEAD')).toBe(cutFrom);
+    expect(h.taskFile(task.id, 'driver.log')).toBeUndefined();
   });
 
   it('snapshots the live .factory, uncommitted edits included, into current/', () => {

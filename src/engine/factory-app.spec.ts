@@ -407,6 +407,26 @@ describe('FactoryApp.worktreeChanges', () => {
     });
   });
 
+  it('reports no committed files after the branch moved past the local base', async () => {
+    const h = harness();
+    h.repo.addBareOrigin();
+    const task = h.newTask();
+    h.repo.advanceOriginMain({ files: { 'other.txt': 'other task\n' }, message: 'other task' });
+    h.runner.enqueue({ turns: [{ text: 'Built.' }] });
+
+    const gated = await h.drive(task.id);
+
+    expect(gated.baseRef).toBe(h.repo.originGit('rev-parse', 'main'));
+    expect(await h.app.worktreeChanges(task.id)).toEqual({ committed: [], uncommitted: [] });
+
+    const worktree = h.repo.paths.absolute(task.worktree);
+    fs.writeFileSync(path.join(worktree, 'done.txt'), 'one\n');
+    execFileSync('git', ['add', '.'], { cwd: worktree });
+    execFileSync('git', ['commit', '-q', '-m', 'work'], { cwd: worktree });
+
+    expect((await h.app.worktreeChanges(task.id))?.committed).toEqual([{ path: 'done.txt', insertions: 1, deletions: 0 }]);
+  });
+
   it('reads undefined once the worktree is cleaned', async () => {
     const h = harness();
     const task = h.newTask();

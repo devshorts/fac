@@ -1,0 +1,95 @@
+import fs from 'node:fs';
+
+import type { FactoryConfig } from '../config/schema.js';
+import type { RuntimeEnv } from '../env/runtime-env.js';
+import { GitError } from '../git/cli-git-service.js';
+import type { GitService } from '../git/git-service.js';
+import type { FactoryPaths } from '../paths/factory-paths.js';
+import type { TaskState } from '../tasks/task-state.js';
+
+export const BASE_FETCH_TIMEOUT_MS = 30_000;
+const REMOTE = 'origin';
+
+export interface BaseRefresherDeps {
+  paths: FactoryPaths;
+  config: FactoryConfig;
+  git: GitService;
+  env: RuntimeEnv;
+}
+
+/** Moves an untouched task branch to the newest base branch on origin and logs to the task's driver.log. */
+export class BaseRefresher {
+  constructor(private readonly deps: BaseRefresherDeps) {}
+
+  /** The new baseRef when the branch moved, else undefined. Never throws GitError. */
+  refresh(task: TaskState): string | undefined {
+    try {
+      if (!this.isUntouched(task)) return undefined;
+
+      const newest = this.fetchBase(task);
+      if (newest === undefined || !this.isAhead(task, newest)) return undefined;
+
+      this.deps.git.fastForward(this.worktree(task), newest);
+      this.log(task, `moved ${task.branch} from ${task.baseRef} to ${newest} (${this.remoteBase})`);
+      return newest;
+    } catch (error) {
+      const reason = gitReason(error);
+      this.log(task, `could not move ${task.branch} to ${this.remoteBase}; ${continuesOnBase(task)} ${task.baseRef}: ${reason}`);
+      return undefined;
+    }
+  }
+
+  /**
+   * The branch check also covers a worktree folder git no longer knows: git resolves it to the main checkout, which is
+   * on another branch.
+   */
+  private isUntouched(task: TaskState): boolean {
+    const { git } = this.deps;
+    const worktree = this.worktree(task);
+    if (task.kind === 'onboard' || !fs.existsSync(worktree)) return false;
+    if (git.currentBranch(worktree) !== task.branch) return false;
+    return git.revParse(worktree, 'HEAD') === task.baseRef && git.isClean(worktree);
+  }
+
+  private fetchBase(task: TaskState): string | undefined {
+    const branch = this.deps.config.workflow.baseBranch;
+    try {
+      return this.deps.git.fetchBranch({ cwd: this.worktree(task), remote: REMOTE, branch, timeoutMs: BASE_FETCH_TIMEOUT_MS });
+    } catch (error) {
+      const reason = gitReason(error);
+      this.log(task, `fetch of ${this.remoteBase} failed; ${continuesOnBase(task)} ${task.baseRef}: ${reason}`);
+      return undefined;
+    }
+  }
+
+  private isAhead(task: TaskState, newest: string): boolean {
+    if (newest === task.baseRef) return false;
+    if (this.deps.git.isAncestor(this.worktree(task), { ancestor: task.baseRef, descendant: newest })) return true;
+
+    const missing = `${this.remoteBase} (${newest}) does not contain the base ${task.baseRef} of ${task.id}`;
+    this.log(task, `${missing}, which may have unpushed commits; ${continuesOnBase(task)}`);
+    return false;
+  }
+
+  private get remoteBase(): string {
+    return `${REMOTE}/${this.deps.config.workflow.baseBranch}`;
+  }
+
+  private worktree(task: TaskState): string {
+    return this.deps.paths.absolute(task.worktree);
+  }
+
+  private log(task: TaskState, line: string): void {
+    fs.appendFileSync(this.deps.paths.driverLogFile(task.id), `${this.deps.env.now().toISOString()} ${line}\n`);
+  }
+}
+
+function continuesOnBase(task: Pick<TaskState, 'id'>): string {
+  return `${task.id} continues on its current base`;
+}
+
+/** Git's message on one line. Rethrows anything that is not a GitError. */
+function gitReason(error: unknown): string {
+  if (!(error instanceof GitError)) throw error;
+  return error.message.replace(/\s+/g, ' ');
+}

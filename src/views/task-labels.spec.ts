@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { resumeCommandLine, shellQuote } from './task-labels.js';
+import { WorkflowSchema } from '../config/schema.js';
+import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { gateKeyFile, resumeCommandLine, shellQuote, stagePersona, waitingLabel } from './task-labels.js';
 
 describe('resumeCommandLine', () => {
   it('quotes only the words that need it', () => {
@@ -12,5 +14,47 @@ describe('resumeCommandLine', () => {
     const line = resumeCommandLine({ argv: ['claude', '--resume', 'abc-123'], cwd: '/repo/.factory/worktrees/T-001' });
 
     expect(line).toBe('cd /repo/.factory/worktrees/T-001 && claude --resume abc-123');
+  });
+});
+
+describe('gateKeyFile', () => {
+  const config = tuiTestConfig();
+
+  it('is the last file the stage persona writes', () => {
+    expect(gateKeyFile(config, 'synthesize')).toBe('questions.md');
+    expect(gateKeyFile(config, 'design')).toBe('design.md');
+    expect(gateKeyFile(config, 'plan')).toBe('plan.md');
+  });
+
+  it('is undefined for unknown and command stages', () => {
+    const withCommand = {
+      ...config,
+      workflow: WorkflowSchema.parse({ stages: [{ name: 'ci', description: 'CI', run: 'true' }] }),
+    };
+
+    expect(gateKeyFile(config, 'nope')).toBeUndefined();
+    expect(gateKeyFile(withCommand, 'ci')).toBeUndefined();
+  });
+});
+
+describe('stagePersona', () => {
+  it('names the persona and runner of a persona stage', () => {
+    expect(stagePersona(tuiTestConfig(), 'design')).toEqual({ persona: 'designer', runner: 'claude' });
+    expect(stagePersona(tuiTestConfig(), 'nope')).toBeUndefined();
+  });
+});
+
+describe('waitingLabel', () => {
+  it.each([
+    ['running task', taskView('T-001', { status: 'running' }), undefined, undefined],
+    ['stale driver', taskView('T-001', { status: 'running', stale: true }), undefined, 'stale driver'],
+    ['blocked', taskView('T-001', { status: 'blocked' }), undefined, 'blocked'],
+    ['failed', taskView('T-001', { status: 'failed' }), undefined, 'failed'],
+    ['questions', taskView('T-001', { status: 'awaiting_gate', stage: 'synthesize' }), 'questions.md', 'answer questions'],
+    ['design', taskView('T-001', { status: 'awaiting_gate', stage: 'design' }), 'design.md', 'review design'],
+    ['plan', taskView('T-001', { status: 'awaiting_gate', stage: 'plan' }), 'plan.md', 'approve plan'],
+    ['no key file', taskView('T-001', { status: 'awaiting_gate', stage: 'merge' }), undefined, 'approve merge'],
+  ])('%s', (_name, view, keyFile, expected) => {
+    expect(waitingLabel(view, keyFile)).toBe(expected);
   });
 });

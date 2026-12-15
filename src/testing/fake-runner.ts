@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { RunnerKind } from '../config/schema.js';
-import type { AgentRunner, RunOutcome, RunRequest } from '../runners/runner.js';
+import { parseJsonObject, stringField } from '../runners/json-line.js';
+import type { AgentChatItem, AgentRunner, ChatLogParser, RunOutcome, RunRequest } from '../runners/runner.js';
 
 export interface ScriptedTurn {
   text: string;
@@ -65,6 +66,19 @@ export class FakeRunner implements AgentRunner {
 
   formatLogLine(raw: string): string | undefined {
     return raw;
+  }
+
+  /** Each logged turn ({"text": ...}) becomes one text item. */
+  chatParser(): ChatLogParser {
+    const items: AgentChatItem[] = [];
+    return {
+      add(raw) {
+        const record = parseJsonObject(raw);
+        const text = record === undefined ? undefined : stringField(record, 'text');
+        if (text !== undefined) items.push({ kind: 'text', text });
+      },
+      items: () => [...items],
+    };
   }
 
   private async playTurns(scripted: ScriptedRun, recorded: RecordedRun): Promise<RunOutcome> {

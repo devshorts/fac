@@ -22,13 +22,16 @@ function summarizeToolInput(input: JsonObject | undefined): string {
   return value === undefined ? '' : shortText(value, INPUT_LIMIT);
 }
 
+/** `<tool name> <short input summary>` for a claude tool_use block. */
+export function claudeToolSummary(block: JsonObject): string {
+  const summary = summarizeToolInput(objectField(block, 'input'));
+  return `${stringField(block, 'name') ?? '?'}${summary.length > 0 ? ` ${summary}` : ''}`;
+}
+
 function formatClaudeBlock(block: JsonObject): string | undefined {
   const type = stringField(block, 'type');
   if (type === 'text') return nonEmpty(shortText(stringField(block, 'text') ?? ''));
-  if (type === 'tool_use') {
-    const summary = summarizeToolInput(objectField(block, 'input'));
-    return `tool: ${stringField(block, 'name') ?? '?'}${summary.length > 0 ? ` ${summary}` : ''}`;
-  }
+  if (type === 'tool_use') return `tool: ${claudeToolSummary(block)}`;
   return undefined;
 }
 

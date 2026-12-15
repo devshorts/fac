@@ -125,12 +125,13 @@ Every command and option has a description and an example in its help.
 
 ## TUI (src/tui/, Ink)
 
-Task list (needs-you first, then running, then rest; done hidden unless `a`), detail (title, stage, status, gate,
-branch, worktree, session id, resume command, task files present), live log tail (last ~15 formatted lines of the
-latest run, refreshed every 1s). Keys: up/down or j/k select, enter approve, r reply (one-line input), R reply in
-$EDITOR, t talk (one-line input), n new task ($EDITOR template: first line title, rest brief), o open in claude/agy
-(refuse while driver alive: "pause or stop first, or press c"), c copy resume command (pbcopy), f open a task file in
-$EDITOR (cycle with f), p pause/resume toggle, s stop, x clean, a show all, ? help overlay listing every key, q quit.
+Task list (needs-you first, then running, then rest; done hidden unless `A`; each needs-you row says what it waits
+for), and a detail box for the selected task (title, stage, status, gate, branch, worktree, session id, resume
+command, task files present). enter opens a full-screen task view with tabs Overview (brief preview, artifact links,
+decisions, latest chat), Chat (inbox events and agent turns, oldest first, following the running agent, with a
+message input), Brief, one tab per task file, and Log. Approving takes two keys: `a` opens a y/n prompt that shows
+the gate's file. Keys live in one table (src/tui/key-bindings.ts) scoped to the list, the view or the prompt; the
+footer and the ? overlay read it.
 Spawning $EDITOR or an interactive agent: unmount Ink, setRawMode(false), spawnSync with stdio inherit, remount.
 Status line shows the last action result or error.
 

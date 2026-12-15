@@ -48,6 +48,18 @@ export interface RunOutcome {
   stopped: boolean;
 }
 
+/** One piece of what an agent said during a run: reply text, or a one-line summary of a tool call. */
+export interface AgentChatItem {
+  readonly kind: 'text' | 'tool';
+  readonly text: string;
+}
+
+/** Turns one run's raw log lines, fed in order, into chat items. Stateful: agy streams one reply over many lines. */
+export interface ChatLogParser {
+  add(raw: string): void;
+  items(): AgentChatItem[];
+}
+
 export interface AgentRunner {
   readonly kind: RunnerKind;
   run(request: RunRequest): Promise<RunOutcome>;
@@ -55,4 +67,6 @@ export interface AgentRunner {
   interactiveArgv(sessionId: string): string[];
   /** One human-readable line for a raw log line, or undefined to hide it. */
   formatLogLine(raw: string): string | undefined;
+  /** A fresh parser for the raw log of one run of this runner. */
+  chatParser(): ChatLogParser;
 }

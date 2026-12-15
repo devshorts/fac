@@ -3,6 +3,12 @@ import type { Key } from 'ink';
 export type KeyAction =
   | 'up'
   | 'down'
+  | 'open-view'
+  | 'scroll-up'
+  | 'scroll-down'
+  | 'tab-prev'
+  | 'tab-next'
+  | 'back'
   | 'approve'
   | 'reply'
   | 'reply-editor'
@@ -16,16 +22,29 @@ export type KeyAction =
   | 'clean'
   | 'all'
   | 'help'
-  | 'quit';
+  | 'quit'
+  | 'confirm-yes'
+  | 'confirm-no';
+
+/** list: the task list. view: the full-screen task view. confirm: the "Approve <stage> for <id>? y/n" prompt. */
+export type KeyScope = 'list' | 'view' | 'confirm';
+
+export interface FooterEntry {
+  /** Key text in the footer; may differ from the overlay's `key` (for example 'up/down'). */
+  readonly key: string;
+  readonly label: string;
+}
 
 export interface KeyBinding {
   readonly action: KeyAction;
-  /** How the key is shown to the user. */
+  /** Where the binding is active. */
+  readonly scopes: readonly KeyScope[];
+  /** How the key is shown in the ? overlay. */
   readonly key: string;
-  /** One or two words for the footer. */
-  readonly label: string;
-  /** One line for the help overlay. */
+  /** One line for the ? overlay; under 70 characters so the overlay does not wrap it. */
   readonly description: string;
+  /** Present only on rows the footer shows. */
+  readonly footer?: FooterEntry;
   readonly matches: (input: string, key: Key) => boolean;
 }
 
@@ -33,92 +52,188 @@ function char(expected: string): KeyBinding['matches'] {
   return (input, key) => input === expected && !key.ctrl && !key.meta;
 }
 
+const LIST: readonly KeyScope[] = ['list'];
+const VIEW: readonly KeyScope[] = ['view'];
+const BOTH: readonly KeyScope[] = ['list', 'view'];
+const CONFIRM: readonly KeyScope[] = ['confirm'];
+
 /** The single source of truth for keys: the footer, the ? overlay and the dispatcher all read this table. */
 export const KEY_BINDINGS: readonly KeyBinding[] = [
   {
     action: 'up',
+    scopes: LIST,
     key: 'up/k',
-    label: 'select',
     description: 'Select the previous task',
+    footer: { key: 'up/down', label: 'move' },
     matches: (input, key) => key.upArrow || char('k')(input, key),
   },
   {
     action: 'down',
+    scopes: LIST,
     key: 'down/j',
-    label: 'select',
     description: 'Select the next task',
     matches: (input, key) => key.downArrow || char('j')(input, key),
   },
   {
-    action: 'approve',
+    action: 'open-view',
+    scopes: LIST,
     key: 'enter',
-    label: 'approve',
-    description: 'Approve the gate the selected task is waiting on',
+    description: 'Open the selected task in the task view',
+    footer: { key: 'enter', label: 'open' },
     matches: (_input, key) => key.return,
   },
-  { action: 'reply', key: 'r', label: 'reply', description: 'Reply to the gate with a one-line answer', matches: char('r') },
+  {
+    action: 'scroll-up',
+    scopes: VIEW,
+    key: 'up/k',
+    description: 'Scroll up one line; on Overview, select the previous link',
+    footer: { key: 'up/down', label: 'scroll' },
+    matches: (input, key) => key.upArrow || char('k')(input, key),
+  },
+  {
+    action: 'scroll-down',
+    scopes: VIEW,
+    key: 'down/j',
+    description: 'Scroll down one line; on Overview, select the next link',
+    matches: (input, key) => key.downArrow || char('j')(input, key),
+  },
+  {
+    action: 'tab-prev',
+    scopes: VIEW,
+    key: 'left/h',
+    description: 'Show the previous tab',
+    footer: { key: 'left/right', label: 'tab' },
+    matches: (input, key) => key.leftArrow || char('h')(input, key),
+  },
+  {
+    action: 'tab-next',
+    scopes: VIEW,
+    key: 'right/l',
+    description: 'Show the next tab',
+    matches: (input, key) => key.rightArrow || char('l')(input, key),
+  },
+  {
+    action: 'back',
+    scopes: VIEW,
+    key: 'esc',
+    description: 'Close the task view and return to the task list',
+    footer: { key: 'esc', label: 'back' },
+    matches: (_input, key) => key.escape,
+  },
+  {
+    action: 'approve',
+    scopes: BOTH,
+    key: 'a',
+    description: 'Approve the gate the task waits on (asks y/n first)',
+    footer: { key: 'a', label: 'approve' },
+    matches: char('a'),
+  },
+  { action: 'reply', scopes: BOTH, key: 'r', description: 'Reply to the gate with a one-line answer', matches: char('r') },
   {
     action: 'reply-editor',
+    scopes: BOTH,
     key: 'R',
-    label: 'reply in editor',
     description: 'Reply to the gate with a longer answer written in $EDITOR',
     matches: char('R'),
   },
   {
     action: 'talk',
+    scopes: BOTH,
     key: 't',
-    label: 'talk',
     description: 'Send a one-line message to the agent without changing the task state',
+    footer: { key: 't', label: 'talk' },
     matches: char('t'),
   },
   {
     action: 'new',
+    scopes: LIST,
     key: 'n',
-    label: 'new',
     description: 'New task in $EDITOR: first line is the title, the rest is the brief',
     matches: char('n'),
   },
   {
     action: 'open',
+    scopes: BOTH,
     key: 'o',
-    label: 'open',
-    description: 'Open the latest agent session in claude/agy (pause or stop the task first)',
+    description: 'Open the agent session (pause first); on Overview, open the link',
     matches: char('o'),
   },
   {
     action: 'copy',
+    scopes: BOTH,
     key: 'c',
-    label: 'copy resume',
-    description: 'Copy the command that resumes the latest agent session',
+    description: 'Copy the session resume command; on Overview, copy the link',
     matches: char('c'),
   },
   {
     action: 'file',
+    scopes: BOTH,
     key: 'f',
-    label: 'file',
-    description: 'Open a task file (plan.md, questions.md, ...) in $EDITOR; press again for the next',
+    description: 'Open a task file in $EDITOR; press again for the next',
     matches: char('f'),
   },
   {
     action: 'pause',
+    scopes: BOTH,
     key: 'p',
-    label: 'pause/resume',
-    description: 'Pause after this turn; start a new task, or resume a paused, blocked or failed one',
+    description: 'Pause after this turn; start, or resume a paused/blocked/failed task',
     matches: char('p'),
   },
-  { action: 'stop', key: 's', label: 'stop', description: 'Kill the running stage now; the task pauses', matches: char('s') },
+  {
+    action: 'stop',
+    scopes: BOTH,
+    key: 's',
+    description: 'Kill the running stage now; the task pauses',
+    matches: char('s'),
+  },
   {
     action: 'clean',
+    scopes: BOTH,
     key: 'x',
-    label: 'clean',
     description: 'Remove the task worktree (the branch is kept)',
     matches: char('x'),
   },
-  { action: 'all', key: 'a', label: 'all', description: 'Show or hide done tasks', matches: char('a') },
-  { action: 'help', key: '?', label: 'help', description: 'Show this help', matches: char('?') },
-  { action: 'quit', key: 'q', label: 'quit', description: 'Quit (tasks keep running)', matches: char('q') },
+  { action: 'all', scopes: LIST, key: 'A', description: 'Show or hide done tasks', matches: char('A') },
+  {
+    action: 'help',
+    scopes: BOTH,
+    key: '?',
+    description: 'Show this help',
+    footer: { key: '?', label: 'help' },
+    matches: char('?'),
+  },
+  { action: 'quit', scopes: BOTH, key: 'q', description: 'Quit (tasks keep running)', matches: char('q') },
+  {
+    action: 'confirm-yes',
+    scopes: CONFIRM,
+    key: 'y',
+    description: 'Approve the gate',
+    footer: { key: 'y', label: 'approve' },
+    matches: char('y'),
+  },
+  {
+    action: 'confirm-no',
+    scopes: CONFIRM,
+    key: 'n/esc',
+    description: 'Cancel and leave the task unchanged',
+    footer: { key: 'n/esc', label: 'cancel' },
+    matches: (input, key) => key.escape || char('n')(input, key),
+  },
 ];
 
-export function resolveKeyAction(input: string, key: Key): KeyAction | undefined {
-  return KEY_BINDINGS.find((binding) => binding.matches(input, key))?.action;
+/** Bindings active in one scope, in table order. */
+export function bindingsInScope(scope: KeyScope): readonly KeyBinding[] {
+  return KEY_BINDINGS.filter((binding) => binding.scopes.includes(scope));
+}
+
+/** First binding in `scope` whose matcher accepts the key. */
+export function resolveKeyAction(input: string, key: Key, scope: KeyScope): KeyAction | undefined {
+  return bindingsInScope(scope).find((binding) => binding.matches(input, key))?.action;
+}
+
+/** The one-line footer of a scope: its bindings that carry a footer entry, in table order. */
+export function footerText(scope: KeyScope): string {
+  return bindingsInScope(scope)
+    .flatMap((binding) => (binding.footer === undefined ? [] : [`${binding.footer.key} ${binding.footer.label}`]))
+    .join('  ');
 }

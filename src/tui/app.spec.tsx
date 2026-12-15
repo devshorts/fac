@@ -1,177 +1,118 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { render } from 'ink-testing-library';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import { WorkflowSchema, type FactoryConfig } from '../config/schema.js';
-import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
-import { FactoryPaths } from '../paths/factory-paths.js';
-import type { TaskStatus } from '../tasks/task-state.js';
-import { App } from './app.js';
+import type { TaskView } from '../engine/engine-contracts.js';
+import { taskView } from '../testing/fake-factory-app.js';
+import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { KEY_BINDINGS } from './key-bindings.js';
 
-const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
+const harnesses: TuiHarness[] = [];
 
-function taskView(id: string, status: TaskStatus): TaskView {
-  return {
-    task: {
-      id,
-      title: `Task ${id}`,
-      branch: `factory/${id}`,
-      worktree: `.factory/worktrees/${id}`,
-      baseRef: 'abc123',
-      stage: 'plan',
-      status,
-      setupDone: true,
-      loops: {},
-      inboxCursor: 0,
-      runs: [],
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    },
-    driverAlive: status === 'running',
-    stale: false,
-    needsYou: NEEDS_YOU.has(status),
-    gate: 'if-needed',
-  };
+async function started(views: TaskView[]): Promise<TuiHarness> {
+  const h = TuiHarness.create(views);
+  harnesses.push(h);
+  await h.start();
+  return h;
 }
 
-class FakeFactoryApp implements FactoryAppApi {
-  readonly config: FactoryConfig = {
-    workflow: WorkflowSchema.parse({ stages: [{ name: 'plan', description: 'Plan it', persona: 'planner' }] }),
-    personas: new Map(),
-    contextDocs: [],
-    localNotes: new Map(),
-  };
-  readonly approve = vi.fn<(taskId: string) => void>();
-  readonly reply = vi.fn<(taskId: string, text: string) => void>();
-  readonly say = vi.fn<(taskId: string, text: string) => void>();
-  readonly pause = vi.fn<(taskId: string) => void>();
-  readonly stop = vi.fn<(taskId: string) => void>();
-  readonly resume = vi.fn<(taskId: string) => void>();
-  readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
-  readonly ensureDriver = vi.fn<(taskId: string) => void>();
+afterEach(() => {
+  harnesses.splice(0).forEach((h) => h.dispose());
+});
 
-  constructor(
-    readonly paths: FactoryPaths,
-    private readonly views: TaskView[],
-  ) {}
-
-  listTasks(): TaskView[] {
-    return this.views;
-  }
-
-  getTask(taskId: string): TaskView {
-    const view = this.views.find((candidate) => candidate.task.id === taskId);
-    if (view === undefined) {
-      throw new Error(`no ${taskId}`);
-    }
-    return view;
-  }
-
-  newTask(): never {
-    throw new Error('not used');
-  }
-
-  gateQuestions(): never {
-    throw new Error('not used');
-  }
-
-  answer(): never {
-    throw new Error('not used');
-  }
-
-  resumeTarget(): undefined {
-    return undefined;
-  }
-
-  formatLogLine(_run: unknown, raw: string): string {
-    return raw;
-  }
-
-  drive(): never {
-    throw new Error('not used');
-  }
-}
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
-
-describe('TUI App', () => {
-  let repoRoot: string;
-
-  beforeEach(() => {
-    repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-tui-'));
-  });
-
-  afterEach(() => {
-    fs.rmSync(repoRoot, { recursive: true, force: true });
-  });
-
-  function renderApp(views: TaskView[]) {
-    const app = new FakeFactoryApp(new FactoryPaths(repoRoot), views);
-    const instance = render(<App app={app} editor="true" pollMs={60_000} />);
-    return { app, instance };
-  }
-
+describe('TUI App task list', () => {
   it('lists tasks that need you first, then running, then the rest, hiding done', async () => {
-    const { instance } = renderApp([
-      taskView('T-001', 'running'),
-      taskView('T-002', 'done'),
-      taskView('T-003', 'awaiting_gate'),
-      taskView('T-004', 'paused'),
+    const h = await started([
+      taskView('T-001', { status: 'running' }),
+      taskView('T-002', { status: 'done' }),
+      taskView('T-003', { status: 'awaiting_gate' }),
+      taskView('T-004', { status: 'paused' }),
     ]);
-
-    await settle();
-    const frame = instance.lastFrame() ?? '';
+    const frame = h.frame();
 
     expect(frame.indexOf('T-003')).toBeGreaterThanOrEqual(0);
     expect(frame.indexOf('T-003')).toBeLessThan(frame.indexOf('T-001'));
     expect(frame.indexOf('T-001')).toBeLessThan(frame.indexOf('T-004'));
     expect(frame).not.toContain('T-002');
-    instance.unmount();
-  });
-
-  it('approves the selected task on enter', async () => {
-    const { app, instance } = renderApp([taskView('T-001', 'running'), taskView('T-002', 'awaiting_gate')]);
-    await settle();
-
-    instance.stdin.write('\r');
-    await settle();
-
-    expect(app.approve).toHaveBeenCalledWith('T-002');
-    expect(instance.lastFrame()).toContain('Approved T-002.');
-    instance.unmount();
   });
 
   it('sends a one-line reply typed after r', async () => {
-    const { app, instance } = renderApp([taskView('T-001', 'awaiting_gate')]);
-    await settle();
+    const h = await started([taskView('T-001', { status: 'awaiting_gate' })]);
 
-    instance.stdin.write('r');
-    await settle();
-    instance.stdin.write('use the cache');
-    await settle();
-    instance.stdin.write('\r');
-    await settle();
+    await h.press('r');
+    await h.type('use the cache');
+    await h.press(KEYS.enter);
 
-    expect(app.reply).toHaveBeenCalledWith('T-001', 'use the cache');
-    instance.unmount();
+    expect(h.app.reply).toHaveBeenCalledWith('T-001', 'use the cache');
   });
 
   it('shows every key binding in the ? overlay', async () => {
-    const { instance } = renderApp([taskView('T-001', 'running')]);
-    await settle();
+    const h = await started([taskView('T-001', { status: 'running' })]);
 
-    instance.stdin.write('?');
-    await settle();
-    const frame = instance.lastFrame() ?? '';
+    await h.press('?');
+    const frame = h.frame();
 
     for (const binding of KEY_BINDINGS) {
       expect(frame).toContain(binding.key);
       expect(frame).toContain(binding.description);
     }
-    instance.unmount();
+  });
+
+  it('A toggles done tasks and a does not', async () => {
+    const h = await started([taskView('T-001', { status: 'running' }), taskView('T-002', { status: 'done' })]);
+
+    await h.press('a');
+    expect(h.frame()).not.toContain('T-002');
+    expect(h.frame()).toContain('T-001 has no gate to approve (running).');
+
+    await h.press('A');
+    expect(h.frame()).toContain('T-002');
+  });
+
+  it('shows the short list footer', async () => {
+    const h = await started([taskView('T-001', { status: 'running' })]);
+
+    expect(h.frame()).toContain('up/down move  enter open  a approve  t talk  ? help');
+    expect(h.frame()).not.toContain('A all');
+  });
+
+  it('esc closes the help overlay', async () => {
+    const h = await started([taskView('T-001', { status: 'running' })]);
+
+    await h.press('?', KEYS.esc);
+
+    expect(h.frame()).not.toContain('Press esc or any key to close.');
+    expect(h.frame()).toContain('Task T-001');
+  });
+
+  it('esc cancels the r line input', async () => {
+    const h = await started([taskView('T-001', { status: 'awaiting_gate' })]);
+
+    await h.press('r');
+    await h.type('abc');
+    await h.press(KEYS.esc);
+
+    expect(h.frame()).toContain('Cancelled.');
+    expect(h.app.reply).not.toHaveBeenCalled();
+  });
+
+  it('esc in the list with nothing open changes nothing', async () => {
+    const h = await started([taskView('T-001', { status: 'running' })]);
+    const before = h.frame();
+
+    await h.press(KEYS.esc);
+
+    expect(h.frame()).toBe(before);
+    await h.press('?');
+    expect(h.frame()).toContain('Press esc or any key to close.');
+  });
+
+  it('quits on q', async () => {
+    const h = await started([taskView('T-001', { status: 'running' })]);
+
+    await h.press('q');
+    const frames = h.frameCount();
+    await h.press('?');
+
+    expect(h.frameCount()).toBe(frames);
+    expect(h.frame()).not.toContain('Press esc or any key to close.');
   });
 });

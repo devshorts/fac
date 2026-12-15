@@ -38,7 +38,7 @@ describe('NodeProcessLauncher', () => {
   it('kills the whole process group', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-launch-'));
     const pidFile = path.join(dir, 'grandchild.pid');
-    const child = launcher.spawn('sh', ['-c', `sleep 30 & echo $! > ${pidFile}; wait`], { cwd });
+    const child = launcher.spawn('sh', ['-c', `sleep 30 & echo $! > ${pidFile}; exec sleep 30`], { cwd });
     await waitFor(() => readPid(pidFile) !== undefined);
     const grandchild = readPid(pidFile) ?? 0;
 

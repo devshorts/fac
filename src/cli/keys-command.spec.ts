@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { FactoryConfigError } from '../config/loader.js';
+import { FactoryError } from '../engine/errors.js';
+import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
+import { RecordingCliContext } from '../testing/recording-cli-context.js';
+import { KEY_BINDINGS, KEY_SCOPES } from '../tui/key-bindings.js';
+import { buildProgram } from './program.js';
+
+const fixtures: KeybindingsFileFixture[] = [];
+
+function owned(fixture: KeybindingsFileFixture): KeybindingsFileFixture {
+  fixtures.push(fixture);
+  return fixture;
+}
+
+afterEach(() => {
+  fixtures.splice(0).forEach((fixture) => fixture.dispose());
+});
+
+/** Runs `fac keys` with no repo to open, so a command that opened the app would fail. */
+async function facKeys(fixture: KeybindingsFileFixture, ...flags: string[]): Promise<string> {
+  const context = new RecordingCliContext(
+    () => {
+      throw new Error('fac keys opens no repo');
+    },
+    { userConfig: fixture.paths },
+  );
+  await buildProgram(context).parseAsync(['keys', ...flags], { from: 'user' });
+  return context.out.join('\n');
+}
+
+describe('fac keys', () => {
+  it('prints every action of every context, in order, without a file', async () => {
+    const fixture = owned(KeybindingsFileFixture.missing());
+
+    const lines = (await facKeys(fixture)).split('\n');
+
+    expect(lines.slice(0, 5)).toEqual([
+      `${fixture.file} (not found, using defaults)`,
+      '',
+      'dashboard',
+      '  up                 up/k',
+      '  down               down/j',
+    ]);
+    expect(lines.filter((line) => /^[a-z-]+$/.test(line))).toEqual([...KEY_SCOPES]);
+    expect(lines.filter((line) => line.startsWith('  '))).toHaveLength(KEY_BINDINGS.flatMap((row) => row.scopes).length);
+    expect(lines).toContain('  help-close         any other key');
+    expect(lines.join('\n')).not.toContain('(user)');
+  });
+
+  it("marks the user's keys and shows unbound actions", async () => {
+    const fixture = owned(KeybindingsFileFixture.with('dashboard: {approve: [g, ctrl+a], graph: [G], down: []}'));
+
+    const lines = (await facKeys(fixture)).split('\n');
+
+    expect(lines[0]).toBe(fixture.file);
+    expect(lines).toContain('  approve            g/ctrl+a (user)');
+    expect(lines).toContain('  graph              G (user)');
+    expect(lines).toContain('  down               (none) (user)');
+    expect(lines).toContain('  approve            a');
+  });
+
+  it('fails on an invalid file', async () => {
+    const fixture = owned(KeybindingsFileFixture.with('dashboard: {approve: [g]}'));
+
+    await expect(facKeys(fixture)).rejects.toThrow(FactoryConfigError);
+  });
+});
+
+describe('fac keys --init', () => {
+  it('writes the starter file, which changes no key', async () => {
+    const fixture = owned(KeybindingsFileFixture.missing());
+
+    const output = await facKeys(fixture, '--init');
+
+    expect(output).toBe(`Wrote ${fixture.file}. Uncomment a line to change its keys; fac keys shows the result.`);
+    const [first, ...rest] = (await facKeys(fixture)).split('\n');
+    expect(first).toBe(fixture.file);
+    expect(rest).toEqual((await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n').slice(1));
+  });
+
+  it('refuses to overwrite the file', async () => {
+    const fixture = owned(KeybindingsFileFixture.missing());
+    await facKeys(fixture, '--init');
+    const written = fixture.read();
+
+    const error: unknown = await facKeys(fixture, '--init').catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(FactoryError);
+    expect((error as FactoryError).message).toContain('already exists');
+    expect(fixture.read()).toBe(written);
+  });
+});

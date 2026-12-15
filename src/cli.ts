@@ -18,7 +18,6 @@ import { FactoryPaths } from './paths/factory-paths.js';
 import { UserConfigPaths } from './paths/user-config-paths.js';
 import { systemLinkOpener, type LinkOpener } from './process/link-opener.js';
 import { probePid } from './tasks/driver-lock-file.js';
-import { DEFAULT_KEY_BINDINGS } from './tui/key-binding-set.js';
 import { launchTui } from './tui/launch-tui.js';
 import type { WebHost } from './web/web-host.js';
 import { WebRecordFile } from './web/web-record-file.js';
@@ -90,12 +89,12 @@ function createContext(cwd: string): CliContext {
       const repoRoot = new CliGitService().mainRepoRoot(cwd);
       return { repoRoot, ...initFactory(new FactoryPaths(repoRoot), { force }) };
     },
-    launchTui: (opened, startedFromQueue) =>
+    userConfig,
+    launchTui: (opened, launch) =>
       launchTui(opened, {
         editor: process.env.VISUAL ?? process.env.EDITOR ?? 'vi',
         linkOpener,
-        keyBindings: DEFAULT_KEY_BINDINGS,
-        startedFromQueue,
+        ...launch,
         dashboardUrl: () => new WebRecordFile(opened.paths.webRecordFile, probePid).readLive()?.url,
         uiPreferencesFile: userConfig.uiPreferencesFile,
       }),

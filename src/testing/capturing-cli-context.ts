@@ -1,6 +1,7 @@
 import type { CliContext, InitOutcome } from '../cli/cli-context.js';
 import { writeFileUnder } from '../cli/file-writer.js';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import type { UserConfigPaths } from '../paths/user-config-paths.js';
 import type { WebHost } from '../web/web-host.js';
 
 /** A CliContext over a ready app that keeps everything written to stdout and stderr and writes real files under `cwd`. */
@@ -69,6 +70,10 @@ export class CapturingCliContext implements CliContext {
 
   exit(code: number): void {
     this.exitCodes.push(code);
+  }
+
+  get userConfig(): UserConfigPaths {
+    throw new Error('CapturingCliContext: userConfig is not used');
   }
 
   get web(): WebHost {

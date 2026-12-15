@@ -2,6 +2,7 @@ import fs from 'node:fs';
 
 import type { CliContext, CliIo, InitOutcome } from '../cli/cli-context.js';
 import type { FactoryAppApi, ResumeTarget } from '../engine/engine-contracts.js';
+import type { UserConfigPaths } from '../paths/user-config-paths.js';
 import { RecordingWebHost } from './recording-web-host.js';
 
 /** A CliContext over a given app that records printed lines, interactive launches, exit codes and opened URLs, and reads real files. */
@@ -16,17 +17,22 @@ export class RecordingCliContext implements CliContext {
 
   /**
    * app may be a function, called on the first openApp, for an app that can only open after initRepo.
-   * isTerminal defaults to false, like piped output; initRepo throws unless given.
+   * isTerminal defaults to false, like piped output; initRepo and userConfig throw unless given.
    */
   constructor(
     private readonly openFirst: FactoryAppApi | (() => FactoryAppApi),
-    private readonly options: { isTerminal?: boolean; initRepo?: (force: boolean) => InitOutcome } = {},
+    private readonly options: { isTerminal?: boolean; initRepo?: (force: boolean) => InitOutcome; userConfig?: UserConfigPaths } = {},
   ) {
     this.io = {
       out: (text) => this.out.push(text),
       err: (text) => this.err.push(text),
       isTerminal: options.isTerminal ?? false,
     };
+  }
+
+  get userConfig(): UserConfigPaths {
+    if (this.options.userConfig === undefined) throw new Error('RecordingCliContext has no user config');
+    return this.options.userConfig;
   }
 
   get web(): RecordingWebHost {

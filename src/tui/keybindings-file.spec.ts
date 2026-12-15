@@ -103,7 +103,7 @@ describe('KeybindingsFile.load', () => {
       name: 'an unknown context',
       yaml: 'dashbord: {approve: [g]}',
       problem:
-        'dashbord: unknown context; valid contexts: dashboard, prompt, tabs, overview, text, files, reader, input, confirm, help, graph, stage-pick',
+        'dashbord: unknown context; valid contexts: dashboard, prompt, tabs, overview, text, files, reader, input, confirm, help, graph, stage-pick, new-task-text, new-task-choice',
     },
     {
       name: 'an unknown action',

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { FactoryError } from '../../../engine/errors.js';
-import type { TaskStatus } from '../../../tasks/task-state.js';
+import type { GateSource, TaskStatus } from '../../../tasks/task-state.js';
 import { changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
 import { taskView } from '../../../testing/fake-factory-app.js';
 import { fileChatPlaceholder, fileChatRoute, fileChatTitle, sendFileChat, type FileChatRoute } from './file-chat.js';
@@ -13,7 +13,7 @@ const CONTEXT = 'src/tui/graph-overlay.tsx (committed) lines 40-42';
 function fakeApp(options: { started?: boolean } = {}) {
   return {
     say: vi.fn<(taskId: string, text: string) => void>(),
-    reply: vi.fn<(taskId: string, text: string) => void>(),
+    reply: vi.fn<(taskId: string, text: string, source: GateSource) => void>(),
     resume: vi.fn<(taskId: string) => void>(),
     newTask: vi.fn(() => ({ task: taskView('T-041', { status: 'ready' }).task, started: options.started ?? false })),
   };
@@ -35,6 +35,7 @@ const ROUTES: Record<TaskStatus, FileChatRoute> = {
   blocked: 'say-then-resume',
   failed: 'say-then-resume',
   done: 'new-task',
+  cancelled: 'new-task',
 };
 
 describe('fileChatRoute', () => {
@@ -60,7 +61,7 @@ describe('sendFileChat', () => {
 
     const result = sendFileChat(app, request('awaiting_gate'));
 
-    expect(app.reply).toHaveBeenCalledExactlyOnceWith('T-012', `${CONTEXT}: why?`);
+    expect(app.reply).toHaveBeenCalledExactlyOnceWith('T-012', `${CONTEXT}: why?`, 'tui');
     expect(words(result)).toBe('Replied to the review gate. The answer appears in Chat.  "why?"');
   });
 

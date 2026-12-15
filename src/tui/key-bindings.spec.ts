@@ -111,12 +111,13 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
   });
 
   it('cancels with x and cleans with W in the list and the task view, not in the inputs', () => {
-    (['dashboard', 'tabs', 'overview', 'text', 'context', 'reader'] as const).forEach((scope) => {
+    (['dashboard', 'tabs', 'overview', 'text', 'context', 'reader', 'files', 'diff'] as const).forEach((scope) => {
       expect(DEFAULT_KEY_BINDINGS.resolve('x', inkKey(), scope)).toBe('cancel-task');
       expect(DEFAULT_KEY_BINDINGS.resolve('W', inkKey({ shift: true }), scope)).toBe('clean');
     });
     expect(DEFAULT_KEY_BINDINGS.resolve('x', inkKey(), 'input')).toBeUndefined();
     expect(DEFAULT_KEY_BINDINGS.resolve('x', inkKey(), 'prompt')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.resolve('x', inkKey(), 'files-input')).toBeUndefined();
     expect(DEFAULT_KEY_BINDINGS.keyText('cancel-task', 'dashboard')).toBe('x');
     expect(DEFAULT_KEY_BINDINGS.keyText('clean', 'dashboard')).toBe('W');
   });

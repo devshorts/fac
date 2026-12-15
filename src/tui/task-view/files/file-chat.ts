@@ -1,7 +1,7 @@
 import type { FactoryAppApi, NewTaskResult } from '../../../engine/engine-contracts.js';
 import { errorMessage } from '../../../engine/errors.js';
 import type { ChangedFile, ChangedHunk } from '../../../git/change-set.js';
-import type { TaskState, TaskStatus } from '../../../tasks/task-state.js';
+import { TERMINAL_STATUSES, type TaskState, type TaskStatus } from '../../../tasks/task-state.js';
 import { contextDetail, fileContextPrefix } from '../../../views/changed-files.js';
 import { promptRoute, ResumeAfterSayError, sendPrompt, type PromptRoute } from '../../prompt-route.js';
 import { span, type Span } from '../../text/styled-text.js';
@@ -12,9 +12,12 @@ import type { FileChatStatus } from './files-panes.js';
 /** How a message about a changed file is delivered. */
 export type FileChatRoute = PromptRoute | 'new-task';
 
-/** A ready or paused task keeps the message for its next run; a done one has none, so the message starts a new task. */
+/**
+ * A ready or paused task keeps the message for its next run; a done or cancelled one has none, so the message starts a
+ * new task.
+ */
 export function fileChatRoute(status: TaskStatus): FileChatRoute {
-  return promptRoute(status) ?? (status === 'done' ? 'new-task' : 'say');
+  return promptRoute(status) ?? (TERMINAL_STATUSES.has(status) ? 'new-task' : 'say');
 }
 
 /** What a message is about. hunk: undefined for a file without hunks, such as a binary one. */

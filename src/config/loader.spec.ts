@@ -216,6 +216,29 @@ describe('loadFactoryConfig', () => {
     expect(prompt).toContain('If the tool permissions refuse the command, record a medium finding');
     expect(prompt).toContain('When FAC_VAR_CHECK is empty or absent, judge the checks from the diff');
   });
+
+  it('ships pr and merge stages that fail back to build', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const { stages } = loadFactoryConfig(fixture.paths).workflow;
+
+    expect(stages.find((stage) => stage.name === 'pr')).toMatchObject({ onFail: 'build', maxLoops: 1 });
+    expect(stages.find((stage) => stage.name === 'merge')).toMatchObject({ onFail: 'build', maxLoops: 1 });
+  });
+
+  it('ships a pr stage that rebases onto the base branch before pushing', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const pr = loadFactoryConfig(fixture.paths).workflow.stages.find((stage) => stage.name === 'pr');
+    const run = pr !== undefined && 'run' in pr ? pr.run : '';
+
+    const fetchAt = run.indexOf('git fetch origin "$FAC_BASE_BRANCH"');
+    const rebaseAt = run.indexOf('git rebase "origin/$FAC_BASE_BRANCH"');
+    const pushAt = run.indexOf('git push --force-with-lease');
+    expect(fetchAt).toBeGreaterThanOrEqual(0);
+    expect(rebaseAt).toBeGreaterThan(fetchAt);
+    expect(pushAt).toBeGreaterThan(rebaseAt);
+  });
 });
 
 describe('shipped factory files', () => {

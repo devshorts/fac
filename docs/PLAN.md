@@ -27,9 +27,9 @@ mutates `state.yaml` after creation.
 | design | persona designer | if-needed | if the change touches UI: design.md (+ optional artifact), gate.json with its open choices, and NEEDS_HUMAN: YES; else writes design.md "No UI changes." and NEEDS_HUMAN: NO |
 | build | persona builder (permissions full) | auto | implements plan, writes and runs tests, commits all work on the branch |
 | review | persona reviewer (verdict) | auto | onFail build, maxLoops 2; FAIL when any high or medium finding; writes review.md |
-| pr | command | auto | onFail build, maxLoops 1; refuses dirty tree or zero commits; push; create PR if none (title FAC_TASK_TITLE, body plan.md) |
+| pr | command | auto | onFail build, maxLoops 1; refuses dirty tree or zero commits; fetches the base branch and rebases onto origin/<baseBranch> (on conflict: aborts, lists the conflicting files, fails); push --force-with-lease; create PR if none (title FAC_TASK_TITLE, body plan.md) |
 | ci | persona ci-shepherd (permissions full, verdict) | auto | `gh pr checks --watch`; fixes failures, pushes, repeats up to 3 times; PASS when green or when the repo has no checks |
-| merge | command | auto | `gh pr merge "$FAC_BRANCH" --squash` |
+| merge | command | auto | onFail build, maxLoops 1; trial rebase onto origin/<baseBranch> in a throwaway worktree (on conflict: lists the conflicting files, fails); then `gh pr merge "$FAC_BRANCH" --squash` |
 | deploy | command | auto | fetch, `git checkout --detach origin/$FAC_BASE_BRANCH`, then `sh -c "$FAC_VAR_DEPLOY"` |
 | cleanup | action cleanup | auto | removes worktree |
 

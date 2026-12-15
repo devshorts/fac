@@ -66,7 +66,7 @@ stages:
     maxLoops: 2
 
   - name: pr
-    description: Push the branch and open a pull request if none exists
+    description: Rebase onto the base branch, push the branch, and open a pull request if none exists
     onFail: build
     maxLoops: 1
     run: |
@@ -80,7 +80,21 @@ stages:
         echo "branch $FAC_BRANCH has no commits beyond $FAC_BASE_REF" >&2
         exit 1
       fi
-      git push --set-upstream origin "$FAC_BRANCH"
+      git fetch origin "$FAC_BASE_BRANCH" >&2
+      if ! git rebase "origin/$FAC_BASE_BRANCH" >&2; then
+        conflicts="$(git diff --name-only --diff-filter=U)"
+        if [ -d "$(git rev-parse --git-path rebase-merge)" ] || [ -d "$(git rev-parse --git-path rebase-apply)" ]; then
+          git rebase --abort >&2
+        fi
+        if [ -z "$conflicts" ]; then
+          echo "git rebase onto origin/$FAC_BASE_BRANCH failed without conflicts; see the output above" >&2
+          exit 1
+        fi
+        echo "rebase conflict: $FAC_BRANCH does not rebase cleanly onto origin/$FAC_BASE_BRANCH; conflicting files:" >&2
+        printf '%s\n' "$conflicts" >&2
+        exit 1
+      fi
+      git push --force-with-lease --set-upstream origin "$FAC_BRANCH"
       if gh pr view "$FAC_BRANCH" --json url --jq .url; then
         echo "pull request already exists"
       else
@@ -92,8 +106,28 @@ stages:
     persona: ci-shepherd
 
   - name: merge
-    description: Squash-merge the pull request
-    run: 'gh pr merge "$FAC_BRANCH" --squash'
+    description: Check the branch still rebases cleanly onto the base branch, then squash-merge the pull request
+    onFail: build
+    maxLoops: 1
+    run: |
+      set -eu
+      git fetch origin "$FAC_BASE_BRANCH" >&2
+      scratch="$(mktemp -d)"
+      trial="$scratch/rebase-check"
+      trap 'if [ -e "$trial" ]; then git worktree remove --force "$trial" >/dev/null 2>&1 || git worktree prune; fi; rm -rf "$scratch"' EXIT
+      trap 'exit 1' HUP INT TERM
+      git worktree add --quiet --detach "$trial" HEAD >&2
+      if ! git -C "$trial" rebase "origin/$FAC_BASE_BRANCH" >&2; then
+        conflicts="$(git -C "$trial" diff --name-only --diff-filter=U)"
+        if [ -z "$conflicts" ]; then
+          echo "git rebase onto origin/$FAC_BASE_BRANCH failed without conflicts; see the output above" >&2
+          exit 1
+        fi
+        echo "rebase conflict: $FAC_BRANCH does not rebase cleanly onto origin/$FAC_BASE_BRANCH; conflicting files:" >&2
+        printf '%s\n' "$conflicts" >&2
+        exit 1
+      fi
+      gh pr merge "$FAC_BRANCH" --squash
 
   - name: deploy
     description: Check out the merged base branch and run vars.deploy

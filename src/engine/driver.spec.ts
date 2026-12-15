@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -6,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DriverHarness, type DriverHarnessInput } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { ReleaseHookStore } from '../testing/release-hook-store.js';
+import { ShippedConfig } from '../testing/shipped-config.js';
 import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
 
 const PERSONAS: PersonaInput[] = [
@@ -106,6 +108,26 @@ describe('TaskDriver failures', () => {
     expect(blocked.note).toContain('reviewer verdict FAIL');
     expect(h.runner.runs[2]?.request.firstMessage).toContain('finding 1: off by one');
     expect(h.runner.remaining).toBe(0);
+  });
+
+  it('sends a pr rebase conflict back to build with the conflicting files', async () => {
+    const { name, description, run, onFail, maxLoops } = ShippedConfig.commandStage(ShippedConfig.load(), 'pr');
+    const h = harness({ stages: [buildStage, { name, description, run, onFail, maxLoops }] });
+    h.repo.writeFile('shared.txt', 'line one\n');
+    h.repo.commitAll('add shared file');
+    h.repo.addBareOrigin();
+    const task = h.newTask();
+    const worktree = h.repo.paths.absolute(task.worktree);
+    fs.writeFileSync(path.join(worktree, 'shared.txt'), 'task change\n');
+    execFileSync('git', ['commit', '-q', '-am', 'task change'], { cwd: worktree });
+    h.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });
+    h.runner.enqueue(buildRun, buildRun);
+
+    const blocked = await h.drive(task.id);
+
+    expect(blocked).toMatchObject({ status: 'blocked', stage: 'pr', loops: { pr: 2 } });
+    expect(h.runner.runs[1]?.request.firstMessage).toContain('rebase conflict:');
+    expect(h.runner.runs[1]?.request.firstMessage).toContain('shared.txt');
   });
 
   it('fails a persona stage that did not write its file', async () => {

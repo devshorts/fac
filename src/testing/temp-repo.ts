@@ -29,26 +29,28 @@ export class TempRepo {
   }
 
   static create(input: TempRepoInput): TempRepo {
-    const root = makeTempDir('fac-repo-');
-    const repo = new TempRepo(root);
-    repo.git('init', '-q', '-b', 'main');
-    configureCommitter(root);
-    repo.writeFile('README.md', '# temp repo\n');
-    repo.writeFactory(input);
-    repo.commitAll('initial commit');
-    return repo;
+    return TempRepo.build((repo) => {
+      repo.writeFile('README.md', '# temp repo\n');
+      repo.writeFactory(input);
+    });
   }
 
   /** A throwaway git repo with `files` and the shipped .factory from `fac init`, committed on main. */
   static createInitialized(files: Record<string, string>): TempRepo {
+    return TempRepo.build((repo) => {
+      for (const [relativePath, content] of Object.entries(files)) {
+        repo.writeFile(relativePath, content);
+      }
+      initFactory(repo.paths, { force: false });
+    });
+  }
+
+  private static build(populate: (repo: TempRepo) => void): TempRepo {
     const root = makeTempDir('fac-repo-');
     const repo = new TempRepo(root);
     repo.git('init', '-q', '-b', 'main');
     configureCommitter(root);
-    for (const [relativePath, content] of Object.entries(files)) {
-      repo.writeFile(relativePath, content);
-    }
-    initFactory(repo.paths, { force: false });
+    populate(repo);
     repo.commitAll('initial commit');
     return repo;
   }

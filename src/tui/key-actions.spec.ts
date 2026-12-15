@@ -56,6 +56,9 @@ class RecordingControls implements TuiControls {
   promptLeaves = 0;
   internalsToggles = 0;
   changeRefreshes = 0;
+  readonly hunkMoves: (-1 | 1)[] = [];
+  diffExtensions = 0;
+  fileChatFocuses = 0;
   readonly selected: string[] = [];
   readonly formSteps: NewTaskStep[] = [];
   formsOpened = 0;
@@ -132,6 +135,15 @@ class RecordingControls implements TuiControls {
   }
   refreshChanges(): void {
     this.changeRefreshes += 1;
+  }
+  moveHunk(delta: -1 | 1): void {
+    this.hunkMoves.push(delta);
+  }
+  showMoreDiff(): void {
+    this.diffExtensions += 1;
+  }
+  focusFileChat(): void {
+    this.fileChatFocuses += 1;
   }
   openNewTask(): void {
     this.formsOpened += 1;
@@ -262,6 +274,23 @@ describe('status text that names a key', () => {
     const { controls } = await press(h, { taskId, action: 'open', deps });
 
     expect(controls.notices).toEqual([`${taskId} is running: ${ending}`]);
+  });
+});
+
+describe('Files tab keys', () => {
+  it('[ and ] move between hunks, e shows more and m opens the message input', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'running');
+
+    const previous = await press(h, { taskId, action: 'prev-hunk' });
+    const next = await press(h, { taskId, action: 'next-hunk' });
+    const more = await press(h, { taskId, action: 'show-more' });
+    const ask = await press(h, { taskId, action: 'focus-file-chat' });
+
+    expect(previous.controls.hunkMoves).toEqual([-1]);
+    expect(next.controls.hunkMoves).toEqual([1]);
+    expect(more.controls.diffExtensions).toBe(1);
+    expect(ask.controls.fileChatFocuses).toBe(1);
   });
 });
 

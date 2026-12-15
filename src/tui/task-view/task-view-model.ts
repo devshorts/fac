@@ -247,6 +247,7 @@ export function textTabLines(
 ): StyledLine[] {
   switch (state.tab) {
     case 'overview':
+    case 'files':
       return [];
     case 'chat':
       return chatLines(content.chat, { width: layout.textWidth, expandTools: state.toolsExpanded, dividers: true });

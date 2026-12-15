@@ -1,0 +1,133 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { FactoryError } from '../../engine/errors.js';
+import type { TaskStatus } from '../../tasks/task-state.js';
+import { changedFile, changedHunk } from '../../testing/changed-file-fixtures.js';
+import { taskView } from '../../testing/fake-factory-app.js';
+import { fileChatPlaceholder, fileChatRoute, fileChatTitle, sendFileChat, type FileChatRoute } from './file-chat.js';
+
+const HUNK = changedHunk({ start: 40, lines: [' a', '+b', ' c'] });
+const FILE = changedFile('src/tui/graph-overlay.tsx', { hunks: [HUNK] });
+const CONTEXT = 'src/tui/graph-overlay.tsx (committed) lines 40-42';
+
+function fakeApp(options: { started?: boolean } = {}) {
+  return {
+    say: vi.fn<(taskId: string, text: string) => void>(),
+    reply: vi.fn<(taskId: string, text: string) => void>(),
+    resume: vi.fn<(taskId: string) => void>(),
+    newTask: vi.fn(() => ({ task: taskView('T-041', { status: 'ready' }).task, started: options.started ?? false })),
+  };
+}
+
+function request(status: TaskStatus, text = 'why?') {
+  return { task: { id: 'T-012', status, stage: 'review' }, file: FILE, hunk: HUNK, text };
+}
+
+function words(spans: readonly { text: string }[]): string {
+  return spans.map((piece) => piece.text).join('');
+}
+
+const ROUTES: Record<TaskStatus, FileChatRoute> = {
+  ready: 'say',
+  running: 'say',
+  paused: 'say',
+  awaiting_gate: 'reply',
+  blocked: 'say-then-resume',
+  failed: 'say-then-resume',
+  done: 'new-task',
+};
+
+describe('fileChatRoute', () => {
+  it.each(Object.entries(ROUTES) as [TaskStatus, FileChatRoute][])('%s -> %s', (status, route) => {
+    expect(fileChatRoute(status)).toBe(route);
+  });
+});
+
+describe('sendFileChat', () => {
+  it.each(['ready', 'running', 'paused'] as const)('says the message with its file and lines to a %s task', (status) => {
+    const app = fakeApp();
+
+    const result = sendFileChat(app, request(status));
+
+    expect(app.say).toHaveBeenCalledExactlyOnceWith('T-012', `${CONTEXT}: why?`);
+    expect(app.resume).not.toHaveBeenCalled();
+    expect(words(result)).toBe('Sent. The answer appears in Chat.  "why?"');
+    expect(result.map((piece) => piece.tone)).toEqual(['green', 'text', 'dim']);
+  });
+
+  it('replies at a gate', () => {
+    const app = fakeApp();
+
+    const result = sendFileChat(app, request('awaiting_gate'));
+
+    expect(app.reply).toHaveBeenCalledExactlyOnceWith('T-012', `${CONTEXT}: why?`);
+    expect(words(result)).toBe('Replied to the review gate. The answer appears in Chat.  "why?"');
+  });
+
+  it.each(['blocked', 'failed'] as const)('says, then resumes a %s task', (status) => {
+    const app = fakeApp();
+
+    const result = sendFileChat(app, request(status));
+
+    expect(app.say.mock.invocationCallOrder[0]).toBeLessThan(app.resume.mock.invocationCallOrder[0]!);
+    expect(words(result)).toBe('Sent and resumed T-012. The answer appears in Chat.  "why?"');
+  });
+
+  it('does not resume a task that nothing would hear', () => {
+    const app = fakeApp();
+    app.say.mockImplementation(() => {
+      throw new FactoryError('Nothing would hear this');
+    });
+
+    expect(() => sendFileChat(app, request('blocked'))).toThrow('Nothing would hear this');
+    expect(app.resume).not.toHaveBeenCalled();
+  });
+
+  it('creates a follow-up task for a done task and says whether it started', () => {
+    const queued = fakeApp();
+    const started = fakeApp({ started: true });
+
+    const queuedResult = sendFileChat(queued, request('done'));
+    const startedResult = sendFileChat(started, request('done'));
+
+    expect(queued.newTask).toHaveBeenCalledExactlyOnceWith({
+      title: 'Follow up on src/tui/graph-overlay.tsx (T-012)',
+      brief: `${CONTEXT}:\n\nwhy?`,
+      after: [],
+    });
+    expect(words(queuedResult)).toBe('Created T-041; queued until a slot is free.  Follow up on src/tui/graph-overlay.tsx (T-012)');
+    expect(words(startedResult)).toBe('Created T-041; started.  Follow up on src/tui/graph-overlay.tsx (T-012)');
+  });
+});
+
+describe('fileChatTitle', () => {
+  it.each([
+    { status: 'running' as const, persona: 'builder', expected: `To builder: ${CONTEXT}` },
+    { status: 'running' as const, persona: undefined, expected: `To the agent: ${CONTEXT}` },
+    { status: 'awaiting_gate' as const, persona: 'reviewer', expected: `Reply to the review gate: ${CONTEXT}` },
+    { status: 'blocked' as const, persona: 'builder', expected: `To builder, then resume: ${CONTEXT}` },
+    { status: 'failed' as const, persona: undefined, expected: `To the agent, then resume: ${CONTEXT}` },
+    { status: 'done' as const, persona: undefined, expected: `New follow-up task: ${CONTEXT}` },
+  ])('$status with persona $persona', ({ status, persona, expected }) => {
+    expect(fileChatTitle({ ...request(status), persona, width: 120 })).toBe(expected);
+  });
+
+  it('cuts the start of the path, so the state and the lines stay', () => {
+    expect(fileChatTitle({ ...request('running'), persona: 'builder', width: 50 })).toBe('To builder: ..-overlay.tsx (committed) lines 40-42');
+  });
+});
+
+describe('fileChatPlaceholder', () => {
+  it.each([
+    { route: 'say', expected: 'type a question about these lines' },
+    { route: 'reply', expected: 'type a reply; the stage runs again with it' },
+    { route: 'say-then-resume', expected: 'type a message; the task resumes with it' },
+    { route: 'new-task', expected: 'describe the follow-up task' },
+  ] as const)('$route', ({ route, expected }) => {
+    expect(fileChatPlaceholder(route, HUNK)).toBe(expected);
+  });
+
+  it('asks about the file when it has no hunks', () => {
+    expect(fileChatPlaceholder('say', undefined)).toBe('type a question about this file');
+  });
+});

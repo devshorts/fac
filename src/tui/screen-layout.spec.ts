@@ -4,6 +4,7 @@ import {
   DASHBOARD_SPLIT,
   dashboardDivider,
   dashboardLayout,
+  filesDiffWidth,
   helpLayout,
   listWindowStart,
   nudgeSplit,
@@ -17,6 +18,7 @@ import {
   taskViewPaneBoxes,
   viewportFor,
   type Box,
+  type FilesTabRows,
   type TaskViewLayout,
   type VerticalSplitSpec,
 } from './screen-layout.js';
@@ -294,5 +296,46 @@ describe('helpLayout', () => {
       viewport: rows - 4,
       width: columns - 4,
     });
+  });
+});
+
+describe('the Files tab', () => {
+  function filesAt(size: { columns: number; rows: number }, filesTab?: FilesTabRows) {
+    const layout = taskViewLayout({ ...size, fileNames: [], decisionCount: 0, artifactRows: 1, notice: false, filesTab });
+    return { layout, files: layout.files };
+  }
+
+  it('puts the diff beside the list from 100 columns and under it below', () => {
+    const wide = filesAt({ columns: 100, rows: 40 }).files;
+    const narrow = filesAt({ columns: 99, rows: 40 }).files;
+
+    expect(wide.arrangement).toBe('side-by-side');
+    expect(wide.list).toEqual({ x: 0, y: PANEL_TOP, width: 33, height: 33 });
+    expect(wide.diff).toEqual({ x: 33, y: PANEL_TOP, width: 67, height: 33 });
+    expect(narrow.arrangement).toBe('stacked');
+    expect(narrow.list).toEqual({ x: 0, y: PANEL_TOP, width: 99, height: 9 });
+    expect(narrow.diff).toEqual({ x: 0, y: PANEL_TOP + 9, width: 99, height: 24 });
+  });
+
+  it('stops widening the list at 48 columns', () => {
+    expect(filesAt({ columns: 200, rows: 40 }).files.list.width).toBe(48);
+  });
+
+  it('shows two files and eight diff rows at 80 x 24, four with the input open', () => {
+    const closed = filesAt({ columns: 80, rows: 24 });
+    const open = filesAt({ columns: 80, rows: 24 }, { inputOpen: true, statusRows: 1 });
+
+    expect(closed.files).toMatchObject({ listRows: 2, diffViewport: 8, diffViewportUnderInput: 4 });
+    expect(viewportFor('files', closed.layout)).toBe(8);
+    expect(viewportFor('files', open.layout)).toBe(4);
+    expect(open.files.input).toEqual({ x: 0, y: PANEL_TOP + 13, width: 80, height: 4 });
+  });
+
+  it('gives the rows of a wrapped error to the status, out of the diff', () => {
+    const { files } = filesAt({ columns: 120, rows: 40 }, { inputOpen: true, statusRows: 3 });
+
+    expect(files.input).toEqual({ x: 40, y: PANEL_TOP + 29, width: 80, height: 4 });
+    expect(files.diffViewport).toBe(29 - 3 - 3);
+    expect(files.diffWidth).toBe(filesDiffWidth(120));
   });
 });

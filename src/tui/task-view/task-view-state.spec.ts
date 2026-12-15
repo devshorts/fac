@@ -13,8 +13,8 @@ import {
 } from './task-view-state.js';
 
 describe('tabLabel', () => {
-  it('names the five tabs, with the file count on Context', () => {
-    expect(VIEW_TABS.map((tab) => tabLabel(tab, 4))).toEqual(['Overview', 'Chat', 'Brief', 'Context (4)', 'Log']);
+  it('names the six tabs, with the file count on Context only', () => {
+    expect(VIEW_TABS.map((tab) => tabLabel(tab, 4))).toEqual(['Overview', 'Chat', 'Brief', 'Context (4)', 'Files', 'Log']);
   });
 });
 
@@ -27,7 +27,8 @@ describe('tabStripCells', () => {
       { label: 'Chat', start: 11, width: 6 },
       { label: 'Brief', start: 18, width: 7 },
       { label: 'Context (9)', start: 26, width: 13 },
-      { label: 'Log', start: 40, width: 5 },
+      { label: 'Files', start: 40, width: 7 },
+      { label: 'Log', start: 48, width: 5 },
     ]);
   });
 

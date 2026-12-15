@@ -48,10 +48,14 @@ import { choiceLine, isTextStep, submitText, textStepCommand, textStepRow, TITLE
 import { DASHBOARD_SPLIT, DASHBOARD_SPLIT_MIN_COLUMNS, helpLayout, SPLIT_STEP_COLUMNS, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
+import { FileChatInput } from './task-view/file-chat-input.js';
+import { notSentStatus, sendFileChat } from './task-view/file-chat.js';
+import { moveHunk, openFileChat, showMoreDiff } from './task-view/files-view.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
 import { stepFocus, viewKeyScope, type FocusKey } from './task-view/task-view-focus.js';
 import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './task-view/task-view-state.js';
 import { TaskView } from './task-view/task-view.js';
+import { useFilesTab } from './task-view/use-files-tab.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 import { TerminalMouseMode, type MouseModeControl } from './terminal/terminal-mouse-mode.js';
@@ -217,7 +221,8 @@ export function App({
     () => (viewed ? readTaskViewData({ app, chats, links, view: viewed, files: detail.files }) : undefined),
     [app, chats, links, viewed, detail],
   );
-  const frame = viewData === undefined ? undefined : buildViewFrame({ data: viewData, detail, viewState, size });
+  const filesTab = useFilesTab(app, { view: viewState.tab === 'files' ? viewed : undefined, pollMs, refresh: changesRefresh });
+  const frame = viewData === undefined ? undefined : buildViewFrame({ data: viewData, detail, viewState, size, files: filesTab.data });
   const dashboard = buildDashboardFrame({ size, rows, selected, ratio: split.ratio });
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
@@ -233,8 +238,16 @@ export function App({
   const scope = keyScopeOf(mode, frame, promptActive);
   const shown = frame?.shown ?? viewState;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
+  const fileChatFocused = frame?.files !== undefined && shown.focus === 'input' && mode.kind === 'browse';
   const formTextShown = mode.kind === 'new-task' && isTextStep(mode.step);
   const launcher = { handoff: handoff ?? suspendingHandoff(suspendTerminal, mouse), editor };
+
+  const changeShown = frame?.files === undefined ? undefined : frame.shown;
+  useEffect(() => {
+    if (changeShown === undefined || changeShown.changePath === viewState.changePath) return;
+    // Remember the file shown first, so a reload that adds files before it keeps it selected.
+    setViewState((current) => (current === viewState ? changeShown : current));
+  }, [changeShown?.changePath, viewState]);
 
   const keyFileOf = (task: Pick<TaskState, 'kind' | 'stage'>) => gateKeyFile(configForTask(app.config, task), task.stage);
   const waitingFor = (view: TaskViewData) => waitingLabel(view, keyFileOf(view.task));
@@ -284,6 +297,7 @@ export function App({
       if (selected === undefined) return;
       setScreen({ kind: 'view', taskId: selected.task.id });
       setViewState(INITIAL_VIEW);
+      filesTab.clearReport();
       setFileCursor(0);
     },
     navigate,
@@ -333,6 +347,20 @@ export function App({
     leavePrompt: () => setPromptFocused(false),
     toggleInternals: () => setShowInternals((value) => !value),
     refreshChanges: () => setChangesRefresh((value) => value + 1),
+    moveHunk: (delta) => {
+      if (frame !== undefined) setViewState(moveHunk(frame.shown, delta, frame.focus));
+    },
+    showMoreDiff: () => {
+      const file = frame?.files?.diff.file;
+      if (frame !== undefined && file !== undefined) setViewState(showMoreDiff({ ...frame.shown, scroll: frame.scroll }, file));
+    },
+    focusFileChat: () => {
+      if (frame?.files?.diff.file === undefined) {
+        notify('No file selected.');
+        return;
+      }
+      setViewState(openFileChat(frame.shown, { ...frame.focus, viewport: frame.layout.files.diffViewportUnderInput }));
+    },
     openNewTask: () => {
       setPromptFocused(false);
       setMode({ kind: 'new-task', step: TITLE_STEP });
@@ -416,6 +444,7 @@ export function App({
 
   /** While a cancel is armed or being checked, any key but the cancel key aborts it and does nothing else. */
   const onKey = (input: string, key: Key) => {
+    if (scope === 'files' || scope === 'diff') filesTab.clearReport();
     const action = keyBindings.resolve(input, key, scope);
     if (action !== 'cancel-task' && cancel.abort()) return;
     if (action !== undefined && isDispatchedAction(action)) runAction(action);
@@ -424,7 +453,7 @@ export function App({
   useTerminalInput(
     { onKey, onMouse },
     {
-      isActive: mode.kind !== 'line' && !inputFocused && !promptActive && !formTextShown,
+      isActive: mode.kind !== 'line' && !inputFocused && !fileChatFocused && !promptActive && !formTextShown,
       mouseActive: mode.kind !== 'line' && mode.kind !== 'new-task' && mouseOn,
     },
   );
@@ -488,6 +517,41 @@ export function App({
         width={taskViewPaneBoxes(frame.layout).chatInput.width}
       />
     );
+
+  const fileChatSubject = () => {
+    const file = frame?.files?.diff.file;
+    return viewed === undefined || file === undefined ? undefined : { task: viewed.task, file, hunk: frame?.files?.diff.hunk };
+  };
+
+  const sendFromFiles = (text: string): boolean => {
+    const subject = fileChatSubject();
+    if (subject === undefined) return false;
+    try {
+      filesTab.report({ spans: sendFileChat(app, { ...subject, text }), error: false });
+      refresh();
+      return true;
+    } catch (error) {
+      filesTab.report(notSentStatus(errorMessage(error)));
+      return false;
+    }
+  };
+
+  const fileChatInput = (): ReactNode => {
+    const subject = fileChatSubject();
+    if (subject === undefined || frame?.layout.files.input === undefined) return null;
+    return (
+      <FileChatInput
+        {...subject}
+        focused={fileChatFocused}
+        persona={stagePersona(configForTask(app.config, subject.task), subject.task.stage)?.persona}
+        draft={filesTab.draft}
+        onDraftChange={filesTab.setDraft}
+        onSubmit={sendFromFiles}
+        onKeyAction={runAction}
+        width={frame.layout.files.input.width}
+      />
+    );
+  };
 
   const newTaskContent = (step: NewTaskStep): ReactNode => {
     if (!isTextStep(step)) return <StyledLineText line={choiceLine(step, size.columns)} />;
@@ -559,6 +623,8 @@ export function App({
           overview={frame.windows}
           selectedArtifactRow={selectedArtifactRow(frame)}
           chatInput={chatInput}
+          files={frame.files}
+          fileChatInput={fileChatInput()}
         />
       );
     }

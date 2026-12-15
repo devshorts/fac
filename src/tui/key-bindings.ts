@@ -49,6 +49,11 @@ export type KeyAction =
   | 'focus-prompt'
   | 'toggle-internals'
   | 'refresh-changes'
+  | 'prev-hunk'
+  | 'next-hunk'
+  | 'show-more'
+  | 'focus-file-chat'
+  | 'send-file-chat'
   | 'send-prompt'
   | 'leave-prompt'
   | 'form-prev'
@@ -57,17 +62,21 @@ export type KeyAction =
   | 'form-cancel'
   | 'form-submit-text';
 
-/** Actions a text input (Chat, the dashboard prompt, the form's LineInput) handles itself instead of keyActionHandlers. */
-export type InputOnlyAction = 'send-message' | 'send-prompt' | 'form-submit-text';
+/** Actions a text input (Chat, the Files message input, the dashboard prompt, the form's LineInput) handles itself instead of keyActionHandlers. */
+export type InputOnlyAction = 'send-message' | 'send-file-chat' | 'send-prompt' | 'form-submit-text';
 
-/** The task view's focus levels: tab bar, inside Overview, inside Brief/Log, Context list, Context reader, Chat input. */
-export type ViewKeyScope = 'tabs' | 'overview' | 'text' | 'context' | 'reader' | 'input';
+/**
+ * The task view's focus levels: tab bar, inside Overview, inside Brief/Log, Context list, Context reader, Files list,
+ * Files diff, Files message input, Chat input.
+ */
+export type ViewKeyScope = 'tabs' | 'overview' | 'text' | 'context' | 'reader' | 'files' | 'diff' | 'files-input' | 'input';
 
 /**
  * Where a key applies, and the top-level names keybindings.yml uses.
  * dashboard: the task list. prompt: the quick prompt in the dashboard detail pane. confirm: the
  * "Approve <stage> for <id>?" prompt. help: the ? overlay.
- * context: the list of task folder documents in the task view.
+ * context: the list of task folder documents in the task view. reader: the document opened from it.
+ * files: the list of files the task changed. diff: the selected file's diff. files-input: the message input under it.
  * graph: the graph overlay, with its workflow and files tabs.
  * stage-pick: the "Resume <id> from:" stage picker.
  * new-task-text / new-task-choice: the new-task form's typed steps (title, one-line brief)
@@ -81,6 +90,9 @@ export const KEY_SCOPES = [
   'text',
   'context',
   'reader',
+  'files',
+  'diff',
+  'files-input',
   'input',
   'confirm',
   'help',
@@ -92,17 +104,21 @@ export const KEY_SCOPES = [
 export type KeyScope = (typeof KEY_SCOPES)[number];
 
 /** Scopes of a text input: a printable key there is text, so it names an action only with ctrl or alt. */
-export type TextKeyScope = 'prompt' | 'input' | 'new-task-text';
+export type TextKeyScope = 'prompt' | 'files-input' | 'input' | 'new-task-text';
 
 /** What the text typed in each text scope goes into. */
 export const TEXT_SCOPE_TARGETS: Readonly<Record<TextKeyScope, string>> = {
   prompt: 'the dashboard prompt',
+  'files-input': 'the Files message input',
   input: 'the message input',
   'new-task-text': 'the new-task form',
 };
 
-/** Scopes where the one-letter task keys work; not the text scopes, where letters are text. */
-export const TASK_KEY_SCOPES: readonly KeyScope[] = ['dashboard', 'tabs', 'overview', 'text', 'context', 'reader'];
+/** Task view scopes where the one-letter task keys work; not the inputs, where letters are text. */
+const VIEW_TASK_KEY_SCOPES: readonly KeyScope[] = ['tabs', 'overview', 'text', 'context', 'reader', 'files', 'diff'];
+
+/** Every scope where the one-letter task keys work. */
+export const TASK_KEY_SCOPES: readonly KeyScope[] = ['dashboard', ...VIEW_TASK_KEY_SCOPES];
 
 /** The ? overlay section of a row. Every row names exactly one, so sections partition the table by construction. */
 export type HelpSectionId =
@@ -112,6 +128,7 @@ export type HelpSectionId =
   | 'tabs'
   | 'inside-tab'
   | 'context'
+  | 'files'
   | 'input'
   | 'everywhere'
   | 'confirm'
@@ -126,6 +143,7 @@ export const HELP_SECTIONS: readonly { readonly id: HelpSectionId; readonly head
   { id: 'tabs', heading: 'Task view: tab bar' },
   { id: 'inside-tab', heading: 'Task view: inside a tab' },
   { id: 'context', heading: 'Task view: Context' },
+  { id: 'files', heading: 'Task view: Files' },
   { id: 'input', heading: 'Task view: Chat input' },
   { id: 'everywhere', heading: 'In the list and the task view' },
   { id: 'confirm', heading: 'In the approve prompt' },
@@ -145,6 +163,8 @@ export interface FooterEntry {
   readonly actions?: readonly KeyAction[];
   /** Keys shown per action; defaults to 1. */
   readonly count?: number;
+  /** Place in the footer, lowest first; 0 by default, and equal places keep table order. */
+  readonly order?: number;
 }
 
 export interface KeyBinding {
@@ -176,12 +196,14 @@ export const REORDER_TERMINAL_NOTE = [
 
 const DASHBOARD: readonly KeyScope[] = ['dashboard'];
 const TABS: readonly KeyScope[] = ['tabs'];
-const VIEW_TASK_KEY_SCOPES: readonly KeyScope[] = ['tabs', 'overview', 'text', 'context', 'reader'];
 const CONFIRM: readonly KeyScope[] = ['confirm'];
 const HELP: readonly KeyScope[] = ['help'];
 const GRAPH: readonly KeyScope[] = ['graph'];
 const STAGE_PICK: readonly KeyScope[] = ['stage-pick'];
 const INPUT: readonly KeyScope[] = ['input'];
+const FILES: readonly KeyScope[] = ['files'];
+const DIFF: readonly KeyScope[] = ['diff'];
+const FILES_INPUT: readonly KeyScope[] = ['files-input'];
 const PROMPT: readonly KeyScope[] = ['prompt'];
 const DASHBOARD_AND_TABS: readonly KeyScope[] = ['dashboard', 'tabs'];
 const FORM_TEXT: readonly KeyScope[] = ['new-task-text'];
@@ -416,6 +438,101 @@ const CONTEXT_ROWS: readonly KeyBinding[] = [
     description: 'Return to the task files',
     footer: { label: 'back to context' },
     helpSection: 'context',
+  },
+];
+
+/** m and u are listed after the rows of both panes they work in, so the footers order them by hand. */
+const FILES_ROWS: readonly KeyBinding[] = [
+  {
+    action: 'nav-up',
+    scopes: FILES,
+    keys: ['up', 'k'],
+    description: 'Select the previous changed file; at the top, focus the tab bar',
+    footer: { label: 'pick file', actions: ['nav-up', 'nav-down'] },
+    helpSection: 'files',
+  },
+  { action: 'nav-down', scopes: FILES, keys: ['down', 'j'], description: 'Select the next changed file', helpSection: 'files' },
+  {
+    action: 'nav-right',
+    scopes: FILES,
+    keys: ['right', 'enter', 'l'],
+    description: "Show the selected file's diff",
+    footer: { label: 'read diff', count: 2 },
+    helpSection: 'files',
+  },
+  {
+    action: 'nav-back',
+    scopes: FILES,
+    keys: ['esc'],
+    description: 'Focus the tab bar',
+    footer: { label: 'back to tabs', order: 3 },
+    helpSection: 'files',
+  },
+  {
+    action: 'nav-up',
+    scopes: DIFF,
+    keys: ['up', 'k'],
+    description: 'Scroll the diff up',
+    footer: { label: 'scroll', actions: ['nav-up', 'nav-down'] },
+    helpSection: 'files',
+  },
+  { action: 'nav-down', scopes: DIFF, keys: ['down', 'j'], description: 'Scroll the diff down', helpSection: 'files' },
+  {
+    action: 'prev-hunk',
+    scopes: DIFF,
+    keys: ['['],
+    description: 'Select the previous hunk',
+    footer: { label: 'hunk', actions: ['prev-hunk', 'next-hunk'] },
+    helpSection: 'files',
+  },
+  { action: 'next-hunk', scopes: DIFF, keys: [']'], description: 'Select the next hunk', helpSection: 'files' },
+  {
+    action: 'show-more',
+    scopes: DIFF,
+    keys: ['e'],
+    description: 'Show more lines of a long diff',
+    footer: { label: 'show more' },
+    helpSection: 'files',
+  },
+  {
+    action: 'refresh-changes',
+    scopes: [...FILES, ...DIFF],
+    keys: ['u'],
+    description: 'Reload the changes from git',
+    footer: { label: 'refresh', scopes: FILES, order: 2 },
+    helpSection: 'files',
+  },
+  {
+    action: 'focus-file-chat',
+    scopes: [...FILES, ...DIFF],
+    keys: ['m'],
+    description: 'Ask the agent about the selected lines',
+    footer: { label: 'ask', order: 1 },
+    helpSection: 'files',
+  },
+  {
+    action: 'nav-back',
+    scopes: DIFF,
+    keys: ['esc'],
+    description: 'Return to the changed files',
+    footer: { label: 'back to files', order: 3 },
+    helpSection: 'files',
+  },
+  {
+    action: 'send-file-chat',
+    scopes: FILES_INPUT,
+    keys: ['enter'],
+    description: 'Send the message with the file and lines attached',
+    footer: { label: 'send' },
+    helpSection: 'files',
+  },
+  {
+    action: 'nav-back',
+    scopes: FILES_INPUT,
+    keys: ['esc'],
+    description: 'Close the message input; the draft stays',
+    footer: { label: 'leave input' },
+    helpSection: 'files',
   },
 ];
 
@@ -769,6 +886,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   ...TAB_BAR_ROWS,
   ...INSIDE_TAB_ROWS,
   ...CONTEXT_ROWS,
+  ...FILES_ROWS,
   ...INPUT_ROWS,
   ...TASK_KEY_ROWS,
   ...CONFIRM_ROWS,

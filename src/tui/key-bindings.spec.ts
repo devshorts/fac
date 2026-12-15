@@ -31,7 +31,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
 
   it('gives esc a meaning at every task view level and in the prompt, not in the list', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'dashboard')).toBeUndefined();
-    const scopes: KeyScope[] = ['tabs', 'overview', 'text', 'context', 'reader', 'input'];
+    const scopes: KeyScope[] = ['tabs', 'overview', 'text', 'context', 'reader', 'files', 'diff', 'input', 'files-input'];
     expect(scopes.map((scope) => DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), scope))).toEqual(scopes.map(() => 'nav-back'));
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'confirm')).toBe('confirm-no');
   });
@@ -178,6 +178,30 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'new-task-text')).toBeUndefined();
   });
 
+  it('moves between hunks, shows more, reloads and asks from the Files tab', () => {
+    (['files', 'diff'] as const).forEach((scope) => {
+      expect(DEFAULT_KEY_BINDINGS.resolve('m', inkKey(), scope)).toBe('focus-file-chat');
+      expect(DEFAULT_KEY_BINDINGS.resolve('u', inkKey(), scope)).toBe('refresh-changes');
+      expect(DEFAULT_KEY_BINDINGS.resolve('a', inkKey(), scope)).toBe('approve');
+      expect(DEFAULT_KEY_BINDINGS.resolve('L', inkKey({ shift: true }), scope)).toBe('show-log');
+    });
+    expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'files')).toBe('nav-right');
+    expect(DEFAULT_KEY_BINDINGS.resolve('[', inkKey(), 'diff')).toBe('prev-hunk');
+    expect(DEFAULT_KEY_BINDINGS.resolve(']', inkKey(), 'diff')).toBe('next-hunk');
+    expect(DEFAULT_KEY_BINDINGS.resolve('e', inkKey(), 'diff')).toBe('show-more');
+    expect(DEFAULT_KEY_BINDINGS.resolve('[', inkKey(), 'files')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.resolve('m', inkKey(), 'reader')).toBeUndefined();
+  });
+
+  it('keeps every key but enter and esc as text in the Files input', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'files-input')).toBe('send-file-chat');
+    ['u', 'm', 'e', '[', ']', 'j', 'k', 'p', 'q', '?'].forEach((letter) => {
+      expect(DEFAULT_KEY_BINDINGS.resolve(letter, inkKey(), 'files-input')).toBeUndefined();
+    });
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ upArrow: true }), 'files-input')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ tab: true }), 'files-input')).toBeUndefined();
+  });
+
   it('toggles mouse mode with M wherever task keys work', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('M', inkKey({ shift: true }), 'dashboard')).toBe('toggle-mouse');
     expect(DEFAULT_KEY_BINDINGS.resolve('M', inkKey({ shift: true }), 'overview')).toBe('toggle-mouse');
@@ -211,6 +235,9 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     { scope: 'text', expected: 'up/down scroll  esc back to tabs' },
     { scope: 'context', expected: 'up/down pick file  right/enter read it  esc back to tabs' },
     { scope: 'reader', expected: 'up/down scroll  esc back to context' },
+    { scope: 'files', expected: 'up/down pick file  right/enter read diff  m ask  u refresh  esc back to tabs' },
+    { scope: 'diff', expected: 'up/down scroll  [/] hunk  e show more  m ask  esc back to files' },
+    { scope: 'files-input', expected: 'enter send  esc leave input' },
     { scope: 'input', expected: 'enter send  up/down scroll  tab expand tools  esc leave input' },
     { scope: 'confirm', expected: 'y approve  n/esc cancel' },
     { scope: 'stage-pick', expected: 'left/right stage  enter resume  esc cancel' },

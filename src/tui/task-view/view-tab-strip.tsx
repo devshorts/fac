@@ -18,7 +18,7 @@ function stripSpans(active: ViewTab, fileCount: number, barFocused: boolean): Sp
   return tabStripSpans(cells, active, barFocused);
 }
 
-/** The five tab labels on one row, then a one-row rule in the border colour. */
+/** The tab labels on one row, then a one-row rule in the border colour. */
 export function ViewTabStrip({ active, fileCount, barFocused }: ViewTabStripProps) {
   return (
     <Box flexDirection="column" height={2} flexShrink={0}>

@@ -191,11 +191,13 @@ uncommitted work shown apart, decisions, the PR and artifact links, and one stat
 task that has not started (queued, or paused with nothing built) the pane opens instead with the full title, why it
 has not started and the lead paragraph of its brief, cut to the rows left. A key
 shows the driver internals (branch, worktree, session id, resume command, task files). enter opens a full-screen task view: a header (title, stage strip with a status
-pill, a note line with the next keys) and five tabs: Overview (a notice while design boards are unpublished, brief,
+pill, a note line with the next keys) and six tabs: Overview (a notice while design boards are unpublished, brief,
 artifacts with the recorded design canvas first and the pull request found in task files, agent replies or command
 logs, decisions, live chat), Chat (inbox events and agent turns with stage dividers
 and folded tool runs, following the running agent, with a pinned message input), Brief, Context (the task
-files stages write for each other, with a reader pane) and Log. Focus has two levels: the tab bar, then the tab's panel (Context adds a reader level;
+files stages write for each other, with a reader pane), Files (the files changed against the base, with the selected
+file's diff, uncommitted work marked, and an input that messages the agent about a hunk) and Log. Focus has two levels:
+the tab bar, then the tab's panel (Context adds a reader level, Files a diff and an input level;
 on Chat the panel level is the input). Markdown renders through a parser into styled lines. Approving takes two
 keys: `a` opens a y/n prompt that shows the gate's file. `b` opens a one-row picker of the stages a paused,
 blocked or failed task can go back to. Default keys live in one table (src/tui/key-bindings.ts) whose

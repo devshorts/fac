@@ -11,9 +11,16 @@ import {
   type FocusKey,
   type MouseContext,
 } from './task-view-focus.js';
-import { FOLLOW, INITIAL_VIEW, type ViewState } from './task-view-state.js';
+import { CHANGE_LINE_CAP, FOLLOW, INITIAL_VIEW, type ViewState } from './task-view-state.js';
 
-const CONTEXT: FocusContext = { fileCount: 3, linkCount: 2, lineCount: 40, viewport: 10 };
+const CONTEXT: FocusContext = {
+  fileCount: 3,
+  changePaths: ['a.ts', 'b.ts', 'c.ts'],
+  hunkRows: [0, 6, 20],
+  linkCount: 2,
+  lineCount: 40,
+  viewport: 10,
+};
 
 function at(overrides: Partial<ViewState>): ViewState {
   return { ...INITIAL_VIEW, ...overrides };
@@ -36,8 +43,63 @@ const FOCUS_ROWS: readonly FocusRow[] = [
     name: 'tab bar + left resets the scroll of the new tab',
     state: at({ tab: 'log', scroll: 7 }),
     key: 'left',
-    expected: { tab: 'context', focus: 'tabs', scroll: 0 },
+    expected: { tab: 'files', focus: 'tabs', scroll: 0 },
   },
+  {
+    name: 'opening the Files tab starts the diff at its top',
+    state: at({ tab: 'context', hunk: 2, diffLimit: 1000, scroll: 7 }),
+    key: 'right',
+    expected: { tab: 'files', scroll: 0, hunk: 0, diffLimit: CHANGE_LINE_CAP },
+  },
+  {
+    name: 'Files list + down selects the next file at the top of its diff',
+    state: at({ tab: 'files', focus: 'panel', scroll: 9, hunk: 1, diffLimit: 1000 }),
+    key: 'down',
+    expected: { change: 1, changePath: 'b.ts', scroll: 0, hunk: 0, diffLimit: CHANGE_LINE_CAP, focus: 'panel' },
+  },
+  {
+    name: 'Files list + down on the last file keeps the diff where it is',
+    state: at({ tab: 'files', focus: 'panel', change: 2, scroll: 9 }),
+    key: 'down',
+    expected: { change: 2, scroll: 9 },
+  },
+  { name: 'Files list + up selects the previous file', state: at({ tab: 'files', focus: 'panel', change: 2 }), key: 'up', expected: { change: 1, changePath: 'b.ts' } },
+  { name: 'Files list on the first file + up returns to the tab bar', state: at({ tab: 'files', focus: 'panel' }), key: 'up', expected: { focus: 'tabs' } },
+  {
+    name: 'Files list + right opens the diff where it is',
+    state: at({ tab: 'files', focus: 'panel', scroll: 6, hunk: 1 }),
+    key: 'right',
+    expected: { focus: 'reader', scroll: 6, hunk: 1 },
+  },
+  {
+    name: 'Files list with no files + right stays',
+    state: at({ tab: 'files', focus: 'panel' }),
+    key: 'right',
+    context: { changePaths: [] },
+    expected: { focus: 'panel' },
+  },
+  { name: 'Files list + esc returns to the tab bar', state: at({ tab: 'files', focus: 'panel' }), key: 'esc', expected: { focus: 'tabs' } },
+  { name: 'diff + esc returns to the list', state: at({ tab: 'files', focus: 'reader', scroll: 6 }), key: 'esc', expected: { focus: 'panel', scroll: 6 } },
+  {
+    name: 'diff + down keeps the hunk while a row of it shows',
+    state: at({ tab: 'files', focus: 'reader', scroll: 4 }),
+    key: 'down',
+    expected: { scroll: 5, hunk: 0 },
+  },
+  {
+    name: 'diff + down selects the first hunk on screen once the selected one is gone',
+    state: at({ tab: 'files', focus: 'reader', scroll: 5 }),
+    key: 'down',
+    expected: { scroll: 6, hunk: 1 },
+  },
+  {
+    name: 'Files input + esc returns to the list',
+    state: at({ tab: 'files', focus: 'input', scroll: 6, hunk: 1 }),
+    key: 'esc',
+    expected: { focus: 'panel', scroll: 6, hunk: 1 },
+  },
+  { name: 'Files input + up does nothing', state: at({ tab: 'files', focus: 'input', scroll: 6 }), key: 'up', expected: { focus: 'input', scroll: 6 } },
+  { name: 'Files input + tab does nothing', state: at({ tab: 'files', focus: 'input' }), key: 'tab', expected: { toolsExpanded: false } },
   { name: 'tab bar + down enters the panel', state: at({ tab: 'brief' }), key: 'down', expected: { tab: 'brief', focus: 'panel' } },
   {
     name: 'Chat tab bar + down focuses the input at the bottom',
@@ -147,6 +209,9 @@ describe('viewKeyScope', () => {
     { state: at({ tab: 'context', focus: 'panel' }), expected: 'context' },
     { state: at({ tab: 'context', focus: 'reader' }), expected: 'reader' },
     { state: at({ tab: 'chat', focus: 'input' }), expected: 'input' },
+    { state: at({ tab: 'files', focus: 'panel' }), expected: 'files' },
+    { state: at({ tab: 'files', focus: 'reader' }), expected: 'diff' },
+    { state: at({ tab: 'files', focus: 'input' }), expected: 'files-input' },
   ])('$state.tab/$state.focus -> $expected', ({ state, expected }) => {
     expect(viewKeyScope(state)).toBe(expected);
   });
@@ -245,6 +310,41 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     expected: { file: 1, scroll: 0 },
   },
   {
+    name: 'wheel down over the Files list selects the next file at the top of its diff',
+    state: at({ tab: 'files', scroll: 4, hunk: 1 }),
+    event: wheel('down'),
+    target: pane('files-list'),
+    expected: { change: 1, changePath: 'b.ts', scroll: 0, hunk: 0, focus: 'tabs' },
+  },
+  {
+    name: 'wheel down over the diff scrolls it, and the selection follows',
+    state: at({ tab: 'files', focus: 'panel', scroll: 4 }),
+    event: wheel('down'),
+    target: pane('files-diff'),
+    expected: { scroll: 7, hunk: 1, focus: 'panel' },
+  },
+  {
+    name: 'left press on a Files row selects that file and closes the input',
+    state: at({ tab: 'files', focus: 'input', scroll: 3 }),
+    event: LEFT_PRESS,
+    target: pane('files-list', 2),
+    expected: { focus: 'panel', change: 2, changePath: 'c.ts', scroll: 0 },
+  },
+  {
+    name: 'left press on a diff row selects its hunk and closes the input',
+    state: at({ tab: 'files', focus: 'input', scroll: 3 }),
+    event: LEFT_PRESS,
+    target: pane('files-diff', 1),
+    expected: { focus: 'reader', hunk: 1, scroll: 3 },
+  },
+  {
+    name: 'left press on the Files input keeps it focused',
+    state: at({ tab: 'files', focus: 'input' }),
+    event: LEFT_PRESS,
+    target: pane('files-input'),
+    expected: { focus: 'input' },
+  },
+  {
     name: 'left press on a tab selects it with the tab bar focused',
     state: at({ tab: 'brief', focus: 'panel', scroll: 5 }),
     event: LEFT_PRESS,
@@ -326,5 +426,13 @@ describe('stepMouse', () => {
 
     expect(step.state).toMatchObject(expected);
     expect(step.openUrl).toBe(openUrl);
+  });
+});
+
+describe('the Files tab without changed files', () => {
+  it('keeps the focus on a press over the diff', () => {
+    const step = stepMouse(at({ tab: 'files' }), { event: LEFT_PRESS, target: pane('files-diff') }, { ...MOUSE_CONTEXT, changePaths: [] });
+
+    expect(step.state.focus).toBe('tabs');
   });
 });

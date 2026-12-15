@@ -105,10 +105,11 @@ tabs:
 
 - **Contexts** are where a key applies: `dashboard` (the task list), `prompt` (the prompt in its detail pane),
   `tabs`, `overview`, `text` (Brief and Log), `context` (the list of task folder documents), `reader` (the
-  document you opened from it) and `input` (the Chat input) in the task view, `confirm` (the approve prompt),
-  `help`, `graph`, `stage-pick`, `new-task-text` (the typed steps of the new-task form) and `new-task-choice` (its
-  pick-one steps). A key changes only in the context you name, so moving `approve` everywhere takes an entry in
-  each context that has it.
+  document you opened from it), `files` (the list of files the task changed), `diff` (the diff of the selected one),
+  `files-input` (the message input under the diff) and `input` (the Chat input) in the task view, `confirm` (the
+  approve prompt), `help`, `graph`, `stage-pick`, `new-task-text` (the typed steps of the new-task form) and
+  `new-task-choice` (its pick-one steps). A key changes only in the context you name, so moving `approve` everywhere
+  takes an entry in each context that has it.
 - **A listed action replaces its default keys**; `[]` unbinds it. Actions you leave out keep their defaults.
 - **A key** is optional modifiers (`ctrl`, `alt`, `shift`, `meta`; `meta` is the same as `alt`) joined with `+`,
   then one printable character or one of `up`, `down`, `left`, `right`, `enter`, `esc`, `tab`, `space`,
@@ -116,7 +117,8 @@ tabs:
   character as itself: `K`, `?`. Modifiers must match exactly: `up` does not match shift+up.
 - **Quote the keys.** YAML reads some characters, such as `?`, `>` and `#`, as syntax.
 - **One key, one action** per context. The same key may do different things in different contexts.
-- **In `prompt`, `input` and `new-task-text`, letters are text**, so a character or `space` there needs `ctrl` or `alt`.
+- **In `prompt`, `files-input`, `input` and `new-task-text`, letters are text**, so a character or `space` there needs
+  `ctrl` or `alt`.
 - `help-close` is any key the help does not use, so you cannot remap it.
 
 An invalid file stops `fac` before the dashboard opens and lists every problem.
@@ -138,11 +140,16 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | K/shift+up, J/shift+down | move the selected queued task up or down one place (option+up/down too) |
 | T/shift+home, B/shift+end | move the selected queued task to the top or bottom of the queue |
 | <, >, = | narrow or widen the task list beside the detail, or restore the default split |
-| left/h, right/l | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Context, Log |
+| left/h, right/l | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Context, Files, Log |
 | down/j, enter | task view, tab bar: focus the tab; on Chat, focus the message input |
 | up/k, down/j | inside a tab: scroll, or on Overview select a link; up at the top returns to the tab bar |
-| esc | step back one level: task file, its list, tab bar, task list; also closes the graph, the approve prompt, the stage picker and line inputs |
+| esc | step back one level: task file or diff, its list, tab bar, task list; also closes the graph, the approve prompt, the stage picker and line inputs |
 | up/k, down/j, right/l, enter | Context: pick a task file, then right/l or enter reads it; esc returns to the list |
+| up/k, down/j, right/l, enter | Files: pick a changed file, then right/l or enter shows its diff; esc returns to the list |
+| [, ] | Files, in a diff: select the previous or next hunk |
+| e | Files, in a diff: show more lines of a long diff |
+| u | Files: reload the changes from git |
+| m | Files: ask the agent about the selected lines; enter sends, esc closes the input (the draft stays) |
 | enter, up/down, tab, esc | Chat input: enter sends like `fac say`, up/down scroll the history, tab expands folded tool runs, esc leaves the input (the draft stays) |
 | L | task view: show the Log tab at the end of the output |
 | M | mouse mode on or off |
@@ -164,7 +171,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | ? | show help |
 | q | quit (tasks keep running) |
 
-In the Chat input, letters are text, so the one-letter keys above work everywhere else.
+In the Chat and Files inputs, letters are text, so the one-letter keys above work everywhere else.
 
 Which reorder keys reach fac depends on the terminal:
 
@@ -185,7 +192,7 @@ such as `approve plan` or `answer questions`.
 The task view fills the terminal. Its header shows the task id and title, every workflow stage with the
 status pill, and a note line that says what happened and which keys come next. Focus starts on the tab bar,
 where the selected tab is filled; inside a tab the selected tab is underlined and the focused pane has a cyan
-border. The five tabs:
+border. The six tabs:
 
 - Overview: the brief, artifacts (the pull request and its state when a log or file states it, the branch,
   design files and other links, then the task size and agent session), the decisions made so far, and the
@@ -199,6 +206,8 @@ border. The five tabs:
   one line, and a message input at the bottom.
 - Brief: brief.md rendered as markdown.
 - Context: the task files each stage writes for the next ones, with a reader pane for the selected one.
+- Files: the files the task changed against its base branch, with the selected file's diff. `*` marks
+  uncommitted edits. `m` sends the agent a message about the selected lines.
 - Log: the output of the latest run.
 
 Every screen re-lays out when the terminal is resized.

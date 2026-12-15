@@ -90,8 +90,14 @@ export interface TuiControls {
   leavePrompt(): void;
   /** Shows or hides branch, worktree, session and resume in the detail pane. */
   toggleInternals(): void;
-  /** Re-reads the selected task's change size. */
+  /** Re-reads the selected task's changes: the detail pane's change size, and the Files tab's diff. */
   refreshChanges(): void;
+  /** Files tab: selects the previous (-1) or next (+1) hunk and scrolls to it. */
+  moveHunk(delta: -1 | 1): void;
+  /** Files tab: shows the next lines of a diff cut at the line cap. */
+  showMoreDiff(): void;
+  /** Files tab: focuses the message input; says so when no changed file is selected. */
+  focusFileChat(): void;
   /** Opens the new-task form at its title step. */
   openNewTask(): void;
   setNewTaskStep(step: NewTaskStep): void;
@@ -398,7 +404,12 @@ function onSelected(deps: KeyActionDeps, apply: (taskId: string) => string): Key
 /** Every action the App dispatches; the text inputs handle the rest themselves. */
 export type DispatchedAction = Exclude<KeyAction, InputOnlyAction>;
 
-const INPUT_ONLY: ReadonlySet<KeyAction> = new Set<InputOnlyAction>(['send-message', 'send-prompt', 'form-submit-text']);
+const INPUT_ONLY: ReadonlySet<KeyAction> = new Set<InputOnlyAction>([
+  'send-message',
+  'send-file-chat',
+  'send-prompt',
+  'form-submit-text',
+]);
 
 export function isDispatchedAction(action: KeyAction): action is DispatchedAction {
   return !INPUT_ONLY.has(action);
@@ -459,6 +470,10 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   'leave-prompt': false,
   'toggle-internals': false,
   'refresh-changes': false,
+  'show-more': false,
+  'prev-hunk': false,
+  'next-hunk': false,
+  'focus-file-chat': false,
   'form-prev': false,
   'form-next': false,
   'form-pick': true,
@@ -532,6 +547,10 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     'leave-prompt': () => controls.leavePrompt(),
     'toggle-internals': () => controls.toggleInternals(),
     'refresh-changes': () => controls.refreshChanges(),
+    'prev-hunk': () => controls.moveHunk(-1),
+    'next-hunk': () => controls.moveHunk(1),
+    'show-more': () => controls.showMoreDiff(),
+    'focus-file-chat': () => controls.focusFileChat(),
     'form-prev': () => moveNewTaskChoice(deps, -1),
     'form-next': () => moveNewTaskChoice(deps, 1),
     'form-pick': () => pickNewTaskChoice(deps),

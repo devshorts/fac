@@ -50,7 +50,7 @@ describe('task view', () => {
     expect(h.frame()).toContain('T-002');
   });
 
-  it('shows exactly five tabs on one line at 80 columns', async () => {
+  it('shows exactly six tabs on one line at 80 columns', async () => {
     const h = harness([taskView('T-001', { status: 'running' })], { columns: 80 });
     ['design.md', 'brief.md', 'plan.md', 'notes.md'].forEach((name) => h.writeTaskFile('T-001', name, 'x'));
     await h.start();
@@ -58,7 +58,7 @@ describe('task view', () => {
     await h.press(KEYS.enter);
     const strip = rows(h)[TAB_STRIP_ROW] ?? '';
 
-    expect(strip.trim().replace(/ +/g, ' ')).toBe('Overview Chat Brief Context (4) Log');
+    expect(strip.trim().replace(/ +/g, ' ')).toBe('Overview Chat Brief Context (4) Files Log');
     expect(rows(h).slice(0, PANEL_TOP).some((row) => row.includes('plan.md'))).toBe(false);
   });
 
@@ -128,11 +128,13 @@ describe('task view', () => {
     await h.press('l');
     expect(h.activeTab()).toBe('Brief');
     expect(h.frame()).toContain('BRIEF BODY');
-    await h.press('l', 'l');
+    await h.press('l', 'l', 'l');
     expect(h.activeTab()).toBe('Log');
     expect(h.frame()).toContain('No output yet.');
     await h.press(KEYS.right);
     expect(h.activeTab()).toBe('Log');
+    await h.press('h');
+    expect(h.activeTab()).toBe('Files');
     await h.press('h');
     expect(h.activeTab()).toBe('Context (1)');
   });

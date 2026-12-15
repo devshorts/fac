@@ -100,6 +100,7 @@ describe('routeMouse', () => {
       data: { model, files: [] },
       detail: { resumeCommand: undefined, files: [], logTitle: 'Log', logLines: [] },
       viewState: INITIAL_VIEW,
+      files: undefined,
       size: SIZE,
     });
 

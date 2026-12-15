@@ -96,7 +96,7 @@ describe('focus levels', () => {
     expect(h.activeTab()).toBe('Log');
     expect(h.tabCue()).toBe('panel');
 
-    await h.press(KEYS.esc, 'h', 'h', 'h', KEYS.down);
+    await h.press(KEYS.esc, 'h', 'h', 'h', 'h', KEYS.down);
     await h.type('L');
     expect(h.activeTab()).toBe('Chat');
     expect(h.frame()).toContain('> L');

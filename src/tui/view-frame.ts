@@ -5,6 +5,7 @@ import { taskListWindow } from './dashboard/task-list-window.js';
 import { dashboardRegions, taskViewRegions, type HitRegion, type PaneContent, type PaneId } from './hit-regions.js';
 import {
   dashboardLayout,
+  filesDiffWidth,
   overviewArtifactsWidth,
   taskViewLayout,
   viewportFor,
@@ -13,6 +14,8 @@ import {
   type TaskViewLayout,
   type TerminalSize,
 } from './screen-layout.js';
+import { changedFilesOf, diffPane, filesFrame, statusRowCount, type FilesFrame, type FilesTabData } from './task-view/files-panes.js';
+import { resolveChange } from './task-view/files-view.js';
 import { overviewWindows, type OverviewWindows } from './task-view/overview-windows.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
 import type { FocusContext, MouseContext } from './task-view/task-view-focus.js';
@@ -24,13 +27,15 @@ import type { StyledLine } from './text/styled-text.js';
 export interface ViewFrame {
   readonly data: TaskViewData;
   readonly layout: TaskViewLayout;
-  /** The view state resolved against the file count. */
+  /** The view state resolved against the task files and, on the Files tab, the changed files. */
   readonly shown: ViewState;
-  /** textTabLines of the shown tab. */
+  /** textTabLines of the shown tab; on the Files tab, the diff. */
   readonly lines: readonly StyledLine[];
   /** Clamped first visible line of `lines`. */
   readonly scroll: number;
   readonly windows: OverviewWindows;
+  /** Set on the Files tab only. */
+  readonly files: FilesFrame | undefined;
   /** Artifacts card row of each link. */
   readonly selectableRows: readonly number[];
   readonly regions: readonly HitRegion[];
@@ -48,6 +53,8 @@ export interface ViewFrameRequest {
   readonly detail: TaskDetailData;
   readonly viewState: ViewState;
   readonly size: TerminalSize;
+  /** Read while the Files tab shows; undefined on every other tab. */
+  readonly files: FilesTabData | undefined;
 }
 
 /** What each pane of the shown tab draws, keyed by the pane the hit regions name. */
@@ -65,14 +72,18 @@ export function viewPanes(frame: Pick<ViewFrame, 'shown' | 'lines' | 'scroll' | 
       return { 'chat-history': text };
     case 'context':
       return { 'context-reader': text };
+    case 'files':
+      return { 'files-diff': text };
     default:
       return { text };
   }
 }
 
-export function buildViewFrame({ data, detail, viewState, size }: ViewFrameRequest): ViewFrame {
+export function buildViewFrame({ data, detail, viewState, size, files }: ViewFrameRequest): ViewFrame {
   const { model } = data;
   const fileCount = detail.files.length;
+  const changedFiles = files === undefined ? [] : changedFilesOf(files.changes);
+  const shown = files === undefined ? resolveView(viewState, fileCount) : resolveChange(viewState, changedFiles);
   const artifacts = artifactLines(model.artifacts, overviewArtifactsWidth(size.columns));
   const layout = taskViewLayout({
     ...size,
@@ -80,18 +91,40 @@ export function buildViewFrame({ data, detail, viewState, size }: ViewFrameReque
     decisionCount: model.decisions.length,
     artifactRows: artifacts.lines.length,
     notice: model.boardsNotice !== undefined,
+    filesTab: { inputOpen: shown.focus === 'input', statusRows: statusRowCount(files?.message, filesDiffWidth(size.columns)) },
   });
-  const shown = resolveView(viewState, fileCount);
   const content = { chat: model.chat, files: data.files, logTitle: detail.logTitle, logLines: detail.logLines };
-  const lines = textTabLines(shown, content, layout);
+  const diff = files === undefined ? undefined : diffPane(files.changes, shown, layout.files.diffWidth);
+  const lines = diff?.lines ?? textTabLines(shown, content, layout);
   const viewport = viewportFor(shown.tab, layout);
   const scroll = clampScroll(shown.scroll, lines.length, viewport);
   const windows = overviewWindows(overviewCards(model, layout.overview, artifacts), { layout: layout.overview, state: shown });
   const selectableRows = artifacts.selectableRows;
-  const focus = { fileCount, linkCount: model.artifacts.links.length, lineCount: lines.length, viewport };
+  const hunkRows = diff?.hunkRows ?? [];
+  const focus = {
+    fileCount,
+    changePaths: changedFiles.map((file) => file.path),
+    hunkRows,
+    linkCount: model.artifacts.links.length,
+    lineCount: lines.length,
+    viewport,
+  };
   const panes = viewPanes({ shown, lines, scroll, windows });
-  const regions = taskViewRegions({ layout, state: shown, fileCount, panes, artifactRows: selectableRows });
-  return { data, layout, shown, lines, scroll, windows, selectableRows, regions, focus, mouse: { ...focus, cards: windows.mouseCards } };
+  const changes = { count: changedFiles.length, hunkRows };
+  const regions = taskViewRegions({ layout, state: shown, fileCount, panes, artifactRows: selectableRows, changes });
+  return {
+    data,
+    layout,
+    shown,
+    lines,
+    scroll,
+    windows,
+    files: files === undefined || diff === undefined ? undefined : filesFrame(files, { diff, state: shown, scroll, layout: layout.files }),
+    selectableRows,
+    regions,
+    focus,
+    mouse: { ...focus, cards: windows.mouseCards },
+  };
 }
 
 export function buildDashboardFrame(request: {

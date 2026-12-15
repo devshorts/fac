@@ -6,10 +6,16 @@ export const NO_TASK_FILES = 'No task files yet.';
 /** Scroll value that pins the viewport to the bottom, so new lines stay in view. */
 export const FOLLOW = Number.POSITIVE_INFINITY;
 
-export type ViewTab = 'overview' | 'chat' | 'brief' | 'context' | 'log';
-export const VIEW_TABS: readonly ViewTab[] = ['overview', 'chat', 'brief', 'context', 'log'];
+export type ViewTab = 'overview' | 'chat' | 'brief' | 'context' | 'files' | 'log';
+export const VIEW_TABS: readonly ViewTab[] = ['overview', 'chat', 'brief', 'context', 'files', 'log'];
 
-/** tabs: the tab bar. panel: inside Overview/Brief/Log, or the Context list. reader: the Context reader. input: the Chat input. */
+/** Diff rows the Files tab shows at first, and how many more each "show more" adds. */
+export const CHANGE_LINE_CAP = 500;
+
+/**
+ * tabs: the tab bar. panel: inside Overview/Brief/Log, or the Context or Files list. reader: the Context reader or the
+ * Files diff. input: the Chat input or the Files message input.
+ */
 export type FocusLevel = 'tabs' | 'panel' | 'reader' | 'input';
 
 /** Overview cards that scroll. Artifacts moves its link selection instead. */
@@ -18,17 +24,28 @@ export type ScrollCard = 'brief' | 'decisions' | 'liveChat';
 export interface ViewState {
   readonly tab: ViewTab;
   readonly focus: FocusLevel;
-  /** First line shown of the current tab's scrollable text (Brief, Log, Chat history, Context reader); 0 = top, FOLLOW = bottom. */
+  /** First line shown of the current tab's scrollable text (Brief, Log, Chat history, Context reader, Files diff); 0 = top, FOLLOW = bottom. */
   readonly scroll: number;
   /** Selected Overview link index. */
   readonly link: number;
   /** Selected Context entry index. */
   readonly file: number;
+  /** Files: index of the selected changed file. */
+  readonly change: number;
+  /** Files: path of the selected changed file, so it stays selected when a reload moves it; undefined before the first read. */
+  readonly changePath: string | undefined;
+  /** Files: index of the selected hunk. */
+  readonly hunk: number;
+  /** Files: diff rows shown of the selected file. */
+  readonly diffLimit: number;
   /** Chat: tool runs expanded. */
   readonly toolsExpanded: boolean;
   /** First line shown of each scrollable Overview card (mouse wheel); clamped at render. */
   readonly cardScroll: Readonly<Record<ScrollCard, number>>;
 }
+
+/** The diff at its top: first row, first hunk, the line cap back in place. */
+export const DIFF_START: Pick<ViewState, 'scroll' | 'hunk' | 'diffLimit'> = { scroll: 0, hunk: 0, diffLimit: CHANGE_LINE_CAP };
 
 export const INITIAL_VIEW: ViewState = {
   tab: 'overview',
@@ -36,6 +53,10 @@ export const INITIAL_VIEW: ViewState = {
   scroll: 0,
   link: 0,
   file: 0,
+  change: 0,
+  changePath: undefined,
+  hunk: 0,
+  diffLimit: CHANGE_LINE_CAP,
   toolsExpanded: false,
   cardScroll: { brief: 0, decisions: FOLLOW, liveChat: FOLLOW },
 };
@@ -44,10 +65,11 @@ const FIXED_LABELS: Record<Exclude<ViewTab, 'context'>, string> = {
   overview: 'Overview',
   chat: 'Chat',
   brief: 'Brief',
+  files: 'Files',
   log: 'Log',
 };
 
-/** 'Overview' | 'Chat' | 'Brief' | `Context (${fileCount})` | 'Log'. */
+/** 'Overview' | 'Chat' | 'Brief' | `Context (${fileCount})` | 'Files' | 'Log'. */
 export function tabLabel(tab: ViewTab, fileCount: number): string {
   return tab === 'context' ? `Context (${fileCount})` : FIXED_LABELS[tab];
 }
@@ -77,10 +99,11 @@ export function clampScroll(offset: number, lineCount: number, viewport: number)
   return Math.min(Math.max(offset, 0), Math.max(0, lineCount - viewport));
 }
 
-/** Clamps `file` to the current file list (files may disappear between polls); with none left the reader yields to the list. */
+/** Clamps `file` to the current task files (files may disappear between polls); with none left the Context reader yields to the list. */
 export function resolveView(state: ViewState, fileCount: number): ViewState {
   const file = Math.min(state.file, Math.max(fileCount - 1, 0));
-  const focus = fileCount === 0 && state.focus === 'reader' ? 'panel' : state.focus;
+  const readerGone = fileCount === 0 && state.tab === 'context' && state.focus === 'reader';
+  const focus = readerGone ? 'panel' : state.focus;
   return file === state.file && focus === state.focus ? state : { ...state, file, focus };
 }
 

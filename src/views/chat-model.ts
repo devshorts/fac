@@ -40,7 +40,10 @@ function youEntries(events: readonly InboxEvent[], runs: readonly RunRecord[]): 
         return [{ kind: 'you', type: 'reply', at: event.at, stage: event.stage, text: event.text }];
       case 'message':
         return [{ kind: 'you', type: 'message', at: event.at, stage: stageAt(runs, event.at), text: event.text }];
-      default:
+      case 'cancel':
+      case 'pause':
+      case 'resume':
+      case 'stop':
         return [];
     }
   });

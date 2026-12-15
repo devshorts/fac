@@ -11,7 +11,7 @@ import { RESUMABLE_STATUSES, resumableStages } from '../engine/resume-stage.js';
 import { missingStageMessage } from '../engine/stage-lookup.js';
 import { configForTask } from '../engine/task-workflow.js';
 import { type QueueMove, startedError } from '../queue/task-queue.js';
-import { isQueued, type TaskStatus } from '../tasks/task-state.js';
+import { isQueued } from '../tasks/task-state.js';
 import { sessionResumeCommandLine } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
 import { type ArmedCancel, cancelNotice } from './cancel-confirm.js';

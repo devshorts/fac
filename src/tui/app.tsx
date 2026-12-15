@@ -276,8 +276,9 @@ export function App({
   const changeSize = useChangeSize({ app, view: selected, refresh: changesRefresh, timers, onError: notifyError });
   const viewed = screen.kind === 'view' ? views.find(view => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
-  // tick forces a re-read of files and logs on every poll even when the task itself did not change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads files and logs, also when the task did not change
   const detail = useMemo(() => (current ? readTaskDetail(app, current) : EMPTY_DETAIL), [app, current, tick]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll looks for a started or stopped fac web
   const webUrl = useMemo(() => dashboardUrl(), [dashboardUrl, tick]);
   const nextFile = detail.files[fileCursor % Math.max(detail.files.length, 1)];
 
@@ -327,13 +328,10 @@ export function App({
 
   const changeShown = frame?.files === undefined ? undefined : frame.shown;
 
-  useEffect(() => {
-    if (changeShown === undefined || changeShown.changePath === viewState.changePath) {
-      return;
-    }
-    // Remember the file shown first, so a reload that adds files before it keeps it selected.
-    setViewState(current => (current === viewState ? changeShown : current));
-  }, [changeShown?.changePath, viewState]);
+  // Remember the file shown first, so a reload that adds files before it keeps it selected.
+  if (changeShown !== undefined && changeShown.changePath !== viewState.changePath) {
+    setViewState(changeShown);
+  }
 
   const keyFileOf = (task: Pick<TaskState, 'kind' | 'stage'>) =>
     gateKeyFile(configForTask(app.config, task), task.stage);

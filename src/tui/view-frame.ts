@@ -81,7 +81,8 @@ export function viewPanes(
       return { 'context-reader': text };
     case 'files':
       return { 'files-diff': text };
-    default:
+    case 'brief':
+    case 'log':
       return { text };
   }
 }
@@ -171,7 +172,7 @@ export function buildDashboardFrame(request: {
 
 /** The url of the selected Artifacts link while the Overview panel has focus. */
 export function selectedLinkOf(frame: ViewFrame | undefined): string | undefined {
-  if (frame === undefined || frame.shown.tab !== 'overview' || frame.shown.focus !== 'panel') {
+  if (frame?.shown.tab !== 'overview' || frame.shown.focus !== 'panel') {
     return undefined;
   }
   const { links } = frame.data.model.artifacts;

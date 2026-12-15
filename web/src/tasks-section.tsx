@@ -9,6 +9,16 @@ function isFinished(row: TaskRow): boolean {
   return TERMINAL_STATUSES.has(row.view.task.status);
 }
 
+function emptyText(all: readonly TaskRow[] | undefined, visible: readonly TaskRow[] | undefined): string | undefined {
+  if (all?.length === 0) {
+    return 'No tasks. Create one with fac new <title>.';
+  }
+
+  return visible?.length === 0
+    ? 'Every task is done or cancelled. Check Show done and cancelled to list them.'
+    : undefined;
+}
+
 /** The task table; done and cancelled tasks stay hidden until the toggle is checked. */
 export function TasksSection(props: {
   rows: readonly TaskRow[] | undefined;
@@ -21,12 +31,7 @@ export function TasksSection(props: {
   const finishedCount = all?.filter(isFinished).length ?? 0;
   const visible = all?.filter(row => showFinished || !isFinished(row));
 
-  const empty =
-    all?.length === 0
-      ? 'No tasks. Create one with fac new <title>.'
-      : visible?.length === 0
-        ? 'Every task is done or cancelled. Check Show done and cancelled to list them.'
-        : undefined;
+  const empty = emptyText(all, visible);
 
   return (
     <section data-section="tasks" aria-labelledby="tasks-heading">

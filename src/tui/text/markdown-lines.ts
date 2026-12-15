@@ -18,6 +18,12 @@ function styled(text: string, style: InlineStyle): Span {
   return span(text, style.tone, style.bold ? { bold: true } : {});
 }
 
+function tokenText(token: Token): string {
+  const text: unknown = 'text' in token ? token.text : undefined;
+
+  return typeof text === 'string' ? text : token.raw;
+}
+
 function linkSpans(token: Tokens.Link, style: InlineStyle): Span[] {
   const label = inlineSpans(token.tokens, style);
   const url = webLinkUrl(token.href);
@@ -30,11 +36,11 @@ function inlineSpan(token: Token, style: InlineStyle): Span[] {
     case 'text':
       return 'tokens' in token && token.tokens !== undefined
         ? inlineSpans(token.tokens, style)
-        : [styled(token.text, style)];
+        : [styled(tokenText(token), style)];
     case 'escape':
-      return [styled(token.text, style)];
+      return [styled(tokenText(token), style)];
     case 'codespan':
-      return [span(token.text, 'code', style.bold ? { bold: true } : {})];
+      return [span(tokenText(token), 'code', style.bold ? { bold: true } : {})];
     case 'strong':
       return inlineSpans(token.tokens ?? [], { ...style, bold: true });
     case 'em':
@@ -45,7 +51,7 @@ function inlineSpan(token: Token, style: InlineStyle): Span[] {
     case 'br':
       return [styled('\n', style)];
     case 'image':
-      return [styled(token.text, style)];
+      return [styled(tokenText(token), style)];
     default:
       return [styled(token.raw, style)];
   }
@@ -101,7 +107,7 @@ function prefixed(lines: readonly StyledLine[], prefixes: { first: Span; rest: S
 
 function listItemMarker(list: Tokens.List, index: number): string {
   if (list.ordered) {
-    return `${Number(list.start === '' ? 1 : list.start) + index}.`;
+    return `${(list.start === '' ? 1 : list.start) + index}.`;
   }
 
   return /^\s*([-*+])/.exec(list.items[index]?.raw ?? '')?.[1] ?? '-';
@@ -137,11 +143,11 @@ function blockLines(token: Token, width: number): StyledLine[] {
       return wrappedRows(
         'tokens' in token && token.tokens !== undefined
           ? inlineSpans(token.tokens, TEXT_STYLE)
-          : [styled(token.text, TEXT_STYLE)],
+          : [styled(tokenText(token), TEXT_STYLE)],
         width
       );
     case 'code':
-      return codeLines(token.text, width);
+      return codeLines(tokenText(token), width);
     case 'list':
       return listLines(token as Tokens.List, width);
     case 'blockquote':

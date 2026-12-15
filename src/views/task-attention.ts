@@ -4,6 +4,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import type { ArtifactSource } from './task-artifacts.js';
 
 import { parseRebaseConflict } from '../engine/rebase-conflict.js';
+import { isSectionHeading } from '../markdown/heading-token.js';
 import { commandLogStderr } from '../runners/log-format.js';
 import { describeGateProblem, type GateQuestions, readGateQuestions } from '../tasks/gate-questions.js';
 import { isStopped, type StoppedStatus } from '../tasks/task-state.js';
@@ -69,9 +70,7 @@ function nonBlankLines(tokens: readonly Token[]): string[] {
 export function findingsLines(markdown: string, max: number): string[] | undefined {
   const tokens = Lexer.lex(markdown);
 
-  const start = tokens.findIndex(
-    token => token.type === 'heading' && token.depth === 2 && token.text.trim().toLowerCase() === FINDINGS_HEADING
-  );
+  const start = tokens.findIndex(token => isSectionHeading(token, FINDINGS_HEADING));
 
   if (start < 0) {
     return undefined;

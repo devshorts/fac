@@ -156,7 +156,6 @@ export const TuiSettingsSchema = z.strictObject({
   /** SGR mouse reporting in the TUI; M toggles it for the session. */
   mouse: z.boolean().default(true),
 });
-export type TuiSettings = z.infer<typeof TuiSettingsSchema>;
 
 export const WorkflowSchema = z
   .strictObject({

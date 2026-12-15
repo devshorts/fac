@@ -82,7 +82,6 @@ export const GateArtifactSchema = z.strictObject({
   /** Set only by `fac artifact` once a Claude session has published the boards. */
   published: HttpsUrlSchema.optional(),
 });
-export type GateArtifact = z.infer<typeof GateArtifactSchema>;
 
 export const GateQuestionsSchema = z
   .strictObject({

@@ -77,7 +77,7 @@ function exitCodeOf(code: number | null, signal: NodeJS.Signals | null): number 
   if (code !== null) {
     return code;
   }
-  const signalNumber = signal === null ? 0 : (os.constants.signals[signal] ?? 0);
+  const signalNumber = signal === null ? 0 : os.constants.signals[signal];
 
   return 128 + signalNumber;
 }

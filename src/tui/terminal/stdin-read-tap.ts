@@ -4,6 +4,15 @@ export interface ReadableWithRead {
   read(size?: number): unknown;
 }
 
+/** undefined when the read returned nothing. */
+function chunkText(chunk: unknown): string | undefined {
+  if (typeof chunk === 'string') {
+    return chunk;
+  }
+
+  return Buffer.isBuffer(chunk) ? chunk.toString() : undefined;
+}
+
 /**
  * Sees every chunk Ink reads from stdin without consuming it. Ink drops complete mouse reports before
  * useInput, so the raw chunk is the only place they appear. A 'data' listener would also see them, but
@@ -22,9 +31,10 @@ export class StdinReadTap {
 
     stdin.read = (size?: number) => {
       const chunk = original(size);
-      if (chunk !== null && chunk !== undefined) {
+      const text = chunkText(chunk);
+      if (text !== undefined) {
         listeners.forEach(listener => {
-          listener(String(chunk));
+          listener(text);
         });
       }
 

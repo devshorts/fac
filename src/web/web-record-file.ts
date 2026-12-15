@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { PidProbe } from '../tasks/driver-lock-file.js';
 
 export const WebRecordSchema = z.strictObject({
-  url: z.string().url(),
+  url: z.url(),
   pid: z.number().int(),
   /** ISO time from RuntimeEnv. */
   startedAt: z.string(),

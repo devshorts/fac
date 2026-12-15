@@ -121,12 +121,13 @@ function removeStage(root: YAMLMap, name: string): void {
     return;
   }
 
-  const [removed] = stages.items.splice(index, 1);
+  const removed: unknown = stages.items[index];
+  stages.items.splice(index, 1);
   const comment = isMap(removed) ? removed.commentBefore : undefined;
   if (comment === undefined || comment === null) {
     return;
   }
-  const next = stages.items[index];
+  const next: unknown = stages.items[index];
   if (isMap(next)) {
     next.commentBefore = joinComments(comment, next.commentBefore);
   } else {

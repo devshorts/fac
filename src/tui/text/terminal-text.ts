@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 
 const TAB_COLUMNS = 4;
-const CONTROL_CHARACTERS = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F]/g;
+const CONTROL_CHARACTERS = /(?!\t)\p{Cc}/gu;
 
 function expandTabs(text: string): string {
   return text.split('\t').reduce((line, piece) => {

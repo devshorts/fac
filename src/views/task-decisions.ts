@@ -18,7 +18,10 @@ export function buildDecisions(log: readonly DecisionEntry[], decisionsLines: re
         return [`Replied at ${entry.stage} (${sourceLabel(entry.source)}): ${firstLine(entry.text)}`];
       case 'answer':
         return [`Answered ${entry.stage} (${sourceLabel(entry.source)}): ${formatAnswers(entry.answers)}`];
-      default:
+      case 'cancel':
+      case 'pause':
+      case 'resume':
+      case 'stop':
         return [];
     }
   });

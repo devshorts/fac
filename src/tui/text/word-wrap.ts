@@ -133,12 +133,13 @@ export function truncateSpans(spans: readonly Span[], width: number): Span[] {
   if (width <= 0) {
     return [];
   }
-  if (spansWidth(spans) <= width) {
+  const [first] = spans;
+  if (first === undefined || spansWidth(spans) <= width) {
     return [...spans];
   }
   const keep = Math.max(width - ELLIPSIS.length, 0);
   const kept = clipSpans(spans, keep);
-  const last = kept.at(-1) ?? { ...spans[0]!, text: '' };
+  const last = kept.at(-1) ?? { ...first, text: '' };
 
   return [
     ...kept.slice(0, kept.length === 0 ? 0 : -1),

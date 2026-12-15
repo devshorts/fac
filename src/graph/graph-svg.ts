@@ -113,7 +113,13 @@ function gateMarker(node: GraphNode, right: number, top: number): string {
   return `<g class="gate gate-${node.gate}">${circle}${letter}</g>`;
 }
 
-function stageGroup(frame: Frame, node: GraphNode, laneStage: LaneStage, boxTop: number): string {
+interface StageBox {
+  readonly node: GraphNode;
+  readonly laneStage: LaneStage;
+  readonly boxTop: number;
+}
+
+function stageGroup(frame: Frame, { node, laneStage, boxTop }: StageBox): string {
   const x = columnX(frame, node.id);
   const center = x + frame.boxWidth / 2;
   const dimmed = laneStage.status === 'skipped' || node.overlay?.state === 'skipped';
@@ -215,7 +221,7 @@ function laneGroup(frame: Frame, row: RowLayout): string {
   const stages = lane.stages.flatMap(laneStage => {
     const node = frame.nodes.get(laneStage.stage);
 
-    return node === undefined ? [] : [stageGroup(frame, node, laneStage, boxTop)];
+    return node === undefined ? [] : [stageGroup(frame, { node, laneStage, boxTop })];
   });
 
   const body = [...label, ...stages, ...nextArrows(frame, row), ...row.loops.map(loop => loopPath(frame, row, loop))];

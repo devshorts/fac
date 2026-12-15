@@ -19,6 +19,7 @@ import type {
   WorktreeChanges,
 } from './git-service.js';
 
+import { processEnvironment } from '../env/process.environment.js';
 import { GitError } from './git-error.js';
 
 const execFileAsync = promisify(execFile);
@@ -67,7 +68,7 @@ function indexDirPrefix(): string {
 
 export class CliGitService implements GitService {
   /** `env` is the environment git runs in. */
-  constructor(private readonly env: NodeJS.ProcessEnv = process.env) {}
+  constructor(private readonly env: NodeJS.ProcessEnv = processEnvironment()) {}
 
   addWorktree(request: AddWorktreeRequest): void {
     this.git(request.repoRoot, ['worktree', 'add', '-b', request.branch, request.worktreePath, request.baseRef]);

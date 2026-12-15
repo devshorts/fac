@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import type { GroupProcess, ProcessLauncher, SpawnOptions } from './process-launcher.js';
 
 import { FactoryError } from '../engine/errors.js';
+import { processEnvironment } from '../env/process.environment.js';
 import { ChildGroup } from './child-group.js';
 
 const DEFAULT_KILL_GRACE_MS = 5000;
@@ -27,7 +28,7 @@ export class NodeProcessLauncher implements ProcessLauncher {
   spawn(command: string, args: string[], options: SpawnOptions): GroupProcess {
     const child = spawn(command, args, {
       cwd: options.cwd,
-      env: { ...process.env, ...options.env },
+      env: { ...processEnvironment(), ...options.env },
       detached: true,
       stdio: 'pipe',
     });

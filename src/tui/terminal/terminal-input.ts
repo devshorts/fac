@@ -2,7 +2,7 @@ import { type Key, useInput, useStdin } from 'ink';
 import { useEffect, useEffectEvent } from 'react';
 
 import { type MouseEvent, mouseEventsIn, parseMouseInput } from './mouse-events.js';
-import { type ReadableWithRead, StdinReadTap } from './stdin-read-tap.js';
+import { StdinReadTap } from './stdin-read-tap.js';
 
 export interface TerminalInputHandlers {
   readonly onKey: (input: string, key: Key) => void;

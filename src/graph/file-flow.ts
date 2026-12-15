@@ -81,7 +81,11 @@ function compareKeys(a: readonly [number, string], b: readonly [number, string])
     return a[0] - b[0];
   }
 
-  return a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0;
+  if (a[1] === b[1]) {
+    return 0;
+  }
+
+  return a[1] < b[1] ? -1 : 1;
 }
 
 function readerFinding(stages: readonly StageFiles[], readerIndex: number, file: string): FileFinding | undefined {

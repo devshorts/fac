@@ -28,7 +28,7 @@ export interface FilesTab {
   readonly data: FilesTabData | undefined;
   /** The task's unsent message. */
   readonly draft: LineEditorState;
-  setDraft(draft: LineEditorState): void;
+  readonly setDraft: (draft: LineEditorState) => void;
   /**
    * Sends a message about the file or hunk and shows the outcome under the diff. Returns true when delivered, even if
    * the task then failed to resume.
@@ -103,6 +103,7 @@ function useWorktreeHead(app: FactoryAppApi, taskId: string | undefined, pollMs:
     };
   }, [taskId, pollMs]);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll must read the worktree again
   return useMemo(() => (taskId === undefined ? undefined : readHead(app, taskId)), [app, taskId, polls]);
 }
 

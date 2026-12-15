@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { InputOnlyAction, TextKeyScope } from './key-bindings.js';
@@ -40,7 +40,10 @@ export function useLineInputKeys({
   // Ink splits one stdin read into several key events that all run before the next render, so each
   // edit must build on the previous event's result, not on the draft this render received.
   const latest = useRef(draft);
-  latest.current = draft;
+
+  useLayoutEffect(() => {
+    latest.current = draft;
+  });
 
   const changeDraft = (next: LineEditorState) => {
     latest.current = next;

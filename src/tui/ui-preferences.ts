@@ -31,15 +31,14 @@ export class FileUiPreferences implements UiPreferencesStore {
   }
 
   save(preferences: UiPreferences): void {
-    const merged = this.loadRaw();
+    const saved = Object.entries(preferences);
+    const savedKeys = new Set(saved.map(([key]) => key));
 
-    for (const key of Object.keys(UiPreferencesSchema.shape) as (keyof UiPreferences)[]) {
-      if (preferences[key] === undefined) {
-        delete merged[key];
-      } else {
-        merged[key] = preferences[key];
-      }
-    }
+    const kept = Object.entries(this.loadRaw()).filter(
+      ([key]) => savedKeys.has(key) || !Object.hasOwn(UiPreferencesSchema.shape, key)
+    );
+
+    const merged = Object.fromEntries([...kept, ...saved]);
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     fs.writeFileSync(this.file, stringifyYaml(merged));
   }

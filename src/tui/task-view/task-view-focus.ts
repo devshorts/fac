@@ -104,7 +104,8 @@ function stepTabBar(state: ViewState, key: FocusKey): FocusStep {
       return { state, closeView: true };
     case 'tab':
       return keep(toggleTools(state));
-    default:
+    case 'show-log':
+    case 'up':
       return keep(state);
   }
 }
@@ -142,7 +143,10 @@ function stepFileList(state: ViewState, key: FocusKey, context: FocusContext): V
       return { ...state, file: clampIndex(file + 1, context.fileCount), scroll: 0 };
     case 'right':
       return context.fileCount > 0 ? { ...state, file, focus: 'reader', scroll: 0 } : state;
-    default:
+    case 'esc':
+    case 'left':
+    case 'show-log':
+    case 'tab':
       return state;
   }
 }
@@ -155,7 +159,10 @@ function stepChangeList(state: ViewState, key: FocusKey, { changePaths }: FocusC
       return selectChange(state, state.change + 1, changePaths);
     case 'right':
       return changePaths.length > 0 ? { ...state, focus: 'reader' } : state;
-    default:
+    case 'esc':
+    case 'left':
+    case 'show-log':
+    case 'tab':
       return state;
   }
 }
@@ -171,7 +178,9 @@ function stepPanel(state: ViewState, key: FocusKey, context: FocusContext): View
       return stepFileList(state, key, context);
     case 'files':
       return stepChangeList(state, key, context);
-    default:
+    case 'brief':
+    case 'chat':
+    case 'log':
       return stepTextPanel(state, key, context);
   }
 }
@@ -203,7 +212,9 @@ function stepInput(state: ViewState, key: FocusKey, context: FocusContext): View
       return scrollText(state, 1, context);
     case 'tab':
       return toggleTools(state);
-    default:
+    case 'left':
+    case 'right':
+    case 'show-log':
       return state;
   }
 }
@@ -300,7 +311,13 @@ function wheelPane(state: ViewState, pane: PaneId, request: { delta: number; con
       };
     case 'files-list':
       return selectChange(state, state.change + delta, context.changePaths);
-    default:
+    case 'chat-input':
+    case 'dashboard-detail':
+    case 'dashboard-list':
+    case 'files-input':
+    case 'overview-brief':
+    case 'overview-decisions':
+    case 'overview-live-chat':
       return state;
   }
 }

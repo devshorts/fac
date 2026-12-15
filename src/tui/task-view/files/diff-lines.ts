@@ -103,7 +103,10 @@ export function diffLines(
   const hunkRows = shownHunkRows(file, limit);
 
   const rows = hunkRows.flatMap((first, index) => {
-    const hunk = file.hunks[index]!;
+    const hunk = file.hunks[index];
+    if (hunk === undefined) {
+      return [];
+    }
     const style = { selected: index === selectedHunk, digits, width };
     const code = hunk.lines.slice(0, limit - first - 1);
 

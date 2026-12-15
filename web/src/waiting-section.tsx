@@ -78,7 +78,7 @@ function NextContent({ row }: { row: TaskRow }) {
       );
     case 'none':
       return <div>{next.note}</div>;
-    default:
+    case undefined:
       return null;
   }
 }

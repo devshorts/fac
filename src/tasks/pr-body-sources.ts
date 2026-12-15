@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { TaskStore } from './task-store.js';
 
 import { FactoryError } from '../engine/errors.js';
+import { isSectionHeading } from '../markdown/heading-token.js';
 import { readTaskArtifact, TASK_ARTIFACT_FILE } from './task-artifact.js';
 import { TASK_BRIEF_FILE } from './task-brief.js';
 
@@ -76,7 +77,7 @@ function fileArtifactUrls(name: string, text: string | undefined): string[] {
 function markdownArtifactUrls(markdown: string): string[] {
   const hrefs: string[] = [];
 
-  walkTokens(lexer(markdown), token => {
+  void walkTokens(lexer(markdown), token => {
     if (token.type === 'link') {
       hrefs.push((token as Tokens.Link).href);
     }
@@ -94,10 +95,7 @@ export function briefLead(markdown: string): string {
 }
 
 function problemSection(tokens: readonly Token[]): Token[] {
-  const start = tokens.findIndex(
-    token =>
-      token.type === 'heading' && (token as Tokens.Heading).depth === 2 && token.text?.toLowerCase() === 'problem'
-  );
+  const start = tokens.findIndex(token => isSectionHeading(token, 'problem'));
 
   if (start === -1) {
     return [];

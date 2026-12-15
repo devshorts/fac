@@ -16,13 +16,18 @@ export interface AppProps {
   clock: () => Date;
 }
 
+function liveStatus(connection: ConnectionState, updatedAt: string | undefined): { tone: string; text: string } {
+  if (connection === 'lost') {
+    return { tone: 'yellow', text: 'Reconnecting' };
+  }
+
+  return updatedAt === undefined
+    ? { tone: 'dim', text: 'Connecting' }
+    : { tone: 'green', text: `Live, updated ${updatedAt}` };
+}
+
 function LiveIndicator({ connection, updatedAt }: { connection: ConnectionState; updatedAt: string | undefined }) {
-  const [tone, text] =
-    connection === 'lost'
-      ? ['yellow', 'Reconnecting']
-      : updatedAt === undefined
-        ? ['dim', 'Connecting']
-        : ['green', `Live, updated ${updatedAt}`];
+  const { tone, text } = liveStatus(connection, updatedAt);
 
   return (
     <span className="live" role="status">
@@ -53,6 +58,7 @@ function Dashboard({ client, openEvents, clock }: AppProps) {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const wide = useWideLayout();
   const rows = dashboard.data?.tasks;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- elapsed times move on when the rows load again
   const now = useMemo(() => clock(), [clock, rows]);
   const updatedAt = dashboard.dataUpdatedAt === 0 ? undefined : format(dashboard.dataUpdatedAt, 'HH:mm:ss');
   const waitingCount = rows?.filter(row => row.view.needsYou).length ?? 0;

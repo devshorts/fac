@@ -11,9 +11,6 @@ import type { TaskStats } from '../views/task-stats.js';
  * reaches must stay free of node:* imports; `tsc -p web/tsconfig.json` fails otherwise.
  */
 
-/** GET /api/tasks: identical to `fac status --json`. */
-export type TasksResponse = TaskView[];
-
 export type TaskGate =
   /** answerCommands: question id -> `fac answer` command line. */
   | { kind: 'problem'; message: string }

@@ -14,6 +14,7 @@ import { buildProgram } from './cli/program.js';
 import { initFactory } from './config/init.js';
 import { FactoryError } from './engine/errors.js';
 import { FactoryApp } from './engine/factory-app.js';
+import { processEnvironment } from './env/process.environment.js';
 import { systemEnv } from './env/runtime-env.js';
 import { CliGitService } from './git/cli-git-service.js';
 import { FactoryPaths } from './paths/factory-paths.js';
@@ -81,8 +82,9 @@ function webHost(opener: LinkOpener): WebHost {
 function createContext(cwd: string): CliContext {
   let app: Promise<FactoryAppApi> | undefined;
   const cliArgv = [process.execPath, fileURLToPath(import.meta.url)];
-  const linkOpener = systemLinkOpener(process.platform, process.env);
-  const userConfig = UserConfigPaths.resolve({ xdgConfigHome: process.env.XDG_CONFIG_HOME, home: os.homedir() });
+  const environment = processEnvironment();
+  const linkOpener = systemLinkOpener(process.platform, environment);
+  const userConfig = UserConfigPaths.resolve({ xdgConfigHome: environment.XDG_CONFIG_HOME, home: os.homedir() });
 
   return {
     io,
@@ -99,7 +101,7 @@ function createContext(cwd: string): CliContext {
     userConfig,
     launchTui: (opened, launch) =>
       launchTui(opened, {
-        editor: process.env.VISUAL ?? process.env.EDITOR ?? 'vi',
+        editor: environment.VISUAL ?? environment.EDITOR ?? 'vi',
         linkOpener,
         ...launch,
         dashboardUrl: () => new WebRecordFile(opened.paths.webRecordFile, probePid).readLive()?.url,

@@ -68,13 +68,9 @@ async function run(h: DriverHarness, args: string[]): Promise<CapturingCliContex
   return context;
 }
 
-function tableRows(output: string): string[][] {
-  return output.split('\n').map((line) => line.split(/\s{2,}/));
-}
-
-function rowFor(output: string, label: string): string[] {
-  const row = tableRows(output).find((cells) => cells[0] === label);
-  if (row === undefined) throw new Error(`no row ${label} in:\n${output}`);
+function rowFor(tableRows: readonly string[][], label: string): string[] {
+  const row = tableRows.find((cells) => cells[0] === label);
+  if (row === undefined) throw new Error(`no row ${label} in:\n${tableRows.map((cells) => cells.join('  ')).join('\n')}`);
   return row;
 }
 
@@ -83,16 +79,16 @@ describe('fac stats <id>', () => {
     const h = harness();
     const task = seedMergedTask(h);
 
-    const { output } = await run(h, ['stats', task.id]);
+    const { output, tableRows } = await run(h, ['stats', task.id]);
 
     const lines = output.split('\n');
     expect(lines[0]).toBe(`${task.id}  Add login  (done)`);
     expect(lines[1]).toBe('');
-    expect(lines[2]?.split(/\s{2,}/)).toEqual(['STAGE', 'WALL', 'INPUT', 'OUTPUT', 'CACHE READ', 'CACHE WRITE', 'COST', 'RUNS', 'LOOPS']);
-    expect(lines.slice(3).map((line) => line.split(/\s{2,}/)[0])).toEqual(['plan', 'build', 'merge', 'TOTAL']);
-    expect(rowFor(output, 'build')).toEqual(['build', formatDuration(9 * MINUTE), '1,222', '41,602', '1,218,556', '69,363', '$1.54', '2', '1']);
-    expect(rowFor(output, 'merge')).toEqual(['merge', '1m00s', '-', '-', '-', '-', '-', '1', '0']);
-    expect(rowFor(output, 'TOTAL')).toEqual(['TOTAL', '14m00s', '1,222', '41,602', '1,218,556', '69,363', '$1.54', '4', '1']);
+    expect(tableRows[2]).toEqual(['STAGE', 'WALL', 'INPUT', 'OUTPUT', 'CACHE READ', 'CACHE WRITE', 'COST', 'RUNS', 'LOOPS']);
+    expect(tableRows.slice(3).map((cells) => cells[0])).toEqual(['plan', 'build', 'merge', 'TOTAL']);
+    expect(rowFor(tableRows, 'build')).toEqual(['build', formatDuration(9 * MINUTE), '1,222', '41,602', '1,218,556', '69,363', '$1.54', '2', '1']);
+    expect(rowFor(tableRows, 'merge')).toEqual(['merge', '1m00s', '-', '-', '-', '-', '-', '1', '0']);
+    expect(rowFor(tableRows, 'TOTAL')).toEqual(['TOTAL', '14m00s', '1,222', '41,602', '1,218,556', '69,363', '$1.54', '4', '1']);
   });
 
   it('prints - for cost a task never reported', async () => {
@@ -102,7 +98,7 @@ describe('fac stats <id>', () => {
     const text = await run(h, ['stats', task.id]);
     const json = await run(h, ['stats', task.id, '--json']);
 
-    expect(rowFor(text.output, 'TOTAL')[6]).toBe('-');
+    expect(rowFor(text.tableRows, 'TOTAL')[6]).toBe('-');
     const stats = JSON.parse(json.output) as TaskStats;
     expect(stats.total.usage).not.toHaveProperty('costUsd');
   });
@@ -134,16 +130,16 @@ describe('fac stats', () => {
     const merged = seedMergedTask(h);
     const open = seed(h, { title: 'Add logout', runs: [ranFor('plan', 0, 2)] });
 
-    const { output } = await run(h, ['stats']);
+    const { output, tableRows } = await run(h, ['stats']);
 
-    expect(tableRows(output)[0]).toEqual(['ID', 'STATUS', 'WALL', 'INPUT', 'OUTPUT', 'CACHE READ', 'CACHE WRITE', 'COST', 'RUNS', 'LOOPS', 'TO MERGE', 'TITLE']);
-    expect(rowFor(output, merged.id)).toEqual([merged.id, 'done', '14m00s', '1,222', '41,602', '1,218,556', '69,363', '$1.54', '4', '1', '16m00s', 'Add login']);
-    expect(rowFor(output, open.id)).toEqual([open.id, 'running', '2m00s', '-', '-', '-', '-', '-', '1', '0', '-', 'Add logout']);
+    expect(tableRows[0]).toEqual(['ID', 'STATUS', 'WALL', 'INPUT', 'OUTPUT', 'CACHE READ', 'CACHE WRITE', 'COST', 'RUNS', 'LOOPS', 'TO MERGE', 'TITLE']);
+    expect(rowFor(tableRows, merged.id)).toEqual([merged.id, 'done', '14m00s', '1,222', '41,602', '1,218,556', '69,363', '$1.54', '4', '1', '16m00s', 'Add login']);
+    expect(rowFor(tableRows, open.id)).toEqual([open.id, 'running', '2m00s', '-', '-', '-', '-', '-', '1', '0', '-', 'Add logout']);
     expect(output).toContain('\n\nTasks: 2 (1 merged)\nMedian time to merge: 16m00s\n\n');
-    expect(rowFor(output, 'STAGE')).toEqual(['STAGE', 'WALL', 'SHARE']);
-    expect(rowFor(output, 'plan')).toEqual(['plan', '6m00s', '37.5%']);
-    expect(rowFor(output, 'build')).toEqual(['build', '9m00s', '56.3%']);
-    expect(rowFor(output, 'merge')).toEqual(['merge', '1m00s', '6.3%']);
+    expect(rowFor(tableRows, 'STAGE')).toEqual(['STAGE', 'WALL', 'SHARE']);
+    expect(rowFor(tableRows, 'plan')).toEqual(['plan', '6m00s', '37.5%']);
+    expect(rowFor(tableRows, 'build')).toEqual(['build', '9m00s', '56.3%']);
+    expect(rowFor(tableRows, 'merge')).toEqual(['merge', '1m00s', '6.3%']);
   });
 
   it('prints the same numbers as JSON', async () => {
@@ -151,18 +147,18 @@ describe('fac stats', () => {
     const merged = seedMergedTask(h);
     seed(h, { title: 'Add logout', runs: [ranFor('plan', 0, 2)] });
 
-    const factoryText = (await run(h, ['stats'])).output;
+    const factoryText = await run(h, ['stats']);
     const factory = JSON.parse((await run(h, ['stats', '--json'])).output) as FactoryStats;
-    const taskText = (await run(h, ['stats', merged.id])).output;
+    const taskText = await run(h, ['stats', merged.id]);
     const task = JSON.parse((await run(h, ['stats', merged.id, '--json'])).output) as TaskStats;
 
     expect(Array.isArray(factory.tasks)).toBe(true);
     expect(factory.tasks).toHaveLength(2);
     expect(typeof factory.summary).toBe('object');
-    expect(formatDuration(factory.tasks[0]?.total.wallMs ?? -1)).toBe(rowFor(factoryText, merged.id)[2]);
-    expect(factoryText).toContain(`Median time to merge: ${formatDuration(factory.summary.medianTimeToMergeMs ?? -1)}`);
+    expect(formatDuration(factory.tasks[0]?.total.wallMs ?? -1)).toBe(rowFor(factoryText.tableRows, merged.id)[2]);
+    expect(factoryText.output).toContain(`Median time to merge: ${formatDuration(factory.summary.medianTimeToMergeMs ?? -1)}`);
     expect(task.stages.map((stage) => stage.stage)).toEqual(['plan', 'build', 'merge']);
-    expect(task.stages.map((stage) => rowFor(taskText, stage.stage)[1])).toEqual(task.stages.map((stage) => formatDuration(stage.wallMs)));
+    expect(task.stages.map((stage) => rowFor(taskText.tableRows, stage.stage)[1])).toEqual(task.stages.map((stage) => formatDuration(stage.wallMs)));
   });
 
   it('prints the empty-factory message, or an empty summary as JSON', async () => {

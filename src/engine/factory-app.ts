@@ -18,6 +18,7 @@ import { formatCommandLogLine } from '../runners/log-format.js';
 import { createRunners } from '../runners/runner-registry.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import { latestAgentSession } from '../tasks/agent-session.js';
+import { buildDecisionLog, newestFirst, type DecisionEntry } from '../tasks/decision-log.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import {
   GATE_QUESTIONS_FILE,
@@ -37,6 +38,8 @@ import { TASK_ARTIFACT_FILE, type TaskArtifact, parseArtifactUrl, readTaskArtifa
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import {
   holdOf,
+  type AnsweredQuestion,
+  type GateSource,
   type Hold,
   type InboxEvent,
   type RunRecord,
@@ -203,15 +206,13 @@ export class FactoryApp implements FactoryAppApi {
     return { task, started: this.startQueued().includes(id) };
   }
 
-  approve(taskId: string): void {
+  approve(taskId: string, source: GateSource): void {
     const task = this.requireStatus(taskId, ['awaiting_gate'], 'approve');
-    this.send(taskId, { type: 'approve', stage: task.stage, at: this.nowIso() });
+    this.send(taskId, { type: 'approve', stage: task.stage, at: this.nowIso(), source });
   }
 
-  reply(taskId: string, text: string): void {
-    const body = this.requireText(text, 'reply');
-    const task = this.requireStatus(taskId, ['awaiting_gate'], 'reply to');
-    this.send(taskId, { type: 'reply', stage: task.stage, text: body, at: this.nowIso() });
+  reply(taskId: string, text: string, source: GateSource): void {
+    this.appendGateReply(taskId, { text, source, answers: [] });
   }
 
   gateQuestions(taskId: string): GateQuestions {
@@ -224,9 +225,11 @@ export class FactoryApp implements FactoryAppApi {
     return new OnboardingReviewReader({ paths, store, git, personaNames: new Set(this.config.personas.keys()) }).read(taskId, options);
   }
 
-  answer(taskId: string, answers: GateAnswers): void {
+  answer(taskId: string, answers: GateAnswers, source: GateSource): void {
     const gate = this.currentGate(this.requireStatus(taskId, ['awaiting_gate'], 'answer'));
-    this.reply(taskId, formatGateReply({ answered: resolveGateAnswers(gate, answers), notes: answers.notes }));
+    const answered = resolveGateAnswers(gate, answers);
+    const text = formatGateReply({ answered, notes: answers.notes });
+    this.appendGateReply(taskId, { text, source, answers: answered });
   }
 
   say(taskId: string, text: string): void {
@@ -354,6 +357,14 @@ export class FactoryApp implements FactoryAppApi {
     return this.deps.store.readInbox(taskId, 0).events;
   }
 
+  decisionLog(taskId: string): DecisionEntry[] {
+    return this.decisionsOf(this.load(taskId));
+  }
+
+  allDecisions(): DecisionEntry[] {
+    return newestFirst(this.deps.store.list().map((task) => this.decisionsOf(task)));
+  }
+
   chatParser(run: RunRecord): ChatLogParser | undefined {
     return run.runner === undefined ? undefined : this.deps.runners[run.runner].chatParser();
   }
@@ -390,6 +401,10 @@ export class FactoryApp implements FactoryAppApi {
     if (problem !== undefined) throw new FactoryError(problem);
 
     this.send(taskId, { type: 'resume', from, at: this.nowIso() });
+  }
+
+  private decisionsOf(task: TaskState): DecisionEntry[] {
+    return buildDecisionLog(task.id, this.inboxEvents(task.id));
   }
 
   private view(task: TaskState): TaskView {
@@ -572,6 +587,13 @@ export class FactoryApp implements FactoryAppApi {
       );
     }
     return task;
+  }
+
+  private appendGateReply(taskId: string, reply: { text: string; source: GateSource; answers: AnsweredQuestion[] }): void {
+    const body = this.requireText(reply.text, 'reply');
+    const task = this.requireStatus(taskId, ['awaiting_gate'], 'reply to');
+    const answers = reply.answers.length === 0 ? {} : { answers: reply.answers };
+    this.send(taskId, { type: 'reply', stage: task.stage, text: body, at: this.nowIso(), source: reply.source, ...answers });
   }
 
   private requireText(text: string, verb: string): string {

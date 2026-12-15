@@ -236,7 +236,7 @@ describe('task view', () => {
     expect(frame).not.toContain('# Tabs');
     expect(frame).toContain('Line four.');
     expect(frame).not.toContain('more lines');
-    expect(frame).toContain('+ Approved plan (you)');
+    expect(frame).toContain('+ Approved plan (unknown)');
     expect(frame).toContain('+ Keep the footer short (designer)');
     expect(frame).toContain('Plan written.');
     expect(frame).toContain('approved plan');
@@ -261,7 +261,7 @@ describe('task view', () => {
     await h.type('go on');
     await h.press(KEYS.enter);
 
-    expect(h.app.reply).toHaveBeenCalledWith('T-002', 'go on');
+    expect(h.app.reply).toHaveBeenCalledWith('T-002', 'go on', 'tui');
     expect(h.activeTab()).toBe('Overview');
   });
 });

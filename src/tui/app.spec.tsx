@@ -224,7 +224,7 @@ describe('TUI App task list', () => {
     await h.type('use the cache');
     await h.press(KEYS.enter);
 
-    expect(h.app.reply).toHaveBeenCalledWith('T-001', 'use the cache');
+    expect(h.app.reply).toHaveBeenCalledWith('T-001', 'use the cache', 'tui');
   });
 
   it('shows every key binding in the ? overlay, scrolling with j', async () => {

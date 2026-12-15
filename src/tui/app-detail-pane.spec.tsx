@@ -67,6 +67,14 @@ describe('dashboard detail pane', () => {
     expect(h.frame()).toContain('Redis (Recommended) / Postgres');
   });
 
+  it('names where a gate was approved in the decisions', async () => {
+    const h = await started([taskView('T-001', { status: 'running', stage: 'structure' })], (harness) =>
+      harness.app.inbox.set('T-001', [{ type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z', source: 'tui' }]),
+    );
+
+    expect(h.frame()).toContain('+ Approved plan (TUI)');
+  });
+
   it('links a merged PR with an OSC 8 hyperlink', async () => {
     const run = commandRun('r3', { stage: 'pr', startedAt: '2026-01-01T11:00:00.000Z', exitCode: 0 });
     const h = await started([taskView('T-001', { status: 'done', stage: 'pr', runs: [run] })], (harness) =>
@@ -155,7 +163,7 @@ describe('dashboard prompt', () => {
     await h.type('pick redis');
     await h.press(KEYS.enter);
 
-    expect(h.app.reply).toHaveBeenCalledWith('T-001', 'pick redis');
+    expect(h.app.reply).toHaveBeenCalledWith('T-001', 'pick redis', 'tui');
     expect(h.app.say).not.toHaveBeenCalled();
   });
 

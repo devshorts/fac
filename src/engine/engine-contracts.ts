@@ -3,9 +3,10 @@ import type { WorktreeChanges } from '../git/git-service.js';
 import type { OnboardingReview } from '../onboard/onboarding-review.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ChatLogParser } from '../runners/runner.js';
+import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { QueueMove } from '../queue/task-queue.js';
-import type { Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
+import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 import type { ResumeTarget } from './resume-target.js';
 import type { TaskView } from './task-view.js';
 
@@ -197,8 +198,8 @@ export interface FactoryAppApi {
    * has no commit, or when another onboard task is ready, running, awaiting_gate or paused (the message names it).
    */
   startOnboarding(input: { hold?: Hold }): NewTaskResult;
-  approve(taskId: string): void;
-  reply(taskId: string, text: string): void;
+  approve(taskId: string, source: GateSource): void;
+  reply(taskId: string, text: string, source: GateSource): void;
   /** The gate.json of the gate the task waits on. Throws a one-line FactoryError when the task is not awaiting_gate
    * or gate.json is missing, invalid or for another stage; the message names the stage's markdown files. */
   gateQuestions(taskId: string): GateQuestions;
@@ -207,8 +208,11 @@ export interface FactoryAppApi {
    * current/ (git colors when color). Any status. undefined for a change task.
    */
   onboardingReview(taskId: string, options: { color: boolean }): OnboardingReview | undefined;
-  /** Resolves answers against gateQuestions(taskId) and sends them as a reply. */
-  answer(taskId: string, answers: GateAnswers): void;
+  /**
+   * Resolves answers against gateQuestions(taskId) and sends them as a reply with the same text `fac reply` would
+   * get. The reply event carries the resolved answers when at least one question was answered.
+   */
+  answer(taskId: string, answers: GateAnswers, source: GateSource): void;
   say(taskId: string, text: string): void;
   /**
    * Validates url (parseArtifactUrl), writes artifact.json, and sets artifact.published in gate.json when gate.json
@@ -250,6 +254,10 @@ export interface FactoryAppApi {
   formatLogLine(run: RunRecord, raw: string): string | undefined;
   /** Every inbox.jsonl event of the task, oldest first, whether or not a driver consumed it. */
   inboxEvents(taskId: string): InboxEvent[];
+  /** The task's decisions, oldest first. Throws FactoryError "No task <id>" for an unknown id. */
+  decisionLog(taskId: string): DecisionEntry[];
+  /** Every task's decisions, newest first; newestFirst (tasks/decision-log.ts) orders ties. */
+  allDecisions(): DecisionEntry[];
   /** A fresh chat parser for the raw log of an agent run; undefined for runs without a runner (commands, setup). */
   chatParser(run: RunRecord): ChatLogParser | undefined;
   /** Runs the driver loop in this process until the task rests, then applies the start policy unless a signal interrupted it. */

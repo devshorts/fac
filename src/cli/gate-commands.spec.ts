@@ -161,6 +161,29 @@ describe('fac questions', () => {
     expect(GateQuestionsSchema.parse(JSON.parse(cli.output()))).toEqual(GateFixture.validGate());
   });
 
+  it('prints option previews under their options and in --json', async () => {
+    const url = 'https://claude.ai/design/p/9f2c41/row-menu';
+    const table = '  ID  NAME\n  1   alpha\n\n';
+    const gate = GateFixture.validGate();
+    const [store, formats] = gate.questions;
+    if (store?.options[1] === undefined || formats?.options[1] === undefined) throw new Error('fixture has options');
+    store.options[1].preview = url;
+    formats.options[1].preview = table;
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': JSON.stringify(gate) });
+
+    await cli.run('questions', task.id);
+    const text = cli.output();
+    cli.context.out.length = 0;
+    await cli.run('questions', task.id, '--json');
+
+    expect(text).toContain(`   - Postgres: One store for everything.\n     ${url}\n   - Other: your own answer`);
+    expect(text).toContain(
+      '   - JSON: Keeps nested fields.\n       ID  NAME\n       1   alpha\n   - Other: your own answer',
+    );
+    expect(JSON.parse(cli.output())).toEqual(gate);
+  });
+
   it('refuses a task that is not at a gate', async () => {
     const cli = new GateCli();
     const task = cli.h.newTask();
@@ -251,13 +274,43 @@ describe('fac answer', () => {
     await cli.run('answer', task.id, '--json', ANSWERS);
 
     const { events } = cli.h.store.readInbox(task.id, before);
-    expect(events).toEqual([{ type: 'reply', stage: 'synthesize', text: expect.any(String), at: expect.any(String) }]);
+    expect(events).toEqual([
+      {
+        type: 'reply',
+        stage: 'synthesize',
+        text: expect.any(String),
+        at: expect.any(String),
+        source: 'cli',
+        answers: [{ id: 'store', question: STORE_QUESTION, choices: ['Redis (Recommended)'] }],
+      },
+    ]);
     const [event] = events;
     const text = event?.type === 'reply' ? event.text : '';
     expect(text).toContain(`${STORE_QUESTION} -> Redis (Recommended)`);
     expect(text).toContain('Ship it soon.');
     expect(cli.h.starter.started).toContain(task.id);
     expect(cli.output()).toBe(`Answered ${task.id}; the stage will revise.`);
+  });
+
+  it('records --source skill', async () => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });
+    const before = cli.inboxLines(task.id);
+
+    await cli.run('answer', task.id, '--json', ANSWERS, '--source', 'skill');
+
+    expect(cli.h.store.readInbox(task.id, before).events).toEqual([expect.objectContaining({ source: 'skill' })]);
+  });
+
+  it('rejects --source tui and writes nothing', async () => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });
+    const before = cli.inboxLines(task.id);
+
+    const error = await rejection(cli.run('answer', task.id, '--json', ANSWERS, '--source', 'tui'));
+
+    expect(error.message).toBe('--source must be cli or skill, not "tui".');
+    expect(cli.inboxLines(task.id)).toBe(before);
   });
 
   it('reads the same JSON from --file', async () => {

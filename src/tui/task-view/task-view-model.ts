@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import type { FactoryConfig } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import { configForTask } from '../../engine/task-workflow.js';
+import { buildDecisionLog } from '../../tasks/decision-log.js';
 import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
@@ -188,7 +189,10 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
       runLogLinks: sources.runLogLinks,
     }),
     boardsNotice: sources.view.boardsUnpublished ? BOARDS_NOT_PUBLISHED : undefined,
-    decisions: buildDecisions(sources.events, linesOfTaskFile(sources.files, DECISIONS_FILE)),
+    decisions: buildDecisions(
+      buildDecisionLog(sources.view.task.id, sources.events),
+      linesOfTaskFile(sources.files, DECISIONS_FILE),
+    ),
     chat: foldChat(entries, thinkingPersona(sources.view)),
     stagePersona: stagePersonaText(config, sources.view.task.stage),
   };

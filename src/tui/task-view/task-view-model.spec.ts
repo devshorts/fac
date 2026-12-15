@@ -249,7 +249,7 @@ describe('overviewCards', () => {
     const cards = overviewCards(model, layout, artifactLines(model.artifacts, layout.artifactsWidth));
 
     expect(cards.brief.map(lineText)).toEqual(['Tabs']);
-    expect(cards.decisions.map(lineText)).toEqual(['+ Approved plan (you)']);
+    expect(cards.decisions.map(lineText)).toEqual(['+ Approved plan (unknown)']);
     expect(cards.decisions[0]?.spans[0]).toMatchObject({ text: '+', tone: 'green' });
     expect(cards.liveChat.map(lineText).join('\n')).toContain('approved plan');
   });

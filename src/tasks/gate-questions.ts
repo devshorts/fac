@@ -22,8 +22,25 @@ const KEBAB_CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const GateOptionSchema = z.strictObject({
   label: z.string().trim().min(1),
   description: z.string().trim().min(1),
+  /** A single-line https URL (a link) or a short monospace text block. Stored untrimmed to keep indentation. */
+  preview: z
+    .string()
+    .refine((value) => value.trim().length > 0, 'preview cannot be empty')
+    .optional(),
 });
 export type GateOption = z.infer<typeof GateOptionSchema>;
+
+export type OptionPreview = { kind: 'url'; url: string } | { kind: 'text'; lines: string[] };
+
+/** url when the trimmed preview is one line that HttpsUrlSchema accepts; else its untrimmed lines without trailing blanks. */
+export function classifyPreview(preview: string): OptionPreview {
+  const trimmed = preview.trim();
+  if (!trimmed.includes('\n') && HttpsUrlSchema.safeParse(trimmed).success) return { kind: 'url', url: trimmed };
+
+  const lines = preview.split('\n');
+  while (lines.length > 0 && (lines.at(-1) ?? '').trim() === '') lines.pop();
+  return { kind: 'text', lines };
+}
 
 export const GateQuestionSchema = z
   .strictObject({
@@ -183,6 +200,7 @@ export const GATE_QUESTIONS_CONTRACT = `interface GateQuestions {
       label: string;        // short; the first option is your recommendation and its label ends
                             // with "${RECOMMENDED_SUFFIX}"; no other label carries that suffix
       description: string;  // one sentence: what choosing this means
+      preview?: string;     // optional: an https URL of a board or page, or a short monospace text block
     }>;
   }>;
   artifact?: {              // only when you wrote design boards
@@ -213,7 +231,7 @@ export const GATE_QUESTIONS_EXAMPLE: GateQuestions = {
       multiSelect: true,
       options: [
         { label: 'CSV (Recommended)', description: 'Opens in every spreadsheet tool.' },
-        { label: 'JSON', description: 'Keeps nested fields intact.' },
+        { label: 'JSON', description: 'Keeps nested fields intact.', preview: '{"id": 1, "tags": ["a"]}' },
         { label: 'Parquet', description: 'Smallest files; needs a reader library.' },
       ],
     },

@@ -19,8 +19,10 @@ prompt: |
   When questions.md has questions, also write gate.json as the Gate questions section of your
   instructions describes: one gate question per open question in questions.md, at most 4 (merge or drop
   the least important beyond 4 and say so in questions.md), its options the options you listed with your
-  recommended default first. `summary` says what the human decides. questions.md stays the full write-up
-  for humans.
+  recommended default first. `summary` says what the human decides. When an option is easier to judge by
+  seeing it (an output format, a layout, a payload shape), set the option's `preview` to a short
+  monospace text sample, or to the https URL of a page that shows it. questions.md stays the full
+  write-up for humans.
 
   If a human reply is included in this message, treat it as answers: fold them into plan.md, remove the
   answered questions from questions.md, and do not re-ask them.

@@ -1,10 +1,10 @@
 import { BUILTIN_ENV_NAMES, varEnvName } from './command-env-names.js';
+import { onOneLine } from './one-line.js';
 
 export const PR_NUMBER_PLACEHOLDER = 'FAC_PR_NUMBER';
 export const UNKNOWN_PR_NUMBER = '?';
 
 const PLACEHOLDER = /\$\{(FAC_[A-Za-z0-9_]*)\}/g;
-const LINE_BREAK_RUN = /[^\S\r\n]*[\r\n]\s*/g;
 
 export interface GateNoteValues {
   /** Output of buildCommandEnv. */
@@ -41,6 +41,6 @@ function placeholderValue(name: string, values: GateNoteValues): string | undefi
 export function renderGateNote(template: string, values: GateNoteValues): string {
   return template.replace(PLACEHOLDER, (placeholder, name: string) => {
     const value = placeholderValue(name, values);
-    return value === undefined ? placeholder : value.replace(LINE_BREAK_RUN, ' ');
+    return value === undefined ? placeholder : onOneLine(value);
   });
 }

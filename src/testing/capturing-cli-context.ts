@@ -34,6 +34,11 @@ export class CapturingCliContext implements CliContext {
     return this.outLines.join('\n');
   }
 
+  /** The cells of each stdout line, split where formatTable pads its columns. */
+  get tableRows(): string[][] {
+    return this.output.split('\n').map((line) => line.split(/\s{2,}/));
+  }
+
   openApp(): Promise<FactoryAppApi> {
     return Promise.resolve(this.app);
   }

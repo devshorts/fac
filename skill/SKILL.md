@@ -109,9 +109,9 @@ position.
 
    This stores the link on the task (the TUI Overview and `fac status` show it) and sets
    `artifact.published` in gate.json.
-3. Present the gate (next section) with the canvas link first. For a visual option, whose
-   description ends with `(board: <name>)`, use the AskUserQuestion `preview` of that option
-   when it helps the user compare.
+3. Present the gate (next section) with the canvas link first. For a visual option that has no
+   `preview` of its own and whose description ends with `(board: <name>)`, use the AskUserQuestion
+   `preview` of that option when it helps the user compare.
 
 If you cannot publish, say so and present the gate anyway; the user can read `design.md`.
 
@@ -124,18 +124,20 @@ fac questions <id> --json
 ```
 
 It prints a GateQuestions object: `stage`, `summary`, `questions`, each with `id`,
-`header`, `question`, `multiSelect` and `options` (`label`, `description`; the recommended
-option comes first), and an optional `artifact`. When `artifact.boards` is not empty and
+`header`, `question`, `multiSelect` and `options` (`label`, `description`, sometimes `preview`; the
+recommended option comes first), and an optional `artifact`. When `artifact.boards` is not empty and
 `artifact.published` is absent, follow Publish design boards above first. Then follow the
 first case that fits.
 
 **It has questions.** Call AskUserQuestion with them verbatim: one entry per question, with
 its `header`, `question`, `multiSelect`, and `options` (`label` and `description`) in file
 order. Do not reword, reorder, add or drop options; AskUserQuestion adds "Other" itself.
+When an option has a `preview`, pass it unchanged as that option's AskUserQuestion `preview`; it is
+an https URL or a short monospace text block.
 Send the user's picks back with:
 
 ```sh
-fac answer <id> --json '{"answers":{"<question id>":"<chosen label>"},"notes":"<anything else they said>"}'
+fac answer <id> --json '{"answers":{"<question id>":"<chosen label>"},"notes":"<anything else they said>"}' --source skill
 ```
 
 Key `answers` by question `id`. The value is the chosen label, a list of labels for a
@@ -164,9 +166,13 @@ the file; do not paraphrase a question into a different question. Then ask what 
 In the last two cases, relay their answer with exactly one of:
 
 ```sh
-fac approve <id>              # the user accepts as is
-fac reply <id> "<answer>"     # the user wants changes or answered questions; the stage re-runs
+fac approve <id> --source skill            # the user accepts as is
+fac reply <id> "<answer>" --source skill   # the user wants changes or answered questions; the stage re-runs
 ```
+
+Always pass `--source skill` to approve, reply and answer, so the decisions log shows that the choice
+came through a Claude session. `fac decisions <id>` lists what was decided for a task and who sent
+it; `fac decisions` lists every task's decisions, newest first.
 
 Pass the user's words through. When they answer several questions from `questions.md`, keep
 its question numbers so the persona can match them.

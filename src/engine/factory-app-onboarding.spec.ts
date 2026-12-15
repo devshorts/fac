@@ -33,7 +33,7 @@ async function atGate(h: DriverHarness, runs: ScriptedRun[] = OnboardingFixture.
 }
 
 async function approveAndDrive(h: DriverHarness, taskId: string): Promise<TaskState> {
-  h.app.approve(taskId);
+  h.app.approve(taskId, 'cli');
   return h.drive(taskId);
 }
 
@@ -218,7 +218,7 @@ describe('FactoryApp onboarding', () => {
     const gated = await atGate(h);
     h.runner.enqueue(OnboardingFixture.proposeRun({ proposal: { setup: 'npm ci' } }));
 
-    h.app.reply(gated.id, 'This repo uses npm, not pnpm.');
+    h.app.reply(gated.id, 'This repo uses npm, not pnpm.', 'cli');
     const revised = await h.drive(gated.id);
 
     const [, first, second] = h.runner.runs;
@@ -232,7 +232,7 @@ describe('FactoryApp onboarding', () => {
     const gated = await atGate(h);
     h.runner.enqueue(OnboardingFixture.proposeRun({ proposal: { setup: 'npm ci', check: 'npm test' } }));
 
-    h.app.answer(gated.id, { answers: { setup: 'npm ci', check: 'npm test' } });
+    h.app.answer(gated.id, { answers: { setup: 'npm ci', check: 'npm test' } }, 'cli');
     await h.drive(gated.id);
     await approveAndDrive(h, gated.id);
 

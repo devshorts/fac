@@ -131,7 +131,7 @@ async function replyInEditor(deps: KeyActionDeps): Promise<void> {
     deps.controls.notify('Reply cancelled (empty).');
     return;
   }
-  deps.app.reply(task.id, text);
+  deps.app.reply(task.id, text, 'tui');
   deps.controls.notify(`Replied to ${task.id}.`);
 }
 
@@ -294,7 +294,7 @@ function approvePending(deps: KeyActionDeps): void {
     throw new Error('No approval pending.');
   }
   deps.controls.closeApproval();
-  deps.app.approve(pending.taskId);
+  deps.app.approve(pending.taskId, 'tui');
   deps.controls.notify(`Approved ${pending.stage} for ${pending.taskId}.`);
 }
 
@@ -429,7 +429,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
 /** Sends a line typed after r or t. */
 export function submitLine(app: FactoryAppApi, request: { purpose: LinePurpose; taskId: string; text: string }): string {
   if (request.purpose === 'reply') {
-    app.reply(request.taskId, request.text);
+    app.reply(request.taskId, request.text, 'tui');
     return `Replied to ${request.taskId}.`;
   }
   app.say(request.taskId, request.text);

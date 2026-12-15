@@ -16,7 +16,8 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import { orderQueue, planMove, queueEntries, withRanks, type QueueMove } from '../queue/task-queue.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
 import type { ChatLogParser } from '../runners/runner.js';
-import type { Hold, InboxEvent, RunRecord, TaskKind, TaskSizing, TaskStatus } from '../tasks/task-state.js';
+import { buildDecisionLog, newestFirst, type DecisionEntry } from '../tasks/decision-log.js';
+import type { GateSource, Hold, InboxEvent, RunRecord, TaskKind, TaskSizing, TaskStatus } from '../tasks/task-state.js';
 import { FakeRunner } from './fake-runner.js';
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
@@ -151,8 +152,8 @@ export function pipelineTestConfig(): FactoryConfig {
 
 /** FactoryAppApi fake: vi.fn for mutating calls, fixed views, real FactoryPaths over a temp repo root. */
 export class FakeFactoryApp implements FactoryAppApi {
-  readonly approve = vi.fn<(taskId: string) => void>();
-  readonly reply = vi.fn<(taskId: string, text: string) => void>();
+  readonly approve = vi.fn<(taskId: string, source: GateSource) => void>();
+  readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
   readonly say = vi.fn<(taskId: string, text: string) => void>((taskId, text) => {
     this.inbox.set(taskId, [...this.inboxEvents(taskId), { type: 'message', text, at: FAKE_SAY_AT }]);
   });
@@ -248,6 +249,14 @@ export class FakeFactoryApp implements FactoryAppApi {
 
   inboxEvents(taskId: string): InboxEvent[] {
     return this.inbox.get(taskId) ?? [];
+  }
+
+  decisionLog(taskId: string): DecisionEntry[] {
+    return buildDecisionLog(taskId, this.inboxEvents(this.getTask(taskId).task.id));
+  }
+
+  allDecisions(): DecisionEntry[] {
+    return newestFirst(this.views.map((view) => this.decisionLog(view.task.id)));
   }
 
   chatParser(run: RunRecord): ChatLogParser | undefined {

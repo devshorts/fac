@@ -70,6 +70,18 @@ export type TaskSizing = z.infer<typeof TaskSizingSchema>;
 export const HoldSourceSchema = z.enum(['cli', 'tui', 'skill', 'queue']);
 export type HoldSource = z.infer<typeof HoldSourceSchema>;
 
+/** Who approved, replied to or answered a gate; the queue never does. */
+export const GateSourceSchema = HoldSourceSchema.extract(['cli', 'tui', 'skill']);
+export type GateSource = z.infer<typeof GateSourceSchema>;
+
+/** One answered gate question; choices are canonical option labels (with " (Recommended)") or the Other text. */
+export const AnsweredQuestionSchema = z.strictObject({
+  id: z.string().min(1),
+  question: z.string().min(1),
+  choices: z.array(z.string().min(1)).min(1),
+});
+export type AnsweredQuestion = z.infer<typeof AnsweredQuestionSchema>;
+
 export const HoldSchema = z.strictObject({
   source: HoldSourceSchema,
   /** Free text shown in the queue, e.g. "waits for design". */
@@ -140,8 +152,16 @@ export type TaskState = z.infer<typeof TaskStateSchema>;
  */
 export const InboxEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('message'), text: z.string().min(1), at: z.string() }),
-  z.strictObject({ type: z.literal('approve'), stage: z.string(), at: z.string() }),
-  z.strictObject({ type: z.literal('reply'), stage: z.string(), text: z.string().min(1), at: z.string() }),
+  z.strictObject({ type: z.literal('approve'), stage: z.string(), at: z.string(), source: GateSourceSchema.optional() }),
+  /** answers: set only by `answer`, and only when at least one question was answered. */
+  z.strictObject({
+    type: z.literal('reply'),
+    stage: z.string(),
+    text: z.string().min(1),
+    at: z.string(),
+    source: GateSourceSchema.optional(),
+    answers: z.array(AnsweredQuestionSchema).min(1).optional(),
+  }),
   z.strictObject({
     type: z.literal('pause'),
     at: z.string(),

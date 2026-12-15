@@ -146,10 +146,13 @@ Every command and option has a description and an example in its help.
 `fac new <title...> [--brief <text>|--brief-file <path>] [--after <id>]... [--hold|--no-start]`,
 `fac queue` (the queue in order), `fac queue move <id> --up|--down|--top|--bottom|--before <id>|--after <id>`,
 `fac queue after <id> <dep>`, `fac queue hold <id> [--reason <text>] [--source cli|skill]`, `fac queue release <id>`,
-`fac status [id] [--json]`, `fac approve <id>`, `fac reply <id> <text...>`,
-`fac answer <id> (--json <answers>|--file <path>)` (answers to gate.json questions, sent like reply),
+`fac status [id] [--json]`, `fac approve <id> [--source cli|skill]`, `fac reply <id> <text...> [--source cli|skill]`,
+`fac answer <id> (--json <answers>|--file <path>) [--source cli|skill]` (answers to gate.json questions, sent like reply),
 `fac questions <id> [--json]` (the gate.json questions of the gate the task waits on; gate.json may carry
-`artifact: { boards, published? }`, and the text output says when boards are not published yet),
+`artifact: { boards, published? }`, and the text output says when boards are not published yet; an option may carry
+`preview`, an https URL or a text block, which prints under it),
+`fac decisions [id] [--json]` (answers, replies, approvals, pauses, stops and resumes with who sent each, read from
+the inbox; one task oldest first, or every task newest first),
 `fac artifact <id> --url <url>` (records the published design canvas in the task's artifact.json and marks the
 current gate's boards published), `fac say <id> <text...>`,
 `fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id> [--from <stage>]`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,

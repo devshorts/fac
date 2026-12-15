@@ -8,12 +8,7 @@ import {
   type GateQuestions,
   withoutRecommended,
 } from './gate-questions.js';
-
-/** One answered question, in gate.json question order. choices: canonical option labels or free text (trimmed). */
-export interface AnsweredQuestion {
-  question: string;
-  choices: string[];
-}
+import type { AnsweredQuestion } from './task-state.js';
 
 export function parseGateAnswers(raw: string): GateAnswers {
   const parsed = parseJson(GateAnswersSchema, raw);
@@ -21,7 +16,10 @@ export function parseGateAnswers(raw: string): GateAnswers {
   return parsed.value;
 }
 
-/** Matches each answer to its question; an answer equal to a label, with or without the suffix, becomes that label. */
+/**
+ * Matches each answer to its question, in gate.json question order; an answer equal to a label, with or without the
+ * suffix, becomes that label.
+ */
 export function resolveGateAnswers(gate: GateQuestions, answers: GateAnswers): AnsweredQuestion[] {
   for (const id of Object.keys(answers.answers)) {
     requireKnownId(gate, id);
@@ -29,7 +27,7 @@ export function resolveGateAnswers(gate: GateQuestions, answers: GateAnswers): A
   return gate.questions.flatMap((question) => {
     const answer = answers.answers[question.id];
     if (answer === undefined) return [];
-    return [{ question: question.question, choices: resolveChoices(question, answer) }];
+    return [{ id: question.id, question: question.question, choices: resolveChoices(question, answer) }];
   });
 }
 

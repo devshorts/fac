@@ -1,5 +1,6 @@
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import type { TaskView } from '../engine/task-view.js';
+import { buildDecisionLog } from '../tasks/decision-log.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { buildChat } from '../views/chat-model.js';
 import { findTaskArtifacts } from '../views/task-artifacts.js';
@@ -23,7 +24,7 @@ export function buildTaskDetailResponse(app: FactoryAppApi, logs: RunLogCaches, 
     briefMarkdown: linesOfTaskFile(files, TASK_BRIEF_FILE).slice(0, BRIEF_LINES).join('\n'),
     files: files.map((file) => file.name),
     artifacts: findTaskArtifacts({ artifactUrl: view.artifactUrl, files, chat }),
-    decisions: buildDecisions(events, linesOfTaskFile(files, DECISIONS_FILE)),
+    decisions: buildDecisions(buildDecisionLog(task.id, events), linesOfTaskFile(files, DECISIONS_FILE)),
     chatTail: chat.slice(-CHAT_TAIL_ENTRIES),
     stats: taskStats(task, taskConfig.workflow.stages.map((stage) => stage.name)),
     session: sessionLabel(task),

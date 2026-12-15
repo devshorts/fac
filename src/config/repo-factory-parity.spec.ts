@@ -39,12 +39,8 @@ describe("this repo's .factory against the shipped defaults", () => {
     expect(sharedWorkflow(repoFactoryDir)).toEqual(sharedWorkflow(defaultsDir));
   });
 
-  it('keeps .factory/personas/builder.yaml identical to the shipped builder', () => {
-    expect(read(repoFactoryDir, 'personas/builder.yaml')).toBe(read(defaultsDir, 'personas/builder.yaml'));
-  });
-
-  it('keeps .factory/personas/reviewer.yaml identical to the shipped reviewer', () => {
-    expect(read(repoFactoryDir, 'personas/reviewer.yaml')).toBe(read(defaultsDir, 'personas/reviewer.yaml'));
+  it.each(['builder', 'reviewer', 'designer', 'synthesizer'])('keeps .factory/personas/%s.yaml identical to the shipped one', (name) => {
+    expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
   });
 });
 
@@ -61,6 +57,14 @@ describe("this repo's workflow graph", () => {
     for (const loop of ['structure --FAIL--> build (max 1)', 'review --FAIL--> build (max 2)', 'pr --FAIL--> build (max 1)', 'merge --FAIL--> build (max 1)']) {
       expect(text).toContain(loop);
     }
+  });
+});
+
+describe('shipped gate question prompts', () => {
+  it.each(['designer', 'synthesizer'])('tells the %s to fill option preview', (name) => {
+    const prompt = (ShippedConfig.load().personas.get(name)?.prompt ?? '').replace(/\s+/g, ' ');
+
+    expect(prompt).toContain("set the option's `preview`");
   });
 });
 

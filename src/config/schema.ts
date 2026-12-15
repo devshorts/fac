@@ -1,12 +1,15 @@
 import { z } from 'zod';
 
+import { CHECK_VAR, checkCommandOf, parseCheckCommand } from './check-command.js';
+
 const NAME = /^[a-z][a-z0-9-]*$/;
 
 export const RunnerKindSchema = z.enum(['claude', 'agy']);
 export type RunnerKind = z.infer<typeof RunnerKindSchema>;
 
 /**
- * task-files: may read the repo and write only inside the task folder (no shell beyond read-only git).
+ * task-files: may read the repo and write only inside the task folder. Shell is limited to read-only git
+ * and, under claude, the workflow's vars.check command (see runners/claude-protocol.ts checkCommandRules).
  * full: may edit the worktree and run commands.
  */
 export const PermissionLevelSchema = z.enum(['task-files', 'full']);
@@ -109,6 +112,14 @@ export const WorkflowSchema = z
       }
       seen.add(stage.name);
     });
+
+    const check = checkCommandOf(workflow.vars);
+    if (check !== undefined) {
+      const parsed = parseCheckCommand(check);
+      if (!parsed.ok) {
+        ctx.addIssue({ code: 'custom', path: ['vars', CHECK_VAR], message: parsed.reason });
+      }
+    }
   });
 export type Workflow = z.infer<typeof WorkflowSchema>;
 

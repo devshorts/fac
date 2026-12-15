@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
-import { initFactory } from './init.js';
+import { initFactory, packageDefaultsDir } from './init.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
 
 const WORKFLOW = `
@@ -134,6 +134,29 @@ describe('loadFactoryConfig', () => {
     expect(error.message).toContain('.factory/factory.yaml: invalid YAML');
   });
 
+  it('rejects a vars.check with shell metacharacters', () => {
+    fixture.write('factory.yaml', WORKFLOW + "vars:\n  check: 'pnpm test | tee out'\n");
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.issues).toContainEqual({
+      file: '.factory/factory.yaml',
+      path: 'vars.check',
+      message: expect.stringContaining('contains "|"'),
+    });
+    expect(error.message).toContain('.factory/factory.yaml vars.check:');
+  });
+
+  it('accepts an empty vars.check', () => {
+    fixture.write('factory.yaml', WORKFLOW + "vars:\n  check: ''\n");
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const config = loadFactoryConfig(fixture.paths);
+
+    expect(config.workflow.vars['check']).toBe('');
+  });
+
   it('loads the shipped defaults with a description on every stage and persona', () => {
     initFactory(fixture.paths, { force: false });
 
@@ -151,6 +174,7 @@ describe('loadFactoryConfig', () => {
       expect(described.description.trim().length).toBeGreaterThan(10);
     }
     expect(config.workflow.vars['deploy']).toContain('Set vars.deploy');
+    expect(config.workflow.vars['check']).toBe('');
     expect(config.workflow.setup).toBeUndefined();
     expect(config.contextDocs).toEqual([]);
   });
@@ -169,5 +193,40 @@ describe('loadFactoryConfig', () => {
     expect(personas.get('ci-shepherd')).toMatchObject({ permissions: 'full', verdict: true });
     expect(personas.get('synthesizer')?.writes).toEqual(['plan.md', 'questions.md']);
     expect(personas.get('designer')?.writes).toEqual(['design.md']);
+  });
+
+  it('ships a reviewer prompt that runs vars.check and fails on a failing check', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const prompt = loadFactoryConfig(fixture.paths).personas.get('reviewer')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain('run the literal FAC_VAR_CHECK value in the worktree');
+    expect(prompt).toContain('record a high finding that names the failing command and quotes the failing output');
+    expect(prompt).toContain('end with `VERDICT: FAIL`');
+    expect(prompt).toContain('If the tool permissions refuse the command, record a medium finding');
+    expect(prompt).toContain('When FAC_VAR_CHECK is empty or absent, judge the checks from the diff');
+  });
+});
+
+describe('shipped factory files', () => {
+  const repoRoot = path.dirname(packageDefaultsDir());
+
+  it('documents vars.check in the shipped factory.yaml', () => {
+    const text = fs.readFileSync(path.join(packageDefaultsDir(), 'factory.yaml'), 'utf8');
+
+    expect(text).toMatch(/#[^\n]*check command[^\n]*\n(\s*#[^\n]*\n)*\s*check: ''/);
+  });
+
+  it("sets this repo's vars.check to its check and build commands", () => {
+    const config = loadFactoryConfig(new FactoryPaths(repoRoot));
+
+    expect(config.workflow.vars['check']).toBe('pnpm check && pnpm build');
+  });
+
+  it("keeps this repo's reviewer persona identical to the shipped default", () => {
+    const shipped = fs.readFileSync(path.join(packageDefaultsDir(), 'personas', 'reviewer.yaml'), 'utf8');
+    const local = fs.readFileSync(path.join(repoRoot, '.factory', 'personas', 'reviewer.yaml'), 'utf8');
+
+    expect(local).toBe(shipped);
   });
 });

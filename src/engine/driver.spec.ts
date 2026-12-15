@@ -126,6 +126,21 @@ describe('TaskDriver failures', () => {
   });
 });
 
+describe('TaskDriver persona run requests', () => {
+  it('passes vars.check to persona runs, and undefined when it is blank', async () => {
+    const checked = harness({ vars: { check: 'pnpm check' }, stages: [buildStage] });
+    checked.runner.enqueue(buildRun);
+    await checked.drive(checked.newTask().id);
+
+    const blank = harness({ vars: { check: '  ' }, stages: [buildStage] });
+    blank.runner.enqueue(buildRun);
+    await blank.drive(blank.newTask().id);
+
+    expect(checked.runner.runs[0]?.request.checkCommand).toBe('pnpm check');
+    expect(blank.runner.runs[0]?.request.checkCommand).toBeUndefined();
+  });
+});
+
 describe('TaskDriver inbox during a run', () => {
   it('delivers a message that arrives mid-run through the channel', async () => {
     const h = harness({ stages: [buildStage] });

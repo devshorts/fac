@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildClaudeArgs, parseClaudeLine, TASK_FILES_TOOLS, type ClaudeArgsInput } from './claude-protocol.js';
+import { FactoryError } from '../engine/errors.js';
+import {
+  buildClaudeArgs,
+  checkCommandRules,
+  parseClaudeLine,
+  TASK_FILES_TOOLS,
+  type ClaudeArgsInput,
+} from './claude-protocol.js';
 import { readFixture } from './testing/run-request-factory.js';
 
 const STREAM = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
@@ -11,6 +18,7 @@ function input(overrides: Partial<ClaudeArgsInput> = {}): ClaudeArgsInput {
     claudeFullMode: 'auto',
     allowedTools: [],
     addDirs: [],
+    checkCommand: undefined,
     ...overrides,
   };
 }
@@ -78,6 +86,80 @@ describe('buildClaudeArgs', () => {
 
     expect(args.slice(STREAM.length, STREAM.length + 4)).toEqual(['--resume', 'sid-4', '--permission-mode', 'dontAsk']);
     expect(args).not.toContain('--session-id');
+  });
+
+  it('appends check rules after the task-files tools and before persona tools', () => {
+    const args = buildClaudeArgs(
+      input({ checkCommand: 'pnpm check && pnpm build', allowedTools: ['Bash(pnpm test:*)'] }),
+      { kind: 'new', id: 'sid-5' },
+    );
+
+    expect(args).toEqual([
+      ...STREAM,
+      '--session-id',
+      'sid-5',
+      '--permission-mode',
+      'dontAsk',
+      '--allowedTools',
+      ...TASK_FILES_TOOLS,
+      'Bash(pnpm check)',
+      'Bash(pnpm build)',
+      'Bash(pnpm test:*)',
+      '--append-system-prompt',
+      'Be brief.',
+    ]);
+  });
+
+  it('ignores the check command under full permissions', () => {
+    const session = { kind: 'new', id: 'sid-6' } as const;
+
+    const args = buildClaudeArgs(
+      input({ permissions: 'full', checkCommand: 'pnpm check && pnpm build', allowedTools: ['WebFetch'] }),
+      session,
+    );
+
+    expect(args).toEqual(buildClaudeArgs(input({ permissions: 'full', allowedTools: ['WebFetch'] }), session));
+    expect(args).not.toContain('Bash(pnpm check)');
+  });
+});
+
+describe('checkCommandRules', () => {
+  it('derives one exact rule per && segment', () => {
+    const rules = checkCommandRules('pnpm check && pnpm build');
+
+    expect(rules).toEqual(['Bash(pnpm check)', 'Bash(pnpm build)']);
+    for (const rule of rules) {
+      expect(rule).not.toContain('*');
+      expect(rule).not.toMatch(/^Bash\(\S+\)$/);
+    }
+  });
+
+  it('trims segments and keeps a single command whole', () => {
+    expect(checkCommandRules('  pnpm check  ')).toEqual(['Bash(pnpm check)']);
+    expect(checkCommandRules('pnpm check&&pnpm build')).toEqual(['Bash(pnpm check)', 'Bash(pnpm build)']);
+  });
+
+  it.each([
+    ['pnpm test | tee x', '|'],
+    ['a || b', '|'],
+    ['a; b', ';'],
+    ['a > out', '>'],
+    ['a < in', '<'],
+    ['echo $(id)', '$'],
+    ['echo $HOME', '$'],
+    ['echo `id`', '`'],
+    ['a\nb', '\n'],
+    ['a\tb', '\t'],
+    ['a & b', '&'],
+    ['pnpm *', '*'],
+  ])('rejects %j', (command, char) => {
+    expect(() => checkCommandRules(command)).toThrow(FactoryError);
+    expect(() => checkCommandRules(command)).toThrow(`vars.check contains ${JSON.stringify(char)};`);
+  });
+
+  it.each(['a && ', '&& a', ''])('rejects the empty command in %j', (command) => {
+    expect(() => checkCommandRules(command)).toThrow(FactoryError);
+    expect(() => checkCommandRules(command)).toThrow(/^vars\.check (has an empty command next to &&|is empty)$/);
   });
 });
 

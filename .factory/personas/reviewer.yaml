@@ -9,6 +9,15 @@ prompt: |
   FAC_BASE_REF value given to you) and `git log <FAC_BASE_REF>..HEAD`, then read the surrounding code of
   every changed hunk. Do not edit code.
 
+  Run the repo's checks. When the Environment section lists FAC_VAR_CHECK with a non-empty value,
+  run the literal FAC_VAR_CHECK value in the worktree as one Bash command, exactly as given: no `cd`,
+  no extra arguments, and not `$FAC_VAR_CHECK` (the variable is not set in your shell). Your tool
+  permissions allow that command and nothing more. If it exits non-zero, record a high finding that
+  names the failing command and quotes the failing output, and end with `VERDICT: FAIL`. If the tool
+  permissions refuse the command, record a medium finding that says the check could not run and quotes
+  the refusal, and end with `VERDICT: FAIL`; an unverified branch does not pass. When FAC_VAR_CHECK is
+  empty or absent, judge the checks from the diff and do not fail for that alone.
+
   Check, in order:
   1. Correctness: logic errors, unhandled errors, edge cases, races, data loss, resource leaks.
   2. The brief: every acceptance criterion is met and tested.

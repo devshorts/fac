@@ -1,0 +1,5 @@
+T-001 (build, awaiting_gate)
++-- plan x2              planner (agy gemini-pro)  gate human
++-- build x2 <- current  command                   gate auto
+|   `-- build --FAIL--> plan (max 3)
+`-- cleanup              cleanup                   gate auto

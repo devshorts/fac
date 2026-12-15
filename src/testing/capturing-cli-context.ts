@@ -1,7 +1,8 @@
 import type { CliContext, InitOutcome } from '../cli/cli-context.js';
+import { writeFileUnder } from '../cli/file-writer.js';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 
-/** A CliContext over a ready app that keeps everything written to stdout and stderr. */
+/** A CliContext over a ready app that keeps everything written to stdout and stderr and writes real files under `cwd`. */
 export class CapturingCliContext implements CliContext {
   readonly outLines: string[] = [];
   readonly errLines: string[] = [];
@@ -14,7 +15,15 @@ export class CapturingCliContext implements CliContext {
     },
   };
 
-  constructor(private readonly app: FactoryAppApi) {}
+  private readonly cwd: string;
+
+  /** cwd defaults to the app's repo root. */
+  constructor(
+    private readonly app: FactoryAppApi,
+    options: { cwd?: string } = {},
+  ) {
+    this.cwd = options.cwd ?? app.paths.repoRoot;
+  }
 
   /** Everything printed to stdout, joined by newlines. */
   get output(): string {
@@ -39,6 +48,10 @@ export class CapturingCliContext implements CliContext {
 
   readFile(): string {
     throw new Error('CapturingCliContext: readFile is not used');
+  }
+
+  writeFile(file: string, content: string): string {
+    return writeFileUnder(this.cwd, file, content);
   }
 
   sleep(): Promise<void> {

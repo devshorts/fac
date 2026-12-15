@@ -71,7 +71,8 @@ a driver; the driver alone changes task state.
 - `.factory/context/*.md`: facts every persona gets on every run: architecture, conventions,
   commands, product voice. Keep them short.
 
-`fac workflow` and `fac personas` show what fac loaded.
+`fac workflow` and `fac personas` show what fac loaded. `fac graph` draws the workflow as a tree with one
+branch per task size; `fac graph --svg` writes it to `.factory/workflow.svg`.
 
 ## Dashboard keys
 
@@ -82,7 +83,7 @@ Run `fac` and press `?` for this list.
 | up/k, down/j | select a task in the list; in the task view, scroll the tab one line (on Overview, select a link) |
 | enter | open the selected task in the task view |
 | left/h, right/l | in the task view, show the previous/next tab: Overview, Chat, Brief, the task files, Log |
-| esc | close the task view, the help, a line input or the approve prompt |
+| esc | close the task view, the help, the graph, a line input or the approve prompt |
 | a | ask to approve the gate the task waits on; y approves, n or esc cancels |
 | r | reply to the gate with a one-line answer |
 | R | reply to the gate with a longer answer written in $EDITOR |
@@ -95,6 +96,7 @@ Run `fac` and press `?` for this list.
 | s | kill the running stage now; the task pauses |
 | x | remove the task worktree (the branch is kept) |
 | A | show or hide done tasks |
+| g | show the workflow graph; up/down scroll it |
 | ? | show help |
 | q | quit (tasks keep running) |
 

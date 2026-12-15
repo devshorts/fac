@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import type { CliContext, CliIo } from './cli/cli-context.js';
+import { writeFileUnder } from './cli/file-writer.js';
 import { buildProgram } from './cli/program.js';
 import { initFactory } from './config/init.js';
 import type { FactoryAppApi, ResumeTarget } from './engine/engine-contracts.js';
@@ -56,6 +57,7 @@ function createContext(cwd: string): CliContext {
     launchTui: (opened) => launchTui(opened, { editor: process.env.VISUAL ?? process.env.EDITOR ?? 'vi' }),
     runInteractive,
     readFile,
+    writeFile: (file, content) => writeFileUnder(cwd, file, content),
     sleep: (ms) => delay(ms),
     exit: (code) => process.exit(code),
   };

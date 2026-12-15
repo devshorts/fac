@@ -37,6 +37,10 @@ export class RecordingCliContext implements CliContext {
     return fs.readFileSync(file, 'utf8');
   }
 
+  writeFile(): string {
+    throw new Error('RecordingCliContext does not write files');
+  }
+
   sleep(): Promise<void> {
     return Promise.resolve();
   }

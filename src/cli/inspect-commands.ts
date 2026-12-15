@@ -1,13 +1,14 @@
-import { isCleanupStage, isCommandStage, type FactoryConfig, type Stage } from '../config/schema.js';
+import { isCleanupStage, isCommandStage, loopTarget, type FactoryConfig, type Stage } from '../config/schema.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 import { questionsCommand } from './gate-commands.js';
+import { graphCommand } from './graph-command.js';
 import { LogPrinter } from './log-printer.js';
 import { statsCommand } from './stats-command.js';
 import { formatTable } from './text-table.js';
 
 export function inspectCommands(context: CliContext): CommandSpec[] {
-  return [logsCommand(context), statsCommand(context), workflowCommand(context), personasCommand(context), questionsCommand(context)];
+  return [logsCommand(context), statsCommand(context), workflowCommand(context), graphCommand(context), personasCommand(context), questionsCommand(context)];
 }
 
 function logsCommand(context: CliContext): CommandSpec {
@@ -75,10 +76,8 @@ function stageRunner(stage: Stage): string {
 
 /** "build (max 1)" when the stage has onFail; "-" otherwise (no onFail, or a cleanup stage). */
 function onFailCell(stage: Stage): string {
-  if ('onFail' in stage && stage.onFail !== undefined) {
-    return `${stage.onFail} (max ${stage.maxLoops})`;
-  }
-  return '-';
+  const target = loopTarget(stage);
+  return target === undefined ? '-' : `${target.onFail} (max ${target.maxLoops})`;
 }
 
 export function formatWorkflow(config: FactoryConfig): string {

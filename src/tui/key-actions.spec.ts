@@ -24,6 +24,9 @@ class RecordingControls implements TuiControls {
   readonly notices: string[] = [];
   readonly approvals: PendingApproval[] = [];
   closedApprovals = 0;
+  graphOpened = 0;
+  graphClosed = 0;
+  readonly graphScrolls: number[] = [];
 
   notify(text: string): void {
     this.notices.push(text);
@@ -42,6 +45,15 @@ class RecordingControls implements TuiControls {
   }
   toggleAll(): void {}
   showHelp(): void {}
+  showGraph(): void {
+    this.graphOpened += 1;
+  }
+  scrollGraph(delta: -1 | 1): void {
+    this.graphScrolls.push(delta);
+  }
+  closeGraph(): void {
+    this.graphClosed += 1;
+  }
   quit(): void {}
   advanceFile(): void {}
 }
@@ -139,6 +151,22 @@ describe('a key', () => {
 
     expect(controls.approvals).toEqual([]);
     expect(controls.notices).toEqual([`${taskId} has no gate to approve (paused).`]);
+  });
+});
+
+describe('graph keys', () => {
+  it('g opens the graph, up/down scroll it and esc closes it', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'ready');
+
+    const opened = await press(h, { taskId, action: 'graph' });
+    const up = await press(h, { taskId, action: 'graph-scroll-up' });
+    const down = await press(h, { taskId, action: 'graph-scroll-down' });
+    const closed = await press(h, { taskId, action: 'graph-close' });
+
+    expect(opened.controls.graphOpened).toBe(1);
+    expect([...up.controls.graphScrolls, ...down.controls.graphScrolls]).toEqual([-1, 1]);
+    expect(closed.controls.graphClosed).toBe(1);
   });
 });
 

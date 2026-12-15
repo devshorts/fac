@@ -15,6 +15,7 @@ const unusedContext: CliContext = {
   launchTui: () => Promise.reject(new Error('not used')),
   runInteractive: () => 0,
   readFile: () => '',
+  writeFile: () => '',
   sleep: () => Promise.resolve(),
   exit: () => undefined,
 };
@@ -61,6 +62,20 @@ describe('fac help', () => {
     expect(text).toContain('--json');
     expect(text).toContain('Examples:');
     expect(text.match(/\$ fac stats/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('prints graph help with its options and examples, and lists graph under Inspect', async () => {
+    let text = '';
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });
+
+    await helpProgram.parseAsync(['help', 'graph'], { from: 'user' });
+
+    for (const flag of ['--size <size>', '--svg [file]', '--task <id>', '--json']) {
+      expect(text).toContain(flag);
+    }
+    expect(text).toContain('Examples:');
+    const rootHelp = helpOf(program);
+    expect(rootHelp.slice(rootHelp.indexOf('Inspect:'), rootHelp.indexOf('Internal:'))).toMatch(/^\s+graph \[options\]/m);
   });
 
   it('rejects help for an unknown command', async () => {

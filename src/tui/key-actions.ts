@@ -37,6 +37,11 @@ export interface TuiControls {
   closeApproval(): void;
   toggleAll(): void;
   showHelp(): void;
+  /** Opens the workflow graph overlay at its first line. */
+  showGraph(): void;
+  /** Graph overlay: scrolls one line up (-1) or down (+1). */
+  scrollGraph(delta: -1 | 1): void;
+  closeGraph(): void;
   quit(): void;
   /** Moves the f cursor to the next task file. */
   advanceFile(): void;
@@ -218,6 +223,10 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<KeyAction, KeyAct
       return `Removed the worktree of ${id}.`;
     }),
     all: () => controls.toggleAll(),
+    graph: () => controls.showGraph(),
+    'graph-scroll-up': () => controls.scrollGraph(-1),
+    'graph-scroll-down': () => controls.scrollGraph(1),
+    'graph-close': () => controls.closeGraph(),
     help: () => controls.showHelp(),
     quit: () => controls.quit(),
     'confirm-yes': () => approvePending(deps),

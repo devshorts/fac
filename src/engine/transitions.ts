@@ -1,4 +1,4 @@
-import type { Gate, Stage, Workflow } from '../config/schema.js';
+import { loopTarget, type Gate, type Workflow } from '../config/schema.js';
 import type { InboxEvent, TaskState } from '../tasks/task-state.js';
 import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from './engine-contracts.js';
 import { nextStage, requireStage } from './stage-lookup.js';
@@ -36,13 +36,6 @@ export function waitsAtGate(gate: Gate, needsHuman: boolean | undefined): boolea
 function applyPass(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'pass' }>): TaskState {
   const gate = requireStage(workflow, task.stage).gate;
   return waitsAtGate(gate, result.needsHuman) ? awaitGate(task, result) : advance(task, workflow);
-}
-
-function loopTarget(stage: Stage): { onFail: string; maxLoops: number } | undefined {
-  if (!('onFail' in stage) || stage.onFail === undefined) {
-    return undefined;
-  }
-  return { onFail: stage.onFail, maxLoops: stage.maxLoops };
 }
 
 function applyFail(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'fail' }>): TaskState {

@@ -15,7 +15,7 @@ const PACKAGE_ROOT = path.dirname(packageDefaultsDir());
 
 const SHIPPED_GATES: Record<string, Gate> = {
   intake: 'auto', plan: 'if-needed', 'plan-review': 'auto', synthesize: 'if-needed', design: 'if-needed',
-  build: 'auto', review: 'auto', pr: 'auto', ci: 'human', merge: 'auto', deploy: 'auto', cleanup: 'auto',
+  build: 'auto', structure: 'auto', review: 'auto', pr: 'auto', ci: 'human', merge: 'auto', deploy: 'auto', cleanup: 'auto',
 };
 
 const DESIGNER_PROMPT_PHRASES = [
@@ -27,6 +27,20 @@ const DESIGNER_PROMPT_PHRASES = [
   'a decisions board',
   'Its first line is the artifact link',
   'The first item is always "1. Review the artifact: <link>"',
+] as const;
+
+const STRUCTURE_PROMPT_PHRASES = [
+  'Read CLAUDE.md, AGENTS.md and every file in .factory/context first',
+  "Do not report code that already follows the repo's conventions",
+  'git diff <FAC_BASE_REF>...HEAD',
+  'Duplication:', 'Leaking abstractions:', 'Single responsibility:', 'Generics and types:',
+  'Organization:', 'Cleanliness:',
+  'severity (high, medium or low), file:line, the problem, the concrete fix, and the existing code to reuse',
+  'Low findings never fail the stage',
+  'VERDICT: FAIL when any high or medium finding is open',
+  'VERDICT: PASS otherwise',
+  'If structure.md already exists, this is a re-run',
+  'Do not edit code',
 ] as const;
 
 const WORKFLOW = `
@@ -243,12 +257,12 @@ stages:
     const config = loadFactoryConfig(fixture.paths);
 
     expect(config.workflow.stages.map((stage) => stage.name)).toEqual([
-      'intake', 'plan', 'plan-review', 'synthesize', 'design', 'build', 'review', 'pr', 'ci', 'merge', 'deploy',
-      'cleanup',
+      'intake', 'plan', 'plan-review', 'synthesize', 'design', 'build', 'structure', 'review', 'pr', 'ci', 'merge',
+      'deploy', 'cleanup',
     ]);
     expect([...config.personas.keys()].sort()).toEqual([
       'builder', 'ci-shepherd', 'copy-pass', 'designer', 'intake', 'plan-critic', 'planner', 'reviewer',
-      'synthesizer',
+      'structure-reviewer', 'synthesizer',
     ]);
     for (const described of [...config.workflow.stages, ...config.personas.values()]) {
       expect(described.description.trim().length).toBeGreaterThan(10);
@@ -269,6 +283,10 @@ stages:
     });
     expect(personas.get('copy-pass')).toMatchObject({ runner: 'agy', captureTo: 'copy-review.md' });
     expect(personas.get('builder')).toMatchObject({ permissions: 'full' });
+    expect(personas.get('builder')?.reads).toContain('structure.md');
+    expect(personas.get('structure-reviewer')).toMatchObject({
+      runner: 'claude', permissions: 'task-files', verdict: true, writes: ['structure.md'],
+    });
     expect(personas.get('reviewer')).toMatchObject({ verdict: true, writes: ['review.md'] });
     expect(personas.get('ci-shepherd')).toMatchObject({ permissions: 'full', verdict: true });
     expect(personas.get('synthesizer')?.writes).toEqual(['plan.md', 'questions.md']);
@@ -310,6 +328,7 @@ stages:
       synthesize: ['large'],
       design: ['large'],
       build: undefined,
+      structure: ['medium', 'large'],
       review: undefined,
       pr: undefined,
       ci: undefined,
@@ -322,6 +341,28 @@ stages:
       stage: 'plan-review',
       signal: 'FINDINGS',
     });
+  });
+
+  it('ships a structure stage between build and review that fails back to build', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const { stages } = loadFactoryConfig(fixture.paths).workflow;
+    const indexOf = (name: string) => stages.findIndex((stage) => stage.name === name);
+
+    expect(indexOf('structure')).toBe(indexOf('build') + 1);
+    expect(indexOf('structure')).toBe(indexOf('review') - 1);
+    expect(stages[indexOf('structure')]).toMatchObject({ persona: 'structure-reviewer', onFail: 'build', maxLoops: 1 });
+  });
+
+  it('ships a structure-reviewer prompt with the six checks, finding format and verdict rule', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const prompt = loadFactoryConfig(fixture.paths).personas.get('structure-reviewer')?.prompt.replace(/\s+/g, ' ');
+
+    for (const phrase of STRUCTURE_PROMPT_PHRASES) {
+      expect(prompt).toContain(phrase);
+    }
+    expect(prompt).not.toContain('$FAC_BASE_REF');
   });
 
   it('ships size, findings and plan-length instructions', () => {
@@ -419,7 +460,7 @@ describe('shipped factory files', () => {
     expect(stages.find((stage) => stage.name === 'merge')?.gate).toBe('auto');
   });
 
-  it.each(['reviewer', 'synthesizer', 'designer', 'intake', 'plan-critic', 'planner', 'builder'])("keeps this repo's %s persona identical to the shipped default", (name) => {
+  it.each(['reviewer', 'synthesizer', 'designer', 'intake', 'plan-critic', 'planner', 'builder', 'structure-reviewer'])("keeps this repo's %s persona identical to the shipped default", (name) => {
     const shipped = fs.readFileSync(path.join(packageDefaultsDir(), 'personas', `${name}.yaml`), 'utf8');
     const local = fs.readFileSync(path.join(PACKAGE_ROOT, '.factory', 'personas', `${name}.yaml`), 'utf8');
 

@@ -1,7 +1,7 @@
 import type { ChangedFile, ChangedHunk, ChangeSet, CommitState } from '../git/change-set.js';
 import { diffTotalsParts, type DiffTotalsParts } from './change-size.js';
 
-/** The pieces of changeSummaryLabel, for a caller that styles each one. */
+/** The pieces of a change summary such as "4 files +12 -3, 2 uncommitted", for a caller that styles each one. */
 export interface ChangeSummaryParts {
   readonly files: string;
   /** undefined with no changed files. */
@@ -19,13 +19,6 @@ export function changeSummaryParts({ totals, uncommittedFiles }: ChangeSet): Cha
   };
 }
 
-/** "4 files +12 -3", plus ", 2 uncommitted" when files have uncommitted edits; "0 files" with none. */
-export function changeSummaryLabel(set: ChangeSet): string {
-  const { files, lines, uncommitted } = changeSummaryParts(set);
-  const counts = lines === undefined ? '' : ` ${lines.insertions} ${lines.deletions}`;
-  return `${files}${counts}${uncommitted === undefined ? '' : `, ${uncommitted}`}`;
-}
-
 const COMMIT_LABELS: Readonly<Record<CommitState, string>> = {
   committed: 'committed',
   uncommitted: 'uncommitted',
@@ -37,14 +30,14 @@ export function commitStateLabel(commit: CommitState): string {
 }
 
 /**
- * "(<commit state>)" and, for a hunk, the lines it spans: its new side, or the old side of a deleted file, whose new
- * side is empty.
+ * "(<commit state>)" and, for a hunk, the lines it spans: its new side, or its old side when the new one is empty, as
+ * in a deleted or emptied file.
  */
 export function contextDetail(file: ChangedFile, hunk: ChangedHunk | undefined): string {
   const state = `(${commitStateLabel(file.commit)})`;
   if (hunk === undefined) return state;
-  const [start, count] = file.status === 'deleted' ? [hunk.oldStart, hunk.oldLines] : [hunk.newStart, hunk.newLines];
-  return `${state} lines ${start}-${start + Math.max(count, 1) - 1}`;
+  const [start, count] = hunk.newLines === 0 ? [hunk.oldStart, hunk.oldLines] : [hunk.newStart, hunk.newLines];
+  return `${state} lines ${start}-${start + count - 1}`;
 }
 
 /** "src/a.ts (committed) lines 1-4", or "src/a.ts (committed)" for a file with no hunks. */

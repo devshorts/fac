@@ -72,7 +72,7 @@ export function changeListLines(
   return files.slice(start, start + rows).map((file, index) => fileRow(file, { columns, width, focused, selected: start + index === selected }));
 }
 
-/** changeSummaryLabel with the counts and the uncommitted part coloured. */
+/** "4 files +12 -3, 2 uncommitted" with the counts and the uncommitted part coloured. */
 export function changeSummaryLine(set: ChangeSet, width: number): StyledLine {
   const { files, lines, uncommitted } = changeSummaryParts(set);
   const spans = [

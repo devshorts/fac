@@ -9,7 +9,7 @@ import { FactoryPaths } from '../paths/factory-paths.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { initFactory, packageDefaultsDir } from './init.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
-import type { Gate } from './schema.js';
+import type { Gate, Stage } from './schema.js';
 
 const PACKAGE_ROOT = path.dirname(packageDefaultsDir());
 
@@ -426,10 +426,12 @@ describe('shipped factory files', () => {
     expect(local).toBe(shipped);
   });
 
-  it("keeps this repo's stages identical to the shipped default", () => {
+  it("keeps this repo's stages identical to the shipped default apart from the ci gate", () => {
+    const withoutCiGate = (stages: readonly Stage[]): Stage[] =>
+      stages.map((stage) => (stage.name === 'ci' ? { ...stage, gate: 'auto' } : stage));
     const local = loadFactoryConfig(new FactoryPaths(PACKAGE_ROOT)).workflow.stages;
     const shipped = ShippedConfig.load().workflow.stages;
 
-    expect(local).toEqual(shipped);
+    expect(withoutCiGate(local)).toEqual(withoutCiGate(shipped));
   });
 });

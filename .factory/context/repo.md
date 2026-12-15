@@ -10,3 +10,7 @@
 - Every CLI command and option needs a description and an Examples block; TUI keys live in one table
   (src/tui/key-bindings.ts) shared by the footer and the ? overlay.
 - Time and ids come from RuntimeEnv; never call Date.now() or new Date() elsewhere.
+
+## Libraries
+
+Prefer well-established libraries to hand-written code, especially for parsing and rendering (markdown, YAML, dates, diffs, terminal escape handling). Web UI is React + TypeScript + Vite with TanStack (Query, Router, Table) and react-markdown with remark-gfm and rehype-sanitize. Write our own code only for the thin glue a library cannot provide, and say why in the plan.

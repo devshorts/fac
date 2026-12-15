@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
 import { orderTasks } from '../views/task-order.js';
-import { ChatInput } from './chat-input.js';
 import { clampIndex } from './clamp.js';
-import { Dashboard } from './dashboard.js';
 import { pbcopyClipboard, type Clipboard } from './clipboard.js';
+import { Dashboard } from './dashboard/dashboard.js';
+import { EMPTY_DETAIL, readTaskDetail } from './dashboard/task-detail-data.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { HelpOverlay, helpLines, KeyFooter } from './help-overlay.js';
 import {
@@ -22,24 +22,24 @@ import {
 import { resolveKeyAction, type KeyScope } from './key-bindings.js';
 import { LineInput } from './line-input.js';
 import { macLinkOpener, type LinkOpener } from './link-opener.js';
-import type { MouseEvent } from './mouse-events.js';
 import { routeMouse } from './mouse-routing.js';
-import { RunChatCache } from './run-chat-cache.js';
-import { RunLogLinkScanner } from './run-log-link-scanner.js';
 import { helpLayout, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
-import { StyledLineText } from './styled-line.js';
-import { span, type StyledLine } from './styled-text.js';
-import { EMPTY_DETAIL, readTaskDetail } from './task-detail-data.js';
-import { TaskView } from './task-view.js';
-import { readTaskViewData } from './task-view-data.js';
-import { stepFocus, viewKeyScope, type FocusKey } from './task-view-focus.js';
-import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './task-view-state.js';
-import { TerminalMouseMode, type MouseModeControl } from './terminal-mouse-mode.js';
-import { useTerminalInput } from './terminal-input.js';
+import { ChatInput } from './task-view/chat-input.js';
+import { RunChatCache } from './task-view/run-chat-cache.js';
+import { RunLogLinkScanner } from './task-view/run-log-link-scanner.js';
+import { readTaskViewData } from './task-view/task-view-data.js';
+import { stepFocus, viewKeyScope, type FocusKey } from './task-view/task-view-focus.js';
+import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './task-view/task-view-state.js';
+import { TaskView } from './task-view/task-view.js';
+import type { MouseEvent } from './terminal/mouse-events.js';
+import { useTerminalInput } from './terminal/terminal-input.js';
+import { TerminalMouseMode, type MouseModeControl } from './terminal/terminal-mouse-mode.js';
+import { StyledLineText } from './text/styled-line.js';
+import { span, type StyledLine } from './text/styled-text.js';
+import { clipSpans } from './text/word-wrap.js';
 import { useTaskViews } from './use-task-views.js';
 import { buildDashboardFrame, buildViewFrame, selectedArtifactRow, selectedLinkOf, type ViewFrame } from './view-frame.js';
-import { clipSpans } from './word-wrap.js';
 
 export const POLL_MS = 1000;
 

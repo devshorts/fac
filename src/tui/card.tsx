@@ -2,10 +2,10 @@ import { Box } from 'ink';
 import type { ReactNode } from 'react';
 
 import { innerWidth } from './screen-layout.js';
-import { StyledLineText } from './styled-line.js';
-import { span, type Span } from './styled-text.js';
-import { BORDER_COLOR, FOCUS_BORDER_COLOR } from './theme.js';
-import { clipSpans } from './word-wrap.js';
+import { StyledLineText } from './text/styled-line.js';
+import { span, type Span } from './text/styled-text.js';
+import { BORDER_COLOR, FOCUS_BORDER_COLOR } from './text/theme.js';
+import { clipSpans } from './text/word-wrap.js';
 
 /** 'accent': cyan bold (task view panes); 'muted': dim (dashboard list). */
 export type CardHeadingTone = 'accent' | 'muted';

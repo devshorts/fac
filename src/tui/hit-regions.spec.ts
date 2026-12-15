@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { dashboardRegions, hitTest, linkRegions, taskViewRegions, type HitRegion, type HitTarget } from './hit-regions.js';
 import { dashboardLayout, taskViewLayout, type TaskViewLayout } from './screen-layout.js';
-import { plainLine, span, type StyledLine } from './styled-text.js';
-import { INITIAL_VIEW, type ViewState } from './task-view-state.js';
+import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
+import { plainLine, span, type StyledLine } from './text/styled-text.js';
 
 const PR_URL = 'https://github.com/acme/app/pull/6';
 

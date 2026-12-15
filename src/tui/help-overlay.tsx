@@ -3,10 +3,10 @@ import { Box } from 'ink';
 import { Card } from './card.js';
 import { footerEntries, HELP_SECTIONS, KEY_BINDINGS, type KeyBinding, type KeyScope } from './key-bindings.js';
 import type { helpLayout } from './screen-layout.js';
-import { StyledLineText } from './styled-line.js';
-import { EMPTY_LINE, span, type Span, type StyledLine } from './styled-text.js';
-import { TextViewport } from './text-viewport.js';
-import { clipSpans, wrapSpans } from './word-wrap.js';
+import { StyledLineText } from './text/styled-line.js';
+import { EMPTY_LINE, span, type Span, type StyledLine } from './text/styled-text.js';
+import { TextViewport } from './text/text-viewport.js';
+import { clipSpans, wrapSpans } from './text/word-wrap.js';
 
 const KEY_COLUMN_WIDTH = Math.max(...KEY_BINDINGS.map((binding) => binding.key.length)) + 2;
 

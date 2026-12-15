@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import type { SuspendTerminal } from 'ink';
 
-import type { MouseModeControl } from './terminal-mouse-mode.js';
+import type { MouseModeControl } from './terminal/terminal-mouse-mode.js';
 
 /** Hands the terminal to a child process and takes it back afterwards. */
 export interface TerminalHandoff {

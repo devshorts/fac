@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import type { TaskDetailData } from './dashboard/task-detail-data.js';
 import { hitTest } from './hit-regions.js';
 import { PANEL_TOP } from './screen-layout.js';
-import type { TaskDetailData } from './task-detail-data.js';
-import type { TaskViewData } from './task-view-data.js';
-import { buildTaskViewModel } from './task-view-model.js';
-import { INITIAL_VIEW, type ViewState } from './task-view-state.js';
+import type { TaskViewData } from './task-view/task-view-data.js';
+import { buildTaskViewModel } from './task-view/task-view-model.js';
+import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
 import { buildDashboardFrame, buildViewFrame, selectedArtifactRow, selectedLinkOf, viewPanes } from './view-frame.js';
 
 const PR_URL = 'https://github.com/acme/app/pull/6';

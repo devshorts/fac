@@ -11,8 +11,8 @@ import {
   type DashboardLayout,
   type TaskViewLayout,
 } from './screen-layout.js';
-import type { StyledLine } from './styled-text.js';
-import { tabStripCells, type ViewState, type ViewTab } from './task-view-state.js';
+import { tabStripCells, type ViewState, type ViewTab } from './task-view/task-view-state.js';
+import type { StyledLine } from './text/styled-text.js';
 
 export type PaneId =
   | 'overview-brief'

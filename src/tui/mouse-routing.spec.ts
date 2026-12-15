@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
-import type { MouseEvent } from './mouse-events.js';
 import { routeMouse, type MouseRouteContext } from './mouse-routing.js';
 import { TAB_STRIP_ROW } from './screen-layout.js';
-import { buildTaskViewModel } from './task-view-model.js';
-import { FOLLOW, INITIAL_VIEW } from './task-view-state.js';
+import { buildTaskViewModel } from './task-view/task-view-model.js';
+import { FOLLOW, INITIAL_VIEW } from './task-view/task-view-state.js';
+import type { MouseEvent } from './terminal/mouse-events.js';
 import { buildDashboardFrame, buildViewFrame } from './view-frame.js';
 
 const SIZE = { columns: 80, rows: 30 };

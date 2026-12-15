@@ -8,7 +8,7 @@ import { draftTemplate, parseDraft, parseNewTaskDraft } from './editor-draft.js'
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
 import type { InputOnlyAction, KeyAction } from './key-bindings.js';
 import type { LinkOpener } from './link-opener.js';
-import type { FocusKey } from './task-view-focus.js';
+import type { FocusKey } from './task-view/task-view-focus.js';
 
 export type LinePurpose = 'reply' | 'talk';
 

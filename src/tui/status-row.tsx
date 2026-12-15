@@ -1,9 +1,9 @@
 import { Box } from 'ink';
 import type { ReactNode } from 'react';
 
-import { StyledLineText } from './styled-line.js';
-import { span } from './styled-text.js';
-import { clipSpans } from './word-wrap.js';
+import { StyledLineText } from './text/styled-line.js';
+import { span } from './text/styled-text.js';
+import { clipSpans } from './text/word-wrap.js';
 
 export interface StatusRowProps {
   readonly width: number;

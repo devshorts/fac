@@ -2,8 +2,8 @@ import { Text } from 'ink';
 import { useState } from 'react';
 
 import { EMPTY_EDITOR, editLine, visibleInputText } from './line-editor.js';
-import { useTerminalInput } from './terminal-input.js';
-import { toneColor } from './theme.js';
+import { useTerminalInput } from './terminal/terminal-input.js';
+import { toneColor } from './text/theme.js';
 
 export interface LineInputProps {
   readonly prompt: string;

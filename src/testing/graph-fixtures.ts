@@ -43,6 +43,31 @@ export class GraphFixtures {
     };
   }
 
+  /**
+   * notesOnly: one persona stage, notesy, reads notes.md that nothing writes.
+   * clean: stage a writes x.md; stage b reads x.md and brief.md.
+   */
+  static files(): { notesOnly: GraphConfig; clean: GraphConfig } {
+    return {
+      notesOnly: {
+        workflow: EngineFixtures.workflow({ stages: [{ name: 'notesy', description: 'Reads notes', persona: 'notesy' }] }),
+        personas: GraphFixtures.personas([{ name: 'notesy', description: 'Reads notes', prompt: 'You read.', reads: ['notes.md'] }]),
+      },
+      clean: {
+        workflow: EngineFixtures.workflow({
+          stages: [
+            { name: 'a', description: 'Writes x', persona: 'writer' },
+            { name: 'b', description: 'Reads x', persona: 'reader' },
+          ],
+        }),
+        personas: GraphFixtures.personas([
+          { name: 'writer', description: 'Writes x', prompt: 'You write.', writes: ['x.md'] },
+          { name: 'reader', description: 'Reads x', prompt: 'You read.', reads: ['x.md', 'brief.md'] },
+        ]),
+      },
+    };
+  }
+
   /** A large task at review after one structure/review loop; synthesize was skipped by its skipUnless. */
   static largeTask(): GraphTask {
     const ran = GraphFixtures.ran;

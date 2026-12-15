@@ -294,16 +294,15 @@ describe('fac artifact', () => {
   });
 
   it.each([
-    ['a missing --url', []],
-    ['a non-https --url', ['--url', 'ftp://x']],
-  ])('refuses %s with one line', async (_name, flags) => {
+    ['a missing --url', [], 'Give the canvas URL with --url <url>.'],
+    ['a non-https --url', ['--url', 'ftp://x'], '"ftp://x" is not an https:// URL, e.g. https://claude.ai/artifact/abc'],
+  ])('refuses %s with one line', async (_name, flags, message) => {
     const cli = new GateCli();
     const task = cli.h.newTask();
 
     const error = await rejection(cli.run('artifact', task.id, ...flags));
 
-    expect(error.message).toMatch(/^--url must be an https:\/\/ URL/);
-    expect(error.message).not.toContain('\n');
+    expect(error.message).toBe(message);
   });
 
   it('shows the help with examples', async () => {

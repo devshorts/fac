@@ -27,15 +27,9 @@ describe('parseArtifactUrl', () => {
     expect(parseArtifactUrl('https://claude.ai/artifact/x')).toBe('https://claude.ai/artifact/x');
   });
 
-  it('asks for a URL when none is given', () => {
-    expect(() => parseArtifactUrl(undefined)).toThrow(
-      new FactoryError('--url must be an https:// URL, e.g. https://claude.ai/artifact/abc'),
-    );
-  });
-
   it.each(['ftp://x', 'not a url', 'http://claude.ai/artifact/x'])('rejects %s and quotes it', (raw) => {
     expect(() => parseArtifactUrl(raw)).toThrow(
-      new FactoryError(`--url must be an https:// URL, e.g. https://claude.ai/artifact/abc, not "${raw}"`),
+      new FactoryError(`"${raw}" is not an https:// URL, e.g. https://claude.ai/artifact/abc`),
     );
   });
 });

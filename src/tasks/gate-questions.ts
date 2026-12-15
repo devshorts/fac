@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { type FactoryConfig, type Persona, isPersonaStage } from '../config/schema.js';
 import { findStage } from '../engine/stage-lookup.js';
+import { HttpsUrlSchema } from './task-artifact.js';
 
 /** Task-folder file name. */
 export const GATE_QUESTIONS_FILE = 'gate.json';
@@ -50,9 +51,6 @@ export const GateQuestionSchema = z
     });
   });
 export type GateQuestion = z.infer<typeof GateQuestionSchema>;
-
-/** An https:// URL, e.g. a published design canvas. */
-export const HttpsUrlSchema = z.url({ protocol: /^https$/ });
 
 export const GateArtifactSchema = z.strictObject({
   /** Kebab-case board names; each board is the task-folder file design/<name>.dc.html. */

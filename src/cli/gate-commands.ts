@@ -10,7 +10,6 @@ import {
   withoutRecommended,
 } from '../tasks/gate-questions.js';
 import { parseGateAnswers } from '../tasks/gate-reply.js';
-import { parseArtifactUrl } from '../tasks/task-artifact.js';
 import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, Invocation } from './command-spec.js';
 
@@ -83,7 +82,8 @@ export function artifactCommand(context: CliContext): CommandSpec {
     examples: [{ run: 'fac artifact T-001 --url https://claude.ai/artifact/abc', explain: 'Record the canvas link for T-001' }],
     action: async (invocation) => {
       const taskId = invocation.text(0);
-      const url = parseArtifactUrl(invocation.optionText('url'));
+      const url = invocation.optionText('url');
+      if (url === undefined) throw new FactoryError('Give the canvas URL with --url <url>.');
       const app = await context.openApp();
       const stage = app.recordArtifact(taskId, url);
       const marked = stage === undefined ? '' : ` Marked the boards of gate "${stage}" published.`;

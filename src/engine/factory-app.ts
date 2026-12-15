@@ -17,6 +17,7 @@ import {
   GATE_QUESTIONS_FILE,
   type GateAnswers,
   type GateQuestions,
+  type GateQuestionsRead,
   describeGateProblem,
   describeMarkdownFiles,
   hasUnpublishedBoards,
@@ -250,8 +251,12 @@ export class FactoryApp implements FactoryAppApi {
     };
   }
 
+  private readStageGate(task: TaskState): GateQuestionsRead {
+    return readGateQuestions(this.deps.store.readTaskFile(task.id, GATE_QUESTIONS_FILE), task.stage);
+  }
+
   private readCurrentGate(task: TaskState): GateQuestions | undefined {
-    const read = readGateQuestions(this.deps.store.readTaskFile(task.id, GATE_QUESTIONS_FILE), task.stage);
+    const read = this.readStageGate(task);
     return read.kind === 'ok' ? read.gate : undefined;
   }
 
@@ -317,7 +322,7 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   private currentGate(task: TaskState): GateQuestions {
-    const read = readGateQuestions(this.deps.store.readTaskFile(task.id, GATE_QUESTIONS_FILE), task.stage);
+    const read = this.readStageGate(task);
     if (read.kind === 'ok') return read.gate;
 
     const files = describeMarkdownFiles(stageMarkdownFiles(this.config, task.stage));

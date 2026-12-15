@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
 import { FactoryError } from '../engine/errors.js';
-import { HttpsUrlSchema } from './gate-questions.js';
+
+/** An https:// URL, e.g. a published design canvas. */
+export const HttpsUrlSchema = z.url({ protocol: /^https$/ });
 
 /** Task-folder file holding the task's latest published design canvas. */
 export const TASK_ARTIFACT_FILE = 'artifact.json';
@@ -24,11 +26,10 @@ export function readTaskArtifact(raw: string | undefined): TaskArtifact | undefi
   }
 }
 
-const URL_HINT = '--url must be an https:// URL, e.g. https://claude.ai/artifact/abc';
-
 /** Returns raw when it is an https:// URL; throws a one-line FactoryError otherwise. */
-export function parseArtifactUrl(raw: string | undefined): string {
-  if (raw === undefined) throw new FactoryError(URL_HINT);
-  if (!HttpsUrlSchema.safeParse(raw).success) throw new FactoryError(`${URL_HINT}, not "${raw}"`);
+export function parseArtifactUrl(raw: string): string {
+  if (!HttpsUrlSchema.safeParse(raw).success) {
+    throw new FactoryError(`"${raw}" is not an https:// URL, e.g. https://claude.ai/artifact/abc`);
+  }
   return raw;
 }

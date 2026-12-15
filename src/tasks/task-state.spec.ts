@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { holdOf, isStopped, TaskStatusSchema } from './task-state.js';
+import { holdOf, InboxEventSchema, isStopped, TaskStatusSchema } from './task-state.js';
 
 describe('holdOf', () => {
   it.each([
@@ -15,5 +15,27 @@ describe('holdOf', () => {
 describe('isStopped', () => {
   it('holds for blocked and failed only', () => {
     expect(TaskStatusSchema.options.filter(isStopped)).toEqual(['blocked', 'failed']);
+  });
+});
+
+describe('InboxEventSchema', () => {
+  const at = '2026-12-15T05:57:25.805Z';
+  const answered = { id: 'store', question: 'Which store?', choices: ['Redis (Recommended)'] };
+
+  it.each([
+    ['an old approve line', { type: 'approve', stage: 'plan', at }],
+    ['an old reply line', { type: 'reply', stage: 'plan', text: 'Use Redis.', at }],
+    ['an approve with a source', { type: 'approve', stage: 'plan', at, source: 'skill' }],
+    ['a reply with a source and answers', { type: 'reply', stage: 'plan', text: 'x', at, source: 'tui', answers: [answered] }],
+  ])('parses %s', (_name, line) => {
+    expect(InboxEventSchema.parse(line)).toEqual(line);
+  });
+
+  it.each([
+    ['empty answers', { type: 'reply', stage: 'plan', text: 'x', at, answers: [] }],
+    ['an answer without choices', { type: 'reply', stage: 'plan', text: 'x', at, answers: [{ ...answered, choices: [] }] }],
+    ['the queue as a gate source', { type: 'approve', stage: 'plan', at, source: 'queue' }],
+  ])('rejects %s', (_name, line) => {
+    expect(InboxEventSchema.safeParse(line).success).toBe(false);
   });
 });

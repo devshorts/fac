@@ -74,6 +74,15 @@ describe('formatGateReply', () => {
 });
 
 describe('resolveGateAnswers', () => {
+  it('keys each answered question by id in gate order with canonical labels', () => {
+    const answered = resolveGateAnswers(GATE, { answers: { formats: ['JSON', 'Avro'], store: 'Redis' } });
+
+    expect(answered).toEqual([
+      { id: 'store', question: STORE_QUESTION, choices: ['Redis (Recommended)'] },
+      { id: 'formats', question: FORMATS_QUESTION, choices: ['JSON', 'Avro'] },
+    ]);
+  });
+
   it.each([
     [{ answers: { nope: 'x' } }, 'Unknown question id "nope"; gate.json has store, formats.'],
     [{ answers: { store: ['Redis'] } }, 'Question "store" takes a single answer; pass a string.'],

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BOARDS_NOT_PUBLISHED,
+  classifyPreview,
   GATE_QUESTIONS_CONTRACT,
   GATE_QUESTIONS_EXAMPLE,
   GateAnswersSchema,
@@ -220,5 +221,49 @@ describe('GateAnswersSchema', () => {
     ['notes only', { answers: {}, notes: 'Looks good.' }],
   ])('accepts %s', (_name, value) => {
     expect(GateAnswersSchema.safeParse(value).success).toBe(true);
+  });
+});
+
+describe('GateOptionSchema preview', () => {
+  const url = 'https://claude.ai/design/p/9f2c41/export-toolbar';
+
+  function withPreview(preview: string): GateQuestions {
+    const options = [{ ...option('Redis (Recommended)'), preview }, option('Postgres')];
+    return gate({ questions: [question({ options })] });
+  }
+
+  it('parses options with and without preview', () => {
+    for (const doc of [gate(), withPreview(url), withPreview('ID  NAME\n1   alpha')]) {
+      expect(readGateQuestions(JSON.stringify(doc), 'synthesize')).toEqual({ kind: 'ok', gate: doc });
+    }
+  });
+
+  it('rejects an empty preview', () => {
+    const read = readGateQuestions(JSON.stringify(withPreview('  ')), 'synthesize');
+
+    expect(read).toEqual({ kind: 'invalid', reason: expect.stringContaining('preview cannot be empty') });
+  });
+
+  it('keeps leading indentation of a text preview', () => {
+    const doc = withPreview('  +--+\n  |  |');
+
+    expect(readGateQuestions(JSON.stringify(doc), 'synthesize')).toEqual({ kind: 'ok', gate: doc });
+  });
+
+  it.each([
+    ['a one-line https URL', `  ${url}\n`, { kind: 'url', url }],
+    ['indented text', '  +--+\n  |  |\n\n', { kind: 'text', lines: ['  +--+', '  |  |'] }],
+    ['an http URL', 'http://x.example', { kind: 'text', lines: ['http://x.example'] }],
+    ['a URL followed by text', `${url}\nmore`, { kind: 'text', lines: [url, 'more'] }],
+  ])('classifies %s', (_name, preview, expected) => {
+    expect(classifyPreview(preview)).toEqual(expected);
+  });
+
+  it('documents preview in the contract and the example', () => {
+    expect(GATE_QUESTIONS_CONTRACT).toContain(
+      'preview?: string;     // optional: an https URL of a board or page, or a short monospace text block',
+    );
+    const formats = GATE_QUESTIONS_EXAMPLE.questions.find((entry) => entry.id === 'formats');
+    expect(formats?.options.find((entry) => entry.label === 'JSON')?.preview).toBe('{"id": 1, "tags": ["a"]}');
   });
 });

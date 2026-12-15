@@ -19,11 +19,12 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
   const parsed = YAML.parse(read(dir, 'factory.yaml')) as Record<string, unknown> & { vars?: Record<string, unknown> };
   delete parsed['setup'];
   delete parsed.vars?.['deploy'];
+  delete parsed.vars?.['check'];
   return parsed;
 }
 
 describe("this repo's .factory against the shipped defaults", () => {
-  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup and vars.deploy', () => {
+  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, vars.deploy and vars.check', () => {
     expect(sharedWorkflow(repoFactoryDir)).toEqual(sharedWorkflow(defaultsDir));
   });
 

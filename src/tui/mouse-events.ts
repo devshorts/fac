@@ -3,9 +3,6 @@ export type MouseEvent =
   | { readonly kind: 'press' | 'release'; readonly button: 'left' | 'middle' | 'right'; readonly x: number; readonly y: number }
   | { readonly kind: 'wheel'; readonly button: 'up' | 'down'; readonly x: number; readonly y: number };
 
-export const MOUSE_REPORTING_ON = '\u001B[?1000h\u001B[?1006h';
-export const MOUSE_REPORTING_OFF = '\u001B[?1006l\u001B[?1000l';
-
 const REPORT = '\u001B?\\[<(\\d+);(\\d+);(\\d+)([Mm])';
 const ONLY_REPORTS = new RegExp(`^(?:${REPORT})+$`);
 const BUTTONS = ['left', 'middle', 'right'] as const;

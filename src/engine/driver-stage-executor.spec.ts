@@ -24,5 +24,6 @@ describe('StageExecutor cleanup', () => {
     expect(failed.runs).toHaveLength(1);
     expect(failed.runs[0]).toMatchObject({ kind: 'cleanup', exitCode: 1 });
     expect(failed.runs[0]?.endedAt).toBeDefined();
+    expect(failed.runs[0]?.durationMs).toBe(Date.parse(failed.runs[0]?.endedAt ?? '') - Date.parse(failed.runs[0]?.startedAt ?? ''));
   });
 });

@@ -1,0 +1,58 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { FactoryPaths } from '../paths/factory-paths.js';
+import { FileTaskStore } from '../tasks/file-task-store.js';
+import type { RunRecord } from '../tasks/task-state.js';
+import { EngineFixtures } from '../testing/engine-fixtures.js';
+import { SettableClockEnv } from '../testing/settable-clock-env.js';
+import { TaskRecord } from './driver-task-record.js';
+
+describe('TaskRecord.endRun', () => {
+  let paths: FactoryPaths;
+  let env: SettableClockEnv;
+  let store: FileTaskStore;
+  let record: TaskRecord;
+
+  beforeEach(() => {
+    paths = new FactoryPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-record-')));
+    env = new SettableClockEnv(new Date('2026-03-01T09:00:00.000Z'));
+    store = new FileTaskStore(paths, env);
+    const task = EngineFixtures.task({ id: store.allocateId() });
+    store.init(task);
+    record = new TaskRecord({ store, paths, env, halted: () => false }, task);
+  });
+
+  afterEach(() => {
+    fs.rmSync(paths.repoRoot, { recursive: true, force: true });
+  });
+
+  function savedRun(runId: string): RunRecord | undefined {
+    return store.load(record.taskId).runs.find((run) => run.runId === runId);
+  }
+
+  it('stamps durationMs from the same clock reading as endedAt', () => {
+    env.setNow(new Date('2026-03-01T10:00:00.000Z'));
+    const { runId } = record.startRun({ stage: 'plan', kind: 'persona' });
+    env.setNow(new Date('2026-03-01T10:04:12.345Z'));
+
+    record.endRun(runId, { exitCode: 0 });
+
+    const run = savedRun(runId);
+    expect(run?.durationMs).toBe(252_345);
+    expect(run?.durationMs).toBe(Date.parse(run?.endedAt ?? '') - Date.parse(run?.startedAt ?? ''));
+  });
+
+  it('clamps durationMs at 0 when the clock steps backwards', () => {
+    env.setNow(new Date('2026-03-01T10:05:00.000Z'));
+    const { runId } = record.startRun({ stage: 'plan', kind: 'persona' });
+    env.setNow(new Date('2026-03-01T10:00:00.000Z'));
+
+    record.endRun(runId, { exitCode: 0 });
+
+    expect(savedRun(runId)?.durationMs).toBe(0);
+  });
+});

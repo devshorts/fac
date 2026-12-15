@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { ClaudeRunner } from './claude-runner.js';
-import { RunRequestFactory } from './testing/run-request-factory.js';
+import { readFixture, RunRequestFactory } from './testing/run-request-factory.js';
 import { ScriptedProcessLauncher, type ScriptedProcess } from './testing/scripted-process.js';
 
 /** More than any OS pipe buffer, so an undrained stderr pipe blocks the writer. */
@@ -105,6 +105,39 @@ describe('ClaudeRunner', () => {
     expect(outcome.turnTexts).toEqual(['one', 'two']);
     expect(sentTexts(launcher.spawned[0]!)).toEqual(['Write plan.md.', 'follow up']);
     expect(launcher.spawned[0]!.stdinEnded).toBe(true);
+  });
+
+  it('sums tokens across result events and keeps the last session cost', async () => {
+    const lines = readFixture('claude-two-results.ndjson');
+    const firstResult = lines.findIndex((line) => line.includes('"type":"result"'));
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [
+        () => {
+          factory.channel.queueMessage('one more requirement');
+          lines.slice(0, firstResult + 1).forEach((line) => child.emit(line));
+        },
+        () => lines.slice(firstResult + 1).forEach((line) => child.emit(line)),
+      ]);
+      exitOnStdinEnd(child);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create({ pollMs: 60_000 }));
+
+    expect(outcome.turnTexts).toHaveLength(2);
+    expect(outcome.tokens).toEqual({ inputTokens: 38, outputTokens: 13860, cacheReadTokens: 1218556, cacheCreationTokens: 69363 });
+    expect(outcome.sessionCostUsd).toBe(1.0759672);
+  });
+
+  it('reports no usage when results carry none', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [() => child.emit(resultLine('done'))]);
+      exitOnStdinEnd(child);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
+
+    expect(outcome.tokens).toBeUndefined();
+    expect(outcome.sessionCostUsd).toBeUndefined();
   });
 
   it('kills the process group on stop', async () => {

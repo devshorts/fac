@@ -76,7 +76,16 @@ export class TaskRecord {
     }));
   }
 
+  /** Stamps endedAt and durationMs from one env.now() reading. durationMs = max(0, endedAt - startedAt). */
   endRun(runId: string, patch: Partial<RunRecord>): void {
-    this.updateRun(runId, { ...patch, endedAt: this.nowIso() });
+    const ended = this.deps.env.now();
+    const startedAt = this.current.runs.find((run) => run.runId === runId)?.startedAt;
+    this.updateRun(runId, { ...patch, endedAt: ended.toISOString(), ...durationSince(startedAt, ended) });
   }
+}
+
+function durationSince(startedAt: string | undefined, ended: Date): Pick<RunRecord, 'durationMs'> {
+  const started = startedAt === undefined ? Number.NaN : Date.parse(startedAt);
+  if (!Number.isFinite(started)) return {};
+  return { durationMs: Math.max(0, ended.getTime() - started) };
 }

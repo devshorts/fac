@@ -1,7 +1,9 @@
 import { parseCheckCommand } from '../config/check-command.js';
 import { FactoryError } from '../engine/errors.js';
+import type { RunTokens } from '../tasks/task-state.js';
 import type { RunRequest } from './runner.js';
-import { parseJsonObject, stringField } from './json-line.js';
+import { nonNegativeNumberField, objectField, parseJsonObject, stringField, type JsonObject } from './json-line.js';
+import { readTokenCounts, type TokenFieldMap } from './token-fields.js';
 
 export const TASK_FILES_TOOLS: readonly string[] = [
   'Read',
@@ -24,7 +26,16 @@ export type ClaudeArgsInput = Pick<
 
 export type ClaudeLine =
   | { kind: 'init'; sessionId: string }
-  | { kind: 'result'; text: string; isError: boolean; sessionId: string | undefined }
+  | {
+      kind: 'result';
+      text: string;
+      isError: boolean;
+      sessionId: string | undefined;
+      /** From `usage`, for this result only. Empty when none present. */
+      tokens: RunTokens;
+      /** `total_cost_usd`: the session's cumulative cost so far. */
+      sessionCostUsd: number | undefined;
+    }
   | { kind: 'other'; sessionId: string | undefined };
 
 const STREAM_FLAGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
@@ -72,6 +83,17 @@ export function claudeUserLine(text: string): string {
   return JSON.stringify({ type: 'user', message: { role: 'user', content: text } });
 }
 
+const CLAUDE_TOKEN_FIELDS: TokenFieldMap = [
+  ['inputTokens', 'input_tokens'],
+  ['outputTokens', 'output_tokens'],
+  ['cacheReadTokens', 'cache_read_input_tokens'],
+  ['cacheCreationTokens', 'cache_creation_input_tokens'],
+];
+
+function parseClaudeTokens(record: JsonObject): RunTokens {
+  return readTokenCounts(objectField(record, 'usage') ?? {}, CLAUDE_TOKEN_FIELDS);
+}
+
 export function parseClaudeLine(raw: string): ClaudeLine {
   const record = parseJsonObject(raw);
   if (record === undefined) return { kind: 'other', sessionId: undefined };
@@ -81,7 +103,14 @@ export function parseClaudeLine(raw: string): ClaudeLine {
     return { kind: 'init', sessionId };
   }
   if (type === 'result') {
-    return { kind: 'result', text: stringField(record, 'result') ?? '', isError: record['is_error'] === true, sessionId };
+    return {
+      kind: 'result',
+      text: stringField(record, 'result') ?? '',
+      isError: record['is_error'] === true,
+      sessionId,
+      tokens: parseClaudeTokens(record),
+      sessionCostUsd: nonNegativeNumberField(record, 'total_cost_usd'),
+    };
   }
   return { kind: 'other', sessionId };
 }

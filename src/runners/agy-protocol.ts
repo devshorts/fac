@@ -1,7 +1,9 @@
 import path from 'node:path';
 import { findOnPath } from '../process/executable-lookup.js';
+import type { RunTokens } from '../tasks/task-state.js';
 import type { RunRequest } from './runner.js';
-import { numberField, objectField, parseJsonObject, stringField } from './json-line.js';
+import { numberField, objectField, parseJsonObject, stringField, type JsonObject } from './json-line.js';
+import { readTokenCounts, type TokenFieldMap } from './token-fields.js';
 
 export interface AgyStep {
   index: number;
@@ -11,7 +13,18 @@ export interface AgyStep {
   toolName: string | undefined;
 }
 
-export type AgyLine = { kind: 'init'; conversationId: string } | { kind: 'step'; step: AgyStep } | { kind: 'other' };
+export type AgyLine =
+  | { kind: 'init'; conversationId: string }
+  | { kind: 'step'; step: AgyStep }
+  /** `{"event":"result","result":{..., "usage":{...}}}`, once per process. agy reports no cache-creation count and no cost. */
+  | { kind: 'result'; tokens: RunTokens }
+  | { kind: 'other' };
+
+const AGY_TOKEN_FIELDS: TokenFieldMap = [
+  ['inputTokens', 'input_tokens'],
+  ['outputTokens', 'output_tokens'],
+  ['cacheReadTokens', 'cache_read_tokens'],
+];
 
 export interface AgyArgsInput {
   message: string;
@@ -55,12 +68,19 @@ function parseStep(payload: Record<string, unknown>): AgyStep | undefined {
   };
 }
 
+/** Only the per-process result is read; per-step usage would double-count it. */
+function parseAgyTokens(record: JsonObject): RunTokens {
+  const usage = objectField(objectField(record, 'result') ?? {}, 'usage');
+  return readTokenCounts(usage ?? {}, AGY_TOKEN_FIELDS);
+}
+
 export function parseAgyLine(raw: string): AgyLine {
   const record = parseJsonObject(raw);
   if (record === undefined) return { kind: 'other' };
   const event = stringField(record, 'event');
   const conversationId = stringField(record, 'conversation_id');
   if (event === 'init' && conversationId !== undefined) return { kind: 'init', conversationId };
+  if (event === 'result') return { kind: 'result', tokens: parseAgyTokens(record) };
   const payload = event === 'step_update' ? objectField(record, 'step_update') : undefined;
   const step = payload === undefined ? undefined : parseStep(payload);
   return step === undefined ? { kind: 'other' } : { kind: 'step', step };

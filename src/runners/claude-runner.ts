@@ -7,6 +7,7 @@ import { buildClaudeArgs, claudeUserLine, parseClaudeLine, type ClaudeSession } 
 import { readLines } from './line-reader.js';
 import { formatClaudeLogLine } from './log-format.js';
 import { RunLog } from './run-log.js';
+import { UsageMeter } from './usage-meter.js';
 
 import { DEFAULT_POLL_MS } from './run-timing.js';
 
@@ -23,6 +24,7 @@ export interface ClaudeRunnerOptions {
 class ClaudeRun {
   private readonly turnTexts: string[] = [];
   private readonly log: RunLog;
+  private readonly usage = new UsageMeter();
   private stdinOpen = true;
   private pauseRequested = false;
   private stopped = false;
@@ -47,7 +49,14 @@ class ClaudeRun {
     try {
       const [exitCode] = await Promise.all([this.child.exited, readLines(this.child.stdout, (line) => this.handleLine(line))]);
       await this.groupKilled;
-      return { sessionId: this.sessionId, exitCode, turnTexts: this.turnTexts, stopped: this.stopped };
+      return {
+        sessionId: this.sessionId,
+        exitCode,
+        turnTexts: this.turnTexts,
+        stopped: this.stopped,
+        tokens: this.usage.tokens(),
+        sessionCostUsd: this.usage.sessionCostUsd(),
+      };
     } finally {
       clearInterval(timer);
     }
@@ -79,6 +88,8 @@ class ClaudeRun {
     }
     if (line.kind === 'result') {
       this.turnTexts.push(line.text);
+      this.usage.addTokens(line.tokens);
+      this.usage.reportSessionCost(line.sessionCostUsd);
       this.afterResult();
     }
   }

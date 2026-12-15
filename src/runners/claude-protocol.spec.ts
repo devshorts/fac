@@ -174,8 +174,30 @@ describe('parseClaudeLine', () => {
         text: 'Plan written to plan.md.\n\nNEEDS_HUMAN: NO',
         isError: false,
         sessionId: '0b9e7c1a-4f7d-4d7e-9b51-2f8f3f0c6a11',
+        tokens: { inputTokens: 40, outputTokens: 127 },
+        sessionCostUsd: 0.4123,
       },
     ]);
+  });
+
+  it('reads per-result tokens and the cumulative session cost from a recorded two-result stream', () => {
+    const results = readFixture('claude-two-results.ndjson')
+      .map(parseClaudeLine)
+      .filter((line) => line.kind === 'result');
+
+    expect(results.map((line) => [line.tokens, line.sessionCostUsd])).toEqual([
+      [{ inputTokens: 16, outputTokens: 6258, cacheReadTokens: 413465, cacheCreationTokens: 50889 }, 0.6150289999999999],
+      [{ inputTokens: 22, outputTokens: 7602, cacheReadTokens: 805091, cacheCreationTokens: 18474 }, 1.0759672],
+    ]);
+  });
+
+  it('leaves out usage fields that are missing, fractional or negative', () => {
+    const line = parseClaudeLine(
+      JSON.stringify({ type: 'result', result: 'x', usage: { input_tokens: 3, output_tokens: 1.5, cache_read_input_tokens: -1 }, total_cost_usd: -2 }),
+    );
+
+    expect(line).toMatchObject({ kind: 'result', tokens: { inputTokens: 3 }, sessionCostUsd: undefined });
+    expect(line.kind === 'result' && Object.keys(line.tokens)).toEqual(['inputTokens']);
   });
 
   it('treats non-JSON output as other', () => {

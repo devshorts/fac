@@ -71,6 +71,27 @@ describe('AgyRunner', () => {
     expect(outcome.turnTexts).toEqual([FIXTURE_TEXT, 'noted']);
   });
 
+  it('records no usage for the recorded turn without a result event', async () => {
+    const outcome = await new AgyRunner({ launcher: new ScriptedProcessLauncher(playFixture), env }).run(factory.create());
+
+    expect(outcome.tokens).toBeUndefined();
+    expect(outcome.sessionCostUsd).toBeUndefined();
+  });
+
+  it('sums the result tokens of every turn', async () => {
+    const launcher = new ScriptedProcessLauncher((child, index) => {
+      if (index === 0) factory.channel.queueMessage('and the tests');
+      readFixture('agy-result.ndjson').forEach((line) => child.emit(line));
+      child.exit(0);
+    });
+
+    const outcome = await new AgyRunner({ launcher, env }).run(factory.create());
+
+    expect(launcher.spawned).toHaveLength(2);
+    expect(outcome.tokens).toEqual({ inputTokens: 107150, outputTokens: 3734, cacheReadTokens: 229224 });
+    expect(outcome.sessionCostUsd).toBeUndefined();
+  });
+
   it('on pause finishes the current turn and leaves pending messages', async () => {
     const launcher = new ScriptedProcessLauncher((child) => {
       factory.channel.queueControl('pause');

@@ -68,6 +68,19 @@ describe('parseAgyLine and AgyTurnText', () => {
     expect(turn.text()).toBe('## Findings\n\n1. High: the plan skips migrations.\n\nVERDICT: FAIL');
   });
 
+  it('reads tokens from the result event and ignores step usage', () => {
+    const lines = readFixture('agy-result.ndjson').map(parseAgyLine);
+
+    expect(lines.filter((line) => line.kind === 'result')).toEqual([
+      { kind: 'result', tokens: { inputTokens: 53575, outputTokens: 1867, cacheReadTokens: 114612 } },
+    ]);
+    expect(lines.filter((line) => line.kind === 'step')).toHaveLength(lines.length - 2);
+  });
+
+  it('yields empty tokens for a result without usage', () => {
+    expect(parseAgyLine(JSON.stringify({ event: 'result', result: {} }))).toEqual({ kind: 'result', tokens: {} });
+  });
+
   it('returns empty text when no agent_response step arrived', () => {
     expect(new AgyTurnText().text()).toBe('');
   });

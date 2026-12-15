@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { RunRecord } from '../tasks/task-state.js';
 import { DriverHarness, type DriverHarnessInput } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { ReleaseHookStore } from '../testing/release-hook-store.js';
@@ -19,6 +20,10 @@ const PERSONAS: PersonaInput[] = [
 ];
 
 const harnesses: DriverHarness[] = [];
+
+function wallMsFromTimestamps(run: RunRecord | undefined): number {
+  return Date.parse(run?.endedAt ?? '') - Date.parse(run?.startedAt ?? '');
+}
 
 function harness(workflow: WorkflowInput, extra: Partial<DriverHarnessInput> = {}): DriverHarness {
   const created = DriverHarness.create({ workflow, personas: PERSONAS, ...extra });
@@ -227,6 +232,33 @@ describe('TaskDriver inbox during a run', () => {
   });
 });
 
+describe('TaskDriver run usage', () => {
+  it("persists the runner's tokens and cost on the persona run", async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    const tokens = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 5, cacheCreationTokens: 7 };
+    h.runner.enqueue({ ...buildRun, tokens, sessionCostUsd: 0.25 });
+
+    await h.drive(task.id);
+
+    const run = h.task(task.id).runs[0];
+    expect(run).toMatchObject({ ...tokens, costUsd: 0.25 });
+    expect(run?.durationMs).toBe(wallMsFromTimestamps(run));
+  });
+
+  it('records no usage fields when the runner reports none', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue(buildRun);
+
+    await h.drive(task.id);
+
+    const run = h.task(task.id).runs[0];
+    expect(run).not.toHaveProperty('inputTokens');
+    expect(run).not.toHaveProperty('costUsd');
+  });
+});
+
 describe('TaskDriver command and cleanup stages', () => {
   it('runs a command stage in the worktree with the FAC_* environment', async () => {
     const h = harness({
@@ -241,6 +273,7 @@ describe('TaskDriver command and cleanup stages', () => {
     const worktree = h.repo.paths.absolute(task.worktree);
     expect(h.taskFile(task.id, 'env.txt')).toBe(`${task.id} ${task.branch} prod ${worktree}\n`);
     expect(done.runs[0]).toMatchObject({ kind: 'command', exitCode: 0 });
+    expect(done.runs[0]?.durationMs).toBe(wallMsFromTimestamps(done.runs[0]));
   });
 
   it('sends a failing command back to its onFail stage with the output tail', async () => {
@@ -266,6 +299,9 @@ describe('TaskDriver command and cleanup stages', () => {
 
     expect(done).toMatchObject({ status: 'done', setupDone: true });
     expect(done.runs.map((run) => run.kind)).toEqual(['setup', 'persona']);
+    for (const run of done.runs) {
+      expect(run.durationMs, run.kind).toBe(wallMsFromTimestamps(run));
+    }
     expect(fs.existsSync(path.join(h.repo.paths.absolute(task.worktree), 'setup.txt'))).toBe(true);
   });
 

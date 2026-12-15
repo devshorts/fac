@@ -9,6 +9,7 @@ import {
   taskViewLayout,
   viewportFor,
   type DashboardLayout,
+  type SplitRatio,
   type TaskViewLayout,
   type TerminalSize,
 } from './screen-layout.js';
@@ -93,8 +94,15 @@ export function buildViewFrame({ data, detail, viewState, size }: ViewFrameReque
   return { data, layout, shown, lines, scroll, windows, selectableRows, regions, focus, mouse: { ...focus, cards: windows.mouseCards } };
 }
 
-export function buildDashboardFrame(size: TerminalSize, rows: readonly DashboardRow[], selected: TaskView | undefined): DashboardFrame {
-  const layout = dashboardLayout(size);
+export function buildDashboardFrame(request: {
+  size: TerminalSize;
+  rows: readonly DashboardRow[];
+  selected: TaskView | undefined;
+  /** The list's share of a split dashboard; undefined for the default. */
+  ratio: SplitRatio;
+}): DashboardFrame {
+  const { size, rows, selected, ratio } = request;
+  const layout = dashboardLayout(size, ratio);
   const index = Math.max(
     rows.findIndex((row) => row.view === selected),
     0,

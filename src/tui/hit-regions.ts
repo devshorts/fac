@@ -2,6 +2,7 @@ import {
   BOX_BODY_LEFT,
   CARD_BODY_TOP,
   CARD_CHROME_ROWS,
+  dashboardDivider,
   PANEL_BODY_TOP,
   listWindowStart,
   overviewCardBoxes,
@@ -32,7 +33,9 @@ export type HitTarget =
   /** row: content index at the hit row (files-list: file index; dashboard-list: task index). */
   | { readonly kind: 'pane'; readonly pane: PaneId; readonly row: number | undefined }
   /** linkIndex: index into ArtifactsSummary.links when the link is an Artifacts row. */
-  | { readonly kind: 'link'; readonly url: string; readonly linkIndex: number | undefined };
+  | { readonly kind: 'link'; readonly url: string; readonly linkIndex: number | undefined }
+  /** The border columns between the dashboard list and detail; a left press there starts a resize drag. */
+  | { readonly kind: 'divider' };
 
 export interface HitRegion extends Box {
   readonly target: HitTarget;
@@ -214,7 +217,7 @@ export function taskViewRegions(request: {
   return [...tabRegions(request.fileCount), ...panelRegions(request)];
 }
 
-/** Regions of the dashboard: one row target per visible task line, plus the detail pane. */
+/** Regions of the dashboard: one row target per visible task line, the detail pane, and the divider last so it wins. */
 export function dashboardRegions(request: {
   layout: DashboardLayout;
   /** Task index shown on each visible list line, top first; undefined for a group heading. */
@@ -226,5 +229,7 @@ export function dashboardRegions(request: {
     const y = layout.list.y + CARD_BODY_TOP + line;
     return [{ x: layout.list.x, y, width: layout.list.width, height: 1, target: { kind: 'pane', pane: 'dashboard-list', row: task } }];
   });
-  return [paneRegion(layout.list, 'dashboard-list'), ...rows, paneRegion(layout.detail, 'dashboard-detail')];
+  const divider = dashboardDivider(layout);
+  const dividerRegions: HitRegion[] = divider === undefined ? [] : [{ ...divider, target: { kind: 'divider' } }];
+  return [paneRegion(layout.list, 'dashboard-list'), ...rows, paneRegion(layout.detail, 'dashboard-detail'), ...dividerRegions];
 }

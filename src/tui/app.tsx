@@ -167,7 +167,7 @@ export function App({
     [app, chats, links, viewed, detail],
   );
   const frame = viewData === undefined ? undefined : buildViewFrame({ data: viewData, detail, viewState, size });
-  const dashboard = buildDashboardFrame(size, rows, selected);
+  const dashboard = buildDashboardFrame({ size, rows, selected, ratio: undefined });
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width).length, help.viewport);
   const graphHeight = graphViewportLines(help, graphLines.length);
@@ -285,7 +285,7 @@ export function App({
   };
 
   const onMouse = (event: MouseEvent) => {
-    const command = routeMouse(event, { mode: mode.kind, frame, dashboard, visible });
+    const command = routeMouse(event, { mode: mode.kind, frame, dashboard, visible, dragging: false });
     switch (command.kind) {
       case 'scroll-help':
         scrollHelp(command.delta);

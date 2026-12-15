@@ -253,6 +253,8 @@ function press(state: ViewState, target: HitTarget): MouseStep {
       const selected = target.linkIndex === undefined ? state : { ...state, link: target.linkIndex, focus: 'panel' as const };
       return { state: selected, openUrl: target.url };
     }
+    case 'divider':
+      return { state, openUrl: undefined };
   }
 }
 

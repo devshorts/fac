@@ -1,7 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskStatus } from '../tasks/task-state.js';
 import { DriverHarness } from '../testing/driver-harness.js';
+import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import {
   keyActionHandlers,
   sendLine,
@@ -11,6 +15,7 @@ import {
   type PickedStage,
   type TuiControls,
 } from './key-actions.js';
+import type { NewTaskStep } from './new-task-form.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
 const harnesses: DriverHarness[] = [];
@@ -48,13 +53,19 @@ class RecordingControls implements TuiControls {
   promptLeaves = 0;
   internalsToggles = 0;
   changeRefreshes = 0;
+  readonly selected: string[] = [];
+  readonly formSteps: NewTaskStep[] = [];
+  formsOpened = 0;
+  formsClosed = 0;
 
   notify(text: string): void {
     this.notices.push(text);
   }
   askLine(): void {}
   moveSelection(): void {}
-  select(): void {}
+  select(taskId: string): void {
+    this.selected.push(taskId);
+  }
   openView(): void {}
   navigate(key: FocusKey): void {
     this.navigated.push(key);
@@ -114,6 +125,15 @@ class RecordingControls implements TuiControls {
   refreshChanges(): void {
     this.changeRefreshes += 1;
   }
+  openNewTask(): void {
+    this.formsOpened += 1;
+  }
+  setNewTaskStep(step: NewTaskStep): void {
+    this.formSteps.push(step);
+  }
+  closeNewTask(): void {
+    this.formsClosed += 1;
+  }
 }
 
 interface Pressed {
@@ -124,15 +144,16 @@ interface Pressed {
 
 async function press(
   h: DriverHarness,
-  request: { taskId: string; action: DispatchedAction; deps?: Partial<KeyActionDeps> },
+  request: { taskId?: string; action: DispatchedAction; deps?: Partial<KeyActionDeps> },
 ): Promise<Pressed> {
   const pressed: Pressed = { controls: new RecordingControls(), copied: [], opened: [] };
   const handlers = keyActionHandlers({
     app: h.app,
-    selected: h.app.getTask(request.taskId),
+    selected: request.taskId === undefined ? undefined : h.app.getTask(request.taskId),
     nextFile: undefined,
     pendingApproval: undefined,
     pickedStage: undefined,
+    newTaskStep: undefined,
     selectedLink: undefined,
     launcher: { editor: 'true', handoff: { run: () => Promise.resolve(0) } },
     clipboard: { copy: (text) => void pressed.copied.push(text) },
@@ -365,6 +386,71 @@ describe('stage picker', () => {
     expect(controls.closedStagePickers).toBe(1);
     expect(inboxTypes(h, taskId)).toEqual([]);
     expect(controls.notices).toEqual(['Cancelled.']);
+  });
+});
+
+describe('new-task form', () => {
+  const startStep: NewTaskStep = { kind: 'start', title: 'Add CSV', brief: 'Reports need CSV.', size: 'small', cursor: 1 };
+
+  it('n opens the form', async () => {
+    const h = harness();
+
+    const { controls } = await press(h, { action: 'new' });
+
+    expect(controls.formsOpened).toBe(1);
+  });
+
+  it('form-pick at the start step creates a held task with the brief and selects it', async () => {
+    const h = harness();
+
+    const { controls } = await press(h, { action: 'form-pick', deps: { newTaskStep: startStep } });
+
+    const [created] = h.app.listTasks();
+    expect(created?.task).toMatchObject({ title: 'Add CSV', status: 'ready', hold: { source: 'tui' }, size: { value: 'small' } });
+    const taskId = created?.task.id ?? '';
+    expect(fs.readFileSync(path.join(h.app.paths.taskDir(taskId), 'brief.md'), 'utf8')).toContain('Reports need CSV.');
+    expect(controls.formsClosed).toBe(1);
+    expect(controls.selected).toEqual([taskId]);
+    expect(controls.notices).toEqual([`Created ${taskId}, size small; held: press p to start it.`]);
+  });
+
+  it('form-cancel closes the form and creates nothing', async () => {
+    const h = harness();
+
+    const { controls } = await press(h, { action: 'form-cancel', deps: { newTaskStep: startStep } });
+
+    expect(h.app.listTasks()).toEqual([]);
+    expect(controls.formsClosed).toBe(1);
+    expect(controls.notices).toEqual(['New task cancelled.']);
+  });
+
+  it('form-next and form-prev move the choice', async () => {
+    const h = harness();
+    const step: NewTaskStep = { kind: 'size', title: 'Add CSV', brief: '', cursor: 1 };
+
+    const next = await press(h, { action: 'form-next', deps: { newTaskStep: step } });
+    const prev = await press(h, { action: 'form-prev', deps: { newTaskStep: step } });
+
+    expect([...next.controls.formSteps, ...prev.controls.formSteps]).toEqual([
+      { ...step, cursor: 2 },
+      { ...step, cursor: 0 },
+    ]);
+  });
+
+  it('form-pick on the $EDITOR brief keeps the saved text without fac comments', async () => {
+    const h = harness();
+    const step: NewTaskStep = { kind: 'brief-choice', title: 'Add CSV', cursor: 1 };
+    const handoff = new SavingEditorHandoff('Long brief\n<!-- fac: x -->\n');
+
+    const { controls } = await press(h, { action: 'form-pick', deps: { newTaskStep: step, launcher: { editor: 'vi', handoff } } });
+
+    expect(controls.formSteps).toEqual([{ kind: 'size', title: 'Add CSV', brief: 'Long brief', cursor: 0 }]);
+  });
+
+  it('form-pick with no choice step throws', async () => {
+    const h = harness();
+
+    await expect(press(h, { action: 'form-pick' })).rejects.toThrow('No choice to pick.');
   });
 });
 

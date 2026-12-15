@@ -103,7 +103,7 @@ Run `fac` and press `?` for this list.
 | r | reply to the gate with a one-line answer |
 | R | reply to the gate with a longer answer written in $EDITOR |
 | t | send a message to the agent without changing the task state; in the task view, focus the Chat input |
-| n | new task in $EDITOR: first line is the title, the rest is the brief |
+| n | new task: title, brief, size and start, one step at a time |
 | o | open the latest agent session in claude/agy (pause or stop the task first); on Overview, open the selected link |
 | c | copy the command that resumes the latest agent session; on Overview, copy the selected link |
 | f | open a task file in $EDITOR; press again for the next |

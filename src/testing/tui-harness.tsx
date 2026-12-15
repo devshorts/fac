@@ -9,6 +9,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { App } from '../tui/app.js';
+import type { TerminalHandoff } from '../tui/editor-launch.js';
 import { TAB_STRIP_ROW, type TerminalSize } from '../tui/screen-layout.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
@@ -42,9 +43,13 @@ const DEFAULT_SIZE: TerminalSize = { columns: 100, rows: 40 };
 const SETTLE_MS = 50;
 const POLL_MS = 10;
 const WAIT_TIMEOUT_MS = 2000;
-const LINE_INPUT_HINT = '(enter to send, esc to cancel)';
+/** The tail of the r/t line's LineInput hint. */
+const LINE_INPUT_HINT = 'esc to cancel)';
+const NEW_TASK_TEXT_FOOTER = 'enter next  esc cancel';
 const CHAT_INPUT_FOOTER = 'esc leave input';
 const PROMPT_FOOTER = 'esc leave prompt';
+/** One of these is on screen whenever typed text goes to an input. */
+const TEXT_ENTRY_MARKERS = [LINE_INPUT_HINT, NEW_TASK_TEXT_FOOTER, CHAT_INPUT_FOOTER, PROMPT_FOOTER];
 const TAB_LABEL = /^ (Overview|Chat|Brief|Files \(\d+\)|Log) $/;
 /** A task-list row: the border, a space, the three-column gutter, then the id. */
 const SELECTED_ROW = /^│ [ !\d]{3}(T-\d{3}) /;
@@ -59,9 +64,12 @@ export interface TuiHarnessOptions {
   readonly uiPreferencesFile?: string;
   /** The clock App reads; defaults to 2026-01-01T12:00:00Z. */
   readonly now?: Date;
+  /** Passed to <App handoff>; defaults to one that runs nothing and exits 0. */
+  readonly handoff?: TerminalHandoff;
 }
 
 const DEFAULT_NOW = new Date('2026-01-01T12:00:00.000Z');
+const IDLE_HANDOFF: TerminalHandoff = { run: () => Promise.resolve(0) };
 
 /** Renders <App> over a temp repo root with a FakeFactoryApp; owns the temp dir. */
 export class TuiHarness {
@@ -77,7 +85,11 @@ export class TuiHarness {
     private readonly root: string,
     readonly app: FakeFactoryApp,
     private size: TerminalSize,
-    private readonly options: { readonly startedFromQueue: readonly string[]; readonly uiPreferencesFile: string },
+    private readonly options: {
+      readonly startedFromQueue: readonly string[];
+      readonly uiPreferencesFile: string;
+      readonly handoff: TerminalHandoff;
+    },
     private readonly env: RuntimeEnv,
   ) {}
 
@@ -92,6 +104,7 @@ export class TuiHarness {
       {
         startedFromQueue: options.startedFromQueue ?? [],
         uiPreferencesFile: options.uiPreferencesFile ?? path.join(root, 'xdg', 'fac', 'ui.yml'),
+        handoff: options.handoff ?? IDLE_HANDOFF,
       },
       env,
     );
@@ -138,6 +151,7 @@ export class TuiHarness {
         dashboardUrl={() => this.dashboardUrl}
         preferences={new FileUiPreferences(this.options.uiPreferencesFile)}
         env={this.env}
+        handoff={this.options.handoff}
       />,
     );
     this.applySize();
@@ -175,11 +189,11 @@ export class TuiHarness {
   }
 
   /**
-   * Types into the open r line input, the focused Chat input or the dashboard prompt: waits until the input is on screen,
+   * Types into an open LineInput, the focused Chat input or the dashboard prompt: waits until the input is on screen,
    * writes the text and waits until it echoes back, so a slow render cannot drop keys.
    */
   async type(text: string): Promise<void> {
-    await this.waitFor((frame) => [LINE_INPUT_HINT, CHAT_INPUT_FOOTER, PROMPT_FOOTER].some((marker) => frame.includes(marker)));
+    await this.waitFor((frame) => TEXT_ENTRY_MARKERS.some((marker) => frame.includes(marker)));
     await settle();
     this.rendered().stdin.write(text);
     await this.waitFor((frame) => frame.includes(text.slice(-20)));
@@ -227,6 +241,15 @@ export class TuiHarness {
   /** The last frame as written, escape sequences included. */
   rawFrame(): string {
     return this.rendered().lastFrame() ?? '';
+  }
+
+  /** The status line: the row above the footer. */
+  statusRow(): string {
+    return this.frame().split('\n').at(-2) ?? '';
+  }
+
+  footerRow(): string {
+    return this.frame().split('\n').at(-1) ?? '';
   }
 
   styledFrame(): AnsiFrame {

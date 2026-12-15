@@ -3,14 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TaskView } from '../engine/engine-contracts.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
+import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { MOUSE_NOTE } from './help-overlay.js';
 import { KEY_BINDINGS, REORDER_TERMINAL_NOTE } from './key-bindings.js';
 
 const harnesses: TuiHarness[] = [];
 
-async function started(views: TaskView[]): Promise<TuiHarness> {
-  const h = TuiHarness.create(views);
+async function started(views: TaskView[], handoff?: SavingEditorHandoff): Promise<TuiHarness> {
+  const h = TuiHarness.create(views, { handoff });
   harnesses.push(h);
   await h.start();
   return h;
@@ -168,6 +169,20 @@ describe('TUI App task list', () => {
     await reorder(h, 'J', ['T-003', 'T-002', 'T-004']);
 
     expect(h.selectedTaskId()).toBe('T-002');
+  });
+
+  it('keeps the place in the f file cycle when the selected task moves', async () => {
+    const handoff = new SavingEditorHandoff('');
+    const h = await started(queueViews(), handoff);
+    ['brief.md', 'plan.md'].forEach((name) => h.writeTaskFile('T-002', name, 'x'));
+    await selectDown(h, 'T-002');
+    await h.press('f');
+    expect(handoff.runs.at(-1)?.at(-1)).toMatch(/T-002.*brief\.md$/);
+
+    await reorder(h, 'J', ['T-001', 'T-003', 'T-002', 'T-004']);
+    await h.press('f');
+
+    expect(handoff.runs.at(-1)?.at(-1)).toMatch(/T-002.*plan\.md$/);
   });
 
   it('says when the task is already first or last', async () => {

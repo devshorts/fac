@@ -163,6 +163,19 @@ describe('resolveKeyAction', () => {
     });
   });
 
+  it('chooses with left/right and h/l, picks with enter and cancels with esc in the new-task form', () => {
+    expect(resolveKeyAction('', inkKey({ leftArrow: true }), 'new-task-choice')).toBe('form-prev');
+    expect(resolveKeyAction('h', inkKey(), 'new-task-choice')).toBe('form-prev');
+    expect(resolveKeyAction('', inkKey({ rightArrow: true }), 'new-task-choice')).toBe('form-next');
+    expect(resolveKeyAction('l', inkKey(), 'new-task-choice')).toBe('form-next');
+    expect(resolveKeyAction('\r', inkKey({ return: true }), 'new-task-choice')).toBe('form-pick');
+    expect(resolveKeyAction('', inkKey({ escape: true }), 'new-task-choice')).toBe('form-cancel');
+    expect(resolveKeyAction('q', inkKey(), 'new-task-choice')).toBeUndefined();
+    expect(resolveKeyAction('\r', inkKey({ return: true }), 'new-task-text')).toBe('form-submit-text');
+    expect(resolveKeyAction('', inkKey({ escape: true }), 'new-task-text')).toBe('form-cancel');
+    expect(resolveKeyAction('h', inkKey(), 'new-task-text')).toBeUndefined();
+  });
+
   it('toggles mouse mode with M wherever task keys work', () => {
     expect(resolveKeyAction('M', inkKey({ shift: true }), 'list')).toBe('toggle-mouse');
     expect(resolveKeyAction('M', inkKey({ shift: true }), 'overview')).toBe('toggle-mouse');
@@ -182,6 +195,8 @@ const SCOPES: readonly KeyScope[] = [
   'stage-pick',
   'graph',
   'help',
+  'new-task-text',
+  'new-task-choice',
 ];
 
 const SAMPLE_KEYS: readonly { readonly input: string; readonly key: Key }[] = [
@@ -235,6 +250,8 @@ describe('footerEntries', () => {
     { scope: 'stage-pick', expected: 'left/right stage  enter resume  esc cancel' },
     { scope: 'graph', expected: 'up/down scroll  left/right tab  esc close' },
     { scope: 'help', expected: 'up/down scroll  any key close' },
+    { scope: 'new-task-text', expected: 'enter next  esc cancel' },
+    { scope: 'new-task-choice', expected: 'left/right choose  enter pick  esc cancel' },
   ] as const)('lists the footer of $scope', ({ scope, expected }) => {
     expect(
       footerEntries(scope)

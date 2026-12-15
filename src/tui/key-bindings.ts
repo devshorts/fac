@@ -51,10 +51,15 @@ export type KeyAction =
   | 'toggle-internals'
   | 'refresh-changes'
   | 'send-prompt'
-  | 'leave-prompt';
+  | 'leave-prompt'
+  | 'form-prev'
+  | 'form-next'
+  | 'form-pick'
+  | 'form-cancel'
+  | 'form-submit-text';
 
-/** Actions the Chat input and the dashboard prompt handle themselves instead of keyActionHandlers. */
-export type InputOnlyAction = 'send-message' | 'send-prompt';
+/** Actions a text input (Chat, the dashboard prompt, the form's LineInput) handles itself instead of keyActionHandlers. */
+export type InputOnlyAction = 'send-message' | 'send-prompt' | 'form-submit-text';
 
 /** The task view's focus levels: tab bar, inside Overview, inside Brief/Log, Files list, Files reader, Chat input. */
 export type ViewKeyScope = 'tabs' | 'overview' | 'text' | 'files' | 'reader' | 'input';
@@ -64,8 +69,19 @@ export type ViewKeyScope = 'tabs' | 'overview' | 'text' | 'files' | 'reader' | '
  * "Approve <stage> for <id>? y/n" prompt. help: the ? overlay.
  * graph: the graph overlay opened with g, with its workflow and files tabs.
  * stage-pick: the "Resume <id> from:" stage picker opened with b.
+ * new-task-text / new-task-choice: the new-task form's typed steps (title, one-line brief)
+ * and its pick-one steps (brief, size, start).
  */
-export type KeyScope = 'list' | 'prompt' | ViewKeyScope | 'confirm' | 'help' | 'graph' | 'stage-pick';
+export type KeyScope =
+  | 'list'
+  | 'prompt'
+  | ViewKeyScope
+  | 'confirm'
+  | 'help'
+  | 'graph'
+  | 'stage-pick'
+  | 'new-task-text'
+  | 'new-task-choice';
 
 /** Scopes where the one-letter task keys work; not 'input', where letters are text. */
 export const TASK_KEY_SCOPES: readonly KeyScope[] = ['list', 'tabs', 'overview', 'text', 'files', 'reader'];
@@ -74,6 +90,7 @@ export const TASK_KEY_SCOPES: readonly KeyScope[] = ['list', 'tabs', 'overview',
 export type HelpSectionId =
   | 'list'
   | 'prompt'
+  | 'new-task'
   | 'tabs'
   | 'inside-tab'
   | 'files'
@@ -87,6 +104,7 @@ export type HelpSectionId =
 export const HELP_SECTIONS: readonly { readonly id: HelpSectionId; readonly heading: string }[] = [
   { id: 'list', heading: 'In the task list' },
   { id: 'prompt', heading: 'In the task list: prompt' },
+  { id: 'new-task', heading: 'In the new-task form' },
   { id: 'tabs', heading: 'Task view: tab bar' },
   { id: 'inside-tab', heading: 'Task view: inside a tab' },
   { id: 'files', heading: 'Task view: Files' },
@@ -164,6 +182,8 @@ const STAGE_PICK: readonly KeyScope[] = ['stage-pick'];
 const INPUT: readonly KeyScope[] = ['input'];
 const PROMPT: readonly KeyScope[] = ['prompt'];
 const LIST_AND_TABS: readonly KeyScope[] = ['list', 'tabs'];
+const FORM_TEXT: readonly KeyScope[] = ['new-task-text'];
+const FORM_CHOICE: readonly KeyScope[] = ['new-task-choice'];
 
 const LIST_ROWS: readonly KeyBinding[] = [
   {
@@ -511,7 +531,7 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     action: 'new',
     scopes: LIST,
     key: 'n',
-    description: 'New task in $EDITOR: first line is the title, the rest is the brief',
+    description: 'New task: title, brief, size and start, one step at a time',
     helpSection: 'list',
     matches: char('n'),
   },
@@ -695,6 +715,53 @@ const STAGE_PICK_ROWS: readonly KeyBinding[] = [
   },
 ];
 
+const NEW_TASK_ROWS: readonly KeyBinding[] = [
+  {
+    action: 'form-submit-text',
+    scopes: FORM_TEXT,
+    key: 'enter',
+    description: 'Accept the title or the one-line brief and go to the next step',
+    footer: { key: 'enter', label: 'next' },
+    helpSection: 'new-task',
+    matches: enter,
+  },
+  {
+    action: 'form-prev',
+    scopes: FORM_CHOICE,
+    key: 'left/h',
+    description: 'Choose the previous option',
+    footer: { key: 'left/right', label: 'choose' },
+    helpSection: 'new-task',
+    matches: (input, key) => key.leftArrow || char('h')(input, key),
+  },
+  {
+    action: 'form-next',
+    scopes: FORM_CHOICE,
+    key: 'right/l',
+    description: 'Choose the next option',
+    helpSection: 'new-task',
+    matches: (input, key) => key.rightArrow || char('l')(input, key),
+  },
+  {
+    action: 'form-pick',
+    scopes: FORM_CHOICE,
+    key: 'enter',
+    description: 'Pick the chosen option; at the start step, create the task',
+    footer: { key: 'enter', label: 'pick' },
+    helpSection: 'new-task',
+    matches: enter,
+  },
+  {
+    action: 'form-cancel',
+    scopes: [...FORM_TEXT, ...FORM_CHOICE],
+    key: 'esc',
+    description: 'Cancel the form; no task is created',
+    footer: { key: 'esc', label: 'cancel' },
+    helpSection: 'new-task',
+    matches: escape,
+  },
+];
+
 const GRAPH_ROWS: readonly KeyBinding[] = [
   {
     action: 'graph-scroll-up',
@@ -766,6 +833,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   ...TASK_KEY_ROWS,
   ...CONFIRM_ROWS,
   ...STAGE_PICK_ROWS,
+  ...NEW_TASK_ROWS,
   ...GRAPH_ROWS,
   ...HELP_ROWS,
 ];

@@ -40,6 +40,7 @@ import { EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
+import { choiceLine, isTextStep, submitText, textStepRow, TITLE_STEP, type NewTaskStep } from './new-task-form.js';
 import { DASHBOARD_SPLIT, DASHBOARD_SPLIT_MIN_COLUMNS, helpLayout, SPLIT_STEP_COLUMNS, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
@@ -104,6 +105,7 @@ function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, promptActive: bool
   if (mode.kind === 'help') return 'help';
   if (mode.kind === 'graph') return 'graph';
   if (mode.kind === 'stage-pick') return 'stage-pick';
+  if (mode.kind === 'new-task') return isTextStep(mode.step) ? 'new-task-text' : 'new-task-choice';
   if (frame !== undefined) return viewKeyScope(frame.shown);
   return promptActive ? 'prompt' : 'list';
 }
@@ -216,6 +218,8 @@ export function App({
   const scope = keyScopeOf(mode, frame, promptActive);
   const shown = frame?.shown ?? viewState;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
+  const formTextShown = mode.kind === 'new-task' && isTextStep(mode.step);
+  const launcher = { handoff: handoff ?? suspendingHandoff(suspendTerminal, mouse), editor };
 
   const keyFileOf = (task: Pick<TaskState, 'kind' | 'stage'>) => gateKeyFile(configForTask(app.config, task), task.stage);
   const waitingFor = (view: TaskViewData) => waitingLabel(view, keyFileOf(view.task));
@@ -256,7 +260,10 @@ export function App({
       const nextId = selectionAfterMove(visible, selected, delta);
       if (nextId !== selected?.task.id) selectTask(nextId);
     },
-    select: (taskId) => setSelectedId(taskId),
+    select: (taskId) => {
+      if (taskId === selected?.task.id) setSelectedId(taskId);
+      else selectTask(taskId);
+    },
     openView: () => {
       if (selected === undefined) return;
       setScreen({ kind: 'view', taskId: selected.task.id });
@@ -310,6 +317,12 @@ export function App({
     leavePrompt: () => setPromptFocused(false),
     toggleInternals: () => setShowInternals((value) => !value),
     refreshChanges: () => setChangesRefresh((value) => value + 1),
+    openNewTask: () => {
+      setPromptFocused(false);
+      setMode({ kind: 'new-task', step: TITLE_STEP });
+    },
+    setNewTaskStep: (step) => setMode({ kind: 'new-task', step }),
+    closeNewTask: () => setMode({ kind: 'browse' }),
   };
 
   const runAction = (action: DispatchedAction) => {
@@ -319,8 +332,9 @@ export function App({
       nextFile,
       pendingApproval: mode.kind === 'confirm' ? mode.pending : undefined,
       pickedStage: pickedStage(mode),
+      newTaskStep: mode.kind === 'new-task' ? mode.step : undefined,
       selectedLink: selectedLinkOf(frame),
-      launcher: { handoff: handoff ?? suspendingHandoff(suspendTerminal, mouse), editor },
+      launcher,
       clipboard,
       linkOpener,
       controls,
@@ -385,7 +399,10 @@ export function App({
 
   useTerminalInput(
     { onKey, onMouse },
-    { isActive: mode.kind !== 'line' && !inputFocused && !promptActive, mouseActive: mode.kind !== 'line' && mouseOn },
+    {
+      isActive: mode.kind !== 'line' && !inputFocused && !promptActive && !formTextShown,
+      mouseActive: mode.kind !== 'line' && mode.kind !== 'new-task' && mouseOn,
+    },
   );
 
   const sendFromPrompt = (text: string): boolean => {
@@ -446,9 +463,23 @@ export function App({
       />
     );
 
+  const newTaskContent = (step: NewTaskStep): ReactNode => {
+    if (!isTextStep(step)) return <StyledLineText line={choiceLine(step, size.columns)} />;
+    return (
+      <LineInput
+        key={step.kind}
+        {...textStepRow(step)}
+        onSubmit={(text) => setMode({ kind: 'new-task', step: submitText(step, text) })}
+        onCancel={() => runAction('form-cancel')}
+        width={size.columns}
+      />
+    );
+  };
+
   const statusContent = (): ReactNode => {
     if (mode.kind === 'confirm') return <StyledLineText line={confirmLine(mode.pending, size.columns)} />;
     if (mode.kind === 'stage-pick') return <StyledLineText line={stagePickLine(mode, size.columns)} />;
+    if (mode.kind === 'new-task') return newTaskContent(mode.step);
     if (mode.kind === 'line') {
       return (
         <LineInput

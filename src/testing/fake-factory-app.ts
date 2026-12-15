@@ -1,7 +1,15 @@
 import { vi } from 'vitest';
 
 import { PersonaSchema, WorkflowSchema, type FactoryConfig } from '../config/schema.js';
-import type { FactoryAppApi, PauseInput, QueuedTaskView, ResumeOptions, TaskView } from '../engine/engine-contracts.js';
+import type {
+  FactoryAppApi,
+  NewTaskInput,
+  NewTaskResult,
+  PauseInput,
+  QueuedTaskView,
+  ResumeOptions,
+  TaskView,
+} from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
@@ -167,6 +175,18 @@ export class FakeFactoryApp implements FactoryAppApi {
   /** Returns `changes`, which tests set. */
   readonly worktreeChanges = vi.fn<(taskId: string) => WorktreeChanges | undefined>(() => this.changes);
   changes: WorktreeChanges | undefined = undefined;
+  /** Appends a ready task titled input.title with the next T-NNN id; never starts it. */
+  readonly newTask = vi.fn<(input: NewTaskInput) => NewTaskResult>((input) => {
+    const id = `T-${String(this.views.length + 1).padStart(3, '0')}`;
+    const view = taskView(id, {
+      status: 'ready',
+      ...(input.size === undefined ? {} : { size: { value: input.size, source: 'given' as const } }),
+      ...(input.hold === undefined ? {} : { hold: input.hold }),
+    });
+    const created = { ...view, task: { ...view.task, title: input.title } };
+    this.views = [...this.views, created];
+    return { task: created.task, started: false };
+  });
   /** Inbox events per task id. */
   readonly inbox = new Map<string, InboxEvent[]>();
 
@@ -180,6 +200,11 @@ export class FakeFactoryApp implements FactoryAppApi {
     return this.views;
   }
 
+  /** Swaps in a view for the task with the same id; the next listTasks() shows it. */
+  replaceView(next: TaskView): void {
+    this.views = this.views.map((view) => (view.task.id === next.task.id ? next : view));
+  }
+
   getTask(taskId: string): TaskView {
     const view = this.views.find((candidate) => candidate.task.id === taskId);
     if (view === undefined) {
@@ -191,10 +216,6 @@ export class FakeFactoryApp implements FactoryAppApi {
   queue(): QueuedTaskView[] {
     const entries = queueEntries(this.views.map((view) => view.task));
     return entries.map(({ task, ...entry }) => ({ ...entry, view: this.getTask(task.id) }));
-  }
-
-  newTask(): never {
-    throw new Error('not used');
   }
 
   startOnboarding(): never {

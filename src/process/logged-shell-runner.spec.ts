@@ -59,7 +59,7 @@ describe('LoggedShellRunner', () => {
       stop = true;
     }, 100);
 
-    const result = await run('echo started; sleep 30', () => stop);
+    const result = await run('echo started; exec sleep 30', () => stop);
 
     expect(result.stopped).toBe(true);
     expect(result.exitCode).toBe(128 + os.constants.signals.SIGTERM);

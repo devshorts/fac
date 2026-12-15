@@ -1,4 +1,5 @@
 import type { FactoryConfig, Persona, PersonaStage, TaskSize, Workflow } from '../config/schema.js';
+import type { OnboardingReview } from '../onboard/onboarding-review.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
@@ -189,8 +190,8 @@ export interface FactoryAppApi {
    */
   newTask(input: NewTaskInput): NewTaskResult;
   /**
-   * Creates an onboard task titled "Onboard fac to this repo": worktree from HEAD, brief.md, state ready at the onboard
-   * stage. Starts a driver when start. Throws FactoryError when personas/onboarder.yaml is missing, when HEAD has no
+   * Creates an onboard task titled "Onboard fac to this repo": worktree from HEAD, brief.md, a copy of .factory/
+   * without tasks/ and worktrees/ in current/, state ready at the scan stage. Starts a driver when start. Throws FactoryError when personas/onboarder.yaml is missing, when HEAD has no
    * commit, or when another onboard task is ready, running, awaiting_gate or paused (the message names it).
    */
   startOnboarding(input: { start: boolean }): TaskState;
@@ -199,6 +200,11 @@ export interface FactoryAppApi {
   /** The gate.json of the gate the task waits on. Throws a one-line FactoryError when the task is not awaiting_gate
    * or gate.json is missing, invalid or for another stage; the message names the stage's markdown files. */
   gateQuestions(taskId: string): GateQuestions;
+  /**
+   * What an onboard task proposes: proposal.json, check-trials.json, and a diff of each draft that differs from
+   * current/ (git colors when color). Any status. undefined for a change task.
+   */
+  onboardingReview(taskId: string, options: { color: boolean }): OnboardingReview | undefined;
   /** Resolves answers against gateQuestions(taskId) and sends them as a reply. */
   answer(taskId: string, answers: GateAnswers): void;
   say(taskId: string, text: string): void;

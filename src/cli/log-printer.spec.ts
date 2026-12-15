@@ -33,7 +33,7 @@ describe('LogPrinter', () => {
     const views = [taskView('T-001', { status: 'running', runs: [SKIPPED_RUN] })];
     const app = new FakeFactoryApp(new FactoryPaths(root), views);
     const out: string[] = [];
-    const printer = new LogPrinter(app, 'T-001', { io: { out: (text) => out.push(text), err: () => undefined }, raw: false });
+    const printer = new LogPrinter(app, 'T-001', { io: { out: (text) => out.push(text), err: () => undefined, isTerminal: false }, raw: false });
     let polls = 0;
 
     await printer.follow(() => {

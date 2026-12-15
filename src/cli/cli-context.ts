@@ -4,6 +4,8 @@ import type { WebHost } from '../web/web-host.js';
 export interface CliIo {
   out(text: string): void;
   err(text: string): void;
+  /** stdout is a terminal, read once at the entry point; output may then carry color. */
+  readonly isTerminal: boolean;
 }
 
 export interface InitOutcome {

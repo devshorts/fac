@@ -9,6 +9,7 @@ import { GhPullRequestLookup } from '../github/gh-pull-request-lookup.js';
 import { buildPrBody } from '../github/pr-body.js';
 import { snapshotFactoryDir } from '../onboard/factory-snapshot.js';
 import { ONBOARDER_PERSONA, ONBOARDING_FILES } from '../onboard/onboarding-files.js';
+import { type OnboardingReview, OnboardingReviewReader } from '../onboard/onboarding-review.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
@@ -214,6 +215,12 @@ export class FactoryApp implements FactoryAppApi {
 
   gateQuestions(taskId: string): GateQuestions {
     return this.currentGate(this.requireStatus(taskId, ['awaiting_gate'], 'show questions for'));
+  }
+
+  onboardingReview(taskId: string, options: { color: boolean }): OnboardingReview | undefined {
+    if (this.load(taskId).kind !== 'onboard') return undefined;
+    const { paths, store, git } = this.deps;
+    return new OnboardingReviewReader({ paths, store, git, personaNames: new Set(this.config.personas.keys()) }).read(taskId, options);
   }
 
   answer(taskId: string, answers: GateAnswers): void {

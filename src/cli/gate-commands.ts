@@ -12,6 +12,7 @@ import {
 import { parseGateAnswers } from '../tasks/gate-reply.js';
 import { answerCommandLine } from '../views/task-commands.js';
 import type { CliContext } from './cli-context.js';
+import { formatOnboardingReview } from './onboarding-review-text.js';
 import type { ArgumentSpec, CommandSpec, Invocation } from './command-spec.js';
 
 const ID_ARGUMENT: ArgumentSpec = { syntax: '<id>', description: 'Task id, e.g. T-001' };
@@ -35,10 +36,13 @@ export function questionsCommand(context: CliContext): CommandSpec {
         context.io.out(JSON.stringify(gate, null, 2));
         return;
       }
-      const config = configForTask(app.config, app.getTask(taskId).task);
+      const { task } = app.getTask(taskId);
+      const config = configForTask(app.config, task);
       const files = stageMarkdownFiles(config, gate.stage);
-      const note = declaredGateNote(config.workflow, app.getTask(taskId).task);
-      context.io.out(formatGateQuestions(gate, { taskId, taskDir: app.paths.relativeTaskDir(taskId), files, note }));
+      const note = declaredGateNote(config.workflow, task);
+      const onboarding = app.onboardingReview(taskId, { color: context.io.isTerminal });
+      const review = onboarding === undefined ? undefined : formatOnboardingReview(onboarding);
+      context.io.out(formatGateQuestions(gate, { taskId, taskDir: app.paths.relativeTaskDir(taskId), files, note, review }));
     },
   };
 }
@@ -111,6 +115,8 @@ export interface GateQuestionsTarget {
   files: readonly string[];
   /** Printed on the line after the heading when defined. */
   note?: string;
+  /** Printed after the questions and before the answer hints when defined (fac onboard's review). */
+  review?: string;
 }
 
 /** The human-readable `fac questions` output. */
@@ -123,6 +129,7 @@ export function formatGateQuestions(gate: GateQuestions, target: GateQuestionsTa
     const files = describeMarkdownFiles(target.files);
     return [
       heading,
+      ...(target.review === undefined ? [] : ['', target.review]),
       '',
       `No questions to answer. Read ${files} in ${target.taskDir}/, then run fac approve ${target.taskId} or ` +
         `fac reply ${target.taskId} "<changes>".`,
@@ -134,7 +141,8 @@ export function formatGateQuestions(gate: GateQuestions, target: GateQuestionsTa
     `Answer: ${answerCommandLine(target.taskId, first)}`,
     `Continue without answering: fac approve ${target.taskId}`,
   ];
-  return [heading, ...blocks, hints.join('\n')].join('\n\n');
+  const review = target.review === undefined ? [] : [target.review];
+  return [heading, ...blocks, ...review, hints.join('\n')].join('\n\n');
 }
 
 function formatQuestion(question: GateQuestion, number: number): string {

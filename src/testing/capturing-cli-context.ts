@@ -16,6 +16,7 @@ export class CapturingCliContext implements CliContext {
     err: (text: string): void => {
       this.errLines.push(text);
     },
+    isTerminal: false,
   };
 
   private readonly cwd: string;

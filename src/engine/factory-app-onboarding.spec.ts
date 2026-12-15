@@ -115,6 +115,18 @@ describe('FactoryApp onboarding', () => {
     expect(blocked.note).toMatch(/^Cannot run check trials: candidates.json is invalid: invalid JSON: /);
   });
 
+  it('reviews an onboard task and nothing for a change task', async () => {
+    const h = harness();
+    const gated = await atGate(h);
+    const change = h.newTask();
+
+    const review = h.app.onboardingReview(gated.id, { color: false });
+
+    expect(review?.proposal).toMatchObject({ ok: true, value: { check: PASSING_CHECK.command } });
+    expect(review?.drafts).toMatchObject({ ok: true, value: { total: Object.keys(DEFAULT_DRAFTS).length } });
+    expect(h.app.onboardingReview(change.id, { color: false })).toBeUndefined();
+  });
+
   it('changes nothing under .factory before approval', async () => {
     const h = harness();
     const before = OnboardingFixture.snapshot(h.repo.paths);

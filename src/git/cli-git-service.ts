@@ -1,8 +1,15 @@
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { FactoryError } from '../engine/errors.js';
-import type { AddWorktreeRequest, DeleteBranchRequest, GitService, RemoveWorktreeRequest } from './git-service.js';
+import type {
+  AddWorktreeRequest,
+  DeleteBranchRequest,
+  DiffNoIndexRequest,
+  GitService,
+  RemoveWorktreeRequest,
+} from './git-service.js';
 
 export class GitError extends FactoryError {
   constructor(
@@ -38,6 +45,24 @@ export class CliGitService implements GitService {
 
   isClean(cwd: string): boolean {
     return this.git(cwd, ['status', '--porcelain']) === '';
+  }
+
+  /**
+   * Not through git(): exit 1 with output means the files differ, and the diff keeps its trailing newline. Git also
+   * exits 1 when it cannot read a path, with nothing on stdout.
+   */
+  diffNoIndex(request: DiffNoIndexRequest): string {
+    const left = fs.existsSync(path.resolve(request.cwd, request.left)) ? request.left : '/dev/null';
+    const color = request.color ? '--color=always' : '--no-color';
+    const args = ['diff', '--no-index', color, '--no-ext-diff', '--', left, request.right];
+    try {
+      execFileSync('git', args, { cwd: request.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      return '';
+    } catch (error) {
+      const { status, stdout } = error as { status?: unknown; stdout?: unknown };
+      if (status === 1 && typeof stdout === 'string' && stdout !== '') return stdout;
+      throw new GitError(args, stderrOf(error));
+    }
   }
 
   private git(cwd: string, args: string[]): string {

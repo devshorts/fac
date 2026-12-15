@@ -9,7 +9,7 @@ import { HELP_GROUPS } from './command-spec.js';
 import { allCommandSpecs, buildProgram } from './program.js';
 
 const unusedContext: CliContext = {
-  io: { out: () => undefined, err: () => undefined },
+  io: { out: () => undefined, err: () => undefined, isTerminal: false },
   openApp: () => Promise.reject(new Error('not used')),
   initRepo: () => {
     throw new Error('not used');

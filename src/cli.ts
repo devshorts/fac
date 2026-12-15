@@ -24,6 +24,7 @@ import { webUiDir } from './web/web-server.js';
 const io: CliIo = {
   out: (text) => process.stdout.write(`${text}\n`),
   err: (text) => process.stderr.write(`${text}\n`),
+  isTerminal: process.stdout.isTTY === true,
 };
 
 function runInteractive(target: ResumeTarget): number {

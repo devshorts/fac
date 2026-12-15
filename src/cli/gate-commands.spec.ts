@@ -71,7 +71,68 @@ describe('fac questions', () => {
 
     await buildProgram(context).parseAsync(['questions', task.id], { from: 'user' });
 
-    expect(context.out.join('\n')).toContain(`No questions to answer. Read onboarding.md in .factory/tasks/${task.id}/`);
+    const output = context.out.join('\n');
+    expect(output).toContain(`No questions to answer. Read onboarding.md in .factory/tasks/${task.id}/`);
+    expect(output.indexOf('Proposed factory.yaml values')).toBeLessThan(output.indexOf('No questions to answer'));
+    expect(output.indexOf('Proposed factory.yaml values')).toBeGreaterThan(output.indexOf('waits at "propose"'));
+  });
+
+  describe('at an onboard gate', () => {
+    async function onboardGate(context?: (h: DriverHarness) => RecordingCliContext): Promise<{ context: RecordingCliContext; taskId: string }> {
+      const h = OnboardingFixture.harness();
+      harnesses.push(h);
+      fs.writeFileSync(path.join(h.repo.paths.factoryDir, 'context', 'repo.md'), '- same facts\n');
+      fs.writeFileSync(path.join(h.repo.paths.personasDir, 'builder.local.md'), '- old note\n');
+      const task = h.app.startOnboarding({ start: false });
+      const drafts = {
+        'context/repo.md': '- same facts\n',
+        'personas/builder.local.md': '- new note\n',
+        'personas/ci-shepherd.local.md': '- CI is GitHub Actions\n',
+      };
+      h.runner.enqueue(OnboardingFixture.scanRun(), OnboardingFixture.proposeRun({ drafts }));
+      await h.drive(task.id);
+      return { context: context?.(h) ?? new RecordingCliContext(h.app), taskId: task.id };
+    }
+
+    async function questions(context: RecordingCliContext, ...args: string[]): Promise<string> {
+      await buildProgram(context).parseAsync(['questions', ...args], { from: 'user' });
+      return context.out.join('\n');
+    }
+
+    it('prints the proposal, the failed trial and one diff per changed draft before the hints', async () => {
+      const { context, taskId } = await onboardGate();
+
+      const output = await questions(context, taskId);
+
+      expect(output).toMatch(/^ {2}baseBranch {2}main$/m);
+      expect(output).toMatch(/^ {2}setup {7}pnpm install --frozen-lockfile$/m);
+      expect(output).toMatch(/^ {2}check {7}sh scripts\/check-pass.sh$/m);
+      expect(output).toMatch(/^ {2}deploy {6}\.\/scripts\/deploy.sh$/m);
+      expect(output).toContain('Check trials: 1 passed, 1 failed (left out of check)');
+      expect(output).toMatch(/^ {2}check-fail {2}sh scripts\/check-fail.sh {2}exit code 3: lint failed$/m);
+      expect(output).toContain('Draft changes: 2 of 3 drafts differ from .factory/');
+      expect(output).toContain('personas/builder.local.md (changed)');
+      expect(output).toContain('+- new note');
+      expect(output).toContain('personas/ci-shepherd.local.md (new)');
+      expect(output).not.toContain('context/repo.md (');
+      expect(output).not.toContain('\u001b[');
+      expect(output.indexOf('Proposed factory.yaml values')).toBeGreaterThan(output.indexOf('3. '));
+      expect(output.indexOf('Answer: fac answer')).toBeGreaterThan(output.indexOf('+- CI is GitHub Actions'));
+    });
+
+    it('colors the diffs on a terminal', async () => {
+      const { context, taskId } = await onboardGate((h) => new RecordingCliContext(h.app, { isTerminal: true }));
+
+      expect(await questions(context, taskId)).toContain('\u001b[');
+    });
+
+    it('keeps --json bare GateQuestions', async () => {
+      const { context, taskId } = await onboardGate();
+
+      const json: unknown = JSON.parse(await questions(context, taskId, '--json'));
+
+      expect(GateQuestionsSchema.parse(json)).toEqual(json);
+    });
   });
 
   it('prints the summary, every question and option, and the answer hints', async () => {

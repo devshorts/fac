@@ -10,15 +10,21 @@ export class RecordingCliContext implements CliContext {
   readonly err: string[] = [];
   readonly interactive: ResumeTarget[] = [];
   readonly exitCodes: number[] = [];
-  readonly io: CliIo = {
-    out: (text) => this.out.push(text),
-    err: (text) => this.err.push(text),
-  };
+  readonly io: CliIo;
 
   readonly web: RecordingWebHost;
 
-  constructor(private readonly app: FactoryAppApi) {
+  /** isTerminal defaults to false, like piped output. */
+  constructor(
+    private readonly app: FactoryAppApi,
+    options: { isTerminal?: boolean } = {},
+  ) {
     this.web = new RecordingWebHost({ assetsDir: app.paths.factoryDir });
+    this.io = {
+      out: (text) => this.out.push(text),
+      err: (text) => this.err.push(text),
+      isTerminal: options.isTerminal ?? false,
+    };
   }
 
   openApp(): Promise<FactoryAppApi> {

@@ -154,9 +154,10 @@ Every screen re-lays out when the terminal is resized.
 
 Mouse mode is on by default: the wheel scrolls the pane under the pointer, and a click selects a tab,
 focuses a pane or opens a link. Dragging the border between the task list and the detail resizes them.
-fac keeps the split in `ui.yml` under `$XDG_CONFIG_HOME/fac/` (default `~/.config/fac/`). While it is on, Option-drag selects text in iTerm2; `M` turns it off for
-the session, and `tui: { mouse: false }` in `.factory/factory.yaml` starts with it off. Links are also
-terminal hyperlinks, so cmd-click opens them in terminals that support them.
+While mouse mode is on, Option-drag selects text in iTerm2; `M` turns it off for the session, and
+`tui: { mouse: false }` in `.factory/factory.yaml` starts with it off. fac keeps the split in `ui.yml`
+under `$XDG_CONFIG_HOME/fac/` (default `~/.config/fac/`). Links are also terminal hyperlinks, so
+cmd-click opens them in terminals that support them.
 
 ## Queue
 

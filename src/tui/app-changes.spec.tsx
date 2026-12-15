@@ -4,7 +4,7 @@ import { FactoryError } from '../engine/errors.js';
 import type { ChangeSet } from '../git/change-set.js';
 import { GitError } from '../git/git-error.js';
 import type { TaskStatus } from '../tasks/task-state.js';
-import { addedFile, changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
+import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
@@ -24,6 +24,13 @@ const TWO_HUNKS = changedFile('src/app.ts', {
 });
 const OTHER = changedFile('src/other.ts', { hunks: [changedHunk({ start: 7, lines: ['-gone'] })] });
 const CHANGES = sampleChangeSet([TWO_HUNKS, OTHER]);
+/** 1241 rows; the second hunk starts on row 487, so one jump reaches the 500-row cap. */
+const LONG = changedFile('long.txt', {
+  hunks: [
+    changedHunk({ start: 1, lines: Array.from({ length: 485 }, (_, index) => `+head ${index}`) }),
+    changedHunk({ start: 900, lines: Array.from({ length: 754 }, (_, index) => `+tail ${index}`) }),
+  ],
+});
 
 const harnesses: TuiHarness[] = [];
 
@@ -140,17 +147,16 @@ describe('Files tab', () => {
   });
 
   it('shows 500 more lines of a long diff with e, keeping the scroll', async () => {
-    const h = await openFiles({ changes: sampleChangeSet([addedFile('long.txt', 1240)]) });
-    await h.press(KEYS.right);
-    await h.pressRapidly(...Array.from({ length: 500 }, () => 'j'));
+    const h = await openFiles({ changes: sampleChangeSet([LONG]) });
+    await h.press(KEYS.right, ']');
     const firstRow = /lines (\d+)-/.exec(h.frame())?.[1];
     expect(h.frame()).toContain('Showing 500 of 1241 lines. e shows 500 more.');
-    expect(h.frame()).toContain('+line 499');
-    expect(h.frame()).not.toContain('+line 500');
+    expect(h.frame()).toContain('+tail 12');
+    expect(h.frame()).not.toContain('+tail 13');
 
     await h.press('e');
 
-    expect(h.frame()).toContain('+line 500');
+    expect(h.frame()).toContain('+tail 13');
     expect(h.frame()).not.toContain('Showing 500 of');
     expect(h.frame()).toContain(`lines ${firstRow}-`);
   });

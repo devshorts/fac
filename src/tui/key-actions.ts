@@ -15,7 +15,7 @@ import type { Clipboard } from './clipboard.js';
 import { promptRoute } from './dashboard/prompt-route.js';
 import { draftTemplate, parseDraft } from './editor-draft.js';
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
-import { keyText, type InputOnlyAction, type KeyAction } from './key-bindings.js';
+import type { InputOnlyAction, KeyAction, KeyScope } from './key-bindings.js';
 import {
   briefChoiceError,
   isTextStep,
@@ -30,13 +30,13 @@ import type { FocusKey } from './task-view/task-view-focus.js';
 
 export type LinePurpose = 'reply' | 'talk';
 
-/** The gate approval waiting for y/n. */
+/** The gate approval waiting for confirm-yes or confirm-no. */
 export interface PendingApproval {
   readonly taskId: string;
   readonly stage: string;
 }
 
-/** The stage highlighted in the picker opened with b. */
+/** The stage highlighted in the stage picker. */
 export interface PickedStage {
   readonly taskId: string;
   readonly stage: string;
@@ -59,9 +59,9 @@ export interface TuiControls {
   toggleMouse(): void;
   /** Closes the ? overlay. */
   closeHelp(): void;
-  /** Opens the y/n prompt and shows the gate's key file. */
+  /** Opens the approve prompt and shows the gate's key file. */
   openApproval(pending: PendingApproval): void;
-  /** Closes the y/n prompt. */
+  /** Closes the approve prompt. */
   closeApproval(): void;
   toggleAll(): void;
   showHelp(): void;
@@ -78,7 +78,7 @@ export interface TuiControls {
   moveStageHighlight(delta: -1 | 1): void;
   closeStagePicker(): void;
   quit(): void;
-  /** Moves the f cursor to the next task file. */
+  /** Moves the file action's cursor to the next task file. */
   advanceFile(): void;
   /** Moves the dashboard divider SPLIT_STEP_COLUMNS left (-1) or right (+1) and saves the ratio. */
   nudgeSplit(direction: -1 | 1): void;
@@ -104,7 +104,7 @@ export interface TuiControls {
 export interface KeyActionDeps {
   readonly app: FactoryAppApi;
   readonly selected: TaskView | undefined;
-  /** File the next f press opens. */
+  /** The file the next press of the file action opens. */
   readonly nextFile: string | undefined;
   /** Set while the approve prompt is open. */
   readonly pendingApproval: PendingApproval | undefined;
@@ -114,7 +114,9 @@ export interface KeyActionDeps {
   readonly newTaskStep: NewTaskStep | undefined;
   /** Set between the first and second cancel press. */
   readonly armedCancel: ArmedCancel | undefined;
-  /** The Overview's selected artifact link; set only while Overview shows one. c and o act on it. */
+  /** The first key of an action in `scope`, by default where the key was pressed; undefined when it has none there. */
+  readonly firstKey: (action: KeyAction, scope?: KeyScope) => string | undefined;
+  /** The Overview's selected artifact link; set only while Overview shows one. copy and open act on it. */
   readonly selectedLink: string | undefined;
   readonly launcher: EditorLauncher;
   readonly clipboard: Clipboard;
@@ -129,6 +131,13 @@ function requireSelected(deps: KeyActionDeps): TaskView {
     throw new Error('No task selected.');
   }
   return deps.selected;
+}
+
+/** The key that ran `action`, for status text about it. */
+function pressedKey(deps: KeyActionDeps, action: KeyAction): string {
+  const key = deps.firstKey(action);
+  if (key === undefined) throw new Error(`No key is bound to ${action}`);
+  return key;
 }
 
 async function replyInEditor(deps: KeyActionDeps): Promise<void> {
@@ -175,7 +184,7 @@ async function pickNewTaskChoice(deps: KeyActionDeps): Promise<void> {
       deps.controls.closeNewTask();
       const result = deps.app.newTask(pick.input);
       deps.controls.select(result.task.id);
-      deps.controls.notify(newTaskConfirmation(pick.input, result));
+      deps.controls.notify(newTaskConfirmation(pick.input, result, deps.firstKey('pause', 'dashboard')));
       return;
     }
   }
@@ -198,7 +207,9 @@ async function openSession(deps: KeyActionDeps): Promise<void> {
   }
   const view = requireSelected(deps);
   if (view.driverAlive) {
-    deps.controls.notify(`${view.task.id} is running: pause or stop first, or press c.`);
+    const copyKey = deps.firstKey('copy');
+    const orCopy = copyKey === undefined ? '' : `, or press ${copyKey}`;
+    deps.controls.notify(`${view.task.id} is running: pause or stop first${orCopy}.`);
     return;
   }
   const target = deps.app.resumeTarget(view.task.id);
@@ -314,7 +325,8 @@ function cancelPending(deps: KeyActionDeps): void {
 function openStagePicker(deps: KeyActionDeps): void {
   const { task } = requireSelected(deps);
   if (!RESUMABLE_STATUSES.has(task.status)) {
-    deps.controls.notify(`${task.id} is ${task.status}; b resumes only a paused, blocked or failed task.`);
+    const key = pressedKey(deps, 'resume-from');
+    deps.controls.notify(`${task.id} is ${task.status}; ${key} resumes only a paused, blocked or failed task.`);
     return;
   }
   const stages = resumableStages(configForTask(deps.app.config, task).workflow, task);
@@ -344,20 +356,22 @@ function cancelStagePick(deps: KeyActionDeps): void {
 function focusPrompt(deps: KeyActionDeps): void {
   const { task } = requireSelected(deps);
   if (promptRoute(task.status) === undefined) {
-    deps.controls.notify(`${task.id} is ${task.status}; m messages a blocked, failed, gated or running task.`);
+    const key = pressedKey(deps, 'focus-prompt');
+    deps.controls.notify(`${task.id} is ${task.status}; ${key} messages a blocked, failed, gated or running task.`);
     return;
   }
   deps.controls.focusPrompt();
 }
 
-function reportCancel(report: CancelReport, controls: TuiControls): void {
+function reportCancel(deps: KeyActionDeps, report: CancelReport): void {
+  const { controls } = deps;
   const failed = report.steps.filter((step) => step.outcome === 'failed');
   if (failed.length === 0) {
     controls.notify(`Cancelled ${report.taskId}.`);
     return;
   }
   const reasons = failed.map((step) => `${step.step}: ${step.detail}`).join('; ');
-  controls.notifyError(`Cancelled ${report.taskId}, but ${reasons}. Press ${keyText('cancel-task')} twice to retry.`);
+  controls.notifyError(`Cancelled ${report.taskId}, but ${reasons}. Press ${pressedKey(deps, 'cancel-task')} twice to retry.`);
 }
 
 /** The first press arms the cancel of the selected task; the second press, with the arm still set, cancels it. */
@@ -365,12 +379,14 @@ async function cancelTask(deps: KeyActionDeps): Promise<void> {
   const armed = deps.armedCancel;
   if (armed !== undefined) {
     deps.controls.disarmCancel();
-    reportCancel(await deps.app.cancel(armed.taskId, { source: 'tui' }), deps.controls);
+    reportCancel(deps, await deps.app.cancel(armed.taskId, { source: 'tui' }));
     return;
   }
   const { task } = requireSelected(deps);
   deps.controls.notify(`Checking ${task.id}...`);
-  await deps.controls.armCancel({ taskId: task.id }, async () => cancelNotice(await deps.app.previewCancel(task.id)));
+  await deps.controls.armCancel({ taskId: task.id }, async () =>
+    cancelNotice(await deps.app.previewCancel(task.id), pressedKey(deps, 'cancel-task')),
+  );
 }
 
 function onSelected(deps: KeyActionDeps, apply: (taskId: string) => string): KeyActionHandler {
@@ -458,7 +474,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
   };
 }
 
-/** Sends a line typed after r or t. */
+/** Sends a line typed after reply or talk. */
 export function submitLine(app: FactoryAppApi, request: { purpose: LinePurpose; taskId: string; text: string }): string {
   if (request.purpose === 'reply') {
     app.reply(request.taskId, request.text, 'tui');

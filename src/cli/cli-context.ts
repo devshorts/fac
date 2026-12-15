@@ -1,4 +1,6 @@
 import type { FactoryAppApi, ResumeTarget } from '../engine/engine-contracts.js';
+import type { UserConfigPaths } from '../paths/user-config-paths.js';
+import type { TuiLaunch } from '../tui/launch-tui.js';
 import type { WebHost } from '../web/web-host.js';
 
 export interface CliIo {
@@ -19,8 +21,9 @@ export interface CliContext {
   readonly io: CliIo;
   openApp(): Promise<FactoryAppApi>;
   initRepo(force: boolean): InitOutcome;
-  /** startedFromQueue: ids the queue started just before launch, shown on the first status line. */
-  launchTui(app: FactoryAppApi, startedFromQueue: readonly string[]): Promise<void>;
+  launchTui(app: FactoryAppApi, launch: TuiLaunch): Promise<void>;
+  /** The user's config files, outside any repo. */
+  readonly userConfig: UserConfigPaths;
   /** Runs an interactive program attached to this terminal; returns its exit code. */
   runInteractive(target: ResumeTarget): number;
   readFile(file: string): string;

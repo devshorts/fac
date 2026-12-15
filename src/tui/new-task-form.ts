@@ -1,6 +1,11 @@
+import type { Key } from 'ink';
+
 import type { TaskSize } from '../config/schema.js';
 import type { NewTaskInput, NewTaskResult } from '../engine/engine-contracts.js';
 import { clampIndex } from './clamp.js';
+import type { KeyBindingSet } from './key-binding-set.js';
+import type { TextKeyScope } from './key-bindings.js';
+import type { LineInputCommand } from './line-input.js';
 import { span, spansWidth, type Span, type StyledLine } from './text/styled-text.js';
 import { clipSpans, truncateText } from './text/word-wrap.js';
 
@@ -43,8 +48,8 @@ export type ChoicePick =
 export const TITLE_STEP: TextStep = { kind: 'title' };
 export const EMPTY_TITLE_ERROR = 'A title is required.';
 const EMPTY_EDITOR_BRIEF_ERROR = 'The editor brief was empty: pick again.';
-export const FORM_HINT = '  (enter for next, esc to cancel)';
 
+const TEXT_STEP_SCOPE: TextKeyScope = 'new-task-text';
 const TITLE_PROMPT = 'New task title:';
 const BRIEF_PROMPT = 'Brief:';
 
@@ -55,11 +60,29 @@ export interface TextStepRow {
   readonly error?: string;
 }
 
+/** "  (enter for next, esc to cancel)"; leaves out an action no key runs. */
+function textStepHint(keys: KeyBindingSet): string {
+  const submitKey = keys.firstKey('form-submit-text', TEXT_STEP_SCOPE);
+  const cancelKey = keys.firstKey('form-cancel', TEXT_STEP_SCOPE);
+  const parts = [
+    ...(submitKey === undefined ? [] : [`${submitKey} for next`]),
+    ...(cancelKey === undefined ? [] : [`${cancelKey} to cancel`]),
+  ];
+  return parts.length === 0 ? '' : `  (${parts.join(', ')})`;
+}
+
 /** An error replaces the hint: together they leave fewer than ten columns to type in on an 80-column row. */
-export function textStepRow(step: TextStep): TextStepRow {
-  if (step.kind === 'brief-line') return { prompt: BRIEF_PROMPT, hint: FORM_HINT };
-  if (step.error === undefined) return { prompt: TITLE_PROMPT, hint: FORM_HINT };
+export function textStepRow(step: TextStep, keys: KeyBindingSet): TextStepRow {
+  if (step.kind === 'brief-line') return { prompt: BRIEF_PROMPT, hint: textStepHint(keys) };
+  if (step.error === undefined) return { prompt: TITLE_PROMPT, hint: textStepHint(keys) };
   return { prompt: TITLE_PROMPT, hint: '', error: step.error };
+}
+
+/** What a key does in a text step; undefined types it. */
+export function textStepCommand(keys: KeyBindingSet, input: string, key: Key): LineInputCommand | undefined {
+  const action = keys.resolve(input, key, TEXT_STEP_SCOPE);
+  if (action === 'form-submit-text') return 'submit';
+  return action === 'form-cancel' ? 'cancel' : undefined;
 }
 
 export function isTextStep(step: NewTaskStep): step is TextStep {
@@ -139,15 +162,16 @@ export function stepAfterEditor(title: string, brief: string | undefined): NewTa
   return { kind: 'size', title, brief, cursor: 0 };
 }
 
-function startOutcome(input: NewTaskInput, result: NewTaskResult): string {
+function startOutcome(input: NewTaskInput, result: NewTaskResult, startKey: string | undefined): string {
   if (result.started) return 'started';
-  if (input.hold !== undefined) return 'held: press p to start it';
+  if (input.hold !== undefined) return startKey === undefined ? 'held' : `held: press ${startKey} to start it`;
   return 'queued until a slot is free';
 }
 
-export function newTaskConfirmation(input: NewTaskInput, result: NewTaskResult): string {
+/** `startKey` starts a held task from the task list; undefined when no key does. */
+export function newTaskConfirmation(input: NewTaskInput, result: NewTaskResult, startKey: string | undefined): string {
   const sized = input.size === undefined ? '' : `, size ${input.size}`;
-  return `Created ${result.task.id}${sized}; ${startOutcome(input, result)}.`;
+  return `Created ${result.task.id}${sized}; ${startOutcome(input, result, startKey)}.`;
 }
 
 function choiceRow(step: ChoiceStep): { prompt: string; labels: readonly string[] } {

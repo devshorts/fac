@@ -19,7 +19,7 @@ function frameOf(branch: string): string {
     attention: { kind: 'none' },
     decisions: [],
     artifacts: { pullRequest: undefined, links: [] },
-    prompt: { draft: EMPTY_EDITOR, focused: false },
+    prompt: { draft: EMPTY_EDITOR, focused: false, focusKey: 'm' },
     changeSize: undefined,
     now: new Date('2026-01-01T10:00:00.000Z'),
     internals: { resumeCommand: undefined, files: [], nextFile: undefined },

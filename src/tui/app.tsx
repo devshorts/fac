@@ -36,12 +36,14 @@ import {
   type PickedStage,
   type TuiControls,
 } from './key-actions.js';
-import { resolveKeyAction, type KeyScope } from './key-bindings.js';
+import type { KeyBindingSet } from './key-binding-set.js';
+import { KeyBindingsProvider } from './key-bindings-context.js';
+import type { KeyScope } from './key-bindings.js';
 import { EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
-import { choiceLine, isTextStep, submitText, textStepRow, TITLE_STEP, type NewTaskStep } from './new-task-form.js';
+import { choiceLine, isTextStep, submitText, textStepCommand, textStepRow, TITLE_STEP, type NewTaskStep } from './new-task-form.js';
 import { DASHBOARD_SPLIT, DASHBOARD_SPLIT_MIN_COLUMNS, helpLayout, SPLIT_STEP_COLUMNS, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
@@ -65,8 +67,10 @@ export const POLL_MS = 1000;
 
 export interface TuiAppProps {
   readonly app: FactoryAppApi;
-  /** $VISUAL/$EDITOR value used for R, n and f. */
+  /** $VISUAL/$EDITOR value used for reply-editor, new and file. */
   readonly editor: string;
+  /** The keys in effect: the defaults with the user's file merged in. */
+  readonly keyBindings: KeyBindingSet;
   readonly pollMs?: number;
   readonly clipboard?: Clipboard;
   readonly linkOpener: LinkOpener;
@@ -111,7 +115,7 @@ function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, promptActive: bool
   if (mode.kind === 'stage-pick') return 'stage-pick';
   if (mode.kind === 'new-task') return isTextStep(mode.step) ? 'new-task-text' : 'new-task-choice';
   if (frame !== undefined) return viewKeyScope(frame.shown);
-  return promptActive ? 'prompt' : 'list';
+  return promptActive ? 'prompt' : 'dashboard';
 }
 
 /** The prompt takes the keys when the selection moves onto a task that is stopped and waits for words. */
@@ -125,8 +129,11 @@ function pickedStage(mode: Mode): PickedStage | undefined {
   return stage === undefined ? undefined : { taskId: mode.taskId, stage };
 }
 
-function confirmLine(pending: PendingApproval, width: number): StyledLine {
-  return { spans: clipSpans([span(`Approve ${pending.stage} for ${pending.taskId}? y/n`, 'yellow', { bold: true })], width) };
+function confirmLine(pending: PendingApproval, keys: KeyBindingSet, width: number): StyledLine {
+  const choices = keys.firstKeys(['confirm-yes', 'confirm-no'], 'confirm');
+  const question = `Approve ${pending.stage} for ${pending.taskId}?`;
+  const text = choices === undefined ? question : `${question} ${choices}`;
+  return { spans: clipSpans([span(text, 'yellow', { bold: true })], width) };
 }
 
 function stagePickLine(mode: StagePickMode, width: number): StyledLine {
@@ -142,6 +149,7 @@ const SILENT_MOUSE: MouseModeControl = new TerminalMouseMode(() => undefined);
 export function App({
   app,
   editor,
+  keyBindings,
   pollMs = POLL_MS,
   clipboard = pbcopyClipboard,
   linkOpener,
@@ -211,7 +219,7 @@ export function App({
   const frame = viewData === undefined ? undefined : buildViewFrame({ data: viewData, detail, viewState, size });
   const dashboard = buildDashboardFrame({ size, rows, selected, ratio: split.ratio });
   const help = helpLayout(size);
-  const helpBottom = clampScroll(FOLLOW, helpLines(help.width).length, help.viewport);
+  const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
   const graphHeight = graphViewportLines(help, graphLines.length);
   const onList = screen.kind === 'list';
   const paneSources = useMemo(
@@ -343,6 +351,7 @@ export function App({
       pickedStage: pickedStage(mode),
       newTaskStep: mode.kind === 'new-task' ? mode.step : undefined,
       armedCancel: cancel.armed,
+      firstKey: (named, at = scope) => keyBindings.firstKey(named, at),
       selectedLink: selectedLinkOf(frame),
       launcher,
       clipboard,
@@ -404,7 +413,7 @@ export function App({
 
   /** While a cancel is armed or being checked, any key but the cancel key aborts it and does nothing else. */
   const onKey = (input: string, key: Key) => {
-    const action = resolveKeyAction(input, key, scope);
+    const action = keyBindings.resolve(input, key, scope);
     if (action !== 'cancel-task' && cancel.abort()) return;
     if (action !== undefined && isDispatchedAction(action)) runAction(action);
   };
@@ -431,6 +440,7 @@ export function App({
   };
 
   useLineInputKeys({
+    keyBindings,
     scope: 'prompt',
     sendAction: 'send-prompt',
     active: promptActive,
@@ -480,7 +490,8 @@ export function App({
     return (
       <LineInput
         key={step.kind}
-        {...textStepRow(step)}
+        {...textStepRow(step, keyBindings)}
+        commandOf={(input, key) => textStepCommand(keyBindings, input, key)}
         onSubmit={(text) => setMode({ kind: 'new-task', step: submitText(step, text) })}
         onCancel={() => runAction('form-cancel')}
         width={size.columns}
@@ -489,7 +500,7 @@ export function App({
   };
 
   const statusContent = (): ReactNode => {
-    if (mode.kind === 'confirm') return <StyledLineText line={confirmLine(mode.pending, size.columns)} />;
+    if (mode.kind === 'confirm') return <StyledLineText line={confirmLine(mode.pending, keyBindings, size.columns)} />;
     if (mode.kind === 'stage-pick') return <StyledLineText line={stagePickLine(mode, size.columns)} />;
     if (mode.kind === 'new-task') return newTaskContent(mode.step);
     if (mode.kind === 'line') {
@@ -513,7 +524,7 @@ export function App({
     return detailPaneLines({
       view: selected,
       ...paneSources,
-      prompt: { draft: promptDraft, focused: promptActive },
+      prompt: { draft: promptDraft, focused: promptActive, focusKey: keyBindings.firstKey('focus-prompt', 'dashboard') },
       changeSize: changeSizes.read(app, selected, changesRefresh),
       now: env.now(),
       internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
@@ -562,10 +573,12 @@ export function App({
   };
 
   return (
-    <Box flexDirection="column" height={size.rows} overflow="hidden">
-      {body()}
-      <StatusRow width={size.columns}>{statusContent()}</StatusRow>
-      <KeyFooter scope={scope} width={size.columns} />
-    </Box>
+    <KeyBindingsProvider keyBindings={keyBindings}>
+      <Box flexDirection="column" height={size.rows} overflow="hidden">
+        {body()}
+        <StatusRow width={size.columns}>{statusContent()}</StatusRow>
+        <KeyFooter scope={scope} width={size.columns} />
+      </Box>
+    </KeyBindingsProvider>
   );
 }

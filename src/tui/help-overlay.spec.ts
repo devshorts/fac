@@ -4,7 +4,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { packageDefaultsDir } from '../config/init.js';
+import { CUSTOM_KEYS_FILE, customKeys } from '../testing/key-overrides.js';
 import { helpLines } from './help-overlay.js';
+import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
 import { REORDER_TERMINAL_NOTE } from './key-bindings.js';
 import { lineText } from './text/styled-text.js';
 
@@ -16,9 +18,13 @@ describe('README', () => {
   });
 });
 
+function overlayText(keys: KeyBindingSet): string[] {
+  return helpLines(100, keys).map(lineText);
+}
+
 describe('helpLines', () => {
   it('lists the divider keys', () => {
-    const text = helpLines(100).map(lineText);
+    const text = helpLines(100, DEFAULT_KEY_BINDINGS).map(lineText);
 
     expect(text.some((line) => line.startsWith('<') && line.includes('Narrow the task list'))).toBe(true);
     expect(text.some((line) => line.startsWith('>') && line.includes('Widen the task list'))).toBe(true);
@@ -26,7 +32,7 @@ describe('helpLines', () => {
   });
 
   it('lists the dashboard pane keys and the prompt section', () => {
-    const text = helpLines(100).map(lineText).join('\n');
+    const text = helpLines(100, DEFAULT_KEY_BINDINGS).map(lineText).join('\n');
 
     expect(text).toMatch(/^m +Type a message to the selected task in the detail pane$/m);
     expect(text).toMatch(/^i +Show or hide branch, worktree, session and resume in the pane$/m);
@@ -36,10 +42,52 @@ describe('helpLines', () => {
   });
 
   it('lists n and the new-task form keys', () => {
-    const text = helpLines(100).map(lineText);
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
     const section = text.slice(text.indexOf('In the new-task form'));
 
     expect(text.some((line) => /^n +New task: title, brief, size and start, one step at a time$/.test(line))).toBe(true);
     expect(section.slice(1, 6).map((line) => line.split(/ {2,}/)[0])).toEqual(['enter', 'left/h', 'right/l', 'enter', 'esc']);
+  });
+
+  it('starts every description at the column the longest default keys need', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
+
+    expect(text).toContain('up/k                   Select the previous task');
+    expect(text).toContain('J/shift+down/alt+down  Move the queued task down one place');
+  });
+
+  it('prints keys too long for the column on their own line', () => {
+    const text = overlayText(customKeys({ dashboard: { new: ['ctrl+n', 'alt+n', 'ctrl+alt+n'] } }));
+
+    const keyLine = text.indexOf('ctrl+n/alt+n/ctrl+alt+n');
+    expect(text[keyLine + 1]).toBe(`${' '.repeat(23)}New task: title, brief, size and start, one step at a time`);
+  });
+
+  it('ends with the mouse note and names no file while no key is customized', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
+
+    expect(text.at(-1)).toBe('While mouse mode is on, Option-drag selects text in iTerm2; M turns mouse mode off.');
+    expect(text).toContain(REORDER_TERMINAL_NOTE.split('\n')[0]);
+  });
+
+  it('ends with the keybindings file once it sets an action', () => {
+    const lines = helpLines(100, customKeys({ dashboard: { approve: ['g'], graph: ['G'] } }));
+
+    expect(lineText(lines.at(-1)!)).toBe(`Custom keys from ${CUSTOM_KEYS_FILE}; fac keys lists them.`);
+    expect(lines.at(-1)?.spans.every((piece) => piece.tone === 'dim')).toBe(true);
+  });
+
+  it.each(['queue-up', 'queue-down', 'queue-top', 'queue-bottom'] as const)('hides the reorder note when %s is customized', (action) => {
+    const text = overlayText(customKeys({ dashboard: { [action]: ['ctrl+g'] } })).join('\n');
+
+    for (const line of REORDER_TERMINAL_NOTE.split('\n')) expect(text).not.toContain(line);
+  });
+
+  it('names the mouse key in effect in the mouse note', () => {
+    const remapped = overlayText(customKeys({ dashboard: { 'toggle-mouse': ['ctrl+o', 'O'] } })).join('\n');
+    const unbound = overlayText(customKeys({ dashboard: { 'toggle-mouse': [] } }));
+
+    expect(remapped).toContain('Option-drag selects text in iTerm2; ctrl+o turns mouse mode off.');
+    expect(unbound).toContain('While mouse mode is on, Option-drag selects text in iTerm2.');
   });
 });

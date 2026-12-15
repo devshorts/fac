@@ -4,7 +4,7 @@ import { onExit } from 'signal-exit';
 export const MOUSE_REPORTING_ON = '\u001B[?1000h\u001B[?1002h\u001B[?1006h';
 export const MOUSE_REPORTING_OFF = '\u001B[?1006l\u001B[?1002l\u001B[?1000l';
 
-/** What App needs to switch reporting; the M key and the config read through it. */
+/** What App needs to switch reporting; the toggle-mouse action and the config read through it. */
 export interface MouseModeControl {
   readonly enabled: boolean;
   setEnabled(enabled: boolean): void;

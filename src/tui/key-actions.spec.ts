@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
 import { DriverHarness } from '../testing/driver-harness.js';
+import { customKeys } from '../testing/key-overrides.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import {
   keyActionHandlers,
@@ -16,6 +17,7 @@ import {
   type PickedStage,
   type TuiControls,
 } from './key-actions.js';
+import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
 import type { NewTaskStep } from './new-task-form.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
@@ -156,6 +158,10 @@ interface Pressed {
   readonly opened: string[];
 }
 
+function dashboardKeys(keys: KeyBindingSet): KeyActionDeps['firstKey'] {
+  return (action, scope = 'dashboard') => keys.firstKey(action, scope);
+}
+
 async function press(
   h: DriverHarness,
   request: { taskId?: string; action: DispatchedAction; deps?: Partial<KeyActionDeps> },
@@ -170,6 +176,7 @@ async function press(
     newTaskStep: undefined,
     armedCancel: undefined,
     selectedLink: undefined,
+    firstKey: dashboardKeys(DEFAULT_KEY_BINDINGS),
     launcher: { editor: 'true', handoff: { run: () => Promise.resolve(0) } },
     clipboard: { copy: (text) => void pressed.copied.push(text) },
     linkOpener: { open: (url) => void pressed.opened.push(url) },
@@ -226,6 +233,35 @@ describe('dashboard pane keys', () => {
     expect(left.controls.promptLeaves).toBe(1);
     expect(toggled.controls.internalsToggles).toBe(1);
     expect(refreshed.controls.changeRefreshes).toBe(1);
+  });
+});
+
+describe('status text that names a key', () => {
+  it('names the first remapped key', async () => {
+    const h = harness();
+    const paused = taskWithStatus(h, 'paused');
+    const ready = taskWithStatus(h, 'ready');
+    const firstKey = dashboardKeys(customKeys({ dashboard: { 'focus-prompt': ['ctrl+o', 'O'], 'resume-from': ['z'] } }));
+
+    const message = await press(h, { taskId: paused, action: 'focus-prompt', deps: { firstKey } });
+    const resume = await press(h, { taskId: ready, action: 'resume-from', deps: { firstKey } });
+
+    expect(message.controls.notices).toEqual([`${paused} is paused; ctrl+o messages a blocked, failed, gated or running task.`]);
+    expect(resume.controls.notices).toEqual([`${ready} is ready; z resumes only a paused, blocked or failed task.`]);
+  });
+
+  it.each([
+    { name: 'the default copy key', keys: DEFAULT_KEY_BINDINGS, ending: 'pause or stop first, or press c.' },
+    { name: 'a remapped copy key', keys: customKeys({ dashboard: { copy: ['y'] } }), ending: 'pause or stop first, or press y.' },
+    { name: 'no copy key', keys: customKeys({ dashboard: { copy: [] } }), ending: 'pause or stop first.' },
+  ])('refuses to open a running task and names $name', async ({ keys, ending }) => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'running');
+    const deps = { selected: { ...h.app.getTask(taskId), driverAlive: true }, firstKey: dashboardKeys(keys) };
+
+    const { controls } = await press(h, { taskId, action: 'open', deps });
+
+    expect(controls.notices).toEqual([`${taskId} is running: ${ending}`]);
   });
 });
 
@@ -332,6 +368,20 @@ describe('x key', () => {
     expect(controls.errors).toEqual([
       `Cancelled ${taskId}, but pull-request: gh pr close 7 failed: offline. Press x twice to retry.`,
     ]);
+  });
+
+  it('names a remapped cancel key in the notice and in the retry text', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+    const firstKey = dashboardKeys(customKeys({ dashboard: { 'cancel-task': ['ctrl+x'] } }));
+    const report: CancelReport = { taskId, steps: [{ step: 'branch', outcome: 'failed', detail: 'locked' }], failed: true };
+    const app: FactoryAppApi = Object.assign(Object.create(h.app) as FactoryAppApi, { cancel: () => Promise.resolve(report) });
+
+    const first = await press(h, { taskId, action: 'cancel-task', deps: { firstKey } });
+    const second = await press(h, { taskId, action: 'cancel-task', deps: { app, firstKey, armedCancel: { taskId } } });
+
+    expect(first.controls.armed[0]?.notice).toMatch(/^Press ctrl\+x again to cancel/);
+    expect(second.controls.errors).toEqual([`Cancelled ${taskId}, but branch: locked. Press ctrl+x twice to retry.`]);
   });
 
   it('reports a done task instead of arming', async () => {

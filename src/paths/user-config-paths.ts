@@ -1,0 +1,28 @@
+import path from 'node:path';
+
+/** The environment values that locate the user's config, read once at the CLI entry. */
+export interface UserConfigEnv {
+  readonly xdgConfigHome: string | undefined;
+  readonly home: string;
+}
+
+/** fac's per-user files, outside any repo. */
+export class UserConfigPaths {
+  constructor(readonly dir: string) {}
+
+  /** `<xdgConfigHome>/fac` when xdgConfigHome is non-empty, else `<home>/.config/fac`. */
+  static resolve(env: UserConfigEnv): UserConfigPaths {
+    const configHome = env.xdgConfigHome === undefined || env.xdgConfigHome === '' ? path.join(env.home, '.config') : env.xdgConfigHome;
+    return new UserConfigPaths(path.join(configHome, 'fac'));
+  }
+
+  /** The user's TUI key overrides. */
+  get keybindingsFile(): string {
+    return path.join(this.dir, 'keybindings.yml');
+  }
+
+  /** The TUI settings fac saves across sessions. */
+  get uiPreferencesFile(): string {
+    return path.join(this.dir, 'ui.yml');
+  }
+}

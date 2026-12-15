@@ -2,17 +2,20 @@ import { describe, expect, it } from 'vitest';
 
 import type { NewTaskResult } from '../engine/engine-contracts.js';
 import type { TaskState } from '../tasks/task-state.js';
+import { inkKey } from '../testing/ink-key.js';
+import { customKeys } from '../testing/key-overrides.js';
+import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
 import {
   BRIEF_CHOICES,
   briefChoiceError,
   choiceLine,
   EMPTY_TITLE_ERROR,
-  FORM_HINT,
   moveChoice,
   newTaskConfirmation,
   pickChoice,
   stepAfterEditor,
   submitText,
+  textStepCommand,
   textStepRow,
   TITLE_STEP,
   type ChoicePick,
@@ -120,27 +123,61 @@ describe('textStepRow', () => {
   it('asks for the title, then for the brief using the same prompt as the brief choice row', () => {
     const briefRow = lineText(choiceLine(choiceStep(submitText(TITLE_STEP, 'Add CSV')), 200));
 
-    expect(textStepRow(TITLE_STEP)).toEqual({ prompt: 'New task title:', hint: FORM_HINT });
-    expect(textStepRow({ kind: 'brief-line', title: 'Add CSV' })).toEqual({ prompt: 'Brief:', hint: FORM_HINT });
+    const hint = '  (enter for next, esc to cancel)';
+    expect(textStepRow(TITLE_STEP, DEFAULT_KEY_BINDINGS)).toEqual({ prompt: 'New task title:', hint });
+    expect(textStepRow({ kind: 'brief-line', title: 'Add CSV' }, DEFAULT_KEY_BINDINGS)).toEqual({ prompt: 'Brief:', hint });
     expect(briefRow.startsWith('Brief:')).toBe(true);
   });
 
   it('gives the hint columns to the typed title while an error shows', () => {
-    expect(textStepRow({ kind: 'title', error: EMPTY_TITLE_ERROR })).toEqual({
+    expect(textStepRow({ kind: 'title', error: EMPTY_TITLE_ERROR }, DEFAULT_KEY_BINDINGS)).toEqual({
       prompt: 'New task title:',
       hint: '',
       error: EMPTY_TITLE_ERROR,
     });
   });
+
+  it.each([
+    { name: 'remapped keys', keys: { 'form-submit-text': ['ctrl+n', 'enter'], 'form-cancel': ['ctrl+g'] }, hint: '  (ctrl+n for next, ctrl+g to cancel)' },
+    { name: 'only the bound key', keys: { 'form-cancel': [] }, hint: '  (enter for next)' },
+    { name: 'no keys', keys: { 'form-submit-text': [], 'form-cancel': [] }, hint: '' },
+  ])('names $name in the hint', ({ keys, hint }) => {
+    expect(textStepRow(TITLE_STEP, customKeys({ 'new-task-text': keys })).hint).toBe(hint);
+  });
+});
+
+describe('textStepCommand', () => {
+  const ENTER = inkKey({ return: true });
+  const ESC = inkKey({ escape: true });
+
+  it('submits with enter, cancels with esc and leaves every other key to the text', () => {
+    expect(textStepCommand(DEFAULT_KEY_BINDINGS, '\r', ENTER)).toBe('submit');
+    expect(textStepCommand(DEFAULT_KEY_BINDINGS, '', ESC)).toBe('cancel');
+    expect(textStepCommand(DEFAULT_KEY_BINDINGS, 'a', inkKey())).toBeUndefined();
+  });
+
+  it('follows remapped keys', () => {
+    const keys = customKeys({ 'new-task-text': { 'form-submit-text': ['ctrl+n'], 'form-cancel': ['ctrl+g'] } });
+
+    expect(textStepCommand(keys, 'n', inkKey({ ctrl: true }))).toBe('submit');
+    expect(textStepCommand(keys, 'g', inkKey({ ctrl: true }))).toBe('cancel');
+    expect(textStepCommand(keys, '\r', ENTER)).toBeUndefined();
+    expect(textStepCommand(keys, '', ESC)).toBeUndefined();
+  });
 });
 
 describe('newTaskConfirmation', () => {
-  it('names the id, the size and whether the task started, queued or is held', () => {
-    expect(newTaskConfirmation({ title: 'x', brief: '', after: [], size: 'small' }, result(true))).toBe('Created T-007, size small; started.');
-    expect(newTaskConfirmation({ title: 'x', brief: '', after: [] }, result(false))).toBe('Created T-007; queued until a slot is free.');
-    expect(newTaskConfirmation({ title: 'x', brief: '', after: [], hold: { source: 'tui' } }, result(false))).toBe(
-      'Created T-007; held: press p to start it.',
-    );
+  it('names the id, the size and whether the task started or queued', () => {
+    expect(newTaskConfirmation({ title: 'x', brief: '', after: [], size: 'small' }, result(true), 'p')).toBe('Created T-007, size small; started.');
+    expect(newTaskConfirmation({ title: 'x', brief: '', after: [] }, result(false), 'p')).toBe('Created T-007; queued until a slot is free.');
+  });
+
+  it.each([
+    { startKey: 'p', expected: 'Created T-007; held: press p to start it.' },
+    { startKey: 'ctrl+p', expected: 'Created T-007; held: press ctrl+p to start it.' },
+    { startKey: undefined, expected: 'Created T-007; held.' },
+  ])('names the key $startKey that starts a held task', ({ startKey, expected }) => {
+    expect(newTaskConfirmation({ title: 'x', brief: '', after: [], hold: { source: 'tui' } }, result(false), startKey)).toBe(expected);
   });
 });
 

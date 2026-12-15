@@ -144,7 +144,7 @@ describe('viewKeyScope', () => {
     { state: at({ focus: 'panel' }), expected: 'overview' },
     { state: at({ tab: 'brief', focus: 'panel' }), expected: 'text' },
     { state: at({ tab: 'log', focus: 'panel' }), expected: 'text' },
-    { state: at({ tab: 'files', focus: 'panel' }), expected: 'files' },
+    { state: at({ tab: 'files', focus: 'panel' }), expected: 'context' },
     { state: at({ tab: 'files', focus: 'reader' }), expected: 'reader' },
     { state: at({ tab: 'chat', focus: 'input' }), expected: 'input' },
   ])('$state.tab/$state.focus -> $expected', ({ state, expected }) => {

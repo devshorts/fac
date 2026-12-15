@@ -1,13 +1,16 @@
 import { useRef } from 'react';
 
 import { isDispatchedAction, type DispatchedAction } from './key-actions.js';
-import { resolveKeyAction, type InputOnlyAction, type KeyScope } from './key-bindings.js';
+import type { KeyBindingSet } from './key-binding-set.js';
+import type { InputOnlyAction, TextKeyScope } from './key-bindings.js';
 import { EMPTY_EDITOR, editLine, type LineEditorState } from './line-editor.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 
 export interface LineInputKeys {
+  /** The keys in effect. */
+  readonly keyBindings: KeyBindingSet;
   /** The key table scope the input resolves keys in. */
-  readonly scope: KeyScope;
+  readonly scope: TextKeyScope;
   /** The action in `scope` that sends the draft. */
   readonly sendAction: InputOnlyAction;
   /** Takes keys only when true. */
@@ -23,7 +26,7 @@ export interface LineInputKeys {
 }
 
 /** Keys of a one-line input: the send action submits, other actions in the scope dispatch, the rest edit the draft. */
-export function useLineInputKeys({ scope, sendAction, active, draft, onDraftChange, onSubmit, onKeyAction }: LineInputKeys): void {
+export function useLineInputKeys({ keyBindings, scope, sendAction, active, draft, onDraftChange, onSubmit, onKeyAction }: LineInputKeys): void {
   // Ink splits one stdin read into several key events that all run before the next render, so each
   // edit must build on the previous event's result, not on the draft this render received.
   const latest = useRef(draft);
@@ -37,7 +40,7 @@ export function useLineInputKeys({ scope, sendAction, active, draft, onDraftChan
   useTerminalInput(
     {
       onKey: (input, key) => {
-        const action = resolveKeyAction(input, key, scope);
+        const action = keyBindings.resolve(input, key, scope);
         if (action === sendAction) {
           const text = latest.current.text.trim();
           if (text.length > 0 && onSubmit(text)) changeDraft(EMPTY_EDITOR);

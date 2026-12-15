@@ -21,7 +21,7 @@ import {
 } from './schema.js';
 
 export interface ConfigIssue {
-  /** Path relative to the repo root. */
+  /** Path relative to the repo root; absolute for a file outside it. */
   file: string;
   /** Dotted path inside the file; empty for whole-file problems. */
   path: string;
@@ -29,18 +29,21 @@ export interface ConfigIssue {
 }
 
 export class FactoryConfigError extends FactoryError {
-  constructor(readonly issues: readonly ConfigIssue[]) {
-    super(formatIssues(issues));
+  constructor(
+    readonly issues: readonly ConfigIssue[],
+    heading = 'Invalid factory config',
+  ) {
+    super(formatIssues(issues, heading));
   }
 }
 
-function formatIssues(issues: readonly ConfigIssue[]): string {
+function formatIssues(issues: readonly ConfigIssue[], heading: string): string {
   const noun = issues.length === 1 ? 'problem' : 'problems';
   const lines = issues.map((issue) => {
     const location = issue.path === '' ? issue.file : `${issue.file} ${issue.path}`;
     return `  ${location}: ${issue.message}`;
   });
-  return [`Invalid factory config (${issues.length} ${noun}):`, ...lines].join('\n');
+  return [`${heading} (${issues.length} ${noun}):`, ...lines].join('\n');
 }
 
 const PERSONA_FILE = /\.yaml$/;

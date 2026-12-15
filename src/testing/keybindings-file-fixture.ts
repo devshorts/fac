@@ -1,0 +1,48 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { UserConfigPaths } from '../paths/user-config-paths.js';
+import { KeybindingsFile } from '../tui/keybindings-file.js';
+
+/** A temp XDG config home with room for a keybindings.yml; owns the temp dir. */
+export class KeybindingsFileFixture {
+  readonly paths: UserConfigPaths;
+
+  private constructor(readonly xdgConfigHome: string) {
+    this.paths = UserConfigPaths.resolve({ xdgConfigHome, home: xdgConfigHome });
+  }
+
+  /** No keybindings.yml, nor its directory. */
+  static missing(): KeybindingsFileFixture {
+    return new KeybindingsFileFixture(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-keybindings-')));
+  }
+
+  static with(yaml: string): KeybindingsFileFixture {
+    const fixture = KeybindingsFileFixture.missing();
+    fixture.write(yaml);
+    return fixture;
+  }
+
+  /** Absolute path of keybindings.yml. */
+  get file(): string {
+    return this.paths.keybindingsFile;
+  }
+
+  get keybindings(): KeybindingsFile {
+    return new KeybindingsFile(this.file);
+  }
+
+  write(yaml: string): void {
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(this.file, yaml);
+  }
+
+  read(): string {
+    return fs.readFileSync(this.file, 'utf8');
+  }
+
+  dispose(): void {
+    fs.rmSync(this.xdgConfigHome, { recursive: true, force: true });
+  }
+}

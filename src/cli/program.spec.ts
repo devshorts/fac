@@ -1,9 +1,11 @@
 import type { Command } from 'commander';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
+import { UserConfigPaths } from '../paths/user-config-paths.js';
 import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
+import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
 import type { CliContext } from './cli-context.js';
 import { HELP_GROUPS } from './command-spec.js';
 import { allCommandSpecs, buildProgram } from './program.js';
@@ -15,6 +17,7 @@ const unusedContext: CliContext = {
     throw new Error('not used');
   },
   launchTui: () => Promise.reject(new Error('not used')),
+  userConfig: new UserConfigPaths('/not-used'),
   runInteractive: () => 0,
   readFile: () => '',
   writeFile: () => '',
@@ -157,8 +160,18 @@ describe('fac help', () => {
 });
 
 describe('fac with no command', () => {
-  it('starts eligible queued tasks before it opens the dashboard', async () => {
-    const calls: string[] = [];
+  let keybindings: KeybindingsFileFixture;
+
+  beforeEach(() => {
+    keybindings = KeybindingsFileFixture.missing();
+  });
+
+  afterEach(() => {
+    keybindings.dispose();
+  });
+
+  /** Runs `fac` over one queued task, adding what it starts and launches to `calls`. */
+  async function runFac(calls: string[]): Promise<void> {
     const app = new FakeFactoryApp(new FactoryPaths('/repo'), [taskView('T-001', { status: 'ready' })]);
     app.startQueued.mockImplementation(() => {
       calls.push('startQueued');
@@ -166,16 +179,39 @@ describe('fac with no command', () => {
     });
     const context: CliContext = {
       ...unusedContext,
+      userConfig: keybindings.paths,
       openApp: () => Promise.resolve(app),
-      launchTui: (_opened, startedFromQueue) => {
-        calls.push(`launchTui ${startedFromQueue.join(',')}`);
+      launchTui: (_opened, { startedFromQueue, keyBindings }) => {
+        calls.push(`launchTui ${startedFromQueue.join(',')}`, `approve ${keyBindings.keyText('approve', 'dashboard')}`);
         return Promise.resolve();
       },
     };
-
     await buildProgram(context).parseAsync([], { from: 'user' });
+  }
 
-    expect(calls).toEqual(['startQueued', 'launchTui T-001']);
+  it('starts eligible queued tasks before it opens the dashboard', async () => {
+    const calls: string[] = [];
+
+    await runFac(calls);
+
+    expect(calls).toEqual(['startQueued', 'launchTui T-001', 'approve a']);
+  });
+
+  it("opens the dashboard with the user's keys", async () => {
+    keybindings.write('dashboard: {approve: [ctrl+g]}');
+    const calls: string[] = [];
+
+    await runFac(calls);
+
+    expect(calls).toContain('approve ctrl+g');
+  });
+
+  it('starts no queued task and opens nothing when keybindings.yml is invalid', async () => {
+    keybindings.write('dashboard: {approve: [foo]}');
+    const calls: string[] = [];
+
+    await expect(runFac(calls)).rejects.toThrow('dashboard.approve[0]: unknown key "foo"');
+    expect(calls).toEqual([]);
   });
 });
 

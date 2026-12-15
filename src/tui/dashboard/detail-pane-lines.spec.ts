@@ -23,7 +23,7 @@ function viewAt(status: TaskView['task']['status'], stage: string): TaskView {
 
 function request(overrides: Partial<DetailPaneRequest> & Pick<DetailPaneRequest, 'view' | 'attention'>): DetailPaneRequest {
   return {
-    prompt: { draft: EMPTY_EDITOR, focused: false },
+    prompt: { draft: EMPTY_EDITOR, focused: false, focusKey: 'm' },
     changeSize: undefined,
     decisions: [],
     artifacts: NO_ARTIFACTS,
@@ -114,7 +114,7 @@ const STATES: Record<string, DetailPaneRequest> = {
   'prompt focused': request({
     view: viewAt('failed', 'pr'),
     attention: { kind: 'stopped', status: 'failed', stage: 'pr', loops: 0, reason: 'pr failed', evidence: { kind: 'stderr', lines: ['fatal: no remote'] } },
-    prompt: { draft: { text: 'push to the fork instead' }, focused: true },
+    prompt: { draft: { text: 'push to the fork instead' }, focused: true, focusKey: 'm' },
     changeSize: { committed: { files: 12, insertions: 340, deletions: 80 }, uncommitted: { files: 3, insertions: 25, deletions: 4 } },
     internals: INTERNALS,
   }),
@@ -207,6 +207,16 @@ describe('detailPaneLines', () => {
     expect(focused).toContain('> push to the fork instead ');
     expect(idle).toContain('> m: reply to the gate');
     expect(done.some((line) => line.startsWith('> '))).toBe(false);
+  });
+
+  it.each([
+    { status: 'blocked' as const, focusKey: 'ctrl+o', hint: '> ctrl+o: say what to change, then resume' },
+    { status: 'awaiting_gate' as const, focusKey: undefined, hint: '> reply to the gate' },
+    { status: 'running' as const, focusKey: undefined, hint: '> message the running agent' },
+  ])('hints "$hint" at a $status task', ({ status, focusKey, hint }) => {
+    const prompt = { draft: EMPTY_EDITOR, focused: false, focusKey };
+
+    expect(texts(request({ view: viewAt(status, 'plan'), attention: { kind: 'none' }, prompt }))).toContain(hint);
   });
 
   it('shows branch, worktree, session and resume only with internals', () => {

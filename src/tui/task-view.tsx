@@ -1,64 +1,104 @@
-import { Box, Text } from 'ink';
+import { Box } from 'ink';
 import type { ReactNode } from 'react';
 
+import { FilesTab } from './files-tab.js';
 import { OverviewTab } from './overview-tab.js';
+import type { OverviewWindows } from './overview-windows.js';
+import type { TaskViewLayout } from './screen-layout.js';
+import type { StyledLine } from './styled-text.js';
+import { TaskViewHeaderView } from './task-view-header-view.js';
+import type { TaskViewModel } from './task-view-model.js';
+import type { ViewState } from './task-view-state.js';
 import { TextViewport } from './text-viewport.js';
-import type { StyledLine, TaskViewModel } from './task-view-model.js';
-import { VIEW_VIEWPORT_LINES, type ViewState, type ViewTab } from './task-view-state.js';
+import { BORDER_COLOR, FOCUS_BORDER_COLOR } from './theme.js';
 import { ViewTabStrip } from './view-tab-strip.js';
 
 export interface TaskViewProps {
   readonly model: TaskViewModel;
-  readonly tabs: readonly ViewTab[];
-  /** Resolved against `tabs`. */
+  /** Resolved. */
   readonly state: ViewState;
-  /** Lines of the active text tab (everything but Overview). */
+  readonly layout: TaskViewLayout;
+  readonly fileNames: readonly string[];
+  /** textTabLines for the current tab. */
   readonly lines: readonly StyledLine[];
-  /** First visible line, already clamped. */
+  /** Clamped first visible line. */
   readonly scroll: number;
-  /** The message input while typing on the Chat tab; otherwise the Chat tab shows a hint. */
+  readonly overview: OverviewWindows;
+  /** Row of the selected Artifacts link. */
+  readonly selectedArtifactRow: number | undefined;
+  /** <ChatInput>, rendered on the Chat tab only. */
   readonly chatInput: ReactNode;
 }
 
-const EMPTY_TEXT: Record<Exclude<ViewTab['kind'], 'overview'>, string> = {
-  chat: 'Nothing said yet.',
-  brief: 'Empty file.',
-  file: 'Empty file.',
-  log: 'No output yet.',
-};
+const EMPTY_TEXT = { chat: 'Nothing said yet.', brief: 'No brief.md yet.', log: 'No output yet.' } as const;
 
-function TaskViewHeader({ model }: { readonly model: TaskViewModel }) {
-  const { header } = model;
+function PanelBox({ focused, height, children }: { readonly focused: boolean; readonly height: number; readonly children: ReactNode }) {
   return (
-    <>
-      <Text bold wrap="truncate-end">
-        {header.title}
-      </Text>
-      <Text wrap="truncate-end">
-        <Text dimColor>{header.facts}</Text>
-        {header.waiting === undefined ? null : <Text bold color="yellow">{`  Waiting on you: ${header.waiting}`}</Text>}
-      </Text>
-    </>
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor={focused ? FOCUS_BORDER_COLOR : BORDER_COLOR}
+      paddingX={1}
+      height={height}
+      overflow="hidden"
+      flexShrink={0}
+    >
+      {children}
+    </Box>
   );
 }
 
-function ChatInputLine({ input }: { readonly input: ReactNode }) {
-  return input ?? <Text dimColor>{'> t to type a message to the agent'}</Text>;
+function Panel(props: TaskViewProps) {
+  const { model, state, layout, fileNames, lines, scroll } = props;
+  switch (state.tab) {
+    case 'overview':
+      return (
+        <OverviewTab
+          windows={props.overview}
+          layout={layout.overview}
+          columns={layout.columns}
+          selectedRow={props.selectedArtifactRow}
+          liveChatSubtitle={model.stagePersona}
+          focused={state.focus === 'panel'}
+        />
+      );
+    case 'files':
+      return (
+        <FilesTab
+          fileNames={fileNames}
+          selected={state.file}
+          focus={state.focus}
+          layout={layout.files}
+          height={layout.panelRows}
+          lines={lines}
+          scroll={scroll}
+        />
+      );
+    case 'chat':
+      return (
+        <PanelBox focused={state.focus === 'input'} height={layout.panelRows}>
+          <TextViewport lines={lines} scroll={scroll} height={layout.chatViewport} emptyText={EMPTY_TEXT.chat} position={false} />
+          {props.chatInput}
+        </PanelBox>
+      );
+    case 'brief':
+    case 'log':
+      return (
+        <PanelBox focused={state.focus === 'panel'} height={layout.panelRows}>
+          <TextViewport lines={lines} scroll={scroll} height={layout.textViewport} emptyText={EMPTY_TEXT[state.tab]} position />
+        </PanelBox>
+      );
+  }
 }
 
-/** The full-screen task view: header, tab strip, then the active tab. */
-export function TaskView({ model, tabs, state, lines, scroll, chatInput }: TaskViewProps) {
-  const { tab } = state;
+/** The full-screen task view: header, tab strip, then the panel of the selected tab, exactly panelRows + 5 rows. */
+export function TaskView(props: TaskViewProps) {
+  const { model, state, layout, fileNames } = props;
   return (
-    <Box flexDirection="column" borderStyle="round" paddingX={1}>
-      <TaskViewHeader model={model} />
-      <ViewTabStrip tabs={tabs} active={tab} />
-      {tab.kind === 'overview' ? (
-        <OverviewTab model={model} link={state.link} />
-      ) : (
-        <TextViewport lines={lines} scroll={scroll} height={VIEW_VIEWPORT_LINES} emptyText={EMPTY_TEXT[tab.kind]} />
-      )}
-      {tab.kind === 'chat' ? <ChatInputLine input={chatInput} /> : null}
+    <Box flexDirection="column" height={layout.panelRows + 5} overflow="hidden" flexShrink={0}>
+      <TaskViewHeaderView header={model.header} width={layout.columns} />
+      <ViewTabStrip active={state.tab} fileCount={fileNames.length} barFocused={state.focus === 'tabs'} />
+      <Panel {...props} />
     </Box>
   );
 }

@@ -157,6 +157,28 @@ describe('loadFactoryConfig', () => {
     expect(config.workflow.vars['check']).toBe('');
   });
 
+  it.each([
+    { name: 'turns TUI mouse mode on when tui is absent', yaml: '', mouse: true },
+    { name: 'reads tui.mouse false', yaml: 'tui:\n  mouse: false\n', mouse: false },
+    { name: 'keeps the mouse default for an empty tui', yaml: 'tui: {}\n', mouse: true },
+  ])('$name', ({ yaml, mouse }) => {
+    fixture.write('factory.yaml', WORKFLOW + yaml);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const config = loadFactoryConfig(fixture.paths);
+
+    expect(config.workflow.tui.mouse).toBe(mouse);
+  });
+
+  it('rejects an unknown tui key', () => {
+    fixture.write('factory.yaml', `${WORKFLOW}tui:\n  colours: dark\n`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.issues).toContainEqual(expect.objectContaining({ file: '.factory/factory.yaml', path: 'tui' }));
+  });
+
   it('loads the shipped defaults with a description on every stage and persona', () => {
     initFactory(fixture.paths, { force: false });
 

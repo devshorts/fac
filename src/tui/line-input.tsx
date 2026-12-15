@@ -1,40 +1,52 @@
-import { Text, useInput } from 'ink';
+import { Text } from 'ink';
 import { useState } from 'react';
+
+import { EMPTY_EDITOR, editLine, visibleInputText } from './line-editor.js';
+import { useTerminalInput } from './terminal-input.js';
+import { toneColor } from './theme.js';
 
 export interface LineInputProps {
   readonly prompt: string;
   readonly onSubmit: (text: string) => void;
   readonly onCancel: () => void;
+  /** Columns of the row; typing past the edge scrolls the text instead of wrapping. */
+  readonly width: number;
 }
 
+const HINT = '  (enter to send, esc to cancel)';
+
 /** One-line text entry: enter submits, escape cancels. */
-export function LineInput({ prompt, onSubmit, onCancel }: LineInputProps) {
-  const [text, setText] = useState('');
+export function LineInput({ prompt, onSubmit, onCancel, width }: LineInputProps) {
+  const [editor, setEditor] = useState(EMPTY_EDITOR);
 
-  useInput((input, key) => {
-    if (key.escape) {
-      onCancel();
-      return;
-    }
-    if (key.return) {
-      onSubmit(text.trim());
-      return;
-    }
-    if (key.backspace || key.delete) {
-      setText((current) => current.slice(0, -1));
-      return;
-    }
-    if (!key.ctrl && !key.meta && input.length > 0) {
-      setText((current) => current + input);
-    }
-  });
+  useTerminalInput(
+    {
+      onKey: (input, key) => {
+        if (key.escape) {
+          onCancel();
+          return;
+        }
+        if (key.return) {
+          onSubmit(editor.text.trim());
+          return;
+        }
+        setEditor((current) => {
+          const result = editLine(current, input, key);
+          return result.kind === 'edit' ? result.state : current;
+        });
+      },
+    },
+    { isActive: true },
+  );
 
+  const label = `${prompt} `;
+  const room = width - label.length - HINT.length;
   return (
     <Text>
-      <Text color="cyan">{`${prompt} `}</Text>
-      <Text>{text}</Text>
+      <Text color={toneColor('cyan')}>{label}</Text>
+      <Text color={toneColor('text')}>{visibleInputText(editor.text, room)}</Text>
       <Text inverse> </Text>
-      <Text dimColor>  (enter to send, esc to cancel)</Text>
+      <Text color={toneColor('dim')}>{HINT}</Text>
     </Text>
   );
 }

@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { PersonaSchema, WorkflowSchema, type FactoryConfig } from '../config/schema.js';
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
+import { formatCommandLogLine } from '../runners/log-format.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { InboxEvent, RunRecord, TaskStatus } from '../tasks/task-state.js';
 import { FakeRunner } from './fake-runner.js';
@@ -14,6 +15,7 @@ export interface TaskViewOptions {
   stage?: string;
   stale?: boolean;
   runs?: RunRecord[];
+  note?: string;
 }
 
 /** A TaskView with defaults; needsYou = stale || status in {awaiting_gate, blocked, failed}, like the engine. */
@@ -33,6 +35,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       loops: {},
       inboxCursor: 0,
       runs,
+      ...(options.note === undefined ? {} : { note: options.note }),
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
     },
@@ -56,6 +59,21 @@ export function agentRun(runId: string, options: { stage: string; persona: strin
     logPath: `runs/${runId}.jsonl`,
   };
 }
+
+/** A command run (no runner) whose log is runs/<runId>.jsonl. */
+export function commandRun(runId: string, options: { stage: string; startedAt: string; exitCode?: number }): RunRecord {
+  return {
+    runId,
+    stage: options.stage,
+    kind: 'command',
+    startedAt: options.startedAt,
+    ...(options.exitCode === undefined ? {} : { exitCode: options.exitCode }),
+    logPath: `runs/${runId}.jsonl`,
+  };
+}
+
+/** The time FakeFactoryApp.say stamps on the message it appends to the inbox. */
+export const FAKE_SAY_AT = '2026-01-01T12:00:00.000Z';
 
 /** Workflow plan/synthesize/design with personas planner(writes plan.md), synthesizer(writes plan.md, questions.md), designer(writes design.md). */
 export function tuiTestConfig(): FactoryConfig {
@@ -82,7 +100,9 @@ export function tuiTestConfig(): FactoryConfig {
 export class FakeFactoryApp implements FactoryAppApi {
   readonly approve = vi.fn<(taskId: string) => void>();
   readonly reply = vi.fn<(taskId: string, text: string) => void>();
-  readonly say = vi.fn<(taskId: string, text: string) => void>();
+  readonly say = vi.fn<(taskId: string, text: string) => void>((taskId, text) => {
+    this.inbox.set(taskId, [...this.inboxEvents(taskId), { type: 'message', text, at: FAKE_SAY_AT }]);
+  });
   readonly pause = vi.fn<(taskId: string) => void>();
   readonly stop = vi.fn<(taskId: string) => void>();
   readonly resume = vi.fn<(taskId: string) => void>();
@@ -125,8 +145,8 @@ export class FakeFactoryApp implements FactoryAppApi {
     return undefined;
   }
 
-  formatLogLine(_run: unknown, raw: string): string {
-    return raw;
+  formatLogLine(run: RunRecord, raw: string): string | undefined {
+    return run.runner === undefined ? formatCommandLogLine(raw) : new FakeRunner().formatLogLine(raw);
   }
 
   inboxEvents(taskId: string): InboxEvent[] {

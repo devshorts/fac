@@ -2,17 +2,20 @@ import { describe, expect, it } from 'vitest';
 
 import type { InboxEvent } from '../tasks/task-state.js';
 import { agentRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { taskViewLayout } from './screen-layout.js';
+import { lineText } from './styled-text.js';
 import {
-  buildChat,
+  artifactLines,
+  buildArtifactsSummary,
   buildDecisions,
   buildTaskViewModel,
-  chatLines,
   findArtifacts,
-  liveChatLines,
+  overviewCards,
   textTabLines,
-  wrapLines,
+  type ArtifactsSummary,
   type TaskViewSources,
 } from './task-view-model.js';
+import { INITIAL_VIEW } from './task-view-state.js';
 
 const PLAN_RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });
 const DESIGN_RUN = agentRun('r2', { stage: 'design', persona: 'designer', startedAt: '2026-01-01T12:00:00.000Z' });
@@ -34,67 +37,6 @@ const RUN_CHATS = [
     ],
   },
 ];
-
-describe('buildChat', () => {
-  it('merges your events and agent turns oldest first, leaving out pause/stop/resume', () => {
-    const chat = buildChat(EVENTS, RUN_CHATS);
-
-    expect(chat.map((entry) => (entry.kind === 'you' ? `you ${entry.type}` : `${entry.persona} ${entry.item.text}`))).toEqual([
-      'planner Read brief.md',
-      'planner Plan written.',
-      'you approve',
-      'designer Design ready.',
-      'you message',
-      'you reply',
-    ]);
-  });
-
-  it('gives a message the stage of the run that was current when it was sent', () => {
-    const message = buildChat(EVENTS, RUN_CHATS).find((entry) => entry.kind === 'you' && entry.type === 'message');
-
-    expect(message).toMatchObject({ stage: 'design' });
-  });
-});
-
-describe('chatLines', () => {
-  it('shows a header per event and per run, indented bodies and dim tool calls', () => {
-    const lines = chatLines(buildChat(EVENTS, RUN_CHATS), 80);
-
-    expect(lines.map((line) => `${line.tone}|${line.text}`)).toEqual([
-      'agent|planner (plan)  2026-01-01 10:00',
-      'dim|  tool: Read brief.md',
-      'normal|  Plan written.',
-      'normal|',
-      'you|you approved plan  2026-01-01 11:00',
-      'normal|',
-      'agent|designer (design)  2026-01-01 12:00',
-      'normal|  Design ready.',
-      'normal|',
-      'you|you said at design  2026-01-01 12:30',
-      'normal|  Keep it small.',
-      'normal|',
-      'you|you replied at design  2026-01-01 13:00',
-      'normal|  Use tabs.',
-      'normal|  Not a modal.',
-    ]);
-  });
-
-  it('wraps long text inside the indent', () => {
-    const chat = buildChat([], [{ run: PLAN_RUN, items: [{ kind: 'text', text: 'aaaa bbbb cccc' }] }]);
-
-    expect(chatLines(chat, 10).slice(1).map((line) => line.text)).toEqual(['  aaaa', '  bbbb', '  cccc']);
-  });
-});
-
-describe('liveChatLines', () => {
-  it('shows the last entries as one line each', () => {
-    expect(liveChatLines(buildChat(EVENTS, RUN_CHATS), 3).map((line) => line.text)).toEqual([
-      'designer: Design ready.',
-      'you: Keep it small.',
-      'you: Use tabs.',
-    ]);
-  });
-});
 
 describe('findArtifacts', () => {
   it('finds artifact and pull request links, labelled by the text before them or the source', () => {
@@ -120,9 +62,77 @@ describe('buildDecisions', () => {
   });
 });
 
-describe('wrapLines', () => {
-  it('breaks at spaces, hard-breaks long words and keeps short lines', () => {
-    expect(wrapLines(['short', 'aaa bbb ccc', 'xxxxxxxxxx', ''], 7)).toEqual(['short', 'aaa bbb', 'ccc', 'xxxxxxx', 'xxx', '']);
+
+describe('buildArtifactsSummary', () => {
+  const base = { branch: 'factory/T-001', taskDir: '/repo/.factory/tasks/T-001', files: [], agentTexts: [], runLogLinks: [] };
+
+  it('finds the PR in run logs with its state and puts it first among the links', () => {
+    const summary = buildArtifactsSummary({
+      ...base,
+      files: [{ name: 'design.md', lines: ['Design canvas: https://claude.ai/artifact/abc'] }],
+      runLogLinks: ['Creating pull request for factory/T-001 into main', 'https://github.com/acme/app/pull/6'],
+    });
+
+    expect(summary.pullRequest).toEqual({ number: 6, url: 'https://github.com/acme/app/pull/6', state: 'open' });
+    expect(summary.designFiles).toEqual([{ label: 'design.md', url: 'file:///repo/.factory/tasks/T-001/design.md' }]);
+    expect(summary.links.map((link) => link.url)).toEqual(['https://github.com/acme/app/pull/6', 'https://claude.ai/artifact/abc']);
+  });
+
+  it('takes a PR from an agent reply and lists no PR twice', () => {
+    const summary = buildArtifactsSummary({
+      ...base,
+      agentTexts: [{ source: 'planner reply', text: 'Opened https://github.com/a/b/pull/3.' }],
+    });
+
+    expect(summary.pullRequest?.number).toBe(3);
+    expect(summary.links).toEqual([{ label: 'pull request', url: 'https://github.com/a/b/pull/3' }]);
+  });
+});
+
+describe('artifactLines', () => {
+  const summary: ArtifactsSummary = {
+    pullRequest: { number: 6, url: 'https://github.com/acme/app/pull/6', state: 'open' },
+    branch: 'factory/T-001',
+    designFiles: [{ label: 'design.md', url: 'file:///t/design.md' }],
+    links: [
+      { label: 'pull request', url: 'https://github.com/acme/app/pull/6' },
+      { label: 'Design canvas', url: 'https://claude.ai/artifact/abc' },
+    ],
+  };
+
+  it('shows the PR, branch, design files and other links, with the row of each link', () => {
+    const { lines, selectableRows } = artifactLines(summary, 60);
+
+    expect(lines.map(lineText)).toEqual([
+      'PR      #6 open',
+      'branch  factory/T-001',
+      'design  design.md',
+      'Design canvas  https://claude.ai/artifact/abc',
+    ]);
+    expect(selectableRows).toEqual([0, 3]);
+    expect(lines[0]?.spans.find((piece) => piece.text === '#6')).toMatchObject({ tone: 'cyan', url: summary.links[0]?.url });
+    expect(lines[2]?.spans.find((piece) => piece.text === 'design.md')?.url).toBe('file:///t/design.md');
+  });
+
+  it('shows no state word when the state is unknown', () => {
+    const { lines } = artifactLines({ ...summary, pullRequest: { ...summary.pullRequest!, state: undefined } }, 60);
+
+    expect(lineText(lines[0]!)).toBe('PR      #6');
+  });
+
+  it('shows the branch and No links yet. only when there is no PR, design file or link', () => {
+    const { lines, selectableRows } = artifactLines({ pullRequest: undefined, branch: 'factory/T-001', designFiles: [], links: [] }, 60);
+
+    expect(lines.map(lineText)).toEqual(['branch  factory/T-001', 'No links yet.']);
+    expect(selectableRows).toEqual([]);
+  });
+
+  it('wraps a long branch instead of cutting it', () => {
+    const branch = `factory/T-005-${'x'.repeat(40)}`;
+    const { lines } = artifactLines({ pullRequest: undefined, branch, designFiles: [], links: [] }, 30);
+
+    expect(lines.every((line) => lineText(line).length <= 30)).toBe(true);
+    expect(lines.map((line) => lineText(line).trim()).join('')).toContain(branch.replace('branch', ''));
   });
 });
 
@@ -132,35 +142,40 @@ describe('buildTaskViewModel', () => {
       view: taskView('T-001', { status: 'awaiting_gate', stage: 'design' }),
       config: tuiTestConfig(),
       files: [
-        { name: 'brief.md', lines: ['# Tabs', '', 'Add tabs.', 'Second line.', 'Third line.'] },
+        { name: 'brief.md', lines: ['# Tabs', '', 'Add tabs.'] },
         { name: 'design.md', lines: ['Design canvas: https://claude.ai/artifact/abc'] },
       ],
       events: EVENTS,
       runChats: RUN_CHATS,
-      width: 80,
+      runLogLinks: [],
+      taskDir: '/repo/.factory/tasks/T-001',
       ...overrides,
     };
   }
 
-  it('fills the header with the stage persona, runner and waiting text', () => {
-    expect(buildTaskViewModel(sources()).header).toEqual({
-      title: 'T-001  Task T-001',
-      facts: 'stage design  status awaiting_gate  persona designer (claude)',
-      waiting: 'review design',
-    });
+  it('builds the header, the raw brief and the stage persona', () => {
+    const model = buildTaskViewModel(sources());
+
+    expect(model.header.status).toBe('waiting on you');
+    expect(model.brief).toEqual(['# Tabs', '', 'Add tabs.']);
+    expect(model.stagePersona).toBe('designer (claude)');
   });
 
-  it('previews the first three non-empty brief lines', () => {
-    expect(buildTaskViewModel(sources()).briefPreview).toEqual(['# Tabs', 'Add tabs.', 'Second line.']);
-  });
-
-  it('collects artifacts from files and agent replies', () => {
+  it('collects the PR from agent replies and links from files', () => {
     const runChats = [{ run: PLAN_RUN, items: [{ kind: 'text' as const, text: 'PR: https://github.com/a/b/pull/3' }] }];
 
-    expect(buildTaskViewModel(sources({ runChats })).artifacts.map((artifact) => artifact.url)).toEqual([
-      'https://claude.ai/artifact/abc',
-      'https://github.com/a/b/pull/3',
-    ]);
+    const { artifacts } = buildTaskViewModel(sources({ runChats }));
+
+    expect(artifacts.pullRequest?.number).toBe(3);
+    expect(artifacts.links.map((artifact) => artifact.url)).toEqual(['https://github.com/a/b/pull/3', 'https://claude.ai/artifact/abc']);
+    expect(artifacts.designFiles.map((file) => file.label)).toEqual(['design.md']);
+  });
+
+  it('folds the chat into blocks', () => {
+    const kinds = buildTaskViewModel(sources()).chat.map((block) => block.kind);
+
+    expect(kinds[0]).toBe('divider');
+    expect(kinds).toContain('tools');
   });
 
   it('reads decisions.md when present', () => {
@@ -170,32 +185,70 @@ describe('buildTaskViewModel', () => {
   });
 });
 
+describe('overviewCards', () => {
+  const layout = taskViewLayout({ rows: 40, columns: 100, fileNames: [], decisionCount: 1, artifactRows: 2 }).overview;
+
+  it('renders the brief as markdown and marks decisions with a green +', () => {
+    const model = buildTaskViewModel({
+      view: taskView('T-001', { status: 'running' }),
+      config: tuiTestConfig(),
+      files: [{ name: 'brief.md', lines: ['# Tabs'] }],
+      events: [{ type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z' }],
+      runChats: [],
+      runLogLinks: [],
+      taskDir: '/t',
+    });
+
+    const cards = overviewCards(model, layout);
+
+    expect(cards.brief.map(lineText)).toEqual(['Tabs']);
+    expect(cards.decisions.map(lineText)).toEqual(['+ Approved plan (you)']);
+    expect(cards.decisions[0]?.spans[0]).toMatchObject({ text: '+', tone: 'green' });
+    expect(cards.liveChat.map(lineText).join('\n')).toContain('approved plan');
+  });
+
+  it('shows the empty texts', () => {
+    const model = buildTaskViewModel({
+      view: taskView('T-001', { status: 'running' }),
+      config: tuiTestConfig(),
+      files: [],
+      events: [],
+      runChats: [],
+      runLogLinks: [],
+      taskDir: '/t',
+    });
+
+    const cards = overviewCards(model, layout);
+
+    expect(cards.brief.map(lineText)).toEqual(['No brief.md yet.']);
+    expect(cards.decisions.map(lineText)).toEqual(['None yet.']);
+    expect(cards.liveChat.map(lineText)).toEqual(['Nothing said yet.']);
+  });
+});
+
 describe('textTabLines', () => {
+  const layout = taskViewLayout({ rows: 40, columns: 84, fileNames: ['brief.md', 'plan.md'], decisionCount: 0, artifactRows: 1 });
   const content = {
-    chat: [{ text: 'you approved plan', tone: 'you' as const }],
+    chat: [],
     files: [
-      { name: 'brief.md', lines: ['Brief body'] },
+      { name: 'brief.md', lines: ['# Brief body'] },
       { name: 'plan.md', lines: ['aaa bbb'] },
     ],
     logTitle: 'Log: plan (r1)',
     logLines: ['started'],
   };
 
-  it('picks the lines of each text tab, wrapping files', () => {
-    expect(textTabLines({ kind: 'chat' }, content, 80)).toEqual(content.chat);
-    expect(textTabLines({ kind: 'brief' }, content, 80)).toEqual([{ text: 'Brief body', tone: 'normal' }]);
-    expect(textTabLines({ kind: 'file', name: 'plan.md' }, content, 4)).toEqual([
-      { text: 'aaa', tone: 'normal' },
-      { text: 'bbb', tone: 'normal' },
-    ]);
-    expect(textTabLines({ kind: 'overview' }, content, 80)).toEqual([]);
+  it('renders Brief and the selected file as markdown', () => {
+    expect(textTabLines({ ...INITIAL_VIEW, tab: 'brief' }, content, layout).map(lineText)).toEqual(['Brief body']);
+    expect(textTabLines({ ...INITIAL_VIEW, tab: 'files', file: 1 }, content, layout).map(lineText)).toEqual(['aaa bbb']);
+    expect(textTabLines({ ...INITIAL_VIEW, tab: 'overview' }, content, layout)).toEqual([]);
   });
 
   it('heads the log with its title and shows nothing when there is no output', () => {
-    expect(textTabLines({ kind: 'log' }, content, 80)).toEqual([
-      { text: 'Log: plan (r1)', tone: 'dim' },
-      { text: 'started', tone: 'normal' },
-    ]);
-    expect(textTabLines({ kind: 'log' }, { ...content, logLines: [] }, 80)).toEqual([]);
+    const lines = textTabLines({ ...INITIAL_VIEW, tab: 'log' }, content, layout);
+
+    expect(lines.map(lineText)).toEqual(['Log: plan (r1)', 'started']);
+    expect(lines[0]?.spans[0]?.tone).toBe('dim');
+    expect(textTabLines({ ...INITIAL_VIEW, tab: 'log' }, { ...content, logLines: [] }, layout)).toEqual([]);
   });
 });

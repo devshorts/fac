@@ -1,24 +1,45 @@
 import { Box, Text } from 'ink';
 
-import { tabId, tabLabel, type ViewTab } from './task-view-state.js';
+import { StyledLineText } from './styled-line.js';
+import { span, type Span } from './styled-text.js';
+import { tabStripCells, type ViewTab } from './task-view-state.js';
+import { BORDER_COLOR } from './theme.js';
 
 export interface ViewTabStripProps {
-  readonly tabs: readonly ViewTab[];
   readonly active: ViewTab;
+  readonly fileCount: number;
+  /** true: selected tab filled (background cyan, ink text, bold); false: selected tab cyan, bold, underlined. */
+  readonly barFocused: boolean;
 }
 
-/** Active tab: `[label]` bold, inverse, cyan; inactive: ` label ` dim. Wraps rather than hiding tabs. */
-export function ViewTabStrip({ tabs, active }: ViewTabStripProps) {
-  const activeId = tabId(active);
+function labelSpan(text: string, selected: boolean, barFocused: boolean): Span {
+  if (!selected) return span(text, 'dim');
+  return barFocused ? span(text, 'ink', { background: 'cyan', bold: true }) : span(text, 'cyan', { bold: true, underline: true });
+}
+
+function stripSpans(active: ViewTab, fileCount: number, barFocused: boolean): Span[] {
+  return tabStripCells(fileCount).flatMap((cell, index) => [
+    ...(index === 0 ? [] : [span(' ', 'dim')]),
+    labelSpan(` ${cell.label} `, cell.tab === active, barFocused),
+  ]);
+}
+
+/** The five tab labels on one row, then a one-row rule in the border colour. */
+export function ViewTabStrip({ active, fileCount, barFocused }: ViewTabStripProps) {
   return (
-    <Box flexWrap="wrap">
-      {tabs.map((tab) =>
-        tabId(tab) === activeId ? (
-          <Text key={tabId(tab)} bold inverse color="cyan">{`[${tabLabel(tab)}]`}</Text>
-        ) : (
-          <Text key={tabId(tab)} dimColor>{` ${tabLabel(tab)} `}</Text>
-        ),
-      )}
+    <Box flexDirection="column" height={2} flexShrink={0}>
+      <StyledLineText line={{ spans: stripSpans(active, fileCount, barFocused) }} />
+      <Box
+        borderStyle="round"
+        borderTop={false}
+        borderLeft={false}
+        borderRight={false}
+        borderColor={BORDER_COLOR}
+        height={1}
+        overflow="hidden"
+      >
+        <Text> </Text>
+      </Box>
     </Box>
   );
 }

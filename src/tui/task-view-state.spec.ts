@@ -1,132 +1,90 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  BRIEF_TAB,
-  CHAT_TAB,
   clampScroll,
   FOLLOW,
   INITIAL_VIEW,
-  LOG_TAB,
-  moveLink,
-  OVERVIEW_TAB,
   resolveView,
-  scrollBy,
   showFile,
-  stepTab,
-  tabId,
   tabLabel,
-  viewTabs,
+  tabStripCells,
+  VIEW_TABS,
   type ViewState,
-  type ViewTab,
 } from './task-view-state.js';
 
-const PLAN_TAB: ViewTab = { kind: 'file', name: 'plan.md' };
-const TABS = viewTabs(['brief.md', 'plan.md']);
-
-function onPlan(scroll: number): ViewState {
-  return { ...INITIAL_VIEW, tab: PLAN_TAB, scroll };
-}
-
-describe('viewTabs', () => {
-  it('orders Overview, Chat, Brief, the other files, then Log', () => {
-    expect(TABS.map(tabLabel)).toEqual(['Overview', 'Chat', 'Brief', 'plan.md', 'Log']);
-  });
-
-  it('gives each tab a stable id', () => {
-    expect(TABS.map(tabId)).toEqual(['overview', 'chat', 'brief', 'file:plan.md', 'log']);
+describe('tabLabel', () => {
+  it('names the five tabs, with the file count on Files', () => {
+    expect(VIEW_TABS.map((tab) => tabLabel(tab, 4))).toEqual(['Overview', 'Chat', 'Brief', 'Files (4)', 'Log']);
   });
 });
 
-describe('stepTab', () => {
-  it('moves one tab and resets the scroll', () => {
-    expect(stepTab(onPlan(4), TABS, 1)).toEqual({ ...INITIAL_VIEW, tab: LOG_TAB });
-    expect(stepTab(onPlan(4), TABS, -1)).toEqual({ ...INITIAL_VIEW, tab: BRIEF_TAB });
+describe('tabStripCells', () => {
+  it('pads each label with a space on both sides and separates cells by one space', () => {
+    const cells = tabStripCells(9);
+
+    expect(cells.map(({ label, start, width }) => ({ label, start, width }))).toEqual([
+      { label: 'Overview', start: 0, width: 10 },
+      { label: 'Chat', start: 11, width: 6 },
+      { label: 'Brief', start: 18, width: 7 },
+      { label: 'Files (9)', start: 26, width: 11 },
+      { label: 'Log', start: 38, width: 5 },
+    ]);
   });
 
-  it('opens Chat at the bottom, following new lines', () => {
-    expect(stepTab(INITIAL_VIEW, TABS, 1)).toEqual({ ...INITIAL_VIEW, tab: CHAT_TAB, scroll: FOLLOW });
-  });
+  it('fits one line at 80 columns', () => {
+    const last = tabStripCells(99).at(-1);
 
-  it('clamps at both ends', () => {
-    expect(stepTab(INITIAL_VIEW, TABS, -1)).toBe(INITIAL_VIEW);
-    const onLog: ViewState = { ...INITIAL_VIEW, tab: LOG_TAB };
-    expect(stepTab(onLog, TABS, 1)).toBe(onLog);
-  });
-});
-
-describe('scrollBy', () => {
-  it('clamps to [0, lineCount - viewport]', () => {
-    expect(scrollBy(onPlan(0), { delta: -1, lineCount: 40, viewport: 15 }).scroll).toBe(0);
-    expect(scrollBy(onPlan(0), { delta: 1, lineCount: 40, viewport: 15 }).scroll).toBe(1);
-    expect(scrollBy(onPlan(25), { delta: 1, lineCount: 40, viewport: 15 }).scroll).toBe(25);
-  });
-
-  it('does nothing when the text fits the viewport', () => {
-    expect(scrollBy(onPlan(0), { delta: 1, lineCount: 15, viewport: 15 }).scroll).toBe(0);
-  });
-
-  it('does nothing on Overview', () => {
-    expect(scrollBy(INITIAL_VIEW, { delta: 1, lineCount: 40, viewport: 15 })).toBe(INITIAL_VIEW);
-  });
-
-  it('clamps a stale offset before stepping', () => {
-    expect(scrollBy(onPlan(25), { delta: -1, lineCount: 20, viewport: 15 }).scroll).toBe(4);
-  });
-
-  it('stops following on Chat when scrolled up and follows again at the bottom', () => {
-    const following: ViewState = { ...INITIAL_VIEW, tab: CHAT_TAB, scroll: FOLLOW };
-
-    const up = scrollBy(following, { delta: -1, lineCount: 40, viewport: 15 });
-    expect(up.scroll).toBe(24);
-    expect(scrollBy(up, { delta: 1, lineCount: 40, viewport: 15 }).scroll).toBe(FOLLOW);
+    expect((last?.start ?? 0) + (last?.width ?? 0)).toBeLessThanOrEqual(80);
   });
 });
 
 describe('clampScroll', () => {
-  it('keeps the offset inside the text', () => {
-    expect(clampScroll(-3, 40, 15)).toBe(0);
-    expect(clampScroll(30, 40, 15)).toBe(25);
-    expect(clampScroll(FOLLOW, 40, 15)).toBe(25);
-    expect(clampScroll(3, 10, 15)).toBe(0);
-  });
-});
-
-describe('moveLink', () => {
-  it('moves the selected link, clamped to the list', () => {
-    expect(moveLink(INITIAL_VIEW, 1, 3).link).toBe(1);
-    expect(moveLink(INITIAL_VIEW, -1, 3).link).toBe(0);
-    expect(moveLink({ ...INITIAL_VIEW, link: 2 }, 1, 3).link).toBe(2);
-    expect(moveLink(INITIAL_VIEW, 1, 0).link).toBe(0);
+  it.each([
+    { offset: -3, lineCount: 40, viewport: 10, expected: 0 },
+    { offset: 5, lineCount: 40, viewport: 10, expected: 5 },
+    { offset: FOLLOW, lineCount: 40, viewport: 10, expected: 30 },
+    { offset: FOLLOW, lineCount: 4, viewport: 10, expected: 0 },
+  ])('clamps $offset over $lineCount lines in $viewport rows to $expected', ({ offset, lineCount, viewport, expected }) => {
+    expect(clampScroll(offset, lineCount, viewport)).toBe(expected);
   });
 });
 
 describe('resolveView', () => {
-  it('keeps a tab that still exists', () => {
-    expect(resolveView(onPlan(3), TABS)).toEqual(onPlan(3));
+  it('clamps the selected file to the files that remain', () => {
+    const state: ViewState = { ...INITIAL_VIEW, tab: 'files', file: 5 };
+
+    expect(resolveView(state, 2).file).toBe(1);
+    expect(resolveView(state, 0).file).toBe(0);
   });
 
-  it('falls back to Overview when the file tab disappears', () => {
-    expect(resolveView(onPlan(3), viewTabs([]))).toEqual(INITIAL_VIEW);
+  it('keeps a state whose file still exists', () => {
+    const state: ViewState = { ...INITIAL_VIEW, tab: 'files', file: 1 };
+
+    expect(resolveView(state, 2)).toBe(state);
   });
 });
 
 describe('showFile', () => {
-  it('shows the file tab with the scroll at the top', () => {
-    expect(showFile({ ...onPlan(3), tab: LOG_TAB }, TABS, 'plan.md')).toEqual(onPlan(0));
+  const files = ['brief.md', 'plan.md', 'design.md'];
+
+  it('shows brief.md on the Brief tab at the top', () => {
+    const state: ViewState = { ...INITIAL_VIEW, scroll: 7 };
+
+    expect(showFile(state, files, 'brief.md')).toEqual({ ...INITIAL_VIEW, tab: 'brief', focus: 'panel', scroll: 0 });
   });
 
-  it('maps brief.md to the Brief tab', () => {
-    expect(showFile(INITIAL_VIEW, TABS, 'brief.md').tab).toEqual(BRIEF_TAB);
+  it('selects another file on the Files tab with the list focused', () => {
+    expect(showFile(INITIAL_VIEW, files, 'design.md')).toEqual({
+      ...INITIAL_VIEW,
+      tab: 'files',
+      focus: 'panel',
+      file: 2,
+      scroll: 0,
+    });
   });
 
-  it('keeps the current tab for a missing or undefined file', () => {
-    expect(showFile(onPlan(3), TABS, 'design.md')).toEqual(onPlan(3));
-    expect(showFile(INITIAL_VIEW, TABS, undefined)).toBe(INITIAL_VIEW);
-  });
-});
-
-describe('tabLabel', () => {
-  it('names the fixed tabs', () => {
-    expect([OVERVIEW_TAB, CHAT_TAB, BRIEF_TAB, LOG_TAB].map(tabLabel)).toEqual(['Overview', 'Chat', 'Brief', 'Log']);
+  it('keeps the state for a missing or unknown file', () => {
+    expect(showFile(INITIAL_VIEW, files, 'review.md')).toBe(INITIAL_VIEW);
+    expect(showFile(INITIAL_VIEW, files, undefined)).toBe(INITIAL_VIEW);
   });
 });

@@ -68,14 +68,16 @@ export class FakeRunner implements AgentRunner {
     return raw;
   }
 
-  /** Each logged turn ({"text": ...}) becomes one text item. */
+  /** Each logged turn ({"text": ...}) becomes one text item; each {"tool": ...} line one tool item. */
   chatParser(): ChatLogParser {
     const items: AgentChatItem[] = [];
     return {
       add(raw) {
         const record = parseJsonObject(raw);
         const text = record === undefined ? undefined : stringField(record, 'text');
+        const tool = record === undefined ? undefined : stringField(record, 'tool');
         if (text !== undefined) items.push({ kind: 'text', text });
+        if (tool !== undefined) items.push({ kind: 'tool', text: tool });
       },
       items: () => [...items],
     };

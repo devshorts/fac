@@ -6,8 +6,9 @@ import { resumeCommandLine } from '../views/task-labels.js';
 import type { Clipboard } from './clipboard.js';
 import { draftTemplate, parseDraft, parseNewTaskDraft } from './editor-draft.js';
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
-import type { KeyAction } from './key-bindings.js';
+import type { InputOnlyAction, KeyAction } from './key-bindings.js';
 import type { LinkOpener } from './link-opener.js';
+import type { FocusKey } from './task-view-focus.js';
 
 export type LinePurpose = 'reply' | 'talk';
 
@@ -25,12 +26,12 @@ export interface TuiControls {
   moveSelection(delta: -1 | 1): void;
   /** Opens the selected task in the task view. */
   openView(): void;
-  /** Returns from the task view to the task list. */
-  closeView(): void;
-  /** Task view: scrolls a text tab, or moves the link selection on Overview. */
-  scroll(delta: -1 | 1): void;
-  /** Task view: previous (-1) or next (+1) tab. */
-  stepTab(delta: -1 | 1): void;
+  /** Task view and help overlay: feeds the focus state machine (help: scrolls the overlay). */
+  navigate(key: FocusKey): void;
+  /** Turns SGR mouse reporting on or off and says which in the status row. */
+  toggleMouse(): void;
+  /** Closes the ? overlay. */
+  closeHelp(): void;
   /** Opens the y/n prompt and shows the gate's key file. */
   openApproval(pending: PendingApproval): void;
   /** Closes the y/n prompt. */
@@ -185,8 +186,11 @@ function onSelected(deps: KeyActionDeps, apply: (taskId: string) => string): Key
   };
 }
 
-/** One handler per key action; exhaustive over KeyAction so a new binding cannot ship without behaviour. */
-export function keyActionHandlers(deps: KeyActionDeps): Record<KeyAction, KeyActionHandler> {
+/** Every action the App dispatches; the Chat input handles the rest itself. */
+export type DispatchedAction = Exclude<KeyAction, InputOnlyAction>;
+
+/** One handler per dispatched action; exhaustive so a new binding cannot ship without behaviour. */
+export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction, KeyActionHandler> {
   const { app, controls } = deps;
   return {
     up: () => controls.moveSelection(-1),
@@ -195,11 +199,15 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<KeyAction, KeyAct
       requireSelected(deps);
       controls.openView();
     },
-    'scroll-up': () => controls.scroll(-1),
-    'scroll-down': () => controls.scroll(1),
-    'tab-prev': () => controls.stepTab(-1),
-    'tab-next': () => controls.stepTab(1),
-    back: () => controls.closeView(),
+    'nav-up': () => controls.navigate('up'),
+    'nav-down': () => controls.navigate('down'),
+    'nav-left': () => controls.navigate('left'),
+    'nav-right': () => controls.navigate('right'),
+    'nav-back': () => controls.navigate('esc'),
+    'toggle-tools': () => controls.navigate('tab'),
+    'show-log': () => controls.navigate('show-log'),
+    'toggle-mouse': () => controls.toggleMouse(),
+    'help-close': () => controls.closeHelp(),
     approve: () => requestApproval(deps),
     reply: () => controls.askLine('reply', requireSelected(deps).task.id),
     'reply-editor': () => replyInEditor(deps),

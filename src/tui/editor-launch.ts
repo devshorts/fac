@@ -5,6 +5,8 @@ import path from 'node:path';
 
 import type { SuspendTerminal } from 'ink';
 
+import type { MouseModeControl } from './terminal-mouse-mode.js';
+
 /** Hands the terminal to a child process and takes it back afterwards. */
 export interface TerminalHandoff {
   /** Runs argv attached to the terminal; resolves with its exit code. */
@@ -13,23 +15,30 @@ export interface TerminalHandoff {
 
 /**
  * Ink's suspendTerminal tears down the frame, turns raw mode off and restores both (with a full redraw)
- * once the callback returns, so the child sees a normal cooked terminal.
+ * once the callback returns, so the child sees a normal cooked terminal. Mouse reporting is off while the
+ * child runs, so its clicks and wheel never arrive as escape codes.
  */
-export function suspendingHandoff(suspendTerminal: SuspendTerminal): TerminalHandoff {
+export function suspendingHandoff(suspendTerminal: SuspendTerminal, mouse: MouseModeControl): TerminalHandoff {
   return {
     async run(argv, cwd) {
       const [command, ...args] = argv;
       if (command === undefined) {
         throw new Error('Nothing to run.');
       }
+      const mouseWasOn = mouse.enabled;
       let exitCode = 1;
-      await suspendTerminal(() => {
-        const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
-        if (result.error !== undefined) {
-          throw new Error(`Could not start ${command}: ${result.error.message}`);
-        }
-        exitCode = result.status ?? 1;
-      });
+      mouse.setEnabled(false);
+      try {
+        await suspendTerminal(() => {
+          const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
+          if (result.error !== undefined) {
+            throw new Error(`Could not start ${command}: ${result.error.message}`);
+          }
+          exitCode = result.status ?? 1;
+        });
+      } finally {
+        mouse.setEnabled(mouseWasOn);
+      }
       return exitCode;
     },
   };

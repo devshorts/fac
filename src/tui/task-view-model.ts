@@ -1,46 +1,39 @@
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
 import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
-import type { AgentChatItem } from '../runners/runner.js';
-import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
-import type { ViewTab } from './task-view-state.js';
-import { gateKeyFile, stagePersona, statusLabel, waitingLabel } from '../views/task-labels.js';
-
-/** What the agent said during one run, parsed from its log. */
-export interface RunChat {
-  readonly run: RunRecord;
-  readonly items: readonly AgentChatItem[];
-}
-
-export type YouEventType = 'message' | 'reply' | 'approve';
-
-export type ChatEntry =
-  | {
-      readonly kind: 'you';
-      readonly type: YouEventType;
-      readonly at: string;
-      readonly stage: string | undefined;
-      readonly text: string | undefined;
-    }
-  | {
-      readonly kind: 'agent';
-      readonly runId: string;
-      readonly at: string;
-      readonly stage: string;
-      readonly persona: string;
-      readonly item: AgentChatItem;
-    };
-
-/** normal: body text. dim: tool calls. you/agent: entry headers. */
-export type LineTone = 'normal' | 'dim' | 'you' | 'agent';
-
-export interface StyledLine {
-  readonly text: string;
-  readonly tone: LineTone;
-}
+import type { InboxEvent } from '../tasks/task-state.js';
+import { stagePersona } from '../views/task-labels.js';
+import { chatLines } from './chat-lines.js';
+import { buildChat, foldChat, thinkingPersona, type ChatBlock, type ChatEntry, type RunChat } from './chat-model.js';
+import { renderMarkdown } from './markdown-lines.js';
+import { findPullRequest, type PullRequestRef } from './pull-request-ref.js';
+import type { OverviewLayout, TaskViewLayout } from './screen-layout.js';
+import { plainLine, span, type Span, type StyledLine } from './styled-text.js';
+import { buildHeader, type TaskViewHeader } from './task-view-header.js';
+import type { ViewState } from './task-view-state.js';
+import { safeLinkUrl } from './terminal-hyperlink.js';
+import { wrapLines, wrapSpans } from './word-wrap.js';
 
 export interface Artifact {
   readonly label: string;
   readonly url: string;
+}
+
+export interface ArtifactsSummary {
+  readonly pullRequest: PullRequestRef | undefined;
+  readonly branch: string;
+  /** Task files named design*.md, each with a file:// url. */
+  readonly designFiles: readonly Artifact[];
+  /** Selectable links in display order: the PR url first (when found), then claude.ai artifact links. c/o act on these. */
+  readonly links: readonly Artifact[];
+}
+
+/** The Artifacts card body; `selectableRows[i]` is the row of links[i]. */
+export interface ArtifactLines {
+  readonly lines: readonly StyledLine[];
+  readonly selectableRows: readonly number[];
 }
 
 export interface TaskFileText {
@@ -52,165 +45,33 @@ export interface TaskFileText {
 export interface TaskViewSources {
   readonly view: TaskView;
   readonly config: Pick<FactoryConfig, 'workflow' | 'personas'>;
-  /** Task files in tab order with their lines. */
   readonly files: readonly TaskFileText[];
   readonly events: readonly InboxEvent[];
   readonly runChats: readonly RunChat[];
-  /** Columns available for text; chat lines wrap to this. */
-  readonly width: number;
-}
-
-export interface TaskViewHeader {
-  /** `<id>  <title>` */
-  readonly title: string;
-  /** `stage <stage>  status <status>  persona <persona> (<runner>)` */
-  readonly facts: string;
-  readonly waiting: string | undefined;
+  /** From RunLogLinkScanner.read. */
+  readonly runLogLinks: readonly string[];
+  /** The task folder, for design file urls. */
+  readonly taskDir: string;
 }
 
 export interface TaskViewModel {
   readonly header: TaskViewHeader;
-  readonly briefPreview: readonly string[];
-  readonly artifacts: readonly Artifact[];
+  /** brief.md source lines (rendered at the card or tab width later). */
+  readonly brief: readonly string[];
+  readonly artifacts: ArtifactsSummary;
   readonly decisions: readonly string[];
-  readonly liveChat: readonly StyledLine[];
-  readonly chat: readonly StyledLine[];
+  readonly chat: readonly ChatBlock[];
+  /** `<persona> (<runner>)` of the current stage; undefined for command stages. */
+  readonly stagePersona: string | undefined;
 }
 
-const BRIEF_PREVIEW_LINES = 3;
-const LIVE_CHAT_ENTRIES = 4;
-const BODY_INDENT = '  ';
+const BRIEF_FILE = 'brief.md';
 const DECISIONS_FILE = 'decisions.md';
-
-/** `YYYY-MM-DD HH:MM` of an ISO timestamp (UTC, as stored). */
-export function formatTime(at: string): string {
-  return at.slice(0, 16).replace('T', ' ');
-}
+const DESIGN_FILE = /^design.*\.md$/;
+const LABEL_WIDTH = 8;
 
 function firstLine(text: string): string {
   return text.split('\n').find((line) => line.trim().length > 0)?.trim() ?? '';
-}
-
-function wrapLine(line: string, width: number): string[] {
-  const parts: string[] = [];
-  let rest = line;
-  while (rest.length > width) {
-    const space = rest.lastIndexOf(' ', width);
-    const cut = space > 0 ? space : width;
-    parts.push(rest.slice(0, cut));
-    rest = rest.slice(space > 0 ? cut + 1 : cut);
-  }
-  return [...parts, rest];
-}
-
-/** Word-wraps each line to `width` columns; words longer than the width are cut. */
-export function wrapLines(lines: readonly string[], width: number): string[] {
-  const columns = Math.max(width, 1);
-  return lines.flatMap((line) => wrapLine(line, columns));
-}
-
-function stageAt(runs: readonly RunRecord[], at: string): string | undefined {
-  return runs.filter((run) => run.startedAt <= at).at(-1)?.stage;
-}
-
-function youEntries(events: readonly InboxEvent[], runs: readonly RunRecord[]): ChatEntry[] {
-  return events.flatMap((event): ChatEntry[] => {
-    switch (event.type) {
-      case 'approve':
-        return [{ kind: 'you', type: 'approve', at: event.at, stage: event.stage, text: undefined }];
-      case 'reply':
-        return [{ kind: 'you', type: 'reply', at: event.at, stage: event.stage, text: event.text }];
-      case 'message':
-        return [{ kind: 'you', type: 'message', at: event.at, stage: stageAt(runs, event.at), text: event.text }];
-      default:
-        return [];
-    }
-  });
-}
-
-function agentEntries(runChat: RunChat): ChatEntry[] {
-  const { run } = runChat;
-  return runChat.items.map((item) => ({
-    kind: 'agent',
-    runId: run.runId,
-    at: run.startedAt,
-    stage: run.stage,
-    persona: run.persona ?? run.stage,
-    item,
-  }));
-}
-
-/**
- * Your messages, replies and approvals plus every agent turn, oldest first. Agent items carry their run's
- * start time, so a message sent during a run sorts after that run's items.
- */
-export function buildChat(events: readonly InboxEvent[], runChats: readonly RunChat[]): ChatEntry[] {
-  const runs = runChats.map((runChat) => runChat.run).toSorted((a, b) => a.startedAt.localeCompare(b.startedAt));
-  const entries = [...youEntries(events, runs), ...runChats.flatMap(agentEntries)];
-  return entries.toSorted((a, b) => a.at.localeCompare(b.at));
-}
-
-const YOU_VERBS: Record<YouEventType, string> = { approve: 'approved', reply: 'replied at', message: 'said at' };
-
-function youHeader(entry: Extract<ChatEntry, { kind: 'you' }>): string {
-  return `you ${YOU_VERBS[entry.type]} ${entry.stage ?? '-'}  ${formatTime(entry.at)}`;
-}
-
-function bodyLines(text: string, width: number): StyledLine[] {
-  return wrapLines(text.split('\n'), width - BODY_INDENT.length).map((line) => ({
-    text: `${BODY_INDENT}${line}`,
-    tone: 'normal',
-  }));
-}
-
-function agentItemLines(item: AgentChatItem, width: number): StyledLine[] {
-  if (item.kind === 'tool') {
-    return [{ text: `${BODY_INDENT}tool: ${item.text}`, tone: 'dim' }];
-  }
-  return bodyLines(item.text, width);
-}
-
-function entryGroupKey(entry: ChatEntry, index: number): string {
-  return entry.kind === 'agent' ? `run:${entry.runId}` : `you:${index}`;
-}
-
-/** The Chat tab: a header per event and per run, indented bodies, dim tool calls, blank lines between groups. */
-export function chatLines(entries: readonly ChatEntry[], width: number): StyledLine[] {
-  const lines: StyledLine[] = [];
-  entries.forEach((entry, index) => {
-    const previous = entries[index - 1];
-    const sameGroup = previous !== undefined && entryGroupKey(previous, index - 1) === entryGroupKey(entry, index);
-    if (!sameGroup) {
-      if (lines.length > 0) lines.push({ text: '', tone: 'normal' });
-      lines.push(
-        entry.kind === 'you'
-          ? { text: youHeader(entry), tone: 'you' }
-          : { text: `${entry.persona} (${entry.stage})  ${formatTime(entry.at)}`, tone: 'agent' },
-      );
-    }
-    if (entry.kind === 'agent') {
-      lines.push(...agentItemLines(entry.item, width));
-    } else if (entry.text !== undefined) {
-      lines.push(...bodyLines(entry.text, width));
-    }
-  });
-  return lines;
-}
-
-function liveChatLine(entry: ChatEntry): StyledLine {
-  if (entry.kind === 'you') {
-    const text = entry.text === undefined ? `${YOU_VERBS[entry.type]} ${entry.stage ?? '-'}` : firstLine(entry.text);
-    return { text: `you: ${text}`, tone: 'you' };
-  }
-  if (entry.item.kind === 'tool') {
-    return { text: `${entry.persona} tool: ${entry.item.text}`, tone: 'dim' };
-  }
-  return { text: `${entry.persona}: ${firstLine(entry.item.text)}`, tone: 'normal' };
-}
-
-/** The last `count` chat entries, one line each, for the Overview. */
-export function liveChatLines(entries: readonly ChatEntry[], count: number): StyledLine[] {
-  return entries.slice(-count).map(liveChatLine);
 }
 
 const URL_PATTERN = /https?:\/\/[^\s<>()[\]"'`]+/g;
@@ -261,71 +122,170 @@ export function buildDecisions(events: readonly InboxEvent[], decisionsLines: re
   return [...fromInbox, ...recorded];
 }
 
-function buildHeader(sources: TaskViewSources): TaskViewHeader {
-  const { view, config } = sources;
-  const { task } = view;
-  const persona = stagePersona(config, task.stage);
-  const personaText = persona === undefined ? '' : `  persona ${persona.persona} (${persona.runner})`;
+function designFileArtifacts(taskDir: string, files: readonly TaskFileText[]): Artifact[] {
+  return files.flatMap((file) => {
+    if (!DESIGN_FILE.test(file.name)) return [];
+    const url = safeLinkUrl(pathToFileURL(path.join(taskDir, file.name)).href);
+    return url === undefined ? [] : [{ label: file.name, url }];
+  });
+}
+
+export function buildArtifactsSummary(request: {
+  branch: string;
+  /** Absolute task folder, for design file urls. */
+  taskDir: string;
+  files: readonly TaskFileText[];
+  agentTexts: readonly { source: string; text: string }[];
+  runLogLinks: readonly string[];
+}): ArtifactsSummary {
+  const fileSources = request.files.map((file) => ({ source: file.name, text: file.lines.join('\n') }));
+  const texts = [...fileSources, ...request.agentTexts].map((source) => source.text);
+  const pullRequest = findPullRequest([...texts, ...request.runLogLinks]);
+  const others = findArtifacts([...fileSources, ...request.agentTexts]).filter((artifact) => !PULL_REQUEST_URL.test(artifact.url));
+  const prLink: Artifact[] = pullRequest === undefined ? [] : [{ label: 'pull request', url: pullRequest.url }];
   return {
-    title: `${task.id}  ${task.title}`,
-    facts: `stage ${task.stage}  status ${statusLabel(view)}${personaText}`,
-    waiting: waitingLabel(view, gateKeyFile(config, task.stage)),
+    pullRequest,
+    branch: request.branch,
+    designFiles: designFileArtifacts(request.taskDir, request.files),
+    links: [...prLink, ...others],
   };
+}
+
+function labelSpan(label: string): Span {
+  return span(label.padEnd(LABEL_WIDTH), 'dim');
+}
+
+function linkSpan(text: string, url: string): Span {
+  return span(text, 'code', { underline: true, url });
+}
+
+function pullRequestSpans(pullRequest: PullRequestRef): Span[] {
+  const state = pullRequest.state === undefined ? [] : [span(` ${pullRequest.state}`, 'text')];
+  return [labelSpan('PR'), span(`#${pullRequest.number}`, 'cyan', { bold: true, url: pullRequest.url }), ...state];
+}
+
+interface ArtifactRow {
+  readonly spans: readonly Span[];
+  /** Index into ArtifactsSummary.links when the row is selectable. */
+  readonly link: number | undefined;
+}
+
+function artifactRows(summary: ArtifactsSummary): ArtifactRow[] {
+  const prRow: ArtifactRow[] = summary.pullRequest === undefined ? [] : [{ spans: pullRequestSpans(summary.pullRequest), link: 0 }];
+  const branchRow: ArtifactRow = { spans: [labelSpan('branch'), span(summary.branch, 'text')], link: undefined };
+  const designRows = summary.designFiles.map((file) => ({ spans: [labelSpan('design'), linkSpan(file.label, file.url)], link: undefined }));
+  const linkRows = summary.links.flatMap((artifact, index): ArtifactRow[] =>
+    summary.pullRequest !== undefined && index === 0
+      ? []
+      : [{ spans: [span(`${artifact.label}  `, 'dim'), linkSpan(artifact.url, artifact.url)], link: index }],
+  );
+  if (prRow.length === 0 && designRows.length === 0 && linkRows.length === 0) {
+    return [branchRow, { spans: [span('No links yet.', 'dim')], link: undefined }];
+  }
+  return [...prRow, branchRow, ...designRows, ...linkRows];
+}
+
+/** The Artifacts card body: PR, branch, design files, then other links, each wrapped to `width`. */
+export function artifactLines(summary: ArtifactsSummary, width: number): ArtifactLines {
+  const lines: StyledLine[] = [];
+  const selectableRows: number[] = [];
+  for (const row of artifactRows(summary)) {
+    if (row.link !== undefined) selectableRows[row.link] = lines.length;
+    lines.push(...wrapSpans(row.spans, { width, indent: LABEL_WIDTH }));
+  }
+  return { lines, selectableRows };
 }
 
 function fileLines(files: readonly TaskFileText[], name: string): readonly string[] {
   return files.find((file) => file.name === name)?.lines ?? [];
 }
 
-function artifactSources(files: readonly TaskFileText[], chat: readonly ChatEntry[]) {
-  const fromFiles = files.map((file) => ({ source: file.name, text: file.lines.join('\n') }));
-  const fromAgents = chat.flatMap((entry) =>
+function agentTexts(chat: readonly ChatEntry[]): { source: string; text: string }[] {
+  return chat.flatMap((entry) =>
     entry.kind === 'agent' && entry.item.kind === 'text' ? [{ source: `${entry.persona} reply`, text: entry.item.text }] : [],
   );
-  return [...fromFiles, ...fromAgents];
 }
 
-/** Assembles the Overview and Chat content of the task view. */
+function stagePersonaText(sources: TaskViewSources): string | undefined {
+  const persona = stagePersona(sources.config, sources.view.task.stage);
+  return persona === undefined ? undefined : `${persona.persona} (${persona.runner})`;
+}
+
+/** Assembles everything the task view shows except the per-width rendering. */
 export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
-  const chat = buildChat(sources.events, sources.runChats);
+  const entries = buildChat(sources.events, sources.runChats);
   return {
-    header: buildHeader(sources),
-    briefPreview: fileLines(sources.files, 'brief.md')
-      .filter((line) => line.trim().length > 0)
-      .slice(0, BRIEF_PREVIEW_LINES),
-    artifacts: findArtifacts(artifactSources(sources.files, chat)),
+    header: buildHeader(sources.view, sources.config),
+    brief: fileLines(sources.files, BRIEF_FILE),
+    artifacts: buildArtifactsSummary({
+      branch: sources.view.task.branch,
+      taskDir: sources.taskDir,
+      files: sources.files,
+      agentTexts: agentTexts(entries),
+      runLogLinks: sources.runLogLinks,
+    }),
     decisions: buildDecisions(sources.events, fileLines(sources.files, DECISIONS_FILE)),
-    liveChat: liveChatLines(chat, LIVE_CHAT_ENTRIES),
-    chat: chatLines(chat, sources.width),
+    chat: foldChat(entries, thinkingPersona(sources.view)),
+    stagePersona: stagePersonaText(sources),
   };
 }
 
-/** What the text tabs (everything but Overview) are drawn from. */
+/** The Overview card bodies, built once per render. */
+export interface OverviewCards {
+  readonly brief: readonly StyledLine[];
+  readonly artifacts: ArtifactLines;
+  readonly decisions: readonly StyledLine[];
+  readonly liveChat: readonly StyledLine[];
+}
+
+function orEmpty(lines: readonly StyledLine[], emptyText: string): readonly StyledLine[] {
+  return lines.length === 0 ? [plainLine(emptyText, 'dim')] : lines;
+}
+
+function decisionLines(decisions: readonly string[], width: number): StyledLine[] {
+  return decisions.flatMap((decision) => wrapSpans([span('+', 'green'), span(` ${decision}`, 'text')], { width, indent: 2 }));
+}
+
+export function overviewCards(model: TaskViewModel, layout: OverviewLayout): OverviewCards {
+  const said = model.chat.filter((block) => block.kind !== 'thinking');
+  return {
+    brief: orEmpty(renderMarkdown(model.brief, layout.briefWidth), 'No brief.md yet.'),
+    artifacts: artifactLines(model.artifacts, layout.artifactsWidth),
+    decisions: orEmpty(decisionLines(model.decisions, layout.fullWidth), 'None yet.'),
+    liveChat: orEmpty(chatLines(said, { width: layout.fullWidth, expandTools: false, dividers: false }), 'Nothing said yet.'),
+  };
+}
+
+/** What the text tabs are drawn from. */
 export interface TextTabContent {
-  readonly chat: readonly StyledLine[];
+  readonly chat: readonly ChatBlock[];
   readonly files: readonly TaskFileText[];
   readonly logTitle: string;
   readonly logLines: readonly string[];
 }
 
-function plainLines(lines: readonly string[], width: number): StyledLine[] {
-  return wrapLines(lines, width).map((text) => ({ text, tone: 'normal' }));
+function logTabLines(content: TextTabContent, width: number): StyledLine[] {
+  if (content.logLines.length === 0) return [];
+  const title = wrapSpans([span(content.logTitle, 'dim')], { width, indent: 0 });
+  return [...title, ...wrapLines(content.logLines, width).map((line) => plainLine(line))];
 }
 
-/** The lines a text tab scrolls through; [] for Overview and for a log with no output. */
-export function textTabLines(tab: ViewTab, content: TextTabContent, width: number): StyledLine[] {
-  switch (tab.kind) {
+/** Lines of the scrollable text of `state.tab`; [] for Overview and for a log with no output. */
+export function textTabLines(
+  state: Pick<ViewState, 'tab' | 'file' | 'toolsExpanded'>,
+  content: TextTabContent,
+  layout: TaskViewLayout,
+): StyledLine[] {
+  switch (state.tab) {
     case 'overview':
       return [];
     case 'chat':
-      return [...content.chat];
+      return chatLines(content.chat, { width: layout.textWidth, expandTools: state.toolsExpanded, dividers: true });
     case 'brief':
-      return plainLines(fileLines(content.files, 'brief.md'), width);
-    case 'file':
-      return plainLines(fileLines(content.files, tab.name), width);
+      return renderMarkdown(fileLines(content.files, BRIEF_FILE), layout.textWidth);
+    case 'files':
+      return renderMarkdown(content.files[state.file]?.lines ?? [], layout.files.readerWidth);
     case 'log':
-      return content.logLines.length === 0
-        ? []
-        : [{ text: content.logTitle, tone: 'dim' }, ...plainLines(content.logLines, width)];
+      return logTabLines(content, layout.textWidth);
   }
 }

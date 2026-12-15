@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+
+import { dashboardRegions, hitTest, linkRegions, taskViewRegions, type HitRegion, type HitTarget } from './hit-regions.js';
+import { dashboardLayout, taskViewLayout, type TaskViewLayout } from './screen-layout.js';
+import { plainLine, span, type StyledLine } from './styled-text.js';
+import { INITIAL_VIEW, type ViewState } from './task-view-state.js';
+
+const PR_URL = 'https://github.com/acme/app/pull/6';
+
+function pane(name: Extract<HitTarget, { kind: 'pane' }>['pane'], row?: number): HitTarget {
+  return { kind: 'pane', pane: name, row };
+}
+
+function layoutAt(columns: number, rows: number, fileNames: readonly string[] = ['brief.md', 'plan.md']): TaskViewLayout {
+  return taskViewLayout({ columns, rows, fileNames, decisionCount: 1, artifactRows: 3 });
+}
+
+function regionsFor(state: Partial<ViewState>, options: { layout?: TaskViewLayout; fileCount?: number } = {}) {
+  const panes = {
+    'overview-artifacts': {
+      lines: [
+        { spans: [span('PR      ', 'dim'), span('#6', 'cyan', { url: PR_URL })] },
+        plainLine('branch  factory/T-001'),
+      ],
+      scroll: 0,
+    },
+    'chat-history': { lines: [plainLine('first'), { spans: [span('see ', 'text'), span('x.y', 'code', { url: 'https://x.y' })] }], scroll: 1 },
+  };
+  return taskViewRegions({
+    layout: options.layout ?? layoutAt(100, 40),
+    state: { ...INITIAL_VIEW, ...state },
+    fileCount: options.fileCount ?? 2,
+    panes,
+    artifactRows: [0],
+  });
+}
+
+describe('hitTest', () => {
+  const regions: HitRegion[] = [
+    { x: 0, y: 0, width: 10, height: 10, target: pane('text') },
+    { x: 2, y: 2, width: 3, height: 1, target: { kind: 'link', url: 'https://a.b', linkIndex: undefined } },
+  ];
+
+  it.each([
+    { point: { x: 3, y: 2 }, expected: { kind: 'link', url: 'https://a.b', linkIndex: undefined } },
+    { point: { x: 5, y: 2 }, expected: pane('text') },
+    { point: { x: 9, y: 9 }, expected: pane('text') },
+    { point: { x: 10, y: 0 }, expected: undefined },
+  ])('($point.x, $point.y) hits the last region containing it', ({ point, expected }) => {
+    expect(hitTest(regions, point)).toEqual(expected);
+  });
+});
+
+describe('linkRegions', () => {
+  it('maps each visible url span to its columns and row, after the scroll', () => {
+    const lines: StyledLine[] = [
+      { spans: [span('a ', 'text'), span('one', 'code', { url: 'https://one' })] },
+      { spans: [span('abc ', 'text'), span('two', 'code', { url: 'https://two' }), span(' x', 'text')] },
+      { spans: [span('three', 'code', { url: 'https://three' })] },
+    ];
+
+    const regions = linkRegions({ lines, scroll: 1, origin: { x: 2, y: 6 }, height: 1 });
+
+    expect(regions).toEqual([
+      { x: 6, y: 6, width: 3, height: 1, target: { kind: 'link', url: 'https://two', linkIndex: undefined } },
+    ]);
+  });
+});
+
+describe('taskViewRegions', () => {
+  it.each([
+    { point: { x: 1, y: 3 }, expected: { kind: 'tab', tab: 'overview' } },
+    { point: { x: 12, y: 3 }, expected: { kind: 'tab', tab: 'chat' } },
+    { point: { x: 30, y: 3 }, expected: { kind: 'tab', tab: 'files' } },
+    { point: { x: 40, y: 3 }, expected: { kind: 'tab', tab: 'log' } },
+    { point: { x: 37, y: 3 }, expected: undefined },
+  ])('maps tab label cells: ($point.x, 3)', ({ point, expected }) => {
+    expect(hitTest(regionsFor({}), point)).toEqual(expected);
+  });
+
+  it.each([
+    { point: { x: 5, y: 8 }, expected: pane('overview-brief') },
+    { point: { x: 70, y: 9 }, expected: pane('overview-artifacts') },
+    { point: { x: 65, y: 7 }, expected: pane('overview-artifacts') },
+    { point: { x: 71, y: 7 }, expected: { kind: 'link', url: PR_URL, linkIndex: 0 } },
+    { point: { x: 5, y: 15 }, expected: pane('overview-decisions') },
+    { point: { x: 5, y: 30 }, expected: pane('overview-live-chat') },
+  ])('maps the side-by-side Overview cards at 100x40: ($point.x, $point.y)', ({ point, expected }) => {
+    expect(hitTest(regionsFor({ tab: 'overview' }), point)).toEqual(expected);
+  });
+
+  it('stacks the Artifacts card below Brief at 80x24', () => {
+    const regions = regionsFor({ tab: 'overview' }, { layout: layoutAt(80, 24) });
+    const artifactsTop = 5 + layoutAt(80, 24).overview.briefBody + 3;
+
+    expect(hitTest(regions, { x: 70, y: 6 })).toEqual(pane('overview-brief'));
+    expect(hitTest(regions, { x: 70, y: artifactsTop })).toEqual(pane('overview-artifacts'));
+    expect(hitTest(regions, { x: 10, y: artifactsTop + 2 })).toEqual({ kind: 'link', url: PR_URL, linkIndex: 0 });
+  });
+
+  it('maps the Files list rows through the window start, and the reader', () => {
+    const fileNames = Array.from({ length: 40 }, (_, index) => `f${index}.md`);
+    const layout = layoutAt(100, 40, fileNames);
+    const regions = regionsFor({ tab: 'files', file: 35 }, { layout, fileCount: 40 });
+
+    expect(layout.files.listRows).toBe(30);
+    expect(hitTest(regions, { x: 3, y: 7 })).toEqual(pane('files-list', 6));
+    expect(hitTest(regions, { x: 3, y: 36 })).toEqual(pane('files-list', 35));
+    expect(hitTest(regions, { x: 3, y: 5 })).toEqual(pane('files-list'));
+    expect(hitTest(regions, { x: 50, y: 20 })).toEqual(pane('files-reader'));
+  });
+
+  it('maps Chat history, its links and the input box', () => {
+    const regions = regionsFor({ tab: 'chat' });
+
+    expect(hitTest(regions, { x: 10, y: 10 })).toEqual(pane('chat-history'));
+    expect(hitTest(regions, { x: 6, y: 6 })).toEqual({ kind: 'link', url: 'https://x.y', linkIndex: undefined });
+    expect(hitTest(regions, { x: 10, y: 6 + 28 + 1 })).toEqual(pane('chat-input'));
+  });
+
+  it('maps Brief and Log to one text pane', () => {
+    expect(hitTest(regionsFor({ tab: 'brief' }), { x: 10, y: 20 })).toEqual(pane('text'));
+    expect(hitTest(regionsFor({ tab: 'log' }), { x: 10, y: 4 })).toBeUndefined();
+  });
+});
+
+describe('dashboardRegions', () => {
+  it.each([
+    { columns: 120, rows: 40, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 100, y: 10 } },
+    { columns: 80, rows: 24, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 10, y: 20 } },
+  ])('maps task rows with the window start and the detail at $columns x $rows', ({ columns, rows, rowPoint, detailPoint }) => {
+    const regions = dashboardRegions({ layout: dashboardLayout({ columns, rows }), windowStart: 4, taskCount: 30 });
+
+    expect(hitTest(regions, rowPoint)).toEqual(pane('dashboard-list', 5));
+    expect(hitTest(regions, detailPoint)).toEqual(pane('dashboard-detail'));
+  });
+
+  it('maps no row past the last task', () => {
+    const regions = dashboardRegions({ layout: dashboardLayout({ columns: 120, rows: 40 }), windowStart: 0, taskCount: 2 });
+
+    expect(hitTest(regions, { x: 3, y: 3 })).toEqual(pane('dashboard-list', 1));
+    expect(hitTest(regions, { x: 3, y: 4 })).toEqual(pane('dashboard-list'));
+  });
+});

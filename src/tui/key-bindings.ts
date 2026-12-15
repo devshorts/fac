@@ -4,11 +4,16 @@ export type KeyAction =
   | 'up'
   | 'down'
   | 'open-view'
-  | 'scroll-up'
-  | 'scroll-down'
-  | 'tab-prev'
-  | 'tab-next'
-  | 'back'
+  | 'nav-up'
+  | 'nav-down'
+  | 'nav-left'
+  | 'nav-right'
+  | 'nav-back'
+  | 'toggle-tools'
+  | 'show-log'
+  | 'send-message'
+  | 'toggle-mouse'
+  | 'help-close'
   | 'approve'
   | 'reply'
   | 'reply-editor'
@@ -26,13 +31,38 @@ export type KeyAction =
   | 'confirm-yes'
   | 'confirm-no';
 
-/** list: the task list. view: the full-screen task view. confirm: the "Approve <stage> for <id>? y/n" prompt. */
-export type KeyScope = 'list' | 'view' | 'confirm';
+/** Actions the Chat input handles itself instead of keyActionHandlers. */
+export type InputOnlyAction = 'send-message';
+
+/** The task view's focus levels: tab bar, inside Overview, inside Brief/Log, Files list, Files reader, Chat input. */
+export type ViewKeyScope = 'tabs' | 'overview' | 'text' | 'files' | 'reader' | 'input';
+
+/** list: the task list. confirm: the "Approve <stage> for <id>? y/n" prompt. help: the ? overlay. */
+export type KeyScope = 'list' | ViewKeyScope | 'confirm' | 'help';
+
+/** Scopes where the one-letter task keys work; not 'input', where letters are text. */
+export const TASK_KEY_SCOPES: readonly KeyScope[] = ['list', 'tabs', 'overview', 'text', 'files', 'reader'];
+
+/** The ? overlay section of a row. Every row names exactly one, so sections partition the table by construction. */
+export type HelpSectionId = 'list' | 'tabs' | 'inside-tab' | 'files' | 'input' | 'everywhere' | 'confirm' | 'help';
+
+export const HELP_SECTIONS: readonly { readonly id: HelpSectionId; readonly heading: string }[] = [
+  { id: 'list', heading: 'In the task list' },
+  { id: 'tabs', heading: 'Task view: tab bar' },
+  { id: 'inside-tab', heading: 'Task view: inside a tab' },
+  { id: 'files', heading: 'Task view: Files' },
+  { id: 'input', heading: 'Task view: Chat input' },
+  { id: 'everywhere', heading: 'In the list and the task view' },
+  { id: 'confirm', heading: 'In the approve prompt' },
+  { id: 'help', heading: 'In this help' },
+];
 
 export interface FooterEntry {
   /** Key text in the footer; may differ from the overlay's `key` (for example 'up/down'). */
   readonly key: string;
   readonly label: string;
+  /** Footer scopes; defaults to all of the binding's scopes. */
+  readonly scopes?: readonly KeyScope[];
 }
 
 export interface KeyBinding {
@@ -45,103 +75,266 @@ export interface KeyBinding {
   readonly description: string;
   /** Present only on rows the footer shows. */
   readonly footer?: FooterEntry;
+  readonly helpSection: HelpSectionId;
   readonly matches: (input: string, key: Key) => boolean;
 }
 
-function char(expected: string): KeyBinding['matches'] {
+type Matcher = KeyBinding['matches'];
+
+function char(expected: string): Matcher {
   return (input, key) => input === expected && !key.ctrl && !key.meta;
 }
 
-const LIST: readonly KeyScope[] = ['list'];
-const VIEW: readonly KeyScope[] = ['view'];
-const BOTH: readonly KeyScope[] = ['list', 'view'];
-const CONFIRM: readonly KeyScope[] = ['confirm'];
+const up: Matcher = (input, key) => key.upArrow || char('k')(input, key);
+const down: Matcher = (input, key) => key.downArrow || char('j')(input, key);
+const escape: Matcher = (_input, key) => key.escape;
+const enter: Matcher = (_input, key) => key.return;
 
-/** The single source of truth for keys: the footer, the ? overlay and the dispatcher all read this table. */
-export const KEY_BINDINGS: readonly KeyBinding[] = [
+const LIST: readonly KeyScope[] = ['list'];
+const TABS: readonly KeyScope[] = ['tabs'];
+const VIEW_TASK_KEY_SCOPES: readonly KeyScope[] = ['tabs', 'overview', 'text', 'files', 'reader'];
+const CONFIRM: readonly KeyScope[] = ['confirm'];
+const HELP: readonly KeyScope[] = ['help'];
+const INPUT: readonly KeyScope[] = ['input'];
+const LIST_AND_TABS: readonly KeyScope[] = ['list', 'tabs'];
+
+const LIST_ROWS: readonly KeyBinding[] = [
   {
     action: 'up',
     scopes: LIST,
     key: 'up/k',
     description: 'Select the previous task',
     footer: { key: 'up/down', label: 'move' },
-    matches: (input, key) => key.upArrow || char('k')(input, key),
+    helpSection: 'list',
+    matches: up,
   },
-  {
-    action: 'down',
-    scopes: LIST,
-    key: 'down/j',
-    description: 'Select the next task',
-    matches: (input, key) => key.downArrow || char('j')(input, key),
-  },
+  { action: 'down', scopes: LIST, key: 'down/j', description: 'Select the next task', helpSection: 'list', matches: down },
   {
     action: 'open-view',
     scopes: LIST,
     key: 'enter',
     description: 'Open the selected task in the task view',
     footer: { key: 'enter', label: 'open' },
-    matches: (_input, key) => key.return,
+    helpSection: 'list',
+    matches: enter,
   },
+];
+
+const TAB_BAR_ROWS: readonly KeyBinding[] = [
   {
-    action: 'scroll-up',
-    scopes: VIEW,
-    key: 'up/k',
-    description: 'Scroll up one line; on Overview, select the previous link',
-    footer: { key: 'up/down', label: 'scroll' },
-    matches: (input, key) => key.upArrow || char('k')(input, key),
-  },
-  {
-    action: 'scroll-down',
-    scopes: VIEW,
-    key: 'down/j',
-    description: 'Scroll down one line; on Overview, select the next link',
-    matches: (input, key) => key.downArrow || char('j')(input, key),
-  },
-  {
-    action: 'tab-prev',
-    scopes: VIEW,
+    action: 'nav-left',
+    scopes: TABS,
     key: 'left/h',
     description: 'Show the previous tab',
     footer: { key: 'left/right', label: 'tab' },
+    helpSection: 'tabs',
     matches: (input, key) => key.leftArrow || char('h')(input, key),
   },
   {
-    action: 'tab-next',
-    scopes: VIEW,
+    action: 'nav-right',
+    scopes: TABS,
     key: 'right/l',
     description: 'Show the next tab',
+    helpSection: 'tabs',
     matches: (input, key) => key.rightArrow || char('l')(input, key),
   },
   {
-    action: 'back',
-    scopes: VIEW,
+    action: 'nav-down',
+    scopes: TABS,
+    key: 'down/j/enter',
+    description: 'Focus the tab; on Chat, focus the message input',
+    footer: { key: 'down', label: 'enter tab' },
+    helpSection: 'tabs',
+    matches: (input, key) => down(input, key) || key.return,
+  },
+  {
+    action: 'nav-back',
+    scopes: TABS,
     key: 'esc',
     description: 'Close the task view and return to the task list',
     footer: { key: 'esc', label: 'back' },
-    matches: (_input, key) => key.escape,
+    helpSection: 'tabs',
+    matches: escape,
   },
+  {
+    action: 'show-log',
+    scopes: VIEW_TASK_KEY_SCOPES,
+    key: 'L',
+    description: 'Show the Log tab at the end of the output',
+    helpSection: 'tabs',
+    matches: char('L'),
+  },
+];
+
+const INSIDE_TAB_ROWS: readonly KeyBinding[] = [
+  {
+    action: 'nav-up',
+    scopes: ['overview'],
+    key: 'up/k',
+    description: 'Select the previous link; at the top, focus the tab bar',
+    footer: { key: 'up/down', label: 'select link' },
+    helpSection: 'inside-tab',
+    matches: up,
+  },
+  {
+    action: 'nav-down',
+    scopes: ['overview'],
+    key: 'down/j',
+    description: 'Select the next link',
+    helpSection: 'inside-tab',
+    matches: down,
+  },
+  {
+    action: 'nav-up',
+    scopes: ['text'],
+    key: 'up/k',
+    description: 'Scroll up; at the top, focus the tab bar',
+    footer: { key: 'up/down', label: 'scroll' },
+    helpSection: 'inside-tab',
+    matches: up,
+  },
+  { action: 'nav-down', scopes: ['text'], key: 'down/j', description: 'Scroll down', helpSection: 'inside-tab', matches: down },
+  {
+    action: 'nav-back',
+    scopes: ['overview', 'text'],
+    key: 'esc',
+    description: 'Focus the tab bar',
+    footer: { key: 'esc', label: 'back to tabs' },
+    helpSection: 'inside-tab',
+    matches: escape,
+  },
+];
+
+const FILES_ROWS: readonly KeyBinding[] = [
+  {
+    action: 'nav-up',
+    scopes: ['files'],
+    key: 'up/k',
+    description: 'Select the previous file; at the top, focus the tab bar',
+    footer: { key: 'up/down', label: 'pick file' },
+    helpSection: 'files',
+    matches: up,
+  },
+  { action: 'nav-down', scopes: ['files'], key: 'down/j', description: 'Select the next file', helpSection: 'files', matches: down },
+  {
+    action: 'nav-right',
+    scopes: ['files'],
+    key: 'right/l/enter',
+    description: 'Read the selected file',
+    footer: { key: 'right/enter', label: 'read it' },
+    helpSection: 'files',
+    matches: (input, key) => key.rightArrow || key.return || char('l')(input, key),
+  },
+  {
+    action: 'nav-back',
+    scopes: ['files'],
+    key: 'esc',
+    description: 'Focus the tab bar',
+    footer: { key: 'esc', label: 'back to tabs' },
+    helpSection: 'files',
+    matches: escape,
+  },
+  {
+    action: 'nav-up',
+    scopes: ['reader'],
+    key: 'up/k',
+    description: 'Scroll the file up',
+    footer: { key: 'up/down', label: 'scroll' },
+    helpSection: 'files',
+    matches: up,
+  },
+  { action: 'nav-down', scopes: ['reader'], key: 'down/j', description: 'Scroll the file down', helpSection: 'files', matches: down },
+  {
+    action: 'nav-back',
+    scopes: ['reader'],
+    key: 'esc',
+    description: 'Return to the file list',
+    footer: { key: 'esc', label: 'back to files' },
+    helpSection: 'files',
+    matches: escape,
+  },
+];
+
+const INPUT_ROWS: readonly KeyBinding[] = [
+  {
+    action: 'send-message',
+    scopes: INPUT,
+    key: 'enter',
+    description: 'Send the message to the agent, like fac say',
+    footer: { key: 'enter', label: 'send' },
+    helpSection: 'input',
+    matches: enter,
+  },
+  {
+    action: 'nav-up',
+    scopes: INPUT,
+    key: 'up',
+    description: 'Scroll the chat history up',
+    footer: { key: 'up/down', label: 'scroll' },
+    helpSection: 'input',
+    matches: (_input, key) => key.upArrow,
+  },
+  {
+    action: 'nav-down',
+    scopes: INPUT,
+    key: 'down',
+    description: 'Scroll the chat history down',
+    helpSection: 'input',
+    matches: (_input, key) => key.downArrow,
+  },
+  {
+    action: 'toggle-tools',
+    scopes: ['tabs', 'input'],
+    key: 'tab',
+    description: 'Expand or collapse folded tool runs in Chat',
+    footer: { key: 'tab', label: 'expand tools', scopes: INPUT },
+    helpSection: 'input',
+    matches: (_input, key) => key.tab,
+  },
+  {
+    action: 'nav-back',
+    scopes: INPUT,
+    key: 'esc',
+    description: 'Leave the message input',
+    footer: { key: 'esc', label: 'leave input' },
+    helpSection: 'input',
+    matches: escape,
+  },
+];
+
+const TASK_KEY_ROWS: readonly KeyBinding[] = [
   {
     action: 'approve',
-    scopes: BOTH,
+    scopes: TASK_KEY_SCOPES,
     key: 'a',
     description: 'Approve the gate the task waits on (asks y/n first)',
-    footer: { key: 'a', label: 'approve' },
+    footer: { key: 'a', label: 'approve', scopes: LIST_AND_TABS },
+    helpSection: 'everywhere',
     matches: char('a'),
   },
-  { action: 'reply', scopes: BOTH, key: 'r', description: 'Reply to the gate with a one-line answer', matches: char('r') },
+  {
+    action: 'reply',
+    scopes: TASK_KEY_SCOPES,
+    key: 'r',
+    description: 'Reply to the gate with a one-line answer',
+    helpSection: 'everywhere',
+    matches: char('r'),
+  },
   {
     action: 'reply-editor',
-    scopes: BOTH,
+    scopes: TASK_KEY_SCOPES,
     key: 'R',
     description: 'Reply to the gate with a longer answer written in $EDITOR',
+    helpSection: 'everywhere',
     matches: char('R'),
   },
   {
     action: 'talk',
-    scopes: BOTH,
+    scopes: TASK_KEY_SCOPES,
     key: 't',
-    description: 'Send a one-line message to the agent without changing the task state',
-    footer: { key: 't', label: 'talk' },
+    description: 'Send a message to the agent; in the task view, focus the Chat input',
+    footer: { key: 't', label: 'talk', scopes: LIST_AND_TABS },
+    helpSection: 'everywhere',
     matches: char('t'),
   },
   {
@@ -149,66 +342,95 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
     scopes: LIST,
     key: 'n',
     description: 'New task in $EDITOR: first line is the title, the rest is the brief',
+    helpSection: 'list',
     matches: char('n'),
   },
   {
-    action: 'open',
-    scopes: BOTH,
-    key: 'o',
-    description: 'Open the agent session (pause first); on Overview, open the link',
-    matches: char('o'),
-  },
-  {
     action: 'copy',
-    scopes: BOTH,
+    scopes: TASK_KEY_SCOPES,
     key: 'c',
     description: 'Copy the session resume command; on Overview, copy the link',
+    footer: { key: 'c', label: 'copy', scopes: ['overview'] },
+    helpSection: 'everywhere',
     matches: char('c'),
   },
   {
+    action: 'open',
+    scopes: TASK_KEY_SCOPES,
+    key: 'o',
+    description: 'Open the agent session (pause first); on Overview, open the link',
+    footer: { key: 'o', label: 'open', scopes: ['overview'] },
+    helpSection: 'everywhere',
+    matches: char('o'),
+  },
+  {
     action: 'file',
-    scopes: BOTH,
+    scopes: TASK_KEY_SCOPES,
     key: 'f',
     description: 'Open a task file in $EDITOR; press again for the next',
+    helpSection: 'everywhere',
     matches: char('f'),
   },
   {
     action: 'pause',
-    scopes: BOTH,
+    scopes: TASK_KEY_SCOPES,
     key: 'p',
     description: 'Pause after this turn; start, or resume a paused/blocked/failed task',
+    helpSection: 'everywhere',
     matches: char('p'),
   },
   {
     action: 'stop',
-    scopes: BOTH,
+    scopes: TASK_KEY_SCOPES,
     key: 's',
     description: 'Kill the running stage now; the task pauses',
+    helpSection: 'everywhere',
     matches: char('s'),
   },
   {
     action: 'clean',
-    scopes: BOTH,
+    scopes: TASK_KEY_SCOPES,
     key: 'x',
     description: 'Remove the task worktree (the branch is kept)',
+    helpSection: 'everywhere',
     matches: char('x'),
   },
-  { action: 'all', scopes: LIST, key: 'A', description: 'Show or hide done tasks', matches: char('A') },
+  { action: 'all', scopes: LIST, key: 'A', description: 'Show or hide done tasks', helpSection: 'list', matches: char('A') },
+  {
+    action: 'toggle-mouse',
+    scopes: TASK_KEY_SCOPES,
+    key: 'M',
+    description: 'Mouse on/off; while on, Option-drag selects text in iTerm2',
+    helpSection: 'everywhere',
+    matches: char('M'),
+  },
   {
     action: 'help',
-    scopes: BOTH,
+    scopes: TASK_KEY_SCOPES,
     key: '?',
     description: 'Show this help',
-    footer: { key: '?', label: 'help' },
+    footer: { key: '?', label: 'help', scopes: LIST_AND_TABS },
+    helpSection: 'everywhere',
     matches: char('?'),
   },
-  { action: 'quit', scopes: BOTH, key: 'q', description: 'Quit (tasks keep running)', matches: char('q') },
+  {
+    action: 'quit',
+    scopes: TASK_KEY_SCOPES,
+    key: 'q',
+    description: 'Quit (tasks keep running)',
+    helpSection: 'everywhere',
+    matches: char('q'),
+  },
+];
+
+const CONFIRM_ROWS: readonly KeyBinding[] = [
   {
     action: 'confirm-yes',
     scopes: CONFIRM,
     key: 'y',
     description: 'Approve the gate',
     footer: { key: 'y', label: 'approve' },
+    helpSection: 'confirm',
     matches: char('y'),
   },
   {
@@ -217,8 +439,43 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
     key: 'n/esc',
     description: 'Cancel and leave the task unchanged',
     footer: { key: 'n/esc', label: 'cancel' },
+    helpSection: 'confirm',
     matches: (input, key) => key.escape || char('n')(input, key),
   },
+];
+
+const HELP_ROWS: readonly KeyBinding[] = [
+  {
+    action: 'nav-up',
+    scopes: HELP,
+    key: 'up/k',
+    description: 'Scroll this help up',
+    footer: { key: 'up/down', label: 'scroll' },
+    helpSection: 'help',
+    matches: up,
+  },
+  { action: 'nav-down', scopes: HELP, key: 'down/j', description: 'Scroll this help down', helpSection: 'help', matches: down },
+  {
+    action: 'help-close',
+    scopes: HELP,
+    key: 'any other key',
+    description: 'Close this help',
+    footer: { key: 'any key', label: 'close' },
+    helpSection: 'help',
+    matches: (input, key) => !up(input, key) && !down(input, key),
+  },
+];
+
+/** The single source of truth for keys: the footer, the ? overlay and the dispatcher all read this table. */
+export const KEY_BINDINGS: readonly KeyBinding[] = [
+  ...LIST_ROWS,
+  ...TAB_BAR_ROWS,
+  ...INSIDE_TAB_ROWS,
+  ...FILES_ROWS,
+  ...INPUT_ROWS,
+  ...TASK_KEY_ROWS,
+  ...CONFIRM_ROWS,
+  ...HELP_ROWS,
 ];
 
 /** Bindings active in one scope, in table order. */
@@ -231,9 +488,11 @@ export function resolveKeyAction(input: string, key: Key, scope: KeyScope): KeyA
   return bindingsInScope(scope).find((binding) => binding.matches(input, key))?.action;
 }
 
-/** The one-line footer of a scope: its bindings that carry a footer entry, in table order. */
-export function footerText(scope: KeyScope): string {
-  return bindingsInScope(scope)
-    .flatMap((binding) => (binding.footer === undefined ? [] : [`${binding.footer.key} ${binding.footer.label}`]))
-    .join('  ');
+/** The footer of a scope: entries of in-scope bindings whose footer applies to the scope, in table order. */
+export function footerEntries(scope: KeyScope): readonly FooterEntry[] {
+  return bindingsInScope(scope).flatMap((binding) => {
+    const { footer } = binding;
+    if (footer === undefined) return [];
+    return (footer.scopes ?? binding.scopes).includes(scope) ? [footer] : [];
+  });
 }

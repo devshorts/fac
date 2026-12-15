@@ -1,7 +1,11 @@
-import { Box, Text } from 'ink';
+import { Box } from 'ink';
 
 import type { TaskView } from '../engine/engine-contracts.js';
-import { statusLabel } from '../views/task-labels.js';
+import { listWindowStart, type DashboardLayout } from './screen-layout.js';
+import { StyledLineText } from './styled-line.js';
+import { EMPTY_LINE, plainLine, type StyledLine } from './styled-text.js';
+import { taskRowLine } from './task-list-lines.js';
+import { BORDER_COLOR } from './theme.js';
 
 export interface TaskListProps {
   readonly views: readonly TaskView[];
@@ -9,46 +13,39 @@ export interface TaskListProps {
   readonly showAll: boolean;
   /** Waiting text per row; undefined leaves the column blank. */
   readonly waitingFor: (view: TaskView) => string | undefined;
+  readonly layout: DashboardLayout;
 }
 
-const WAITING_WIDTH = 18;
-
-function statusColor(view: TaskView): string | undefined {
-  if (view.needsYou) {
-    return 'yellow';
-  }
-  if (view.task.status === 'running') {
-    return 'green';
-  }
-  return view.task.status === 'done' ? 'gray' : undefined;
-}
-
-function TaskRow({ view, selected, waiting }: { view: TaskView; selected: boolean; waiting: string | undefined }) {
-  return (
-    <Text inverse={selected}>
-      <Text>{view.needsYou ? '! ' : '  '}</Text>
-      <Text bold>{view.task.id.padEnd(7)}</Text>
-      <Text color={statusColor(view)}>{statusLabel(view).padEnd(22)}</Text>
-      <Text>{view.task.stage.padEnd(14)}</Text>
-      <Text bold color="yellow">
-        {`${waiting ?? ''}  `.padEnd(WAITING_WIDTH)}
-      </Text>
-      <Text>{view.task.title}</Text>
-    </Text>
+function rows(props: TaskListProps): StyledLine[] {
+  const { views, selectedId, waitingFor, layout } = props;
+  if (views.length === 0) return [plainLine('No tasks. Press n to create one.', 'dim')];
+  const selected = Math.max(views.findIndex((view) => view.task.id === selectedId), 0);
+  const start = listWindowStart(selected, views.length, layout.listRows);
+  return views.slice(start, start + layout.listRows).map((view) =>
+    taskRowLine({ view, waiting: waitingFor(view), selected: view.task.id === selectedId, width: layout.listWidth }),
   );
 }
 
-export function TaskList({ views, selectedId, showAll, waitingFor }: TaskListProps) {
+/** The task list sized from the dashboard layout; shows as many rows as fit and keeps the selection in view. */
+export function TaskList(props: TaskListProps) {
+  const { layout, showAll } = props;
+  const lines = rows(props);
+  const padded = [...lines, ...Array.from({ length: Math.max(layout.listRows - lines.length, 0) }, () => EMPTY_LINE)];
   return (
-    <Box flexDirection="column" borderStyle="round" paddingX={1}>
-      <Text dimColor>{`Tasks${showAll ? ' (all)' : ''}`}</Text>
-      {views.length === 0 ? (
-        <Text dimColor>No tasks. Press n to create one.</Text>
-      ) : (
-        views.map((view) => (
-          <TaskRow key={view.task.id} view={view} selected={view.task.id === selectedId} waiting={waitingFor(view)} />
-        ))
-      )}
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor={BORDER_COLOR}
+      paddingX={1}
+      width={layout.list.width}
+      height={layout.list.height}
+      overflow="hidden"
+      flexShrink={0}
+    >
+      <StyledLineText line={plainLine(`Tasks${showAll ? ' (all)' : ''}`, 'dim')} />
+      {padded.slice(0, Math.max(layout.listRows, 0)).map((line, index) => (
+        <StyledLineText key={index} line={line} />
+      ))}
     </Box>
   );
 }

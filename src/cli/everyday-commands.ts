@@ -1,6 +1,7 @@
+import { TaskSizeSchema, type TaskSize } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
-import { gateLabel, statusLabel } from '../views/task-labels.js';
+import { gateLabel, sizeDetailLabel, sizeLabel, statusLabel } from '../views/task-labels.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec, Invocation } from './command-spec.js';
 import { formatTable } from './text-table.js';
@@ -38,6 +39,10 @@ function newCommand(context: CliContext): CommandSpec {
     options: [
       { flags: '--brief <text>', description: 'Longer description of the work, saved as brief.md' },
       { flags: '--brief-file <path>', description: 'Read the brief from a file instead' },
+      {
+        flags: '--size <size>',
+        description: 'small, medium or large; decides which stages run and overrides the size intake picks',
+      },
       { flags: '--no-start', description: 'Create the task without starting a driver; start it later with fac resume' },
     ],
     examples: [
@@ -47,22 +52,34 @@ function newCommand(context: CliContext): CommandSpec {
         explain: 'Give the intake persona more to work with',
       },
       { run: 'fac new Rework billing --brief-file notes/billing.md', explain: 'Use a written brief' },
+      { run: 'fac new Fix typo in README --size small', explain: 'Skip planning and design for a tiny change' },
       { run: 'fac new Spike: search index --no-start', explain: 'Create the branch and worktree without running any stage' },
     ],
     action: async (invocation) => {
+      const size = readSize(invocation);
       const app = await context.openApp();
       const task = app.newTask({
         title: invocation.text(0),
         brief: readBrief(context, invocation),
         start: invocation.flag('start'),
+        size,
       });
-      context.io.out(`Created ${task.id} on ${task.branch} at stage ${task.stage}.`);
+      const sized = size === undefined ? '' : `, size ${size}`;
+      context.io.out(`Created ${task.id} on ${task.branch} at stage ${task.stage}${sized}.`);
       const next = invocation.flag('start')
         ? `Driver started; watch with \`fac\` or \`fac logs ${task.id} -f\`.`
         : `Not started; run \`fac resume ${task.id}\` to start it in the background, or \`fac drive ${task.id}\` in the foreground.`;
       context.io.out(next);
     },
   };
+}
+
+function readSize(invocation: Invocation): TaskSize | undefined {
+  const raw = invocation.optionText('size');
+  if (raw === undefined) return undefined;
+  const parsed = TaskSizeSchema.safeParse(raw);
+  if (!parsed.success) throw new FactoryError(`--size must be small, medium or large, not "${raw}"`);
+  return parsed.data;
 }
 
 function readBrief(context: CliContext, invocation: Invocation): string {
@@ -80,7 +97,7 @@ function readBrief(context: CliContext, invocation: Invocation): string {
 function statusCommand(context: CliContext): CommandSpec {
   return {
     name: 'status',
-    description: 'Show tasks: id, stage, status, gate and title (one task in detail when an id is given)',
+    description: 'Show tasks: id, size, stage, status, gate and title (one task in detail when an id is given)',
     group: 'Everyday',
     arguments: [{ syntax: '[id]', description: 'Task id, e.g. T-001; omit for all tasks' }],
     options: [{ flags: '--json', description: 'Print TaskView JSON (always an array) for scripts and the skill' }],
@@ -115,12 +132,13 @@ export function formatStatusTable(views: readonly TaskView[]): string {
   }
   const rows = views.map((view) => [
     view.task.id,
+    sizeLabel(view),
     view.task.stage,
     statusLabel(view),
     gateLabel(view),
     view.task.title,
   ]);
-  return formatTable(['ID', 'STAGE', 'STATUS', 'GATE', 'TITLE'], rows);
+  return formatTable(['ID', 'SIZE', 'STAGE', 'STATUS', 'GATE', 'TITLE'], rows);
 }
 
 export function formatTaskDetail(view: TaskView): string {
@@ -129,6 +147,7 @@ export function formatTaskDetail(view: TaskView): string {
     ['id', task.id],
     ['title', task.title],
     ['stage', task.stage],
+    ['size', sizeDetailLabel(view)],
     ['status', statusLabel(view)],
     ['gate', gateLabel(view)],
     ['needs you', view.needsYou ? 'yes' : 'no'],

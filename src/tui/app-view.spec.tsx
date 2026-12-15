@@ -35,7 +35,7 @@ describe('task view', () => {
 
     expect(h.activeTab()).toBe('Overview');
     expect(h.frame()).toContain('T-001  Task T-001');
-    expect(h.frame()).toContain('stage plan  status running  persona planner (claude)');
+    expect(h.frame()).toContain('stage plan  size -  status running  persona planner (claude)');
     expect(h.frame()).not.toContain('T-002');
 
     await h.press(KEYS.esc);
@@ -57,6 +57,23 @@ describe('task view', () => {
     expect(order).toEqual(order.toSorted((a, b) => a - b));
     expect(strip).not.toContain('questions.md');
     expect(strip).not.toContain('brief.md');
+  });
+
+  it('shows why the last run was skipped on the Log tab', async () => {
+    const skippedRun = {
+      runId: 'r9',
+      stage: 'plan',
+      kind: 'skipped' as const,
+      startedAt: '2026-01-01T10:00:00.000Z',
+      endedAt: '2026-01-01T10:00:00.000Z',
+      skipReason: 'size small is not in [medium, large]',
+    };
+    const h = harness([taskView('T-001', { status: 'running', runs: [skippedRun] })]);
+    await h.start();
+    await h.press(KEYS.enter, 'l', 'l', 'l');
+
+    expect(h.activeTab()).toBe('Log');
+    expect(h.frame()).toContain('Skipped: size small is not in [medium, large]');
   });
 
   it('right and l step forward, left and h step back, clamped at both ends', async () => {

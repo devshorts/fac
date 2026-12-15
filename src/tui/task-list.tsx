@@ -1,7 +1,7 @@
 import { Box, Text } from 'ink';
 
 import type { TaskView } from '../engine/engine-contracts.js';
-import { statusLabel } from '../views/task-labels.js';
+import { sizeLabel, statusLabel } from '../views/task-labels.js';
 
 export interface TaskListProps {
   readonly views: readonly TaskView[];
@@ -12,6 +12,8 @@ export interface TaskListProps {
 }
 
 const WAITING_WIDTH = 18;
+/** The longest size, medium, plus two spaces. */
+const SIZE_WIDTH = 8;
 
 function statusColor(view: TaskView): string | undefined {
   if (view.needsYou) {
@@ -28,6 +30,7 @@ function TaskRow({ view, selected, waiting }: { view: TaskView; selected: boolea
     <Text inverse={selected}>
       <Text>{view.needsYou ? '! ' : '  '}</Text>
       <Text bold>{view.task.id.padEnd(7)}</Text>
+      <Text dimColor={view.task.size === undefined}>{sizeLabel(view).padEnd(SIZE_WIDTH)}</Text>
       <Text color={statusColor(view)}>{statusLabel(view).padEnd(22)}</Text>
       <Text>{view.task.stage.padEnd(14)}</Text>
       <Text bold color="yellow">

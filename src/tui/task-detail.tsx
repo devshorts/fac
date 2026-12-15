@@ -1,7 +1,7 @@
 import { Box, Text } from 'ink';
 
 import type { TaskView } from '../engine/engine-contracts.js';
-import { gateLabel, statusLabel } from '../views/task-labels.js';
+import { gateLabel, sizeDetailLabel, statusLabel } from '../views/task-labels.js';
 
 export interface TaskDetailProps {
   readonly view: TaskView;
@@ -36,6 +36,7 @@ export function TaskDetail({ view, waiting, resumeCommand, files, nextFile }: Ta
       {waiting === undefined ? null : <Text bold color="yellow">{`Waiting on you: ${waiting}`}</Text>}
       <Text bold wrap="truncate-end">{`${task.id}  ${task.title}`}</Text>
       <Field label="stage" value={task.stage} />
+      <Field label="size" value={sizeDetailLabel(view)} />
       <Field label="status" value={`${statusLabel(view)}${view.driverAlive ? ' (driver running)' : ''}`} />
       <Field label="gate" value={gateLabel(view)} />
       {task.note === undefined ? null : <Field label="note" value={task.note} />}

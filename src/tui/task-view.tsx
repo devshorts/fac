@@ -34,10 +34,12 @@ function TaskViewHeader({ model }: { readonly model: TaskViewModel }) {
       <Text bold wrap="truncate-end">
         {header.title}
       </Text>
-      <Text wrap="truncate-end">
-        <Text dimColor>{header.facts}</Text>
-        {header.waiting === undefined ? null : <Text bold color="yellow">{`  Waiting on you: ${header.waiting}`}</Text>}
+      <Text dimColor wrap="truncate-end">
+        {header.facts}
       </Text>
+      {header.waiting === undefined ? null : (
+        <Text bold color="yellow" wrap="truncate-end">{`Waiting on you: ${header.waiting}`}</Text>
+      )}
     </>
   );
 }

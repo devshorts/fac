@@ -2,11 +2,11 @@ import { execFileSync } from 'node:child_process';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { BASE_COMMITS_PREFIX, parseRebaseConflict, REBASE_CONFLICT_PREFIX } from '../engine/rebase-conflict.js';
 import { StageScriptRepo } from '../testing/stage-script-repo.js';
 
 const BRANCH = 'factory/T-001-a';
-const BASE_COMMITS_MARKER = 'commits on origin/main since the merge base:';
-const CONFLICT_HEADER = `rebase conflict: ${BRANCH} does not rebase cleanly onto origin/main`;
+const CONFLICT_HEADER = `${REBASE_CONFLICT_PREFIX} ${BRANCH} does not rebase cleanly onto origin/main`;
 
 let stage: StageScriptRepo;
 
@@ -37,13 +37,12 @@ function descendsFromOriginMain(): boolean {
   }
 }
 
-function conflictReport(tail: string[]): { header: string | undefined; files: string[]; commits: string[] } {
-  const headerIndex = tail.findIndex((line) => line.startsWith('rebase conflict:'));
-  const markerIndex = tail.findIndex((line) => line === BASE_COMMITS_MARKER);
+function conflictReport(tail: string[]): { header: string | undefined; files: string[] | undefined; commits: string[] } {
+  const markerIndex = tail.findIndex((line) => line.startsWith(BASE_COMMITS_PREFIX));
   return {
-    header: tail[headerIndex],
-    files: tail.slice(headerIndex + 1, markerIndex).sort(),
-    commits: tail.slice(markerIndex + 1),
+    header: tail.find((line) => line.startsWith(REBASE_CONFLICT_PREFIX)),
+    files: parseRebaseConflict(tail)?.files.sort(),
+    commits: markerIndex === -1 ? [] : tail.slice(markerIndex + 1),
   };
 }
 

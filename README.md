@@ -42,7 +42,9 @@ Each task gets a branch and a git worktree under `.factory/worktrees/<id>`, so t
 parallel without touching your checkout. A background driver runs the workflow stages in
 order. A stage is an agent persona (claude or agy), a shell command, or cleanup. After a stage
 passes, its gate decides whether to continue or wait for you. Failed reviews and checks loop
-back to an earlier stage a bounded number of times before the task blocks.
+back to an earlier stage a bounded number of times before the task blocks. Each task has a size,
+small, medium or large, that intake picks (or `fac new --size` sets); small tasks skip planning
+and design, and medium tasks skip the plan critique and design.
 
 Everything is files. Task state, the inbox of your messages, run logs and the documents the
 personas write (`plan.md`, `questions.md`, `design.md`, `review.md`) live in
@@ -54,8 +56,9 @@ a driver; the driver alone changes task state.
 `fac init` writes three things you own and commit:
 
 - `.factory/factory.yaml`: the workflow. Stages, gates (`auto`, `human`, `if-needed`), loops
-  (`onFail`, `maxLoops`), the base branch, a `setup` command for new worktrees, and `vars`
-  (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the deploy stage can pass, or remove
+  (`onFail`, `maxLoops`), stage sizes (`sizes` lists the task sizes a stage runs for, and
+  `skipUnless` skips a stage when an earlier stage reported `<SIGNAL>: NO`), the base branch, a
+  `setup` command for new worktrees, and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the deploy stage can pass, or remove
   the stage. Set `vars.check` to your check command, such as `pnpm check && pnpm build`, and a
   claude reviewer runs it and fails the review when it fails. The file's header comment documents
   every field.

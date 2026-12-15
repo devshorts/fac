@@ -69,6 +69,23 @@ export class TaskRecord {
     return { runId, logPath };
   }
 
+  /** Appends a finished run of kind skipped; it has no log, so no file is created. Returns its runId. */
+  recordSkip(input: { stage: string; reason: string }): string {
+    const runId = this.deps.env.uuid();
+    const at = this.nowIso();
+    const record: RunRecord = {
+      runId,
+      stage: input.stage,
+      kind: 'skipped',
+      startedAt: at,
+      endedAt: at,
+      durationMs: 0,
+      skipReason: input.reason,
+    };
+    this.update((task) => ({ ...task, runs: [...task.runs, record] }));
+    return runId;
+  }
+
   updateRun(runId: string, patch: Partial<RunRecord>): void {
     this.update((task) => ({
       ...task,

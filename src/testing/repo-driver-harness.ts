@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 
-import type { RunnerKind } from '../config/schema.js';
+import type { RunnerKind, TaskSize } from '../config/schema.js';
 import { TaskDriver } from '../engine/driver.js';
 import { FactoryApp } from '../engine/factory-app.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
@@ -52,8 +52,8 @@ export class RepoDriverHarness {
     });
   }
 
-  newTask(title = 'Add login'): TaskState {
-    return this.app.newTask({ title, brief: 'Let users log in.', start: false });
+  newTask(title = 'Add login', size?: TaskSize): TaskState {
+    return this.app.newTask({ title, brief: 'Let users log in.', start: false, size });
   }
 
   drive(taskId: string): Promise<TaskState> {

@@ -21,3 +21,9 @@ export function nextStage(workflow: Workflow, name: string): Stage | undefined {
   }
   return workflow.stages[index + 1];
 }
+
+/** Signal names, deduplicated, that later stages' skipUnless read from `stageName`'s runs. */
+export function flagsReadFrom(workflow: Workflow, stageName: string): string[] {
+  const names = workflow.stages.flatMap((stage) => (stage.skipUnless?.stage === stageName ? [stage.skipUnless.signal] : []));
+  return [...new Set(names)];
+}

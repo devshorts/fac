@@ -6,9 +6,8 @@ import { render } from 'ink-testing-library';
 
 import type { TaskView } from '../engine/engine-contracts.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
-import type { RunRecord } from '../tasks/task-state.js';
 import { App } from '../tui/app.js';
-import { FakeFactoryApp } from './fake-factory-app.js';
+import { FakeFactoryApp, type LoggedRunRecord } from './fake-factory-app.js';
 
 export const KEYS = {
   up: '\u001B[A',
@@ -49,7 +48,7 @@ export class TuiHarness {
   }
 
   /** Appends turns to a fake-runner run log, one {"text": ...} line each. */
-  writeRunLog(taskId: string, run: RunRecord, turns: readonly string[]): void {
+  writeRunLog(taskId: string, run: LoggedRunRecord, turns: readonly string[]): void {
     const lines = turns.map((text) => `${JSON.stringify({ text })}\n`).join('');
     const file = path.join(this.app.paths.taskDir(taskId), run.logPath);
     fs.mkdirSync(path.dirname(file), { recursive: true });

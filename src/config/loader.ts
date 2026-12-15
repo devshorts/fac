@@ -4,6 +4,9 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type { z } from 'zod';
 
+type ZodIssue = z.core.$ZodIssue;
+type IssueContext = (raw: unknown, path: readonly PropertyKey[]) => string | undefined;
+
 import { FactoryError } from '../engine/errors.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import {
@@ -68,7 +71,7 @@ export function loadFactoryConfig(paths: FactoryPaths): FactoryConfig {
 }
 
 function loadWorkflow(paths: FactoryPaths, issues: ConfigIssue[]): Workflow | undefined {
-  return parseFile({ paths, file: paths.workflowFile, schema: WorkflowSchema }, issues);
+  return parseFile({ paths, file: paths.workflowFile, schema: WorkflowSchema, issueContext: stageIssueContext }, issues);
 }
 
 function loadPersonas(paths: FactoryPaths, issues: ConfigIssue[]): Map<string, Persona> {
@@ -107,8 +110,35 @@ function checkStagePersonas(
   });
 }
 
+/** For paths under stages.<n>: `stage "<name>"` when raw.stages[n].name is a string. */
+function stageIssueContext(raw: unknown, path: readonly PropertyKey[]): string | undefined {
+  const [root, index] = path;
+  if (root !== 'stages' || typeof index !== 'number') return undefined;
+  const stages = (raw as { stages?: unknown } | null)?.stages;
+  const stage: unknown = Array.isArray(stages) ? stages[index] : undefined;
+  const name = (stage as { name?: unknown } | null | undefined)?.name;
+  return typeof name === 'string' ? `stage "${name}"` : undefined;
+}
+
+/**
+ * zod reports a value that fails every branch of a union as one `invalid_union` issue at the union's path, with
+ * each branch's issues in `errors`. Report the issues of the branch with the fewest instead, as the branch the
+ * author most likely meant, when that branch is unique; otherwise keep the union issue.
+ */
+function unwrapUnionIssues(issue: ZodIssue): ZodIssue[] {
+  if (issue.code !== 'invalid_union' || issue.errors.length === 0) return [issue];
+  const counts = issue.errors.map((branch) => branch.length);
+  const fewest = Math.min(...counts);
+  if (counts.filter((count) => count === fewest).length > 1) return [issue];
+
+  const branch = issue.errors[counts.indexOf(fewest)] ?? [];
+  return branch
+    .map((inner) => ({ ...inner, path: [...issue.path, ...inner.path] }))
+    .flatMap(unwrapUnionIssues);
+}
+
 function parseFile<T>(
-  input: { paths: FactoryPaths; file: string; schema: z.ZodType<T> },
+  input: { paths: FactoryPaths; file: string; schema: z.ZodType<T>; issueContext?: IssueContext },
   issues: ConfigIssue[],
 ): T | undefined {
   const file = relativeFile(input.paths, input.file);
@@ -122,8 +152,10 @@ function parseFile<T>(
 
   const result = input.schema.safeParse(raw);
   if (result.success) return result.data;
-  for (const issue of result.error.issues) {
-    issues.push({ file, path: issue.path.map(String).join('.'), message: issue.message });
+  for (const issue of result.error.issues.flatMap(unwrapUnionIssues)) {
+    const context = input.issueContext?.(raw, issue.path);
+    const message = context === undefined ? issue.message : `${issue.message} (${context})`;
+    issues.push({ file, path: issue.path.map(String).join('.'), message });
   }
   return undefined;
 }

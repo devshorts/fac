@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
-import { RunnerKindSchema } from '../config/schema.js';
+import { RunnerKindSchema, TaskSizeSchema } from '../config/schema.js';
 
 export const TaskStatusSchema = z.enum(['ready', 'running', 'awaiting_gate', 'paused', 'blocked', 'failed', 'done']);
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 
-export const RunKindSchema = z.enum(['setup', 'persona', 'command', 'cleanup']);
+/** skipped: the stage did not run (its sizes exclude the task's size, or its skipUnless said so). */
+export const RunKindSchema = z.enum(['setup', 'persona', 'command', 'cleanup', 'skipped']);
 export type RunKind = z.infer<typeof RunKindSchema>;
 
 /** Token counts a runner CLI reported. Absent fields were not reported. */
@@ -41,10 +42,23 @@ export const RunRecordSchema = z.strictObject({
   /** Milliseconds, max(0, Date.parse(endedAt) - Date.parse(startedAt)); written together with endedAt. */
   durationMs: z.number().int().nonnegative().optional(),
   ...RunUsageSchema.shape,
-  /** Relative to the task folder, e.g. runs/<runId>.jsonl */
-  logPath: z.string(),
+  /** SIZE signal parsed from this run. */
+  size: TaskSizeSchema.optional(),
+  /** YES/NO signals that later stages' skipUnless read from this stage, upper-case name -> YES. */
+  flags: z.record(z.string(), z.boolean()).optional(),
+  /** kind skipped only: why the stage did not run, e.g. 'size small is not in [large]'. */
+  skipReason: z.string().optional(),
+  /** Relative to the task folder, e.g. runs/<runId>.jsonl. Absent only for kind skipped. */
+  logPath: z.string().optional(),
 });
 export type RunRecord = z.infer<typeof RunRecordSchema>;
+
+/** given: fac new --size (a signal never replaces it). signal: the latest SIZE: line from a persona run. */
+export const SizeSourceSchema = z.enum(['given', 'signal']);
+export type SizeSource = z.infer<typeof SizeSourceSchema>;
+
+export const TaskSizingSchema = z.strictObject({ value: TaskSizeSchema, source: SizeSourceSchema });
+export type TaskSizing = z.infer<typeof TaskSizingSchema>;
 
 export const TaskStateSchema = z.strictObject({
   id: z.string().regex(/^T-\d{3,}$/),
@@ -66,6 +80,8 @@ export const TaskStateSchema = z.strictObject({
   /** Number of inbox.jsonl lines the driver has consumed. */
   inboxCursor: z.number().int().nonnegative().default(0),
   runs: z.array(RunRecordSchema).default([]),
+  /** Absent: unsized, every stage runs. */
+  size: TaskSizingSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

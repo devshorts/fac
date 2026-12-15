@@ -11,7 +11,7 @@ import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { SettableClockEnv } from '../testing/settable-clock-env.js';
 import { TaskRecord } from './driver-task-record.js';
 
-describe('TaskRecord.endRun', () => {
+describe('TaskRecord', () => {
   let paths: FactoryPaths;
   let env: SettableClockEnv;
   let store: FileTaskStore;
@@ -54,5 +54,22 @@ describe('TaskRecord.endRun', () => {
     record.endRun(runId, { exitCode: 0 });
 
     expect(savedRun(runId)?.durationMs).toBe(0);
+  });
+
+  it('records a skip as a finished run without a log file', () => {
+    env.setNow(new Date('2026-03-01T10:00:00.000Z'));
+
+    const runId = record.recordSkip({ stage: 'plan', reason: 'size small is not in [medium, large]' });
+
+    expect(savedRun(runId)).toEqual({
+      runId,
+      stage: 'plan',
+      kind: 'skipped',
+      startedAt: '2026-03-01T10:00:00.000Z',
+      endedAt: '2026-03-01T10:00:00.000Z',
+      durationMs: 0,
+      skipReason: 'size small is not in [medium, large]',
+    });
+    expect(fs.existsSync(paths.runLogFile(record.taskId, runId))).toBe(false);
   });
 });

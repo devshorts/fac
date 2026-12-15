@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Stage } from '../config/schema.js';
+import type { RunRecord, TaskSizing } from '../tasks/task-state.js';
+import { EngineFixtures } from '../testing/engine-fixtures.js';
+import { requireStage } from './stage-lookup.js';
+import { stageSkipReason } from './stage-skip.js';
+
+const AT = '2026-01-01T00:00:00.000Z';
+
+function stage(fields: Partial<Pick<Stage, 'sizes' | 'skipUnless'>>): Stage {
+  const workflow = EngineFixtures.workflow({
+    stages: [
+      { name: 'critique', description: 'Critique', persona: 'critic' },
+      { name: 'synth', description: 'Synth', persona: 'synthesizer', ...fields },
+    ],
+  });
+  return requireStage(workflow, 'synth');
+}
+
+function critique(overrides: Partial<RunRecord> = {}): RunRecord {
+  return EngineFixtures.run({ stage: 'critique', startedAt: AT, ...overrides });
+}
+
+const SKIP_UNLESS = { skipUnless: { stage: 'critique', signal: 'FINDINGS' } };
+const SMALL: TaskSizing = { value: 'small', source: 'given' };
+const LARGE: TaskSizing = { value: 'large', source: 'signal' };
+
+describe('stageSkipReason', () => {
+  it.each([
+    { name: 'no sizes', stage: stage({}), size: SMALL, runs: [], expected: undefined },
+    { name: 'size in the list', stage: stage({ sizes: ['medium', 'large'] }), size: LARGE, runs: [], expected: undefined },
+    {
+      name: 'size not in the list',
+      stage: stage({ sizes: ['medium', 'large'] }),
+      size: SMALL,
+      runs: [],
+      expected: 'size small is not in [medium, large]',
+    },
+    { name: 'unsized task runs a sized stage', stage: stage({ sizes: ['large'] }), size: undefined, runs: [], expected: undefined },
+    {
+      name: 'referenced run said YES',
+      stage: stage(SKIP_UNLESS),
+      size: undefined,
+      runs: [critique({ flags: { FINDINGS: true } })],
+      expected: undefined,
+    },
+    {
+      name: 'referenced run said NO',
+      stage: stage(SKIP_UNLESS),
+      size: undefined,
+      runs: [critique({ flags: { FINDINGS: false } })],
+      expected: '"critique" reported FINDINGS: NO',
+    },
+    { name: 'referenced run gave no flag', stage: stage(SKIP_UNLESS), size: undefined, runs: [critique()], expected: undefined },
+    {
+      name: 'the latest referenced run counts',
+      stage: stage(SKIP_UNLESS),
+      size: undefined,
+      runs: [critique({ runId: 'a', flags: { FINDINGS: false } }), critique({ runId: 'b', flags: { FINDINGS: true } })],
+      expected: undefined,
+    },
+    { name: 'referenced stage never ran', stage: stage(SKIP_UNLESS), size: undefined, runs: [], expected: '"critique" did not run' },
+    {
+      name: 'referenced stage was skipped',
+      stage: stage(SKIP_UNLESS),
+      size: undefined,
+      runs: [critique({ kind: 'skipped', logPath: undefined })],
+      expected: '"critique" did not run',
+    },
+    {
+      name: 'size takes precedence over skipUnless',
+      stage: stage({ sizes: ['large'], ...SKIP_UNLESS }),
+      size: SMALL,
+      runs: [],
+      expected: 'size small is not in [large]',
+    },
+  ])('$name', ({ stage: subject, size, runs, expected }) => {
+    expect(stageSkipReason({ stage: subject, task: { size, runs } })).toBe(expected);
+  });
+});

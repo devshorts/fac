@@ -56,7 +56,18 @@ describe('buildPrompt firstMessage', () => {
       contains: ['T-001', 'Add login', 'factory/T-001-add-login', WORKTREE, TASK_DIR, 'Write the plan'],
       excludes: [
         'VERDICT', 'NEEDS_HUMAN', '## Inputs', '## Outputs', '## Feedback', '## Context', '## Environment', 'gate.json',
+        '- Size:',
       ],
+    },
+    {
+      name: 'size from a signal',
+      input: promptInput({ task: EngineFixtures.task({ size: { value: 'medium', source: 'signal' } }) }),
+      contains: ['- Size: medium\n'],
+    },
+    {
+      name: 'size fixed by --size',
+      input: promptInput({ task: EngineFixtures.task({ size: { value: 'small', source: 'given' } }) }),
+      contains: ['- Size: small (fixed by --size)'],
     },
     {
       name: 'inputs with absolute paths and missing markers',

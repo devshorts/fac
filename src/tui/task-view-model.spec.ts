@@ -145,9 +145,15 @@ describe('buildTaskViewModel', () => {
   it('fills the header with the stage persona, runner and waiting text', () => {
     expect(buildTaskViewModel(sources()).header).toEqual({
       title: 'T-001  Task T-001',
-      facts: 'stage design  status awaiting_gate  persona designer (claude)',
+      facts: 'stage design  size -  status awaiting_gate  persona designer (claude)',
       waiting: 'review design',
     });
+  });
+
+  it('puts the size and its source after the stage in the header', () => {
+    const view = taskView('T-001', { status: 'running', stage: 'design', size: { value: 'small', source: 'given' } });
+
+    expect(buildTaskViewModel(sources({ view })).header.facts).toContain('stage design  size small (set by --size)  status');
   });
 
   it('previews the first three non-empty brief lines', () => {

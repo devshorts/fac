@@ -36,6 +36,7 @@ status and the note.
 ```sh
 fac new "<title>" --brief "<what and why>"
 fac new "<title>" --brief-file <path>
+fac new "<title>" --size small|medium|large
 ```
 
 Write the brief from what the user told you: the problem, the desired behaviour, and any

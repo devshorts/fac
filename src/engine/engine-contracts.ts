@@ -1,4 +1,4 @@
-import type { FactoryConfig, Gate, Persona, PersonaStage, Workflow } from '../config/schema.js';
+import type { FactoryConfig, Gate, Persona, PersonaStage, TaskSize, Workflow } from '../config/schema.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
@@ -14,7 +14,9 @@ export type StageResult =
     }
   | { kind: 'fail'; reason: string; failureContext: string }
   | { kind: 'error'; reason: string }
-  | { kind: 'stopped' };
+  | { kind: 'stopped' }
+  /** The stage did not run: its sizes exclude the task's size, or its skipUnless condition failed. */
+  | { kind: 'skipped' };
 
 /**
  * transitions.ts: pure. Rules:
@@ -26,6 +28,7 @@ export type StageResult =
  * pass -> gate auto: next stage (status ready) or done when last; gate human: awaiting_gate;
  *   gate if-needed: awaiting_gate when needsHuman !== false, else like auto. When the task waits, the gate note
  *   gains result.gateNote on the same line, after ". ".
+ * skipped -> next stage (status ready) or done when last; ignores the gate; keeps note, pendingFeedback and loops.
  * Always sets updatedAt=now and clears pendingFeedback on pass.
  */
 export type ApplyStageResult = (input: {
@@ -84,8 +87,20 @@ export interface BuiltPrompt {
 
 export type BuildPrompt = (input: PromptInput) => BuiltPrompt;
 
-/** signals.ts: pure. Last `VERDICT: PASS|FAIL` and `NEEDS_HUMAN: YES|NO` across all turns (case-insensitive). */
-export type ParseSignals = (turnTexts: readonly string[]) => { verdict?: 'pass' | 'fail'; needsHuman?: boolean };
+export interface ParsedSignals {
+  verdict?: 'pass' | 'fail';
+  needsHuman?: boolean;
+  /** Last `SIZE: SMALL|MEDIUM|LARGE`. */
+  size?: TaskSize;
+  /** Last `<NAME>: YES|NO` for each requested name; present only when at least one was found. */
+  flags?: Record<string, boolean>;
+}
+
+/**
+ * signals.ts: pure. Last `VERDICT: PASS|FAIL`, `NEEDS_HUMAN: YES|NO`, `SIZE: SMALL|MEDIUM|LARGE` and
+ * `<NAME>: YES|NO` for each of flagNames, across all turns (case-insensitive).
+ */
+export type ParseSignals = (turnTexts: readonly string[], flagNames?: readonly string[]) => ParsedSignals;
 
 /** command-env.ts: pure. FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH, FAC_BASE_REF,
  * FAC_WORKTREE, FAC_REPO_ROOT, plus FAC_VAR_<UPPER_SNAKE> for each workflow var. All paths absolute. */
@@ -115,8 +130,11 @@ export interface FactoryAppApi {
   readonly config: FactoryConfig;
   listTasks(): TaskView[];
   getTask(taskId: string): TaskView;
-  /** Allocates id, creates branch + worktree, writes brief.md, state ready at first stage. Starts a driver when start. */
-  newTask(input: { title: string; brief: string; start: boolean }): TaskState;
+  /**
+   * Allocates id, creates branch + worktree, writes brief.md, state ready at first stage. Starts a driver when start.
+   * size, when given, is stored as { value: size, source: 'given' }; without it the task is unsized until a SIZE signal.
+   */
+  newTask(input: { title: string; brief: string; start: boolean; size?: TaskSize }): TaskState;
   approve(taskId: string): void;
   reply(taskId: string, text: string): void;
   /** The gate.json of the gate the task waits on. Throws a one-line FactoryError when the task is not awaiting_gate

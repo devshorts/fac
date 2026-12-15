@@ -16,6 +16,12 @@ function advance(task: TaskState, workflow: Workflow): TaskState {
   return { ...rest, stage: next.name, status: 'ready' };
 }
 
+/** Moves past a stage that did not run; note and pendingFeedback wait for the next stage that does. */
+function skipPast(task: TaskState, workflow: Workflow): TaskState {
+  const next = nextStage(workflow, task.stage);
+  return next === undefined ? { ...task, status: 'done' } : { ...task, stage: next.name, status: 'ready' };
+}
+
 function awaitGate(task: TaskState, gateNote: string | undefined): TaskState {
   const { pendingFeedback: _feedback, ...rest } = task;
   const note = `Approve or reply to continue past "${task.stage}"`;
@@ -65,6 +71,8 @@ function applyResult(task: TaskState, workflow: Workflow, result: StageResult): 
       return { ...task, status: 'failed', note: result.reason };
     case 'stopped':
       return { ...task, status: 'paused', note: 'stopped by user' };
+    case 'skipped':
+      return skipPast(task, workflow);
   }
 }
 

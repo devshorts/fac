@@ -31,6 +31,7 @@ export class RunChatCache {
   }
 
   private logFor(taskId: string, run: RunRecord): ParsedLog | undefined {
+    if (run.logPath === undefined) return undefined;
     const file = path.join(this.app.paths.taskDir(taskId), run.logPath);
     const cached = this.logs.get(file);
     if (cached !== undefined) return cached;

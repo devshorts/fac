@@ -1,0 +1,105 @@
+import fs from 'node:fs';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import type { TaskView } from '../engine/engine-contracts.js';
+import { DriverHarness } from '../testing/driver-harness.js';
+import { RecordingCliContext } from '../testing/recording-cli-context.js';
+import { buildProgram } from './program.js';
+
+const harnesses: DriverHarness[] = [];
+
+afterEach(() => {
+  harnesses.splice(0).forEach((created) => created.dispose());
+});
+
+/** A two-stage repo plus a CLI context over its app. */
+class EverydayCli {
+  readonly h = DriverHarness.create({
+    workflow: {
+      stages: [
+        { name: 'intake', description: 'Intake', persona: 'intake' },
+        { name: 'build', description: 'Build', persona: 'builder' },
+      ],
+    },
+    personas: [
+      { name: 'intake', description: 'Intake', prompt: 'You take in.' },
+      { name: 'builder', description: 'Builds', prompt: 'You build.' },
+    ],
+  });
+
+  readonly context = new RecordingCliContext(this.h.app);
+
+  constructor() {
+    harnesses.push(this.h);
+  }
+
+  async run(...args: string[]): Promise<string> {
+    const start = this.context.out.length;
+    await buildProgram(this.context).parseAsync(args, { from: 'user' });
+    return this.context.out.slice(start).join('\n');
+  }
+}
+
+describe('fac new --size', () => {
+  it('records a given size', async () => {
+    const cli = new EverydayCli();
+
+    const output = await cli.run('new', '--size', 'small', '--no-start', 'Fix', 'typo');
+
+    expect(cli.h.task('T-001').size).toEqual({ value: 'small', source: 'given' });
+    expect(fs.readFileSync(cli.h.repo.paths.stateFile('T-001'), 'utf8')).toContain('value: small');
+    expect(output).toContain('at stage intake, size small.');
+  });
+
+  it('leaves the task unsized and the confirmation unchanged without --size', async () => {
+    const cli = new EverydayCli();
+
+    const output = await cli.run('new', '--no-start', 'Fix', 'typo');
+
+    expect(cli.h.task('T-001').size).toBeUndefined();
+    expect(output).toMatch(/at stage intake\.$/m);
+  });
+
+  it('rejects an unknown size before creating anything', async () => {
+    const cli = new EverydayCli();
+
+    await expect(cli.run('new', '--size', 'huge', 'X')).rejects.toThrow('--size must be small, medium or large, not "huge"');
+    expect(fs.existsSync(cli.h.repo.paths.taskDir('T-001'))).toBe(false);
+  });
+});
+
+describe('fac status size', () => {
+  async function twoTasks(): Promise<EverydayCli> {
+    const cli = new EverydayCli();
+    await cli.run('new', '--size', 'small', '--no-start', 'Fix', 'typo');
+    await cli.run('new', '--no-start', 'Add', 'login');
+    return cli;
+  }
+
+  it('shows a SIZE column with - for unsized tasks', async () => {
+    const cli = await twoTasks();
+
+    const lines = (await cli.run('status')).split('\n');
+
+    expect(lines[0]).toMatch(/^ID\s+SIZE\s+STAGE\s+STATUS\s+GATE\s+TITLE$/);
+    expect(lines[1]).toMatch(/^T-001\s+small\s+intake\s/);
+    expect(lines[2]).toMatch(/^T-002\s+-\s+intake\s/);
+  });
+
+  it('shows where the size came from in the detail view', async () => {
+    const cli = await twoTasks();
+
+    expect(await cli.run('status', 'T-001')).toContain('size       small (set by --size)');
+    expect(await cli.run('status', 'T-002')).toContain('size       -');
+  });
+
+  it('includes the size in --json', async () => {
+    const cli = await twoTasks();
+
+    const views = JSON.parse(await cli.run('status', '--json')) as TaskView[];
+
+    expect(views[0]?.task.size).toEqual({ value: 'small', source: 'given' });
+    expect(views[1]?.task.size).toBeUndefined();
+  });
+});

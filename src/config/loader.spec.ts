@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
+import { ShippedConfig } from '../testing/shipped-config.js';
 import { initFactory, packageDefaultsDir } from './init.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
 
@@ -157,6 +158,66 @@ describe('loadFactoryConfig', () => {
     expect(config.workflow.vars['check']).toBe('');
   });
 
+  it('loads a stage with sizes', () => {
+    fixture.write('factory.yaml', WORKFLOW.replace('persona: planner', 'persona: planner\n    sizes: [large]'));
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const config = loadFactoryConfig(fixture.paths);
+
+    expect(config.workflow.stages[0]?.sizes).toEqual(['large']);
+  });
+
+  it.each([['[huge]'], ['[]']])('rejects sizes %s naming the field and the stage', (sizes) => {
+    fixture.write('factory.yaml', WORKFLOW.replace('persona: planner', `persona: planner\n    sizes: ${sizes}`));
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.message).toContain('stages.0.sizes');
+    expect(error.message).toContain('(stage "plan")');
+  });
+
+  it.each([
+    ['a missing stage', 'ghost'],
+    ['a later stage', 'review'],
+    ['a command stage', 'ship'],
+  ])('rejects skipUnless naming %s', (_name, ref) => {
+    const workflow = `
+stages:
+  - name: ship
+    description: Ship it
+    run: echo ship
+  - name: plan
+    description: Plan it
+    persona: planner
+    skipUnless: { stage: ${ref}, signal: FINDINGS }
+  - name: review
+    description: Review it
+    persona: planner
+`;
+    fixture.write('factory.yaml', workflow);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.issues).toEqual([
+      {
+        file: '.factory/factory.yaml',
+        path: 'stages.1.skipUnless.stage',
+        message: `skipUnless.stage "${ref}" must name an earlier persona stage (stage "plan")`,
+      },
+    ]);
+  });
+
+  it('rejects a skipUnless signal that is not upper snake case', () => {
+    fixture.write('factory.yaml', `${WORKFLOW}  - name: later\n    description: Later\n    run: echo\n    skipUnless: { stage: plan, signal: findings }\n`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.message).toContain('stages.2.skipUnless.signal');
+  });
+
   it('loads the shipped defaults with a description on every stage and persona', () => {
     initFactory(fixture.paths, { force: false });
 
@@ -217,6 +278,57 @@ describe('loadFactoryConfig', () => {
     expect(prompt).toContain('When FAC_VAR_CHECK is empty or absent, judge the checks from the diff');
   });
 
+  it('declares stage sizes in the shipped workflow', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const { stages } = loadFactoryConfig(fixture.paths).workflow;
+
+    const sized = Object.fromEntries(stages.map((stage) => [stage.name, stage.sizes]));
+    expect(sized).toEqual({
+      intake: undefined,
+      plan: ['medium', 'large'],
+      'plan-review': ['large'],
+      synthesize: ['large'],
+      design: ['large'],
+      build: undefined,
+      review: undefined,
+      pr: undefined,
+      ci: undefined,
+      merge: undefined,
+      deploy: undefined,
+      cleanup: undefined,
+    });
+    expect(stages.find((stage) => stage.name === 'plan')?.gate).toBe('if-needed');
+    expect(stages.find((stage) => stage.name === 'synthesize')?.skipUnless).toEqual({
+      stage: 'plan-review',
+      signal: 'FINDINGS',
+    });
+  });
+
+  it('ships size, findings and plan-length instructions', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const { personas } = loadFactoryConfig(fixture.paths);
+
+    expect(personas.get('intake')?.prompt).toContain('SIZE: SMALL');
+    expect(personas.get('plan-critic')?.prompt).toContain('FINDINGS: YES');
+    expect(personas.get('planner')?.prompt).toContain('150 lines');
+    expect(personas.get('planner')?.prompt).toContain('NEEDS_HUMAN: YES');
+    for (const name of ['builder', 'reviewer']) {
+      expect(personas.get(name)?.prompt.replace(/\s+/g, ' '), name).toContain('When plan.md does not exist');
+    }
+  });
+
+  it('ships a pr stage that uses brief.md as the body when plan.md is absent', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const pr = loadFactoryConfig(fixture.paths).workflow.stages.find((stage) => stage.name === 'pr');
+    const run = pr !== undefined && 'run' in pr ? pr.run : '';
+
+    expect(run).toContain('[ -f "$BODY" ] || BODY="$FAC_TASK_DIR/brief.md"');
+    expect(run).toContain('--body-file "$BODY"');
+  });
+
   it('ships pr and merge stages that fail back to build', () => {
     initFactory(fixture.paths, { force: false });
 
@@ -256,10 +368,17 @@ describe('shipped factory files', () => {
     expect(config.workflow.vars['check']).toBe('pnpm check && pnpm build');
   });
 
-  it.each(['reviewer', 'synthesizer', 'designer'])("keeps this repo's %s persona identical to the shipped default", (name) => {
+  it.each(['reviewer', 'synthesizer', 'designer', 'intake', 'plan-critic', 'planner', 'builder'])("keeps this repo's %s persona identical to the shipped default", (name) => {
     const shipped = fs.readFileSync(path.join(packageDefaultsDir(), 'personas', `${name}.yaml`), 'utf8');
     const local = fs.readFileSync(path.join(repoRoot, '.factory', 'personas', `${name}.yaml`), 'utf8');
 
     expect(local).toBe(shipped);
+  });
+
+  it("keeps this repo's stages identical to the shipped default", () => {
+    const local = loadFactoryConfig(new FactoryPaths(repoRoot)).workflow.stages;
+    const shipped = ShippedConfig.load().workflow.stages;
+
+    expect(local).toEqual(shipped);
   });
 });

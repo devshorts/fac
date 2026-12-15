@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { WorkflowSchema } from '../config/schema.js';
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
-import { gateKeyFile, resumeCommandLine, shellQuote, stagePersona, waitingLabel } from './task-labels.js';
+import {
+  gateKeyFile,
+  resumeCommandLine,
+  shellQuote,
+  sizeDetailLabel,
+  sizeLabel,
+  stagePersona,
+  waitingLabel,
+} from './task-labels.js';
 
 describe('resumeCommandLine', () => {
   it('quotes only the words that need it', () => {
@@ -56,5 +64,16 @@ describe('waitingLabel', () => {
     ['no key file', taskView('T-001', { status: 'awaiting_gate', stage: 'merge' }), undefined, 'approve merge'],
   ])('%s', (_name, view, keyFile, expected) => {
     expect(waitingLabel(view, keyFile)).toBe(expected);
+  });
+});
+
+describe('size labels', () => {
+  it.each([
+    ['given', taskView('T-001', { status: 'ready', size: { value: 'small', source: 'given' } }), 'small', 'small (set by --size)'],
+    ['signal', taskView('T-001', { status: 'ready', size: { value: 'medium', source: 'signal' } }), 'medium', 'medium (chosen at intake)'],
+    ['unsized', taskView('T-001', { status: 'ready' }), '-', '-'],
+  ])('%s', (_name, view, short, detail) => {
+    expect(sizeLabel(view)).toBe(short);
+    expect(sizeDetailLabel(view)).toBe(detail);
   });
 });

@@ -138,6 +138,24 @@ describe('FileTaskStore', () => {
       expect(loaded.runs[1]).not.toHaveProperty('durationMs');
       expect(loaded.runs[1]).not.toHaveProperty('inputTokens');
       expect(loaded.runs[1]).not.toHaveProperty('costUsd');
+      expect(loaded.size).toBeUndefined();
+    });
+
+    it('round-trips a size and a skipped run without a log', () => {
+      const id = store.allocateId();
+      const skipped = {
+        runId: 'r1',
+        stage: 'plan',
+        kind: 'skipped' as const,
+        startedAt: NOW,
+        endedAt: NOW,
+        skipReason: 'size small is not in [medium, large]',
+      };
+      const state: TaskState = { ...sampleState(id), size: { value: 'small', source: 'given' }, runs: [skipped] };
+
+      store.init(state);
+
+      expect(store.load(id)).toEqual(state);
     });
 
     it('rejects an invalid state without touching the file', () => {

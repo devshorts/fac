@@ -3,7 +3,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import type { AgentChatItem } from '../runners/runner.js';
 import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
 import type { ViewTab } from './task-view-state.js';
-import { gateKeyFile, stagePersona, statusLabel, waitingLabel } from '../views/task-labels.js';
+import { gateKeyFile, sizeDetailLabel, stagePersona, statusLabel, waitingLabel } from '../views/task-labels.js';
 
 /** What the agent said during one run, parsed from its log. */
 export interface RunChat {
@@ -63,7 +63,7 @@ export interface TaskViewSources {
 export interface TaskViewHeader {
   /** `<id>  <title>` */
   readonly title: string;
-  /** `stage <stage>  status <status>  persona <persona> (<runner>)` */
+  /** `stage <stage>  size <size detail>  status <status>  persona <persona> (<runner>)` */
   readonly facts: string;
   readonly waiting: string | undefined;
 }
@@ -268,7 +268,7 @@ function buildHeader(sources: TaskViewSources): TaskViewHeader {
   const personaText = persona === undefined ? '' : `  persona ${persona.persona} (${persona.runner})`;
   return {
     title: `${task.id}  ${task.title}`,
-    facts: `stage ${task.stage}  status ${statusLabel(view)}${personaText}`,
+    facts: `stage ${task.stage}  size ${sizeDetailLabel(view)}  status ${statusLabel(view)}${personaText}`,
     waiting: waitingLabel(view, gateKeyFile(config, task.stage)),
   };
 }

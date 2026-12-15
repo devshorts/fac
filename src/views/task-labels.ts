@@ -1,5 +1,6 @@
 import { isPersonaStage, type FactoryConfig, type RunnerKind } from '../config/schema.js';
 import type { ResumeTarget, TaskView } from '../engine/engine-contracts.js';
+import type { SizeSource } from '../tasks/task-state.js';
 
 export function statusLabel(view: TaskView): string {
   return view.stale ? `${view.task.status} (stale)` : view.task.status;
@@ -7,6 +8,22 @@ export function statusLabel(view: TaskView): string {
 
 export function gateLabel(view: TaskView): string {
   return view.gate ?? '-';
+}
+
+/** The task's size, or '-' when unsized. Tables and lists. */
+export function sizeLabel(view: TaskView): string {
+  return view.task.size?.value ?? '-';
+}
+
+const SIZE_SOURCE_WORDS: Readonly<Record<SizeSource, string>> = {
+  given: 'set by --size',
+  signal: 'chosen at intake',
+};
+
+/** The size and where it came from, e.g. 'small (set by --size)', or '-' when unsized. Detail views. */
+export function sizeDetailLabel(view: TaskView): string {
+  const { size } = view.task;
+  return size === undefined ? '-' : `${size.value} (${SIZE_SOURCE_WORDS[size.source]})`;
 }
 
 type WorkflowConfig = Pick<FactoryConfig, 'workflow' | 'personas'>;

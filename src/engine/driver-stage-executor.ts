@@ -30,6 +30,9 @@ import type { PersonaRuns } from './driver-persona-runs.js';
 import type { TaskRecord } from './driver-task-record.js';
 import { buildPrompt } from './prompt.js';
 import { parseSignals } from './signals.js';
+import { flagsReadFrom } from './stage-lookup.js';
+import { stageSkipReason } from './stage-skip.js';
+import { withSizeSignal } from './task-sizing.js';
 import { waitsAtGate } from './transitions.js';
 
 export interface StageExecutorDeps {
@@ -56,12 +59,19 @@ export class StageExecutor {
 
   async execute(stage: Stage, run: StageRun): Promise<StageResult> {
     try {
+      const skipReason = stageSkipReason({ stage, task: run.record.state });
+      if (skipReason !== undefined) return this.skip(stage, run.record, skipReason);
       if (isCleanupStage(stage)) return this.cleanup(stage, run);
       if (isCommandStage(stage)) return await this.command(stage, run);
       return await this.persona(stage, run);
     } catch (error) {
       return { kind: 'error', reason: `${stage.name}: ${(error as Error).message}` };
     }
+  }
+
+  private skip(stage: Stage, record: TaskRecord, reason: string): StageResult {
+    record.recordSkip({ stage: stage.name, reason });
+    return { kind: 'skipped' };
   }
 
   async setup(command: string, run: StageRun): Promise<StageResult> {
@@ -103,7 +113,7 @@ export class StageExecutor {
       return { kind: 'error', reason: `${persona.name} exited with code ${outcome.exitCode}` };
     }
 
-    const result = this.finishPersonaRun({ record, persona, runId, startedAt, turnTexts: outcome.turnTexts });
+    const result = this.finishPersonaRun({ record, stage, persona, runId, startedAt, turnTexts: outcome.turnTexts });
     if (outcome.sessionId !== undefined) {
       await this.deliverLateMessages({ record, channel: run.channel, stage: stage.name, persona, sessionId: outcome.sessionId });
     }
@@ -123,14 +133,17 @@ export class StageExecutor {
 
   private finishPersonaRun(input: {
     record: TaskRecord;
+    stage: PersonaStage;
     persona: Persona;
     runId: string;
     startedAt: number;
     turnTexts: readonly string[];
   }): StageResult {
     const { record, persona, startedAt } = input;
-    const signals = parseSignals(input.turnTexts);
-    record.updateRun(input.runId, { verdict: signals.verdict, needsHuman: signals.needsHuman });
+    const signals = parseSignals(input.turnTexts, flagsReadFrom(this.deps.config.workflow, input.stage.name));
+    const { verdict, needsHuman, size, flags } = signals;
+    record.updateRun(input.runId, { verdict, needsHuman, size, flags });
+    if (size !== undefined) record.update((task) => ({ ...task, size: withSizeSignal(task.size, size) }));
     const lastTurn = input.turnTexts.at(-1) ?? '';
     if (persona.captureTo !== undefined) {
       if (lastTurn.trim() === '') {

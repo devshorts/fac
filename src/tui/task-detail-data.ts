@@ -31,6 +31,9 @@ function logTail(app: FactoryAppApi, view: TaskView): string[] {
   if (run === undefined) {
     return [];
   }
+  if (run.logPath === undefined) {
+    return run.skipReason === undefined ? [] : [`Skipped: ${run.skipReason}`];
+  }
   const reader = new RunLogReader(path.join(app.paths.taskDir(view.task.id), run.logPath));
   const formatted = reader.tail(RAW_LINES_SCANNED).map((raw) => app.formatLogLine(run, raw));
   return formatted.filter((line) => line !== undefined).slice(-LOG_TAIL_LINES);

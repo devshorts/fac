@@ -34,6 +34,18 @@ describe('TUI App task list', () => {
     expect(frame).not.toContain('T-002');
   });
 
+  it("shows each task's size in the list and the selected task's size in the detail pane", async () => {
+    const h = await started([
+      taskView('T-001', { status: 'running', size: { value: 'small', source: 'given' } }),
+      taskView('T-002', { status: 'running' }),
+    ]);
+    const lines = h.frame().split('\n');
+
+    expect(lines.find((line) => line.includes('T-001') && line.includes('Task T-001'))).toMatch(/T-001\s+small\s+running/);
+    expect(lines.find((line) => line.includes('T-002') && line.includes('Task T-002'))).toMatch(/T-002\s+-\s+running/);
+    expect(h.frame()).toMatch(/size\s+small \(set by --size\)/);
+  });
+
   it('sends a one-line reply typed after r', async () => {
     const h = await started([taskView('T-001', { status: 'awaiting_gate' })]);
 

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
-import { initFactory } from './init.js';
+import { initFactory, packageDefaultsDir } from './init.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
 
 const WORKFLOW = `
@@ -169,5 +169,22 @@ describe('loadFactoryConfig', () => {
     expect(personas.get('ci-shepherd')).toMatchObject({ permissions: 'full', verdict: true });
     expect(personas.get('synthesizer')?.writes).toEqual(['plan.md', 'questions.md']);
     expect(personas.get('designer')?.writes).toEqual(['design.md']);
+  });
+
+  it('ships gate-question instructions for the synthesizer and designer', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const { personas } = loadFactoryConfig(fixture.paths);
+
+    for (const name of ['synthesizer', 'designer']) {
+      expect(personas.get(name)?.prompt, name).toContain('gate.json');
+    }
+  });
+
+  it.each(['synthesizer', 'designer'])("keeps the repo's %s persona identical to the shipped default", (name) => {
+    const shipped = path.join(packageDefaultsDir(), 'personas', `${name}.yaml`);
+    const repoCopy = path.join(path.dirname(packageDefaultsDir()), '.factory', 'personas', `${name}.yaml`);
+
+    expect(fs.readFileSync(repoCopy, 'utf8')).toBe(fs.readFileSync(shipped, 'utf8'));
   });
 });

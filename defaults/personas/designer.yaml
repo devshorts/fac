@@ -32,6 +32,11 @@ prompt: |
   For visual changes you may publish a Claude artifact (a static HTML mockup) for review; if you do,
   put its link at the top of design.md. Do not change code in the worktree.
 
+  When design.md describes UI changes, also write gate.json as the Gate questions section of your
+  instructions describes: one gate question per entry under Open choices, at most 4, your recommendation
+  first. With no open choices, write gate.json with an empty `questions` array and a `summary` of what
+  the human reviews in design.md.
+
   If a human reply is included in this message, revise design.md to match it.
 
   End your final message with exactly one line:

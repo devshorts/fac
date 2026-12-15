@@ -22,11 +22,16 @@ const DESIGNER_PROMPT_PHRASES = [
   'NEEDS_HUMAN: YES for case 3: new or changed screens, layout, interaction, or key bindings',
   'Changed strings, notes, log lines, error messages, CLI help text, command output wording, and README or docs copy alone end with NEEDS_HUMAN: NO',
   'List every changed string for the record',
-  'Publishing the artifact is mandatory in this case',
-  'a mockup of each UI state',
+  'design/<name>.dc.html',
+  'design/canvas.json',
+  'design-ref/',
+  'artifact.boards',
+  'kebab-case',
+  'never say an artifact was published',
   'a decisions board',
-  'Its first line is the artifact link',
-  'The first item is always "1. Review the artifact: <link>"',
+  'Its first line is exactly: Boards: design/',
+  'The first item is always "1. Review the boards in design/"',
+  '(board: <name>)',
 ] as const;
 
 const STRUCTURE_PROMPT_PHRASES = [
@@ -489,7 +494,7 @@ stages:
     expect(rawWorkflow).toContain("To merge automatically, set the ci stage's gate to `auto`");
   });
 
-  it('ships a designer prompt that stops only for real UI changes and requires an artifact', () => {
+  it('ships a designer prompt that drafts boards and never publishes', () => {
     initFactory(fixture.paths, { force: false });
 
     const designer = loadFactoryConfig(fixture.paths).personas.get('designer')!;
@@ -498,7 +503,8 @@ stages:
     for (const phrase of DESIGNER_PROMPT_PHRASES) {
       expect(prompt).toContain(phrase);
     }
-    expect(designer.allowedTools).toEqual(['mcp__claude-artifacts__guide', 'mcp__claude-artifacts__publish_version']);
+    expect(prompt).not.toMatch(/mcp__claude-artifacts|publish_version|Publishing the artifact/);
+    expect(designer.allowedTools).toEqual([]);
   });
 
 });

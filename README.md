@@ -31,8 +31,8 @@ fac new "Add CSV export to reports" --brief "Users want a CSV button on the repo
 fac                                        # watch and steer
 ```
 
-When a task waits on you, read its files under `.factory/tasks/<id>/`, then press enter
-(approve) or `r` (reply) in the dashboard, or run `fac approve <id>` / `fac reply <id> "..."`.
+When a task waits on you, press enter in the dashboard to open it and read its files, then press `a`
+(approve, confirmed with `y`) or `r` (reply), or run `fac approve <id>` / `fac reply <id> "..."`.
 
 `fac help` lists every command; `fac help <command>` shows its options and examples.
 
@@ -71,21 +71,31 @@ Run `fac` and press `?` for this list.
 
 | key | action |
 |---|---|
-| up/k, down/j | select a task |
-| enter | approve the gate the selected task is waiting on |
+| up/k, down/j | select a task in the list; in the task view, scroll the tab one line (on Overview, select a link) |
+| enter | open the selected task in the task view |
+| left/h, right/l | in the task view, show the previous/next tab: Overview, Chat, Brief, the task files, Log |
+| esc | close the task view, the help, a line input or the approve prompt |
+| a | ask to approve the gate the task waits on; y approves, n or esc cancels |
 | r | reply to the gate with a one-line answer |
 | R | reply to the gate with a longer answer written in $EDITOR |
-| t | send a one-line message to the agent without changing the task state |
+| t | send a one-line message to the agent without changing the task state; on the Chat tab, type below the chat |
 | n | new task in $EDITOR: first line is the title, the rest is the brief |
-| o | open the latest agent session in claude/agy (pause or stop the task first) |
-| c | copy the command that resumes the latest agent session |
+| o | open the latest agent session in claude/agy (pause or stop the task first); on Overview, open the selected link |
+| c | copy the command that resumes the latest agent session; on Overview, copy the selected link |
 | f | open a task file in $EDITOR; press again for the next |
 | p | pause after the current turn; start a task created with `--no-start`, or resume a paused, blocked or failed one |
 | s | kill the running stage now; the task pauses |
 | x | remove the task worktree (the branch is kept) |
-| a | show or hide done tasks |
+| A | show or hide done tasks |
 | ? | show help |
 | q | quit (tasks keep running) |
+
+Tasks that wait on you show what they wait for, such as `approve plan` or `answer questions`.
+
+The task view opens on Overview: the start of the brief, links to artifacts (design canvases, the pull
+request), the decisions made so far, and the latest chat. Chat shows the whole conversation, oldest first,
+and follows the running agent. Decisions include `- <decision> (<who>)` lines from an optional
+`decisions.md` in the task folder.
 
 ## Troubleshooting
 

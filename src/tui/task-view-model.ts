@@ -14,6 +14,7 @@ import { plainLine, span, type Span, type StyledLine } from './styled-text.js';
 import { buildHeader, type TaskViewHeader } from './task-view-header.js';
 import type { ViewState } from './task-view-state.js';
 import { safeLinkUrl } from './terminal-hyperlink.js';
+import { scanUrls } from './url-scan.js';
 import { wrapLines, wrapSpans } from './word-wrap.js';
 
 export interface Artifact {
@@ -74,13 +75,7 @@ function firstLine(text: string): string {
   return text.split('\n').find((line) => line.trim().length > 0)?.trim() ?? '';
 }
 
-const URL_PATTERN = /https?:\/\/[^\s<>()[\]"'`]+/g;
 const ARTIFACT_URL = /^https:\/\/claude\.ai\/(code\/)?artifact\//;
-const PULL_REQUEST_URL = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/;
-
-function cleanUrl(raw: string): string {
-  return raw.replace(/[.,;:!?]+$/, '');
-}
 
 function labelBefore(line: string, index: number): string {
   return line
@@ -90,16 +85,14 @@ function labelBefore(line: string, index: number): string {
 }
 
 function lineArtifacts(line: string, source: string): Artifact[] {
-  return [...line.matchAll(URL_PATTERN)].flatMap((match): Artifact[] => {
-    const url = cleanUrl(match[0]);
-    if (PULL_REQUEST_URL.test(url)) return [{ label: 'pull request', url }];
+  return scanUrls(line).flatMap(({ url, index }): Artifact[] => {
     if (!ARTIFACT_URL.test(url)) return [];
-    const label = labelBefore(line, match.index);
+    const label = labelBefore(line, index);
     return [{ label: label.length > 0 ? label : source, url }];
   });
 }
 
-/** claude.ai artifact links and GitHub pull request links, first mention wins. */
+/** claude.ai artifact links, first mention wins. */
 export function findArtifacts(sources: readonly { source: string; text: string }[]): Artifact[] {
   const found = sources.flatMap(({ source, text }) => text.split('\n').flatMap((line) => lineArtifacts(line, source)));
   const seen = new Set<string>();
@@ -141,7 +134,7 @@ export function buildArtifactsSummary(request: {
   const fileSources = request.files.map((file) => ({ source: file.name, text: file.lines.join('\n') }));
   const texts = [...fileSources, ...request.agentTexts].map((source) => source.text);
   const pullRequest = findPullRequest([...texts, ...request.runLogLinks]);
-  const others = findArtifacts([...fileSources, ...request.agentTexts]).filter((artifact) => !PULL_REQUEST_URL.test(artifact.url));
+  const others = findArtifacts([...fileSources, ...request.agentTexts]);
   const prLink: Artifact[] = pullRequest === undefined ? [] : [{ label: 'pull request', url: pullRequest.url }];
   return {
     pullRequest,

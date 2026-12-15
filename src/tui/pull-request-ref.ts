@@ -1,3 +1,5 @@
+import { PULL_URL } from './url-scan.js';
+
 export type PullRequestState = 'open' | 'merged' | 'closed';
 
 export interface PullRequestRef {
@@ -7,8 +9,6 @@ export interface PullRequestRef {
   readonly state: PullRequestState | undefined;
 }
 
-/** Quotes, brackets and parentheses end the URL, so JSON and markdown around it never join the match. */
-export const PULL_URL = /https:\/\/github\.com\/[^/\s"'<>()[\]]+\/[^/\s"'<>()[\]]+\/pull\/(\d+)/g;
 
 const STATE_PHRASES: readonly { readonly pattern: RegExp; readonly state: PullRequestState }[] = [
   { pattern: /merged pull request/gi, state: 'merged' },

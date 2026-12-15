@@ -39,7 +39,7 @@ const RUN_CHATS = [
 ];
 
 describe('findArtifacts', () => {
-  it('finds artifact and pull request links, labelled by the text before them or the source', () => {
+  it('finds claude.ai artifact links only, labelled by the text before them or the source', () => {
     const artifacts = findArtifacts([
       { source: 'design.md', text: 'Design canvas (approved): https://claude.ai/artifact/K8oZ\nSee https://example.com/doc.' },
       { source: 'pr reply', text: 'Opened https://github.com/acme/app/pull/12.' },
@@ -48,7 +48,6 @@ describe('findArtifacts', () => {
 
     expect(artifacts).toEqual([
       { label: 'Design canvas (approved)', url: 'https://claude.ai/artifact/K8oZ' },
-      { label: 'pull request', url: 'https://github.com/acme/app/pull/12' },
       { label: 'review.md', url: 'https://claude.ai/code/artifact/abc-123' },
     ]);
   });

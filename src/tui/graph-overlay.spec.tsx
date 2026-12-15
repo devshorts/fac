@@ -4,7 +4,7 @@ import { render } from 'ink-testing-library';
 import { describe, expect, it } from 'vitest';
 
 import type { GraphTextLine } from '../graph/graph-text.js';
-import { GraphOverlay, graphLines, graphTabStrip, graphViewportLines, otherGraphTab, type GraphTab } from './graph-overlay.js';
+import { GraphOverlay, graphLines, graphTabStrip, graphViewportLines, nextGraphTab, type GraphTab } from './graph-overlay.js';
 import { helpLayout } from './screen-layout.js';
 import { lineText } from './text/styled-text.js';
 
@@ -58,10 +58,10 @@ describe('graphTabStrip', () => {
   });
 });
 
-describe('otherGraphTab', () => {
+describe('nextGraphTab', () => {
   it('cycles workflow to files and back', () => {
-    expect(otherGraphTab('workflow')).toBe('files');
-    expect(otherGraphTab('files')).toBe('workflow');
+    expect(nextGraphTab('workflow')).toBe('files');
+    expect(nextGraphTab('files')).toBe('workflow');
   });
 });
 

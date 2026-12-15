@@ -16,7 +16,7 @@ import { pbcopyClipboard, type Clipboard } from './clipboard.js';
 import { Dashboard } from './dashboard/dashboard.js';
 import { EMPTY_DETAIL, readTaskDetail } from './dashboard/task-detail-data.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
-import { GraphOverlay, graphViewportLines, otherGraphTab, type GraphTab } from './graph-overlay.js';
+import { GraphOverlay, graphViewportLines, nextGraphTab, type GraphTab } from './graph-overlay.js';
 import { HelpOverlay, helpLines, KeyFooter } from './help-overlay.js';
 import {
   errorMessage,
@@ -220,7 +220,7 @@ export function App({
     showGraph: () => setMode({ kind: 'graph', tab: 'workflow', scroll: 0 }),
     scrollGraph,
     switchGraphTab: () =>
-      setMode((value) => (value.kind === 'graph' ? { kind: 'graph', tab: otherGraphTab(value.tab), scroll: 0 } : value)),
+      setMode((value) => (value.kind === 'graph' ? { kind: 'graph', tab: nextGraphTab(value.tab), scroll: 0 } : value)),
     closeGraph: () => setMode({ kind: 'browse' }),
     quit: () => exit(),
     advanceFile: () => setFileCursor((value) => value + 1),

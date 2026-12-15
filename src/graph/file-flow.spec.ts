@@ -155,11 +155,11 @@ describe('buildFileFlow on synthetic workflows', () => {
 });
 
 describe('file-flow module', () => {
-  it('imports only the schema and the workflow graph', () => {
+  it('imports only the schema, the task brief name and the workflow graph', () => {
     const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'file-flow.ts'), 'utf8');
 
     const imports = [...source.matchAll(/from '([^']+)'/g)].map((match) => match[1]);
 
-    expect(new Set(imports)).toEqual(new Set(['../config/schema.js', './workflow-graph.js']));
+    expect(new Set(imports)).toEqual(new Set(['../config/schema.js', '../tasks/task-brief.js', './workflow-graph.js']));
   });
 });

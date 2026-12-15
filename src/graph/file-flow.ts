@@ -1,8 +1,9 @@
 import type { Persona, TaskSize, Workflow } from '../config/schema.js';
+import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { buildWorkflowGraph, type GraphNode, type GraphRunner } from './workflow-graph.js';
 
 /** Files fac writes itself, before the first stage runs. */
-export const FAC_WRITTEN_FILES: readonly string[] = ['brief.md'];
+export const FAC_WRITTEN_FILES: readonly string[] = [TASK_BRIEF_FILE];
 
 /** The writer name fac appears under, beside the stage names. */
 export const FAC_WRITER = 'fac';

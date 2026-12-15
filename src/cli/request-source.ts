@@ -1,9 +1,11 @@
+import type { z } from 'zod';
+
 import { FactoryError } from '../engine/errors.js';
 import { HoldSourceSchema } from '../tasks/task-state.js';
 import type { Invocation, OptionSpec } from './command-spec.js';
 
 const RequestSourceSchema = HoldSourceSchema.extract(['cli', 'skill']);
-export type RequestSource = 'cli' | 'skill';
+export type RequestSource = z.infer<typeof RequestSourceSchema>;
 
 export const SOURCE_OPTION: OptionSpec = {
   flags: '--source <source>',

@@ -106,45 +106,39 @@ describe.each([
   { command: 'approve', args: [] as string[], expected: { type: 'approve' } },
   { command: 'reply', args: ['Use', 'Redis.'], expected: { type: 'reply', text: 'Use Redis.' } },
 ])('fac $command --source', ({ command, args, expected }) => {
-  async function gatedTask(h: DriverHarness): Promise<string> {
-    const task = h.newTask();
+  async function atGate() {
+    const h = builderRepo();
+    const taskId = h.newTask().id;
     h.runner.enqueue({ turns: [{ text: 'Built.' }] });
-    await h.drive(task.id);
-    return task.id;
+    await h.drive(taskId);
+    const { nextCursor } = h.store.readInbox(taskId, 0);
+    return {
+      newEvents: () => h.store.readInbox(taskId, nextCursor).events,
+      run: (...options: string[]) =>
+        buildProgram(new RecordingCliContext(h.app)).parseAsync([command, taskId, ...args, ...options], { from: 'user' }),
+    };
   }
 
   it('records cli by default', async () => {
-    const h = builderRepo();
-    const taskId = await gatedTask(h);
-    const before = h.store.readInbox(taskId, 0).nextCursor;
+    const { newEvents, run } = await atGate();
 
-    await buildProgram(new RecordingCliContext(h.app)).parseAsync([command, taskId, ...args], { from: 'user' });
+    await run();
 
-    expect(h.store.readInbox(taskId, before).events).toEqual([expect.objectContaining({ ...expected, source: 'cli' })]);
+    expect(newEvents()).toEqual([expect.objectContaining({ ...expected, source: 'cli' })]);
   });
 
   it('records --source skill', async () => {
-    const h = builderRepo();
-    const taskId = await gatedTask(h);
-    const before = h.store.readInbox(taskId, 0).nextCursor;
+    const { newEvents, run } = await atGate();
 
-    await buildProgram(new RecordingCliContext(h.app)).parseAsync([command, taskId, ...args, '--source', 'skill'], {
-      from: 'user',
-    });
+    await run('--source', 'skill');
 
-    expect(h.store.readInbox(taskId, before).events).toEqual([expect.objectContaining({ ...expected, source: 'skill' })]);
+    expect(newEvents()).toEqual([expect.objectContaining({ ...expected, source: 'skill' })]);
   });
 
   it('rejects --source tui and writes nothing', async () => {
-    const h = builderRepo();
-    const taskId = await gatedTask(h);
-    const before = h.store.readInbox(taskId, 0).nextCursor;
+    const { newEvents, run } = await atGate();
 
-    const run = buildProgram(new RecordingCliContext(h.app)).parseAsync([command, taskId, ...args, '--source', 'tui'], {
-      from: 'user',
-    });
-
-    await expect(run).rejects.toThrow('--source must be cli or skill, not "tui".');
-    expect(h.store.readInbox(taskId, 0).nextCursor).toBe(before);
+    await expect(run('--source', 'tui')).rejects.toThrow('--source must be cli or skill, not "tui".');
+    expect(newEvents()).toEqual([]);
   });
 });

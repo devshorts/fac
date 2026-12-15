@@ -56,7 +56,7 @@ claude (`claude -p --input-format stream-json --output-format stream-json --verb
 agy (`~/.local/bin/agy`; resolve via PATH first, fallback `$HOME/.local/bin/agy`):
 - One process per turn (no stdin streaming): `agy -p <text> --output-format stream-json --model <m>
   --disable-slash-commands --print-timeout 0s`; follow-up turns add `--conversation <id>`.
-- task-files: `--mode accept-edits --sandbox`; full: `--mode auto --dangerously-skip-permissions`.
+- task-files: `--mode auto --sandbox` (the sandbox restricts the terminal; accept-edits and plan deny every shell command in print mode, and agy then ends the turn with an empty response); full: `--mode auto --dangerously-skip-permissions`.
 - `--add-dir <dir>` per addDir. No system prompt flag: prepend systemPrompt to the first message.
 - Events (NDJSON): `{"event":"init","conversation_id":"..."}`, then
   `{"event":"step_update","step_update":{"step_index":N,"state":"ACTIVE|DONE","step_type":"agent_response|tool|user_input","text_delta":"...","tool_name":"..."}}`.

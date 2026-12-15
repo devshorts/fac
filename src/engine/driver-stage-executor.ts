@@ -111,6 +111,10 @@ export class StageExecutor {
     record.updateRun(input.runId, { verdict: signals.verdict, needsHuman: signals.needsHuman });
     const lastTurn = input.turnTexts.at(-1) ?? '';
     if (persona.captureTo !== undefined) {
+      if (lastTurn.trim() === '') {
+        const reason = `${persona.name} returned no text for ${persona.captureTo}`;
+        return { kind: 'fail', reason, failureContext: `${reason}; see the run log for what the agent did.` };
+      }
       this.deps.store.writeTaskFile(record.taskId, persona.captureTo, lastTurn);
     }
     return this.judgePersona({ record, persona, startedAt, verdict: signals.verdict, lastTurn, needsHuman: signals.needsHuman });

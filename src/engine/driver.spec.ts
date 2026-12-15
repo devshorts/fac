@@ -12,6 +12,7 @@ const PERSONAS: PersonaInput[] = [
   { name: 'synthesizer', description: 'Synthesizes', prompt: 'You synthesize.' },
   { name: 'builder', description: 'Builds', prompt: 'You build.' },
   { name: 'reviewer', description: 'Reviews', writes: ['review.md'], verdict: true, prompt: 'You review.' },
+  { name: 'critic', description: 'Critiques', captureTo: 'critique.md', prompt: 'You critique.' },
 ];
 
 const harnesses: DriverHarness[] = [];
@@ -76,6 +77,18 @@ describe('TaskDriver gates', () => {
 });
 
 describe('TaskDriver failures', () => {
+  it('blocks when a captureTo persona returns no text', async () => {
+    const h = harness({ stages: [{ name: 'critique', description: 'Critique', persona: 'critic' }, buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: '  ' }] });
+
+    const blocked = await h.drive(task.id);
+
+    expect(blocked).toMatchObject({ stage: 'critique', status: 'blocked' });
+    expect(blocked.note).toMatch(/critic returned no text for critique\.md/);
+    expect(h.taskFile(task.id, 'critique.md')).toBeUndefined();
+  });
+
   it('loops a failing review back to build and blocks after maxLoops', async () => {
     const h = harness({
       stages: [buildStage, { name: 'review', description: 'Review', persona: 'reviewer', onFail: 'build', maxLoops: 2 }],

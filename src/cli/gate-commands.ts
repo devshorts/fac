@@ -115,8 +115,7 @@ export interface GateQuestionsTarget {
 export function formatGateQuestions(gate: GateQuestions, target: GateQuestionsTarget): string {
   const title = `${target.taskId} waits at "${gate.stage}": ${gate.summary}`;
   const notes = [target.note, hasUnpublishedBoards(gate) ? BOARDS_NOT_PUBLISHED : undefined];
-  const heading = [title, ...notes.filter((line) => line !== undefined)].join('
-');
+  const heading = [title, ...notes.filter((line) => line !== undefined)].join('\n');
   const [first] = gate.questions;
   if (first === undefined) {
     const files = describeMarkdownFiles(target.files);

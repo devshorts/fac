@@ -13,7 +13,8 @@ export interface ChangeSize {
   readonly uncommitted: DiffTotals;
 }
 
-function totals(files: readonly FileChange[]): DiffTotals {
+/** Adds up the line counts of the files. */
+export function sumDiffTotals(files: readonly Pick<FileChange, 'insertions' | 'deletions'>[]): DiffTotals {
   return {
     files: files.length,
     insertions: files.reduce((sum, file) => sum + file.insertions, 0),
@@ -22,7 +23,7 @@ function totals(files: readonly FileChange[]): DiffTotals {
 }
 
 export function summarizeChanges(changes: WorktreeChanges): ChangeSize {
-  return { committed: totals(changes.committed), uncommitted: totals(changes.uncommitted) };
+  return { committed: sumDiffTotals(changes.committed), uncommitted: sumDiffTotals(changes.uncommitted) };
 }
 
 /** "12 files +340 -80", or "1 file +2 -0". */

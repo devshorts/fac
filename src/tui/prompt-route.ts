@@ -1,4 +1,5 @@
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import { errorMessage, FactoryError } from '../engine/errors.js';
 import { isStopped, type TaskStatus } from '../tasks/task-state.js';
 
 /** How a message to a task is delivered. */
@@ -14,9 +15,16 @@ export function promptRoute(status: TaskStatus): PromptRoute | undefined {
   return isStopped(status) ? 'say-then-resume' : ROUTES[status];
 }
 
+/** The message is queued and only the resume failed, so sending it again would queue it twice. */
+export class ResumeAfterSayError extends FactoryError {
+  constructor(taskId: string, cause: unknown) {
+    super(`Sent to ${taskId}, but it did not resume: ${errorMessage(cause)}`, { cause });
+  }
+}
+
 /**
  * Sends the text per route and returns the status-row text. A blocked or failed task gets the text with say first,
- * so the resumed run carries it. Throws FactoryError from app.
+ * so the resumed run carries it. Throws FactoryError from app, and ResumeAfterSayError when only the resume failed.
  */
 export function sendPrompt(
   app: Pick<FactoryAppApi, 'say' | 'reply' | 'resume'>,
@@ -26,7 +34,7 @@ export function sendPrompt(
   switch (request.route) {
     case 'say-then-resume':
       app.say(taskId, text);
-      app.resume(taskId);
+      resumeAfterSay(app, taskId);
       return `Sent to ${taskId} and resumed it.`;
     case 'reply':
       app.reply(taskId, text, 'tui');
@@ -34,5 +42,13 @@ export function sendPrompt(
     case 'say':
       app.say(taskId, text);
       return `Sent to ${taskId}.`;
+  }
+}
+
+function resumeAfterSay(app: Pick<FactoryAppApi, 'resume'>, taskId: string): void {
+  try {
+    app.resume(taskId);
+  } catch (error) {
+    throw new ResumeAfterSayError(taskId, error);
   }
 }

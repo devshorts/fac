@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { FactoryAppApi, TaskView } from '../../../engine/engine-contracts.js';
-import { errorMessage, FactoryError } from '../../../engine/errors.js';
+import { FactoryError } from '../../../engine/errors.js';
 import { KeyedMemo } from '../../keyed-memo.js';
 import type { LineEditorState } from '../../line-editor.js';
+import { ResumeAfterSayError } from '../../prompt-route.js';
 import { useTaskDrafts } from '../../use-task-drafts.js';
 import { changesKey, readChangeSet, type ChangesRead } from './changes-read.js';
-import { notSentStatus, sendFileChat, type FileChatSubject } from './file-chat.js';
+import { sendFailureStatus, sendFileChat, type FileChatSubject } from './file-chat.js';
 import type { FileChatStatus, FilesTabData } from './files-panes.js';
 
 export interface FilesTabSource {
@@ -24,7 +25,10 @@ export interface FilesTab {
   /** The task's unsent message. */
   readonly draft: LineEditorState;
   setDraft(draft: LineEditorState): void;
-  /** Sends a message about the file or hunk and shows the outcome under the diff. Returns true when sent. */
+  /**
+   * Sends a message about the file or hunk and shows the outcome under the diff. Returns true when delivered, even if
+   * the task then failed to resume.
+   */
   send(about: Pick<FileChatSubject, 'file' | 'hunk'>, text: string): boolean;
   clearReport(): void;
 }
@@ -51,8 +55,8 @@ export function useFilesTab(app: FactoryAppApi, { view, pollMs, refresh }: Files
         setSent({ taskId: task.id, status: { spans: sendFileChat(app, { task, ...about, text }), error: false } });
         return true;
       } catch (error) {
-        setSent({ taskId: task.id, status: notSentStatus(errorMessage(error)) });
-        return false;
+        setSent({ taskId: task.id, status: sendFailureStatus(error) });
+        return error instanceof ResumeAfterSayError;
       }
     },
     clearReport: () => setSent(undefined),

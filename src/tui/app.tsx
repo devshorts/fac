@@ -43,7 +43,7 @@ import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
 import { choiceLine, isTextStep, submitText, textStepCommand, textStepRow, TITLE_STEP, type NewTaskStep } from './new-task-form.js';
-import { promptRoute, sendPrompt } from './prompt-route.js';
+import { promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
 import { DASHBOARD_SPLIT, DASHBOARD_SPLIT_MIN_COLUMNS, helpLayout, SPLIT_STEP_COLUMNS, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
@@ -465,7 +465,7 @@ export function App({
       return true;
     } catch (error) {
       notifyError(errorMessage(error));
-      return false;
+      return error instanceof ResumeAfterSayError;
     } finally {
       refresh();
     }

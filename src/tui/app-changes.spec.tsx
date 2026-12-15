@@ -141,15 +141,18 @@ describe('Files tab', () => {
 
   it('shows 500 more lines of a long diff with e, keeping the scroll', async () => {
     const h = await openFiles({ changes: sampleChangeSet([addedFile('long.txt', 1240)]) });
-    await h.press(KEYS.right, 'j');
-    expect(h.frame()).toContain('lines 2-');
+    await h.press(KEYS.right);
+    await h.pressRapidly(...Array.from({ length: 500 }, () => 'j'));
+    const firstRow = /lines (\d+)-/.exec(h.frame())?.[1];
+    expect(h.frame()).toContain('Showing 500 of 1241 lines. e shows 500 more.');
+    expect(h.frame()).toContain('+line 499');
+    expect(h.frame()).not.toContain('+line 500');
 
     await h.press('e');
-    const more = h.frame();
-    await h.press('e', 'e');
 
-    expect(more).toMatch(/lines 2-\d+ of 1241/);
-    expect(h.frame()).toMatch(/lines 2-\d+ of 1241/);
+    expect(h.frame()).toContain('+line 500');
+    expect(h.frame()).not.toContain('Showing 500 of');
+    expect(h.frame()).toContain(`lines ${firstRow}-`);
   });
 
   it('stacks the panes below 100 columns, two files over eight diff rows', async () => {
@@ -292,6 +295,22 @@ describe('Files message input', () => {
     expect(h.frame()).toContain('> is rank ever undefined?');
     expect(h.app.resume).not.toHaveBeenCalled();
     expect(h.frame().split('\n')).toHaveLength(WIDE.rows);
+  });
+
+  it('clears the draft of a queued message when the task does not resume', async () => {
+    const h = await openFiles({ status: 'blocked' });
+    h.app.resume.mockImplementation(() => {
+      throw new FactoryError('the driver did not start');
+    });
+    await h.press('m');
+    await h.type('is rank ever undefined?');
+    await h.press(KEYS.enter);
+
+    expect(h.app.say).toHaveBeenCalledTimes(1);
+    expect(h.frame()).toContain('Sent to T-001, but it did not resume: the driver did not start');
+    expect(h.styledFrame().styleOf('Sent to T-001')?.fg).toBe(PALETTE.red);
+    expect(h.frame()).not.toContain('Not sent');
+    expect(h.frame()).not.toContain('> is rank ever undefined?');
   });
 
   it('creates a follow-up task from a done task', async () => {

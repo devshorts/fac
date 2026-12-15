@@ -1,8 +1,9 @@
 import type { FactoryAppApi, NewTaskResult } from '../../../engine/engine-contracts.js';
+import { errorMessage } from '../../../engine/errors.js';
 import type { ChangedFile, ChangedHunk } from '../../../git/change-set.js';
 import type { TaskState, TaskStatus } from '../../../tasks/task-state.js';
 import { contextDetail, fileContextPrefix } from '../../../views/changed-files.js';
-import { promptRoute, sendPrompt, type PromptRoute } from '../../prompt-route.js';
+import { promptRoute, ResumeAfterSayError, sendPrompt, type PromptRoute } from '../../prompt-route.js';
 import { span, type Span } from '../../text/styled-text.js';
 import { terminalText } from '../../text/terminal-text.js';
 import { truncateStart } from '../../text/word-wrap.js';
@@ -51,8 +52,10 @@ function createdSpans({ task, started }: NewTaskResult, title: string): Span[] {
 }
 
 /** The engine's own message; it may hold line breaks, which a status row cannot. */
-export function notSentStatus(message: string): FileChatStatus {
-  return { spans: [span(`Not sent: ${terminalText(message.replace(/\s+/g, ' '))}`, 'red')], error: true };
+export function sendFailureStatus(error: unknown): FileChatStatus {
+  const message = terminalText(errorMessage(error).replace(/\s+/g, ' '));
+  const text = error instanceof ResumeAfterSayError ? message : `Not sent: ${message}`;
+  return { spans: [span(text, 'red')], error: true };
 }
 
 function destination({ status, stage }: FileChatSubject['task'], persona: string | undefined): string {

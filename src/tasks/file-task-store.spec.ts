@@ -29,6 +29,7 @@ function sampleState(id: string): TaskState {
   return {
     id,
     title: `Task ${id}`,
+    kind: 'change',
     branch: `fac/${id}`,
     worktree: `.factory/worktrees/${id}`,
     baseRef: 'abc123',

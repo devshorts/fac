@@ -2,8 +2,10 @@ import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
+import { configForTask } from '../engine/task-workflow.js';
 import { graphTextLines } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
+import type { TaskState } from '../tasks/task-state.js';
 import { gateKeyFile, waitingLabel } from '../views/task-labels.js';
 import { orderTasks } from '../views/task-order.js';
 import { pbcopyClipboard, type Clipboard } from './clipboard.js';
@@ -174,7 +176,8 @@ export function App({
   const onOverview = viewed !== undefined && shown.tab.kind === 'overview';
   const selectedLink = onOverview ? artifacts[Math.min(shown.link, artifacts.length - 1)]?.url : undefined;
 
-  const waitingFor = (view: TaskViewData) => waitingLabel(view, gateKeyFile(app.config, view.task.stage));
+  const keyFileOf = (task: Pick<TaskState, 'kind' | 'stage'>) => gateKeyFile(configForTask(app.config, task), task.stage);
+  const waitingFor = (view: TaskViewData) => waitingLabel(view, keyFileOf(view.task));
 
   const controls: TuiControls = {
     notify,
@@ -203,7 +206,8 @@ export function App({
     openApproval: (pending) => {
       setMode({ kind: 'confirm', pending, returnTo: screen });
       setScreen({ kind: 'view', taskId: pending.taskId });
-      setViewState(showFile(viewed ? shown : INITIAL_VIEW, tabs, gateKeyFile(app.config, pending.stage)));
+      const task = views.find((view) => view.task.id === pending.taskId)?.task;
+      setViewState(showFile(viewed ? shown : INITIAL_VIEW, tabs, task === undefined ? undefined : keyFileOf(task)));
     },
     closeApproval: () => {
       if (mode.kind === 'confirm') setScreen(mode.returnTo);

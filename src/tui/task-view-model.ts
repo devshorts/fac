@@ -1,5 +1,6 @@
 import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
+import { configForTask } from '../engine/task-workflow.js';
 import type { AgentChatItem } from '../runners/runner.js';
 import { BOARDS_NOT_PUBLISHED } from '../tasks/gate-questions.js';
 import type { InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
@@ -278,13 +279,14 @@ function sessionText(task: Pick<TaskState, 'id' | 'runs'>): string | undefined {
 function buildHeader(sources: TaskViewSources): TaskViewHeader {
   const { view, config } = sources;
   const { task } = view;
-  const persona = stagePersona(config, task.stage);
+  const taskConfig = configForTask(config, task);
+  const persona = stagePersona(taskConfig, task.stage);
   const personaText = persona === undefined ? '' : `  persona ${persona.persona} (${persona.runner})`;
   return {
     title: `${task.id}  ${task.title}`,
     facts: `stage ${task.stage}  size ${sizeDetailLabel(view)}  status ${statusLabel(view)}${personaText}`,
     session: sessionText(task),
-    waiting: waitingLabel(view, gateKeyFile(config, task.stage)),
+    waiting: waitingLabel(view, gateKeyFile(taskConfig, task.stage)),
   };
 }
 

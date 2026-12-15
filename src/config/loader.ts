@@ -15,6 +15,7 @@ import {
   PersonaSchema,
   type Workflow,
   WorkflowSchema,
+  isApplyOnboardingStage,
   isPersonaStage,
 } from './schema.js';
 
@@ -57,6 +58,7 @@ export function loadFactoryConfig(paths: FactoryPaths): FactoryConfig {
   const personas = loadPersonas(paths, issues);
   if (workflow !== undefined) {
     checkStagePersonas({ paths, workflow, personas }, issues);
+    checkReservedActions(paths, workflow, issues);
   }
 
   if (workflow === undefined || issues.length > 0) {
@@ -135,6 +137,17 @@ function unwrapUnionIssues(issue: ZodIssue): ZodIssue[] {
   return branch
     .map((inner) => ({ ...inner, path: [...issue.path, ...inner.path] }))
     .flatMap(unwrapUnionIssues);
+}
+
+function checkReservedActions(paths: FactoryPaths, workflow: Workflow, issues: ConfigIssue[]): void {
+  workflow.stages.forEach((stage, index) => {
+    if (!isApplyOnboardingStage(stage)) return;
+    issues.push({
+      file: relativeFile(paths, paths.workflowFile),
+      path: `stages.${index}.action`,
+      message: 'apply-onboarding runs only in the onboarding workflow; remove this stage',
+    });
+  });
 }
 
 function parseFile<T>(

@@ -15,6 +15,7 @@ import { StageExecutor } from './driver-stage-executor.js';
 import { TaskRecord } from './driver-task-record.js';
 import type { StageResult } from './engine-contracts.js';
 import { findStage } from './stage-lookup.js';
+import { configForTask } from './task-workflow.js';
 import { applyInboxEvent, applyStageResult } from './transitions.js';
 
 export interface DriverDeps {
@@ -41,6 +42,11 @@ export class TaskDriver {
   private readonly personaRuns: PersonaRuns;
   private readonly stages: StageExecutor;
   private readonly inbox: InboxReader;
+
+  /** A driver that runs the task under its workflow (see configForTask). */
+  static forTask(deps: DriverDeps, task: Pick<TaskState, 'kind'>): TaskDriver {
+    return new TaskDriver({ ...deps, config: configForTask(deps.config, task) });
+  }
 
   constructor(private readonly deps: DriverDeps) {
     this.inbox = new InboxReader(deps.store);

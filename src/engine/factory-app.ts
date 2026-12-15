@@ -5,6 +5,7 @@ import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import { GhPullRequestLookup } from '../github/gh-pull-request-lookup.js';
+import { ONBOARDER_PERSONA } from '../onboard/onboarding-files.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
@@ -26,7 +27,7 @@ import {
 } from '../tasks/gate-questions.js';
 import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
 import { TASK_ARTIFACT_FILE, type TaskArtifact, parseArtifactUrl, readTaskArtifact } from '../tasks/task-artifact.js';
-import type { InboxEvent, RunRecord, TaskState, TaskStatus } from '../tasks/task-state.js';
+import type { InboxEvent, RunRecord, TaskKind, TaskState, TaskStatus } from '../tasks/task-state.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
 import type { FactoryAppApi, ResumeTarget, TaskView } from './engine-contracts.js';
@@ -34,6 +35,7 @@ import { FactoryError } from './errors.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
 import { taskSlug } from './task-slug.js';
+import { configForTask } from './task-workflow.js';
 
 export interface FactoryAppDeps extends DriverDeps {
   driverStarter: DriverStarter;
@@ -47,11 +49,19 @@ export interface FactoryAppOpenDeps {
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
 const STEERABLE: readonly TaskStatus[] = ['ready', 'running'];
+/** An onboard task in one of these blocks a new one: it can still reach its gate or is waiting there. */
+const ACTIVE_ONBOARDING: ReadonlySet<TaskStatus> = new Set(['ready', 'running', 'awaiting_gate', 'paused']);
+
+const ONBOARD_TITLE = 'Onboard fac to this repo';
+const ONBOARD_BRIEF =
+  'Read this repo and draft what fac needs to work in it: context docs, notes for the shipped personas, and the ' +
+  'setup, check and deploy values for factory.yaml. Nothing in .factory/ changes until the human approves.';
 
 interface NewTaskPlan {
   id: string;
   title: string;
   brief: string;
+  kind: TaskKind;
   size: TaskSize | undefined;
 }
 
@@ -112,7 +122,22 @@ export class FactoryApp implements FactoryAppApi {
     if (title === '') throw new FactoryError('A task needs a title, e.g. fac new "Add dark mode"');
 
     const id = this.deps.store.allocateId();
-    const state = this.createTaskOrDiscard({ id, title, brief: input.brief, size: input.size });
+    const state = this.createTaskOrDiscard({ id, title, brief: input.brief, kind: 'change', size: input.size });
+    if (input.start) this.ensureDriver(id);
+    return state;
+  }
+
+  startOnboarding(input: { start: boolean }): TaskState {
+    if (!this.config.personas.has(ONBOARDER_PERSONA)) {
+      throw new FactoryError(
+        `No ${ONBOARDER_PERSONA} persona in .factory/personas/. Run \`fac init\` to add the shipped personas.`,
+      );
+    }
+    this.requireNoActiveOnboarding();
+    this.requireHeadCommit();
+
+    const id = this.deps.store.allocateId();
+    const state = this.createTaskOrDiscard({ id, title: ONBOARD_TITLE, brief: ONBOARD_BRIEF, kind: 'onboard', size: undefined });
     if (input.start) this.ensureDriver(id);
     return state;
   }
@@ -226,8 +251,7 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   async drive(taskId: string): Promise<TaskState> {
-    this.load(taskId);
-    const driver = new TaskDriver(this.deps);
+    const driver = TaskDriver.forTask(this.deps, this.load(taskId));
     const uninstall = installDriverSignalHandlers(driver);
     try {
       return await driver.drive(taskId);
@@ -245,7 +269,7 @@ export class FactoryApp implements FactoryAppApi {
       stale,
       lastRun: task.runs.at(-1),
       needsYou: stale || NEEDS_YOU.has(task.status),
-      gate: findStage(this.config.workflow, task.stage)?.gate,
+      gate: findStage(configForTask(this.config, task).workflow, task.stage)?.gate,
       artifactUrl: readTaskArtifact(this.deps.store.readTaskFile(task.id, TASK_ARTIFACT_FILE))?.url,
       boardsUnpublished: this.boardsUnpublished(task),
     };
@@ -292,15 +316,38 @@ export class FactoryApp implements FactoryAppApi {
     const { store, git, paths, config } = this.deps;
     const slug = taskSlug(plan.title);
     const branch = `${config.workflow.branchPrefix}${plan.id}${slug === '' ? '' : `-${slug}`}`;
-    const baseRef = git.revParse(paths.repoRoot, config.workflow.baseBranch);
+    const baseRef = git.revParse(paths.repoRoot, this.baseRefName(plan.kind));
     const worktree = paths.relativeWorktree(plan.id);
     git.addWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(worktree), branch, baseRef });
     onWorktreeAdded(branch);
     store.writeTaskFile(plan.id, 'brief.md', `# ${plan.title}\n\n${plan.brief}`);
 
-    const state = this.initialState({ id: plan.id, title: plan.title, branch, worktree, baseRef }, plan.size);
+    const state = this.initialState(
+      { id: plan.id, title: plan.title, kind: plan.kind, branch, worktree, baseRef },
+      plan.size,
+    );
     store.init(state);
     return state;
+  }
+
+  /** Onboarding proposes baseBranch, so an onboard task starts from whatever is checked out. */
+  private baseRefName(kind: TaskKind): string {
+    return kind === 'onboard' ? 'HEAD' : this.config.workflow.baseBranch;
+  }
+
+  private requireNoActiveOnboarding(): void {
+    const active = this.deps.store.list().find((task) => task.kind === 'onboard' && ACTIVE_ONBOARDING.has(task.status));
+    if (active !== undefined) {
+      throw new FactoryError(`${active.id} is already onboarding this repo (${active.status}). Continue that task instead.`);
+    }
+  }
+
+  private requireHeadCommit(): void {
+    try {
+      this.deps.git.revParse(this.paths.repoRoot, 'HEAD');
+    } catch {
+      throw new FactoryError('This repo has no commits. Commit once, then start onboarding.');
+    }
   }
 
   /** Best effort: the original failure is what the user needs to see, so cleanup errors are not rethrown. */
@@ -325,8 +372,9 @@ export class FactoryApp implements FactoryAppApi {
     const read = this.readStageGate(task);
     if (read.kind === 'ok') return read.gate;
 
-    const files = describeMarkdownFiles(stageMarkdownFiles(this.config, task.stage));
-    const note = declaredGateNote(this.config.workflow, task);
+    const config = configForTask(this.config, task);
+    const files = describeMarkdownFiles(stageMarkdownFiles(config, task.stage));
+    const note = declaredGateNote(config.workflow, task);
     throw new FactoryError(
       `${task.id} has no structured questions for "${task.stage}": ${describeGateProblem(read)}. Read ${files} in ` +
         `${this.paths.relativeTaskDir(task.id)}/, then run \`fac approve ${task.id}\` or \`fac reply ${task.id} "<answer>"\`.` +
@@ -348,10 +396,10 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   private initialState(
-    input: Pick<TaskState, 'id' | 'title' | 'branch' | 'worktree' | 'baseRef'>,
+    input: Pick<TaskState, 'id' | 'title' | 'kind' | 'branch' | 'worktree' | 'baseRef'>,
     size: TaskSize | undefined,
   ): TaskState {
-    const first = this.config.workflow.stages[0];
+    const first = configForTask(this.config, input).workflow.stages[0];
     if (first === undefined) throw new FactoryError('The workflow has no stages; add one to .factory/factory.yaml');
     const now = this.nowIso();
     return {

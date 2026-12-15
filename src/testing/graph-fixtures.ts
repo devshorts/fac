@@ -1,4 +1,5 @@
 import { PersonaSchema, type Persona } from '../config/schema.js';
+import { onboardWorkflow } from '../engine/task-workflow.js';
 import type { GraphTask, WorkflowGraphInput } from '../graph/workflow-graph.js';
 import type { RunRecord } from '../tasks/task-state.js';
 import { EngineFixtures } from './engine-fixtures.js';
@@ -31,6 +32,14 @@ export class GraphFixtures {
       personas: GraphFixtures.personas([
         { name: 'planner', description: 'Plans', prompt: 'You plan.', runner: 'agy', model: 'gemini-pro' },
       ]),
+    };
+  }
+
+  /** The built-in onboarding workflow: onboard (persona onboarder) -> apply (apply-onboarding) -> cleanup. */
+  static onboarding(): GraphConfig {
+    return {
+      workflow: onboardWorkflow(GraphFixtures.unsized().workflow),
+      personas: GraphFixtures.personas([{ name: 'onboarder', description: 'Onboards', prompt: 'You onboard.' }]),
     };
   }
 

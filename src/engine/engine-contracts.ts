@@ -144,6 +144,12 @@ export interface FactoryAppApi {
    * size, when given, is stored as { value: size, source: 'given' }; without it the task is unsized until a SIZE signal.
    */
   newTask(input: { title: string; brief: string; start: boolean; size?: TaskSize }): TaskState;
+  /**
+   * Creates an onboard task titled "Onboard fac to this repo": worktree from HEAD, brief.md, state ready at the onboard
+   * stage. Starts a driver when start. Throws FactoryError when personas/onboarder.yaml is missing, when HEAD has no
+   * commit, or when another onboard task is ready, running, awaiting_gate or paused (the message names it).
+   */
+  startOnboarding(input: { start: boolean }): TaskState;
   approve(taskId: string): void;
   reply(taskId: string, text: string): void;
   /** The gate.json of the gate the task waits on. Throws a one-line FactoryError when the task is not awaiting_gate

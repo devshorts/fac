@@ -6,6 +6,11 @@ const TAIL_LINES = 40;
 
 export type StreamName = 'stdout' | 'stderr';
 
+/** Appends one line in the run-log format that `fac logs` reads. */
+export function appendShellLogLine(logPath: string, stream: StreamName, text: string): void {
+  fs.appendFileSync(logPath, `${JSON.stringify({ stream, text })}\n`);
+}
+
 /** Appends each output line to a JSONL log and keeps the last lines in memory. */
 export class ShellOutputLog {
   private readonly lines: string[] = [];
@@ -23,7 +28,7 @@ export class ShellOutputLog {
   }
 
   private record(stream: StreamName, text: string): void {
-    fs.appendFileSync(this.logPath, `${JSON.stringify({ stream, text })}\n`);
+    appendShellLogLine(this.logPath, stream, text);
     this.lines.push(text);
     if (this.lines.length > TAIL_LINES) {
       this.lines.shift();

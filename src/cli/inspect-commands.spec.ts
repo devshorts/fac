@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { packageDefaultsDir } from '../config/init.js';
 import { loadFactoryConfig } from '../config/loader.js';
+import { onboardWorkflow } from '../engine/task-workflow.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { formatPersonas, formatWorkflow } from './inspect-commands.js';
@@ -18,6 +19,14 @@ describe('formatWorkflow', () => {
     expect(line('review')).toContain('build (max 2)');
     expect(line('structure')).toContain('build (max 1)');
     expect(line('plan ')).toContain(' - ');
+  });
+
+  it('names the apply-onboarding action of the onboarding workflow', () => {
+    const shipped = ShippedConfig.load();
+
+    const lines = formatWorkflow({ ...shipped, workflow: onboardWorkflow(shipped.workflow) }).split('\n');
+
+    expect(lines.find((candidate) => candidate.startsWith('apply'))).toContain('apply-onboarding');
   });
 });
 

@@ -1,5 +1,6 @@
 import { FactoryError } from '../engine/errors.js';
 import { declaredGateNote } from '../engine/stage-lookup.js';
+import { configForTask } from '../engine/task-workflow.js';
 import {
   BOARDS_NOT_PUBLISHED,
   type GateQuestion,
@@ -34,8 +35,9 @@ export function questionsCommand(context: CliContext): CommandSpec {
         context.io.out(JSON.stringify(gate, null, 2));
         return;
       }
-      const files = stageMarkdownFiles(app.config, gate.stage);
-      const note = declaredGateNote(app.config.workflow, app.getTask(taskId).task);
+      const config = configForTask(app.config, app.getTask(taskId).task);
+      const files = stageMarkdownFiles(config, gate.stage);
+      const note = declaredGateNote(config.workflow, app.getTask(taskId).task);
       context.io.out(formatGateQuestions(gate, { taskId, taskDir: app.paths.relativeTaskDir(taskId), files, note }));
     },
   };

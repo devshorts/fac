@@ -87,7 +87,11 @@ export type CommandStage = z.infer<typeof CommandStageSchema>;
 export const CleanupStageSchema = z.strictObject({ ...stageCommon, action: z.literal('cleanup') });
 export type CleanupStage = z.infer<typeof CleanupStageSchema>;
 
-export const StageSchema = z.union([PersonaStageSchema, CommandStageSchema, CleanupStageSchema]);
+/** Copies the approved onboarding drafts into .factory/ (onboard/onboarding-applier.ts). Only in the onboarding workflow. */
+export const ApplyOnboardingStageSchema = z.strictObject({ ...stageCommon, action: z.literal('apply-onboarding') });
+export type ApplyOnboardingStage = z.infer<typeof ApplyOnboardingStageSchema>;
+
+export const StageSchema = z.union([PersonaStageSchema, CommandStageSchema, CleanupStageSchema, ApplyOnboardingStageSchema]);
 export type Stage = z.infer<typeof StageSchema>;
 
 export function isPersonaStage(stage: Stage): stage is PersonaStage {
@@ -99,7 +103,11 @@ export function isCommandStage(stage: Stage): stage is CommandStage {
 }
 
 export function isCleanupStage(stage: Stage): stage is CleanupStage {
-  return 'action' in stage;
+  return 'action' in stage && stage.action === 'cleanup';
+}
+
+export function isApplyOnboardingStage(stage: Stage): stage is ApplyOnboardingStage {
+  return 'action' in stage && stage.action === 'apply-onboarding';
 }
 
 /** Where a failing stage loops back to and how often; undefined when it has no onFail (or is a cleanup stage). */

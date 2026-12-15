@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 
 import {
+  type ApplyOnboardingStage,
   type CleanupStage,
   type CommandStage,
   type FactoryConfig,
   type Persona,
   type PersonaStage,
   type Stage,
+  isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
 } from '../config/schema.js';
@@ -14,8 +16,10 @@ import { renderGateNote, usesPrNumber } from '../config/gate-note.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GitService } from '../git/git-service.js';
 import type { PullRequestLookup } from '../github/pull-request-lookup.js';
+import { OnboardingApplier } from '../onboard/onboarding-applier.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ShellRunner } from '../process/process-launcher.js';
+import { appendShellLogLine } from '../process/shell-output-log.js';
 import {
   GATE_QUESTIONS_FILE,
   describeGateProblem,
@@ -78,6 +82,7 @@ export class StageExecutor {
 
   private async runStage(stage: Stage, run: StageRun): Promise<StageResult> {
     if (isCleanupStage(stage)) return this.cleanup(stage, run);
+    if (isApplyOnboardingStage(stage)) return this.applyOnboarding(stage, run);
     if (isCommandStage(stage)) return await this.command(stage, run);
     return await this.persona(stage, run);
   }
@@ -267,16 +272,39 @@ export class StageExecutor {
   }
 
   private cleanup(stage: CleanupStage, run: StageRun): StageResult {
+    const worktreePath = this.deps.paths.absolute(run.record.state.worktree);
+    return this.recordedRun({ stage: stage.name, kind: 'cleanup', record: run.record }, () => this.removeWorktree(worktreePath));
+  }
+
+  /** A rejected apply fails the stage, which has no onFail, so the task blocks with the reason. */
+  private applyOnboarding(stage: ApplyOnboardingStage, run: StageRun): StageResult {
     const { record } = run;
-    const worktreePath = this.deps.paths.absolute(record.state.worktree);
-    const started = record.startRun({ stage: stage.name, kind: 'cleanup' });
+    const { paths, store, config } = this.deps;
+    return this.recordedRun({ stage: stage.name, kind: 'apply-onboarding', record }, (logPath) => {
+      const applier = new OnboardingApplier({ paths, store, personaNames: new Set(config.personas.keys()) });
+      const outcome = applier.apply(record.taskId);
+      if (outcome.kind === 'rejected') {
+        appendShellLogLine(logPath, 'stderr', outcome.reason);
+        return { kind: 'fail', reason: outcome.reason, failureContext: outcome.reason };
+      }
+      for (const file of outcome.written) appendShellLogLine(logPath, 'stdout', `wrote ${file}`);
+      return { kind: 'pass' };
+    });
+  }
+
+  /** Records a run around a synchronous action; the run exits 0 only when the action passes. */
+  private recordedRun(
+    input: { stage: string; kind: RunKind; record: TaskRecord },
+    body: (logPath: string) => StageResult,
+  ): StageResult {
+    const started = input.record.startRun({ stage: input.stage, kind: input.kind });
     let exitCode = 1;
     try {
-      const result = this.removeWorktree(worktreePath);
+      const result = body(started.logPath);
       if (result.kind === 'pass') exitCode = 0;
       return result;
     } finally {
-      record.endRun(started.runId, { exitCode });
+      input.record.endRun(started.runId, { exitCode });
     }
   }
 

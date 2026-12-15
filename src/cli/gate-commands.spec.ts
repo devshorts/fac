@@ -7,6 +7,7 @@ import { FactoryError } from '../engine/errors.js';
 import { BOARDS_NOT_PUBLISHED, GateQuestionsSchema, type GateQuestions } from '../tasks/gate-questions.js';
 import type { DriverHarness } from '../testing/driver-harness.js';
 import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
+import { OnboardingFixture } from '../testing/onboarding-fixture.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
 import { formatGateQuestions } from './gate-commands.js';
 import { buildProgram } from './program.js';
@@ -59,6 +60,21 @@ async function rejection(promise: Promise<unknown>): Promise<FactoryError> {
 }
 
 describe('fac questions', () => {
+  it('names onboarding.md for an onboard gate with no questions', async () => {
+    const h = OnboardingFixture.harness();
+    harnesses.push(h);
+    const context = new RecordingCliContext(h.app);
+    const task = h.app.startOnboarding({ start: false });
+    const run = OnboardingFixture.onboarderRun();
+    const gate = { ...OnboardingFixture.gate(OnboardingFixture.proposal()), questions: [] };
+    h.runner.enqueue({ turns: [{ text: 'Done.', files: { ...run.turns[0]?.files, 'gate.json': JSON.stringify(gate) } }] });
+    await h.drive(task.id);
+
+    await buildProgram(context).parseAsync(['questions', task.id], { from: 'user' });
+
+    expect(context.out.join('\n')).toContain(`No questions to answer. Read onboarding.md in .factory/tasks/${task.id}/`);
+  });
+
   it('prints the summary, every question and option, and the answer hints', async () => {
     const cli = new GateCli();
     const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });

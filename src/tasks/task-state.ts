@@ -5,8 +5,12 @@ import { RunnerKindSchema, TaskSizeSchema } from '../config/schema.js';
 export const TaskStatusSchema = z.enum(['ready', 'running', 'awaiting_gate', 'paused', 'blocked', 'failed', 'done']);
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 
+/** change: a normal task through the repo's workflow. onboard: fac's built-in onboarding workflow (engine/task-workflow.ts). */
+export const TaskKindSchema = z.enum(['change', 'onboard']);
+export type TaskKind = z.infer<typeof TaskKindSchema>;
+
 /** skipped: the stage did not run (its sizes exclude the task's size, or its skipUnless said so). */
-export const RunKindSchema = z.enum(['setup', 'persona', 'command', 'cleanup', 'skipped']);
+export const RunKindSchema = z.enum(['setup', 'persona', 'command', 'cleanup', 'apply-onboarding', 'skipped']);
 export type RunKind = z.infer<typeof RunKindSchema>;
 
 /** Token counts a runner CLI reported. Absent fields were not reported. */
@@ -65,6 +69,7 @@ export type TaskSizing = z.infer<typeof TaskSizingSchema>;
 export const TaskStateSchema = z.strictObject({
   id: z.string().regex(/^T-\d{3,}$/),
   title: z.string(),
+  kind: TaskKindSchema.default('change'),
   branch: z.string(),
   /** Relative to the main repo root, e.g. .factory/worktrees/T-001 */
   worktree: z.string(),

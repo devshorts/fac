@@ -1,3 +1,4 @@
+import { parseJson } from '../config/zod-issues.js';
 import { FactoryError } from '../engine/errors.js';
 import {
   GATE_QUESTIONS_FILE,
@@ -5,7 +6,6 @@ import {
   type GateAnswers,
   type GateQuestion,
   type GateQuestions,
-  firstIssue,
   withoutRecommended,
 } from './gate-questions.js';
 
@@ -16,16 +16,9 @@ export interface AnsweredQuestion {
 }
 
 export function parseGateAnswers(raw: string): GateAnswers {
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch (error) {
-    throw new FactoryError(`Could not parse the answers: invalid JSON: ${(error as Error).message}`);
-  }
-
-  const parsed = GateAnswersSchema.safeParse(json);
-  if (!parsed.success) throw new FactoryError(`Could not parse the answers: ${firstIssue(parsed.error)}`);
-  return parsed.data;
+  const parsed = parseJson(GateAnswersSchema, raw);
+  if (!parsed.ok) throw new FactoryError(`Could not parse the answers: ${parsed.reason}`);
+  return parsed.value;
 }
 
 /** Matches each answer to its question; an answer equal to a label, with or without the suffix, becomes that label. */

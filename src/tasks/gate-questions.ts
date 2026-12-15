@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { type FactoryConfig, type Persona, isPersonaStage } from '../config/schema.js';
+import { parseJson } from '../config/zod-issues.js';
 import { findStage } from '../engine/stage-lookup.js';
 import { HttpsUrlSchema } from './task-artifact.js';
 
@@ -105,25 +106,10 @@ export type GateProblem = Exclude<GateQuestionsRead, { kind: 'ok' }>;
 export function readGateQuestions(raw: string | undefined, stage: string): GateQuestionsRead {
   if (raw === undefined) return { kind: 'missing' };
 
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch (error) {
-    return { kind: 'invalid', reason: `invalid JSON: ${(error as Error).message}` };
-  }
-
-  const parsed = GateQuestionsSchema.safeParse(json);
-  if (!parsed.success) return { kind: 'invalid', reason: firstIssue(parsed.error) };
-  if (parsed.data.stage !== stage) return { kind: 'other-stage', found: parsed.data.stage, expected: stage };
-  return { kind: 'ok', gate: parsed.data };
-}
-
-/** "<path>: <message>" of the first issue, or the bare message when it applies to the whole document. */
-export function firstIssue(error: z.ZodError): string {
-  const issue = error.issues[0];
-  if (issue === undefined) return 'unknown problem';
-  const where = issue.path.map(String).join('.');
-  return where === '' ? issue.message : `${where}: ${issue.message}`;
+  const parsed = parseJson(GateQuestionsSchema, raw);
+  if (!parsed.ok) return { kind: 'invalid', reason: parsed.reason };
+  if (parsed.value.stage !== stage) return { kind: 'other-stage', found: parsed.value.stage, expected: stage };
+  return { kind: 'ok', gate: parsed.value };
 }
 
 /** One line, e.g. 'gate.json is missing' or 'gate.json is for stage "design", not "synthesize"'. */

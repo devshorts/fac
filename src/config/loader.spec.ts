@@ -187,6 +187,19 @@ describe('loadFactoryConfig', () => {
     expect(error.message).toContain('.factory/factory.yaml vars.check:');
   });
 
+  it('rejects the apply-onboarding action in factory.yaml', () => {
+    fixture.write('factory.yaml', `${WORKFLOW}  - name: apply\n    description: Apply\n    action: apply-onboarding\n`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    expect(fixture.configError().issues).toEqual([
+      {
+        file: '.factory/factory.yaml',
+        path: 'stages.2.action',
+        message: 'apply-onboarding runs only in the onboarding workflow; remove this stage',
+      },
+    ]);
+  });
+
   it('accepts an empty vars.check', () => {
     fixture.write('factory.yaml', WORKFLOW + "vars:\n  check: ''\n");
     fixture.write('personas/planner.yaml', PLANNER);
@@ -320,8 +333,8 @@ stages:
       'deploy', 'cleanup',
     ]);
     expect([...config.personas.keys()].sort()).toEqual([
-      'builder', 'ci-shepherd', 'copy-pass', 'designer', 'intake', 'plan-critic', 'planner', 'reviewer',
-      'structure-reviewer', 'synthesizer',
+      'builder', 'ci-shepherd', 'copy-pass', 'designer', 'intake', 'onboarder', 'plan-critic', 'planner',
+      'reviewer', 'structure-reviewer', 'synthesizer',
     ]);
     for (const described of [...config.workflow.stages, ...config.personas.values()]) {
       expect(described.description.trim().length).toBeGreaterThan(10);
@@ -546,7 +559,7 @@ describe('shipped factory files', () => {
     expect(stages.find((stage) => stage.name === 'merge')?.gate).toBe('auto');
   });
 
-  it.each(['reviewer', 'synthesizer', 'designer', 'intake', 'plan-critic', 'planner', 'builder', 'structure-reviewer'])("keeps this repo's %s persona identical to the shipped default", (name) => {
+  it.each(['reviewer', 'synthesizer', 'designer', 'intake', 'plan-critic', 'planner', 'builder', 'structure-reviewer', 'onboarder'])("keeps this repo's %s persona identical to the shipped default", (name) => {
     const shipped = fs.readFileSync(path.join(packageDefaultsDir(), 'personas', `${name}.yaml`), 'utf8');
     const local = fs.readFileSync(path.join(PACKAGE_ROOT, '.factory', 'personas', `${name}.yaml`), 'utf8');
 

@@ -1,0 +1,202 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { loadFactoryConfig } from '../config/loader.js';
+import { GateQuestionsSchema } from '../tasks/gate-questions.js';
+import type { TaskState } from '../tasks/task-state.js';
+import { DriverHarness } from '../testing/driver-harness.js';
+import { DEFAULT_DRAFTS, OnboardingFixture } from '../testing/onboarding-fixture.js';
+import type { TempRepo } from '../testing/temp-repo.js';
+import { FactoryError } from './errors.js';
+
+const harnesses: DriverHarness[] = [];
+
+afterEach(() => {
+  harnesses.splice(0).forEach((created) => created.dispose());
+});
+
+function harness(): DriverHarness {
+  const created = OnboardingFixture.harness();
+  harnesses.push(created);
+  return created;
+}
+
+/** Starts onboarding and drives it to the onboard gate with one scripted onboarder run. */
+async function atGate(h: DriverHarness, run = OnboardingFixture.onboarderRun()): Promise<TaskState> {
+  const task = h.app.startOnboarding({ start: false });
+  h.runner.enqueue(run);
+  return h.drive(task.id);
+}
+
+async function approveAndDrive(h: DriverHarness, taskId: string): Promise<TaskState> {
+  h.app.approve(taskId);
+  return h.drive(taskId);
+}
+
+function factoryFile(h: DriverHarness, relative: string): string {
+  return fs.readFileSync(path.join(h.repo.paths.factoryDir, relative), 'utf8');
+}
+
+function commentLines(text: string): string[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('#'));
+}
+
+describe('FactoryApp onboarding', () => {
+  it('starts an onboard task from HEAD at the onboard stage', () => {
+    const h = harness();
+
+    const task = h.app.startOnboarding({ start: true });
+
+    expect(task).toMatchObject({ kind: 'onboard', title: 'Onboard fac to this repo', stage: 'onboard', status: 'ready' });
+    expect(task.baseRef).toBe(h.repo.git('rev-parse', 'HEAD'));
+    expect(h.worktreeExists(task)).toBe(true);
+    expect(h.taskFile(task.id, 'brief.md')).toContain('# Onboard fac to this repo');
+    expect(h.starter.started).toEqual([task.id]);
+  });
+
+  it('ends at the onboard gate with setup, check and deploy questions', async () => {
+    const h = harness();
+
+    const gated = await atGate(h);
+
+    expect(gated).toMatchObject({ status: 'awaiting_gate', stage: 'onboard' });
+    const gate = GateQuestionsSchema.parse(JSON.parse(h.taskFile(gated.id, 'gate.json') ?? ''));
+    expect(gate.questions.map((question) => question.id)).toEqual(expect.arrayContaining(['setup', 'check', 'deploy']));
+    expect(h.app.getTask(gated.id).gate).toBe('human');
+    expect(h.app.gateQuestions(gated.id).stage).toBe('onboard');
+  });
+
+  it('changes nothing under .factory before approval', async () => {
+    const h = harness();
+    const before = OnboardingFixture.snapshot(h.repo.paths);
+
+    await atGate(h);
+
+    expect(OnboardingFixture.snapshot(h.repo.paths)).toEqual(before);
+  });
+
+  it('applies the proposal on approve and keeps every factory.yaml comment', async () => {
+    const h = harness();
+    const original = factoryFile(h, 'factory.yaml');
+    const gated = await atGate(h);
+
+    const done = await approveAndDrive(h, gated.id);
+
+    expect(done.status).toBe('done');
+    const edited = factoryFile(h, 'factory.yaml');
+    for (const line of commentLines(original)) expect(edited).toContain(line);
+    const { workflow } = loadFactoryConfig(h.repo.paths);
+    expect(workflow).toMatchObject({
+      setup: 'pnpm install --frozen-lockfile',
+      vars: { check: 'pnpm check', deploy: './scripts/deploy.sh' },
+    });
+    expect(workflow.stages.map((stage) => stage.name)).not.toContain('design');
+    expect(h.worktreeExists(done)).toBe(false);
+  });
+
+  it('writes the drafts and leaves every persona yaml alone', async () => {
+    const h = harness();
+    const before = OnboardingFixture.snapshot(h.repo.paths);
+    const gated = await atGate(h);
+
+    await approveAndDrive(h, gated.id);
+
+    for (const [relative, content] of Object.entries(DEFAULT_DRAFTS)) {
+      expect(factoryFile(h, relative)).toBe(content);
+    }
+    const after = OnboardingFixture.snapshot(h.repo.paths);
+    for (const [relative, bytes] of before) {
+      if (relative.startsWith('personas/') && relative.endsWith('.yaml')) expect(after.get(relative)).toEqual(bytes);
+    }
+  });
+
+  it('revises on a reply: resumes the onboarder session with the reply and returns to the gate', async () => {
+    const h = harness();
+    const gated = await atGate(h);
+    h.runner.enqueue(OnboardingFixture.onboarderRun({ proposal: { setup: 'npm ci' } }));
+
+    h.app.reply(gated.id, 'This repo uses npm, not pnpm.');
+    const revised = await h.drive(gated.id);
+
+    const [first, second] = h.runner.runs;
+    expect(second?.request.resumeSessionId).toBe(first?.sessionId);
+    expect(second?.request.firstMessage).toContain('This repo uses npm, not pnpm.');
+    expect(revised).toMatchObject({ status: 'awaiting_gate', stage: 'onboard' });
+  });
+
+  it('applies the revised proposal when an answer is followed by approve', async () => {
+    const h = harness();
+    const gated = await atGate(h);
+    h.runner.enqueue(OnboardingFixture.onboarderRun({ proposal: { setup: 'npm ci', check: 'npm test' } }));
+
+    h.app.answer(gated.id, { answers: { setup: 'npm ci', check: 'npm test' } });
+    await h.drive(gated.id);
+    await approveAndDrive(h, gated.id);
+
+    expect(loadFactoryConfig(h.repo.paths).workflow).toMatchObject({ setup: 'npm ci', vars: { check: 'npm test' } });
+  });
+
+  it('records the apply run', async () => {
+    const h = harness();
+    const gated = await atGate(h);
+
+    const done = await approveAndDrive(h, gated.id);
+
+    expect(done.runs.find((run) => run.kind === 'apply-onboarding')).toMatchObject({ stage: 'apply', exitCode: 0 });
+  });
+
+  it('blocks on a bad draft, records exit code 1 and writes nothing', async () => {
+    const h = harness();
+    const gated = await atGate(h, OnboardingFixture.onboarderRun({ drafts: { ...DEFAULT_DRAFTS, 'personas/nobody.local.md': 'x' } }));
+    const before = OnboardingFixture.snapshot(h.repo.paths);
+
+    const blocked = await approveAndDrive(h, gated.id);
+
+    expect(blocked).toMatchObject({ status: 'blocked', stage: 'apply' });
+    expect(blocked.note).toContain('personas/nobody.local.md');
+    expect(blocked.runs.find((run) => run.kind === 'apply-onboarding')?.exitCode).toBe(1);
+    expect(OnboardingFixture.snapshot(h.repo.paths)).toEqual(before);
+  });
+});
+
+describe('FactoryApp.startOnboarding errors', () => {
+  it('needs the onboarder persona', () => {
+    const repo = OnboardingFixture.repo();
+    fs.rmSync(path.join(repo.paths.personasDir, 'onboarder.yaml'));
+    const h = harnessFrom(repo);
+
+    expect(() => h.app.startOnboarding({ start: false })).toThrow(
+      new FactoryError('No onboarder persona in .factory/personas/. Run `fac init` to add the shipped personas.'),
+    );
+  });
+
+  it('needs a commit', () => {
+    const h = harness();
+    h.repo.git('update-ref', '-d', 'refs/heads/main');
+
+    expect(() => h.app.startOnboarding({ start: false })).toThrow(
+      new FactoryError('This repo has no commits. Commit once, then start onboarding.'),
+    );
+    expect(h.store.list()).toEqual([]);
+  });
+
+  it('refuses a second onboarding while one is active and names it', () => {
+    const h = harness();
+    const first = h.app.startOnboarding({ start: false });
+
+    expect(() => h.app.startOnboarding({ start: false })).toThrow(
+      new FactoryError(`${first.id} is already onboarding this repo (ready). Continue that task instead.`),
+    );
+  });
+});
+
+function harnessFrom(repo: TempRepo): DriverHarness {
+  const created = DriverHarness.fromRepo(repo);
+  harnesses.push(created);
+  return created;
+}

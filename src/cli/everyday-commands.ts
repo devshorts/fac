@@ -6,10 +6,12 @@ import { gateLabel, sessionLabel, sizeDetailLabel, sizeLabel, statusLabel } from
 import { findQueued } from '../views/task-order.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec, Invocation } from './command-spec.js';
+import { driverStartLine } from './driver-start-line.js';
+import { onboardCommand, startOnboardingFromCli } from './onboard-command.js';
 import { formatTable } from './text-table.js';
 
 export function everydayCommands(context: CliContext): CommandSpec[] {
-  return [initCommand(context), newCommand(context), statusCommand(context), webCommand(context)];
+  return [initCommand(context), onboardCommand(context), newCommand(context), statusCommand(context), webCommand(context)];
 }
 
 function initCommand(context: CliContext): CommandSpec {
@@ -17,17 +19,25 @@ function initCommand(context: CliContext): CommandSpec {
     name: 'init',
     description: 'Create .factory/ in this repo with the default workflow, personas and context folder',
     group: 'Everyday',
-    options: [{ flags: '--force', description: 'Overwrite files that already exist with the defaults' }],
+    options: [
+      { flags: '--force', description: 'Overwrite files that already exist with the defaults' },
+      { flags: '--onboard', description: 'Then start onboarding, as fac onboard does' },
+    ],
     examples: [
       { run: 'fac init', explain: 'Set up .factory/ in the current repo; existing files are kept' },
       { run: 'fac init --force', explain: 'Reset every default file to the shipped version' },
+      { run: 'fac init --onboard', explain: 'Set up .factory/, then have the onboarder tune it to this repo' },
     ],
-    action: (invocation) => {
+    action: async (invocation) => {
       const outcome = context.initRepo(invocation.flag('force'));
       context.io.out(`Factory in ${outcome.repoRoot}/.factory`);
       outcome.created.forEach((file) => context.io.out(`  created  ${file}`));
       outcome.skipped.forEach((file) => context.io.out(`  kept     ${file} (use --force to overwrite)`));
-      context.io.out('Next: commit .factory/, then run `fac new "<title>"`.');
+      if (invocation.flag('onboard')) {
+        await startOnboardingFromCli(context, { start: true });
+        return;
+      }
+      context.io.out('Next: run `fac onboard` to tune .factory/ to this repo, or commit .factory/ and run `fac new "<title>"`.');
     },
   };
 }
@@ -90,7 +100,7 @@ function readSize(invocation: Invocation): TaskSize | undefined {
 
 function newTaskNext(app: FactoryAppApi, result: NewTaskResult): string {
   const id = result.task.id;
-  if (result.started) return `Driver started; watch with \`fac\` or \`fac logs ${id} -f\`.`;
+  if (result.started) return driverStartLine(id, true);
 
   const entry = findQueued(app.queue(), id);
   const position = `Queued at position ${entry?.position ?? '?'}`;

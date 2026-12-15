@@ -1,5 +1,6 @@
 import type { FactoryConfig, Gate, Persona, PersonaStage, Workflow } from '../config/schema.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
+import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 
 /** Outcome of executing one stage, fed to applyStageResult (engine/transitions.ts). */
@@ -117,6 +118,11 @@ export interface FactoryAppApi {
   newTask(input: { title: string; brief: string; start: boolean }): TaskState;
   approve(taskId: string): void;
   reply(taskId: string, text: string): void;
+  /** The gate.json of the gate the task waits on. Throws a one-line FactoryError when the task is not awaiting_gate
+   * or gate.json is missing, invalid or for another stage; the message names the stage's markdown files. */
+  gateQuestions(taskId: string): GateQuestions;
+  /** Resolves answers against gateQuestions(taskId) and sends them as a reply. */
+  answer(taskId: string, answers: GateAnswers): void;
   say(taskId: string, text: string): void;
   pause(taskId: string): void;
   stop(taskId: string): void;

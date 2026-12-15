@@ -1,6 +1,6 @@
 import { Lexer, type Token, type Tokens } from 'marked';
 
-import { safeLinkUrl } from '../terminal/terminal-hyperlink.js';
+import { webLinkUrl } from '../terminal/terminal-hyperlink.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from './styled-text.js';
 import type { Tone } from './theme.js';
 import { wrapSpans } from './word-wrap.js';
@@ -19,7 +19,7 @@ function styled(text: string, style: InlineStyle): Span {
 
 function linkSpans(token: Tokens.Link, style: InlineStyle): Span[] {
   const label = inlineSpans(token.tokens, style);
-  const url = safeLinkUrl(token.href);
+  const url = webLinkUrl(token.href);
   return url === undefined ? label : label.map((piece) => ({ ...piece, tone: 'code', underline: true, url }));
 }
 

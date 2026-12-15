@@ -111,6 +111,12 @@ describe('renderMarkdown', () => {
     expect(piece?.url).toBeUndefined();
   });
 
+  it('drops a file link target but keeps its label', () => {
+    const piece = spanWith(renderMarkdown(['[notes](file:///tmp/run.command)'], 40), 'notes');
+
+    expect(piece?.url).toBeUndefined();
+  });
+
   it('drops an unsafe link target but keeps its label', () => {
     const piece = spanWith(renderMarkdown(['[x](javascript:alert(1))'], 40), 'x');
 

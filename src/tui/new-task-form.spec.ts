@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { NewTaskResult } from '../engine/engine-contracts.js';
 import type { TaskState } from '../tasks/task-state.js';
 import {
+  BRIEF_CHOICES,
+  briefChoiceError,
   choiceLine,
   EMPTY_TITLE_ERROR,
   moveChoice,
@@ -10,6 +12,7 @@ import {
   pickChoice,
   stepAfterEditor,
   submitText,
+  textPrompt,
   TITLE_STEP,
   type ChoicePick,
   type ChoiceStep,
@@ -100,6 +103,24 @@ describe('stepAfterEditor', () => {
 
   it('moves to the size step with the edited brief', () => {
     expect(stepAfterEditor('Add CSV', 'Long brief')).toEqual({ kind: 'size', title: 'Add CSV', brief: 'Long brief', cursor: 0 });
+  });
+});
+
+describe('briefChoiceError', () => {
+  it('returns to the brief choice with the cursor on $EDITOR and the error shown', () => {
+    const step = briefChoiceError('Add CSV', 'Editor exited with code 1.');
+
+    expect(step).toEqual({ kind: 'brief-choice', title: 'Add CSV', cursor: BRIEF_CHOICES.indexOf('editor'), error: 'Editor exited with code 1.' });
+    expect(pickChoice(choiceStep(step))).toEqual({ kind: 'edit-brief', title: 'Add CSV' });
+  });
+});
+
+describe('textPrompt', () => {
+  it('asks for the title, then for the brief using the same prompt as the brief choice row', () => {
+    const briefRow = lineText(choiceLine(choiceStep(submitText(TITLE_STEP, 'Add CSV')), 200));
+
+    expect(textPrompt(TITLE_STEP)).toBe('New task title:');
+    expect(briefRow.startsWith(textPrompt({ kind: 'brief-line', title: 'Add CSV' }))).toBe(true);
   });
 });
 

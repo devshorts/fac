@@ -15,6 +15,7 @@ import { draftTemplate, parseDraft } from './editor-draft.js';
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
 import type { InputOnlyAction, KeyAction } from './key-bindings.js';
 import {
+  briefChoiceError,
   isTextStep,
   moveChoice,
   newTaskConfirmation,
@@ -148,7 +149,7 @@ async function editBrief(deps: KeyActionDeps, title: string): Promise<void> {
     const text = await editText(deps.launcher, template);
     deps.controls.setNewTaskStep(stepAfterEditor(title, parseDraft(text)));
   } catch (error) {
-    deps.controls.setNewTaskStep({ kind: 'brief-choice', title, cursor: 1, error: errorMessage(error) });
+    deps.controls.setNewTaskStep(briefChoiceError(title, errorMessage(error)));
   }
 }
 

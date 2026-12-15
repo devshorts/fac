@@ -40,7 +40,7 @@ import { EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
-import { choiceLine, isTextStep, submitText, TITLE_STEP, type NewTaskStep, type TextStep } from './new-task-form.js';
+import { choiceLine, FORM_HINT, isTextStep, submitText, textPrompt, TITLE_STEP, type NewTaskStep } from './new-task-form.js';
 import { DASHBOARD_SPLIT, DASHBOARD_SPLIT_MIN_COLUMNS, helpLayout, SPLIT_STEP_COLUMNS, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
@@ -131,12 +131,6 @@ function stagePickLine(mode: StagePickMode, width: number): StyledLine {
     index === mode.index ? span(stage, 'ink', { background: 'cyan' }) : span(stage, 'cyan'),
   ]);
   return { spans: clipSpans([span(`Resume ${mode.taskId} from:`, 'cyan', { bold: true }), ...stages], width) };
-}
-
-const FORM_HINT = '  (enter for next, esc to cancel)';
-
-function textStepPrompt(step: TextStep): string {
-  return step.kind === 'title' ? 'New task title:' : `Brief for "${step.title}":`;
 }
 
 const SILENT_MOUSE: MouseModeControl = new TerminalMouseMode(() => undefined);
@@ -468,7 +462,7 @@ export function App({
     return (
       <LineInput
         key={step.kind}
-        prompt={textStepPrompt(step)}
+        prompt={textPrompt(step)}
         hint={FORM_HINT}
         error={step.kind === 'title' ? step.error : undefined}
         onSubmit={(text) => setMode({ kind: 'new-task', step: submitText(step, text) })}

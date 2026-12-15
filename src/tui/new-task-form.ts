@@ -43,6 +43,15 @@ export type ChoicePick =
 export const TITLE_STEP: TextStep = { kind: 'title' };
 export const EMPTY_TITLE_ERROR = 'A title is required: type one, or press esc to cancel.';
 const EMPTY_EDITOR_BRIEF_ERROR = 'The editor brief was empty: pick again.';
+export const FORM_HINT = '  (enter for next, esc to cancel)';
+
+function briefPrompt(title: string): string {
+  return `Brief for "${title}":`;
+}
+
+export function textPrompt(step: TextStep): string {
+  return step.kind === 'title' ? 'New task title:' : briefPrompt(step.title);
+}
 
 export function isTextStep(step: NewTaskStep): step is TextStep {
   return step.kind === 'title' || step.kind === 'brief-line';
@@ -70,10 +79,8 @@ export function moveChoice(step: ChoiceStep, delta: -1 | 1): ChoiceStep {
   return { ...step, cursor: clampIndex(step.cursor + delta, choiceCount(step)) };
 }
 
-function choiceAt<T>(choices: readonly T[], cursor: number): T {
-  const choice = choices[clampIndex(cursor, choices.length)];
-  if (choice === undefined) throw new Error('No choice to pick.');
-  return choice;
+function choiceAt<T>(choices: readonly [T, ...T[]], cursor: number): T {
+  return choices[cursor] ?? choices[0];
 }
 
 function pickBrief(step: Extract<ChoiceStep, { kind: 'brief-choice' }>): ChoicePick {
@@ -112,9 +119,14 @@ export function pickChoice(step: ChoiceStep): ChoicePick {
   }
 }
 
+/** Back to the brief choice with the cursor on $EDITOR, showing why the editor brief failed. */
+export function briefChoiceError(title: string, error: string): NewTaskStep {
+  return { kind: 'brief-choice', title, cursor: BRIEF_CHOICES.indexOf('editor'), error };
+}
+
 /** The step after the $EDITOR brief: back to the brief choice when the saved text was empty. */
 export function stepAfterEditor(title: string, brief: string | undefined): NewTaskStep {
-  if (brief === undefined) return { kind: 'brief-choice', title, cursor: 1, error: EMPTY_EDITOR_BRIEF_ERROR };
+  if (brief === undefined) return briefChoiceError(title, EMPTY_EDITOR_BRIEF_ERROR);
   return { kind: 'size', title, brief, cursor: 0 };
 }
 
@@ -132,7 +144,7 @@ export function newTaskConfirmation(input: NewTaskInput, result: NewTaskResult):
 function choiceRow(step: ChoiceStep): { prompt: string; labels: readonly string[] } {
   switch (step.kind) {
     case 'brief-choice':
-      return { prompt: `Brief for "${step.title}":`, labels: BRIEF_CHOICES.map((choice) => BRIEF_LABELS[choice]) };
+      return { prompt: briefPrompt(step.title), labels: BRIEF_CHOICES.map((choice) => BRIEF_LABELS[choice]) };
     case 'size':
       return { prompt: 'Size:', labels: SIZE_CHOICES.map((choice) => SIZE_LABELS[choice]) };
     case 'start':

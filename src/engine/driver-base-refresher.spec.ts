@@ -76,7 +76,7 @@ describe('BaseRefresher on an untouched branch', () => {
     await h.drive(task.id);
     const newest = advanceOrigin(h);
 
-    h.app.approve(task.id);
+    h.app.approve(task.id, 'cli');
     const done = await h.drive(task.id);
 
     expect(done).toMatchObject({ status: 'done', baseRef: newest });
@@ -93,7 +93,7 @@ describe('BaseRefresher and setup', () => {
     await h.drive(task.id);
     const newest = advanceOrigin(h);
 
-    h.app.approve(task.id);
+    h.app.approve(task.id, 'cli');
     const done = await h.drive(task.id);
 
     expect(done).toMatchObject({ status: 'done', setupDone: true });
@@ -118,7 +118,7 @@ describe('BaseRefresher and setup', () => {
     h.runner.enqueue(planRun);
     await h.drive(task.id);
 
-    h.app.approve(task.id);
+    h.app.approve(task.id, 'cli');
     const done = await h.drive(task.id);
 
     expect(done).toMatchObject({ status: 'done', baseRef: task.baseRef });
@@ -134,7 +134,7 @@ describe('BaseRefresher and setup', () => {
     await h.drive(task.id);
     advanceOrigin(h);
 
-    h.app.reply(task.id, 'split the plan into two phases');
+    h.app.reply(task.id, 'split the plan into two phases', 'cli');
     const regated = await h.drive(task.id);
 
     expect(regated.status).toBe('awaiting_gate');
@@ -238,7 +238,7 @@ describe('BaseRefresher around deploy and cleanup', () => {
     await h.drive(task.id);
     advanceOrigin(h);
 
-    h.app.approve(task.id);
+    h.app.approve(task.id, 'cli');
     const done = await h.drive(task.id);
 
     expect(done).toMatchObject({ status: 'done', baseRef: task.baseRef });

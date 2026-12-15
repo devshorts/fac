@@ -26,14 +26,25 @@ import {
   stageMarkdownFiles,
 } from '../tasks/gate-questions.js';
 import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
+import type { QueueMove } from '../queue/task-queue.js';
+import { requireKnownTask } from '../queue/task-queue.js';
 import { TASK_ARTIFACT_FILE, type TaskArtifact, parseArtifactUrl, readTaskArtifact } from '../tasks/task-artifact.js';
-import type { InboxEvent, RunRecord, TaskKind, TaskState, TaskStatus } from '../tasks/task-state.js';
+import type { Hold, InboxEvent, RunRecord, TaskKind, TaskState, TaskStatus } from '../tasks/task-state.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
-import type { FactoryAppApi, ResumeTarget, TaskView } from './engine-contracts.js';
+import type {
+  FactoryAppApi,
+  NewTaskInput,
+  NewTaskResult,
+  PauseInput,
+  QueuedTaskView,
+  ResumeTarget,
+  TaskView,
+} from './engine-contracts.js';
 import { FactoryError } from './errors.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
+import { TaskQueueService } from './task-queue-service.js';
 import { taskSlug } from './task-slug.js';
 import { configForTask } from './task-workflow.js';
 
@@ -63,7 +74,12 @@ interface NewTaskPlan {
   brief: string;
   kind: TaskKind;
   size: TaskSize | undefined;
+  queueRank: string;
+  dependsOn: string[];
+  hold?: Hold;
 }
+
+type QueueFields = Pick<NewTaskPlan, 'size' | 'queueRank' | 'dependsOn' | 'hold'>;
 
 /** What createTask made in git before it failed; undefined fields were not created. */
 interface CreatedGitObjects {
@@ -75,10 +91,17 @@ interface CreatedGitObjects {
 export class FactoryApp implements FactoryAppApi {
   readonly paths: FactoryAppDeps['paths'];
   readonly config: FactoryConfig;
+  private readonly taskQueue: TaskQueueService;
 
   constructor(private readonly deps: FactoryAppDeps) {
     this.paths = deps.paths;
     this.config = deps.config;
+    this.taskQueue = new TaskQueueService({
+      store: deps.store,
+      maxParallel: deps.config.workflow.maxParallel,
+      driverStarter: deps.driverStarter,
+      viewOf: (task) => this.view(task),
+    });
   }
 
   static open(cwd: string, deps: FactoryAppOpenDeps): FactoryApp {
@@ -117,14 +140,26 @@ export class FactoryApp implements FactoryAppApi {
     return this.view(this.load(taskId));
   }
 
-  newTask(input: { title: string; brief: string; start: boolean; size?: TaskSize }): TaskState {
+  newTask(input: NewTaskInput): NewTaskResult {
     const title = input.title.trim();
     if (title === '') throw new FactoryError('A task needs a title, e.g. fac new "Add dark mode"');
+    const dependsOn = [...new Set(input.after)];
+    const byId = new Map(this.deps.store.list().map((task) => [task.id, task]));
+    dependsOn.forEach((dependencyId) => requireKnownTask(byId, dependencyId));
 
+    const queueRank = this.taskQueue.reserveBottomRank();
     const id = this.deps.store.allocateId();
-    const state = this.createTaskOrDiscard({ id, title, brief: input.brief, kind: 'change', size: input.size });
-    if (input.start) this.ensureDriver(id);
-    return state;
+    const task = this.createTaskOrDiscard({
+      id,
+      title,
+      brief: input.brief,
+      kind: 'change',
+      size: input.size,
+      queueRank,
+      dependsOn,
+      hold: input.hold,
+    });
+    return { task, started: this.startQueued().includes(id) };
   }
 
   startOnboarding(input: { start: boolean }): TaskState {
@@ -136,8 +171,17 @@ export class FactoryApp implements FactoryAppApi {
     this.requireNoActiveOnboarding();
     this.requireHeadCommit();
 
+    const queueRank = this.taskQueue.reserveBottomRank();
     const id = this.deps.store.allocateId();
-    const state = this.createTaskOrDiscard({ id, title: ONBOARD_TITLE, brief: ONBOARD_BRIEF, kind: 'onboard', size: undefined });
+    const state = this.createTaskOrDiscard({
+      id,
+      title: ONBOARD_TITLE,
+      brief: ONBOARD_BRIEF,
+      kind: 'onboard',
+      size: undefined,
+      queueRank,
+      dependsOn: [],
+    });
     if (input.start) this.ensureDriver(id);
     return state;
   }
@@ -182,9 +226,15 @@ export class FactoryApp implements FactoryAppApi {
     return this.markGatePublished(task, published);
   }
 
-  pause(taskId: string): void {
+  pause(taskId: string, input: PauseInput): void {
     this.requireSteerable(taskId, 'pause');
-    this.send(taskId, { type: 'pause', at: this.nowIso() });
+    const reason = input.reason?.trim();
+    this.send(taskId, {
+      type: 'pause',
+      at: this.nowIso(),
+      source: input.source,
+      ...(reason === undefined || reason === '' ? {} : { reason }),
+    });
   }
 
   stop(taskId: string): void {
@@ -192,7 +242,7 @@ export class FactoryApp implements FactoryAppApi {
     this.send(taskId, { type: 'stop', at: this.nowIso() });
   }
 
-  /** Continues a paused, blocked or failed task; starts a ready task that has no driver (fac new --no-start). */
+  /** Continues a paused, blocked or failed task; starts a ready task that has no driver, queued or not. */
   resume(taskId: string): void {
     const task = this.requireStatus(taskId, ['ready', 'running', 'paused', 'blocked', 'failed'], 'resume');
     if (task.status === 'ready' || task.status === 'running') {
@@ -201,6 +251,29 @@ export class FactoryApp implements FactoryAppApi {
       return;
     }
     this.send(taskId, { type: 'resume', at: this.nowIso() });
+  }
+
+  queue(): QueuedTaskView[] {
+    return this.taskQueue.queue();
+  }
+
+  moveQueued(taskId: string, move: QueueMove): string[] {
+    this.taskQueue.move(taskId, move);
+    return this.startQueued();
+  }
+
+  addDependency(taskId: string, dependencyId: string): string[] {
+    this.taskQueue.addDependency(taskId, dependencyId);
+    return this.startQueued();
+  }
+
+  setHold(taskId: string, hold: Hold | undefined): string[] {
+    this.taskQueue.setHold(taskId, hold);
+    return this.startQueued();
+  }
+
+  startQueued(): string[] {
+    return this.taskQueue.startEligible();
   }
 
   clean(taskId: string, options: { force: boolean }): void {
@@ -254,7 +327,9 @@ export class FactoryApp implements FactoryAppApi {
     const driver = TaskDriver.forTask(this.deps, this.load(taskId));
     const uninstall = installDriverSignalHandlers(driver);
     try {
-      return await driver.drive(taskId);
+      const rested = await driver.drive(taskId);
+      this.startQueued();
+      return rested;
     } finally {
       uninstall();
     }
@@ -324,7 +399,7 @@ export class FactoryApp implements FactoryAppApi {
 
     const state = this.initialState(
       { id: plan.id, title: plan.title, kind: plan.kind, branch, worktree, baseRef },
-      plan.size,
+      plan,
     );
     store.init(state);
     return state;
@@ -397,7 +472,7 @@ export class FactoryApp implements FactoryAppApi {
 
   private initialState(
     input: Pick<TaskState, 'id' | 'title' | 'kind' | 'branch' | 'worktree' | 'baseRef'>,
-    size: TaskSize | undefined,
+    queue: QueueFields,
   ): TaskState {
     const first = configForTask(this.config, input).workflow.stages[0];
     if (first === undefined) throw new FactoryError('The workflow has no stages; add one to .factory/factory.yaml');
@@ -410,8 +485,10 @@ export class FactoryApp implements FactoryAppApi {
       loops: {},
       inboxCursor: 0,
       runs: [],
-      ...(size === undefined ? {} : { size: { value: size, source: 'given' as const } }),
-      dependsOn: [],
+      ...(queue.size === undefined ? {} : { size: { value: queue.size, source: 'given' as const } }),
+      queueRank: queue.queueRank,
+      dependsOn: queue.dependsOn,
+      ...(queue.hold === undefined ? {} : { hold: queue.hold }),
       createdAt: now,
       updatedAt: now,
     };

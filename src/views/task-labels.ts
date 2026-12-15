@@ -1,7 +1,7 @@
 import { isPersonaStage, type FactoryConfig, type RunnerKind } from '../config/schema.js';
 import type { ResumeTarget, TaskView } from '../engine/engine-contracts.js';
 import { latestAgentSession } from '../tasks/agent-session.js';
-import type { SizeSource, TaskState } from '../tasks/task-state.js';
+import type { Hold, SizeSource, TaskState } from '../tasks/task-state.js';
 
 export function statusLabel(view: TaskView): string {
   return view.stale ? `${view.task.status} (stale)` : view.task.status;
@@ -81,6 +81,18 @@ export function waitingLabel(view: TaskView, keyFile: string | undefined): strin
     return view.task.status;
   }
   return (keyFile === undefined ? undefined : GATE_WORDS[keyFile]) ?? `approve ${view.task.stage}`;
+}
+
+/** "held by skill: waits for T-011", or "held by cli" without a reason. */
+export function holdLabel(hold: Hold): string {
+  const by = `held by ${hold.source}`;
+  return hold.reason === undefined ? by : `${by}: ${hold.reason}`;
+}
+
+/** Why a queued task does not start: "waits for T-008, T-009" and the hold, in that order; [] when eligible. */
+export function queueMarkers(entry: { readonly waitsFor: readonly string[]; readonly hold?: Hold }): string[] {
+  const waits = entry.waitsFor.length === 0 ? [] : [`waits for ${entry.waitsFor.join(', ')}`];
+  return entry.hold === undefined ? waits : [...waits, holdLabel(entry.hold)];
 }
 
 const SAFE_SHELL_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;

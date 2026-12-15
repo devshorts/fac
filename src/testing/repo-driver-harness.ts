@@ -59,8 +59,9 @@ export class RepoDriverHarness {
     });
   }
 
+  /** A held task, so the queue never auto-starts it. */
   newTask(title = 'Add login', size?: TaskSize): TaskState {
-    return this.app.newTask({ title, brief: 'Let users log in.', start: false, size });
+    return this.app.newTask({ title, brief: 'Let users log in.', hold: { source: 'cli' }, after: [], size }).task;
   }
 
   drive(taskId: string): Promise<TaskState> {

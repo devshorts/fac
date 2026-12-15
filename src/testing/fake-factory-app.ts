@@ -1,8 +1,9 @@
 import { vi } from 'vitest';
 
 import { PersonaSchema, WorkflowSchema, type FactoryConfig } from '../config/schema.js';
-import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+import type { FactoryAppApi, PauseInput, QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
+import { orderQueue, planMove, waitsFor, type QueueMove } from '../queue/task-queue.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { Hold, InboxEvent, RunRecord, TaskKind, TaskSizing, TaskStatus } from '../tasks/task-state.js';
 import { FakeRunner } from './fake-runner.js';
@@ -103,18 +104,31 @@ export class FakeFactoryApp implements FactoryAppApi {
   readonly approve = vi.fn<(taskId: string) => void>();
   readonly reply = vi.fn<(taskId: string, text: string) => void>();
   readonly say = vi.fn<(taskId: string, text: string) => void>();
-  readonly pause = vi.fn<(taskId: string) => void>();
+  readonly pause = vi.fn<(taskId: string, input: PauseInput) => void>();
   readonly stop = vi.fn<(taskId: string) => void>();
   readonly resume = vi.fn<(taskId: string) => void>();
   readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
   readonly ensureDriver = vi.fn<(taskId: string) => void>();
   readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
+  readonly addDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
+  readonly setHold = vi.fn<(taskId: string, hold: Hold | undefined) => string[]>(() => []);
+  readonly startQueued = vi.fn<() => string[]>(() => []);
+  /** Applies planMove to the views, so the next listTasks() shows the new order. */
+  readonly moveQueued = vi.fn<(taskId: string, move: QueueMove) => string[]>((taskId, move) => {
+    const changes = planMove(orderQueue(this.views.map((view) => view.task)), taskId, move);
+    const ranks = new Map(changes.map((change) => [change.taskId, change.queueRank]));
+    this.views = this.views.map((view) => {
+      const queueRank = ranks.get(view.task.id);
+      return queueRank === undefined ? view : { ...view, task: { ...view.task, queueRank } };
+    });
+    return [];
+  });
   /** Inbox events per task id. */
   readonly inbox = new Map<string, InboxEvent[]>();
 
   constructor(
     readonly paths: FactoryPaths,
-    private readonly views: TaskView[],
+    private views: TaskView[],
     readonly config: FactoryConfig = tuiTestConfig(),
   ) {}
 
@@ -128,6 +142,17 @@ export class FakeFactoryApp implements FactoryAppApi {
       throw new Error(`no ${taskId}`);
     }
     return view;
+  }
+
+  queue(): QueuedTaskView[] {
+    const tasks = this.views.map((view) => view.task);
+    const byId = new Map(tasks.map((task) => [task.id, task]));
+    return orderQueue(tasks).map((task, index) => ({
+      position: index + 1,
+      view: this.getTask(task.id),
+      waitsFor: waitsFor(task, byId),
+      ...(task.hold === undefined ? {} : { hold: task.hold }),
+    }));
   }
 
   newTask(): never {

@@ -51,6 +51,8 @@ export interface TuiAppProps {
   readonly linkOpener?: LinkOpener;
   /** Defaults to suspending Ink around a spawnSync. */
   readonly handoff?: TerminalHandoff;
+  /** Ids the queue started just before launch; named on the first status line. */
+  readonly startedFromQueue?: readonly string[];
 }
 
 type Screen = { kind: 'list' } | { kind: 'view'; taskId: string };
@@ -110,6 +112,11 @@ function scopeOf(mode: Mode, inView: boolean): KeyScope {
   return inView ? 'view' : 'list';
 }
 
+function launchStatus(startedFromQueue: readonly string[]): string {
+  if (startedFromQueue.length === 0) return 'Press ? for keys.';
+  return `Started ${startedFromQueue.join(', ')} from the queue. Press ? for keys.`;
+}
+
 function StatusText({ mode, status }: { mode: Mode; status: StatusLine }) {
   if (mode.kind === 'confirm') {
     const { pending } = mode;
@@ -129,10 +136,11 @@ export function App({
   clipboard = pbcopyClipboard,
   linkOpener = macLinkOpener,
   handoff,
+  startedFromQueue = [],
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
   const { columns, rows } = useWindowSize();
-  const [status, setStatus] = useState<StatusLine>({ text: 'Press ? for keys.', error: false });
+  const [status, setStatus] = useState<StatusLine>({ text: launchStatus(startedFromQueue), error: false });
   const notify = useCallback((text: string) => setStatus({ text, error: false }), []);
   const notifyError = useCallback((text: string) => setStatus({ text, error: true }), []);
   const { views, tick, refresh } = useTaskViews(app, pollMs, notifyError);

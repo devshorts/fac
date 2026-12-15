@@ -2,6 +2,8 @@ import type { Command } from 'commander';
 import { describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
+import { FactoryPaths } from '../paths/factory-paths.js';
+import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
 import type { CliContext } from './cli-context.js';
 import { HELP_GROUPS } from './command-spec.js';
 import { allCommandSpecs, buildProgram } from './program.js';
@@ -29,6 +31,16 @@ function helpOf(command: Command): string {
 
 function examplesBlock(help: string): string {
   return help.slice(help.indexOf('Examples:'));
+}
+
+/** Every command below `command`, depth first. */
+function descendants(command: Command): Command[] {
+  return command.commands.flatMap((child) => [child, ...descendants(child)]);
+}
+
+function pathOf(command: Command): string {
+  const parent = command.parent;
+  return parent === null || parent.parent === null ? command.name() : `${pathOf(parent)} ${command.name()}`;
 }
 
 describe('fac help', () => {
@@ -84,7 +96,7 @@ describe('fac help', () => {
     await expect(helpProgram.parseAsync(['help', 'bogus'], { from: 'user' })).rejects.toThrow(FactoryError);
   });
 
-  it.each(commands.map((command) => [command.name(), command] as const))(
+  it.each(descendants(program).map((command) => [pathOf(command), command] as const))(
     '%s has a description, described arguments and options, and examples that use every option',
     (_name, command) => {
       const help = helpOf(command);
@@ -108,7 +120,53 @@ describe('fac help', () => {
       expect(help).toContain(`${group}:`);
     }
     expect(help).toContain('How it works:');
-    expect(help).toContain('help [command]');
+    expect(help).toContain('help [command...]');
     expect(help).toContain('Examples:');
+  });
+});
+
+describe('fac with no command', () => {
+  it('starts eligible queued tasks before it opens the dashboard', async () => {
+    const calls: string[] = [];
+    const app = new FakeFactoryApp(new FactoryPaths('/repo'), [taskView('T-001', { status: 'ready' })]);
+    app.startQueued.mockImplementation(() => {
+      calls.push('startQueued');
+      return ['T-001'];
+    });
+    const context: CliContext = {
+      ...unusedContext,
+      openApp: () => Promise.resolve(app),
+      launchTui: (_opened, startedFromQueue) => {
+        calls.push(`launchTui ${startedFromQueue.join(',')}`);
+        return Promise.resolve();
+      },
+    };
+
+    await buildProgram(context).parseAsync([], { from: 'user' });
+
+    expect(calls).toEqual(['startQueued', 'launchTui T-001']);
+  });
+});
+
+describe('queue help', () => {
+  it('documents the queue subcommands and the new task and pause options', async () => {
+    let text = '';
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });
+
+    await helpProgram.parseAsync(['help', 'queue'], { from: 'user' });
+
+    for (const name of ['move', 'after', 'hold', 'release']) {
+      expect(text).toContain(name);
+    }
+  });
+
+  it('prints help for a subcommand', async () => {
+    let text = '';
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });
+
+    await helpProgram.parseAsync(['help', 'queue', 'move'], { from: 'user' });
+
+    expect(text).toContain('Usage: fac queue move [options] <id>');
+    expect(text).toContain('--before <id>');
   });
 });

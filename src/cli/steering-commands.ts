@@ -1,8 +1,9 @@
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
 import type { CliContext } from './cli-context.js';
-import type { ArgumentSpec, CommandSpec, ExampleSpec, Invocation } from './command-spec.js';
+import type { ArgumentSpec, CommandSpec, ExampleSpec, Invocation, OptionSpec } from './command-spec.js';
 import { answerCommand, artifactCommand } from './gate-commands.js';
+import { requestSource, SOURCE_OPTION } from './queue-commands.js';
 
 const ID_ARGUMENT: ArgumentSpec = { syntax: '<id>', description: 'Task id, e.g. T-001' };
 const TEXT_ARGUMENT: ArgumentSpec = { syntax: '<text...>', description: 'Message text; quotes are optional' };
@@ -11,6 +12,7 @@ interface SimpleSteer {
   name: string;
   description: string;
   arguments: readonly ArgumentSpec[];
+  options?: readonly OptionSpec[];
   examples: readonly [ExampleSpec, ...ExampleSpec[]];
   apply(app: FactoryAppApi, invocation: Invocation): string;
 }
@@ -52,9 +54,20 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
     name: 'pause',
     description: 'Pause after the current agent turn; the stage re-runs on resume',
     arguments: [ID_ARGUMENT],
-    examples: [{ run: 'fac pause T-001', explain: 'Let the current turn finish, then hold' }],
+    options: [{ flags: '--reason <text>', description: 'Why the task is paused, recorded in its note' }, SOURCE_OPTION],
+    examples: [
+      { run: 'fac pause T-001', explain: 'Let the current turn finish, then hold' },
+      {
+        run: 'fac pause T-001 --reason "waits for T-011" --source skill',
+        explain: 'Pause from a Claude session and say why; prefer fac queue after for ordering',
+      },
+    ],
     apply: (app, invocation) => {
-      app.pause(invocation.text(0));
+      const reason = invocation.optionText('reason');
+      app.pause(invocation.text(0), {
+        source: requestSource(invocation),
+        ...(reason === undefined ? {} : { reason }),
+      });
       return `Pausing ${invocation.text(0)} after the current turn.`;
     },
   },
@@ -70,11 +83,12 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
   },
   {
     name: 'resume',
-    description: 'Start a task created with --no-start, restart one whose driver died, or continue a paused, blocked or failed task from its current stage',
+    description:
+      'Start a queued task now (ignores order and maxParallel), restart one whose driver died, or continue a paused, blocked or failed task from its current stage',
     arguments: [ID_ARGUMENT],
     examples: [
       { run: 'fac resume T-001', explain: 'Pick up where the task left off' },
-      { run: 'fac resume T-002', explain: 'Start a task created with fac new --no-start' },
+      { run: 'fac resume T-002', explain: 'Start a queued or held task at once' },
     ],
     apply: (app, invocation) => {
       const id = invocation.text(0);
@@ -99,6 +113,7 @@ function simpleCommand(context: CliContext, steer: SimpleSteer): CommandSpec {
     description: steer.description,
     group: 'Steering',
     arguments: steer.arguments,
+    ...(steer.options === undefined ? {} : { options: steer.options }),
     examples: steer.examples,
     action: async (invocation) => {
       const app = await context.openApp();

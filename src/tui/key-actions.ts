@@ -90,8 +90,8 @@ async function newTaskInEditor(deps: KeyActionDeps): Promise<void> {
     deps.controls.notify('New task cancelled (empty).');
     return;
   }
-  const task = deps.app.newTask({ title: draft.title, brief: draft.brief, start: true });
-  deps.controls.notify(`Created ${task.id} on ${task.branch}.`);
+  const { task, started } = deps.app.newTask({ title: draft.title, brief: draft.brief, after: [] });
+  deps.controls.notify(`Created ${task.id} on ${task.branch}; ${started ? 'started' : 'queued until a slot is free'}.`);
 }
 
 async function openSession(deps: KeyActionDeps): Promise<void> {
@@ -155,7 +155,7 @@ function togglePause(deps: KeyActionDeps): void {
     deps.controls.notify(`Resumed ${task.id}.`);
     return;
   }
-  deps.app.pause(task.id);
+  deps.app.pause(task.id, { source: 'tui' });
   deps.controls.notify(`Pausing ${task.id} after the current turn.`);
 }
 

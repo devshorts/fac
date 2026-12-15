@@ -6,9 +6,11 @@ import { App } from './app.js';
 export interface TuiOptions {
   /** $VISUAL/$EDITOR value. */
   readonly editor: string;
+  /** Ids the queue started just before launch. */
+  readonly startedFromQueue: readonly string[];
 }
 
 export async function launchTui(app: FactoryAppApi, options: TuiOptions): Promise<void> {
-  const instance = render(<App app={app} editor={options.editor} />, { alternateScreen: true });
+  const instance = render(<App app={app} editor={options.editor} startedFromQueue={options.startedFromQueue} />, { alternateScreen: true });
   await instance.waitUntilExit();
 }

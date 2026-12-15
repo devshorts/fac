@@ -1,5 +1,5 @@
 import { TaskSizeSchema, type TaskSize } from '../config/schema.js';
-import type { TaskView } from '../engine/engine-contracts.js';
+import type { FactoryAppApi, NewTaskResult, TaskView } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
 import { gateLabel, sessionLabel, sizeDetailLabel, sizeLabel, statusLabel } from '../views/task-labels.js';
 import type { CliContext } from './cli-context.js';
@@ -33,7 +33,7 @@ function initCommand(context: CliContext): CommandSpec {
 function newCommand(context: CliContext): CommandSpec {
   return {
     name: 'new',
-    description: 'Create a task (branch + worktree) and start driving it through the workflow',
+    description: 'Create a task (branch + worktree) and queue it; it starts when a slot is free',
     group: 'Everyday',
     arguments: [{ syntax: '<title...>', description: 'Task title; quotes are optional' }],
     options: [
@@ -43,33 +43,37 @@ function newCommand(context: CliContext): CommandSpec {
         flags: '--size <size>',
         description: 'small, medium or large; decides which stages run and overrides the size intake picks',
       },
-      { flags: '--no-start', description: 'Create the task without starting a driver; start it later with fac resume' },
+      { flags: '--after <id>', description: 'Start only after this task is done; repeat for more', repeatable: true },
+      { flags: '--hold', description: 'Same as --no-start' },
+      { flags: '--no-start', description: 'Queue the task held; start it with fac queue release or fac resume' },
     ],
     examples: [
-      { run: 'fac new Add dark mode toggle', explain: 'Create a task with only a title and start it' },
+      { run: 'fac new Add dark mode toggle', explain: 'Create a task with only a title; it starts when a slot is free' },
       {
         run: 'fac new "Fix login timeout" --brief "Sessions expire after 5 min; should be 30"',
         explain: 'Give the intake persona more to work with',
       },
       { run: 'fac new Rework billing --brief-file notes/billing.md', explain: 'Use a written brief' },
       { run: 'fac new Fix typo in README --size small', explain: 'Skip planning and design for a tiny change' },
-      { run: 'fac new Spike: search index --no-start', explain: 'Create the branch and worktree without running any stage' },
+      { run: 'fac new Add export --after T-008 --after T-009', explain: 'Start only once T-008 and T-009 are done' },
+      { run: 'fac new Spike --hold', explain: 'Queue the task held until you release it' },
+      { run: 'fac new Spike: search index --no-start', explain: 'Same as --hold' },
     ],
     action: async (invocation) => {
       const size = readSize(invocation);
       const app = await context.openApp();
-      const task = app.newTask({
+      const held = invocation.flag('hold') || !invocation.flag('start');
+      const result = app.newTask({
         title: invocation.text(0),
         brief: readBrief(context, invocation),
-        start: invocation.flag('start'),
+        after: invocation.optionList('after'),
         size,
+        ...(held ? { hold: { source: 'cli' as const } } : {}),
       });
+      const { task } = result;
       const sized = size === undefined ? '' : `, size ${size}`;
       context.io.out(`Created ${task.id} on ${task.branch} at stage ${task.stage}${sized}.`);
-      const next = invocation.flag('start')
-        ? `Driver started; watch with \`fac\` or \`fac logs ${task.id} -f\`.`
-        : `Not started; run \`fac resume ${task.id}\` to start it in the background, or \`fac drive ${task.id}\` in the foreground.`;
-      context.io.out(next);
+      context.io.out(newTaskNext(app, result));
     },
   };
 }
@@ -80,6 +84,19 @@ function readSize(invocation: Invocation): TaskSize | undefined {
   const parsed = TaskSizeSchema.safeParse(raw);
   if (!parsed.success) throw new FactoryError(`--size must be small, medium or large, not "${raw}"`);
   return parsed.data;
+}
+
+function newTaskNext(app: FactoryAppApi, result: NewTaskResult): string {
+  const id = result.task.id;
+  if (result.started) return `Driver started; watch with \`fac\` or \`fac logs ${id} -f\`.`;
+
+  const entry = app.queue().find((candidate) => candidate.view.task.id === id);
+  const position = `Queued at position ${entry?.position ?? '?'}`;
+  if (entry?.hold !== undefined) {
+    return `${position}, held; run \`fac queue release ${id}\` or \`fac resume ${id}\` to start it.`;
+  }
+  if (entry !== undefined && entry.waitsFor.length > 0) return `${position}; waits for ${entry.waitsFor.join(', ')}.`;
+  return `${position}; it starts when a slot is free.`;
 }
 
 function readBrief(context: CliContext, invocation: Invocation): string {

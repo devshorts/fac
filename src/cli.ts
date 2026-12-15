@@ -54,7 +54,8 @@ function createContext(cwd: string): CliContext {
       const repoRoot = new CliGitService().mainRepoRoot(cwd);
       return { repoRoot, ...initFactory(new FactoryPaths(repoRoot), { force }) };
     },
-    launchTui: (opened) => launchTui(opened, { editor: process.env.VISUAL ?? process.env.EDITOR ?? 'vi' }),
+    launchTui: (opened, startedFromQueue) =>
+      launchTui(opened, { editor: process.env.VISUAL ?? process.env.EDITOR ?? 'vi', startedFromQueue }),
     runInteractive,
     readFile,
     writeFile: (file, content) => writeFileUnder(cwd, file, content),

@@ -1,0 +1,148 @@
+import { afterEach, describe, expect, it } from 'vitest';
+
+import type { TaskState } from '../tasks/task-state.js';
+import type { DriverLock } from '../tasks/task-store.js';
+import { DriverHarness } from '../testing/driver-harness.js';
+import { FactoryError } from './errors.js';
+import { TaskQueueService } from './task-queue-service.js';
+
+const harnesses: DriverHarness[] = [];
+
+afterEach(() => {
+  harnesses.splice(0).forEach((created) => created.dispose());
+});
+
+/** A DriverHarness with a TaskQueueService over its real store. */
+class QueueFixture {
+  readonly h = DriverHarness.create({
+    workflow: { stages: [{ name: 'build', description: 'Build', persona: 'builder', gate: 'human' }] },
+    personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
+  });
+  readonly service: TaskQueueService;
+
+  constructor(maxParallel = 3) {
+    harnesses.push(this.h);
+    this.service = new TaskQueueService({
+      store: this.h.store,
+      maxParallel,
+      driverStarter: this.h.starter,
+      viewOf: (task) => this.h.app.getTask(task.id),
+    });
+  }
+
+  /** Tasks whose state.yaml has no queueRank or hold, as ones written before the queue existed. */
+  legacyTasks(...titles: string[]): TaskState[] {
+    return titles
+      .map((title) => this.h.newTask(title))
+      .map(({ queueRank: _rank, hold: _hold, ...legacy }) => {
+        this.h.store.save(legacy);
+        return legacy;
+      });
+  }
+
+  lock(taskId: string): DriverLock {
+    const lock = this.h.store.acquireLock(taskId);
+    if (lock === undefined) throw new Error(`could not lock ${taskId}`);
+    return lock;
+  }
+
+  order(): string[] {
+    return this.service.queue().map((entry) => entry.view.task.id);
+  }
+}
+
+describe('TaskQueueService', () => {
+  it('reserveBottomRank persists ranks for legacy tasks and ranks the new task last', () => {
+    const q = new QueueFixture();
+    const [first, second] = q.legacyTasks('First', 'Second');
+    if (first === undefined || second === undefined) throw new Error('expected two tasks');
+
+    const rank = q.service.reserveBottomRank();
+
+    const firstRank = q.h.task(first.id).queueRank ?? '';
+    const secondRank = q.h.task(second.id).queueRank ?? '';
+    expect(firstRank).not.toBe('');
+    expect(firstRank < secondRank).toBe(true);
+    expect(secondRank < rank).toBe(true);
+  });
+
+  it('move persists the moved rank and every repair', () => {
+    const q = new QueueFixture();
+    q.legacyTasks('First', 'Second', 'Third');
+
+    q.service.move('T-003', { kind: 'top' });
+
+    expect(q.order()).toEqual(['T-003', 'T-001', 'T-002']);
+    expect(q.h.store.list().every((task) => task.queueRank !== undefined)).toBe(true);
+  });
+
+  it('skips a repair target whose lock is taken', () => {
+    const q = new QueueFixture();
+    q.legacyTasks('First', 'Second', 'Third');
+    const lock = q.lock('T-001');
+
+    q.service.move('T-003', { kind: 'top' });
+    lock.release();
+
+    expect(q.h.task('T-001').queueRank).toBeUndefined();
+    expect(q.h.task('T-002').queueRank).toBeDefined();
+    expect(q.h.task('T-003').queueRank).toBeDefined();
+  });
+
+  it('rejects a move of a task whose lock is taken', () => {
+    const q = new QueueFixture();
+    q.h.newTask('First');
+    const second = q.h.newTask('Second');
+    const lock = q.lock(second.id);
+
+    expect(() => q.service.move(second.id, { kind: 'top' })).toThrow(FactoryError);
+    expect(() => q.service.move(second.id, { kind: 'top' })).toThrow(`${second.id} has started; only queued tasks can change.`);
+    lock.release();
+  });
+
+  it('rejects an unknown task', () => {
+    const q = new QueueFixture();
+
+    expect(() => q.service.move('T-009', { kind: 'top' })).toThrow('T-009 does not exist.');
+    expect(() => q.service.setHold('T-009', undefined)).toThrow('T-009 does not exist.');
+  });
+
+  it('adds a dependency once and reports what the task waits for', () => {
+    const q = new QueueFixture();
+    const first = q.h.newTask('First');
+    const second = q.h.newTask('Second');
+
+    q.service.addDependency(second.id, first.id);
+    q.service.addDependency(second.id, first.id);
+
+    expect(q.h.task(second.id).dependsOn).toEqual([first.id]);
+    expect(q.service.queue().map((entry) => entry.waitsFor)).toEqual([[], [first.id]]);
+  });
+
+  it('sets and releases a hold with its source and reason', () => {
+    const q = new QueueFixture();
+    const task = q.h.newTask('First');
+
+    q.service.setHold(task.id, { source: 'skill', reason: 'waits for design' });
+    expect(q.service.queue()[0]?.hold).toEqual({ source: 'skill', reason: 'waits for design' });
+
+    q.service.setHold(task.id, undefined);
+    expect(q.h.task(task.id)).not.toHaveProperty('hold');
+  });
+
+  it('startEligible starts released tasks in queue order up to maxParallel minus live drivers', () => {
+    const q = new QueueFixture(2);
+    const running = q.h.newTask('Running');
+    const first = q.h.newTask('First');
+    const second = q.h.newTask('Second');
+    q.service.setHold(first.id, undefined);
+    q.service.setHold(second.id, undefined);
+    const lock = q.lock(running.id);
+
+    const started = q.service.startEligible();
+    lock.release();
+
+    expect(started).toEqual([first.id]);
+    expect(q.h.starter.started).toEqual([first.id]);
+  });
+});

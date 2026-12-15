@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { WorkflowSchema } from '../config/schema.js';
-import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { agentRun, commandRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import {
+  compactStatusLine,
   gateKeyFile,
   queueMarkers,
   sessionResumeCommandLine,
@@ -10,6 +11,7 @@ import {
   sizeDetailLabel,
   sizeLabel,
   stagePersona,
+  stageStartedAt,
   waitingLabel,
 } from './task-labels.js';
 
@@ -105,5 +107,45 @@ describe('queueMarkers', () => {
     },
   ])('describes $name', ({ entry, expected }) => {
     expect(queueMarkers(entry)).toEqual(expected);
+  });
+});
+
+describe('stageStartedAt', () => {
+  const plan = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });
+  const structure1 = agentRun('r2', { stage: 'structure', persona: 'critic', startedAt: '2026-01-01T10:05:00.000Z' });
+  const structure2 = agentRun('r3', { stage: 'structure', persona: 'critic', startedAt: '2026-01-01T10:20:00.000Z' });
+
+  it('is the start of the earliest run in the trailing streak of the current stage', () => {
+    expect(stageStartedAt({ stage: 'structure', runs: [plan, structure1, structure2] })).toBe('2026-01-01T10:05:00.000Z');
+  });
+
+  it('ignores an earlier streak of the same stage', () => {
+    const replan = agentRun('r4', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:30:00.000Z' });
+
+    expect(stageStartedAt({ stage: 'plan', runs: [plan, structure1, replan] })).toBe('2026-01-01T10:30:00.000Z');
+  });
+
+  it('is undefined before the stage has a run', () => {
+    expect(stageStartedAt({ stage: 'build', runs: [plan] })).toBeUndefined();
+  });
+});
+
+describe('compactStatusLine', () => {
+  const runs = [
+    agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' }),
+    agentRun('r2', { stage: 'structure', persona: 'critic', startedAt: '2026-01-01T10:05:00.000Z' }),
+    agentRun('r3', { stage: 'structure', persona: 'critic', startedAt: '2026-01-01T10:20:00.000Z' }),
+  ];
+
+  it('shows the stage, size, status and time in stage from the given clock', () => {
+    const view = taskView('T-001', { status: 'running', stage: 'structure', runs, size: { value: 'medium', source: 'given' } });
+
+    expect(compactStatusLine(view, new Date('2026-01-01T10:32:00.000Z'))).toBe('structure  medium  running  27m00s in stage');
+  });
+
+  it('shows a dash for the size and the time before the stage runs', () => {
+    const view = taskView('T-001', { status: 'ready', stage: 'pr', runs: [commandRun('r1', { stage: 'build', startedAt: '2026-01-01T10:00:00.000Z' })] });
+
+    expect(compactStatusLine(view, new Date('2026-01-01T10:32:00.000Z'))).toBe('pr  -  ready  - in stage');
   });
 });

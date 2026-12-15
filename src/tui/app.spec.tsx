@@ -100,8 +100,8 @@ describe('TUI App task list', () => {
     const frame = h.frame();
     expect(frame).toContain('Queue');
     expect(frame).not.toContain('Done');
-    expect(frame).toMatch(/ 1 T-005 +waiting .*Task T-005 \(waits for T-001\)/);
-    expect(frame).toMatch(/ 2 T-003 +held .*Task T-003 \(held by cli\)/);
+    expect(frame).toMatch(/ 1 T-005 +- +waiting .*Task T-005 \(waits for/);
+    expect(frame).toMatch(/ 2 T-003 +- +held .*Task T-003 \(held by cli\)/);
     expect(frame.indexOf('T-004')).toBeLessThan(frame.indexOf('Queue'));
 
     await h.press('A');

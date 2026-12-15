@@ -65,6 +65,15 @@ describe('resolveKeyAction', () => {
     expect(resolveKeyAction('l', keyOf(), 'list')).toBeUndefined();
   });
 
+  it('opens the graph with g from the list only, and scrolls or closes it inside', () => {
+    expect(resolveKeyAction('g', keyOf(), 'list')).toBe('graph');
+    expect(resolveKeyAction('g', keyOf(), 'view')).toBeUndefined();
+    expect(resolveKeyAction('j', keyOf(), 'graph')).toBe('graph-scroll-down');
+    expect(resolveKeyAction('', keyOf({ upArrow: true }), 'graph')).toBe('graph-scroll-up');
+    expect(resolveKeyAction('', keyOf({ escape: true }), 'graph')).toBe('graph-close');
+    expect(resolveKeyAction('q', keyOf(), 'graph')).toBeUndefined();
+  });
+
   it('binds every action in exactly one row', () => {
     const actions: KeyAction[] = KEY_BINDINGS.map((binding) => binding.action);
 
@@ -78,7 +87,7 @@ describe('resolveKeyAction', () => {
 
 describe('footerText', () => {
   it('lists the short footer of each scope', () => {
-    expect(footerText('list')).toBe('up/down move  enter open  a approve  t talk  ? help');
+    expect(footerText('list')).toBe('up/down move  enter open  a approve  t talk  g graph  ? help');
     expect(footerText('view')).toBe('up/down scroll  left/right tab  esc back  a approve  t talk  ? help');
     expect(footerText('confirm')).toBe('y approve  n/esc cancel');
   });

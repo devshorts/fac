@@ -2,10 +2,13 @@ import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
+import { graphTextLines } from '../graph/graph-text.js';
+import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import { gateKeyFile, waitingLabel } from '../views/task-labels.js';
 import { orderTasks } from '../views/task-order.js';
 import { pbcopyClipboard, type Clipboard } from './clipboard.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
+import { GraphOverlay, graphViewportLines } from './graph-overlay.js';
 import { HelpOverlay, KeyFooter } from './help-overlay.js';
 import { keyActionHandlers, submitLine, type LinePurpose, type PendingApproval, type TuiControls } from './key-actions.js';
 import { resolveKeyAction, type KeyAction, type KeyScope } from './key-bindings.js';
@@ -53,6 +56,7 @@ type Screen = { kind: 'list' } | { kind: 'view'; taskId: string };
 type Mode =
   | { kind: 'browse' }
   | { kind: 'help' }
+  | { kind: 'graph'; scroll: number }
   | { kind: 'line'; purpose: LinePurpose; taskId: string }
   | { kind: 'confirm'; pending: PendingApproval; returnTo: Screen };
 
@@ -98,6 +102,9 @@ function scopeOf(mode: Mode, inView: boolean): KeyScope {
   if (mode.kind === 'confirm') {
     return 'confirm';
   }
+  if (mode.kind === 'graph') {
+    return 'graph';
+  }
   return inView ? 'view' : 'list';
 }
 
@@ -122,7 +129,7 @@ export function App({
   handoff,
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
-  const { columns } = useWindowSize();
+  const { columns, rows } = useWindowSize();
   const [status, setStatus] = useState<StatusLine>({ text: 'Press ? for keys.', error: false });
   const notify = useCallback((text: string) => setStatus({ text, error: false }), []);
   const notifyError = useCallback((text: string) => setStatus({ text, error: true }), []);
@@ -136,6 +143,12 @@ export function App({
   const chats = useMemo(() => new RunChatCache(app), [app]);
 
   const visible = useMemo(() => orderTasks(views, showAll), [views, showAll]);
+  const graphLines = useMemo(
+    () => graphTextLines(buildWorkflowGraph({ workflow: app.config.workflow, personas: app.config.personas })),
+    [app],
+  );
+  // The task list stays above the overlay: one row per task (or the empty notice), its title and its border.
+  const graphHeight = graphViewportLines({ rows, listRows: Math.max(visible.length, 1) + 3 });
   const selected = visible.find((view) => view.task.id === selectedId) ?? visible[0];
   const viewed = screen.kind === 'view' ? views.find((view) => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
@@ -198,6 +211,14 @@ export function App({
     },
     toggleAll: () => setShowAll((value) => !value),
     showHelp: () => setMode({ kind: 'help' }),
+    showGraph: () => setMode({ kind: 'graph', scroll: 0 }),
+    scrollGraph: (delta) =>
+      setMode((current) =>
+        current.kind === 'graph'
+          ? { kind: 'graph', scroll: clampScroll(current.scroll + delta, graphLines.length, graphHeight) }
+          : current,
+      ),
+    closeGraph: () => setMode({ kind: 'browse' }),
     quit: () => exit(),
     advanceFile: () => setFileCursor((value) => value + 1),
   };
@@ -267,6 +288,10 @@ export function App({
   const body = (): ReactNode => {
     if (mode.kind === 'help') {
       return <HelpOverlay />;
+    }
+    if (mode.kind === 'graph') {
+      const scroll = clampScroll(mode.scroll, graphLines.length, graphHeight);
+      return <GraphOverlay lines={graphLines} scroll={scroll} height={graphHeight} />;
     }
     if (viewed !== undefined && viewData !== undefined) {
       const scroll = clampScroll(shown.scroll, tabLines.length, VIEW_VIEWPORT_LINES);

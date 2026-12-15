@@ -21,6 +21,7 @@ const SECTIONS: readonly HelpSection[] = [
     matches: (binding) => binding.scopes.includes('list') && binding.scopes.includes('view'),
   },
   { heading: 'In the approve prompt', matches: only('confirm') },
+  { heading: 'In the graph', matches: only('graph') },
 ];
 
 function BindingRow({ binding }: { readonly binding: KeyBinding }) {

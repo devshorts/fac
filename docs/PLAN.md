@@ -133,6 +133,8 @@ Every command and option has a description and an example in its help.
 `fac questions <id> [--json]` (the gate.json questions of the gate the task waits on), `fac say <id> <text...>`,
 `fac pause <id>`, `fac stop <id>`, `fac resume <id>`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,
 `fac open <id>` (interactive resume in the worktree), `fac workflow` (stages with gate + description),
+`fac graph [--size <size>] [--svg [file]] [--task <id>] [--json]` (the workflow as a text tree with one branch per
+size, an SVG, or JSON; `--task` overlays one task's runs),
 `fac personas` (name, runner, model, description), `fac stats [id] [--json]` (per-stage wall time, tokens, cost,
 runs and loops; with no id, every task plus the median time to merge and each stage's share of wall time),
 `fac drive <id>` (internal, still documented),

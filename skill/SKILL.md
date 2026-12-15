@@ -29,7 +29,8 @@ This prints an array of TaskView objects. The fields that matter:
 Lead with the tasks where `needsYou` is true. Summarize each in one line: id, title, stage,
 status and the note.
 
-`fac workflow` lists the stages; `fac personas` lists who runs them.
+`fac workflow` lists the stages; `fac personas` lists who runs them. `fac graph` shows which stages each
+task size runs and where stages loop back; `fac graph --task <id>` shows the path one task took.
 
 ## Start a task
 

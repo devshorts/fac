@@ -88,7 +88,7 @@ describe('TUI App task list', () => {
   it('shows the short list footer', async () => {
     const h = await started([taskView('T-001', { status: 'running' })]);
 
-    expect(h.frame()).toContain('up/down move  enter open  a approve  t talk  ? help');
+    expect(h.frame()).toContain('up/down move  enter open  a approve  t talk  g graph  ? help');
     expect(h.frame()).not.toContain('A all');
   });
 

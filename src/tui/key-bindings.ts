@@ -21,13 +21,20 @@ export type KeyAction =
   | 'stop'
   | 'clean'
   | 'all'
+  | 'graph'
+  | 'graph-scroll-up'
+  | 'graph-scroll-down'
+  | 'graph-close'
   | 'help'
   | 'quit'
   | 'confirm-yes'
   | 'confirm-no';
 
-/** list: the task list. view: the full-screen task view. confirm: the "Approve <stage> for <id>? y/n" prompt. */
-export type KeyScope = 'list' | 'view' | 'confirm';
+/**
+ * list: the task list. view: the full-screen task view. confirm: the "Approve <stage> for <id>? y/n" prompt.
+ * graph: the workflow graph overlay opened with g.
+ */
+export type KeyScope = 'list' | 'view' | 'confirm' | 'graph';
 
 export interface FooterEntry {
   /** Key text in the footer; may differ from the overlay's `key` (for example 'up/down'). */
@@ -56,6 +63,7 @@ const LIST: readonly KeyScope[] = ['list'];
 const VIEW: readonly KeyScope[] = ['view'];
 const BOTH: readonly KeyScope[] = ['list', 'view'];
 const CONFIRM: readonly KeyScope[] = ['confirm'];
+const GRAPH: readonly KeyScope[] = ['graph'];
 
 /** The single source of truth for keys: the footer, the ? overlay and the dispatcher all read this table. */
 export const KEY_BINDINGS: readonly KeyBinding[] = [
@@ -194,6 +202,29 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
     matches: char('x'),
   },
   { action: 'all', scopes: LIST, key: 'A', description: 'Show or hide done tasks', matches: char('A') },
+  {
+    action: 'graph',
+    scopes: LIST,
+    key: 'g',
+    description: 'Show the workflow graph (esc closes it)',
+    footer: { key: 'g', label: 'graph' },
+    matches: char('g'),
+  },
+  {
+    action: 'graph-scroll-up',
+    scopes: GRAPH,
+    key: 'up/k',
+    description: 'Scroll the graph up',
+    matches: (input, key) => key.upArrow || char('k')(input, key),
+  },
+  {
+    action: 'graph-scroll-down',
+    scopes: GRAPH,
+    key: 'down/j',
+    description: 'Scroll the graph down',
+    matches: (input, key) => key.downArrow || char('j')(input, key),
+  },
+  { action: 'graph-close', scopes: GRAPH, key: 'esc', description: 'Close the graph', matches: (_input, key) => key.escape },
   {
     action: 'help',
     scopes: BOTH,

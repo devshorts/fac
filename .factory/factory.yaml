@@ -35,7 +35,8 @@ baseBranch: main
 branchPrefix: factory/
 maxParallel: 5
 
-# Runs once in each new worktree before the first stage.
+# Runs in each new worktree before the first stage, and again when fac moves the task to a newer base.
+# Must be safe to repeat.
 setup: pnpm install --frozen-lockfile
 
 # claude --permission-mode for personas with `permissions: full` (auto | bypassPermissions).

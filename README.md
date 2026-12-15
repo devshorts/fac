@@ -49,8 +49,9 @@ terminal they record `cli`, and the dashboard records `tui`.
 
 Each task gets a branch and a git worktree under `.factory/worktrees/<id>`, so tasks run in
 parallel without touching your checkout. A background driver runs the workflow stages in
-order. A stage is an agent persona (claude or agy), a shell command, or cleanup. After a stage
-passes, its gate decides whether to continue or wait for you. Failed reviews and checks loop
+order. Before each stage, a task whose branch has no commits and whose worktree is clean moves to the
+newest base branch on origin, so a task that waited starts from current code. A stage is an agent
+persona (claude or agy), a shell command, or cleanup. After a stage passes, its gate decides whether to continue or wait for you. Failed reviews and checks loop
 back to an earlier stage a bounded number of times before the task blocks. Each task has a size,
 small, medium or large, that intake picks (or `fac new --size` sets); small tasks skip planning,
 design and the structure review, and medium tasks skip the plan critique and design. The
@@ -70,8 +71,9 @@ a driver; the driver alone changes task state.
 - `.factory/factory.yaml`: the workflow. Stages, gates (`auto`, `human`, `if-needed`) and gate
   notes (`gateNote`), loops (`onFail`, `maxLoops`), stage sizes (`sizes` lists the task sizes a stage
   runs for, and `skipUnless` skips a stage when an earlier stage reported `<SIGNAL>: NO`), the base
-  branch, a `setup` command for new worktrees, and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the deploy stage can pass, or remove
-  the stage. Set `vars.check` to your check command, such as `pnpm check && pnpm build`, and a
+  branch, a `setup` command for new worktrees (it runs again when a task moves to a newer base, so it
+  must be safe to repeat), and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the
+  deploy stage can pass, or remove the stage. Set `vars.check` to your check command, such as `pnpm check && pnpm build`, and a
   claude reviewer runs it and fails the review when it fails. The file's header comment documents
   every field.
 - `.factory/personas/<name>.yaml`: who runs each persona stage. Runner, model, permissions
@@ -232,6 +234,9 @@ fac pause T-001 --reason "waits for T-011" # the note records who paused and why
   Worktrees work too; fac finds the main checkout.
 - **A task shows `running (stale)`**: its driver died. `fac resume <id>` starts a new driver,
   which re-runs the current stage; `.factory/tasks/<id>/driver.log` shows the crash.
+- **A task stays on an old base**: `.factory/tasks/<id>/driver.log` says why when the fetch failed or
+  origin does not contain the task's base commit. A task with commits or uncommitted changes is never
+  moved, and neither is one whose `setup` leaves changed or untracked files.
 - **A task blocks after its on-fail loops run out** (for example a pr rebase conflict that build must
   fix): `fac resume <id> --from build` sends it back to build with the loop counters reset and the last
   failure in build's first prompt.

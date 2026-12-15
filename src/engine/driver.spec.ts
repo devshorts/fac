@@ -155,6 +155,9 @@ describe('TaskDriver failures', () => {
     expect(h.runner.remaining).toBe(0);
   });
 
+  /** Each conflict loop runs a real fetch and rebase, so six of them outlast the default timeout on a busy machine. */
+  const CONFLICT_LOOPS_TIMEOUT_MS = 120_000;
+
   /** build then the shipped pr stage, with a task commit that conflicts with a later commit on origin main. */
   function rebaseConflictHarness(limits: { conflictLoops?: number } = {}): { h: DriverHarness; taskId: string } {
     const { name, description, run, onFail, maxLoops } = ShippedConfig.commandStage(ShippedConfig.load(), 'pr');
@@ -170,7 +173,7 @@ describe('TaskDriver failures', () => {
     return { h, taskId: task.id };
   }
 
-  it('loops a pr rebase conflict back to build past maxLoops and blocks after conflictLoops', async () => {
+  it('loops a pr rebase conflict back to build past maxLoops and blocks after conflictLoops', { timeout: CONFLICT_LOOPS_TIMEOUT_MS }, async () => {
     const { h, taskId } = rebaseConflictHarness();
     h.runner.enqueue(...Array.from({ length: 6 }, () => buildRun));
 

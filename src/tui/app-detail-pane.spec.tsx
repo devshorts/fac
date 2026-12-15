@@ -126,12 +126,12 @@ describe('dashboard detail pane of a task that has not started', () => {
 
   it('shows the first paragraph of a brief with no Problem section for a paused task with nothing built', async () => {
     const h = await started([taskView('T-001', { status: 'paused', stage: 'plan', note: 'paused by user' })], (harness) => {
-      harness.app.changes = { committed: [], uncommitted: [] };
+      harness.app.worktreeChanges.mockResolvedValue({ committed: [], uncommitted: [] });
       harness.writeTaskFile('T-001', 'brief.md', '# Export\n\nOpening words.\n\nMore detail.');
     });
 
+    await h.waitFor((frame) => frame.includes('Opening words.'));
     expect(h.frame()).toContain('paused by user');
-    expect(h.frame()).toContain('Opening words.');
     expect(h.frame()).not.toContain('More detail.');
   });
 

@@ -155,7 +155,7 @@ describe('TaskDriver failures', () => {
     expect(h.runner.remaining).toBe(0);
   });
 
-  it('sends a pr rebase conflict back to build with the conflicting files', async () => {
+  it('loops a pr rebase conflict back to build past maxLoops and blocks after conflictLoops', async () => {
     const { name, description, run, onFail, maxLoops } = ShippedConfig.commandStage(ShippedConfig.load(), 'pr');
     const h = harness({ stages: [buildStage, { name, description, run, onFail, maxLoops }] });
     h.repo.writeFile('shared.txt', 'line one\n');
@@ -166,13 +166,19 @@ describe('TaskDriver failures', () => {
     fs.writeFileSync(path.join(worktree, 'shared.txt'), 'task change\n');
     execFileSync('git', ['commit', '-q', '-am', 'task change'], { cwd: worktree });
     h.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });
-    h.runner.enqueue(buildRun, buildRun);
+    h.runner.enqueue(...Array.from({ length: 6 }, () => buildRun));
 
     const blocked = await h.drive(task.id);
 
-    expect(blocked).toMatchObject({ status: 'blocked', stage: 'pr', loops: { pr: 2 } });
-    expect(h.runner.runs[1]?.request.firstMessage).toContain('rebase conflict:');
-    expect(h.runner.runs[1]?.request.firstMessage).toContain('shared.txt');
+    expect(blocked).toMatchObject({ status: 'blocked', stage: 'pr', conflictLoops: { pr: 6 } });
+    expect(blocked.loops.pr).toBeUndefined();
+    expect(blocked.note).toContain('rebase conflict persisted after 6 attempts');
+    expect(blocked.note).toContain('shared.txt');
+    expect(h.runner.remaining).toBe(0);
+    const feedback = h.runner.runs[1]?.request.firstMessage;
+    expect(feedback).toContain('rebase conflict:');
+    expect(feedback).toContain('shared.txt');
+    expect(feedback).toContain('other task');
   });
 
   it('fails a persona stage that did not write its file', async () => {

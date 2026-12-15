@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { StageScriptRepo } from '../testing/stage-script-repo.js';
 
 const BRANCH = 'factory/T-001-a';
+const BASE_COMMITS_MARKER = 'commits on origin/main since the merge base:';
 const CONFLICT_HEADER = `rebase conflict: ${BRANCH} does not rebase cleanly onto origin/main`;
 
 let stage: StageScriptRepo;
@@ -36,8 +37,14 @@ function descendsFromOriginMain(): boolean {
   }
 }
 
-function conflictReport(tail: string[]): { header: string | undefined; files: string[] } {
-  return { header: tail.at(-3), files: tail.slice(-2).sort() };
+function conflictReport(tail: string[]): { header: string | undefined; files: string[]; commits: string[] } {
+  const headerIndex = tail.findIndex((line) => line.startsWith('rebase conflict:'));
+  const markerIndex = tail.findIndex((line) => line === BASE_COMMITS_MARKER);
+  return {
+    header: tail[headerIndex],
+    files: tail.slice(headerIndex + 1, markerIndex).sort(),
+    commits: tail.slice(markerIndex + 1),
+  };
 }
 
 describe('shipped pr stage', () => {
@@ -51,6 +58,7 @@ describe('shipped pr stage', () => {
     expect(conflictReport(result.tail)).toEqual({
       header: expect.stringMatching(new RegExp(`^${CONFLICT_HEADER}`)),
       files: ['notes.md', 'shared.txt'],
+      commits: [expect.stringMatching(/^[0-9a-f]{7,} other task$/)],
     });
     expect(stage.isRebaseInProgress()).toBe(false);
     expect(stage.repo.git('status')).not.toContain('rebase in progress');
@@ -99,6 +107,7 @@ describe('shipped merge stage', () => {
     expect(conflictReport(result.tail)).toEqual({
       header: expect.stringMatching(new RegExp(`^${CONFLICT_HEADER}`)),
       files: ['notes.md', 'shared.txt'],
+      commits: [expect.stringMatching(/^[0-9a-f]{7,} other task$/)],
     });
     expect(stage.gh.calls().some((call) => call.startsWith('pr merge'))).toBe(false);
     expect(stage.head()).toBe(before);

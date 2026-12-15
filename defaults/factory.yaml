@@ -12,7 +12,10 @@
 #   if-needed  wait only when the persona ends with `NEEDS_HUMAN: YES`
 #
 # onFail names an earlier stage to jump back to when this stage fails; maxLoops caps how
-# many times that may happen before the task is blocked.
+# many times that may happen before the task is blocked. A command that prints a line
+# starting with `rebase conflict:` and fails is a rebase conflict: it also jumps back to
+# onFail, with the conflicting files and the base-branch commits as feedback, but counts
+# against conflictLoops (default 5, per stage visit) instead of maxLoops.
 #
 # Each task has a size: small, medium or large. `fac new --size` sets it; otherwise intake picks
 # it with a `SIZE: SMALL|MEDIUM|LARGE` line. `sizes` lists the sizes a stage runs for (absent = all);
@@ -121,6 +124,8 @@ stages:
         fi
         echo "rebase conflict: $FAC_BRANCH does not rebase cleanly onto origin/$FAC_BASE_BRANCH; conflicting files:" >&2
         printf '%s\n' "$conflicts" >&2
+        echo "commits on origin/$FAC_BASE_BRANCH since the merge base:" >&2
+        git log --oneline -n 20 "HEAD..origin/$FAC_BASE_BRANCH" >&2
         exit 1
       fi
       git push --force-with-lease --set-upstream origin "$FAC_BRANCH"
@@ -164,6 +169,8 @@ stages:
         fi
         echo "rebase conflict: $FAC_BRANCH does not rebase cleanly onto origin/$FAC_BASE_BRANCH; conflicting files:" >&2
         printf '%s\n' "$conflicts" >&2
+        echo "commits on origin/$FAC_BASE_BRANCH since the merge base:" >&2
+        git log --oneline -n 20 "HEAD..origin/$FAC_BASE_BRANCH" >&2
         exit 1
       fi
       gh pr merge "$FAC_BRANCH" --squash

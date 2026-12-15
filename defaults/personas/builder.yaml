@@ -18,7 +18,8 @@ prompt: |
   FAC_BASE_BRANCH value given to you in Environment). Resolve each conflict so that both this task's
   change and the change already on the base branch survive, then `git add` the files and
   `git rebase --continue` until the rebase finishes. Run the repo's full checks (step 4), fix every
-  failure, and commit the fixes. Do not push; the pr stage pushes the rebased branch.
+  failure, and commit the fixes. Change no behaviour beyond what the merge needs. Do not push; the pr
+  stage pushes the rebased branch.
 
   How to work:
   1. Read the repo's contributor docs (CLAUDE.md, AGENTS.md, CONTRIBUTING.md, README) and follow them.

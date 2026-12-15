@@ -151,7 +151,7 @@ Every command and option has a description and an example in its help.
 `fac questions <id> [--json]` (the gate.json questions of the gate the task waits on; gate.json may carry
 `artifact: { boards, published? }`, and the text output says when boards are not published yet; an option may carry
 `preview`, an https URL or a text block, which prints under it),
-`fac decisions [id] [--json]` (answers, replies, approvals, pauses, stops and resumes with who sent each, read from
+`fac decisions [id] [--json]` (answers, replies, approvals, pauses, stops, cancels and resumes with who sent each, read from
 the inbox; one task oldest first, or every task newest first),
 `fac artifact <id> --url <url>` (records the published design canvas in the task's artifact.json and marks the
 current gate's boards published), `fac say <id> <text...>`,

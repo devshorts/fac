@@ -37,7 +37,7 @@ When a task waits on you, press enter in the dashboard to open it and read its f
 (approve, confirmed with `y`) or `r` (reply), or run `fac approve <id>` / `fac reply <id> "..."`.
 
 `fac decisions <id>` lists what was decided for a task: answers with the options picked, replies,
-approvals, pauses, stops and resumes, each with who sent it. Without an id it lists every task's decisions,
+approvals, pauses, stops, cancels and resumes, each with who sent it. Without an id it lists every task's decisions,
 newest first. A Claude session passes `--source skill` to `fac approve`, `fac reply` and `fac answer`; from your
 terminal they record `cli`, and the dashboard records `tui`.
 

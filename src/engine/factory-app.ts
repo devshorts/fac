@@ -347,6 +347,8 @@ export class FactoryApp implements FactoryAppApi {
   deleteTask(taskId: string): void {
     this.requireStatus(taskId, DELETABLE, 'delete');
     if (this.deps.store.isDriverAlive(taskId)) throw new FactoryError(`${taskId} has a running driver; wait for it to exit.`);
+    this.taskQueue.dropDependency(taskId);
+    this.startQueued();
     fs.rmSync(this.paths.taskDir(taskId), { recursive: true, force: true });
   }
 

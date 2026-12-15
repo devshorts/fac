@@ -224,6 +224,18 @@ describe('FactoryApp.deleteTask', () => {
     expect(fs.existsSync(f.h.repo.paths.taskDir(task.id))).toBe(false);
   });
 
+  it('drops a deleted done task from the dependencies of queued tasks', () => {
+    const f = fixture();
+    const first = f.newTask('First');
+    const second = f.newTask('Second', [first.id]);
+    f.setStatus(first.id, 'done');
+
+    f.h.app.deleteTask(first.id);
+
+    expect(f.h.task(second.id).dependsOn).toEqual([]);
+    expect(f.h.app.queue()[0]?.waitsFor).toEqual([]);
+  });
+
   it('refuses a paused task and keeps its folder', () => {
     const f = fixture();
     const task = f.newTask();

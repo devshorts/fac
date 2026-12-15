@@ -15,6 +15,7 @@ export interface TaskViewOptions {
   stale?: boolean;
   runs?: RunRecord[];
   size?: TaskSizing;
+  note?: string;
 }
 
 /** A TaskView with defaults; needsYou = stale || status in {awaiting_gate, blocked, failed}, like the engine. */
@@ -37,6 +38,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       ...(options.size === undefined ? {} : { size: options.size }),
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
+      ...(options.note === undefined ? {} : { note: options.note }),
     },
     driverAlive: options.status === 'running' && !stale,
     stale,

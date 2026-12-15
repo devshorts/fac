@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
 import { DriverHarness } from '../testing/driver-harness.js';
+import { GateFixture } from '../testing/gate-fixture.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
 import { buildProgram } from './program.js';
 
@@ -119,5 +120,25 @@ describe('fac status session', () => {
     await cli.run('new', '--no-start', 'Fix', 'typo');
 
     expect(await cli.run('status', 'T-001')).toMatch(/^session {4}-$/m);
+  });
+});
+
+describe('fac status', () => {
+  async function statusOutput(h: DriverHarness, args: string[]): Promise<string> {
+    const context = new RecordingCliContext(h.app);
+    await buildProgram(context).parseAsync(['status', ...args], { from: 'user' });
+    return context.out.join('\n');
+  }
+
+  it('shows the gate note in fac status', async () => {
+    const h = GateFixture.harness({ gateNote: 'Approving ships.' });
+    harnesses.push(h);
+    const task = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+
+    const text = await statusOutput(h, [task.id]);
+    const json: unknown = JSON.parse(await statusOutput(h, [task.id, '--json']));
+
+    expect(text).toContain('note       Approving ships.');
+    expect(json).toMatchObject([{ task: { note: 'Approving ships.' } }]);
   });
 });

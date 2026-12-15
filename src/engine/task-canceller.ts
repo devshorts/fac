@@ -9,7 +9,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import { holdOf, type InboxEvent, type TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { CancelInput, CancelPreview, CancelReport, CancelStep, CancelStepResult } from './engine-contracts.js';
-import { FactoryError } from './errors.js';
+import { errorMessage, FactoryError } from './errors.js';
 import type { TaskQueueService } from './task-queue-service.js';
 import { configForTask } from './task-workflow.js';
 import { applyInboxEvent } from './transitions.js';
@@ -40,10 +40,6 @@ function done(step: CancelStep, detail: string): CancelStepResult {
 
 function skipped(step: CancelStep, detail: string): CancelStepResult {
   return { step, outcome: 'skipped', detail };
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -188,7 +184,7 @@ export class TaskCanceller {
     try {
       return await run();
     } catch (error) {
-      return { step, outcome: 'failed', detail: messageOf(error) };
+      return { step, outcome: 'failed', detail: errorMessage(error) };
     }
   }
 }

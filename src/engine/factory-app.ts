@@ -40,6 +40,7 @@ import { TASK_ARTIFACT_FILE, type TaskArtifact, parseArtifactUrl, readTaskArtifa
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import {
   holdOf,
+  TERMINAL_STATUSES,
   type AnsweredQuestion,
   type GateSource,
   type Hold,
@@ -88,7 +89,7 @@ export interface FactoryAppOpenDeps {
 }
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
-const DELETABLE: readonly TaskStatus[] = ['cancelled', 'done'];
+const DELETABLE: readonly TaskStatus[] = [...TERMINAL_STATUSES];
 const STEERABLE: readonly TaskStatus[] = ['ready', 'running'];
 /** An onboard task in one of these blocks a new one: it can still reach its gate or is waiting there. */
 const ACTIVE_ONBOARDING: ReadonlySet<TaskStatus> = new Set(['ready', 'running', 'awaiting_gate', 'paused']);

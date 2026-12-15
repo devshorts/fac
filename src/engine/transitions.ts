@@ -134,12 +134,6 @@ function halt(task: TaskState, note: string, now: string): Transition {
   return { task: { ...task, status: 'paused', note, updatedAt: now }, effect: NO_EFFECT };
 }
 
-/** Inbox lines written before pauses recorded a source read "paused by user". */
-function pauseNote(event: Extract<InboxEvent, { type: 'pause' }>): string {
-  const by = `paused by ${event.source ?? 'user'}`;
-  return event.reason === undefined ? by : `${by}: ${event.reason}`;
-}
-
 function isResumable(task: TaskState): boolean {
   return RESUMABLE_STATUSES.has(task.status);
 }
@@ -149,9 +143,9 @@ function failureFeedback(failure: StageFailure): string {
   return `The "${failure.stage}" stage failed: ${failure.reason}\n\n${failure.context}`;
 }
 
-function cancelNote(event: Extract<InboxEvent, { type: 'cancel' }>): string {
-  const by = `cancelled by ${event.source}`;
-  return event.reason === undefined ? by : `${by}: ${event.reason}`;
+function holdNote(verb: 'paused' | 'cancelled', source: string, reason: string | undefined): string {
+  const by = `${verb} by ${source}`;
+  return reason === undefined ? by : `${by}: ${reason}`;
 }
 
 function cancel(task: TaskState, event: Extract<InboxEvent, { type: 'cancel' }>, now: string): Transition {
@@ -159,7 +153,7 @@ function cancel(task: TaskState, event: Extract<InboxEvent, { type: 'cancel' }>,
     return ignored(task);
   }
   const { pendingFeedback: _feedback, ...rest } = task;
-  return { task: { ...rest, status: 'cancelled', note: cancelNote(event), updatedAt: now }, effect: NO_EFFECT };
+  return { task: { ...rest, status: 'cancelled', note: holdNote('cancelled', event.source, event.reason), updatedAt: now }, effect: NO_EFFECT };
 }
 
 function resume(task: TaskState, now: string): Transition {
@@ -217,7 +211,8 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
     case 'message':
       return message(task, event.text, now);
     case 'pause':
-      return halt(task, pauseNote(event), now);
+      // Inbox lines written before pauses recorded a source read "paused by user".
+      return halt(task, holdNote('paused', event.source ?? 'user', event.reason), now);
     case 'stop':
       return halt(task, 'stopped by user', now);
     case 'resume':

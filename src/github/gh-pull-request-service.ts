@@ -1,6 +1,6 @@
 import type { Readable } from 'node:stream';
 
-import { FactoryError } from '../engine/errors.js';
+import { errorMessage, FactoryError } from '../engine/errors.js';
 import type { ProcessLauncher } from '../process/process-launcher.js';
 import type { PullRequestService } from './pull-request-service.js';
 
@@ -41,7 +41,7 @@ export class GhPullRequestService implements PullRequestService {
     try {
       result = await this.gh(args, input.cwd);
     } catch (error) {
-      throw new FactoryError(`gh pr close ${input.number} failed: ${error instanceof Error ? error.message : String(error)}`);
+      throw new FactoryError(`gh pr close ${input.number} failed: ${errorMessage(error)}`);
     }
     if (result.exitCode !== 0) {
       const reason = result.stderr.trim() || `exit code ${result.exitCode}`;

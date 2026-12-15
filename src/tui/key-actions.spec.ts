@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
@@ -58,8 +59,13 @@ class RecordingControls implements TuiControls {
   formsOpened = 0;
   formsClosed = 0;
 
+  readonly errors: string[] = [];
+
   notify(text: string): void {
     this.notices.push(text);
+  }
+  notifyError(text: string): void {
+    this.errors.push(text);
   }
   askLine(): void {}
   moveSelection(): void {}
@@ -299,6 +305,24 @@ describe('x key', () => {
     expect(controls.disarms).toBe(1);
     expect(h.task(taskId).status).toBe('cancelled');
     expect(controls.notices).toEqual([`Cancelled ${taskId}.`]);
+  });
+
+  it('reports a step that failed as an error with the retry key', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+    const report: CancelReport = {
+      taskId,
+      steps: [{ step: 'pull-request', outcome: 'failed', detail: 'gh pr close 7 failed: offline' }],
+      failed: true,
+    };
+    const app: FactoryAppApi = Object.assign(Object.create(h.app) as FactoryAppApi, { cancel: () => Promise.resolve(report) });
+
+    const { controls } = await press(h, { taskId, action: 'cancel-task', deps: { app, armedCancel: { taskId } } });
+
+    expect(controls.notices).toEqual([]);
+    expect(controls.errors).toEqual([
+      `Cancelled ${taskId}, but pull-request: gh pr close 7 failed: offline. Press x twice to retry.`,
+    ]);
   });
 
   it('reports a done task instead of arming', async () => {

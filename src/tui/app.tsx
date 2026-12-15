@@ -2,6 +2,7 @@ import { Box, useApp, useWindowSize, type Key } from 'ink';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
+import { errorMessage } from '../engine/errors.js';
 import { systemTimerScheduler, type ScheduledTimer, type TimerScheduler } from '../env/timer-scheduler.js';
 import { configForTask } from '../engine/task-workflow.js';
 import { systemEnv, type RuntimeEnv } from '../env/runtime-env.js';
@@ -28,7 +29,6 @@ import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { GraphOverlay, graphViewportLines, nextGraphTab, type GraphTab } from './graph-overlay.js';
 import { HelpOverlay, helpLines, KeyFooter } from './help-overlay.js';
 import {
-  errorMessage,
   isDispatchedAction,
   keyActionHandlers,
   sendLine,
@@ -263,6 +263,7 @@ export function App({
 
   const controls: TuiControls = {
     notify,
+    notifyError,
     askLine: (purpose, taskId) => {
       if (purpose === 'talk' && frame !== undefined) {
         setViewState({ ...frame.shown, tab: 'chat', focus: 'input', scroll: FOLLOW });
@@ -342,8 +343,7 @@ export function App({
       setArmedCancel(armed);
       notify(notice);
       cancelTimer.current = timers.schedule(CANCEL_ARM_MS, () => {
-        cancelTimer.current = undefined;
-        setArmedCancel(undefined);
+        disarmCancel();
         notify('');
       });
     },

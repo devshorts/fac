@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import type { CancelReport, FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+import { errorMessage } from '../engine/errors.js';
 import { RESUMABLE_STATUSES, resumableStages } from '../engine/resume-stage.js';
 import { missingStageMessage } from '../engine/stage-lookup.js';
 import { configForTask } from '../engine/task-workflow.js';
@@ -44,6 +45,7 @@ export interface PickedStage {
 /** What the key handlers may do to the screen. */
 export interface TuiControls {
   notify(text: string): void;
+  notifyError(text: string): void;
   askLine(purpose: LinePurpose, taskId: string): void;
   /** Moves the task list selection. */
   moveSelection(delta: -1 | 1): void;
@@ -348,11 +350,14 @@ function focusPrompt(deps: KeyActionDeps): void {
   deps.controls.focusPrompt();
 }
 
-function cancelOutcome(report: CancelReport): string {
+function reportCancel(report: CancelReport, controls: TuiControls): void {
   const failed = report.steps.filter((step) => step.outcome === 'failed');
-  if (failed.length === 0) return `Cancelled ${report.taskId}.`;
+  if (failed.length === 0) {
+    controls.notify(`Cancelled ${report.taskId}.`);
+    return;
+  }
   const reasons = failed.map((step) => `${step.step}: ${step.detail}`).join('; ');
-  throw new Error(`Cancelled ${report.taskId}, but ${reasons}. Press ${keyText('cancel-task')} twice to retry.`);
+  controls.notifyError(`Cancelled ${report.taskId}, but ${reasons}. Press ${keyText('cancel-task')} twice to retry.`);
 }
 
 /** The first press arms the cancel of the selected task; the second press, with the arm still set, cancels it. */
@@ -360,7 +365,7 @@ async function cancelTask(deps: KeyActionDeps): Promise<void> {
   const armed = deps.armedCancel;
   if (armed !== undefined) {
     deps.controls.disarmCancel();
-    deps.controls.notify(cancelOutcome(await deps.app.cancel(armed.taskId, { source: 'tui' })));
+    reportCancel(await deps.app.cancel(armed.taskId, { source: 'tui' }), deps.controls);
     return;
   }
   const { task } = requireSelected(deps);
@@ -461,10 +466,6 @@ export function submitLine(app: FactoryAppApi, request: { purpose: LinePurpose; 
   }
   app.say(request.taskId, request.text);
   return `Sent to ${request.taskId}.`;
-}
-
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 export interface StatusReporter {

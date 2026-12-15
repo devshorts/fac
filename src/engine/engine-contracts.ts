@@ -9,6 +9,8 @@ export type StageResult =
   | {
       kind: 'pass';
       needsHuman?: boolean;
+      /** Rendered Stage.gateNote; replaces the generic gate note when the task waits at its gate. */
+      stageNote?: string;
       /** Extra sentence appended to the gate note when the task waits at its gate; ignored when it advances. */
       gateNote?: string;
     }
@@ -26,8 +28,9 @@ export type StageResult =
  *   pendingFeedback = failureContext.
  * fail without onFail -> blocked (note=reason).
  * pass -> gate auto: next stage (status ready) or done when last; gate human: awaiting_gate;
- *   gate if-needed: awaiting_gate when needsHuman !== false, else like auto. When the task waits, the gate note
- *   gains result.gateNote on the same line, after ". ".
+ *   gate if-needed: awaiting_gate when needsHuman !== false, else like auto. When the task waits, the note is
+ *   result.stageNote, or `Approve or reply to continue past "<stage>"` without one, and gains result.gateNote on
+ *   the same line, after ". ".
  * skipped -> next stage (status ready) or done when last; ignores the gate; keeps note, pendingFeedback and loops.
  * Always sets updatedAt=now and clears pendingFeedback on pass.
  */

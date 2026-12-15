@@ -1,15 +1,8 @@
+import { type BuiltinEnvName, varEnvName } from '../config/command-env-names.js';
 import type { BuildCommandEnv } from './engine-contracts.js';
 
-export function upperSnake(key: string): string {
-  return key
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/[^A-Za-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .toUpperCase();
-}
-
 export const buildCommandEnv: BuildCommandEnv = ({ task, workflow, paths }) => {
-  const env: Record<string, string> = {
+  const builtins: Record<BuiltinEnvName, string> = {
     FAC_TASK_ID: task.id,
     FAC_TASK_TITLE: task.title,
     FAC_TASK_DIR: paths.taskDir(task.id),
@@ -19,8 +12,9 @@ export const buildCommandEnv: BuildCommandEnv = ({ task, workflow, paths }) => {
     FAC_WORKTREE: paths.absolute(task.worktree),
     FAC_REPO_ROOT: paths.repoRoot,
   };
+  const env: Record<string, string> = { ...builtins };
   for (const [key, value] of Object.entries(workflow.vars)) {
-    env[`FAC_VAR_${upperSnake(key)}`] = value;
+    env[varEnvName(key)] = value;
   }
   return env;
 };

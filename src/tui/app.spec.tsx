@@ -46,6 +46,12 @@ describe('TUI App task list', () => {
     expect(h.frame()).toMatch(/size\s+small \(set by --size\)/);
   });
 
+  it('shows the task note in the detail pane', async () => {
+    const h = await started([taskView('T-001', { status: 'awaiting_gate', note: 'Approving merges PR #3.' })]);
+
+    expect(h.frame()).toContain('Approving merges PR #3.');
+  });
+
   it('sends a one-line reply typed after r', async () => {
     const h = await started([taskView('T-001', { status: 'awaiting_gate' })]);
 

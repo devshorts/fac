@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { FactoryError } from './errors.js';
-import { findStage, flagsReadFrom, nextStage, requireStage } from './stage-lookup.js';
+import { declaredGateNote, findStage, flagsReadFrom, nextStage, requireStage } from './stage-lookup.js';
 
 const workflow = EngineFixtures.standardWorkflow();
 
@@ -56,5 +56,27 @@ describe('flagsReadFrom', () => {
 
   it('is empty for a stage no skipUnless names', () => {
     expect(flagsReadFrom(sized, 'fold')).toEqual([]);
+  });
+});
+
+describe('declaredGateNote', () => {
+  const noted = EngineFixtures.workflow({
+    stages: [
+      { name: 'ci', description: 'CI', persona: 'ci-shepherd', gate: 'human', gateNote: 'Merges.' },
+      { name: 'merge', description: 'Merge', run: 'true', gate: 'human' },
+    ],
+  });
+
+  it('returns the task note at a stage that declares a gateNote', () => {
+    const task = EngineFixtures.task({ stage: 'ci', status: 'awaiting_gate', note: 'Merges PR #3.' });
+
+    expect(declaredGateNote(noted, task)).toBe('Merges PR #3.');
+  });
+
+  it.each([
+    ['a stage without gateNote', EngineFixtures.task({ stage: 'merge', status: 'awaiting_gate', note: 'Approve' })],
+    ['a task that is not at its gate', EngineFixtures.task({ stage: 'ci', status: 'blocked', note: 'failed' })],
+  ])('is undefined for %s', (_name, task) => {
+    expect(declaredGateNote(noted, task)).toBeUndefined();
   });
 });

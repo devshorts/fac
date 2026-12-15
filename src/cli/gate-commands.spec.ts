@@ -19,10 +19,12 @@ afterEach(() => {
 
 /** A gate harness plus a CLI context over its app. */
 class GateCli {
-  readonly h = GateFixture.harness();
-  readonly context = new RecordingCliContext(this.h.app);
+  readonly h: DriverHarness;
+  readonly context: RecordingCliContext;
 
-  constructor() {
+  constructor(options: { gateNote?: string } = {}) {
+    this.h = GateFixture.harness(options);
+    this.context = new RecordingCliContext(this.h.app);
     harnesses.push(this.h);
   }
 
@@ -105,6 +107,25 @@ describe('fac questions', () => {
 
     expect(error.message).not.toContain('\n');
     expect(error.message).toContain('Read questions.md in');
+  });
+
+  it('prints the stage gate note under the heading', async () => {
+    const cli = new GateCli({ gateNote: 'Approving ships ${FAC_TASK_ID}.' });
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });
+
+    await cli.run('questions', task.id);
+
+    expect(cli.output().split('\n')[1]).toBe(`Approving ships ${task.id}.`);
+  });
+
+  it('includes the gate note when gate.json is missing', async () => {
+    const cli = new GateCli({ gateNote: 'Approving ships ${FAC_TASK_ID}.' });
+    const task = await GateFixture.awaitingTask(cli.h, {});
+
+    const error = await rejection(cli.run('questions', task.id));
+
+    expect(error.message).not.toContain('\n');
+    expect(error.message).toContain(`Approving ships ${task.id}.`);
   });
 
   it('shows the help with examples', async () => {

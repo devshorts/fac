@@ -22,10 +22,10 @@ function skipPast(task: TaskState, workflow: Workflow): TaskState {
   return next === undefined ? { ...task, status: 'done' } : { ...task, stage: next.name, status: 'ready' };
 }
 
-function awaitGate(task: TaskState, gateNote: string | undefined): TaskState {
+function awaitGate(task: TaskState, notes: { stageNote?: string; gateNote?: string }): TaskState {
   const { pendingFeedback: _feedback, ...rest } = task;
-  const note = `Approve or reply to continue past "${task.stage}"`;
-  return { ...rest, status: 'awaiting_gate', note: gateNote === undefined ? note : `${note}. ${gateNote}` };
+  const note = notes.stageNote ?? `Approve or reply to continue past "${task.stage}"`;
+  return { ...rest, status: 'awaiting_gate', note: notes.gateNote === undefined ? note : `${note}. ${notes.gateNote}` };
 }
 
 /** Whether a passing stage stops at its gate: human always, if-needed unless the persona said NEEDS_HUMAN: NO. */
@@ -35,7 +35,7 @@ export function waitsAtGate(gate: Gate, needsHuman: boolean | undefined): boolea
 
 function applyPass(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'pass' }>): TaskState {
   const gate = requireStage(workflow, task.stage).gate;
-  return waitsAtGate(gate, result.needsHuman) ? awaitGate(task, result.gateNote) : advance(task, workflow);
+  return waitsAtGate(gate, result.needsHuman) ? awaitGate(task, result) : advance(task, workflow);
 }
 
 function loopTarget(stage: Stage): { onFail: string; maxLoops: number } | undefined {

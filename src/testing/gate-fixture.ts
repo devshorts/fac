@@ -8,11 +8,11 @@ export const FORMATS_QUESTION = 'Which export formats should we ship?';
 
 /** A synthesize(if-needed) -> build workflow whose fake synthesizer writes questions.md and, optionally, gate.json. */
 export class GateFixture {
-  static harness(): DriverHarness {
+  static harness(options: { gateNote?: string } = {}): DriverHarness {
     return DriverHarness.create({
       workflow: {
         stages: [
-          { name: 'synthesize', description: 'Synthesize', persona: 'synthesizer', gate: 'if-needed' },
+          { name: 'synthesize', description: 'Synthesize', persona: 'synthesizer', gate: 'if-needed', ...options },
           { name: 'build', description: 'Build', persona: 'builder' },
         ],
       },

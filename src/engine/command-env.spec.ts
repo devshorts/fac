@@ -2,22 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { buildCommandEnv, upperSnake } from './command-env.js';
-
-describe('upperSnake', () => {
-  const cases: Array<[string, string]> = [
-    ['deploy', 'DEPLOY'],
-    ['deployTarget', 'DEPLOY_TARGET'],
-    ['slack-channel', 'SLACK_CHANNEL'],
-    ['api.v2Key', 'API_V2_KEY'],
-    ['ALREADY_UPPER', 'ALREADY_UPPER'],
-    ['-edge-', 'EDGE'],
-  ];
-
-  it.each(cases)('%s -> %s', (key, expected) => {
-    expect(upperSnake(key)).toBe(expected);
-  });
-});
+import { buildCommandEnv } from './command-env.js';
 
 describe('buildCommandEnv', () => {
   it('exports task facts as absolute paths and each var as FAC_VAR_*', () => {

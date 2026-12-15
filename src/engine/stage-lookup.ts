@@ -1,4 +1,5 @@
 import type { Stage, Workflow } from '../config/schema.js';
+import type { TaskState } from '../tasks/task-state.js';
 import { FactoryError } from './errors.js';
 
 export function findStage(workflow: Workflow, name: string): Stage | undefined {
@@ -26,4 +27,10 @@ export function nextStage(workflow: Workflow, name: string): Stage | undefined {
 export function flagsReadFrom(workflow: Workflow, stageName: string): string[] {
   const names = workflow.stages.flatMap((stage) => (stage.skipUnless?.stage === stageName ? [stage.skipUnless.signal] : []));
   return [...new Set(names)];
+}
+
+/** task.note when the task is awaiting_gate at a stage that declares gateNote; else undefined. */
+export function declaredGateNote(workflow: Workflow, task: TaskState): string | undefined {
+  if (task.status !== 'awaiting_gate' || findStage(workflow, task.stage)?.gateNote === undefined) return undefined;
+  return task.note;
 }

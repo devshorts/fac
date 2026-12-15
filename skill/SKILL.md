@@ -1,6 +1,6 @@
 ---
 name: factory
-description: Drive the fac software factory from a Claude session - list tasks, start new ones, present gates (plan, questions, design, review) to the user, relay their answers, and watch runs. Use when the user mentions fac, the factory, a task id like T-001, or asks what the factory needs from them.
+description: Drive the fac software factory from a Claude session - list tasks, start new ones, present gates (plan, questions, design, review, merge approval) to the user, relay their answers, and watch runs. Use when the user mentions fac, the factory, a task id like T-001, or asks what the factory needs from them.
 ---
 
 # factory
@@ -20,7 +20,7 @@ fac status --json
 
 This prints an array of TaskView objects. The fields that matter:
 
-- `task.id`, `task.title`, `task.stage`, `task.status`, `task.note`
+- `task.id`, `task.title`, `task.stage`, `task.status`, `task.branch`, `task.note`
 - `needsYou`: true when the task waits on the user (`awaiting_gate`, `blocked`, `failed`, or a
   crashed driver shown as `stale`)
 - `gate`: the gate of the current stage (`auto`, `human`, `if-needed`)
@@ -77,7 +77,8 @@ the task folder, `.factory/tasks/<id>/`:
 | stage | read |
 |---|---|
 | plan, synthesize | `plan.md`, then `questions.md` if present |
-| design | `design.md` |
+| design | `design.md`: show its first line, the artifact link, before anything else, then the Open choices |
+| ci | `ci.md` and the pull request (`gh pr view <task.branch>`); this is the merge gate, and approving merges the PR |
 | review | `review.md` |
 | any | `brief.md` for the original request, `task.note` for why it stopped |
 

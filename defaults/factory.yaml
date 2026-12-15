@@ -119,11 +119,18 @@ stages:
       fi
 
   - name: ci
-    description: Watch CI checks on the pull request and fix failures, up to 3 rounds
+    description: Watch CI checks on the pull request and fix failures, up to 3 rounds, then wait for you to approve the merge
     persona: ci-shepherd
+    # A person approves the merge here, after CI is green: `fac approve` merges, `fac reply` sends
+    # the ci-shepherd back with your feedback. Gates apply after a stage passes, so this gate, not
+    # one on merge, is what stops the task before `gh pr merge`.
+    # To merge automatically, set `gate: auto` or delete the gate line.
+    gate: human
 
   - name: merge
-    description: Check the branch still rebases cleanly onto the base branch, then squash-merge the pull request
+    description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request
+    # The merge approval is the ci stage's gate above; a gate here would wait only after merging.
+    # To merge automatically, set the ci stage's gate to `auto` or delete its gate line.
     onFail: build
     maxLoops: 1
     run: |

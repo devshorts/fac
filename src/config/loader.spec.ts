@@ -9,6 +9,25 @@ import { FactoryPaths } from '../paths/factory-paths.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { initFactory, packageDefaultsDir } from './init.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
+import type { Gate, Stage } from './schema.js';
+
+const PACKAGE_ROOT = path.dirname(packageDefaultsDir());
+
+const SHIPPED_GATES: Record<string, Gate> = {
+  intake: 'auto', plan: 'if-needed', 'plan-review': 'auto', synthesize: 'if-needed', design: 'if-needed',
+  build: 'auto', review: 'auto', pr: 'auto', ci: 'human', merge: 'auto', deploy: 'auto', cleanup: 'auto',
+};
+
+const DESIGNER_PROMPT_PHRASES = [
+  'NEEDS_HUMAN: YES for case 3: new or changed screens, layout, interaction, or key bindings',
+  'Changed strings, notes, log lines, error messages, CLI help text, command output wording, and README or docs copy alone end with NEEDS_HUMAN: NO',
+  'List every changed string for the record',
+  'Publishing the artifact is mandatory in this case',
+  'a mockup of each UI state',
+  'a decisions board',
+  'Its first line is the artifact link',
+  'The first item is always "1. Review the artifact: <link>"',
+] as const;
 
 const WORKFLOW = `
 stages:
@@ -351,11 +370,36 @@ stages:
     expect(rebaseAt).toBeGreaterThan(fetchAt);
     expect(pushAt).toBeGreaterThan(rebaseAt);
   });
+
+  it('ships a workflow that waits for a person between green CI and merge', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const { stages } = loadFactoryConfig(fixture.paths).workflow;
+    const gates = Object.fromEntries(stages.map((stage) => [stage.name, stage.gate]));
+    const ciIndex = stages.findIndex((stage) => stage.name === 'ci');
+    const mergeIndex = stages.findIndex((stage) => stage.name === 'merge');
+    const rawWorkflow = fs.readFileSync(path.join(packageDefaultsDir(), 'factory.yaml'), 'utf8');
+
+    expect(gates).toEqual(SHIPPED_GATES);
+    expect(mergeIndex).toBe(ciIndex + 1);
+    expect(rawWorkflow).toContain("To merge automatically, set the ci stage's gate to `auto`");
+  });
+
+  it('ships a designer prompt that stops only for real UI changes and requires an artifact', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const designer = loadFactoryConfig(fixture.paths).personas.get('designer')!;
+    const prompt = designer.prompt.replace(/\s+/g, ' ');
+
+    for (const phrase of DESIGNER_PROMPT_PHRASES) {
+      expect(prompt).toContain(phrase);
+    }
+    expect(designer.allowedTools).toEqual(['mcp__claude-artifacts__guide', 'mcp__claude-artifacts__publish_version']);
+  });
+
 });
 
 describe('shipped factory files', () => {
-  const repoRoot = path.dirname(packageDefaultsDir());
-
   it('documents vars.check in the shipped factory.yaml', () => {
     const text = fs.readFileSync(path.join(packageDefaultsDir(), 'factory.yaml'), 'utf8');
 
@@ -363,22 +407,31 @@ describe('shipped factory files', () => {
   });
 
   it("sets this repo's vars.check to its check and build commands", () => {
-    const config = loadFactoryConfig(new FactoryPaths(repoRoot));
+    const config = loadFactoryConfig(new FactoryPaths(PACKAGE_ROOT));
 
     expect(config.workflow.vars['check']).toBe('pnpm check && pnpm build');
   });
 
+  it("keeps merge automatic in this repo's own workflow", () => {
+    const { stages } = loadFactoryConfig(new FactoryPaths(PACKAGE_ROOT)).workflow;
+
+    expect(stages.find((stage) => stage.name === 'ci')?.gate).toBe('auto');
+    expect(stages.find((stage) => stage.name === 'merge')?.gate).toBe('auto');
+  });
+
   it.each(['reviewer', 'synthesizer', 'designer', 'intake', 'plan-critic', 'planner', 'builder'])("keeps this repo's %s persona identical to the shipped default", (name) => {
     const shipped = fs.readFileSync(path.join(packageDefaultsDir(), 'personas', `${name}.yaml`), 'utf8');
-    const local = fs.readFileSync(path.join(repoRoot, '.factory', 'personas', `${name}.yaml`), 'utf8');
+    const local = fs.readFileSync(path.join(PACKAGE_ROOT, '.factory', 'personas', `${name}.yaml`), 'utf8');
 
     expect(local).toBe(shipped);
   });
 
-  it("keeps this repo's stages identical to the shipped default", () => {
-    const local = loadFactoryConfig(new FactoryPaths(repoRoot)).workflow.stages;
+  it("keeps this repo's stages identical to the shipped default apart from the ci gate", () => {
+    const withoutCiGate = (stages: readonly Stage[]): Stage[] =>
+      stages.map((stage) => (stage.name === 'ci' ? { ...stage, gate: 'auto' } : stage));
+    const local = loadFactoryConfig(new FactoryPaths(PACKAGE_ROOT)).workflow.stages;
     const shipped = ShippedConfig.load().workflow.stages;
 
-    expect(local).toEqual(shipped);
+    expect(withoutCiGate(local)).toEqual(withoutCiGate(shipped));
   });
 });

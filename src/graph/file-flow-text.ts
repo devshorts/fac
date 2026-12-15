@@ -1,5 +1,5 @@
 import { findingLabel } from './file-flow-labels.js';
-import type { FileEntry, FileFinding, FileFlow, StageFiles } from './file-flow.js';
+import { writersOf, type FileEntry, type FileFinding, type FileFlow, type StageFiles } from './file-flow.js';
 import { runnerLabel } from './graph-labels.js';
 import type { GraphTextLine, LineTone } from './graph-text.js';
 
@@ -7,7 +7,6 @@ const BRANCH = '\u251c\u2500\u2500 ';
 const LAST_BRANCH = '\u2514\u2500\u2500 ';
 const RAIL = '\u2502   ';
 const BLANK = '    ';
-const FAC_WRITER = 'fac';
 
 interface TreeNode {
   text: string;
@@ -41,7 +40,7 @@ function stageNode(stage: StageFiles, findings: readonly FileFinding[]): TreeNod
 }
 
 function fileNode(entry: FileEntry, findings: readonly FileFinding[]): TreeNode {
-  const writers = entry.writtenByFac ? [FAC_WRITER, ...entry.writtenBy] : entry.writtenBy;
+  const writers = writersOf(entry);
   const unread = findings.find((finding) => finding.kind === 'unread' && finding.file === entry.file);
   const children = [
     ...(writers.length === 0 ? [] : [leaf(`written by: ${writers.join(', ')}`)]),

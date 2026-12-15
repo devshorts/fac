@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { GraphFixtures } from '../testing/graph-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
-import { blockingFindings, buildFileFlow, type FileFlow, type StageFiles } from './file-flow.js';
+import { blockingFindings, buildFileFlow, FAC_WRITER, writersOf, type FileFlow, type StageFiles } from './file-flow.js';
 
 function shippedFlow(size?: 'small' | 'medium' | 'large'): FileFlow {
   const config = ShippedConfig.load();
@@ -78,6 +78,14 @@ describe('buildFileFlow on the shipped workflow', () => {
     expect(brief?.writtenByFac).toBe(true);
     expect(brief?.writtenBy).toEqual(['intake']);
     expect(flow.files[0]?.file).toBe('brief.md');
+  });
+
+  it('lists fac first, then the writing stages, as the writers of a fac-written file', () => {
+    const brief = flow.files.find((entry) => entry.file === 'brief.md');
+    const plan = flow.files.find((entry) => entry.file === 'plan.md');
+
+    expect(brief === undefined ? [] : writersOf(brief)).toEqual([FAC_WRITER, 'intake']);
+    expect(plan === undefined ? [] : writersOf(plan)).toEqual(['plan', 'synthesize']);
   });
 
   it('reports the review.md and structure.md loop-backs into build, and no self-reads', () => {

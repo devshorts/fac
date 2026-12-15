@@ -1,24 +1,18 @@
 import { findingSummary } from './file-flow-labels.js';
-import type { FileFlow } from './file-flow.js';
+import { FAC_WRITER, writersOf, type FileFlow } from './file-flow.js';
 import { runnerLabel } from './graph-labels.js';
-import { ARROW_DEFS, attrs, escapeXml, SVG_COLOR, textElement } from './svg-markup.js';
+import { ARROW_DEFS, attrs, boxWidthFor, escapeXml, SVG_COLOR, textElement } from './svg-markup.js';
 
 /** Pixels. */
 const LAYOUT = {
   margin: 20,
   boxHeight: 44,
   rowGap: 12,
-  minBoxWidth: 120,
-  /** Rough advance of one character, used to size boxes to the longest label. */
-  charWidth: 7,
-  boxPadding: 16,
   /** Space between the stage and file columns, where the arrows run. */
   columnGap: 260,
   /** Vertical offset of write (above) and read (below) arrow ends from a box's middle, so the two never overlap. */
   arrowOffset: 6,
 } as const;
-
-const FAC_WRITER = 'fac';
 
 interface Box {
   id: string;
@@ -35,8 +29,7 @@ interface Frame {
 }
 
 function widthFor(boxes: readonly Box[]): number {
-  const longest = Math.max(0, ...boxes.flatMap((box) => box.lines.map((line) => line.length)));
-  return Math.max(LAYOUT.minBoxWidth, longest * LAYOUT.charWidth + LAYOUT.boxPadding);
+  return boxWidthFor(boxes.flatMap((box) => box.lines));
 }
 
 function stacked(entries: readonly { id: string; lines: string[] }[]): Box[] {
@@ -96,8 +89,7 @@ function arrows(flow: FileFlow, frame: Frame): string[] {
   return flow.files.flatMap((entry, index) => {
     const file = frame.files[index];
     if (file === undefined) return [];
-    const writers = entry.writtenByFac ? [FAC_WRITER, ...entry.writtenBy] : entry.writtenBy;
-    const writes = writers.flatMap((writer) => {
+    const writes = writersOf(entry).flatMap((writer) => {
       const box = writerBox.get(writer);
       return box === undefined ? [] : [writeArrow(frame, box, file)];
     });

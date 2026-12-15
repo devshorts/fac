@@ -4,6 +4,9 @@ import { buildWorkflowGraph, type GraphNode, type GraphRunner } from './workflow
 /** Files fac writes itself, before the first stage runs. */
 export const FAC_WRITTEN_FILES: readonly string[] = ['brief.md'];
 
+/** The writer name fac appears under, beside the stage names. */
+export const FAC_WRITER = 'fac';
+
 export interface StageFiles {
   stage: string;
   runner: GraphRunner;
@@ -23,12 +26,12 @@ export interface FileEntry {
   readBy: string[];
 }
 
-export type FileFindingKind = 'read-before-write' | 'unread' | 'loop-back';
-
 export type FileFinding =
   | { kind: 'read-before-write'; file: string; reader: string }
   | { kind: 'unread'; file: string; writers: string[] }
   | { kind: 'loop-back'; file: string; reader: string; from: string };
+
+export type FileFindingKind = FileFinding['kind'];
 
 export interface FileFlow {
   /** The --size lane; null = the whole workflow. */
@@ -45,6 +48,11 @@ export interface FileFlowInput {
   workflow: Workflow;
   personas: ReadonlyMap<string, Persona>;
   size?: TaskSize;
+}
+
+/** FAC_WRITER first when fac writes the file, then the writing stages in workflow order. */
+export function writersOf(entry: FileEntry): string[] {
+  return entry.writtenByFac ? [FAC_WRITER, ...entry.writtenBy] : entry.writtenBy;
 }
 
 function unique(values: readonly string[]): string[] {

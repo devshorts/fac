@@ -156,9 +156,9 @@ describe('TaskDriver failures', () => {
   });
 
   /** build then the shipped pr stage, with a task commit that conflicts with a later commit on origin main. */
-  function rebaseConflictHarness(): { h: DriverHarness; taskId: string } {
+  function rebaseConflictHarness(limits: { conflictLoops?: number } = {}): { h: DriverHarness; taskId: string } {
     const { name, description, run, onFail, maxLoops } = ShippedConfig.commandStage(ShippedConfig.load(), 'pr');
-    const h = harness({ stages: [buildStage, { name, description, run, onFail, maxLoops }] });
+    const h = harness({ stages: [buildStage, { name, description, run, onFail, maxLoops, ...limits }] });
     h.repo.writeFile('shared.txt', 'line one\n');
     h.repo.commitAll('add shared file');
     h.repo.addBareOrigin();
@@ -188,8 +188,8 @@ describe('TaskDriver failures', () => {
   });
 
   it('resumes a pr task blocked on a rebase conflict from build with the conflict output', async () => {
-    const { h, taskId } = rebaseConflictHarness();
-    h.runner.enqueue(...Array.from({ length: 6 }, () => buildRun));
+    const { h, taskId } = rebaseConflictHarness({ conflictLoops: 1 });
+    h.runner.enqueue(buildRun, buildRun);
     await h.drive(taskId);
 
     h.app.resume(taskId, { from: 'build' });
@@ -199,14 +199,14 @@ describe('TaskDriver failures', () => {
     const lines = fs.readFileSync(h.repo.paths.inboxFile(taskId), 'utf8').trim().split('\n');
     expect(lines.at(-1)).toMatch(/^{"type":"resume","from":"build","at":"[^"]+"}$/);
 
-    h.runner.enqueue(...Array.from({ length: 6 }, () => buildRun));
+    h.runner.enqueue(buildRun, buildRun);
     const reblocked = await h.drive(taskId);
 
-    const firstMessage = h.runner.runs[6]?.request.firstMessage;
+    const firstMessage = h.runner.runs[2]?.request.firstMessage;
     expect(firstMessage).toContain('The "pr" stage failed');
     expect(firstMessage).toContain('rebase conflict:');
     expect(firstMessage).toContain('shared.txt');
-    expect(reblocked).toMatchObject({ status: 'blocked', stage: 'pr', conflictLoops: { pr: 6 } });
+    expect(reblocked).toMatchObject({ status: 'blocked', stage: 'pr', conflictLoops: { pr: 2 } });
     expect(h.runner.remaining).toBe(0);
   });
 

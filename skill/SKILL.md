@@ -166,10 +166,13 @@ fac say <id> "<message>"   # talk to the agent; the task state does not change
 fac pause <id> --source skill --reason "<why>"   # stop after the current turn; the stage re-runs on resume
 fac stop <id>              # kill the run now; the task pauses
 fac resume <id>            # start a queued task now, restart a stale one, or continue a paused, blocked or failed task
+fac resume <id> --from <stage>   # send a paused, blocked or failed task back to this or an earlier stage
 ```
 
 For `blocked` or `failed` tasks, read `task.note`, the last log (below) and the stage's
-files, explain the cause, and let the user choose: resume, reply with guidance, or stop.
+files, explain the cause, and let the user choose: resume, resume from an earlier stage, reply with guidance, or
+stop. When the failure needs an earlier stage to run again (a pr rebase conflict needs build), offer
+`fac resume <id> --from <stage>`.
 
 ## Watch runs
 

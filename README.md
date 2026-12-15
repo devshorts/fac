@@ -91,7 +91,7 @@ Run `fac` and press `?` for this list.
 | left/h, right/l | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Files, Log |
 | down/j, enter | task view, tab bar: focus the tab; on Chat, focus the message input |
 | up/k, down/j | inside a tab: scroll, or on Overview select a link; up at the top returns to the tab bar |
-| esc | step back one level: file reader, file list, tab bar, task list; also closes the graph, the approve prompt and line inputs |
+| esc | step back one level: file reader, file list, tab bar, task list; also closes the graph, the approve prompt, the stage picker and line inputs |
 | up/k, down/j, right/l, enter | Files: pick a file, then right/l or enter reads it; esc returns to the list |
 | enter, up/down, tab, esc | Chat input: enter sends like `fac say`, up/down scroll the history, tab expands folded tool runs, esc leaves the input (the draft stays) |
 | L | task view: show the Log tab at the end of the output |
@@ -105,6 +105,7 @@ Run `fac` and press `?` for this list.
 | c | copy the command that resumes the latest agent session; on Overview, copy the selected link |
 | f | open a task file in $EDITOR; press again for the next |
 | p | pause after the current turn; start a queued task, or resume a paused, blocked or failed one |
+| b | pick the current or an earlier stage to resume a paused, blocked or failed task from; left/right move, enter resumes, esc cancels |
 | s | kill the running stage now; the task pauses |
 | x | remove the task worktree (the branch is kept) |
 | A | show or hide done tasks |
@@ -180,6 +181,9 @@ fac pause T-001 --reason "waits for T-011" # the note records who paused and why
   Worktrees work too; fac finds the main checkout.
 - **A task shows `running (stale)`**: its driver died. `fac resume <id>` starts a new driver,
   which re-runs the current stage; `.factory/tasks/<id>/driver.log` shows the crash.
+- **A task blocks after its on-fail loops run out** (for example a pr rebase conflict that build must
+  fix): `fac resume <id> --from build` sends it back to build with the loop counters reset and the last
+  failure in build's first prompt.
 - **A stage fails at once**: `fac logs <id>` shows the last run. A missing `claude`, `agy` or
   `gh` on PATH shows up there.
 - **`fac open` refuses**: a driver is running. `fac pause <id>` (finish the turn) or

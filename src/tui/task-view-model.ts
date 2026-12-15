@@ -15,7 +15,7 @@ import { buildHeader, type TaskViewHeader } from './task-view-header.js';
 import type { ViewState } from './task-view-state.js';
 import { safeLinkUrl } from './terminal-hyperlink.js';
 import { scanUrls } from './url-scan.js';
-import { wrapLines, wrapSpans } from './word-wrap.js';
+import { labelledRow, wrapLines, wrapSpans } from './word-wrap.js';
 
 export interface Artifact {
   readonly label: string;
@@ -144,38 +144,42 @@ export function buildArtifactsSummary(request: {
   };
 }
 
-function labelSpan(label: string): Span {
-  return span(label.padEnd(LABEL_WIDTH), 'dim');
-}
-
 function linkSpan(text: string, url: string): Span {
   return span(text, 'code', { underline: true, url });
 }
 
 function pullRequestSpans(pullRequest: PullRequestRef): Span[] {
   const state = pullRequest.state === undefined ? [] : [span(` ${pullRequest.state}`, 'text')];
-  return [labelSpan('PR'), span(`#${pullRequest.number}`, 'cyan', { bold: true, url: pullRequest.url }), ...state];
+  return [span(`#${pullRequest.number}`, 'cyan', { bold: true, url: pullRequest.url }), ...state];
 }
 
 interface ArtifactRow {
-  readonly spans: readonly Span[];
+  /** Dim label column; rows without one wrap under the same indent. */
+  readonly label?: string;
+  readonly value: readonly Span[];
   /** Index into ArtifactsSummary.links when the row is selectable. */
   readonly link: number | undefined;
 }
 
 function artifactRows(summary: ArtifactsSummary): ArtifactRow[] {
-  const prRow: ArtifactRow[] = summary.pullRequest === undefined ? [] : [{ spans: pullRequestSpans(summary.pullRequest), link: 0 }];
-  const branchRow: ArtifactRow = { spans: [labelSpan('branch'), span(summary.branch, 'text')], link: undefined };
-  const designRows = summary.designFiles.map((file) => ({ spans: [labelSpan('design'), linkSpan(file.label, file.url)], link: undefined }));
+  const { pullRequest } = summary;
+  const prRow: ArtifactRow[] = pullRequest === undefined ? [] : [{ label: 'PR', value: pullRequestSpans(pullRequest), link: 0 }];
+  const branchRow: ArtifactRow = { label: 'branch', value: [span(summary.branch, 'text')], link: undefined };
+  const designRows = summary.designFiles.map((file) => ({ label: 'design', value: [linkSpan(file.label, file.url)], link: undefined }));
   const linkRows = summary.links.flatMap((artifact, index): ArtifactRow[] =>
-    summary.pullRequest !== undefined && index === 0
+    pullRequest !== undefined && index === 0
       ? []
-      : [{ spans: [span(`${artifact.label}  `, 'dim'), linkSpan(artifact.url, artifact.url)], link: index }],
+      : [{ value: [span(`${artifact.label}  `, 'dim'), linkSpan(artifact.url, artifact.url)], link: index }],
   );
   if (prRow.length === 0 && designRows.length === 0 && linkRows.length === 0) {
-    return [branchRow, { spans: [span('No links yet.', 'dim')], link: undefined }];
+    return [branchRow, { value: [span('No links yet.', 'dim')], link: undefined }];
   }
   return [...prRow, branchRow, ...designRows, ...linkRows];
+}
+
+function artifactRowLines(row: ArtifactRow, width: number): StyledLine[] {
+  if (row.label === undefined) return wrapSpans(row.value, { width, indent: LABEL_WIDTH });
+  return labelledRow(row.label, row.value, { labelWidth: LABEL_WIDTH, width });
 }
 
 /** The Artifacts card body: PR, branch, design files, then other links, each wrapped to `width`. */
@@ -184,7 +188,7 @@ export function artifactLines(summary: ArtifactsSummary, width: number): Artifac
   const selectableRows: number[] = [];
   for (const row of artifactRows(summary)) {
     if (row.link !== undefined) selectableRows[row.link] = lines.length;
-    lines.push(...wrapSpans(row.spans, { width, indent: LABEL_WIDTH }));
+    lines.push(...artifactRowLines(row, width));
   }
   return { lines, selectableRows };
 }

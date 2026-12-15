@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { lineText, span, type Span } from './styled-text.js';
-import { clipSpans, wrapLines, wrapSpans } from './word-wrap.js';
+import { clipSpans, labelledRow, wrapLines, wrapSpans } from './word-wrap.js';
 
 describe('wrapLines', () => {
   it('breaks at spaces, hard-breaks long words and keeps short lines', () => {
@@ -76,5 +76,14 @@ describe('clipSpans', () => {
     ]);
     expect(clipSpans(spans, 20)).toEqual(spans);
     expect(clipSpans(spans, 0)).toEqual([]);
+  });
+});
+
+describe('labelledRow', () => {
+  it('pads the dim label to the label width and indents wrapped value rows under the value', () => {
+    const rows = labelledRow('branch', [span('one two three', 'text')], { labelWidth: 8, width: 16 });
+
+    expect(rows.map(lineText)).toEqual(['branch  one two', '        three']);
+    expect(rows[0]?.spans[0]).toEqual({ text: 'branch  ', tone: 'dim' });
   });
 });

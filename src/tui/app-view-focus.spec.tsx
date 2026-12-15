@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
-import { KEYS, TuiHarness, type TerminalSize } from '../testing/tui-harness.js';
-import { PANEL_TOP } from './screen-layout.js';
+import { KEYS, TuiHarness } from '../testing/tui-harness.js';
+import { PANEL_TOP, type TerminalSize } from './screen-layout.js';
 import { PALETTE } from './theme.js';
 
 const harnesses: TuiHarness[] = [];

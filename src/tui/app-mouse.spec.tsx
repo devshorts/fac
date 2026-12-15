@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WorkflowSchema, type FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import { agentRun, commandRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
-import { KEYS, TuiHarness, type TerminalSize } from '../testing/tui-harness.js';
+import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { MOUSE_REPORTING_OFF, MOUSE_REPORTING_ON } from './mouse-events.js';
-import { PANEL_TOP, TAB_STRIP_ROW } from './screen-layout.js';
+import { PANEL_TOP, TAB_STRIP_ROW, type TerminalSize } from './screen-layout.js';
 import { tabStripCells, type ViewTab } from './task-view-state.js';
 import { PALETTE } from './theme.js';
 

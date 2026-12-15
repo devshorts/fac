@@ -60,6 +60,11 @@ export function wrapSpans(spans: readonly Span[], request: { width: number; inde
   }));
 }
 
+/** A dim label padded to `labelWidth`, then the value; wrapped value rows start under the value. */
+export function labelledRow(label: string, value: readonly Span[], request: { labelWidth: number; width: number }): StyledLine[] {
+  return wrapSpans([span(label.padEnd(request.labelWidth), 'dim'), ...value], { width: request.width, indent: request.labelWidth });
+}
+
 /** Cuts spans to at most `width` characters with no marker (header lines, status row). */
 export function clipSpans(spans: readonly Span[], width: number): Span[] {
   return sliceSpans(spans, { start: 0, end: Math.max(width, 0) });

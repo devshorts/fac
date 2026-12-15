@@ -1,8 +1,8 @@
 import type { TaskView } from '../engine/engine-contracts.js';
 import { gateLabel, statusLabel } from '../views/task-labels.js';
-import { span, type Span, type StyledLine } from './styled-text.js';
+import { span, spansWidth, type Span, type StyledLine } from './styled-text.js';
 import type { Tone } from './theme.js';
-import { clipSpans, wrapSpans } from './word-wrap.js';
+import { clipSpans, labelledRow, wrapSpans } from './word-wrap.js';
 
 const WAITING_WIDTH = 18;
 const LABEL_WIDTH = 10;
@@ -28,13 +28,12 @@ function rowSpans(view: TaskView, waiting: string | undefined): Span[] {
 export function taskRowLine(request: { view: TaskView; waiting: string | undefined; selected: boolean; width: number }): StyledLine {
   const spans = clipSpans(rowSpans(request.view, request.waiting), request.width);
   if (!request.selected) return { spans };
-  const used = spans.reduce((total, piece) => total + piece.text.length, 0);
-  const filled = [...spans, span(' '.repeat(Math.max(request.width - used, 0)), 'ink')];
+  const filled = [...spans, span(' '.repeat(Math.max(request.width - spansWidth(spans), 0)), 'ink')];
   return { spans: filled.map((piece) => ({ ...piece, tone: 'ink', background: 'cyan' })) };
 }
 
 function field(label: string, value: string, width: number): StyledLine[] {
-  return wrapSpans([span(label.padEnd(LABEL_WIDTH), 'dim'), span(value, 'text')], { width, indent: LABEL_WIDTH });
+  return labelledRow(label, [span(value, 'text')], { labelWidth: LABEL_WIDTH, width });
 }
 
 function filesValue(files: readonly string[], nextFile: string | undefined): string {

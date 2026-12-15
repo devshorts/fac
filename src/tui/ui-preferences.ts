@@ -4,7 +4,7 @@ import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { z } from 'zod';
 
-/** TUI settings kept across sessions; unknown keys are stripped so other tools may share the file. */
+/** TUI settings kept across sessions; load strips unknown keys and save keeps them, so other tools may share the file. */
 export const UiPreferencesSchema = z.object({
   /** The list's share of a split dashboard. */
   dashboardSplit: z.number().gt(0).lt(1).optional(),
@@ -33,8 +33,23 @@ export class FileUiPreferences implements UiPreferencesStore {
   }
 
   save(preferences: UiPreferences): void {
+    const merged = this.loadRaw();
+    for (const key of Object.keys(UiPreferencesSchema.shape) as (keyof UiPreferences)[]) {
+      if (preferences[key] === undefined) delete merged[key];
+      else merged[key] = preferences[key];
+    }
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, stringifyYaml(preferences));
+    fs.writeFileSync(this.file, stringifyYaml(merged));
+  }
+
+  /** The file's top-level mapping, or {} when it is missing, malformed or not a mapping. */
+  private loadRaw(): Record<string, unknown> {
+    try {
+      const raw: unknown = parseYaml(fs.readFileSync(this.file, 'utf8'));
+      return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
   }
 }
 

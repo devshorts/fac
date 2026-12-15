@@ -48,6 +48,18 @@ describe('FileUiPreferences', () => {
     expect(new FileUiPreferences(file).load()).toEqual({ dashboardSplit: 0.5 });
   });
 
+  it('keeps keys it does not know when saving, and removes a cleared value', () => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'dashboardSplit: 0.5\nkeys:\n  quit: Q\n');
+    const preferences = new FileUiPreferences(file);
+
+    preferences.save({ dashboardSplit: 0.25 });
+    expect(fs.readFileSync(file, 'utf8')).toBe('dashboardSplit: 0.25\nkeys:\n  quit: Q\n');
+
+    preferences.save({});
+    expect(fs.readFileSync(file, 'utf8')).toBe('keys:\n  quit: Q\n');
+  });
+
   it('throws when the file cannot be written', () => {
     fs.writeFileSync(path.join(dir, 'config'), 'a file, not a directory');
 

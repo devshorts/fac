@@ -81,6 +81,20 @@ describe('CliGitService', () => {
     expect(fs.existsSync(worktreePath)).toBe(false);
   });
 
+  it('deletes a branch, refusing an unmerged one unless forced', () => {
+    const worktreePath = repo.path('wt');
+    git.addWorktree({ repoRoot: repo.root, worktreePath, branch: 'b', baseRef: 'main' });
+    fs.writeFileSync(path.join(worktreePath, 'work.txt'), 'x');
+    repo.git('-C', worktreePath, 'add', '.');
+    repo.git('-C', worktreePath, 'commit', '-q', '-m', 'work');
+    git.removeWorktree({ repoRoot: repo.root, worktreePath, force: true });
+
+    expect(() => git.deleteBranch({ repoRoot: repo.root, branch: 'b', force: false })).toThrow(GitError);
+    git.deleteBranch({ repoRoot: repo.root, branch: 'b', force: true });
+
+    expect(repo.git('branch', '--list', 'b')).toBe('');
+  });
+
   it('throws GitError carrying stderr', () => {
     const failure = captureError(() => git.revParse(repo.root, 'no-such-branch'));
 

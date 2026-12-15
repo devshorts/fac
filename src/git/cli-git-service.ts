@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 import { FactoryError } from '../engine/errors.js';
-import type { AddWorktreeRequest, GitService, RemoveWorktreeRequest } from './git-service.js';
+import type { AddWorktreeRequest, DeleteBranchRequest, GitService, RemoveWorktreeRequest } from './git-service.js';
 
 export class GitError extends FactoryError {
   constructor(
@@ -30,6 +30,10 @@ export class CliGitService implements GitService {
   removeWorktree(request: RemoveWorktreeRequest): void {
     const force = request.force ? ['--force'] : [];
     this.git(request.repoRoot, ['worktree', 'remove', ...force, request.worktreePath]);
+  }
+
+  deleteBranch(request: DeleteBranchRequest): void {
+    this.git(request.repoRoot, ['branch', request.force ? '-D' : '-d', request.branch]);
   }
 
   isClean(cwd: string): boolean {

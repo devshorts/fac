@@ -1,0 +1,144 @@
+import {
+  isCleanupStage,
+  isCommandStage,
+  TaskSizeSchema,
+  type Gate,
+  type Persona,
+  type RunnerKind,
+  type SkipUnless,
+  type Stage,
+  type TaskSize,
+  type Workflow,
+} from '../config/schema.js';
+import { sizeSkipReason } from '../engine/stage-skip.js';
+import type { TaskState, TaskStatus } from '../tasks/task-state.js';
+
+export type GraphRunner =
+  | { kind: 'persona'; persona: string; runner: RunnerKind; model: string | null } // null = runner default
+  | { kind: 'command' }
+  | { kind: 'cleanup' };
+
+/** Present only when a task is overlaid. current wins over ran/skipped. */
+export type OverlayState = 'ran' | 'current' | 'skipped' | 'not-reached';
+
+export interface NodeOverlay {
+  state: OverlayState;
+  /** persona/command/cleanup runs of this stage; `setup` and `skipped` runs excluded. */
+  runs: number;
+}
+
+export interface GraphNode {
+  /** Stage name. */
+  id: string;
+  description: string;
+  runner: GraphRunner;
+  gate: Gate;
+  /** null = every size. */
+  sizes: TaskSize[] | null;
+  skipUnless: SkipUnless | null;
+  overlay?: NodeOverlay;
+}
+
+export type GraphEdge =
+  | { kind: 'next'; from: string; to: string }
+  | { kind: 'loop'; from: string; to: string; maxLoops: number };
+
+export type LaneStageStatus = 'runs' | 'conditional' | 'skipped';
+
+export interface LaneStage {
+  stage: string;
+  status: LaneStageStatus;
+  skipReason?: string;
+}
+
+/** size null: the single path of an unsized workflow, or an unsized task. stages: every stage, workflow order. */
+export interface GraphLane {
+  size: TaskSize | null;
+  stages: LaneStage[];
+}
+
+export interface WorkflowGraph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  lanes: GraphLane[];
+  task?: { id: string; stage: string; status: TaskStatus };
+}
+
+export type GraphTask = Pick<TaskState, 'id' | 'stage' | 'status' | 'size' | 'runs'>;
+
+export interface WorkflowGraphInput {
+  workflow: Workflow;
+  personas: ReadonlyMap<string, Persona>;
+  /** Only this lane. */
+  size?: TaskSize;
+  /** Overlay; lanes = [lane for task.size?.value ?? null]. */
+  task?: GraphTask;
+}
+
+function graphRunner(stage: Stage, personas: ReadonlyMap<string, Persona>): GraphRunner {
+  if (isCleanupStage(stage)) return { kind: 'cleanup' };
+  if (isCommandStage(stage)) return { kind: 'command' };
+  const persona = personas.get(stage.persona);
+  if (persona === undefined) {
+    throw new Error(`Stage "${stage.name}" names persona "${stage.persona}", which is not loaded.`);
+  }
+  return { kind: 'persona', persona: persona.name, runner: persona.runner, model: persona.model ?? null };
+}
+
+function nodeOverlay(stage: Stage, task: GraphTask): NodeOverlay {
+  const stageRuns = task.runs.filter((run) => run.stage === stage.name && run.kind !== 'setup');
+  const runs = stageRuns.filter((run) => run.kind !== 'skipped').length;
+  if (stage.name === task.stage && task.status !== 'done') return { state: 'current', runs };
+  if (stageRuns.at(-1)?.kind === 'skipped') return { state: 'skipped', runs };
+  return { state: runs > 0 ? 'ran' : 'not-reached', runs };
+}
+
+function graphNode(stage: Stage, input: WorkflowGraphInput): GraphNode {
+  const node: GraphNode = {
+    id: stage.name,
+    description: stage.description,
+    runner: graphRunner(stage, input.personas),
+    gate: stage.gate,
+    sizes: stage.sizes ?? null,
+    skipUnless: stage.skipUnless ?? null,
+  };
+  return input.task === undefined ? node : { ...node, overlay: nodeOverlay(stage, input.task) };
+}
+
+function graphEdges(stages: readonly Stage[]): GraphEdge[] {
+  const next = stages.slice(1).map((stage, index): GraphEdge => ({ kind: 'next', from: stages[index]?.name ?? '', to: stage.name }));
+  const loops = stages.flatMap((stage): GraphEdge[] =>
+    'onFail' in stage && stage.onFail !== undefined
+      ? [{ kind: 'loop', from: stage.name, to: stage.onFail, maxLoops: stage.maxLoops }]
+      : [],
+  );
+  return [...next, ...loops];
+}
+
+function laneStage(stage: Stage, size: TaskSize | null): LaneStage {
+  const skipReason = sizeSkipReason(stage, size ?? undefined);
+  if (skipReason !== undefined) return { stage: stage.name, status: 'skipped', skipReason };
+  return { stage: stage.name, status: stage.skipUnless === undefined ? 'runs' : 'conditional' };
+}
+
+function laneSizes(input: WorkflowGraphInput): (TaskSize | null)[] {
+  if (input.task !== undefined) return [input.task.size?.value ?? null];
+  if (input.size !== undefined) return [input.size];
+  const sized = input.workflow.stages.some((stage) => stage.sizes !== undefined);
+  return sized ? [...TaskSizeSchema.options] : [null];
+}
+
+/**
+ * Lanes: task -> its lane; else size -> [size]; else any stage has sizes -> small, medium, large; else [null].
+ * Throws Error when a persona stage names a persona missing from `personas` (the loader rules this out).
+ */
+export function buildWorkflowGraph(input: WorkflowGraphInput): WorkflowGraph {
+  const { stages } = input.workflow;
+  const graph: WorkflowGraph = {
+    nodes: stages.map((stage) => graphNode(stage, input)),
+    edges: graphEdges(stages),
+    lanes: laneSizes(input).map((size) => ({ size, stages: stages.map((stage) => laneStage(stage, size)) })),
+  };
+  const { task } = input;
+  return task === undefined ? graph : { ...graph, task: { id: task.id, stage: task.stage, status: task.status } };
+}

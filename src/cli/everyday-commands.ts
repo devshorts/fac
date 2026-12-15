@@ -1,12 +1,11 @@
 import { TaskSizeSchema, type TaskSize } from '../config/schema.js';
-import type { FactoryAppApi, NewTaskResult, TaskView } from '../engine/engine-contracts.js';
+import type { TaskView } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
 import { runWebSession } from '../web/web-session.js';
 import { gateLabel, sessionLabel, sizeDetailLabel, sizeLabel, statusLabel } from '../views/task-labels.js';
-import { findQueued } from '../views/task-order.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec, Invocation } from './command-spec.js';
-import { driverStartLine } from './driver-start-line.js';
+import { newTaskNextLine } from './new-task-next-line.js';
 import { onboardCommand, startOnboardingFromCli } from './onboard-command.js';
 import { formatTable } from './text-table.js';
 
@@ -34,7 +33,7 @@ function initCommand(context: CliContext): CommandSpec {
       outcome.created.forEach((file) => context.io.out(`  created  ${file}`));
       outcome.skipped.forEach((file) => context.io.out(`  kept     ${file} (use --force to overwrite)`));
       if (invocation.flag('onboard')) {
-        await startOnboardingFromCli(context, { start: true });
+        await startOnboardingFromCli(context, { held: false });
         return;
       }
       context.io.out('Next: run `fac onboard` to tune .factory/ to this repo, or commit .factory/ and run `fac new "<title>"`.');
@@ -85,7 +84,7 @@ function newCommand(context: CliContext): CommandSpec {
       const { task } = result;
       const sized = size === undefined ? '' : `, size ${size}`;
       context.io.out(`Created ${task.id} on ${task.branch} at stage ${task.stage}${sized}.`);
-      context.io.out(newTaskNext(app, result));
+      context.io.out(newTaskNextLine(app, result));
     },
   };
 }
@@ -96,19 +95,6 @@ function readSize(invocation: Invocation): TaskSize | undefined {
   const parsed = TaskSizeSchema.safeParse(raw);
   if (!parsed.success) throw new FactoryError(`--size must be small, medium or large, not "${raw}"`);
   return parsed.data;
-}
-
-function newTaskNext(app: FactoryAppApi, result: NewTaskResult): string {
-  const id = result.task.id;
-  if (result.started) return driverStartLine(id, true);
-
-  const entry = findQueued(app.queue(), id);
-  const position = `Queued at position ${entry?.position ?? '?'}`;
-  if (entry?.hold !== undefined) {
-    return `${position}, held; run \`fac queue release ${id}\` or \`fac resume ${id}\` to start it.`;
-  }
-  if (entry !== undefined && entry.waitsFor.length > 0) return `${position}; waits for ${entry.waitsFor.join(', ')}.`;
-  return `${position}; it starts when a slot is free.`;
 }
 
 function readBrief(context: CliContext, invocation: Invocation): string {

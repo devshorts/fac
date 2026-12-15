@@ -64,7 +64,7 @@ describe('fac questions', () => {
     const h = OnboardingFixture.harness();
     harnesses.push(h);
     const context = new RecordingCliContext(h.app);
-    const task = h.app.startOnboarding({ start: false });
+    const { task } = h.app.startOnboarding({ hold: { source: 'cli' } });
     const gate = { ...OnboardingFixture.gate(OnboardingFixture.proposal()), questions: [] };
     h.runner.enqueue(OnboardingFixture.scanRun(), OnboardingFixture.proposeRun({ gate }));
     await h.drive(task.id);
@@ -83,7 +83,7 @@ describe('fac questions', () => {
       harnesses.push(h);
       fs.writeFileSync(path.join(h.repo.paths.factoryDir, 'context', 'repo.md'), '- same facts\n');
       fs.writeFileSync(path.join(h.repo.paths.personasDir, 'builder.local.md'), '- old note\n');
-      const task = h.app.startOnboarding({ start: false });
+      const { task } = h.app.startOnboarding({ hold: { source: 'cli' } });
       const drafts = {
         'context/repo.md': '- same facts\n',
         'personas/builder.local.md': '- new note\n',

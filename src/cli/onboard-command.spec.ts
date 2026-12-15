@@ -40,14 +40,21 @@ describe('fac onboard', () => {
     expect(cli.h.starter.started).toEqual([task?.id]);
   });
 
-  it('creates the task without starting a driver under --no-start', async () => {
+  it('queues the task held under --no-start, so a later fac new does not start it', async () => {
     const cli = new OnboardCli();
 
     const output = await cli.run('onboard', '--no-start');
+    await cli.run('new', 'Add dark mode');
 
     const [task] = cli.h.store.list();
-    expect(cli.h.starter.started).toEqual([]);
-    expect(output).toContain(`run \`fac resume ${task?.id}\``);
+    expect(output).toBe(
+      [
+        `Created onboarding task ${task?.id} on ${task?.branch}.`,
+        `Queued at position 1, held; run \`fac queue release ${task?.id}\` or \`fac resume ${task?.id}\` to start it.`,
+      ].join('\n'),
+    );
+    expect(cli.h.starter.started).not.toContain(task?.id);
+    expect(cli.h.store.load(task?.id ?? '').hold).toEqual({ source: 'cli' });
   });
 
   it('has a description and examples in its help', async () => {

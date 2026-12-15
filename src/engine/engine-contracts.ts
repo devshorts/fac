@@ -191,10 +191,11 @@ export interface FactoryAppApi {
   newTask(input: NewTaskInput): NewTaskResult;
   /**
    * Creates an onboard task titled "Onboard fac to this repo": worktree from HEAD, brief.md, a copy of .factory/
-   * without tasks/ and worktrees/ in current/, state ready at the scan stage. Starts a driver when start. Throws FactoryError when personas/onboarder.yaml is missing, when HEAD has no
-   * commit, or when another onboard task is ready, running, awaiting_gate or paused (the message names it).
+   * without tasks/ and worktrees/ in current/, state ready at the scan stage, queued like newTask: held when hold,
+   * otherwise started by the start policy. Throws FactoryError when personas/onboarder.yaml is missing, when HEAD
+   * has no commit, or when another onboard task is ready, running, awaiting_gate or paused (the message names it).
    */
-  startOnboarding(input: { start: boolean }): TaskState;
+  startOnboarding(input: { hold?: Hold }): NewTaskResult;
   approve(taskId: string): void;
   reply(taskId: string, text: string): void;
   /** The gate.json of the gate the task waits on. Throws a one-line FactoryError when the task is not awaiting_gate

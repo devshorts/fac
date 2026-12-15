@@ -178,7 +178,7 @@ export class FactoryApp implements FactoryAppApi {
     return { task, started: this.startQueued().includes(id) };
   }
 
-  startOnboarding(input: { start: boolean }): TaskState {
+  startOnboarding(input: { hold?: Hold }): NewTaskResult {
     if (!this.config.personas.has(ONBOARDER_PERSONA)) {
       throw new FactoryError(
         `No ${ONBOARDER_PERSONA} persona in .factory/personas/. Run \`fac init\` to add the shipped personas.`,
@@ -189,7 +189,7 @@ export class FactoryApp implements FactoryAppApi {
 
     const queueRank = this.taskQueue.reserveBottomRank();
     const id = this.deps.store.allocateId();
-    const state = this.createTaskOrDiscard({
+    const task = this.createTaskOrDiscard({
       id,
       title: ONBOARD_TITLE,
       brief: ONBOARD_BRIEF,
@@ -197,9 +197,9 @@ export class FactoryApp implements FactoryAppApi {
       size: undefined,
       queueRank,
       dependsOn: [],
+      hold: input.hold,
     });
-    if (input.start) this.ensureDriver(id);
-    return state;
+    return { task, started: this.startQueued().includes(id) };
   }
 
   approve(taskId: string): void {

@@ -27,7 +27,7 @@ function harness(): DriverHarness {
 
 /** Starts onboarding and drives it through scan and trial-checks to the propose gate. */
 async function atGate(h: DriverHarness, runs: ScriptedRun[] = OnboardingFixture.onboarderRuns()): Promise<TaskState> {
-  const task = h.app.startOnboarding({ start: false });
+  const { task } = h.app.startOnboarding({ hold: { source: 'cli' } });
   h.runner.enqueue(...runs);
   return h.drive(task.id);
 }
@@ -56,7 +56,7 @@ describe('FactoryApp onboarding', () => {
   it('starts an onboard task from HEAD at the scan stage', () => {
     const h = harness();
 
-    const task = h.app.startOnboarding({ start: true });
+    const { task } = h.app.startOnboarding({});
 
     expect(task).toMatchObject({ kind: 'onboard', title: 'Onboard fac to this repo', stage: 'scan', status: 'ready' });
     expect(task.baseRef).toBe(h.repo.git('rev-parse', 'HEAD'));
@@ -71,7 +71,7 @@ describe('FactoryApp onboarding', () => {
     const h = harness();
     writeFactoryFile(h, 'context/extra.md', '- not committed yet\n');
 
-    const task = h.app.startOnboarding({ start: false });
+    const { task } = h.app.startOnboarding({ hold: { source: 'cli' } });
 
     const current = OnboardingFixture.snapshotDir(path.join(h.repo.paths.taskDir(task.id), 'current'));
     expect(current).toEqual(OnboardingFixture.snapshot(h.repo.paths));
@@ -269,7 +269,7 @@ describe('FactoryApp.startOnboarding errors', () => {
     fs.rmSync(path.join(repo.paths.personasDir, 'onboarder.yaml'));
     const h = harnessFrom(repo);
 
-    expect(() => h.app.startOnboarding({ start: false })).toThrow(
+    expect(() => h.app.startOnboarding({ hold: { source: 'cli' } })).toThrow(
       new FactoryError('No onboarder persona in .factory/personas/. Run `fac init` to add the shipped personas.'),
     );
   });
@@ -278,7 +278,7 @@ describe('FactoryApp.startOnboarding errors', () => {
     const h = harness();
     h.repo.git('update-ref', '-d', 'refs/heads/main');
 
-    expect(() => h.app.startOnboarding({ start: false })).toThrow(
+    expect(() => h.app.startOnboarding({ hold: { source: 'cli' } })).toThrow(
       new FactoryError('This repo has no commits. Commit once, then start onboarding.'),
     );
     expect(h.store.list()).toEqual([]);
@@ -286,9 +286,9 @@ describe('FactoryApp.startOnboarding errors', () => {
 
   it('refuses a second onboarding while one is active and names it', () => {
     const h = harness();
-    const first = h.app.startOnboarding({ start: false });
+    const { task: first } = h.app.startOnboarding({ hold: { source: 'cli' } });
 
-    expect(() => h.app.startOnboarding({ start: false })).toThrow(
+    expect(() => h.app.startOnboarding({ hold: { source: 'cli' } })).toThrow(
       new FactoryError(`${first.id} is already onboarding this repo (ready). Continue that task instead.`),
     );
   });

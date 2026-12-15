@@ -9,13 +9,15 @@ import type { TaskState } from '../tasks/task-state.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';
 import { ChatInput } from './chat-input.js';
+import { clampIndex } from './clamp.js';
+import { Dashboard } from './dashboard.js';
 import { pbcopyClipboard, type Clipboard } from './clipboard.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { HelpOverlay, helpLines, KeyFooter } from './help-overlay.js';
-import { dashboardRegions, hitTest, taskViewRegions, type HitRegion } from './hit-regions.js';
 import {
+  errorMessage,
   keyActionHandlers,
-  submitLine,
+  sendLine,
   type DispatchedAction,
   type LinePurpose,
   type PendingApproval,
@@ -25,34 +27,22 @@ import { resolveKeyAction, type KeyScope } from './key-bindings.js';
 import { LineInput } from './line-input.js';
 import { macLinkOpener, type LinkOpener } from './link-opener.js';
 import type { MouseEvent } from './mouse-events.js';
-import { overviewWindows, type OverviewWindows } from './overview-windows.js';
+import { routeMouse } from './mouse-routing.js';
 import { RunChatCache } from './run-chat-cache.js';
 import { RunLogLinkScanner } from './run-log-link-scanner.js';
-import {
-  dashboardLayout,
-  helpLayout,
-  innerWidth,
-  listWindowStart,
-  taskViewLayout,
-  taskViewPaneBoxes,
-  viewportFor,
-  type DashboardLayout,
-  type TaskViewLayout,
-  type TerminalSize,
-} from './screen-layout.js';
+import { helpLayout, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { StyledLineText } from './styled-line.js';
 import { span, type StyledLine } from './styled-text.js';
-import { EMPTY_DETAIL, readTaskDetail, type TaskDetailData } from './task-detail-data.js';
-import { TaskDetail } from './task-detail.js';
-import { TaskList } from './task-list.js';
+import { EMPTY_DETAIL, readTaskDetail } from './task-detail-data.js';
 import { TaskView } from './task-view.js';
-import { readTaskViewData, type TaskViewData as ViewModelData } from './task-view-data.js';
-import { stepFocus, stepMouse, viewKeyScope, WHEEL_LINES, type FocusContext, type FocusKey, type MouseContext } from './task-view-focus.js';
-import { artifactLines, overviewCards, textTabLines } from './task-view-model.js';
-import { clampScroll, FOLLOW, INITIAL_VIEW, resolveView, showFile, type ViewState } from './task-view-state.js';
+import { readTaskViewData } from './task-view-data.js';
+import { stepFocus, viewKeyScope, type FocusKey } from './task-view-focus.js';
+import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './task-view-state.js';
 import { TerminalMouseMode, type MouseModeControl } from './terminal-mouse-mode.js';
 import { useTerminalInput } from './terminal-input.js';
+import { useTaskViews } from './use-task-views.js';
+import { buildDashboardFrame, buildViewFrame, selectedArtifactRow, selectedLinkOf, type ViewFrame } from './view-frame.js';
 import { clipSpans } from './word-wrap.js';
 
 export const POLL_MS = 1000;
@@ -87,49 +77,9 @@ interface StatusLine {
 
 const LIST_SCREEN: Screen = { kind: 'list' };
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function useTaskViews(app: FactoryAppApi, pollMs: number, onError: (message: string) => void) {
-  const [state, setState] = useState<{ views: TaskViewData[]; tick: number }>({ views: [], tick: 0 });
-
-  const refresh = useCallback(() => {
-    try {
-      const views = app.listTasks();
-      setState((current) => ({ views, tick: current.tick + 1 }));
-    } catch (error) {
-      onError(errorMessage(error));
-    }
-  }, [app, onError]);
-
-  useEffect(() => {
-    refresh();
-    const timer = setInterval(refresh, pollMs);
-    return () => clearInterval(timer);
-  }, [refresh, pollMs]);
-
-  return { ...state, refresh };
-}
-
 function selectionAfterMove(visible: readonly TaskViewData[], selected: TaskViewData | undefined, delta: number) {
   const index = selected === undefined ? 0 : visible.indexOf(selected);
-  const next = Math.min(Math.max(index + delta, 0), visible.length - 1);
-  return visible[next]?.task.id;
-}
-
-/** Everything one frame of the task view is drawn from; the hit regions read the same values. */
-interface ViewFrame {
-  readonly data: ViewModelData;
-  readonly layout: TaskViewLayout;
-  readonly shown: ViewState;
-  readonly lines: readonly StyledLine[];
-  readonly scroll: number;
-  readonly windows: OverviewWindows;
-  readonly selectableRows: readonly number[];
-  readonly regions: readonly HitRegion[];
-  readonly focus: FocusContext;
-  readonly mouse: MouseContext;
+  return visible[clampIndex(index + delta, visible.length)]?.task.id;
 }
 
 function launchStatus(startedFromQueue: readonly string[]): string {
@@ -137,80 +87,10 @@ function launchStatus(startedFromQueue: readonly string[]): string {
   return `Started ${startedFromQueue.join(', ')} from the queue.`;
 }
 
-function viewPanes(frame: Pick<ViewFrame, 'shown' | 'lines' | 'scroll' | 'windows'>) {
-  const text = { lines: frame.lines, scroll: frame.scroll };
-  switch (frame.shown.tab) {
-    case 'overview':
-      return {
-        'overview-brief': frame.windows.brief,
-        'overview-artifacts': frame.windows.artifacts,
-        'overview-decisions': frame.windows.decisions,
-        'overview-live-chat': frame.windows.liveChat,
-      };
-    case 'chat':
-      return { 'chat-history': text };
-    case 'files':
-      return { 'files-reader': text };
-    default:
-      return { text };
-  }
-}
-
-function buildViewFrame(request: {
-  data: ViewModelData;
-  detail: TaskDetailData;
-  viewState: ViewState;
-  size: TerminalSize;
-}): ViewFrame {
-  const { data, detail, size } = request;
-  const { model } = data;
-  const fileCount = detail.files.length;
-  const layout = taskViewLayout({
-    ...size,
-    fileNames: detail.files,
-    decisionCount: model.decisions.length,
-    artifactRows: artifactLines(model.artifacts, innerWidth(size.columns)).lines.length,
-  });
-  const shown = resolveView(request.viewState, fileCount);
-  const content = { chat: model.chat, files: data.files, logTitle: detail.logTitle, logLines: detail.logLines };
-  const lines = textTabLines(shown, content, layout);
-  const viewport = viewportFor(shown.tab, layout);
-  const scroll = clampScroll(shown.scroll, lines.length, viewport);
-  const cards = overviewCards(model, layout.overview);
-  const windows = overviewWindows(cards, { layout: layout.overview, state: shown });
-  const selectableRows = cards.artifacts.selectableRows;
-  const focus = { fileCount, linkCount: model.artifacts.links.length, lineCount: lines.length, viewport };
-  const panes = viewPanes({ shown, lines, scroll, windows });
-  const regions = taskViewRegions({ layout, state: shown, fileCount, panes, artifactRows: selectableRows });
-  return { data, layout, shown, lines, scroll, windows, selectableRows, regions, focus, mouse: { ...focus, cards: windows.mouseCards } };
-}
-
-interface DashboardFrame {
-  readonly layout: DashboardLayout;
-  readonly regions: readonly HitRegion[];
-}
-
-function buildDashboardFrame(size: TerminalSize, visible: readonly TaskViewData[], selected: TaskViewData | undefined): DashboardFrame {
-  const layout = dashboardLayout(size);
-  const index = selected === undefined ? 0 : Math.max(visible.indexOf(selected), 0);
-  const windowStart = listWindowStart(index, visible.length, layout.listRows);
-  return { layout, regions: dashboardRegions({ layout, windowStart, taskCount: visible.length }) };
-}
-
 function keyScopeOf(mode: Mode, frame: ViewFrame | undefined): KeyScope {
   if (mode.kind === 'confirm') return 'confirm';
   if (mode.kind === 'help') return 'help';
   return frame === undefined ? 'list' : viewKeyScope(frame.shown);
-}
-
-function selectedLinkOf(frame: ViewFrame | undefined): string | undefined {
-  if (frame === undefined || frame.shown.tab !== 'overview' || frame.shown.focus !== 'panel') return undefined;
-  const { links } = frame.data.model.artifacts;
-  return links[Math.min(frame.shown.link, links.length - 1)]?.url;
-}
-
-function selectedArtifactRow(frame: ViewFrame): number | undefined {
-  return frame.selectableRows[Math.min(frame.shown.link, frame.selectableRows.length - 1)];
 }
 
 function confirmLine(pending: PendingApproval, width: number): StyledLine {
@@ -363,34 +243,29 @@ export function App({
     }
   };
 
-  const onDashboardMouse = (event: MouseEvent) => {
-    const target = hitTest(dashboard.regions, event);
-    if (target?.kind !== 'pane' || target.pane !== 'dashboard-list') return;
-    if (event.kind === 'wheel') {
-      controls.moveSelection(event.button === 'up' ? -1 : 1);
-      return;
-    }
-    const clicked = target.row === undefined ? undefined : visible[target.row];
-    if (event.kind === 'press' && event.button === 'left' && clicked !== undefined) {
-      setSelectedId(clicked.task.id);
-      setFileCursor(0);
-    }
-  };
-
   const onMouse = (event: MouseEvent) => {
-    if (mode.kind === 'help') {
-      if (event.kind === 'wheel') scrollHelp(event.button === 'up' ? -WHEEL_LINES : WHEEL_LINES);
-      else if (event.kind === 'press') setMode({ kind: 'browse' });
-      return;
+    const command = routeMouse(event, { mode: mode.kind, frame, dashboard, visible });
+    switch (command.kind) {
+      case 'scroll-help':
+        scrollHelp(command.delta);
+        return;
+      case 'close-help':
+        setMode({ kind: 'browse' });
+        return;
+      case 'move-selection':
+        controls.moveSelection(command.delta);
+        return;
+      case 'select-task':
+        setSelectedId(command.taskId);
+        setFileCursor(0);
+        return;
+      case 'view':
+        setViewState(command.state);
+        if (command.openUrl !== undefined) openLink(command.openUrl);
+        return;
+      case 'none':
+        return;
     }
-    if (mode.kind !== 'browse') return;
-    if (frame === undefined) {
-      onDashboardMouse(event);
-      return;
-    }
-    const step = stepMouse(frame.shown, { event, target: hitTest(frame.regions, event) }, frame.mouse);
-    setViewState(step.state);
-    if (step.openUrl !== undefined) openLink(step.openUrl);
   };
 
   const onKey = (input: string, key: Key) => {
@@ -412,32 +287,22 @@ export function App({
       notify('Cancelled (empty).');
       return;
     }
-    try {
-      notify(submitLine(app, { purpose: mode.purpose, taskId: mode.taskId, text }));
-    } catch (error) {
-      notifyError(errorMessage(error));
-    }
+    sendLine(app, { purpose: mode.purpose, taskId: mode.taskId, text }, { notify, notifyError });
     refresh();
   };
 
   const sendFromChat = (text: string): boolean => {
     if (viewed === undefined) return false;
-    try {
-      notify(submitLine(app, { purpose: 'talk', taskId: viewed.task.id, text }));
-      refresh();
-      return true;
-    } catch (error) {
-      notifyError(errorMessage(error));
-      return false;
-    }
+    const sent = sendLine(app, { purpose: 'talk', taskId: viewed.task.id, text }, { notify, notifyError });
+    if (sent) refresh();
+    return sent;
   };
 
-  const persona = viewed === undefined ? undefined : stagePersona(app.config, viewed.task.stage)?.persona;
   const chatInput: ReactNode =
     frame === undefined ? null : (
       <ChatInput
         focused={inputFocused}
-        placeholder={inputFocused ? (persona === undefined ? 'type a message' : `type a message to ${persona}`) : 'down to type a message'}
+        persona={viewed === undefined ? undefined : stagePersona(app.config, viewed.task.stage)?.persona}
         onSubmit={sendFromChat}
         onKeyAction={runAction}
         width={taskViewPaneBoxes(frame.layout).chatInput.width}
@@ -482,17 +347,16 @@ export function App({
       );
     }
     return (
-      <Box flexDirection={dashboard.layout.arrangement === 'split' ? 'row' : 'column'} flexShrink={0}>
-        <TaskList views={visible} selectedId={selected?.task.id} showAll={showAll} waitingFor={waitingFor} layout={dashboard.layout} />
-        <TaskDetail
-          view={selected}
-          waiting={selected === undefined ? undefined : waitingFor(selected)}
-          resumeCommand={detail.resumeCommand}
-          files={detail.files}
-          nextFile={nextFile}
-          layout={dashboard.layout}
-        />
-      </Box>
+      <Dashboard
+        visible={visible}
+        selected={selected}
+        showAll={showAll}
+        waitingFor={waitingFor}
+        resumeCommand={detail.resumeCommand}
+        files={detail.files}
+        nextFile={nextFile}
+        layout={dashboard.layout}
+      />
     );
   };
 

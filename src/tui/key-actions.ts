@@ -292,3 +292,27 @@ export function submitLine(app: FactoryAppApi, request: { purpose: LinePurpose; 
   app.say(request.taskId, request.text);
   return `Sent to ${request.taskId}.`;
 }
+
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export interface StatusReporter {
+  readonly notify: (text: string) => void;
+  readonly notifyError: (text: string) => void;
+}
+
+/** submitLine, reporting the outcome on the status row. True when the line was sent. */
+export function sendLine(
+  app: FactoryAppApi,
+  request: { purpose: LinePurpose; taskId: string; text: string },
+  status: StatusReporter,
+): boolean {
+  try {
+    status.notify(submitLine(app, request));
+    return true;
+  } catch (error) {
+    status.notifyError(errorMessage(error));
+    return false;
+  }
+}

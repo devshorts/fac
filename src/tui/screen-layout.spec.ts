@@ -4,6 +4,7 @@ import {
   dashboardLayout,
   helpLayout,
   listWindowStart,
+  overviewArtifactsWidth,
   overviewCardBoxes,
   PANEL_TOP,
   taskViewLayout,
@@ -115,6 +116,12 @@ describe('taskViewLayout', () => {
     expect(files(['a.md'], 100)).toEqual({ listOuter: 16, listRows: 30, readerWidth: 80, readerViewport: 29 });
     expect(files(['a-rather-long-file-name.md'], 120).listOuter).toBe(32);
     expect(files(['a-very-very-very-long-file-name.md'], 90).listOuter).toBe(30);
+  });
+});
+
+describe('overviewArtifactsWidth', () => {
+  it.each([80, 99, 100, 160])('matches the Artifacts card text width at %i columns', (columns) => {
+    expect(overviewArtifactsWidth(columns)).toBe(viewLayout({ columns, rows: 40 }).overview.artifactsWidth);
   });
 });
 

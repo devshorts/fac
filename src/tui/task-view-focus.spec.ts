@@ -39,7 +39,6 @@ const FOCUS_ROWS: readonly FocusRow[] = [
     expected: { tab: 'files', focus: 'tabs', scroll: 0 },
   },
   { name: 'tab bar + down enters the panel', state: at({ tab: 'brief' }), key: 'down', expected: { tab: 'brief', focus: 'panel' } },
-  { name: 'tab bar + enter enters the panel', state: at({ tab: 'brief' }), key: 'enter', expected: { focus: 'panel' } },
   {
     name: 'Chat tab bar + down focuses the input at the bottom',
     state: at({ tab: 'chat', scroll: 3 }),
@@ -70,7 +69,6 @@ const FOCUS_ROWS: readonly FocusRow[] = [
   },
   { name: 'panel + esc returns to the tab bar', state: at({ tab: 'brief', focus: 'panel', scroll: 4 }), key: 'esc', expected: { focus: 'tabs', scroll: 4 } },
   { name: 'Files list + right opens the reader', state: at({ tab: 'files', focus: 'panel', scroll: 5 }), key: 'right', expected: { focus: 'reader', scroll: 0 } },
-  { name: 'Files list + enter opens the reader', state: at({ tab: 'files', focus: 'panel' }), key: 'enter', expected: { focus: 'reader' } },
   {
     name: 'Files list with no files + right stays',
     state: at({ tab: 'files', focus: 'panel' }),

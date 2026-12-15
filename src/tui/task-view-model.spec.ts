@@ -240,7 +240,7 @@ describe('overviewCards', () => {
       taskDir: '/t',
     });
 
-    const cards = overviewCards(model, layout);
+    const cards = overviewCards(model, layout, artifactLines(model.artifacts, layout.artifactsWidth));
 
     expect(cards.brief.map(lineText)).toEqual(['Tabs']);
     expect(cards.decisions.map(lineText)).toEqual(['+ Approved plan (you)']);
@@ -259,7 +259,7 @@ describe('overviewCards', () => {
       taskDir: '/t',
     });
 
-    const cards = overviewCards(model, layout);
+    const cards = overviewCards(model, layout, artifactLines(model.artifacts, layout.artifactsWidth));
 
     expect(cards.brief.map(lineText)).toEqual(['No brief.md yet.']);
     expect(cards.decisions.map(lineText)).toEqual(['None yet.']);

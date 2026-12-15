@@ -4,6 +4,7 @@ import type { TaskStatus } from '../tasks/task-state.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import {
   keyActionHandlers,
+  sendLine,
   type DispatchedAction,
   type KeyActionDeps,
   type PendingApproval,
@@ -261,5 +262,37 @@ describe('navigation keys', () => {
 
     expect(mouse.controls.mouseToggles).toBe(1);
     expect(help.controls.helpCloses).toBe(1);
+  });
+});
+
+describe('sendLine', () => {
+  function recorder() {
+    const notices: string[] = [];
+    const errors: string[] = [];
+    return { notices, errors, status: { notify: (text: string) => notices.push(text), notifyError: (text: string) => errors.push(text) } };
+  }
+
+  it('sends the line, reports it and returns true', () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'awaiting_gate');
+    const { notices, errors, status } = recorder();
+
+    const sent = sendLine(h.app, { purpose: 'reply', taskId, text: 'Keep it small.' }, status);
+
+    expect(sent).toBe(true);
+    expect(notices).toEqual([`Replied to ${taskId}.`]);
+    expect(errors).toEqual([]);
+    expect(inboxTypes(h, taskId)).toContain('reply');
+  });
+
+  it('reports the error and returns false when the send fails', () => {
+    const h = harness();
+    const { notices, errors, status } = recorder();
+
+    const sent = sendLine(h.app, { purpose: 'talk', taskId: 'T-999', text: 'hello' }, status);
+
+    expect(sent).toBe(false);
+    expect(notices).toEqual([]);
+    expect(errors).toHaveLength(1);
   });
 });

@@ -1,3 +1,4 @@
+import { clamp } from './clamp.js';
 import type { ViewTab } from './task-view-state.js';
 
 export const OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS = 100;
@@ -113,10 +114,6 @@ export interface OverviewCardBoxes {
   readonly liveChat: Box;
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
-}
-
 /** Text columns inside a bordered, padded box of `outer` columns. */
 export function innerWidth(outer: number): number {
   return Math.max(outer - BOX_CHROME_COLUMNS, 0);
@@ -180,10 +177,20 @@ function overviewBodies(input: OverviewInput, sideBySide: boolean) {
   return { decisionsBody, briefBody, artifactsBody, liveChatBody: Math.max(liveChatBody, 0) };
 }
 
+function overviewOuterWidths(columns: number): { briefOuter: number; artifactsOuter: number } {
+  if (columns < OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS) return { briefOuter: columns, artifactsOuter: columns };
+  const briefOuter = Math.round((columns * 3) / 5);
+  return { briefOuter, artifactsOuter: columns - briefOuter };
+}
+
+/** Text width of the Artifacts card; the width its lines are wrapped at before the layout is built. */
+export function overviewArtifactsWidth(columns: number): number {
+  return innerWidth(overviewOuterWidths(columns).artifactsOuter);
+}
+
 function overviewLayout(input: OverviewInput): OverviewLayout {
   const sideBySide = input.columns >= OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS;
-  const briefOuter = sideBySide ? Math.round((input.columns * 3) / 5) : input.columns;
-  const artifactsOuter = sideBySide ? input.columns - briefOuter : input.columns;
+  const { briefOuter, artifactsOuter } = overviewOuterWidths(input.columns);
   return {
     arrangement: sideBySide ? 'side-by-side' : 'stacked',
     briefOuter,
@@ -211,7 +218,7 @@ export function taskViewLayout(input: {
   columns: number;
   fileNames: readonly string[];
   decisionCount: number;
-  /** artifactLines(...).lines.length at the full width; used only when stacked. */
+  /** artifactLines(...).lines.length at overviewArtifactsWidth(columns); used only when stacked. */
   artifactRows: number;
 }): TaskViewLayout {
   const { columns } = input;

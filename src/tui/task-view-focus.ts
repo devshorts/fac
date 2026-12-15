@@ -1,10 +1,11 @@
+import { clampIndex } from './clamp.js';
 import type { HitTarget, PaneId } from './hit-regions.js';
 import type { ViewKeyScope } from './key-bindings.js';
 import type { MouseEvent } from './mouse-events.js';
 import { clampScroll, FOLLOW, VIEW_TABS, type ScrollCard, type ViewState, type ViewTab } from './task-view-state.js';
 
 /** show-log: the L key, which opens the Log tab at the end of the output. */
-export type FocusKey = 'up' | 'down' | 'left' | 'right' | 'enter' | 'esc' | 'tab' | 'show-log';
+export type FocusKey = 'up' | 'down' | 'left' | 'right' | 'esc' | 'tab' | 'show-log';
 
 export interface FocusContext {
   readonly fileCount: number;
@@ -41,10 +42,6 @@ interface ScrollRequest {
   readonly viewport: number;
   /** Reaching the bottom stores FOLLOW, so new lines stay in view. */
   readonly follow: boolean;
-}
-
-function clampIndex(value: number, count: number): number {
-  return Math.min(Math.max(value, 0), Math.max(count - 1, 0));
 }
 
 function scrolled(offset: number, request: ScrollRequest): number {
@@ -88,7 +85,6 @@ function stepTabBar(state: ViewState, key: FocusKey): FocusStep {
     case 'right':
       return keep(stepTab(state, 1));
     case 'down':
-    case 'enter':
       return keep(enterPanel(state));
     case 'esc':
       return { state, closeView: true };
@@ -121,7 +117,6 @@ function stepFileList(state: ViewState, key: FocusKey, context: FocusContext): V
     case 'down':
       return { ...state, file: clampIndex(file + 1, context.fileCount), scroll: 0 };
     case 'right':
-    case 'enter':
       return context.fileCount > 0 ? { ...state, file, focus: 'reader', scroll: 0 } : state;
     default:
       return state;

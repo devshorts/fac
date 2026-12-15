@@ -43,7 +43,7 @@ describe('resumeFromProblem', () => {
 
   it('reports a current stage missing from the workflow before comparing order', () => {
     expect(resumeFromProblem({ workflow, task: task({ stage: 'ghost' }), from: 'build' })).toBe(
-      'Stage "ghost" is not in the workflow; check .factory/factory.yaml.',
+      'Stage "ghost" is not in the workflow; check .factory/factory.yaml',
     );
   });
 });

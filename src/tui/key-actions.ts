@@ -1,8 +1,8 @@
 import path from 'node:path';
 
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
-import { FactoryError } from '../engine/errors.js';
-import { missingCurrentStageProblem, resumableStages } from '../engine/resume-stage.js';
+import { RESUMABLE_STATUSES, resumableStages } from '../engine/resume-stage.js';
+import { missingStageMessage } from '../engine/stage-lookup.js';
 import { configForTask } from '../engine/task-workflow.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import { startedError, type QueueMove } from '../queue/task-queue.js';
@@ -164,8 +164,6 @@ async function openTaskFile(deps: KeyActionDeps): Promise<void> {
   deps.controls.advanceFile();
 }
 
-const RESUMABLE: ReadonlySet<TaskStatus> = new Set(['paused', 'blocked', 'failed']);
-
 function togglePause(deps: KeyActionDeps): void {
   const { task, driverAlive } = requireSelected(deps);
   if (task.status === 'ready' && !driverAlive) {
@@ -173,7 +171,7 @@ function togglePause(deps: KeyActionDeps): void {
     deps.controls.notify(`Started ${task.id}.`);
     return;
   }
-  if (RESUMABLE.has(task.status)) {
+  if (RESUMABLE_STATUSES.has(task.status)) {
     deps.app.resume(task.id);
     deps.controls.notify(`Resumed ${task.id}.`);
     return;
@@ -242,13 +240,14 @@ function cancelPending(deps: KeyActionDeps): void {
 
 function openStagePicker(deps: KeyActionDeps): void {
   const { task } = requireSelected(deps);
-  if (!RESUMABLE.has(task.status)) {
+  if (!RESUMABLE_STATUSES.has(task.status)) {
     deps.controls.notify(`${task.id} is ${task.status}; b resumes only a paused, blocked or failed task.`);
     return;
   }
   const stages = resumableStages(configForTask(deps.app.config, task).workflow, task);
   if (stages.length === 0) {
-    throw new FactoryError(missingCurrentStageProblem(task.stage));
+    deps.controls.notify(missingStageMessage(task.stage));
+    return;
   }
   deps.controls.openStagePicker(task.id, stages);
 }

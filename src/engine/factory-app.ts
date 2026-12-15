@@ -52,7 +52,7 @@ import type {
   TaskView,
 } from './engine-contracts.js';
 import { FactoryError } from './errors.js';
-import { resumeFromProblem } from './resume-stage.js';
+import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
 import { TaskQueueService } from './task-queue-service.js';
@@ -71,7 +71,6 @@ export interface FactoryAppOpenDeps {
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
 const STEERABLE: readonly TaskStatus[] = ['ready', 'running'];
-const RESUMABLE_FROM: readonly TaskStatus[] = ['paused', 'blocked', 'failed'];
 /** An onboard task in one of these blocks a new one: it can still reach its gate or is waiting there. */
 const ACTIVE_ONBOARDING: ReadonlySet<TaskStatus> = new Set(['ready', 'running', 'awaiting_gate', 'paused']);
 
@@ -253,7 +252,7 @@ export class FactoryApp implements FactoryAppApi {
       this.resumeFrom(taskId, options.from);
       return;
     }
-    const task = this.requireStatus(taskId, ['ready', 'running', 'paused', 'blocked', 'failed'], 'resume');
+    const task = this.requireStatus(taskId, ['ready', 'running', ...RESUMABLE_STATUSES], 'resume');
     if (task.status === 'ready' || task.status === 'running') {
       if (this.deps.store.isDriverAlive(taskId)) throw new FactoryError(`${taskId} is already running.`);
       this.ensureDriver(taskId);
@@ -356,7 +355,7 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   private resumeFrom(taskId: string, from: string): void {
-    const task = this.requireStatus(taskId, RESUMABLE_FROM, 'resume');
+    const task = this.requireStatus(taskId, [...RESUMABLE_STATUSES], 'resume');
     if (this.deps.store.isDriverAlive(taskId)) {
       throw new FactoryError(`${taskId} has a running driver; wait for it to rest or run \`fac stop ${taskId}\` first.`);
     }

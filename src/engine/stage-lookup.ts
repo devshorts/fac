@@ -6,19 +6,28 @@ export function findStage(workflow: Workflow, name: string): Stage | undefined {
   return workflow.stages.find((stage) => stage.name === name);
 }
 
+/** The position of `name` in workflow order, or -1 when it is not in the workflow. */
+export function stageIndex(workflow: Workflow, name: string): number {
+  return workflow.stages.findIndex((stage) => stage.name === name);
+}
+
+export function missingStageMessage(name: string): string {
+  return `Stage "${name}" is not in the workflow; check .factory/factory.yaml`;
+}
+
 export function requireStage(workflow: Workflow, name: string): Stage {
   const stage = findStage(workflow, name);
   if (stage === undefined) {
-    throw new FactoryError(`Stage "${name}" is not in the workflow; check .factory/factory.yaml`);
+    throw new FactoryError(missingStageMessage(name));
   }
   return stage;
 }
 
 /** The stage after `name`, or undefined when `name` is the last stage. */
 export function nextStage(workflow: Workflow, name: string): Stage | undefined {
-  const index = workflow.stages.findIndex((stage) => stage.name === name);
+  const index = stageIndex(workflow, name);
   if (index < 0) {
-    throw new FactoryError(`Stage "${name}" is not in the workflow; check .factory/factory.yaml`);
+    throw new FactoryError(missingStageMessage(name));
   }
   return workflow.stages[index + 1];
 }

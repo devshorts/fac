@@ -1,18 +1,12 @@
 import type { Workflow } from '../config/schema.js';
-import type { TaskState } from '../tasks/task-state.js';
-import { findStage } from './stage-lookup.js';
+import type { TaskState, TaskStatus } from '../tasks/task-state.js';
+import { findStage, missingStageMessage, stageIndex } from './stage-lookup.js';
 import { sizeSkipReason } from './stage-skip.js';
 
 type ResumingTask = Pick<TaskState, 'stage' | 'size'>;
 
-function stageIndex(workflow: Workflow, name: string): number {
-  return workflow.stages.findIndex((stage) => stage.name === name);
-}
-
-/** The problem when the task's current stage is not in the workflow, e.g. after factory.yaml dropped it. */
-export function missingCurrentStageProblem(stage: string): string {
-  return `Stage "${stage}" is not in the workflow; check .factory/factory.yaml.`;
-}
+/** Statuses a task may resume from, with or without --from. */
+export const RESUMABLE_STATUSES: ReadonlySet<TaskStatus> = new Set(['paused', 'blocked', 'failed']);
 
 /** Stages at or before task.stage, in workflow order, that the task's size does not skip. */
 export function resumableStages(workflow: Workflow, task: ResumingTask): string[] {
@@ -44,7 +38,7 @@ export function resumeFromProblem(input: {
   }
 
   const currentIndex = stageIndex(workflow, task.stage);
-  if (currentIndex < 0) return missingCurrentStageProblem(task.stage);
+  if (currentIndex < 0) return missingStageMessage(task.stage);
   if (stageIndex(workflow, from) > currentIndex) return `Stage "${from}" comes after the current stage "${task.stage}"; --from only goes back.`;
 
   const sizeReason = sizeSkipReason(target, task.size?.value);

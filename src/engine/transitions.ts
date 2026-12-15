@@ -1,7 +1,7 @@
 import { loopTarget, type Gate, type Workflow } from '../config/schema.js';
 import type { InboxEvent, StageFailure, TaskState } from '../tasks/task-state.js';
 import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from './engine-contracts.js';
-import { resumeFromProblem, stagesBetween } from './resume-stage.js';
+import { RESUMABLE_STATUSES, resumeFromProblem, stagesBetween } from './resume-stage.js';
 import { nextStage, requireStage } from './stage-lookup.js';
 
 type Transition = { task: TaskState; effect: InboxEffect };
@@ -141,7 +141,7 @@ function pauseNote(event: Extract<InboxEvent, { type: 'pause' }>): string {
 }
 
 function isResumable(task: TaskState): boolean {
-  return task.status === 'paused' || task.status === 'blocked' || task.status === 'failed';
+  return RESUMABLE_STATUSES.has(task.status);
 }
 
 /** `The "pr" stage failed: <reason>`, a blank line, then the stored failure context. */

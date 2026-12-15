@@ -264,9 +264,10 @@ describe('b key', () => {
     const taskId = taskWithStatus(h, 'blocked');
     h.store.save({ ...h.task(taskId), stage: 'ghost' });
 
-    await expect(press(h, { taskId, action: 'resume-from' })).rejects.toThrow(
-      'Stage "ghost" is not in the workflow; check .factory/factory.yaml.',
-    );
+    const { controls } = await press(h, { taskId, action: 'resume-from' });
+
+    expect(controls.stagePickers).toEqual([]);
+    expect(controls.notices).toEqual(['Stage "ghost" is not in the workflow; check .factory/factory.yaml']);
   });
 });
 

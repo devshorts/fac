@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { FactoryError } from './errors.js';
-import { declaredGateNote, findStage, flagsReadFrom, nextStage, requireStage } from './stage-lookup.js';
+import {
+  declaredGateNote,
+  findStage,
+  flagsReadFrom,
+  missingStageMessage,
+  nextStage,
+  requireStage,
+  stageIndex,
+} from './stage-lookup.js';
 
 const workflow = EngineFixtures.standardWorkflow();
 
@@ -16,13 +24,29 @@ describe('findStage', () => {
   });
 });
 
+describe('stageIndex', () => {
+  it.each([
+    ['plan', 0],
+    ['cleanup', workflow.stages.length - 1],
+    ['ghost', -1],
+  ])('%s -> %s', (name, expected) => {
+    expect(stageIndex(workflow, name)).toBe(expected);
+  });
+});
+
+describe('missingStageMessage', () => {
+  it('names the stage and points at factory.yaml', () => {
+    expect(missingStageMessage('ghost')).toBe('Stage "ghost" is not in the workflow; check .factory/factory.yaml');
+  });
+});
+
 describe('requireStage', () => {
   it('returns a known stage', () => {
     expect(requireStage(workflow, 'review').gate).toBe('human');
   });
 
   it('throws a FactoryError for an unknown stage', () => {
-    expect(() => requireStage(workflow, 'ghost')).toThrow(FactoryError);
+    expect(() => requireStage(workflow, 'ghost')).toThrow(new FactoryError(missingStageMessage('ghost')));
   });
 });
 
@@ -36,7 +60,7 @@ describe('nextStage', () => {
   });
 
   it('throws a FactoryError for an unknown stage', () => {
-    expect(() => nextStage(workflow, 'ghost')).toThrow(FactoryError);
+    expect(() => nextStage(workflow, 'ghost')).toThrow(new FactoryError(missingStageMessage('ghost')));
   });
 });
 

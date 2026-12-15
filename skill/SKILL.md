@@ -191,7 +191,7 @@ fac stop <id>              # kill the run now; the task pauses
 fac resume <id>            # start a queued task now, restart a stale one, or continue a paused, blocked or failed task
 fac resume <id> --from <stage>   # send a paused, blocked or failed task back to this or an earlier stage
 fac cancel <id> --source skill --reason "<why>"   # end a task for good: removes worktree, branch, PR and remote branch
-fac delete <id>            # remove the folder of a cancelled or done task
+fac delete <id>            # remove the folder of a cancelled or done task; its worktree must be gone
 ```
 
 Cancel discards the task's uncommitted and unmerged work, so run it only when the user asks to cancel that task.

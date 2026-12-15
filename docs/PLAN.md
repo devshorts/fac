@@ -158,7 +158,8 @@ current gate's boards published), `fac say <id> <text...>`,
 `fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id> [--from <stage>]`, `fac clean <id> [--force]`,
 `fac cancel <id> [--reason <text>] [--source cli|skill]` (stops the driver, marks the task cancelled, drops it from
 its dependents, removes the worktree and branch, closes the open PR and deletes the remote branch; rerun to retry a
-failed step), `fac delete <id>` (removes the folder of a cancelled or done task), `fac logs <id> [-f] [--raw]`,
+failed step), `fac delete <id>` (removes the folder of a cancelled or done task; refused while its
+worktree exists), `fac logs <id> [-f] [--raw]`,
 `fac open <id>` (interactive resume in the worktree), `fac workflow` (stages with gate + description),
 `fac graph [--size <size>] [--svg [file]] [--task <id>] [--json] [--files [--check]]` (the workflow as a text tree
 with one branch per size, an SVG, or JSON; `--task` overlays one task's runs; `--files` shows which stages read and

@@ -284,7 +284,10 @@ export interface FactoryAppApi {
   cancel(taskId: string, input: CancelInput): Promise<CancelReport>;
   /** What cancel would remove; throws the same FactoryError as cancel for done tasks. */
   previewCancel(taskId: string): Promise<CancelPreview>;
-  /** Removes .factory/tasks/<id>/. Allowed when cancelled or done and no driver is alive; else FactoryError. */
+  /**
+   * Removes .factory/tasks/<id>/. Allowed when cancelled or done, no driver is alive and the worktree is gone; else
+   * FactoryError.
+   */
   deleteTask(taskId: string): void;
   /** Spawns `fac drive <id>` detached unless a live driver holds the lock. */
   ensureDriver(taskId: string): void;

@@ -49,6 +49,12 @@ class CancelFixture {
     this.h.store.save({ ...this.h.task(taskId), status });
   }
 
+  /** Sets a finished status and removes the worktree, as the cleanup stage or cancel would. */
+  finish(taskId: string, status: 'done' | 'cancelled'): void {
+    this.setStatus(taskId, status);
+    this.h.app.clean(taskId, { force: false });
+  }
+
   dispose(): void {
     this.h.dispose();
     this.gh.remove();
@@ -241,7 +247,7 @@ describe('FactoryApp.deleteTask', () => {
   it.each(['cancelled', 'done'] as const)('removes the folder of a %s task', (status) => {
     const f = fixture();
     const task = f.newTask();
-    f.setStatus(task.id, status);
+    f.finish(task.id, status);
 
     f.h.app.deleteTask(task.id);
 
@@ -252,12 +258,45 @@ describe('FactoryApp.deleteTask', () => {
     const f = fixture();
     const first = f.newTask('First');
     const second = f.newTask('Second', [first.id]);
-    f.setStatus(first.id, 'done');
+    f.finish(first.id, 'done');
 
     f.h.app.deleteTask(first.id);
 
     expect(f.h.task(second.id).dependsOn).toEqual([]);
     expect(f.h.app.queue()[0]?.waitsFor).toEqual([]);
+  });
+
+  it.each([
+    ['cancelled', 'cancel'],
+    ['done', 'clean'],
+  ] as const)('refuses a %s task whose worktree is left and names fac %s', (status, command) => {
+    const f = fixture();
+    const first = f.newTask('First');
+    const second = f.newTask('Second', [first.id]);
+    f.setStatus(first.id, status);
+
+    const deleting = () => f.h.app.deleteTask(first.id);
+
+    expect(deleting).toThrow(FactoryError);
+    expect(deleting).toThrow(
+      `Cannot delete ${first.id}: its worktree ${first.worktree} still exists; run \`fac ${command} ${first.id}\` first.`,
+    );
+    expect(fs.existsSync(f.h.repo.paths.taskDir(first.id))).toBe(true);
+    expect(f.h.worktreeExists(first)).toBe(true);
+    expect(f.h.task(second.id).dependsOn).toEqual([first.id]);
+  });
+
+  it('frees the id for a new task once the named command removed the worktree', async () => {
+    const f = fixture();
+    const task = f.newTask();
+    f.setStatus(task.id, 'cancelled');
+    await f.h.app.cancel(task.id, { source: 'cli' });
+
+    f.h.app.deleteTask(task.id);
+    const next = f.newTask('Next');
+
+    expect(next.id).toBe(task.id);
+    expect(f.h.worktreeExists(next)).toBe(true);
   });
 
   it('refuses a paused task and keeps its folder', () => {

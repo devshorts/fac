@@ -345,8 +345,10 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   deleteTask(taskId: string): void {
-    this.requireStatus(taskId, DELETABLE, 'delete');
+    const task = this.requireStatus(taskId, DELETABLE, 'delete');
     if (this.deps.store.isDriverAlive(taskId)) throw new FactoryError(`${taskId} has a running driver; wait for it to exit.`);
+    this.requireWorktreeGone(task);
+
     this.taskQueue.dropDependency(taskId);
     this.startQueued();
     fs.rmSync(this.paths.taskDir(taskId), { recursive: true, force: true });
@@ -435,6 +437,15 @@ export class FactoryApp implements FactoryAppApi {
 
   private decisionsOf(task: TaskState): DecisionEntry[] {
     return buildDecisionLog(task.id, this.inboxEvents(task.id));
+  }
+
+  /** Deleting the folder frees the id, and the next task to take it could not add its worktree over this one. */
+  private requireWorktreeGone(task: TaskState): void {
+    if (!fs.existsSync(this.paths.absolute(task.worktree))) return;
+    const command = task.status === 'cancelled' ? 'cancel' : 'clean';
+    throw new FactoryError(
+      `Cannot delete ${task.id}: its worktree ${task.worktree} still exists; run \`fac ${command} ${task.id}\` first.`,
+    );
   }
 
   private view(task: TaskState): TaskView {

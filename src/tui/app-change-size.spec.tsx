@@ -5,7 +5,7 @@ import { GitError } from '../git/cli-git-service.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
-import { TuiHarness } from '../testing/tui-harness.js';
+import { TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
 import { CHANGE_SIZE_REST_MS } from './dashboard/use-change-size.js';
 
 const LIST_CELL = { x: 10, y: 5 };
@@ -46,8 +46,8 @@ class ChangeSizeFixture {
   readonly timers = new ManualTimerScheduler();
   readonly h: TuiHarness;
 
-  constructor(views: TaskView[]) {
-    this.h = TuiHarness.create(views, { timers: this.timers });
+  constructor(views: TaskView[], options: Pick<TuiHarnessOptions, 'pollMs'>) {
+    this.h = TuiHarness.create(views, { timers: this.timers, ...options });
     this.h.app.worktreeChanges.mockImplementation((taskId) => this.reads.start(taskId));
   }
 
@@ -95,16 +95,19 @@ function insertions(count: number): WorktreeChanges {
 
 const FOUR_TASKS = [running('T-001'), running('T-002', 'design'), running('T-003'), running('T-004')];
 
-async function started(views: TaskView[] = FOUR_TASKS): Promise<ChangeSizeFixture> {
-  const fixture = new ChangeSizeFixture(views);
+async function started(
+  views: TaskView[] = FOUR_TASKS,
+  options: Pick<TuiHarnessOptions, 'pollMs'> = {},
+): Promise<ChangeSizeFixture> {
+  const fixture = new ChangeSizeFixture(views, options);
   harnesses.push(fixture.h);
   await fixture.start();
   return fixture;
 }
 
 /** Started, with the first task's size read and shown. */
-async function startedWithSize(views?: TaskView[]): Promise<ChangeSizeFixture> {
-  const fixture = await started(views);
+async function startedWithSize(views?: TaskView[], options?: Pick<TuiHarnessOptions, 'pollMs'>): Promise<ChangeSizeFixture> {
+  const fixture = await started(views, options);
   await fixture.rest();
   fixture.reads.finish(0, insertions(5));
   await fixture.waitForChanges('1 file +5 -0');
@@ -190,9 +193,10 @@ describe('change size of the selected task', () => {
   });
 
   it('reads again on u and when a run ends, and not on other renders or reloads', async () => {
-    const fixture = await startedWithSize([running('T-001')]);
+    const fixture = await startedWithSize([running('T-001')], { pollMs: 20 });
 
     await fixture.h.press('i', 'i');
+    await fixture.h.waitForReload();
     fixture.timers.advance(CHANGE_SIZE_REST_MS);
     expect(fixture.reads.taskIds).toEqual(['T-001']);
 
@@ -201,7 +205,6 @@ describe('change size of the selected task', () => {
     expect(fixture.changesRow()).toBe('1 file +5 -0');
 
     fixture.h.app.replaceView(taskView('T-001', { status: 'running', runs: [ENDED_RUN] }));
-    await fixture.h.press('i');
     await fixture.waitForReads(['T-001', 'T-001', 'T-001']);
     expect(fixture.changesRow()).toBe('1 file +5 -0');
   });

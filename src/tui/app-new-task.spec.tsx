@@ -115,7 +115,8 @@ describe('TUI new-task form', () => {
     await h.press('m');
     expect(h.footerRow()).toContain('esc leave prompt');
     h.app.replaceView(taskView('T-001', { status: 'paused' }));
-    await h.waitFor(() => h.footerRow().includes('m say'));
+    await h.waitForReload();
+    expect(h.footerRow()).toContain('m say');
 
     await enterTitle(h, 'Add CSV export');
     await h.press(KEYS.right, KEYS.right, KEYS.enter);

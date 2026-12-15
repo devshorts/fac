@@ -244,6 +244,13 @@ export class TuiHarness {
     throw new Error(`Timed out waiting for the frame:\n${this.frame()}`);
   }
 
+  /** Waits until a poll lists the tasks again and App shows the result; needs a short `pollMs`. */
+  async waitForReload(): Promise<void> {
+    const before = this.app.listTasks.mock.calls.length;
+    await this.waitFor(() => this.app.listTasks.mock.calls.length > before);
+    await settle();
+  }
+
   /** Plain frame: every SGR and OSC 8 sequence removed. */
   frame(): string {
     return this.styledFrame().rows.join('\n');

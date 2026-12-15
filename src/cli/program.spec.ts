@@ -88,6 +88,16 @@ describe('fac help', () => {
     expect(text.match(/\$ fac stats/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('fac resume help documents --from', () => {
+    const resume = commands.find((command) => command.name() === 'resume');
+    if (resume === undefined) throw new Error('resume is not registered');
+
+    const help = helpOf(resume);
+
+    expect(help).toContain('--from <stage>');
+    expect(examplesBlock(help)).toContain('fac resume T-003 --from build');
+  });
+
   it('prints graph help with its options and examples, and lists graph under Inspect', async () => {
     let text = '';
     const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });

@@ -81,22 +81,6 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
       return `Stopping ${invocation.text(0)}.`;
     },
   },
-  {
-    name: 'resume',
-    description:
-      'Start a queued task now (ignores order and maxParallel), restart one whose driver died, or continue a paused, blocked or failed task from its current stage',
-    arguments: [ID_ARGUMENT],
-    examples: [
-      { run: 'fac resume T-001', explain: 'Pick up where the task left off' },
-      { run: 'fac resume T-002', explain: 'Start a queued or held task at once' },
-    ],
-    apply: (app, invocation) => {
-      const id = invocation.text(0);
-      const wasReady = app.getTask(id).task.status === 'ready';
-      app.resume(id);
-      return wasReady ? `Started ${id}.` : `Resumed ${id}.`;
-    },
-  },
 ];
 
 export function steeringCommands(context: CliContext): CommandSpec[] {
@@ -104,7 +88,7 @@ export function steeringCommands(context: CliContext): CommandSpec[] {
     const command = simpleCommand(context, steer);
     return steer.name === 'reply' ? [command, answerCommand(context)] : [command];
   });
-  return [...steers, artifactCommand(context), cleanCommand(context), openCommand(context)];
+  return [...steers, resumeCommand(context), artifactCommand(context), cleanCommand(context), openCommand(context)];
 }
 
 function simpleCommand(context: CliContext, steer: SimpleSteer): CommandSpec {
@@ -118,6 +102,43 @@ function simpleCommand(context: CliContext, steer: SimpleSteer): CommandSpec {
     action: async (invocation) => {
       const app = await context.openApp();
       context.io.out(steer.apply(app, invocation));
+    },
+  };
+}
+
+function resumeCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'resume',
+    description:
+      'Start a queued task now (ignores order and maxParallel), restart one whose driver died, or continue a paused, ' +
+      'blocked or failed task from its current stage, or from an earlier stage with --from',
+    group: 'Steering',
+    arguments: [ID_ARGUMENT],
+    options: [
+      {
+        flags: '--from <stage>',
+        description:
+          'Send a paused, blocked or failed task back to this stage (the current one or an earlier one); ' +
+          'the last failure goes into its first prompt',
+      },
+    ],
+    examples: [
+      { run: 'fac resume T-001', explain: 'Pick up where the task left off' },
+      { run: 'fac resume T-002', explain: 'Start a queued or held task at once' },
+      { run: 'fac resume T-003 --from build', explain: 'Send a task blocked at pr back to build with the conflict output' },
+    ],
+    action: async (invocation) => {
+      const app = await context.openApp();
+      const id = invocation.text(0);
+      const from = invocation.optionText('from');
+      if (from !== undefined) {
+        app.resume(id, { from });
+        context.io.out(`Resumed ${id} from ${from}.`);
+        return;
+      }
+      const wasReady = app.getTask(id).task.status === 'ready';
+      app.resume(id);
+      context.io.out(wasReady ? `Started ${id}.` : `Resumed ${id}.`);
     },
   };
 }

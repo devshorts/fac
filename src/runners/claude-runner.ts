@@ -1,7 +1,8 @@
 import type { RunnerKind } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GroupProcess, ProcessLauncher } from '../process/process-launcher.js';
-import type { AgentRunner, RunOutcome, RunRequest } from './runner.js';
+import { ClaudeChatParser } from './chat-parsers.js';
+import type { AgentRunner, ChatLogParser, RunOutcome, RunRequest } from './runner.js';
 import { buildClaudeArgs, claudeUserLine, parseClaudeLine, type ClaudeSession } from './claude-protocol.js';
 import { readLines } from './line-reader.js';
 import { formatClaudeLogLine } from './log-format.js';
@@ -123,6 +124,10 @@ export class ClaudeRunner implements AgentRunner {
 
   formatLogLine(raw: string): string | undefined {
     return formatClaudeLogLine(raw);
+  }
+
+  chatParser(): ChatLogParser {
+    return new ClaudeChatParser();
   }
 
   private sessionFor(request: RunRequest): ClaudeSession {

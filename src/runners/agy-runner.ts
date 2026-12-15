@@ -1,7 +1,8 @@
 import type { RunnerKind } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GroupProcess, ProcessLauncher } from '../process/process-launcher.js';
-import type { AgentRunner, RunOutcome, RunRequest } from './runner.js';
+import { AgyChatParser } from './chat-parsers.js';
+import type { AgentRunner, ChatLogParser, RunOutcome, RunRequest } from './runner.js';
 import { AgyTurnText, buildAgyArgs, parseAgyLine } from './agy-protocol.js';
 import { DEFAULT_POLL_MS } from './run-timing.js';
 import { readLines } from './line-reader.js';
@@ -118,5 +119,9 @@ export class AgyRunner implements AgentRunner {
 
   formatLogLine(raw: string): string | undefined {
     return formatAgyLogLine(raw);
+  }
+
+  chatParser(): ChatLogParser {
+    return new AgyChatParser();
   }
 }

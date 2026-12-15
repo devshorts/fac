@@ -2,10 +2,10 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { CliContext, CliIo } from './cli/cli-context.js';
+import { writeFileUnder } from './cli/file-writer.js';
 import { buildProgram } from './cli/program.js';
 import { initFactory } from './config/init.js';
 import type { FactoryAppApi, ResumeTarget } from './engine/engine-contracts.js';
@@ -38,17 +38,6 @@ function readFile(file: string): string {
   } catch (error) {
     throw new FactoryError(`Could not read ${file}: ${error instanceof Error ? error.message : String(error)}`);
   }
-}
-
-function writeFileUnder(cwd: string, file: string, content: string): string {
-  const absolute = path.resolve(cwd, file);
-  try {
-    fs.mkdirSync(path.dirname(absolute), { recursive: true });
-    fs.writeFileSync(absolute, content, 'utf8');
-  } catch (error) {
-    throw new FactoryError(`Could not write ${file}: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  return absolute;
 }
 
 function createContext(cwd: string): CliContext {

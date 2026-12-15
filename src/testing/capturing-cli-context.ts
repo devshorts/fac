@@ -1,7 +1,5 @@
-import fs from 'node:fs';
-import path from 'node:path';
-
 import type { CliContext, InitOutcome } from '../cli/cli-context.js';
+import { writeFileUnder } from '../cli/file-writer.js';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 
 /** A CliContext over a ready app that keeps everything written to stdout and stderr and writes real files under `cwd`. */
@@ -53,10 +51,7 @@ export class CapturingCliContext implements CliContext {
   }
 
   writeFile(file: string, content: string): string {
-    const absolute = path.resolve(this.cwd, file);
-    fs.mkdirSync(path.dirname(absolute), { recursive: true });
-    fs.writeFileSync(absolute, content, 'utf8');
-    return absolute;
+    return writeFileUnder(this.cwd, file, content);
   }
 
   sleep(): Promise<void> {

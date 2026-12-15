@@ -28,6 +28,7 @@ import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { GraphOverlay, graphViewportLines, nextGraphTab, type GraphTab } from './graph-overlay.js';
 import { HelpOverlay, helpLines, KeyFooter } from './help-overlay.js';
 import {
+  changesTasks,
   isDispatchedAction,
   keyActionHandlers,
   sendLine,
@@ -363,7 +364,9 @@ export function App({
     // before that task runs sees the old state.
     new Promise<void>((resolve) => resolve(handlers[action]()))
       .catch((error: unknown) => notifyError(errorMessage(error)))
-      .finally(refresh);
+      .finally(() => {
+        if (changesTasks(action)) refresh();
+      });
   };
 
   const openLink = (url: string) => {
@@ -431,11 +434,12 @@ export function App({
     try {
       notify(sendPrompt(app, { taskId: selected.task.id, route: selectedRoute, text }));
       setPromptFocused(false);
-      refresh();
       return true;
     } catch (error) {
       notifyError(errorMessage(error));
       return false;
+    } finally {
+      refresh();
     }
   };
 
@@ -468,7 +472,7 @@ export function App({
   const sendFromChat = (text: string): boolean => {
     if (viewed === undefined) return false;
     const sent = sendLine(app, { purpose: 'talk', taskId: viewed.task.id, text }, { notify, notifyError });
-    if (sent) refresh();
+    refresh();
     return sent;
   };
 

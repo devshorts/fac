@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { NewTaskInput } from '../engine/engine-contracts.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
-import { KEYS, TuiHarness } from '../testing/tui-harness.js';
+import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
 import { EMPTY_TITLE_ERROR } from './new-task-form.js';
 
@@ -12,10 +12,10 @@ const LONG_TITLE = 'Resize the dashboard panes by dragging the divider with the 
 
 const harnesses: TuiHarness[] = [];
 
-async function started(handoff = new SavingEditorHandoff(''), size: { columns?: number } = {}): Promise<TuiHarness> {
+async function started(handoff = new SavingEditorHandoff(''), options: Pick<TuiHarnessOptions, 'size' | 'pollMs'> = {}): Promise<TuiHarness> {
   const h = TuiHarness.create(
     [taskView('T-001', { status: 'running' }), taskView('T-002', { status: 'ready', queueRank: 'a0' })],
-    { handoff, size },
+    { handoff, ...options },
   );
   harnesses.push(h);
   await h.start();
@@ -111,19 +111,17 @@ describe('TUI new-task form', () => {
   });
 
   it('leaves the keys on the list when the new task starts after a prompt lost its task', async () => {
-    const h = await started();
+    const h = await started(undefined, { pollMs: 20 });
     await h.press('m');
     expect(h.footerRow()).toContain('esc leave prompt');
     h.app.replaceView(taskView('T-001', { status: 'paused' }));
-    await h.press(KEYS.up);
-    expect(h.footerRow()).toContain('m say');
+    await h.waitFor(() => h.footerRow().includes('m say'));
 
     await enterTitle(h, 'Add CSV export');
     await h.press(KEYS.right, KEYS.right, KEYS.enter);
     await finishDefaults(h);
     await h.waitFor(() => h.selectedTaskId() === 'T-003');
     h.app.replaceView(taskView('T-003', { status: 'running' }));
-    await h.press('i');
 
     await h.waitFor((frame) => /T-003 .*running/.test(frame));
     expect(h.footerRow()).toContain('m say');
@@ -166,7 +164,7 @@ describe('TUI new-task form', () => {
   });
 
   it('shows the title retyped after an empty submit at 80 columns', async () => {
-    const h = await started(new SavingEditorHandoff(''), NARROW);
+    const h = await started(new SavingEditorHandoff(''), { size: NARROW });
     await h.press('n');
     await h.waitFor((frame) => frame.includes('New task title:'));
     await h.press(KEYS.enter);
@@ -190,7 +188,7 @@ describe('TUI new-task form', () => {
   });
 
   it('shows every brief option and the typed brief under a long title at 80 columns', async () => {
-    const h = await started(new SavingEditorHandoff(''), NARROW);
+    const h = await started(new SavingEditorHandoff(''), { size: NARROW });
 
     await enterTitle(h, LONG_TITLE);
     expect(h.statusRow()).toContain('[one line]  $EDITOR  no brief');
@@ -201,7 +199,7 @@ describe('TUI new-task form', () => {
   });
 
   it('keeps every brief option beside the empty editor error at 80 columns', async () => {
-    const h = await started(new SavingEditorHandoff(''), NARROW);
+    const h = await started(new SavingEditorHandoff(''), { size: NARROW });
 
     await enterTitle(h, LONG_TITLE);
     await h.press(KEYS.right, KEYS.enter);

@@ -203,6 +203,7 @@ export class FakeFactoryApp implements FactoryAppApi {
     this.views = [...this.views, created];
     return { task: created.task, started: false };
   });
+  readonly listTasks = vi.fn<() => TaskView[]>(() => this.views);
   /** Inbox events per task id. */
   readonly inbox = new Map<string, InboxEvent[]>();
 
@@ -211,10 +212,6 @@ export class FakeFactoryApp implements FactoryAppApi {
     private views: TaskView[],
     readonly config: FactoryConfig = tuiTestConfig(),
   ) {}
-
-  listTasks(): TaskView[] {
-    return this.views;
-  }
 
   /** Swaps in a view for the task with the same id; the next listTasks() shows it. */
   replaceView(next: TaskView): void {

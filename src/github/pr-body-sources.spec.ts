@@ -75,6 +75,13 @@ describe('readPrBodySources', () => {
     expect(sources().artifactUrls).toEqual([URL_ONE]);
   });
 
+  it('ignores artifact urls inside markdown code', () => {
+    write('brief.md', 'Lead.');
+    write('plan.md', `Match \`[x](${URL_ONE})\` here.\n\n\`\`\`\n${URL_ONE}\n\`\`\`\n\nThe board: ${URL_TWO}.\n`);
+
+    expect(sources().artifactUrls).toEqual([URL_TWO]);
+  });
+
   it('ignores files in subfolders and files that are not markdown or JSON', () => {
     write('brief.md', 'Lead.');
     write('notes.txt', URL_ONE);

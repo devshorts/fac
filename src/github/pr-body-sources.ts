@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { type Token, type Tokens, lexer } from 'marked';
+import { type Token, type Tokens, lexer, walkTokens } from 'marked';
 
 import { FactoryError } from '../engine/errors.js';
 import { TASK_ARTIFACT_FILE, readTaskArtifact } from '../tasks/task-artifact.js';
 
 export const PR_DESCRIPTION_FILE = 'pr-description.md';
 const BRIEF_FILE = 'brief.md';
-const LINKED_FILE_EXTENSIONS: ReadonlySet<string> = new Set(['.md', '.json']);
+const MARKDOWN_EXTENSION = '.md';
+const LINKED_FILE_EXTENSIONS: ReadonlySet<string> = new Set([MARKDOWN_EXTENSION, '.json']);
 
 /** Quotes, markdown link parens and angle brackets end a URL, so JSON strings and links never leak into it. */
 const CLAUDE_URL = /https:\/\/claude\.ai\/[^\s"'`<>()[\]{}]+/g;
@@ -49,8 +50,22 @@ function readProse(task: PrBodyTask): string {
 
 function readArtifactUrls(taskDir: string): string[] {
   const recorded = readTaskArtifact(readOptional(path.join(taskDir, TASK_ARTIFACT_FILE)))?.url;
-  const linked = linkedFiles(taskDir).flatMap((file) => claudeArtifactUrls(fs.readFileSync(file, 'utf8')));
+  const linked = linkedFiles(taskDir).flatMap((file) => fileArtifactUrls(file));
   return [...new Set([...(recorded === undefined ? [] : [recorded]), ...linked])];
+}
+
+/** Markdown yields only its links, so example URLs in code spans and code blocks stay out. */
+function fileArtifactUrls(file: string): string[] {
+  const text = fs.readFileSync(file, 'utf8');
+  return path.extname(file) === MARKDOWN_EXTENSION ? markdownArtifactUrls(text) : claudeArtifactUrls(text);
+}
+
+function markdownArtifactUrls(markdown: string): string[] {
+  const hrefs: string[] = [];
+  walkTokens(lexer(markdown), (token) => {
+    if (token.type === 'link') hrefs.push((token as Tokens.Link).href);
+  });
+  return claudeArtifactUrls(hrefs.join('\n'));
 }
 
 function linkedFiles(taskDir: string): string[] {

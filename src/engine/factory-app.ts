@@ -249,6 +249,7 @@ export class FactoryApp implements FactoryAppApi {
   say(taskId: string, text: string): void {
     const body = this.requireText(text, 'say');
     const task = this.load(taskId);
+    if (task.status === 'cancelled') throw new FactoryError(`Nothing would hear this: ${taskId} is cancelled.`);
     if (!this.hasListener(task)) {
       throw new FactoryError(
         `Nothing would hear this: ${taskId} is ${task.status} with no running driver and no agent session at stage ` +

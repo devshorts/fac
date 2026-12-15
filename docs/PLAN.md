@@ -18,20 +18,24 @@ mutates `state.yaml` after creation.
 
 ## Default workflow (defaults/factory.yaml)
 
-| stage | kind | gate | notes |
-|---|---|---|---|
-| intake | persona intake | auto | turns the raw item (brief.md) into a structured brief: problem, scope, acceptance criteria |
-| plan | persona planner (claude opus) | auto | writes plan.md: approach, contracts first, files to touch, test plan |
-| plan-review | persona plan-critic (agy, model gemini-4-hydrogen-high, captureTo plan-review.md) | auto | independent critique, ranked |
-| synthesize | persona synthesizer | if-needed | merges critique into plan.md, writes questions.md (and gate.json when it has questions); NEEDS_HUMAN: YES only when questions need the user |
-| design | persona designer | if-needed | if the change touches UI: design.md (+ optional artifact), gate.json with its open choices, and NEEDS_HUMAN: YES; else writes design.md "No UI changes." and NEEDS_HUMAN: NO |
-| build | persona builder (permissions full) | auto | implements plan, writes and runs tests, commits all work on the branch |
-| review | persona reviewer (verdict) | auto | onFail build, maxLoops 2; FAIL when any high or medium finding; writes review.md |
-| pr | command | auto | onFail build, maxLoops 1; refuses dirty tree or zero commits; fetches the base branch and rebases onto origin/<baseBranch> (on conflict: aborts, lists the conflicting files, fails); push --force-with-lease; create PR if none (title FAC_TASK_TITLE, body plan.md) |
-| ci | persona ci-shepherd (permissions full, verdict) | auto | `gh pr checks --watch`; fixes failures, pushes, repeats up to 3 times; PASS when green or when the repo has no checks |
-| merge | command | auto | onFail build, maxLoops 1; trial rebase onto origin/<baseBranch> in a throwaway worktree (on conflict: lists the conflicting files, fails); then `gh pr merge "$FAC_BRANCH" --squash` |
-| deploy | command | auto | fetch, `git checkout --detach origin/$FAC_BASE_BRANCH`, then `sh -c "$FAC_VAR_DEPLOY"` |
-| cleanup | action cleanup | auto | removes worktree |
+| stage | kind | gate | sizes | notes |
+|---|---|---|---|---|
+| intake | persona intake | auto | all | turns the raw item (brief.md) into a structured brief: problem, scope, acceptance criteria; ends with `SIZE: SMALL\|MEDIUM\|LARGE` |
+| plan | persona planner (claude opus) | if-needed | medium, large | writes plan.md: approach, contracts first, files to touch, test plan; a plan over about 150 lines proposes a split and ends with NEEDS_HUMAN: YES |
+| plan-review | persona plan-critic (agy, model gemini-4-hydrogen-high, captureTo plan-review.md) | auto | large | independent critique, ranked; ends with `FINDINGS: YES\|NO` |
+| synthesize | persona synthesizer | if-needed | large | skipUnless plan-review FINDINGS; merges critique into plan.md, writes questions.md (and gate.json when it has questions); NEEDS_HUMAN: YES only when questions need the user |
+| design | persona designer | if-needed | large | if the change touches UI: design.md (+ optional artifact), gate.json with its open choices, and NEEDS_HUMAN: YES; else writes design.md "No UI changes." and NEEDS_HUMAN: NO |
+| build | persona builder (permissions full) | auto | all | implements plan (or brief.md when there is no plan), writes and runs tests, commits all work on the branch |
+| review | persona reviewer (verdict) | auto | all | onFail build, maxLoops 2; FAIL when any high or medium finding; writes review.md |
+| pr | command | auto | all | onFail build, maxLoops 1; refuses dirty tree or zero commits; fetches the base branch and rebases onto origin/<baseBranch> (on conflict: aborts, lists the conflicting files, fails); push --force-with-lease; create PR if none (title FAC_TASK_TITLE, body plan.md, or brief.md when there is no plan) |
+| ci | persona ci-shepherd (permissions full, verdict) | auto | all | `gh pr checks --watch`; fixes failures, pushes, repeats up to 3 times; PASS when green or when the repo has no checks |
+| merge | command | auto | all | onFail build, maxLoops 1; trial rebase onto origin/<baseBranch> in a throwaway worktree (on conflict: lists the conflicting files, fails); then `gh pr merge "$FAC_BRANCH" --squash` |
+| deploy | command | auto | all | fetch, `git checkout --detach origin/$FAC_BASE_BRANCH`, then `sh -c "$FAC_VAR_DEPLOY"` |
+| cleanup | action cleanup | auto | all | removes worktree |
+
+Task size: `fac new --size` fixes it; otherwise the latest `SIZE:` line from a persona run sets it. A task with no
+size runs every stage. `skipUnless: { stage, signal }` runs a stage only when the latest run of that earlier persona
+stage did not report `<SIGNAL>: NO`; a stage that never ran or was skipped counts as NO, a missing signal as YES.
 
 `vars.deploy` default: a command that prints "Set vars.deploy in .factory/factory.yaml" to stderr and exits 1.
 `vars.check` default: empty. When set, it must be plain commands joined by `&&`; config load rejects pipes, redirects, `;`, `$`, and other shell syntax.
@@ -87,6 +91,9 @@ runUntilRest:
     status = running; save
     result = execute stage; task = applyStageResult(...); save
 ```
+- Skipped stage: before running anything, a stage whose `sizes` exclude the task's size, or whose `skipUnless` fails,
+  appends a RunRecord of kind skipped (with skipReason, no log file) and advances to the next stage without its gate.
+  note and pendingFeedback carry over to the next stage that runs.
 - Persona stage: fresh session unless revising. feedback = task.pendingFeedback. After the run: write captureTo from
   the last turn text; check each `writes` file exists with mtime >= run start (else fail "did not write X");
   verdict persona with missing/FAIL verdict -> fail with failureContext = review file contents (writes) or last turn.

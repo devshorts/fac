@@ -4,7 +4,7 @@ import { PersonaSchema, WorkflowSchema, type FactoryConfig } from '../config/sch
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ChatLogParser } from '../runners/runner.js';
-import type { InboxEvent, RunRecord, TaskKind, TaskSizing, TaskStatus } from '../tasks/task-state.js';
+import type { Hold, InboxEvent, RunRecord, TaskKind, TaskSizing, TaskStatus } from '../tasks/task-state.js';
 import { FakeRunner } from './fake-runner.js';
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
@@ -20,6 +20,9 @@ export interface TaskViewOptions {
   artifactUrl?: string;
   /** Defaults to false. */
   boardsUnpublished?: boolean;
+  queueRank?: string;
+  dependsOn?: string[];
+  hold?: Hold;
 }
 
 /** A TaskView with defaults; needsYou = stale || status in {awaiting_gate, blocked, failed}, like the engine. */
@@ -41,6 +44,9 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       inboxCursor: 0,
       runs,
       ...(options.size === undefined ? {} : { size: options.size }),
+      ...(options.queueRank === undefined ? {} : { queueRank: options.queueRank }),
+      dependsOn: options.dependsOn ?? [],
+      ...(options.hold === undefined ? {} : { hold: options.hold }),
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
       ...(options.note === undefined ? {} : { note: options.note }),

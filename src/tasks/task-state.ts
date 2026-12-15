@@ -66,8 +66,21 @@ export type SizeSource = z.infer<typeof SizeSourceSchema>;
 export const TaskSizingSchema = z.strictObject({ value: TaskSizeSchema, source: SizeSourceSchema });
 export type TaskSizing = z.infer<typeof TaskSizingSchema>;
 
+/** Who held or paused a task. The CLI cannot tell a person from a Claude session, so sessions pass `skill`. */
+export const HoldSourceSchema = z.enum(['cli', 'tui', 'skill', 'queue']);
+export type HoldSource = z.infer<typeof HoldSourceSchema>;
+
+export const HoldSchema = z.strictObject({
+  source: HoldSourceSchema,
+  /** Free text shown in the queue, e.g. "waits for design". */
+  reason: z.string().min(1).optional(),
+});
+export type Hold = z.infer<typeof HoldSchema>;
+
+const TASK_ID = /^T-\d{3,}$/;
+
 export const TaskStateSchema = z.strictObject({
-  id: z.string().regex(/^T-\d{3,}$/),
+  id: z.string().regex(TASK_ID),
   title: z.string(),
   kind: TaskKindSchema.default('change'),
   branch: z.string(),
@@ -89,6 +102,12 @@ export const TaskStateSchema = z.strictObject({
   runs: z.array(RunRecordSchema).default([]),
   /** Absent: unsized, every stage runs. */
   size: TaskSizingSchema.optional(),
+  /** Fractional-index key (fractional-indexing package); compared by code point. Read only while the task is queued. */
+  queueRank: z.string().min(1).optional(),
+  /** Task ids that must be done before this task may start from the queue. */
+  dependsOn: z.array(z.string().regex(TASK_ID)).default([]),
+  /** Present while the task is held in the queue; absent means eligible. */
+  hold: HoldSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -102,7 +121,12 @@ export const InboxEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('message'), text: z.string().min(1), at: z.string() }),
   z.strictObject({ type: z.literal('approve'), stage: z.string(), at: z.string() }),
   z.strictObject({ type: z.literal('reply'), stage: z.string(), text: z.string().min(1), at: z.string() }),
-  z.strictObject({ type: z.literal('pause'), at: z.string() }),
+  z.strictObject({
+    type: z.literal('pause'),
+    at: z.string(),
+    source: HoldSourceSchema.optional(),
+    reason: z.string().min(1).optional(),
+  }),
   z.strictObject({ type: z.literal('stop'), at: z.string() }),
   z.strictObject({ type: z.literal('resume'), at: z.string() }),
 ]);
@@ -116,3 +140,8 @@ export const RESTING_STATUSES: ReadonlySet<TaskStatus> = new Set([
   'failed',
   'done',
 ]);
+
+/** Queued: ready and never driven. A task leaves the queue for good once a driver records a run. */
+export function isQueued(task: Pick<TaskState, 'status' | 'runs'>): boolean {
+  return task.status === 'ready' && task.runs.length === 0;
+}

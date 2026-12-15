@@ -26,9 +26,12 @@
 # gateNote (optional) replaces the task note while the task waits at this stage's gate.
 # Say what approving does. One line; ${FAC_*} placeholders take the values commands see,
 # plus ${FAC_PR_NUMBER}, the open pull request's number, or ? when there is none.
+#
+# maxParallel: how many agents may work at once; fac starts queued tasks up to this cap (default 3).
 
 baseBranch: main
 branchPrefix: factory/
+maxParallel: 3
 
 # Runs once in each new worktree before the first stage.
 # setup: pnpm install

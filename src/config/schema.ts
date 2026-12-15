@@ -124,6 +124,8 @@ export const WorkflowSchema = z
   .strictObject({
     baseBranch: z.string().default('main'),
     branchPrefix: z.string().default('factory/'),
+    /** How many tasks may have an agent at work at once; the queue starts tasks up to this cap. */
+    maxParallel: z.number().int().positive().default(3),
     /** Shell command run once in a new worktree before the first stage, e.g. "pnpm install". */
     setup: z.string().optional(),
     /** Exported to commands and personas as FAC_VAR_<NAME_UPPER_SNAKE>. */

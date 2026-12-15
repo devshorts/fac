@@ -43,6 +43,7 @@ export class EngineFixtures {
       loops: {},
       inboxCursor: 0,
       runs: [],
+      dependsOn: [],
       createdAt: FIXTURE_CREATED_AT,
       updatedAt: FIXTURE_CREATED_AT,
       ...overrides,

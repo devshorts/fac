@@ -411,6 +411,7 @@ export class FactoryApp implements FactoryAppApi {
       inboxCursor: 0,
       runs: [],
       ...(size === undefined ? {} : { size: { value: size, source: 'given' as const } }),
+      dependsOn: [],
       createdAt: now,
       updatedAt: now,
     };

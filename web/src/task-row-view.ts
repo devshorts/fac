@@ -1,5 +1,5 @@
 import type { TaskView } from '../../src/engine/task-view.js';
-import type { TaskStatus } from '../../src/tasks/task-state.js';
+import { TERMINAL_STATUSES, type TaskStatus } from '../../src/tasks/task-state.js';
 import { taskStats } from '../../src/views/task-stats.js';
 import { shortDuration } from './durations.js';
 
@@ -48,9 +48,9 @@ function stageStartedAt(view: TaskView): string | undefined {
   return startedAt;
 }
 
-/** "In stage": time in the current stage, or a done task's total wall time; "-" when unknown. */
+/** "In stage": time in the current stage, or a done or cancelled task's total wall time; "-" when unknown. */
 export function inStageText(view: TaskView, stages: readonly string[], now: Date): string {
-  if (view.task.status === 'done') return shortDuration(taskStats(view.task, stages).total.wallMs);
+  if (TERMINAL_STATUSES.has(view.task.status)) return shortDuration(taskStats(view.task, stages).total.wallMs);
   const startedAt = stageStartedAt(view);
   return startedAt === undefined ? '-' : shortDuration(now.getTime() - Date.parse(startedAt));
 }

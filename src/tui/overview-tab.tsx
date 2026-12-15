@@ -3,15 +3,14 @@ import { Box } from 'ink';
 import { Card } from './card.js';
 import type { PaneContent } from './hit-regions.js';
 import type { OverviewWindows } from './overview-windows.js';
-import type { OverviewLayout } from './screen-layout.js';
+import { CARD_CHROME_ROWS, type Box as ScreenBox, type OverviewCardBoxes, type OverviewLayout } from './screen-layout.js';
 import type { StyledLine } from './styled-text.js';
 import { TextViewport } from './text-viewport.js';
 
 export interface OverviewTabProps {
   readonly windows: OverviewWindows;
-  readonly layout: OverviewLayout;
-  /** Full outer width. */
-  readonly columns: number;
+  readonly arrangement: OverviewLayout['arrangement'];
+  readonly boxes: OverviewCardBoxes;
   /** Row of the selected Artifacts link (selectableRows[link]); undefined when there is none. */
   readonly selectedRow: number | undefined;
   /** Shown after the Live chat heading: model.stagePersona. */
@@ -24,8 +23,8 @@ function highlighted(line: StyledLine): StyledLine {
   return { spans: line.spans.map((piece) => ({ ...piece, tone: 'ink', background: 'cyan' })) };
 }
 
-function CardBody({ content, rows }: { readonly content: PaneContent; readonly rows: number }) {
-  return <TextViewport lines={content.lines} scroll={content.scroll} height={rows} emptyText="" position={false} />;
+function CardBody({ content, box }: { readonly content: PaneContent; readonly box: ScreenBox }) {
+  return <TextViewport lines={content.lines} scroll={content.scroll} height={box.height - CARD_CHROME_ROWS} emptyText="" position={false} />;
 }
 
 function artifactsContent(windows: OverviewWindows, selectedRow: number | undefined, focused: boolean): PaneContent {
@@ -35,16 +34,16 @@ function artifactsContent(windows: OverviewWindows, selectedRow: number | undefi
 }
 
 /** Brief and Artifacts (side by side or stacked), then Decisions, then Live chat taking the leftover rows. */
-export function OverviewTab({ windows, layout, columns, selectedRow, liveChatSubtitle, focused }: OverviewTabProps) {
-  const sideBySide = layout.arrangement === 'side-by-side';
+export function OverviewTab({ windows, arrangement, boxes, selectedRow, liveChatSubtitle, focused }: OverviewTabProps) {
+  const sideBySide = arrangement === 'side-by-side';
   const brief = (
-    <Card title="Brief" focused={false} width={layout.briefOuter} height={layout.briefBody + 3}>
-      <CardBody content={windows.brief} rows={layout.briefBody} />
+    <Card title="Brief" focused={false} width={boxes.brief.width} height={boxes.brief.height}>
+      <CardBody content={windows.brief} box={boxes.brief} />
     </Card>
   );
   const artifacts = (
-    <Card title="Artifacts" focused={focused} width={layout.artifactsOuter} height={layout.artifactsBody + 3}>
-      <CardBody content={artifactsContent(windows, selectedRow, focused)} rows={layout.artifactsBody} />
+    <Card title="Artifacts" focused={focused} width={boxes.artifacts.width} height={boxes.artifacts.height}>
+      <CardBody content={artifactsContent(windows, selectedRow, focused)} box={boxes.artifacts} />
     </Card>
   );
   return (
@@ -60,11 +59,17 @@ export function OverviewTab({ windows, layout, columns, selectedRow, liveChatSub
           {artifacts}
         </>
       )}
-      <Card title="Decisions" focused={false} width={columns} height={layout.decisionsBody + 3}>
-        <CardBody content={windows.decisions} rows={layout.decisionsBody} />
+      <Card title="Decisions" focused={false} width={boxes.decisions.width} height={boxes.decisions.height}>
+        <CardBody content={windows.decisions} box={boxes.decisions} />
       </Card>
-      <Card title="Live chat" subtitle={liveChatSubtitle} focused={false} width={columns} height={layout.liveChatBody + 3}>
-        <CardBody content={windows.liveChat} rows={layout.liveChatBody} />
+      <Card
+        title="Live chat"
+        subtitle={liveChatSubtitle}
+        focused={false}
+        width={boxes.liveChat.width}
+        height={boxes.liveChat.height}
+      >
+        <CardBody content={windows.liveChat} box={boxes.liveChat} />
       </Card>
     </Box>
   );

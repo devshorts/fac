@@ -7,6 +7,7 @@ import {
   overviewCardBoxes,
   PANEL_TOP,
   taskViewLayout,
+  taskViewPaneBoxes,
   viewportFor,
   type Box,
   type TaskViewLayout,
@@ -103,7 +104,7 @@ describe('taskViewLayout', () => {
   it('sizes text panes and the chat history from the panel', () => {
     const layout = viewLayout({ columns: 100, rows: 40 });
 
-    expect(layout).toMatchObject({ columns: 100, panelRows: 33, textWidth: 96, chatInputWidth: 92, textViewport: 30, chatViewport: 28 });
+    expect(layout).toMatchObject({ columns: 100, panelRows: 33, textWidth: 96, textViewport: 30, chatViewport: 28 });
     expect(viewLayout({ columns: 100, rows: 8 }).panelRows).toBe(5);
   });
 
@@ -134,6 +135,32 @@ describe('overviewCardBoxes', () => {
     expect(boxes.artifacts).toEqual({ x: 0, y: PANEL_TOP + 4, width: 80, height: 5 });
     expect(boxes.decisions.y).toBe(PANEL_TOP + 9);
     expect(boxes.liveChat.y).toBe(PANEL_TOP + 13);
+  });
+});
+
+describe('taskViewPaneBoxes', () => {
+  it('places the panel, the Chat input inside it and the Files panes side by side under the tab strip', () => {
+    const layout = viewLayout({ columns: 100, rows: 40 });
+
+    const boxes = taskViewPaneBoxes(layout);
+
+    expect(boxes.panel).toEqual({ x: 0, y: PANEL_TOP, width: 100, height: layout.panelRows });
+    expect(boxes.chatInput).toEqual({ x: 2, y: PANEL_TOP + 1 + layout.chatViewport, width: 96, height: 3 });
+    expect(boxes.filesList).toEqual({ x: 0, y: PANEL_TOP, width: layout.files.listOuter, height: layout.panelRows });
+    expect(boxes.filesReader).toEqual({
+      x: layout.files.listOuter,
+      y: PANEL_TOP,
+      width: 100 - layout.files.listOuter,
+      height: layout.panelRows,
+    });
+  });
+
+  it('ends the Chat input on the row above the panel bottom border', () => {
+    const layout = viewLayout({ columns: 80, rows: 24 });
+
+    const { panel, chatInput } = taskViewPaneBoxes(layout);
+
+    expect(chatInput.y + chatInput.height).toBe(panel.y + panel.height - 1);
   });
 });
 

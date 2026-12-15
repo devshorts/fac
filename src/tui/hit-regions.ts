@@ -1,8 +1,12 @@
 import {
+  BOX_BODY_LEFT,
+  CARD_BODY_TOP,
+  CARD_CHROME_ROWS,
+  PANEL_BODY_TOP,
   listWindowStart,
   overviewCardBoxes,
-  PANEL_TOP,
   TAB_STRIP_ROW,
+  taskViewPaneBoxes,
   type Box,
   type DashboardLayout,
   type TaskViewLayout,
@@ -47,10 +51,6 @@ interface Point {
   readonly y: number;
 }
 
-/** Border row plus heading row above a card or list body. */
-const BODY_TOP_OFFSET = 2;
-const BODY_LEFT_OFFSET = 2;
-const CHAT_INPUT_ROWS = 3;
 
 function contains(box: Box, point: Point): boolean {
   return point.x >= box.x && point.x < box.x + box.width && point.y >= box.y && point.y < box.y + box.height;
@@ -89,8 +89,16 @@ function paneRegion(box: Box, pane: PaneId): HitRegion {
   return { ...box, target: { kind: 'pane', pane, row: undefined } };
 }
 
-function bodyOrigin(box: Box): Point {
-  return { x: box.x + BODY_LEFT_OFFSET, y: box.y + BODY_TOP_OFFSET };
+function cardBodyOrigin(box: Box): Point {
+  return { x: box.x + BOX_BODY_LEFT, y: box.y + CARD_BODY_TOP };
+}
+
+function panelBodyOrigin(box: Box): Point {
+  return { x: box.x + BOX_BODY_LEFT, y: box.y + PANEL_BODY_TOP };
+}
+
+function cardBodyRows(box: Box): number {
+  return box.height - CARD_CHROME_ROWS;
 }
 
 function paneLinks(content: PaneContent | undefined, origin: Point, height: number): HitRegion[] {
@@ -107,15 +115,11 @@ function tabRegions(fileCount: number): HitRegion[] {
   }));
 }
 
-function panelBox(layout: TaskViewLayout): Box {
-  return { x: 0, y: PANEL_TOP, width: layout.columns, height: layout.panelRows };
-}
-
 /** Maps each Artifacts link region to its index in ArtifactsSummary.links through the row it sits on. */
 function artifactLinkRegions(request: { box: Box; content: PaneContent | undefined; artifactRows: readonly number[] }): HitRegion[] {
   const { box, content, artifactRows } = request;
-  const origin = bodyOrigin(box);
-  return paneLinks(content, origin, box.height - 3).map((region) => {
+  const origin = cardBodyOrigin(box);
+  return paneLinks(content, origin, cardBodyRows(box)).map((region) => {
     const row = (content?.scroll ?? 0) + region.y - origin.y;
     const index = artifactRows.indexOf(row);
     if (region.target.kind !== 'link' || index < 0) return region;
@@ -132,7 +136,7 @@ function overviewRegions(layout: TaskViewLayout, panes: PaneContents, artifactRo
   ];
   const plainCards = cards.flatMap(({ box, pane }) => [
     paneRegion(box, pane),
-    ...paneLinks(panes[pane], bodyOrigin(box), box.height - 3),
+    ...paneLinks(panes[pane], cardBodyOrigin(box), cardBodyRows(box)),
   ]);
   return [
     ...plainCards,
@@ -142,32 +146,29 @@ function overviewRegions(layout: TaskViewLayout, panes: PaneContents, artifactRo
 }
 
 function chatRegions(layout: TaskViewLayout, panes: PaneContents): HitRegion[] {
-  const box = panelBox(layout);
-  const historyOrigin = { x: BODY_LEFT_OFFSET, y: PANEL_TOP + 1 };
-  const input: Box = { x: 1, y: historyOrigin.y + layout.chatViewport, width: layout.columns - 2, height: CHAT_INPUT_ROWS };
+  const { panel, chatInput } = taskViewPaneBoxes(layout);
   return [
-    paneRegion(box, 'chat-history'),
-    ...paneLinks(panes['chat-history'], historyOrigin, layout.chatViewport),
-    paneRegion(input, 'chat-input'),
+    paneRegion(panel, 'chat-history'),
+    ...paneLinks(panes['chat-history'], panelBodyOrigin(panel), layout.chatViewport),
+    paneRegion(chatInput, 'chat-input'),
   ];
 }
 
 function textRegions(layout: TaskViewLayout, panes: PaneContents): HitRegion[] {
-  const origin = { x: BODY_LEFT_OFFSET, y: PANEL_TOP + 1 };
-  return [paneRegion(panelBox(layout), 'text'), ...paneLinks(panes.text, origin, layout.textViewport)];
+  const { panel } = taskViewPaneBoxes(layout);
+  return [paneRegion(panel, 'text'), ...paneLinks(panes.text, panelBodyOrigin(panel), layout.textViewport)];
 }
 
 function filesRegions(request: { layout: TaskViewLayout; state: ViewState; fileCount: number; panes: PaneContents }): HitRegion[] {
   const { layout, state, fileCount, panes } = request;
-  const { listOuter, listRows, readerViewport } = layout.files;
-  const list: Box = { x: 0, y: PANEL_TOP, width: listOuter, height: layout.panelRows };
-  const reader: Box = { x: listOuter, y: PANEL_TOP, width: layout.columns - listOuter, height: layout.panelRows };
+  const { listRows, readerViewport } = layout.files;
+  const { filesList: list, filesReader: reader } = taskViewPaneBoxes(layout);
   const start = listWindowStart(state.file, fileCount, listRows);
   const shown = Math.max(Math.min(listRows, fileCount - start), 0);
   const rows = Array.from({ length: shown }, (_, index): HitRegion => ({
-    x: 0,
-    y: list.y + BODY_TOP_OFFSET + index,
-    width: listOuter,
+    x: list.x,
+    y: list.y + CARD_BODY_TOP + index,
+    width: list.width,
     height: 1,
     target: { kind: 'pane', pane: 'files-list', row: start + index },
   }));
@@ -175,7 +176,7 @@ function filesRegions(request: { layout: TaskViewLayout; state: ViewState; fileC
     paneRegion(list, 'files-list'),
     ...rows,
     paneRegion(reader, 'files-reader'),
-    ...paneLinks(panes['files-reader'], bodyOrigin(reader), readerViewport),
+    ...paneLinks(panes['files-reader'], cardBodyOrigin(reader), readerViewport),
   ];
 }
 
@@ -219,7 +220,7 @@ export function dashboardRegions(request: { layout: DashboardLayout; windowStart
   const shown = Math.max(Math.min(layout.listRows, taskCount - windowStart), 0);
   const rows = Array.from({ length: shown }, (_, index): HitRegion => ({
     x: layout.list.x,
-    y: layout.list.y + BODY_TOP_OFFSET + index,
+    y: layout.list.y + CARD_BODY_TOP + index,
     width: layout.list.width,
     height: 1,
     target: { kind: 'pane', pane: 'dashboard-list', row: windowStart + index },

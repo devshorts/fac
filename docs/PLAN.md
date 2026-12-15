@@ -124,7 +124,13 @@ runUntilRest:
 - `FactoryApp.open(cwd, deps)` resolves main repo root via GitService.mainRepoRoot, loads config. Throws FactoryError
   "No .factory here; run `fac init`" when missing.
 - newTask: id = allocateId; branch = `${branchPrefix}${id}-${slug(title)}` (slug: lowercase, [a-z0-9-], max 40);
-  baseRef = revParse(repoRoot, workflow.baseBranch); addWorktree; write brief.md (`# title\n\nbrief`); init state.
+  baseRef = revParse(repoRoot, workflow.baseBranch); addWorktree; write brief.md (`# title\n\nbrief`); init state
+  ranked at the bottom of the queue, then apply the start policy.
+- Queue: a task is queued while it is ready and has no runs. Queued tasks carry a fractional-index rank, dependency
+  ids and an optional hold (who held it and why). The start policy starts the highest queued tasks that are not held
+  and whose dependencies are done while fewer than `maxParallel` tasks have a live driver. fac applies it after
+  `fac new`, after every queue write, at dashboard launch, and whenever a driver's task rests; no daemon runs.
+  `resume` on a queued task starts it at once.
 - Mutating calls validate status and throw FactoryError with a hint (e.g. approve when not awaiting_gate).
 - ensureDriver spawns `deps.driverArgv + ['drive', id]` detached, cwd repoRoot, stdout/stderr appended to driver.log,
   `unref()`.
@@ -133,21 +139,24 @@ runUntilRest:
 
 Every command and option has a description and an example in its help.
 
-`fac` (no args) -> TUI. `fac init [--force]`, `fac new <title...> [--brief <text>|--brief-file <path>] [--no-start]`,
+`fac` (no args) -> start eligible queued tasks, then the TUI. `fac init [--force]`,
+`fac new <title...> [--brief <text>|--brief-file <path>] [--after <id>]... [--hold|--no-start]`,
+`fac queue` (the queue in order), `fac queue move <id> --up|--down|--top|--bottom|--before <id>|--after <id>`,
+`fac queue after <id> <dep>`, `fac queue hold <id> [--reason <text>] [--source cli|skill]`, `fac queue release <id>`,
 `fac status [id] [--json]`, `fac approve <id>`, `fac reply <id> <text...>`,
 `fac answer <id> (--json <answers>|--file <path>)` (answers to gate.json questions, sent like reply),
 `fac questions <id> [--json]` (the gate.json questions of the gate the task waits on; gate.json may carry
 `artifact: { boards, published? }`, and the text output says when boards are not published yet),
 `fac artifact <id> --url <url>` (records the published design canvas in the task's artifact.json and marks the
 current gate's boards published), `fac say <id> <text...>`,
-`fac pause <id>`, `fac stop <id>`, `fac resume <id>`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,
+`fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id>`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,
 `fac open <id>` (interactive resume in the worktree), `fac workflow` (stages with gate + description),
 `fac graph [--size <size>] [--svg [file]] [--task <id>] [--json]` (the workflow as a text tree with one branch per
 size, an SVG, or JSON; `--task` overlays one task's runs),
 `fac personas` (name, runner, model, description), `fac stats [id] [--json]` (per-stage wall time, tokens, cost,
 runs and loops; with no id, every task plus the median time to merge and each stage's share of wall time),
 `fac drive <id>` (internal, still documented),
-`fac help [command]`. Top-level help lists commands grouped (everyday / steering / inspect / internal) plus a short
+`fac help [command...]`. Top-level help lists commands grouped (everyday / steering / inspect / internal) plus a short
 "how it works" paragraph. Errors: FactoryError -> message to stderr, exit 1, no stack.
 
 ## TUI (src/tui/, Ink)

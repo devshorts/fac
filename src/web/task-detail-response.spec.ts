@@ -5,7 +5,8 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
-import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
+import { agentRun, FakeFactoryApp, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { ShippedConfig } from '../testing/shipped-config.js';
 import { HOSTILE_BRIEF, WebFixture } from '../testing/web-fixture.js';
 import { RunLogCaches } from './run-log-caches.js';
 import { buildTaskDetailResponse } from './task-detail-response.js';
@@ -75,6 +76,31 @@ describe('buildTaskDetailResponse over files', () => {
     expect(response.artifacts).toEqual([{ label: 'Design canvas', url: 'https://claude.ai/artifact/K8oZ' }]);
     expect(response.decisions).toEqual(['Approved plan (you)', 'Tabs, not a modal (designer)']);
     expect(response.chatTail.map((entry) => entry.kind)).toEqual(['you']);
+  });
+
+  it('lists the recorded design canvas ahead of the scanned links, once', () => {
+    app = new FakeFactoryApp(app.paths, [taskView('T-001', { status: 'ready', artifactUrl: 'https://claude.ai/artifact/K8oZ' })]);
+    write('design.md', 'Design canvas: https://claude.ai/artifact/K8oZ\nReview board: https://claude.ai/artifact/R2d2\n');
+
+    const response = buildTaskDetailResponse(app, new RunLogCaches(app), app.getTask('T-001'));
+
+    expect(response.artifacts).toEqual([
+      { label: 'design canvas', url: 'https://claude.ai/artifact/K8oZ' },
+      { label: 'Review board', url: 'https://claude.ai/artifact/R2d2' },
+    ]);
+  });
+
+  it('orders the stats of an onboard task by the onboarding workflow', () => {
+    const config = { ...tuiTestConfig(), personas: ShippedConfig.load().personas };
+    const runs = [
+      agentRun('r1', { stage: 'apply', persona: 'onboarder', startedAt: '2026-01-01T10:00:00.000Z' }),
+      agentRun('r2', { stage: 'onboard', persona: 'onboarder', startedAt: '2026-01-01T11:00:00.000Z' }),
+    ];
+    app = new FakeFactoryApp(app.paths, [taskView('T-001', { status: 'running', stage: 'onboard', kind: 'onboard', runs })], config);
+
+    const response = buildTaskDetailResponse(app, new RunLogCaches(app), app.getTask('T-001'));
+
+    expect(response.stats.stages.map((stage) => stage.stage)).toEqual(['onboard', 'apply']);
   });
 
   it('gives an empty brief when brief.md is missing', () => {

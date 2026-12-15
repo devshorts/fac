@@ -1,5 +1,7 @@
+import type { FactoryConfig } from '../config/schema.js';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
+import { configForTask } from '../engine/task-workflow.js';
 import type { TaskView } from '../engine/task-view.js';
 import { findPullRequest } from '../views/pull-request-ref.js';
 import { answerCommandLine, approveCommandLine, openCommandLine, resumeCommandLine } from '../views/task-commands.js';
@@ -35,14 +37,19 @@ function nextCommand(view: TaskView): NextCommand | undefined {
   return { kind: 'resume', command: resumeCommandLine(task.id) };
 }
 
-/** A task and its files, read once so the row and the detail share them. */
+/** A task, the config it runs under and its files, read once so the row and the detail share them. */
 export interface TaskRowSource {
   readonly view: TaskView;
+  readonly taskConfig: FactoryConfig;
   readonly files: readonly TaskFileLines[];
 }
 
 export function readTaskRowSource(app: FactoryAppApi, view: TaskView): TaskRowSource {
-  return { view, files: readTaskFiles(app.paths.taskDir(view.task.id)) };
+  return {
+    view,
+    taskConfig: configForTask(app.config, view.task),
+    files: readTaskFiles(app.paths.taskDir(view.task.id)),
+  };
 }
 
 /** Task file texts plus command-run log lines that mention a pull request. */
@@ -52,13 +59,13 @@ function pullRequestTexts(logs: RunLogCaches, { view, files }: TaskRowSource): s
 
 /** Everything the dashboard table and the "Waiting on you" cards show for one task. */
 export function buildTaskRow(app: FactoryAppApi, logs: RunLogCaches, source: TaskRowSource): TaskRow {
-  const { view } = source;
+  const { view, taskConfig } = source;
   const { task } = view;
-  const keyFile = gateKeyFile(app.config, task.stage);
+  const keyFile = gateKeyFile(taskConfig, task.stage);
   return {
     view,
-    stages: taskStageStrip(app.config.workflow, task),
-    persona: stagePersona(app.config, task.stage),
+    stages: taskStageStrip(taskConfig.workflow, task),
+    persona: stagePersona(taskConfig, task.stage),
     pullRequest: findPullRequest(pullRequestTexts(logs, source)),
     waiting: waitingLabel(view, keyFile),
     keyFile,

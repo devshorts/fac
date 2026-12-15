@@ -1,3 +1,4 @@
+import type { TaskView } from '../engine/task-view.js';
 import type { ChatEntry } from './chat-model.js';
 import { scanUrls } from './url-scan.js';
 
@@ -23,8 +24,14 @@ function lineArtifacts(line: string, source: string): Artifact[] {
   });
 }
 
+/** Text to scan for links, named after where it came from. */
+export interface ArtifactSource {
+  readonly source: string;
+  readonly text: string;
+}
+
 /** claude.ai artifact links, first mention wins. */
-export function findArtifacts(sources: readonly { source: string; text: string }[]): Artifact[] {
+export function findArtifacts(sources: readonly ArtifactSource[]): Artifact[] {
   return dedupeArtifacts(sources.flatMap(({ source, text }) => text.split('\n').flatMap((line) => lineArtifacts(line, source))));
 }
 
@@ -40,11 +47,28 @@ export interface TaskFileLines {
   readonly lines: readonly string[];
 }
 
-/** Artifacts in the task files, then in the agents' replies. */
-export function findTaskArtifacts(files: readonly TaskFileLines[], chat: readonly ChatEntry[]): Artifact[] {
+/** The canvas link recorded by `fac artifact`; any https:// URL, so it skips the line filters of findArtifacts. */
+function recordedArtifacts(artifactUrl: string | undefined): Artifact[] {
+  return artifactUrl === undefined ? [] : [{ label: 'design canvas', url: artifactUrl }];
+}
+
+/** Where a task's artifacts come from: the recorded canvas link, the task files and the chat. */
+export interface TaskArtifactSources {
+  readonly artifactUrl: TaskView['artifactUrl'];
+  readonly files: readonly TaskFileLines[];
+  readonly chat: readonly ChatEntry[];
+}
+
+/** The task files, then the agents' text replies. */
+export function taskTextSources(files: readonly TaskFileLines[], chat: readonly ChatEntry[]): ArtifactSource[] {
   const fromFiles = files.map((file) => ({ source: file.name, text: file.lines.join('\n') }));
   const fromAgents = chat.flatMap((entry) =>
     entry.kind === 'agent' && entry.item.kind === 'text' ? [{ source: `${entry.persona} reply`, text: entry.item.text }] : [],
   );
-  return findArtifacts([...fromFiles, ...fromAgents]);
+  return [...fromFiles, ...fromAgents];
+}
+
+/** The recorded canvas link, then artifacts in the task files, then in the agents' replies; first mention wins. */
+export function findTaskArtifacts({ artifactUrl, files, chat }: TaskArtifactSources): Artifact[] {
+  return dedupeArtifacts([...recordedArtifacts(artifactUrl), ...findArtifacts(taskTextSources(files, chat))]);
 }

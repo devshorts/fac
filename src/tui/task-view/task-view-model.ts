@@ -9,7 +9,7 @@ import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
 import { buildChat, foldChat, thinkingPersona, type ChatBlock, type ChatEntry, type RunChat } from '../../views/chat-model.js';
 import { findPullRequest, type PullRequestRef } from '../../views/pull-request-ref.js';
-import { dedupeArtifacts, findArtifacts, type Artifact, type TaskFileLines } from '../../views/task-artifacts.js';
+import { findTaskArtifacts, taskTextSources, type Artifact, type TaskFileLines } from '../../views/task-artifacts.js';
 import { buildDecisions } from '../../views/task-decisions.js';
 import { DECISIONS_FILE, linesOfTaskFile } from '../../views/task-files.js';
 import { sessionLabel, sizeDetailLabel, stagePersona } from '../../views/task-labels.js';
@@ -88,19 +88,17 @@ function designFileArtifacts(taskDir: string, files: readonly TaskFileLines[]): 
 export function buildArtifactsSummary(request: {
   branch: string;
   facts: readonly TaskFact[];
-  /** The canvas link recorded by `fac artifact`; any https:// URL, so it skips the line filters of findArtifacts. */
+  /** The canvas link recorded by `fac artifact`. */
   canvasUrl: string | undefined;
   /** Absolute task folder, for design file urls. */
   taskDir: string;
   files: readonly TaskFileLines[];
-  agentTexts: readonly { source: string; text: string }[];
+  chat: readonly ChatEntry[];
   runLogLinks: readonly string[];
 }): ArtifactsSummary {
-  const fileSources = request.files.map((file) => ({ source: file.name, text: file.lines.join('\n') }));
-  const texts = [...fileSources, ...request.agentTexts].map((source) => source.text);
+  const texts = taskTextSources(request.files, request.chat).map((source) => source.text);
   const pullRequest = findPullRequest([...texts, ...request.runLogLinks]);
-  const canvas: Artifact[] = request.canvasUrl === undefined ? [] : [{ label: 'design canvas', url: request.canvasUrl }];
-  const others = dedupeArtifacts([...canvas, ...findArtifacts([...fileSources, ...request.agentTexts])]);
+  const others = findTaskArtifacts({ artifactUrl: request.canvasUrl, files: request.files, chat: request.chat });
   const prLink: Artifact[] = pullRequest === undefined ? [] : [{ label: 'pull request', url: pullRequest.url }];
   return {
     pullRequest,
@@ -161,12 +159,6 @@ export function artifactLines(summary: ArtifactsSummary, width: number): Artifac
   return { lines, selectableRows };
 }
 
-function agentTexts(chat: readonly ChatEntry[]): { source: string; text: string }[] {
-  return chat.flatMap((entry) =>
-    entry.kind === 'agent' && entry.item.kind === 'text' ? [{ source: `${entry.persona} reply`, text: entry.item.text }] : [],
-  );
-}
-
 function taskFacts(view: TaskView): TaskFact[] {
   const session = sessionLabel(view.task);
   const sessionFact = session === undefined ? [] : [{ label: 'session', value: session }];
@@ -191,7 +183,7 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
       canvasUrl: sources.view.artifactUrl,
       taskDir: sources.taskDir,
       files: sources.files,
-      agentTexts: agentTexts(entries),
+      chat: entries,
       runLogLinks: sources.runLogLinks,
     }),
     boardsNotice: sources.view.boardsUnpublished ? BOARDS_NOT_PUBLISHED : undefined,

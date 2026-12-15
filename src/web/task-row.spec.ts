@@ -5,8 +5,9 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
-import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
+import { FakeFactoryApp, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
+import { ShippedConfig } from '../testing/shipped-config.js';
 import { BLOCKED_NOTE, WebFixture } from '../testing/web-fixture.js';
 import { RunLogCaches } from './run-log-caches.js';
 import { buildDashboardResponse, buildTaskRow, readTaskRowSource } from './task-row.js';
@@ -89,6 +90,18 @@ describe('buildTaskRow over a fake app', () => {
 
     expect(buildTaskRow(app, logs, readTaskRowSource(app, app.getTask('T-001'))).next).toEqual({ kind: 'none', note: 'driver stopped' });
     expect(buildTaskRow(app, logs, readTaskRowSource(app, app.getTask('T-002'))).next).toEqual({ kind: 'none', note: 'killed' });
+  });
+
+  it('takes the stages, persona and key file of an onboard task from the onboarding workflow', () => {
+    const config = { ...tuiTestConfig(), personas: ShippedConfig.load().personas };
+    const view = taskView('T-001', { status: 'running', stage: 'onboard', kind: 'onboard' });
+    const app = new FakeFactoryApp(new FactoryPaths('/nowhere'), [view], config);
+
+    const row = buildTaskRow(app, new RunLogCaches(app), readTaskRowSource(app, view));
+
+    expect(row.stages).toEqual(['onboard', 'apply', 'cleanup']);
+    expect(row.persona).toEqual({ persona: 'onboarder', runner: 'claude' });
+    expect(row.keyFile).toBe('onboarding.md');
   });
 
   it('finds the pull request a command run printed', () => {

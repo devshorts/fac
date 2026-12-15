@@ -15,17 +15,17 @@ import { BRIEF_LINES, CHAT_TAIL_ENTRIES, type TaskDetailResponse } from './web-a
 export function buildTaskDetailResponse(app: FactoryAppApi, logs: RunLogCaches, view: TaskView): TaskDetailResponse {
   const { task } = view;
   const source = readTaskRowSource(app, view);
-  const { files } = source;
+  const { files, taskConfig } = source;
   const events = app.inboxEvents(task.id);
   const chat = buildChat(events, logs.chats.read(task.id, task.runs));
   return {
     ...buildTaskRow(app, logs, source),
     briefMarkdown: linesOfTaskFile(files, TASK_BRIEF_FILE).slice(0, BRIEF_LINES).join('\n'),
     files: files.map((file) => file.name),
-    artifacts: findTaskArtifacts(files, chat),
+    artifacts: findTaskArtifacts({ artifactUrl: view.artifactUrl, files, chat }),
     decisions: buildDecisions(events, linesOfTaskFile(files, DECISIONS_FILE)),
     chatTail: chat.slice(-CHAT_TAIL_ENTRIES),
-    stats: taskStats(task, app.config.workflow.stages.map((stage) => stage.name)),
+    stats: taskStats(task, taskConfig.workflow.stages.map((stage) => stage.name)),
     session: sessionLabel(task),
   };
 }

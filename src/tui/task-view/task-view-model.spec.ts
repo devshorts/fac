@@ -39,7 +39,7 @@ const RUN_CHATS = [
 ];
 
 describe('buildArtifactsSummary', () => {
-  const base = { branch: 'factory/T-001', facts: [], canvasUrl: undefined, taskDir: '/repo/.factory/tasks/T-001', files: [], agentTexts: [], runLogLinks: [] };
+  const base = { branch: 'factory/T-001', facts: [], canvasUrl: undefined, taskDir: '/repo/.factory/tasks/T-001', files: [], chat: [], runLogLinks: [] };
 
   it('finds the PR in run logs with its state and puts it first among the links', () => {
     const summary = buildArtifactsSummary({
@@ -56,7 +56,16 @@ describe('buildArtifactsSummary', () => {
   it('takes a PR from an agent reply and lists no PR twice', () => {
     const summary = buildArtifactsSummary({
       ...base,
-      agentTexts: [{ source: 'planner reply', text: 'Opened https://github.com/a/b/pull/3.' }],
+      chat: [
+        {
+          kind: 'agent',
+          runId: 'r1',
+          at: '2026-01-01T10:00:00.000Z',
+          stage: 'plan',
+          persona: 'planner',
+          item: { kind: 'text', text: 'Opened https://github.com/a/b/pull/3.' },
+        },
+      ],
     });
 
     expect(summary.pullRequest?.number).toBe(3);

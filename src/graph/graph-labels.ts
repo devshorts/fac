@@ -1,7 +1,5 @@
 import type { SkipUnless, TaskSize } from '../config/schema.js';
-import type { GraphEdge, GraphRunner, WorkflowGraph } from './workflow-graph.js';
-
-export type LoopEdge = Extract<GraphEdge, { kind: 'loop' }>;
+import { laneSizes, type GraphRunner, type LoopEdge, type WorkflowGraph } from './workflow-graph.js';
 
 /** `planner (claude)`, `synthesizer (claude opus)`, `command` or `cleanup`. */
 export function runnerLabel(runner: GraphRunner): string {
@@ -20,17 +18,16 @@ export function loopLabel(edge: LoopEdge): string {
   return `${edge.from} --FAIL--> ${edge.to} (max ${edge.maxLoops})`;
 }
 
-export function loopEdges(edges: readonly GraphEdge[]): LoopEdge[] {
-  return edges.filter((edge): edge is LoopEdge => edge.kind === 'loop');
-}
-
 /** `T-001 (large, review, running)`, or `T-001 (review, running)` for an unsized task. */
-export function taskHeading(task: NonNullable<WorkflowGraph['task']>, size: TaskSize | null): string {
+function taskHeading(task: NonNullable<WorkflowGraph['task']>, size: TaskSize | null): string {
   const parts = size === null ? [task.stage, task.status] : [size, task.stage, task.status];
   return `${task.id} (${parts.join(', ')})`;
 }
 
-/** The sizes of the graph's lanes; empty for the single path of an unsized workflow or task. */
-export function laneSizes(graph: WorkflowGraph): TaskSize[] {
-  return graph.lanes.flatMap((lane) => (lane.size === null ? [] : [lane.size]));
+/** The task heading, or `workflow: 9 stages, lanes small<sep>medium<sep>large` with no lanes part when unsized. */
+export function graphHeading(graph: WorkflowGraph, laneSeparator: string): string {
+  if (graph.task !== undefined) return taskHeading(graph.task, graph.lanes[0]?.size ?? null);
+  const sizes = laneSizes(graph);
+  const stages = `workflow: ${graph.nodes.length} stages`;
+  return sizes.length === 0 ? stages : `${stages}, lanes ${sizes.join(laneSeparator)}`;
 }

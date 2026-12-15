@@ -1,5 +1,5 @@
-import { conditionLabel, laneSizes, loopEdges, loopLabel, runnerLabel, taskHeading } from './graph-labels.js';
-import type { GraphLane, GraphNode, LaneStage, WorkflowGraph } from './workflow-graph.js';
+import { conditionLabel, graphHeading, loopLabel, runnerLabel } from './graph-labels.js';
+import { laneSizes, loopEdges, type GraphLane, type GraphNode, type LaneStage, type WorkflowGraph } from './workflow-graph.js';
 
 export type LineTone = 'normal' | 'dim' | 'highlight';
 
@@ -32,13 +32,6 @@ type Row = StageRow | PlainRow;
 
 function plain(text: string): PlainRow {
   return { kind: 'plain', text, tone: 'normal' };
-}
-
-function header(graph: WorkflowGraph): string {
-  if (graph.task !== undefined) return taskHeading(graph.task, graph.lanes[0]?.size ?? null);
-  const sizes = laneSizes(graph);
-  const stages = `workflow: ${graph.nodes.length} stages`;
-  return sizes.length === 0 ? stages : `${stages}, lanes ${sizes.join(' | ')}`;
 }
 
 function nameCell(node: GraphNode): string {
@@ -82,7 +75,7 @@ function laneRows(graph: WorkflowGraph, lane: GraphLane, indent: string): Row[] 
 }
 
 function graphRows(graph: WorkflowGraph): Row[] {
-  const rows: Row[] = [plain(header(graph))];
+  const rows: Row[] = [plain(graphHeading(graph, ' | '))];
   const branched = laneSizes(graph).length > 0;
   graph.lanes.forEach((lane, index) => {
     if (!branched) {

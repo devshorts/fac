@@ -1,5 +1,5 @@
-import { laneSizes, loopEdges, loopLabel, runnerLabel, taskHeading, type LoopEdge } from './graph-labels.js';
-import type { GraphLane, GraphNode, LaneStage, WorkflowGraph } from './workflow-graph.js';
+import { graphHeading, loopLabel, runnerLabel } from './graph-labels.js';
+import { laneSizes, loopEdges, type GraphLane, type GraphNode, type LaneStage, type LoopEdge, type WorkflowGraph } from './workflow-graph.js';
 
 /** Neutral greys on white so the diagram reads in light-mode viewers; meaning never rides on colour. */
 const COLOR = { stroke: '#333333', text: '#222222', fill: '#ffffff' } as const;
@@ -183,13 +183,6 @@ function laneGroup(frame: Frame, row: RowLayout): string {
   return [`<g class="lane" ${attrs({ 'data-size': lane.size ?? 'any' })}>`, ...body.map((line) => `  ${line}`), '</g>'].join('\n');
 }
 
-function title(graph: WorkflowGraph): string {
-  if (graph.task !== undefined) return `fac workflow: ${taskHeading(graph.task, graph.lanes[0]?.size ?? null)}`;
-  const sizes = laneSizes(graph);
-  const stages = `fac workflow: ${graph.nodes.length} stages`;
-  return sizes.length === 0 ? stages : `${stages}, lanes ${sizes.join(', ')}`;
-}
-
 function description(graph: WorkflowGraph): string {
   const loops = loopEdges(graph.edges).map(loopLabel);
   return loops.length === 0 ? 'No loop-backs.' : `Loop-backs: ${loops.join('; ')}.`;
@@ -232,7 +225,7 @@ export function renderGraphSvg(graph: WorkflowGraph): string {
   });
   return [
     `<svg ${root}>`,
-    `<title>${escapeXml(title(graph))}</title>`,
+    `<title>${escapeXml(`fac ${graphHeading(graph, ', ')}`)}</title>`,
     `<desc>${escapeXml(description(graph))}</desc>`,
     ...ARROW_DEFS,
     `<rect ${attrs({ width: '100%', height: '100%', fill: COLOR.fill })}/>`,

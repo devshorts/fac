@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="3217" height="160" viewBox="0 0 3217 160" role="img" font-family="sans-serif" fill="#222222">
-<title>fac workflow: T-001 (large, review, running)</title>
+<title>fac T-001 (large, review, running)</title>
 <desc>Loop-backs: structure --FAIL--&gt; build (max 1); review --FAIL--&gt; build (max 2).</desc>
 <defs>
   <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">

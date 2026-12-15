@@ -121,7 +121,7 @@ function laneStage(stage: Stage, size: TaskSize | null): LaneStage {
   return { stage: stage.name, status: stage.skipUnless === undefined ? 'runs' : 'conditional' };
 }
 
-function laneSizes(input: WorkflowGraphInput): (TaskSize | null)[] {
+function selectLaneSizes(input: WorkflowGraphInput): (TaskSize | null)[] {
   if (input.task !== undefined) return [input.task.size?.value ?? null];
   if (input.size !== undefined) return [input.size];
   const sized = input.workflow.stages.some((stage) => stage.sizes !== undefined);
@@ -137,8 +137,19 @@ export function buildWorkflowGraph(input: WorkflowGraphInput): WorkflowGraph {
   const graph: WorkflowGraph = {
     nodes: stages.map((stage) => graphNode(stage, input)),
     edges: graphEdges(stages),
-    lanes: laneSizes(input).map((size) => ({ size, stages: stages.map((stage) => laneStage(stage, size)) })),
+    lanes: selectLaneSizes(input).map((size) => ({ size, stages: stages.map((stage) => laneStage(stage, size)) })),
   };
   const { task } = input;
   return task === undefined ? graph : { ...graph, task: { id: task.id, stage: task.stage, status: task.status } };
+}
+
+export type LoopEdge = Extract<GraphEdge, { kind: 'loop' }>;
+
+export function loopEdges(edges: readonly GraphEdge[]): LoopEdge[] {
+  return edges.filter((edge): edge is LoopEdge => edge.kind === 'loop');
+}
+
+/** The sizes of the graph's lanes; empty for the single path of an unsized workflow or task. */
+export function laneSizes(graph: WorkflowGraph): TaskSize[] {
+  return graph.lanes.flatMap((lane) => (lane.size === null ? [] : [lane.size]));
 }

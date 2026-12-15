@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,11 +10,15 @@ import type {
   DiffNoIndexRequest,
   FileChange,
   GitService,
+  RemoteBranchRequest,
   RemoveWorktreeRequest,
   WorktreeChanges,
 } from './git-service.js';
 
 const NUMSTAT = ['diff', '--numstat', '-z', '--no-renames'];
+
+/** `git ls-remote --exit-code` exits 2 when no ref matches. */
+const LS_REMOTE_NO_MATCH = 2;
 
 export class GitError extends FactoryError {
   constructor(
@@ -91,6 +95,37 @@ export class CliGitService implements GitService {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  }
+
+  branchExists(repoRoot: string, branch: string): boolean {
+    return this.runForStatus(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).status === 0;
+  }
+
+  pruneWorktrees(repoRoot: string): void {
+    this.git(repoRoot, ['worktree', 'prune']);
+  }
+
+  remoteBranchExists(request: RemoteBranchRequest): boolean {
+    if (!this.hasRemote(request.repoRoot, request.remote)) return false;
+    const args = ['ls-remote', '--exit-code', '--heads', request.remote, `refs/heads/${request.branch}`];
+    const result = this.runForStatus(request.repoRoot, args);
+    if (result.status === 0) return true;
+    if (result.status === LS_REMOTE_NO_MATCH) return false;
+    throw new GitError(args, result.stderr);
+  }
+
+  deleteRemoteBranch(request: RemoteBranchRequest): void {
+    this.git(request.repoRoot, ['push', request.remote, '--delete', request.branch]);
+  }
+
+  private hasRemote(repoRoot: string, remote: string): boolean {
+    return this.git(repoRoot, ['remote']).split('\n').includes(remote);
+  }
+
+  private runForStatus(cwd: string, args: string[]): { status: number | null; stderr: string } {
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    if (result.error !== undefined) throw new GitError(args, result.error.message);
+    return { status: result.status, stderr: result.stderr };
   }
 
   private git(cwd: string, args: string[]): string {

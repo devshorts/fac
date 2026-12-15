@@ -5,8 +5,8 @@ import { type DriverDeps, TaskDriver } from '../engine/driver.js';
 import { FactoryApp } from '../engine/factory-app.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import { CliGitService } from '../git/cli-git-service.js';
-import { GhPullRequestLookup } from '../github/gh-pull-request-lookup.js';
-import type { PullRequestLookup } from '../github/pull-request-lookup.js';
+import { GhPullRequestService } from '../github/gh-pull-request-service.js';
+import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import type { ProcessLauncher } from '../process/process-launcher.js';
@@ -23,8 +23,8 @@ export interface RepoDriverHarnessDeps {
   launcher: ProcessLauncher;
   runners: Record<RunnerKind, AgentRunner>;
   store?: (paths: FactoryPaths, env: RuntimeEnv) => TaskStore;
-  /** Defaults to GhPullRequestLookup on the harness launcher. */
-  pullRequests?: (launcher: ProcessLauncher) => PullRequestLookup;
+  /** Defaults to GhPullRequestService on the harness launcher. */
+  pullRequests?: (launcher: ProcessLauncher) => PullRequestService;
 }
 
 /** A TempRepo wired to the real store, git and shell; subclasses choose the runners, env and launcher. */
@@ -34,7 +34,7 @@ export class RepoDriverHarness {
   readonly launcher: ProcessLauncher;
   readonly runners: Record<RunnerKind, AgentRunner>;
   readonly store: TaskStore;
-  readonly pullRequests: PullRequestLookup;
+  readonly pullRequests: PullRequestService;
   readonly app: FactoryApp;
   readonly repo: TempRepo;
 
@@ -44,7 +44,7 @@ export class RepoDriverHarness {
     this.launcher = deps.launcher;
     this.runners = deps.runners;
     this.store = (deps.store ?? ((paths, env) => new FileTaskStore(paths, env)))(this.repo.paths, this.env);
-    this.pullRequests = (deps.pullRequests ?? ((launcher) => new GhPullRequestLookup({ launcher })))(this.launcher);
+    this.pullRequests = (deps.pullRequests ?? ((launcher) => new GhPullRequestService({ launcher })))(this.launcher);
     this.app = new FactoryApp({
       paths: this.repo.paths,
       config: this.repo.loadConfig(),

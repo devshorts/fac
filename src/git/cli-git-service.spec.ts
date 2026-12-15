@@ -29,9 +29,21 @@ class TempRepo {
     return path.join(this.root, ...parts);
   }
 
+  /** A bare repo in its own temp dir, added as `origin`; removed by dispose(). */
+  addBareOrigin(): string {
+    const origin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-git-origin-')));
+    execFileSync('git', ['init', '--bare', '-q', '-b', 'main'], { cwd: origin });
+    this.origin = origin;
+    this.git('remote', 'add', 'origin', origin);
+    return origin;
+  }
+
   dispose(): void {
     fs.rmSync(this.root, { recursive: true, force: true });
+    if (this.origin !== undefined) fs.rmSync(this.origin, { recursive: true, force: true });
   }
+
+  private origin: string | undefined;
 }
 
 describe('CliGitService', () => {
@@ -200,6 +212,39 @@ describe('CliGitService', () => {
 
   it('reports no changes for a checkout equal to its base', () => {
     expect(git.worktreeChanges(repo.root, 'main')).toEqual({ committed: [], uncommitted: [] });
+  });
+
+  it('tells whether a local branch exists', () => {
+    repo.git('branch', 'b');
+
+    expect(git.branchExists(repo.root, 'b')).toBe(true);
+    expect(git.branchExists(repo.root, 'missing')).toBe(false);
+  });
+
+  it('prunes a worktree whose directory was deleted', () => {
+    const worktreePath = repo.path('wt');
+    git.addWorktree({ repoRoot: repo.root, worktreePath, branch: 'b', baseRef: 'main' });
+    fs.rmSync(worktreePath, { recursive: true, force: true });
+
+    git.pruneWorktrees(repo.root);
+
+    expect(repo.git('worktree', 'list')).not.toContain(worktreePath);
+    git.deleteBranch({ repoRoot: repo.root, branch: 'b', force: true });
+  });
+
+  it('finds and deletes a branch on the remote', () => {
+    repo.addBareOrigin();
+    repo.git('push', '-q', 'origin', 'main:b');
+    const request = { repoRoot: repo.root, remote: 'origin', branch: 'b' };
+
+    expect(git.remoteBranchExists(request)).toBe(true);
+    git.deleteRemoteBranch(request);
+
+    expect(git.remoteBranchExists(request)).toBe(false);
+  });
+
+  it('reports no remote branch when the remote is not configured', () => {
+    expect(git.remoteBranchExists({ repoRoot: repo.root, remote: 'origin', branch: 'b' })).toBe(false);
   });
 
   it('throws GitError carrying stderr', () => {

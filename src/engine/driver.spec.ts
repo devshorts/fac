@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { GhPullRequestLookup } from '../github/gh-pull-request-lookup.js';
+import { GhPullRequestService } from '../github/gh-pull-request-service.js';
 import type { RunRecord } from '../tasks/task-state.js';
 import { DriverHarness, type DriverHarnessInput } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
@@ -98,7 +98,7 @@ describe('TaskDriver stage gate notes', () => {
     stubs.push(gh);
     const h = harness(
       { stages: [{ name: 'ship', description: 'Ship', run: 'true', gate: 'human', gateNote }, buildStage] },
-      { pullRequests: (launcher) => new GhPullRequestLookup({ launcher, env: { PATH: gh.path() } }) },
+      { pullRequests: (launcher) => new GhPullRequestService({ launcher, env: { PATH: gh.path() } }) },
     );
     return { h, gh };
   }

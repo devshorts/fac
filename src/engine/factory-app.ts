@@ -6,8 +6,9 @@ import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import type { WorktreeChanges } from '../git/git-service.js';
-import { GhPullRequestLookup } from '../github/gh-pull-request-lookup.js';
+import { GhPullRequestService } from '../github/gh-pull-request-service.js';
 import { buildPrBody } from '../github/pr-body.js';
+import type { PullRequestService } from '../github/pull-request-service.js';
 import { snapshotFactoryDir } from '../onboard/factory-snapshot.js';
 import { ONBOARDER_PERSONA, ONBOARDING_FILES } from '../onboard/onboarding-files.js';
 import { type OnboardingReview, OnboardingReviewReader } from '../onboard/onboarding-review.js';
@@ -70,6 +71,7 @@ import { configForTask } from './task-workflow.js';
 
 export interface FactoryAppDeps extends DriverDeps {
   driverStarter: DriverStarter;
+  pullRequests: PullRequestService;
 }
 
 export interface FactoryAppOpenDeps {
@@ -139,7 +141,7 @@ export class FactoryApp implements FactoryAppApi {
       store: new FileTaskStore(paths, env),
       shell: new LoggedShellRunner(launcher),
       runners: createRunners({ launcher, env }),
-      pullRequests: new GhPullRequestLookup({ launcher }),
+      pullRequests: new GhPullRequestService({ launcher }),
       cliArgv: deps.cliArgv,
       driverStarter: new DetachedDriverStarter(paths, deps.cliArgv),
     });

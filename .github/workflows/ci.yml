@@ -30,6 +30,9 @@ jobs:
           git config --global user.name "fac ci"
           git config --global user.email "ci@example.invalid"
           git config --global init.defaultBranch main
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm unused:check
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build

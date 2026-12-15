@@ -43,8 +43,35 @@ constraints they named. Do not invent requirements. A driver starts at once.
 
 ## Present a gate
 
-When a task is `awaiting_gate`, read its folder, `.factory/tasks/<id>/`. The files depend on
-the stage:
+When a task is `awaiting_gate`, ask fac for its structured questions first:
+
+```sh
+fac questions <id> --json
+```
+
+It prints a GateQuestions object: `stage`, `summary`, and `questions`, each with `id`,
+`header`, `question`, `multiSelect` and `options` (`label`, `description`; the recommended
+option comes first). Then follow the first case that fits.
+
+**It has questions.** Call AskUserQuestion with them verbatim: one entry per question, with
+its `header`, `question`, `multiSelect`, and `options` (`label` and `description`) in file
+order. Do not reword, reorder, add or drop options; AskUserQuestion adds "Other" itself.
+Send the user's picks back with:
+
+```sh
+fac answer <id> --json '{"answers":{"<question id>":"<chosen label>"},"notes":"<anything else they said>"}'
+```
+
+Key `answers` by question `id`. The value is the chosen label, a list of labels for a
+`multiSelect` question, or the user's own words when they chose "Other". Leave out questions
+the user skipped; put any other remarks in `notes`. For long or awkward JSON, write it to a
+file and pass `--file <path>`.
+
+**It has no questions.** Show the `summary` and the stage's key file (table below), then ask:
+"Approve, or tell me what to change?"
+
+**It exits 1** (no usable gate.json, or a command stage). Read the files the message names in
+the task folder, `.factory/tasks/<id>/`:
 
 | stage | read |
 |---|---|
@@ -57,19 +84,20 @@ Show the user the parts they must decide on: open questions word for word, the p
 approach and contracts in short form, the design choices, or the review findings. Quote
 the file; do not paraphrase a question into a different question. Then ask what they want.
 
-Relay their answer with exactly one of:
+In the last two cases, relay their answer with exactly one of:
 
 ```sh
 fac approve <id>              # the user accepts as is
 fac reply <id> "<answer>"     # the user wants changes or answered questions; the stage re-runs
 ```
 
-Pass the user's words through. When they answer several questions, keep the question
-numbers from `questions.md` so the persona can match them.
+Pass the user's words through. When they answer several questions from `questions.md`, keep
+its question numbers so the persona can match them.
 
-**Never approve on the user's behalf.** Approve only after the user says so in this
-conversation, for that task and that gate. "Looks fine" about a different task, an earlier
-gate, or a general "keep going" is not approval. When unsure, ask.
+**Never approve on the user's behalf, and never answer a question for the user.** Pick an option only after the
+user picks it, and approve only after the user says so in this conversation, for that task
+and that gate. "Looks fine" about a different task, an earlier gate, or a general "keep
+going" is not approval. When unsure, ask.
 
 ## Steer a running task
 

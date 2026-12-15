@@ -24,5 +24,7 @@ export interface TaskStore {
   isDriverAlive(taskId: string): boolean;
   writeTaskFile(taskId: string, name: string, content: string): void;
   readTaskFile(taskId: string, name: string): string | undefined;
+  /** Deletes a task-folder file; no-op when it does not exist. Same path guard as writeTaskFile. */
+  removeTaskFile(taskId: string, name: string): void;
   taskFileMtime(taskId: string, name: string): Date | undefined;
 }

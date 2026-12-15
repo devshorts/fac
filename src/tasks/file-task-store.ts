@@ -100,6 +100,10 @@ export class FileTaskStore implements TaskStore {
     return this.readOptional(this.taskFilePath(taskId, name));
   }
 
+  removeTaskFile(taskId: string, name: string): void {
+    fs.rmSync(this.taskFilePath(taskId, name), { force: true });
+  }
+
   taskFileMtime(taskId: string, name: string): Date | undefined {
     try {
       return fs.statSync(this.taskFilePath(taskId, name)).mtime;

@@ -1,3 +1,4 @@
+import { checkCommandOf } from '../config/check-command.js';
 import type { FactoryConfig, Persona, RunnerKind } from '../config/schema.js';
 import type { AgentRunner, RunChannel, RunOutcome } from '../runners/runner.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
@@ -59,12 +60,14 @@ export class PersonaRuns {
         claudeFullMode: this.deps.config.workflow.claudeFullMode,
         allowedTools: persona.allowedTools,
         addDirs: [this.deps.paths.taskDir(record.taskId)],
+        checkCommand: checkCommandOf(this.deps.config.workflow.vars),
         resumeSessionId: input.resumeSessionId,
         logPath: started.logPath,
         channel: input.channel,
         onSessionId: (sessionId) => record.updateRun(started.runId, { sessionId }),
       });
-      record.endRun(started.runId, { sessionId: outcome.sessionId, exitCode: outcome.exitCode });
+      const session = outcome.sessionId === undefined ? {} : { sessionId: outcome.sessionId };
+      record.endRun(started.runId, { ...session, exitCode: outcome.exitCode });
       return { runId: started.runId, outcome };
     } catch (error) {
       record.endRun(started.runId, { exitCode: null });

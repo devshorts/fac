@@ -11,6 +11,16 @@ import { formatCommandLogLine } from '../runners/log-format.js';
 import { createRunners } from '../runners/runner-registry.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
+import {
+  GATE_QUESTIONS_FILE,
+  type GateAnswers,
+  type GateQuestions,
+  describeGateProblem,
+  describeMarkdownFiles,
+  readGateQuestions,
+  stageMarkdownFiles,
+} from '../tasks/gate-questions.js';
+import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
 import type { InboxEvent, RunRecord, TaskState, TaskStatus } from '../tasks/task-state.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
@@ -37,6 +47,12 @@ interface NewTaskPlan {
   id: string;
   title: string;
   brief: string;
+}
+
+/** What createTask made in git before it failed; undefined fields were not created. */
+interface CreatedGitObjects {
+  /** Set once `git worktree add -b <branch>` succeeded, i.e. this call created the branch. */
+  branch?: string;
 }
 
 /** The facade the CLI, TUI and skill use. Mutations go through the inbox; a driver applies them. */
@@ -103,6 +119,15 @@ export class FactoryApp implements FactoryAppApi {
     const body = this.requireText(text, 'reply');
     const task = this.requireStatus(taskId, ['awaiting_gate'], 'reply to');
     this.send(taskId, { type: 'reply', stage: task.stage, text: body, at: this.nowIso() });
+  }
+
+  gateQuestions(taskId: string): GateQuestions {
+    return this.currentGate(this.requireStatus(taskId, ['awaiting_gate'], 'show questions for'));
+  }
+
+  answer(taskId: string, answers: GateAnswers): void {
+    const gate = this.currentGate(this.requireStatus(taskId, ['awaiting_gate'], 'answer'));
+    this.reply(taskId, formatGateReply({ answered: resolveGateAnswers(gate, answers), notes: answers.notes }));
   }
 
   say(taskId: string, text: string): void {
@@ -209,26 +234,26 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   private createTaskOrDiscard(plan: NewTaskPlan): TaskState {
-    let worktreeAdded = false;
+    const created: CreatedGitObjects = {};
     try {
-      return this.createTask(plan, () => {
-        worktreeAdded = true;
+      return this.createTask(plan, (branch) => {
+        created.branch = branch;
       });
     } catch (error) {
-      this.discardTask(plan.id, worktreeAdded);
+      this.discardTask(plan.id, created);
       const reason = error instanceof Error ? error.message : String(error);
       throw new FactoryError(`Could not create ${plan.id}: ${reason}`);
     }
   }
 
-  private createTask(plan: NewTaskPlan, onWorktreeAdded: () => void): TaskState {
+  private createTask(plan: NewTaskPlan, onWorktreeAdded: (branch: string) => void): TaskState {
     const { store, git, paths, config } = this.deps;
     const slug = taskSlug(plan.title);
     const branch = `${config.workflow.branchPrefix}${plan.id}${slug === '' ? '' : `-${slug}`}`;
     const baseRef = git.revParse(paths.repoRoot, config.workflow.baseBranch);
     const worktree = paths.relativeWorktree(plan.id);
     git.addWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(worktree), branch, baseRef });
-    onWorktreeAdded();
+    onWorktreeAdded(branch);
     store.writeTaskFile(plan.id, 'brief.md', `# ${plan.title}\n\n${plan.brief}`);
 
     const state = this.initialState({ id: plan.id, title: plan.title, branch, worktree, baseRef });
@@ -237,16 +262,32 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   /** Best effort: the original failure is what the user needs to see, so cleanup errors are not rethrown. */
-  private discardTask(taskId: string, worktreeAdded: boolean): void {
+  private discardTask(taskId: string, created: CreatedGitObjects): void {
     const { paths, git } = this.deps;
-    if (worktreeAdded) {
+    if (created.branch !== undefined) {
       try {
         git.removeWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(paths.relativeWorktree(taskId)), force: true });
       } catch {
         // The task folder below is still removed; a leftover worktree shows in `git worktree list`.
       }
+      try {
+        git.deleteBranch({ repoRoot: paths.repoRoot, branch: created.branch, force: true });
+      } catch {
+        // Git refuses while the worktree above still exists; a leftover branch shows in `git branch`.
+      }
     }
     fs.rmSync(paths.taskDir(taskId), { recursive: true, force: true });
+  }
+
+  private currentGate(task: TaskState): GateQuestions {
+    const read = readGateQuestions(this.deps.store.readTaskFile(task.id, GATE_QUESTIONS_FILE), task.stage);
+    if (read.kind === 'ok') return read.gate;
+
+    const files = describeMarkdownFiles(stageMarkdownFiles(this.config, task.stage));
+    throw new FactoryError(
+      `${task.id} has no structured questions for "${task.stage}": ${describeGateProblem(read)}. Read ${files} in ` +
+        `${this.paths.relativeTaskDir(task.id)}/, then run \`fac approve ${task.id}\` or \`fac reply ${task.id} "<answer>"\`.`,
+    );
   }
 
   private hasListener(task: TaskState): boolean {

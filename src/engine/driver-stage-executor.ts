@@ -14,6 +14,13 @@ import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GitService } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ShellRunner } from '../process/process-launcher.js';
+import {
+  GATE_QUESTIONS_FILE,
+  describeGateProblem,
+  gateMarkdownFiles,
+  markdownOnlyMessage,
+  readGateQuestions,
+} from '../tasks/gate-questions.js';
 import type { RunKind } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import { buildCommandEnv } from './command-env.js';
@@ -23,6 +30,7 @@ import type { PersonaRuns } from './driver-persona-runs.js';
 import type { TaskRecord } from './driver-task-record.js';
 import { buildPrompt } from './prompt.js';
 import { parseSignals } from './signals.js';
+import { waitsAtGate } from './transitions.js';
 
 export interface StageExecutorDeps {
   paths: FactoryPaths;
@@ -87,6 +95,7 @@ export class StageExecutor {
     const startedAt = this.deps.env.now().getTime();
     const resumeSessionId = run.revision === undefined ? undefined : runs.lastSession(record, stage.name)?.sessionId;
     const prompt = this.promptFor(stage, { record, persona, feedback: run.revision ?? record.state.pendingFeedback });
+    if (stage.gate !== 'auto') this.deps.store.removeTaskFile(record.taskId, GATE_QUESTIONS_FILE);
 
     const { runId, outcome } = await runs.run({ record, channel: run.channel, stage: stage.name, persona, prompt, resumeSessionId });
     if (outcome.stopped) return { kind: 'stopped' };
@@ -95,8 +104,21 @@ export class StageExecutor {
     }
 
     const result = this.finishPersonaRun({ record, persona, runId, startedAt, turnTexts: outcome.turnTexts });
-    await this.deliverLateMessages({ record, channel: run.channel, stage: stage.name, persona, sessionId: outcome.sessionId });
-    return result;
+    if (outcome.sessionId !== undefined) {
+      await this.deliverLateMessages({ record, channel: run.channel, stage: stage.name, persona, sessionId: outcome.sessionId });
+    }
+    return this.withGateNote({ stage, persona, taskId: record.taskId, result });
+  }
+
+  /** When the task will wait at the gate without a usable gate.json, the gate note says the questions are only in markdown. */
+  private withGateNote(input: { stage: PersonaStage; persona: Persona; taskId: string; result: StageResult }): StageResult {
+    const { stage, result } = input;
+    if (result.kind !== 'pass' || !waitsAtGate(stage.gate, result.needsHuman)) return result;
+
+    const read = readGateQuestions(this.deps.store.readTaskFile(input.taskId, GATE_QUESTIONS_FILE), stage.name);
+    if (read.kind === 'ok') return result;
+    const gateNote = markdownOnlyMessage({ problem: describeGateProblem(read), files: gateMarkdownFiles(input.persona) });
+    return { ...result, gateNote };
   }
 
   private finishPersonaRun(input: {
@@ -111,6 +133,10 @@ export class StageExecutor {
     record.updateRun(input.runId, { verdict: signals.verdict, needsHuman: signals.needsHuman });
     const lastTurn = input.turnTexts.at(-1) ?? '';
     if (persona.captureTo !== undefined) {
+      if (lastTurn.trim() === '') {
+        const reason = `${persona.name} returned no text for ${persona.captureTo}`;
+        return { kind: 'fail', reason, failureContext: `${reason}; see the run log for what the agent did.` };
+      }
       this.deps.store.writeTaskFile(record.taskId, persona.captureTo, lastTurn);
     }
     return this.judgePersona({ record, persona, startedAt, verdict: signals.verdict, lastTurn, needsHuman: signals.needsHuman });
@@ -118,7 +144,8 @@ export class StageExecutor {
 
   /**
    * Messages that arrived after the agent's final turn belong to the session that just ran, so they are sent there
-   * before the stage result moves the task on. A pause or stop ends delivery; the driver handles it.
+   * before the stage result moves the task on. A pause or stop ends delivery; the driver handles it. A failed delivery
+   * also ends it without changing the stage result: the messages go back to the channel for the driver's hand-over.
    */
   private async deliverLateMessages(input: {
     record: TaskRecord;
@@ -133,7 +160,12 @@ export class StageExecutor {
       const messages = channel.takeMessages();
       if (messages.length === 0) return;
 
-      await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
+      try {
+        await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
+      } catch (error) {
+        channel.returnUndelivered({ texts: messages, reason: (error as Error).message });
+        return;
+      }
     }
   }
 

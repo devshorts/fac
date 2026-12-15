@@ -24,7 +24,7 @@ describe('buildAgyArgs', () => {
       '--print-timeout',
       '0s',
       '--mode',
-      'accept-edits',
+      'auto',
       '--sandbox',
       '--add-dir',
       '/task',

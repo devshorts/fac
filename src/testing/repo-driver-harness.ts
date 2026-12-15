@@ -1,0 +1,100 @@
+import fs from 'node:fs';
+
+import type { RunnerKind } from '../config/schema.js';
+import { TaskDriver } from '../engine/driver.js';
+import { FactoryApp } from '../engine/factory-app.js';
+import type { RuntimeEnv } from '../env/runtime-env.js';
+import { CliGitService } from '../git/cli-git-service.js';
+import type { FactoryPaths } from '../paths/factory-paths.js';
+import { LoggedShellRunner } from '../process/logged-shell-runner.js';
+import type { ProcessLauncher } from '../process/process-launcher.js';
+import type { AgentRunner } from '../runners/runner.js';
+import { FileTaskStore } from '../tasks/file-task-store.js';
+import type { InboxEvent, TaskState } from '../tasks/task-state.js';
+import type { TaskStore } from '../tasks/task-store.js';
+import { RecordingDriverStarter } from './recording-driver-starter.js';
+import type { TempRepo } from './temp-repo.js';
+
+export interface RepoDriverHarnessDeps {
+  repo: TempRepo;
+  env: RuntimeEnv;
+  launcher: ProcessLauncher;
+  runners: Record<RunnerKind, AgentRunner>;
+  store?: (paths: FactoryPaths, env: RuntimeEnv) => TaskStore;
+}
+
+/** A TempRepo wired to the real store, git and shell; subclasses choose the runners, env and launcher. */
+export class RepoDriverHarness {
+  readonly starter = new RecordingDriverStarter();
+  readonly env: RuntimeEnv;
+  readonly launcher: ProcessLauncher;
+  readonly runners: Record<RunnerKind, AgentRunner>;
+  readonly store: TaskStore;
+  readonly app: FactoryApp;
+  readonly repo: TempRepo;
+
+  protected constructor(deps: RepoDriverHarnessDeps) {
+    this.repo = deps.repo;
+    this.env = deps.env;
+    this.launcher = deps.launcher;
+    this.runners = deps.runners;
+    this.store = (deps.store ?? ((paths, env) => new FileTaskStore(paths, env)))(this.repo.paths, this.env);
+    this.app = new FactoryApp({
+      paths: this.repo.paths,
+      config: this.repo.loadConfig(),
+      store: this.store,
+      git: new CliGitService(),
+      shell: new LoggedShellRunner(this.launcher),
+      runners: this.runners,
+      launcher: this.launcher,
+      env: this.env,
+      driverStarter: this.starter,
+    });
+  }
+
+  newTask(title = 'Add login'): TaskState {
+    return this.app.newTask({ title, brief: 'Let users log in.', start: false });
+  }
+
+  drive(taskId: string): Promise<TaskState> {
+    return this.driver().drive(taskId);
+  }
+
+  driver(): TaskDriver {
+    const { paths, config } = this.app;
+    return new TaskDriver({
+      paths,
+      config,
+      store: this.store,
+      git: new CliGitService(),
+      shell: new LoggedShellRunner(this.launcher),
+      runners: this.runners,
+      launcher: this.launcher,
+      env: this.env,
+    });
+  }
+
+  task(taskId: string): TaskState {
+    return this.store.load(taskId);
+  }
+
+  taskFile(taskId: string, name: string): string | undefined {
+    return this.store.readTaskFile(taskId, name);
+  }
+
+  append(taskId: string, event: InboxEvent): void {
+    this.store.appendInbox(taskId, event);
+  }
+
+  at(): string {
+    return this.env.now().toISOString();
+  }
+
+  worktreeExists(task: TaskState): boolean {
+    return fs.existsSync(this.repo.paths.absolute(task.worktree));
+  }
+
+  dispose(): void {
+    this.repo.remove();
+  }
+}

@@ -1,5 +1,5 @@
-import fs from 'node:fs';
 import path from 'node:path';
+import { findOnPath } from '../process/executable-lookup.js';
 import type { RunRequest } from './runner.js';
 import { numberField, objectField, parseJsonObject, stringField } from './json-line.js';
 
@@ -20,7 +20,7 @@ export interface AgyArgsInput {
 }
 
 function permissionArgs(permissions: RunRequest['permissions']): string[] {
-  return permissions === 'task-files' ? ['--mode', 'accept-edits', '--sandbox'] : ['--mode', 'auto', '--dangerously-skip-permissions'];
+  return permissions === 'task-files' ? ['--mode', 'auto', '--sandbox'] : ['--mode', 'auto', '--dangerously-skip-permissions'];
 }
 
 export function buildAgyArgs(input: AgyArgsInput): string[] {
@@ -82,18 +82,7 @@ export class AgyTurnText {
   }
 }
 
-function isExecutable(candidate: string): boolean {
-  try {
-    fs.accessSync(candidate, fs.constants.X_OK);
-    return fs.statSync(candidate).isFile();
-  } catch {
-    return false;
-  }
-}
-
 /** First `agy` on PATH, else ~/.local/bin/agy. */
 export function resolveAgyPath(options: { pathEnv: string; home: string }): string {
-  const dirs = options.pathEnv.split(path.delimiter).filter((dir) => dir.length > 0);
-  const found = dirs.map((dir) => path.join(dir, 'agy')).find(isExecutable);
-  return found ?? path.join(options.home, '.local', 'bin', 'agy');
+  return findOnPath('agy', options.pathEnv) ?? path.join(options.home, '.local', 'bin', 'agy');
 }

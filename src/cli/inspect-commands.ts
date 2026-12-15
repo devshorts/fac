@@ -1,11 +1,12 @@
 import { isCleanupStage, isCommandStage, type FactoryConfig, type Stage } from '../config/schema.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
+import { questionsCommand } from './gate-commands.js';
 import { LogPrinter } from './log-printer.js';
 import { formatTable } from './text-table.js';
 
 export function inspectCommands(context: CliContext): CommandSpec[] {
-  return [logsCommand(context), workflowCommand(context), personasCommand(context)];
+  return [logsCommand(context), workflowCommand(context), personasCommand(context), questionsCommand(context)];
 }
 
 function logsCommand(context: CliContext): CommandSpec {

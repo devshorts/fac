@@ -1,4 +1,4 @@
-import type { Stage, Workflow } from '../config/schema.js';
+import type { Gate, Stage, Workflow } from '../config/schema.js';
 import type { InboxEvent, TaskState } from '../tasks/task-state.js';
 import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from './engine-contracts.js';
 import { nextStage, requireStage } from './stage-lookup.js';
@@ -16,15 +16,20 @@ function advance(task: TaskState, workflow: Workflow): TaskState {
   return { ...rest, stage: next.name, status: 'ready' };
 }
 
-function awaitGate(task: TaskState): TaskState {
+function awaitGate(task: TaskState, gateNote: string | undefined): TaskState {
   const { pendingFeedback: _feedback, ...rest } = task;
-  return { ...rest, status: 'awaiting_gate', note: `Approve or reply to continue past "${task.stage}"` };
+  const note = `Approve or reply to continue past "${task.stage}"`;
+  return { ...rest, status: 'awaiting_gate', note: gateNote === undefined ? note : `${note}. ${gateNote}` };
 }
 
-function applyPass(task: TaskState, workflow: Workflow, needsHuman: boolean | undefined): TaskState {
+/** Whether a passing stage stops at its gate: human always, if-needed unless the persona said NEEDS_HUMAN: NO. */
+export function waitsAtGate(gate: Gate, needsHuman: boolean | undefined): boolean {
+  return gate === 'human' || (gate === 'if-needed' && needsHuman !== false);
+}
+
+function applyPass(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'pass' }>): TaskState {
   const gate = requireStage(workflow, task.stage).gate;
-  const waits = gate === 'human' || (gate === 'if-needed' && needsHuman !== false);
-  return waits ? awaitGate(task) : advance(task, workflow);
+  return waitsAtGate(gate, result.needsHuman) ? awaitGate(task, result.gateNote) : advance(task, workflow);
 }
 
 function loopTarget(stage: Stage): { onFail: string; maxLoops: number } | undefined {
@@ -53,7 +58,7 @@ function applyFail(task: TaskState, workflow: Workflow, result: Extract<StageRes
 function applyResult(task: TaskState, workflow: Workflow, result: StageResult): TaskState {
   switch (result.kind) {
     case 'pass':
-      return applyPass(task, workflow, result.needsHuman);
+      return applyPass(task, workflow, result);
     case 'fail':
       return applyFail(task, workflow, result);
     case 'error':

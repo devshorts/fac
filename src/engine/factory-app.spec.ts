@@ -11,6 +11,7 @@ import { FileTaskStore } from '../tasks/file-task-store.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import { DriverHarness } from '../testing/driver-harness.js';
+import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { FactoryApp } from './factory-app.js';
 import { FactoryError } from './errors.js';
 
@@ -107,15 +108,17 @@ describe('FactoryApp.newTask', () => {
     expect(() => h.newTask()).toThrow(/already exists/);
 
     expect(fs.existsSync(h.repo.paths.taskDir('T-001'))).toBe(false);
+    expect(h.repo.git('branch', '--list', 'fac/T-001-add-login')).not.toBe('');
   });
 
-  it('removes the worktree and task folder when a step after the worktree fails', () => {
+  it('removes the branch, worktree and task folder when a step after the worktree fails', () => {
     const h = harness({ store: (paths, env) => new FailingInitStore(paths, env) });
 
     expect(() => h.newTask()).toThrow(FactoryError);
 
     expect(fs.existsSync(h.repo.paths.taskDir('T-001'))).toBe(false);
     expect(fs.existsSync(h.repo.paths.absolute(h.repo.paths.relativeWorktree('T-001')))).toBe(false);
+    expect(h.repo.git('branch', '--list', 'fac/T-001-add-login')).toBe('');
   });
 });
 
@@ -302,5 +305,71 @@ describe('FactoryApp.open', () => {
     const app = FactoryApp.open(h.repo.paths.absolute(task.worktree), { driverArgv: ['fac'] });
 
     expect(app.paths.repoRoot).toBe(h.repo.root);
+  });
+});
+
+describe('FactoryApp gate questions', () => {
+  function gateHarness(): DriverHarness {
+    const created = GateFixture.harness();
+    harnesses.push(created);
+    return created;
+  }
+
+  it('returns the gate.json of the gate the task waits on', async () => {
+    const h = gateHarness();
+    const task = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+
+    expect(h.app.gateQuestions(task.id)).toEqual(GateFixture.validGate());
+  });
+
+  it('answer replies through the inbox like reply', async () => {
+    const h = gateHarness();
+    const task = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+    const before = h.store.readInbox(task.id, 0).nextCursor;
+
+    h.app.answer(task.id, { answers: { store: 'Redis' } });
+
+    expect(h.store.readInbox(task.id, before).events).toEqual([
+      {
+        type: 'reply',
+        stage: 'synthesize',
+        text: `Answers to the gate questions:\n- ${STORE_QUESTION} -> Redis (Recommended)`,
+        at: expect.any(String),
+      },
+    ]);
+    expect(h.starter.started).toContain(task.id);
+  });
+
+  it('refuses to answer a task that is not at a gate', () => {
+    const h = gateHarness();
+    const task = h.newTask();
+
+    expect(() => h.app.answer(task.id, { answers: { store: 'Redis' } })).toThrow(
+      `Cannot answer ${task.id}: it is ready (allowed when awaiting_gate).`,
+    );
+  });
+
+  it('points at the persona markdown when gate.json is not usable', async () => {
+    const h = gateHarness();
+    const task = await GateFixture.awaitingTask(h, {});
+
+    expect(() => h.app.gateQuestions(task.id)).toThrow(
+      new FactoryError(
+        `${task.id} has no structured questions for "synthesize": gate.json is missing. Read questions.md in ` +
+          `.factory/tasks/${task.id}/, then run \`fac approve ${task.id}\` or \`fac reply ${task.id} "<answer>"\`.`,
+      ),
+    );
+  });
+
+  it("names the stage's markdown files when the stage has none", async () => {
+    const h = DriverHarness.create({
+      workflow: { stages: [{ name: 'check', description: 'Check', run: 'true', gate: 'human' }] },
+      personas: [],
+    });
+    harnesses.push(h);
+    const task = h.newTask();
+    await h.drive(task.id);
+
+    expect(() => h.app.gateQuestions(task.id)).toThrow(`Read the stage's markdown files in .factory/tasks/${task.id}/`);
   });
 });

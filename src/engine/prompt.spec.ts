@@ -54,7 +54,9 @@ describe('buildPrompt firstMessage', () => {
       name: 'task facts',
       input: promptInput(),
       contains: ['T-001', 'Add login', 'factory/T-001-add-login', WORKTREE, TASK_DIR, 'Write the plan'],
-      excludes: ['VERDICT', 'NEEDS_HUMAN', '## Inputs', '## Outputs', '## Feedback', '## Context', '## Environment'],
+      excludes: [
+        'VERDICT', 'NEEDS_HUMAN', '## Inputs', '## Outputs', '## Feedback', '## Context', '## Environment', 'gate.json',
+      ],
     },
     {
       name: 'inputs with absolute paths and missing markers',
@@ -140,8 +142,31 @@ describe('buildPrompt firstMessage', () => {
     }
   });
 
+  it.each(['human', 'if-needed'] as const)('asks for gate.json on a %s stage', (gate) => {
+    const { firstMessage } = buildPrompt(promptInput({ stage: stage({ gate }) }));
+
+    for (const text of ['## Gate questions', `${TASK_DIR}/gate.json`, 'interface GateQuestions', '" (Recommended)"', '`plan`']) {
+      expect(firstMessage).toContain(text);
+    }
+    expect(firstMessage).toContain('"stage": "plan"');
+  });
+
+  it('asks an if-needed persona for gate.json only with NEEDS_HUMAN: YES', () => {
+    const { firstMessage } = buildPrompt(promptInput({ stage: stage({ gate: 'if-needed' }) }));
+
+    expect(firstMessage).toContain(`Whenever you end with \`NEEDS_HUMAN: YES\`, also write ${TASK_DIR}/gate.json.`);
+  });
+
+  it('places the gate questions right after the signals', () => {
+    const { firstMessage } = buildPrompt(promptInput({ stage: stage({ gate: 'if-needed' }), env: { FAC_TASK_ID: 'T-001' } }));
+
+    const order = ['## Signals', '## Gate questions', '## Environment'].map((heading) => firstMessage.indexOf(heading));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
   it('is ASCII markdown with the feedback last', () => {
     const input = promptInput({
+      stage: stage({ gate: 'if-needed' }),
       persona: { reads: ['brief.md'], writes: ['plan.md'], verdict: true },
       env: { FAC_TASK_ID: 'T-001' },
       feedback: 'Do better.',

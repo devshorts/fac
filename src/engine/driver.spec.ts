@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { DriverHarness, type DriverHarnessInput } from '../testing/driver-harness.js';
+import { GateFixture } from '../testing/gate-fixture.js';
 import { ReleaseHookStore } from '../testing/release-hook-store.js';
 import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
 
@@ -12,6 +13,7 @@ const PERSONAS: PersonaInput[] = [
   { name: 'synthesizer', description: 'Synthesizes', prompt: 'You synthesize.' },
   { name: 'builder', description: 'Builds', prompt: 'You build.' },
   { name: 'reviewer', description: 'Reviews', writes: ['review.md'], verdict: true, prompt: 'You review.' },
+  { name: 'critic', description: 'Critiques', captureTo: 'critique.md', prompt: 'You critique.' },
 ];
 
 const harnesses: DriverHarness[] = [];
@@ -76,6 +78,18 @@ describe('TaskDriver gates', () => {
 });
 
 describe('TaskDriver failures', () => {
+  it('blocks when a captureTo persona returns no text', async () => {
+    const h = harness({ stages: [{ name: 'critique', description: 'Critique', persona: 'critic' }, buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: '  ' }] });
+
+    const blocked = await h.drive(task.id);
+
+    expect(blocked).toMatchObject({ stage: 'critique', status: 'blocked' });
+    expect(blocked.note).toMatch(/critic returned no text for critique\.md/);
+    expect(h.taskFile(task.id, 'critique.md')).toBeUndefined();
+  });
+
   it('loops a failing review back to build and blocks after maxLoops', async () => {
     const h = harness({
       stages: [buildStage, { name: 'review', description: 'Review', persona: 'reviewer', onFail: 'build', maxLoops: 2 }],
@@ -110,6 +124,21 @@ describe('TaskDriver failures', () => {
     h.runner.enqueue({ turns: [{ text: 'crash' }], exitCode: 2 });
 
     expect(await h.drive(task.id)).toMatchObject({ status: 'failed', note: 'builder exited with code 2' });
+  });
+});
+
+describe('TaskDriver persona run requests', () => {
+  it('passes vars.check to persona runs, and undefined when it is blank', async () => {
+    const checked = harness({ vars: { check: 'pnpm check' }, stages: [buildStage] });
+    checked.runner.enqueue(buildRun);
+    await checked.drive(checked.newTask().id);
+
+    const blank = harness({ vars: { check: '  ' }, stages: [buildStage] });
+    blank.runner.enqueue(buildRun);
+    await blank.drive(blank.newTask().id);
+
+    expect(checked.runner.runs[0]?.request.checkCommand).toBe('pnpm check');
+    expect(blank.runner.runs[0]?.request.checkCommand).toBeUndefined();
   });
 });
 
@@ -283,5 +312,60 @@ describe('TaskDriver wakeups', () => {
     const lock = h.store.acquireLock(task.id);
     expect(lock).toBeDefined();
     lock?.release();
+  });
+});
+
+describe('TaskDriver gate questions', () => {
+  function gateHarness(): DriverHarness {
+    const created = GateFixture.harness();
+    harnesses.push(created);
+    return created;
+  }
+
+  it('waits with the normal gate note when gate.json is valid', async () => {
+    const h = gateHarness();
+
+    const gated = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+
+    expect(gated).toMatchObject({ status: 'awaiting_gate', note: 'Approve or reply to continue past "synthesize"' });
+  });
+
+  it.each([
+    ['missing', {}, 'gate.json is missing'],
+    ['invalid JSON', { 'gate.json': '{' }, 'gate.json is invalid: invalid JSON'],
+    ['for another stage', { 'gate.json': GateFixture.validGateFile('design') }, 'gate.json is for stage "design"'],
+  ])('still waits and notes markdown-only when gate.json is %s', async (_name, files, problem) => {
+    const h = gateHarness();
+
+    const gated = await GateFixture.awaitingTask(h, files);
+
+    expect(gated.status).toBe('awaiting_gate');
+    expect(gated.note).toContain('Approve or reply to continue past "synthesize". Gate questions are only in markdown (');
+    expect(gated.note).toContain(problem);
+    expect(gated.note).toContain('read questions.md in the task folder.');
+  });
+
+  it("deletes the previous round's gate.json before a re-run", async () => {
+    const h = gateHarness();
+    const task = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+    h.app.reply(task.id, 'Use Redis.');
+    h.runner.enqueue(GateFixture.synthRun());
+
+    const regated = await h.drive(task.id);
+
+    expect(regated.status).toBe('awaiting_gate');
+    expect(regated.note).toContain('gate.json is missing');
+    expect(h.taskFile(task.id, 'gate.json')).toBeUndefined();
+  });
+
+  it('does not read gate.json when the if-needed persona says NO', async () => {
+    const h = gateHarness();
+    const task = h.newTask();
+    h.runner.enqueue(GateFixture.synthRun({ 'gate.json': '{' }, 'NO'), buildRun);
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(done.note).toBeUndefined();
   });
 });

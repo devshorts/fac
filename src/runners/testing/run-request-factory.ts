@@ -20,12 +20,20 @@ export class RunRequestFactory {
       claudeFullMode: 'auto',
       allowedTools: [],
       addDirs: [],
+      checkCommand: undefined,
       logPath: this.logPath,
       channel: this.channel,
       onSessionId: (id) => this.sessionIds.push(id),
       pollMs: 5,
       ...overrides,
     };
+  }
+
+  /** Writes an executable sh script into the temp dir, for runs against a real process standing in for the CLI. */
+  writeScript(name: string, body: string): string {
+    const file = path.join(this.dir, name);
+    fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    return file;
   }
 
   logLines(): string[] {

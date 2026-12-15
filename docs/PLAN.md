@@ -23,8 +23,8 @@ mutates `state.yaml` after creation.
 | intake | persona intake | auto | turns the raw item (brief.md) into a structured brief: problem, scope, acceptance criteria |
 | plan | persona planner (claude opus) | auto | writes plan.md: approach, contracts first, files to touch, test plan |
 | plan-review | persona plan-critic (agy, model gemini-4-hydrogen-high, captureTo plan-review.md) | auto | independent critique, ranked |
-| synthesize | persona synthesizer | if-needed | merges critique into plan.md, writes questions.md; NEEDS_HUMAN: YES only when questions need the user |
-| design | persona designer | if-needed | if the change touches UI: design.md (+ optional artifact) and NEEDS_HUMAN: YES; else writes design.md "No UI changes." and NEEDS_HUMAN: NO |
+| synthesize | persona synthesizer | if-needed | merges critique into plan.md, writes questions.md (and gate.json when it has questions); NEEDS_HUMAN: YES only when questions need the user |
+| design | persona designer | if-needed | if the change touches UI: design.md (+ optional artifact), gate.json with its open choices, and NEEDS_HUMAN: YES; else writes design.md "No UI changes." and NEEDS_HUMAN: NO |
 | build | persona builder (permissions full) | auto | implements plan, writes and runs tests, commits all work on the branch |
 | review | persona reviewer (verdict) | auto | onFail build, maxLoops 2; FAIL when any high or medium finding; writes review.md |
 | pr | command | auto | onFail build, maxLoops 1; refuses dirty tree or zero commits; push; create PR if none (title FAC_TASK_TITLE, body plan.md) |
@@ -34,6 +34,7 @@ mutates `state.yaml` after creation.
 | cleanup | action cleanup | auto | removes worktree |
 
 `vars.deploy` default: a command that prints "Set vars.deploy in .factory/factory.yaml" to stderr and exits 1.
+`vars.check` default: empty. When set, it must be plain commands joined by `&&`; config load rejects pipes, redirects, `;`, `$`, and other shell syntax.
 `setup` default: unset (comment shows `pnpm install`).
 Extra persona shipped but unused by default: copy-pass (agy, reviews user-facing copy, captureTo copy-review.md).
 Every persona and stage has a one-line `description` (used by help output).
@@ -43,7 +44,8 @@ Every persona and stage has a one-line `description` (used by help output).
 claude (`claude -p --input-format stream-json --output-format stream-json --verbose`):
 - new session: `--session-id <uuid>`; resume: `--resume <id>` (never both).
 - task-files: `--permission-mode dontAsk --allowedTools Read Glob Grep Write Edit "Bash(git diff:*)" "Bash(git log:*)"
-  "Bash(git show:*)" "Bash(git status:*)"` plus persona.allowedTools.
+  "Bash(git show:*)" "Bash(git status:*)"`, plus one exact `Bash(<command>)` rule per `&&` segment of `vars.check`
+  when it is set, plus persona.allowedTools.
 - full: `--permission-mode <workflow.claudeFullMode>` (auto | bypassPermissions) plus `--allowedTools` persona.allowedTools if any.
 - `--append-system-prompt <systemPrompt>`, `--model`, `--add-dir <dir>` per addDir.
 - stdin messages: `{"type":"user","message":{"role":"user","content":"<text>"}}\n`. A `{"type":"result",...}` line
@@ -56,7 +58,7 @@ claude (`claude -p --input-format stream-json --output-format stream-json --verb
 agy (`~/.local/bin/agy`; resolve via PATH first, fallback `$HOME/.local/bin/agy`):
 - One process per turn (no stdin streaming): `agy -p <text> --output-format stream-json --model <m>
   --disable-slash-commands --print-timeout 0s`; follow-up turns add `--conversation <id>`.
-- task-files: `--mode accept-edits --sandbox`; full: `--mode auto --dangerously-skip-permissions`.
+- task-files: `--mode auto --sandbox` (the sandbox restricts the terminal; accept-edits and plan deny every shell command in print mode, and agy then ends the turn with an empty response); full: `--mode auto --dangerously-skip-permissions`.
 - `--add-dir <dir>` per addDir. No system prompt flag: prepend systemPrompt to the first message.
 - Events (NDJSON): `{"event":"init","conversation_id":"..."}`, then
   `{"event":"step_update","step_update":{"step_index":N,"state":"ACTIVE|DONE","step_type":"agent_response|tool|user_input","text_delta":"...","tool_name":"..."}}`.
@@ -112,7 +114,9 @@ runUntilRest:
 Every command and option has a description and an example in its help.
 
 `fac` (no args) -> TUI. `fac init [--force]`, `fac new <title...> [--brief <text>|--brief-file <path>] [--no-start]`,
-`fac status [id] [--json]`, `fac approve <id>`, `fac reply <id> <text...>`, `fac say <id> <text...>`,
+`fac status [id] [--json]`, `fac approve <id>`, `fac reply <id> <text...>`,
+`fac answer <id> (--json <answers>|--file <path>)` (answers to gate.json questions, sent like reply),
+`fac questions <id> [--json]` (the gate.json questions of the gate the task waits on), `fac say <id> <text...>`,
 `fac pause <id>`, `fac stop <id>`, `fac resume <id>`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,
 `fac open <id>` (interactive resume in the worktree), `fac workflow` (stages with gate + description),
 `fac personas` (name, runner, model, description), `fac drive <id>` (internal, still documented),

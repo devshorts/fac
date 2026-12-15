@@ -11,6 +11,7 @@ import type { TaskRecord } from './driver-task-record.js';
 export class InboxRunChannel implements RunChannel {
   private pending: InboxEvent[] = [];
   private requested: RunControl = 'continue';
+  private undeliveredReason: string | undefined;
   /** Kept apart from the record, which stops saving once the driver halts, so no event is accepted twice. */
   private cursor: number;
 
@@ -30,6 +31,22 @@ export class InboxRunChannel implements RunChannel {
       return false;
     });
     return texts;
+  }
+
+  /**
+   * Puts messages a failed late delivery took back at the front of the leftovers, in their original order, and
+   * records why delivery failed.
+   */
+  returnUndelivered(input: { texts: readonly string[]; reason: string }): void {
+    const at = this.record.nowIso();
+    const events: InboxEvent[] = input.texts.map((text) => ({ type: 'message', text, at }));
+    this.pending = [...events, ...this.pending];
+    this.undeliveredReason = input.reason;
+  }
+
+  /** Reason the last late delivery failed; undefined when every delivery succeeded or none ran. */
+  get deliveryFailure(): string | undefined {
+    return this.undeliveredReason;
   }
 
   control(): RunControl {

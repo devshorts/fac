@@ -245,5 +245,21 @@ describe('FileTaskStore', () => {
 
       expect(() => store.writeTaskFile(id, '../escape.md', 'x')).toThrow('inside the task folder');
     });
+
+    it('removes a task file and ignores a missing one', () => {
+      const id = store.allocateId();
+      store.writeTaskFile(id, 'gate.json', '{}');
+
+      store.removeTaskFile(id, 'gate.json');
+      store.removeTaskFile(id, 'gate.json');
+
+      expect(store.readTaskFile(id, 'gate.json')).toBeUndefined();
+    });
+
+    it('refuses to remove a file outside the task folder', () => {
+      const id = store.allocateId();
+
+      expect(() => store.removeTaskFile(id, '../escape.md')).toThrow('inside the task folder');
+    });
   });
 });

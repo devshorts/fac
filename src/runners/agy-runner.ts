@@ -8,6 +8,7 @@ import { DEFAULT_POLL_MS } from './run-timing.js';
 import { readLines } from './line-reader.js';
 import { formatAgyLogLine } from './log-format.js';
 import { RunLog } from './run-log.js';
+import { UsageMeter } from './usage-meter.js';
 
 export interface AgyRunnerOptions {
   launcher: ProcessLauncher;
@@ -19,6 +20,7 @@ export interface AgyRunnerOptions {
 class AgyConversation {
   private readonly turnTexts: string[] = [];
   private readonly log: RunLog;
+  private readonly usage = new UsageMeter();
   private conversationId: string | undefined;
   private pauseRequested = false;
   private stopped = false;
@@ -45,6 +47,8 @@ class AgyConversation {
       exitCode: this.exitCode,
       turnTexts: this.turnTexts,
       stopped: this.stopped,
+      tokens: this.usage.tokens(),
+      sessionCostUsd: undefined,
     };
   }
 
@@ -94,6 +98,7 @@ class AgyConversation {
     this.log.append(raw);
     const line = parseAgyLine(raw);
     if (line.kind === 'step') turn.add(line.step);
+    if (line.kind === 'result') this.usage.addTokens(line.tokens);
     if (line.kind === 'init' && line.conversationId !== this.conversationId) {
       this.conversationId = line.conversationId;
       this.request.onSessionId(line.conversationId);

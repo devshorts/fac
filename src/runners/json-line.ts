@@ -32,3 +32,15 @@ export function objectArrayField(source: JsonObject, key: string): JsonObject[] 
   const value = source[key];
   return Array.isArray(value) ? value.filter(isJsonObject) : [];
 }
+
+/** A non-negative integer field, else undefined (keeps fractional or negative counts out of state.yaml). */
+export function countField(source: JsonObject, key: string): number | undefined {
+  const value = numberField(source, key);
+  return value !== undefined && Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
+/** A finite non-negative number field, else undefined. */
+export function nonNegativeNumberField(source: JsonObject, key: string): number | undefined {
+  const value = numberField(source, key);
+  return value !== undefined && Number.isFinite(value) && value >= 0 ? value : undefined;
+}

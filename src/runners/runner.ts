@@ -1,4 +1,5 @@
 import type { ClaudeFullMode, PermissionLevel, RunnerKind } from '../config/schema.js';
+import type { RunTokens } from '../tasks/task-state.js';
 
 /** What the driver wants the live run to do, checked every poll. */
 export type RunControl = 'continue' | 'pause' | 'stop';
@@ -46,6 +47,13 @@ export interface RunOutcome {
   turnTexts: string[];
   /** True when the run ended because control() returned 'stop'. */
   stopped: boolean;
+  /** Tokens summed over every result of the run; undefined when the CLI reported none. */
+  tokens: RunTokens | undefined;
+  /**
+   * The CLI's cumulative cost for the session, in USD, as of its last result in this run (claude total_cost_usd;
+   * it includes earlier runs of a resumed session). undefined when not reported.
+   */
+  sessionCostUsd: number | undefined;
 }
 
 /** One piece of what an agent said during a run: reply text, or a one-line summary of a tool call. */

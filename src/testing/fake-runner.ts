@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { RunnerKind } from '../config/schema.js';
 import { parseJsonObject, stringField } from '../runners/json-line.js';
 import type { AgentChatItem, AgentRunner, ChatLogParser, RunOutcome, RunRequest } from '../runners/runner.js';
+import type { RunTokens } from '../tasks/task-state.js';
 
 export interface ScriptedTurn {
   text: string;
@@ -20,6 +21,10 @@ export interface ScriptedTurn {
 export interface ScriptedRun {
   turns: ScriptedTurn[];
   exitCode?: number;
+  /** Returned as RunOutcome.tokens. */
+  tokens?: RunTokens;
+  /** Returned as RunOutcome.sessionCostUsd. */
+  sessionCostUsd?: number;
 }
 
 export interface RecordedRun {
@@ -89,6 +94,8 @@ export class FakeRunner implements AgentRunner {
       exitCode: stopped ? 143 : (scripted.exitCode ?? 0),
       turnTexts,
       stopped,
+      tokens: scripted.tokens,
+      sessionCostUsd: scripted.sessionCostUsd,
     });
 
     for (let index = 0; ; index += 1) {

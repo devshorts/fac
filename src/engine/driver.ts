@@ -172,11 +172,14 @@ export class TaskDriver {
     }
     if (texts.length === 0) return;
 
-    const note = heldMessagesNote({ stage: input.stage, deliveryFailure: input.deliveryFailure });
+    this.holdForNextRun(record, { texts, note: heldMessagesNote({ stage: input.stage, deliveryFailure: input.deliveryFailure }) });
+  }
+
+  private holdForNextRun(record: TaskRecord, input: { texts: readonly string[]; note: string }): void {
     record.update((task) => ({
       ...task,
-      pendingFeedback: [task.pendingFeedback, ...texts].filter((text) => text !== undefined).join('\n\n'),
-      note: withNote(task.note, note),
+      pendingFeedback: [task.pendingFeedback, ...input.texts].filter((text) => text !== undefined).join('\n\n'),
+      note: withNote(task.note, input.note),
     }));
   }
 
@@ -227,7 +230,10 @@ export class TaskDriver {
   private async chat(record: TaskRecord, input: { text: string; deferred: InboxEvent[] }): Promise<void> {
     const stage = record.state.stage;
     const session = this.personaRuns.lastSession(record, stage);
-    if (session === undefined) return;
+    if (session === undefined) {
+      this.holdForNextRun(record, { texts: [input.text], note: heldMessagesNote({ stage }) });
+      return;
+    }
 
     const channel = new InboxRunChannel(this.deps.store, record);
     try {

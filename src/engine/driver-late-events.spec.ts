@@ -155,6 +155,18 @@ describe('TaskDriver messages after the last poll', () => {
 });
 
 describe('TaskDriver inbox draining', () => {
+  it('holds a message for the first agent run when the stage has no session yet', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue(doneRun);
+    h.append(task.id, { type: 'message', text: 'use port 8080', at: h.at() });
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(h.runner.runs[0]?.request.firstMessage).toContain('use port 8080');
+  });
+
   it('records a failed chat as a note instead of crashing the driver', async () => {
     const h = harness({ stages: [buildStage] });
     const task = h.newTask();

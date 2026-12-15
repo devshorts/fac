@@ -26,7 +26,6 @@ ln -s "$PWD/skill" ~/.claude/skills/factory
 ```sh
 cd ~/src/my-repo
 fac init --onboard                         # writes .factory/, then tunes it to this repo
-# after you approve the onboarding gate:
 git add .factory && git commit -m "Add fac"
 fac new "Add CSV export to reports" --brief "Users want a CSV button on the reports page"
 fac                                        # watch and steer; queued tasks start when a slot is free

@@ -107,6 +107,7 @@ prompt: |
     `design-stage` when that value is uncertain. The first option of each question is your proposal.
     The summary lists, for each persona that gets a .local.md draft, the facts routed to it, one
     line per persona ("builder: <fact>; <fact>"), then names each failed check and its reason.
+    This overrides the 1-3 sentence guidance for the summary.
 
   Every propose run, including a revision, rewrites onboarding.md, proposal.json and gate.json. When
   this run carries a human reply or answers, revise the drafts and set proposal.json to the values the

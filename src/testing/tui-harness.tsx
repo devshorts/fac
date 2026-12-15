@@ -8,7 +8,7 @@ import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { App } from '../tui/app.js';
-import { TAB_STRIP_ROW } from '../tui/screen-layout.js';
+import { TAB_STRIP_ROW, type TerminalSize } from '../tui/screen-layout.js';
 import { PALETTE } from '../tui/theme.js';
 import { TerminalMouseMode } from '../tui/terminal-mouse-mode.js';
 import { AnsiFrame } from './ansi-frame.js';
@@ -23,11 +23,6 @@ export const KEYS = {
   tab: '\t',
   esc: '\u001B',
 } as const;
-
-export interface TerminalSize {
-  readonly columns: number;
-  readonly rows: number;
-}
 
 /** One agent turn in a fake-runner log: text, or a tool call. */
 export type RunTurn = string | { readonly tool: string };

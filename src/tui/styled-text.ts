@@ -32,4 +32,9 @@ export function lineText(line: StyledLine): string {
   return line.spans.map((piece) => piece.text).join('');
 }
 
+/** Visible columns of the spans. */
+export function spansWidth(spans: readonly Span[]): number {
+  return spans.reduce((total, piece) => total + piece.text.length, 0);
+}
+
 export const EMPTY_LINE: StyledLine = { spans: [] };

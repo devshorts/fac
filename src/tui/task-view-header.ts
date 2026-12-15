@@ -3,7 +3,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
 import { keyText, type KeyAction } from './key-bindings.js';
-import { span, type Span, type StyledLine } from './styled-text.js';
+import { span, spansWidth, type Span, type StyledLine } from './styled-text.js';
 import type { Tone } from './theme.js';
 import { clipSpans } from './word-wrap.js';
 
@@ -176,10 +176,6 @@ function stripSpans(chips: readonly StripChip[], header: TaskViewHeader): Span[]
   ]);
   const pill = span(` ${header.status} `, 'ink', { background: header.statusTone, bold: true });
   return [...stageSpans, span(PILL_GAP, 'text'), pill];
-}
-
-function spansWidth(spans: readonly Span[]): number {
-  return spans.reduce((total, piece) => total + piece.text.length, 0);
 }
 
 /** The full strip, then with the leading done stages collapsed to `+<n>`, then with future stages dropped from the end. */

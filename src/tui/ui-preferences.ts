@@ -31,14 +31,9 @@ export class FileUiPreferences implements UiPreferencesStore {
   }
 
   save(preferences: UiPreferences): void {
-    const saved = Object.entries(preferences);
-    const savedKeys = new Set(saved.map(([key]) => key));
-
-    const kept = Object.entries(this.loadRaw()).filter(
-      ([key]) => savedKeys.has(key) || !Object.hasOwn(UiPreferencesSchema.shape, key)
-    );
-
-    const merged = Object.fromEntries([...kept, ...saved]);
+    const cleared = Object.fromEntries(Object.keys(UiPreferencesSchema.shape).map(key => [key, undefined]));
+    // stringifyYaml drops undefined values, which removes the preferences that are not set.
+    const merged = { ...this.loadRaw(), ...cleared, ...preferences };
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     fs.writeFileSync(this.file, stringifyYaml(merged));
   }

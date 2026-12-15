@@ -12,7 +12,6 @@ import { ClaudeRunner } from './claude-runner.js';
 export interface RunnerRegistryOptions {
   launcher: ProcessLauncher;
   env: RuntimeEnv;
-  /** PATH to look for agy on. */
   pathEnv: string | undefined;
   claudePath?: string;
   /** Defaults to the first agy on PATH, else ~/.local/bin/agy. */

@@ -90,7 +90,7 @@ export interface FactoryAppDeps extends DriverDeps {
 export interface FactoryAppOpenDeps {
   /** argv prefix that runs this CLI, e.g. [process.execPath, cliPath]; `drive <id>` is appended. */
   cliArgv: readonly string[];
-  /** The environment git, commands and agents run in. */
+  /** The environment git, drivers, commands and agents run in. */
   environment: NodeJS.ProcessEnv;
   env?: RuntimeEnv;
 }
@@ -167,7 +167,7 @@ export class FactoryApp implements FactoryAppApi {
       runners: createRunners({ launcher, env, pathEnv: deps.environment.PATH }),
       pullRequests: new GhPullRequestService({ launcher }),
       cliArgv: deps.cliArgv,
-      driverStarter: new DetachedDriverStarter(paths, deps.cliArgv),
+      driverStarter: new DetachedDriverStarter(paths, { driverArgv: deps.cliArgv, environment: deps.environment }),
       timers: systemTimerScheduler,
     });
   }

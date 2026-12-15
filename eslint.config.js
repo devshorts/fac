@@ -3,7 +3,7 @@ import globals from 'globals';
 
 import { baseConfig } from './lint/base.js';
 import {
-  parameterRestrictions,
+  syntaxRestrictions,
   processArgvRestriction,
   processEnvRestriction,
   timeRestrictedProperties,
@@ -42,6 +42,6 @@ export default defineConfig([
   {
     // The two places that read the clock; everything else gets it injected.
     files: ['src/env/runtime-env.ts', 'web/src/main.tsx'],
-    rules: { 'no-restricted-syntax': ['error', ...parameterRestrictions] },
+    rules: { 'no-restricted-syntax': ['error', ...syntaxRestrictions] },
   },
 ]);

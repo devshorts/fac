@@ -10,15 +10,20 @@ export interface DriverStarter {
   start(taskId: string): void;
 }
 
+export interface DriverCommand {
+  readonly driverArgv: readonly string[];
+  readonly environment: NodeJS.ProcessEnv;
+}
+
 /** Spawns `<driverArgv> drive <id>` detached from this process, output appended to the task's driver.log. */
 export class DetachedDriverStarter implements DriverStarter {
   constructor(
     private readonly paths: FactoryPaths,
-    private readonly driverArgv: readonly string[]
+    private readonly driver: DriverCommand
   ) {}
 
   start(taskId: string): void {
-    const [command, ...args] = this.driverArgv;
+    const [command, ...args] = this.driver.driverArgv;
     if (command === undefined) {
       throw new FactoryError('Cannot start a driver: no driver command configured');
     }
@@ -26,6 +31,7 @@ export class DetachedDriverStarter implements DriverStarter {
     try {
       const child = spawn(command, [...args, 'drive', taskId], {
         cwd: this.paths.repoRoot,
+        env: this.driver.environment,
         detached: true,
         stdio: ['ignore', log, log],
       });

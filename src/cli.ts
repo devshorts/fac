@@ -15,7 +15,7 @@ import { buildProgram } from './cli/program.js';
 import { initFactory } from './config/init.js';
 import { FactoryError } from './engine/errors.js';
 import { FactoryApp } from './engine/factory-app.js';
-import { processEnvironment } from './env/process.environment.js';
+import { cliEnvironment, processEnvironment } from './env/process.environment.js';
 import { systemEnv } from './env/runtime-env.js';
 import { CliGitService } from './git/cli-git-service.js';
 import { FactoryPaths } from './paths/factory-paths.js';
@@ -83,26 +83,26 @@ function webHost(opener: LinkOpener): WebHost {
 function createContext(cwd: string): CliContext {
   let app: Promise<FactoryAppApi> | undefined;
   const cliArgv = [process.execPath, fileURLToPath(import.meta.url)];
-  const environment = processEnvironment();
-  const linkOpener = systemLinkOpener(process.platform, environment);
-  const userConfig = UserConfigPaths.resolve({ xdgConfigHome: environment.XDG_CONFIG_HOME, home: os.homedir() });
+  const { childEnvironment, editor, xdgConfigHome } = cliEnvironment(processEnvironment());
+  const linkOpener = systemLinkOpener(process.platform, childEnvironment);
+  const userConfig = UserConfigPaths.resolve({ xdgConfigHome, home: os.homedir() });
 
   return {
     io,
     openApp: () => {
-      app ??= Promise.resolve(FactoryApp.open(cwd, { cliArgv, environment }));
+      app ??= Promise.resolve(FactoryApp.open(cwd, { cliArgv, environment: childEnvironment }));
 
       return app;
     },
     initRepo: force => {
-      const repoRoot = new CliGitService(environment).mainRepoRoot(cwd);
+      const repoRoot = new CliGitService(childEnvironment).mainRepoRoot(cwd);
 
       return { repoRoot, ...initFactory(new FactoryPaths(repoRoot), { force }) };
     },
     userConfig,
     launchTui: (opened, launch) =>
       launchTui(opened, {
-        editor: environment.VISUAL ?? environment.EDITOR ?? 'vi',
+        editor,
         linkOpener,
         ...launch,
         dashboardUrl: () => new WebRecordFile(opened.paths.webRecordFile, probePid).readLive()?.url,

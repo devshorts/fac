@@ -2,6 +2,8 @@ import { PassThrough, Writable } from 'node:stream';
 
 import type { GroupProcess, ProcessLauncher, SpawnOptions } from '../../process/process-launcher.js';
 
+import { requiredValue } from '../../testing/required-value.js';
+
 type LineHandler = (line: string) => void;
 
 /** In-memory GroupProcess: tests write stdout lines and react to stdin lines. */
@@ -114,11 +116,6 @@ export class ScriptedProcessLauncher implements ProcessLauncher {
   }
 
   spawnedAt(index: number): ScriptedProcess {
-    const child = this.spawned[index];
-    if (child === undefined) {
-      throw new Error(`no process ${index}; ${this.spawned.length} spawned`);
-    }
-
-    return child;
+    return requiredValue(this.spawned[index], `process ${index} of ${this.spawned.length}`);
   }
 }

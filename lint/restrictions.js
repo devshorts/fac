@@ -3,9 +3,8 @@ const tooManyParameters = 'More than 3 parameters: pass one typed request object
 const readsTheClock = 'Inject RuntimeEnv instead of reading the clock.';
 
 /** @type {Array<{ selector: string; message: string }>} */
-export const parameterRestrictions = [
+export const syntaxRestrictions = [
   { selector: 'LabeledStatement', message: 'Labels make control flow hard to follow.' },
-  { selector: 'WithStatement', message: '`with` is not allowed.' },
   { selector: 'FunctionDeclaration[params.length>3]', message: tooManyParameters },
   { selector: 'ArrowFunctionExpression[params.length>3]', message: tooManyParameters },
   {
@@ -24,7 +23,7 @@ export const parameterRestrictions = [
 
 /** @type {Array<{ selector: string; message: string }>} */
 export const baseRestrictedSyntax = [
-  ...parameterRestrictions,
+  ...syntaxRestrictions,
   { selector: 'NewExpression[callee.name="Date"][arguments.length=0]', message: readsTheClock },
 ];
 

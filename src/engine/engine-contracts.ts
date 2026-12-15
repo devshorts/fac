@@ -83,6 +83,8 @@ export type InboxEffect =
  *   pendingFeedback removed, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage), pendingFeedback =
  *   `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the stage before
  *   the move back to from). Invalid from or other status: ignored.
+ * cancel: any status except done|cancelled -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback
+ *   dropped. Ignored on done and cancelled.
  * Ignored events still return {task with updatedAt unchanged, effect none}.
  */
 export type ApplyInboxEvent = (input: {

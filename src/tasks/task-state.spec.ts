@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { holdOf, InboxEventSchema, isStopped, TaskStatusSchema } from './task-state.js';
+import {
+  InboxEventSchema,
+  RESTING_STATUSES,
+  TERMINAL_STATUSES,
+  TaskStatusSchema,
+  holdOf,
+  isStopped,
+} from './task-state.js';
 
 describe('holdOf', () => {
   it.each([
@@ -37,5 +44,13 @@ describe('InboxEventSchema', () => {
     ['the queue as a gate source', { type: 'approve', stage: 'plan', at, source: 'queue' }],
   ])('rejects %s', (_name, line) => {
     expect(InboxEventSchema.safeParse(line).success).toBe(false);
+  });
+});
+
+describe('cancelled', () => {
+  it('accepts cancelled and treats it as resting and terminal', () => {
+    expect(TaskStatusSchema.parse('cancelled')).toBe('cancelled');
+    expect(RESTING_STATUSES.has('cancelled')).toBe(true);
+    expect([...TERMINAL_STATUSES].toSorted()).toEqual(['cancelled', 'done']);
   });
 });

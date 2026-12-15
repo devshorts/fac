@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { RunnerKindSchema, TaskSizeSchema } from '../config/schema.js';
 
-export const TaskStatusSchema = z.enum(['ready', 'running', 'awaiting_gate', 'paused', 'blocked', 'failed', 'done']);
+export const TaskStatusSchema = z.enum(['ready', 'running', 'awaiting_gate', 'paused', 'blocked', 'failed', 'done', 'cancelled']);
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 
 /** change: a normal task through the repo's workflow. onboard: fac's built-in onboarding workflow (engine/task-workflow.ts). */
@@ -169,6 +169,12 @@ export const InboxEventSchema = z.discriminatedUnion('type', [
     reason: z.string().min(1).optional(),
   }),
   z.strictObject({ type: z.literal('stop'), at: z.string() }),
+  z.strictObject({
+    type: z.literal('cancel'),
+    at: z.string(),
+    source: HoldSourceSchema,
+    reason: z.string().min(1).optional(),
+  }),
   /** from: the stage to re-enter (the current one or an earlier one); absent resumes the current stage. */
   z.strictObject({ type: z.literal('resume'), from: z.string().min(1).optional(), at: z.string() }),
 ]);
@@ -181,6 +187,7 @@ export const RESTING_STATUSES: ReadonlySet<TaskStatus> = new Set([
   'blocked',
   'failed',
   'done',
+  'cancelled',
 ]);
 
 /** A stopped task: blocked or failed, waiting for the person to say what to change and resume. */
@@ -189,6 +196,9 @@ export type StoppedStatus = Extract<TaskStatus, 'blocked' | 'failed'>;
 export function isStopped(status: TaskStatus): status is StoppedStatus {
   return status === 'blocked' || status === 'failed';
 }
+
+/** No further stage will run; the task never returns to the queue or a driver. */
+export const TERMINAL_STATUSES: ReadonlySet<TaskStatus> = new Set(['done', 'cancelled']);
 
 /** Queued: ready and never driven. A task leaves the queue for good once a driver records a run. */
 export function isQueued(task: Pick<TaskState, 'status' | 'runs'>): boolean {

@@ -14,7 +14,7 @@ export interface StageChip {
 }
 
 /** ASCII only. */
-export type StatusGlyph = '+' | 'x' | '...';
+export type StatusGlyph = '+' | 'x' | '-' | '...';
 
 export interface NoteKey {
   readonly action: KeyAction;
@@ -26,11 +26,11 @@ export interface NoteKey {
 export interface TaskViewHeader {
   readonly id: string;
   readonly title: string;
-  /** Every workflow stage in config order; all 'done' when status is done. */
+  /** Every workflow stage in config order; all 'done' when status is done, none 'current' when cancelled. */
   readonly stages: readonly StageChip[];
   /** The pill word, e.g. "blocked", "waiting on you", "running (stale)". */
   readonly status: string;
-  /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim paused/ready. */
+  /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim paused/ready/cancelled. */
   readonly statusTone: Tone;
   readonly note: {
     readonly glyph: StatusGlyph;
@@ -50,6 +50,7 @@ const PILL_WORDS: Record<TaskStatus, string> = {
   blocked: 'blocked',
   failed: 'failed',
   done: 'done',
+  cancelled: 'cancelled',
 };
 
 const STATUS_TONES: Record<TaskStatus, Tone> = {
@@ -60,6 +61,7 @@ const STATUS_TONES: Record<TaskStatus, Tone> = {
   blocked: 'red',
   failed: 'red',
   done: 'green',
+  cancelled: 'dim',
 };
 
 type NoteAction = Omit<NoteKey, 'key'>;
@@ -85,6 +87,7 @@ const NOTE_ACTIONS: Record<TaskStatus, readonly NoteAction[]> = {
   blocked: RETRY_ACTIONS,
   failed: RETRY_ACTIONS,
   done: [],
+  cancelled: [],
 };
 
 function noteKeys(status: TaskStatus): NoteKey[] {
@@ -97,6 +100,7 @@ const FALLBACK_TEXT: Record<Exclude<TaskStatus, 'running' | 'awaiting_gate'>, st
   blocked: 'needs you',
   failed: 'did not pass',
   done: 'all stages complete',
+  cancelled: 'cancelled',
 };
 
 const PILL_GAP = '  ';
@@ -109,7 +113,7 @@ function stageChips(view: TaskView, config: WorkflowConfig): StageChip[] {
   const current = names.indexOf(view.task.stage);
   return names.map((name, index) => {
     if (view.task.status === 'done' || index < current) return { name, state: 'done' };
-    return { name, state: index === current ? 'current' : 'future' };
+    return { name, state: index === current && view.task.status !== 'cancelled' ? 'current' : 'future' };
   });
 }
 
@@ -138,6 +142,7 @@ function noteText(view: TaskView, config: WorkflowConfig): string {
 
 function statusGlyph(status: TaskStatus): StatusGlyph {
   if (status === 'done') return '+';
+  if (status === 'cancelled') return '-';
   return status === 'blocked' || status === 'failed' ? 'x' : '...';
 }
 

@@ -1,5 +1,5 @@
 import { loopTarget, type Gate, type Workflow } from '../config/schema.js';
-import type { InboxEvent, StageFailure, TaskState } from '../tasks/task-state.js';
+import { TERMINAL_STATUSES, type InboxEvent, type StageFailure, type TaskState } from '../tasks/task-state.js';
 import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from './engine-contracts.js';
 import { RESUMABLE_STATUSES, resumeFromProblem, stagesBetween } from './resume-stage.js';
 import { nextStage, requireStage } from './stage-lookup.js';
@@ -149,6 +149,19 @@ function failureFeedback(failure: StageFailure): string {
   return `The "${failure.stage}" stage failed: ${failure.reason}\n\n${failure.context}`;
 }
 
+function cancelNote(event: Extract<InboxEvent, { type: 'cancel' }>): string {
+  const by = `cancelled by ${event.source}`;
+  return event.reason === undefined ? by : `${by}: ${event.reason}`;
+}
+
+function cancel(task: TaskState, event: Extract<InboxEvent, { type: 'cancel' }>, now: string): Transition {
+  if (TERMINAL_STATUSES.has(task.status)) {
+    return ignored(task);
+  }
+  const { pendingFeedback: _feedback, ...rest } = task;
+  return { task: { ...rest, status: 'cancelled', note: cancelNote(event), updatedAt: now }, effect: NO_EFFECT };
+}
+
 function resume(task: TaskState, now: string): Transition {
   if (!isResumable(task)) {
     return ignored(task);
@@ -209,6 +222,8 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
       return halt(task, 'stopped by user', now);
     case 'resume':
       return event.from === undefined ? resume(task, now) : resumeFrom(task, workflow, { from: event.from, now });
+    case 'cancel':
+      return cancel(task, event, now);
   }
 }
 

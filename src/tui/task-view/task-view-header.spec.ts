@@ -53,6 +53,7 @@ describe('buildHeader', () => {
     { status: 'paused' as const, pill: 'paused', tone: 'dim', glyph: '...', text: 'synthesize: on hold', keys: ['p resume'] },
     { status: 'ready' as const, pill: 'ready', tone: 'dim', glyph: '...', text: 'synthesize: not started', keys: ['p start'] },
     { status: 'done' as const, pill: 'done', tone: 'green', glyph: '+', text: 'synthesize: all stages complete', keys: [] },
+    { status: 'cancelled' as const, pill: 'cancelled', tone: 'dim', glyph: '-', text: 'synthesize: cancelled', keys: [] },
   ])('$status', ({ status, pill, tone, glyph, text, keys }) => {
     const built = header(status);
 
@@ -83,6 +84,10 @@ describe('buildHeader', () => {
 
   it('marks every stage done when the task is done', () => {
     expect(header('done', { stage: 'design' }).stages.map((stage) => stage.state)).toEqual(['done', 'done', 'done']);
+  });
+
+  it('marks no stage current when the task is cancelled', () => {
+    expect(header('cancelled').stages.map((stage) => stage.state)).toEqual(['done', 'future', 'future']);
   });
 
   it('uses the last non-empty line of the task note', () => {

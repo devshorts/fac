@@ -220,7 +220,7 @@ export function App({
     () => (viewed ? readTaskViewData({ app, chats, links, view: viewed, files: detail.files }) : undefined),
     [app, chats, links, viewed, detail],
   );
-  const filesTab = useFilesTab(app, { view: viewState.tab === 'files' ? viewed : undefined, pollMs, refresh: changesRefresh });
+  const filesTab = useFilesTab(app, { view: viewState.tab === 'files' ? viewed : undefined, pollMs, refresh: changesRefresh, keyBindings });
   const frame = viewData === undefined ? undefined : buildViewFrame({ data: viewData, detail, viewState, size, files: filesTab.data });
   const dashboard = buildDashboardFrame({ size, rows, selected, ratio: split.ratio });
   const help = helpLayout(size);

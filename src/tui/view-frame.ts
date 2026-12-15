@@ -92,7 +92,7 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
     filesTab: selection?.rows,
   });
 
-  const diff = files === undefined ? undefined : diffPane(files.changes, shown, layout.files.diffWidth);
+  const diff = files === undefined ? undefined : diffPane(files, shown, layout.files.diffWidth);
   const content = { chat: model.chat, files: data.files, logTitle: detail.logTitle, logLines: detail.logLines };
   const lines = diff?.lines ?? textTabLines(shown, content, layout);
   const viewport = viewportFor(shown.tab, layout);

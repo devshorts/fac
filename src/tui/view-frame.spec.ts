@@ -74,7 +74,7 @@ describe('buildViewFrame on the Files tab', () => {
       detail: DETAIL,
       viewState: { ...INITIAL_VIEW, tab: 'files', focus: 'panel', ...state },
       size: SIZE,
-      files: { changes: { kind: 'read', set: sampleChangeSet([LONG, changedFile('b.ts')]) }, message },
+      files: { changes: { kind: 'read', set: sampleChangeSet([LONG, changedFile('b.ts')]) }, message, keys: { reload: 'u', showMore: 'e' } },
     });
   }
 

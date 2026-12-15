@@ -11,10 +11,12 @@ export interface DiffLinesRequest {
   /** Diff rows drawn, hunk headers included. */
   readonly limit: number;
   readonly selectedHunk: number;
+  /** The key the show-more row names; undefined when none is bound. */
+  readonly moreKey: string | undefined;
 }
 
 export interface DiffLinesResult {
-  /** The diff rows, then a row that says how to see more when the limit cut the diff. */
+  /** The diff rows, then a row that says the limit cut the diff, if it did. */
   readonly lines: readonly StyledLine[];
   /** First row of each shown hunk. */
   readonly hunkRows: readonly number[];
@@ -76,13 +78,15 @@ export function diffRowCount(file: ChangedFile): number {
   return file.hunks.reduce((sum, hunk) => sum + hunk.lines.length + 1, 0);
 }
 
-function moreLine(shown: number, total: number): StyledLine {
+function moreSpans(shown: number, total: number, moreKey: string | undefined): Span[] {
+  const cut = `Showing ${shown} of ${total} lines.`;
+  if (moreKey === undefined) return [span(cut, 'text')];
   const next = Math.min(total - shown, CHANGE_LINE_CAP);
-  return { spans: [span(`Showing ${shown} of ${total} lines. `, 'text'), span('e', 'cyan'), span(` shows ${next} more.`, 'text')] };
+  return [span(`${cut} `, 'text'), span(moreKey, 'cyan'), span(` shows ${next} more.`, 'text')];
 }
 
 /** The file's hunks with line numbers on both sides, the selected hunk marked by a bar. Long lines are clipped. */
-export function diffLines(file: ChangedFile, { width, limit, selectedHunk }: DiffLinesRequest): DiffLinesResult {
+export function diffLines(file: ChangedFile, { width, limit, selectedHunk, moreKey }: DiffLinesRequest): DiffLinesResult {
   const digits = file.hunks.length === 0 ? 0 : numberWidth(file);
   const hunkRows = shownHunkRows(file, limit);
   const rows = hunkRows.flatMap((first, index) => {
@@ -92,6 +96,6 @@ export function diffLines(file: ChangedFile, { width, limit, selectedHunk }: Dif
     return [headerLine(hunk, style), ...code.map((line) => codeLine(line, style))];
   });
   const total = diffRowCount(file);
-  const more = rows.length < total ? [{ spans: clipSpans(moreLine(rows.length, total).spans, width) }] : [];
+  const more = rows.length < total ? [{ spans: clipSpans(moreSpans(rows.length, total, moreKey), width) }] : [];
   return { lines: [...rows, ...more], hunkRows, shown: rows.length, total };
 }

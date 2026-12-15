@@ -8,6 +8,7 @@ import type { ChangesRead } from './changes-read.js';
 import { diffPane, filesListLines, filesStatusLines, type FilesTabData } from './files-panes.js';
 
 const LIST = { listWidth: 36, listRows: 5 };
+const KEYS = { reload: 'u', showMore: 'e' };
 
 function at(overrides: Partial<ViewState> = {}): ViewState {
   return { ...INITIAL_VIEW, tab: 'files', focus: 'panel', ...overrides };
@@ -24,8 +25,8 @@ function read(...args: Parameters<typeof sampleChangeSet>): ChangesRead {
 function stateOf(changes: ChangesRead) {
   return {
     list: shownText(filesListLines(changes, at(), LIST)),
-    diff: shownText(diffPane(changes, at(), 40).lines),
-    heading: diffPane(changes, at(), 40).heading,
+    diff: shownText(diffPane({ changes: changes, keys: KEYS }, at(), 40).lines),
+    heading: diffPane({ changes: changes, keys: KEYS }, at(), 40).heading,
   };
 }
 
@@ -74,7 +75,7 @@ describe('diffPane', () => {
     { file: changedFile('a.ts', { status: 'deleted', commit: 'uncommitted' }), subtitle: 'deleted, uncommitted' },
     { file: changedFile('a.ts', { status: 'renamed', oldPath: 'b.ts' }), subtitle: 'renamed from b.ts, committed' },
   ])('heads the diff with the path and "$subtitle"', ({ file, subtitle }) => {
-    expect(diffPane(read([file]), at(), 60).heading).toEqual({ title: 'a.ts', subtitle });
+    expect(diffPane({ changes: read([file]), keys: KEYS }, at(), 60).heading).toEqual({ title: 'a.ts', subtitle });
   });
 
   it.each([
@@ -83,7 +84,7 @@ describe('diffPane', () => {
     { name: 'an empty new file', file: changedFile('b.ts', { status: 'added', hunks: [] }), text: 'Empty file.' },
     { name: 'a mode change', file: changedFile('b.sh', { hunks: [] }), text: 'Only the file mode changed.' },
   ])('says what happened to $name', ({ file, text }) => {
-    const pane = diffPane(read([file]), at(), 60);
+    const pane = diffPane({ changes: read([file]), keys: KEYS }, at(), 60);
 
     expect(shownText(pane.lines)).toEqual([[text, 'dim']]);
     expect(pane.hunk).toBeUndefined();
@@ -98,8 +99,8 @@ describe('filesStatusLines', () => {
   function statusOf(changes: ChangesRead, window: { scroll: number; viewport: number; state?: Partial<ViewState> }) {
     const { state: overrides, ...position } = window;
     const state = at(overrides);
-    const data = { changes, message: undefined };
-    return filesStatusLines(data, { pane: diffPane(changes, state, 60), state, width: 70, ...position }).map(lineText);
+    const data = { changes, message: undefined, keys: KEYS };
+    return filesStatusLines(data, { pane: diffPane({ changes: changes, keys: KEYS }, state, 60), state, width: 70, ...position }).map(lineText);
   }
 
   it('names the selected hunk and the diff rows on screen', () => {
@@ -126,7 +127,7 @@ describe('filesStatusLines', () => {
 
   function messageLines(message: FilesTabData['message'], width: number): string[] {
     const changes = read([file]);
-    return filesStatusLines({ changes, message }, { pane: diffPane(changes, at(), 60), state: at(), width, scroll: 0, viewport: 9 }).map(lineText);
+    return filesStatusLines({ changes, message, keys: KEYS }, { pane: diffPane({ changes: changes, keys: KEYS }, at(), 60), state: at(), width, scroll: 0, viewport: 9 }).map(lineText);
   }
 
   it('clips a confirmation to one row', () => {

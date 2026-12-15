@@ -17,10 +17,17 @@ export interface FileChatStatus {
   readonly error: boolean;
 }
 
+/** The keys the Files tab names in its text; undefined when none is bound. */
+export interface FilesKeyNames {
+  readonly reload: string | undefined;
+  readonly showMore: string | undefined;
+}
+
 /** What App reads for the Files tab. */
 export interface FilesTabData {
   readonly changes: ChangesRead;
   readonly message: FileChatStatus | undefined;
+  readonly keys: FilesKeyNames;
 }
 
 /** The diff card's content for the selected file, or a note when there is no diff to show. */
@@ -76,9 +83,9 @@ function noChangesText(source: ChangeSource): string {
   }
 }
 
-function failureLines(message: string, width: number): StyledLine[] {
+function failureLines(message: string, reloadKey: string | undefined, width: number): StyledLine[] {
   const rows = message.split('\n').flatMap((line) => wrapSpans([span(terminalText(line), 'red')], { width, indent: 0 }));
-  return [...rows, plainLine('u retries.', 'dim')];
+  return reloadKey === undefined ? rows : [...rows, plainLine(`${reloadKey} retries.`, 'dim')];
 }
 
 function statusWords(file: ChangedFile): string {
@@ -93,11 +100,11 @@ function noHunksText(file: ChangedFile): string {
 }
 
 export function diffPane(
-  changes: ChangesRead,
+  { changes, keys }: Pick<FilesTabData, 'changes' | 'keys'>,
   state: Pick<ViewState, 'change' | 'hunk' | 'diffLimit'>,
   width: number,
 ): DiffPane {
-  if (changes.kind === 'failed') return { ...NO_DIFF, lines: failureLines(changes.message, width) };
+  if (changes.kind === 'failed') return { ...NO_DIFF, lines: failureLines(changes.message, keys.reload, width) };
   const { files, source } = changes.set;
   const file = files[state.change];
   if (file === undefined) {
@@ -106,7 +113,7 @@ export function diffPane(
 
   const heading = { title: terminalText(file.path), subtitle: `${statusWords(file)}, ${commitStateLabel(file.commit)}` };
   if (file.hunks.length === 0) return { ...NO_DIFF, heading, file, lines: [plainLine(noHunksText(file), 'dim')] };
-  const diff = diffLines(file, { width, limit: state.diffLimit, selectedHunk: state.hunk });
+  const diff = diffLines(file, { width, limit: state.diffLimit, selectedHunk: state.hunk, moreKey: keys.showMore });
   return { ...diff, heading, file, hunk: file.hunks[state.hunk] };
 }
 

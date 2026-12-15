@@ -9,7 +9,7 @@ export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 export const TaskKindSchema = z.enum(['change', 'onboard']);
 export type TaskKind = z.infer<typeof TaskKindSchema>;
 
-/** skipped: the stage did not run (its sizes exclude the task's size, or its skipUnless said so). */
+/** skipped: the stage did not run (its sizes exclude the task's size, a conflict fix skips it, or its skipUnless said so). */
 export const RunKindSchema = z.enum(['setup', 'persona', 'command', 'cleanup', 'apply-onboarding', 'trial-checks', 'skipped']);
 export type RunKind = z.infer<typeof RunKindSchema>;
 
@@ -101,10 +101,19 @@ export const StageFailureSchema = z.strictObject({
   stage: z.string(),
   /** StageResult.reason, e.g. 'command exited with code 1'. */
   reason: z.string(),
-  /** StageResult.failureContext, e.g. the output tail with the conflicting files. */
+  /** StageResult.failureContext, e.g. the rebase conflict report. */
   context: z.string(),
 });
 export type StageFailure = z.infer<typeof StageFailureSchema>;
+
+/** A rebase conflict sent the task back to onFail; the listed stages are skipped on the way forward. */
+export const ConflictFixSchema = z.strictObject({
+  /** Stage that hit the conflict, e.g. 'merge'. */
+  stage: z.string(),
+  /** Stages between onFail and the first command stage after it, in workflow order. */
+  skips: z.array(z.string()).min(1),
+});
+export type ConflictFix = z.infer<typeof ConflictFixSchema>;
 
 const TASK_ID = /^T-\d{3,}$/;
 
@@ -130,6 +139,8 @@ export const TaskStateSchema = z.strictObject({
   pendingFeedback: z.string().optional(),
   /** Latest fail result of a stage that has not passed since; cleared when that stage passes or on resume --from. */
   lastFailure: StageFailureSchema.optional(),
+  /** Present from a rebase conflict until the task enters a stage it does not list, or a reply or resume --from. */
+  conflictFix: ConflictFixSchema.optional(),
   /** Number of inbox.jsonl lines the driver has consumed. */
   inboxCursor: z.number().int().nonnegative().default(0),
   runs: z.array(RunRecordSchema).default([]),

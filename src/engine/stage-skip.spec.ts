@@ -25,6 +25,7 @@ function critique(overrides: Partial<RunRecord> = {}): RunRecord {
 const SKIP_UNLESS = { skipUnless: { stage: 'critique', signal: 'FINDINGS' } };
 const SMALL: TaskSizing = { value: 'small', source: 'given' };
 const LARGE: TaskSizing = { value: 'large', source: 'signal' };
+const CONFLICT_REASON = 'rebase conflict at "pr": only the conflict fix is new';
 
 describe('stageSkipReason', () => {
   it.each([
@@ -77,5 +78,21 @@ describe('stageSkipReason', () => {
     },
   ])('$name', ({ stage: subject, size, runs, expected }) => {
     expect(stageSkipReason({ stage: subject, task: { size, runs } })).toBe(expected);
+  });
+
+  it.each([
+    { name: 'a conflict fix skips a listed stage', stage: stage({}), expected: CONFLICT_REASON },
+    { name: 'a conflict fix takes precedence over skipUnless', stage: stage(SKIP_UNLESS), expected: CONFLICT_REASON },
+    { name: 'size takes precedence over a conflict fix', stage: stage({ sizes: ['large'] }), expected: 'size small is not in [large]' },
+  ])('$name', ({ stage: subject, expected }) => {
+    const task = { size: SMALL, runs: [], conflictFix: { stage: 'pr', skips: ['synth'] } };
+
+    expect(stageSkipReason({ stage: subject, task })).toBe(expected);
+  });
+
+  it('a conflict fix does not skip an unlisted stage', () => {
+    const task = { size: SMALL, runs: [], conflictFix: { stage: 'pr', skips: ['critique'] } };
+
+    expect(stageSkipReason({ stage: stage({}), task })).toBeUndefined();
   });
 });

@@ -1,6 +1,7 @@
 import { Lexer, type Token } from 'marked';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import { parseRebaseConflict } from '../engine/rebase-conflict.js';
 import { commandLogStderr } from '../runners/log-format.js';
 import { describeGateProblem, readGateQuestions, type GateQuestions } from '../tasks/gate-questions.js';
 import { isStopped, type StoppedStatus } from '../tasks/task-state.js';
@@ -10,7 +11,6 @@ export const FINDINGS_LINES = 5;
 export const STDERR_LINES = 5;
 
 const FINDINGS_HEADING = 'findings';
-const REBASE_CONFLICT = 'rebase conflict:';
 
 /** What the failing stage left behind that explains the failure. */
 export type FailureEvidence =
@@ -76,11 +76,6 @@ function stderrLines(commandLog: readonly string[]): string[] {
   return commandLog.flatMap((raw) => commandLogStderr(raw)?.split('\n') ?? []).filter((line) => line.trim().length > 0);
 }
 
-function conflictFiles(lines: readonly string[]): string[] | undefined {
-  const marker = lines.findLastIndex((line) => line.startsWith(REBASE_CONFLICT));
-  return marker < 0 ? undefined : lines.slice(marker + 1).map((line) => line.trim());
-}
-
 function stageFindings(stageMarkdown: readonly ArtifactSource[]): FailureEvidence | undefined {
   for (const { source, text } of stageMarkdown) {
     const lines = findingsLines(text, FINDINGS_LINES);
@@ -89,14 +84,14 @@ function stageFindings(stageMarkdown: readonly ArtifactSource[]): FailureEvidenc
   return undefined;
 }
 
-/** Evidence priority: findings, then lines after a `rebase conflict:` stderr line, then the last STDERR_LINES stderr lines. */
+/** Evidence priority: findings, then the files of a rebase conflict reported on stderr, then the last STDERR_LINES stderr lines. */
 export function failureEvidence(sources: Pick<AttentionSources, 'stageMarkdown' | 'commandLog'>): FailureEvidence {
   const findings = stageFindings(sources.stageMarkdown);
   if (findings !== undefined) return findings;
 
   const stderr = stderrLines(sources.commandLog);
-  const conflicts = conflictFiles(stderr);
-  if (conflicts !== undefined) return { kind: 'conflicts', files: conflicts };
+  const conflict = parseRebaseConflict(stderr);
+  if (conflict !== undefined) return { kind: 'conflicts', files: conflict.files };
   return stderr.length === 0 ? { kind: 'none' } : { kind: 'stderr', lines: stderr.slice(-STDERR_LINES) };
 }
 

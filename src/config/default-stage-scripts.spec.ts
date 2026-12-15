@@ -2,12 +2,29 @@ import { execFileSync } from 'node:child_process';
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { BASE_COMMITS_PREFIX, parseRebaseConflict, REBASE_CONFLICT_PREFIX } from '../engine/rebase-conflict.js';
+import {
+  BASE_COMMITS_PREFIX,
+  CONFLICT_INSTRUCTION,
+  parseRebaseConflict,
+  REBASE_CONFLICT_PREFIX,
+  type RebaseConflict,
+} from '../engine/rebase-conflict.js';
 import { BuiltCli } from '../testing/built-cli.js';
 import { StageScriptRepo } from '../testing/stage-script-repo.js';
 
 const BRANCH = 'factory/T-001-a';
 const CONFLICT_HEADER = `${REBASE_CONFLICT_PREFIX} ${BRANCH} does not rebase cleanly onto origin/main`;
+const CONFLICT: RebaseConflict = {
+  files: ['notes.md', 'shared.txt'],
+  report: [
+    CONFLICT_INSTRUCTION,
+    expect.stringMatching(new RegExp(`^${CONFLICT_HEADER}`)),
+    'notes.md',
+    'shared.txt',
+    expect.stringMatching(new RegExp(`^${BASE_COMMITS_PREFIX}main`)),
+    expect.stringMatching(/^[0-9a-f]{7,} other task$/),
+  ],
+};
 
 const CLOSING = 'Task T-001: the full plan lives in the task folder, .factory/tasks/T-001/.';
 const FOLLOWUPS = '1. src/login.ts:12: the "retry" loop never backs off. Fix: wait $DELAY between tries.\n';
@@ -55,15 +72,6 @@ function descendsFromOriginMain(): boolean {
   }
 }
 
-function conflictReport(tail: string[]): { header: string | undefined; files: string[] | undefined; commits: string[] } {
-  const markerIndex = tail.findIndex((line) => line.startsWith(BASE_COMMITS_PREFIX));
-  return {
-    header: tail.find((line) => line.startsWith(REBASE_CONFLICT_PREFIX)),
-    files: parseRebaseConflict(tail)?.files.sort(),
-    commits: markerIndex === -1 ? [] : tail.slice(markerIndex + 1),
-  };
-}
-
 describe('shipped pr stage', () => {
   it('fails with every conflicting file in the output tail and restores the branch', async () => {
     commitConflictingChanges();
@@ -72,11 +80,7 @@ describe('shipped pr stage', () => {
     const result = await stage.runStage('pr');
 
     expect(result.exitCode).not.toBe(0);
-    expect(conflictReport(result.tail)).toEqual({
-      header: expect.stringMatching(new RegExp(`^${CONFLICT_HEADER}`)),
-      files: ['notes.md', 'shared.txt'],
-      commits: [expect.stringMatching(/^[0-9a-f]{7,} other task$/)],
-    });
+    expect(parseRebaseConflict(result.tail)).toEqual(CONFLICT);
     expect(stage.isRebaseInProgress()).toBe(false);
     expect(stage.repo.git('status')).not.toContain('rebase in progress');
     expect(stage.head()).toBe(before);
@@ -176,11 +180,7 @@ describe('shipped merge stage', () => {
     const result = await stage.runStage('merge');
 
     expect(result.exitCode).not.toBe(0);
-    expect(conflictReport(result.tail)).toEqual({
-      header: expect.stringMatching(new RegExp(`^${CONFLICT_HEADER}`)),
-      files: ['notes.md', 'shared.txt'],
-      commits: [expect.stringMatching(/^[0-9a-f]{7,} other task$/)],
-    });
+    expect(parseRebaseConflict(result.tail)).toEqual(CONFLICT);
     expect(stage.gh.calls().some((call) => call.startsWith('pr merge'))).toBe(false);
     expect(stage.head()).toBe(before);
     expect(stage.repo.git('status', '--porcelain')).toBe('');

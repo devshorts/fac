@@ -109,6 +109,11 @@ export function formatCommandLogLine(raw: string): string | undefined {
   return record.stream === 'stderr' ? `stderr: ${text}` : text;
 }
 
+/** The full text of a command log line; undefined for unparsable lines. */
+export function commandLogText(raw: string): string | undefined {
+  return parseCommandLogLine(raw)?.text;
+}
+
 /** The full text of a stderr command log line; undefined for stdout and unparsable lines. */
 export function commandLogStderr(raw: string): string | undefined {
   const record = parseCommandLogLine(raw);

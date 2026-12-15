@@ -1,20 +1,20 @@
 import { type Document, type Pair, YAMLMap, YAMLSeq, isMap, isScalar, parseDocument } from 'yaml';
 
 import { WorkflowSchema } from '../config/schema.js';
+import { firstIssue } from '../config/zod-issues.js';
 import { FactoryError } from '../engine/errors.js';
-import { firstIssue } from '../tasks/gate-questions.js';
 import type { OnboardingProposal } from './onboarding-files.js';
 
 /** factory.yaml has syntax errors or its root is not a map; the person must fix the file. */
 export class FactoryYamlParseError extends FactoryError {
-  constructor(readonly detail: string) {
+  constructor(detail: string) {
     super(`factory.yaml does not parse: ${detail}`);
   }
 }
 
 /** The edited factory.yaml would not pass WorkflowSchema. */
 export class FactoryYamlInvalidError extends FactoryError {
-  constructor(readonly detail: string) {
+  constructor(detail: string) {
     super(`the new factory.yaml is invalid: ${detail}`);
   }
 }

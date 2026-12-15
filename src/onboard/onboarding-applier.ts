@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { type Checked, parseJson } from '../config/zod-issues.js';
 import { FactoryError } from '../engine/errors.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import { firstIssue } from '../tasks/gate-questions.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import { FactoryYamlInvalidError, FactoryYamlParseError, applyProposalToFactoryYaml } from './factory-yaml-edit.js';
 import { type DraftFile, OnboardingDrafts } from './onboarding-drafts.js';
@@ -19,8 +19,6 @@ export interface OnboardingApplierDeps {
   store: TaskStore;
   personaNames: ReadonlySet<string>;
 }
-
-type Checked<T> = { ok: true; value: T } | { ok: false; reason: string };
 
 /**
  * Copies an onboard task's approved drafts into the main checkout's .factory/ and applies proposal.json to
@@ -46,15 +44,8 @@ export class OnboardingApplier {
     const raw = this.deps.store.readTaskFile(taskId, name);
     if (raw === undefined) return { ok: false, reason: `${name} is missing from the task folder` };
 
-    let json: unknown;
-    try {
-      json = JSON.parse(raw);
-    } catch (error) {
-      return { ok: false, reason: `${name} is invalid: invalid JSON: ${(error as Error).message}` };
-    }
-    const parsed = OnboardingProposalSchema.safeParse(json);
-    if (!parsed.success) return { ok: false, reason: `${name} is invalid: ${firstIssue(parsed.error)}` };
-    return { ok: true, value: parsed.data };
+    const parsed = parseJson(OnboardingProposalSchema, raw);
+    return parsed.ok ? parsed : { ok: false, reason: `${name} is invalid: ${parsed.reason}` };
   }
 
   private listDrafts(taskId: string): Checked<DraftFile[]> {

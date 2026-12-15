@@ -7,13 +7,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TaskChangeWatcher } from './task-change-watcher.js';
 import type { TasksChangedEvent } from './web-api-contracts.js';
 
+const TASK_IDS = ['T-001', 'T-002'];
+
 describe('TaskChangeWatcher', () => {
   let tasksDir: string;
   let watcher: TaskChangeWatcher | undefined;
 
   beforeEach(() => {
     tasksDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-watch-'));
-    for (const id of ['T-001', 'T-002']) {
+    for (const id of TASK_IDS) {
       fs.mkdirSync(path.join(tasksDir, id, 'runs'), { recursive: true });
       fs.writeFileSync(path.join(tasksDir, id, 'state.yaml'), 'status: ready\n');
     }
@@ -24,14 +26,33 @@ describe('TaskChangeWatcher', () => {
     fs.rmSync(tasksDir, { recursive: true, force: true });
   });
 
-  /** Starts a watcher, lets it settle, and drops what the OS reports about the fixture writes made just before it. */
+  /** Starts a watcher, waits until it reports changes in every watched folder, and drops the events that took. */
   async function recordEvents(options: { coalesceMs: number; pollMs: number; useWatcher?: boolean }): Promise<TasksChangedEvent[]> {
     const events: TasksChangedEvent[] = [];
     watcher = new TaskChangeWatcher(tasksDir, options);
     watcher.subscribe((event) => events.push(event));
-    await settle(400);
-    events.splice(0);
+    for (const name of ['state.yaml', path.join('runs', 'r0.jsonl')]) {
+      await writeUntilReported(name, events);
+      await drain(events);
+    }
     return events;
+  }
+
+  /** The OS reports no change made before its file watch is live, which can be after chokidar's ready event. */
+  async function writeUntilReported(name: string, events: TasksChangedEvent[]): Promise<void> {
+    await until(() => {
+      const reported = new Set(events.flatMap((event) => event.taskIds));
+      const silent = TASK_IDS.filter((id) => !reported.has(id));
+      silent.forEach((id) => write(id, name, 'warm: up\n'));
+      return silent.length === 0;
+    }, 10_000);
+  }
+
+  async function drain(events: TasksChangedEvent[]): Promise<void> {
+    while (events.length > 0) {
+      events.splice(0);
+      await settle(400);
+    }
   }
 
   function write(id: string, name: string, content: string): void {

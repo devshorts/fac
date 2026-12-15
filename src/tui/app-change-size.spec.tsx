@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
-import { GitError } from '../git/cli-git-service.js';
+import { GitError } from '../git/git-error.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';

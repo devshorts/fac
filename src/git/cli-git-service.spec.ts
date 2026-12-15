@@ -6,7 +6,8 @@ import { setImmediate } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { TempRepo } from '../testing/temp-repo.js';
-import { CliGitService, GitError, parseNumStat } from './cli-git-service.js';
+import { CliGitService, parseNumStat } from './cli-git-service.js';
+import { GitError } from './git-error.js';
 
 describe('CliGitService', () => {
   const git = new CliGitService();

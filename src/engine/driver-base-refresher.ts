@@ -2,12 +2,12 @@ import fs from 'node:fs';
 
 import type { FactoryConfig } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
-import { GitError } from '../git/cli-git-service.js';
+import { GitError } from '../git/git-error.js';
 import type { GitService } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { TaskState } from '../tasks/task-state.js';
 
-export const BASE_FETCH_TIMEOUT_MS = 30_000;
+const BASE_FETCH_TIMEOUT_MS = 30_000;
 const REMOTE = 'origin';
 
 export interface BaseRefresherDeps {
@@ -27,7 +27,11 @@ export class BaseRefresher {
       if (!this.isUntouched(task)) return undefined;
 
       const newest = this.fetchBase(task);
-      if (newest === undefined || !this.isAhead(task, newest)) return undefined;
+      if (newest === undefined || newest === task.baseRef) return undefined;
+      if (!this.containsBase(task, newest)) {
+        this.logMissingBase(task, newest);
+        return undefined;
+      }
 
       this.deps.git.fastForward(this.worktree(task), newest);
       this.log(task, `moved ${task.branch} from ${task.baseRef} to ${newest} (${this.remoteBase})`);
@@ -62,13 +66,13 @@ export class BaseRefresher {
     }
   }
 
-  private isAhead(task: TaskState, newest: string): boolean {
-    if (newest === task.baseRef) return false;
-    if (this.deps.git.isAncestor(this.worktree(task), { ancestor: task.baseRef, descendant: newest })) return true;
+  private containsBase(task: TaskState, newest: string): boolean {
+    return this.deps.git.isAncestor(this.worktree(task), { ancestor: task.baseRef, descendant: newest });
+  }
 
+  private logMissingBase(task: TaskState, newest: string): void {
     const missing = `${this.remoteBase} (${newest}) does not contain the base ${task.baseRef} of ${task.id}`;
     this.log(task, `${missing}, which may have unpushed commits; ${continuesOnBase(task)}`);
-    return false;
   }
 
   private get remoteBase(): string {

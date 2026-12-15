@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-import { FactoryError } from '../engine/errors.js';
+import { GitError } from './git-error.js';
 import type {
   AddWorktreeRequest,
   DeleteBranchRequest,
@@ -31,15 +31,6 @@ const NO_PROMPT_ENV = { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS_R
 interface GitRunOptions {
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
-}
-
-export class GitError extends FactoryError {
-  constructor(
-    readonly args: readonly string[],
-    readonly stderr: string,
-  ) {
-    super(`git ${args.join(' ')} failed: ${stderr.trim() || 'no output'}`);
-  }
 }
 
 export class CliGitService implements GitService {

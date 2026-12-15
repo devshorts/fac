@@ -10,8 +10,8 @@ import { FactoryPaths } from '../paths/factory-paths.js';
 import { App } from '../tui/app.js';
 import { TAB_STRIP_ROW, type TerminalSize } from '../tui/screen-layout.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
-import { PALETTE } from '../views/palette.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
+import { PALETTE } from '../views/palette.js';
 import { AnsiFrame } from './ansi-frame.js';
 import { FakeFactoryApp, tuiTestConfig, type LoggedRunRecord } from './fake-factory-app.js';
 

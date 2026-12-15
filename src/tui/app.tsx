@@ -164,7 +164,13 @@ export function App({
   const [chatDrafts, setChatDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
   const [splitRatio, setSplitRatio] = useState<SplitRatio>(() => preferences.load().dashboardSplit);
   const savedSplit = useRef(splitRatio);
-  const [drag, setDrag] = useState<DividerDrag | undefined>();
+  // A ref, because a press and the motion after it can arrive in one stdin chunk and share a render closure.
+  const drag = useRef<DividerDrag | undefined>(undefined);
+  const [dragging, setDragging] = useState(false);
+  const setDividerDrag = useCallback((next: DividerDrag | undefined) => {
+    drag.current = next;
+    setDragging(next !== undefined);
+  }, []);
   const chats = useMemo(() => new RunChatCache(app), [app]);
   const links = useMemo(() => new RunLogLinkScanner(app), [app]);
 
@@ -173,14 +179,19 @@ export function App({
   // Saves from committed state: every report in one stdin chunk sees the same closure, so a release read
   // with the last moves would otherwise save the ratio from before them.
   useEffect(() => {
-    if (drag !== undefined || splitRatio === savedSplit.current) return;
+    if (dragging || splitRatio === savedSplit.current) return;
     try {
       preferences.save(splitPreferences(splitRatio));
       savedSplit.current = splitRatio;
     } catch (error) {
       notifyError(errorMessage(error));
     }
-  }, [preferences, drag, splitRatio, notifyError]);
+  }, [preferences, dragging, splitRatio, notifyError]);
+
+  const onDashboard = screen.kind === 'list' && mode.kind === 'browse';
+  useEffect(() => {
+    if (!onDashboard) setDividerDrag(undefined);
+  }, [onDashboard, setDividerDrag]);
 
   const rows = useMemo(() => dashboardRows(views, showAll), [views, showAll]);
   const visible = useMemo(() => rows.map((row) => row.view), [rows]);
@@ -259,7 +270,7 @@ export function App({
     navigate,
     toggleMouse: () => {
       setMouseOn(!mouseOn);
-      setDrag(undefined);
+      setDividerDrag(undefined);
       notify(mouseOn ? 'Mouse off: drag to select text.' : 'Mouse on.');
     },
     closeHelp: () => setMode({ kind: 'browse' }),
@@ -332,7 +343,7 @@ export function App({
   };
 
   const onMouse = (event: MouseEvent) => {
-    const command = routeMouse(event, { mode: mode.kind, frame, dashboard, visible, dragging: drag !== undefined });
+    const command = routeMouse(event, { mode: mode.kind, frame, dashboard, visible, dragging: drag.current !== undefined });
     switch (command.kind) {
       case 'scroll-help':
         scrollHelp(command.delta);
@@ -355,13 +366,16 @@ export function App({
         if (command.openUrl !== undefined) openLink(command.openUrl);
         return;
       case 'divider-grab':
-        setDrag({ grabOffset: dashboard.layout.list.width - command.x });
+        setDividerDrag({ grabOffset: dashboard.layout.list.width - command.x });
         return;
       case 'divider-move':
-        if (drag !== undefined) setSplitRatio(ratioForLeft(size.columns, command.x + drag.grabOffset, DASHBOARD_SPLIT));
+        if (drag.current !== undefined) {
+          const left = command.x + drag.current.grabOffset;
+          setSplitRatio(ratioForLeft(size.columns, left, DASHBOARD_SPLIT));
+        }
         return;
       case 'divider-drop':
-        setDrag(undefined);
+        setDividerDrag(undefined);
         return;
       case 'none':
         return;
@@ -464,7 +478,7 @@ export function App({
         files={detail.files}
         nextFile={nextFile}
         layout={dashboard.layout}
-        dividerActive={drag !== undefined}
+        dividerActive={dragging}
       />
     );
   };

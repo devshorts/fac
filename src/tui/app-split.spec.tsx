@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
 import { taskView } from '../testing/fake-factory-app.js';
-import { TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
-import { DASHBOARD_SPLIT, SPLIT_STEP_COLUMNS, type TerminalSize } from './screen-layout.js';
+import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
+import { DASHBOARD_SPLIT, SPLIT_STEP_COLUMNS, type TerminalSize } from './screen-layout.js';
 import { FileUiPreferences } from './ui-preferences.js';
 
 const SIZE: TerminalSize = { columns: 160, rows: 40 };
@@ -83,6 +83,24 @@ describe('dragging the dashboard divider', () => {
     await dragDivider(h, DEFAULT_BORDER - 20);
 
     expect(listBorder(h)).toBe(DEFAULT_BORDER);
+  });
+
+  it('moves on a motion report read in the same chunk as the press', async () => {
+    const h = await started();
+
+    await h.press(`\u001B[<0;${DEFAULT_BORDER + 1};${BORDER_ROW + 1}M\u001B[<32;${DEFAULT_BORDER - 9};${BORDER_ROW + 1}M`);
+    await h.release({ x: DEFAULT_BORDER - 10, y: BORDER_ROW });
+
+    expect(listBorder(h)).toBe(DEFAULT_BORDER - 10);
+  });
+
+  it('lets go of the divider when the help overlay opens over a grab', async () => {
+    const h = await started();
+
+    await h.mouseDown({ x: DEFAULT_BORDER, y: BORDER_ROW });
+    await h.press('?', KEYS.esc, '>');
+
+    expect(savedSplit(h)).toBe((DEFAULT_BORDER + 1 + SPLIT_STEP_COLUMNS) / SIZE.columns);
   });
 
   it('highlights the divider only while it is grabbed', async () => {

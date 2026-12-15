@@ -232,6 +232,33 @@ describe('TaskDriver inbox during a run', () => {
   });
 });
 
+describe('TaskDriver run usage', () => {
+  it("persists the runner's tokens and cost on the persona run", async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    const tokens = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 5, cacheCreationTokens: 7 };
+    h.runner.enqueue({ ...buildRun, tokens, sessionCostUsd: 0.25 });
+
+    await h.drive(task.id);
+
+    const run = h.task(task.id).runs[0];
+    expect(run).toMatchObject({ ...tokens, costUsd: 0.25 });
+    expect(run?.durationMs).toBe(wallMsFromTimestamps(run));
+  });
+
+  it('records no usage fields when the runner reports none', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue(buildRun);
+
+    await h.drive(task.id);
+
+    const run = h.task(task.id).runs[0];
+    expect(run).not.toHaveProperty('inputTokens');
+    expect(run).not.toHaveProperty('costUsd');
+  });
+});
+
 describe('TaskDriver command and cleanup stages', () => {
   it('runs a command stage in the worktree with the FAC_* environment', async () => {
     const h = harness({

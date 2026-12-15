@@ -76,7 +76,7 @@ describe('TaskDriver messages after the last poll', () => {
   it('resumes the session that just ran with a late message before advancing', async () => {
     const h = harness({ stages: [buildStage, polishStage] });
     const task = h.newTask();
-    h.runner.enqueue(doneRun, { turns: [{ text: 'Did X too.' }] }, doneRun);
+    h.runner.enqueue({ ...doneRun, sessionCostUsd: 0.53 }, { turns: [{ text: 'Did X too.' }], sessionCostUsd: 0.71 }, doneRun);
     appendAfterFirstRun(h, task.id, { type: 'message', text: 'also do X' });
 
     const done = await h.drive(task.id);
@@ -88,6 +88,8 @@ describe('TaskDriver messages after the last poll', () => {
       ['build', 'fake-session-1'],
       ['polish', 'fake-session-2'],
     ]);
+    expect(done.runs[0]?.costUsd).toBe(0.53);
+    expect(done.runs[1]?.costUsd).toBeCloseTo(0.18);
   });
 
   it('keeps a late message as feedback with a note when its delivery fails', async () => {

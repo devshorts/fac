@@ -5,6 +5,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { BuiltPrompt } from './engine-contracts.js';
 import type { TaskRecord } from './driver-task-record.js';
 import { FactoryError } from './errors.js';
+import { runCostUsd } from './run-cost.js';
 import { lastStageSession, type StageSession } from './stage-session.js';
 
 export interface PersonaRunDeps {
@@ -67,7 +68,18 @@ export class PersonaRuns {
         onSessionId: (sessionId) => record.updateRun(started.runId, { sessionId }),
       });
       const session = outcome.sessionId === undefined ? {} : { sessionId: outcome.sessionId };
-      record.endRun(started.runId, { ...session, exitCode: outcome.exitCode });
+      const costUsd = runCostUsd({
+        sessionCostUsd: outcome.sessionCostUsd,
+        resumedSessionId: input.resumeSessionId,
+        runId: started.runId,
+        runs: record.state.runs,
+      });
+      record.endRun(started.runId, {
+        ...session,
+        exitCode: outcome.exitCode,
+        ...outcome.tokens,
+        ...(costUsd === undefined ? {} : { costUsd }),
+      });
       return { runId: started.runId, outcome };
     } catch (error) {
       record.endRun(started.runId, { exitCode: null });

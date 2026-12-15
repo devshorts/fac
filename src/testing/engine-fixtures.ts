@@ -1,5 +1,5 @@
 import { PersonaSchema, WorkflowSchema, type Persona, type Workflow } from '../config/schema.js';
-import type { TaskState } from '../tasks/task-state.js';
+import type { RunRecord, TaskState } from '../tasks/task-state.js';
 
 export const FIXTURE_CREATED_AT = '2026-01-01T00:00:00.000Z';
 export const FIXTURE_NOW = '2026-01-02T00:00:00.000Z';
@@ -46,5 +46,11 @@ export class EngineFixtures {
       updatedAt: FIXTURE_CREATED_AT,
       ...overrides,
     };
+  }
+
+  /** A finished run record; defaults: kind 'persona', runId `${stage}-run`, exitCode 0, logPath runs/<runId>.jsonl. */
+  static run(overrides: Partial<RunRecord> & Pick<RunRecord, 'stage' | 'startedAt'>): RunRecord {
+    const runId = overrides.runId ?? `${overrides.stage}-run`;
+    return { kind: 'persona', runId, exitCode: 0, logPath: `runs/${runId}.jsonl`, ...overrides };
   }
 }

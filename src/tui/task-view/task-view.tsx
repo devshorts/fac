@@ -5,7 +5,7 @@ import { Card } from '../card.js';
 import { overviewCardBoxes, PANEL_TOP, taskViewPaneBoxes, type TaskViewLayout } from '../screen-layout.js';
 import type { StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
-import { FilesTab } from './files-tab.js';
+import { ContextTab } from './context-tab.js';
 import { OverviewTab } from './overview-tab.js';
 import type { OverviewWindows } from './overview-windows.js';
 import { TaskViewHeaderView } from './task-view-header-view.js';
@@ -49,13 +49,13 @@ function Panel(props: TaskViewProps) {
           columns={layout.columns}
         />
       );
-    case 'files':
+    case 'context':
       return (
-        <FilesTab
+        <ContextTab
           fileNames={fileNames}
           selected={state.file}
           focus={state.focus}
-          layout={layout.files}
+          layout={layout.context}
           boxes={taskViewPaneBoxes(layout)}
           lines={lines}
           scroll={scroll}

@@ -185,13 +185,13 @@ describe('taskViewLayout', () => {
     expect(viewLayout({ columns: 100, rows: 8 }).panelRows).toBe(5);
   });
 
-  it('fits the Files list to the longest name within 16 columns and a third of the width', () => {
-    const files = (fileNames: string[], columns: number) =>
-      taskViewLayout({ rows: 40, columns, fileNames, decisionCount: 0, artifactRows: 1, notice: false }).files;
+  it('fits the Context list to the longest name within 16 columns and a third of the width', () => {
+    const context = (fileNames: string[], columns: number) =>
+      taskViewLayout({ rows: 40, columns, fileNames, decisionCount: 0, artifactRows: 1, notice: false }).context;
 
-    expect(files(['a.md'], 100)).toEqual({ listOuter: 16, listRows: 30, readerWidth: 80, readerViewport: 29 });
-    expect(files(['a-rather-long-file-name.md'], 120).listOuter).toBe(32);
-    expect(files(['a-very-very-very-long-file-name.md'], 90).listOuter).toBe(30);
+    expect(context(['a.md'], 100)).toEqual({ listOuter: 16, listRows: 30, readerWidth: 80, readerViewport: 29 });
+    expect(context(['a-rather-long-file-name.md'], 120).listOuter).toBe(32);
+    expect(context(['a-very-very-very-long-file-name.md'], 90).listOuter).toBe(30);
   });
 });
 
@@ -233,18 +233,18 @@ describe('overviewCardBoxes', () => {
 });
 
 describe('taskViewPaneBoxes', () => {
-  it('places the panel, the Chat input inside it and the Files panes side by side under the tab strip', () => {
+  it('places the panel, the Chat input inside it and the Context panes side by side under the tab strip', () => {
     const layout = viewLayout({ columns: 100, rows: 40 });
 
     const boxes = taskViewPaneBoxes(layout);
 
     expect(boxes.panel).toEqual({ x: 0, y: PANEL_TOP, width: 100, height: layout.panelRows });
     expect(boxes.chatInput).toEqual({ x: 2, y: PANEL_TOP + 1 + layout.chatViewport, width: 96, height: 3 });
-    expect(boxes.filesList).toEqual({ x: 0, y: PANEL_TOP, width: layout.files.listOuter, height: layout.panelRows });
-    expect(boxes.filesReader).toEqual({
-      x: layout.files.listOuter,
+    expect(boxes.contextList).toEqual({ x: 0, y: PANEL_TOP, width: layout.context.listOuter, height: layout.panelRows });
+    expect(boxes.contextReader).toEqual({
+      x: layout.context.listOuter,
       y: PANEL_TOP,
-      width: 100 - layout.files.listOuter,
+      width: 100 - layout.context.listOuter,
       height: layout.panelRows,
     });
   });
@@ -263,7 +263,7 @@ describe('viewportFor', () => {
     { tab: 'chat', expected: 28 },
     { tab: 'brief', expected: 30 },
     { tab: 'log', expected: 30 },
-    { tab: 'files', expected: 29 },
+    { tab: 'context', expected: 29 },
     { tab: 'overview', expected: 0 },
   ] as const)('$tab shows $expected lines', ({ tab, expected }) => {
     expect(viewportFor(tab, viewLayout({ columns: 100, rows: 40 }))).toBe(expected);

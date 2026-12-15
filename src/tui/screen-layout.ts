@@ -1,5 +1,5 @@
 import { clamp } from './clamp.js';
-import type { ViewTab } from './task-view/task-view-state.js';
+import { NO_TASK_FILES, type ViewTab } from './task-view/task-view-state.js';
 
 export const OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS = 100;
 export const DASHBOARD_SPLIT_MIN_COLUMNS = 120;
@@ -78,7 +78,7 @@ export interface OverviewLayout {
   readonly noticeRows: number;
 }
 
-export interface FilesLayout {
+export interface ContextLayout {
   readonly listOuter: number;
   readonly listRows: number;
   readonly readerWidth: number;
@@ -96,7 +96,7 @@ export interface TaskViewLayout {
   /** panelRows - 5 (borders, 3-row input box). */
   readonly chatViewport: number;
   readonly overview: OverviewLayout;
-  readonly files: FilesLayout;
+  readonly context: ContextLayout;
 }
 
 /** Frame boxes of the panes outside the Overview tab. */
@@ -105,8 +105,8 @@ export interface TaskViewPaneBoxes {
   readonly panel: Box;
   /** Inside the panel, under the Chat history. */
   readonly chatInput: Box;
-  readonly filesList: Box;
-  readonly filesReader: Box;
+  readonly contextList: Box;
+  readonly contextReader: Box;
 }
 
 export interface OverviewCardBoxes {
@@ -260,8 +260,9 @@ function overviewLayout(input: OverviewInput & { readonly noticeRows: number }):
   };
 }
 
-function filesLayout(input: { columns: number; panelRows: number; fileNames: readonly string[] }): FilesLayout {
-  const longest = Math.max(0, ...input.fileNames.map((name) => name.length));
+function contextLayout(input: { columns: number; panelRows: number; fileNames: readonly string[] }): ContextLayout {
+  const rows = input.fileNames.length === 0 ? [NO_TASK_FILES] : input.fileNames;
+  const longest = Math.max(...rows.map((row) => row.length));
   const listOuter = Math.min(Math.max(longest + 6, 16), Math.floor(input.columns / 3));
   return {
     listOuter,
@@ -297,7 +298,7 @@ export function taskViewLayout(input: {
       decisionCount: input.decisionCount,
       artifactRows: input.artifactRows,
     }),
-    files: filesLayout({ columns, panelRows, fileNames: input.fileNames }),
+    context: contextLayout({ columns, panelRows, fileNames: input.fileNames }),
   };
 }
 
@@ -324,7 +325,7 @@ export function overviewCardBoxes(layout: TaskViewLayout): OverviewCardBoxes {
 }
 
 export function taskViewPaneBoxes(layout: TaskViewLayout): TaskViewPaneBoxes {
-  const { columns, panelRows, files } = layout;
+  const { columns, panelRows, context } = layout;
   const panel = { x: 0, y: PANEL_TOP, width: columns, height: panelRows };
   const chatInput = {
     x: BOX_BODY_LEFT,
@@ -335,12 +336,12 @@ export function taskViewPaneBoxes(layout: TaskViewLayout): TaskViewPaneBoxes {
   return {
     panel,
     chatInput,
-    filesList: { ...panel, width: files.listOuter },
-    filesReader: { ...panel, x: files.listOuter, width: columns - files.listOuter },
+    contextList: { ...panel, width: context.listOuter },
+    contextReader: { ...panel, x: context.listOuter, width: columns - context.listOuter },
   };
 }
 
-/** Visible lines of the tab's scrollable text: chat -> chatViewport, brief/log -> textViewport, files -> readerViewport, overview -> 0. */
+/** Visible lines of the tab's scrollable text: chat -> chatViewport, brief/log -> textViewport, context -> readerViewport, overview -> 0. */
 export function viewportFor(tab: ViewTab, layout: TaskViewLayout): number {
   switch (tab) {
     case 'chat':
@@ -348,8 +349,8 @@ export function viewportFor(tab: ViewTab, layout: TaskViewLayout): number {
     case 'brief':
     case 'log':
       return layout.textViewport;
-    case 'files':
-      return layout.files.readerViewport;
+    case 'context':
+      return layout.context.readerViewport;
     case 'overview':
       return 0;
   }

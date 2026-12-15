@@ -63,21 +63,21 @@ describe('focus levels', () => {
 
     await h.pressRapidly('l', 'l', 'l', KEYS.down, 'j');
 
-    expect(h.activeTab()).toBe('Files (2)');
+    expect(h.activeTab()).toBe('Context (2)');
     expect(h.frame()).toContain('> plan.md');
   });
 
-  it('Files: esc steps reader -> list -> tabs -> dashboard', async () => {
+  it('Context: esc steps reader -> list -> tabs -> dashboard', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     h.writeTaskFile('T-001', 'brief.md', 'brief body');
     h.writeTaskFile('T-001', 'plan.md', 'PLAN CONTENT');
     await h.start();
 
     await h.press(KEYS.enter, 'l', 'l', 'l');
-    expect(h.activeTab()).toBe('Files (2)');
+    expect(h.activeTab()).toBe('Context (2)');
     await h.press(KEYS.down, 'j', KEYS.right);
     expect(h.frame()).toContain('PLAN CONTENT');
-    expect(h.footerRow()).toContain('esc back to files');
+    expect(h.footerRow()).toContain('esc back to context');
 
     await h.press(KEYS.esc);
     expect(h.footerRow()).toContain('pick file');
@@ -285,7 +285,7 @@ describe('layout height', () => {
     { name: 'Overview', keys: [] },
     { name: 'Chat', keys: ['l'] },
     { name: 'Brief', keys: ['l', 'l'] },
-    { name: 'Files', keys: ['l', 'l', 'l'] },
+    { name: 'Context', keys: ['l', 'l', 'l'] },
   ])('fills the terminal and follows resize on $name', async ({ keys }) => {
     const h = harness([taskView('T-001', { status: 'running' })], { rows: 50 });
     h.writeTaskFile('T-001', 'brief.md', numbered(80));

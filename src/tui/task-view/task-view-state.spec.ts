@@ -13,8 +13,8 @@ import {
 } from './task-view-state.js';
 
 describe('tabLabel', () => {
-  it('names the five tabs, with the file count on Files', () => {
-    expect(VIEW_TABS.map((tab) => tabLabel(tab, 4))).toEqual(['Overview', 'Chat', 'Brief', 'Files (4)', 'Log']);
+  it('names the five tabs, with the file count on Context', () => {
+    expect(VIEW_TABS.map((tab) => tabLabel(tab, 4))).toEqual(['Overview', 'Chat', 'Brief', 'Context (4)', 'Log']);
   });
 });
 
@@ -26,8 +26,8 @@ describe('tabStripCells', () => {
       { label: 'Overview', start: 0, width: 10 },
       { label: 'Chat', start: 11, width: 6 },
       { label: 'Brief', start: 18, width: 7 },
-      { label: 'Files (9)', start: 26, width: 11 },
-      { label: 'Log', start: 38, width: 5 },
+      { label: 'Context (9)', start: 26, width: 13 },
+      { label: 'Log', start: 40, width: 5 },
     ]);
   });
 
@@ -51,20 +51,20 @@ describe('clampScroll', () => {
 
 describe('resolveView', () => {
   it('clamps the selected file to the files that remain', () => {
-    const state: ViewState = { ...INITIAL_VIEW, tab: 'files', file: 5 };
+    const state: ViewState = { ...INITIAL_VIEW, tab: 'context', file: 5 };
 
     expect(resolveView(state, 2).file).toBe(1);
     expect(resolveView(state, 0).file).toBe(0);
   });
 
   it('keeps a state whose file still exists', () => {
-    const state: ViewState = { ...INITIAL_VIEW, tab: 'files', file: 1 };
+    const state: ViewState = { ...INITIAL_VIEW, tab: 'context', file: 1 };
 
     expect(resolveView(state, 2)).toBe(state);
   });
 
   it('moves focus from the reader to the list when no files remain', () => {
-    const state: ViewState = { ...INITIAL_VIEW, tab: 'files', focus: 'reader', file: 1 };
+    const state: ViewState = { ...INITIAL_VIEW, tab: 'context', focus: 'reader', file: 1 };
 
     expect(resolveView(state, 0)).toMatchObject({ focus: 'panel', file: 0 });
   });
@@ -79,10 +79,10 @@ describe('showFile', () => {
     expect(showFile(state, files, 'brief.md')).toEqual({ ...INITIAL_VIEW, tab: 'brief', focus: 'panel', scroll: 0 });
   });
 
-  it('selects another file on the Files tab with the list focused', () => {
+  it('selects another file on the Context tab with the list focused', () => {
     expect(showFile(INITIAL_VIEW, files, 'design.md')).toEqual({
       ...INITIAL_VIEW,
-      tab: 'files',
+      tab: 'context',
       focus: 'panel',
       file: 2,
       scroll: 0,

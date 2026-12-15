@@ -252,8 +252,8 @@ export function textTabLines(
       return chatLines(content.chat, { width: layout.textWidth, expandTools: state.toolsExpanded, dividers: true });
     case 'brief':
       return renderMarkdown(linesOfTaskFile(content.files, TASK_BRIEF_FILE), layout.textWidth);
-    case 'files':
-      return renderMarkdown(content.files[state.file]?.lines ?? [], layout.files.readerWidth);
+    case 'context':
+      return renderMarkdown(content.files[state.file]?.lines ?? [], layout.context.readerWidth);
     case 'log':
       return logTabLines(content, layout.textWidth);
   }

@@ -287,7 +287,7 @@ describe('textTabLines', () => {
 
   it('renders Brief and the selected file as markdown', () => {
     expect(textTabLines({ ...INITIAL_VIEW, tab: 'brief' }, content, layout).map(lineText)).toEqual(['Brief body']);
-    expect(textTabLines({ ...INITIAL_VIEW, tab: 'files', file: 1 }, content, layout).map(lineText)).toEqual(['aaa bbb']);
+    expect(textTabLines({ ...INITIAL_VIEW, tab: 'context', file: 1 }, content, layout).map(lineText)).toEqual(['aaa bbb']);
     expect(textTabLines({ ...INITIAL_VIEW, tab: 'overview' }, content, layout)).toEqual([]);
   });
 

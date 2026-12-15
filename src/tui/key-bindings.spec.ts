@@ -210,7 +210,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     { scope: 'overview', expected: 'up/down select link  esc back to tabs  c copy  o open' },
     { scope: 'text', expected: 'up/down scroll  esc back to tabs' },
     { scope: 'context', expected: 'up/down pick file  right/enter read it  esc back to tabs' },
-    { scope: 'reader', expected: 'up/down scroll  esc back to files' },
+    { scope: 'reader', expected: 'up/down scroll  esc back to context' },
     { scope: 'input', expected: 'enter send  up/down scroll  tab expand tools  esc leave input' },
     { scope: 'confirm', expected: 'y approve  n/esc cancel' },
     { scope: 'stage-pick', expected: 'left/right stage  enter resume  esc cancel' },

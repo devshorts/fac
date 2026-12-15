@@ -63,8 +63,8 @@ export function viewPanes(frame: Pick<ViewFrame, 'shown' | 'lines' | 'scroll' | 
       };
     case 'chat':
       return { 'chat-history': text };
-    case 'files':
-      return { 'files-reader': text };
+    case 'context':
+      return { 'context-reader': text };
     default:
       return { text };
   }

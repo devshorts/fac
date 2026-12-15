@@ -52,7 +52,7 @@ const CHAT_INPUT_FOOTER = 'esc leave input';
 const PROMPT_FOOTER = 'esc leave prompt';
 /** One of these is on screen whenever typed text goes to an input. */
 const TEXT_ENTRY_MARKERS = [LINE_INPUT_HINT, NEW_TASK_TEXT_FOOTER, CHAT_INPUT_FOOTER, PROMPT_FOOTER];
-const TAB_LABEL = /^ (Overview|Chat|Brief|Files \(\d+\)|Log) $/;
+const TAB_LABEL = /^ (Overview|Chat|Brief|Context \(\d+\)|Log) $/;
 /** A task-list row: the border, a space, the three-column gutter, then the id. */
 const SELECTED_ROW = /^│ [ !\d]{3}(T-\d{3}) /;
 const TASK_ID_COLUMN = 5;

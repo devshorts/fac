@@ -194,8 +194,8 @@ shows the driver internals (branch, worktree, session id, resume command, task f
 pill, a note line with the next keys) and five tabs: Overview (a notice while design boards are unpublished, brief,
 artifacts with the recorded design canvas first and the pull request found in task files, agent replies or command
 logs, decisions, live chat), Chat (inbox events and agent turns with stage dividers
-and folded tool runs, following the running agent, with a pinned message input), Brief, Files (every task file
-with a reader pane) and Log. Focus has two levels: the tab bar, then the tab's panel (Files adds a reader level;
+and folded tool runs, following the running agent, with a pinned message input), Brief, Context (the task
+files stages write for each other, with a reader pane) and Log. Focus has two levels: the tab bar, then the tab's panel (Context adds a reader level;
 on Chat the panel level is the input). Markdown renders through a parser into styled lines. Approving takes two
 keys: `a` opens a y/n prompt that shows the gate's file. `b` opens a one-row picker of the stages a paused,
 blocked or failed task can go back to. Default keys live in one table (src/tui/key-bindings.ts) whose

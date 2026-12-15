@@ -128,7 +128,7 @@ function stepPanel(state: ViewState, key: FocusKey, context: FocusContext): View
   switch (state.tab) {
     case 'overview':
       return stepOverview(state, key, context);
-    case 'files':
+    case 'context':
       return stepFileList(state, key, context);
     default:
       return stepTextPanel(state, key, context);
@@ -187,7 +187,7 @@ export function viewKeyScope(state: Pick<ViewState, 'tab' | 'focus'>): ViewKeySc
       return 'input';
     case 'panel':
       if (state.tab === 'overview') return 'overview';
-      return state.tab === 'files' ? 'context' : 'text';
+      return state.tab === 'context' ? 'context' : 'text';
   }
 }
 
@@ -199,7 +199,7 @@ const CARD_OF_PANE: Partial<Record<PaneId, ScrollCard>> = {
 
 const PANE_FOCUS: Partial<Record<PaneId, ViewState['focus']>> = {
   text: 'panel',
-  'files-reader': 'reader',
+  'context-reader': 'reader',
   'chat-history': 'input',
   'chat-input': 'input',
   'overview-brief': 'panel',
@@ -222,11 +222,11 @@ function wheelPane(state: ViewState, pane: PaneId, request: { delta: number; con
   switch (pane) {
     case 'text':
     case 'chat-history':
-    case 'files-reader':
+    case 'context-reader':
       return scrollText(state, delta * WHEEL_LINES, context);
     case 'overview-artifacts':
       return { ...state, link: clampIndex(clampIndex(state.link, context.linkCount) + delta, context.linkCount) };
-    case 'files-list':
+    case 'context-list':
       return { ...state, file: clampIndex(clampIndex(state.file, context.fileCount) + delta, context.fileCount), scroll: 0 };
     default:
       return state;
@@ -234,7 +234,7 @@ function wheelPane(state: ViewState, pane: PaneId, request: { delta: number; con
 }
 
 function pressPane(state: ViewState, target: Extract<HitTarget, { kind: 'pane' }>): ViewState {
-  if (target.pane === 'files-list') {
+  if (target.pane === 'context-list') {
     return target.row === undefined
       ? { ...state, focus: 'panel' }
       : { ...state, focus: 'panel', file: target.row, scroll: 0 };

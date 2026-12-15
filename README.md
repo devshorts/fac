@@ -138,11 +138,11 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | K/shift+up, J/shift+down | move the selected queued task up or down one place (option+up/down too) |
 | T/shift+home, B/shift+end | move the selected queued task to the top or bottom of the queue |
 | <, >, = | narrow or widen the task list beside the detail, or restore the default split |
-| left/h, right/l | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Files, Log |
+| left/h, right/l | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Context, Log |
 | down/j, enter | task view, tab bar: focus the tab; on Chat, focus the message input |
 | up/k, down/j | inside a tab: scroll, or on Overview select a link; up at the top returns to the tab bar |
-| esc | step back one level: file reader, file list, tab bar, task list; also closes the graph, the approve prompt, the stage picker and line inputs |
-| up/k, down/j, right/l, enter | Files: pick a file, then right/l or enter reads it; esc returns to the list |
+| esc | step back one level: task file, its list, tab bar, task list; also closes the graph, the approve prompt, the stage picker and line inputs |
+| up/k, down/j, right/l, enter | Context: pick a task file, then right/l or enter reads it; esc returns to the list |
 | enter, up/down, tab, esc | Chat input: enter sends like `fac say`, up/down scroll the history, tab expands folded tool runs, esc leaves the input (the draft stays) |
 | L | task view: show the Log tab at the end of the output |
 | M | mouse mode on or off |
@@ -198,7 +198,7 @@ border. The five tabs:
 - Chat: the whole conversation, oldest first, with a divider at each stage and runs of tool calls folded into
   one line, and a message input at the bottom.
 - Brief: brief.md rendered as markdown.
-- Files: every task file, with a reader pane for the selected one.
+- Context: the task files each stage writes for the next ones, with a reader pane for the selected one.
 - Log: the output of the latest run.
 
 Every screen re-lays out when the terminal is resized.

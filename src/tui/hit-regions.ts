@@ -23,14 +23,14 @@ export type PaneId =
   | 'chat-history'
   | 'chat-input'
   | 'text'
-  | 'files-list'
-  | 'files-reader'
+  | 'context-list'
+  | 'context-reader'
   | 'dashboard-list'
   | 'dashboard-detail';
 
 export type HitTarget =
   | { readonly kind: 'tab'; readonly tab: ViewTab }
-  /** row: content index at the hit row (files-list: file index; dashboard-list: task index). */
+  /** row: content index at the hit row (context-list: file index; dashboard-list: task index). */
   | { readonly kind: 'pane'; readonly pane: PaneId; readonly row: number | undefined }
   /** linkIndex: index into ArtifactsSummary.links when the link is an Artifacts row. */
   | { readonly kind: 'link'; readonly url: string; readonly linkIndex: number | undefined }
@@ -162,10 +162,10 @@ function textRegions(layout: TaskViewLayout, panes: PaneContents): HitRegion[] {
   return [paneRegion(panel, 'text'), ...paneLinks(panes.text, panelBodyOrigin(panel), layout.textViewport)];
 }
 
-function filesRegions(request: { layout: TaskViewLayout; state: ViewState; fileCount: number; panes: PaneContents }): HitRegion[] {
+function contextRegions(request: { layout: TaskViewLayout; state: ViewState; fileCount: number; panes: PaneContents }): HitRegion[] {
   const { layout, state, fileCount, panes } = request;
-  const { listRows, readerViewport } = layout.files;
-  const { filesList: list, filesReader: reader } = taskViewPaneBoxes(layout);
+  const { listRows, readerViewport } = layout.context;
+  const { contextList: list, contextReader: reader } = taskViewPaneBoxes(layout);
   const start = listWindowStart(state.file, fileCount, listRows);
   const shown = Math.max(Math.min(listRows, fileCount - start), 0);
   const rows = Array.from({ length: shown }, (_, index): HitRegion => ({
@@ -173,13 +173,13 @@ function filesRegions(request: { layout: TaskViewLayout; state: ViewState; fileC
     y: list.y + CARD_BODY_TOP + index,
     width: list.width,
     height: 1,
-    target: { kind: 'pane', pane: 'files-list', row: start + index },
+    target: { kind: 'pane', pane: 'context-list', row: start + index },
   }));
   return [
-    paneRegion(list, 'files-list'),
+    paneRegion(list, 'context-list'),
     ...rows,
-    paneRegion(reader, 'files-reader'),
-    ...paneLinks(panes['files-reader'], cardBodyOrigin(reader), readerViewport),
+    paneRegion(reader, 'context-reader'),
+    ...paneLinks(panes['context-reader'], cardBodyOrigin(reader), readerViewport),
   ];
 }
 
@@ -198,8 +198,8 @@ function panelRegions(request: {
     case 'brief':
     case 'log':
       return textRegions(request.layout, request.panes);
-    case 'files':
-      return filesRegions(request);
+    case 'context':
+      return contextRegions(request);
   }
 }
 

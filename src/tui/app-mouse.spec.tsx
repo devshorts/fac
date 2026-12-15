@@ -102,12 +102,12 @@ describe('wheel', () => {
     expect(h.tabCue()).toBe('tabs');
   });
 
-  it('scrolls the Files reader under the pointer', async () => {
+  it('scrolls the Context reader under the pointer', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     h.writeTaskFile('T-001', 'brief.md', turns(80).join('\n\n'));
     await h.start();
     await h.press(KEYS.enter);
-    await h.click(tabCell('files', 1));
+    await h.click(tabCell('context', 1));
     expect(h.frame()).toContain('lines 1-');
 
     await h.wheel('down', cellOf(h, 'lines 1-'));
@@ -158,13 +158,13 @@ describe('clicks', () => {
     expect(h.tabCue()).toBe('panel');
   });
 
-  it('a click on a Files row selects that file', async () => {
+  it('a click on a Context row selects that file', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     h.writeTaskFile('T-001', 'brief.md', '# Brief title\n');
     h.writeTaskFile('T-001', 'plan.md', '# Plan title\n');
     await h.start();
     await h.press(KEYS.enter);
-    await h.click(tabCell('files', 2));
+    await h.click(tabCell('context', 2));
     expect(h.frame()).toContain('Brief title');
 
     await h.click(cellOf(h, 'plan.md'));

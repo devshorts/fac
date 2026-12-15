@@ -64,7 +64,7 @@ describe('viewPanes', () => {
   it.each([
     { tab: 'overview' as const, panes: ['overview-brief', 'overview-artifacts', 'overview-decisions', 'overview-live-chat'] },
     { tab: 'chat' as const, panes: ['chat-history'] },
-    { tab: 'files' as const, panes: ['files-reader'] },
+    { tab: 'context' as const, panes: ['context-reader'] },
     { tab: 'brief' as const, panes: ['text'] },
   ])('$tab', ({ tab, panes }) => {
     const frame = frameAt({ tab });

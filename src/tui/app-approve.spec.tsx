@@ -44,7 +44,7 @@ describe('approving a gate', () => {
 
     expect(h.app.approve).not.toHaveBeenCalled();
     expect(h.frame()).toContain(PROMPT);
-    expect(h.activeTab()).toBe('Files (2)');
+    expect(h.activeTab()).toBe('Context (2)');
     expect(h.frame()).toContain('DESIGN BODY');
   });
 
@@ -99,12 +99,12 @@ describe('approving a gate', () => {
 
     await h.press('a');
     expect(h.frame()).toContain(PROMPT);
-    expect(h.activeTab()).toBe('Files (2)');
+    expect(h.activeTab()).toBe('Context (2)');
     expect(h.frame()).toContain('DESIGN BODY');
 
     await h.press('y');
     expect(h.app.approve).toHaveBeenCalledWith('T-001', 'tui');
-    expect(h.activeTab()).toBe('Files (2)');
+    expect(h.activeTab()).toBe('Context (2)');
   });
 
   it.each([

@@ -60,7 +60,7 @@ export type KeyAction =
 /** Actions a text input (Chat, the dashboard prompt, the form's LineInput) handles itself instead of keyActionHandlers. */
 export type InputOnlyAction = 'send-message' | 'send-prompt' | 'form-submit-text';
 
-/** The task view's focus levels: tab bar, inside Overview, inside Brief/Log, Files list, Files reader, Chat input. */
+/** The task view's focus levels: tab bar, inside Overview, inside Brief/Log, Context list, Context reader, Chat input. */
 export type ViewKeyScope = 'tabs' | 'overview' | 'text' | 'context' | 'reader' | 'input';
 
 /**
@@ -111,7 +111,7 @@ export type HelpSectionId =
   | 'new-task'
   | 'tabs'
   | 'inside-tab'
-  | 'files'
+  | 'context'
   | 'input'
   | 'everywhere'
   | 'confirm'
@@ -125,7 +125,7 @@ export const HELP_SECTIONS: readonly { readonly id: HelpSectionId; readonly head
   { id: 'new-task', heading: 'In the new-task form' },
   { id: 'tabs', heading: 'Task view: tab bar' },
   { id: 'inside-tab', heading: 'Task view: inside a tab' },
-  { id: 'files', heading: 'Task view: Files' },
+  { id: 'context', heading: 'Task view: Context' },
   { id: 'input', heading: 'Task view: Chat input' },
   { id: 'everywhere', heading: 'In the list and the task view' },
   { id: 'confirm', heading: 'In the approve prompt' },
@@ -374,23 +374,23 @@ const INSIDE_TAB_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const FILES_ROWS: readonly KeyBinding[] = [
+const CONTEXT_ROWS: readonly KeyBinding[] = [
   {
     action: 'nav-up',
     scopes: ['context'],
     keys: ['up', 'k'],
-    description: 'Select the previous file; at the top, focus the tab bar',
+    description: 'Select the previous task file; at the top, focus the tab bar',
     footer: { label: 'pick file', actions: ['nav-up', 'nav-down'] },
-    helpSection: 'files',
+    helpSection: 'context',
   },
-  { action: 'nav-down', scopes: ['context'], keys: ['down', 'j'], description: 'Select the next file', helpSection: 'files' },
+  { action: 'nav-down', scopes: ['context'], keys: ['down', 'j'], description: 'Select the next task file', helpSection: 'context' },
   {
     action: 'nav-right',
     scopes: ['context'],
     keys: ['right', 'enter', 'l'],
-    description: 'Read the selected file',
+    description: 'Read the selected task file',
     footer: { label: 'read it', count: 2 },
-    helpSection: 'files',
+    helpSection: 'context',
   },
   {
     action: 'nav-back',
@@ -398,24 +398,24 @@ const FILES_ROWS: readonly KeyBinding[] = [
     keys: ['esc'],
     description: 'Focus the tab bar',
     footer: { label: 'back to tabs' },
-    helpSection: 'files',
+    helpSection: 'context',
   },
   {
     action: 'nav-up',
     scopes: ['reader'],
     keys: ['up', 'k'],
-    description: 'Scroll the file up',
+    description: 'Scroll the task file up',
     footer: { label: 'scroll', actions: ['nav-up', 'nav-down'] },
-    helpSection: 'files',
+    helpSection: 'context',
   },
-  { action: 'nav-down', scopes: ['reader'], keys: ['down', 'j'], description: 'Scroll the file down', helpSection: 'files' },
+  { action: 'nav-down', scopes: ['reader'], keys: ['down', 'j'], description: 'Scroll the task file down', helpSection: 'context' },
   {
     action: 'nav-back',
     scopes: ['reader'],
     keys: ['esc'],
-    description: 'Return to the file list',
-    footer: { label: 'back to files' },
-    helpSection: 'files',
+    description: 'Return to the task files',
+    footer: { label: 'back to context' },
+    helpSection: 'context',
   },
 ];
 
@@ -768,7 +768,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   ...PROMPT_ROWS,
   ...TAB_BAR_ROWS,
   ...INSIDE_TAB_ROWS,
-  ...FILES_ROWS,
+  ...CONTEXT_ROWS,
   ...INPUT_ROWS,
   ...TASK_KEY_ROWS,
   ...CONFIRM_ROWS,

@@ -1,12 +1,15 @@
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 
+/** The Context list's text when the task folder holds no files; the list is at least this wide then. */
+export const NO_TASK_FILES = 'No task files yet.';
+
 /** Scroll value that pins the viewport to the bottom, so new lines stay in view. */
 export const FOLLOW = Number.POSITIVE_INFINITY;
 
-export type ViewTab = 'overview' | 'chat' | 'brief' | 'files' | 'log';
-export const VIEW_TABS: readonly ViewTab[] = ['overview', 'chat', 'brief', 'files', 'log'];
+export type ViewTab = 'overview' | 'chat' | 'brief' | 'context' | 'log';
+export const VIEW_TABS: readonly ViewTab[] = ['overview', 'chat', 'brief', 'context', 'log'];
 
-/** tabs: the tab bar. panel: inside Overview/Brief/Log, or the Files list. reader: the Files reader. input: the Chat input. */
+/** tabs: the tab bar. panel: inside Overview/Brief/Log, or the Context list. reader: the Context reader. input: the Chat input. */
 export type FocusLevel = 'tabs' | 'panel' | 'reader' | 'input';
 
 /** Overview cards that scroll. Artifacts moves its link selection instead. */
@@ -15,11 +18,11 @@ export type ScrollCard = 'brief' | 'decisions' | 'liveChat';
 export interface ViewState {
   readonly tab: ViewTab;
   readonly focus: FocusLevel;
-  /** First line shown of the current tab's scrollable text (Brief, Log, Chat history, Files reader); 0 = top, FOLLOW = bottom. */
+  /** First line shown of the current tab's scrollable text (Brief, Log, Chat history, Context reader); 0 = top, FOLLOW = bottom. */
   readonly scroll: number;
   /** Selected Overview link index. */
   readonly link: number;
-  /** Selected Files entry index. */
+  /** Selected Context entry index. */
   readonly file: number;
   /** Chat: tool runs expanded. */
   readonly toolsExpanded: boolean;
@@ -37,16 +40,16 @@ export const INITIAL_VIEW: ViewState = {
   cardScroll: { brief: 0, decisions: FOLLOW, liveChat: FOLLOW },
 };
 
-const FIXED_LABELS: Record<Exclude<ViewTab, 'files'>, string> = {
+const FIXED_LABELS: Record<Exclude<ViewTab, 'context'>, string> = {
   overview: 'Overview',
   chat: 'Chat',
   brief: 'Brief',
   log: 'Log',
 };
 
-/** 'Overview' | 'Chat' | 'Brief' | `Files (${fileCount})` | 'Log'. */
+/** 'Overview' | 'Chat' | 'Brief' | `Context (${fileCount})` | 'Log'. */
 export function tabLabel(tab: ViewTab, fileCount: number): string {
-  return tab === 'files' ? `Files (${fileCount})` : FIXED_LABELS[tab];
+  return tab === 'context' ? `Context (${fileCount})` : FIXED_LABELS[tab];
 }
 
 /** Column span of each tab label in the tab strip row: ` <label> ` with one space between. */
@@ -81,7 +84,7 @@ export function resolveView(state: ViewState, fileCount: number): ViewState {
   return file === state.file && focus === state.focus ? state : { ...state, file, focus };
 }
 
-/** brief.md -> Brief tab; another existing file -> Files tab with that file selected, focus 'panel', scroll 0; else unchanged. */
+/** brief.md -> Brief tab; another existing file -> Context tab with that file selected, focus 'panel', scroll 0; else unchanged. */
 export function showFile(state: ViewState, files: readonly string[], file: string | undefined): ViewState {
   if (file === undefined || !files.includes(file)) {
     return state;
@@ -89,5 +92,5 @@ export function showFile(state: ViewState, files: readonly string[], file: strin
   if (file === TASK_BRIEF_FILE) {
     return { ...state, tab: 'brief', focus: 'panel', scroll: 0 };
   }
-  return { ...state, tab: 'files', focus: 'panel', file: files.indexOf(file), scroll: 0 };
+  return { ...state, tab: 'context', focus: 'panel', file: files.indexOf(file), scroll: 0 };
 }

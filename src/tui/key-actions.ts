@@ -96,8 +96,8 @@ export interface TuiControls {
   openNewTask(): void;
   setNewTaskStep(step: NewTaskStep): void;
   closeNewTask(): void;
-  /** Arms the cancel of a task: shows the notice and disarms on its own after CANCEL_ARM_MS. */
-  armCancel(armed: ArmedCancel, notice: string): void;
+  /** Arms the cancel of a task once its notice is read and shown; another key or CANCEL_ARM_MS disarms it. */
+  armCancel(armed: ArmedCancel, readNotice: () => Promise<string>): Promise<void>;
   disarmCancel(): void;
 }
 
@@ -370,8 +370,7 @@ async function cancelTask(deps: KeyActionDeps): Promise<void> {
   }
   const { task } = requireSelected(deps);
   deps.controls.notify(`Checking ${task.id}...`);
-  const preview = await deps.app.previewCancel(task.id);
-  deps.controls.armCancel({ taskId: task.id }, cancelNotice(preview));
+  await deps.controls.armCancel({ taskId: task.id }, async () => cancelNotice(await deps.app.previewCancel(task.id)));
 }
 
 function onSelected(deps: KeyActionDeps, apply: (taskId: string) => string): KeyActionHandler {

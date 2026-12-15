@@ -142,8 +142,8 @@ class RecordingControls implements TuiControls {
   }
   readonly armed: { taskId: string; notice: string }[] = [];
   disarms = 0;
-  armCancel(armed: { taskId: string }, notice: string): void {
-    this.armed.push({ taskId: armed.taskId, notice });
+  async armCancel(armed: { taskId: string }, readNotice: () => Promise<string>): Promise<void> {
+    this.armed.push({ taskId: armed.taskId, notice: await readNotice() });
   }
   disarmCancel(): void {
     this.disarms += 1;

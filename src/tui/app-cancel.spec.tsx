@@ -1,5 +1,8 @@
+import { setImmediate } from 'node:timers/promises';
+
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { CancelPreview } from '../engine/engine-contracts.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
@@ -11,14 +14,28 @@ afterEach(() => {
   harnesses.splice(0).forEach((h) => h.dispose());
 });
 
+const PREVIEW: CancelPreview = { taskId: 'T-001', worktree: true, branch: true, pullRequest: 23 };
 const NOTICE = 'Press x again to cancel T-001 (removes worktree, branch, closes PR #23)';
 
 async function started(timers = new ManualTimerScheduler()): Promise<{ h: TuiHarness; timers: ManualTimerScheduler }> {
   const h = TuiHarness.create([taskView('T-001', { status: 'paused' }), taskView('T-002', { status: 'paused' })], { timers });
   harnesses.push(h);
-  h.app.previewCancel.mockResolvedValue({ taskId: 'T-001', worktree: true, branch: true, pullRequest: 23 });
+  h.app.previewCancel.mockResolvedValue(PREVIEW);
   await h.start();
   return { h, timers };
+}
+
+/** Holds the next preview until the returned function is called, as a slow gh would. */
+function holdPreview(h: TuiHarness): () => Promise<void> {
+  let release = (): void => undefined;
+  const held = new Promise<CancelPreview>((resolve) => {
+    release = () => resolve(PREVIEW);
+  });
+  h.app.previewCancel.mockReturnValueOnce(held);
+  return async () => {
+    release();
+    await setImmediate();
+  };
 }
 
 describe('cancelling a task with x', () => {
@@ -55,6 +72,46 @@ describe('cancelling a task with x', () => {
     expect(h.app.cancel).not.toHaveBeenCalled();
     await h.press('x');
     expect(h.app.previewCancel).toHaveBeenLastCalledWith('T-001');
+  });
+
+  it.each([
+    ['j', 'j'],
+    ['esc', KEYS.esc],
+  ])('%s pressed before the notice aborts the cancel without acting on the key', async (_name, key) => {
+    const { h, timers } = await started();
+    const finishPreview = holdPreview(h);
+
+    await h.press('x', key);
+    await finishPreview();
+
+    expect(timers.scheduledCount).toBe(0);
+    expect(h.frame()).toContain('Cancel of T-001 aborted.');
+    expect(h.selectedTaskId()).toBe('T-001');
+    await h.press('x');
+    expect(h.frame()).toContain(NOTICE);
+    expect(h.app.cancel).not.toHaveBeenCalled();
+  });
+
+  it('a second x before the notice still only arms the cancel', async () => {
+    const { h } = await started();
+    const finishPreview = holdPreview(h);
+
+    await h.press('x', 'x');
+    await finishPreview();
+
+    await h.waitFor((frame) => frame.includes(NOTICE));
+    expect(h.app.cancel).not.toHaveBeenCalled();
+  });
+
+  it('acts on the next key after a failed preview', async () => {
+    const { h } = await started();
+    h.app.previewCancel.mockRejectedValueOnce(new Error('Cannot cancel T-001: it is done.'));
+
+    await h.press('x');
+    expect(h.frame()).toContain('Cannot cancel T-001: it is done.');
+    await h.press('j');
+
+    expect(h.selectedTaskId()).toBe('T-002');
   });
 
   it('disarms after the timeout, and a later x arms again', async () => {

@@ -16,7 +16,7 @@ describe('formatWorkflow', () => {
     const line = (prefix: string) => lines.find((candidate) => candidate.startsWith(prefix)) ?? '';
     expect(lines[0]).toContain('ON FAIL');
     expect(line('merge')).toContain('build (max 1)');
-    expect(line('review')).toContain('build (max 2)');
+    expect(line('review')).toContain('build (max 1)');
     expect(line('structure')).toContain('build (max 1)');
     expect(line('plan ')).toContain(' - ');
   });

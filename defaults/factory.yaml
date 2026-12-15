@@ -86,17 +86,17 @@ stages:
     persona: builder
 
   - name: structure
-    description: Review the branch for duplication, leaking abstractions and organization; any high or medium finding sends the task back to build
+    description: Review the branch for duplication, leaking abstractions and organization; any high finding sends the task back to build
     persona: structure-reviewer
     onFail: build
     maxLoops: 1
     sizes: [medium, large]
 
   - name: review
-    description: Review the branch diff; any high or medium finding sends the task back to build
+    description: Review the branch diff; any high finding sends the task back to build
     persona: reviewer
     onFail: build
-    maxLoops: 2
+    maxLoops: 1
 
   - name: pr
     description: Rebase onto the base branch, push the branch, and open a pull request if none exists

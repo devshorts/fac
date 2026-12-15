@@ -4,7 +4,7 @@ import type { ViewKeyScope } from '../key-bindings.js';
 import type { MouseEvent } from '../terminal/mouse-events.js';
 import { clampScroll, FOLLOW, VIEW_TABS, type ScrollCard, type ViewState, type ViewTab } from './task-view-state.js';
 
-/** show-log: the L key, which opens the Log tab at the end of the output. */
+/** show-log opens the Log tab at the end of the output. */
 export type FocusKey = 'up' | 'down' | 'left' | 'right' | 'esc' | 'tab' | 'show-log';
 
 export interface FocusContext {

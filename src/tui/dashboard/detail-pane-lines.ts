@@ -22,7 +22,7 @@ const BRIEF_HINT = 'enter: open the task; its Brief tab shows the whole brief';
 export interface PaneInternals {
   readonly resumeCommand: string | undefined;
   readonly files: readonly string[];
-  /** The file the next f press opens. */
+  /** The file the next press of the file action opens. */
   readonly nextFile: string | undefined;
 }
 

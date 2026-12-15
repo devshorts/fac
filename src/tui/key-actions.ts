@@ -30,7 +30,7 @@ import type { FocusKey } from './task-view/task-view-focus.js';
 
 export type LinePurpose = 'reply' | 'talk';
 
-/** The gate approval waiting for y/n. */
+/** The gate approval waiting for confirm-yes or confirm-no. */
 export interface PendingApproval {
   readonly taskId: string;
   readonly stage: string;
@@ -59,9 +59,9 @@ export interface TuiControls {
   toggleMouse(): void;
   /** Closes the ? overlay. */
   closeHelp(): void;
-  /** Opens the y/n prompt and shows the gate's key file. */
+  /** Opens the approve prompt and shows the gate's key file. */
   openApproval(pending: PendingApproval): void;
-  /** Closes the y/n prompt. */
+  /** Closes the approve prompt. */
   closeApproval(): void;
   toggleAll(): void;
   showHelp(): void;
@@ -78,7 +78,7 @@ export interface TuiControls {
   moveStageHighlight(delta: -1 | 1): void;
   closeStagePicker(): void;
   quit(): void;
-  /** Moves the f cursor to the next task file. */
+  /** Moves the file action's cursor to the next task file. */
   advanceFile(): void;
   /** Moves the dashboard divider SPLIT_STEP_COLUMNS left (-1) or right (+1) and saves the ratio. */
   nudgeSplit(direction: -1 | 1): void;
@@ -104,7 +104,7 @@ export interface TuiControls {
 export interface KeyActionDeps {
   readonly app: FactoryAppApi;
   readonly selected: TaskView | undefined;
-  /** File the next f press opens. */
+  /** The file the next press of the file action opens. */
   readonly nextFile: string | undefined;
   /** Set while the approve prompt is open. */
   readonly pendingApproval: PendingApproval | undefined;
@@ -474,7 +474,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
   };
 }
 
-/** Sends a line typed after r or t. */
+/** Sends a line typed after reply or talk. */
 export function submitLine(app: FactoryAppApi, request: { purpose: LinePurpose; taskId: string; text: string }): string {
   if (request.purpose === 'reply') {
     app.reply(request.taskId, request.text, 'tui');

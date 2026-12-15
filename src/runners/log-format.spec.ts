@@ -29,6 +29,12 @@ describe('formatClaudeLogLine', () => {
 
     expect(formatClaudeLogLine(raw)).toBe('result (error): error_max_turns');
   });
+
+  it('renders a fac note verbatim', () => {
+    const raw = JSON.stringify({ type: 'fac_note', text: 'claude did not exit after its last result; fac ended it after 60s' });
+
+    expect(formatClaudeLogLine(raw)).toBe('claude did not exit after its last result; fac ended it after 60s');
+  });
 });
 
 describe('formatAgyLogLine', () => {

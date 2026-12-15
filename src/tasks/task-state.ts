@@ -50,6 +50,8 @@ export const RunRecordSchema = z.strictObject({
   skipReason: z.string().optional(),
   /** Relative to the task folder, e.g. runs/<runId>.jsonl. Absent only for kind skipped. */
   logPath: z.string().optional(),
+  /** Persona runs only: RunOutcome.note, e.g. why fac ended the process. */
+  note: z.string().optional(),
 });
 export type RunRecord = z.infer<typeof RunRecordSchema>;
 

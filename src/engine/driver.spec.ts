@@ -322,6 +322,18 @@ describe('TaskDriver run usage', () => {
     expect(run).not.toHaveProperty('inputTokens');
     expect(run).not.toHaveProperty('costUsd');
   });
+
+  it("stores the runner's note on the persona run and passes the stage", async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    const note = 'claude did not exit after its last result; fac ended it after 60s';
+    h.runner.enqueue({ ...buildRun, note });
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(done.runs[0]).toMatchObject({ exitCode: 0, note });
+  });
 });
 
 describe('TaskDriver command and cleanup stages', () => {

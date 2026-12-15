@@ -63,7 +63,7 @@ function formatClaudeResult(record: JsonObject): string {
   return `${label}: ${shortText(stringField(record, 'result') ?? stringField(record, 'subtype') ?? '')}`;
 }
 
-/** Shows assistant text, tool calls, user messages and results; hides init, rate limits, thinking, tool output. */
+/** Shows assistant text, tool calls, user messages, results and fac notes; hides init, rate limits, thinking, tool output. */
 export function formatClaudeLogLine(raw: string): string | undefined {
   const record = parseJsonObject(raw);
   if (record === undefined) return nonEmpty(shortText(raw));
@@ -71,6 +71,7 @@ export function formatClaudeLogLine(raw: string): string | undefined {
   if (type === 'assistant') return formatClaudeAssistant(record);
   if (type === 'user') return formatClaudeUser(record);
   if (type === 'result') return formatClaudeResult(record);
+  if (type === 'fac_note') return nonEmpty(stringField(record, 'text') ?? '');
   return undefined;
 }
 

@@ -13,6 +13,7 @@ import { EngineFixtures } from './engine-fixtures.js';
 import { GhStub } from './gh-stub.js';
 import { ShippedConfig } from './shipped-config.js';
 import { TempRepo } from './temp-repo.js';
+import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 
 export type ShippedCommandStage = 'pr' | 'merge';
 
@@ -50,7 +51,7 @@ export class StageScriptRepo {
     this.store = new FileTaskStore(parts.repo.paths, new CountingIdEnv());
     fs.mkdirSync(parts.repo.paths.taskDir(TASK_ID), { recursive: true });
     this.store.init(parts.task);
-    this.writeTaskFile('brief.md', BRIEF);
+    this.writeTaskFile(TASK_BRIEF_FILE, BRIEF);
   }
 
   /**

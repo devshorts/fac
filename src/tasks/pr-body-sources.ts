@@ -5,9 +5,9 @@ import { type Token, type Tokens, lexer, walkTokens } from 'marked';
 import { FactoryError } from '../engine/errors.js';
 import { TASK_ARTIFACT_FILE, readTaskArtifact } from './task-artifact.js';
 import type { TaskStore } from './task-store.js';
+import { TASK_BRIEF_FILE } from './task-brief.js';
 
 export const PR_DESCRIPTION_FILE = 'pr-description.md';
-const BRIEF_FILE = 'brief.md';
 const MARKDOWN_EXTENSION = '.md';
 const LINKED_FILE_EXTENSIONS: ReadonlySet<string> = new Set([MARKDOWN_EXTENSION, '.json']);
 
@@ -40,11 +40,11 @@ function readProse(store: TaskFolderReader, task: PrBodyTask): string {
   const description = store.readTaskFile(task.taskId, PR_DESCRIPTION_FILE);
   if (description !== undefined) return description;
 
-  const brief = store.readTaskFile(task.taskId, BRIEF_FILE);
+  const brief = store.readTaskFile(task.taskId, TASK_BRIEF_FILE);
   if (brief !== undefined) return briefLead(brief);
 
   throw new FactoryError(
-    `${task.taskId} has neither ${PR_DESCRIPTION_FILE} nor ${BRIEF_FILE} in ${task.taskFolder}.`,
+    `${task.taskId} has neither ${PR_DESCRIPTION_FILE} nor ${TASK_BRIEF_FILE} in ${task.taskFolder}.`,
   );
 }
 

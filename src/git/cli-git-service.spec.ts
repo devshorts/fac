@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -122,7 +123,7 @@ describe('CliGitService', () => {
     });
   });
 
-  it('splits worktree changes into committed and uncommitted, untracked files included', () => {
+  it('splits worktree changes into committed and uncommitted, untracked files included', async () => {
     repo.git('checkout', '-q', '-b', 'task');
     repo.writeFile('README.md', 'hello\nmore\nlines\n');
     repo.writeFile('added.txt', 'a\nb\nc\n');
@@ -133,8 +134,10 @@ describe('CliGitService', () => {
     repo.writeFile('.gitignore', 'ignored.txt\n');
     repo.writeFile('ignored.txt', 'never counted\n');
     const statusBefore = repo.git('status', '--porcelain');
+    const readIndex = () => fs.readFileSync(path.join(repo.root, '.git', 'index'));
+    const indexBefore = readIndex();
 
-    const changes = git.worktreeChanges(repo.root, 'main');
+    const changes = await git.worktreeChanges(repo.root, 'main');
 
     expect(changes.committed).toEqual([
       { path: 'README.md', insertions: 2, deletions: 0 },
@@ -145,10 +148,26 @@ describe('CliGitService', () => {
       { path: 'README.md', insertions: 1, deletions: 1 },
       { path: 'untracked.txt', insertions: 2, deletions: 0 },
     ]);
+    expect(readIndex().equals(indexBefore)).toBe(true);
     expect(repo.git('status', '--porcelain')).toBe(statusBefore);
   });
 
-  it('counts committed changes from the merge base, so later base commits do not show', () => {
+  it('lets the event loop turn while it reads worktree changes', async () => {
+    let settled = false;
+
+    const reading = git.worktreeChanges(repo.root, 'main').finally(() => (settled = true));
+    await setImmediate();
+
+    expect(settled).toBe(false);
+    await reading;
+  });
+
+  it('rejects with GitError when worktree changes cannot be read', async () => {
+    await expect(git.worktreeChanges(repo.root, 'missing')).rejects.toThrow(GitError);
+    await expect(git.worktreeChanges(path.join(repo.root, 'gone'), 'main')).rejects.toThrow(GitError);
+  });
+
+  it('counts committed changes from the merge base, so later base commits do not show', async () => {
     repo.git('checkout', '-q', '-b', 'task');
     repo.writeFile('task.txt', 'task\n');
     repo.git('add', '.');
@@ -159,14 +178,14 @@ describe('CliGitService', () => {
     repo.git('commit', '-q', '-m', 'base moved on');
     repo.git('checkout', '-q', 'task');
 
-    expect(git.worktreeChanges(repo.root, 'main')).toEqual({
+    expect(await git.worktreeChanges(repo.root, 'main')).toEqual({
       committed: [{ path: 'task.txt', insertions: 1, deletions: 0 }],
       uncommitted: [],
     });
   });
 
-  it('reports no changes for a checkout equal to its base', () => {
-    expect(git.worktreeChanges(repo.root, 'main')).toEqual({ committed: [], uncommitted: [] });
+  it('reports no changes for a checkout equal to its base', async () => {
+    expect(await git.worktreeChanges(repo.root, 'main')).toEqual({ committed: [], uncommitted: [] });
   });
 
   it('tells whether a local branch exists', () => {

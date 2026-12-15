@@ -392,7 +392,7 @@ describe('FactoryApp.clean', () => {
 });
 
 describe('FactoryApp.worktreeChanges', () => {
-  it('splits the worktree changes against the base branch into committed and uncommitted', () => {
+  it('splits the worktree changes against the base branch into committed and uncommitted', async () => {
     const h = harness();
     const task = h.newTask();
     const worktree = h.repo.paths.absolute(task.worktree);
@@ -401,18 +401,18 @@ describe('FactoryApp.worktreeChanges', () => {
     execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'work'], { cwd: worktree });
     fs.writeFileSync(path.join(worktree, 'wip.txt'), 'wip\n');
 
-    expect(h.app.worktreeChanges(task.id)).toEqual({
+    expect(await h.app.worktreeChanges(task.id)).toEqual({
       committed: [{ path: 'done.txt', insertions: 2, deletions: 0 }],
       uncommitted: [{ path: 'wip.txt', insertions: 1, deletions: 0 }],
     });
   });
 
-  it('reads undefined once the worktree is cleaned', () => {
+  it('reads undefined once the worktree is cleaned', async () => {
     const h = harness();
     const task = h.newTask();
     h.app.clean(task.id, { force: true });
 
-    expect(h.app.worktreeChanges(task.id)).toBeUndefined();
+    expect(await h.app.worktreeChanges(task.id)).toBeUndefined();
   });
 });
 

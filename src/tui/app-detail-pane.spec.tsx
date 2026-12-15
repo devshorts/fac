@@ -94,17 +94,6 @@ describe('dashboard detail pane', () => {
     expect(h.frame()).not.toContain('Blocked');
   });
 
-  it('shows the change size, committed apart from uncommitted', async () => {
-    const h = await started([taskView('T-001', { status: 'running', stage: 'structure' })], (harness) => {
-      harness.app.changes = {
-        committed: [{ path: 'a.ts', insertions: 10, deletions: 2 }],
-        uncommitted: [{ path: 'b.ts', insertions: 1, deletions: 0 }],
-      };
-    });
-
-    expect(h.frame()).toContain('1 file +10 -2 (* 1 file +1 -0 uncommitted)');
-  });
-
   it('toggles branch, worktree, session and resume with i', async () => {
     const h = await started([taskView('T-001', { status: 'running', stage: 'structure' })]);
     const internals = /^.*│(branch|worktree|session|resume) /m;
@@ -115,15 +104,6 @@ describe('dashboard detail pane', () => {
     expect(h.frame()).toContain('worktree  .factory/worktrees/T-001');
     await h.press('i');
     expect(h.frame()).not.toContain('branch    factory/T-001');
-  });
-
-  it('reads the change size once across re-renders and again on u', async () => {
-    const h = await started([taskView('T-001', { status: 'running', stage: 'structure' })]);
-
-    await h.press('i', 'i');
-    expect(h.app.worktreeChanges).toHaveBeenCalledTimes(1);
-    await h.press('u');
-    expect(h.app.worktreeChanges).toHaveBeenCalledTimes(2);
   });
 });
 

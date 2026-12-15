@@ -189,9 +189,8 @@ export class FakeFactoryApp implements FactoryAppApi {
     this.views = this.views.map((view, index) => ({ ...view, task: ranked[index] ?? view.task }));
     return [];
   });
-  /** Returns `changes`, which tests set. */
-  readonly worktreeChanges = vi.fn<(taskId: string) => WorktreeChanges | undefined>(() => this.changes);
-  changes: WorktreeChanges | undefined = undefined;
+  /** Defaults to no worktree. */
+  readonly worktreeChanges = vi.fn<(taskId: string) => Promise<WorktreeChanges | undefined>>(async () => undefined);
   /** Appends a ready task titled input.title with the next T-NNN id; never starts it. */
   readonly newTask = vi.fn<(input: NewTaskInput) => NewTaskResult>((input) => {
     const id = `T-${String(this.views.length + 1).padStart(3, '0')}`;

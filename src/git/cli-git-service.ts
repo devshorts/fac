@@ -1,7 +1,8 @@
-import { execFileSync, spawnSync } from 'node:child_process';
-import fs from 'node:fs';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 
 import { FactoryError } from '../engine/errors.js';
 import type {
@@ -14,6 +15,8 @@ import type {
   RemoveWorktreeRequest,
   WorktreeChanges,
 } from './git-service.js';
+
+const execFileAsync = promisify(execFile);
 
 const NUMSTAT = ['diff', '--numstat', '-z', '--no-renames'];
 
@@ -74,10 +77,10 @@ export class CliGitService implements GitService {
     }
   }
 
-  worktreeChanges(cwd: string, base: string): WorktreeChanges {
+  async worktreeChanges(cwd: string, base: string): Promise<WorktreeChanges> {
     return {
-      committed: parseNumStat(this.run(cwd, [...NUMSTAT, `${base}...HEAD`])),
-      uncommitted: this.uncommittedChanges(cwd),
+      committed: parseNumStat(await this.runAsync(cwd, [...NUMSTAT, `${base}...HEAD`])),
+      uncommitted: await this.uncommittedChanges(cwd),
     };
   }
 
@@ -85,15 +88,15 @@ export class CliGitService implements GitService {
    * A throwaway index holds HEAD plus intent-to-add entries for untracked files, so `git diff HEAD` sees new
    * files without touching the checkout's real index.
    */
-  private uncommittedChanges(cwd: string): FileChange[] {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-index-'));
+  private async uncommittedChanges(cwd: string): Promise<FileChange[]> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'fac-index-'));
     const env = { ...process.env, GIT_INDEX_FILE: path.join(dir, 'index') };
     try {
-      this.run(cwd, ['read-tree', 'HEAD'], env);
-      this.run(cwd, ['add', '--all', '--intent-to-add'], env);
-      return parseNumStat(this.run(cwd, [...NUMSTAT, 'HEAD'], env));
+      await this.runAsync(cwd, ['read-tree', 'HEAD'], env);
+      await this.runAsync(cwd, ['add', '--all', '--intent-to-add'], env);
+      return parseNumStat(await this.runAsync(cwd, [...NUMSTAT, 'HEAD'], env));
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true });
     }
   }
 
@@ -132,9 +135,18 @@ export class CliGitService implements GitService {
     return this.run(cwd, args).trim();
   }
 
-  private run(cwd: string, args: string[], env?: NodeJS.ProcessEnv): string {
+  private run(cwd: string, args: string[]): string {
     try {
-      return execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (error) {
+      throw new GitError(args, stderrOf(error));
+    }
+  }
+
+  private async runAsync(cwd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
+    try {
+      const { stdout } = await execFileAsync('git', args, { cwd, env, encoding: 'utf8' });
+      return stdout;
     } catch (error) {
       throw new GitError(args, stderrOf(error));
     }

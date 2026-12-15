@@ -129,8 +129,11 @@ function pickedStage(mode: Mode): PickedStage | undefined {
   return stage === undefined ? undefined : { taskId: mode.taskId, stage };
 }
 
-function confirmLine(pending: PendingApproval, width: number): StyledLine {
-  return { spans: clipSpans([span(`Approve ${pending.stage} for ${pending.taskId}? y/n`, 'yellow', { bold: true })], width) };
+function confirmLine(pending: PendingApproval, keys: KeyBindingSet, width: number): StyledLine {
+  const choices = [keys.firstKey('confirm-yes', 'confirm'), keys.firstKey('confirm-no', 'confirm')].filter((key) => key !== undefined);
+  const question = `Approve ${pending.stage} for ${pending.taskId}?`;
+  const text = choices.length === 0 ? question : `${question} ${choices.join('/')}`;
+  return { spans: clipSpans([span(text, 'yellow', { bold: true })], width) };
 }
 
 function stagePickLine(mode: StagePickMode, width: number): StyledLine {
@@ -348,6 +351,7 @@ export function App({
       pickedStage: pickedStage(mode),
       newTaskStep: mode.kind === 'new-task' ? mode.step : undefined,
       armedCancel: cancel.armed,
+      firstKey: (named, at = scope) => keyBindings.firstKey(named, at),
       selectedLink: selectedLinkOf(frame),
       launcher,
       clipboard,
@@ -495,7 +499,7 @@ export function App({
   };
 
   const statusContent = (): ReactNode => {
-    if (mode.kind === 'confirm') return <StyledLineText line={confirmLine(mode.pending, size.columns)} />;
+    if (mode.kind === 'confirm') return <StyledLineText line={confirmLine(mode.pending, keyBindings, size.columns)} />;
     if (mode.kind === 'stage-pick') return <StyledLineText line={stagePickLine(mode, size.columns)} />;
     if (mode.kind === 'new-task') return newTaskContent(mode.step);
     if (mode.kind === 'line') {
@@ -519,7 +523,7 @@ export function App({
     return detailPaneLines({
       view: selected,
       ...paneSources,
-      prompt: { draft: promptDraft, focused: promptActive },
+      prompt: { draft: promptDraft, focused: promptActive, focusKey: keyBindings.firstKey('focus-prompt', 'dashboard') },
       changeSize: changeSizes.read(app, selected, changesRefresh),
       now: env.now(),
       internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,

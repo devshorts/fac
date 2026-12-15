@@ -25,6 +25,10 @@ describe('cancelNotice', () => {
       expected: 'Press x again to cancel T-021',
     },
   ])('names $name', ({ preview, expected }) => {
-    expect(cancelNotice(preview)).toBe(expected);
+    expect(cancelNotice(preview, 'x')).toBe(expected);
+  });
+
+  it('names the cancel key in effect', () => {
+    expect(cancelNotice({ taskId: 'T-021', worktree: false, branch: false }, 'ctrl+x')).toBe('Press ctrl+x again to cancel T-021');
   });
 });

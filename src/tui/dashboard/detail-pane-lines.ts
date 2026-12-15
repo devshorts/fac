@@ -18,7 +18,7 @@ const EVIDENCE_INDENT = 2;
 const OPTIONS_INDENT = 3;
 const BRIEF_HINT = 'enter: open the task; its Brief tab shows the whole brief';
 
-/** The driver facts the i key shows. */
+/** The driver facts toggle-internals shows. */
 export interface PaneInternals {
   readonly resumeCommand: string | undefined;
   readonly files: readonly string[];
@@ -29,7 +29,12 @@ export interface PaneInternals {
 export interface DetailPaneRequest {
   readonly view: TaskView;
   readonly attention: Attention;
-  readonly prompt: { readonly draft: LineEditorState; readonly focused: boolean };
+  readonly prompt: {
+    readonly draft: LineEditorState;
+    readonly focused: boolean;
+    /** The key that focuses the prompt, named in its hint; undefined when none does. */
+    readonly focusKey: string | undefined;
+  };
   /** undefined: unknown (no worktree, or git failed). */
   readonly changeSize: ChangeSize | undefined;
   readonly decisions: readonly string[];
@@ -127,13 +132,17 @@ function attentionLines(attention: Attention, width: number): StyledLine[] {
 }
 
 const PROMPT_HINTS: Readonly<Record<PromptRoute, string>> = {
-  'say-then-resume': 'm: say what to change, then resume',
-  reply: 'm: reply to the gate',
-  say: 'm: message the running agent',
+  'say-then-resume': 'say what to change, then resume',
+  reply: 'reply to the gate',
+  say: 'message the running agent',
 };
 
+function promptHint(route: PromptRoute, focusKey: string | undefined): string {
+  return focusKey === undefined ? PROMPT_HINTS[route] : `${focusKey}: ${PROMPT_HINTS[route]}`;
+}
+
 function promptLine(route: PromptRoute, prompt: DetailPaneRequest['prompt'], width: number): StyledLine {
-  const placeholder = prompt.focused ? '' : PROMPT_HINTS[route];
+  const placeholder = prompt.focused ? '' : promptHint(route, prompt.focusKey);
   return { spans: lineInputSpans({ text: prompt.draft.text, placeholder, focused: prompt.focused, width }) };
 }
 

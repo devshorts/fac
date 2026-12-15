@@ -139,15 +139,16 @@ export function stepAfterEditor(title: string, brief: string | undefined): NewTa
   return { kind: 'size', title, brief, cursor: 0 };
 }
 
-function startOutcome(input: NewTaskInput, result: NewTaskResult): string {
+function startOutcome(input: NewTaskInput, result: NewTaskResult, startKey: string | undefined): string {
   if (result.started) return 'started';
-  if (input.hold !== undefined) return 'held: press p to start it';
+  if (input.hold !== undefined) return startKey === undefined ? 'held' : `held: press ${startKey} to start it`;
   return 'queued until a slot is free';
 }
 
-export function newTaskConfirmation(input: NewTaskInput, result: NewTaskResult): string {
+/** `startKey` starts a held task from the task list; undefined when no key does. */
+export function newTaskConfirmation(input: NewTaskInput, result: NewTaskResult, startKey: string | undefined): string {
   const sized = input.size === undefined ? '' : `, size ${input.size}`;
-  return `Created ${result.task.id}${sized}; ${startOutcome(input, result)}.`;
+  return `Created ${result.task.id}${sized}; ${startOutcome(input, result, startKey)}.`;
 }
 
 function choiceRow(step: ChoiceStep): { prompt: string; labels: readonly string[] } {

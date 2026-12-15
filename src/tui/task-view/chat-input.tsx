@@ -24,16 +24,19 @@ export interface ChatInputProps {
   readonly width: number;
 }
 
-/** The message input pinned under the Chat history: a cyan round box that never grows past three rows. */
-function placeholderText(focused: boolean, persona: string | undefined): string {
-  if (!focused) return 'down to type a message';
+function idlePlaceholder(focusKey: string | undefined): string {
+  return focusKey === undefined ? 'type a message' : `${focusKey} to type a message`;
+}
+
+function focusedPlaceholder(persona: string | undefined): string {
   return persona === undefined ? 'type a message' : `type a message to ${persona}`;
 }
 
+/** The message input pinned under the Chat history: a cyan round box that never grows past three rows. */
 export function ChatInput({ focused, persona, draft, onDraftChange, onSubmit, onKeyAction, width }: ChatInputProps) {
   const keyBindings = useKeyBindings();
   const textWidth = innerWidth(width);
-  const placeholder = placeholderText(focused, persona);
+  const placeholder = focused ? focusedPlaceholder(persona) : idlePlaceholder(keyBindings.firstKey('nav-down', 'tabs'));
   useLineInputKeys({
     keyBindings,
     scope: 'input',

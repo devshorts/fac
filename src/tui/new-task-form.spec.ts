@@ -135,12 +135,17 @@ describe('textStepRow', () => {
 });
 
 describe('newTaskConfirmation', () => {
-  it('names the id, the size and whether the task started, queued or is held', () => {
-    expect(newTaskConfirmation({ title: 'x', brief: '', after: [], size: 'small' }, result(true))).toBe('Created T-007, size small; started.');
-    expect(newTaskConfirmation({ title: 'x', brief: '', after: [] }, result(false))).toBe('Created T-007; queued until a slot is free.');
-    expect(newTaskConfirmation({ title: 'x', brief: '', after: [], hold: { source: 'tui' } }, result(false))).toBe(
-      'Created T-007; held: press p to start it.',
-    );
+  it('names the id, the size and whether the task started or queued', () => {
+    expect(newTaskConfirmation({ title: 'x', brief: '', after: [], size: 'small' }, result(true), 'p')).toBe('Created T-007, size small; started.');
+    expect(newTaskConfirmation({ title: 'x', brief: '', after: [] }, result(false), 'p')).toBe('Created T-007; queued until a slot is free.');
+  });
+
+  it.each([
+    { startKey: 'p', expected: 'Created T-007; held: press p to start it.' },
+    { startKey: 'ctrl+p', expected: 'Created T-007; held: press ctrl+p to start it.' },
+    { startKey: undefined, expected: 'Created T-007; held.' },
+  ])('names the key $startKey that starts a held task', ({ startKey, expected }) => {
+    expect(newTaskConfirmation({ title: 'x', brief: '', after: [], hold: { source: 'tui' } }, result(false), startKey)).toBe(expected);
   });
 });
 

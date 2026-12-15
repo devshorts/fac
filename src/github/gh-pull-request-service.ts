@@ -19,8 +19,8 @@ interface GhResult {
 }
 
 /**
- * Talks to GitHub through the gh CLI. find asks `gh pr view <branch>` and numberFor reads the number from it; a spawn error, a non-zero exit or
- * unexpected output -> undefined. close throws a FactoryError naming the gh command instead.
+ * Talks to GitHub through the gh CLI. find asks `gh pr view <branch>` and numberFor reads the number from it; a spawn
+ * error, a non-zero exit or unexpected output -> undefined. close throws a FactoryError naming the gh command instead.
  */
 export class GhPullRequestService implements PullRequestService {
   constructor(private readonly deps: GhPullRequestServiceDeps) {}

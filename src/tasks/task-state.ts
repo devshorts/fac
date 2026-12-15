@@ -8,6 +8,22 @@ export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 export const RunKindSchema = z.enum(['setup', 'persona', 'command', 'cleanup']);
 export type RunKind = z.infer<typeof RunKindSchema>;
 
+/** Token counts a runner CLI reported. Absent fields were not reported. */
+export const RunTokensSchema = z.strictObject({
+  inputTokens: z.number().int().nonnegative().optional(),
+  outputTokens: z.number().int().nonnegative().optional(),
+  cacheReadTokens: z.number().int().nonnegative().optional(),
+  cacheCreationTokens: z.number().int().nonnegative().optional(),
+});
+export type RunTokens = z.infer<typeof RunTokensSchema>;
+
+/** Tokens plus the cost of one run (or a sum of runs). Absent fields were not reported. */
+export const RunUsageSchema = RunTokensSchema.extend({
+  /** US dollars attributable to this run, derived from what the CLI reported; fac never estimates cost. */
+  costUsd: z.number().nonnegative().optional(),
+});
+export type RunUsage = z.infer<typeof RunUsageSchema>;
+
 export const RunRecordSchema = z.strictObject({
   runId: z.string(),
   stage: z.string(),
@@ -22,6 +38,9 @@ export const RunRecordSchema = z.strictObject({
   exitCode: z.number().int().nullable().optional(),
   verdict: z.enum(['pass', 'fail']).optional(),
   needsHuman: z.boolean().optional(),
+  /** Milliseconds, max(0, Date.parse(endedAt) - Date.parse(startedAt)); written together with endedAt. */
+  durationMs: z.number().int().nonnegative().optional(),
+  ...RunUsageSchema.shape,
   /** Relative to the task folder, e.g. runs/<runId>.jsonl */
   logPath: z.string(),
 });

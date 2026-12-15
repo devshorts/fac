@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { RunRecord } from '../tasks/task-state.js';
 import { DriverHarness, type DriverHarnessInput } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { ReleaseHookStore } from '../testing/release-hook-store.js';
@@ -19,6 +20,10 @@ const PERSONAS: PersonaInput[] = [
 ];
 
 const harnesses: DriverHarness[] = [];
+
+function wallMsFromTimestamps(run: RunRecord | undefined): number {
+  return Date.parse(run?.endedAt ?? '') - Date.parse(run?.startedAt ?? '');
+}
 
 function harness(workflow: WorkflowInput, extra: Partial<DriverHarnessInput> = {}): DriverHarness {
   const created = DriverHarness.create({ workflow, personas: PERSONAS, ...extra });
@@ -241,6 +246,7 @@ describe('TaskDriver command and cleanup stages', () => {
     const worktree = h.repo.paths.absolute(task.worktree);
     expect(h.taskFile(task.id, 'env.txt')).toBe(`${task.id} ${task.branch} prod ${worktree}\n`);
     expect(done.runs[0]).toMatchObject({ kind: 'command', exitCode: 0 });
+    expect(done.runs[0]?.durationMs).toBe(wallMsFromTimestamps(done.runs[0]));
   });
 
   it('sends a failing command back to its onFail stage with the output tail', async () => {
@@ -266,6 +272,9 @@ describe('TaskDriver command and cleanup stages', () => {
 
     expect(done).toMatchObject({ status: 'done', setupDone: true });
     expect(done.runs.map((run) => run.kind)).toEqual(['setup', 'persona']);
+    for (const run of done.runs) {
+      expect(run.durationMs, run.kind).toBe(wallMsFromTimestamps(run));
+    }
     expect(fs.existsSync(path.join(h.repo.paths.absolute(task.worktree), 'setup.txt'))).toBe(true);
   });
 

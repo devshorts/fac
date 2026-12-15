@@ -43,6 +43,45 @@ function sampleState(id: string): TaskState {
   };
 }
 
+const LEGACY_STATE_YAML = `id: T-001
+title: Record wall time
+branch: factory/T-001-record-wall-time
+worktree: .factory/worktrees/T-001
+baseRef: dd1d01bcb7d85827c61e1d51870f5fe0b9b71d47
+stage: build
+status: running
+setupDone: true
+loops: {}
+inboxCursor: 1
+runs:
+  - runId: ba9293cc-4ae0-4310-816d-d90c1025e375
+    stage: intake
+    kind: setup
+    startedAt: 2026-12-15T01:52:51.351Z
+    endedAt: 2026-12-15T01:52:52.963Z
+    exitCode: 0
+    logPath: runs/ba9293cc-4ae0-4310-816d-d90c1025e375.jsonl
+  - runId: 66c741c8-fc30-409f-ad52-9ef9a27400d0
+    stage: intake
+    kind: persona
+    persona: intake
+    runner: claude
+    sessionId: 919f5e09-ec94-4c96-a105-e5587f846fa9
+    startedAt: 2026-12-15T01:52:52.966Z
+    endedAt: 2026-12-15T01:53:54.011Z
+    exitCode: 0
+    logPath: runs/66c741c8-fc30-409f-ad52-9ef9a27400d0.jsonl
+  - runId: 7a1f20aa-0d3e-4c55-9e57-31c0b6f1e2d4
+    stage: build
+    kind: command
+    startedAt: 2026-12-15T02:13:43.767Z
+    endedAt: 2026-12-15T02:13:45.002Z
+    exitCode: 1
+    logPath: runs/7a1f20aa-0d3e-4c55-9e57-31c0b6f1e2d4.jsonl
+createdAt: 2026-12-15T01:52:50.849Z
+updatedAt: 2026-12-15T02:13:45.004Z
+`;
+
 function deadPid(): number {
   return spawnSync('true').pid ?? 999999;
 }
@@ -87,6 +126,18 @@ describe('FileTaskStore', () => {
       store.init(state);
 
       expect(store.load(id)).toEqual(state);
+    });
+
+    it('loads a state.yaml written before runs carried duration and usage', () => {
+      fs.mkdirSync(paths.taskDir('T-001'), { recursive: true });
+      fs.writeFileSync(paths.stateFile('T-001'), LEGACY_STATE_YAML);
+
+      const loaded = store.load('T-001');
+
+      expect(loaded.runs).toHaveLength(3);
+      expect(loaded.runs[1]).not.toHaveProperty('durationMs');
+      expect(loaded.runs[1]).not.toHaveProperty('inputTokens');
+      expect(loaded.runs[1]).not.toHaveProperty('costUsd');
     });
 
     it('rejects an invalid state without touching the file', () => {

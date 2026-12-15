@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import { lineText, span, type Span } from './styled-text.js';
-import { clipSpans, cutLines, ELLIPSIS, labelledRow, truncateSpans, truncateText, wrapLines, wrapSpans } from './word-wrap.js';
+import {
+  clipSpans,
+  cutLines,
+  ELLIPSIS,
+  labelledRow,
+  truncateSpans,
+  truncateStart,
+  truncateText,
+  wrapLines,
+  wrapSpans,
+} from './word-wrap.js';
 
 describe('wrapLines', () => {
   it('breaks at spaces, hard-breaks long words and keeps short lines', () => {
@@ -87,6 +97,15 @@ describe('truncateText', () => {
     { text: 'abcdefgh', width: 0, expected: '' },
   ])('cuts $text to $width', ({ text, width, expected }) => {
     expect(truncateText(text, width)).toBe(expected);
+  });
+});
+
+describe('truncateStart', () => {
+  it('replaces the start of a text that does not fit with two dots', () => {
+    expect(truncateStart('src/views/changed-files.ts', 21)).toBe('..ws/changed-files.ts');
+    expect(truncateStart('a.ts', 4)).toBe('a.ts');
+    expect(truncateStart('a.ts', 2)).toBe('..');
+    expect(truncateStart('a.ts', 0)).toBe('');
   });
 });
 

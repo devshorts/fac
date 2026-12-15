@@ -10,6 +10,8 @@ export const PALETTE = {
   text: '#c9d1d9',
   bright: '#f0f6fc',
   border: '#3a414a',
+  /** Hunk headers of a diff. */
+  hunk: '#5fa8b8',
   /** Dark text on cyan and status backgrounds, and the web page background. */
   ink: '#0d1117',
 } as const;

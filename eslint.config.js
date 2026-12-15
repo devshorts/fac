@@ -7,7 +7,7 @@ import { processArgvRestriction, processEnvRestriction, timeRestrictedProperties
 const tsconfigRootDir = import.meta.dirname;
 
 export default defineConfig([
-  globalIgnores(['**/dist/**', '**/coverage/**', '**/*.config.{js,ts}', '.factory/**']),
+  globalIgnores(['**/dist/**', '**/coverage/**', '**/*.config.{js,ts}', 'knip.ts', '.factory/**']),
   baseConfig,
   { files: ['{lint,scripts}/**/*.{js,mjs}'], languageOptions: { globals: globals.node } },
   {

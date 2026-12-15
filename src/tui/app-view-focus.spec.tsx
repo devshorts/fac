@@ -58,6 +58,19 @@ describe('focus levels', () => {
     expect(h.frame()).toContain('T-001');
   });
 
+  it('applies keys that arrive before the previous key has rendered', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })]);
+    h.writeTaskFile('T-001', 'brief.md', 'brief body');
+    h.writeTaskFile('T-001', 'plan.md', 'PLAN CONTENT');
+    await h.start();
+    await h.press(KEYS.enter);
+
+    await h.pressRapidly('l', 'l', 'l', KEYS.down, 'j');
+
+    expect(h.activeTab()).toBe('Files (2)');
+    expect(h.frame()).toContain('> plan.md');
+  });
+
   it('Files: esc steps reader -> list -> tabs -> dashboard', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     h.writeTaskFile('T-001', 'brief.md', 'brief body');

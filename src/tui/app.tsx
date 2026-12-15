@@ -344,8 +344,10 @@ export function App({
       linkOpener,
       controls,
     });
-    Promise.resolve()
-      .then(handlers[action])
+    // Run the handler inside the key event: Ink gives state set there sync priority, which commits before
+    // the next stdin read. State set from a later microtask waits for a Scheduler task, and a key read
+    // before that task runs sees the old state.
+    new Promise<void>((resolve) => resolve(handlers[action]()))
       .catch((error: unknown) => notifyError(errorMessage(error)))
       .finally(refresh);
   };

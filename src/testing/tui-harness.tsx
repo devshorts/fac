@@ -127,6 +127,18 @@ export class TuiHarness {
   }
 
   /**
+   * Writes each key in its own stdin read, one microtask turn apart: later than a commit React queues as a
+   * microtask, earlier than one it queues on a Scheduler task. Then waits as press() does.
+   */
+  async pressRapidly(...keys: string[]): Promise<void> {
+    for (const key of keys) {
+      this.rendered().stdin.write(key);
+      await new Promise<void>((resolve) => queueMicrotask(resolve));
+    }
+    await settle();
+  }
+
+  /**
    * Types into the open r line input or the focused Chat input: waits until the input is on screen,
    * writes the text and waits until it echoes back, so a slow render cannot drop keys.
    */
@@ -213,6 +225,11 @@ export class TuiHarness {
   }
 }
 
-function settle(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+/**
+ * Waits SETTLE_MS, then one setImmediate turn: under CPU load the timer can fire before React's Scheduler
+ * task (a setImmediate queued earlier) has committed a mouse event's update.
+ */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+  await new Promise((resolve) => setImmediate(resolve));
 }

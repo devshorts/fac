@@ -46,9 +46,12 @@ Every persona and stage has a one-line `description` (used by help output).
 
 ## Task kinds
 
-A task is a change (the default) or an onboard task. An onboard task runs a fixed three-stage
-workflow: the onboarder reads the repo and drafts files in the task folder, you approve or reply at its
-gate, and fac copies the approved drafts into .factory/ in place, with no branch or pull request.
+A task is a change (the default) or an onboard task. An onboard task starts from a copy of the live
+.factory/ and runs a fixed workflow: the onboarder scans the repo and lists candidate setup and check
+commands, fac runs each candidate in the task worktree and records whether it passed, and the onboarder
+drafts files in the task folder from the passing checks. You review the drafts as diffs against the
+copy, approve or reply at the gate, and fac copies the approved drafts into .factory/ in place, with no
+branch or pull request.
 
 ## Permission mapping (verified against installed CLIs)
 

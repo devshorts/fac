@@ -1,19 +1,58 @@
 import { describe, expect, it } from 'vitest';
 
 import type { InboxEvent } from '../tasks/task-state.js';
+import { buildDecisionLog } from './decision-log.js';
 import { buildDecisions } from './task-decisions.js';
 
-const EVENTS: InboxEvent[] = [
-  { type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z' },
-  { type: 'pause', at: '2026-01-01T11:30:00.000Z' },
-  { type: 'message', text: 'Keep it small.', at: '2026-01-01T12:30:00.000Z' },
-  { type: 'reply', stage: 'design', text: 'Use tabs.\nNot a modal.', at: '2026-01-01T13:00:00.000Z' },
-];
+function cardLines(events: InboxEvent[], decisionsLines: string[] = []): string[] {
+  return buildDecisions(buildDecisionLog('T-001', events), decisionsLines);
+}
 
 describe('buildDecisions', () => {
   it('lists approvals and gate replies, then decisions.md entries', () => {
-    const decisions = buildDecisions(EVENTS, ['# Decisions', '- Tabs, not a modal (designer)', 'not a list line']);
+    const decisions = cardLines(
+      [
+        { type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z' },
+        { type: 'pause', at: '2026-01-01T11:30:00.000Z' },
+        { type: 'message', text: 'Keep it small.', at: '2026-01-01T12:30:00.000Z' },
+        { type: 'reply', stage: 'design', text: 'Use tabs.\nNot a modal.', at: '2026-01-01T13:00:00.000Z' },
+      ],
+      ['# Decisions', '- Tabs, not a modal (designer)', 'not a list line'],
+    );
 
-    expect(decisions).toEqual(['Approved plan (you)', 'Replied at design: Use tabs. (you)', 'Tabs, not a modal (designer)']);
+    expect(decisions).toEqual([
+      'Approved plan (unknown)',
+      'Replied at design (unknown): Use tabs.',
+      'Tabs, not a modal (designer)',
+    ]);
+  });
+
+  it('labels entries with the recorded source', () => {
+    const decisions = cardLines([
+      { type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z', source: 'skill' },
+      { type: 'reply', stage: 'design', text: 'Use tabs.', at: '2026-01-01T12:00:00.000Z', source: 'cli' },
+    ]);
+
+    expect(decisions).toEqual(['Approved plan (Claude session)', 'Replied at design (CLI): Use tabs.']);
+  });
+
+  it('renders answers on one line', () => {
+    const answers = [{ id: 'store', question: 'Which store?', choices: ['Redis'] }];
+
+    const decisions = cardLines([
+      { type: 'reply', stage: 'plan', text: 'Answers to the gate questions:', at: '2026-01-01T11:00:00.000Z', source: 'tui', answers },
+    ]);
+
+    expect(decisions).toEqual(['Answered plan (TUI): Which store? -> Redis']);
+  });
+
+  it('leaves pauses, stops and resumes out', () => {
+    const decisions = cardLines([
+      { type: 'pause', at: '2026-01-01T11:00:00.000Z', source: 'cli', reason: 'lunch' },
+      { type: 'stop', at: '2026-01-01T11:10:00.000Z' },
+      { type: 'resume', at: '2026-01-01T11:20:00.000Z' },
+    ]);
+
+    expect(decisions).toEqual([]);
   });
 });

@@ -8,6 +8,7 @@ import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
 import { buildChat, foldChat, thinkingPersona, type ChatBlock, type ChatEntry, type RunChat } from '../../views/chat-model.js';
+import { buildDecisionLog } from '../../views/decision-log.js';
 import type { PullRequestRef } from '../../views/pull-request-ref.js';
 import { findTaskLinks, type Artifact, type TaskFileLines } from '../../views/task-artifacts.js';
 import { buildDecisions } from '../../views/task-decisions.js';
@@ -188,7 +189,10 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
       runLogLinks: sources.runLogLinks,
     }),
     boardsNotice: sources.view.boardsUnpublished ? BOARDS_NOT_PUBLISHED : undefined,
-    decisions: buildDecisions(sources.events, linesOfTaskFile(sources.files, DECISIONS_FILE)),
+    decisions: buildDecisions(
+      buildDecisionLog(sources.view.task.id, sources.events),
+      linesOfTaskFile(sources.files, DECISIONS_FILE),
+    ),
     chat: foldChat(entries, thinkingPersona(sources.view)),
     stagePersona: stagePersonaText(config, sources.view.task.stage),
   };

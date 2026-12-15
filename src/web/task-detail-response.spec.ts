@@ -74,7 +74,7 @@ describe('buildTaskDetailResponse over files', () => {
 
     expect(response.briefMarkdown.split('\n')).toHaveLength(BRIEF_LINES);
     expect(response.artifacts).toEqual([{ label: 'Design canvas', url: 'https://claude.ai/artifact/K8oZ' }]);
-    expect(response.decisions).toEqual(['Approved plan (you)', 'Tabs, not a modal (designer)']);
+    expect(response.decisions).toEqual(['Approved plan (unknown)', 'Tabs, not a modal (designer)']);
     expect(response.chatTail.map((entry) => entry.kind)).toEqual(['you']);
   });
 

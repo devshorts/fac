@@ -117,11 +117,13 @@ stages:
       fi
 
   - name: ci
-    description: Watch CI checks on the pull request and fix failures, up to 3 rounds
+    description: Watch CI checks on the pull request and fix failures, up to 3 rounds, then wait for you to approve the merge
     persona: ci-shepherd
+    # This repo merges without a person; the shipped default is `gate: human`.
+    gate: auto
 
   - name: merge
-    description: Check the branch still rebases cleanly onto the base branch, then squash-merge the pull request
+    description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request
     onFail: build
     maxLoops: 1
     run: |

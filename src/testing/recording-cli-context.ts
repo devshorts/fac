@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 
 import type { CliContext, CliIo, InitOutcome } from '../cli/cli-context.js';
-import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import type { FactoryAppApi, ResumeTarget } from '../engine/engine-contracts.js';
 
-/** A CliContext over a given app that records printed lines and reads real files. */
+/** A CliContext over a given app that records printed lines, interactive launches and exit codes, and reads real files. */
 export class RecordingCliContext implements CliContext {
   readonly out: string[] = [];
   readonly err: string[] = [];
+  readonly interactive: ResumeTarget[] = [];
+  readonly exitCodes: number[] = [];
   readonly io: CliIo = {
     out: (text) => this.out.push(text),
     err: (text) => this.err.push(text),
@@ -26,8 +28,9 @@ export class RecordingCliContext implements CliContext {
     return Promise.reject(new Error('RecordingCliContext does not launch the TUI'));
   }
 
-  runInteractive(): number {
-    throw new Error('RecordingCliContext does not run interactive programs');
+  runInteractive(target: ResumeTarget): number {
+    this.interactive.push(target);
+    return 0;
   }
 
   readFile(file: string): string {
@@ -39,6 +42,6 @@ export class RecordingCliContext implements CliContext {
   }
 
   exit(code: number): void {
-    throw new Error(`RecordingCliContext: exit(${code})`);
+    this.exitCodes.push(code);
   }
 }

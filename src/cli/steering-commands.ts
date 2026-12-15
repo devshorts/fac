@@ -143,6 +143,7 @@ function openCommand(context: CliContext): CommandSpec {
       if (target === undefined) {
         throw new FactoryError(`${id} has no agent session yet.`);
       }
+      context.io.out(`Opening ${target.sessionName}`);
       context.exit(context.runInteractive(target));
     },
   };

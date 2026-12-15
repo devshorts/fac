@@ -44,6 +44,15 @@ describe('task view', () => {
     expect(h.frame()).toContain('T-002');
   });
 
+  it('shows the latest session name and id in the header', async () => {
+    const h = harness([taskView('T-001', { status: 'running', runs: [{ ...PLAN_RUN, sessionId: 'sid-1' }] })]);
+    await h.start();
+
+    await h.press(KEYS.enter);
+
+    expect(h.frame()).toContain('session fac T-001 plan (planner) (sid-1)');
+  });
+
   it('shows Overview, Chat, Brief, existing files in order, then Log', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     ['design.md', 'brief.md', 'plan.md', 'notes.md'].forEach((name) => h.writeTaskFile('T-001', name, 'x'));

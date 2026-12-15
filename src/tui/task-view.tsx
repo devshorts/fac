@@ -37,6 +37,11 @@ function TaskViewHeader({ model }: { readonly model: TaskViewModel }) {
       <Text dimColor wrap="truncate-end">
         {header.facts}
       </Text>
+      {header.session === undefined ? null : (
+        <Text dimColor wrap="truncate-end">
+          {header.session}
+        </Text>
+      )}
       {header.waiting === undefined ? null : (
         <Text bold color="yellow" wrap="truncate-end">{`Waiting on you: ${header.waiting}`}</Text>
       )}

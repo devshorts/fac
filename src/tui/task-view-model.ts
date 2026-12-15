@@ -1,9 +1,9 @@
 import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { AgentChatItem } from '../runners/runner.js';
-import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
+import type { InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 import type { ViewTab } from './task-view-state.js';
-import { gateKeyFile, sizeDetailLabel, stagePersona, statusLabel, waitingLabel } from '../views/task-labels.js';
+import { gateKeyFile, sessionLabel, sizeDetailLabel, stagePersona, statusLabel, waitingLabel } from '../views/task-labels.js';
 
 /** What the agent said during one run, parsed from its log. */
 export interface RunChat {
@@ -65,6 +65,8 @@ export interface TaskViewHeader {
   readonly title: string;
   /** `stage <stage>  size <size detail>  status <status>  persona <persona> (<runner>)` */
   readonly facts: string;
+  /** `session <name> (<id>)` of the latest agent session; undefined before one exists. */
+  readonly session: string | undefined;
   readonly waiting: string | undefined;
 }
 
@@ -261,6 +263,11 @@ export function buildDecisions(events: readonly InboxEvent[], decisionsLines: re
   return [...fromInbox, ...recorded];
 }
 
+function sessionText(task: Pick<TaskState, 'id' | 'runs'>): string | undefined {
+  const label = sessionLabel(task);
+  return label === undefined ? undefined : `session ${label}`;
+}
+
 function buildHeader(sources: TaskViewSources): TaskViewHeader {
   const { view, config } = sources;
   const { task } = view;
@@ -269,6 +276,7 @@ function buildHeader(sources: TaskViewSources): TaskViewHeader {
   return {
     title: `${task.id}  ${task.title}`,
     facts: `stage ${task.stage}  size ${sizeDetailLabel(view)}  status ${statusLabel(view)}${personaText}`,
+    session: sessionText(task),
     waiting: waitingLabel(view, gateKeyFile(config, task.stage)),
   };
 }

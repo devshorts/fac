@@ -1,7 +1,7 @@
 import { Box, Text } from 'ink';
 
 import type { TaskView } from '../engine/engine-contracts.js';
-import { gateLabel, sizeDetailLabel, statusLabel } from '../views/task-labels.js';
+import { gateLabel, sessionLabel, sizeDetailLabel, statusLabel } from '../views/task-labels.js';
 
 export interface TaskDetailProps {
   readonly view: TaskView;
@@ -42,7 +42,7 @@ export function TaskDetail({ view, waiting, resumeCommand, files, nextFile }: Ta
       {task.note === undefined ? null : <Field label="note" value={task.note} />}
       <Field label="branch" value={task.branch} />
       <Field label="worktree" value={task.worktree} />
-      <Field label="session" value={view.lastRun?.sessionId ?? '-'} />
+      <Field label="session" value={sessionLabel(task) ?? '-'} />
       <Field label="resume" value={resumeCommand ?? '-'} />
       <Field label="files" value={filesLine(files, nextFile)} />
     </Box>

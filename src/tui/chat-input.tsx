@@ -12,8 +12,8 @@ import { useTerminalInput } from './terminal-input.js';
 export interface ChatInputProps {
   /** Takes keys only when true (focus 'input' and no other mode open). */
   readonly focused: boolean;
-  /** Shown dim when empty. */
-  readonly placeholder: string;
+  /** The persona of the current stage, named in the placeholder; undefined for command stages. */
+  readonly persona: string | undefined;
   /** Called on enter with the trimmed text. Returns true when sent, so the input clears; false keeps the text. */
   readonly onSubmit: (text: string) => boolean;
   /** nav-up, nav-down, nav-back, toggle-tools resolved in scope 'input'. */
@@ -35,8 +35,14 @@ function inputSpans(request: { text: string; placeholder: string; focused: boole
 }
 
 /** The message input pinned under the Chat history: a cyan round box that never grows past three rows. */
-export function ChatInput({ focused, placeholder, onSubmit, onKeyAction, width }: ChatInputProps) {
+function placeholderText(focused: boolean, persona: string | undefined): string {
+  if (!focused) return 'down to type a message';
+  return persona === undefined ? 'type a message' : `type a message to ${persona}`;
+}
+
+export function ChatInput({ focused, persona, onSubmit, onKeyAction, width }: ChatInputProps) {
   const textWidth = innerWidth(width);
+  const placeholder = placeholderText(focused, persona);
   const [editor, setEditor] = useState(EMPTY_EDITOR);
 
   useTerminalInput(

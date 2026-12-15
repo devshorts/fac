@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+
+import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import type { MouseEvent } from './mouse-events.js';
+import { routeMouse, type MouseRouteContext } from './mouse-routing.js';
+import { TAB_STRIP_ROW } from './screen-layout.js';
+import { buildTaskViewModel } from './task-view-model.js';
+import { FOLLOW, INITIAL_VIEW } from './task-view-state.js';
+import { buildDashboardFrame, buildViewFrame } from './view-frame.js';
+
+const SIZE = { columns: 80, rows: 30 };
+const VIEWS = [taskView('T-001', { status: 'ready' }), taskView('T-002', { status: 'ready' })];
+const DASHBOARD = buildDashboardFrame(SIZE, VIEWS, VIEWS[0]);
+
+function wheel(button: 'up' | 'down', x = 3, y = 3): MouseEvent {
+  return { kind: 'wheel', button, x, y };
+}
+
+function leftPress(x: number, y: number): MouseEvent {
+  return { kind: 'press', button: 'left', x, y };
+}
+
+function dashboardContext(overrides: Partial<MouseRouteContext> = {}): MouseRouteContext {
+  return { mode: 'browse', frame: undefined, dashboard: DASHBOARD, visible: VIEWS, ...overrides };
+}
+
+describe('routeMouse', () => {
+  it.each([
+    { name: 'wheel up scrolls the help back', event: wheel('up'), expected: { kind: 'scroll-help', delta: -3 } },
+    { name: 'wheel down scrolls the help on', event: wheel('down'), expected: { kind: 'scroll-help', delta: 3 } },
+    { name: 'a press closes the help', event: leftPress(5, 5), expected: { kind: 'close-help' } },
+  ])('help: $name', ({ event, expected }) => {
+    expect(routeMouse(event, dashboardContext({ mode: 'help' }))).toEqual(expected);
+  });
+
+  it('ignores the mouse while a line prompt or the approve prompt is open', () => {
+    expect(routeMouse(leftPress(3, 3), dashboardContext({ mode: 'line' }))).toEqual({ kind: 'none' });
+    expect(routeMouse(leftPress(3, 3), dashboardContext({ mode: 'confirm' }))).toEqual({ kind: 'none' });
+  });
+
+  it('moves the dashboard selection with the wheel and selects the clicked task row', () => {
+    expect(routeMouse(wheel('down'), dashboardContext())).toEqual({ kind: 'move-selection', delta: 1 });
+    expect(routeMouse(leftPress(3, 3), dashboardContext())).toEqual({ kind: 'select-task', taskId: 'T-002' });
+    expect(routeMouse(leftPress(3, 20), dashboardContext())).toEqual({ kind: 'none' });
+  });
+
+  it('steps the task view state from the hit target', () => {
+    const model = buildTaskViewModel({
+      view: VIEWS[0]!,
+      config: tuiTestConfig(),
+      files: [],
+      events: [],
+      runChats: [],
+      runLogLinks: [],
+      taskDir: '/t',
+    });
+    const frame = buildViewFrame({
+      data: { model, files: [] },
+      detail: { resumeCommand: undefined, files: [], logTitle: 'Log', logLines: [] },
+      viewState: INITIAL_VIEW,
+      size: SIZE,
+    });
+
+    const command = routeMouse(leftPress(12, TAB_STRIP_ROW), dashboardContext({ frame }));
+
+    expect(command).toEqual({ kind: 'view', state: { ...frame.shown, tab: 'chat', scroll: FOLLOW }, openUrl: undefined });
+  });
+});

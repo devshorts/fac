@@ -243,11 +243,12 @@ function decisionLines(decisions: readonly string[], width: number): StyledLine[
   return decisions.flatMap((decision) => wrapSpans([span('+', 'green'), span(` ${decision}`, 'text')], { width, indent: 2 }));
 }
 
-export function overviewCards(model: TaskViewModel, layout: OverviewLayout): OverviewCards {
+/** `artifacts`: artifactLines at the card width, computed once by the caller, which also sizes the layout from it. */
+export function overviewCards(model: TaskViewModel, layout: OverviewLayout, artifacts: ArtifactLines): OverviewCards {
   const said = model.chat.filter((block) => block.kind !== 'thinking');
   return {
     brief: orEmpty(renderMarkdown(model.brief, layout.briefWidth), 'No brief.md yet.'),
-    artifacts: artifactLines(model.artifacts, layout.artifactsWidth),
+    artifacts,
     decisions: orEmpty(decisionLines(model.decisions, layout.fullWidth), 'None yet.'),
     liveChat: orEmpty(chatLines(said, { width: layout.fullWidth, expandTools: false, dividers: false }), 'Nothing said yet.'),
   };

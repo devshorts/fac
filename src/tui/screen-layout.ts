@@ -121,13 +121,60 @@ export function innerWidth(outer: number): number {
   return Math.max(outer - BOX_CHROME_COLUMNS, 0);
 }
 
-function splitDashboard({ columns, rows }: TerminalSize): { list: Box; detail: Box } {
-  const share = columns >= DASHBOARD_WIDE_MIN_COLUMNS ? 0.6 : 0.55;
-  const detailWidth = Math.round(columns * share);
-  const listWidth = columns - detailWidth;
+/** Minimum widths and the default divider position of a left/right split; widths are outer columns. */
+export interface VerticalSplitSpec {
+  readonly minLeft: number;
+  readonly minRight: number;
+  /** Left outer columns when no ratio is set. */
+  readonly defaultLeft: (columns: number) => number;
+}
+
+/** left + right === columns. */
+export interface SplitWidths {
+  readonly left: number;
+  readonly right: number;
+}
+
+/** Left share of the columns, 0 < ratio < 1; undefined means the spec's default. */
+export type SplitRatio = number | undefined;
+
+/** Columns one < or > press moves a divider. */
+export const SPLIT_STEP_COLUMNS = 4;
+
+function clampLeft(columns: number, left: number, spec: VerticalSplitSpec): number {
+  return clamp(left, spec.minLeft, Math.max(columns - spec.minRight, spec.minLeft));
+}
+
+/** Clamped widths for a ratio: the left side wins when the columns cannot hold both minimums. */
+export function splitWidths(columns: number, ratio: SplitRatio, spec: VerticalSplitSpec): SplitWidths {
+  const requested = ratio === undefined ? spec.defaultLeft(columns) : Math.round(columns * ratio);
+  const left = clampLeft(columns, requested, spec);
+  return { left, right: columns - left };
+}
+
+/** The ratio that puts the divider at `left`, clamped as splitWidths clamps. */
+export function ratioForLeft(columns: number, left: number, spec: VerticalSplitSpec): number {
+  return clampLeft(columns, left, spec) / columns;
+}
+
+/** The ratio after moving the divider `deltaColumns` from where `ratio` puts it. */
+export function nudgeSplit(request: { columns: number; ratio: SplitRatio; deltaColumns: number }, spec: VerticalSplitSpec): number {
+  const { columns, ratio, deltaColumns } = request;
+  return ratioForLeft(columns, splitWidths(columns, ratio, spec).left + deltaColumns, spec);
+}
+
+/** List left, detail right; the detail gets 55% of the columns, 60% from DASHBOARD_WIDE_MIN_COLUMNS. */
+export const DASHBOARD_SPLIT: VerticalSplitSpec = {
+  minLeft: 30,
+  minRight: 40,
+  defaultLeft: (columns) => columns - Math.round(columns * (columns >= DASHBOARD_WIDE_MIN_COLUMNS ? 0.6 : 0.55)),
+};
+
+function splitDashboard({ columns, rows }: TerminalSize, ratio: SplitRatio): { list: Box; detail: Box } {
+  const { left, right } = splitWidths(columns, ratio, DASHBOARD_SPLIT);
   return {
-    list: { x: 0, y: 0, width: listWidth, height: rows },
-    detail: { x: listWidth, y: 0, width: detailWidth, height: rows },
+    list: { x: 0, y: 0, width: left, height: rows },
+    detail: { x: left, y: 0, width: right, height: rows },
   };
 }
 
@@ -140,10 +187,11 @@ function stackDashboard({ columns, rows }: TerminalSize): { list: Box; detail: B
   };
 }
 
-export function dashboardLayout(size: TerminalSize): DashboardLayout {
+/** `ratio` places the divider when split; stacked layouts ignore it. */
+export function dashboardLayout(size: TerminalSize, ratio?: SplitRatio): DashboardLayout {
   const body = { columns: size.columns, rows: Math.max(size.rows - STATUS_ROWS, 0) };
   const split = size.columns >= DASHBOARD_SPLIT_MIN_COLUMNS;
-  const { list, detail } = split ? splitDashboard(body) : stackDashboard(body);
+  const { list, detail } = split ? splitDashboard(body, ratio) : stackDashboard(body);
   return {
     arrangement: split ? 'split' : 'stacked',
     list,
@@ -153,6 +201,12 @@ export function dashboardLayout(size: TerminalSize): DashboardLayout {
     detailWidth: innerWidth(detail.width),
     detailRows: Math.max(detail.height - BOX_CHROME_ROWS, 0),
   };
+}
+
+/** The two border columns where the list's right edge meets the detail's left edge; undefined when stacked. */
+export function dashboardDivider(layout: DashboardLayout): Box | undefined {
+  if (layout.arrangement !== 'split') return undefined;
+  return { x: layout.list.x + layout.list.width - 1, y: layout.list.y, width: 2, height: layout.list.height };
 }
 
 interface OverviewInput {

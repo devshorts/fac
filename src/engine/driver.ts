@@ -7,6 +7,7 @@ import type { ProcessLauncher, ShellRunner } from '../process/process-launcher.j
 import type { AgentRunner } from '../runners/runner.js';
 import { type InboxEvent, RESTING_STATUSES, type TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
+import { BaseRefresher } from './driver-base-refresher.js';
 import { HeldLock } from './driver-held-lock.js';
 import { InboxReader } from './driver-inbox-reader.js';
 import { PersonaRuns } from './driver-persona-runs.js';
@@ -44,6 +45,7 @@ export class TaskDriver {
   private readonly personaRuns: PersonaRuns;
   private readonly stages: StageExecutor;
   private readonly inbox: InboxReader;
+  private readonly baseRefresher: BaseRefresher;
 
   /** A driver that runs the task under its workflow (see configForTask). */
   static forTask(deps: DriverDeps, task: Pick<TaskState, 'kind'>): TaskDriver {
@@ -52,6 +54,7 @@ export class TaskDriver {
 
   constructor(private readonly deps: DriverDeps) {
     this.inbox = new InboxReader(deps.store);
+    this.baseRefresher = new BaseRefresher(deps);
     this.personaRuns = new PersonaRuns(deps);
     this.stages = new StageExecutor({ ...deps, personaRuns: this.personaRuns });
   }
@@ -102,10 +105,11 @@ export class TaskDriver {
   private async runUntilRest(taskId: string): Promise<TaskState> {
     const record = this.openRecord(taskId);
     const deferred: InboxEvent[] = [];
+    let revision: string | undefined;
     for (;;) {
-      const revision = await this.drainInbox(record, deferred);
+      revision = joinTexts([revision, await this.drainInbox(record, deferred)]);
       if (this.halted || RESTING_STATUSES.has(record.state.status)) return record.state;
-      await this.advance(record, { revision, deferred });
+      revision = await this.advance(record, { revision, deferred });
     }
   }
 
@@ -118,9 +122,11 @@ export class TaskDriver {
     return record;
   }
 
-  private async advance(record: TaskRecord, input: { revision?: string; deferred: InboxEvent[] }): Promise<void> {
+  /** Resolves to the revision still to deliver when only setup ran, else undefined. */
+  private async advance(record: TaskRecord, input: { revision?: string; deferred: InboxEvent[] }): Promise<string | undefined> {
     const setup = this.deps.config.workflow.setup;
     record.update((task) => ({ ...task, status: 'running' }));
+    this.refreshBase(record);
 
     if (!record.state.setupDone && setup !== undefined) {
       await this.runStep(record, {
@@ -128,18 +134,26 @@ export class TaskDriver {
         execute: (channel) => this.stages.setup(setup, { record, channel }),
         onPass: () => record.update((task) => ({ ...task, setupDone: true, status: 'ready' })),
       });
-      return;
+      // pendingFeedback holds the revision plus any message sent during setup.
+      return input.revision === undefined ? undefined : record.state.pendingFeedback;
     }
 
     const stage = findStage(this.deps.config.workflow, record.state.stage);
     if (stage === undefined) {
       this.applyResult(record, { kind: 'error', reason: `Stage "${record.state.stage}" is not in the workflow` });
-      return;
+      return undefined;
     }
     await this.runStep(record, {
       deferred: input.deferred,
       execute: (channel) => this.stages.execute(stage, { record, channel, revision: input.revision }),
     });
+    return undefined;
+  }
+
+  /** A moved branch may have new dependencies, so setup runs again. */
+  private refreshBase(record: TaskRecord): void {
+    const baseRef = this.baseRefresher.refresh(record.state);
+    if (baseRef !== undefined) record.update((task) => ({ ...task, baseRef, setupDone: false }));
   }
 
   private async runStep(
@@ -193,7 +207,7 @@ export class TaskDriver {
   private holdForNextRun(record: TaskRecord, input: { texts: readonly string[]; note: string }): void {
     record.update((task) => ({
       ...task,
-      pendingFeedback: [task.pendingFeedback, ...input.texts].filter((text) => text !== undefined).join('\n\n'),
+      pendingFeedback: joinTexts([task.pendingFeedback, ...input.texts]),
       note: withNote(task.note, input.note),
     }));
   }
@@ -224,7 +238,7 @@ export class TaskDriver {
       if (next === undefined) break;
 
       const effect = this.applyEvent(record, next.event, next.cursor);
-      if (effect.kind === 'revise') revision = revision === undefined ? effect.text : `${revision}\n\n${effect.text}`;
+      if (effect.kind === 'revise') revision = joinTexts([revision, effect.text]);
       if (effect.kind === 'chat') await this.chat(record, { text: effect.text, deferred });
     }
     return revision;
@@ -265,6 +279,12 @@ export class TaskDriver {
 export function heldMessagesNote(input: { stage: string; deliveryFailure?: string }): string {
   const held = `Messages sent during "${input.stage}" are held for the next agent run`;
   return input.deliveryFailure === undefined ? held : `${held}; delivery failed: ${input.deliveryFailure}`;
+}
+
+/** The present texts as paragraphs; undefined when there are none. */
+function joinTexts(texts: readonly (string | undefined)[]): string | undefined {
+  const present = texts.filter((text) => text !== undefined);
+  return present.length === 0 ? undefined : present.join('\n\n');
 }
 
 function withNote(note: string | undefined, line: string): string {

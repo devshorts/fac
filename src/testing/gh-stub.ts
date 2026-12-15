@@ -1,8 +1,8 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 import type { PullRequestState } from '../github/pull-request-service.js';
+import { RECORD_CALL, RecordingProgramStub } from './recording-program-stub.js';
 
 export interface GhStubOptions {
   /** When set, `pr view` prints "<prNumber> <prState>" and exits 0; otherwise it exits 1 ("no PR"). */
@@ -24,7 +24,7 @@ function stubScript(options: GhStubOptions): string {
   const prClose = options.failPrClose === true ? 'echo "could not close" >&2; exit 1' : 'exit 0';
   return `#!/bin/sh
 dir="$(dirname "$0")"
-printf '%s\\n' "$*" >> "$dir/calls.log"
+${RECORD_CALL}
 previous=''
 for arg in "$@"; do
   if [ "$previous" = "--body-file" ]; then
@@ -47,38 +47,21 @@ exit 0
  * An executable `gh` on a temp PATH dir that records each call's argv, keeps a copy of each --body-file, and
  * answers `pr view`/`pr close` per GhStubOptions.
  */
-export class GhStub {
-  private constructor(readonly binDir: string) {}
-
+export class GhStub extends RecordingProgramStub {
   static create(options: GhStubOptions = {}): GhStub {
-    const binDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-gh-')));
-    const stub = new GhStub(binDir);
+    const stub = new GhStub('gh');
     stub.update(options);
     return stub;
   }
 
   /** Rewrites the script so later calls answer per `options`; the call log is kept. */
   update(options: GhStubOptions): void {
-    fs.writeFileSync(path.join(this.binDir, 'gh'), stubScript(options), { mode: 0o755 });
-  }
-
-  /** PATH with the stub's dir first, for spawning with the stub in place of gh. */
-  path(): string {
-    return `${this.binDir}${path.delimiter}${process.env['PATH'] ?? ''}`;
+    this.writeScript(stubScript(options));
   }
 
   /** Makes every later `pr merge` exit 1. */
   failMerges(): void {
     fs.writeFileSync(path.join(this.binDir, MERGE_FAILS_FILE), '');
-  }
-
-  /** One entry per invocation: the args joined by a single space, e.g. "pr merge factory/T-001-a --squash". */
-  calls(): string[] {
-    const log = path.join(this.binDir, 'calls.log');
-    if (!fs.existsSync(log)) {
-      return [];
-    }
-    return fs.readFileSync(log, 'utf8').split('\n').filter((line) => line.length > 0);
   }
 
   /** The content of each --body-file passed to gh, in call order. */
@@ -89,9 +72,5 @@ export class GhStub {
     }
     const count = fs.readdirSync(dir).length;
     return Array.from({ length: count }, (_, index) => fs.readFileSync(path.join(dir, `${index}.md`), 'utf8'));
-  }
-
-  remove(): void {
-    fs.rmSync(this.binDir, { recursive: true, force: true });
   }
 }

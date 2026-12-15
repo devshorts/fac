@@ -1,11 +1,14 @@
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { SshStub } from '../testing/ssh-stub.js';
 import { TempRepo } from '../testing/temp-repo.js';
-import { CliGitService, GitError, parseNumStat } from './cli-git-service.js';
+import { CliGitService, parseNumStat } from './cli-git-service.js';
+import { GitError } from './git-error.js';
 
 describe('CliGitService', () => {
   const git = new CliGitService();
@@ -18,6 +21,13 @@ describe('CliGitService', () => {
   afterEach(() => {
     repo.remove();
   });
+
+  /** Commits one file on the checked-out branch and returns the new HEAD sha. */
+  function commitFile(name: string, content: string): string {
+    repo.writeFile(name, content);
+    repo.commitAll(`write ${name}`);
+    return repo.git('rev-parse', 'HEAD');
+  }
 
   it('resolves a ref to its commit sha', () => {
     expect(git.revParse(repo.root, 'main')).toBe(repo.git('rev-parse', 'HEAD'));
@@ -137,7 +147,7 @@ describe('CliGitService', () => {
     const readIndex = () => fs.readFileSync(path.join(repo.root, '.git', 'index'));
     const indexBefore = readIndex();
 
-    const changes = await git.worktreeChanges(repo.root, 'main');
+    const changes = await git.worktreeChanges(repo.root, ['main']);
 
     expect(changes.committed).toEqual([
       { path: 'README.md', insertions: 2, deletions: 0 },
@@ -155,7 +165,7 @@ describe('CliGitService', () => {
   it('lets the event loop turn while it reads worktree changes', async () => {
     let settled = false;
 
-    const reading = git.worktreeChanges(repo.root, 'main').finally(() => (settled = true));
+    const reading = git.worktreeChanges(repo.root, ['main']).finally(() => (settled = true));
     await setImmediate();
 
     expect(settled).toBe(false);
@@ -163,8 +173,8 @@ describe('CliGitService', () => {
   });
 
   it('rejects with GitError when worktree changes cannot be read', async () => {
-    await expect(git.worktreeChanges(repo.root, 'missing')).rejects.toThrow(GitError);
-    await expect(git.worktreeChanges(path.join(repo.root, 'gone'), 'main')).rejects.toThrow(GitError);
+    await expect(git.worktreeChanges(repo.root, ['missing'])).rejects.toThrow(GitError);
+    await expect(git.worktreeChanges(path.join(repo.root, 'gone'), ['main'])).rejects.toThrow(GitError);
   });
 
   it('counts committed changes from the merge base, so later base commits do not show', async () => {
@@ -178,14 +188,168 @@ describe('CliGitService', () => {
     repo.git('commit', '-q', '-m', 'base moved on');
     repo.git('checkout', '-q', 'task');
 
-    expect(await git.worktreeChanges(repo.root, 'main')).toEqual({
+    expect(await git.worktreeChanges(repo.root, ['main'])).toEqual({
       committed: [{ path: 'task.txt', insertions: 1, deletions: 0 }],
       uncommitted: [],
     });
   });
 
   it('reports no changes for a checkout equal to its base', async () => {
-    expect(await git.worktreeChanges(repo.root, 'main')).toEqual({ committed: [], uncommitted: [] });
+    expect(await git.worktreeChanges(repo.root, ['main'])).toEqual({ committed: [], uncommitted: [] });
+  });
+
+  it('counts committed changes from the base closest to HEAD', async () => {
+    repo.git('checkout', '-q', '-b', 'task');
+    const movedTo = commitFile('base.txt', 'base\n');
+    commitFile('task.txt', 'task\n');
+
+    const expected = [{ path: 'task.txt', insertions: 1, deletions: 0 }];
+    expect((await git.worktreeChanges(repo.root, ['main', movedTo])).committed).toEqual(expected);
+    expect((await git.worktreeChanges(repo.root, [movedTo, 'main'])).committed).toEqual(expected);
+  });
+
+  it('names the checked-out branch, and nothing on a detached HEAD', () => {
+    expect(git.currentBranch(repo.root)).toBe('main');
+
+    repo.git('checkout', '-q', '--detach');
+
+    expect(git.currentBranch(repo.root)).toBeUndefined();
+  });
+
+  it('tells whether a commit is an ancestor of another', () => {
+    const first = repo.git('rev-parse', 'HEAD');
+    const second = commitFile('next.txt', 'next\n');
+
+    expect(git.isAncestor(repo.root, { ancestor: first, descendant: second })).toBe(true);
+    expect(git.isAncestor(repo.root, { ancestor: second, descendant: second })).toBe(true);
+    expect(git.isAncestor(repo.root, { ancestor: second, descendant: first })).toBe(false);
+  });
+
+  describe('fastForward', () => {
+    it('moves the checked-out branch and its files forward', () => {
+      repo.git('branch', 'task');
+      const newer = commitFile('next.txt', 'next\n');
+      repo.git('checkout', '-q', 'task');
+
+      git.fastForward(repo.root, newer);
+
+      expect(repo.git('rev-parse', 'task')).toBe(newer);
+      expect(git.currentBranch(repo.root)).toBe('task');
+      expect(fs.existsSync(path.join(repo.root, 'next.txt'))).toBe(true);
+    });
+
+    it('throws GitError on diverged history and leaves the branch in place', () => {
+      repo.git('branch', 'task');
+      const onMain = commitFile('main.txt', 'main\n');
+      repo.git('checkout', '-q', 'task');
+      const onTask = commitFile('task.txt', 'task\n');
+
+      expect(() => git.fastForward(repo.root, onMain)).toThrow(GitError);
+
+      expect(repo.git('rev-parse', 'task')).toBe(onTask);
+    });
+  });
+
+  describe('fetchBranch', () => {
+    let worktreePath: string;
+
+    beforeEach(() => {
+      repo.addBareOrigin();
+      worktreePath = path.join(repo.root, 'wt');
+      git.addWorktree({ repoRoot: repo.root, worktreePath, branch: 'task', baseRef: 'main' });
+    });
+
+    function advanceOrigin(): string {
+      repo.advanceOriginMain({ files: { 'next.txt': 'next\n' }, message: 'next' });
+      return repo.originGit('rev-parse', 'main');
+    }
+
+    function fetchMain(options: { timeoutMs?: number; service?: CliGitService } = {}): string {
+      const { timeoutMs = 10_000, service = git } = options;
+      return service.fetchBranch({ cwd: worktreePath, remote: 'origin', branch: 'main', timeoutMs });
+    }
+
+    it('returns the newest remote commit and leaves the tracking ref alone', () => {
+      const trackedBefore = repo.git('rev-parse', 'origin/main');
+      const newest = advanceOrigin();
+
+      expect(fetchMain()).toBe(newest);
+
+      expect(repo.git('rev-parse', 'origin/main')).toBe(trackedBefore);
+    });
+
+    it('succeeds while another process holds the lock on the tracking ref', () => {
+      const newest = advanceOrigin();
+      fs.writeFileSync(path.join(repo.root, '.git', 'refs', 'remotes', 'origin', 'main.lock'), '');
+
+      expect(fetchMain()).toBe(newest);
+    });
+
+    it('throws GitError when the remote does not exist', () => {
+      repo.git('remote', 'remove', 'origin');
+
+      expect(() => fetchMain()).toThrow(GitError);
+    });
+
+    it('throws GitError when the remote does not answer in time', async () => {
+      const silent = net.createServer();
+      await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+      const { port } = silent.address() as net.AddressInfo;
+      repo.git('remote', 'set-url', 'origin', `git://127.0.0.1:${port}/x`);
+
+      try {
+        expect(() => fetchMain({ timeoutMs: 300 })).toThrow(GitError);
+      } finally {
+        await new Promise((resolve) => silent.close(resolve));
+      }
+    });
+
+    describe('over ssh', () => {
+      /** A command that fails, for the sources that must lose to the one under test. */
+      const UNUSED = 'false';
+      let ssh: SshStub;
+
+      beforeEach(() => {
+        ssh = SshStub.create();
+        repo.git('remote', 'set-url', 'origin', `ssh://host.invalid${repo.originDir}`);
+      });
+
+      afterEach(() => {
+        ssh.remove();
+      });
+
+      /** Fetches origin's newest commit with only `env` naming an ssh command, and returns the args ssh got. */
+      function fetchOverSsh(env: NodeJS.ProcessEnv = {}): string[] {
+        const unset = { GIT_SSH_COMMAND: undefined, GIT_SSH: undefined, GIT_CONFIG_GLOBAL: '/dev/null' };
+        const service = new CliGitService({ ...process.env, ...unset, ...env });
+        const newest = advanceOrigin();
+
+        expect(fetchMain({ service })).toBe(newest);
+
+        return ssh.calls();
+      }
+
+      it('turns off prompts in plain ssh', () => {
+        expect(fetchOverSsh({ PATH: ssh.path() })).toEqual([expect.stringMatching(/^-o BatchMode=yes /)]);
+      });
+
+      it('turns off prompts in the GIT_SSH program', () => {
+        expect(fetchOverSsh({ GIT_SSH: ssh.program })).toEqual([expect.stringMatching(/^-o BatchMode=yes /)]);
+      });
+
+      it('keeps the arguments of core.sshCommand, which wins over GIT_SSH', () => {
+        repo.git('config', 'core.sshCommand', `${ssh.program} -i configured-key`);
+
+        expect(fetchOverSsh({ GIT_SSH: UNUSED })).toEqual([expect.stringMatching(/^-i configured-key -o BatchMode=yes /)]);
+      });
+
+      it('keeps the arguments of GIT_SSH_COMMAND, which wins over core.sshCommand', () => {
+        repo.git('config', 'core.sshCommand', UNUSED);
+        const env = { GIT_SSH_COMMAND: `${ssh.program} -i env-key` };
+
+        expect(fetchOverSsh(env)).toEqual([expect.stringMatching(/^-i env-key -o BatchMode=yes /)]);
+      });
+    });
   });
 
   it('tells whether a local branch exists', () => {

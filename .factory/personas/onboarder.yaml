@@ -87,7 +87,8 @@ prompt: |
     The factory.yaml values fac applies on approve, as JSON:
     {
       "baseBranch": string,                      // the repo's default branch
-      "setup": string | null,                    // install command run in each new worktree; null for none
+      "setup": string | null,                    // install command run in each new worktree and again
+                                                 // when its base moves; null for none
       "check": string,                           // check command for vars.check: passing trial
                                                  // commands joined with &&; "" when none passed
       "deploy": { "kind": "command", "run": string } | { "kind": "remove-stage" },

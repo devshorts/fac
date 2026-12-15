@@ -124,10 +124,11 @@ export const TaskStateSchema = z.strictObject({
   branch: z.string(),
   /** Relative to the main repo root, e.g. .factory/worktrees/T-001 */
   worktree: z.string(),
-  /** Commit sha the branch was cut from. */
+  /** Commit sha the branch was cut from, or last moved to while it had no commits. */
   baseRef: z.string(),
   stage: z.string(),
   status: TaskStatusSchema,
+  /** false again after the branch moves to a newer base, so setup runs once more. */
   setupDone: z.boolean().default(false),
   /** stage name -> times it failed back to its onFail stage */
   loops: z.record(z.string(), z.number().int()).default({}),

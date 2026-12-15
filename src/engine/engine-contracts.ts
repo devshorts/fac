@@ -300,9 +300,9 @@ export interface FactoryAppApi {
   /** Spawns `fac drive <id>` detached unless a live driver holds the lock. */
   ensureDriver(taskId: string): void;
   /**
-   * The task worktree's changes: committed since the merge base with the base branch (task.baseRef for onboard
-   * tasks), and uncommitted, untracked files included. undefined when the worktree is gone.
-   * Rejects with GitError.
+   * The task worktree's changes: committed since the closest commit shared with the base branch or task.baseRef
+   * (task.baseRef alone for onboard tasks), and uncommitted, untracked files included. undefined when the worktree is
+   * gone. Rejects with GitError.
    */
   worktreeChanges(taskId: string): Promise<WorktreeChanges | undefined>;
   /** Interactive resume for the latest run with a session id. Undefined when none. */

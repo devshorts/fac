@@ -16,7 +16,7 @@ import { FileTaskStore } from '../tasks/file-task-store.js';
 import type { InboxEvent, TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import { RecordingDriverStarter } from './recording-driver-starter.js';
-import type { TempRepo } from './temp-repo.js';
+import type { CommitInput, TempRepo } from './temp-repo.js';
 
 export interface RepoDriverHarnessDeps {
   repo: TempRepo;
@@ -105,8 +105,20 @@ export class RepoDriverHarness {
     return this.env.now().toISOString();
   }
 
+  worktreePath(task: TaskState): string {
+    return this.repo.paths.absolute(task.worktree);
+  }
+
   worktreeExists(task: TaskState): boolean {
-    return fs.existsSync(this.repo.paths.absolute(task.worktree));
+    return fs.existsSync(this.worktreePath(task));
+  }
+
+  worktreeGit(task: TaskState, ...args: string[]): string {
+    return this.repo.gitIn(this.worktreePath(task), ...args);
+  }
+
+  commitInWorktree(task: TaskState, input: CommitInput): void {
+    this.repo.commitIn(this.worktreePath(task), input);
   }
 
   dispose(): void {

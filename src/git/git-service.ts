@@ -37,6 +37,19 @@ export interface RemoteBranchRequest {
   branch: string;
 }
 
+export interface FetchBranchRequest {
+  /** Checkout whose FETCH_HEAD receives the result. */
+  cwd: string;
+  remote: string;
+  /** Short branch name on the remote, e.g. main. */
+  branch: string;
+  /** Milliseconds; git is killed after this and the call throws GitError. */
+  timeoutMs: number;
+}
+
+/** Refs to compare a checkout with; at least one. */
+export type DiffBases = readonly [string, ...string[]];
+
 /**
  * Thin wrapper over the git CLI. Implemented by CliGitService. Throws GitError on non-zero exit; async methods
  * reject with it.
@@ -50,16 +63,24 @@ export interface GitService {
   /** Throws GitError when the branch does not exist, is checked out, or is unmerged and force is false. */
   deleteBranch(request: DeleteBranchRequest): void;
   isClean(cwd: string): boolean;
+  /** Short name of the checked-out branch; undefined on a detached HEAD. */
+  currentBranch(cwd: string): string | undefined;
+  /** Fetches one branch, never prompts, updates no ref but FETCH_HEAD. Returns the fetched commit sha. */
+  fetchBranch(request: FetchBranchRequest): string;
+  /** True when `ancestor` is reachable from `descendant` (equal commits included). */
+  isAncestor(cwd: string, range: { ancestor: string; descendant: string }): boolean;
+  /** Moves the checked-out branch forward to `commit`. Throws GitError when that is not a fast-forward. */
+  fastForward(cwd: string, commit: string): void;
   /**
    * `git diff --no-index --no-ext-diff -- <left> <right>` output, '' when the files are identical. Throws GitError
    * when git cannot diff them, e.g. a missing right side.
    */
   diffNoIndex(request: DiffNoIndexRequest): string;
   /**
-   * Committed and uncommitted changes of the checkout at cwd against `base` (a ref). Leaves the real index alone and
-   * never blocks the event loop on git.
+   * Committed and uncommitted changes of the checkout at cwd against `bases`. Leaves the real index alone and never
+   * blocks the event loop on git.
    */
-  worktreeChanges(cwd: string, base: string): Promise<WorktreeChanges>;
+  worktreeChanges(cwd: string, bases: DiffBases): Promise<WorktreeChanges>;
   /** Whether refs/heads/<branch> exists locally. */
   branchExists(repoRoot: string, branch: string): boolean;
   /** Drops worktree records whose directory no longer exists (`git worktree prune`). */
@@ -80,7 +101,7 @@ export interface FileChange {
 
 /** A task branch's changes, split by whether they are committed yet. */
 export interface WorktreeChanges {
-  /** Files changed between the merge base of `base` and HEAD, and HEAD. */
+  /** Files changed since the commit closest to HEAD that HEAD shares with any of the bases. */
   readonly committed: readonly FileChange[];
   /** Files changed between HEAD and the working tree, untracked files included (ignored files excluded). */
   readonly uncommitted: readonly FileChange[];

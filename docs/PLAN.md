@@ -40,7 +40,8 @@ stage did not report `<SIGNAL>: NO`; a stage that never ran or was skipped count
 
 `vars.deploy` default: a command that prints "Set vars.deploy in .factory/factory.yaml" to stderr and exits 1.
 `vars.check` default: empty. When set, it must be plain commands joined by `&&`; config load rejects pipes, redirects, `;`, `$`, and other shell syntax.
-`setup` default: unset (comment shows `pnpm install`).
+`setup` default: unset (comment shows `pnpm install`). It runs again when the driver moves a task to a newer base, so
+it must be safe to repeat.
 Extra persona shipped but unused by default: copy-pass (agy, reviews user-facing copy, captureTo copy-review.md).
 Every persona and stage has a one-line `description` (used by help output).
 
@@ -99,10 +100,16 @@ runUntilRest:
       execute effects (revise -> rerun current persona stage resuming its last session with the text;
       chat -> resume last session with the text, record run, no state change)
     if status in RESTING_STATUSES or paused: return
-    if !setupDone and workflow.setup: run setup command (RunRecord kind setup); fail -> failed
     status = running; save
+    if the branch is untouched and origin/<baseBranch> is ahead: fast-forward it; baseRef = new sha, setupDone = false
+    if !setupDone and workflow.setup: run setup command (RunRecord kind setup); fail -> failed; pass -> loop again,
+      keeping a revision for the stage
     result = execute stage; task = applyStageResult(...); save
 ```
+- Base refresh: a branch is untouched when it is checked out in the task worktree, HEAD equals baseRef and the worktree
+  is clean. Only then does the driver fetch, with a 30 s limit and no prompts. The branch only moves forward: when
+  origin lacks baseRef, or the fetch or the move fails, the task continues on its current base. Moves and failures go
+  to driver.log. Onboard tasks keep the commit they were cut from.
 - Skipped stage: before running anything, a stage whose `sizes` exclude the task's size, that a conflict fix skips, or
   whose `skipUnless` fails, appends a RunRecord of kind skipped (with skipReason, no log file) and advances to the next
   stage without its gate. note and pendingFeedback carry over to the next stage that runs. A conflict fix
@@ -130,8 +137,8 @@ runUntilRest:
 - `FactoryApp.open(cwd, deps)` resolves main repo root via GitService.mainRepoRoot, loads config. Throws FactoryError
   "No .factory here; run `fac init`" when missing.
 - newTask: id = allocateId; branch = `${branchPrefix}${id}-${slug(title)}` (slug: lowercase, [a-z0-9-], max 40);
-  baseRef = revParse(repoRoot, workflow.baseBranch); addWorktree; write brief.md (`# title\n\nbrief`); init state
-  ranked at the bottom of the queue, then apply the start policy.
+  baseRef = revParse(repoRoot, workflow.baseBranch), which the driver may move forward later; addWorktree; write
+  brief.md (`# title\n\nbrief`); init state ranked at the bottom of the queue, then apply the start policy.
 - Queue: a task is queued while it is ready and has no runs. Queued tasks carry a fractional-index rank, dependency
   ids and an optional hold (who held it and why). The start policy starts the highest queued tasks that are not held
   and whose dependencies are done while fewer than `maxParallel` tasks have a live driver. fac applies it after

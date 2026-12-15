@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { isCommandStage, type Stage } from '../config/schema.js';
+import type { RunRequest } from '../runners/runner.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import { DriverHarness } from './driver-harness.js';
 import type { ScriptedRun } from './fake-runner.js';
@@ -62,10 +63,12 @@ export class ConflictFixScenario {
     this.harness.runner.enqueue(...runs);
   }
 
-  /** Scripts a task that passes its reviews and then conflicts at pr with `other task`, followed by `afterConflict`. */
+  /**
+   * Scripts a task that passes its reviews and then conflicts at pr with `other task`, followed by `afterConflict`.
+   * The other task merges during the build, because the driver moves an untouched branch to origin's main before it.
+   */
   scriptPrConflict(...afterConflict: ScriptedRun[]): void {
-    this.advanceMain('other task');
-    this.script(this.build(), ...this.passing('structure', 'review'), ...afterConflict);
+    this.script(this.whileMainAdvances(this.build(), 'other task'), ...this.passing('structure', 'review'), ...afterConflict);
   }
 
   /** A builder run that commits the task's change to the shared files. */
@@ -94,7 +97,7 @@ export class ConflictFixScenario {
   /** A passing ci run during which another task merges a conflicting change. */
   ciWhileMainAdvances(content: string): ScriptedRun {
     const turns = this.passing('ci').flatMap((run) => run.turns);
-    return { turns: turns.map((turn) => ({ ...turn, during: () => this.advanceMain(content) })) };
+    return this.whileMainAdvances({ turns }, content);
   }
 
   drive(): Promise<TaskState> {
@@ -116,6 +119,17 @@ export class ConflictFixScenario {
   dispose(): void {
     this.harness.dispose();
     this.gh.remove();
+  }
+
+  private whileMainAdvances(run: ScriptedRun, content: string): ScriptedRun {
+    const turns = run.turns.map((turn) => ({
+      ...turn,
+      during: async (request: RunRequest) => {
+        await turn.during?.(request);
+        this.advanceMain(content);
+      },
+    }));
+    return { ...run, turns };
   }
 
   private commitTaskChange(cwd: string): void {

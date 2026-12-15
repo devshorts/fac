@@ -67,6 +67,21 @@ describe('FactoryApp onboarding', () => {
     expect(h.starter.started).toEqual([task.id]);
   });
 
+  it('keeps an onboard task on the commit it was cut from', async () => {
+    const h = harness();
+    h.repo.addBareOrigin();
+    const { task } = h.app.startOnboarding({ hold: { source: 'cli' } });
+    h.repo.advanceOriginMain({ files: { 'other.txt': 'other task\n' }, message: 'other task' });
+    h.runner.enqueue(...OnboardingFixture.onboarderRuns());
+
+    const gated = await h.drive(task.id);
+
+    const cutFrom = h.repo.git('rev-parse', 'HEAD');
+    expect(gated).toMatchObject({ status: 'awaiting_gate', baseRef: cutFrom });
+    expect(h.worktreeGit(task, 'rev-parse', 'HEAD')).toBe(cutFrom);
+    expect(h.taskFile(task.id, 'driver.log')).toBeUndefined();
+  });
+
   it('snapshots the live .factory, uncommitted edits included, into current/', () => {
     const h = harness();
     writeFactoryFile(h, 'context/extra.md', '- not committed yet\n');

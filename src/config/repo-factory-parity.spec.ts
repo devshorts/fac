@@ -103,3 +103,11 @@ describe('shipped reviewer prompt', () => {
     expect(reviewer?.writes).toContain('pr-description.md');
   });
 });
+
+describe('shipped sizing prompts', () => {
+  it.each(['intake', 'planner'])('match the .factory copy of %s.yaml', (name) => {
+    const file = `personas/${name}.yaml`;
+
+    expect(read(repoFactoryDir, file)).toBe(read(defaultsDir, file));
+  });
+});

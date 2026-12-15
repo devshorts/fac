@@ -34,6 +34,19 @@ const DESIGNER_PROMPT_PHRASES = [
   '(board: <name>)',
 ] as const;
 
+const PLANNER_SPLIT_PHRASES = [
+  'Before you finish the plan, estimate',
+  '## Estimate',
+  '## Proposed split',
+  'NEEDS_HUMAN: YES',
+  'Propose a split for every large task',
+  'why the task cannot be divided',
+  'fits both limits',
+  'leaves main working when merged alone',
+  'its title, its acceptance criteria, the files it changes, and the tasks it waits for',
+  'Tasks that can run at the same time should not change the same files',
+] as const;
+
 const STRUCTURE_PROMPT_PHRASES = [
   'Read CLAUDE.md, AGENTS.md and every file in .factory/context first',
   "Do not report code that already follows the repo's conventions",
@@ -571,7 +584,7 @@ stages:
     expect(prompt).not.toContain('$FAC_BASE_REF');
   });
 
-  it('ships size, findings and plan-length instructions', () => {
+  it('ships size, findings and no-plan instructions', () => {
     initFactory(fixture.paths, { force: false });
 
     const { personas } = loadFactoryConfig(fixture.paths);
@@ -581,11 +594,36 @@ stages:
     expect(intakePrompt).not.toContain('or UI work');
     expect(intakePrompt).toContain('when unsure between two sizes, pick the smaller');
     expect(personas.get('plan-critic')?.prompt).toContain('FINDINGS: YES');
-    expect(personas.get('planner')?.prompt).toContain('1000 lines');
-    expect(personas.get('planner')?.prompt).toContain('NEEDS_HUMAN: YES');
     for (const name of ['builder', 'reviewer']) {
       expect(personas.get(name)?.prompt.replace(/\s+/g, ' '), name).toContain('When plan.md does not exist');
     }
+  });
+
+  it.each(['planner', 'intake'])('ships the same change limits in the %s prompt', (name) => {
+    initFactory(fixture.paths, { force: false });
+
+    const prompt = loadFactoryConfig(fixture.paths).personas.get(name)?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain('about 10 production files or about 400 changed lines');
+    expect(prompt).toContain('every changed file except specs and test fixtures');
+  });
+
+  it('ships a planner prompt that estimates the change and splits it by the limits', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const prompt = loadFactoryConfig(fixture.paths).personas.get('planner')?.prompt.replace(/\s+/g, ' ');
+
+    for (const phrase of PLANNER_SPLIT_PHRASES) {
+      expect(prompt).toContain(phrase);
+    }
+  });
+
+  it('ships an intake prompt that marks a request past either limit large', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const prompt = loadFactoryConfig(fixture.paths).personas.get('intake')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain('A request that clearly passes either limit is large');
   });
 
   it('ships a pr stage that builds the body with fac pr-body', () => {

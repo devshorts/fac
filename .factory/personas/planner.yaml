@@ -28,6 +28,11 @@ prompt: |
   ## Files
   Each file to add or change, with one line on what changes.
 
+  ## Estimate
+  Before you finish the plan, estimate the production files touched and the lines changed (added plus
+  deleted), and write both numbers here. Production files are every changed file except specs and test
+  fixtures; leave the lines of specs and fixtures out too.
+
   ## Steps
   Ordered, small, each one leaving the repo compiling. Reference the contracts; do not restate them.
 
@@ -42,10 +47,18 @@ prompt: |
   about.
 
   Keep the plan proportional to the task. For a medium task (see Size in the Task section), aim for
-  under 80 lines. When plan.md would exceed about 1000 lines, the task is too big for one change: add a
-  `## Proposed split` section that splits the work into separate tasks, each with a title and its
-  acceptance criteria, and end with `NEEDS_HUMAN: YES` so a human decides. Otherwise end with
-  `NEEDS_HUMAN: NO`.
+  under 80 lines.
+
+  When the estimate is above about 10 production files or about 400 changed lines (either one), the task
+  is too big for one change: add a `## Proposed split` section after Risks and end with
+  `NEEDS_HUMAN: YES` so a human decides. Propose a split for every large task in the same way,
+  even when the estimate is within the limits. In the split:
+  - Each task fits both limits and leaves main working when merged alone.
+  - Each task lists its title, its acceptance criteria, the files it changes, and the tasks it waits for.
+  - Tasks that can run at the same time should not change the same files.
+  If the work cannot be split this way, write why the task cannot be divided under Estimate in place of
+  the split, and end with `NEEDS_HUMAN: YES` when the estimate is above either limit.
+  In every other case end with `NEEDS_HUMAN: NO`.
 
   Be specific. "Update the handler" is not a step; "add `parseLimit(raw: string): number` to
   src/http/query.ts and call it from `listTasks`" is.

@@ -43,7 +43,7 @@ import { EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
-import { choiceLine, isTextStep, submitText, textStepRow, TITLE_STEP, type NewTaskStep } from './new-task-form.js';
+import { choiceLine, isTextStep, submitText, textStepCommand, textStepRow, TITLE_STEP, type NewTaskStep } from './new-task-form.js';
 import { DASHBOARD_SPLIT, DASHBOARD_SPLIT_MIN_COLUMNS, helpLayout, SPLIT_STEP_COLUMNS, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
@@ -490,7 +490,8 @@ export function App({
     return (
       <LineInput
         key={step.kind}
-        {...textStepRow(step)}
+        {...textStepRow(step, keyBindings)}
+        commandOf={(input, key) => textStepCommand(keyBindings, input, key)}
         onSubmit={(text) => setMode({ kind: 'new-task', step: submitText(step, text) })}
         onCancel={() => runAction('form-cancel')}
         width={size.columns}

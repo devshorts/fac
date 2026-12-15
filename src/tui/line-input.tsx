@@ -1,9 +1,11 @@
-import { Text } from 'ink';
+import { Text, type Key } from 'ink';
 import { useState } from 'react';
 
 import { EMPTY_EDITOR, editLine, visibleInputText } from './line-editor.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 import { toneColor } from './text/theme.js';
+
+export type LineInputCommand = 'submit' | 'cancel';
 
 export interface LineInputProps {
   readonly prompt: string;
@@ -15,22 +17,30 @@ export interface LineInputProps {
   readonly hint?: string;
   /** Shown in red before the prompt. */
   readonly error?: string;
+  /** What a key does; undefined edits the text. Defaults to enter and escape. */
+  readonly commandOf?: (input: string, key: Key) => LineInputCommand | undefined;
 }
 
 const SEND_HINT = '  (enter to send, esc to cancel)';
 
-/** One-line text entry: enter submits and clears the line, escape cancels. */
-export function LineInput({ prompt, onSubmit, onCancel, width, hint = SEND_HINT, error }: LineInputProps) {
+function enterOrEscape(_input: string, key: Key): LineInputCommand | undefined {
+  if (key.escape) return 'cancel';
+  return key.return ? 'submit' : undefined;
+}
+
+/** One-line text entry: submit clears the line. */
+export function LineInput({ prompt, onSubmit, onCancel, width, hint = SEND_HINT, error, commandOf = enterOrEscape }: LineInputProps) {
   const [editor, setEditor] = useState(EMPTY_EDITOR);
 
   useTerminalInput(
     {
       onKey: (input, key) => {
-        if (key.escape) {
+        const command = commandOf(input, key);
+        if (command === 'cancel') {
           onCancel();
           return;
         }
-        if (key.return) {
+        if (command === 'submit') {
           setEditor(EMPTY_EDITOR);
           onSubmit(editor.text.trim());
           return;

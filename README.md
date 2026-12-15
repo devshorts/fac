@@ -103,8 +103,9 @@ tabs:
 - **Contexts** are where a key applies: `dashboard` (the task list), `prompt` (the prompt in its detail pane),
   `tabs`, `overview`, `text` (Brief and Log), `context` (the list of task folder documents), `reader` (the
   document you opened from it) and `input` (the Chat input) in the task view, `confirm` (the approve prompt),
-  `help`, `graph` and `stage-pick`. A key changes only in the context you name, so moving `approve` everywhere
-  takes an entry in each context that has it.
+  `help`, `graph`, `stage-pick`, `new-task-text` (the typed steps of the new-task form) and `new-task-choice` (its
+  pick-one steps). A key changes only in the context you name, so moving `approve` everywhere takes an entry in
+  each context that has it.
 - **A listed action replaces its default keys**; `[]` unbinds it. Actions you leave out keep their defaults.
 - **A key** is optional modifiers (`ctrl`, `alt`, `shift`, `meta`; `meta` is the same as `alt`) joined with `+`,
   then one printable character or one of `up`, `down`, `left`, `right`, `enter`, `esc`, `tab`, `space`,
@@ -112,7 +113,7 @@ tabs:
   character as itself: `K`, `?`. Modifiers must match exactly: `up` does not match shift+up.
 - **Quote the keys.** YAML reads some characters, such as `?`, `>` and `#`, as syntax.
 - **One key, one action** per context. The same key may do different things in different contexts.
-- **In `prompt` and `input`, letters are text**, so a character or `space` there needs `ctrl` or `alt`.
+- **In `prompt`, `input` and `new-task-text`, letters are text**, so a character or `space` there needs `ctrl` or `alt`.
 - `help-close` is any key the help does not use, so you cannot remap it.
 
 An invalid file stops `fac` before the dashboard opens and lists every problem.

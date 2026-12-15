@@ -33,6 +33,7 @@ afterEach(() => {
 });
 
 const CTRL_G = '\u0007';
+const CTRL_N = '\u000e';
 const AT_PLAN = [taskView('T-001', { status: 'awaiting_gate', stage: 'plan' })];
 
 describe('approve remapped to g in keybindings.yml', () => {
@@ -100,6 +101,15 @@ describe('text that names a key', () => {
     expect(h.frame()).toContain(text);
   });
 
+  it('names the dashboard key that starts a task the form created held', async () => {
+    const h = await started([], { dashboard: { pause: ['ctrl+o'] } });
+
+    await h.press('n', 'Add CSV', KEYS.enter);
+    await h.press(KEYS.right, KEYS.right, KEYS.enter, KEYS.enter, KEYS.right, KEYS.enter);
+
+    expect(h.statusRow()).toContain('held: press ctrl+o to start it.');
+  });
+
   it('names the remapped prompt key in the detail pane', async () => {
     const h = await started(AT_PLAN, { dashboard: { 'focus-prompt': ['ctrl+o'] } });
 
@@ -117,5 +127,22 @@ describe('remapped keys in a text input', () => {
 
     expect(h.frame()).toContain('going');
     expect(h.tabCue()).toBe('tabs');
+  });
+
+  it('submits and cancels the new-task form text with remapped keys, not with enter or esc', async () => {
+    const h = await started([], { 'new-task-text': { 'form-submit-text': ['ctrl+n'], 'form-cancel': ['ctrl+g'] } });
+    await h.press('n');
+    expect(h.statusRow()).toContain('(ctrl+n for next, ctrl+g to cancel)');
+    expect(h.footerRow()).toContain('ctrl+n next  ctrl+g cancel');
+
+    await h.press('Add CSV', KEYS.enter, KEYS.esc);
+    expect(h.statusRow()).toContain('New task title: Add CSV');
+
+    await h.press(CTRL_N);
+    expect(h.statusRow()).toContain('Brief:');
+
+    await h.press(KEYS.enter, CTRL_G);
+    expect(h.statusRow()).toContain('New task cancelled.');
+    expect(h.app.newTask).not.toHaveBeenCalled();
   });
 });

@@ -189,7 +189,8 @@ with a reader pane) and Log. Focus has two levels: the tab bar, then the tab's p
 on Chat the panel level is the input). Markdown renders through a parser into styled lines. Approving takes two
 keys: `a` opens a y/n prompt that shows the gate's file. `b` opens a one-row picker of the stages a paused,
 blocked or failed task can go back to. Default keys live in one table (src/tui/key-bindings.ts) whose
-scopes are the dashboard list, its prompt, each task view focus level, the approve prompt, the stage picker, the graph and the help.
+scopes are the dashboard list, its prompt, each task view focus level, the approve prompt, the stage picker,
+the new-task form's typed and pick-one steps, the graph and the help.
 `fac` merges `~/.config/fac/keybindings.yml` over it at start and stops on an invalid file; the dispatcher, the footer, the ?
 overlay and `fac keys` read the merged set.
 Every screen sizes itself from the terminal's columns and rows through one layout module and re-lays out on

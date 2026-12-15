@@ -1,4 +1,11 @@
-import { isCleanupStage, isCommandStage, loopTarget, type FactoryConfig, type Stage } from '../config/schema.js';
+import {
+  isApplyOnboardingStage,
+  isCleanupStage,
+  isCommandStage,
+  loopTarget,
+  type FactoryConfig,
+  type Stage,
+} from '../config/schema.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 import { questionsCommand } from './gate-commands.js';
@@ -68,13 +75,16 @@ function stageRunner(stage: Stage): string {
   if (isCleanupStage(stage)) {
     return 'cleanup';
   }
+  if (isApplyOnboardingStage(stage)) {
+    return 'apply-onboarding';
+  }
   if (isCommandStage(stage)) {
     return 'command';
   }
   return `persona ${stage.persona}`;
 }
 
-/** "build (max 1)" when the stage has onFail; "-" otherwise (no onFail, or a cleanup stage). */
+/** "build (max 1)" when the stage has onFail; "-" otherwise (no onFail, or an action stage). */
 function onFailCell(stage: Stage): string {
   const target = loopTarget(stage);
   return target === undefined ? '-' : `${target.onFail} (max ${target.maxLoops})`;

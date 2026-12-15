@@ -18,7 +18,7 @@ export interface DriverHarnessInput extends TempRepoInput {
 export class DriverHarness extends RepoDriverHarness {
   private constructor(
     repo: TempRepo,
-    input: DriverHarnessInput,
+    input: Pick<DriverHarnessInput, 'store' | 'pullRequests'>,
     readonly runner: FakeRunner,
   ) {
     super({
@@ -33,5 +33,10 @@ export class DriverHarness extends RepoDriverHarness {
 
   static create(input: DriverHarnessInput): DriverHarness {
     return new DriverHarness(TempRepo.create(input), input, new FakeRunner('claude'));
+  }
+
+  /** A harness over an existing repo, e.g. one from TempRepo.createInitialized. */
+  static fromRepo(repo: TempRepo): DriverHarness {
+    return new DriverHarness(repo, {}, new FakeRunner('claude'));
   }
 }

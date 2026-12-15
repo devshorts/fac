@@ -33,6 +33,7 @@ export class EngineFixtures {
     return {
       id: 'T-001',
       title: 'Add login',
+      kind: 'change',
       branch: 'factory/T-001-add-login',
       worktree: '.factory/worktrees/T-001',
       baseRef: 'abc123',

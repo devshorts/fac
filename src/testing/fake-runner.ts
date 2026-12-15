@@ -8,7 +8,7 @@ import type { RunTokens } from '../tasks/task-state.js';
 
 export interface ScriptedTurn {
   text: string;
-  /** Task-folder file name -> content, written before the turn ends. */
+  /** Task-folder relative path -> content, written before the turn ends; parent folders are created. */
   files?: Record<string, string>;
   /** Called while the turn is in progress, e.g. to append inbox events mid-run. */
   during?: (request: RunRequest) => void | Promise<void>;
@@ -120,7 +120,9 @@ export class FakeRunner implements AgentRunner {
     const taskDir = request.addDirs[0];
     for (const [name, content] of Object.entries(turn.files ?? {})) {
       if (taskDir === undefined) throw new Error('FakeRunner: request has no task folder in addDirs');
-      fs.writeFileSync(path.join(taskDir, name), content);
+      const file = path.join(taskDir, name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, content);
     }
     fs.mkdirSync(path.dirname(request.logPath), { recursive: true });
     fs.appendFileSync(request.logPath, `${JSON.stringify({ text: turn.text })}\n`);

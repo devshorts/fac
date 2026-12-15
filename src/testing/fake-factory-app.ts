@@ -4,13 +4,14 @@ import { PersonaSchema, WorkflowSchema, type FactoryConfig } from '../config/sch
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ChatLogParser } from '../runners/runner.js';
-import type { InboxEvent, RunRecord, TaskSizing, TaskStatus } from '../tasks/task-state.js';
+import type { InboxEvent, RunRecord, TaskKind, TaskSizing, TaskStatus } from '../tasks/task-state.js';
 import { FakeRunner } from './fake-runner.js';
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
 
 export interface TaskViewOptions {
   status: TaskStatus;
+  kind?: TaskKind;
   stage?: string;
   stale?: boolean;
   runs?: RunRecord[];
@@ -29,6 +30,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
     task: {
       id,
       title: `Task ${id}`,
+      kind: options.kind ?? 'change',
       branch: `factory/${id}`,
       worktree: `.factory/worktrees/${id}`,
       baseRef: 'abc123',
@@ -123,6 +125,10 @@ export class FakeFactoryApp implements FactoryAppApi {
   }
 
   newTask(): never {
+    throw new Error('not used');
+  }
+
+  startOnboarding(): never {
     throw new Error('not used');
   }
 

@@ -66,6 +66,7 @@ export function gateKeyFile(config: WorkflowConfig, stageName: string): string |
 const GATE_WORDS: Readonly<Record<string, string>> = {
   'questions.md': 'answer questions',
   'design.md': 'review design',
+  'onboarding.md': 'review onboarding',
 };
 
 /** What a needsYou task waits for, in words; undefined when the task does not need the user. */

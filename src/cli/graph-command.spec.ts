@@ -68,6 +68,12 @@ function seedUnsizedTask(h: DriverHarness): string {
   return task.id;
 }
 
+function seedOnboardTask(h: DriverHarness): string {
+  const task = EngineFixtures.task({ id: h.store.allocateId(), kind: 'onboard', stage: 'onboard', status: 'awaiting_gate' });
+  h.store.init(task);
+  return task.id;
+}
+
 function lineOf(text: string, fragment: string): string {
   return text.split('\n').find((line) => line.includes(fragment)) ?? '';
 }
@@ -200,6 +206,16 @@ describe('fac graph', () => {
     const id = seedUnsizedTask(h);
 
     await expect(run(h, ['--task', id, '--size', 'small'])).rejects.toThrow(new FactoryError(`${id} has no size; drop --size.`));
+  });
+
+  it('--task on an onboard task draws the onboarding workflow', async () => {
+    const h = shipped();
+    const id = seedOnboardTask(h);
+
+    const json = JSON.parse((await run(h, ['--task', id, '--json'])).output) as WorkflowGraph;
+
+    expect(json.nodes.map((node) => node.id)).toEqual(['onboard', 'apply', 'cleanup']);
+    expect(json.nodes.find((node) => node.id === 'onboard')?.overlay?.state).toBe('current');
   });
 
   it('--task with an unknown id rejects', async () => {

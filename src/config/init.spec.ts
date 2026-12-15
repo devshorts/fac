@@ -4,8 +4,10 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { formatPersonas } from '../cli/inspect-commands.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { initFactory, packageDefaultsDir } from './init.js';
+import { loadFactoryConfig } from './loader.js';
 
 describe('initFactory', () => {
   let root: string;
@@ -32,6 +34,20 @@ describe('initFactory', () => {
     expect(fs.readFileSync(paths.workflowFile, 'utf8')).toBe(
       fs.readFileSync(path.join(packageDefaultsDir(), 'factory.yaml'), 'utf8'),
     );
+  });
+
+  it('ships the onboarder persona', () => {
+    initFactory(paths, { force: false });
+
+    const config = loadFactoryConfig(paths);
+
+    expect(config.personas.get('onboarder')).toMatchObject({
+      runner: 'claude',
+      permissions: 'task-files',
+      reads: ['brief.md'],
+      writes: ['proposal.json', 'onboarding.md'],
+    });
+    expect(formatPersonas(config).split('\n').find((line) => line.startsWith('onboarder'))).toContain('claude');
   });
 
   it('keeps existing files unless forced', () => {

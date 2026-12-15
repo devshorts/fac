@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 
 import {
+  type ApplyOnboardingStage,
   type CleanupStage,
   type CommandStage,
   type FactoryConfig,
   type Persona,
   type PersonaStage,
   type Stage,
+  isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
 } from '../config/schema.js';
@@ -14,6 +16,7 @@ import { renderGateNote, usesPrNumber } from '../config/gate-note.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GitService } from '../git/git-service.js';
 import type { PullRequestLookup } from '../github/pull-request-lookup.js';
+import { OnboardingApplier } from '../onboard/onboarding-applier.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ShellRunner } from '../process/process-launcher.js';
 import {
@@ -78,6 +81,7 @@ export class StageExecutor {
 
   private async runStage(stage: Stage, run: StageRun): Promise<StageResult> {
     if (isCleanupStage(stage)) return this.cleanup(stage, run);
+    if (isApplyOnboardingStage(stage)) return this.applyOnboarding(stage, run);
     if (isCommandStage(stage)) return await this.command(stage, run);
     return await this.persona(stage, run);
   }
@@ -280,6 +284,27 @@ export class StageExecutor {
     }
   }
 
+  /** A rejected apply fails the stage, which has no onFail, so the task blocks with the reason. */
+  private applyOnboarding(stage: ApplyOnboardingStage, run: StageRun): StageResult {
+    const { record } = run;
+    const { paths, store, config } = this.deps;
+    const started = record.startRun({ stage: stage.name, kind: 'apply-onboarding' });
+    let exitCode = 1;
+    try {
+      const applier = new OnboardingApplier({ paths, store, personaNames: new Set(config.personas.keys()) });
+      const outcome = applier.apply(record.taskId);
+      if (outcome.kind === 'rejected') {
+        appendRunLog(started.logPath, { stream: 'stderr', text: outcome.reason });
+        return { kind: 'fail', reason: outcome.reason, failureContext: outcome.reason };
+      }
+      for (const file of outcome.written) appendRunLog(started.logPath, { stream: 'stdout', text: `wrote ${file}` });
+      exitCode = 0;
+      return { kind: 'pass' };
+    } finally {
+      record.endRun(started.runId, { exitCode });
+    }
+  }
+
   private removeWorktree(worktreePath: string): StageResult {
     if (!fs.existsSync(worktreePath)) return { kind: 'pass' };
     if (!this.deps.git.isClean(worktreePath)) {
@@ -289,4 +314,9 @@ export class StageExecutor {
     this.deps.git.removeWorktree({ repoRoot: this.deps.paths.repoRoot, worktreePath, force: false });
     return { kind: 'pass' };
   }
+}
+
+/** One line in the command log format (see process/shell-output-log.ts), so `fac logs` shows it. */
+function appendRunLog(logPath: string, line: { stream: 'stdout' | 'stderr'; text: string }): void {
+  fs.appendFileSync(logPath, `${JSON.stringify(line)}\n`);
 }

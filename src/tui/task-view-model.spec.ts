@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BOARDS_NOT_PUBLISHED } from '../tasks/gate-questions.js';
 import type { InboxEvent } from '../tasks/task-state.js';
 import { agentRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { ShippedConfig } from '../testing/shipped-config.js';
 import {
   buildChat,
   buildDecisions,
@@ -158,6 +159,16 @@ describe('buildTaskViewModel', () => {
       ...overrides,
     };
   }
+
+  it('fills the header of an onboard task from the onboarding workflow', () => {
+    const config = { ...tuiTestConfig(), personas: ShippedConfig.load().personas };
+    const view = taskView('T-002', { status: 'awaiting_gate', stage: 'onboard', kind: 'onboard' });
+
+    expect(buildTaskViewModel(sources({ view, config })).header).toMatchObject({
+      facts: 'stage onboard  size -  status awaiting_gate  persona onboarder (claude)',
+      waiting: 'review onboarding',
+    });
+  });
 
   it('fills the header with the stage persona, runner and waiting text', () => {
     expect(buildTaskViewModel(sources()).header).toEqual({

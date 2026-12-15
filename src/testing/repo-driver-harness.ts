@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 
 import type { RunnerKind, TaskSize } from '../config/schema.js';
-import { TaskDriver } from '../engine/driver.js';
+import { type DriverDeps, TaskDriver } from '../engine/driver.js';
 import { FactoryApp } from '../engine/factory-app.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import { CliGitService } from '../git/cli-git-service.js';
@@ -64,12 +64,13 @@ export class RepoDriverHarness {
   }
 
   drive(taskId: string): Promise<TaskState> {
-    return this.driver().drive(taskId);
+    return this.driver(this.task(taskId)).drive(taskId);
   }
 
-  driver(): TaskDriver {
+  /** A driver for the task's workflow; a change task when no task is given. */
+  driver(task: Pick<TaskState, 'kind'> = { kind: 'change' }): TaskDriver {
     const { paths, config } = this.app;
-    return new TaskDriver({
+    const deps: DriverDeps = {
       paths,
       config,
       store: this.store,
@@ -79,7 +80,8 @@ export class RepoDriverHarness {
       launcher: this.launcher,
       pullRequests: this.pullRequests,
       env: this.env,
-    });
+    };
+    return TaskDriver.forTask(deps, task);
   }
 
   task(taskId: string): TaskState {

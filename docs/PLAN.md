@@ -44,6 +44,12 @@ stage did not report `<SIGNAL>: NO`; a stage that never ran or was skipped count
 Extra persona shipped but unused by default: copy-pass (agy, reviews user-facing copy, captureTo copy-review.md).
 Every persona and stage has a one-line `description` (used by help output).
 
+## Task kinds
+
+A task is a change (the default) or an onboard task. An onboard task runs a fixed three-stage
+workflow: the onboarder reads the repo and drafts files in the task folder, you approve or reply at its
+gate, and fac copies the approved drafts into .factory/ in place, with no branch or pull request.
+
 ## Permission mapping (verified against installed CLIs)
 
 claude (`claude -p --input-format stream-json --output-format stream-json --verbose`):

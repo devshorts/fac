@@ -1,4 +1,5 @@
 import {
+  isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
   loopTarget,
@@ -17,7 +18,8 @@ import type { TaskState, TaskStatus } from '../tasks/task-state.js';
 export type GraphRunner =
   | { kind: 'persona'; persona: string; runner: RunnerKind; model: string | null } // null = runner default
   | { kind: 'command' }
-  | { kind: 'cleanup' };
+  | { kind: 'cleanup' }
+  | { kind: 'apply-onboarding' };
 
 /** Present only when a task is overlaid. current wins over ran/skipped. */
 export type OverlayState = 'ran' | 'current' | 'skipped' | 'not-reached';
@@ -78,6 +80,7 @@ export interface WorkflowGraphInput {
 
 function graphRunner(stage: Stage, personas: ReadonlyMap<string, Persona>): GraphRunner {
   if (isCleanupStage(stage)) return { kind: 'cleanup' };
+  if (isApplyOnboardingStage(stage)) return { kind: 'apply-onboarding' };
   if (isCommandStage(stage)) return { kind: 'command' };
   const persona = personas.get(stage.persona);
   if (persona === undefined) {

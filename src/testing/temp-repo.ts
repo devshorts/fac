@@ -6,6 +6,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 import type { z } from 'zod';
 
+import { initFactory } from '../config/init.js';
 import { loadFactoryConfig } from '../config/loader.js';
 import type { FactoryConfig, PersonaSchema, WorkflowSchema } from '../config/schema.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
@@ -34,6 +35,20 @@ export class TempRepo {
     configureCommitter(root);
     repo.writeFile('README.md', '# temp repo\n');
     repo.writeFactory(input);
+    repo.commitAll('initial commit');
+    return repo;
+  }
+
+  /** A throwaway git repo with `files` and the shipped .factory from `fac init`, committed on main. */
+  static createInitialized(files: Record<string, string>): TempRepo {
+    const root = makeTempDir('fac-repo-');
+    const repo = new TempRepo(root);
+    repo.git('init', '-q', '-b', 'main');
+    configureCommitter(root);
+    for (const [relativePath, content] of Object.entries(files)) {
+      repo.writeFile(relativePath, content);
+    }
+    initFactory(repo.paths, { force: false });
     repo.commitAll('initial commit');
     return repo;
   }

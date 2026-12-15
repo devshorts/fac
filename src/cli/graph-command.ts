@@ -1,9 +1,11 @@
 import { TaskSizeSchema, type TaskSize } from '../config/schema.js';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
+import { configForTask } from '../engine/task-workflow.js';
 import { renderGraphSvg } from '../graph/graph-svg.js';
 import { formatGraphText } from '../graph/graph-text.js';
-import { buildWorkflowGraph, type GraphTask, type WorkflowGraph } from '../graph/workflow-graph.js';
+import { buildWorkflowGraph, type WorkflowGraph } from '../graph/workflow-graph.js';
+import type { TaskState } from '../tasks/task-state.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec, Invocation } from './command-spec.js';
 
@@ -30,7 +32,7 @@ function parseOutput(invocation: Invocation): Output {
 }
 
 /** The task to overlay; a --size given alongside it must match the task's own size. */
-function overlayTask(app: FactoryAppApi, taskId: string, size: TaskSize | undefined): GraphTask {
+function overlayTask(app: FactoryAppApi, taskId: string, size: TaskSize | undefined): TaskState {
   const { task } = app.getTask(taskId);
   if (size === undefined) return task;
   if (task.size === undefined) throw new FactoryError(`${task.id} has no size; drop --size.`);
@@ -44,7 +46,8 @@ function graphOf(app: FactoryAppApi, invocation: Invocation): WorkflowGraph {
   const size = parseSize(invocation.optionText('size'));
   const taskId = invocation.optionText('task');
   const task = taskId === undefined ? undefined : overlayTask(app, taskId, size);
-  return buildWorkflowGraph({ workflow: app.config.workflow, personas: app.config.personas, size, task });
+  const config = task === undefined ? app.config : configForTask(app.config, task);
+  return buildWorkflowGraph({ workflow: config.workflow, personas: config.personas, size, task });
 }
 
 function render(context: CliContext, app: FactoryAppApi, request: { graph: WorkflowGraph; output: Output }): string {

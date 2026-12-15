@@ -2,8 +2,9 @@ import fs from 'node:fs';
 
 import type { CliContext, CliIo, InitOutcome } from '../cli/cli-context.js';
 import type { FactoryAppApi, ResumeTarget } from '../engine/engine-contracts.js';
+import { RecordingWebHost } from './recording-web-host.js';
 
-/** A CliContext over a given app that records printed lines, interactive launches and exit codes, and reads real files. */
+/** A CliContext over a given app that records printed lines, interactive launches, exit codes and opened URLs, and reads real files. */
 export class RecordingCliContext implements CliContext {
   readonly out: string[] = [];
   readonly err: string[] = [];
@@ -14,7 +15,11 @@ export class RecordingCliContext implements CliContext {
     err: (text) => this.err.push(text),
   };
 
-  constructor(private readonly app: FactoryAppApi) {}
+  readonly web: RecordingWebHost;
+
+  constructor(private readonly app: FactoryAppApi) {
+    this.web = new RecordingWebHost({ assetsDir: app.paths.factoryDir });
+  }
 
   openApp(): Promise<FactoryAppApi> {
     return Promise.resolve(this.app);

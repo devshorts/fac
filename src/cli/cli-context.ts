@@ -1,4 +1,5 @@
 import type { FactoryAppApi, ResumeTarget } from '../engine/engine-contracts.js';
+import type { WebHost } from '../web/web-host.js';
 
 export interface CliIo {
   out(text: string): void;
@@ -28,4 +29,6 @@ export interface CliContext {
   writeFile(file: string, content: string): string;
   sleep(ms: number): Promise<void>;
   exit(code: number): void;
+  /** The process `fac web` runs in. */
+  readonly web: WebHost;
 }

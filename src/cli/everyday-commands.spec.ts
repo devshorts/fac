@@ -142,3 +142,44 @@ describe('fac status', () => {
     expect(json).toMatchObject([{ task: { note: 'Approving ships.' } }]);
   });
 });
+
+describe('fac web', () => {
+  function helpText(args: string[]): Promise<string> {
+    let text = '';
+    const program = buildProgram(new EverydayCli().context).configureOutput({ writeOut: (chunk) => (text += chunk) });
+    return program.parseAsync(args, { from: 'user' }).then(() => text);
+  }
+
+  it('documents --port, --no-open and examples, and is listed under Everyday', async () => {
+    const help = await helpText(['help', 'web']);
+    const top = await helpText(['help']);
+
+    expect(help).toContain('Serve a read-only live dashboard of every task on 127.0.0.1');
+    expect(help).toContain('--port <n>');
+    expect(help).toContain('--no-open');
+    expect(help).toContain('Examples:');
+    expect(top.slice(top.indexOf('Everyday:'), top.indexOf('Steering:'))).toMatch(/^\s+web\b/m);
+  });
+
+  it('prints the URL of a new server with --no-open and serves until stopped', async () => {
+    const cli = new EverydayCli();
+
+    const running = cli.run('web', '--no-open');
+    await cli.context.web.waiting;
+
+    const [line] = cli.context.out;
+    expect(line).toMatch(/^Dashboard: http:\/\/127\.0\.0\.1:[1-9]\d*\/$/);
+    expect((await fetch(new URL('/api/tasks', line?.slice('Dashboard: '.length)))).status).toBe(200);
+    expect(cli.context.web.opened).toEqual([]);
+    cli.context.web.stop();
+    await running;
+  });
+
+  it.each(['0', '70000', 'abc', '80.5'])('rejects --port %s', async (raw) => {
+    const cli = new EverydayCli();
+
+    await expect(cli.run('web', '--port', raw, '--no-open')).rejects.toThrow(
+      `--port must be an integer from 1 to 65535, not "${raw}"`,
+    );
+  });
+});

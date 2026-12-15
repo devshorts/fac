@@ -20,6 +20,9 @@ const unusedContext: CliContext = {
   writeFile: () => '',
   sleep: () => Promise.resolve(),
   exit: () => undefined,
+  get web(): never {
+    throw new Error('not used');
+  },
 };
 
 function helpOf(command: Command): string {

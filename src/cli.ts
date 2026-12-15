@@ -9,12 +9,16 @@ import { writeFileUnder } from './cli/file-writer.js';
 import { buildProgram } from './cli/program.js';
 import { initFactory } from './config/init.js';
 import type { FactoryAppApi, ResumeTarget } from './engine/engine-contracts.js';
+import { systemEnv } from './env/runtime-env.js';
 import { FactoryError } from './engine/errors.js';
 import { FactoryApp } from './engine/factory-app.js';
 import { CliGitService } from './git/cli-git-service.js';
 import { FactoryPaths } from './paths/factory-paths.js';
 import { systemLinkOpener } from './process/link-opener.js';
+import { probePid } from './tasks/driver-lock-file.js';
 import { launchTui } from './tui/launch-tui.js';
+import type { WebHost } from './web/web-host.js';
+import { webUiDir } from './web/web-server.js';
 
 const io: CliIo = {
   out: (text) => process.stdout.write(`${text}\n`),
@@ -39,6 +43,31 @@ function readFile(file: string): string {
   } catch (error) {
     throw new FactoryError(`Could not read ${file}: ${error instanceof Error ? error.message : String(error)}`);
   }
+}
+
+/** Resolves on the first SIGINT or SIGTERM; the handlers replace Node's default exit so cleanup can run. */
+function untilStopped(): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = (): void => {
+      process.off('SIGINT', stop);
+      process.off('SIGTERM', stop);
+      resolve();
+    };
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+  });
+}
+
+function webHost(): WebHost {
+  const opener = systemLinkOpener(process.platform, process.env);
+  return {
+    pid: process.pid,
+    assetsDir: webUiDir(),
+    env: systemEnv,
+    isPidAlive: probePid,
+    openUrl: (url) => opener.open(url),
+    untilStopped,
+  };
 }
 
 function createContext(cwd: string): CliContext {
@@ -66,6 +95,7 @@ function createContext(cwd: string): CliContext {
     writeFile: (file, content) => writeFileUnder(cwd, file, content),
     sleep: (ms) => delay(ms),
     exit: (code) => process.exit(code),
+    web: webHost(),
   };
 }
 

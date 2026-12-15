@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
 import { configForTask } from '../../engine/task-workflow.js';
 import { RunLogReader } from '../../logs/run-log-reader.js';
+import { buildDecisionLog } from '../../tasks/decision-log.js';
 import { GATE_QUESTIONS_FILE, stageMarkdownFiles } from '../../tasks/gate-questions.js';
 import { isStopped } from '../../tasks/task-state.js';
 import type { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
@@ -95,7 +96,7 @@ export function readDetailPane(
   const files = request.files.map((name) => ({ name, lines: readTaskFileLines(taskDir, name) }));
   return {
     attention: readAttention(app, request.view, taskTextSources(files, [])),
-    decisions: buildDecisions(app.inboxEvents(task.id), linesOfTaskFile(files, DECISIONS_FILE)),
+    decisions: buildDecisions(buildDecisionLog(task.id, app.inboxEvents(task.id)), linesOfTaskFile(files, DECISIONS_FILE)),
     artifacts: findTaskLinks({
       artifactUrl: request.view.artifactUrl,
       files,

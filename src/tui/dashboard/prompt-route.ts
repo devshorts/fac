@@ -29,7 +29,7 @@ export function sendPrompt(
       app.resume(taskId);
       return `Sent to ${taskId} and resumed it.`;
     case 'reply':
-      app.reply(taskId, text);
+      app.reply(taskId, text, 'tui');
       return `Replied to ${taskId}.`;
     case 'say':
       app.say(taskId, text);

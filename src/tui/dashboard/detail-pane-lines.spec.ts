@@ -63,7 +63,7 @@ const STATES: Record<string, DetailPaneRequest> = {
   'awaiting a gate with questions': request({
     view: viewAt('awaiting_gate', 'plan'),
     attention: { kind: 'gate', stage: 'plan', gate: GateFixture.validGate('plan') },
-    decisions: ['Approved intake (you)'],
+    decisions: ['Approved intake (TUI)'],
   }),
   running: request({ view: viewAt('running', 'build'), attention: { kind: 'none' } }),
   'done with a merged PR': request({
@@ -125,7 +125,7 @@ describe('detailPaneLines', () => {
       '   CSV (Recommended) / JSON',
     ]);
     expect(lines).toContain('Decisions');
-    expect(lines).toContain('+ Approved intake (you)');
+    expect(lines).toContain('+ Approved intake (TUI)');
   });
 
   it('shows a running task as its status line, with no needs-you section', () => {

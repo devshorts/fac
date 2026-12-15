@@ -8,7 +8,8 @@ export type KeysByScope = Partial<Record<KeyScope, Partial<Record<KeyAction, rea
 /** The file `customKeys` claims its keys come from; nothing reads it. */
 export const CUSTOM_KEYS_FILE = '/config/fac/keybindings.yml';
 
-function specOf(text: string): KeySpec {
+/** The spec `text` writes; throws when it is not one. */
+export function specOf(text: string): KeySpec {
   const spec = parseKeySpec(text);
   if (!spec.ok) throw new Error(spec.reason);
   return spec.value;

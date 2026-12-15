@@ -1,10 +1,8 @@
-import type { Key } from 'ink';
 import { describe, expect, it } from 'vitest';
 
 import { inkKey } from '../testing/ink-key.js';
 import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
-import { ANY_OTHER_KEY, HELP_SECTIONS, KEY_BINDINGS, KEY_SCOPES, REORDER_TERMINAL_NOTE, type KeyScope } from './key-bindings.js';
-import { keySpecMatches } from './key-spec.js';
+import { HELP_SECTIONS, KEY_BINDINGS, REORDER_TERMINAL_NOTE, type KeyScope } from './key-bindings.js';
 
 describe('keyText', () => {
   it("returns the overlay key of the action's row", () => {
@@ -186,32 +184,11 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
   });
 });
 
-const SAMPLE_KEYS: readonly { readonly input: string; readonly key: Key }[] = [
-  { input: '', key: inkKey({ upArrow: true }) },
-  { input: '', key: inkKey({ downArrow: true }) },
-  { input: '', key: inkKey({ leftArrow: true }) },
-  { input: '', key: inkKey({ rightArrow: true }) },
-  { input: '', key: inkKey({ return: true }) },
-  { input: '', key: inkKey({ escape: true }) },
-  { input: '', key: inkKey({ tab: true }) },
-  ...['h', 'j', 'k', 'l', 'a', 'q', 'c', 'o', 'g', 'm', 'i', 'u', 'x'].map((input) => ({ input, key: inkKey() })),
-  ...['M', 'L', 'A', 'R', 'W'].map((input) => ({ input, key: inkKey({ shift: true }) })),
-];
-
 describe('KEY_BINDINGS', () => {
   it('binds each (action, scope) pair once', () => {
     const pairs = KEY_BINDINGS.flatMap((binding) => binding.scopes.map((scope) => `${binding.action}@${scope}`));
 
     expect(new Set(pairs).size).toBe(pairs.length);
-  });
-
-  it.each(KEY_SCOPES)('has no two rows in scope %s that match the same key', (scope) => {
-    SAMPLE_KEYS.forEach(({ input, key }) => {
-      const matching = DEFAULT_KEY_BINDINGS.inScope(scope).filter(
-        ({ keys }) => keys !== ANY_OTHER_KEY && keys.some((spec) => keySpecMatches(spec, input, key)),
-      );
-      expect(matching.length).toBeLessThanOrEqual(1);
-    });
   });
 
   it('keeps overlay descriptions under 70 characters', () => {

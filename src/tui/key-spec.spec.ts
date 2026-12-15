@@ -2,7 +2,8 @@ import type { Key } from 'ink';
 import { describe, expect, it } from 'vitest';
 
 import { inkKey } from '../testing/ink-key.js';
-import { keySpecMatches, parseKeySpec, type KeySpec } from './key-spec.js';
+import { specOf } from '../testing/key-overrides.js';
+import { keySpecMatches, parseKeySpec } from './key-spec.js';
 
 interface Press {
   readonly input: string;
@@ -11,12 +12,6 @@ interface Press {
 
 function press(input: string, overrides: Partial<Key> = {}): Press {
   return { input, key: inkKey(overrides) };
-}
-
-function parsed(raw: string): KeySpec {
-  const result = parseKeySpec(raw);
-  if (!result.ok) throw new Error(result.reason);
-  return result.value;
 }
 
 function reasonOf(raw: string): string {
@@ -50,7 +45,7 @@ describe('parseKeySpec and keySpecMatches', () => {
     { raw: 'shift+k', text: 'K', matches: press('K', { shift: true }), rejects: press('k') },
     { raw: 'shift+alt+ctrl+up', text: 'ctrl+alt+shift+up', matches: press('', { upArrow: true, ctrl: true, meta: true, shift: true }), rejects: press('', { upArrow: true }) },
   ])('reads $raw as $text', ({ raw, text, matches, rejects }) => {
-    const spec = parsed(raw);
+    const spec = specOf(raw);
 
     expect(spec.text).toBe(text);
     expect(keySpecMatches(spec, matches.input, matches.key)).toBe(true);

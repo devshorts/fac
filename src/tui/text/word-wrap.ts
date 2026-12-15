@@ -1,4 +1,4 @@
-import { span, type Span, type StyledLine } from './styled-text.js';
+import { span, spansWidth, type Span, type StyledLine } from './styled-text.js';
 
 interface Range {
   readonly start: number;
@@ -60,12 +60,41 @@ export function wrapSpans(spans: readonly Span[], request: { width: number; inde
   }));
 }
 
-/** A dim label padded to `labelWidth`, then the value; wrapped value rows start under the value. */
+/**
+ * A dim label padded to `labelWidth`, then the value; the value wraps on its own, so it starts on the label row and
+ * wrapped value rows start under it. Too narrow for a value column: label and value wrap together.
+ */
 export function labelledRow(label: string, value: readonly Span[], request: { labelWidth: number; width: number }): StyledLine[] {
-  return wrapSpans([span(label.padEnd(request.labelWidth), 'dim'), ...value], { width: request.width, indent: request.labelWidth });
+  const labelSpan = span(label.padEnd(request.labelWidth), 'dim');
+  const valueWidth = request.width - labelSpan.text.length;
+  if (valueWidth < 1) return wrapSpans([labelSpan, ...value], { width: request.width, indent: request.labelWidth });
+  const padding = span(' '.repeat(labelSpan.text.length), 'text');
+  return wrapSpans(value, { width: valueWidth, indent: 0 }).map((row, index) => ({
+    spans: [index === 0 ? labelSpan : padding, ...row.spans],
+  }));
 }
 
 /** Cuts spans to at most `width` characters with no marker (header lines, status row). */
 export function clipSpans(spans: readonly Span[], width: number): Span[] {
   return sliceSpans(spans, { start: 0, end: Math.max(width, 0) });
+}
+
+/** The marker that ends text cut by `truncateText` and `truncateSpans`. */
+export const ELLIPSIS = '...';
+
+/** `text` cut to at most `width` characters, ending in ELLIPSIS when cut. */
+export function truncateText(text: string, width: number): string {
+  if (text.length <= width) return text;
+  const keep = Math.max(width - ELLIPSIS.length, 0);
+  return `${text.slice(0, keep)}${ELLIPSIS.slice(0, Math.max(width - keep, 0))}`;
+}
+
+/** Spans cut to at most `width` characters, ending in ELLIPSIS (styled as the last kept piece) when cut. */
+export function truncateSpans(spans: readonly Span[], width: number): Span[] {
+  if (width <= 0) return [];
+  if (spansWidth(spans) <= width) return [...spans];
+  const keep = Math.max(width - ELLIPSIS.length, 0);
+  const kept = clipSpans(spans, keep);
+  const last = kept.at(-1) ?? { ...spans[0]!, text: '' };
+  return [...kept.slice(0, kept.length === 0 ? 0 : -1), { ...last, text: `${last.text}${ELLIPSIS.slice(0, width - keep)}` }];
 }

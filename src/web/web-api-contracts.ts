@@ -13,18 +13,18 @@ import type { TaskStats } from '../views/task-stats.js';
 
 export type TaskGate =
   /** answerCommands: question id -> `fac answer` command line. */
-  | { kind: 'problem'; message: string }
+  | { kind: 'questions'; questions: GateQuestions; answerCommands: Record<string, string> }
   /** The FactoryError message of app.gateQuestions. */
-  | { kind: 'questions'; questions: GateQuestions; answerCommands: Record<string, string> };
+  | { kind: 'problem'; message: string };
 
 /** What the user runs next for a needsYou task. */
 export type NextCommand =
   /** awaiting_gate: `fac approve <id>`. */
   | { kind: 'approve'; command: string }
   /** blocked or failed: `fac resume <id>`. */
-  | { kind: 'none'; note: string }
+  | { kind: 'resume'; command: string }
   /** stale: task.note or "driver stopped"; no command. */
-  | { kind: 'resume'; command: string };
+  | { kind: 'none'; note: string };
 
 export interface TaskRow {
   view: TaskView;

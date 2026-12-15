@@ -77,14 +77,14 @@ export type ChatBlock =
   | { readonly kind: 'divider'; readonly stage: string; readonly at: string }
   | {
       readonly kind: 'message';
-      readonly speaker: 'agent' | 'you';
+      readonly speaker: 'you' | 'agent';
       readonly name: string;
       readonly at: string;
       readonly text: string;
     }
   /** One or more consecutive tool calls of one run; `calls` are AgentChatItem texts like "Bash pnpm test". */
-  | { readonly kind: 'thinking'; readonly name: string }
-  | { readonly kind: 'tools'; readonly at: string; readonly calls: readonly string[] };
+  | { readonly kind: 'tools'; readonly at: string; readonly calls: readonly string[] }
+  | { readonly kind: 'thinking'; readonly name: string };
 
 function messageBlock(entry: ChatEntry): ChatBlock {
   if (entry.kind === 'agent') {

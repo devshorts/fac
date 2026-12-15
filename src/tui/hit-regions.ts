@@ -34,13 +34,13 @@ export type PaneId =
   | 'text';
 
 export type HitTarget =
-  | { readonly kind: 'divider' }
+  | { readonly kind: 'tab'; readonly tab: ViewTab }
   /** row: content index at the hit row (context-list and files-list: file index; files-diff: hunk index; dashboard-list: task index). */
-  | { readonly kind: 'link'; readonly url: string; readonly linkIndex: number | undefined }
-  /** linkIndex: index into ArtifactsSummary.links when the link is an Artifacts row. */
   | { readonly kind: 'pane'; readonly pane: PaneId; readonly row: number | undefined }
+  /** linkIndex: index into ArtifactsSummary.links when the link is an Artifacts row. */
+  | { readonly kind: 'link'; readonly url: string; readonly linkIndex: number | undefined }
   /** The border columns between the dashboard list and detail; a left press there starts a resize drag. */
-  | { readonly kind: 'tab'; readonly tab: ViewTab };
+  | { readonly kind: 'divider' };
 
 export interface HitRegion extends Box {
   readonly target: HitTarget;

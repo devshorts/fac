@@ -9,18 +9,18 @@ import { stepMouse, WHEEL_LINES } from './task-view/task-view-focus.js';
 
 /** What App does with one mouse event. */
 export type MouseCommand =
-  | { readonly kind: 'close-help' }
-  | { readonly kind: 'divider-drop' }
-  | { readonly kind: 'divider-grab'; readonly x: number }
-  | { readonly kind: 'divider-move'; readonly x: number }
-  | { readonly kind: 'move-selection'; readonly delta: -1 | 1 }
   | { readonly kind: 'none' }
-  | { readonly kind: 'scroll-graph'; readonly delta: number }
-  /** A left press on the dashboard divider at column x. */
   | { readonly kind: 'scroll-help'; readonly delta: number }
-  /** The pointer moved to column x with the divider grabbed. */
+  | { readonly kind: 'close-help' }
+  | { readonly kind: 'scroll-graph'; readonly delta: number }
+  | { readonly kind: 'move-selection'; readonly delta: -1 | 1 }
   | { readonly kind: 'select-task'; readonly taskId: string }
-  | { readonly kind: 'view'; readonly state: ViewState; readonly openUrl: string | undefined };
+  | { readonly kind: 'view'; readonly state: ViewState; readonly openUrl: string | undefined }
+  /** A left press on the dashboard divider at column x. */
+  | { readonly kind: 'divider-grab'; readonly x: number }
+  /** The pointer moved to column x with the divider grabbed. */
+  | { readonly kind: 'divider-move'; readonly x: number }
+  | { readonly kind: 'divider-drop' };
 
 export interface MouseRouteContext {
   /** 'line' and 'confirm' ignore the mouse. */

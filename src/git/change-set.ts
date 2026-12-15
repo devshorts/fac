@@ -16,11 +16,11 @@ export interface ChangedFile extends Omit<DiffFile, 'hunks'> {
 /** Where a task's changes were read from. */
 export type ChangeSource =
   /** base: the ref compared against, e.g. origin/main, or a short sha. */
-  | { readonly kind: 'branch'; readonly branch: string }
+  | { readonly kind: 'worktree'; readonly base: string }
   /** The worktree is gone and the branch is kept. */
-  | { readonly kind: 'gone' }
+  | { readonly kind: 'branch'; readonly branch: string }
   /** The worktree and the branch are both gone. */
-  | { readonly kind: 'worktree'; readonly base: string };
+  | { readonly kind: 'gone' };
 
 /**
  * The repository files a task changed against its base. A file whose uncommitted edit restores the base content is left

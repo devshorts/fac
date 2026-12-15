@@ -7,9 +7,9 @@ import { changeSizeKey } from '../../../views/change-size.js';
 
 /** What the Files tab got when it asked for the changes. */
 export type ChangesRead =
-  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'read'; readonly set: ChangeSet }
   /** message may span lines. */
-  | { readonly kind: 'read'; readonly set: ChangeSet };
+  | { readonly kind: 'failed'; readonly message: string };
 
 export interface ChangesRequest {
   readonly view: TaskView;

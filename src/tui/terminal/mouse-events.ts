@@ -1,14 +1,14 @@
 /** 0-based cell coordinates (SGR reports 1-based; the parser subtracts 1). */
 export type MouseEvent =
-  | { readonly kind: 'drag'; readonly button: 'left' | 'middle' | 'right'; readonly x: number; readonly y: number }
-  /** Motion while the button is held (mode 1002). */
   | {
       readonly kind: 'press' | 'release';
       readonly button: 'left' | 'middle' | 'right';
       readonly x: number;
       readonly y: number;
     }
-  | { readonly kind: 'wheel'; readonly button: 'down' | 'up'; readonly x: number; readonly y: number };
+  /** Motion while the button is held (mode 1002). */
+  | { readonly kind: 'drag'; readonly button: 'left' | 'middle' | 'right'; readonly x: number; readonly y: number }
+  | { readonly kind: 'wheel'; readonly button: 'up' | 'down'; readonly x: number; readonly y: number };
 
 const REPORT = '\u001B?\\[<(\\d+);(\\d+);(\\d+)([Mm])';
 const ONLY_REPORTS = new RegExp(`^(?:${REPORT})+$`);

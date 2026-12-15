@@ -51,7 +51,6 @@ export const baseConfig = defineConfig([
       'perfectionist/sort-named-imports': ['error', { type: 'natural' }],
       'perfectionist/sort-classes': ['error', { type: 'natural' }],
       'perfectionist/sort-enums': ['error', { type: 'natural' }],
-      'perfectionist/sort-union-types': ['error', { type: 'natural', groups: ['unknown', 'nullish'] }],
       '@stylistic/quotes': ['error', 'single', { avoidEscape: true }],
       '@stylistic/lines-between-class-members': [
         'error',

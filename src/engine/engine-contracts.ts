@@ -16,10 +16,6 @@ export type { TaskView } from './task-view.js';
 
 /** Outcome of executing one stage, fed to applyStageResult (engine/transitions.ts). */
 export type StageResult =
-  | { kind: 'conflict'; reason: string; files: string[]; failureContext: string }
-  | { kind: 'error'; reason: string }
-  /** A command printed a `rebase conflict:` line (engine/rebase-conflict.ts) and exited non-zero. */
-  | { kind: 'fail'; reason: string; failureContext: string }
   | {
       kind: 'pass';
       needsHuman?: boolean;
@@ -28,9 +24,13 @@ export type StageResult =
       /** Extra sentence appended to the gate note when the task waits at its gate; ignored when it advances. */
       gateNote?: string;
     }
-  | { kind: 'skipped' }
+  | { kind: 'fail'; reason: string; failureContext: string }
+  /** A command printed a `rebase conflict:` line (engine/rebase-conflict.ts) and exited non-zero. */
+  | { kind: 'conflict'; reason: string; files: string[]; failureContext: string }
+  | { kind: 'error'; reason: string }
+  | { kind: 'stopped' }
   /** The stage did not run: its sizes exclude the task's size, a conflict fix skips it, or its skipUnless condition failed. */
-  | { kind: 'stopped' };
+  | { kind: 'skipped' };
 
 /**
  * transitions.ts: pure. Rules:
@@ -69,11 +69,11 @@ export interface DriveOutcome {
 
 /** What the driver must do after an inbox event is applied. */
 export type InboxEffect =
-  | { kind: 'chat'; text: string }
-  /** Resume the last session of the current stage with this text, then re-evaluate the gate. */
   | { kind: 'none' }
+  /** Resume the last session of the current stage with this text, then re-evaluate the gate. */
+  | { kind: 'revise'; text: string }
   /** Resume the last session of the current stage with this text; state unchanged afterwards. */
-  | { kind: 'revise'; text: string };
+  | { kind: 'chat'; text: string };
 
 /**
  * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).

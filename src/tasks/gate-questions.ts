@@ -117,10 +117,10 @@ export function hasUnpublishedBoards(gate: GateQuestions): boolean {
 
 /** Outcome of reading gate.json for a stage. */
 export type GateQuestionsRead =
-  | { kind: 'invalid'; reason: string }
+  | { kind: 'ok'; gate: GateQuestions }
   | { kind: 'missing' }
   /** reason: one line, "invalid JSON: <message>" or "<issue path>: <issue message>" of the first zod issue. */
-  | { kind: 'ok'; gate: GateQuestions }
+  | { kind: 'invalid'; reason: string }
   /** found: the stage gate.json names; expected: the stage it was read for. */
   | { kind: 'other-stage'; found: string; expected: string };
 

@@ -47,10 +47,12 @@ import type {
   NewTaskResult,
   PauseInput,
   QueuedTaskView,
+  ResumeOptions,
   ResumeTarget,
   TaskView,
 } from './engine-contracts.js';
 import { FactoryError } from './errors.js';
+import { resumeFromProblem } from './resume-stage.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
 import { TaskQueueService } from './task-queue-service.js';
@@ -69,6 +71,7 @@ export interface FactoryAppOpenDeps {
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
 const STEERABLE: readonly TaskStatus[] = ['ready', 'running'];
+const RESUMABLE_FROM: readonly TaskStatus[] = ['paused', 'blocked', 'failed'];
 /** An onboard task in one of these blocks a new one: it can still reach its gate or is waiting there. */
 const ACTIVE_ONBOARDING: ReadonlySet<TaskStatus> = new Set(['ready', 'running', 'awaiting_gate', 'paused']);
 
@@ -245,7 +248,11 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   /** Continues a paused, blocked or failed task; starts a ready task that has no driver, queued or not. */
-  resume(taskId: string): void {
+  resume(taskId: string, options: ResumeOptions = {}): void {
+    if (options.from !== undefined) {
+      this.resumeFrom(taskId, options.from);
+      return;
+    }
     const task = this.requireStatus(taskId, ['ready', 'running', 'paused', 'blocked', 'failed'], 'resume');
     if (task.status === 'ready' || task.status === 'running') {
       if (this.deps.store.isDriverAlive(taskId)) throw new FactoryError(`${taskId} is already running.`);
@@ -346,6 +353,17 @@ export class FactoryApp implements FactoryAppApi {
     } catch (error) {
       return { task: rested, startFailure: error instanceof Error ? error.message : String(error) };
     }
+  }
+
+  private resumeFrom(taskId: string, from: string): void {
+    const task = this.requireStatus(taskId, RESUMABLE_FROM, 'resume');
+    if (this.deps.store.isDriverAlive(taskId)) {
+      throw new FactoryError(`${taskId} has a running driver; wait for it to rest or run \`fac stop ${taskId}\` first.`);
+    }
+    const problem = resumeFromProblem({ workflow: configForTask(this.config, task).workflow, task, from });
+    if (problem !== undefined) throw new FactoryError(problem);
+
+    this.send(taskId, { type: 'resume', from, at: this.nowIso() });
   }
 
   private view(task: TaskState): TaskView {

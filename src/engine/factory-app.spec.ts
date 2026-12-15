@@ -248,6 +248,98 @@ describe('FactoryApp steering', () => {
   });
 });
 
+describe('FactoryApp.resume --from', () => {
+  function lanesHarness(): DriverHarness {
+    const created = DriverHarness.create({
+      workflow: {
+        stages: [
+          { name: 'build', description: 'Build', persona: 'builder' },
+          { name: 'review', description: 'Review', persona: 'reviewer', sizes: ['large'] },
+          { name: 'pr', description: 'Open PR', run: 'true', onFail: 'build', maxLoops: 1 },
+        ],
+      },
+      personas: [
+        { name: 'builder', description: 'Builds', prompt: 'You build.' },
+        { name: 'reviewer', description: 'Reviews', prompt: 'You review.' },
+      ],
+    });
+    harnesses.push(created);
+    return created;
+  }
+
+  function blockedTask(h: DriverHarness, patch: Partial<TaskState> = {}): TaskState {
+    const task = h.newTask();
+    setState(h, task.id, { stage: 'build', status: 'blocked', ...patch });
+    return h.task(task.id);
+  }
+
+  it('appends a resume event with from and starts the driver', () => {
+    const h = lanesHarness();
+    const task = blockedTask(h, { stage: 'pr' });
+
+    h.app.resume(task.id, { from: 'build' });
+
+    expect(h.store.readInbox(task.id, 0).events).toEqual([{ type: 'resume', from: 'build', at: expect.any(String) }]);
+    expect(h.starter.started).toEqual([task.id]);
+  });
+
+  it('resumes from the current stage', () => {
+    const h = lanesHarness();
+    const task = blockedTask(h, { stage: 'pr' });
+
+    h.app.resume(task.id, { from: 'pr' });
+
+    expect(h.store.readInbox(task.id, 0).events).toEqual([{ type: 'resume', from: 'pr', at: expect.any(String) }]);
+  });
+
+  it.each([
+    { name: 'an unknown stage', patch: { stage: 'pr' }, from: 'nope', error: /Stage "nope" is not in the workflow/ },
+    { name: 'a later stage', patch: { stage: 'build' }, from: 'pr', error: /comes after the current stage/ },
+    {
+      name: 'a stage the size skips',
+      patch: { stage: 'pr', size: { value: 'small', source: 'given' } },
+      from: 'review',
+      error: /size small/,
+    },
+  ] satisfies Array<{ name: string; patch: Partial<TaskState>; from: string; error: RegExp }>)(
+    'refuses $name and writes nothing',
+    ({ patch, from, error }) => {
+      const h = lanesHarness();
+      const task = blockedTask(h, patch);
+
+      expect(() => h.app.resume(task.id, { from })).toThrow(error);
+      expect(inboxTypes(h, task.id)).toEqual([]);
+      expect(h.starter.started).toEqual([]);
+    },
+  );
+
+  it('refuses a blocked task with a running driver', () => {
+    const h = lanesHarness();
+    const task = blockedTask(h, { stage: 'pr' });
+    holdDriverLock(h, task.id);
+
+    expect(() => h.app.resume(task.id, { from: 'build' })).toThrow(/T-001 has a running driver/);
+    expect(inboxTypes(h, task.id)).toEqual([]);
+  });
+
+  it('refuses a running task before checking its driver', () => {
+    const h = lanesHarness();
+    const task = blockedTask(h, { stage: 'pr', status: 'running' });
+    holdDriverLock(h, task.id);
+
+    expect(() => h.app.resume(task.id, { from: 'build' })).toThrow(/Cannot resume/);
+    expect(inboxTypes(h, task.id)).toEqual([]);
+  });
+
+  it.each(['ready', 'awaiting_gate', 'done'] as const)('refuses a %s task', (status) => {
+    const h = lanesHarness();
+    const task = blockedTask(h, { stage: 'pr', status });
+
+    expect(() => h.app.resume(task.id, { from: 'build' })).toThrow(/Cannot resume/);
+    expect(inboxTypes(h, task.id)).toEqual([]);
+  });
+});
+
 describe('FactoryApp conversation reads', () => {
   it('returns every inbox event, including those the driver consumed', async () => {
     const h = harness();

@@ -1,6 +1,7 @@
 import { loopTarget, type Gate, type Workflow } from '../config/schema.js';
-import type { InboxEvent, TaskState } from '../tasks/task-state.js';
+import type { InboxEvent, StageFailure, TaskState } from '../tasks/task-state.js';
 import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from './engine-contracts.js';
+import { resumeFromProblem, stagesBetween } from './resume-stage.js';
 import { nextStage, requireStage } from './stage-lookup.js';
 
 type Transition = { task: TaskState; effect: InboxEffect };
@@ -33,9 +34,16 @@ export function waitsAtGate(gate: Gate, needsHuman: boolean | undefined): boolea
   return gate === 'human' || (gate === 'if-needed' && needsHuman !== false);
 }
 
+/** Drops lastFailure when it belongs to the stage that just passed. */
+function clearPassedFailure(task: TaskState): TaskState {
+  if (task.lastFailure?.stage !== task.stage) return task;
+  const { lastFailure: _failure, ...rest } = task;
+  return rest;
+}
+
 function applyPass(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'pass' }>): TaskState {
   const gate = requireStage(workflow, task.stage).gate;
-  const passed = { ...task, conflictLoops: { ...task.conflictLoops, [task.stage]: 0 } };
+  const passed = { ...clearPassedFailure(task), conflictLoops: { ...task.conflictLoops, [task.stage]: 0 } };
   return waitsAtGate(gate, result.needsHuman) ? awaitGate(passed, result) : advance(passed, workflow);
 }
 
@@ -49,20 +57,21 @@ interface LoopBudget {
 }
 
 function loopBack(task: TaskState, workflow: Workflow, input: { budget: LoopBudget; reason: string; failureContext: string }): TaskState {
+  const lastFailure: StageFailure = { stage: task.stage, reason: input.reason, context: input.failureContext };
   const target = loopTarget(requireStage(workflow, task.stage));
   if (target === undefined) {
-    return { ...task, status: 'blocked', note: input.reason };
+    return { ...task, lastFailure, status: 'blocked', note: input.reason };
   }
 
   const { counter, cap, blockedNote } = input.budget;
   const count = (task[counter][task.stage] ?? 0) + 1;
   const spent = { [counter]: { ...task[counter], [task.stage]: count } };
   if (count > cap(target)) {
-    return { ...task, ...spent, status: 'blocked', note: blockedNote(count) };
+    return { ...task, ...spent, lastFailure, status: 'blocked', note: blockedNote(count) };
   }
 
   const { note: _note, ...rest } = task;
-  return { ...rest, ...spent, stage: target.onFail, status: 'ready', pendingFeedback: input.failureContext };
+  return { ...rest, ...spent, lastFailure, stage: target.onFail, status: 'ready', pendingFeedback: input.failureContext };
 }
 
 function applyFail(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'fail' }>): TaskState {
@@ -131,14 +140,44 @@ function pauseNote(event: Extract<InboxEvent, { type: 'pause' }>): string {
   return event.reason === undefined ? by : `${by}: ${event.reason}`;
 }
 
+function isResumable(task: TaskState): boolean {
+  return task.status === 'paused' || task.status === 'blocked' || task.status === 'failed';
+}
+
+/** `The "pr" stage failed: <reason>`, a blank line, then the stored failure context. */
+function failureFeedback(failure: StageFailure): string {
+  return `The "${failure.stage}" stage failed: ${failure.reason}\n\n${failure.context}`;
+}
+
 function resume(task: TaskState, now: string): Transition {
-  if (task.status !== 'paused' && task.status !== 'blocked' && task.status !== 'failed') {
+  if (!isResumable(task)) {
     return ignored(task);
   }
   const { note: _note, ...rest } = task;
   const loops = { ...task.loops, [task.stage]: 0 };
   const conflictLoops = { ...task.conflictLoops, [task.stage]: 0 };
   return { task: { ...rest, loops, conflictLoops, status: 'ready', updatedAt: now }, effect: NO_EFFECT };
+}
+
+/** Moves the task back to `from`, resets the loops it re-enters, and hands the current stage's failure to `from`. */
+function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; now: string }): Transition {
+  const { from, now } = input;
+  if (!isResumable(task) || resumeFromProblem({ workflow, task, from }) !== undefined) {
+    return ignored(task);
+  }
+  const { note: _note, lastFailure, pendingFeedback: _feedback, ...rest } = task;
+  const reset = Object.fromEntries(stagesBetween(workflow, { from, to: task.stage }).map((stage) => [stage, 0]));
+  const feedback = lastFailure?.stage === task.stage ? { pendingFeedback: failureFeedback(lastFailure) } : {};
+  const moved: TaskState = {
+    ...rest,
+    ...feedback,
+    loops: { ...task.loops, ...reset },
+    conflictLoops: { ...task.conflictLoops, ...reset },
+    stage: from,
+    status: 'ready',
+    updatedAt: now,
+  };
+  return { task: moved, effect: NO_EFFECT };
 }
 
 function approve(task: TaskState, workflow: Workflow, input: { stage: string; now: string }): Transition {
@@ -169,7 +208,7 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
     case 'stop':
       return halt(task, 'stopped by user', now);
     case 'resume':
-      return resume(task, now);
+      return event.from === undefined ? resume(task, now) : resumeFrom(task, workflow, { from: event.from, now });
   }
 }
 

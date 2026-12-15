@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 
 import { PersonaSchema, WorkflowSchema, type FactoryConfig } from '../config/schema.js';
-import type { FactoryAppApi, PauseInput, QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
+import type { FactoryAppApi, PauseInput, QueuedTaskView, ResumeOptions, TaskView } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import { orderQueue, planMove, queueEntries, withRanks, type QueueMove } from '../queue/task-queue.js';
@@ -126,7 +126,7 @@ export class FakeFactoryApp implements FactoryAppApi {
   });
   readonly pause = vi.fn<(taskId: string, input: PauseInput) => void>();
   readonly stop = vi.fn<(taskId: string) => void>();
-  readonly resume = vi.fn<(taskId: string) => void>();
+  readonly resume = vi.fn<(taskId: string, options?: ResumeOptions) => void>();
   readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
   readonly ensureDriver = vi.fn<(taskId: string) => void>();
   readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();

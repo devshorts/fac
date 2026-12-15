@@ -276,6 +276,37 @@ describe('applyStageResult', () => {
   });
 });
 
+describe('applyStageResult lastFailure', () => {
+  const failure = { kind: 'fail', reason: 'verdict FAIL', failureContext: 'fix the bug' } as const;
+
+  it.each([
+    { name: 'fail without onFail', task: { stage: 'plan' } },
+    { name: 'fail that loops back', task: { stage: 'review' } },
+    { name: 'fail beyond maxLoops', task: { stage: 'review', loops: { review: 2 } } },
+  ])('$name records the failure', ({ task }) => {
+    const after = stageResult(EngineFixtures.task(task), failure);
+
+    expect(after.lastFailure).toEqual({ stage: task.stage, reason: 'verdict FAIL', context: 'fix the bug' });
+  });
+
+  it('a pass of the failed stage clears it', () => {
+    const before = EngineFixtures.task({ stage: 'review', lastFailure: { stage: 'review', reason: 'r', context: 'c' } });
+
+    const after = stageResult(before, { kind: 'pass' });
+
+    expect(after.lastFailure).toBeUndefined();
+  });
+
+  it('a pass of another stage keeps it', () => {
+    const lastFailure = { stage: 'review', reason: 'r', context: 'c' };
+    const before = EngineFixtures.task({ stage: 'build', lastFailure });
+
+    const after = stageResult(before, { kind: 'pass' });
+
+    expect(after.lastFailure).toEqual(lastFailure);
+  });
+});
+
 function messageChatCases(): InboxCase[] {
   return (['ready', 'paused', 'blocked', 'failed', 'done'] as const).map((status) => ({
     name: `message while ${status} chats without changing state`,
@@ -353,6 +384,97 @@ function resumeCases(): InboxCase[] {
   return [...applied, ...ignoredCases];
 }
 
+function resumeFromCases(): InboxCase[] {
+  const resumeFrom = (from: string): InboxEvent => ({ type: 'resume', from, at: AT });
+  const invalid = [
+    { name: 'an unknown stage', from: 'nope' },
+    { name: 'a stage after the current one', from: 'cleanup' },
+  ].map(({ name, from }) => ({
+    name: `resume from ${name} is ignored`,
+    task: { stage: 'pr', status: 'blocked' as const, note: 'why', loops: { pr: 2 } },
+    event: resumeFrom(from),
+    expected: { stage: 'pr', status: 'blocked' as const, note: 'why', loops: { pr: 2 }, updatedAt: FIXTURE_CREATED_AT },
+    effect: NONE,
+  }));
+  const wrongStatus = (['ready', 'running', 'awaiting_gate', 'done'] as const).map((status) => ({
+    name: `resume from build while ${status} is ignored`,
+    task: { stage: 'pr', status, loops: { pr: 1 } },
+    event: resumeFrom('build'),
+    expected: { stage: 'pr', status, loops: { pr: 1 }, updatedAt: FIXTURE_CREATED_AT },
+    effect: NONE,
+  }));
+  return [...invalid, ...wrongStatus];
+}
+
+describe('applyInboxEvent resume --from', () => {
+  const lastFailure = { stage: 'pr', reason: 'command exited with code 1', context: 'rebase conflict: shared.txt' };
+  const blockedAtPr = (overrides: Partial<TaskState> = {}): TaskState =>
+    EngineFixtures.task({
+      stage: 'pr',
+      status: 'blocked',
+      note: 'command exited with code 1 (failed 2 times)',
+      loops: { plan: 1, build: 1, review: 1, pr: 2 },
+      lastFailure,
+      ...overrides,
+    });
+
+  it('resume from build moves a blocked pr task back', () => {
+    const after = inbox(blockedAtPr(), { type: 'resume', from: 'build', at: AT });
+
+    expect(after.effect).toEqual(NONE);
+    expect(after.task).toMatchObject({
+      stage: 'build',
+      status: 'ready',
+      loops: { plan: 1, build: 0, review: 0, pr: 0 },
+      updatedAt: FIXTURE_NOW,
+    });
+    expect(after.task.note).toBeUndefined();
+    expect(after.task.lastFailure).toBeUndefined();
+    expect(after.task.pendingFeedback).toBe(
+      'The "pr" stage failed: command exited with code 1\n\nrebase conflict: shared.txt',
+    );
+  });
+
+  it('resume from the current stage resets its loop counter and delivers the failure', () => {
+    const after = inbox(blockedAtPr(), { type: 'resume', from: 'pr', at: AT }).task;
+
+    expect(after).toMatchObject({ stage: 'pr', status: 'ready', loops: { build: 1, review: 1, pr: 0 } });
+    expect(after.pendingFeedback).toContain('rebase conflict: shared.txt');
+  });
+
+  it('a failed task with no lastFailure resumes without feedback and drops stale feedback', () => {
+    const before = blockedAtPr({ status: 'failed', lastFailure: undefined, pendingFeedback: 'stale' });
+
+    const after = inbox(before, { type: 'resume', from: 'build', at: AT }).task;
+
+    expect(after).toMatchObject({ stage: 'build', status: 'ready' });
+    expect(after.pendingFeedback).toBeUndefined();
+  });
+
+  it('ignores a lastFailure recorded for another stage', () => {
+    const before = blockedAtPr({ lastFailure: { stage: 'review', reason: 'r', context: 'old review' } });
+
+    const after = inbox(before, { type: 'resume', from: 'build', at: AT }).task;
+
+    expect(after.pendingFeedback).toBeUndefined();
+  });
+
+  it('ignores a stage the task size skips', () => {
+    const sized = EngineFixtures.workflow({
+      stages: [
+        { name: 'build', description: 'Build', persona: 'builder' },
+        { name: 'review', description: 'Review', persona: 'reviewer', sizes: ['large'] },
+        { name: 'pr', description: 'Open PR', run: 'true' },
+      ],
+    });
+    const before = blockedAtPr({ size: { value: 'small', source: 'given' } });
+
+    const after = applyInboxEvent({ task: before, workflow: sized, event: { type: 'resume', from: 'review', at: AT }, now: FIXTURE_NOW });
+
+    expect(after.task).toBe(before);
+  });
+});
+
 describe('applyInboxEvent', () => {
   const cases: InboxCase[] = [
     {
@@ -421,6 +543,7 @@ describe('applyInboxEvent', () => {
     ...messageChatCases(),
     ...haltCases(),
     ...resumeCases(),
+    ...resumeFromCases(),
   ];
 
   it.each(cases)('$name', ({ task, event, expected, effect, absent = [] }) => {

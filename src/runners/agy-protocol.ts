@@ -20,7 +20,7 @@ export interface AgyArgsInput {
 }
 
 function permissionArgs(permissions: RunRequest['permissions']): string[] {
-  return permissions === 'task-files' ? ['--mode', 'accept-edits', '--sandbox'] : ['--mode', 'auto', '--dangerously-skip-permissions'];
+  return permissions === 'task-files' ? ['--mode', 'auto', '--sandbox'] : ['--mode', 'auto', '--dangerously-skip-permissions'];
 }
 
 export function buildAgyArgs(input: AgyArgsInput): string[] {

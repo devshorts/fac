@@ -2,10 +2,9 @@ import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tan
 import { format } from 'date-fns';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import type { TaskRow } from '../../src/web/web-api-contracts.js';
 import { queryKeys, type DashboardClient } from './dashboard-client.js';
 import { TaskDetailPanel } from './task-detail-panel.js';
-import { TaskTable } from './task-table.js';
+import { TasksSection } from './tasks-section.js';
 import { useTaskEvents, type ConnectionState, type EventSourceFactory } from './use-task-events.js';
 import { useWideLayout } from './use-wide-layout.js';
 import { WaitingSection } from './waiting-section.js';
@@ -38,43 +37,6 @@ function bannerText(connection: ConnectionState, updatedAt: string | undefined, 
     return `Lost connection to fac web.${asOf} retrying.`;
   }
   return error === null ? undefined : `Could not load tasks: ${error.message}`;
-}
-
-function TasksSection(props: {
-  rows: readonly TaskRow[] | undefined;
-  selectedId: string | undefined;
-  onSelect: (taskId: string) => void;
-  now: Date;
-}) {
-  const [showDone, setShowDone] = useState(false);
-  const all = props.rows;
-  const doneCount = all?.filter((row) => row.view.task.status === 'done').length ?? 0;
-  const visible = all?.filter((row) => showDone || row.view.task.status !== 'done');
-
-  const empty =
-    all?.length === 0
-      ? 'No tasks. Create one with fac new <title>.'
-      : visible?.length === 0
-        ? 'Every task is done. Check Show done to list them.'
-        : undefined;
-  return (
-    <section data-section="tasks" aria-labelledby="tasks-heading">
-      <div className="section-head">
-        <h2 id="tasks-heading">
-          Tasks{visible !== undefined && <span className="count"> ({visible.length})</span>}
-        </h2>
-        <label className="toggle">
-          <input type="checkbox" checked={showDone} onChange={(event) => setShowDone(event.target.checked)} /> Show done (
-          {doneCount})
-        </label>
-      </div>
-      {visible === undefined && <div className="muted">Loading tasks...</div>}
-      {empty !== undefined && <div className="muted">{empty}</div>}
-      {visible !== undefined && visible.length > 0 && (
-        <TaskTable rows={visible} selectedId={props.selectedId} onSelect={props.onSelect} now={props.now} />
-      )}
-    </section>
-  );
 }
 
 function Dashboard({ client, openEvents, clock }: AppProps) {

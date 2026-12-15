@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
 import { agentRun, taskView, type FakeFactoryApp } from '../testing/fake-factory-app.js';
-import { KEYS, TuiHarness } from '../testing/tui-harness.js';
+import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
 import { PANEL_TOP } from './screen-layout.js';
 
 const harnesses: TuiHarness[] = [];
@@ -15,8 +15,8 @@ afterEach(() => {
 });
 
 /** Starts the TUI on `views` and forgets the listing its first frame made. */
-async function started(views: TaskView[], rows = 40): Promise<TuiHarness> {
-  const h = TuiHarness.create(views, { size: { rows } });
+async function started(views: TaskView[], options: Pick<TuiHarnessOptions, 'size' | 'handoff'> = {}): Promise<TuiHarness> {
+  const h = TuiHarness.create(views, options);
   harnesses.push(h);
   h.writeTaskFile('T-001', 'brief.md', Array.from({ length: 80 }, (_, index) => `brief line ${index + 1}`).join('\n\n'));
   await h.start();
@@ -66,7 +66,7 @@ describe('keys that only change the screen do not list the tasks', () => {
   });
 
   it('scrolling the graph overlay', async () => {
-    await expectKeysWithoutReload(await started(runningViews(), 8), 'g', KEYS.down, KEYS.up, KEYS.right, KEYS.esc);
+    await expectKeysWithoutReload(await started(runningViews(), { size: { rows: 8 } }), 'g', KEYS.down, KEYS.up, KEYS.right, KEYS.esc);
   });
 });
 
@@ -130,6 +130,7 @@ const CHANGES: readonly ChangeCase[] = [
     keys: ['b', KEYS.enter],
     onCall: (app, effect) => app.resume.mockImplementation(effect),
   },
+  { name: 'remove the worktree', status: 'paused', keys: ['W'], onCall: (app, effect) => app.clean.mockImplementation(effect) },
 ];
 
 describe('keys that change a task', () => {
@@ -152,6 +153,26 @@ describe('keys that change a task', () => {
     await h.press(...keys);
 
     expect(h.statusRow()).toContain('driver refused');
+    expect(h.frame()).toContain(CHANGED_TITLE);
+  });
+});
+
+describe('keys that open a program', () => {
+  it.each([
+    { name: 'the reply editor', key: 'R' },
+    { name: 'a task file', key: 'f' },
+    { name: 'the agent session', key: 'o' },
+  ])('$name shows what the program changed once it closes', async ({ key }) => {
+    const run = vi.fn(async () => {
+      h.app.replaceView(changedView('paused'));
+      return 0;
+    });
+    const h = await started([taskView('T-001', { status: 'paused' })], { handoff: { run } });
+    h.app.resumeTarget.mockReturnValue({ argv: ['agent'], cwd: '.', sessionName: 'fac T-001 plan (planner)' });
+
+    await h.press(key);
+
+    expect(run).toHaveBeenCalledTimes(1);
     expect(h.frame()).toContain(CHANGED_TITLE);
   });
 });

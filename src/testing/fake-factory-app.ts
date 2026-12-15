@@ -15,6 +15,7 @@ import type {
   TaskView,
 } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
+import type { ResumeTarget } from '../engine/resume-target.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import { orderQueue, planMove, queueEntries, withRanks, type QueueMove } from '../queue/task-queue.js';
@@ -204,6 +205,8 @@ export class FakeFactoryApp implements FactoryAppApi {
     return { task: created.task, started: false };
   });
   readonly listTasks = vi.fn<() => TaskView[]>(() => this.views);
+  /** Defaults to no agent session. */
+  readonly resumeTarget = vi.fn<(taskId: string) => ResumeTarget | undefined>(() => undefined);
   /** Inbox events per task id. */
   readonly inbox = new Map<string, InboxEvent[]>();
 
@@ -249,10 +252,6 @@ export class FakeFactoryApp implements FactoryAppApi {
 
   answer(): never {
     throw new Error('not used');
-  }
-
-  resumeTarget(): undefined {
-    return undefined;
   }
 
   formatLogLine(run: RunRecord, raw: string): string | undefined {

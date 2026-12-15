@@ -17,6 +17,11 @@ export class FactoryPaths {
     return path.join(this.factoryDir, 'workflow.svg');
   }
 
+  /** Where `fac graph --files --svg` writes when given no file. */
+  get workflowFilesSvgFile(): string {
+    return path.join(this.factoryDir, 'workflow-files.svg');
+  }
+
   get personasDir(): string {
     return path.join(this.factoryDir, 'personas');
   }

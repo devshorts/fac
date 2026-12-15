@@ -1,15 +1,14 @@
 import fs from 'node:fs';
-import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { packageDefaultsDir } from './init.js';
+import { packageSkillFile } from './init.js';
 
 const PUBLISH_HEADING = '## Publish design boards';
 const GATE_HEADING = '## Present a gate';
 
 function skillText(): string {
-  return fs.readFileSync(path.join(path.dirname(packageDefaultsDir()), 'skill', 'SKILL.md'), 'utf8');
+  return fs.readFileSync(packageSkillFile(), 'utf8');
 }
 
 describe('shipped factory skill', () => {

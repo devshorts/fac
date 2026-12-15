@@ -88,9 +88,9 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
 export function steeringCommands(context: CliContext): CommandSpec[] {
   const steers = SIMPLE_STEERS.flatMap((steer) => {
     const command = simpleCommand(context, steer);
-    return steer.name === 'reply' ? [command, answerCommand(context), artifactCommand(context)] : [command];
+    return steer.name === 'reply' ? [command, answerCommand(context)] : [command];
   });
-  return [...steers, cleanCommand(context), openCommand(context)];
+  return [...steers, artifactCommand(context), cleanCommand(context), openCommand(context)];
 }
 
 function simpleCommand(context: CliContext, steer: SimpleSteer): CommandSpec {

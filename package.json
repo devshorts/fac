@@ -11,6 +11,7 @@
     "postbuild": "chmod +x dist/cli.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:live": "FAC_LIVE=1 vitest run --config vitest.live.config.ts",
     "check": "pnpm typecheck && pnpm test"
   },
   "engines": {

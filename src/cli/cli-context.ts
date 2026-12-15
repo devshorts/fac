@@ -1,6 +1,6 @@
 import type { FactoryAppApi, ResumeTarget } from '../engine/engine-contracts.js';
 import type { UserConfigPaths } from '../paths/user-config-paths.js';
-import type { KeyBindingSet } from '../tui/key-binding-set.js';
+import type { TuiLaunch } from '../tui/launch-tui.js';
 import type { WebHost } from '../web/web-host.js';
 
 export interface CliIo {
@@ -14,13 +14,6 @@ export interface InitOutcome {
   readonly repoRoot: string;
   readonly created: readonly string[];
   readonly skipped: readonly string[];
-}
-
-export interface TuiLaunch {
-  /** Ids the queue started just before launch, shown on the first status line. */
-  readonly startedFromQueue: readonly string[];
-  /** The keys in effect. */
-  readonly keyBindings: KeyBindingSet;
 }
 
 /** Everything the commands touch outside their own logic, injected so commands are testable. */

@@ -7,14 +7,18 @@ import type { KeyBindingSet } from './key-binding-set.js';
 import { restoreMouseOnExit, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
 import { FileUiPreferences } from './ui-preferences.js';
 
-export interface TuiOptions {
+/** What the command that opens the TUI decides. */
+export interface TuiLaunch {
+  /** Ids the queue started just before launch, shown on the first status line. */
+  readonly startedFromQueue: readonly string[];
+  /** The keys in effect. */
+  readonly keyBindings: KeyBindingSet;
+}
+
+export interface TuiOptions extends TuiLaunch {
   /** $VISUAL/$EDITOR value. */
   readonly editor: string;
   readonly linkOpener: LinkOpener;
-  /** The keys in effect. */
-  readonly keyBindings: KeyBindingSet;
-  /** Ids the queue started just before launch. */
-  readonly startedFromQueue: readonly string[];
   /** URL of the live `fac web` server, read on every poll. */
   readonly dashboardUrl: () => string | undefined;
   /** ui.yml outside the repo, from UserConfigPaths. */

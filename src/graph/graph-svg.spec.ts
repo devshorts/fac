@@ -1,4 +1,5 @@
-import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { XMLParser } from 'fast-xml-parser';
+import { SyntaxValidator } from 'fast-xml-validator';
 import { describe, expect, it } from 'vitest';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
@@ -37,7 +38,7 @@ describe('renderGraphSvg', () => {
     const svg = renderGraphSvg(buildWorkflowGraph(sized()));
 
     await expect(svg).toMatchFileSnapshot('./__snapshots__/graph-svg.sized.svg');
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     expect(Object.keys(new XMLParser().parse(svg) as object)).toEqual(['svg']);
     expect(svg).toContain('role="img"');
     expect(svg).toContain('<title>fac workflow: 13 stages, lanes small, medium, large</title>');
@@ -86,7 +87,7 @@ describe('renderGraphSvg', () => {
     const svg = renderGraphSvg(buildWorkflowGraph(unsized()));
 
     await expect(svg).toMatchFileSnapshot('./__snapshots__/graph-svg.unsized.svg');
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     expect(laneBlocks(svg)).toHaveLength(1);
     expect(count(svg, /class="lane-label"/)).toBe(0);
     expect(count(svg, /class="gate gate-human"/)).toBe(1);
@@ -98,7 +99,7 @@ describe('renderGraphSvg', () => {
     const svg = renderGraphSvg(buildWorkflowGraph({ ...sized(), task: largeTask() }));
 
     await expect(svg).toMatchFileSnapshot('./__snapshots__/graph-svg.task.svg');
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     const lane = laneBlocks(svg)[0] ?? '';
     expect(lane).toMatch(/<title>review:[^<]*<\/title><rect class="box"[^>]*stroke-width="3"/);
     expect(count(lane, /stroke-width="3"/)).toBe(1);
@@ -121,7 +122,7 @@ describe('renderGraphSvg', () => {
       })
     );
 
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     expect(svg).toContain('planner (agy a&lt;b&amp;c)');
   });
 });

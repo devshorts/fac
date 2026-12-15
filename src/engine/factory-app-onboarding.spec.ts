@@ -224,10 +224,12 @@ describe('FactoryApp onboarding', () => {
     }
     const after = OnboardingFixture.snapshot(h.repo.paths);
 
-    for (const [relative, bytes] of before) {
-      if (relative.startsWith('personas/') && relative.endsWith('.yaml')) {
-        expect(after.get(relative)).toEqual(bytes);
-      }
+    const personaYamls = [...before].filter(
+      ([relative]) => relative.startsWith('personas/') && relative.endsWith('.yaml')
+    );
+
+    for (const [relative, bytes] of personaYamls) {
+      expect(after.get(relative)).toEqual(bytes);
     }
   });
 

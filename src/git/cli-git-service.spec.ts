@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { UnifiedDiffRequest } from './git-service.js';
 
+import { processEnvironment } from '../env/process.environment.js';
 import { SshStub } from '../testing/ssh-stub.js';
 import { TempRepo } from '../testing/temp-repo.js';
 import { CliGitService, parseNumStat } from './cli-git-service.js';
@@ -442,7 +443,7 @@ describe('CliGitService', () => {
       /** Fetches origin's newest commit with only `env` naming an ssh command, and returns the args ssh got. */
       function fetchOverSsh(env: NodeJS.ProcessEnv = {}): string[] {
         const unset = { GIT_SSH_COMMAND: undefined, GIT_SSH: undefined, GIT_CONFIG_GLOBAL: '/dev/null' };
-        const service = new CliGitService({ ...process.env, ...unset, ...env });
+        const service = new CliGitService({ ...processEnvironment(), ...unset, ...env });
         const newest = advanceOrigin();
 
         expect(fetchMain({ service })).toBe(newest);

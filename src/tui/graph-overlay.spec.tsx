@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { GraphTextLine } from '../graph/graph-text.js';
 
+import { lineAt } from '../testing/line-at.js';
 import {
   graphLines,
   GraphOverlay,
@@ -91,7 +92,7 @@ describe('graphLines', () => {
       20
     );
 
-    expect(lineText(lines[0]!).length).toBeLessThanOrEqual(20);
+    expect(lineText(lineAt(lines, 0)).length).toBeLessThanOrEqual(20);
     expect(lines[1]?.spans[0]?.tone).toBe('dim');
     expect(lines[2]?.spans[0]).toMatchObject({ tone: 'bright', bold: true });
   });

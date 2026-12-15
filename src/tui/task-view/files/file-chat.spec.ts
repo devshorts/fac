@@ -5,6 +5,7 @@ import type { GateSource, TaskStatus } from '../../../tasks/task-state.js';
 import { FactoryError } from '../../../engine/errors.js';
 import { changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
 import { taskView } from '../../../testing/fake-factory-app.js';
+import { requiredValue } from '../../../testing/required-value.js';
 import {
   fileChatPlaceholder,
   fileChatRoute,
@@ -78,7 +79,8 @@ describe('sendFileChat', () => {
 
     const result = sendFileChat(app, request(status));
 
-    expect(app.say.mock.invocationCallOrder[0]).toBeLessThan(app.resume.mock.invocationCallOrder[0]!);
+    const resumeOrder = requiredValue(app.resume.mock.invocationCallOrder[0], 'call to resume');
+    expect(app.say.mock.invocationCallOrder[0]).toBeLessThan(resumeOrder);
     expect(words(result)).toBe('Sent and resumed T-012. The answer appears in Chat.  "why?"');
   });
 

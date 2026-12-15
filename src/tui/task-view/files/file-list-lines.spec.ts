@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { changedFile, sampleChangeSet } from '../../../testing/changed-file-fixtures.js';
+import { lineAt } from '../../../testing/line-at.js';
 import { tonesOf } from '../../../testing/span-tones.js';
 import { lineText } from '../../text/styled-text.js';
 import { changeListLines, changeSummaryLine } from './file-list-lines.js';
@@ -28,7 +29,7 @@ describe('changeListLines', () => {
 
   it('gives each status its colour', () => {
     const lines = changeListLines(BOARD.files, { selected: 9, focused: false, width: 48, rows: 10 });
-    const statusTone = (row: number) => lines[row]!.spans.find(piece => /^[AMDR] $/.test(piece.text))?.tone;
+    const statusTone = (row: number) => lineAt(lines, row).spans.find(piece => /^[AMDR] $/.test(piece.text))?.tone;
 
     expect([0, 1, 2, 3].map(statusTone)).toEqual(['text', 'green', 'red', 'magenta']);
     expect(tonesOf(lines[0])).toContainEqual(['* ', 'yellow']);
@@ -41,8 +42,8 @@ describe('changeListLines', () => {
   });
 
   it('fills the selected row while the list has focus and only colours it otherwise', () => {
-    const focused = changeListLines(BOARD.files, { selected: 1, focused: true, width: 36, rows: 10 })[1]!;
-    const blurred = changeListLines(BOARD.files, { selected: 1, focused: false, width: 36, rows: 10 })[1]!;
+    const focused = lineAt(changeListLines(BOARD.files, { selected: 1, focused: true, width: 36, rows: 10 }), 1);
+    const blurred = lineAt(changeListLines(BOARD.files, { selected: 1, focused: false, width: 36, rows: 10 }), 1);
 
     expect(focused.spans).toEqual([expect.objectContaining({ tone: 'ink', background: 'cyan', bold: true })]);
     expect(blurred.spans).toEqual([expect.objectContaining({ tone: 'cyan', bold: true })]);
@@ -62,9 +63,9 @@ describe('changeListLines', () => {
 
     const lines = changeListLines(files, { selected: 9, focused: false, width: 40, rows: 10 });
 
-    expect(lineText(lines[0]!)).toMatch(/^ {4}A docs\/tab-strip\.png +bin$/);
+    expect(lineText(lineAt(lines, 0))).toMatch(/^ {4}A docs\/tab-strip\.png +bin$/);
     expect(tonesOf(lines[0]).at(-1)?.[1]).toBe('dim');
-    expect(lineText(lines[1]!)).toMatch(/^ {4}R src\/a-new-name-for-it\.ts +\+0 -0$/);
+    expect(lineText(lineAt(lines, 1))).toMatch(/^ {4}R src\/a-new-name-for-it\.ts +\+0 -0$/);
   });
 
   it('windows the rows so the selected file stays in view', () => {

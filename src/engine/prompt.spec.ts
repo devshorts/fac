@@ -214,7 +214,7 @@ describe('buildPrompt firstMessage', () => {
 
     const { firstMessage } = buildPrompt(input);
 
-    expect(firstMessage).toMatch(/^[\x00-\x7f]*$/);
+    expect(firstMessage).toMatch(/^\p{ASCII}*$/u);
     expect(firstMessage.trimEnd().endsWith('Do better.')).toBe(true);
   });
 });

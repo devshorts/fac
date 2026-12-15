@@ -41,6 +41,18 @@ class HeldReads {
   }
 }
 
+async function waitForReads(reads: HeldReads, taskIds: readonly string[]): Promise<void> {
+  await vi.waitFor(() => {
+    expect(reads.taskIds).toEqual(taskIds);
+  });
+}
+
+async function waitForRestTimer(timers: ManualTimerScheduler): Promise<void> {
+  await vi.waitFor(() => {
+    expect(timers.pendingCount).toBe(1);
+  });
+}
+
 /** The dashboard with held reads and a virtual clock for the rest delay. */
 class ChangeSizeFixture {
   readonly h: TuiHarness;
@@ -58,29 +70,17 @@ class ChangeSizeFixture {
 
   /** Keeps the selection still until the rest delay is over. */
   async rest(): Promise<void> {
-    await this.waitForRestTimer();
+    await waitForRestTimer(this.timers);
     this.timers.advance(CHANGE_SIZE_REST_MS);
   }
 
   async start(): Promise<void> {
     await this.h.start();
-    await this.waitForRestTimer();
+    await waitForRestTimer(this.timers);
   }
 
   async waitForChanges(text: string): Promise<void> {
     await this.h.waitFor(() => this.changesRow() === text);
-  }
-
-  async waitForReads(taskIds: readonly string[]): Promise<void> {
-    await vi.waitFor(() => {
-      expect(this.reads.taskIds).toEqual(taskIds);
-    });
-  }
-
-  private async waitForRestTimer(): Promise<void> {
-    await vi.waitFor(() => {
-      expect(this.timers.pendingCount).toBe(1);
-    });
   }
 }
 
@@ -162,6 +162,7 @@ describe('change size of the selected task', () => {
     });
 
     await fixture.waitForChanges('1 file +10 -2 (* 1 file +1 -0 uncommitted)');
+    expect(fixture.changesRow()).toBe('1 file +10 -2 (* 1 file +1 -0 uncommitted)');
   });
 
   it('reads only the task the selection rests on', async () => {
@@ -216,11 +217,11 @@ describe('change size of the selected task', () => {
     expect(fixture.reads.taskIds).toEqual(['T-001']);
 
     await fixture.h.press('u');
-    await fixture.waitForReads(['T-001', 'T-001']);
+    await waitForReads(fixture.reads, ['T-001', 'T-001']);
     expect(fixture.changesRow()).toBe('1 file +5 -0');
 
     fixture.h.app.replaceView(taskView('T-001', { status: 'running', runs: [ENDED_RUN] }));
-    await fixture.waitForReads(['T-001', 'T-001', 'T-001']);
+    await waitForReads(fixture.reads, ['T-001', 'T-001', 'T-001']);
     expect(fixture.changesRow()).toBe('1 file +5 -0');
   });
 
@@ -228,7 +229,7 @@ describe('change size of the selected task', () => {
     const fixture = await started();
     await fixture.rest();
     await fixture.h.press('u');
-    await fixture.waitForReads(['T-001', 'T-001']);
+    await waitForReads(fixture.reads, ['T-001', 'T-001']);
 
     fixture.reads.finish(1, insertions(6));
     await fixture.waitForChanges('1 file +6 -0');
@@ -254,7 +255,7 @@ describe('change size of the selected task', () => {
   ])('shows - after %s and retries only when asked', async (_name, settle) => {
     const fixture = await startedWithSize();
     await fixture.h.press('u');
-    await fixture.waitForReads(['T-001', 'T-001']);
+    await waitForReads(fixture.reads, ['T-001', 'T-001']);
 
     settle(fixture.reads);
     await fixture.waitForChanges('-');
@@ -263,7 +264,7 @@ describe('change size of the selected task', () => {
     expect(fixture.reads.taskIds).toEqual(['T-001', 'T-001']);
 
     await fixture.h.press('u');
-    await fixture.waitForReads(['T-001', 'T-001', 'T-001']);
+    await waitForReads(fixture.reads, ['T-001', 'T-001', 'T-001']);
   });
 
   it('shows an error that is not a factory error on the status line', async () => {

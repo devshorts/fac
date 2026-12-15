@@ -10,19 +10,25 @@ const AT = '2026-01-01T00:00:00.000Z';
 
 export type GraphConfig = Pick<WorkflowGraphInput, 'personas' | 'workflow'>;
 
+function personasByName(inputs: readonly unknown[]): ReadonlyMap<string, Persona> {
+  const personas = inputs.map(input => PersonaSchema.parse(input));
+
+  return new Map(personas.map(persona => [persona.name, persona]));
+}
+
 /** Workflows, personas and tasks for the graph model and renderer specs. */
-export class GraphFixtures {
+export const GraphFixtures = {
   /**
    * notesOnly: one persona stage, notesy, reads notes.md that nothing writes.
    * clean: stage a writes x.md; stage b reads x.md and brief.md.
    */
-  static files(): { notesOnly: GraphConfig; clean: GraphConfig } {
+  files(): { notesOnly: GraphConfig; clean: GraphConfig } {
     return {
       notesOnly: {
         workflow: EngineFixtures.workflow({
           stages: [{ name: 'notesy', description: 'Reads notes', persona: 'notesy' }],
         }),
-        personas: GraphFixtures.personas([
+        personas: personasByName([
           { name: 'notesy', description: 'Reads notes', prompt: 'You read.', reads: ['notes.md'] },
         ]),
       },
@@ -33,16 +39,16 @@ export class GraphFixtures {
             { name: 'b', description: 'Reads x', persona: 'reader' },
           ],
         }),
-        personas: GraphFixtures.personas([
+        personas: personasByName([
           { name: 'writer', description: 'Writes x', prompt: 'You write.', writes: ['x.md'] },
           { name: 'reader', description: 'Reads x', prompt: 'You read.', reads: ['x.md', 'brief.md'] },
         ]),
       },
     };
-  }
+  },
 
   /** A large task at review after one structure/review loop; synthesize was skipped by its skipUnless. */
-  static largeTask(): GraphTask {
+  largeTask(): GraphTask {
     const ran = GraphFixtures.ran;
 
     return EngineFixtures.task({
@@ -64,30 +70,30 @@ export class GraphFixtures {
         ran('review', { runId: 'review-2' }),
       ],
     });
-  }
+  },
 
   /** The built-in onboarding workflow: scan -> trial-checks -> propose -> apply (apply-onboarding) -> cleanup. */
-  static onboarding(): GraphConfig {
+  onboarding(): GraphConfig {
     return {
       workflow: onboardWorkflow(GraphFixtures.unsized().workflow),
-      personas: GraphFixtures.personas([{ name: 'onboarder', description: 'Onboards', prompt: 'You onboard.' }]),
+      personas: personasByName([{ name: 'onboarder', description: 'Onboards', prompt: 'You onboard.' }]),
     };
-  }
+  },
 
-  static ran(stage: string, overrides: Partial<RunRecord> = {}): RunRecord {
+  ran(stage: string, overrides: Partial<RunRecord> = {}): RunRecord {
     return EngineFixtures.run({ stage, startedAt: AT, ...overrides });
-  }
+  },
 
   /** The shipped 13-stage sized workflow (SizedWorkflow). */
-  static sized(): GraphConfig {
+  sized(): GraphConfig {
     return {
       workflow: EngineFixtures.workflow(SizedWorkflow.input()),
-      personas: GraphFixtures.personas(SizedWorkflow.personas()),
+      personas: personasByName(SizedWorkflow.personas()),
     };
-  }
+  },
 
   /** plan (persona planner on agy gemini-pro, gate human) -> build (command, onFail plan) -> cleanup. */
-  static unsized(): GraphConfig {
+  unsized(): GraphConfig {
     return {
       workflow: EngineFixtures.workflow({
         stages: [
@@ -96,14 +102,14 @@ export class GraphFixtures {
           { name: 'cleanup', description: 'Clean up', action: 'cleanup' },
         ],
       }),
-      personas: GraphFixtures.personas([
+      personas: personasByName([
         { name: 'planner', description: 'Plans', prompt: 'You plan.', runner: 'agy', model: 'gemini-pro' },
       ]),
     };
-  }
+  },
 
   /** An unsized task at build after plan ran once and build failed back to plan once. */
-  static unsizedTask(): GraphTask {
+  unsizedTask(): GraphTask {
     const ran = GraphFixtures.ran;
 
     return EngineFixtures.task({
@@ -116,11 +122,5 @@ export class GraphFixtures {
         ran('build', { kind: 'command', runId: 'build-2' }),
       ],
     });
-  }
-
-  private static personas(inputs: readonly unknown[]): ReadonlyMap<string, Persona> {
-    const personas = inputs.map(input => PersonaSchema.parse(input));
-
-    return new Map(personas.map(persona => [persona.name, persona]));
-  }
-}
+  },
+};

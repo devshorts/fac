@@ -59,7 +59,7 @@ function descendants(command: Command): Command[] {
 function pathOf(command: Command): string {
   const parent = command.parent;
 
-  return parent === null || parent.parent === null ? command.name() : `${pathOf(parent)} ${command.name()}`;
+  return parent?.parent ? `${pathOf(parent)} ${command.name()}` : command.name();
 }
 
 describe('fac help', () => {
@@ -148,12 +148,15 @@ describe('fac help', () => {
       expect(help).toContain('Examples:');
 
       for (const argument of command.registeredArguments) {
-        expect(argument.description.length, argument.name()).toBeGreaterThan(0);
+        expect(argument.description.length, `${argument.name()} has no description`).toBeGreaterThan(0);
       }
 
       for (const option of command.options) {
-        expect(option.description.length, option.flags).toBeGreaterThan(0);
-        expect(examplesBlock(help), option.flags).toContain(option.short ?? option.long ?? option.flags);
+        expect(option.description.length, `${option.flags} has no description`).toBeGreaterThan(0);
+
+        expect(examplesBlock(help), `no example uses ${option.flags}`).toContain(
+          option.short ?? option.long ?? option.flags
+        );
       }
     }
   );

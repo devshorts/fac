@@ -76,46 +76,71 @@ describe('stagePersona', () => {
 
 describe('waitingLabel', () => {
   it.each([
-    ['running task', taskView('T-001', { status: 'running' }), undefined, undefined],
-    ['stale driver', taskView('T-001', { status: 'running', stale: true }), undefined, 'stale driver'],
-    ['blocked', taskView('T-001', { status: 'blocked' }), undefined, 'blocked'],
-    ['failed', taskView('T-001', { status: 'failed' }), undefined, 'failed'],
-    [
-      'questions',
-      taskView('T-001', { status: 'awaiting_gate', stage: 'synthesize' }),
-      'questions.md',
-      'answer questions',
-    ],
-    ['design', taskView('T-001', { status: 'awaiting_gate', stage: 'design' }), 'design.md', 'review design'],
-    ['plan', taskView('T-001', { status: 'awaiting_gate', stage: 'plan' }), 'plan.md', 'approve plan'],
-    [
-      'onboarding',
-      taskView('T-001', { status: 'awaiting_gate', stage: 'propose' }),
-      'onboarding.md',
-      'review onboarding',
-    ],
-    ['no key file', taskView('T-001', { status: 'awaiting_gate', stage: 'merge' }), undefined, 'approve merge'],
-  ])('%s', (_name, view, keyFile, expected) => {
+    {
+      name: 'running task',
+      view: taskView('T-001', { status: 'running' }),
+      keyFile: undefined,
+      expected: undefined,
+    },
+    {
+      name: 'stale driver',
+      view: taskView('T-001', { status: 'running', stale: true }),
+      keyFile: undefined,
+      expected: 'stale driver',
+    },
+    { name: 'blocked', view: taskView('T-001', { status: 'blocked' }), keyFile: undefined, expected: 'blocked' },
+    { name: 'failed', view: taskView('T-001', { status: 'failed' }), keyFile: undefined, expected: 'failed' },
+    {
+      name: 'questions',
+      view: taskView('T-001', { status: 'awaiting_gate', stage: 'synthesize' }),
+      keyFile: 'questions.md',
+      expected: 'answer questions',
+    },
+    {
+      name: 'design',
+      view: taskView('T-001', { status: 'awaiting_gate', stage: 'design' }),
+      keyFile: 'design.md',
+      expected: 'review design',
+    },
+    {
+      name: 'plan',
+      view: taskView('T-001', { status: 'awaiting_gate', stage: 'plan' }),
+      keyFile: 'plan.md',
+      expected: 'approve plan',
+    },
+    {
+      name: 'onboarding',
+      view: taskView('T-001', { status: 'awaiting_gate', stage: 'propose' }),
+      keyFile: 'onboarding.md',
+      expected: 'review onboarding',
+    },
+    {
+      name: 'no key file',
+      view: taskView('T-001', { status: 'awaiting_gate', stage: 'merge' }),
+      keyFile: undefined,
+      expected: 'approve merge',
+    },
+  ])('$name', ({ view, keyFile, expected }) => {
     expect(waitingLabel(view, keyFile)).toBe(expected);
   });
 });
 
 describe('size labels', () => {
   it.each([
-    [
-      'given',
-      taskView('T-001', { status: 'ready', size: { value: 'small', source: 'given' } }),
-      'small',
-      'small (set by --size)',
-    ],
-    [
-      'signal',
-      taskView('T-001', { status: 'ready', size: { value: 'medium', source: 'signal' } }),
-      'medium',
-      'medium (chosen at intake)',
-    ],
-    ['unsized', taskView('T-001', { status: 'ready' }), '-', '-'],
-  ])('%s', (_name, view, short, detail) => {
+    {
+      name: 'given',
+      view: taskView('T-001', { status: 'ready', size: { value: 'small', source: 'given' } }),
+      short: 'small',
+      detail: 'small (set by --size)',
+    },
+    {
+      name: 'signal',
+      view: taskView('T-001', { status: 'ready', size: { value: 'medium', source: 'signal' } }),
+      short: 'medium',
+      detail: 'medium (chosen at intake)',
+    },
+    { name: 'unsized', view: taskView('T-001', { status: 'ready' }), short: '-', detail: '-' },
+  ])('$name', ({ view, short, detail }) => {
     expect(sizeLabel(view)).toBe(short);
     expect(sizeDetailLabel(view)).toBe(detail);
   });

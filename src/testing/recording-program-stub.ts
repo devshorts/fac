@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { processEnvironment } from '../env/process.environment.js';
+
 const CALL_LOG = 'calls.log';
 
 /** The script line that records a call: its args joined by a single space. */
@@ -35,7 +37,7 @@ export abstract class RecordingProgramStub {
 
   /** PATH with the stub's dir first, for spawning with the stub in place of the real program. */
   path(): string {
-    return `${this.binDir}${path.delimiter}${process.env.PATH ?? ''}`;
+    return `${this.binDir}${path.delimiter}${processEnvironment().PATH ?? ''}`;
   }
 
   remove(): void {

@@ -173,11 +173,9 @@ export const EMPTY_CHANGE_SET: ChangeSet = sampleChangeSet([]);
 export class FakeFactoryApp implements FactoryAppApi {
   readonly addDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
   readonly approve = vi.fn<(taskId: string, source: GateSource) => void>();
-  readonly cancel = vi.fn<(taskId: string, input: CancelInput) => Promise<CancelReport>>(async taskId => ({
-    taskId,
-    steps: [],
-    failed: false,
-  }));
+  readonly cancel = vi.fn<(taskId: string, input: CancelInput) => Promise<CancelReport>>(taskId =>
+    Promise.resolve({ taskId, steps: [], failed: false })
+  );
   readonly changeSet = vi.fn<FactoryAppApi['changeSet']>(() => EMPTY_CHANGE_SET);
   readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
   readonly deleteTask = vi.fn<(taskId: string) => DeleteReport>(() => ({ keptBranch: undefined }));
@@ -210,11 +208,9 @@ export class FakeFactoryApp implements FactoryAppApi {
   });
   readonly pause = vi.fn<(taskId: string, input: PauseInput) => void>();
   /** Defaults to a worktree and a branch and no PR. */
-  readonly previewCancel = vi.fn<(taskId: string) => Promise<CancelPreview>>(async taskId => ({
-    taskId,
-    worktree: true,
-    branch: true,
-  }));
+  readonly previewCancel = vi.fn<(taskId: string) => Promise<CancelPreview>>(taskId =>
+    Promise.resolve({ taskId, worktree: true, branch: true })
+  );
   readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
   readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
   readonly resume = vi.fn<(taskId: string, options?: ResumeOptions) => void>();
@@ -227,7 +223,9 @@ export class FakeFactoryApp implements FactoryAppApi {
   readonly startQueued = vi.fn<() => string[]>(() => []);
   readonly stop = vi.fn<(taskId: string) => void>();
   /** Defaults to no worktree. */
-  readonly worktreeChanges = vi.fn<(taskId: string) => Promise<WorktreeChanges | undefined>>(async () => undefined);
+  readonly worktreeChanges = vi.fn<(taskId: string) => Promise<WorktreeChanges | undefined>>(() =>
+    Promise.resolve(undefined)
+  );
   readonly worktreeHead = vi.fn<FactoryAppApi['worktreeHead']>(() => undefined);
 
   constructor(

@@ -5,6 +5,7 @@ import type { TaskState } from '../tasks/task-state.js';
 import type { ScriptedRun } from '../testing/fake-runner.js';
 import type { WorkflowInput } from '../testing/temp-repo.js';
 
+import { stringMatching } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { SizedWorkflow } from '../testing/sized-workflow.js';
 
@@ -174,7 +175,7 @@ describe('TaskDriver sizes', () => {
 
     expect(done.runs.find(run => run.stage === 'structure')).toMatchObject({
       kind: 'skipped',
-      skipReason: expect.stringMatching(/^size small/),
+      skipReason: stringMatching(/^size small/),
     });
 
     expect(executed(done).slice(1, 3)).toEqual(['build', 'review']);

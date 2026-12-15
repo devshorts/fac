@@ -10,8 +10,10 @@ export interface CellStyle {
 }
 
 const PLAIN: CellStyle = { fg: undefined, bg: undefined, bold: false, underline: false, link: undefined };
-const CSI = /^\u001B\[([0-9;:?]*)([@-~])/;
-const OSC = /^\u001B\]([^\u0007\u001B]*)(?:\u0007|\u001B\\)/;
+const ESC = '\u001B';
+const BEL = '\u0007';
+const CSI = new RegExp(String.raw`^${ESC}\[([0-9;:?]*)([@-~])`);
+const OSC = new RegExp(String.raw`^${ESC}\]([^${BEL}${ESC}]*)(?:${BEL}|${ESC}\\)`);
 const OSC8 = /^8;[^;]*;(.*)$/;
 
 function hex(channels: readonly string[]): string {
@@ -94,7 +96,7 @@ export class AnsiFrame {
           rows.push('');
           styles.push([]);
         } else {
-          rows[rows.length - 1] += char;
+          rows[rows.length - 1] = `${rows.at(-1) ?? ''}${char}`;
           styles.at(-1)?.push(style);
         }
         index += 1;

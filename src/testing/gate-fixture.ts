@@ -8,9 +8,9 @@ export const STORE_QUESTION = 'Which session store should we use?';
 export const FORMATS_QUESTION = 'Which export formats should we ship?';
 
 /** A synthesize(if-needed) -> build workflow whose fake synthesizer writes questions.md and, optionally, gate.json. */
-export class GateFixture {
+export const GateFixture = {
   /** Drives a new task until it waits at the synthesize gate after a run that wrote extraFiles. */
-  static async awaitingTask(h: DriverHarness, extraFiles: Record<string, string>): Promise<TaskState> {
+  async awaitingTask(h: DriverHarness, extraFiles: Record<string, string>): Promise<TaskState> {
     const task = h.newTask();
     h.runner.enqueue(GateFixture.synthRun(extraFiles));
     const gated = await h.drive(task.id);
@@ -19,9 +19,9 @@ export class GateFixture {
     }
 
     return gated;
-  }
+  },
 
-  static harness(options: { gateNote?: string } = {}): DriverHarness {
+  harness(options: { gateNote?: string } = {}): DriverHarness {
     return DriverHarness.create({
       workflow: {
         stages: [
@@ -34,10 +34,10 @@ export class GateFixture {
         { name: 'builder', description: 'Builds', prompt: 'You build.' },
       ],
     });
-  }
+  },
 
   /** A synthesizer run that writes questions.md plus extra files and ends with the given NEEDS_HUMAN signal. */
-  static synthRun(extraFiles: Record<string, string> = {}, needsHuman: 'NO' | 'YES' = 'YES'): ScriptedRun {
+  synthRun(extraFiles: Record<string, string> = {}, needsHuman: 'NO' | 'YES' = 'YES'): ScriptedRun {
     return {
       turns: [
         {
@@ -46,9 +46,9 @@ export class GateFixture {
         },
       ],
     };
-  }
+  },
 
-  static validGate(stage = 'synthesize'): GateQuestions {
+  validGate(stage = 'synthesize'): GateQuestions {
     return {
       stage,
       summary: 'Pick the session store and the export formats.',
@@ -75,10 +75,10 @@ export class GateFixture {
         },
       ],
     };
-  }
+  },
 
   /** gate.json content for a valid gate of the given stage. */
-  static validGateFile(stage = 'synthesize'): string {
+  validGateFile(stage = 'synthesize'): string {
     return JSON.stringify(GateFixture.validGate(stage));
-  }
-}
+  },
+};

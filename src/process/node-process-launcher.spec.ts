@@ -73,6 +73,7 @@ describe('NodeProcessLauncher', () => {
     await launcher.killAll();
 
     await waitFor(() => !isAlive(grandchild));
+    expect(isAlive(grandchild)).toBe(false);
   });
 
   it('throws when the command cannot start', () => {

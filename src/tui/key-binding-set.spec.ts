@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { objectContaining } from '../testing/asymmetric-matchers.js';
 import { inkKey } from '../testing/ink-key.js';
 import { CUSTOM_KEYS_FILE, customKeys } from '../testing/key-overrides.js';
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
@@ -17,9 +18,7 @@ describe('the default key table', () => {
   it('writes every key in canonical form', () => {
     const texts = KEY_BINDINGS.flatMap(row => (row.keys === ANY_OTHER_KEY ? [] : row.keys));
 
-    expect(texts.map(parseKeySpec)).toEqual(
-      texts.map(text => ({ ok: true, value: expect.objectContaining({ text }) }))
-    );
+    expect(texts.map(parseKeySpec)).toEqual(texts.map(text => ({ ok: true, value: objectContaining({ text }) })));
   });
 
   it('has no two actions on one key in a scope', () => {

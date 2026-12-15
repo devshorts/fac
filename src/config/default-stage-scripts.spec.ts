@@ -14,7 +14,7 @@ import { StageScriptRepo } from '../testing/stage-script-repo.js';
 const BRANCH = 'factory/T-001-a';
 const CONFLICT_HEADER = `${REBASE_CONFLICT_PREFIX} ${BRANCH} does not rebase cleanly onto origin/main`;
 
-const CONFLICT: RebaseConflict = {
+const CONFLICT: Record<keyof RebaseConflict, unknown> = {
   files: ['notes.md', 'shared.txt'],
   report: [
     CONFLICT_INSTRUCTION,

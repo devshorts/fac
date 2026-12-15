@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { processEnvironment } from '../env/process.environment.js';
 import { BuiltCli } from '../testing/built-cli.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
 
@@ -34,10 +35,10 @@ afterEach(() => {
 function fac(...args: string[]): { status: number | null; stdout: string; stderr: string } {
   const [command, ...prefix] = cli.argv;
 
-  return spawnSync(command!, [...prefix, ...args], {
+  return spawnSync(command, [...prefix, ...args], {
     cwd,
     encoding: 'utf8',
-    env: { ...process.env, XDG_CONFIG_HOME: fixture.xdgConfigHome },
+    env: { ...processEnvironment(), XDG_CONFIG_HOME: fixture.xdgConfigHome },
   });
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { lineAt } from '../../testing/line-at.js';
 import { taskViewLayout } from '../screen-layout.js';
 import { lineText, plainLine } from '../text/styled-text.js';
 import { overviewWindows } from './overview-windows.js';
@@ -30,7 +31,7 @@ describe('overviewWindows', () => {
     const { brief } = overviewWindows(cards, { layout, state: INITIAL_VIEW });
 
     expect(brief.lines).toHaveLength(layout.briefBody);
-    expect(lineText(brief.lines.at(-1)!)).toBe(`${20 - (layout.briefBody - 1)} more lines`);
+    expect(lineText(lineAt(brief.lines, -1))).toBe(`${20 - (layout.briefBody - 1)} more lines`);
     expect(brief.scroll).toBe(0);
   });
 

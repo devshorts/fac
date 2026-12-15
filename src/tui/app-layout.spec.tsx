@@ -21,10 +21,11 @@ afterEach(() => {
   });
 });
 
-function expectFills(h: TuiHarness, size: TerminalSize): void {
+/** The frame's row count, and the rows too wide for `columns`. */
+function frameFit(h: TuiHarness, columns: number): { rows: number; tooWide: string[] } {
   const rows = h.frame().split('\n');
-  expect(rows).toHaveLength(size.rows);
-  expect(rows.filter(row => row.length > size.columns)).toEqual([]);
+
+  return { rows: rows.length, tooWide: rows.filter(row => row.length > columns) };
 }
 
 /** Rows holding a top-left round corner. */
@@ -50,7 +51,7 @@ describe('dashboard layout', () => {
     const h = harness([taskView('T-001', { status: 'running' }), taskView('T-002', { status: 'paused' })], size);
     await h.start();
 
-    expectFills(h, size);
+    expect(frameFit(h, size.columns)).toEqual({ rows: size.rows, tooWide: [] });
   });
 
   it('puts the list and the detail side by side at 120 columns and stacks them at 80', async () => {
@@ -77,7 +78,7 @@ describe('dashboard layout', () => {
 
     expect(h.frame()).toContain('T-026  -       paused');
     expect(h.frame()).not.toContain('T-001  -       paused');
-    expectFills(h, size);
+    expect(frameFit(h, size.columns)).toEqual({ rows: size.rows, tooWide: [] });
   });
 });
 
@@ -86,20 +87,20 @@ describe('resize', () => {
     const h = harness([taskView('T-001', { status: 'running' })], { columns: 200, rows: 60 });
     h.writeTaskFile('T-001', 'brief.md', '# Brief\n\nBody.\n');
     await h.start();
-    expectFills(h, { columns: 200, rows: 60 });
+    expect(frameFit(h, 200)).toEqual({ rows: 60, tooWide: [] });
 
     await h.resize({ columns: 80, rows: 24 });
-    expectFills(h, { columns: 80, rows: 24 });
+    expect(frameFit(h, 80)).toEqual({ rows: 24, tooWide: [] });
     expect(topBorderRows(h.frame())).toHaveLength(2);
 
     await h.press(KEYS.enter);
     await h.resize({ columns: 120, rows: 40 });
-    expectFills(h, { columns: 120, rows: 40 });
+    expect(frameFit(h, 120)).toEqual({ rows: 40, tooWide: [] });
     expect(rowOfHeading(h, 'Brief')).toBe(rowOfHeading(h, 'Artifacts'));
     expect(h.frame().split('\n')[rowOfHeading(h, 'Brief')]?.indexOf('│ Artifacts')).toBeGreaterThan(0);
 
     await h.resize({ columns: 80, rows: 24 });
-    expectFills(h, { columns: 80, rows: 24 });
+    expect(frameFit(h, 80)).toEqual({ rows: 24, tooWide: [] });
     expect(rowOfHeading(h, 'Artifacts')).toBeGreaterThan(rowOfHeading(h, 'Brief'));
   });
 });

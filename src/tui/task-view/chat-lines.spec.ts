@@ -101,13 +101,15 @@ describe('chatLines', () => {
     expect(lineText(line ?? { spans: [] })).toBe('you          Hi.');
   });
 
-  it.each([
+  const narrowCases: readonly { name: string; block: ChatBlock; width: number }[] = [
     { name: 'a long persona name', block: message('agent', 'a-very-long-persona-name', 'Hi.'), width: 40 },
     { name: 'a long tool call', block: { kind: 'tools', at: AT, calls: ['Bash ' + 'x'.repeat(80)] }, width: 40 },
     { name: 'a divider', block: { kind: 'divider', stage: 'a-long-stage-name-here', at: AT }, width: 30 },
     { name: 'thinking', block: { kind: 'thinking', name: 'a-very-long-persona-name' }, width: 15 },
     { name: 'a long message', block: message('you', 'you', 'word '.repeat(60)), width: 26 },
-  ])('keeps $name within the width', ({ block, width }) => {
+  ];
+
+  it.each(narrowCases)('keeps $name within the width', ({ block, width }) => {
     const lines = chatLines([block], { ...WIDE, width });
 
     expect(lines.length).toBeGreaterThan(0);

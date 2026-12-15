@@ -11,6 +11,7 @@ import type { TaskStore } from '../tasks/task-store.js';
 
 import { newestFirst } from '../tasks/decision-log.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
+import { anyString } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { FactoryError } from './errors.js';
@@ -324,7 +325,7 @@ describe('FactoryApp.resume --from', () => {
 
     h.app.resume(task.id, { from: 'build' });
 
-    expect(h.store.readInbox(task.id, 0).events).toEqual([{ type: 'resume', from: 'build', at: expect.any(String) }]);
+    expect(h.store.readInbox(task.id, 0).events).toEqual([{ type: 'resume', from: 'build', at: anyString() }]);
     expect(h.starter.started).toEqual([task.id]);
   });
 
@@ -334,7 +335,7 @@ describe('FactoryApp.resume --from', () => {
 
     h.app.resume(task.id, { from: 'pr' });
 
-    expect(h.store.readInbox(task.id, 0).events).toEqual([{ type: 'resume', from: 'pr', at: expect.any(String) }]);
+    expect(h.store.readInbox(task.id, 0).events).toEqual([{ type: 'resume', from: 'pr', at: anyString() }]);
   });
 
   it.each([
@@ -597,7 +598,7 @@ describe('FactoryApp gate questions', () => {
         type: 'reply',
         stage: 'synthesize',
         text: `Answers to the gate questions:\n- ${STORE_QUESTION} -> Redis (Recommended)`,
-        at: expect.any(String),
+        at: anyString(),
         source: 'cli',
         answers: [{ id: 'store', question: STORE_QUESTION, choices: ['Redis (Recommended)'] }],
       },
@@ -629,7 +630,7 @@ describe('FactoryApp gate questions', () => {
     h.app.answer(task.id, { answers: {}, notes: 'Looks good.' }, 'skill');
 
     expect(h.store.readInbox(task.id, before).events).toEqual([
-      { type: 'reply', stage: 'synthesize', text: 'Notes:\nLooks good.', at: expect.any(String), source: 'skill' },
+      { type: 'reply', stage: 'synthesize', text: 'Notes:\nLooks good.', at: anyString(), source: 'skill' },
     ]);
   });
 
@@ -642,8 +643,8 @@ describe('FactoryApp gate questions', () => {
     h.app.approve(task.id, 'tui');
 
     expect(h.store.readInbox(task.id, before).events).toEqual([
-      { type: 'reply', stage: 'synthesize', text: 'Use the cache.', at: expect.any(String), source: 'skill' },
-      { type: 'approve', stage: 'synthesize', at: expect.any(String), source: 'tui' },
+      { type: 'reply', stage: 'synthesize', text: 'Use the cache.', at: anyString(), source: 'skill' },
+      { type: 'approve', stage: 'synthesize', at: anyString(), source: 'tui' },
     ]);
   });
 

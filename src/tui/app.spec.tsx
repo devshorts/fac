@@ -149,15 +149,15 @@ describe('TUI App task list', () => {
   });
 
   it.each([
-    ['T', 'T', 'top', ['T-001', 'T-004', 'T-002', 'T-003']],
-    ['shift+home', '\u001B[1;2H', 'top', ['T-001', 'T-004', 'T-002', 'T-003']],
-  ])('%s moves the selected queued task to the top', async (_name, key, kind, order) => {
+    ['T', 'T'],
+    ['shift+home', '\u001B[1;2H'],
+  ])('%s moves the selected queued task to the top', async (_name, key) => {
     const h = await started(queueViews());
     await selectDown(h, 'T-002', 'T-003', 'T-004');
 
-    await reorder(h, key, order);
+    await reorder(h, key, ['T-001', 'T-004', 'T-002', 'T-003']);
 
-    expect(h.app.moveQueued).toHaveBeenCalledWith('T-004', { kind });
+    expect(h.app.moveQueued).toHaveBeenCalledWith('T-004', { kind: 'top' });
     expect(h.selectedTaskId()).toBe('T-004');
   });
 

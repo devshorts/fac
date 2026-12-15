@@ -69,7 +69,7 @@ describe.skipIf(!claude.enabled)(claude.suiteTitle('TaskDriver (live)'), () => {
       ['check', 0, LIVE_MODELS.claude],
     ]);
 
-    expect(personaRuns[1]!.verdict).toBe('pass');
+    expect(personaRuns[1]?.verdict).toBe('pass');
 
     for (const run of personaRuns) {
       expect(initModel(harness.repo.paths.runLogFile(task.id, run.runId))).toContain(LIVE_MODELS.claude);

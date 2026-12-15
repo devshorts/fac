@@ -7,6 +7,7 @@ import type { TaskStatus } from '../tasks/task-state.js';
 import type { NewTaskStep } from './new-task-form.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
+import { anyString, stringMatching } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { customKeys } from '../testing/key-overrides.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
@@ -72,13 +73,13 @@ class RecordingControls implements TuiControls {
 
   splitResets = 0;
   readonly stagePickers: Array<{ taskId: string; stages: readonly string[] }> = [];
-  advanceFile(): void {}
+  readonly advanceFile = (): void => undefined;
 
   async armCancel(armed: { taskId: string }, readNotice: () => Promise<string>): Promise<void> {
     this.armed.push({ taskId: armed.taskId, notice: await readNotice() });
   }
 
-  askLine(): void {}
+  readonly askLine = (): void => undefined;
 
   closeApproval(): void {
     this.closedApprovals += 1;
@@ -120,7 +121,7 @@ class RecordingControls implements TuiControls {
     this.hunkMoves.push(delta);
   }
 
-  moveSelection(): void {}
+  readonly moveSelection = (): void => undefined;
 
   moveStageHighlight(delta: -1 | 1): void {
     this.highlightMoves.push(delta);
@@ -154,9 +155,9 @@ class RecordingControls implements TuiControls {
     this.stagePickers.push({ taskId, stages });
   }
 
-  openView(): void {}
+  readonly openView = (): void => undefined;
 
-  quit(): void {}
+  readonly quit = (): void => undefined;
 
   refreshChanges(): void {
     this.changeRefreshes += 1;
@@ -182,7 +183,7 @@ class RecordingControls implements TuiControls {
     this.graphOpened += 1;
   }
 
-  showHelp(): void {}
+  readonly showHelp = (): void => undefined;
 
   showMoreDiff(): void {
     this.diffExtensions += 1;
@@ -192,7 +193,7 @@ class RecordingControls implements TuiControls {
     this.graphTabSwitches += 1;
   }
 
-  toggleAll(): void {}
+  readonly toggleAll = (): void => undefined;
 
   toggleInternals(): void {
     this.internalsToggles += 1;
@@ -415,7 +416,7 @@ describe('x key', () => {
     expect(controls.armed).toEqual([
       {
         taskId,
-        notice: expect.stringMatching(new RegExp(`^Press x again to cancel ${taskId} \\(removes worktree, branch`)),
+        notice: stringMatching(new RegExp(`^Press x again to cancel ${taskId} \\(removes worktree, branch`)),
       },
     ]);
 
@@ -608,7 +609,7 @@ describe('stage picker', () => {
     const { controls } = await press(h, { taskId, action: 'stage-resume', deps: picked(taskId) });
 
     expect(controls.closedStagePickers).toBe(1);
-    expect(h.store.readInbox(taskId, 0).events).toEqual([{ type: 'resume', from: 'build', at: expect.any(String) }]);
+    expect(h.store.readInbox(taskId, 0).events).toEqual([{ type: 'resume', from: 'build', at: anyString() }]);
     expect(controls.notices).toEqual([`Resumed ${taskId} from build.`]);
   });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { stringContaining, stringMatching } from '../testing/asymmetric-matchers.js';
 import {
   BOARDS_NOT_PUBLISHED,
   classifyPreview,
@@ -93,7 +94,7 @@ describe('GateQuestionsSchema', () => {
 
 describe('GATE_QUESTIONS_CONTRACT', () => {
   it('is ASCII TypeScript naming every field and rule', () => {
-    expect(GATE_QUESTIONS_CONTRACT).toMatch(/^[\x00-\x7f]*$/);
+    expect(GATE_QUESTIONS_CONTRACT).toMatch(/^\p{ASCII}*$/u);
 
     for (const text of [
       'interface GateQuestions',
@@ -126,7 +127,7 @@ describe('GateQuestionsSchema artifact', () => {
   ])('names artifact.boards for %s', (_name, artifact) => {
     const read = readGateQuestions(JSON.stringify({ ...gate(), artifact }), 'synthesize');
 
-    expect(read).toEqual({ kind: 'invalid', reason: expect.stringMatching(/^artifact\.boards: /) });
+    expect(read).toEqual({ kind: 'invalid', reason: stringMatching(/^artifact\.boards: /) });
   });
 
   it.each([
@@ -157,7 +158,7 @@ describe('GateQuestionsSchema artifact', () => {
 describe('readGateQuestions', () => {
   const cases: Array<{ name: string; raw: string | undefined; expected: object }> = [
     { name: 'a missing file', raw: undefined, expected: { kind: 'missing' } },
-    { name: 'invalid JSON', raw: '{', expected: { kind: 'invalid', reason: expect.stringMatching(/^invalid JSON: /) } },
+    { name: 'invalid JSON', raw: '{', expected: { kind: 'invalid', reason: stringMatching(/^invalid JSON: /) } },
     {
       name: 'a schema issue',
       raw: JSON.stringify(gate({ questions: [question({ header: 'ThirteenChars' })] })),
@@ -257,7 +258,7 @@ describe('GateOptionSchema preview', () => {
   it('rejects an empty preview', () => {
     const read = readGateQuestions(JSON.stringify(withPreview('  ')), 'synthesize');
 
-    expect(read).toEqual({ kind: 'invalid', reason: expect.stringContaining('preview cannot be empty') });
+    expect(read).toEqual({ kind: 'invalid', reason: stringContaining('preview cannot be empty') });
   });
 
   it('keeps leading indentation of a text preview', () => {

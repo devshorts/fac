@@ -6,6 +6,7 @@ import type { DriverHarness } from '../testing/driver-harness.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { BOARDS_NOT_PUBLISHED, type GateQuestions, GateQuestionsSchema } from '../tasks/gate-questions.js';
+import { anyString } from '../testing/asymmetric-matchers.js';
 import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { OnboardingFixture } from '../testing/onboarding-fixture.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
@@ -297,8 +298,8 @@ describe('fac answer', () => {
       {
         type: 'reply',
         stage: 'synthesize',
-        text: expect.any(String),
-        at: expect.any(String),
+        text: anyString(),
+        at: anyString(),
         source: 'cli',
         answers: [{ id: 'store', question: STORE_QUESTION, choices: ['Redis (Recommended)'] }],
       },
@@ -411,9 +412,9 @@ describe('fac artifact', () => {
     const recorded = await outputOf(cli, 'artifact', task.id, '--url', URL);
 
     expect(recorded).toBe(`Recorded ${URL} for ${task.id}. Marked the boards of gate "synthesize" published.`);
-    expect(JSON.parse(await outputOf(cli, 'questions', task.id, '--json')).artifact.published).toBe(URL);
+    expect(JSON.parse(await outputOf(cli, 'questions', task.id, '--json'))).toHaveProperty('artifact.published', URL);
     expect(await outputOf(cli, 'questions', task.id)).not.toContain(BOARDS_NOT_PUBLISHED);
-    expect(JSON.parse(await outputOf(cli, 'status', task.id, '--json'))[0].artifactUrl).toBe(URL);
+    expect(JSON.parse(await outputOf(cli, 'status', task.id, '--json'))).toHaveProperty('[0].artifactUrl', URL);
     expect(await outputOf(cli, 'status', task.id)).toContain(`canvas     ${URL}`);
   });
 
@@ -434,7 +435,7 @@ describe('fac artifact', () => {
 
     expect(recorded).toBe(`Recorded ${URL} for ${task.id}.`);
     expect(cli.h.store.readTaskFile(task.id, 'gate.json')).toBe(GateFixture.validGateFile());
-    expect(JSON.parse(await outputOf(cli, 'status', task.id, '--json'))[0].artifactUrl).toBe(URL);
+    expect(JSON.parse(await outputOf(cli, 'status', task.id, '--json'))).toHaveProperty('[0].artifactUrl', URL);
   });
 
   it('refuses an unknown task', async () => {

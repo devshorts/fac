@@ -83,7 +83,7 @@ function inPlaceSuspend(beforeRun: () => void = () => undefined): SuspendTermina
       return undefined;
     }
 
-    return { resume: async () => undefined, [Symbol.asyncDispose]: async () => undefined };
+    return { resume: () => Promise.resolve(), [Symbol.asyncDispose]: () => Promise.resolve() };
   }
 
   return suspend;

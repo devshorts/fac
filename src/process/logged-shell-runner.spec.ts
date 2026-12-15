@@ -45,7 +45,7 @@ describe('LoggedShellRunner', () => {
       .readFileSync(logPath, 'utf8')
       .trim()
       .split('\n')
-      .map(line => JSON.parse(line));
+      .map((line): unknown => JSON.parse(line));
   }
 
   it('logs each line as JSONL with its stream', async () => {

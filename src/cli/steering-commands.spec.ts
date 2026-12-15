@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
+import { anyString } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
 import { buildProgram } from './program.js';
@@ -55,7 +56,7 @@ describe('fac resume', () => {
     expect(h.store.readInbox(taskId, 0).events.at(-1)).toEqual({
       type: 'resume',
       from: 'build',
-      at: expect.any(String),
+      at: anyString(),
     });
   });
 

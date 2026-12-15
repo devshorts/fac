@@ -86,6 +86,7 @@ export const baseConfig = defineConfig([
   {
     files: testCode,
     plugins: { vitest },
+    settings: { vitest: { typecheck: true } },
     rules: {
       ...vitest.configs.recommended.rules,
       'vitest/consistent-test-it': ['error', { fn: 'it', withinDescribe: 'it' }],

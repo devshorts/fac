@@ -43,7 +43,11 @@ function at(minutes: number): string {
   return new Date(Date.parse(CREATED) + minutes * MINUTE).toISOString();
 }
 
-function ranFor(stage: string, from: number, to: number, extra: Partial<RunRecord> = {}): RunRecord {
+function ranFor(
+  stage: string,
+  [from, to]: readonly [from: number, to: number],
+  extra: Partial<RunRecord> = {}
+): RunRecord {
   return EngineFixtures.run({ stage, runId: `${stage}-${from}`, startedAt: at(from), endedAt: at(to), ...extra });
 }
 
@@ -60,16 +64,16 @@ function seedMergedTask(h: DriverHarness): TaskState {
     status: 'done',
     loops: { build: 1 },
     runs: [
-      ranFor('plan', 0, 4),
-      ranFor('build', 4, 10, {
+      ranFor('plan', [0, 4]),
+      ranFor('build', [4, 10], {
         inputTokens: 1200,
         outputTokens: 34_000,
         cacheReadTokens: 1_218_556,
         cacheCreationTokens: 69_363,
         costUsd: 1.0759672,
       }),
-      ranFor('build', 12, 15, { inputTokens: 22, outputTokens: 7602, costUsd: 0.4609 }),
-      ranFor('merge', 15, 16, { kind: 'command' }),
+      ranFor('build', [12, 15], { inputTokens: 22, outputTokens: 7602, costUsd: 0.4609 }),
+      ranFor('merge', [15, 16], { kind: 'command' }),
     ],
   });
 }
@@ -144,7 +148,7 @@ describe('fac stats <id>', () => {
 
   it('prints - for cost a task never reported', async () => {
     const h = harness();
-    const task = seed(h, { runs: [ranFor('plan', 0, 4)] });
+    const task = seed(h, { runs: [ranFor('plan', [0, 4])] });
 
     const text = await run(h, ['stats', task.id]);
     const json = await run(h, ['stats', task.id, '--json']);
@@ -179,7 +183,7 @@ describe('fac stats', () => {
   it('prints every task and the factory summary', async () => {
     const h = harness();
     const merged = seedMergedTask(h);
-    const open = seed(h, { title: 'Add logout', runs: [ranFor('plan', 0, 2)] });
+    const open = seed(h, { title: 'Add logout', runs: [ranFor('plan', [0, 2])] });
 
     const { output, tableRows } = await run(h, ['stats']);
 
@@ -238,7 +242,7 @@ describe('fac stats', () => {
   it('prints the same numbers as JSON', async () => {
     const h = harness();
     const merged = seedMergedTask(h);
-    seed(h, { title: 'Add logout', runs: [ranFor('plan', 0, 2)] });
+    seed(h, { title: 'Add logout', runs: [ranFor('plan', [0, 2])] });
 
     const factoryText = await run(h, ['stats']);
     const factory = JSON.parse((await run(h, ['stats', '--json'])).output) as FactoryStats;
@@ -294,7 +298,7 @@ describe('fac stats', () => {
 
   it('prints - for the median when no task merged', async () => {
     const h = harness();
-    seed(h, { runs: [ranFor('plan', 0, 2)] });
+    seed(h, { runs: [ranFor('plan', [0, 2])] });
 
     const { output } = await run(h, ['stats']);
 

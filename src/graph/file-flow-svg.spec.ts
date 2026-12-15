@@ -1,4 +1,5 @@
-import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { XMLParser } from 'fast-xml-parser';
+import { SyntaxValidator } from 'fast-xml-validator';
 import { describe, expect, it } from 'vitest';
 
 import { GraphFixtures } from '../testing/graph-fixtures.js';
@@ -20,7 +21,7 @@ describe('renderFileFlowSvg', () => {
   it('writes a valid SVG document', () => {
     const svg = renderFileFlowSvg(shippedFlow());
 
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     expect(Object.keys(new XMLParser().parse(svg) as object)).toEqual(['svg']);
   });
 
@@ -57,7 +58,7 @@ describe('renderFileFlowSvg', () => {
   it('draws only the stages of a size lane', () => {
     const svg = renderFileFlowSvg(shippedFlow('small'));
 
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     expect(svg).not.toContain('>plan-review</text>');
   });
 });

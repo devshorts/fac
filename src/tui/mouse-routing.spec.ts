@@ -11,7 +11,8 @@ import { FOLLOW, INITIAL_VIEW } from './task-view/task-view-state.js';
 import { buildDashboardFrame, buildViewFrame } from './view-frame.js';
 
 const SIZE = { columns: 80, rows: 30 };
-const VIEWS = [taskView('T-001', { status: 'paused' }), taskView('T-002', { status: 'paused' })];
+const FIRST_VIEW = taskView('T-001', { status: 'paused' });
+const VIEWS = [FIRST_VIEW, taskView('T-002', { status: 'paused' })];
 
 const DASHBOARD = buildDashboardFrame({
   size: SIZE,
@@ -100,7 +101,7 @@ describe('routeMouse', () => {
 
   it('steps the task view state from the hit target', () => {
     const model = buildTaskViewModel({
-      view: VIEWS[0]!,
+      view: FIRST_VIEW,
       config: tuiTestConfig(),
       files: [],
       events: [],

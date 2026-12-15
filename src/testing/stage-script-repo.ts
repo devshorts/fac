@@ -6,6 +6,7 @@ import type { ShellRunResult } from '../process/process-launcher.js';
 import type { TaskState } from '../tasks/task-state.js';
 
 import { buildCommandEnv } from '../engine/command-env.js';
+import { processEnvironment } from '../env/process.environment.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
@@ -123,7 +124,7 @@ export class StageScriptRepo {
 
     const env = {
       ...buildCommandEnv({ task: this.task, workflow: config.workflow, paths: this.repo.paths, cliArgv: this.cliArgv }),
-      PATH: `${this.gh.binDir}:${process.env.PATH ?? ''}`,
+      PATH: `${this.gh.binDir}:${processEnvironment().PATH ?? ''}`,
     };
 
     const shell = new LoggedShellRunner(new NodeProcessLauncher({ killGraceMs: 200 }));

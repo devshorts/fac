@@ -10,7 +10,7 @@ import { packageDefaultsDir } from '../config/init.js';
  */
 export class BuiltCli {
   /** The argv prefix that runs the built CLI, as the engine passes it in FAC_CLI. */
-  get argv(): readonly string[] {
+  get argv(): readonly [command: string, ...args: string[]] {
     return [process.execPath, path.join(this.outDir, 'cli.js')];
   }
 

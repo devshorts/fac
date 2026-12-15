@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { RunRecord } from '../tasks/task-state.js';
 
+import { anyString } from '../testing/asymmetric-matchers.js';
 import { ConflictFixScenario, type ConflictFixScenarioOptions } from '../testing/conflict-fix-scenario.js';
 import { CONFLICT_INSTRUCTION } from './rebase-conflict.js';
 
@@ -139,7 +140,7 @@ describe('TaskDriver conflict fix', () => {
     expect(harness.store.readInbox(taskId, 0).events.at(-1)).toEqual({
       type: 'resume',
       from: 'build',
-      at: expect.any(String),
+      at: anyString(),
     });
 
     const lines = fs.readFileSync(harness.repo.paths.inboxFile(taskId), 'utf8').trim().split('\n');

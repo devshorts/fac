@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { addedFile, changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
+import { lineAt } from '../../../testing/line-at.js';
 import { tonesOf } from '../../../testing/span-tones.js';
 import { lineText } from '../../text/styled-text.js';
 import { diffLines } from './diff-lines.js';
@@ -46,7 +47,7 @@ describe('diffLines', () => {
   it('clips long lines, and a long hunk header before its tag', () => {
     const { lines } = diffLines(TWO_HUNKS, { width: 40, limit: 500, selectedHunk: 0, moreKey: 'e' });
 
-    expect(lineText(lines[4]!)).toBe('           @@ -120,0 +120  * uncommitted');
+    expect(lineText(lineAt(lines, 4))).toBe('           @@ -120,0 +120  * uncommitted');
     expect(lines.every(line => lineText(line).length <= 40)).toBe(true);
   });
 
@@ -71,7 +72,7 @@ describe('diffLines', () => {
       [' shows 500 more.', 'text'],
     ]);
 
-    expect(lineText(last.lines.at(-1)!)).toBe('Showing 1000 of 1241 lines. e shows 241 more.');
+    expect(lineText(lineAt(last.lines, -1))).toBe('Showing 1000 of 1241 lines. e shows 241 more.');
     expect(all.lines).toHaveLength(1241);
   });
 
@@ -83,7 +84,7 @@ describe('diffLines', () => {
       moreKey: undefined,
     });
 
-    expect(lineText(lines.at(-1)!)).toBe('Showing 500 of 1241 lines.');
+    expect(lineText(lineAt(lines, -1))).toBe('Showing 500 of 1241 lines.');
   });
 
   it('leaves hunks past the limit out of the hunk rows', () => {
@@ -93,8 +94,8 @@ describe('diffLines', () => {
   it('strips terminal control sequences from the code', () => {
     const file = changedFile('a.txt', { hunks: [changedHunk({ start: 1, lines: ['+\u001B[2Jx\ty'] })] });
 
-    expect(lineText(diffLines(file, { width: 60, limit: 500, selectedHunk: 0, moreKey: 'e' }).lines[1]!)).toBe(
-      '|    1 +x   y'
-    );
+    const { lines } = diffLines(file, { width: 60, limit: 500, selectedHunk: 0, moreKey: 'e' });
+
+    expect(lineText(lineAt(lines, 1))).toBe('|    1 +x   y');
   });
 });

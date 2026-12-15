@@ -14,7 +14,7 @@ describe('DriverLockFile', () => {
   let now: Date;
 
   beforeEach(() => {
-    now = new Date();
+    now = new Date('2026-01-01T00:01:00.000Z');
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-lock-'));
     lockPath = path.join(dir, 'driver.lock');
   });
@@ -46,7 +46,7 @@ describe('DriverLockFile', () => {
   });
 
   it('treats an unparseable lock as held', () => {
-    fs.writeFileSync(lockPath, '');
+    writeLockAgedSeconds('', 0);
 
     expect(lockFile(() => false).isHeldByLiveProcess()).toBe(true);
     expect(lockFile(() => false).acquire(OWNER)).toBeUndefined();

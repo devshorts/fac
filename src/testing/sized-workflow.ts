@@ -33,9 +33,26 @@ export interface SizedRunsSpec {
   stages: readonly SizedPersonaStage[];
 }
 
+function stageText(stage: SizedPersonaStage, spec: SizedRunsSpec): string {
+  if (stage === 'intake') {
+    return spec.intake ?? 'Brief written.';
+  }
+  if (stage === 'plan-review') {
+    return spec.planReview ?? 'Critique written.';
+  }
+  if (VERDICT_STAGES.has(stage)) {
+    return `${stage} done.\nVERDICT: PASS`;
+  }
+  if (IF_NEEDED_STAGES.has(stage)) {
+    return `${stage} done.\nNEEDS_HUMAN: NO`;
+  }
+
+  return `${stage} done.`;
+}
+
 /** The shipped 13-stage workflow shape (stage names, sizes, gates, skipUnless) with personas that write nothing. */
-export class SizedWorkflow {
-  static readonly STAGES = [
+export const SizedWorkflow = {
+  STAGES: [
     'intake',
     'plan',
     'plan-review',
@@ -49,9 +66,9 @@ export class SizedWorkflow {
     'merge',
     'deploy',
     'cleanup',
-  ] as const;
+  ] as const,
 
-  static input(): WorkflowInput {
+  input(): WorkflowInput {
     return {
       stages: [
         { name: 'intake', description: 'Intake', persona: 'intake' },
@@ -83,9 +100,9 @@ export class SizedWorkflow {
         { name: 'cleanup', description: 'Clean up', action: 'cleanup' },
       ],
     };
-  }
+  },
 
-  static personas(): PersonaInput[] {
+  personas(): PersonaInput[] {
     return Object.entries(PERSONA_STAGES).map(([stage, name]) => ({
       name,
       description: `Runs ${stage}`,
@@ -93,29 +110,12 @@ export class SizedWorkflow {
       verdict: VERDICT_STAGES.has(stage),
       writes: Object.keys(STAGE_FILES[stage] ?? {}),
     }));
-  }
+  },
 
   /** One scripted run per executed persona stage, with the VERDICT or NEEDS_HUMAN line its stage needs to pass on. */
-  static runs(spec: SizedRunsSpec): ScriptedRun[] {
+  runs(spec: SizedRunsSpec): ScriptedRun[] {
     return spec.stages.map(stage => ({
-      turns: [{ text: SizedWorkflow.text(stage, spec), files: STAGE_FILES[stage] }],
+      turns: [{ text: stageText(stage, spec), files: STAGE_FILES[stage] }],
     }));
-  }
-
-  private static text(stage: SizedPersonaStage, spec: SizedRunsSpec): string {
-    if (stage === 'intake') {
-      return spec.intake ?? 'Brief written.';
-    }
-    if (stage === 'plan-review') {
-      return spec.planReview ?? 'Critique written.';
-    }
-    if (VERDICT_STAGES.has(stage)) {
-      return `${stage} done.\nVERDICT: PASS`;
-    }
-    if (IF_NEEDED_STAGES.has(stage)) {
-      return `${stage} done.\nNEEDS_HUMAN: NO`;
-    }
-
-    return `${stage} done.`;
-  }
-}
+  },
+};

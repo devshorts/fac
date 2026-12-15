@@ -102,7 +102,7 @@ updatedAt: 2026-12-15T02:13:45.004Z
 `;
 
 function deadPid(): number {
-  return spawnSync('true').pid ?? 999999;
+  return spawnSync('true').pid;
 }
 
 describe('FileTaskStore', () => {
@@ -365,7 +365,7 @@ describe('FileTaskStore', () => {
 
       expect(store.isDriverAlive(id)).toBe(false);
       expect(store.acquireLock(id)).toBeDefined();
-      expect(JSON.parse(fs.readFileSync(paths.lockFile(id), 'utf8')).pid).toBe(process.pid);
+      expect(JSON.parse(fs.readFileSync(paths.lockFile(id), 'utf8'))).toHaveProperty('pid', process.pid);
       expect(fs.readdirSync(paths.taskDir(id))).toEqual(['driver.lock']);
     });
 
@@ -386,7 +386,7 @@ describe('FileTaskStore', () => {
 
       first?.release();
 
-      expect(JSON.parse(fs.readFileSync(paths.lockFile(id), 'utf8')).pid).toBe(4242);
+      expect(JSON.parse(fs.readFileSync(paths.lockFile(id), 'utf8'))).toHaveProperty('pid', 4242);
     });
   });
 

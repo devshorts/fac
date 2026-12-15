@@ -7,6 +7,7 @@ import { LIVE_MODELS, LiveCli, liveCliLookupFromProcess } from '../testing/live/
 import { LiveRunnerFixture, liveToken } from '../testing/live/live-runner-fixture.js';
 import { isClaudeInitLine, isClaudeToolUseLine, LogTriggeredChannel } from '../testing/live/log-triggered-channel.js';
 import { processGroupMembers } from '../testing/live/process-group-probe.js';
+import { requiredValue } from '../testing/required-value.js';
 
 const claude = LiveCli.detect('claude', liveCliLookupFromProcess());
 
@@ -110,7 +111,8 @@ describe.skipIf(!claude.enabled)(claude.suiteTitle('ClaudeRunner (live)'), () =>
     const outcome = await fixture.runner('claude').run(fixture.request('claude', { firstMessage, channel }));
 
     expect(outcome.stopped).toBe(true);
-    expect(processGroupMembers(fixture.launcher.spawns[0]!.pid)).toEqual([]);
+    const { pid } = requiredValue(fixture.launcher.spawns[0], 'first spawned process');
+    expect(processGroupMembers(pid)).toEqual([]);
     expectLiveModelOnEverySpawn();
   });
 });

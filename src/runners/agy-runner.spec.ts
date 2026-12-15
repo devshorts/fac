@@ -4,6 +4,7 @@ import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { AgentRunner } from './runner.js';
 
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
+import { requiredValue } from '../testing/required-value.js';
 import { AgyRunner } from './agy-runner.js';
 import { readFixture, RunRequestFactory } from './testing/run-request-factory.js';
 import { type ScriptedProcess, ScriptedProcessLauncher } from './testing/scripted-process.js';
@@ -46,7 +47,7 @@ describe('AgyRunner', () => {
 
     const outcome = await new AgyRunner({ launcher, env, agyPath: '/opt/agy' }).run(factory.create());
 
-    const child = launcher.spawned[0]!;
+    const child = launcher.spawnedAt(0);
     expect(outcome).toEqual({ sessionId: 'conv-7f3a9c21', exitCode: 0, turnTexts: [FIXTURE_TEXT], stopped: false });
     expect(child.command).toBe('/opt/agy');
     expect(child.args.slice(0, 2)).toEqual(['-p', 'You are the planner.\n\nWrite plan.md.']);
@@ -71,7 +72,7 @@ describe('AgyRunner', () => {
 
     const outcome = await new AgyRunner({ launcher, env }).run(factory.create());
 
-    const followUp = launcher.spawned[1]!;
+    const followUp = launcher.spawnedAt(1);
     expect(launcher.spawned).toHaveLength(2);
     expect(followUp.args.slice(0, 2)).toEqual(['-p', 'first note\n\nsecond note']);
     expect(followUp.args).toEqual(expect.arrayContaining(['--conversation', 'conv-7f3a9c21']));
@@ -126,14 +127,14 @@ describe('AgyRunner', () => {
 
   it('kills the turn on stop', async () => {
     const launcher = new ScriptedProcessLauncher(child => {
-      child.emit(readFixture('agy-turn.ndjson')[0]!);
+      child.emit(requiredValue(readFixture('agy-turn.ndjson')[0], 'first line of agy-turn.ndjson'));
       factory.channel.queueControl('stop');
     });
 
     const outcome = await new AgyRunner({ launcher, env }).run(factory.create());
 
     expect(outcome).toEqual({ sessionId: 'conv-7f3a9c21', exitCode: 143, turnTexts: [], stopped: true });
-    expect(launcher.spawned[0]!.killed).toBe(true);
+    expect(launcher.spawnedAt(0).killed).toBe(true);
   });
 
   it('resumes a conversation without repeating the system prompt', async () => {
@@ -147,7 +148,7 @@ describe('AgyRunner', () => {
       factory.create({ resumeSessionId: 'conv-old', firstMessage: 'Revise it.' })
     );
 
-    const child = launcher.spawned[0]!;
+    const child = launcher.spawnedAt(0);
     expect(child.args.slice(0, 2)).toEqual(['-p', 'Revise it.']);
     expect(child.args).toEqual(expect.arrayContaining(['--conversation', 'conv-old']));
     expect(factory.sessionIds).toEqual(['conv-old']);

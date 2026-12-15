@@ -404,7 +404,7 @@ describe('TaskDriver command and cleanup stages', () => {
     expect(done.runs.map(run => run.kind)).toEqual(['setup', 'persona']);
 
     for (const run of done.runs) {
-      expect(run.durationMs, run.kind).toBe(wallMsFromTimestamps(run));
+      expect(run.durationMs, `${run.kind} run`).toBe(wallMsFromTimestamps(run));
     }
     expect(fs.existsSync(path.join(h.repo.paths.absolute(task.worktree), 'setup.txt'))).toBe(true);
   });

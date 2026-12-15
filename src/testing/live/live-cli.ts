@@ -2,6 +2,7 @@ import os from 'node:os';
 
 import type { RunnerKind } from '../../config/schema.js';
 
+import { processEnvironment } from '../../env/process.environment.js';
 import { findOnPath, isExecutableFile } from '../../process/executable-lookup.js';
 import { resolveAgyPath } from '../../runners/agy-protocol.js';
 import { isLiveGateOpen, LIVE_GATE_ENV } from './live-gate.js';
@@ -97,5 +98,7 @@ export class LiveCli {
 
 /** Reads PATH, the home directory and FAC_LIVE once; live spec files call this at module scope. */
 export function liveCliLookupFromProcess(): LiveCliLookupInput {
-  return { pathEnv: process.env.PATH ?? '', home: os.homedir(), liveFlag: process.env[LIVE_GATE_ENV] };
+  const environment = processEnvironment();
+
+  return { pathEnv: environment.PATH ?? '', home: os.homedir(), liveFlag: environment[LIVE_GATE_ENV] };
 }

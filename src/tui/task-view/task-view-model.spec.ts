@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { InboxEvent } from '../../tasks/task-state.js';
+import type { PullRequestRef } from '../../views/pull-request-ref.js';
 
 import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import { agentRun, taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
+import { lineAt } from '../../testing/line-at.js';
 import { ShippedConfig } from '../../testing/shipped-config.js';
 import { taskViewLayout } from '../screen-layout.js';
 import { lineText } from '../text/styled-text.js';
@@ -87,8 +89,10 @@ describe('buildArtifactsSummary', () => {
 });
 
 describe('artifactLines', () => {
+  const pullRequest: PullRequestRef = { number: 6, url: 'https://github.com/acme/app/pull/6', state: 'open' };
+
   const summary: ArtifactsSummary = {
-    pullRequest: { number: 6, url: 'https://github.com/acme/app/pull/6', state: 'open' },
+    pullRequest,
     branch: 'factory/T-001',
     facts: [],
     designFiles: [{ label: 'design.md', url: 'file:///t/design.md' }],
@@ -119,9 +123,9 @@ describe('artifactLines', () => {
   });
 
   it('shows no state word when the state is unknown', () => {
-    const { lines } = artifactLines({ ...summary, pullRequest: { ...summary.pullRequest!, state: undefined } }, 60);
+    const { lines } = artifactLines({ ...summary, pullRequest: { ...pullRequest, state: undefined } }, 60);
 
-    expect(lineText(lines[0]!)).toBe('PR      #6');
+    expect(lineText(lineAt(lines, 0))).toBe('PR      #6');
   });
 
   it('shows the branch and No links yet. only when there is no PR, design file or link', () => {

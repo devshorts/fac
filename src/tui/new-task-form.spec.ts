@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { NewTaskResult } from '../engine/engine-contracts.js';
 import type { TaskState } from '../tasks/task-state.js';
 
+import { anyString } from '../testing/asymmetric-matchers.js';
 import { inkKey } from '../testing/ink-key.js';
 import { customKeys } from '../testing/key-overrides.js';
 import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
@@ -120,7 +121,7 @@ describe('stepAfterEditor', () => {
     expect(stepAfterEditor('Add CSV', undefined)).toMatchObject({
       kind: 'brief-choice',
       title: 'Add CSV',
-      error: expect.any(String),
+      error: anyString(),
     });
   });
 

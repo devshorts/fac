@@ -48,46 +48,57 @@ function changedView(status: TaskStatus): TaskView {
   return { ...view, task: { ...view.task, title: CHANGED_TITLE } };
 }
 
-/** Presses the keys and expects each one to change the frame without listing the tasks. */
-async function expectKeysWithoutReload(h: TuiHarness, ...keys: string[]): Promise<void> {
+/** Presses the keys and expects each one to change the frame. */
+async function pressKeysThatChangeTheFrame(h: TuiHarness, ...keys: string[]): Promise<void> {
   for (const key of keys) {
     const before = h.rawFrame();
     await h.press(key);
     expect(h.rawFrame(), `${JSON.stringify(key)} did nothing`).not.toBe(before);
   }
-  expect(h.app.listTasks).not.toHaveBeenCalled();
 }
 
 describe('keys that only change the screen do not list the tasks', () => {
   it('up and down in the task list', async () => {
-    await expectKeysWithoutReload(await started(runningViews()), KEYS.down, KEYS.up);
+    const h = await started(runningViews());
+
+    await pressKeysThatChangeTheFrame(h, KEYS.down, KEYS.up);
+
+    expect(h.app.listTasks).not.toHaveBeenCalled();
   });
 
   it('opening and leaving the task view', async () => {
-    await expectKeysWithoutReload(await started(runningViews()), KEYS.enter, KEYS.esc);
+    const h = await started(runningViews());
+
+    await pressKeysThatChangeTheFrame(h, KEYS.enter, KEYS.esc);
+
+    expect(h.app.listTasks).not.toHaveBeenCalled();
   });
 
   it('switching tabs, moving focus and scrolling inside a tab', async () => {
     const h = await started(runningViews());
 
-    await expectKeysWithoutReload(h, KEYS.enter, KEYS.right, KEYS.right);
+    await pressKeysThatChangeTheFrame(h, KEYS.enter, KEYS.right, KEYS.right);
+    expect(h.app.listTasks).not.toHaveBeenCalled();
     expect(h.activeTab()).toBe('Brief');
-    await expectKeysWithoutReload(h, KEYS.down, KEYS.down, KEYS.down, KEYS.up);
+    await pressKeysThatChangeTheFrame(h, KEYS.down, KEYS.down, KEYS.down, KEYS.up);
+
+    expect(h.app.listTasks).not.toHaveBeenCalled();
   });
 
   it('scrolling the help overlay', async () => {
-    await expectKeysWithoutReload(await started(runningViews()), '?', KEYS.down, KEYS.up, KEYS.esc);
+    const h = await started(runningViews());
+
+    await pressKeysThatChangeTheFrame(h, '?', KEYS.down, KEYS.up, KEYS.esc);
+
+    expect(h.app.listTasks).not.toHaveBeenCalled();
   });
 
   it('scrolling the graph overlay', async () => {
-    await expectKeysWithoutReload(
-      await started(runningViews(), { size: { rows: 8 } }),
-      'g',
-      KEYS.down,
-      KEYS.up,
-      KEYS.right,
-      KEYS.esc
-    );
+    const h = await started(runningViews(), { size: { rows: 8 } });
+
+    await pressKeysThatChangeTheFrame(h, 'g', KEYS.down, KEYS.up, KEYS.right, KEYS.esc);
+
+    expect(h.app.listTasks).not.toHaveBeenCalled();
   });
 });
 
@@ -144,11 +155,13 @@ const CHANGES: readonly ChangeCase[] = [
     status: 'paused',
     keys: ['x', 'x'],
     onCall: (app, effect) =>
-      app.cancel.mockImplementation(async taskId => {
-        effect();
-
-        return { taskId, steps: [], failed: false };
-      }),
+      app.cancel.mockImplementation(
+        taskId =>
+          new Promise(resolve => {
+            effect();
+            resolve({ taskId, steps: [], failed: false });
+          })
+      ),
   },
   {
     name: 'resume from a stage',
@@ -198,10 +211,10 @@ describe('keys that open a program', () => {
     { name: 'a task file', key: 'f' },
     { name: 'the agent session', key: 'o' },
   ])('$name shows what the program changed once it closes', async ({ key }) => {
-    const run = vi.fn(async () => {
+    const run = vi.fn(() => {
       h.app.replaceView(changedView('paused'));
 
-      return 0;
+      return Promise.resolve(0);
     });
 
     const h = await started([taskView('T-001', { status: 'paused' })], { handoff: { run } });

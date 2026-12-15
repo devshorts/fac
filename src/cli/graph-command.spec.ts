@@ -1,4 +1,5 @@
-import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { XMLParser } from 'fast-xml-parser';
+import { SyntaxValidator } from 'fast-xml-validator';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -174,7 +175,7 @@ describe('fac graph', () => {
     const file = path.join(h.repo.root, '.factory', 'workflow.svg');
     expect(output).toBe(file);
     const svg = fs.readFileSync(file, 'utf8');
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     expect(Object.keys(new XMLParser().parse(svg) as object)).toEqual(['svg']);
     expect(svg.split('<g class="lane"')).toHaveLength(4);
     expect(svg).toMatch(/<title>ci:[^<]*<\/title>.*class="gate gate-human"/);
@@ -330,7 +331,7 @@ describe('fac graph --files', () => {
     const file = path.join(cwd, 'out', 'f.svg');
     expect(output).toBe(file);
     const svg = fs.readFileSync(file, 'utf8');
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     expect(Object.keys(new XMLParser().parse(svg) as object)).toEqual(['svg']);
     expect(svg).toContain('class="read loop-back"');
   });

@@ -66,7 +66,7 @@ describe('live test gate', () => {
     expect(collects(globs, 'src/engine/driver.spec.ts')).toBe(true);
 
     for (const file of LIVE_SPEC_FILES) {
-      expect(collects(globs, file), file).toBe(false);
+      expect(collects(globs, file), `collects ${file}`).toBe(false);
     }
   });
 
@@ -76,7 +76,7 @@ describe('live test gate', () => {
     expect(collects(globs, 'src/engine/driver.spec.ts')).toBe(false);
 
     for (const file of LIVE_SPEC_FILES) {
-      expect(collects(globs, file), file).toBe(true);
+      expect(collects(globs, file), `collects ${file}`).toBe(true);
     }
   });
 

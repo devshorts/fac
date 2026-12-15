@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { DriverLock } from '../tasks/task-store.js';
 
+import { objectContaining } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { FactoryError } from './errors.js';
 
@@ -49,7 +50,7 @@ describe('FactoryApp queue', () => {
 
     const outcome = await h.app.drive(running.id);
 
-    expect(outcome).toEqual({ task: expect.objectContaining({ status: 'done' }) });
+    expect(outcome).toEqual({ task: objectContaining({ status: 'done' }) });
     expect(h.starter.started).toEqual([created.task.id]);
   });
 

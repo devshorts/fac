@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { packageDefaultsDir } from '../config/init.js';
 import { CUSTOM_KEYS_FILE, customKeys } from '../testing/key-overrides.js';
+import { lineAt } from '../testing/line-at.js';
 import { helpLines } from './help-overlay.js';
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
 import { REORDER_TERMINAL_NOTE } from './key-bindings.js';
@@ -119,7 +120,7 @@ describe('helpLines', () => {
   it('ends with the keybindings file once it sets an action', () => {
     const lines = helpLines(100, customKeys({ dashboard: { approve: ['g'], graph: ['G'] } }));
 
-    expect(lineText(lines.at(-1)!)).toBe(`Custom keys from ${CUSTOM_KEYS_FILE}; fac keys lists them.`);
+    expect(lineText(lineAt(lines, -1))).toBe(`Custom keys from ${CUSTOM_KEYS_FILE}; fac keys lists them.`);
     expect(lines.at(-1)?.spans.every(piece => piece.tone === 'dim')).toBe(true);
   });
 

@@ -7,6 +7,8 @@ import type { Gate, Stage } from './schema.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
+import { stringContaining } from '../testing/asymmetric-matchers.js';
+import { requiredValue } from '../testing/required-value.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { initFactory, packageDefaultsDir } from './init.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
@@ -251,7 +253,7 @@ describe('loadFactoryConfig', () => {
     expect(error.issues).toContainEqual({
       file: '.factory/factory.yaml',
       path: 'vars.check',
-      message: expect.stringContaining('contains "|"'),
+      message: stringContaining('contains "|"'),
     });
 
     expect(error.message).toContain('.factory/factory.yaml vars.check:');
@@ -549,7 +551,7 @@ stages:
     const { personas } = loadFactoryConfig(fixture.paths);
 
     for (const name of ['synthesizer', 'designer']) {
-      expect(personas.get(name)?.prompt, name).toContain('gate.json');
+      expect(personas.get(name)?.prompt, `${name} prompt`).toContain('gate.json');
     }
   });
 
@@ -687,7 +689,9 @@ stages:
     expect(personas.get('plan-critic')?.prompt).toContain('FINDINGS: YES');
 
     for (const name of ['builder', 'reviewer']) {
-      expect(personas.get(name)?.prompt.replace(/\s+/g, ' '), name).toContain('When plan.md does not exist');
+      expect(personas.get(name)?.prompt.replace(/\s+/g, ' '), `${name} prompt`).toContain(
+        'When plan.md does not exist'
+      );
     }
   });
 
@@ -783,7 +787,7 @@ stages:
   it('ships a designer prompt that drafts boards and never publishes', () => {
     initFactory(fixture.paths, { force: false });
 
-    const designer = loadFactoryConfig(fixture.paths).personas.get('designer')!;
+    const designer = requiredValue(loadFactoryConfig(fixture.paths).personas.get('designer'), 'designer persona');
     const prompt = designer.prompt.replace(/\s+/g, ' ');
 
     for (const phrase of DESIGNER_PROMPT_PHRASES) {
@@ -796,7 +800,8 @@ stages:
   it('ships an onboarder prompt with the concern routing, citation rule and gate summary', () => {
     initFactory(fixture.paths, { force: false });
 
-    const prompt = loadFactoryConfig(fixture.paths).personas.get('onboarder')!.prompt.replace(/\s+/g, ' ');
+    const onboarder = requiredValue(loadFactoryConfig(fixture.paths).personas.get('onboarder'), 'onboarder persona');
+    const prompt = onboarder.prompt.replace(/\s+/g, ' ');
 
     for (const phrase of ONBOARDER_PROMPT_PHRASES) {
       expect(prompt).toContain(phrase);

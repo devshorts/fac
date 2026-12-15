@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import type { DashboardResponse, TaskDetailResponse } from './web-api-contracts.js';
+import type { ApiError, DashboardResponse, TaskDetailResponse } from './web-api-contracts.js';
 
 import { buildProgram } from '../cli/program.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
@@ -19,6 +19,16 @@ import { PortInUseError, type RunningWebServer, startWebServer } from './web-ser
 
 const FAST_WATCH = { coalesceMs: 50, pollMs: 60_000 };
 const INDEX_HTML = '<!doctype html><title>fac</title><script type="module" src="/assets/app.js"></script>';
+
+/** The body each path the tests fetch answers with. */
+interface ResponseBodies {
+  '/api/dashboard': DashboardResponse;
+  '/api/nothing': ApiError;
+  '/api/tasks': unknown;
+  '/api/tasks/T-001': TaskDetailResponse;
+  '/api/tasks/T-004': TaskDetailResponse;
+  '/api/tasks/T-999': ApiError;
+}
 
 function makeAssetsDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-web-ui-'));
@@ -70,10 +80,12 @@ describe('startWebServer over fixture tasks', () => {
     return new URL(pathname, server.url).toString();
   }
 
-  async function getJson<T>(pathname: string): Promise<{ status: number; body: T }> {
+  async function getJson<Path extends keyof ResponseBodies>(
+    pathname: Path
+  ): Promise<{ status: number; body: ResponseBodies[Path] }> {
     const response = await fetch(url(pathname));
 
-    return { status: response.status, body: (await response.json()) as T };
+    return { status: response.status, body: (await response.json()) as ResponseBodies[Path] };
   }
 
   it('binds 127.0.0.1 only', async () => {
@@ -105,14 +117,14 @@ describe('startWebServer over fixture tasks', () => {
     const cli = new CapturingCliContext(fixture.app);
     await buildProgram(cli).parseAsync(['status', '--json'], { from: 'user' });
 
-    const { status, body } = await getJson<unknown>('/api/tasks');
+    const { status, body } = await getJson('/api/tasks');
 
     expect(status).toBe(200);
     expect(body).toEqual(JSON.parse(cli.output));
   });
 
   it('serves the dashboard rows in TUI order with the workflow stages', async () => {
-    const { status, body } = await getJson<DashboardResponse>('/api/dashboard');
+    const { status, body } = await getJson('/api/dashboard');
 
     expect(status).toBe(200);
     expect(body.stages).toEqual(['synthesize', 'build']);
@@ -127,8 +139,8 @@ describe('startWebServer over fixture tasks', () => {
   });
 
   it('serves the detail of a gated task and of a blocked task', async () => {
-    const gated = await getJson<TaskDetailResponse>('/api/tasks/T-001');
-    const blocked = await getJson<TaskDetailResponse>('/api/tasks/T-004');
+    const gated = await getJson('/api/tasks/T-001');
+    const blocked = await getJson('/api/tasks/T-004');
 
     expect(gated.status).toBe(200);
     expect(gated.body.briefMarkdown).toContain('Let users log in.');
@@ -144,8 +156,8 @@ describe('startWebServer over fixture tasks', () => {
   });
 
   it('answers 404 JSON for an unknown task and an unknown path', async () => {
-    const missingTask = await getJson<{ error: string }>('/api/tasks/T-999');
-    const missingPath = await getJson<{ error: string }>('/api/nothing');
+    const missingTask = await getJson('/api/tasks/T-999');
+    const missingPath = await getJson('/api/nothing');
 
     expect(missingTask).toEqual({ status: 404, body: { error: 'no task T-999' } });
     expect(missingPath).toEqual({ status: 404, body: { error: 'not found' } });
@@ -212,7 +224,7 @@ describe('startWebServer lifecycle', () => {
 
     const closed = server.close();
 
-    await events.waitForEnd(1000);
+    await expect(events.waitForEnd(1000)).resolves.toBeUndefined();
     await closed;
     await server.close();
     fs.rmSync(root, { recursive: true, force: true });

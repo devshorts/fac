@@ -18,6 +18,7 @@ import { formatCommandLogLine } from '../runners/log-format.js';
 import { createRunners } from '../runners/runner-registry.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import { latestAgentSession } from '../tasks/agent-session.js';
+import { buildDecisionLog, newestFirst, type DecisionEntry } from '../tasks/decision-log.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import {
   GATE_QUESTIONS_FILE,
@@ -46,7 +47,6 @@ import {
   type TaskState,
   type TaskStatus,
 } from '../tasks/task-state.js';
-import { buildDecisionLog, newestFirst, type DecisionEntry } from '../views/decision-log.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
 import type {
@@ -212,7 +212,7 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   reply(taskId: string, text: string, source: GateSource): void {
-    this.appendGateReply(taskId, { text, source });
+    this.appendGateReply(taskId, { text, source, answers: [] });
   }
 
   gateQuestions(taskId: string): GateQuestions {
@@ -229,7 +229,7 @@ export class FactoryApp implements FactoryAppApi {
     const gate = this.currentGate(this.requireStatus(taskId, ['awaiting_gate'], 'answer'));
     const answered = resolveGateAnswers(gate, answers);
     const text = formatGateReply({ answered, notes: answers.notes });
-    this.appendGateReply(taskId, { text, source, ...(answered.length === 0 ? {} : { answers: answered }) });
+    this.appendGateReply(taskId, { text, source, answers: answered });
   }
 
   say(taskId: string, text: string): void {
@@ -589,10 +589,10 @@ export class FactoryApp implements FactoryAppApi {
     return task;
   }
 
-  private appendGateReply(taskId: string, reply: { text: string; source: GateSource; answers?: AnsweredQuestion[] }): void {
+  private appendGateReply(taskId: string, reply: { text: string; source: GateSource; answers: AnsweredQuestion[] }): void {
     const body = this.requireText(reply.text, 'reply');
     const task = this.requireStatus(taskId, ['awaiting_gate'], 'reply to');
-    const answers = reply.answers === undefined ? {} : { answers: reply.answers };
+    const answers = reply.answers.length === 0 ? {} : { answers: reply.answers };
     this.send(taskId, { type: 'reply', stage: task.stage, text: body, at: this.nowIso(), source: reply.source, ...answers });
   }
 

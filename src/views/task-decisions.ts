@@ -1,4 +1,5 @@
-import { formatAnswers, sourceLabel, type DecisionEntry } from './decision-log.js';
+import type { DecisionEntry } from '../tasks/decision-log.js';
+import { formatAnswers, sourceLabel } from './decision-text.js';
 import { firstLine } from './first-line.js';
 
 const DECISION_LINE = /^\s*[-*]\s+(.+\([^)]+\))\s*$/;

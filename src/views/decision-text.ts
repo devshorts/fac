@@ -1,0 +1,53 @@
+import { onOneLine } from '../config/one-line.js';
+import type { DecisionEntry } from '../tasks/decision-log.js';
+import type { AnsweredQuestion, HoldSource } from '../tasks/task-state.js';
+import { firstLine } from './first-line.js';
+
+const ABSENT = '-';
+
+const SOURCE_LABELS: Record<HoldSource, string> = {
+  tui: 'TUI',
+  skill: 'Claude session',
+  cli: 'CLI',
+  queue: 'queue',
+};
+
+export function sourceLabel(source: HoldSource | undefined): string {
+  return source === undefined ? 'unknown' : SOURCE_LABELS[source];
+}
+
+/** "<question> -> <choices joined ', '>" per question, joined '; ', on one line. */
+export function formatAnswers(answers: readonly AnsweredQuestion[]): string {
+  const picks = answers.map((answered) => `${answered.question} -> ${answered.choices.join(', ')}`);
+  return onOneLine(picks.join('; ').trim());
+}
+
+/** The table cells of an entry: when (UTC, to the minute), task, stage, action, who, detail; '-' when absent. */
+export function decisionCells(entry: DecisionEntry): string[] {
+  const when = entry.at.slice(0, 16).replace('T', ' ');
+  return [when, entry.taskId, stageCell(entry), entry.kind, whoCell(entry), detailCell(entry)];
+}
+
+function stageCell(entry: DecisionEntry): string {
+  return 'stage' in entry ? entry.stage : ABSENT;
+}
+
+function whoCell(entry: DecisionEntry): string {
+  return 'source' in entry ? sourceLabel(entry.source) : ABSENT;
+}
+
+function detailCell(entry: DecisionEntry): string {
+  switch (entry.kind) {
+    case 'answer':
+      return formatAnswers(entry.answers);
+    case 'reply':
+      return firstLine(entry.text) || ABSENT;
+    case 'approve':
+    case 'stop':
+      return ABSENT;
+    case 'pause':
+      return entry.reason === undefined ? ABSENT : onOneLine(entry.reason.trim());
+    case 'resume':
+      return entry.from === undefined ? ABSENT : `from ${entry.from}`;
+  }
+}

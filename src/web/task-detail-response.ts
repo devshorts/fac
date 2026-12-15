@@ -1,9 +1,9 @@
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import type { TaskView } from '../engine/task-view.js';
+import { buildDecisionLog } from '../tasks/decision-log.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { buildChat } from '../views/chat-model.js';
 import { findTaskArtifacts } from '../views/task-artifacts.js';
-import { buildDecisionLog } from '../views/decision-log.js';
 import { buildDecisions } from '../views/task-decisions.js';
 import { DECISIONS_FILE, linesOfTaskFile } from '../views/task-files.js';
 import { sessionLabel } from '../views/task-labels.js';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { buildDecisionLog } from '../tasks/decision-log.js';
 import type { InboxEvent } from '../tasks/task-state.js';
-import { buildDecisionLog } from './decision-log.js';
 import { buildDecisions } from './task-decisions.js';
 
 function cardLines(events: InboxEvent[], decisionsLines: string[] = []): string[] {

@@ -1,4 +1,5 @@
-import { decisionCells, type DecisionEntry } from '../views/decision-log.js';
+import type { DecisionEntry } from '../tasks/decision-log.js';
+import { decisionCells } from '../views/decision-text.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 import { formatTable } from './text-table.js';

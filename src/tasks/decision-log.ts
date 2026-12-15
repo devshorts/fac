@@ -1,5 +1,4 @@
-import type { AnsweredQuestion, GateSource, HoldSource, InboxEvent } from '../tasks/task-state.js';
-import { firstLine } from './first-line.js';
+import type { AnsweredQuestion, GateSource, HoldSource, InboxEvent } from './task-state.js';
 
 /** One decision about a task, read from its inbox; `at` is the event's ISO-8601 UTC time. */
 export type DecisionEntry = { taskId: string; at: string } & (
@@ -10,15 +9,6 @@ export type DecisionEntry = { taskId: string; at: string } & (
   | { kind: 'stop' }
   | { kind: 'resume'; from: string | undefined }
 );
-
-const ABSENT = '-';
-
-const SOURCE_LABELS: Record<HoldSource, string> = {
-  tui: 'TUI',
-  skill: 'Claude session',
-  cli: 'CLI',
-  queue: 'queue',
-};
 
 /** Pure. A reply with `answers` becomes kind 'answer'; messages are skipped. Append order is time order. */
 export function buildDecisionLog(taskId: string, events: readonly InboxEvent[]): DecisionEntry[] {
@@ -51,47 +41,4 @@ export function buildDecisionLog(taskId: string, events: readonly InboxEvent[]):
 export function newestFirst(logs: readonly (readonly DecisionEntry[])[]): DecisionEntry[] {
   const reversed = logs.flatMap((log) => [...log].reverse());
   return reversed.sort((a, b) => b.at.localeCompare(a.at));
-}
-
-export function sourceLabel(source: HoldSource | undefined): string {
-  return source === undefined ? 'unknown' : SOURCE_LABELS[source];
-}
-
-/** "<question> -> <choices joined ', '>" per question, joined '; ', on one line. */
-export function formatAnswers(answers: readonly AnsweredQuestion[]): string {
-  return onOneLine(answers.map((answered) => `${answered.question} -> ${answered.choices.join(', ')}`).join('; '));
-}
-
-function onOneLine(text: string): string {
-  return text.trim().replace(/\s*\n\s*/g, ' ');
-}
-
-/** The table cells of an entry: when (UTC, to the minute), task, stage, action, who, detail; '-' when absent. */
-export function decisionCells(entry: DecisionEntry): string[] {
-  const when = entry.at.slice(0, 16).replace('T', ' ');
-  return [when, entry.taskId, stageCell(entry), entry.kind, whoCell(entry), detailCell(entry)];
-}
-
-function stageCell(entry: DecisionEntry): string {
-  return 'stage' in entry ? entry.stage : ABSENT;
-}
-
-function whoCell(entry: DecisionEntry): string {
-  return 'source' in entry ? sourceLabel(entry.source) : ABSENT;
-}
-
-function detailCell(entry: DecisionEntry): string {
-  switch (entry.kind) {
-    case 'answer':
-      return formatAnswers(entry.answers);
-    case 'reply':
-      return firstLine(entry.text) || ABSENT;
-    case 'approve':
-    case 'stop':
-      return ABSENT;
-    case 'pause':
-      return entry.reason === undefined ? ABSENT : onOneLine(entry.reason);
-    case 'resume':
-      return entry.from === undefined ? ABSENT : `from ${entry.from}`;
-  }
 }

@@ -7,12 +7,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
+import { newestFirst } from '../tasks/decision-log.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
-import { newestFirst } from '../views/decision-log.js';
 import { FactoryApp } from './factory-app.js';
 import { FactoryError } from './errors.js';
 

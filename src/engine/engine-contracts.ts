@@ -3,10 +3,10 @@ import type { WorktreeChanges } from '../git/git-service.js';
 import type { OnboardingReview } from '../onboard/onboarding-review.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ChatLogParser } from '../runners/runner.js';
+import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { QueueMove } from '../queue/task-queue.js';
 import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
-import type { DecisionEntry } from '../views/decision-log.js';
 import type { ResumeTarget } from './resume-target.js';
 import type { TaskView } from './task-view.js';
 
@@ -256,7 +256,7 @@ export interface FactoryAppApi {
   inboxEvents(taskId: string): InboxEvent[];
   /** The task's decisions, oldest first. Throws FactoryError "No task <id>" for an unknown id. */
   decisionLog(taskId: string): DecisionEntry[];
-  /** Every task's decisions, newest first; newestFirst (views/decision-log.ts) orders ties. */
+  /** Every task's decisions, newest first; newestFirst (tasks/decision-log.ts) orders ties. */
   allDecisions(): DecisionEntry[];
   /** A fresh chat parser for the raw log of an agent run; undefined for runs without a runner (commands, setup). */
   chatParser(run: RunRecord): ChatLogParser | undefined;

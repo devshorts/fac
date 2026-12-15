@@ -3,12 +3,14 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { packageDefaultsDir } from '../config/init.js';
 import { FactoryConfigError } from '../config/loader.js';
 import { FactoryError } from '../engine/errors.js';
 import { inkKey } from '../testing/ink-key.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
 import { KEY_BINDINGS, KEY_SCOPES } from './key-bindings.js';
+import { KEY_MODIFIERS, NAMED_KEYS } from './key-spec.js';
 import { KeybindingsFile } from './keybindings-file.js';
 
 const fixtures: KeybindingsFileFixture[] = [];
@@ -222,5 +224,15 @@ describe('KeybindingsFile.writeTemplate', () => {
     fs.writeFileSync(path.dirname(fixture.file), 'a file, not a directory');
 
     expect(() => fixture.keybindings.writeTemplate()).toThrow(`Could not write ${fixture.file}: `);
+  });
+});
+
+describe('README', () => {
+  it('documents the file', () => {
+    const readme = fs.readFileSync(path.join(path.dirname(packageDefaultsDir()), 'README.md'), 'utf8');
+    const section = readme.slice(readme.indexOf('### Keybindings'), readme.indexOf('## Dashboard keys'));
+
+    const names = ['keybindings.yml', 'XDG_CONFIG_HOME', 'fac keys --init', 'cmd', ...KEY_SCOPES, ...NAMED_KEYS, ...KEY_MODIFIERS];
+    expect(names.filter((name) => !section.includes(name))).toEqual([]);
   });
 });

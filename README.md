@@ -85,9 +85,45 @@ branch per task size; `fac graph --svg` writes it to `.factory/workflow.svg`. `f
 stage reads and writes each task file, and `fac graph --files --check` exits 1 when a stage reads a file no stage
 writes or a stage writes a file no stage reads.
 
+### Keybindings
+
+Change any dashboard key in `~/.config/fac/keybindings.yml`, or `$XDG_CONFIG_HOME/fac/keybindings.yml` when
+`XDG_CONFIG_HOME` is set. `fac keys --init` writes one with every action and its default keys commented out, and
+`fac keys` prints the keys in effect, with `(user)` after the ones you set. fac reads the file once, at start.
+
+```yaml
+dashboard:
+  approve: ["g"]          # g replaces a
+  graph: ["G"]            # g is taken now, so move the graph
+  talk: []                # no key
+tabs:
+  approve: ["g", "ctrl+a"]
+```
+
+- **Contexts** are where a key applies: `dashboard` (the task list), `prompt` (the prompt in its detail pane),
+  `tabs`, `overview`, `text` (Brief and Log), `files`, `reader` and `input` (the levels of the task view),
+  `confirm` (the approve prompt), `help`, `graph` and `stage-pick`. A key changes only in the context you name, so
+  moving `approve` everywhere takes an entry in each context that has it.
+- **A listed action replaces its default keys**; `[]` unbinds it. Actions you leave out keep their defaults.
+- **A key** is optional modifiers (`ctrl`, `alt`, `shift`, `meta`; `meta` is the same as `alt`) joined with `+`,
+  then one printable character or one of `up`, `down`, `left`, `right`, `enter`, `esc`, `tab`, `space`,
+  `backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`. Write Space only as `space`, and a shifted
+  character as itself: `K`, `?`. Modifiers must match exactly: `up` does not match shift+up.
+- **Quote the keys.** YAML reads some characters, such as `?`, `>` and `#`, as syntax.
+- **One key, one action** per context. The same key may do different things in different contexts.
+- **In `prompt` and `input`, letters are text**, so a character or `space` there needs `ctrl` or `alt`.
+- `help-close` is any key the help does not use, so you cannot remap it.
+
+An invalid file stops `fac` before the dashboard opens and lists every problem.
+
+Some keys depend on the terminal. macOS terminals keep `cmd`, so it never reaches fac. `alt` needs "Use Option as
+Meta key" in Terminal.app or "Esc+" for the Option key in iTerm2. `shift` works with letters, the arrows, `home`
+and `end`. Terminals send `ctrl+h`, `ctrl+i` and `ctrl+m` as `backspace`, `tab` and `enter`, and `ctrl+c` always
+quits fac.
+
 ## Dashboard keys
 
-Run `fac` and press `?` for this list.
+Run `fac` and press `?` for this list. These are the defaults; see [Keybindings](#keybindings) to change them.
 
 | key | action |
 |---|---|

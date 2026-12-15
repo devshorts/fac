@@ -14,7 +14,7 @@ import { FactoryError } from './engine/errors.js';
 import { FactoryApp } from './engine/factory-app.js';
 import { CliGitService } from './git/cli-git-service.js';
 import { FactoryPaths } from './paths/factory-paths.js';
-import { systemLinkOpener } from './process/link-opener.js';
+import { systemLinkOpener, type LinkOpener } from './process/link-opener.js';
 import { probePid } from './tasks/driver-lock-file.js';
 import { launchTui } from './tui/launch-tui.js';
 import type { WebHost } from './web/web-host.js';
@@ -59,8 +59,7 @@ function untilStopped(): Promise<void> {
   });
 }
 
-function webHost(): WebHost {
-  const opener = systemLinkOpener(process.platform, process.env);
+function webHost(opener: LinkOpener): WebHost {
   return {
     pid: process.pid,
     assetsDir: webUiDir(),
@@ -74,6 +73,7 @@ function webHost(): WebHost {
 function createContext(cwd: string): CliContext {
   let app: Promise<FactoryAppApi> | undefined;
   const driverArgv = [process.execPath, fileURLToPath(import.meta.url)];
+  const linkOpener = systemLinkOpener(process.platform, process.env);
 
   return {
     io,
@@ -88,7 +88,7 @@ function createContext(cwd: string): CliContext {
     launchTui: (opened, startedFromQueue) =>
       launchTui(opened, {
         editor: process.env.VISUAL ?? process.env.EDITOR ?? 'vi',
-        linkOpener: systemLinkOpener(process.platform, process.env),
+        linkOpener,
         startedFromQueue,
         dashboardUrl: () => new WebRecordFile(opened.paths.webRecordFile, probePid).readLive()?.url,
       }),
@@ -97,7 +97,7 @@ function createContext(cwd: string): CliContext {
     writeFile: (file, content) => writeFileUnder(cwd, file, content),
     sleep: (ms) => delay(ms),
     exit: (code) => process.exit(code),
-    web: webHost(),
+    web: webHost(linkOpener),
   };
 }
 

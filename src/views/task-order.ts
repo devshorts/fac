@@ -1,12 +1,9 @@
-import type { TaskView } from '../engine/engine-contracts.js';
-import { orderQueue, waitsFor } from '../queue/task-queue.js';
-import { isQueued, type TaskState } from '../tasks/task-state.js';
+import type { QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
+import { queueEntries, queueStatus, type QueueStatus } from '../queue/task-queue.js';
+import { isQueued } from '../tasks/task-state.js';
 import { queueMarkers } from './task-labels.js';
 
 export type DashboardGroup = 'active' | 'queued' | 'done';
-
-/** What the status column shows for a queued task instead of its status. */
-export type QueueStatus = 'queued' | 'waiting' | 'held';
 
 export interface DashboardRow {
   view: TaskView;
@@ -38,24 +35,27 @@ function activeRows(views: readonly TaskView[]): DashboardRow[] {
     .map((view) => ({ view, group: 'active' }));
 }
 
-function queuedRows(views: readonly TaskView[], tasks: ReadonlyMap<string, TaskState>): DashboardRow[] {
+function queuedRows(views: readonly TaskView[]): DashboardRow[] {
   const viewOf = new Map(views.map((view) => [view.task.id, view]));
-  return orderQueue(views.map((view) => view.task)).flatMap((task, index) => {
-    const view = viewOf.get(task.id);
+  return queueEntries(views.map((view) => view.task)).flatMap((entry) => {
+    const view = viewOf.get(entry.task.id);
     if (view === undefined) return [];
-    const waits = waitsFor(task, tasks);
-    const markers = queueMarkers({ waitsFor: waits, ...(task.hold === undefined ? {} : { hold: task.hold }) });
-    const queueStatus: QueueStatus = task.hold !== undefined ? 'held' : waits.length > 0 ? 'waiting' : 'queued';
+    const markers = queueMarkers(entry);
     return [
       {
         view,
         group: 'queued' as const,
-        queuePosition: index + 1,
-        queueStatus,
+        queuePosition: entry.position,
+        queueStatus: queueStatus(entry),
         ...(markers.length === 0 ? {} : { queueMarker: markers.join('; ') }),
       },
     ];
   });
+}
+
+/** The queue entry of one task; undefined when it is not queued. */
+export function findQueued(queue: readonly QueuedTaskView[], taskId: string): QueuedTaskView | undefined {
+  return queue.find((entry) => entry.view.task.id === taskId);
 }
 
 /**
@@ -63,8 +63,7 @@ function queuedRows(views: readonly TaskView[], tasks: ReadonlyMap<string, TaskS
  * queue order numbered 1..n, then done tasks by id when showDone. Every view lands in exactly one group.
  */
 export function dashboardRows(views: readonly TaskView[], showDone: boolean): DashboardRow[] {
-  const tasks = new Map(views.map((view) => [view.task.id, view.task]));
   const inGroup = (group: DashboardGroup) => views.filter((view) => groupOf(view) === group);
   const done: DashboardRow[] = showDone ? inGroup('done').toSorted(byId).map((view) => ({ view, group: 'done' })) : [];
-  return [...activeRows(inGroup('active')), ...queuedRows(inGroup('queued'), tasks), ...done];
+  return [...activeRows(inGroup('active')), ...queuedRows(views), ...done];
 }

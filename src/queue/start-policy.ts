@@ -1,5 +1,5 @@
 import type { TaskState } from '../tasks/task-state.js';
-import { orderQueue, waitsFor } from './task-queue.js';
+import { orderQueue, tasksById, waitsFor } from './task-queue.js';
 
 export interface SlotTask {
   readonly task: TaskState;
@@ -19,7 +19,7 @@ export function tasksToStart(input: { tasks: readonly SlotTask[]; maxParallel: n
   const free = input.maxParallel - input.tasks.filter(occupiesSlot).length;
   if (free <= 0) return [];
 
-  const byId = new Map(input.tasks.map((entry) => [entry.task.id, entry.task]));
+  const byId = tasksById(input.tasks.map((entry) => entry.task));
   const alive = new Set(input.tasks.filter(occupiesSlot).map((entry) => entry.task.id));
   return orderQueue([...byId.values()])
     .filter((task) => task.hold === undefined && !alive.has(task.id) && waitsFor(task, byId).length === 0)

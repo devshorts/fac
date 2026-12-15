@@ -9,27 +9,20 @@ import {
   checkDependency,
   orderQueue,
   planMove,
+  queueEntries,
+  queueStatus,
   repairRanks,
+  tasksById,
   waitsFor,
+  withRanks,
   type QueueMove,
-  type RankChange,
 } from './task-queue.js';
 
-function queued(id: string, queueRank?: string, overrides: Partial<TaskState> = {}): TaskState {
-  return EngineFixtures.task({ id, status: 'ready', runs: [], ...(queueRank === undefined ? {} : { queueRank }), ...overrides });
-}
+const queued = EngineFixtures.queuedTask;
 
 /** Five queued tasks T-001..T-005 ranked a0..a4. */
 function fiveQueued(): TaskState[] {
   return ['a0', 'a1', 'a2', 'a3', 'a4'].map((rank, index) => queued(`T-00${index + 1}`, rank));
-}
-
-function apply(tasks: readonly TaskState[], changes: readonly RankChange[]): TaskState[] {
-  const ranks = new Map(changes.map((change) => [change.taskId, change.queueRank]));
-  return tasks.map((task) => {
-    const queueRank = ranks.get(task.id);
-    return queueRank === undefined ? task : { ...task, queueRank };
-  });
 }
 
 function ids(tasks: readonly TaskState[]): string[] {
@@ -38,11 +31,7 @@ function ids(tasks: readonly TaskState[]): string[] {
 
 function moved(tasks: readonly TaskState[], taskId: string, move: QueueMove): string[] {
   const ordered = orderQueue(tasks);
-  return ids(orderQueue(apply(ordered, planMove(ordered, taskId, move))));
-}
-
-function byId(tasks: readonly TaskState[]): Map<string, TaskState> {
-  return new Map(tasks.map((task) => [task.id, task]));
+  return ids(orderQueue(withRanks(ordered, planMove(ordered, taskId, move))));
 }
 
 describe('orderQueue', () => {
@@ -80,7 +69,7 @@ describe('repairRanks', () => {
     const ordered = orderQueue([queued('T-003'), queued('T-001', 'a0'), queued('T-002', 'a0'), queued('T-004', 'a1')]);
 
     const changes = repairRanks(ordered);
-    const repaired = apply(ordered, changes);
+    const repaired = withRanks(ordered, changes);
 
     expect(changes.map((change) => change.taskId)).toEqual(['T-002', 'T-003']);
     expect(ids(orderQueue(repaired))).toEqual(ids(ordered));
@@ -161,7 +150,7 @@ describe('planMove', () => {
     const changes = planMove(ordered, 'T-003', { kind: 'top' });
 
     expect(changes.map((change) => change.taskId).toSorted()).toEqual(['T-002', 'T-003']);
-    expect(ids(orderQueue(apply(ordered, changes)))).toEqual(['T-003', 'T-001', 'T-002']);
+    expect(ids(orderQueue(withRanks(ordered, changes)))).toEqual(['T-003', 'T-001', 'T-002']);
   });
 
   it.each<{ name: string; taskId: string; move: QueueMove; message: RegExp }>([
@@ -197,7 +186,7 @@ describe('planMove', () => {
     for (let step = 0; step < 1000; step += 1) {
       const changes = planMove(orderQueue(tasks), 'T-003', { kind: step % 2 === 0 ? 'up' : 'down' });
       expect(changes.map((change) => change.taskId)).toEqual(['T-003']);
-      tasks = apply(tasks, changes);
+      tasks = withRanks(tasks, changes);
     }
 
     const ranks = tasks.map((task) => task.queueRank ?? '');
@@ -223,7 +212,7 @@ describe('bottomRank', () => {
     const ordered = orderQueue([queued('T-001'), queued('T-002')]);
 
     const { repairs, queueRank } = bottomRank(ordered);
-    const withNew = [...apply(ordered, repairs), queued('T-003', queueRank)];
+    const withNew = [...withRanks(ordered, repairs), queued('T-003', queueRank)];
 
     expect(repairs.map((change) => change.taskId)).toEqual(['T-001', 'T-002']);
     expect(ids(orderQueue(withNew))).toEqual(['T-001', 'T-002', 'T-003']);
@@ -239,7 +228,7 @@ describe('waitsFor', () => {
       waiting,
     ];
 
-    expect(waitsFor(waiting, byId(tasks))).toEqual(['T-002', 'T-003']);
+    expect(waitsFor(waiting, tasksById(tasks))).toEqual(['T-002', 'T-003']);
   });
 });
 
@@ -251,7 +240,7 @@ describe('checkDependency', () => {
   ];
 
   it('accepts a dependency that forms no cycle', () => {
-    expect(() => checkDependency(byId(tasks), 'T-003', 'T-001')).not.toThrow();
+    expect(() => checkDependency(tasksById(tasks), 'T-003', 'T-001')).not.toThrow();
   });
 
   it.each([
@@ -265,7 +254,47 @@ describe('checkDependency', () => {
       message: 'T-001 -> T-003 -> T-002 -> T-001 would form a cycle.',
     },
   ])('rejects $name', ({ taskId, dependencyId, message }) => {
-    expect(() => checkDependency(byId(tasks), taskId, dependencyId)).toThrow(FactoryError);
-    expect(() => checkDependency(byId(tasks), taskId, dependencyId)).toThrow(message);
+    expect(() => checkDependency(tasksById(tasks), taskId, dependencyId)).toThrow(FactoryError);
+    expect(() => checkDependency(tasksById(tasks), taskId, dependencyId)).toThrow(message);
+  });
+});
+
+describe('withRanks', () => {
+  it('rewrites the rank of each changed task and leaves the rest alone', () => {
+    const tasks = [queued('T-001', 'a0'), queued('T-002', 'a1')];
+
+    const ranked = withRanks(tasks, [{ taskId: 'T-002', queueRank: 'Zz' }]);
+
+    expect(ranked.map((task) => [task.id, task.queueRank])).toEqual([
+      ['T-001', 'a0'],
+      ['T-002', 'Zz'],
+    ]);
+  });
+});
+
+describe('queueEntries', () => {
+  it('numbers queued tasks in order with what each waits for and its hold', () => {
+    const tasks = [
+      EngineFixtures.task({ id: 'T-001', status: 'running' }),
+      queued('T-002', 'a1', { hold: { source: 'cli' } }),
+      queued('T-003', 'a0', { dependsOn: ['T-001'] }),
+    ];
+
+    const entries = queueEntries(tasks).map((entry) => ({ ...entry, task: entry.task.id }));
+
+    expect(entries).toEqual([
+      { task: 'T-003', position: 1, waitsFor: ['T-001'] },
+      { task: 'T-002', position: 2, waitsFor: [], hold: { source: 'cli' } },
+    ]);
+  });
+});
+
+describe('queueStatus', () => {
+  it.each([
+    { name: 'eligible', entry: { waitsFor: [] }, expected: 'queued' },
+    { name: 'waiting', entry: { waitsFor: ['T-001'] }, expected: 'waiting' },
+    { name: 'held and waiting', entry: { waitsFor: ['T-001'], hold: { source: 'cli' as const } }, expected: 'held' },
+  ])('$name -> $expected', ({ entry, expected }) => {
+    expect(queueStatus(entry)).toBe(expected);
   });
 });

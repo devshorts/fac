@@ -2,6 +2,7 @@ import { TaskSizeSchema, type TaskSize } from '../config/schema.js';
 import type { FactoryAppApi, NewTaskResult, TaskView } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
 import { gateLabel, sessionLabel, sizeDetailLabel, sizeLabel, statusLabel } from '../views/task-labels.js';
+import { findQueued } from '../views/task-order.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec, Invocation } from './command-spec.js';
 import { formatTable } from './text-table.js';
@@ -90,7 +91,7 @@ function newTaskNext(app: FactoryAppApi, result: NewTaskResult): string {
   const id = result.task.id;
   if (result.started) return `Driver started; watch with \`fac\` or \`fac logs ${id} -f\`.`;
 
-  const entry = app.queue().find((candidate) => candidate.view.task.id === id);
+  const entry = findQueued(app.queue(), id);
   const position = `Queued at position ${entry?.position ?? '?'}`;
   if (entry?.hold !== undefined) {
     return `${position}, held; run \`fac queue release ${id}\` or \`fac resume ${id}\` to start it.`;

@@ -1,7 +1,7 @@
 import { generateKeyBetween } from 'fractional-indexing';
 
 import { FactoryError } from '../engine/errors.js';
-import { isQueued, type TaskState } from '../tasks/task-state.js';
+import { isQueued, type Hold, type TaskState } from '../tasks/task-state.js';
 
 export type QueueMove =
   | { kind: 'up' }
@@ -16,9 +16,28 @@ export interface RankChange {
   readonly queueRank: string;
 }
 
+/** A queued task at its 1-based place in the queue, with the dependency ids not done yet and its hold. */
+export interface QueueEntry {
+  readonly task: TaskState;
+  readonly position: number;
+  readonly waitsFor: string[];
+  readonly hold?: Hold;
+}
+
+/** What the dashboard shows for a queued task instead of its status. */
+export type QueueStatus = 'queued' | 'waiting' | 'held';
+
 interface RankedEntry {
   readonly taskId: string;
   readonly queueRank: string;
+}
+
+export function startedError(taskId: string): FactoryError {
+  return new FactoryError(`${taskId} has started; only queued tasks can change.`);
+}
+
+export function tasksById(tasks: readonly TaskState[]): Map<string, TaskState> {
+  return new Map(tasks.map((task) => [task.id, task]));
 }
 
 /** fractional-indexing keys mix upper and lower case, so ranks compare by code point, never localeCompare. */
@@ -102,7 +121,7 @@ function insertionIndex(input: { others: readonly RankedEntry[]; from: number; t
  */
 export function planMove(ordered: readonly TaskState[], taskId: string, move: QueueMove): RankChange[] {
   const from = ordered.findIndex((task) => task.id === taskId);
-  if (from === -1) throw new FactoryError(`${taskId} has started; only queued tasks can change.`);
+  if (from === -1) throw startedError(taskId);
 
   const repairs = repairRanks(ordered);
   const entries = rankedEntries(ordered, repairs);
@@ -124,6 +143,32 @@ export function bottomRank(ordered: readonly TaskState[]): { repairs: RankChange
 /** Dependency ids whose task is not `done`; unknown ids count as not done. */
 export function waitsFor(task: TaskState, byId: ReadonlyMap<string, TaskState>): string[] {
   return task.dependsOn.filter((id) => byId.get(id)?.status !== 'done');
+}
+
+/** Queued tasks in queue order, numbered 1..n. */
+export function queueEntries(tasks: readonly TaskState[]): QueueEntry[] {
+  const byId = tasksById(tasks);
+  return orderQueue(tasks).map((task, index) => ({
+    task,
+    position: index + 1,
+    waitsFor: waitsFor(task, byId),
+    ...(task.hold === undefined ? {} : { hold: task.hold }),
+  }));
+}
+
+/** A hold wins over waiting dependencies. */
+export function queueStatus(entry: { readonly waitsFor: readonly string[]; readonly hold?: Hold }): QueueStatus {
+  if (entry.hold !== undefined) return 'held';
+  return entry.waitsFor.length > 0 ? 'waiting' : 'queued';
+}
+
+/** `tasks` with each change's rank applied. */
+export function withRanks(tasks: readonly TaskState[], changes: readonly RankChange[]): TaskState[] {
+  const ranks = new Map(changes.map((change) => [change.taskId, change.queueRank]));
+  return tasks.map((task) => {
+    const queueRank = ranks.get(task.id);
+    return queueRank === undefined ? task : { ...task, queueRank };
+  });
 }
 
 /** Throws a one-line FactoryError when no task has this id. */

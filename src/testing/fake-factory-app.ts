@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 import { PersonaSchema, WorkflowSchema, type FactoryConfig } from '../config/schema.js';
 import type { FactoryAppApi, PauseInput, QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import { orderQueue, planMove, waitsFor, type QueueMove } from '../queue/task-queue.js';
+import { orderQueue, planMove, queueEntries, withRanks, type QueueMove } from '../queue/task-queue.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { Hold, InboxEvent, RunRecord, TaskKind, TaskSizing, TaskStatus } from '../tasks/task-state.js';
 import { FakeRunner } from './fake-runner.js';
@@ -115,12 +115,9 @@ export class FakeFactoryApp implements FactoryAppApi {
   readonly startQueued = vi.fn<() => string[]>(() => []);
   /** Applies planMove to the views, so the next listTasks() shows the new order. */
   readonly moveQueued = vi.fn<(taskId: string, move: QueueMove) => string[]>((taskId, move) => {
-    const changes = planMove(orderQueue(this.views.map((view) => view.task)), taskId, move);
-    const ranks = new Map(changes.map((change) => [change.taskId, change.queueRank]));
-    this.views = this.views.map((view) => {
-      const queueRank = ranks.get(view.task.id);
-      return queueRank === undefined ? view : { ...view, task: { ...view.task, queueRank } };
-    });
+    const tasks = this.views.map((view) => view.task);
+    const ranked = withRanks(tasks, planMove(orderQueue(tasks), taskId, move));
+    this.views = this.views.map((view, index) => ({ ...view, task: ranked[index] ?? view.task }));
     return [];
   });
   /** Inbox events per task id. */
@@ -145,14 +142,8 @@ export class FakeFactoryApp implements FactoryAppApi {
   }
 
   queue(): QueuedTaskView[] {
-    const tasks = this.views.map((view) => view.task);
-    const byId = new Map(tasks.map((task) => [task.id, task]));
-    return orderQueue(tasks).map((task, index) => ({
-      position: index + 1,
-      view: this.getTask(task.id),
-      waitsFor: waitsFor(task, byId),
-      ...(task.hold === undefined ? {} : { hold: task.hold }),
-    }));
+    const entries = queueEntries(this.views.map((view) => view.task));
+    return entries.map(({ task, ...entry }) => ({ ...entry, view: this.getTask(task.id) }));
   }
 
   newTask(): never {

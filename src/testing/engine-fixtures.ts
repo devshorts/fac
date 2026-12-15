@@ -50,6 +50,11 @@ export class EngineFixtures {
     };
   }
 
+  /** An unstarted ready task, i.e. one in the queue; queueRank is omitted when undefined. */
+  static queuedTask(id: string, queueRank?: string, overrides: Partial<TaskState> = {}): TaskState {
+    return EngineFixtures.task({ id, status: 'ready', runs: [], ...(queueRank === undefined ? {} : { queueRank }), ...overrides });
+  }
+
   /** A finished run record; defaults: kind 'persona', runId `${stage}-run`, exitCode 0, logPath runs/<runId>.jsonl. */
   static run(overrides: Partial<RunRecord> & Pick<RunRecord, 'stage' | 'startedAt'>): RunRecord {
     const runId = overrides.runId ?? `${overrides.stage}-run`;

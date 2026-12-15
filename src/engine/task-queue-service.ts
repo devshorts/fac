@@ -4,8 +4,10 @@ import {
   checkDependency,
   orderQueue,
   planMove,
+  queueEntries,
   requireKnownTask,
-  waitsFor,
+  startedError,
+  tasksById,
   type QueueMove,
   type RankChange,
 } from '../queue/task-queue.js';
@@ -13,7 +15,6 @@ import { isQueued, type Hold, type TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { DriverStarter } from './detached-driver-starter.js';
 import type { QueuedTaskView, TaskView } from './engine-contracts.js';
-import { FactoryError } from './errors.js';
 
 export interface TaskQueueServiceDeps {
   store: TaskStore;
@@ -23,10 +24,6 @@ export interface TaskQueueServiceDeps {
 }
 
 type QueuePatch = (task: TaskState) => TaskState;
-
-function startedError(taskId: string): FactoryError {
-  return new FactoryError(`${taskId} has started; only queued tasks can change.`);
-}
 
 function withHold(task: TaskState, hold: Hold | undefined): TaskState {
   const { hold: _previous, ...rest } = task;
@@ -41,14 +38,13 @@ export class TaskQueueService {
   constructor(private readonly deps: TaskQueueServiceDeps) {}
 
   queue(): QueuedTaskView[] {
-    const tasks = this.deps.store.list();
-    const byId = new Map(tasks.map((task) => [task.id, task]));
-    return orderQueue(tasks).map((task, index) => ({
-      position: index + 1,
-      view: this.deps.viewOf(task),
-      waitsFor: waitsFor(task, byId),
-      ...(task.hold === undefined ? {} : { hold: task.hold }),
-    }));
+    return queueEntries(this.deps.store.list()).map(({ task, ...entry }) => ({ ...entry, view: this.deps.viewOf(task) }));
+  }
+
+  /** Throws a one-line FactoryError for the first id that names no task. */
+  requireDependencies(ids: readonly string[]): void {
+    const byId = tasksById(this.deps.store.list());
+    ids.forEach((id) => requireKnownTask(byId, id));
   }
 
   move(taskId: string, move: QueueMove): void {
@@ -57,7 +53,7 @@ export class TaskQueueService {
   }
 
   addDependency(taskId: string, dependencyId: string): void {
-    checkDependency(this.byId(this.knownTasks(taskId)), taskId, dependencyId);
+    checkDependency(tasksById(this.knownTasks(taskId)), taskId, dependencyId);
     this.lockedPatch(taskId, (task) =>
       task.dependsOn.includes(dependencyId) ? task : { ...task, dependsOn: [...task.dependsOn, dependencyId] },
     );
@@ -85,12 +81,8 @@ export class TaskQueueService {
 
   private knownTasks(taskId: string): TaskState[] {
     const tasks = this.deps.store.list();
-    requireKnownTask(this.byId(tasks), taskId);
+    requireKnownTask(tasksById(tasks), taskId);
     return tasks;
-  }
-
-  private byId(tasks: readonly TaskState[]): Map<string, TaskState> {
-    return new Map(tasks.map((task) => [task.id, task]));
   }
 
   /** Locks in ascending id order. A repair target that started or is locked has left the queue, so it is skipped. */

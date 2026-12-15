@@ -3,7 +3,7 @@ import { FactoryError } from '../engine/errors.js';
 import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, ExampleSpec, Invocation, OptionSpec } from './command-spec.js';
 import { answerCommand, artifactCommand } from './gate-commands.js';
-import { requestSource, SOURCE_OPTION } from './queue-commands.js';
+import { requestSource, SOURCE_OPTION } from './request-source.js';
 
 const ID_ARGUMENT: ArgumentSpec = { syntax: '<id>', description: 'Task id, e.g. T-001' };
 const TEXT_ARGUMENT: ArgumentSpec = { syntax: '<text...>', description: 'Message text; quotes are optional' };

@@ -1,29 +1,14 @@
 import type { FactoryAppApi, QueuedTaskView } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
 import type { QueueMove } from '../queue/task-queue.js';
-import type { HoldSource } from '../tasks/task-state.js';
+import { holdOf } from '../tasks/task-state.js';
 import { queueMarkers } from '../views/task-labels.js';
+import { findQueued } from '../views/task-order.js';
 import type { CliContext } from './cli-context.js';
-import type { ArgumentSpec, CommandSpec, Invocation, OptionSpec } from './command-spec.js';
+import type { ArgumentSpec, CommandSpec, Invocation } from './command-spec.js';
+import { requestSource, SOURCE_OPTION } from './request-source.js';
 
 const ID_ARGUMENT: ArgumentSpec = { syntax: '<id>', description: 'Queued task id, e.g. T-005' };
-
-export const SOURCE_OPTION: OptionSpec = {
-  flags: '--source <source>',
-  description: 'Who asks: cli (default) or skill for a Claude session',
-};
-
-const REQUEST_SOURCES: readonly HoldSource[] = ['cli', 'skill'];
-
-/** The --source value of a hold or pause; the TUI and the queue set their own sources. */
-export function requestSource(invocation: Invocation): HoldSource {
-  const value = invocation.optionText('source') ?? 'cli';
-  const source = REQUEST_SOURCES.find((candidate) => candidate === value);
-  if (source === undefined) {
-    throw new FactoryError(`--source must be ${REQUEST_SOURCES.join(' or ')}, not "${value}".`);
-  }
-  return source;
-}
 
 export function queueCommand(context: CliContext): CommandSpec {
   return {
@@ -112,7 +97,7 @@ function moveCommand(context: CliContext): CommandSpec {
         const id = invocation.text(0);
         const started = app.moveQueued(id, parseMove(invocation));
         const queue = app.queue();
-        const entry = queue.find((candidate) => candidate.view.task.id === id);
+        const entry = findQueued(queue, id);
         const message = entry === undefined ? `Moved ${id}.` : `Moved ${id} to ${entry.position} of ${queue.length}.`;
         return { message, started };
       }),
@@ -150,9 +135,7 @@ function holdCommand(context: CliContext): CommandSpec {
     ],
     action: (invocation) =>
       queueWrite(context, (app) => {
-        const reason = invocation.optionText('reason')?.trim();
-        const source = requestSource(invocation);
-        const hold = reason === undefined || reason === '' ? { source } : { source, reason };
+        const hold = holdOf(requestSource(invocation), invocation.optionText('reason'));
         return { message: `Held ${invocation.text(0)}.`, started: app.setHold(invocation.text(0), hold) };
       }),
   };

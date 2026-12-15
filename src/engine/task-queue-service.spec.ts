@@ -107,6 +107,14 @@ describe('TaskQueueService', () => {
     expect(() => q.service.setHold('T-009', undefined)).toThrow('T-009 does not exist.');
   });
 
+  it('requireDependencies accepts known ids and rejects an unknown one', () => {
+    const q = new QueueFixture();
+    const first = q.h.newTask('First');
+
+    expect(() => q.service.requireDependencies([first.id])).not.toThrow();
+    expect(() => q.service.requireDependencies([first.id, 'T-009'])).toThrow('T-009 does not exist.');
+  });
+
   it('adds a dependency once and reports what the task waits for', () => {
     const q = new QueueFixture();
     const first = q.h.newTask('First');

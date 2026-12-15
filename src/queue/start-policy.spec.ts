@@ -7,7 +7,7 @@ import { occupiesSlot, tasksToStart, type SlotTask } from './start-policy.js';
 const STARTED_RUN = EngineFixtures.run({ stage: 'plan', startedAt: '2026-01-01T00:00:00.000Z' });
 
 function queued(id: string, queueRank: string, overrides: Partial<TaskState> = {}): SlotTask {
-  return { task: EngineFixtures.task({ id, status: 'ready', runs: [], queueRank, ...overrides }), driverAlive: false };
+  return { task: EngineFixtures.queuedTask(id, queueRank, overrides), driverAlive: false };
 }
 
 function started(id: string, status: TaskStatus, driverAlive: boolean): SlotTask {

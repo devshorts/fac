@@ -27,9 +27,16 @@ import {
 } from '../tasks/gate-questions.js';
 import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
 import type { QueueMove } from '../queue/task-queue.js';
-import { requireKnownTask } from '../queue/task-queue.js';
 import { TASK_ARTIFACT_FILE, type TaskArtifact, parseArtifactUrl, readTaskArtifact } from '../tasks/task-artifact.js';
-import type { Hold, InboxEvent, RunRecord, TaskKind, TaskState, TaskStatus } from '../tasks/task-state.js';
+import {
+  holdOf,
+  type Hold,
+  type InboxEvent,
+  type RunRecord,
+  type TaskKind,
+  type TaskState,
+  type TaskStatus,
+} from '../tasks/task-state.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
 import type {
@@ -144,8 +151,7 @@ export class FactoryApp implements FactoryAppApi {
     const title = input.title.trim();
     if (title === '') throw new FactoryError('A task needs a title, e.g. fac new "Add dark mode"');
     const dependsOn = [...new Set(input.after)];
-    const byId = new Map(this.deps.store.list().map((task) => [task.id, task]));
-    dependsOn.forEach((dependencyId) => requireKnownTask(byId, dependencyId));
+    this.taskQueue.requireDependencies(dependsOn);
 
     const queueRank = this.taskQueue.reserveBottomRank();
     const id = this.deps.store.allocateId();
@@ -228,13 +234,7 @@ export class FactoryApp implements FactoryAppApi {
 
   pause(taskId: string, input: PauseInput): void {
     this.requireSteerable(taskId, 'pause');
-    const reason = input.reason?.trim();
-    this.send(taskId, {
-      type: 'pause',
-      at: this.nowIso(),
-      source: input.source,
-      ...(reason === undefined || reason === '' ? {} : { reason }),
-    });
+    this.send(taskId, { type: 'pause', at: this.nowIso(), ...holdOf(input.source, input.reason) });
   }
 
   stop(taskId: string): void {

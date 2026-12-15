@@ -1,9 +1,10 @@
 import path from 'node:path';
 
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
-import type { QueueMove } from '../queue/task-queue.js';
+import { startedError, type QueueMove } from '../queue/task-queue.js';
 import { isQueued, type TaskStatus } from '../tasks/task-state.js';
 import { resumeCommandLine } from '../views/task-labels.js';
+import { findQueued } from '../views/task-order.js';
 import type { Clipboard } from './clipboard.js';
 import { draftTemplate, parseDraft, parseNewTaskDraft } from './editor-draft.js';
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
@@ -172,7 +173,7 @@ function atQueueEnd(move: QueueMove, input: { taskId: string; position: number; 
 
 function queuePosition(app: FactoryAppApi, taskId: string): { position: number; length: number } {
   const queue = app.queue();
-  const position = queue.find((entry) => entry.view.task.id === taskId)?.position ?? 0;
+  const position = findQueued(queue, taskId)?.position ?? 0;
   return { position, length: queue.length };
 }
 
@@ -180,7 +181,7 @@ function queuePosition(app: FactoryAppApi, taskId: string): { position: number; 
 function moveSelectedQueued(deps: KeyActionDeps, move: QueueMove): void {
   const { task } = requireSelected(deps);
   if (!isQueued(task)) {
-    deps.controls.notify(`${task.id} has started; only queued tasks move.`);
+    deps.controls.notify(startedError(task.id).message);
     return;
   }
   const end = atQueueEnd(move, { taskId: task.id, ...queuePosition(deps.app, task.id) });

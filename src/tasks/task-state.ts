@@ -77,6 +77,12 @@ export const HoldSchema = z.strictObject({
 });
 export type Hold = z.infer<typeof HoldSchema>;
 
+/** A hold or pause attribution; the reason is trimmed and dropped when blank. */
+export function holdOf(source: HoldSource, reason?: string): Hold {
+  const trimmed = reason?.trim();
+  return trimmed === undefined || trimmed === '' ? { source } : { source, reason: trimmed };
+}
+
 const TASK_ID = /^T-\d{3,}$/;
 
 export const TaskStateSchema = z.strictObject({

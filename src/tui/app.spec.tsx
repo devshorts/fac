@@ -190,7 +190,7 @@ describe('TUI App task list', () => {
     const h = await started(queueViews());
 
     await h.press(key);
-    await h.waitFor((frame) => frame.includes('T-001 has started; only queued tasks move.'));
+    await h.waitFor((frame) => frame.includes('T-001 has started; only queued tasks can change.'));
 
     expect(h.app.moveQueued).not.toHaveBeenCalled();
     expect(listOrder(h.frame())).toEqual(['T-001', 'T-002', 'T-003', 'T-004']);

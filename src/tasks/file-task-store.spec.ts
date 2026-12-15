@@ -37,6 +37,7 @@ function sampleState(id: string): TaskState {
     status: 'ready',
     setupDone: false,
     loops: {},
+    conflictLoops: {},
     inboxCursor: 0,
     runs: [],
     dependsOn: [],

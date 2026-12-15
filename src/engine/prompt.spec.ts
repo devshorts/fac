@@ -9,7 +9,7 @@ const TASK_DIR = '/repo/.factory/tasks/T-001';
 const WORKTREE = '/repo/.factory/worktrees/T-001';
 
 function stage(overrides: Partial<PersonaStage> = {}): PersonaStage {
-  return { name: 'plan', description: 'Write the plan', gate: 'auto', persona: 'planner', maxLoops: 2, ...overrides };
+  return { name: 'plan', description: 'Write the plan', gate: 'auto', persona: 'planner', maxLoops: 2, conflictLoops: 5, ...overrides };
 }
 
 function promptInput(overrides: { persona?: Partial<Persona> } & Partial<Omit<PromptInput, 'persona'>> = {}): PromptInput {

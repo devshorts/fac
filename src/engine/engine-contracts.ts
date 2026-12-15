@@ -21,6 +21,8 @@ export type StageResult =
       gateNote?: string;
     }
   | { kind: 'fail'; reason: string; failureContext: string }
+  /** A command printed a `rebase conflict:` line (engine/rebase-conflict.ts) and exited non-zero. */
+  | { kind: 'conflict'; reason: string; files: string[]; failureContext: string }
   | { kind: 'error'; reason: string }
   | { kind: 'stopped' }
   /** The stage did not run: its sizes exclude the task's size, or its skipUnless condition failed. */
@@ -33,12 +35,16 @@ export type StageResult =
  * fail + onFail -> loops[stage]+1; if > maxLoops -> blocked, else stage=onFail, status ready,
  *   pendingFeedback = failureContext.
  * fail without onFail -> blocked (note=reason).
+ * conflict + onFail -> conflictLoops[stage]+1, loops unchanged; if > conflictLoops -> blocked, note
+ *   `rebase conflict persisted after <n> attempts; conflicting files: <files joined by ", ">`, else stage=onFail,
+ *   status ready, pendingFeedback = failureContext.
+ * conflict without onFail -> blocked (note=reason).
  * pass -> gate auto: next stage (status ready) or done when last; gate human: awaiting_gate;
  *   gate if-needed: awaiting_gate when needsHuman !== false, else like auto. When the task waits, the note is
  *   result.stageNote, or `Approve or reply to continue past "<stage>"` without one, and gains result.gateNote on
  *   the same line, after ". ".
  * skipped -> next stage (status ready) or done when last; ignores the gate; keeps note, pendingFeedback and loops.
- * Always sets updatedAt=now and clears pendingFeedback on pass.
+ * Always sets updatedAt=now. pass clears pendingFeedback and sets conflictLoops[stage] to 0.
  */
 export type ApplyStageResult = (input: {
   task: TaskState;
@@ -67,7 +73,7 @@ export type InboxEffect =
  * reply(stage,text): if awaiting_gate and stage matches -> status ready, effect revise; else ignored.
  * message(text): awaiting_gate -> same as reply for the current stage; other statuses -> effect chat.
  * pause: ready|running -> paused. stop: same as pause. resume: paused|blocked|failed -> ready, note cleared,
- *   loops[stage] reset to 0. Ignored otherwise.
+ *   loops[stage] and conflictLoops[stage] reset to 0. Ignored otherwise.
  * Ignored events still return {task with updatedAt unchanged, effect none}.
  */
 export type ApplyInboxEvent = (input: {

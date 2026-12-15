@@ -74,6 +74,8 @@ const loopFields = {
   onFail: z.string().optional(),
   /** How many times this stage may fail back to onFail before the task is blocked. */
   maxLoops: z.number().int().positive().default(2),
+  /** How many times a rebase conflict may send this stage back to onFail per stage visit. Separate from maxLoops. */
+  conflictLoops: z.number().int().positive().default(5),
 };
 
 export const PersonaStageSchema = z.strictObject({ ...stageCommon, ...loopFields, persona: z.string() });
@@ -111,9 +113,9 @@ export function isApplyOnboardingStage(stage: Stage): stage is ApplyOnboardingSt
 }
 
 /** Where a failing stage loops back to and how often; undefined when it has no onFail (or is a cleanup stage). */
-export function loopTarget(stage: Stage): { onFail: string; maxLoops: number } | undefined {
+export function loopTarget(stage: Stage): { onFail: string; maxLoops: number; conflictLoops: number } | undefined {
   if (!('onFail' in stage) || stage.onFail === undefined) return undefined;
-  return { onFail: stage.onFail, maxLoops: stage.maxLoops };
+  return { onFail: stage.onFail, maxLoops: stage.maxLoops, conflictLoops: stage.conflictLoops };
 }
 
 /** claude --permission-mode used for personas with permissions: full. */

@@ -35,7 +35,8 @@ export function waitsAtGate(gate: Gate, needsHuman: boolean | undefined): boolea
 
 function applyPass(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'pass' }>): TaskState {
   const gate = requireStage(workflow, task.stage).gate;
-  return waitsAtGate(gate, result.needsHuman) ? awaitGate(task, result) : advance(task, workflow);
+  const passed = { ...task, conflictLoops: { ...task.conflictLoops, [task.stage]: 0 } };
+  return waitsAtGate(gate, result.needsHuman) ? awaitGate(passed, result) : advance(passed, workflow);
 }
 
 function applyFail(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'fail' }>): TaskState {
@@ -54,12 +55,31 @@ function applyFail(task: TaskState, workflow: Workflow, result: Extract<StageRes
   return { ...rest, loops, stage: target.onFail, status: 'ready', pendingFeedback: result.failureContext };
 }
 
+function applyConflict(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'conflict' }>): TaskState {
+  const target = loopTarget(requireStage(workflow, task.stage));
+  if (target === undefined) {
+    return { ...task, status: 'blocked', note: result.reason };
+  }
+
+  const count = (task.conflictLoops[task.stage] ?? 0) + 1;
+  const conflictLoops = { ...task.conflictLoops, [task.stage]: count };
+  if (count > target.conflictLoops) {
+    const note = `rebase conflict persisted after ${count} attempts; conflicting files: ${result.files.join(', ')}`;
+    return { ...task, conflictLoops, status: 'blocked', note };
+  }
+
+  const { note: _note, ...rest } = task;
+  return { ...rest, conflictLoops, stage: target.onFail, status: 'ready', pendingFeedback: result.failureContext };
+}
+
 function applyResult(task: TaskState, workflow: Workflow, result: StageResult): TaskState {
   switch (result.kind) {
     case 'pass':
       return applyPass(task, workflow, result);
     case 'fail':
       return applyFail(task, workflow, result);
+    case 'conflict':
+      return applyConflict(task, workflow, result);
     case 'error':
       return { ...task, status: 'failed', note: result.reason };
     case 'stopped':
@@ -106,7 +126,8 @@ function resume(task: TaskState, now: string): Transition {
   }
   const { note: _note, ...rest } = task;
   const loops = { ...task.loops, [task.stage]: 0 };
-  return { task: { ...rest, loops, status: 'ready', updatedAt: now }, effect: NO_EFFECT };
+  const conflictLoops = { ...task.conflictLoops, [task.stage]: 0 };
+  return { task: { ...rest, loops, conflictLoops, status: 'ready', updatedAt: now }, effect: NO_EFFECT };
 }
 
 function approve(task: TaskState, workflow: Workflow, input: { stage: string; now: string }): Transition {

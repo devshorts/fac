@@ -35,6 +35,13 @@ interface InboxCase {
 
 const NONE: InboxEffect = { kind: 'none' };
 
+const CONFLICT: Extract<StageResult, { kind: 'conflict' }> = {
+  kind: 'conflict',
+  reason: 'command exited with code 1',
+  files: ['a.ts', 'b.ts'],
+  failureContext: 'rebase conflict: x; conflicting files:\na.ts\nb.ts',
+};
+
 describe('applyStageResult', () => {
   const cases: StageCase[] = [
     {
@@ -114,6 +121,47 @@ describe('applyStageResult', () => {
       task: { stage: 'pr', loops: { pr: 1 } },
       result: { kind: 'fail', reason: 'push failed', failureContext: 'tail' },
       expected: { stage: 'pr', status: 'blocked', loops: { pr: 2 } },
+    },
+    {
+      name: 'plain fail still blocks on loops while conflicts are counted',
+      task: { stage: 'pr', loops: { pr: 1 }, conflictLoops: { pr: 3 } },
+      result: { kind: 'fail', reason: 'push failed', failureContext: 'tail' },
+      expected: { stage: 'pr', status: 'blocked', loops: { pr: 2 }, conflictLoops: { pr: 3 } },
+    },
+    {
+      name: 'first conflict loops back without counting against maxLoops',
+      task: { stage: 'pr' },
+      result: CONFLICT,
+      expected: { stage: 'build', status: 'ready', loops: {}, conflictLoops: { pr: 1 }, pendingFeedback: CONFLICT.failureContext },
+    },
+    {
+      name: 'second conflict past maxLoops still loops back',
+      task: { stage: 'pr', conflictLoops: { pr: 1 } },
+      result: CONFLICT,
+      expected: { stage: 'build', status: 'ready', loops: {}, conflictLoops: { pr: 2 } },
+    },
+    {
+      name: 'conflict beyond conflictLoops blocks naming the files',
+      task: { stage: 'pr', conflictLoops: { pr: 5 } },
+      result: CONFLICT,
+      expected: {
+        stage: 'pr',
+        status: 'blocked',
+        conflictLoops: { pr: 6 },
+        note: 'rebase conflict persisted after 6 attempts; conflicting files: a.ts, b.ts',
+      },
+    },
+    {
+      name: 'conflict without onFail blocks with the reason',
+      task: { stage: 'plan' },
+      result: CONFLICT,
+      expected: { stage: 'plan', status: 'blocked', note: 'command exited with code 1' },
+    },
+    {
+      name: 'pass resets the conflict count for the stage',
+      task: { stage: 'pr', conflictLoops: { pr: 3, merge: 1 } },
+      result: { kind: 'pass' },
+      expected: { stage: 'cleanup', status: 'ready', conflictLoops: { pr: 0, merge: 1 } },
     },
     {
       name: 'cleanup stage fail blocks',
@@ -282,13 +330,14 @@ function haltCases(): InboxCase[] {
 
 function resumeCases(): InboxCase[] {
   const applied = (['paused', 'blocked', 'failed'] as const).map((status) => ({
-    name: `resume while ${status} readies and resets loops for the stage`,
-    task: { stage: 'review', status, note: 'why', loops: { review: 3, build: 1 } },
+    name: `resume while ${status} readies and resets loops and conflict loops for the stage`,
+    task: { stage: 'review', status, note: 'why', loops: { review: 3, build: 1 }, conflictLoops: { review: 3, build: 1 } },
     event: { type: 'resume' as const, at: AT },
     expected: {
       stage: 'review',
       status: 'ready' as const,
       loops: { review: 0, build: 1 },
+      conflictLoops: { review: 0, build: 1 },
       updatedAt: FIXTURE_NOW,
     },
     effect: NONE,

@@ -35,6 +35,7 @@ import type { InboxRunChannel } from './driver-run-channel.js';
 import type { PersonaRuns } from './driver-persona-runs.js';
 import type { TaskRecord } from './driver-task-record.js';
 import { buildPrompt } from './prompt.js';
+import { parseRebaseConflict } from './rebase-conflict.js';
 import { parseSignals } from './signals.js';
 import { flagsReadFrom } from './stage-lookup.js';
 import { stageSkipReason } from './stage-skip.js';
@@ -249,8 +250,13 @@ export class StageExecutor {
     return this.deps.store.taskFileMtime(taskId, name)?.getTime();
   }
 
-  private command(stage: CommandStage, run: StageRun): Promise<StageResult> {
-    return this.shellRun({ command: stage.run, kind: 'command' }, run);
+  /** A failed command whose output reports a rebase conflict yields a conflict result. */
+  private async command(stage: CommandStage, run: StageRun): Promise<StageResult> {
+    const result = await this.shellRun({ command: stage.run, kind: 'command' }, run);
+    if (result.kind !== 'fail') return result;
+
+    const conflict = parseRebaseConflict(result.failureContext.split('\n'));
+    return conflict === undefined ? result : { ...result, kind: 'conflict', files: conflict.files };
   }
 
   private async shellRun(input: { command: string; kind: RunKind }, run: StageRun): Promise<StageResult> {

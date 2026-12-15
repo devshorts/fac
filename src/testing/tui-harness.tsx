@@ -26,6 +26,14 @@ export const KEYS = {
 } as const;
 
 /** One agent turn in a fake-runner log: text, or a tool call. */
+/** SGR button codes the harness writes: left press or release, motion with left held, wheel up and down. */
+export type SgrCode = 0 | 32 | 64 | 65;
+
+/** One SGR mouse report at 0-based (x, y); final is M for a press or motion and m for a release. */
+export function sgrReport(code: SgrCode, point: { x: number; y: number }, final: 'M' | 'm'): string {
+  return `\u001B[<${code};${point.x + 1};${point.y + 1}${final}`;
+}
+
 export type RunTurn = string | { readonly tool: string };
 
 const DEFAULT_SIZE: TerminalSize = { columns: 100, rows: 40 };
@@ -160,27 +168,27 @@ export class TuiHarness {
 
   /** Writes an SGR left press at 0-based (x, y), then the release. */
   async click(point: { x: number; y: number }): Promise<void> {
-    await this.press(`\u001B[<0;${point.x + 1};${point.y + 1}M`, `\u001B[<0;${point.x + 1};${point.y + 1}m`);
+    await this.press(sgrReport(0, point, 'M'), sgrReport(0, point, 'm'));
   }
 
   /** Writes an SGR left press at 0-based (x, y) with no release. */
   async mouseDown(point: { x: number; y: number }): Promise<void> {
-    await this.press(`\u001B[<0;${point.x + 1};${point.y + 1}M`);
+    await this.press(sgrReport(0, point, 'M'));
   }
 
   /** Writes an SGR motion report with the left button held at 0-based (x, y). */
   async drag(point: { x: number; y: number }): Promise<void> {
-    await this.press(`\u001B[<32;${point.x + 1};${point.y + 1}M`);
+    await this.press(sgrReport(32, point, 'M'));
   }
 
   /** Writes an SGR left release at 0-based (x, y). */
   async release(point: { x: number; y: number }): Promise<void> {
-    await this.press(`\u001B[<0;${point.x + 1};${point.y + 1}m`);
+    await this.press(sgrReport(0, point, 'm'));
   }
 
   /** Writes one SGR wheel report at 0-based (x, y). */
   async wheel(direction: 'up' | 'down', point: { x: number; y: number }): Promise<void> {
-    await this.press(`\u001B[<${direction === 'up' ? 64 : 65};${point.x + 1};${point.y + 1}M`);
+    await this.press(sgrReport(direction === 'up' ? 64 : 65, point, 'M'));
   }
 
   /** Polls the frame until `predicate` holds; throws after WAIT_TIMEOUT_MS. */

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
 import { taskView } from '../testing/fake-factory-app.js';
-import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
+import { KEYS, sgrReport, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
 import { DASHBOARD_SPLIT, SPLIT_STEP_COLUMNS, type TerminalSize } from './screen-layout.js';
 import { FileUiPreferences } from './ui-preferences.js';
@@ -88,7 +88,10 @@ describe('dragging the dashboard divider', () => {
   it('moves on a motion report read in the same chunk as the press', async () => {
     const h = await started();
 
-    await h.press(`\u001B[<0;${DEFAULT_BORDER + 1};${BORDER_ROW + 1}M\u001B[<32;${DEFAULT_BORDER - 9};${BORDER_ROW + 1}M`);
+    const press = sgrReport(0, { x: DEFAULT_BORDER, y: BORDER_ROW }, 'M');
+    const motion = sgrReport(32, { x: DEFAULT_BORDER - 10, y: BORDER_ROW }, 'M');
+
+    await h.press(press + motion);
     await h.release({ x: DEFAULT_BORDER - 10, y: BORDER_ROW });
 
     expect(listBorder(h)).toBe(DEFAULT_BORDER - 10);

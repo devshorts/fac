@@ -7,9 +7,9 @@
     "fac": "dist/cli.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "postbuild": "chmod +x dist/cli.js",
-    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json && vite build --config web/vite.config.ts",
+    "postbuild": "chmod +x dist/cli.js && node scripts/check-web-assets.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web/tsconfig.json && tsc --noEmit -p web/tsconfig.spec.json",
     "test": "vitest run",
     "test:live": "FAC_LIVE=1 vitest run --config vitest.live.config.ts",
     "check": "pnpm typecheck && pnpm test"
@@ -34,6 +34,7 @@
     "rehype-sanitize": "^6.0.0",
     "remark-gfm": "^4.0.1",
     "signal-exit": "^4.1.0",
+    "unist-util-visit": "^5.2.0",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
@@ -41,6 +42,7 @@
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
+    "@types/mdast": "^4.0.4",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "fast-xml-parser": "^5.12.1",

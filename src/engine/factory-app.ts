@@ -38,6 +38,12 @@ interface NewTaskPlan {
   brief: string;
 }
 
+/** What createTask made in git before it failed; undefined fields were not created. */
+interface CreatedGitObjects {
+  /** Set once `git worktree add -b <branch>` succeeded, i.e. this call created the branch. */
+  branch?: string;
+}
+
 /** The facade the CLI, TUI and skill use. Mutations go through the inbox; a driver applies them. */
 export class FactoryApp implements FactoryAppApi {
   readonly paths: FactoryAppDeps['paths'];
@@ -200,26 +206,26 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   private createTaskOrDiscard(plan: NewTaskPlan): TaskState {
-    let worktreeAdded = false;
+    const created: CreatedGitObjects = {};
     try {
-      return this.createTask(plan, () => {
-        worktreeAdded = true;
+      return this.createTask(plan, (branch) => {
+        created.branch = branch;
       });
     } catch (error) {
-      this.discardTask(plan.id, worktreeAdded);
+      this.discardTask(plan.id, created);
       const reason = error instanceof Error ? error.message : String(error);
       throw new FactoryError(`Could not create ${plan.id}: ${reason}`);
     }
   }
 
-  private createTask(plan: NewTaskPlan, onWorktreeAdded: () => void): TaskState {
+  private createTask(plan: NewTaskPlan, onWorktreeAdded: (branch: string) => void): TaskState {
     const { store, git, paths, config } = this.deps;
     const slug = taskSlug(plan.title);
     const branch = `${config.workflow.branchPrefix}${plan.id}${slug === '' ? '' : `-${slug}`}`;
     const baseRef = git.revParse(paths.repoRoot, config.workflow.baseBranch);
     const worktree = paths.relativeWorktree(plan.id);
     git.addWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(worktree), branch, baseRef });
-    onWorktreeAdded();
+    onWorktreeAdded(branch);
     store.writeTaskFile(plan.id, 'brief.md', `# ${plan.title}\n\n${plan.brief}`);
 
     const state = this.initialState({ id: plan.id, title: plan.title, branch, worktree, baseRef });
@@ -228,13 +234,18 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   /** Best effort: the original failure is what the user needs to see, so cleanup errors are not rethrown. */
-  private discardTask(taskId: string, worktreeAdded: boolean): void {
+  private discardTask(taskId: string, created: CreatedGitObjects): void {
     const { paths, git } = this.deps;
-    if (worktreeAdded) {
+    if (created.branch !== undefined) {
       try {
         git.removeWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(paths.relativeWorktree(taskId)), force: true });
       } catch {
         // The task folder below is still removed; a leftover worktree shows in `git worktree list`.
+      }
+      try {
+        git.deleteBranch({ repoRoot: paths.repoRoot, branch: created.branch, force: true });
+      } catch {
+        // Git refuses while the worktree above still exists; a leftover branch shows in `git branch`.
       }
     }
     fs.rmSync(paths.taskDir(taskId), { recursive: true, force: true });

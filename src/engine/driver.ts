@@ -148,15 +148,19 @@ export class TaskDriver {
     } else {
       this.applyResult(record, result);
     }
-    this.handOver(record, { stage, leftovers, deferred: step.deferred });
+    this.handOver(record, { stage, leftovers, deferred: step.deferred, deliveryFailure: channel.deliveryFailure });
   }
 
   /**
    * Leftover messages cannot become chats: the session that ran has already had its chance (persona stages deliver
    * late messages before returning) and the task may have moved to a stage with no session. At a gate they are
-   * replies; otherwise they wait as feedback for the next persona run.
+   * replies; otherwise they wait as feedback for the next persona run. Messages a failed late delivery returned are
+   * handled the same way, and the note names the failure.
    */
-  private handOver(record: TaskRecord, input: { stage: string; leftovers: InboxEvent[]; deferred: InboxEvent[] }): void {
+  private handOver(
+    record: TaskRecord,
+    input: { stage: string; leftovers: InboxEvent[]; deferred: InboxEvent[]; deliveryFailure?: string },
+  ): void {
     if (record.state.status === 'awaiting_gate') {
       input.deferred.push(...input.leftovers);
       return;
@@ -168,11 +172,14 @@ export class TaskDriver {
     }
     if (texts.length === 0) return;
 
-    const note = `Messages sent during "${input.stage}" are held for the next agent run`;
+    this.holdForNextRun(record, { texts, note: heldMessagesNote({ stage: input.stage, deliveryFailure: input.deliveryFailure }) });
+  }
+
+  private holdForNextRun(record: TaskRecord, input: { texts: readonly string[]; note: string }): void {
     record.update((task) => ({
       ...task,
-      pendingFeedback: [task.pendingFeedback, ...texts].filter((text) => text !== undefined).join('\n\n'),
-      note: withNote(task.note, note),
+      pendingFeedback: [task.pendingFeedback, ...input.texts].filter((text) => text !== undefined).join('\n\n'),
+      note: withNote(task.note, input.note),
     }));
   }
 
@@ -223,7 +230,10 @@ export class TaskDriver {
   private async chat(record: TaskRecord, input: { text: string; deferred: InboxEvent[] }): Promise<void> {
     const stage = record.state.stage;
     const session = this.personaRuns.lastSession(record, stage);
-    if (session === undefined) return;
+    if (session === undefined) {
+      this.holdForNextRun(record, { texts: [input.text], note: heldMessagesNote({ stage }) });
+      return;
+    }
 
     const channel = new InboxRunChannel(this.deps.store, record);
     try {
@@ -235,6 +245,11 @@ export class TaskDriver {
       input.deferred.push(...channel.leftoversWithControl());
     }
   }
+}
+
+export function heldMessagesNote(input: { stage: string; deliveryFailure?: string }): string {
+  const held = `Messages sent during "${input.stage}" are held for the next agent run`;
+  return input.deliveryFailure === undefined ? held : `${held}; delivery failed: ${input.deliveryFailure}`;
 }
 
 function withNote(note: string | undefined, line: string): string {

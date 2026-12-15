@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RuntimeEnv } from '../env/runtime-env.js';
+import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { ClaudeRunner } from './claude-runner.js';
 import { RunRequestFactory } from './testing/run-request-factory.js';
 import { ScriptedProcessLauncher, type ScriptedProcess } from './testing/scripted-process.js';
+
+/** More than any OS pipe buffer, so an undrained stderr pipe blocks the writer. */
+const FLOOD_STDERR = "head -c 1048576 /dev/zero | tr '\\0' x >&2";
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
 const FIXED_TIME = new Date('2026-01-01T00:00:00Z');
@@ -166,6 +170,14 @@ describe('ClaudeRunner', () => {
     const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
 
     expect(outcome).toEqual({ sessionId: SESSION, exitCode: 1, turnTexts: [], stopped: false });
+  });
+
+  it('finishes a real process that writes more to stderr than a pipe holds', async () => {
+    const claudePath = factory.writeScript('claude', [FLOOD_STDERR, 'read line', `echo '${resultLine('done')}'`, 'cat >/dev/null'].join('\n'));
+
+    const outcome = await new ClaudeRunner({ launcher: new NodeProcessLauncher(), env, claudePath }).run(factory.create());
+
+    expect(outcome).toEqual({ sessionId: SESSION, exitCode: 0, turnTexts: ['done'], stopped: false });
   });
 
   it('builds the interactive resume argv and formats log lines', () => {

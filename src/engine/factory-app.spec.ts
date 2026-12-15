@@ -107,15 +107,17 @@ describe('FactoryApp.newTask', () => {
     expect(() => h.newTask()).toThrow(/already exists/);
 
     expect(fs.existsSync(h.repo.paths.taskDir('T-001'))).toBe(false);
+    expect(h.repo.git('branch', '--list', 'fac/T-001-add-login')).not.toBe('');
   });
 
-  it('removes the worktree and task folder when a step after the worktree fails', () => {
+  it('removes the branch, worktree and task folder when a step after the worktree fails', () => {
     const h = harness({ store: (paths, env) => new FailingInitStore(paths, env) });
 
     expect(() => h.newTask()).toThrow(FactoryError);
 
     expect(fs.existsSync(h.repo.paths.taskDir('T-001'))).toBe(false);
     expect(fs.existsSync(h.repo.paths.absolute(h.repo.paths.relativeWorktree('T-001')))).toBe(false);
+    expect(h.repo.git('branch', '--list', 'fac/T-001-add-login')).toBe('');
   });
 });
 

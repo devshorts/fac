@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { keyText } from './key-bindings.js';
 import { lineText } from './styled-text.js';
 import { buildHeader, headerLines, type TaskViewHeader } from './task-view-header.js';
 
@@ -61,6 +62,16 @@ describe('buildHeader', () => {
     expect(built.note.text).toBe(text);
     expect(built.note.keys.map((key) => `${key.key} ${key.label}`)).toEqual(keys);
   });
+
+  it.each(['running', 'awaiting_gate', 'blocked', 'paused', 'ready'] as const)(
+    'reads the %s note keys from the key table',
+    (status) => {
+      const { keys } = header(status).note;
+
+      expect(keys.length).toBeGreaterThan(0);
+      expect(keys.map((key) => key.key)).toEqual(keys.map((key) => keyText(key.action)));
+    },
+  );
 
   it('lists every stage in order: earlier done, the task stage current, later future', () => {
     expect(header('blocked').stages).toEqual([

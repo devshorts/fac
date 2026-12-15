@@ -103,7 +103,10 @@ Run `fac` and press `?` for this list.
 Tasks that wait on you show what they wait for, such as `approve plan` or `answer questions`.
 
 The task view opens on Overview: the start of the brief, links to artifacts (design canvases, the pull
-request), the decisions made so far, and the latest chat. Chat shows the whole conversation, oldest first,
+request), the decisions made so far, and the latest chat. The designer drafts mockup boards in the task
+folder but cannot publish them; until a Claude session running the factory skill publishes them and runs
+`fac artifact <id> --url <url>`, Overview and `fac questions` say the boards are not published yet. The
+recorded link then leads the artifacts list and shows as `canvas` in `fac status <id>`. Chat shows the whole conversation, oldest first,
 and follows the running agent. Decisions include `- <decision> (<who>)` lines from an optional
 `decisions.md` in the task folder.
 

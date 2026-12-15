@@ -25,6 +25,8 @@ This prints an array of TaskView objects. The fields that matter:
   crashed driver shown as `stale`)
 - `gate`: the gate of the current stage (`auto`, `human`, `if-needed`)
 - `driverAlive`: a driver process is working on it now
+- `artifactUrl`: the published design canvas of the task, once recorded
+- `boardsUnpublished`: the current gate has design boards that nobody has published yet
 
 Lead with the tasks where `needsYou` is true. Summarize each in one line: id, title, stage,
 status and the note.
@@ -43,6 +45,33 @@ fac new "<title>" --size small|medium|large
 Write the brief from what the user told you: the problem, the desired behaviour, and any
 constraints they named. Do not invent requirements. A driver starts at once.
 
+## Publish design boards
+
+Before presenting a gate whose `fac questions <id> --json` has `artifact.boards` and no
+`artifact.published`, publish the boards. The designer drafts them but cannot publish them;
+you can. The boards are `.factory/tasks/<id>/design/<name>.dc.html`, one per name in
+`artifact.boards`, and `.factory/tasks/<id>/design/canvas.json` gives each board's title and
+position.
+
+1. Read `.factory/design-canvas.json` (`{"slug": "...", "url": "..."}`). When it is absent,
+   create one design-canvas artifact for the repo from the task's boards, laid out by
+   `design/canvas.json`, and write its slug and URL to `.factory/design-canvas.json`.
+   Otherwise add the task's boards to that canvas, so every task of the repo shares one
+   canvas.
+2. Record the link:
+
+   ```sh
+   fac artifact <id> --url <url>
+   ```
+
+   This stores the link on the task (the TUI Overview and `fac status` show it) and sets
+   `artifact.published` in gate.json.
+3. Present the gate (next section) with the canvas link first. For a visual option, whose
+   description ends with `(board: <name>)`, use the AskUserQuestion `preview` of that option
+   when it helps the user compare.
+
+If you cannot publish, say so and present the gate anyway; the user can read `design.md`.
+
 ## Present a gate
 
 When a task is `awaiting_gate`, read `task.note` from `fac status <id> --json` and show it to the user first; it says what approving does. Then ask fac for its structured questions:
@@ -51,9 +80,11 @@ When a task is `awaiting_gate`, read `task.note` from `fac status <id> --json` a
 fac questions <id> --json
 ```
 
-It prints a GateQuestions object: `stage`, `summary`, and `questions`, each with `id`,
+It prints a GateQuestions object: `stage`, `summary`, `questions`, each with `id`,
 `header`, `question`, `multiSelect` and `options` (`label`, `description`; the recommended
-option comes first). Then follow the first case that fits.
+option comes first), and an optional `artifact`. When `artifact.boards` is not empty and
+`artifact.published` is absent, follow Publish design boards above first. Then follow the
+first case that fits.
 
 **It has questions.** Call AskUserQuestion with them verbatim: one entry per question, with
 its `header`, `question`, `multiSelect`, and `options` (`label` and `description`) in file
@@ -78,7 +109,7 @@ the task folder, `.factory/tasks/<id>/`:
 | stage | read |
 |---|---|
 | plan, synthesize | `plan.md`, then `questions.md` if present |
-| design | `design.md`: show its first line, the artifact link, before anything else, then the Open choices |
+| design | `design.md`: show the published canvas link first (publish the boards first when they are unpublished), then the Open choices |
 | ci | `ci.md` and the pull request (`gh pr view <task.branch>`); this is the merge gate, and approving merges the PR |
 | review | `review.md` |
 | any | `brief.md` for the original request, `task.note` for why it stopped |

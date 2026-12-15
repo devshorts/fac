@@ -24,7 +24,7 @@ mutates `state.yaml` after creation.
 | plan | persona planner (claude opus) | if-needed | medium, large | writes plan.md: approach, contracts first, files to touch, test plan; a plan over about 150 lines proposes a split and ends with NEEDS_HUMAN: YES |
 | plan-review | persona plan-critic (agy, model gemini-4-hydrogen-high, captureTo plan-review.md) | auto | large | independent critique, ranked; ends with `FINDINGS: YES\|NO` |
 | synthesize | persona synthesizer | if-needed | large | skipUnless plan-review FINDINGS; merges critique into plan.md, writes questions.md (and gate.json when it has questions); NEEDS_HUMAN: YES only when questions need the user |
-| design | persona designer | if-needed | large | NEEDS_HUMAN: YES only for new or changed screens, layout, interaction, or key bindings: publishes a Claude design artifact (mockup of each UI state plus a decisions board), puts its link first in design.md and first under Open choices, and writes gate.json with its open choices. Copy-only changes (strings, notes, log lines, help text, README or docs copy) list the strings in design.md and end NEEDS_HUMAN: NO; nothing visible writes "No UI changes." and NEEDS_HUMAN: NO |
+| design | persona designer | if-needed | large | NEEDS_HUMAN: YES only for new or changed screens, layout, interaction, or key bindings: drafts mockup boards in the task folder's design/ (one self-contained HTML board per UI state plus a decisions board, and design/canvas.json with their titles and positions), starts design.md with "Boards: design/", and writes gate.json with its open choices and `artifact.boards`. It cannot publish; the Claude session driving fac through the skill publishes the boards to one design canvas per repo and records the link with `fac artifact`. Copy-only changes (strings, notes, log lines, help text, README or docs copy) list the strings in design.md and end NEEDS_HUMAN: NO; nothing visible writes "No UI changes." and NEEDS_HUMAN: NO |
 | build | persona builder (permissions full) | auto | all | implements plan (or brief.md when there is no plan), writes and runs tests, commits all work on the branch |
 | structure | persona structure-reviewer (verdict) | auto | medium, large | onFail build, maxLoops 1; reviews diff plus neighbours for duplication, leaking abstractions, responsibility, types, organization, cleanliness; FAIL on any high or medium finding; writes structure.md |
 | review | persona reviewer (verdict) | auto | all | onFail build, maxLoops 2; FAIL when any high or medium finding; writes review.md |
@@ -130,7 +130,10 @@ Every command and option has a description and an example in its help.
 `fac` (no args) -> TUI. `fac init [--force]`, `fac new <title...> [--brief <text>|--brief-file <path>] [--no-start]`,
 `fac status [id] [--json]`, `fac approve <id>`, `fac reply <id> <text...>`,
 `fac answer <id> (--json <answers>|--file <path>)` (answers to gate.json questions, sent like reply),
-`fac questions <id> [--json]` (the gate.json questions of the gate the task waits on), `fac say <id> <text...>`,
+`fac questions <id> [--json]` (the gate.json questions of the gate the task waits on; gate.json may carry
+`artifact: { boards, published? }`, and the text output says when boards are not published yet),
+`fac artifact <id> --url <url>` (records the published design canvas in the task's artifact.json and marks the
+current gate's boards published), `fac say <id> <text...>`,
 `fac pause <id>`, `fac stop <id>`, `fac resume <id>`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,
 `fac open <id>` (interactive resume in the worktree), `fac workflow` (stages with gate + description),
 `fac graph [--size <size>] [--svg [file]] [--task <id>] [--json]` (the workflow as a text tree with one branch per
@@ -145,7 +148,8 @@ runs and loops; with no id, every task plus the median time to merge and each st
 
 Task list (needs-you first, then running, then rest; done hidden unless `A`; each needs-you row says what it waits
 for), and a detail box for the selected task (title, stage, status, gate, branch, worktree, session id, resume
-command, task files present). enter opens a full-screen task view with tabs Overview (brief preview, artifact links,
+command, task files present). enter opens a full-screen task view with tabs Overview (a notice while design boards are unpublished, brief
+preview, artifact links with the recorded design canvas first,
 decisions, latest chat), Chat (inbox events and agent turns, oldest first, following the running agent, with a
 message input), Brief, one tab per task file, and Log. Approving takes two keys: `a` opens a y/n prompt that shows
 the gate's file. Keys live in one table (src/tui/key-bindings.ts) scoped to the list, the view or the prompt; the

@@ -3,23 +3,68 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { TaskView } from '../engine/engine-contracts.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { customKeys, type KeysByScope } from '../testing/key-overrides.js';
+import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
+import type { KeyBindingSet } from './key-binding-set.js';
 
 const harnesses: TuiHarness[] = [];
+const fixtures: KeybindingsFileFixture[] = [];
 
-async function started(views: TaskView[], keys: KeysByScope): Promise<TuiHarness> {
-  const h = TuiHarness.create(views, { keyBindings: customKeys(keys) });
+async function startedWith(views: TaskView[], keyBindings: KeyBindingSet): Promise<TuiHarness> {
+  const h = TuiHarness.create(views, { keyBindings });
   harnesses.push(h);
   await h.start();
   return h;
 }
 
+function started(views: TaskView[], keys: KeysByScope): Promise<TuiHarness> {
+  return startedWith(views, customKeys(keys));
+}
+
+function fileWith(yaml: string): KeybindingsFileFixture {
+  const fixture = KeybindingsFileFixture.with(yaml);
+  fixtures.push(fixture);
+  return fixture;
+}
+
 afterEach(() => {
   harnesses.splice(0).forEach((h) => h.dispose());
+  fixtures.splice(0).forEach((fixture) => fixture.dispose());
 });
 
 const CTRL_G = '\u0007';
 const AT_PLAN = [taskView('T-001', { status: 'awaiting_gate', stage: 'plan' })];
+
+describe('approve remapped to g in keybindings.yml', () => {
+  const REMAPPED = 'dashboard:\n  approve: [g]\n  graph: [G]\n';
+
+  it('opens the approve prompt with g and not with a', async () => {
+    const h = await startedWith(AT_PLAN, fileWith(REMAPPED).keybindings.load());
+
+    await h.press('a');
+    expect(h.frame()).not.toContain('Approve plan for T-001?');
+
+    await h.press('g');
+    expect(h.frame()).toContain('Approve plan for T-001? y/n');
+  });
+
+  it('shows g in the footer and the ? overlay, which ends with the file', async () => {
+    const fixture = fileWith(REMAPPED);
+    const h = await startedWith(AT_PLAN, fixture.keybindings.load());
+    expect(h.frame()).toContain('g approve');
+    expect(h.frame()).not.toContain('a approve');
+
+    await h.press('?');
+    const frames = [h.frame()];
+    for (let press = 0; press < 80 && !frames.at(-1)?.includes('Custom keys from'); press += 1) {
+      await h.press('j');
+      frames.push(h.frame());
+    }
+
+    expect(frames.join('\n')).toMatch(/^│ g +Approve the gate the task waits on \(asks first\) \(in dashboard\)/m);
+    expect(frames.at(-1)).toContain('Custom keys from');
+  });
+});
 
 describe('text that names a key', () => {
   it.each([

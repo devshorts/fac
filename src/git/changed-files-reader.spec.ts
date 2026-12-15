@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { ChangeSet } from './change-set.js';
 
+import { processEnvironment } from '../env/process.environment.js';
 import { ChangeFixtureRepo } from '../testing/change-fixture-repo.js';
 import { ChangedFilesReader, type ChangedFilesRequest } from './changed-files-reader.js';
 import { CliGitService } from './cli-git-service.js';
@@ -19,7 +20,7 @@ describe('ChangedFilesReader', () => {
   });
 
   function read(overrides: Partial<ChangedFilesRequest> = {}): ChangeSet {
-    return new ChangedFilesReader(new CliGitService()).read({
+    return new ChangedFilesReader(new CliGitService(processEnvironment())).read({
       worktree: repo.worktree,
       repoRoot: repo.root,
       branch: repo.branch,

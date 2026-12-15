@@ -5,7 +5,6 @@ import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { ProcessLauncher } from '../process/process-launcher.js';
 import type { AgentRunner } from './runner.js';
 
-import { processEnvironment } from '../env/process.environment.js';
 import { resolveAgyPath } from './agy-protocol.js';
 import { AgyRunner } from './agy-runner.js';
 import { ClaudeRunner } from './claude-runner.js';
@@ -13,13 +12,15 @@ import { ClaudeRunner } from './claude-runner.js';
 export interface RunnerRegistryOptions {
   launcher: ProcessLauncher;
   env: RuntimeEnv;
+  /** PATH to look for agy on. */
+  pathEnv: string | undefined;
   claudePath?: string;
   /** Defaults to the first agy on PATH, else ~/.local/bin/agy. */
   agyPath?: string;
 }
 
-function defaultAgyPath(): string {
-  return resolveAgyPath({ pathEnv: processEnvironment().PATH ?? '', home: os.homedir() });
+function defaultAgyPath(pathEnv = ''): string {
+  return resolveAgyPath({ pathEnv, home: os.homedir() });
 }
 
 export function createRunners(options: RunnerRegistryOptions): Record<RunnerKind, AgentRunner> {
@@ -27,6 +28,6 @@ export function createRunners(options: RunnerRegistryOptions): Record<RunnerKind
 
   return {
     claude: new ClaudeRunner({ launcher, env, claudePath: options.claudePath }),
-    agy: new AgyRunner({ launcher, env, agyPath: options.agyPath ?? defaultAgyPath() }),
+    agy: new AgyRunner({ launcher, env, agyPath: options.agyPath ?? defaultAgyPath(options.pathEnv) }),
   };
 }

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { processEnvironment } from '../env/process.environment.js';
 import { NodeProcessLauncher } from './node-process-launcher.js';
 
 const cwd = os.tmpdir();
@@ -11,7 +12,7 @@ const SIGTERM_EXIT = 128 + os.constants.signals.SIGTERM;
 const SIGKILL_EXIT = 128 + os.constants.signals.SIGKILL;
 
 describe('NodeProcessLauncher', () => {
-  const launcher = new NodeProcessLauncher({ killGraceMs: 300 });
+  const launcher = new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 300 });
 
   afterEach(async () => {
     await launcher.killAll();

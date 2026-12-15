@@ -90,6 +90,8 @@ export interface FactoryAppDeps extends DriverDeps {
 export interface FactoryAppOpenDeps {
   /** argv prefix that runs this CLI, e.g. [process.execPath, cliPath]; `drive <id>` is appended. */
   cliArgv: readonly string[];
+  /** The environment git, commands and agents run in. */
+  environment: NodeJS.ProcessEnv;
   env?: RuntimeEnv;
 }
 
@@ -149,10 +151,10 @@ export class FactoryApp implements FactoryAppApi {
 
   static open(cwd: string, deps: FactoryAppOpenDeps): FactoryApp {
     const env = deps.env ?? systemEnv;
-    const git = new CliGitService();
+    const git = new CliGitService(deps.environment);
     const paths = new FactoryPaths(FactoryApp.repoRootOf(git, cwd));
     const config = loadFactoryConfig(paths);
-    const launcher = new NodeProcessLauncher();
+    const launcher = new NodeProcessLauncher({ environment: deps.environment });
 
     return new FactoryApp({
       paths,
@@ -162,7 +164,7 @@ export class FactoryApp implements FactoryAppApi {
       launcher,
       store: new FileTaskStore(paths, env),
       shell: new LoggedShellRunner(launcher),
-      runners: createRunners({ launcher, env }),
+      runners: createRunners({ launcher, env, pathEnv: deps.environment.PATH }),
       pullRequests: new GhPullRequestService({ launcher }),
       cliArgv: deps.cliArgv,
       driverStarter: new DetachedDriverStarter(paths, deps.cliArgv),

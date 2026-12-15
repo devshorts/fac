@@ -12,6 +12,7 @@ import type { CommitInput, TempRepo } from './temp-repo.js';
 
 import { type DriverDeps, TaskDriver } from '../engine/driver.js';
 import { FactoryApp } from '../engine/factory-app.js';
+import { processEnvironment } from '../env/process.environment.js';
 import { systemTimerScheduler } from '../env/timer-scheduler.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import { GhPullRequestService } from '../github/gh-pull-request-service.js';
@@ -52,7 +53,7 @@ export class RepoDriverHarness {
       paths: this.repo.paths,
       config: this.repo.loadConfig(),
       store: this.store,
-      git: new CliGitService(),
+      git: new CliGitService(processEnvironment()),
       shell: new LoggedShellRunner(this.launcher),
       runners: this.runners,
       launcher: this.launcher,
@@ -92,7 +93,7 @@ export class RepoDriverHarness {
       paths,
       config,
       store: this.store,
-      git: new CliGitService(),
+      git: new CliGitService(processEnvironment()),
       shell: new LoggedShellRunner(this.launcher),
       runners: this.runners,
       launcher: this.launcher,

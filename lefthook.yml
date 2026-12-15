@@ -1,9 +1,7 @@
-# Lint and formatting run on staged files before each commit, so CI never fails on them.
 pre-commit:
   commands:
     lint-staged:
       run: pnpm exec lint-staged
-    # Knip reads the whole repo, so a commit that drops the last use of an export, file or dependency fails until that
-    # goes too.
+    # Knip reads the whole repo, whatever is staged.
     unused-check:
       run: pnpm unused:check

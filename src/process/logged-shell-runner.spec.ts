@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { GroupProcess, SpawnOptions } from './process-launcher.js';
 
+import { processEnvironment } from '../env/process.environment.js';
 import { LoggedShellRunner } from './logged-shell-runner.js';
 import { NodeProcessLauncher } from './node-process-launcher.js';
 
@@ -23,7 +24,11 @@ class ExitObservingLauncher extends NodeProcessLauncher {
 }
 
 describe('LoggedShellRunner', () => {
-  const runner = new LoggedShellRunner(new NodeProcessLauncher({ killGraceMs: 300 }), { orphanGraceMs: 200 });
+  const runner = new LoggedShellRunner(
+    new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 300 }),
+    { orphanGraceMs: 200 }
+  );
+
   let dir: string;
   let logPath: string;
 
@@ -88,7 +93,7 @@ describe('LoggedShellRunner', () => {
   });
 
   it('stops a background child holding stdout open after the leader exited', async () => {
-    const launcher = new ExitObservingLauncher({ killGraceMs: 300 });
+    const launcher = new ExitObservingLauncher({ environment: processEnvironment(), killGraceMs: 300 });
     const patientRunner = new LoggedShellRunner(launcher, { orphanGraceMs: 60000 });
 
     const result = await run('echo hi; sleep 30 &', () => launcher.leaderExited, patientRunner);

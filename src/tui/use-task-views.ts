@@ -25,7 +25,7 @@ export function useTaskViews(app: FactoryAppApi, pollMs: number, onError: (messa
   }, [app, onError]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- a failed first read calls onError, which must not run during render
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- onError must not run during render
     refresh();
     const timer = setInterval(refresh, pollMs);
 

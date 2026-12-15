@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { TaskStore } from './task-store.js';
 
 import { FactoryError } from '../engine/errors.js';
-import { isSectionHeading } from '../markdown/heading-token.js';
+import { sectionTokens } from '../markdown/section-tokens.js';
 import { readTaskArtifact, TASK_ARTIFACT_FILE } from './task-artifact.js';
 import { TASK_BRIEF_FILE } from './task-brief.js';
 
@@ -91,20 +91,7 @@ function markdownArtifactUrls(markdown: string): string[] {
 export function briefLead(markdown: string): string {
   const tokens = lexer(markdown);
 
-  return paragraphText(problemSection(tokens).find(isParagraph) ?? tokens.find(isParagraph));
-}
-
-function problemSection(tokens: readonly Token[]): Token[] {
-  const start = tokens.findIndex(token => isSectionHeading(token, 'problem'));
-
-  if (start === -1) {
-    return [];
-  }
-
-  const rest = tokens.slice(start + 1);
-  const end = rest.findIndex(token => token.type === 'heading' && (token as Tokens.Heading).depth <= 2);
-
-  return end === -1 ? rest : rest.slice(0, end);
+  return paragraphText(sectionTokens(tokens, 'problem')?.find(isParagraph) ?? tokens.find(isParagraph));
 }
 
 function isParagraph(token: Token): boolean {

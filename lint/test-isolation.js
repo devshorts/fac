@@ -1,5 +1,4 @@
-// Tests run in a random order (see vitest.config.ts), so no test may lean on state another test, or a hook
-// before it, left behind. This rule bans the two shapes that share it.
+// Tests run in a random order (see vitest.config.ts), so no test may lean on state another test left behind.
 
 const lifecycleHooks = new Set(['afterAll', 'afterEach', 'aroundAll', 'aroundEach', 'beforeAll', 'beforeEach']);
 
@@ -63,7 +62,6 @@ function isLifecycleHook(callee) {
 }
 
 /**
- * Whether the block is the body of a function passed to describe or suite.
  * @param {import('eslint').Rule.Node} block
  * @returns {boolean}
  */
@@ -161,7 +159,6 @@ const sleep =
   'Tests never sleep: use vi.useFakeTimers, an injected RuntimeEnv, or wait on a condition (findBy*, vi.waitFor).';
 
 /**
- * Whether the callee is setTimeout or setInterval, bare or read off globalThis or window.
  * @param {import('estree').Node} callee
  * @returns {boolean}
  */

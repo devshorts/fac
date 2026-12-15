@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { CheckTrials } from './onboarding-files.js';
 
+import { processEnvironment } from '../env/process.environment.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
@@ -25,7 +26,7 @@ class ReviewFixture {
   readonly reader = new OnboardingReviewReader({
     paths: this.paths,
     store: new FileTaskStore(this.paths, new CountingIdEnv()),
-    git: new CliGitService(),
+    git: new CliGitService(processEnvironment()),
     personaNames: new Set(['builder', 'reviewer']),
   });
 

@@ -14,7 +14,7 @@ import { GitError } from './git-error.js';
 import { parseUnifiedDiff } from './unified-diff.js';
 
 describe('CliGitService', () => {
-  const git = new CliGitService();
+  const git = new CliGitService(processEnvironment());
   let repo: TempRepo;
 
   beforeEach(() => {

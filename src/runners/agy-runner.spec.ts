@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { AgentRunner } from './runner.js';
 
+import { processEnvironment } from '../env/process.environment.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { requiredValue } from '../testing/required-value.js';
 import { AgyRunner } from './agy-runner.js';
@@ -175,7 +176,11 @@ describe('AgyRunner', () => {
       [FLOOD_STDERR, `echo '${init}'`, `echo '${responseLine('done')}'`].join('\n')
     );
 
-    const outcome = await new AgyRunner({ launcher: new NodeProcessLauncher(), env, agyPath }).run(factory.create());
+    const outcome = await new AgyRunner({
+      launcher: new NodeProcessLauncher({ environment: processEnvironment() }),
+      env,
+      agyPath,
+    }).run(factory.create());
 
     expect(outcome).toEqual({ sessionId: 'conv-1', exitCode: 0, turnTexts: ['done'], stopped: false });
   });

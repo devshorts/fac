@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Candidates, CheckTrials } from './onboarding-files.js';
 
+import { processEnvironment } from '../env/process.environment.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { ClockAdvancingShellRunner } from '../testing/clock-advancing-shell-runner.js';
@@ -25,7 +26,7 @@ class TrialFixture {
     this.write('scripts/check-fail.sh', '#!/bin/sh\necho lint failed\nexit 3\n');
 
     const shell = new ClockAdvancingShellRunner(
-      new LoggedShellRunner(new NodeProcessLauncher({ killGraceMs: 200 })),
+      new LoggedShellRunner(new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 })),
       this.clock,
       STEP_MS
     );

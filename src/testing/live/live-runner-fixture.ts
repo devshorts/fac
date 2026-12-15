@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { RunnerKind } from '../../config/schema.js';
 import type { AgentRunner, RunChannel, RunRequest } from '../../runners/runner.js';
 
+import { processEnvironment } from '../../env/process.environment.js';
 import { type RuntimeEnv, systemEnv } from '../../env/runtime-env.js';
 import { NodeProcessLauncher } from '../../process/node-process-launcher.js';
 import { createRunners } from '../../runners/runner-registry.js';
@@ -37,7 +38,9 @@ export interface LiveCliPaths {
 export class LiveRunnerFixture {
   /** Agent working directory. */
   readonly cwd: string;
-  readonly launcher = new RecordingProcessLauncher(new NodeProcessLauncher({ killGraceMs: LIVE_KILL_GRACE_MS }));
+  readonly launcher = new RecordingProcessLauncher(
+    new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: LIVE_KILL_GRACE_MS })
+  );
   readonly requests = new RunRequestFactory();
   /** Stands in for the task folder; passed as addDirs[0]. */
   readonly taskDir: string;
@@ -53,6 +56,7 @@ export class LiveRunnerFixture {
     this.runners = createRunners({
       launcher: this.launcher,
       env: systemEnv,
+      pathEnv: processEnvironment().PATH,
       claudePath: paths.claude,
       agyPath: paths.agy,
     });

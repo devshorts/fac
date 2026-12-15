@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
+import { processEnvironment } from '../env/process.environment.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { GhStub, type GhStubOptions } from '../testing/gh-stub.js';
 import { GhPullRequestService } from './gh-pull-request-service.js';
@@ -30,7 +31,10 @@ describe('GhPullRequestService', () => {
   }
 
   function service(pathEnv: string): GhPullRequestService {
-    return new GhPullRequestService({ launcher: new NodeProcessLauncher(), env: { PATH: pathEnv } });
+    return new GhPullRequestService({
+      launcher: new NodeProcessLauncher({ environment: processEnvironment() }),
+      env: { PATH: pathEnv },
+    });
   }
 
   it('returns the number gh prints for the branch', async () => {

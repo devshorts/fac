@@ -3,21 +3,24 @@ import { spawn } from 'node:child_process';
 import type { GroupProcess, ProcessLauncher, SpawnOptions } from './process-launcher.js';
 
 import { FactoryError } from '../engine/errors.js';
-import { processEnvironment } from '../env/process.environment.js';
 import { ChildGroup } from './child-group.js';
 
 const DEFAULT_KILL_GRACE_MS = 5000;
 
 export interface NodeProcessLauncherOptions {
+  /** Every process gets it, with SpawnOptions.env merged over it. */
+  environment: NodeJS.ProcessEnv;
   /** Delay between SIGTERM and SIGKILL. */
   killGraceMs?: number;
 }
 
 export class NodeProcessLauncher implements ProcessLauncher {
+  private readonly environment: NodeJS.ProcessEnv;
   private readonly killGraceMs: number;
   private readonly live = new Set<ChildGroup>();
 
-  constructor(options: NodeProcessLauncherOptions = {}) {
+  constructor(options: NodeProcessLauncherOptions) {
+    this.environment = options.environment;
     this.killGraceMs = options.killGraceMs ?? DEFAULT_KILL_GRACE_MS;
   }
 
@@ -28,7 +31,7 @@ export class NodeProcessLauncher implements ProcessLauncher {
   spawn(command: string, args: string[], options: SpawnOptions): GroupProcess {
     const child = spawn(command, args, {
       cwd: options.cwd,
-      env: { ...processEnvironment(), ...options.env },
+      env: { ...this.environment, ...options.env },
       detached: true,
       stdio: 'pipe',
     });

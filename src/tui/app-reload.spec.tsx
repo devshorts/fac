@@ -48,7 +48,6 @@ function changedView(status: TaskStatus): TaskView {
   return { ...view, task: { ...view.task, title: CHANGED_TITLE } };
 }
 
-/** Presses the keys and expects each one to change the frame. */
 async function pressKeysThatChangeTheFrame(h: TuiHarness, ...keys: string[]): Promise<void> {
   for (const key of keys) {
     const before = h.rawFrame();

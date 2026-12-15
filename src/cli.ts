@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
+import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 
 import type { CliContext, CliIo } from './cli/cli-context.js';
@@ -28,7 +29,7 @@ import { webUiDir } from './web/web-server.js';
 const io: CliIo = {
   out: text => process.stdout.write(`${text}\n`),
   err: text => process.stderr.write(`${text}\n`),
-  isTerminal: process.stdout.isTTY,
+  isTerminal: isatty(process.stdout.fd),
 };
 
 function runInteractive(target: ResumeTarget): number {
@@ -89,12 +90,12 @@ function createContext(cwd: string): CliContext {
   return {
     io,
     openApp: () => {
-      app ??= Promise.resolve(FactoryApp.open(cwd, { cliArgv }));
+      app ??= Promise.resolve(FactoryApp.open(cwd, { cliArgv, environment }));
 
       return app;
     },
     initRepo: force => {
-      const repoRoot = new CliGitService().mainRepoRoot(cwd);
+      const repoRoot = new CliGitService(environment).mainRepoRoot(cwd);
 
       return { repoRoot, ...initFactory(new FactoryPaths(repoRoot), { force }) };
     },

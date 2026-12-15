@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RuntimeEnv } from '../env/runtime-env.js';
 
+import { processEnvironment } from '../env/process.environment.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
 import { requiredValue } from '../testing/required-value.js';
@@ -286,9 +287,11 @@ describe('ClaudeRunner', () => {
       [FLOOD_STDERR, 'read line', `echo '${resultLine('done')}'`, 'cat >/dev/null'].join('\n')
     );
 
-    const outcome = await new ClaudeRunner({ launcher: new NodeProcessLauncher(), env, claudePath }).run(
-      factory.create()
-    );
+    const outcome = await new ClaudeRunner({
+      launcher: new NodeProcessLauncher({ environment: processEnvironment() }),
+      env,
+      claudePath,
+    }).run(factory.create());
 
     expect(outcome).toEqual({ sessionId: SESSION, exitCode: 0, turnTexts: ['done'], stopped: false });
   });

@@ -276,7 +276,7 @@ export function App({
   const changeSize = useChangeSize({ app, view: selected, refresh: changesRefresh, timers, onError: notifyError });
   const viewed = screen.kind === 'view' ? views.find(view => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads files and logs, also when the task did not change
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads files and logs
   const detail = useMemo(() => (current ? readTaskDetail(app, current) : EMPTY_DETAIL), [app, current, tick]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll looks for a started or stopped fac web
   const webUrl = useMemo(() => dashboardUrl(), [dashboardUrl, tick]);

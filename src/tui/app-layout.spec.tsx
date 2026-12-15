@@ -21,7 +21,6 @@ afterEach(() => {
   });
 });
 
-/** The frame's row count, and the rows too wide for `columns`. */
 function frameFit(h: TuiHarness, columns: number): { rows: number; tooWide: string[] } {
   const rows = h.frame().split('\n');
 

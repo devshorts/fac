@@ -113,7 +113,6 @@ export class ScriptedProcessLauncher implements ProcessLauncher {
     return child;
   }
 
-  /** The process spawned at `index` (0 is the first); throws when fewer were spawned. */
   spawnedAt(index: number): ScriptedProcess {
     const child = this.spawned[index];
     if (child === undefined) {

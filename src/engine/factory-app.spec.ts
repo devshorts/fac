@@ -9,6 +9,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 
+import { processEnvironment } from '../env/process.environment.js';
 import { newestFirst } from '../tasks/decision-log.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import { anyString } from '../testing/asymmetric-matchers.js';
@@ -555,7 +556,9 @@ describe('FactoryApp.open', () => {
     execFileSync('git', ['init', '-q'], { cwd: root });
 
     try {
-      expect(() => FactoryApp.open(root, { cliArgv: ['fac'] })).toThrow(/run `fac init`/);
+      expect(() => FactoryApp.open(root, { cliArgv: ['fac'], environment: processEnvironment() })).toThrow(
+        /run `fac init`/
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -565,7 +568,10 @@ describe('FactoryApp.open', () => {
     const h = harness();
     const task = h.newTask();
 
-    const app = FactoryApp.open(h.repo.paths.absolute(task.worktree), { cliArgv: ['fac'] });
+    const app = FactoryApp.open(h.repo.paths.absolute(task.worktree), {
+      cliArgv: ['fac'],
+      environment: processEnvironment(),
+    });
 
     expect(app.paths.repoRoot).toBe(h.repo.root);
   });

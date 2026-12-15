@@ -4,6 +4,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher } from '../process/process-launcher.js';
 import type { TaskStore } from '../tasks/task-store.js';
 
+import { processEnvironment } from '../env/process.environment.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { CountingIdEnv } from './counting-id-env.js';
 import { FakeRunner } from './fake-runner.js';
@@ -25,7 +26,7 @@ export class DriverHarness extends RepoDriverHarness {
     super({
       repo,
       env: new CountingIdEnv(),
-      launcher: new NodeProcessLauncher({ killGraceMs: 200 }),
+      launcher: new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 }),
       runners: { claude: runner, agy: runner },
       store: input.store,
       pullRequests: input.pullRequests,

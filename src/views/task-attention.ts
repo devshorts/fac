@@ -4,7 +4,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import type { ArtifactSource } from './task-artifacts.js';
 
 import { parseRebaseConflict } from '../engine/rebase-conflict.js';
-import { isSectionHeading } from '../markdown/heading-token.js';
+import { sectionTokens } from '../markdown/section-tokens.js';
 import { commandLogStderr } from '../runners/log-format.js';
 import { describeGateProblem, type GateQuestions, readGateQuestions } from '../tasks/gate-questions.js';
 import { isStopped, type StoppedStatus } from '../tasks/task-state.js';
@@ -24,16 +24,8 @@ export type FailureEvidence =
 /** Why a task needs the person, if it does. */
 export type Attention =
   /** ready, running, paused, done or cancelled. */
-  | { readonly kind: 'gate'; readonly stage: string; readonly gate: GateQuestions }
-  /** Status running, but no live driver holds the lock. */
-  | {
-      readonly kind: 'gate-unread';
-      readonly stage: string;
-      /** describeGateProblem of the gate.json read. */
-      readonly problem: string;
-      readonly note: string | undefined;
-    }
   | { readonly kind: 'none' }
+  /** Status running, but no live driver holds the lock. */
   | { readonly kind: 'stale' }
   | {
       readonly kind: 'stopped';
@@ -43,6 +35,14 @@ export type Attention =
       /** task.note, else `<stage> <status>`. */
       readonly reason: string;
       readonly evidence: FailureEvidence;
+    }
+  | { readonly kind: 'gate'; readonly stage: string; readonly gate: GateQuestions }
+  | {
+      readonly kind: 'gate-unread';
+      readonly stage: string;
+      /** describeGateProblem of the gate.json read. */
+      readonly problem: string;
+      readonly note: string | undefined;
     };
 
 export interface AttentionSources {
@@ -55,10 +55,6 @@ export interface AttentionSources {
   readonly gateJson: string | undefined;
 }
 
-function isSectionEnd(token: Token): boolean {
-  return token.type === 'heading' && token.depth <= 2;
-}
-
 function nonBlankLines(tokens: readonly Token[]): string[] {
   return tokens
     .flatMap(token => token.raw.split('\n'))
@@ -68,18 +64,9 @@ function nonBlankLines(tokens: readonly Token[]): string[] {
 
 /** First `max` non-blank lines under the first `## Findings` heading, up to the next heading of depth <= 2. */
 export function findingsLines(markdown: string, max: number): string[] | undefined {
-  const tokens = Lexer.lex(markdown);
+  const section = sectionTokens(Lexer.lex(markdown), FINDINGS_HEADING);
 
-  const start = tokens.findIndex(token => isSectionHeading(token, FINDINGS_HEADING));
-
-  if (start < 0) {
-    return undefined;
-  }
-
-  const rest = tokens.slice(start + 1);
-  const end = rest.findIndex(isSectionEnd);
-
-  return nonBlankLines(end < 0 ? rest : rest.slice(0, end)).slice(0, max);
+  return section === undefined ? undefined : nonBlankLines(section).slice(0, max);
 }
 
 function stderrLines(commandLog: readonly string[]): string[] {

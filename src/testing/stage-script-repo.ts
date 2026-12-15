@@ -127,7 +127,9 @@ export class StageScriptRepo {
       PATH: `${this.gh.binDir}:${processEnvironment().PATH ?? ''}`,
     };
 
-    const shell = new LoggedShellRunner(new NodeProcessLauncher({ killGraceMs: 200 }));
+    const shell = new LoggedShellRunner(
+      new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 })
+    );
 
     return shell.run({
       command: ShippedConfig.commandStage(config, stage).run,

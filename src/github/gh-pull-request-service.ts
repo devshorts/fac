@@ -14,7 +14,7 @@ const PR_NUMBER_AND_STATE = new RegExp(`^(\\d+) (${PULL_REQUEST_STATES.join('|')
 
 export interface GhPullRequestServiceDeps {
   launcher: ProcessLauncher;
-  /** Merged over process.env by the launcher. */
+  /** Merged over the launcher's environment. */
   env?: Record<string, string>;
 }
 

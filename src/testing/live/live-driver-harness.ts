@@ -1,3 +1,4 @@
+import { processEnvironment } from '../../env/process.environment.js';
 import { systemEnv } from '../../env/runtime-env.js';
 import { NodeProcessLauncher } from '../../process/node-process-launcher.js';
 import { createRunners } from '../../runners/runner-registry.js';
@@ -18,13 +19,19 @@ export interface LiveDriverHarnessInput extends TempRepoInput {
  */
 export class LiveDriverHarness extends RepoDriverHarness {
   static create(input: LiveDriverHarnessInput): LiveDriverHarness {
-    const launcher = new NodeProcessLauncher({ killGraceMs: LIVE_KILL_GRACE_MS });
+    const launcher = new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: LIVE_KILL_GRACE_MS });
 
     return new LiveDriverHarness({
       repo: TempRepo.create(input),
       env: systemEnv,
       launcher,
-      runners: createRunners({ launcher, env: systemEnv, claudePath: input.claudePath, agyPath: input.agyPath }),
+      runners: createRunners({
+        launcher,
+        env: systemEnv,
+        pathEnv: processEnvironment().PATH,
+        claudePath: input.claudePath,
+        agyPath: input.agyPath,
+      }),
     });
   }
 

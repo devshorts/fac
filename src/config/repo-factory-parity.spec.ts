@@ -1,0 +1,52 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+import YAML from 'yaml';
+
+import { ShippedConfig } from '../testing/shipped-config.js';
+import { packageDefaultsDir } from './init.js';
+
+const defaultsDir = packageDefaultsDir();
+const repoFactoryDir = path.join(path.dirname(defaultsDir), '.factory');
+
+function read(dir: string, relative: string): string {
+  return fs.readFileSync(path.join(dir, relative), 'utf8');
+}
+
+/** factory.yaml without the keys each repo is expected to set for itself. */
+function sharedWorkflow(dir: string): Record<string, unknown> {
+  const parsed = YAML.parse(read(dir, 'factory.yaml')) as Record<string, unknown> & { vars?: Record<string, unknown> };
+  delete parsed['setup'];
+  delete parsed.vars?.['deploy'];
+  return parsed;
+}
+
+describe("this repo's .factory against the shipped defaults", () => {
+  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup and vars.deploy', () => {
+    expect(sharedWorkflow(repoFactoryDir)).toEqual(sharedWorkflow(defaultsDir));
+  });
+
+  it('keeps .factory/personas/builder.yaml identical to the shipped builder', () => {
+    expect(read(repoFactoryDir, 'personas/builder.yaml')).toBe(read(defaultsDir, 'personas/builder.yaml'));
+  });
+});
+
+describe('shipped builder prompt', () => {
+  it('tells the builder how to resolve a rebase conflict', () => {
+    const prompt = (ShippedConfig.load().personas.get('builder')?.prompt ?? '').replace(/\s+/g, ' ');
+
+    for (const phrase of [
+      'a line starting with "rebase conflict:"',
+      'git fetch origin <FAC_BASE_BRANCH>',
+      'git rebase origin/<FAC_BASE_BRANCH>',
+      'literal FAC_BASE_BRANCH value given to you',
+      'git rebase --continue',
+      'full checks',
+      'Do not push',
+    ]) {
+      expect(prompt).toContain(phrase);
+    }
+    expect(prompt).not.toContain('$FAC_BASE_BRANCH');
+  });
+});

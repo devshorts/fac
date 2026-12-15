@@ -56,7 +56,7 @@ describe('LoggedShellRunner', () => {
   it('kills the command when shouldStop turns true', async () => {
     const hasStarted = () => fs.existsSync(logPath) && fs.readFileSync(logPath, 'utf8').includes('started');
 
-    const result = await run('echo started; sleep 30', hasStarted);
+    const result = await run('echo started; exec sleep 30', hasStarted);
 
     expect(result.stopped).toBe(true);
     expect(result.exitCode).toBe(128 + os.constants.signals.SIGTERM);

@@ -11,7 +11,7 @@ import { FileTaskStore } from '../tasks/file-task-store.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import { DriverHarness } from '../testing/driver-harness.js';
-import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
+import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { FactoryApp } from './factory-app.js';
 import { FactoryError } from './errors.js';
 
@@ -128,7 +128,7 @@ describe('FactoryApp steering', () => {
     const h = harness();
     const task = h.newTask();
 
-    expect(() => h.app.approve(task.id)).toThrow(/Cannot approve T-001: it is ready \(allowed when awaiting_gate\)/);
+    expect(() => h.app.approve(task.id, 'cli')).toThrow(/Cannot approve T-001: it is ready \(allowed when awaiting_gate\)/);
   });
 
   it('appends inbox events and starts a driver', () => {
@@ -346,7 +346,7 @@ describe('FactoryApp conversation reads', () => {
     const task = h.newTask();
     h.runner.enqueue({ turns: [{ text: 'Built.' }] });
     await h.drive(task.id);
-    h.app.reply(task.id, 'Use the cache.');
+    h.app.reply(task.id, 'Use the cache.', 'cli');
 
     expect(h.app.inboxEvents(task.id).map((event) => event.type)).toEqual(['reply']);
   });
@@ -446,7 +446,7 @@ describe('FactoryApp gate questions', () => {
     const task = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
     const before = h.store.readInbox(task.id, 0).nextCursor;
 
-    h.app.answer(task.id, { answers: { store: 'Redis' } });
+    h.app.answer(task.id, { answers: { store: 'Redis' } }, 'cli');
 
     expect(h.store.readInbox(task.id, before).events).toEqual([
       {
@@ -454,16 +454,59 @@ describe('FactoryApp gate questions', () => {
         stage: 'synthesize',
         text: `Answers to the gate questions:\n- ${STORE_QUESTION} -> Redis (Recommended)`,
         at: expect.any(String),
+        source: 'cli',
+        answers: [{ id: 'store', question: STORE_QUESTION, choices: ['Redis (Recommended)'] }],
       },
     ]);
     expect(h.starter.started).toContain(task.id);
+  });
+
+  it('records the source of an answer', async () => {
+    const h = gateHarness();
+    const task = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+    const before = h.store.readInbox(task.id, 0).nextCursor;
+
+    h.app.answer(task.id, { answers: { formats: ['CSV', 'JSON'] } }, 'tui');
+
+    expect(h.store.readInbox(task.id, before).events).toEqual([
+      expect.objectContaining({
+        source: 'tui',
+        answers: [{ id: 'formats', question: FORMATS_QUESTION, choices: ['CSV (Recommended)', 'JSON'] }],
+      }),
+    ]);
+  });
+
+  it('notes-only answer records a reply without answers', async () => {
+    const h = gateHarness();
+    const task = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+    const before = h.store.readInbox(task.id, 0).nextCursor;
+
+    h.app.answer(task.id, { answers: {}, notes: 'Looks good.' }, 'skill');
+
+    expect(h.store.readInbox(task.id, before).events).toEqual([
+      { type: 'reply', stage: 'synthesize', text: 'Notes:\nLooks good.', at: expect.any(String), source: 'skill' },
+    ]);
+  });
+
+  it('records the source of approvals and replies', async () => {
+    const h = gateHarness();
+    const task = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+    const before = h.store.readInbox(task.id, 0).nextCursor;
+
+    h.app.reply(task.id, 'Use the cache.', 'skill');
+    h.app.approve(task.id, 'tui');
+
+    expect(h.store.readInbox(task.id, before).events).toEqual([
+      { type: 'reply', stage: 'synthesize', text: 'Use the cache.', at: expect.any(String), source: 'skill' },
+      { type: 'approve', stage: 'synthesize', at: expect.any(String), source: 'tui' },
+    ]);
   });
 
   it('refuses to answer a task that is not at a gate', () => {
     const h = gateHarness();
     const task = h.newTask();
 
-    expect(() => h.app.answer(task.id, { answers: { store: 'Redis' } })).toThrow(
+    expect(() => h.app.answer(task.id, { answers: { store: 'Redis' } }, 'cli')).toThrow(
       `Cannot answer ${task.id}: it is ready (allowed when awaiting_gate).`,
     );
   });

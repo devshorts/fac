@@ -261,7 +261,7 @@ describe('task view', () => {
     await h.type('go on');
     await h.press(KEYS.enter);
 
-    expect(h.app.reply).toHaveBeenCalledWith('T-002', 'go on');
+    expect(h.app.reply).toHaveBeenCalledWith('T-002', 'go on', 'tui');
     expect(h.activeTab()).toBe('Overview');
   });
 });

@@ -63,7 +63,7 @@ describe('approving a gate', () => {
     await h.press('a', 'y');
 
     expect(h.app.approve).toHaveBeenCalledTimes(1);
-    expect(h.app.approve).toHaveBeenCalledWith('T-001');
+    expect(h.app.approve).toHaveBeenCalledWith('T-001', 'tui');
     expect(h.frame()).toContain('Approved design for T-001.');
     expect(h.frame()).not.toContain('? y/n');
     expect(h.frame()).toContain('enter open');
@@ -103,7 +103,7 @@ describe('approving a gate', () => {
     expect(h.frame()).toContain('DESIGN BODY');
 
     await h.press('y');
-    expect(h.app.approve).toHaveBeenCalledWith('T-001');
+    expect(h.app.approve).toHaveBeenCalledWith('T-001', 'tui');
     expect(h.activeTab()).toBe('Files (2)');
   });
 

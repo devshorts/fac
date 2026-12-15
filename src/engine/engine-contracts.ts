@@ -5,7 +5,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { QueueMove } from '../queue/task-queue.js';
-import type { Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
+import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 import type { ResumeTarget } from './resume-target.js';
 import type { TaskView } from './task-view.js';
 
@@ -197,8 +197,8 @@ export interface FactoryAppApi {
    * has no commit, or when another onboard task is ready, running, awaiting_gate or paused (the message names it).
    */
   startOnboarding(input: { hold?: Hold }): NewTaskResult;
-  approve(taskId: string): void;
-  reply(taskId: string, text: string): void;
+  approve(taskId: string, source: GateSource): void;
+  reply(taskId: string, text: string, source: GateSource): void;
   /** The gate.json of the gate the task waits on. Throws a one-line FactoryError when the task is not awaiting_gate
    * or gate.json is missing, invalid or for another stage; the message names the stage's markdown files. */
   gateQuestions(taskId: string): GateQuestions;
@@ -207,8 +207,11 @@ export interface FactoryAppApi {
    * current/ (git colors when color). Any status. undefined for a change task.
    */
   onboardingReview(taskId: string, options: { color: boolean }): OnboardingReview | undefined;
-  /** Resolves answers against gateQuestions(taskId) and sends them as a reply. */
-  answer(taskId: string, answers: GateAnswers): void;
+  /**
+   * Resolves answers against gateQuestions(taskId) and sends them as a reply with the same text `fac reply` would
+   * get. The reply event carries the resolved answers when at least one question was answered.
+   */
+  answer(taskId: string, answers: GateAnswers, source: GateSource): void;
   say(taskId: string, text: string): void;
   /**
    * Validates url (parseArtifactUrl), writes artifact.json, and sets artifact.published in gate.json when gate.json

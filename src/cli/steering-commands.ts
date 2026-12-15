@@ -22,9 +22,13 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
     name: 'approve',
     description: 'Approve the gate the task is waiting on and continue to the next stage',
     arguments: [ID_ARGUMENT],
-    examples: [{ run: 'fac approve T-001', explain: 'Accept the plan (or design) and move on' }],
+    options: [SOURCE_OPTION],
+    examples: [
+      { run: 'fac approve T-001', explain: 'Accept the plan (or design) and move on' },
+      { run: 'fac approve T-001 --source skill', explain: 'Approve from a Claude session' },
+    ],
     apply: (app, invocation) => {
-      app.approve(invocation.text(0));
+      app.approve(invocation.text(0), requestSource(invocation));
       return `Approved ${invocation.text(0)}.`;
     },
   },
@@ -32,11 +36,13 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
     name: 'reply',
     description: 'Answer a gate with feedback; the stage re-runs with your text instead of advancing',
     arguments: [ID_ARGUMENT, TEXT_ARGUMENT],
+    options: [SOURCE_OPTION],
     examples: [
       { run: 'fac reply T-001 Use the existing session store, not a new table', explain: 'Ask for a revision' },
+      { run: 'fac reply T-001 "Use Redis." --source skill', explain: 'Reply from a Claude session' },
     ],
     apply: (app, invocation) => {
-      app.reply(invocation.text(0), invocation.text(1));
+      app.reply(invocation.text(0), invocation.text(1), requestSource(invocation));
       return `Replied to ${invocation.text(0)}; the stage will revise.`;
     },
   },

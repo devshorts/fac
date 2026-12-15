@@ -101,3 +101,50 @@ describe('fac pause', () => {
     expect(h.store.readInbox(task.id, 0).events).toEqual([expect.objectContaining({ type: 'pause', source: 'cli' })]);
   });
 });
+
+describe.each([
+  { command: 'approve', args: [] as string[], expected: { type: 'approve' } },
+  { command: 'reply', args: ['Use', 'Redis.'], expected: { type: 'reply', text: 'Use Redis.' } },
+])('fac $command --source', ({ command, args, expected }) => {
+  async function gatedTask(h: DriverHarness): Promise<string> {
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'Built.' }] });
+    await h.drive(task.id);
+    return task.id;
+  }
+
+  it('records cli by default', async () => {
+    const h = builderRepo();
+    const taskId = await gatedTask(h);
+    const before = h.store.readInbox(taskId, 0).nextCursor;
+
+    await buildProgram(new RecordingCliContext(h.app)).parseAsync([command, taskId, ...args], { from: 'user' });
+
+    expect(h.store.readInbox(taskId, before).events).toEqual([expect.objectContaining({ ...expected, source: 'cli' })]);
+  });
+
+  it('records --source skill', async () => {
+    const h = builderRepo();
+    const taskId = await gatedTask(h);
+    const before = h.store.readInbox(taskId, 0).nextCursor;
+
+    await buildProgram(new RecordingCliContext(h.app)).parseAsync([command, taskId, ...args, '--source', 'skill'], {
+      from: 'user',
+    });
+
+    expect(h.store.readInbox(taskId, before).events).toEqual([expect.objectContaining({ ...expected, source: 'skill' })]);
+  });
+
+  it('rejects --source tui and writes nothing', async () => {
+    const h = builderRepo();
+    const taskId = await gatedTask(h);
+    const before = h.store.readInbox(taskId, 0).nextCursor;
+
+    const run = buildProgram(new RecordingCliContext(h.app)).parseAsync([command, taskId, ...args, '--source', 'tui'], {
+      from: 'user',
+    });
+
+    await expect(run).rejects.toThrow('--source must be cli or skill, not "tui".');
+    expect(h.store.readInbox(taskId, 0).nextCursor).toBe(before);
+  });
+});

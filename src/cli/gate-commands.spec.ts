@@ -251,13 +251,43 @@ describe('fac answer', () => {
     await cli.run('answer', task.id, '--json', ANSWERS);
 
     const { events } = cli.h.store.readInbox(task.id, before);
-    expect(events).toEqual([{ type: 'reply', stage: 'synthesize', text: expect.any(String), at: expect.any(String) }]);
+    expect(events).toEqual([
+      {
+        type: 'reply',
+        stage: 'synthesize',
+        text: expect.any(String),
+        at: expect.any(String),
+        source: 'cli',
+        answers: [{ id: 'store', question: STORE_QUESTION, choices: ['Redis (Recommended)'] }],
+      },
+    ]);
     const [event] = events;
     const text = event?.type === 'reply' ? event.text : '';
     expect(text).toContain(`${STORE_QUESTION} -> Redis (Recommended)`);
     expect(text).toContain('Ship it soon.');
     expect(cli.h.starter.started).toContain(task.id);
     expect(cli.output()).toBe(`Answered ${task.id}; the stage will revise.`);
+  });
+
+  it('records --source skill', async () => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });
+    const before = cli.inboxLines(task.id);
+
+    await cli.run('answer', task.id, '--json', ANSWERS, '--source', 'skill');
+
+    expect(cli.h.store.readInbox(task.id, before).events).toEqual([expect.objectContaining({ source: 'skill' })]);
+  });
+
+  it('rejects --source tui and writes nothing', async () => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });
+    const before = cli.inboxLines(task.id);
+
+    const error = await rejection(cli.run('answer', task.id, '--json', ANSWERS, '--source', 'tui'));
+
+    expect(error.message).toBe('--source must be cli or skill, not "tui".');
+    expect(cli.inboxLines(task.id)).toBe(before);
   });
 
   it('reads the same JSON from --file', async () => {

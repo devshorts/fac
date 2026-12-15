@@ -51,7 +51,7 @@ describe('TaskDriver gates', () => {
     const gated = await h.drive(task.id);
     expect(gated).toMatchObject({ stage: 'plan', status: 'awaiting_gate' });
 
-    h.app.approve(task.id);
+    h.app.approve(task.id, 'cli');
     expect(h.starter.started).toEqual([task.id]);
     const done = await h.drive(task.id);
 
@@ -281,7 +281,7 @@ describe('TaskDriver inbox during a run', () => {
     h.runner.enqueue(planRun);
     await h.drive(task.id);
 
-    h.app.reply(task.id, 'split the plan into two phases');
+    h.app.reply(task.id, 'split the plan into two phases', 'cli');
     h.runner.enqueue({ turns: [{ text: 'Revised.', files: { 'plan.md': '# Plan v2' } }] });
     const regated = await h.drive(task.id);
 
@@ -296,7 +296,7 @@ describe('TaskDriver inbox during a run', () => {
     const task = h.newTask();
     h.runner.enqueue(planRun);
     await h.drive(task.id);
-    h.app.reply(task.id, 'split the plan into two phases');
+    h.app.reply(task.id, 'split the plan into two phases', 'cli');
     h.runner.enqueue({ turns: [{ text: 'Revised.', files: { 'plan.md': '# Plan v2' } }] });
     await h.drive(task.id);
 
@@ -527,7 +527,7 @@ describe('TaskDriver gate questions', () => {
   it("deletes the previous round's gate.json before a re-run", async () => {
     const h = gateHarness();
     const task = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
-    h.app.reply(task.id, 'Use Redis.');
+    h.app.reply(task.id, 'Use Redis.', 'cli');
     h.runner.enqueue(GateFixture.synthRun());
 
     const regated = await h.drive(task.id);

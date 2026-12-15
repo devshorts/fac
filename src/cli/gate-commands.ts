@@ -14,6 +14,7 @@ import { answerCommandLine } from '../views/task-commands.js';
 import type { CliContext } from './cli-context.js';
 import { formatOnboardingReview } from './onboarding-review-text.js';
 import type { ArgumentSpec, CommandSpec, Invocation } from './command-spec.js';
+import { requestSource, SOURCE_OPTION } from './request-source.js';
 
 const ID_ARGUMENT: ArgumentSpec = { syntax: '<id>', description: 'Task id, e.g. T-001' };
 
@@ -59,6 +60,7 @@ export function answerCommand(context: CliContext): CommandSpec {
         description: 'Answers as JSON: {"answers":{"<question id>":"<option label or your text>"},"notes":"..."}',
       },
       { flags: '--file <path>', description: 'Read the answers JSON from a file instead' },
+      SOURCE_OPTION,
     ],
     examples: [
       { run: `fac answer T-001 --json '{"answers":{"session-store":"Redis"}}'`, explain: 'Pick an option' },
@@ -67,12 +69,17 @@ export function answerCommand(context: CliContext): CommandSpec {
         explain: 'Pick several options and add a note',
       },
       { run: 'fac answer T-001 --file answers.json', explain: 'Read the answers from a file' },
+      {
+        run: `fac answer T-001 --json '{"answers":{"store":"Redis"}}' --source skill`,
+        explain: 'Answer from a Claude session',
+      },
     ],
     action: async (invocation) => {
       const taskId = invocation.text(0);
       const answers = parseGateAnswers(answersText(context, invocation));
+      const source = requestSource(invocation);
       const app = await context.openApp();
-      app.answer(taskId, answers);
+      app.answer(taskId, answers, source);
       context.io.out(`Answered ${taskId}; the stage will revise.`);
     },
   };

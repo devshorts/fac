@@ -298,9 +298,10 @@ export interface FactoryAppApi {
   ensureDriver(taskId: string): void;
   /**
    * The task worktree's changes: committed since the merge base with the base branch (task.baseRef for onboard
-   * tasks), and uncommitted, untracked files included. undefined when the worktree is gone. Throws GitError.
+   * tasks), and uncommitted, untracked files included. undefined when the worktree is gone.
+   * Rejects with GitError.
    */
-  worktreeChanges(taskId: string): WorktreeChanges | undefined;
+  worktreeChanges(taskId: string): Promise<WorktreeChanges | undefined>;
   /** Interactive resume for the latest run with a session id. Undefined when none. */
   resumeTarget(taskId: string): ResumeTarget | undefined;
   /** Human-readable line for a raw run log line of the given run. */

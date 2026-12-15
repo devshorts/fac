@@ -70,7 +70,7 @@ export interface TuiHarnessOptions {
   readonly now?: Date;
   /** Passed to <App handoff>; defaults to one that runs nothing and exits 0. */
   readonly handoff?: TerminalHandoff;
-  /** Paces the cancel arm timeout; defaults to the App's own. */
+  /** Paces the cancel arm timeout and the change-size read; defaults to the App's own. */
   readonly timers?: TimerScheduler;
 }
 

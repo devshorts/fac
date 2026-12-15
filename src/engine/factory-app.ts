@@ -364,7 +364,7 @@ export class FactoryApp implements FactoryAppApi {
     }
   }
 
-  worktreeChanges(taskId: string): WorktreeChanges | undefined {
+  async worktreeChanges(taskId: string): Promise<WorktreeChanges | undefined> {
     const task = this.load(taskId);
     const worktree = this.paths.absolute(task.worktree);
     if (!fs.existsSync(worktree)) return undefined;

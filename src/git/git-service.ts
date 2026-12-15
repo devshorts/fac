@@ -37,7 +37,10 @@ export interface RemoteBranchRequest {
   branch: string;
 }
 
-/** Thin wrapper over the git CLI. Implemented by CliGitService. Throws GitError on non-zero exit. */
+/**
+ * Thin wrapper over the git CLI. Implemented by CliGitService. Throws GitError on non-zero exit; async methods
+ * reject with it.
+ */
 export interface GitService {
   /** Root of the MAIN checkout even when cwd is inside a linked worktree (uses --git-common-dir). */
   mainRepoRoot(cwd: string): string;
@@ -52,8 +55,11 @@ export interface GitService {
    * when git cannot diff them, e.g. a missing right side.
    */
   diffNoIndex(request: DiffNoIndexRequest): string;
-  /** Committed and uncommitted changes of the checkout at cwd against `base` (a ref). Leaves the real index alone. */
-  worktreeChanges(cwd: string, base: string): WorktreeChanges;
+  /**
+   * Committed and uncommitted changes of the checkout at cwd against `base` (a ref). Leaves the real index alone and
+   * never blocks the event loop on git.
+   */
+  worktreeChanges(cwd: string, base: string): Promise<WorktreeChanges>;
   /** Whether refs/heads/<branch> exists locally. */
   branchExists(repoRoot: string, branch: string): boolean;
   /** Drops worktree records whose directory no longer exists (`git worktree prune`). */

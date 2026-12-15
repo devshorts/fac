@@ -19,11 +19,11 @@ import { dashboardRows } from '../views/task-order.js';
 import type { Mode, Screen, StagePickMode } from './app-mode.js';
 import { clampIndex } from './clamp.js';
 import { pbcopyClipboard, type Clipboard } from './clipboard.js';
-import { ChangeSizeMemo } from './dashboard/change-size-memo.js';
 import { Dashboard } from './dashboard/dashboard.js';
 import { detailPaneLines } from './dashboard/detail-pane-lines.js';
 import { promptRoute, sendPrompt } from './dashboard/prompt-route.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
+import { useChangeSize } from './dashboard/use-change-size.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { GraphOverlay, graphViewportLines, nextGraphTab, type GraphTab } from './graph-overlay.js';
 import { HelpOverlay, helpLines, KeyFooter } from './help-overlay.js';
@@ -86,7 +86,7 @@ export interface TuiAppProps {
   readonly preferences?: UiPreferencesStore;
   /** The clock behind time in stage; defaults to the system clock. */
   readonly env?: RuntimeEnv;
-  /** Disarms a cancel that got no second press; defaults to real timers. */
+  /** Disarms a cancel that got no second press and delays the change-size read; defaults to real timers. */
   readonly timers?: TimerScheduler;
 }
 
@@ -184,7 +184,6 @@ export function App({
   const cancel = useArmedCancel({ timers, notify });
   const chats = useMemo(() => new RunChatCache(app), [app]);
   const links = useMemo(() => new RunLogLinkScanner(app), [app]);
-  const changeSizes = useMemo(() => new ChangeSizeMemo(), []);
 
   useEffect(() => mouse.setEnabled(mouseOn), [mouse, mouseOn]);
 
@@ -205,6 +204,7 @@ export function App({
   }, [app]);
   const graphLines = mode.kind === 'graph' ? graphTabs[mode.tab] : graphTabs.workflow;
   const selected = visible.find((view) => view.task.id === selectedId) ?? visible[0];
+  const changeSize = useChangeSize({ app, view: selected, refresh: changesRefresh, timers, onError: notifyError });
   const viewed = screen.kind === 'view' ? views.find((view) => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
   // tick forces a re-read of files and logs on every poll even when the task itself did not change.
@@ -525,7 +525,7 @@ export function App({
       view: selected,
       ...paneSources,
       prompt: { draft: promptDraft, focused: promptActive, focusKey: keyBindings.firstKey('focus-prompt', 'dashboard') },
-      changeSize: changeSizes.read(app, selected, changesRefresh),
+      changeSize,
       now: env.now(),
       internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
       queue: rows.find((row) => row.view === selected) ?? {},

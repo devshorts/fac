@@ -80,11 +80,12 @@ describe('cancelling a task with x', () => {
   ])('%s pressed before the notice aborts the cancel without acting on the key', async (_name, key) => {
     const { h, timers } = await started();
     const finishPreview = holdPreview(h);
+    const scheduledBefore = timers.scheduledCount;
 
     await h.press('x', key);
     await finishPreview();
 
-    expect(timers.scheduledCount).toBe(0);
+    expect(timers.scheduledCount).toBe(scheduledBefore);
     expect(h.frame()).toContain('Cancel of T-001 aborted.');
     expect(h.selectedTaskId()).toBe('T-001');
     await h.press('x');

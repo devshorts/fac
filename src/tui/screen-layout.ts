@@ -138,7 +138,7 @@ export interface SplitWidths {
 /** Left share of the columns, 0 < ratio < 1; undefined means the spec's default. */
 export type SplitRatio = number | undefined;
 
-/** Columns one < or > press moves a divider. */
+/** Columns one split-narrow or split-widen moves a divider. */
 export const SPLIT_STEP_COLUMNS = 4;
 
 function clampLeft(columns: number, left: number, spec: VerticalSplitSpec): number {

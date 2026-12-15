@@ -6,6 +6,19 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { LoggedShellRunner } from './logged-shell-runner.js';
 import { NodeProcessLauncher } from './node-process-launcher.js';
+import type { GroupProcess, SpawnOptions } from './process-launcher.js';
+
+class ExitObservingLauncher extends NodeProcessLauncher {
+  leaderExited = false;
+
+  override spawn(command: string, args: string[], options: SpawnOptions): GroupProcess {
+    const child = super.spawn(command, args, options);
+    void child.exited.then(() => {
+      this.leaderExited = true;
+    });
+    return child;
+  }
+}
 
 describe('LoggedShellRunner', () => {
   const runner = new LoggedShellRunner(new NodeProcessLauncher({ killGraceMs: 300 }), { orphanGraceMs: 200 });
@@ -54,12 +67,9 @@ describe('LoggedShellRunner', () => {
   });
 
   it('kills the command when shouldStop turns true', async () => {
-    let stop = false;
-    setTimeout(() => {
-      stop = true;
-    }, 100);
+    const hasStarted = () => fs.existsSync(logPath) && fs.readFileSync(logPath, 'utf8').includes('started');
 
-    const result = await run('echo started; exec sleep 30', () => stop);
+    const result = await run('echo started; exec sleep 30', hasStarted);
 
     expect(result.stopped).toBe(true);
     expect(result.exitCode).toBe(128 + os.constants.signals.SIGTERM);
@@ -76,13 +86,10 @@ describe('LoggedShellRunner', () => {
   });
 
   it('stops a background child holding stdout open after the leader exited', async () => {
-    const patientRunner = new LoggedShellRunner(new NodeProcessLauncher({ killGraceMs: 300 }), { orphanGraceMs: 60000 });
-    let stop = false;
-    setTimeout(() => {
-      stop = true;
-    }, 200);
+    const launcher = new ExitObservingLauncher({ killGraceMs: 300 });
+    const patientRunner = new LoggedShellRunner(launcher, { orphanGraceMs: 60000 });
 
-    const result = await run('echo hi; sleep 30 &', () => stop, patientRunner);
+    const result = await run('echo hi; sleep 30 &', () => launcher.leaderExited, patientRunner);
 
     expect(result).toEqual({ exitCode: 0, stopped: true, tail: ['hi'] });
   });

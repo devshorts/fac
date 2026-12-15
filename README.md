@@ -25,11 +25,14 @@ ln -s "$PWD/skill" ~/.claude/skills/factory
 
 ```sh
 cd ~/src/my-repo
-fac init                                   # writes .factory/
+fac init --onboard                         # writes .factory/, then tunes it to this repo
+# after you approve the onboarding gate:
 git add .factory && git commit -m "Add fac"
 fac new "Add CSV export to reports" --brief "Users want a CSV button on the reports page"
 fac                                        # watch and steer; queued tasks start when a slot is free
 ```
+
+Approve the onboarding gate (`fac questions <id>`, then `fac approve <id>`), then commit `.factory/`.
 
 When a task waits on you, press enter in the dashboard to open it and read its files, then press `a`
 (approve, confirmed with `y`) or `r` (reply), or run `fac approve <id>` / `fac reply <id> "..."`.

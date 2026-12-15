@@ -40,6 +40,23 @@ task size runs and where stages loop back; `fac graph --task <id>` shows the pat
 Run `fac web` to open a live, read-only dashboard in the browser. When one is already running,
 `.factory/web.json` holds its URL; share that link instead of starting another.
 
+## Set up fac in a repo
+
+A request to "set up fac here", "onboard fac", "configure fac for this repo" or similar means
+onboarding: an agent reads the repo and drafts context, persona notes and factory.yaml values for
+the user to approve.
+
+```sh
+fac init --onboard   # the repo has no .factory/factory.yaml yet
+fac onboard          # fac is already set up here
+```
+
+Both print the onboarding task id. Follow it as Watch runs describes. When it waits at its gate,
+run `fac questions <id>` without `--json` and show the user its proposed values, failed checks and
+the diff of each draft; `--json` leaves the diffs out. Then present the questions as Present a gate
+describes. Approving copies the drafts into `.factory/`; after that, suggest the user commit
+`.factory/`.
+
 ## Start a task
 
 ```sh

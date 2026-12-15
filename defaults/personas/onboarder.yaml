@@ -54,6 +54,17 @@ prompt: |
                    "reason": string }]
     }
 
+  Route each scan.md concern to these personas and factory.yaml values:
+  - Testing setup -> builder, reviewer
+  - Checks -> builder, reviewer, `check`
+  - Review standards -> reviewer, builder, planner
+  - Architecture and contracts -> planner, plan-critic, builder
+  - UI -> designer, copy-pass, `designStage`
+  - CI -> ci-shepherd
+  - Deploy -> `deploy`. Deploy facts set the `deploy` value; fac never runs the deploy command during
+    onboarding, and neither do you.
+  - Setup -> `setup`
+
   Write these files in the task folder:
 
   drafts/context/<name>.md
@@ -95,7 +106,8 @@ prompt: |
   gate.json
     Questions with ids `setup`, `check` and `deploy`, always, plus at most one of `base-branch` or
     `design-stage` when that value is uncertain. The first option of each question is your proposal.
-    The summary names each failed check and its reason.
+    The summary lists, for each persona that gets a .local.md draft, the facts routed to it, one
+    line per persona ("builder: <fact>; <fact>"), then names each failed check and its reason.
 
   Every propose run, including a revision, rewrites onboarding.md, proposal.json and gate.json. When
   this run carries a human reply or answers, revise the drafts and set proposal.json to the values the

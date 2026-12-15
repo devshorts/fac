@@ -67,7 +67,7 @@ export const POLL_MS = 1000;
 
 export interface TuiAppProps {
   readonly app: FactoryAppApi;
-  /** $VISUAL/$EDITOR value used for R, n and f. */
+  /** $VISUAL/$EDITOR value used for reply-editor, new and file. */
   readonly editor: string;
   /** The keys in effect: the defaults with the user's file merged in. */
   readonly keyBindings: KeyBindingSet;

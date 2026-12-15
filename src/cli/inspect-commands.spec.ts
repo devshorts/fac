@@ -1,7 +1,12 @@
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
+import { packageDefaultsDir } from '../config/init.js';
+import { loadFactoryConfig } from '../config/loader.js';
+import { FactoryPaths } from '../paths/factory-paths.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
-import { formatWorkflow } from './inspect-commands.js';
+import { formatPersonas, formatWorkflow } from './inspect-commands.js';
 
 describe('formatWorkflow', () => {
   it('shows where each shipped stage fails back to', () => {
@@ -11,6 +16,17 @@ describe('formatWorkflow', () => {
     expect(lines[0]).toContain('ON FAIL');
     expect(line('merge')).toContain('build (max 1)');
     expect(line('review')).toContain('build (max 2)');
+    expect(line('structure')).toContain('build (max 1)');
     expect(line('plan ')).toContain(' - ');
+  });
+});
+
+describe('formatPersonas', () => {
+  it('lists structure-reviewer for this repo', () => {
+    const config = loadFactoryConfig(new FactoryPaths(path.dirname(packageDefaultsDir())));
+
+    const lines = formatPersonas(config).split('\n');
+
+    expect(lines.some((line) => line.startsWith('structure-reviewer'))).toBe(true);
   });
 });

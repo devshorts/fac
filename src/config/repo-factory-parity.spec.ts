@@ -52,6 +52,7 @@ describe('shipped builder prompt', () => {
       'git rebase --continue',
       'full checks',
       'Do not push',
+      'read review.md, structure.md and the feedback first',
     ]) {
       expect(prompt).toContain(phrase);
     }

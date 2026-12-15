@@ -9,14 +9,19 @@ const PERSONA_STAGES = {
   synthesize: 'synthesizer',
   design: 'designer',
   build: 'builder',
+  structure: 'structure-reviewer',
   review: 'reviewer',
   ci: 'ci-shepherd',
 } as const;
 
 export type SizedPersonaStage = keyof typeof PERSONA_STAGES;
 
-const VERDICT_STAGES: ReadonlySet<string> = new Set(['review', 'ci']);
+const VERDICT_STAGES: ReadonlySet<string> = new Set(['structure', 'review', 'ci']);
 const IF_NEEDED_STAGES: ReadonlySet<string> = new Set(['plan', 'synthesize', 'design']);
+/** Task-folder files a stage's persona declares in `writes`, with the content each scripted run writes. */
+const STAGE_FILES: Partial<Record<string, Record<string, string>>> = {
+  structure: { 'structure.md': '# Structure review\n## Findings\nNone.' },
+};
 
 export interface SizedRunsSpec {
   /** Intake's text; default 'Brief written.' */
@@ -27,10 +32,10 @@ export interface SizedRunsSpec {
   stages: readonly SizedPersonaStage[];
 }
 
-/** The shipped 12-stage workflow shape (stage names, sizes, gates, skipUnless) with personas that write nothing. */
+/** The shipped 13-stage workflow shape (stage names, sizes, gates, skipUnless) with personas that write nothing. */
 export class SizedWorkflow {
   static readonly STAGES = [
-    'intake', 'plan', 'plan-review', 'synthesize', 'design', 'build', 'review', 'pr', 'ci', 'merge', 'deploy', 'cleanup',
+    'intake', 'plan', 'plan-review', 'synthesize', 'design', 'build', 'structure', 'review', 'pr', 'ci', 'merge', 'deploy', 'cleanup',
   ] as const;
 
   static input(): WorkflowInput {
@@ -49,6 +54,14 @@ export class SizedWorkflow {
         },
         { name: 'design', description: 'Design', persona: 'designer', gate: 'if-needed', sizes: ['large'] },
         { name: 'build', description: 'Build', persona: 'builder' },
+        {
+          name: 'structure',
+          description: 'Structure',
+          persona: 'structure-reviewer',
+          onFail: 'build',
+          maxLoops: 1,
+          sizes: ['medium', 'large'],
+        },
         { name: 'review', description: 'Review', persona: 'reviewer', onFail: 'build' },
         { name: 'pr', description: 'Open PR', run: 'true' },
         { name: 'ci', description: 'CI', persona: 'ci-shepherd' },
@@ -65,12 +78,13 @@ export class SizedWorkflow {
       description: `Runs ${stage}`,
       prompt: `You run ${stage}.`,
       verdict: VERDICT_STAGES.has(stage),
+      writes: Object.keys(STAGE_FILES[stage] ?? {}),
     }));
   }
 
   /** One scripted run per executed persona stage, with the VERDICT or NEEDS_HUMAN line its stage needs to pass on. */
   static runs(spec: SizedRunsSpec): ScriptedRun[] {
-    return spec.stages.map((stage) => ({ turns: [{ text: SizedWorkflow.text(stage, spec) }] }));
+    return spec.stages.map((stage) => ({ turns: [{ text: SizedWorkflow.text(stage, spec), files: STAGE_FILES[stage] }] }));
   }
 
   private static text(stage: SizedPersonaStage, spec: SizedRunsSpec): string {

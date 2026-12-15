@@ -74,6 +74,13 @@ stages:
     description: Implement the plan with red/green tests, run the repo's checks, and commit
     persona: builder
 
+  - name: structure
+    description: Review the branch for duplication, leaking abstractions and organization; any high or medium finding sends the task back to build
+    persona: structure-reviewer
+    onFail: build
+    maxLoops: 1
+    sizes: [medium, large]
+
   - name: review
     description: Review the branch diff; any high or medium finding sends the task back to build
     persona: reviewer

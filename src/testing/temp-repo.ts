@@ -129,7 +129,7 @@ export class TempRepo {
   }
 
   private writeFactory(input: TempRepoInput): void {
-    this.writeFile('.factory/.gitignore', 'worktrees/\ntasks/\n');
+    this.writeFile('.factory/.gitignore', 'worktrees/\ntasks/\nweb.json\n');
     this.writeFile('.factory/factory.yaml', YAML.stringify(input.workflow));
     for (const persona of input.personas) {
       this.writeFile(`.factory/personas/${persona.name}.yaml`, YAML.stringify(persona));

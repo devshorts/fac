@@ -30,7 +30,7 @@ describe('initFactory', () => {
     expect(result.created).toContain('.factory/personas/builder.yaml');
     expect(result.created).toContain('.factory/context/README.md');
     expect(result.created).toContain('.factory/.gitignore');
-    expect(fs.readFileSync(path.join(paths.factoryDir, '.gitignore'), 'utf8')).toBe('worktrees/\ntasks/\n');
+    expect(fs.readFileSync(path.join(paths.factoryDir, '.gitignore'), 'utf8')).toBe('worktrees/\ntasks/\nweb.json\n');
     expect(fs.readFileSync(paths.workflowFile, 'utf8')).toBe(
       fs.readFileSync(path.join(packageDefaultsDir(), 'factory.yaml'), 'utf8'),
     );

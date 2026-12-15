@@ -2,9 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import type { PullRequestState } from '../github/pull-request-service.js';
+
 export interface GhStubOptions {
   /** When set, `pr view` prints this number and exits 0; otherwise it exits 1 ("no PR"). */
   prNumber?: number;
+  /** State `pr view --json number,state` reports for the PR; defaults to OPEN. */
+  prState?: PullRequestState;
   /** When true, `pr close` prints an error and exits 1. */
   failPrClose?: boolean;
 }
@@ -13,7 +17,10 @@ export interface GhStubOptions {
 const MERGE_FAILS_FILE = 'merge-fails';
 
 function stubScript(options: GhStubOptions): string {
-  const prView = options.prNumber === undefined ? 'exit 1' : `echo ${options.prNumber}`;
+  const prView =
+    options.prNumber === undefined
+      ? 'exit 1'
+      : `case "$*" in *number,state*) echo "${options.prNumber} ${options.prState ?? 'OPEN'}" ;; *) echo ${options.prNumber} ;; esac`;
   const prClose = options.failPrClose === true ? 'echo "could not close" >&2; exit 1' : 'exit 0';
   return `#!/bin/sh
 dir="$(dirname "$0")"

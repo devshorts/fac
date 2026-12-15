@@ -163,6 +163,23 @@ describe('FactoryApp.cancel', () => {
     expect(f.remoteBranch(task)).toBe('');
   });
 
+  it.each(['MERGED', 'CLOSED'] as const)('skips the close when the PR is %s and exits clean', async (state) => {
+    const f = fixture({ prNumber: 23, prState: state });
+    const task = f.newTask();
+    f.pushBranch(task);
+
+    const report = await f.h.app.cancel(task.id, { source: 'cli' });
+
+    expect(f.prCloseCalls()).toEqual([]);
+    expect(report.failed).toBe(false);
+    expect(report.steps.find((step) => step.step === 'pull-request')).toEqual({
+      step: 'pull-request',
+      outcome: 'skipped',
+      detail: `PR #23 is already ${state.toLowerCase()}`,
+    });
+    expect(f.remoteBranch(task)).toBe('');
+  });
+
   it('refuses a done task and changes nothing', async () => {
     const f = fixture();
     const task = f.newTask();
@@ -202,6 +219,13 @@ describe('FactoryApp.previewCancel', () => {
     const task = f.newTask();
 
     expect(await f.h.app.previewCancel(task.id)).toEqual({ taskId: task.id, worktree: true, branch: true, pullRequest: 23 });
+  });
+
+  it('leaves out a PR that is no longer open', async () => {
+    const f = fixture({ prNumber: 23, prState: 'MERGED' });
+    const task = f.newTask();
+
+    expect(await f.h.app.previewCancel(task.id)).toEqual({ taskId: task.id, worktree: true, branch: true });
   });
 
   it('refuses a done task', async () => {

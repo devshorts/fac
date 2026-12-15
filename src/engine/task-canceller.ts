@@ -4,7 +4,7 @@ import type { FactoryConfig } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TimerScheduler } from '../env/timer-scheduler.js';
 import type { GitService } from '../git/git-service.js';
-import type { PullRequestService } from '../github/pull-request-service.js';
+import type { PullRequest, PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import { holdOf, type InboxEvent, type TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
@@ -70,12 +70,13 @@ export class TaskCanceller {
 
   async preview(taskId: string): Promise<CancelPreview> {
     const task = this.requireCancellable(taskId);
-    const pullRequest = await this.deps.pullRequests.numberFor({ branch: task.branch, cwd: this.deps.paths.repoRoot });
+    const pullRequest = await this.findPullRequest(task);
+    const open = pullRequest?.state === 'OPEN' ? pullRequest.number : undefined;
     return {
       taskId,
       worktree: fs.existsSync(this.deps.paths.absolute(task.worktree)),
       branch: this.deps.git.branchExists(this.deps.paths.repoRoot, task.branch),
-      ...(pullRequest === undefined ? {} : { pullRequest }),
+      ...(open === undefined ? {} : { pullRequest: open }),
     };
   }
 
@@ -119,7 +120,9 @@ export class TaskCanceller {
   private markCancelled(taskId: string, event: CancelEvent | undefined): CancelStepResult {
     const { store } = this.deps;
     const lock = store.acquireLock(taskId);
-    if (lock === undefined) throw this.driverTimeoutError(taskId);
+    if (lock === undefined) {
+      throw new FactoryError(`A driver of ${taskId} took the lock; run \`fac cancel ${taskId}\` again.`);
+    }
     try {
       const task = store.load(taskId);
       if (task.status === 'done') throw this.doneError(taskId);
@@ -165,11 +168,17 @@ export class TaskCanceller {
 
   private async closePullRequest(task: TaskState, reason: string | undefined): Promise<CancelStepResult> {
     const { pullRequests, paths } = this.deps;
-    const number = await pullRequests.numberFor({ branch: task.branch, cwd: paths.repoRoot });
-    if (number === undefined) return skipped('pull-request', 'no open PR found');
+    const pullRequest = await this.findPullRequest(task);
+    if (pullRequest === undefined) return skipped('pull-request', 'no PR found');
+    const { number, state } = pullRequest;
+    if (state !== 'OPEN') return skipped('pull-request', `PR #${number} is already ${state.toLowerCase()}`);
     const comment = `Cancelled in fac: ${reason?.trim() || DEFAULT_CLOSE_REASON}`;
     await pullRequests.close({ number, comment, cwd: paths.repoRoot });
     return done('pull-request', `closed PR #${number}`);
+  }
+
+  private findPullRequest(task: TaskState): Promise<PullRequest | undefined> {
+    return this.deps.pullRequests.find({ branch: task.branch, cwd: this.deps.paths.repoRoot });
   }
 
   private deleteRemoteBranch(task: TaskState): CancelStepResult {

@@ -54,6 +54,28 @@ describe('GhPullRequestService', () => {
     expect(number).toBeUndefined();
   });
 
+  it.each(['OPEN', 'CLOSED', 'MERGED'] as const)('finds the %s pull request for the branch', async (state) => {
+    const gh = stub({ prNumber: 42, prState: state });
+
+    const pullRequest = await service(gh.path()).find({ branch: BRANCH, cwd: os.tmpdir() });
+
+    expect(pullRequest).toEqual({ number: 42, state });
+    expect(gh.calls()).toEqual([`pr view ${BRANCH} --json number,state --jq "\\(.number) \\(.state)"`]);
+  });
+
+  it('finds nothing when gh finds no pull request', async () => {
+    const gh = stub();
+
+    expect(await service(gh.path()).find({ branch: BRANCH, cwd: os.tmpdir() })).toBeUndefined();
+  });
+
+  it('finds nothing when gh is not on PATH', async () => {
+    const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-no-gh-'));
+    cleanups.push(() => fs.rmSync(emptyDir, { recursive: true, force: true }));
+
+    expect(await service(emptyDir).find({ branch: BRANCH, cwd: os.tmpdir() })).toBeUndefined();
+  });
+
   it('closes a pull request with a comment', async () => {
     const gh = stub({ prNumber: 23 });
 

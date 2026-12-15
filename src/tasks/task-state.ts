@@ -101,7 +101,7 @@ export const StageFailureSchema = z.strictObject({
   stage: z.string(),
   /** StageResult.reason, e.g. 'command exited with code 1'. */
   reason: z.string(),
-  /** StageResult.failureContext, e.g. the output tail with the conflicting files. */
+  /** StageResult.failureContext, e.g. the rebase conflict report. */
   context: z.string(),
 });
 export type StageFailure = z.infer<typeof StageFailureSchema>;

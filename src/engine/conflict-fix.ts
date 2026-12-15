@@ -21,6 +21,6 @@ export function remainingConflictFix(fix: ConflictFix | undefined, nextStage: st
 
 /** Why a conflict fix skips `stage`; undefined when the fix does not list it. */
 export function conflictSkipReason(fix: ConflictFix | undefined, stage: string): string | undefined {
-  if (fix === undefined || !fix.skips.includes(stage)) return undefined;
-  return `rebase conflict at "${fix.stage}": only the conflict fix is new`;
+  const remaining = remainingConflictFix(fix, stage);
+  return remaining === undefined ? undefined : `rebase conflict at "${remaining.stage}": only the conflict fix is new`;
 }

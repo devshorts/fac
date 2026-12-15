@@ -271,7 +271,7 @@ export class StageExecutor {
     if (result.kind !== 'fail') return result;
 
     // A report that lists many files is longer than the tail, so the conflict is read from the whole log.
-    const conflict = parseRebaseConflict(shellLogText(shell.logPath));
+    const conflict = parseRebaseConflict(shellLogLines(shell.logPath));
     if (conflict === undefined) return result;
     return { kind: 'conflict', reason: result.reason, files: conflict.files, failureContext: conflict.report.join('\n') };
   }
@@ -378,7 +378,7 @@ export class StageExecutor {
   }
 }
 
-function shellLogText(logPath: string): string[] {
+function shellLogLines(logPath: string): string[] {
   return new RunLogReader(logPath).readFrom(0).lines.flatMap((raw) => commandLogText(raw) ?? []);
 }
 

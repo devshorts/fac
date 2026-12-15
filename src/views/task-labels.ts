@@ -39,6 +39,8 @@ type WorkflowConfig = Pick<FactoryConfig, 'workflow' | 'personas'>;
 export interface StagePersona {
   readonly persona: string;
   readonly runner: RunnerKind;
+  /** Persona.model; absent when the persona uses the runner's default. */
+  readonly model?: string;
 }
 
 function personaOf(config: WorkflowConfig, stageName: string) {
@@ -52,7 +54,9 @@ function personaOf(config: WorkflowConfig, stageName: string) {
 /** The persona and runner a stage runs; undefined for unknown, command and cleanup stages. */
 export function stagePersona(config: WorkflowConfig, stageName: string): StagePersona | undefined {
   const persona = personaOf(config, stageName);
-  return persona === undefined ? undefined : { persona: persona.name, runner: persona.runner };
+  if (persona === undefined) return undefined;
+  const base = { persona: persona.name, runner: persona.runner };
+  return persona.model === undefined ? base : { ...base, model: persona.model };
 }
 
 /**
@@ -106,6 +110,6 @@ export function shellQuote(word: string): string {
 }
 
 /** A command line that resumes the session from any terminal. */
-export function resumeCommandLine(target: ResumeTarget): string {
+export function sessionResumeCommandLine(target: ResumeTarget): string {
   return `cd ${shellQuote(target.cwd)} && ${target.argv.map(shellQuote).join(' ')}`;
 }

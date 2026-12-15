@@ -8,9 +8,9 @@ import {
   describeMarkdownFiles,
   hasUnpublishedBoards,
   stageMarkdownFiles,
-  withoutRecommended,
 } from '../tasks/gate-questions.js';
 import { parseGateAnswers } from '../tasks/gate-reply.js';
+import { answerCommandLine } from '../views/task-commands.js';
 import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, Invocation } from './command-spec.js';
 
@@ -131,7 +131,7 @@ export function formatGateQuestions(gate: GateQuestions, target: GateQuestionsTa
 
   const blocks = gate.questions.map((question, index) => formatQuestion(question, index + 1));
   const hints = [
-    `Answer: fac answer ${target.taskId} --json ${shellQuote(exampleAnswers(first))}`,
+    `Answer: ${answerCommandLine(target.taskId, first)}`,
     `Continue without answering: fac approve ${target.taskId}`,
   ];
   return [heading, ...blocks, hints.join('\n')].join('\n\n');
@@ -143,13 +143,4 @@ function formatQuestion(question: GateQuestion, number: number): string {
   return [`${number}. ${question.question} [${question.id}, ${pick}]`, ...options, '   - Other: your own answer'].join(
     '\n',
   );
-}
-
-function exampleAnswers(question: GateQuestion): string {
-  const choice = withoutRecommended(question.options[0]?.label ?? '');
-  return JSON.stringify({ answers: { [question.id]: choice }, notes: '...' });
-}
-
-function shellQuote(text: string): string {
-  return `'${text.replaceAll("'", `'\\''`)}'`;
 }

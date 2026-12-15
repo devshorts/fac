@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import { startedError, type QueueMove } from '../queue/task-queue.js';
 import { isQueued, type TaskStatus } from '../tasks/task-state.js';
-import { resumeCommandLine } from '../views/task-labels.js';
+import { sessionResumeCommandLine } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
 import type { Clipboard } from './clipboard.js';
 import { draftTemplate, parseDraft, parseNewTaskDraft } from './editor-draft.js';
@@ -133,7 +133,7 @@ function copyResume(deps: KeyActionDeps): void {
     deps.controls.notify(`${task.id} has no agent session yet.`);
     return;
   }
-  const line = resumeCommandLine(target);
+  const line = sessionResumeCommandLine(target);
   deps.clipboard.copy(line);
   deps.controls.notify(`Copied: ${line}`);
 }

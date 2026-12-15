@@ -88,7 +88,7 @@ describe('fac questions', () => {
     expect(output).toContain('   - Redis (Recommended): Already runs in staging.');
     expect(output).toContain('   - JSON: Keeps nested fields.');
     expect(output).toContain('   - Other: your own answer');
-    expect(output).toContain(`Answer: fac answer ${task.id} --json '{"answers":{"store":"Redis"},"notes":"..."}'`);
+    expect(output).toContain(`Answer: fac answer ${task.id} --json '{"answers":{"store":"Redis"}}'`);
     expect(output).toContain(`Continue without answering: fac approve ${task.id}`);
   });
 
@@ -176,7 +176,7 @@ describe('formatGateQuestions', () => {
 
     const text = formatGateQuestions(gate, { taskId: 'T-001', taskDir: '.factory/tasks/T-001', files: [] });
 
-    expect(text).toContain(`--json '{"answers":{"store":"Bob'\\''s store"},"notes":"..."}'`);
+    expect(text).toContain(`--json '{"answers":{"store":"Bob'\\''s store"}}'`);
   });
 });
 

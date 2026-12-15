@@ -5,7 +5,7 @@ import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import {
   gateKeyFile,
   queueMarkers,
-  resumeCommandLine,
+  sessionResumeCommandLine,
   shellQuote,
   sizeDetailLabel,
   sizeLabel,
@@ -13,14 +13,14 @@ import {
   waitingLabel,
 } from './task-labels.js';
 
-describe('resumeCommandLine', () => {
+describe('sessionResumeCommandLine', () => {
   it('quotes only the words that need it', () => {
     expect(shellQuote('--resume')).toBe('--resume');
     expect(shellQuote("it's here")).toBe(`'it'\\''s here'`);
   });
 
   it('changes into the worktree before resuming', () => {
-    const line = resumeCommandLine({
+    const line = sessionResumeCommandLine({
       argv: ['claude', '--resume', 'abc-123', '--name', 'fac T-001 plan (planner)'],
       cwd: '/repo/.factory/worktrees/T-001',
       sessionName: 'fac T-001 plan (planner)',
@@ -54,6 +54,15 @@ describe('stagePersona', () => {
   it('names the persona and runner of a persona stage', () => {
     expect(stagePersona(tuiTestConfig(), 'design')).toEqual({ persona: 'designer', runner: 'claude' });
     expect(stagePersona(tuiTestConfig(), 'nope')).toBeUndefined();
+  });
+
+  it('carries the persona model when it sets one', () => {
+    const config = tuiTestConfig();
+    const designer = config.personas.get('designer');
+    if (designer === undefined) throw new Error('fixture has a designer');
+    const withModel = { ...config, personas: new Map([...config.personas, ['designer', { ...designer, model: 'opus' }]]) };
+
+    expect(stagePersona(withModel, 'design')).toEqual({ persona: 'designer', runner: 'claude', model: 'opus' });
   });
 });
 

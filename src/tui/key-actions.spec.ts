@@ -10,7 +10,7 @@ import {
   type PendingApproval,
   type TuiControls,
 } from './key-actions.js';
-import type { FocusKey } from './task-view-focus.js';
+import type { FocusKey } from './task-view/task-view-focus.js';
 
 const harnesses: DriverHarness[] = [];
 

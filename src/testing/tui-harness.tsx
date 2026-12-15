@@ -9,8 +9,8 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { App } from '../tui/app.js';
 import { TAB_STRIP_ROW, type TerminalSize } from '../tui/screen-layout.js';
-import { PALETTE } from '../tui/theme.js';
-import { TerminalMouseMode } from '../tui/terminal-mouse-mode.js';
+import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
+import { PALETTE } from '../tui/text/theme.js';
 import { AnsiFrame } from './ansi-frame.js';
 import { FakeFactoryApp, tuiTestConfig, type LoggedRunRecord } from './fake-factory-app.js';
 

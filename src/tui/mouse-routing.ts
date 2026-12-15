@@ -1,8 +1,8 @@
 import type { TaskView } from '../engine/engine-contracts.js';
 import { hitTest } from './hit-regions.js';
-import type { MouseEvent } from './mouse-events.js';
-import { stepMouse, WHEEL_LINES } from './task-view-focus.js';
-import type { ViewState } from './task-view-state.js';
+import { stepMouse, WHEEL_LINES } from './task-view/task-view-focus.js';
+import type { ViewState } from './task-view/task-view-state.js';
+import type { MouseEvent } from './terminal/mouse-events.js';
 import type { DashboardFrame, ViewFrame } from './view-frame.js';
 
 /** What App does with one mouse event. */

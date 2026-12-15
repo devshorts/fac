@@ -1,6 +1,6 @@
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { TaskDetailData } from './dashboard/task-detail-data.js';
 import { dashboardRegions, taskViewRegions, type HitRegion, type PaneContent, type PaneId } from './hit-regions.js';
-import { overviewWindows, type OverviewWindows } from './overview-windows.js';
 import {
   dashboardLayout,
   listWindowStart,
@@ -11,12 +11,12 @@ import {
   type TaskViewLayout,
   type TerminalSize,
 } from './screen-layout.js';
-import type { StyledLine } from './styled-text.js';
-import type { TaskDetailData } from './task-detail-data.js';
-import type { TaskViewData } from './task-view-data.js';
-import type { FocusContext, MouseContext } from './task-view-focus.js';
-import { artifactLines, overviewCards, textTabLines } from './task-view-model.js';
-import { clampScroll, resolveView, type ViewState } from './task-view-state.js';
+import { overviewWindows, type OverviewWindows } from './task-view/overview-windows.js';
+import type { TaskViewData } from './task-view/task-view-data.js';
+import type { FocusContext, MouseContext } from './task-view/task-view-focus.js';
+import { artifactLines, overviewCards, textTabLines } from './task-view/task-view-model.js';
+import { clampScroll, resolveView, type ViewState } from './task-view/task-view-state.js';
+import type { StyledLine } from './text/styled-text.js';
 
 /** Everything one frame of the task view is drawn from; the hit regions read the same values. */
 export interface ViewFrame {

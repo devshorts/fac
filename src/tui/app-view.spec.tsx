@@ -4,7 +4,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import { agentRun, commandRun, taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PANEL_TOP, TAB_STRIP_ROW, type TerminalSize } from './screen-layout.js';
-import { PALETTE } from './theme.js';
+import { PALETTE } from './text/theme.js';
 
 const harnesses: TuiHarness[] = [];
 

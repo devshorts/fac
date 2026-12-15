@@ -2,7 +2,7 @@ import { render } from 'ink';
 
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import { App } from './app.js';
-import { restoreMouseOnExit, TerminalMouseMode } from './terminal-mouse-mode.js';
+import { restoreMouseOnExit, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
 
 export interface TuiOptions {
   /** $VISUAL/$EDITOR value. */

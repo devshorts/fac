@@ -1,5 +1,5 @@
 import { clamp } from './clamp.js';
-import type { ViewTab } from './task-view-state.js';
+import type { ViewTab } from './task-view/task-view-state.js';
 
 export const OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS = 100;
 export const DASHBOARD_SPLIT_MIN_COLUMNS = 120;

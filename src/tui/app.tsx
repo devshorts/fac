@@ -314,7 +314,10 @@ export function App({
     leavePrompt: () => setPromptFocused(false),
     toggleInternals: () => setShowInternals((value) => !value),
     refreshChanges: () => setChangesRefresh((value) => value + 1),
-    openNewTask: () => setMode({ kind: 'new-task', step: TITLE_STEP }),
+    openNewTask: () => {
+      setPromptFocused(false);
+      setMode({ kind: 'new-task', step: TITLE_STEP });
+    },
     setNewTaskStep: (step) => setMode({ kind: 'new-task', step }),
     closeNewTask: () => setMode({ kind: 'browse' }),
   };

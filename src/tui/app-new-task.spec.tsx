@@ -102,9 +102,28 @@ describe('TUI new-task form', () => {
     await h.press(KEYS.right, KEYS.right, KEYS.enter);
     await finishDefaults(h);
 
-    await h.waitFor((frame) => /T-003 {2}Add CSV export/.test(frame));
+    await h.waitFor(() => h.selectedTaskId() === 'T-003');
     expect(h.statusRow()).toContain('Created T-003');
     expect(h.styledFrame().styleOf('Created T-003')?.fg).not.toBe(PALETTE.red);
+  });
+
+  it('leaves the keys on the list when the new task starts after a prompt lost its task', async () => {
+    const h = await started();
+    await h.press('m');
+    expect(h.footerRow()).toContain('esc leave prompt');
+    h.app.replaceView(taskView('T-001', { status: 'paused' }));
+    await h.press(KEYS.up);
+    expect(h.footerRow()).toContain('m say');
+
+    await enterTitle(h, 'Add CSV export');
+    await h.press(KEYS.right, KEYS.right, KEYS.enter);
+    await finishDefaults(h);
+    await h.waitFor(() => h.selectedTaskId() === 'T-003');
+    h.app.replaceView(taskView('T-003', { status: 'running' }));
+    await h.press('i');
+
+    await h.waitFor((frame) => /T-003 .*running/.test(frame));
+    expect(h.footerRow()).toContain('m say');
   });
 
   it.each([

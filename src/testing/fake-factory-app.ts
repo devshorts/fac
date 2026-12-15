@@ -200,6 +200,11 @@ export class FakeFactoryApp implements FactoryAppApi {
     return this.views;
   }
 
+  /** Swaps in a view for the task with the same id; the next listTasks() shows it. */
+  replaceView(next: TaskView): void {
+    this.views = this.views.map((view) => (view.task.id === next.task.id ? next : view));
+  }
+
   getTask(taskId: string): TaskView {
     const view = this.views.find((candidate) => candidate.task.id === taskId);
     if (view === undefined) {

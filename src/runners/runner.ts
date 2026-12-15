@@ -23,6 +23,11 @@ export interface RunRequest {
   allowedTools: string[];
   /** Extra directories the agent may access (the task folder, since cwd is the worktree). */
   addDirs: string[];
+  /**
+   * The workflow's vars.check, trimmed; undefined when unset or blank (see config/check-command.ts checkCommandOf).
+   * claude adds exact-match Bash rules for it to task-files runs; agy ignores it.
+   */
+  checkCommand: string | undefined;
   /** Continue an existing session instead of starting a new one. */
   resumeSessionId?: string;
   /** Absolute path; every raw stdout line of the runner is appended here. */

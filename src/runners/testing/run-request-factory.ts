@@ -20,6 +20,7 @@ export class RunRequestFactory {
       claudeFullMode: 'auto',
       allowedTools: [],
       addDirs: [],
+      checkCommand: undefined,
       logPath: this.logPath,
       channel: this.channel,
       onSessionId: (id) => this.sessionIds.push(id),

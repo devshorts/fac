@@ -1,3 +1,5 @@
+import { parseCheckCommand } from '../config/check-command.js';
+import { FactoryError } from '../engine/errors.js';
 import type { RunRequest } from './runner.js';
 import { parseJsonObject, stringField } from './json-line.js';
 
@@ -17,7 +19,7 @@ export type ClaudeSession = { kind: 'new'; id: string } | { kind: 'resume'; id: 
 
 export type ClaudeArgsInput = Pick<
   RunRequest,
-  'systemPrompt' | 'model' | 'permissions' | 'claudeFullMode' | 'allowedTools' | 'addDirs'
+  'systemPrompt' | 'model' | 'permissions' | 'claudeFullMode' | 'allowedTools' | 'addDirs' | 'checkCommand'
 >;
 
 export type ClaudeLine =
@@ -31,9 +33,25 @@ function sessionArgs(session: ClaudeSession): string[] {
   return session.kind === 'new' ? ['--session-id', session.id] : ['--resume', session.id];
 }
 
+/**
+ * Claude allow rules that let a task-files persona run the workflow's check command and nothing beyond it.
+ * Rule: split the command on `&&` and emit one exact-match rule `Bash(<segment>)` per trimmed segment, e.g.
+ * "pnpm check && pnpm build" -> ["Bash(pnpm check)", "Bash(pnpm build)"]. A claude rule without `*` matches
+ * one exact command, and claude allows a compound command only when every subcommand matches a rule, so the
+ * persona may run each segment alone or the whole && chain, but not with extra arguments and not any other
+ * program. Never emits a prefix (`:*`) or wildcard rule. Throws FactoryError naming vars.check when
+ * parseCheckCommand rejects the command.
+ */
+export function checkCommandRules(command: string): string[] {
+  const parsed = parseCheckCommand(command);
+  if (!parsed.ok) throw new FactoryError(`vars.check ${parsed.reason}`);
+  return parsed.segments.map((segment) => `Bash(${segment})`);
+}
+
 function permissionArgs(input: ClaudeArgsInput): string[] {
   if (input.permissions === 'task-files') {
-    return ['--permission-mode', 'dontAsk', '--allowedTools', ...TASK_FILES_TOOLS, ...input.allowedTools];
+    const checkRules = input.checkCommand === undefined ? [] : checkCommandRules(input.checkCommand);
+    return ['--permission-mode', 'dontAsk', '--allowedTools', ...TASK_FILES_TOOLS, ...checkRules, ...input.allowedTools];
   }
   const allowed = input.allowedTools.length > 0 ? ['--allowedTools', ...input.allowedTools] : [];
   return ['--permission-mode', input.claudeFullMode, ...allowed];

@@ -1,3 +1,4 @@
+import { checkCommandOf } from '../config/check-command.js';
 import type { FactoryConfig, Persona, RunnerKind } from '../config/schema.js';
 import type { AgentRunner, RunChannel, RunOutcome } from '../runners/runner.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
@@ -59,6 +60,7 @@ export class PersonaRuns {
         claudeFullMode: this.deps.config.workflow.claudeFullMode,
         allowedTools: persona.allowedTools,
         addDirs: [this.deps.paths.taskDir(record.taskId)],
+        checkCommand: checkCommandOf(this.deps.config.workflow.vars),
         resumeSessionId: input.resumeSessionId,
         logPath: started.logPath,
         channel: input.channel,

@@ -28,7 +28,7 @@ import { DetachedDriverStarter, type DriverStarter } from './detached-driver-sta
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
 import type { FactoryAppApi, ResumeTarget, TaskView } from './engine-contracts.js';
 import { FactoryError } from './errors.js';
-import { findStage } from './stage-lookup.js';
+import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
 import { taskSlug } from './task-slug.js';
 
@@ -289,9 +289,11 @@ export class FactoryApp implements FactoryAppApi {
     if (read.kind === 'ok') return read.gate;
 
     const files = describeMarkdownFiles(stageMarkdownFiles(this.config, task.stage));
+    const note = declaredGateNote(this.config.workflow, task);
     throw new FactoryError(
       `${task.id} has no structured questions for "${task.stage}": ${describeGateProblem(read)}. Read ${files} in ` +
-        `${this.paths.relativeTaskDir(task.id)}/, then run \`fac approve ${task.id}\` or \`fac reply ${task.id} "<answer>"\`.`,
+        `${this.paths.relativeTaskDir(task.id)}/, then run \`fac approve ${task.id}\` or \`fac reply ${task.id} "<answer>"\`.` +
+        (note === undefined ? '' : ` ${note}`),
     );
   }
 

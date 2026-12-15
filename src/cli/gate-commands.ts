@@ -1,4 +1,5 @@
 import { FactoryError } from '../engine/errors.js';
+import { declaredGateNote } from '../engine/stage-lookup.js';
 import {
   type GateQuestion,
   type GateQuestions,
@@ -32,7 +33,8 @@ export function questionsCommand(context: CliContext): CommandSpec {
         return;
       }
       const files = stageMarkdownFiles(app.config, gate.stage);
-      context.io.out(formatGateQuestions(gate, { taskId, taskDir: app.paths.relativeTaskDir(taskId), files }));
+      const note = declaredGateNote(app.config.workflow, app.getTask(taskId).task);
+      context.io.out(formatGateQuestions(gate, { taskId, taskDir: app.paths.relativeTaskDir(taskId), files, note }));
     },
   };
 }
@@ -83,11 +85,14 @@ export interface GateQuestionsTarget {
   taskDir: string;
   /** Markdown files the stage writes for humans. */
   files: readonly string[];
+  /** Printed on the line after the heading when defined. */
+  note?: string;
 }
 
 /** The human-readable `fac questions` output. */
 export function formatGateQuestions(gate: GateQuestions, target: GateQuestionsTarget): string {
-  const heading = `${target.taskId} waits at "${gate.stage}": ${gate.summary}`;
+  const title = `${target.taskId} waits at "${gate.stage}": ${gate.summary}`;
+  const heading = target.note === undefined ? title : `${title}\n${target.note}`;
   const [first] = gate.questions;
   if (first === undefined) {
     const files = describeMarkdownFiles(target.files);

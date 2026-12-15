@@ -15,10 +15,10 @@ import { FactoryError } from './engine/errors.js';
 import { FactoryApp } from './engine/factory-app.js';
 import { CliGitService } from './git/cli-git-service.js';
 import { FactoryPaths } from './paths/factory-paths.js';
+import { UserConfigPaths } from './paths/user-config-paths.js';
 import { systemLinkOpener, type LinkOpener } from './process/link-opener.js';
 import { probePid } from './tasks/driver-lock-file.js';
 import { launchTui } from './tui/launch-tui.js';
-import { uiPreferencesFile } from './tui/ui-preferences.js';
 import type { WebHost } from './web/web-host.js';
 import { WebRecordFile } from './web/web-record-file.js';
 import { webUiDir } from './web/web-server.js';
@@ -77,6 +77,7 @@ function createContext(cwd: string): CliContext {
   let app: Promise<FactoryAppApi> | undefined;
   const cliArgv = [process.execPath, fileURLToPath(import.meta.url)];
   const linkOpener = systemLinkOpener(process.platform, process.env);
+  const userConfig = UserConfigPaths.resolve({ xdgConfigHome: process.env.XDG_CONFIG_HOME, home: os.homedir() });
 
   return {
     io,
@@ -94,7 +95,7 @@ function createContext(cwd: string): CliContext {
         linkOpener,
         startedFromQueue,
         dashboardUrl: () => new WebRecordFile(opened.paths.webRecordFile, probePid).readLive()?.url,
-        uiPreferencesFile: uiPreferencesFile({ xdgConfigHome: process.env.XDG_CONFIG_HOME, home: os.homedir() }),
+        uiPreferencesFile: userConfig.uiPreferencesFile,
       }),
     runInteractive,
     readFile,

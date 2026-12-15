@@ -14,7 +14,7 @@ export interface TuiOptions {
   readonly startedFromQueue: readonly string[];
   /** URL of the live `fac web` server, read on every poll. */
   readonly dashboardUrl: () => string | undefined;
-  /** ui.yml outside the repo, from uiPreferencesFile(). */
+  /** ui.yml outside the repo, from UserConfigPaths. */
   readonly uiPreferencesFile: string;
 }
 

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { dashboardSplitStore, FileUiPreferences, UNSAVED_UI_PREFERENCES, uiPreferencesFile } from './ui-preferences.js';
+import { dashboardSplitStore, FileUiPreferences, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
 
 describe('FileUiPreferences', () => {
   let dir: string;
@@ -105,15 +105,5 @@ describe('dashboardSplitStore', () => {
 
     expect(preferences.load()).toEqual({});
     expect(split.load()).toBeUndefined();
-  });
-});
-
-describe('uiPreferencesFile', () => {
-  it('uses XDG_CONFIG_HOME when it is set', () => {
-    expect(uiPreferencesFile({ xdgConfigHome: '/xdg', home: '/home/me' })).toBe(path.join('/xdg', 'fac', 'ui.yml'));
-  });
-
-  it.each([undefined, ''])('falls back to ~/.config when XDG_CONFIG_HOME is %j', (xdgConfigHome) => {
-    expect(uiPreferencesFile({ xdgConfigHome, home: '/home/me' })).toBe(path.join('/home/me', '.config', 'fac', 'ui.yml'));
   });
 });

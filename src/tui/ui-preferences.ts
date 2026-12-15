@@ -71,9 +71,3 @@ export function dashboardSplitStore(store: UiPreferencesStore): SplitRatioStore 
     save: (ratio) => store.save({ ...store.load(), dashboardSplit: ratio }),
   };
 }
-
-/** `${xdgConfigHome}/fac/ui.yml` when xdgConfigHome is non-empty, else `${home}/.config/fac/ui.yml`. */
-export function uiPreferencesFile(env: { xdgConfigHome: string | undefined; home: string }): string {
-  const configHome = env.xdgConfigHome === undefined || env.xdgConfigHome === '' ? path.join(env.home, '.config') : env.xdgConfigHome;
-  return path.join(configHome, 'fac', 'ui.yml');
-}

@@ -180,7 +180,7 @@ resize. Mouse mode (SGR reporting, on by default, `M` or `tui.mouse` turns it of
 pointer and maps clicks through a hit-test model built from the same layout; links render as OSC 8 hyperlinks.
 Reporting is switched off on every exit path and while a child process owns the terminal.
 Spawning $EDITOR or an interactive agent: unmount Ink, setRawMode(false), spawnSync with stdio inherit, remount.
-Status line shows the last action result or error. While a `fac web` server runs, a `Web:` line shows its URL.
+Status line shows the last action result or error. While a `fac web` server runs, its right end shows `Web: <url>`.
 
 ## Web dashboard (src/web/, web/)
 

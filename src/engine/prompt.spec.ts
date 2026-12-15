@@ -156,7 +156,7 @@ describe('buildPrompt firstMessage', () => {
   it.each(['human', 'if-needed'] as const)('asks for gate.json on a %s stage', (gate) => {
     const { firstMessage } = buildPrompt(promptInput({ stage: stage({ gate }) }));
 
-    for (const text of ['## Gate questions', `${TASK_DIR}/gate.json`, 'interface GateQuestions', '" (Recommended)"', '`plan`']) {
+    for (const text of ['## Gate questions', `${TASK_DIR}/gate.json`, 'interface GateQuestions', 'preview?: string;', '" (Recommended)"', '`plan`']) {
       expect(firstMessage).toContain(text);
     }
     expect(firstMessage).toContain('"stage": "plan"');

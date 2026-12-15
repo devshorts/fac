@@ -18,12 +18,22 @@ describe('shipped factory skill', () => {
     'artifact.published',
     'artifact.boards',
     'fac resume <id> --from <stage>',
+    'fac approve <id> --source skill',
+    'fac reply <id> "<answer>" --source skill',
+    `"notes":"<anything else they said>"}' --source skill`,
+    'fac decisions <id>',
   ])(
     'names %s',
     (text) => {
       expect(skillText()).toContain(text);
     },
   );
+
+  it('passes option previews to AskUserQuestion', () => {
+    expect(skillText().replace(/\s+/g, ' ')).toContain(
+      "When an option has a `preview`, pass it unchanged as that option's AskUserQuestion `preview`",
+    );
+  });
 
   it('publishes boards before presenting a gate', () => {
     const text = skillText();

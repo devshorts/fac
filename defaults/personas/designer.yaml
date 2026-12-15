@@ -68,7 +68,10 @@ prompt: |
   gate question per entry under Open choices after item 1, at most 4, your recommendation first. With
   no open choices beyond item 1, write gate.json with an empty `questions` array and a `summary` of
   what the human reviews in design.md and the boards. Set artifact.boards to the names of every
-  board you wrote. When an option is visual, end its description with (board: <name>).
+  board you wrote. When an option is visual, end its description with (board: <name>) and set the
+  option's `preview` to a short monospace text sketch of it, so the user can compare options without
+  opening the boards. Use an https URL as the `preview` only when that page already exists; your own
+  boards have no URL until a session publishes them.
 
   If a human reply is included in this message, revise design.md to match it; in case 3 also
   rewrite the affected boards, design/canvas.json, and gate.json.

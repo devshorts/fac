@@ -36,6 +36,11 @@ Approve the onboarding gate (`fac questions <id>`, then `fac approve <id>`), the
 When a task waits on you, press enter in the dashboard to open it and read its files, then press `a`
 (approve, confirmed with `y`) or `r` (reply), or run `fac approve <id>` / `fac reply <id> "..."`.
 
+`fac decisions <id>` lists what was decided for a task: answers with the options picked, replies,
+approvals, pauses, stops and resumes, each with who sent it. Without an id it lists every task's decisions,
+newest first. A Claude session passes `--source skill` to `fac approve`, `fac reply` and `fac answer`; from your
+terminal they record `cli`, and the dashboard records `tui`.
+
 `fac web` opens a live, read-only dashboard of every task in the browser.
 
 `fac help` lists every command; `fac help <command>` shows its options and examples.
@@ -141,7 +146,8 @@ border. The five tabs:
 
 - Overview: the brief, artifacts (the pull request and its state when a log or file states it, the branch,
   design files and other links, then the task size and agent session), the decisions made so far, and the
-  live chat. Decisions include `- <decision> (<who>)` lines from an optional `decisions.md` in the task
+  live chat. Each answer, reply and approval names its sender: the TUI, a Claude session or the CLI.
+  Decisions also include `- <decision> (<who>)` lines from an optional `decisions.md` in the task
   folder. The designer drafts mockup boards in the task folder but cannot publish them; until a Claude
   session running the factory skill publishes them and runs `fac artifact <id> --url <url>`, Overview and
   `fac questions` say the boards are not published yet. The recorded link then leads the artifacts list

@@ -43,10 +43,27 @@ export type Persona = z.infer<typeof PersonaSchema>;
 export const GateSchema = z.enum(['auto', 'human', 'if-needed']);
 export type Gate = z.infer<typeof GateSchema>;
 
+export const TaskSizeSchema = z.enum(['small', 'medium', 'large']);
+export type TaskSize = z.infer<typeof TaskSizeSchema>;
+
+/** Upper snake case; matched case-insensitively in persona output as `<NAME>: YES|NO`. */
+export const SignalNameSchema = z.string().regex(/^[A-Z][A-Z0-9_]*$/, 'must be upper snake case, e.g. FINDINGS');
+
+export const SkipUnlessSchema = z.strictObject({
+  /** An earlier persona stage. */
+  stage: z.string(),
+  signal: SignalNameSchema,
+});
+export type SkipUnless = z.infer<typeof SkipUnlessSchema>;
+
 const stageCommon = {
   name: z.string().regex(NAME),
   description: z.string().min(1),
   gate: GateSchema.default('auto'),
+  /** Sizes this stage runs for; absent = every size. A task without a size runs every stage. */
+  sizes: z.array(TaskSizeSchema).min(1).optional(),
+  /** Run unless the latest run of `stage` reported `<signal>: NO`; skip when that stage never ran or was skipped. */
+  skipUnless: SkipUnlessSchema.optional(),
 };
 
 const loopFields = {
@@ -98,7 +115,7 @@ export const WorkflowSchema = z
     stages: z.array(StageSchema).min(1),
   })
   .superRefine((workflow, ctx) => {
-    const seen = new Set<string>();
+    const seen = new Map<string, Stage>();
     workflow.stages.forEach((stage, index) => {
       if (seen.has(stage.name)) {
         ctx.addIssue({ code: 'custom', path: ['stages', index, 'name'], message: `duplicate stage "${stage.name}"` });
@@ -110,7 +127,16 @@ export const WorkflowSchema = z
           message: `onFail "${stage.onFail}" must name an earlier stage`,
         });
       }
-      seen.add(stage.name);
+      const ref = stage.skipUnless?.stage;
+      const referenced = ref === undefined ? undefined : seen.get(ref);
+      if (ref !== undefined && (referenced === undefined || !isPersonaStage(referenced))) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['stages', index, 'skipUnless', 'stage'],
+          message: `skipUnless.stage "${ref}" must name an earlier persona stage`,
+        });
+      }
+      seen.set(stage.name, stage);
     });
 
     const check = checkCommandOf(workflow.vars);

@@ -30,3 +30,6 @@ prompt: |
 
   Be blunt and specific. No praise, no hedging, no generic advice such as "consider adding tests".
   If the plan is sound, say so in one line and list only real findings.
+
+  After the Verdict, end with exactly one line: `FINDINGS: YES` when the review lists at least one
+  finding the plan must address, or `FINDINGS: NO` when it lists none. NO skips the synthesize stage.

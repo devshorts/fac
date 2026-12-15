@@ -40,6 +40,15 @@ describe('runWallMs', () => {
 });
 
 describe('taskStats', () => {
+  it('leaves skipped stages out of the stats', () => {
+    const skipped = ranFor('plan', 1, 1, { kind: 'skipped', logPath: undefined, skipReason: 'size small is not in [large]' });
+
+    const stats = taskStats(task([ranFor('intake', 0, 1), skipped, ranFor('build', 1, 3)]), ['intake', 'plan', 'build']);
+
+    expect(stats.stages.map((stage) => stage.stage)).toEqual(['intake', 'build']);
+    expect(stats.total.runs).toBe(2);
+  });
+
   it('treats runs without usage as absent, not zero', () => {
     const stats = taskStats(task([ranFor('plan', 0, 4), ranFor('plan', 4, 10)]), ['plan']);
 

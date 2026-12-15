@@ -187,6 +187,19 @@ describe('applyStageResult', () => {
     expect(after.note).toContain('3');
   });
 
+  it('skipped advances past a human gate and keeps pendingFeedback, note and loops', () => {
+    const task = EngineFixtures.task({ stage: 'review', pendingFeedback: 'use v2', note: 'held', loops: { review: 1 } });
+
+    const next = stageResult(task, { kind: 'skipped' });
+
+    expect(next).toMatchObject({ stage: 'pr', status: 'ready', pendingFeedback: 'use v2', note: 'held', loops: { review: 1 } });
+    expect(next.updatedAt).toBe(FIXTURE_NOW);
+  });
+
+  it('skipped at the last stage finishes the task', () => {
+    expect(stageResult(EngineFixtures.task({ stage: 'cleanup' }), { kind: 'skipped' }).status).toBe('done');
+  });
+
   it('does not mutate the input task', () => {
     const before = EngineFixtures.task({ stage: 'review', loops: { review: 1 } });
     const snapshot = structuredClone(before);

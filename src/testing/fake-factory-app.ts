@@ -44,8 +44,11 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
   };
 }
 
+/** A run that wrote a log; every kind but skipped. */
+export type LoggedRunRecord = RunRecord & { logPath: string };
+
 /** An agent run of the fake runner whose log is runs/<runId>.jsonl. */
-export function agentRun(runId: string, options: { stage: string; persona: string; startedAt: string }): RunRecord {
+export function agentRun(runId: string, options: { stage: string; persona: string; startedAt: string }): LoggedRunRecord {
   return {
     runId,
     stage: options.stage,

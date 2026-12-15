@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 
 import { loadFactoryConfig } from '../config/loader.js';
-import type { FactoryConfig } from '../config/schema.js';
+import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
@@ -47,6 +47,7 @@ interface NewTaskPlan {
   id: string;
   title: string;
   brief: string;
+  size: TaskSize | undefined;
 }
 
 /** What createTask made in git before it failed; undefined fields were not created. */
@@ -100,12 +101,12 @@ export class FactoryApp implements FactoryAppApi {
     return this.view(this.load(taskId));
   }
 
-  newTask(input: { title: string; brief: string; start: boolean }): TaskState {
+  newTask(input: { title: string; brief: string; start: boolean; size?: TaskSize }): TaskState {
     const title = input.title.trim();
     if (title === '') throw new FactoryError('A task needs a title, e.g. fac new "Add dark mode"');
 
     const id = this.deps.store.allocateId();
-    const state = this.createTaskOrDiscard({ id, title, brief: input.brief });
+    const state = this.createTaskOrDiscard({ id, title, brief: input.brief, size: input.size });
     if (input.start) this.ensureDriver(id);
     return state;
   }
@@ -256,7 +257,7 @@ export class FactoryApp implements FactoryAppApi {
     onWorktreeAdded(branch);
     store.writeTaskFile(plan.id, 'brief.md', `# ${plan.title}\n\n${plan.brief}`);
 
-    const state = this.initialState({ id: plan.id, title: plan.title, branch, worktree, baseRef });
+    const state = this.initialState({ id: plan.id, title: plan.title, branch, worktree, baseRef }, plan.size);
     store.init(state);
     return state;
   }
@@ -303,7 +304,10 @@ export class FactoryApp implements FactoryAppApi {
     this.requireStatus(taskId, STEERABLE, verb);
   }
 
-  private initialState(input: Pick<TaskState, 'id' | 'title' | 'branch' | 'worktree' | 'baseRef'>): TaskState {
+  private initialState(
+    input: Pick<TaskState, 'id' | 'title' | 'branch' | 'worktree' | 'baseRef'>,
+    size: TaskSize | undefined,
+  ): TaskState {
     const first = this.config.workflow.stages[0];
     if (first === undefined) throw new FactoryError('The workflow has no stages; add one to .factory/factory.yaml');
     const now = this.nowIso();
@@ -315,6 +319,7 @@ export class FactoryApp implements FactoryAppApi {
       loops: {},
       inboxCursor: 0,
       runs: [],
+      ...(size === undefined ? {} : { size: { value: size, source: 'given' as const } }),
       createdAt: now,
       updatedAt: now,
     };

@@ -23,9 +23,31 @@ describe('parseSignals', () => {
     },
     { name: 'partial word is not a verdict', turns: ['VERDICT: PASSABLE'], expected: {} },
     { name: 'unknown value is ignored', turns: ['VERDICT: MAYBE'], expected: {} },
+    { name: 'size', turns: ['SIZE: small'], expected: { size: 'small' } },
+    { name: 'bold markdown size', turns: ['**SIZE: LARGE**'], expected: { size: 'large' } },
+    { name: 'last size wins', turns: ['SIZE: LARGE', 'SIZE: MEDIUM'], expected: { size: 'medium' } },
+    { name: 'size inside a longer name is not a size', turns: ['FONT_SIZE: LARGE'], expected: {} },
+    { name: 'unknown size is ignored', turns: ['SIZE: HUGE'], expected: {} },
   ];
 
   it.each(cases)('$name', ({ turns, expected }) => {
     expect(parseSignals(turns)).toEqual(expected);
+  });
+});
+
+describe('parseSignals flags', () => {
+  it.each([
+    { name: 'requested flag no', turns: ['FINDINGS: NO'], flags: ['FINDINGS'], expected: { flags: { FINDINGS: false } } },
+    { name: 'requested flag yes', turns: ['**FINDINGS: yes**'], flags: ['FINDINGS'], expected: { flags: { FINDINGS: true } } },
+    { name: 'last flag wins', turns: ['FINDINGS: YES', 'FINDINGS: NO'], flags: ['FINDINGS'], expected: { flags: { FINDINGS: false } } },
+    { name: 'flag not requested', turns: ['FINDINGS: NO'], flags: [], expected: {} },
+    { name: 'flag inside a longer name', turns: ['NO_FINDINGS: YES'], flags: ['FINDINGS'], expected: {} },
+    { name: 'requested flag missing', turns: ['All done.'], flags: ['FINDINGS'], expected: {} },
+  ])('$name', ({ turns, flags, expected }) => {
+    expect(parseSignals(turns, flags)).toEqual(expected);
+  });
+
+  it('parses no flags when none are requested', () => {
+    expect(parseSignals(['FINDINGS: NO'])).toEqual({});
   });
 });

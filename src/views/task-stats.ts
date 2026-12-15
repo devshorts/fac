@@ -71,8 +71,10 @@ export function timeToMergeMs(task: TaskState): number | undefined {
   return elapsedMs(task.createdAt, merged.endedAt);
 }
 
+/** Skipped stages started nothing, so they add no runs, time or usage. */
 export function taskStats(task: TaskState, stageOrder: readonly string[]): TaskStats {
-  const byStage = groupRunsByStage(task.runs);
+  const executed = task.runs.filter((run) => run.kind !== 'skipped');
+  const byStage = groupRunsByStage(executed);
   const stages = orderStages([...byStage.keys()], stageOrder).map((stage) => ({
     stage,
     ...stageTotals(byStage.get(stage) ?? [], task.loops[stage] ?? 0),
@@ -84,7 +86,7 @@ export function taskStats(task: TaskState, stageOrder: readonly string[]): TaskS
     title: task.title,
     status: task.status,
     stages,
-    total: stageTotals(task.runs, totalLoops),
+    total: stageTotals(executed, totalLoops),
     ...(merge === undefined ? {} : { timeToMergeMs: merge }),
   };
 }

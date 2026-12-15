@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { GATE_QUESTIONS_CONTRACT, GATE_QUESTIONS_EXAMPLE, GATE_QUESTIONS_FILE } from '../tasks/gate-questions.js';
+import type { TaskSizing } from '../tasks/task-state.js';
 import type { BuildPrompt, PromptInput } from './engine-contracts.js';
 
 function systemPrompt(input: PromptInput): string {
@@ -15,11 +16,17 @@ function section(heading: string, lines: readonly string[]): string {
   return `## ${heading}\n\n${lines.join('\n')}`;
 }
 
+function sizeLines(size: TaskSizing | undefined): string[] {
+  if (size === undefined) return [];
+  return [`- Size: ${size.value}${size.source === 'given' ? ' (fixed by --size)' : ''}`];
+}
+
 function taskSection(input: PromptInput): string {
   const { task, stage } = input;
   return section('Task', [
     `- Task: ${task.id} ${task.title}`,
     `- Stage: ${stage.name} (${stage.description})`,
+    ...sizeLines(task.size),
     `- Branch: ${task.branch}`,
     `- Worktree (your working directory): ${input.worktree}`,
     `- Task folder: ${input.taskDir}`,

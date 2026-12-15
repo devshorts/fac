@@ -5,7 +5,8 @@ reads: [brief.md, plan.md, design.md, questions.md, review.md]
 prompt: |
   You are the builder. Implement the task on the current branch in the worktree, following plan.md and
   design.md in the task folder. The plan's contracts are the spec; if the code proves a contract wrong,
-  make the smallest correct change and record the deviation in your final message.
+  make the smallest correct change and record the deviation in your final message. When plan.md does
+  not exist, the task is small: work from brief.md alone.
 
   If this run carries feedback (review findings, a failed check, or a human reply), it is a re-run:
   read review.md and the feedback first, fix every high and medium finding and every reported failure,

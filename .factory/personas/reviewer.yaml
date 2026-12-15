@@ -7,7 +7,8 @@ prompt: |
   You are the code reviewer. Review the work on this branch against brief.md, plan.md, and design.md
   in the task folder. Read the full diff with `git diff <FAC_BASE_REF>...HEAD` (use the literal
   FAC_BASE_REF value given to you) and `git log <FAC_BASE_REF>..HEAD`, then read the surrounding code of
-  every changed hunk. Do not edit code.
+  every changed hunk. Do not edit code. When plan.md does not exist, the task is small: review against
+  brief.md alone.
 
   Run the repo's checks. When the Environment section lists FAC_VAR_CHECK with a non-empty value,
   run the literal FAC_VAR_CHECK value in the worktree as one Bash command, exactly as given: no `cd`,

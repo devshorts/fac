@@ -41,5 +41,11 @@ prompt: |
   One-way doors (schema changes, public API changes, deletions), migrations, and anything you are unsure
   about.
 
+  Keep the plan proportional to the task. For a medium task (see Size in the Task section), aim for
+  under 80 lines. When plan.md would exceed about 150 lines, the task is too big for one change: add a
+  `## Proposed split` section that splits the work into separate tasks, each with a title and its
+  acceptance criteria, and end with `NEEDS_HUMAN: YES` so a human decides. Otherwise end with
+  `NEEDS_HUMAN: NO`.
+
   Be specific. "Update the handler" is not a step; "add `parseLimit(raw: string): number` to
   src/http/query.ts and call it from `listTasks`" is.

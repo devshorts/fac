@@ -13,7 +13,8 @@ export interface LogPrinterOptions {
 
 interface FollowedRun {
   readonly run: RunRecord;
-  readonly reader: RunLogReader;
+  /** Undefined for a skipped run, which has no log. */
+  readonly reader: RunLogReader | undefined;
   offset: number;
 }
 
@@ -62,14 +63,16 @@ export class LogPrinter {
   }
 
   private switchTo(run: RunRecord): void {
-    const file = path.join(this.app.paths.taskDir(this.taskId), run.logPath);
-    this.current = { run, reader: new RunLogReader(file), offset: 0 };
-    this.options.io.out(`== ${run.stage} (${run.kind}${run.persona ? ` ${run.persona}` : ''}) run ${run.runId}`);
+    const reader =
+      run.logPath === undefined ? undefined : new RunLogReader(path.join(this.app.paths.taskDir(this.taskId), run.logPath));
+    this.current = { run, reader, offset: 0 };
+    const reason = run.skipReason === undefined ? '' : `: ${run.skipReason}`;
+    this.options.io.out(`== ${run.stage} (${run.kind}${run.persona ? ` ${run.persona}` : ''}) run ${run.runId}${reason}`);
   }
 
   private drain(): number {
     const current = this.current;
-    if (current === undefined) {
+    if (current?.reader === undefined) {
       return 0;
     }
     const chunk = current.reader.readFrom(current.offset);

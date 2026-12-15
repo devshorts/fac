@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
-import { agentRun, taskView } from '../../testing/fake-factory-app.js';
+import { agentRun, taskView, type TaskViewOptions } from '../../testing/fake-factory-app.js';
 import { GateFixture, STORE_QUESTION } from '../../testing/gate-fixture.js';
 import type { ChangeSize } from '../../views/change-size.js';
 import type { TaskArtifacts } from '../../views/task-artifacts.js';
+import { dashboardRows } from '../../views/task-order.js';
 import { EMPTY_EDITOR } from '../line-editor.js';
 import { lineText } from '../text/styled-text.js';
 import { detailPaneLines, type DetailPaneRequest, type PaneInternals } from './detail-pane-lines.js';
@@ -28,13 +29,46 @@ function request(overrides: Partial<DetailPaneRequest> & Pick<DetailPaneRequest,
     artifacts: NO_ARTIFACTS,
     now: NOW,
     internals: undefined,
+    queue: {},
+    briefLead: '',
     width: 80,
+    height: 40,
     ...overrides,
   };
 }
 
 function texts(paneRequest: DetailPaneRequest): string[] {
   return detailPaneLines(paneRequest).map(lineText);
+}
+
+const NO_CHANGES: ChangeSize = {
+  committed: { files: 0, insertions: 0, deletions: 0 },
+  uncommitted: { files: 0, insertions: 0, deletions: 0 },
+};
+const LONG_TITLE = 'TUI dashboard: show the summary of the brief for a task that has not started, so the pane says what it is';
+const LEAD = 'Selecting a task that has not started leaves the pane empty.';
+const LONG_LEAD = Array.from({ length: 120 }, (_, index) => `word${index}`).join(' ');
+const HINT = 'enter: open the task; its Brief tab shows the whole brief';
+
+function titled(view: TaskView, title: string): TaskView {
+  return { ...view, task: { ...view.task, title } };
+}
+
+/** The request App builds for a task third in the queue, behind T-001 and T-002. */
+function queuedRequest(
+  options: Pick<TaskViewOptions, 'dependsOn' | 'hold'> = {},
+  overrides: Partial<DetailPaneRequest> = {},
+): DetailPaneRequest {
+  const view = titled(taskView('T-003', { status: 'ready', stage: 'intake', queueRank: 'a2', ...options }), LONG_TITLE);
+  const ahead = [taskView('T-001', { status: 'ready', queueRank: 'a0' }), taskView('T-002', { status: 'ready', queueRank: 'a1' })];
+  const queue = dashboardRows([...ahead, view], false).find((row) => row.view === view) ?? {};
+  return request({ view, attention: { kind: 'none' }, queue, briefLead: LEAD, ...overrides });
+}
+
+function pausedRequest(overrides: Partial<DetailPaneRequest> = {}): DetailPaneRequest {
+  const runs = [agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:05:00.000Z' })];
+  const view = taskView('T-010', { status: 'paused', stage: 'plan', runs, note: 'paused by user' });
+  return request({ view, attention: { kind: 'none' }, changeSize: NO_CHANGES, briefLead: LEAD, ...overrides });
 }
 
 const STATES: Record<string, DetailPaneRequest> = {
@@ -84,6 +118,11 @@ const STATES: Record<string, DetailPaneRequest> = {
     changeSize: { committed: { files: 12, insertions: 340, deletions: 80 }, uncommitted: { files: 3, insertions: 25, deletions: 4 } },
     internals: INTERNALS,
   }),
+  'waiting and held in the queue': queuedRequest(
+    { dependsOn: ['T-001', 'T-002'], hold: { source: 'skill', reason: 'waits for the design of the pane' } },
+    { briefLead: LONG_LEAD, height: 20 },
+  ),
+  'paused with nothing built': pausedRequest({ briefLead: LONG_LEAD, height: 20 }),
 };
 
 describe('detailPaneLines', () => {
@@ -199,5 +238,134 @@ describe('detailPaneLines', () => {
     const narrow = detailPaneLines({ ...state, internals: INTERNALS, width: 40 }).map(lineText);
 
     expect(narrow.filter((line) => line.length > 40)).toEqual([]);
+  });
+});
+
+describe('detailPaneLines of a task that has not started', () => {
+  it('opens a queued task with its full title, its place, the summary and the hint, then the status line', () => {
+    expect(texts(queuedRequest())).toEqual([
+      'TUI dashboard: show the summary of the brief for a task that has not started, so',
+      'the pane says what it is',
+      'number 3 in the queue',
+      '',
+      LEAD,
+      HINT,
+      '',
+      'intake  -  ready  - in stage',
+    ]);
+  });
+
+  it.each([
+    [{ dependsOn: ['T-001', 'T-002'] }, 'number 3 in the queue; waits for T-001, T-002'],
+    [{ hold: { source: 'skill', reason: 'waits for design' } }, 'number 3 in the queue; held by skill: waits for design'],
+    [{ hold: { source: 'cli' } }, 'number 3 in the queue; held by cli'],
+    [{ dependsOn: ['T-001'], hold: { source: 'tui' } }, 'number 3 in the queue; waits for T-001; held by tui'],
+  ] as [Pick<TaskViewOptions, 'dependsOn' | 'hold'>, string][])('says why a task with %j has not started', (options, expected) => {
+    expect(texts(queuedRequest(options))[2]).toBe(expected);
+  });
+
+  it('opens a paused task with nothing built with its title, its pause note and the summary', () => {
+    expect(texts(pausedRequest())).toEqual([
+      'Task T-010',
+      'paused by user',
+      '',
+      LEAD,
+      HINT,
+      '',
+      'plan  -  paused  27m00s in stage',
+    ]);
+  });
+
+  it('puts each line of a pause note on its own row', () => {
+    const view = taskView('T-010', { status: 'paused', note: 'paused by tui\nA message waits for the next run.' });
+
+    expect(texts(pausedRequest({ view })).slice(1, 3)).toEqual(['paused by tui', 'A message waits for the next run.']);
+  });
+
+  it('reflows source line breaks in the summary and renders inline markdown without its marks', () => {
+    const lines = detailPaneLines(queuedRequest({}, { briefLead: 'Run `fac new`\nto add a **queued** task.' }));
+    const summary = lines.find((line) => lineText(line).startsWith('Run'));
+
+    expect(lineText(summary ?? { spans: [] })).toBe('Run fac new to add a queued task.');
+    expect(summary?.spans.find((piece) => piece.text === 'fac new')?.tone).toBe('code');
+  });
+
+  it.each([12, 9, 8])('cuts a long summary so the pane fits %i rows with everything else visible', (height) => {
+    const lines = texts(queuedRequest({}, { briefLead: LONG_LEAD, height }));
+    const hintAt = lines.indexOf(HINT);
+
+    expect(lines).toHaveLength(height);
+    expect(lines.slice(0, 3).join(' ')).toBe(`${LONG_TITLE} number 3 in the queue`);
+    expect(lines[hintAt - 1]).toMatch(/\.\.\.$/);
+    expect(lines.at(-1)).toBe('intake  -  ready  - in stage');
+  });
+
+  it('keeps the hint and the status line when no row is left for the summary', () => {
+    const lines = texts(queuedRequest({}, { briefLead: LONG_LEAD, height: 7 }));
+
+    expect(lines).toHaveLength(7);
+    expect(lines.slice(4)).toEqual([HINT, '', 'intake  -  ready  - in stage']);
+  });
+
+  it('gives the summary the rows the decisions and internals leave', () => {
+    const lines = texts(queuedRequest({}, { briefLead: LONG_LEAD, height: 24, decisions: ['Approved intake (TUI)'], internals: INTERNALS }));
+
+    expect(lines).toHaveLength(24);
+    expect(lines).toContain('+ Approved intake (TUI)');
+    expect(lines.at(-1)).toBe('files     [brief.md]  plan.md');
+  });
+
+  it('shows the title and the reason with no summary or hint when the brief has no paragraph', () => {
+    expect(texts(pausedRequest({ briefLead: '' }))).toEqual(['Task T-010', 'paused by user', '', 'plan  -  paused  27m00s in stage']);
+  });
+
+  it.each([
+    ['queued', queuedRequest({}, { changeSize: NO_CHANGES })],
+    ['paused', pausedRequest()],
+  ])('leaves the changes row out for a %s task', (_name, paneRequest) => {
+    expect(texts(paneRequest).some((line) => line.startsWith('changes'))).toBe(false);
+  });
+});
+
+describe('detailPaneLines of a paused task that may have work', () => {
+  it.each([
+    ['committed', { ...NO_CHANGES, committed: { files: 2, insertions: 5, deletions: 1 } }, 'changes   2 files +5 -1'],
+    ['uncommitted', { ...NO_CHANGES, uncommitted: { files: 1, insertions: 2, deletions: 0 } }, 'changes   nothing committed (* 1 file +2 -0 uncommitted)'],
+  ] as [string, ChangeSize, string][])('renders one with %s changes as a started task', (_name, changeSize, changes) => {
+    expect(texts(pausedRequest({ changeSize }))).toEqual([changes, '', 'plan  -  paused  27m00s in stage']);
+  });
+
+  it('renders one whose change size is unknown as a started task once its worktree was set up', () => {
+    expect(texts(pausedRequest({ changeSize: undefined }))[0]).toBe('changes   -');
+  });
+
+  it('renders one whose change size is unknown as a started task when a stage ran without a setup command', () => {
+    const { view } = pausedRequest();
+    const noSetup = { ...view, task: { ...view.task, setupDone: false } };
+
+    expect(texts(pausedRequest({ view: noSetup, changeSize: undefined }))[0]).toBe('changes   -');
+  });
+
+  it('renders one paused before its worktree was set up as not started, even with an unknown change size', () => {
+    const view = taskView('T-010', { status: 'paused', note: 'paused by cli' });
+    const neverSetUp = { ...view, task: { ...view.task, setupDone: false } };
+
+    expect(texts(pausedRequest({ view: neverSetUp, changeSize: undefined })).slice(0, 2)).toEqual(['Task T-010', 'paused by cli']);
+  });
+});
+
+describe('detailPaneLines of a started task', () => {
+  it.each(['running', 'awaiting_gate', 'blocked', 'failed', 'done'] as const)('ignores the brief of a %s task with no changes', (status) => {
+    const base = request({ view: viewAt(status, 'build'), attention: { kind: 'none' }, changeSize: NO_CHANGES });
+
+    expect(texts({ ...base, briefLead: LEAD })).toEqual(texts(base));
+    expect(texts(base)).toContain('changes   none');
+  });
+
+  it('ignores the brief of a ready task between stages', () => {
+    const base = request({ view: viewAt('ready', 'build'), attention: { kind: 'none' }, briefLead: LEAD });
+
+    expect(texts(base)[0]).toBe('changes   -');
+    expect(texts(base)).not.toContain(LEAD);
   });
 });

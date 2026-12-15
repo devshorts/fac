@@ -1,13 +1,13 @@
-import { Box } from 'ink';
 import { useState } from 'react';
 
+import { Card } from './card.js';
 import type { DispatchedAction } from './key-actions.js';
 import { resolveKeyAction } from './key-bindings.js';
 import { EMPTY_EDITOR, editLine, visibleInputText } from './line-editor.js';
+import { CHAT_INPUT_ROWS, innerWidth } from './screen-layout.js';
 import { StyledLineText } from './styled-line.js';
 import { span, type Span } from './styled-text.js';
 import { useTerminalInput } from './terminal-input.js';
-import { FOCUS_BORDER_COLOR } from './theme.js';
 
 export interface ChatInputProps {
   /** Takes keys only when true (focus 'input' and no other mode open). */
@@ -18,7 +18,7 @@ export interface ChatInputProps {
   readonly onSubmit: (text: string) => boolean;
   /** nav-up, nav-down, nav-back, toggle-tools resolved in scope 'input'. */
   readonly onKeyAction: (action: DispatchedAction) => void;
-  /** Text columns inside the border and padding. */
+  /** Outer columns of the input box (taskViewPaneBoxes().chatInput.width). */
   readonly width: number;
 }
 
@@ -36,6 +36,7 @@ function inputSpans(request: { text: string; placeholder: string; focused: boole
 
 /** The message input pinned under the Chat history: a cyan round box that never grows past three rows. */
 export function ChatInput({ focused, placeholder, onSubmit, onKeyAction, width }: ChatInputProps) {
+  const textWidth = innerWidth(width);
   const [editor, setEditor] = useState(EMPTY_EDITOR);
 
   useTerminalInput(
@@ -59,8 +60,8 @@ export function ChatInput({ focused, placeholder, onSubmit, onKeyAction, width }
   );
 
   return (
-    <Box borderStyle="round" borderColor={FOCUS_BORDER_COLOR} paddingX={1} height={3} overflow="hidden" flexShrink={0}>
-      <StyledLineText line={{ spans: inputSpans({ text: editor.text, placeholder, focused, width }) }} />
-    </Box>
+    <Card focused width={width} height={CHAT_INPUT_ROWS}>
+      <StyledLineText line={{ spans: inputSpans({ text: editor.text, placeholder, focused, width: textWidth }) }} />
+    </Card>
   );
 }

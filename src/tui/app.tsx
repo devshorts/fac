@@ -27,8 +27,10 @@ import { RunLogLinkScanner } from './run-log-link-scanner.js';
 import {
   dashboardLayout,
   helpLayout,
+  innerWidth,
   listWindowStart,
   taskViewLayout,
+  taskViewPaneBoxes,
   viewportFor,
   type DashboardLayout,
   type TaskViewLayout,
@@ -156,7 +158,7 @@ function buildViewFrame(request: {
     ...size,
     fileNames: detail.files,
     decisionCount: model.decisions.length,
-    artifactRows: artifactLines(model.artifacts, size.columns - 4).lines.length,
+    artifactRows: artifactLines(model.artifacts, innerWidth(size.columns)).lines.length,
   });
   const shown = resolveView(request.viewState, fileCount);
   const content = { chat: model.chat, files: data.files, logTitle: detail.logTitle, logLines: detail.logLines };
@@ -418,7 +420,7 @@ export function App({
         placeholder={inputFocused ? (persona === undefined ? 'type a message' : `type a message to ${persona}`) : 'down to type a message'}
         onSubmit={sendFromChat}
         onKeyAction={runAction}
-        width={frame.layout.chatInputWidth}
+        width={taskViewPaneBoxes(frame.layout).chatInput.width}
       />
     );
 

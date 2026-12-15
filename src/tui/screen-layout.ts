@@ -17,9 +17,19 @@ export const TAB_STRIP_ROW = 3;
 export const DETAIL_ROWS = 11;
 
 /** Border (2) plus paddingX 1 on both sides. */
-const BOX_CHROME_COLUMNS = 4;
+export const BOX_CHROME_COLUMNS = 4;
 /** Top border, heading row, bottom border. */
-const CARD_CHROME_ROWS = 3;
+export const CARD_CHROME_ROWS = 3;
+/** Top and bottom border of a box with no heading. */
+export const BOX_CHROME_ROWS = 2;
+/** Rows from a card's top edge to its body: border and heading. */
+export const CARD_BODY_TOP = 2;
+/** Rows from a headingless box's top edge to its body: the border. */
+export const PANEL_BODY_TOP = 1;
+/** Columns from a box's left edge to its text: border and paddingX 1. */
+export const BOX_BODY_LEFT = 2;
+/** The Chat input box: borders and one text row. */
+export const CHAT_INPUT_ROWS = 3;
 const MIN_PANEL_ROWS = 5;
 
 /** 0-based cells. */
@@ -78,14 +88,22 @@ export interface TaskViewLayout {
   readonly panelRows: number;
   /** columns - 4: Brief, Log, Chat. */
   readonly textWidth: number;
-  /** textWidth - 4: text columns inside the Chat input box. */
-  readonly chatInputWidth: number;
   /** panelRows - 3 (borders, position line). */
   readonly textViewport: number;
   /** panelRows - 5 (borders, 3-row input box). */
   readonly chatViewport: number;
   readonly overview: OverviewLayout;
   readonly files: FilesLayout;
+}
+
+/** Frame boxes of the panes outside the Overview tab. */
+export interface TaskViewPaneBoxes {
+  /** The Brief, Log and Chat panel. */
+  readonly panel: Box;
+  /** Inside the panel, under the Chat history. */
+  readonly chatInput: Box;
+  readonly filesList: Box;
+  readonly filesReader: Box;
 }
 
 export interface OverviewCardBoxes {
@@ -99,7 +117,8 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-function innerWidth(outer: number): number {
+/** Text columns inside a bordered, padded box of `outer` columns. */
+export function innerWidth(outer: number): number {
   return Math.max(outer - BOX_CHROME_COLUMNS, 0);
 }
 
@@ -130,10 +149,10 @@ export function dashboardLayout(size: TerminalSize): DashboardLayout {
     arrangement: split ? 'split' : 'stacked',
     list,
     detail,
-    listRows: Math.max(list.height - 3, 0),
+    listRows: Math.max(list.height - CARD_CHROME_ROWS, 0),
     listWidth: innerWidth(list.width),
     detailWidth: innerWidth(detail.width),
-    detailRows: Math.max(detail.height - 2, 0),
+    detailRows: Math.max(detail.height - BOX_CHROME_ROWS, 0),
   };
 }
 
@@ -181,9 +200,9 @@ function filesLayout(input: { columns: number; panelRows: number; fileNames: rea
   const listOuter = Math.min(Math.max(longest + 6, 16), Math.floor(input.columns / 3));
   return {
     listOuter,
-    listRows: Math.max(input.panelRows - 3, 0),
+    listRows: Math.max(input.panelRows - CARD_CHROME_ROWS, 0),
     readerWidth: Math.max(input.columns - listOuter - BOX_CHROME_COLUMNS, 1),
-    readerViewport: Math.max(input.panelRows - 4, 0),
+    readerViewport: Math.max(input.panelRows - CARD_CHROME_ROWS - 1, 0),
   };
 }
 
@@ -201,9 +220,8 @@ export function taskViewLayout(input: {
     columns,
     panelRows,
     textWidth: innerWidth(columns),
-    chatInputWidth: innerWidth(innerWidth(columns)),
-    textViewport: panelRows - 3,
-    chatViewport: panelRows - 5,
+    textViewport: panelRows - BOX_CHROME_ROWS - 1,
+    chatViewport: panelRows - BOX_CHROME_ROWS - CHAT_INPUT_ROWS,
     overview: overviewLayout({ columns, panelRows, decisionCount: input.decisionCount, artifactRows: input.artifactRows }),
     files: filesLayout({ columns, panelRows, fileNames: input.fileNames }),
   };
@@ -228,6 +246,23 @@ export function overviewCardBoxes(layout: TaskViewLayout): OverviewCardBoxes {
     height: overview.liveChatBody + CARD_CHROME_ROWS,
   };
   return { brief, artifacts, decisions, liveChat };
+}
+
+export function taskViewPaneBoxes(layout: TaskViewLayout): TaskViewPaneBoxes {
+  const { columns, panelRows, files } = layout;
+  const panel = { x: 0, y: PANEL_TOP, width: columns, height: panelRows };
+  const chatInput = {
+    x: BOX_BODY_LEFT,
+    y: PANEL_TOP + 1 + layout.chatViewport,
+    width: innerWidth(columns),
+    height: CHAT_INPUT_ROWS,
+  };
+  return {
+    panel,
+    chatInput,
+    filesList: { ...panel, width: files.listOuter },
+    filesReader: { ...panel, x: files.listOuter, width: columns - files.listOuter },
+  };
 }
 
 /** Visible lines of the tab's scrollable text: chat -> chatViewport, brief/log -> textViewport, files -> readerViewport, overview -> 0. */
@@ -256,7 +291,7 @@ export function helpLayout(size: TerminalSize): { readonly box: Box; readonly vi
   const height = Math.max(size.rows - STATUS_ROWS, 2);
   return {
     box: { x: 0, y: 0, width: size.columns, height },
-    viewport: height - 2,
+    viewport: height - BOX_CHROME_ROWS,
     width: innerWidth(size.columns),
   };
 }

@@ -1,10 +1,8 @@
-import { Box } from 'ink';
-
 import type { TaskView } from '../engine/engine-contracts.js';
+import { Card } from './card.js';
 import type { DashboardLayout } from './screen-layout.js';
-import { StyledLineText } from './styled-line.js';
 import { taskDetailLines } from './task-list-lines.js';
-import { BORDER_COLOR } from './theme.js';
+import { TextViewport } from './text-viewport.js';
 
 export interface TaskDetailProps {
   readonly view: TaskView | undefined;
@@ -21,19 +19,8 @@ export function TaskDetail({ view, waiting, resumeCommand, files, nextFile, layo
   const lines =
     view === undefined ? [] : taskDetailLines({ view, waiting, resumeCommand, files, nextFile, width: layout.detailWidth });
   return (
-    <Box
-      flexDirection="column"
-      borderStyle="round"
-      borderColor={BORDER_COLOR}
-      paddingX={1}
-      width={layout.detail.width}
-      height={layout.detail.height}
-      overflow="hidden"
-      flexShrink={0}
-    >
-      {lines.slice(0, Math.max(layout.detailRows, 0)).map((line, index) => (
-        <StyledLineText key={index} line={line} />
-      ))}
-    </Box>
+    <Card focused={false} width={layout.detail.width} height={layout.detail.height}>
+      <TextViewport lines={lines} scroll={0} height={layout.detailRows} emptyText="" position={false} />
+    </Card>
   );
 }

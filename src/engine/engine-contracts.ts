@@ -7,6 +7,7 @@ import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { QueueMove } from '../queue/task-queue.js';
 import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
+import type { ChangeSet } from '../views/changed-files.js';
 import type { ResumeTarget } from './resume-target.js';
 import type { TaskView } from './task-view.js';
 
@@ -305,6 +306,13 @@ export interface FactoryAppApi {
    * gone. Rejects with GitError.
    */
   worktreeChanges(taskId: string): Promise<WorktreeChanges | undefined>;
+  /**
+   * The files the task changed with their diffs, committed and uncommitted. Reads the kept branch when the worktree
+   * is gone. Throws FactoryError for an unknown task; GitError propagates.
+   */
+  changeSet(taskId: string): ChangeSet;
+  /** The commit checked out in the task worktree. undefined when the worktree is gone. */
+  worktreeHead(taskId: string): string | undefined;
   /** Interactive resume for the latest run with a session id. Undefined when none. */
   resumeTarget(taskId: string): ResumeTarget | undefined;
   /** Human-readable line for a raw run log line of the given run. */

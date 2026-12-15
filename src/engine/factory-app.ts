@@ -50,6 +50,8 @@ import {
   type TaskState,
   type TaskStatus,
 } from '../tasks/task-state.js';
+import { ChangedFilesReader } from '../views/changed-files-reader.js';
+import type { ChangeSet } from '../views/changed-files.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
 import type {
@@ -369,9 +371,24 @@ export class FactoryApp implements FactoryAppApi {
 
   async worktreeChanges(taskId: string): Promise<WorktreeChanges | undefined> {
     const task = this.load(taskId);
-    const worktree = this.paths.absolute(task.worktree);
-    if (!fs.existsSync(worktree)) return undefined;
-    return this.deps.git.worktreeChanges(worktree, this.diffBases(task));
+    const worktree = this.worktreeOf(task);
+    return worktree === undefined ? undefined : this.deps.git.worktreeChanges(worktree, this.diffBases(task));
+  }
+
+  changeSet(taskId: string): ChangeSet {
+    const task = this.load(taskId);
+    return new ChangedFilesReader(this.deps.git).read({
+      worktree: this.worktreeOf(task),
+      repoRoot: this.paths.repoRoot,
+      branch: task.branch,
+      baseRef: task.baseRef,
+      baseBranch: task.kind === 'onboard' ? undefined : this.config.workflow.baseBranch,
+    });
+  }
+
+  worktreeHead(taskId: string): string | undefined {
+    const worktree = this.worktreeOf(this.load(taskId));
+    return worktree === undefined ? undefined : this.deps.git.revParse(worktree, 'HEAD');
   }
 
   resumeTarget(taskId: string): ResumeTarget | undefined {
@@ -538,6 +555,11 @@ export class FactoryApp implements FactoryAppApi {
   /** Onboarding proposes baseBranch, so an onboard task starts from whatever is checked out. */
   private baseRefName(kind: TaskKind): string {
     return kind === 'onboard' ? 'HEAD' : this.config.workflow.baseBranch;
+  }
+
+  private worktreeOf(task: Pick<TaskState, 'worktree'>): string | undefined {
+    const worktree = this.paths.absolute(task.worktree);
+    return fs.existsSync(worktree) ? worktree : undefined;
   }
 
   /**

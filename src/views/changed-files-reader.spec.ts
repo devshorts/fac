@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { CliGitService, GitError } from '../git/cli-git-service.js';
+import { CliGitService } from '../git/cli-git-service.js';
+import { GitError } from '../git/git-error.js';
 import { ChangeFixtureRepo } from '../testing/change-fixture-repo.js';
 import { changeSummaryLabel, type ChangeSet } from './changed-files.js';
 import { ChangedFilesReader, type ChangedFilesRequest } from './changed-files-reader.js';

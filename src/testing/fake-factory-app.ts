@@ -165,7 +165,7 @@ export class FakeFactoryApp implements FactoryAppApi {
     return [];
   });
   /** Returns `changes`, which tests set. */
-  readonly changeSize = vi.fn<(taskId: string) => WorktreeChanges | undefined>(() => this.changes);
+  readonly worktreeChanges = vi.fn<(taskId: string) => WorktreeChanges | undefined>(() => this.changes);
   changes: WorktreeChanges | undefined = undefined;
   /** Inbox events per task id. */
   readonly inbox = new Map<string, InboxEvent[]>();

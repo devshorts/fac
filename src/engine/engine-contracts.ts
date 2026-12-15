@@ -243,7 +243,7 @@ export interface FactoryAppApi {
    * The task worktree's changes: committed since the merge base with the base branch (task.baseRef for onboard
    * tasks), and uncommitted, untracked files included. undefined when the worktree is gone. Throws GitError.
    */
-  changeSize(taskId: string): WorktreeChanges | undefined;
+  worktreeChanges(taskId: string): WorktreeChanges | undefined;
   /** Interactive resume for the latest run with a session id. Undefined when none. */
   resumeTarget(taskId: string): ResumeTarget | undefined;
   /** Human-readable line for a raw run log line of the given run. */

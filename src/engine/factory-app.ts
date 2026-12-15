@@ -325,7 +325,7 @@ export class FactoryApp implements FactoryAppApi {
     }
   }
 
-  changeSize(taskId: string): WorktreeChanges | undefined {
+  worktreeChanges(taskId: string): WorktreeChanges | undefined {
     const task = this.load(taskId);
     const worktree = this.paths.absolute(task.worktree);
     if (!fs.existsSync(worktree)) return undefined;

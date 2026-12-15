@@ -9,7 +9,7 @@ const CHANGES: WorktreeChanges = { committed: [{ path: 'a.ts', insertions: 3, de
 const RUN = agentRun('r1', { stage: 'build', persona: 'builder', startedAt: '2026-01-01T10:00:00.000Z' });
 
 function countingApp() {
-  return { changeSize: vi.fn<(taskId: string) => WorktreeChanges | undefined>(() => CHANGES) };
+  return { worktreeChanges: vi.fn<(taskId: string) => WorktreeChanges | undefined>(() => CHANGES) };
 }
 
 describe('ChangeSizeMemo', () => {
@@ -21,7 +21,7 @@ describe('ChangeSizeMemo', () => {
     const first = memo.read(app, view, 0);
     const second = memo.read(app, { ...view }, 0);
 
-    expect(app.changeSize).toHaveBeenCalledTimes(1);
+    expect(app.worktreeChanges).toHaveBeenCalledTimes(1);
     expect(second).toBe(first);
     expect(first).toEqual({ committed: { files: 1, insertions: 3, deletions: 1 }, uncommitted: { files: 0, insertions: 0, deletions: 0 } });
   });
@@ -35,17 +35,17 @@ describe('ChangeSizeMemo', () => {
     memo.read(app, taskView('T-001', { status: 'running', runs: [{ ...RUN, endedAt: '2026-01-01T10:10:00.000Z' }] }), 1);
     memo.read(app, taskView('T-002', { status: 'running', runs: [] }), 1);
 
-    expect(app.changeSize.mock.calls.map(([taskId]) => taskId)).toEqual(['T-001', 'T-001', 'T-001', 'T-002']);
+    expect(app.worktreeChanges.mock.calls.map(([taskId]) => taskId)).toEqual(['T-001', 'T-001', 'T-001', 'T-002']);
   });
 
   it('reads a git failure or a missing worktree as unknown, without retrying until the key changes', () => {
-    const failing = { changeSize: vi.fn<(taskId: string) => WorktreeChanges | undefined>(() => { throw new GitError(['diff'], 'bad'); }) };
+    const failing = { worktreeChanges: vi.fn<(taskId: string) => WorktreeChanges | undefined>(() => { throw new GitError(['diff'], 'bad'); }) };
     const memo = new ChangeSizeMemo();
     const view = taskView('T-001', { status: 'done' });
 
     expect(memo.read(failing, view, 0)).toBeUndefined();
     expect(memo.read(failing, view, 0)).toBeUndefined();
-    expect(failing.changeSize).toHaveBeenCalledTimes(1);
-    expect(new ChangeSizeMemo().read({ changeSize: () => undefined }, view, 0)).toBeUndefined();
+    expect(failing.worktreeChanges).toHaveBeenCalledTimes(1);
+    expect(new ChangeSizeMemo().read({ worktreeChanges: () => undefined }, view, 0)).toBeUndefined();
   });
 });

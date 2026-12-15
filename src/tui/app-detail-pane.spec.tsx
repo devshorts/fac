@@ -113,9 +113,9 @@ describe('dashboard detail pane', () => {
     const h = await started([taskView('T-001', { status: 'running', stage: 'structure' })]);
 
     await h.press('i', 'i');
-    expect(h.app.changeSize).toHaveBeenCalledTimes(1);
+    expect(h.app.worktreeChanges).toHaveBeenCalledTimes(1);
     await h.press('u');
-    expect(h.app.changeSize).toHaveBeenCalledTimes(2);
+    expect(h.app.worktreeChanges).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -8,7 +8,7 @@ export class ChangeSizeMemo {
   private value: ChangeSize | undefined;
 
   /** A FactoryError (GitError included) reads as unknown. */
-  read(app: Pick<FactoryAppApi, 'changeSize'>, view: TaskView, refresh: number): ChangeSize | undefined {
+  read(app: Pick<FactoryAppApi, 'worktreeChanges'>, view: TaskView, refresh: number): ChangeSize | undefined {
     const key = `${changeSizeKey(view)}:${refresh}`;
     if (key === this.key) return this.value;
 
@@ -18,9 +18,9 @@ export class ChangeSizeMemo {
   }
 }
 
-function readChangeSize(app: Pick<FactoryAppApi, 'changeSize'>, taskId: string): ChangeSize | undefined {
+function readChangeSize(app: Pick<FactoryAppApi, 'worktreeChanges'>, taskId: string): ChangeSize | undefined {
   try {
-    const changes = app.changeSize(taskId);
+    const changes = app.worktreeChanges(taskId);
     return changes === undefined ? undefined : summarizeChanges(changes);
   } catch (error) {
     if (error instanceof FactoryError) return undefined;

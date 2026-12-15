@@ -37,8 +37,7 @@ function skipReasons(runs: RunRecord[]): (string | undefined)[] {
 
 describe('TaskDriver conflict fix', () => {
   it('returns to pr after a pr conflict', async () => {
-    scenario.advanceMain('other task');
-    scenario.script(scenario.build(), ...scenario.passing('structure', 'review'), scenario.conflictFix(), ...scenario.passing('ci'));
+    scenario.scriptPrConflict(scenario.conflictFix(), ...scenario.passing('ci'));
 
     const done = await scenario.drive();
 
@@ -80,9 +79,8 @@ describe('TaskDriver conflict fix', () => {
   });
 
   it('blocks on the sixth pr conflict without another review', { timeout: CONFLICT_LOOPS_TIMEOUT_MS }, async () => {
-    scenario.advanceMain('other task');
     const idleBuilds = Array.from({ length: 5 }, () => scenario.idleBuild());
-    scenario.script(scenario.build(), ...scenario.passing('structure', 'review'), ...idleBuilds);
+    scenario.scriptPrConflict(...idleBuilds);
 
     const blocked = await scenario.drive();
 
@@ -99,8 +97,7 @@ describe('TaskDriver conflict fix', () => {
   });
 
   it('gives the builder the conflict report', async () => {
-    scenario.advanceMain('other task');
-    scenario.script(scenario.build(), ...scenario.passing('structure', 'review'), scenario.conflictFix(), ...scenario.passing('ci'));
+    scenario.scriptPrConflict(scenario.conflictFix(), ...scenario.passing('ci'));
 
     await scenario.drive();
 
@@ -112,10 +109,9 @@ describe('TaskDriver conflict fix', () => {
   });
 
   it('recognizes a conflict whose report is longer than the output tail', async () => {
-    const sharedFiles = Array.from({ length: 25 }, (_, index) => `shared-${index}.txt`);
+    const sharedFiles = Array.from({ length: 45 }, (_, index) => `shared-${index}.txt`);
     useScenario({ sharedFiles });
-    for (let commit = 1; commit <= 20; commit += 1) scenario.advanceMain(`other task ${commit}`);
-    scenario.script(scenario.build(), ...scenario.passing('structure', 'review'), scenario.conflictFix(), ...scenario.passing('ci'));
+    scenario.scriptPrConflict(scenario.conflictFix(), ...scenario.passing('ci'));
 
     const done = await scenario.drive();
 
@@ -125,12 +121,11 @@ describe('TaskDriver conflict fix', () => {
     const feedback = scenario.harness.runner.runs[3]?.request.firstMessage ?? '';
     expect(feedback).toContain(CONFLICT_INSTRUCTION);
     expect(sharedFiles.filter((file) => !feedback.includes(file))).toEqual([]);
-  }, 30_000);
+  });
 
   it('resumes a blocked task from build with the conflict report', async () => {
     useScenario({ prConflictLoops: 1 });
-    scenario.advanceMain('other task');
-    scenario.script(scenario.build(), ...scenario.passing('structure', 'review'), scenario.idleBuild());
+    scenario.scriptPrConflict(scenario.idleBuild());
     await scenario.drive();
     const { harness, taskId } = scenario;
 
@@ -153,8 +148,7 @@ describe('TaskDriver conflict fix', () => {
   });
 
   it('skips the reviews after a plain resume of a failed conflict fix', async () => {
-    scenario.advanceMain('other task');
-    scenario.script(scenario.build(), ...scenario.passing('structure', 'review'), scenario.crashedBuild());
+    scenario.scriptPrConflict(scenario.crashedBuild());
     expect(await scenario.drive()).toMatchObject({ status: 'failed', stage: 'build' });
 
     scenario.harness.app.resume(scenario.taskId);
@@ -167,8 +161,7 @@ describe('TaskDriver conflict fix', () => {
   });
 
   it('runs the reviews after resume --from build', async () => {
-    scenario.advanceMain('other task');
-    scenario.script(scenario.build(), ...scenario.passing('structure', 'review'), scenario.crashedBuild());
+    scenario.scriptPrConflict(scenario.crashedBuild());
     expect(await scenario.drive()).toMatchObject({ status: 'failed', stage: 'build' });
 
     scenario.harness.app.resume(scenario.taskId, { from: 'build' });

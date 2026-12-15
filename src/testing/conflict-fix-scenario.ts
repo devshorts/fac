@@ -62,6 +62,12 @@ export class ConflictFixScenario {
     this.harness.runner.enqueue(...runs);
   }
 
+  /** Scripts a task that passes its reviews and then conflicts at pr with `other task`, followed by `afterConflict`. */
+  scriptPrConflict(...afterConflict: ScriptedRun[]): void {
+    this.advanceMain('other task');
+    this.script(this.build(), ...this.passing('structure', 'review'), ...afterConflict);
+  }
+
   /** A builder run that commits the task's change to the shared files. */
   build(): ScriptedRun {
     return { turns: [{ text: 'Built.', during: ({ cwd }) => this.commitTaskChange(cwd) }] };
@@ -113,17 +119,18 @@ export class ConflictFixScenario {
   }
 
   private commitTaskChange(cwd: string): void {
-    for (const file of this.sharedFiles) fs.writeFileSync(path.join(cwd, file), 'task change\n');
+    this.writeSharedFiles(cwd, 'task change\n');
     this.git(cwd, 'commit', '-q', '-am', 'task change');
+  }
+
+  private writeSharedFiles(cwd: string, content: string): void {
+    for (const file of this.sharedFiles) fs.writeFileSync(path.join(cwd, file), content);
   }
 
   private resolveConflict(cwd: string): void {
     this.git(cwd, 'fetch', '-q', 'origin', 'main');
     if (this.rebasesCleanly(cwd)) throw new Error('expected the task to conflict with origin/main');
-    for (const file of this.sharedFiles) {
-      const theirs = this.git(cwd, 'show', `origin/main:${file}`);
-      fs.writeFileSync(path.join(cwd, file), `${theirs}\ntask change\n`);
-    }
+    this.writeSharedFiles(cwd, 'both changes\n');
     this.git(cwd, 'add', '-A');
     this.git(cwd, '-c', 'core.editor=true', 'rebase', '--continue');
   }

@@ -81,6 +81,7 @@ export class PersonaRuns {
         exitCode: outcome.exitCode,
         ...outcome.tokens,
         ...(costUsd === undefined ? {} : { costUsd }),
+        ...(outcome.note === undefined ? {} : { note: outcome.note }),
       });
       return { runId: started.runId, outcome };
     } catch (error) {

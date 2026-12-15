@@ -25,6 +25,8 @@ export interface ScriptedRun {
   tokens?: RunTokens;
   /** Returned as RunOutcome.sessionCostUsd. */
   sessionCostUsd?: number;
+  /** Returned as RunOutcome.note. */
+  note?: string;
 }
 
 export interface RecordedRun {
@@ -96,6 +98,7 @@ export class FakeRunner implements AgentRunner {
       stopped,
       tokens: scripted.tokens,
       sessionCostUsd: scripted.sessionCostUsd,
+      ...(scripted.note === undefined ? {} : { note: scripted.note }),
     });
 
     for (let index = 0; ; index += 1) {

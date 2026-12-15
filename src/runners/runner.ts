@@ -56,6 +56,8 @@ export interface RunOutcome {
    * it includes earlier runs of a resumed session). undefined when not reported.
    */
   sessionCostUsd: number | undefined;
+  /** A fac-authored remark about how the run ended, e.g. that fac ended the process; absent when there is none. */
+  note?: string;
 }
 
 /** One piece of what an agent said during a run: reply text, or a one-line summary of a tool call. */

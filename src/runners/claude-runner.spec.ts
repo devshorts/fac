@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
-import { ClaudeRunner } from './claude-runner.js';
+import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
+import { ClaudeRunner, exitGraceNote } from './claude-runner.js';
 import { readFixture, RunRequestFactory } from './testing/run-request-factory.js';
 import { ScriptedProcessLauncher, type ScriptedProcess } from './testing/scripted-process.js';
 
@@ -23,6 +24,8 @@ function assistantLine(text: string): string {
 function resultLine(text: string, sessionId: string = SESSION): string {
   return JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: sessionId });
 }
+
+const KEEP_ALIVE = JSON.stringify({ type: 'keep_alive' });
 
 function sentTexts(child: ScriptedProcess): unknown[] {
   return child.stdinLines.map((line) => (JSON.parse(line) as { message: { content: unknown } }).message.content);
@@ -225,6 +228,31 @@ describe('ClaudeRunner', () => {
     expect(outcome).toEqual({ sessionId: SESSION, exitCode: 0, turnTexts: ['done'], stopped: false });
   });
 
+  it('counts a duplicate result event once', async () => {
+    const lastResult = readFixture('claude-two-results.ndjson').findLast((line) => line.includes('"type":"result"'))!;
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [() => [lastResult, lastResult].forEach((line) => child.emit(line))]);
+      exitOnStdinEnd(child);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
+
+    expect(outcome.turnTexts).toHaveLength(1);
+    expect(outcome.tokens).toEqual({ inputTokens: 22, outputTokens: 7602, cacheReadTokens: 805091, cacheCreationTokens: 18474 });
+    expect(outcome.sessionCostUsd).toBe(1.0759672);
+  });
+
+  it('counts a byte-identical result without a uuid once', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [() => [resultLine('done'), resultLine('done')].forEach((line) => child.emit(line))]);
+      exitOnStdinEnd(child);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
+
+    expect(outcome.turnTexts).toEqual(['done']);
+  });
+
   it('builds the interactive resume argv and formats log lines', () => {
     const runner = new ClaudeRunner({ launcher: new ScriptedProcessLauncher(() => undefined), env });
 
@@ -237,5 +265,106 @@ describe('ClaudeRunner', () => {
     ]);
     expect(runner.formatLogLine(resultLine('all good'))).toBe('result: all good');
     expect(runner.formatLogLine(initLine())).toBeUndefined();
+  });
+});
+
+describe('ClaudeRunner exit grace', () => {
+  let factory: RunRequestFactory;
+  let scheduler: ManualTimerScheduler;
+
+  beforeEach(() => {
+    factory = new RunRequestFactory();
+    scheduler = new ManualTimerScheduler();
+  });
+
+  afterEach(() => {
+    factory.cleanup();
+  });
+
+  async function graceArmed(count: number): Promise<void> {
+    await vi.waitFor(() => expect(scheduler.scheduledCount).toBe(count));
+  }
+
+  async function logged(count: number): Promise<void> {
+    await vi.waitFor(() => expect(factory.logLines()).toHaveLength(count));
+  }
+
+  it('ends a child that only sends keep_alive after its last result', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [() => child.emit(resultLine('done'))]);
+      child.onStdinEnd(() => [KEEP_ALIVE, KEEP_ALIVE, KEEP_ALIVE].forEach((line) => child.emit(line)));
+    });
+    const runner = new ClaudeRunner({ launcher, env, scheduler });
+
+    const running = runner.run(factory.create());
+    await graceArmed(1);
+    await logged(5);
+    scheduler.advance(59_999);
+    const killedEarly = launcher.spawned[0]!.killed;
+    scheduler.advance(1);
+    const outcome = await running;
+
+    expect(killedEarly).toBe(false);
+    expect(launcher.spawned[0]!.killed).toBe(true);
+    expect(outcome).toEqual({ sessionId: SESSION, exitCode: 0, turnTexts: ['done'], stopped: false, note: exitGraceNote(60_000) });
+    expect(scheduler.scheduledCount).toBe(1);
+    const lastLine = factory.logLines().at(-1)!;
+    expect(JSON.parse(lastLine)).toMatchObject({ type: 'fac_note' });
+    expect(runner.formatLogLine(lastLine)).toBe('claude did not exit after its last result; fac ended it after 60s');
+  });
+
+  it('does not end a child that keeps working after stdin closes', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [() => child.emit(resultLine('done'))]);
+    });
+
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    await graceArmed(1);
+    const child = launcher.spawned[0]!;
+    scheduler.advance(50_000);
+    child.emit(assistantLine('background agent finished'));
+    await graceArmed(2);
+    scheduler.advance(50_000);
+    child.emit(KEEP_ALIVE);
+    await logged(4);
+    scheduler.advance(9_999);
+    const killedBeforeExit = child.killed;
+    child.exit(3);
+    const outcome = await running;
+
+    expect(killedBeforeExit).toBe(false);
+    expect(outcome.exitCode).toBe(3);
+    expect(outcome).not.toHaveProperty('note');
+    expect(child.killed).toBe(false);
+  });
+
+  it('leaves a child that exits within the grace period alone', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [() => child.emit(resultLine('done'))]);
+    });
+
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    await graceArmed(1);
+    scheduler.advance(30_000);
+    launcher.spawned[0]!.exit(0);
+    const outcome = await running;
+
+    expect(launcher.spawned[0]!.killed).toBe(false);
+    expect(scheduler.pendingCount).toBe(0);
+    expect(outcome).toEqual({ sessionId: SESSION, exitCode: 0, turnTexts: ['done'], stopped: false });
+  });
+
+  it('honours a custom exit grace', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      onNthMessage(child, [() => child.emit(resultLine('done'))]);
+    });
+
+    const running = new ClaudeRunner({ launcher, env, scheduler, exitGraceMs: 5_000 }).run(factory.create());
+    await graceArmed(1);
+    scheduler.advance(5_000);
+    const outcome = await running;
+
+    expect(launcher.spawned[0]!.killed).toBe(true);
+    expect(outcome.note).toBe('claude did not exit after its last result; fac ended it after 5s');
   });
 });

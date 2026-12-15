@@ -1,9 +1,17 @@
 import type { RunnerKind } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
+import { systemTimerScheduler, type ScheduledTimer, type TimerScheduler } from '../env/timer-scheduler.js';
 import type { GroupProcess, ProcessLauncher } from '../process/process-launcher.js';
 import { ClaudeChatParser } from './chat-parsers.js';
 import type { AgentRunner, ChatLogParser, RunOutcome, RunRequest } from './runner.js';
-import { buildClaudeArgs, claudeUserLine, parseClaudeLine, type ClaudeSession } from './claude-protocol.js';
+import {
+  buildClaudeArgs,
+  claudeNoteLine,
+  claudeUserLine,
+  parseClaudeLine,
+  type ClaudeLine,
+  type ClaudeSession,
+} from './claude-protocol.js';
 import { readLines } from './line-reader.js';
 import { formatClaudeLogLine } from './log-format.js';
 import { RunLog } from './run-log.js';
@@ -11,31 +19,61 @@ import { UsageMeter } from './usage-meter.js';
 
 import { DEFAULT_POLL_MS } from './run-timing.js';
 
+export const DEFAULT_EXIT_GRACE_MS = 60_000;
+
 export interface ClaudeRunnerOptions {
   launcher: ProcessLauncher;
   env: RuntimeEnv;
   claudePath?: string;
+  /** ms after the last non-keep_alive line, once stdin is closed and a result arrived. Default DEFAULT_EXIT_GRACE_MS. */
+  exitGraceMs?: number;
+  scheduler?: TimerScheduler;
 }
+
+export function exitGraceNote(graceMs: number): string {
+  return `claude did not exit after its last result; fac ended it after ${Math.round(graceMs / 1000)}s`;
+}
+
+interface ClaudeRunInput {
+  request: RunRequest;
+  child: GroupProcess;
+  sessionId: string;
+  exitGraceMs: number;
+  scheduler: TimerScheduler;
+}
+
+type ClaudeResultLine = Extract<ClaudeLine, { kind: 'result' }>;
 
 /**
  * One claude process per run, fed over stream-json stdin. Messages written mid-turn fold into the current turn,
- * so stdin stays open until a result arrives with nothing new to send.
+ * so stdin stays open until a result arrives with nothing new to send. Claude can stay alive after its last result
+ * (writing only keep_alive lines), so once stdin is closed an exit grace timer ends a child that goes quiet.
  */
 class ClaudeRun {
+  private readonly request: RunRequest;
+  private readonly child: GroupProcess;
+  private sessionId: string;
+  private readonly exitGraceMs: number;
+  private readonly scheduler: TimerScheduler;
   private readonly turnTexts: string[] = [];
   private readonly log: RunLog;
   private readonly usage = new UsageMeter();
+  private readonly seenResults = new Set<string>();
   private stdinOpen = true;
   private pauseRequested = false;
   private stopped = false;
+  private exited = false;
+  private endedByGrace = false;
+  private graceTimer: ScheduledTimer | undefined;
   private groupKilled: Promise<void> | undefined;
 
-  constructor(
-    private readonly request: RunRequest,
-    private readonly child: GroupProcess,
-    private sessionId: string,
-  ) {
-    this.log = new RunLog(request.logPath);
+  constructor(input: ClaudeRunInput) {
+    this.request = input.request;
+    this.child = input.child;
+    this.sessionId = input.sessionId;
+    this.exitGraceMs = input.exitGraceMs;
+    this.scheduler = input.scheduler;
+    this.log = new RunLog(input.request.logPath);
   }
 
   async execute(): Promise<RunOutcome> {
@@ -46,19 +84,26 @@ class ClaudeRun {
     this.child.stderr.resume();
     this.send([this.request.firstMessage]);
     const timer = setInterval(() => this.poll(), this.request.pollMs ?? DEFAULT_POLL_MS);
+    const exited = this.child.exited.then((exitCode) => {
+      this.exited = true;
+      this.graceTimer?.cancel();
+      return exitCode;
+    });
     try {
-      const [exitCode] = await Promise.all([this.child.exited, readLines(this.child.stdout, (line) => this.handleLine(line))]);
+      const [exitCode] = await Promise.all([exited, readLines(this.child.stdout, (line) => this.handleLine(line))]);
       await this.groupKilled;
       return {
         sessionId: this.sessionId,
-        exitCode,
+        exitCode: this.endedByGrace ? 0 : exitCode,
         turnTexts: this.turnTexts,
         stopped: this.stopped,
         tokens: this.usage.tokens(),
         sessionCostUsd: this.usage.sessionCostUsd(),
+        ...(this.endedByGrace ? { note: exitGraceNote(this.exitGraceMs) } : {}),
       };
     } finally {
       clearInterval(timer);
+      this.graceTimer?.cancel();
     }
   }
 
@@ -82,16 +127,37 @@ class ClaudeRun {
   private handleLine(raw: string): void {
     this.log.append(raw);
     const line = parseClaudeLine(raw);
+    if (line.kind === 'keep_alive') return;
     if (line.sessionId !== undefined && line.sessionId !== this.sessionId) {
       this.sessionId = line.sessionId;
       this.request.onSessionId(line.sessionId);
     }
-    if (line.kind === 'result') {
-      this.turnTexts.push(line.text);
-      this.usage.addTokens(line.tokens);
-      this.usage.reportSessionCost(line.sessionCostUsd);
-      this.afterResult();
-    }
+    if (line.kind === 'result') this.countResult(line);
+    this.armExitGrace();
+  }
+
+  /** Background agents can make claude repeat a result event; a repeat counts once. */
+  private countResult(line: ClaudeResultLine): void {
+    if (this.seenResults.has(line.dedupKey)) return;
+    this.seenResults.add(line.dedupKey);
+    this.turnTexts.push(line.text);
+    this.usage.addTokens(line.tokens);
+    this.usage.reportSessionCost(line.sessionCostUsd);
+    this.afterResult();
+  }
+
+  private armExitGrace(): void {
+    this.graceTimer?.cancel();
+    this.graceTimer = undefined;
+    if (this.stdinOpen || this.seenResults.size === 0 || this.groupKilled !== undefined || this.exited) return;
+    this.graceTimer = this.scheduler.schedule(this.exitGraceMs, () => this.endAfterGrace());
+  }
+
+  private endAfterGrace(): void {
+    if (this.exited || this.groupKilled !== undefined) return;
+    this.endedByGrace = true;
+    this.log.append(claudeNoteLine(exitGraceNote(this.exitGraceMs)));
+    this.groupKilled = this.child.kill();
   }
 
   private afterResult(): void {
@@ -120,18 +186,22 @@ export class ClaudeRunner implements AgentRunner {
   private readonly launcher: ProcessLauncher;
   private readonly env: RuntimeEnv;
   private readonly claudePath: string;
+  private readonly exitGraceMs: number;
+  private readonly scheduler: TimerScheduler;
 
   constructor(options: ClaudeRunnerOptions) {
     this.launcher = options.launcher;
     this.env = options.env;
     this.claudePath = options.claudePath ?? 'claude';
+    this.exitGraceMs = options.exitGraceMs ?? DEFAULT_EXIT_GRACE_MS;
+    this.scheduler = options.scheduler ?? systemTimerScheduler;
   }
 
   async run(request: RunRequest): Promise<RunOutcome> {
     const session = this.sessionFor(request);
     request.onSessionId(session.id);
     const child = this.launcher.spawn(this.claudePath, buildClaudeArgs(request, session), { cwd: request.cwd });
-    return new ClaudeRun(request, child, session.id).execute();
+    return new ClaudeRun({ request, child, sessionId: session.id, exitGraceMs: this.exitGraceMs, scheduler: this.scheduler }).execute();
   }
 
   interactiveArgv(sessionId: string, sessionName: string): string[] {

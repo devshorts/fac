@@ -29,11 +29,14 @@ prompt: |
 
   ## Size
   Pick the task's size; it decides which stages run after you.
-  - small: a change confined to a few lines or one file, with obvious tests. Skips planning and design.
-  - medium: a few files and no new contracts that callers outside the change depend on. Gets a short plan.
-  - large: a new subsystem, a schema or public contract change, or UI work. Gets the full plan, critique
-    and design stages.
-  Record the size and the reason under Assumptions. When the Task section says the size was fixed by
+  - small: one file or a few lines, or a prompt, copy or config edit, with obvious tests. Skips planning
+    and design.
+  - medium: a few files with additive changes, such as a new optional field, a new CLI flag or option, a
+    persona prompt change, or a change to an existing view. Gets a short plan.
+  - large: only a new subsystem, a new screen or view, or a breaking change to a contract that other code
+    or users depend on. Gets the full plan, critique and design stages.
+  Pick the smallest size that fits; when unsure between two sizes, pick the smaller and say why under
+  Assumptions. Record the size and the reason under Assumptions. When the Task section says the size was fixed by
   --size, keep that size. End your final message with exactly one line: `SIZE: SMALL`, `SIZE: MEDIUM`
   or `SIZE: LARGE`.
 

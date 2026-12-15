@@ -1,29 +1,15 @@
-import fs from 'node:fs';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { NewTaskInput } from '../engine/engine-contracts.js';
 import { taskView } from '../testing/fake-factory-app.js';
+import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
-import type { TerminalHandoff } from './editor-launch.js';
 import { EMPTY_TITLE_ERROR } from './new-task-form.js';
 
 const harnesses: TuiHarness[] = [];
 
-class RecordingHandoff implements TerminalHandoff {
-  readonly runs: (readonly string[])[] = [];
-
-  constructor(private readonly saved: string) {}
-
-  run(argv: readonly string[]): Promise<number> {
-    this.runs.push(argv);
-    fs.writeFileSync(argv[4] ?? '', this.saved);
-    return Promise.resolve(0);
-  }
-}
-
-async function started(handoff = new RecordingHandoff('')): Promise<TuiHarness> {
+async function started(handoff = new SavingEditorHandoff('')): Promise<TuiHarness> {
   const h = TuiHarness.create(
     [taskView('T-001', { status: 'running' }), taskView('T-002', { status: 'ready', queueRank: 'a0' })],
     { handoff },
@@ -36,15 +22,6 @@ async function started(handoff = new RecordingHandoff('')): Promise<TuiHarness> 
 afterEach(() => {
   harnesses.splice(0).forEach((h) => h.dispose());
 });
-
-function statusRow(h: TuiHarness): string {
-  const rows = h.frame().split('\n');
-  return rows[rows.length - 2] ?? '';
-}
-
-function footerRow(h: TuiHarness): string {
-  return h.frame().split('\n').at(-1) ?? '';
-}
 
 /** Opens the form and types the title. */
 async function enterTitle(h: TuiHarness, title: string): Promise<void> {
@@ -68,14 +45,14 @@ function calls(h: TuiHarness): NewTaskInput[] {
 
 describe('TUI new-task form', () => {
   it('n opens the title prompt without the editor', async () => {
-    const handoff = new RecordingHandoff('');
+    const handoff = new SavingEditorHandoff('');
     const h = await started(handoff);
 
     await h.press('n');
 
     await h.waitFor((frame) => frame.includes('New task title:'));
-    expect(statusRow(h)).toContain('(enter for next, esc to cancel)');
-    expect(footerRow(h)).toContain('enter next  esc cancel');
+    expect(h.statusRow()).toContain('(enter for next, esc to cancel)');
+    expect(h.footerRow()).toContain('enter next  esc cancel');
     expect(handoff.runs).toEqual([]);
   });
 
@@ -83,7 +60,7 @@ describe('TUI new-task form', () => {
     const h = await started();
 
     await enterTitle(h, 'Add CSV export');
-    expect(footerRow(h)).toContain('left/right choose  enter pick  esc cancel');
+    expect(h.footerRow()).toContain('left/right choose  enter pick  esc cancel');
     await h.press(KEYS.enter);
     await h.type('Reports need CSV.');
     await h.press(KEYS.enter);
@@ -94,7 +71,7 @@ describe('TUI new-task form', () => {
   });
 
   it('uses $EDITOR for the brief', async () => {
-    const h = await started(new RecordingHandoff('Long brief\n<!-- fac: x -->\n'));
+    const h = await started(new SavingEditorHandoff('Long brief\n<!-- fac: x -->\n'));
 
     await enterTitle(h, 'Add CSV export');
     await h.press(KEYS.right, KEYS.enter);
@@ -126,7 +103,7 @@ describe('TUI new-task form', () => {
     await finishDefaults(h);
 
     await h.waitFor((frame) => /T-003 {2}Add CSV export/.test(frame));
-    expect(statusRow(h)).toContain('Created T-003');
+    expect(h.statusRow()).toContain('Created T-003');
     expect(h.styledFrame().styleOf('Created T-003')?.fg).not.toBe(PALETTE.red);
   });
 

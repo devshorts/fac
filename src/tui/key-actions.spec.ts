@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskStatus } from '../tasks/task-state.js';
 import { DriverHarness } from '../testing/driver-harness.js';
+import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import {
   keyActionHandlers,
   sendLine,
@@ -439,12 +440,7 @@ describe('new-task form', () => {
   it('form-pick on the $EDITOR brief keeps the saved text without fac comments', async () => {
     const h = harness();
     const step: NewTaskStep = { kind: 'brief-choice', title: 'Add CSV', cursor: 1 };
-    const handoff = {
-      run: (argv: readonly string[]) => {
-        fs.writeFileSync(argv[4] ?? '', 'Long brief\n<!-- fac: x -->\n');
-        return Promise.resolve(0);
-      },
-    };
+    const handoff = new SavingEditorHandoff('Long brief\n<!-- fac: x -->\n');
 
     const { controls } = await press(h, { action: 'form-pick', deps: { newTaskStep: step, launcher: { editor: 'vi', handoff } } });
 

@@ -240,6 +240,15 @@ export class TuiHarness {
     return this.rendered().lastFrame() ?? '';
   }
 
+  /** The status line: the row above the footer. */
+  statusRow(): string {
+    return this.frame().split('\n').at(-2) ?? '';
+  }
+
+  footerRow(): string {
+    return this.frame().split('\n').at(-1) ?? '';
+  }
+
   styledFrame(): AnsiFrame {
     return AnsiFrame.parse(this.rendered().lastFrame() ?? '');
   }

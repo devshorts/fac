@@ -26,10 +26,6 @@ function rows(h: TuiHarness): string[] {
   return h.frame().split('\n');
 }
 
-function footer(h: TuiHarness): string {
-  return rows(h).at(-1) ?? '';
-}
-
 const RUNNING_RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });
 const ASCII_FRAME = /^[\x20-\x7E\n╭╮╰╯─│]*$/;
 
@@ -81,10 +77,10 @@ describe('focus levels', () => {
     expect(h.activeTab()).toBe('Files (2)');
     await h.press(KEYS.down, 'j', KEYS.right);
     expect(h.frame()).toContain('PLAN CONTENT');
-    expect(footer(h)).toContain('esc back to files');
+    expect(h.footerRow()).toContain('esc back to files');
 
     await h.press(KEYS.esc);
-    expect(footer(h)).toContain('pick file');
+    expect(h.footerRow()).toContain('pick file');
     await h.press(KEYS.esc);
     expect(h.tabCue()).toBe('tabs');
     await h.press(KEYS.esc);
@@ -113,7 +109,7 @@ describe('Chat input', () => {
     await h.start();
 
     await h.press(KEYS.enter, 'l', KEYS.down);
-    expect(footer(h)).toContain('esc leave input');
+    expect(h.footerRow()).toContain('esc leave input');
     await h.type('keep it small');
     await h.press(KEYS.enter);
 
@@ -121,7 +117,7 @@ describe('Chat input', () => {
     expect(h.app.inboxEvents('T-001')).toContainEqual(expect.objectContaining({ type: 'message', text: 'keep it small' }));
     await h.waitFor((frame) => /you\s+12:00 {2}keep it small/.test(frame));
     expect(h.frame()).toContain('type a message to planner');
-    expect(footer(h)).toContain('esc leave input');
+    expect(h.footerRow()).toContain('esc leave input');
   });
 
   it('t focuses the Chat input from any tab', async () => {
@@ -132,7 +128,7 @@ describe('Chat input', () => {
     await h.press(KEYS.enter, 'l', 'l', KEYS.down, 't');
 
     expect(h.activeTab()).toBe('Chat');
-    expect(footer(h)).toContain('esc leave input');
+    expect(h.footerRow()).toContain('esc leave input');
   });
 
   it('letters typed in the input stay text and trigger no keys', async () => {
@@ -159,7 +155,7 @@ describe('Chat input', () => {
     expect(h.tabCue()).toBe('tabs');
     expect(h.frame()).toContain('> half a thought');
     await h.press(KEYS.down);
-    expect(footer(h)).toContain('esc leave input');
+    expect(h.footerRow()).toContain('esc leave input');
     expect(h.frame()).toContain('> half a thought');
   });
 
@@ -311,14 +307,14 @@ describe('footer', () => {
 
     await h.press(KEYS.enter);
     const last = rows(h).length - 1;
-    const text = footer(h);
+    const text = h.footerRow();
     expect(text).toBe('left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help');
     const styled = h.styledFrame();
     expect(styled.styleAt(last, 0).fg).toBe(PALETTE.cyan);
     expect(styled.styleAt(last, text.indexOf(' tab') + 1).fg).toBe(PALETTE.dim);
 
     await h.press('l', 'l', KEYS.down);
-    expect(footer(h)).toBe('up/down scroll  esc back to tabs');
+    expect(h.footerRow()).toBe('up/down scroll  esc back to tabs');
   });
 });
 

@@ -1,5 +1,5 @@
 import { graphHeading, loopLabel, runnerLabel } from './graph-labels.js';
-import { ARROW_DEFS, attrs, escapeXml, SVG_COLOR, textElement } from './svg-markup.js';
+import { ARROW_DEFS, attrs, boxWidthFor, escapeXml, SVG_COLOR, textElement } from './svg-markup.js';
 import { laneSizes, loopEdges, type GraphLane, type GraphNode, type LaneStage, type LoopEdge, type WorkflowGraph } from './workflow-graph.js';
 
 /** Pixels. */
@@ -7,10 +7,6 @@ const LAYOUT = {
   margin: 20,
   labelWidth: 80,
   boxHeight: 52,
-  minBoxWidth: 120,
-  /** Rough advance of one character, used to size boxes to the longest label. */
-  charWidth: 7,
-  boxPadding: 16,
   columnGap: 36,
   /** Space between rows; also holds the run-count label under each box. */
   rowGap: 28,
@@ -48,8 +44,7 @@ interface Frame {
 }
 
 function boxWidth(graph: WorkflowGraph): number {
-  const longest = Math.max(...graph.nodes.flatMap((node) => [node.id.length, runnerLabel(node.runner).length]));
-  return Math.max(LAYOUT.minBoxWidth, longest * LAYOUT.charWidth + LAYOUT.boxPadding);
+  return boxWidthFor(graph.nodes.flatMap((node) => [node.id, runnerLabel(node.runner)]));
 }
 
 function columnX(frame: Frame, stage: string): number {

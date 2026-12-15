@@ -1,6 +1,20 @@
 /** Neutral greys on white so diagrams read in light-mode viewers; meaning never rides on colour. */
 export const SVG_COLOR = { stroke: '#333333', text: '#222222', fill: '#ffffff' } as const;
 
+/** Pixels. */
+const BOX_SIZING = {
+  minBoxWidth: 120,
+  /** Rough advance of one character, used to size boxes to the longest label. */
+  charWidth: 7,
+  boxPadding: 16,
+} as const;
+
+/** Pixels: wide enough for the longest label, never narrower than the minimum box. */
+export function boxWidthFor(labels: readonly string[]): number {
+  const longest = Math.max(0, ...labels.map((label) => label.length));
+  return Math.max(BOX_SIZING.minBoxWidth, longest * BOX_SIZING.charWidth + BOX_SIZING.boxPadding);
+}
+
 export function escapeXml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot', "'": 'apos' }[char] ?? ''};`);
 }

@@ -9,14 +9,17 @@ import { blockingFindings, buildFileFlow, type FileFlow } from '../graph/file-fl
 import { renderGraphSvg } from '../graph/graph-svg.js';
 import { formatGraphText } from '../graph/graph-text.js';
 import { buildWorkflowGraph, type WorkflowGraph } from '../graph/workflow-graph.js';
+import { FactoryPaths } from '../paths/factory-paths.js';
 import type { TaskState } from '../tasks/task-state.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec, Invocation } from './command-spec.js';
 
 type Output = { kind: 'text' } | { kind: 'json' } | { kind: 'svg'; file: string | undefined };
 
-const WORKFLOW_SVG_LABEL = '.factory/workflow.svg';
-const FILES_SVG_LABEL = '.factory/workflow-files.svg';
+/** Paths relative to the repo root, for messages; parseOutput runs before the app knows the root. */
+const REPO_RELATIVE = new FactoryPaths('');
+const WORKFLOW_SVG_LABEL = REPO_RELATIVE.workflowSvgFile;
+const FILES_SVG_LABEL = REPO_RELATIVE.workflowFilesSvgFile;
 
 function parseSize(text: string | undefined): TaskSize | undefined {
   if (text === undefined) return undefined;
@@ -99,7 +102,7 @@ export function graphCommand(context: CliContext): CommandSpec {
       { flags: '--size <size>', description: "Show only this size's path: small, medium or large" },
       {
         flags: '--svg [file]',
-        description: 'Write an SVG diagram to file (default .factory/workflow.svg, or .factory/workflow-files.svg with --files) and print its path',
+        description: `Write an SVG diagram to file (default ${WORKFLOW_SVG_LABEL}, or ${FILES_SVG_LABEL} with --files) and print its path`,
       },
       { flags: '--task <id>', description: "Overlay one task's path: run counts, current stage, skipped stages" },
       { flags: '--json', description: 'Print the graph model (nodes, edges, lanes) as JSON; with --files, the stages, files and findings' },
@@ -112,13 +115,13 @@ export function graphCommand(context: CliContext): CommandSpec {
     examples: [
       { run: 'fac graph', explain: 'Compare the small, medium and large paths' },
       { run: 'fac graph --size small', explain: 'Only the stages a small task walks' },
-      { run: 'fac graph --svg', explain: 'Write .factory/workflow.svg' },
+      { run: 'fac graph --svg', explain: `Write ${WORKFLOW_SVG_LABEL}` },
       { run: 'fac graph --svg docs/workflow.svg', explain: 'Write the diagram to a file you choose' },
       { run: 'fac graph --task T-001', explain: 'See which stages T-001 ran and where it is now' },
       { run: "fac graph --json | jq '.lanes[].size'", explain: 'Read the graph from a script' },
       { run: 'fac graph --files', explain: 'See which stage reads and writes each task file' },
       { run: 'fac graph --files --check', explain: 'Fail when a file is read before any stage writes it, or written and never read' },
-      { run: 'fac graph --files --svg', explain: 'Write .factory/workflow-files.svg' },
+      { run: 'fac graph --files --svg', explain: `Write ${FILES_SVG_LABEL}` },
     ],
     action: async (invocation) => {
       const files = invocation.flag('files');

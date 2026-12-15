@@ -1,17 +1,34 @@
 import { execFileSync } from 'node:child_process';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { BASE_COMMITS_PREFIX, parseRebaseConflict, REBASE_CONFLICT_PREFIX } from '../engine/rebase-conflict.js';
+import { BuiltCli } from '../testing/built-cli.js';
 import { StageScriptRepo } from '../testing/stage-script-repo.js';
 
 const BRANCH = 'factory/T-001-a';
 const CONFLICT_HEADER = `${REBASE_CONFLICT_PREFIX} ${BRANCH} does not rebase cleanly onto origin/main`;
 
+const CLOSING = 'Task T-001: the full plan lives in the task folder, .factory/tasks/T-001/.';
+const ARTIFACT_URL = 'https://claude.ai/artifact/design-board';
+
+let cli: BuiltCli;
 let stage: StageScriptRepo;
 
+beforeAll(() => {
+  cli = BuiltCli.build();
+}, 60_000);
+
+afterAll(() => {
+  cli.remove();
+});
+
 beforeEach(() => {
-  stage = StageScriptRepo.create({ branch: BRANCH, files: { 'shared.txt': 'line one\n', 'notes.md': 'note one\n' } });
+  stage = StageScriptRepo.create({
+    branch: BRANCH,
+    files: { 'shared.txt': 'line one\n', 'notes.md': 'note one\n' },
+    cliArgv: cli.argv,
+  });
 });
 
 afterEach(() => {
@@ -91,6 +108,61 @@ describe('shipped pr stage', () => {
     expect(result.exitCode).toBe(0);
     expect(descendsFromOriginMain()).toBe(true);
     expect(stage.repo.originGit('rev-parse', BRANCH)).toBe(stage.head());
+  });
+});
+
+describe('shipped pr stage body', () => {
+  it('posts pr-description.md and none of a 100 KB plan', async () => {
+    commitCleanChanges();
+    const marker = 'PLAN-ONLY-MARKER line of the full plan\n';
+    stage.writeTaskFile('plan.md', marker.repeat(Math.ceil(100_000 / marker.length)));
+    stage.writeTaskFile('pr-description.md', 'We add login so users can sign in.\n');
+
+    const result = await stage.runStage('pr');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.bodies()).toHaveLength(1);
+    expect(stage.gh.bodies()[0]).toContain('We add login so users can sign in.');
+    expect(stage.gh.bodies()[0]).not.toContain('PLAN-ONLY-MARKER');
+  });
+
+  it("falls back to the brief's first paragraph", async () => {
+    commitCleanChanges();
+    stage.writeTaskFile('brief.md', '# T\n\n## Problem\nLead.\n\n## Scope\nX');
+
+    const result = await stage.runStage('pr');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.bodies()).toEqual([`Lead.\n\n${CLOSING}\n`]);
+    expect(stage.gh.calls().find((call) => call.startsWith('pr create'))).toMatch(/--body-file \S+$/);
+  });
+
+  it('lists the artifact.json link under Artifacts', async () => {
+    commitCleanChanges();
+    stage.writeTaskFile('artifact.json', JSON.stringify({ url: ARTIFACT_URL, recordedAt: '2026-12-14T00:00:00.000Z' }));
+
+    await stage.runStage('pr');
+
+    expect(stage.gh.bodies()[0]).toContain(`## Artifacts\n\n- ${ARTIFACT_URL}\n`);
+  });
+
+  it('has no Artifacts heading without artifact links', async () => {
+    commitCleanChanges();
+
+    await stage.runStage('pr');
+
+    expect(stage.gh.bodies()[0]).not.toContain('## Artifacts');
+  });
+
+  it('stops before gh pr create when the body cannot be built', async () => {
+    commitCleanChanges();
+    stage.removeTaskFile('brief.md');
+
+    const result = await stage.runStage('pr');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail.join('\n')).toContain('T-001 has neither pr-description.md nor brief.md');
+    expect(stage.gh.calls().some((call) => call.startsWith('pr create'))).toBe(false);
   });
 });
 

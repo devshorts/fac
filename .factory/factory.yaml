@@ -24,7 +24,8 @@
 # a skipped run and moves on without stopping at its gate.
 #
 # Commands see: FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH,
-# FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, and FAC_VAR_<NAME> for each entry in vars.
+# FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, FAC_VAR_<NAME> for each entry in vars, and
+# FAC_CLI, the quoted command that runs this fac: eval "$FAC_CLI"' pr-body "$FAC_TASK_ID"'.
 #
 # maxParallel: how many agents may work at once; fac starts queued tasks up to this cap (default 3).
 
@@ -126,9 +127,10 @@ stages:
       if gh pr view "$FAC_BRANCH" --json url --jq .url; then
         echo "pull request already exists"
       else
-        BODY="$FAC_TASK_DIR/plan.md"
-        [ -f "$BODY" ] || BODY="$FAC_TASK_DIR/brief.md"
-        gh pr create --head "$FAC_BRANCH" --base "$FAC_BASE_BRANCH" --title "$FAC_TASK_TITLE" --body-file "$BODY"
+        body="$(mktemp)"
+        trap 'rm -f "$body"' EXIT
+        eval "$FAC_CLI"' pr-body "$FAC_TASK_ID"' > "$body"
+        gh pr create --head "$FAC_BRANCH" --base "$FAC_BASE_BRANCH" --title "$FAC_TASK_TITLE" --body-file "$body"
       fi
 
   - name: ci

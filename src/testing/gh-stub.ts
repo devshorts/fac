@@ -10,7 +10,16 @@ export interface GhStubOptions {
 function stubScript(options: GhStubOptions): string {
   const prView = options.prNumber === undefined ? 'exit 1' : `echo ${options.prNumber}`;
   return `#!/bin/sh
-printf '%s\\n' "$*" >> "$(dirname "$0")/calls.log"
+dir="$(dirname "$0")"
+printf '%s\\n' "$*" >> "$dir/calls.log"
+previous=''
+for arg in "$@"; do
+  if [ "$previous" = "--body-file" ]; then
+    mkdir -p "$dir/bodies"
+    cp "$arg" "$dir/bodies/$(ls "$dir/bodies" | wc -l | tr -d ' ').md"
+  fi
+  previous="$arg"
+done
 case "$1 $2" in
   "pr view") ${prView} ;;
   "pr create") echo "https://example.invalid/pr/1" ;;
@@ -19,7 +28,10 @@ exit 0
 `;
 }
 
-/** An executable `gh` on a temp PATH dir that records each call's argv and answers `pr view` per GhStubOptions. */
+/**
+ * An executable `gh` on a temp PATH dir that records each call's argv, keeps a copy of each --body-file, and
+ * answers `pr view` per GhStubOptions.
+ */
 export class GhStub {
   private constructor(readonly binDir: string) {}
 
@@ -41,6 +53,16 @@ export class GhStub {
       return [];
     }
     return fs.readFileSync(log, 'utf8').split('\n').filter((line) => line.length > 0);
+  }
+
+  /** The content of each --body-file passed to gh, in call order. */
+  bodies(): string[] {
+    const dir = path.join(this.binDir, 'bodies');
+    if (!fs.existsSync(dir)) {
+      return [];
+    }
+    const count = fs.readdirSync(dir).length;
+    return Array.from({ length: count }, (_, index) => fs.readFileSync(path.join(dir, `${index}.md`), 'utf8'));
   }
 
   remove(): void {

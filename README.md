@@ -115,8 +115,9 @@ Run `fac` and press `?` for this list.
 | p | pause after the current turn; start a queued task, or resume a paused, blocked or failed one |
 | b | pick the current or an earlier stage to resume a paused, blocked or failed task from; left/right move, enter resumes, esc cancels |
 | s | kill the running stage now; the task pauses |
-| x | remove the task worktree (the branch is kept) |
-| A | show or hide done tasks |
+| x | cancel the task: the first press names what goes (worktree, branch, PR #N), a second press within 3 s cancels; any other key aborts |
+| W | remove the task worktree (the branch is kept) |
+| A | show or hide done and cancelled tasks |
 | g | show the workflow graph; up/down scroll it, left/right switch between the workflow and files tabs |
 | ? | show help |
 | q | quit (tasks keep running) |
@@ -136,7 +137,7 @@ Cmd+arrow never reaches fac; macOS terminals keep it.
 ```
 
 The list shows tasks that need you or have an agent at work first, then the queue numbered in the
-order fac will start it, then done tasks (press `A`). Tasks that wait on you show what they wait for,
+order fac will start it, then done and cancelled tasks (press `A`). Tasks that wait on you show what they wait for,
 such as `approve plan` or `answer questions`.
 
 The task view fills the terminal. Its header shows the task id and title, every workflow stage with the

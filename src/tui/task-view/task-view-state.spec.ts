@@ -62,6 +62,12 @@ describe('resolveView', () => {
 
     expect(resolveView(state, 2)).toBe(state);
   });
+
+  it('moves focus from the reader to the list when no files remain', () => {
+    const state: ViewState = { ...INITIAL_VIEW, tab: 'files', focus: 'reader', file: 1 };
+
+    expect(resolveView(state, 0)).toMatchObject({ focus: 'panel', file: 0 });
+  });
 });
 
 describe('showFile', () => {

@@ -127,11 +127,19 @@ Every command and option has a description and an example in its help.
 
 Task list (needs-you first, then running, then rest; done hidden unless `A`; each needs-you row says what it waits
 for), and a detail box for the selected task (title, stage, status, gate, branch, worktree, session id, resume
-command, task files present). enter opens a full-screen task view with tabs Overview (brief preview, artifact links,
-decisions, latest chat), Chat (inbox events and agent turns, oldest first, following the running agent, with a
-message input), Brief, one tab per task file, and Log. Approving takes two keys: `a` opens a y/n prompt that shows
-the gate's file. Keys live in one table (src/tui/key-bindings.ts) scoped to the list, the view or the prompt; the
-footer and the ? overlay read it.
+command, task files present). enter opens a full-screen task view: a header (title, stage strip with a status
+pill, a note line with the next keys) and five tabs: Overview (brief, artifacts with the pull request found in task
+files, agent replies or command logs, decisions, live chat), Chat (inbox events and agent turns with stage dividers
+and folded tool runs, following the running agent, with a pinned message input), Brief, Files (every task file
+with a reader pane) and Log. Focus has two levels: the tab bar, then the tab's panel (Files adds a reader level;
+on Chat the panel level is the input). Markdown renders through a parser into styled lines. Approving takes two
+keys: `a` opens a y/n prompt that shows the gate's file. Keys live in one table (src/tui/key-bindings.ts) whose
+scopes are the list, each task view focus level, the prompt and the help; the dispatcher, the footer and the ?
+overlay read it.
+Every screen sizes itself from the terminal's columns and rows through one layout module and re-lays out on
+resize. Mouse mode (SGR reporting, on by default, `M` or `tui.mouse` turns it off) scrolls the pane under the
+pointer and maps clicks through a hit-test model built from the same layout; links render as OSC 8 hyperlinks.
+Reporting is switched off on every exit path and while a child process owns the terminal.
 Spawning $EDITOR or an interactive agent: unmount Ink, setRawMode(false), spawnSync with stdio inherit, remount.
 Status line shows the last action result or error.
 

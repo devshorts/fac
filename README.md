@@ -73,14 +73,20 @@ Run `fac` and press `?` for this list.
 
 | key | action |
 |---|---|
-| up/k, down/j | select a task in the list; in the task view, scroll the tab one line (on Overview, select a link) |
+| up/k, down/j | select a task in the list |
 | enter | open the selected task in the task view |
-| left/h, right/l | in the task view, show the previous/next tab: Overview, Chat, Brief, the task files, Log |
-| esc | close the task view, the help, a line input or the approve prompt |
+| left/h, right/l | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Files, Log |
+| down/j, enter | task view, tab bar: focus the tab; on Chat, focus the message input |
+| up/k, down/j | inside a tab: scroll, or on Overview select a link; up at the top returns to the tab bar |
+| esc | step back one level: file reader, file list, tab bar, task list; also closes the approve prompt and line inputs |
+| up/k, down/j, right/l, enter | Files: pick a file, then right/l or enter reads it; esc returns to the list |
+| enter, up/down, tab, esc | Chat input: enter sends like `fac say`, up/down scroll the history, tab expands folded tool runs, esc leaves the input (the draft stays) |
+| L | task view: show the Log tab at the end of the output |
+| M | mouse mode on or off |
 | a | ask to approve the gate the task waits on; y approves, n or esc cancels |
 | r | reply to the gate with a one-line answer |
 | R | reply to the gate with a longer answer written in $EDITOR |
-| t | send a one-line message to the agent without changing the task state; on the Chat tab, type below the chat |
+| t | send a message to the agent without changing the task state; in the task view, focus the Chat input |
 | n | new task in $EDITOR: first line is the title, the rest is the brief |
 | o | open the latest agent session in claude/agy (pause or stop the task first); on Overview, open the selected link |
 | c | copy the command that resumes the latest agent session; on Overview, copy the selected link |
@@ -92,12 +98,30 @@ Run `fac` and press `?` for this list.
 | ? | show help |
 | q | quit (tasks keep running) |
 
+In the Chat input, letters are text, so the one-letter keys above work everywhere else.
+
 Tasks that wait on you show what they wait for, such as `approve plan` or `answer questions`.
 
-The task view opens on Overview: the start of the brief, links to artifacts (design canvases, the pull
-request), the decisions made so far, and the latest chat. Chat shows the whole conversation, oldest first,
-and follows the running agent. Decisions include `- <decision> (<who>)` lines from an optional
-`decisions.md` in the task folder.
+The task view fills the terminal. Its header shows the task id and title, every workflow stage with the
+status pill, and a note line that says what happened and which keys come next. Focus starts on the tab bar,
+where the selected tab is filled; inside a tab the selected tab is underlined and the focused pane has a cyan
+border. The five tabs:
+
+- Overview: the brief, artifacts (the pull request and its state when a log or file states it, the branch,
+  design files and other links), the decisions made so far, and the live chat. Decisions include
+  `- <decision> (<who>)` lines from an optional `decisions.md` in the task folder.
+- Chat: the whole conversation, oldest first, with a divider at each stage and runs of tool calls folded into
+  one line, and a message input at the bottom.
+- Brief: brief.md rendered as markdown.
+- Files: every task file, with a reader pane for the selected one.
+- Log: the output of the latest run.
+
+Every screen re-lays out when the terminal is resized.
+
+Mouse mode is on by default: the wheel scrolls the pane under the pointer, and a click selects a tab,
+focuses a pane or opens a link. While it is on, Option-drag selects text in iTerm2; `M` turns it off for
+the session, and `tui: { mouse: false }` in `.factory/factory.yaml` starts with it off. Links are also
+terminal hyperlinks, so cmd-click opens them in terminals that support them.
 
 ## Troubleshooting
 

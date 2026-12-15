@@ -64,6 +64,10 @@ function effectiveBinding(row: KeyBinding, scope: KeyScope, overrides: KeyOverri
   return { scope, row, keys: distinctKeys(custom), source: 'user' };
 }
 
+function joinKeys(texts: readonly string[]): string | undefined {
+  return texts.length === 0 ? undefined : texts.join(KEY_SEPARATOR);
+}
+
 function keyTexts(binding: EffectiveBinding, anyOtherKey: string): readonly string[] {
   return binding.keys === ANY_OTHER_KEY ? [anyOtherKey] : binding.keys.map((spec) => spec.text);
 }
@@ -107,8 +111,7 @@ export class KeyBindingSet {
 
   /** Every key of the action, joined with '/'; undefined when `scope` binds none. */
   keyText(action: KeyAction, scope: KeyScope): string | undefined {
-    const texts = this.textsOf(action, scope);
-    return texts.length === 0 ? undefined : texts.join(KEY_SEPARATOR);
+    return joinKeys(this.textsOf(action, scope));
   }
 
   /** The first key of the action, for text that names one key; undefined when `scope` binds none. */
@@ -116,15 +119,20 @@ export class KeyBindingSet {
     return this.textsOf(action, scope)[0];
   }
 
+  /** The first key of each action, joined with '/'; undefined when `scope` binds none of them. */
+  firstKeys(actions: readonly KeyAction[], scope: KeyScope): string | undefined {
+    return joinKeys(actions.flatMap((action) => this.firstKey(action, scope) ?? []));
+  }
+
   /** The footer of a scope in table order. Unbound actions are left out, and so is an item with no bound action. */
   footer(scope: KeyScope): readonly FooterItem[] {
     return this.inScope(scope).flatMap(({ row }) => {
       const { footer } = row;
       if (footer === undefined || !(footer.scopes ?? row.scopes).includes(scope)) return [];
-      const keys = (footer.actions ?? [row.action]).flatMap((action) =>
-        this.textsOf(action, scope, FOOTER_ANY_KEY_TEXT).slice(0, footer.count ?? 1),
+      const key = joinKeys(
+        (footer.actions ?? [row.action]).flatMap((action) => this.textsOf(action, scope, FOOTER_ANY_KEY_TEXT).slice(0, footer.count ?? 1)),
       );
-      return keys.length === 0 ? [] : [{ key: keys.join(KEY_SEPARATOR), label: footer.label }];
+      return key === undefined ? [] : [{ key, label: footer.label }];
     });
   }
 

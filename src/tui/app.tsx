@@ -130,9 +130,9 @@ function pickedStage(mode: Mode): PickedStage | undefined {
 }
 
 function confirmLine(pending: PendingApproval, keys: KeyBindingSet, width: number): StyledLine {
-  const choices = [keys.firstKey('confirm-yes', 'confirm'), keys.firstKey('confirm-no', 'confirm')].filter((key) => key !== undefined);
+  const choices = keys.firstKeys(['confirm-yes', 'confirm-no'], 'confirm');
   const question = `Approve ${pending.stage} for ${pending.taskId}?`;
-  const text = choices.length === 0 ? question : `${question} ${choices.join('/')}`;
+  const text = choices === undefined ? question : `${question} ${choices}`;
   return { spans: clipSpans([span(text, 'yellow', { bold: true })], width) };
 }
 

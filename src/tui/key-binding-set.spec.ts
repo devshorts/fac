@@ -75,6 +75,21 @@ describe('KeyBindingSet.withOverrides', () => {
   });
 });
 
+describe('KeyBindingSet.firstKeys', () => {
+  it('joins the first key of each action and leaves out unbound ones', () => {
+    const keys = customKeys({ confirm: { 'confirm-yes': [] } });
+
+    expect(DEFAULT_KEY_BINDINGS.firstKeys(['confirm-yes', 'confirm-no'], 'confirm')).toBe('y/n');
+    expect(keys.firstKeys(['confirm-yes', 'confirm-no'], 'confirm')).toBe('n');
+  });
+
+  it('is undefined when every action is unbound', () => {
+    const keys = customKeys({ confirm: { 'confirm-yes': [], 'confirm-no': [] } });
+
+    expect(keys.firstKeys(['confirm-yes', 'confirm-no'], 'confirm')).toBeUndefined();
+  });
+});
+
 describe('KeyBindingSet.keyText and firstKey', () => {
   const keys = customKeys({ dashboard: { approve: ['g', 'ctrl+a'], talk: [] } });
 

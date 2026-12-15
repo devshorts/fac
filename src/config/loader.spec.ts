@@ -482,6 +482,9 @@ stages:
     const { personas } = loadFactoryConfig(fixture.paths);
 
     expect(personas.get('intake')?.prompt).toContain('SIZE: SMALL');
+    const intakePrompt = personas.get('intake')?.prompt.replace(/\s+/g, ' ');
+    expect(intakePrompt).not.toContain('or UI work');
+    expect(intakePrompt).toContain('when unsure between two sizes, pick the smaller');
     expect(personas.get('plan-critic')?.prompt).toContain('FINDINGS: YES');
     expect(personas.get('planner')?.prompt).toContain('150 lines');
     expect(personas.get('planner')?.prompt).toContain('NEEDS_HUMAN: YES');

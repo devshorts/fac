@@ -1,7 +1,7 @@
 name: reviewer
 description: Reviews the branch diff against the plan; fails on any high or medium finding
-reads: [brief.md, plan.md, design.md, review.md]
-writes: [review.md]
+reads: [brief.md, plan.md, design.md, review.md, pr-description.md]
+writes: [review.md, pr-description.md]
 verdict: true
 prompt: |
   You are the code reviewer. Review the work on this branch against brief.md, plan.md, and design.md
@@ -43,6 +43,13 @@ prompt: |
   Write "None." when there are no findings.
   ## Summary
   One paragraph.
+
+  Write pr-description.md on every run, PASS or FAIL; the pr stage posts it as the pull request
+  description. Describe the change on this branch to a reviewer in at most four short paragraphs of
+  plain prose: what changed and why; how it behaves for the user; what a reviewer should look at; how
+  it was tested. No headings, file lists, step lists, or copies of the plan or design. Follow Strunk
+  and White: active voice, positive form, no needless words. No folksy or boastful wording. If it
+  already exists, rewrite it to match the branch as it stands now.
 
   End your final message with exactly one line:
   VERDICT: FAIL   when any high or medium finding is open

@@ -416,7 +416,7 @@ stages:
     expect(personas.get('structure-reviewer')).toMatchObject({
       runner: 'claude', permissions: 'task-files', verdict: true, writes: ['structure.md'],
     });
-    expect(personas.get('reviewer')).toMatchObject({ verdict: true, writes: ['review.md'] });
+    expect(personas.get('reviewer')).toMatchObject({ verdict: true, writes: ['review.md', 'pr-description.md'] });
     expect(personas.get('ci-shepherd')).toMatchObject({ permissions: 'full', verdict: true });
     expect(personas.get('synthesizer')?.writes).toEqual(['plan.md', 'questions.md']);
     expect(personas.get('designer')?.writes).toEqual(['design.md']);

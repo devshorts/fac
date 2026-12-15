@@ -4,7 +4,6 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { loadFactoryConfig } from '../config/loader.js';
-import { CliGitService } from '../git/cli-git-service.js';
 import { CheckTrialsSchema } from '../onboard/onboarding-files.js';
 import { GateQuestionsSchema } from '../tasks/gate-questions.js';
 import type { TaskState } from '../tasks/task-state.js';
@@ -79,7 +78,7 @@ describe('FactoryApp onboarding', () => {
 
     const cutFrom = h.repo.git('rev-parse', 'HEAD');
     expect(gated).toMatchObject({ status: 'awaiting_gate', baseRef: cutFrom });
-    expect(new CliGitService().revParse(h.repo.paths.absolute(task.worktree), 'HEAD')).toBe(cutFrom);
+    expect(h.worktreeGit(task, 'rev-parse', 'HEAD')).toBe(cutFrom);
     expect(h.taskFile(task.id, 'driver.log')).toBeUndefined();
   });
 

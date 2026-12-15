@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -47,14 +46,6 @@ function advanceOrigin(h: DriverHarness): string {
   return h.repo.originGit('rev-parse', 'main');
 }
 
-function worktreeOf(h: DriverHarness, task: TaskState): string {
-  return h.repo.paths.absolute(task.worktree);
-}
-
-function gitIn(cwd: string, ...args: string[]): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
-}
-
 function runKinds(task: TaskState): string[] {
   return task.runs.map((run) => run.kind);
 }
@@ -65,14 +56,14 @@ describe('BaseRefresher on an untouched branch', () => {
     const task = h.newTask();
     const newest = advanceOrigin(h);
     const seen: string[] = [];
-    const during = () => void seen.push(gitIn(worktreeOf(h, task), 'rev-parse', 'HEAD'), h.task(task.id).baseRef);
+    const during = () => void seen.push(h.worktreeGit(task, 'rev-parse', 'HEAD'), h.task(task.id).baseRef);
     h.runner.enqueue({ turns: [{ text: 'Planned.', files: { 'plan.md': '# Plan' }, during }] });
 
     const gated = await h.drive(task.id);
 
     expect(gated).toMatchObject({ status: 'awaiting_gate', baseRef: newest });
     expect(seen).toEqual([newest, newest]);
-    expect(gitIn(worktreeOf(h, task), 'branch', '--show-current')).toBe(task.branch);
+    expect(h.worktreeGit(task, 'branch', '--show-current')).toBe(task.branch);
     expect(h.taskFile(task.id, 'driver.log')).toMatch(
       new RegExp(`^\\S+Z moved ${task.branch} from ${task.baseRef} to ${newest} \\(origin/main\\)\\n$`),
     );
@@ -159,17 +150,14 @@ describe('BaseRefresher on a branch with work', () => {
   it('keeps a branch with a commit and does not fetch', async () => {
     const h = harnessWithOrigin({ stages: [buildStage] });
     const task = h.newTask();
-    const worktree = worktreeOf(h, task);
-    fs.writeFileSync(path.join(worktree, 'work.txt'), 'work\n');
-    gitIn(worktree, 'add', '.');
-    gitIn(worktree, 'commit', '-q', '-m', 'work');
-    const head = gitIn(worktree, 'rev-parse', 'HEAD');
+    h.commitInWorktree(task, { files: { 'work.txt': 'work\n' }, message: 'work' });
+    const head = h.worktreeGit(task, 'rev-parse', 'HEAD');
     advanceOrigin(h);
 
     const done = await h.drive(task.id);
 
     expect(done).toMatchObject({ status: 'done', baseRef: task.baseRef });
-    expect(gitIn(worktree, 'rev-parse', 'HEAD')).toBe(head);
+    expect(h.worktreeGit(task, 'rev-parse', 'HEAD')).toBe(head);
     expect(h.taskFile(task.id, 'driver.log')).toBeUndefined();
   });
 
@@ -180,18 +168,18 @@ describe('BaseRefresher on a branch with work', () => {
   ])('keeps a worktree with a $state file', async ({ file, stage }) => {
     const h = harnessWithOrigin({ stages: [buildStage] });
     const task = h.newTask();
-    const worktree = worktreeOf(h, task);
-    fs.writeFileSync(path.join(worktree, file), 'in progress\n');
-    if (stage) gitIn(worktree, 'add', '.');
-    const status = gitIn(worktree, 'status', '--porcelain');
+    const dirtyFile = path.join(h.worktreePath(task), file);
+    fs.writeFileSync(dirtyFile, 'in progress\n');
+    if (stage) h.worktreeGit(task, 'add', '.');
+    const status = h.worktreeGit(task, 'status', '--porcelain');
     advanceOrigin(h);
 
     const done = await h.drive(task.id);
 
     expect(done).toMatchObject({ status: 'done', baseRef: task.baseRef });
-    expect(gitIn(worktree, 'rev-parse', 'HEAD')).toBe(task.baseRef);
-    expect(gitIn(worktree, 'status', '--porcelain')).toBe(status);
-    expect(fs.readFileSync(path.join(worktree, file), 'utf8')).toBe('in progress\n');
+    expect(h.worktreeGit(task, 'rev-parse', 'HEAD')).toBe(task.baseRef);
+    expect(h.worktreeGit(task, 'status', '--porcelain')).toBe(status);
+    expect(fs.readFileSync(dirtyFile, 'utf8')).toBe('in progress\n');
     expect(h.taskFile(task.id, 'driver.log')).toBeUndefined();
   });
 });
@@ -220,7 +208,7 @@ describe('BaseRefresher when the branch cannot move', () => {
     const done = await h.drive(task.id);
 
     expect(done).toMatchObject({ status: 'done', baseRef: task.baseRef });
-    expect(gitIn(worktreeOf(h, task), 'rev-parse', 'HEAD')).toBe(task.baseRef);
+    expect(h.worktreeGit(task, 'rev-parse', 'HEAD')).toBe(task.baseRef);
     expect(h.taskFile(task.id, 'driver.log')).toContain(
       `origin/main (${newest}) does not contain the base ${task.baseRef} of T-001`,
     );
@@ -229,14 +217,13 @@ describe('BaseRefresher when the branch cannot move', () => {
   it('continues on the current base when git refuses the move', async () => {
     const h = harnessWithOrigin({ stages: [buildStage] });
     const task = h.newTask();
-    const worktree = worktreeOf(h, task);
-    fs.writeFileSync(gitIn(worktree, 'rev-parse', '--path-format=absolute', '--git-path', 'index.lock'), '');
+    fs.writeFileSync(h.worktreeGit(task, 'rev-parse', '--path-format=absolute', '--git-path', 'index.lock'), '');
     advanceOrigin(h);
 
     const done = await h.drive(task.id);
 
     expect(done).toMatchObject({ status: 'done', baseRef: task.baseRef });
-    expect(gitIn(worktree, 'rev-parse', 'HEAD')).toBe(task.baseRef);
+    expect(h.worktreeGit(task, 'rev-parse', 'HEAD')).toBe(task.baseRef);
     expect(h.taskFile(task.id, 'driver.log')).toMatch(
       new RegExp(`^\\S+Z could not move ${task.branch} to origin/main; T-001 continues on its current base ${task.baseRef}: .+\\n$`),
     );

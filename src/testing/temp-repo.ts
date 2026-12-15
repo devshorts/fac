@@ -19,6 +19,12 @@ export interface TempRepoInput {
   personas: PersonaInput[];
 }
 
+export interface CommitInput {
+  /** File content by path relative to the checkout. */
+  files: Record<string, string>;
+  message: string;
+}
+
 /** A throwaway git repo with one commit on main and a committed .factory folder. */
 export class TempRepo {
   readonly paths: FactoryPaths;
@@ -72,6 +78,20 @@ export class TempRepo {
     return runGit(this.root, args);
   }
 
+  /** Runs git in another checkout, such as a task worktree. */
+  gitIn(checkout: string, ...args: string[]): string {
+    return runGit(checkout, args);
+  }
+
+  /** Writes `files` in another checkout, such as a task worktree, and commits every change there. */
+  commitIn(checkout: string, input: CommitInput): void {
+    for (const [relativePath, content] of Object.entries(input.files)) {
+      writeFileUnder(checkout, relativePath, content);
+    }
+    runGit(checkout, ['add', '-A']);
+    runGit(checkout, ['commit', '-q', '-m', input.message]);
+  }
+
   /** Absolute path of the bare origin; undefined until addBareOrigin() runs. */
   get originDir(): string | undefined {
     return this.origin;
@@ -91,17 +111,13 @@ export class TempRepo {
   }
 
   /** Commits `files` on origin's main through a throwaway clone, as a task merged elsewhere would. */
-  advanceOriginMain(input: { files: Record<string, string>; message: string }): void {
+  advanceOriginMain(input: CommitInput): void {
     const origin = this.requireOrigin();
     const clone = makeTempDir('fac-clone-');
     try {
       runGit(clone, ['clone', '-q', '-b', 'main', origin, '.']);
       configureCommitter(clone);
-      for (const [relativePath, content] of Object.entries(input.files)) {
-        writeFileUnder(clone, relativePath, content);
-      }
-      runGit(clone, ['add', '-A']);
-      runGit(clone, ['commit', '-q', '-m', input.message]);
+      this.commitIn(clone, input);
       runGit(clone, ['push', '-q', 'origin', 'main']);
     } finally {
       fs.rmSync(clone, { recursive: true, force: true });

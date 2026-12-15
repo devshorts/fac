@@ -395,11 +395,8 @@ describe('FactoryApp.worktreeChanges', () => {
   it('splits the worktree changes against the base branch into committed and uncommitted', async () => {
     const h = harness();
     const task = h.newTask();
-    const worktree = h.repo.paths.absolute(task.worktree);
-    fs.writeFileSync(path.join(worktree, 'done.txt'), 'one\ntwo\n');
-    execFileSync('git', ['add', '.'], { cwd: worktree });
-    execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'work'], { cwd: worktree });
-    fs.writeFileSync(path.join(worktree, 'wip.txt'), 'wip\n');
+    h.commitInWorktree(task, { files: { 'done.txt': 'one\ntwo\n' }, message: 'work' });
+    fs.writeFileSync(path.join(h.worktreePath(task), 'wip.txt'), 'wip\n');
 
     expect(await h.app.worktreeChanges(task.id)).toEqual({
       committed: [{ path: 'done.txt', insertions: 2, deletions: 0 }],
@@ -419,10 +416,7 @@ describe('FactoryApp.worktreeChanges', () => {
     expect(gated.baseRef).toBe(h.repo.originGit('rev-parse', 'main'));
     expect(await h.app.worktreeChanges(task.id)).toEqual({ committed: [], uncommitted: [] });
 
-    const worktree = h.repo.paths.absolute(task.worktree);
-    fs.writeFileSync(path.join(worktree, 'done.txt'), 'one\n');
-    execFileSync('git', ['add', '.'], { cwd: worktree });
-    execFileSync('git', ['commit', '-q', '-m', 'work'], { cwd: worktree });
+    h.commitInWorktree(task, { files: { 'done.txt': 'one\n' }, message: 'work' });
 
     expect((await h.app.worktreeChanges(task.id))?.committed).toEqual([{ path: 'done.txt', insertions: 1, deletions: 0 }]);
   });

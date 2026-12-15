@@ -52,6 +52,11 @@ export class FactoryPaths {
     return path.join(this.taskDir(taskId), 'runs', `${runId}.jsonl`);
   }
 
+  /** Task folder relative to the repo root, e.g. .factory/tasks/T-001, for messages shown to the user. */
+  relativeTaskDir(taskId: string): string {
+    return path.join('.factory', 'tasks', taskId);
+  }
+
   /** Relative worktree path as stored in TaskState.worktree. */
   relativeWorktree(taskId: string): string {
     return path.join('.factory', 'worktrees', taskId);

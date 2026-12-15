@@ -9,6 +9,11 @@ export const GATE_QUESTIONS_FILE = 'gate.json';
 /** Suffix the first (recommended) option label must end with. */
 export const RECOMMENDED_SUFFIX = ' (Recommended)';
 
+/** The label without RECOMMENDED_SUFFIX, e.g. "Redis (Recommended)" -> "Redis". */
+export function withoutRecommended(label: string): string {
+  return label.endsWith(RECOMMENDED_SUFFIX) ? label.slice(0, -RECOMMENDED_SUFFIX.length) : label;
+}
+
 const KEBAB_CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export const GateOptionSchema = z.strictObject({

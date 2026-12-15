@@ -2,11 +2,11 @@ import { FactoryError } from '../engine/errors.js';
 import {
   GATE_QUESTIONS_FILE,
   GateAnswersSchema,
-  RECOMMENDED_SUFFIX,
   type GateAnswers,
   type GateQuestion,
   type GateQuestions,
   firstIssue,
+  withoutRecommended,
 } from './gate-questions.js';
 
 /** One answered question, in gate.json question order. choices: canonical option labels or free text (trimmed). */
@@ -57,13 +57,9 @@ function resolveChoices(question: GateQuestion, answer: string | string[]): stri
 
 function canonicalChoice(question: GateQuestion, text: string): string {
   const match = question.options.find(
-    (option) => option.label === text || stripRecommended(option.label) === text,
+    (option) => option.label === text || withoutRecommended(option.label) === text,
   );
   return match?.label ?? text;
-}
-
-function stripRecommended(label: string): string {
-  return label.endsWith(RECOMMENDED_SUFFIX) ? label.slice(0, -RECOMMENDED_SUFFIX.length) : label;
 }
 
 /** The reply text: an answers block, then a notes block; each is omitted when empty. */

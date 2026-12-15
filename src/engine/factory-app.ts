@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import path from 'node:path';
 
 import { loadFactoryConfig } from '../config/loader.js';
 import type { FactoryConfig } from '../config/schema.js';
@@ -276,10 +275,9 @@ export class FactoryApp implements FactoryAppApi {
     if (read.kind === 'ok') return read.gate;
 
     const files = describeMarkdownFiles(stageMarkdownFiles(this.config, task.stage));
-    const taskDir = path.relative(this.paths.repoRoot, this.paths.taskDir(task.id));
     throw new FactoryError(
       `${task.id} has no structured questions for "${task.stage}": ${describeGateProblem(read)}. Read ${files} in ` +
-        `${taskDir}/, then run \`fac approve ${task.id}\` or \`fac reply ${task.id} "<answer>"\`.`,
+        `${this.paths.relativeTaskDir(task.id)}/, then run \`fac approve ${task.id}\` or \`fac reply ${task.id} "<answer>"\`.`,
     );
   }
 

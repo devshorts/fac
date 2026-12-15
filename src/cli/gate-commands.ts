@@ -1,0 +1,125 @@
+import { FactoryError } from '../engine/errors.js';
+import {
+  type GateQuestion,
+  type GateQuestions,
+  describeMarkdownFiles,
+  stageMarkdownFiles,
+  withoutRecommended,
+} from '../tasks/gate-questions.js';
+import { parseGateAnswers } from '../tasks/gate-reply.js';
+import type { CliContext } from './cli-context.js';
+import type { ArgumentSpec, CommandSpec, Invocation } from './command-spec.js';
+
+const ID_ARGUMENT: ArgumentSpec = { syntax: '<id>', description: 'Task id, e.g. T-001' };
+
+export function questionsCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'questions',
+    description: 'Show the open questions of the gate a task waits on, as text or as JSON for the factory skill',
+    group: 'Inspect',
+    arguments: [ID_ARGUMENT],
+    options: [{ flags: '--json', description: 'Print the questions as GateQuestions JSON' }],
+    examples: [
+      { run: 'fac questions T-001', explain: 'Read the questions T-001 waits on' },
+      { run: 'fac questions T-001 --json', explain: 'Machine-readable questions for the factory skill' },
+    ],
+    action: async (invocation) => {
+      const app = await context.openApp();
+      const taskId = invocation.text(0);
+      const gate = app.gateQuestions(taskId);
+      if (invocation.flag('json')) {
+        context.io.out(JSON.stringify(gate, null, 2));
+        return;
+      }
+      const files = stageMarkdownFiles(app.config, gate.stage);
+      context.io.out(formatGateQuestions(gate, { taskId, taskDir: app.paths.relativeTaskDir(taskId), files }));
+    },
+  };
+}
+
+export function answerCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'answer',
+    description: "Answer a gate's questions by id; the stage re-runs with your answers, like fac reply",
+    group: 'Steering',
+    arguments: [ID_ARGUMENT],
+    options: [
+      {
+        flags: '--json <answers>',
+        description: 'Answers as JSON: {"answers":{"<question id>":"<option label or your text>"},"notes":"..."}',
+      },
+      { flags: '--file <path>', description: 'Read the answers JSON from a file instead' },
+    ],
+    examples: [
+      { run: `fac answer T-001 --json '{"answers":{"session-store":"Redis"}}'`, explain: 'Pick an option' },
+      {
+        run: `fac answer T-001 --json '{"answers":{"formats":["CSV","JSON"]},"notes":"Ship CSV first"}'`,
+        explain: 'Pick several options and add a note',
+      },
+      { run: 'fac answer T-001 --file answers.json', explain: 'Read the answers from a file' },
+    ],
+    action: async (invocation) => {
+      const taskId = invocation.text(0);
+      const answers = parseGateAnswers(answersText(context, invocation));
+      const app = await context.openApp();
+      app.answer(taskId, answers);
+      context.io.out(`Answered ${taskId}; the stage will revise.`);
+    },
+  };
+}
+
+function answersText(context: CliContext, invocation: Invocation): string {
+  const json = invocation.optionText('json');
+  const file = invocation.optionText('file');
+  if (json !== undefined && file !== undefined) throw new FactoryError('Use --json or --file, one at a time.');
+  if (json !== undefined) return json;
+  if (file !== undefined) return context.readFile(file);
+  throw new FactoryError('Give the answers with --json <answers> or --file <path>.');
+}
+
+export interface GateQuestionsTarget {
+  taskId: string;
+  /** Task folder relative to the repo root, e.g. .factory/tasks/T-001 */
+  taskDir: string;
+  /** Markdown files the stage writes for humans. */
+  files: readonly string[];
+}
+
+/** The human-readable `fac questions` output. */
+export function formatGateQuestions(gate: GateQuestions, target: GateQuestionsTarget): string {
+  const heading = `${target.taskId} waits at "${gate.stage}": ${gate.summary}`;
+  const [first] = gate.questions;
+  if (first === undefined) {
+    const files = describeMarkdownFiles(target.files);
+    return [
+      heading,
+      '',
+      `No questions to answer. Read ${files} in ${target.taskDir}/, then run fac approve ${target.taskId} or ` +
+        `fac reply ${target.taskId} "<changes>".`,
+    ].join('\n');
+  }
+
+  const blocks = gate.questions.map((question, index) => formatQuestion(question, index + 1));
+  const hints = [
+    `Answer: fac answer ${target.taskId} --json ${shellQuote(exampleAnswers(first))}`,
+    `Continue without answering: fac approve ${target.taskId}`,
+  ];
+  return [heading, ...blocks, hints.join('\n')].join('\n\n');
+}
+
+function formatQuestion(question: GateQuestion, number: number): string {
+  const pick = question.multiSelect ? 'pick one or more' : 'pick one';
+  const options = question.options.map((option) => `   - ${option.label}: ${option.description}`);
+  return [`${number}. ${question.question} [${question.id}, ${pick}]`, ...options, '   - Other: your own answer'].join(
+    '\n',
+  );
+}
+
+function exampleAnswers(question: GateQuestion): string {
+  const choice = withoutRecommended(question.options[0]?.label ?? '');
+  return JSON.stringify({ answers: { [question.id]: choice }, notes: '...' });
+}
+
+function shellQuote(text: string): string {
+  return `'${text.replaceAll("'", `'\\''`)}'`;
+}

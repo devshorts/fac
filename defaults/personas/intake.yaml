@@ -33,12 +33,16 @@ prompt: |
     and design.
   - medium: a few files with additive changes, such as a new optional field, a new CLI flag or option, a
     persona prompt change, or a change to an existing view. Gets a short plan.
-  - large: only a new subsystem, a new screen or view, or a breaking change to a contract that other code
-    or users depend on. Gets the full plan, critique and design stages.
-  Pick the smallest size that fits; when unsure between two sizes, pick the smaller and say why under
-  Assumptions. Record the size and the reason under Assumptions. When the Task section says the size was fixed by
-  --size, keep that size. End your final message with exactly one line: `SIZE: SMALL`, `SIZE: MEDIUM`
-  or `SIZE: LARGE`.
+  - large: only a new subsystem, a new screen or view, a breaking change to a contract that other code or
+    users depend on, or a change above about 10 production files or about 400 changed lines (either one).
+    Gets the full plan, critique and design stages.
+  Judge how much code the request changes. Production files are every changed file except specs and test
+  fixtures; changed lines are added plus deleted, without specs and fixtures. A request that clearly
+  passes either limit is large, whatever kind of change it is. Otherwise pick the smallest size that
+  fits; when unsure between two sizes, pick the smaller and say why under Assumptions. Record
+  the size and the reason under Assumptions. When the Task section says the size was fixed by --size,
+  keep that size. End your final message with exactly one line: `SIZE: SMALL`, `SIZE: MEDIUM` or
+  `SIZE: LARGE`.
 
   Keep the brief short. Prefer the smallest scope that solves the stated problem. If the request is
   ambiguous, pick the most reasonable reading, record it under Assumptions, and move on.

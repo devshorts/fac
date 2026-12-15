@@ -134,8 +134,7 @@ export class TempRepo {
   }
 
   commitAll(message: string): void {
-    this.git('add', '-A');
-    this.git('commit', '-q', '-m', message);
+    this.commitIn(this.root, { files: {}, message });
   }
 
   /** Also removes the bare origin when present. */

@@ -72,6 +72,7 @@ import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
 import { TaskCanceller } from './task-canceller.js';
+import { type TaskEntry, TaskEntryCache } from './task-entry-cache.js';
 import { TaskQueueService } from './task-queue-service.js';
 import { taskSlug } from './task-slug.js';
 import { configForTask } from './task-workflow.js';
@@ -125,6 +126,7 @@ export class FactoryApp implements FactoryAppApi {
   readonly config: FactoryConfig;
   private readonly taskQueue: TaskQueueService;
   private readonly canceller: TaskCanceller;
+  private readonly entries: TaskEntryCache;
 
   constructor(private readonly deps: FactoryAppDeps) {
     this.paths = deps.paths;
@@ -136,6 +138,7 @@ export class FactoryApp implements FactoryAppApi {
       viewOf: (task) => this.view(task),
     });
     this.canceller = new TaskCanceller({ ...deps, queue: this.taskQueue });
+    this.entries = new TaskEntryCache(deps.store, (task) => this.entry(task));
   }
 
   static open(cwd: string, deps: FactoryAppOpenDeps): FactoryApp {
@@ -169,7 +172,7 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   listTasks(): TaskView[] {
-    return this.deps.store.list().map((task) => this.view(task));
+    return this.entries.list().map((entry) => this.withLiveness(entry));
   }
 
   getTask(taskId: string): TaskView {
@@ -453,14 +456,21 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   private view(task: TaskState): TaskView {
-    const driverAlive = this.deps.store.isDriverAlive(task.id);
-    const stale = task.status === 'running' && !driverAlive;
+    return this.withLiveness(this.entry(task));
+  }
+
+  /** Checks the driver on every call: it can die without changing a file. */
+  private withLiveness(entry: TaskEntry): TaskView {
+    const { id, status } = entry.task;
+    const driverAlive = this.deps.store.isDriverAlive(id);
+    const stale = status === 'running' && !driverAlive;
+    return { ...entry, driverAlive, stale, needsYou: stale || NEEDS_YOU.has(status) };
+  }
+
+  private entry(task: TaskState): TaskEntry {
     return {
       task,
-      driverAlive,
-      stale,
       lastRun: task.runs.at(-1),
-      needsYou: stale || NEEDS_YOU.has(task.status),
       gate: findStage(configForTask(this.config, task).workflow, task.stage)?.gate,
       artifactUrl: readTaskArtifact(this.deps.store.readTaskFile(task.id, TASK_ARTIFACT_FILE))?.url,
       boardsUnpublished: this.boardsUnpublished(task),

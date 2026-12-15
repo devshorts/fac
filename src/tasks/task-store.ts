@@ -11,9 +11,13 @@ export interface TaskStore {
   allocateId(): string;
   /** First write of state.yaml for a freshly allocated id. */
   init(state: TaskState): void;
+  /** Ids of all task folders, sorted; a folder may hold no readable state.yaml. */
+  taskIds(): string[];
   /** All tasks sorted by id. Unreadable task folders are skipped. */
   list(): TaskState[];
   load(taskId: string): TaskState;
+  /** Differs from an earlier result once state.yaml or a named task file was written, replaced, added or removed. */
+  contentSignature(taskId: string, fileNames: readonly string[]): string;
   /** Validates, then writes via temp file + rename so readers never see a torn file. */
   save(state: TaskState): void;
   appendInbox(taskId: string, event: InboxEvent): void;

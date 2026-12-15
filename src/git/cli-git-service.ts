@@ -8,7 +8,9 @@ import { FactoryError } from '../engine/errors.js';
 import type {
   AddWorktreeRequest,
   DeleteBranchRequest,
+  DiffBases,
   DiffNoIndexRequest,
+  FetchBranchRequest,
   FileChange,
   GitService,
   RemoteBranchRequest,
@@ -22,6 +24,14 @@ const NUMSTAT = ['diff', '--numstat', '-z', '--no-renames'];
 
 /** `git ls-remote --exit-code` exits 2 when no ref matches. */
 const LS_REMOTE_NO_MATCH = 2;
+
+/** Makes git and ssh fail instead of asking for credentials. */
+const NO_PROMPT_ENV = { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS_REQUIRE: 'never' };
+
+interface GitRunOptions {
+  env?: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+}
 
 export class GitError extends FactoryError {
   constructor(
@@ -59,6 +69,30 @@ export class CliGitService implements GitService {
     return this.git(cwd, ['status', '--porcelain']) === '';
   }
 
+  currentBranch(cwd: string): string | undefined {
+    const branch = this.git(cwd, ['branch', '--show-current']);
+    return branch === '' ? undefined : branch;
+  }
+
+  /**
+   * The empty --refmap keeps the configured refspec from updating the tracking ref, whose lock parallel fetches from
+   * other worktrees would race for. FETCH_HEAD is per worktree.
+   */
+  fetchBranch(request: FetchBranchRequest): string {
+    const { cwd, remote, branch, timeoutMs } = request;
+    const args = ['fetch', '--quiet', '--no-tags', '--refmap=', remote, `refs/heads/${branch}`];
+    this.run(cwd, args, { env: { ...process.env, ...NO_PROMPT_ENV }, timeoutMs });
+    return this.revParse(cwd, 'FETCH_HEAD');
+  }
+
+  isAncestor(cwd: string, range: { ancestor: string; descendant: string }): boolean {
+    return this.git(cwd, ['rev-list', '--count', range.ancestor, `^${range.descendant}`]) === '0';
+  }
+
+  fastForward(cwd: string, commit: string): void {
+    this.git(cwd, ['merge', '--ff-only', '--quiet', commit]);
+  }
+
   /**
    * Not through git(): exit 1 with output means the files differ, and the diff keeps its trailing newline. Git also
    * exits 1 when it cannot read a path, with nothing on stdout.
@@ -77,9 +111,11 @@ export class CliGitService implements GitService {
     }
   }
 
-  async worktreeChanges(cwd: string, base: string): Promise<WorktreeChanges> {
+  /** Given several bases, merge-base treats them as one merged commit and so returns the closest shared commit. */
+  async worktreeChanges(cwd: string, bases: DiffBases): Promise<WorktreeChanges> {
+    const sharedCommit = (await this.runAsync(cwd, ['merge-base', 'HEAD', ...bases])).trim();
     return {
-      committed: parseNumStat(await this.runAsync(cwd, [...NUMSTAT, `${base}...HEAD`])),
+      committed: parseNumStat(await this.runAsync(cwd, [...NUMSTAT, sharedCommit, 'HEAD'])),
       uncommitted: await this.uncommittedChanges(cwd),
     };
   }
@@ -135,9 +171,10 @@ export class CliGitService implements GitService {
     return this.run(cwd, args).trim();
   }
 
-  private run(cwd: string, args: string[]): string {
+  private run(cwd: string, args: string[], options: GitRunOptions = {}): string {
+    const { env, timeoutMs } = options;
     try {
-      return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      return execFileSync('git', args, { cwd, env, timeout: timeoutMs, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (error) {
       throw new GitError(args, stderrOf(error));
     }

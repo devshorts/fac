@@ -12,7 +12,7 @@ function pane(name: Extract<HitTarget, { kind: 'pane' }>['pane'], row?: number):
 }
 
 function layoutAt(columns: number, rows: number, fileNames: readonly string[] = ['brief.md', 'plan.md']): TaskViewLayout {
-  return taskViewLayout({ columns, rows, fileNames, decisionCount: 1, artifactRows: 3 });
+  return taskViewLayout({ columns, rows, fileNames, decisionCount: 1, artifactRows: 3, notice: false });
 }
 
 function regionsFor(state: Partial<ViewState>, options: { layout?: TaskViewLayout; fileCount?: number } = {}) {

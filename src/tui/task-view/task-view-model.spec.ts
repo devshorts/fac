@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
 import { agentRun, taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
+import { ShippedConfig } from '../../testing/shipped-config.js';
 import { taskViewLayout } from '../screen-layout.js';
 import { lineText } from '../text/styled-text.js';
 import {
@@ -10,6 +11,7 @@ import {
   buildArtifactsSummary,
   buildDecisions,
   buildTaskViewModel,
+  dedupeArtifacts,
   findArtifacts,
   overviewCards,
   textTabLines,
@@ -79,7 +81,7 @@ describe('buildDecisions', () => {
 
 
 describe('buildArtifactsSummary', () => {
-  const base = { branch: 'factory/T-001', facts: [], taskDir: '/repo/.factory/tasks/T-001', files: [], agentTexts: [], runLogLinks: [] };
+  const base = { branch: 'factory/T-001', facts: [], canvasUrl: undefined, taskDir: '/repo/.factory/tasks/T-001', files: [], agentTexts: [], runLogLinks: [] };
 
   it('finds the PR in run logs with its state and puts it first among the links', () => {
     const summary = buildArtifactsSummary({
@@ -188,6 +190,17 @@ describe('buildTaskViewModel', () => {
     expect(model.stagePersona).toBe('designer (claude)');
   });
 
+  it('builds the header and the stage persona of an onboard task from the onboarding workflow', () => {
+    const config = { ...tuiTestConfig(), personas: ShippedConfig.load().personas };
+    const view = taskView('T-002', { status: 'awaiting_gate', stage: 'onboard', kind: 'onboard' });
+
+    const model = buildTaskViewModel(sources({ view, config }));
+
+    expect(model.header.stages.map((stage) => stage.name)).toEqual(['onboard', 'apply', 'cleanup']);
+    expect(model.header.note.text).toBe('onboard: review onboarding');
+    expect(model.stagePersona).toBe('onboarder (claude)');
+  });
+
   it('collects the PR from agent replies and links from files', () => {
     const runChats = [{ run: PLAN_RUN, items: [{ kind: 'text' as const, text: 'PR: https://github.com/a/b/pull/3' }] }];
 
@@ -222,7 +235,7 @@ describe('buildTaskViewModel', () => {
   it('lists the recorded canvas first and once', () => {
     const view = taskView('T-001', { status: 'awaiting_gate', stage: 'design', artifactUrl: 'https://claude.ai/artifact/abc' });
 
-    expect(buildTaskViewModel(sources({ view, runChats: [] })).artifacts).toEqual([
+    expect(buildTaskViewModel(sources({ view, runChats: [] })).artifacts.links).toEqual([
       { label: 'design canvas', url: 'https://claude.ai/artifact/abc' },
     ]);
   });
@@ -230,7 +243,7 @@ describe('buildTaskViewModel', () => {
   it('lists a recorded canvas outside claude.ai', () => {
     const view = taskView('T-001', { status: 'awaiting_gate', stage: 'design', artifactUrl: 'https://example.dev/canvas' });
 
-    expect(buildTaskViewModel(sources({ view })).artifacts[0]).toEqual({
+    expect(buildTaskViewModel(sources({ view, runChats: [] })).artifacts.links[0]).toEqual({
       label: 'design canvas',
       url: 'https://example.dev/canvas',
     });
@@ -253,7 +266,7 @@ describe('buildTaskViewModel', () => {
 });
 
 describe('overviewCards', () => {
-  const layout = taskViewLayout({ rows: 40, columns: 100, fileNames: [], decisionCount: 1, artifactRows: 2 }).overview;
+  const layout = taskViewLayout({ rows: 40, columns: 100, fileNames: [], decisionCount: 1, artifactRows: 2, notice: false }).overview;
 
   it('renders the brief as markdown and marks decisions with a green +', () => {
     const model = buildTaskViewModel({
@@ -294,7 +307,7 @@ describe('overviewCards', () => {
 });
 
 describe('textTabLines', () => {
-  const layout = taskViewLayout({ rows: 40, columns: 84, fileNames: ['brief.md', 'plan.md'], decisionCount: 0, artifactRows: 1 });
+  const layout = taskViewLayout({ rows: 40, columns: 84, fileNames: ['brief.md', 'plan.md'], decisionCount: 0, artifactRows: 1, notice: false });
   const content = {
     chat: [],
     files: [

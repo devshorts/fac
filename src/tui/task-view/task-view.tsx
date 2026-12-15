@@ -45,6 +45,8 @@ function Panel(props: TaskViewProps) {
           selectedRow={props.selectedArtifactRow}
           liveChatSubtitle={model.stagePersona}
           focused={state.focus === 'panel'}
+          notice={model.boardsNotice}
+          columns={layout.columns}
         />
       );
     case 'files':

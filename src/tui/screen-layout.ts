@@ -72,8 +72,10 @@ export interface OverviewLayout {
   readonly decisionsBody: number;
   readonly briefBody: number;
   readonly artifactsBody: number;
-  /** panelRows minus every other card's outer height minus 3; at least 0. */
+  /** panelRows minus the notice row, every other card's outer height and 3; at least 0. */
   readonly liveChatBody: number;
+  /** 1 while the boards notice shows above the cards, else 0. */
+  readonly noticeRows: number;
 }
 
 export interface FilesLayout {
@@ -155,7 +157,8 @@ export function dashboardLayout(size: TerminalSize): DashboardLayout {
 
 interface OverviewInput {
   readonly columns: number;
-  readonly panelRows: number;
+  /** Rows under the notice row, if any. */
+  readonly cardRows: number;
   readonly decisionCount: number;
   readonly artifactRows: number;
 }
@@ -165,15 +168,15 @@ function overviewBodies(input: OverviewInput, sideBySide: boolean) {
   const decisionsOuter = decisionsBody + CARD_CHROME_ROWS;
   const reserved = CARD_CHROME_ROWS * 3;
   if (sideBySide) {
-    const briefBody = clamp(input.panelRows - decisionsOuter - reserved, 2, 7);
-    const liveChatBody = input.panelRows - (briefBody + CARD_CHROME_ROWS) - decisionsOuter - CARD_CHROME_ROWS;
+    const briefBody = clamp(input.cardRows - decisionsOuter - reserved, 2, 7);
+    const liveChatBody = input.cardRows - (briefBody + CARD_CHROME_ROWS) - decisionsOuter - CARD_CHROME_ROWS;
     return { decisionsBody, briefBody, artifactsBody: briefBody, liveChatBody: Math.max(liveChatBody, 0) };
   }
   const artifactsBody = clamp(input.artifactRows, 1, 4);
   const artifactsOuter = artifactsBody + CARD_CHROME_ROWS;
-  const briefBody = clamp(input.panelRows - decisionsOuter - artifactsOuter - reserved, 1, 5);
+  const briefBody = clamp(input.cardRows - decisionsOuter - artifactsOuter - reserved, 1, 5);
   const liveChatBody =
-    input.panelRows - (briefBody + CARD_CHROME_ROWS) - artifactsOuter - decisionsOuter - CARD_CHROME_ROWS;
+    input.cardRows - (briefBody + CARD_CHROME_ROWS) - artifactsOuter - decisionsOuter - CARD_CHROME_ROWS;
   return { decisionsBody, briefBody, artifactsBody, liveChatBody: Math.max(liveChatBody, 0) };
 }
 
@@ -188,7 +191,7 @@ export function overviewArtifactsWidth(columns: number): number {
   return innerWidth(overviewOuterWidths(columns).artifactsOuter);
 }
 
-function overviewLayout(input: OverviewInput): OverviewLayout {
+function overviewLayout(input: OverviewInput & { readonly noticeRows: number }): OverviewLayout {
   const sideBySide = input.columns >= OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS;
   const { briefOuter, artifactsOuter } = overviewOuterWidths(input.columns);
   return {
@@ -198,6 +201,7 @@ function overviewLayout(input: OverviewInput): OverviewLayout {
     briefWidth: innerWidth(briefOuter),
     artifactsWidth: innerWidth(artifactsOuter),
     fullWidth: innerWidth(input.columns),
+    noticeRows: input.noticeRows,
     ...overviewBodies(input, sideBySide),
   };
 }
@@ -220,31 +224,41 @@ export function taskViewLayout(input: {
   decisionCount: number;
   /** artifactLines(...).lines.length at overviewArtifactsWidth(columns); used only when stacked. */
   artifactRows: number;
+  /** The boards notice row shows above the Overview cards. */
+  notice: boolean;
 }): TaskViewLayout {
   const { columns } = input;
   const panelRows = Math.max(input.rows - VIEW_CHROME_ROWS, MIN_PANEL_ROWS);
+  const noticeRows = input.notice ? 1 : 0;
   return {
     columns,
     panelRows,
     textWidth: innerWidth(columns),
     textViewport: panelRows - BOX_CHROME_ROWS - 1,
     chatViewport: panelRows - BOX_CHROME_ROWS - CHAT_INPUT_ROWS,
-    overview: overviewLayout({ columns, panelRows, decisionCount: input.decisionCount, artifactRows: input.artifactRows }),
+    overview: overviewLayout({
+      columns,
+      cardRows: panelRows - noticeRows,
+      noticeRows,
+      decisionCount: input.decisionCount,
+      artifactRows: input.artifactRows,
+    }),
     files: filesLayout({ columns, panelRows, fileNames: input.fileNames }),
   };
 }
 
-/** Frame boxes of the four Overview cards; outer height of each is its body + 3. */
+/** Frame boxes of the four Overview cards, below the notice row; outer height of each is its body + 3. */
 export function overviewCardBoxes(layout: TaskViewLayout): OverviewCardBoxes {
   const { overview, columns } = layout;
+  const top = PANEL_TOP + overview.noticeRows;
   const briefHeight = overview.briefBody + CARD_CHROME_ROWS;
   const artifactsHeight = overview.artifactsBody + CARD_CHROME_ROWS;
   const sideBySide = overview.arrangement === 'side-by-side';
-  const brief = { x: 0, y: PANEL_TOP, width: overview.briefOuter, height: briefHeight };
+  const brief = { x: 0, y: top, width: overview.briefOuter, height: briefHeight };
   const artifacts = sideBySide
-    ? { x: overview.briefOuter, y: PANEL_TOP, width: overview.artifactsOuter, height: artifactsHeight }
-    : { x: 0, y: PANEL_TOP + briefHeight, width: columns, height: artifactsHeight };
-  const decisionsTop = sideBySide ? PANEL_TOP + briefHeight : artifacts.y + artifactsHeight;
+    ? { x: overview.briefOuter, y: top, width: overview.artifactsOuter, height: artifactsHeight }
+    : { x: 0, y: top + briefHeight, width: columns, height: artifactsHeight };
+  const decisionsTop = sideBySide ? top + briefHeight : artifacts.y + artifactsHeight;
   const decisions = { x: 0, y: decisionsTop, width: columns, height: overview.decisionsBody + CARD_CHROME_ROWS };
   const liveChat = {
     x: 0,

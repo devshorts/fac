@@ -200,7 +200,9 @@ export function App({
     openApproval: (pending) => {
       setMode({ kind: 'confirm', pending, returnTo: screen });
       setScreen({ kind: 'view', taskId: pending.taskId });
-      setViewState(showFile(frame === undefined ? INITIAL_VIEW : frame.shown, detail.files, gateKeyFile(app.config, pending.stage)));
+      const task = views.find((view) => view.task.id === pending.taskId)?.task;
+      const keyFile = task === undefined ? undefined : keyFileOf(task);
+      setViewState(showFile(frame === undefined ? INITIAL_VIEW : frame.shown, detail.files, keyFile));
     },
     closeApproval: () => {
       if (mode.kind === 'confirm') setScreen(mode.returnTo);
@@ -306,7 +308,7 @@ export function App({
     frame === undefined || viewed === undefined ? null : (
       <ChatInput
         focused={inputFocused}
-        persona={stagePersona(app.config, viewed.task.stage)?.persona}
+        persona={stagePersona(configForTask(app.config, viewed.task), viewed.task.stage)?.persona}
         draft={chatDrafts.get(viewed.task.id) ?? EMPTY_EDITOR}
         onDraftChange={(draft) => setChatDrafts((drafts) => new Map(drafts).set(viewed.task.id, draft))}
         onSubmit={sendFromChat}

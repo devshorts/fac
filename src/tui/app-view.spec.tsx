@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import { BOARDS_NOT_PUBLISHED } from '../tasks/gate-questions.js';
 import { agentRun, commandRun, taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PANEL_TOP, TAB_STRIP_ROW, type TerminalSize } from './screen-layout.js';
@@ -70,6 +71,31 @@ describe('task view', () => {
 
     expect(h.frame()).toMatch(/size {4}small \(set by --size\)/);
     expect(h.frame()).toContain('session fac T-001 plan (planner) (sid-1)');
+  });
+
+  it('shows the unpublished boards notice on the row above the Brief and Artifacts cards', async () => {
+    const h = harness([taskView('T-001', { status: 'awaiting_gate', stage: 'design', boardsUnpublished: true })]);
+    await h.start();
+
+    await h.press(KEYS.enter);
+    const lines = rows(h);
+
+    expect(lines[PANEL_TOP]).toContain(BOARDS_NOT_PUBLISHED);
+    expect(h.styledFrame().styleOf(BOARDS_NOT_PUBLISHED)?.fg).toBe(PALETTE.yellow);
+    expect(lines[PANEL_TOP + 1]).toMatch(/^╭/);
+    expect(lines[PANEL_TOP + 2]).toContain('Brief');
+    expect(lines[PANEL_TOP + 2]).toContain('Artifacts');
+  });
+
+  it('lists the recorded canvas among the links and hides the notice once published', async () => {
+    const url = 'https://claude.ai/artifact/canvas';
+    const h = harness([taskView('T-001', { status: 'awaiting_gate', stage: 'design', artifactUrl: url })], { columns: 140 });
+    await h.start();
+
+    await h.press(KEYS.enter);
+
+    expect(h.frame()).toContain(`design canvas  ${url}`);
+    expect(h.frame()).not.toContain(BOARDS_NOT_PUBLISHED);
   });
 
   it('shows why the last run was skipped on the Log tab', async () => {

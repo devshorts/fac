@@ -9,7 +9,7 @@ function numbered(count: number) {
   return Array.from({ length: count }, (_, index) => plainLine(`line ${index + 1}`));
 }
 
-const layout = taskViewLayout({ rows: 30, columns: 100, fileNames: [], decisionCount: 2, artifactRows: 2 }).overview;
+const layout = taskViewLayout({ rows: 30, columns: 100, fileNames: [], decisionCount: 2, artifactRows: 2, notice: false }).overview;
 const cards = {
   brief: numbered(20),
   artifacts: { lines: numbered(12), selectableRows: [0, 11] },

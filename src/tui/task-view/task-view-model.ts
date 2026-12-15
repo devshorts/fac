@@ -3,6 +3,8 @@ import { pathToFileURL } from 'node:url';
 
 import type { FactoryConfig } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
+import { configForTask } from '../../engine/task-workflow.js';
+import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
 import { sessionLabel, sizeDetailLabel, stagePersona } from '../../views/task-labels.js';
 import type { OverviewLayout, TaskViewLayout } from '../screen-layout.js';
@@ -35,7 +37,10 @@ export interface ArtifactsSummary {
   readonly facts: readonly TaskFact[];
   /** Task files named design*.md, each with a file:// url. */
   readonly designFiles: readonly Artifact[];
-  /** Selectable links in display order: the PR url first (when found), then claude.ai artifact links. c/o act on these. */
+  /**
+   * Selectable links in display order: the PR url first (when found), then the design canvas recorded by
+   * `fac artifact`, then claude.ai artifact links. c/o act on these.
+   */
   readonly links: readonly Artifact[];
 }
 
@@ -68,6 +73,8 @@ export interface TaskViewModel {
   /** brief.md source lines (rendered at the card or tab width later). */
   readonly brief: readonly string[];
   readonly artifacts: ArtifactsSummary;
+  /** BOARDS_NOT_PUBLISHED when the current gate has unpublished design boards. */
+  readonly boardsNotice: string | undefined;
   readonly decisions: readonly string[];
   readonly chat: readonly ChatBlock[];
   /** `<persona> (<runner>)` of the current stage; undefined for command stages. */
@@ -138,6 +145,8 @@ function designFileArtifacts(taskDir: string, files: readonly TaskFileText[]): A
 export function buildArtifactsSummary(request: {
   branch: string;
   facts: readonly TaskFact[];
+  /** The canvas link recorded by `fac artifact`; any https:// URL, so it skips the line filters of findArtifacts. */
+  canvasUrl: string | undefined;
   /** Absolute task folder, for design file urls. */
   taskDir: string;
   files: readonly TaskFileText[];
@@ -147,7 +156,8 @@ export function buildArtifactsSummary(request: {
   const fileSources = request.files.map((file) => ({ source: file.name, text: file.lines.join('\n') }));
   const texts = [...fileSources, ...request.agentTexts].map((source) => source.text);
   const pullRequest = findPullRequest([...texts, ...request.runLogLinks]);
-  const others = findArtifacts([...fileSources, ...request.agentTexts]);
+  const canvas: Artifact[] = request.canvasUrl === undefined ? [] : [{ label: 'design canvas', url: request.canvasUrl }];
+  const others = dedupeArtifacts([...canvas, ...findArtifacts([...fileSources, ...request.agentTexts])]);
   const prLink: Artifact[] = pullRequest === undefined ? [] : [{ label: 'pull request', url: pullRequest.url }];
   return {
     pullRequest,
@@ -224,28 +234,31 @@ function taskFacts(view: TaskView): TaskFact[] {
   return [{ label: 'size', value: sizeDetailLabel(view) }, ...sessionFact];
 }
 
-function stagePersonaText(sources: TaskViewSources): string | undefined {
-  const persona = stagePersona(sources.config, sources.view.task.stage);
+function stagePersonaText(config: TaskViewSources['config'], stage: string): string | undefined {
+  const persona = stagePersona(config, stage);
   return persona === undefined ? undefined : `${persona.persona} (${persona.runner})`;
 }
 
 /** Assembles everything the task view shows except the per-width rendering. */
 export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
   const entries = buildChat(sources.events, sources.runChats);
+  const config = configForTask(sources.config, sources.view.task);
   return {
-    header: buildHeader(sources.view, sources.config),
+    header: buildHeader(sources.view, config),
     brief: fileLines(sources.files, BRIEF_FILE),
     artifacts: buildArtifactsSummary({
       branch: sources.view.task.branch,
       facts: taskFacts(sources.view),
+      canvasUrl: sources.view.artifactUrl,
       taskDir: sources.taskDir,
       files: sources.files,
       agentTexts: agentTexts(entries),
       runLogLinks: sources.runLogLinks,
     }),
+    boardsNotice: sources.view.boardsUnpublished ? BOARDS_NOT_PUBLISHED : undefined,
     decisions: buildDecisions(sources.events, fileLines(sources.files, DECISIONS_FILE)),
     chat: foldChat(entries, thinkingPersona(sources.view)),
-    stagePersona: stagePersonaText(sources),
+    stagePersona: stagePersonaText(config, sources.view.task.stage),
   };
 }
 

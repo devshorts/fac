@@ -77,6 +77,7 @@ export function buildViewFrame({ data, detail, viewState, size }: ViewFrameReque
     fileNames: detail.files,
     decisionCount: model.decisions.length,
     artifactRows: artifacts.lines.length,
+    notice: model.boardsNotice !== undefined,
   });
   const shown = resolveView(viewState, fileCount);
   const content = { chat: model.chat, files: data.files, logTitle: detail.logTitle, logLines: detail.logLines };

@@ -22,8 +22,9 @@ function area(box: Box): number {
   return box.width * box.height;
 }
 
-function viewLayout(size: { columns: number; rows: number }, decisionCount = 0): TaskViewLayout {
-  return taskViewLayout({ ...size, fileNames: ['brief.md', 'plan.md'], decisionCount, artifactRows: 2 });
+function viewLayout(size: { columns: number; rows: number }, options: { decisionCount?: number; notice?: boolean } = {}): TaskViewLayout {
+  const { decisionCount = 0, notice = false } = options;
+  return taskViewLayout({ ...size, fileNames: ['brief.md', 'plan.md'], decisionCount, artifactRows: 2, notice });
 }
 
 function overviewCardRows(layout: TaskViewLayout): number {
@@ -80,7 +81,7 @@ describe('taskViewLayout', () => {
   ])(
     '$columns x $rows with $decisionCount decisions sizes the card bodies',
     ({ rows, columns, decisionCount, brief, artifacts, decisions, liveChat }) => {
-      const { overview } = viewLayout({ columns, rows }, decisionCount);
+      const { overview } = viewLayout({ columns, rows }, { decisionCount });
 
       expect([overview.briefBody, overview.artifactsBody, overview.decisionsBody, overview.liveChatBody]).toEqual([
         brief,
@@ -111,7 +112,7 @@ describe('taskViewLayout', () => {
 
   it('fits the Files list to the longest name within 16 columns and a third of the width', () => {
     const files = (fileNames: string[], columns: number) =>
-      taskViewLayout({ rows: 40, columns, fileNames, decisionCount: 0, artifactRows: 1 }).files;
+      taskViewLayout({ rows: 40, columns, fileNames, decisionCount: 0, artifactRows: 1, notice: false }).files;
 
     expect(files(['a.md'], 100)).toEqual({ listOuter: 16, listRows: 30, readerWidth: 80, readerViewport: 29 });
     expect(files(['a-rather-long-file-name.md'], 120).listOuter).toBe(32);
@@ -142,6 +143,17 @@ describe('overviewCardBoxes', () => {
     expect(boxes.artifacts).toEqual({ x: 0, y: PANEL_TOP + 4, width: 80, height: 5 });
     expect(boxes.decisions.y).toBe(PANEL_TOP + 9);
     expect(boxes.liveChat.y).toBe(PANEL_TOP + 13);
+  });
+
+  it('moves every card down one row under the boards notice and keeps them inside the panel', () => {
+    const plain = viewLayout({ columns: 100, rows: 40 });
+    const noticed = viewLayout({ columns: 100, rows: 40 }, { notice: true });
+    const boxes = overviewCardBoxes(noticed);
+
+    expect(noticed.overview.noticeRows).toBe(1);
+    expect(boxes.brief.y).toBe(PANEL_TOP + 1);
+    expect(overviewCardRows(noticed)).toBe(overviewCardRows(plain) - 1);
+    expect(boxes.liveChat.y + boxes.liveChat.height).toBe(PANEL_TOP + noticed.panelRows);
   });
 });
 

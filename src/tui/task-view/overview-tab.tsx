@@ -3,8 +3,10 @@ import { Box } from 'ink';
 import { Card } from '../card.js';
 import type { PaneContent } from '../hit-regions.js';
 import { CARD_CHROME_ROWS, type Box as ScreenBox, type OverviewCardBoxes, type OverviewLayout } from '../screen-layout.js';
-import type { StyledLine } from '../text/styled-text.js';
+import { StyledLineText } from '../text/styled-line.js';
+import { span, type StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
+import { clipSpans } from '../text/word-wrap.js';
 import type { OverviewWindows } from './overview-windows.js';
 
 export interface OverviewTabProps {
@@ -17,6 +19,9 @@ export interface OverviewTabProps {
   readonly liveChatSubtitle: string | undefined;
   /** Panel focus: Artifacts border cyan and the selected link highlighted. */
   readonly focused: boolean;
+  /** model.boardsNotice: one yellow row above the cards, cut to `columns`; the layout reserves it. */
+  readonly notice: string | undefined;
+  readonly columns: number;
 }
 
 function highlighted(line: StyledLine): StyledLine {
@@ -33,8 +38,9 @@ function artifactsContent(windows: OverviewWindows, selectedRow: number | undefi
   return { ...windows.artifacts, lines };
 }
 
-/** Brief and Artifacts (side by side or stacked), then Decisions, then Live chat taking the leftover rows. */
-export function OverviewTab({ windows, arrangement, boxes, selectedRow, liveChatSubtitle, focused }: OverviewTabProps) {
+/** The boards notice, Brief and Artifacts (side by side or stacked), then Decisions, then Live chat taking the leftover rows. */
+export function OverviewTab(props: OverviewTabProps) {
+  const { windows, arrangement, boxes, selectedRow, liveChatSubtitle, focused, notice } = props;
   const sideBySide = arrangement === 'side-by-side';
   const brief = (
     <Card title="Brief" focused={false} width={boxes.brief.width} height={boxes.brief.height}>
@@ -48,6 +54,7 @@ export function OverviewTab({ windows, arrangement, boxes, selectedRow, liveChat
   );
   return (
     <Box flexDirection="column" flexShrink={0}>
+      {notice === undefined ? null : <StyledLineText line={{ spans: clipSpans([span(notice, 'yellow')], props.columns) }} />}
       {sideBySide ? (
         <Box flexShrink={0}>
           {brief}

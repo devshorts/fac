@@ -254,6 +254,23 @@ describe('FactoryApp.deleteTask', () => {
     expect(fs.existsSync(f.h.repo.paths.taskDir(task.id))).toBe(false);
   });
 
+  it('reports the local branch it keeps', () => {
+    const f = fixture();
+    const task = f.newTask();
+    f.finish(task.id, 'done');
+
+    expect(f.h.app.deleteTask(task.id)).toEqual({ keptBranch: task.branch });
+    expect(f.localBranch(task)).toContain(task.branch);
+  });
+
+  it('reports no kept branch once cancel removed it', async () => {
+    const f = fixture();
+    const task = f.newTask();
+    await f.h.app.cancel(task.id, { source: 'cli' });
+
+    expect(f.h.app.deleteTask(task.id)).toEqual({ keptBranch: undefined });
+  });
+
   it('drops a deleted done task from the dependencies of queued tasks', () => {
     const f = fixture();
     const first = f.newTask('First');

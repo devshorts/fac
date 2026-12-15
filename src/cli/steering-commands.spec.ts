@@ -216,6 +216,21 @@ describe('fac delete', () => {
     expect(context.out.at(-1)).toBe(`Deleted .factory/tasks/${task.id}/.`);
   });
 
+  it('names the local branch a done task leaves behind and the command that removes it', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+    h.store.save({ ...h.task(task.id), status: 'done' });
+    h.app.clean(task.id, { force: false });
+    const context = new RecordingCliContext(h.app);
+
+    await buildProgram(context).parseAsync(['delete', task.id], { from: 'user' });
+
+    expect(context.out).toEqual([
+      `Deleted .factory/tasks/${task.id}/.`,
+      `Kept branch ${task.branch}; remove it with \`git branch -D ${task.branch}\`.`,
+    ]);
+  });
+
   it('refuses a task that is not cancelled or done', async () => {
     const h = builderRepo();
     const task = h.newTask();

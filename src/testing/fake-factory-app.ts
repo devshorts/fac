@@ -5,6 +5,7 @@ import type {
   CancelInput,
   CancelPreview,
   CancelReport,
+  DeleteReport,
   FactoryAppApi,
   NewTaskInput,
   NewTaskResult,
@@ -175,7 +176,7 @@ export class FakeFactoryApp implements FactoryAppApi {
     worktree: true,
     branch: true,
   }));
-  readonly deleteTask = vi.fn<(taskId: string) => void>();
+  readonly deleteTask = vi.fn<(taskId: string) => DeleteReport>(() => ({ keptBranch: undefined }));
   readonly ensureDriver = vi.fn<(taskId: string) => void>();
   readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
   readonly addDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);

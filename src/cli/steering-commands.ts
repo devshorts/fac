@@ -214,8 +214,11 @@ function deleteCommand(context: CliContext): CommandSpec {
     action: async (invocation) => {
       const app = await context.openApp();
       const id = invocation.text(0);
-      app.deleteTask(id);
+      const { keptBranch } = app.deleteTask(id);
       context.io.out(`Deleted ${app.paths.relativeTaskDir(id)}/.`);
+      if (keptBranch !== undefined) {
+        context.io.out(`Kept branch ${keptBranch}; remove it with \`git branch -D ${keptBranch}\`.`);
+      }
     },
   };
 }

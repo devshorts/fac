@@ -56,6 +56,7 @@ import type {
   CancelInput,
   CancelPreview,
   CancelReport,
+  DeleteReport,
   DriveOutcome,
   FactoryAppApi,
   NewTaskInput,
@@ -345,14 +346,16 @@ export class FactoryApp implements FactoryAppApi {
     return this.canceller.preview(taskId);
   }
 
-  deleteTask(taskId: string): void {
+  deleteTask(taskId: string): DeleteReport {
     const task = this.requireStatus(taskId, DELETABLE, 'delete');
     if (this.deps.store.isDriverAlive(taskId)) throw new FactoryError(`${taskId} has a running driver; wait for it to exit.`);
     this.requireWorktreeGone(task);
+    const keptBranch = this.deps.git.branchExists(this.paths.repoRoot, task.branch) ? task.branch : undefined;
 
     this.taskQueue.dropDependency(taskId);
     this.startQueued();
     fs.rmSync(this.paths.taskDir(taskId), { recursive: true, force: true });
+    return { keptBranch };
   }
 
   ensureDriver(taskId: string): void {

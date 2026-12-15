@@ -203,6 +203,11 @@ export interface CancelReport {
   failed: boolean;
 }
 
+export interface DeleteReport {
+  /** Local branch the deleted task leaves behind; undefined when it is already gone. */
+  keptBranch: string | undefined;
+}
+
 /** What a cancel would remove right now. */
 export interface CancelPreview {
   taskId: string;
@@ -286,9 +291,9 @@ export interface FactoryAppApi {
   previewCancel(taskId: string): Promise<CancelPreview>;
   /**
    * Removes .factory/tasks/<id>/. Allowed when cancelled or done, no driver is alive and the worktree is gone; else
-   * FactoryError.
+   * FactoryError. The local branch stays, and a new task that takes the freed id and the same title cannot reuse it.
    */
-  deleteTask(taskId: string): void;
+  deleteTask(taskId: string): DeleteReport;
   /** Spawns `fac drive <id>` detached unless a live driver holds the lock. */
   ensureDriver(taskId: string): void;
   /**

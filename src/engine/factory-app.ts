@@ -10,6 +10,7 @@ import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
 import { createRunners } from '../runners/runner-registry.js';
 import type { ChatLogParser } from '../runners/runner.js';
+import { latestAgentSession } from '../tasks/agent-session.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import {
   GATE_QUESTIONS_FILE,
@@ -187,13 +188,14 @@ export class FactoryApp implements FactoryAppApi {
 
   resumeTarget(taskId: string): ResumeTarget | undefined {
     const task = this.load(taskId);
-    const run = task.runs.findLast((candidate) => candidate.sessionId !== undefined && candidate.runner !== undefined);
-    if (run?.sessionId === undefined || run.runner === undefined) return undefined;
+    const session = latestAgentSession(task);
+    if (session === undefined) return undefined;
 
     const worktree = this.paths.absolute(task.worktree);
     return {
-      argv: this.deps.runners[run.runner].interactiveArgv(run.sessionId),
+      argv: this.deps.runners[session.runner].interactiveArgv(session.id, session.name),
       cwd: fs.existsSync(worktree) ? worktree : this.paths.repoRoot,
+      sessionName: session.name,
     };
   }
 

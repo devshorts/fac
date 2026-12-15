@@ -10,6 +10,7 @@ import {
 import { readFixture } from './testing/run-request-factory.js';
 
 const STREAM = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
+const NAME = ['--name', 'fac T-001 plan (planner)'];
 
 function input(overrides: Partial<ClaudeArgsInput> = {}): ClaudeArgsInput {
   return {
@@ -19,6 +20,7 @@ function input(overrides: Partial<ClaudeArgsInput> = {}): ClaudeArgsInput {
     allowedTools: [],
     addDirs: [],
     checkCommand: undefined,
+    sessionName: 'fac T-001 plan (planner)',
     ...overrides,
   };
 }
@@ -31,6 +33,7 @@ describe('buildClaudeArgs', () => {
       ...STREAM,
       '--session-id',
       'sid-1',
+      ...NAME,
       '--permission-mode',
       'dontAsk',
       '--allowedTools',
@@ -51,6 +54,7 @@ describe('buildClaudeArgs', () => {
       ...STREAM,
       '--resume',
       'sid-2',
+      ...NAME,
       '--permission-mode',
       'bypassPermissions',
       '--append-system-prompt',
@@ -74,6 +78,7 @@ describe('buildClaudeArgs', () => {
     expect(args.slice(STREAM.length)).toEqual([
       '--session-id',
       'sid-3',
+      ...NAME,
       '--permission-mode',
       'auto',
       '--allowedTools',
@@ -84,7 +89,7 @@ describe('buildClaudeArgs', () => {
   it('resumes a task-files session without a session id flag', () => {
     const args = buildClaudeArgs(input(), { kind: 'resume', id: 'sid-4' });
 
-    expect(args.slice(STREAM.length, STREAM.length + 4)).toEqual(['--resume', 'sid-4', '--permission-mode', 'dontAsk']);
+    expect(args.slice(STREAM.length, STREAM.length + 6)).toEqual(['--resume', 'sid-4', ...NAME, '--permission-mode', 'dontAsk']);
     expect(args).not.toContain('--session-id');
   });
 
@@ -98,6 +103,7 @@ describe('buildClaudeArgs', () => {
       ...STREAM,
       '--session-id',
       'sid-5',
+      ...NAME,
       '--permission-mode',
       'dontAsk',
       '--allowedTools',
@@ -107,6 +113,26 @@ describe('buildClaudeArgs', () => {
       'Bash(pnpm test:*)',
       '--append-system-prompt',
       'Be brief.',
+    ]);
+  });
+
+  it('names new and resumed sessions right after the session args', () => {
+    const named = input({ sessionName: 'fac T-011 synthesize (synthesizer)' });
+
+    const started = buildClaudeArgs(named, { kind: 'new', id: 'sid-7' });
+    const resumed = buildClaudeArgs(named, { kind: 'resume', id: 'sid-7' });
+
+    expect(started.slice(STREAM.length, STREAM.length + 4)).toEqual([
+      '--session-id',
+      'sid-7',
+      '--name',
+      'fac T-011 synthesize (synthesizer)',
+    ]);
+    expect(resumed.slice(STREAM.length, STREAM.length + 4)).toEqual([
+      '--resume',
+      'sid-7',
+      '--name',
+      'fac T-011 synthesize (synthesizer)',
     ]);
   });
 

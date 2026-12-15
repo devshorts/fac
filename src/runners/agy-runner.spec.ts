@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { AgyRunner } from './agy-runner.js';
+import type { AgentRunner } from './runner.js';
 import { readFixture, RunRequestFactory } from './testing/run-request-factory.js';
 import { ScriptedProcessLauncher, type ScriptedProcess } from './testing/scripted-process.js';
 
@@ -157,10 +158,10 @@ describe('AgyRunner', () => {
     expect(outcome).toEqual({ sessionId: 'conv-1', exitCode: 0, turnTexts: ['done'], stopped: false });
   });
 
-  it('builds the interactive argv and formats log lines', () => {
-    const runner = new AgyRunner({ launcher: new ScriptedProcessLauncher(() => undefined), env, agyPath: '/opt/agy' });
+  it('builds the interactive argv without a session name and formats log lines', () => {
+    const runner: AgentRunner = new AgyRunner({ launcher: new ScriptedProcessLauncher(() => undefined), env, agyPath: '/opt/agy' });
 
-    expect(runner.interactiveArgv('conv-1')).toEqual(['/opt/agy', '--conversation', 'conv-1']);
+    expect(runner.interactiveArgv('conv-1', 'fac T-001 build (builder)')).toEqual(['/opt/agy', '--conversation', 'conv-1']);
     expect(runner.formatLogLine(responseLine('hello'))).toBe('hello');
   });
 });

@@ -21,7 +21,7 @@ export type ClaudeSession = { kind: 'new'; id: string } | { kind: 'resume'; id: 
 
 export type ClaudeArgsInput = Pick<
   RunRequest,
-  'systemPrompt' | 'model' | 'permissions' | 'claudeFullMode' | 'allowedTools' | 'addDirs' | 'checkCommand'
+  'systemPrompt' | 'model' | 'permissions' | 'claudeFullMode' | 'allowedTools' | 'addDirs' | 'checkCommand' | 'sessionName'
 >;
 
 export type ClaudeLine =
@@ -76,7 +76,7 @@ function optionalArgs(input: ClaudeArgsInput): string[] {
 }
 
 export function buildClaudeArgs(input: ClaudeArgsInput, session: ClaudeSession): string[] {
-  return [...STREAM_FLAGS, ...sessionArgs(session), ...permissionArgs(input), ...optionalArgs(input)];
+  return [...STREAM_FLAGS, ...sessionArgs(session), '--name', input.sessionName, ...permissionArgs(input), ...optionalArgs(input)];
 }
 
 export function claudeUserLine(text: string): string {

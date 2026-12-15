@@ -228,7 +228,13 @@ describe('ClaudeRunner', () => {
   it('builds the interactive resume argv and formats log lines', () => {
     const runner = new ClaudeRunner({ launcher: new ScriptedProcessLauncher(() => undefined), env });
 
-    expect(runner.interactiveArgv('abc')).toEqual(['claude', '--resume', 'abc']);
+    expect(runner.interactiveArgv('abc', 'fac T-001 plan (planner)')).toEqual([
+      'claude',
+      '--resume',
+      'abc',
+      '--name',
+      'fac T-001 plan (planner)',
+    ]);
     expect(runner.formatLogLine(resultLine('all good'))).toBe('result: all good');
     expect(runner.formatLogLine(initLine())).toBeUndefined();
   });

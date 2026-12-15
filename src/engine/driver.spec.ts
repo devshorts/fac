@@ -216,6 +216,31 @@ describe('TaskDriver inbox during a run', () => {
     expect(revision?.firstMessage).toContain('split the plan into two phases');
   });
 
+  it('gives the first run, a revision and a chat of one stage the same session name', async () => {
+    const h = harness({ stages: [planStage('human'), buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue(planRun);
+    await h.drive(task.id);
+    h.app.reply(task.id, 'split the plan into two phases');
+    h.runner.enqueue({ turns: [{ text: 'Revised.', files: { 'plan.md': '# Plan v2' } }] });
+    await h.drive(task.id);
+
+    h.app.say(task.id, 'why two phases?');
+    h.runner.enqueue({ turns: [{ text: 'Smaller reviews.' }] });
+    await h.drive(task.id);
+
+    const requests = h.runner.runs.map((run) => run.request);
+    expect(requests.map((request) => request.sessionName)).toEqual([
+      'fac T-001 plan (planner)',
+      'fac T-001 plan (planner)',
+      'fac T-001 plan (planner)',
+    ]);
+    expect(requests.slice(1).map((request) => request.resumeSessionId)).toEqual([
+      h.runner.runs[0]?.sessionId,
+      h.runner.runs[0]?.sessionId,
+    ]);
+  });
+
   it('chats with the last session without changing state when the task is resting', async () => {
     const h = harness({ stages: [buildStage] });
     const task = h.newTask();

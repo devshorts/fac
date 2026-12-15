@@ -240,8 +240,9 @@ describe('FactoryApp steering', () => {
 
     expect(view).toMatchObject({ needsYou: true, gate: 'human', driverAlive: false, stale: false });
     expect(h.app.resumeTarget(task.id)).toEqual({
-      argv: ['fake-agent', '--resume', 'fake-session-1'],
+      argv: ['fake-agent', '--resume', 'fake-session-1', '--name', 'fac T-001 build (builder)'],
       cwd: h.repo.paths.absolute(task.worktree),
+      sessionName: 'fac T-001 build (builder)',
     });
   });
 });

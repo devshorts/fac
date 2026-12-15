@@ -2,6 +2,7 @@ import { checkCommandOf } from '../config/check-command.js';
 import type { FactoryConfig, Persona, RunnerKind } from '../config/schema.js';
 import type { AgentRunner, RunChannel, RunOutcome } from '../runners/runner.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
+import { agentSessionName } from '../tasks/agent-session.js';
 import type { BuiltPrompt } from './engine-contracts.js';
 import type { TaskRecord } from './driver-task-record.js';
 import { FactoryError } from './errors.js';
@@ -63,6 +64,7 @@ export class PersonaRuns {
         addDirs: [this.deps.paths.taskDir(record.taskId)],
         checkCommand: checkCommandOf(this.deps.config.workflow.vars),
         resumeSessionId: input.resumeSessionId,
+        sessionName: agentSessionName({ taskId: record.taskId, stage: input.stage, persona: persona.name }),
         logPath: started.logPath,
         channel: input.channel,
         onSessionId: (sessionId) => record.updateRun(started.runId, { sessionId }),

@@ -57,6 +57,7 @@ const ONBOARDER_PROMPT_PHRASES = [
   'CI -> ci-shepherd',
   'Deploy -> `deploy`',
   'Setup -> `setup`',
+  'holding the facts the routing table above sends to it',
   'Deploy facts set the `deploy` value; fac never runs the deploy command during onboarding',
   'cites the source file',
   'no file trees',

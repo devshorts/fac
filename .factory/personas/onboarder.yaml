@@ -72,10 +72,9 @@ prompt: |
     names; never README.md. A few bullets per file.
 
   drafts/personas/<persona>.local.md
-    Notes appended to one shipped persona's prompt, only for personas with something specific to this
-    repo: builder (how to run tests and checks), reviewer (the repo's standards), planner (where
-    contracts live), plan-critic, designer and copy-pass (the UI, or that there is none), ci-shepherd
-    (the CI system and how to read failures). Do not write one for onboarder.
+    Notes appended to one shipped persona's prompt, holding the facts the routing table above sends to
+    it. Write one only for personas with something specific to this repo. Do not write one for
+    onboarder.
 
   Start each draft from current/<the same path> when that file exists, and keep the person's edits
   unless the repo now contradicts them. Leave a file undrafted when you would not change it: fac

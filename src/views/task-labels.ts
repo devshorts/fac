@@ -1,6 +1,7 @@
 import { isPersonaStage, type FactoryConfig, type RunnerKind } from '../config/schema.js';
 import type { ResumeTarget, TaskView } from '../engine/engine-contracts.js';
-import type { SizeSource } from '../tasks/task-state.js';
+import { latestAgentSession } from '../tasks/agent-session.js';
+import type { SizeSource, TaskState } from '../tasks/task-state.js';
 
 export function statusLabel(view: TaskView): string {
   return view.stale ? `${view.task.status} (stale)` : view.task.status;
@@ -24,6 +25,12 @@ const SIZE_SOURCE_WORDS: Readonly<Record<SizeSource, string>> = {
 export function sizeDetailLabel(view: TaskView): string {
   const { size } = view.task;
   return size === undefined ? '-' : `${size.value} (${SIZE_SOURCE_WORDS[size.source]})`;
+}
+
+/** "<session name> (<session id>)" of the latest agent session; undefined before one exists. */
+export function sessionLabel(task: Pick<TaskState, 'id' | 'runs'>): string | undefined {
+  const session = latestAgentSession(task);
+  return session === undefined ? undefined : `${session.name} (${session.id})`;
 }
 
 type WorkflowConfig = Pick<FactoryConfig, 'workflow' | 'personas'>;

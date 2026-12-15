@@ -47,6 +47,8 @@ Every persona and stage has a one-line `description` (used by help output).
 
 claude (`claude -p --input-format stream-json --output-format stream-json --verbose`):
 - new session: `--session-id <uuid>`; resume: `--resume <id>` (never both).
+- `--name "fac <task-id> <stage> (<persona>)"` on every run, new or resumed, so every turn of a stage shares one
+  display name in `claude agents` and the `/resume` picker.
 - task-files: `--permission-mode dontAsk --allowedTools Read Glob Grep Write Edit "Bash(git diff:*)" "Bash(git log:*)"
   "Bash(git show:*)" "Bash(git status:*)"`, plus one exact `Bash(<command>)` rule per `&&` segment of `vars.check`
   when it is set, plus persona.allowedTools.
@@ -57,7 +59,7 @@ claude (`claude -p --input-format stream-json --output-format stream-json --verb
 - VERIFIED: a message written to stdin mid-turn (during a tool call) is folded into the SAME turn; there is not one
   result per message. So: keep reading results until exit; after each result, if messages arrived since that
   result, send them and wait for another result; otherwise close stdin. Process exit ends the run.
-- interactive: `['claude', '--resume', id]`.
+- interactive: `['claude', '--resume', id, '--name', name]`.
 
 agy (`~/.local/bin/agy`; resolve via PATH first, fallback `$HOME/.local/bin/agy`):
 - One process per turn (no stdin streaming): `agy -p <text> --output-format stream-json --model <m>

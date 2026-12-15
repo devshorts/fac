@@ -31,6 +31,8 @@ export interface RunRequest {
   checkCommand: string | undefined;
   /** Continue an existing session instead of starting a new one. */
   resumeSessionId?: string;
+  /** Display name for the session (claude --name); the same for every run of a stage. */
+  sessionName: string;
   /** Absolute path; every raw stdout line of the runner is appended here. */
   logPath: string;
   channel: RunChannel;
@@ -71,8 +73,8 @@ export interface ChatLogParser {
 export interface AgentRunner {
   readonly kind: RunnerKind;
   run(request: RunRequest): Promise<RunOutcome>;
-  /** argv to resume the session interactively in a terminal, e.g. ['claude', '--resume', id]. */
-  interactiveArgv(sessionId: string): string[];
+  /** argv to resume the session interactively in a terminal, e.g. ['claude', '--resume', id, '--name', name]. */
+  interactiveArgv(sessionId: string, sessionName: string): string[];
   /** One human-readable line for a raw log line, or undefined to hide it. */
   formatLogLine(raw: string): string | undefined;
   /** A fresh parser for the raw log of one run of this runner. */

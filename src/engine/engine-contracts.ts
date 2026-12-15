@@ -121,6 +121,8 @@ export interface TaskView {
 export interface ResumeTarget {
   argv: string[];
   cwd: string;
+  /** Display name of the session, e.g. "fac T-011 synthesize (synthesizer)". */
+  sessionName: string;
 }
 
 /** factory-app.ts: the facade the CLI, TUI and skill use. Every mutating call appends to the inbox and then

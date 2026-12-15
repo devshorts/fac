@@ -12,12 +12,12 @@ describe('createRunners', () => {
 
     expect(runners.claude.kind).toBe('claude');
     expect(runners.agy.kind).toBe('agy');
-    expect(runners.agy.interactiveArgv('c')).toEqual(['/opt/agy', '--conversation', 'c']);
+    expect(runners.agy.interactiveArgv('c', 'fac T-001 plan (planner)')).toEqual(['/opt/agy', '--conversation', 'c']);
   });
 
   it('resolves an agy path when none is given', () => {
     const runners = createRunners({ launcher: new ScriptedProcessLauncher(() => undefined), env });
 
-    expect(runners.agy.interactiveArgv('c')[0]).toMatch(/agy$/);
+    expect(runners.agy.interactiveArgv('c', 'fac T-001 plan (planner)')[0]).toMatch(/agy$/);
   });
 });

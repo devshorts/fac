@@ -19,9 +19,13 @@ describe('resumeCommandLine', () => {
   });
 
   it('changes into the worktree before resuming', () => {
-    const line = resumeCommandLine({ argv: ['claude', '--resume', 'abc-123'], cwd: '/repo/.factory/worktrees/T-001' });
+    const line = resumeCommandLine({
+      argv: ['claude', '--resume', 'abc-123', '--name', 'fac T-001 plan (planner)'],
+      cwd: '/repo/.factory/worktrees/T-001',
+      sessionName: 'fac T-001 plan (planner)',
+    });
 
-    expect(line).toBe('cd /repo/.factory/worktrees/T-001 && claude --resume abc-123');
+    expect(line).toBe("cd /repo/.factory/worktrees/T-001 && claude --resume abc-123 --name 'fac T-001 plan (planner)'");
   });
 });
 

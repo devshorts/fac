@@ -21,6 +21,7 @@ export class RunRequestFactory {
       allowedTools: [],
       addDirs: [],
       checkCommand: undefined,
+      sessionName: 'fac T-001 plan (planner)',
       logPath: this.logPath,
       channel: this.channel,
       onSessionId: (id) => this.sessionIds.push(id),

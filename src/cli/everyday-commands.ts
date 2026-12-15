@@ -1,7 +1,7 @@
 import { TaskSizeSchema, type TaskSize } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
-import { gateLabel, sizeDetailLabel, sizeLabel, statusLabel } from '../views/task-labels.js';
+import { gateLabel, sessionLabel, sizeDetailLabel, sizeLabel, statusLabel } from '../views/task-labels.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec, Invocation } from './command-spec.js';
 import { formatTable } from './text-table.js';
@@ -156,6 +156,7 @@ export function formatTaskDetail(view: TaskView): string {
     ['worktree', task.worktree],
     ['note', task.note ?? '-'],
     ['last run', view.lastRun === undefined ? '-' : `${view.lastRun.stage} (${view.lastRun.runId})`],
+    ['session', sessionLabel(view.task) ?? '-'],
   ];
   return rows.map(([label, value]) => `${(label ?? '').padEnd(10)} ${value ?? ''}`).join('\n');
 }

@@ -103,3 +103,21 @@ describe('fac status size', () => {
     expect(views[1]?.task.size).toBeUndefined();
   });
 });
+
+describe('fac status session', () => {
+  it('shows the latest session name and id in the detail view', async () => {
+    const cli = new EverydayCli();
+    await cli.run('new', '--no-start', 'Fix', 'typo');
+    cli.h.runner.enqueue({ turns: [{ text: 'Taken in.' }] }, { turns: [{ text: 'Built.' }] });
+    await cli.h.drive('T-001');
+
+    expect(await cli.run('status', 'T-001')).toContain('session    fac T-001 build (builder) (fake-session-2)');
+  });
+
+  it('shows - before any agent session exists', async () => {
+    const cli = new EverydayCli();
+    await cli.run('new', '--no-start', 'Fix', 'typo');
+
+    expect(await cli.run('status', 'T-001')).toMatch(/^session {4}-$/m);
+  });
+});

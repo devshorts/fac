@@ -146,8 +146,16 @@ describe('buildTaskViewModel', () => {
     expect(buildTaskViewModel(sources()).header).toEqual({
       title: 'T-001  Task T-001',
       facts: 'stage design  size -  status awaiting_gate  persona designer (claude)',
+      session: undefined,
       waiting: 'review design',
     });
+  });
+
+  it('names the latest agent session in the header', () => {
+    const run = { ...agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' }), sessionId: 'sid-1' };
+    const view = taskView('T-001', { status: 'running', stage: 'design', runs: [run] });
+
+    expect(buildTaskViewModel(sources({ view })).header.session).toBe('session fac T-001 plan (planner) (sid-1)');
   });
 
   it('puts the size and its source after the stage in the header', () => {

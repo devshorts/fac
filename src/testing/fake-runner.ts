@@ -65,8 +65,8 @@ export class FakeRunner implements AgentRunner {
     return this.playTurns(scripted, recorded);
   }
 
-  interactiveArgv(sessionId: string): string[] {
-    return ['fake-agent', '--resume', sessionId];
+  interactiveArgv(sessionId: string, sessionName: string): string[] {
+    return ['fake-agent', '--resume', sessionId, '--name', sessionName];
   }
 
   formatLogLine(raw: string): string | undefined {

@@ -134,8 +134,8 @@ export class ClaudeRunner implements AgentRunner {
     return new ClaudeRun(request, child, session.id).execute();
   }
 
-  interactiveArgv(sessionId: string): string[] {
-    return [this.claudePath, '--resume', sessionId];
+  interactiveArgv(sessionId: string, sessionName: string): string[] {
+    return [this.claudePath, '--resume', sessionId, '--name', sessionName];
   }
 
   formatLogLine(raw: string): string | undefined {

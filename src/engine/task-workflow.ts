@@ -1,12 +1,14 @@
 import { type FactoryConfig, type Workflow, WorkflowSchema } from '../config/schema.js';
-import { ONBOARDER_PERSONA } from '../onboard/onboarding-files.js';
+import { ONBOARDER_PERSONA, ONBOARDING_FILES } from '../onboard/onboarding-files.js';
 import type { TaskState } from '../tasks/task-state.js';
 
-export const ONBOARD_STAGE = 'onboard';
+export const SCAN_STAGE = 'scan';
+export const PROPOSE_STAGE = 'propose';
 
 /**
- * onboard (persona onboarder, gate human) -> apply (apply-onboarding) -> cleanup. Copies baseBranch, branchPrefix and
- * claudeFullMode from base; setup is undefined and vars is {} because onboarding proposes those values.
+ * scan (onboarder, gate auto) -> trial-checks (trial-checks) -> propose (onboarder, gate human) -> apply
+ * (apply-onboarding) -> cleanup. Copies baseBranch, branchPrefix and claudeFullMode from base; setup is undefined and
+ * vars is {} because onboarding proposes those values.
  */
 export function onboardWorkflow(base: Workflow): Workflow {
   return WorkflowSchema.parse({
@@ -15,10 +17,23 @@ export function onboardWorkflow(base: Workflow): Workflow {
     claudeFullMode: base.claudeFullMode,
     stages: [
       {
-        name: ONBOARD_STAGE,
-        description: 'Read the repo and draft context, persona notes, and factory.yaml values; stops for your review',
+        name: SCAN_STAGE,
+        description: 'Read the repo and .factory/, and list candidate setup and check commands',
+        persona: ONBOARDER_PERSONA,
+        writes: [ONBOARDING_FILES.scanNotes, ONBOARDING_FILES.candidates],
+      },
+      {
+        name: 'trial-checks',
+        description: 'Run the candidate setup, then each candidate check, in the task worktree',
+        action: 'trial-checks',
+      },
+      {
+        name: PROPOSE_STAGE,
+        description: 'Draft context, persona notes and factory.yaml values from passing checks; stops for your review',
         persona: ONBOARDER_PERSONA,
         gate: 'human',
+        reads: ['brief.md', ONBOARDING_FILES.scanNotes, ONBOARDING_FILES.candidates, ONBOARDING_FILES.trials],
+        writes: [ONBOARDING_FILES.proposal, ONBOARDING_FILES.summary],
       },
       {
         name: 'apply',

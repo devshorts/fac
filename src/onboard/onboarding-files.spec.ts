@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { OnboardingProposalSchema } from './onboarding-files.js';
+import { CandidatesSchema, type CheckTrial, type CheckTrials, OnboardingProposalSchema, failedTrialsIn } from './onboarding-files.js';
 
 const VALID = {
   baseBranch: 'main',
@@ -33,5 +33,45 @@ describe('OnboardingProposalSchema', () => {
 
   it('rejects unknown keys', () => {
     expect(OnboardingProposalSchema.safeParse({ ...VALID, extra: true }).success).toBe(false);
+  });
+});
+
+describe('CandidatesSchema', () => {
+  it('accepts a setup and named checks, and a null setup', () => {
+    const candidates = { setup: 'pnpm install', checks: [{ name: 'check', command: 'pnpm check' }] };
+
+    expect(CandidatesSchema.parse(candidates)).toEqual(candidates);
+    expect(CandidatesSchema.parse({ setup: null, checks: [] })).toEqual({ setup: null, checks: [] });
+  });
+
+  it('rejects a blank command', () => {
+    expect(CandidatesSchema.safeParse({ setup: null, checks: [{ name: 'x', command: '  ' }] }).success).toBe(false);
+  });
+});
+
+describe('failedTrialsIn', () => {
+  const trial = (name: string, command: string, passed: boolean): CheckTrial => ({
+    name,
+    command,
+    passed,
+    durationMs: 0,
+    reason: passed ? 'exit code 0' : 'exit code 1: boom',
+  });
+  const trials: CheckTrials = {
+    setup: null,
+    checks: [trial('lint', 'pnpm lint', false), trial('test', 'pnpm test', true), trial('piped', 'a | b', false)],
+  };
+
+  it('names a failed trial whose command is part of the check', () => {
+    expect(failedTrialsIn('pnpm test && pnpm lint', trials).map((failed) => failed.name)).toEqual(['lint']);
+  });
+
+  it('ignores passing trials and an empty check', () => {
+    expect(failedTrialsIn('pnpm test', trials)).toEqual([]);
+    expect(failedTrialsIn('', trials)).toEqual([]);
+  });
+
+  it('matches an unparseable command by its trimmed text', () => {
+    expect(failedTrialsIn(' a | b ', trials).map((failed) => failed.name)).toEqual(['piped']);
   });
 });

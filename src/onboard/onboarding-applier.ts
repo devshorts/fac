@@ -1,13 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { type Checked, parseJson } from '../config/zod-issues.js';
+import type { Checked } from '../config/zod-issues.js';
 import { FactoryError } from '../engine/errors.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import { FactoryYamlInvalidError, FactoryYamlParseError, applyProposalToFactoryYaml } from './factory-yaml-edit.js';
 import { type DraftFile, OnboardingDrafts } from './onboarding-drafts.js';
-import { ONBOARDING_FILES, type OnboardingProposal, OnboardingProposalSchema } from './onboarding-files.js';
+import {
+  type CheckTrial,
+  type CheckTrials,
+  CheckTrialsSchema,
+  ONBOARDING_FILES,
+  type OnboardingProposal,
+  OnboardingProposalSchema,
+  failedTrialsIn,
+  parseOnboardingFile,
+} from './onboarding-files.js';
 
 export type ApplyOutcome =
   /** written: paths relative to the repo root, drafts first, factory.yaml last. */
@@ -31,6 +40,10 @@ export class OnboardingApplier {
   apply(taskId: string): ApplyOutcome {
     const proposal = this.readProposal(taskId);
     if (!proposal.ok) return rejected(proposal.reason);
+    const trials = this.readTrials(taskId);
+    if (!trials.ok) return rejected(trials.reason);
+    const failed = failedTrialsIn(proposal.value.check, trials.value);
+    if (failed.length > 0) return rejected(`${ONBOARDING_FILES.proposal} check includes ${failed.map(describeFailedTrial).join('; ')}`);
     const drafts = this.listDrafts(taskId);
     if (!drafts.ok) return rejected(drafts.reason);
     const factoryYaml = this.editFactoryYaml(taskId, proposal.value);
@@ -41,11 +54,12 @@ export class OnboardingApplier {
 
   private readProposal(taskId: string): Checked<OnboardingProposal> {
     const name = ONBOARDING_FILES.proposal;
-    const raw = this.deps.store.readTaskFile(taskId, name);
-    if (raw === undefined) return { ok: false, reason: `${name} is missing from the task folder` };
+    return parseOnboardingFile({ name, raw: this.deps.store.readTaskFile(taskId, name), schema: OnboardingProposalSchema });
+  }
 
-    const parsed = parseJson(OnboardingProposalSchema, raw);
-    return parsed.ok ? parsed : { ok: false, reason: `${name} is invalid: ${parsed.reason}` };
+  private readTrials(taskId: string): Checked<CheckTrials> {
+    const name = ONBOARDING_FILES.trials;
+    return parseOnboardingFile({ name, raw: this.deps.store.readTaskFile(taskId, name), schema: CheckTrialsSchema });
   }
 
   private listDrafts(taskId: string): Checked<DraftFile[]> {
@@ -79,6 +93,10 @@ export class OnboardingApplier {
     fs.writeFileSync(paths.workflowFile, factoryYaml);
     return [...drafts.map((draft) => draft.livePath), paths.workflowFile].map((file) => path.relative(paths.repoRoot, file));
   }
+}
+
+function describeFailedTrial(trial: CheckTrial): string {
+  return `failed trial "${trial.name}" (${trial.command}): ${trial.reason}`;
 }
 
 function rejected(reason: string): ApplyOutcome {

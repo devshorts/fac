@@ -65,9 +65,8 @@ describe('fac questions', () => {
     harnesses.push(h);
     const context = new RecordingCliContext(h.app);
     const task = h.app.startOnboarding({ start: false });
-    const run = OnboardingFixture.onboarderRun();
     const gate = { ...OnboardingFixture.gate(OnboardingFixture.proposal()), questions: [] };
-    h.runner.enqueue({ turns: [{ text: 'Done.', files: { ...run.turns[0]?.files, 'gate.json': JSON.stringify(gate) } }] });
+    h.runner.enqueue(OnboardingFixture.scanRun(), OnboardingFixture.proposeRun({ gate }));
     await h.drive(task.id);
 
     await buildProgram(context).parseAsync(['questions', task.id], { from: 'user' });

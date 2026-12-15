@@ -27,3 +27,39 @@ describe('StageExecutor cleanup', () => {
     expect(failed.runs[0]?.durationMs).toBe(Date.parse(failed.runs[0]?.endedAt ?? '') - Date.parse(failed.runs[0]?.startedAt ?? ''));
   });
 });
+
+describe('StageExecutor persona stage reads and writes', () => {
+  function stageWritesHarness(): DriverHarness {
+    const h = DriverHarness.create({
+      workflow: { stages: [{ name: 'scan', description: 'Scan', persona: 'scout', reads: ['brief.md'], writes: ['scan.md'] }] },
+      personas: [{ name: 'scout', description: 'Scouts', prompt: 'You scout.', reads: ['notes.md'], writes: ['report.md'] }],
+    });
+    harnesses.push(h);
+    return h;
+  }
+
+  it('lists the stage files, not the persona files, in the prompt', async () => {
+    const h = stageWritesHarness();
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'Scanned.', files: { 'scan.md': 'facts' } }] });
+
+    const done = await h.drive(task.id);
+
+    const message = h.runner.runs[0]?.request.firstMessage ?? '';
+    expect(done.status).toBe('done');
+    expect(message).toContain(path.join(h.repo.paths.taskDir(task.id), 'scan.md'));
+    expect(message).toContain(path.join(h.repo.paths.taskDir(task.id), 'brief.md'));
+    expect(message).not.toContain('report.md');
+    expect(message).not.toContain('notes.md');
+  });
+
+  it('fails the stage when a stage-level write is missing', async () => {
+    const h = stageWritesHarness();
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'Wrote the persona file only.', files: { 'report.md': 'x' } }] });
+
+    const blocked = await h.drive(task.id);
+
+    expect(blocked).toMatchObject({ status: 'blocked', note: 'scout did not write scan.md' });
+  });
+});

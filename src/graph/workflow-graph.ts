@@ -2,6 +2,7 @@ import {
   isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
+  isTrialChecksStage,
   loopTarget,
   TaskSizeSchema,
   type Gate,
@@ -19,7 +20,8 @@ export type GraphRunner =
   | { kind: 'persona'; persona: string; runner: RunnerKind; model: string | null } // null = runner default
   | { kind: 'command' }
   | { kind: 'cleanup' }
-  | { kind: 'apply-onboarding' };
+  | { kind: 'apply-onboarding' }
+  | { kind: 'trial-checks' };
 
 /** Present only when a task is overlaid. current wins over ran/skipped. */
 export type OverlayState = 'ran' | 'current' | 'skipped' | 'not-reached';
@@ -81,6 +83,7 @@ export interface WorkflowGraphInput {
 function graphRunner(stage: Stage, personas: ReadonlyMap<string, Persona>): GraphRunner {
   if (isCleanupStage(stage)) return { kind: 'cleanup' };
   if (isApplyOnboardingStage(stage)) return { kind: 'apply-onboarding' };
+  if (isTrialChecksStage(stage)) return { kind: 'trial-checks' };
   if (isCommandStage(stage)) return { kind: 'command' };
   const persona = personas.get(stage.persona);
   if (persona === undefined) {

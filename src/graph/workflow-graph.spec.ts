@@ -56,10 +56,11 @@ const CASES: readonly Case[] = [
     },
   },
   {
-    name: 'the onboarding workflow names its apply stage apply-onboarding',
+    name: 'the onboarding workflow names its apply-onboarding and trial-checks actions',
     input: GraphFixtures.onboarding,
     check: (graph) => {
       expect(node(graph, 'apply').runner).toEqual({ kind: 'apply-onboarding' });
+      expect(node(graph, 'trial-checks').runner).toEqual({ kind: 'trial-checks' });
     },
   },
   {

@@ -35,7 +35,7 @@ export class GraphFixtures {
     };
   }
 
-  /** The built-in onboarding workflow: onboard (persona onboarder) -> apply (apply-onboarding) -> cleanup. */
+  /** The built-in onboarding workflow: scan -> trial-checks -> propose -> apply (apply-onboarding) -> cleanup. */
   static onboarding(): GraphConfig {
     return {
       workflow: onboardWorkflow(GraphFixtures.unsized().workflow),

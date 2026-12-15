@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 
 import { loadFactoryConfig } from '../config/loader.js';
 import type { FactoryConfig, TaskSize } from '../config/schema.js';
@@ -6,7 +7,8 @@ import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import { GhPullRequestLookup } from '../github/gh-pull-request-lookup.js';
 import { buildPrBody } from '../github/pr-body.js';
-import { ONBOARDER_PERSONA } from '../onboard/onboarding-files.js';
+import { snapshotFactoryDir } from '../onboard/factory-snapshot.js';
+import { ONBOARDER_PERSONA, ONBOARDING_FILES } from '../onboard/onboarding-files.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
@@ -436,6 +438,9 @@ export class FactoryApp implements FactoryAppApi {
     git.addWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(worktree), branch, baseRef });
     onWorktreeAdded(branch);
     store.writeTaskFile(plan.id, TASK_BRIEF_FILE, `# ${plan.title}\n\n${plan.brief}`);
+    if (plan.kind === 'onboard') {
+      snapshotFactoryDir({ factoryDir: paths.factoryDir, target: path.join(paths.taskDir(plan.id), ONBOARDING_FILES.current) });
+    }
 
     const state = this.initialState(
       { id: plan.id, title: plan.title, kind: plan.kind, branch, worktree, baseRef },

@@ -217,6 +217,19 @@ describe('loadFactoryConfig', () => {
     ]);
   });
 
+  it('rejects the trial-checks action in factory.yaml', () => {
+    fixture.write('factory.yaml', `${WORKFLOW}  - name: trials\n    description: Trials\n    action: trial-checks\n`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    expect(fixture.configError().issues).toEqual([
+      {
+        file: '.factory/factory.yaml',
+        path: 'stages.2.action',
+        message: 'trial-checks runs only in the onboarding workflow; remove this stage',
+      },
+    ]);
+  });
+
   it('accepts an empty vars.check', () => {
     fixture.write('factory.yaml', WORKFLOW + "vars:\n  check: ''\n");
     fixture.write('personas/planner.yaml', PLANNER);

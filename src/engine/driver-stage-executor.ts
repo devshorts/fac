@@ -8,15 +8,19 @@ import {
   type Persona,
   type PersonaStage,
   type Stage,
+  type TrialChecksStage,
   isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
+  isTrialChecksStage,
 } from '../config/schema.js';
 import { renderGateNote, usesPrNumber } from '../config/gate-note.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GitService } from '../git/git-service.js';
 import type { PullRequestLookup } from '../github/pull-request-lookup.js';
+import { CheckTrialRunner } from '../onboard/check-trials.js';
 import { OnboardingApplier } from '../onboard/onboarding-applier.js';
+import { CandidatesSchema, ONBOARDING_FILES, parseOnboardingFile } from '../onboard/onboarding-files.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ShellRunner, ShellRunResult } from '../process/process-launcher.js';
 import { appendShellLogLine } from '../process/shell-output-log.js';
@@ -84,8 +88,9 @@ export class StageExecutor {
   }
 
   private async runStage(stage: Stage, run: StageRun): Promise<StageResult> {
-    if (isCleanupStage(stage)) return this.cleanup(stage, run);
-    if (isApplyOnboardingStage(stage)) return this.applyOnboarding(stage, run);
+    if (isCleanupStage(stage)) return await this.cleanup(stage, run);
+    if (isApplyOnboardingStage(stage)) return await this.applyOnboarding(stage, run);
+    if (isTrialChecksStage(stage)) return await this.trialChecks(stage, run);
     if (isCommandStage(stage)) return await this.command(stage, run);
     return await this.persona(stage, run);
   }
@@ -131,7 +136,7 @@ export class StageExecutor {
   private async persona(stage: PersonaStage, run: StageRun): Promise<StageResult> {
     const { record } = run;
     const runs = this.deps.personaRuns;
-    const persona = runs.persona(stage.persona);
+    const persona = runs.forStage(stage);
     const startedAt = this.deps.env.now().getTime();
     const resumeSessionId = run.revision === undefined ? undefined : runs.lastSession(record, stage.name)?.sessionId;
     const prompt = this.promptFor(stage, { record, persona, feedback: run.revision ?? record.state.pendingFeedback });
@@ -277,13 +282,13 @@ export class StageExecutor {
     return result;
   }
 
-  private cleanup(stage: CleanupStage, run: StageRun): StageResult {
+  private cleanup(stage: CleanupStage, run: StageRun): Promise<StageResult> {
     const worktreePath = this.deps.paths.absolute(run.record.state.worktree);
     return this.recordedRun({ stage: stage.name, kind: 'cleanup', record: run.record }, () => this.removeWorktree(worktreePath));
   }
 
   /** A rejected apply fails the stage, which has no onFail, so the task blocks with the reason. */
-  private applyOnboarding(stage: ApplyOnboardingStage, run: StageRun): StageResult {
+  private applyOnboarding(stage: ApplyOnboardingStage, run: StageRun): Promise<StageResult> {
     const { record } = run;
     const { paths, store, config } = this.deps;
     return this.recordedRun({ stage: stage.name, kind: 'apply-onboarding', record }, (logPath) => {
@@ -298,16 +303,46 @@ export class StageExecutor {
     });
   }
 
-  /** Records a run around a synchronous action; the run exits 0 only when the action passes. */
-  private recordedRun(
+  /**
+   * Runs the scan's candidates in the worktree and writes check-trials.json. Failing checks still pass the stage; a
+   * missing or invalid candidates.json fails it, which blocks the task.
+   */
+  private trialChecks(stage: TrialChecksStage, run: StageRun): Promise<StageResult> {
+    const { record, channel } = run;
+    const { paths, store, config, shell, env } = this.deps;
+    return this.recordedRun({ stage: stage.name, kind: 'trial-checks', record }, async (logPath) => {
+      const name = ONBOARDING_FILES.candidates;
+      const candidates = parseOnboardingFile({ name, raw: store.readTaskFile(record.taskId, name), schema: CandidatesSchema });
+      if (!candidates.ok) {
+        const reason = `Cannot run check trials: ${candidates.reason}.`;
+        appendShellLogLine(logPath, 'stderr', reason);
+        return { kind: 'fail', reason, failureContext: reason };
+      }
+
+      const task = record.state;
+      const outcome = await new CheckTrialRunner({ shell, env }).run(candidates.value, {
+        cwd: paths.absolute(task.worktree),
+        env: buildCommandEnv({ task, workflow: config.workflow, paths }),
+        logPath,
+        shouldStop: () => channel.control() === 'stop',
+      });
+      if (outcome.kind === 'stopped') return { kind: 'stopped' };
+      store.writeTaskFile(record.taskId, ONBOARDING_FILES.trials, `${JSON.stringify(outcome.trials, null, 2)}\n`);
+      return { kind: 'pass' };
+    });
+  }
+
+  /** Records a run around an in-process action; the run exits 0 when it passes, null when stopped, else 1. */
+  private async recordedRun(
     input: { stage: string; kind: RunKind; record: TaskRecord },
-    body: (logPath: string) => StageResult,
-  ): StageResult {
+    body: (logPath: string) => StageResult | Promise<StageResult>,
+  ): Promise<StageResult> {
     const started = input.record.startRun({ stage: input.stage, kind: input.kind });
-    let exitCode = 1;
+    let exitCode: number | null = 1;
     try {
-      const result = body(started.logPath);
+      const result = await body(started.logPath);
       if (result.kind === 'pass') exitCode = 0;
+      if (result.kind === 'stopped') exitCode = null;
       return result;
     } finally {
       input.record.endRun(started.runId, { exitCode });

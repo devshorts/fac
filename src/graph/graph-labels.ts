@@ -1,7 +1,7 @@
 import type { SkipUnless, TaskSize } from '../config/schema.js';
 import { laneSizes, type GraphRunner, type LoopEdge, type WorkflowGraph } from './workflow-graph.js';
 
-/** `planner (claude)`, `synthesizer (claude opus)`, `command`, `cleanup` or `apply-onboarding`. */
+/** `planner (claude)`, `synthesizer (claude opus)`, `command`, `cleanup`, `apply-onboarding` or `trial-checks`. */
 export function runnerLabel(runner: GraphRunner): string {
   if (runner.kind !== 'persona') return runner.kind;
   const engine = runner.model === null ? runner.runner : `${runner.runner} ${runner.model}`;

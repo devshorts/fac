@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { type FactoryConfig, type Persona, isPersonaStage } from '../config/schema.js';
+import { personaForStage } from '../config/stage-persona.js';
 import { parseJson } from '../config/zod-issues.js';
 import { findStage } from '../engine/stage-lookup.js';
 import { HttpsUrlSchema } from './task-artifact.js';
@@ -134,7 +135,7 @@ export function gateMarkdownFiles(persona: Pick<Persona, 'writes' | 'captureTo'>
 export function stageMarkdownFiles(config: Pick<FactoryConfig, 'workflow' | 'personas'>, stageName: string): string[] {
   const stage = findStage(config.workflow, stageName);
   if (stage === undefined || !isPersonaStage(stage)) return [];
-  const persona = config.personas.get(stage.persona);
+  const persona = personaForStage(config.personas, stage);
   return persona === undefined ? [] : gateMarkdownFiles(persona);
 }
 

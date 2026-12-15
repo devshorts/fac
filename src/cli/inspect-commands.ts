@@ -2,6 +2,7 @@ import {
   isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
+  isTrialChecksStage,
   loopTarget,
   type FactoryConfig,
   type Stage,
@@ -77,6 +78,9 @@ function stageRunner(stage: Stage): string {
   }
   if (isApplyOnboardingStage(stage)) {
     return 'apply-onboarding';
+  }
+  if (isTrialChecksStage(stage)) {
+    return 'trial-checks';
   }
   if (isCommandStage(stage)) {
     return 'command';

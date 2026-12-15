@@ -3,7 +3,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { SshStub } from '../testing/ssh-stub.js';
 import { TempRepo } from '../testing/temp-repo.js';
@@ -264,8 +264,9 @@ describe('CliGitService', () => {
       return repo.originGit('rev-parse', 'main');
     }
 
-    function fetchMain(timeoutMs = 10_000): string {
-      return git.fetchBranch({ cwd: worktreePath, remote: 'origin', branch: 'main', timeoutMs });
+    function fetchMain(options: { timeoutMs?: number; service?: CliGitService } = {}): string {
+      const { timeoutMs = 10_000, service = git } = options;
+      return service.fetchBranch({ cwd: worktreePath, remote: 'origin', branch: 'main', timeoutMs });
     }
 
     it('returns the newest remote commit and leaves the tracking ref alone', () => {
@@ -297,7 +298,7 @@ describe('CliGitService', () => {
       repo.git('remote', 'set-url', 'origin', `git://127.0.0.1:${port}/x`);
 
       try {
-        expect(() => fetchMain(300)).toThrow(GitError);
+        expect(() => fetchMain({ timeoutMs: 300 })).toThrow(GitError);
       } finally {
         await new Promise((resolve) => silent.close(resolve));
       }
@@ -311,49 +312,42 @@ describe('CliGitService', () => {
       beforeEach(() => {
         ssh = SshStub.create();
         repo.git('remote', 'set-url', 'origin', `ssh://host.invalid${repo.originDir}`);
-        vi.stubEnv('GIT_SSH_COMMAND', undefined);
-        vi.stubEnv('GIT_SSH', undefined);
-        vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null');
       });
 
       afterEach(() => {
-        vi.unstubAllEnvs();
         ssh.remove();
       });
 
-      /** Fetches origin's newest commit and returns the args ssh got. */
-      function fetchOverSsh(): string[] {
+      /** Fetches origin's newest commit with only `env` naming an ssh command, and returns the args ssh got. */
+      function fetchOverSsh(env: NodeJS.ProcessEnv = {}): string[] {
+        const unset = { GIT_SSH_COMMAND: undefined, GIT_SSH: undefined, GIT_CONFIG_GLOBAL: '/dev/null' };
+        const service = new CliGitService({ ...process.env, ...unset, ...env });
         const newest = advanceOrigin();
 
-        expect(fetchMain()).toBe(newest);
+        expect(fetchMain({ service })).toBe(newest);
 
         return ssh.calls();
       }
 
       it('turns off prompts in plain ssh', () => {
-        vi.stubEnv('PATH', ssh.path());
-
-        expect(fetchOverSsh()).toEqual([expect.stringMatching(/^-o BatchMode=yes /)]);
+        expect(fetchOverSsh({ PATH: ssh.path() })).toEqual([expect.stringMatching(/^-o BatchMode=yes /)]);
       });
 
       it('turns off prompts in the GIT_SSH program', () => {
-        vi.stubEnv('GIT_SSH', ssh.program);
-
-        expect(fetchOverSsh()).toEqual([expect.stringMatching(/^-o BatchMode=yes /)]);
+        expect(fetchOverSsh({ GIT_SSH: ssh.program })).toEqual([expect.stringMatching(/^-o BatchMode=yes /)]);
       });
 
       it('keeps the arguments of core.sshCommand, which wins over GIT_SSH', () => {
-        vi.stubEnv('GIT_SSH', UNUSED);
         repo.git('config', 'core.sshCommand', `${ssh.program} -i configured-key`);
 
-        expect(fetchOverSsh()).toEqual([expect.stringMatching(/^-i configured-key -o BatchMode=yes /)]);
+        expect(fetchOverSsh({ GIT_SSH: UNUSED })).toEqual([expect.stringMatching(/^-i configured-key -o BatchMode=yes /)]);
       });
 
       it('keeps the arguments of GIT_SSH_COMMAND, which wins over core.sshCommand', () => {
         repo.git('config', 'core.sshCommand', UNUSED);
-        vi.stubEnv('GIT_SSH_COMMAND', `${ssh.program} -i env-key`);
+        const env = { GIT_SSH_COMMAND: `${ssh.program} -i env-key` };
 
-        expect(fetchOverSsh()).toEqual([expect.stringMatching(/^-i env-key -o BatchMode=yes /)]);
+        expect(fetchOverSsh(env)).toEqual([expect.stringMatching(/^-i env-key -o BatchMode=yes /)]);
       });
     });
   });

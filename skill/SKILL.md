@@ -35,6 +35,11 @@ status and the note.
 task size runs and where stages loop back; `fac graph --task <id>` shows the path one task took;
 `fac graph --files` shows which stage reads and writes each task file.
 
+## Show the dashboard
+
+Run `fac web` to open a live, read-only dashboard in the browser. When one is already running,
+`.factory/web.json` holds its URL; share that link instead of starting another.
+
 ## Start a task
 
 ```sh

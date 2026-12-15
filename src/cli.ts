@@ -18,6 +18,7 @@ import { systemLinkOpener } from './process/link-opener.js';
 import { probePid } from './tasks/driver-lock-file.js';
 import { launchTui } from './tui/launch-tui.js';
 import type { WebHost } from './web/web-host.js';
+import { WebRecordFile } from './web/web-record-file.js';
 import { webUiDir } from './web/web-server.js';
 
 const io: CliIo = {
@@ -89,6 +90,7 @@ function createContext(cwd: string): CliContext {
         editor: process.env.VISUAL ?? process.env.EDITOR ?? 'vi',
         linkOpener: systemLinkOpener(process.platform, process.env),
         startedFromQueue,
+        dashboardUrl: () => new WebRecordFile(opened.paths.webRecordFile, probePid).readLive()?.url,
       }),
     runInteractive,
     readFile,

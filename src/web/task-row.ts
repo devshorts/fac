@@ -5,7 +5,7 @@ import { findPullRequest } from '../views/pull-request-ref.js';
 import { answerCommandLine, approveCommandLine, openCommandLine, resumeCommandLine } from '../views/task-commands.js';
 import { listTaskFiles, readTaskFileLines } from '../views/task-files.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
-import { orderTasks } from '../views/task-order.js';
+import { dashboardRows } from '../views/task-order.js';
 import { taskStageStrip } from '../views/task-stages.js';
 import type { RunLogCaches } from './run-log-caches.js';
 import type { DashboardResponse, NextCommand, TaskGate, TaskRow } from './web-api-contracts.js';
@@ -62,6 +62,6 @@ export function buildTaskRow(app: FactoryAppApi, logs: RunLogCaches, view: TaskV
 export function buildDashboardResponse(app: FactoryAppApi, logs: RunLogCaches): DashboardResponse {
   return {
     stages: app.config.workflow.stages.map((stage) => stage.name),
-    tasks: orderTasks(app.listTasks(), true).map((view) => buildTaskRow(app, logs, view)),
+    tasks: dashboardRows(app.listTasks(), true).map((row) => buildTaskRow(app, logs, row.view)),
   };
 }

@@ -64,6 +64,8 @@ export interface TuiAppProps {
   readonly mouse?: MouseModeControl;
   /** Ids the queue started just before launch; named on the first status line. */
   readonly startedFromQueue?: readonly string[];
+  /** URL of the live `fac web` server, read on every poll; undefined when none runs. */
+  readonly dashboardUrl: () => string | undefined;
 }
 
 interface StatusLine {
@@ -105,6 +107,7 @@ export function App({
   handoff,
   mouse = SILENT_MOUSE,
   startedFromQueue = [],
+  dashboardUrl,
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
   const size = useWindowSize();
@@ -140,6 +143,7 @@ export function App({
   const current = viewed ?? selected;
   // tick forces a re-read of files and logs on every poll even when the task itself did not change.
   const detail = useMemo(() => (current ? readTaskDetail(app, current) : EMPTY_DETAIL), [app, current, tick]);
+  const webUrl = useMemo(() => dashboardUrl(), [dashboardUrl, tick]);
   const nextFile = detail.files[fileCursor % Math.max(detail.files.length, 1)];
 
   const viewData = useMemo(
@@ -341,7 +345,7 @@ export function App({
         />
       );
     }
-    return <StatusText text={status.text} error={status.error} width={size.columns} />;
+    return <StatusText text={status.text} error={status.error} width={size.columns} webUrl={webUrl} />;
   };
 
   const body = (): ReactNode => {

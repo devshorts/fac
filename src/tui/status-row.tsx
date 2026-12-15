@@ -2,7 +2,7 @@ import { Box } from 'ink';
 import type { ReactNode } from 'react';
 
 import { StyledLineText } from './text/styled-line.js';
-import { span } from './text/styled-text.js';
+import { span, spansWidth, type Span } from './text/styled-text.js';
 import { clipSpans } from './text/word-wrap.js';
 
 export interface StatusRowProps {
@@ -25,10 +25,23 @@ export interface StatusTextProps {
   readonly error: boolean;
   readonly bold?: boolean;
   readonly width: number;
+  /** URL of the live `fac web` server, right-aligned while the status text leaves room for it. */
+  readonly webUrl?: string;
 }
 
-/** Status text cut to the width with no marker; red when it reports an error. */
-export function StatusText({ text, error, bold, width }: StatusTextProps) {
-  const tone = error ? 'red' : 'text';
-  return <StyledLineText line={{ spans: clipSpans([span(text, tone, { bold: bold ?? false })], width) }} />;
+const WEB_GAP = 2;
+
+/** Status text cut to the width with no marker, red when it reports an error; then `Web: <url>` at the right edge. */
+export function statusSpans({ text, error, bold, width, webUrl }: StatusTextProps): Span[] {
+  const status = text.length === 0 ? [] : [span(text, error ? 'red' : 'text', { bold: bold ?? false })];
+  if (webUrl === undefined) return clipSpans(status, width);
+  const web = [span('Web: ', 'dim'), span(webUrl, 'code')];
+  const gap = width - spansWidth(status) - spansWidth(web);
+  if (status.length === 0) return clipSpans([span(' '.repeat(Math.max(gap, 0)), 'text'), ...web], width);
+  if (gap < WEB_GAP) return clipSpans(status, width);
+  return [...status, span(' '.repeat(gap), 'text'), ...web];
+}
+
+export function StatusText(props: StatusTextProps) {
+  return <StyledLineText line={{ spans: statusSpans(props) }} />;
 }

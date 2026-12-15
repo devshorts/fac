@@ -380,3 +380,21 @@ describe('Artifacts', () => {
     expect(h.frame()).toContain('branch  factory/T-001');
   });
 });
+
+describe('dashboard URL', () => {
+  it('shows the URL of a live fac web server at the right of the status row', async () => {
+    const h = harness([taskView('T-001', { status: 'ready' })]);
+    h.dashboardUrl = 'http://127.0.0.1:52314/';
+    await h.start();
+
+    const statusRow = h.frame().split('\n').at(-2);
+    expect(statusRow).toMatch(/^\s+Web: http:\/\/127\.0\.0\.1:52314\/$/);
+  });
+
+  it('shows no Web label without a live server', async () => {
+    const h = harness([taskView('T-001', { status: 'ready' })]);
+    await h.start();
+
+    expect(h.frame()).not.toContain('Web:');
+  });
+});

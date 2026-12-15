@@ -48,6 +48,8 @@ export class TuiHarness {
   readonly opened: string[] = [];
   /** Sequences App wrote through its MouseModeControl. */
   readonly mouseWrites: string[] = [];
+  /** What App's dashboardUrl returns; undefined means no live fac web server. */
+  dashboardUrl: string | undefined;
   private instance: ReturnType<typeof render> | undefined;
 
   private constructor(
@@ -97,6 +99,7 @@ export class TuiHarness {
         linkOpener={{ open: (url) => void this.opened.push(url) }}
         mouse={mouse}
         startedFromQueue={this.startedFromQueue}
+        dashboardUrl={() => this.dashboardUrl}
       />,
     );
     this.applySize();

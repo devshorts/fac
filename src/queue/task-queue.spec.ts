@@ -237,6 +237,7 @@ describe('checkDependency', () => {
     queued('T-001', 'a0'),
     queued('T-002', 'a1', { dependsOn: ['T-001'] }),
     queued('T-003', 'a2', { dependsOn: ['T-002'] }),
+    EngineFixtures.task({ id: 'T-004', status: 'cancelled' }),
   ];
 
   it('accepts a dependency that forms no cycle', () => {
@@ -246,6 +247,7 @@ describe('checkDependency', () => {
   it.each([
     { name: 'an unknown id', taskId: 'T-002', dependencyId: 'T-009', message: 'T-009 does not exist.' },
     { name: 'a self-dependency', taskId: 'T-002', dependencyId: 'T-002', message: 'T-002 cannot wait for itself.' },
+    { name: 'a cancelled task', taskId: 'T-002', dependencyId: 'T-004', message: 'T-004 is cancelled; nothing can wait for it.' },
     { name: 'a direct cycle', taskId: 'T-001', dependencyId: 'T-002', message: 'T-001 -> T-002 -> T-001 would form a cycle.' },
     {
       name: 'a longer cycle',

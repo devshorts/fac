@@ -124,8 +124,15 @@ export interface ParsedSignals {
 export type ParseSignals = (turnTexts: readonly string[], flagNames?: readonly string[]) => ParsedSignals;
 
 /** command-env.ts: pure. FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH, FAC_BASE_REF,
- * FAC_WORKTREE, FAC_REPO_ROOT, plus FAC_VAR_<UPPER_SNAKE> for each workflow var. All paths absolute. */
-export type BuildCommandEnv = (input: { task: TaskState; workflow: Workflow; paths: FactoryPaths }) => Record<string, string>;
+ * FAC_WORKTREE, FAC_REPO_ROOT, FAC_CLI (cliArgv sh-quoted), plus FAC_VAR_<UPPER_SNAKE> for each workflow var.
+ * All paths absolute. */
+export type BuildCommandEnv = (input: {
+  task: TaskState;
+  workflow: Workflow;
+  paths: FactoryPaths;
+  /** argv prefix that runs this fac, e.g. [process.execPath, cliPath]. Non-empty. */
+  cliArgv: readonly string[];
+}) => Record<string, string>;
 
 export interface NewTaskInput {
   title: string;

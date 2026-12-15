@@ -7,6 +7,7 @@ export const BUILTIN_ENV_NAMES = [
   'FAC_BASE_REF',
   'FAC_WORKTREE',
   'FAC_REPO_ROOT',
+  'FAC_CLI',
 ] as const;
 export type BuiltinEnvName = (typeof BUILTIN_ENV_NAMES)[number];
 

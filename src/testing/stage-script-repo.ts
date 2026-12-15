@@ -72,7 +72,7 @@ export class StageScriptRepo {
       worktree: '.',
     });
     const env = {
-      ...buildCommandEnv({ task, workflow: config.workflow, paths: this.repo.paths }),
+      ...buildCommandEnv({ task, workflow: config.workflow, paths: this.repo.paths, cliArgv: ['fac'] }),
       PATH: `${this.gh.binDir}:${process.env['PATH'] ?? ''}`,
     };
     const shell = new LoggedShellRunner(new NodeProcessLauncher({ killGraceMs: 200 }));

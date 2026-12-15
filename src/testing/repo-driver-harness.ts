@@ -55,6 +55,7 @@ export class RepoDriverHarness {
       launcher: this.launcher,
       pullRequests: this.pullRequests,
       env: this.env,
+      cliArgv: ['fac'],
       driverStarter: this.starter,
     });
   }
@@ -81,6 +82,7 @@ export class RepoDriverHarness {
       launcher: this.launcher,
       pullRequests: this.pullRequests,
       env: this.env,
+      cliArgv: ['fac'],
     };
     return TaskDriver.forTask(deps, task);
   }

@@ -63,7 +63,7 @@ export interface FactoryAppDeps extends DriverDeps {
 
 export interface FactoryAppOpenDeps {
   /** argv prefix that runs this CLI, e.g. [process.execPath, cliPath]; `drive <id>` is appended. */
-  driverArgv: string[];
+  cliArgv: readonly string[];
   env?: RuntimeEnv;
 }
 
@@ -129,7 +129,8 @@ export class FactoryApp implements FactoryAppApi {
       shell: new LoggedShellRunner(launcher),
       runners: createRunners({ launcher, env }),
       pullRequests: new GhPullRequestLookup({ launcher }),
-      driverStarter: new DetachedDriverStarter(paths, deps.driverArgv),
+      cliArgv: deps.cliArgv,
+      driverStarter: new DetachedDriverStarter(paths, deps.cliArgv),
     });
   }
 

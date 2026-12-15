@@ -30,6 +30,8 @@ export interface DriverDeps {
   pullRequests: PullRequestLookup;
   /** now() must be wall-clock time: persona `writes` are checked against file mtimes. */
   env: RuntimeEnv;
+  /** argv prefix that runs this fac; commands see it as FAC_CLI. */
+  cliArgv: readonly string[];
 }
 
 export const INTERRUPTED_NOTE = 'driver interrupted';

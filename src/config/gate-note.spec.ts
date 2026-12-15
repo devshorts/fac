@@ -11,7 +11,12 @@ import {
 } from './gate-note.js';
 
 const paths = new FactoryPaths('/repo');
-const env = buildCommandEnv({ task: EngineFixtures.task(), workflow: EngineFixtures.standardWorkflow(), paths });
+const env = buildCommandEnv({
+  task: EngineFixtures.task(),
+  workflow: EngineFixtures.standardWorkflow(),
+  paths,
+  cliArgv: ['fac'],
+});
 
 describe('renderGateNote', () => {
   const cases: Array<[string, number | undefined, string]> = [
@@ -32,7 +37,7 @@ describe('renderGateNote', () => {
 
   it('keeps a substituted multiline value on one line', () => {
     const task = EngineFixtures.task({ title: 'Fix\r\n  login\nnow' });
-    const titled = buildCommandEnv({ task, workflow: EngineFixtures.standardWorkflow(), paths });
+    const titled = buildCommandEnv({ task, workflow: EngineFixtures.standardWorkflow(), paths, cliArgv: ['fac'] });
 
     expect(renderGateNote('Task: ${FAC_TASK_TITLE}', { env: titled, prNumber: undefined })).toBe('Task: Fix login now');
   });

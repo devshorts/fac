@@ -1,7 +1,8 @@
 import type { SkipUnless, Stage, TaskSize } from '../config/schema.js';
 import type { TaskState } from '../tasks/task-state.js';
+import { conflictSkipReason } from './conflict-fix.js';
 
-type SizedTask = Pick<TaskState, 'size' | 'runs'>;
+type SkippableTask = Pick<TaskState, 'size' | 'runs' | 'conflictFix'>;
 
 /** Why a task of `size` skips the stage; undefined when the stage runs for that size or the task is unsized. */
 export function sizeSkipReason(stage: Pick<Stage, 'sizes'>, size: TaskSize | undefined): string | undefined {
@@ -15,15 +16,19 @@ export function stageFitsSize(stage: Pick<Stage, 'sizes'>, task: Pick<TaskState,
 }
 
 /** A missing signal counts as YES, like a missing NEEDS_HUMAN: the stage runs. */
-function signalSkipReason(condition: SkipUnless, task: SizedTask): string | undefined {
+function signalSkipReason(condition: SkipUnless, task: Pick<TaskState, 'runs'>): string | undefined {
   const last = task.runs.findLast((run) => run.stage === condition.stage);
   if (last === undefined || last.kind === 'skipped') return `"${condition.stage}" did not run`;
   if (last.flags?.[condition.signal] === false) return `"${condition.stage}" reported ${condition.signal}: NO`;
   return undefined;
 }
 
-/** Why the stage does not run for this task; undefined when it runs. The size check comes first. */
-export function stageSkipReason(input: { stage: Stage; task: SizedTask }): string | undefined {
+/** Why the stage does not run for this task; undefined when it runs. Order: size, conflict fix, skipUnless. */
+export function stageSkipReason(input: { stage: Stage; task: SkippableTask }): string | undefined {
   const { stage, task } = input;
-  return sizeSkipReason(stage, task.size?.value) ?? (stage.skipUnless === undefined ? undefined : signalSkipReason(stage.skipUnless, task));
+  return (
+    sizeSkipReason(stage, task.size?.value) ??
+    conflictSkipReason(task.conflictFix, stage.name) ??
+    (stage.skipUnless === undefined ? undefined : signalSkipReason(stage.skipUnless, task))
+  );
 }

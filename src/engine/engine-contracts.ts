@@ -28,7 +28,7 @@ export type StageResult =
   | { kind: 'conflict'; reason: string; files: string[]; failureContext: string }
   | { kind: 'error'; reason: string }
   | { kind: 'stopped' }
-  /** The stage did not run: its sizes exclude the task's size, or its skipUnless condition failed. */
+  /** The stage did not run: its sizes exclude the task's size, a conflict fix skips it, or its skipUnless condition failed. */
   | { kind: 'skipped' };
 
 /**
@@ -36,11 +36,12 @@ export type StageResult =
  * error -> failed (note=reason).
  * stopped -> paused (note "stopped by user").
  * fail + onFail -> loops[stage]+1; if > maxLoops -> blocked, else stage=onFail, status ready,
- *   pendingFeedback = failureContext.
+ *   pendingFeedback = failureContext, conflictFix removed.
  * fail without onFail -> blocked (note=reason).
  * conflict + onFail -> conflictLoops[stage]+1, loops unchanged; if > conflictLoops -> blocked, note
  *   `rebase conflict persisted after <n> attempts; conflicting files: <files joined by ", ">`, else stage=onFail,
- *   status ready, pendingFeedback = failureContext.
+ *   status ready, pendingFeedback = failureContext, and conflictFix = { stage, skips: the stages after onFail and
+ *   before this one, up to the first command stage }, absent when skips is empty.
  * conflict without onFail -> blocked (note=reason).
  * fail and conflict (every branch) -> lastFailure = { stage, reason, context: failureContext }.
  * pass -> clears lastFailure when lastFailure.stage === stage.
@@ -49,6 +50,7 @@ export type StageResult =
  *   result.stageNote, or `Approve or reply to continue past "<stage>"` without one, and gains result.gateNote on
  *   the same line, after ". ".
  * skipped -> next stage (status ready) or done when last; ignores the gate; keeps note, pendingFeedback and loops.
+ * pass or skipped that moves to the next stage -> keeps conflictFix when its skips list that stage, else removes it.
  * Always sets updatedAt=now. pass clears pendingFeedback and sets conflictLoops[stage] to 0.
  */
 export type ApplyStageResult = (input: {
@@ -75,14 +77,15 @@ export type InboxEffect =
 /**
  * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).
  * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate; else ignored.
- * reply(stage,text): if awaiting_gate and stage matches -> status ready, effect revise; else ignored.
+ * reply(stage,text): if awaiting_gate and stage matches -> status ready, conflictFix removed, effect revise; else
+ *   ignored.
  * message(text): awaiting_gate -> same as reply for the current stage; other statuses -> effect chat.
  * pause: ready|running -> paused. stop: same as pause. resume: paused|blocked|failed -> ready, note cleared,
- *   loops[stage] and conflictLoops[stage] reset to 0. Ignored otherwise.
+ *   loops[stage] and conflictLoops[stage] reset to 0, conflictFix kept. Ignored otherwise.
  * resume(from): paused|blocked|failed and resumeFromProblem undefined -> stage=from, ready, note/lastFailure/
- *   pendingFeedback removed, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage), pendingFeedback =
- *   `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the stage before
- *   the move back to from). Invalid from or other status: ignored.
+ *   pendingFeedback/conflictFix removed, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage),
+ *   pendingFeedback = `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the
+ *   stage before the move back to from). Invalid from or other status: ignored.
  * cancel: any status except done|cancelled -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback
  *   dropped. Ignored on done and cancelled.
  * Ignored events still return {task with updatedAt unchanged, effect none}.

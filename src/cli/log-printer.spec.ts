@@ -29,6 +29,18 @@ describe('LogPrinter', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it('prints why a conflict fix skipped the latest run', () => {
+    const skipReason = 'rebase conflict at "pr": only the conflict fix is new';
+    const views = [taskView('T-001', { status: 'done', runs: [{ ...SKIPPED_RUN, stage: 'review', skipReason }] })];
+    const app = new FakeFactoryApp(new FactoryPaths(root), views);
+    const out: string[] = [];
+    const printer = new LogPrinter(app, 'T-001', { io: { out: (text) => out.push(text), err: () => undefined, isTerminal: false }, raw: false });
+
+    printer.printLatest();
+
+    expect(out).toEqual(['== review (skipped) run r2: rebase conflict at "pr": only the conflict fix is new']);
+  });
+
   it('follows past a skipped run without reprinting it', async () => {
     const views = [taskView('T-001', { status: 'running', runs: [SKIPPED_RUN] })];
     const app = new FakeFactoryApp(new FactoryPaths(root), views);

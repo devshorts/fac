@@ -4,7 +4,7 @@ import { Card } from '../card.js';
 import type { DashboardLayout } from '../screen-layout.js';
 import { plainLine, type StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
-import { taskRowLine } from './task-list-lines.js';
+import { taskRowColumns, taskRowLine, type TaskRowEntry } from './task-list-lines.js';
 import { taskListWindow } from './task-list-window.js';
 
 export interface TaskListProps {
@@ -22,10 +22,12 @@ function listLines(props: TaskListProps): StyledLine[] {
     rows.findIndex((row) => row.view.task.id === selectedId),
     0,
   );
-  return taskListWindow(rows, selected, layout.listRows).map((entry) => {
-    if (entry.kind === 'heading') return plainLine(entry.text, 'dim');
-    const { row } = entry;
-    return taskRowLine({ row, waiting: waitingFor(row.view), selected: row.view.task.id === selectedId, width: layout.listWidth });
+  const entries: TaskRowEntry[] = rows.map((row) => ({ row, waiting: waitingFor(row.view) }));
+  const columns = taskRowColumns(entries, layout.listWidth);
+  return taskListWindow(rows, selected, layout.listRows).map((line) => {
+    if (line.kind === 'heading') return plainLine(line.text, 'dim');
+    const { row } = line;
+    return taskRowLine({ row, waiting: entries[line.index]?.waiting, selected: row.view.task.id === selectedId, width: layout.listWidth, columns });
   });
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { lineText, span, type Span } from './styled-text.js';
-import { clipSpans, labelledRow, wrapLines, wrapSpans } from './word-wrap.js';
+import { clipSpans, ELLIPSIS, labelledRow, truncateSpans, truncateText, wrapLines, wrapSpans } from './word-wrap.js';
 
 describe('wrapLines', () => {
   it('breaks at spaces, hard-breaks long words and keeps short lines', () => {
@@ -79,11 +79,43 @@ describe('clipSpans', () => {
   });
 });
 
+describe('truncateText', () => {
+  it.each([
+    { text: 'abcdefgh', width: 8, expected: 'abcdefgh' },
+    { text: 'abcdefgh', width: 7, expected: `abcd${ELLIPSIS}` },
+    { text: 'abcdefgh', width: 2, expected: ELLIPSIS.slice(0, 2) },
+    { text: 'abcdefgh', width: 0, expected: '' },
+  ])('cuts $text to $width', ({ text, width, expected }) => {
+    expect(truncateText(text, width)).toBe(expected);
+  });
+});
+
+describe('truncateSpans', () => {
+  it('ends spans cut to the width with an ellipsis in the last kept piece style', () => {
+    const spans = [span('abc', 'cyan', { bold: true }), span('defgh', 'dim')];
+
+    expect(truncateSpans(spans, 7)).toEqual([
+      { text: 'abc', tone: 'cyan', bold: true },
+      { text: `d${ELLIPSIS}`, tone: 'dim' },
+    ]);
+    expect(truncateSpans(spans, 6)).toEqual([{ text: `abc${ELLIPSIS}`, tone: 'cyan', bold: true }]);
+    expect(truncateSpans(spans, 8)).toEqual(spans);
+    expect(truncateSpans(spans, 2)).toEqual([{ text: ELLIPSIS.slice(0, 2), tone: 'cyan', bold: true }]);
+    expect(truncateSpans(spans, 0)).toEqual([]);
+  });
+});
+
 describe('labelledRow', () => {
   it('pads the dim label to the label width and indents wrapped value rows under the value', () => {
     const rows = labelledRow('branch', [span('one two three', 'text')], { labelWidth: 8, width: 16 });
 
     expect(rows.map(lineText)).toEqual(['branch  one two', '        three']);
     expect(rows[0]?.spans[0]).toEqual({ text: 'branch  ', tone: 'dim' });
+  });
+
+  it('starts a value longer than the row on the label row and hard-breaks it under the value', () => {
+    const rows = labelledRow('branch', [span('x'.repeat(20), 'text')], { labelWidth: 8, width: 16 });
+
+    expect(rows.map(lineText)).toEqual([`branch  ${'x'.repeat(8)}`, `        ${'x'.repeat(8)}`, `        ${'x'.repeat(4)}`]);
   });
 });

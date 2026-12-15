@@ -2,8 +2,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskStatus } from '../tasks/task-state.js';
 import { DriverHarness } from '../testing/driver-harness.js';
-import type { KeyAction } from './key-bindings.js';
-import { keyActionHandlers, type KeyActionDeps, type PendingApproval, type TuiControls } from './key-actions.js';
+import {
+  keyActionHandlers,
+  sendLine,
+  type DispatchedAction,
+  type KeyActionDeps,
+  type PendingApproval,
+  type TuiControls,
+} from './key-actions.js';
+import type { FocusKey } from './task-view/task-view-focus.js';
 
 const harnesses: DriverHarness[] = [];
 
@@ -23,10 +30,13 @@ afterEach(() => {
 class RecordingControls implements TuiControls {
   readonly notices: string[] = [];
   readonly approvals: PendingApproval[] = [];
+  readonly navigated: FocusKey[] = [];
   closedApprovals = 0;
   graphOpened = 0;
   graphClosed = 0;
   readonly graphScrolls: number[] = [];
+  mouseToggles = 0;
+  helpCloses = 0;
 
   notify(text: string): void {
     this.notices.push(text);
@@ -35,9 +45,15 @@ class RecordingControls implements TuiControls {
   moveSelection(): void {}
   select(): void {}
   openView(): void {}
-  closeView(): void {}
-  scroll(): void {}
-  stepTab(): void {}
+  navigate(key: FocusKey): void {
+    this.navigated.push(key);
+  }
+  toggleMouse(): void {
+    this.mouseToggles += 1;
+  }
+  closeHelp(): void {
+    this.helpCloses += 1;
+  }
   openApproval(pending: PendingApproval): void {
     this.approvals.push(pending);
   }
@@ -67,7 +83,7 @@ interface Pressed {
 
 async function press(
   h: DriverHarness,
-  request: { taskId: string; action: KeyAction; deps?: Partial<KeyActionDeps> },
+  request: { taskId: string; action: DispatchedAction; deps?: Partial<KeyActionDeps> },
 ): Promise<Pressed> {
   const pressed: Pressed = { controls: new RecordingControls(), copied: [], opened: [] };
   const handlers = keyActionHandlers({
@@ -216,5 +232,67 @@ describe('c and o with a selected link', () => {
 
     expect(opened).toEqual([link]);
     expect(controls.notices).toEqual([`Opened ${link}`]);
+  });
+});
+
+describe('navigation keys', () => {
+  it.each([
+    { action: 'nav-up', expected: 'up' },
+    { action: 'nav-down', expected: 'down' },
+    { action: 'nav-left', expected: 'left' },
+    { action: 'nav-right', expected: 'right' },
+    { action: 'nav-back', expected: 'esc' },
+    { action: 'toggle-tools', expected: 'tab' },
+    { action: 'show-log', expected: 'show-log' },
+  ] as const)('$action feeds $expected to the focus state machine', async ({ action, expected }) => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'running');
+
+    const { controls } = await press(h, { taskId, action });
+
+    expect(controls.navigated).toEqual([expected]);
+  });
+
+  it('M toggles mouse mode and any key closes the help', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'running');
+
+    const mouse = await press(h, { taskId, action: 'toggle-mouse' });
+    const help = await press(h, { taskId, action: 'help-close' });
+
+    expect(mouse.controls.mouseToggles).toBe(1);
+    expect(help.controls.helpCloses).toBe(1);
+  });
+});
+
+describe('sendLine', () => {
+  function recorder() {
+    const notices: string[] = [];
+    const errors: string[] = [];
+    return { notices, errors, status: { notify: (text: string) => notices.push(text), notifyError: (text: string) => errors.push(text) } };
+  }
+
+  it('sends the line, reports it and returns true', () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'awaiting_gate');
+    const { notices, errors, status } = recorder();
+
+    const sent = sendLine(h.app, { purpose: 'reply', taskId, text: 'Keep it small.' }, status);
+
+    expect(sent).toBe(true);
+    expect(notices).toEqual([`Replied to ${taskId}.`]);
+    expect(errors).toEqual([]);
+    expect(inboxTypes(h, taskId)).toContain('reply');
+  });
+
+  it('reports the error and returns false when the send fails', () => {
+    const h = harness();
+    const { notices, errors, status } = recorder();
+
+    const sent = sendLine(h.app, { purpose: 'talk', taskId: 'T-999', text: 'hello' }, status);
+
+    expect(sent).toBe(false);
+    expect(notices).toEqual([]);
+    expect(errors).toHaveLength(1);
   });
 });

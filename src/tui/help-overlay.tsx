@@ -1,65 +1,87 @@
-import { Box, Text } from 'ink';
+import { Box } from 'ink';
 
-import { footerText, KEY_BINDINGS, REORDER_TERMINAL_NOTE, type KeyBinding, type KeyScope } from './key-bindings.js';
+import { Card } from './card.js';
+import {
+  footerEntries,
+  HELP_SECTIONS,
+  KEY_BINDINGS,
+  REORDER_TERMINAL_NOTE,
+  type HelpSectionId,
+  type KeyBinding,
+  type KeyScope,
+} from './key-bindings.js';
+import type { helpLayout } from './screen-layout.js';
+import { StyledLineText } from './text/styled-line.js';
+import { EMPTY_LINE, span, type Span, type StyledLine } from './text/styled-text.js';
+import { TextViewport } from './text/text-viewport.js';
+import { clipSpans, wrapSpans } from './text/word-wrap.js';
 
 const KEY_COLUMN_WIDTH = Math.max(...KEY_BINDINGS.map((binding) => binding.key.length)) + 2;
 
-interface HelpSection {
-  readonly heading: string;
-  readonly matches: (binding: KeyBinding) => boolean;
-  /** Dim lines printed below the section's keys. */
-  readonly note?: string;
+export const MOUSE_NOTE = 'While mouse mode is on, Option-drag selects text in iTerm2; M turns mouse mode off.';
+
+function bindingLines(binding: KeyBinding, width: number): StyledLine[] {
+  const spans = [span(binding.key.padEnd(KEY_COLUMN_WIDTH), 'cyan'), span(binding.description, 'text')];
+  return wrapSpans(spans, { width, indent: KEY_COLUMN_WIDTH });
 }
 
-function only(scope: KeyScope): HelpSection['matches'] {
-  return (binding) => binding.scopes.length === 1 && binding.scopes[0] === scope;
+/** Dim lines printed below a section's keys. */
+const SECTION_NOTES: Partial<Record<HelpSectionId, string>> = { list: REORDER_TERMINAL_NOTE };
+
+function noteLines(id: HelpSectionId, width: number): StyledLine[] {
+  const note = SECTION_NOTES[id];
+  if (note === undefined) return [];
+  return note.split('\n').flatMap((line) => wrapSpans([span(line, 'dim')], { width, indent: 0 }));
 }
 
-const SECTIONS: readonly HelpSection[] = [
-  { heading: 'In the task list', matches: only('list'), note: REORDER_TERMINAL_NOTE },
-  { heading: 'In the task view', matches: only('view') },
-  {
-    heading: 'In both',
-    matches: (binding) => binding.scopes.includes('list') && binding.scopes.includes('view'),
-  },
-  { heading: 'In the approve prompt', matches: only('confirm') },
-  { heading: 'In the graph', matches: only('graph') },
-];
+function sectionLines(section: (typeof HELP_SECTIONS)[number], width: number): StyledLine[] {
+  const rows = KEY_BINDINGS.filter((binding) => binding.helpSection === section.id);
+  return [
+    { spans: clipSpans([span(section.heading, 'bright', { bold: true })], width) },
+    ...rows.flatMap((binding) => bindingLines(binding, width)),
+    ...noteLines(section.id, width),
+    EMPTY_LINE,
+  ];
+}
 
-function BindingRow({ binding }: { readonly binding: KeyBinding }) {
+/** The ? overlay text: each help section's bold heading and its rows (key cyan, description), then the mouse note. */
+export function helpLines(width: number): StyledLine[] {
+  const note = wrapSpans([span(MOUSE_NOTE, 'dim')], { width, indent: 0 });
+  return [...HELP_SECTIONS.flatMap((section) => sectionLines(section, width)), ...note];
+}
+
+export interface HelpOverlayProps {
+  readonly layout: ReturnType<typeof helpLayout>;
+  /** First visible line, already clamped. */
+  readonly scroll: number;
+}
+
+export function HelpOverlay({ layout, scroll }: HelpOverlayProps) {
   return (
-    <Text>
-      <Text color="cyan">{binding.key.padEnd(KEY_COLUMN_WIDTH)}</Text>
-      <Text>{binding.description}</Text>
-    </Text>
+    <Card focused={false} width={layout.box.width} height={layout.box.height}>
+      <TextViewport lines={helpLines(layout.width)} scroll={scroll} height={layout.viewport} emptyText="" position={false} />
+    </Card>
   );
 }
 
-export function HelpOverlay() {
+function footerSpans(scope: KeyScope): Span[] {
+  return footerEntries(scope).flatMap((entry, index) => [
+    ...(index === 0 ? [] : [span('  ', 'dim')]),
+    span(entry.key, 'cyan'),
+    span(` ${entry.label}`, 'dim'),
+  ]);
+}
+
+export interface KeyFooterProps {
+  readonly scope: KeyScope;
+  readonly width: number;
+}
+
+/** The keys of the focused level on one row: key cyan, label dim, cut to the width. */
+export function KeyFooter({ scope, width }: KeyFooterProps) {
   return (
-    <Box flexDirection="column" borderStyle="double" paddingX={1}>
-      {SECTIONS.map((section) => (
-        <Box key={section.heading} flexDirection="column">
-          <Text bold>{section.heading}</Text>
-          {KEY_BINDINGS.filter(section.matches).map((binding) => (
-            <BindingRow key={binding.action} binding={binding} />
-          ))}
-          {section.note?.split('\n').map((line) => (
-            <Text key={line} dimColor>
-              {line}
-            </Text>
-          ))}
-        </Box>
-      ))}
-      <Text dimColor>Press esc or any key to close.</Text>
+    <Box height={1} overflow="hidden" flexShrink={0}>
+      <StyledLineText line={{ spans: clipSpans(footerSpans(scope), width) }} />
     </Box>
-  );
-}
-
-export function KeyFooter({ scope }: { readonly scope: KeyScope }) {
-  return (
-    <Text dimColor wrap="wrap">
-      {footerText(scope)}
-    </Text>
   );
 }

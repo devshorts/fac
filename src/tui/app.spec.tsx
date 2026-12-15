@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
+import { MOUSE_NOTE } from './help-overlay.js';
 import { KEY_BINDINGS, REORDER_TERMINAL_NOTE } from './key-bindings.js';
 
 const harnesses: TuiHarness[] = [];
@@ -202,7 +203,7 @@ describe('TUI App task list', () => {
     harnesses.push(h);
     await h.start();
 
-    expect(h.frame()).toContain('Started T-005, T-012 from the queue. Press ? for keys.');
+    expect(h.frame()).toContain('Started T-005, T-012 from the queue.');
   });
 
   it('sends a one-line reply typed after r', async () => {
@@ -215,19 +216,29 @@ describe('TUI App task list', () => {
     expect(h.app.reply).toHaveBeenCalledWith('T-001', 'use the cache');
   });
 
-  it('shows every key binding in the ? overlay', async () => {
+  it('shows every key binding in the ? overlay, scrolling with j', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const h = await started([taskView('T-001', { status: 'running' })]);
 
     await h.press('?');
-    const frame = h.frame();
+    const seen = [h.frame()];
+    for (let press = 0; press < 80 && !seen.at(-1)?.includes(MOUSE_NOTE); press += 1) {
+      await h.press('j');
+      seen.push(h.frame());
+    }
+    const text = seen.join('\n');
 
     for (const binding of KEY_BINDINGS) {
-      expect(frame).toContain(binding.key);
-      expect(frame).toContain(binding.description);
+      expect(text).toContain(binding.key);
+      expect(text).toContain(binding.description);
     }
     for (const line of REORDER_TERMINAL_NOTE.split('\n')) {
-      expect(frame).toContain(line);
+      expect(text).toContain(line);
     }
+    expect(text).toContain(MOUSE_NOTE);
+    expect(h.frame().split('\n')).toHaveLength(40);
+    expect(errors.mock.calls.filter((call) => String(call[0]).includes('same key'))).toEqual([]);
+    errors.mockRestore();
   });
 
   it('A toggles done tasks and a does not', async () => {
@@ -251,9 +262,12 @@ describe('TUI App task list', () => {
   it('esc closes the help overlay', async () => {
     const h = await started([taskView('T-001', { status: 'running' })]);
 
-    await h.press('?', KEYS.esc);
+    await h.press('?');
+    expect(h.frame()).toContain('In the task list');
 
-    expect(h.frame()).not.toContain('Press esc or any key to close.');
+    await h.press(KEYS.esc);
+
+    expect(h.frame()).not.toContain('In the task list');
     expect(h.frame()).toContain('Task T-001');
   });
 
@@ -276,7 +290,7 @@ describe('TUI App task list', () => {
 
     expect(h.frame()).toBe(before);
     await h.press('?');
-    expect(h.frame()).toContain('Press esc or any key to close.');
+    expect(h.frame()).toContain('In the task list');
   });
 
   it('quits on q', async () => {
@@ -287,6 +301,6 @@ describe('TUI App task list', () => {
     await h.press('?');
 
     expect(h.frameCount()).toBe(frames);
-    expect(h.frame()).not.toContain('Press esc or any key to close.');
+    expect(h.frame()).not.toContain('In the task list');
   });
 });

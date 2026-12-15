@@ -1,4 +1,4 @@
-import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
+import { Box, useApp, useWindowSize, type Key } from 'ink';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
@@ -6,41 +6,48 @@ import { configForTask } from '../engine/task-workflow.js';
 import { graphTextLines } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import type { TaskState } from '../tasks/task-state.js';
-import { gateKeyFile, waitingLabel } from '../views/task-labels.js';
+import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';
+import type { Mode, Screen } from './app-mode.js';
+import { clampIndex } from './clamp.js';
 import { pbcopyClipboard, type Clipboard } from './clipboard.js';
+import { Dashboard } from './dashboard/dashboard.js';
+import { EMPTY_DETAIL, readTaskDetail } from './dashboard/task-detail-data.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { GraphOverlay, graphViewportLines } from './graph-overlay.js';
-import { HelpOverlay, KeyFooter } from './help-overlay.js';
-import { keyActionHandlers, submitLine, type LinePurpose, type PendingApproval, type TuiControls } from './key-actions.js';
-import { resolveKeyAction, type KeyAction, type KeyScope } from './key-bindings.js';
+import { HelpOverlay, helpLines, KeyFooter } from './help-overlay.js';
+import {
+  errorMessage,
+  keyActionHandlers,
+  sendLine,
+  type DispatchedAction,
+  type PendingApproval,
+  type TuiControls,
+} from './key-actions.js';
+import { resolveKeyAction, type KeyScope } from './key-bindings.js';
+import { EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
 import { LineInput } from './line-input.js';
 import { macLinkOpener, type LinkOpener } from './link-opener.js';
-import { RunChatCache } from './run-chat-cache.js';
-import { EMPTY_DETAIL, readTaskDetail } from './task-detail-data.js';
-import { TaskDetail } from './task-detail.js';
-import { TaskList, taskListBodyLines } from './task-list.js';
-import { TaskView } from './task-view.js';
-import { readTaskViewData } from './task-view-data.js';
-import { textTabLines } from './task-view-model.js';
-import {
-  clampScroll,
-  INITIAL_VIEW,
-  moveLink,
-  resolveView,
-  scrollBy,
-  showFile,
-  stepTab,
-  VIEW_VIEWPORT_LINES,
-  viewTabs,
-  type ViewState,
-} from './task-view-state.js';
+import { routeMouse } from './mouse-routing.js';
+import { helpLayout, taskViewPaneBoxes } from './screen-layout.js';
+import { StatusRow, StatusText } from './status-row.js';
+import { ChatInput } from './task-view/chat-input.js';
+import { RunChatCache } from './task-view/run-chat-cache.js';
+import { RunLogLinkScanner } from './task-view/run-log-link-scanner.js';
+import { readTaskViewData } from './task-view/task-view-data.js';
+import { stepFocus, viewKeyScope, type FocusKey } from './task-view/task-view-focus.js';
+import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './task-view/task-view-state.js';
+import { TaskView } from './task-view/task-view.js';
+import type { MouseEvent } from './terminal/mouse-events.js';
+import { useTerminalInput } from './terminal/terminal-input.js';
+import { TerminalMouseMode, type MouseModeControl } from './terminal/terminal-mouse-mode.js';
+import { StyledLineText } from './text/styled-line.js';
+import { span, type StyledLine } from './text/styled-text.js';
+import { clipSpans } from './text/word-wrap.js';
+import { useTaskViews } from './use-task-views.js';
+import { buildDashboardFrame, buildViewFrame, selectedArtifactRow, selectedLinkOf, type ViewFrame } from './view-frame.js';
 
 export const POLL_MS = 1000;
-
-/** Columns taken by the task view's border and padding. */
-const VIEW_CHROME_COLUMNS = 4;
-const DEFAULT_COLUMNS = 100;
 
 export interface TuiAppProps {
   readonly app: FactoryAppApi;
@@ -51,18 +58,11 @@ export interface TuiAppProps {
   readonly linkOpener?: LinkOpener;
   /** Defaults to suspending Ink around a spawnSync. */
   readonly handoff?: TerminalHandoff;
+  /** SGR mouse reporting switch; defaults to one that writes nothing. */
+  readonly mouse?: MouseModeControl;
   /** Ids the queue started just before launch; named on the first status line. */
   readonly startedFromQueue?: readonly string[];
 }
-
-type Screen = { kind: 'list' } | { kind: 'view'; taskId: string };
-
-type Mode =
-  | { kind: 'browse' }
-  | { kind: 'help' }
-  | { kind: 'graph'; scroll: number }
-  | { kind: 'line'; purpose: LinePurpose; taskId: string }
-  | { kind: 'confirm'; pending: PendingApproval; returnTo: Screen };
 
 interface StatusLine {
   text: string;
@@ -71,63 +71,28 @@ interface StatusLine {
 
 const LIST_SCREEN: Screen = { kind: 'list' };
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function useTaskViews(app: FactoryAppApi, pollMs: number, onError: (message: string) => void) {
-  const [state, setState] = useState<{ views: TaskViewData[]; tick: number }>({ views: [], tick: 0 });
-
-  const refresh = useCallback(() => {
-    try {
-      const views = app.listTasks();
-      setState((current) => ({ views, tick: current.tick + 1 }));
-    } catch (error) {
-      onError(errorMessage(error));
-    }
-  }, [app, onError]);
-
-  useEffect(() => {
-    refresh();
-    const timer = setInterval(refresh, pollMs);
-    return () => clearInterval(timer);
-  }, [refresh, pollMs]);
-
-  return { ...state, refresh };
-}
-
 function selectionAfterMove(visible: readonly TaskViewData[], selected: TaskViewData | undefined, delta: number) {
   const index = selected === undefined ? 0 : visible.indexOf(selected);
-  const next = Math.min(Math.max(index + delta, 0), visible.length - 1);
-  return visible[next]?.task.id;
-}
-
-function scopeOf(mode: Mode, inView: boolean): KeyScope {
-  if (mode.kind === 'confirm') {
-    return 'confirm';
-  }
-  if (mode.kind === 'graph') {
-    return 'graph';
-  }
-  return inView ? 'view' : 'list';
+  return visible[clampIndex(index + delta, visible.length)]?.task.id;
 }
 
 function launchStatus(startedFromQueue: readonly string[]): string {
-  if (startedFromQueue.length === 0) return 'Press ? for keys.';
-  return `Started ${startedFromQueue.join(', ')} from the queue. Press ? for keys.`;
+  if (startedFromQueue.length === 0) return '';
+  return `Started ${startedFromQueue.join(', ')} from the queue.`;
 }
 
-function StatusText({ mode, status }: { mode: Mode; status: StatusLine }) {
-  if (mode.kind === 'confirm') {
-    const { pending } = mode;
-    return <Text bold color="yellow">{`Approve ${pending.stage} for ${pending.taskId}? y/n`}</Text>;
-  }
-  return (
-    <Text color={status.error ? 'red' : undefined} wrap="truncate-end">
-      {status.text}
-    </Text>
-  );
+function keyScopeOf(mode: Mode, frame: ViewFrame | undefined): KeyScope {
+  if (mode.kind === 'confirm') return 'confirm';
+  if (mode.kind === 'help') return 'help';
+  if (mode.kind === 'graph') return 'graph';
+  return frame === undefined ? 'list' : viewKeyScope(frame.shown);
 }
+
+function confirmLine(pending: PendingApproval, width: number): StyledLine {
+  return { spans: clipSpans([span(`Approve ${pending.stage} for ${pending.taskId}? y/n`, 'yellow', { bold: true })], width) };
+}
+
+const SILENT_MOUSE: MouseModeControl = new TerminalMouseMode(() => undefined);
 
 export function App({
   app,
@@ -136,10 +101,11 @@ export function App({
   clipboard = pbcopyClipboard,
   linkOpener = macLinkOpener,
   handoff,
+  mouse = SILENT_MOUSE,
   startedFromQueue = [],
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
-  const { columns, rows: terminalRows } = useWindowSize();
+  const size = useWindowSize();
   const [status, setStatus] = useState<StatusLine>({ text: launchStatus(startedFromQueue), error: false });
   const notify = useCallback((text: string) => setStatus({ text, error: false }), []);
   const notifyError = useCallback((text: string) => setStatus({ text, error: true }), []);
@@ -150,7 +116,12 @@ export function App({
   const [mode, setMode] = useState<Mode>({ kind: 'browse' });
   const [screen, setScreen] = useState<Screen>(LIST_SCREEN);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW);
+  const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
+  const [chatDrafts, setChatDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
   const chats = useMemo(() => new RunChatCache(app), [app]);
+  const links = useMemo(() => new RunLogLinkScanner(app), [app]);
+
+  useEffect(() => mouse.setEnabled(mouseOn), [mouse, mouseOn]);
 
   const rows = useMemo(() => dashboardRows(views, showAll), [views, showAll]);
   const visible = useMemo(() => rows.map((row) => row.view), [rows]);
@@ -158,9 +129,6 @@ export function App({
     () => graphTextLines(buildWorkflowGraph({ workflow: app.config.workflow, personas: app.config.personas })),
     [app],
   );
-  // The task list stays above the overlay: one row per task and per group heading (or the empty notice), its title
-  // and its border.
-  const graphHeight = graphViewportLines({ rows: terminalRows, listRows: Math.max(taskListBodyLines(rows), 1) + 3 });
   const selected = visible.find((view) => view.task.id === selectedId) ?? visible[0];
   const viewed = screen.kind === 'view' ? views.find((view) => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
@@ -168,30 +136,48 @@ export function App({
   const detail = useMemo(() => (current ? readTaskDetail(app, current) : EMPTY_DETAIL), [app, current, tick]);
   const nextFile = detail.files[fileCursor % Math.max(detail.files.length, 1)];
 
-  const width = (columns > 0 ? columns : DEFAULT_COLUMNS) - VIEW_CHROME_COLUMNS;
   const viewData = useMemo(
-    () => (viewed ? readTaskViewData({ app, chats, view: viewed, files: detail.files, width }) : undefined),
-    [app, chats, viewed, detail, width],
+    () => (viewed ? readTaskViewData({ app, chats, links, view: viewed, files: detail.files }) : undefined),
+    [app, chats, links, viewed, detail],
   );
-  const tabs = viewTabs(detail.files);
-  const shown = resolveView(viewState, tabs);
-  const tabContent = viewData && {
-    chat: viewData.model.chat,
-    files: viewData.files,
-    logTitle: detail.logTitle,
-    logLines: detail.logLines,
-  };
-  const tabLines = tabContent ? textTabLines(shown.tab, tabContent, width) : [];
-  const artifacts = viewData?.model.artifacts ?? [];
-  const onOverview = viewed !== undefined && shown.tab.kind === 'overview';
-  const selectedLink = onOverview ? artifacts[Math.min(shown.link, artifacts.length - 1)]?.url : undefined;
+  const frame = viewData === undefined ? undefined : buildViewFrame({ data: viewData, detail, viewState, size });
+  const dashboard = buildDashboardFrame(size, rows, selected);
+  const help = helpLayout(size);
+  const helpBottom = clampScroll(FOLLOW, helpLines(help.width).length, help.viewport);
+  const graphHeight = graphViewportLines(help, graphLines.length);
+  const scope = keyScopeOf(mode, frame);
+  const shown = frame?.shown ?? viewState;
+  const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
 
   const keyFileOf = (task: Pick<TaskState, 'kind' | 'stage'>) => gateKeyFile(configForTask(app.config, task), task.stage);
   const waitingFor = (view: TaskViewData) => waitingLabel(view, keyFileOf(view.task));
 
+  const scrollHelp = (delta: number) =>
+    setMode((value) => (value.kind === 'help' ? { ...value, scroll: clampScroll(value.scroll + delta, helpBottom + help.viewport, help.viewport) } : value));
+
+  const scrollGraph = (delta: number) =>
+    setMode((value) => (value.kind === 'graph' ? { ...value, scroll: clampScroll(value.scroll + delta, graphLines.length, graphHeight) } : value));
+
+  const navigate = (key: FocusKey) => {
+    if (mode.kind === 'help') {
+      scrollHelp(key === 'up' ? -1 : 1);
+      return;
+    }
+    if (frame === undefined) return;
+    const step = stepFocus(frame.shown, key, frame.focus);
+    if (step.closeView) setScreen(LIST_SCREEN);
+    else setViewState(step.state);
+  };
+
   const controls: TuiControls = {
     notify,
-    askLine: (purpose, taskId) => setMode({ kind: 'line', purpose, taskId }),
+    askLine: (purpose, taskId) => {
+      if (purpose === 'talk' && frame !== undefined) {
+        setViewState({ ...frame.shown, tab: 'chat', focus: 'input', scroll: FOLLOW });
+        return;
+      }
+      setMode({ kind: 'line', purpose, taskId });
+    },
     moveSelection: (delta) => {
       const nextId = selectionAfterMove(visible, selected, delta);
       if (nextId !== selected?.task.id) {
@@ -206,68 +192,97 @@ export function App({
       setViewState(INITIAL_VIEW);
       setFileCursor(0);
     },
-    closeView: () => setScreen(LIST_SCREEN),
-    scroll: (delta) =>
-      setViewState(
-        shown.tab.kind === 'overview'
-          ? moveLink(shown, delta, artifacts.length)
-          : scrollBy(shown, { delta, lineCount: tabLines.length, viewport: VIEW_VIEWPORT_LINES }),
-      ),
-    stepTab: (delta) => setViewState(stepTab(shown, tabs, delta)),
+    navigate,
+    toggleMouse: () => {
+      setMouseOn(!mouseOn);
+      notify(mouseOn ? 'Mouse off: drag to select text.' : 'Mouse on.');
+    },
+    closeHelp: () => setMode({ kind: 'browse' }),
     openApproval: (pending) => {
       setMode({ kind: 'confirm', pending, returnTo: screen });
       setScreen({ kind: 'view', taskId: pending.taskId });
       const task = views.find((view) => view.task.id === pending.taskId)?.task;
-      setViewState(showFile(viewed ? shown : INITIAL_VIEW, tabs, task === undefined ? undefined : keyFileOf(task)));
+      const keyFile = task === undefined ? undefined : keyFileOf(task);
+      setViewState(showFile(frame === undefined ? INITIAL_VIEW : frame.shown, detail.files, keyFile));
     },
     closeApproval: () => {
       if (mode.kind === 'confirm') setScreen(mode.returnTo);
       setMode({ kind: 'browse' });
     },
     toggleAll: () => setShowAll((value) => !value),
-    showHelp: () => setMode({ kind: 'help' }),
+    showHelp: () => setMode({ kind: 'help', scroll: 0 }),
     showGraph: () => setMode({ kind: 'graph', scroll: 0 }),
-    scrollGraph: (delta) =>
-      setMode((current) =>
-        current.kind === 'graph'
-          ? { kind: 'graph', scroll: clampScroll(current.scroll + delta, graphLines.length, graphHeight) }
-          : current,
-      ),
+    scrollGraph,
     closeGraph: () => setMode({ kind: 'browse' }),
     quit: () => exit(),
     advanceFile: () => setFileCursor((value) => value + 1),
   };
 
-  const runAction = (action: KeyAction) => {
+  const runAction = (action: DispatchedAction) => {
     const handlers = keyActionHandlers({
       app,
       selected: current,
       nextFile,
       pendingApproval: mode.kind === 'confirm' ? mode.pending : undefined,
-      selectedLink,
-      launcher: { handoff: handoff ?? suspendingHandoff(suspendTerminal), editor },
+      selectedLink: selectedLinkOf(frame),
+      launcher: { handoff: handoff ?? suspendingHandoff(suspendTerminal, mouse), editor },
       clipboard,
       linkOpener,
       controls,
     });
-    Promise.resolve()
-      .then(handlers[action])
+    // Run the handler inside the key event: Ink gives state set there sync priority, which commits before
+    // the next stdin read. State set from a later microtask waits for a Scheduler task, and a key read
+    // before that task runs sees the old state.
+    new Promise<void>((resolve) => resolve(handlers[action]()))
       .catch((error: unknown) => notifyError(errorMessage(error)))
       .finally(refresh);
   };
 
-  useInput(
-    (input, key) => {
-      if (mode.kind === 'help') {
+  const openLink = (url: string) => {
+    try {
+      linkOpener.open(url);
+      notify(`Opened ${url}`);
+    } catch (error) {
+      notifyError(errorMessage(error));
+    }
+  };
+
+  const onMouse = (event: MouseEvent) => {
+    const command = routeMouse(event, { mode: mode.kind, frame, dashboard, visible });
+    switch (command.kind) {
+      case 'scroll-help':
+        scrollHelp(command.delta);
+        return;
+      case 'close-help':
         setMode({ kind: 'browse' });
         return;
-      }
-      const action = resolveKeyAction(input, key, scopeOf(mode, viewed !== undefined));
-      if (action !== undefined) {
-        runAction(action);
-      }
-    },
-    { isActive: mode.kind !== 'line' },
+      case 'scroll-graph':
+        scrollGraph(command.delta);
+        return;
+      case 'move-selection':
+        controls.moveSelection(command.delta);
+        return;
+      case 'select-task':
+        setSelectedId(command.taskId);
+        setFileCursor(0);
+        return;
+      case 'view':
+        setViewState(command.state);
+        if (command.openUrl !== undefined) openLink(command.openUrl);
+        return;
+      case 'none':
+        return;
+    }
+  };
+
+  const onKey = (input: string, key: Key) => {
+    const action = resolveKeyAction(input, key, scope);
+    if (action !== undefined && action !== 'send-message') runAction(action);
+  };
+
+  useTerminalInput(
+    { onKey, onMouse },
+    { isActive: mode.kind !== 'line' && !inputFocused, mouseActive: mode.kind !== 'line' && mouseOn },
   );
 
   const submit = (text: string) => {
@@ -279,67 +294,89 @@ export function App({
       notify('Cancelled (empty).');
       return;
     }
-    try {
-      notify(submitLine(app, { purpose: mode.purpose, taskId: mode.taskId, text }));
-    } catch (error) {
-      notifyError(errorMessage(error));
-    }
+    sendLine(app, { purpose: mode.purpose, taskId: mode.taskId, text }, { notify, notifyError });
     refresh();
   };
 
-  const lineInput: ReactNode =
-    mode.kind === 'line' ? (
-      <LineInput
-        prompt={`${mode.purpose === 'reply' ? 'Reply to' : 'Say to'} ${mode.taskId}:`}
-        onSubmit={submit}
-        onCancel={() => {
-          setMode({ kind: 'browse' });
-          notify('Cancelled.');
-        }}
-      />
-    ) : null;
-  const inputInChat = viewed !== undefined && shown.tab.kind === 'chat' && mode.kind === 'line' && mode.purpose === 'talk';
+  const sendFromChat = (text: string): boolean => {
+    if (viewed === undefined) return false;
+    const sent = sendLine(app, { purpose: 'talk', taskId: viewed.task.id, text }, { notify, notifyError });
+    if (sent) refresh();
+    return sent;
+  };
 
-  const body = (): ReactNode => {
-    if (mode.kind === 'help') {
-      return <HelpOverlay />;
-    }
-    if (mode.kind === 'graph') {
-      const scroll = clampScroll(mode.scroll, graphLines.length, graphHeight);
-      return <GraphOverlay lines={graphLines} scroll={scroll} height={graphHeight} />;
-    }
-    if (viewed !== undefined && viewData !== undefined) {
-      const scroll = clampScroll(shown.scroll, tabLines.length, VIEW_VIEWPORT_LINES);
+  const chatInput: ReactNode =
+    frame === undefined || viewed === undefined ? null : (
+      <ChatInput
+        focused={inputFocused}
+        persona={stagePersona(configForTask(app.config, viewed.task), viewed.task.stage)?.persona}
+        draft={chatDrafts.get(viewed.task.id) ?? EMPTY_EDITOR}
+        onDraftChange={(draft) => setChatDrafts((drafts) => new Map(drafts).set(viewed.task.id, draft))}
+        onSubmit={sendFromChat}
+        onKeyAction={runAction}
+        width={taskViewPaneBoxes(frame.layout).chatInput.width}
+      />
+    );
+
+  const statusContent = (): ReactNode => {
+    if (mode.kind === 'confirm') return <StyledLineText line={confirmLine(mode.pending, size.columns)} />;
+    if (mode.kind === 'line') {
       return (
-        <TaskView
-          model={viewData.model}
-          tabs={tabs}
-          state={shown}
-          lines={tabLines}
-          scroll={scroll}
-          chatInput={inputInChat ? lineInput : undefined}
+        <LineInput
+          prompt={`${mode.purpose === 'reply' ? 'Reply to' : 'Say to'} ${mode.taskId}:`}
+          onSubmit={submit}
+          onCancel={() => {
+            setMode({ kind: 'browse' });
+            notify('Cancelled.');
+          }}
+          width={size.columns}
         />
       );
     }
-    return selected === undefined ? null : (
-      <TaskDetail
-        view={selected}
-        waiting={waitingFor(selected)}
+    return <StatusText text={status.text} error={status.error} width={size.columns} />;
+  };
+
+  const body = (): ReactNode => {
+    if (mode.kind === 'help') {
+      return <HelpOverlay layout={help} scroll={Math.min(mode.scroll, helpBottom)} />;
+    }
+    if (mode.kind === 'graph') {
+      return <GraphOverlay lines={graphLines} layout={help} scroll={clampScroll(mode.scroll, graphLines.length, graphHeight)} />;
+    }
+    if (frame !== undefined) {
+      return (
+        <TaskView
+          model={frame.data.model}
+          state={frame.shown}
+          layout={frame.layout}
+          fileNames={detail.files}
+          lines={frame.lines}
+          scroll={frame.scroll}
+          overview={frame.windows}
+          selectedArtifactRow={selectedArtifactRow(frame)}
+          chatInput={chatInput}
+        />
+      );
+    }
+    return (
+      <Dashboard
+        rows={rows}
+        selected={selected}
+        showAll={showAll}
+        waitingFor={waitingFor}
         resumeCommand={detail.resumeCommand}
         files={detail.files}
         nextFile={nextFile}
+        layout={dashboard.layout}
       />
     );
   };
 
   return (
-    <Box flexDirection="column">
-      {viewed === undefined ? (
-        <TaskList rows={rows} selectedId={selected?.task.id} showAll={showAll} waitingFor={waitingFor} />
-      ) : null}
+    <Box flexDirection="column" height={size.rows} overflow="hidden">
       {body()}
-      {lineInput !== null && !inputInChat ? lineInput : <StatusText mode={mode} status={status} />}
-      <KeyFooter scope={scopeOf(mode, viewed !== undefined)} />
+      <StatusRow width={size.columns}>{statusContent()}</StatusRow>
+      <KeyFooter scope={scope} width={size.columns} />
     </Box>
   );
 }

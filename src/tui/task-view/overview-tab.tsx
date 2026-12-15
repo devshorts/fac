@@ -1,0 +1,83 @@
+import { Box } from 'ink';
+
+import { Card } from '../card.js';
+import type { PaneContent } from '../hit-regions.js';
+import { CARD_CHROME_ROWS, type Box as ScreenBox, type OverviewCardBoxes, type OverviewLayout } from '../screen-layout.js';
+import { StyledLineText } from '../text/styled-line.js';
+import { span, type StyledLine } from '../text/styled-text.js';
+import { TextViewport } from '../text/text-viewport.js';
+import { clipSpans } from '../text/word-wrap.js';
+import type { OverviewWindows } from './overview-windows.js';
+
+export interface OverviewTabProps {
+  readonly windows: OverviewWindows;
+  readonly arrangement: OverviewLayout['arrangement'];
+  readonly boxes: OverviewCardBoxes;
+  /** Row of the selected Artifacts link (selectableRows[link]); undefined when there is none. */
+  readonly selectedRow: number | undefined;
+  /** Shown after the Live chat heading: model.stagePersona. */
+  readonly liveChatSubtitle: string | undefined;
+  /** Panel focus: Artifacts border cyan and the selected link highlighted. */
+  readonly focused: boolean;
+  /** model.boardsNotice: one yellow row above the cards, cut to `columns`; the layout reserves it. */
+  readonly notice: string | undefined;
+  readonly columns: number;
+}
+
+function highlighted(line: StyledLine): StyledLine {
+  return { spans: line.spans.map((piece) => ({ ...piece, tone: 'ink', background: 'cyan' })) };
+}
+
+function CardBody({ content, box }: { readonly content: PaneContent; readonly box: ScreenBox }) {
+  return <TextViewport lines={content.lines} scroll={content.scroll} height={box.height - CARD_CHROME_ROWS} emptyText="" position={false} />;
+}
+
+function artifactsContent(windows: OverviewWindows, selectedRow: number | undefined, focused: boolean): PaneContent {
+  if (!focused || selectedRow === undefined) return windows.artifacts;
+  const lines = windows.artifacts.lines.map((line, index) => (index === selectedRow ? highlighted(line) : line));
+  return { ...windows.artifacts, lines };
+}
+
+/** The boards notice, Brief and Artifacts (side by side or stacked), then Decisions, then Live chat taking the leftover rows. */
+export function OverviewTab(props: OverviewTabProps) {
+  const { windows, arrangement, boxes, selectedRow, liveChatSubtitle, focused, notice } = props;
+  const sideBySide = arrangement === 'side-by-side';
+  const brief = (
+    <Card title="Brief" focused={false} width={boxes.brief.width} height={boxes.brief.height}>
+      <CardBody content={windows.brief} box={boxes.brief} />
+    </Card>
+  );
+  const artifacts = (
+    <Card title="Artifacts" focused={focused} width={boxes.artifacts.width} height={boxes.artifacts.height}>
+      <CardBody content={artifactsContent(windows, selectedRow, focused)} box={boxes.artifacts} />
+    </Card>
+  );
+  return (
+    <Box flexDirection="column" flexShrink={0}>
+      {notice === undefined ? null : <StyledLineText line={{ spans: clipSpans([span(notice, 'yellow')], props.columns) }} />}
+      {sideBySide ? (
+        <Box flexShrink={0}>
+          {brief}
+          {artifacts}
+        </Box>
+      ) : (
+        <>
+          {brief}
+          {artifacts}
+        </>
+      )}
+      <Card title="Decisions" focused={false} width={boxes.decisions.width} height={boxes.decisions.height}>
+        <CardBody content={windows.decisions} box={boxes.decisions} />
+      </Card>
+      <Card
+        title="Live chat"
+        subtitle={liveChatSubtitle}
+        focused={false}
+        width={boxes.liveChat.width}
+        height={boxes.liveChat.height}
+      >
+        <CardBody content={windows.liveChat} box={boxes.liveChat} />
+      </Card>
+    </Box>
+  );
+}

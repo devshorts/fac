@@ -56,7 +56,9 @@ a driver; the driver alone changes task state.
 - `.factory/factory.yaml`: the workflow. Stages, gates (`auto`, `human`, `if-needed`), loops
   (`onFail`, `maxLoops`), the base branch, a `setup` command for new worktrees, and `vars`
   (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the deploy stage can pass, or remove
-  the stage. The file's header comment documents every field.
+  the stage. Set `vars.check` to your check command, such as `pnpm check && pnpm build`, and a
+  claude reviewer runs it and fails the review when it fails. The file's header comment documents
+  every field.
 - `.factory/personas/<name>.yaml`: who runs each persona stage. Runner, model, permissions
   (`task-files` or `full`), the files it reads and must write, and its prompt. Put
   repo-specific notes for one persona in `<name>.local.md` next to it.

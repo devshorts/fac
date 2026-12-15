@@ -34,6 +34,7 @@ mutates `state.yaml` after creation.
 | cleanup | action cleanup | auto | removes worktree |
 
 `vars.deploy` default: a command that prints "Set vars.deploy in .factory/factory.yaml" to stderr and exits 1.
+`vars.check` default: empty. When set, it must be plain commands joined by `&&`; config load rejects pipes, redirects, `;`, `$`, and other shell syntax.
 `setup` default: unset (comment shows `pnpm install`).
 Extra persona shipped but unused by default: copy-pass (agy, reviews user-facing copy, captureTo copy-review.md).
 Every persona and stage has a one-line `description` (used by help output).
@@ -43,7 +44,8 @@ Every persona and stage has a one-line `description` (used by help output).
 claude (`claude -p --input-format stream-json --output-format stream-json --verbose`):
 - new session: `--session-id <uuid>`; resume: `--resume <id>` (never both).
 - task-files: `--permission-mode dontAsk --allowedTools Read Glob Grep Write Edit "Bash(git diff:*)" "Bash(git log:*)"
-  "Bash(git show:*)" "Bash(git status:*)"` plus persona.allowedTools.
+  "Bash(git show:*)" "Bash(git status:*)"`, plus one exact `Bash(<command>)` rule per `&&` segment of `vars.check`
+  when it is set, plus persona.allowedTools.
 - full: `--permission-mode <workflow.claudeFullMode>` (auto | bypassPermissions) plus `--allowedTools` persona.allowedTools if any.
 - `--append-system-prompt <systemPrompt>`, `--model`, `--add-dir <dir>` per addDir.
 - stdin messages: `{"type":"user","message":{"role":"user","content":"<text>"}}\n`. A `{"type":"result",...}` line

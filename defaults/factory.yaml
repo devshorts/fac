@@ -28,6 +28,11 @@ claudeFullMode: auto
 vars:
   # Your deploy command. Runs from a detached checkout of origin/<baseBranch> after merge.
   deploy: 'echo "Set vars.deploy in .factory/factory.yaml" >&2; exit 1'
+  # Your check command, e.g. 'pnpm check && pnpm build'. The reviewer runs it in the worktree and
+  # fails the review when it fails. claude task-files personas may run exactly this command.
+  # Join plain commands with && only; put pipes, redirects and $ in a script. agy reviewers cannot
+  # run it. Leave empty to have the reviewer judge checks from the diff.
+  check: ''
 
 stages:
   - name: intake

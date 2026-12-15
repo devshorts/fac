@@ -29,6 +29,8 @@ vars:
   # Your deploy command. Runs from a detached checkout of origin/<baseBranch> after merge.
   # Fast-forward the main checkout and rebuild dist/ so the local fac binary is current.
   deploy: 'git -C "$FAC_REPO_ROOT" pull --ff-only origin main && pnpm --dir "$FAC_REPO_ROOT" install --frozen-lockfile && pnpm --dir "$FAC_REPO_ROOT" build'
+  # The reviewer runs this in the worktree (see defaults/factory.yaml).
+  check: 'pnpm check && pnpm build'
 
 stages:
   - name: intake

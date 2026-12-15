@@ -90,9 +90,9 @@ describe('TUI graph overlay', () => {
 
     await h.press('?');
 
-    expect(h.frame()).toMatch(/g\s+Show the workflow graph \(esc closes it\)/);
+    expect(h.frame()).toMatch(/g\s+Show the workflow graph/);
     expect(h.frame()).toContain('In the graph');
     expect(h.frame()).toContain('Scroll the graph down');
-    expect(h.frame()).toMatch(/left\/right\s+Switch between the workflow and files tabs/);
+    expect(h.frame()).toMatch(/left\/right\/h\/l\s+Switch between the workflow and files tabs/);
   });
 });

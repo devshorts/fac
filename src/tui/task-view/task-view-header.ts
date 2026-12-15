@@ -3,7 +3,8 @@ import type { TaskView } from '../../engine/engine-contracts.js';
 import type { TaskStatus } from '../../tasks/task-state.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../../views/task-labels.js';
 import { stageStates, type StageProgress } from '../../views/task-stages.js';
-import { keyText, type KeyAction } from '../key-bindings.js';
+import type { KeyBindingSet } from '../key-binding-set.js';
+import type { KeyAction } from '../key-bindings.js';
 import { span, spansWidth, type Span, type StyledLine } from '../text/styled-text.js';
 import type { Tone } from '../text/theme.js';
 import { clipSpans } from '../text/word-wrap.js';
@@ -13,8 +14,6 @@ export type StatusGlyph = '+' | 'x' | '-' | '...';
 
 export interface NoteKey {
   readonly action: KeyAction;
-  /** keyText(action). */
-  readonly key: string;
   readonly label: string;
 }
 
@@ -59,16 +58,14 @@ const STATUS_TONES: Record<TaskStatus, Tone> = {
   cancelled: 'dim',
 };
 
-type NoteAction = Omit<NoteKey, 'key'>;
-
-const RETRY_ACTIONS: readonly NoteAction[] = [
+const RETRY_ACTIONS: readonly NoteKey[] = [
   { action: 'pause', label: 'retry' },
   { action: 'reply', label: 'reply' },
   { action: 'show-log', label: 'see the output' },
 ];
 
 /** The pause action starts, resumes and retries, so each status names its own label for it. */
-const NOTE_ACTIONS: Record<TaskStatus, readonly NoteAction[]> = {
+const NOTE_ACTIONS: Record<TaskStatus, readonly NoteKey[]> = {
   ready: [{ action: 'pause', label: 'start' }],
   running: [
     { action: 'talk', label: 'talk' },
@@ -84,10 +81,6 @@ const NOTE_ACTIONS: Record<TaskStatus, readonly NoteAction[]> = {
   done: [],
   cancelled: [],
 };
-
-function noteKeys(status: TaskStatus): NoteKey[] {
-  return NOTE_ACTIONS[status].map((entry) => ({ ...entry, key: keyText(entry.action) }));
-}
 
 const FALLBACK_TEXT: Record<Exclude<TaskStatus, 'running' | 'awaiting_gate'>, string> = {
   ready: 'not started',
@@ -146,7 +139,7 @@ export function buildHeader(view: TaskView, config: WorkflowConfig): TaskViewHea
     note: {
       glyph: statusGlyph(task.status),
       text: `${task.stage}: ${noteText(view, config)}`,
-      keys: noteKeys(task.status),
+      keys: NOTE_ACTIONS[task.status],
     },
   };
 }
@@ -189,9 +182,14 @@ function stageStripLine(header: TaskViewHeader, width: number): StyledLine {
   return { spans: clipSpans(fitting, width) };
 }
 
-function keySpans(keys: readonly NoteKey[]): Span[] {
-  if (keys.length === 0) return [];
-  const entries = keys.flatMap((entry, index) => [
+/** The note's keys on the tab bar, where the task view opens; unbound actions are left out. */
+function keySpans(noteKeys: readonly NoteKey[], keys: KeyBindingSet): Span[] {
+  const bound = noteKeys.flatMap(({ action, label }) => {
+    const key = keys.keyText(action, 'tabs');
+    return key === undefined ? [] : [{ key, label }];
+  });
+  if (bound.length === 0) return [];
+  const entries = bound.flatMap((entry, index) => [
     ...(index > 0 ? [span(KEY_GAP, 'text')] : []),
     span(entry.key, 'cyan'),
     span(` ${entry.label}`, 'text'),
@@ -199,13 +197,13 @@ function keySpans(keys: readonly NoteKey[]): Span[] {
   return [span(KEYS_ARROW, 'dim'), ...entries];
 }
 
-function noteLine(header: TaskViewHeader, width: number): StyledLine {
+function noteLine(header: TaskViewHeader, width: number, keys: KeyBindingSet): StyledLine {
   const { note } = header;
-  const spans = [span(note.glyph, header.statusTone), span(` ${note.text}`, 'text'), ...keySpans(note.keys)];
+  const spans = [span(note.glyph, header.statusTone), span(` ${note.text}`, 'text'), ...keySpans(note.keys, keys)];
   return { spans: clipSpans(spans, width) };
 }
 
 /** Title, stage strip with the status pill, and the note line, each fitted to `width`. */
-export function headerLines(header: TaskViewHeader, width: number): [StyledLine, StyledLine, StyledLine] {
-  return [titleLine(header, width), stageStripLine(header, width), noteLine(header, width)];
+export function headerLines(header: TaskViewHeader, width: number, keys: KeyBindingSet): [StyledLine, StyledLine, StyledLine] {
+  return [titleLine(header, width), stageStripLine(header, width), noteLine(header, width, keys)];
 }

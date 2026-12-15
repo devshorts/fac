@@ -1,0 +1,172 @@
+import type { Key } from 'ink';
+
+import { ANY_OTHER_KEY, KEY_BINDINGS, KEY_SCOPES, type HelpSectionId, type KeyAction, type KeyBinding, type KeyScope } from './key-bindings.js';
+import { keySpecMatches, parseKeySpec, type KeySpec } from './key-spec.js';
+
+/** Keys per (scope, action); a listed action loses its default keys in that scope, and [] unbinds it. */
+export type KeyOverrides = ReadonlyMap<KeyScope, ReadonlyMap<KeyAction, readonly KeySpec[]>>;
+
+/** One action in one scope with the keys in effect. */
+export interface EffectiveBinding {
+  readonly scope: KeyScope;
+  readonly row: KeyBinding;
+  readonly keys: readonly KeySpec[] | typeof ANY_OTHER_KEY;
+  readonly source: 'default' | 'user';
+}
+
+export interface KeyConflict {
+  readonly scope: KeyScope;
+  /** Canonical key text. */
+  readonly key: string;
+  readonly actions: readonly [KeyAction, KeyAction];
+}
+
+export interface FooterItem {
+  readonly key: string;
+  readonly label: string;
+}
+
+export interface HelpRow {
+  readonly key: string;
+  readonly description: string;
+}
+
+export const UNBOUND_TEXT = '(none)';
+const KEY_SEPARATOR = '/';
+const ANY_OTHER_KEY_TEXT = 'any other key';
+const FOOTER_ANY_KEY_TEXT = 'any key';
+
+function defaultKeys(row: KeyBinding): EffectiveBinding['keys'] {
+  if (row.keys === ANY_OTHER_KEY) return ANY_OTHER_KEY;
+  return row.keys.map((text) => {
+    const spec = parseKeySpec(text);
+    if (!spec.ok) throw new Error(`Default key of ${row.action}: ${spec.reason}`);
+    return spec.value;
+  });
+}
+
+function distinctKeys(specs: readonly KeySpec[]): KeySpec[] {
+  return [...new Map(specs.map((spec) => [spec.text, spec])).values()];
+}
+
+function assertRemappable(overrides: KeyOverrides): void {
+  for (const [scope, actions] of overrides) {
+    for (const action of actions.keys()) {
+      const row = KEY_BINDINGS.find((candidate) => candidate.action === action && candidate.scopes.includes(scope));
+      if (row === undefined || row.keys === ANY_OTHER_KEY) throw new Error(`${scope} has no remappable action ${action}`);
+    }
+  }
+}
+
+function effectiveBinding(row: KeyBinding, scope: KeyScope, overrides: KeyOverrides): EffectiveBinding {
+  const custom = overrides.get(scope)?.get(row.action);
+  if (custom === undefined) return { scope, row, keys: defaultKeys(row), source: 'default' };
+  return { scope, row, keys: distinctKeys(custom), source: 'user' };
+}
+
+function keyTexts(binding: EffectiveBinding, anyOtherKey: string): readonly string[] {
+  return binding.keys === ANY_OTHER_KEY ? [anyOtherKey] : binding.keys.map((spec) => spec.text);
+}
+
+/** The key table with the user's keys merged in: what every screen dispatches on and shows. Immutable. */
+export class KeyBindingSet {
+  private constructor(
+    private readonly bindings: ReadonlyMap<KeyScope, readonly EffectiveBinding[]>,
+    /** The keybindings file, when it sets at least one action. */
+    readonly customKeysFile: string | undefined,
+  ) {}
+
+  static defaults(): KeyBindingSet {
+    return KeyBindingSet.withOverrides(new Map());
+  }
+
+  /** `file` is where the overrides came from. Throws when a scope has no such action or the action takes any other key. */
+  static withOverrides(overrides: KeyOverrides, file?: string): KeyBindingSet {
+    assertRemappable(overrides);
+    const bindings = new Map(
+      KEY_SCOPES.map((scope) => [
+        scope,
+        KEY_BINDINGS.filter((row) => row.scopes.includes(scope)).map((row) => effectiveBinding(row, scope, overrides)),
+      ]),
+    );
+    const setsAnAction = [...overrides.values()].some((actions) => actions.size > 0);
+    return new KeyBindingSet(bindings, setsAnAction ? file : undefined);
+  }
+
+  /** The bindings active in one scope, in table order. */
+  inScope(scope: KeyScope): readonly EffectiveBinding[] {
+    return this.bindings.get(scope) ?? [];
+  }
+
+  /** The action `scope` gives the key; a binding that takes any other key comes last. */
+  resolve(input: string, key: Key, scope: KeyScope): KeyAction | undefined {
+    const bindings = this.inScope(scope);
+    const bound = bindings.find(({ keys }) => keys !== ANY_OTHER_KEY && keys.some((spec) => keySpecMatches(spec, input, key)));
+    return (bound ?? bindings.find(({ keys }) => keys === ANY_OTHER_KEY))?.row.action;
+  }
+
+  /** Every key of the action, joined with '/'; undefined when `scope` binds none. */
+  keyText(action: KeyAction, scope: KeyScope): string | undefined {
+    const texts = this.textsOf(action, scope);
+    return texts.length === 0 ? undefined : texts.join(KEY_SEPARATOR);
+  }
+
+  /** The first key of the action, for text that names one key; undefined when `scope` binds none. */
+  firstKey(action: KeyAction, scope: KeyScope): string | undefined {
+    return this.textsOf(action, scope)[0];
+  }
+
+  /** The footer of a scope in table order. Unbound actions are left out, and so is an item with no bound action. */
+  footer(scope: KeyScope): readonly FooterItem[] {
+    return this.inScope(scope).flatMap(({ row }) => {
+      const { footer } = row;
+      if (footer === undefined || !(footer.scopes ?? row.scopes).includes(scope)) return [];
+      const keys = (footer.actions ?? [row.action]).flatMap((action) =>
+        this.textsOf(action, scope, FOOTER_ANY_KEY_TEXT).slice(0, footer.count ?? 1),
+      );
+      return keys.length === 0 ? [] : [{ key: keys.join(KEY_SEPARATOR), label: footer.label }];
+    });
+  }
+
+  /** The ? overlay rows of a section: one per table row, or one per set of keys when the row's scopes differ. */
+  helpRows(section: HelpSectionId): readonly HelpRow[] {
+    return KEY_BINDINGS.filter((row) => row.helpSection === section).flatMap((row) => this.rowsByKeys(row));
+  }
+
+  /** Keys bound to two actions of one scope. */
+  conflicts(): readonly KeyConflict[] {
+    return KEY_SCOPES.flatMap((scope) => this.conflictsIn(scope));
+  }
+
+  private textsOf(action: KeyAction, scope: KeyScope, anyOtherKey = ANY_OTHER_KEY_TEXT): readonly string[] {
+    const binding = this.inScope(scope).find(({ row }) => row.action === action);
+    return binding === undefined ? [] : keyTexts(binding, anyOtherKey);
+  }
+
+  private rowsByKeys(row: KeyBinding): HelpRow[] {
+    const scopesByKey = new Map<string, KeyScope[]>();
+    for (const scope of row.scopes) {
+      const key = this.keyText(row.action, scope) ?? UNBOUND_TEXT;
+      scopesByKey.set(key, [...(scopesByKey.get(key) ?? []), scope]);
+    }
+    return [...scopesByKey].map(([key, scopes]) => ({
+      key,
+      description: scopesByKey.size === 1 ? row.description : `${row.description} (in ${scopes.join(', ')})`,
+    }));
+  }
+
+  private conflictsIn(scope: KeyScope): KeyConflict[] {
+    const owners = new Map<string, KeyAction>();
+    const conflicts: KeyConflict[] = [];
+    for (const { row, keys } of this.inScope(scope)) {
+      for (const { text } of keys === ANY_OTHER_KEY ? [] : keys) {
+        const owner = owners.get(text);
+        if (owner === undefined) owners.set(text, row.action);
+        else conflicts.push({ scope, key: text, actions: [owner, row.action] });
+      }
+    }
+    return conflicts;
+  }
+}
+
+export const DEFAULT_KEY_BINDINGS: KeyBindingSet = KeyBindingSet.defaults();

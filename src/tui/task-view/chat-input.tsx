@@ -1,5 +1,6 @@
 import { Card } from '../card.js';
 import type { DispatchedAction } from '../key-actions.js';
+import { useKeyBindings } from '../key-bindings-context.js';
 import type { LineEditorState } from '../line-editor.js';
 import { useLineInputKeys } from '../line-input-keys.js';
 import { lineInputSpans } from '../line-input-spans.js';
@@ -30,9 +31,19 @@ function placeholderText(focused: boolean, persona: string | undefined): string 
 }
 
 export function ChatInput({ focused, persona, draft, onDraftChange, onSubmit, onKeyAction, width }: ChatInputProps) {
+  const keyBindings = useKeyBindings();
   const textWidth = innerWidth(width);
   const placeholder = placeholderText(focused, persona);
-  useLineInputKeys({ scope: 'input', sendAction: 'send-message', active: focused, draft, onDraftChange, onSubmit, onKeyAction });
+  useLineInputKeys({
+    keyBindings,
+    scope: 'input',
+    sendAction: 'send-message',
+    active: focused,
+    draft,
+    onDraftChange,
+    onSubmit,
+    onKeyAction,
+  });
 
   return (
     <Card focused width={width} height={CHAT_INPUT_ROWS}>

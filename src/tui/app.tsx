@@ -36,7 +36,9 @@ import {
   type PickedStage,
   type TuiControls,
 } from './key-actions.js';
-import { resolveKeyAction, type KeyScope } from './key-bindings.js';
+import type { KeyBindingSet } from './key-binding-set.js';
+import { KeyBindingsProvider } from './key-bindings-context.js';
+import type { KeyScope } from './key-bindings.js';
 import { EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
@@ -67,6 +69,8 @@ export interface TuiAppProps {
   readonly app: FactoryAppApi;
   /** $VISUAL/$EDITOR value used for R, n and f. */
   readonly editor: string;
+  /** The keys in effect: the defaults with the user's file merged in. */
+  readonly keyBindings: KeyBindingSet;
   readonly pollMs?: number;
   readonly clipboard?: Clipboard;
   readonly linkOpener: LinkOpener;
@@ -111,7 +115,7 @@ function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, promptActive: bool
   if (mode.kind === 'stage-pick') return 'stage-pick';
   if (mode.kind === 'new-task') return isTextStep(mode.step) ? 'new-task-text' : 'new-task-choice';
   if (frame !== undefined) return viewKeyScope(frame.shown);
-  return promptActive ? 'prompt' : 'list';
+  return promptActive ? 'prompt' : 'dashboard';
 }
 
 /** The prompt takes the keys when the selection moves onto a task that is stopped and waits for words. */
@@ -142,6 +146,7 @@ const SILENT_MOUSE: MouseModeControl = new TerminalMouseMode(() => undefined);
 export function App({
   app,
   editor,
+  keyBindings,
   pollMs = POLL_MS,
   clipboard = pbcopyClipboard,
   linkOpener,
@@ -211,7 +216,7 @@ export function App({
   const frame = viewData === undefined ? undefined : buildViewFrame({ data: viewData, detail, viewState, size });
   const dashboard = buildDashboardFrame({ size, rows, selected, ratio: split.ratio });
   const help = helpLayout(size);
-  const helpBottom = clampScroll(FOLLOW, helpLines(help.width).length, help.viewport);
+  const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
   const graphHeight = graphViewportLines(help, graphLines.length);
   const onList = screen.kind === 'list';
   const paneSources = useMemo(
@@ -404,7 +409,7 @@ export function App({
 
   /** While a cancel is armed or being checked, any key but the cancel key aborts it and does nothing else. */
   const onKey = (input: string, key: Key) => {
-    const action = resolveKeyAction(input, key, scope);
+    const action = keyBindings.resolve(input, key, scope);
     if (action !== 'cancel-task' && cancel.abort()) return;
     if (action !== undefined && isDispatchedAction(action)) runAction(action);
   };
@@ -431,6 +436,7 @@ export function App({
   };
 
   useLineInputKeys({
+    keyBindings,
     scope: 'prompt',
     sendAction: 'send-prompt',
     active: promptActive,
@@ -562,10 +568,12 @@ export function App({
   };
 
   return (
-    <Box flexDirection="column" height={size.rows} overflow="hidden">
-      {body()}
-      <StatusRow width={size.columns}>{statusContent()}</StatusRow>
-      <KeyFooter scope={scope} width={size.columns} />
-    </Box>
+    <KeyBindingsProvider keyBindings={keyBindings}>
+      <Box flexDirection="column" height={size.rows} overflow="hidden">
+        {body()}
+        <StatusRow width={size.columns}>{statusContent()}</StatusRow>
+        <KeyFooter scope={scope} width={size.columns} />
+      </Box>
+    </KeyBindingsProvider>
   );
 }

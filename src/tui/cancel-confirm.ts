@@ -1,5 +1,5 @@
 import type { CancelPreview } from '../engine/engine-contracts.js';
-import { keyText } from './key-bindings.js';
+import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
 
 /** How long the first cancel press stays armed, in milliseconds. */
 export const CANCEL_ARM_MS = 3000;
@@ -19,5 +19,5 @@ export function cancelNotice(preview: CancelPreview): string {
     ...(preview.pullRequest === undefined ? [] : [`closes PR #${preview.pullRequest}`]),
   ];
   const suffix = effects.length === 0 ? '' : ` (${effects.join(', ')})`;
-  return `Press ${keyText('cancel-task')} again to cancel ${preview.taskId}${suffix}`;
+  return `Press ${DEFAULT_KEY_BINDINGS.keyText('cancel-task', 'dashboard')} again to cancel ${preview.taskId}${suffix}`;
 }

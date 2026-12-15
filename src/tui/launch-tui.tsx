@@ -3,6 +3,7 @@ import { render } from 'ink';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import { App } from './app.js';
+import type { KeyBindingSet } from './key-binding-set.js';
 import { restoreMouseOnExit, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
 import { FileUiPreferences } from './ui-preferences.js';
 
@@ -10,6 +11,8 @@ export interface TuiOptions {
   /** $VISUAL/$EDITOR value. */
   readonly editor: string;
   readonly linkOpener: LinkOpener;
+  /** The keys in effect. */
+  readonly keyBindings: KeyBindingSet;
   /** Ids the queue started just before launch. */
   readonly startedFromQueue: readonly string[];
   /** URL of the live `fac web` server, read on every poll. */
@@ -27,6 +30,7 @@ export async function launchTui(app: FactoryAppApi, options: TuiOptions): Promis
         app={app}
         editor={options.editor}
         linkOpener={options.linkOpener}
+        keyBindings={options.keyBindings}
         mouse={mouse}
         startedFromQueue={options.startedFromQueue}
         dashboardUrl={options.dashboardUrl}

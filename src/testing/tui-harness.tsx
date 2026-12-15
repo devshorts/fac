@@ -11,6 +11,7 @@ import type { TimerScheduler } from '../env/timer-scheduler.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { App } from '../tui/app.js';
 import type { TerminalHandoff } from '../tui/editor-launch.js';
+import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from '../tui/key-binding-set.js';
 import { TAB_STRIP_ROW, type TerminalSize } from '../tui/screen-layout.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
@@ -63,6 +64,8 @@ export interface TuiHarnessOptions {
   readonly startedFromQueue?: readonly string[];
   /** The ui.yml App loads and saves; defaults to <temp root>/xdg/fac/ui.yml. */
   readonly uiPreferencesFile?: string;
+  /** The keys in effect; defaults to the default keys. */
+  readonly keyBindings?: KeyBindingSet;
   /** The clock App reads; defaults to 2026-01-01T12:00:00Z. */
   readonly now?: Date;
   /** Passed to <App handoff>; defaults to one that runs nothing and exits 0. */
@@ -89,7 +92,7 @@ export class TuiHarness {
     readonly app: FakeFactoryApp,
     private size: TerminalSize,
     private readonly options: Pick<TuiHarnessOptions, 'timers'> &
-      Required<Pick<TuiHarnessOptions, 'startedFromQueue' | 'uiPreferencesFile' | 'handoff'>>,
+      Required<Pick<TuiHarnessOptions, 'startedFromQueue' | 'uiPreferencesFile' | 'keyBindings' | 'handoff'>>,
     private readonly env: RuntimeEnv,
   ) {}
 
@@ -104,6 +107,7 @@ export class TuiHarness {
       {
         startedFromQueue: options.startedFromQueue ?? [],
         uiPreferencesFile: options.uiPreferencesFile ?? path.join(root, 'xdg', 'fac', 'ui.yml'),
+        keyBindings: options.keyBindings ?? DEFAULT_KEY_BINDINGS,
         handoff: options.handoff ?? IDLE_HANDOFF,
         timers: options.timers,
       },
@@ -144,6 +148,7 @@ export class TuiHarness {
       <App
         app={this.app}
         editor="true"
+        keyBindings={this.options.keyBindings}
         pollMs={60_000}
         clipboard={{ copy: (text) => void this.copied.push(text) }}
         linkOpener={{ open: (url) => void this.opened.push(url) }}

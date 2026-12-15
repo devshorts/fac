@@ -5,8 +5,9 @@ import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
-import { MOUSE_NOTE } from './help-overlay.js';
-import { KEY_BINDINGS, REORDER_TERMINAL_NOTE } from './key-bindings.js';
+import { mouseNote } from './help-overlay.js';
+import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
+import { HELP_SECTIONS, REORDER_TERMINAL_NOTE } from './key-bindings.js';
 
 const harnesses: TuiHarness[] = [];
 
@@ -230,23 +231,24 @@ describe('TUI App task list', () => {
   it('shows every key binding in the ? overlay, scrolling with j', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const h = await started([taskView('T-001', { status: 'running' })]);
+    const lastLine = mouseNote(DEFAULT_KEY_BINDINGS);
 
     await h.press('?');
     const seen = [h.frame()];
-    for (let press = 0; press < 80 && !seen.at(-1)?.includes(MOUSE_NOTE); press += 1) {
+    for (let press = 0; press < 80 && !seen.at(-1)?.includes(lastLine); press += 1) {
       await h.press('j');
       seen.push(h.frame());
     }
     const text = seen.join('\n');
 
-    for (const binding of KEY_BINDINGS) {
-      expect(text).toContain(binding.key);
-      expect(text).toContain(binding.description);
+    for (const row of HELP_SECTIONS.flatMap((section) => DEFAULT_KEY_BINDINGS.helpRows(section.id))) {
+      expect(text).toContain(row.key);
+      expect(text).toContain(row.description);
     }
     for (const line of REORDER_TERMINAL_NOTE.split('\n')) {
       expect(text).toContain(line);
     }
-    expect(text).toContain(MOUSE_NOTE);
+    expect(text).toContain(lastLine);
     expect(h.frame().split('\n')).toHaveLength(40);
     expect(errors.mock.calls.filter((call) => String(call[0]).includes('same key'))).toEqual([]);
     errors.mockRestore();

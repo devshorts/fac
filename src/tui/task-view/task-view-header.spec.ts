@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { TaskStatus } from '../../tasks/task-state.js';
 import { taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
-import { keyText } from '../key-bindings.js';
+import { customKeys } from '../../testing/key-overrides.js';
+import { DEFAULT_KEY_BINDINGS } from '../key-binding-set.js';
 import { lineText } from '../text/styled-text.js';
 import { buildHeader, headerLines, type TaskViewHeader } from './task-view-header.js';
 
@@ -61,16 +62,20 @@ describe('buildHeader', () => {
     expect(built.statusTone).toBe(tone);
     expect(built.note.glyph).toBe(glyph);
     expect(built.note.text).toBe(text);
-    expect(built.note.keys.map((key) => `${key.key} ${key.label}`)).toEqual(keys);
+    expect(built.note.keys.map((key) => `${DEFAULT_KEY_BINDINGS.keyText(key.action, 'tabs')} ${key.label}`)).toEqual(keys);
   });
 
   it.each(['running', 'awaiting_gate', 'blocked', 'paused', 'ready'] as const)(
     'reads the %s note keys from the key table',
     (status) => {
-      const { keys } = header(status).note;
+      const built = header(status);
 
-      expect(keys.length).toBeGreaterThan(0);
-      expect(keys.map((key) => key.key)).toEqual(keys.map((key) => keyText(key.action)));
+      const note = lineText(headerLines(built, 200, DEFAULT_KEY_BINDINGS)[2]);
+
+      expect(built.note.keys.length).toBeGreaterThan(0);
+      for (const key of built.note.keys) {
+        expect(note).toContain(`${DEFAULT_KEY_BINDINGS.keyText(key.action, 'tabs')} ${key.label}`);
+      }
     },
   );
 
@@ -114,14 +119,14 @@ describe('headerLines', () => {
   const blocked = header('blocked', { note: 'command exited with code 1' });
 
   it('puts the id and title bold and bright on the first line', () => {
-    const [title] = headerLines(blocked, 80);
+    const [title] = headerLines(blocked, 80, DEFAULT_KEY_BINDINGS);
 
     expect(lineText(title)).toBe('T-001  Task T-001');
     expect(title.spans.every((piece) => piece.bold === true && piece.tone === 'bright')).toBe(true);
   });
 
   it('colours the stage strip and fills the status pill', () => {
-    const [, strip] = headerLines(blocked, 80);
+    const [, strip] = headerLines(blocked, 80, DEFAULT_KEY_BINDINGS);
 
     expect(lineText(strip)).toBe('plan  synthesize  design   blocked ');
     expect(strip.spans.find((piece) => piece.text === 'plan')).toMatchObject({ tone: 'green' });
@@ -131,20 +136,20 @@ describe('headerLines', () => {
   });
 
   it('collapses the leading done stages when the strip is too wide', () => {
-    const [, strip] = headerLines(blocked, 34);
+    const [, strip] = headerLines(blocked, 34, DEFAULT_KEY_BINDINGS);
 
     expect(lineText(strip)).toBe('+1  synthesize  design   blocked ');
     expect(strip.spans[0]).toMatchObject({ text: '+1', tone: 'green' });
   });
 
   it('drops future stages before it would cut the pill', () => {
-    const [, strip] = headerLines(blocked, 26);
+    const [, strip] = headerLines(blocked, 26, DEFAULT_KEY_BINDINGS);
 
     expect(lineText(strip)).toBe('+1  synthesize   blocked ');
   });
 
   it('writes the glyph, the note and the next keys', () => {
-    const [, , note] = headerLines(blocked, 100);
+    const [, , note] = headerLines(blocked, 100, DEFAULT_KEY_BINDINGS);
 
     expect(lineText(note)).toBe('x synthesize: command exited with code 1   -> p retry  r reply  L see the output');
     expect(note.spans[0]).toMatchObject({ text: 'x', tone: 'red' });
@@ -152,11 +157,27 @@ describe('headerLines', () => {
   });
 
   it('leaves the arrow out when there are no keys', () => {
-    expect(lineText(headerLines(header('done'), 80)[2])).toBe('+ synthesize: all stages complete');
+    expect(lineText(headerLines(header('done'), 80, DEFAULT_KEY_BINDINGS)[2])).toBe('+ synthesize: all stages complete');
+  });
+
+  it('shows the note keys in effect on the tab bar', () => {
+    const keys = customKeys({ tabs: { approve: ['g'], reply: ['ctrl+r'] } });
+
+    expect(lineText(headerLines(header('awaiting_gate'), 120, keys)[2])).toContain('   -> g approve  ctrl+r reply');
+  });
+
+  it('leaves out unbound note keys, and the arrow when none is left', () => {
+    const gate = header('awaiting_gate');
+
+    const replyOnly = lineText(headerLines(gate, 120, customKeys({ tabs: { approve: [] } }))[2]);
+    const none = lineText(headerLines(gate, 120, customKeys({ tabs: { approve: [], reply: [] } }))[2]);
+
+    expect(replyOnly).toBe('... synthesize: answer questions   -> r reply');
+    expect(none).toBe('... synthesize: answer questions');
   });
 
   it('never repeats the status word or says Waiting on you', () => {
-    const lines = headerLines(header('awaiting_gate'), 120).map(lineText).join('\n');
+    const lines = headerLines(header('awaiting_gate'), 120, DEFAULT_KEY_BINDINGS).map(lineText).join('\n');
 
     expect(lines.match(/waiting on you/g)).toHaveLength(1);
     expect(lines).not.toContain('Waiting on you:');
@@ -165,6 +186,6 @@ describe('headerLines', () => {
   it('fits every line to the width', () => {
     const long = header('blocked', { note: 'x'.repeat(300) });
 
-    expect(headerLines(long, 30).every((line) => lineText(line).length <= 30)).toBe(true);
+    expect(headerLines(long, 30, DEFAULT_KEY_BINDINGS).every((line) => lineText(line).length <= 30)).toBe(true);
   });
 });

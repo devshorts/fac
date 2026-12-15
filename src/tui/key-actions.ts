@@ -15,7 +15,8 @@ import type { Clipboard } from './clipboard.js';
 import { promptRoute } from './dashboard/prompt-route.js';
 import { draftTemplate, parseDraft } from './editor-draft.js';
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
-import { keyText, type InputOnlyAction, type KeyAction } from './key-bindings.js';
+import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
+import type { InputOnlyAction, KeyAction } from './key-bindings.js';
 import {
   briefChoiceError,
   isTextStep,
@@ -357,7 +358,7 @@ function reportCancel(report: CancelReport, controls: TuiControls): void {
     return;
   }
   const reasons = failed.map((step) => `${step.step}: ${step.detail}`).join('; ');
-  controls.notifyError(`Cancelled ${report.taskId}, but ${reasons}. Press ${keyText('cancel-task')} twice to retry.`);
+  controls.notifyError(`Cancelled ${report.taskId}, but ${reasons}. Press ${DEFAULT_KEY_BINDINGS.keyText('cancel-task', 'dashboard')} twice to retry.`);
 }
 
 /** The first press arms the cancel of the selected task; the second press, with the arm still set, cancels it. */

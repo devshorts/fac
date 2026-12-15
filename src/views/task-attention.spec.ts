@@ -58,9 +58,12 @@ describe('failureEvidence', () => {
       commandLog: [
         stdout('Fetching origin'),
         stderr('CONFLICT (content): Merge conflict in src/a.ts'),
+        stderr('resolve this rebase conflict only; change nothing else'),
         stderr('rebase conflict: factory/T-001 does not rebase cleanly onto origin/main; conflicting files:'),
         stderr('src/a.ts'),
         stderr('src/b.ts'),
+        stderr('commits on origin/main since the merge base:'),
+        stderr('abc1234 other task'),
       ],
     });
 

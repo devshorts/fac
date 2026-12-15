@@ -18,12 +18,14 @@ import { renderGateNote, usesPrNumber } from '../config/gate-note.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GitService } from '../git/git-service.js';
 import type { PullRequestLookup } from '../github/pull-request-lookup.js';
+import { RunLogReader } from '../logs/run-log-reader.js';
 import { CheckTrialRunner } from '../onboard/check-trials.js';
 import { OnboardingApplier } from '../onboard/onboarding-applier.js';
 import { CandidatesSchema, ONBOARDING_FILES, parseOnboardingFile } from '../onboard/onboarding-files.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ShellRunner, ShellRunResult } from '../process/process-launcher.js';
 import { appendShellLogLine } from '../process/shell-output-log.js';
+import { commandLogText } from '../runners/log-format.js';
 import {
   GATE_QUESTIONS_FILE,
   describeGateProblem,
@@ -65,6 +67,11 @@ export interface StageRun {
   channel: InboxRunChannel;
   /** Feedback from a reply at the gate: resume the stage's last session with it. */
   revision?: string;
+}
+
+interface RecordedShellRun extends ShellRunResult {
+  /** Absolute path of the run log, which holds every output line. */
+  logPath: string;
 }
 
 /** Runs one stage (or the setup command) and reports its StageResult. Never changes status itself. */
@@ -257,17 +264,19 @@ export class StageExecutor {
     return this.deps.store.taskFileMtime(taskId, name)?.getTime();
   }
 
-  /** A failed command whose output reports a rebase conflict yields a conflict result. */
+  /** A failed command whose output reports a rebase conflict yields a conflict result with that report as feedback. */
   private async command(stage: CommandStage, run: StageRun): Promise<StageResult> {
     const shell = await this.shellRun({ command: stage.run, kind: 'command' }, run);
     const result = shellStageResult(shell);
     if (result.kind !== 'fail') return result;
 
-    const conflict = parseRebaseConflict(shell.tail);
-    return conflict === undefined ? result : { ...result, kind: 'conflict', files: conflict.files };
+    // A report that lists many files is longer than the tail, so the conflict is read from the whole log.
+    const conflict = parseRebaseConflict(shellLogText(shell.logPath));
+    if (conflict === undefined) return result;
+    return { kind: 'conflict', reason: result.reason, files: conflict.files, failureContext: conflict.report.join('\n') };
   }
 
-  private async shellRun(input: { command: string; kind: RunKind }, run: StageRun): Promise<ShellRunResult> {
+  private async shellRun(input: { command: string; kind: RunKind }, run: StageRun): Promise<RecordedShellRun> {
     const { record, channel } = run;
     const task = record.state;
     const started = record.startRun({ stage: task.stage, kind: input.kind });
@@ -279,7 +288,7 @@ export class StageExecutor {
       shouldStop: () => channel.control() === 'stop',
     });
     record.endRun(started.runId, { exitCode: result.exitCode });
-    return result;
+    return { ...result, logPath: started.logPath };
   }
 
   private cleanup(stage: CleanupStage, run: StageRun): Promise<StageResult> {
@@ -367,6 +376,10 @@ export class StageExecutor {
       cliArgv: this.deps.cliArgv,
     });
   }
+}
+
+function shellLogText(logPath: string): string[] {
+  return new RunLogReader(logPath).readFrom(0).lines.flatMap((raw) => commandLogText(raw) ?? []);
 }
 
 function shellStageResult(result: ShellRunResult): StageResult {

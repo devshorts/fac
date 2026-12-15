@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { BASE_COMMITS_PREFIX, parseRebaseConflict, REBASE_CONFLICT_PREFIX } from '../engine/rebase-conflict.js';
+import { BASE_COMMITS_PREFIX, CONFLICT_INSTRUCTION, parseRebaseConflict, REBASE_CONFLICT_PREFIX } from '../engine/rebase-conflict.js';
 import { BuiltCli } from '../testing/built-cli.js';
 import { StageScriptRepo } from '../testing/stage-script-repo.js';
 
@@ -55,10 +55,19 @@ function descendsFromOriginMain(): boolean {
   }
 }
 
-function conflictReport(tail: string[]): { header: string | undefined; files: string[] | undefined; commits: string[] } {
+interface ConflictReport {
+  beforeHeader: string | undefined;
+  header: string | undefined;
+  files: string[] | undefined;
+  commits: string[];
+}
+
+function conflictReport(tail: string[]): ConflictReport {
+  const headerIndex = tail.findIndex((line) => line.startsWith(REBASE_CONFLICT_PREFIX));
   const markerIndex = tail.findIndex((line) => line.startsWith(BASE_COMMITS_PREFIX));
   return {
-    header: tail.find((line) => line.startsWith(REBASE_CONFLICT_PREFIX)),
+    beforeHeader: tail[headerIndex - 1],
+    header: tail[headerIndex],
     files: parseRebaseConflict(tail)?.files.sort(),
     commits: markerIndex === -1 ? [] : tail.slice(markerIndex + 1),
   };
@@ -73,6 +82,7 @@ describe('shipped pr stage', () => {
 
     expect(result.exitCode).not.toBe(0);
     expect(conflictReport(result.tail)).toEqual({
+      beforeHeader: CONFLICT_INSTRUCTION,
       header: expect.stringMatching(new RegExp(`^${CONFLICT_HEADER}`)),
       files: ['notes.md', 'shared.txt'],
       commits: [expect.stringMatching(/^[0-9a-f]{7,} other task$/)],
@@ -177,6 +187,7 @@ describe('shipped merge stage', () => {
 
     expect(result.exitCode).not.toBe(0);
     expect(conflictReport(result.tail)).toEqual({
+      beforeHeader: CONFLICT_INSTRUCTION,
       header: expect.stringMatching(new RegExp(`^${CONFLICT_HEADER}`)),
       files: ['notes.md', 'shared.txt'],
       commits: [expect.stringMatching(/^[0-9a-f]{7,} other task$/)],

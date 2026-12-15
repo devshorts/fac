@@ -74,10 +74,11 @@ export function clampScroll(offset: number, lineCount: number, viewport: number)
   return Math.min(Math.max(offset, 0), Math.max(0, lineCount - viewport));
 }
 
-/** Clamps `file` to the current file list (files may disappear between polls). */
+/** Clamps `file` to the current file list (files may disappear between polls); with none left the reader yields to the list. */
 export function resolveView(state: ViewState, fileCount: number): ViewState {
   const file = Math.min(state.file, Math.max(fileCount - 1, 0));
-  return file === state.file ? state : { ...state, file };
+  const focus = fileCount === 0 && state.focus === 'reader' ? 'panel' : state.focus;
+  return file === state.file && focus === state.focus ? state : { ...state, file, focus };
 }
 
 /** brief.md -> Brief tab; another existing file -> Files tab with that file selected, focus 'panel', scroll 0; else unchanged. */

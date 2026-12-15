@@ -89,6 +89,20 @@ describe('resolveKeyAction', () => {
     expect(resolveKeyAction('K', inkKey({ shift: true }), 'tabs')).toBeUndefined();
   });
 
+  it('opens the stage picker with b wherever task keys work and drives it with its own keys', () => {
+    expect(resolveKeyAction('b', inkKey(), 'list')).toBe('resume-from');
+    expect(resolveKeyAction('b', inkKey(), 'tabs')).toBe('resume-from');
+    expect(resolveKeyAction('b', inkKey(), 'input')).toBeUndefined();
+    expect(resolveKeyAction('', inkKey({ leftArrow: true }), 'stage-pick')).toBe('stage-prev');
+    expect(resolveKeyAction('h', inkKey(), 'stage-pick')).toBe('stage-prev');
+    expect(resolveKeyAction('', inkKey({ rightArrow: true }), 'stage-pick')).toBe('stage-next');
+    expect(resolveKeyAction('l', inkKey(), 'stage-pick')).toBe('stage-next');
+    expect(resolveKeyAction('\r', inkKey({ return: true }), 'stage-pick')).toBe('stage-resume');
+    expect(resolveKeyAction('', inkKey({ escape: true }), 'stage-pick')).toBe('stage-cancel');
+    expect(resolveKeyAction('q', inkKey(), 'stage-pick')).toBeUndefined();
+    expect(resolveKeyAction('b', inkKey(), 'stage-pick')).toBeUndefined();
+  });
+
   it('switches graph tabs with left/right or h/l inside the graph only', () => {
     expect(resolveKeyAction('', inkKey({ leftArrow: true }), 'graph')).toBe('graph-tab');
     expect(resolveKeyAction('', inkKey({ rightArrow: true }), 'graph')).toBe('graph-tab');
@@ -129,7 +143,19 @@ describe('resolveKeyAction', () => {
   });
 });
 
-const SCOPES: readonly KeyScope[] = ['list', 'tabs', 'overview', 'text', 'files', 'reader', 'input', 'confirm', 'graph', 'help'];
+const SCOPES: readonly KeyScope[] = [
+  'list',
+  'tabs',
+  'overview',
+  'text',
+  'files',
+  'reader',
+  'input',
+  'confirm',
+  'stage-pick',
+  'graph',
+  'help',
+];
 
 const SAMPLE_KEYS: readonly { readonly input: string; readonly key: Key }[] = [
   { input: '', key: inkKey({ upArrow: true }) },
@@ -170,14 +196,15 @@ describe('KEY_BINDINGS', () => {
 
 describe('footerEntries', () => {
   it.each([
-    { scope: 'list', expected: 'up/down move  enter open  J/K reorder  a approve  t talk  g graph  ? help' },
-    { scope: 'tabs', expected: 'left/right tab  down enter tab  esc back  a approve  t talk  ? help' },
+    { scope: 'list', expected: 'up/down move  enter open  J/K reorder  a approve  t talk  b back to stage  g graph  ? help' },
+    { scope: 'tabs', expected: 'left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help' },
     { scope: 'overview', expected: 'up/down select link  esc back to tabs  c copy  o open' },
     { scope: 'text', expected: 'up/down scroll  esc back to tabs' },
     { scope: 'files', expected: 'up/down pick file  right/enter read it  esc back to tabs' },
     { scope: 'reader', expected: 'up/down scroll  esc back to files' },
     { scope: 'input', expected: 'enter send  up/down scroll  tab expand tools  esc leave input' },
     { scope: 'confirm', expected: 'y approve  n/esc cancel' },
+    { scope: 'stage-pick', expected: 'left/right stage  enter resume  esc cancel' },
     { scope: 'graph', expected: 'up/down scroll  left/right tab  esc close' },
     { scope: 'help', expected: 'up/down scroll  any key close' },
   ] as const)('lists the footer of $scope', ({ scope, expected }) => {

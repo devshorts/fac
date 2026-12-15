@@ -13,7 +13,7 @@ import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';
-import type { Mode, Screen } from './app-mode.js';
+import type { Mode, Screen, StagePickMode } from './app-mode.js';
 import { clampIndex } from './clamp.js';
 import { pbcopyClipboard, type Clipboard } from './clipboard.js';
 import { Dashboard } from './dashboard/dashboard.js';
@@ -27,6 +27,7 @@ import {
   sendLine,
   type DispatchedAction,
   type PendingApproval,
+  type PickedStage,
   type TuiControls,
 } from './key-actions.js';
 import { resolveKeyAction, type KeyScope } from './key-bindings.js';
@@ -89,11 +90,26 @@ function keyScopeOf(mode: Mode, frame: ViewFrame | undefined): KeyScope {
   if (mode.kind === 'confirm') return 'confirm';
   if (mode.kind === 'help') return 'help';
   if (mode.kind === 'graph') return 'graph';
+  if (mode.kind === 'stage-pick') return 'stage-pick';
   return frame === undefined ? 'list' : viewKeyScope(frame.shown);
+}
+
+function pickedStage(mode: Mode): PickedStage | undefined {
+  if (mode.kind !== 'stage-pick') return undefined;
+  const stage = mode.stages[mode.index];
+  return stage === undefined ? undefined : { taskId: mode.taskId, stage };
 }
 
 function confirmLine(pending: PendingApproval, width: number): StyledLine {
   return { spans: clipSpans([span(`Approve ${pending.stage} for ${pending.taskId}? y/n`, 'yellow', { bold: true })], width) };
+}
+
+function stagePickLine(mode: StagePickMode, width: number): StyledLine {
+  const stages = mode.stages.flatMap((stage, index) => [
+    span('  ', 'text'),
+    index === mode.index ? span(stage, 'ink', { background: 'cyan' }) : span(stage, 'cyan'),
+  ]);
+  return { spans: clipSpans([span(`Resume ${mode.taskId} from:`, 'cyan', { bold: true }), ...stages], width) };
 }
 
 const SILENT_MOUSE: MouseModeControl = new TerminalMouseMode(() => undefined);
@@ -226,6 +242,14 @@ export function App({
     switchGraphTab: () =>
       setMode((value) => (value.kind === 'graph' ? { kind: 'graph', tab: nextGraphTab(value.tab), scroll: 0 } : value)),
     closeGraph: () => setMode({ kind: 'browse' }),
+    openStagePicker: (taskId, stages) => setMode({ kind: 'stage-pick', taskId, stages, index: stages.length - 1 }),
+    moveStageHighlight: (delta) =>
+      setMode((current) =>
+        current.kind === 'stage-pick'
+          ? { ...current, index: clampIndex(current.index + delta, current.stages.length) }
+          : current,
+      ),
+    closeStagePicker: () => setMode({ kind: 'browse' }),
     quit: () => exit(),
     advanceFile: () => setFileCursor((value) => value + 1),
   };
@@ -236,6 +260,7 @@ export function App({
       selected: current,
       nextFile,
       pendingApproval: mode.kind === 'confirm' ? mode.pending : undefined,
+      pickedStage: pickedStage(mode),
       selectedLink: selectedLinkOf(frame),
       launcher: { handoff: handoff ?? suspendingHandoff(suspendTerminal, mouse), editor },
       clipboard,
@@ -332,6 +357,7 @@ export function App({
 
   const statusContent = (): ReactNode => {
     if (mode.kind === 'confirm') return <StyledLineText line={confirmLine(mode.pending, size.columns)} />;
+    if (mode.kind === 'stage-pick') return <StyledLineText line={stagePickLine(mode, size.columns)} />;
     if (mode.kind === 'line') {
       return (
         <LineInput

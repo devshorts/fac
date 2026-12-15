@@ -47,10 +47,12 @@ import type {
   NewTaskResult,
   PauseInput,
   QueuedTaskView,
+  ResumeOptions,
   ResumeTarget,
   TaskView,
 } from './engine-contracts.js';
 import { FactoryError } from './errors.js';
+import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
 import { TaskQueueService } from './task-queue-service.js';
@@ -245,8 +247,12 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   /** Continues a paused, blocked or failed task; starts a ready task that has no driver, queued or not. */
-  resume(taskId: string): void {
-    const task = this.requireStatus(taskId, ['ready', 'running', 'paused', 'blocked', 'failed'], 'resume');
+  resume(taskId: string, options: ResumeOptions = {}): void {
+    if (options.from !== undefined) {
+      this.resumeFrom(taskId, options.from);
+      return;
+    }
+    const task = this.requireStatus(taskId, ['ready', 'running', ...RESUMABLE_STATUSES], 'resume');
     if (task.status === 'ready' || task.status === 'running') {
       if (this.deps.store.isDriverAlive(taskId)) throw new FactoryError(`${taskId} is already running.`);
       this.ensureDriver(taskId);
@@ -346,6 +352,17 @@ export class FactoryApp implements FactoryAppApi {
     } catch (error) {
       return { task: rested, startFailure: error instanceof Error ? error.message : String(error) };
     }
+  }
+
+  private resumeFrom(taskId: string, from: string): void {
+    const task = this.requireStatus(taskId, [...RESUMABLE_STATUSES], 'resume');
+    if (this.deps.store.isDriverAlive(taskId)) {
+      throw new FactoryError(`${taskId} has a running driver; wait for it to rest or run \`fac stop ${taskId}\` first.`);
+    }
+    const problem = resumeFromProblem({ workflow: configForTask(this.config, task).workflow, task, from });
+    if (problem !== undefined) throw new FactoryError(problem);
+
+    this.send(taskId, { type: 'resume', from, at: this.nowIso() });
   }
 
   private view(task: TaskState): TaskView {

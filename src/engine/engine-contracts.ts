@@ -39,6 +39,8 @@ export type StageResult =
  *   `rebase conflict persisted after <n> attempts; conflicting files: <files joined by ", ">`, else stage=onFail,
  *   status ready, pendingFeedback = failureContext.
  * conflict without onFail -> blocked (note=reason).
+ * fail and conflict (every branch) -> lastFailure = { stage, reason, context: failureContext }.
+ * pass -> clears lastFailure when lastFailure.stage === stage.
  * pass -> gate auto: next stage (status ready) or done when last; gate human: awaiting_gate;
  *   gate if-needed: awaiting_gate when needsHuman !== false, else like auto. When the task waits, the note is
  *   result.stageNote, or `Approve or reply to continue past "<stage>"` without one, and gains result.gateNote on
@@ -74,6 +76,10 @@ export type InboxEffect =
  * message(text): awaiting_gate -> same as reply for the current stage; other statuses -> effect chat.
  * pause: ready|running -> paused. stop: same as pause. resume: paused|blocked|failed -> ready, note cleared,
  *   loops[stage] and conflictLoops[stage] reset to 0. Ignored otherwise.
+ * resume(from): paused|blocked|failed and resumeFromProblem undefined -> stage=from, ready, note/lastFailure/
+ *   pendingFeedback removed, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage), pendingFeedback =
+ *   `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the stage before
+ *   the move back to from). Invalid from or other status: ignored.
  * Ignored events still return {task with updatedAt unchanged, effect none}.
  */
 export type ApplyInboxEvent = (input: {
@@ -157,6 +163,11 @@ export interface PauseInput {
   reason?: string;
 }
 
+export interface ResumeOptions {
+  /** Stage to re-enter: the current stage or an earlier one the task's size runs. Absent: resume the current stage. */
+  from?: string;
+}
+
 /** factory-app.ts: the facade the CLI, TUI and skill use. Every mutating call appends to the inbox and then
  * ensures a driver is running. Throws FactoryError (engine/errors.ts) with a human-readable message. */
 export interface FactoryAppApi {
@@ -193,8 +204,10 @@ export interface FactoryAppApi {
   /** Records who paused the task and why; the driver writes both into the task's note. */
   pause(taskId: string, input: PauseInput): void;
   stop(taskId: string): void;
-  /** Continues a paused, blocked or failed task; starts a queued task at once, ignoring order and maxParallel. */
-  resume(taskId: string): void;
+  /** Continues a paused, blocked or failed task; starts a queued task at once, ignoring order and maxParallel. With
+   * from, sends a paused, blocked or failed task with no live driver back to that stage; throws FactoryError before
+   * writing when it may not. */
+  resume(taskId: string, options?: ResumeOptions): void;
   /** Queued tasks in the order fac will start them. */
   queue(): QueuedTaskView[];
   /** Queue writes act on queued tasks only, then apply the start policy and return the ids it started. */

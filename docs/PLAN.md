@@ -149,7 +149,7 @@ Every command and option has a description and an example in its help.
 `artifact: { boards, published? }`, and the text output says when boards are not published yet),
 `fac artifact <id> --url <url>` (records the published design canvas in the task's artifact.json and marks the
 current gate's boards published), `fac say <id> <text...>`,
-`fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id>`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,
+`fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id> [--from <stage>]`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,
 `fac open <id>` (interactive resume in the worktree), `fac workflow` (stages with gate + description),
 `fac graph [--size <size>] [--svg [file]] [--task <id>] [--json] [--files [--check]]` (the workflow as a text tree
 with one branch per size, an SVG, or JSON; `--task` overlays one task's runs; `--files` shows which stages read and
@@ -172,8 +172,9 @@ logs, decisions, live chat), Chat (inbox events and agent turns with stage divid
 and folded tool runs, following the running agent, with a pinned message input), Brief, Files (every task file
 with a reader pane) and Log. Focus has two levels: the tab bar, then the tab's panel (Files adds a reader level;
 on Chat the panel level is the input). Markdown renders through a parser into styled lines. Approving takes two
-keys: `a` opens a y/n prompt that shows the gate's file. Keys live in one table (src/tui/key-bindings.ts) whose
-scopes are the list, each task view focus level, the prompt and the help; the dispatcher, the footer and the ?
+keys: `a` opens a y/n prompt that shows the gate's file. `b` opens a one-row picker of the stages a paused,
+blocked or failed task can go back to. Keys live in one table (src/tui/key-bindings.ts) whose
+scopes are the list, each task view focus level, the prompt, the stage picker and the help; the dispatcher, the footer and the ?
 overlay read it.
 Every screen sizes itself from the terminal's columns and rows through one layout module and re-lays out on
 resize. Mouse mode (SGR reporting, on by default, `M` or `tui.mouse` turns it off) scrolls the pane under the

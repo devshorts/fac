@@ -27,6 +27,7 @@ export type KeyAction =
   | 'copy'
   | 'file'
   | 'pause'
+  | 'resume-from'
   | 'stop'
   | 'clean'
   | 'all'
@@ -38,7 +39,11 @@ export type KeyAction =
   | 'help'
   | 'quit'
   | 'confirm-yes'
-  | 'confirm-no';
+  | 'confirm-no'
+  | 'stage-prev'
+  | 'stage-next'
+  | 'stage-resume'
+  | 'stage-cancel';
 
 /** Actions the Chat input handles itself instead of keyActionHandlers. */
 export type InputOnlyAction = 'send-message';
@@ -49,8 +54,9 @@ export type ViewKeyScope = 'tabs' | 'overview' | 'text' | 'files' | 'reader' | '
 /**
  * list: the task list. confirm: the "Approve <stage> for <id>? y/n" prompt. help: the ? overlay.
  * graph: the graph overlay opened with g, with its workflow and files tabs.
+ * stage-pick: the "Resume <id> from:" stage picker opened with b.
  */
-export type KeyScope = 'list' | ViewKeyScope | 'confirm' | 'help' | 'graph';
+export type KeyScope = 'list' | ViewKeyScope | 'confirm' | 'help' | 'graph' | 'stage-pick';
 
 /** Scopes where the one-letter task keys work; not 'input', where letters are text. */
 export const TASK_KEY_SCOPES: readonly KeyScope[] = ['list', 'tabs', 'overview', 'text', 'files', 'reader'];
@@ -64,6 +70,7 @@ export type HelpSectionId =
   | 'input'
   | 'everywhere'
   | 'confirm'
+  | 'stage-pick'
   | 'graph'
   | 'help';
 
@@ -75,6 +82,7 @@ export const HELP_SECTIONS: readonly { readonly id: HelpSectionId; readonly head
   { id: 'input', heading: 'Task view: Chat input' },
   { id: 'everywhere', heading: 'In the list and the task view' },
   { id: 'confirm', heading: 'In the approve prompt' },
+  { id: 'stage-pick', heading: 'In the stage picker' },
   { id: 'graph', heading: 'In the graph' },
   { id: 'help', heading: 'In this help' },
 ];
@@ -141,6 +149,7 @@ const VIEW_TASK_KEY_SCOPES: readonly KeyScope[] = ['tabs', 'overview', 'text', '
 const CONFIRM: readonly KeyScope[] = ['confirm'];
 const HELP: readonly KeyScope[] = ['help'];
 const GRAPH: readonly KeyScope[] = ['graph'];
+const STAGE_PICK: readonly KeyScope[] = ['stage-pick'];
 const INPUT: readonly KeyScope[] = ['input'];
 const LIST_AND_TABS: readonly KeyScope[] = ['list', 'tabs'];
 
@@ -466,6 +475,15 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     matches: char('p'),
   },
   {
+    action: 'resume-from',
+    scopes: TASK_KEY_SCOPES,
+    key: 'b',
+    description: 'Resume a paused/blocked/failed task from an earlier stage',
+    footer: { key: 'b', label: 'back to stage', scopes: LIST_AND_TABS },
+    helpSection: 'everywhere',
+    matches: char('b'),
+  },
+  {
     action: 'stop',
     scopes: TASK_KEY_SCOPES,
     key: 's',
@@ -539,6 +557,44 @@ const CONFIRM_ROWS: readonly KeyBinding[] = [
   },
 ];
 
+const STAGE_PICK_ROWS: readonly KeyBinding[] = [
+  {
+    action: 'stage-prev',
+    scopes: STAGE_PICK,
+    key: 'left/h',
+    description: 'Highlight the previous stage',
+    footer: { key: 'left/right', label: 'stage' },
+    helpSection: 'stage-pick',
+    matches: (input, key) => key.leftArrow || char('h')(input, key),
+  },
+  {
+    action: 'stage-next',
+    scopes: STAGE_PICK,
+    key: 'right/l',
+    description: 'Highlight the next stage',
+    helpSection: 'stage-pick',
+    matches: (input, key) => key.rightArrow || char('l')(input, key),
+  },
+  {
+    action: 'stage-resume',
+    scopes: STAGE_PICK,
+    key: 'enter',
+    description: 'Resume the task from the highlighted stage',
+    footer: { key: 'enter', label: 'resume' },
+    helpSection: 'stage-pick',
+    matches: enter,
+  },
+  {
+    action: 'stage-cancel',
+    scopes: STAGE_PICK,
+    key: 'esc',
+    description: 'Cancel and leave the task unchanged',
+    footer: { key: 'esc', label: 'cancel' },
+    helpSection: 'stage-pick',
+    matches: escape,
+  },
+];
+
 const GRAPH_ROWS: readonly KeyBinding[] = [
   {
     action: 'graph-scroll-up',
@@ -608,6 +664,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   ...INPUT_ROWS,
   ...TASK_KEY_ROWS,
   ...CONFIRM_ROWS,
+  ...STAGE_PICK_ROWS,
   ...GRAPH_ROWS,
   ...HELP_ROWS,
 ];

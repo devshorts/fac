@@ -312,7 +312,7 @@ describe('footer', () => {
     await h.press(KEYS.enter);
     const last = rows(h).length - 1;
     const text = footer(h);
-    expect(text).toBe('left/right tab  down enter tab  esc back  a approve  t talk  ? help');
+    expect(text).toBe('left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help');
     const styled = h.styledFrame();
     expect(styled.styleAt(last, 0).fg).toBe(PALETTE.cyan);
     expect(styled.styleAt(last, text.indexOf(' tab') + 1).fg).toBe(PALETTE.dim);

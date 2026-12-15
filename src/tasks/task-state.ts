@@ -83,6 +83,17 @@ export function holdOf(source: HoldSource, reason?: string): Hold {
   return trimmed === undefined || trimmed === '' ? { source } : { source, reason: trimmed };
 }
 
+/** A stage's fail result, kept so `fac resume --from` can deliver it after the task blocks. */
+export const StageFailureSchema = z.strictObject({
+  /** Stage whose run failed. */
+  stage: z.string(),
+  /** StageResult.reason, e.g. 'command exited with code 1'. */
+  reason: z.string(),
+  /** StageResult.failureContext, e.g. the output tail with the conflicting files. */
+  context: z.string(),
+});
+export type StageFailure = z.infer<typeof StageFailureSchema>;
+
 const TASK_ID = /^T-\d{3,}$/;
 
 export const TaskStateSchema = z.strictObject({
@@ -105,6 +116,8 @@ export const TaskStateSchema = z.strictObject({
   note: z.string().optional(),
   /** Human feedback to deliver on the next run of the current stage (from a reply at the gate). */
   pendingFeedback: z.string().optional(),
+  /** Latest fail result of a stage that has not passed since; cleared when that stage passes or on resume --from. */
+  lastFailure: StageFailureSchema.optional(),
   /** Number of inbox.jsonl lines the driver has consumed. */
   inboxCursor: z.number().int().nonnegative().default(0),
   runs: z.array(RunRecordSchema).default([]),
@@ -136,7 +149,8 @@ export const InboxEventSchema = z.discriminatedUnion('type', [
     reason: z.string().min(1).optional(),
   }),
   z.strictObject({ type: z.literal('stop'), at: z.string() }),
-  z.strictObject({ type: z.literal('resume'), at: z.string() }),
+  /** from: the stage to re-enter (the current one or an earlier one); absent resumes the current stage. */
+  z.strictObject({ type: z.literal('resume'), from: z.string().min(1).optional(), at: z.string() }),
 ]);
 export type InboxEvent = z.infer<typeof InboxEventSchema>;
 

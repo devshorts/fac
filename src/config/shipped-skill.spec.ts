@@ -12,7 +12,13 @@ function skillText(): string {
 }
 
 describe('shipped factory skill', () => {
-  it.each(['.factory/design-canvas.json', 'fac artifact <id> --url <url>', 'artifact.published', 'artifact.boards'])(
+  it.each([
+    '.factory/design-canvas.json',
+    'fac artifact <id> --url <url>',
+    'artifact.published',
+    'artifact.boards',
+    'fac resume <id> --from <stage>',
+  ])(
     'names %s',
     (text) => {
       expect(skillText()).toContain(text);

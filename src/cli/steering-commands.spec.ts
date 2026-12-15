@@ -19,6 +19,44 @@ function builderRepo(): DriverHarness {
   return h;
 }
 
+function blockedAtPr(): { h: DriverHarness; taskId: string } {
+  const h = DriverHarness.create({
+    workflow: {
+      stages: [
+        { name: 'build', description: 'Build', persona: 'builder' },
+        { name: 'pr', description: 'Open PR', run: 'true', onFail: 'build', maxLoops: 1 },
+      ],
+    },
+    personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
+  });
+  harnesses.push(h);
+  const task = h.newTask();
+  h.store.save({ ...h.task(task.id), stage: 'pr', status: 'blocked' });
+  return { h, taskId: task.id };
+}
+
+describe('fac resume', () => {
+  it('fac resume --from sends a blocked task back', async () => {
+    const { h, taskId } = blockedAtPr();
+    const context = new RecordingCliContext(h.app);
+
+    await buildProgram(context).parseAsync(['resume', taskId, '--from', 'build'], { from: 'user' });
+
+    expect(context.out).toEqual(['Resumed T-001 from build.']);
+    expect(h.store.readInbox(taskId, 0).events.at(-1)).toEqual({ type: 'resume', from: 'build', at: expect.any(String) });
+  });
+
+  it('starts a task created with --no-start', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+    const context = new RecordingCliContext(h.app);
+
+    await buildProgram(context).parseAsync(['resume', task.id], { from: 'user' });
+
+    expect(context.out).toEqual(['Started T-001.']);
+  });
+});
+
 describe('fac open', () => {
   it('prints the session name and resumes the session under that name', async () => {
     const h = builderRepo();

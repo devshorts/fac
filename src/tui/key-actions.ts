@@ -1,6 +1,9 @@
 import path from 'node:path';
 
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+import { RESUMABLE_STATUSES, resumableStages } from '../engine/resume-stage.js';
+import { missingStageMessage } from '../engine/stage-lookup.js';
+import { configForTask } from '../engine/task-workflow.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import { startedError, type QueueMove } from '../queue/task-queue.js';
 import { isQueued, type TaskStatus } from '../tasks/task-state.js';
@@ -16,6 +19,12 @@ export type LinePurpose = 'reply' | 'talk';
 
 /** The gate approval waiting for y/n. */
 export interface PendingApproval {
+  readonly taskId: string;
+  readonly stage: string;
+}
+
+/** The stage highlighted in the picker opened with b. */
+export interface PickedStage {
   readonly taskId: string;
   readonly stage: string;
 }
@@ -49,6 +58,11 @@ export interface TuiControls {
   /** Graph overlay: shows the other tab (workflow or files) from its first line. */
   switchGraphTab(): void;
   closeGraph(): void;
+  /** Opens the stage picker with the highlight on the last stage (the current one). */
+  openStagePicker(taskId: string, stages: readonly string[]): void;
+  /** Stage picker: moves the highlight one stage left (-1) or right (+1); it stops at both ends. */
+  moveStageHighlight(delta: -1 | 1): void;
+  closeStagePicker(): void;
   quit(): void;
   /** Moves the f cursor to the next task file. */
   advanceFile(): void;
@@ -61,6 +75,8 @@ export interface KeyActionDeps {
   readonly nextFile: string | undefined;
   /** Set while the approve prompt is open. */
   readonly pendingApproval: PendingApproval | undefined;
+  /** Set while the stage picker is open. */
+  readonly pickedStage: PickedStage | undefined;
   /** The Overview's selected artifact link; set only while Overview shows one. c and o act on it. */
   readonly selectedLink: string | undefined;
   readonly launcher: EditorLauncher;
@@ -148,8 +164,6 @@ async function openTaskFile(deps: KeyActionDeps): Promise<void> {
   deps.controls.advanceFile();
 }
 
-const RESUMABLE: ReadonlySet<TaskStatus> = new Set(['paused', 'blocked', 'failed']);
-
 function togglePause(deps: KeyActionDeps): void {
   const { task, driverAlive } = requireSelected(deps);
   if (task.status === 'ready' && !driverAlive) {
@@ -157,7 +171,7 @@ function togglePause(deps: KeyActionDeps): void {
     deps.controls.notify(`Started ${task.id}.`);
     return;
   }
-  if (RESUMABLE.has(task.status)) {
+  if (RESUMABLE_STATUSES.has(task.status)) {
     deps.app.resume(task.id);
     deps.controls.notify(`Resumed ${task.id}.`);
     return;
@@ -224,6 +238,36 @@ function cancelPending(deps: KeyActionDeps): void {
   deps.controls.notify('Approval cancelled.');
 }
 
+function openStagePicker(deps: KeyActionDeps): void {
+  const { task } = requireSelected(deps);
+  if (!RESUMABLE_STATUSES.has(task.status)) {
+    deps.controls.notify(`${task.id} is ${task.status}; b resumes only a paused, blocked or failed task.`);
+    return;
+  }
+  const stages = resumableStages(configForTask(deps.app.config, task).workflow, task);
+  if (stages.length === 0) {
+    deps.controls.notify(missingStageMessage(task.stage));
+    return;
+  }
+  deps.controls.openStagePicker(task.id, stages);
+}
+
+/** Closes the picker before resuming so a thrown error still leaves the dashboard usable. */
+function resumeFromPicked(deps: KeyActionDeps): void {
+  const picked = deps.pickedStage;
+  if (picked === undefined) {
+    throw new Error('No stage picked.');
+  }
+  deps.controls.closeStagePicker();
+  deps.app.resume(picked.taskId, { from: picked.stage });
+  deps.controls.notify(`Resumed ${picked.taskId} from ${picked.stage}.`);
+}
+
+function cancelStagePick(deps: KeyActionDeps): void {
+  deps.controls.closeStagePicker();
+  deps.controls.notify('Cancelled.');
+}
+
 function onSelected(deps: KeyActionDeps, apply: (taskId: string) => string): KeyActionHandler {
   return () => {
     deps.controls.notify(apply(requireSelected(deps).task.id));
@@ -265,6 +309,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     copy: () => copyResume(deps),
     file: () => openTaskFile(deps),
     pause: () => togglePause(deps),
+    'resume-from': () => openStagePicker(deps),
     stop: onSelected(deps, (id) => {
       app.stop(id);
       return `Stopping ${id}.`;
@@ -283,6 +328,10 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     quit: () => controls.quit(),
     'confirm-yes': () => approvePending(deps),
     'confirm-no': () => cancelPending(deps),
+    'stage-prev': () => controls.moveStageHighlight(-1),
+    'stage-next': () => controls.moveStageHighlight(1),
+    'stage-resume': () => resumeFromPicked(deps),
+    'stage-cancel': () => cancelStagePick(deps),
   };
 }
 

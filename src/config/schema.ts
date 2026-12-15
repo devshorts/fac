@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { CHECK_VAR, checkCommandOf, parseCheckCommand } from './check-command.js';
+import { unknownGateNotePlaceholders } from './gate-note.js';
 
 const NAME = /^[a-z][a-z0-9-]*$/;
 
@@ -64,6 +65,8 @@ const stageCommon = {
   sizes: z.array(TaskSizeSchema).min(1).optional(),
   /** Run unless the latest run of `stage` reported `<signal>: NO`; skip when that stage never ran or was skipped. */
   skipUnless: SkipUnlessSchema.optional(),
+  /** Task note while the task waits at this stage's gate. ${FAC_*} placeholders; see config/gate-note.ts. */
+  gateNote: z.string().trim().min(1).regex(/^[^\r\n]+$/, 'gateNote must be a single line').optional(),
 };
 
 const loopFields = {
@@ -137,6 +140,13 @@ export const WorkflowSchema = z
         });
       }
       seen.set(stage.name, stage);
+      for (const name of unknownGateNotePlaceholders(stage.gateNote ?? '', workflow.vars)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['stages', index, 'gateNote'],
+          message: `gateNote names unknown placeholder \${${name}}`,
+        });
+      }
     });
 
     const check = checkCommandOf(workflow.vars);

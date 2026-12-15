@@ -128,6 +128,7 @@ stages:
     persona: ci-shepherd
     # This repo merges without a person; the shipped default is `gate: human`.
     gate: auto
+    gateNote: 'CI is green. Approving merges PR #${FAC_PR_NUMBER} and deploys ${FAC_BASE_BRANCH}.'
 
   - name: merge
     description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request

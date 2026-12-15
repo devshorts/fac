@@ -191,6 +191,60 @@ describe('loadFactoryConfig', () => {
     expect(config.workflow.vars['check']).toBe('');
   });
 
+  it('accepts a stage gateNote', () => {
+    fixture.write('factory.yaml', WORKFLOW.replace('    persona: planner', '    persona: planner\n    gateNote: some text'));
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const config = loadFactoryConfig(fixture.paths);
+
+    expect(config.workflow.stages[0]?.gateNote).toBe('some text');
+  });
+
+  it('names gateNote when it is not a string', () => {
+    fixture.write('factory.yaml', WORKFLOW.replace('    persona: planner', '    persona: planner\n    gateNote: 5'));
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.issues.map((issue) => issue.path)).toContain('stages.0.gateNote');
+  });
+
+  it.each([["''"], ["'   '"], ['"a\\nb"']])('rejects the blank or multiline gateNote %s', (yamlValue) => {
+    fixture.write('factory.yaml', WORKFLOW.replace('    persona: planner', `    persona: planner\n    gateNote: ${yamlValue}`));
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.issues.map((issue) => issue.path)).toContain('stages.0.gateNote');
+  });
+
+  it('rejects an unknown gateNote placeholder', () => {
+    fixture.write('factory.yaml', WORKFLOW.replace('    persona: planner', "    persona: planner\n    gateNote: 'Ships ${FAC_NOPE}'"));
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.issues).toEqual([
+      {
+        file: '.factory/factory.yaml',
+        path: 'stages.0.gateNote',
+        message: 'gateNote names unknown placeholder ${FAC_NOPE} (stage "plan")',
+      },
+    ]);
+  });
+
+  it('checks FAC_VAR_ placeholders against vars', () => {
+    const workflow = WORKFLOW.replace('    persona: planner', "    persona: planner\n    gateNote: 'Runs ${FAC_VAR_CHECK}'");
+    fixture.write('personas/planner.yaml', PLANNER);
+    fixture.write('factory.yaml', workflow);
+
+    expect(fixture.configError().message).toContain('${FAC_VAR_CHECK}');
+
+    fixture.write('factory.yaml', workflow + "vars:\n  check: ''\n");
+
+    expect(loadFactoryConfig(fixture.paths).workflow.stages[0]?.gateNote).toBe('Runs ${FAC_VAR_CHECK}');
+  });
+
   it('loads a stage with sizes', () => {
     fixture.write('factory.yaml', WORKFLOW.replace('persona: planner', 'persona: planner\n    sizes: [large]'));
     fixture.write('personas/planner.yaml', PLANNER);
@@ -389,6 +443,15 @@ stages:
     expect(run).toContain('--body-file "$BODY"');
   });
 
+  it('ships a ci gateNote naming the PR and base branch', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const ci = loadFactoryConfig(fixture.paths).workflow.stages.find((stage) => stage.name === 'ci');
+
+    expect(ci?.gateNote).toContain('${FAC_PR_NUMBER}');
+    expect(ci?.gateNote).toContain('${FAC_BASE_BRANCH}');
+  });
+
   it('ships pr and merge stages that fail back to build', () => {
     initFactory(fixture.paths, { force: false });
 
@@ -445,6 +508,23 @@ describe('shipped factory files', () => {
     const text = fs.readFileSync(path.join(packageDefaultsDir(), 'factory.yaml'), 'utf8');
 
     expect(text).toMatch(/#[^\n]*check command[^\n]*\n(\s*#[^\n]*\n)*\s*check: ''/);
+  });
+
+  it('documents gateNote in the shipped factory.yaml', () => {
+    const text = fs.readFileSync(path.join(packageDefaultsDir(), 'factory.yaml'), 'utf8');
+    const header = text.slice(0, text.search(/^[^#\s]/m));
+
+    expect(header).toContain('gateNote');
+    expect(header).toContain('FAC_PR_NUMBER');
+  });
+
+  it('tells the skill to show task.note at a gate', () => {
+    const skill = fs.readFileSync(path.join(PACKAGE_ROOT, 'skill', 'SKILL.md'), 'utf8');
+    const start = skill.indexOf('## Present a gate');
+    const leadIn = skill.slice(start, skill.indexOf('**It has questions.**', start));
+
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(leadIn).toContain('task.note');
   });
 
   it("sets this repo's vars.check to its check and build commands", () => {

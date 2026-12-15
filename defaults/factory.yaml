@@ -22,6 +22,10 @@
 #
 # Commands see: FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH,
 # FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, and FAC_VAR_<NAME> for each entry in vars.
+#
+# gateNote (optional) replaces the task note while the task waits at this stage's gate.
+# Say what approving does. One line; ${FAC_*} placeholders take the values commands see,
+# plus ${FAC_PR_NUMBER}, the open pull request's number, or ? when there is none.
 
 baseBranch: main
 branchPrefix: factory/
@@ -133,6 +137,7 @@ stages:
     # one on merge, is what stops the task before `gh pr merge`.
     # To merge automatically, set `gate: auto` or delete the gate line.
     gate: human
+    gateNote: 'CI is green. Approving merges PR #${FAC_PR_NUMBER} and deploys ${FAC_BASE_BRANCH}.'
 
   - name: merge
     description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request

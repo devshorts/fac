@@ -58,10 +58,10 @@ a driver; the driver alone changes task state.
 
 `fac init` writes three things you own and commit:
 
-- `.factory/factory.yaml`: the workflow. Stages, gates (`auto`, `human`, `if-needed`), loops
-  (`onFail`, `maxLoops`), stage sizes (`sizes` lists the task sizes a stage runs for, and
-  `skipUnless` skips a stage when an earlier stage reported `<SIGNAL>: NO`), the base branch, a
-  `setup` command for new worktrees, and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the deploy stage can pass, or remove
+- `.factory/factory.yaml`: the workflow. Stages, gates (`auto`, `human`, `if-needed`) and gate
+  notes (`gateNote`), loops (`onFail`, `maxLoops`), stage sizes (`sizes` lists the task sizes a stage
+  runs for, and `skipUnless` skips a stage when an earlier stage reported `<SIGNAL>: NO`), the base
+  branch, a `setup` command for new worktrees, and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the deploy stage can pass, or remove
   the stage. Set `vars.check` to your check command, such as `pnpm check && pnpm build`, and a
   claude reviewer runs it and fails the review when it fails. The file's header comment documents
   every field.

@@ -44,7 +44,7 @@ constraints they named. Do not invent requirements. A driver starts at once.
 
 ## Present a gate
 
-When a task is `awaiting_gate`, ask fac for its structured questions first:
+When a task is `awaiting_gate`, read `task.note` from `fac status <id> --json` and show it to the user first; it says what approving does. Then ask fac for its structured questions:
 
 ```sh
 fac questions <id> --json

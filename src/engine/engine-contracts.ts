@@ -6,6 +6,7 @@ import type { ChatLogParser } from '../runners/runner.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { QueueMove } from '../queue/task-queue.js';
 import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
+import type { DecisionEntry } from '../views/decision-log.js';
 import type { ResumeTarget } from './resume-target.js';
 import type { TaskView } from './task-view.js';
 
@@ -253,6 +254,10 @@ export interface FactoryAppApi {
   formatLogLine(run: RunRecord, raw: string): string | undefined;
   /** Every inbox.jsonl event of the task, oldest first, whether or not a driver consumed it. */
   inboxEvents(taskId: string): InboxEvent[];
+  /** The task's decisions, oldest first. Throws FactoryError "No task <id>" for an unknown id. */
+  decisionLog(taskId: string): DecisionEntry[];
+  /** Every task's decisions, newest first; newestFirst (views/decision-log.ts) orders ties. */
+  allDecisions(): DecisionEntry[];
   /** A fresh chat parser for the raw log of an agent run; undefined for runs without a runner (commands, setup). */
   chatParser(run: RunRecord): ChatLogParser | undefined;
   /** Runs the driver loop in this process until the task rests, then applies the start policy unless a signal interrupted it. */

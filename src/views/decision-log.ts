@@ -57,9 +57,13 @@ export function sourceLabel(source: HoldSource | undefined): string {
   return source === undefined ? 'unknown' : SOURCE_LABELS[source];
 }
 
-/** "<question> -> <choices joined ', '>" per question, joined '; '. */
+/** "<question> -> <choices joined ', '>" per question, joined '; ', on one line. */
 export function formatAnswers(answers: readonly AnsweredQuestion[]): string {
-  return answers.map((answered) => `${answered.question} -> ${answered.choices.join(', ')}`).join('; ');
+  return onOneLine(answers.map((answered) => `${answered.question} -> ${answered.choices.join(', ')}`).join('; '));
+}
+
+function onOneLine(text: string): string {
+  return text.trim().replace(/\s*\n\s*/g, ' ');
 }
 
 /** The table cells of an entry: when (UTC, to the minute), task, stage, action, who, detail; '-' when absent. */
@@ -86,7 +90,7 @@ function detailCell(entry: DecisionEntry): string {
     case 'stop':
       return ABSENT;
     case 'pause':
-      return entry.reason ?? ABSENT;
+      return entry.reason === undefined ? ABSENT : onOneLine(entry.reason);
     case 'resume':
       return entry.from === undefined ? ABSENT : `from ${entry.from}`;
   }

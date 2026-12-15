@@ -46,6 +46,7 @@ import {
   type TaskState,
   type TaskStatus,
 } from '../tasks/task-state.js';
+import { buildDecisionLog, newestFirst, type DecisionEntry } from '../views/decision-log.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
 import type {
@@ -356,6 +357,14 @@ export class FactoryApp implements FactoryAppApi {
     return this.deps.store.readInbox(taskId, 0).events;
   }
 
+  decisionLog(taskId: string): DecisionEntry[] {
+    return this.decisionsOf(this.load(taskId));
+  }
+
+  allDecisions(): DecisionEntry[] {
+    return newestFirst(this.deps.store.list().map((task) => this.decisionsOf(task)));
+  }
+
   chatParser(run: RunRecord): ChatLogParser | undefined {
     return run.runner === undefined ? undefined : this.deps.runners[run.runner].chatParser();
   }
@@ -392,6 +401,10 @@ export class FactoryApp implements FactoryAppApi {
     if (problem !== undefined) throw new FactoryError(problem);
 
     this.send(taskId, { type: 'resume', from, at: this.nowIso() });
+  }
+
+  private decisionsOf(task: TaskState): DecisionEntry[] {
+    return buildDecisionLog(task.id, this.inboxEvents(task.id));
   }
 
   private view(task: TaskState): TaskView {

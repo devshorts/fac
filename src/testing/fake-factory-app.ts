@@ -17,6 +17,7 @@ import { orderQueue, planMove, queueEntries, withRanks, type QueueMove } from '.
 import { formatCommandLogLine } from '../runners/log-format.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { GateSource, Hold, InboxEvent, RunRecord, TaskKind, TaskSizing, TaskStatus } from '../tasks/task-state.js';
+import { buildDecisionLog, newestFirst, type DecisionEntry } from '../views/decision-log.js';
 import { FakeRunner } from './fake-runner.js';
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
@@ -248,6 +249,14 @@ export class FakeFactoryApp implements FactoryAppApi {
 
   inboxEvents(taskId: string): InboxEvent[] {
     return this.inbox.get(taskId) ?? [];
+  }
+
+  decisionLog(taskId: string): DecisionEntry[] {
+    return buildDecisionLog(taskId, this.inboxEvents(this.getTask(taskId).task.id));
+  }
+
+  allDecisions(): DecisionEntry[] {
+    return newestFirst(this.views.map((view) => this.decisionLog(view.task.id)));
   }
 
   chatParser(run: RunRecord): ChatLogParser | undefined {

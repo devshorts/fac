@@ -12,6 +12,7 @@ import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
+import { newestFirst } from '../views/decision-log.js';
 import { FactoryApp } from './factory-app.js';
 import { FactoryError } from './errors.js';
 
@@ -500,6 +501,24 @@ describe('FactoryApp gate questions', () => {
       { type: 'reply', stage: 'synthesize', text: 'Use the cache.', at: expect.any(String), source: 'skill' },
       { type: 'approve', stage: 'synthesize', at: expect.any(String), source: 'tui' },
     ]);
+  });
+
+  it('logs the decisions of one task oldest first and of every task newest first', async () => {
+    const h = gateHarness();
+    const answered = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+    const approved = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+
+    h.app.answer(answered.id, { answers: { store: 'Redis' } }, 'tui');
+    h.app.approve(answered.id, 'cli');
+    h.app.approve(approved.id, 'skill');
+
+    expect(h.app.decisionLog(answered.id)).toMatchObject([
+      { taskId: answered.id, kind: 'answer', stage: 'synthesize', source: 'tui' },
+      { taskId: answered.id, kind: 'approve', stage: 'synthesize', source: 'cli' },
+    ]);
+    expect(h.app.allDecisions()).toHaveLength(3);
+    expect(h.app.allDecisions()).toEqual(newestFirst([h.app.decisionLog(answered.id), h.app.decisionLog(approved.id)]));
+    expect(() => h.app.decisionLog('T-999')).toThrow(new FactoryError('No task T-999'));
   });
 
   it('refuses to answer a task that is not at a gate', () => {

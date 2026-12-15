@@ -58,6 +58,12 @@ describe('buildDecisionLog', () => {
     expect(decisionCells(entry)).toEqual(['2026-12-14 21:49', 'T-020', '-', 'pause', 'queue', 'waits for T-012']);
   });
 
+  it('puts a pause reason of several lines on one line', () => {
+    const entry = only({ type: 'pause', at: AT, source: 'cli', reason: 'waits for T-012\n  and T-013' });
+
+    expect(decisionCells(entry)[5]).toBe('waits for T-012 and T-013');
+  });
+
   it('reads a pause without source or reason', () => {
     const entry = only({ type: 'pause', at: AT });
 
@@ -143,5 +149,11 @@ describe('sourceLabel', () => {
 describe('formatAnswers', () => {
   it('joins choices with commas and questions with semicolons', () => {
     expect(formatAnswers(ANSWERS)).toBe('Which store? -> Redis; Which formats? -> CSV, JSON');
+  });
+
+  it('puts an Other answer of several lines on one line', () => {
+    const answers = [{ id: 'store', question: 'Which store?', choices: ['Use SQLite.\n\nNo server to run.'] }];
+
+    expect(formatAnswers(answers)).toBe('Which store? -> Use SQLite. No server to run.');
   });
 });

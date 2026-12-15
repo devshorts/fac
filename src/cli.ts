@@ -13,6 +13,7 @@ import { FactoryError } from './engine/errors.js';
 import { FactoryApp } from './engine/factory-app.js';
 import { CliGitService } from './git/cli-git-service.js';
 import { FactoryPaths } from './paths/factory-paths.js';
+import { systemLinkOpener } from './process/link-opener.js';
 import { launchTui } from './tui/launch-tui.js';
 
 const io: CliIo = {
@@ -55,7 +56,11 @@ function createContext(cwd: string): CliContext {
       return { repoRoot, ...initFactory(new FactoryPaths(repoRoot), { force }) };
     },
     launchTui: (opened, startedFromQueue) =>
-      launchTui(opened, { editor: process.env.VISUAL ?? process.env.EDITOR ?? 'vi', startedFromQueue }),
+      launchTui(opened, {
+        editor: process.env.VISUAL ?? process.env.EDITOR ?? 'vi',
+        linkOpener: systemLinkOpener(process.platform, process.env),
+        startedFromQueue,
+      }),
     runInteractive,
     readFile,
     writeFile: (file, content) => writeFileUnder(cwd, file, content),

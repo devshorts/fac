@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+import type { LinkOpener } from '../process/link-opener.js';
 import { startedError, type QueueMove } from '../queue/task-queue.js';
 import { isQueued, type TaskStatus } from '../tasks/task-state.js';
 import { sessionResumeCommandLine } from '../views/task-labels.js';
@@ -9,7 +10,6 @@ import type { Clipboard } from './clipboard.js';
 import { draftTemplate, parseDraft, parseNewTaskDraft } from './editor-draft.js';
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
 import type { InputOnlyAction, KeyAction } from './key-bindings.js';
-import type { LinkOpener } from './link-opener.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
 export type LinePurpose = 'reply' | 'talk';

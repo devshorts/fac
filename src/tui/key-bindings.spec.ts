@@ -1,7 +1,7 @@
 import type { Key } from 'ink';
 import { describe, expect, it } from 'vitest';
 
-import { footerText, KEY_BINDINGS, resolveKeyAction, type KeyAction } from './key-bindings.js';
+import { footerText, KEY_BINDINGS, REORDER_TERMINAL_NOTE, resolveKeyAction, type KeyAction } from './key-bindings.js';
 
 function keyOf(overrides: Partial<Key> = {}): Key {
   return {
@@ -74,6 +74,27 @@ describe('resolveKeyAction', () => {
     expect(resolveKeyAction('q', keyOf(), 'graph')).toBeUndefined();
   });
 
+  it('reorders with shift or option arrows and capital letters, and selects with plain arrows and k/j', () => {
+    expect(resolveKeyAction('', keyOf({ upArrow: true }), 'list')).toBe('up');
+    expect(resolveKeyAction('k', keyOf(), 'list')).toBe('up');
+    expect(resolveKeyAction('j', keyOf(), 'list')).toBe('down');
+    expect(resolveKeyAction('', keyOf({ upArrow: true, shift: true }), 'list')).toBe('queue-up');
+    expect(resolveKeyAction('', keyOf({ upArrow: true, meta: true }), 'list')).toBe('queue-up');
+    expect(resolveKeyAction('K', keyOf({ shift: true }), 'list')).toBe('queue-up');
+    expect(resolveKeyAction('', keyOf({ downArrow: true, shift: true }), 'list')).toBe('queue-down');
+    expect(resolveKeyAction('J', keyOf({ shift: true }), 'list')).toBe('queue-down');
+    expect(resolveKeyAction('', keyOf({ home: true, shift: true }), 'list')).toBe('queue-top');
+    expect(resolveKeyAction('T', keyOf({ shift: true }), 'list')).toBe('queue-top');
+    expect(resolveKeyAction('', keyOf({ end: true, shift: true }), 'list')).toBe('queue-bottom');
+    expect(resolveKeyAction('B', keyOf({ shift: true }), 'list')).toBe('queue-bottom');
+    expect(resolveKeyAction('t', keyOf(), 'list')).toBe('talk');
+    expect(resolveKeyAction('K', keyOf({ shift: true }), 'view')).toBeUndefined();
+  });
+
+  it('keeps every line of the terminal note under 70 characters', () => {
+    expect(REORDER_TERMINAL_NOTE.split('\n').filter((line) => line.length >= 70)).toEqual([]);
+  });
+
   it('binds every action in exactly one row', () => {
     const actions: KeyAction[] = KEY_BINDINGS.map((binding) => binding.action);
 
@@ -87,7 +108,7 @@ describe('resolveKeyAction', () => {
 
 describe('footerText', () => {
   it('lists the short footer of each scope', () => {
-    expect(footerText('list')).toBe('up/down move  enter open  a approve  t talk  g graph  ? help');
+    expect(footerText('list')).toBe('up/down move  enter open  J/K reorder  a approve  t talk  g graph  ? help');
     expect(footerText('view')).toBe('up/down scroll  left/right tab  esc back  a approve  t talk  ? help');
     expect(footerText('confirm')).toBe('y approve  n/esc cancel');
   });

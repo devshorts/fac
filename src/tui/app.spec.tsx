@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
-import { KEY_BINDINGS } from './key-bindings.js';
+import { KEY_BINDINGS, REORDER_TERMINAL_NOTE } from './key-bindings.js';
 
 const harnesses: TuiHarness[] = [];
 
@@ -17,6 +18,41 @@ async function started(views: TaskView[]): Promise<TuiHarness> {
 afterEach(() => {
   harnesses.splice(0).forEach((h) => h.dispose());
 });
+
+const RUN = EngineFixtures.run({ stage: 'plan', startedAt: '2026-01-01T00:00:00.000Z' });
+
+/** Running T-001, then queued T-002, T-003, T-004 ranked in that order. */
+function queueViews(): TaskView[] {
+  return [
+    taskView('T-001', { status: 'running', runs: [RUN] }),
+    taskView('T-002', { status: 'ready', queueRank: 'a0' }),
+    taskView('T-003', { status: 'ready', queueRank: 'a1' }),
+    taskView('T-004', { status: 'ready', queueRank: 'a2' }),
+  ];
+}
+
+/** Task ids in the order the list shows them: rows open with the three-column gutter, the detail box does not. */
+function listOrder(frame: string): string[] {
+  return [...frame.matchAll(/^│ [ !\d]{3}(T-\d{3}) /gm)].map((match) => match[1] ?? '');
+}
+
+function selectedTask(frame: string): string | undefined {
+  return /(T-\d{3}) {2}Task T-\d{3}/.exec(frame)?.[1];
+}
+
+/** Presses down until `taskId` is selected, waiting for each step so a fast key never reads a stale selection. */
+async function selectDown(h: TuiHarness, ...path: string[]): Promise<void> {
+  for (const taskId of path) {
+    await h.press(KEYS.down);
+    await h.waitFor((frame) => selectedTask(frame) === taskId);
+  }
+}
+
+/** Presses a reorder key and waits until the list shows `order`. */
+async function reorder(h: TuiHarness, key: string, order: readonly string[]): Promise<void> {
+  await h.press(key);
+  await h.waitFor((frame) => listOrder(frame).join() === order.join());
+}
 
 describe('TUI App task list', () => {
   it('lists tasks that need you first, then running, then the rest, hiding done', async () => {
@@ -52,6 +88,123 @@ describe('TUI App task list', () => {
     expect(h.frame()).toContain('Approving merges PR #3.');
   });
 
+  it('groups active tasks, then the numbered queue with markers, then done tasks after A', async () => {
+    const h = await started([
+      taskView('T-001', { status: 'running', runs: [RUN] }),
+      taskView('T-002', { status: 'done', runs: [RUN] }),
+      taskView('T-003', { status: 'ready', queueRank: 'a1', hold: { source: 'cli' } }),
+      taskView('T-004', { status: 'paused' }),
+      taskView('T-005', { status: 'ready', queueRank: 'a0', dependsOn: ['T-001'] }),
+    ]);
+
+    const frame = h.frame();
+    expect(frame).toContain('Queue');
+    expect(frame).not.toContain('Done');
+    expect(frame).toMatch(/ 1 T-005 +waiting .*Task T-005 \(waits for T-001\)/);
+    expect(frame).toMatch(/ 2 T-003 +held .*Task T-003 \(held by cli\)/);
+    expect(frame.indexOf('T-004')).toBeLessThan(frame.indexOf('Queue'));
+
+    await h.press('A');
+    expect(h.frame()).toContain('Done');
+    expect(h.frame().indexOf('Done')).toBeGreaterThan(h.frame().indexOf('T-003'));
+  });
+
+  it.each([
+    ['shift+down', '\u001B[1;2B'],
+    ['J', 'J'],
+    ['alt+down', '\u001B[1;3B'],
+    ['esc-prefixed option+down', '\u001B\u001B[B'],
+  ])('%s moves the selected queued task down one place', async (_name, key) => {
+    const h = await started(queueViews());
+    await selectDown(h, 'T-002');
+
+    await reorder(h, key, ['T-001', 'T-003', 'T-002', 'T-004']);
+
+    expect(h.app.moveQueued).toHaveBeenCalledWith('T-002', { kind: 'down' });
+    expect(selectedTask(h.frame())).toBe('T-002');
+    expect(h.frame()).toContain('Moved T-002 to 2 of 3.');
+  });
+
+  it.each([
+    ['shift+up', '\u001B[1;2A'],
+    ['K', 'K'],
+    ['alt+up', '\u001B[1;3A'],
+    ['esc-prefixed option+up', '\u001B\u001B[A'],
+  ])('%s moves the selected queued task up one place', async (_name, key) => {
+    const h = await started(queueViews());
+    await selectDown(h, 'T-002', 'T-003');
+
+    await reorder(h, key, ['T-001', 'T-003', 'T-002', 'T-004']);
+
+    expect(h.app.moveQueued).toHaveBeenCalledWith('T-003', { kind: 'up' });
+    expect(selectedTask(h.frame())).toBe('T-003');
+  });
+
+  it.each([
+    ['T', 'T', 'top', ['T-001', 'T-004', 'T-002', 'T-003']],
+    ['shift+home', '\u001B[1;2H', 'top', ['T-001', 'T-004', 'T-002', 'T-003']],
+  ])('%s moves the selected queued task to the top', async (_name, key, kind, order) => {
+    const h = await started(queueViews());
+    await selectDown(h, 'T-002', 'T-003', 'T-004');
+
+    await reorder(h, key, order);
+
+    expect(h.app.moveQueued).toHaveBeenCalledWith('T-004', { kind });
+    expect(selectedTask(h.frame())).toBe('T-004');
+  });
+
+  it.each([
+    ['B', 'B'],
+    ['shift+end', '\u001B[1;2F'],
+  ])('%s moves the selected queued task to the bottom', async (_name, key) => {
+    const h = await started(queueViews());
+    await selectDown(h, 'T-002');
+
+    await reorder(h, key, ['T-001', 'T-003', 'T-004', 'T-002']);
+
+    expect(h.app.moveQueued).toHaveBeenCalledWith('T-002', { kind: 'bottom' });
+  });
+
+  it('keeps the selection on a moved task that was the implicit first selection', async () => {
+    const h = await started(queueViews().slice(1));
+
+    await reorder(h, 'J', ['T-003', 'T-002', 'T-004']);
+
+    expect(selectedTask(h.frame())).toBe('T-002');
+  });
+
+  it('says when the task is already first or last', async () => {
+    const h = await started(queueViews());
+
+    await selectDown(h, 'T-002');
+    await h.press('K');
+    await h.waitFor((frame) => frame.includes('T-002 is already first.'));
+
+    await selectDown(h, 'T-003', 'T-004');
+    await h.press('B');
+    await h.waitFor((frame) => frame.includes('T-004 is already last.'));
+    expect(h.app.moveQueued).not.toHaveBeenCalled();
+  });
+
+  it.each(['J', 'K', 'T', 'B', '\u001B[1;2B', '\u001B[1;3A'])('%j on a running task changes nothing', async (key) => {
+    const h = await started(queueViews());
+
+    await h.press(key);
+    await h.waitFor((frame) => frame.includes('T-001 has started; only queued tasks move.'));
+
+    expect(h.app.moveQueued).not.toHaveBeenCalled();
+    expect(listOrder(h.frame())).toEqual(['T-001', 'T-002', 'T-003', 'T-004']);
+    expect(selectedTask(h.frame())).toBe('T-001');
+  });
+
+  it('names the tasks the queue started at launch', async () => {
+    const h = TuiHarness.create(queueViews(), { startedFromQueue: ['T-005', 'T-012'] });
+    harnesses.push(h);
+    await h.start();
+
+    expect(h.frame()).toContain('Started T-005, T-012 from the queue. Press ? for keys.');
+  });
+
   it('sends a one-line reply typed after r', async () => {
     const h = await started([taskView('T-001', { status: 'awaiting_gate' })]);
 
@@ -72,6 +225,9 @@ describe('TUI App task list', () => {
       expect(frame).toContain(binding.key);
       expect(frame).toContain(binding.description);
     }
+    for (const line of REORDER_TERMINAL_NOTE.split('\n')) {
+      expect(frame).toContain(line);
+    }
   });
 
   it('A toggles done tasks and a does not', async () => {
@@ -88,7 +244,7 @@ describe('TUI App task list', () => {
   it('shows the short list footer', async () => {
     const h = await started([taskView('T-001', { status: 'running' })]);
 
-    expect(h.frame()).toContain('up/down move  enter open  a approve  t talk  g graph  ? help');
+    expect(h.frame()).toContain('up/down move  enter open  J/K reorder  a approve  t talk  g graph  ? help');
     expect(h.frame()).not.toContain('A all');
   });
 

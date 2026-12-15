@@ -7,7 +7,7 @@ import { graphTextLines } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import type { TaskState } from '../tasks/task-state.js';
 import { gateKeyFile, waitingLabel } from '../views/task-labels.js';
-import { orderTasks } from '../views/task-order.js';
+import { dashboardRows } from '../views/task-order.js';
 import { pbcopyClipboard, type Clipboard } from './clipboard.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { GraphOverlay, graphViewportLines } from './graph-overlay.js';
@@ -19,7 +19,7 @@ import { macLinkOpener, type LinkOpener } from './link-opener.js';
 import { RunChatCache } from './run-chat-cache.js';
 import { EMPTY_DETAIL, readTaskDetail } from './task-detail-data.js';
 import { TaskDetail } from './task-detail.js';
-import { TaskList } from './task-list.js';
+import { TaskList, taskListBodyLines } from './task-list.js';
 import { TaskView } from './task-view.js';
 import { readTaskViewData } from './task-view-data.js';
 import { textTabLines } from './task-view-model.js';
@@ -139,7 +139,7 @@ export function App({
   startedFromQueue = [],
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
-  const { columns, rows } = useWindowSize();
+  const { columns, rows: terminalRows } = useWindowSize();
   const [status, setStatus] = useState<StatusLine>({ text: launchStatus(startedFromQueue), error: false });
   const notify = useCallback((text: string) => setStatus({ text, error: false }), []);
   const notifyError = useCallback((text: string) => setStatus({ text, error: true }), []);
@@ -152,13 +152,15 @@ export function App({
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW);
   const chats = useMemo(() => new RunChatCache(app), [app]);
 
-  const visible = useMemo(() => orderTasks(views, showAll), [views, showAll]);
+  const rows = useMemo(() => dashboardRows(views, showAll), [views, showAll]);
+  const visible = useMemo(() => rows.map((row) => row.view), [rows]);
   const graphLines = useMemo(
     () => graphTextLines(buildWorkflowGraph({ workflow: app.config.workflow, personas: app.config.personas })),
     [app],
   );
-  // The task list stays above the overlay: one row per task (or the empty notice), its title and its border.
-  const graphHeight = graphViewportLines({ rows, listRows: Math.max(visible.length, 1) + 3 });
+  // The task list stays above the overlay: one row per task and per group heading (or the empty notice), its title
+  // and its border.
+  const graphHeight = graphViewportLines({ rows: terminalRows, listRows: Math.max(taskListBodyLines(rows), 1) + 3 });
   const selected = visible.find((view) => view.task.id === selectedId) ?? visible[0];
   const viewed = screen.kind === 'view' ? views.find((view) => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
@@ -197,6 +199,7 @@ export function App({
         setFileCursor(0);
       }
     },
+    select: (taskId) => setSelectedId(taskId),
     openView: () => {
       if (selected === undefined) return;
       setScreen({ kind: 'view', taskId: selected.task.id });
@@ -332,7 +335,7 @@ export function App({
   return (
     <Box flexDirection="column">
       {viewed === undefined ? (
-        <TaskList views={visible} selectedId={selected?.task.id} showAll={showAll} waitingFor={waitingFor} />
+        <TaskList rows={rows} selectedId={selected?.task.id} showAll={showAll} waitingFor={waitingFor} />
       ) : null}
       {body()}
       {lineInput !== null && !inputInChat ? lineInput : <StatusText mode={mode} status={status} />}

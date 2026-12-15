@@ -1,7 +1,8 @@
 import path from 'node:path';
 
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
-import type { TaskStatus } from '../tasks/task-state.js';
+import type { QueueMove } from '../queue/task-queue.js';
+import { isQueued, type TaskStatus } from '../tasks/task-state.js';
 import { resumeCommandLine } from '../views/task-labels.js';
 import type { Clipboard } from './clipboard.js';
 import { draftTemplate, parseDraft, parseNewTaskDraft } from './editor-draft.js';
@@ -23,6 +24,8 @@ export interface TuiControls {
   askLine(purpose: LinePurpose, taskId: string): void;
   /** Moves the task list selection. */
   moveSelection(delta: -1 | 1): void;
+  /** Selects a task in the list by id, e.g. to follow a task the queue keys moved. */
+  select(taskId: string): void;
   /** Opens the selected task in the task view. */
   openView(): void;
   /** Returns from the task view to the task list. */
@@ -159,6 +162,39 @@ function togglePause(deps: KeyActionDeps): void {
   deps.controls.notify(`Pausing ${task.id} after the current turn.`);
 }
 
+/** Why a move does nothing at the ends of the queue; undefined when the task can move. */
+function atQueueEnd(move: QueueMove, input: { taskId: string; position: number; length: number }): string | undefined {
+  const towardTop = move.kind === 'up' || move.kind === 'top';
+  if (towardTop && input.position === 1) return `${input.taskId} is already first.`;
+  if (!towardTop && input.position === input.length) return `${input.taskId} is already last.`;
+  return undefined;
+}
+
+function queuePosition(app: FactoryAppApi, taskId: string): { position: number; length: number } {
+  const queue = app.queue();
+  const position = queue.find((entry) => entry.view.task.id === taskId)?.position ?? 0;
+  return { position, length: queue.length };
+}
+
+/** Moves the selected queued task; the selection follows it. */
+function moveSelectedQueued(deps: KeyActionDeps, move: QueueMove): void {
+  const { task } = requireSelected(deps);
+  if (!isQueued(task)) {
+    deps.controls.notify(`${task.id} has started; only queued tasks move.`);
+    return;
+  }
+  const end = atQueueEnd(move, { taskId: task.id, ...queuePosition(deps.app, task.id) });
+  if (end !== undefined) {
+    deps.controls.notify(end);
+    return;
+  }
+
+  deps.app.moveQueued(task.id, move);
+  deps.controls.select(task.id);
+  const after = queuePosition(deps.app, task.id);
+  deps.controls.notify(`Moved ${task.id} to ${after.position} of ${after.length}.`);
+}
+
 function requestApproval(deps: KeyActionDeps): void {
   const { task } = requireSelected(deps);
   if (task.status !== 'awaiting_gate') {
@@ -200,6 +236,10 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<KeyAction, KeyAct
       requireSelected(deps);
       controls.openView();
     },
+    'queue-up': () => moveSelectedQueued(deps, { kind: 'up' }),
+    'queue-down': () => moveSelectedQueued(deps, { kind: 'down' }),
+    'queue-top': () => moveSelectedQueued(deps, { kind: 'top' }),
+    'queue-bottom': () => moveSelectedQueued(deps, { kind: 'bottom' }),
     'scroll-up': () => controls.scroll(-1),
     'scroll-down': () => controls.scroll(1),
     'tab-prev': () => controls.stepTab(-1),

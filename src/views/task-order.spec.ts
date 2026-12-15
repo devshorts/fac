@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+
+import { EngineFixtures } from '../testing/engine-fixtures.js';
+import { taskView } from '../testing/fake-factory-app.js';
+import { dashboardRows, type DashboardRow } from './task-order.js';
+
+const RUN = EngineFixtures.run({ stage: 'plan', startedAt: '2026-01-01T00:00:00.000Z' });
+
+const VIEWS = [
+  taskView('T-001', { status: 'running', runs: [RUN] }),
+  taskView('T-002', { status: 'done', runs: [RUN] }),
+  taskView('T-003', { status: 'awaiting_gate', runs: [RUN] }),
+  taskView('T-004', { status: 'paused' }),
+  taskView('T-005', { status: 'ready', queueRank: 'a2' }),
+  taskView('T-006', { status: 'ready', queueRank: 'a0', dependsOn: ['T-003'] }),
+  taskView('T-007', { status: 'ready', queueRank: 'a1', hold: { source: 'skill', reason: 'waits for T-011' } }),
+  taskView('T-008', { status: 'ready', queueRank: 'a3', dependsOn: ['T-002', 'T-001'], hold: { source: 'cli' } }),
+  taskView('T-009', { status: 'blocked', runs: [RUN] }),
+];
+
+function summary(rows: readonly DashboardRow[]): string[] {
+  return rows.map((row) =>
+    [row.group, row.view.task.id, row.queuePosition, row.queueStatus, row.queueMarker].filter(Boolean).join(' '),
+  );
+}
+
+describe('dashboardRows', () => {
+  it('lists active tasks, then the queue numbered by rank, and hides done tasks', () => {
+    expect(summary(dashboardRows(VIEWS, false))).toEqual([
+      'active T-003',
+      'active T-009',
+      'active T-001',
+      'active T-004',
+      'queued T-006 1 waiting waits for T-003',
+      'queued T-007 2 held held by skill: waits for T-011',
+      'queued T-005 3 queued',
+      'queued T-008 4 held waits for T-001; held by cli',
+    ]);
+  });
+
+  it('shows done tasks last when asked', () => {
+    expect(summary(dashboardRows(VIEWS, true)).at(-1)).toBe('done T-002');
+  });
+
+  it('puts every view in exactly one group', () => {
+    const ids = dashboardRows(VIEWS, true).map((row) => row.view.task.id);
+
+    expect(ids.toSorted()).toEqual(VIEWS.map((view) => view.task.id));
+  });
+});

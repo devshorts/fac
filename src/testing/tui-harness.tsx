@@ -25,6 +25,11 @@ const WAIT_TIMEOUT_MS = 2000;
 const LINE_INPUT_HINT = '(enter to send, esc to cancel)';
 const TAB_LABEL = /^(Overview|Chat|Brief|Log|[\w.-]+\.md)$/;
 
+export interface TuiHarnessOptions {
+  /** Ids the queue started just before launch. */
+  readonly startedFromQueue?: readonly string[];
+}
+
 /** Renders <App> over a temp repo root with a FakeFactoryApp; owns the temp dir. */
 export class TuiHarness {
   readonly copied: string[] = [];
@@ -34,11 +39,12 @@ export class TuiHarness {
   private constructor(
     private readonly root: string,
     readonly app: FakeFactoryApp,
+    private readonly options: TuiHarnessOptions,
   ) {}
 
-  static create(views: TaskView[]): TuiHarness {
+  static create(views: TaskView[], options: TuiHarnessOptions = {}): TuiHarness {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-tui-'));
-    return new TuiHarness(root, new FakeFactoryApp(new FactoryPaths(root), views));
+    return new TuiHarness(root, new FakeFactoryApp(new FactoryPaths(root), views), options);
   }
 
   writeTaskFile(taskId: string, name: string, content: string): void {
@@ -64,6 +70,7 @@ export class TuiHarness {
         pollMs={60_000}
         clipboard={{ copy: (text) => void this.copied.push(text) }}
         linkOpener={{ open: (url) => void this.opened.push(url) }}
+        startedFromQueue={this.options.startedFromQueue}
       />,
     );
     await settle();

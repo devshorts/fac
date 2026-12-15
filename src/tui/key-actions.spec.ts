@@ -33,6 +33,7 @@ class RecordingControls implements TuiControls {
   }
   askLine(): void {}
   moveSelection(): void {}
+  select(): void {}
   openView(): void {}
   closeView(): void {}
   scroll(): void {}

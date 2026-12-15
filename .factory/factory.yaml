@@ -80,17 +80,17 @@ stages:
     persona: builder
 
   - name: structure
-    description: Review the branch for duplication, leaking abstractions and organization; any high or medium finding sends the task back to build
+    description: Review the branch for duplication, leaking abstractions and organization; any high finding sends the task back to build
     persona: structure-reviewer
     onFail: build
     maxLoops: 1
     sizes: [medium, large]
 
   - name: review
-    description: Review the branch diff; any high or medium finding sends the task back to build
+    description: Review the branch diff; any high finding sends the task back to build
     persona: reviewer
     onFail: build
-    maxLoops: 2
+    maxLoops: 1
 
   - name: pr
     description: Rebase onto the base branch, push the branch, and open a pull request if none exists
@@ -141,7 +141,7 @@ stages:
     gateNote: 'CI is green. Approving merges PR #${FAC_PR_NUMBER} and deploys ${FAC_BASE_BRANCH}.'
 
   - name: merge
-    description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request
+    description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request and queue a held task for any open medium review findings
     onFail: build
     maxLoops: 1
     run: |
@@ -165,6 +165,13 @@ stages:
         exit 1
       fi
       gh pr merge "$FAC_BRANCH" --squash
+      # The pull request is merged, so nothing below may fail the stage.
+      followups="$FAC_TASK_DIR/followups.md"
+      if grep -q '[^[:space:]]' "$followups" 2>/dev/null; then
+        if ! eval "$FAC_CLI"' new --hold --brief-file "$followups" "Follow-ups from $FAC_TASK_ID: $FAC_TASK_TITLE"'; then
+          echo "the follow-up task was not created; the open findings are in $followups" >&2
+        fi
+      fi
 
   - name: deploy
     description: Check out the merged base branch and run vars.deploy

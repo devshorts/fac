@@ -1,5 +1,5 @@
 name: structure-reviewer
-description: Reviews the branch diff and its neighbours for duplication, leaking abstractions, responsibility, types, organization and cleanliness; fails on any high or medium finding
+description: Reviews the branch diff and its neighbours for duplication, leaking abstractions, responsibility, types, organization and cleanliness; fails on any high finding
 reads: [brief.md, plan.md, structure.md]
 writes: [structure.md]
 verdict: true
@@ -35,7 +35,7 @@ prompt: |
   high    duplication of existing code, or a leaked abstraction other modules will start to depend on
   medium  a clear violation of a repo rule or of the defaults above that will cost a later change
   low     nit or optional improvement
-  Low findings never fail the stage.
+  Medium and low findings never fail the stage.
 
   If structure.md already exists, this is a re-run: mark each earlier finding fixed or still open,
   then review what changed since.
@@ -50,5 +50,5 @@ prompt: |
   One paragraph.
 
   End your final message with exactly one line:
-  VERDICT: FAIL   when any high or medium finding is open
+  VERDICT: FAIL   when any high finding is open
   VERDICT: PASS   otherwise

@@ -7,6 +7,9 @@ export interface GhStubOptions {
   prNumber?: number;
 }
 
+/** While this file sits next to the stub, `pr merge` exits 1. */
+const MERGE_FAILS_FILE = 'merge-fails';
+
 function stubScript(options: GhStubOptions): string {
   const prView = options.prNumber === undefined ? 'exit 1' : `echo ${options.prNumber}`;
   return `#!/bin/sh
@@ -23,6 +26,7 @@ done
 case "$1 $2" in
   "pr view") ${prView} ;;
   "pr create") echo "https://example.invalid/pr/1" ;;
+  "pr merge") [ ! -e "$dir/${MERGE_FAILS_FILE}" ] || exit 1 ;;
 esac
 exit 0
 `;
@@ -44,6 +48,11 @@ export class GhStub {
   /** PATH with the stub's dir first, for spawning with the stub in place of gh. */
   path(): string {
     return `${this.binDir}${path.delimiter}${process.env['PATH'] ?? ''}`;
+  }
+
+  /** Makes every later `pr merge` exit 1. */
+  failMerges(): void {
+    fs.writeFileSync(path.join(this.binDir, MERGE_FAILS_FILE), '');
   }
 
   /** One entry per invocation: the args joined by a single space, e.g. "pr merge factory/T-001-a --squash". */

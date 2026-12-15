@@ -110,7 +110,7 @@ describe('fac graph', () => {
   it('prints loop-backs', async () => {
     const { output } = await run(shipped(), []);
 
-    expect(output).toContain('review --FAIL--> build (max 2)');
+    expect(output).toContain('review --FAIL--> build (max 1)');
     expect(output).toContain('structure --FAIL--> build (max 1)');
     expect(output).toContain('pr --FAIL--> build (max 1)');
     expect(output).toContain('merge --FAIL--> build (max 1)');

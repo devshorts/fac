@@ -54,7 +54,7 @@ describe("this repo's workflow graph", () => {
     for (const branch of ['+-- small', '+-- medium', '`-- large']) {
       expect(text.split('\n')).toContain(branch);
     }
-    for (const loop of ['structure --FAIL--> build (max 1)', 'review --FAIL--> build (max 2)', 'pr --FAIL--> build (max 1)', 'merge --FAIL--> build (max 1)']) {
+    for (const loop of ['structure --FAIL--> build (max 1)', 'review --FAIL--> build (max 1)', 'pr --FAIL--> build (max 1)', 'merge --FAIL--> build (max 1)']) {
       expect(text).toContain(loop);
     }
   });

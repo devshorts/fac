@@ -41,8 +41,8 @@ const STRUCTURE_PROMPT_PHRASES = [
   'Duplication:', 'Leaking abstractions:', 'Single responsibility:', 'Generics and types:',
   'Organization:', 'Cleanliness:',
   'severity (high, medium or low), file:line, the problem, the concrete fix, and the existing code to reuse',
-  'Low findings never fail the stage',
-  'VERDICT: FAIL when any high or medium finding is open',
+  'Medium and low findings never fail the stage',
+  'VERDICT: FAIL when any high finding is open',
   'VERDICT: PASS otherwise',
   'If structure.md already exists, this is a re-run',
   'Do not edit code',
@@ -463,7 +463,7 @@ stages:
     }
   });
 
-  it('ships a reviewer prompt that runs vars.check and fails on a failing check', () => {
+  it('ships a reviewer prompt that runs vars.check and fails on a failing or refused check', () => {
     initFactory(fixture.paths, { force: false });
 
     const prompt = loadFactoryConfig(fixture.paths).personas.get('reviewer')?.prompt.replace(/\s+/g, ' ');
@@ -471,8 +471,53 @@ stages:
     expect(prompt).toContain('run the literal FAC_VAR_CHECK value in the worktree');
     expect(prompt).toContain('record a high finding that names the failing command and quotes the failing output');
     expect(prompt).toContain('end with `VERDICT: FAIL`');
-    expect(prompt).toContain('If the tool permissions refuse the command, record a medium finding');
+    expect(prompt).toContain('If the tool permissions refuse the command, record a high finding that says the check could not run');
     expect(prompt).toContain('When FAC_VAR_CHECK is empty or absent, judge the checks from the diff');
+  });
+
+  it('ships a reviewer prompt that fails only on high findings', () => {
+    const prompt = ShippedConfig.load().personas.get('reviewer')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain(
+      'high wrong behavior, data loss, a security hole, an unmet acceptance criterion, or checks that fail or could not run; ' +
+        'an acceptance criterion without a test is unmet',
+    );
+    expect(prompt).toContain('medium a real defect that will bite later, a missing test for behavior outside the acceptance criteria,');
+    expect(prompt).toContain('Medium and low findings never fail the stage');
+    expect(prompt).toContain('VERDICT: FAIL when any high finding is open');
+    expect(prompt).toContain('VERDICT: PASS otherwise');
+  });
+
+  it.each(['reviewer', 'structure-reviewer'])('ships no text that says a medium finding fails the %s stage', (name) => {
+    const { personas, workflow } = ShippedConfig.load();
+    const persona = personas.get(name);
+    const stage = workflow.stages.find((candidate) => 'persona' in candidate && candidate.persona === name);
+
+    for (const text of [persona?.prompt, persona?.description, stage?.description]) {
+      expect(text).toContain('high finding');
+      expect(text).not.toMatch(/high or medium/);
+    }
+  });
+
+  it('ships a reviewer that lists the open medium findings of both reviews in followups.md', () => {
+    const reviewer = ShippedConfig.load().personas.get('reviewer');
+    const prompt = reviewer?.prompt.replace(/\s+/g, ' ');
+
+    expect(reviewer?.reads).toContain('structure.md');
+    for (const phrase of [
+      'write followups.md in the task folder with every open medium finding from structure.md and review.md',
+      'file:line, the problem and the fix',
+      'When there are none, do not create the file',
+      'If followups.md exists from an earlier run, rewrite it to the findings open now, or to empty content when none remain',
+    ]) {
+      expect(prompt).toContain(phrase);
+    }
+  });
+
+  it('declares followups.md in no persona, so a review without medium findings passes', () => {
+    const writers = [...ShippedConfig.load().personas.values()].filter((persona) => persona.writes.includes('followups.md'));
+
+    expect(writers).toEqual([]);
   });
 
   it('declares stage sizes in the shipped workflow', () => {
@@ -503,7 +548,7 @@ stages:
     });
   });
 
-  it('ships a structure stage between build and review that fails back to build', () => {
+  it('ships structure and review stages after build that each fail back to build once', () => {
     initFactory(fixture.paths, { force: false });
 
     const { stages } = loadFactoryConfig(fixture.paths).workflow;
@@ -512,6 +557,7 @@ stages:
     expect(indexOf('structure')).toBe(indexOf('build') + 1);
     expect(indexOf('structure')).toBe(indexOf('review') - 1);
     expect(stages[indexOf('structure')]).toMatchObject({ persona: 'structure-reviewer', onFail: 'build', maxLoops: 1 });
+    expect(stages[indexOf('review')]).toMatchObject({ persona: 'reviewer', onFail: 'build', maxLoops: 1 });
   });
 
   it('ships a structure-reviewer prompt with the six checks, finding format and verdict rule', () => {

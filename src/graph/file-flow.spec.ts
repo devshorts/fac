@@ -48,6 +48,12 @@ describe('buildFileFlow on the shipped workflow', () => {
     { stage: 'plan-review', runner: 'persona', reads: ['brief.md', 'plan.md'], writes: ['plan-review.md'] },
     { stage: 'synthesize', runner: 'persona', reads: ['brief.md', 'plan.md', 'plan-review.md'], writes: ['plan.md', 'questions.md'] },
     { stage: 'build', runner: 'persona', reads: ['brief.md', 'plan.md', 'design.md', 'questions.md', 'review.md', 'structure.md'], writes: [] },
+    {
+      stage: 'review',
+      runner: 'persona',
+      reads: ['brief.md', 'plan.md', 'design.md', 'structure.md', 'review.md', 'pr-description.md'],
+      writes: ['review.md', 'pr-description.md'],
+    },
     { stage: 'ci', runner: 'persona', reads: ['plan.md', 'review.md'], writes: ['ci.md'] },
     { stage: 'pr', runner: 'command', reads: [], writes: [] },
     { stage: 'merge', runner: 'command', reads: [], writes: [] },

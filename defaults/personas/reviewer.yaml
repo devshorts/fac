@@ -1,6 +1,6 @@
 name: reviewer
-description: Reviews the branch diff against the plan; fails on any high or medium finding
-reads: [brief.md, plan.md, design.md, review.md, pr-description.md]
+description: Reviews the branch diff against the plan; fails on any high finding
+reads: [brief.md, plan.md, design.md, structure.md, review.md, pr-description.md]
 writes: [review.md, pr-description.md]
 verdict: true
 prompt: |
@@ -15,7 +15,7 @@ prompt: |
   no extra arguments, and not `$FAC_VAR_CHECK` (the variable is not set in your shell). Your tool
   permissions allow that command and nothing more. If it exits non-zero, record a high finding that
   names the failing command and quotes the failing output, and end with `VERDICT: FAIL`. If the tool
-  permissions refuse the command, record a medium finding that says the check could not run and quotes
+  permissions refuse the command, record a high finding that says the check could not run and quotes
   the refusal, and end with `VERDICT: FAIL`; an unverified branch does not pass. When FAC_VAR_CHECK is
   empty or absent, judge the checks from the diff and do not fail for that alone.
 
@@ -29,9 +29,12 @@ prompt: |
      the repo.
 
   Classify each finding:
-  high    wrong behavior, data loss, security hole, an unmet acceptance criterion, or broken checks
-  medium  a real defect or missing test that will bite later, or a clear violation of repo conventions
+  high    wrong behavior, data loss, a security hole, an unmet acceptance criterion, or checks that fail
+          or could not run; an acceptance criterion without a test is unmet
+  medium  a real defect that will bite later, a missing test for behavior outside the acceptance
+          criteria, or a clear violation of repo conventions
   low     nit or optional improvement
+  Medium and low findings never fail the stage.
 
   If review.md already exists, this is a re-review: check each earlier finding and mark it fixed or
   still open, then look for regressions the fixes introduced.
@@ -44,6 +47,12 @@ prompt: |
   ## Summary
   One paragraph.
 
+  Then write followups.md in the task folder with every open medium finding from structure.md and
+  review.md, whether this review passes or fails. Give each one its file:line, the problem and the fix;
+  after the merge they become the brief of a new task, so each must make sense on its own. When there
+  are none, do not create the file. If followups.md exists from an earlier run, rewrite it to the
+  findings open now, or to empty content when none remain.
+
   Write pr-description.md on every run, PASS or FAIL; the pr stage posts it as the pull request
   description. Describe the change on this branch to a reviewer in at most four short paragraphs of
   plain prose: what changed and why; how it behaves for the user; what a reviewer should look at; how
@@ -52,5 +61,5 @@ prompt: |
   already exists, rewrite it to match the branch as it stands now.
 
   End your final message with exactly one line:
-  VERDICT: FAIL   when any high or medium finding is open
+  VERDICT: FAIL   when any high finding is open
   VERDICT: PASS   otherwise

@@ -10,6 +10,7 @@ const BRANCH = 'factory/T-001-a';
 const CONFLICT_HEADER = `${REBASE_CONFLICT_PREFIX} ${BRANCH} does not rebase cleanly onto origin/main`;
 
 const CLOSING = 'Task T-001: the full plan lives in the task folder, .factory/tasks/T-001/.';
+const FOLLOWUPS = '1. src/login.ts:12: the "retry" loop never backs off. Fix: wait $DELAY between tries.\n';
 const ARTIFACT_URL = 'https://claude.ai/artifact/design-board';
 
 let cli: BuiltCli;
@@ -199,5 +200,71 @@ describe('shipped merge stage', () => {
     expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
     expect(stage.head()).toBe(before);
     expect(stage.repo.git('worktree', 'list', '--porcelain')).toBe(worktreesBefore);
+  });
+});
+
+describe('shipped merge stage follow-ups', () => {
+  beforeEach(() => {
+    commitCleanChanges();
+  });
+
+  it('creates one held task that carries followups.md after the merge', async () => {
+    stage.writeTaskFile('followups.md', FOLLOWUPS);
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+    const created = stage.createdTasks();
+    expect(created).toHaveLength(1);
+    expect(created[0]?.task).toMatchObject({ title: 'Follow-ups from T-001: Add login', hold: { source: 'cli' }, status: 'ready' });
+    expect(created[0]?.task.size).toBeUndefined();
+    expect(created[0]?.brief).toContain(FOLLOWUPS);
+  });
+
+  it.each([
+    { name: 'missing', content: undefined },
+    { name: 'empty', content: '' },
+    { name: 'only whitespace', content: ' \n\t\n' },
+  ])('creates no task when followups.md is $name', async ({ content }) => {
+    if (content !== undefined) stage.writeTaskFile('followups.md', content);
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.createdTasks()).toEqual([]);
+    expect(result.tail.join('\n')).not.toContain('follow-up task');
+  });
+
+  it('passes and says so when fac new fails after the merge', async () => {
+    stage.writeTaskFile('followups.md', FOLLOWUPS);
+    stage.breakFactoryConfig();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+    expect(stage.createdTasks()).toEqual([]);
+    expect(result.tail.join('\n')).toContain('follow-up task was not created');
+  });
+
+  it('fails without a follow-up task when gh pr merge fails', async () => {
+    stage.writeTaskFile('followups.md', FOLLOWUPS);
+    stage.gh.failMerges();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stage.createdTasks()).toEqual([]);
+  });
+
+  it('fails without a follow-up task when the rebase check fails', async () => {
+    stage.writeTaskFile('followups.md', FOLLOWUPS);
+    commitConflictingChanges();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stage.createdTasks()).toEqual([]);
   });
 });

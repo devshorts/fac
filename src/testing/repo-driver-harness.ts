@@ -4,6 +4,7 @@ import type { RunnerKind, TaskSize } from '../config/schema.js';
 import { type DriverDeps, TaskDriver } from '../engine/driver.js';
 import { FactoryApp } from '../engine/factory-app.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
+import { systemTimerScheduler } from '../env/timer-scheduler.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import { GhPullRequestService } from '../github/gh-pull-request-service.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
@@ -57,6 +58,7 @@ export class RepoDriverHarness {
       env: this.env,
       cliArgv: ['fac'],
       driverStarter: this.starter,
+      timers: systemTimerScheduler,
     });
   }
 

@@ -180,6 +180,38 @@ export interface ResumeOptions {
   from?: string;
 }
 
+export interface CancelInput {
+  source: HoldSource;
+  reason?: string;
+}
+
+/** The steps of a cancel, in the order it runs them. */
+export type CancelStep = 'driver' | 'status' | 'queue' | 'worktree' | 'branch' | 'pull-request' | 'remote-branch';
+
+export interface CancelStepResult {
+  step: CancelStep;
+  /** skipped: nothing to do, e.g. no driver was running or an earlier cancel already did it. */
+  outcome: 'done' | 'skipped' | 'failed';
+  /** One line, e.g. "closed PR #23". */
+  detail: string;
+}
+
+export interface CancelReport {
+  taskId: string;
+  steps: CancelStepResult[];
+  /** True when any step failed. */
+  failed: boolean;
+}
+
+/** What a cancel would remove right now. */
+export interface CancelPreview {
+  taskId: string;
+  worktree: boolean;
+  branch: boolean;
+  /** Number of the open PR; absent when gh finds none. */
+  pullRequest?: number;
+}
+
 /** factory-app.ts: the facade the CLI, TUI and skill use. Every mutating call appends to the inbox and then
  * ensures a driver is running. Throws FactoryError (engine/errors.ts) with a human-readable message. */
 export interface FactoryAppApi {
@@ -243,6 +275,17 @@ export interface FactoryAppApi {
   startQueued(): string[];
   /** Removes the worktree (branch kept). Refuses while a driver is alive. */
   clean(taskId: string, options: { force: boolean }): void;
+  /**
+   * Stops a live driver (through the inbox, like stop), marks the task cancelled, drops it from its dependents,
+   * force-removes the worktree and local branch, closes the open PR and deletes the remote branch. Steps after the
+   * status report failures instead of throwing; a rerun on a cancelled task repeats only unfinished steps.
+   * Throws FactoryError for done tasks, or when the driver does not exit within CANCEL_DRIVER_WAIT_MS.
+   */
+  cancel(taskId: string, input: CancelInput): Promise<CancelReport>;
+  /** What cancel would remove; throws the same FactoryError as cancel for done tasks. */
+  previewCancel(taskId: string): Promise<CancelPreview>;
+  /** Removes .factory/tasks/<id>/. Allowed when cancelled or done and no driver is alive; else FactoryError. */
+  deleteTask(taskId: string): void;
   /** Spawns `fac drive <id>` detached unless a live driver holds the lock. */
   ensureDriver(taskId: string): void;
   /**

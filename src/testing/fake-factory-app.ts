@@ -2,6 +2,9 @@ import { vi } from 'vitest';
 
 import { PersonaSchema, WorkflowSchema, type FactoryConfig } from '../config/schema.js';
 import type {
+  CancelInput,
+  CancelPreview,
+  CancelReport,
   FactoryAppApi,
   NewTaskInput,
   NewTaskResult,
@@ -161,6 +164,18 @@ export class FakeFactoryApp implements FactoryAppApi {
   readonly stop = vi.fn<(taskId: string) => void>();
   readonly resume = vi.fn<(taskId: string, options?: ResumeOptions) => void>();
   readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
+  readonly cancel = vi.fn<(taskId: string, input: CancelInput) => Promise<CancelReport>>(async (taskId) => ({
+    taskId,
+    steps: [],
+    failed: false,
+  }));
+  /** Defaults to a worktree and a branch and no PR. */
+  readonly previewCancel = vi.fn<(taskId: string) => Promise<CancelPreview>>(async (taskId) => ({
+    taskId,
+    worktree: true,
+    branch: true,
+  }));
+  readonly deleteTask = vi.fn<(taskId: string) => void>();
   readonly ensureDriver = vi.fn<(taskId: string) => void>();
   readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
   readonly addDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);

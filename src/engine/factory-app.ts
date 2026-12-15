@@ -4,6 +4,7 @@ import path from 'node:path';
 import { loadFactoryConfig } from '../config/loader.js';
 import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
+import { systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import { GhPullRequestService } from '../github/gh-pull-request-service.js';
@@ -51,6 +52,9 @@ import {
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
 import type {
+  CancelInput,
+  CancelPreview,
+  CancelReport,
   DriveOutcome,
   FactoryAppApi,
   NewTaskInput,
@@ -65,6 +69,7 @@ import { FactoryError } from './errors.js';
 import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
+import { TaskCanceller } from './task-canceller.js';
 import { TaskQueueService } from './task-queue-service.js';
 import { taskSlug } from './task-slug.js';
 import { configForTask } from './task-workflow.js';
@@ -72,6 +77,8 @@ import { configForTask } from './task-workflow.js';
 export interface FactoryAppDeps extends DriverDeps {
   driverStarter: DriverStarter;
   pullRequests: PullRequestService;
+  /** Paces cancel's wait for a driver to exit. */
+  timers: TimerScheduler;
 }
 
 export interface FactoryAppOpenDeps {
@@ -81,6 +88,7 @@ export interface FactoryAppOpenDeps {
 }
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
+const DELETABLE: readonly TaskStatus[] = ['cancelled', 'done'];
 const STEERABLE: readonly TaskStatus[] = ['ready', 'running'];
 /** An onboard task in one of these blocks a new one: it can still reach its gate or is waiting there. */
 const ACTIVE_ONBOARDING: ReadonlySet<TaskStatus> = new Set(['ready', 'running', 'awaiting_gate', 'paused']);
@@ -114,6 +122,7 @@ export class FactoryApp implements FactoryAppApi {
   readonly paths: FactoryAppDeps['paths'];
   readonly config: FactoryConfig;
   private readonly taskQueue: TaskQueueService;
+  private readonly canceller: TaskCanceller;
 
   constructor(private readonly deps: FactoryAppDeps) {
     this.paths = deps.paths;
@@ -124,6 +133,7 @@ export class FactoryApp implements FactoryAppApi {
       driverStarter: deps.driverStarter,
       viewOf: (task) => this.view(task),
     });
+    this.canceller = new TaskCanceller({ ...deps, queue: this.taskQueue });
   }
 
   static open(cwd: string, deps: FactoryAppOpenDeps): FactoryApp {
@@ -144,6 +154,7 @@ export class FactoryApp implements FactoryAppApi {
       pullRequests: new GhPullRequestService({ launcher }),
       cliArgv: deps.cliArgv,
       driverStarter: new DetachedDriverStarter(paths, deps.cliArgv),
+      timers: systemTimerScheduler,
     });
   }
 
@@ -322,6 +333,20 @@ export class FactoryApp implements FactoryAppApi {
       throw new FactoryError(`${task.worktree} has uncommitted changes; commit them or run \`fac clean ${taskId} --force\``);
     }
     this.deps.git.removeWorktree({ repoRoot: this.paths.repoRoot, worktreePath, force: options.force });
+  }
+
+  cancel(taskId: string, input: CancelInput): Promise<CancelReport> {
+    return this.canceller.cancel(taskId, input);
+  }
+
+  previewCancel(taskId: string): Promise<CancelPreview> {
+    return this.canceller.preview(taskId);
+  }
+
+  deleteTask(taskId: string): void {
+    this.requireStatus(taskId, DELETABLE, 'delete');
+    if (this.deps.store.isDriverAlive(taskId)) throw new FactoryError(`${taskId} has a running driver; wait for it to exit.`);
+    fs.rmSync(this.paths.taskDir(taskId), { recursive: true, force: true });
   }
 
   ensureDriver(taskId: string): void {

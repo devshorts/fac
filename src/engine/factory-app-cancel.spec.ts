@@ -1,0 +1,236 @@
+import fs from 'node:fs';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { GhPullRequestService } from '../github/gh-pull-request-service.js';
+import type { TaskState } from '../tasks/task-state.js';
+import { DriverHarness } from '../testing/driver-harness.js';
+import { GhStub, type GhStubOptions } from '../testing/gh-stub.js';
+import type { CancelReport, CancelStep } from './engine-contracts.js';
+import { FactoryError } from './errors.js';
+
+/** A DriverHarness whose gh is a GhStub, with readers for what cancel leaves behind. */
+class CancelFixture {
+  readonly gh: GhStub;
+  readonly h: DriverHarness;
+
+  constructor(options: GhStubOptions = {}) {
+    this.gh = GhStub.create(options);
+    this.h = DriverHarness.create({
+      workflow: { stages: [{ name: 'build', description: 'Build', persona: 'builder', gate: 'human' }] },
+      personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
+      pullRequests: (launcher) => new GhPullRequestService({ launcher, env: { PATH: this.gh.path() } }),
+    });
+  }
+
+  newTask(title = 'Add login', after: readonly string[] = []): TaskState {
+    return this.h.app.newTask({ title, brief: 'Let users log in.', hold: { source: 'cli' }, after }).task;
+  }
+
+  /** Adds a bare origin and pushes the task branch to it. */
+  pushBranch(task: TaskState): void {
+    this.h.repo.addBareOrigin();
+    this.h.repo.git('push', '-q', 'origin', task.branch);
+  }
+
+  localBranch(task: TaskState): string {
+    return this.h.repo.git('branch', '--list', task.branch);
+  }
+
+  remoteBranch(task: TaskState): string {
+    return this.h.repo.originGit('branch', '--list', task.branch);
+  }
+
+  prCloseCalls(): string[] {
+    return this.gh.calls().filter((call) => call.startsWith('pr close'));
+  }
+
+  setStatus(taskId: string, status: TaskState['status']): void {
+    this.h.store.save({ ...this.h.task(taskId), status });
+  }
+
+  dispose(): void {
+    this.h.dispose();
+    this.gh.remove();
+  }
+}
+
+const fixtures: CancelFixture[] = [];
+
+afterEach(() => {
+  fixtures.splice(0).forEach((fixture) => fixture.dispose());
+});
+
+function fixture(options: GhStubOptions = {}): CancelFixture {
+  const created = new CancelFixture(options);
+  fixtures.push(created);
+  return created;
+}
+
+function outcomes(report: CancelReport): Record<CancelStep, string> {
+  return Object.fromEntries(report.steps.map((step) => [step.step, step.outcome])) as Record<CancelStep, string>;
+}
+
+describe('FactoryApp.cancel', () => {
+  it('kills a running driver and removes the worktree and branch', async () => {
+    const f = fixture();
+    const task = f.newTask();
+    let cancelling: Promise<CancelReport> | undefined;
+    f.h.runner.enqueue({
+      turns: [
+        {
+          text: 'Working.',
+          during: () => {
+            cancelling = f.h.app.cancel(task.id, { source: 'cli' });
+          },
+        },
+      ],
+    });
+
+    await f.h.drive(task.id);
+    const report = await cancelling;
+
+    expect(f.h.task(task.id).status).toBe('cancelled');
+    expect(f.h.store.isDriverAlive(task.id)).toBe(false);
+    expect(f.h.worktreeExists(task)).toBe(false);
+    expect(f.localBranch(task)).toBe('');
+    expect(report?.failed).toBe(false);
+    expect(report?.steps.find((step) => step.step === 'driver')?.outcome).toBe('done');
+  });
+
+  it('records the source and reason in the inbox and the note', async () => {
+    const f = fixture();
+    const task = f.newTask();
+
+    await f.h.app.cancel(task.id, { source: 'cli', reason: 'dup of T-010' });
+
+    expect(f.h.app.inboxEvents(task.id).at(-1)).toMatchObject({ type: 'cancel', source: 'cli', reason: 'dup of T-010' });
+    expect(f.h.task(task.id)).toMatchObject({ status: 'cancelled', note: 'cancelled by cli: dup of T-010' });
+  });
+
+  it('reports each step in order for a task without a driver, PR or remote', async () => {
+    const f = fixture();
+    const task = f.newTask();
+
+    const report = await f.h.app.cancel(task.id, { source: 'tui' });
+
+    expect(report.steps.map((step) => `${step.step} ${step.outcome}`)).toEqual([
+      'driver skipped',
+      'status done',
+      'queue skipped',
+      'worktree done',
+      'branch done',
+      'pull-request skipped',
+      'remote-branch skipped',
+    ]);
+    expect(report.failed).toBe(false);
+    expect(f.prCloseCalls()).toEqual([]);
+  });
+
+  it('drops the task from the queue and from its dependents', async () => {
+    const f = fixture();
+    const first = f.newTask('First');
+    const second = f.newTask('Second', [first.id]);
+
+    await f.h.app.cancel(first.id, { source: 'cli' });
+
+    const queue = f.h.app.queue();
+    expect(queue.map((entry) => entry.view.task.id)).toEqual([second.id]);
+    expect(f.h.task(second.id).dependsOn).toEqual([]);
+    expect(queue[0]?.waitsFor).toEqual([]);
+  });
+
+  it('closes the open PR with a comment and deletes the remote branch', async () => {
+    const f = fixture({ prNumber: 23 });
+    const task = f.newTask();
+    f.pushBranch(task);
+
+    const report = await f.h.app.cancel(task.id, { source: 'cli', reason: 'dup of T-010' });
+
+    expect(f.prCloseCalls()).toEqual(['pr close 23 --comment Cancelled in fac: dup of T-010']);
+    expect(f.remoteBranch(task)).toBe('');
+    expect(outcomes(report)).toMatchObject({ 'pull-request': 'done', 'remote-branch': 'done' });
+  });
+
+  it('deletes the remote branch without a close call when there is no PR', async () => {
+    const f = fixture();
+    const task = f.newTask();
+    f.pushBranch(task);
+
+    await f.h.app.cancel(task.id, { source: 'cli' });
+
+    expect(f.prCloseCalls()).toEqual([]);
+    expect(f.remoteBranch(task)).toBe('');
+  });
+
+  it('refuses a done task and changes nothing', async () => {
+    const f = fixture();
+    const task = f.newTask();
+    f.setStatus(task.id, 'done');
+
+    const cancelling = f.h.app.cancel(task.id, { source: 'cli' });
+
+    await expect(cancelling).rejects.toThrow(FactoryError);
+    await expect(cancelling).rejects.toThrow(`Cannot cancel ${task.id}: it is done.`);
+    expect(f.h.task(task.id).status).toBe('done');
+    expect(f.h.worktreeExists(task)).toBe(true);
+    expect(f.localBranch(task)).not.toBe('');
+    expect(f.h.app.inboxEvents(task.id)).toEqual([]);
+  });
+
+  it('succeeds again on a cancelled task and retries the step that failed', async () => {
+    const f = fixture({ prNumber: 23, failPrClose: true });
+    const task = f.newTask();
+
+    const first = await f.h.app.cancel(task.id, { source: 'cli' });
+    f.gh.update({ prNumber: 23 });
+    const second = await f.h.app.cancel(task.id, { source: 'cli' });
+
+    expect(first.failed).toBe(true);
+    expect(outcomes(first)['pull-request']).toBe('failed');
+    expect(f.h.task(task.id).status).toBe('cancelled');
+    expect(second.failed).toBe(false);
+    expect(outcomes(second)).toMatchObject({ status: 'skipped', worktree: 'skipped', branch: 'skipped', 'pull-request': 'done' });
+    expect(f.prCloseCalls()).toHaveLength(2);
+    expect(f.h.app.inboxEvents(task.id)).toHaveLength(1);
+  });
+});
+
+describe('FactoryApp.previewCancel', () => {
+  it('names the worktree, the branch and the open PR', async () => {
+    const f = fixture({ prNumber: 23 });
+    const task = f.newTask();
+
+    expect(await f.h.app.previewCancel(task.id)).toEqual({ taskId: task.id, worktree: true, branch: true, pullRequest: 23 });
+  });
+
+  it('refuses a done task', async () => {
+    const f = fixture();
+    const task = f.newTask();
+    f.setStatus(task.id, 'done');
+
+    await expect(f.h.app.previewCancel(task.id)).rejects.toThrow(`Cannot cancel ${task.id}: it is done.`);
+  });
+});
+
+describe('FactoryApp.deleteTask', () => {
+  it.each(['cancelled', 'done'] as const)('removes the folder of a %s task', (status) => {
+    const f = fixture();
+    const task = f.newTask();
+    f.setStatus(task.id, status);
+
+    f.h.app.deleteTask(task.id);
+
+    expect(fs.existsSync(f.h.repo.paths.taskDir(task.id))).toBe(false);
+  });
+
+  it('refuses a paused task and keeps its folder', () => {
+    const f = fixture();
+    const task = f.newTask();
+    f.setStatus(task.id, 'paused');
+
+    expect(() => f.h.app.deleteTask(task.id)).toThrow(FactoryError);
+    expect(() => f.h.app.deleteTask(task.id)).toThrow(`Cannot delete ${task.id}: it is paused`);
+    expect(fs.existsSync(f.h.repo.paths.taskDir(task.id))).toBe(true);
+  });
+});

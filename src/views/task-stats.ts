@@ -39,6 +39,10 @@ export interface StageShare {
 
 export interface FactorySummary {
   taskCount: number;
+  /** Tasks with status done. */
+  doneTaskCount: number;
+  /** Tasks with status cancelled; never counted as done. */
+  cancelledTaskCount: number;
   /** Tasks with timeToMergeMs. */
   mergedTaskCount: number;
   /** Median of timeToMergeMs over merged tasks; absent when none. */
@@ -99,12 +103,18 @@ export function factoryStats(tasks: readonly TaskState[], stageOrder: readonly s
     tasks: stats,
     summary: {
       taskCount: stats.length,
+      doneTaskCount: countStatus(stats, 'done'),
+      cancelledTaskCount: countStatus(stats, 'cancelled'),
       mergedTaskCount: mergeTimes.length,
       ...(medianTimeToMergeMs === undefined ? {} : { medianTimeToMergeMs }),
       totalWallMs: stats.reduce((sum, task) => sum + task.total.wallMs, 0),
       stageShares: stageShares(stats, stageOrder),
     },
   };
+}
+
+function countStatus(tasks: readonly TaskStats[], status: TaskStatus): number {
+  return tasks.filter((task) => task.status === status).length;
 }
 
 /** Mean of the two middle values for an even count; undefined when empty. */

@@ -176,6 +176,11 @@ export function requireKnownTask(byId: ReadonlyMap<string, TaskState>, taskId: s
   if (!byId.has(taskId)) throw new FactoryError(`${taskId} does not exist.`);
 }
 
+/** Throws a one-line FactoryError when the id names a cancelled task, which can never satisfy a dependency. */
+export function requireNotCancelled(byId: ReadonlyMap<string, TaskState>, taskId: string): void {
+  if (byId.get(taskId)?.status === 'cancelled') throw new FactoryError(`${taskId} is cancelled; nothing can wait for it.`);
+}
+
 /** The dependency path from `from` to `to`, both included; undefined when `to` is unreachable. */
 function dependencyPath(byId: ReadonlyMap<string, TaskState>, from: string, to: string): string[] | undefined {
   const seen = new Set<string>();
@@ -192,9 +197,10 @@ function dependencyPath(byId: ReadonlyMap<string, TaskState>, from: string, to: 
   return walk(from);
 }
 
-/** Throws a one-line FactoryError: unknown id, self-dependency, or a cycle ("T-001 -> T-002 -> T-001"). */
+/** Throws a one-line FactoryError: unknown or cancelled id, self-dependency, or a cycle ("T-001 -> T-002 -> T-001"). */
 export function checkDependency(byId: ReadonlyMap<string, TaskState>, taskId: string, dependencyId: string): void {
   requireKnownTask(byId, dependencyId);
+  requireNotCancelled(byId, dependencyId);
   if (dependencyId === taskId) throw new FactoryError(`${taskId} cannot wait for itself.`);
 
   const cycle = dependencyPath(byId, dependencyId, taskId);

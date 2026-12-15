@@ -32,6 +32,7 @@ export type KeyAction =
   | 'pause'
   | 'resume-from'
   | 'stop'
+  | 'cancel-task'
   | 'clean'
   | 'all'
   | 'graph'
@@ -587,14 +588,29 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     matches: char('s'),
   },
   {
-    action: 'clean',
+    action: 'cancel-task',
     scopes: TASK_KEY_SCOPES,
     key: 'x',
-    description: 'Remove the task worktree (the branch is kept)',
+    description: 'Cancel the task; press twice. Removes worktree, branch and PR',
     helpSection: 'everywhere',
     matches: char('x'),
   },
-  { action: 'all', scopes: LIST, key: 'A', description: 'Show or hide done tasks', helpSection: 'list', matches: char('A') },
+  {
+    action: 'clean',
+    scopes: TASK_KEY_SCOPES,
+    key: 'W',
+    description: 'Remove the task worktree (the branch is kept)',
+    helpSection: 'everywhere',
+    matches: char('W'),
+  },
+  {
+    action: 'all',
+    scopes: LIST,
+    key: 'A',
+    description: 'Show or hide done and cancelled tasks',
+    helpSection: 'list',
+    matches: char('A'),
+  },
   {
     action: 'toggle-mouse',
     scopes: TASK_KEY_SCOPES,

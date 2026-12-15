@@ -9,3 +9,19 @@ import type { TaskState } from '../tasks/task-state.js';
 export function taskStageStrip(workflow: Workflow, task: Pick<TaskState, 'size'>): string[] {
   return workflow.stages.filter((stage) => stageFitsSize(stage, task)).map((stage) => stage.name);
 }
+
+export type StageState = 'done' | 'current' | 'future';
+
+export interface StageProgress {
+  readonly name: string;
+  readonly state: StageState;
+}
+
+/** Where each stage stands relative to the task's stage: all 'done' when the task is done, none 'current' when cancelled. */
+export function stageStates(names: readonly string[], task: Pick<TaskState, 'stage' | 'status'>): StageProgress[] {
+  const current = names.indexOf(task.stage);
+  return names.map((name, index) => {
+    if (task.status === 'done' || index < current) return { name, state: 'done' };
+    return { name, state: index === current && task.status !== 'cancelled' ? 'current' : 'future' };
+  });
+}

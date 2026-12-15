@@ -151,11 +151,15 @@ Every command and option has a description and an example in its help.
 `fac questions <id> [--json]` (the gate.json questions of the gate the task waits on; gate.json may carry
 `artifact: { boards, published? }`, and the text output says when boards are not published yet; an option may carry
 `preview`, an https URL or a text block, which prints under it),
-`fac decisions [id] [--json]` (answers, replies, approvals, pauses, stops and resumes with who sent each, read from
+`fac decisions [id] [--json]` (answers, replies, approvals, pauses, stops, cancels and resumes with who sent each, read from
 the inbox; one task oldest first, or every task newest first),
 `fac artifact <id> --url <url>` (records the published design canvas in the task's artifact.json and marks the
 current gate's boards published), `fac say <id> <text...>`,
-`fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id> [--from <stage>]`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,
+`fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id> [--from <stage>]`, `fac clean <id> [--force]`,
+`fac cancel <id> [--reason <text>] [--source cli|skill]` (stops the driver, marks the task cancelled, drops it from
+its dependents, removes the worktree and branch, closes the open PR and deletes the remote branch; rerun to retry a
+failed step), `fac delete <id>` (removes the folder of a cancelled or done task and names the local
+branch it leaves; refused while its worktree exists), `fac logs <id> [-f] [--raw]`,
 `fac open <id>` (interactive resume in the worktree), `fac workflow` (stages with gate + description),
 `fac graph [--size <size>] [--svg [file]] [--task <id>] [--json] [--files [--check]]` (the workflow as a text tree
 with one branch per size, an SVG, or JSON; `--task` overlays one task's runs; `--files` shows which stages read and

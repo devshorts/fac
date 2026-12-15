@@ -2,16 +2,26 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import type { PullRequestState } from '../github/pull-request-service.js';
+
 export interface GhStubOptions {
-  /** When set, `pr view` prints this number and exits 0; otherwise it exits 1 ("no PR"). */
+  /** When set, `pr view` prints "<prNumber> <prState>" and exits 0; otherwise it exits 1 ("no PR"). */
   prNumber?: number;
+  /** State `pr view` reports for the PR; defaults to OPEN. */
+  prState?: PullRequestState;
+  /** When true, `pr close` prints an error and exits 1. */
+  failPrClose?: boolean;
 }
 
 /** While this file sits next to the stub, `pr merge` exits 1. */
 const MERGE_FAILS_FILE = 'merge-fails';
 
 function stubScript(options: GhStubOptions): string {
-  const prView = options.prNumber === undefined ? 'exit 1' : `echo ${options.prNumber}`;
+  const prView =
+    options.prNumber === undefined
+      ? 'exit 1'
+      : `echo "${options.prNumber} ${options.prState ?? 'OPEN'}"`;
+  const prClose = options.failPrClose === true ? 'echo "could not close" >&2; exit 1' : 'exit 0';
   return `#!/bin/sh
 dir="$(dirname "$0")"
 printf '%s\\n' "$*" >> "$dir/calls.log"
@@ -27,6 +37,7 @@ case "$1 $2" in
   "pr view") ${prView} ;;
   "pr create") echo "https://example.invalid/pr/1" ;;
   "pr merge") [ ! -e "$dir/${MERGE_FAILS_FILE}" ] || exit 1 ;;
+  "pr close") ${prClose} ;;
 esac
 exit 0
 `;
@@ -34,15 +45,21 @@ exit 0
 
 /**
  * An executable `gh` on a temp PATH dir that records each call's argv, keeps a copy of each --body-file, and
- * answers `pr view` per GhStubOptions.
+ * answers `pr view`/`pr close` per GhStubOptions.
  */
 export class GhStub {
   private constructor(readonly binDir: string) {}
 
   static create(options: GhStubOptions = {}): GhStub {
     const binDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-gh-')));
-    fs.writeFileSync(path.join(binDir, 'gh'), stubScript(options), { mode: 0o755 });
-    return new GhStub(binDir);
+    const stub = new GhStub(binDir);
+    stub.update(options);
+    return stub;
+  }
+
+  /** Rewrites the script so later calls answer per `options`; the call log is kept. */
+  update(options: GhStubOptions): void {
+    fs.writeFileSync(path.join(this.binDir, 'gh'), stubScript(options), { mode: 0o755 });
   }
 
   /** PATH with the stub's dir first, for spawning with the stub in place of gh. */

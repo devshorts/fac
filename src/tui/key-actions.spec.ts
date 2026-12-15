@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
@@ -58,8 +59,13 @@ class RecordingControls implements TuiControls {
   formsOpened = 0;
   formsClosed = 0;
 
+  readonly errors: string[] = [];
+
   notify(text: string): void {
     this.notices.push(text);
+  }
+  notifyError(text: string): void {
+    this.errors.push(text);
   }
   askLine(): void {}
   moveSelection(): void {}
@@ -134,6 +140,14 @@ class RecordingControls implements TuiControls {
   closeNewTask(): void {
     this.formsClosed += 1;
   }
+  readonly armed: { taskId: string; notice: string }[] = [];
+  disarms = 0;
+  async armCancel(armed: { taskId: string }, readNotice: () => Promise<string>): Promise<void> {
+    this.armed.push({ taskId: armed.taskId, notice: await readNotice() });
+  }
+  disarmCancel(): void {
+    this.disarms += 1;
+  }
 }
 
 interface Pressed {
@@ -154,6 +168,7 @@ async function press(
     pendingApproval: undefined,
     pickedStage: undefined,
     newTaskStep: undefined,
+    armedCancel: undefined,
     selectedLink: undefined,
     launcher: { editor: 'true', handoff: { run: () => Promise.resolve(0) } },
     clipboard: { copy: (text) => void pressed.copied.push(text) },
@@ -266,6 +281,64 @@ describe('a key', () => {
 
     expect(controls.approvals).toEqual([]);
     expect(controls.notices).toEqual([`${taskId} has no gate to approve (paused).`]);
+  });
+});
+
+describe('x key', () => {
+  it('arms the cancel with what it would remove and changes nothing', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+
+    const { controls } = await press(h, { taskId, action: 'cancel-task' });
+
+    expect(controls.armed).toEqual([{ taskId, notice: expect.stringMatching(new RegExp(`^Press x again to cancel ${taskId} \\(removes worktree, branch`)) }]);
+    expect(h.task(taskId).status).toBe('paused');
+    expect(inboxTypes(h, taskId)).toEqual([]);
+  });
+
+  it('says it is checking the task while the preview runs', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+
+    const { controls } = await press(h, { taskId, action: 'cancel-task' });
+
+    expect(controls.notices).toEqual([`Checking ${taskId}...`]);
+  });
+
+  it('cancels the armed task and disarms', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+
+    const { controls } = await press(h, { taskId, action: 'cancel-task', deps: { armedCancel: { taskId } } });
+
+    expect(controls.disarms).toBe(1);
+    expect(h.task(taskId).status).toBe('cancelled');
+    expect(controls.notices).toEqual([`Cancelled ${taskId}.`]);
+  });
+
+  it('reports a step that failed as an error with the retry key', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+    const report: CancelReport = {
+      taskId,
+      steps: [{ step: 'pull-request', outcome: 'failed', detail: 'gh pr close 7 failed: offline' }],
+      failed: true,
+    };
+    const app: FactoryAppApi = Object.assign(Object.create(h.app) as FactoryAppApi, { cancel: () => Promise.resolve(report) });
+
+    const { controls } = await press(h, { taskId, action: 'cancel-task', deps: { app, armedCancel: { taskId } } });
+
+    expect(controls.notices).toEqual([]);
+    expect(controls.errors).toEqual([
+      `Cancelled ${taskId}, but pull-request: gh pr close 7 failed: offline. Press x twice to retry.`,
+    ]);
+  });
+
+  it('reports a done task instead of arming', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'done');
+
+    await expect(press(h, { taskId, action: 'cancel-task' })).rejects.toThrow(`Cannot cancel ${taskId}: it is done.`);
   });
 });
 

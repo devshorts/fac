@@ -1,4 +1,5 @@
 import type { TaskView } from '../../engine/engine-contracts.js';
+import { TERMINAL_STATUSES } from '../../tasks/task-state.js';
 import { sizeLabel, statusLabel } from '../../views/task-labels.js';
 import type { DashboardRow } from '../../views/task-order.js';
 import { span, spansWidth, type Span, type StyledLine } from '../text/styled-text.js';
@@ -77,7 +78,7 @@ function cell(text: string, width: number): string {
 function statusTone(view: TaskView): Tone {
   if (view.needsYou) return 'yellow';
   if (view.task.status === 'running') return 'green';
-  return view.task.status === 'done' ? 'dim' : 'text';
+  return TERMINAL_STATUSES.has(view.task.status) ? 'dim' : 'text';
 }
 
 /** Three columns: the queue place right-aligned in two, or the needs-you marker. */

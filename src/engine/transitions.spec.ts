@@ -492,6 +492,32 @@ describe('applyInboxEvent resume --from', () => {
   });
 });
 
+function cancelCases(): InboxCase[] {
+  const applied = (['ready', 'running', 'awaiting_gate', 'paused', 'blocked', 'failed'] as const).map((status) => ({
+    name: `cancel while ${status} cancels and drops pending feedback`,
+    task: { stage: 'build', status, note: 'why', pendingFeedback: 'fix it' },
+    event: { type: 'cancel' as const, at: AT, source: 'cli' as const },
+    expected: { stage: 'build', status: 'cancelled' as const, note: 'cancelled by cli', updatedAt: FIXTURE_NOW },
+    effect: NONE,
+    absent: ['pendingFeedback' as const],
+  }));
+  const ignoredCases = (['done', 'cancelled'] as const).map((status) => ({
+    name: `cancel while ${status} is ignored`,
+    task: { stage: 'build', status },
+    event: { type: 'cancel' as const, at: AT, source: 'tui' as const },
+    expected: { status, updatedAt: FIXTURE_CREATED_AT },
+    effect: NONE,
+  }));
+  const recorded: InboxCase = {
+    name: 'cancel records its source and reason',
+    task: { stage: 'build', status: 'ready' },
+    event: { type: 'cancel', at: AT, source: 'skill', reason: 'dup of T-010' },
+    expected: { status: 'cancelled', note: 'cancelled by skill: dup of T-010', updatedAt: FIXTURE_NOW },
+    effect: NONE,
+  };
+  return [...applied, ...ignoredCases, recorded];
+}
+
 describe('applyInboxEvent', () => {
   const cases: InboxCase[] = [
     {
@@ -561,6 +587,7 @@ describe('applyInboxEvent', () => {
     ...haltCases(),
     ...resumeCases(),
     ...resumeFromCases(),
+    ...cancelCases(),
   ];
 
   it.each(cases)('$name', ({ task, event, expected, effect, absent = [] }) => {

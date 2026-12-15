@@ -96,6 +96,7 @@ describe('taskRowLine', () => {
     { status: 'awaiting_gate', tone: 'yellow', marker: '!' },
     { status: 'running', tone: 'green', marker: ' ' },
     { status: 'done', tone: 'dim', marker: ' ' },
+    { status: 'cancelled', tone: 'dim', marker: ' ' },
   ] as const)('colours the $status status $tone', ({ status, tone, marker }) => {
     const row = activeRow(taskView('T-001', { status }));
     const line = taskRowLine({ row, waiting: undefined, selected: false, width: 100, columns: taskRowColumns([{ row, waiting: undefined }], 100) });

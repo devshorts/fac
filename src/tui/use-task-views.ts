@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
-import { errorMessage } from './key-actions.js';
+import { errorMessage } from '../engine/errors.js';
 
 export interface TaskViewsPoll {
   readonly views: readonly TaskView[];

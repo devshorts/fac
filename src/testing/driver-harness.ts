@@ -1,5 +1,5 @@
 import type { RuntimeEnv } from '../env/runtime-env.js';
-import type { PullRequestLookup } from '../github/pull-request-lookup.js';
+import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import type { ProcessLauncher } from '../process/process-launcher.js';
@@ -11,7 +11,7 @@ import { TempRepo, type TempRepoInput } from './temp-repo.js';
 
 export interface DriverHarnessInput extends TempRepoInput {
   store?: (paths: FactoryPaths, env: RuntimeEnv) => TaskStore;
-  pullRequests?: (launcher: ProcessLauncher) => PullRequestLookup;
+  pullRequests?: (launcher: ProcessLauncher) => PullRequestService;
 }
 
 /** RepoDriverHarness with FakeRunner standing in for both agent CLIs. */

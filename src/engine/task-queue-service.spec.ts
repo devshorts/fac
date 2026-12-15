@@ -115,6 +115,43 @@ describe('TaskQueueService', () => {
     expect(() => q.service.requireDependencies([first.id, 'T-009'])).toThrow('T-009 does not exist.');
   });
 
+  it('requireDependencies rejects a cancelled task', () => {
+    const q = new QueueFixture();
+    const first = q.h.newTask('First');
+    q.h.store.save({ ...q.h.task(first.id), status: 'cancelled' });
+
+    expect(() => q.service.requireDependencies([first.id])).toThrow(`${first.id} is cancelled; nothing can wait for it.`);
+  });
+
+  it('dropDependency removes the id from every queued dependent and returns the ids it patched', () => {
+    const q = new QueueFixture();
+    const first = q.h.newTask('First');
+    const second = q.h.newTask('Second');
+    const third = q.h.newTask('Third');
+    q.service.addDependency(second.id, first.id);
+    q.service.addDependency(third.id, second.id);
+
+    const patched = q.service.dropDependency(first.id);
+
+    expect(patched).toEqual([second.id]);
+    expect(q.h.task(second.id).dependsOn).toEqual([]);
+    expect(q.h.task(third.id).dependsOn).toEqual([second.id]);
+  });
+
+  it('dropDependency skips a dependent whose lock is taken', () => {
+    const q = new QueueFixture();
+    const first = q.h.newTask('First');
+    const second = q.h.newTask('Second');
+    q.service.addDependency(second.id, first.id);
+    const lock = q.lock(second.id);
+
+    const patched = q.service.dropDependency(first.id);
+    lock.release();
+
+    expect(patched).toEqual([]);
+    expect(q.h.task(second.id).dependsOn).toEqual([first.id]);
+  });
+
   it('adds a dependency once and reports what the task waits for', () => {
     const q = new QueueFixture();
     const first = q.h.newTask('First');

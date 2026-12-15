@@ -5,8 +5,9 @@ import type { TaskRecord } from './driver-task-record.js';
 
 /**
  * Feeds inbox events that arrive during a live run to the runner. Messages are handed over through takeMessages;
- * pause and stop become the control value. Everything else, plus messages the run never took, is left for the
- * driver to apply after the run.
+ * pause and stop become the control value. A cancel stops the run like stop and also stays in the leftovers, so the
+ * driver applies it after the run. Everything else, plus messages the run never took, is left for the driver to apply
+ * after the run.
  */
 export class InboxRunChannel implements RunChannel {
   private pending: InboxEvent[] = [];
@@ -86,6 +87,9 @@ export class InboxRunChannel implements RunChannel {
   private accept(event: InboxEvent): void {
     if (event.type === 'stop') {
       this.requested = 'stop';
+    } else if (event.type === 'cancel') {
+      this.requested = 'stop';
+      this.pending.push(event);
     } else if (event.type === 'pause') {
       this.requested = this.requested === 'stop' ? 'stop' : 'pause';
     } else {

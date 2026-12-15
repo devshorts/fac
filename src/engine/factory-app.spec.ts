@@ -174,6 +174,16 @@ describe('FactoryApp steering', () => {
     expect(inboxTypes(h, task.id)).toEqual([]);
   });
 
+  it('refuses say on a cancelled task even when its stage has a session', () => {
+    const h = harness();
+    const task = h.newTask();
+    setState(h, task.id, { status: 'cancelled', runs: [builderRun('build')] });
+
+    expect(() => h.app.say(task.id, 'hello')).toThrow('Nothing would hear this: T-001 is cancelled.');
+    expect(inboxTypes(h, task.id)).toEqual([]);
+    expect(h.starter.started).toEqual([]);
+  });
+
   it('accepts say at a gate, with a stage session, or with a live driver', () => {
     const h = harness();
     const atGate = h.newTask('At gate');

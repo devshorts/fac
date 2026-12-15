@@ -1,6 +1,7 @@
 import path from 'node:path';
 
-import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+import type { CancelReport, FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+import { errorMessage } from '../engine/errors.js';
 import { RESUMABLE_STATUSES, resumableStages } from '../engine/resume-stage.js';
 import { missingStageMessage } from '../engine/stage-lookup.js';
 import { configForTask } from '../engine/task-workflow.js';
@@ -9,11 +10,12 @@ import { startedError, type QueueMove } from '../queue/task-queue.js';
 import { isQueued, type TaskStatus } from '../tasks/task-state.js';
 import { sessionResumeCommandLine } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
+import { cancelNotice, type ArmedCancel } from './cancel-confirm.js';
 import type { Clipboard } from './clipboard.js';
 import { promptRoute } from './dashboard/prompt-route.js';
 import { draftTemplate, parseDraft } from './editor-draft.js';
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
-import type { InputOnlyAction, KeyAction } from './key-bindings.js';
+import { keyText, type InputOnlyAction, type KeyAction } from './key-bindings.js';
 import {
   briefChoiceError,
   isTextStep,
@@ -43,6 +45,7 @@ export interface PickedStage {
 /** What the key handlers may do to the screen. */
 export interface TuiControls {
   notify(text: string): void;
+  notifyError(text: string): void;
   askLine(purpose: LinePurpose, taskId: string): void;
   /** Moves the task list selection. */
   moveSelection(delta: -1 | 1): void;
@@ -93,6 +96,9 @@ export interface TuiControls {
   openNewTask(): void;
   setNewTaskStep(step: NewTaskStep): void;
   closeNewTask(): void;
+  /** Arms the cancel of a task once its notice is read and shown; another key or CANCEL_ARM_MS disarms it. */
+  armCancel(armed: ArmedCancel, readNotice: () => Promise<string>): Promise<void>;
+  disarmCancel(): void;
 }
 
 export interface KeyActionDeps {
@@ -106,6 +112,8 @@ export interface KeyActionDeps {
   readonly pickedStage: PickedStage | undefined;
   /** Set while the new-task form is open. */
   readonly newTaskStep: NewTaskStep | undefined;
+  /** Set between the first and second cancel press. */
+  readonly armedCancel: ArmedCancel | undefined;
   /** The Overview's selected artifact link; set only while Overview shows one. c and o act on it. */
   readonly selectedLink: string | undefined;
   readonly launcher: EditorLauncher;
@@ -342,6 +350,29 @@ function focusPrompt(deps: KeyActionDeps): void {
   deps.controls.focusPrompt();
 }
 
+function reportCancel(report: CancelReport, controls: TuiControls): void {
+  const failed = report.steps.filter((step) => step.outcome === 'failed');
+  if (failed.length === 0) {
+    controls.notify(`Cancelled ${report.taskId}.`);
+    return;
+  }
+  const reasons = failed.map((step) => `${step.step}: ${step.detail}`).join('; ');
+  controls.notifyError(`Cancelled ${report.taskId}, but ${reasons}. Press ${keyText('cancel-task')} twice to retry.`);
+}
+
+/** The first press arms the cancel of the selected task; the second press, with the arm still set, cancels it. */
+async function cancelTask(deps: KeyActionDeps): Promise<void> {
+  const armed = deps.armedCancel;
+  if (armed !== undefined) {
+    deps.controls.disarmCancel();
+    reportCancel(await deps.app.cancel(armed.taskId, { source: 'tui' }), deps.controls);
+    return;
+  }
+  const { task } = requireSelected(deps);
+  deps.controls.notify(`Checking ${task.id}...`);
+  await deps.controls.armCancel({ taskId: task.id }, async () => cancelNotice(await deps.app.previewCancel(task.id)));
+}
+
 function onSelected(deps: KeyActionDeps, apply: (taskId: string) => string): KeyActionHandler {
   return () => {
     deps.controls.notify(apply(requireSelected(deps).task.id));
@@ -397,6 +428,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
       app.stop(id);
       return `Stopping ${id}.`;
     }),
+    'cancel-task': () => cancelTask(deps),
     clean: onSelected(deps, (id) => {
       app.clean(id, { force: false });
       return `Removed the worktree of ${id}.`;
@@ -434,10 +466,6 @@ export function submitLine(app: FactoryAppApi, request: { purpose: LinePurpose; 
   }
   app.say(request.taskId, request.text);
   return `Sent to ${request.taskId}.`;
-}
-
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 export interface StatusReporter {

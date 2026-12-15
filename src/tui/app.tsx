@@ -2,6 +2,8 @@ import { Box, useApp, useWindowSize, type Key } from 'ink';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
+import { errorMessage } from '../engine/errors.js';
+import { systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
 import { configForTask } from '../engine/task-workflow.js';
 import { systemEnv, type RuntimeEnv } from '../env/runtime-env.js';
 import { buildFileFlow } from '../graph/file-flow.js';
@@ -26,7 +28,6 @@ import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { GraphOverlay, graphViewportLines, nextGraphTab, type GraphTab } from './graph-overlay.js';
 import { HelpOverlay, helpLines, KeyFooter } from './help-overlay.js';
 import {
-  errorMessage,
   isDispatchedAction,
   keyActionHandlers,
   sendLine,
@@ -56,6 +57,7 @@ import { span, type StyledLine } from './text/styled-text.js';
 import { clipSpans } from './text/word-wrap.js';
 import { dashboardSplitStore, UNSAVED_UI_PREFERENCES, type UiPreferencesStore } from './ui-preferences.js';
 import { useSplitRatio } from './use-split-ratio.js';
+import { useArmedCancel } from './use-armed-cancel.js';
 import { useTaskViews } from './use-task-views.js';
 import { buildDashboardFrame, buildViewFrame, selectedArtifactRow, selectedLinkOf, type ViewFrame } from './view-frame.js';
 
@@ -80,6 +82,8 @@ export interface TuiAppProps {
   readonly preferences?: UiPreferencesStore;
   /** The clock behind time in stage; defaults to the system clock. */
   readonly env?: RuntimeEnv;
+  /** Disarms a cancel that got no second press; defaults to real timers. */
+  readonly timers?: TimerScheduler;
 }
 
 interface StatusLine {
@@ -147,6 +151,7 @@ export function App({
   dashboardUrl,
   preferences = UNSAVED_UI_PREFERENCES,
   env = systemEnv,
+  timers = systemTimerScheduler,
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
   const size = useWindowSize();
@@ -168,6 +173,7 @@ export function App({
   const [promptDrafts, setPromptDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
   const [showInternals, setShowInternals] = useState(false);
   const [changesRefresh, setChangesRefresh] = useState(0);
+  const cancel = useArmedCancel({ timers, notify });
   const chats = useMemo(() => new RunChatCache(app), [app]);
   const links = useMemo(() => new RunLogLinkScanner(app), [app]);
   const changeSizes = useMemo(() => new ChangeSizeMemo(), []);
@@ -249,6 +255,7 @@ export function App({
 
   const controls: TuiControls = {
     notify,
+    notifyError,
     askLine: (purpose, taskId) => {
       if (purpose === 'talk' && frame !== undefined) {
         setViewState({ ...frame.shown, tab: 'chat', focus: 'input', scroll: FOLLOW });
@@ -323,6 +330,8 @@ export function App({
     },
     setNewTaskStep: (step) => setMode({ kind: 'new-task', step }),
     closeNewTask: () => setMode({ kind: 'browse' }),
+    armCancel: cancel.arm,
+    disarmCancel: cancel.disarm,
   };
 
   const runAction = (action: DispatchedAction) => {
@@ -333,6 +342,7 @@ export function App({
       pendingApproval: mode.kind === 'confirm' ? mode.pending : undefined,
       pickedStage: pickedStage(mode),
       newTaskStep: mode.kind === 'new-task' ? mode.step : undefined,
+      armedCancel: cancel.armed,
       selectedLink: selectedLinkOf(frame),
       launcher,
       clipboard,
@@ -392,8 +402,10 @@ export function App({
     }
   };
 
+  /** While a cancel is armed or being checked, any key but the cancel key aborts it and does nothing else. */
   const onKey = (input: string, key: Key) => {
     const action = resolveKeyAction(input, key, scope);
+    if (action !== 'cancel-task' && cancel.abort()) return;
     if (action !== undefined && isDispatchedAction(action)) runAction(action);
   };
 

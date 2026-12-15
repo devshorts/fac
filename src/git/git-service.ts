@@ -29,6 +29,14 @@ export interface DiffNoIndexRequest {
   color: boolean;
 }
 
+export interface RemoteBranchRequest {
+  repoRoot: string;
+  /** Remote name, e.g. origin. */
+  remote: string;
+  /** Short branch name, e.g. fac/T-001-add-login. */
+  branch: string;
+}
+
 /** Thin wrapper over the git CLI. Implemented by CliGitService. Throws GitError on non-zero exit. */
 export interface GitService {
   /** Root of the MAIN checkout even when cwd is inside a linked worktree (uses --git-common-dir). */
@@ -46,6 +54,14 @@ export interface GitService {
   diffNoIndex(request: DiffNoIndexRequest): string;
   /** Committed and uncommitted changes of the checkout at cwd against `base` (a ref). Leaves the real index alone. */
   worktreeChanges(cwd: string, base: string): WorktreeChanges;
+  /** Whether refs/heads/<branch> exists locally. */
+  branchExists(repoRoot: string, branch: string): boolean;
+  /** Drops worktree records whose directory no longer exists (`git worktree prune`). */
+  pruneWorktrees(repoRoot: string): void;
+  /** False when the remote is not configured or has no such branch; throws GitError when the remote cannot be read. */
+  remoteBranchExists(request: RemoteBranchRequest): boolean;
+  /** `git push <remote> --delete <branch>`. */
+  deleteRemoteBranch(request: RemoteBranchRequest): void;
 }
 
 /** One file of a numstat diff. Binary files count 0 insertions and 0 deletions. */

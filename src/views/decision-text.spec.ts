@@ -48,6 +48,16 @@ describe('decisionCells', () => {
       cells: ['-', 'pause', 'unknown', '-'],
     },
     { name: 'a stop', entry: { ...TASK_AT, kind: 'stop' }, cells: ['-', 'stop', '-', '-'] },
+    {
+      name: 'a cancel reason of several lines on one line',
+      entry: { ...TASK_AT, kind: 'cancel', source: 'skill', reason: 'dup of T-010\n  and T-011\n' },
+      cells: ['-', 'cancel', 'Claude session', 'dup of T-010 and T-011'],
+    },
+    {
+      name: 'a cancel without a reason',
+      entry: { ...TASK_AT, kind: 'cancel', source: 'tui', reason: undefined },
+      cells: ['-', 'cancel', 'TUI', '-'],
+    },
     { name: 'a resume', entry: { ...TASK_AT, kind: 'resume', from: undefined }, cells: ['-', 'resume', '-', '-'] },
     {
       name: 'a resume from an earlier stage',

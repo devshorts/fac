@@ -6,6 +6,7 @@ import {
   planMove,
   queueEntries,
   requireKnownTask,
+  requireNotCancelled,
   startedError,
   tasksById,
   type QueueMove,
@@ -41,10 +42,13 @@ export class TaskQueueService {
     return queueEntries(this.deps.store.list()).map(({ task, ...entry }) => ({ ...entry, view: this.deps.viewOf(task) }));
   }
 
-  /** Throws a one-line FactoryError for the first id that names no task. */
+  /** Throws a one-line FactoryError for the first id that names no task or a cancelled one. */
   requireDependencies(ids: readonly string[]): void {
     const byId = tasksById(this.deps.store.list());
-    ids.forEach((id) => requireKnownTask(byId, id));
+    ids.forEach((id) => {
+      requireKnownTask(byId, id);
+      requireNotCancelled(byId, id);
+    });
   }
 
   move(taskId: string, move: QueueMove): void {
@@ -57,6 +61,16 @@ export class TaskQueueService {
     this.lockedPatch(taskId, (task) =>
       task.dependsOn.includes(dependencyId) ? task : { ...task, dependsOn: [...task.dependsOn, dependencyId] },
     );
+  }
+
+  /** Removes taskId from dependsOn of every queued task; returns the ids it patched. Skips locked or started tasks. */
+  dropDependency(taskId: string): string[] {
+    const dependents = this.deps.store.list().filter((task) => isQueued(task) && task.dependsOn.includes(taskId));
+    return dependents
+      .filter((dependent) =>
+        this.patchIfQueued(dependent.id, (task) => ({ ...task, dependsOn: task.dependsOn.filter((id) => id !== taskId) })),
+      )
+      .map((dependent) => dependent.id);
   }
 
   setHold(taskId: string, hold: Hold | undefined): void {

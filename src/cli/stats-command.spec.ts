@@ -135,7 +135,7 @@ describe('fac stats', () => {
     expect(tableRows[0]).toEqual(['ID', 'STATUS', 'WALL', 'INPUT', 'OUTPUT', 'CACHE READ', 'CACHE WRITE', 'COST', 'RUNS', 'LOOPS', 'TO MERGE', 'TITLE']);
     expect(rowFor(tableRows, merged.id)).toEqual([merged.id, 'done', '14m00s', '1,222', '41,602', '1,218,556', '69,363', '$1.54', '4', '1', '16m00s', 'Add login']);
     expect(rowFor(tableRows, open.id)).toEqual([open.id, 'running', '2m00s', '-', '-', '-', '-', '-', '1', '0', '-', 'Add logout']);
-    expect(output).toContain('\n\nTasks: 2 (1 merged)\nMedian time to merge: 16m00s\n\n');
+    expect(output).toContain('\n\nTasks: 2 (1 done, 0 cancelled, 1 merged)\nMedian time to merge: 16m00s\n\n');
     expect(rowFor(tableRows, 'STAGE')).toEqual(['STAGE', 'WALL', 'SHARE']);
     expect(rowFor(tableRows, 'plan')).toEqual(['plan', '6m00s', '37.5%']);
     expect(rowFor(tableRows, 'build')).toEqual(['build', '9m00s', '56.3%']);
@@ -170,8 +170,18 @@ describe('fac stats', () => {
     expect(text.output).toBe('No tasks yet. Create one with `fac new <title>`.');
     expect(JSON.parse(json.output)).toEqual({
       tasks: [],
-      summary: { taskCount: 0, mergedTaskCount: 0, totalWallMs: 0, stageShares: [] },
+      summary: { taskCount: 0, doneTaskCount: 0, cancelledTaskCount: 0, mergedTaskCount: 0, totalWallMs: 0, stageShares: [] },
     });
+  });
+
+  it('counts cancelled tasks apart from done ones', async () => {
+    const h = harness();
+    seedMergedTask(h);
+    seed(h, { title: 'Add logout', status: 'cancelled' });
+
+    const { output } = await run(h, ['stats']);
+
+    expect(output).toContain('Tasks: 2 (1 done, 1 cancelled, 1 merged)');
   });
 
   it('prints - for the median when no task merged', async () => {
@@ -180,6 +190,6 @@ describe('fac stats', () => {
 
     const { output } = await run(h, ['stats']);
 
-    expect(output).toContain('Tasks: 1 (0 merged)\nMedian time to merge: -');
+    expect(output).toContain('Tasks: 1 (0 done, 0 cancelled, 0 merged)\nMedian time to merge: -');
   });
 });

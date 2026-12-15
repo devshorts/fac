@@ -263,6 +263,16 @@ describe('TUI App task list', () => {
     expect(h.frame()).toContain('T-002');
   });
 
+  it('A shows cancelled tasks with the done ones', async () => {
+    const h = await started([taskView('T-001', { status: 'running' }), taskView('T-002', { status: 'cancelled' })]);
+
+    expect(h.frame()).not.toContain('T-002');
+
+    await h.press('A');
+    expect(h.frame()).toContain('Done');
+    expect(h.frame()).toContain('T-002');
+  });
+
   it('shows the short list footer', async () => {
     const h = await started([taskView('T-001', { status: 'running' })]);
 

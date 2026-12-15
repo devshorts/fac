@@ -1,4 +1,8 @@
+import fs from 'node:fs';
+
 import { afterEach, describe, expect, it } from 'vitest';
+
+import { FactoryError } from '../engine/errors.js';
 
 import { DriverHarness } from '../testing/driver-harness.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
@@ -140,5 +144,100 @@ describe.each([
 
     await expect(run('--source', 'tui')).rejects.toThrow('--source must be cli or skill, not "tui".');
     expect(newEvents()).toEqual([]);
+  });
+});
+
+describe('fac cancel', () => {
+  it('cancels the task, prints one line per step and exits 0', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+    const context = new RecordingCliContext(h.app);
+
+    await buildProgram(context).parseAsync(['cancel', task.id, '--reason', 'dup of T-010'], { from: 'user' });
+
+    expect(h.task(task.id)).toMatchObject({ status: 'cancelled', note: 'cancelled by cli: dup of T-010' });
+    expect(context.out).toEqual([
+      'driver: no driver running',
+      'status: cancelled by cli: dup of T-010',
+      'queue: no queued task waits for it',
+      `worktree: removed ${task.worktree}`,
+      `branch: deleted ${task.branch}`,
+      expect.stringMatching(/^pull-request: /),
+      'remote-branch: no branch on origin',
+      `Cancelled ${task.id}.`,
+    ]);
+    expect(context.exitCodes).toEqual([]);
+  });
+
+  it('records skill as the source when asked', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+
+    await buildProgram(new RecordingCliContext(h.app)).parseAsync(['cancel', task.id, '--source', 'skill'], { from: 'user' });
+
+    expect(h.task(task.id).note).toBe('cancelled by skill');
+  });
+
+  it('succeeds again on a task it already cancelled', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+    const context = new RecordingCliContext(h.app);
+
+    await buildProgram(context).parseAsync(['cancel', task.id], { from: 'user' });
+    await buildProgram(context).parseAsync(['cancel', task.id], { from: 'user' });
+
+    expect(context.out).toContain('status: already cancelled');
+    expect(context.exitCodes).toEqual([]);
+  });
+
+  it('refuses a done task with a one-line error', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+    h.store.save({ ...h.task(task.id), status: 'done' });
+
+    const running = buildProgram(new RecordingCliContext(h.app)).parseAsync(['cancel', task.id], { from: 'user' });
+
+    await expect(running).rejects.toThrow(FactoryError);
+    await expect(running).rejects.toThrow(/^Cannot cancel T-001: it is done\.$/);
+    expect(h.task(task.id).status).toBe('done');
+  });
+});
+
+describe('fac delete', () => {
+  it('removes the folder of a cancelled task', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+    const context = new RecordingCliContext(h.app);
+    await buildProgram(context).parseAsync(['cancel', task.id], { from: 'user' });
+
+    await buildProgram(context).parseAsync(['delete', task.id], { from: 'user' });
+
+    expect(fs.existsSync(h.repo.paths.taskDir(task.id))).toBe(false);
+    expect(context.out.at(-1)).toBe(`Deleted .factory/tasks/${task.id}/.`);
+  });
+
+  it('names the local branch a done task leaves behind and the command that removes it', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+    h.store.save({ ...h.task(task.id), status: 'done' });
+    h.app.clean(task.id, { force: false });
+    const context = new RecordingCliContext(h.app);
+
+    await buildProgram(context).parseAsync(['delete', task.id], { from: 'user' });
+
+    expect(context.out).toEqual([
+      `Deleted .factory/tasks/${task.id}/.`,
+      `Kept branch ${task.branch}; remove it with \`git branch -D ${task.branch}\`.`,
+    ]);
+  });
+
+  it('refuses a task that is not cancelled or done', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+
+    const running = buildProgram(new RecordingCliContext(h.app)).parseAsync(['delete', task.id], { from: 'user' });
+
+    await expect(running).rejects.toThrow(FactoryError);
+    expect(fs.existsSync(h.repo.paths.taskDir(task.id))).toBe(true);
   });
 });

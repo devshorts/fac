@@ -4,10 +4,12 @@ import path from 'node:path';
 import { loadFactoryConfig } from '../config/loader.js';
 import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
+import { systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import type { WorktreeChanges } from '../git/git-service.js';
-import { GhPullRequestLookup } from '../github/gh-pull-request-lookup.js';
+import { GhPullRequestService } from '../github/gh-pull-request-service.js';
 import { buildPrBody } from '../github/pr-body.js';
+import type { PullRequestService } from '../github/pull-request-service.js';
 import { snapshotFactoryDir } from '../onboard/factory-snapshot.js';
 import { ONBOARDER_PERSONA, ONBOARDING_FILES } from '../onboard/onboarding-files.js';
 import { type OnboardingReview, OnboardingReviewReader } from '../onboard/onboarding-review.js';
@@ -38,6 +40,7 @@ import { TASK_ARTIFACT_FILE, type TaskArtifact, parseArtifactUrl, readTaskArtifa
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import {
   holdOf,
+  TERMINAL_STATUSES,
   type AnsweredQuestion,
   type GateSource,
   type Hold,
@@ -50,6 +53,10 @@ import {
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
 import type {
+  CancelInput,
+  CancelPreview,
+  CancelReport,
+  DeleteReport,
   DriveOutcome,
   FactoryAppApi,
   NewTaskInput,
@@ -64,12 +71,16 @@ import { FactoryError } from './errors.js';
 import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
+import { TaskCanceller } from './task-canceller.js';
 import { TaskQueueService } from './task-queue-service.js';
 import { taskSlug } from './task-slug.js';
 import { configForTask } from './task-workflow.js';
 
 export interface FactoryAppDeps extends DriverDeps {
   driverStarter: DriverStarter;
+  pullRequests: PullRequestService;
+  /** Paces cancel's wait for a driver to exit. */
+  timers: TimerScheduler;
 }
 
 export interface FactoryAppOpenDeps {
@@ -79,6 +90,7 @@ export interface FactoryAppOpenDeps {
 }
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
+const DELETABLE: readonly TaskStatus[] = [...TERMINAL_STATUSES];
 const STEERABLE: readonly TaskStatus[] = ['ready', 'running'];
 /** An onboard task in one of these blocks a new one: it can still reach its gate or is waiting there. */
 const ACTIVE_ONBOARDING: ReadonlySet<TaskStatus> = new Set(['ready', 'running', 'awaiting_gate', 'paused']);
@@ -112,6 +124,7 @@ export class FactoryApp implements FactoryAppApi {
   readonly paths: FactoryAppDeps['paths'];
   readonly config: FactoryConfig;
   private readonly taskQueue: TaskQueueService;
+  private readonly canceller: TaskCanceller;
 
   constructor(private readonly deps: FactoryAppDeps) {
     this.paths = deps.paths;
@@ -122,6 +135,7 @@ export class FactoryApp implements FactoryAppApi {
       driverStarter: deps.driverStarter,
       viewOf: (task) => this.view(task),
     });
+    this.canceller = new TaskCanceller({ ...deps, queue: this.taskQueue });
   }
 
   static open(cwd: string, deps: FactoryAppOpenDeps): FactoryApp {
@@ -139,9 +153,10 @@ export class FactoryApp implements FactoryAppApi {
       store: new FileTaskStore(paths, env),
       shell: new LoggedShellRunner(launcher),
       runners: createRunners({ launcher, env }),
-      pullRequests: new GhPullRequestLookup({ launcher }),
+      pullRequests: new GhPullRequestService({ launcher }),
       cliArgv: deps.cliArgv,
       driverStarter: new DetachedDriverStarter(paths, deps.cliArgv),
+      timers: systemTimerScheduler,
     });
   }
 
@@ -235,6 +250,7 @@ export class FactoryApp implements FactoryAppApi {
   say(taskId: string, text: string): void {
     const body = this.requireText(text, 'say');
     const task = this.load(taskId);
+    if (task.status === 'cancelled') throw new FactoryError(`Nothing would hear this: ${taskId} is cancelled.`);
     if (!this.hasListener(task)) {
       throw new FactoryError(
         `Nothing would hear this: ${taskId} is ${task.status} with no running driver and no agent session at stage ` +
@@ -322,6 +338,26 @@ export class FactoryApp implements FactoryAppApi {
     this.deps.git.removeWorktree({ repoRoot: this.paths.repoRoot, worktreePath, force: options.force });
   }
 
+  cancel(taskId: string, input: CancelInput): Promise<CancelReport> {
+    return this.canceller.cancel(taskId, input);
+  }
+
+  previewCancel(taskId: string): Promise<CancelPreview> {
+    return this.canceller.preview(taskId);
+  }
+
+  deleteTask(taskId: string): DeleteReport {
+    const task = this.requireStatus(taskId, DELETABLE, 'delete');
+    if (this.deps.store.isDriverAlive(taskId)) throw new FactoryError(`${taskId} has a running driver; wait for it to exit.`);
+    this.requireWorktreeGone(task);
+    const keptBranch = this.deps.git.branchExists(this.paths.repoRoot, task.branch) ? task.branch : undefined;
+
+    this.taskQueue.dropDependency(taskId);
+    this.startQueued();
+    fs.rmSync(this.paths.taskDir(taskId), { recursive: true, force: true });
+    return { keptBranch };
+  }
+
   ensureDriver(taskId: string): void {
     if (!this.deps.store.isDriverAlive(taskId)) {
       this.deps.driverStarter.start(taskId);
@@ -405,6 +441,15 @@ export class FactoryApp implements FactoryAppApi {
 
   private decisionsOf(task: TaskState): DecisionEntry[] {
     return buildDecisionLog(task.id, this.inboxEvents(task.id));
+  }
+
+  /** Deleting the folder frees the id, and the next task to take it could not add its worktree over this one. */
+  private requireWorktreeGone(task: TaskState): void {
+    if (!fs.existsSync(this.paths.absolute(task.worktree))) return;
+    const command = task.status === 'cancelled' ? 'cancel' : 'clean';
+    throw new FactoryError(
+      `Cannot delete ${task.id}: its worktree ${task.worktree} still exists; run \`fac ${command} ${task.id}\` first.`,
+    );
   }
 
   private view(task: TaskState): TaskView {

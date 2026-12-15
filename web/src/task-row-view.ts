@@ -1,5 +1,5 @@
 import type { TaskView } from '../../src/engine/task-view.js';
-import type { TaskStatus } from '../../src/tasks/task-state.js';
+import { TERMINAL_STATUSES, type TaskStatus } from '../../src/tasks/task-state.js';
 import { taskStats } from '../../src/views/task-stats.js';
 import { shortDuration } from './durations.js';
 
@@ -13,6 +13,7 @@ const STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
   done: 'done',
   paused: 'paused',
   ready: 'ready',
+  cancelled: 'cancelled',
 };
 
 const STATUS_TONES: Readonly<Record<TaskStatus, Tone>> = {
@@ -23,6 +24,7 @@ const STATUS_TONES: Readonly<Record<TaskStatus, Tone>> = {
   done: 'green',
   paused: 'muted',
   ready: 'muted',
+  cancelled: 'muted',
 };
 
 /** The pill word, e.g. "waiting on you"; a stale driver appends " (stale)". */
@@ -46,9 +48,9 @@ function stageStartedAt(view: TaskView): string | undefined {
   return startedAt;
 }
 
-/** "In stage": time in the current stage, or a done task's total wall time; "-" when unknown. */
+/** "In stage": time in the current stage, or a done or cancelled task's total wall time; "-" when unknown. */
 export function inStageText(view: TaskView, stages: readonly string[], now: Date): string {
-  if (view.task.status === 'done') return shortDuration(taskStats(view.task, stages).total.wallMs);
+  if (TERMINAL_STATUSES.has(view.task.status)) return shortDuration(taskStats(view.task, stages).total.wallMs);
   const startedAt = stageStartedAt(view);
   return startedAt === undefined ? '-' : shortDuration(now.getTime() - Date.parse(startedAt));
 }
@@ -57,15 +59,4 @@ export function inStageText(view: TaskView, stages: readonly string[], now: Date
 export function loopsText(view: TaskView): string {
   const loops = Object.entries(view.task.loops).filter(([, count]) => count > 0);
   return loops.length === 0 ? '-' : loops.map(([stage, count]) => `${stage} ${count}`).join(', ');
-}
-
-export type StageState = 'done' | 'current' | 'future';
-
-/** Where each stage of the strip stands relative to the task's current stage. */
-export function stageStates(stages: readonly string[], view: TaskView): { stage: string; state: StageState }[] {
-  const current = view.task.status === 'done' ? stages.length : stages.indexOf(view.task.stage);
-  return stages.map((stage, index) => ({
-    stage,
-    state: index < current ? 'done' : index === current ? 'current' : 'future',
-  }));
 }

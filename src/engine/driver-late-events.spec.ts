@@ -72,6 +72,33 @@ describe('TaskDriver control events after the last poll', () => {
   });
 });
 
+describe('TaskDriver cancel events', () => {
+  it('cancels, not pauses, when a cancel arrives mid-run', async () => {
+    const h = harness({ stages: [buildStage, polishStage] });
+    const task = h.newTask();
+    h.runner.enqueue({
+      turns: [{ text: 'Working.', during: () => h.append(task.id, { type: 'cancel', source: 'cli', at: h.at() }) }],
+    });
+
+    const rested = await h.drive(task.id);
+
+    expect(rested).toMatchObject({ status: 'cancelled', stage: 'build', note: 'cancelled by cli' });
+    expect(rested.inboxCursor).toBe(1);
+  });
+
+  it('cancels at the unadvanced stage when a cancel arrives after the last poll', async () => {
+    const h = harness({ stages: [buildStage, polishStage] });
+    const task = h.newTask();
+    h.runner.enqueue(doneRun, doneRun);
+    appendAfterFirstRun(h, task.id, { type: 'cancel', source: 'tui', reason: 'dup' });
+
+    const rested = await h.drive(task.id);
+
+    expect(rested).toMatchObject({ status: 'cancelled', stage: 'build', note: 'cancelled by tui: dup' });
+    expect(rested.runs.map((run) => run.stage)).toEqual(['build']);
+  });
+});
+
 describe('TaskDriver messages after the last poll', () => {
   it('resumes the session that just ran with a late message before advancing', async () => {
     const h = harness({ stages: [buildStage, polishStage] });

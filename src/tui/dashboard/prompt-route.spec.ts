@@ -18,6 +18,7 @@ describe('promptRoute', () => {
     ['ready', undefined],
     ['paused', undefined],
     ['done', undefined],
+    ['cancelled', undefined],
   ] as const)('routes a %s task to %s', (status: TaskStatus, route) => {
     expect(promptRoute(status)).toBe(route);
   });

@@ -94,7 +94,15 @@ export function steeringCommands(context: CliContext): CommandSpec[] {
     const command = simpleCommand(context, steer);
     return steer.name === 'reply' ? [command, answerCommand(context)] : [command];
   });
-  return [...steers, resumeCommand(context), artifactCommand(context), cleanCommand(context), openCommand(context)];
+  return [
+    ...steers,
+    resumeCommand(context),
+    artifactCommand(context),
+    cleanCommand(context),
+    cancelCommand(context),
+    deleteCommand(context),
+    openCommand(context),
+  ];
 }
 
 function simpleCommand(context: CliContext, steer: SimpleSteer): CommandSpec {
@@ -164,6 +172,53 @@ function cleanCommand(context: CliContext): CommandSpec {
       const app = await context.openApp();
       app.clean(invocation.text(0), { force: invocation.flag('force') });
       context.io.out(`Removed the worktree of ${invocation.text(0)}.`);
+    },
+  };
+}
+
+function cancelCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'cancel',
+    description:
+      'End a task you no longer want: stop its driver, mark it cancelled, drop it from the queue and its dependents, remove the worktree and branch, close its PR and delete the remote branch',
+    group: 'Steering',
+    arguments: [ID_ARGUMENT],
+    options: [{ flags: '--reason <text>', description: 'Why the task is cancelled, recorded in its note and the PR comment' }, SOURCE_OPTION],
+    examples: [
+      { run: 'fac cancel T-001', explain: 'Cancel a task; uncommitted and unmerged work in it is discarded' },
+      { run: 'fac cancel T-001 --reason "dup of T-010" --source skill', explain: 'Cancel from a Claude session and say why' },
+      { run: 'fac cancel T-001', explain: 'Run again to retry a step that failed, e.g. closing the PR while offline' },
+    ],
+    action: async (invocation) => {
+      const app = await context.openApp();
+      const id = invocation.text(0);
+      const reason = invocation.optionText('reason');
+      const report = await app.cancel(id, { source: requestSource(invocation), ...(reason === undefined ? {} : { reason }) });
+      report.steps.forEach((step) => context.io.out(`${step.step}: ${step.detail}`));
+      context.io.out(`Cancelled ${id}.`);
+      if (report.failed) context.exit(1);
+    },
+  };
+}
+
+function deleteCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'delete',
+    description: 'Remove the folder of a cancelled or done task (.factory/tasks/<id>/); its history goes with it',
+    group: 'Steering',
+    arguments: [ID_ARGUMENT],
+    examples: [
+      { run: 'fac delete T-001', explain: 'Forget a cancelled task entirely' },
+      { run: 'fac cancel T-001 && fac delete T-001', explain: 'Cancel a task, then remove its folder' },
+    ],
+    action: async (invocation) => {
+      const app = await context.openApp();
+      const id = invocation.text(0);
+      const { keptBranch } = app.deleteTask(id);
+      context.io.out(`Deleted ${app.paths.relativeTaskDir(id)}/.`);
+      if (keptBranch !== undefined) {
+        context.io.out(`Kept branch ${keptBranch}; remove it with \`git branch -D ${keptBranch}\`.`);
+      }
     },
   };
 }

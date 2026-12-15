@@ -119,10 +119,21 @@ describe('factoryStats', () => {
     }
   });
 
+  it('counts done and cancelled tasks separately', () => {
+    const tasks = [
+      task([], { id: 'T-001', status: 'done' }),
+      task([], { id: 'T-002', status: 'cancelled' }),
+      task([], { id: 'T-003', status: 'cancelled' }),
+      task([], { id: 'T-004', status: 'running' }),
+    ];
+
+    expect(factoryStats(tasks, ['plan']).summary).toMatchObject({ taskCount: 4, doneTaskCount: 1, cancelledTaskCount: 2 });
+  });
+
   it('summarises no tasks without a median and with no shares', () => {
     expect(factoryStats([], ['plan'])).toEqual({
       tasks: [],
-      summary: { taskCount: 0, mergedTaskCount: 0, totalWallMs: 0, stageShares: [] },
+      summary: { taskCount: 0, doneTaskCount: 0, cancelledTaskCount: 0, mergedTaskCount: 0, totalWallMs: 0, stageShares: [] },
     });
   });
 

@@ -132,5 +132,6 @@ describe('buildAttention', () => {
     expect(buildAttention(sources({ view: taskView('T-001', { status: 'running', stale: true }) }))).toEqual({ kind: 'stale' });
     expect(buildAttention(sources({ view: taskView('T-001', { status: 'running' }) }))).toEqual({ kind: 'none' });
     expect(buildAttention(sources({ view: taskView('T-001', { status: 'done' }) }))).toEqual({ kind: 'none' });
+    expect(buildAttention(sources({ view: taskView('T-001', { status: 'cancelled' }) }))).toEqual({ kind: 'none' });
   });
 });

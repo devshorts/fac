@@ -52,6 +52,18 @@ describe('buildDecisionLog', () => {
     expect(entry).toEqual({ taskId: 'T-020', at: AT, kind: 'stop' });
   });
 
+  it('reads a cancel with its reason', () => {
+    const entry = only({ type: 'cancel', at: AT, source: 'cli', reason: 'dup of T-010' });
+
+    expect(entry).toEqual({ taskId: 'T-020', at: AT, kind: 'cancel', source: 'cli', reason: 'dup of T-010' });
+  });
+
+  it('reads a cancel without a reason', () => {
+    const entry = only({ type: 'cancel', at: AT, source: 'tui' });
+
+    expect(entry).toEqual({ taskId: 'T-020', at: AT, kind: 'cancel', source: 'tui', reason: undefined });
+  });
+
   it('reads a resume', () => {
     const entry = only({ type: 'resume', at: AT });
 

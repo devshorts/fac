@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { CliContext, CliIo } from './cli/cli-context.js';
@@ -39,6 +40,17 @@ function readFile(file: string): string {
   }
 }
 
+function writeFileUnder(cwd: string, file: string, content: string): string {
+  const absolute = path.resolve(cwd, file);
+  try {
+    fs.mkdirSync(path.dirname(absolute), { recursive: true });
+    fs.writeFileSync(absolute, content, 'utf8');
+  } catch (error) {
+    throw new FactoryError(`Could not write ${file}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return absolute;
+}
+
 function createContext(cwd: string): CliContext {
   let app: Promise<FactoryAppApi> | undefined;
   const driverArgv = [process.execPath, fileURLToPath(import.meta.url)];
@@ -56,6 +68,7 @@ function createContext(cwd: string): CliContext {
     launchTui: (opened) => launchTui(opened, { editor: process.env.VISUAL ?? process.env.EDITOR ?? 'vi' }),
     runInteractive,
     readFile,
+    writeFile: (file, content) => writeFileUnder(cwd, file, content),
     sleep: (ms) => delay(ms),
     exit: (code) => process.exit(code),
   };

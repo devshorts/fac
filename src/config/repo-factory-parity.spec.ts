@@ -4,8 +4,12 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import YAML from 'yaml';
 
+import { formatGraphText } from '../graph/graph-text.js';
+import { buildWorkflowGraph } from '../graph/workflow-graph.js';
+import { FactoryPaths } from '../paths/factory-paths.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { packageDefaultsDir } from './init.js';
+import { loadFactoryConfig } from './loader.js';
 
 const defaultsDir = packageDefaultsDir();
 const repoFactoryDir = path.join(path.dirname(defaultsDir), '.factory');
@@ -37,6 +41,22 @@ describe("this repo's .factory against the shipped defaults", () => {
 
   it('keeps .factory/personas/builder.yaml identical to the shipped builder', () => {
     expect(read(repoFactoryDir, 'personas/builder.yaml')).toBe(read(defaultsDir, 'personas/builder.yaml'));
+  });
+});
+
+describe("this repo's workflow graph", () => {
+  it('prints the repo workflow with one branch per size and its four loop-backs', () => {
+    const config = loadFactoryConfig(new FactoryPaths(path.dirname(defaultsDir)));
+
+    const text = formatGraphText(buildWorkflowGraph({ workflow: config.workflow, personas: config.personas }));
+
+    expect(text.split('\n')[0]).toBe('workflow: 13 stages, lanes small | medium | large');
+    for (const branch of ['+-- small', '+-- medium', '`-- large']) {
+      expect(text.split('\n')).toContain(branch);
+    }
+    for (const loop of ['structure --FAIL--> build (max 1)', 'review --FAIL--> build (max 2)', 'pr --FAIL--> build (max 1)', 'merge --FAIL--> build (max 1)']) {
+      expect(text).toContain(loop);
+    }
   });
 });
 

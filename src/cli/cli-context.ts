@@ -20,6 +20,11 @@ export interface CliContext {
   /** Runs an interactive program attached to this terminal; returns its exit code. */
   runInteractive(target: ResumeTarget): number;
   readFile(file: string): string;
+  /**
+   * Resolves `file` against the cwd, creates parent dirs and writes UTF-8; returns the absolute path.
+   * Throws FactoryError(`Could not write <file>: <reason>`) on any filesystem error.
+   */
+  writeFile(file: string, content: string): string;
   sleep(ms: number): Promise<void>;
   exit(code: number): void;
 }

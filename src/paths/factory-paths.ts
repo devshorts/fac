@@ -12,6 +12,11 @@ export class FactoryPaths {
     return path.join(this.factoryDir, 'factory.yaml');
   }
 
+  /** Where `fac graph --svg` writes when given no file. */
+  get workflowSvgFile(): string {
+    return path.join(this.factoryDir, 'workflow.svg');
+  }
+
   get personasDir(): string {
     return path.join(this.factoryDir, 'personas');
   }

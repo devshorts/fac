@@ -25,6 +25,7 @@ class ClaudeRun {
   private stdinOpen = true;
   private pauseRequested = false;
   private stopped = false;
+  private groupKilled: Promise<void> | undefined;
 
   constructor(
     private readonly request: RunRequest,
@@ -42,6 +43,7 @@ class ClaudeRun {
     const timer = setInterval(() => this.poll(), this.request.pollMs ?? DEFAULT_POLL_MS);
     try {
       const [exitCode] = await Promise.all([this.child.exited, readLines(this.child.stdout, (line) => this.handleLine(line))]);
+      await this.groupKilled;
       return { sessionId: this.sessionId, exitCode, turnTexts: this.turnTexts, stopped: this.stopped };
     } finally {
       clearInterval(timer);
@@ -61,7 +63,8 @@ class ClaudeRun {
 
   private stop(): void {
     this.stopped = true;
-    void this.child.kill();
+    // The leader can exit before the rest of its group; run() must not return until every member is gone.
+    this.groupKilled = this.child.kill();
   }
 
   private handleLine(raw: string): void {

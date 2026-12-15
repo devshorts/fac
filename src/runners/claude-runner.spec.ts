@@ -119,6 +119,18 @@ describe('ClaudeRunner', () => {
     expect(launcher.spawned[0]!.killed).toBe(true);
   });
 
+  it('returns from a stop only after the whole process group is gone', async () => {
+    const launcher = new ScriptedProcessLauncher((child) => {
+      child.groupLingerMs = 50;
+      onNthMessage(child, [() => factory.channel.queueControl('stop')]);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
+
+    expect(outcome.stopped).toBe(true);
+    expect(launcher.spawned[0]!.groupGone).toBe(true);
+  });
+
   it('on pause closes stdin after the current result and leaves later messages in the inbox', async () => {
     const launcher = new ScriptedProcessLauncher((child) => {
       onNthMessage(child, [

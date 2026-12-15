@@ -1,4 +1,5 @@
-import type { Persona, TaskSize, Workflow } from '../config/schema.js';
+import { isPersonaStage, type Persona, type Stage, type TaskSize, type Workflow } from '../config/schema.js';
+import { personaForStage } from '../config/stage-persona.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { buildWorkflowGraph, type GraphNode, type GraphRunner } from './workflow-graph.js';
 
@@ -11,9 +12,9 @@ export const FAC_WRITER = 'fac';
 export interface StageFiles {
   stage: string;
   runner: GraphRunner;
-  /** persona.reads in declaration order, deduped; [] for command and cleanup stages. */
+  /** The stage persona reads (personaForStage) in declaration order, deduped; [] for non-persona stages. */
   reads: string[];
-  /** persona.writes then captureTo, deduped; [] for command and cleanup stages. */
+  /** The stage persona writes (personaForStage) then captureTo, deduped; [] for non-persona stages. */
   writes: string[];
 }
 
@@ -60,12 +61,12 @@ function unique(values: readonly string[]): string[] {
   return [...new Set(values)];
 }
 
-function stageFiles(node: GraphNode, personas: ReadonlyMap<string, Persona>): StageFiles {
-  const { id: stage, runner } = node;
-  const persona = runner.kind === 'persona' ? personas.get(runner.persona) : undefined;
-  if (persona === undefined) return { stage, runner, reads: [], writes: [] };
+function stageFiles(node: GraphNode, stage: Stage | undefined, personas: ReadonlyMap<string, Persona>): StageFiles {
+  const runner = node.runner;
+  const persona = stage !== undefined && isPersonaStage(stage) ? personaForStage(personas, stage) : undefined;
+  if (persona === undefined) return { stage: node.id, runner, reads: [], writes: [] };
   const captured = persona.captureTo === undefined ? [] : [persona.captureTo];
-  return { stage, runner, reads: unique(persona.reads), writes: unique([...persona.writes, ...captured]) };
+  return { stage: node.id, runner, reads: unique(persona.reads), writes: unique([...persona.writes, ...captured]) };
 }
 
 function isFacWritten(file: string): boolean {
@@ -126,7 +127,8 @@ function fileEntries(stages: readonly StageFiles[]): FileEntry[] {
 export function buildFileFlow(input: FileFlowInput): FileFlow {
   const { workflow, personas, size } = input;
   const graph = buildWorkflowGraph({ workflow, personas, size });
-  const all = graph.nodes.map((node) => stageFiles(node, personas));
+  const stagesByName = new Map(workflow.stages.map((stage) => [stage.name, stage]));
+  const all = graph.nodes.map((node) => stageFiles(node, stagesByName.get(node.id), personas));
   const lane = size === undefined ? [] : (graph.lanes[0]?.stages ?? []);
   const hidden = new Set(lane.filter((stage) => stage.status === 'skipped').map((stage) => stage.stage));
   const shown = all.filter((stage) => !hidden.has(stage.stage));

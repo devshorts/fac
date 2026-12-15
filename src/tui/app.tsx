@@ -260,7 +260,7 @@ export function App({
       const nextId = selectionAfterMove(visible, selected, delta);
       if (nextId !== selected?.task.id) selectTask(nextId);
     },
-    select: (taskId) => setSelectedId(taskId),
+    select: selectTask,
     openView: () => {
       if (selected === undefined) return;
       setScreen({ kind: 'view', taskId: selected.task.id });

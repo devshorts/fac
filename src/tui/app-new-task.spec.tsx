@@ -210,6 +210,22 @@ describe('TUI new-task form', () => {
     expect(h.statusRow()).toContain('one line  [$EDITOR]  no brief');
   });
 
+  it('opens the first file of the new task with f after another file was opened', async () => {
+    const handoff = new SavingEditorHandoff('');
+    const h = await started(handoff);
+    ['T-001', 'T-003'].forEach((id) => ['brief.md', 'plan.md'].forEach((name) => h.writeTaskFile(id, name, 'x')));
+    await h.press(KEYS.down, KEYS.up, 'f');
+    expect(handoff.runs.at(-1)?.at(-1)).toMatch(/T-001.*brief\.md$/);
+
+    await enterTitle(h, 'Add CSV export');
+    await h.press(KEYS.right, KEYS.right, KEYS.enter);
+    await finishDefaults(h);
+    await h.waitFor(() => h.selectedTaskId() === 'T-003');
+    await h.press('f');
+
+    expect(handoff.runs.at(-1)?.at(-1)).toMatch(/T-003.*brief\.md$/);
+  });
+
   it('shows a newTask error in red and keeps taking keys', async () => {
     const h = await started();
     h.app.newTask.mockImplementationOnce(() => {

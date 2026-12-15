@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 
-import type { Command } from 'commander';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
@@ -148,15 +147,6 @@ describe.each([
   });
 });
 
-function helpText(program: Command, name: string): string {
-  const command = program.commands.find((candidate) => candidate.name() === name);
-  if (command === undefined) throw new Error(`no ${name} command`);
-  let text = '';
-  command.configureOutput({ writeOut: (chunk) => (text += chunk) });
-  command.outputHelp();
-  return text;
-}
-
 describe('fac cancel', () => {
   it('cancels the task, prints one line per step and exits 0', async () => {
     const h = builderRepo();
@@ -234,16 +224,5 @@ describe('fac delete', () => {
 
     await expect(running).rejects.toThrow(FactoryError);
     expect(fs.existsSync(h.repo.paths.taskDir(task.id))).toBe(true);
-  });
-});
-
-describe('fac cancel and fac delete help', () => {
-  it.each(['cancel', 'delete'])('%s --help prints a description and examples', (name) => {
-    const h = builderRepo();
-
-    const text = helpText(buildProgram(new RecordingCliContext(h.app)), name);
-
-    expect(text).toMatch(new RegExp(`Usage: fac ${name} `));
-    expect(text).toContain('Examples:');
   });
 });

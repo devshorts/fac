@@ -120,7 +120,7 @@ describe('TaskDriver stage gate notes', () => {
     const gated = await h.drive(task.id);
 
     expect(gated.note).toBe('PR #7');
-    expect(gh.calls()).toEqual([`pr view ${task.branch} --json number --jq .number`]);
+    expect(gh.calls()).toEqual([`pr view ${task.branch} --json number,state --jq "\\(.number) \\(.state)"`]);
   });
 });
 

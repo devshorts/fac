@@ -1,6 +1,12 @@
 import type { PullRequestLookup } from './pull-request-lookup.js';
 
-export type PullRequestState = 'OPEN' | 'CLOSED' | 'MERGED';
+export const PULL_REQUEST_STATES = ['OPEN', 'CLOSED', 'MERGED'] as const;
+
+export type PullRequestState = (typeof PULL_REQUEST_STATES)[number];
+
+export function isPullRequestState(value: string): value is PullRequestState {
+  return (PULL_REQUEST_STATES as readonly string[]).includes(value);
+}
 
 export interface PullRequest {
   number: number;

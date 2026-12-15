@@ -34,7 +34,7 @@ describe('GhPullRequestService', () => {
     const number = await service(gh.path()).numberFor({ branch: BRANCH, cwd: os.tmpdir() });
 
     expect(number).toBe(42);
-    expect(gh.calls()).toEqual([`pr view ${BRANCH} --json number --jq .number`]);
+    expect(gh.calls()).toEqual([`pr view ${BRANCH} --json number,state --jq "\\(.number) \\(.state)"`]);
   });
 
   it('returns undefined when gh finds no pull request', async () => {

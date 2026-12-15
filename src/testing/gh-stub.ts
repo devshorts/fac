@@ -5,9 +5,9 @@ import path from 'node:path';
 import type { PullRequestState } from '../github/pull-request-service.js';
 
 export interface GhStubOptions {
-  /** When set, `pr view` prints this number and exits 0; otherwise it exits 1 ("no PR"). */
+  /** When set, `pr view` prints "<prNumber> <prState>" and exits 0; otherwise it exits 1 ("no PR"). */
   prNumber?: number;
-  /** State `pr view --json number,state` reports for the PR; defaults to OPEN. */
+  /** State `pr view` reports for the PR; defaults to OPEN. */
   prState?: PullRequestState;
   /** When true, `pr close` prints an error and exits 1. */
   failPrClose?: boolean;
@@ -20,7 +20,7 @@ function stubScript(options: GhStubOptions): string {
   const prView =
     options.prNumber === undefined
       ? 'exit 1'
-      : `case "$*" in *number,state*) echo "${options.prNumber} ${options.prState ?? 'OPEN'}" ;; *) echo ${options.prNumber} ;; esac`;
+      : `echo "${options.prNumber} ${options.prState ?? 'OPEN'}"`;
   const prClose = options.failPrClose === true ? 'echo "could not close" >&2; exit 1' : 'exit 0';
   return `#!/bin/sh
 dir="$(dirname "$0")"

@@ -722,7 +722,11 @@ describe('shipped factory files', () => {
     expect(text).toContain(
       '# maxParallel: how many agents may work at once; fac starts queued tasks up to this cap (default 3).',
     );
-    expect(text).toMatch(/^maxParallel: 3$/m);
+    expect(text).toMatch(/^maxParallel: [1-9]\d*$/m);
+  });
+
+  it('ships maxParallel 3', () => {
+    expect(ShippedConfig.load().workflow.maxParallel).toBe(3);
   });
 
   it("sets this repo's vars.check to its check and build commands", () => {

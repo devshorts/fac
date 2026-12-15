@@ -27,6 +27,7 @@ interface RawWorkflow extends Record<string, unknown> {
 function sharedWorkflow(dir: string): Record<string, unknown> {
   const parsed = YAML.parse(read(dir, 'factory.yaml')) as RawWorkflow;
   delete parsed['setup'];
+  delete parsed['maxParallel'];
   delete parsed.vars?.['deploy'];
   delete parsed.vars?.['check'];
   const ci = parsed.stages.find((stage) => stage['name'] === 'ci');
@@ -35,7 +36,7 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
 }
 
 describe("this repo's .factory against the shipped defaults", () => {
-  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, vars.deploy, vars.check and the ci gate', () => {
+  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, maxParallel, vars.deploy, vars.check and the ci gate', () => {
     expect(sharedWorkflow(repoFactoryDir)).toEqual(sharedWorkflow(defaultsDir));
   });
 

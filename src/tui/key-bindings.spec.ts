@@ -119,6 +119,16 @@ describe('resolveKeyAction', () => {
     expect(resolveKeyAction('l', inkKey(), 'list')).toBeUndefined();
   });
 
+  it('cancels with x and cleans with W in the list and the task view, not in the input', () => {
+    (['list', 'tabs', 'overview', 'text', 'files', 'reader'] as const).forEach((scope) => {
+      expect(resolveKeyAction('x', inkKey(), scope)).toBe('cancel-task');
+      expect(resolveKeyAction('W', inkKey({ shift: true }), scope)).toBe('clean');
+    });
+    expect(resolveKeyAction('x', inkKey(), 'input')).toBeUndefined();
+    expect(keyText('cancel-task')).toBe('x');
+    expect(keyText('clean')).toBe('W');
+  });
+
   it('keeps every line of the terminal note under 70 characters', () => {
     expect(REORDER_TERMINAL_NOTE.split('\n').filter((line) => line.length >= 70)).toEqual([]);
   });
@@ -207,8 +217,8 @@ const SAMPLE_KEYS: readonly { readonly input: string; readonly key: Key }[] = [
   { input: '', key: inkKey({ return: true }) },
   { input: '', key: inkKey({ escape: true }) },
   { input: '', key: inkKey({ tab: true }) },
-  ...['h', 'j', 'k', 'l', 'a', 'q', 'c', 'o', 'g', 'm', 'i', 'u'].map((input) => ({ input, key: inkKey() })),
-  ...['M', 'L', 'A', 'R'].map((input) => ({ input, key: inkKey({ shift: true }) })),
+  ...['h', 'j', 'k', 'l', 'a', 'q', 'c', 'o', 'g', 'm', 'i', 'u', 'x'].map((input) => ({ input, key: inkKey() })),
+  ...['M', 'L', 'A', 'R', 'W'].map((input) => ({ input, key: inkKey({ shift: true }) })),
 ];
 
 describe('KEY_BINDINGS', () => {

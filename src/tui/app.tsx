@@ -1,7 +1,8 @@
 import { Box, useApp, useWindowSize, type Key } from 'ink';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
+import { systemTimerScheduler, type ScheduledTimer, type TimerScheduler } from '../env/timer-scheduler.js';
 import { configForTask } from '../engine/task-workflow.js';
 import { systemEnv, type RuntimeEnv } from '../env/runtime-env.js';
 import { buildFileFlow } from '../graph/file-flow.js';
@@ -15,6 +16,7 @@ import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';
 import type { Mode, Screen, StagePickMode } from './app-mode.js';
+import { CANCEL_ARM_MS, type ArmedCancel } from './cancel-confirm.js';
 import { clampIndex } from './clamp.js';
 import { pbcopyClipboard, type Clipboard } from './clipboard.js';
 import { ChangeSizeMemo } from './dashboard/change-size-memo.js';
@@ -80,6 +82,8 @@ export interface TuiAppProps {
   readonly preferences?: UiPreferencesStore;
   /** The clock behind time in stage; defaults to the system clock. */
   readonly env?: RuntimeEnv;
+  /** Disarms a cancel that got no second press; defaults to real timers. */
+  readonly timers?: TimerScheduler;
 }
 
 interface StatusLine {
@@ -147,6 +151,7 @@ export function App({
   dashboardUrl,
   preferences = UNSAVED_UI_PREFERENCES,
   env = systemEnv,
+  timers = systemTimerScheduler,
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
   const size = useWindowSize();
@@ -168,11 +173,14 @@ export function App({
   const [promptDrafts, setPromptDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
   const [showInternals, setShowInternals] = useState(false);
   const [changesRefresh, setChangesRefresh] = useState(0);
+  const [armedCancel, setArmedCancel] = useState<ArmedCancel | undefined>();
+  const cancelTimer = useRef<ScheduledTimer | undefined>(undefined);
   const chats = useMemo(() => new RunChatCache(app), [app]);
   const links = useMemo(() => new RunLogLinkScanner(app), [app]);
   const changeSizes = useMemo(() => new ChangeSizeMemo(), []);
 
   useEffect(() => mouse.setEnabled(mouseOn), [mouse, mouseOn]);
+  useEffect(() => () => cancelTimer.current?.cancel(), []);
 
   const onDashboard = screen.kind === 'list' && mode.kind === 'browse';
   const dropDivider = split.drop;
@@ -245,6 +253,12 @@ export function App({
     setSelectedId(taskId);
     setFileCursor(0);
     setPromptFocused(focusesPromptOnSelect(visible.find((view) => view.task.id === taskId)));
+  };
+
+  const disarmCancel = () => {
+    cancelTimer.current?.cancel();
+    cancelTimer.current = undefined;
+    setArmedCancel(undefined);
   };
 
   const controls: TuiControls = {
@@ -323,6 +337,17 @@ export function App({
     },
     setNewTaskStep: (step) => setMode({ kind: 'new-task', step }),
     closeNewTask: () => setMode({ kind: 'browse' }),
+    armCancel: (armed, notice) => {
+      disarmCancel();
+      setArmedCancel(armed);
+      notify(notice);
+      cancelTimer.current = timers.schedule(CANCEL_ARM_MS, () => {
+        cancelTimer.current = undefined;
+        setArmedCancel(undefined);
+        notify('');
+      });
+    },
+    disarmCancel,
   };
 
   const runAction = (action: DispatchedAction) => {
@@ -333,6 +358,7 @@ export function App({
       pendingApproval: mode.kind === 'confirm' ? mode.pending : undefined,
       pickedStage: pickedStage(mode),
       newTaskStep: mode.kind === 'new-task' ? mode.step : undefined,
+      armedCancel,
       selectedLink: selectedLinkOf(frame),
       launcher,
       clipboard,
@@ -392,8 +418,14 @@ export function App({
     }
   };
 
+  /** While a cancel is armed, any key but the cancel key disarms it and does nothing else. */
   const onKey = (input: string, key: Key) => {
     const action = resolveKeyAction(input, key, scope);
+    if (armedCancel !== undefined && action !== 'cancel-task') {
+      disarmCancel();
+      notify(`Cancel of ${armedCancel.taskId} aborted.`);
+      return;
+    }
     if (action !== undefined && isDispatchedAction(action)) runAction(action);
   };
 

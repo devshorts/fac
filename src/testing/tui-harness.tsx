@@ -7,6 +7,7 @@ import { render } from 'ink-testing-library';
 import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
+import type { TimerScheduler } from '../env/timer-scheduler.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { App } from '../tui/app.js';
 import type { TerminalHandoff } from '../tui/editor-launch.js';
@@ -66,6 +67,8 @@ export interface TuiHarnessOptions {
   readonly now?: Date;
   /** Passed to <App handoff>; defaults to one that runs nothing and exits 0. */
   readonly handoff?: TerminalHandoff;
+  /** Paces the cancel arm timeout; defaults to the App's own. */
+  readonly timers?: TimerScheduler;
 }
 
 const DEFAULT_NOW = new Date('2026-01-01T12:00:00.000Z');
@@ -85,11 +88,8 @@ export class TuiHarness {
     private readonly root: string,
     readonly app: FakeFactoryApp,
     private size: TerminalSize,
-    private readonly options: {
-      readonly startedFromQueue: readonly string[];
-      readonly uiPreferencesFile: string;
-      readonly handoff: TerminalHandoff;
-    },
+    private readonly options: Pick<TuiHarnessOptions, 'timers'> &
+      Required<Pick<TuiHarnessOptions, 'startedFromQueue' | 'uiPreferencesFile' | 'handoff'>>,
     private readonly env: RuntimeEnv,
   ) {}
 
@@ -105,6 +105,7 @@ export class TuiHarness {
         startedFromQueue: options.startedFromQueue ?? [],
         uiPreferencesFile: options.uiPreferencesFile ?? path.join(root, 'xdg', 'fac', 'ui.yml'),
         handoff: options.handoff ?? IDLE_HANDOFF,
+        timers: options.timers,
       },
       env,
     );
@@ -152,6 +153,7 @@ export class TuiHarness {
         preferences={new FileUiPreferences(this.options.uiPreferencesFile)}
         env={this.env}
         handoff={this.options.handoff}
+        timers={this.options.timers}
       />,
     );
     this.applySize();

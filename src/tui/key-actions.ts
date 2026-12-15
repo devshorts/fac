@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+import type { CancelReport, FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import { RESUMABLE_STATUSES, resumableStages } from '../engine/resume-stage.js';
 import { missingStageMessage } from '../engine/stage-lookup.js';
 import { configForTask } from '../engine/task-workflow.js';
@@ -9,11 +9,12 @@ import { startedError, type QueueMove } from '../queue/task-queue.js';
 import { isQueued, type TaskStatus } from '../tasks/task-state.js';
 import { sessionResumeCommandLine } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
+import { cancelNotice, type ArmedCancel } from './cancel-confirm.js';
 import type { Clipboard } from './clipboard.js';
 import { promptRoute } from './dashboard/prompt-route.js';
 import { draftTemplate, parseDraft } from './editor-draft.js';
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
-import type { InputOnlyAction, KeyAction } from './key-bindings.js';
+import { keyText, type InputOnlyAction, type KeyAction } from './key-bindings.js';
 import {
   briefChoiceError,
   isTextStep,
@@ -93,6 +94,9 @@ export interface TuiControls {
   openNewTask(): void;
   setNewTaskStep(step: NewTaskStep): void;
   closeNewTask(): void;
+  /** Arms the cancel of a task: shows the notice and disarms on its own after CANCEL_ARM_MS. */
+  armCancel(armed: ArmedCancel, notice: string): void;
+  disarmCancel(): void;
 }
 
 export interface KeyActionDeps {
@@ -106,6 +110,8 @@ export interface KeyActionDeps {
   readonly pickedStage: PickedStage | undefined;
   /** Set while the new-task form is open. */
   readonly newTaskStep: NewTaskStep | undefined;
+  /** Set between the first and second cancel press. */
+  readonly armedCancel: ArmedCancel | undefined;
   /** The Overview's selected artifact link; set only while Overview shows one. c and o act on it. */
   readonly selectedLink: string | undefined;
   readonly launcher: EditorLauncher;
@@ -342,6 +348,26 @@ function focusPrompt(deps: KeyActionDeps): void {
   deps.controls.focusPrompt();
 }
 
+function cancelOutcome(report: CancelReport): string {
+  const failed = report.steps.filter((step) => step.outcome === 'failed');
+  if (failed.length === 0) return `Cancelled ${report.taskId}.`;
+  const reasons = failed.map((step) => `${step.step}: ${step.detail}`).join('; ');
+  throw new Error(`Cancelled ${report.taskId}, but ${reasons}. Press ${keyText('cancel-task')} twice to retry.`);
+}
+
+/** The first press arms the cancel of the selected task; the second press, with the arm still set, cancels it. */
+async function cancelTask(deps: KeyActionDeps): Promise<void> {
+  const armed = deps.armedCancel;
+  if (armed !== undefined) {
+    deps.controls.disarmCancel();
+    deps.controls.notify(cancelOutcome(await deps.app.cancel(armed.taskId, { source: 'tui' })));
+    return;
+  }
+  const { task } = requireSelected(deps);
+  const preview = await deps.app.previewCancel(task.id);
+  deps.controls.armCancel({ taskId: task.id }, cancelNotice(preview));
+}
+
 function onSelected(deps: KeyActionDeps, apply: (taskId: string) => string): KeyActionHandler {
   return () => {
     deps.controls.notify(apply(requireSelected(deps).task.id));
@@ -397,6 +423,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
       app.stop(id);
       return `Stopping ${id}.`;
     }),
+    'cancel-task': () => cancelTask(deps),
     clean: onSelected(deps, (id) => {
       app.clean(id, { force: false });
       return `Removed the worktree of ${id}.`;

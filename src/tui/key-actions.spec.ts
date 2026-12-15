@@ -134,6 +134,14 @@ class RecordingControls implements TuiControls {
   closeNewTask(): void {
     this.formsClosed += 1;
   }
+  readonly armed: { taskId: string; notice: string }[] = [];
+  disarms = 0;
+  armCancel(armed: { taskId: string }, notice: string): void {
+    this.armed.push({ taskId: armed.taskId, notice });
+  }
+  disarmCancel(): void {
+    this.disarms += 1;
+  }
 }
 
 interface Pressed {
@@ -154,6 +162,7 @@ async function press(
     pendingApproval: undefined,
     pickedStage: undefined,
     newTaskStep: undefined,
+    armedCancel: undefined,
     selectedLink: undefined,
     launcher: { editor: 'true', handoff: { run: () => Promise.resolve(0) } },
     clipboard: { copy: (text) => void pressed.copied.push(text) },
@@ -266,6 +275,37 @@ describe('a key', () => {
 
     expect(controls.approvals).toEqual([]);
     expect(controls.notices).toEqual([`${taskId} has no gate to approve (paused).`]);
+  });
+});
+
+describe('x key', () => {
+  it('arms the cancel with what it would remove and changes nothing', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+
+    const { controls } = await press(h, { taskId, action: 'cancel-task' });
+
+    expect(controls.armed).toEqual([{ taskId, notice: expect.stringMatching(new RegExp(`^Press x again to cancel ${taskId} \\(removes worktree, branch`)) }]);
+    expect(h.task(taskId).status).toBe('paused');
+    expect(inboxTypes(h, taskId)).toEqual([]);
+  });
+
+  it('cancels the armed task and disarms', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+
+    const { controls } = await press(h, { taskId, action: 'cancel-task', deps: { armedCancel: { taskId } } });
+
+    expect(controls.disarms).toBe(1);
+    expect(h.task(taskId).status).toBe('cancelled');
+    expect(controls.notices).toEqual([`Cancelled ${taskId}.`]);
+  });
+
+  it('reports a done task instead of arming', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'done');
+
+    await expect(press(h, { taskId, action: 'cancel-task' })).rejects.toThrow(`Cannot cancel ${taskId}: it is done.`);
   });
 });
 

@@ -4,11 +4,11 @@ import type { FactoryConfig } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import { GitError } from '../git/git-error.js';
 import type { GitService } from '../git/git-service.js';
+import { TASK_REMOTE } from '../git/task-remote.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { TaskState } from '../tasks/task-state.js';
 
 const BASE_FETCH_TIMEOUT_MS = 30_000;
-const REMOTE = 'origin';
 
 export interface BaseRefresherDeps {
   paths: FactoryPaths;
@@ -37,8 +37,7 @@ export class BaseRefresher {
       this.log(task, `moved ${task.branch} from ${task.baseRef} to ${newest} (${this.remoteBase})`);
       return newest;
     } catch (error) {
-      const reason = gitReason(error);
-      this.log(task, `could not move ${task.branch} to ${this.remoteBase}; ${continuesOnBase(task)} ${task.baseRef}: ${reason}`);
+      this.logGitFailure(task, `could not move ${task.branch} to ${this.remoteBase}`, error);
       return undefined;
     }
   }
@@ -58,10 +57,9 @@ export class BaseRefresher {
   private fetchBase(task: TaskState): string | undefined {
     const branch = this.deps.config.workflow.baseBranch;
     try {
-      return this.deps.git.fetchBranch({ cwd: this.worktree(task), remote: REMOTE, branch, timeoutMs: BASE_FETCH_TIMEOUT_MS });
+      return this.deps.git.fetchBranch({ cwd: this.worktree(task), remote: TASK_REMOTE, branch, timeoutMs: BASE_FETCH_TIMEOUT_MS });
     } catch (error) {
-      const reason = gitReason(error);
-      this.log(task, `fetch of ${this.remoteBase} failed; ${continuesOnBase(task)} ${task.baseRef}: ${reason}`);
+      this.logGitFailure(task, `fetch of ${this.remoteBase} failed`, error);
       return undefined;
     }
   }
@@ -75,8 +73,15 @@ export class BaseRefresher {
     this.log(task, `${missing}, which may have unpushed commits; ${continuesOnBase(task)}`);
   }
 
+  /** Rethrows anything that is not a GitError. */
+  private logGitFailure(task: TaskState, failure: string, error: unknown): void {
+    if (!(error instanceof GitError)) throw error;
+    const reason = error.message.replace(/\s+/g, ' ');
+    this.log(task, `${failure}; ${continuesOnBase(task)} ${task.baseRef}: ${reason}`);
+  }
+
   private get remoteBase(): string {
-    return `${REMOTE}/${this.deps.config.workflow.baseBranch}`;
+    return `${TASK_REMOTE}/${this.deps.config.workflow.baseBranch}`;
   }
 
   private worktree(task: TaskState): string {
@@ -90,10 +95,4 @@ export class BaseRefresher {
 
 function continuesOnBase(task: Pick<TaskState, 'id'>): string {
   return `${task.id} continues on its current base`;
-}
-
-/** Git's message on one line. Rethrows anything that is not a GitError. */
-function gitReason(error: unknown): string {
-  if (!(error instanceof GitError)) throw error;
-  return error.message.replace(/\s+/g, ' ');
 }

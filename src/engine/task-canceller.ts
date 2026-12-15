@@ -4,6 +4,7 @@ import type { FactoryConfig } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TimerScheduler } from '../env/timer-scheduler.js';
 import type { GitService } from '../git/git-service.js';
+import { TASK_REMOTE } from '../git/task-remote.js';
 import type { PullRequest, PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import { holdOf, type InboxEvent, type TaskState } from '../tasks/task-state.js';
@@ -17,8 +18,6 @@ import { applyInboxEvent } from './transitions.js';
 /** How long cancel waits for a live driver to apply the cancel and exit, in milliseconds. */
 export const CANCEL_DRIVER_WAIT_MS = 30_000;
 const DRIVER_POLL_MS = 100;
-/** The shipped stage scripts push task branches here. */
-const REMOTE = 'origin';
 const DEFAULT_CLOSE_REASON = 'no longer wanted';
 
 type CancelEvent = Extract<InboxEvent, { type: 'cancel' }>;
@@ -182,10 +181,10 @@ export class TaskCanceller {
   }
 
   private deleteRemoteBranch(task: TaskState): CancelStepResult {
-    const request = { repoRoot: this.deps.paths.repoRoot, remote: REMOTE, branch: task.branch };
-    if (!this.deps.git.remoteBranchExists(request)) return skipped('remote-branch', `no branch on ${REMOTE}`);
+    const request = { repoRoot: this.deps.paths.repoRoot, remote: TASK_REMOTE, branch: task.branch };
+    if (!this.deps.git.remoteBranchExists(request)) return skipped('remote-branch', `no branch on ${TASK_REMOTE}`);
     this.deps.git.deleteRemoteBranch(request);
-    return done('remote-branch', `deleted ${REMOTE}/${task.branch}`);
+    return done('remote-branch', `deleted ${TASK_REMOTE}/${task.branch}`);
   }
 
   /** A failed step is reported, not thrown, so the steps after it still run. */

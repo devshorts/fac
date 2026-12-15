@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+
+import type { TaskState, TaskStatus } from '../tasks/task-state.js';
+import { EngineFixtures } from '../testing/engine-fixtures.js';
+import { occupiesSlot, tasksToStart, type SlotTask } from './start-policy.js';
+
+const STARTED_RUN = EngineFixtures.run({ stage: 'plan', startedAt: '2026-01-01T00:00:00.000Z' });
+
+function queued(id: string, queueRank: string, overrides: Partial<TaskState> = {}): SlotTask {
+  return { task: EngineFixtures.task({ id, status: 'ready', runs: [], queueRank, ...overrides }), driverAlive: false };
+}
+
+function started(id: string, status: TaskStatus, driverAlive: boolean): SlotTask {
+  return { task: EngineFixtures.task({ id, status, runs: [STARTED_RUN] }), driverAlive };
+}
+
+describe('occupiesSlot', () => {
+  it.each<{ name: string; entry: SlotTask; expected: boolean }>([
+    { name: 'running with a live driver', entry: started('T-001', 'running', true), expected: true },
+    { name: 'ready with a live driver', entry: started('T-001', 'ready', true), expected: true },
+    { name: 'stale running without a driver', entry: started('T-001', 'running', false), expected: false },
+    { name: 'awaiting a gate', entry: started('T-001', 'awaiting_gate', false), expected: false },
+    { name: 'paused', entry: started('T-001', 'paused', false), expected: false },
+    { name: 'blocked', entry: started('T-001', 'blocked', false), expected: false },
+    { name: 'failed', entry: started('T-001', 'failed', false), expected: false },
+    { name: 'done', entry: started('T-001', 'done', false), expected: false },
+  ])('$name -> $expected', ({ entry, expected }) => {
+    expect(occupiesSlot(entry)).toBe(expected);
+  });
+});
+
+describe('tasksToStart', () => {
+  it.each<{ name: string; tasks: SlotTask[]; maxParallel: number; expected: string[] }>([
+    {
+      name: 'starts queued tasks in priority order while slots are free',
+      tasks: [queued('T-003', 'a0'), queued('T-001', 'a2'), queued('T-002', 'a1')],
+      maxParallel: 2,
+      expected: ['T-003', 'T-002'],
+    },
+    {
+      name: 'starts nothing when every slot is full',
+      tasks: [started('T-001', 'running', true), started('T-002', 'running', true), queued('T-003', 'a0')],
+      maxParallel: 2,
+      expected: [],
+    },
+    {
+      name: 'fills only the free slots',
+      tasks: [started('T-001', 'running', true), queued('T-002', 'a0'), queued('T-003', 'a1')],
+      maxParallel: 2,
+      expected: ['T-002'],
+    },
+    {
+      name: 'does not count gate, paused, blocked, failed, done or stale tasks',
+      tasks: [
+        started('T-001', 'awaiting_gate', false),
+        started('T-002', 'paused', false),
+        started('T-003', 'blocked', false),
+        started('T-004', 'failed', false),
+        started('T-005', 'done', false),
+        started('T-006', 'running', false),
+        queued('T-007', 'a0'),
+      ],
+      maxParallel: 1,
+      expected: ['T-007'],
+    },
+    {
+      name: 'does not restart a queued task whose driver is alive, and counts it',
+      tasks: [{ ...queued('T-001', 'a0'), driverAlive: true }, queued('T-002', 'a1')],
+      maxParallel: 1,
+      expected: [],
+    },
+    {
+      name: 'starts a task whose dependency is done',
+      tasks: [started('T-001', 'done', false), queued('T-002', 'a0', { dependsOn: ['T-001'] })],
+      maxParallel: 1,
+      expected: ['T-002'],
+    },
+    {
+      name: 'skips a task whose dependency is not done',
+      tasks: [started('T-001', 'awaiting_gate', false), queued('T-002', 'a0', { dependsOn: ['T-001'] })],
+      maxParallel: 1,
+      expected: [],
+    },
+    {
+      name: 'skips a held task',
+      tasks: [queued('T-001', 'a0', { hold: { source: 'cli' } })],
+      maxParallel: 3,
+      expected: [],
+    },
+    {
+      name: 'starts a lower task when every higher one is held or waiting',
+      tasks: [
+        started('T-001', 'running', true),
+        queued('T-002', 'a0', { hold: { source: 'skill', reason: 'waits for design' } }),
+        queued('T-003', 'a1', { dependsOn: ['T-001'] }),
+        queued('T-004', 'a2'),
+        queued('T-005', 'a3'),
+      ],
+      maxParallel: 2,
+      expected: ['T-004'],
+    },
+  ])('$name', ({ tasks, maxParallel, expected }) => {
+    expect(tasksToStart({ tasks, maxParallel })).toEqual(expected);
+  });
+});

@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useRef } from 'react';
 
 import { Card } from '../card.js';
 import type { DispatchedAction } from '../key-actions.js';
 import { resolveKeyAction } from '../key-bindings.js';
-import { EMPTY_EDITOR, editLine, visibleInputText } from '../line-editor.js';
+import { EMPTY_EDITOR, editLine, visibleInputText, type LineEditorState } from '../line-editor.js';
 import { CHAT_INPUT_ROWS, innerWidth } from '../screen-layout.js';
 import { useTerminalInput } from '../terminal/terminal-input.js';
 import { StyledLineText } from '../text/styled-line.js';
@@ -14,6 +14,10 @@ export interface ChatInputProps {
   readonly focused: boolean;
   /** The persona of the current stage, named in the placeholder; undefined for command stages. */
   readonly persona: string | undefined;
+  /** The draft, owned by the caller so it outlives this component when the tab changes or ? opens. */
+  readonly draft: LineEditorState;
+  /** Called with each new draft, including EMPTY_EDITOR after a send. */
+  readonly onDraftChange: (draft: LineEditorState) => void;
   /** Called on enter with the trimmed text. Returns true when sent, so the input clears; false keeps the text. */
   readonly onSubmit: (text: string) => boolean;
   /** nav-up, nav-down, nav-back, toggle-tools resolved in scope 'input'. */
@@ -40,26 +44,34 @@ function placeholderText(focused: boolean, persona: string | undefined): string 
   return persona === undefined ? 'type a message' : `type a message to ${persona}`;
 }
 
-export function ChatInput({ focused, persona, onSubmit, onKeyAction, width }: ChatInputProps) {
+export function ChatInput({ focused, persona, draft, onDraftChange, onSubmit, onKeyAction, width }: ChatInputProps) {
   const textWidth = innerWidth(width);
   const placeholder = placeholderText(focused, persona);
-  const [editor, setEditor] = useState(EMPTY_EDITOR);
+  // Ink splits one stdin read into several key events that all run before the next render, so each
+  // edit must build on the previous event's result, not on the draft this render received.
+  const latest = useRef(draft);
+  latest.current = draft;
+
+  const changeDraft = (next: LineEditorState) => {
+    latest.current = next;
+    onDraftChange(next);
+  };
 
   useTerminalInput(
     {
       onKey: (input, key) => {
         const action = resolveKeyAction(input, key, 'input');
         if (action === 'send-message') {
-          const text = editor.text.trim();
-          if (text.length > 0 && onSubmit(text)) setEditor(EMPTY_EDITOR);
+          const text = latest.current.text.trim();
+          if (text.length > 0 && onSubmit(text)) changeDraft(EMPTY_EDITOR);
           return;
         }
         if (action !== undefined) {
           onKeyAction(action);
           return;
         }
-        const result = editLine(editor, input, key);
-        if (result.kind === 'edit') setEditor(result.state);
+        const result = editLine(latest.current, input, key);
+        if (result.kind === 'edit') changeDraft(result.state);
       },
     },
     { isActive: focused },
@@ -67,7 +79,7 @@ export function ChatInput({ focused, persona, onSubmit, onKeyAction, width }: Ch
 
   return (
     <Card focused width={width} height={CHAT_INPUT_ROWS}>
-      <StyledLineText line={{ spans: inputSpans({ text: editor.text, placeholder, focused, width: textWidth }) }} />
+      <StyledLineText line={{ spans: inputSpans({ text: draft.text, placeholder, focused, width: textWidth }) }} />
     </Card>
   );
 }

@@ -163,6 +163,36 @@ describe('Chat input', () => {
     expect(h.frame()).toContain('> half a thought');
   });
 
+  it('the draft survives other tabs and the ? overlay, then sends', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })]);
+    h.writeTaskFile('T-001', 'brief.md', 'brief body');
+    await h.start();
+
+    await h.press(KEYS.enter, 'l', KEYS.down);
+    await h.type('hello');
+    await h.press(KEYS.esc, KEYS.right);
+    expect(h.activeTab()).toBe('Brief');
+    await h.press('?');
+    await h.press(KEYS.esc, KEYS.left);
+    expect(h.activeTab()).toBe('Chat');
+    expect(h.frame()).toContain('> hello');
+
+    await h.press(KEYS.down, KEYS.enter);
+    expect(h.app.say).toHaveBeenCalledWith('T-001', 'hello');
+  });
+
+  it('applies every edit in one stdin read', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })]);
+    await h.start();
+    await h.press(KEYS.enter, 'l', KEYS.down);
+    await h.type('x');
+
+    await h.press('abc\u007F\u007F');
+
+    expect(h.frame()).toContain('> xa');
+    expect(h.frame()).not.toContain('> xab');
+  });
+
   it('long input scrolls sideways and the box stays three rows', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     await h.start();

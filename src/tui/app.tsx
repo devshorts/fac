@@ -20,6 +20,7 @@ import {
   type TuiControls,
 } from './key-actions.js';
 import { resolveKeyAction, type KeyScope } from './key-bindings.js';
+import { EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
 import { LineInput } from './line-input.js';
 import { macLinkOpener, type LinkOpener } from './link-opener.js';
 import { routeMouse } from './mouse-routing.js';
@@ -110,6 +111,7 @@ export function App({
   const [screen, setScreen] = useState<Screen>(LIST_SCREEN);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW);
   const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
+  const [chatDrafts, setChatDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
   const chats = useMemo(() => new RunChatCache(app), [app]);
   const links = useMemo(() => new RunLogLinkScanner(app), [app]);
 
@@ -279,10 +281,12 @@ export function App({
   };
 
   const chatInput: ReactNode =
-    frame === undefined ? null : (
+    frame === undefined || viewed === undefined ? null : (
       <ChatInput
         focused={inputFocused}
-        persona={viewed === undefined ? undefined : stagePersona(app.config, viewed.task.stage)?.persona}
+        persona={stagePersona(app.config, viewed.task.stage)?.persona}
+        draft={chatDrafts.get(viewed.task.id) ?? EMPTY_EDITOR}
+        onDraftChange={(draft) => setChatDrafts((drafts) => new Map(drafts).set(viewed.task.id, draft))}
         onSubmit={sendFromChat}
         onKeyAction={runAction}
         width={taskViewPaneBoxes(frame.layout).chatInput.width}

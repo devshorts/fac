@@ -50,6 +50,19 @@ describe('fac help', () => {
     expect(text).toContain('Examples:');
   });
 
+  it('prints stats help with its argument, --json and examples', async () => {
+    let text = '';
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });
+
+    await helpProgram.parseAsync(['help', 'stats'], { from: 'user' });
+
+    expect(text).toContain('Usage: fac stats [options] [id]');
+    expect(text).toContain('Show wall time, tokens, cost, runs and loops per stage');
+    expect(text).toContain('--json');
+    expect(text).toContain('Examples:');
+    expect(text.match(/\$ fac stats/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+
   it('rejects help for an unknown command', async () => {
     const helpProgram = buildProgram(unusedContext);
 

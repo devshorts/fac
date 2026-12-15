@@ -1,0 +1,51 @@
+import type { CliContext, InitOutcome } from '../cli/cli-context.js';
+import type { FactoryAppApi } from '../engine/engine-contracts.js';
+
+/** A CliContext over a ready app that keeps everything written to stdout and stderr. */
+export class CapturingCliContext implements CliContext {
+  readonly outLines: string[] = [];
+  readonly errLines: string[] = [];
+  readonly io = {
+    out: (text: string): void => {
+      this.outLines.push(text);
+    },
+    err: (text: string): void => {
+      this.errLines.push(text);
+    },
+  };
+
+  constructor(private readonly app: FactoryAppApi) {}
+
+  /** Everything printed to stdout, joined by newlines. */
+  get output(): string {
+    return this.outLines.join('\n');
+  }
+
+  openApp(): Promise<FactoryAppApi> {
+    return Promise.resolve(this.app);
+  }
+
+  initRepo(): InitOutcome {
+    throw new Error('CapturingCliContext: initRepo is not used');
+  }
+
+  launchTui(): Promise<void> {
+    return Promise.reject(new Error('CapturingCliContext: launchTui is not used'));
+  }
+
+  runInteractive(): number {
+    throw new Error('CapturingCliContext: runInteractive is not used');
+  }
+
+  readFile(): string {
+    throw new Error('CapturingCliContext: readFile is not used');
+  }
+
+  sleep(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  exit(): void {
+    throw new Error('CapturingCliContext: exit is not used');
+  }
+}

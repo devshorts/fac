@@ -43,11 +43,11 @@ describe('live test gate', () => {
     }
   });
 
-  it('lists every live spec file that exists', () => {
+  it('lists every live test file that exists', () => {
     expect(fs.globSync('src/**/*.live.spec.ts', { cwd: REPO_ROOT }).sort()).toEqual([...LIVE_SPEC_FILES].sort());
   });
 
-  it('keeps live specs out of the default vitest config', async () => {
+  it('keeps live test files out of the default vitest config', async () => {
     const globs = await loadTestGlobs('vitest.config.ts');
 
     expect(collects(globs, 'src/engine/driver.spec.ts')).toBe(true);
@@ -56,7 +56,7 @@ describe('live test gate', () => {
     }
   });
 
-  it('collects only live specs in the live vitest config', async () => {
+  it('collects only live test files in the live vitest config', async () => {
     const globs = await loadTestGlobs('vitest.live.config.ts');
 
     expect(collects(globs, 'src/engine/driver.spec.ts')).toBe(false);

@@ -100,3 +100,21 @@ Run `fac` and press `?` for this list.
 - **Deploy fails with "Set vars.deploy"**: set `vars.deploy` in `.factory/factory.yaml`.
 - **`fac: command not found` after building**: rerun `pnpm link --global` and check that
   pnpm's global bin directory is on PATH (`pnpm bin --global`).
+
+## Live tests
+
+`pnpm test:live` runs the real `claude` and `agy` CLIs through fac's runners and driver. It checks that
+fac still works with the installed CLIs. Claude runs use model `haiku`; agy runs use model
+`gemini-4-hydrogen-high`.
+
+```sh
+pnpm test:live
+```
+
+- **Opt-in only**: the live tests call a model only when `FAC_LIVE=1`, and only `pnpm test:live` sets it.
+  `pnpm test`, `pnpm check` and CI do not collect them, and running a live file any other way skips it.
+- **Run by a person**: run the live tests yourself. fac's agents do not run them or set `FAC_LIVE`.
+- **Needs**: `claude` and `agy` installed and logged in. fac looks for `agy` on PATH, then at
+  `~/.local/bin/agy`. If a CLI is missing, its suites are skipped, and the skip message names that CLI.
+- **Costs**: every run makes real model calls, which your accounts are billed for. A full run takes a few
+  minutes.

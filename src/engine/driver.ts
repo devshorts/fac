@@ -148,15 +148,19 @@ export class TaskDriver {
     } else {
       this.applyResult(record, result);
     }
-    this.handOver(record, { stage, leftovers, deferred: step.deferred });
+    this.handOver(record, { stage, leftovers, deferred: step.deferred, deliveryFailure: channel.deliveryFailure });
   }
 
   /**
    * Leftover messages cannot become chats: the session that ran has already had its chance (persona stages deliver
    * late messages before returning) and the task may have moved to a stage with no session. At a gate they are
-   * replies; otherwise they wait as feedback for the next persona run.
+   * replies; otherwise they wait as feedback for the next persona run. Messages a failed late delivery returned are
+   * handled the same way, and the note names the failure.
    */
-  private handOver(record: TaskRecord, input: { stage: string; leftovers: InboxEvent[]; deferred: InboxEvent[] }): void {
+  private handOver(
+    record: TaskRecord,
+    input: { stage: string; leftovers: InboxEvent[]; deferred: InboxEvent[]; deliveryFailure?: string },
+  ): void {
     if (record.state.status === 'awaiting_gate') {
       input.deferred.push(...input.leftovers);
       return;
@@ -168,7 +172,7 @@ export class TaskDriver {
     }
     if (texts.length === 0) return;
 
-    const note = `Messages sent during "${input.stage}" are held for the next agent run`;
+    const note = heldMessagesNote({ stage: input.stage, deliveryFailure: input.deliveryFailure });
     record.update((task) => ({
       ...task,
       pendingFeedback: [task.pendingFeedback, ...texts].filter((text) => text !== undefined).join('\n\n'),
@@ -235,6 +239,11 @@ export class TaskDriver {
       input.deferred.push(...channel.leftoversWithControl());
     }
   }
+}
+
+export function heldMessagesNote(input: { stage: string; deliveryFailure?: string }): string {
+  const held = `Messages sent during "${input.stage}" are held for the next agent run`;
+  return input.deliveryFailure === undefined ? held : `${held}; delivery failed: ${input.deliveryFailure}`;
 }
 
 function withNote(note: string | undefined, line: string): string {

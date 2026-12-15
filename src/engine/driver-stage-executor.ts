@@ -118,7 +118,8 @@ export class StageExecutor {
 
   /**
    * Messages that arrived after the agent's final turn belong to the session that just ran, so they are sent there
-   * before the stage result moves the task on. A pause or stop ends delivery; the driver handles it.
+   * before the stage result moves the task on. A pause or stop ends delivery; the driver handles it. A failed delivery
+   * also ends it without changing the stage result: the messages go back to the channel for the driver's hand-over.
    */
   private async deliverLateMessages(input: {
     record: TaskRecord;
@@ -133,7 +134,12 @@ export class StageExecutor {
       const messages = channel.takeMessages();
       if (messages.length === 0) return;
 
-      await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
+      try {
+        await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
+      } catch (error) {
+        channel.returnUndelivered({ texts: messages, reason: (error as Error).message });
+        return;
+      }
     }
   }
 

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { InboxEvent } from '../tasks/task-state.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
+import { heldMessagesNote } from './driver.js';
 
 const PERSONAS: PersonaInput[] = [{ name: 'builder', description: 'Builds', prompt: 'You build.' }];
 
@@ -35,6 +36,18 @@ function appendAfterFirstRun(h: DriverHarness, taskId: string, event: LateEvent)
       h.append(taskId, { ...event, at: h.at() } as InboxEvent);
     }
     return outcome;
+  };
+}
+
+/** Makes the given runner call reject with "runner crashed", after running `during`; other calls play as scripted. */
+function failRun(h: DriverHarness, callNumber: number, during?: () => void): void {
+  const play = h.runner.run.bind(h.runner);
+  let calls = 0;
+  h.runner.run = async (request) => {
+    calls += 1;
+    if (calls !== callNumber) return play(request);
+    during?.();
+    throw new Error('runner crashed');
   };
 }
 
@@ -75,6 +88,44 @@ describe('TaskDriver messages after the last poll', () => {
       ['build', 'fake-session-1'],
       ['polish', 'fake-session-2'],
     ]);
+  });
+
+  it('keeps a late message as feedback with a note when its delivery fails', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue(doneRun);
+    appendAfterFirstRun(h, task.id, { type: 'message', text: 'also do X' });
+    failRun(h, 2);
+
+    const done = await h.drive(task.id);
+
+    expect(done).toMatchObject({ status: 'done', pendingFeedback: 'also do X' });
+    expect(done.note).toBe(heldMessagesNote({ stage: 'build', deliveryFailure: 'runner crashed' }));
+  });
+
+  it('includes messages still queued when a late delivery fails', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    h.runner.enqueue(doneRun);
+    appendAfterFirstRun(h, task.id, { type: 'message', text: 'also do X' });
+    failRun(h, 2, () => h.append(task.id, { type: 'message', text: 'and Y', at: h.at() }));
+
+    const done = await h.drive(task.id);
+
+    expect(done).toMatchObject({ status: 'done', pendingFeedback: 'also do X\n\nand Y' });
+  });
+
+  it("hands an undelivered late message to the next stage's agent", async () => {
+    const h = harness({ stages: [buildStage, polishStage] });
+    const task = h.newTask();
+    h.runner.enqueue(doneRun, doneRun);
+    appendAfterFirstRun(h, task.id, { type: 'message', text: 'also do X' });
+    failRun(h, 2);
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(h.runner.runs.at(-1)?.request.firstMessage).toContain('also do X');
   });
 
   it('carries a message sent during a command stage to the next persona run', async () => {

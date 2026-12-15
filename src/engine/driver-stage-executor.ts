@@ -10,8 +10,10 @@ import {
   isCleanupStage,
   isCommandStage,
 } from '../config/schema.js';
+import { renderGateNote, usesPrNumber } from '../config/gate-note.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GitService } from '../git/git-service.js';
+import type { PullRequestLookup } from '../github/pull-request-lookup.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ShellRunner } from '../process/process-launcher.js';
 import {
@@ -21,7 +23,7 @@ import {
   markdownOnlyMessage,
   readGateQuestions,
 } from '../tasks/gate-questions.js';
-import type { RunKind } from '../tasks/task-state.js';
+import type { RunKind, TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import { buildCommandEnv } from './command-env.js';
 import type { StageResult } from './engine-contracts.js';
@@ -42,6 +44,7 @@ export interface StageExecutorDeps {
   git: GitService;
   shell: ShellRunner;
   personaRuns: PersonaRuns;
+  pullRequests: PullRequestLookup;
   /** now() must be wall-clock time: it is compared with file mtimes. */
   env: RuntimeEnv;
 }
@@ -61,9 +64,8 @@ export class StageExecutor {
     try {
       const skipReason = stageSkipReason({ stage, task: run.record.state });
       if (skipReason !== undefined) return this.skip(stage, run.record, skipReason);
-      if (isCleanupStage(stage)) return this.cleanup(stage, run);
-      if (isCommandStage(stage)) return await this.command(stage, run);
-      return await this.persona(stage, run);
+      const result = await this.runStage(stage, run);
+      return await this.withStageNote({ stage, task: run.record.state, result });
     } catch (error) {
       return { kind: 'error', reason: `${stage.name}: ${(error as Error).message}` };
     }
@@ -72,6 +74,26 @@ export class StageExecutor {
   private skip(stage: Stage, record: TaskRecord, reason: string): StageResult {
     record.recordSkip({ stage: stage.name, reason });
     return { kind: 'skipped' };
+  }
+
+  private async runStage(stage: Stage, run: StageRun): Promise<StageResult> {
+    if (isCleanupStage(stage)) return this.cleanup(stage, run);
+    if (isCommandStage(stage)) return await this.command(stage, run);
+    return await this.persona(stage, run);
+  }
+
+  /** When a passing stage will wait at its gate, renders the stage's gateNote into the result. */
+  private async withStageNote(input: { stage: Stage; task: TaskState; result: StageResult }): Promise<StageResult> {
+    const { stage, task, result } = input;
+    if (result.kind !== 'pass' || stage.gateNote === undefined || !waitsAtGate(stage.gate, result.needsHuman)) {
+      return result;
+    }
+
+    const env = buildCommandEnv({ task, workflow: this.deps.config.workflow, paths: this.deps.paths });
+    const prNumber = usesPrNumber(stage.gateNote)
+      ? await this.deps.pullRequests.numberFor({ branch: task.branch, cwd: this.deps.paths.repoRoot })
+      : undefined;
+    return { ...result, stageNote: renderGateNote(stage.gateNote, { env, prNumber }) };
   }
 
   async setup(command: string, run: StageRun): Promise<StageResult> {

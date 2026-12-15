@@ -4,9 +4,11 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { GhPullRequestLookup } from '../github/gh-pull-request-lookup.js';
 import type { RunRecord } from '../tasks/task-state.js';
 import { DriverHarness, type DriverHarnessInput } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
+import { GhStub } from '../testing/gh-stub.js';
 import { ReleaseHookStore } from '../testing/release-hook-store.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
@@ -81,6 +83,44 @@ describe('TaskDriver gates', () => {
     h.runner.enqueue({ turns: [{ text: 'Some questions.' }] });
 
     expect(await h.drive(task.id)).toMatchObject({ stage: 'synth', status: 'awaiting_gate' });
+  });
+});
+
+describe('TaskDriver stage gate notes', () => {
+  const stubs: GhStub[] = [];
+
+  afterEach(() => {
+    stubs.splice(0).forEach((stub) => stub.remove());
+  });
+
+  function noteHarness(gateNote: string): { h: DriverHarness; gh: GhStub } {
+    const gh = GhStub.create({ prNumber: 7 });
+    stubs.push(gh);
+    const h = harness(
+      { stages: [{ name: 'ship', description: 'Ship', run: 'true', gate: 'human', gateNote }, buildStage] },
+      { pullRequests: (launcher) => new GhPullRequestLookup({ launcher, env: { PATH: gh.path() } }) },
+    );
+    return { h, gh };
+  }
+
+  it('waits with the declared gate note', async () => {
+    const { h, gh } = noteHarness('Approving ships ${FAC_TASK_ID} to ${FAC_BASE_BRANCH}.');
+    const task = h.newTask();
+
+    const gated = await h.drive(task.id);
+
+    expect(gated).toMatchObject({ status: 'awaiting_gate', note: `Approving ships ${task.id} to main.` });
+    expect(gh.calls()).toEqual([]);
+  });
+
+  it('renders the PR number from gh', async () => {
+    const { h, gh } = noteHarness('PR #${FAC_PR_NUMBER}');
+    const task = h.newTask();
+
+    const gated = await h.drive(task.id);
+
+    expect(gated.note).toBe('PR #7');
+    expect(gh.calls()).toEqual([`pr view ${task.branch} --json number --jq .number`]);
   });
 });
 
@@ -426,6 +466,15 @@ describe('TaskDriver gate questions', () => {
     expect(gated.note).toContain('Approve or reply to continue past "synthesize". Gate questions are only in markdown (');
     expect(gated.note).toContain(problem);
     expect(gated.note).toContain('read questions.md in the task folder.');
+  });
+
+  it('appends markdown-only to the declared gate note', async () => {
+    const h = GateFixture.harness({ gateNote: 'Read it.' });
+    harnesses.push(h);
+
+    const gated = await GateFixture.awaitingTask(h, {});
+
+    expect(gated.note).toMatch(/^Read it\.\. Gate questions are only in markdown \(/);
   });
 
   it("deletes the previous round's gate.json before a re-run", async () => {

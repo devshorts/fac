@@ -1,6 +1,8 @@
 import type { RuntimeEnv } from '../env/runtime-env.js';
+import type { PullRequestLookup } from '../github/pull-request-lookup.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
+import type { ProcessLauncher } from '../process/process-launcher.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import { CountingIdEnv } from './counting-id-env.js';
 import { FakeRunner } from './fake-runner.js';
@@ -9,6 +11,7 @@ import { TempRepo, type TempRepoInput } from './temp-repo.js';
 
 export interface DriverHarnessInput extends TempRepoInput {
   store?: (paths: FactoryPaths, env: RuntimeEnv) => TaskStore;
+  pullRequests?: (launcher: ProcessLauncher) => PullRequestLookup;
 }
 
 /** RepoDriverHarness with FakeRunner standing in for both agent CLIs. */
@@ -24,6 +27,7 @@ export class DriverHarness extends RepoDriverHarness {
       launcher: new NodeProcessLauncher({ killGraceMs: 200 }),
       runners: { claude: runner, agy: runner },
       store: input.store,
+      pullRequests: input.pullRequests,
     });
   }
 

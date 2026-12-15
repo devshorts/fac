@@ -4,6 +4,7 @@ import { loadFactoryConfig } from '../config/loader.js';
 import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { CliGitService } from '../git/cli-git-service.js';
+import { GhPullRequestLookup } from '../github/gh-pull-request-lookup.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
@@ -82,6 +83,7 @@ export class FactoryApp implements FactoryAppApi {
       store: new FileTaskStore(paths, env),
       shell: new LoggedShellRunner(launcher),
       runners: createRunners({ launcher, env }),
+      pullRequests: new GhPullRequestLookup({ launcher }),
       driverStarter: new DetachedDriverStarter(paths, deps.driverArgv),
     });
   }

@@ -161,6 +161,18 @@ describe('applyStageResult', () => {
     expect(after.note).toBe('Approve or reply to continue past "review". Read x.md.');
   });
 
+  it('uses stageNote in place of the generic note at a human gate', () => {
+    const after = stageResult(EngineFixtures.task({ stage: 'review' }), { kind: 'pass', stageNote: 'X' });
+
+    expect(after.note).toBe('X');
+  });
+
+  it('appends the persona gateNote to stageNote', () => {
+    const after = stageResult(EngineFixtures.task({ stage: 'review' }), { kind: 'pass', stageNote: 'X', gateNote: 'Y' });
+
+    expect(after.note).toBe('X. Y');
+  });
+
   it('ignores gateNote when the pass advances', () => {
     const after = stageResult(EngineFixtures.task({ stage: 'plan' }), { kind: 'pass', gateNote: 'Read x.md.' });
 

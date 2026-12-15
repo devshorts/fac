@@ -1,6 +1,7 @@
 import type { FactoryConfig, RunnerKind } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GitService } from '../git/git-service.js';
+import type { PullRequestLookup } from '../github/pull-request-lookup.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher, ShellRunner } from '../process/process-launcher.js';
 import type { AgentRunner } from '../runners/runner.js';
@@ -24,6 +25,8 @@ export interface DriverDeps {
   shell: ShellRunner;
   runners: Record<RunnerKind, AgentRunner>;
   launcher: ProcessLauncher;
+  /** Fills ${FAC_PR_NUMBER} in stage gate notes. */
+  pullRequests: PullRequestLookup;
   /** now() must be wall-clock time: persona `writes` are checked against file mtimes. */
   env: RuntimeEnv;
 }

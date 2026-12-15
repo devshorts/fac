@@ -98,6 +98,10 @@ runUntilRest:
 - Cleanup stage: refuse if dirty -> fail "worktree has uncommitted changes"; else removeWorktree.
 - SIGTERM/SIGINT on `fac drive`: launcher.killAll(), status paused note "driver interrupted", release lock, exit 130.
 - Each RunRecord is appended to task.runs and saved as soon as it starts (so the TUI can tail it) and updated on end.
+  On end it also records its wall time in milliseconds and, when the runner CLI reports them, the input, output,
+  cache-read and cache-creation token counts and the run's cost. claude reports a cumulative cost per session, so a
+  resumed run records only the increase over the session's earlier runs. All of these are optional, so older
+  state.yaml files still load.
 
 ## FactoryApp (engine/factory-app.ts) implements FactoryAppApi
 
@@ -119,7 +123,9 @@ Every command and option has a description and an example in its help.
 `fac questions <id> [--json]` (the gate.json questions of the gate the task waits on), `fac say <id> <text...>`,
 `fac pause <id>`, `fac stop <id>`, `fac resume <id>`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,
 `fac open <id>` (interactive resume in the worktree), `fac workflow` (stages with gate + description),
-`fac personas` (name, runner, model, description), `fac drive <id>` (internal, still documented),
+`fac personas` (name, runner, model, description), `fac stats [id] [--json]` (per-stage wall time, tokens, cost,
+runs and loops; with no id, every task plus the median time to merge and each stage's share of wall time),
+`fac drive <id>` (internal, still documented),
 `fac help [command]`. Top-level help lists commands grouped (everyday / steering / inspect / internal) plus a short
 "how it works" paragraph. Errors: FactoryError -> message to stderr, exit 1, no stack.
 

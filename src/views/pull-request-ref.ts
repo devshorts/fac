@@ -1,4 +1,4 @@
-import { PULL_URL } from '../text/url-scan.js';
+import { PULL_URL } from './url-scan.js';
 
 export type PullRequestState = 'open' | 'merged' | 'closed';
 

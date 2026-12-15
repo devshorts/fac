@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
 import { RunLogReader } from '../../logs/run-log-reader.js';
 import { resumeCommandLine } from '../../views/task-labels.js';
-import { listTaskFiles } from '../task-files.js';
+import { listTaskFiles } from '../../views/task-files.js';
 
 export const LOG_TAIL_LINES = 15;
 const RAW_LINES_SCANNED = 400;

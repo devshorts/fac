@@ -2,7 +2,7 @@ import { renderMarkdown } from '../text/markdown-lines.js';
 import { span, type Span, type StyledLine } from '../text/styled-text.js';
 import type { Tone } from '../text/theme.js';
 import { clipSpans, wrapSpans } from '../text/word-wrap.js';
-import { toolRunSummary, type ChatBlock } from './chat-model.js';
+import { toolRunSummary, type ChatBlock } from '../../views/chat-model.js';
 
 export interface ChatLinesOptions {
   /** Columns available. */

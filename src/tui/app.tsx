@@ -34,7 +34,7 @@ import { routeMouse } from './mouse-routing.js';
 import { helpLayout, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
-import { RunChatCache } from './task-view/run-chat-cache.js';
+import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from './task-view/run-log-link-scanner.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
 import { stepFocus, viewKeyScope, type FocusKey } from './task-view/task-view-focus.js';

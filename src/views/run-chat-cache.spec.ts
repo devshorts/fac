@@ -4,8 +4,8 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { FactoryPaths } from '../../paths/factory-paths.js';
-import { agentRun, FakeFactoryApp } from '../../testing/fake-factory-app.js';
+import { FactoryPaths } from '../paths/factory-paths.js';
+import { agentRun, FakeFactoryApp } from '../testing/fake-factory-app.js';
 import { RunChatCache } from './run-chat-cache.js';
 
 const RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });

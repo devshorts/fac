@@ -1,9 +1,14 @@
-import type { FactoryConfig, Gate, Persona, PersonaStage, TaskSize, Workflow } from '../config/schema.js';
+import type { FactoryConfig, Persona, PersonaStage, TaskSize, Workflow } from '../config/schema.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { QueueMove } from '../queue/task-queue.js';
 import type { Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
+import type { ResumeTarget } from './resume-target.js';
+import type { TaskView } from './task-view.js';
+
+export type { ResumeTarget } from './resume-target.js';
+export type { TaskView } from './task-view.js';
 
 /** Outcome of executing one stage, fed to applyStageResult (engine/transitions.ts). */
 export type StageResult =
@@ -116,22 +121,6 @@ export type ParseSignals = (turnTexts: readonly string[], flagNames?: readonly s
  * FAC_WORKTREE, FAC_REPO_ROOT, plus FAC_VAR_<UPPER_SNAKE> for each workflow var. All paths absolute. */
 export type BuildCommandEnv = (input: { task: TaskState; workflow: Workflow; paths: FactoryPaths }) => Record<string, string>;
 
-export interface TaskView {
-  task: TaskState;
-  driverAlive: boolean;
-  /** status is running but no live driver holds the lock (crashed). */
-  stale: boolean;
-  /** Most recent run, if any. */
-  lastRun?: RunRecord;
-  /** Waiting on the human: awaiting_gate, blocked, failed, or stale. */
-  needsYou: boolean;
-  gate: Gate | undefined;
-  /** URL recorded by `fac artifact`; absent until recorded. */
-  artifactUrl?: string;
-  /** The current stage's gate.json lists boards and has no published URL. */
-  boardsUnpublished: boolean;
-}
-
 export interface NewTaskInput {
   title: string;
   brief: string;
@@ -160,13 +149,6 @@ export interface QueuedTaskView {
 export interface PauseInput {
   source: HoldSource;
   reason?: string;
-}
-
-export interface ResumeTarget {
-  argv: string[];
-  cwd: string;
-  /** Display name of the session, e.g. "fac T-011 synthesize (synthesizer)". */
-  sessionName: string;
 }
 
 /** factory-app.ts: the facade the CLI, TUI and skill use. Every mutating call appends to the inbox and then

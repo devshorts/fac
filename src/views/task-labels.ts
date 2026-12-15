@@ -1,5 +1,6 @@
 import { isPersonaStage, type FactoryConfig, type RunnerKind } from '../config/schema.js';
-import type { ResumeTarget, TaskView } from '../engine/engine-contracts.js';
+import type { ResumeTarget } from '../engine/resume-target.js';
+import type { TaskView } from '../engine/task-view.js';
 import { latestAgentSession } from '../tasks/agent-session.js';
 import type { Hold, SizeSource, TaskState } from '../tasks/task-state.js';
 

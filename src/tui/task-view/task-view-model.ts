@@ -7,23 +7,19 @@ import { configForTask } from '../../engine/task-workflow.js';
 import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
+import { buildChat, foldChat, thinkingPersona, type ChatBlock, type ChatEntry, type RunChat } from '../../views/chat-model.js';
+import { findPullRequest, type PullRequestRef } from '../../views/pull-request-ref.js';
+import { dedupeArtifacts, findArtifacts, type Artifact } from '../../views/task-artifacts.js';
+import { buildDecisions } from '../../views/task-decisions.js';
 import { sessionLabel, sizeDetailLabel, stagePersona } from '../../views/task-labels.js';
 import type { OverviewLayout, TaskViewLayout } from '../screen-layout.js';
 import { safeLinkUrl } from '../terminal/terminal-hyperlink.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { plainLine, span, type Span, type StyledLine } from '../text/styled-text.js';
-import { scanUrls } from '../text/url-scan.js';
 import { labelledRow, wrapLines, wrapSpans } from '../text/word-wrap.js';
 import { chatLines } from './chat-lines.js';
-import { buildChat, foldChat, thinkingPersona, type ChatBlock, type ChatEntry, type RunChat } from './chat-model.js';
-import { findPullRequest, type PullRequestRef } from './pull-request-ref.js';
 import { buildHeader, type TaskViewHeader } from './task-view-header.js';
 import type { ViewState } from './task-view-state.js';
-
-export interface Artifact {
-  readonly label: string;
-  readonly url: string;
-}
 
 /** A labelled task fact the Artifacts card shows after the links. */
 export interface TaskFact {
@@ -85,54 +81,6 @@ export interface TaskViewModel {
 const DECISIONS_FILE = 'decisions.md';
 const DESIGN_FILE = /^design.*\.md$/;
 const LABEL_WIDTH = 8;
-
-function firstLine(text: string): string {
-  return text.split('\n').find((line) => line.trim().length > 0)?.trim() ?? '';
-}
-
-const ARTIFACT_URL = /^https:\/\/claude\.ai\/(code\/)?artifact\//;
-
-function labelBefore(line: string, index: number): string {
-  return line
-    .slice(0, index)
-    .replace(/^[\s#>*-]+/, '')
-    .replace(/[\s:*-]+$/, '');
-}
-
-function lineArtifacts(line: string, source: string): Artifact[] {
-  return scanUrls(line).flatMap(({ url, index }): Artifact[] => {
-    if (!ARTIFACT_URL.test(url)) return [];
-    const label = labelBefore(line, index);
-    return [{ label: label.length > 0 ? label : source, url }];
-  });
-}
-
-/** claude.ai artifact links, first mention wins. */
-export function findArtifacts(sources: readonly { source: string; text: string }[]): Artifact[] {
-  return dedupeArtifacts(sources.flatMap(({ source, text }) => text.split('\n').flatMap((line) => lineArtifacts(line, source))));
-}
-
-/** First occurrence of each URL wins; order preserved. */
-export function dedupeArtifacts(artifacts: readonly Artifact[]): Artifact[] {
-  const seen = new Set<string>();
-  return artifacts.filter((artifact) => !seen.has(artifact.url) && seen.add(artifact.url));
-}
-
-const DECISION_LINE = /^\s*[-*]\s+(.+\([^)]+\))\s*$/;
-
-/** Approvals and gate replies from the inbox, oldest first, then the `- <decision> (<who>)` lines of decisions.md. */
-export function buildDecisions(events: readonly InboxEvent[], decisionsLines: readonly string[]): string[] {
-  const fromInbox = events.flatMap((event) => {
-    if (event.type === 'approve') return [`Approved ${event.stage} (you)`];
-    if (event.type === 'reply') return [`Replied at ${event.stage}: ${firstLine(event.text)} (you)`];
-    return [];
-  });
-  const recorded = decisionsLines.flatMap((line) => {
-    const match = DECISION_LINE.exec(line);
-    return match?.[1] === undefined ? [] : [match[1]];
-  });
-  return [...fromInbox, ...recorded];
-}
 
 function designFileArtifacts(taskDir: string, files: readonly TaskFileText[]): Artifact[] {
   return files.flatMap((file) => {

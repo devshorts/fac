@@ -2,10 +2,11 @@ import { execFileSync } from 'node:child_process';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { BASE_COMMITS_PREFIX, parseRebaseConflict, REBASE_CONFLICT_PREFIX } from '../engine/rebase-conflict.js';
 import { StageScriptRepo } from '../testing/stage-script-repo.js';
 
 const BRANCH = 'factory/T-001-a';
-const CONFLICT_HEADER = `rebase conflict: ${BRANCH} does not rebase cleanly onto origin/main`;
+const CONFLICT_HEADER = `${REBASE_CONFLICT_PREFIX} ${BRANCH} does not rebase cleanly onto origin/main`;
 
 let stage: StageScriptRepo;
 
@@ -36,8 +37,13 @@ function descendsFromOriginMain(): boolean {
   }
 }
 
-function conflictReport(tail: string[]): { header: string | undefined; files: string[] } {
-  return { header: tail.at(-3), files: tail.slice(-2).sort() };
+function conflictReport(tail: string[]): { header: string | undefined; files: string[] | undefined; commits: string[] } {
+  const markerIndex = tail.findIndex((line) => line.startsWith(BASE_COMMITS_PREFIX));
+  return {
+    header: tail.find((line) => line.startsWith(REBASE_CONFLICT_PREFIX)),
+    files: parseRebaseConflict(tail)?.files.sort(),
+    commits: markerIndex === -1 ? [] : tail.slice(markerIndex + 1),
+  };
 }
 
 describe('shipped pr stage', () => {
@@ -51,6 +57,7 @@ describe('shipped pr stage', () => {
     expect(conflictReport(result.tail)).toEqual({
       header: expect.stringMatching(new RegExp(`^${CONFLICT_HEADER}`)),
       files: ['notes.md', 'shared.txt'],
+      commits: [expect.stringMatching(/^[0-9a-f]{7,} other task$/)],
     });
     expect(stage.isRebaseInProgress()).toBe(false);
     expect(stage.repo.git('status')).not.toContain('rebase in progress');
@@ -99,6 +106,7 @@ describe('shipped merge stage', () => {
     expect(conflictReport(result.tail)).toEqual({
       header: expect.stringMatching(new RegExp(`^${CONFLICT_HEADER}`)),
       files: ['notes.md', 'shared.txt'],
+      commits: [expect.stringMatching(/^[0-9a-f]{7,} other task$/)],
     });
     expect(stage.gh.calls().some((call) => call.startsWith('pr merge'))).toBe(false);
     expect(stage.head()).toBe(before);

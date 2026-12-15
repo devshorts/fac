@@ -226,6 +226,24 @@ describe('loadFactoryConfig', () => {
     expect(config.workflow.vars['check']).toBe('');
   });
 
+  it('rejects conflictLoops below 1', () => {
+    fixture.write('factory.yaml', WORKFLOW.replace('    run: echo ship', '    run: echo ship\n    conflictLoops: 0'));
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const locations = fixture.configError().issues.map((issue) => `${issue.file} ${issue.path}`);
+
+    expect(locations.some((location) => location.startsWith('.factory/factory.yaml stages.1'))).toBe(true);
+  });
+
+  it('keeps a persona stage conflictLoops', () => {
+    fixture.write('factory.yaml', WORKFLOW.replace('    persona: planner', '    persona: planner\n    conflictLoops: 7'));
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const config = loadFactoryConfig(fixture.paths);
+
+    expect(config.workflow.stages[0]).toMatchObject({ conflictLoops: 7 });
+  });
+
   it('accepts a stage gateNote', () => {
     fixture.write('factory.yaml', WORKFLOW.replace('    persona: planner', '    persona: planner\n    gateNote: some text'));
     fixture.write('personas/planner.yaml', PLANNER);
@@ -517,8 +535,8 @@ stages:
 
     const { stages } = loadFactoryConfig(fixture.paths).workflow;
 
-    expect(stages.find((stage) => stage.name === 'pr')).toMatchObject({ onFail: 'build', maxLoops: 1 });
-    expect(stages.find((stage) => stage.name === 'merge')).toMatchObject({ onFail: 'build', maxLoops: 1 });
+    expect(stages.find((stage) => stage.name === 'pr')).toMatchObject({ onFail: 'build', maxLoops: 1, conflictLoops: 5 });
+    expect(stages.find((stage) => stage.name === 'merge')).toMatchObject({ onFail: 'build', maxLoops: 1, conflictLoops: 5 });
   });
 
   it('ships a pr stage that rebases onto the base branch before pushing', () => {

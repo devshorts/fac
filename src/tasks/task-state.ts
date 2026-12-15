@@ -99,6 +99,8 @@ export const TaskStateSchema = z.strictObject({
   setupDone: z.boolean().default(false),
   /** stage name -> times it failed back to its onFail stage */
   loops: z.record(z.string(), z.number().int()).default({}),
+  /** stage name -> rebase conflicts that sent it back to onFail since it last passed or the task resumed */
+  conflictLoops: z.record(z.string(), z.number().int()).default({}),
   /** Why the task is blocked/failed/paused, or what the gate is waiting on. */
   note: z.string().optional(),
   /** Human feedback to deliver on the next run of the current stage (from a reply at the gate). */

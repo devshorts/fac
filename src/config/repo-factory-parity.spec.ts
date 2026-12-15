@@ -73,6 +73,9 @@ describe('shipped builder prompt', () => {
       'full checks',
       'Do not push',
       'read review.md, structure.md and the feedback first',
+      "both this task's change and the change already on the base branch survive",
+      'commit the fixes',
+      'Change no behaviour beyond what the merge needs',
     ]) {
       expect(prompt).toContain(phrase);
     }

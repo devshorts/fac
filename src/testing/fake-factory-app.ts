@@ -44,6 +44,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       status: options.status,
       setupDone: true,
       loops: {},
+      conflictLoops: {},
       inboxCursor: 0,
       runs,
       ...(options.size === undefined ? {} : { size: options.size }),

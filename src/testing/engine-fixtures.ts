@@ -41,6 +41,7 @@ export class EngineFixtures {
       status: 'running',
       setupDone: true,
       loops: {},
+      conflictLoops: {},
       inboxCursor: 0,
       runs: [],
       dependsOn: [],

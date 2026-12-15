@@ -18,7 +18,7 @@ import type { GitService } from '../git/git-service.js';
 import type { PullRequestLookup } from '../github/pull-request-lookup.js';
 import { OnboardingApplier } from '../onboard/onboarding-applier.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import type { ShellRunner } from '../process/process-launcher.js';
+import type { ShellRunner, ShellRunResult } from '../process/process-launcher.js';
 import { appendShellLogLine } from '../process/shell-output-log.js';
 import {
   GATE_QUESTIONS_FILE,
@@ -35,6 +35,7 @@ import type { InboxRunChannel } from './driver-run-channel.js';
 import type { PersonaRuns } from './driver-persona-runs.js';
 import type { TaskRecord } from './driver-task-record.js';
 import { buildPrompt } from './prompt.js';
+import { parseRebaseConflict } from './rebase-conflict.js';
 import { parseSignals } from './signals.js';
 import { flagsReadFrom } from './stage-lookup.js';
 import { stageSkipReason } from './stage-skip.js';
@@ -102,7 +103,7 @@ export class StageExecutor {
   }
 
   async setup(command: string, run: StageRun): Promise<StageResult> {
-    const result = await this.shellRun({ command, kind: 'setup' }, run);
+    const result = shellStageResult(await this.shellRun({ command, kind: 'setup' }, run));
     if (result.kind === 'fail') {
       return { kind: 'error', reason: `setup failed: ${result.reason}\n${result.failureContext}` };
     }
@@ -249,11 +250,17 @@ export class StageExecutor {
     return this.deps.store.taskFileMtime(taskId, name)?.getTime();
   }
 
-  private command(stage: CommandStage, run: StageRun): Promise<StageResult> {
-    return this.shellRun({ command: stage.run, kind: 'command' }, run);
+  /** A failed command whose output reports a rebase conflict yields a conflict result. */
+  private async command(stage: CommandStage, run: StageRun): Promise<StageResult> {
+    const shell = await this.shellRun({ command: stage.run, kind: 'command' }, run);
+    const result = shellStageResult(shell);
+    if (result.kind !== 'fail') return result;
+
+    const conflict = parseRebaseConflict(shell.tail);
+    return conflict === undefined ? result : { ...result, kind: 'conflict', files: conflict.files };
   }
 
-  private async shellRun(input: { command: string; kind: RunKind }, run: StageRun): Promise<StageResult> {
+  private async shellRun(input: { command: string; kind: RunKind }, run: StageRun): Promise<ShellRunResult> {
     const { record, channel } = run;
     const task = record.state;
     const started = record.startRun({ stage: task.stage, kind: input.kind });
@@ -265,10 +272,7 @@ export class StageExecutor {
       shouldStop: () => channel.control() === 'stop',
     });
     record.endRun(started.runId, { exitCode: result.exitCode });
-
-    if (result.stopped) return { kind: 'stopped' };
-    if (result.exitCode === 0) return { kind: 'pass' };
-    return { kind: 'fail', reason: `command exited with code ${result.exitCode}`, failureContext: result.tail.join('\n') };
+    return result;
   }
 
   private cleanup(stage: CleanupStage, run: StageRun): StageResult {
@@ -317,4 +321,10 @@ export class StageExecutor {
     this.deps.git.removeWorktree({ repoRoot: this.deps.paths.repoRoot, worktreePath, force: false });
     return { kind: 'pass' };
   }
+}
+
+function shellStageResult(result: ShellRunResult): StageResult {
+  if (result.stopped) return { kind: 'stopped' };
+  if (result.exitCode === 0) return { kind: 'pass' };
+  return { kind: 'fail', reason: `command exited with code ${result.exitCode}`, failureContext: result.tail.join('\n') };
 }

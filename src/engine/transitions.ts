@@ -35,23 +35,52 @@ export function waitsAtGate(gate: Gate, needsHuman: boolean | undefined): boolea
 
 function applyPass(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'pass' }>): TaskState {
   const gate = requireStage(workflow, task.stage).gate;
-  return waitsAtGate(gate, result.needsHuman) ? awaitGate(task, result) : advance(task, workflow);
+  const passed = { ...task, conflictLoops: { ...task.conflictLoops, [task.stage]: 0 } };
+  return waitsAtGate(gate, result.needsHuman) ? awaitGate(passed, result) : advance(passed, workflow);
 }
 
-function applyFail(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'fail' }>): TaskState {
+type LoopTarget = NonNullable<ReturnType<typeof loopTarget>>;
+
+/** Which per-stage counter a loop-back spends, its cap, and the note written when the cap is exceeded. */
+interface LoopBudget {
+  counter: 'loops' | 'conflictLoops';
+  cap: (target: LoopTarget) => number;
+  blockedNote: (count: number) => string;
+}
+
+function loopBack(task: TaskState, workflow: Workflow, input: { budget: LoopBudget; reason: string; failureContext: string }): TaskState {
   const target = loopTarget(requireStage(workflow, task.stage));
   if (target === undefined) {
-    return { ...task, status: 'blocked', note: result.reason };
+    return { ...task, status: 'blocked', note: input.reason };
   }
 
-  const count = (task.loops[task.stage] ?? 0) + 1;
-  const loops = { ...task.loops, [task.stage]: count };
-  if (count > target.maxLoops) {
-    return { ...task, loops, status: 'blocked', note: `${result.reason} (failed ${count} times)` };
+  const { counter, cap, blockedNote } = input.budget;
+  const count = (task[counter][task.stage] ?? 0) + 1;
+  const spent = { [counter]: { ...task[counter], [task.stage]: count } };
+  if (count > cap(target)) {
+    return { ...task, ...spent, status: 'blocked', note: blockedNote(count) };
   }
 
   const { note: _note, ...rest } = task;
-  return { ...rest, loops, stage: target.onFail, status: 'ready', pendingFeedback: result.failureContext };
+  return { ...rest, ...spent, stage: target.onFail, status: 'ready', pendingFeedback: input.failureContext };
+}
+
+function applyFail(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'fail' }>): TaskState {
+  const budget: LoopBudget = {
+    counter: 'loops',
+    cap: (target) => target.maxLoops,
+    blockedNote: (count) => `${result.reason} (failed ${count} times)`,
+  };
+  return loopBack(task, workflow, { budget, reason: result.reason, failureContext: result.failureContext });
+}
+
+function applyConflict(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'conflict' }>): TaskState {
+  const budget: LoopBudget = {
+    counter: 'conflictLoops',
+    cap: (target) => target.conflictLoops,
+    blockedNote: (count) => `rebase conflict persisted after ${count} attempts; conflicting files: ${result.files.join(', ')}`,
+  };
+  return loopBack(task, workflow, { budget, reason: result.reason, failureContext: result.failureContext });
 }
 
 function applyResult(task: TaskState, workflow: Workflow, result: StageResult): TaskState {
@@ -60,6 +89,8 @@ function applyResult(task: TaskState, workflow: Workflow, result: StageResult): 
       return applyPass(task, workflow, result);
     case 'fail':
       return applyFail(task, workflow, result);
+    case 'conflict':
+      return applyConflict(task, workflow, result);
     case 'error':
       return { ...task, status: 'failed', note: result.reason };
     case 'stopped':
@@ -106,7 +137,8 @@ function resume(task: TaskState, now: string): Transition {
   }
   const { note: _note, ...rest } = task;
   const loops = { ...task.loops, [task.stage]: 0 };
-  return { task: { ...rest, loops, status: 'ready', updatedAt: now }, effect: NO_EFFECT };
+  const conflictLoops = { ...task.conflictLoops, [task.stage]: 0 };
+  return { task: { ...rest, loops, conflictLoops, status: 'ready', updatedAt: now }, effect: NO_EFFECT };
 }
 
 function approve(task: TaskState, workflow: Workflow, input: { stage: string; now: string }): Transition {

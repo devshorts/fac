@@ -1,0 +1,48 @@
+workflow: 13 stages, lanes small | medium | large
++-- small
+|   +-- intake       intake (claude)              gate auto
+|   +-- plan         planner (claude)             gate if-needed  skipped: size small is not in [medium, large]
+|   +-- plan-review  plan-critic (claude)         gate auto       skipped: size small is not in [large]
+|   +-- synthesize   synthesizer (claude)         gate if-needed  skipped: size small is not in [large]
+|   +-- design       designer (claude)            gate if-needed  skipped: size small is not in [large]
+|   +-- build        builder (claude)             gate auto
+|   +-- structure    structure-reviewer (claude)  gate auto       skipped: size small is not in [medium, large]
+|   +-- review       reviewer (claude)            gate auto
+|   |   `-- review --FAIL--> build (max 2)
+|   +-- pr           command                      gate auto
+|   +-- ci           ci-shepherd (claude)         gate auto
+|   +-- merge        command                      gate auto
+|   +-- deploy       command                      gate auto
+|   `-- cleanup      cleanup                      gate auto
++-- medium
+|   +-- intake       intake (claude)              gate auto
+|   +-- plan         planner (claude)             gate if-needed
+|   +-- plan-review  plan-critic (claude)         gate auto       skipped: size medium is not in [large]
+|   +-- synthesize   synthesizer (claude)         gate if-needed  skipped: size medium is not in [large]
+|   +-- design       designer (claude)            gate if-needed  skipped: size medium is not in [large]
+|   +-- build        builder (claude)             gate auto
+|   +-- structure    structure-reviewer (claude)  gate auto
+|   |   `-- structure --FAIL--> build (max 1)
+|   +-- review       reviewer (claude)            gate auto
+|   |   `-- review --FAIL--> build (max 2)
+|   +-- pr           command                      gate auto
+|   +-- ci           ci-shepherd (claude)         gate auto
+|   +-- merge        command                      gate auto
+|   +-- deploy       command                      gate auto
+|   `-- cleanup      cleanup                      gate auto
+`-- large
+    +-- intake       intake (claude)              gate auto
+    +-- plan         planner (claude)             gate if-needed
+    +-- plan-review  plan-critic (claude)         gate auto
+    +-- synthesize   synthesizer (claude)         gate if-needed  if plan-review FINDINGS
+    +-- design       designer (claude)            gate if-needed
+    +-- build        builder (claude)             gate auto
+    +-- structure    structure-reviewer (claude)  gate auto
+    |   `-- structure --FAIL--> build (max 1)
+    +-- review       reviewer (claude)            gate auto
+    |   `-- review --FAIL--> build (max 2)
+    +-- pr           command                      gate auto
+    +-- ci           ci-shepherd (claude)         gate auto
+    +-- merge        command                      gate auto
+    +-- deploy       command                      gate auto
+    `-- cleanup      cleanup                      gate auto

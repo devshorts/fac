@@ -16,6 +16,8 @@ const VIEWS = [
   taskView('T-007', { status: 'ready', queueRank: 'a1', hold: { source: 'skill', reason: 'waits for T-011' } }),
   taskView('T-008', { status: 'ready', queueRank: 'a3', dependsOn: ['T-002', 'T-001'], hold: { source: 'cli' } }),
   taskView('T-009', { status: 'blocked', runs: [RUN] }),
+  taskView('T-010', { status: 'cancelled', runs: [RUN] }),
+  taskView('T-011', { status: 'cancelled' }),
 ];
 
 function summary(rows: readonly DashboardRow[]): string[] {
@@ -25,7 +27,7 @@ function summary(rows: readonly DashboardRow[]): string[] {
 }
 
 describe('dashboardRows', () => {
-  it('lists active tasks, then the queue numbered by rank, and hides done tasks', () => {
+  it('lists active tasks, then the queue numbered by rank, and hides done and cancelled tasks', () => {
     expect(summary(dashboardRows(VIEWS, false))).toEqual([
       'active T-003',
       'active T-009',
@@ -38,8 +40,8 @@ describe('dashboardRows', () => {
     ]);
   });
 
-  it('shows done tasks last when asked', () => {
-    expect(summary(dashboardRows(VIEWS, true)).at(-1)).toBe('done T-002');
+  it('shows done and cancelled tasks last when asked', () => {
+    expect(summary(dashboardRows(VIEWS, true)).slice(-3)).toEqual(['done T-002', 'done T-010', 'done T-011']);
   });
 
   it('puts every view in exactly one group', () => {

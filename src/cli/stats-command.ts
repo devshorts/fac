@@ -63,7 +63,7 @@ export function formatFactoryStats(stats: FactoryStats): string {
   return [
     formatTable(['ID', 'STATUS', ...TOTALS_HEADERS, 'TO MERGE', 'TITLE'], taskRows),
     '',
-    `Tasks: ${summary.taskCount} (${summary.mergedTaskCount} merged)`,
+    `Tasks: ${summary.taskCount} (${summary.doneTaskCount} done, ${summary.cancelledTaskCount} cancelled, ${summary.mergedTaskCount} merged)`,
     `Median time to merge: ${optionalDuration(summary.medianTimeToMergeMs)}`,
     '',
     formatTable(['STAGE', 'WALL', 'SHARE'], shareRows),

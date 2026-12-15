@@ -1,8 +1,9 @@
 import type { QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
 import { queueEntries, queueStatus, type QueueStatus } from '../queue/task-queue.js';
-import { isQueued } from '../tasks/task-state.js';
+import { isQueued, TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { queueMarkers } from './task-labels.js';
 
+/** done holds both done and cancelled tasks. */
 export type DashboardGroup = 'active' | 'queued' | 'done';
 
 export interface DashboardRow {
@@ -16,7 +17,7 @@ export interface DashboardRow {
 }
 
 function groupOf(view: TaskView): DashboardGroup {
-  if (view.task.status === 'done') return 'done';
+  if (TERMINAL_STATUSES.has(view.task.status)) return 'done';
   return isQueued(view.task) ? 'queued' : 'active';
 }
 
@@ -60,7 +61,7 @@ export function findQueued(queue: readonly QueuedTaskView[], taskId: string): Qu
 
 /**
  * The dashboard list: active tasks (needs-you, then running, then the rest, each by id), then queued tasks in
- * queue order numbered 1..n, then done tasks by id when showDone. Every view lands in exactly one group.
+ * queue order numbered 1..n, then done and cancelled tasks by id when showDone. Every view lands in exactly one group.
  */
 export function dashboardRows(views: readonly TaskView[], showDone: boolean): DashboardRow[] {
   const inGroup = (group: DashboardGroup) => views.filter((view) => groupOf(view) === group);

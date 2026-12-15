@@ -128,6 +128,14 @@ const CASES: readonly Case[] = [
     },
   },
   {
+    name: 'a cancelled task has no current stage',
+    input: () => ({ ...unsized(), task: EngineFixtures.task({ stage: 'build', status: 'cancelled', runs: [ran('plan')] }) }),
+    check: (graph) => {
+      expect(node(graph, 'plan').overlay).toEqual({ state: 'ran', runs: 1 });
+      expect(node(graph, 'build').overlay).toEqual({ state: 'not-reached', runs: 0 });
+    },
+  },
+  {
     name: 'a done task has no current stage',
     input: () => ({ ...unsized(), task: EngineFixtures.task({ stage: 'cleanup', status: 'done', runs: [ran('plan')] }) }),
     check: (graph) => {

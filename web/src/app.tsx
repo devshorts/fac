@@ -58,9 +58,10 @@ function Dashboard({ client, openEvents, clock }: AppProps) {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const wide = useWideLayout();
   const rows = dashboard.data?.tasks;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- elapsed times move on when the rows load again
-  const now = useMemo(() => clock(), [clock, rows]);
-  const updatedAt = dashboard.dataUpdatedAt === 0 ? undefined : format(dashboard.dataUpdatedAt, 'HH:mm:ss');
+  const { dataUpdatedAt } = dashboard;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a refresh moves the elapsed times on, also when the rows are equal
+  const now = useMemo(() => clock(), [clock, dataUpdatedAt]);
+  const updatedAt = dataUpdatedAt === 0 ? undefined : format(dataUpdatedAt, 'HH:mm:ss');
   const waitingCount = rows?.filter(row => row.view.needsYou).length ?? 0;
 
   useEffect(() => {

@@ -111,7 +111,7 @@ function isConstructedState(init) {
 }
 
 /** @type {import('eslint').Rule.RuleModule} */
-export const noSharedTestState = {
+const noSharedTestState = {
   meta: {
     type: 'problem',
     docs: {
@@ -190,7 +190,7 @@ function importsTimer(specifier) {
 }
 
 /** @type {import('eslint').Rule.RuleModule} */
-export const noSleep = {
+const noSleep = {
   meta: {
     type: 'problem',
     docs: { description: 'Bans setTimeout, setInterval and timers/promises in tests.' },

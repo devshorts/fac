@@ -1,16 +1,15 @@
-import fs from 'node:fs';
 import path from 'node:path';
 
 import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
 import { configForTask } from '../../engine/task-workflow.js';
 import { RunLogReader } from '../../logs/run-log-reader.js';
 import { GATE_QUESTIONS_FILE, stageMarkdownFiles } from '../../tasks/gate-questions.js';
-import type { TaskStatus } from '../../tasks/task-state.js';
+import { isStopped } from '../../tasks/task-state.js';
 import type { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
 import { buildAttention, type Attention } from '../../views/task-attention.js';
 import { findTaskLinks, taskTextSources, type ArtifactSource, type TaskArtifacts } from '../../views/task-artifacts.js';
 import { buildDecisions } from '../../views/task-decisions.js';
-import { DECISIONS_FILE, linesOfTaskFile, listTaskFiles, readTaskFileLines } from '../../views/task-files.js';
+import { DECISIONS_FILE, linesOfTaskFile, listTaskFiles, readTaskFile, readTaskFileLines } from '../../views/task-files.js';
 import { sessionResumeCommandLine } from '../../views/task-labels.js';
 
 export const LOG_TAIL_LINES = 15;
@@ -65,16 +64,6 @@ export interface DetailPaneSources {
   readonly artifacts: TaskArtifacts;
 }
 
-const STOPPED: ReadonlySet<TaskStatus> = new Set(['blocked', 'failed']);
-
-function readOptional(file: string): string | undefined {
-  try {
-    return fs.readFileSync(file, 'utf8');
-  } catch {
-    return undefined;
-  }
-}
-
 /** Raw lines of the latest command run of the current stage; [] when the stage has none. */
 function stageCommandLog(app: FactoryAppApi, view: TaskView): string[] {
   const { task } = view;
@@ -86,13 +75,13 @@ function stageCommandLog(app: FactoryAppApi, view: TaskView): string[] {
 function readAttention(app: FactoryAppApi, view: TaskView, texts: readonly ArtifactSource[]): Attention {
   const { task } = view;
   const taskDir = app.paths.taskDir(task.id);
-  const stopped = STOPPED.has(task.status);
+  const stopped = isStopped(task.status);
   const stageFiles = stopped ? stageMarkdownFiles(configForTask(app.config, task), task.stage) : [];
   return buildAttention({
     view,
     stageMarkdown: stageFiles.flatMap((name) => texts.filter((text) => text.source === name)),
     commandLog: stopped ? stageCommandLog(app, view) : [],
-    gateJson: task.status === 'awaiting_gate' ? readOptional(path.join(taskDir, GATE_QUESTIONS_FILE)) : undefined,
+    gateJson: task.status === 'awaiting_gate' ? readTaskFile(taskDir, GATE_QUESTIONS_FILE) : undefined,
   });
 }
 

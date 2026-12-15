@@ -1,19 +1,17 @@
 import type { FactoryAppApi } from '../../engine/engine-contracts.js';
-import type { TaskStatus } from '../../tasks/task-state.js';
+import { isStopped, type TaskStatus } from '../../tasks/task-state.js';
 
 /** How the dashboard prompt delivers its text. */
 export type PromptRoute = 'say-then-resume' | 'reply' | 'say';
 
 const ROUTES: Readonly<Partial<Record<TaskStatus, PromptRoute>>> = {
-  blocked: 'say-then-resume',
-  failed: 'say-then-resume',
   awaiting_gate: 'reply',
   running: 'say',
 };
 
 /** The route for a task in `status`; undefined when the prompt has nothing to send to. */
 export function promptRoute(status: TaskStatus): PromptRoute | undefined {
-  return ROUTES[status];
+  return isStopped(status) ? 'say-then-resume' : ROUTES[status];
 }
 
 /**

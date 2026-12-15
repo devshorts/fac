@@ -39,14 +39,21 @@ export function listTaskFiles(taskDir: string): string[] {
   }
 }
 
+/** The file's text; undefined when the file cannot be read. */
+export function readTaskFile(taskDir: string, name: string): string | undefined {
+  try {
+    return fs.readFileSync(path.join(taskDir, name), 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
 /** The file's lines (split on \r?\n, one trailing empty line dropped). [] when the file cannot be read. */
 export function readTaskFileLines(taskDir: string, name: string): string[] {
-  try {
-    const lines = fs.readFileSync(path.join(taskDir, name), 'utf8').split(/\r?\n/);
-    return lines.at(-1) === '' ? lines.slice(0, -1) : lines;
-  } catch {
-    return [];
-  }
+  const text = readTaskFile(taskDir, name);
+  if (text === undefined) return [];
+  const lines = text.split(/\r?\n/);
+  return lines.at(-1) === '' ? lines.slice(0, -1) : lines;
 }
 
 /** Every file listTaskFiles names, with its lines. */

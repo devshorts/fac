@@ -3,6 +3,7 @@ import { Lexer, type Token } from 'marked';
 import type { TaskView } from '../engine/engine-contracts.js';
 import { commandLogStderr } from '../runners/log-format.js';
 import { describeGateProblem, readGateQuestions, type GateQuestions } from '../tasks/gate-questions.js';
+import { isStopped, type StoppedStatus } from '../tasks/task-state.js';
 import type { ArtifactSource } from './task-artifacts.js';
 
 export const FINDINGS_LINES = 5;
@@ -26,7 +27,7 @@ export type Attention =
   | { readonly kind: 'stale' }
   | {
       readonly kind: 'stopped';
-      readonly status: 'blocked' | 'failed';
+      readonly status: StoppedStatus;
       readonly stage: string;
       readonly loops: number;
       /** task.note, else `<stage> <status>`. */
@@ -112,7 +113,7 @@ export function buildAttention(sources: AttentionSources): Attention {
   const { task } = view;
   if (view.stale) return { kind: 'stale' };
   if (task.status === 'awaiting_gate') return gateAttention(sources);
-  if (task.status !== 'blocked' && task.status !== 'failed') return { kind: 'none' };
+  if (!isStopped(task.status)) return { kind: 'none' };
   return {
     kind: 'stopped',
     status: task.status,

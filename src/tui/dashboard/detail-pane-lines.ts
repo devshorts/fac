@@ -4,7 +4,8 @@ import { diffTotalsLabel, type ChangeSize } from '../../views/change-size.js';
 import type { Attention, FailureEvidence } from '../../views/task-attention.js';
 import type { TaskArtifacts } from '../../views/task-artifacts.js';
 import { compactStatusLine, sessionLabel } from '../../views/task-labels.js';
-import { visibleInputText, type LineEditorState } from '../line-editor.js';
+import type { LineEditorState } from '../line-editor.js';
+import { lineInputSpans } from '../line-input-spans.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from '../text/styled-text.js';
 import { labelledRow, wrapSpans } from '../text/word-wrap.js';
 import { promptRoute, type PromptRoute } from './prompt-route.js';
@@ -12,7 +13,6 @@ import { promptRoute, type PromptRoute } from './prompt-route.js';
 const LABEL_WIDTH = 10;
 const EVIDENCE_INDENT = 2;
 const OPTIONS_INDENT = 3;
-const PROMPT_MARK = '> ';
 
 /** The driver facts the i key shows. */
 export interface PaneInternals {
@@ -83,6 +83,10 @@ function questionLines(question: GateQuestion, index: number, width: number): St
   ];
 }
 
+function gateHeading(stage: string, width: number): StyledLine[] {
+  return heading(`Waiting at the ${stage} gate`, width);
+}
+
 function attentionLines(attention: Attention, width: number): StyledLine[] {
   switch (attention.kind) {
     case 'none':
@@ -99,13 +103,13 @@ function attentionLines(attention: Attention, width: number): StyledLine[] {
     }
     case 'gate':
       return [
-        ...heading(`Waiting at the ${attention.stage} gate`, width),
+        ...gateHeading(attention.stage, width),
         ...wrapped([span(attention.gate.summary, 'text')], width),
         ...attention.gate.questions.flatMap((question, index) => questionLines(question, index, width)),
       ];
     case 'gate-unread':
       return [
-        ...heading(`Waiting at the ${attention.stage} gate`, width),
+        ...gateHeading(attention.stage, width),
         ...(attention.note === undefined ? [] : wrapped([span(attention.note, 'text')], width)),
         ...wrapped([span(attention.problem, 'dim')], width),
       ];
@@ -119,13 +123,8 @@ const PROMPT_HINTS: Readonly<Record<PromptRoute, string>> = {
 };
 
 function promptLine(route: PromptRoute, prompt: DetailPaneRequest['prompt'], width: number): StyledLine {
-  const room = Math.max(width - PROMPT_MARK.length, 0);
-  const mark = span(PROMPT_MARK, 'cyan', { bold: prompt.focused });
-  if (!prompt.focused) {
-    const text = prompt.draft.text.length > 0 ? visibleInputText(prompt.draft.text, room + 1) : PROMPT_HINTS[route].slice(0, room);
-    return { spans: [mark, span(text, prompt.draft.text.length > 0 ? 'text' : 'dim')] };
-  }
-  return { spans: [mark, span(visibleInputText(prompt.draft.text, room), 'text'), span(' ', 'ink', { background: 'cyan' })] };
+  const placeholder = prompt.focused ? '' : PROMPT_HINTS[route];
+  return { spans: lineInputSpans({ text: prompt.draft.text, placeholder, focused: prompt.focused, width }) };
 }
 
 function changeSpans(changeSize: ChangeSize | undefined): Span[] {

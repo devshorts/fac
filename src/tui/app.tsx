@@ -9,7 +9,7 @@ import { fileFlowTextLines } from '../graph/file-flow-text.js';
 import { graphTextLines, type GraphTextLine } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import type { LinkOpener } from '../process/link-opener.js';
-import type { TaskState } from '../tasks/task-state.js';
+import { isStopped, type TaskState } from '../tasks/task-state.js';
 import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
@@ -20,7 +20,6 @@ import { pbcopyClipboard, type Clipboard } from './clipboard.js';
 import { ChangeSizeMemo } from './dashboard/change-size-memo.js';
 import { Dashboard } from './dashboard/dashboard.js';
 import { detailPaneLines } from './dashboard/detail-pane-lines.js';
-import { useDetailPromptInput } from './dashboard/detail-prompt-input.js';
 import { promptRoute, sendPrompt } from './dashboard/prompt-route.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
@@ -38,6 +37,7 @@ import {
 } from './key-actions.js';
 import { resolveKeyAction, type KeyScope } from './key-bindings.js';
 import { EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
+import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
 import { DASHBOARD_SPLIT, DASHBOARD_SPLIT_MIN_COLUMNS, helpLayout, SPLIT_STEP_COLUMNS, taskViewPaneBoxes } from './screen-layout.js';
@@ -110,7 +110,7 @@ function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, promptActive: bool
 
 /** The prompt takes the keys when the selection moves onto a task that is stopped and waits for words. */
 function focusesPromptOnSelect(view: TaskViewData | undefined): boolean {
-  return view !== undefined && promptRoute(view.task.status) === 'say-then-resume';
+  return view !== undefined && isStopped(view.task.status);
 }
 
 function pickedStage(mode: Mode): PickedStage | undefined {
@@ -401,7 +401,9 @@ export function App({
     }
   };
 
-  useDetailPromptInput({
+  useLineInputKeys({
+    scope: 'prompt',
+    sendAction: 'send-prompt',
     active: promptActive,
     draft: promptDraft,
     onDraftChange: (draft) => {

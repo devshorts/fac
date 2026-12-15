@@ -6,30 +6,59 @@ import { buildCommandEnv } from '../engine/command-env.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import type { ShellRunResult } from '../process/process-launcher.js';
+import { FileTaskStore } from '../tasks/file-task-store.js';
+import type { TaskState } from '../tasks/task-state.js';
+import { CountingIdEnv } from './counting-id-env.js';
 import { EngineFixtures } from './engine-fixtures.js';
 import { GhStub } from './gh-stub.js';
 import { ShippedConfig } from './shipped-config.js';
 import { TempRepo } from './temp-repo.js';
+import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 
 export type ShippedCommandStage = 'pr' | 'merge';
 
+const TASK_ID = 'T-001';
+const BRIEF = '# Add login\n\n## Problem\nLet users log in.\n';
+
+interface StageScriptRepoParts {
+  repo: TempRepo;
+  task: TaskState;
+  cliArgv: readonly string[];
+}
+
 /**
- * A TempRepo with a bare origin and a task branch checked out in the repo root, which runs the shipped
- * stage scripts from defaults/factory.yaml through LoggedShellRunner with the engine's FAC_* environment.
+ * A TempRepo with a bare origin, a task branch checked out in the repo root and that task in the store (with its
+ * brief.md), which runs the shipped stage scripts from defaults/factory.yaml through LoggedShellRunner with the
+ * engine's FAC_* environment.
  */
 export class StageScriptRepo {
   readonly gh = GhStub.create();
+  readonly repo: TempRepo;
+  readonly branch: string;
+  /** The main commit the branch was cut from; used as FAC_BASE_REF. */
+  readonly baseRef: string;
+  private readonly task: TaskState;
+  private readonly store: FileTaskStore;
+  private readonly cliArgv: readonly string[];
   private readonly logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-stage-log-'));
 
-  private constructor(
-    readonly repo: TempRepo,
-    readonly branch: string,
-    /** The main commit the branch was cut from; used as FAC_BASE_REF. */
-    readonly baseRef: string,
-  ) {}
+  private constructor(parts: StageScriptRepoParts) {
+    this.repo = parts.repo;
+    this.task = parts.task;
+    this.branch = parts.task.branch;
+    this.baseRef = parts.task.baseRef;
+    this.cliArgv = parts.cliArgv;
+    this.store = new FileTaskStore(parts.repo.paths, new CountingIdEnv());
+    fs.mkdirSync(parts.repo.paths.taskDir(TASK_ID), { recursive: true });
+    this.store.init(parts.task);
+    this.writeTaskFile(TASK_BRIEF_FILE, BRIEF);
+  }
 
-  /** Creates the repo, pushes main to a bare origin with `files` committed, and checks out `branch` from main. */
-  static create(input: { branch: string; files: Record<string, string> }): StageScriptRepo {
+  /**
+   * Creates the repo, pushes main to a bare origin with `files` committed, and checks out `branch` from main.
+   * cliArgv runs fac for the stage scripts (FAC_CLI), e.g. BuiltCli.argv.
+   */
+  static create(input: { branch: string; files: Record<string, string>; cliArgv: readonly string[] }): StageScriptRepo {
     const repo = TempRepo.create({
       workflow: { stages: [{ name: 'cleanup', description: 'Clean up', action: 'cleanup' }] },
       personas: [],
@@ -41,7 +70,17 @@ export class StageScriptRepo {
     repo.addBareOrigin();
     const baseRef = repo.git('rev-parse', 'HEAD');
     repo.git('checkout', '-q', '-b', input.branch);
-    return new StageScriptRepo(repo, input.branch, baseRef);
+    const task = EngineFixtures.task({ id: TASK_ID, title: 'Add login', branch: input.branch, baseRef, worktree: '.' });
+    return new StageScriptRepo({ repo, task, cliArgv: input.cliArgv });
+  }
+
+  /** Writes a file into the task folder, e.g. plan.md or pr-description.md. */
+  writeTaskFile(name: string, content: string): void {
+    this.store.writeTaskFile(this.task.id, name, content);
+  }
+
+  removeTaskFile(name: string): void {
+    this.store.removeTaskFile(this.task.id, name);
   }
 
   commitOnBranch(input: { files: Record<string, string>; message: string }): void {
@@ -64,15 +103,8 @@ export class StageScriptRepo {
   /** Runs the stage's `run` script from defaults/factory.yaml. The run log goes to a temp dir outside the repo. */
   runStage(stage: ShippedCommandStage): Promise<ShellRunResult> {
     const config = ShippedConfig.load();
-    const task = EngineFixtures.task({
-      id: 'T-001',
-      title: 'Add login',
-      branch: this.branch,
-      baseRef: this.baseRef,
-      worktree: '.',
-    });
     const env = {
-      ...buildCommandEnv({ task, workflow: config.workflow, paths: this.repo.paths }),
+      ...buildCommandEnv({ task: this.task, workflow: config.workflow, paths: this.repo.paths, cliArgv: this.cliArgv }),
       PATH: `${this.gh.binDir}:${process.env['PATH'] ?? ''}`,
     };
     const shell = new LoggedShellRunner(new NodeProcessLauncher({ killGraceMs: 200 }));

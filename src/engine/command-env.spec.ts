@@ -10,7 +10,7 @@ describe('buildCommandEnv', () => {
     const task = EngineFixtures.task();
     const workflow = EngineFixtures.standardWorkflow();
 
-    const env = buildCommandEnv({ task, workflow, paths });
+    const env = buildCommandEnv({ task, workflow, paths, cliArgv: ['/usr/bin/node', '/opt/fac/dist/cli.js'] });
 
     expect(env).toEqual({
       FAC_TASK_ID: 'T-001',
@@ -21,6 +21,7 @@ describe('buildCommandEnv', () => {
       FAC_BASE_REF: 'abc123',
       FAC_WORKTREE: '/repo/.factory/worktrees/T-001',
       FAC_REPO_ROOT: '/repo',
+      FAC_CLI: "'/usr/bin/node' '/opt/fac/dist/cli.js'",
       FAC_VAR_DEPLOY: 'echo hi',
       FAC_VAR_DEPLOY_TARGET: 'prod',
       FAC_VAR_SLACK_CHANNEL: '#ops',
@@ -33,7 +34,7 @@ describe('buildCommandEnv', () => {
       stages: [{ name: 'only', description: 'Only', run: 'true' }],
     });
 
-    const env = buildCommandEnv({ task: EngineFixtures.task(), workflow, paths: new FactoryPaths('/r') });
+    const env = buildCommandEnv({ task: EngineFixtures.task(), workflow, paths: new FactoryPaths('/r'), cliArgv: ['fac'] });
 
     expect(env.FAC_BASE_BRANCH).toBe('trunk');
     expect(Object.keys(env).filter((key) => key.startsWith('FAC_VAR_'))).toEqual([]);

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { PR_DESCRIPTION_FILE } from '../tasks/pr-body-sources.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import type { TaskFileLines } from './task-artifacts.js';
 
@@ -14,6 +15,7 @@ export const TASK_FILE_ORDER: readonly string[] = [
   'questions.md',
   'design.md',
   'review.md',
+  PR_DESCRIPTION_FILE,
   'ci.md',
 ];
 

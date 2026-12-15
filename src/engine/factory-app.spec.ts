@@ -386,7 +386,7 @@ describe('FactoryApp.open', () => {
     execFileSync('git', ['init', '-q'], { cwd: root });
 
     try {
-      expect(() => FactoryApp.open(root, { driverArgv: ['fac'] })).toThrow(/run `fac init`/);
+      expect(() => FactoryApp.open(root, { cliArgv: ['fac'] })).toThrow(/run `fac init`/);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -396,7 +396,7 @@ describe('FactoryApp.open', () => {
     const h = harness();
     const task = h.newTask();
 
-    const app = FactoryApp.open(h.repo.paths.absolute(task.worktree), { driverArgv: ['fac'] });
+    const app = FactoryApp.open(h.repo.paths.absolute(task.worktree), { cliArgv: ['fac'] });
 
     expect(app.paths.repoRoot).toBe(h.repo.root);
   });

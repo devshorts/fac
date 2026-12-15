@@ -42,6 +42,10 @@ describe("this repo's .factory against the shipped defaults", () => {
   it('keeps .factory/personas/builder.yaml identical to the shipped builder', () => {
     expect(read(repoFactoryDir, 'personas/builder.yaml')).toBe(read(defaultsDir, 'personas/builder.yaml'));
   });
+
+  it('keeps .factory/personas/reviewer.yaml identical to the shipped reviewer', () => {
+    expect(read(repoFactoryDir, 'personas/reviewer.yaml')).toBe(read(defaultsDir, 'personas/reviewer.yaml'));
+  });
 });
 
 describe("this repo's workflow graph", () => {
@@ -80,5 +84,17 @@ describe('shipped builder prompt', () => {
       expect(prompt).toContain(phrase);
     }
     expect(prompt).not.toContain('$FAC_BASE_BRANCH');
+  });
+});
+
+describe('shipped reviewer prompt', () => {
+  it('tells the reviewer to write a short pr-description.md on every run', () => {
+    const reviewer = ShippedConfig.load().personas.get('reviewer');
+    const prompt = (reviewer?.prompt ?? '').replace(/\s+/g, ' ');
+
+    for (const phrase of ['pr-description.md', 'four short paragraphs', 'PASS or FAIL', 'Strunk and White']) {
+      expect(prompt).toContain(phrase);
+    }
+    expect(reviewer?.writes).toContain('pr-description.md');
   });
 });

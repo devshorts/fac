@@ -52,6 +52,8 @@ export interface StageExecutorDeps {
   pullRequests: PullRequestLookup;
   /** now() must be wall-clock time: it is compared with file mtimes. */
   env: RuntimeEnv;
+  /** argv prefix that runs this fac; commands see it as FAC_CLI. */
+  cliArgv: readonly string[];
 }
 
 export interface StageRun {
@@ -95,7 +97,7 @@ export class StageExecutor {
       return result;
     }
 
-    const env = buildCommandEnv({ task, workflow: this.deps.config.workflow, paths: this.deps.paths });
+    const env = this.commandEnv(task);
     const prNumber = usesPrNumber(stage.gateNote)
       ? await this.deps.pullRequests.numberFor({ branch: task.branch, cwd: this.deps.paths.repoRoot })
       : undefined;
@@ -121,7 +123,7 @@ export class StageExecutor {
       worktree: this.deps.paths.absolute(task.worktree),
       readsPresent: new Map(persona.reads.map((name) => [name, this.mtimeOf(task.id, name) !== undefined])),
       config: this.deps.config,
-      env: buildCommandEnv({ task, workflow: this.deps.config.workflow, paths: this.deps.paths }),
+      env: this.commandEnv(task),
       feedback: input.feedback,
     });
   }
@@ -267,7 +269,7 @@ export class StageExecutor {
     const result = await this.deps.shell.run({
       command: input.command,
       cwd: this.deps.paths.absolute(task.worktree),
-      env: buildCommandEnv({ task, workflow: this.deps.config.workflow, paths: this.deps.paths }),
+      env: this.commandEnv(task),
       logPath: started.logPath,
       shouldStop: () => channel.control() === 'stop',
     });
@@ -320,6 +322,15 @@ export class StageExecutor {
     }
     this.deps.git.removeWorktree({ repoRoot: this.deps.paths.repoRoot, worktreePath, force: false });
     return { kind: 'pass' };
+  }
+
+  private commandEnv(task: TaskState): Record<string, string> {
+    return buildCommandEnv({
+      task,
+      workflow: this.deps.config.workflow,
+      paths: this.deps.paths,
+      cliArgv: this.deps.cliArgv,
+    });
   }
 }
 

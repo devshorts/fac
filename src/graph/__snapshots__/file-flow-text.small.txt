@@ -17,9 +17,11 @@ By stage
 │   │   ├── brief.md
 │   │   ├── plan.md
 │   │   ├── design.md
-│   │   └── review.md
+│   │   ├── review.md
+│   │   └── pr-description.md
 │   └── writes
-│       └── review.md
+│       ├── review.md
+│       └── pr-description.md
 ├── pr  command
 ├── ci  ci-shepherd (claude)
 │   ├── reads
@@ -46,6 +48,9 @@ By file
 │   └── read by: build, review, ci
 ├── structure.md
 │   └── read by: build
+├── pr-description.md
+│   ├── written by: review
+│   └── read by: review
 └── ci.md
     ├── written by: ci
     └── unread

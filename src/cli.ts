@@ -72,13 +72,13 @@ function webHost(opener: LinkOpener): WebHost {
 
 function createContext(cwd: string): CliContext {
   let app: Promise<FactoryAppApi> | undefined;
-  const driverArgv = [process.execPath, fileURLToPath(import.meta.url)];
+  const cliArgv = [process.execPath, fileURLToPath(import.meta.url)];
   const linkOpener = systemLinkOpener(process.platform, process.env);
 
   return {
     io,
     openApp: () => {
-      app ??= Promise.resolve(FactoryApp.open(cwd, { driverArgv }));
+      app ??= Promise.resolve(FactoryApp.open(cwd, { cliArgv }));
       return app;
     },
     initRepo: (force) => {

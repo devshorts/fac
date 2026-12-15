@@ -416,7 +416,7 @@ stages:
     expect(personas.get('structure-reviewer')).toMatchObject({
       runner: 'claude', permissions: 'task-files', verdict: true, writes: ['structure.md'],
     });
-    expect(personas.get('reviewer')).toMatchObject({ verdict: true, writes: ['review.md'] });
+    expect(personas.get('reviewer')).toMatchObject({ verdict: true, writes: ['review.md', 'pr-description.md'] });
     expect(personas.get('ci-shepherd')).toMatchObject({ permissions: 'full', verdict: true });
     expect(personas.get('synthesizer')?.writes).toEqual(['plan.md', 'questions.md']);
     expect(personas.get('designer')?.writes).toEqual(['design.md']);
@@ -511,14 +511,15 @@ stages:
     }
   });
 
-  it('ships a pr stage that uses brief.md as the body when plan.md is absent', () => {
+  it('ships a pr stage that builds the body with fac pr-body', () => {
     initFactory(fixture.paths, { force: false });
 
     const pr = loadFactoryConfig(fixture.paths).workflow.stages.find((stage) => stage.name === 'pr');
     const run = pr !== undefined && 'run' in pr ? pr.run : '';
 
-    expect(run).toContain('[ -f "$BODY" ] || BODY="$FAC_TASK_DIR/brief.md"');
-    expect(run).toContain('--body-file "$BODY"');
+    expect(run).toContain('pr-body "$FAC_TASK_ID"');
+    expect(run).toContain('--body-file "$body"');
+    expect(run).not.toContain('plan.md');
   });
 
   it('ships a ci gateNote naming the PR and base branch', () => {

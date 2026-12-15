@@ -5,6 +5,7 @@ import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import { GhPullRequestLookup } from '../github/gh-pull-request-lookup.js';
+import { buildPrBody } from '../github/pr-body.js';
 import { ONBOARDER_PERSONA } from '../onboard/onboarding-files.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
@@ -26,6 +27,7 @@ import {
   stageMarkdownFiles,
 } from '../tasks/gate-questions.js';
 import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
+import { readPrBodySources } from '../tasks/pr-body-sources.js';
 import type { QueueMove } from '../queue/task-queue.js';
 import { TASK_ARTIFACT_FILE, type TaskArtifact, parseArtifactUrl, readTaskArtifact } from '../tasks/task-artifact.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
@@ -65,7 +67,7 @@ export interface FactoryAppDeps extends DriverDeps {
 
 export interface FactoryAppOpenDeps {
   /** argv prefix that runs this CLI, e.g. [process.execPath, cliPath]; `drive <id>` is appended. */
-  driverArgv: string[];
+  cliArgv: readonly string[];
   env?: RuntimeEnv;
 }
 
@@ -131,7 +133,8 @@ export class FactoryApp implements FactoryAppApi {
       shell: new LoggedShellRunner(launcher),
       runners: createRunners({ launcher, env }),
       pullRequests: new GhPullRequestLookup({ launcher }),
-      driverStarter: new DetachedDriverStarter(paths, deps.driverArgv),
+      cliArgv: deps.cliArgv,
+      driverStarter: new DetachedDriverStarter(paths, deps.cliArgv),
     });
   }
 
@@ -234,6 +237,13 @@ export class FactoryApp implements FactoryAppApi {
     const artifact: TaskArtifact = { url: published, recordedAt: this.nowIso() };
     this.deps.store.writeTaskFile(taskId, TASK_ARTIFACT_FILE, JSON.stringify(artifact, null, 2));
     return this.markGatePublished(task, published);
+  }
+
+  prBody(taskId: string): string {
+    const task = this.load(taskId);
+    const taskFolder = this.paths.relativeTaskDir(task.id);
+    const sources = readPrBodySources(this.deps.store, { taskId: task.id, taskFolder });
+    return buildPrBody({ taskId: task.id, taskFolder, ...sources });
   }
 
   pause(taskId: string, input: PauseInput): void {

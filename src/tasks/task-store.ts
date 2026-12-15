@@ -24,6 +24,8 @@ export interface TaskStore {
   isDriverAlive(taskId: string): boolean;
   writeTaskFile(taskId: string, name: string, content: string): void;
   readTaskFile(taskId: string, name: string): string | undefined;
+  /** Names of the files directly in the task folder, sorted by name; subfolders are skipped. */
+  listTaskFiles(taskId: string): string[];
   /** Deletes a task-folder file; no-op when it does not exist. Same path guard as writeTaskFile. */
   removeTaskFile(taskId: string, name: string): void;
   taskFileMtime(taskId: string, name: string): Date | undefined;

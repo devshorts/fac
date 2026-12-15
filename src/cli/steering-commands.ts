@@ -2,6 +2,7 @@ import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
 import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, ExampleSpec, Invocation } from './command-spec.js';
+import { answerCommand } from './gate-commands.js';
 
 const ID_ARGUMENT: ArgumentSpec = { syntax: '<id>', description: 'Task id, e.g. T-001' };
 const TEXT_ARGUMENT: ArgumentSpec = { syntax: '<text...>', description: 'Message text; quotes are optional' };
@@ -85,7 +86,11 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
 ];
 
 export function steeringCommands(context: CliContext): CommandSpec[] {
-  return [...SIMPLE_STEERS.map((steer) => simpleCommand(context, steer)), cleanCommand(context), openCommand(context)];
+  const steers = SIMPLE_STEERS.flatMap((steer) => {
+    const command = simpleCommand(context, steer);
+    return steer.name === 'reply' ? [command, answerCommand(context)] : [command];
+  });
+  return [...steers, cleanCommand(context), openCommand(context)];
 }
 
 function simpleCommand(context: CliContext, steer: SimpleSteer): CommandSpec {

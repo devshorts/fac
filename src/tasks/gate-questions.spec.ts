@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  GATE_QUESTIONS_CONTRACT,
+  GATE_QUESTIONS_EXAMPLE,
+  GateAnswersSchema,
+  GateQuestionsSchema,
+  type GateQuestion,
+  type GateQuestions,
+  describeGateProblem,
+  describeMarkdownFiles,
+  gateMarkdownFiles,
+  markdownOnlyMessage,
+  readGateQuestions,
+} from './gate-questions.js';
+
+function option(label: string): { label: string; description: string } {
+  return { label, description: `About ${label}.` };
+}
+
+function question(overrides: Partial<GateQuestion> = {}): GateQuestion {
+  return {
+    id: 'session-store',
+    header: 'Store',
+    question: 'Which session store should we use?',
+    multiSelect: false,
+    options: [option('Redis (Recommended)'), option('Postgres')],
+    ...overrides,
+  };
+}
+
+function gate(overrides: Partial<GateQuestions> = {}): GateQuestions {
+  return { stage: 'synthesize', summary: 'Pick the store.', questions: [question()], ...overrides };
+}
+
+function numbered(count: number): GateQuestion[] {
+  return Array.from({ length: count }, (_, index) => question({ id: `q-${index}` }));
+}
+
+describe('GateQuestionsSchema', () => {
+  const rejected: Array<[string, unknown]> = [
+    ['5 questions', gate({ questions: numbered(5) })],
+    ['1 option', gate({ questions: [question({ options: [option('Redis (Recommended)')] })] })],
+    [
+      '5 options',
+      gate({
+        questions: [question({ options: [option('A (Recommended)'), option('B'), option('C'), option('D'), option('E')] })],
+      }),
+    ],
+    ['duplicate ids', gate({ questions: [question(), question()] })],
+    ['a non-kebab-case id', gate({ questions: [question({ id: 'Session_Store' })] })],
+    ['a 13-character header', gate({ questions: [question({ header: 'ThirteenChars' })] })],
+    ['a question without "?"', gate({ questions: [question({ question: 'Pick a store.' })] })],
+    ['a first label without the suffix', gate({ questions: [question({ options: [option('Redis'), option('Postgres')] })] })],
+    [
+      'a second label with the suffix',
+      gate({ questions: [question({ options: [option('Redis (Recommended)'), option('Postgres (Recommended)')] })] }),
+    ],
+    ['an unknown field', { ...gate(), extra: true }],
+  ];
+
+  it.each(rejected)('rejects %s', (_name, doc) => {
+    expect(GateQuestionsSchema.safeParse(doc).success).toBe(false);
+  });
+
+  it('accepts zero questions', () => {
+    const doc = { stage: 'design', summary: 'Review the layout.', questions: [] };
+
+    expect(GateQuestionsSchema.safeParse(doc).success).toBe(true);
+  });
+
+  it('accepts the prompt example', () => {
+    expect(GateQuestionsSchema.safeParse(GATE_QUESTIONS_EXAMPLE).success).toBe(true);
+  });
+
+  it('names the duplicate id', () => {
+    const result = GateQuestionsSchema.safeParse(gate({ questions: [question(), question()] }));
+
+    expect(result.error?.issues[0]).toMatchObject({
+      path: ['questions', 1, 'id'],
+      message: 'ids must be unique; "session-store" appears twice',
+    });
+  });
+});
+
+describe('GATE_QUESTIONS_CONTRACT', () => {
+  it('is ASCII TypeScript naming every field and rule', () => {
+    expect(GATE_QUESTIONS_CONTRACT).toMatch(/^[\x00-\x7f]*$/);
+    for (const text of ['interface GateQuestions', 'stage', 'summary', 'header', 'multiSelect', ' (Recommended)', '?']) {
+      expect(GATE_QUESTIONS_CONTRACT).toContain(text);
+    }
+  });
+});
+
+describe('readGateQuestions', () => {
+  const cases: Array<{ name: string; raw: string | undefined; expected: object }> = [
+    { name: 'a missing file', raw: undefined, expected: { kind: 'missing' } },
+    { name: 'invalid JSON', raw: '{', expected: { kind: 'invalid', reason: expect.stringMatching(/^invalid JSON: /) } },
+    {
+      name: 'a schema issue',
+      raw: JSON.stringify(gate({ questions: [question({ header: 'ThirteenChars' })] })),
+      expected: { kind: 'invalid', reason: 'questions.0.header: header must be 12 characters or fewer' },
+    },
+    {
+      name: 'another stage',
+      raw: JSON.stringify(gate({ stage: 'design' })),
+      expected: { kind: 'other-stage', found: 'design', expected: 'synthesize' },
+    },
+    { name: 'a valid file', raw: JSON.stringify(gate()), expected: { kind: 'ok', gate: gate() } },
+  ];
+
+  it.each(cases)('classifies $name', ({ raw, expected }) => {
+    expect(readGateQuestions(raw, 'synthesize')).toEqual(expected);
+  });
+});
+
+describe('describeGateProblem', () => {
+  it.each([
+    [{ kind: 'missing' } as const, 'gate.json is missing'],
+    [{ kind: 'invalid', reason: 'questions: too many' } as const, 'gate.json is invalid: questions: too many'],
+    [
+      { kind: 'other-stage', found: 'design', expected: 'synthesize' } as const,
+      'gate.json is for stage "design", not "synthesize"',
+    ],
+  ])('describes %o', (read, expected) => {
+    expect(describeGateProblem(read)).toBe(expected);
+  });
+});
+
+describe('markdown files', () => {
+  it.each([
+    [['questions.md'], 'questions.md'],
+    [['a.md', 'b.md'], 'a.md and b.md'],
+    [['a.md', 'b.md', 'c.md'], 'a.md, b.md and c.md'],
+    [[], "the stage's markdown files"],
+  ])('describeMarkdownFiles(%o) is %s', (files, expected) => {
+    expect(describeMarkdownFiles(files)).toBe(expected);
+  });
+
+  it('keeps the markdown writes and captureTo of a persona', () => {
+    expect(gateMarkdownFiles({ writes: ['plan.md', 'questions.md', 'gate.json'], captureTo: 'notes.md' })).toEqual([
+      'plan.md',
+      'questions.md',
+      'notes.md',
+    ]);
+  });
+
+  it('formats the markdown-only message on one line', () => {
+    const message = markdownOnlyMessage({ problem: 'gate.json is missing', files: [] });
+
+    expect(message).toBe(
+      "Gate questions are only in markdown (gate.json is missing); read the stage's markdown files in the task folder.",
+    );
+    expect(message).not.toContain('\n');
+    expect(message).not.toContain('  ');
+  });
+});
+
+describe('GateAnswersSchema', () => {
+  it.each([
+    ['no answers and no notes', { answers: {} }],
+    ['no answers and blank notes', { answers: {}, notes: '  ' }],
+    ['an empty answer', { answers: { a: '' } }],
+    ['an empty answer list', { answers: { a: [] } }],
+    ['an unknown field', { answers: { a: 'x' }, extra: 1 }],
+  ])('rejects %s', (_name, value) => {
+    expect(GateAnswersSchema.safeParse(value).success).toBe(false);
+  });
+
+  it.each([
+    ['one answer', { answers: { a: 'x' } }],
+    ['a list answer', { answers: { a: ['x', 'y'] } }],
+    ['notes only', { answers: {}, notes: 'Looks good.' }],
+  ])('accepts %s', (_name, value) => {
+    expect(GateAnswersSchema.safeParse(value).success).toBe(true);
+  });
+});

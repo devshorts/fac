@@ -23,8 +23,8 @@ mutates `state.yaml` after creation.
 | intake | persona intake | auto | turns the raw item (brief.md) into a structured brief: problem, scope, acceptance criteria |
 | plan | persona planner (claude opus) | auto | writes plan.md: approach, contracts first, files to touch, test plan |
 | plan-review | persona plan-critic (agy, model gemini-4-hydrogen-high, captureTo plan-review.md) | auto | independent critique, ranked |
-| synthesize | persona synthesizer | if-needed | merges critique into plan.md, writes questions.md; NEEDS_HUMAN: YES only when questions need the user |
-| design | persona designer | if-needed | if the change touches UI: design.md (+ optional artifact) and NEEDS_HUMAN: YES; else writes design.md "No UI changes." and NEEDS_HUMAN: NO |
+| synthesize | persona synthesizer | if-needed | merges critique into plan.md, writes questions.md (and gate.json when it has questions); NEEDS_HUMAN: YES only when questions need the user |
+| design | persona designer | if-needed | if the change touches UI: design.md (+ optional artifact), gate.json with its open choices, and NEEDS_HUMAN: YES; else writes design.md "No UI changes." and NEEDS_HUMAN: NO |
 | build | persona builder (permissions full) | auto | implements plan, writes and runs tests, commits all work on the branch |
 | review | persona reviewer (verdict) | auto | onFail build, maxLoops 2; FAIL when any high or medium finding; writes review.md |
 | pr | command | auto | onFail build, maxLoops 1; refuses dirty tree or zero commits; push; create PR if none (title FAC_TASK_TITLE, body plan.md) |
@@ -114,7 +114,9 @@ runUntilRest:
 Every command and option has a description and an example in its help.
 
 `fac` (no args) -> TUI. `fac init [--force]`, `fac new <title...> [--brief <text>|--brief-file <path>] [--no-start]`,
-`fac status [id] [--json]`, `fac approve <id>`, `fac reply <id> <text...>`, `fac say <id> <text...>`,
+`fac status [id] [--json]`, `fac approve <id>`, `fac reply <id> <text...>`,
+`fac answer <id> (--json <answers>|--file <path>)` (answers to gate.json questions, sent like reply),
+`fac questions <id> [--json]` (the gate.json questions of the gate the task waits on), `fac say <id> <text...>`,
 `fac pause <id>`, `fac stop <id>`, `fac resume <id>`, `fac clean <id> [--force]`, `fac logs <id> [-f] [--raw]`,
 `fac open <id>` (interactive resume in the worktree), `fac workflow` (stages with gate + description),
 `fac personas` (name, runner, model, description), `fac drive <id>` (internal, still documented),

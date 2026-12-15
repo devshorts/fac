@@ -75,6 +75,14 @@ class FakeFactoryApp implements FactoryAppApi {
     throw new Error('not used');
   }
 
+  gateQuestions(): never {
+    throw new Error('not used');
+  }
+
+  answer(): never {
+    throw new Error('not used');
+  }
+
   resumeTarget(): undefined {
     return undefined;
   }

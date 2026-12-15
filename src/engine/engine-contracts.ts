@@ -1,10 +1,16 @@
 import type { FactoryConfig, Gate, Persona, PersonaStage, Workflow } from '../config/schema.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
+import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 
 /** Outcome of executing one stage, fed to applyStageResult (engine/transitions.ts). */
 export type StageResult =
-  | { kind: 'pass'; needsHuman?: boolean }
+  | {
+      kind: 'pass';
+      needsHuman?: boolean;
+      /** Extra sentence appended to the gate note when the task waits at its gate; ignored when it advances. */
+      gateNote?: string;
+    }
   | { kind: 'fail'; reason: string; failureContext: string }
   | { kind: 'error'; reason: string }
   | { kind: 'stopped' };
@@ -17,7 +23,8 @@ export type StageResult =
  *   pendingFeedback = failureContext.
  * fail without onFail -> blocked (note=reason).
  * pass -> gate auto: next stage (status ready) or done when last; gate human: awaiting_gate;
- *   gate if-needed: awaiting_gate when needsHuman !== false, else like auto.
+ *   gate if-needed: awaiting_gate when needsHuman !== false, else like auto. When the task waits, the gate note
+ *   gains result.gateNote on the same line, after ". ".
  * Always sets updatedAt=now and clears pendingFeedback on pass.
  */
 export type ApplyStageResult = (input: {
@@ -111,6 +118,11 @@ export interface FactoryAppApi {
   newTask(input: { title: string; brief: string; start: boolean }): TaskState;
   approve(taskId: string): void;
   reply(taskId: string, text: string): void;
+  /** The gate.json of the gate the task waits on. Throws a one-line FactoryError when the task is not awaiting_gate
+   * or gate.json is missing, invalid or for another stage; the message names the stage's markdown files. */
+  gateQuestions(taskId: string): GateQuestions;
+  /** Resolves answers against gateQuestions(taskId) and sends them as a reply. */
+  answer(taskId: string, answers: GateAnswers): void;
   say(taskId: string, text: string): void;
   pause(taskId: string): void;
   stop(taskId: string): void;

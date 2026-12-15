@@ -195,6 +195,16 @@ describe('loadFactoryConfig', () => {
     expect(personas.get('designer')?.writes).toEqual(['design.md']);
   });
 
+  it('ships gate-question instructions for the synthesizer and designer', () => {
+    initFactory(fixture.paths, { force: false });
+
+    const { personas } = loadFactoryConfig(fixture.paths);
+
+    for (const name of ['synthesizer', 'designer']) {
+      expect(personas.get(name)?.prompt, name).toContain('gate.json');
+    }
+  });
+
   it('ships a reviewer prompt that runs vars.check and fails on a failing check', () => {
     initFactory(fixture.paths, { force: false });
 
@@ -223,9 +233,9 @@ describe('shipped factory files', () => {
     expect(config.workflow.vars['check']).toBe('pnpm check && pnpm build');
   });
 
-  it("keeps this repo's reviewer persona identical to the shipped default", () => {
-    const shipped = fs.readFileSync(path.join(packageDefaultsDir(), 'personas', 'reviewer.yaml'), 'utf8');
-    const local = fs.readFileSync(path.join(repoRoot, '.factory', 'personas', 'reviewer.yaml'), 'utf8');
+  it.each(['reviewer', 'synthesizer', 'designer'])("keeps this repo's %s persona identical to the shipped default", (name) => {
+    const shipped = fs.readFileSync(path.join(packageDefaultsDir(), 'personas', `${name}.yaml`), 'utf8');
+    const local = fs.readFileSync(path.join(repoRoot, '.factory', 'personas', `${name}.yaml`), 'utf8');
 
     expect(local).toBe(shipped);
   });

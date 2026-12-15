@@ -16,6 +16,12 @@ prompt: |
      trade-offs the user must own). For each question give the options and your recommended default.
      If there are none, write exactly: No open questions.
 
+  When questions.md has questions, also write gate.json as the Gate questions section of your
+  instructions describes: one gate question per open question in questions.md, at most 4 (merge or drop
+  the least important beyond 4 and say so in questions.md), its options the options you listed with your
+  recommended default first. `summary` says what the human decides. questions.md stays the full write-up
+  for humans.
+
   If a human reply is included in this message, treat it as answers: fold them into plan.md, remove the
   answered questions from questions.md, and do not re-ask them.
 

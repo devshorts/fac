@@ -1,0 +1,217 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { FactoryError } from '../engine/errors.js';
+import { GateQuestionsSchema, type GateQuestions } from '../tasks/gate-questions.js';
+import type { DriverHarness } from '../testing/driver-harness.js';
+import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
+import { RecordingCliContext } from '../testing/recording-cli-context.js';
+import { formatGateQuestions } from './gate-commands.js';
+import { buildProgram } from './program.js';
+
+const harnesses: DriverHarness[] = [];
+
+afterEach(() => {
+  harnesses.splice(0).forEach((created) => created.dispose());
+});
+
+/** A gate harness plus a CLI context over its app. */
+class GateCli {
+  readonly h = GateFixture.harness();
+  readonly context = new RecordingCliContext(this.h.app);
+
+  constructor() {
+    harnesses.push(this.h);
+  }
+
+  async run(...args: string[]): Promise<void> {
+    await buildProgram(this.context).parseAsync(args, { from: 'user' });
+  }
+
+  async help(command: string): Promise<string> {
+    let text = '';
+    const program = buildProgram(this.context).configureOutput({ writeOut: (chunk) => (text += chunk) });
+    await program.parseAsync(['help', command], { from: 'user' });
+    return text;
+  }
+
+  output(): string {
+    return this.context.out.join('\n');
+  }
+
+  inboxLines(taskId: string): number {
+    return this.h.store.readInbox(taskId, 0).nextCursor;
+  }
+}
+
+async function rejection(promise: Promise<unknown>): Promise<FactoryError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof FactoryError) return error;
+    throw error;
+  }
+  throw new Error('expected a FactoryError');
+}
+
+describe('fac questions', () => {
+  it('prints the summary, every question and option, and the answer hints', async () => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });
+
+    await cli.run('questions', task.id);
+
+    const output = cli.output();
+    expect(output).toContain(`${task.id} waits at "synthesize": Pick the session store and the export formats.`);
+    expect(output).toContain(`1. ${STORE_QUESTION} [store, pick one]`);
+    expect(output).toContain(`2. ${FORMATS_QUESTION} [formats, pick one or more]`);
+    expect(output).toContain('   - Redis (Recommended): Already runs in staging.');
+    expect(output).toContain('   - JSON: Keeps nested fields.');
+    expect(output).toContain('   - Other: your own answer');
+    expect(output).toContain(`Answer: fac answer ${task.id} --json '{"answers":{"store":"Redis"},"notes":"..."}'`);
+    expect(output).toContain(`Continue without answering: fac approve ${task.id}`);
+  });
+
+  it('prints JSON that parses with GateQuestionsSchema', async () => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });
+
+    await cli.run('questions', task.id, '--json');
+
+    expect(GateQuestionsSchema.parse(JSON.parse(cli.output()))).toEqual(GateFixture.validGate());
+  });
+
+  it('refuses a task that is not at a gate', async () => {
+    const cli = new GateCli();
+    const task = cli.h.newTask();
+
+    const error = await rejection(cli.run('questions', task.id));
+
+    expect(error.message).not.toContain('\n');
+    expect(error.message).toContain('awaiting_gate');
+  });
+
+  it.each([
+    ['missing', {}],
+    ['invalid', { 'gate.json': '{"stage":"synthesize"}' }],
+    ['for another stage', { 'gate.json': GateFixture.validGateFile('design') }],
+  ])('points at the markdown when gate.json is %s', async (_name, files) => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, files);
+
+    const error = await rejection(cli.run('questions', task.id));
+
+    expect(error.message).not.toContain('\n');
+    expect(error.message).toContain('Read questions.md in');
+  });
+
+  it('shows the help with examples', async () => {
+    const help = await new GateCli().help('questions');
+
+    expect(help).toContain('Usage: fac questions');
+    expect(help).toContain('Examples:');
+  });
+});
+
+describe('formatGateQuestions', () => {
+  it('names the files to read when there are no questions', () => {
+    const gate: GateQuestions = { stage: 'design', summary: 'Review the layout.', questions: [] };
+
+    const text = formatGateQuestions(gate, { taskId: 'T-001', taskDir: '.factory/tasks/T-001', files: ['design.md'] });
+
+    expect(text).toBe(
+      [
+        'T-001 waits at "design": Review the layout.',
+        '',
+        'No questions to answer. Read design.md in .factory/tasks/T-001/, then run fac approve T-001 or ' +
+          'fac reply T-001 "<changes>".',
+      ].join('\n'),
+    );
+  });
+
+  it("quotes a label with an apostrophe for the shell", () => {
+    const gate = GateFixture.validGate();
+    const [first] = gate.questions;
+    if (first === undefined) throw new Error('fixture has questions');
+    first.options[0] = { label: "Bob's store (Recommended)", description: 'A store.' };
+
+    const text = formatGateQuestions(gate, { taskId: 'T-001', taskDir: '.factory/tasks/T-001', files: [] });
+
+    expect(text).toContain(`--json '{"answers":{"store":"Bob'\\''s store"},"notes":"..."}'`);
+  });
+});
+
+describe('fac answer', () => {
+  const ANSWERS = JSON.stringify({ answers: { store: 'Redis' }, notes: 'Ship it soon.' });
+
+  it('appends one stage-scoped reply and starts a driver', async () => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });
+    const before = cli.inboxLines(task.id);
+
+    await cli.run('answer', task.id, '--json', ANSWERS);
+
+    const { events } = cli.h.store.readInbox(task.id, before);
+    expect(events).toEqual([{ type: 'reply', stage: 'synthesize', text: expect.any(String), at: expect.any(String) }]);
+    const [event] = events;
+    const text = event?.type === 'reply' ? event.text : '';
+    expect(text).toContain(`${STORE_QUESTION} -> Redis (Recommended)`);
+    expect(text).toContain('Ship it soon.');
+    expect(cli.h.starter.started).toContain(task.id);
+    expect(cli.output()).toBe(`Answered ${task.id}; the stage will revise.`);
+  });
+
+  it('reads the same JSON from --file', async () => {
+    const viaJson = new GateCli();
+    const viaFile = new GateCli();
+    const jsonTask = await GateFixture.awaitingTask(viaJson.h, { 'gate.json': GateFixture.validGateFile() });
+    const fileTask = await GateFixture.awaitingTask(viaFile.h, { 'gate.json': GateFixture.validGateFile() });
+    const file = path.join(viaFile.h.repo.root, 'answers.json');
+    fs.writeFileSync(file, ANSWERS);
+
+    await viaJson.run('answer', jsonTask.id, '--json', ANSWERS);
+    await viaFile.run('answer', fileTask.id, '--file', file);
+
+    const replyText = (cli: GateCli, id: string) => cli.h.store.readInbox(id, 0).events.map((event) => 'text' in event && event.text);
+    expect(replyText(viaFile, fileTask.id)).toEqual(replyText(viaJson, jsonTask.id));
+  });
+
+  it.each([
+    ['an unknown id', ['--json', '{"answers":{"nope":"x"}}'], 'Unknown question id "nope"'],
+    ['no answers and no notes', ['--json', '{"answers":{}}'], 'give at least one answer or a note'],
+    ['an empty answer', ['--json', '{"answers":{"store":""}}'], 'an answer cannot be empty'],
+    ['an empty answer list', ['--json', '{"answers":{"formats":[]}}'], 'an answer list cannot be empty'],
+    ['invalid JSON', ['--json', '{'], 'invalid JSON'],
+    ['a list for a pick-one question', ['--json', '{"answers":{"store":["Redis"]}}'], 'takes a single answer'],
+    ['both flags', ['--json', ANSWERS, '--file', 'answers.json'], 'Use --json or --file, one at a time.'],
+    ['neither flag', [], 'Give the answers with --json <answers> or --file <path>.'],
+  ])('refuses %s and writes nothing', async (_name, flags, message) => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });
+    const before = cli.inboxLines(task.id);
+
+    const error = await rejection(cli.run('answer', task.id, ...flags));
+
+    expect(error.message).toContain(message);
+    expect(cli.inboxLines(task.id)).toBe(before);
+  });
+
+  it('refuses a task that is not at a gate and writes nothing', async () => {
+    const cli = new GateCli();
+    const task = cli.h.newTask();
+
+    const error = await rejection(cli.run('answer', task.id, '--json', ANSWERS));
+
+    expect(error.message).toContain(`Cannot answer ${task.id}`);
+    expect(cli.inboxLines(task.id)).toBe(0);
+  });
+
+  it('shows the help with examples', async () => {
+    const help = await new GateCli().help('answer');
+
+    expect(help).toContain('Usage: fac answer');
+    expect(help).toContain('Examples:');
+  });
+});

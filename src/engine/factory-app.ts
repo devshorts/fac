@@ -10,6 +10,16 @@ import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
 import { createRunners } from '../runners/runner-registry.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
+import {
+  GATE_QUESTIONS_FILE,
+  type GateAnswers,
+  type GateQuestions,
+  describeGateProblem,
+  describeMarkdownFiles,
+  readGateQuestions,
+  stageMarkdownFiles,
+} from '../tasks/gate-questions.js';
+import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
 import type { InboxEvent, RunRecord, TaskState, TaskStatus } from '../tasks/task-state.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
@@ -108,6 +118,15 @@ export class FactoryApp implements FactoryAppApi {
     const body = this.requireText(text, 'reply');
     const task = this.requireStatus(taskId, ['awaiting_gate'], 'reply to');
     this.send(taskId, { type: 'reply', stage: task.stage, text: body, at: this.nowIso() });
+  }
+
+  gateQuestions(taskId: string): GateQuestions {
+    return this.currentGate(this.requireStatus(taskId, ['awaiting_gate'], 'show questions for'));
+  }
+
+  answer(taskId: string, answers: GateAnswers): void {
+    const gate = this.currentGate(this.requireStatus(taskId, ['awaiting_gate'], 'answer'));
+    this.reply(taskId, formatGateReply({ answered: resolveGateAnswers(gate, answers), notes: answers.notes }));
   }
 
   say(taskId: string, text: string): void {
@@ -249,6 +268,17 @@ export class FactoryApp implements FactoryAppApi {
       }
     }
     fs.rmSync(paths.taskDir(taskId), { recursive: true, force: true });
+  }
+
+  private currentGate(task: TaskState): GateQuestions {
+    const read = readGateQuestions(this.deps.store.readTaskFile(task.id, GATE_QUESTIONS_FILE), task.stage);
+    if (read.kind === 'ok') return read.gate;
+
+    const files = describeMarkdownFiles(stageMarkdownFiles(this.config, task.stage));
+    throw new FactoryError(
+      `${task.id} has no structured questions for "${task.stage}": ${describeGateProblem(read)}. Read ${files} in ` +
+        `${this.paths.relativeTaskDir(task.id)}/, then run \`fac approve ${task.id}\` or \`fac reply ${task.id} "<answer>"\`.`,
+    );
   }
 
   private hasListener(task: TaskState): boolean {

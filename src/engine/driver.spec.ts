@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { DriverHarness, type DriverHarnessInput } from '../testing/driver-harness.js';
+import { GateFixture } from '../testing/gate-fixture.js';
 import { ReleaseHookStore } from '../testing/release-hook-store.js';
 import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
 
@@ -311,5 +312,60 @@ describe('TaskDriver wakeups', () => {
     const lock = h.store.acquireLock(task.id);
     expect(lock).toBeDefined();
     lock?.release();
+  });
+});
+
+describe('TaskDriver gate questions', () => {
+  function gateHarness(): DriverHarness {
+    const created = GateFixture.harness();
+    harnesses.push(created);
+    return created;
+  }
+
+  it('waits with the normal gate note when gate.json is valid', async () => {
+    const h = gateHarness();
+
+    const gated = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+
+    expect(gated).toMatchObject({ status: 'awaiting_gate', note: 'Approve or reply to continue past "synthesize"' });
+  });
+
+  it.each([
+    ['missing', {}, 'gate.json is missing'],
+    ['invalid JSON', { 'gate.json': '{' }, 'gate.json is invalid: invalid JSON'],
+    ['for another stage', { 'gate.json': GateFixture.validGateFile('design') }, 'gate.json is for stage "design"'],
+  ])('still waits and notes markdown-only when gate.json is %s', async (_name, files, problem) => {
+    const h = gateHarness();
+
+    const gated = await GateFixture.awaitingTask(h, files);
+
+    expect(gated.status).toBe('awaiting_gate');
+    expect(gated.note).toContain('Approve or reply to continue past "synthesize". Gate questions are only in markdown (');
+    expect(gated.note).toContain(problem);
+    expect(gated.note).toContain('read questions.md in the task folder.');
+  });
+
+  it("deletes the previous round's gate.json before a re-run", async () => {
+    const h = gateHarness();
+    const task = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+    h.app.reply(task.id, 'Use Redis.');
+    h.runner.enqueue(GateFixture.synthRun());
+
+    const regated = await h.drive(task.id);
+
+    expect(regated.status).toBe('awaiting_gate');
+    expect(regated.note).toContain('gate.json is missing');
+    expect(h.taskFile(task.id, 'gate.json')).toBeUndefined();
+  });
+
+  it('does not read gate.json when the if-needed persona says NO', async () => {
+    const h = gateHarness();
+    const task = h.newTask();
+    h.runner.enqueue(GateFixture.synthRun({ 'gate.json': '{' }, 'NO'), buildRun);
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(done.note).toBeUndefined();
   });
 });

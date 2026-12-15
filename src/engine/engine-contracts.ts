@@ -42,6 +42,12 @@ export type ApplyStageResult = (input: {
   now: string;
 }) => TaskState;
 
+export interface DriveOutcome {
+  task: TaskState;
+  /** Why the start policy failed after the task rested; the drive itself still succeeded. */
+  startFailure?: string;
+}
+
 /** What the driver must do after an inbox event is applied. */
 export type InboxEffect =
   | { kind: 'none' }
@@ -222,6 +228,6 @@ export interface FactoryAppApi {
   inboxEvents(taskId: string): InboxEvent[];
   /** A fresh chat parser for the raw log of an agent run; undefined for runs without a runner (commands, setup). */
   chatParser(run: RunRecord): ChatLogParser | undefined;
-  /** Runs the driver loop in this process until the task rests, then applies the start policy. */
-  drive(taskId: string): Promise<TaskState>;
+  /** Runs the driver loop in this process until the task rests, then applies the start policy unless a signal interrupted it. */
+  drive(taskId: string): Promise<DriveOutcome>;
 }

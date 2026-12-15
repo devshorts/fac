@@ -64,6 +64,10 @@ export class TaskDriver {
     }
   }
 
+  wasInterrupted(): boolean {
+    return this.halted;
+  }
+
   /** Kills live children and parks the task as paused. Called from SIGTERM/SIGINT handlers. */
   async interrupt(): Promise<void> {
     this.halted = true;

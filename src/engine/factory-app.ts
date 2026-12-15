@@ -40,6 +40,7 @@ import {
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
 import type {
+  DriveOutcome,
   FactoryAppApi,
   NewTaskInput,
   NewTaskResult,
@@ -323,15 +324,26 @@ export class FactoryApp implements FactoryAppApi {
     return run.runner === undefined ? undefined : this.deps.runners[run.runner].chatParser();
   }
 
-  async drive(taskId: string): Promise<TaskState> {
+  async drive(taskId: string): Promise<DriveOutcome> {
     const driver = TaskDriver.forTask(this.deps, this.load(taskId));
     const uninstall = installDriverSignalHandlers(driver);
+    let rested: TaskState;
     try {
-      const rested = await driver.drive(taskId);
-      this.startQueued();
-      return rested;
+      rested = await driver.drive(taskId);
     } finally {
       uninstall();
+    }
+
+    if (driver.wasInterrupted()) return { task: rested };
+    return this.startQueuedAfterRest(rested);
+  }
+
+  private startQueuedAfterRest(rested: TaskState): DriveOutcome {
+    try {
+      this.startQueued();
+      return { task: rested };
+    } catch (error) {
+      return { task: rested, startFailure: error instanceof Error ? error.message : String(error) };
     }
   }
 

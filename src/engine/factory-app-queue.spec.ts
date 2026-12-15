@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { DriverLock } from '../tasks/task-store.js';
 import { DriverHarness } from '../testing/driver-harness.js';
@@ -7,6 +7,7 @@ import { FactoryError } from './errors.js';
 const harnesses: DriverHarness[] = [];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   harnesses.splice(0).forEach((created) => created.dispose());
 });
 
@@ -37,10 +38,42 @@ describe('FactoryApp queue', () => {
     expect(created.started).toBe(false);
     expect(h.starter.started).toEqual([]);
 
-    const rested = await h.app.drive(running.id);
+    const outcome = await h.app.drive(running.id);
 
-    expect(rested.status).toBe('done');
+    expect(outcome).toEqual({ task: expect.objectContaining({ status: 'done' }) });
     expect(h.starter.started).toEqual([created.task.id]);
+  });
+
+  it('reports a failed start without failing the drive', async () => {
+    const h = harness(1);
+    const running = h.newTask('Running');
+    h.app.setHold(h.newTask('Next').id, undefined);
+    h.starter.failWith = new Error('spawn EAGAIN');
+
+    const outcome = await h.app.drive(running.id);
+
+    expect(outcome.task.status).toBe('done');
+    expect(outcome.startFailure).toBe('spawn EAGAIN');
+  });
+
+  it('starts nothing after a drive that a signal interrupted', async () => {
+    const h = DriverHarness.create({
+      workflow: { maxParallel: 1, stages: [{ name: 'build', description: 'Build', persona: 'builder' }] },
+      personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
+    });
+    harnesses.push(h);
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const running = h.newTask('Running');
+    const next = h.newTask('Next');
+    h.app.setHold(next.id, undefined);
+    h.starter.started.splice(0);
+    h.runner.enqueue({ turns: [{ text: 'Working.', during: () => void process.emit('SIGTERM') }] });
+
+    await h.app.drive(running.id);
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(130));
+
+    expect(h.task(running.id).status).toBe('paused');
+    expect(h.starter.started).toEqual([]);
   });
 
   it('starts a new task at once when a slot is free', () => {

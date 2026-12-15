@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 
 import { loadFactoryConfig } from '../config/loader.js';
 import type { FactoryConfig, TaskSize } from '../config/schema.js';
@@ -6,7 +7,9 @@ import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import { GhPullRequestLookup } from '../github/gh-pull-request-lookup.js';
 import { buildPrBody } from '../github/pr-body.js';
-import { ONBOARDER_PERSONA } from '../onboard/onboarding-files.js';
+import { snapshotFactoryDir } from '../onboard/factory-snapshot.js';
+import { ONBOARDER_PERSONA, ONBOARDING_FILES } from '../onboard/onboarding-files.js';
+import { type OnboardingReview, OnboardingReviewReader } from '../onboard/onboarding-review.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
@@ -175,7 +178,7 @@ export class FactoryApp implements FactoryAppApi {
     return { task, started: this.startQueued().includes(id) };
   }
 
-  startOnboarding(input: { start: boolean }): TaskState {
+  startOnboarding(input: { hold?: Hold }): NewTaskResult {
     if (!this.config.personas.has(ONBOARDER_PERSONA)) {
       throw new FactoryError(
         `No ${ONBOARDER_PERSONA} persona in .factory/personas/. Run \`fac init\` to add the shipped personas.`,
@@ -186,7 +189,7 @@ export class FactoryApp implements FactoryAppApi {
 
     const queueRank = this.taskQueue.reserveBottomRank();
     const id = this.deps.store.allocateId();
-    const state = this.createTaskOrDiscard({
+    const task = this.createTaskOrDiscard({
       id,
       title: ONBOARD_TITLE,
       brief: ONBOARD_BRIEF,
@@ -194,9 +197,9 @@ export class FactoryApp implements FactoryAppApi {
       size: undefined,
       queueRank,
       dependsOn: [],
+      hold: input.hold,
     });
-    if (input.start) this.ensureDriver(id);
-    return state;
+    return { task, started: this.startQueued().includes(id) };
   }
 
   approve(taskId: string): void {
@@ -212,6 +215,12 @@ export class FactoryApp implements FactoryAppApi {
 
   gateQuestions(taskId: string): GateQuestions {
     return this.currentGate(this.requireStatus(taskId, ['awaiting_gate'], 'show questions for'));
+  }
+
+  onboardingReview(taskId: string, options: { color: boolean }): OnboardingReview | undefined {
+    if (this.load(taskId).kind !== 'onboard') return undefined;
+    const { paths, store, git } = this.deps;
+    return new OnboardingReviewReader({ paths, store, git, personaNames: new Set(this.config.personas.keys()) }).read(taskId, options);
   }
 
   answer(taskId: string, answers: GateAnswers): void {
@@ -436,6 +445,9 @@ export class FactoryApp implements FactoryAppApi {
     git.addWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(worktree), branch, baseRef });
     onWorktreeAdded(branch);
     store.writeTaskFile(plan.id, TASK_BRIEF_FILE, `# ${plan.title}\n\n${plan.brief}`);
+    if (plan.kind === 'onboard') {
+      snapshotFactoryDir({ factoryDir: paths.factoryDir, target: path.join(paths.taskDir(plan.id), ONBOARDING_FILES.current) });
+    }
 
     const state = this.initialState(
       { id: plan.id, title: plan.title, kind: plan.kind, branch, worktree, baseRef },

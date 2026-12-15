@@ -159,12 +159,12 @@ describe('buildTaskViewModel', () => {
 
   it('builds the header and the stage persona of an onboard task from the onboarding workflow', () => {
     const config = { ...tuiTestConfig(), personas: ShippedConfig.load().personas };
-    const view = taskView('T-002', { status: 'awaiting_gate', stage: 'onboard', kind: 'onboard' });
+    const view = taskView('T-002', { status: 'awaiting_gate', stage: 'propose', kind: 'onboard' });
 
     const model = buildTaskViewModel(sources({ view, config }));
 
-    expect(model.header.stages.map((stage) => stage.name)).toEqual(['onboard', 'apply', 'cleanup']);
-    expect(model.header.note.text).toBe('onboard: review onboarding');
+    expect(model.header.stages.map((stage) => stage.name)).toEqual(['scan', 'trial-checks', 'propose', 'apply', 'cleanup']);
+    expect(model.header.note.text).toBe('propose: review onboarding');
     expect(model.stagePersona).toBe('onboarder (claude)');
   });
 

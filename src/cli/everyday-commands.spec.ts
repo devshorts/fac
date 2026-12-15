@@ -1,14 +1,18 @@
 import fs from 'node:fs';
+import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import { initFactory } from '../config/init.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
+import { NODE_REPO_FILES } from '../testing/onboarding-fixture.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
+import { TempRepo } from '../testing/temp-repo.js';
 import { buildProgram } from './program.js';
 
-const harnesses: DriverHarness[] = [];
+const harnesses: Array<Pick<DriverHarness, 'dispose'>> = [];
 
 afterEach(() => {
   harnesses.splice(0).forEach((created) => created.dispose());
@@ -181,5 +185,80 @@ describe('fac web', () => {
     await expect(cli.run('web', '--port', raw, '--no-open')).rejects.toThrow(
       `--port must be an integer from 1 to 65535, not "${raw}"`,
     );
+  });
+});
+
+/** A repo with one commit and no .factory/; init is real and the app opens only when a command asks for it. */
+class InitCli {
+  readonly repo = TempRepo.createUninitialized({ ...NODE_REPO_FILES });
+  private harness: DriverHarness | undefined;
+  readonly context = new RecordingCliContext(() => this.open().app, {
+    initRepo: (force) => ({ repoRoot: this.repo.root, ...initFactory(this.repo.paths, { force }) }),
+  });
+
+  constructor() {
+    harnesses.push(this);
+  }
+
+  dispose(): void {
+    this.repo.remove();
+  }
+
+  get h(): DriverHarness {
+    if (this.harness === undefined) throw new Error('the app was never opened');
+    return this.harness;
+  }
+
+  async run(...args: string[]): Promise<string> {
+    await buildProgram(this.context).parseAsync(args, { from: 'user' });
+    return this.context.out.join('\n');
+  }
+
+  private open(): DriverHarness {
+    this.harness ??= DriverHarness.fromRepo(this.repo);
+    return this.harness;
+  }
+}
+
+describe('fac init', () => {
+  it('names fac onboard in its Next line', async () => {
+    const output = await new InitCli().run('init');
+
+    expect(output).toContain(
+      'Next: run `fac onboard` to tune .factory/ to this repo, or commit .factory/ and run `fac new "<title>"`.',
+    );
+  });
+
+  it('inits, then starts onboarding under --onboard', async () => {
+    const cli = new InitCli();
+
+    const output = await cli.run('init', '--onboard');
+
+    const [task] = cli.h.store.list();
+    expect(output).toContain('  created  .factory/factory.yaml');
+    expect(output).not.toContain('Next:');
+    expect(output).toContain(`Created onboarding task ${task?.id} on ${task?.branch}.`);
+    expect(output).toContain(`fac logs ${task?.id} -f`);
+    expect(cli.h.starter.started).toEqual([task?.id]);
+    expect(fs.existsSync(path.join(cli.repo.paths.taskDir(task?.id ?? ''), 'current', 'factory.yaml'))).toBe(true);
+  });
+
+  it('prints what init created before the no-commits error under --onboard', async () => {
+    const cli = new InitCli();
+    cli.repo.git('update-ref', '-d', 'refs/heads/main');
+
+    await expect(cli.run('init', '--onboard')).rejects.toThrow('This repo has no commits. Commit once, then start onboarding.');
+    expect(cli.context.out.join('\n')).toContain('  created  .factory/factory.yaml');
+  });
+
+  it('describes --onboard with an example in its help', async () => {
+    let text = '';
+    const program = buildProgram(new InitCli().context).configureOutput({ writeOut: (chunk) => (text += chunk) });
+
+    await program.parseAsync(['help', 'init'], { from: 'user' });
+
+    expect(text).toContain('--onboard');
+    expect(text).toContain('Then start onboarding, as fac onboard does');
+    expect(text).toContain('$ fac init --onboard');
   });
 });

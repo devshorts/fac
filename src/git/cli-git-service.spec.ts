@@ -95,6 +95,66 @@ describe('CliGitService', () => {
     expect(repo.git('branch', '--list', 'b')).toBe('');
   });
 
+  describe('diffNoIndex', () => {
+    function write(relative: string, content: string): void {
+      fs.mkdirSync(path.dirname(repo.path(relative)), { recursive: true });
+      fs.writeFileSync(repo.path(relative), content);
+    }
+
+    function diff(left: string | undefined, right: string, color = false): string {
+      return git.diffNoIndex({ cwd: repo.root, ...(left === undefined ? {} : { left }), right, color });
+    }
+
+    it('returns the unified diff of two files', () => {
+      write('a/repo.md', 'old\nsame\n');
+      write('b/repo.md', 'new\nsame\n');
+
+      const output = diff('a/repo.md', 'b/repo.md');
+
+      expect(output).toContain('@@');
+      expect(output).toContain('-old');
+      expect(output).toContain('+new');
+      expect(output.endsWith('\n')).toBe(true);
+    });
+
+    it('returns an empty string for identical files', () => {
+      write('a/repo.md', 'same\n');
+      write('b/repo.md', 'same\n');
+
+      expect(diff('a/repo.md', 'b/repo.md')).toBe('');
+    });
+
+    it('diffs the right side as a new file when left is absent', () => {
+      write('b/new.md', 'hello\n');
+
+      const output = diff(undefined, 'b/new.md');
+
+      expect(output).toContain('new file mode');
+      expect(output).toContain('+hello');
+    });
+
+    it('diffs a file whose name starts with a dash', () => {
+      write('-x', 'one\n');
+      write('-y', 'two\n');
+
+      expect(diff('-x', '-y')).toContain('+two');
+    });
+
+    it('colors the diff only when asked', () => {
+      write('a/repo.md', 'old\n');
+      write('b/repo.md', 'new\n');
+
+      expect(diff('a/repo.md', 'b/repo.md', true)).toContain('\u001b[');
+      expect(diff('a/repo.md', 'b/repo.md', false)).not.toContain('\u001b[');
+    });
+
+    it('throws GitError for a missing right side', () => {
+      write('a/repo.md', 'old\n');
+
+      expect(() => diff('a/repo.md', 'b/missing.md')).toThrow(GitError);
+    });
+  });
+
   it('throws GitError carrying stderr', () => {
     const failure = captureError(() => git.revParse(repo.root, 'no-such-branch'));
 

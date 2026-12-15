@@ -45,6 +45,15 @@ export class TempRepo {
     });
   }
 
+  /** A throwaway git repo with `files` committed on main and no .factory folder. */
+  static createUninitialized(files: Record<string, string>): TempRepo {
+    return TempRepo.build((repo) => {
+      for (const [relativePath, content] of Object.entries(files)) {
+        repo.writeFile(relativePath, content);
+      }
+    });
+  }
+
   private static build(populate: (repo: TempRepo) => void): TempRepo {
     const root = makeTempDir('fac-repo-');
     const repo = new TempRepo(root);

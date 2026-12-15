@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { GraphFixtures } from '../testing/graph-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { blockingFindings, buildFileFlow, FAC_WRITER, writersOf, type FileFlow, type StageFiles } from './file-flow.js';
@@ -149,17 +150,36 @@ describe('buildFileFlow on synthetic workflows', () => {
     expect(flow.findings).toEqual([{ kind: 'loop-back', file: 'x.md', reader: 'b', from: 'a' }]);
   });
 
+  it('uses a stage reads/writes override in place of the persona lists', () => {
+    const flow = buildFileFlow({
+      workflow: EngineFixtures.workflow({
+        stages: [
+          { name: 'a', description: 'Writes y', persona: 'writer', writes: ['y.md'] },
+          { name: 'b', description: 'Reads x', persona: 'reader', reads: ['x.md'] },
+        ],
+      }),
+      personas: clean.personas,
+    });
+
+    expect(stageOf(flow, 'a').writes).toEqual(['y.md']);
+    expect(stageOf(flow, 'b').reads).toEqual(['x.md']);
+    expect(flow.findings).toEqual([
+      { kind: 'read-before-write', file: 'x.md', reader: 'b' },
+      { kind: 'unread', file: 'y.md', writers: ['a'] },
+    ]);
+  });
+
   it('throws on a stage whose persona is not loaded', () => {
     expect(() => buildFileFlow({ workflow: notesOnly.workflow, personas: new Map() })).toThrow(/persona "notesy"/);
   });
 });
 
 describe('file-flow module', () => {
-  it('imports only the schema, the task brief name and the workflow graph', () => {
+  it('imports only the schema, the stage persona resolver, the task brief name and the workflow graph', () => {
     const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'file-flow.ts'), 'utf8');
 
     const imports = [...source.matchAll(/from '([^']+)'/g)].map((match) => match[1]);
 
-    expect(new Set(imports)).toEqual(new Set(['../config/schema.js', '../tasks/task-brief.js', './workflow-graph.js']));
+    expect(new Set(imports)).toEqual(new Set(['../config/schema.js', '../config/stage-persona.js', '../tasks/task-brief.js', './workflow-graph.js']));
   });
 });

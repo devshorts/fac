@@ -10,23 +10,37 @@ export class RecordingCliContext implements CliContext {
   readonly err: string[] = [];
   readonly interactive: ResumeTarget[] = [];
   readonly exitCodes: number[] = [];
-  readonly io: CliIo = {
-    out: (text) => this.out.push(text),
-    err: (text) => this.err.push(text),
-  };
+  readonly io: CliIo;
+  private app: FactoryAppApi | undefined;
+  private webHost: RecordingWebHost | undefined;
 
-  readonly web: RecordingWebHost;
+  /**
+   * app may be a function, called on the first openApp, for an app that can only open after initRepo.
+   * isTerminal defaults to false, like piped output; initRepo throws unless given.
+   */
+  constructor(
+    private readonly openFirst: FactoryAppApi | (() => FactoryAppApi),
+    private readonly options: { isTerminal?: boolean; initRepo?: (force: boolean) => InitOutcome } = {},
+  ) {
+    this.io = {
+      out: (text) => this.out.push(text),
+      err: (text) => this.err.push(text),
+      isTerminal: options.isTerminal ?? false,
+    };
+  }
 
-  constructor(private readonly app: FactoryAppApi) {
-    this.web = new RecordingWebHost({ assetsDir: app.paths.factoryDir });
+  get web(): RecordingWebHost {
+    this.webHost ??= new RecordingWebHost({ assetsDir: this.resolveApp().paths.factoryDir });
+    return this.webHost;
   }
 
   openApp(): Promise<FactoryAppApi> {
-    return Promise.resolve(this.app);
+    return Promise.resolve(this.resolveApp());
   }
 
-  initRepo(): InitOutcome {
-    throw new Error('RecordingCliContext does not init repos');
+  initRepo(force: boolean): InitOutcome {
+    if (this.options.initRepo === undefined) throw new Error('RecordingCliContext does not init repos');
+    return this.options.initRepo(force);
   }
 
   launchTui(): Promise<void> {
@@ -52,5 +66,10 @@ export class RecordingCliContext implements CliContext {
 
   exit(code: number): void {
     this.exitCodes.push(code);
+  }
+
+  private resolveApp(): FactoryAppApi {
+    this.app ??= typeof this.openFirst === 'function' ? this.openFirst() : this.openFirst;
+    return this.app;
   }
 }

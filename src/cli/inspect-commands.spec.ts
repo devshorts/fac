@@ -21,12 +21,13 @@ describe('formatWorkflow', () => {
     expect(line('plan ')).toContain(' - ');
   });
 
-  it('names the apply-onboarding action of the onboarding workflow', () => {
+  it('names the apply-onboarding and trial-checks actions of the onboarding workflow', () => {
     const shipped = ShippedConfig.load();
 
     const lines = formatWorkflow({ ...shipped, workflow: onboardWorkflow(shipped.workflow) }).split('\n');
 
     expect(lines.find((candidate) => candidate.startsWith('apply'))).toContain('apply-onboarding');
+    expect(lines.find((candidate) => candidate.startsWith('trial-checks'))).toMatch(/^trial-checks\s+trial-checks\s+auto\s/);
   });
 });
 

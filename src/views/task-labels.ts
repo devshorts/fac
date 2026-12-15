@@ -1,4 +1,5 @@
 import { isPersonaStage, type FactoryConfig, type RunnerKind } from '../config/schema.js';
+import { personaForStage } from '../config/stage-persona.js';
 import type { ResumeTarget } from '../engine/resume-target.js';
 import type { TaskView } from '../engine/task-view.js';
 import { latestAgentSession } from '../tasks/agent-session.js';
@@ -48,7 +49,7 @@ function personaOf(config: WorkflowConfig, stageName: string) {
   if (stage === undefined || !isPersonaStage(stage)) {
     return undefined;
   }
-  return config.personas.get(stage.persona);
+  return personaForStage(config.personas, stage);
 }
 
 /** The persona and runner a stage runs; undefined for unknown, command and cleanup stages. */

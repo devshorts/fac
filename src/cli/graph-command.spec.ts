@@ -85,7 +85,7 @@ function seedUnsizedTask(h: DriverHarness): string {
 }
 
 function seedOnboardTask(h: DriverHarness): string {
-  const task = EngineFixtures.task({ id: h.store.allocateId(), kind: 'onboard', stage: 'onboard', status: 'awaiting_gate' });
+  const task = EngineFixtures.task({ id: h.store.allocateId(), kind: 'onboard', stage: 'scan', status: 'awaiting_gate' });
   h.store.init(task);
   return task.id;
 }
@@ -230,8 +230,8 @@ describe('fac graph', () => {
 
     const json = JSON.parse((await run(h, ['--task', id, '--json'])).output) as WorkflowGraph;
 
-    expect(json.nodes.map((node) => node.id)).toEqual(['onboard', 'apply', 'cleanup']);
-    expect(json.nodes.find((node) => node.id === 'onboard')?.overlay?.state).toBe('current');
+    expect(json.nodes.map((node) => node.id)).toEqual(['scan', 'trial-checks', 'propose', 'apply', 'cleanup']);
+    expect(json.nodes.find((node) => node.id === 'scan')?.overlay?.state).toBe('current');
   });
 
   it('--task with an unknown id rejects', async () => {

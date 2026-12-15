@@ -182,6 +182,10 @@ export class FakeFactoryApp implements FactoryAppApi {
     throw new Error('not used');
   }
 
+  onboardingReview(): never {
+    throw new Error('not used');
+  }
+
   answer(): never {
     throw new Error('not used');
   }

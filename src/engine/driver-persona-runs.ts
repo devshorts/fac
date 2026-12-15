@@ -1,5 +1,6 @@
 import { checkCommandOf } from '../config/check-command.js';
-import type { FactoryConfig, Persona, RunnerKind } from '../config/schema.js';
+import type { FactoryConfig, Persona, PersonaStage, RunnerKind } from '../config/schema.js';
+import { personaForStage } from '../config/stage-persona.js';
 import type { AgentRunner, RunChannel, RunOutcome } from '../runners/runner.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import { agentSessionName } from '../tasks/agent-session.js';
@@ -34,9 +35,14 @@ export class PersonaRuns {
   constructor(private readonly deps: PersonaRunDeps) {}
 
   persona(name: string): Persona {
-    const persona = this.deps.config.personas.get(name);
+    return this.forStage({ persona: name });
+  }
+
+  /** The stage's persona with the stage's reads and writes (config/stage-persona.ts). */
+  forStage(stage: Pick<PersonaStage, 'persona' | 'reads' | 'writes'>): Persona {
+    const persona = personaForStage(this.deps.config.personas, stage);
     if (persona === undefined) {
-      throw new FactoryError(`Persona "${name}" is not defined; add .factory/personas/${name}.yaml`);
+      throw new FactoryError(`Persona "${stage.persona}" is not defined; add .factory/personas/${stage.persona}.yaml`);
     }
     return persona;
   }

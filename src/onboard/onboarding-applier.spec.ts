@@ -10,7 +10,7 @@ import { FactoryPaths } from '../paths/factory-paths.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import { CountingIdEnv } from '../testing/counting-id-env.js';
 import { OnboardingApplier } from './onboarding-applier.js';
-import type { OnboardingProposal } from './onboarding-files.js';
+import type { CheckTrials, OnboardingProposal } from './onboarding-files.js';
 
 const TASK = 'T-001';
 
@@ -20,6 +20,11 @@ const PROPOSAL: OnboardingProposal = {
   check: 'pnpm check',
   deploy: { kind: 'command', run: './scripts/deploy.sh' },
   designStage: 'keep',
+};
+
+const PASSING_TRIALS: CheckTrials = {
+  setup: { command: 'pnpm install', passed: true, durationMs: 1000, reason: 'exit code 0' },
+  checks: [{ name: 'check', command: 'pnpm check', passed: true, durationMs: 2000, reason: 'exit code 0' }],
 };
 
 /** An initialized .factory plus one task folder the applier reads from. */
@@ -42,8 +47,14 @@ class ApplierFixture {
     fs.writeFileSync(file, content);
   }
 
-  writeProposal(proposal: unknown): void {
+  /** Writes proposal.json and, unless given, a check-trials.json in which every check passed. */
+  writeProposal(proposal: unknown, trials: unknown = PASSING_TRIALS): void {
     this.writeTaskFile('proposal.json', JSON.stringify(proposal));
+    this.writeTrials(trials);
+  }
+
+  writeTrials(trials: unknown): void {
+    this.writeTaskFile('check-trials.json', JSON.stringify(trials));
   }
 
   factoryYaml(): string {
@@ -103,6 +114,42 @@ describe('OnboardingApplier', () => {
 
     expect(outcome.kind).toBe('rejected');
     expect(outcome.kind === 'rejected' ? outcome.reason : '').toMatch(reason);
+  });
+
+  it('rejects a missing check-trials.json', () => {
+    fixture.writeTaskFile('proposal.json', JSON.stringify(PROPOSAL));
+
+    expect(fixture.applier.apply(TASK)).toEqual({
+      kind: 'rejected',
+      reason: 'Cannot apply: check-trials.json is missing from the task folder.',
+    });
+  });
+
+  it('rejects an invalid check-trials.json', () => {
+    fixture.writeProposal(PROPOSAL, { setup: null });
+
+    const outcome = fixture.applier.apply(TASK);
+
+    expect(outcome.kind === 'rejected' ? outcome.reason : '').toMatch(/^Cannot apply: check-trials.json is invalid: checks: /);
+  });
+
+  it('writes nothing when the proposal check includes a command that failed its trial', () => {
+    const before = fixture.factoryYaml();
+    const failed = { name: 'lint', command: 'pnpm lint', passed: false, durationMs: 900, reason: 'exit code 1: 3 problems' };
+    fixture.writeProposal(
+      { ...PROPOSAL, check: 'pnpm check && pnpm lint' },
+      { ...PASSING_TRIALS, checks: [...PASSING_TRIALS.checks, failed] },
+    );
+    fixture.writeTaskFile('drafts/context/repo.md', 'facts');
+
+    const outcome = fixture.applier.apply(TASK);
+
+    expect(outcome).toEqual({
+      kind: 'rejected',
+      reason: 'Cannot apply: proposal.json check includes failed trial "lint" (pnpm lint): exit code 1: 3 problems.',
+    });
+    expect(fixture.factoryYaml()).toBe(before);
+    expect(fixture.live('context/repo.md')).toBeUndefined();
   });
 
   it('writes nothing when a draft is not allowed', () => {

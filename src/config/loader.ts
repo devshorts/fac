@@ -17,6 +17,7 @@ import {
   WorkflowSchema,
   isApplyOnboardingStage,
   isPersonaStage,
+  isTrialChecksStage,
 } from './schema.js';
 
 export interface ConfigIssue {
@@ -141,11 +142,11 @@ function unwrapUnionIssues(issue: ZodIssue): ZodIssue[] {
 
 function checkReservedActions(paths: FactoryPaths, workflow: Workflow, issues: ConfigIssue[]): void {
   workflow.stages.forEach((stage, index) => {
-    if (!isApplyOnboardingStage(stage)) return;
+    if (!isApplyOnboardingStage(stage) && !isTrialChecksStage(stage)) return;
     issues.push({
       file: relativeFile(paths, paths.workflowFile),
       path: `stages.${index}.action`,
-      message: 'apply-onboarding runs only in the onboarding workflow; remove this stage',
+      message: `${stage.action} runs only in the onboarding workflow; remove this stage`,
     });
   });
 }

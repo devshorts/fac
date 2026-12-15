@@ -78,7 +78,15 @@ const loopFields = {
   conflictLoops: z.number().int().positive().default(5),
 };
 
-export const PersonaStageSchema = z.strictObject({ ...stageCommon, ...loopFields, persona: z.string() });
+export const PersonaStageSchema = z.strictObject({
+  ...stageCommon,
+  ...loopFields,
+  persona: z.string(),
+  /** Replaces persona.reads for this stage; see config/stage-persona.ts. */
+  reads: z.array(z.string()).optional(),
+  /** Replaces persona.writes for this stage; see config/stage-persona.ts. */
+  writes: z.array(z.string()).optional(),
+});
 export type PersonaStage = z.infer<typeof PersonaStageSchema>;
 
 /** Runs `sh -c <run>` in the task worktree with the FAC_* environment (see engine/command-env.ts). */
@@ -93,7 +101,17 @@ export type CleanupStage = z.infer<typeof CleanupStageSchema>;
 export const ApplyOnboardingStageSchema = z.strictObject({ ...stageCommon, action: z.literal('apply-onboarding') });
 export type ApplyOnboardingStage = z.infer<typeof ApplyOnboardingStageSchema>;
 
-export const StageSchema = z.union([PersonaStageSchema, CommandStageSchema, CleanupStageSchema, ApplyOnboardingStageSchema]);
+/** Runs the scan's candidate setup and checks in the worktree (onboard/check-trials.ts). Only in the onboarding workflow. */
+export const TrialChecksStageSchema = z.strictObject({ ...stageCommon, action: z.literal('trial-checks') });
+export type TrialChecksStage = z.infer<typeof TrialChecksStageSchema>;
+
+export const StageSchema = z.union([
+  PersonaStageSchema,
+  CommandStageSchema,
+  CleanupStageSchema,
+  ApplyOnboardingStageSchema,
+  TrialChecksStageSchema,
+]);
 export type Stage = z.infer<typeof StageSchema>;
 
 export function isPersonaStage(stage: Stage): stage is PersonaStage {
@@ -110,6 +128,10 @@ export function isCleanupStage(stage: Stage): stage is CleanupStage {
 
 export function isApplyOnboardingStage(stage: Stage): stage is ApplyOnboardingStage {
   return 'action' in stage && stage.action === 'apply-onboarding';
+}
+
+export function isTrialChecksStage(stage: Stage): stage is TrialChecksStage {
+  return 'action' in stage && stage.action === 'trial-checks';
 }
 
 /** Where a failing stage loops back to and how often; undefined when it has no onFail (or is a cleanup stage). */

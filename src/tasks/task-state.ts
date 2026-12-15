@@ -10,7 +10,7 @@ export const TaskKindSchema = z.enum(['change', 'onboard']);
 export type TaskKind = z.infer<typeof TaskKindSchema>;
 
 /** skipped: the stage did not run (its sizes exclude the task's size, or its skipUnless said so). */
-export const RunKindSchema = z.enum(['setup', 'persona', 'command', 'cleanup', 'apply-onboarding', 'skipped']);
+export const RunKindSchema = z.enum(['setup', 'persona', 'command', 'cleanup', 'apply-onboarding', 'trial-checks', 'skipped']);
 export type RunKind = z.infer<typeof RunKindSchema>;
 
 /** Token counts a runner CLI reported. Absent fields were not reported. */

@@ -94,12 +94,12 @@ describe('buildTaskRow over a fake app', () => {
 
   it('takes the stages, persona and key file of an onboard task from the onboarding workflow', () => {
     const config = { ...tuiTestConfig(), personas: ShippedConfig.load().personas };
-    const view = taskView('T-001', { status: 'running', stage: 'onboard', kind: 'onboard' });
+    const view = taskView('T-001', { status: 'running', stage: 'propose', kind: 'onboard' });
     const app = new FakeFactoryApp(new FactoryPaths('/nowhere'), [view], config);
 
     const row = buildTaskRow(app, new RunLogCaches(app), readTaskRowSource(app, view));
 
-    expect(row.stages).toEqual(['onboard', 'apply', 'cleanup']);
+    expect(row.stages).toEqual(['scan', 'trial-checks', 'propose', 'apply', 'cleanup']);
     expect(row.persona).toEqual({ persona: 'onboarder', runner: 'claude' });
     expect(row.keyFile).toBe('onboarding.md');
   });

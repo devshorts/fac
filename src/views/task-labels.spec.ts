@@ -75,7 +75,7 @@ describe('waitingLabel', () => {
     ['questions', taskView('T-001', { status: 'awaiting_gate', stage: 'synthesize' }), 'questions.md', 'answer questions'],
     ['design', taskView('T-001', { status: 'awaiting_gate', stage: 'design' }), 'design.md', 'review design'],
     ['plan', taskView('T-001', { status: 'awaiting_gate', stage: 'plan' }), 'plan.md', 'approve plan'],
-    ['onboarding', taskView('T-001', { status: 'awaiting_gate', stage: 'onboard' }), 'onboarding.md', 'review onboarding'],
+    ['onboarding', taskView('T-001', { status: 'awaiting_gate', stage: 'propose' }), 'onboarding.md', 'review onboarding'],
     ['no key file', taskView('T-001', { status: 'awaiting_gate', stage: 'merge' }), undefined, 'approve merge'],
   ])('%s', (_name, view, keyFile, expected) => {
     expect(waitingLabel(view, keyFile)).toBe(expected);

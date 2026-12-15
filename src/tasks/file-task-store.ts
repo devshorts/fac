@@ -100,6 +100,14 @@ export class FileTaskStore implements TaskStore {
     return this.readOptional(this.taskFilePath(taskId, name));
   }
 
+  listTaskFiles(taskId: string): string[] {
+    return fs
+      .readdirSync(this.paths.taskDir(taskId), { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .toSorted();
+  }
+
   removeTaskFile(taskId: string, name: string): void {
     fs.rmSync(this.taskFilePath(taskId, name), { force: true });
   }

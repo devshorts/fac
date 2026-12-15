@@ -1,7 +1,3 @@
-import path from 'node:path';
-
-import { buildPrBody } from '../github/pr-body.js';
-import { readPrBodySources } from '../github/pr-body-sources.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
@@ -41,12 +37,7 @@ function prBodyCommand(context: CliContext): CommandSpec {
     ],
     action: async (invocation) => {
       const app = await context.openApp();
-      const taskId = app.getTask(invocation.text(0)).task.id;
-      const taskDir = app.paths.taskDir(taskId);
-      const taskFolder = path.relative(app.paths.repoRoot, taskDir).split(path.sep).join('/');
-
-      const sources = readPrBodySources({ taskDir, taskId, taskFolder });
-      context.io.out(buildPrBody({ taskId, taskFolder, ...sources }));
+      context.io.out(app.prBody(invocation.text(0)));
     },
   };
 }

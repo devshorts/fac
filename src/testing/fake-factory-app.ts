@@ -174,6 +174,10 @@ export class FakeFactoryApp implements FactoryAppApi {
     throw new Error('not used');
   }
 
+  prBody(): never {
+    throw new Error('not used');
+  }
+
   gateQuestions(): never {
     throw new Error('not used');
   }

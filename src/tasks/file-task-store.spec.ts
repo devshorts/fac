@@ -352,6 +352,15 @@ describe('FileTaskStore', () => {
       expect(store.taskFileMtime(id, 'missing.md')).toBeUndefined();
     });
 
+    it('lists top-level file names sorted by name, skipping subfolders', () => {
+      const id = store.allocateId();
+      store.writeTaskFile(id, 'plan.md', 'x');
+      store.writeTaskFile(id, 'brief.md', 'x');
+      store.writeTaskFile(id, 'notes/design.md', 'x');
+
+      expect(store.listTaskFiles(id)).toEqual(['brief.md', 'plan.md']);
+    });
+
     it('refuses names that escape the task folder', () => {
       const id = store.allocateId();
 

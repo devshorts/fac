@@ -197,6 +197,9 @@ export interface FactoryAppApi {
    * Returns the stage whose gate.json it updated, or undefined when it left gate.json alone.
    */
   recordArtifact(taskId: string, url: string): string | undefined;
+  /** The pull request body the pr stage posts (buildPrBody over readPrBodySources). Throws FactoryError
+   * "No task <id>" for an unknown task, and when the folder has neither pr-description.md nor brief.md. */
+  prBody(taskId: string): string;
   /** Records who paused the task and why; the driver writes both into the task's note. */
   pause(taskId: string, input: PauseInput): void;
   stop(taskId: string): void;

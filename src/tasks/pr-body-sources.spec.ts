@@ -4,27 +4,34 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { FactoryPaths } from '../paths/factory-paths.js';
+import { CountingIdEnv } from '../testing/counting-id-env.js';
+import { FileTaskStore } from './file-task-store.js';
 import { briefLead, claudeArtifactUrls, readPrBodySources } from './pr-body-sources.js';
 
 const URL_ONE = 'https://claude.ai/artifact/one';
 const URL_TWO = 'https://claude.ai/public/artifacts/two';
 
-let taskDir: string;
+let repoRoot: string;
+let store: FileTaskStore;
+let taskId: string;
 
 beforeEach(() => {
-  taskDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-pr-body-')));
+  repoRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-pr-body-')));
+  store = new FileTaskStore(new FactoryPaths(repoRoot), new CountingIdEnv());
+  taskId = store.allocateId();
 });
 
 afterEach(() => {
-  fs.rmSync(taskDir, { recursive: true, force: true });
+  fs.rmSync(repoRoot, { recursive: true, force: true });
 });
 
 function sources(): ReturnType<typeof readPrBodySources> {
-  return readPrBodySources({ taskDir, taskId: 'T-001', taskFolder: '.factory/tasks/T-001' });
+  return readPrBodySources(store, { taskId, taskFolder: '.factory/tasks/T-001' });
 }
 
 function write(name: string, content: string): void {
-  fs.writeFileSync(path.join(taskDir, name), content);
+  store.writeTaskFile(taskId, name, content);
 }
 
 function writeArtifact(url: string): void {
@@ -85,8 +92,7 @@ describe('readPrBodySources', () => {
   it('ignores files in subfolders and files that are not markdown or JSON', () => {
     write('brief.md', 'Lead.');
     write('notes.txt', URL_ONE);
-    fs.mkdirSync(path.join(taskDir, 'design'));
-    fs.writeFileSync(path.join(taskDir, 'design', 'board.md'), URL_TWO);
+    write('design/board.md', URL_TWO);
 
     expect(sources().artifactUrls).toEqual([]);
   });

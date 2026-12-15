@@ -1,10 +1,10 @@
-import fs from 'node:fs';
 import path from 'node:path';
 
 import { type Token, type Tokens, lexer, walkTokens } from 'marked';
 
 import { FactoryError } from '../engine/errors.js';
-import { TASK_ARTIFACT_FILE, readTaskArtifact } from '../tasks/task-artifact.js';
+import { TASK_ARTIFACT_FILE, readTaskArtifact } from './task-artifact.js';
+import type { TaskStore } from './task-store.js';
 
 export const PR_DESCRIPTION_FILE = 'pr-description.md';
 const BRIEF_FILE = 'brief.md';
@@ -20,9 +20,9 @@ export interface PrBodySources {
   artifactUrls: string[];
 }
 
+export type TaskFolderReader = Pick<TaskStore, 'listTaskFiles' | 'readTaskFile'>;
+
 export interface PrBodyTask {
-  /** Absolute task folder. */
-  taskDir: string;
   taskId: string;
   /** Repo-relative task folder, named in the error when no prose source exists. */
   taskFolder: string;
@@ -32,15 +32,15 @@ export interface PrBodyTask {
  * prose: pr-description.md, else the lead paragraph of brief.md. artifactUrls: the artifact.json url first, then
  * claude.ai artifact links in the top-level .md and .json files sorted by name, each once.
  */
-export function readPrBodySources(task: PrBodyTask): PrBodySources {
-  return { prose: readProse(task), artifactUrls: readArtifactUrls(task.taskDir) };
+export function readPrBodySources(store: TaskFolderReader, task: PrBodyTask): PrBodySources {
+  return { prose: readProse(store, task), artifactUrls: readArtifactUrls(store, task.taskId) };
 }
 
-function readProse(task: PrBodyTask): string {
-  const description = readOptional(path.join(task.taskDir, PR_DESCRIPTION_FILE));
+function readProse(store: TaskFolderReader, task: PrBodyTask): string {
+  const description = store.readTaskFile(task.taskId, PR_DESCRIPTION_FILE);
   if (description !== undefined) return description;
 
-  const brief = readOptional(path.join(task.taskDir, BRIEF_FILE));
+  const brief = store.readTaskFile(task.taskId, BRIEF_FILE);
   if (brief !== undefined) return briefLead(brief);
 
   throw new FactoryError(
@@ -48,16 +48,22 @@ function readProse(task: PrBodyTask): string {
   );
 }
 
-function readArtifactUrls(taskDir: string): string[] {
-  const recorded = readTaskArtifact(readOptional(path.join(taskDir, TASK_ARTIFACT_FILE)))?.url;
-  const linked = linkedFiles(taskDir).flatMap((file) => fileArtifactUrls(file));
+function readArtifactUrls(store: TaskFolderReader, taskId: string): string[] {
+  const recorded = readTaskArtifact(store.readTaskFile(taskId, TASK_ARTIFACT_FILE))?.url;
+  const linked = linkedFiles(store, taskId).flatMap((name) =>
+    fileArtifactUrls(name, store.readTaskFile(taskId, name)),
+  );
   return [...new Set([...(recorded === undefined ? [] : [recorded]), ...linked])];
 }
 
+function linkedFiles(store: TaskFolderReader, taskId: string): string[] {
+  return store.listTaskFiles(taskId).filter((name) => LINKED_FILE_EXTENSIONS.has(path.extname(name)));
+}
+
 /** Markdown yields only its links, so example URLs in code spans and code blocks stay out. */
-function fileArtifactUrls(file: string): string[] {
-  const text = fs.readFileSync(file, 'utf8');
-  return path.extname(file) === MARKDOWN_EXTENSION ? markdownArtifactUrls(text) : claudeArtifactUrls(text);
+function fileArtifactUrls(name: string, text: string | undefined): string[] {
+  if (text === undefined) return [];
+  return path.extname(name) === MARKDOWN_EXTENSION ? markdownArtifactUrls(text) : claudeArtifactUrls(text);
 }
 
 function markdownArtifactUrls(markdown: string): string[] {
@@ -66,24 +72,6 @@ function markdownArtifactUrls(markdown: string): string[] {
     if (token.type === 'link') hrefs.push((token as Tokens.Link).href);
   });
   return claudeArtifactUrls(hrefs.join('\n'));
-}
-
-function linkedFiles(taskDir: string): string[] {
-  return fs
-    .readdirSync(taskDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && LINKED_FILE_EXTENSIONS.has(path.extname(entry.name)))
-    .map((entry) => entry.name)
-    .sort()
-    .map((name) => path.join(taskDir, name));
-}
-
-function readOptional(file: string): string | undefined {
-  try {
-    return fs.readFileSync(file, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
-  }
 }
 
 /** The first paragraph under a "## Problem" heading, up to the next heading of depth <= 2; else the file's first

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
-import { errorMessage, FactoryError } from '../../engine/errors.js';
 import type { TimerScheduler } from '../../env/timer-scheduler.js';
-import { changeSizeKey, summarizeChanges, type ChangeSize } from '../../views/change-size.js';
+
+import { errorMessage, FactoryError } from '../../engine/errors.js';
+import { type ChangeSize, changeSizeKey, summarizeChanges } from '../../views/change-size.js';
 
 /** How long the selection rests on a task before its change size is read, in milliseconds. */
 export const CHANGE_SIZE_REST_MS = 150;
@@ -39,21 +40,27 @@ export function useChangeSize({ app, view, refresh, timers, onError }: ChangeSiz
   useEffect(() => {
     const reselected = lastTaskId.current !== taskId;
     lastTaskId.current = taskId;
-    if (taskId === undefined) return undefined;
+    if (taskId === undefined) {
+      return undefined;
+    }
 
     const read = async () => {
       started.current += 1;
       const order = started.current;
       const size = await readChangeSize(app, taskId, onError);
-      setReads((current) => withRead(current, taskId, { order, size }));
+      setReads(current => withRead(current, taskId, { order, size }));
     };
 
     if (!reselected) {
       void read();
+
       return undefined;
     }
     const timer = timers.schedule(CHANGE_SIZE_REST_MS, () => void read());
-    return () => timer.cancel();
+
+    return () => {
+      timer.cancel();
+    };
   }, [app, taskId, readKey, refresh, timers, onError]);
 
   return taskId === undefined ? undefined : reads.get(taskId)?.size;
@@ -61,20 +68,27 @@ export function useChangeSize({ app, view, refresh, timers, onError }: ChangeSiz
 
 function withRead(reads: ReadonlyMap<string, SizeRead>, taskId: string, read: SizeRead): ReadonlyMap<string, SizeRead> {
   const known = reads.get(taskId);
-  if (known !== undefined && known.order > read.order) return reads;
+  if (known !== undefined && known.order > read.order) {
+    return reads;
+  }
+
   return new Map(reads).set(taskId, read);
 }
 
 async function readChangeSize(
   app: Pick<FactoryAppApi, 'worktreeChanges'>,
   taskId: string,
-  onError: (message: string) => void,
+  onError: (message: string) => void
 ): Promise<ChangeSize | undefined> {
   try {
     const changes = await app.worktreeChanges(taskId);
+
     return changes === undefined ? undefined : summarizeChanges(changes);
   } catch (error) {
-    if (!(error instanceof FactoryError)) onError(errorMessage(error));
+    if (!(error instanceof FactoryError)) {
+      onError(errorMessage(error));
+    }
+
     return undefined;
   }
 }

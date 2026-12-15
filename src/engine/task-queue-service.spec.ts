@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskState } from '../tasks/task-state.js';
 import type { DriverLock } from '../tasks/task-store.js';
+
 import { DriverHarness } from '../testing/driver-harness.js';
 import { FactoryError } from './errors.js';
 import { TaskQueueService } from './task-queue-service.js';
@@ -9,7 +10,9 @@ import { TaskQueueService } from './task-queue-service.js';
 const harnesses: DriverHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 /** A DriverHarness with a TaskQueueService over its real store. */
@@ -22,32 +25,37 @@ class QueueFixture {
 
   constructor(maxParallel = 3) {
     harnesses.push(this.h);
+
     this.service = new TaskQueueService({
       store: this.h.store,
       maxParallel,
       driverStarter: this.h.starter,
-      viewOf: (task) => this.h.app.getTask(task.id),
+      viewOf: task => this.h.app.getTask(task.id),
     });
   }
 
   /** Tasks whose state.yaml has no queueRank or hold, as ones written before the queue existed. */
   legacyTasks(...titles: string[]): TaskState[] {
     return titles
-      .map((title) => this.h.newTask(title))
+      .map(title => this.h.newTask(title))
       .map(({ queueRank: _rank, hold: _hold, ...legacy }) => {
         this.h.store.save(legacy);
+
         return legacy;
       });
   }
 
   lock(taskId: string): DriverLock {
     const lock = this.h.store.acquireLock(taskId);
-    if (lock === undefined) throw new Error(`could not lock ${taskId}`);
+    if (lock === undefined) {
+      throw new Error(`could not lock ${taskId}`);
+    }
+
     return lock;
   }
 
   order(): string[] {
-    return this.service.queue().map((entry) => entry.view.task.id);
+    return this.service.queue().map(entry => entry.view.task.id);
   }
 }
 
@@ -55,7 +63,9 @@ describe('TaskQueueService', () => {
   it('reserveBottomRank persists ranks for legacy tasks and ranks the new task last', () => {
     const q = new QueueFixture();
     const [first, second] = q.legacyTasks('First', 'Second');
-    if (first === undefined || second === undefined) throw new Error('expected two tasks');
+    if (first === undefined || second === undefined) {
+      throw new Error('expected two tasks');
+    }
 
     const rank = q.service.reserveBottomRank();
 
@@ -73,7 +83,7 @@ describe('TaskQueueService', () => {
     q.service.move('T-003', { kind: 'top' });
 
     expect(q.order()).toEqual(['T-003', 'T-001', 'T-002']);
-    expect(q.h.store.list().every((task) => task.queueRank !== undefined)).toBe(true);
+    expect(q.h.store.list().every(task => task.queueRank !== undefined)).toBe(true);
   });
 
   it('skips a repair target whose lock is taken', () => {
@@ -95,24 +105,40 @@ describe('TaskQueueService', () => {
     const second = q.h.newTask('Second');
     const lock = q.lock(second.id);
 
-    expect(() => q.service.move(second.id, { kind: 'top' })).toThrow(FactoryError);
-    expect(() => q.service.move(second.id, { kind: 'top' })).toThrow(`${second.id} has started; only queued tasks can change.`);
+    expect(() => {
+      q.service.move(second.id, { kind: 'top' });
+    }).toThrow(FactoryError);
+
+    expect(() => {
+      q.service.move(second.id, { kind: 'top' });
+    }).toThrow(`${second.id} has started; only queued tasks can change.`);
+
     lock.release();
   });
 
   it('rejects an unknown task', () => {
     const q = new QueueFixture();
 
-    expect(() => q.service.move('T-009', { kind: 'top' })).toThrow('T-009 does not exist.');
-    expect(() => q.service.setHold('T-009', undefined)).toThrow('T-009 does not exist.');
+    expect(() => {
+      q.service.move('T-009', { kind: 'top' });
+    }).toThrow('T-009 does not exist.');
+
+    expect(() => {
+      q.service.setHold('T-009', undefined);
+    }).toThrow('T-009 does not exist.');
   });
 
   it('requireDependencies accepts known ids and rejects an unknown one', () => {
     const q = new QueueFixture();
     const first = q.h.newTask('First');
 
-    expect(() => q.service.requireDependencies([first.id])).not.toThrow();
-    expect(() => q.service.requireDependencies([first.id, 'T-009'])).toThrow('T-009 does not exist.');
+    expect(() => {
+      q.service.requireDependencies([first.id]);
+    }).not.toThrow();
+
+    expect(() => {
+      q.service.requireDependencies([first.id, 'T-009']);
+    }).toThrow('T-009 does not exist.');
   });
 
   it('requireDependencies rejects a cancelled task', () => {
@@ -120,7 +146,9 @@ describe('TaskQueueService', () => {
     const first = q.h.newTask('First');
     q.h.store.save({ ...q.h.task(first.id), status: 'cancelled' });
 
-    expect(() => q.service.requireDependencies([first.id])).toThrow(`${first.id} is cancelled; nothing can wait for it.`);
+    expect(() => {
+      q.service.requireDependencies([first.id]);
+    }).toThrow(`${first.id} is cancelled; nothing can wait for it.`);
   });
 
   it('dropDependency removes the id from every queued dependent and returns the ids it patched', () => {
@@ -161,7 +189,7 @@ describe('TaskQueueService', () => {
     q.service.addDependency(second.id, first.id);
 
     expect(q.h.task(second.id).dependsOn).toEqual([first.id]);
-    expect(q.service.queue().map((entry) => entry.waitsFor)).toEqual([[], [first.id]]);
+    expect(q.service.queue().map(entry => entry.waitsFor)).toEqual([[], [first.id]]);
   });
 
   it('sets and releases a hold with its source and reason', () => {

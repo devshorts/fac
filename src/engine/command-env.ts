@@ -1,6 +1,7 @@
+import type { BuildCommandEnv } from './engine-contracts.js';
+
 import { type BuiltinEnvName, varEnvName } from '../config/command-env-names.js';
 import { shellQuoteWords } from '../process/shell-quote.js';
-import type { BuildCommandEnv } from './engine-contracts.js';
 
 export const buildCommandEnv: BuildCommandEnv = ({ task, workflow, paths, cliArgv }) => {
   const builtins: Record<BuiltinEnvName, string> = {
@@ -14,9 +15,12 @@ export const buildCommandEnv: BuildCommandEnv = ({ task, workflow, paths, cliArg
     FAC_REPO_ROOT: paths.repoRoot,
     FAC_CLI: shellQuoteWords(cliArgv),
   };
+
   const env: Record<string, string> = { ...builtins };
+
   for (const [key, value] of Object.entries(workflow.vars)) {
     env[varEnvName(key)] = value;
   }
+
   return env;
 };

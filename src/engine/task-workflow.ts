@@ -1,6 +1,7 @@
+import type { TaskState } from '../tasks/task-state.js';
+
 import { type FactoryConfig, type Workflow, WorkflowSchema } from '../config/schema.js';
 import { ONBOARDER_PERSONA, ONBOARDING_FILES } from '../onboard/onboarding-files.js';
-import type { TaskState } from '../tasks/task-state.js';
 
 export const SCAN_STAGE = 'scan';
 export const PROPOSE_STAGE = 'propose';
@@ -47,6 +48,9 @@ export function onboardWorkflow(base: Workflow): Workflow {
 
 /** The config a task runs under: the repo's own for a change task, the onboarding workflow for an onboard task. */
 export function configForTask<C extends Pick<FactoryConfig, 'workflow'>>(config: C, task: Pick<TaskState, 'kind'>): C {
-  if (task.kind === 'change') return config;
+  if (task.kind === 'change') {
+    return config;
+  }
+
   return { ...config, workflow: onboardWorkflow(config.workflow) };
 }

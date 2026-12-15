@@ -1,9 +1,9 @@
+import type { SuspendTerminal } from 'ink';
+
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
-import type { SuspendTerminal } from 'ink';
 
 import type { MouseModeControl } from './terminal/terminal-mouse-mode.js';
 
@@ -39,6 +39,7 @@ export function suspendingHandoff(suspendTerminal: SuspendTerminal, mouse: Mouse
       } finally {
         mouse.setEnabled(mouseWasOn);
       }
+
       return exitCode;
     },
   };
@@ -54,8 +55,9 @@ export interface EditorLauncher {
 export async function editFile(launcher: EditorLauncher, file: string): Promise<void> {
   const exitCode = await launcher.handoff.run(
     ['sh', '-c', `${launcher.editor} "$1"`, 'fac-editor', file],
-    path.dirname(file),
+    path.dirname(file)
   );
+
   if (exitCode !== 0) {
     throw new Error(`Editor exited with code ${exitCode}.`);
   }
@@ -68,6 +70,7 @@ export async function editText(launcher: EditorLauncher, initial: string): Promi
   try {
     fs.writeFileSync(file, initial);
     await editFile(launcher, file);
+
     return fs.readFileSync(file, 'utf8');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

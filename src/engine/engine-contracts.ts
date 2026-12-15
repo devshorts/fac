@@ -3,10 +3,10 @@ import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { OnboardingReview } from '../onboard/onboarding-review.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
+import type { QueueMove } from '../queue/task-queue.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
-import type { QueueMove } from '../queue/task-queue.js';
 import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 import type { ResumeTarget } from './resume-target.js';
 import type { TaskView } from './task-view.js';
@@ -16,6 +16,10 @@ export type { TaskView } from './task-view.js';
 
 /** Outcome of executing one stage, fed to applyStageResult (engine/transitions.ts). */
 export type StageResult =
+  | { kind: 'conflict'; reason: string; files: string[]; failureContext: string }
+  | { kind: 'error'; reason: string }
+  /** A command printed a `rebase conflict:` line (engine/rebase-conflict.ts) and exited non-zero. */
+  | { kind: 'fail'; reason: string; failureContext: string }
   | {
       kind: 'pass';
       needsHuman?: boolean;
@@ -24,13 +28,9 @@ export type StageResult =
       /** Extra sentence appended to the gate note when the task waits at its gate; ignored when it advances. */
       gateNote?: string;
     }
-  | { kind: 'fail'; reason: string; failureContext: string }
-  /** A command printed a `rebase conflict:` line (engine/rebase-conflict.ts) and exited non-zero. */
-  | { kind: 'conflict'; reason: string; files: string[]; failureContext: string }
-  | { kind: 'error'; reason: string }
-  | { kind: 'stopped' }
+  | { kind: 'skipped' }
   /** The stage did not run: its sizes exclude the task's size, a conflict fix skips it, or its skipUnless condition failed. */
-  | { kind: 'skipped' };
+  | { kind: 'stopped' };
 
 /**
  * transitions.ts: pure. Rules:
@@ -69,11 +69,11 @@ export interface DriveOutcome {
 
 /** What the driver must do after an inbox event is applied. */
 export type InboxEffect =
-  | { kind: 'none' }
+  | { kind: 'chat'; text: string }
   /** Resume the last session of the current stage with this text, then re-evaluate the gate. */
-  | { kind: 'revise'; text: string }
+  | { kind: 'none' }
   /** Resume the last session of the current stage with this text; state unchanged afterwards. */
-  | { kind: 'chat'; text: string };
+  | { kind: 'revise'; text: string };
 
 /**
  * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).
@@ -91,12 +91,10 @@ export type InboxEffect =
  *   dropped. Ignored on done and cancelled.
  * Ignored events still return {task with updatedAt unchanged, effect none}.
  */
-export type ApplyInboxEvent = (input: {
+export type ApplyInboxEvent = (input: { task: TaskState; workflow: Workflow; event: InboxEvent; now: string }) => {
   task: TaskState;
-  workflow: Workflow;
-  event: InboxEvent;
-  now: string;
-}) => { task: TaskState; effect: InboxEffect };
+  effect: InboxEffect;
+};
 
 /** prompt.ts: pure. Builds the persona prompt for one run. */
 export interface PromptInput {
@@ -124,7 +122,7 @@ export interface BuiltPrompt {
 export type BuildPrompt = (input: PromptInput) => BuiltPrompt;
 
 export interface ParsedSignals {
-  verdict?: 'pass' | 'fail';
+  verdict?: 'fail' | 'pass';
   needsHuman?: boolean;
   /** Last `SIZE: SMALL|MEDIUM|LARGE`. */
   size?: TaskSize;
@@ -190,12 +188,12 @@ export interface CancelInput {
 }
 
 /** The steps of a cancel, in the order it runs them. */
-export type CancelStep = 'driver' | 'status' | 'queue' | 'worktree' | 'branch' | 'pull-request' | 'remote-branch';
+export type CancelStep = 'branch' | 'driver' | 'pull-request' | 'queue' | 'remote-branch' | 'status' | 'worktree';
 
 export interface CancelStepResult {
   step: CancelStep;
   /** skipped: nothing to do, e.g. no driver was running or an earlier cancel already did it. */
-  outcome: 'done' | 'skipped' | 'failed';
+  outcome: 'done' | 'failed' | 'skipped';
   /** One line, e.g. "closed PR #23". */
   detail: string;
 }

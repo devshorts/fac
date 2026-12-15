@@ -1,21 +1,32 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { Gate, Stage } from './schema.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { initFactory, packageDefaultsDir } from './init.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
-import type { Gate, Stage } from './schema.js';
 
 const PACKAGE_ROOT = path.dirname(packageDefaultsDir());
 
 const SHIPPED_GATES: Record<string, Gate> = {
-  intake: 'auto', plan: 'if-needed', 'plan-review': 'auto', synthesize: 'if-needed', design: 'if-needed',
-  build: 'auto', structure: 'auto', review: 'auto', pr: 'auto', ci: 'human', merge: 'auto', deploy: 'auto', cleanup: 'auto',
+  intake: 'auto',
+  plan: 'if-needed',
+  'plan-review': 'auto',
+  synthesize: 'if-needed',
+  design: 'if-needed',
+  build: 'auto',
+  structure: 'auto',
+  review: 'auto',
+  pr: 'auto',
+  ci: 'human',
+  merge: 'auto',
+  deploy: 'auto',
+  cleanup: 'auto',
 };
 
 const DESIGNER_PROMPT_PHRASES = [
@@ -51,8 +62,12 @@ const STRUCTURE_PROMPT_PHRASES = [
   'Read CLAUDE.md, AGENTS.md and every file in .factory/context first',
   "Do not report code that already follows the repo's conventions",
   'git diff <FAC_BASE_REF>...HEAD',
-  'Duplication:', 'Leaking abstractions:', 'Single responsibility:', 'Generics and types:',
-  'Organization:', 'Cleanliness:',
+  'Duplication:',
+  'Leaking abstractions:',
+  'Single responsibility:',
+  'Generics and types:',
+  'Organization:',
+  'Cleanliness:',
   'severity (high, medium or low), file:line, the problem, the concrete fix, and the existing code to reuse',
   'Medium and low findings never fail the stage',
   'VERDICT: FAIL when any high finding is open',
@@ -102,20 +117,23 @@ class FactoryFixture {
     this.paths = new FactoryPaths(root);
   }
 
-  write(relativeToFactory: string, content: string): void {
-    const file = path.join(this.paths.factoryDir, relativeToFactory);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, content);
-  }
-
   configError(): FactoryConfigError {
     try {
       loadFactoryConfig(this.paths);
     } catch (error) {
-      if (error instanceof FactoryConfigError) return error;
+      if (error instanceof FactoryConfigError) {
+        return error;
+      }
       throw error;
     }
+
     throw new Error('expected loadFactoryConfig to throw FactoryConfigError');
+  }
+
+  write(relativeToFactory: string, content: string): void {
+    const file = path.join(this.paths.factoryDir, relativeToFactory);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
   }
 }
 
@@ -143,13 +161,15 @@ describe('loadFactoryConfig', () => {
 
     const config = loadFactoryConfig(fixture.paths);
 
-    expect(config.workflow.stages.map((stage) => stage.name)).toEqual(['plan', 'ship']);
+    expect(config.workflow.stages.map(stage => stage.name)).toEqual(['plan', 'ship']);
     expect(config.workflow.baseBranch).toBe('main');
     expect(config.personas.get('planner')).toMatchObject({ runner: 'claude', permissions: 'task-files', reads: [] });
+
     expect(config.contextDocs).toEqual([
       { name: 'a.md', content: 'first' },
       { name: 'b.md', content: 'second' },
     ]);
+
     expect(config.localNotes.get('planner')).toBe('Prefer small steps.');
   });
 
@@ -164,10 +184,10 @@ describe('loadFactoryConfig', () => {
 
     const error = fixture.configError();
 
-    const locations = error.issues.map((issue) => `${issue.file} ${issue.path}`);
+    const locations = error.issues.map(issue => `${issue.file} ${issue.path}`);
     expect(locations).toContain('.factory/personas/planner.yaml description');
     expect(locations).toContain('.factory/personas/planner.yaml runner');
-    expect(locations.some((location) => location.startsWith('.factory/factory.yaml stages.0'))).toBe(true);
+    expect(locations.some(location => location.startsWith('.factory/factory.yaml stages.0'))).toBe(true);
     expect(error.message).toMatch(/^Invalid factory config \(\d+ problems\):\n {2}\.factory\//);
   });
 
@@ -178,13 +198,13 @@ describe('loadFactoryConfig', () => {
     expect(loadFactoryConfig(fixture.paths).workflow.maxParallel).toBe(3);
   });
 
-  it.each(['0', '1.5', '"3"'])('rejects maxParallel: %s naming the field', (value) => {
+  it.each(['0', '1.5', '"3"'])('rejects maxParallel: %s naming the field', value => {
     fixture.write('factory.yaml', `maxParallel: ${value}\n${WORKFLOW}`);
     fixture.write('personas/planner.yaml', PLANNER);
 
     const error = fixture.configError();
 
-    expect(error.issues.map((issue) => issue.path)).toEqual(['maxParallel']);
+    expect(error.issues.map(issue => issue.path)).toEqual(['maxParallel']);
     expect(error.message).toContain('maxParallel');
   });
 
@@ -209,6 +229,7 @@ describe('loadFactoryConfig', () => {
     expect(error.issues).toEqual([
       expect.objectContaining({ file: '.factory/factory.yaml', path: 'stages.0.persona' }),
     ]);
+
     expect(error.message).toContain('unknown persona "planner"');
   });
 
@@ -232,6 +253,7 @@ describe('loadFactoryConfig', () => {
       path: 'vars.check',
       message: expect.stringContaining('contains "|"'),
     });
+
     expect(error.message).toContain('.factory/factory.yaml vars.check:');
   });
 
@@ -267,20 +289,24 @@ describe('loadFactoryConfig', () => {
 
     const config = loadFactoryConfig(fixture.paths);
 
-    expect(config.workflow.vars['check']).toBe('');
+    expect(config.workflow.vars.check).toBe('');
   });
 
   it('rejects conflictLoops below 1', () => {
     fixture.write('factory.yaml', WORKFLOW.replace('    run: echo ship', '    run: echo ship\n    conflictLoops: 0'));
     fixture.write('personas/planner.yaml', PLANNER);
 
-    const locations = fixture.configError().issues.map((issue) => `${issue.file} ${issue.path}`);
+    const locations = fixture.configError().issues.map(issue => `${issue.file} ${issue.path}`);
 
-    expect(locations.some((location) => location.startsWith('.factory/factory.yaml stages.1'))).toBe(true);
+    expect(locations.some(location => location.startsWith('.factory/factory.yaml stages.1'))).toBe(true);
   });
 
   it('keeps a persona stage conflictLoops', () => {
-    fixture.write('factory.yaml', WORKFLOW.replace('    persona: planner', '    persona: planner\n    conflictLoops: 7'));
+    fixture.write(
+      'factory.yaml',
+      WORKFLOW.replace('    persona: planner', '    persona: planner\n    conflictLoops: 7')
+    );
+
     fixture.write('personas/planner.yaml', PLANNER);
 
     const config = loadFactoryConfig(fixture.paths);
@@ -289,7 +315,11 @@ describe('loadFactoryConfig', () => {
   });
 
   it('accepts a stage gateNote', () => {
-    fixture.write('factory.yaml', WORKFLOW.replace('    persona: planner', '    persona: planner\n    gateNote: some text'));
+    fixture.write(
+      'factory.yaml',
+      WORKFLOW.replace('    persona: planner', '    persona: planner\n    gateNote: some text')
+    );
+
     fixture.write('personas/planner.yaml', PLANNER);
 
     const config = loadFactoryConfig(fixture.paths);
@@ -303,20 +333,28 @@ describe('loadFactoryConfig', () => {
 
     const error = fixture.configError();
 
-    expect(error.issues.map((issue) => issue.path)).toContain('stages.0.gateNote');
+    expect(error.issues.map(issue => issue.path)).toContain('stages.0.gateNote');
   });
 
-  it.each([["''"], ["'   '"], ['"a\\nb"']])('rejects the blank or multiline gateNote %s', (yamlValue) => {
-    fixture.write('factory.yaml', WORKFLOW.replace('    persona: planner', `    persona: planner\n    gateNote: ${yamlValue}`));
+  it.each([["''"], ["'   '"], ['"a\\nb"']])('rejects the blank or multiline gateNote %s', yamlValue => {
+    fixture.write(
+      'factory.yaml',
+      WORKFLOW.replace('    persona: planner', `    persona: planner\n    gateNote: ${yamlValue}`)
+    );
+
     fixture.write('personas/planner.yaml', PLANNER);
 
     const error = fixture.configError();
 
-    expect(error.issues.map((issue) => issue.path)).toContain('stages.0.gateNote');
+    expect(error.issues.map(issue => issue.path)).toContain('stages.0.gateNote');
   });
 
   it('rejects an unknown gateNote placeholder', () => {
-    fixture.write('factory.yaml', WORKFLOW.replace('    persona: planner', "    persona: planner\n    gateNote: 'Ships ${FAC_NOPE}'"));
+    fixture.write(
+      'factory.yaml',
+      WORKFLOW.replace('    persona: planner', "    persona: planner\n    gateNote: 'Ships ${FAC_NOPE}'")
+    );
+
     fixture.write('personas/planner.yaml', PLANNER);
 
     const error = fixture.configError();
@@ -331,7 +369,11 @@ describe('loadFactoryConfig', () => {
   });
 
   it('checks FAC_VAR_ placeholders against vars', () => {
-    const workflow = WORKFLOW.replace('    persona: planner', "    persona: planner\n    gateNote: 'Runs ${FAC_VAR_CHECK}'");
+    const workflow = WORKFLOW.replace(
+      '    persona: planner',
+      "    persona: planner\n    gateNote: 'Runs ${FAC_VAR_CHECK}'"
+    );
+
     fixture.write('personas/planner.yaml', PLANNER);
     fixture.write('factory.yaml', workflow);
 
@@ -351,7 +393,7 @@ describe('loadFactoryConfig', () => {
     expect(config.workflow.stages[0]?.sizes).toEqual(['large']);
   });
 
-  it.each([['[huge]'], ['[]']])('rejects sizes %s naming the field and the stage', (sizes) => {
+  it.each([['[huge]'], ['[]']])('rejects sizes %s naming the field and the stage', sizes => {
     fixture.write('factory.yaml', WORKFLOW.replace('persona: planner', `persona: planner\n    sizes: ${sizes}`));
     fixture.write('personas/planner.yaml', PLANNER);
 
@@ -379,6 +421,7 @@ stages:
     description: Review it
     persona: planner
 `;
+
     fixture.write('factory.yaml', workflow);
     fixture.write('personas/planner.yaml', PLANNER);
 
@@ -394,7 +437,11 @@ stages:
   });
 
   it('rejects a skipUnless signal that is not upper snake case', () => {
-    fixture.write('factory.yaml', `${WORKFLOW}  - name: later\n    description: Later\n    run: echo\n    skipUnless: { stage: plan, signal: findings }\n`);
+    fixture.write(
+      'factory.yaml',
+      `${WORKFLOW}  - name: later\n    description: Later\n    run: echo\n    skipUnless: { stage: plan, signal: findings }\n`
+    );
+
     fixture.write('personas/planner.yaml', PLANNER);
 
     const error = fixture.configError();
@@ -429,19 +476,41 @@ stages:
 
     const config = loadFactoryConfig(fixture.paths);
 
-    expect(config.workflow.stages.map((stage) => stage.name)).toEqual([
-      'intake', 'plan', 'plan-review', 'synthesize', 'design', 'build', 'structure', 'review', 'pr', 'ci', 'merge',
-      'deploy', 'cleanup',
+    expect(config.workflow.stages.map(stage => stage.name)).toEqual([
+      'intake',
+      'plan',
+      'plan-review',
+      'synthesize',
+      'design',
+      'build',
+      'structure',
+      'review',
+      'pr',
+      'ci',
+      'merge',
+      'deploy',
+      'cleanup',
     ]);
+
     expect([...config.personas.keys()].sort()).toEqual([
-      'builder', 'ci-shepherd', 'copy-pass', 'designer', 'intake', 'onboarder', 'plan-critic', 'planner',
-      'reviewer', 'structure-reviewer', 'synthesizer',
+      'builder',
+      'ci-shepherd',
+      'copy-pass',
+      'designer',
+      'intake',
+      'onboarder',
+      'plan-critic',
+      'planner',
+      'reviewer',
+      'structure-reviewer',
+      'synthesizer',
     ]);
+
     for (const described of [...config.workflow.stages, ...config.personas.values()]) {
       expect(described.description.trim().length).toBeGreaterThan(10);
     }
-    expect(config.workflow.vars['deploy']).toContain('Set vars.deploy');
-    expect(config.workflow.vars['check']).toBe('');
+    expect(config.workflow.vars.deploy).toContain('Set vars.deploy');
+    expect(config.workflow.vars.check).toBe('');
     expect(config.workflow.setup).toBeUndefined();
     expect(config.contextDocs).toEqual([]);
   });
@@ -452,14 +521,22 @@ stages:
     const { personas } = loadFactoryConfig(fixture.paths);
 
     expect(personas.get('plan-critic')).toMatchObject({
-      runner: 'agy', model: 'gemini-4-hydrogen-high', captureTo: 'plan-review.md',
+      runner: 'agy',
+      model: 'gemini-4-hydrogen-high',
+      captureTo: 'plan-review.md',
     });
+
     expect(personas.get('copy-pass')).toMatchObject({ runner: 'agy', captureTo: 'copy-review.md' });
     expect(personas.get('builder')).toMatchObject({ permissions: 'full' });
     expect(personas.get('builder')?.reads).toContain('structure.md');
+
     expect(personas.get('structure-reviewer')).toMatchObject({
-      runner: 'claude', permissions: 'task-files', verdict: true, writes: ['structure.md'],
+      runner: 'claude',
+      permissions: 'task-files',
+      verdict: true,
+      writes: ['structure.md'],
     });
+
     expect(personas.get('reviewer')).toMatchObject({ verdict: true, writes: ['review.md', 'pr-description.md'] });
     expect(personas.get('ci-shepherd')).toMatchObject({ permissions: 'full', verdict: true });
     expect(personas.get('synthesizer')?.writes).toEqual(['plan.md', 'questions.md']);
@@ -484,7 +561,11 @@ stages:
     expect(prompt).toContain('run the literal FAC_VAR_CHECK value in the worktree');
     expect(prompt).toContain('record a high finding that names the failing command and quotes the failing output');
     expect(prompt).toContain('end with `VERDICT: FAIL`');
-    expect(prompt).toContain('If the tool permissions refuse the command, record a high finding that says the check could not run');
+
+    expect(prompt).toContain(
+      'If the tool permissions refuse the command, record a high finding that says the check could not run'
+    );
+
     expect(prompt).toContain('When FAC_VAR_CHECK is empty or absent, judge the checks from the diff');
   });
 
@@ -493,18 +574,22 @@ stages:
 
     expect(prompt).toContain(
       'high wrong behavior, data loss, a security hole, an unmet acceptance criterion, or checks that fail or could not run; ' +
-        'an acceptance criterion without a test is unmet',
+        'an acceptance criterion without a test is unmet'
     );
-    expect(prompt).toContain('medium a real defect that will bite later, a missing test for behavior outside the acceptance criteria,');
+
+    expect(prompt).toContain(
+      'medium a real defect that will bite later, a missing test for behavior outside the acceptance criteria,'
+    );
+
     expect(prompt).toContain('Medium and low findings never fail the stage');
     expect(prompt).toContain('VERDICT: FAIL when any high finding is open');
     expect(prompt).toContain('VERDICT: PASS otherwise');
   });
 
-  it.each(['reviewer', 'structure-reviewer'])('ships no text that says a medium finding fails the %s stage', (name) => {
+  it.each(['reviewer', 'structure-reviewer'])('ships no text that says a medium finding fails the %s stage', name => {
     const { personas, workflow } = ShippedConfig.load();
     const persona = personas.get(name);
-    const stage = workflow.stages.find((candidate) => 'persona' in candidate && candidate.persona === name);
+    const stage = workflow.stages.find(candidate => 'persona' in candidate && candidate.persona === name);
 
     for (const text of [persona?.prompt, persona?.description, stage?.description]) {
       expect(text).toContain('high finding');
@@ -517,6 +602,7 @@ stages:
     const prompt = reviewer?.prompt.replace(/\s+/g, ' ');
 
     expect(reviewer?.reads).toContain('structure.md');
+
     for (const phrase of [
       'write followups.md in the task folder with every open medium finding from structure.md and review.md',
       'file:line, the problem and the fix',
@@ -528,7 +614,9 @@ stages:
   });
 
   it('declares followups.md in no persona, so a review without medium findings passes', () => {
-    const writers = [...ShippedConfig.load().personas.values()].filter((persona) => persona.writes.includes('followups.md'));
+    const writers = [...ShippedConfig.load().personas.values()].filter(persona =>
+      persona.writes.includes('followups.md')
+    );
 
     expect(writers).toEqual([]);
   });
@@ -538,7 +626,8 @@ stages:
 
     const { stages } = loadFactoryConfig(fixture.paths).workflow;
 
-    const sized = Object.fromEntries(stages.map((stage) => [stage.name, stage.sizes]));
+    const sized = Object.fromEntries(stages.map(stage => [stage.name, stage.sizes]));
+
     expect(sized).toEqual({
       intake: undefined,
       plan: ['medium', 'large'],
@@ -554,8 +643,10 @@ stages:
       deploy: undefined,
       cleanup: undefined,
     });
-    expect(stages.find((stage) => stage.name === 'plan')?.gate).toBe('if-needed');
-    expect(stages.find((stage) => stage.name === 'synthesize')?.skipUnless).toEqual({
+
+    expect(stages.find(stage => stage.name === 'plan')?.gate).toBe('if-needed');
+
+    expect(stages.find(stage => stage.name === 'synthesize')?.skipUnless).toEqual({
       stage: 'plan-review',
       signal: 'FINDINGS',
     });
@@ -565,7 +656,7 @@ stages:
     initFactory(fixture.paths, { force: false });
 
     const { stages } = loadFactoryConfig(fixture.paths).workflow;
-    const indexOf = (name: string) => stages.findIndex((stage) => stage.name === name);
+    const indexOf = (name: string) => stages.findIndex(stage => stage.name === name);
 
     expect(indexOf('structure')).toBe(indexOf('build') + 1);
     expect(indexOf('structure')).toBe(indexOf('review') - 1);
@@ -594,12 +685,13 @@ stages:
     expect(intakePrompt).not.toContain('or UI work');
     expect(intakePrompt).toContain('when unsure between two sizes, pick the smaller');
     expect(personas.get('plan-critic')?.prompt).toContain('FINDINGS: YES');
+
     for (const name of ['builder', 'reviewer']) {
       expect(personas.get(name)?.prompt.replace(/\s+/g, ' '), name).toContain('When plan.md does not exist');
     }
   });
 
-  it.each(['planner', 'intake'])('ships the same change limits in the %s prompt', (name) => {
+  it.each(['planner', 'intake'])('ships the same change limits in the %s prompt', name => {
     initFactory(fixture.paths, { force: false });
 
     const prompt = loadFactoryConfig(fixture.paths).personas.get(name)?.prompt.replace(/\s+/g, ' ');
@@ -629,7 +721,7 @@ stages:
   it('ships a pr stage that builds the body with fac pr-body', () => {
     initFactory(fixture.paths, { force: false });
 
-    const pr = loadFactoryConfig(fixture.paths).workflow.stages.find((stage) => stage.name === 'pr');
+    const pr = loadFactoryConfig(fixture.paths).workflow.stages.find(stage => stage.name === 'pr');
     const run = pr !== undefined && 'run' in pr ? pr.run : '';
 
     expect(run).toContain('pr-body "$FAC_TASK_ID"');
@@ -640,7 +732,7 @@ stages:
   it('ships a ci gateNote naming the PR and base branch', () => {
     initFactory(fixture.paths, { force: false });
 
-    const ci = loadFactoryConfig(fixture.paths).workflow.stages.find((stage) => stage.name === 'ci');
+    const ci = loadFactoryConfig(fixture.paths).workflow.stages.find(stage => stage.name === 'ci');
 
     expect(ci?.gateNote).toContain('${FAC_PR_NUMBER}');
     expect(ci?.gateNote).toContain('${FAC_BASE_BRANCH}');
@@ -651,14 +743,19 @@ stages:
 
     const { stages } = loadFactoryConfig(fixture.paths).workflow;
 
-    expect(stages.find((stage) => stage.name === 'pr')).toMatchObject({ onFail: 'build', maxLoops: 1, conflictLoops: 5 });
-    expect(stages.find((stage) => stage.name === 'merge')).toMatchObject({ onFail: 'build', maxLoops: 1, conflictLoops: 5 });
+    expect(stages.find(stage => stage.name === 'pr')).toMatchObject({ onFail: 'build', maxLoops: 1, conflictLoops: 5 });
+
+    expect(stages.find(stage => stage.name === 'merge')).toMatchObject({
+      onFail: 'build',
+      maxLoops: 1,
+      conflictLoops: 5,
+    });
   });
 
   it('ships a pr stage that rebases onto the base branch before pushing', () => {
     initFactory(fixture.paths, { force: false });
 
-    const pr = loadFactoryConfig(fixture.paths).workflow.stages.find((stage) => stage.name === 'pr');
+    const pr = loadFactoryConfig(fixture.paths).workflow.stages.find(stage => stage.name === 'pr');
     const run = pr !== undefined && 'run' in pr ? pr.run : '';
 
     const fetchAt = run.indexOf('git fetch origin "$FAC_BASE_BRANCH"');
@@ -673,9 +770,9 @@ stages:
     initFactory(fixture.paths, { force: false });
 
     const { stages } = loadFactoryConfig(fixture.paths).workflow;
-    const gates = Object.fromEntries(stages.map((stage) => [stage.name, stage.gate]));
-    const ciIndex = stages.findIndex((stage) => stage.name === 'ci');
-    const mergeIndex = stages.findIndex((stage) => stage.name === 'merge');
+    const gates = Object.fromEntries(stages.map(stage => [stage.name, stage.gate]));
+    const ciIndex = stages.findIndex(stage => stage.name === 'ci');
+    const mergeIndex = stages.findIndex(stage => stage.name === 'merge');
     const rawWorkflow = fs.readFileSync(path.join(packageDefaultsDir(), 'factory.yaml'), 'utf8');
 
     expect(gates).toEqual(SHIPPED_GATES);
@@ -705,7 +802,6 @@ stages:
       expect(prompt).toContain(phrase);
     }
   });
-
 });
 
 describe('shipped factory files', () => {
@@ -738,7 +834,14 @@ describe('shipped factory files', () => {
     const section = skill.slice(start, skill.indexOf('\n## ', start + 1));
 
     expect(start).toBeGreaterThanOrEqual(0);
-    for (const phrase of ['set up fac here', 'fac init --onboard', 'fac onboard', 'fac questions <id>', 'Present a gate']) {
+
+    for (const phrase of [
+      'set up fac here',
+      'fac init --onboard',
+      'fac onboard',
+      'fac questions <id>',
+      'Present a gate',
+    ]) {
       expect(section).toContain(phrase);
     }
   });
@@ -747,21 +850,25 @@ describe('shipped factory files', () => {
     const readme = fs.readFileSync(path.join(PACKAGE_ROOT, 'README.md'), 'utf8');
     const quickStart = readme.slice(readme.indexOf('## Quick start'));
     const [, block = '', prose = ''] = /```sh\n([\s\S]*?)```\n([\s\S]*?)\n## /.exec(quickStart) ?? [];
-    const firstFacLine = block.split('\n').find((line) => line.startsWith('fac '));
+    const firstFacLine = block.split('\n').find(line => line.startsWith('fac '));
 
     expect(firstFacLine).toMatch(/^fac init --onboard/);
     expect(prose).toContain('.factory/');
     expect(prose).toContain('approve');
   });
 
-  it.each([packageDefaultsDir(), path.join(PACKAGE_ROOT, '.factory')])('documents maxParallel in %s/factory.yaml', (dir) => {
-    const text = fs.readFileSync(path.join(dir, 'factory.yaml'), 'utf8');
+  it.each([packageDefaultsDir(), path.join(PACKAGE_ROOT, '.factory')])(
+    'documents maxParallel in %s/factory.yaml',
+    dir => {
+      const text = fs.readFileSync(path.join(dir, 'factory.yaml'), 'utf8');
 
-    expect(text).toContain(
-      '# maxParallel: how many agents may work at once; fac starts queued tasks up to this cap (default 3).',
-    );
-    expect(text).toMatch(/^maxParallel: [1-9]\d*$/m);
-  });
+      expect(text).toContain(
+        '# maxParallel: how many agents may work at once; fac starts queued tasks up to this cap (default 3).'
+      );
+
+      expect(text).toMatch(/^maxParallel: [1-9]\d*$/m);
+    }
+  );
 
   it('ships maxParallel 3', () => {
     expect(ShippedConfig.load().workflow.maxParallel).toBe(3);
@@ -770,17 +877,27 @@ describe('shipped factory files', () => {
   it("sets this repo's vars.check to its check and build commands", () => {
     const config = loadFactoryConfig(new FactoryPaths(PACKAGE_ROOT));
 
-    expect(config.workflow.vars['check']).toBe('pnpm check && pnpm build');
+    expect(config.workflow.vars.check).toBe('pnpm check && pnpm build');
   });
 
   it("keeps merge automatic in this repo's own workflow", () => {
     const { stages } = loadFactoryConfig(new FactoryPaths(PACKAGE_ROOT)).workflow;
 
-    expect(stages.find((stage) => stage.name === 'ci')?.gate).toBe('auto');
-    expect(stages.find((stage) => stage.name === 'merge')?.gate).toBe('auto');
+    expect(stages.find(stage => stage.name === 'ci')?.gate).toBe('auto');
+    expect(stages.find(stage => stage.name === 'merge')?.gate).toBe('auto');
   });
 
-  it.each(['reviewer', 'synthesizer', 'designer', 'intake', 'plan-critic', 'planner', 'builder', 'structure-reviewer', 'onboarder'])("keeps this repo's %s persona identical to the shipped default", (name) => {
+  it.each([
+    'reviewer',
+    'synthesizer',
+    'designer',
+    'intake',
+    'plan-critic',
+    'planner',
+    'builder',
+    'structure-reviewer',
+    'onboarder',
+  ])("keeps this repo's %s persona identical to the shipped default", name => {
     const shipped = fs.readFileSync(path.join(packageDefaultsDir(), 'personas', `${name}.yaml`), 'utf8');
     const local = fs.readFileSync(path.join(PACKAGE_ROOT, '.factory', 'personas', `${name}.yaml`), 'utf8');
 
@@ -789,7 +906,8 @@ describe('shipped factory files', () => {
 
   it("keeps this repo's stages identical to the shipped default apart from the ci gate", () => {
     const withoutCiGate = (stages: readonly Stage[]): Stage[] =>
-      stages.map((stage) => (stage.name === 'ci' ? { ...stage, gate: 'auto' } : stage));
+      stages.map(stage => (stage.name === 'ci' ? { ...stage, gate: 'auto' } : stage));
+
     const local = loadFactoryConfig(new FactoryPaths(PACKAGE_ROOT)).workflow.stages;
     const shipped = ShippedConfig.load().workflow.stages;
 

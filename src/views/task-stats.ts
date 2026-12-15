@@ -1,5 +1,6 @@
-import { addRunUsage } from '../tasks/run-usage.js';
 import type { RunRecord, RunUsage, TaskState, TaskStatus } from '../tasks/task-state.js';
+
+import { addRunUsage } from '../tasks/run-usage.js';
 
 /** Stage whose last exit-0 run marks a task as merged (name from defaults/factory.yaml). */
 export const MERGE_STAGE = 'merge';
@@ -63,28 +64,42 @@ export interface FactoryStats {
  * else max(0, endedAt - startedAt).
  */
 export function runWallMs(run: RunRecord): number | undefined {
-  if (run.durationMs !== undefined) return run.durationMs;
-  if (run.endedAt === undefined) return undefined;
+  if (run.durationMs !== undefined) {
+    return run.durationMs;
+  }
+  if (run.endedAt === undefined) {
+    return undefined;
+  }
+
   return elapsedMs(run.startedAt, run.endedAt);
 }
 
 /** From task.createdAt to the endedAt of the last finished exit-0 run of MERGE_STAGE, clamped at 0. */
 export function timeToMergeMs(task: TaskState): number | undefined {
-  const merged = task.runs.filter((run) => run.stage === MERGE_STAGE && run.exitCode === 0 && run.endedAt !== undefined).at(-1);
-  if (merged?.endedAt === undefined) return undefined;
+  const merged = task.runs
+    .filter(run => run.stage === MERGE_STAGE && run.exitCode === 0 && run.endedAt !== undefined)
+    .at(-1);
+
+  if (merged?.endedAt === undefined) {
+    return undefined;
+  }
+
   return elapsedMs(task.createdAt, merged.endedAt);
 }
 
 /** Skipped stages started nothing, so they add no runs, time or usage. */
 export function taskStats(task: TaskState, stageOrder: readonly string[]): TaskStats {
-  const executed = task.runs.filter((run) => run.kind !== 'skipped');
+  const executed = task.runs.filter(run => run.kind !== 'skipped');
   const byStage = groupRunsByStage(executed);
-  const stages = orderStages([...byStage.keys()], stageOrder).map((stage) => ({
+
+  const stages = orderStages([...byStage.keys()], stageOrder).map(stage => ({
     stage,
     ...stageTotals(byStage.get(stage) ?? [], task.loops[stage] ?? 0),
   }));
+
   const totalLoops = Object.values(task.loops).reduce((sum, loops) => sum + loops, 0);
   const merge = timeToMergeMs(task);
+
   return {
     taskId: task.id,
     title: task.title,
@@ -96,9 +111,10 @@ export function taskStats(task: TaskState, stageOrder: readonly string[]): TaskS
 }
 
 export function factoryStats(tasks: readonly TaskState[], stageOrder: readonly string[]): FactoryStats {
-  const stats = tasks.map((task) => taskStats(task, stageOrder));
-  const mergeTimes = stats.flatMap((task) => (task.timeToMergeMs === undefined ? [] : [task.timeToMergeMs]));
+  const stats = tasks.map(task => taskStats(task, stageOrder));
+  const mergeTimes = stats.flatMap(task => (task.timeToMergeMs === undefined ? [] : [task.timeToMergeMs]));
   const medianTimeToMergeMs = median(mergeTimes);
+
   return {
     tasks: stats,
     summary: {
@@ -114,30 +130,40 @@ export function factoryStats(tasks: readonly TaskState[], stageOrder: readonly s
 }
 
 function countStatus(tasks: readonly TaskStats[], status: TaskStatus): number {
-  return tasks.filter((task) => task.status === status).length;
+  return tasks.filter(task => task.status === status).length;
 }
 
 /** Mean of the two middle values for an even count; undefined when empty. */
 export function median(values: readonly number[]): number | undefined {
-  if (values.length === 0) return undefined;
+  if (values.length === 0) {
+    return undefined;
+  }
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
-  if (sorted.length % 2 === 1) return sorted[middle];
+  if (sorted.length % 2 === 1) {
+    return sorted[middle];
+  }
+
   return ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
 function elapsedMs(from: string, to: string): number | undefined {
   const start = Date.parse(from);
   const end = Date.parse(to);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return undefined;
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return undefined;
+  }
+
   return Math.max(0, end - start);
 }
 
 function groupRunsByStage(runs: readonly RunRecord[]): Map<string, RunRecord[]> {
   const byStage = new Map<string, RunRecord[]>();
+
   for (const run of runs) {
     byStage.set(run.stage, [...(byStage.get(run.stage) ?? []), run]);
   }
+
   return byStage;
 }
 
@@ -152,25 +178,30 @@ function stageTotals(runs: readonly RunRecord[], loops: number): StageTotals {
 
 function runUsage(run: RunRecord): RunUsage {
   const { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens, costUsd } = run;
+
   return { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens, costUsd };
 }
 
 /** Workflow stages in workflow order, then any other names in the order given. */
 function orderStages(names: readonly string[], stageOrder: readonly string[]): string[] {
   const present = new Set(names);
-  const known = stageOrder.filter((stage) => present.has(stage));
+  const known = stageOrder.filter(stage => present.has(stage));
   const workflow = new Set(stageOrder);
-  return [...known, ...names.filter((name) => !workflow.has(name))];
+
+  return [...known, ...names.filter(name => !workflow.has(name))];
 }
 
 function stageShares(tasks: readonly TaskStats[], stageOrder: readonly string[]): StageShare[] {
   const wallByStage = new Map<string, number>();
-  for (const stage of tasks.flatMap((task) => task.stages)) {
+
+  for (const stage of tasks.flatMap(task => task.stages)) {
     wallByStage.set(stage.stage, (wallByStage.get(stage.stage) ?? 0) + stage.wallMs);
   }
   const totalWallMs = [...wallByStage.values()].reduce((sum, wallMs) => sum + wallMs, 0);
-  return orderStages([...wallByStage.keys()], stageOrder).map((stage) => {
+
+  return orderStages([...wallByStage.keys()], stageOrder).map(stage => {
     const wallMs = wallByStage.get(stage) ?? 0;
+
     return { stage, wallMs, share: totalWallMs === 0 ? 0 : wallMs / totalWallMs };
   });
 }

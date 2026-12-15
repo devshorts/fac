@@ -1,45 +1,46 @@
+import type { StyledLine } from './text/styled-text.js';
+
 import {
+  type Box,
   BOX_BODY_LEFT,
   CARD_BODY_TOP,
   CARD_CHROME_ROWS,
   dashboardDivider,
-  PANEL_BODY_TOP,
+  type DashboardLayout,
   listWindowStart,
   overviewCardBoxes,
+  PANEL_BODY_TOP,
   TAB_STRIP_ROW,
-  taskViewPaneBoxes,
-  type Box,
-  type DashboardLayout,
   type TaskViewLayout,
+  taskViewPaneBoxes,
 } from './screen-layout.js';
 import { hunkAtRow } from './task-view/files/hunk-selection.js';
 import { tabStripCells, type ViewState, type ViewTab } from './task-view/task-view-state.js';
-import type { StyledLine } from './text/styled-text.js';
 
 export type PaneId =
-  | 'overview-brief'
-  | 'overview-artifacts'
-  | 'overview-decisions'
-  | 'overview-live-chat'
   | 'chat-history'
   | 'chat-input'
-  | 'text'
   | 'context-list'
   | 'context-reader'
-  | 'files-list'
+  | 'dashboard-detail'
+  | 'dashboard-list'
   | 'files-diff'
   | 'files-input'
-  | 'dashboard-list'
-  | 'dashboard-detail';
+  | 'files-list'
+  | 'overview-artifacts'
+  | 'overview-brief'
+  | 'overview-decisions'
+  | 'overview-live-chat'
+  | 'text';
 
 export type HitTarget =
-  | { readonly kind: 'tab'; readonly tab: ViewTab }
+  | { readonly kind: 'divider' }
   /** row: content index at the hit row (context-list and files-list: file index; files-diff: hunk index; dashboard-list: task index). */
-  | { readonly kind: 'pane'; readonly pane: PaneId; readonly row: number | undefined }
-  /** linkIndex: index into ArtifactsSummary.links when the link is an Artifacts row. */
   | { readonly kind: 'link'; readonly url: string; readonly linkIndex: number | undefined }
+  /** linkIndex: index into ArtifactsSummary.links when the link is an Artifacts row. */
+  | { readonly kind: 'pane'; readonly pane: PaneId; readonly row: number | undefined }
   /** The border columns between the dashboard list and detail; a left press there starts a resize drag. */
-  | { readonly kind: 'divider' };
+  | { readonly kind: 'tab'; readonly tab: ViewTab };
 
 export interface HitRegion extends Box {
   readonly target: HitTarget;
@@ -58,19 +59,19 @@ interface Point {
   readonly y: number;
 }
 
-
 function contains(box: Box, point: Point): boolean {
   return point.x >= box.x && point.x < box.x + box.width && point.y >= box.y && point.y < box.y + box.height;
 }
 
 /** The last region containing the point wins, so link regions are listed after their pane. */
 export function hitTest(regions: readonly HitRegion[], point: Point): HitTarget | undefined {
-  return regions.findLast((region) => contains(region, point))?.target;
+  return regions.findLast(region => contains(region, point))?.target;
 }
 
 function lineLinkRegions(line: StyledLine, origin: Point): HitRegion[] {
   const regions: HitRegion[] = [];
   let column = origin.x;
+
   for (const piece of line.spans) {
     if (piece.url !== undefined && piece.text.length > 0) {
       const target: HitTarget = { kind: 'link', url: piece.url, linkIndex: undefined };
@@ -78,6 +79,7 @@ function lineLinkRegions(line: StyledLine, origin: Point): HitRegion[] {
     }
     column += piece.text.length;
   }
+
   return regions;
 }
 
@@ -89,6 +91,7 @@ export function linkRegions(request: {
   height: number;
 }): HitRegion[] {
   const visible = request.lines.slice(request.scroll, request.scroll + Math.max(request.height, 0));
+
   return visible.flatMap((line, index) => lineLinkRegions(line, { x: request.origin.x, y: request.origin.y + index }));
 }
 
@@ -113,7 +116,7 @@ function paneLinks(content: PaneContent | undefined, origin: Point, height: numb
 }
 
 function tabRegions(fileCount: number): HitRegion[] {
-  return tabStripCells(fileCount).map((cell) => ({
+  return tabStripCells(fileCount).map(cell => ({
     x: cell.start,
     y: TAB_STRIP_ROW,
     width: cell.width,
@@ -123,28 +126,39 @@ function tabRegions(fileCount: number): HitRegion[] {
 }
 
 /** Maps each Artifacts link region to its index in ArtifactsSummary.links through the row it sits on. */
-function artifactLinkRegions(request: { box: Box; content: PaneContent | undefined; artifactRows: readonly number[] }): HitRegion[] {
+function artifactLinkRegions(request: {
+  box: Box;
+  content: PaneContent | undefined;
+  artifactRows: readonly number[];
+}): HitRegion[] {
   const { box, content, artifactRows } = request;
   const origin = cardBodyOrigin(box);
-  return paneLinks(content, origin, cardBodyRows(box)).map((region) => {
+
+  return paneLinks(content, origin, cardBodyRows(box)).map(region => {
     const row = (content?.scroll ?? 0) + region.y - origin.y;
     const index = artifactRows.indexOf(row);
-    if (region.target.kind !== 'link' || index < 0) return region;
+    if (region.target.kind !== 'link' || index < 0) {
+      return region;
+    }
+
     return { ...region, target: { ...region.target, linkIndex: index } };
   });
 }
 
 function overviewRegions(layout: TaskViewLayout, panes: PaneContents, artifactRows: readonly number[]): HitRegion[] {
   const boxes = overviewCardBoxes(layout);
+
   const cards: readonly { box: Box; pane: PaneId }[] = [
     { box: boxes.brief, pane: 'overview-brief' },
     { box: boxes.decisions, pane: 'overview-decisions' },
     { box: boxes.liveChat, pane: 'overview-live-chat' },
   ];
+
   const plainCards = cards.flatMap(({ box, pane }) => [
     paneRegion(box, pane),
     ...paneLinks(panes[pane], cardBodyOrigin(box), cardBodyRows(box)),
   ]);
+
   return [
     ...plainCards,
     paneRegion(boxes.artifacts, 'overview-artifacts'),
@@ -154,6 +168,7 @@ function overviewRegions(layout: TaskViewLayout, panes: PaneContents, artifactRo
 
 function chatRegions(layout: TaskViewLayout, panes: PaneContents): HitRegion[] {
   const { panel, chatInput } = taskViewPaneBoxes(layout);
+
   return [
     paneRegion(panel, 'chat-history'),
     ...paneLinks(panes['chat-history'], panelBodyOrigin(panel), layout.chatViewport),
@@ -163,14 +178,22 @@ function chatRegions(layout: TaskViewLayout, panes: PaneContents): HitRegion[] {
 
 function textRegions(layout: TaskViewLayout, panes: PaneContents): HitRegion[] {
   const { panel } = taskViewPaneBoxes(layout);
+
   return [paneRegion(panel, 'text'), ...paneLinks(panes.text, panelBodyOrigin(panel), layout.textViewport)];
 }
 
 /** One region per visible list row under the card's first inner row; row = the item's index. */
-function listRowRegions(request: { box: Box; pane: PaneId; rows: number; count: number; selected: number }): HitRegion[] {
+function listRowRegions(request: {
+  box: Box;
+  pane: PaneId;
+  rows: number;
+  count: number;
+  selected: number;
+}): HitRegion[] {
   const { box, pane, rows, count, selected } = request;
   const start = listWindowStart(selected, count, rows);
   const shown = Math.max(Math.min(rows, count - start), 0);
+
   return Array.from({ length: shown }, (_, index) => ({
     x: box.x,
     y: box.y + CARD_BODY_TOP + index,
@@ -180,10 +203,16 @@ function listRowRegions(request: { box: Box; pane: PaneId; rows: number; count: 
   }));
 }
 
-function contextRegions(request: { layout: TaskViewLayout; state: ViewState; fileCount: number; panes: PaneContents }): HitRegion[] {
+function contextRegions(request: {
+  layout: TaskViewLayout;
+  state: ViewState;
+  fileCount: number;
+  panes: PaneContents;
+}): HitRegion[] {
   const { layout, state, fileCount, panes } = request;
   const { listRows, readerViewport } = layout.context;
   const { contextList: list, contextReader: reader } = taskViewPaneBoxes(layout);
+
   return [
     paneRegion(list, 'context-list'),
     ...listRowRegions({ box: list, pane: 'context-list', rows: listRows, count: fileCount, selected: state.file }),
@@ -200,10 +229,17 @@ export interface FilesRegionsInput {
 }
 
 /** One region per visible diff row; row = the hunk it belongs to. */
-function diffRowRegions(layout: TaskViewLayout, content: PaneContent | undefined, hunkRows: readonly number[]): HitRegion[] {
-  if (content === undefined || hunkRows.length === 0) return [];
+function diffRowRegions(
+  layout: TaskViewLayout,
+  content: PaneContent | undefined,
+  hunkRows: readonly number[]
+): HitRegion[] {
+  if (content === undefined || hunkRows.length === 0) {
+    return [];
+  }
   const { diff, diffViewport } = layout.files;
   const shown = Math.max(Math.min(diffViewport, content.lines.length - content.scroll), 0);
+
   return Array.from({ length: shown }, (_, index) => ({
     x: diff.x,
     y: diff.y + CARD_BODY_TOP + index,
@@ -213,9 +249,15 @@ function diffRowRegions(layout: TaskViewLayout, content: PaneContent | undefined
   }));
 }
 
-function filesRegions(request: { layout: TaskViewLayout; state: ViewState; panes: PaneContents; changes: FilesRegionsInput }): HitRegion[] {
+function filesRegions(request: {
+  layout: TaskViewLayout;
+  state: ViewState;
+  panes: PaneContents;
+  changes: FilesRegionsInput;
+}): HitRegion[] {
   const { layout, state, panes, changes } = request;
   const { list, diff, input, listRows } = layout.files;
+
   return [
     paneRegion(list, 'files-list'),
     ...listRowRegions({ box: list, pane: 'files-list', rows: listRows, count: changes.count, selected: state.change }),
@@ -273,12 +315,31 @@ export function dashboardRegions(request: {
   lineTasks: readonly (number | undefined)[];
 }): HitRegion[] {
   const { layout, lineTasks } = request;
+
   const rows = lineTasks.slice(0, Math.max(layout.listRows, 0)).flatMap((task, line): HitRegion[] => {
-    if (task === undefined) return [];
+    if (task === undefined) {
+      return [];
+    }
     const y = layout.list.y + CARD_BODY_TOP + line;
-    return [{ x: layout.list.x, y, width: layout.list.width, height: 1, target: { kind: 'pane', pane: 'dashboard-list', row: task } }];
+
+    return [
+      {
+        x: layout.list.x,
+        y,
+        width: layout.list.width,
+        height: 1,
+        target: { kind: 'pane', pane: 'dashboard-list', row: task },
+      },
+    ];
   });
+
   const divider = dashboardDivider(layout);
   const dividerRegions: HitRegion[] = divider === undefined ? [] : [{ ...divider, target: { kind: 'divider' } }];
-  return [paneRegion(layout.list, 'dashboard-list'), ...rows, paneRegion(layout.detail, 'dashboard-detail'), ...dividerRegions];
+
+  return [
+    paneRegion(layout.list, 'dashboard-list'),
+    ...rows,
+    paneRegion(layout.detail, 'dashboard-detail'),
+    ...dividerRegions,
+  ];
 }

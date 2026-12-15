@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { text } from 'node:stream/consumers';
-
 import { describe, expect, it } from 'vitest';
 
 import { ChildGroup } from './child-group.js';
@@ -9,6 +8,7 @@ import { ChildGroup } from './child-group.js';
 describe('ChildGroup', () => {
   function spawnGroup(script: string): ChildGroup {
     const child = spawn('sh', ['-c', script], { cwd: os.tmpdir(), detached: true, stdio: 'pipe' });
+
     return new ChildGroup(child, child.pid ?? 0, 300);
   }
 
@@ -24,7 +24,10 @@ describe('ChildGroup', () => {
   });
 
   it('kill() escalates to SIGKILL for an orphan that ignores SIGTERM', async () => {
-    const group = spawnGroup(`sh -c 'trap "" TERM; for i in $(seq 1 100); do sleep 0.05; done' >/dev/null 2>&1 & echo $!`);
+    const group = spawnGroup(
+      'sh -c \'trap "" TERM; for i in $(seq 1 100); do sleep 0.05; done\' >/dev/null 2>&1 & echo $!'
+    );
+
     const grandchild = Number((await text(group.stdout)).trim());
     await group.exited;
 
@@ -46,14 +49,16 @@ async function waitForDeath(pid: number): Promise<boolean> {
     if (!isAlive(pid)) {
       return true;
     }
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise(resolve => setTimeout(resolve, 20));
   }
+
   return false;
 }
 
 function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
+
     return true;
   } catch {
     return false;

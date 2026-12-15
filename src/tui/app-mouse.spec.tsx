@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { WorkflowSchema, type FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
+
+import { type FactoryConfig, WorkflowSchema } from '../config/schema.js';
 import { agentRun, commandRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
+import { PALETTE } from '../views/palette.js';
 import { PANEL_TOP, TAB_STRIP_ROW, type TerminalSize } from './screen-layout.js';
 import { tabStripCells, type ViewTab } from './task-view/task-view-state.js';
 import { MOUSE_REPORTING_OFF, MOUSE_REPORTING_ON } from './terminal/terminal-mouse-mode.js';
-import { PALETTE } from '../views/palette.js';
 
 const SIZE: TerminalSize = { columns: 100, rows: 40 };
 const PR_URL = 'https://github.com/acme/app/pull/6';
@@ -19,11 +20,14 @@ const harnesses: TuiHarness[] = [];
 function harness(views: TaskView[], config?: FactoryConfig): TuiHarness {
   const h = TuiHarness.create(views, { size: SIZE, ...(config === undefined ? {} : { config }) });
   harnesses.push(h);
+
   return h;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 function turns(count: number): string[] {
@@ -33,22 +37,28 @@ function turns(count: number): string[] {
 /** The first cell of `text` in the plain frame. */
 function cellOf(h: TuiHarness, text: string): { x: number; y: number } {
   const rows = h.frame().split('\n');
-  const y = rows.findIndex((row) => row.includes(text));
-  if (y < 0) throw new Error(`"${text}" is not in the frame:\n${h.frame()}`);
+  const y = rows.findIndex(row => row.includes(text));
+  if (y < 0) {
+    throw new Error(`"${text}" is not in the frame:\n${h.frame()}`);
+  }
+
   return { x: rows[y]?.indexOf(text) ?? 0, y };
 }
 
 function tabCell(tab: ViewTab, fileCount: number): { x: number; y: number } {
-  const cell = tabStripCells(fileCount).find((candidate) => candidate.tab === tab);
+  const cell = tabStripCells(fileCount).find(candidate => candidate.tab === tab);
+
   return { x: (cell?.start ?? 0) + 1, y: TAB_STRIP_ROW };
 }
 
 function prHarness(): TuiHarness {
   const h = harness([taskView('T-001', { status: 'running', runs: [PR_RUN] })]);
+
   h.writeRawRunLog('T-001', PR_RUN, [
     JSON.stringify({ stream: 'stderr', text: 'Creating pull request for factory/T-001 into main' }),
     JSON.stringify({ stream: 'stdout', text: PR_URL }),
   ]);
+
   return h;
 }
 
@@ -59,7 +69,13 @@ describe('links', () => {
     await h.press(KEYS.enter);
 
     expect(h.styledFrame().styleOf('#6')?.link).toBe(PR_URL);
-    expect(h.frame().split('\n').filter((row) => row.length > SIZE.columns)).toEqual([]);
+
+    expect(
+      h
+        .frame()
+        .split('\n')
+        .filter(row => row.length > SIZE.columns)
+    ).toEqual([]);
   });
 
   it('a left click on the PR opens it', async () => {
@@ -79,7 +95,13 @@ describe('links', () => {
     await h.press(KEYS.enter, KEYS.right);
 
     expect(h.styledFrame().styleOf('https://example.com/x')?.link).toBe('https://example.com/x');
-    expect(h.frame().split('\n').filter((row) => row.length > SIZE.columns)).toEqual([]);
+
+    expect(
+      h
+        .frame()
+        .split('\n')
+        .filter(row => row.length > SIZE.columns)
+    ).toEqual([]);
 
     await h.click(cellOf(h, 'https://example.com/x'));
 
@@ -117,7 +139,15 @@ describe('wheel', () => {
 
   it('scrolls the Live chat card only', async () => {
     const h = harness([taskView('T-001', { status: 'running', runs: [PLAN_RUN] })]);
-    h.writeTaskFile('T-001', 'brief.md', turns(30).map((line) => `brief ${line}`).join('\n\n'));
+
+    h.writeTaskFile(
+      'T-001',
+      'brief.md',
+      turns(30)
+        .map(line => `brief ${line}`)
+        .join('\n\n')
+    );
+
     h.writeRunLog('T-001', PLAN_RUN, turns(60));
     await h.start();
     await h.press(KEYS.enter);
@@ -222,6 +252,7 @@ describe('mouse mode', () => {
 
   it('starts off with tui.mouse false and ignores clicks', async () => {
     const base = tuiTestConfig();
+
     const config: FactoryConfig = {
       ...base,
       workflow: WorkflowSchema.parse({
@@ -229,6 +260,7 @@ describe('mouse mode', () => {
         tui: { mouse: false },
       }),
     };
+
     const h = harness([taskView('T-001', { status: 'running' })], config);
     await h.start();
     await h.press(KEYS.enter);

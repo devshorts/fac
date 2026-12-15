@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { TaskChangeWatcher } from './task-change-watcher.js';
 import type { TasksChangedEvent } from './web-api-contracts.js';
+
+import { TaskChangeWatcher } from './task-change-watcher.js';
 
 const TASK_IDS = ['T-001', 'T-002'];
 
@@ -15,6 +15,7 @@ describe('TaskChangeWatcher', () => {
 
   beforeEach(() => {
     tasksDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-watch-'));
+
     for (const id of TASK_IDS) {
       fs.mkdirSync(path.join(tasksDir, id, 'runs'), { recursive: true });
       fs.writeFileSync(path.join(tasksDir, id, 'state.yaml'), 'status: ready\n');
@@ -27,23 +28,33 @@ describe('TaskChangeWatcher', () => {
   });
 
   /** Starts a watcher, waits until it reports changes in every watched folder, and drops the events that took. */
-  async function recordEvents(options: { coalesceMs: number; pollMs: number; useWatcher?: boolean }): Promise<TasksChangedEvent[]> {
+  async function recordEvents(options: {
+    coalesceMs: number;
+    pollMs: number;
+    useWatcher?: boolean;
+  }): Promise<TasksChangedEvent[]> {
     const events: TasksChangedEvent[] = [];
     watcher = new TaskChangeWatcher(tasksDir, options);
-    watcher.subscribe((event) => events.push(event));
+    watcher.subscribe(event => events.push(event));
+
     for (const name of ['state.yaml', path.join('runs', 'r0.jsonl')]) {
       await writeUntilReported(name, events);
       await drain(events);
     }
+
     return events;
   }
 
   /** The OS reports no change made before its file watch is live, which can be after chokidar's ready event. */
   async function writeUntilReported(name: string, events: TasksChangedEvent[]): Promise<void> {
     await until(() => {
-      const reported = new Set(events.flatMap((event) => event.taskIds));
-      const silent = TASK_IDS.filter((id) => !reported.has(id));
-      silent.forEach((id) => write(id, name, 'warm: up\n'));
+      const reported = new Set(events.flatMap(event => event.taskIds));
+      const silent = TASK_IDS.filter(id => !reported.has(id));
+
+      silent.forEach(id => {
+        write(id, name, 'warm: up\n');
+      });
+
       return silent.length === 0;
     }, 10_000);
   }
@@ -60,12 +71,14 @@ describe('TaskChangeWatcher', () => {
   }
 
   async function settle(ms: number): Promise<void> {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise(resolve => setTimeout(resolve, ms));
   }
 
   async function until(check: () => boolean, timeoutMs: number): Promise<void> {
     for (let waited = 0; !check(); waited += 25) {
-      if (waited > timeoutMs) throw new Error(`no change event within ${timeoutMs} ms`);
+      if (waited > timeoutMs) {
+        throw new Error(`no change event within ${timeoutMs} ms`);
+      }
       await settle(25);
     }
   }
@@ -98,9 +111,9 @@ describe('TaskChangeWatcher', () => {
     write('T-002', 'inbox.jsonl', '{}\n');
     write('T-001', path.join('runs', 'r1.jsonl'), '{}\n');
 
-    await until(() => new Set(events.flatMap((event) => event.taskIds)).size === 2, 3000);
+    await until(() => new Set(events.flatMap(event => event.taskIds)).size === 2, 3000);
     await settle(300);
-    expect([...new Set(events.flatMap((event) => event.taskIds))].toSorted()).toEqual(['T-001', 'T-002']);
+    expect([...new Set(events.flatMap(event => event.taskIds))].toSorted()).toEqual(['T-001', 'T-002']);
   });
 
   it('catches a change by rescanning when no watcher runs', async () => {

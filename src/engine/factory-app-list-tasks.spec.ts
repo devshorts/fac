@@ -1,25 +1,26 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import { FileTaskStore } from '../tasks/file-task-store.js';
 import type { TaskState } from '../tasks/task-state.js';
+import type { TaskView } from './task-view.js';
+
+import { FileTaskStore } from '../tasks/file-task-store.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
-import type { TaskView } from './task-view.js';
 
 const ARTIFACT_URL = 'https://claude.ai/artifact/x';
 
 /** Records the id of every state.yaml it parses. */
 class ParseRecordingStore extends FileTaskStore {
-  private parsed: string[] = [];
+  private readonly parsed: string[] = [];
 
   override load(taskId: string): TaskState {
     this.parsed.push(taskId);
+
     return super.load(taskId);
   }
 
@@ -35,29 +36,39 @@ class ListingFixture {
 
   constructor(taskCount: number) {
     let store: ParseRecordingStore | undefined;
+
     this.h = DriverHarness.create({
       store: (paths: FactoryPaths, env: RuntimeEnv) => (store = new ParseRecordingStore(paths, env)),
-      workflow: { stages: [{ name: 'synthesize', description: 'Synthesize', persona: 'synthesizer', gate: 'if-needed' }] },
+      workflow: {
+        stages: [{ name: 'synthesize', description: 'Synthesize', persona: 'synthesizer', gate: 'if-needed' }],
+      },
       personas: [{ name: 'synthesizer', description: 'Synthesizes', prompt: 'You synthesize.' }],
     });
-    if (store === undefined) throw new Error('the harness built no store');
+
+    if (store === undefined) {
+      throw new Error('the harness built no store');
+    }
     this.store = store;
-    for (let n = 0; n < taskCount; n += 1) this.h.newTask();
+
+    for (let n = 0; n < taskCount; n += 1) {
+      this.h.newTask();
+    }
   }
 
   /** Lists the tasks; parsed holds the ids whose state.yaml this listing read. */
   list(): { views: TaskView[]; ids: string[]; parsed: string[] } {
     this.store.takeParsed();
     const views = this.h.app.listTasks();
-    return { views, ids: views.map((view) => view.task.id), parsed: this.store.takeParsed() };
-  }
 
-  view(taskId: string): TaskView | undefined {
-    return this.list().views.find((view) => view.task.id === taskId);
+    return { views, ids: views.map(view => view.task.id), parsed: this.store.takeParsed() };
   }
 
   stateFile(taskId: string): string {
     return this.h.repo.paths.stateFile(taskId);
+  }
+
+  view(taskId: string): TaskView | undefined {
+    return this.list().views.find(view => view.task.id === taskId);
   }
 }
 
@@ -67,6 +78,7 @@ const children: ChildProcess[] = [];
 function listing(taskCount = 2): ListingFixture {
   const fixture = new ListingFixture(taskCount);
   fixtures.push(fixture);
+
   return fixture;
 }
 
@@ -77,13 +89,19 @@ function boardsGateFile(): string {
 function liveProcess(): ChildProcess & { pid: number } {
   const child = spawn('sleep', ['60'], { stdio: 'ignore' });
   children.push(child);
-  if (child.pid === undefined) throw new Error('sleep did not start');
+  if (child.pid === undefined) {
+    throw new Error('sleep did not start');
+  }
+
   return Object.assign(child, { pid: child.pid });
 }
 
 afterEach(() => {
-  children.splice(0).forEach((child) => child.kill('SIGKILL'));
-  fixtures.splice(0).forEach((fixture) => fixture.h.dispose());
+  children.splice(0).forEach(child => child.kill('SIGKILL'));
+
+  fixtures.splice(0).forEach(fixture => {
+    fixture.h.dispose();
+  });
 });
 
 describe('FactoryApp.listTasks', () => {
@@ -106,7 +124,7 @@ describe('FactoryApp.listTasks', () => {
     const next = tasks.list();
 
     expect(next.parsed).toEqual(['T-002']);
-    expect(next.views.map((view) => view.task.status)).toEqual(['ready', 'paused']);
+    expect(next.views.map(view => view.task.status)).toEqual(['ready', 'paused']);
   });
 
   it('sees new content of the same length and modification time', () => {

@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { systemLinkOpener } from './link-opener.js';
@@ -10,7 +9,9 @@ describe('systemLinkOpener', () => {
   const dirs: string[] = [];
 
   afterEach(() => {
-    dirs.splice(0).forEach((dir) => fs.rmSync(dir, { recursive: true, force: true }));
+    dirs.splice(0).forEach(dir => {
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
   });
 
   /** A PATH dir holding `name`, a script that appends its first argument to calls.txt and exits with `code`. */
@@ -19,6 +20,7 @@ describe('systemLinkOpener', () => {
     dirs.push(binDir);
     const log = path.join(binDir, 'calls.txt');
     fs.writeFileSync(path.join(binDir, name), `#!/bin/sh\necho "$1" >> "${log}"\nexit ${code}\n`, { mode: 0o755 });
+
     return { binDir, calls: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []) };
   }
 
@@ -41,6 +43,8 @@ describe('systemLinkOpener', () => {
   it('throws naming the program when it fails', () => {
     const { binDir } = recordingBin('xdg-open', 3);
 
-    expect(() => systemLinkOpener('linux', { PATH: binDir }).open('https://example.com/')).toThrow('xdg-open failed: exit 3');
+    expect(() => {
+      systemLinkOpener('linux', { PATH: binDir }).open('https://example.com/');
+    }).toThrow('xdg-open failed: exit 3');
   });
 });

@@ -17,14 +17,20 @@ function makeRepo() {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-web-assets-')));
   execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
   execFileSync(process.execPath, [CLI, 'init'], { cwd: dir, stdio: 'ignore' });
+
   return dir;
 }
 
 function waitForUrl(child) {
   return new Promise((resolve, reject) => {
     let output = '';
-    const timer = setTimeout(() => reject(new CheckFailure(`no URL within ${START_TIMEOUT_MS} ms: ${output}`)), START_TIMEOUT_MS);
-    child.stdout.on('data', (chunk) => {
+
+    const timer = setTimeout(
+      () => reject(new CheckFailure(`no URL within ${START_TIMEOUT_MS} ms: ${output}`)),
+      START_TIMEOUT_MS
+    );
+
+    child.stdout.on('data', chunk => {
       output += chunk;
       const match = /^Dashboard: (http:\/\/127\.0\.0\.1:\d+\/)$/m.exec(output);
       if (match !== null) {
@@ -32,14 +38,19 @@ function waitForUrl(child) {
         resolve(match[1]);
       }
     });
-    child.on('exit', (code) => reject(new CheckFailure(`fac web exited early with ${code}: ${output}`)));
+
+    child.on('exit', code => reject(new CheckFailure(`fac web exited early with ${code}: ${output}`)));
   });
 }
 
 function waitForExit(child) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new CheckFailure(`fac web still running ${EXIT_TIMEOUT_MS} ms after SIGINT`)), EXIT_TIMEOUT_MS);
-    child.on('exit', (code) => {
+    const timer = setTimeout(
+      () => reject(new CheckFailure(`fac web still running ${EXIT_TIMEOUT_MS} ms after SIGINT`)),
+      EXIT_TIMEOUT_MS
+    );
+
+    child.on('exit', code => {
       clearTimeout(timer);
       resolve(code);
     });
@@ -48,16 +59,25 @@ function waitForExit(child) {
 
 async function fetchOk(url) {
   const response = await fetch(url);
-  if (!response.ok) throw new CheckFailure(`GET ${url} answered ${response.status}`);
+  if (!response.ok) {
+    throw new CheckFailure(`GET ${url} answered ${response.status}`);
+  }
+
   return response.text();
 }
 
 async function checkPage(url) {
   const html = await fetchOk(url);
-  const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1]);
-  if (assets.length === 0) throw new CheckFailure('the page references no /assets/ files');
-  for (const asset of assets) await fetchOk(new URL(asset, url));
+  const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(match => match[1]);
+  if (assets.length === 0) {
+    throw new CheckFailure('the page references no /assets/ files');
+  }
+
+  for (const asset of assets) {
+    await fetchOk(new URL(asset, url));
+  }
   await fetchOk(new URL('/api/dashboard', url));
+
   return assets.length;
 }
 
@@ -70,11 +90,17 @@ async function main() {
     const exited = waitForExit(child);
     child.kill('SIGINT');
     const code = await exited;
-    if (code !== 0) throw new CheckFailure(`fac web exited with ${code} after SIGINT`);
-    if (fs.existsSync(path.join(repo, '.factory', 'web.json'))) throw new CheckFailure('.factory/web.json left behind');
+    if (code !== 0) {
+      throw new CheckFailure(`fac web exited with ${code} after SIGINT`);
+    }
+    if (fs.existsSync(path.join(repo, '.factory', 'web.json'))) {
+      throw new CheckFailure('.factory/web.json left behind');
+    }
     console.log(`check-web-assets: served ${url} with ${assetCount} assets; clean exit`);
   } finally {
-    if (child.exitCode === null) child.kill('SIGKILL');
+    if (child.exitCode === null) {
+      child.kill('SIGKILL');
+    }
     fs.rmSync(repo, { recursive: true, force: true });
   }
 }

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { EngineFixtures, FIXTURE_CREATED_AT, FIXTURE_NOW } from '../testing/engine-fixtures.js';
 import type { InboxEvent, TaskState } from '../tasks/task-state.js';
 import type { InboxEffect, StageResult } from './engine-contracts.js';
+
+import { EngineFixtures, FIXTURE_CREATED_AT, FIXTURE_NOW } from '../testing/engine-fixtures.js';
 import { FactoryError } from './errors.js';
 import { applyInboxEvent, applyStageResult, waitsAtGate } from './transitions.js';
 
@@ -132,7 +133,13 @@ describe('applyStageResult', () => {
       name: 'first conflict loops back without counting against maxLoops',
       task: { stage: 'pr' },
       result: CONFLICT,
-      expected: { stage: 'build', status: 'ready', loops: {}, conflictLoops: { pr: 1 }, pendingFeedback: CONFLICT.failureContext },
+      expected: {
+        stage: 'build',
+        status: 'ready',
+        loops: {},
+        conflictLoops: { pr: 1 },
+        pendingFeedback: CONFLICT.failureContext,
+      },
     },
     {
       name: 'second conflict past maxLoops still loops back',
@@ -216,7 +223,11 @@ describe('applyStageResult', () => {
   });
 
   it('appends the persona gateNote to stageNote', () => {
-    const after = stageResult(EngineFixtures.task({ stage: 'review' }), { kind: 'pass', stageNote: 'X', gateNote: 'Y' });
+    const after = stageResult(EngineFixtures.task({ stage: 'review' }), {
+      kind: 'pass',
+      stageNote: 'X',
+      gateNote: 'Y',
+    });
 
     expect(after.note).toBe('X. Y');
   });
@@ -248,11 +259,23 @@ describe('applyStageResult', () => {
   });
 
   it('skipped advances past a human gate and keeps pendingFeedback, note and loops', () => {
-    const task = EngineFixtures.task({ stage: 'review', pendingFeedback: 'use v2', note: 'held', loops: { review: 1 } });
+    const task = EngineFixtures.task({
+      stage: 'review',
+      pendingFeedback: 'use v2',
+      note: 'held',
+      loops: { review: 1 },
+    });
 
     const next = stageResult(task, { kind: 'skipped' });
 
-    expect(next).toMatchObject({ stage: 'pr', status: 'ready', pendingFeedback: 'use v2', note: 'held', loops: { review: 1 } });
+    expect(next).toMatchObject({
+      stage: 'pr',
+      status: 'ready',
+      pendingFeedback: 'use v2',
+      note: 'held',
+      loops: { review: 1 },
+    });
+
     expect(next.updatedAt).toBe(FIXTURE_NOW);
   });
 
@@ -299,7 +322,10 @@ describe('applyStageResult lastFailure', () => {
   });
 
   it('a pass of the failed stage clears it', () => {
-    const before = EngineFixtures.task({ stage: 'review', lastFailure: { stage: 'review', reason: 'r', context: 'c' } });
+    const before = EngineFixtures.task({
+      stage: 'review',
+      lastFailure: { stage: 'review', reason: 'r', context: 'c' },
+    });
 
     const after = stageResult(before, { kind: 'pass' });
 
@@ -317,7 +343,7 @@ describe('applyStageResult lastFailure', () => {
 });
 
 function messageChatCases(): InboxCase[] {
-  return (['ready', 'paused', 'blocked', 'failed', 'done'] as const).map((status) => ({
+  return (['ready', 'paused', 'blocked', 'failed', 'done'] as const).map(status => ({
     name: `message while ${status} chats without changing state`,
     task: { stage: 'build', status },
     event: { type: 'message', text: 'how is it going?', at: AT },
@@ -331,24 +357,27 @@ function haltCases(): InboxCase[] {
     { type: 'pause', note: 'paused by user' },
     { type: 'stop', note: 'stopped by user' },
   ] as const;
-  const applied = (['ready', 'running'] as const).flatMap((status) =>
+
+  const applied = (['ready', 'running'] as const).flatMap(status =>
     kinds.map(({ type, note }) => ({
       name: `${type} while ${status} pauses`,
       task: { stage: 'build', status },
       event: { type, at: AT },
       expected: { stage: 'build', status: 'paused' as const, note, updatedAt: FIXTURE_NOW },
       effect: NONE,
-    })),
+    }))
   );
-  const ignoredCases = (['awaiting_gate', 'paused', 'blocked', 'failed', 'done'] as const).flatMap((status) =>
+
+  const ignoredCases = (['awaiting_gate', 'paused', 'blocked', 'failed', 'done'] as const).flatMap(status =>
     kinds.map(({ type }) => ({
       name: `${type} while ${status} is ignored`,
       task: { stage: 'build', status },
       event: { type, at: AT },
       expected: { status, updatedAt: FIXTURE_CREATED_AT },
       effect: NONE,
-    })),
+    }))
   );
+
   const recorded: InboxCase[] = [
     {
       name: 'pause records its source',
@@ -365,13 +394,20 @@ function haltCases(): InboxCase[] {
       effect: NONE,
     },
   ];
+
   return [...applied, ...ignoredCases, ...recorded];
 }
 
 function resumeCases(): InboxCase[] {
-  const applied = (['paused', 'blocked', 'failed'] as const).map((status) => ({
+  const applied = (['paused', 'blocked', 'failed'] as const).map(status => ({
     name: `resume while ${status} readies and resets loops and conflict loops for the stage`,
-    task: { stage: 'review', status, note: 'why', loops: { review: 3, build: 1 }, conflictLoops: { review: 3, build: 1 } },
+    task: {
+      stage: 'review',
+      status,
+      note: 'why',
+      loops: { review: 3, build: 1 },
+      conflictLoops: { review: 3, build: 1 },
+    },
     event: { type: 'resume' as const, at: AT },
     expected: {
       stage: 'review',
@@ -383,18 +419,21 @@ function resumeCases(): InboxCase[] {
     effect: NONE,
     absent: ['note' as const],
   }));
-  const ignoredCases = (['ready', 'running', 'awaiting_gate', 'done'] as const).map((status) => ({
+
+  const ignoredCases = (['ready', 'running', 'awaiting_gate', 'done'] as const).map(status => ({
     name: `resume while ${status} is ignored`,
     task: { stage: 'review', status, loops: { review: 1 } },
     event: { type: 'resume' as const, at: AT },
     expected: { status, loops: { review: 1 }, updatedAt: FIXTURE_CREATED_AT },
     effect: NONE,
   }));
+
   return [...applied, ...ignoredCases];
 }
 
 function resumeFromCases(): InboxCase[] {
   const resumeFrom = (from: string): InboxEvent => ({ type: 'resume', from, at: AT });
+
   const invalid = [
     { name: 'an unknown stage', from: 'nope' },
     { name: 'a stage after the current one', from: 'cleanup' },
@@ -405,18 +444,21 @@ function resumeFromCases(): InboxCase[] {
     expected: { stage: 'pr', status: 'blocked' as const, note: 'why', loops: { pr: 2 }, updatedAt: FIXTURE_CREATED_AT },
     effect: NONE,
   }));
-  const wrongStatus = (['ready', 'running', 'awaiting_gate', 'done'] as const).map((status) => ({
+
+  const wrongStatus = (['ready', 'running', 'awaiting_gate', 'done'] as const).map(status => ({
     name: `resume from build while ${status} is ignored`,
     task: { stage: 'pr', status, loops: { pr: 1 } },
     event: resumeFrom('build'),
     expected: { stage: 'pr', status, loops: { pr: 1 }, updatedAt: FIXTURE_CREATED_AT },
     effect: NONE,
   }));
+
   return [...invalid, ...wrongStatus];
 }
 
 describe('applyInboxEvent resume --from', () => {
   const lastFailure = { stage: 'pr', reason: 'command exited with code 1', context: 'rebase conflict: shared.txt' };
+
   const blockedAtPr = (overrides: Partial<TaskState> = {}): TaskState =>
     EngineFixtures.task({
       stage: 'pr',
@@ -431,16 +473,19 @@ describe('applyInboxEvent resume --from', () => {
     const after = inbox(blockedAtPr(), { type: 'resume', from: 'build', at: AT });
 
     expect(after.effect).toEqual(NONE);
+
     expect(after.task).toMatchObject({
       stage: 'build',
       status: 'ready',
       loops: { plan: 1, build: 0, review: 0, pr: 0 },
       updatedAt: FIXTURE_NOW,
     });
+
     expect(after.task.note).toBeUndefined();
     expect(after.task.lastFailure).toBeUndefined();
+
     expect(after.task.pendingFeedback).toBe(
-      'The "pr" stage failed: command exited with code 1\n\nrebase conflict: shared.txt',
+      'The "pr" stage failed: command exited with code 1\n\nrebase conflict: shared.txt'
     );
   });
 
@@ -484,16 +529,22 @@ describe('applyInboxEvent resume --from', () => {
         { name: 'pr', description: 'Open PR', run: 'true' },
       ],
     });
+
     const before = blockedAtPr({ size: { value: 'small', source: 'given' } });
 
-    const after = applyInboxEvent({ task: before, workflow: sized, event: { type: 'resume', from: 'review', at: AT }, now: FIXTURE_NOW });
+    const after = applyInboxEvent({
+      task: before,
+      workflow: sized,
+      event: { type: 'resume', from: 'review', at: AT },
+      now: FIXTURE_NOW,
+    });
 
     expect(after.task).toBe(before);
   });
 });
 
 function cancelCases(): InboxCase[] {
-  const applied = (['ready', 'running', 'awaiting_gate', 'paused', 'blocked', 'failed'] as const).map((status) => ({
+  const applied = (['ready', 'running', 'awaiting_gate', 'paused', 'blocked', 'failed'] as const).map(status => ({
     name: `cancel while ${status} cancels and drops pending feedback`,
     task: { stage: 'build', status, note: 'why', pendingFeedback: 'fix it' },
     event: { type: 'cancel' as const, at: AT, source: 'cli' as const },
@@ -501,13 +552,15 @@ function cancelCases(): InboxCase[] {
     effect: NONE,
     absent: ['pendingFeedback' as const],
   }));
-  const ignoredCases = (['done', 'cancelled'] as const).map((status) => ({
+
+  const ignoredCases = (['done', 'cancelled'] as const).map(status => ({
     name: `cancel while ${status} is ignored`,
     task: { stage: 'build', status },
     event: { type: 'cancel' as const, at: AT, source: 'tui' as const },
     expected: { status, updatedAt: FIXTURE_CREATED_AT },
     effect: NONE,
   }));
+
   const recorded: InboxCase = {
     name: 'cancel records its source and reason',
     task: { stage: 'build', status: 'ready' },
@@ -515,6 +568,7 @@ function cancelCases(): InboxCase[] {
     expected: { status: 'cancelled', note: 'cancelled by skill: dup of T-010', updatedAt: FIXTURE_NOW },
     effect: NONE,
   };
+
   return [...applied, ...ignoredCases, recorded];
 }
 
@@ -597,6 +651,7 @@ describe('applyInboxEvent', () => {
 
     expect(after.task).toMatchObject(expected);
     expect(after.effect).toEqual(effect);
+
     for (const key of absent) {
       expect(after.task[key]).toBeUndefined();
     }

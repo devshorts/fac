@@ -1,18 +1,20 @@
-import { Box } from 'ink';
 import type { ReactNode } from 'react';
 
-import { Card } from '../card.js';
-import { overviewCardBoxes, PANEL_TOP, taskViewPaneBoxes, type TaskViewLayout } from '../screen-layout.js';
+import { Box } from 'ink';
+
 import type { StyledLine } from '../text/styled-text.js';
-import { TextViewport } from '../text/text-viewport.js';
-import { ContextTab } from './context-tab.js';
 import type { FilesFrame } from './files/files-panes.js';
-import { FilesTab } from './files/files-tab.js';
-import { OverviewTab } from './overview-tab.js';
 import type { OverviewWindows } from './overview-windows.js';
-import { TaskViewHeaderView } from './task-view-header-view.js';
 import type { TaskViewModel } from './task-view-model.js';
 import type { ViewState } from './task-view-state.js';
+
+import { Card } from '../card.js';
+import { overviewCardBoxes, PANEL_TOP, type TaskViewLayout, taskViewPaneBoxes } from '../screen-layout.js';
+import { TextViewport } from '../text/text-viewport.js';
+import { ContextTab } from './context-tab.js';
+import { FilesTab } from './files/files-tab.js';
+import { OverviewTab } from './overview-tab.js';
+import { TaskViewHeaderView } from './task-view-header-view.js';
 import { ViewTabStrip } from './view-tab-strip.js';
 
 export interface TaskViewProps {
@@ -69,12 +71,24 @@ function Panel(props: TaskViewProps) {
       );
     case 'files':
       return props.files === undefined ? null : (
-        <FilesTab files={props.files} focus={state.focus} layout={layout.files} scroll={scroll} chatInput={props.fileChatInput} />
+        <FilesTab
+          files={props.files}
+          focus={state.focus}
+          layout={layout.files}
+          scroll={scroll}
+          chatInput={props.fileChatInput}
+        />
       );
     case 'chat':
       return (
         <Card focused={state.focus === 'input'} width={panel.width} height={panel.height}>
-          <TextViewport lines={lines} scroll={scroll} height={layout.chatViewport} emptyText={EMPTY_TEXT.chat} position={false} />
+          <TextViewport
+            lines={lines}
+            scroll={scroll}
+            height={layout.chatViewport}
+            emptyText={EMPTY_TEXT.chat}
+            position={false}
+          />
           {props.chatInput}
         </Card>
       );
@@ -82,7 +96,13 @@ function Panel(props: TaskViewProps) {
     case 'log':
       return (
         <Card focused={state.focus === 'panel'} width={panel.width} height={panel.height}>
-          <TextViewport lines={lines} scroll={scroll} height={layout.textViewport} emptyText={EMPTY_TEXT[state.tab]} position />
+          <TextViewport
+            lines={lines}
+            scroll={scroll}
+            height={layout.textViewport}
+            emptyText={EMPTY_TEXT[state.tab]}
+            position
+          />
         </Card>
       );
   }
@@ -91,6 +111,7 @@ function Panel(props: TaskViewProps) {
 /** The full-screen task view: header, tab strip, then the panel of the selected tab, exactly PANEL_TOP + panelRows rows. */
 export function TaskView(props: TaskViewProps) {
   const { model, state, layout, fileNames } = props;
+
   return (
     <Box flexDirection="column" height={PANEL_TOP + layout.panelRows} overflow="hidden" flexShrink={0}>
       <TaskViewHeaderView header={model.header} width={layout.columns} />

@@ -15,13 +15,14 @@ const OSC = /^\u001B\]([^\u0007\u001B]*)(?:\u0007|\u001B\\)/;
 const OSC8 = /^8;[^;]*;(.*)$/;
 
 function hex(channels: readonly string[]): string {
-  return `#${channels.map((channel) => Number(channel).toString(16).padStart(2, '0')).join('')}`;
+  return `#${channels.map(channel => Number(channel).toString(16).padStart(2, '0')).join('')}`;
 }
 
 /** Applies one SGR parameter list (`1;38;2;r;g;b`) to a style. */
 function applySgr(style: CellStyle, parameters: string): CellStyle {
   const codes = parameters === '' ? ['0'] : parameters.split(';');
   let next = style;
+
   for (let index = 0; index < codes.length; index += 1) {
     const code = codes[index];
     if (code === '38' || code === '48') {
@@ -33,6 +34,7 @@ function applySgr(style: CellStyle, parameters: string): CellStyle {
     }
     next = applySimpleCode(next, code ?? '');
   }
+
   return next;
 }
 
@@ -62,7 +64,7 @@ function applySimpleCode(style: CellStyle, code: string): CellStyle {
 export class AnsiFrame {
   private constructor(
     readonly rows: readonly string[],
-    private readonly styles: readonly (readonly CellStyle[])[],
+    private readonly styles: readonly (readonly CellStyle[])[]
   ) {}
 
   /** Consumes SGR (`ESC [ ... m`) and OSC 8 (`ESC ] 8 ; ; url BEL|ST`) sequences; neither takes a cell. */
@@ -76,11 +78,15 @@ export class AnsiFrame {
       const csi = CSI.exec(rest);
       const osc = csi === null ? OSC.exec(rest) : null;
       if (csi !== null) {
-        if (csi[2] === 'm') style = applySgr(style, csi[1] ?? '');
+        if (csi[2] === 'm') {
+          style = applySgr(style, csi[1] ?? '');
+        }
         index += csi[0].length;
       } else if (osc !== null) {
         const link = OSC8.exec(osc[1] ?? '');
-        if (link !== null) style = { ...style, link: link[1] === '' ? undefined : link[1] };
+        if (link !== null) {
+          style = { ...style, link: link[1] === '' ? undefined : link[1] };
+        }
         index += osc[0].length;
       } else {
         const char = raw[index] ?? '';
@@ -94,7 +100,13 @@ export class AnsiFrame {
         index += 1;
       }
     }
+
     return new AnsiFrame(rows, styles);
+  }
+
+  /** Row index of the first row containing `text`, or -1. */
+  rowOf(text: string): number {
+    return this.rows.findIndex(row => row.includes(text));
   }
 
   styleAt(row: number, column: number): CellStyle {
@@ -104,11 +116,7 @@ export class AnsiFrame {
   /** Style of the first character of the first occurrence of `text`. */
   styleOf(text: string): CellStyle | undefined {
     const row = this.rowOf(text);
-    return row < 0 ? undefined : this.styleAt(row, this.rows[row]?.indexOf(text) ?? 0);
-  }
 
-  /** Row index of the first row containing `text`, or -1. */
-  rowOf(text: string): number {
-    return this.rows.findIndex((row) => row.includes(text));
+    return row < 0 ? undefined : this.styleAt(row, this.rows[row]?.indexOf(text) ?? 0);
   }
 }

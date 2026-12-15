@@ -5,14 +5,30 @@ import { mouseEventsIn, parseMouseInput } from './mouse-events.js';
 describe('parseMouseInput', () => {
   it.each([
     { name: 'left press', input: '\u001B[<0;5;3M', expected: [{ kind: 'press', button: 'left', x: 4, y: 2 }] },
-    { name: 'release with ESC stripped', input: '[<0;5;3m', expected: [{ kind: 'release', button: 'left', x: 4, y: 2 }] },
+    {
+      name: 'release with ESC stripped',
+      input: '[<0;5;3m',
+      expected: [{ kind: 'release', button: 'left', x: 4, y: 2 }],
+    },
     { name: 'middle press', input: '\u001B[<1;2;2M', expected: [{ kind: 'press', button: 'middle', x: 1, y: 1 }] },
     { name: 'right press', input: '\u001B[<2;9;9M', expected: [{ kind: 'press', button: 'right', x: 8, y: 8 }] },
     { name: 'wheel up', input: '\u001B[<64;1;1M', expected: [{ kind: 'wheel', button: 'up', x: 0, y: 0 }] },
     { name: 'wheel down', input: '\u001B[<65;10;4M', expected: [{ kind: 'wheel', button: 'down', x: 9, y: 3 }] },
-    { name: 'modifier bit 4 is still left', input: '\u001B[<4;5;3M', expected: [{ kind: 'press', button: 'left', x: 4, y: 2 }] },
-    { name: 'motion with the left button held is a drag', input: '\u001B[<32;10;5M', expected: [{ kind: 'drag', button: 'left', x: 9, y: 4 }] },
-    { name: 'motion with the right button held is a drag', input: '\u001B[<34;10;5M', expected: [{ kind: 'drag', button: 'right', x: 9, y: 4 }] },
+    {
+      name: 'modifier bit 4 is still left',
+      input: '\u001B[<4;5;3M',
+      expected: [{ kind: 'press', button: 'left', x: 4, y: 2 }],
+    },
+    {
+      name: 'motion with the left button held is a drag',
+      input: '\u001B[<32;10;5M',
+      expected: [{ kind: 'drag', button: 'left', x: 9, y: 4 }],
+    },
+    {
+      name: 'motion with the right button held is a drag',
+      input: '\u001B[<34;10;5M',
+      expected: [{ kind: 'drag', button: 'right', x: 9, y: 4 }],
+    },
     { name: 'motion with no button is dropped', input: '\u001B[<35;5;3M', expected: [] },
     {
       name: 'two reports in one string',

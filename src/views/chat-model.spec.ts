@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
+
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
-import { buildChat, foldChat, thinkingPersona, toolRunSummary, type ChatEntry } from './chat-model.js';
+import { buildChat, type ChatEntry, foldChat, thinkingPersona, toolRunSummary } from './chat-model.js';
 
 const PLAN_RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });
 const DESIGN_RUN = agentRun('r2', { stage: 'design', persona: 'designer', startedAt: '2026-01-01T12:00:00.000Z' });
@@ -29,7 +30,9 @@ describe('buildChat', () => {
   it('merges your events and agent turns oldest first, leaving out pause/stop/resume', () => {
     const chat = buildChat(EVENTS, RUN_CHATS);
 
-    expect(chat.map((entry) => (entry.kind === 'you' ? `you ${entry.type}` : `${entry.persona} ${entry.item.text}`))).toEqual([
+    expect(
+      chat.map(entry => (entry.kind === 'you' ? `you ${entry.type}` : `${entry.persona} ${entry.item.text}`))
+    ).toEqual([
       'planner Read brief.md',
       'planner Plan written.',
       'you approve',
@@ -40,18 +43,32 @@ describe('buildChat', () => {
   });
 
   it('gives a message the stage of the run that was current when it was sent', () => {
-    const message = buildChat(EVENTS, RUN_CHATS).find((entry) => entry.kind === 'you' && entry.type === 'message');
+    const message = buildChat(EVENTS, RUN_CHATS).find(entry => entry.kind === 'you' && entry.type === 'message');
 
     expect(message).toMatchObject({ stage: 'design' });
   });
 });
 
 function tool(runId: string, stage: string, text: string): ChatEntry {
-  return { kind: 'agent', runId, at: '2026-01-01T10:00:00.000Z', stage, persona: 'planner', item: { kind: 'tool', text } };
+  return {
+    kind: 'agent',
+    runId,
+    at: '2026-01-01T10:00:00.000Z',
+    stage,
+    persona: 'planner',
+    item: { kind: 'tool', text },
+  };
 }
 
 function said(runId: string, stage: string, text: string): ChatEntry {
-  return { kind: 'agent', runId, at: '2026-01-01T10:00:00.000Z', stage, persona: 'planner', item: { kind: 'text', text } };
+  return {
+    kind: 'agent',
+    runId,
+    at: '2026-01-01T10:00:00.000Z',
+    stage,
+    persona: 'planner',
+    item: { kind: 'text', text },
+  };
 }
 
 function you(stage: string | undefined, text: string): ChatEntry {
@@ -100,7 +117,7 @@ describe('foldChat', () => {
     const blocks = foldChat(entries, thinking);
 
     expect(
-      blocks.map((block) => {
+      blocks.map(block => {
         switch (block.kind) {
           case 'divider':
             return `divider ${block.stage}`;
@@ -111,12 +128,18 @@ describe('foldChat', () => {
           case 'thinking':
             return `thinking ${block.name}`;
         }
-      }),
+      })
     ).toEqual(expected);
   });
 
   it('turns an approval into the message text approved <stage>', () => {
-    const entry: ChatEntry = { kind: 'you', type: 'approve', at: '2026-01-01T11:00:00.000Z', stage: 'plan', text: undefined };
+    const entry: ChatEntry = {
+      kind: 'you',
+      type: 'approve',
+      at: '2026-01-01T11:00:00.000Z',
+      stage: 'plan',
+      text: undefined,
+    };
 
     expect(foldChat([entry], undefined).at(-1)).toEqual({
       kind: 'message',

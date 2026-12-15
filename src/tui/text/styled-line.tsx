@@ -1,7 +1,8 @@
 import { Text } from 'ink';
 
-import { osc8 } from '../terminal/terminal-hyperlink.js';
 import type { Span, StyledLine } from './styled-text.js';
+
+import { osc8 } from '../terminal/terminal-hyperlink.js';
 import { toneColor } from './theme.js';
 
 function SpanText({ piece }: { readonly piece: Span }) {
@@ -22,6 +23,7 @@ export function StyledLineText({ line }: { readonly line: StyledLine }) {
   if (line.spans.length === 0) {
     return <Text> </Text>;
   }
+
   return (
     <Text>
       {line.spans.map((piece, index) => (

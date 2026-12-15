@@ -15,14 +15,27 @@ import {
 
 describe('wrapLines', () => {
   it('breaks at spaces, hard-breaks long words and keeps short lines', () => {
-    expect(wrapLines(['short', 'aaa bbb ccc', 'xxxxxxxxxx', ''], 7)).toEqual(['short', 'aaa bbb', 'ccc', 'xxxxxxx', 'xxx', '']);
+    expect(wrapLines(['short', 'aaa bbb ccc', 'xxxxxxxxxx', ''], 7)).toEqual([
+      'short',
+      'aaa bbb',
+      'ccc',
+      'xxxxxxx',
+      'xxx',
+      '',
+    ]);
   });
 });
 
 describe('wrapSpans', () => {
   it.each([
     { name: 'short text stays one line', text: 'one two', width: 10, indent: 0, expected: ['one two'] },
-    { name: 'breaks at the last space that fits', text: 'one two three', width: 7, indent: 0, expected: ['one two', 'three'] },
+    {
+      name: 'breaks at the last space that fits',
+      text: 'one two three',
+      width: 7,
+      indent: 0,
+      expected: ['one two', 'three'],
+    },
     {
       name: 'indents continuation lines',
       text: '- item one two three',
@@ -50,9 +63,9 @@ describe('wrapSpans', () => {
 
     const lines = wrapSpans([span(words, 'text')], { width: 20, indent: 3 }).map(lineText);
 
-    expect(lines.every((line) => line.length <= 20)).toBe(true);
-    expect(lines.some((line) => line.includes('...'))).toBe(false);
-    expect(lines.map((line) => line.trim()).join(' ')).toBe(words);
+    expect(lines.every(line => line.length <= 20)).toBe(true);
+    expect(lines.some(line => line.includes('...'))).toBe(false);
+    expect(lines.map(line => line.trim()).join(' ')).toBe(words);
   });
 
   it('keeps the style of each piece, and the url of a split link on both rows', () => {
@@ -84,6 +97,7 @@ describe('clipSpans', () => {
       { text: 'abc', tone: 'cyan', bold: true },
       { text: 'de', tone: 'dim' },
     ]);
+
     expect(clipSpans(spans, 20)).toEqual(spans);
     expect(clipSpans(spans, 0)).toEqual([]);
   });
@@ -117,6 +131,7 @@ describe('truncateSpans', () => {
       { text: 'abc', tone: 'cyan', bold: true },
       { text: `d${ELLIPSIS}`, tone: 'dim' },
     ]);
+
     expect(truncateSpans(spans, 6)).toEqual([{ text: `abc${ELLIPSIS}`, tone: 'cyan', bold: true }]);
     expect(truncateSpans(spans, 8)).toEqual(spans);
     expect(truncateSpans(spans, 2)).toEqual([{ text: ELLIPSIS.slice(0, 2), tone: 'cyan', bold: true }]);
@@ -125,7 +140,7 @@ describe('truncateSpans', () => {
 });
 
 describe('cutLines', () => {
-  const lines = ['one two', 'three four', 'five'].map((text) => ({ spans: [span(text, 'text')] }));
+  const lines = ['one two', 'three four', 'five'].map(text => ({ spans: [span(text, 'text')] }));
 
   it.each([
     { rows: 3, width: 10, expected: ['one two', 'three four', 'five'] },
@@ -149,6 +164,10 @@ describe('labelledRow', () => {
   it('starts a value longer than the row on the label row and hard-breaks it under the value', () => {
     const rows = labelledRow('branch', [span('x'.repeat(20), 'text')], { labelWidth: 8, width: 16 });
 
-    expect(rows.map(lineText)).toEqual([`branch  ${'x'.repeat(8)}`, `        ${'x'.repeat(8)}`, `        ${'x'.repeat(4)}`]);
+    expect(rows.map(lineText)).toEqual([
+      `branch  ${'x'.repeat(8)}`,
+      `        ${'x'.repeat(8)}`,
+      `        ${'x'.repeat(4)}`,
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { DriverLock } from '../tasks/task-store.js';
+
 import { DriverHarness } from '../testing/driver-harness.js';
 import { FactoryError } from './errors.js';
 
@@ -8,7 +9,10 @@ const harnesses: DriverHarness[] = [];
 
 afterEach(() => {
   vi.restoreAllMocks();
-  harnesses.splice(0).forEach((created) => created.dispose());
+
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 function harness(maxParallel: number): DriverHarness {
@@ -16,13 +20,18 @@ function harness(maxParallel: number): DriverHarness {
     workflow: { maxParallel, stages: [{ name: 'ship', description: 'Ship', run: 'true' }] },
     personas: [],
   });
+
   harnesses.push(created);
+
   return created;
 }
 
 function lock(h: DriverHarness, taskId: string): DriverLock {
   const held = h.store.acquireLock(taskId);
-  if (held === undefined) throw new Error(`could not lock ${taskId}`);
+  if (held === undefined) {
+    throw new Error(`could not lock ${taskId}`);
+  }
+
   return held;
 }
 
@@ -61,6 +70,7 @@ describe('FactoryApp queue', () => {
       workflow: { maxParallel: 1, stages: [{ name: 'build', description: 'Build', persona: 'builder' }] },
       personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
     });
+
     harnesses.push(h);
     const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
     const running = h.newTask('Running');
@@ -70,7 +80,10 @@ describe('FactoryApp queue', () => {
     h.runner.enqueue({ turns: [{ text: 'Working.', during: () => void process.emit('SIGTERM') }] });
 
     await h.app.drive(running.id);
-    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(130));
+
+    await vi.waitFor(() => {
+      expect(exit).toHaveBeenCalledWith(130);
+    });
 
     expect(h.task(running.id).status).toBe('paused');
     expect(h.starter.started).toEqual([]);
@@ -87,7 +100,13 @@ describe('FactoryApp queue', () => {
 
   it('never auto-starts a held task until it is released', () => {
     const h = harness(3);
-    const held = h.app.newTask({ title: 'X', brief: '', hold: { source: 'skill', reason: 'waits for design' }, after: [] });
+
+    const held = h.app.newTask({
+      title: 'X',
+      brief: '',
+      hold: { source: 'skill', reason: 'waits for design' },
+      after: [],
+    });
 
     expect(h.app.startQueued()).toEqual([]);
     expect(h.app.queue()[0]?.hold).toEqual({ source: 'skill', reason: 'waits for design' });
@@ -104,7 +123,7 @@ describe('FactoryApp queue', () => {
     const waiting = h.app.newTask({ title: 'X', brief: '', after: [dependency.id] });
 
     expect(waiting.started).toBe(false);
-    expect(h.app.queue().find((entry) => entry.view.task.id === waiting.task.id)?.waitsFor).toEqual([dependency.id]);
+    expect(h.app.queue().find(entry => entry.view.task.id === waiting.task.id)?.waitsFor).toEqual([dependency.id]);
 
     await h.app.drive(dependency.id);
 
@@ -145,7 +164,7 @@ describe('FactoryApp queue', () => {
 
     h.app.moveQueued(second.id, { kind: 'top' });
 
-    expect(h.app.queue().map((entry) => entry.view.task.id)).toEqual([second.id, first.id]);
+    expect(h.app.queue().map(entry => entry.view.task.id)).toEqual([second.id, first.id]);
     expect(h.starter.started).toEqual([second.id]);
   });
 
@@ -159,6 +178,7 @@ describe('FactoryApp queue', () => {
     expect(h.store.readInbox(task.id, 0).events).toEqual([
       expect.objectContaining({ type: 'pause', source: 'skill', reason: 'waits for T-011' }),
     ]);
+
     expect(rested.note).toBe('paused by skill: waits for T-011');
   });
 });

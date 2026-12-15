@@ -8,7 +8,9 @@ import { buildProgram } from './program.js';
 const harnesses: DriverHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 function harness(): DriverHarness {
@@ -16,13 +18,16 @@ function harness(): DriverHarness {
     workflow: { stages: [{ name: 'build', description: 'Build', persona: 'builder' }] },
     personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
   });
+
   harnesses.push(h);
+
   return h;
 }
 
 async function prBody(h: DriverHarness, id: string): Promise<RecordingCliContext> {
   const context = new RecordingCliContext(h.app);
   await buildProgram(context).parseAsync(['pr-body', id], { from: 'user' });
+
   return context;
 }
 

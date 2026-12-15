@@ -13,5 +13,8 @@ export interface FoundUrl {
 
 /** Every bare http(s) URL in `text`, in order, with sentence punctuation trimmed off the end. */
 export function scanUrls(text: string): FoundUrl[] {
-  return [...text.matchAll(BARE_URL)].map((match) => ({ url: match[0].replace(TRAILING_PUNCTUATION, ''), index: match.index }));
+  return [...text.matchAll(BARE_URL)].map(match => ({
+    url: match[0].replace(TRAILING_PUNCTUATION, ''),
+    index: match.index,
+  }));
 }

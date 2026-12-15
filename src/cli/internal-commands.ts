@@ -15,12 +15,14 @@ function driveCommand(context: CliContext): CommandSpec {
       { run: 'fac drive T-001', explain: 'Drive in the foreground to debug a stage; Ctrl-C kills the run and pauses' },
       { run: 'fac drive T-002', explain: 'Start a task that was created with `fac new ... --no-start`' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       const id = invocation.text(0);
       const { task, startFailure } = await app.drive(id);
       context.io.out(`${id} is ${task.status}${task.note ? `: ${task.note}` : ''}`);
-      if (startFailure !== undefined) context.io.err(`Could not start the next queued task: ${startFailure}`);
+      if (startFailure !== undefined) {
+        context.io.err(`Could not start the next queued task: ${startFailure}`);
+      }
     },
   };
 }
@@ -35,7 +37,7 @@ function prBodyCommand(context: CliContext): CommandSpec {
       { run: 'fac pr-body T-001', explain: 'Print the body the pr stage would post' },
       { run: 'fac pr-body T-001 > body.md', explain: 'Save it to edit by hand' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       context.io.out(app.prBody(invocation.text(0)));
     },

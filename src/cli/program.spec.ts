@@ -1,12 +1,14 @@
 import type { Command } from 'commander';
+
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { CliContext } from './cli-context.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { UserConfigPaths } from '../paths/user-config-paths.js';
 import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
-import type { CliContext } from './cli-context.js';
 import { HELP_GROUPS } from './command-spec.js';
 import { allCommandSpecs, buildProgram } from './program.js';
 
@@ -39,8 +41,9 @@ const unusedContext: CliContext = {
 
 function helpOf(command: Command): string {
   let text = '';
-  command.configureOutput({ writeOut: (chunk) => (text += chunk) });
+  command.configureOutput({ writeOut: chunk => (text += chunk) });
   command.outputHelp();
+
   return text;
 }
 
@@ -50,11 +53,12 @@ function examplesBlock(help: string): string {
 
 /** Every command below `command`, depth first. */
 function descendants(command: Command): Command[] {
-  return command.commands.flatMap((child) => [child, ...descendants(child)]);
+  return command.commands.flatMap(child => [child, ...descendants(child)]);
 }
 
 function pathOf(command: Command): string {
   const parent = command.parent;
+
   return parent === null || parent.parent === null ? command.name() : `${pathOf(parent)} ${command.name()}`;
 }
 
@@ -63,14 +67,14 @@ describe('fac help', () => {
   const commands = program.commands;
 
   it('registers every command spec', () => {
-    const names = commands.map((command) => command.name());
+    const names = commands.map(command => command.name());
 
-    expect(names).toEqual([...allCommandSpecs(unusedContext).map((spec) => spec.name), 'help']);
+    expect(names).toEqual([...allCommandSpecs(unusedContext).map(spec => spec.name), 'help']);
   });
 
   it('prints help for the named command', async () => {
     let text = '';
-    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });
 
     await helpProgram.parseAsync(['help', 'new'], { from: 'user' });
 
@@ -80,7 +84,7 @@ describe('fac help', () => {
 
   it('prints stats help with its argument, --json and examples', async () => {
     let text = '';
-    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });
 
     await helpProgram.parseAsync(['help', 'stats'], { from: 'user' });
 
@@ -92,8 +96,10 @@ describe('fac help', () => {
   });
 
   it('fac resume help documents --from', () => {
-    const resume = commands.find((command) => command.name() === 'resume');
-    if (resume === undefined) throw new Error('resume is not registered');
+    const resume = commands.find(command => command.name() === 'resume');
+    if (resume === undefined) {
+      throw new Error('resume is not registered');
+    }
 
     const help = helpOf(resume);
 
@@ -103,7 +109,7 @@ describe('fac help', () => {
 
   it('prints graph help with its options and examples, and lists graph under Inspect', async () => {
     let text = '';
-    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });
 
     await helpProgram.parseAsync(['help', 'graph'], { from: 'user' });
 
@@ -112,12 +118,15 @@ describe('fac help', () => {
     }
     expect(text).toContain('Examples:');
     const rootHelp = helpOf(program);
-    expect(rootHelp.slice(rootHelp.indexOf('Inspect:'), rootHelp.indexOf('Internal:'))).toMatch(/^\s+graph \[options\]/m);
+
+    expect(rootHelp.slice(rootHelp.indexOf('Inspect:'), rootHelp.indexOf('Internal:'))).toMatch(
+      /^\s+graph \[options\]/m
+    );
   });
 
   it('prints the overview for help with no command', async () => {
     let text = '';
-    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });
 
     await helpProgram.parseAsync(['help'], { from: 'user' });
 
@@ -130,21 +139,23 @@ describe('fac help', () => {
     await expect(helpProgram.parseAsync(['help', 'bogus'], { from: 'user' })).rejects.toThrow(FactoryError);
   });
 
-  it.each(descendants(program).map((command) => [pathOf(command), command] as const))(
+  it.each(descendants(program).map(command => [pathOf(command), command] as const))(
     '%s has a description, described arguments and options, and examples that use every option',
     (_name, command) => {
       const help = helpOf(command);
 
       expect(command.description().length).toBeGreaterThan(0);
       expect(help).toContain('Examples:');
+
       for (const argument of command.registeredArguments) {
         expect(argument.description.length, argument.name()).toBeGreaterThan(0);
       }
+
       for (const option of command.options) {
         expect(option.description.length, option.flags).toBeGreaterThan(0);
         expect(examplesBlock(help), option.flags).toContain(option.short ?? option.long ?? option.flags);
       }
-    },
+    }
   );
 
   it('groups top-level help and explains how fac works', () => {
@@ -173,19 +184,24 @@ describe('fac with no command', () => {
   /** Runs `fac` over one queued task, adding what it starts and launches to `calls`. */
   async function runFac(calls: string[]): Promise<void> {
     const app = new FakeFactoryApp(new FactoryPaths('/repo'), [taskView('T-001', { status: 'ready' })]);
+
     app.startQueued.mockImplementation(() => {
       calls.push('startQueued');
+
       return ['T-001'];
     });
+
     const context: CliContext = {
       ...unusedContext,
       userConfig: keybindings.paths,
       openApp: () => Promise.resolve(app),
       launchTui: (_opened, { startedFromQueue, keyBindings }) => {
         calls.push(`launchTui ${startedFromQueue.join(',')}`, `approve ${keyBindings.keyText('approve', 'dashboard')}`);
+
         return Promise.resolve();
       },
     };
+
     await buildProgram(context).parseAsync([], { from: 'user' });
   }
 
@@ -218,7 +234,7 @@ describe('fac with no command', () => {
 describe('queue help', () => {
   it('documents the queue subcommands and the new task and pause options', async () => {
     let text = '';
-    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });
 
     await helpProgram.parseAsync(['help', 'queue'], { from: 'user' });
 
@@ -229,7 +245,7 @@ describe('queue help', () => {
 
   it('prints help for a subcommand', async () => {
     let text = '';
-    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });
 
     await helpProgram.parseAsync(['help', 'queue', 'move'], { from: 'user' });
 

@@ -1,13 +1,19 @@
-import { parseAgyLine, type AgyStep } from './agy-protocol.js';
-import { objectArrayField, objectField, parseJsonObject, stringField, type JsonObject } from './json-line.js';
-import { claudeToolSummary } from './log-format.js';
 import type { AgentChatItem, ChatLogParser } from './runner.js';
+
+import { type AgyStep, parseAgyLine } from './agy-protocol.js';
+import { type JsonObject, objectArrayField, objectField, parseJsonObject, stringField } from './json-line.js';
+import { claudeToolSummary } from './log-format.js';
 
 function claudeBlockItem(block: JsonObject): AgentChatItem | undefined {
   const type = stringField(block, 'type');
   const text = stringField(block, 'text') ?? '';
-  if (type === 'text' && text.trim().length > 0) return { kind: 'text', text };
-  if (type === 'tool_use') return { kind: 'tool', text: claudeToolSummary(block) };
+  if (type === 'text' && text.trim().length > 0) {
+    return { kind: 'text', text };
+  }
+  if (type === 'tool_use') {
+    return { kind: 'tool', text: claudeToolSummary(block) };
+  }
+
   return undefined;
 }
 
@@ -17,12 +23,19 @@ export class ClaudeChatParser implements ChatLogParser {
 
   add(raw: string): void {
     const record = parseJsonObject(raw);
-    if (record === undefined || stringField(record, 'type') !== 'assistant') return;
+    if (record === undefined || stringField(record, 'type') !== 'assistant') {
+      return;
+    }
     const message = objectField(record, 'message');
-    if (message === undefined) return;
+    if (message === undefined) {
+      return;
+    }
+
     for (const block of objectArrayField(message, 'content')) {
       const item = claudeBlockItem(block);
-      if (item !== undefined) this.collected.push(item);
+      if (item !== undefined) {
+        this.collected.push(item);
+      }
     }
   }
 
@@ -45,13 +58,16 @@ export class AgyChatParser implements ChatLogParser {
     const line = parseAgyLine(raw);
     if (line.kind === 'init') {
       this.turn += 1;
+
       return;
     }
-    if (line.kind === 'step') this.addStep(line.step);
+    if (line.kind === 'step') {
+      this.addStep(line.step);
+    }
   }
 
   items(): AgentChatItem[] {
-    return [...this.entries.values()].filter((entry) => entry.text.trim().length > 0).map((entry) => ({ ...entry }));
+    return [...this.entries.values()].filter(entry => entry.text.trim().length > 0).map(entry => ({ ...entry }));
   }
 
   private addStep(step: AgyStep): void {
@@ -60,6 +76,7 @@ export class AgyChatParser implements ChatLogParser {
       const entry = this.entries.get(key) ?? { kind: 'text', text: '' };
       entry.text += step.textDelta;
       this.entries.set(key, entry);
+
       return;
     }
     if (step.type === 'tool' && step.toolName !== undefined && !this.entries.has(key)) {

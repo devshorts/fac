@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 const COPIED_MS = 2000;
 
-type CopyState = 'idle' | 'copied' | 'failed';
+type CopyState = 'copied' | 'failed' | 'idle';
 
 const BUTTON_TEXT: Readonly<Record<CopyState, string>> = { idle: 'Copy', copied: 'Copied', failed: 'Select and copy' };
 
@@ -20,19 +20,35 @@ export function CopyCommand({ command }: { command: string }) {
   const code = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (state !== 'copied') return undefined;
-    const timer = setTimeout(() => setState('idle'), COPIED_MS);
-    return () => clearTimeout(timer);
+    if (state !== 'copied') {
+      return undefined;
+    }
+
+    const timer = setTimeout(() => {
+      setState('idle');
+    }, COPIED_MS);
+
+    return () => {
+      clearTimeout(timer);
+    };
   }, [state]);
 
   const copy = (): void => {
     if (state === 'failed') {
-      if (code.current !== null) selectText(code.current);
+      if (code.current !== null) {
+        selectText(code.current);
+      }
+
       return;
     }
+
     navigator.clipboard.writeText(command).then(
-      () => setState('copied'),
-      () => setState('failed'),
+      () => {
+        setState('copied');
+      },
+      () => {
+        setState('failed');
+      }
     );
   };
 

@@ -7,6 +7,7 @@ export interface LinkOpener {
 /** Hands the URL to the desktop's opener (macOS `open`, else `xdg-open`), which picks the default browser. */
 export function systemLinkOpener(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): LinkOpener {
   const program = platform === 'darwin' ? 'open' : 'xdg-open';
+
   return {
     open(url) {
       const result = spawnSync(program, [url], { env, stdio: 'ignore' });

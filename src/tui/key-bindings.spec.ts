@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { inkKey } from '../testing/ink-key.js';
 import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
-import { HELP_SECTIONS, KEY_BINDINGS, REORDER_TERMINAL_NOTE, type KeyScope } from './key-bindings.js';
+import { HELP_SECTIONS, KEY_BINDINGS, type KeyScope, REORDER_TERMINAL_NOTE } from './key-bindings.js';
 
 describe('keyText', () => {
   it("returns the overlay key of the action's row", () => {
@@ -31,8 +31,23 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
 
   it('gives esc a meaning at every task view level and in the prompt, not in the list', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'dashboard')).toBeUndefined();
-    const scopes: KeyScope[] = ['tabs', 'overview', 'text', 'context', 'reader', 'files', 'diff', 'input', 'files-input'];
-    expect(scopes.map((scope) => DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), scope))).toEqual(scopes.map(() => 'nav-back'));
+
+    const scopes: KeyScope[] = [
+      'tabs',
+      'overview',
+      'text',
+      'context',
+      'reader',
+      'files',
+      'diff',
+      'input',
+      'files-input',
+    ];
+
+    expect(scopes.map(scope => DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), scope))).toEqual(
+      scopes.map(() => 'nav-back')
+    );
+
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'confirm')).toBe('confirm-no');
   });
 
@@ -111,10 +126,11 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
   });
 
   it('cancels with x and cleans with W in the list and the task view, not in the inputs', () => {
-    (['dashboard', 'tabs', 'overview', 'text', 'context', 'reader', 'files', 'diff'] as const).forEach((scope) => {
+    (['dashboard', 'tabs', 'overview', 'text', 'context', 'reader', 'files', 'diff'] as const).forEach(scope => {
       expect(DEFAULT_KEY_BINDINGS.resolve('x', inkKey(), scope)).toBe('cancel-task');
       expect(DEFAULT_KEY_BINDINGS.resolve('W', inkKey({ shift: true }), scope)).toBe('clean');
     });
+
     expect(DEFAULT_KEY_BINDINGS.resolve('x', inkKey(), 'input')).toBeUndefined();
     expect(DEFAULT_KEY_BINDINGS.resolve('x', inkKey(), 'prompt')).toBeUndefined();
     expect(DEFAULT_KEY_BINDINGS.resolve('x', inkKey(), 'files-input')).toBeUndefined();
@@ -123,7 +139,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
   });
 
   it('keeps every line of the terminal note under 70 characters', () => {
-    expect(REORDER_TERMINAL_NOTE.split('\n').filter((line) => line.length >= 70)).toEqual([]);
+    expect(REORDER_TERMINAL_NOTE.split('\n').filter(line => line.length >= 70)).toEqual([]);
   });
 
   it('opens the Log with L in the task view but not in the list or the input', () => {
@@ -134,9 +150,10 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
   });
 
   it('resolves letters to nothing in the input scope, so they stay text', () => {
-    ['k', 'j', 'a', 'q', 't', '?', 'M', 'L'].forEach((letter) => {
+    ['k', 'j', 'a', 'q', 't', '?', 'M', 'L'].forEach(letter => {
       expect(DEFAULT_KEY_BINDINGS.resolve(letter, inkKey(), 'input')).toBeUndefined();
     });
+
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ tab: true }), 'input')).toBe('toggle-tools');
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ upArrow: true }), 'input')).toBe('nav-up');
   });
@@ -161,7 +178,8 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'prompt')).toBe('leave-prompt');
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ upArrow: true }), 'prompt')).toBe('up');
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ downArrow: true }), 'prompt')).toBe('down');
-    ['m', 'i', 'u', 'k', 'j', 'a', 'q', 't', '?'].forEach((letter) => {
+
+    ['m', 'i', 'u', 'k', 'j', 'a', 'q', 't', '?'].forEach(letter => {
       expect(DEFAULT_KEY_BINDINGS.resolve(letter, inkKey(), 'prompt')).toBeUndefined();
     });
   });
@@ -180,12 +198,13 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
   });
 
   it('moves between hunks, shows more, reloads and asks from the Files tab', () => {
-    (['files', 'diff'] as const).forEach((scope) => {
+    (['files', 'diff'] as const).forEach(scope => {
       expect(DEFAULT_KEY_BINDINGS.resolve('m', inkKey(), scope)).toBe('focus-file-chat');
       expect(DEFAULT_KEY_BINDINGS.resolve('u', inkKey(), scope)).toBe('refresh-changes');
       expect(DEFAULT_KEY_BINDINGS.resolve('a', inkKey(), scope)).toBe('approve');
       expect(DEFAULT_KEY_BINDINGS.resolve('L', inkKey({ shift: true }), scope)).toBe('show-log');
     });
+
     expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'files')).toBe('nav-right');
     expect(DEFAULT_KEY_BINDINGS.resolve('[', inkKey(), 'diff')).toBe('prev-hunk');
     expect(DEFAULT_KEY_BINDINGS.resolve(']', inkKey(), 'diff')).toBe('next-hunk');
@@ -196,9 +215,11 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
 
   it('keeps every key but enter and esc as text in the Files input', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'files-input')).toBe('send-file-chat');
-    ['u', 'm', 'e', '[', ']', 'j', 'k', 'p', 'q', '?'].forEach((letter) => {
+
+    ['u', 'm', 'e', '[', ']', 'j', 'k', 'p', 'q', '?'].forEach(letter => {
       expect(DEFAULT_KEY_BINDINGS.resolve(letter, inkKey(), 'files-input')).toBeUndefined();
     });
+
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ upArrow: true }), 'files-input')).toBeUndefined();
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ tab: true }), 'files-input')).toBeUndefined();
   });
@@ -211,25 +232,29 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
 
 describe('KEY_BINDINGS', () => {
   it('binds each (action, scope) pair once', () => {
-    const pairs = KEY_BINDINGS.flatMap((binding) => binding.scopes.map((scope) => `${binding.action}@${scope}`));
+    const pairs = KEY_BINDINGS.flatMap(binding => binding.scopes.map(scope => `${binding.action}@${scope}`));
 
     expect(new Set(pairs).size).toBe(pairs.length);
   });
 
   it('keeps overlay descriptions under 70 characters', () => {
-    expect(KEY_BINDINGS.filter((binding) => binding.description.length >= 70)).toEqual([]);
+    expect(KEY_BINDINGS.filter(binding => binding.description.length >= 70)).toEqual([]);
   });
 
   it('puts at least one row in every help section', () => {
-    HELP_SECTIONS.forEach((section) => {
-      expect(KEY_BINDINGS.some((binding) => binding.helpSection === section.id)).toBe(true);
+    HELP_SECTIONS.forEach(section => {
+      expect(KEY_BINDINGS.some(binding => binding.helpSection === section.id)).toBe(true);
     });
   });
 });
 
 describe('DEFAULT_KEY_BINDINGS.footer', () => {
   it.each([
-    { scope: 'dashboard', expected: 'up/down move  enter open  J/K reorder  m say  a approve  t talk  b back to stage  g graph  ? help  </>/= resize' },
+    {
+      scope: 'dashboard',
+      expected:
+        'up/down move  enter open  J/K reorder  m say  a approve  t talk  b back to stage  g graph  ? help  </>/= resize',
+    },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'tabs', expected: 'left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help' },
     { scope: 'overview', expected: 'up/down select link  esc back to tabs  c copy  o open' },
@@ -249,8 +274,8 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
   ] as const)('lists the footer of $scope', ({ scope, expected }) => {
     expect(
       DEFAULT_KEY_BINDINGS.footer(scope)
-        .map((entry) => `${entry.key} ${entry.label}`)
-        .join('  '),
+        .map(entry => `${entry.key} ${entry.label}`)
+        .join('  ')
     ).toBe(expected);
   });
 });

@@ -1,9 +1,10 @@
-import { isPersonaStage, type FactoryConfig, type RunnerKind } from '../config/schema.js';
-import { personaForStage } from '../config/stage-persona.js';
 import type { ResumeTarget } from '../engine/resume-target.js';
 import type { TaskView } from '../engine/task-view.js';
-import { latestAgentSession } from '../tasks/agent-session.js';
 import type { Hold, SizeSource, TaskState } from '../tasks/task-state.js';
+
+import { type FactoryConfig, isPersonaStage, type RunnerKind } from '../config/schema.js';
+import { personaForStage } from '../config/stage-persona.js';
+import { latestAgentSession } from '../tasks/agent-session.js';
 import { formatDuration } from './duration-label.js';
 
 export function statusLabel(view: TaskView): string {
@@ -27,12 +28,14 @@ const SIZE_SOURCE_WORDS: Readonly<Record<SizeSource, string>> = {
 /** The size and where it came from, e.g. 'small (set by --size)', or '-' when unsized. Detail views. */
 export function sizeDetailLabel(view: TaskView): string {
   const { size } = view.task;
+
   return size === undefined ? '-' : `${size.value} (${SIZE_SOURCE_WORDS[size.source]})`;
 }
 
 /** startedAt of the earliest run in the trailing streak of runs whose stage is task.stage; undefined when none. */
-export function stageStartedAt(task: Pick<TaskState, 'stage' | 'runs'>): string | undefined {
-  const lastOther = task.runs.findLastIndex((run) => run.stage !== task.stage);
+export function stageStartedAt(task: Pick<TaskState, 'runs' | 'stage'>): string | undefined {
+  const lastOther = task.runs.findLastIndex(run => run.stage !== task.stage);
+
   return task.runs[lastOther + 1]?.startedAt;
 }
 
@@ -40,16 +43,18 @@ export function stageStartedAt(task: Pick<TaskState, 'stage' | 'runs'>): string 
 export function compactStatusLine(view: TaskView, now: Date): string {
   const started = stageStartedAt(view.task);
   const inStage = started === undefined ? '-' : formatDuration(now.getTime() - Date.parse(started));
+
   return [view.task.stage, sizeLabel(view), statusLabel(view), `${inStage} in stage`].join('  ');
 }
 
 /** "<session name> (<session id>)" of the latest agent session; undefined before one exists. */
 export function sessionLabel(task: Pick<TaskState, 'id' | 'runs'>): string | undefined {
   const session = latestAgentSession(task);
+
   return session === undefined ? undefined : `${session.name} (${session.id})`;
 }
 
-type WorkflowConfig = Pick<FactoryConfig, 'workflow' | 'personas'>;
+type WorkflowConfig = Pick<FactoryConfig, 'personas' | 'workflow'>;
 
 export interface StagePersona {
   readonly persona: string;
@@ -59,18 +64,22 @@ export interface StagePersona {
 }
 
 function personaOf(config: WorkflowConfig, stageName: string) {
-  const stage = config.workflow.stages.find((candidate) => candidate.name === stageName);
+  const stage = config.workflow.stages.find(candidate => candidate.name === stageName);
   if (stage === undefined || !isPersonaStage(stage)) {
     return undefined;
   }
+
   return personaForStage(config.personas, stage);
 }
 
 /** The persona and runner a stage runs; undefined for unknown, command and cleanup stages. */
 export function stagePersona(config: WorkflowConfig, stageName: string): StagePersona | undefined {
   const persona = personaOf(config, stageName);
-  if (persona === undefined) return undefined;
+  if (persona === undefined) {
+    return undefined;
+  }
   const base = { persona: persona.name, runner: persona.runner };
+
   return persona.model === undefined ? base : { ...base, model: persona.model };
 }
 
@@ -80,6 +89,7 @@ export function stagePersona(config: WorkflowConfig, stageName: string): StagePe
  */
 export function gateKeyFile(config: WorkflowConfig, stageName: string): string | undefined {
   const persona = personaOf(config, stageName);
+
   return persona?.writes.at(-1) ?? persona?.captureTo;
 }
 
@@ -100,18 +110,21 @@ export function waitingLabel(view: TaskView, keyFile: string | undefined): strin
   if (view.task.status !== 'awaiting_gate') {
     return view.task.status;
   }
+
   return (keyFile === undefined ? undefined : GATE_WORDS[keyFile]) ?? `approve ${view.task.stage}`;
 }
 
 /** "held by skill: waits for T-011", or "held by cli" without a reason. */
 export function holdLabel(hold: Hold): string {
   const by = `held by ${hold.source}`;
+
   return hold.reason === undefined ? by : `${by}: ${hold.reason}`;
 }
 
 /** Why a queued task does not start: "waits for T-008, T-009" and the hold, in that order; [] when eligible. */
 export function queueMarkers(entry: { readonly waitsFor: readonly string[]; readonly hold?: Hold }): string[] {
   const waits = entry.waitsFor.length === 0 ? [] : [`waits for ${entry.waitsFor.join(', ')}`];
+
   return entry.hold === undefined ? waits : [...waits, holdLabel(entry.hold)];
 }
 
@@ -121,7 +134,8 @@ export function shellQuote(word: string): string {
   if (SAFE_SHELL_WORD.test(word)) {
     return word;
   }
-  return `'${word.replaceAll("'", `'\\''`)}'`;
+
+  return `'${word.replaceAll("'", "'\\''")}'`;
 }
 
 /** A command line that resumes the session from any terminal. */

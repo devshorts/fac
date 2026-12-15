@@ -6,12 +6,13 @@ export class ClockAdvancingShellRunner implements ShellRunner {
   constructor(
     private readonly inner: ShellRunner,
     private readonly clock: SettableClockEnv,
-    private readonly stepMs: number,
+    private readonly stepMs: number
   ) {}
 
   async run(request: ShellRunRequest): Promise<ShellRunResult> {
     const result = await this.inner.run(request);
     this.clock.setNow(new Date(this.clock.now().getTime() + this.stepMs));
+
     return result;
   }
 }

@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, sgrReport, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
@@ -22,11 +22,14 @@ async function started(options: TuiHarnessOptions = {}): Promise<TuiHarness> {
   const h = TuiHarness.create([...VIEWS], { size: SIZE, ...options });
   harnesses.push(h);
   await h.start();
+
   return h;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 /** Column of the list card's top-right corner on the first frame row. */

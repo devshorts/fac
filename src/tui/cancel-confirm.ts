@@ -11,12 +11,15 @@ export interface ArmedCancel {
 /** "Press x again to cancel T-021 (removes worktree, branch, closes PR #23)"; the parenthetical lists only what exists. */
 export function cancelNotice(preview: CancelPreview, cancelKey: string): string {
   const removed = [preview.worktree ? 'worktree' : undefined, preview.branch ? 'branch' : undefined].filter(
-    (part) => part !== undefined,
+    part => part !== undefined
   );
+
   const effects = [
     ...(removed.length === 0 ? [] : [`removes ${removed.join(', ')}`]),
     ...(preview.pullRequest === undefined ? [] : [`closes PR #${preview.pullRequest}`]),
   ];
+
   const suffix = effects.length === 0 ? '' : ` (${effects.join(', ')})`;
+
   return `Press ${cancelKey} again to cancel ${preview.taskId}${suffix}`;
 }

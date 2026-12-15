@@ -1,14 +1,15 @@
 import type { FactoryAppApi, TaskView } from '../../../engine/engine-contracts.js';
-import { FactoryError } from '../../../engine/errors.js';
 import type { ChangeSet } from '../../../git/change-set.js';
+
+import { FactoryError } from '../../../engine/errors.js';
 import { GitError } from '../../../git/git-error.js';
 import { changeSizeKey } from '../../../views/change-size.js';
 
 /** What the Files tab got when it asked for the changes. */
 export type ChangesRead =
-  | { readonly kind: 'read'; readonly set: ChangeSet }
+  | { readonly kind: 'failed'; readonly message: string }
   /** message may span lines. */
-  | { readonly kind: 'failed'; readonly message: string };
+  | { readonly kind: 'read'; readonly set: ChangeSet };
 
 export interface ChangesRequest {
   readonly view: TaskView;
@@ -27,7 +28,9 @@ export function readChangeSet(app: Pick<FactoryAppApi, 'changeSet'>, taskId: str
   try {
     return { kind: 'read', set: app.changeSet(taskId) };
   } catch (error) {
-    if (error instanceof FactoryError) return { kind: 'failed', message: failureMessage(error) };
+    if (error instanceof FactoryError) {
+      return { kind: 'failed', message: failureMessage(error) };
+    }
     throw error;
   }
 }
@@ -35,5 +38,6 @@ export function readChangeSet(app: Pick<FactoryAppApi, 'changeSet'>, taskId: str
 /** Git's own words when it printed any: the command line around them is long and adds nothing. */
 function failureMessage(error: FactoryError): string {
   const stderr = error instanceof GitError ? error.stderr.trim() : '';
+
   return stderr === '' ? error.message : stderr;
 }

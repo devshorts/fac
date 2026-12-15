@@ -1,5 +1,4 @@
 import os from 'node:os';
-
 import { describe, expect, it } from 'vitest';
 
 import { NodeProcessLauncher } from '../../process/node-process-launcher.js';
@@ -14,7 +13,10 @@ describe('RecordingProcessLauncher', () => {
     const child = launcher.spawn('sh', ['-c', 'exit 0', '--model', 'haiku'], { cwd });
     await child.exited;
 
-    expect(launcher.spawns).toEqual([{ command: 'sh', args: ['-c', 'exit 0', '--model', 'haiku'], cwd, pid: child.pid }]);
+    expect(launcher.spawns).toEqual([
+      { command: 'sh', args: ['-c', 'exit 0', '--model', 'haiku'], cwd, pid: child.pid },
+    ]);
+
     expect(launcher.flagValue(0, '--model')).toBe('haiku');
     expect(launcher.flagValue(0, '--resume')).toBeUndefined();
     expect(() => launcher.flagValue(1, '--model')).toThrow('no spawn at index 1');

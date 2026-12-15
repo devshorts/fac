@@ -1,8 +1,9 @@
 import { generateKeyBetween } from 'fractional-indexing';
 import { describe, expect, it } from 'vitest';
 
-import { FactoryError } from '../engine/errors.js';
 import type { TaskState } from '../tasks/task-state.js';
+
+import { FactoryError } from '../engine/errors.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import {
   bottomRank,
@@ -10,12 +11,12 @@ import {
   orderQueue,
   planMove,
   queueEntries,
+  type QueueMove,
   queueStatus,
   repairRanks,
   tasksById,
   waitsFor,
   withRanks,
-  type QueueMove,
 } from './task-queue.js';
 
 const queued = EngineFixtures.queuedTask;
@@ -26,11 +27,12 @@ function fiveQueued(): TaskState[] {
 }
 
 function ids(tasks: readonly TaskState[]): string[] {
-  return tasks.map((task) => task.id);
+  return tasks.map(task => task.id);
 }
 
 function moved(tasks: readonly TaskState[], taskId: string, move: QueueMove): string[] {
   const ordered = orderQueue(tasks);
+
   return ids(orderQueue(withRanks(ordered, planMove(ordered, taskId, move))));
 }
 
@@ -71,9 +73,9 @@ describe('repairRanks', () => {
     const changes = repairRanks(ordered);
     const repaired = withRanks(ordered, changes);
 
-    expect(changes.map((change) => change.taskId)).toEqual(['T-002', 'T-003']);
+    expect(changes.map(change => change.taskId)).toEqual(['T-002', 'T-003']);
     expect(ids(orderQueue(repaired))).toEqual(ids(ordered));
-    const ranks = repaired.map((task) => task.queueRank ?? '');
+    const ranks = repaired.map(task => task.queueRank ?? '');
     expect(ranks.every((rank, index) => index === 0 || (ranks[index - 1] ?? '') < rank)).toBe(true);
   });
 });
@@ -83,7 +85,12 @@ describe('planMove', () => {
     { name: 'up', taskId: 'T-003', move: { kind: 'up' }, expected: ['T-001', 'T-003', 'T-002', 'T-004', 'T-005'] },
     { name: 'down', taskId: 'T-003', move: { kind: 'down' }, expected: ['T-001', 'T-002', 'T-004', 'T-003', 'T-005'] },
     { name: 'top', taskId: 'T-004', move: { kind: 'top' }, expected: ['T-004', 'T-001', 'T-002', 'T-003', 'T-005'] },
-    { name: 'bottom', taskId: 'T-002', move: { kind: 'bottom' }, expected: ['T-001', 'T-003', 'T-004', 'T-005', 'T-002'] },
+    {
+      name: 'bottom',
+      taskId: 'T-002',
+      move: { kind: 'bottom' },
+      expected: ['T-001', 'T-003', 'T-004', 'T-005', 'T-002'],
+    },
     {
       name: 'before',
       taskId: 'T-005',
@@ -149,7 +156,7 @@ describe('planMove', () => {
 
     const changes = planMove(ordered, 'T-003', { kind: 'top' });
 
-    expect(changes.map((change) => change.taskId).toSorted()).toEqual(['T-002', 'T-003']);
+    expect(changes.map(change => change.taskId).toSorted()).toEqual(['T-002', 'T-003']);
     expect(ids(orderQueue(withRanks(ordered, changes)))).toEqual(['T-003', 'T-001', 'T-002']);
   });
 
@@ -181,18 +188,18 @@ describe('planMove', () => {
 
   it('keeps ranks distinct and short over 1,000 alternating up and down moves', () => {
     let tasks = fiveQueued();
-    const initialLength = Math.max(...tasks.map((task) => (task.queueRank ?? '').length));
+    const initialLength = Math.max(...tasks.map(task => (task.queueRank ?? '').length));
 
     for (let step = 0; step < 1000; step += 1) {
       const changes = planMove(orderQueue(tasks), 'T-003', { kind: step % 2 === 0 ? 'up' : 'down' });
-      expect(changes.map((change) => change.taskId)).toEqual(['T-003']);
+      expect(changes.map(change => change.taskId)).toEqual(['T-003']);
       tasks = withRanks(tasks, changes);
     }
 
-    const ranks = tasks.map((task) => task.queueRank ?? '');
+    const ranks = tasks.map(task => task.queueRank ?? '');
     expect(new Set(ranks).size).toBe(ranks.length);
     expect(ids(orderQueue(tasks))).toEqual(['T-001', 'T-002', 'T-003', 'T-004', 'T-005']);
-    expect(Math.max(...ranks.map((rank) => rank.length))).toBeLessThanOrEqual(initialLength + 2);
+    expect(Math.max(...ranks.map(rank => rank.length))).toBeLessThanOrEqual(initialLength + 2);
   });
 });
 
@@ -214,7 +221,7 @@ describe('bottomRank', () => {
     const { repairs, queueRank } = bottomRank(ordered);
     const withNew = [...withRanks(ordered, repairs), queued('T-003', queueRank)];
 
-    expect(repairs.map((change) => change.taskId)).toEqual(['T-001', 'T-002']);
+    expect(repairs.map(change => change.taskId)).toEqual(['T-001', 'T-002']);
     expect(ids(orderQueue(withNew))).toEqual(['T-001', 'T-002', 'T-003']);
   });
 });
@@ -222,6 +229,7 @@ describe('bottomRank', () => {
 describe('waitsFor', () => {
   it('lists dependencies that are not done, counting unknown ids as not done', () => {
     const waiting = queued('T-004', 'a0', { dependsOn: ['T-001', 'T-002', 'T-003'] });
+
     const tasks = [
       EngineFixtures.task({ id: 'T-001', status: 'done' }),
       EngineFixtures.task({ id: 'T-002', status: 'awaiting_gate' }),
@@ -241,14 +249,26 @@ describe('checkDependency', () => {
   ];
 
   it('accepts a dependency that forms no cycle', () => {
-    expect(() => checkDependency(tasksById(tasks), 'T-003', 'T-001')).not.toThrow();
+    expect(() => {
+      checkDependency(tasksById(tasks), 'T-003', 'T-001');
+    }).not.toThrow();
   });
 
   it.each([
     { name: 'an unknown id', taskId: 'T-002', dependencyId: 'T-009', message: 'T-009 does not exist.' },
     { name: 'a self-dependency', taskId: 'T-002', dependencyId: 'T-002', message: 'T-002 cannot wait for itself.' },
-    { name: 'a cancelled task', taskId: 'T-002', dependencyId: 'T-004', message: 'T-004 is cancelled; nothing can wait for it.' },
-    { name: 'a direct cycle', taskId: 'T-001', dependencyId: 'T-002', message: 'T-001 -> T-002 -> T-001 would form a cycle.' },
+    {
+      name: 'a cancelled task',
+      taskId: 'T-002',
+      dependencyId: 'T-004',
+      message: 'T-004 is cancelled; nothing can wait for it.',
+    },
+    {
+      name: 'a direct cycle',
+      taskId: 'T-001',
+      dependencyId: 'T-002',
+      message: 'T-001 -> T-002 -> T-001 would form a cycle.',
+    },
     {
       name: 'a longer cycle',
       taskId: 'T-001',
@@ -256,8 +276,13 @@ describe('checkDependency', () => {
       message: 'T-001 -> T-003 -> T-002 -> T-001 would form a cycle.',
     },
   ])('rejects $name', ({ taskId, dependencyId, message }) => {
-    expect(() => checkDependency(tasksById(tasks), taskId, dependencyId)).toThrow(FactoryError);
-    expect(() => checkDependency(tasksById(tasks), taskId, dependencyId)).toThrow(message);
+    expect(() => {
+      checkDependency(tasksById(tasks), taskId, dependencyId);
+    }).toThrow(FactoryError);
+
+    expect(() => {
+      checkDependency(tasksById(tasks), taskId, dependencyId);
+    }).toThrow(message);
   });
 });
 
@@ -267,7 +292,7 @@ describe('withRanks', () => {
 
     const ranked = withRanks(tasks, [{ taskId: 'T-002', queueRank: 'Zz' }]);
 
-    expect(ranked.map((task) => [task.id, task.queueRank])).toEqual([
+    expect(ranked.map(task => [task.id, task.queueRank])).toEqual([
       ['T-001', 'a0'],
       ['T-002', 'Zz'],
     ]);
@@ -282,7 +307,7 @@ describe('queueEntries', () => {
       queued('T-003', 'a0', { dependsOn: ['T-001'] }),
     ];
 
-    const entries = queueEntries(tasks).map((entry) => ({ ...entry, task: entry.task.id }));
+    const entries = queueEntries(tasks).map(entry => ({ ...entry, task: entry.task.id }));
 
     expect(entries).toEqual([
       { task: 'T-003', position: 1, waitsFor: ['T-001'] },

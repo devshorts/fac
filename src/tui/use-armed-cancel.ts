@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { ScheduledTimer, TimerScheduler } from '../env/timer-scheduler.js';
-import { CANCEL_ARM_MS, type ArmedCancel } from './cancel-confirm.js';
+
+import { type ArmedCancel, CANCEL_ARM_MS } from './cancel-confirm.js';
 
 export interface ArmedCancelOptions {
   readonly timers: TimerScheduler;
@@ -48,22 +49,29 @@ export function useArmedCancel({ timers, notify }: ArmedCancelOptions): ArmedCan
     checking.current = next;
     try {
       const notice = await readNotice();
-      if (checking.current !== next) return;
+      if (checking.current !== next) {
+        return;
+      }
 
       setArmed(next);
       notify(notice);
       timer.current = timers.schedule(CANCEL_ARM_MS, expire);
     } finally {
-      if (checking.current === next) checking.current = undefined;
+      if (checking.current === next) {
+        checking.current = undefined;
+      }
     }
   };
 
   const abort = () => {
     const target = checking.current ?? armed;
-    if (target === undefined) return false;
+    if (target === undefined) {
+      return false;
+    }
 
     disarm();
     notify(`Cancel of ${target.taskId} aborted.`);
+
     return true;
   };
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
@@ -11,11 +12,14 @@ async function started(views: TaskView[], rows = 40): Promise<TuiHarness> {
   const h = TuiHarness.create(views, { size: { rows } });
   harnesses.push(h);
   await h.start();
+
   return h;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 describe('TUI graph overlay', () => {

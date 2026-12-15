@@ -1,18 +1,18 @@
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
-import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { afterEach, describe, expect, it } from 'vitest';
+
+import type { FileFindingKind, FileFlow } from '../graph/file-flow.js';
+import type { WorkflowGraph } from '../graph/workflow-graph.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { findingSummary } from '../graph/file-flow-labels.js';
-import type { FileFindingKind, FileFlow } from '../graph/file-flow.js';
-import type { WorkflowGraph } from '../graph/workflow-graph.js';
 import { CapturingCliContext } from '../testing/capturing-cli-context.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { GraphFixtures, type GraphConfig } from '../testing/graph-fixtures.js';
+import { type GraphConfig, GraphFixtures } from '../testing/graph-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { buildProgram } from './program.js';
 
@@ -20,8 +20,13 @@ const harnesses: DriverHarness[] = [];
 const tempDirs: string[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
-  tempDirs.splice(0).forEach((dir) => fs.rmSync(dir, { recursive: true, force: true }));
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
+
+  tempDirs.splice(0).forEach(dir => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 /** A temp repo running the workflow and personas `fac init` ships. */
@@ -29,6 +34,7 @@ function shipped(): DriverHarness {
   const config = ShippedConfig.load();
   const created = DriverHarness.create({ workflow: config.workflow, personas: [...config.personas.values()] });
   harnesses.push(created);
+
   return created;
 }
 
@@ -36,6 +42,7 @@ function shipped(): DriverHarness {
 function harnessOf(config: GraphConfig): DriverHarness {
   const created = DriverHarness.create({ workflow: config.workflow, personas: [...config.personas.values()] });
   harnesses.push(created);
+
   return created;
 }
 
@@ -49,49 +56,63 @@ function unsized(): DriverHarness {
     },
     personas: [{ name: 'planner', description: 'Plans', prompt: 'You plan.' }],
   });
+
   harnesses.push(created);
+
   return created;
 }
 
 function tempCwd(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-graph-cwd-'));
   tempDirs.push(dir);
+
   return dir;
 }
 
 async function run(h: DriverHarness, args: string[], options: { cwd?: string } = {}): Promise<CapturingCliContext> {
   const context = new CapturingCliContext(h.app, options);
   await buildProgram(context).parseAsync(['graph', ...args], { from: 'user' });
+
   return context;
 }
 
 async function graphHelp(h: DriverHarness): Promise<string> {
   let text = '';
-  const program = buildProgram(new CapturingCliContext(h.app)).configureOutput({ writeOut: (chunk) => (text += chunk) });
+  const program = buildProgram(new CapturingCliContext(h.app)).configureOutput({ writeOut: chunk => (text += chunk) });
   await program.parseAsync(['help', 'graph'], { from: 'user' });
+
   return text;
 }
 
 function seedLargeTask(h: DriverHarness): string {
   const task = EngineFixtures.task({ ...GraphFixtures.largeTask(), id: h.store.allocateId() });
   h.store.init(task);
+
   return task.id;
 }
 
 function seedUnsizedTask(h: DriverHarness): string {
   const task = EngineFixtures.task({ id: h.store.allocateId(), stage: 'build', status: 'running' });
   h.store.init(task);
+
   return task.id;
 }
 
 function seedOnboardTask(h: DriverHarness): string {
-  const task = EngineFixtures.task({ id: h.store.allocateId(), kind: 'onboard', stage: 'scan', status: 'awaiting_gate' });
+  const task = EngineFixtures.task({
+    id: h.store.allocateId(),
+    kind: 'onboard',
+    stage: 'scan',
+    status: 'awaiting_gate',
+  });
+
   h.store.init(task);
+
   return task.id;
 }
 
 function lineOf(text: string, fragment: string): string {
-  return text.split('\n').find((line) => line.includes(fragment)) ?? '';
+  return text.split('\n').find(line => line.includes(fragment)) ?? '';
 }
 
 describe('fac graph', () => {
@@ -102,7 +123,11 @@ describe('fac graph', () => {
     expect(output).toContain('\n+-- small\n');
     expect(output).toContain('\n+-- medium\n');
     expect(output).toContain('\n`-- large\n');
-    expect(lineOf(output, '+-- plan ')).toMatch(/planner \(claude[^)]*\)\s+gate if-needed\s+skipped: size small is not in \[medium, large\]/);
+
+    expect(lineOf(output, '+-- plan ')).toMatch(
+      /planner \(claude[^)]*\)\s+gate if-needed\s+skipped: size small is not in \[medium, large\]/
+    );
+
     expect(output).toContain('if plan-review FINDINGS');
     expect(lineOf(output, '+-- ci ')).toContain('gate human');
   });
@@ -137,7 +162,7 @@ describe('fac graph', () => {
 
   it('--size huge rejects with the valid sizes', async () => {
     await expect(run(shipped(), ['--size', 'huge'])).rejects.toThrow(
-      new FactoryError('Unknown size "huge". Valid sizes: small, medium, large.'),
+      new FactoryError('Unknown size "huge". Valid sizes: small, medium, large.')
     );
   });
 
@@ -167,7 +192,7 @@ describe('fac graph', () => {
 
   it('--svg with a blank file rejects', async () => {
     await expect(run(shipped(), ['--svg', ' '])).rejects.toThrow(
-      new FactoryError('--svg needs a file name; omit it to write .factory/workflow.svg.'),
+      new FactoryError('--svg needs a file name; omit it to write .factory/workflow.svg.')
     );
   });
 
@@ -185,8 +210,8 @@ describe('fac graph', () => {
 
     const graph = JSON.parse(output) as WorkflowGraph;
     expect(graph.nodes).toHaveLength(13);
-    expect(graph.edges.filter((edge) => edge.kind === 'loop')).toHaveLength(4);
-    expect(graph.lanes.map((lane) => lane.size)).toEqual(['small', 'medium', 'large']);
+    expect(graph.edges.filter(edge => edge.kind === 'loop')).toHaveLength(4);
+    expect(graph.lanes.map(lane => lane.size)).toEqual(['small', 'medium', 'large']);
   });
 
   it('--task overlays the task in text, svg and json', async () => {
@@ -202,7 +227,7 @@ describe('fac graph', () => {
     expect(lineOf(text, '-- synthesize')).toMatch(/skipped$/);
     expect(svg).toMatch(/<title>review:[^<]*<\/title><rect class="box"[^>]*stroke-width="3"/);
     expect(json.task).toEqual({ id, stage: 'review', status: 'running' });
-    expect(json.nodes.find((node) => node.id === 'build')?.overlay).toEqual({ state: 'ran', runs: 2 });
+    expect(json.nodes.find(node => node.id === 'build')?.overlay).toEqual({ state: 'ran', runs: 2 });
   });
 
   it('--task with its own --size works and a different --size rejects', async () => {
@@ -212,8 +237,9 @@ describe('fac graph', () => {
     const { output } = await run(h, ['--task', id, '--size', 'large']);
 
     expect(output.split('\n')[0]).toBe(`${id} (large, review, running)`);
+
     await expect(run(h, ['--task', id, '--size', 'medium'])).rejects.toThrow(
-      new FactoryError(`${id} is size large; drop --size or pass --size large.`),
+      new FactoryError(`${id} is size large; drop --size or pass --size large.`)
     );
   });
 
@@ -221,7 +247,9 @@ describe('fac graph', () => {
     const h = shipped();
     const id = seedUnsizedTask(h);
 
-    await expect(run(h, ['--task', id, '--size', 'small'])).rejects.toThrow(new FactoryError(`${id} has no size; drop --size.`));
+    await expect(run(h, ['--task', id, '--size', 'small'])).rejects.toThrow(
+      new FactoryError(`${id} has no size; drop --size.`)
+    );
   });
 
   it('--task on an onboard task draws the onboarding workflow', async () => {
@@ -230,8 +258,8 @@ describe('fac graph', () => {
 
     const json = JSON.parse((await run(h, ['--task', id, '--json'])).output) as WorkflowGraph;
 
-    expect(json.nodes.map((node) => node.id)).toEqual(['scan', 'trial-checks', 'propose', 'apply', 'cleanup']);
-    expect(json.nodes.find((node) => node.id === 'scan')?.overlay?.state).toBe('current');
+    expect(json.nodes.map(node => node.id)).toEqual(['scan', 'trial-checks', 'propose', 'apply', 'cleanup']);
+    expect(json.nodes.find(node => node.id === 'scan')?.overlay?.state).toBe('current');
   });
 
   it('--task with an unknown id rejects', async () => {
@@ -257,7 +285,7 @@ describe('fac graph --files', () => {
     const lines = output.split('\n');
     expect(lines[0]).toBe('By stage');
     expect(lineOf(output, '\u2500\u2500 intake')).toContain('intake (claude)');
-    const pr = lines.findIndex((line) => line.endsWith('\u2500\u2500 pr  command'));
+    const pr = lines.findIndex(line => line.endsWith('\u2500\u2500 pr  command'));
     expect(pr).toBeGreaterThan(0);
     expect(lines[pr + 1]).toMatch(/\u2500\u2500 ci /);
   });
@@ -283,10 +311,15 @@ describe('fac graph --files', () => {
     const { output } = await run(shipped(), ['--files', '--json']);
 
     const flow = JSON.parse(output) as FileFlow;
-    expect(flow.stages.find((stage) => stage.stage === 'ci')).toMatchObject({ reads: ['plan.md', 'review.md'], writes: ['ci.md'] });
-    expect(flow.files.find((entry) => entry.file === 'plan.md')?.writtenBy).toEqual(['plan', 'synthesize']);
+
+    expect(flow.stages.find(stage => stage.stage === 'ci')).toMatchObject({
+      reads: ['plan.md', 'review.md'],
+      writes: ['ci.md'],
+    });
+
+    expect(flow.files.find(entry => entry.file === 'plan.md')?.writtenBy).toEqual(['plan', 'synthesize']);
     expect(flow.findings.length).toBeGreaterThan(0);
-    expect(flow.findings.every((finding) => FINDING_KINDS.includes(finding.kind))).toBe(true);
+    expect(flow.findings.every(finding => FINDING_KINDS.includes(finding.kind))).toBe(true);
   });
 
   it('--svg <file> writes the file-flow SVG under the current directory', async () => {
@@ -313,7 +346,7 @@ describe('fac graph --files', () => {
 
   it('--svg with a blank file names the files SVG', async () => {
     await expect(run(shipped(), ['--files', '--svg', ''])).rejects.toThrow(
-      new FactoryError('--svg needs a file name; omit it to write .factory/workflow-files.svg.'),
+      new FactoryError('--svg needs a file name; omit it to write .factory/workflow-files.svg.')
     );
   });
 
@@ -328,7 +361,11 @@ describe('fac graph --files', () => {
     expect(onShipped.errLines).toEqual(['unread: ci.md (written by ci)']);
     expect(onShipped.output).toContain('By stage');
     expect(onNotes.exitCodes).toEqual([1]);
-    expect(onNotes.errLines).toEqual([findingSummary({ kind: 'read-before-write', file: 'notes.md', reader: 'notesy' })]);
+
+    expect(onNotes.errLines).toEqual([
+      findingSummary({ kind: 'read-before-write', file: 'notes.md', reader: 'notesy' }),
+    ]);
+
     expect(onClean.exitCodes).toEqual([]);
     expect(onClean.errLines).toEqual([]);
   });
@@ -338,6 +375,8 @@ describe('fac graph --files', () => {
   });
 
   it('--task with --files rejects', async () => {
-    await expect(run(shipped(), ['--files', '--task', 'T-001'])).rejects.toThrow(new FactoryError('--task cannot be combined with --files.'));
+    await expect(run(shipped(), ['--files', '--task', 'T-001'])).rejects.toThrow(
+      new FactoryError('--task cannot be combined with --files.')
+    );
   });
 });

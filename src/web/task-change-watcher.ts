@@ -1,7 +1,6 @@
+import { type FSWatcher, watch } from 'chokidar';
 import fs from 'node:fs';
 import path from 'node:path';
-
-import { watch, type FSWatcher } from 'chokidar';
 
 import type { TasksChangedEvent } from './web-api-contracts.js';
 
@@ -34,13 +33,15 @@ function listDir(dir: string): string[] {
 
 /** Every watched file under the tasks dir with its `<mtimeMs>:<size>` signature. */
 function scanSignatures(tasksDir: string): Map<string, string> {
-  const relativePaths = listDir(tasksDir).flatMap((id) => [
+  const relativePaths = listDir(tasksDir).flatMap(id => [
     `${id}/state.yaml`,
     `${id}/inbox.jsonl`,
-    ...listDir(path.join(tasksDir, id, 'runs')).map((name) => `${id}/runs/${name}`),
+    ...listDir(path.join(tasksDir, id, 'runs')).map(name => `${id}/runs/${name}`),
   ]);
+
   const signatures = new Map<string, string>();
-  for (const relativePath of relativePaths.filter((candidate) => taskIdOf(candidate) !== undefined)) {
+
+  for (const relativePath of relativePaths.filter(candidate => taskIdOf(candidate) !== undefined)) {
     try {
       const stat = fs.statSync(path.join(tasksDir, relativePath));
       signatures.set(relativePath, `${stat.mtimeMs}:${stat.size}`);
@@ -48,12 +49,14 @@ function scanSignatures(tasksDir: string): Map<string, string> {
       continue;
     }
   }
+
   return signatures;
 }
 
 function changedTaskIds(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): string[] {
   const paths = new Set([...before.keys(), ...after.keys()]);
-  return [...paths].filter((file) => before.get(file) !== after.get(file)).flatMap((file) => taskIdOf(file) ?? []);
+
+  return [...paths].filter(file => before.get(file) !== after.get(file)).flatMap(file => taskIdOf(file) ?? []);
 }
 
 /**
@@ -61,26 +64,24 @@ function changedTaskIds(before: ReadonlyMap<string, string>, after: ReadonlyMap<
  * rescan of mtimes and sizes catches what it misses. Bursts within coalesceMs become one event.
  */
 export class TaskChangeWatcher {
+  private flushTimer: NodeJS.Timeout | undefined;
   private readonly listeners = new Set<Listener>();
   private readonly pending = new Set<string>();
-  private readonly watcher: FSWatcher | undefined;
   private readonly rescanTimer: NodeJS.Timeout;
-  private flushTimer: NodeJS.Timeout | undefined;
   private signatures: Map<string, string>;
+  private readonly watcher: FSWatcher | undefined;
 
   constructor(
     private readonly tasksDir: string,
-    private readonly options: WatchOptions & { useWatcher?: boolean },
+    private readonly options: WatchOptions & { useWatcher?: boolean }
   ) {
     this.signatures = scanSignatures(tasksDir);
-    this.rescanTimer = setInterval(() => this.rescan(), options.pollMs);
-    this.watcher = options.useWatcher === false ? undefined : this.startWatcher();
-  }
 
-  /** Returns the unsubscribe function. */
-  subscribe(listener: Listener): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    this.rescanTimer = setInterval(() => {
+      this.rescan();
+    }, options.pollMs);
+
+    this.watcher = options.useWatcher === false ? undefined : this.startWatcher();
   }
 
   async close(): Promise<void> {
@@ -90,21 +91,11 @@ export class TaskChangeWatcher {
     await this.watcher?.close();
   }
 
-  private startWatcher(): FSWatcher {
-    const watcher = watch(this.tasksDir, { ignoreInitial: true, depth: 2 });
-    watcher.on('all', (_event, file) => this.mark(taskIdOf(path.relative(this.tasksDir, file))));
-    return watcher;
-  }
+  /** Returns the unsubscribe function. */
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
 
-  private rescan(): void {
-    const next = scanSignatures(this.tasksDir);
-    changedTaskIds(this.signatures, next).forEach((id) => this.mark(id));
-  }
-
-  private mark(taskId: string | undefined): void {
-    if (taskId === undefined) return;
-    this.pending.add(taskId);
-    this.flushTimer ??= setTimeout(() => this.flush(), this.options.coalesceMs);
+    return () => this.listeners.delete(listener);
   }
 
   /** Re-reads the signatures first, so the rescan does not report these changes a second time. */
@@ -113,6 +104,38 @@ export class TaskChangeWatcher {
     this.signatures = scanSignatures(this.tasksDir);
     const event = { taskIds: [...this.pending].toSorted() };
     this.pending.clear();
-    this.listeners.forEach((listener) => listener(event));
+
+    this.listeners.forEach(listener => {
+      listener(event);
+    });
+  }
+
+  private mark(taskId: string | undefined): void {
+    if (taskId === undefined) {
+      return;
+    }
+    this.pending.add(taskId);
+
+    this.flushTimer ??= setTimeout(() => {
+      this.flush();
+    }, this.options.coalesceMs);
+  }
+
+  private rescan(): void {
+    const next = scanSignatures(this.tasksDir);
+
+    changedTaskIds(this.signatures, next).forEach(id => {
+      this.mark(id);
+    });
+  }
+
+  private startWatcher(): FSWatcher {
+    const watcher = watch(this.tasksDir, { ignoreInitial: true, depth: 2 });
+
+    watcher.on('all', (_event, file) => {
+      this.mark(taskIdOf(path.relative(this.tasksDir, file)));
+    });
+
+    return watcher;
   }
 }

@@ -16,18 +16,18 @@ export type TasksResponse = TaskView[];
 
 export type TaskGate =
   /** answerCommands: question id -> `fac answer` command line. */
-  | { kind: 'questions'; questions: GateQuestions; answerCommands: Record<string, string> }
+  | { kind: 'problem'; message: string }
   /** The FactoryError message of app.gateQuestions. */
-  | { kind: 'problem'; message: string };
+  | { kind: 'questions'; questions: GateQuestions; answerCommands: Record<string, string> };
 
 /** What the user runs next for a needsYou task. */
 export type NextCommand =
   /** awaiting_gate: `fac approve <id>`. */
   | { kind: 'approve'; command: string }
   /** blocked or failed: `fac resume <id>`. */
-  | { kind: 'resume'; command: string }
+  | { kind: 'none'; note: string }
   /** stale: task.note or "driver stopped"; no command. */
-  | { kind: 'none'; note: string };
+  | { kind: 'resume'; command: string };
 
 export interface TaskRow {
   view: TaskView;

@@ -1,6 +1,13 @@
-import { loopTarget, type Gate, type Workflow } from '../config/schema.js';
-import { TERMINAL_STATUSES, type ConflictFix, type InboxEvent, type StageFailure, type TaskState } from '../tasks/task-state.js';
 import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from './engine-contracts.js';
+
+import { type Gate, loopTarget, type Workflow } from '../config/schema.js';
+import {
+  type ConflictFix,
+  type InboxEvent,
+  type StageFailure,
+  type TaskState,
+  TERMINAL_STATUSES,
+} from '../tasks/task-state.js';
 import { remainingConflictFix, startConflictFix } from './conflict-fix.js';
 import { RESUMABLE_STATUSES, resumeFromProblem, stagesBetween } from './resume-stage.js';
 import { nextStage, requireStage } from './stage-lookup.js';
@@ -11,6 +18,7 @@ const NO_EFFECT: InboxEffect = { kind: 'none' };
 
 function withConflictFix(task: TaskState, fix: ConflictFix | undefined): TaskState {
   const { conflictFix: _fix, ...rest } = task;
+
   return fix === undefined ? rest : { ...rest, conflictFix: fix };
 }
 
@@ -21,17 +29,20 @@ function moveToNext(task: TaskState, workflow: Workflow): TaskState {
     return { ...task, status: 'done' };
   }
   const fix = remainingConflictFix(task.conflictFix, next.name);
+
   return { ...withConflictFix(task, fix), stage: next.name, status: 'ready' };
 }
 
 function advance(task: TaskState, workflow: Workflow): TaskState {
   const { note: _note, pendingFeedback: _feedback, ...rest } = task;
+
   return moveToNext(rest, workflow);
 }
 
 function awaitGate(task: TaskState, notes: { stageNote?: string; gateNote?: string }): TaskState {
   const { pendingFeedback: _feedback, ...rest } = task;
   const note = notes.stageNote ?? `Approve or reply to continue past "${task.stage}"`;
+
   return { ...rest, status: 'awaiting_gate', note: notes.gateNote === undefined ? note : `${note}. ${notes.gateNote}` };
 }
 
@@ -42,14 +53,18 @@ export function waitsAtGate(gate: Gate, needsHuman: boolean | undefined): boolea
 
 /** Drops lastFailure when it belongs to the stage that just passed. */
 function clearPassedFailure(task: TaskState): TaskState {
-  if (task.lastFailure?.stage !== task.stage) return task;
+  if (task.lastFailure?.stage !== task.stage) {
+    return task;
+  }
   const { lastFailure: _failure, ...rest } = task;
+
   return rest;
 }
 
 function applyPass(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'pass' }>): TaskState {
   const gate = requireStage(workflow, task.stage).gate;
   const passed = { ...clearPassedFailure(task), conflictLoops: { ...task.conflictLoops, [task.stage]: 0 } };
+
   return waitsAtGate(gate, result.needsHuman) ? awaitGate(passed, result) : advance(passed, workflow);
 }
 
@@ -57,12 +72,16 @@ type LoopTarget = NonNullable<ReturnType<typeof loopTarget>>;
 
 /** Which per-stage counter a loop-back spends, its cap, and the note written when the cap is exceeded. */
 interface LoopBudget {
-  counter: 'loops' | 'conflictLoops';
+  counter: 'conflictLoops' | 'loops';
   cap: (target: LoopTarget) => number;
   blockedNote: (count: number) => string;
 }
 
-function loopBack(task: TaskState, workflow: Workflow, input: { budget: LoopBudget; reason: string; failureContext: string }): TaskState {
+function loopBack(
+  task: TaskState,
+  workflow: Workflow,
+  input: { budget: LoopBudget; reason: string; failureContext: string }
+): TaskState {
   const lastFailure: StageFailure = { stage: task.stage, reason: input.reason, context: input.failureContext };
   const target = loopTarget(requireStage(workflow, task.stage));
   if (target === undefined) {
@@ -77,26 +96,44 @@ function loopBack(task: TaskState, workflow: Workflow, input: { budget: LoopBudg
   }
 
   const { note: _note, conflictFix: _fix, ...rest } = task;
-  return { ...rest, ...spent, lastFailure, stage: target.onFail, status: 'ready', pendingFeedback: input.failureContext };
+
+  return {
+    ...rest,
+    ...spent,
+    lastFailure,
+    stage: target.onFail,
+    status: 'ready',
+    pendingFeedback: input.failureContext,
+  };
 }
 
 function applyFail(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'fail' }>): TaskState {
   const budget: LoopBudget = {
     counter: 'loops',
-    cap: (target) => target.maxLoops,
-    blockedNote: (count) => `${result.reason} (failed ${count} times)`,
+    cap: target => target.maxLoops,
+    blockedNote: count => `${result.reason} (failed ${count} times)`,
   };
+
   return loopBack(task, workflow, { budget, reason: result.reason, failureContext: result.failureContext });
 }
 
-function applyConflict(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'conflict' }>): TaskState {
+function applyConflict(
+  task: TaskState,
+  workflow: Workflow,
+  result: Extract<StageResult, { kind: 'conflict' }>
+): TaskState {
   const budget: LoopBudget = {
     counter: 'conflictLoops',
-    cap: (target) => target.conflictLoops,
-    blockedNote: (count) => `rebase conflict persisted after ${count} attempts; conflicting files: ${result.files.join(', ')}`,
+    cap: target => target.conflictLoops,
+    blockedNote: count =>
+      `rebase conflict persisted after ${count} attempts; conflicting files: ${result.files.join(', ')}`,
   };
+
   const moved = loopBack(task, workflow, { budget, reason: result.reason, failureContext: result.failureContext });
-  if (moved.status === 'blocked') return moved;
+  if (moved.status === 'blocked') {
+    return moved;
+  }
+
   return withConflictFix(moved, startConflictFix(workflow, { onFail: moved.stage, conflictStage: task.stage }));
 }
 
@@ -132,13 +169,18 @@ function atGate(task: TaskState, stage: string): boolean {
 
 function revise(task: TaskState, text: string, now: string): Transition {
   const { note: _note, conflictFix: _fix, ...rest } = task;
-  return { task: { ...rest, status: 'ready', pendingFeedback: text, updatedAt: now }, effect: { kind: 'revise', text } };
+
+  return {
+    task: { ...rest, status: 'ready', pendingFeedback: text, updatedAt: now },
+    effect: { kind: 'revise', text },
+  };
 }
 
 function halt(task: TaskState, note: string, now: string): Transition {
   if (task.status !== 'ready' && task.status !== 'running') {
     return ignored(task);
   }
+
   return { task: { ...task, status: 'paused', note, updatedAt: now }, effect: NO_EFFECT };
 }
 
@@ -151,8 +193,9 @@ function failureFeedback(failure: StageFailure): string {
   return `The "${failure.stage}" stage failed: ${failure.reason}\n\n${failure.context}`;
 }
 
-function holdNote(verb: 'paused' | 'cancelled', source: string, reason: string | undefined): string {
+function holdNote(verb: 'cancelled' | 'paused', source: string, reason: string | undefined): string {
   const by = `${verb} by ${source}`;
+
   return reason === undefined ? by : `${by}: ${reason}`;
 }
 
@@ -161,7 +204,11 @@ function cancel(task: TaskState, event: Extract<InboxEvent, { type: 'cancel' }>,
     return ignored(task);
   }
   const { pendingFeedback: _feedback, ...rest } = task;
-  return { task: { ...rest, status: 'cancelled', note: holdNote('cancelled', event.source, event.reason), updatedAt: now }, effect: NO_EFFECT };
+
+  return {
+    task: { ...rest, status: 'cancelled', note: holdNote('cancelled', event.source, event.reason), updatedAt: now },
+    effect: NO_EFFECT,
+  };
 }
 
 function resume(task: TaskState, now: string): Transition {
@@ -171,6 +218,7 @@ function resume(task: TaskState, now: string): Transition {
   const { note: _note, ...rest } = task;
   const loops = { ...task.loops, [task.stage]: 0 };
   const conflictLoops = { ...task.conflictLoops, [task.stage]: 0 };
+
   return { task: { ...rest, loops, conflictLoops, status: 'ready', updatedAt: now }, effect: NO_EFFECT };
 }
 
@@ -181,8 +229,9 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
     return ignored(task);
   }
   const { note: _note, lastFailure, pendingFeedback: _feedback, conflictFix: _fix, ...rest } = task;
-  const reset = Object.fromEntries(stagesBetween(workflow, { from, to: task.stage }).map((stage) => [stage, 0]));
+  const reset = Object.fromEntries(stagesBetween(workflow, { from, to: task.stage }).map(stage => [stage, 0]));
   const feedback = lastFailure?.stage === task.stage ? { pendingFeedback: failureFeedback(lastFailure) } : {};
+
   const moved: TaskState = {
     ...rest,
     ...feedback,
@@ -192,6 +241,7 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
     status: 'ready',
     updatedAt: now,
   };
+
   return { task: moved, effect: NO_EFFECT };
 }
 
@@ -199,6 +249,7 @@ function approve(task: TaskState, workflow: Workflow, input: { stage: string; no
   if (!atGate(task, input.stage)) {
     return ignored(task);
   }
+
   return { task: { ...advance(task, workflow), updatedAt: input.now }, effect: NO_EFFECT };
 }
 
@@ -206,6 +257,7 @@ function message(task: TaskState, text: string, now: string): Transition {
   if (task.status === 'awaiting_gate') {
     return revise(task, text, now);
   }
+
   return { task, effect: { kind: 'chat', text } };
 }
 

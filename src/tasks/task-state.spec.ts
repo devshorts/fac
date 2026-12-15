@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  InboxEventSchema,
-  RESTING_STATUSES,
-  TERMINAL_STATUSES,
-  TaskStatusSchema,
   holdOf,
+  InboxEventSchema,
   isStopped,
+  RESTING_STATUSES,
+  TaskStatusSchema,
+  TERMINAL_STATUSES,
 } from './task-state.js';
 
 describe('holdOf', () => {
@@ -33,14 +33,20 @@ describe('InboxEventSchema', () => {
     ['an old approve line', { type: 'approve', stage: 'plan', at }],
     ['an old reply line', { type: 'reply', stage: 'plan', text: 'Use Redis.', at }],
     ['an approve with a source', { type: 'approve', stage: 'plan', at, source: 'skill' }],
-    ['a reply with a source and answers', { type: 'reply', stage: 'plan', text: 'x', at, source: 'tui', answers: [answered] }],
+    [
+      'a reply with a source and answers',
+      { type: 'reply', stage: 'plan', text: 'x', at, source: 'tui', answers: [answered] },
+    ],
   ])('parses %s', (_name, line) => {
     expect(InboxEventSchema.parse(line)).toEqual(line);
   });
 
   it.each([
     ['empty answers', { type: 'reply', stage: 'plan', text: 'x', at, answers: [] }],
-    ['an answer without choices', { type: 'reply', stage: 'plan', text: 'x', at, answers: [{ ...answered, choices: [] }] }],
+    [
+      'an answer without choices',
+      { type: 'reply', stage: 'plan', text: 'x', at, answers: [{ ...answered, choices: [] }] },
+    ],
     ['the queue as a gate source', { type: 'approve', stage: 'plan', at, source: 'queue' }],
   ])('rejects %s', (_name, line) => {
     expect(InboxEventSchema.safeParse(line).success).toBe(false);

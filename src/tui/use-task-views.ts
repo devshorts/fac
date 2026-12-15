@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+
 import { errorMessage } from '../engine/errors.js';
 
 export interface TaskViewsPoll {
@@ -17,7 +18,7 @@ export function useTaskViews(app: FactoryAppApi, pollMs: number, onError: (messa
   const refresh = useCallback(() => {
     try {
       const views = app.listTasks();
-      setState((current) => ({ views, tick: current.tick + 1 }));
+      setState(current => ({ views, tick: current.tick + 1 }));
     } catch (error) {
       onError(errorMessage(error));
     }
@@ -26,7 +27,10 @@ export function useTaskViews(app: FactoryAppApi, pollMs: number, onError: (messa
   useEffect(() => {
     refresh();
     const timer = setInterval(refresh, pollMs);
-    return () => clearInterval(timer);
+
+    return () => {
+      clearInterval(timer);
+    };
   }, [refresh, pollMs]);
 
   return { ...state, refresh };

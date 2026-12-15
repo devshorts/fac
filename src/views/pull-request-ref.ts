@@ -1,6 +1,6 @@
 import { PULL_URL } from './url-scan.js';
 
-export type PullRequestState = 'open' | 'merged' | 'closed';
+export type PullRequestState = 'closed' | 'merged' | 'open';
 
 export interface PullRequestRef {
   readonly number: number;
@@ -8,7 +8,6 @@ export interface PullRequestRef {
   /** undefined unless some text states it. */
   readonly state: PullRequestState | undefined;
 }
-
 
 const STATE_PHRASES: readonly { readonly pattern: RegExp; readonly state: PullRequestState }[] = [
   { pattern: /merged pull request/gi, state: 'merged' },
@@ -28,7 +27,7 @@ function lastOf<T>(found: readonly Found<T>[]): T | undefined {
 
 function matchesIn<T>(texts: readonly string[], pattern: RegExp, value: (match: RegExpExecArray) => T): Found<T>[] {
   return texts.flatMap((text, index) =>
-    [...text.matchAll(pattern)].map((match) => ({ text: index, offset: match.index, value: value(match) })),
+    [...text.matchAll(pattern)].map(match => ({ text: index, offset: match.index, value: value(match) }))
   );
 }
 
@@ -37,8 +36,11 @@ function matchesIn<T>(texts: readonly string[], pattern: RegExp, value: (match: 
  * merged / closed pull request, or pull request already exists / creating / created -> open.
  */
 export function findPullRequest(texts: readonly string[]): PullRequestRef | undefined {
-  const url = lastOf(matchesIn(texts, PULL_URL, (match) => ({ url: match[0], number: Number(match[1]) })));
-  if (url === undefined) return undefined;
+  const url = lastOf(matchesIn(texts, PULL_URL, match => ({ url: match[0], number: Number(match[1]) })));
+  if (url === undefined) {
+    return undefined;
+  }
   const states = STATE_PHRASES.flatMap(({ pattern, state }) => matchesIn(texts, pattern, () => state));
+
   return { number: url.number, url: url.url, state: lastOf(states) };
 }

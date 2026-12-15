@@ -1,15 +1,21 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+
 import type { RunRequest } from '../runner.js';
+
 import { ScriptedChannel } from './scripted-channel.js';
 
 /** Builds RunRequests that log into a fresh temp dir and record every onSessionId call. */
 export class RunRequestFactory {
-  readonly dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-runner-'));
   readonly channel = new ScriptedChannel();
-  readonly sessionIds: string[] = [];
+  readonly dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-runner-'));
   readonly logPath = path.join(this.dir, 'runs', 'run-1.jsonl');
+  readonly sessionIds: string[] = [];
+
+  cleanup(): void {
+    fs.rmSync(this.dir, { recursive: true, force: true });
+  }
 
   create(overrides: Partial<RunRequest> = {}): RunRequest {
     return {
@@ -24,29 +30,33 @@ export class RunRequestFactory {
       sessionName: 'fac T-001 plan (planner)',
       logPath: this.logPath,
       channel: this.channel,
-      onSessionId: (id) => this.sessionIds.push(id),
+      onSessionId: id => this.sessionIds.push(id),
       pollMs: 5,
       ...overrides,
     };
+  }
+
+  logLines(): string[] {
+    return fs
+      .readFileSync(this.logPath, 'utf8')
+      .split('\n')
+      .filter(line => line.length > 0);
   }
 
   /** Writes an executable sh script into the temp dir, for runs against a real process standing in for the CLI. */
   writeScript(name: string, body: string): string {
     const file = path.join(this.dir, name);
     fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+
     return file;
-  }
-
-  logLines(): string[] {
-    return fs.readFileSync(this.logPath, 'utf8').split('\n').filter((line) => line.length > 0);
-  }
-
-  cleanup(): void {
-    fs.rmSync(this.dir, { recursive: true, force: true });
   }
 }
 
 export function readFixture(name: string): string[] {
   const file = path.join(import.meta.dirname, '..', 'fixtures', name);
-  return fs.readFileSync(file, 'utf8').split('\n').filter((line) => line.length > 0);
+
+  return fs
+    .readFileSync(file, 'utf8')
+    .split('\n')
+    .filter(line => line.length > 0);
 }

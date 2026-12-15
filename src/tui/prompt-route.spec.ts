@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { FactoryError } from '../engine/errors.js';
 import type { GateSource, TaskStatus } from '../tasks/task-state.js';
+
+import { FactoryError } from '../engine/errors.js';
 import { promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
 
 class RecordingApp {
-  readonly say = vi.fn<(taskId: string, text: string) => void>();
   readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
   readonly resume = vi.fn<(taskId: string) => void>();
+  readonly say = vi.fn<(taskId: string, text: string) => void>();
 }
 
 describe('promptRoute', () => {
@@ -40,6 +41,7 @@ describe('sendPrompt', () => {
 
   it('tells a queued message apart from an unsent one when the resume fails', () => {
     const app = new RecordingApp();
+
     app.resume.mockImplementation(() => {
       throw new FactoryError('T-001 is done');
     });

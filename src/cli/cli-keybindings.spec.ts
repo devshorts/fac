@@ -2,7 +2,6 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { BuiltCli } from '../testing/built-cli.js';
@@ -34,6 +33,7 @@ afterEach(() => {
 
 function fac(...args: string[]): { status: number | null; stdout: string; stderr: string } {
   const [command, ...prefix] = cli.argv;
+
   return spawnSync(command!, [...prefix, ...args], {
     cwd,
     encoding: 'utf8',
@@ -63,7 +63,11 @@ describe('fac keys --init', () => {
 
     expect(first.status).toBe(0);
     expect(second.status).toBe(1);
-    expect(second.stderr).toBe(`${fixture.file} already exists; edit it, or move it aside and run fac keys --init again.\n`);
+
+    expect(second.stderr).toBe(
+      `${fixture.file} already exists; edit it, or move it aside and run fac keys --init again.\n`
+    );
+
     expect(fixture.read()).toBe(written);
   });
 });

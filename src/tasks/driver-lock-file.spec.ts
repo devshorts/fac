@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DriverLockFile } from './driver-lock-file.js';
@@ -65,6 +64,7 @@ describe('DriverLockFile', () => {
     const crash = (): never => {
       throw new Error('simulated crash');
     };
+
     vi.spyOn(fs, 'writeSync').mockImplementation(crash);
     vi.spyOn(fs, 'writeFileSync').mockImplementation(crash);
 
@@ -96,7 +96,7 @@ describe('DriverLockFile', () => {
   it('steals a parseable lock whose pid is dead', () => {
     fs.writeFileSync(lockPath, JSON.stringify(OTHER));
 
-    const lock = lockFile((pid) => pid === OWNER.pid).acquire(OWNER);
+    const lock = lockFile(pid => pid === OWNER.pid).acquire(OWNER);
 
     expect(lock).toBeDefined();
     expect(JSON.parse(fs.readFileSync(lockPath, 'utf8'))).toEqual(OWNER);

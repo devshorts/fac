@@ -14,7 +14,14 @@ import {
 
 describe('tabLabel', () => {
   it('names the six tabs, with the file count on Context only', () => {
-    expect(VIEW_TABS.map((tab) => tabLabel(tab, 4))).toEqual(['Overview', 'Chat', 'Brief', 'Context (4)', 'Files', 'Log']);
+    expect(VIEW_TABS.map(tab => tabLabel(tab, 4))).toEqual([
+      'Overview',
+      'Chat',
+      'Brief',
+      'Context (4)',
+      'Files',
+      'Log',
+    ]);
   });
 });
 
@@ -45,9 +52,12 @@ describe('clampScroll', () => {
     { offset: 5, lineCount: 40, viewport: 10, expected: 5 },
     { offset: FOLLOW, lineCount: 40, viewport: 10, expected: 30 },
     { offset: FOLLOW, lineCount: 4, viewport: 10, expected: 0 },
-  ])('clamps $offset over $lineCount lines in $viewport rows to $expected', ({ offset, lineCount, viewport, expected }) => {
-    expect(clampScroll(offset, lineCount, viewport)).toBe(expected);
-  });
+  ])(
+    'clamps $offset over $lineCount lines in $viewport rows to $expected',
+    ({ offset, lineCount, viewport, expected }) => {
+      expect(clampScroll(offset, lineCount, viewport)).toBe(expected);
+    }
+  );
 });
 
 describe('resolveView', () => {

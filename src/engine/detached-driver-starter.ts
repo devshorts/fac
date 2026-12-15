@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 
 import type { FactoryPaths } from '../paths/factory-paths.js';
+
 import { FactoryError } from './errors.js';
 
 /** Starts a driver process for a task. */
@@ -13,7 +14,7 @@ export interface DriverStarter {
 export class DetachedDriverStarter implements DriverStarter {
   constructor(
     private readonly paths: FactoryPaths,
-    private readonly driverArgv: readonly string[],
+    private readonly driverArgv: readonly string[]
   ) {}
 
   start(taskId: string): void {
@@ -28,7 +29,11 @@ export class DetachedDriverStarter implements DriverStarter {
         detached: true,
         stdio: ['ignore', log, log],
       });
-      child.on('error', (error) => fs.appendFileSync(this.paths.driverLogFile(taskId), `${error.message}\n`));
+
+      child.on('error', error => {
+        fs.appendFileSync(this.paths.driverLogFile(taskId), `${error.message}\n`);
+      });
+
       child.unref();
     } finally {
       fs.closeSync(log);

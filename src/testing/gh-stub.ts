@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { PullRequestState } from '../github/pull-request-service.js';
+
 import { RECORD_CALL, RecordingProgramStub } from './recording-program-stub.js';
 
 export interface GhStubOptions {
@@ -17,11 +18,10 @@ export interface GhStubOptions {
 const MERGE_FAILS_FILE = 'merge-fails';
 
 function stubScript(options: GhStubOptions): string {
-  const prView =
-    options.prNumber === undefined
-      ? 'exit 1'
-      : `echo "${options.prNumber} ${options.prState ?? 'OPEN'}"`;
+  const prView = options.prNumber === undefined ? 'exit 1' : `echo "${options.prNumber} ${options.prState ?? 'OPEN'}"`;
+
   const prClose = options.failPrClose === true ? 'echo "could not close" >&2; exit 1' : 'exit 0';
+
   return `#!/bin/sh
 dir="$(dirname "$0")"
 ${RECORD_CALL}
@@ -51,17 +51,8 @@ export class GhStub extends RecordingProgramStub {
   static create(options: GhStubOptions = {}): GhStub {
     const stub = new GhStub('gh');
     stub.update(options);
+
     return stub;
-  }
-
-  /** Rewrites the script so later calls answer per `options`; the call log is kept. */
-  update(options: GhStubOptions): void {
-    this.writeScript(stubScript(options));
-  }
-
-  /** Makes every later `pr merge` exit 1. */
-  failMerges(): void {
-    fs.writeFileSync(path.join(this.binDir, MERGE_FAILS_FILE), '');
   }
 
   /** The content of each --body-file passed to gh, in call order. */
@@ -71,6 +62,17 @@ export class GhStub extends RecordingProgramStub {
       return [];
     }
     const count = fs.readdirSync(dir).length;
+
     return Array.from({ length: count }, (_, index) => fs.readFileSync(path.join(dir, `${index}.md`), 'utf8'));
+  }
+
+  /** Makes every later `pr merge` exit 1. */
+  failMerges(): void {
+    fs.writeFileSync(path.join(this.binDir, MERGE_FAILS_FILE), '');
+  }
+
+  /** Rewrites the script so later calls answer per `options`; the call log is kept. */
+  update(options: GhStubOptions): void {
+    this.writeScript(stubScript(options));
   }
 }

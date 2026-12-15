@@ -1,19 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
+
+import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import { agentRun, taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
 import { ShippedConfig } from '../../testing/shipped-config.js';
 import { taskViewLayout } from '../screen-layout.js';
 import { lineText } from '../text/styled-text.js';
 import {
   artifactLines,
+  type ArtifactsSummary,
   buildArtifactsSummary,
   buildTaskViewModel,
   overviewCards,
-  textTabLines,
-  type ArtifactsSummary,
   type TaskViewSources,
+  textTabLines,
 } from './task-view-model.js';
 import { INITIAL_VIEW } from './task-view-state.js';
 
@@ -39,7 +40,15 @@ const RUN_CHATS = [
 ];
 
 describe('buildArtifactsSummary', () => {
-  const base = { branch: 'factory/T-001', facts: [], canvasUrl: undefined, taskDir: '/repo/.factory/tasks/T-001', files: [], chat: [], runLogLinks: [] };
+  const base = {
+    branch: 'factory/T-001',
+    facts: [],
+    canvasUrl: undefined,
+    taskDir: '/repo/.factory/tasks/T-001',
+    files: [],
+    chat: [],
+    runLogLinks: [],
+  };
 
   it('finds the PR in run logs with its state and puts it first among the links', () => {
     const summary = buildArtifactsSummary({
@@ -50,7 +59,11 @@ describe('buildArtifactsSummary', () => {
 
     expect(summary.pullRequest).toEqual({ number: 6, url: 'https://github.com/acme/app/pull/6', state: 'open' });
     expect(summary.designFiles).toEqual([{ label: 'design.md', url: 'file:///repo/.factory/tasks/T-001/design.md' }]);
-    expect(summary.links.map((link) => link.url)).toEqual(['https://github.com/acme/app/pull/6', 'https://claude.ai/artifact/abc']);
+
+    expect(summary.links.map(link => link.url)).toEqual([
+      'https://github.com/acme/app/pull/6',
+      'https://claude.ai/artifact/abc',
+    ]);
   });
 
   it('takes a PR from an agent reply and lists no PR twice', () => {
@@ -94,9 +107,15 @@ describe('artifactLines', () => {
       'design  design.md',
       'Design canvas  https://claude.ai/artifact/abc',
     ]);
+
     expect(selectableRows).toEqual([0, 3]);
-    expect(lines[0]?.spans.find((piece) => piece.text === '#6')).toMatchObject({ tone: 'cyan', url: summary.links[0]?.url });
-    expect(lines[2]?.spans.find((piece) => piece.text === 'design.md')?.url).toBe('file:///t/design.md');
+
+    expect(lines[0]?.spans.find(piece => piece.text === '#6')).toMatchObject({
+      tone: 'cyan',
+      url: summary.links[0]?.url,
+    });
+
+    expect(lines[2]?.spans.find(piece => piece.text === 'design.md')?.url).toBe('file:///t/design.md');
   });
 
   it('shows no state word when the state is unknown', () => {
@@ -106,7 +125,10 @@ describe('artifactLines', () => {
   });
 
   it('shows the branch and No links yet. only when there is no PR, design file or link', () => {
-    const { lines, selectableRows } = artifactLines({ pullRequest: undefined, branch: 'factory/T-001', facts: [], designFiles: [], links: [] }, 60);
+    const { lines, selectableRows } = artifactLines(
+      { pullRequest: undefined, branch: 'factory/T-001', facts: [], designFiles: [], links: [] },
+      60
+    );
 
     expect(lines.map(lineText)).toEqual(['branch  factory/T-001', 'No links yet.']);
     expect(selectableRows).toEqual([]);
@@ -117,9 +139,14 @@ describe('artifactLines', () => {
       { label: 'size', value: 'small (set by --size)' },
       { label: 'session', value: 'fac T-001 plan (planner) (sid-1)' },
     ];
+
     const { lines, selectableRows } = artifactLines({ ...summary, facts }, 60);
 
-    expect(lines.map(lineText).slice(-2)).toEqual(['size    small (set by --size)', 'session fac T-001 plan (planner) (sid-1)']);
+    expect(lines.map(lineText).slice(-2)).toEqual([
+      'size    small (set by --size)',
+      'session fac T-001 plan (planner) (sid-1)',
+    ]);
+
     expect(selectableRows).toEqual([0, 3]);
   });
 
@@ -127,8 +154,8 @@ describe('artifactLines', () => {
     const branch = `factory/T-005-${'x'.repeat(40)}`;
     const { lines } = artifactLines({ pullRequest: undefined, branch, facts: [], designFiles: [], links: [] }, 30);
 
-    expect(lines.every((line) => lineText(line).length <= 30)).toBe(true);
-    expect(lines.map((line) => lineText(line).trim()).join('')).toContain(branch.replace('branch', ''));
+    expect(lines.every(line => lineText(line).length <= 30)).toBe(true);
+    expect(lines.map(line => lineText(line).trim()).join('')).toContain(branch.replace('branch', ''));
   });
 });
 
@@ -163,7 +190,14 @@ describe('buildTaskViewModel', () => {
 
     const model = buildTaskViewModel(sources({ view, config }));
 
-    expect(model.header.stages.map((stage) => stage.name)).toEqual(['scan', 'trial-checks', 'propose', 'apply', 'cleanup']);
+    expect(model.header.stages.map(stage => stage.name)).toEqual([
+      'scan',
+      'trial-checks',
+      'propose',
+      'apply',
+      'cleanup',
+    ]);
+
     expect(model.header.note.text).toBe('propose: review onboarding');
     expect(model.stagePersona).toBe('onboarder (claude)');
   });
@@ -174,13 +208,24 @@ describe('buildTaskViewModel', () => {
     const { artifacts } = buildTaskViewModel(sources({ runChats }));
 
     expect(artifacts.pullRequest?.number).toBe(3);
-    expect(artifacts.links.map((artifact) => artifact.url)).toEqual(['https://github.com/a/b/pull/3', 'https://claude.ai/artifact/abc']);
-    expect(artifacts.designFiles.map((file) => file.label)).toEqual(['design.md']);
+
+    expect(artifacts.links.map(artifact => artifact.url)).toEqual([
+      'https://github.com/a/b/pull/3',
+      'https://claude.ai/artifact/abc',
+    ]);
+
+    expect(artifacts.designFiles.map(file => file.label)).toEqual(['design.md']);
   });
 
   it('puts the size with its source and the latest agent session in the task facts', () => {
     const runs = [{ ...PLAN_RUN, sessionId: 'sid-1' }];
-    const view = taskView('T-001', { status: 'running', stage: 'design', size: { value: 'small', source: 'given' }, runs });
+
+    const view = taskView('T-001', {
+      status: 'running',
+      stage: 'design',
+      size: { value: 'small', source: 'given' },
+      runs,
+    });
 
     expect(buildTaskViewModel(sources({ view })).artifacts.facts).toEqual([
       { label: 'size', value: 'small (set by --size)' },
@@ -193,14 +238,18 @@ describe('buildTaskViewModel', () => {
   });
 
   it('folds the chat into blocks', () => {
-    const kinds = buildTaskViewModel(sources()).chat.map((block) => block.kind);
+    const kinds = buildTaskViewModel(sources()).chat.map(block => block.kind);
 
     expect(kinds[0]).toBe('divider');
     expect(kinds).toContain('tools');
   });
 
   it('lists the recorded canvas first and once', () => {
-    const view = taskView('T-001', { status: 'awaiting_gate', stage: 'design', artifactUrl: 'https://claude.ai/artifact/abc' });
+    const view = taskView('T-001', {
+      status: 'awaiting_gate',
+      stage: 'design',
+      artifactUrl: 'https://claude.ai/artifact/abc',
+    });
 
     expect(buildTaskViewModel(sources({ view, runChats: [] })).artifacts.links).toEqual([
       { label: 'design canvas', url: 'https://claude.ai/artifact/abc' },
@@ -208,7 +257,11 @@ describe('buildTaskViewModel', () => {
   });
 
   it('lists a recorded canvas outside claude.ai', () => {
-    const view = taskView('T-001', { status: 'awaiting_gate', stage: 'design', artifactUrl: 'https://example.dev/canvas' });
+    const view = taskView('T-001', {
+      status: 'awaiting_gate',
+      stage: 'design',
+      artifactUrl: 'https://example.dev/canvas',
+    });
 
     expect(buildTaskViewModel(sources({ view, runChats: [] })).artifacts.links[0]).toEqual({
       label: 'design canvas',
@@ -233,7 +286,14 @@ describe('buildTaskViewModel', () => {
 });
 
 describe('overviewCards', () => {
-  const layout = taskViewLayout({ rows: 40, columns: 100, fileNames: [], decisionCount: 1, artifactRows: 2, notice: false }).overview;
+  const layout = taskViewLayout({
+    rows: 40,
+    columns: 100,
+    fileNames: [],
+    decisionCount: 1,
+    artifactRows: 2,
+    notice: false,
+  }).overview;
 
   it('renders the brief as markdown and marks decisions with a green +', () => {
     const model = buildTaskViewModel({
@@ -274,7 +334,15 @@ describe('overviewCards', () => {
 });
 
 describe('textTabLines', () => {
-  const layout = taskViewLayout({ rows: 40, columns: 84, fileNames: ['brief.md', 'plan.md'], decisionCount: 0, artifactRows: 1, notice: false });
+  const layout = taskViewLayout({
+    rows: 40,
+    columns: 84,
+    fileNames: ['brief.md', 'plan.md'],
+    decisionCount: 0,
+    artifactRows: 1,
+    notice: false,
+  });
+
   const content = {
     chat: [],
     files: [
@@ -287,7 +355,11 @@ describe('textTabLines', () => {
 
   it('renders Brief and the selected file as markdown', () => {
     expect(textTabLines({ ...INITIAL_VIEW, tab: 'brief' }, content, layout).map(lineText)).toEqual(['Brief body']);
-    expect(textTabLines({ ...INITIAL_VIEW, tab: 'context', file: 1 }, content, layout).map(lineText)).toEqual(['aaa bbb']);
+
+    expect(textTabLines({ ...INITIAL_VIEW, tab: 'context', file: 1 }, content, layout).map(lineText)).toEqual([
+      'aaa bbb',
+    ]);
+
     expect(textTabLines({ ...INITIAL_VIEW, tab: 'overview' }, content, layout)).toEqual([]);
   });
 

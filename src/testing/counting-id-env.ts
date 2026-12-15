@@ -10,6 +10,7 @@ export class CountingIdEnv implements RuntimeEnv {
 
   uuid(): string {
     this.issued += 1;
+
     return `id-${this.issued}`;
   }
 }

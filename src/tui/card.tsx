@@ -1,5 +1,6 @@
-import { Box } from 'ink';
 import type { ReactNode } from 'react';
+
+import { Box } from 'ink';
 
 import { innerWidth } from './screen-layout.js';
 import { StyledLineText } from './text/styled-line.js';
@@ -29,11 +30,21 @@ export interface CardProps {
 
 function headingSpans(title: string, tone: CardHeadingTone, subtitle: string | undefined): Span[] {
   const titleSpan = tone === 'accent' ? span(title, 'cyan', { bold: true }) : span(title, 'dim');
+
   return [titleSpan, ...(subtitle === undefined ? [] : [span(`  ${subtitle}`, 'dim')])];
 }
 
 /** A round-bordered, padded box, with an optional heading row; every bordered pane of the TUI is one. */
-export function Card({ title, headingTone = 'accent', subtitle, focused, width, height, highlightEdge, children }: CardProps) {
+export function Card({
+  title,
+  headingTone = 'accent',
+  subtitle,
+  focused,
+  width,
+  height,
+  highlightEdge,
+  children,
+}: CardProps) {
   return (
     <Box
       flexDirection="column"

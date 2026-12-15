@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react';
+
 import Markdown from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';

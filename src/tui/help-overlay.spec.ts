@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
 import { packageDefaultsDir } from '../config/init.js';
@@ -26,9 +25,9 @@ describe('helpLines', () => {
   it('lists the divider keys', () => {
     const text = helpLines(100, DEFAULT_KEY_BINDINGS).map(lineText);
 
-    expect(text.some((line) => line.startsWith('<') && line.includes('Narrow the task list'))).toBe(true);
-    expect(text.some((line) => line.startsWith('>') && line.includes('Widen the task list'))).toBe(true);
-    expect(text.some((line) => line.startsWith('=') && line.includes('default split'))).toBe(true);
+    expect(text.some(line => line.startsWith('<') && line.includes('Narrow the task list'))).toBe(true);
+    expect(text.some(line => line.startsWith('>') && line.includes('Widen the task list'))).toBe(true);
+    expect(text.some(line => line.startsWith('=') && line.includes('default split'))).toBe(true);
   });
 
   it('lists the dashboard pane keys and the prompt section', () => {
@@ -45,7 +44,7 @@ describe('helpLines', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const start = text.indexOf('Task view: Context');
 
-    expect(text.slice(start + 1, start + 8).map((line) => line.split(/ {2,}/))).toEqual([
+    expect(text.slice(start + 1, start + 8).map(line => line.split(/ {2,}/))).toEqual([
       ['up/k', 'Select the previous task file; at the top, focus the tab bar'],
       ['down/j', 'Select the next task file'],
       ['right/enter/l', 'Read the selected task file'],
@@ -60,7 +59,7 @@ describe('helpLines', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const start = text.indexOf('Task view: Files');
 
-    expect(text.slice(start + 1, start + 15).map((line) => line.split(/ {2,}/))).toEqual([
+    expect(text.slice(start + 1, start + 15).map(line => line.split(/ {2,}/))).toEqual([
       ['up/k', 'Select the previous changed file; at the top, focus the tab bar'],
       ['down/j', 'Select the next changed file'],
       ['right/enter/l', "Show the selected file's diff"],
@@ -76,6 +75,7 @@ describe('helpLines', () => {
       ['enter', 'Send the message with the file and lines attached'],
       ['esc', 'Close the message input; the draft stays'],
     ]);
+
     expect(start).toBeGreaterThan(text.indexOf('Task view: Context'));
     expect(start).toBeLessThan(text.indexOf('Task view: Chat input'));
   });
@@ -84,8 +84,15 @@ describe('helpLines', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const section = text.slice(text.indexOf('In the new-task form'));
 
-    expect(text.some((line) => /^n +New task: title, brief, size and start, one step at a time$/.test(line))).toBe(true);
-    expect(section.slice(1, 6).map((line) => line.split(/ {2,}/)[0])).toEqual(['enter', 'left/h', 'right/l', 'enter', 'esc']);
+    expect(text.some(line => /^n +New task: title, brief, size and start, one step at a time$/.test(line))).toBe(true);
+
+    expect(section.slice(1, 6).map(line => line.split(/ {2,}/)[0])).toEqual([
+      'enter',
+      'left/h',
+      'right/l',
+      'enter',
+      'esc',
+    ]);
   });
 
   it('starts every description at the column the longest default keys need', () => {
@@ -113,14 +120,19 @@ describe('helpLines', () => {
     const lines = helpLines(100, customKeys({ dashboard: { approve: ['g'], graph: ['G'] } }));
 
     expect(lineText(lines.at(-1)!)).toBe(`Custom keys from ${CUSTOM_KEYS_FILE}; fac keys lists them.`);
-    expect(lines.at(-1)?.spans.every((piece) => piece.tone === 'dim')).toBe(true);
+    expect(lines.at(-1)?.spans.every(piece => piece.tone === 'dim')).toBe(true);
   });
 
-  it.each(['queue-up', 'queue-down', 'queue-top', 'queue-bottom'] as const)('hides the reorder note when %s is customized', (action) => {
-    const text = overlayText(customKeys({ dashboard: { [action]: ['ctrl+g'] } })).join('\n');
+  it.each(['queue-up', 'queue-down', 'queue-top', 'queue-bottom'] as const)(
+    'hides the reorder note when %s is customized',
+    action => {
+      const text = overlayText(customKeys({ dashboard: { [action]: ['ctrl+g'] } })).join('\n');
 
-    for (const line of REORDER_TERMINAL_NOTE.split('\n')) expect(text).not.toContain(line);
-  });
+      for (const line of REORDER_TERMINAL_NOTE.split('\n')) {
+        expect(text).not.toContain(line);
+      }
+    }
+  );
 
   it('names the mouse key in effect in the mouse note', () => {
     const remapped = overlayText(customKeys({ dashboard: { 'toggle-mouse': ['ctrl+o', 'O'] } })).join('\n');

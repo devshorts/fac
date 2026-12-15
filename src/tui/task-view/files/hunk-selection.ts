@@ -12,7 +12,10 @@ export interface DiffWindow {
 
 /** The hunk a diff row belongs to. */
 export function hunkAtRow(hunkRows: readonly number[], row: number): number {
-  return Math.max(hunkRows.findLastIndex((first) => first <= row), 0);
+  return Math.max(
+    hunkRows.findLastIndex(first => first <= row),
+    0
+  );
 }
 
 function rowsOfHunk(hunk: number, { hunkRows, lineCount }: DiffWindow): { first: number; end: number } {
@@ -23,6 +26,7 @@ function rowsOfHunk(hunk: number, { hunkRows, lineCount }: DiffWindow): { first:
 export function hunkOnScreen(hunk: number, scroll: number, window: DiffWindow): number {
   const { first, end } = rowsOfHunk(hunk, window);
   const visible = first < scroll + window.viewport && end > scroll;
+
   return visible ? hunk : hunkAtRow(window.hunkRows, scroll);
 }
 
@@ -30,7 +34,10 @@ export function hunkOnScreen(hunk: number, scroll: number, window: DiffWindow): 
 export function scrollToHunk(hunk: number, scroll: number, window: DiffWindow): number {
   const { first, end } = rowsOfHunk(hunk, window);
   const current = clampScroll(scroll, window.lineCount, window.viewport);
-  if (first >= current && end <= current + window.viewport) return current;
+  if (first >= current && end <= current + window.viewport) {
+    return current;
+  }
+
   return clampScroll(first, window.lineCount, window.viewport);
 }
 

@@ -2,20 +2,20 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import type { DashboardResponse, TaskDetailResponse } from './web-api-contracts.js';
 
 import { buildProgram } from '../cli/program.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { CapturingCliContext } from '../testing/capturing-cli-context.js';
 import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
 import { STORE_QUESTION } from '../testing/gate-fixture.js';
-import { EventStreamReader, rawRequest } from '../testing/web-test-client.js';
 import { WebFixture } from '../testing/web-fixture.js';
+import { EventStreamReader, rawRequest } from '../testing/web-test-client.js';
 import { RunLogCaches } from './run-log-caches.js';
 import { buildTaskRow, readTaskRowSource } from './task-row.js';
-import type { DashboardResponse, TaskDetailResponse } from './web-api-contracts.js';
-import { PortInUseError, startWebServer, type RunningWebServer } from './web-server.js';
+import { PortInUseError, type RunningWebServer, startWebServer } from './web-server.js';
 
 const FAST_WATCH = { coalesceMs: 50, pollMs: 60_000 };
 const INDEX_HTML = '<!doctype html><title>fac</title><script type="module" src="/assets/app.js"></script>';
@@ -25,25 +25,28 @@ function makeAssetsDir(): string {
   fs.mkdirSync(path.join(dir, 'assets'));
   fs.writeFileSync(path.join(dir, 'index.html'), INDEX_HTML);
   fs.writeFileSync(path.join(dir, 'assets', 'app.js'), 'console.log(1);\n');
+
   return dir;
 }
 
 /** Path and size+mtime of every file under dir. */
 function snapshot(dir: string): Record<string, string> {
-  const entries = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+  const entries = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile());
+
   return Object.fromEntries(
-    entries.map((entry) => {
+    entries.map(entry => {
       const file = path.join(entry.parentPath, entry.name);
       const stat = fs.statSync(file);
+
       return [file, `${stat.size}:${stat.mtimeMs}`];
-    }),
+    })
   );
 }
 
 function firstExternalIpv4(): string | undefined {
   return Object.values(os.networkInterfaces())
-    .flatMap((addresses) => addresses ?? [])
-    .find((address) => address.family === 'IPv4' && !address.internal)?.address;
+    .flatMap(addresses => addresses ?? [])
+    .find(address => address.family === 'IPv4' && !address.internal)?.address;
 }
 
 describe('startWebServer over fixture tasks', () => {
@@ -69,6 +72,7 @@ describe('startWebServer over fixture tasks', () => {
 
   async function getJson<T>(pathname: string): Promise<{ status: number; body: T }> {
     const response = await fetch(url(pathname));
+
     return { status: response.status, body: (await response.json()) as T };
   }
 
@@ -77,15 +81,23 @@ describe('startWebServer over fixture tasks', () => {
     expect(server.url).toBe(`http://127.0.0.1:${server.address.port}/`);
 
     const external = firstExternalIpv4();
-    if (external === undefined) return;
-    const refused = await new Promise<string>((resolve) => {
+    if (external === undefined) {
+      return;
+    }
+
+    const refused = await new Promise<string>(resolve => {
       const socket = net.connect({ host: external, port: server.address.port });
+
       socket.on('connect', () => {
         socket.destroy();
         resolve('connected');
       });
-      socket.on('error', (error: NodeJS.ErrnoException) => resolve(error.code ?? 'error'));
+
+      socket.on('error', (error: NodeJS.ErrnoException) => {
+        resolve(error.code ?? 'error');
+      });
     });
+
     expect(refused).toBe('ECONNREFUSED');
   });
 
@@ -104,7 +116,13 @@ describe('startWebServer over fixture tasks', () => {
 
     expect(status).toBe(200);
     expect(body.stages).toEqual(['synthesize', 'build']);
-    const expected = buildTaskRow(fixture.app, new RunLogCaches(fixture.app), readTaskRowSource(fixture.app, fixture.app.getTask('T-001')));
+
+    const expected = buildTaskRow(
+      fixture.app,
+      new RunLogCaches(fixture.app),
+      readTaskRowSource(fixture.app, fixture.app.getTask('T-001'))
+    );
+
     expect(body.tasks[0]).toEqual(JSON.parse(JSON.stringify(expected)));
   });
 
@@ -172,7 +190,7 @@ describe('startWebServer over fixture tasks', () => {
 
   it('streams a tasks event after a state.yaml rewrite', async () => {
     const events = await EventStreamReader.open(url('/api/events'));
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise(resolve => setTimeout(resolve, 300));
 
     fixture.retitle('T-001', 'Renamed');
 
@@ -214,14 +232,18 @@ describe('startWebServer lifecycle', () => {
   it('rejects a taken port with PortInUseError naming the port and --port', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-web-port-'));
     const blocker = net.createServer();
-    await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>(resolve => blocker.listen(0, '127.0.0.1', resolve));
     const port = (blocker.address() as net.AddressInfo).port;
 
     const started = startWebServer({ app: fakeApp(root), port, watch: FAST_WATCH, assetsDir: root });
 
     await expect(started).rejects.toThrow(PortInUseError);
-    await expect(started).rejects.toThrow(`Port ${port} is already in use; choose another with --port <n> or omit --port.`);
-    await new Promise((resolve) => blocker.close(resolve));
+
+    await expect(started).rejects.toThrow(
+      `Port ${port} is already in use; choose another with --port <n> or omit --port.`
+    );
+
+    await new Promise(resolve => blocker.close(resolve));
     fs.rmSync(root, { recursive: true, force: true });
   });
 });

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+
 import { FactoryError } from '../engine/errors.js';
 import { agentRun, commandRun, pipelineTestConfig, taskView } from '../testing/fake-factory-app.js';
 import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
@@ -9,16 +10,34 @@ import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 const harnesses: TuiHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 const STRUCTURE_RUN = agentRun('r1', { stage: 'structure', persona: 'critic', startedAt: '2026-01-01T11:00:00.000Z' });
 const PR_RUN = commandRun('r2', { stage: 'pr', startedAt: '2026-01-01T11:30:00.000Z', exitCode: 1 });
 const PR_URL = 'https://github.com/acme/app/pull/6';
-const STRUCTURE_MD = ['# Structure', '', '## Findings', '1. high, src/a.ts: split the module', '2. low, src/b.ts: rename it', '', '## Summary', 'Fix.'].join('\n');
+
+const STRUCTURE_MD = [
+  '# Structure',
+  '',
+  '## Findings',
+  '1. high, src/a.ts: split the module',
+  '2. low, src/b.ts: rename it',
+  '',
+  '## Summary',
+  'Fix.',
+].join('\n');
 
 function blockedAtStructure(id: string): TaskView {
-  const view = taskView(id, { status: 'blocked', stage: 'structure', runs: [STRUCTURE_RUN], note: 'structure failed (failed 3 times)' });
+  const view = taskView(id, {
+    status: 'blocked',
+    stage: 'structure',
+    runs: [STRUCTURE_RUN],
+    note: 'structure failed (failed 3 times)',
+  });
+
   return { ...view, task: { ...view.task, loops: { structure: 3 } } };
 }
 
@@ -27,6 +46,7 @@ async function started(views: TaskView[], setup: (h: TuiHarness) => void = () =>
   harnesses.push(h);
   setup(h);
   await h.start();
+
   return h;
 }
 
@@ -36,7 +56,9 @@ function stderrLine(text: string): string {
 
 describe('dashboard detail pane', () => {
   it('opens with why a task is blocked: the stage, the loops and the findings', async () => {
-    const h = await started([blockedAtStructure('T-001')], (harness) => harness.writeTaskFile('T-001', 'structure.md', STRUCTURE_MD));
+    const h = await started([blockedAtStructure('T-001')], harness => {
+      harness.writeTaskFile('T-001', 'structure.md', STRUCTURE_MD);
+    });
 
     expect(h.frame()).toContain('Blocked at structure after 3 loops');
     expect(h.frame()).toContain('Findings in structure.md');
@@ -46,13 +68,14 @@ describe('dashboard detail pane', () => {
 
   it('lists the conflicting files of a failed pr rebase', async () => {
     const view = taskView('T-001', { status: 'blocked', stage: 'pr', runs: [PR_RUN], note: 'pr failed' });
-    const h = await started([view], (harness) =>
+
+    const h = await started([view], harness => {
       harness.writeRawRunLog('T-001', PR_RUN, [
         stderrLine('rebase conflict: factory/T-001 does not rebase cleanly onto origin/main; conflicting files:'),
         stderrLine('src/a.ts'),
         stderrLine('src/b.ts'),
-      ]),
-    );
+      ]);
+    });
 
     expect(h.frame()).toContain('Conflicting files');
     expect(h.frame()).toMatch(/ {2}src\/a\.ts/);
@@ -61,7 +84,10 @@ describe('dashboard detail pane', () => {
 
   it('shows the gate summary and its questions with their options', async () => {
     const view = taskView('T-001', { status: 'awaiting_gate', stage: 'plan' });
-    const h = await started([view], (harness) => harness.writeTaskFile('T-001', 'gate.json', GateFixture.validGateFile('plan')));
+
+    const h = await started([view], harness => {
+      harness.writeTaskFile('T-001', 'gate.json', GateFixture.validGateFile('plan'));
+    });
 
     expect(h.frame()).toContain('Pick the session store and the export formats.');
     expect(h.frame()).toContain(STORE_QUESTION);
@@ -69,8 +95,10 @@ describe('dashboard detail pane', () => {
   });
 
   it('names where a gate was approved in the decisions', async () => {
-    const h = await started([taskView('T-001', { status: 'running', stage: 'structure' })], (harness) =>
-      harness.app.inbox.set('T-001', [{ type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z', source: 'tui' }]),
+    const h = await started([taskView('T-001', { status: 'running', stage: 'structure' })], harness =>
+      harness.app.inbox.set('T-001', [
+        { type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z', source: 'tui' },
+      ])
     );
 
     expect(h.frame()).toContain('+ Approved plan (TUI)');
@@ -78,9 +106,13 @@ describe('dashboard detail pane', () => {
 
   it('links a merged PR with an OSC 8 hyperlink', async () => {
     const run = commandRun('r3', { stage: 'pr', startedAt: '2026-01-01T11:00:00.000Z', exitCode: 0 });
-    const h = await started([taskView('T-001', { status: 'done', stage: 'pr', runs: [run] })], (harness) =>
-      harness.writeRawRunLog('T-001', run, [JSON.stringify({ stream: 'stdout', text: `Merged pull request ${PR_URL}` })]),
-    );
+
+    const h = await started([taskView('T-001', { status: 'done', stage: 'pr', runs: [run] })], harness => {
+      harness.writeRawRunLog('T-001', run, [
+        JSON.stringify({ stream: 'stdout', text: `Merged pull request ${PR_URL}` }),
+      ]);
+    });
+
     await h.press('A');
 
     expect(h.frame()).toContain('#6 merged');
@@ -109,13 +141,25 @@ describe('dashboard detail pane', () => {
 });
 
 describe('dashboard detail pane of a task that has not started', () => {
-  const BRIEF = ['# Export', '', 'Opening words.', '', '## Problem', 'Users cannot', 'export `csv` files.', '', 'More detail.'].join('\n');
+  const BRIEF = [
+    '# Export',
+    '',
+    'Opening words.',
+    '',
+    '## Problem',
+    'Users cannot',
+    'export `csv` files.',
+    '',
+    'More detail.',
+  ].join('\n');
 
   it('shows the place in the queue and the Problem paragraph of brief.md', async () => {
     const waiting = taskView('T-002', { status: 'ready', stage: 'plan', queueRank: 'a0', dependsOn: ['T-001'] });
-    const h = await started([taskView('T-001', { status: 'running', stage: 'structure' }), waiting], (harness) =>
-      harness.writeTaskFile('T-002', 'brief.md', BRIEF),
-    );
+
+    const h = await started([taskView('T-001', { status: 'running', stage: 'structure' }), waiting], harness => {
+      harness.writeTaskFile('T-002', 'brief.md', BRIEF);
+    });
+
     await h.press('j');
 
     expect(h.frame()).toContain('number 1 in the queue; waits for T-001');
@@ -126,18 +170,24 @@ describe('dashboard detail pane of a task that has not started', () => {
   });
 
   it('shows the first paragraph of a brief with no Problem section for a paused task with nothing built', async () => {
-    const h = await started([taskView('T-001', { status: 'paused', stage: 'plan', note: 'paused by user' })], (harness) => {
-      harness.app.worktreeChanges.mockResolvedValue({ committed: [], uncommitted: [] });
-      harness.writeTaskFile('T-001', 'brief.md', '# Export\n\nOpening words.\n\nMore detail.');
-    });
+    const h = await started(
+      [taskView('T-001', { status: 'paused', stage: 'plan', note: 'paused by user' })],
+      harness => {
+        harness.app.worktreeChanges.mockResolvedValue({ committed: [], uncommitted: [] });
+        harness.writeTaskFile('T-001', 'brief.md', '# Export\n\nOpening words.\n\nMore detail.');
+      }
+    );
 
-    await h.waitFor((frame) => frame.includes('Opening words.'));
+    await h.waitFor(frame => frame.includes('Opening words.'));
     expect(h.frame()).toContain('paused by user');
     expect(h.frame()).not.toContain('More detail.');
   });
 
   it('keeps the status line on screen under a long brief in a short stacked terminal', async () => {
-    const h = TuiHarness.create([taskView('T-001', { status: 'ready', stage: 'plan', queueRank: 'a0' })], { size: { columns: 80, rows: 24 } });
+    const h = TuiHarness.create([taskView('T-001', { status: 'ready', stage: 'plan', queueRank: 'a0' })], {
+      size: { columns: 80, rows: 24 },
+    });
+
     harnesses.push(h);
     h.writeTaskFile('T-001', 'brief.md', `# Export\n\n${'many words '.repeat(200)}`);
     await h.start();
@@ -188,6 +238,7 @@ describe('dashboard prompt', () => {
 
   it('clears a queued message when the task does not resume, so it cannot be sent twice', async () => {
     const h = await started([running, blockedAtStructure('T-002')]);
+
     h.app.resume.mockImplementation(() => {
       throw new FactoryError('the driver did not start');
     });
@@ -236,8 +287,11 @@ describe('dashboard prompt', () => {
 describe('dashboard prompt with stderr evidence', () => {
   it('shows the last stderr lines of a failed command run', async () => {
     const view = taskView('T-001', { status: 'failed', stage: 'pr', runs: [PR_RUN], note: 'pr exited 1' });
-    const lines = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => stderrLine(`stderr ${n}`));
-    const h = await started([view], (harness) => harness.writeRawRunLog('T-001', PR_RUN, [JSON.stringify({ stream: 'stdout', text: 'out' }), ...lines]));
+    const lines = [1, 2, 3, 4, 5, 6, 7, 8].map(n => stderrLine(`stderr ${n}`));
+
+    const h = await started([view], harness => {
+      harness.writeRawRunLog('T-001', PR_RUN, [JSON.stringify({ stream: 'stdout', text: 'out' }), ...lines]);
+    });
 
     expect(h.frame()).toContain('Last stderr');
     expect(h.frame()).toContain('stderr 8');

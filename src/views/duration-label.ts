@@ -12,6 +12,7 @@ export function formatDuration(ms: number): string {
   if (totalSeconds < 3600) {
     return `${totalMinutes}m${pad2(seconds)}s`;
   }
+
   return `${Math.floor(totalMinutes / 60)}h${pad2(totalMinutes % 60)}m`;
 }
 

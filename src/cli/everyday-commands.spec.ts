@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+
 import { initFactory } from '../config/init.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
@@ -15,7 +15,9 @@ import { buildProgram } from './program.js';
 const harnesses: Array<Pick<DriverHarness, 'dispose'>> = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 /** A two-stage repo plus a CLI context over its app. */
@@ -42,6 +44,7 @@ class EverydayCli {
   async run(...args: string[]): Promise<string> {
     const start = this.context.out.length;
     await buildProgram(this.context).parseAsync(args, { from: 'user' });
+
     return this.context.out.slice(start).join('\n');
   }
 }
@@ -69,7 +72,10 @@ describe('fac new --size', () => {
   it('rejects an unknown size before creating anything', async () => {
     const cli = new EverydayCli();
 
-    await expect(cli.run('new', '--size', 'huge', 'X')).rejects.toThrow('--size must be small, medium or large, not "huge"');
+    await expect(cli.run('new', '--size', 'huge', 'X')).rejects.toThrow(
+      '--size must be small, medium or large, not "huge"'
+    );
+
     expect(fs.existsSync(cli.h.repo.paths.taskDir('T-001'))).toBe(false);
   });
 });
@@ -79,6 +85,7 @@ describe('fac status size', () => {
     const cli = new EverydayCli();
     await cli.run('new', '--size', 'small', '--no-start', 'Fix', 'typo');
     await cli.run('new', '--no-start', 'Add', 'login');
+
     return cli;
   }
 
@@ -131,6 +138,7 @@ describe('fac status', () => {
   async function statusOutput(h: DriverHarness, args: string[]): Promise<string> {
     const context = new RecordingCliContext(h.app);
     await buildProgram(context).parseAsync(['status', ...args], { from: 'user' });
+
     return context.out.join('\n');
   }
 
@@ -150,7 +158,8 @@ describe('fac status', () => {
 describe('fac web', () => {
   function helpText(args: string[]): Promise<string> {
     let text = '';
-    const program = buildProgram(new EverydayCli().context).configureOutput({ writeOut: (chunk) => (text += chunk) });
+    const program = buildProgram(new EverydayCli().context).configureOutput({ writeOut: chunk => (text += chunk) });
+
     return program.parseAsync(args, { from: 'user' }).then(() => text);
   }
 
@@ -179,22 +188,30 @@ describe('fac web', () => {
     await running;
   });
 
-  it.each(['0', '70000', 'abc', '80.5'])('rejects --port %s', async (raw) => {
+  it.each(['0', '70000', 'abc', '80.5'])('rejects --port %s', async raw => {
     const cli = new EverydayCli();
 
     await expect(cli.run('web', '--port', raw, '--no-open')).rejects.toThrow(
-      `--port must be an integer from 1 to 65535, not "${raw}"`,
+      `--port must be an integer from 1 to 65535, not "${raw}"`
     );
   });
 });
 
 /** A repo with one commit and no .factory/; init is real and the app opens only when a command asks for it. */
 class InitCli {
-  readonly repo = TempRepo.createUninitialized({ ...NODE_REPO_FILES });
-  private harness: DriverHarness | undefined;
   readonly context = new RecordingCliContext(() => this.open().app, {
-    initRepo: (force) => ({ repoRoot: this.repo.root, ...initFactory(this.repo.paths, { force }) }),
+    initRepo: force => ({ repoRoot: this.repo.root, ...initFactory(this.repo.paths, { force }) }),
   });
+  readonly repo = TempRepo.createUninitialized({ ...NODE_REPO_FILES });
+  get h(): DriverHarness {
+    if (this.harness === undefined) {
+      throw new Error('the app was never opened');
+    }
+
+    return this.harness;
+  }
+
+  private harness: DriverHarness | undefined;
 
   constructor() {
     harnesses.push(this);
@@ -204,18 +221,15 @@ class InitCli {
     this.repo.remove();
   }
 
-  get h(): DriverHarness {
-    if (this.harness === undefined) throw new Error('the app was never opened');
-    return this.harness;
-  }
-
   async run(...args: string[]): Promise<string> {
     await buildProgram(this.context).parseAsync(args, { from: 'user' });
+
     return this.context.out.join('\n');
   }
 
   private open(): DriverHarness {
     this.harness ??= DriverHarness.fromRepo(this.repo);
+
     return this.harness;
   }
 }
@@ -225,7 +239,7 @@ describe('fac init', () => {
     const output = await new InitCli().run('init');
 
     expect(output).toContain(
-      'Next: run `fac onboard` to tune .factory/ to this repo, or commit .factory/ and run `fac new "<title>"`.',
+      'Next: run `fac onboard` to tune .factory/ to this repo, or commit .factory/ and run `fac new "<title>"`.'
     );
   });
 
@@ -247,13 +261,16 @@ describe('fac init', () => {
     const cli = new InitCli();
     cli.repo.git('update-ref', '-d', 'refs/heads/main');
 
-    await expect(cli.run('init', '--onboard')).rejects.toThrow('This repo has no commits. Commit once, then start onboarding.');
+    await expect(cli.run('init', '--onboard')).rejects.toThrow(
+      'This repo has no commits. Commit once, then start onboarding.'
+    );
+
     expect(cli.context.out.join('\n')).toContain('  created  .factory/factory.yaml');
   });
 
   it('describes --onboard with an example in its help', async () => {
     let text = '';
-    const program = buildProgram(new InitCli().context).configureOutput({ writeOut: (chunk) => (text += chunk) });
+    const program = buildProgram(new InitCli().context).configureOutput({ writeOut: chunk => (text += chunk) });
 
     await program.parseAsync(['help', 'init'], { from: 'user' });
 

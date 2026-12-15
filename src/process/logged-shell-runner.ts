@@ -1,8 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type {
+  GroupProcess,
+  ProcessLauncher,
+  ShellRunner,
+  ShellRunRequest,
+  ShellRunResult,
+} from './process-launcher.js';
+
 import { ShellOutputLog } from './shell-output-log.js';
-import type { GroupProcess, ProcessLauncher, ShellRunner, ShellRunRequest, ShellRunResult } from './process-launcher.js';
 
 const DEFAULT_POLL_MS = 500;
 const DEFAULT_ORPHAN_GRACE_MS = 2000;
@@ -17,7 +24,7 @@ export class LoggedShellRunner implements ShellRunner {
 
   constructor(
     private readonly launcher: ProcessLauncher,
-    options: LoggedShellRunnerOptions = {},
+    options: LoggedShellRunnerOptions = {}
   ) {
     this.orphanGraceMs = options.orphanGraceMs ?? DEFAULT_ORPHAN_GRACE_MS;
   }
@@ -40,8 +47,11 @@ export class LoggedShellRunner implements ShellRunner {
   /** Background children that inherited stdout keep the streams open past the shell's exit. */
   private async awaitDrainOrKill(child: GroupProcess, drained: Promise<unknown>): Promise<void> {
     let graceTimer: NodeJS.Timeout | undefined;
-    const graceElapsed = new Promise<'grace'>((resolve) => {
-      graceTimer = setTimeout(() => resolve('grace'), this.orphanGraceMs);
+
+    const graceElapsed = new Promise<'grace'>(resolve => {
+      graceTimer = setTimeout(() => {
+        resolve('grace');
+      }, this.orphanGraceMs);
     });
 
     const first = await Promise.race([drained.then(() => 'drained' as const), graceElapsed]);
@@ -55,11 +65,13 @@ export class LoggedShellRunner implements ShellRunner {
 
 function watchForStop(child: GroupProcess, request: ShellRunRequest): { timer: NodeJS.Timeout; stopped(): boolean } {
   let stopped = false;
+
   const timer = setInterval(() => {
     if (!stopped && request.shouldStop()) {
       stopped = true;
       void child.kill();
     }
   }, request.pollMs ?? DEFAULT_POLL_MS);
+
   return { timer, stopped: () => stopped };
 }

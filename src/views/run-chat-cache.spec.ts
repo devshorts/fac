@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
@@ -35,7 +34,7 @@ describe('RunChatCache', () => {
 
     expect(cache.read('T-001', [RUN])).toEqual([{ run: RUN, items: [{ kind: 'text', text: 'one' }] }]);
 
-    appendLog(`"two"}\n`);
+    appendLog('"two"}\n');
 
     expect(cache.read('T-001', [RUN])[0]?.items).toEqual([
       { kind: 'text', text: 'one' },

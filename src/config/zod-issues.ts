@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 
 /** A validated value, or a one-line reason it failed validation. */
-export type Checked<T> = { ok: true; value: T } | { ok: false; reason: string };
+export type Checked<T> = { ok: false; reason: string } | { ok: true; value: T };
 
 /** reason: one line, "invalid JSON: <message>" or the first zod issue as firstIssue formats it. */
 export function parseJson<T>(schema: z.ZodType<T>, raw: string): Checked<T> {
@@ -13,14 +13,20 @@ export function parseJson<T>(schema: z.ZodType<T>, raw: string): Checked<T> {
   }
 
   const parsed = schema.safeParse(json);
-  if (!parsed.success) return { ok: false, reason: firstIssue(parsed.error) };
+  if (!parsed.success) {
+    return { ok: false, reason: firstIssue(parsed.error) };
+  }
+
   return { ok: true, value: parsed.data };
 }
 
 /** "<path>: <message>" of the first issue, or the bare message when it applies to the whole document. */
 export function firstIssue(error: z.ZodError): string {
   const issue = error.issues[0];
-  if (issue === undefined) return 'unknown problem';
+  if (issue === undefined) {
+    return 'unknown problem';
+  }
   const where = issue.path.map(String).join('.');
+
   return where === '' ? issue.message : `${where}: ${issue.message}`;
 }

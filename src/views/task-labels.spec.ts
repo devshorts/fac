@@ -18,7 +18,7 @@ import {
 describe('sessionResumeCommandLine', () => {
   it('quotes only the words that need it', () => {
     expect(shellQuote('--resume')).toBe('--resume');
-    expect(shellQuote("it's here")).toBe(`'it'\\''s here'`);
+    expect(shellQuote("it's here")).toBe("'it'\\''s here'");
   });
 
   it('changes into the worktree before resuming', () => {
@@ -61,8 +61,14 @@ describe('stagePersona', () => {
   it('carries the persona model when it sets one', () => {
     const config = tuiTestConfig();
     const designer = config.personas.get('designer');
-    if (designer === undefined) throw new Error('fixture has a designer');
-    const withModel = { ...config, personas: new Map([...config.personas, ['designer', { ...designer, model: 'opus' }]]) };
+    if (designer === undefined) {
+      throw new Error('fixture has a designer');
+    }
+
+    const withModel = {
+      ...config,
+      personas: new Map([...config.personas, ['designer', { ...designer, model: 'opus' }]]),
+    };
 
     expect(stagePersona(withModel, 'design')).toEqual({ persona: 'designer', runner: 'claude', model: 'opus' });
   });
@@ -74,10 +80,20 @@ describe('waitingLabel', () => {
     ['stale driver', taskView('T-001', { status: 'running', stale: true }), undefined, 'stale driver'],
     ['blocked', taskView('T-001', { status: 'blocked' }), undefined, 'blocked'],
     ['failed', taskView('T-001', { status: 'failed' }), undefined, 'failed'],
-    ['questions', taskView('T-001', { status: 'awaiting_gate', stage: 'synthesize' }), 'questions.md', 'answer questions'],
+    [
+      'questions',
+      taskView('T-001', { status: 'awaiting_gate', stage: 'synthesize' }),
+      'questions.md',
+      'answer questions',
+    ],
     ['design', taskView('T-001', { status: 'awaiting_gate', stage: 'design' }), 'design.md', 'review design'],
     ['plan', taskView('T-001', { status: 'awaiting_gate', stage: 'plan' }), 'plan.md', 'approve plan'],
-    ['onboarding', taskView('T-001', { status: 'awaiting_gate', stage: 'propose' }), 'onboarding.md', 'review onboarding'],
+    [
+      'onboarding',
+      taskView('T-001', { status: 'awaiting_gate', stage: 'propose' }),
+      'onboarding.md',
+      'review onboarding',
+    ],
     ['no key file', taskView('T-001', { status: 'awaiting_gate', stage: 'merge' }), undefined, 'approve merge'],
   ])('%s', (_name, view, keyFile, expected) => {
     expect(waitingLabel(view, keyFile)).toBe(expected);
@@ -86,8 +102,18 @@ describe('waitingLabel', () => {
 
 describe('size labels', () => {
   it.each([
-    ['given', taskView('T-001', { status: 'ready', size: { value: 'small', source: 'given' } }), 'small', 'small (set by --size)'],
-    ['signal', taskView('T-001', { status: 'ready', size: { value: 'medium', source: 'signal' } }), 'medium', 'medium (chosen at intake)'],
+    [
+      'given',
+      taskView('T-001', { status: 'ready', size: { value: 'small', source: 'given' } }),
+      'small',
+      'small (set by --size)',
+    ],
+    [
+      'signal',
+      taskView('T-001', { status: 'ready', size: { value: 'medium', source: 'signal' } }),
+      'medium',
+      'medium (chosen at intake)',
+    ],
     ['unsized', taskView('T-001', { status: 'ready' }), '-', '-'],
   ])('%s', (_name, view, short, detail) => {
     expect(sizeLabel(view)).toBe(short);
@@ -99,7 +125,11 @@ describe('queueMarkers', () => {
   it.each([
     { name: 'an eligible task', entry: { waitsFor: [] }, expected: [] },
     { name: 'a waiting task', entry: { waitsFor: ['T-008', 'T-009'] }, expected: ['waits for T-008, T-009'] },
-    { name: 'a task held without a reason', entry: { waitsFor: [], hold: { source: 'cli' as const } }, expected: ['held by cli'] },
+    {
+      name: 'a task held without a reason',
+      entry: { waitsFor: [], hold: { source: 'cli' as const } },
+      expected: ['held by cli'],
+    },
     {
       name: 'a waiting task held with a reason',
       entry: { waitsFor: ['T-008'], hold: { source: 'skill' as const, reason: 'waits for T-011' } },
@@ -116,7 +146,9 @@ describe('stageStartedAt', () => {
   const structure2 = agentRun('r3', { stage: 'structure', persona: 'critic', startedAt: '2026-01-01T10:20:00.000Z' });
 
   it('is the start of the earliest run in the trailing streak of the current stage', () => {
-    expect(stageStartedAt({ stage: 'structure', runs: [plan, structure1, structure2] })).toBe('2026-01-01T10:05:00.000Z');
+    expect(stageStartedAt({ stage: 'structure', runs: [plan, structure1, structure2] })).toBe(
+      '2026-01-01T10:05:00.000Z'
+    );
   });
 
   it('ignores an earlier streak of the same stage', () => {
@@ -138,13 +170,24 @@ describe('compactStatusLine', () => {
   ];
 
   it('shows the stage, size, status and time in stage from the given clock', () => {
-    const view = taskView('T-001', { status: 'running', stage: 'structure', runs, size: { value: 'medium', source: 'given' } });
+    const view = taskView('T-001', {
+      status: 'running',
+      stage: 'structure',
+      runs,
+      size: { value: 'medium', source: 'given' },
+    });
 
-    expect(compactStatusLine(view, new Date('2026-01-01T10:32:00.000Z'))).toBe('structure  medium  running  27m00s in stage');
+    expect(compactStatusLine(view, new Date('2026-01-01T10:32:00.000Z'))).toBe(
+      'structure  medium  running  27m00s in stage'
+    );
   });
 
   it('shows a dash for the size and the time before the stage runs', () => {
-    const view = taskView('T-001', { status: 'ready', stage: 'pr', runs: [commandRun('r1', { stage: 'build', startedAt: '2026-01-01T10:00:00.000Z' })] });
+    const view = taskView('T-001', {
+      status: 'ready',
+      stage: 'pr',
+      runs: [commandRun('r1', { stage: 'build', startedAt: '2026-01-01T10:00:00.000Z' })],
+    });
 
     expect(compactStatusLine(view, new Date('2026-01-01T10:32:00.000Z'))).toBe('pr  -  ready  - in stage');
   });

@@ -14,7 +14,8 @@ export interface ViewTabStripProps {
 }
 
 function stripSpans(active: ViewTab, fileCount: number, barFocused: boolean): Span[] {
-  const cells = tabStripCells(fileCount).map((cell) => ({ id: cell.tab, label: cell.label }));
+  const cells = tabStripCells(fileCount).map(cell => ({ id: cell.tab, label: cell.label }));
+
   return tabStripSpans(cells, active, barFocused);
 }
 

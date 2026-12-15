@@ -1,5 +1,4 @@
 import path from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
 import { packageDefaultsDir } from '../config/init.js';
@@ -13,7 +12,7 @@ describe('formatWorkflow', () => {
   it('shows where each shipped stage fails back to', () => {
     const lines = formatWorkflow(ShippedConfig.load()).split('\n');
 
-    const line = (prefix: string) => lines.find((candidate) => candidate.startsWith(prefix)) ?? '';
+    const line = (prefix: string) => lines.find(candidate => candidate.startsWith(prefix)) ?? '';
     expect(lines[0]).toContain('ON FAIL');
     expect(line('merge')).toContain('build (max 1)');
     expect(line('review')).toContain('build (max 1)');
@@ -26,8 +25,11 @@ describe('formatWorkflow', () => {
 
     const lines = formatWorkflow({ ...shipped, workflow: onboardWorkflow(shipped.workflow) }).split('\n');
 
-    expect(lines.find((candidate) => candidate.startsWith('apply'))).toContain('apply-onboarding');
-    expect(lines.find((candidate) => candidate.startsWith('trial-checks'))).toMatch(/^trial-checks\s+trial-checks\s+auto\s/);
+    expect(lines.find(candidate => candidate.startsWith('apply'))).toContain('apply-onboarding');
+
+    expect(lines.find(candidate => candidate.startsWith('trial-checks'))).toMatch(
+      /^trial-checks\s+trial-checks\s+auto\s/
+    );
   });
 });
 
@@ -37,6 +39,6 @@ describe('formatPersonas', () => {
 
     const lines = formatPersonas(config).split('\n');
 
-    expect(lines.some((line) => line.startsWith('structure-reviewer'))).toBe(true);
+    expect(lines.some(line => line.startsWith('structure-reviewer'))).toBe(true);
   });
 });

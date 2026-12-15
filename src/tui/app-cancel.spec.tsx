@@ -1,8 +1,8 @@
 import { setImmediate } from 'node:timers/promises';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { CancelPreview } from '../engine/engine-contracts.js';
+
 import { taskView } from '../testing/fake-factory-app.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
@@ -11,27 +11,38 @@ import { CANCEL_ARM_MS } from './cancel-confirm.js';
 const harnesses: TuiHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 const PREVIEW: CancelPreview = { taskId: 'T-001', worktree: true, branch: true, pullRequest: 23 };
 const NOTICE = 'Press x again to cancel T-001 (removes worktree, branch, closes PR #23)';
 
 async function started(timers = new ManualTimerScheduler()): Promise<{ h: TuiHarness; timers: ManualTimerScheduler }> {
-  const h = TuiHarness.create([taskView('T-001', { status: 'paused' }), taskView('T-002', { status: 'paused' })], { timers });
+  const h = TuiHarness.create([taskView('T-001', { status: 'paused' }), taskView('T-002', { status: 'paused' })], {
+    timers,
+  });
+
   harnesses.push(h);
   h.app.previewCancel.mockResolvedValue(PREVIEW);
   await h.start();
+
   return { h, timers };
 }
 
 /** Holds the next preview until the returned function is called, as a slow gh would. */
 function holdPreview(h: TuiHarness): () => Promise<void> {
   let release = (): void => undefined;
-  const held = new Promise<CancelPreview>((resolve) => {
-    release = () => resolve(PREVIEW);
+
+  const held = new Promise<CancelPreview>(resolve => {
+    release = () => {
+      resolve(PREVIEW);
+    };
   });
+
   h.app.previewCancel.mockReturnValueOnce(held);
+
   return async () => {
     release();
     await setImmediate();
@@ -100,7 +111,7 @@ describe('cancelling a task with x', () => {
     await h.press('x', 'x');
     await finishPreview();
 
-    await h.waitFor((frame) => frame.includes(NOTICE));
+    await h.waitFor(frame => frame.includes(NOTICE));
     expect(h.app.cancel).not.toHaveBeenCalled();
   });
 
@@ -123,7 +134,7 @@ describe('cancelling a task with x', () => {
     expect(h.frame()).toContain(NOTICE);
     timers.advance(1);
 
-    await h.waitFor((frame) => !frame.includes(NOTICE));
+    await h.waitFor(frame => !frame.includes(NOTICE));
     await h.press('x');
     expect(h.frame()).toContain(NOTICE);
     expect(h.app.cancel).not.toHaveBeenCalled();

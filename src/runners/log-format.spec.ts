@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { commandLogStderr, commandLogText, formatAgyLogLine, formatClaudeLogLine, formatCommandLogLine, shortText } from './log-format.js';
+
+import {
+  commandLogStderr,
+  commandLogText,
+  formatAgyLogLine,
+  formatClaudeLogLine,
+  formatCommandLogLine,
+  shortText,
+} from './log-format.js';
 import { readFixture } from './testing/run-request-factory.js';
 
 function formatAll(lines: string[], format: (raw: string) => string | undefined): string[] {
@@ -31,7 +39,10 @@ describe('formatClaudeLogLine', () => {
   });
 
   it('renders a fac note verbatim', () => {
-    const raw = JSON.stringify({ type: 'fac_note', text: 'claude did not exit after its last result; fac ended it after 60s' });
+    const raw = JSON.stringify({
+      type: 'fac_note',
+      text: 'claude did not exit after its last result; fac ended it after 60s',
+    });
 
     expect(formatClaudeLogLine(raw)).toBe('claude did not exit after its last result; fac ended it after 60s');
   });
@@ -71,7 +82,10 @@ describe('commandLogText', () => {
 
 describe('commandLogStderr', () => {
   it('returns the whole text of a stderr line and nothing for stdout or unparsable lines', () => {
-    expect(commandLogStderr(JSON.stringify({ stream: 'stderr', text: 'rebase conflict: a\nb' }))).toBe('rebase conflict: a\nb');
+    expect(commandLogStderr(JSON.stringify({ stream: 'stderr', text: 'rebase conflict: a\nb' }))).toBe(
+      'rebase conflict: a\nb'
+    );
+
     expect(commandLogStderr(JSON.stringify({ stream: 'stdout', text: 'fine' }))).toBeUndefined();
     expect(commandLogStderr('not json')).toBeUndefined();
   });

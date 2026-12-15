@@ -23,7 +23,7 @@ describe('PULL_URL', () => {
   it('matches a GitHub pull URL and captures its number, stopping at quotes and brackets', () => {
     const matches = [...'["https://github.com/acme/app/pull/12"] (https://github.com/a/b/pull/3)'.matchAll(PULL_URL)];
 
-    expect(matches.map((match) => [match[0], match[1]])).toEqual([
+    expect(matches.map(match => [match[0], match[1]])).toEqual([
       ['https://github.com/acme/app/pull/12', '12'],
       ['https://github.com/a/b/pull/3', '3'],
     ]);

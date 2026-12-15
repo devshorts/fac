@@ -1,17 +1,19 @@
 import type { ChangedFile, ChangedHunk, ChangeSet, CommitState } from '../git/change-set.js';
+
 import { diffTotalsParts, type DiffTotalsParts } from './change-size.js';
 
 /** The pieces of a change summary such as "4 files +12 -3, 2 uncommitted", for a caller that styles each one. */
 export interface ChangeSummaryParts {
   readonly files: string;
   /** undefined with no changed files. */
-  readonly lines: Pick<DiffTotalsParts, 'insertions' | 'deletions'> | undefined;
+  readonly lines: Pick<DiffTotalsParts, 'deletions' | 'insertions'> | undefined;
   /** "2 uncommitted"; undefined when every change is committed. */
   readonly uncommitted: string | undefined;
 }
 
 export function changeSummaryParts({ totals, uncommittedFiles }: ChangeSet): ChangeSummaryParts {
   const { files, insertions, deletions } = diffTotalsParts(totals);
+
   return {
     files,
     lines: totals.files === 0 ? undefined : { insertions, deletions },
@@ -35,8 +37,11 @@ export function commitStateLabel(commit: CommitState): string {
  */
 export function contextDetail(file: ChangedFile, hunk: ChangedHunk | undefined): string {
   const state = `(${commitStateLabel(file.commit)})`;
-  if (hunk === undefined) return state;
+  if (hunk === undefined) {
+    return state;
+  }
   const [start, count] = hunk.newLines === 0 ? [hunk.oldStart, hunk.oldLines] : [hunk.newStart, hunk.newLines];
+
   return `${state} lines ${start}-${start + count - 1}`;
 }
 

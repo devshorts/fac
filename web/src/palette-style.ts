@@ -10,9 +10,11 @@ const WEB_COLORS = {
 
 /** CSS custom properties (--cyan, --muted, ...) that styles.css reads; the only hex values the page uses. */
 export const PALETTE_VARIABLES: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.entries({ ...PALETTE, ...WEB_COLORS }).map(([name, value]) => [`--${name}`, value]),
+  Object.entries({ ...PALETTE, ...WEB_COLORS }).map(([name, value]) => [`--${name}`, value])
 );
 
 export function applyPalette(element: HTMLElement): void {
-  Object.entries(PALETTE_VARIABLES).forEach(([name, value]) => element.style.setProperty(name, value));
+  Object.entries(PALETTE_VARIABLES).forEach(([name, value]) => {
+    element.style.setProperty(name, value);
+  });
 }

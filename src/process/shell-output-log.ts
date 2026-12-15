@@ -1,10 +1,11 @@
+import type { Readable } from 'node:stream';
+
 import fs from 'node:fs';
 import readline from 'node:readline';
-import type { Readable } from 'node:stream';
 
 const TAIL_LINES = 40;
 
-export type StreamName = 'stdout' | 'stderr';
+export type StreamName = 'stderr' | 'stdout';
 
 /** Appends one line in the run-log format that `fac logs` reads. */
 export function appendShellLogLine(logPath: string, stream: StreamName, text: string): void {

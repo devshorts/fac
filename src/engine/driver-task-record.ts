@@ -6,7 +6,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 
-export type NewRun = Omit<RunRecord, 'runId' | 'startedAt' | 'logPath'>;
+export type NewRun = Omit<RunRecord, 'logPath' | 'runId' | 'startedAt'>;
 
 export interface StartedRun {
   runId: string;
@@ -24,11 +24,6 @@ export interface TaskRecordDeps {
 
 /** The driver's in-memory copy of one task; every change is saved immediately. */
 export class TaskRecord {
-  constructor(
-    private readonly deps: TaskRecordDeps,
-    private current: TaskState,
-  ) {}
-
   get state(): TaskState {
     return this.current;
   }
@@ -37,21 +32,50 @@ export class TaskRecord {
     return this.current.id;
   }
 
+  constructor(
+    private readonly deps: TaskRecordDeps,
+    private current: TaskState
+  ) {}
+
+  /** Stamps endedAt and durationMs from one env.now() reading. durationMs = max(0, endedAt - startedAt). */
+  endRun(runId: string, patch: Partial<RunRecord>): void {
+    const ended = this.deps.env.now();
+    const startedAt = this.current.runs.find(run => run.runId === runId)?.startedAt;
+    this.updateRun(runId, { ...patch, endedAt: ended.toISOString(), ...durationSince(startedAt, ended) });
+  }
+
+  nowIso(): string {
+    return this.deps.env.now().toISOString();
+  }
+
+  /** Appends a finished run of kind skipped; it has no log, so no file is created. Returns its runId. */
+  recordSkip(input: { stage: string; reason: string }): string {
+    const runId = this.deps.env.uuid();
+    const at = this.nowIso();
+
+    const record: RunRecord = {
+      runId,
+      stage: input.stage,
+      kind: 'skipped',
+      startedAt: at,
+      endedAt: at,
+      durationMs: 0,
+      skipReason: input.reason,
+    };
+
+    this.update(task => ({ ...task, runs: [...task.runs, record] }));
+
+    return runId;
+  }
+
   replace(next: TaskState): TaskState {
     if (this.deps.halted()) {
       return this.current;
     }
     this.current = next;
     this.deps.store.save(next);
+
     return next;
-  }
-
-  update(change: (task: TaskState) => TaskState): TaskState {
-    return this.replace({ ...change(this.current), updatedAt: this.nowIso() });
-  }
-
-  nowIso(): string {
-    return this.deps.env.now().toISOString();
   }
 
   startRun(run: NewRun): StartedRun {
@@ -65,44 +89,29 @@ export class TaskRecord {
       startedAt: this.nowIso(),
       logPath: path.relative(this.deps.paths.taskDir(this.taskId), logPath),
     };
-    this.update((task) => ({ ...task, runs: [...task.runs, record] }));
+
+    this.update(task => ({ ...task, runs: [...task.runs, record] }));
+
     return { runId, logPath };
   }
 
-  /** Appends a finished run of kind skipped; it has no log, so no file is created. Returns its runId. */
-  recordSkip(input: { stage: string; reason: string }): string {
-    const runId = this.deps.env.uuid();
-    const at = this.nowIso();
-    const record: RunRecord = {
-      runId,
-      stage: input.stage,
-      kind: 'skipped',
-      startedAt: at,
-      endedAt: at,
-      durationMs: 0,
-      skipReason: input.reason,
-    };
-    this.update((task) => ({ ...task, runs: [...task.runs, record] }));
-    return runId;
+  update(change: (task: TaskState) => TaskState): TaskState {
+    return this.replace({ ...change(this.current), updatedAt: this.nowIso() });
   }
 
   updateRun(runId: string, patch: Partial<RunRecord>): void {
-    this.update((task) => ({
+    this.update(task => ({
       ...task,
-      runs: task.runs.map((run) => (run.runId === runId ? { ...run, ...patch } : run)),
+      runs: task.runs.map(run => (run.runId === runId ? { ...run, ...patch } : run)),
     }));
-  }
-
-  /** Stamps endedAt and durationMs from one env.now() reading. durationMs = max(0, endedAt - startedAt). */
-  endRun(runId: string, patch: Partial<RunRecord>): void {
-    const ended = this.deps.env.now();
-    const startedAt = this.current.runs.find((run) => run.runId === runId)?.startedAt;
-    this.updateRun(runId, { ...patch, endedAt: ended.toISOString(), ...durationSince(startedAt, ended) });
   }
 }
 
 function durationSince(startedAt: string | undefined, ended: Date): Pick<RunRecord, 'durationMs'> {
   const started = startedAt === undefined ? Number.NaN : Date.parse(startedAt);
-  if (!Number.isFinite(started)) return {};
+  if (!Number.isFinite(started)) {
+    return {};
+  }
+
   return { durationMs: Math.max(0, ended.getTime() - started) };
 }

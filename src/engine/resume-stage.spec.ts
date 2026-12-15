@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TaskSizing, TaskState } from '../tasks/task-state.js';
+
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { resumableStages, resumeFromProblem, stagesBetween } from './resume-stage.js';
 
@@ -12,6 +13,7 @@ const workflow = EngineFixtures.workflow({
     { name: 'ci', description: 'CI', persona: 'ci-shepherd' },
   ],
 });
+
 const SMALL: TaskSizing = { value: 'small', source: 'given' };
 
 function task(overrides: Partial<TaskState> = {}): TaskState {
@@ -19,31 +21,31 @@ function task(overrides: Partial<TaskState> = {}): TaskState {
 }
 
 describe('resumeFromProblem', () => {
-  it.each(['build', 'review', 'pr'])('accepts %s for an unsized task at pr', (from) => {
+  it.each(['build', 'review', 'pr'])('accepts %s for an unsized task at pr', from => {
     expect(resumeFromProblem({ workflow, task: task(), from })).toBeUndefined();
   });
 
   it('names an unknown stage and the stages the task can resume from', () => {
     expect(resumeFromProblem({ workflow, task: task(), from: 'nope' })).toBe(
-      'Stage "nope" is not in the workflow; T-001 can resume from: build, review, pr.',
+      'Stage "nope" is not in the workflow; T-001 can resume from: build, review, pr.'
     );
   });
 
   it('refuses a stage after the current one', () => {
     expect(resumeFromProblem({ workflow, task: task(), from: 'ci' })).toBe(
-      'Stage "ci" comes after the current stage "pr"; --from only goes back.',
+      'Stage "ci" comes after the current stage "pr"; --from only goes back.'
     );
   });
 
   it('refuses a stage the task size skips', () => {
     expect(resumeFromProblem({ workflow, task: task({ size: SMALL }), from: 'review' })).toBe(
-      'Stage "review" does not run for T-001: size small is not in [large].',
+      'Stage "review" does not run for T-001: size small is not in [large].'
     );
   });
 
   it('reports a current stage missing from the workflow before comparing order', () => {
     expect(resumeFromProblem({ workflow, task: task({ stage: 'ghost' }), from: 'build' })).toBe(
-      'Stage "ghost" is not in the workflow; check .factory/factory.yaml',
+      'Stage "ghost" is not in the workflow; check .factory/factory.yaml'
     );
   });
 });

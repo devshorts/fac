@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
-import { agentRun, taskView, type FakeFactoryApp } from '../testing/fake-factory-app.js';
+
+import { agentRun, type FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
 import { PANEL_TOP } from './screen-layout.js';
 
@@ -11,16 +12,28 @@ const PLAN_RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: 
 const CHANGED_TITLE = 'Changed by the engine';
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 /** Starts the TUI on `views` and forgets the listing its first frame made. */
-async function started(views: TaskView[], options: Pick<TuiHarnessOptions, 'size' | 'handoff'> = {}): Promise<TuiHarness> {
+async function started(
+  views: TaskView[],
+  options: Pick<TuiHarnessOptions, 'handoff' | 'size'> = {}
+): Promise<TuiHarness> {
   const h = TuiHarness.create(views, options);
   harnesses.push(h);
-  h.writeTaskFile('T-001', 'brief.md', Array.from({ length: 80 }, (_, index) => `brief line ${index + 1}`).join('\n\n'));
+
+  h.writeTaskFile(
+    'T-001',
+    'brief.md',
+    Array.from({ length: 80 }, (_, index) => `brief line ${index + 1}`).join('\n\n')
+  );
+
   await h.start();
   h.app.listTasks.mockClear();
+
   return h;
 }
 
@@ -31,6 +44,7 @@ function runningViews(): TaskView[] {
 /** The view of T-001 after the engine applied a change. */
 function changedView(status: TaskStatus): TaskView {
   const view = taskView('T-001', { status });
+
   return { ...view, task: { ...view.task, title: CHANGED_TITLE } };
 }
 
@@ -66,7 +80,14 @@ describe('keys that only change the screen do not list the tasks', () => {
   });
 
   it('scrolling the graph overlay', async () => {
-    await expectKeysWithoutReload(await started(runningViews(), { size: { rows: 8 } }), 'g', KEYS.down, KEYS.up, KEYS.right, KEYS.esc);
+    await expectKeysWithoutReload(
+      await started(runningViews(), { size: { rows: 8 } }),
+      'g',
+      KEYS.down,
+      KEYS.up,
+      KEYS.right,
+      KEYS.esc
+    );
   });
 });
 
@@ -87,7 +108,11 @@ describe('the mouse does not list the tasks', () => {
 
   it('when a click selects a task', async () => {
     const h = await started(runningViews());
-    const y = h.frame().split('\n').findIndex((row) => row.includes('Task T-002'));
+
+    const y = h
+      .frame()
+      .split('\n')
+      .findIndex(row => row.includes('Task T-002'));
 
     await h.click({ x: 8, y });
 
@@ -119,8 +144,9 @@ const CHANGES: readonly ChangeCase[] = [
     status: 'paused',
     keys: ['x', 'x'],
     onCall: (app, effect) =>
-      app.cancel.mockImplementation(async (taskId) => {
+      app.cancel.mockImplementation(async taskId => {
         effect();
+
         return { taskId, steps: [], failed: false };
       }),
   },
@@ -130,13 +156,21 @@ const CHANGES: readonly ChangeCase[] = [
     keys: ['b', KEYS.enter],
     onCall: (app, effect) => app.resume.mockImplementation(effect),
   },
-  { name: 'remove the worktree', status: 'paused', keys: ['W'], onCall: (app, effect) => app.clean.mockImplementation(effect) },
+  {
+    name: 'remove the worktree',
+    status: 'paused',
+    keys: ['W'],
+    onCall: (app, effect) => app.clean.mockImplementation(effect),
+  },
 ];
 
 describe('keys that change a task', () => {
   it.each(CHANGES)('$name shows the new state at once', async ({ status, keys, onCall }) => {
     const h = await started([taskView('T-001', { status })]);
-    onCall(h.app, () => h.app.replaceView(changedView('paused')));
+
+    onCall(h.app, () => {
+      h.app.replaceView(changedView('paused'));
+    });
 
     await h.press(...keys);
 
@@ -145,6 +179,7 @@ describe('keys that change a task', () => {
 
   it.each(CHANGES)('$name that fails shows the error and still lists the tasks', async ({ status, keys, onCall }) => {
     const h = await started([taskView('T-001', { status })]);
+
     onCall(h.app, () => {
       h.app.replaceView(changedView(status));
       throw new Error('driver refused');
@@ -165,8 +200,10 @@ describe('keys that open a program', () => {
   ])('$name shows what the program changed once it closes', async ({ key }) => {
     const run = vi.fn(async () => {
       h.app.replaceView(changedView('paused'));
+
       return 0;
     });
+
     const h = await started([taskView('T-001', { status: 'paused' })], { handoff: { run } });
     h.app.resumeTarget.mockReturnValue({ argv: ['agent'], cwd: '.', sessionName: 'fac T-001 plan (planner)' });
 
@@ -181,7 +218,7 @@ interface SendCase {
   readonly name: string;
   readonly status: TaskStatus;
   readonly open: readonly string[];
-  readonly call: 'say' | 'reply';
+  readonly call: 'reply' | 'say';
   /** Keys that lead from the sent line back to the dashboard. */
   readonly back: readonly string[];
 }
@@ -190,13 +227,22 @@ const SENDS: readonly SendCase[] = [
   { name: 'a reply typed after r', status: 'awaiting_gate', open: ['r'], call: 'reply', back: [] },
   { name: 'a message typed after t', status: 'running', open: ['t'], call: 'say', back: [] },
   { name: 'a message from the dashboard prompt', status: 'running', open: ['m'], call: 'say', back: [] },
-  { name: 'a message from the Chat tab', status: 'running', open: [KEYS.enter, 't'], call: 'say', back: [KEYS.esc, KEYS.esc] },
+  {
+    name: 'a message from the Chat tab',
+    status: 'running',
+    open: [KEYS.enter, 't'],
+    call: 'say',
+    back: [KEYS.esc, KEYS.esc],
+  },
 ];
 
 describe('sending text', () => {
   it.each(SENDS)('$name shows the new state at once', async ({ status, open, call, back }) => {
     const h = await started([taskView('T-001', { status })]);
-    h.app[call].mockImplementation(() => h.app.replaceView(changedView(status)));
+
+    h.app[call].mockImplementation(() => {
+      h.app.replaceView(changedView(status));
+    });
 
     await h.press(...open);
     await h.type('use the cache');
@@ -207,6 +253,7 @@ describe('sending text', () => {
 
   it.each(SENDS)('$name that fails shows the error and still lists the tasks', async ({ status, open, call }) => {
     const h = await started([taskView('T-001', { status })]);
+
     h.app[call].mockImplementation(() => {
       throw new Error('driver refused');
     });

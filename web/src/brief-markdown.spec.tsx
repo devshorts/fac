@@ -1,7 +1,6 @@
+import { render } from '@testing-library/react';
 import fs from 'node:fs';
 import path from 'node:path';
-
-import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { HOSTILE_BRIEF } from '../../src/testing/web-fixture.js';
@@ -18,10 +17,12 @@ describe('BriefMarkdown', () => {
   });
 
   it('drops javascript: links and keeps https links', () => {
-    const { container } = render(<BriefMarkdown source={'[x](javascript:alert(1)) and [docs](https://example.com/)'} />);
+    const { container } = render(
+      <BriefMarkdown source={'[x](javascript:alert(1)) and [docs](https://example.com/)'} />
+    );
 
-    const hrefs = [...container.querySelectorAll('a')].map((link) => link.getAttribute('href') ?? '');
-    expect(hrefs.some((href) => href.startsWith('javascript:'))).toBe(false);
+    const hrefs = [...container.querySelectorAll('a')].map(link => link.getAttribute('href') ?? '');
+    expect(hrefs.some(href => href.startsWith('javascript:'))).toBe(false);
     expect(hrefs).toContain('https://example.com/');
   });
 
@@ -35,10 +36,11 @@ describe('BriefMarkdown', () => {
 describe('web sources', () => {
   it('never inject raw HTML', () => {
     const dir = path.dirname(new URL(import.meta.url).pathname);
+
     const offenders = fs
       .readdirSync(dir, { recursive: true, encoding: 'utf8' })
-      .filter((name) => /\.(ts|tsx)$/.test(name) && !name.endsWith('.spec.tsx'))
-      .filter((name) => /dangerouslySetInnerHTML|rehype-raw/.test(fs.readFileSync(path.join(dir, name), 'utf8')));
+      .filter(name => /\.(ts|tsx)$/.test(name) && !name.endsWith('.spec.tsx'))
+      .filter(name => /dangerouslySetInnerHTML|rehype-raw/.test(fs.readFileSync(path.join(dir, name), 'utf8')));
 
     expect(offenders).toEqual([]);
   });

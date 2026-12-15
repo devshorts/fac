@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { parseSignals } from '../engine/signals.js';
@@ -24,6 +23,7 @@ describe.skipIf(!claude.enabled)(claude.suiteTitle('ClaudeRunner (live)'), () =>
 
   function expectLiveModelOnEverySpawn(): void {
     expect(fixture.launcher.spawns.length).toBeGreaterThan(0);
+
     fixture.launcher.spawns.forEach((_, index) => {
       expect(fixture.launcher.flagValue(index, '--model')).toBe(LIVE_MODELS.claude);
     });
@@ -32,6 +32,7 @@ describe.skipIf(!claude.enabled)(claude.suiteTitle('ClaudeRunner (live)'), () =>
   it('writes a file into the task folder and returns a verdict', async () => {
     const token = liveToken(systemEnv, 'NOTE');
     const note = fixture.taskFile('live-note.md');
+
     const firstMessage = [
       `Use the Write tool to create the file ${note} containing exactly this one line: ${token}`,
       'Then end your reply with the line: VERDICT: PASS',
@@ -47,13 +48,18 @@ describe.skipIf(!claude.enabled)(claude.suiteTitle('ClaudeRunner (live)'), () =>
 
   it('folds a message sent mid-turn into the same turn', async () => {
     const token = liveToken(systemEnv, 'EXTRA');
-    const files = ['one.txt', 'two.txt', 'three.txt'].map((name) => fixture.taskFile(name));
-    files.forEach((file, index) => fs.writeFileSync(file, `file-${index + 1}\n`));
+    const files = ['one.txt', 'two.txt', 'three.txt'].map(name => fixture.taskFile(name));
+
+    files.forEach((file, index) => {
+      fs.writeFileSync(file, `file-${index + 1}\n`);
+    });
+
     const channel = new LogTriggeredChannel({
       logPath: fixture.logPathFor('run-1.jsonl'),
       trigger: isClaudeToolUseLine,
       messages: [`The extra token is ${token}. Include it in your final reply.`],
     });
+
     const firstMessage = [
       `Read these files one at a time with the Read tool, in this order: ${files.join(', ')}.`,
       'Then reply with one line holding each file content and any extra token a later user message gives you.',
@@ -72,14 +78,18 @@ describe.skipIf(!claude.enabled)(claude.suiteTitle('ClaudeRunner (live)'), () =>
     const runner = fixture.runner('claude');
 
     const first = await runner.run(
-      fixture.request('claude', { firstMessage: `The code word is ${token}. Reply with exactly OK.`, logName: 'run-1.jsonl' }),
+      fixture.request('claude', {
+        firstMessage: `The code word is ${token}. Reply with exactly OK.`,
+        logName: 'run-1.jsonl',
+      })
     );
+
     const second = await runner.run(
       fixture.request('claude', {
         firstMessage: 'What was the code word? Reply with only the code word.',
         logName: 'run-2.jsonl',
         resumeSessionId: first.sessionId,
-      }),
+      })
     );
 
     expect(second.sessionId).toBe(first.sessionId);
@@ -94,6 +104,7 @@ describe.skipIf(!claude.enabled)(claude.suiteTitle('ClaudeRunner (live)'), () =>
       trigger: isClaudeInitLine,
       controlAfter: 'stop',
     });
+
     const firstMessage = 'Count from 1 to 400, one number per line.';
 
     const outcome = await fixture.runner('claude').run(fixture.request('claude', { firstMessage, channel }));

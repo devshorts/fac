@@ -1,8 +1,9 @@
 import { Lexer, type Token, type Tokens } from 'marked';
 
+import type { Tone } from './theme.js';
+
 import { webLinkUrl } from '../terminal/terminal-hyperlink.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from './styled-text.js';
-import type { Tone } from './theme.js';
 import { wrapSpans } from './word-wrap.js';
 
 interface InlineStyle {
@@ -20,13 +21,16 @@ function styled(text: string, style: InlineStyle): Span {
 function linkSpans(token: Tokens.Link, style: InlineStyle): Span[] {
   const label = inlineSpans(token.tokens, style);
   const url = webLinkUrl(token.href);
-  return url === undefined ? label : label.map((piece) => ({ ...piece, tone: 'code', underline: true, url }));
+
+  return url === undefined ? label : label.map(piece => ({ ...piece, tone: 'code', underline: true, url }));
 }
 
 function inlineSpan(token: Token, style: InlineStyle): Span[] {
   switch (token.type) {
     case 'text':
-      return 'tokens' in token && token.tokens !== undefined ? inlineSpans(token.tokens, style) : [styled(token.text, style)];
+      return 'tokens' in token && token.tokens !== undefined
+        ? inlineSpans(token.tokens, style)
+        : [styled(token.text, style)];
     case 'escape':
       return [styled(token.text, style)];
     case 'codespan':
@@ -48,33 +52,44 @@ function inlineSpan(token: Token, style: InlineStyle): Span[] {
 }
 
 function inlineSpans(tokens: readonly Token[], style: InlineStyle): Span[] {
-  return tokens.flatMap((token) => inlineSpan(token, style));
+  return tokens.flatMap(token => inlineSpan(token, style));
 }
 
 /** Splits spans at newlines, so source line breaks inside a paragraph stay line breaks. */
 function splitRows(spans: readonly Span[]): Span[][] {
   const rows: Span[][] = [[]];
+
   for (const piece of spans) {
     piece.text.split('\n').forEach((part, index) => {
-      if (index > 0) rows.push([]);
-      if (part.length > 0) rows.at(-1)?.push({ ...piece, text: part });
+      if (index > 0) {
+        rows.push([]);
+      }
+      if (part.length > 0) {
+        rows.at(-1)?.push({ ...piece, text: part });
+      }
     });
   }
+
   return rows;
 }
 
 function wrappedRows(spans: readonly Span[], width: number): StyledLine[] {
-  return splitRows(spans).flatMap((row) => (row.length === 0 ? [EMPTY_LINE] : wrapSpans(row, { width, indent: 0 })));
+  return splitRows(spans).flatMap(row => (row.length === 0 ? [EMPTY_LINE] : wrapSpans(row, { width, indent: 0 })));
 }
 
 function codeLines(text: string, width: number): StyledLine[] {
   const columns = Math.max(width, 1);
-  return text.split('\n').flatMap((line) => {
-    if (line.length === 0) return [EMPTY_LINE];
+
+  return text.split('\n').flatMap(line => {
+    if (line.length === 0) {
+      return [EMPTY_LINE];
+    }
     const rows: StyledLine[] = [];
+
     for (let start = 0; start < line.length; start += columns) {
       rows.push({ spans: [span(line.slice(start, start + columns), 'code')] });
     }
+
     return rows;
   });
 }
@@ -85,7 +100,10 @@ function prefixed(lines: readonly StyledLine[], prefixes: { first: Span; rest: S
 }
 
 function listItemMarker(list: Tokens.List, index: number): string {
-  if (list.ordered) return `${Number(list.start === '' ? 1 : list.start) + index}.`;
+  if (list.ordered) {
+    return `${Number(list.start === '' ? 1 : list.start) + index}.`;
+  }
+
   return /^\s*([-*+])/.exec(list.items[index]?.raw ?? '')?.[1] ?? '-';
 }
 
@@ -95,15 +113,18 @@ function listLines(list: Tokens.List, width: number): StyledLine[] {
     const marker = `${leading}${listItemMarker(list, index)} `;
     const body = blocksLines(item.tokens, width - marker.length);
     const lines = body.length === 0 ? [EMPTY_LINE] : body;
+
     return prefixed(lines, { first: span(marker, 'text'), rest: span(' '.repeat(marker.length), 'text') });
   });
 }
 
 function quoteLines(quote: Tokens.Blockquote, width: number): StyledLine[] {
-  const body = blocksLines(quote.tokens, width - QUOTE_MARKER.length).map((line) => ({
-    spans: line.spans.map((piece) => ({ ...piece, tone: 'dim' as const })),
+  const body = blocksLines(quote.tokens, width - QUOTE_MARKER.length).map(line => ({
+    spans: line.spans.map(piece => ({ ...piece, tone: 'dim' as const })),
   }));
+
   const marker = span(QUOTE_MARKER, 'dim');
+
   return prefixed(body, { first: marker, rest: marker });
 }
 
@@ -113,7 +134,12 @@ function blockLines(token: Token, width: number): StyledLine[] {
       return wrappedRows(inlineSpans(token.tokens ?? [], { tone: 'bright', bold: true }), width);
     case 'paragraph':
     case 'text':
-      return wrappedRows('tokens' in token && token.tokens !== undefined ? inlineSpans(token.tokens, TEXT_STYLE) : [styled(token.text, TEXT_STYLE)], width);
+      return wrappedRows(
+        'tokens' in token && token.tokens !== undefined
+          ? inlineSpans(token.tokens, TEXT_STYLE)
+          : [styled(token.text, TEXT_STYLE)],
+        width
+      );
     case 'code':
       return codeLines(token.text, width);
     case 'list':
@@ -141,15 +167,19 @@ function trailingNewlines(text: string): number {
 function blocksLines(tokens: readonly Token[], width: number): StyledLine[] {
   const lines: StyledLine[] = [];
   let gap = 0;
+
   for (const token of tokens) {
     if (token.type === 'space') {
       gap += newlineCount(token.raw);
       continue;
     }
-    if (lines.length > 0) lines.push(...Array.from({ length: Math.max(gap - 1, 0) }, () => EMPTY_LINE));
+    if (lines.length > 0) {
+      lines.push(...Array.from({ length: Math.max(gap - 1, 0) }, () => EMPTY_LINE));
+    }
     lines.push(...blockLines(token, width));
     gap = trailingNewlines(token.raw);
   }
+
   return lines;
 }
 

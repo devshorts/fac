@@ -1,21 +1,23 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { GroupProcess, SpawnOptions } from './process-launcher.js';
 
 import { LoggedShellRunner } from './logged-shell-runner.js';
 import { NodeProcessLauncher } from './node-process-launcher.js';
-import type { GroupProcess, SpawnOptions } from './process-launcher.js';
 
 class ExitObservingLauncher extends NodeProcessLauncher {
   leaderExited = false;
 
   override spawn(command: string, args: string[], options: SpawnOptions): GroupProcess {
     const child = super.spawn(command, args, options);
+
     void child.exited.then(() => {
       this.leaderExited = true;
     });
+
     return child;
   }
 }
@@ -43,7 +45,7 @@ describe('LoggedShellRunner', () => {
       .readFileSync(logPath, 'utf8')
       .trim()
       .split('\n')
-      .map((line) => JSON.parse(line));
+      .map(line => JSON.parse(line));
   }
 
   it('logs each line as JSONL with its stream', async () => {

@@ -1,32 +1,33 @@
 import path from 'node:path';
 
 import type { CancelReport, FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+import type { LinkOpener } from '../process/link-opener.js';
+import type { Clipboard } from './clipboard.js';
+import type { InputOnlyAction, KeyAction, KeyScope } from './key-bindings.js';
+import type { FocusKey } from './task-view/task-view-focus.js';
+
 import { errorMessage } from '../engine/errors.js';
 import { RESUMABLE_STATUSES, resumableStages } from '../engine/resume-stage.js';
 import { missingStageMessage } from '../engine/stage-lookup.js';
 import { configForTask } from '../engine/task-workflow.js';
-import type { LinkOpener } from '../process/link-opener.js';
-import { startedError, type QueueMove } from '../queue/task-queue.js';
+import { type QueueMove, startedError } from '../queue/task-queue.js';
 import { isQueued, type TaskStatus } from '../tasks/task-state.js';
 import { sessionResumeCommandLine } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
-import { cancelNotice, type ArmedCancel } from './cancel-confirm.js';
-import type { Clipboard } from './clipboard.js';
+import { type ArmedCancel, cancelNotice } from './cancel-confirm.js';
 import { draftTemplate, parseDraft } from './editor-draft.js';
-import { editFile, editText, type EditorLauncher } from './editor-launch.js';
-import type { InputOnlyAction, KeyAction, KeyScope } from './key-bindings.js';
+import { editFile, type EditorLauncher, editText } from './editor-launch.js';
 import {
   briefChoiceError,
+  type ChoiceStep,
   isTextStep,
   moveChoice,
   newTaskConfirmation,
+  type NewTaskStep,
   pickChoice,
   stepAfterEditor,
-  type ChoiceStep,
-  type NewTaskStep,
 } from './new-task-form.js';
 import { promptRoute } from './prompt-route.js';
-import type { FocusKey } from './task-view/task-view-focus.js';
 
 export type LinePurpose = 'reply' | 'talk';
 
@@ -130,19 +131,23 @@ export interface KeyActionDeps {
   readonly controls: TuiControls;
 }
 
-export type KeyActionHandler = () => void | Promise<void>;
+export type KeyActionHandler = () => Promise<void> | void;
 
 function requireSelected(deps: KeyActionDeps): TaskView {
   if (deps.selected === undefined) {
     throw new Error('No task selected.');
   }
+
   return deps.selected;
 }
 
 /** The key that ran `action`, for status text about it. */
 function pressedKey(deps: KeyActionDeps, action: KeyAction): string {
   const key = deps.firstKey(action);
-  if (key === undefined) throw new Error(`No key is bound to ${action}`);
+  if (key === undefined) {
+    throw new Error(`No key is bound to ${action}`);
+  }
+
   return key;
 }
 
@@ -152,6 +157,7 @@ async function replyInEditor(deps: KeyActionDeps): Promise<void> {
   const text = parseDraft(await editText(deps.launcher, template));
   if (text === undefined) {
     deps.controls.notify('Reply cancelled (empty).');
+
     return;
   }
   deps.app.reply(task.id, text, 'tui');
@@ -163,6 +169,7 @@ function requireChoiceStep(deps: KeyActionDeps): ChoiceStep {
   if (step === undefined || isTextStep(step)) {
     throw new Error('No choice to pick.');
   }
+
   return step;
 }
 
@@ -182,15 +189,18 @@ async function pickNewTaskChoice(deps: KeyActionDeps): Promise<void> {
   switch (pick.kind) {
     case 'step':
       deps.controls.setNewTaskStep(pick.step);
+
       return;
     case 'edit-brief':
       await editBrief(deps, pick.title);
+
       return;
     case 'submit': {
       deps.controls.closeNewTask();
       const result = deps.app.newTask(pick.input);
       deps.controls.select(result.task.id);
       deps.controls.notify(newTaskConfirmation(pick.input, result, deps.firstKey('pause', 'dashboard')));
+
       return;
     }
   }
@@ -209,6 +219,7 @@ async function openSession(deps: KeyActionDeps): Promise<void> {
   if (deps.selectedLink !== undefined) {
     deps.linkOpener.open(deps.selectedLink);
     deps.controls.notify(`Opened ${deps.selectedLink}`);
+
     return;
   }
   const view = requireSelected(deps);
@@ -216,11 +227,13 @@ async function openSession(deps: KeyActionDeps): Promise<void> {
     const copyKey = deps.firstKey('copy');
     const orCopy = copyKey === undefined ? '' : `, or press ${copyKey}`;
     deps.controls.notify(`${view.task.id} is running: pause or stop first${orCopy}.`);
+
     return;
   }
   const target = deps.app.resumeTarget(view.task.id);
   if (target === undefined) {
     deps.controls.notify(`${view.task.id} has no agent session yet.`);
+
     return;
   }
   const exitCode = await deps.launcher.handoff.run(target.argv, target.cwd);
@@ -231,12 +244,14 @@ function copyResume(deps: KeyActionDeps): void {
   if (deps.selectedLink !== undefined) {
     deps.clipboard.copy(deps.selectedLink);
     deps.controls.notify(`Copied: ${deps.selectedLink}`);
+
     return;
   }
   const { task } = requireSelected(deps);
   const target = deps.app.resumeTarget(task.id);
   if (target === undefined) {
     deps.controls.notify(`${task.id} has no agent session yet.`);
+
     return;
   }
   const line = sessionResumeCommandLine(target);
@@ -248,6 +263,7 @@ async function openTaskFile(deps: KeyActionDeps): Promise<void> {
   const { task } = requireSelected(deps);
   if (deps.nextFile === undefined) {
     deps.controls.notify(`${task.id} has no task files yet.`);
+
     return;
   }
   await editFile(deps.launcher, path.join(deps.app.paths.taskDir(task.id), deps.nextFile));
@@ -259,11 +275,13 @@ function togglePause(deps: KeyActionDeps): void {
   if (task.status === 'ready' && !driverAlive) {
     deps.app.resume(task.id);
     deps.controls.notify(`Started ${task.id}.`);
+
     return;
   }
   if (RESUMABLE_STATUSES.has(task.status)) {
     deps.app.resume(task.id);
     deps.controls.notify(`Resumed ${task.id}.`);
+
     return;
   }
   deps.app.pause(task.id, { source: 'tui' });
@@ -273,14 +291,20 @@ function togglePause(deps: KeyActionDeps): void {
 /** Why a move does nothing at the ends of the queue; undefined when the task can move. */
 function atQueueEnd(move: QueueMove, input: { taskId: string; position: number; length: number }): string | undefined {
   const towardTop = move.kind === 'up' || move.kind === 'top';
-  if (towardTop && input.position === 1) return `${input.taskId} is already first.`;
-  if (!towardTop && input.position === input.length) return `${input.taskId} is already last.`;
+  if (towardTop && input.position === 1) {
+    return `${input.taskId} is already first.`;
+  }
+  if (!towardTop && input.position === input.length) {
+    return `${input.taskId} is already last.`;
+  }
+
   return undefined;
 }
 
 function queuePosition(app: FactoryAppApi, taskId: string): { position: number; length: number } {
   const queue = app.queue();
   const position = findQueued(queue, taskId)?.position ?? 0;
+
   return { position, length: queue.length };
 }
 
@@ -289,11 +313,13 @@ function moveSelectedQueued(deps: KeyActionDeps, move: QueueMove): void {
   const { task } = requireSelected(deps);
   if (!isQueued(task)) {
     deps.controls.notify(startedError(task.id).message);
+
     return;
   }
   const end = atQueueEnd(move, { taskId: task.id, ...queuePosition(deps.app, task.id) });
   if (end !== undefined) {
     deps.controls.notify(end);
+
     return;
   }
 
@@ -307,6 +333,7 @@ function requestApproval(deps: KeyActionDeps): void {
   const { task } = requireSelected(deps);
   if (task.status !== 'awaiting_gate') {
     deps.controls.notify(`${task.id} has no gate to approve (${task.status}).`);
+
     return;
   }
   deps.controls.openApproval({ taskId: task.id, stage: task.stage });
@@ -333,11 +360,13 @@ function openStagePicker(deps: KeyActionDeps): void {
   if (!RESUMABLE_STATUSES.has(task.status)) {
     const key = pressedKey(deps, 'resume-from');
     deps.controls.notify(`${task.id} is ${task.status}; ${key} resumes only a paused, blocked or failed task.`);
+
     return;
   }
   const stages = resumableStages(configForTask(deps.app.config, task).workflow, task);
   if (stages.length === 0) {
     deps.controls.notify(missingStageMessage(task.stage));
+
     return;
   }
   deps.controls.openStagePicker(task.id, stages);
@@ -364,6 +393,7 @@ function focusPrompt(deps: KeyActionDeps): void {
   if (promptRoute(task.status) === undefined) {
     const key = pressedKey(deps, 'focus-prompt');
     deps.controls.notify(`${task.id} is ${task.status}; ${key} messages a blocked, failed, gated or running task.`);
+
     return;
   }
   deps.controls.focusPrompt();
@@ -371,13 +401,17 @@ function focusPrompt(deps: KeyActionDeps): void {
 
 function reportCancel(deps: KeyActionDeps, report: CancelReport): void {
   const { controls } = deps;
-  const failed = report.steps.filter((step) => step.outcome === 'failed');
+  const failed = report.steps.filter(step => step.outcome === 'failed');
   if (failed.length === 0) {
     controls.notify(`Cancelled ${report.taskId}.`);
+
     return;
   }
-  const reasons = failed.map((step) => `${step.step}: ${step.detail}`).join('; ');
-  controls.notifyError(`Cancelled ${report.taskId}, but ${reasons}. Press ${pressedKey(deps, 'cancel-task')} twice to retry.`);
+  const reasons = failed.map(step => `${step.step}: ${step.detail}`).join('; ');
+
+  controls.notifyError(
+    `Cancelled ${report.taskId}, but ${reasons}. Press ${pressedKey(deps, 'cancel-task')} twice to retry.`
+  );
 }
 
 /** The first press arms the cancel of the selected task; the second press, with the arm still set, cancels it. */
@@ -386,12 +420,14 @@ async function cancelTask(deps: KeyActionDeps): Promise<void> {
   if (armed !== undefined) {
     deps.controls.disarmCancel();
     reportCancel(deps, await deps.app.cancel(armed.taskId, { source: 'tui' }));
+
     return;
   }
   const { task } = requireSelected(deps);
   deps.controls.notify(`Checking ${task.id}...`);
+
   await deps.controls.armCancel({ taskId: task.id }, async () =>
-    cancelNotice(await deps.app.previewCancel(task.id), pressedKey(deps, 'cancel-task')),
+    cancelNotice(await deps.app.previewCancel(task.id), pressedKey(deps, 'cancel-task'))
   );
 }
 
@@ -487,84 +523,192 @@ export function changesTasks(action: DispatchedAction): boolean {
 /** One handler per dispatched action; exhaustive so a new binding cannot ship without behaviour. */
 export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction, KeyActionHandler> {
   const { app, controls } = deps;
+
   return {
-    up: () => controls.moveSelection(-1),
-    down: () => controls.moveSelection(1),
+    up: () => {
+      controls.moveSelection(-1);
+    },
+    down: () => {
+      controls.moveSelection(1);
+    },
     'open-view': () => {
       requireSelected(deps);
       controls.openView();
     },
-    'queue-up': () => moveSelectedQueued(deps, { kind: 'up' }),
-    'queue-down': () => moveSelectedQueued(deps, { kind: 'down' }),
-    'queue-top': () => moveSelectedQueued(deps, { kind: 'top' }),
-    'queue-bottom': () => moveSelectedQueued(deps, { kind: 'bottom' }),
-    'split-narrow': () => controls.nudgeSplit(-1),
-    'split-widen': () => controls.nudgeSplit(1),
-    'split-reset': () => controls.resetSplit(),
-    'nav-up': () => controls.navigate('up'),
-    'nav-down': () => controls.navigate('down'),
-    'nav-left': () => controls.navigate('left'),
-    'nav-right': () => controls.navigate('right'),
-    'nav-back': () => controls.navigate('esc'),
-    'toggle-tools': () => controls.navigate('tab'),
-    'show-log': () => controls.navigate('show-log'),
-    'toggle-mouse': () => controls.toggleMouse(),
-    'help-close': () => controls.closeHelp(),
-    approve: () => requestApproval(deps),
-    reply: () => controls.askLine('reply', requireSelected(deps).task.id),
+    'queue-up': () => {
+      moveSelectedQueued(deps, { kind: 'up' });
+    },
+    'queue-down': () => {
+      moveSelectedQueued(deps, { kind: 'down' });
+    },
+    'queue-top': () => {
+      moveSelectedQueued(deps, { kind: 'top' });
+    },
+    'queue-bottom': () => {
+      moveSelectedQueued(deps, { kind: 'bottom' });
+    },
+    'split-narrow': () => {
+      controls.nudgeSplit(-1);
+    },
+    'split-widen': () => {
+      controls.nudgeSplit(1);
+    },
+    'split-reset': () => {
+      controls.resetSplit();
+    },
+    'nav-up': () => {
+      controls.navigate('up');
+    },
+    'nav-down': () => {
+      controls.navigate('down');
+    },
+    'nav-left': () => {
+      controls.navigate('left');
+    },
+    'nav-right': () => {
+      controls.navigate('right');
+    },
+    'nav-back': () => {
+      controls.navigate('esc');
+    },
+    'toggle-tools': () => {
+      controls.navigate('tab');
+    },
+    'show-log': () => {
+      controls.navigate('show-log');
+    },
+    'toggle-mouse': () => {
+      controls.toggleMouse();
+    },
+    'help-close': () => {
+      controls.closeHelp();
+    },
+    approve: () => {
+      requestApproval(deps);
+    },
+    reply: () => {
+      controls.askLine('reply', requireSelected(deps).task.id);
+    },
     'reply-editor': () => replyInEditor(deps),
-    talk: () => controls.askLine('talk', requireSelected(deps).task.id),
-    new: () => controls.openNewTask(),
+    talk: () => {
+      controls.askLine('talk', requireSelected(deps).task.id);
+    },
+    new: () => {
+      controls.openNewTask();
+    },
     open: () => openSession(deps),
-    copy: () => copyResume(deps),
+    copy: () => {
+      copyResume(deps);
+    },
     file: () => openTaskFile(deps),
-    pause: () => togglePause(deps),
-    'resume-from': () => openStagePicker(deps),
-    stop: onSelected(deps, (id) => {
+    pause: () => {
+      togglePause(deps);
+    },
+    'resume-from': () => {
+      openStagePicker(deps);
+    },
+    stop: onSelected(deps, id => {
       app.stop(id);
+
       return `Stopping ${id}.`;
     }),
     'cancel-task': () => cancelTask(deps),
-    clean: onSelected(deps, (id) => {
+    clean: onSelected(deps, id => {
       app.clean(id, { force: false });
+
       return `Removed the worktree of ${id}.`;
     }),
-    all: () => controls.toggleAll(),
-    graph: () => controls.showGraph(),
-    'graph-scroll-up': () => controls.scrollGraph(-1),
-    'graph-scroll-down': () => controls.scrollGraph(1),
-    'graph-tab': () => controls.switchGraphTab(),
-    'graph-close': () => controls.closeGraph(),
-    help: () => controls.showHelp(),
-    quit: () => controls.quit(),
-    'confirm-yes': () => approvePending(deps),
-    'confirm-no': () => cancelPending(deps),
-    'stage-prev': () => controls.moveStageHighlight(-1),
-    'stage-next': () => controls.moveStageHighlight(1),
-    'stage-resume': () => resumeFromPicked(deps),
-    'stage-cancel': () => cancelStagePick(deps),
-    'focus-prompt': () => focusPrompt(deps),
-    'leave-prompt': () => controls.leavePrompt(),
-    'toggle-internals': () => controls.toggleInternals(),
-    'refresh-changes': () => controls.refreshChanges(),
-    'prev-hunk': () => controls.moveHunk(-1),
-    'next-hunk': () => controls.moveHunk(1),
-    'show-more': () => controls.showMoreDiff(),
-    'focus-file-chat': () => controls.focusFileChat(),
-    'form-prev': () => moveNewTaskChoice(deps, -1),
-    'form-next': () => moveNewTaskChoice(deps, 1),
+    all: () => {
+      controls.toggleAll();
+    },
+    graph: () => {
+      controls.showGraph();
+    },
+    'graph-scroll-up': () => {
+      controls.scrollGraph(-1);
+    },
+    'graph-scroll-down': () => {
+      controls.scrollGraph(1);
+    },
+    'graph-tab': () => {
+      controls.switchGraphTab();
+    },
+    'graph-close': () => {
+      controls.closeGraph();
+    },
+    help: () => {
+      controls.showHelp();
+    },
+    quit: () => {
+      controls.quit();
+    },
+    'confirm-yes': () => {
+      approvePending(deps);
+    },
+    'confirm-no': () => {
+      cancelPending(deps);
+    },
+    'stage-prev': () => {
+      controls.moveStageHighlight(-1);
+    },
+    'stage-next': () => {
+      controls.moveStageHighlight(1);
+    },
+    'stage-resume': () => {
+      resumeFromPicked(deps);
+    },
+    'stage-cancel': () => {
+      cancelStagePick(deps);
+    },
+    'focus-prompt': () => {
+      focusPrompt(deps);
+    },
+    'leave-prompt': () => {
+      controls.leavePrompt();
+    },
+    'toggle-internals': () => {
+      controls.toggleInternals();
+    },
+    'refresh-changes': () => {
+      controls.refreshChanges();
+    },
+    'prev-hunk': () => {
+      controls.moveHunk(-1);
+    },
+    'next-hunk': () => {
+      controls.moveHunk(1);
+    },
+    'show-more': () => {
+      controls.showMoreDiff();
+    },
+    'focus-file-chat': () => {
+      controls.focusFileChat();
+    },
+    'form-prev': () => {
+      moveNewTaskChoice(deps, -1);
+    },
+    'form-next': () => {
+      moveNewTaskChoice(deps, 1);
+    },
     'form-pick': () => pickNewTaskChoice(deps),
-    'form-cancel': () => cancelNewTask(deps),
+    'form-cancel': () => {
+      cancelNewTask(deps);
+    },
   };
 }
 
 /** Sends a line typed after reply or talk. */
-export function submitLine(app: FactoryAppApi, request: { purpose: LinePurpose; taskId: string; text: string }): string {
+export function submitLine(
+  app: FactoryAppApi,
+  request: { purpose: LinePurpose; taskId: string; text: string }
+): string {
   if (request.purpose === 'reply') {
     app.reply(request.taskId, request.text, 'tui');
+
     return `Replied to ${request.taskId}.`;
   }
   app.say(request.taskId, request.text);
+
   return `Sent to ${request.taskId}.`;
 }
 
@@ -577,13 +721,15 @@ export interface StatusReporter {
 export function sendLine(
   app: FactoryAppApi,
   request: { purpose: LinePurpose; taskId: string; text: string },
-  status: StatusReporter,
+  status: StatusReporter
 ): boolean {
   try {
     status.notify(submitLine(app, request));
+
     return true;
   } catch (error) {
     status.notifyError(errorMessage(error));
+
     return false;
   }
 }

@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { readFixture } from '../../runners/testing/run-request-factory.js';
@@ -11,12 +10,15 @@ describe('LogTriggeredChannel', () => {
   const dirs: string[] = [];
 
   afterEach(() => {
-    dirs.splice(0).forEach((dir) => fs.rmSync(dir, { recursive: true, force: true }));
+    dirs.splice(0).forEach(dir => {
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
   });
 
   function logPath(): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-channel-'));
     dirs.push(dir);
+
     return path.join(dir, 'run.jsonl');
   }
 

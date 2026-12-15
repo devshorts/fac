@@ -1,6 +1,14 @@
 import { graphHeading, loopLabel, runnerLabel } from './graph-labels.js';
 import { ARROW_DEFS, attrs, boxWidthFor, escapeXml, SVG_COLOR, textElement } from './svg-markup.js';
-import { laneSizes, loopEdges, type GraphLane, type GraphNode, type LaneStage, type LoopEdge, type WorkflowGraph } from './workflow-graph.js';
+import {
+  type GraphLane,
+  type GraphNode,
+  laneSizes,
+  type LaneStage,
+  type LoopEdge,
+  loopEdges,
+  type WorkflowGraph,
+} from './workflow-graph.js';
 
 /** Pixels. */
 const LAYOUT = {
@@ -44,7 +52,7 @@ interface Frame {
 }
 
 function boxWidth(graph: WorkflowGraph): number {
-  return boxWidthFor(graph.nodes.flatMap((node) => [node.id, runnerLabel(node.runner)]));
+  return boxWidthFor(graph.nodes.flatMap(node => [node.id, runnerLabel(node.runner)]));
 }
 
 function columnX(frame: Frame, stage: string): number {
@@ -53,40 +61,55 @@ function columnX(frame: Frame, stage: string): number {
 
 /** Loops whose source runs in the lane, shortest span first so shorter loops nest under longer ones. */
 function placeLoops(frame: Frame, lane: GraphLane): PlacedLoop[] {
-  const skipped = new Set(lane.stages.filter((stage) => stage.status === 'skipped').map((stage) => stage.stage));
+  const skipped = new Set(lane.stages.filter(stage => stage.status === 'skipped').map(stage => stage.stage));
   const span = (edge: LoopEdge) => (frame.columns.get(edge.from) ?? 0) - (frame.columns.get(edge.to) ?? 0);
+
   const loops = loopEdges(frame.graph.edges)
-    .filter((edge) => !skipped.has(edge.from))
+    .filter(edge => !skipped.has(edge.from))
     .sort((a, b) => span(a) - span(b));
-  const intoTarget = (edge: LoopEdge) => loops.filter((other) => other.to === edge.to);
+
+  const intoTarget = (edge: LoopEdge) => loops.filter(other => other.to === edge.to);
+
   return loops.map((edge, index) => {
     const siblings = intoTarget(edge);
     const slot = siblings.indexOf(edge) - (siblings.length - 1) / 2;
+
     return { edge, height: LAYOUT.loopBase + index * LAYOUT.loopStep, targetShift: slot * LAYOUT.loopSpread };
   });
 }
 
 function headroom(loops: readonly PlacedLoop[]): number {
-  const tallest = Math.max(0, ...loops.map((loop) => loop.height));
+  const tallest = Math.max(0, ...loops.map(loop => loop.height));
+
   return tallest === 0 ? LAYOUT.emptyHeadroom : tallest + LAYOUT.loopLabelRoom;
 }
 
 function layoutRows(frame: Frame): RowLayout[] {
   let rowTop = LAYOUT.margin;
-  return frame.graph.lanes.map((lane) => {
+
+  return frame.graph.lanes.map(lane => {
     const loops = placeLoops(frame, lane);
     const boxTop = rowTop + headroom(loops);
     rowTop = boxTop + LAYOUT.boxHeight + LAYOUT.rowGap;
+
     return { lane, boxTop, loops };
   });
 }
 
 function gateMarker(node: GraphNode, right: number, top: number): string {
-  if (node.gate === 'auto') return '';
+  if (node.gate === 'auto') {
+    return '';
+  }
   const cx = right - LAYOUT.gateRadius - 4;
   const cy = top + LAYOUT.gateRadius + 4;
   const circle = `<circle ${attrs({ cx, cy, r: LAYOUT.gateRadius, fill: SVG_COLOR.fill, stroke: SVG_COLOR.stroke })}/>`;
-  const letter = textElement('gate-letter', { x: cx, y: cy + 4, 'font-size': 12, 'text-anchor': 'middle' }, node.gate === 'human' ? 'H' : '?');
+
+  const letter = textElement(
+    'gate-letter',
+    { x: cx, y: cy + 4, 'font-size': 12, 'text-anchor': 'middle' },
+    node.gate === 'human' ? 'H' : '?'
+  );
+
   return `<g class="gate gate-${node.gate}">${circle}${letter}</g>`;
 }
 
@@ -96,6 +119,7 @@ function stageGroup(frame: Frame, node: GraphNode, laneStage: LaneStage, boxTop:
   const dimmed = laneStage.status === 'skipped' || node.overlay?.state === 'skipped';
   const current = node.overlay?.state === 'current';
   const runs = node.overlay?.runs ?? 0;
+
   const box = `<rect ${attrs({
     class: 'box',
     x,
@@ -107,25 +131,44 @@ function stageGroup(frame: Frame, node: GraphNode, laneStage: LaneStage, boxTop:
     stroke: SVG_COLOR.stroke,
     'stroke-width': current ? 3 : 1,
   })}/>`;
+
   const parts = [
     `<title>${escapeXml(`${node.id}: ${runnerLabel(node.runner)}, gate ${node.gate}`)}</title>`,
     box,
-    textElement('name', { x: center, y: boxTop + 22, 'font-size': 13, 'font-weight': 'bold', 'text-anchor': 'middle' }, node.id),
-    textElement('runner', { x: center, y: boxTop + 40, 'font-size': 12, 'text-anchor': 'middle' }, runnerLabel(node.runner)),
+    textElement(
+      'name',
+      { x: center, y: boxTop + 22, 'font-size': 13, 'font-weight': 'bold', 'text-anchor': 'middle' },
+      node.id
+    ),
+    textElement(
+      'runner',
+      { x: center, y: boxTop + 40, 'font-size': 12, 'text-anchor': 'middle' },
+      runnerLabel(node.runner)
+    ),
     gateMarker(node, x + frame.boxWidth, boxTop),
-    runs > 0 ? textElement('runs', { x: center, y: boxTop + LAYOUT.boxHeight + 16, 'font-size': 12, 'text-anchor': 'middle' }, `x${runs}`) : '',
+    runs > 0
+      ? textElement(
+          'runs',
+          { x: center, y: boxTop + LAYOUT.boxHeight + 16, 'font-size': 12, 'text-anchor': 'middle' },
+          `x${runs}`
+        )
+      : '',
   ];
+
   const opacity = dimmed ? ` opacity="${DIMMED}"` : '';
+
   return `<g class="stage"${opacity}>${parts.join('')}</g>`;
 }
 
 function nextArrows(frame: Frame, row: RowLayout): string[] {
-  const running = row.lane.stages.filter((stage) => stage.status !== 'skipped').map((stage) => stage.stage);
+  const running = row.lane.stages.filter(stage => stage.status !== 'skipped').map(stage => stage.stage);
   const y = row.boxTop + LAYOUT.boxHeight / 2;
+
   return running.slice(1).map((to, index) => {
     const from = running[index] ?? to;
     const x1 = columnX(frame, from) + frame.boxWidth;
     const x2 = columnX(frame, to);
+
     return `<line ${attrs({ class: 'next', x1, y1: y, x2, y2: y, stroke: SVG_COLOR.stroke, 'marker-end': 'url(#arrow)' })}/>`;
   });
 }
@@ -136,6 +179,7 @@ function loopPath(frame: Frame, row: RowLayout, loop: PlacedLoop): string {
   const top = row.boxTop;
   const apex = top - loop.height;
   const d = `M ${fromX} ${top} L ${fromX} ${apex} L ${toX} ${apex} L ${toX} ${top}`;
+
   const path = `<path ${attrs({
     class: 'loop',
     d,
@@ -144,33 +188,55 @@ function loopPath(frame: Frame, row: RowLayout, loop: PlacedLoop): string {
     'stroke-dasharray': '6 4',
     'marker-end': 'url(#arrow)',
   })}/>`;
-  const label = textElement('loop-label', { x: (fromX + toX) / 2, y: apex - 4, 'font-size': 12, 'text-anchor': 'middle' }, `max ${loop.edge.maxLoops}`);
+
+  const label = textElement(
+    'loop-label',
+    { x: (fromX + toX) / 2, y: apex - 4, 'font-size': 12, 'text-anchor': 'middle' },
+    `max ${loop.edge.maxLoops}`
+  );
+
   return `${path}${label}`;
 }
 
 function laneGroup(frame: Frame, row: RowLayout): string {
   const { lane, boxTop } = row;
+
   const label =
     lane.size === null
       ? []
-      : [textElement('lane-label', { x: LAYOUT.margin, y: boxTop + LAYOUT.boxHeight / 2 + 5, 'font-size': 13, 'font-weight': 'bold' }, lane.size)];
-  const stages = lane.stages.flatMap((laneStage) => {
+      : [
+          textElement(
+            'lane-label',
+            { x: LAYOUT.margin, y: boxTop + LAYOUT.boxHeight / 2 + 5, 'font-size': 13, 'font-weight': 'bold' },
+            lane.size
+          ),
+        ];
+
+  const stages = lane.stages.flatMap(laneStage => {
     const node = frame.nodes.get(laneStage.stage);
+
     return node === undefined ? [] : [stageGroup(frame, node, laneStage, boxTop)];
   });
-  const body = [...label, ...stages, ...nextArrows(frame, row), ...row.loops.map((loop) => loopPath(frame, row, loop))];
-  return [`<g class="lane" ${attrs({ 'data-size': lane.size ?? 'any' })}>`, ...body.map((line) => `  ${line}`), '</g>'].join('\n');
+
+  const body = [...label, ...stages, ...nextArrows(frame, row), ...row.loops.map(loop => loopPath(frame, row, loop))];
+
+  return [
+    `<g class="lane" ${attrs({ 'data-size': lane.size ?? 'any' })}>`,
+    ...body.map(line => `  ${line}`),
+    '</g>',
+  ].join('\n');
 }
 
 function description(graph: WorkflowGraph): string {
   const loops = loopEdges(graph.edges).map(loopLabel);
+
   return loops.length === 0 ? 'No loop-backs.' : `Loop-backs: ${loops.join('; ')}.`;
 }
 
 function frameOf(graph: WorkflowGraph): Frame {
   return {
     graph,
-    nodes: new Map(graph.nodes.map((node) => [node.id, node])),
+    nodes: new Map(graph.nodes.map(node => [node.id, node])),
     columns: new Map(graph.nodes.map((node, index) => [node.id, index])),
     boxWidth: boxWidth(graph),
     left: LAYOUT.margin + (laneSizes(graph).length === 0 ? 0 : LAYOUT.labelWidth),
@@ -185,6 +251,7 @@ export function renderGraphSvg(graph: WorkflowGraph): string {
   const width = frame.left + columns * frame.boxWidth + (columns - 1) * LAYOUT.columnGap + LAYOUT.margin;
   const lastTop = rows.at(-1)?.boxTop ?? LAYOUT.margin;
   const height = lastTop + LAYOUT.boxHeight + LAYOUT.rowGap;
+
   const root = attrs({
     xmlns: 'http://www.w3.org/2000/svg',
     width,
@@ -194,13 +261,14 @@ export function renderGraphSvg(graph: WorkflowGraph): string {
     'font-family': 'sans-serif',
     fill: SVG_COLOR.text,
   });
+
   return [
     `<svg ${root}>`,
     `<title>${escapeXml(`fac ${graphHeading(graph, ', ')}`)}</title>`,
     `<desc>${escapeXml(description(graph))}</desc>`,
     ...ARROW_DEFS,
     `<rect ${attrs({ width: '100%', height: '100%', fill: SVG_COLOR.fill })}/>`,
-    ...rows.map((row) => laneGroup(frame, row)),
+    ...rows.map(row => laneGroup(frame, row)),
     '</svg>',
     '',
   ].join('\n');

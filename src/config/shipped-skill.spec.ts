@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
 import { packageSkillFile } from './init.js';
@@ -20,18 +19,15 @@ describe('shipped factory skill', () => {
     'fac resume <id> --from <stage>',
     'fac approve <id> --source skill',
     'fac reply <id> "<answer>" --source skill',
-    `"notes":"<anything else they said>"}' --source skill`,
+    '"notes":"<anything else they said>"}\' --source skill',
     'fac decisions <id>',
-  ])(
-    'names %s',
-    (text) => {
-      expect(skillText()).toContain(text);
-    },
-  );
+  ])('names %s', text => {
+    expect(skillText()).toContain(text);
+  });
 
   it('passes option previews to AskUserQuestion', () => {
     expect(skillText().replace(/\s+/g, ' ')).toContain(
-      "When an option has a `preview`, pass it unchanged as that option's AskUserQuestion `preview`",
+      "When an option has a `preview`, pass it unchanged as that option's AskUserQuestion `preview`"
     );
   });
 

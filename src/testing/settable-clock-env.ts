@@ -9,16 +9,17 @@ export class SettableClockEnv implements RuntimeEnv {
     this.current = start;
   }
 
-  setNow(date: Date): void {
-    this.current = date;
-  }
-
   now(): Date {
     return this.current;
   }
 
+  setNow(date: Date): void {
+    this.current = date;
+  }
+
   uuid(): string {
     this.issued += 1;
+
     return `run-${this.issued}`;
   }
 }

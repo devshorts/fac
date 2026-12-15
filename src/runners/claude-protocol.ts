@@ -1,8 +1,9 @@
-import { parseCheckCommand } from '../config/check-command.js';
-import { FactoryError } from '../engine/errors.js';
 import type { RunTokens } from '../tasks/task-state.js';
 import type { RunRequest } from './runner.js';
-import { nonNegativeNumberField, objectField, parseJsonObject, stringField, type JsonObject } from './json-line.js';
+
+import { parseCheckCommand } from '../config/check-command.js';
+import { FactoryError } from '../engine/errors.js';
+import { type JsonObject, nonNegativeNumberField, objectField, parseJsonObject, stringField } from './json-line.js';
 import { readTokenCounts, type TokenFieldMap } from './token-fields.js';
 
 export const TASK_FILES_TOOLS: readonly string[] = [
@@ -21,11 +22,20 @@ export type ClaudeSession = { kind: 'new'; id: string } | { kind: 'resume'; id: 
 
 export type ClaudeArgsInput = Pick<
   RunRequest,
-  'systemPrompt' | 'model' | 'permissions' | 'claudeFullMode' | 'allowedTools' | 'addDirs' | 'checkCommand' | 'sessionName'
+  | 'addDirs'
+  | 'allowedTools'
+  | 'checkCommand'
+  | 'claudeFullMode'
+  | 'model'
+  | 'permissions'
+  | 'sessionName'
+  | 'systemPrompt'
 >;
 
 export type ClaudeLine =
   | { kind: 'init'; sessionId: string }
+  | { kind: 'keep_alive' }
+  | { kind: 'other'; sessionId: string | undefined }
   | {
       kind: 'result';
       text: string;
@@ -37,9 +47,7 @@ export type ClaudeLine =
       sessionCostUsd: number | undefined;
       /** The event's `uuid`, else the raw line. Equal keys mean the same result event. */
       dedupKey: string;
-    }
-  | { kind: 'keep_alive' }
-  | { kind: 'other'; sessionId: string | undefined };
+    };
 
 const STREAM_FLAGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
 
@@ -58,28 +66,48 @@ function sessionArgs(session: ClaudeSession): string[] {
  */
 export function checkCommandRules(command: string): string[] {
   const parsed = parseCheckCommand(command);
-  if (!parsed.ok) throw new FactoryError(`vars.check ${parsed.reason}`);
-  return parsed.segments.map((segment) => `Bash(${segment})`);
+  if (!parsed.ok) {
+    throw new FactoryError(`vars.check ${parsed.reason}`);
+  }
+
+  return parsed.segments.map(segment => `Bash(${segment})`);
 }
 
 function permissionArgs(input: ClaudeArgsInput): string[] {
   if (input.permissions === 'task-files') {
     const checkRules = input.checkCommand === undefined ? [] : checkCommandRules(input.checkCommand);
-    return ['--permission-mode', 'dontAsk', '--allowedTools', ...TASK_FILES_TOOLS, ...checkRules, ...input.allowedTools];
+
+    return [
+      '--permission-mode',
+      'dontAsk',
+      '--allowedTools',
+      ...TASK_FILES_TOOLS,
+      ...checkRules,
+      ...input.allowedTools,
+    ];
   }
   const allowed = input.allowedTools.length > 0 ? ['--allowedTools', ...input.allowedTools] : [];
+
   return ['--permission-mode', input.claudeFullMode, ...allowed];
 }
 
 function optionalArgs(input: ClaudeArgsInput): string[] {
   const systemPrompt = input.systemPrompt.length > 0 ? ['--append-system-prompt', input.systemPrompt] : [];
   const model = input.model === undefined ? [] : ['--model', input.model];
-  const dirs = input.addDirs.flatMap((dir) => ['--add-dir', dir]);
+  const dirs = input.addDirs.flatMap(dir => ['--add-dir', dir]);
+
   return [...systemPrompt, ...model, ...dirs];
 }
 
 export function buildClaudeArgs(input: ClaudeArgsInput, session: ClaudeSession): string[] {
-  return [...STREAM_FLAGS, ...sessionArgs(session), '--name', input.sessionName, ...permissionArgs(input), ...optionalArgs(input)];
+  return [
+    ...STREAM_FLAGS,
+    ...sessionArgs(session),
+    '--name',
+    input.sessionName,
+    ...permissionArgs(input),
+    ...optionalArgs(input),
+  ];
 }
 
 export function claudeUserLine(text: string): string {
@@ -104,7 +132,9 @@ function parseClaudeTokens(record: JsonObject): RunTokens {
 
 export function parseClaudeLine(raw: string): ClaudeLine {
   const record = parseJsonObject(raw);
-  if (record === undefined) return { kind: 'other', sessionId: undefined };
+  if (record === undefined) {
+    return { kind: 'other', sessionId: undefined };
+  }
   const sessionId = stringField(record, 'session_id');
   const type = stringField(record, 'type');
   if (type === 'system' && stringField(record, 'subtype') === 'init' && sessionId !== undefined) {
@@ -114,13 +144,16 @@ export function parseClaudeLine(raw: string): ClaudeLine {
     return {
       kind: 'result',
       text: stringField(record, 'result') ?? '',
-      isError: record['is_error'] === true,
+      isError: record.is_error === true,
       sessionId,
       tokens: parseClaudeTokens(record),
       sessionCostUsd: nonNegativeNumberField(record, 'total_cost_usd'),
       dedupKey: stringField(record, 'uuid') ?? raw,
     };
   }
-  if (type === 'keep_alive') return { kind: 'keep_alive' };
+  if (type === 'keep_alive') {
+    return { kind: 'keep_alive' };
+  }
+
   return { kind: 'other', sessionId };
 }

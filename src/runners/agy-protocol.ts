@@ -1,8 +1,10 @@
 import path from 'node:path';
-import { findOnPath } from '../process/executable-lookup.js';
+
 import type { RunTokens } from '../tasks/task-state.js';
 import type { RunRequest } from './runner.js';
-import { numberField, objectField, parseJsonObject, stringField, type JsonObject } from './json-line.js';
+
+import { findOnPath } from '../process/executable-lookup.js';
+import { type JsonObject, numberField, objectField, parseJsonObject, stringField } from './json-line.js';
 import { readTokenCounts, type TokenFieldMap } from './token-fields.js';
 
 export interface AgyStep {
@@ -15,10 +17,10 @@ export interface AgyStep {
 
 export type AgyLine =
   | { kind: 'init'; conversationId: string }
-  | { kind: 'step'; step: AgyStep }
+  | { kind: 'other' }
   /** `{"event":"result","result":{..., "usage":{...}}}`, once per process. agy reports no cache-creation count and no cost. */
   | { kind: 'result'; tokens: RunTokens }
-  | { kind: 'other' };
+  | { kind: 'step'; step: AgyStep };
 
 const AGY_TOKEN_FIELDS: TokenFieldMap = [
   ['inputTokens', 'input_tokens'],
@@ -28,19 +30,22 @@ const AGY_TOKEN_FIELDS: TokenFieldMap = [
 
 export interface AgyArgsInput {
   message: string;
-  request: Pick<RunRequest, 'model' | 'permissions' | 'addDirs'>;
+  request: Pick<RunRequest, 'addDirs' | 'model' | 'permissions'>;
   conversationId: string | undefined;
 }
 
 function permissionArgs(permissions: RunRequest['permissions']): string[] {
-  return permissions === 'task-files' ? ['--mode', 'auto', '--sandbox'] : ['--mode', 'auto', '--dangerously-skip-permissions'];
+  return permissions === 'task-files'
+    ? ['--mode', 'auto', '--sandbox']
+    : ['--mode', 'auto', '--dangerously-skip-permissions'];
 }
 
 export function buildAgyArgs(input: AgyArgsInput): string[] {
   const { message, request, conversationId } = input;
   const model = request.model === undefined ? [] : ['--model', request.model];
-  const dirs = request.addDirs.flatMap((dir) => ['--add-dir', dir]);
+  const dirs = request.addDirs.flatMap(dir => ['--add-dir', dir]);
   const conversation = conversationId === undefined ? [] : ['--conversation', conversationId];
+
   return [
     '-p',
     message,
@@ -58,7 +63,10 @@ export function buildAgyArgs(input: AgyArgsInput): string[] {
 
 function parseStep(payload: Record<string, unknown>): AgyStep | undefined {
   const index = numberField(payload, 'step_index');
-  if (index === undefined) return undefined;
+  if (index === undefined) {
+    return undefined;
+  }
+
   return {
     index,
     state: stringField(payload, 'state') ?? '',
@@ -71,18 +79,26 @@ function parseStep(payload: Record<string, unknown>): AgyStep | undefined {
 /** Only the per-process result is read; per-step usage would double-count it. */
 function parseAgyTokens(record: JsonObject): RunTokens {
   const usage = objectField(objectField(record, 'result') ?? {}, 'usage');
+
   return readTokenCounts(usage ?? {}, AGY_TOKEN_FIELDS);
 }
 
 export function parseAgyLine(raw: string): AgyLine {
   const record = parseJsonObject(raw);
-  if (record === undefined) return { kind: 'other' };
+  if (record === undefined) {
+    return { kind: 'other' };
+  }
   const event = stringField(record, 'event');
   const conversationId = stringField(record, 'conversation_id');
-  if (event === 'init' && conversationId !== undefined) return { kind: 'init', conversationId };
-  if (event === 'result') return { kind: 'result', tokens: parseAgyTokens(record) };
+  if (event === 'init' && conversationId !== undefined) {
+    return { kind: 'init', conversationId };
+  }
+  if (event === 'result') {
+    return { kind: 'result', tokens: parseAgyTokens(record) };
+  }
   const payload = event === 'step_update' ? objectField(record, 'step_update') : undefined;
   const step = payload === undefined ? undefined : parseStep(payload);
+
   return step === undefined ? { kind: 'other' } : { kind: 'step', step };
 }
 
@@ -91,13 +107,18 @@ export class AgyTurnText {
   private readonly responses = new Map<number, string>();
 
   add(step: AgyStep): void {
-    if (step.type !== 'agent_response') return;
+    if (step.type !== 'agent_response') {
+      return;
+    }
     this.responses.set(step.index, (this.responses.get(step.index) ?? '') + step.textDelta);
   }
 
   text(): string {
     const indexes = [...this.responses.keys()];
-    if (indexes.length === 0) return '';
+    if (indexes.length === 0) {
+      return '';
+    }
+
     return this.responses.get(Math.max(...indexes)) ?? '';
   }
 }

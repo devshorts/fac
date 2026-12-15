@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { AnsweredQuestion } from '../tasks/task-state.js';
+
 import { decisionCells, formatAnswers, sourceLabel } from './decision-text.js';
 
 const TASK_AT = { taskId: 'T-020', at: '2026-12-14T21:49:12.000Z' };
+
 const ANSWERS: AnsweredQuestion[] = [
   { id: 'store', question: 'Which store?', choices: ['Redis'] },
   { id: 'formats', question: 'Which formats?', choices: ['CSV', 'JSON'] },

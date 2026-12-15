@@ -10,7 +10,7 @@ export interface DashboardClient {
 export class ApiRequestError extends Error {
   constructor(
     readonly status: number,
-    message: string,
+    message: string
   ) {
     super(message);
   }
@@ -26,14 +26,18 @@ async function errorText(response: Response): Promise<string> {
 
 /** The fac web API at baseUrl; main.tsx passes window.location.origin. */
 export function createDashboardClient(baseUrl: string): DashboardClient {
-  const getJson = async <T,>(pathname: string): Promise<T> => {
+  const getJson = async <T>(pathname: string): Promise<T> => {
     const response = await fetch(new URL(pathname, baseUrl));
-    if (!response.ok) throw new ApiRequestError(response.status, await errorText(response));
+    if (!response.ok) {
+      throw new ApiRequestError(response.status, await errorText(response));
+    }
+
     return (await response.json()) as T;
   };
+
   return {
     fetchDashboard: () => getJson<DashboardResponse>('/api/dashboard'),
-    fetchTaskDetail: (id) => getJson<TaskDetailResponse>(`/api/tasks/${encodeURIComponent(id)}`),
+    fetchTaskDetail: id => getJson<TaskDetailResponse>(`/api/tasks/${encodeURIComponent(id)}`),
     eventsUrl: new URL('/api/events', baseUrl).toString(),
   };
 }

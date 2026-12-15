@@ -1,10 +1,10 @@
+import { lexer, type Token, type Tokens, walkTokens } from 'marked';
 import path from 'node:path';
 
-import { type Token, type Tokens, lexer, walkTokens } from 'marked';
+import type { TaskStore } from './task-store.js';
 
 import { FactoryError } from '../engine/errors.js';
-import { TASK_ARTIFACT_FILE, readTaskArtifact } from './task-artifact.js';
-import type { TaskStore } from './task-store.js';
+import { readTaskArtifact, TASK_ARTIFACT_FILE } from './task-artifact.js';
 import { TASK_BRIEF_FILE } from './task-brief.js';
 
 export const PR_DESCRIPTION_FILE = 'pr-description.md';
@@ -38,39 +38,50 @@ export function readPrBodySources(store: TaskFolderReader, task: PrBodyTask): Pr
 
 function readProse(store: TaskFolderReader, task: PrBodyTask): string {
   const description = store.readTaskFile(task.taskId, PR_DESCRIPTION_FILE);
-  if (description !== undefined) return description;
+  if (description !== undefined) {
+    return description;
+  }
 
   const brief = store.readTaskFile(task.taskId, TASK_BRIEF_FILE);
-  if (brief !== undefined) return briefLead(brief);
+  if (brief !== undefined) {
+    return briefLead(brief);
+  }
 
   throw new FactoryError(
-    `${task.taskId} has neither ${PR_DESCRIPTION_FILE} nor ${TASK_BRIEF_FILE} in ${task.taskFolder}.`,
+    `${task.taskId} has neither ${PR_DESCRIPTION_FILE} nor ${TASK_BRIEF_FILE} in ${task.taskFolder}.`
   );
 }
 
 function readArtifactUrls(store: TaskFolderReader, taskId: string): string[] {
   const recorded = readTaskArtifact(store.readTaskFile(taskId, TASK_ARTIFACT_FILE))?.url;
-  const linked = linkedFiles(store, taskId).flatMap((name) =>
-    fileArtifactUrls(name, store.readTaskFile(taskId, name)),
-  );
+
+  const linked = linkedFiles(store, taskId).flatMap(name => fileArtifactUrls(name, store.readTaskFile(taskId, name)));
+
   return [...new Set([...(recorded === undefined ? [] : [recorded]), ...linked])];
 }
 
 function linkedFiles(store: TaskFolderReader, taskId: string): string[] {
-  return store.listTaskFiles(taskId).filter((name) => LINKED_FILE_EXTENSIONS.has(path.extname(name)));
+  return store.listTaskFiles(taskId).filter(name => LINKED_FILE_EXTENSIONS.has(path.extname(name)));
 }
 
 /** Markdown yields only its links, so example URLs in code spans and code blocks stay out. */
 function fileArtifactUrls(name: string, text: string | undefined): string[] {
-  if (text === undefined) return [];
+  if (text === undefined) {
+    return [];
+  }
+
   return path.extname(name) === MARKDOWN_EXTENSION ? markdownArtifactUrls(text) : claudeArtifactUrls(text);
 }
 
 function markdownArtifactUrls(markdown: string): string[] {
   const hrefs: string[] = [];
-  walkTokens(lexer(markdown), (token) => {
-    if (token.type === 'link') hrefs.push((token as Tokens.Link).href);
+
+  walkTokens(lexer(markdown), token => {
+    if (token.type === 'link') {
+      hrefs.push((token as Tokens.Link).href);
+    }
   });
+
   return claudeArtifactUrls(hrefs.join('\n'));
 }
 
@@ -78,17 +89,23 @@ function markdownArtifactUrls(markdown: string): string[] {
  * paragraph; '' when there is none. */
 export function briefLead(markdown: string): string {
   const tokens = lexer(markdown);
+
   return paragraphText(problemSection(tokens).find(isParagraph) ?? tokens.find(isParagraph));
 }
 
 function problemSection(tokens: readonly Token[]): Token[] {
   const start = tokens.findIndex(
-    (token) => token.type === 'heading' && (token as Tokens.Heading).depth === 2 && token.text?.toLowerCase() === 'problem',
+    token =>
+      token.type === 'heading' && (token as Tokens.Heading).depth === 2 && token.text?.toLowerCase() === 'problem'
   );
-  if (start === -1) return [];
+
+  if (start === -1) {
+    return [];
+  }
 
   const rest = tokens.slice(start + 1);
-  const end = rest.findIndex((token) => token.type === 'heading' && (token as Tokens.Heading).depth <= 2);
+  const end = rest.findIndex(token => token.type === 'heading' && (token as Tokens.Heading).depth <= 2);
+
   return end === -1 ? rest : rest.slice(0, end);
 }
 
@@ -102,6 +119,7 @@ function paragraphText(token: Token | undefined): string {
 
 /** https://claude.ai/ URLs whose path contains "artifact", in first-seen order, each once. */
 export function claudeArtifactUrls(text: string): string[] {
-  const urls = [...text.matchAll(CLAUDE_URL)].map((match) => match[0].replace(TRAILING_PUNCTUATION, ''));
-  return [...new Set(urls.filter((url) => new URL(url).pathname.includes('artifact')))];
+  const urls = [...text.matchAll(CLAUDE_URL)].map(match => match[0].replace(TRAILING_PUNCTUATION, ''));
+
+  return [...new Set(urls.filter(url => new URL(url).pathname.includes('artifact')))];
 }

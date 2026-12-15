@@ -15,10 +15,17 @@ export class InboxReader {
   next(taskId: string, fromLine: number): UnreadEvent | { event: undefined; cursor: number } {
     const { events, nextCursor } = this.store.readInbox(taskId, fromLine);
     const event = events[0];
-    if (event === undefined) return { event, cursor: nextCursor };
+    if (event === undefined) {
+      return { event, cursor: nextCursor };
+    }
 
     const line = nextCursor - fromLine === events.length ? fromLine : this.firstEventLine(taskId, fromLine);
+
     return { event, cursor: line + 1 };
+  }
+
+  private count(taskId: string, fromLine: number): number {
+    return this.store.readInbox(taskId, fromLine).events.length;
   }
 
   /**
@@ -30,12 +37,12 @@ export class InboxReader {
     for (;;) {
       const total = this.count(taskId, fromLine);
       let line = fromLine;
-      while (this.count(taskId, line + 1) === total) line += 1;
-      if (this.count(taskId, fromLine) === total) return line;
+      while (this.count(taskId, line + 1) === total) {
+        line += 1;
+      }
+      if (this.count(taskId, fromLine) === total) {
+        return line;
+      }
     }
-  }
-
-  private count(taskId: string, fromLine: number): number {
-    return this.store.readInbox(taskId, fromLine).events.length;
   }
 }

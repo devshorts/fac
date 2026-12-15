@@ -1,16 +1,17 @@
 import type { FactoryConfig } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { TaskStatus } from '../../tasks/task-state.js';
-import { gateKeyFile, stagePersona, waitingLabel } from '../../views/task-labels.js';
-import { stageStates, type StageProgress } from '../../views/task-stages.js';
 import type { KeyBindingSet } from '../key-binding-set.js';
 import type { KeyAction } from '../key-bindings.js';
-import { span, spansWidth, type Span, type StyledLine } from '../text/styled-text.js';
 import type { Tone } from '../text/theme.js';
+
+import { gateKeyFile, stagePersona, waitingLabel } from '../../views/task-labels.js';
+import { type StageProgress, stageStates } from '../../views/task-stages.js';
+import { span, type Span, spansWidth, type StyledLine } from '../text/styled-text.js';
 import { clipSpans } from '../text/word-wrap.js';
 
 /** ASCII only. */
-export type StatusGlyph = '+' | 'x' | '-' | '...';
+export type StatusGlyph = '+' | '-' | '...' | 'x';
 
 export interface NoteKey {
   readonly action: KeyAction;
@@ -34,7 +35,7 @@ export interface TaskViewHeader {
   };
 }
 
-type WorkflowConfig = Pick<FactoryConfig, 'workflow' | 'personas'>;
+type WorkflowConfig = Pick<FactoryConfig, 'personas' | 'workflow'>;
 
 const PILL_WORDS: Record<TaskStatus, string> = {
   ready: 'ready',
@@ -82,7 +83,7 @@ const NOTE_ACTIONS: Record<TaskStatus, readonly NoteKey[]> = {
   cancelled: [],
 };
 
-const FALLBACK_TEXT: Record<Exclude<TaskStatus, 'running' | 'awaiting_gate'>, string> = {
+const FALLBACK_TEXT: Record<Exclude<TaskStatus, 'awaiting_gate' | 'running'>, string> = {
   ready: 'not started',
   paused: 'on hold',
   blocked: 'needs you',
@@ -99,40 +100,52 @@ const KEYS_ARROW = '   -> ';
 function lastNoteLine(note: string | undefined): string | undefined {
   return note
     ?.split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
+    .map(line => line.trim())
+    .filter(line => line.length > 0)
     .at(-1);
 }
 
 function noteText(view: TaskView, config: WorkflowConfig): string {
   const { task } = view;
-  if (view.stale) return 'driver stopped';
+  if (view.stale) {
+    return 'driver stopped';
+  }
   if (task.status === 'awaiting_gate') {
     return waitingLabel(view, gateKeyFile(config, task.stage)) ?? `approve ${task.stage}`;
   }
   const fromNote = lastNoteLine(task.note);
-  if (fromNote !== undefined) return fromNote;
+  if (fromNote !== undefined) {
+    return fromNote;
+  }
   if (task.status === 'running') {
     const persona = stagePersona(config, task.stage);
+
     return persona === undefined ? 'working' : `${persona.persona} working`;
   }
+
   return FALLBACK_TEXT[task.status];
 }
 
 function statusGlyph(status: TaskStatus): StatusGlyph {
-  if (status === 'done') return '+';
-  if (status === 'cancelled') return '-';
+  if (status === 'done') {
+    return '+';
+  }
+  if (status === 'cancelled') {
+    return '-';
+  }
+
   return status === 'blocked' || status === 'failed' ? 'x' : '...';
 }
 
 export function buildHeader(view: TaskView, config: WorkflowConfig): TaskViewHeader {
   const { task } = view;
+
   return {
     id: task.id,
     title: task.title,
     stages: stageStates(
-      config.workflow.stages.map((stage) => stage.name),
-      task,
+      config.workflow.stages.map(stage => stage.name),
+      task
     ),
     status: view.stale ? `${PILL_WORDS[task.status]} (stale)` : PILL_WORDS[task.status],
     statusTone: STATUS_TONES[task.status],
@@ -151,8 +164,13 @@ function titleLine(header: TaskViewHeader, width: number): StyledLine {
 type StripChip = { readonly text: string; readonly tone: Tone; readonly bold: boolean };
 
 function chipFor(stage: StageProgress, statusTone: Tone): StripChip {
-  if (stage.state === 'done') return { text: stage.name, tone: 'green', bold: false };
-  if (stage.state === 'current') return { text: stage.name, tone: statusTone, bold: true };
+  if (stage.state === 'done') {
+    return { text: stage.name, tone: 'green', bold: false };
+  }
+  if (stage.state === 'current') {
+    return { text: stage.name, tone: statusTone, bold: true };
+  }
+
   return { text: stage.name, tone: 'dim', bold: false };
 }
 
@@ -161,24 +179,31 @@ function stripSpans(chips: readonly StripChip[], header: TaskViewHeader): Span[]
     ...(index > 0 ? [span(STAGE_GAP, 'text')] : []),
     span(chip.text, chip.tone, chip.bold ? { bold: true } : {}),
   ]);
+
   const pill = span(` ${header.status} `, 'ink', { background: header.statusTone, bold: true });
+
   return [...stageSpans, span(PILL_GAP, 'text'), pill];
 }
 
 /** The full strip, then with the leading done stages collapsed to `+<n>`, then with future stages dropped from the end. */
 function stripCandidates(header: TaskViewHeader): StripChip[][] {
-  const chips = header.stages.map((stage) => chipFor(stage, header.statusTone));
-  const doneCount = header.stages.filter((stage) => stage.state === 'done').length;
+  const chips = header.stages.map(stage => chipFor(stage, header.statusTone));
+  const doneCount = header.stages.filter(stage => stage.state === 'done').length;
   const doneChip: StripChip = { text: `+${doneCount}`, tone: 'green', bold: false };
   const collapsed = doneCount > 0 ? [doneChip, ...chips.slice(doneCount)] : chips;
-  const futureCount = header.stages.filter((stage) => stage.state === 'future').length;
-  const trimmed = Array.from({ length: futureCount }, (_, dropped) => collapsed.slice(0, collapsed.length - dropped - 1));
+  const futureCount = header.stages.filter(stage => stage.state === 'future').length;
+
+  const trimmed = Array.from({ length: futureCount }, (_, dropped) =>
+    collapsed.slice(0, collapsed.length - dropped - 1)
+  );
+
   return [chips, collapsed, ...trimmed];
 }
 
 function stageStripLine(header: TaskViewHeader, width: number): StyledLine {
-  const candidates = stripCandidates(header).map((chips) => stripSpans(chips, header));
-  const fitting = candidates.find((spans) => spansWidth(spans) <= width) ?? candidates.at(-1) ?? [];
+  const candidates = stripCandidates(header).map(chips => stripSpans(chips, header));
+  const fitting = candidates.find(spans => spansWidth(spans) <= width) ?? candidates.at(-1) ?? [];
+
   return { spans: clipSpans(fitting, width) };
 }
 
@@ -186,24 +211,35 @@ function stageStripLine(header: TaskViewHeader, width: number): StyledLine {
 function keySpans(noteKeys: readonly NoteKey[], keys: KeyBindingSet): Span[] {
   const bound = noteKeys.flatMap(({ action, label }) => {
     const key = keys.keyText(action, 'tabs');
+
     return key === undefined ? [] : [{ key, label }];
   });
-  if (bound.length === 0) return [];
+
+  if (bound.length === 0) {
+    return [];
+  }
+
   const entries = bound.flatMap((entry, index) => [
     ...(index > 0 ? [span(KEY_GAP, 'text')] : []),
     span(entry.key, 'cyan'),
     span(` ${entry.label}`, 'text'),
   ]);
+
   return [span(KEYS_ARROW, 'dim'), ...entries];
 }
 
 function noteLine(header: TaskViewHeader, width: number, keys: KeyBindingSet): StyledLine {
   const { note } = header;
   const spans = [span(note.glyph, header.statusTone), span(` ${note.text}`, 'text'), ...keySpans(note.keys, keys)];
+
   return { spans: clipSpans(spans, width) };
 }
 
 /** Title, stage strip with the status pill, and the note line, each fitted to `width`. */
-export function headerLines(header: TaskViewHeader, width: number, keys: KeyBindingSet): [StyledLine, StyledLine, StyledLine] {
+export function headerLines(
+  header: TaskViewHeader,
+  width: number,
+  keys: KeyBindingSet
+): [StyledLine, StyledLine, StyledLine] {
   return [titleLine(header, width), stageStripLine(header, width), noteLine(header, width, keys)];
 }

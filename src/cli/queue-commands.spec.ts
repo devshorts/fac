@@ -9,7 +9,9 @@ import { buildProgram } from './program.js';
 const harnesses: DriverHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 /** A DriverHarness plus a CLI context over its app. */
@@ -26,28 +28,33 @@ class QueueCli {
 
   /** Creates held tasks titled by the given names. */
   held(...titles: string[]): string[] {
-    return titles.map((title) => this.h.newTask(title).id);
-  }
-
-  async run(...args: string[]): Promise<string> {
-    this.context.out.splice(0);
-    await buildProgram(this.context).parseAsync(args, { from: 'user' });
-    return this.context.out.join('\n');
+    return titles.map(title => this.h.newTask(title).id);
   }
 
   async order(): Promise<string[]> {
     const output = await this.run('queue');
-    return [...output.matchAll(/^\d+\. (T-\d+)/gm)].map((match) => match[1] ?? '');
+
+    return [...output.matchAll(/^\d+\. (T-\d+)/gm)].map(match => match[1] ?? '');
   }
 
   async rejection(...args: string[]): Promise<FactoryError> {
     try {
       await this.run(...args);
     } catch (error) {
-      if (error instanceof FactoryError) return error;
+      if (error instanceof FactoryError) {
+        return error;
+      }
       throw error;
     }
+
     throw new Error('expected a FactoryError');
+  }
+
+  async run(...args: string[]): Promise<string> {
+    this.context.out.splice(0);
+    await buildProgram(this.context).parseAsync(args, { from: 'user' });
+
+    return this.context.out.join('\n');
   }
 }
 
@@ -55,6 +62,7 @@ describe('fac queue', () => {
   it('lists legacy tasks in id order', async () => {
     const cli = new QueueCli();
     cli.held('First', 'Second', 'Third');
+
     for (const id of ['T-003', 'T-001', 'T-002']) {
       const { queueRank: _rank, hold: _hold, ...legacy } = cli.h.task(id);
       cli.h.store.save(legacy);
@@ -119,7 +127,7 @@ describe('fac queue move', () => {
     expect(error.message).not.toContain('\n');
   });
 
-  it.each([[[]], [['--up', '--top']]])('rejects %j: exactly one move flag', async (flags) => {
+  it.each([[[]], [['--up', '--top']]])('rejects %j: exactly one move flag', async flags => {
     const cli = new QueueCli();
     cli.held('First');
 
@@ -136,8 +144,9 @@ describe('fac queue after', () => {
 
     expect(await cli.run('queue', 'after', 'T-002', 'T-001')).toBe('T-002 now waits for T-001.');
     expect((await cli.rejection('queue', 'after', 'T-002', 'T-009')).message).toBe('T-009 does not exist.');
+
     expect((await cli.rejection('queue', 'after', 'T-001', 'T-002')).message).toBe(
-      'T-001 -> T-002 -> T-001 would form a cycle.',
+      'T-001 -> T-002 -> T-001 would form a cycle.'
     );
   });
 });
@@ -147,7 +156,10 @@ describe('fac queue hold and release', () => {
     const cli = new QueueCli();
     cli.held('First');
 
-    expect(await cli.run('queue', 'hold', 'T-001', '--reason', 'waits for design', '--source', 'skill')).toBe('Held T-001.');
+    expect(await cli.run('queue', 'hold', 'T-001', '--reason', 'waits for design', '--source', 'skill')).toBe(
+      'Held T-001.'
+    );
+
     expect(cli.h.task('T-001').hold).toEqual({ source: 'skill', reason: 'waits for design' });
 
     expect(await cli.run('queue', 'release', 'T-001')).toBe('Released T-001.\nStarted T-001.');
@@ -194,14 +206,15 @@ describe('fac new and the queue', () => {
     expect(cli.h.task('T-003').dependsOn).toEqual(['T-001', 'T-002']);
   });
 
-  it.each([['--hold'], ['--no-start']])('%s queues the task held', async (flag) => {
+  it.each([['--hold'], ['--no-start']])('%s queues the task held', async flag => {
     const cli = new QueueCli();
 
     const output = await cli.run('new', 'Spike', flag);
 
     expect(output).toContain(
-      'Queued at position 1, held; run `fac queue release T-001` or `fac resume T-001` to start it.',
+      'Queued at position 1, held; run `fac queue release T-001` or `fac resume T-001` to start it.'
     );
+
     expect(cli.h.task('T-001').hold).toEqual({ source: 'cli' });
     expect(cli.h.starter.started).toEqual([]);
   });

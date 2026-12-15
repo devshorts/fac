@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+
 import { AgyTurnText, buildAgyArgs, parseAgyLine, resolveAgyPath } from './agy-protocol.js';
 import { readFixture } from './testing/run-request-factory.js';
 
@@ -60,8 +61,10 @@ describe('parseAgyLine and AgyTurnText', () => {
     const lines = readFixture('agy-turn.ndjson').map(parseAgyLine);
     const turn = new AgyTurnText();
 
-    lines.forEach((line) => {
-      if (line.kind === 'step') turn.add(line.step);
+    lines.forEach(line => {
+      if (line.kind === 'step') {
+        turn.add(line.step);
+      }
     });
 
     expect(lines[0]).toEqual({ kind: 'init', conversationId: 'conv-7f3a9c21' });
@@ -71,10 +74,11 @@ describe('parseAgyLine and AgyTurnText', () => {
   it('reads tokens from the result event and ignores step usage', () => {
     const lines = readFixture('agy-result.ndjson').map(parseAgyLine);
 
-    expect(lines.filter((line) => line.kind === 'result')).toEqual([
+    expect(lines.filter(line => line.kind === 'result')).toEqual([
       { kind: 'result', tokens: { inputTokens: 53575, outputTokens: 1867, cacheReadTokens: 114612 } },
     ]);
-    expect(lines.filter((line) => line.kind === 'step')).toHaveLength(lines.length - 2);
+
+    expect(lines.filter(line => line.kind === 'step')).toHaveLength(lines.length - 2);
   });
 
   it('yields empty tokens for a result without usage', () => {
@@ -90,12 +94,15 @@ describe('resolveAgyPath', () => {
   const dirs: string[] = [];
 
   afterEach(() => {
-    dirs.splice(0).forEach((dir) => fs.rmSync(dir, { recursive: true, force: true }));
+    dirs.splice(0).forEach(dir => {
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
   });
 
   function tempDir(): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-agy-'));
     dirs.push(dir);
+
     return dir;
   }
 
@@ -104,7 +111,9 @@ describe('resolveAgyPath', () => {
     const bin = tempDir();
     fs.writeFileSync(path.join(bin, 'agy'), '#!/bin/sh\n', { mode: 0o755 });
 
-    expect(resolveAgyPath({ pathEnv: [empty, bin].join(path.delimiter), home: '/home/me' })).toBe(path.join(bin, 'agy'));
+    expect(resolveAgyPath({ pathEnv: [empty, bin].join(path.delimiter), home: '/home/me' })).toBe(
+      path.join(bin, 'agy')
+    );
   });
 
   it('falls back to ~/.local/bin/agy', () => {

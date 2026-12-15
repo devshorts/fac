@@ -1,12 +1,16 @@
 import os from 'node:os';
 
 import type { RunnerKind } from '../../config/schema.js';
+
 import { findOnPath, isExecutableFile } from '../../process/executable-lookup.js';
 import { resolveAgyPath } from '../../runners/agy-protocol.js';
 import { isLiveGateOpen, LIVE_GATE_ENV } from './live-gate.js';
 
 /** Models the live suite runs. agy accepted the agy id in this task's plan-review run (init.model echoed it, exit 0). */
-export const LIVE_MODELS = { claude: 'haiku', agy: 'gemini-4-hydrogen-high' } as const satisfies Record<RunnerKind, string>;
+export const LIVE_MODELS = { claude: 'haiku', agy: 'gemini-4-hydrogen-high' } as const satisfies Record<
+  RunnerKind,
+  string
+>;
 
 export interface LiveCliLookupInput {
   /** Value of PATH. */
@@ -17,33 +21,26 @@ export interface LiveCliLookupInput {
   liveFlag: string | undefined;
 }
 
-type LiveCliStatus = { kind: 'ready'; path: string } | { kind: 'gate-closed' } | { kind: 'missing' };
+type LiveCliStatus = { kind: 'gate-closed' } | { kind: 'missing' } | { kind: 'ready'; path: string };
 
 const OPT_IN_REASON = 'live tests call real models; run pnpm test:live';
+
 const MISSING_REASONS: Record<RunnerKind, string> = {
   claude: 'claude not found on PATH',
   agy: 'agy not found on PATH or at ~/.local/bin/agy',
 };
 
 function locate(kind: RunnerKind, input: LiveCliLookupInput): string | undefined {
-  if (kind === 'claude') return findOnPath('claude', input.pathEnv);
+  if (kind === 'claude') {
+    return findOnPath('claude', input.pathEnv);
+  }
   const agy = resolveAgyPath({ pathEnv: input.pathEnv, home: input.home });
+
   return isExecutableFile(agy) ? agy : undefined;
 }
 
 /** Whether a live suite may run its CLI: the opt-in gate must be open and the binary must resolve. */
 export class LiveCli {
-  private constructor(
-    readonly kind: RunnerKind,
-    private readonly status: LiveCliStatus,
-  ) {}
-
-  static detect(kind: RunnerKind, input: LiveCliLookupInput): LiveCli {
-    if (!isLiveGateOpen(input.liveFlag)) return new LiveCli(kind, { kind: 'gate-closed' });
-    const found = locate(kind, input);
-    return new LiveCli(kind, found === undefined ? { kind: 'missing' } : { kind: 'ready', path: found });
-  }
-
   /** True when the gate is open and the binary resolved. */
   get enabled(): boolean {
     return this.status.kind === 'ready';
@@ -54,27 +51,51 @@ export class LiveCli {
     return this.status.kind === 'ready' ? this.status.path : undefined;
   }
 
-  /** The title unchanged when enabled; otherwise the title plus one bracketed skip reason. */
-  suiteTitle(title: string): string {
-    const reason = this.skipReason();
-    return reason === undefined ? title : `${title} [skipped: ${reason}]`;
+  private constructor(
+    readonly kind: RunnerKind,
+    private readonly status: LiveCliStatus
+  ) {}
+
+  static detect(kind: RunnerKind, input: LiveCliLookupInput): LiveCli {
+    if (!isLiveGateOpen(input.liveFlag)) {
+      return new LiveCli(kind, { kind: 'gate-closed' });
+    }
+    const found = locate(kind, input);
+
+    return new LiveCli(kind, found === undefined ? { kind: 'missing' } : { kind: 'ready', path: found });
   }
 
   /** Called only inside non-skipped suites. */
   requirePath(): string {
-    if (this.status.kind === 'ready') return this.status.path;
-    if (this.status.kind === 'gate-closed') throw new Error(`${LIVE_GATE_ENV} is not 1; ${OPT_IN_REASON}`);
+    if (this.status.kind === 'ready') {
+      return this.status.path;
+    }
+    if (this.status.kind === 'gate-closed') {
+      throw new Error(`${LIVE_GATE_ENV} is not 1; ${OPT_IN_REASON}`);
+    }
     throw new Error(`${this.kind} is not installed`);
   }
 
+  /** The title unchanged when enabled; otherwise the title plus one bracketed skip reason. */
+  suiteTitle(title: string): string {
+    const reason = this.skipReason();
+
+    return reason === undefined ? title : `${title} [skipped: ${reason}]`;
+  }
+
   private skipReason(): string | undefined {
-    if (this.status.kind === 'gate-closed') return OPT_IN_REASON;
-    if (this.status.kind === 'missing') return MISSING_REASONS[this.kind];
+    if (this.status.kind === 'gate-closed') {
+      return OPT_IN_REASON;
+    }
+    if (this.status.kind === 'missing') {
+      return MISSING_REASONS[this.kind];
+    }
+
     return undefined;
   }
 }
 
 /** Reads PATH, the home directory and FAC_LIVE once; live spec files call this at module scope. */
 export function liveCliLookupFromProcess(): LiveCliLookupInput {
-  return { pathEnv: process.env['PATH'] ?? '', home: os.homedir(), liveFlag: process.env[LIVE_GATE_ENV] };
+  return { pathEnv: process.env.PATH ?? '', home: os.homedir(), liveFlag: process.env[LIVE_GATE_ENV] };
 }

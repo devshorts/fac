@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { packageDefaultsDir } from '../config/init.js';
@@ -20,41 +19,52 @@ const fixtures: KeybindingsFileFixture[] = [];
 function missing(): KeybindingsFileFixture {
   const fixture = KeybindingsFileFixture.missing();
   fixtures.push(fixture);
+
   return fixture;
 }
 
 function withYaml(yaml: string): KeybindingsFileFixture {
   const fixture = KeybindingsFileFixture.with(yaml);
   fixtures.push(fixture);
+
   return fixture;
 }
 
 afterEach(() => {
-  fixtures.splice(0).forEach((fixture) => fixture.dispose());
+  fixtures.splice(0).forEach(fixture => {
+    fixture.dispose();
+  });
 });
 
 function keysOf(set: KeyBindingSet): string[] {
-  return KEY_SCOPES.flatMap((scope) => set.inScope(scope).map(({ row }) => `${scope}.${row.action} ${set.keyText(row.action, scope)}`));
+  return KEY_SCOPES.flatMap(scope =>
+    set.inScope(scope).map(({ row }) => `${scope}.${row.action} ${set.keyText(row.action, scope)}`)
+  );
 }
 
 function errorOf(fixture: KeybindingsFileFixture): string {
   try {
     fixture.keybindings.load();
   } catch (error) {
-    if (error instanceof FactoryConfigError) return error.message;
+    if (error instanceof FactoryConfigError) {
+      return error.message;
+    }
     throw error;
   }
+
   throw new Error('The file loaded');
 }
 
 /** The problem lines of the error, without the file that starts each one. */
 function problemsOf(yaml: string): string[] {
   const fixture = withYaml(yaml);
+
   return errorOf(fixture)
     .split('\n')
     .slice(1)
-    .map((line) => {
+    .map(line => {
       expect(line.startsWith(`  ${fixture.file} `)).toBe(true);
+
       return line.slice(fixture.file.length + 3);
     });
 }
@@ -78,7 +88,9 @@ describe('KeybindingsFile.load', () => {
   });
 
   it('reads a digit as its character', () => {
-    expect(withYaml('dashboard: {approve: [7]}').keybindings.load().resolve('7', inkKey(), 'dashboard')).toBe('approve');
+    expect(withYaml('dashboard: {approve: [7]}').keybindings.load().resolve('7', inkKey(), 'dashboard')).toBe(
+      'approve'
+    );
   });
 
   it('gives the defaults when the file is missing', () => {
@@ -88,7 +100,7 @@ describe('KeybindingsFile.load', () => {
     expect(fixture.keybindings.load()).toBe(DEFAULT_KEY_BINDINGS);
   });
 
-  it.each(['', '# only a comment\n', 'dashboard:\n', 'dashboard: {}\n'])('gives the defaults for %j', (yaml) => {
+  it.each(['', '# only a comment\n', 'dashboard:\n', 'dashboard: {}\n'])('gives the defaults for %j', yaml => {
     const keys = withYaml(yaml).keybindings.load();
 
     expect(keysOf(keys)).toEqual(keysOf(DEFAULT_KEY_BINDINGS));
@@ -121,7 +133,9 @@ describe('KeybindingsFile.load', () => {
   it.each(TEXT_SCOPES)('keeps letters as text in %s', (scope, target) => {
     const action = DEFAULT_KEY_BINDINGS.inScope(scope)[0]?.row.action;
 
-    expect(problemsOf(`${scope}: {${action}: [k]}`)).toEqual([`${scope}.${action}[0]: "k" is text in ${target}; add ctrl or alt`]);
+    expect(problemsOf(`${scope}: {${action}: [k]}`)).toEqual([
+      `${scope}.${action}[0]: "k" is text in ${target}; add ctrl or alt`,
+    ]);
   });
 
   it.each([
@@ -142,11 +156,31 @@ describe('KeybindingsFile.load', () => {
       problem:
         'dashboard.reply[1]: unknown key "foo"; valid keys: up, down, left, right, enter, esc, tab, space, backspace, delete, home, end, pageup, pagedown, or one printable character; valid modifiers: ctrl, alt, shift, meta',
     },
-    { name: 'a spec that is not text', yaml: 'dashboard: {approve: [true]}', problem: 'dashboard.approve[0]: expected a key spec string' },
-    { name: 'a number with two digits', yaml: 'dashboard: {approve: [12]}', problem: 'dashboard.approve[0]: expected a key spec string' },
-    { name: 'two actions on one key', yaml: 'dashboard: {approve: [g]}', problem: 'dashboard: g is bound to both approve and graph' },
-    { name: 'help-close', yaml: 'help: {help-close: [x]}', problem: 'help.help-close: not remappable; any other key closes the help' },
-    { name: 'space in input', yaml: 'input: {nav-up: [space]}', problem: 'input.nav-up[0]: "space" is text in the message input; add ctrl or alt' },
+    {
+      name: 'a spec that is not text',
+      yaml: 'dashboard: {approve: [true]}',
+      problem: 'dashboard.approve[0]: expected a key spec string',
+    },
+    {
+      name: 'a number with two digits',
+      yaml: 'dashboard: {approve: [12]}',
+      problem: 'dashboard.approve[0]: expected a key spec string',
+    },
+    {
+      name: 'two actions on one key',
+      yaml: 'dashboard: {approve: [g]}',
+      problem: 'dashboard: g is bound to both approve and graph',
+    },
+    {
+      name: 'help-close',
+      yaml: 'help: {help-close: [x]}',
+      problem: 'help.help-close: not remappable; any other key closes the help',
+    },
+    {
+      name: 'space in input',
+      yaml: 'input: {nav-up: [space]}',
+      problem: 'input.nav-up[0]: "space" is text in the message input; add ctrl or alt',
+    },
   ])('rejects $name', ({ yaml, problem }) => {
     expect(problemsOf(yaml)).toEqual([problem]);
   });
@@ -158,22 +192,28 @@ describe('KeybindingsFile.load', () => {
   ])('rejects the shape of "$yaml" at its path', ({ yaml, location }) => {
     const fixture = withYaml(yaml);
 
-    expect(errorOf(fixture)).toContain(`Invalid keybindings (1 problem):\n  ${fixture.file}${location}Invalid input: expected`);
+    expect(errorOf(fixture)).toContain(
+      `Invalid keybindings (1 problem):\n  ${fixture.file}${location}Invalid input: expected`
+    );
   });
 
   it('lists every problem, conflicts last', () => {
-    const fixture = withYaml('dashbord: {}\ndashboard:\n  approve: [g]\n  aprove: [x]\n  reply: [r, foo]\ntabs: {talk: [null]}\n');
+    const fixture = withYaml(
+      'dashbord: {}\ndashboard:\n  approve: [g]\n  aprove: [x]\n  reply: [r, foo]\ntabs: {talk: [null]}\n'
+    );
 
     const lines = errorOf(fixture).split('\n');
 
     expect(lines[0]).toBe('Invalid keybindings (5 problems):');
-    expect(lines.slice(1).map((line) => line.slice(fixture.file.length + 3).split(': ')[0])).toEqual([
+
+    expect(lines.slice(1).map(line => line.slice(fixture.file.length + 3).split(': ')[0])).toEqual([
       'dashbord',
       'dashboard.aprove',
       'dashboard.reply[1]',
       'tabs.talk[0]',
       'dashboard',
     ]);
+
     expect(lines.at(-1)).toContain('g is bound to both approve and graph');
   });
 
@@ -209,8 +249,8 @@ describe('KeybindingsFile.writeTemplate', () => {
     const keys = fixture.keybindings.load();
 
     expect(keysOf(keys)).toEqual(keysOf(DEFAULT_KEY_BINDINGS));
-    const defaults = KEY_SCOPES.flatMap((scope) => keys.inScope(scope)).filter((binding) => binding.source === 'default');
-    expect(defaults.map((binding) => binding.row.action)).toEqual(['help-close']);
+    const defaults = KEY_SCOPES.flatMap(scope => keys.inScope(scope)).filter(binding => binding.source === 'default');
+    expect(defaults.map(binding => binding.row.action)).toEqual(['help-close']);
   });
 
   it('opens with the grammar, then lists each context with its actions', () => {
@@ -218,9 +258,15 @@ describe('KeybindingsFile.writeTemplate', () => {
 
     expect(lines[0]).toBe('# fac keybindings. Uncomment an action to change its keys, and keep the quotes.');
     const dashboard = lines.indexOf('dashboard:');
-    expect(lines.slice(dashboard, dashboard + 3)).toEqual(['dashboard:', '  # Select the previous task', '  # up: ["up", "k"]']);
+
+    expect(lines.slice(dashboard, dashboard + 3)).toEqual([
+      'dashboard:',
+      '  # Select the previous task',
+      '  # up: ["up", "k"]',
+    ]);
+
     expect(lines).toContain('  # (not remappable) help-close: any other key - Close this help');
-    expect(lines.filter((line) => /^[a-z-]+:$/.test(line))).toEqual(KEY_SCOPES.map((scope) => `${scope}:`));
+    expect(lines.filter(line => /^[a-z-]+:$/.test(line))).toEqual(KEY_SCOPES.map(scope => `${scope}:`));
   });
 
   it('names every modifier, named key and text context in the grammar, in lines of at most 80 columns', () => {
@@ -229,8 +275,8 @@ describe('KeybindingsFile.writeTemplate', () => {
     const words = new Set(header.join(' ').split(/[^a-z-]+/));
 
     const names = [...KEY_MODIFIERS, ...NAMED_KEYS, ...Object.keys(TEXT_SCOPE_TARGETS)];
-    expect(names.filter((name) => !words.has(name))).toEqual([]);
-    expect(header.filter((line) => !line.startsWith('# ') || line.length > 80)).toEqual([]);
+    expect(names.filter(name => !words.has(name))).toEqual([]);
+    expect(header.filter(line => !line.startsWith('# ') || line.length > 80)).toEqual([]);
   });
 
   it('names every action and description', () => {
@@ -245,9 +291,12 @@ describe('KeybindingsFile.writeTemplate', () => {
   it('never overwrites a file', () => {
     const fixture = withYaml('dashboard: {approve: [g], graph: [G]}\n');
 
-    expect(() => fixture.keybindings.writeTemplate()).toThrow(
-      new FactoryError(`${fixture.file} already exists; edit it, or move it aside and run fac keys --init again.`),
+    expect(() => {
+      fixture.keybindings.writeTemplate();
+    }).toThrow(
+      new FactoryError(`${fixture.file} already exists; edit it, or move it aside and run fac keys --init again.`)
     );
+
     expect(fixture.read()).toBe('dashboard: {approve: [g], graph: [G]}\n');
   });
 
@@ -255,7 +304,9 @@ describe('KeybindingsFile.writeTemplate', () => {
     const fixture = missing();
     fs.writeFileSync(path.dirname(fixture.file), 'a file, not a directory');
 
-    expect(() => fixture.keybindings.writeTemplate()).toThrow(`Could not write ${fixture.file}: `);
+    expect(() => {
+      fixture.keybindings.writeTemplate();
+    }).toThrow(`Could not write ${fixture.file}: `);
   });
 });
 
@@ -264,7 +315,16 @@ describe('README', () => {
     const readme = fs.readFileSync(path.join(path.dirname(packageDefaultsDir()), 'README.md'), 'utf8');
     const section = readme.slice(readme.indexOf('### Keybindings'), readme.indexOf('## Dashboard keys'));
 
-    const names = ['keybindings.yml', 'XDG_CONFIG_HOME', 'fac keys --init', 'cmd', ...KEY_SCOPES, ...NAMED_KEYS, ...KEY_MODIFIERS];
-    expect(names.filter((name) => !section.includes(name))).toEqual([]);
+    const names = [
+      'keybindings.yml',
+      'XDG_CONFIG_HOME',
+      'fac keys --init',
+      'cmd',
+      ...KEY_SCOPES,
+      ...NAMED_KEYS,
+      ...KEY_MODIFIERS,
+    ];
+
+    expect(names.filter(name => !section.includes(name))).toEqual([]);
   });
 });

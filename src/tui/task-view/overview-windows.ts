@@ -1,8 +1,9 @@
 import type { PaneContent } from '../hit-regions.js';
-import { listWindowStart, type OverviewLayout } from '../screen-layout.js';
-import { plainLine, type StyledLine } from '../text/styled-text.js';
 import type { MouseContext } from './task-view-focus.js';
 import type { OverviewCards } from './task-view-model.js';
+
+import { listWindowStart, type OverviewLayout } from '../screen-layout.js';
+import { plainLine, type StyledLine } from '../text/styled-text.js';
 import { clampScroll, type ViewState } from './task-view-state.js';
 
 /** What each Overview card shows. `lines` + `scroll` is the shape the hit-test model reads. */
@@ -24,24 +25,34 @@ function briefWindow(lines: readonly StyledLine[], request: { scroll: number; ro
   }
   const shown = Math.max(request.rows - 1, 0);
   const more = plainLine(`${lines.length - scroll - shown} more lines`, 'dim');
+
   return { lines: [...lines.slice(scroll, scroll + shown), more], scroll: 0 };
 }
 
 export function overviewWindows(
   cards: OverviewCards,
-  request: { layout: OverviewLayout; state: Pick<ViewState, 'cardScroll' | 'link'> },
+  request: { layout: OverviewLayout; state: Pick<ViewState, 'cardScroll' | 'link'> }
 ): OverviewWindows {
   const { layout, state } = request;
   const artifactRows = cards.artifacts.lines.length;
-  const selectedRow = cards.artifacts.selectableRows[Math.min(state.link, cards.artifacts.selectableRows.length - 1)] ?? 0;
+
+  const selectedRow =
+    cards.artifacts.selectableRows[Math.min(state.link, cards.artifacts.selectableRows.length - 1)] ?? 0;
+
   return {
     brief: briefWindow(cards.brief, { scroll: state.cardScroll.brief, rows: layout.briefBody }),
-    artifacts: { lines: cards.artifacts.lines, scroll: listWindowStart(selectedRow, artifactRows, layout.artifactsBody) },
+    artifacts: {
+      lines: cards.artifacts.lines,
+      scroll: listWindowStart(selectedRow, artifactRows, layout.artifactsBody),
+    },
     decisions: {
       lines: cards.decisions,
       scroll: clampScroll(state.cardScroll.decisions, cards.decisions.length, layout.decisionsBody),
     },
-    liveChat: { lines: cards.liveChat, scroll: clampScroll(state.cardScroll.liveChat, cards.liveChat.length, layout.liveChatBody) },
+    liveChat: {
+      lines: cards.liveChat,
+      scroll: clampScroll(state.cardScroll.liveChat, cards.liveChat.length, layout.liveChatBody),
+    },
     mouseCards: {
       brief: { lineCount: cards.brief.length, viewport: layout.briefBody },
       decisions: { lineCount: cards.decisions.length, viewport: layout.decisionsBody },

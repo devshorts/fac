@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { FactoryError } from '../engine/errors.js';
 import type { GateAnswers, GateQuestions } from './gate-questions.js';
+
+import { FactoryError } from '../engine/errors.js';
 import { formatGateReply, parseGateAnswers, resolveGateAnswers } from './gate-reply.js';
 
 const STORE_QUESTION = 'Which session store should we use?';
@@ -50,7 +51,7 @@ describe('formatGateReply', () => {
         '',
         'Notes:',
         'Ship CSV first',
-      ].join('\n'),
+      ].join('\n')
     );
   });
 
@@ -68,7 +69,7 @@ describe('formatGateReply', () => {
 
   it('omits the notes block when notes are blank', () => {
     expect(reply({ answers: { store: 'Postgres' }, notes: '  ' })).toBe(
-      `Answers to the gate questions:\n- ${STORE_QUESTION} -> Postgres`,
+      `Answers to the gate questions:\n- ${STORE_QUESTION} -> Postgres`
     );
   });
 });
@@ -94,7 +95,7 @@ describe('resolveGateAnswers', () => {
     const empty: GateQuestions = { ...GATE, questions: [] };
 
     expect(() => resolveGateAnswers(empty, { answers: { nope: 'x' } })).toThrow(
-      new FactoryError('Unknown question id "nope"; gate.json has no questions.'),
+      new FactoryError('Unknown question id "nope"; gate.json has no questions.')
     );
   });
 });

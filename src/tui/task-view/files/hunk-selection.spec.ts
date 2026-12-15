@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { hunkAtRow, hunkOnScreen, scrollToHunk, type DiffWindow } from './hunk-selection.js';
+import { type DiffWindow, hunkAtRow, hunkOnScreen, scrollToHunk } from './hunk-selection.js';
 
 /** Hunks at rows 0-5, 6-19 and 20-29, ten rows on screen. */
 const WINDOW: DiffWindow = { hunkRows: [0, 6, 20], lineCount: 30, viewport: 10 };

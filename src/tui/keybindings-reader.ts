@@ -1,9 +1,17 @@
 import { z } from 'zod';
 
 import type { ConfigIssue } from '../config/loader.js';
+
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet, type KeyOverrides } from './key-binding-set.js';
-import { ANY_OTHER_KEY, KEY_SCOPES, TEXT_SCOPE_TARGETS, type KeyAction, type KeyScope, type TextKeyScope } from './key-bindings.js';
-import { parseKeySpec, typesText, type KeySpec } from './key-spec.js';
+import {
+  ANY_OTHER_KEY,
+  KEY_SCOPES,
+  type KeyAction,
+  type KeyScope,
+  TEXT_SCOPE_TARGETS,
+  type TextKeyScope,
+} from './key-bindings.js';
+import { type KeySpec, parseKeySpec, typesText } from './key-spec.js';
 
 /** A context or the whole file; an empty one reads as null. */
 const MappingSchema = z.record(z.string(), z.unknown()).nullable();
@@ -15,7 +23,11 @@ type IssuePath = readonly PropertyKey[];
 
 /** `dashboard.approve[0]`: list positions in brackets. */
 function formatPath(segments: IssuePath): string {
-  return segments.map((segment, index) => (typeof segment === 'number' ? `[${segment}]` : `${index === 0 ? '' : '.'}${String(segment)}`)).join('');
+  return segments
+    .map((segment, index) =>
+      typeof segment === 'number' ? `[${segment}]` : `${index === 0 ? '' : '.'}${String(segment)}`
+    )
+    .join('');
 }
 
 function isKeyScope(name: string): name is KeyScope {
@@ -34,10 +46,15 @@ export class KeybindingsReader {
 
   overrides(document: unknown): KeyOverrides {
     const overrides = new Map<KeyScope, ReadonlyMap<KeyAction, readonly KeySpec[]>>();
+
     for (const [context, actions] of Object.entries(this.shaped(MappingSchema, document, []) ?? {})) {
-      if (isKeyScope(context)) overrides.set(context, this.contextKeys(context, actions));
-      else this.report([context], `unknown context; valid contexts: ${KEY_SCOPES.join(', ')}`);
+      if (isKeyScope(context)) {
+        overrides.set(context, this.contextKeys(context, actions));
+      } else {
+        this.report([context], `unknown context; valid contexts: ${KEY_SCOPES.join(', ')}`);
+      }
     }
+
     return overrides;
   }
 
@@ -47,17 +64,45 @@ export class KeybindingsReader {
     }
   }
 
-  private report(at: IssuePath, message: string): void {
-    this.issues.push({ file: this.file, path: formatPath(at), message });
-  }
-
   private contextKeys(scope: KeyScope, actions: unknown): ReadonlyMap<KeyAction, readonly KeySpec[]> {
     const keys = new Map<KeyAction, readonly KeySpec[]>();
+
     for (const [name, list] of Object.entries(this.shaped(MappingSchema, actions, [scope]) ?? {})) {
       const action = this.remappableAction(scope, name);
-      if (action !== undefined) keys.set(action, this.keyList(scope, list, [scope, name]));
+      if (action !== undefined) {
+        keys.set(action, this.keyList(scope, list, [scope, name]));
+      }
     }
+
     return keys;
+  }
+
+  private keyList(scope: KeyScope, list: unknown, at: IssuePath): KeySpec[] {
+    const entries = this.shaped(KeyListSchema, list, at) ?? [];
+
+    return entries.flatMap((entry, index) => this.keySpec(scope, entry, [...at, index]) ?? []);
+  }
+
+  private keySpec(scope: KeyScope, entry: unknown, at: IssuePath): KeySpec | undefined {
+    const text = KeyTextSchema.safeParse(entry);
+    if (!text.success) {
+      this.report(at, 'expected a key spec string');
+
+      return undefined;
+    }
+    const spec = parseKeySpec(text.data);
+    if (!spec.ok) {
+      this.report(at, spec.reason);
+
+      return undefined;
+    }
+    if (isTextScope(scope) && typesText(spec.value)) {
+      this.report(at, `"${spec.value.text}" is text in ${TEXT_SCOPE_TARGETS[scope]}; add ctrl or alt`);
+
+      return undefined;
+    }
+
+    return spec.value;
   }
 
   private remappableAction(scope: KeyScope, name: string): KeyAction | undefined {
@@ -66,43 +111,33 @@ export class KeybindingsReader {
     if (binding === undefined) {
       const valid = bindings.filter(({ keys }) => keys !== ANY_OTHER_KEY).map(({ row }) => row.action);
       this.report([scope, name], `unknown action in ${scope}; valid actions: ${valid.join(', ')}`);
+
       return undefined;
     }
     if (binding.keys === ANY_OTHER_KEY) {
       this.report([scope, name], 'not remappable; any other key closes the help');
+
       return undefined;
     }
+
     return binding.row.action;
   }
 
-  private keyList(scope: KeyScope, list: unknown, at: IssuePath): KeySpec[] {
-    const entries = this.shaped(KeyListSchema, list, at) ?? [];
-    return entries.flatMap((entry, index) => this.keySpec(scope, entry, [...at, index]) ?? []);
-  }
-
-  private keySpec(scope: KeyScope, entry: unknown, at: IssuePath): KeySpec | undefined {
-    const text = KeyTextSchema.safeParse(entry);
-    if (!text.success) {
-      this.report(at, 'expected a key spec string');
-      return undefined;
-    }
-    const spec = parseKeySpec(text.data);
-    if (!spec.ok) {
-      this.report(at, spec.reason);
-      return undefined;
-    }
-    if (isTextScope(scope) && typesText(spec.value)) {
-      this.report(at, `"${spec.value.text}" is text in ${TEXT_SCOPE_TARGETS[scope]}; add ctrl or alt`);
-      return undefined;
-    }
-    return spec.value;
+  private report(at: IssuePath, message: string): void {
+    this.issues.push({ file: this.file, path: formatPath(at), message });
   }
 
   /** `value` as the schema reads it, or undefined after reporting why it does not fit. */
   private shaped<T>(schema: z.ZodType<T>, value: unknown, at: IssuePath): T | undefined {
     const parsed = schema.safeParse(value);
-    if (parsed.success) return parsed.data;
-    for (const issue of parsed.error.issues) this.report([...at, ...issue.path], issue.message);
+    if (parsed.success) {
+      return parsed.data;
+    }
+
+    for (const issue of parsed.error.issues) {
+      this.report([...at, ...issue.path], issue.message);
+    }
+
     return undefined;
   }
 }

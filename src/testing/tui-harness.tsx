@@ -1,23 +1,23 @@
+import { render } from 'ink-testing-library';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
-import { render } from 'ink-testing-library';
 
 import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TimerScheduler } from '../env/timer-scheduler.js';
+import type { TerminalHandoff } from '../tui/editor-launch.js';
+
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { App } from '../tui/app.js';
-import type { TerminalHandoff } from '../tui/editor-launch.js';
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from '../tui/key-binding-set.js';
 import { TAB_STRIP_ROW, type TerminalSize } from '../tui/screen-layout.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
 import { PALETTE } from '../views/palette.js';
 import { AnsiFrame } from './ansi-frame.js';
-import { FakeFactoryApp, tuiTestConfig, type LoggedRunRecord } from './fake-factory-app.js';
+import { FakeFactoryApp, type LoggedRunRecord, tuiTestConfig } from './fake-factory-app.js';
 import { SettableClockEnv } from './settable-clock-env.js';
 
 export const KEYS = {
@@ -83,11 +83,15 @@ const IDLE_HANDOFF: TerminalHandoff = { run: () => Promise.resolve(0) };
 /** Renders <App> over a temp repo root with a FakeFactoryApp; owns the temp dir. */
 export class TuiHarness {
   readonly copied: string[] = [];
-  readonly opened: string[] = [];
-  /** Sequences App wrote through its MouseModeControl. */
-  readonly mouseWrites: string[] = [];
   /** What App's dashboardUrl returns; undefined means no live fac web server. */
   dashboardUrl: string | undefined;
+  /** Sequences App wrote through its MouseModeControl. */
+  readonly mouseWrites: string[] = [];
+  readonly opened: string[] = [];
+  get uiPreferencesFile(): string {
+    return this.options.uiPreferencesFile;
+  }
+
   private instance: ReturnType<typeof render> | undefined;
 
   private constructor(
@@ -95,14 +99,17 @@ export class TuiHarness {
     readonly app: FakeFactoryApp,
     private size: TerminalSize,
     private readonly options: Pick<TuiHarnessOptions, 'timers'> &
-      Required<Pick<TuiHarnessOptions, 'startedFromQueue' | 'uiPreferencesFile' | 'keyBindings' | 'handoff' | 'pollMs'>>,
-    private readonly env: RuntimeEnv,
+      Required<
+        Pick<TuiHarnessOptions, 'handoff' | 'keyBindings' | 'pollMs' | 'startedFromQueue' | 'uiPreferencesFile'>
+      >,
+    private readonly env: RuntimeEnv
   ) {}
 
   static create(views: TaskView[], options: TuiHarnessOptions = {}): TuiHarness {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-tui-'));
     const app = new FakeFactoryApp(new FactoryPaths(root), views, options.config ?? tuiTestConfig());
     const env = new SettableClockEnv(options.now ?? DEFAULT_NOW);
+
     return new TuiHarness(
       root,
       app,
@@ -115,68 +122,46 @@ export class TuiHarness {
         timers: options.timers,
         pollMs: options.pollMs ?? NO_POLL_MS,
       },
-      env,
+      env
     );
   }
 
-  get uiPreferencesFile(): string {
-    return this.options.uiPreferencesFile;
+  /** Label of the selected tab: the tab-strip label filled cyan or underlined; undefined outside the task view. */
+  activeTab(): string | undefined {
+    return this.selectedTabCell()?.label.trim();
   }
 
-  writeTaskFile(taskId: string, name: string, content: string): void {
-    const file = path.join(this.app.paths.taskDir(taskId), name);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, content);
+  /** Writes an SGR left press at 0-based (x, y), then the release. */
+  async click(point: { x: number; y: number }): Promise<void> {
+    await this.press(sgrReport(0, point, 'M'), sgrReport(0, point, 'm'));
   }
 
-  /** Appends turns to a fake-runner run log: {"text": ...} per text turn, {"tool": ...} per tool turn. */
-  writeRunLog(taskId: string, run: LoggedRunRecord, turns: readonly RunTurn[]): void {
-    this.writeRawRunLog(
-      taskId,
-      run,
-      turns.map((turn) => JSON.stringify(typeof turn === 'string' ? { text: turn } : turn)),
-    );
+  dispose(): void {
+    this.instance?.unmount();
+    fs.rmSync(this.root, { recursive: true, force: true });
   }
 
-  /** Appends raw JSONL lines to a run's log (command runs). */
-  writeRawRunLog(taskId: string, run: LoggedRunRecord, lines: readonly string[]): void {
-    const file = path.join(this.app.paths.taskDir(taskId), run.logPath);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.appendFileSync(file, lines.map((line) => `${line}\n`).join(''));
+  /** Writes an SGR motion report with the left button held at 0-based (x, y). */
+  async drag(point: { x: number; y: number }): Promise<void> {
+    await this.press(sgrReport(32, point, 'M'));
   }
 
-  /** Renders App at the harness size; call after writing files so the first frame sees them. */
-  async start(): Promise<void> {
-    const mouse = new TerminalMouseMode((sequence) => void this.mouseWrites.push(sequence));
-    this.instance = render(
-      <App
-        app={this.app}
-        editor="true"
-        keyBindings={this.options.keyBindings}
-        pollMs={this.options.pollMs}
-        clipboard={{ copy: (text) => void this.copied.push(text) }}
-        linkOpener={{ open: (url) => void this.opened.push(url) }}
-        mouse={mouse}
-        startedFromQueue={this.options.startedFromQueue}
-        dashboardUrl={() => this.dashboardUrl}
-        preferences={new FileUiPreferences(this.options.uiPreferencesFile)}
-        env={this.env}
-        handoff={this.options.handoff}
-        timers={this.options.timers}
-      />,
-    );
-    this.applySize();
-    await settle();
+  footerRow(): string {
+    return this.frame().split('\n').at(-1) ?? '';
   }
 
-  /**
-   * ink-testing-library's Stdout has a getter-only `columns` and no `rows`, so the size is defined on the
-   * instance and announced with 'resize', which Ink's useWindowSize listens to.
-   */
-  async resize(size: TerminalSize): Promise<void> {
-    this.size = size;
-    this.applySize();
-    await settle();
+  /** Plain frame: every SGR and OSC 8 sequence removed. */
+  frame(): string {
+    return this.styledFrame().rows.join('\n');
+  }
+
+  frameCount(): number {
+    return this.rendered().frames.length;
+  }
+
+  /** Writes an SGR left press at 0-based (x, y) with no release. */
+  async mouseDown(point: { x: number; y: number }): Promise<void> {
+    await this.press(sgrReport(0, point, 'M'));
   }
 
   /** Writes each key to stdin and waits after each (Ink flushes a lone ESC after 20 ms). */
@@ -194,35 +179,17 @@ export class TuiHarness {
   async pressRapidly(...keys: string[]): Promise<void> {
     for (const key of keys) {
       this.rendered().stdin.write(key);
-      await new Promise<void>((resolve) => queueMicrotask(resolve));
+
+      await new Promise<void>(resolve => {
+        queueMicrotask(resolve);
+      });
     }
     await settle();
   }
 
-  /**
-   * Types into an open LineInput, the focused Chat input or the dashboard prompt: waits until the input is on screen,
-   * writes the text and waits until it echoes back, so a slow render cannot drop keys.
-   */
-  async type(text: string): Promise<void> {
-    await this.waitFor((frame) => TEXT_ENTRY_MARKERS.some((marker) => frame.includes(marker)));
-    await settle();
-    this.rendered().stdin.write(text);
-    await this.waitFor((frame) => frame.includes(text.slice(-20)));
-  }
-
-  /** Writes an SGR left press at 0-based (x, y), then the release. */
-  async click(point: { x: number; y: number }): Promise<void> {
-    await this.press(sgrReport(0, point, 'M'), sgrReport(0, point, 'm'));
-  }
-
-  /** Writes an SGR left press at 0-based (x, y) with no release. */
-  async mouseDown(point: { x: number; y: number }): Promise<void> {
-    await this.press(sgrReport(0, point, 'M'));
-  }
-
-  /** Writes an SGR motion report with the left button held at 0-based (x, y). */
-  async drag(point: { x: number; y: number }): Promise<void> {
-    await this.press(sgrReport(32, point, 'M'));
+  /** The last frame as written, escape sequences included. */
+  rawFrame(): string {
+    return this.rendered().lastFrame() ?? '';
   }
 
   /** Writes an SGR left release at 0-based (x, y). */
@@ -230,16 +197,90 @@ export class TuiHarness {
     await this.press(sgrReport(0, point, 'm'));
   }
 
-  /** Writes one SGR wheel report at 0-based (x, y). */
-  async wheel(direction: 'up' | 'down', point: { x: number; y: number }): Promise<void> {
-    await this.press(sgrReport(direction === 'up' ? 64 : 65, point, 'M'));
+  /**
+   * ink-testing-library's Stdout has a getter-only `columns` and no `rows`, so the size is defined on the
+   * instance and announced with 'resize', which Ink's useWindowSize listens to.
+   */
+  async resize(size: TerminalSize): Promise<void> {
+    this.size = size;
+    this.applySize();
+    await settle();
+  }
+
+  /** Id of the task-list row filled cyan; undefined when no row is selected or outside the list. */
+  selectedTaskId(): string | undefined {
+    const frame = this.styledFrame();
+
+    const row = frame.rows.findIndex(
+      (text, index) => SELECTED_ROW.test(text) && frame.styleAt(index, TASK_ID_COLUMN).bg === PALETTE.cyan
+    );
+
+    return SELECTED_ROW.exec(frame.rows[row] ?? '')?.[1];
+  }
+
+  /** Renders App at the harness size; call after writing files so the first frame sees them. */
+  async start(): Promise<void> {
+    const mouse = new TerminalMouseMode(sequence => void this.mouseWrites.push(sequence));
+
+    this.instance = render(
+      <App
+        app={this.app}
+        editor="true"
+        keyBindings={this.options.keyBindings}
+        pollMs={this.options.pollMs}
+        clipboard={{ copy: text => void this.copied.push(text) }}
+        linkOpener={{ open: url => void this.opened.push(url) }}
+        mouse={mouse}
+        startedFromQueue={this.options.startedFromQueue}
+        dashboardUrl={() => this.dashboardUrl}
+        preferences={new FileUiPreferences(this.options.uiPreferencesFile)}
+        env={this.env}
+        handoff={this.options.handoff}
+        timers={this.options.timers}
+      />
+    );
+
+    this.applySize();
+    await settle();
+  }
+
+  /** The status line: the row above the footer. */
+  statusRow(): string {
+    return this.frame().split('\n').at(-2) ?? '';
+  }
+
+  styledFrame(): AnsiFrame {
+    return AnsiFrame.parse(this.rendered().lastFrame() ?? '');
+  }
+
+  /** 'tabs' when the selected tab is filled, 'panel' when it is underlined. */
+  tabCue(): 'panel' | 'tabs' | undefined {
+    const cell = this.selectedTabCell();
+    if (cell === undefined) {
+      return undefined;
+    }
+
+    return cell.filled ? 'tabs' : 'panel';
+  }
+
+  /**
+   * Types into an open LineInput, the focused Chat input or the dashboard prompt: waits until the input is on screen,
+   * writes the text and waits until it echoes back, so a slow render cannot drop keys.
+   */
+  async type(text: string): Promise<void> {
+    await this.waitFor(frame => TEXT_ENTRY_MARKERS.some(marker => frame.includes(marker)));
+    await settle();
+    this.rendered().stdin.write(text);
+    await this.waitFor(frame => frame.includes(text.slice(-20)));
   }
 
   /** Polls the frame until `predicate` holds; throws after WAIT_TIMEOUT_MS. */
   async waitFor(predicate: (frame: string) => boolean): Promise<void> {
     for (let waited = 0; waited < WAIT_TIMEOUT_MS; waited += POLL_MS) {
-      if (predicate(this.frame())) return;
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      if (predicate(this.frame())) {
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, POLL_MS));
     }
     throw new Error(`Timed out waiting for the frame:\n${this.frame()}`);
   }
@@ -251,67 +292,31 @@ export class TuiHarness {
     await settle();
   }
 
-  /** Plain frame: every SGR and OSC 8 sequence removed. */
-  frame(): string {
-    return this.styledFrame().rows.join('\n');
+  /** Writes one SGR wheel report at 0-based (x, y). */
+  async wheel(direction: 'down' | 'up', point: { x: number; y: number }): Promise<void> {
+    await this.press(sgrReport(direction === 'up' ? 64 : 65, point, 'M'));
   }
 
-  /** The last frame as written, escape sequences included. */
-  rawFrame(): string {
-    return this.rendered().lastFrame() ?? '';
+  /** Appends raw JSONL lines to a run's log (command runs). */
+  writeRawRunLog(taskId: string, run: LoggedRunRecord, lines: readonly string[]): void {
+    const file = path.join(this.app.paths.taskDir(taskId), run.logPath);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, lines.map(line => `${line}\n`).join(''));
   }
 
-  /** The status line: the row above the footer. */
-  statusRow(): string {
-    return this.frame().split('\n').at(-2) ?? '';
+  /** Appends turns to a fake-runner run log: {"text": ...} per text turn, {"tool": ...} per tool turn. */
+  writeRunLog(taskId: string, run: LoggedRunRecord, turns: readonly RunTurn[]): void {
+    this.writeRawRunLog(
+      taskId,
+      run,
+      turns.map(turn => JSON.stringify(typeof turn === 'string' ? { text: turn } : turn))
+    );
   }
 
-  footerRow(): string {
-    return this.frame().split('\n').at(-1) ?? '';
-  }
-
-  styledFrame(): AnsiFrame {
-    return AnsiFrame.parse(this.rendered().lastFrame() ?? '');
-  }
-
-  frameCount(): number {
-    return this.rendered().frames.length;
-  }
-
-  /** Id of the task-list row filled cyan; undefined when no row is selected or outside the list. */
-  selectedTaskId(): string | undefined {
-    const frame = this.styledFrame();
-    const row = frame.rows.findIndex((text, index) => SELECTED_ROW.test(text) && frame.styleAt(index, TASK_ID_COLUMN).bg === PALETTE.cyan);
-    return SELECTED_ROW.exec(frame.rows[row] ?? '')?.[1];
-  }
-
-  /** Label of the selected tab: the tab-strip label filled cyan or underlined; undefined outside the task view. */
-  activeTab(): string | undefined {
-    return this.selectedTabCell()?.label.trim();
-  }
-
-  /** 'tabs' when the selected tab is filled, 'panel' when it is underlined. */
-  tabCue(): 'tabs' | 'panel' | undefined {
-    const cell = this.selectedTabCell();
-    if (cell === undefined) return undefined;
-    return cell.filled ? 'tabs' : 'panel';
-  }
-
-  dispose(): void {
-    this.instance?.unmount();
-    fs.rmSync(this.root, { recursive: true, force: true });
-  }
-
-  private selectedTabCell(): { label: string; filled: boolean } | undefined {
-    const frame = this.styledFrame();
-    const row = frame.rows[TAB_STRIP_ROW] ?? '';
-    for (const match of row.matchAll(/ [^ ][^ ]*(?: \(\d+\))? /g)) {
-      if (!TAB_LABEL.test(match[0])) continue;
-      const style = frame.styleAt(TAB_STRIP_ROW, match.index);
-      if (style.bg === PALETTE.cyan) return { label: match[0], filled: true };
-      if (style.underline) return { label: match[0], filled: false };
-    }
-    return undefined;
+  writeTaskFile(taskId: string, name: string, content: string): void {
+    const file = path.join(this.app.paths.taskDir(taskId), name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
   }
 
   private applySize(): void {
@@ -325,7 +330,28 @@ export class TuiHarness {
     if (this.instance === undefined) {
       throw new Error('Call start() first.');
     }
+
     return this.instance;
+  }
+
+  private selectedTabCell(): { label: string; filled: boolean } | undefined {
+    const frame = this.styledFrame();
+    const row = frame.rows[TAB_STRIP_ROW] ?? '';
+
+    for (const match of row.matchAll(/ [^ ][^ ]*(?: \(\d+\))? /g)) {
+      if (!TAB_LABEL.test(match[0])) {
+        continue;
+      }
+      const style = frame.styleAt(TAB_STRIP_ROW, match.index);
+      if (style.bg === PALETTE.cyan) {
+        return { label: match[0], filled: true };
+      }
+      if (style.underline) {
+        return { label: match[0], filled: false };
+      }
+    }
+
+    return undefined;
   }
 }
 
@@ -334,6 +360,6 @@ export class TuiHarness {
  * task (a setImmediate queued earlier) has committed a mouse event's update.
  */
 async function settle(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
+  await new Promise(resolve => setImmediate(resolve));
 }

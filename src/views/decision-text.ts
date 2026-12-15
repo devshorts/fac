@@ -1,6 +1,7 @@
-import { onOneLine } from '../config/one-line.js';
 import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { AnsweredQuestion, HoldSource } from '../tasks/task-state.js';
+
+import { onOneLine } from '../config/one-line.js';
 import { firstLine } from './first-line.js';
 
 const ABSENT = '-';
@@ -18,13 +19,15 @@ export function sourceLabel(source: HoldSource | undefined): string {
 
 /** "<question> -> <choices joined ', '>" per question, joined '; ', on one line. */
 export function formatAnswers(answers: readonly AnsweredQuestion[]): string {
-  const picks = answers.map((answered) => `${answered.question} -> ${answered.choices.join(', ')}`);
+  const picks = answers.map(answered => `${answered.question} -> ${answered.choices.join(', ')}`);
+
   return onOneLine(picks.join('; ').trim());
 }
 
 /** The table cells of an entry: when (UTC, to the minute), task, stage, action, who, detail; '-' when absent. */
 export function decisionCells(entry: DecisionEntry): string[] {
   const when = entry.at.slice(0, 16).replace('T', ' ');
+
   return [when, entry.taskId, stageCell(entry), entry.kind, whoCell(entry), detailCell(entry)];
 }
 

@@ -1,10 +1,11 @@
 import type { QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
+
 import { queueEntries, queueStatus, type QueueStatus } from '../queue/task-queue.js';
 import { isQueued, TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { queueMarkers } from './task-labels.js';
 
 /** done holds both done and cancelled tasks. */
-export type DashboardGroup = 'active' | 'queued' | 'done';
+export type DashboardGroup = 'active' | 'done' | 'queued';
 
 export interface DashboardRow {
   view: TaskView;
@@ -17,12 +18,18 @@ export interface DashboardRow {
 }
 
 function groupOf(view: TaskView): DashboardGroup {
-  if (TERMINAL_STATUSES.has(view.task.status)) return 'done';
+  if (TERMINAL_STATUSES.has(view.task.status)) {
+    return 'done';
+  }
+
   return isQueued(view.task) ? 'queued' : 'active';
 }
 
 function activeRank(view: TaskView): number {
-  if (view.needsYou) return 0;
+  if (view.needsYou) {
+    return 0;
+  }
+
   return view.task.status === 'running' ? 1 : 2;
 }
 
@@ -31,17 +38,19 @@ function byId(a: TaskView, b: TaskView): number {
 }
 
 function activeRows(views: readonly TaskView[]): DashboardRow[] {
-  return views
-    .toSorted((a, b) => activeRank(a) - activeRank(b) || byId(a, b))
-    .map((view) => ({ view, group: 'active' }));
+  return views.toSorted((a, b) => activeRank(a) - activeRank(b) || byId(a, b)).map(view => ({ view, group: 'active' }));
 }
 
 function queuedRows(views: readonly TaskView[]): DashboardRow[] {
-  const viewOf = new Map(views.map((view) => [view.task.id, view]));
-  return queueEntries(views.map((view) => view.task)).flatMap((entry) => {
+  const viewOf = new Map(views.map(view => [view.task.id, view]));
+
+  return queueEntries(views.map(view => view.task)).flatMap(entry => {
     const view = viewOf.get(entry.task.id);
-    if (view === undefined) return [];
+    if (view === undefined) {
+      return [];
+    }
     const markers = queueMarkers(entry);
+
     return [
       {
         view,
@@ -56,7 +65,7 @@ function queuedRows(views: readonly TaskView[]): DashboardRow[] {
 
 /** The queue entry of one task; undefined when it is not queued. */
 export function findQueued(queue: readonly QueuedTaskView[], taskId: string): QueuedTaskView | undefined {
-  return queue.find((entry) => entry.view.task.id === taskId);
+  return queue.find(entry => entry.view.task.id === taskId);
 }
 
 /**
@@ -64,7 +73,13 @@ export function findQueued(queue: readonly QueuedTaskView[], taskId: string): Qu
  * queue order numbered 1..n, then done and cancelled tasks by id when showDone. Every view lands in exactly one group.
  */
 export function dashboardRows(views: readonly TaskView[], showDone: boolean): DashboardRow[] {
-  const inGroup = (group: DashboardGroup) => views.filter((view) => groupOf(view) === group);
-  const done: DashboardRow[] = showDone ? inGroup('done').toSorted(byId).map((view) => ({ view, group: 'done' })) : [];
+  const inGroup = (group: DashboardGroup) => views.filter(view => groupOf(view) === group);
+
+  const done: DashboardRow[] = showDone
+    ? inGroup('done')
+        .toSorted(byId)
+        .map(view => ({ view, group: 'done' }))
+    : [];
+
   return [...activeRows(inGroup('active')), ...queuedRows(views), ...done];
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { ManualTimerScheduler } from './manual-timer-scheduler.js';
 
 describe('ManualTimerScheduler', () => {
@@ -19,6 +20,7 @@ describe('ManualTimerScheduler', () => {
   it('keeps time across advances and fires a timer exactly at its due time', () => {
     const scheduler = new ManualTimerScheduler();
     let fired = false;
+
     scheduler.schedule(100, () => {
       fired = true;
     });
@@ -41,6 +43,7 @@ describe('ManualTimerScheduler', () => {
         fired = true;
       })
       .cancel();
+
     scheduler.advance(10);
 
     expect(fired).toBe(false);
@@ -50,6 +53,7 @@ describe('ManualTimerScheduler', () => {
   it('fires a timer that a callback schedules when it falls inside the same advance', () => {
     const scheduler = new ManualTimerScheduler();
     const fired: string[] = [];
+
     scheduler.schedule(10, () => {
       fired.push('outer');
       scheduler.schedule(5, () => fired.push('inner'));

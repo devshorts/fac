@@ -4,6 +4,7 @@ import type { TaskView } from '../../engine/engine-contracts.js';
 import type { DashboardRow } from '../../views/task-order.js';
 import type { DashboardLayout } from '../screen-layout.js';
 import type { StyledLine } from '../text/styled-text.js';
+
 import { TaskDetail } from './task-detail.js';
 import { TaskList } from './task-list.js';
 
@@ -25,9 +26,17 @@ export interface DashboardProps {
 export function Dashboard(props: DashboardProps) {
   const { rows, selected, showAll, waitingFor, detailLines, promptFocused, layout } = props;
   const dividerActive = props.dividerActive && layout.arrangement === 'split';
+
   return (
     <Box flexDirection={layout.arrangement === 'split' ? 'row' : 'column'} flexShrink={0}>
-      <TaskList rows={rows} selectedId={selected?.task.id} showAll={showAll} waitingFor={waitingFor} layout={layout} dividerActive={dividerActive} />
+      <TaskList
+        rows={rows}
+        selectedId={selected?.task.id}
+        showAll={showAll}
+        waitingFor={waitingFor}
+        layout={layout}
+        dividerActive={dividerActive}
+      />
       <TaskDetail lines={detailLines} focused={promptFocused} layout={layout} dividerActive={dividerActive} />
     </Box>
   );

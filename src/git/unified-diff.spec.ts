@@ -87,34 +87,64 @@ describe('parseUnifiedDiff', () => {
         'diff --git a/old name.txt b/new name.txt',
         'similarity index 100%',
         'rename from old name.txt',
-        'rename to new name.txt',
-      ),
+        'rename to new name.txt'
+      )
     );
 
-    expect(files.map(({ path, oldPath, status, additions, deletions }) => ({ path, oldPath, status, additions, deletions }))).toEqual([
+    expect(
+      files.map(({ path, oldPath, status, additions, deletions }) => ({ path, oldPath, status, additions, deletions }))
+    ).toEqual([
       { path: 'new.txt', oldPath: undefined, status: 'added', additions: 1, deletions: 0 },
       { path: 'gone.txt', oldPath: undefined, status: 'deleted', additions: 0, deletions: 2 },
       { path: 'new name.txt', oldPath: 'old name.txt', status: 'renamed', additions: 0, deletions: 0 },
     ]);
+
     expect(files[0]?.hunks[0]?.lines).toHaveLength(1);
     expect(files[2]?.hunks).toEqual([]);
   });
 
   describe('a file whose type changed', () => {
-    const LINK_ADDED = ['diff --git a/a b/a', 'new file mode 120000', 'index 0000000..2222222', '--- /dev/null', '+++ b/a', '@@ -0,0 +1 @@', '+target'];
+    const LINK_ADDED = [
+      'diff --git a/a b/a',
+      'new file mode 120000',
+      'index 0000000..2222222',
+      '--- /dev/null',
+      '+++ b/a',
+      '@@ -0,0 +1 @@',
+      '+target',
+    ];
 
     it('joins the deletion and the addition git prints into one modified file', () => {
       const files = parseUnifiedDiff(
-        diff('diff --git a/a b/a', 'deleted file mode 100644', 'index 1111111..0000000', '--- a/a', '+++ /dev/null', '@@ -1,2 +0,0 @@', '-one', '-two', ...LINK_ADDED),
+        diff(
+          'diff --git a/a b/a',
+          'deleted file mode 100644',
+          'index 1111111..0000000',
+          '--- a/a',
+          '+++ /dev/null',
+          '@@ -1,2 +0,0 @@',
+          '-one',
+          '-two',
+          ...LINK_ADDED
+        )
       );
 
-      expect(files).toMatchObject([{ path: 'a', oldPath: undefined, status: 'modified', binary: false, additions: 1, deletions: 2 }]);
-      expect(files[0]?.hunks.map((hunk) => hunk.header)).toEqual(['@@ -1,2 +0,0 @@', '@@ -0,0 +1 @@']);
+      expect(files).toMatchObject([
+        { path: 'a', oldPath: undefined, status: 'modified', binary: false, additions: 1, deletions: 2 },
+      ]);
+
+      expect(files[0]?.hunks.map(hunk => hunk.header)).toEqual(['@@ -1,2 +0,0 @@', '@@ -0,0 +1 @@']);
     });
 
     it('is binary without hunks when either side is', () => {
       const files = parseUnifiedDiff(
-        diff('diff --git a/a b/a', 'deleted file mode 100644', 'index 1111111..0000000', 'Binary files a/a and /dev/null differ', ...LINK_ADDED),
+        diff(
+          'diff --git a/a b/a',
+          'deleted file mode 100644',
+          'index 1111111..0000000',
+          'Binary files a/a and /dev/null differ',
+          ...LINK_ADDED
+        )
       );
 
       expect(files).toEqual([
@@ -129,8 +159,8 @@ describe('parseUnifiedDiff', () => {
         'diff --git a/my logo.png b/my logo.png',
         'new file mode 100644',
         'index 0000000..1111111',
-        'Binary files /dev/null and b/my logo.png differ',
-      ),
+        'Binary files /dev/null and b/my logo.png differ'
+      )
     );
 
     expect(files).toEqual([
@@ -141,7 +171,14 @@ describe('parseUnifiedDiff', () => {
   it.each([
     {
       name: 'a tab git adds after a name with spaces',
-      lines: ['diff --git a/my file.txt b/my file.txt', '--- a/my file.txt\t', '+++ b/my file.txt\t', '@@ -1 +1 @@', '-a', '+b'],
+      lines: [
+        'diff --git a/my file.txt b/my file.txt',
+        '--- a/my file.txt\t',
+        '+++ b/my file.txt\t',
+        '@@ -1 +1 @@',
+        '-a',
+        '+b',
+      ],
       expected: 'my file.txt',
     },
     {
@@ -166,7 +203,14 @@ describe('parseUnifiedDiff', () => {
     },
     {
       name: 'a quoted name',
-      lines: ['diff --git "a/say \\"hi\\"\\t\\001" "b/say \\"hi\\"\\t\\001"', '--- "a/say \\"hi\\"\\t\\001"', '+++ "b/say \\"hi\\"\\t\\001"', '@@ -1 +1 @@', '-a', '+b'],
+      lines: [
+        'diff --git "a/say \\"hi\\"\\t\\001" "b/say \\"hi\\"\\t\\001"',
+        '--- "a/say \\"hi\\"\\t\\001"',
+        '+++ "b/say \\"hi\\"\\t\\001"',
+        '@@ -1 +1 @@',
+        '-a',
+        '+b',
+      ],
       expected: 'say "hi"\t\u0001',
     },
     {
@@ -175,19 +219,21 @@ describe('parseUnifiedDiff', () => {
       expected: 'a\tb',
     },
   ])('reads the path of $name', ({ lines, expected }) => {
-    expect(parseUnifiedDiff(diff(...lines)).map((file) => file.path)).toEqual([expected]);
+    expect(parseUnifiedDiff(diff(...lines)).map(file => file.path)).toEqual([expected]);
   });
 
   it('keeps the files after a section it cannot read', () => {
     const files = parseUnifiedDiff(diff('diff --git a/odd b/odd', 'index 1111111..2222222', ...MODIFIED));
 
-    expect(files.map((file) => file.path)).toEqual(['src/a.ts']);
+    expect(files.map(file => file.path)).toEqual(['src/a.ts']);
   });
 
   it('reads removed and added lines that look like file markers as lines of the hunk', () => {
-    const [file] = parseUnifiedDiff(diff('diff --git a/q.sql b/q.sql', '--- a/q.sql', '+++ b/q.sql', '@@ -1 +1 @@', '--- old note', '+++ new note'));
+    const [file] = parseUnifiedDiff(
+      diff('diff --git a/q.sql b/q.sql', '--- a/q.sql', '+++ b/q.sql', '@@ -1 +1 @@', '--- old note', '+++ new note')
+    );
 
-    expect(file?.hunks[0]?.lines.map((line) => line.text)).toEqual(['-- old note', '++ new note']);
+    expect(file?.hunks[0]?.lines.map(line => line.text)).toEqual(['-- old note', '++ new note']);
   });
 
   it('reads nothing from an empty diff', () => {

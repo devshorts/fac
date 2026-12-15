@@ -1,12 +1,16 @@
 import type { SkipUnless, Stage, TaskSize } from '../config/schema.js';
 import type { TaskState } from '../tasks/task-state.js';
+
 import { conflictSkipReason } from './conflict-fix.js';
 
-type SkippableTask = Pick<TaskState, 'size' | 'runs' | 'conflictFix'>;
+type SkippableTask = Pick<TaskState, 'conflictFix' | 'runs' | 'size'>;
 
 /** Why a task of `size` skips the stage; undefined when the stage runs for that size or the task is unsized. */
 export function sizeSkipReason(stage: Pick<Stage, 'sizes'>, size: TaskSize | undefined): string | undefined {
-  if (stage.sizes === undefined || size === undefined || stage.sizes.includes(size)) return undefined;
+  if (stage.sizes === undefined || size === undefined || stage.sizes.includes(size)) {
+    return undefined;
+  }
+
   return `size ${size} is not in [${stage.sizes.join(', ')}]`;
 }
 
@@ -17,15 +21,21 @@ export function stageFitsSize(stage: Pick<Stage, 'sizes'>, task: Pick<TaskState,
 
 /** A missing signal counts as YES, like a missing NEEDS_HUMAN: the stage runs. */
 function signalSkipReason(condition: SkipUnless, task: Pick<TaskState, 'runs'>): string | undefined {
-  const last = task.runs.findLast((run) => run.stage === condition.stage);
-  if (last === undefined || last.kind === 'skipped') return `"${condition.stage}" did not run`;
-  if (last.flags?.[condition.signal] === false) return `"${condition.stage}" reported ${condition.signal}: NO`;
+  const last = task.runs.findLast(run => run.stage === condition.stage);
+  if (last === undefined || last.kind === 'skipped') {
+    return `"${condition.stage}" did not run`;
+  }
+  if (last.flags?.[condition.signal] === false) {
+    return `"${condition.stage}" reported ${condition.signal}: NO`;
+  }
+
   return undefined;
 }
 
 /** Why the stage does not run for this task; undefined when it runs. Order: size, conflict fix, skipUnless. */
 export function stageSkipReason(input: { stage: Stage; task: SkippableTask }): string | undefined {
   const { stage, task } = input;
+
   return (
     sizeSkipReason(stage, task.size?.value) ??
     conflictSkipReason(task.conflictFix, stage.name) ??

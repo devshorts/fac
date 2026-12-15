@@ -1,6 +1,5 @@
 import { vi } from 'vitest';
 
-import { PersonaSchema, WorkflowSchema, type FactoryConfig } from '../config/schema.js';
 import type {
   CancelInput,
   CancelPreview,
@@ -14,16 +13,18 @@ import type {
   ResumeOptions,
   TaskView,
 } from '../engine/engine-contracts.js';
-import { FactoryError } from '../engine/errors.js';
 import type { ResumeTarget } from '../engine/resume-target.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import { orderQueue, planMove, queueEntries, withRanks, type QueueMove } from '../queue/task-queue.js';
-import { formatCommandLogLine } from '../runners/log-format.js';
 import type { ChatLogParser } from '../runners/runner.js';
-import { buildDecisionLog, newestFirst, type DecisionEntry } from '../tasks/decision-log.js';
 import type { GateSource, Hold, InboxEvent, RunRecord, TaskKind, TaskSizing, TaskStatus } from '../tasks/task-state.js';
+
+import { type FactoryConfig, PersonaSchema, WorkflowSchema } from '../config/schema.js';
+import { FactoryError } from '../engine/errors.js';
+import { orderQueue, planMove, queueEntries, type QueueMove, withRanks } from '../queue/task-queue.js';
+import { formatCommandLogLine } from '../runners/log-format.js';
+import { buildDecisionLog, type DecisionEntry, newestFirst } from '../tasks/decision-log.js';
 import { sampleChangeSet } from './changed-file-fixtures.js';
 import { FakeRunner } from './fake-runner.js';
 
@@ -49,6 +50,7 @@ export interface TaskViewOptions {
 export function taskView(id: string, options: TaskViewOptions): TaskView {
   const stale = options.stale ?? false;
   const runs = options.runs ?? [];
+
   return {
     task: {
       id,
@@ -86,7 +88,10 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
 export type LoggedRunRecord = RunRecord & { logPath: string };
 
 /** An agent run of the fake runner whose log is runs/<runId>.jsonl. */
-export function agentRun(runId: string, options: { stage: string; persona: string; startedAt: string }): LoggedRunRecord {
+export function agentRun(
+  runId: string,
+  options: { stage: string; persona: string; startedAt: string }
+): LoggedRunRecord {
   return {
     runId,
     stage: options.stage,
@@ -99,7 +104,10 @@ export function agentRun(runId: string, options: { stage: string; persona: strin
 }
 
 /** A command run (no runner) whose log is runs/<runId>.jsonl. */
-export function commandRun(runId: string, options: { stage: string; startedAt: string; exitCode?: number }): LoggedRunRecord {
+export function commandRun(
+  runId: string,
+  options: { stage: string; startedAt: string; exitCode?: number }
+): LoggedRunRecord {
   return {
     runId,
     stage: options.stage,
@@ -119,7 +127,8 @@ export function tuiTestConfig(): FactoryConfig {
     { name: 'planner', description: 'Plans', prompt: 'You plan.', writes: ['plan.md'] },
     { name: 'synthesizer', description: 'Asks', prompt: 'You ask.', writes: ['plan.md', 'questions.md'] },
     { name: 'designer', description: 'Designs', prompt: 'You design.', writes: ['design.md'] },
-  ].map((input) => PersonaSchema.parse(input));
+  ].map(input => PersonaSchema.parse(input));
+
   return {
     workflow: WorkflowSchema.parse({
       stages: [
@@ -128,7 +137,7 @@ export function tuiTestConfig(): FactoryConfig {
         { name: 'design', description: 'Design it', persona: 'designer', gate: 'if-needed' },
       ],
     }),
-    personas: new Map(personas.map((persona) => [persona.name, persona])),
+    personas: new Map(personas.map(persona => [persona.name, persona])),
     contextDocs: [],
     localNotes: new Map(),
   };
@@ -142,7 +151,8 @@ export function pipelineTestConfig(): FactoryConfig {
   const personas = [
     { name: 'planner', description: 'Plans', prompt: 'You plan.', writes: ['plan.md'] },
     { name: 'critic', description: 'Reviews structure', prompt: 'You review.', writes: ['structure.md'] },
-  ].map((input) => PersonaSchema.parse(input));
+  ].map(input => PersonaSchema.parse(input));
+
   return {
     workflow: WorkflowSchema.parse({
       stages: [
@@ -151,7 +161,7 @@ export function pipelineTestConfig(): FactoryConfig {
         { name: 'pr', description: 'Open the PR', run: 'gh pr create', onFail: 'plan' },
       ],
     }),
-    personas: new Map(personas.map((persona) => [persona.name, persona])),
+    personas: new Map(personas.map(persona => [persona.name, persona])),
     contextDocs: [],
     localNotes: new Map(),
   };
@@ -161,102 +171,88 @@ export const EMPTY_CHANGE_SET: ChangeSet = sampleChangeSet([]);
 
 /** FactoryAppApi fake: vi.fn for mutating calls, fixed views, real FactoryPaths over a temp repo root. */
 export class FakeFactoryApp implements FactoryAppApi {
+  readonly addDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
   readonly approve = vi.fn<(taskId: string, source: GateSource) => void>();
-  readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
-  readonly say = vi.fn<(taskId: string, text: string) => void>((taskId, text) => {
-    this.inbox.set(taskId, [...this.inboxEvents(taskId), { type: 'message', text, at: FAKE_SAY_AT }]);
-  });
-  readonly pause = vi.fn<(taskId: string, input: PauseInput) => void>();
-  readonly stop = vi.fn<(taskId: string) => void>();
-  readonly resume = vi.fn<(taskId: string, options?: ResumeOptions) => void>();
-  readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
-  readonly cancel = vi.fn<(taskId: string, input: CancelInput) => Promise<CancelReport>>(async (taskId) => ({
+  readonly cancel = vi.fn<(taskId: string, input: CancelInput) => Promise<CancelReport>>(async taskId => ({
     taskId,
     steps: [],
     failed: false,
   }));
-  /** Defaults to a worktree and a branch and no PR. */
-  readonly previewCancel = vi.fn<(taskId: string) => Promise<CancelPreview>>(async (taskId) => ({
-    taskId,
-    worktree: true,
-    branch: true,
-  }));
+  readonly changeSet = vi.fn<FactoryAppApi['changeSet']>(() => EMPTY_CHANGE_SET);
+  readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
   readonly deleteTask = vi.fn<(taskId: string) => DeleteReport>(() => ({ keptBranch: undefined }));
   readonly ensureDriver = vi.fn<(taskId: string) => void>();
-  readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
-  readonly addDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
-  readonly setHold = vi.fn<(taskId: string, hold: Hold | undefined) => string[]>(() => []);
-  readonly startQueued = vi.fn<() => string[]>(() => []);
+  /** Inbox events per task id. */
+  readonly inbox = new Map<string, InboxEvent[]>();
+  readonly listTasks = vi.fn<() => TaskView[]>(() => this.views);
   /** Applies planMove to the views, so the next listTasks() shows the new order. */
   readonly moveQueued = vi.fn<(taskId: string, move: QueueMove) => string[]>((taskId, move) => {
-    const tasks = this.views.map((view) => view.task);
+    const tasks = this.views.map(view => view.task);
     const ranked = withRanks(tasks, planMove(orderQueue(tasks), taskId, move));
     this.views = this.views.map((view, index) => ({ ...view, task: ranked[index] ?? view.task }));
+
     return [];
   });
-  /** Defaults to no worktree. */
-  readonly worktreeChanges = vi.fn<(taskId: string) => Promise<WorktreeChanges | undefined>>(async () => undefined);
-  readonly changeSet = vi.fn<FactoryAppApi['changeSet']>(() => EMPTY_CHANGE_SET);
-  readonly worktreeHead = vi.fn<FactoryAppApi['worktreeHead']>(() => undefined);
   /** Appends a ready task titled input.title with the next T-NNN id; never starts it. */
-  readonly newTask = vi.fn<(input: NewTaskInput) => NewTaskResult>((input) => {
+  readonly newTask = vi.fn<(input: NewTaskInput) => NewTaskResult>(input => {
     const id = `T-${String(this.views.length + 1).padStart(3, '0')}`;
+
     const view = taskView(id, {
       status: 'ready',
       ...(input.size === undefined ? {} : { size: { value: input.size, source: 'given' as const } }),
       ...(input.hold === undefined ? {} : { hold: input.hold }),
     });
+
     const created = { ...view, task: { ...view.task, title: input.title } };
     this.views = [...this.views, created];
+
     return { task: created.task, started: false };
   });
-  readonly listTasks = vi.fn<() => TaskView[]>(() => this.views);
+  readonly pause = vi.fn<(taskId: string, input: PauseInput) => void>();
+  /** Defaults to a worktree and a branch and no PR. */
+  readonly previewCancel = vi.fn<(taskId: string) => Promise<CancelPreview>>(async taskId => ({
+    taskId,
+    worktree: true,
+    branch: true,
+  }));
+  readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
+  readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
+  readonly resume = vi.fn<(taskId: string, options?: ResumeOptions) => void>();
   /** Defaults to no agent session. */
   readonly resumeTarget = vi.fn<(taskId: string) => ResumeTarget | undefined>(() => undefined);
-  /** Inbox events per task id. */
-  readonly inbox = new Map<string, InboxEvent[]>();
+  readonly say = vi.fn<(taskId: string, text: string) => void>((taskId, text) => {
+    this.inbox.set(taskId, [...this.inboxEvents(taskId), { type: 'message', text, at: FAKE_SAY_AT }]);
+  });
+  readonly setHold = vi.fn<(taskId: string, hold: Hold | undefined) => string[]>(() => []);
+  readonly startQueued = vi.fn<() => string[]>(() => []);
+  readonly stop = vi.fn<(taskId: string) => void>();
+  /** Defaults to no worktree. */
+  readonly worktreeChanges = vi.fn<(taskId: string) => Promise<WorktreeChanges | undefined>>(async () => undefined);
+  readonly worktreeHead = vi.fn<FactoryAppApi['worktreeHead']>(() => undefined);
 
   constructor(
     readonly paths: FactoryPaths,
     private views: TaskView[],
-    readonly config: FactoryConfig = tuiTestConfig(),
+    readonly config: FactoryConfig = tuiTestConfig()
   ) {}
 
-  /** Swaps in a view for the task with the same id; the next listTasks() shows it. */
-  replaceView(next: TaskView): void {
-    this.views = this.views.map((view) => (view.task.id === next.task.id ? next : view));
-  }
-
-  getTask(taskId: string): TaskView {
-    const view = this.views.find((candidate) => candidate.task.id === taskId);
-    if (view === undefined) {
-      throw new FactoryError(`No task ${taskId}.`);
-    }
-    return view;
-  }
-
-  queue(): QueuedTaskView[] {
-    const entries = queueEntries(this.views.map((view) => view.task));
-    return entries.map(({ task, ...entry }) => ({ ...entry, view: this.getTask(task.id) }));
-  }
-
-  startOnboarding(): never {
-    throw new Error('not used');
-  }
-
-  prBody(): never {
-    throw new Error('not used');
-  }
-
-  gateQuestions(): never {
-    throw new Error('not used');
-  }
-
-  onboardingReview(): never {
-    throw new Error('not used');
+  allDecisions(): DecisionEntry[] {
+    return newestFirst(this.views.map(view => this.decisionLog(view.task.id)));
   }
 
   answer(): never {
+    throw new Error('not used');
+  }
+
+  chatParser(run: RunRecord): ChatLogParser | undefined {
+    return run.runner === undefined ? undefined : new FakeRunner().chatParser();
+  }
+
+  decisionLog(taskId: string): DecisionEntry[] {
+    return buildDecisionLog(taskId, this.inboxEvents(this.getTask(taskId).task.id));
+  }
+
+  drive(): never {
     throw new Error('not used');
   }
 
@@ -264,23 +260,43 @@ export class FakeFactoryApp implements FactoryAppApi {
     return run.runner === undefined ? formatCommandLogLine(raw) : new FakeRunner().formatLogLine(raw);
   }
 
+  gateQuestions(): never {
+    throw new Error('not used');
+  }
+
+  getTask(taskId: string): TaskView {
+    const view = this.views.find(candidate => candidate.task.id === taskId);
+    if (view === undefined) {
+      throw new FactoryError(`No task ${taskId}.`);
+    }
+
+    return view;
+  }
+
   inboxEvents(taskId: string): InboxEvent[] {
     return this.inbox.get(taskId) ?? [];
   }
 
-  decisionLog(taskId: string): DecisionEntry[] {
-    return buildDecisionLog(taskId, this.inboxEvents(this.getTask(taskId).task.id));
+  onboardingReview(): never {
+    throw new Error('not used');
   }
 
-  allDecisions(): DecisionEntry[] {
-    return newestFirst(this.views.map((view) => this.decisionLog(view.task.id)));
+  prBody(): never {
+    throw new Error('not used');
   }
 
-  chatParser(run: RunRecord): ChatLogParser | undefined {
-    return run.runner === undefined ? undefined : new FakeRunner().chatParser();
+  queue(): QueuedTaskView[] {
+    const entries = queueEntries(this.views.map(view => view.task));
+
+    return entries.map(({ task, ...entry }) => ({ ...entry, view: this.getTask(task.id) }));
   }
 
-  drive(): never {
+  /** Swaps in a view for the task with the same id; the next listTasks() shows it. */
+  replaceView(next: TaskView): void {
+    this.views = this.views.map(view => (view.task.id === next.task.id ? next : view));
+  }
+
+  startOnboarding(): never {
     throw new Error('not used');
   }
 }

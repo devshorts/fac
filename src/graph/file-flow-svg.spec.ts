@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 import { GraphFixtures } from '../testing/graph-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
-import { buildFileFlow, type FileFlow } from './file-flow.js';
 import { renderFileFlowSvg } from './file-flow-svg.js';
+import { buildFileFlow, type FileFlow } from './file-flow.js';
 
 function shippedFlow(size?: 'small'): FileFlow {
   const config = ShippedConfig.load();
+
   return buildFileFlow({ workflow: config.workflow, personas: config.personas, size });
 }
 
@@ -46,7 +47,10 @@ describe('renderFileFlowSvg', () => {
   });
 
   it('describes the findings', () => {
-    expect(renderFileFlowSvg(shippedFlow())).toContain('<desc>loop-back: build reads review.md, written later by review; ');
+    expect(renderFileFlowSvg(shippedFlow())).toContain(
+      '<desc>loop-back: build reads review.md, written later by review; '
+    );
+
     expect(renderFileFlowSvg(buildFileFlow(GraphFixtures.files().clean))).toContain('<desc>No findings.</desc>');
   });
 

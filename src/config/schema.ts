@@ -66,7 +66,12 @@ const stageCommon = {
   /** Run unless the latest run of `stage` reported `<signal>: NO`; skip when that stage never ran or was skipped. */
   skipUnless: SkipUnlessSchema.optional(),
   /** Task note while the task waits at this stage's gate. ${FAC_*} placeholders; see config/gate-note.ts. */
-  gateNote: z.string().trim().min(1).regex(/^[^\r\n]+$/, 'gateNote must be a single line').optional(),
+  gateNote: z
+    .string()
+    .trim()
+    .min(1)
+    .regex(/^[^\r\n]+$/, 'gateNote must be a single line')
+    .optional(),
 };
 
 const loopFields = {
@@ -136,7 +141,10 @@ export function isTrialChecksStage(stage: Stage): stage is TrialChecksStage {
 
 /** Where a failing stage loops back to and how often; undefined when it has no onFail (or is a cleanup stage). */
 export function loopTarget(stage: Stage): { onFail: string; maxLoops: number; conflictLoops: number } | undefined {
-  if (!('onFail' in stage) || stage.onFail === undefined) return undefined;
+  if (!('onFail' in stage) || stage.onFail === undefined) {
+    return undefined;
+  }
+
   return { onFail: stage.onFail, maxLoops: stage.maxLoops, conflictLoops: stage.conflictLoops };
 }
 
@@ -169,6 +177,7 @@ export const WorkflowSchema = z
   })
   .superRefine((workflow, ctx) => {
     const seen = new Map<string, Stage>();
+
     workflow.stages.forEach((stage, index) => {
       if (seen.has(stage.name)) {
         ctx.addIssue({ code: 'custom', path: ['stages', index, 'name'], message: `duplicate stage "${stage.name}"` });
@@ -191,6 +200,7 @@ export const WorkflowSchema = z
         });
       }
       seen.set(stage.name, stage);
+
       for (const name of unknownGateNotePlaceholders(stage.gateNote ?? '', workflow.vars)) {
         ctx.addIssue({
           code: 'custom',

@@ -22,16 +22,22 @@ describe('changeListLines', () => {
       '    D src/tui/old-pane.ts     +0 -17',
       '  * R c.txt -> d.txt          +2  -0',
     ]);
-    expect(lines.every((line) => lineText(line).length === 36)).toBe(true);
+
+    expect(lines.every(line => lineText(line).length === 36)).toBe(true);
   });
 
   it('gives each status its colour', () => {
     const lines = changeListLines(BOARD.files, { selected: 9, focused: false, width: 48, rows: 10 });
-    const statusTone = (row: number) => lines[row]!.spans.find((piece) => /^[AMDR] $/.test(piece.text))?.tone;
+    const statusTone = (row: number) => lines[row]!.spans.find(piece => /^[AMDR] $/.test(piece.text))?.tone;
 
     expect([0, 1, 2, 3].map(statusTone)).toEqual(['text', 'green', 'red', 'magenta']);
     expect(tonesOf(lines[0])).toContainEqual(['* ', 'yellow']);
-    expect(tonesOf(lines[0]).slice(-2).map(([, tone]) => tone)).toEqual(['green', 'red']);
+
+    expect(
+      tonesOf(lines[0])
+        .slice(-2)
+        .map(([, tone]) => tone)
+    ).toEqual(['green', 'red']);
   });
 
   it('fills the selected row while the list has focus and only colours it otherwise', () => {
@@ -45,20 +51,26 @@ describe('changeListLines', () => {
   it('shows the new path of a rename that does not fit, and bin for a binary file', () => {
     const files = [
       changedFile('docs/tab-strip.png', { status: 'added', binary: true, additions: 0, deletions: 0, hunks: [] }),
-      changedFile('src/a-new-name-for-it.ts', { status: 'renamed', oldPath: 'src/the-old-name-of-it.ts', hunks: [], additions: 0, deletions: 0 }),
+      changedFile('src/a-new-name-for-it.ts', {
+        status: 'renamed',
+        oldPath: 'src/the-old-name-of-it.ts',
+        hunks: [],
+        additions: 0,
+        deletions: 0,
+      }),
     ];
 
     const lines = changeListLines(files, { selected: 9, focused: false, width: 40, rows: 10 });
 
-    expect(lineText(lines[0]!)).toMatch(/^    A docs\/tab-strip\.png +bin$/);
+    expect(lineText(lines[0]!)).toMatch(/^ {4}A docs\/tab-strip\.png +bin$/);
     expect(tonesOf(lines[0]).at(-1)?.[1]).toBe('dim');
-    expect(lineText(lines[1]!)).toMatch(/^    R src\/a-new-name-for-it\.ts +\+0 -0$/);
+    expect(lineText(lines[1]!)).toMatch(/^ {4}R src\/a-new-name-for-it\.ts +\+0 -0$/);
   });
 
   it('windows the rows so the selected file stays in view', () => {
     const lines = changeListLines(BOARD.files, { selected: 3, focused: true, width: 36, rows: 2 });
 
-    expect(lines.map((line) => lineText(line).slice(0, 5))).toEqual(['    D', '> * R']);
+    expect(lines.map(line => lineText(line).slice(0, 5))).toEqual(['    D', '> * R']);
   });
 });
 

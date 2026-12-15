@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { FactoryError } from '../engine/errors.js';
 import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { InboxEvent } from '../tasks/task-state.js';
+
+import { FactoryError } from '../engine/errors.js';
 import { CapturingCliContext } from '../testing/capturing-cli-context.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { buildProgram } from './program.js';
 
 const HEADERS = ['WHEN (UTC)', 'TASK', 'STAGE', 'ACTION', 'BY', 'DETAIL'];
+
 const STORE_ANSWER: InboxEvent = {
   type: 'reply',
   stage: 'plan',
@@ -17,13 +19,16 @@ const STORE_ANSWER: InboxEvent = {
   source: 'tui',
   answers: [{ id: 'store', question: 'Which store?', choices: ['Redis'] }],
 };
+
 const STOP: InboxEvent = { type: 'stop', at: '2026-12-14T11:00:00.000Z' };
 const APPROVE: InboxEvent = { type: 'approve', stage: 'plan', at: '2026-12-14T12:00:00.000Z', source: 'skill' };
 
 const harnesses: DriverHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 /** A repo with tasks whose inbox lines are seeded, and `fac` over it. */
@@ -37,17 +42,22 @@ class DecisionsCli {
     harnesses.push(this.h);
   }
 
-  seedTask(...events: InboxEvent[]): string {
-    const id = this.h.store.allocateId();
-    this.h.store.init(EngineFixtures.task({ id }));
-    events.forEach((event) => this.h.append(id, event));
-    return id;
-  }
-
   async run(...args: string[]): Promise<CapturingCliContext> {
     const context = new CapturingCliContext(this.h.app);
     await buildProgram(context).parseAsync(['decisions', ...args], { from: 'user' });
+
     return context;
+  }
+
+  seedTask(...events: InboxEvent[]): string {
+    const id = this.h.store.allocateId();
+    this.h.store.init(EngineFixtures.task({ id }));
+
+    events.forEach(event => {
+      this.h.append(id, event);
+    });
+
+    return id;
   }
 }
 
@@ -101,6 +111,7 @@ describe('fac decisions', () => {
         text: 'Answers to the gate questions:\n- Which store? -> Redis',
       },
     ]);
+
     expect(one).toEqual(all.slice(1));
   });
 

@@ -14,19 +14,23 @@ function flagPattern(name: string): RegExp {
 
 function lastMatch(texts: readonly string[], pattern: RegExp): string | undefined {
   let found: string | undefined;
+
   for (const text of texts) {
     for (const match of text.matchAll(pattern)) {
       found = match[1]?.toUpperCase();
     }
   }
+
   return found;
 }
 
 function parseFlags(texts: readonly string[], names: readonly string[]): Record<string, boolean> | undefined {
-  const found = names.flatMap((name) => {
+  const found = names.flatMap(name => {
     const value = lastMatch(texts, flagPattern(name));
+
     return value === undefined ? [] : [[name, value === 'YES'] as const];
   });
+
   return found.length === 0 ? undefined : Object.fromEntries(found);
 }
 
@@ -36,6 +40,7 @@ export const parseSignals: ParseSignals = (turnTexts, flagNames = []) => {
   const sizeWord = lastMatch(turnTexts, SIZE);
   const size = sizeWord === undefined ? undefined : SIZES[sizeWord];
   const flags = parseFlags(turnTexts, flagNames);
+
   return {
     ...(verdict === undefined ? {} : { verdict: verdict === 'PASS' ? 'pass' : 'fail' }),
     ...(needsHuman === undefined ? {} : { needsHuman: needsHuman === 'YES' }),

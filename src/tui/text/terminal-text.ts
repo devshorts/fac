@@ -6,6 +6,7 @@ const CONTROL_CHARACTERS = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F]/g;
 function expandTabs(text: string): string {
   return text.split('\t').reduce((line, piece) => {
     const stop = TAB_COLUMNS - (line.length % TAB_COLUMNS);
+
     return `${line}${' '.repeat(stop)}${piece}`;
   });
 }

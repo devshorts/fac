@@ -17,9 +17,12 @@ export type TaskArtifact = z.infer<typeof TaskArtifactSchema>;
 
 /** Pure. undefined when raw is undefined or does not parse, so a corrupt file reads as no link. */
 export function readTaskArtifact(raw: string | undefined): TaskArtifact | undefined {
-  if (raw === undefined) return undefined;
+  if (raw === undefined) {
+    return undefined;
+  }
   try {
     const parsed = TaskArtifactSchema.safeParse(JSON.parse(raw));
+
     return parsed.success ? parsed.data : undefined;
   } catch {
     return undefined;
@@ -31,5 +34,6 @@ export function parseArtifactUrl(raw: string): string {
   if (!HttpsUrlSchema.safeParse(raw).success) {
     throw new FactoryError(`"${raw}" is not an https:// URL, e.g. https://claude.ai/artifact/abc`);
   }
+
   return raw;
 }

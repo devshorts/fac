@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { DriverHarness } from '../testing/driver-harness.js';
@@ -8,14 +7,21 @@ import { InboxReader } from './driver-inbox-reader.js';
 const harnesses: DriverHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 function inboxWith(lines: string[]): { reader: InboxReader; taskId: string } {
-  const h = DriverHarness.create({ workflow: { stages: [{ name: 'ship', description: 'Ship', run: 'true' }] }, personas: [] });
+  const h = DriverHarness.create({
+    workflow: { stages: [{ name: 'ship', description: 'Ship', run: 'true' }] },
+    personas: [],
+  });
+
   harnesses.push(h);
   const task = h.newTask();
-  fs.writeFileSync(h.repo.paths.inboxFile(task.id), lines.map((line) => `${line}\n`).join(''));
+  fs.writeFileSync(h.repo.paths.inboxFile(task.id), lines.map(line => `${line}\n`).join(''));
+
   return { reader: new InboxReader(h.store), taskId: task.id };
 }
 

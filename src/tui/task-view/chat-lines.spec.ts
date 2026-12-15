@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { lineText, type StyledLine } from '../text/styled-text.js';
-import { chatLines, CHAT_TEXT_COLUMN, formatClock, type ChatLinesOptions } from './chat-lines.js';
 import type { ChatBlock } from '../../views/chat-model.js';
+
+import { lineText, type StyledLine } from '../text/styled-text.js';
+import { CHAT_TEXT_COLUMN, chatLines, type ChatLinesOptions, formatClock } from './chat-lines.js';
 
 const AT = '2026-01-01T18:01:00.000Z';
 const WIDE: ChatLinesOptions = { width: 80, expandTools: false, dividers: true };
@@ -11,7 +12,7 @@ function texts(lines: readonly StyledLine[]): string[] {
   return lines.map(lineText);
 }
 
-function message(speaker: 'you' | 'agent', name: string, text: string): ChatBlock {
+function message(speaker: 'agent' | 'you', name: string, text: string): ChatBlock {
   return { kind: 'message', speaker, name, at: AT, text };
 }
 
@@ -29,7 +30,7 @@ describe('chatLines', () => {
 
     expect(lineText(line ?? { spans: [] })).toMatch(/^--- build 18:01 ---/);
     expect(lineText(line ?? { spans: [] })).toHaveLength(40);
-    expect(line?.spans.every((piece) => piece.tone === 'dim')).toBe(true);
+    expect(line?.spans.every(piece => piece.tone === 'dim')).toBe(true);
   });
 
   it('leaves dividers out when asked', () => {
@@ -49,7 +50,12 @@ describe('chatLines', () => {
   it('indents body continuation lines to the text column', () => {
     const lines = chatLines([message('agent', 'planner', 'one two three four five six')], { ...WIDE, width: 30 });
 
-    expect(texts(lines)).toEqual(['planner      18:01  one two', ' '.repeat(20) + 'three four', ' '.repeat(20) + 'five six']);
+    expect(texts(lines)).toEqual([
+      'planner      18:01  one two',
+      ' '.repeat(20) + 'three four',
+      ' '.repeat(20) + 'five six',
+    ]);
+
     expect(CHAT_TEXT_COLUMN).toBe(20);
   });
 
@@ -57,7 +63,10 @@ describe('chatLines', () => {
     const lines = chatLines([TOOLS], WIDE);
 
     expect(texts(lines)).toEqual([`${' '.repeat(13)}ran 2 tools (Bash x1, Edit x1)`]);
-    expect(lines[0]?.spans.filter((piece) => piece.text.trim().length > 0).every((piece) => piece.tone === 'dim')).toBe(true);
+
+    expect(lines[0]?.spans.filter(piece => piece.text.trim().length > 0).every(piece => piece.tone === 'dim')).toBe(
+      true
+    );
   });
 
   it('shows each call on its own line when expanded, and a single call always', () => {
@@ -65,6 +74,7 @@ describe('chatLines', () => {
       `${' '.repeat(13)}tool: Bash ls`,
       `${' '.repeat(13)}tool: Edit a.ts`,
     ]);
+
     expect(texts(chatLines([{ kind: 'tools', at: AT, calls: ['Bash pnpm test'] }], WIDE))).toEqual([
       `${' '.repeat(13)}tool: Bash pnpm test`,
     ]);
@@ -74,15 +84,15 @@ describe('chatLines', () => {
     const [line] = chatLines([{ kind: 'thinking', name: 'planner' }], WIDE);
 
     expect(lineText(line ?? { spans: [] })).toBe('planner      ... thinking');
-    expect(line?.spans.find((piece) => piece.text === '...')).toMatchObject({ tone: 'yellow', bold: true });
-    expect(line?.spans.find((piece) => piece.text === 'thinking')).toMatchObject({ tone: 'dim' });
+    expect(line?.spans.find(piece => piece.text === '...')).toMatchObject({ tone: 'yellow', bold: true });
+    expect(line?.spans.find(piece => piece.text === 'thinking')).toMatchObject({ tone: 'dim' });
   });
 
   it('renders the body as markdown and keeps links', () => {
     const lines = chatLines([message('agent', 'planner', 'See `x` at https://example.com/x')], WIDE);
 
     expect(lineText(lines[0] ?? { spans: [] })).toBe('planner      18:01  See x at https://example.com/x');
-    expect(lines[0]?.spans.find((piece) => piece.url !== undefined)?.url).toBe('https://example.com/x');
+    expect(lines[0]?.spans.find(piece => piece.url !== undefined)?.url).toBe('https://example.com/x');
   });
 
   it('drops the clock column when the width is narrow', () => {
@@ -93,14 +103,14 @@ describe('chatLines', () => {
 
   it.each([
     { name: 'a long persona name', block: message('agent', 'a-very-long-persona-name', 'Hi.'), width: 40 },
-    { name: 'a long tool call', block: { kind: 'tools', at: AT, calls: ['Bash ' + 'x'.repeat(80)] } as ChatBlock, width: 40 },
-    { name: 'a divider', block: { kind: 'divider', stage: 'a-long-stage-name-here', at: AT } as ChatBlock, width: 30 },
-    { name: 'thinking', block: { kind: 'thinking', name: 'a-very-long-persona-name' } as ChatBlock, width: 15 },
+    { name: 'a long tool call', block: { kind: 'tools', at: AT, calls: ['Bash ' + 'x'.repeat(80)] }, width: 40 },
+    { name: 'a divider', block: { kind: 'divider', stage: 'a-long-stage-name-here', at: AT }, width: 30 },
+    { name: 'thinking', block: { kind: 'thinking', name: 'a-very-long-persona-name' }, width: 15 },
     { name: 'a long message', block: message('you', 'you', 'word '.repeat(60)), width: 26 },
   ])('keeps $name within the width', ({ block, width }) => {
     const lines = chatLines([block], { ...WIDE, width });
 
     expect(lines.length).toBeGreaterThan(0);
-    expect(texts(lines).every((text) => text.length <= width)).toBe(true);
+    expect(texts(lines).every(text => text.length <= width)).toBe(true);
   });
 });

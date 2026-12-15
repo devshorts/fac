@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { CandidatesSchema, type CheckTrial, type CheckTrials, OnboardingProposalSchema, failedTrialsIn } from './onboarding-files.js';
+import {
+  CandidatesSchema,
+  type CheckTrial,
+  type CheckTrials,
+  failedTrialsIn,
+  OnboardingProposalSchema,
+} from './onboarding-files.js';
 
 const VALID = {
   baseBranch: 'main',
@@ -13,8 +19,9 @@ const VALID = {
 describe('OnboardingProposalSchema', () => {
   it('accepts a full proposal and a proposal that removes setup and the deploy stage', () => {
     expect(OnboardingProposalSchema.parse(VALID)).toEqual(VALID);
+
     expect(
-      OnboardingProposalSchema.parse({ ...VALID, setup: null, deploy: { kind: 'remove-stage' }, designStage: 'remove' }),
+      OnboardingProposalSchema.parse({ ...VALID, setup: null, deploy: { kind: 'remove-stage' }, designStage: 'remove' })
     ).toMatchObject({ setup: null, deploy: { kind: 'remove-stage' } });
   });
 
@@ -57,13 +64,14 @@ describe('failedTrialsIn', () => {
     durationMs: 0,
     reason: passed ? 'exit code 0' : 'exit code 1: boom',
   });
+
   const trials: CheckTrials = {
     setup: null,
     checks: [trial('lint', 'pnpm lint', false), trial('test', 'pnpm test', true), trial('piped', 'a | b', false)],
   };
 
   it('names a failed trial whose command is part of the check', () => {
-    expect(failedTrialsIn('pnpm test && pnpm lint', trials).map((failed) => failed.name)).toEqual(['lint']);
+    expect(failedTrialsIn('pnpm test && pnpm lint', trials).map(failed => failed.name)).toEqual(['lint']);
   });
 
   it('ignores passing trials and an empty check', () => {
@@ -72,6 +80,6 @@ describe('failedTrialsIn', () => {
   });
 
   it('matches an unparseable command by its trimmed text', () => {
-    expect(failedTrialsIn(' a | b ', trials).map((failed) => failed.name)).toEqual(['piped']);
+    expect(failedTrialsIn(' a | b ', trials).map(failed => failed.name)).toEqual(['piped']);
   });
 });

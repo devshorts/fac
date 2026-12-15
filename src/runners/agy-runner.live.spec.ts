@@ -32,6 +32,10 @@ describe.skipIf(!agy.enabled)(agy.suiteTitle('AgyRunner (live)'), () => {
     expect(fixture.launcher.flagValue(0, '--conversation')).toBeUndefined();
     expect(fixture.launcher.flagValue(1, '--conversation')).toBe(outcome.sessionId);
     expect(outcome.turnTexts[1]).toContain(token);
-    expect([0, 1].map((index) => fixture.launcher.flagValue(index, '--model'))).toEqual([LIVE_MODELS.agy, LIVE_MODELS.agy]);
+
+    expect([0, 1].map(index => fixture.launcher.flagValue(index, '--model'))).toEqual([
+      LIVE_MODELS.agy,
+      LIVE_MODELS.agy,
+    ]);
   });
 });

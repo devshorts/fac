@@ -9,6 +9,11 @@ import { packageDefaultsDir } from '../config/init.js';
  * node_modules. Stage-script tests run the shipped scripts against it through FAC_CLI.
  */
 export class BuiltCli {
+  /** The argv prefix that runs the built CLI, as the engine passes it in FAC_CLI. */
+  get argv(): readonly string[] {
+    return [process.execPath, path.join(this.outDir, 'cli.js')];
+  }
+
   private constructor(private readonly outDir: string) {}
 
   static build(): BuiltCli {
@@ -16,16 +21,17 @@ export class BuiltCli {
     const cacheDir = path.join(packageRoot, 'node_modules', '.cache');
     fs.mkdirSync(cacheDir, { recursive: true });
     const outDir = fs.mkdtempSync(path.join(cacheDir, 'fac-built-cli-'));
-    execFileSync(path.join(packageRoot, 'node_modules', '.bin', 'tsc'), ['-p', 'tsconfig.build.json', '--outDir', outDir], {
-      cwd: packageRoot,
-      stdio: 'pipe',
-    });
-    return new BuiltCli(outDir);
-  }
 
-  /** The argv prefix that runs the built CLI, as the engine passes it in FAC_CLI. */
-  get argv(): readonly string[] {
-    return [process.execPath, path.join(this.outDir, 'cli.js')];
+    execFileSync(
+      path.join(packageRoot, 'node_modules', '.bin', 'tsc'),
+      ['-p', 'tsconfig.build.json', '--outDir', outDir],
+      {
+        cwd: packageRoot,
+        stdio: 'pipe',
+      }
+    );
+
+    return new BuiltCli(outDir);
   }
 
   remove(): void {

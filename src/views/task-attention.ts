@@ -1,11 +1,12 @@
 import { Lexer, type Token } from 'marked';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { ArtifactSource } from './task-artifacts.js';
+
 import { parseRebaseConflict } from '../engine/rebase-conflict.js';
 import { commandLogStderr } from '../runners/log-format.js';
-import { describeGateProblem, readGateQuestions, type GateQuestions } from '../tasks/gate-questions.js';
+import { describeGateProblem, type GateQuestions, readGateQuestions } from '../tasks/gate-questions.js';
 import { isStopped, type StoppedStatus } from '../tasks/task-state.js';
-import type { ArtifactSource } from './task-artifacts.js';
 
 export const FINDINGS_LINES = 5;
 export const STDERR_LINES = 5;
@@ -14,16 +15,24 @@ const FINDINGS_HEADING = 'findings';
 
 /** What the failing stage left behind that explains the failure. */
 export type FailureEvidence =
-  | { readonly kind: 'findings'; readonly file: string; readonly lines: readonly string[] }
   | { readonly kind: 'conflicts'; readonly files: readonly string[] }
-  | { readonly kind: 'stderr'; readonly lines: readonly string[] }
-  | { readonly kind: 'none' };
+  | { readonly kind: 'findings'; readonly file: string; readonly lines: readonly string[] }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'stderr'; readonly lines: readonly string[] };
 
 /** Why a task needs the person, if it does. */
 export type Attention =
   /** ready, running, paused, done or cancelled. */
-  | { readonly kind: 'none' }
+  | { readonly kind: 'gate'; readonly stage: string; readonly gate: GateQuestions }
   /** Status running, but no live driver holds the lock. */
+  | {
+      readonly kind: 'gate-unread';
+      readonly stage: string;
+      /** describeGateProblem of the gate.json read. */
+      readonly problem: string;
+      readonly note: string | undefined;
+    }
+  | { readonly kind: 'none' }
   | { readonly kind: 'stale' }
   | {
       readonly kind: 'stopped';
@@ -33,14 +42,6 @@ export type Attention =
       /** task.note, else `<stage> <status>`. */
       readonly reason: string;
       readonly evidence: FailureEvidence;
-    }
-  | { readonly kind: 'gate'; readonly stage: string; readonly gate: GateQuestions }
-  | {
-      readonly kind: 'gate-unread';
-      readonly stage: string;
-      /** describeGateProblem of the gate.json read. */
-      readonly problem: string;
-      readonly note: string | undefined;
     };
 
 export interface AttentionSources {
@@ -58,47 +59,68 @@ function isSectionEnd(token: Token): boolean {
 }
 
 function nonBlankLines(tokens: readonly Token[]): string[] {
-  return tokens.flatMap((token) => token.raw.split('\n')).map((line) => line.trim()).filter((line) => line.length > 0);
+  return tokens
+    .flatMap(token => token.raw.split('\n'))
+    .map(line => line.trim())
+    .filter(line => line.length > 0);
 }
 
 /** First `max` non-blank lines under the first `## Findings` heading, up to the next heading of depth <= 2. */
 export function findingsLines(markdown: string, max: number): string[] | undefined {
   const tokens = Lexer.lex(markdown);
-  const start = tokens.findIndex((token) => token.type === 'heading' && token.depth === 2 && token.text.trim().toLowerCase() === FINDINGS_HEADING);
-  if (start < 0) return undefined;
+
+  const start = tokens.findIndex(
+    token => token.type === 'heading' && token.depth === 2 && token.text.trim().toLowerCase() === FINDINGS_HEADING
+  );
+
+  if (start < 0) {
+    return undefined;
+  }
 
   const rest = tokens.slice(start + 1);
   const end = rest.findIndex(isSectionEnd);
+
   return nonBlankLines(end < 0 ? rest : rest.slice(0, end)).slice(0, max);
 }
 
 function stderrLines(commandLog: readonly string[]): string[] {
-  return commandLog.flatMap((raw) => commandLogStderr(raw)?.split('\n') ?? []).filter((line) => line.trim().length > 0);
+  return commandLog.flatMap(raw => commandLogStderr(raw)?.split('\n') ?? []).filter(line => line.trim().length > 0);
 }
 
 function stageFindings(stageMarkdown: readonly ArtifactSource[]): FailureEvidence | undefined {
   for (const { source, text } of stageMarkdown) {
     const lines = findingsLines(text, FINDINGS_LINES);
-    if (lines !== undefined && lines.length > 0) return { kind: 'findings', file: source, lines };
+    if (lines !== undefined && lines.length > 0) {
+      return { kind: 'findings', file: source, lines };
+    }
   }
+
   return undefined;
 }
 
 /** Evidence priority: findings, then the files of a rebase conflict reported on stderr, then the last STDERR_LINES stderr lines. */
-export function failureEvidence(sources: Pick<AttentionSources, 'stageMarkdown' | 'commandLog'>): FailureEvidence {
+export function failureEvidence(sources: Pick<AttentionSources, 'commandLog' | 'stageMarkdown'>): FailureEvidence {
   const findings = stageFindings(sources.stageMarkdown);
-  if (findings !== undefined) return findings;
+  if (findings !== undefined) {
+    return findings;
+  }
 
   const stderr = stderrLines(sources.commandLog);
   const conflict = parseRebaseConflict(stderr);
-  if (conflict !== undefined) return { kind: 'conflicts', files: conflict.files };
+  if (conflict !== undefined) {
+    return { kind: 'conflicts', files: conflict.files };
+  }
+
   return stderr.length === 0 ? { kind: 'none' } : { kind: 'stderr', lines: stderr.slice(-STDERR_LINES) };
 }
 
 function gateAttention(sources: AttentionSources): Attention {
   const { task } = sources.view;
   const read = readGateQuestions(sources.gateJson, task.stage);
-  if (read.kind === 'ok') return { kind: 'gate', stage: task.stage, gate: read.gate };
+  if (read.kind === 'ok') {
+    return { kind: 'gate', stage: task.stage, gate: read.gate };
+  }
+
   return { kind: 'gate-unread', stage: task.stage, problem: describeGateProblem(read), note: task.note };
 }
 
@@ -106,9 +128,16 @@ function gateAttention(sources: AttentionSources): Attention {
 export function buildAttention(sources: AttentionSources): Attention {
   const { view } = sources;
   const { task } = view;
-  if (view.stale) return { kind: 'stale' };
-  if (task.status === 'awaiting_gate') return gateAttention(sources);
-  if (!isStopped(task.status)) return { kind: 'none' };
+  if (view.stale) {
+    return { kind: 'stale' };
+  }
+  if (task.status === 'awaiting_gate') {
+    return gateAttention(sources);
+  }
+  if (!isStopped(task.status)) {
+    return { kind: 'none' };
+  }
+
   return {
     kind: 'stopped',
     status: task.status,

@@ -15,7 +15,13 @@ describe('AnsiFrame', () => {
   it.each([
     { name: 'bold until 22', raw: `${ESC}[1mab${ESC}[22mc`, row: 0, column: 2, expected: PLAIN },
     { name: 'bold', raw: `${ESC}[1mab${ESC}[22mc`, row: 0, column: 1, expected: { ...PLAIN, bold: true } },
-    { name: 'truecolor foreground', raw: `${ESC}[38;2;34;211;238mx${ESC}[39m`, row: 0, column: 0, expected: { ...PLAIN, fg: '#22d3ee' } },
+    {
+      name: 'truecolor foreground',
+      raw: `${ESC}[38;2;34;211;238mx${ESC}[39m`,
+      row: 0,
+      column: 0,
+      expected: { ...PLAIN, fg: '#22d3ee' },
+    },
     {
       name: 'truecolor background with underline',
       raw: `${ESC}[48;2;13;17;23m${ESC}[4mx${ESC}[24m${ESC}[49my`,
@@ -23,9 +29,21 @@ describe('AnsiFrame', () => {
       column: 0,
       expected: { ...PLAIN, bg: '#0d1117', underline: true },
     },
-    { name: 'closing codes clear the style', raw: `${ESC}[48;2;13;17;23m${ESC}[4mx${ESC}[24m${ESC}[49my`, row: 0, column: 1, expected: PLAIN },
+    {
+      name: 'closing codes clear the style',
+      raw: `${ESC}[48;2;13;17;23m${ESC}[4mx${ESC}[24m${ESC}[49my`,
+      row: 0,
+      column: 1,
+      expected: PLAIN,
+    },
     { name: 'reset clears everything', raw: `${ESC}[1;38;2;1;2;3mx${ESC}[0my`, row: 0, column: 1, expected: PLAIN },
-    { name: 'combined parameters', raw: `${ESC}[1;38;2;1;2;3mx`, row: 0, column: 0, expected: { ...PLAIN, bold: true, fg: '#010203' } },
+    {
+      name: 'combined parameters',
+      raw: `${ESC}[1;38;2;1;2;3mx`,
+      row: 0,
+      column: 0,
+      expected: { ...PLAIN, bold: true, fg: '#010203' },
+    },
     { name: 'a cell past the row is plain', raw: 'ab', row: 0, column: 9, expected: PLAIN },
   ])('$name', ({ raw, row, column, expected }) => {
     expect(AnsiFrame.parse(raw).styleAt(row, column)).toEqual(expected);

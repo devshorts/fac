@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ChangeSet } from '../../../git/change-set.js';
+import type { ChangesRead } from './changes-read.js';
+
 import { addedFile, changedFile, changedHunk, sampleChangeSet } from '../../../testing/changed-file-fixtures.js';
 import { lineText, span, type StyledLine } from '../../text/styled-text.js';
 import { INITIAL_VIEW, type ViewState } from '../task-view-state.js';
-import type { ChangesRead } from './changes-read.js';
 import { diffPane, filesListLines, filesStatusLines, type FilesTabData } from './files-panes.js';
 
 const LIST = { listWidth: 36, listRows: 5 };
@@ -15,7 +16,7 @@ function at(overrides: Partial<ViewState> = {}): ViewState {
 }
 
 function shownText(lines: readonly StyledLine[]): [string, string | undefined][] {
-  return lines.map((line) => [lineText(line), line.spans[0]?.tone]);
+  return lines.map(line => [lineText(line), line.spans[0]?.tone]);
 }
 
 function read(...args: Parameters<typeof sampleChangeSet>): ChangesRead {
@@ -25,8 +26,8 @@ function read(...args: Parameters<typeof sampleChangeSet>): ChangesRead {
 function stateOf(changes: ChangesRead) {
   return {
     list: shownText(filesListLines(changes, at(), LIST)),
-    diff: shownText(diffPane({ changes: changes, keys: KEYS }, at(), 40).lines),
-    heading: diffPane({ changes: changes, keys: KEYS }, at(), 40).heading,
+    diff: shownText(diffPane({ changes, keys: KEYS }, at(), 40).lines),
+    heading: diffPane({ changes, keys: KEYS }, at(), 40).heading,
   };
 }
 
@@ -80,7 +81,11 @@ describe('diffPane', () => {
 
   it.each([
     { name: 'a binary file', file: changedFile('a.png', { binary: true, hunks: [] }), text: 'Binary file changed.' },
-    { name: 'a pure rename', file: changedFile('b.ts', { status: 'renamed', oldPath: 'a.ts', hunks: [] }), text: 'Renamed with no content changes.' },
+    {
+      name: 'a pure rename',
+      file: changedFile('b.ts', { status: 'renamed', oldPath: 'a.ts', hunks: [] }),
+      text: 'Renamed with no content changes.',
+    },
     { name: 'an empty new file', file: changedFile('b.ts', { status: 'added', hunks: [] }), text: 'Empty file.' },
     { name: 'a mode change', file: changedFile('b.sh', { hunks: [] }), text: 'Only the file mode changed.' },
   ])('says what happened to $name', ({ file, text }) => {
@@ -100,11 +105,19 @@ describe('filesStatusLines', () => {
     const { state: overrides, ...position } = window;
     const state = at(overrides);
     const data = { changes, message: undefined, keys: KEYS };
-    return filesStatusLines(data, { pane: diffPane({ changes: changes, keys: KEYS }, state, 60), state, width: 70, ...position }).map(lineText);
+
+    return filesStatusLines(data, {
+      pane: diffPane({ changes, keys: KEYS }, state, 60),
+      state,
+      width: 70,
+      ...position,
+    }).map(lineText);
   }
 
   it('names the selected hunk and the diff rows on screen', () => {
-    expect(statusOf(read([file]), { scroll: 1, viewport: 3, state: { hunk: 1 } })).toEqual(['hunk 2 of 2   lines 2-4 of 5']);
+    expect(statusOf(read([file]), { scroll: 1, viewport: 3, state: { hunk: 1 } })).toEqual([
+      'hunk 2 of 2   lines 2-4 of 5',
+    ]);
   });
 
   it('leaves the show-more row out of the count', () => {
@@ -122,16 +135,24 @@ describe('filesStatusLines', () => {
   });
 
   it('is empty for a file without hunks', () => {
-    expect(statusOf(read([changedFile('a.png', { binary: true, hunks: [] })]), { scroll: 0, viewport: 9 })).toEqual(['']);
+    expect(statusOf(read([changedFile('a.png', { binary: true, hunks: [] })]), { scroll: 0, viewport: 9 })).toEqual([
+      '',
+    ]);
   });
 
   function messageLines(message: FilesTabData['message'], width: number): string[] {
     const changes = read([file]);
-    return filesStatusLines({ changes, message, keys: KEYS }, { pane: diffPane({ changes: changes, keys: KEYS }, at(), 60), state: at(), width, scroll: 0, viewport: 9 }).map(lineText);
+
+    return filesStatusLines(
+      { changes, message, keys: KEYS },
+      { pane: diffPane({ changes, keys: KEYS }, at(), 60), state: at(), width, scroll: 0, viewport: 9 }
+    ).map(lineText);
   }
 
   it('clips a confirmation to one row', () => {
-    expect(messageLines({ spans: [span('Sent.', 'green'), span(' The answer appears in Chat.', 'text')], error: false }, 12)).toEqual(['Sent. The an']);
+    expect(
+      messageLines({ spans: [span('Sent.', 'green'), span(' The answer appears in Chat.', 'text')], error: false }, 12)
+    ).toEqual(['Sent. The an']);
   });
 
   it('wraps an error onto three rows at most', () => {

@@ -3,25 +3,33 @@ import { pathToFileURL } from 'node:url';
 
 import type { FactoryConfig } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
+import type { InboxEvent } from '../../tasks/task-state.js';
+import type { PullRequestRef } from '../../views/pull-request-ref.js';
+import type { OverviewLayout, TaskViewLayout } from '../screen-layout.js';
+import type { ViewState } from './task-view-state.js';
+
 import { configForTask } from '../../engine/task-workflow.js';
 import { buildDecisionLog } from '../../tasks/decision-log.js';
 import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
-import type { InboxEvent } from '../../tasks/task-state.js';
-import { buildChat, foldChat, thinkingPersona, type ChatBlock, type ChatEntry, type RunChat } from '../../views/chat-model.js';
-import type { PullRequestRef } from '../../views/pull-request-ref.js';
-import { findTaskLinks, type Artifact, type TaskFileLines } from '../../views/task-artifacts.js';
+import {
+  buildChat,
+  type ChatBlock,
+  type ChatEntry,
+  foldChat,
+  type RunChat,
+  thinkingPersona,
+} from '../../views/chat-model.js';
+import { type Artifact, findTaskLinks, type TaskFileLines } from '../../views/task-artifacts.js';
 import { buildDecisions } from '../../views/task-decisions.js';
 import { DECISIONS_FILE, linesOfTaskFile } from '../../views/task-files.js';
 import { sessionLabel, sizeDetailLabel, stagePersona } from '../../views/task-labels.js';
-import type { OverviewLayout, TaskViewLayout } from '../screen-layout.js';
 import { safeLinkUrl } from '../terminal/terminal-hyperlink.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { plainLine, span, type Span, type StyledLine } from '../text/styled-text.js';
 import { labelledRow, wrapLines, wrapSpans } from '../text/word-wrap.js';
 import { chatLines } from './chat-lines.js';
 import { buildHeader, type TaskViewHeader } from './task-view-header.js';
-import type { ViewState } from './task-view-state.js';
 
 /** A labelled task fact the Artifacts card shows after the links. */
 export interface TaskFact {
@@ -52,7 +60,7 @@ export interface ArtifactLines {
 /** Everything the task view is built from; read by the caller, so this module stays pure. */
 export interface TaskViewSources {
   readonly view: TaskView;
-  readonly config: Pick<FactoryConfig, 'workflow' | 'personas'>;
+  readonly config: Pick<FactoryConfig, 'personas' | 'workflow'>;
   readonly files: readonly TaskFileLines[];
   readonly events: readonly InboxEvent[];
   readonly runChats: readonly RunChat[];
@@ -79,9 +87,12 @@ const DESIGN_FILE = /^design.*\.md$/;
 const LABEL_WIDTH = 8;
 
 function designFileArtifacts(taskDir: string, files: readonly TaskFileLines[]): Artifact[] {
-  return files.flatMap((file) => {
-    if (!DESIGN_FILE.test(file.name)) return [];
+  return files.flatMap(file => {
+    if (!DESIGN_FILE.test(file.name)) {
+      return [];
+    }
     const url = safeLinkUrl(pathToFileURL(path.join(taskDir, file.name)).href);
+
     return url === undefined ? [] : [{ label: file.name, url }];
   });
 }
@@ -103,6 +114,7 @@ export function buildArtifactsSummary(request: {
     chat: request.chat,
     runLogLinks: request.runLogLinks,
   });
+
   return {
     ...found,
     branch: request.branch,
@@ -117,6 +129,7 @@ function linkSpan(text: string, url: string): Span {
 
 function pullRequestSpans(pullRequest: PullRequestRef): Span[] {
   const state = pullRequest.state === undefined ? [] : [span(` ${pullRequest.state}`, 'text')];
+
   return [span(`#${pullRequest.number}`, 'cyan', { bold: true, url: pullRequest.url }), ...state];
 }
 
@@ -130,23 +143,42 @@ interface ArtifactRow {
 
 function artifactRows(summary: ArtifactsSummary): ArtifactRow[] {
   const { pullRequest } = summary;
-  const prRow: ArtifactRow[] = pullRequest === undefined ? [] : [{ label: 'PR', value: pullRequestSpans(pullRequest), link: 0 }];
+
+  const prRow: ArtifactRow[] =
+    pullRequest === undefined ? [] : [{ label: 'PR', value: pullRequestSpans(pullRequest), link: 0 }];
+
   const branchRow: ArtifactRow = { label: 'branch', value: [span(summary.branch, 'text')], link: undefined };
-  const designRows = summary.designFiles.map((file) => ({ label: 'design', value: [linkSpan(file.label, file.url)], link: undefined }));
+
+  const designRows = summary.designFiles.map(file => ({
+    label: 'design',
+    value: [linkSpan(file.label, file.url)],
+    link: undefined,
+  }));
+
   const linkRows = summary.links.flatMap((artifact, index): ArtifactRow[] =>
     pullRequest !== undefined && index === 0
       ? []
-      : [{ value: [span(`${artifact.label}  `, 'dim'), linkSpan(artifact.url, artifact.url)], link: index }],
+      : [{ value: [span(`${artifact.label}  `, 'dim'), linkSpan(artifact.url, artifact.url)], link: index }]
   );
-  const factRows = summary.facts.map((fact) => ({ label: fact.label, value: [span(fact.value, 'text')], link: undefined }));
+
+  const factRows = summary.facts.map(fact => ({
+    label: fact.label,
+    value: [span(fact.value, 'text')],
+    link: undefined,
+  }));
+
   if (prRow.length === 0 && designRows.length === 0 && linkRows.length === 0) {
     return [branchRow, { value: [span('No links yet.', 'dim')], link: undefined }, ...factRows];
   }
+
   return [...prRow, branchRow, ...designRows, ...linkRows, ...factRows];
 }
 
 function artifactRowLines(row: ArtifactRow, width: number): StyledLine[] {
-  if (row.label === undefined) return wrapSpans(row.value, { width, indent: LABEL_WIDTH });
+  if (row.label === undefined) {
+    return wrapSpans(row.value, { width, indent: LABEL_WIDTH });
+  }
+
   return labelledRow(row.label, row.value, { labelWidth: LABEL_WIDTH, width });
 }
 
@@ -154,21 +186,27 @@ function artifactRowLines(row: ArtifactRow, width: number): StyledLine[] {
 export function artifactLines(summary: ArtifactsSummary, width: number): ArtifactLines {
   const lines: StyledLine[] = [];
   const selectableRows: number[] = [];
+
   for (const row of artifactRows(summary)) {
-    if (row.link !== undefined) selectableRows[row.link] = lines.length;
+    if (row.link !== undefined) {
+      selectableRows[row.link] = lines.length;
+    }
     lines.push(...artifactRowLines(row, width));
   }
+
   return { lines, selectableRows };
 }
 
 function taskFacts(view: TaskView): TaskFact[] {
   const session = sessionLabel(view.task);
   const sessionFact = session === undefined ? [] : [{ label: 'session', value: session }];
+
   return [{ label: 'size', value: sizeDetailLabel(view) }, ...sessionFact];
 }
 
 function stagePersonaText(config: TaskViewSources['config'], stage: string): string | undefined {
   const persona = stagePersona(config, stage);
+
   return persona === undefined ? undefined : `${persona.persona} (${persona.runner})`;
 }
 
@@ -176,6 +214,7 @@ function stagePersonaText(config: TaskViewSources['config'], stage: string): str
 export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
   const entries = buildChat(sources.events, sources.runChats);
   const config = configForTask(sources.config, sources.view.task);
+
   return {
     header: buildHeader(sources.view, config),
     brief: linesOfTaskFile(sources.files, TASK_BRIEF_FILE),
@@ -191,7 +230,7 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
     boardsNotice: sources.view.boardsUnpublished ? BOARDS_NOT_PUBLISHED : undefined,
     decisions: buildDecisions(
       buildDecisionLog(sources.view.task.id, sources.events),
-      linesOfTaskFile(sources.files, DECISIONS_FILE),
+      linesOfTaskFile(sources.files, DECISIONS_FILE)
     ),
     chat: foldChat(entries, thinkingPersona(sources.view)),
     stagePersona: stagePersonaText(config, sources.view.task.stage),
@@ -211,17 +250,23 @@ function orEmpty(lines: readonly StyledLine[], emptyText: string): readonly Styl
 }
 
 function decisionLines(decisions: readonly string[], width: number): StyledLine[] {
-  return decisions.flatMap((decision) => wrapSpans([span('+', 'green'), span(` ${decision}`, 'text')], { width, indent: 2 }));
+  return decisions.flatMap(decision =>
+    wrapSpans([span('+', 'green'), span(` ${decision}`, 'text')], { width, indent: 2 })
+  );
 }
 
 /** `artifacts`: artifactLines at the card width, computed once by the caller, which also sizes the layout from it. */
 export function overviewCards(model: TaskViewModel, layout: OverviewLayout, artifacts: ArtifactLines): OverviewCards {
-  const said = model.chat.filter((block) => block.kind !== 'thinking');
+  const said = model.chat.filter(block => block.kind !== 'thinking');
+
   return {
     brief: orEmpty(renderMarkdown(model.brief, layout.briefWidth), 'No brief.md yet.'),
     artifacts,
     decisions: orEmpty(decisionLines(model.decisions, layout.fullWidth), 'None yet.'),
-    liveChat: orEmpty(chatLines(said, { width: layout.fullWidth, expandTools: false, dividers: false }), 'Nothing said yet.'),
+    liveChat: orEmpty(
+      chatLines(said, { width: layout.fullWidth, expandTools: false, dividers: false }),
+      'Nothing said yet.'
+    ),
   };
 }
 
@@ -234,16 +279,19 @@ export interface TextTabContent {
 }
 
 function logTabLines(content: TextTabContent, width: number): StyledLine[] {
-  if (content.logLines.length === 0) return [];
+  if (content.logLines.length === 0) {
+    return [];
+  }
   const title = wrapSpans([span(content.logTitle, 'dim')], { width, indent: 0 });
-  return [...title, ...wrapLines(content.logLines, width).map((line) => plainLine(line))];
+
+  return [...title, ...wrapLines(content.logLines, width).map(line => plainLine(line))];
 }
 
 /** Lines of the scrollable text of `state.tab`; [] for Overview and for a log with no output. */
 export function textTabLines(
-  state: Pick<ViewState, 'tab' | 'file' | 'toolsExpanded'>,
+  state: Pick<ViewState, 'file' | 'tab' | 'toolsExpanded'>,
   content: TextTabContent,
-  layout: TaskViewLayout,
+  layout: TaskViewLayout
 ): StyledLine[] {
   switch (state.tab) {
     case 'overview':

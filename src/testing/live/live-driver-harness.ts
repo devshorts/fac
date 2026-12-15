@@ -19,6 +19,7 @@ export interface LiveDriverHarnessInput extends TempRepoInput {
 export class LiveDriverHarness extends RepoDriverHarness {
   static create(input: LiveDriverHarnessInput): LiveDriverHarness {
     const launcher = new NodeProcessLauncher({ killGraceMs: LIVE_KILL_GRACE_MS });
+
     return new LiveDriverHarness({
       repo: TempRepo.create(input),
       env: systemEnv,

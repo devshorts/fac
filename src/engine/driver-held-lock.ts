@@ -6,11 +6,13 @@ export class HeldLock {
 
   constructor(
     readonly taskId: string,
-    private readonly lock: DriverLock,
+    private readonly lock: DriverLock
   ) {}
 
   release(): void {
-    if (this.released) return;
+    if (this.released) {
+      return;
+    }
     this.released = true;
     this.lock.release();
   }

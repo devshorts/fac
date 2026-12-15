@@ -1,9 +1,7 @@
 import fs from 'node:fs';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
-
 import { DriverHarness } from '../testing/driver-harness.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
 import { buildProgram } from './program.js';
@@ -11,7 +9,9 @@ import { buildProgram } from './program.js';
 const harnesses: DriverHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 function builderRepo(): DriverHarness {
@@ -19,7 +19,9 @@ function builderRepo(): DriverHarness {
     workflow: { stages: [{ name: 'build', description: 'Build', persona: 'builder', gate: 'human' }] },
     personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
   });
+
   harnesses.push(h);
+
   return h;
 }
 
@@ -33,9 +35,11 @@ function blockedAtPr(): { h: DriverHarness; taskId: string } {
     },
     personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
   });
+
   harnesses.push(h);
   const task = h.newTask();
   h.store.save({ ...h.task(task.id), stage: 'pr', status: 'blocked' });
+
   return { h, taskId: task.id };
 }
 
@@ -47,7 +51,12 @@ describe('fac resume', () => {
     await buildProgram(context).parseAsync(['resume', taskId, '--from', 'build'], { from: 'user' });
 
     expect(context.out).toEqual(['Resumed T-001 from build.']);
-    expect(h.store.readInbox(taskId, 0).events.at(-1)).toEqual({ type: 'resume', from: 'build', at: expect.any(String) });
+
+    expect(h.store.readInbox(taskId, 0).events.at(-1)).toEqual({
+      type: 'resume',
+      from: 'build',
+      at: expect.any(String),
+    });
   });
 
   it('starts a task created with --no-start', async () => {
@@ -72,9 +81,11 @@ describe('fac open', () => {
     await buildProgram(context).parseAsync(['open', task.id], { from: 'user' });
 
     expect(context.out).toEqual(['Opening fac T-001 build (builder)']);
-    expect(context.interactive.map((target) => target.argv)).toEqual([
+
+    expect(context.interactive.map(target => target.argv)).toEqual([
       ['fake-agent', '--resume', 'fake-session-1', '--name', 'fac T-001 build (builder)'],
     ]);
+
     expect(context.exitCodes).toEqual([0]);
   });
 });
@@ -88,11 +99,13 @@ describe('fac pause', () => {
     await buildProgram(context).parseAsync(['pause', task.id, '--source', 'skill', '--reason', 'waits for T-011'], {
       from: 'user',
     });
+
     const rested = await h.drive(task.id);
 
     expect(h.store.readInbox(task.id, 0).events).toEqual([
       expect.objectContaining({ type: 'pause', source: 'skill', reason: 'waits for T-011' }),
     ]);
+
     expect(rested.note).toBe('paused by skill: waits for T-011');
   });
 
@@ -116,10 +129,13 @@ describe.each([
     h.runner.enqueue({ turns: [{ text: 'Built.' }] });
     await h.drive(taskId);
     const { nextCursor } = h.store.readInbox(taskId, 0);
+
     return {
       newEvents: () => h.store.readInbox(taskId, nextCursor).events,
       run: (...options: string[]) =>
-        buildProgram(new RecordingCliContext(h.app)).parseAsync([command, taskId, ...args, ...options], { from: 'user' }),
+        buildProgram(new RecordingCliContext(h.app)).parseAsync([command, taskId, ...args, ...options], {
+          from: 'user',
+        }),
     };
   }
 
@@ -156,6 +172,7 @@ describe('fac cancel', () => {
     await buildProgram(context).parseAsync(['cancel', task.id, '--reason', 'dup of T-010'], { from: 'user' });
 
     expect(h.task(task.id)).toMatchObject({ status: 'cancelled', note: 'cancelled by cli: dup of T-010' });
+
     expect(context.out).toEqual([
       'driver: no driver running',
       'status: cancelled by cli: dup of T-010',
@@ -166,6 +183,7 @@ describe('fac cancel', () => {
       'remote-branch: no branch on origin',
       `Cancelled ${task.id}.`,
     ]);
+
     expect(context.exitCodes).toEqual([]);
   });
 
@@ -173,7 +191,9 @@ describe('fac cancel', () => {
     const h = builderRepo();
     const task = h.newTask();
 
-    await buildProgram(new RecordingCliContext(h.app)).parseAsync(['cancel', task.id, '--source', 'skill'], { from: 'user' });
+    await buildProgram(new RecordingCliContext(h.app)).parseAsync(['cancel', task.id, '--source', 'skill'], {
+      from: 'user',
+    });
 
     expect(h.task(task.id).note).toBe('cancelled by skill');
   });

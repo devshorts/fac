@@ -22,6 +22,6 @@ describe('tabStripSpans', () => {
   });
 
   it('dims every label when none is active', () => {
-    expect(tabStripSpans(CELLS, 'c', true).map((piece) => piece.tone)).toEqual(['dim', 'dim', 'dim']);
+    expect(tabStripSpans(CELLS, 'c', true).map(piece => piece.tone)).toEqual(['dim', 'dim', 'dim']);
   });
 });

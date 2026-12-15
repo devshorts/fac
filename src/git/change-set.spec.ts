@@ -1,23 +1,37 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildChangeSet, type ChangedFile, type ChangeSource } from './change-set.js';
 import type { DiffFile, DiffHunk } from './unified-diff.js';
+
+import { buildChangeSet, type ChangedFile, type ChangeSource } from './change-set.js';
 
 const WORKTREE: ChangeSource = { kind: 'worktree', base: 'origin/main' };
 
 function hunk(newStart: number, newLines: number, options: { oldStart?: number; oldLines?: number } = {}): DiffHunk {
   const oldStart = options.oldStart ?? newStart;
   const oldLines = options.oldLines ?? newLines;
+
   return { header: `${oldStart} to ${newStart}`, oldStart, oldLines, newStart, newLines, lines: [] };
 }
 
 function diffFile(path: string, options: Partial<DiffFile> = {}): DiffFile {
-  return { path, oldPath: undefined, status: 'modified', binary: false, additions: 0, deletions: 0, hunks: [], ...options };
+  return {
+    path,
+    oldPath: undefined,
+    status: 'modified',
+    binary: false,
+    additions: 0,
+    deletions: 0,
+    hunks: [],
+    ...options,
+  };
 }
 
 function only(files: readonly ChangedFile[]): ChangedFile {
   const [file] = files;
-  if (file === undefined || files.length > 1) throw new Error(`Expected one file, got ${files.length}`);
+  if (file === undefined || files.length > 1) {
+    throw new Error(`Expected one file, got ${files.length}`);
+  }
+
   return file;
 }
 
@@ -29,7 +43,7 @@ describe('buildChangeSet', () => {
       uncommitted: [diffFile('a.ts')],
     });
 
-    expect(set.files.map((file) => file.path)).toEqual(['a.ts', 'b.ts']);
+    expect(set.files.map(file => file.path)).toEqual(['a.ts', 'b.ts']);
     expect(set.totals).toEqual({ files: 2, insertions: 12, deletions: 1 });
     expect(set.uncommittedFiles).toBe(1);
     expect(set.source).toEqual(WORKTREE);
@@ -42,8 +56,8 @@ describe('buildChangeSet', () => {
   ])('marks a file in $name diffs as $expected', ({ committed, uncommitted, expected }) => {
     const set = buildChangeSet(WORKTREE, {
       full: [diffFile('a.ts')],
-      committed: committed.map((path) => diffFile(path)),
-      uncommitted: uncommitted.map((path) => diffFile(path)),
+      committed: committed.map(path => diffFile(path)),
+      uncommitted: uncommitted.map(path => diffFile(path)),
     });
 
     expect(only(set.files).commit).toBe(expected);
@@ -76,7 +90,7 @@ describe('buildChangeSet', () => {
       uncommitted: [diffFile('a.ts', { hunks: [hunk(21, 7), hunk(47, 3)] })],
     });
 
-    expect(only(set.files).hunks.map((entry) => entry.commit)).toEqual(['committed', 'uncommitted', 'committed']);
+    expect(only(set.files).hunks.map(entry => entry.commit)).toEqual(['committed', 'uncommitted', 'committed']);
   });
 
   it('lets a deletion with no new lines occupy its anchor line', () => {
@@ -86,11 +100,12 @@ describe('buildChangeSet', () => {
       uncommitted: [diffFile('a.ts', { hunks: [hunk(5, 0, { oldStart: 6, oldLines: 2 })] })],
     });
 
-    expect(only(set.files).hunks.map((entry) => entry.commit)).toEqual(['uncommitted', 'committed']);
+    expect(only(set.files).hunks.map(entry => entry.commit)).toEqual(['uncommitted', 'committed']);
   });
 
   it('marks every hunk of a file deleted in the worktree uncommitted, even after committed edits', () => {
     const deleted = { status: 'deleted' as const, hunks: [hunk(0, 0, { oldStart: 1, oldLines: 9 })] };
+
     const set = buildChangeSet(WORKTREE, {
       full: [diffFile('a.ts', deleted)],
       committed: [diffFile('a.ts', { hunks: [hunk(1, 9)] })],
@@ -104,6 +119,6 @@ describe('buildChangeSet', () => {
     const deleted = diffFile('a.ts', { status: 'deleted', hunks: [hunk(0, 0, { oldStart: 1, oldLines: 9 })] });
     const set = buildChangeSet(WORKTREE, { full: [deleted], committed: [deleted], uncommitted: [] });
 
-    expect(only(set.files).hunks.map((entry) => entry.commit)).toEqual(['committed']);
+    expect(only(set.files).hunks.map(entry => entry.commit)).toEqual(['committed']);
   });
 });

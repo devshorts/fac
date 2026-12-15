@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { AgyChatParser, ClaudeChatParser } from './chat-parsers.js';
 import type { ChatLogParser } from './runner.js';
+
+import { AgyChatParser, ClaudeChatParser } from './chat-parsers.js';
 import { readFixture } from './testing/run-request-factory.js';
 
 function parse(parser: ChatLogParser, lines: readonly string[]) {
-  lines.forEach((line) => parser.add(line));
+  lines.forEach(line => {
+    parser.add(line);
+  });
+
   return parser.items();
 }
 

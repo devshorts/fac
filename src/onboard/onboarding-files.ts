@@ -62,19 +62,32 @@ export type CheckTrial = CheckTrials['checks'][number];
 
 /** Failed trials whose every && segment is a segment of check; an unparseable command counts as one trimmed segment. */
 export function failedTrialsIn(check: string, trials: CheckTrials): CheckTrial[] {
-  if (check.trim() === '') return [];
+  if (check.trim() === '') {
+    return [];
+  }
   const proposed = new Set(segmentsOf(check));
-  return trials.checks.filter((trial) => !trial.passed && segmentsOf(trial.command).every((segment) => proposed.has(segment)));
+
+  return trials.checks.filter(
+    trial => !trial.passed && segmentsOf(trial.command).every(segment => proposed.has(segment))
+  );
 }
 
 function segmentsOf(command: string): readonly string[] {
   const parsed = parseCheckCommand(command);
+
   return parsed.ok ? parsed.segments : [command.trim()];
 }
 
 /** A task-folder JSON file's content checked against schema; reasons are "<name> is missing from the task folder" or "<name> is invalid: ...". */
-export function parseOnboardingFile<T>(input: { name: string; raw: string | undefined; schema: z.ZodType<T> }): Checked<T> {
-  if (input.raw === undefined) return { ok: false, reason: `${input.name} is missing from the task folder` };
+export function parseOnboardingFile<T>(input: {
+  name: string;
+  raw: string | undefined;
+  schema: z.ZodType<T>;
+}): Checked<T> {
+  if (input.raw === undefined) {
+    return { ok: false, reason: `${input.name} is missing from the task folder` };
+  }
   const parsed = parseJson(input.schema, input.raw);
+
   return parsed.ok ? parsed : { ok: false, reason: `${input.name} is invalid: ${parsed.reason}` };
 }

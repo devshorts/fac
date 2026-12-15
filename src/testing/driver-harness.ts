@@ -1,9 +1,10 @@
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import type { ProcessLauncher } from '../process/process-launcher.js';
 import type { TaskStore } from '../tasks/task-store.js';
+
+import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { CountingIdEnv } from './counting-id-env.js';
 import { FakeRunner } from './fake-runner.js';
 import { RepoDriverHarness } from './repo-driver-harness.js';
@@ -18,8 +19,8 @@ export interface DriverHarnessInput extends TempRepoInput {
 export class DriverHarness extends RepoDriverHarness {
   private constructor(
     repo: TempRepo,
-    input: Pick<DriverHarnessInput, 'store' | 'pullRequests'>,
-    readonly runner: FakeRunner,
+    input: Pick<DriverHarnessInput, 'pullRequests' | 'store'>,
+    readonly runner: FakeRunner
   ) {
     super({
       repo,

@@ -1,37 +1,42 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { TerminalSize } from './screen-layout.js';
+
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
-import type { TerminalSize } from './screen-layout.js';
 
 const harnesses: TuiHarness[] = [];
 
 function harness(views: TaskView[], size: TerminalSize): TuiHarness {
   const h = TuiHarness.create(views, { size });
   harnesses.push(h);
+
   return h;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 function expectFills(h: TuiHarness, size: TerminalSize): void {
   const rows = h.frame().split('\n');
   expect(rows).toHaveLength(size.rows);
-  expect(rows.filter((row) => row.length > size.columns)).toEqual([]);
+  expect(rows.filter(row => row.length > size.columns)).toEqual([]);
 }
 
 /** Rows holding a top-left round corner. */
 function topBorderRows(frame: string): number[] {
-  return frame
-    .split('\n')
-    .flatMap((row, index) => (row.includes('╭') ? [index] : []));
+  return frame.split('\n').flatMap((row, index) => (row.includes('╭') ? [index] : []));
 }
 
 function rowOfHeading(h: TuiHarness, heading: string): number {
-  return h.frame().split('\n').findIndex((row) => row.includes(`│ ${heading}`));
+  return h
+    .frame()
+    .split('\n')
+    .findIndex(row => row.includes(`│ ${heading}`));
 }
 
 const SIZES: readonly TerminalSize[] = [
@@ -41,7 +46,7 @@ const SIZES: readonly TerminalSize[] = [
 ];
 
 describe('dashboard layout', () => {
-  it.each(SIZES)('fills $columns x $rows exactly', async (size) => {
+  it.each(SIZES)('fills $columns x $rows exactly', async size => {
     const h = harness([taskView('T-001', { status: 'running' }), taskView('T-002', { status: 'paused' })], size);
     await h.start();
 
@@ -60,7 +65,10 @@ describe('dashboard layout', () => {
   });
 
   it('keeps the selected task visible in a long list at 80x24', async () => {
-    const views = Array.from({ length: 30 }, (_, index) => taskView(`T-${String(index + 1).padStart(3, '0')}`, { status: 'paused' }));
+    const views = Array.from({ length: 30 }, (_, index) =>
+      taskView(`T-${String(index + 1).padStart(3, '0')}`, { status: 'paused' })
+    );
+
     const size = { columns: 80, rows: 24 };
     const h = harness(views, size);
     await h.start();

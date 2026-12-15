@@ -1,45 +1,46 @@
 import fs from 'node:fs';
 
+import type { RuntimeEnv } from '../env/runtime-env.js';
+import type { GitService } from '../git/git-service.js';
+import type { PullRequestLookup } from '../github/pull-request-lookup.js';
+import type { FactoryPaths } from '../paths/factory-paths.js';
+import type { ShellRunner, ShellRunResult } from '../process/process-launcher.js';
+import type { RunKind, TaskState } from '../tasks/task-state.js';
+import type { TaskStore } from '../tasks/task-store.js';
+import type { PersonaRuns } from './driver-persona-runs.js';
+import type { InboxRunChannel } from './driver-run-channel.js';
+import type { TaskRecord } from './driver-task-record.js';
+import type { StageResult } from './engine-contracts.js';
+
+import { renderGateNote, usesPrNumber } from '../config/gate-note.js';
 import {
   type ApplyOnboardingStage,
   type CleanupStage,
   type CommandStage,
   type FactoryConfig,
-  type Persona,
-  type PersonaStage,
-  type Stage,
-  type TrialChecksStage,
   isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
   isTrialChecksStage,
+  type Persona,
+  type PersonaStage,
+  type Stage,
+  type TrialChecksStage,
 } from '../config/schema.js';
-import { renderGateNote, usesPrNumber } from '../config/gate-note.js';
-import type { RuntimeEnv } from '../env/runtime-env.js';
-import type { GitService } from '../git/git-service.js';
-import type { PullRequestLookup } from '../github/pull-request-lookup.js';
 import { RunLogReader } from '../logs/run-log-reader.js';
 import { CheckTrialRunner } from '../onboard/check-trials.js';
 import { OnboardingApplier } from '../onboard/onboarding-applier.js';
 import { CandidatesSchema, ONBOARDING_FILES, parseOnboardingFile } from '../onboard/onboarding-files.js';
-import type { FactoryPaths } from '../paths/factory-paths.js';
-import type { ShellRunner, ShellRunResult } from '../process/process-launcher.js';
 import { appendShellLogLine } from '../process/shell-output-log.js';
 import { commandLogText } from '../runners/log-format.js';
 import {
-  GATE_QUESTIONS_FILE,
   describeGateProblem,
+  GATE_QUESTIONS_FILE,
   gateMarkdownFiles,
   markdownOnlyMessage,
   readGateQuestions,
 } from '../tasks/gate-questions.js';
-import type { RunKind, TaskState } from '../tasks/task-state.js';
-import type { TaskStore } from '../tasks/task-store.js';
 import { buildCommandEnv } from './command-env.js';
-import type { StageResult } from './engine-contracts.js';
-import type { InboxRunChannel } from './driver-run-channel.js';
-import type { PersonaRuns } from './driver-persona-runs.js';
-import type { TaskRecord } from './driver-task-record.js';
 import { buildPrompt } from './prompt.js';
 import { parseRebaseConflict } from './rebase-conflict.js';
 import { parseSignals } from './signals.js';
@@ -81,39 +82,32 @@ export class StageExecutor {
   async execute(stage: Stage, run: StageRun): Promise<StageResult> {
     try {
       const skipReason = stageSkipReason({ stage, task: run.record.state });
-      if (skipReason !== undefined) return this.skip(stage, run.record, skipReason);
+      if (skipReason !== undefined) {
+        return this.skip(stage, run.record, skipReason);
+      }
       const result = await this.runStage(stage, run);
+
       return await this.withStageNote({ stage, task: run.record.state, result });
     } catch (error) {
       return { kind: 'error', reason: `${stage.name}: ${(error as Error).message}` };
     }
   }
 
-  private skip(stage: Stage, record: TaskRecord, reason: string): StageResult {
-    record.recordSkip({ stage: stage.name, reason });
-    return { kind: 'skipped' };
-  }
+  promptFor(stage: PersonaStage, input: { record: TaskRecord; persona: Persona; feedback?: string }) {
+    const { record, persona } = input;
+    const task = record.state;
 
-  private async runStage(stage: Stage, run: StageRun): Promise<StageResult> {
-    if (isCleanupStage(stage)) return await this.cleanup(stage, run);
-    if (isApplyOnboardingStage(stage)) return await this.applyOnboarding(stage, run);
-    if (isTrialChecksStage(stage)) return await this.trialChecks(stage, run);
-    if (isCommandStage(stage)) return await this.command(stage, run);
-    return await this.persona(stage, run);
-  }
-
-  /** When a passing stage will wait at its gate, renders the stage's gateNote into the result. */
-  private async withStageNote(input: { stage: Stage; task: TaskState; result: StageResult }): Promise<StageResult> {
-    const { stage, task, result } = input;
-    if (result.kind !== 'pass' || stage.gateNote === undefined || !waitsAtGate(stage.gate, result.needsHuman)) {
-      return result;
-    }
-
-    const env = this.commandEnv(task);
-    const prNumber = usesPrNumber(stage.gateNote)
-      ? await this.deps.pullRequests.numberFor({ branch: task.branch, cwd: this.deps.paths.repoRoot })
-      : undefined;
-    return { ...result, stageNote: renderGateNote(stage.gateNote, { env, prNumber }) };
+    return buildPrompt({
+      persona,
+      stage,
+      task,
+      taskDir: this.deps.paths.taskDir(task.id),
+      worktree: this.deps.paths.absolute(task.worktree),
+      readsPresent: new Map(persona.reads.map(name => [name, this.mtimeOf(task.id, name) !== undefined])),
+      config: this.deps.config,
+      env: this.commandEnv(task),
+      feedback: input.feedback,
+    });
   }
 
   async setup(command: string, run: StageRun): Promise<StageResult> {
@@ -121,80 +115,69 @@ export class StageExecutor {
     if (result.kind === 'fail') {
       return { kind: 'error', reason: `setup failed: ${result.reason}\n${result.failureContext}` };
     }
+
     return result;
   }
 
-  promptFor(stage: PersonaStage, input: { record: TaskRecord; persona: Persona; feedback?: string }) {
-    const { record, persona } = input;
-    const task = record.state;
-    return buildPrompt({
-      persona,
-      stage,
-      task,
-      taskDir: this.deps.paths.taskDir(task.id),
-      worktree: this.deps.paths.absolute(task.worktree),
-      readsPresent: new Map(persona.reads.map((name) => [name, this.mtimeOf(task.id, name) !== undefined])),
-      config: this.deps.config,
-      env: this.commandEnv(task),
-      feedback: input.feedback,
+  /** A rejected apply fails the stage, which has no onFail, so the task blocks with the reason. */
+  private applyOnboarding(stage: ApplyOnboardingStage, run: StageRun): Promise<StageResult> {
+    const { record } = run;
+    const { paths, store, config } = this.deps;
+
+    return this.recordedRun({ stage: stage.name, kind: 'apply-onboarding', record }, logPath => {
+      const applier = new OnboardingApplier({ paths, store, personaNames: new Set(config.personas.keys()) });
+      const outcome = applier.apply(record.taskId);
+      if (outcome.kind === 'rejected') {
+        appendShellLogLine(logPath, 'stderr', outcome.reason);
+
+        return { kind: 'fail', reason: outcome.reason, failureContext: outcome.reason };
+      }
+
+      for (const file of outcome.written) {
+        appendShellLogLine(logPath, 'stdout', `wrote ${file}`);
+      }
+
+      return { kind: 'pass' };
     });
   }
 
-  private async persona(stage: PersonaStage, run: StageRun): Promise<StageResult> {
-    const { record } = run;
-    const runs = this.deps.personaRuns;
-    const persona = runs.forStage(stage);
-    const startedAt = this.deps.env.now().getTime();
-    const resumeSessionId = run.revision === undefined ? undefined : runs.lastSession(record, stage.name)?.sessionId;
-    const prompt = this.promptFor(stage, { record, persona, feedback: run.revision ?? record.state.pendingFeedback });
-    if (stage.gate !== 'auto') this.deps.store.removeTaskFile(record.taskId, GATE_QUESTIONS_FILE);
+  private cleanup(stage: CleanupStage, run: StageRun): Promise<StageResult> {
+    const worktreePath = this.deps.paths.absolute(run.record.state.worktree);
 
-    const { runId, outcome } = await runs.run({ record, channel: run.channel, stage: stage.name, persona, prompt, resumeSessionId });
-    if (outcome.stopped) return { kind: 'stopped' };
-    if (outcome.exitCode !== 0) {
-      return { kind: 'error', reason: `${persona.name} exited with code ${outcome.exitCode}` };
-    }
-
-    const result = this.finishPersonaRun({ record, stage, persona, runId, startedAt, turnTexts: outcome.turnTexts });
-    if (outcome.sessionId !== undefined) {
-      await this.deliverLateMessages({ record, channel: run.channel, stage: stage.name, persona, sessionId: outcome.sessionId });
-    }
-    return this.withGateNote({ stage, persona, taskId: record.taskId, result });
+    return this.recordedRun({ stage: stage.name, kind: 'cleanup', record: run.record }, () =>
+      this.removeWorktree(worktreePath)
+    );
   }
 
-  /** When the task will wait at the gate without a usable gate.json, the gate note says the questions are only in markdown. */
-  private withGateNote(input: { stage: PersonaStage; persona: Persona; taskId: string; result: StageResult }): StageResult {
-    const { stage, result } = input;
-    if (result.kind !== 'pass' || !waitsAtGate(stage.gate, result.needsHuman)) return result;
+  /** A failed command whose output reports a rebase conflict yields a conflict result with that report as feedback. */
+  private async command(stage: CommandStage, run: StageRun): Promise<StageResult> {
+    const shell = await this.shellRun({ command: stage.run, kind: 'command' }, run);
+    const result = shellStageResult(shell);
+    if (result.kind !== 'fail') {
+      return result;
+    }
 
-    const read = readGateQuestions(this.deps.store.readTaskFile(input.taskId, GATE_QUESTIONS_FILE), stage.name);
-    if (read.kind === 'ok') return result;
-    const gateNote = markdownOnlyMessage({ problem: describeGateProblem(read), files: gateMarkdownFiles(input.persona) });
-    return { ...result, gateNote };
+    // A report that lists many files is longer than the tail, so the conflict is read from the whole log.
+    const conflict = parseRebaseConflict(shellLogLines(shell.logPath));
+    if (conflict === undefined) {
+      return result;
+    }
+
+    return {
+      kind: 'conflict',
+      reason: result.reason,
+      files: conflict.files,
+      failureContext: conflict.report.join('\n'),
+    };
   }
 
-  private finishPersonaRun(input: {
-    record: TaskRecord;
-    stage: PersonaStage;
-    persona: Persona;
-    runId: string;
-    startedAt: number;
-    turnTexts: readonly string[];
-  }): StageResult {
-    const { record, persona, startedAt } = input;
-    const signals = parseSignals(input.turnTexts, flagsReadFrom(this.deps.config.workflow, input.stage.name));
-    const { verdict, needsHuman, size, flags } = signals;
-    record.updateRun(input.runId, { verdict, needsHuman, size, flags });
-    if (size !== undefined) record.update((task) => ({ ...task, size: withSizeSignal(task.size, size) }));
-    const lastTurn = input.turnTexts.at(-1) ?? '';
-    if (persona.captureTo !== undefined) {
-      if (lastTurn.trim() === '') {
-        const reason = `${persona.name} returned no text for ${persona.captureTo}`;
-        return { kind: 'fail', reason, failureContext: `${reason}; see the run log for what the agent did.` };
-      }
-      this.deps.store.writeTaskFile(record.taskId, persona.captureTo, lastTurn);
-    }
-    return this.judgePersona({ record, persona, startedAt, verdict: signals.verdict, lastTurn, needsHuman: signals.needsHuman });
+  private commandEnv(task: TaskState): Record<string, string> {
+    return buildCommandEnv({
+      task,
+      workflow: this.deps.config.workflow,
+      paths: this.deps.paths,
+      cliArgv: this.deps.cliArgv,
+    });
   }
 
   /**
@@ -210,25 +193,76 @@ export class StageExecutor {
     sessionId: string;
   }): Promise<void> {
     const { channel } = input;
+
     for (;;) {
-      if (channel.control() !== 'continue') return;
+      if (channel.control() !== 'continue') {
+        return;
+      }
       const messages = channel.takeMessages();
-      if (messages.length === 0) return;
+      if (messages.length === 0) {
+        return;
+      }
 
       try {
         await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
       } catch (error) {
         channel.returnUndelivered({ texts: messages, reason: (error as Error).message });
+
         return;
       }
     }
+  }
+
+  private failureContext(taskId: string, persona: Persona): string | undefined {
+    const sections = persona.writes.flatMap(name => {
+      const content = this.deps.store.readTaskFile(taskId, name);
+
+      return content === undefined ? [] : [`## ${name}\n\n${content}`];
+    });
+
+    return sections.length > 0 ? sections.join('\n\n') : undefined;
+  }
+
+  private finishPersonaRun(input: {
+    record: TaskRecord;
+    stage: PersonaStage;
+    persona: Persona;
+    runId: string;
+    startedAt: number;
+    turnTexts: readonly string[];
+  }): StageResult {
+    const { record, persona, startedAt } = input;
+    const signals = parseSignals(input.turnTexts, flagsReadFrom(this.deps.config.workflow, input.stage.name));
+    const { verdict, needsHuman, size, flags } = signals;
+    record.updateRun(input.runId, { verdict, needsHuman, size, flags });
+    if (size !== undefined) {
+      record.update(task => ({ ...task, size: withSizeSignal(task.size, size) }));
+    }
+    const lastTurn = input.turnTexts.at(-1) ?? '';
+    if (persona.captureTo !== undefined) {
+      if (lastTurn.trim() === '') {
+        const reason = `${persona.name} returned no text for ${persona.captureTo}`;
+
+        return { kind: 'fail', reason, failureContext: `${reason}; see the run log for what the agent did.` };
+      }
+      this.deps.store.writeTaskFile(record.taskId, persona.captureTo, lastTurn);
+    }
+
+    return this.judgePersona({
+      record,
+      persona,
+      startedAt,
+      verdict: signals.verdict,
+      lastTurn,
+      needsHuman: signals.needsHuman,
+    });
   }
 
   private judgePersona(input: {
     record: TaskRecord;
     persona: Persona;
     startedAt: number;
-    verdict: 'pass' | 'fail' | undefined;
+    verdict: 'fail' | 'pass' | undefined;
     needsHuman: boolean | undefined;
     lastTurn: string;
   }): StageResult {
@@ -236,50 +270,121 @@ export class StageExecutor {
     const unwritten = this.unwritten(record.taskId, { names: persona.writes, since: input.startedAt });
     if (unwritten.length > 0) {
       const reason = `${persona.name} did not write ${unwritten.join(', ')}`;
+
       return { kind: 'fail', reason, failureContext: reason };
     }
     if (persona.verdict && input.verdict !== 'pass') {
       const reason = input.verdict === 'fail' ? `${persona.name} verdict FAIL` : `${persona.name} gave no verdict`;
+
       return { kind: 'fail', reason, failureContext: this.failureContext(record.taskId, persona) ?? input.lastTurn };
     }
+
     return { kind: 'pass', needsHuman: input.needsHuman };
-  }
-
-  private failureContext(taskId: string, persona: Persona): string | undefined {
-    const sections = persona.writes.flatMap((name) => {
-      const content = this.deps.store.readTaskFile(taskId, name);
-      return content === undefined ? [] : [`## ${name}\n\n${content}`];
-    });
-    return sections.length > 0 ? sections.join('\n\n') : undefined;
-  }
-
-  private unwritten(taskId: string, input: { names: readonly string[]; since: number }): string[] {
-    return input.names.filter((name) => {
-      const mtime = this.mtimeOf(taskId, name);
-      return mtime === undefined || mtime < input.since;
-    });
   }
 
   private mtimeOf(taskId: string, name: string): number | undefined {
     return this.deps.store.taskFileMtime(taskId, name)?.getTime();
   }
 
-  /** A failed command whose output reports a rebase conflict yields a conflict result with that report as feedback. */
-  private async command(stage: CommandStage, run: StageRun): Promise<StageResult> {
-    const shell = await this.shellRun({ command: stage.run, kind: 'command' }, run);
-    const result = shellStageResult(shell);
-    if (result.kind !== 'fail') return result;
+  private async persona(stage: PersonaStage, run: StageRun): Promise<StageResult> {
+    const { record } = run;
+    const runs = this.deps.personaRuns;
+    const persona = runs.forStage(stage);
+    const startedAt = this.deps.env.now().getTime();
+    const resumeSessionId = run.revision === undefined ? undefined : runs.lastSession(record, stage.name)?.sessionId;
+    const prompt = this.promptFor(stage, { record, persona, feedback: run.revision ?? record.state.pendingFeedback });
+    if (stage.gate !== 'auto') {
+      this.deps.store.removeTaskFile(record.taskId, GATE_QUESTIONS_FILE);
+    }
 
-    // A report that lists many files is longer than the tail, so the conflict is read from the whole log.
-    const conflict = parseRebaseConflict(shellLogLines(shell.logPath));
-    if (conflict === undefined) return result;
-    return { kind: 'conflict', reason: result.reason, files: conflict.files, failureContext: conflict.report.join('\n') };
+    const { runId, outcome } = await runs.run({
+      record,
+      channel: run.channel,
+      stage: stage.name,
+      persona,
+      prompt,
+      resumeSessionId,
+    });
+
+    if (outcome.stopped) {
+      return { kind: 'stopped' };
+    }
+    if (outcome.exitCode !== 0) {
+      return { kind: 'error', reason: `${persona.name} exited with code ${outcome.exitCode}` };
+    }
+
+    const result = this.finishPersonaRun({ record, stage, persona, runId, startedAt, turnTexts: outcome.turnTexts });
+    if (outcome.sessionId !== undefined) {
+      await this.deliverLateMessages({
+        record,
+        channel: run.channel,
+        stage: stage.name,
+        persona,
+        sessionId: outcome.sessionId,
+      });
+    }
+
+    return this.withGateNote({ stage, persona, taskId: record.taskId, result });
+  }
+
+  /** Records a run around an in-process action; the run exits 0 when it passes, null when stopped, else 1. */
+  private async recordedRun(
+    input: { stage: string; kind: RunKind; record: TaskRecord },
+    body: (logPath: string) => Promise<StageResult> | StageResult
+  ): Promise<StageResult> {
+    const started = input.record.startRun({ stage: input.stage, kind: input.kind });
+    let exitCode: number | null = 1;
+    try {
+      const result = await body(started.logPath);
+      if (result.kind === 'pass') {
+        exitCode = 0;
+      }
+      if (result.kind === 'stopped') {
+        exitCode = null;
+      }
+
+      return result;
+    } finally {
+      input.record.endRun(started.runId, { exitCode });
+    }
+  }
+
+  private removeWorktree(worktreePath: string): StageResult {
+    if (!fs.existsSync(worktreePath)) {
+      return { kind: 'pass' };
+    }
+    if (!this.deps.git.isClean(worktreePath)) {
+      const reason = 'worktree has uncommitted changes';
+
+      return { kind: 'fail', reason, failureContext: reason };
+    }
+    this.deps.git.removeWorktree({ repoRoot: this.deps.paths.repoRoot, worktreePath, force: false });
+
+    return { kind: 'pass' };
+  }
+
+  private async runStage(stage: Stage, run: StageRun): Promise<StageResult> {
+    if (isCleanupStage(stage)) {
+      return await this.cleanup(stage, run);
+    }
+    if (isApplyOnboardingStage(stage)) {
+      return await this.applyOnboarding(stage, run);
+    }
+    if (isTrialChecksStage(stage)) {
+      return await this.trialChecks(stage, run);
+    }
+    if (isCommandStage(stage)) {
+      return await this.command(stage, run);
+    }
+
+    return await this.persona(stage, run);
   }
 
   private async shellRun(input: { command: string; kind: RunKind }, run: StageRun): Promise<RecordedShellRun> {
     const { record, channel } = run;
     const task = record.state;
     const started = record.startRun({ stage: task.stage, kind: input.kind });
+
     const result = await this.deps.shell.run({
       command: input.command,
       cwd: this.deps.paths.absolute(task.worktree),
@@ -287,29 +392,16 @@ export class StageExecutor {
       logPath: started.logPath,
       shouldStop: () => channel.control() === 'stop',
     });
+
     record.endRun(started.runId, { exitCode: result.exitCode });
+
     return { ...result, logPath: started.logPath };
   }
 
-  private cleanup(stage: CleanupStage, run: StageRun): Promise<StageResult> {
-    const worktreePath = this.deps.paths.absolute(run.record.state.worktree);
-    return this.recordedRun({ stage: stage.name, kind: 'cleanup', record: run.record }, () => this.removeWorktree(worktreePath));
-  }
+  private skip(stage: Stage, record: TaskRecord, reason: string): StageResult {
+    record.recordSkip({ stage: stage.name, reason });
 
-  /** A rejected apply fails the stage, which has no onFail, so the task blocks with the reason. */
-  private applyOnboarding(stage: ApplyOnboardingStage, run: StageRun): Promise<StageResult> {
-    const { record } = run;
-    const { paths, store, config } = this.deps;
-    return this.recordedRun({ stage: stage.name, kind: 'apply-onboarding', record }, (logPath) => {
-      const applier = new OnboardingApplier({ paths, store, personaNames: new Set(config.personas.keys()) });
-      const outcome = applier.apply(record.taskId);
-      if (outcome.kind === 'rejected') {
-        appendShellLogLine(logPath, 'stderr', outcome.reason);
-        return { kind: 'fail', reason: outcome.reason, failureContext: outcome.reason };
-      }
-      for (const file of outcome.written) appendShellLogLine(logPath, 'stdout', `wrote ${file}`);
-      return { kind: 'pass' };
-    });
+    return { kind: 'skipped' };
   }
 
   /**
@@ -319,71 +411,106 @@ export class StageExecutor {
   private trialChecks(stage: TrialChecksStage, run: StageRun): Promise<StageResult> {
     const { record, channel } = run;
     const { paths, store, shell, env } = this.deps;
-    return this.recordedRun({ stage: stage.name, kind: 'trial-checks', record }, async (logPath) => {
+
+    return this.recordedRun({ stage: stage.name, kind: 'trial-checks', record }, async logPath => {
       const name = ONBOARDING_FILES.candidates;
-      const candidates = parseOnboardingFile({ name, raw: store.readTaskFile(record.taskId, name), schema: CandidatesSchema });
+
+      const candidates = parseOnboardingFile({
+        name,
+        raw: store.readTaskFile(record.taskId, name),
+        schema: CandidatesSchema,
+      });
+
       if (!candidates.ok) {
         const reason = `Cannot run check trials: ${candidates.reason}.`;
         appendShellLogLine(logPath, 'stderr', reason);
+
         return { kind: 'fail', reason, failureContext: reason };
       }
 
       const task = record.state;
+
       const outcome = await new CheckTrialRunner({ shell, env }).run(candidates.value, {
         cwd: paths.absolute(task.worktree),
         env: this.commandEnv(task),
         logPath,
         shouldStop: () => channel.control() === 'stop',
       });
-      if (outcome.kind === 'stopped') return { kind: 'stopped' };
+
+      if (outcome.kind === 'stopped') {
+        return { kind: 'stopped' };
+      }
       store.writeTaskFile(record.taskId, ONBOARDING_FILES.trials, `${JSON.stringify(outcome.trials, null, 2)}\n`);
+
       return { kind: 'pass' };
     });
   }
 
-  /** Records a run around an in-process action; the run exits 0 when it passes, null when stopped, else 1. */
-  private async recordedRun(
-    input: { stage: string; kind: RunKind; record: TaskRecord },
-    body: (logPath: string) => StageResult | Promise<StageResult>,
-  ): Promise<StageResult> {
-    const started = input.record.startRun({ stage: input.stage, kind: input.kind });
-    let exitCode: number | null = 1;
-    try {
-      const result = await body(started.logPath);
-      if (result.kind === 'pass') exitCode = 0;
-      if (result.kind === 'stopped') exitCode = null;
-      return result;
-    } finally {
-      input.record.endRun(started.runId, { exitCode });
-    }
-  }
+  private unwritten(taskId: string, input: { names: readonly string[]; since: number }): string[] {
+    return input.names.filter(name => {
+      const mtime = this.mtimeOf(taskId, name);
 
-  private removeWorktree(worktreePath: string): StageResult {
-    if (!fs.existsSync(worktreePath)) return { kind: 'pass' };
-    if (!this.deps.git.isClean(worktreePath)) {
-      const reason = 'worktree has uncommitted changes';
-      return { kind: 'fail', reason, failureContext: reason };
-    }
-    this.deps.git.removeWorktree({ repoRoot: this.deps.paths.repoRoot, worktreePath, force: false });
-    return { kind: 'pass' };
-  }
-
-  private commandEnv(task: TaskState): Record<string, string> {
-    return buildCommandEnv({
-      task,
-      workflow: this.deps.config.workflow,
-      paths: this.deps.paths,
-      cliArgv: this.deps.cliArgv,
+      return mtime === undefined || mtime < input.since;
     });
+  }
+
+  /** When the task will wait at the gate without a usable gate.json, the gate note says the questions are only in markdown. */
+  private withGateNote(input: {
+    stage: PersonaStage;
+    persona: Persona;
+    taskId: string;
+    result: StageResult;
+  }): StageResult {
+    const { stage, result } = input;
+    if (result.kind !== 'pass' || !waitsAtGate(stage.gate, result.needsHuman)) {
+      return result;
+    }
+
+    const read = readGateQuestions(this.deps.store.readTaskFile(input.taskId, GATE_QUESTIONS_FILE), stage.name);
+    if (read.kind === 'ok') {
+      return result;
+    }
+
+    const gateNote = markdownOnlyMessage({
+      problem: describeGateProblem(read),
+      files: gateMarkdownFiles(input.persona),
+    });
+
+    return { ...result, gateNote };
+  }
+
+  /** When a passing stage will wait at its gate, renders the stage's gateNote into the result. */
+  private async withStageNote(input: { stage: Stage; task: TaskState; result: StageResult }): Promise<StageResult> {
+    const { stage, task, result } = input;
+    if (result.kind !== 'pass' || stage.gateNote === undefined || !waitsAtGate(stage.gate, result.needsHuman)) {
+      return result;
+    }
+
+    const env = this.commandEnv(task);
+
+    const prNumber = usesPrNumber(stage.gateNote)
+      ? await this.deps.pullRequests.numberFor({ branch: task.branch, cwd: this.deps.paths.repoRoot })
+      : undefined;
+
+    return { ...result, stageNote: renderGateNote(stage.gateNote, { env, prNumber }) };
   }
 }
 
 function shellLogLines(logPath: string): string[] {
-  return new RunLogReader(logPath).readFrom(0).lines.flatMap((raw) => commandLogText(raw) ?? []);
+  return new RunLogReader(logPath).readFrom(0).lines.flatMap(raw => commandLogText(raw) ?? []);
 }
 
 function shellStageResult(result: ShellRunResult): StageResult {
-  if (result.stopped) return { kind: 'stopped' };
-  if (result.exitCode === 0) return { kind: 'pass' };
-  return { kind: 'fail', reason: `command exited with code ${result.exitCode}`, failureContext: result.tail.join('\n') };
+  if (result.stopped) {
+    return { kind: 'stopped' };
+  }
+  if (result.exitCode === 0) {
+    return { kind: 'pass' };
+  }
+
+  return {
+    kind: 'fail',
+    reason: `command exited with code ${result.exitCode}`,
+    failureContext: result.tail.join('\n'),
+  };
 }

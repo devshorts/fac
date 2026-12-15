@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { findOnPath, isExecutableFile } from './executable-lookup.js';
@@ -10,18 +9,22 @@ describe('executable lookup', () => {
   const dirs: string[] = [];
 
   afterEach(() => {
-    dirs.splice(0).forEach((dir) => fs.rmSync(dir, { recursive: true, force: true }));
+    dirs.splice(0).forEach(dir => {
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
   });
 
   function tempDir(): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-lookup-'));
     dirs.push(dir);
+
     return dir;
   }
 
   function writeFile(dir: string, name: string, mode: number): string {
     const file = path.join(dir, name);
     fs.writeFileSync(file, '#!/bin/sh\n', { mode });
+
     return file;
   }
 

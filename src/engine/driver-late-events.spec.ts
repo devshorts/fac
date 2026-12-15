@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { InboxEvent } from '../tasks/task-state.js';
-import { DriverHarness } from '../testing/driver-harness.js';
 import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
+
+import { DriverHarness } from '../testing/driver-harness.js';
 import { heldMessagesNote } from './driver.js';
 
 const PERSONAS: PersonaInput[] = [{ name: 'builder', description: 'Builds', prompt: 'You build.' }];
@@ -16,12 +17,15 @@ type LateEvent = InboxEvent extends infer E ? (E extends InboxEvent ? Omit<E, 'a
 const harnesses: DriverHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 function harness(workflow: WorkflowInput): DriverHarness {
   const created = DriverHarness.create({ workflow, personas: PERSONAS });
   harnesses.push(created);
+
   return created;
 }
 
@@ -29,12 +33,14 @@ function harness(workflow: WorkflowInput): DriverHarness {
 function appendAfterFirstRun(h: DriverHarness, taskId: string, event: LateEvent): void {
   const play = h.runner.run.bind(h.runner);
   let appended = false;
-  h.runner.run = async (request) => {
+
+  h.runner.run = async request => {
     const outcome = await play(request);
     if (!appended) {
       appended = true;
-      h.append(taskId, { ...event, at: h.at() } as InboxEvent);
+      h.append(taskId, { ...event, at: h.at() });
     }
+
     return outcome;
   };
 }
@@ -43,9 +49,12 @@ function appendAfterFirstRun(h: DriverHarness, taskId: string, event: LateEvent)
 function failRun(h: DriverHarness, callNumber: number, during?: () => void): void {
   const play = h.runner.run.bind(h.runner);
   let calls = 0;
-  h.runner.run = async (request) => {
+
+  h.runner.run = async request => {
     calls += 1;
-    if (calls !== callNumber) return play(request);
+    if (calls !== callNumber) {
+      return play(request);
+    }
     during?.();
     throw new Error('runner crashed');
   };
@@ -68,7 +77,7 @@ describe('TaskDriver control events after the last poll', () => {
     const parked = await h.drive(task.id);
 
     expect(parked).toMatchObject({ status: 'paused', stage: 'build', note });
-    expect(parked.runs.map((run) => run.stage)).toEqual(['build']);
+    expect(parked.runs.map(run => run.stage)).toEqual(['build']);
   });
 });
 
@@ -76,8 +85,16 @@ describe('TaskDriver cancel events', () => {
   it('cancels, not pauses, when a cancel arrives mid-run', async () => {
     const h = harness({ stages: [buildStage, polishStage] });
     const task = h.newTask();
+
     h.runner.enqueue({
-      turns: [{ text: 'Working.', during: () => h.append(task.id, { type: 'cancel', source: 'cli', at: h.at() }) }],
+      turns: [
+        {
+          text: 'Working.',
+          during: () => {
+            h.append(task.id, { type: 'cancel', source: 'cli', at: h.at() });
+          },
+        },
+      ],
     });
 
     const rested = await h.drive(task.id);
@@ -95,7 +112,7 @@ describe('TaskDriver cancel events', () => {
     const rested = await h.drive(task.id);
 
     expect(rested).toMatchObject({ status: 'cancelled', stage: 'build', note: 'cancelled by tui: dup' });
-    expect(rested.runs.map((run) => run.stage)).toEqual(['build']);
+    expect(rested.runs.map(run => run.stage)).toEqual(['build']);
   });
 });
 
@@ -103,18 +120,30 @@ describe('TaskDriver messages after the last poll', () => {
   it('resumes the session that just ran with a late message before advancing', async () => {
     const h = harness({ stages: [buildStage, polishStage] });
     const task = h.newTask();
-    h.runner.enqueue({ ...doneRun, sessionCostUsd: 0.53 }, { turns: [{ text: 'Did X too.' }], sessionCostUsd: 0.71 }, doneRun);
+
+    h.runner.enqueue(
+      { ...doneRun, sessionCostUsd: 0.53 },
+      { turns: [{ text: 'Did X too.' }], sessionCostUsd: 0.71 },
+      doneRun
+    );
+
     appendAfterFirstRun(h, task.id, { type: 'message', text: 'also do X' });
 
     const done = await h.drive(task.id);
 
     expect(done.status).toBe('done');
-    expect(h.runner.runs[1]?.request).toMatchObject({ firstMessage: 'also do X', resumeSessionId: h.runner.runs[0]?.sessionId });
-    expect(done.runs.map((run) => [run.stage, run.sessionId])).toEqual([
+
+    expect(h.runner.runs[1]?.request).toMatchObject({
+      firstMessage: 'also do X',
+      resumeSessionId: h.runner.runs[0]?.sessionId,
+    });
+
+    expect(done.runs.map(run => [run.stage, run.sessionId])).toEqual([
       ['build', 'fake-session-1'],
       ['build', 'fake-session-1'],
       ['polish', 'fake-session-2'],
     ]);
+
     expect(done.runs[0]?.costUsd).toBe(0.53);
     expect(done.runs[1]?.costUsd).toBeCloseTo(0.18);
   });
@@ -137,7 +166,10 @@ describe('TaskDriver messages after the last poll', () => {
     const task = h.newTask();
     h.runner.enqueue(doneRun);
     appendAfterFirstRun(h, task.id, { type: 'message', text: 'also do X' });
-    failRun(h, 2, () => h.append(task.id, { type: 'message', text: 'and Y', at: h.at() }));
+
+    failRun(h, 2, () => {
+      h.append(task.id, { type: 'message', text: 'and Y', at: h.at() });
+    });
 
     const done = await h.drive(task.id);
 
@@ -159,8 +191,16 @@ describe('TaskDriver messages after the last poll', () => {
 
   it('carries a message sent during a command stage to the next persona run', async () => {
     const h = harness({
-      stages: [{ name: 'lint', description: 'Lint', run: `echo '${inboxLine('use port 8080')}' >> "$FAC_TASK_DIR/inbox.jsonl"` }, buildStage],
+      stages: [
+        {
+          name: 'lint',
+          description: 'Lint',
+          run: `echo '${inboxLine('use port 8080')}' >> "$FAC_TASK_DIR/inbox.jsonl"`,
+        },
+        buildStage,
+      ],
     });
+
     const task = h.newTask();
     h.runner.enqueue(doneRun);
 
@@ -172,8 +212,15 @@ describe('TaskDriver messages after the last poll', () => {
 
   it('keeps a message sent during the last command stage as feedback with a note', async () => {
     const h = harness({
-      stages: [{ name: 'lint', description: 'Lint', run: `echo '${inboxLine('use port 8080')}' >> "$FAC_TASK_DIR/inbox.jsonl"` }],
+      stages: [
+        {
+          name: 'lint',
+          description: 'Lint',
+          run: `echo '${inboxLine('use port 8080')}' >> "$FAC_TASK_DIR/inbox.jsonl"`,
+        },
+      ],
     });
+
     const task = h.newTask();
 
     const done = await h.drive(task.id);

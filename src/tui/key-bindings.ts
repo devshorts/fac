@@ -1,75 +1,76 @@
 export type KeyAction =
-  | 'up'
+  | 'all'
+  | 'approve'
+  | 'cancel-task'
+  | 'clean'
+  | 'confirm-no'
+  | 'confirm-yes'
+  | 'copy'
   | 'down'
-  | 'open-view'
-  | 'queue-up'
-  | 'queue-down'
-  | 'queue-top'
-  | 'queue-bottom'
-  | 'split-narrow'
-  | 'split-widen'
-  | 'split-reset'
-  | 'nav-up'
+  | 'file'
+  | 'focus-file-chat'
+  | 'focus-prompt'
+  | 'form-cancel'
+  | 'form-next'
+  | 'form-pick'
+  | 'form-prev'
+  | 'form-submit-text'
+  | 'graph'
+  | 'graph-close'
+  | 'graph-scroll-down'
+  | 'graph-scroll-up'
+  | 'graph-tab'
+  | 'help'
+  | 'help-close'
+  | 'leave-prompt'
+  | 'nav-back'
   | 'nav-down'
   | 'nav-left'
   | 'nav-right'
-  | 'nav-back'
-  | 'toggle-tools'
-  | 'show-log'
-  | 'send-message'
-  | 'toggle-mouse'
-  | 'help-close'
-  | 'approve'
+  | 'nav-up'
+  | 'new'
+  | 'next-hunk'
+  | 'open'
+  | 'open-view'
+  | 'pause'
+  | 'prev-hunk'
+  | 'queue-bottom'
+  | 'queue-down'
+  | 'queue-top'
+  | 'queue-up'
+  | 'quit'
+  | 'refresh-changes'
   | 'reply'
   | 'reply-editor'
-  | 'talk'
-  | 'new'
-  | 'open'
-  | 'copy'
-  | 'file'
-  | 'pause'
   | 'resume-from'
-  | 'stop'
-  | 'cancel-task'
-  | 'clean'
-  | 'all'
-  | 'graph'
-  | 'graph-scroll-up'
-  | 'graph-scroll-down'
-  | 'graph-tab'
-  | 'graph-close'
-  | 'help'
-  | 'quit'
-  | 'confirm-yes'
-  | 'confirm-no'
-  | 'stage-prev'
-  | 'stage-next'
-  | 'stage-resume'
-  | 'stage-cancel'
-  | 'focus-prompt'
-  | 'toggle-internals'
-  | 'refresh-changes'
-  | 'prev-hunk'
-  | 'next-hunk'
-  | 'show-more'
-  | 'focus-file-chat'
   | 'send-file-chat'
+  | 'send-message'
   | 'send-prompt'
-  | 'leave-prompt'
-  | 'form-prev'
-  | 'form-next'
-  | 'form-pick'
-  | 'form-cancel'
-  | 'form-submit-text';
+  | 'show-log'
+  | 'show-more'
+  | 'split-narrow'
+  | 'split-reset'
+  | 'split-widen'
+  | 'stage-cancel'
+  | 'stage-next'
+  | 'stage-prev'
+  | 'stage-resume'
+  | 'stop'
+  | 'talk'
+  | 'toggle-internals'
+  | 'toggle-mouse'
+  | 'toggle-tools'
+  | 'up';
 
 /** Actions a text input (Chat, the Files message input, the dashboard prompt, the form's LineInput) handles itself instead of keyActionHandlers. */
-export type InputOnlyAction = 'send-message' | 'send-file-chat' | 'send-prompt' | 'form-submit-text';
+export type InputOnlyAction = 'form-submit-text' | 'send-file-chat' | 'send-message' | 'send-prompt';
 
 /**
  * The task view's focus levels: tab bar, inside Overview, inside Brief/Log, Context list, Context reader, Files list,
  * Files diff, Files message input, Chat input.
  */
-export type ViewKeyScope = 'tabs' | 'overview' | 'text' | 'context' | 'reader' | 'files' | 'diff' | 'files-input' | 'input';
+export type ViewKeyScope =
+  'context' | 'diff' | 'files' | 'files-input' | 'input' | 'overview' | 'reader' | 'tabs' | 'text';
 
 /**
  * Where a key applies, and the top-level names keybindings.yml uses.
@@ -104,7 +105,7 @@ export const KEY_SCOPES = [
 export type KeyScope = (typeof KEY_SCOPES)[number];
 
 /** Scopes of a text input: a printable key there is text, so it names an action only with ctrl or alt. */
-export type TextKeyScope = 'prompt' | 'files-input' | 'input' | 'new-task-text';
+export type TextKeyScope = 'files-input' | 'input' | 'new-task-text' | 'prompt';
 
 /** What the text typed in each text scope goes into. */
 export const TEXT_SCOPE_TARGETS: Readonly<Record<TextKeyScope, string>> = {
@@ -122,19 +123,19 @@ export const TASK_KEY_SCOPES: readonly KeyScope[] = ['dashboard', ...VIEW_TASK_K
 
 /** The ? overlay section of a row. Every row names exactly one, so sections partition the table by construction. */
 export type HelpSectionId =
-  | 'list'
-  | 'prompt'
-  | 'new-task'
-  | 'tabs'
-  | 'inside-tab'
-  | 'context'
-  | 'files'
-  | 'input'
-  | 'everywhere'
   | 'confirm'
-  | 'stage-pick'
+  | 'context'
+  | 'everywhere'
+  | 'files'
   | 'graph'
-  | 'help';
+  | 'help'
+  | 'input'
+  | 'inside-tab'
+  | 'list'
+  | 'new-task'
+  | 'prompt'
+  | 'stage-pick'
+  | 'tabs';
 
 export const HELP_SECTIONS: readonly { readonly id: HelpSectionId; readonly heading: string }[] = [
   { id: 'list', heading: 'In the task list' },
@@ -405,7 +406,13 @@ const CONTEXT_ROWS: readonly KeyBinding[] = [
     footer: { label: 'pick file', actions: ['nav-up', 'nav-down'] },
     helpSection: 'context',
   },
-  { action: 'nav-down', scopes: ['context'], keys: ['down', 'j'], description: 'Select the next task file', helpSection: 'context' },
+  {
+    action: 'nav-down',
+    scopes: ['context'],
+    keys: ['down', 'j'],
+    description: 'Select the next task file',
+    helpSection: 'context',
+  },
   {
     action: 'nav-right',
     scopes: ['context'],
@@ -430,7 +437,13 @@ const CONTEXT_ROWS: readonly KeyBinding[] = [
     footer: { label: 'scroll', actions: ['nav-up', 'nav-down'] },
     helpSection: 'context',
   },
-  { action: 'nav-down', scopes: ['reader'], keys: ['down', 'j'], description: 'Scroll the task file down', helpSection: 'context' },
+  {
+    action: 'nav-down',
+    scopes: ['reader'],
+    keys: ['down', 'j'],
+    description: 'Scroll the task file down',
+    helpSection: 'context',
+  },
   {
     action: 'nav-back',
     scopes: ['reader'],
@@ -451,7 +464,13 @@ const FILES_ROWS: readonly KeyBinding[] = [
     footer: { label: 'pick file', actions: ['nav-up', 'nav-down'] },
     helpSection: 'files',
   },
-  { action: 'nav-down', scopes: FILES, keys: ['down', 'j'], description: 'Select the next changed file', helpSection: 'files' },
+  {
+    action: 'nav-down',
+    scopes: FILES,
+    keys: ['down', 'j'],
+    description: 'Select the next changed file',
+    helpSection: 'files',
+  },
   {
     action: 'nav-right',
     scopes: FILES,
@@ -675,7 +694,13 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     description: 'Remove the task worktree (the branch is kept)',
     helpSection: 'everywhere',
   },
-  { action: 'all', scopes: DASHBOARD, keys: ['A'], description: 'Show or hide done and cancelled tasks', helpSection: 'list' },
+  {
+    action: 'all',
+    scopes: DASHBOARD,
+    keys: ['A'],
+    description: 'Show or hide done and cancelled tasks',
+    helpSection: 'list',
+  },
   {
     action: 'toggle-mouse',
     scopes: TASK_KEY_SCOPES,

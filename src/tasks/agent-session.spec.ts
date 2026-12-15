@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { agentSessionName, latestAgentSession } from './agent-session.js';
 import type { RunRecord } from './task-state.js';
+
+import { agentSessionName, latestAgentSession } from './agent-session.js';
 
 function run(overrides: Partial<RunRecord>): RunRecord {
   return { runId: 'r', stage: 'plan', kind: 'persona', startedAt: '2026-01-01T00:00:00.000Z', ...overrides };
@@ -10,7 +11,7 @@ function run(overrides: Partial<RunRecord>): RunRecord {
 describe('agentSessionName', () => {
   it('names a session after its task, stage and persona', () => {
     expect(agentSessionName({ taskId: 'T-011', stage: 'synthesize', persona: 'synthesizer' })).toBe(
-      'fac T-011 synthesize (synthesizer)',
+      'fac T-011 synthesize (synthesizer)'
     );
   });
 });

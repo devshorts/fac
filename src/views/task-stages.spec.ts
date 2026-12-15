@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkflowSchema } from '../config/schema.js';
 import type { TaskStatus } from '../tasks/task-state.js';
+
+import { WorkflowSchema } from '../config/schema.js';
 import { SizedWorkflow } from '../testing/sized-workflow.js';
 import { stageStates, taskStageStrip } from './task-stages.js';
 

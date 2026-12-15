@@ -1,11 +1,12 @@
-import { checkCommandOf } from '../config/check-command.js';
 import type { FactoryConfig, Persona, PersonaStage, RunnerKind } from '../config/schema.js';
-import { personaForStage } from '../config/stage-persona.js';
-import type { AgentRunner, RunChannel, RunOutcome } from '../runners/runner.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import { agentSessionName } from '../tasks/agent-session.js';
-import type { BuiltPrompt } from './engine-contracts.js';
+import type { AgentRunner, RunChannel, RunOutcome } from '../runners/runner.js';
 import type { TaskRecord } from './driver-task-record.js';
+import type { BuiltPrompt } from './engine-contracts.js';
+
+import { checkCommandOf } from '../config/check-command.js';
+import { personaForStage } from '../config/stage-persona.js';
+import { agentSessionName } from '../tasks/agent-session.js';
 import { FactoryError } from './errors.js';
 import { runCostUsd } from './run-cost.js';
 import { lastStageSession, type StageSession } from './stage-session.js';
@@ -34,8 +35,14 @@ export interface FinishedPersonaRun {
 export class PersonaRuns {
   constructor(private readonly deps: PersonaRunDeps) {}
 
-  persona(name: string): Persona {
-    return this.forStage({ persona: name });
+  /** Resumes a finished session with one user turn; the state of the task is left to the caller. */
+  chat(
+    input: Omit<PersonaRunInput, 'prompt' | 'resumeSessionId'> & { text: string; sessionId: string }
+  ): Promise<FinishedPersonaRun> {
+    const { text, sessionId, ...run } = input;
+    const prompt = { systemPrompt: input.persona.prompt, firstMessage: text };
+
+    return this.run({ ...run, prompt, resumeSessionId: sessionId });
   }
 
   /** The stage's persona with the stage's reads and writes (config/stage-persona.ts). */
@@ -44,11 +51,22 @@ export class PersonaRuns {
     if (persona === undefined) {
       throw new FactoryError(`Persona "${stage.persona}" is not defined; add .factory/personas/${stage.persona}.yaml`);
     }
+
     return persona;
+  }
+
+  /** Session of the most recent run of this stage that has one. */
+  lastSession(record: TaskRecord, stage: string): StageSession | undefined {
+    return lastStageSession(record.state.runs, stage);
+  }
+
+  persona(name: string): Persona {
+    return this.forStage({ persona: name });
   }
 
   async run(input: PersonaRunInput): Promise<FinishedPersonaRun> {
     const { record, persona } = input;
+
     const started = record.startRun({
       stage: input.stage,
       kind: 'persona',
@@ -73,15 +91,20 @@ export class PersonaRuns {
         sessionName: agentSessionName({ taskId: record.taskId, stage: input.stage, persona: persona.name }),
         logPath: started.logPath,
         channel: input.channel,
-        onSessionId: (sessionId) => record.updateRun(started.runId, { sessionId }),
+        onSessionId: sessionId => {
+          record.updateRun(started.runId, { sessionId });
+        },
       });
+
       const session = outcome.sessionId === undefined ? {} : { sessionId: outcome.sessionId };
+
       const costUsd = runCostUsd({
         sessionCostUsd: outcome.sessionCostUsd,
         resumedSessionId: input.resumeSessionId,
         runId: started.runId,
         runs: record.state.runs,
       });
+
       record.endRun(started.runId, {
         ...session,
         exitCode: outcome.exitCode,
@@ -89,22 +112,11 @@ export class PersonaRuns {
         ...(costUsd === undefined ? {} : { costUsd }),
         ...(outcome.note === undefined ? {} : { note: outcome.note }),
       });
+
       return { runId: started.runId, outcome };
     } catch (error) {
       record.endRun(started.runId, { exitCode: null });
       throw error;
     }
-  }
-
-  /** Resumes a finished session with one user turn; the state of the task is left to the caller. */
-  chat(input: Omit<PersonaRunInput, 'prompt' | 'resumeSessionId'> & { text: string; sessionId: string }): Promise<FinishedPersonaRun> {
-    const { text, sessionId, ...run } = input;
-    const prompt = { systemPrompt: input.persona.prompt, firstMessage: text };
-    return this.run({ ...run, prompt, resumeSessionId: sessionId });
-  }
-
-  /** Session of the most recent run of this stage that has one. */
-  lastSession(record: TaskRecord, stage: string): StageSession | undefined {
-    return lastStageSession(record.state.runs, stage);
   }
 }

@@ -1,25 +1,32 @@
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { DashboardRow } from '../views/task-order.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
-import { taskListWindow } from './dashboard/task-list-window.js';
-import { dashboardRegions, taskViewRegions, type HitRegion, type PaneContent, type PaneId } from './hit-regions.js';
-import {
-  dashboardLayout,
-  overviewArtifactsWidth,
-  taskViewLayout,
-  viewportFor,
-  type DashboardLayout,
-  type SplitRatio,
-  type TaskViewLayout,
-  type TerminalSize,
-} from './screen-layout.js';
-import { diffPane, filesFrame, filesSelection, type FilesFrame, type FilesTabData } from './task-view/files/files-panes.js';
-import { overviewWindows, type OverviewWindows } from './task-view/overview-windows.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
 import type { FocusContext, MouseContext } from './task-view/task-view-focus.js';
+import type { StyledLine } from './text/styled-text.js';
+
+import { taskListWindow } from './dashboard/task-list-window.js';
+import { dashboardRegions, type HitRegion, type PaneContent, type PaneId, taskViewRegions } from './hit-regions.js';
+import {
+  dashboardLayout,
+  type DashboardLayout,
+  overviewArtifactsWidth,
+  type SplitRatio,
+  taskViewLayout,
+  type TaskViewLayout,
+  type TerminalSize,
+  viewportFor,
+} from './screen-layout.js';
+import {
+  diffPane,
+  filesFrame,
+  type FilesFrame,
+  filesSelection,
+  type FilesTabData,
+} from './task-view/files/files-panes.js';
+import { overviewWindows, type OverviewWindows } from './task-view/overview-windows.js';
 import { artifactLines, overviewCards, textTabLines } from './task-view/task-view-model.js';
 import { clampScroll, resolveView, type ViewState } from './task-view/task-view-state.js';
-import type { StyledLine } from './text/styled-text.js';
 
 /** Everything one frame of the task view is drawn from; the hit regions read the same values. */
 export interface ViewFrame {
@@ -56,7 +63,9 @@ export interface ViewFrameRequest {
 }
 
 /** What each pane of the shown tab draws, keyed by the pane the hit regions name. */
-export function viewPanes(frame: Pick<ViewFrame, 'shown' | 'lines' | 'scroll' | 'windows'>): Partial<Record<PaneId, PaneContent>> {
+export function viewPanes(
+  frame: Pick<ViewFrame, 'lines' | 'scroll' | 'shown' | 'windows'>
+): Partial<Record<PaneId, PaneContent>> {
   const text = { lines: frame.lines, scroll: frame.scroll };
   switch (frame.shown.tab) {
     case 'overview':
@@ -83,6 +92,7 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
   const selection = files === undefined ? undefined : filesSelection(files, viewState, size.columns);
   const shown = selection?.shown ?? resolveView(viewState, fileCount);
   const artifacts = artifactLines(model.artifacts, overviewArtifactsWidth(size.columns));
+
   const layout = taskViewLayout({
     ...size,
     fileNames: detail.files,
@@ -97,14 +107,28 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
   const lines = diff?.lines ?? textTabLines(shown, content, layout);
   const viewport = viewportFor(shown.tab, layout);
   const scroll = clampScroll(shown.scroll, lines.length, viewport);
-  const windows = overviewWindows(overviewCards(model, layout.overview, artifacts), { layout: layout.overview, state: shown });
+
+  const windows = overviewWindows(overviewCards(model, layout.overview, artifacts), {
+    layout: layout.overview,
+    state: shown,
+  });
 
   const changePaths = selection?.changePaths ?? [];
   const hunkRows = diff?.hunkRows ?? [];
-  const focus = { fileCount, changePaths, hunkRows, linkCount: model.artifacts.links.length, lineCount: lines.length, viewport };
+
+  const focus = {
+    fileCount,
+    changePaths,
+    hunkRows,
+    linkCount: model.artifacts.links.length,
+    lineCount: lines.length,
+    viewport,
+  };
+
   const { selectableRows } = artifacts;
   const panes = viewPanes({ shown, lines, scroll, windows });
   const changes = { count: changePaths.length, hunkRows };
+
   return {
     data,
     layout,
@@ -112,7 +136,10 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
     lines,
     scroll,
     windows,
-    files: files === undefined || diff === undefined ? undefined : filesFrame(files, { diff, state: shown, scroll, layout: layout.files }),
+    files:
+      files === undefined || diff === undefined
+        ? undefined
+        : filesFrame(files, { diff, state: shown, scroll, layout: layout.files }),
     selectableRows,
     regions: taskViewRegions({ layout, state: shown, fileCount, panes, artifactRows: selectableRows, changes }),
     focus,
@@ -129,18 +156,26 @@ export function buildDashboardFrame(request: {
 }): DashboardFrame {
   const { size, rows, selected, ratio } = request;
   const layout = dashboardLayout(size, ratio);
+
   const index = Math.max(
-    rows.findIndex((row) => row.view === selected),
-    0,
+    rows.findIndex(row => row.view === selected),
+    0
   );
-  const lineTasks = taskListWindow(rows, index, layout.listRows).map((entry) => (entry.kind === 'task' ? entry.index : undefined));
+
+  const lineTasks = taskListWindow(rows, index, layout.listRows).map(entry =>
+    entry.kind === 'task' ? entry.index : undefined
+  );
+
   return { layout, regions: dashboardRegions({ layout, lineTasks }) };
 }
 
 /** The url of the selected Artifacts link while the Overview panel has focus. */
 export function selectedLinkOf(frame: ViewFrame | undefined): string | undefined {
-  if (frame === undefined || frame.shown.tab !== 'overview' || frame.shown.focus !== 'panel') return undefined;
+  if (frame === undefined || frame.shown.tab !== 'overview' || frame.shown.focus !== 'panel') {
+    return undefined;
+  }
   const { links } = frame.data.model.artifacts;
+
   return links[Math.min(frame.shown.link, links.length - 1)]?.url;
 }
 

@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { RunRecord } from '../tasks/task-state.js';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
-import type { RunRecord } from '../tasks/task-state.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { SettableClockEnv } from '../testing/settable-clock-env.js';
 import { TaskRecord } from './driver-task-record.js';
@@ -31,7 +31,7 @@ describe('TaskRecord', () => {
   });
 
   function savedRun(runId: string): RunRecord | undefined {
-    return store.load(record.taskId).runs.find((run) => run.runId === runId);
+    return store.load(record.taskId).runs.find(run => run.runId === runId);
   }
 
   it('stamps durationMs from the same clock reading as endedAt', () => {
@@ -70,6 +70,7 @@ describe('TaskRecord', () => {
       durationMs: 0,
       skipReason: 'size small is not in [medium, large]',
     });
+
     expect(fs.existsSync(paths.runLogFile(record.taskId, runId))).toBe(false);
   });
 });

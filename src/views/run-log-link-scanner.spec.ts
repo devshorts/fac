@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
@@ -13,7 +12,7 @@ const PR_URL = 'https://github.com/acme/app/pull/6';
 const COMMAND_RUN = commandRun('p1', { stage: 'pr', startedAt: '2026-01-01T10:00:00.000Z' });
 const PERSONA_RUN = agentRun('r1', { stage: 'build', persona: 'builder', startedAt: '2026-01-01T09:00:00.000Z' });
 
-function commandLine(stream: 'stdout' | 'stderr', text: string): string {
+function commandLine(stream: 'stderr' | 'stdout', text: string): string {
   return JSON.stringify({ stream, text });
 }
 
@@ -25,6 +24,7 @@ describe('RunLogLinkScanner', () => {
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-links-'));
     paths = new FactoryPaths(root);
+
     scanner = new RunLogLinkScanner({
       paths,
       formatLogLine: (run, raw) => (run.runner === undefined ? formatCommandLogLine(raw) : raw),
@@ -38,7 +38,7 @@ describe('RunLogLinkScanner', () => {
   function appendLog(run: LoggedRunRecord, lines: readonly string[]): void {
     const file = path.join(paths.taskDir('T-001'), run.logPath);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.appendFileSync(file, lines.map((line) => `${line}\n`).join(''));
+    fs.appendFileSync(file, lines.map(line => `${line}\n`).join(''));
   }
 
   it('keeps the formatted command-run lines that mention a pull request and skips persona logs', () => {
@@ -47,6 +47,7 @@ describe('RunLogLinkScanner', () => {
       commandLine('stderr', 'Creating pull request for factory/T-001 into main'),
       commandLine('stdout', PR_URL),
     ]);
+
     appendLog(PERSONA_RUN, [JSON.stringify({ text: 'see https://github.com/other/repo/pull/99' })]);
 
     expect(scanner.read('T-001', [PERSONA_RUN, COMMAND_RUN])).toEqual([

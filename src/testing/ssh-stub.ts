@@ -15,6 +15,7 @@ export class SshStub extends RecordingProgramStub {
   static create(): SshStub {
     const stub = new SshStub('ssh');
     stub.writeScript(SCRIPT);
+
     return stub;
   }
 }

@@ -1,11 +1,11 @@
-import { Text, type Key } from 'ink';
+import { type Key, Text } from 'ink';
 import { useState } from 'react';
 
-import { EMPTY_EDITOR, editLine, visibleInputText } from './line-editor.js';
+import { editLine, EMPTY_EDITOR, visibleInputText } from './line-editor.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 import { toneColor } from './text/theme.js';
 
-export type LineInputCommand = 'submit' | 'cancel';
+export type LineInputCommand = 'cancel' | 'submit';
 
 export interface LineInputProps {
   readonly prompt: string;
@@ -24,12 +24,23 @@ export interface LineInputProps {
 const SEND_HINT = '  (enter to send, esc to cancel)';
 
 function enterOrEscape(_input: string, key: Key): LineInputCommand | undefined {
-  if (key.escape) return 'cancel';
+  if (key.escape) {
+    return 'cancel';
+  }
+
   return key.return ? 'submit' : undefined;
 }
 
 /** One-line text entry: submit clears the line. */
-export function LineInput({ prompt, onSubmit, onCancel, width, hint = SEND_HINT, error, commandOf = enterOrEscape }: LineInputProps) {
+export function LineInput({
+  prompt,
+  onSubmit,
+  onCancel,
+  width,
+  hint = SEND_HINT,
+  error,
+  commandOf = enterOrEscape,
+}: LineInputProps) {
   const [editor, setEditor] = useState(EMPTY_EDITOR);
 
   useTerminalInput(
@@ -38,25 +49,30 @@ export function LineInput({ prompt, onSubmit, onCancel, width, hint = SEND_HINT,
         const command = commandOf(input, key);
         if (command === 'cancel') {
           onCancel();
+
           return;
         }
         if (command === 'submit') {
           setEditor(EMPTY_EDITOR);
           onSubmit(editor.text.trim());
+
           return;
         }
-        setEditor((current) => {
+
+        setEditor(current => {
           const result = editLine(current, input, key);
+
           return result.kind === 'edit' ? result.state : current;
         });
       },
     },
-    { isActive: true },
+    { isActive: true }
   );
 
   const errorText = error === undefined ? '' : `${error} `;
   const label = `${prompt} `;
   const room = width - errorText.length - label.length - hint.length;
+
   return (
     <Text>
       {errorText.length > 0 && <Text color={toneColor('red')}>{errorText}</Text>}

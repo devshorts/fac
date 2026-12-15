@@ -1,4 +1,5 @@
 import type { DecisionEntry } from '../tasks/decision-log.js';
+
 import { formatAnswers, sourceLabel } from './decision-text.js';
 import { firstLine } from './first-line.js';
 
@@ -9,7 +10,7 @@ const DECISION_LINE = /^\s*[-*]\s+(.+\([^)]+\))\s*$/;
  * lines of decisions.md.
  */
 export function buildDecisions(log: readonly DecisionEntry[], decisionsLines: readonly string[]): string[] {
-  const fromLog = log.flatMap((entry) => {
+  const fromLog = log.flatMap(entry => {
     switch (entry.kind) {
       case 'approve':
         return [`Approved ${entry.stage} (${sourceLabel(entry.source)})`];
@@ -21,9 +22,12 @@ export function buildDecisions(log: readonly DecisionEntry[], decisionsLines: re
         return [];
     }
   });
-  const recorded = decisionsLines.flatMap((line) => {
+
+  const recorded = decisionsLines.flatMap(line => {
     const match = DECISION_LINE.exec(line);
+
     return match?.[1] === undefined ? [] : [match[1]];
   });
+
   return [...fromLog, ...recorded];
 }

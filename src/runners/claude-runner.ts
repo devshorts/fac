@@ -1,23 +1,23 @@
 import type { RunnerKind } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
-import { systemTimerScheduler, type ScheduledTimer, type TimerScheduler } from '../env/timer-scheduler.js';
 import type { GroupProcess, ProcessLauncher } from '../process/process-launcher.js';
-import { ClaudeChatParser } from './chat-parsers.js';
 import type { AgentRunner, ChatLogParser, RunOutcome, RunRequest } from './runner.js';
+
+import { type ScheduledTimer, systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
+import { ClaudeChatParser } from './chat-parsers.js';
 import {
   buildClaudeArgs,
+  type ClaudeLine,
   claudeNoteLine,
+  type ClaudeSession,
   claudeUserLine,
   parseClaudeLine,
-  type ClaudeLine,
-  type ClaudeSession,
 } from './claude-protocol.js';
 import { readLines } from './line-reader.js';
 import { formatClaudeLogLine } from './log-format.js';
 import { RunLog } from './run-log.js';
-import { UsageMeter } from './usage-meter.js';
-
 import { DEFAULT_POLL_MS } from './run-timing.js';
+import { UsageMeter } from './usage-meter.js';
 
 export const DEFAULT_EXIT_GRACE_MS = 60_000;
 
@@ -50,22 +50,22 @@ type ClaudeResultLine = Extract<ClaudeLine, { kind: 'result' }>;
  * (writing only keep_alive lines), so once stdin is closed an exit grace timer ends a child that goes quiet.
  */
 class ClaudeRun {
-  private readonly request: RunRequest;
   private readonly child: GroupProcess;
-  private sessionId: string;
-  private readonly exitGraceMs: number;
-  private readonly scheduler: TimerScheduler;
-  private readonly turnTexts: string[] = [];
-  private readonly log: RunLog;
-  private readonly usage = new UsageMeter();
-  private readonly seenResults = new Set<string>();
-  private stdinOpen = true;
-  private pauseRequested = false;
-  private stopped = false;
-  private exited = false;
   private endedByGrace = false;
+  private exited = false;
+  private readonly exitGraceMs: number;
   private graceTimer: ScheduledTimer | undefined;
   private groupKilled: Promise<void> | undefined;
+  private readonly log: RunLog;
+  private pauseRequested = false;
+  private readonly request: RunRequest;
+  private readonly scheduler: TimerScheduler;
+  private readonly seenResults = new Set<string>();
+  private sessionId: string;
+  private stdinOpen = true;
+  private stopped = false;
+  private readonly turnTexts: string[] = [];
+  private readonly usage = new UsageMeter();
 
   constructor(input: ClaudeRunInput) {
     this.request = input.request;
@@ -80,18 +80,32 @@ class ClaudeRun {
     this.child.stdin.on('error', () => {
       this.stdinOpen = false;
     });
+
     // Nothing reads stderr; drain it so a chatty child cannot block on a full pipe.
     this.child.stderr.resume();
     this.send([this.request.firstMessage]);
-    const timer = setInterval(() => this.poll(), this.request.pollMs ?? DEFAULT_POLL_MS);
-    const exited = this.child.exited.then((exitCode) => {
+
+    const timer = setInterval(() => {
+      this.poll();
+    }, this.request.pollMs ?? DEFAULT_POLL_MS);
+
+    const exited = this.child.exited.then(exitCode => {
       this.exited = true;
       this.graceTimer?.cancel();
+
       return exitCode;
     });
+
     try {
-      const [exitCode] = await Promise.all([exited, readLines(this.child.stdout, (line) => this.handleLine(line))]);
+      const [exitCode] = await Promise.all([
+        exited,
+        readLines(this.child.stdout, line => {
+          this.handleLine(line);
+        }),
+      ]);
+
       await this.groupKilled;
+
       return {
         sessionId: this.sessionId,
         exitCode: this.endedByGrace ? 0 : exitCode,
@@ -107,38 +121,37 @@ class ClaudeRun {
     }
   }
 
-  private poll(): void {
-    if (this.stopped) return;
-    const control = this.request.channel.control();
-    if (control === 'stop') {
-      this.stop();
+  private afterResult(): void {
+    if (!this.stdinOpen) {
       return;
     }
-    if (control === 'pause') this.pauseRequested = true;
-    if (this.stdinOpen && !this.pauseRequested) this.send(this.request.channel.takeMessages());
-  }
-
-  private stop(): void {
-    this.stopped = true;
-    // The leader can exit before the rest of its group; run() must not return until every member is gone.
-    this.groupKilled = this.child.kill();
-  }
-
-  private handleLine(raw: string): void {
-    this.log.append(raw);
-    const line = parseClaudeLine(raw);
-    if (line.kind === 'keep_alive') return;
-    if (line.sessionId !== undefined && line.sessionId !== this.sessionId) {
-      this.sessionId = line.sessionId;
-      this.request.onSessionId(line.sessionId);
+    if (this.pauseRequested || !this.send(this.request.channel.takeMessages())) {
+      this.closeStdin();
     }
-    if (line.kind === 'result') this.countResult(line);
-    this.armExitGrace();
+  }
+
+  private armExitGrace(): void {
+    this.graceTimer?.cancel();
+    this.graceTimer = undefined;
+    if (this.stdinOpen || this.seenResults.size === 0 || this.groupKilled !== undefined || this.exited) {
+      return;
+    }
+
+    this.graceTimer = this.scheduler.schedule(this.exitGraceMs, () => {
+      this.endAfterGrace();
+    });
+  }
+
+  private closeStdin(): void {
+    this.stdinOpen = false;
+    this.child.stdin.end();
   }
 
   /** Background agents can make claude repeat a result event; a repeat counts once. */
   private countResult(line: ClaudeResultLine): void {
-    if (this.seenResults.has(line.dedupKey)) return;
+    if (this.seenResults.has(line.dedupKey)) {
+      return;
+    }
     this.seenResults.add(line.dedupKey);
     this.turnTexts.push(line.text);
     this.usage.addTokens(line.tokens);
@@ -146,47 +159,76 @@ class ClaudeRun {
     this.afterResult();
   }
 
-  private armExitGrace(): void {
-    this.graceTimer?.cancel();
-    this.graceTimer = undefined;
-    if (this.stdinOpen || this.seenResults.size === 0 || this.groupKilled !== undefined || this.exited) return;
-    this.graceTimer = this.scheduler.schedule(this.exitGraceMs, () => this.endAfterGrace());
-  }
-
   private endAfterGrace(): void {
-    if (this.exited || this.groupKilled !== undefined) return;
+    if (this.exited || this.groupKilled !== undefined) {
+      return;
+    }
     this.endedByGrace = true;
     this.log.append(claudeNoteLine(exitGraceNote(this.exitGraceMs)));
     this.groupKilled = this.child.kill();
   }
 
-  private afterResult(): void {
-    if (!this.stdinOpen) return;
-    if (this.pauseRequested || !this.send(this.request.channel.takeMessages())) this.closeStdin();
+  private handleLine(raw: string): void {
+    this.log.append(raw);
+    const line = parseClaudeLine(raw);
+    if (line.kind === 'keep_alive') {
+      return;
+    }
+    if (line.sessionId !== undefined && line.sessionId !== this.sessionId) {
+      this.sessionId = line.sessionId;
+      this.request.onSessionId(line.sessionId);
+    }
+    if (line.kind === 'result') {
+      this.countResult(line);
+    }
+    this.armExitGrace();
+  }
+
+  private poll(): void {
+    if (this.stopped) {
+      return;
+    }
+    const control = this.request.channel.control();
+    if (control === 'stop') {
+      this.stop();
+
+      return;
+    }
+    if (control === 'pause') {
+      this.pauseRequested = true;
+    }
+    if (this.stdinOpen && !this.pauseRequested) {
+      this.send(this.request.channel.takeMessages());
+    }
   }
 
   private send(texts: readonly string[]): boolean {
-    if (!this.stdinOpen) return false;
+    if (!this.stdinOpen) {
+      return false;
+    }
+
     for (const text of texts) {
       const line = claudeUserLine(text);
       this.log.append(line);
       this.child.stdin.write(`${line}\n`);
     }
+
     return texts.length > 0;
   }
 
-  private closeStdin(): void {
-    this.stdinOpen = false;
-    this.child.stdin.end();
+  private stop(): void {
+    this.stopped = true;
+    // The leader can exit before the rest of its group; run() must not return until every member is gone.
+    this.groupKilled = this.child.kill();
   }
 }
 
 export class ClaudeRunner implements AgentRunner {
   readonly kind: RunnerKind = 'claude';
-  private readonly launcher: ProcessLauncher;
-  private readonly env: RuntimeEnv;
   private readonly claudePath: string;
+  private readonly env: RuntimeEnv;
   private readonly exitGraceMs: number;
+  private readonly launcher: ProcessLauncher;
   private readonly scheduler: TimerScheduler;
 
   constructor(options: ClaudeRunnerOptions) {
@@ -197,27 +239,37 @@ export class ClaudeRunner implements AgentRunner {
     this.scheduler = options.scheduler ?? systemTimerScheduler;
   }
 
-  async run(request: RunRequest): Promise<RunOutcome> {
-    const session = this.sessionFor(request);
-    request.onSessionId(session.id);
-    const child = this.launcher.spawn(this.claudePath, buildClaudeArgs(request, session), { cwd: request.cwd });
-    return new ClaudeRun({ request, child, sessionId: session.id, exitGraceMs: this.exitGraceMs, scheduler: this.scheduler }).execute();
-  }
-
-  interactiveArgv(sessionId: string, sessionName: string): string[] {
-    return [this.claudePath, '--resume', sessionId, '--name', sessionName];
+  chatParser(): ChatLogParser {
+    return new ClaudeChatParser();
   }
 
   formatLogLine(raw: string): string | undefined {
     return formatClaudeLogLine(raw);
   }
 
-  chatParser(): ChatLogParser {
-    return new ClaudeChatParser();
+  interactiveArgv(sessionId: string, sessionName: string): string[] {
+    return [this.claudePath, '--resume', sessionId, '--name', sessionName];
+  }
+
+  async run(request: RunRequest): Promise<RunOutcome> {
+    const session = this.sessionFor(request);
+    request.onSessionId(session.id);
+    const child = this.launcher.spawn(this.claudePath, buildClaudeArgs(request, session), { cwd: request.cwd });
+
+    return new ClaudeRun({
+      request,
+      child,
+      sessionId: session.id,
+      exitGraceMs: this.exitGraceMs,
+      scheduler: this.scheduler,
+    }).execute();
   }
 
   private sessionFor(request: RunRequest): ClaudeSession {
-    if (request.resumeSessionId !== undefined) return { kind: 'resume', id: request.resumeSessionId };
+    if (request.resumeSessionId !== undefined) {
+      return { kind: 'resume', id: request.resumeSessionId };
+    }
+
     return { kind: 'new', id: this.env.uuid() };
   }
 }

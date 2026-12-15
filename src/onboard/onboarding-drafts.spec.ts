@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
@@ -68,7 +67,7 @@ describe('OnboardingDrafts', () => {
     'notes.md',
     'other/repo.md',
     'context/nested/repo.md',
-  ])('rejects %s', (relative) => {
+  ])('rejects %s', relative => {
     writeDraft('context/ok.md');
     writeDraft(relative);
 
@@ -82,7 +81,7 @@ describe('OnboardingDrafts', () => {
     writeDraft('personas/nobody.local.md');
 
     expect(() => drafts.files()).toThrow(
-      'drafts/ holds files fac does not write: context/linked.md, personas/nobody.local.md',
+      'drafts/ holds files fac does not write: context/linked.md, personas/nobody.local.md'
     );
   });
 });

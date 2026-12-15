@@ -180,6 +180,7 @@ function clampLeft(columns: number, left: number, spec: VerticalSplitSpec): numb
 export function splitWidths(columns: number, ratio: SplitRatio, spec: VerticalSplitSpec): SplitWidths {
   const requested = ratio === undefined ? spec.defaultLeft(columns) : Math.round(columns * ratio);
   const left = clampLeft(columns, requested, spec);
+
   return { left, right: columns - left };
 }
 
@@ -189,8 +190,12 @@ export function ratioForLeft(columns: number, left: number, spec: VerticalSplitS
 }
 
 /** The ratio after moving the divider `deltaColumns` from where `ratio` puts it. */
-export function nudgeSplit(request: { columns: number; ratio: SplitRatio; deltaColumns: number }, spec: VerticalSplitSpec): number {
+export function nudgeSplit(
+  request: { columns: number; ratio: SplitRatio; deltaColumns: number },
+  spec: VerticalSplitSpec
+): number {
   const { columns, ratio, deltaColumns } = request;
+
   return ratioForLeft(columns, splitWidths(columns, ratio, spec).left + deltaColumns, spec);
 }
 
@@ -198,11 +203,12 @@ export function nudgeSplit(request: { columns: number; ratio: SplitRatio; deltaC
 export const DASHBOARD_SPLIT: VerticalSplitSpec = {
   minLeft: 30,
   minRight: 40,
-  defaultLeft: (columns) => columns - Math.round(columns * (columns >= DASHBOARD_WIDE_MIN_COLUMNS ? 0.6 : 0.55)),
+  defaultLeft: columns => columns - Math.round(columns * (columns >= DASHBOARD_WIDE_MIN_COLUMNS ? 0.6 : 0.55)),
 };
 
 function splitDashboard({ columns, rows }: TerminalSize, ratio: SplitRatio): { list: Box; detail: Box } {
   const { left, right } = splitWidths(columns, ratio, DASHBOARD_SPLIT);
+
   return {
     list: { x: 0, y: 0, width: left, height: rows },
     detail: { x: left, y: 0, width: right, height: rows },
@@ -212,6 +218,7 @@ function splitDashboard({ columns, rows }: TerminalSize, ratio: SplitRatio): { l
 function stackDashboard({ columns, rows }: TerminalSize): { list: Box; detail: Box } {
   const detailHeight = clamp(DETAIL_ROWS + 2, 5, Math.floor(rows / 2));
   const listHeight = rows - detailHeight;
+
   return {
     list: { x: 0, y: 0, width: columns, height: listHeight },
     detail: { x: 0, y: listHeight, width: columns, height: detailHeight },
@@ -223,6 +230,7 @@ export function dashboardLayout(size: TerminalSize, ratio?: SplitRatio): Dashboa
   const body = { columns: size.columns, rows: Math.max(size.rows - STATUS_ROWS, 0) };
   const split = size.columns >= DASHBOARD_SPLIT_MIN_COLUMNS;
   const { list, detail } = split ? splitDashboard(body, ratio) : stackDashboard(body);
+
   return {
     arrangement: split ? 'split' : 'stacked',
     list,
@@ -236,7 +244,10 @@ export function dashboardLayout(size: TerminalSize, ratio?: SplitRatio): Dashboa
 
 /** The two border columns where the list's right edge meets the detail's left edge; undefined when stacked. */
 export function dashboardDivider(layout: DashboardLayout): Box | undefined {
-  if (layout.arrangement !== 'split') return undefined;
+  if (layout.arrangement !== 'split') {
+    return undefined;
+  }
+
   return { x: layout.list.x + layout.list.width - 1, y: layout.list.y, width: 2, height: layout.list.height };
 }
 
@@ -255,19 +266,25 @@ function overviewBodies(input: OverviewInput, sideBySide: boolean) {
   if (sideBySide) {
     const briefBody = clamp(input.cardRows - decisionsOuter - reserved, 2, 7);
     const liveChatBody = input.cardRows - (briefBody + CARD_CHROME_ROWS) - decisionsOuter - CARD_CHROME_ROWS;
+
     return { decisionsBody, briefBody, artifactsBody: briefBody, liveChatBody: Math.max(liveChatBody, 0) };
   }
   const artifactsBody = clamp(input.artifactRows, 1, 4);
   const artifactsOuter = artifactsBody + CARD_CHROME_ROWS;
   const briefBody = clamp(input.cardRows - decisionsOuter - artifactsOuter - reserved, 1, 5);
+
   const liveChatBody =
     input.cardRows - (briefBody + CARD_CHROME_ROWS) - artifactsOuter - decisionsOuter - CARD_CHROME_ROWS;
+
   return { decisionsBody, briefBody, artifactsBody, liveChatBody: Math.max(liveChatBody, 0) };
 }
 
 function overviewOuterWidths(columns: number): { briefOuter: number; artifactsOuter: number } {
-  if (columns < OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS) return { briefOuter: columns, artifactsOuter: columns };
+  if (columns < OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS) {
+    return { briefOuter: columns, artifactsOuter: columns };
+  }
   const briefOuter = Math.round((columns * 3) / 5);
+
   return { briefOuter, artifactsOuter: columns - briefOuter };
 }
 
@@ -279,6 +296,7 @@ export function overviewArtifactsWidth(columns: number): number {
 function overviewLayout(input: OverviewInput & { readonly noticeRows: number }): OverviewLayout {
   const sideBySide = input.columns >= OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS;
   const { briefOuter, artifactsOuter } = overviewOuterWidths(input.columns);
+
   return {
     arrangement: sideBySide ? 'side-by-side' : 'stacked',
     briefOuter,
@@ -293,8 +311,9 @@ function overviewLayout(input: OverviewInput & { readonly noticeRows: number }):
 
 function contextLayout(input: { columns: number; panelRows: number; fileNames: readonly string[] }): ContextLayout {
   const rows = input.fileNames.length === 0 ? [NO_TASK_FILES] : input.fileNames;
-  const longest = Math.max(...rows.map((row) => row.length));
+  const longest = Math.max(...rows.map(row => row.length));
   const listOuter = Math.min(Math.max(longest + 6, 16), Math.floor(input.columns / 3));
+
   return {
     listOuter,
     listRows: Math.max(input.panelRows - CARD_CHROME_ROWS, 0),
@@ -305,8 +324,11 @@ function contextLayout(input: { columns: number; panelRows: number; fileNames: r
 
 /** Outer columns of the Files list and diff: a third of the screen for the list, within 24-48 columns. */
 function filesOuterWidths(columns: number): { list: number; diff: number } {
-  if (columns < FILES_SIDE_BY_SIDE_MIN_COLUMNS) return { list: columns, diff: columns };
+  if (columns < FILES_SIDE_BY_SIDE_MIN_COLUMNS) {
+    return { list: columns, diff: columns };
+  }
   const list = clamp(Math.floor(columns / 3), 24, 48);
+
   return { list, diff: columns - list };
 }
 
@@ -326,6 +348,7 @@ function filesLayout(input: { columns: number; panelRows: number; tab: FilesTabR
   const diffHeight = (inputOpen: boolean) => Math.max(diffRoom - (inputOpen ? FILE_CHAT_INPUT_ROWS : 0), MIN_DIFF_ROWS);
   const viewport = (height: number, statusRows: number) => Math.max(height - CARD_CHROME_ROWS - statusRows, 0);
   const diff = { x: sideBySide ? outer.list : 0, y: diffTop, width: outer.diff, height: diffHeight(tab.inputOpen) };
+
   return {
     arrangement: sideBySide ? 'side-by-side' : 'stacked',
     list,
@@ -356,6 +379,7 @@ export function taskViewLayout(input: {
   const { columns } = input;
   const panelRows = Math.max(input.rows - VIEW_CHROME_ROWS, MIN_PANEL_ROWS);
   const noticeRows = input.notice ? 1 : 0;
+
   return {
     columns,
     panelRows,
@@ -382,29 +406,35 @@ export function overviewCardBoxes(layout: TaskViewLayout): OverviewCardBoxes {
   const artifactsHeight = overview.artifactsBody + CARD_CHROME_ROWS;
   const sideBySide = overview.arrangement === 'side-by-side';
   const brief = { x: 0, y: top, width: overview.briefOuter, height: briefHeight };
+
   const artifacts = sideBySide
     ? { x: overview.briefOuter, y: top, width: overview.artifactsOuter, height: artifactsHeight }
     : { x: 0, y: top + briefHeight, width: columns, height: artifactsHeight };
+
   const decisionsTop = sideBySide ? top + briefHeight : artifacts.y + artifactsHeight;
   const decisions = { x: 0, y: decisionsTop, width: columns, height: overview.decisionsBody + CARD_CHROME_ROWS };
+
   const liveChat = {
     x: 0,
     y: decisionsTop + decisions.height,
     width: columns,
     height: overview.liveChatBody + CARD_CHROME_ROWS,
   };
+
   return { brief, artifacts, decisions, liveChat };
 }
 
 export function taskViewPaneBoxes(layout: TaskViewLayout): TaskViewPaneBoxes {
   const { columns, panelRows, context } = layout;
   const panel = { x: 0, y: PANEL_TOP, width: columns, height: panelRows };
+
   const chatInput = {
     x: BOX_BODY_LEFT,
     y: PANEL_TOP + 1 + layout.chatViewport,
     width: innerWidth(columns),
     height: CHAT_INPUT_ROWS,
   };
+
   return {
     panel,
     chatInput,
@@ -432,13 +462,21 @@ export function viewportFor(tab: ViewTab, layout: TaskViewLayout): number {
 
 /** First visible index of a list window that keeps `selected` in view. */
 export function listWindowStart(selected: number, count: number, rows: number): number {
-  if (rows <= 0) return 0;
+  if (rows <= 0) {
+    return 0;
+  }
+
   return clamp(selected - rows + 1, 0, Math.max(count - rows, 0));
 }
 
 /** The ? overlay: full width, rows - STATUS_ROWS tall; text viewport = height - 2. */
-export function helpLayout(size: TerminalSize): { readonly box: Box; readonly viewport: number; readonly width: number } {
+export function helpLayout(size: TerminalSize): {
+  readonly box: Box;
+  readonly viewport: number;
+  readonly width: number;
+} {
   const height = Math.max(size.rows - STATUS_ROWS, 2);
+
   return {
     box: { x: 0, y: 0, width: size.columns, height },
     viewport: height - BOX_CHROME_ROWS,

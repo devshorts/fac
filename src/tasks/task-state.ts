@@ -2,7 +2,16 @@ import { z } from 'zod';
 
 import { RunnerKindSchema, TaskSizeSchema } from '../config/schema.js';
 
-export const TaskStatusSchema = z.enum(['ready', 'running', 'awaiting_gate', 'paused', 'blocked', 'failed', 'done', 'cancelled']);
+export const TaskStatusSchema = z.enum([
+  'ready',
+  'running',
+  'awaiting_gate',
+  'paused',
+  'blocked',
+  'failed',
+  'done',
+  'cancelled',
+]);
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 
 /** change: a normal task through the repo's workflow. onboard: fac's built-in onboarding workflow (engine/task-workflow.ts). */
@@ -10,7 +19,15 @@ export const TaskKindSchema = z.enum(['change', 'onboard']);
 export type TaskKind = z.infer<typeof TaskKindSchema>;
 
 /** skipped: the stage did not run (its sizes exclude the task's size, a conflict fix skips it, or its skipUnless said so). */
-export const RunKindSchema = z.enum(['setup', 'persona', 'command', 'cleanup', 'apply-onboarding', 'trial-checks', 'skipped']);
+export const RunKindSchema = z.enum([
+  'setup',
+  'persona',
+  'command',
+  'cleanup',
+  'apply-onboarding',
+  'trial-checks',
+  'skipped',
+]);
 export type RunKind = z.infer<typeof RunKindSchema>;
 
 /** Token counts a runner CLI reported. Absent fields were not reported. */
@@ -92,6 +109,7 @@ export type Hold = z.infer<typeof HoldSchema>;
 /** A hold or pause attribution; the reason is trimmed and dropped when blank. */
 export function holdOf(source: HoldSource, reason?: string): Hold {
   const trimmed = reason?.trim();
+
   return trimmed === undefined || trimmed === '' ? { source } : { source, reason: trimmed };
 }
 
@@ -164,7 +182,12 @@ export type TaskState = z.infer<typeof TaskStateSchema>;
  */
 export const InboxEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('message'), text: z.string().min(1), at: z.string() }),
-  z.strictObject({ type: z.literal('approve'), stage: z.string(), at: z.string(), source: GateSourceSchema.optional() }),
+  z.strictObject({
+    type: z.literal('approve'),
+    stage: z.string(),
+    at: z.string(),
+    source: GateSourceSchema.optional(),
+  }),
   /** answers: set only by `answer`, and only when at least one question was answered. */
   z.strictObject({
     type: z.literal('reply'),
@@ -213,6 +236,6 @@ export function isStopped(status: TaskStatus): status is StoppedStatus {
 export const TERMINAL_STATUSES: ReadonlySet<TaskStatus> = new Set(['done', 'cancelled']);
 
 /** Queued: ready and never driven. A task leaves the queue for good once a driver records a run. */
-export function isQueued(task: Pick<TaskState, 'status' | 'runs'>): boolean {
+export function isQueued(task: Pick<TaskState, 'runs' | 'status'>): boolean {
   return task.status === 'ready' && task.runs.length === 0;
 }

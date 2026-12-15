@@ -1,26 +1,41 @@
 import { Box } from 'ink';
 
+import type { helpLayout } from './screen-layout.js';
+
 import { Card } from './card.js';
 import { DEFAULT_KEY_BINDINGS, type FooterItem, type HelpRow, type KeyBindingSet } from './key-binding-set.js';
 import { useKeyBindings } from './key-bindings-context.js';
-import { HELP_SECTIONS, REORDER_TERMINAL_NOTE, type HelpSectionId, type KeyAction, type KeyScope } from './key-bindings.js';
-import type { helpLayout } from './screen-layout.js';
+import {
+  HELP_SECTIONS,
+  type HelpSectionId,
+  type KeyAction,
+  type KeyScope,
+  REORDER_TERMINAL_NOTE,
+} from './key-bindings.js';
 import { StyledLineText } from './text/styled-line.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from './text/styled-text.js';
 import { TextViewport } from './text/text-viewport.js';
 import { clipSpans, labelledRow, wrapSpans } from './text/word-wrap.js';
 
 const KEY_COLUMN_GAP = 2;
+
 /** Fits the longest default keys; longer custom keys take a line of their own. */
 const KEY_COLUMN_WIDTH =
-  Math.max(...HELP_SECTIONS.flatMap((section) => DEFAULT_KEY_BINDINGS.helpRows(section.id)).map((row) => row.key.length)) + KEY_COLUMN_GAP;
+  Math.max(...HELP_SECTIONS.flatMap(section => DEFAULT_KEY_BINDINGS.helpRows(section.id)).map(row => row.key.length)) +
+  KEY_COLUMN_GAP;
 
-const REORDER_ACTIONS: ReadonlySet<KeyAction> = new Set<KeyAction>(['queue-up', 'queue-down', 'queue-top', 'queue-bottom']);
+const REORDER_ACTIONS: ReadonlySet<KeyAction> = new Set<KeyAction>([
+  'queue-up',
+  'queue-down',
+  'queue-top',
+  'queue-bottom',
+]);
 
 /** How to select text while mouse mode is on, naming the key that turns it off when there is one. */
 export function mouseNote(keys: KeyBindingSet): string {
   const key = keys.firstKey('toggle-mouse', 'dashboard');
   const turnOff = key === undefined ? '' : `; ${key} turns mouse mode off`;
+
   return `While mouse mode is on, Option-drag selects text in iTerm2${turnOff}.`;
 }
 
@@ -32,23 +47,27 @@ function rowLines({ key, description }: HelpRow, width: number): StyledLine[] {
       ...labelledRow('', [descriptionSpan], { labelWidth: KEY_COLUMN_WIDTH, width }),
     ];
   }
+
   return wrapSpans([span(key.padEnd(KEY_COLUMN_WIDTH), 'cyan'), descriptionSpan], { width, indent: KEY_COLUMN_WIDTH });
 }
 
 function dimLines(text: string, width: number): StyledLine[] {
-  return text.split('\n').flatMap((line) => wrapSpans([span(line, 'dim')], { width, indent: 0 }));
+  return text.split('\n').flatMap(line => wrapSpans([span(line, 'dim')], { width, indent: 0 }));
 }
 
 /** The note names the default reorder keys, so it goes once the user sets any of them. */
 function showsReorderNote(id: HelpSectionId, keys: KeyBindingSet): boolean {
-  if (id !== 'list') return false;
+  if (id !== 'list') {
+    return false;
+  }
+
   return !keys.inScope('dashboard').some(({ row, source }) => source === 'user' && REORDER_ACTIONS.has(row.action));
 }
 
 function sectionLines(section: (typeof HELP_SECTIONS)[number], width: number, keys: KeyBindingSet): StyledLine[] {
   return [
     { spans: clipSpans([span(section.heading, 'bright', { bold: true })], width) },
-    ...keys.helpRows(section.id).flatMap((row) => rowLines(row, width)),
+    ...keys.helpRows(section.id).flatMap(row => rowLines(row, width)),
     ...(showsReorderNote(section.id, keys) ? dimLines(REORDER_TERMINAL_NOTE, width) : []),
     EMPTY_LINE,
   ];
@@ -60,8 +79,9 @@ function sectionLines(section: (typeof HELP_SECTIONS)[number], width: number, ke
  */
 export function helpLines(width: number, keys: KeyBindingSet): StyledLine[] {
   const file = keys.customKeysFile;
+
   return [
-    ...HELP_SECTIONS.flatMap((section) => sectionLines(section, width, keys)),
+    ...HELP_SECTIONS.flatMap(section => sectionLines(section, width, keys)),
     ...dimLines(mouseNote(keys), width),
     ...(file === undefined ? [] : dimLines(`Custom keys from ${file}; fac keys lists them.`, width)),
   ];
@@ -75,9 +95,16 @@ export interface HelpOverlayProps {
 
 export function HelpOverlay({ layout, scroll }: HelpOverlayProps) {
   const keys = useKeyBindings();
+
   return (
     <Card focused={false} width={layout.box.width} height={layout.box.height}>
-      <TextViewport lines={helpLines(layout.width, keys)} scroll={scroll} height={layout.viewport} emptyText="" position={false} />
+      <TextViewport
+        lines={helpLines(layout.width, keys)}
+        scroll={scroll}
+        height={layout.viewport}
+        emptyText=""
+        position={false}
+      />
     </Card>
   );
 }
@@ -98,6 +125,7 @@ export interface KeyFooterProps {
 /** The keys of the focused level on one row: key cyan, label dim, cut to the width. */
 export function KeyFooter({ scope, width }: KeyFooterProps) {
   const items = useKeyBindings().footer(scope);
+
   return (
     <Box height={1} overflow="hidden" flexShrink={0}>
       <StyledLineText line={{ spans: clipSpans(footerSpans(items), width) }} />

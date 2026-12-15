@@ -1,15 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { GhPullRequestService } from '../github/gh-pull-request-service.js';
 import type { RunRecord } from '../tasks/task-state.js';
+import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
+
+import { GhPullRequestService } from '../github/gh-pull-request-service.js';
 import { DriverHarness, type DriverHarnessInput } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { GhStub } from '../testing/gh-stub.js';
 import { ReleaseHookStore } from '../testing/release-hook-store.js';
-import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
 
 const PERSONAS: PersonaInput[] = [
   { name: 'planner', description: 'Plans', writes: ['plan.md'], prompt: 'You plan.' },
@@ -28,14 +28,23 @@ function wallMsFromTimestamps(run: RunRecord | undefined): number {
 function harness(workflow: WorkflowInput, extra: Partial<DriverHarnessInput> = {}): DriverHarness {
   const created = DriverHarness.create({ workflow, personas: PERSONAS, ...extra });
   harnesses.push(created);
+
   return created;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
-const planStage = (gate: 'auto' | 'human' = 'auto') => ({ name: 'plan', description: 'Plan', persona: 'planner', gate });
+const planStage = (gate: 'auto' | 'human' = 'auto') => ({
+  name: 'plan',
+  description: 'Plan',
+  persona: 'planner',
+  gate,
+});
+
 const buildStage = { name: 'build', description: 'Build', persona: 'builder' };
 const planRun = { turns: [{ text: 'Planned.', files: { 'plan.md': '# Plan' } }] };
 const buildRun = { turns: [{ text: 'Built.' }] };
@@ -54,20 +63,22 @@ describe('TaskDriver gates', () => {
     const done = await h.drive(task.id);
 
     expect(done.status).toBe('done');
-    expect(done.runs.map((run) => run.stage)).toEqual(['plan', 'build']);
+    expect(done.runs.map(run => run.stage)).toEqual(['plan', 'build']);
   });
 
   it('skips an if-needed gate when the persona says NEEDS_HUMAN: NO', async () => {
     const h = harness({
       stages: [{ name: 'synth', description: 'Synth', persona: 'synthesizer', gate: 'if-needed' }, buildStage],
     });
+
     const task = h.newTask();
     h.runner.enqueue({ turns: [{ text: 'No questions.\nNEEDS_HUMAN: NO' }] }, buildRun);
 
     const done = await h.drive(task.id);
 
     expect(done.status).toBe('done');
-    expect(done.runs.map((run) => [run.stage, run.needsHuman])).toEqual([
+
+    expect(done.runs.map(run => [run.stage, run.needsHuman])).toEqual([
       ['synth', false],
       ['build', undefined],
     ]);
@@ -77,6 +88,7 @@ describe('TaskDriver gates', () => {
     const h = harness({
       stages: [{ name: 'synth', description: 'Synth', persona: 'synthesizer', gate: 'if-needed' }, buildStage],
     });
+
     const task = h.newTask();
     h.runner.enqueue({ turns: [{ text: 'Some questions.' }] });
 
@@ -88,16 +100,20 @@ describe('TaskDriver stage gate notes', () => {
   const stubs: GhStub[] = [];
 
   afterEach(() => {
-    stubs.splice(0).forEach((stub) => stub.remove());
+    stubs.splice(0).forEach(stub => {
+      stub.remove();
+    });
   });
 
   function noteHarness(gateNote: string): { h: DriverHarness; gh: GhStub } {
     const gh = GhStub.create({ prNumber: 7 });
     stubs.push(gh);
+
     const h = harness(
       { stages: [{ name: 'ship', description: 'Ship', run: 'true', gate: 'human', gateNote }, buildStage] },
-      { pullRequests: (launcher) => new GhPullRequestService({ launcher, env: { PATH: gh.path() } }) },
+      { pullRequests: launcher => new GhPullRequestService({ launcher, env: { PATH: gh.path() } }) }
     );
+
     return { h, gh };
   }
 
@@ -137,12 +153,18 @@ describe('TaskDriver failures', () => {
 
   it('loops a failing review back to build and blocks after maxLoops', async () => {
     const h = harness({
-      stages: [buildStage, { name: 'review', description: 'Review', persona: 'reviewer', onFail: 'build', maxLoops: 2 }],
+      stages: [
+        buildStage,
+        { name: 'review', description: 'Review', persona: 'reviewer', onFail: 'build', maxLoops: 2 },
+      ],
     });
+
     const task = h.newTask();
+
     const failingReview = (n: number) => ({
-      turns: [{ text: `Found bugs.\nVERDICT: FAIL`, files: { 'review.md': `finding ${n}: off by one` } }],
+      turns: [{ text: 'Found bugs.\nVERDICT: FAIL', files: { 'review.md': `finding ${n}: off by one` } }],
     });
+
     h.runner.enqueue(buildRun, failingReview(1), buildRun, failingReview(2), buildRun, failingReview(3));
 
     const blocked = await h.drive(task.id);
@@ -191,7 +213,11 @@ describe('TaskDriver inbox during a run', () => {
   it('delivers a message that arrives mid-run through the channel', async () => {
     const h = harness({ stages: [buildStage] });
     const task = h.newTask();
-    const during = () => h.append(task.id, { type: 'message', text: 'also add a test', at: h.at() });
+
+    const during = () => {
+      h.append(task.id, { type: 'message', text: 'also add a test', at: h.at() });
+    };
+
     h.runner.enqueue({ turns: [{ text: 'Working.', during }, { text: 'Added the test.' }] });
 
     const done = await h.drive(task.id);
@@ -204,7 +230,11 @@ describe('TaskDriver inbox during a run', () => {
   it('pauses after the run without advancing the stage, and re-runs it on resume', async () => {
     const h = harness({ stages: [planStage(), buildStage] });
     const task = h.newTask();
-    const during = () => h.append(task.id, { type: 'pause', at: h.at() });
+
+    const during = () => {
+      h.append(task.id, { type: 'pause', at: h.at() });
+    };
+
     h.runner.enqueue({ turns: [{ text: 'Planned.', files: { 'plan.md': '# Plan' }, during }] });
 
     const paused = await h.drive(task.id);
@@ -215,7 +245,7 @@ describe('TaskDriver inbox during a run', () => {
     const done = await h.drive(task.id);
 
     expect(done.status).toBe('done');
-    expect(done.runs.map((run) => run.stage)).toEqual(['plan', 'plan', 'build']);
+    expect(done.runs.map(run => run.stage)).toEqual(['plan', 'plan', 'build']);
   });
 
   it('revises the stage in its last session when the user replies at the gate', async () => {
@@ -247,13 +277,15 @@ describe('TaskDriver inbox during a run', () => {
     h.runner.enqueue({ turns: [{ text: 'Smaller reviews.' }] });
     await h.drive(task.id);
 
-    const requests = h.runner.runs.map((run) => run.request);
-    expect(requests.map((request) => request.sessionName)).toEqual([
+    const requests = h.runner.runs.map(run => run.request);
+
+    expect(requests.map(request => request.sessionName)).toEqual([
       'fac T-001 plan (planner)',
       'fac T-001 plan (planner)',
       'fac T-001 plan (planner)',
     ]);
-    expect(requests.slice(1).map((request) => request.resumeSessionId)).toEqual([
+
+    expect(requests.slice(1).map(request => request.resumeSessionId)).toEqual([
       h.runner.runs[0]?.sessionId,
       h.runner.runs[0]?.sessionId,
     ]);
@@ -270,7 +302,12 @@ describe('TaskDriver inbox during a run', () => {
     const after = await h.drive(task.id);
 
     expect(after).toMatchObject({ status: 'failed', stage: 'build' });
-    expect(h.runner.runs[1]?.request).toMatchObject({ firstMessage: 'why did you crash?', resumeSessionId: 'fake-session-1' });
+
+    expect(h.runner.runs[1]?.request).toMatchObject({
+      firstMessage: 'why did you crash?',
+      resumeSessionId: 'fake-session-1',
+    });
+
     expect(after.runs).toHaveLength(2);
   });
 });
@@ -318,8 +355,15 @@ describe('TaskDriver command and cleanup stages', () => {
   it('runs a command stage in the worktree with the FAC_* environment', async () => {
     const h = harness({
       vars: { deployTarget: 'prod' },
-      stages: [{ name: 'ship', description: 'Ship', run: 'echo "$FAC_TASK_ID $FAC_BRANCH $FAC_VAR_DEPLOY_TARGET $(pwd)" > "$FAC_TASK_DIR/env.txt"' }],
+      stages: [
+        {
+          name: 'ship',
+          description: 'Ship',
+          run: 'echo "$FAC_TASK_ID $FAC_BRANCH $FAC_VAR_DEPLOY_TARGET $(pwd)" > "$FAC_TASK_DIR/env.txt"',
+        },
+      ],
     });
+
     const task = h.newTask();
 
     const done = await h.drive(task.id);
@@ -333,8 +377,12 @@ describe('TaskDriver command and cleanup stages', () => {
 
   it('sends a failing command back to its onFail stage with the output tail', async () => {
     const h = harness({
-      stages: [buildStage, { name: 'ship', description: 'Ship', run: 'echo boom; exit 3', onFail: 'build', maxLoops: 1 }],
+      stages: [
+        buildStage,
+        { name: 'ship', description: 'Ship', run: 'echo boom; exit 3', onFail: 'build', maxLoops: 1 },
+      ],
     });
+
     const task = h.newTask();
     h.runner.enqueue(buildRun, buildRun);
 
@@ -353,7 +401,8 @@ describe('TaskDriver command and cleanup stages', () => {
     const done = await h.drive(task.id);
 
     expect(done).toMatchObject({ status: 'done', setupDone: true });
-    expect(done.runs.map((run) => run.kind)).toEqual(['setup', 'persona']);
+    expect(done.runs.map(run => run.kind)).toEqual(['setup', 'persona']);
+
     for (const run of done.runs) {
       expect(run.durationMs, run.kind).toBe(wallMsFromTimestamps(run));
     }
@@ -386,13 +435,18 @@ describe('TaskDriver command and cleanup stages', () => {
 describe('TaskDriver wakeups', () => {
   it('processes an event appended right after the lock is released', async () => {
     let store: ReleaseHookStore | undefined;
+
     const h = harness(
       { stages: [planStage('human'), buildStage] },
-      { store: (paths, env) => (store = new ReleaseHookStore(paths, env)) },
+      { store: (paths, env) => (store = new ReleaseHookStore(paths, env)) }
     );
+
     const task = h.newTask();
     h.runner.enqueue(planRun, buildRun);
-    store?.onFirstRelease((taskId) => h.append(taskId, { type: 'approve', stage: 'plan', at: h.at() }));
+
+    store?.onFirstRelease(taskId => {
+      h.append(taskId, { type: 'approve', stage: 'plan', at: h.at() });
+    });
 
     const done = await h.drive(task.id);
 
@@ -432,6 +486,7 @@ describe('TaskDriver gate questions', () => {
   function gateHarness(): DriverHarness {
     const created = GateFixture.harness();
     harnesses.push(created);
+
     return created;
   }
 
@@ -453,7 +508,11 @@ describe('TaskDriver gate questions', () => {
     const gated = await GateFixture.awaitingTask(h, files);
 
     expect(gated.status).toBe('awaiting_gate');
-    expect(gated.note).toContain('Approve or reply to continue past "synthesize". Gate questions are only in markdown (');
+
+    expect(gated.note).toContain(
+      'Approve or reply to continue past "synthesize". Gate questions are only in markdown ('
+    );
+
     expect(gated.note).toContain(problem);
     expect(gated.note).toContain('read questions.md in the task folder.');
   });

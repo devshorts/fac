@@ -8,6 +8,8 @@ describe('editor drafts', () => {
   });
 
   it('keeps what the user wrote and drops the instruction line', () => {
-    expect(parseDraft(draftTemplate('Write a reply.', 'Use Redis.\n\nKeep the TTL.'))).toBe('Use Redis.\n\nKeep the TTL.');
+    expect(parseDraft(draftTemplate('Write a reply.', 'Use Redis.\n\nKeep the TTL.'))).toBe(
+      'Use Redis.\n\nKeep the TTL.'
+    );
   });
 });

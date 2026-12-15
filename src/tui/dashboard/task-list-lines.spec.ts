@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
-import { taskView } from '../../testing/fake-factory-app.js';
 import type { DashboardRow } from '../../views/task-order.js';
+
+import { taskView } from '../../testing/fake-factory-app.js';
 import { dashboardLayout } from '../screen-layout.js';
 import { lineText } from '../text/styled-text.js';
 import { ELLIPSIS } from '../text/word-wrap.js';
-import { taskRowColumns, taskRowLine, type TaskRowEntry } from './task-list-lines.js';
+import { taskRowColumns, type TaskRowEntry, taskRowLine } from './task-list-lines.js';
 
 const WIDE = dashboardLayout({ columns: 160, rows: 40 });
 const LONG_TITLE = 'Dashboard: show task titles and keep the detail pane inside its card';
@@ -21,12 +22,14 @@ function entry(view: TaskView, waiting?: string): TaskRowEntry {
 
 function titled(id: string, title: string, options: Parameters<typeof taskView>[1]): TaskView {
   const view = taskView(id, options);
+
   return { ...view, task: { ...view.task, title } };
 }
 
 /** Each entry's row text, with columns sized across all of them. */
 function rowTexts(entries: readonly TaskRowEntry[], width: number): string[] {
   const columns = taskRowColumns(entries, width);
+
   return entries.map(({ row, waiting }) => lineText(taskRowLine({ row, waiting, selected: false, width, columns })));
 }
 
@@ -78,7 +81,7 @@ describe('taskRowLine', () => {
 
     expect(lines[0]).toContain(`${LONG_TITLE.slice(0, 17)}${ELLIPSIS}`);
     expect(lines[0]).toContain(`await${ELLIPSIS}`);
-    expect(lines.every((line) => line.length <= WIDE.listWidth)).toBe(true);
+    expect(lines.every(line => line.length <= WIDE.listWidth)).toBe(true);
     expect(lines[0]?.indexOf(LONG_TITLE.slice(0, 5))).toBe(lines[1]?.indexOf('second'));
   });
 
@@ -99,17 +102,31 @@ describe('taskRowLine', () => {
     { status: 'cancelled', tone: 'dim', marker: ' ' },
   ] as const)('colours the $status status $tone', ({ status, tone, marker }) => {
     const row = activeRow(taskView('T-001', { status }));
-    const line = taskRowLine({ row, waiting: undefined, selected: false, width: 100, columns: taskRowColumns([{ row, waiting: undefined }], 100) });
+
+    const line = taskRowLine({
+      row,
+      waiting: undefined,
+      selected: false,
+      width: 100,
+      columns: taskRowColumns([{ row, waiting: undefined }], 100),
+    });
 
     expect(lineText(line)[0]).toBe(marker);
-    expect(line.spans.find((piece) => piece.text.startsWith(status))?.tone).toBe(tone);
+    expect(line.spans.find(piece => piece.text.startsWith(status))?.tone).toBe(tone);
   });
 
   it('fills the selected row', () => {
     const row = activeRow(taskView('T-001', { status: 'running' }));
-    const line = taskRowLine({ row, waiting: undefined, selected: true, width: 40, columns: taskRowColumns([{ row, waiting: undefined }], 40) });
 
-    expect(line.spans.every((piece) => piece.background === 'cyan' && piece.tone === 'ink')).toBe(true);
+    const line = taskRowLine({
+      row,
+      waiting: undefined,
+      selected: true,
+      width: 40,
+      columns: taskRowColumns([{ row, waiting: undefined }], 40),
+    });
+
+    expect(line.spans.every(piece => piece.background === 'cyan' && piece.tone === 'ink')).toBe(true);
     expect(lineText(line)).toHaveLength(40);
   });
 
@@ -122,7 +139,13 @@ describe('taskRowLine', () => {
       queueMarker: 'held by cli',
     };
 
-    const line = taskRowLine({ row, waiting: undefined, selected: false, width: 120, columns: taskRowColumns([{ row, waiting: undefined }], 120) });
+    const line = taskRowLine({
+      row,
+      waiting: undefined,
+      selected: false,
+      width: 120,
+      columns: taskRowColumns([{ row, waiting: undefined }], 120),
+    });
 
     expect(lineText(line)).toMatch(/^12 T-005 +- +held .*Task T-005 \(held by cli\)$/);
     expect(line.spans.at(-1)).toMatchObject({ text: ' (held by cli)', tone: 'dim' });

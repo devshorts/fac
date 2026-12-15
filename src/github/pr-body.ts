@@ -25,11 +25,14 @@ export function buildPrBody(input: PrBodyInput): string {
   const proseRoom = PR_BODY_TRUNCATION_NOTE.length + SECTION_SEPARATOR.length;
   const artifacts = artifactsSection(input.artifactUrls, PR_BODY_MAX_CHARS - closing.length - proseRoom);
 
-  const tail = [artifacts, closing].filter((section) => section !== '').join(SECTION_SEPARATOR);
+  const tail = [artifacts, closing].filter(section => section !== '').join(SECTION_SEPARATOR);
   const prose = input.prose.trimEnd();
-  if (prose === '') return tail;
+  if (prose === '') {
+    return tail;
+  }
 
   const budget = PR_BODY_MAX_CHARS - tail.length - SECTION_SEPARATOR.length;
+
   return `${capText(prose, { maxChars: budget, note: PR_BODY_TRUNCATION_NOTE })}${SECTION_SEPARATOR}${tail}`;
 }
 
@@ -38,12 +41,16 @@ export function buildPrBody(input: PrBodyInput): string {
 function artifactsSection(urls: readonly string[], room: number): string {
   const lines = [ARTIFACTS_HEADING, ''];
   let length = ARTIFACTS_HEADING.length + 1 + 2 * SECTION_SEPARATOR.length;
+
   for (const url of urls) {
     const line = `- ${url}`;
-    if (length + 1 + line.length > room) break;
+    if (length + 1 + line.length > room) {
+      break;
+    }
     lines.push(line);
     length += 1 + line.length;
   }
+
   return lines.length === 2 ? '' : lines.join('\n');
 }
 
@@ -53,20 +60,27 @@ function artifactsSection(urls: readonly string[], room: number): string {
  * note and its separator.
  */
 export function capText(text: string, input: { maxChars: number; note: string }): string {
-  if (text.length <= input.maxChars) return text;
+  if (text.length <= input.maxChars) {
+    return text;
+  }
 
   const suffix = `${SECTION_SEPARATOR}${input.note}`;
   if (input.maxChars < suffix.length) {
     throw new RangeError(`${input.maxChars} characters cannot hold the truncation note`);
   }
+
   return `${graphemePrefix(text, input.maxChars - suffix.length).trimEnd()}${suffix}`;
 }
 
 function graphemePrefix(text: string, maxChars: number): string {
   let end = 0;
+
   for (const { index, segment } of new Intl.Segmenter().segment(text)) {
-    if (index + segment.length > maxChars) break;
+    if (index + segment.length > maxChars) {
+      break;
+    }
     end = index + segment.length;
   }
+
   return text.slice(0, end);
 }

@@ -2,11 +2,12 @@ import type { Key } from 'ink';
 
 import type { TaskSize } from '../config/schema.js';
 import type { NewTaskInput, NewTaskResult } from '../engine/engine-contracts.js';
-import { clampIndex } from './clamp.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { TextKeyScope } from './key-bindings.js';
 import type { LineInputCommand } from './line-input.js';
-import { span, spansWidth, type Span, type StyledLine } from './text/styled-text.js';
+
+import { clampIndex } from './clamp.js';
+import { span, type Span, spansWidth, type StyledLine } from './text/styled-text.js';
 import { clipSpans, truncateText } from './text/word-wrap.js';
 
 export const BRIEF_CHOICES = ['line', 'editor', 'none'] as const;
@@ -18,12 +19,18 @@ type SizeChoice = (typeof SIZE_CHOICES)[number];
 type StartChoice = (typeof START_CHOICES)[number];
 
 const BRIEF_LABELS: Record<BriefChoice, string> = { line: 'one line', editor: '$EDITOR', none: 'no brief' };
-const SIZE_LABELS: Record<SizeChoice, string> = { intake: 'let intake decide', small: 'small', medium: 'medium', large: 'large' };
+
+const SIZE_LABELS: Record<SizeChoice, string> = {
+  intake: 'let intake decide',
+  small: 'small',
+  medium: 'medium',
+  large: 'large',
+};
+
 const START_LABELS: Record<StartChoice, string> = { start: 'start now', hold: 'queue held' };
 
 /** The form's steps in order: title, brief choice (and one-line brief), size, start. Each carries the draft so far. */
 export type NewTaskStep =
-  | { readonly kind: 'title'; readonly error?: string }
   | { readonly kind: 'brief-choice'; readonly title: string; readonly cursor: number; readonly error?: string }
   | { readonly kind: 'brief-line'; readonly title: string }
   | { readonly kind: 'size'; readonly title: string; readonly brief: string; readonly cursor: number }
@@ -33,16 +40,17 @@ export type NewTaskStep =
       readonly brief: string;
       readonly size: TaskSize | undefined;
       readonly cursor: number;
-    };
+    }
+  | { readonly kind: 'title'; readonly error?: string };
 
 /** Steps the LineInput handles. */
-export type TextStep = Extract<NewTaskStep, { kind: 'title' | 'brief-line' }>;
+export type TextStep = Extract<NewTaskStep, { kind: 'brief-line' | 'title' }>;
 /** Steps that pick one option from a row. */
 export type ChoiceStep = Exclude<NewTaskStep, TextStep>;
 
 export type ChoicePick =
-  | { readonly kind: 'step'; readonly step: NewTaskStep }
   | { readonly kind: 'edit-brief'; readonly title: string }
+  | { readonly kind: 'step'; readonly step: NewTaskStep }
   | { readonly kind: 'submit'; readonly input: NewTaskInput };
 
 export const TITLE_STEP: TextStep = { kind: 'title' };
@@ -64,24 +72,34 @@ export interface TextStepRow {
 function textStepHint(keys: KeyBindingSet): string {
   const submitKey = keys.firstKey('form-submit-text', TEXT_STEP_SCOPE);
   const cancelKey = keys.firstKey('form-cancel', TEXT_STEP_SCOPE);
+
   const parts = [
     ...(submitKey === undefined ? [] : [`${submitKey} for next`]),
     ...(cancelKey === undefined ? [] : [`${cancelKey} to cancel`]),
   ];
+
   return parts.length === 0 ? '' : `  (${parts.join(', ')})`;
 }
 
 /** An error replaces the hint: together they leave fewer than ten columns to type in on an 80-column row. */
 export function textStepRow(step: TextStep, keys: KeyBindingSet): TextStepRow {
-  if (step.kind === 'brief-line') return { prompt: BRIEF_PROMPT, hint: textStepHint(keys) };
-  if (step.error === undefined) return { prompt: TITLE_PROMPT, hint: textStepHint(keys) };
+  if (step.kind === 'brief-line') {
+    return { prompt: BRIEF_PROMPT, hint: textStepHint(keys) };
+  }
+  if (step.error === undefined) {
+    return { prompt: TITLE_PROMPT, hint: textStepHint(keys) };
+  }
+
   return { prompt: TITLE_PROMPT, hint: '', error: step.error };
 }
 
 /** What a key does in a text step; undefined types it. */
 export function textStepCommand(keys: KeyBindingSet, input: string, key: Key): LineInputCommand | undefined {
   const action = keys.resolve(input, key, TEXT_STEP_SCOPE);
-  if (action === 'form-submit-text') return 'submit';
+  if (action === 'form-submit-text') {
+    return 'submit';
+  }
+
   return action === 'form-cancel' ? 'cancel' : undefined;
 }
 
@@ -91,8 +109,13 @@ export function isTextStep(step: NewTaskStep): step is TextStep {
 
 export function submitText(step: TextStep, text: string): NewTaskStep {
   const trimmed = text.trim();
-  if (step.kind === 'brief-line') return { kind: 'size', title: step.title, brief: trimmed, cursor: 0 };
-  if (trimmed.length === 0) return { kind: 'title', error: EMPTY_TITLE_ERROR };
+  if (step.kind === 'brief-line') {
+    return { kind: 'size', title: step.title, brief: trimmed, cursor: 0 };
+  }
+  if (trimmed.length === 0) {
+    return { kind: 'title', error: EMPTY_TITLE_ERROR };
+  }
+
   return { kind: 'brief-choice', title: trimmed, cursor: 0 };
 }
 
@@ -117,19 +140,26 @@ function choiceAt<T>(choices: readonly [T, ...T[]], cursor: number): T {
 
 function pickBrief(step: Extract<ChoiceStep, { kind: 'brief-choice' }>): ChoicePick {
   const choice = choiceAt(BRIEF_CHOICES, step.cursor);
-  if (choice === 'line') return { kind: 'step', step: { kind: 'brief-line', title: step.title } };
-  if (choice === 'editor') return { kind: 'edit-brief', title: step.title };
+  if (choice === 'line') {
+    return { kind: 'step', step: { kind: 'brief-line', title: step.title } };
+  }
+  if (choice === 'editor') {
+    return { kind: 'edit-brief', title: step.title };
+  }
+
   return { kind: 'step', step: { kind: 'size', title: step.title, brief: '', cursor: 0 } };
 }
 
 function pickSize(step: Extract<ChoiceStep, { kind: 'size' }>): ChoicePick {
   const choice = choiceAt(SIZE_CHOICES, step.cursor);
   const size = choice === 'intake' ? undefined : choice;
+
   return { kind: 'step', step: { kind: 'start', title: step.title, brief: step.brief, size, cursor: 0 } };
 }
 
 function pickStart(step: Extract<ChoiceStep, { kind: 'start' }>): ChoicePick {
   const held = choiceAt(START_CHOICES, step.cursor) === 'hold';
+
   const input: NewTaskInput = {
     title: step.title,
     brief: step.brief,
@@ -137,6 +167,7 @@ function pickStart(step: Extract<ChoiceStep, { kind: 'start' }>): ChoicePick {
     ...(step.size === undefined ? {} : { size: step.size }),
     ...(held ? { hold: { source: 'tui' as const } } : {}),
   };
+
   return { kind: 'submit', input };
 }
 
@@ -158,30 +189,39 @@ export function briefChoiceError(title: string, error: string): NewTaskStep {
 
 /** The step after the $EDITOR brief: back to the brief choice when the saved text was empty. */
 export function stepAfterEditor(title: string, brief: string | undefined): NewTaskStep {
-  if (brief === undefined) return briefChoiceError(title, EMPTY_EDITOR_BRIEF_ERROR);
+  if (brief === undefined) {
+    return briefChoiceError(title, EMPTY_EDITOR_BRIEF_ERROR);
+  }
+
   return { kind: 'size', title, brief, cursor: 0 };
 }
 
 function startOutcome(input: NewTaskInput, result: NewTaskResult, startKey: string | undefined): string {
-  if (result.started) return 'started';
-  if (input.hold !== undefined) return startKey === undefined ? 'held' : `held: press ${startKey} to start it`;
+  if (result.started) {
+    return 'started';
+  }
+  if (input.hold !== undefined) {
+    return startKey === undefined ? 'held' : `held: press ${startKey} to start it`;
+  }
+
   return 'queued until a slot is free';
 }
 
 /** `startKey` starts a held task from the task list; undefined when no key does. */
 export function newTaskConfirmation(input: NewTaskInput, result: NewTaskResult, startKey: string | undefined): string {
   const sized = input.size === undefined ? '' : `, size ${input.size}`;
+
   return `Created ${result.task.id}${sized}; ${startOutcome(input, result, startKey)}.`;
 }
 
 function choiceRow(step: ChoiceStep): { prompt: string; labels: readonly string[] } {
   switch (step.kind) {
     case 'brief-choice':
-      return { prompt: BRIEF_PROMPT, labels: BRIEF_CHOICES.map((choice) => BRIEF_LABELS[choice]) };
+      return { prompt: BRIEF_PROMPT, labels: BRIEF_CHOICES.map(choice => BRIEF_LABELS[choice]) };
     case 'size':
-      return { prompt: 'Size:', labels: SIZE_CHOICES.map((choice) => SIZE_LABELS[choice]) };
+      return { prompt: 'Size:', labels: SIZE_CHOICES.map(choice => SIZE_LABELS[choice]) };
     case 'start':
-      return { prompt: 'Start:', labels: START_CHOICES.map((choice) => START_LABELS[choice]) };
+      return { prompt: 'Start:', labels: START_CHOICES.map(choice => START_LABELS[choice]) };
   }
 }
 
@@ -194,7 +234,10 @@ function optionSpans(labels: readonly string[], cursor: number): Span[] {
 
 /** The error and the space after it, cut to `room` columns; nothing when not even one character fits. */
 function errorSpans(step: ChoiceStep, room: number): Span[] {
-  if (step.kind !== 'brief-choice' || step.error === undefined || room < 2) return [];
+  if (step.kind !== 'brief-choice' || step.error === undefined || room < 2) {
+    return [];
+  }
+
   return [span(`${truncateText(step.error, room - 1)} `, 'red')];
 }
 
@@ -206,5 +249,6 @@ export function choiceLine(step: ChoiceStep, width: number): StyledLine {
   const { prompt, labels } = choiceRow(step);
   const options = [span(prompt, 'cyan'), ...optionSpans(labels, step.cursor)];
   const error = errorSpans(step, width - spansWidth(options));
+
   return { spans: clipSpans([...error, ...options], width) };
 }

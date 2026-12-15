@@ -1,4 +1,5 @@
 import type { DashboardGroup, DashboardRow } from '../../views/task-order.js';
+
 import { listWindowStart } from '../screen-layout.js';
 
 /** One line of the task list: a group heading, or a task with its index in the dashboard rows. */
@@ -15,8 +16,11 @@ const GROUP_HEADINGS: Readonly<Record<DashboardGroup, string | undefined>> = {
 
 function headingBefore(rows: readonly DashboardRow[], index: number): TaskListEntry[] {
   const group = rows[index]?.group;
-  if (group === undefined || rows[index - 1]?.group === group) return [];
+  if (group === undefined || rows[index - 1]?.group === group) {
+    return [];
+  }
   const text = GROUP_HEADINGS[group];
+
   return text === undefined ? [] : [{ kind: 'heading', text }];
 }
 
@@ -28,10 +32,13 @@ export function taskListEntries(rows: readonly DashboardRow[]): TaskListEntry[] 
 /** The entries that fit in `height` lines, scrolled so the task at `selectedIndex` stays in view. */
 export function taskListWindow(rows: readonly DashboardRow[], selectedIndex: number, height: number): TaskListEntry[] {
   const entries = taskListEntries(rows);
+
   const selectedLine = Math.max(
-    entries.findIndex((entry) => entry.kind === 'task' && entry.index === selectedIndex),
-    0,
+    entries.findIndex(entry => entry.kind === 'task' && entry.index === selectedIndex),
+    0
   );
+
   const start = listWindowStart(selectedLine, entries.length, height);
+
   return entries.slice(start, start + Math.max(height, 0));
 }

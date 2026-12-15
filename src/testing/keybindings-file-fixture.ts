@@ -9,6 +9,15 @@ import { KeybindingsFile } from '../tui/keybindings-file.js';
 export class KeybindingsFileFixture {
   readonly paths: UserConfigPaths;
 
+  /** Absolute path of keybindings.yml. */
+  get file(): string {
+    return this.paths.keybindingsFile;
+  }
+
+  get keybindings(): KeybindingsFile {
+    return new KeybindingsFile(this.file);
+  }
+
   private constructor(readonly xdgConfigHome: string) {
     this.paths = UserConfigPaths.resolve({ xdgConfigHome, home: xdgConfigHome });
   }
@@ -21,28 +30,20 @@ export class KeybindingsFileFixture {
   static with(yaml: string): KeybindingsFileFixture {
     const fixture = KeybindingsFileFixture.missing();
     fixture.write(yaml);
+
     return fixture;
   }
 
-  /** Absolute path of keybindings.yml. */
-  get file(): string {
-    return this.paths.keybindingsFile;
-  }
-
-  get keybindings(): KeybindingsFile {
-    return new KeybindingsFile(this.file);
-  }
-
-  write(yaml: string): void {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, yaml);
+  dispose(): void {
+    fs.rmSync(this.xdgConfigHome, { recursive: true, force: true });
   }
 
   read(): string {
     return fs.readFileSync(this.file, 'utf8');
   }
 
-  dispose(): void {
-    fs.rmSync(this.xdgConfigHome, { recursive: true, force: true });
+  write(yaml: string): void {
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(this.file, yaml);
   }
 }

@@ -11,28 +11,32 @@ const BOX_SIZING = {
 
 /** Pixels: wide enough for the longest label, never narrower than the minimum box. */
 export function boxWidthFor(labels: readonly string[]): number {
-  const longest = Math.max(0, ...labels.map((label) => label.length));
+  const longest = Math.max(0, ...labels.map(label => label.length));
+
   return Math.max(BOX_SIZING.minBoxWidth, longest * BOX_SIZING.charWidth + BOX_SIZING.boxPadding);
 }
 
 export function escapeXml(text: string): string {
-  return text.replace(/[&<>"']/g, (char) => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot', "'": 'apos' }[char] ?? ''};`);
+  return text.replace(
+    /[&<>"']/g,
+    char => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot', "'": 'apos' }[char] ?? ''};`
+  );
 }
 
-export function attrs(values: Record<string, string | number>): string {
+export function attrs(values: Record<string, number | string>): string {
   return Object.entries(values)
     .map(([name, value]) => `${name}="${escapeXml(String(value))}"`)
     .join(' ');
 }
 
-export function textElement(className: string, at: Record<string, string | number>, content: string): string {
+export function textElement(className: string, at: Record<string, number | string>, content: string): string {
   return `<text ${attrs({ class: className, ...at })}>${escapeXml(content)}</text>`;
 }
 
 /** The `url(#arrow)` marker that diagram arrows end in. */
 export const ARROW_DEFS: readonly string[] = [
   '<defs>',
-  `  <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">`,
+  '  <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">',
   `    <path d="M 0 0 L 10 5 L 0 10 z" fill="${SVG_COLOR.stroke}"/>`,
   '  </marker>',
   '</defs>',

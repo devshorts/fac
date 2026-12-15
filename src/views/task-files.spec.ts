@@ -1,17 +1,16 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   DECISIONS_FILE,
-  TASK_FILE_ORDER,
   linesOfTaskFile,
   listTaskFiles,
   readTaskFile,
   readTaskFileLines,
   readTaskFiles,
+  TASK_FILE_ORDER,
 } from './task-files.js';
 
 describe('task files', () => {
@@ -26,7 +25,7 @@ describe('task files', () => {
   });
 
   it('orders known files first, then the rest by name', () => {
-    ['ci.md', 'zeta.md', 'brief.md', 'alpha.md', 'plan.md', 'state.yaml'].forEach((name) => {
+    ['ci.md', 'zeta.md', 'brief.md', 'alpha.md', 'plan.md', 'state.yaml'].forEach(name => {
       fs.writeFileSync(path.join(dir, name), 'x');
     });
 
@@ -56,6 +55,7 @@ describe('task files', () => {
       { name: 'brief.md', lines: ['goal'] },
       { name: 'plan.md', lines: ['step'] },
     ]);
+
     expect([linesOfTaskFile(files, 'plan.md'), linesOfTaskFile(files, 'missing.md')]).toEqual([['step'], []]);
   });
 

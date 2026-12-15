@@ -1,9 +1,10 @@
 import { Command } from 'commander';
 
+import type { CliContext } from './cli-context.js';
+
 import { FactoryError } from '../engine/errors.js';
 import { KeybindingsFile } from '../tui/keybindings-file.js';
-import type { CliContext } from './cli-context.js';
-import { formatExamples, registerCommand, type CommandSpec, type ExampleSpec } from './command-spec.js';
+import { type CommandSpec, type ExampleSpec, formatExamples, registerCommand } from './command-spec.js';
 import { everydayCommands } from './everyday-commands.js';
 import { helpCommand } from './help-command.js';
 import { inspectCommands } from './inspect-commands.js';
@@ -54,10 +55,12 @@ export function buildProgram(context: CliContext): Command {
     const app = await context.openApp();
     await context.launchTui(app, { startedFromQueue: app.startQueued(), keyBindings });
   });
+
   program.addHelpText('after', `${HOW_IT_WORKS}${formatExamples(ROOT_EXAMPLES)}`);
 
   for (const spec of [...allCommandSpecs(context), helpCommand(program)]) {
     registerCommand(program, spec);
   }
+
   return program;
 }

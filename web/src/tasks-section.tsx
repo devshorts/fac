@@ -1,7 +1,8 @@
 import { useState } from 'react';
 
-import { TERMINAL_STATUSES } from '../../src/tasks/task-state.js';
 import type { TaskRow } from '../../src/web/web-api-contracts.js';
+
+import { TERMINAL_STATUSES } from '../../src/tasks/task-state.js';
 import { TaskTable } from './task-table.js';
 
 function isFinished(row: TaskRow): boolean {
@@ -18,7 +19,7 @@ export function TasksSection(props: {
   const [showFinished, setShowFinished] = useState(false);
   const all = props.rows;
   const finishedCount = all?.filter(isFinished).length ?? 0;
-  const visible = all?.filter((row) => showFinished || !isFinished(row));
+  const visible = all?.filter(row => showFinished || !isFinished(row));
 
   const empty =
     all?.length === 0
@@ -26,15 +27,20 @@ export function TasksSection(props: {
       : visible?.length === 0
         ? 'Every task is done or cancelled. Check Show done and cancelled to list them.'
         : undefined;
+
   return (
     <section data-section="tasks" aria-labelledby="tasks-heading">
       <div className="section-head">
-        <h2 id="tasks-heading">
-          Tasks{visible !== undefined && <span className="count"> ({visible.length})</span>}
-        </h2>
+        <h2 id="tasks-heading">Tasks{visible !== undefined && <span className="count"> ({visible.length})</span>}</h2>
         <label className="toggle">
-          <input type="checkbox" checked={showFinished} onChange={(event) => setShowFinished(event.target.checked)} /> Show done
-          and cancelled ({finishedCount})
+          <input
+            type="checkbox"
+            checked={showFinished}
+            onChange={event => {
+              setShowFinished(event.target.checked);
+            }}
+          />{' '}
+          Show done and cancelled ({finishedCount})
         </label>
       </div>
       {visible === undefined && <div className="muted">Loading tasks...</div>}

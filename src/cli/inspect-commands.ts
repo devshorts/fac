@@ -1,14 +1,15 @@
+import type { CliContext } from './cli-context.js';
+import type { CommandSpec } from './command-spec.js';
+
 import {
+  type FactoryConfig,
   isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
   isTrialChecksStage,
   loopTarget,
-  type FactoryConfig,
   type Stage,
 } from '../config/schema.js';
-import type { CliContext } from './cli-context.js';
-import type { CommandSpec } from './command-spec.js';
 import { decisionsCommand } from './decisions-command.js';
 import { questionsCommand } from './gate-commands.js';
 import { graphCommand } from './graph-command.js';
@@ -45,11 +46,12 @@ function logsCommand(context: CliContext): CommandSpec {
       { run: 'fac logs T-001 -f', explain: 'Watch live; exits when the task reaches a gate or stops' },
       { run: 'fac logs T-001 --raw | jq .', explain: 'Inspect the raw runner events' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       const printer = new LogPrinter(app, invocation.text(0), { io: context.io, raw: invocation.flag('raw') });
       if (invocation.flag('follow')) {
         await printer.follow(context.sleep);
+
         return;
       }
       printer.printLatest();
@@ -96,32 +98,36 @@ function stageRunner(stage: Stage): string {
   if (isCommandStage(stage)) {
     return 'command';
   }
+
   return `persona ${stage.persona}`;
 }
 
 /** "build (max 1)" when the stage has onFail; "-" otherwise (no onFail, or an action stage). */
 function onFailCell(stage: Stage): string {
   const target = loopTarget(stage);
+
   return target === undefined ? '-' : `${target.onFail} (max ${target.maxLoops})`;
 }
 
 export function formatWorkflow(config: FactoryConfig): string {
-  const rows = config.workflow.stages.map((stage) => [
+  const rows = config.workflow.stages.map(stage => [
     stage.name,
     stageRunner(stage),
     stage.gate,
     onFailCell(stage),
     stage.description,
   ]);
+
   return formatTable(['STAGE', 'RUNS', 'GATE', 'ON FAIL', 'DESCRIPTION'], rows);
 }
 
 export function formatPersonas(config: FactoryConfig): string {
-  const rows = [...config.personas.values()].map((persona) => [
+  const rows = [...config.personas.values()].map(persona => [
     persona.name,
     persona.runner,
     persona.model ?? 'default',
     persona.description,
   ]);
+
   return formatTable(['NAME', 'RUNNER', 'MODEL', 'DESCRIPTION'], rows);
 }

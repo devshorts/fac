@@ -4,14 +4,15 @@ import type { FactoryConfig } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TimerScheduler } from '../env/timer-scheduler.js';
 import type { GitService } from '../git/git-service.js';
-import { TASK_REMOTE } from '../git/task-remote.js';
 import type { PullRequest, PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import { holdOf, type InboxEvent, type TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { CancelInput, CancelPreview, CancelReport, CancelStep, CancelStepResult } from './engine-contracts.js';
-import { errorMessage, FactoryError } from './errors.js';
 import type { TaskQueueService } from './task-queue-service.js';
+
+import { TASK_REMOTE } from '../git/task-remote.js';
+import { holdOf, type InboxEvent, type TaskState } from '../tasks/task-state.js';
+import { errorMessage, FactoryError } from './errors.js';
 import { configForTask } from './task-workflow.js';
 import { applyInboxEvent } from './transitions.js';
 
@@ -64,13 +65,15 @@ export class TaskCanceller {
       await this.attempt('pull-request', () => this.closePullRequest(task, input.reason)),
       await this.attempt('remote-branch', () => this.deleteRemoteBranch(task)),
     ];
-    return { taskId, steps, failed: steps.some((step) => step.outcome === 'failed') };
+
+    return { taskId, steps, failed: steps.some(step => step.outcome === 'failed') };
   }
 
   async preview(taskId: string): Promise<CancelPreview> {
     const task = this.requireCancellable(taskId);
     const pullRequest = await this.findPullRequest(task);
     const open = pullRequest?.state === 'OPEN' ? pullRequest.number : undefined;
+
     return {
       taskId,
       worktree: fs.existsSync(this.deps.paths.absolute(task.worktree)),
@@ -79,40 +82,95 @@ export class TaskCanceller {
     };
   }
 
-  private requireCancellable(taskId: string): TaskState {
-    const task = this.deps.store.load(taskId);
-    if (task.status === 'done') throw this.doneError(taskId);
-    return task;
+  private appendCancel(taskId: string, input: CancelInput): CancelEvent {
+    const event: CancelEvent = {
+      type: 'cancel',
+      at: this.deps.env.now().toISOString(),
+      ...holdOf(input.source, input.reason),
+    };
+
+    this.deps.store.appendInbox(taskId, event);
+
+    return event;
+  }
+
+  private applyCancel(task: TaskState, event: CancelEvent): TaskState {
+    const { workflow } = configForTask(this.deps.config, task);
+
+    return applyInboxEvent({ task, workflow, event, now: this.deps.env.now().toISOString() }).task;
+  }
+
+  /** A failed step is reported, not thrown, so the steps after it still run. */
+  private async attempt(
+    step: CancelStep,
+    run: () => CancelStepResult | Promise<CancelStepResult>
+  ): Promise<CancelStepResult> {
+    try {
+      return await run();
+    } catch (error) {
+      return { step, outcome: 'failed', detail: errorMessage(error) };
+    }
+  }
+
+  private async closePullRequest(task: TaskState, reason: string | undefined): Promise<CancelStepResult> {
+    const { pullRequests, paths } = this.deps;
+    const pullRequest = await this.findPullRequest(task);
+    if (pullRequest === undefined) {
+      return skipped('pull-request', 'no PR found');
+    }
+    const { number, state } = pullRequest;
+    if (state !== 'OPEN') {
+      return skipped('pull-request', `PR #${number} is already ${state.toLowerCase()}`);
+    }
+    const comment = `Cancelled in fac: ${reason?.trim() || DEFAULT_CLOSE_REASON}`;
+    await pullRequests.close({ number, comment, cwd: paths.repoRoot });
+
+    return done('pull-request', `closed PR #${number}`);
+  }
+
+  private deleteBranch(task: TaskState): CancelStepResult {
+    const { git, paths } = this.deps;
+    if (!git.branchExists(paths.repoRoot, task.branch)) {
+      return skipped('branch', 'no local branch');
+    }
+    git.deleteBranch({ repoRoot: paths.repoRoot, branch: task.branch, force: true });
+
+    return done('branch', `deleted ${task.branch}`);
+  }
+
+  private deleteRemoteBranch(task: TaskState): CancelStepResult {
+    const request = { repoRoot: this.deps.paths.repoRoot, remote: TASK_REMOTE, branch: task.branch };
+    if (!this.deps.git.remoteBranchExists(request)) {
+      return skipped('remote-branch', `no branch on ${TASK_REMOTE}`);
+    }
+    this.deps.git.deleteRemoteBranch(request);
+
+    return done('remote-branch', `deleted ${TASK_REMOTE}/${task.branch}`);
   }
 
   private doneError(taskId: string): FactoryError {
     return new FactoryError(`Cannot cancel ${taskId}: it is done.`);
   }
 
-  private appendCancel(taskId: string, input: CancelInput): CancelEvent {
-    const event: CancelEvent = { type: 'cancel', at: this.deps.env.now().toISOString(), ...holdOf(input.source, input.reason) };
-    this.deps.store.appendInbox(taskId, event);
-    return event;
-  }
-
-  private async stopDriver(taskId: string): Promise<CancelStepResult> {
-    if (!this.deps.store.isDriverAlive(taskId)) return skipped('driver', 'no driver running');
-    await this.waitForDriverExit(taskId);
-    return done('driver', 'stopped the driver');
-  }
-
-  private async waitForDriverExit(taskId: string): Promise<void> {
-    const deadline = this.deps.env.now().getTime() + CANCEL_DRIVER_WAIT_MS;
-    while (this.deps.store.isDriverAlive(taskId)) {
-      if (this.deps.env.now().getTime() >= deadline) throw this.driverTimeoutError(taskId);
-      await new Promise<void>((resolve) => this.deps.timers.schedule(DRIVER_POLL_MS, resolve));
-    }
-  }
-
   private driverTimeoutError(taskId: string): FactoryError {
     return new FactoryError(
-      `The driver of ${taskId} did not exit within ${CANCEL_DRIVER_WAIT_MS / 1000} s; run \`fac cancel ${taskId}\` again.`,
+      `The driver of ${taskId} did not exit within ${CANCEL_DRIVER_WAIT_MS / 1000} s; run \`fac cancel ${taskId}\` again.`
     );
+  }
+
+  private dropFromQueue(taskId: string): CancelStepResult {
+    const patched = this.deps.queue.dropDependency(taskId);
+    const started = this.deps.queue.startEligible();
+    const startedText = started.length === 0 ? '' : `; started ${started.join(', ')}`;
+    if (patched.length === 0) {
+      return skipped('queue', `no queued task waits for it${startedText}`);
+    }
+
+    return done('queue', `removed from the dependencies of ${patched.join(', ')}${startedText}`);
+  }
+
+  private findPullRequest(task: TaskState): Promise<PullRequest | undefined> {
+    return this.deps.pullRequests.find({ branch: task.branch, cwd: this.deps.paths.repoRoot });
   }
 
   /** Under the driver lock: applies the cancel unless a driver already did, and moves the cursor past every event. */
@@ -124,27 +182,19 @@ export class TaskCanceller {
     }
     try {
       const task = store.load(taskId);
-      if (task.status === 'done') throw this.doneError(taskId);
+      if (task.status === 'done') {
+        throw this.doneError(taskId);
+      }
       const cancelled = event === undefined ? task : this.applyCancel(task, event);
       const inboxCursor = store.readInbox(taskId, cancelled.inboxCursor).nextCursor;
       store.save({ ...cancelled, inboxCursor });
-      return event === undefined ? skipped('status', 'already cancelled') : done('status', cancelled.note ?? 'cancelled');
+
+      return event === undefined
+        ? skipped('status', 'already cancelled')
+        : done('status', cancelled.note ?? 'cancelled');
     } finally {
       lock.release();
     }
-  }
-
-  private applyCancel(task: TaskState, event: CancelEvent): TaskState {
-    const { workflow } = configForTask(this.deps.config, task);
-    return applyInboxEvent({ task, workflow, event, now: this.deps.env.now().toISOString() }).task;
-  }
-
-  private dropFromQueue(taskId: string): CancelStepResult {
-    const patched = this.deps.queue.dropDependency(taskId);
-    const started = this.deps.queue.startEligible();
-    const startedText = started.length === 0 ? '' : `; started ${started.join(', ')}`;
-    if (patched.length === 0) return skipped('queue', `no queued task waits for it${startedText}`);
-    return done('queue', `removed from the dependencies of ${patched.join(', ')}${startedText}`);
   }
 
   private removeWorktree(task: TaskState): CancelStepResult {
@@ -152,47 +202,39 @@ export class TaskCanceller {
     const worktreePath = paths.absolute(task.worktree);
     if (!fs.existsSync(worktreePath)) {
       git.pruneWorktrees(paths.repoRoot);
+
       return skipped('worktree', 'no worktree');
     }
     git.removeWorktree({ repoRoot: paths.repoRoot, worktreePath, force: true });
+
     return done('worktree', `removed ${task.worktree}`);
   }
 
-  private deleteBranch(task: TaskState): CancelStepResult {
-    const { git, paths } = this.deps;
-    if (!git.branchExists(paths.repoRoot, task.branch)) return skipped('branch', 'no local branch');
-    git.deleteBranch({ repoRoot: paths.repoRoot, branch: task.branch, force: true });
-    return done('branch', `deleted ${task.branch}`);
+  private requireCancellable(taskId: string): TaskState {
+    const task = this.deps.store.load(taskId);
+    if (task.status === 'done') {
+      throw this.doneError(taskId);
+    }
+
+    return task;
   }
 
-  private async closePullRequest(task: TaskState, reason: string | undefined): Promise<CancelStepResult> {
-    const { pullRequests, paths } = this.deps;
-    const pullRequest = await this.findPullRequest(task);
-    if (pullRequest === undefined) return skipped('pull-request', 'no PR found');
-    const { number, state } = pullRequest;
-    if (state !== 'OPEN') return skipped('pull-request', `PR #${number} is already ${state.toLowerCase()}`);
-    const comment = `Cancelled in fac: ${reason?.trim() || DEFAULT_CLOSE_REASON}`;
-    await pullRequests.close({ number, comment, cwd: paths.repoRoot });
-    return done('pull-request', `closed PR #${number}`);
+  private async stopDriver(taskId: string): Promise<CancelStepResult> {
+    if (!this.deps.store.isDriverAlive(taskId)) {
+      return skipped('driver', 'no driver running');
+    }
+    await this.waitForDriverExit(taskId);
+
+    return done('driver', 'stopped the driver');
   }
 
-  private findPullRequest(task: TaskState): Promise<PullRequest | undefined> {
-    return this.deps.pullRequests.find({ branch: task.branch, cwd: this.deps.paths.repoRoot });
-  }
-
-  private deleteRemoteBranch(task: TaskState): CancelStepResult {
-    const request = { repoRoot: this.deps.paths.repoRoot, remote: TASK_REMOTE, branch: task.branch };
-    if (!this.deps.git.remoteBranchExists(request)) return skipped('remote-branch', `no branch on ${TASK_REMOTE}`);
-    this.deps.git.deleteRemoteBranch(request);
-    return done('remote-branch', `deleted ${TASK_REMOTE}/${task.branch}`);
-  }
-
-  /** A failed step is reported, not thrown, so the steps after it still run. */
-  private async attempt(step: CancelStep, run: () => CancelStepResult | Promise<CancelStepResult>): Promise<CancelStepResult> {
-    try {
-      return await run();
-    } catch (error) {
-      return { step, outcome: 'failed', detail: errorMessage(error) };
+  private async waitForDriverExit(taskId: string): Promise<void> {
+    const deadline = this.deps.env.now().getTime() + CANCEL_DRIVER_WAIT_MS;
+    while (this.deps.store.isDriverAlive(taskId)) {
+      if (this.deps.env.now().getTime() >= deadline) {
+        throw this.driverTimeoutError(taskId);
+      }
+      await new Promise<void>(resolve => this.deps.timers.schedule(DRIVER_POLL_MS, resolve));
     }
   }
 }

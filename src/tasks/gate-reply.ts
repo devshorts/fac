@@ -1,18 +1,22 @@
+import type { AnsweredQuestion } from './task-state.js';
+
 import { parseJson } from '../config/zod-issues.js';
 import { FactoryError } from '../engine/errors.js';
 import {
   GATE_QUESTIONS_FILE,
-  GateAnswersSchema,
   type GateAnswers,
+  GateAnswersSchema,
   type GateQuestion,
   type GateQuestions,
   withoutRecommended,
 } from './gate-questions.js';
-import type { AnsweredQuestion } from './task-state.js';
 
 export function parseGateAnswers(raw: string): GateAnswers {
   const parsed = parseJson(GateAnswersSchema, raw);
-  if (!parsed.ok) throw new FactoryError(`Could not parse the answers: ${parsed.reason}`);
+  if (!parsed.ok) {
+    throw new FactoryError(`Could not parse the answers: ${parsed.reason}`);
+  }
+
   return parsed.value;
 }
 
@@ -24,16 +28,22 @@ export function resolveGateAnswers(gate: GateQuestions, answers: GateAnswers): A
   for (const id of Object.keys(answers.answers)) {
     requireKnownId(gate, id);
   }
-  return gate.questions.flatMap((question) => {
+
+  return gate.questions.flatMap(question => {
     const answer = answers.answers[question.id];
-    if (answer === undefined) return [];
+    if (answer === undefined) {
+      return [];
+    }
+
     return [{ id: question.id, question: question.question, choices: resolveChoices(question, answer) }];
   });
 }
 
 function requireKnownId(gate: GateQuestions, id: string): void {
-  if (gate.questions.some((question) => question.id === id)) return;
-  const known = gate.questions.map((question) => question.id);
+  if (gate.questions.some(question => question.id === id)) {
+    return;
+  }
+  const known = gate.questions.map(question => question.id);
   const has = known.length === 0 ? 'no questions' : known.join(', ');
   throw new FactoryError(`Unknown question id "${id}"; ${GATE_QUESTIONS_FILE} has ${has}.`);
 }
@@ -43,13 +53,13 @@ function resolveChoices(question: GateQuestion, answer: string | string[]): stri
     throw new FactoryError(`Question "${question.id}" takes a single answer; pass a string.`);
   }
   const texts = Array.isArray(answer) ? answer : [answer];
-  return texts.map((text) => canonicalChoice(question, text));
+
+  return texts.map(text => canonicalChoice(question, text));
 }
 
 function canonicalChoice(question: GateQuestion, text: string): string {
-  const match = question.options.find(
-    (option) => option.label === text || withoutRecommended(option.label) === text,
-  );
+  const match = question.options.find(option => option.label === text || withoutRecommended(option.label) === text);
+
   return match?.label ?? text;
 }
 
@@ -57,12 +67,13 @@ function canonicalChoice(question: GateQuestion, text: string): string {
 export function formatGateReply(input: { answered: readonly AnsweredQuestion[]; notes?: string }): string {
   const blocks: string[] = [];
   if (input.answered.length > 0) {
-    const lines = input.answered.map((answered) => `- ${answered.question} -> ${answered.choices.join(', ')}`);
+    const lines = input.answered.map(answered => `- ${answered.question} -> ${answered.choices.join(', ')}`);
     blocks.push(['Answers to the gate questions:', ...lines].join('\n'));
   }
   const notes = input.notes?.trim() ?? '';
   if (notes !== '') {
     blocks.push(`Notes:\n${notes}`);
   }
+
   return blocks.join('\n\n');
 }

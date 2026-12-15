@@ -34,9 +34,14 @@ describe('buildCommandEnv', () => {
       stages: [{ name: 'only', description: 'Only', run: 'true' }],
     });
 
-    const env = buildCommandEnv({ task: EngineFixtures.task(), workflow, paths: new FactoryPaths('/r'), cliArgv: ['fac'] });
+    const env = buildCommandEnv({
+      task: EngineFixtures.task(),
+      workflow,
+      paths: new FactoryPaths('/r'),
+      cliArgv: ['fac'],
+    });
 
     expect(env.FAC_BASE_BRANCH).toBe('trunk');
-    expect(Object.keys(env).filter((key) => key.startsWith('FAC_VAR_'))).toEqual([]);
+    expect(Object.keys(env).filter(key => key.startsWith('FAC_VAR_'))).toEqual([]);
   });
 });

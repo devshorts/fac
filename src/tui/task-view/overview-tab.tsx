@@ -1,13 +1,19 @@
 import { Box } from 'ink';
 
-import { Card } from '../card.js';
 import type { PaneContent } from '../hit-regions.js';
-import { CARD_CHROME_ROWS, type Box as ScreenBox, type OverviewCardBoxes, type OverviewLayout } from '../screen-layout.js';
+import type { OverviewWindows } from './overview-windows.js';
+
+import { Card } from '../card.js';
+import {
+  CARD_CHROME_ROWS,
+  type OverviewCardBoxes,
+  type OverviewLayout,
+  type Box as ScreenBox,
+} from '../screen-layout.js';
 import { StyledLineText } from '../text/styled-line.js';
 import { span, type StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
 import { clipSpans } from '../text/word-wrap.js';
-import type { OverviewWindows } from './overview-windows.js';
 
 export interface OverviewTabProps {
   readonly windows: OverviewWindows;
@@ -25,16 +31,27 @@ export interface OverviewTabProps {
 }
 
 function highlighted(line: StyledLine): StyledLine {
-  return { spans: line.spans.map((piece) => ({ ...piece, tone: 'ink', background: 'cyan' })) };
+  return { spans: line.spans.map(piece => ({ ...piece, tone: 'ink', background: 'cyan' })) };
 }
 
 function CardBody({ content, box }: { readonly content: PaneContent; readonly box: ScreenBox }) {
-  return <TextViewport lines={content.lines} scroll={content.scroll} height={box.height - CARD_CHROME_ROWS} emptyText="" position={false} />;
+  return (
+    <TextViewport
+      lines={content.lines}
+      scroll={content.scroll}
+      height={box.height - CARD_CHROME_ROWS}
+      emptyText=""
+      position={false}
+    />
+  );
 }
 
 function artifactsContent(windows: OverviewWindows, selectedRow: number | undefined, focused: boolean): PaneContent {
-  if (!focused || selectedRow === undefined) return windows.artifacts;
+  if (!focused || selectedRow === undefined) {
+    return windows.artifacts;
+  }
   const lines = windows.artifacts.lines.map((line, index) => (index === selectedRow ? highlighted(line) : line));
+
   return { ...windows.artifacts, lines };
 }
 
@@ -42,19 +59,24 @@ function artifactsContent(windows: OverviewWindows, selectedRow: number | undefi
 export function OverviewTab(props: OverviewTabProps) {
   const { windows, arrangement, boxes, selectedRow, liveChatSubtitle, focused, notice } = props;
   const sideBySide = arrangement === 'side-by-side';
+
   const brief = (
     <Card title="Brief" focused={false} width={boxes.brief.width} height={boxes.brief.height}>
       <CardBody content={windows.brief} box={boxes.brief} />
     </Card>
   );
+
   const artifacts = (
     <Card title="Artifacts" focused={focused} width={boxes.artifacts.width} height={boxes.artifacts.height}>
       <CardBody content={artifactsContent(windows, selectedRow, focused)} box={boxes.artifacts} />
     </Card>
   );
+
   return (
     <Box flexDirection="column" flexShrink={0}>
-      {notice === undefined ? null : <StyledLineText line={{ spans: clipSpans([span(notice, 'yellow')], props.columns) }} />}
+      {notice === undefined ? null : (
+        <StyledLineText line={{ spans: clipSpans([span(notice, 'yellow')], props.columns) }} />
+      )}
       {sideBySide ? (
         <Box flexShrink={0}>
           {brief}

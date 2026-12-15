@@ -6,27 +6,28 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import type { CliContext, CliIo } from './cli/cli-context.js';
+import type { FactoryAppApi, ResumeTarget } from './engine/engine-contracts.js';
+import type { WebHost } from './web/web-host.js';
+
 import { writeFileUnder } from './cli/file-writer.js';
 import { buildProgram } from './cli/program.js';
 import { initFactory } from './config/init.js';
-import type { FactoryAppApi, ResumeTarget } from './engine/engine-contracts.js';
-import { systemEnv } from './env/runtime-env.js';
 import { FactoryError } from './engine/errors.js';
 import { FactoryApp } from './engine/factory-app.js';
+import { systemEnv } from './env/runtime-env.js';
 import { CliGitService } from './git/cli-git-service.js';
 import { FactoryPaths } from './paths/factory-paths.js';
 import { UserConfigPaths } from './paths/user-config-paths.js';
-import { systemLinkOpener, type LinkOpener } from './process/link-opener.js';
+import { type LinkOpener, systemLinkOpener } from './process/link-opener.js';
 import { probePid } from './tasks/driver-lock-file.js';
 import { launchTui } from './tui/launch-tui.js';
-import type { WebHost } from './web/web-host.js';
 import { WebRecordFile } from './web/web-record-file.js';
 import { webUiDir } from './web/web-server.js';
 
 const io: CliIo = {
-  out: (text) => process.stdout.write(`${text}\n`),
-  err: (text) => process.stderr.write(`${text}\n`),
-  isTerminal: process.stdout.isTTY === true,
+  out: text => process.stdout.write(`${text}\n`),
+  err: text => process.stderr.write(`${text}\n`),
+  isTerminal: process.stdout.isTTY,
 };
 
 function runInteractive(target: ResumeTarget): number {
@@ -38,6 +39,7 @@ function runInteractive(target: ResumeTarget): number {
   if (result.error !== undefined) {
     throw new FactoryError(`Could not start ${command}: ${result.error.message}`);
   }
+
   return result.status ?? 1;
 }
 
@@ -51,12 +53,13 @@ function readFile(file: string): string {
 
 /** Resolves on the first SIGINT or SIGTERM; the handlers replace Node's default exit so cleanup can run. */
 function untilStopped(): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise(resolve => {
     const stop = (): void => {
       process.off('SIGINT', stop);
       process.off('SIGTERM', stop);
       resolve();
     };
+
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);
   });
@@ -68,7 +71,9 @@ function webHost(opener: LinkOpener): WebHost {
     assetsDir: webUiDir(),
     env: systemEnv,
     isPidAlive: probePid,
-    openUrl: (url) => opener.open(url),
+    openUrl: url => {
+      opener.open(url);
+    },
     untilStopped,
   };
 }
@@ -83,10 +88,12 @@ function createContext(cwd: string): CliContext {
     io,
     openApp: () => {
       app ??= Promise.resolve(FactoryApp.open(cwd, { cliArgv }));
+
       return app;
     },
-    initRepo: (force) => {
+    initRepo: force => {
       const repoRoot = new CliGitService().mainRepoRoot(cwd);
+
       return { repoRoot, ...initFactory(new FactoryPaths(repoRoot), { force }) };
     },
     userConfig,
@@ -101,8 +108,8 @@ function createContext(cwd: string): CliContext {
     runInteractive,
     readFile,
     writeFile: (file, content) => writeFileUnder(cwd, file, content),
-    sleep: (ms) => delay(ms),
-    exit: (code) => process.exit(code),
+    sleep: ms => delay(ms),
+    exit: code => process.exit(code),
     web: webHost(linkOpener),
   };
 }

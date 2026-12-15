@@ -15,14 +15,16 @@ export interface GateNoteValues {
 
 /** Distinct names in `${FAC_...}` placeholders, first-appearance order. A bare $FAC_X is literal text. */
 export function gateNotePlaceholders(template: string): string[] {
-  const names = [...template.matchAll(PLACEHOLDER)].map((match) => match[1] ?? '');
+  const names = [...template.matchAll(PLACEHOLDER)].map(match => match[1] ?? '');
+
   return [...new Set(names)];
 }
 
 /** Names that are neither built-in, FAC_PR_NUMBER, nor the FAC_VAR_ name of a key of vars. */
 export function unknownGateNotePlaceholders(template: string, vars: Readonly<Record<string, string>>): string[] {
   const known = new Set<string>([...BUILTIN_ENV_NAMES, PR_NUMBER_PLACEHOLDER, ...Object.keys(vars).map(varEnvName)]);
-  return gateNotePlaceholders(template).filter((name) => !known.has(name));
+
+  return gateNotePlaceholders(template).filter(name => !known.has(name));
 }
 
 export function usesPrNumber(template: string): boolean {
@@ -33,6 +35,7 @@ function placeholderValue(name: string, values: GateNoteValues): string | undefi
   if (name === PR_NUMBER_PLACEHOLDER) {
     return values.prNumber === undefined ? UNKNOWN_PR_NUMBER : String(values.prNumber);
   }
+
   return values.env[name];
 }
 
@@ -41,6 +44,7 @@ function placeholderValue(name: string, values: GateNoteValues): string | undefi
 export function renderGateNote(template: string, values: GateNoteValues): string {
   return template.replace(PLACEHOLDER, (placeholder, name: string) => {
     const value = placeholderValue(name, values);
+
     return value === undefined ? placeholder : onOneLine(value);
   });
 }

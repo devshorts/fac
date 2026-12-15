@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 
 import type { ChatEntry } from '../../src/views/chat-model.js';
-import { stageStates } from '../../src/views/task-stages.js';
 import type { TaskStats } from '../../src/views/task-stats.js';
+
+import { stageStates } from '../../src/views/task-stages.js';
 import { BRIEF_LINES, type TaskDetailResponse, type TaskRow } from '../../src/web/web-api-contracts.js';
 import { BriefMarkdown } from './brief-markdown.js';
 import { CopyCommand } from './copy-command.js';
-import { ApiRequestError, queryKeys, type DashboardClient } from './dashboard-client.js';
+import { ApiRequestError, type DashboardClient, queryKeys } from './dashboard-client.js';
 import { compactCount, shortDuration } from './durations.js';
 import { StatusPill } from './status-pill.js';
 import { statusTone } from './task-row-view.js';
@@ -23,6 +24,7 @@ function Card({ title, empty, children }: { title: string; empty: string | undef
 
 function StageStrip({ row }: { row: TaskRow }) {
   const tone = statusTone(row.view);
+
   return (
     <div className="strip mono">
       {stageStates(row.stages, row.view.task).map(({ name, state }) => (
@@ -39,13 +41,22 @@ function chatSpeaker(entry: ChatEntry): ReactNode {
 }
 
 function chatText(entry: ChatEntry): string {
-  if (entry.kind === 'agent') return entry.item.kind === 'tool' ? `tool: ${entry.item.text}` : entry.item.text;
+  if (entry.kind === 'agent') {
+    return entry.item.kind === 'tool' ? `tool: ${entry.item.text}` : entry.item.text;
+  }
+
   return entry.text ?? `${entry.type === 'approve' ? 'approved' : entry.type} ${entry.stage ?? ''}`.trim();
 }
 
 function totalTokens(stats: TaskStats): number {
   const { usage } = stats.total;
-  return (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheCreationTokens ?? 0);
+
+  return (
+    (usage.inputTokens ?? 0) +
+    (usage.outputTokens ?? 0) +
+    (usage.cacheReadTokens ?? 0) +
+    (usage.cacheCreationTokens ?? 0)
+  );
 }
 
 function statsLine(stats: TaskStats): string {
@@ -62,7 +73,7 @@ function DetailCards({ detail }: { detail: TaskDetailResponse }) {
         </Card>
         <Card title="Artifacts" empty={detail.artifacts.length === 0 ? 'No links yet' : undefined}>
           <ul className="mono">
-            {detail.artifacts.map((artifact) => (
+            {detail.artifacts.map(artifact => (
               <li key={artifact.url}>
                 <a href={artifact.url} target="_blank" rel="noopener noreferrer">
                   {artifact.label}
@@ -96,11 +107,20 @@ function DetailCards({ detail }: { detail: TaskDetailResponse }) {
 }
 
 function DetailBody({ taskId, query }: { taskId: string; query: ReturnType<typeof useTaskDetail> }) {
-  if (query.data !== undefined) return <DetailCards detail={query.data} />;
+  if (query.data !== undefined) {
+    return <DetailCards detail={query.data} />;
+  }
   if (query.error instanceof ApiRequestError && query.error.status === 404) {
     return <div className="box">{taskId} no longer exists.</div>;
   }
-  if (query.error !== null) return <div className="box error">Could not load {taskId}: {query.error.message}</div>;
+  if (query.error !== null) {
+    return (
+      <div className="box error">
+        Could not load {taskId}: {query.error.message}
+      </div>
+    );
+  }
+
   return <div className="muted">Loading {taskId}...</div>;
 }
 
@@ -129,7 +149,9 @@ export function TaskDetailPanel({ client, taskId, row, overlay, onClose }: TaskD
   }, [taskId]);
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') onClose();
+    if (event.key === 'Escape') {
+      onClose();
+    }
   };
 
   return (

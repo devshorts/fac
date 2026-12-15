@@ -12,16 +12,18 @@ export interface MouseModeControl {
 
 /** Writes MOUSE_REPORTING_ON/OFF through `write`; setEnabled is idempotent. */
 export class TerminalMouseMode implements MouseModeControl {
-  private on = false;
-
-  constructor(private readonly write: (sequence: string) => void) {}
-
   get enabled(): boolean {
     return this.on;
   }
 
+  private on = false;
+
+  constructor(private readonly write: (sequence: string) => void) {}
+
   setEnabled(enabled: boolean): void {
-    if (enabled === this.on) return;
+    if (enabled === this.on) {
+      return;
+    }
     this.on = enabled;
     this.write(enabled ? MOUSE_REPORTING_ON : MOUSE_REPORTING_OFF);
   }
@@ -39,7 +41,9 @@ function registerWithSignalExit(handler: () => void): () => void {
  */
 export function restoreMouseOnExit(
   mode: MouseModeControl,
-  register: (handler: () => void) => () => void = registerWithSignalExit,
+  register: (handler: () => void) => () => void = registerWithSignalExit
 ): () => void {
-  return register(() => mode.setEnabled(false));
+  return register(() => {
+    mode.setEnabled(false);
+  });
 }

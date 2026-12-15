@@ -9,15 +9,17 @@ import { parseKeySpec } from './key-spec.js';
 function footerText(keys: KeyBindingSet, scope: KeyScope): string {
   return keys
     .footer(scope)
-    .map((item) => `${item.key} ${item.label}`)
+    .map(item => `${item.key} ${item.label}`)
     .join('  ');
 }
 
 describe('the default key table', () => {
   it('writes every key in canonical form', () => {
-    const texts = KEY_BINDINGS.flatMap((row) => (row.keys === ANY_OTHER_KEY ? [] : row.keys));
+    const texts = KEY_BINDINGS.flatMap(row => (row.keys === ANY_OTHER_KEY ? [] : row.keys));
 
-    expect(texts.map(parseKeySpec)).toEqual(texts.map((text) => ({ ok: true, value: expect.objectContaining({ text }) })));
+    expect(texts.map(parseKeySpec)).toEqual(
+      texts.map(text => ({ ok: true, value: expect.objectContaining({ text }) }))
+    );
   });
 
   it('has no two actions on one key in a scope', () => {
@@ -25,17 +27,17 @@ describe('the default key table', () => {
   });
 
   it('shows footer actions only in scopes that have them', () => {
-    const missing = KEY_BINDINGS.flatMap((row) =>
-      (row.footer?.actions ?? []).flatMap((action) =>
-        (row.footer?.scopes ?? row.scopes).filter((scope) => DEFAULT_KEY_BINDINGS.keyText(action, scope) === undefined),
-      ),
+    const missing = KEY_BINDINGS.flatMap(row =>
+      (row.footer?.actions ?? []).flatMap(action =>
+        (row.footer?.scopes ?? row.scopes).filter(scope => DEFAULT_KEY_BINDINGS.keyText(action, scope) === undefined)
+      )
     );
 
     expect(missing).toEqual([]);
   });
 
   it('gives every scope at least one action', () => {
-    expect(KEY_SCOPES.filter((scope) => DEFAULT_KEY_BINDINGS.inScope(scope).length === 0)).toEqual([]);
+    expect(KEY_SCOPES.filter(scope => DEFAULT_KEY_BINDINGS.inScope(scope).length === 0)).toEqual([]);
   });
 });
 
@@ -53,7 +55,9 @@ describe('KeyBindingSet.withOverrides', () => {
   it("marks overridden bindings as the user's", () => {
     const bindings = customKeys({ dashboard: { approve: ['g'] } }).inScope('dashboard');
 
-    expect(bindings.filter((binding) => binding.source === 'user').map((binding) => binding.row.action)).toEqual(['approve']);
+    expect(bindings.filter(binding => binding.source === 'user').map(binding => binding.row.action)).toEqual([
+      'approve',
+    ]);
   });
 
   it('names the file only when it sets an action', () => {
@@ -109,7 +113,7 @@ describe('KeyBindingSet.keyText and firstKey', () => {
 describe('KeyBindingSet.footer', () => {
   it('shows the keys in effect', () => {
     expect(footerText(customKeys({ dashboard: { approve: ['g'], graph: ['G'] } }), 'dashboard')).toBe(
-      'up/down move  enter open  J/K reorder  m say  g approve  t talk  b back to stage  G graph  ? help  </>/= resize',
+      'up/down move  enter open  J/K reorder  m say  g approve  t talk  b back to stage  G graph  ? help  </>/= resize'
     );
   });
 
@@ -131,7 +135,11 @@ describe('KeyBindingSet.helpRows', () => {
 
     expect(rows[0]).toEqual({ key: 'up/k', description: 'Select the previous task' });
     expect(rows).toContainEqual({ key: 'K/shift+up/alt+up', description: 'Move the queued task up one place' });
-    expect(DEFAULT_KEY_BINDINGS.helpRows('help')).toContainEqual({ key: 'any other key', description: 'Close this help' });
+
+    expect(DEFAULT_KEY_BINDINGS.helpRows('help')).toContainEqual({
+      key: 'any other key',
+      description: 'Close this help',
+    });
   });
 
   it('splits a row whose contexts have different keys and marks unbound ones', () => {
@@ -139,8 +147,13 @@ describe('KeyBindingSet.helpRows', () => {
 
     expect(rows.slice(0, 2)).toEqual([
       { key: 'g', description: 'Approve the gate the task waits on (asks first) (in dashboard)' },
-      { key: 'a', description: 'Approve the gate the task waits on (asks first) (in tabs, overview, text, context, reader, files, diff)' },
+      {
+        key: 'a',
+        description:
+          'Approve the gate the task waits on (asks first) (in tabs, overview, text, context, reader, files, diff)',
+      },
     ]);
+
     expect(rows).toContainEqual({
       key: '(none)',
       description: 'Send a message to the agent; in the task view, focus the Chat input (in dashboard)',
@@ -168,6 +181,7 @@ describe('KeyBindingSet.conflicts', () => {
     expect(customKeys({ dashboard: { reply: ['shift+k'] } }).conflicts()).toEqual([
       { scope: 'dashboard', key: 'K', actions: ['queue-up', 'reply'] },
     ]);
+
     expect(customKeys({ tabs: { approve: ['g'] } }).conflicts()).toEqual([]);
   });
 

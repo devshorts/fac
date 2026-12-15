@@ -21,5 +21,6 @@ export function lineInputSpans(request: LineInputSpansRequest): Span[] {
     return [span(MARK, 'cyan'), ...cursor, span(request.placeholder.slice(0, Math.max(room - 1, 0)), 'dim')];
   }
   const shown = visibleInputText(request.text, request.focused ? room : room + 1);
+
   return [span(MARK, 'cyan'), span(shown, 'text'), ...cursor];
 }

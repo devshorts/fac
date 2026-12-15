@@ -1,5 +1,4 @@
 import os from 'node:os';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { NodeProcessLauncher } from '../../process/node-process-launcher.js';
@@ -35,8 +34,10 @@ describe('processGroupMembers', () => {
 
 async function waitFor(condition: () => boolean): Promise<void> {
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (condition()) return;
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    if (condition()) {
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 20));
   }
   throw new Error('condition never became true');
 }

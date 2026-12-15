@@ -4,7 +4,12 @@ import type { InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 
 /** Outcome of executing one stage, fed to applyStageResult (engine/transitions.ts). */
 export type StageResult =
-  | { kind: 'pass'; needsHuman?: boolean }
+  | {
+      kind: 'pass';
+      needsHuman?: boolean;
+      /** Extra sentence appended to the gate note when the task waits at its gate; ignored when it advances. */
+      gateNote?: string;
+    }
   | { kind: 'fail'; reason: string; failureContext: string }
   | { kind: 'error'; reason: string }
   | { kind: 'stopped' };
@@ -17,7 +22,8 @@ export type StageResult =
  *   pendingFeedback = failureContext.
  * fail without onFail -> blocked (note=reason).
  * pass -> gate auto: next stage (status ready) or done when last; gate human: awaiting_gate;
- *   gate if-needed: awaiting_gate when needsHuman !== false, else like auto.
+ *   gate if-needed: awaiting_gate when needsHuman !== false, else like auto. When the task waits, the gate note
+ *   gains result.gateNote on the same line, after ". ".
  * Always sets updatedAt=now and clears pendingFeedback on pass.
  */
 export type ApplyStageResult = (input: {

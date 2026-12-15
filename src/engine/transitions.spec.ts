@@ -4,7 +4,7 @@ import { EngineFixtures, FIXTURE_CREATED_AT, FIXTURE_NOW } from '../testing/engi
 import type { InboxEvent, TaskState } from '../tasks/task-state.js';
 import type { InboxEffect, StageResult } from './engine-contracts.js';
 import { FactoryError } from './errors.js';
-import { applyInboxEvent, applyStageResult } from './transitions.js';
+import { applyInboxEvent, applyStageResult, waitsAtGate } from './transitions.js';
 
 const workflow = EngineFixtures.standardWorkflow();
 const AT = '2026-01-01T12:00:00.000Z';
@@ -147,6 +147,35 @@ describe('applyStageResult', () => {
 
     expect(after.pendingFeedback).toBeUndefined();
     expect(after.note).toContain('review');
+  });
+
+  it('keeps the gate note on one line', () => {
+    const after = stageResult(EngineFixtures.task({ stage: 'review' }), { kind: 'pass' });
+
+    expect(after.note).toBe('Approve or reply to continue past "review"');
+  });
+
+  it('appends gateNote to the gate note on the same line', () => {
+    const after = stageResult(EngineFixtures.task({ stage: 'review' }), { kind: 'pass', gateNote: 'Read x.md.' });
+
+    expect(after.note).toBe('Approve or reply to continue past "review". Read x.md.');
+  });
+
+  it('ignores gateNote when the pass advances', () => {
+    const after = stageResult(EngineFixtures.task({ stage: 'plan' }), { kind: 'pass', gateNote: 'Read x.md.' });
+
+    expect(after).toMatchObject({ stage: 'synth', status: 'ready' });
+    expect(after.note).toBeUndefined();
+  });
+
+  it.each([
+    ['auto', undefined, false],
+    ['human', false, true],
+    ['if-needed', undefined, true],
+    ['if-needed', true, true],
+    ['if-needed', false, false],
+  ] as const)('waitsAtGate(%s, %s) is %s', (gate, needsHuman, expected) => {
+    expect(waitsAtGate(gate, needsHuman)).toBe(expected);
   });
 
   it('notes the reason and count when blocked beyond maxLoops', () => {

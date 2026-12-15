@@ -46,20 +46,26 @@ export type KeyAction =
   | 'stage-prev'
   | 'stage-next'
   | 'stage-resume'
-  | 'stage-cancel';
+  | 'stage-cancel'
+  | 'focus-prompt'
+  | 'toggle-internals'
+  | 'refresh-changes'
+  | 'send-prompt'
+  | 'leave-prompt';
 
-/** Actions the Chat input handles itself instead of keyActionHandlers. */
-export type InputOnlyAction = 'send-message';
+/** Actions the Chat input and the dashboard prompt handle themselves instead of keyActionHandlers. */
+export type InputOnlyAction = 'send-message' | 'send-prompt';
 
 /** The task view's focus levels: tab bar, inside Overview, inside Brief/Log, Files list, Files reader, Chat input. */
 export type ViewKeyScope = 'tabs' | 'overview' | 'text' | 'files' | 'reader' | 'input';
 
 /**
- * list: the task list. confirm: the "Approve <stage> for <id>? y/n" prompt. help: the ? overlay.
+ * list: the task list. prompt: the quick prompt in the dashboard detail pane. confirm: the
+ * "Approve <stage> for <id>? y/n" prompt. help: the ? overlay.
  * graph: the graph overlay opened with g, with its workflow and files tabs.
  * stage-pick: the "Resume <id> from:" stage picker opened with b.
  */
-export type KeyScope = 'list' | ViewKeyScope | 'confirm' | 'help' | 'graph' | 'stage-pick';
+export type KeyScope = 'list' | 'prompt' | ViewKeyScope | 'confirm' | 'help' | 'graph' | 'stage-pick';
 
 /** Scopes where the one-letter task keys work; not 'input', where letters are text. */
 export const TASK_KEY_SCOPES: readonly KeyScope[] = ['list', 'tabs', 'overview', 'text', 'files', 'reader'];
@@ -67,6 +73,7 @@ export const TASK_KEY_SCOPES: readonly KeyScope[] = ['list', 'tabs', 'overview',
 /** The ? overlay section of a row. Every row names exactly one, so sections partition the table by construction. */
 export type HelpSectionId =
   | 'list'
+  | 'prompt'
   | 'tabs'
   | 'inside-tab'
   | 'files'
@@ -79,6 +86,7 @@ export type HelpSectionId =
 
 export const HELP_SECTIONS: readonly { readonly id: HelpSectionId; readonly heading: string }[] = [
   { id: 'list', heading: 'In the task list' },
+  { id: 'prompt', heading: 'In the task list: prompt' },
   { id: 'tabs', heading: 'Task view: tab bar' },
   { id: 'inside-tab', heading: 'Task view: inside a tab' },
   { id: 'files', heading: 'Task view: Files' },
@@ -154,6 +162,7 @@ const HELP: readonly KeyScope[] = ['help'];
 const GRAPH: readonly KeyScope[] = ['graph'];
 const STAGE_PICK: readonly KeyScope[] = ['stage-pick'];
 const INPUT: readonly KeyScope[] = ['input'];
+const PROMPT: readonly KeyScope[] = ['prompt'];
 const LIST_AND_TABS: readonly KeyScope[] = ['list', 'tabs'];
 
 const LIST_ROWS: readonly KeyBinding[] = [
@@ -215,6 +224,69 @@ const LIST_ROWS: readonly KeyBinding[] = [
     description: 'Move the queued task to the bottom of the queue',
     helpSection: 'list',
     matches: (input, key) => (key.end && key.shift) || char('B')(input, key),
+  },
+  {
+    action: 'focus-prompt',
+    scopes: LIST,
+    key: 'm',
+    description: 'Type a message to the selected task in the detail pane',
+    footer: { key: 'm', label: 'say' },
+    helpSection: 'list',
+    matches: char('m'),
+  },
+  {
+    action: 'toggle-internals',
+    scopes: LIST,
+    key: 'i',
+    description: 'Show or hide branch, worktree, session and resume in the pane',
+    helpSection: 'list',
+    matches: char('i'),
+  },
+  {
+    action: 'refresh-changes',
+    scopes: LIST,
+    key: 'u',
+    description: 'Count the changed files and lines of the selected task again',
+    helpSection: 'list',
+    matches: char('u'),
+  },
+];
+
+const PROMPT_ROWS: readonly KeyBinding[] = [
+  {
+    action: 'send-prompt',
+    scopes: PROMPT,
+    key: 'enter',
+    description: 'Send: resume a blocked task, reply at a gate, or say to a run',
+    footer: { key: 'enter', label: 'send' },
+    helpSection: 'prompt',
+    matches: enter,
+  },
+  {
+    action: 'up',
+    scopes: PROMPT,
+    key: 'up',
+    description: 'Select the previous task',
+    footer: { key: 'up/down', label: 'move' },
+    helpSection: 'prompt',
+    matches: (_input, key) => plainArrow(key, 'upArrow'),
+  },
+  {
+    action: 'down',
+    scopes: PROMPT,
+    key: 'down',
+    description: 'Select the next task',
+    helpSection: 'prompt',
+    matches: (_input, key) => plainArrow(key, 'downArrow'),
+  },
+  {
+    action: 'leave-prompt',
+    scopes: PROMPT,
+    key: 'esc',
+    description: 'Leave the prompt; the draft stays',
+    footer: { key: 'esc', label: 'leave prompt' },
+    helpSection: 'prompt',
+    matches: escape,
   },
 ];
 
@@ -686,6 +758,7 @@ const HELP_ROWS: readonly KeyBinding[] = [
 /** The single source of truth for keys: the footer, the ? overlay and the dispatcher all read this table. */
 export const KEY_BINDINGS: readonly KeyBinding[] = [
   ...LIST_ROWS,
+  ...PROMPT_ROWS,
   ...TAB_BAR_ROWS,
   ...INSIDE_TAB_ROWS,
   ...FILES_ROWS,

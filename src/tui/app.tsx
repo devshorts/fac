@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
 import { configForTask } from '../engine/task-workflow.js';
+import { systemEnv, type RuntimeEnv } from '../env/runtime-env.js';
 import { buildFileFlow } from '../graph/file-flow.js';
 import { fileFlowTextLines } from '../graph/file-flow-text.js';
 import { graphTextLines, type GraphTextLine } from '../graph/graph-text.js';
@@ -16,13 +17,18 @@ import { dashboardRows } from '../views/task-order.js';
 import type { Mode, Screen, StagePickMode } from './app-mode.js';
 import { clampIndex } from './clamp.js';
 import { pbcopyClipboard, type Clipboard } from './clipboard.js';
+import { ChangeSizeMemo } from './dashboard/change-size-memo.js';
 import { Dashboard } from './dashboard/dashboard.js';
-import { EMPTY_DETAIL, readTaskDetail } from './dashboard/task-detail-data.js';
+import { detailPaneLines } from './dashboard/detail-pane-lines.js';
+import { useDetailPromptInput } from './dashboard/detail-prompt-input.js';
+import { promptRoute, sendPrompt } from './dashboard/prompt-route.js';
+import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { GraphOverlay, graphViewportLines, nextGraphTab, type GraphTab } from './graph-overlay.js';
 import { HelpOverlay, helpLines, KeyFooter } from './help-overlay.js';
 import {
   errorMessage,
+  isDispatchedAction,
   keyActionHandlers,
   sendLine,
   type DispatchedAction,
@@ -71,6 +77,8 @@ export interface TuiAppProps {
   readonly dashboardUrl: () => string | undefined;
   /** Where the dashboard split ratio is loaded from and saved to; defaults to a store that keeps nothing. */
   readonly preferences?: UiPreferencesStore;
+  /** The clock behind time in stage; defaults to the system clock. */
+  readonly env?: RuntimeEnv;
 }
 
 interface StatusLine {
@@ -91,12 +99,18 @@ function launchStatus(startedFromQueue: readonly string[]): string {
   return `Started ${startedFromQueue.join(', ')} from the queue.`;
 }
 
-function keyScopeOf(mode: Mode, frame: ViewFrame | undefined): KeyScope {
+function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, promptActive: boolean): KeyScope {
   if (mode.kind === 'confirm') return 'confirm';
   if (mode.kind === 'help') return 'help';
   if (mode.kind === 'graph') return 'graph';
   if (mode.kind === 'stage-pick') return 'stage-pick';
-  return frame === undefined ? 'list' : viewKeyScope(frame.shown);
+  if (frame !== undefined) return viewKeyScope(frame.shown);
+  return promptActive ? 'prompt' : 'list';
+}
+
+/** The prompt takes the keys when the selection moves onto a task that is stopped and waits for words. */
+function focusesPromptOnSelect(view: TaskViewData | undefined): boolean {
+  return view !== undefined && promptRoute(view.task.status) === 'say-then-resume';
 }
 
 function pickedStage(mode: Mode): PickedStage | undefined {
@@ -130,6 +144,7 @@ export function App({
   startedFromQueue = [],
   dashboardUrl,
   preferences = UNSAVED_UI_PREFERENCES,
+  env = systemEnv,
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
   const size = useWindowSize();
@@ -147,8 +162,13 @@ export function App({
   const [chatDrafts, setChatDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
   const splitStore = useMemo(() => dashboardSplitStore(preferences), [preferences]);
   const split = useSplitRatio({ store: splitStore, spec: DASHBOARD_SPLIT, columns: size.columns, onError: notifyError });
+  const [promptFocused, setPromptFocused] = useState(false);
+  const [promptDrafts, setPromptDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
+  const [showInternals, setShowInternals] = useState(false);
+  const [changesRefresh, setChangesRefresh] = useState(0);
   const chats = useMemo(() => new RunChatCache(app), [app]);
   const links = useMemo(() => new RunLogLinkScanner(app), [app]);
+  const changeSizes = useMemo(() => new ChangeSizeMemo(), []);
 
   useEffect(() => mouse.setEnabled(mouseOn), [mouse, mouseOn]);
 
@@ -185,7 +205,15 @@ export function App({
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width).length, help.viewport);
   const graphHeight = graphViewportLines(help, graphLines.length);
-  const scope = keyScopeOf(mode, frame);
+  const onList = screen.kind === 'list';
+  const paneSources = useMemo(
+    () => (onList && selected !== undefined ? readDetailPane(app, { view: selected, files: detail.files, links }) : undefined),
+    [app, onList, selected, detail, links],
+  );
+  const selectedRoute = selected === undefined ? undefined : promptRoute(selected.task.status);
+  const promptActive = promptFocused && onList && frame === undefined && mode.kind === 'browse' && selectedRoute !== undefined;
+  const promptDraft = (selected === undefined ? undefined : promptDrafts.get(selected.task.id)) ?? EMPTY_EDITOR;
+  const scope = keyScopeOf(mode, frame, promptActive);
   const shown = frame?.shown ?? viewState;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
 
@@ -209,6 +237,12 @@ export function App({
     else setViewState(step.state);
   };
 
+  const selectTask = (taskId: string | undefined) => {
+    setSelectedId(taskId);
+    setFileCursor(0);
+    setPromptFocused(focusesPromptOnSelect(visible.find((view) => view.task.id === taskId)));
+  };
+
   const controls: TuiControls = {
     notify,
     askLine: (purpose, taskId) => {
@@ -220,10 +254,7 @@ export function App({
     },
     moveSelection: (delta) => {
       const nextId = selectionAfterMove(visible, selected, delta);
-      if (nextId !== selected?.task.id) {
-        setSelectedId(nextId);
-        setFileCursor(0);
-      }
+      if (nextId !== selected?.task.id) selectTask(nextId);
     },
     select: (taskId) => setSelectedId(taskId),
     openView: () => {
@@ -275,6 +306,10 @@ export function App({
       split.nudge(direction * SPLIT_STEP_COLUMNS);
     },
     resetSplit: split.reset,
+    focusPrompt: () => setPromptFocused(true),
+    leavePrompt: () => setPromptFocused(false),
+    toggleInternals: () => setShowInternals((value) => !value),
+    refreshChanges: () => setChangesRefresh((value) => value + 1),
   };
 
   const runAction = (action: DispatchedAction) => {
@@ -323,8 +358,7 @@ export function App({
         controls.moveSelection(command.delta);
         return;
       case 'select-task':
-        setSelectedId(command.taskId);
-        setFileCursor(0);
+        selectTask(command.taskId);
         return;
       case 'view':
         setViewState(command.state);
@@ -346,13 +380,36 @@ export function App({
 
   const onKey = (input: string, key: Key) => {
     const action = resolveKeyAction(input, key, scope);
-    if (action !== undefined && action !== 'send-message') runAction(action);
+    if (action !== undefined && isDispatchedAction(action)) runAction(action);
   };
 
   useTerminalInput(
     { onKey, onMouse },
-    { isActive: mode.kind !== 'line' && !inputFocused, mouseActive: mode.kind !== 'line' && mouseOn },
+    { isActive: mode.kind !== 'line' && !inputFocused && !promptActive, mouseActive: mode.kind !== 'line' && mouseOn },
   );
+
+  const sendFromPrompt = (text: string): boolean => {
+    if (selected === undefined || selectedRoute === undefined) return false;
+    try {
+      notify(sendPrompt(app, { taskId: selected.task.id, route: selectedRoute, text }));
+      setPromptFocused(false);
+      refresh();
+      return true;
+    } catch (error) {
+      notifyError(errorMessage(error));
+      return false;
+    }
+  };
+
+  useDetailPromptInput({
+    active: promptActive,
+    draft: promptDraft,
+    onDraftChange: (draft) => {
+      if (selected !== undefined) setPromptDrafts((drafts) => new Map(drafts).set(selected.task.id, draft));
+    },
+    onSubmit: sendFromPrompt,
+    onKeyAction: runAction,
+  });
 
   const submit = (text: string) => {
     if (mode.kind !== 'line') {
@@ -406,6 +463,19 @@ export function App({
     return <StatusText text={status.text} error={status.error} width={size.columns} webUrl={webUrl} />;
   };
 
+  const detailLines = () => {
+    if (selected === undefined || paneSources === undefined) return [];
+    return detailPaneLines({
+      view: selected,
+      ...paneSources,
+      prompt: { draft: promptDraft, focused: promptActive },
+      changeSize: changeSizes.read(app, selected, changesRefresh),
+      now: env.now(),
+      internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
+      width: dashboard.layout.detailWidth,
+    });
+  };
+
   const body = (): ReactNode => {
     if (mode.kind === 'help') {
       return <HelpOverlay layout={help} scroll={Math.min(mode.scroll, helpBottom)} />;
@@ -436,9 +506,8 @@ export function App({
         selected={selected}
         showAll={showAll}
         waitingFor={waitingFor}
-        resumeCommand={detail.resumeCommand}
-        files={detail.files}
-        nextFile={nextFile}
+        detailLines={detailLines()}
+        promptFocused={promptActive}
         layout={dashboard.layout}
         dividerActive={split.dragging}
       />

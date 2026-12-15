@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dedupeArtifacts, findArtifacts, findTaskArtifacts } from './task-artifacts.js';
+import { dedupeArtifacts, findArtifacts, findTaskArtifacts, findTaskLinks } from './task-artifacts.js';
 
 describe('findArtifacts', () => {
   it('finds claude.ai artifact links only, labelled by the text before them or the source', () => {
@@ -44,5 +44,27 @@ describe('findTaskArtifacts', () => {
       { label: 'design canvas', url: 'https://claude.ai/artifact/K8oZ' },
       { label: 'Board', url: 'https://claude.ai/artifact/R2d2' },
     ]);
+  });
+});
+
+describe('findTaskLinks', () => {
+  it('lists the PR first, then the canvas, then claude.ai links, each url once', () => {
+    const found = findTaskLinks({
+      artifactUrl: 'https://claude.ai/artifact/canvas',
+      files: [{ name: 'design.md', lines: ['Canvas: https://claude.ai/artifact/canvas', 'Boards: https://claude.ai/artifact/boards'] }],
+      chat: [],
+      runLogLinks: ['Merged pull request https://github.com/acme/app/pull/6'],
+    });
+
+    expect(found.pullRequest).toEqual({ number: 6, url: 'https://github.com/acme/app/pull/6', state: 'merged' });
+    expect(found.links).toEqual([
+      { label: 'pull request', url: 'https://github.com/acme/app/pull/6' },
+      { label: 'design canvas', url: 'https://claude.ai/artifact/canvas' },
+      { label: 'Boards', url: 'https://claude.ai/artifact/boards' },
+    ]);
+  });
+
+  it('finds nothing without a PR or artifact links', () => {
+    expect(findTaskLinks({ artifactUrl: undefined, files: [], chat: [], runLogLinks: [] })).toEqual({ pullRequest: undefined, links: [] });
   });
 });

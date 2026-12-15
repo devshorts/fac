@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 
 import { Card } from '../card.js';
-import type { DispatchedAction } from '../key-actions.js';
+import { isDispatchedAction, type DispatchedAction } from '../key-actions.js';
 import { resolveKeyAction } from '../key-bindings.js';
 import { EMPTY_EDITOR, editLine, visibleInputText, type LineEditorState } from '../line-editor.js';
 import { CHAT_INPUT_ROWS, innerWidth } from '../screen-layout.js';
@@ -66,7 +66,7 @@ export function ChatInput({ focused, persona, draft, onDraftChange, onSubmit, on
           if (text.length > 0 && onSubmit(text)) changeDraft(EMPTY_EDITOR);
           return;
         }
-        if (action !== undefined) {
+        if (action !== undefined && isDispatchedAction(action)) {
           onKeyAction(action);
           return;
         }

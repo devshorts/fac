@@ -118,6 +118,29 @@ export function tuiTestConfig(): FactoryConfig {
   };
 }
 
+/**
+ * Workflow plan (planner writes plan.md, human gate), structure (critic writes structure.md, loops back to plan),
+ * then the command stage pr.
+ */
+export function pipelineTestConfig(): FactoryConfig {
+  const personas = [
+    { name: 'planner', description: 'Plans', prompt: 'You plan.', writes: ['plan.md'] },
+    { name: 'critic', description: 'Reviews structure', prompt: 'You review.', writes: ['structure.md'] },
+  ].map((input) => PersonaSchema.parse(input));
+  return {
+    workflow: WorkflowSchema.parse({
+      stages: [
+        { name: 'plan', description: 'Plan it', persona: 'planner', gate: 'human' },
+        { name: 'structure', description: 'Review structure', persona: 'critic', onFail: 'plan', maxLoops: 2 },
+        { name: 'pr', description: 'Open the PR', run: 'gh pr create', onFail: 'plan' },
+      ],
+    }),
+    personas: new Map(personas.map((persona) => [persona.name, persona])),
+    contextDocs: [],
+    localNotes: new Map(),
+  };
+}
+
 /** FactoryAppApi fake: vi.fn for mutating calls, fixed views, real FactoryPaths over a temp repo root. */
 export class FakeFactoryApp implements FactoryAppApi {
   readonly approve = vi.fn<(taskId: string) => void>();

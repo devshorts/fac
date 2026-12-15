@@ -1,9 +1,17 @@
+import fs from 'node:fs';
 import path from 'node:path';
 
 import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
+import { configForTask } from '../../engine/task-workflow.js';
 import { RunLogReader } from '../../logs/run-log-reader.js';
+import { GATE_QUESTIONS_FILE, stageMarkdownFiles } from '../../tasks/gate-questions.js';
+import type { TaskStatus } from '../../tasks/task-state.js';
+import type { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
+import { buildAttention, type Attention } from '../../views/task-attention.js';
+import { findTaskLinks, taskTextSources, type ArtifactSource, type TaskArtifacts } from '../../views/task-artifacts.js';
+import { buildDecisions } from '../../views/task-decisions.js';
+import { DECISIONS_FILE, linesOfTaskFile, listTaskFiles, readTaskFileLines } from '../../views/task-files.js';
 import { sessionResumeCommandLine } from '../../views/task-labels.js';
-import { listTaskFiles } from '../../views/task-files.js';
 
 export const LOG_TAIL_LINES = 15;
 const RAW_LINES_SCANNED = 400;
@@ -47,5 +55,63 @@ export function readTaskDetail(app: FactoryAppApi, view: TaskView): TaskDetailDa
     files: listTaskFiles(app.paths.taskDir(view.task.id)),
     logTitle: run === undefined ? 'Log' : `Log: ${run.stage} (${run.runId})`,
     logLines: logTail(app, view),
+  };
+}
+
+/** What the dashboard detail pane reads from disk for one task, besides the change size. */
+export interface DetailPaneSources {
+  readonly attention: Attention;
+  readonly decisions: readonly string[];
+  readonly artifacts: TaskArtifacts;
+}
+
+const STOPPED: ReadonlySet<TaskStatus> = new Set(['blocked', 'failed']);
+
+function readOptional(file: string): string | undefined {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+/** Raw lines of the latest command run of the current stage; [] when the stage has none. */
+function stageCommandLog(app: FactoryAppApi, view: TaskView): string[] {
+  const { task } = view;
+  const run = task.runs.findLast((candidate) => candidate.stage === task.stage && candidate.kind === 'command');
+  if (run?.logPath === undefined) return [];
+  return new RunLogReader(path.join(app.paths.taskDir(task.id), run.logPath)).tail(RAW_LINES_SCANNED);
+}
+
+function readAttention(app: FactoryAppApi, view: TaskView, texts: readonly ArtifactSource[]): Attention {
+  const { task } = view;
+  const taskDir = app.paths.taskDir(task.id);
+  const stopped = STOPPED.has(task.status);
+  const stageFiles = stopped ? stageMarkdownFiles(configForTask(app.config, task), task.stage) : [];
+  return buildAttention({
+    view,
+    stageMarkdown: stageFiles.flatMap((name) => texts.filter((text) => text.source === name)),
+    commandLog: stopped ? stageCommandLog(app, view) : [],
+    gateJson: task.status === 'awaiting_gate' ? readOptional(path.join(taskDir, GATE_QUESTIONS_FILE)) : undefined,
+  });
+}
+
+/** Reads the task files, inbox, gate.json and command logs the detail pane shows. */
+export function readDetailPane(
+  app: FactoryAppApi,
+  request: { view: TaskView; files: readonly string[]; links: RunLogLinkScanner },
+): DetailPaneSources {
+  const { task } = request.view;
+  const taskDir = app.paths.taskDir(task.id);
+  const files = request.files.map((name) => ({ name, lines: readTaskFileLines(taskDir, name) }));
+  return {
+    attention: readAttention(app, request.view, taskTextSources(files, [])),
+    decisions: buildDecisions(app.inboxEvents(task.id), linesOfTaskFile(files, DECISIONS_FILE)),
+    artifacts: findTaskLinks({
+      artifactUrl: request.view.artifactUrl,
+      files,
+      chat: [],
+      runLogLinks: request.links.read(task.id, task.runs),
+    }),
   };
 }

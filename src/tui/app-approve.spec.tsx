@@ -122,7 +122,7 @@ describe('approving a gate', () => {
 });
 
 describe('waiting on you', () => {
-  it('says in each row and in Details what a task waits for', async () => {
+  it('says in each row and in the detail pane what a task waits for', async () => {
     const h = await started([
       taskView('T-001', { status: 'awaiting_gate', stage: 'synthesize' }),
       taskView('T-002', { status: 'blocked' }),
@@ -135,10 +135,10 @@ describe('waiting on you', () => {
     expect(rowOf(frame, 'T-002')).toMatch(/plan\s+blocked\s+Task T-002/);
     expect(rowOf(frame, 'T-004')).toContain('stale driver');
     expect(rowOf(frame, 'T-003')).toMatch(/running\s+plan\s+Task T-003/);
-    expect(frame).toContain('Waiting on you: answer questions');
+    expect(frame).toContain('Waiting at the synthesize gate');
 
     await h.press('j');
-    expect(h.frame()).toContain('Waiting on you: blocked');
+    expect(h.frame()).toContain('Blocked at plan');
   });
 
   it('puts what the gate waits for in the header note', async () => {

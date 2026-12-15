@@ -10,6 +10,7 @@ import { isQueued, type TaskStatus } from '../tasks/task-state.js';
 import { sessionResumeCommandLine } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
 import type { Clipboard } from './clipboard.js';
+import { promptRoute } from './dashboard/prompt-route.js';
 import { draftTemplate, parseDraft, parseNewTaskDraft } from './editor-draft.js';
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
 import type { InputOnlyAction, KeyAction } from './key-bindings.js';
@@ -70,6 +71,14 @@ export interface TuiControls {
   nudgeSplit(direction: -1 | 1): void;
   /** Restores the default dashboard split and saves that. */
   resetSplit(): void;
+  /** Focuses the dashboard prompt of the selected task. */
+  focusPrompt(): void;
+  /** Returns keys to the task list; the draft stays. */
+  leavePrompt(): void;
+  /** Shows or hides branch, worktree, session and resume in the detail pane. */
+  toggleInternals(): void;
+  /** Re-reads the selected task's change size. */
+  refreshChanges(): void;
 }
 
 export interface KeyActionDeps {
@@ -272,14 +281,29 @@ function cancelStagePick(deps: KeyActionDeps): void {
   deps.controls.notify('Cancelled.');
 }
 
+function focusPrompt(deps: KeyActionDeps): void {
+  const { task } = requireSelected(deps);
+  if (promptRoute(task.status) === undefined) {
+    deps.controls.notify(`${task.id} is ${task.status}; m messages a blocked, failed, gated or running task.`);
+    return;
+  }
+  deps.controls.focusPrompt();
+}
+
 function onSelected(deps: KeyActionDeps, apply: (taskId: string) => string): KeyActionHandler {
   return () => {
     deps.controls.notify(apply(requireSelected(deps).task.id));
   };
 }
 
-/** Every action the App dispatches; the Chat input handles the rest itself. */
+/** Every action the App dispatches; the Chat input and the dashboard prompt handle the rest themselves. */
 export type DispatchedAction = Exclude<KeyAction, InputOnlyAction>;
+
+const INPUT_ONLY: ReadonlySet<KeyAction> = new Set<InputOnlyAction>(['send-message', 'send-prompt']);
+
+export function isDispatchedAction(action: KeyAction): action is DispatchedAction {
+  return !INPUT_ONLY.has(action);
+}
 
 /** One handler per dispatched action; exhaustive so a new binding cannot ship without behaviour. */
 export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction, KeyActionHandler> {
@@ -339,6 +363,10 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     'stage-next': () => controls.moveStageHighlight(1),
     'stage-resume': () => resumeFromPicked(deps),
     'stage-cancel': () => cancelStagePick(deps),
+    'focus-prompt': () => focusPrompt(deps),
+    'leave-prompt': () => controls.leavePrompt(),
+    'toggle-internals': () => controls.toggleInternals(),
+    'refresh-changes': () => controls.refreshChanges(),
   };
 }
 

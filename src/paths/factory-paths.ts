@@ -38,6 +38,11 @@ export class FactoryPaths {
     return path.join(this.factoryDir, 'worktrees');
   }
 
+  /** URL and pid of the running `fac web` server; gitignored. */
+  get webRecordFile(): string {
+    return path.join(this.factoryDir, 'web.json');
+  }
+
   taskDir(taskId: string): string {
     return path.join(this.tasksDir, taskId);
   }

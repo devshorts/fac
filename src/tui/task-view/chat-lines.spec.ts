@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { lineText, type StyledLine } from '../text/styled-text.js';
 import { chatLines, CHAT_TEXT_COLUMN, formatClock, type ChatLinesOptions } from './chat-lines.js';
-import type { ChatBlock } from './chat-model.js';
+import type { ChatBlock } from '../../views/chat-model.js';
 
 const AT = '2026-01-01T18:01:00.000Z';
 const WIDE: ChatLinesOptions = { width: 80, expandTools: false, dividers: true };

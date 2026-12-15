@@ -156,6 +156,7 @@ with one branch per size, an SVG, or JSON; `--task` overlays one task's runs; `-
 write each task file, and `--check` exits 1 on a file read before any stage writes it or written and never read),
 `fac personas` (name, runner, model, description), `fac stats [id] [--json]` (per-stage wall time, tokens, cost,
 runs and loops; with no id, every task plus the median time to merge and each stage's share of wall time),
+`fac web [--port <n>] [--no-open]` (read-only browser dashboard),
 `fac drive <id>` (internal, still documented),
 `fac help [command...]`. Top-level help lists commands grouped (everyday / steering / inspect / internal) plus a short
 "how it works" paragraph. Errors: FactoryError -> message to stderr, exit 1, no stack.
@@ -179,7 +180,20 @@ resize. Mouse mode (SGR reporting, on by default, `M` or `tui.mouse` turns it of
 pointer and maps clicks through a hit-test model built from the same layout; links render as OSC 8 hyperlinks.
 Reporting is switched off on every exit path and while a child process owns the terminal.
 Spawning $EDITOR or an interactive agent: unmount Ink, setRawMode(false), spawnSync with stdio inherit, remount.
-Status line shows the last action result or error.
+Status line shows the last action result or error. While a `fac web` server runs, its right end shows `Web: <url>`.
+
+## Web dashboard (src/web/, web/)
+
+`fac web [--port <n>] [--no-open]` serves a read-only dashboard on 127.0.0.1 only, on a free port unless `--port`
+names one, and opens it in the browser. The server answers GET only: the TaskView list of `fac status --json`, a
+dashboard shape with one row per task (stage strip, persona, PR link, gate questions, the next command), one task's
+detail, and a Server-Sent Events stream that names tasks whose state, inbox or run logs changed. It reads task state
+only through FactoryAppApi. `.factory/web.json` records the running server so a second `fac web`, the TUI and the
+skill find it; the file goes away when the server stops.
+
+The page is React with TanStack Query and Table, built by Vite into dist/web-ui. Briefs render as markdown with raw
+HTML kept as text. The API types are shared with the page, and the page's own typecheck rejects any import that
+reaches Node built-ins.
 
 ## Testing
 

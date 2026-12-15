@@ -1,9 +1,9 @@
 import path from 'node:path';
 
-import type { FactoryAppApi } from '../../engine/engine-contracts.js';
-import { RunLogReader } from '../../logs/run-log-reader.js';
-import type { ChatLogParser } from '../../runners/runner.js';
-import type { RunRecord } from '../../tasks/task-state.js';
+import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import { RunLogReader } from '../logs/run-log-reader.js';
+import type { ChatLogParser } from '../runners/runner.js';
+import type { RunRecord } from '../tasks/task-state.js';
 import type { RunChat } from './chat-model.js';
 
 interface ParsedLog {

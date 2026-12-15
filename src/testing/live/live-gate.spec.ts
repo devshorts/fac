@@ -14,21 +14,28 @@ const LIVE_SPEC_FILES = [
 ];
 
 interface TestGlobs {
-  include: string[];
-  exclude: string[];
+  include?: string[];
+  exclude?: string[];
 }
 
-async function loadTestGlobs(configFile: string): Promise<TestGlobs> {
-  const module = (await import(pathToFileURL(path.join(REPO_ROOT, configFile)).href)) as {
-    default: { test?: { include?: string[]; exclude?: string[] } };
-  };
-  return { include: module.default.test?.include ?? [], exclude: module.default.test?.exclude ?? [] };
+interface TestConfig extends TestGlobs {
+  projects?: { test?: TestGlobs }[];
 }
 
-function collects(globs: TestGlobs, file: string): boolean {
-  const included = globs.include.some((glob) => path.matchesGlob(file, glob));
-  const excluded = globs.exclude.some((glob) => path.matchesGlob(file, glob));
-  return included && !excluded;
+/** The include/exclude globs of the config, or of each of its projects. */
+async function loadTestGlobs(configFile: string): Promise<TestGlobs[]> {
+  const module = (await import(pathToFileURL(path.join(REPO_ROOT, configFile)).href)) as { default: { test?: TestConfig } };
+  const test = module.default.test ?? {};
+  return test.projects === undefined ? [test] : test.projects.map((project) => project.test ?? {});
+}
+
+/** True when any project collects the file. */
+function collects(projects: TestGlobs[], file: string): boolean {
+  return projects.some((globs) => {
+    const included = (globs.include ?? []).some((glob) => path.matchesGlob(file, glob));
+    const excluded = (globs.exclude ?? []).some((glob) => path.matchesGlob(file, glob));
+    return included && !excluded;
+  });
 }
 
 function readRepoFile(relativePath: string): string {

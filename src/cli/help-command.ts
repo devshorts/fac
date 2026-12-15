@@ -16,7 +16,7 @@ export function helpCommand(program: Command): CommandSpec {
       { run: 'fac help queue move', explain: 'Help for a subcommand' },
     ],
     action: (invocation) => {
-      const names = invocation.optionalText(0)?.split(' ') ?? [];
+      const names = (invocation.optionalText(0) ?? '').split(' ').filter((name) => name.length > 0);
       const target = names.reduce(findCommand, program);
       target.configureOutput(program.configureOutput());
       target.outputHelp();

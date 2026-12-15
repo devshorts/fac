@@ -1,6 +1,7 @@
 import { TaskSizeSchema, type TaskSize } from '../config/schema.js';
 import type { FactoryAppApi, NewTaskResult, TaskView } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
+import { runWebSession } from '../web/web-session.js';
 import { gateLabel, sessionLabel, sizeDetailLabel, sizeLabel, statusLabel } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
 import type { CliContext } from './cli-context.js';
@@ -8,7 +9,7 @@ import type { CommandSpec, Invocation } from './command-spec.js';
 import { formatTable } from './text-table.js';
 
 export function everydayCommands(context: CliContext): CommandSpec[] {
-  return [initCommand(context), newCommand(context), statusCommand(context)];
+  return [initCommand(context), newCommand(context), statusCommand(context), webCommand(context)];
 }
 
 function initCommand(context: CliContext): CommandSpec {
@@ -178,4 +179,46 @@ export function formatTaskDetail(view: TaskView): string {
     ['canvas', view.artifactUrl ?? '-'],
   ];
   return rows.map(([label, value]) => `${(label ?? '').padEnd(10)} ${value ?? ''}`).join('\n');
+}
+
+function webCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'web',
+    description: 'Serve a read-only live dashboard of every task on 127.0.0.1 and open it in the browser',
+    group: 'Everyday',
+    options: [
+      { flags: '--port <n>', description: 'Port to listen on, 1 to 65535; default: any free port' },
+      { flags: '--no-open', description: 'Print the URL without opening a browser' },
+    ],
+    examples: [
+      { run: 'fac web', explain: 'Start the dashboard on a free port and open it' },
+      { run: 'fac web --no-open', explain: 'Start the dashboard and print its URL only' },
+      { run: 'fac web --port 7070', explain: 'Use a fixed port so a bookmark keeps working' },
+    ],
+    action: async (invocation) => {
+      const port = parsePort(invocation.optionText('port'));
+      const app = await context.openApp();
+      await runWebSession({
+        app,
+        host: context.web,
+        out: context.io.out,
+        err: context.io.err,
+        port,
+        open: invocation.flag('open'),
+      });
+    },
+  };
+}
+
+const PORT_PATTERN = /^\d+$/;
+const MAX_PORT = 65535;
+
+/** The --port value; 0 (OS-assigned) when the option is absent. */
+export function parsePort(raw: string | undefined): number {
+  if (raw === undefined) return 0;
+  const port = PORT_PATTERN.test(raw) ? Number(raw) : Number.NaN;
+  if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) {
+    throw new FactoryError(`--port must be an integer from 1 to ${MAX_PORT}, not "${raw}"`);
+  }
+  return port;
 }

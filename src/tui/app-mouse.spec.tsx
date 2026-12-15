@@ -7,7 +7,7 @@ import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PANEL_TOP, TAB_STRIP_ROW, type TerminalSize } from './screen-layout.js';
 import { tabStripCells, type ViewTab } from './task-view/task-view-state.js';
 import { MOUSE_REPORTING_OFF, MOUSE_REPORTING_ON } from './terminal/terminal-mouse-mode.js';
-import { PALETTE } from './text/theme.js';
+import { PALETTE } from '../views/palette.js';
 
 const SIZE: TerminalSize = { columns: 100, rows: 40 };
 const PR_URL = 'https://github.com/acme/app/pull/6';

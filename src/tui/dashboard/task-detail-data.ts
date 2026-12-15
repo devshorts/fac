@@ -2,8 +2,8 @@ import path from 'node:path';
 
 import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
 import { RunLogReader } from '../../logs/run-log-reader.js';
-import { resumeCommandLine } from '../../views/task-labels.js';
-import { listTaskFiles } from '../task-files.js';
+import { sessionResumeCommandLine } from '../../views/task-labels.js';
+import { listTaskFiles } from '../../views/task-files.js';
 
 export const LOG_TAIL_LINES = 15;
 const RAW_LINES_SCANNED = 400;
@@ -20,7 +20,7 @@ export const EMPTY_DETAIL: TaskDetailData = { resumeCommand: undefined, files: [
 function resumeCommand(app: FactoryAppApi, taskId: string): string | undefined {
   try {
     const target = app.resumeTarget(taskId);
-    return target === undefined ? undefined : resumeCommandLine(target);
+    return target === undefined ? undefined : sessionResumeCommandLine(target);
   } catch {
     return undefined;
   }

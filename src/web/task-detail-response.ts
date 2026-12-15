@@ -1,0 +1,31 @@
+import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import type { TaskView } from '../engine/task-view.js';
+import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
+import { buildChat } from '../views/chat-model.js';
+import { findTaskArtifacts } from '../views/task-artifacts.js';
+import { buildDecisions } from '../views/task-decisions.js';
+import { DECISIONS_FILE, linesOfTaskFile } from '../views/task-files.js';
+import { sessionLabel } from '../views/task-labels.js';
+import { taskStats } from '../views/task-stats.js';
+import type { RunLogCaches } from './run-log-caches.js';
+import { buildTaskRow, readTaskRowSource } from './task-row.js';
+import { BRIEF_LINES, CHAT_TAIL_ENTRIES, type TaskDetailResponse } from './web-api-contracts.js';
+
+/** The task row plus the brief, artifacts, decisions, chat tail, stats and session the detail panel shows. */
+export function buildTaskDetailResponse(app: FactoryAppApi, logs: RunLogCaches, view: TaskView): TaskDetailResponse {
+  const { task } = view;
+  const source = readTaskRowSource(app, view);
+  const { files, taskConfig } = source;
+  const events = app.inboxEvents(task.id);
+  const chat = buildChat(events, logs.chats.read(task.id, task.runs));
+  return {
+    ...buildTaskRow(app, logs, source),
+    briefMarkdown: linesOfTaskFile(files, TASK_BRIEF_FILE).slice(0, BRIEF_LINES).join('\n'),
+    files: files.map((file) => file.name),
+    artifacts: findTaskArtifacts({ artifactUrl: view.artifactUrl, files, chat }),
+    decisions: buildDecisions(events, linesOfTaskFile(files, DECISIONS_FILE)),
+    chatTail: chat.slice(-CHAT_TAIL_ENTRIES),
+    stats: taskStats(task, taskConfig.workflow.stages.map((stage) => stage.name)),
+    session: sessionLabel(task),
+  };
+}

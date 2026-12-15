@@ -20,6 +20,18 @@ const unusedContext: CliContext = {
   writeFile: () => '',
   sleep: () => Promise.resolve(),
   exit: () => undefined,
+  web: {
+    pid: 0,
+    assetsDir: '',
+    get env(): never {
+      throw new Error('not used');
+    },
+    isPidAlive: () => false,
+    openUrl: () => {
+      throw new Error('not used');
+    },
+    untilStopped: () => Promise.reject(new Error('not used')),
+  },
 };
 
 function helpOf(command: Command): string {
@@ -88,6 +100,15 @@ describe('fac help', () => {
     expect(text).toContain('Examples:');
     const rootHelp = helpOf(program);
     expect(rootHelp.slice(rootHelp.indexOf('Inspect:'), rootHelp.indexOf('Internal:'))).toMatch(/^\s+graph \[options\]/m);
+  });
+
+  it('prints the overview for help with no command', async () => {
+    let text = '';
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: (chunk) => (text += chunk) });
+
+    await helpProgram.parseAsync(['help'], { from: 'user' });
+
+    expect(text).toContain('How it works:');
   });
 
   it('rejects help for an unknown command', async () => {

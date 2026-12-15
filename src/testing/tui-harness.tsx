@@ -10,7 +10,7 @@ import { FactoryPaths } from '../paths/factory-paths.js';
 import { App } from '../tui/app.js';
 import { TAB_STRIP_ROW, type TerminalSize } from '../tui/screen-layout.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
-import { PALETTE } from '../tui/text/theme.js';
+import { PALETTE } from '../views/palette.js';
 import { AnsiFrame } from './ansi-frame.js';
 import { FakeFactoryApp, tuiTestConfig, type LoggedRunRecord } from './fake-factory-app.js';
 
@@ -48,6 +48,8 @@ export class TuiHarness {
   readonly opened: string[] = [];
   /** Sequences App wrote through its MouseModeControl. */
   readonly mouseWrites: string[] = [];
+  /** What App's dashboardUrl returns; undefined means no live fac web server. */
+  dashboardUrl: string | undefined;
   private instance: ReturnType<typeof render> | undefined;
 
   private constructor(
@@ -97,6 +99,7 @@ export class TuiHarness {
         linkOpener={{ open: (url) => void this.opened.push(url) }}
         mouse={mouse}
         startedFromQueue={this.startedFromQueue}
+        dashboardUrl={() => this.dashboardUrl}
       />,
     );
     this.applySize();

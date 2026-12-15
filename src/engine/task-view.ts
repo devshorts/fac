@@ -1,0 +1,18 @@
+import type { Gate } from '../config/schema.js';
+import type { RunRecord, TaskState } from '../tasks/task-state.js';
+
+export interface TaskView {
+  task: TaskState;
+  driverAlive: boolean;
+  /** status is running but no live driver holds the lock (crashed). */
+  stale: boolean;
+  /** Most recent run, if any. */
+  lastRun?: RunRecord;
+  /** Waiting on the human: awaiting_gate, blocked, failed, or stale. */
+  needsYou: boolean;
+  gate: Gate | undefined;
+  /** URL recorded by `fac artifact`; absent until recorded. */
+  artifactUrl?: string;
+  /** The current stage's gate.json lists boards and has no published URL. */
+  boardsUnpublished: boolean;
+}

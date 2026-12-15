@@ -1,0 +1,145 @@
+import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
+import { useMemo } from 'react';
+
+import type { TaskRow } from '../../src/web/web-api-contracts.js';
+import { sizeLabel } from '../../src/views/task-labels.js';
+import { StatusPill } from './status-pill.js';
+import { inStageText, loopsText, stageStates, statusTone } from './task-row-view.js';
+
+const features = tableFeatures({});
+const helper = createColumnHelper<typeof features, TaskRow>();
+
+function StageCell({ row }: { row: TaskRow }) {
+  const tone = statusTone(row.view);
+  return (
+    <>
+      <span className="segments">
+        {stageStates(row.stages, row.view).map(({ stage, state }) => (
+          <i
+            key={stage}
+            className={`segment segment-${state === 'current' ? tone : state}`}
+            title={`${stage}: ${state}`}
+            aria-label={`${stage}: ${state}`}
+          />
+        ))}
+      </span>
+      {row.view.task.stage}
+    </>
+  );
+}
+
+function AgentCell({ row }: { row: TaskRow }) {
+  const { persona } = row;
+  if (row.view.task.status !== 'running' || row.view.stale || persona === undefined) return <span className="muted">-</span>;
+  const runner = persona.model === undefined ? persona.runner : `${persona.runner}, ${persona.model}`;
+  return (
+    <>
+      <span className="persona">{persona.persona}</span> <span className="muted">{runner}</span>
+    </>
+  );
+}
+
+function orMuted(text: string) {
+  return text === '-' ? <span className="muted">-</span> : text;
+}
+
+function taskColumns(now: Date, onSelect: (taskId: string) => void) {
+  return helper.columns([
+    helper.display({
+      id: 'needs-you',
+      header: '',
+      cell: ({ row }) =>
+        row.original.view.needsYou ? (
+          <span className="bang" aria-label="needs you">
+            !
+          </span>
+        ) : null,
+    }),
+    helper.display({
+      id: 'id',
+      header: 'ID',
+      cell: ({ row }) => (
+        <button
+          type="button"
+          className="row-button id"
+          data-row-button={row.original.view.task.id}
+          onClick={() => onSelect(row.original.view.task.id)}
+        >
+          {row.original.view.task.id}
+        </button>
+      ),
+    }),
+    helper.display({ id: 'size', header: 'Size', cell: ({ row }) => orMuted(sizeLabel(row.original.view)) }),
+    helper.display({ id: 'title', header: 'Title', cell: ({ row }) => <span className="sans">{row.original.view.task.title}</span> }),
+    helper.display({ id: 'stage', header: 'Stage', cell: ({ row }) => <StageCell row={row.original} /> }),
+    helper.display({ id: 'status', header: 'Status', cell: ({ row }) => <StatusPill view={row.original.view} /> }),
+    helper.display({ id: 'agent', header: 'Agent', cell: ({ row }) => <AgentCell row={row.original} /> }),
+    helper.display({
+      id: 'in-stage',
+      header: 'In stage',
+      cell: ({ row }) => orMuted(inStageText(row.original.view, row.original.stages, now)),
+    }),
+    helper.display({ id: 'loops', header: 'Loops', cell: ({ row }) => orMuted(loopsText(row.original.view)) }),
+    helper.display({
+      id: 'pr',
+      header: 'PR',
+      cell: ({ row }) => {
+        const pullRequest = row.original.pullRequest;
+        if (pullRequest === undefined) return <span className="muted">-</span>;
+        return (
+          <a href={pullRequest.url} target="_blank" rel="noopener noreferrer">
+            #{pullRequest.number}
+          </a>
+        );
+      },
+    }),
+  ]);
+}
+
+export interface TaskTableProps {
+  rows: readonly TaskRow[];
+  selectedId: string | undefined;
+  onSelect: (taskId: string) => void;
+  now: Date;
+}
+
+/** Every task row; clicking a row opens its detail. */
+export function TaskTable({ rows, selectedId, onSelect, now }: TaskTableProps) {
+  const columns = useMemo(() => taskColumns(now, onSelect), [now, onSelect]);
+  const data = useMemo(() => [...rows], [rows]);
+  const table = useTable({ features, columns, data, getRowId: (row) => row.view.task.id });
+
+  return (
+    <div className="table-scroll">
+      <table className="mono">
+        <thead>
+          {table.getHeaderGroups().map((group) => (
+            <tr key={group.id}>
+              {group.headers.map((header) => (
+                <th key={header.id} scope="col">
+                  {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                </th>
+              ))}
+            </tr>
+          ))}
+        </thead>
+        <tbody>
+          {table.getRowModel().rows.map((row) => (
+            <tr
+              key={row.id}
+              data-task-id={row.id}
+              className={row.id === selectedId ? 'selected' : undefined}
+              onClick={() => onSelect(row.id)}
+            >
+              {row.getAllCells().map((cell) => (
+                <td key={cell.id}>
+                  <table.FlexRender cell={cell} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

@@ -1,6 +1,6 @@
-import type { TaskView } from '../../engine/engine-contracts.js';
-import type { AgentChatItem } from '../../runners/runner.js';
-import type { InboxEvent, RunRecord } from '../../tasks/task-state.js';
+import type { TaskView } from '../engine/task-view.js';
+import type { AgentChatItem } from '../runners/runner.js';
+import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
 
 /** What the agent said during one run, parsed from its log. */
 export interface RunChat {

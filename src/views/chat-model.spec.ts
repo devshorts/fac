@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import type { InboxEvent, RunRecord } from '../../tasks/task-state.js';
-import { agentRun, taskView } from '../../testing/fake-factory-app.js';
+import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
+import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { buildChat, foldChat, thinkingPersona, toolRunSummary, type ChatEntry } from './chat-model.js';
 
 const PLAN_RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });

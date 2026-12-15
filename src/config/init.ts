@@ -10,7 +10,7 @@ export interface InitResult {
   skipped: string[];
 }
 
-const GITIGNORE_CONTENT = 'worktrees/\ntasks/\n';
+const GITIGNORE_CONTENT = 'worktrees/\ntasks/\nweb.json\n';
 
 /** This file lives in src/config or dist/config; the package root is two levels up. */
 export function packageDefaultsDir(): string {

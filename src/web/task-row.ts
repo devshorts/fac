@@ -1,0 +1,84 @@
+import type { FactoryConfig } from '../config/schema.js';
+import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import { FactoryError } from '../engine/errors.js';
+import { configForTask } from '../engine/task-workflow.js';
+import type { TaskView } from '../engine/task-view.js';
+import { findPullRequest } from '../views/pull-request-ref.js';
+import { answerCommandLine, approveCommandLine, openCommandLine, resumeCommandLine } from '../views/task-commands.js';
+import type { TaskFileLines } from '../views/task-artifacts.js';
+import { readTaskFiles } from '../views/task-files.js';
+import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
+import { dashboardRows } from '../views/task-order.js';
+import { taskStageStrip } from '../views/task-stages.js';
+import type { RunLogCaches } from './run-log-caches.js';
+import type { DashboardResponse, NextCommand, TaskGate, TaskRow } from './web-api-contracts.js';
+
+const STALE_NOTE = 'driver stopped';
+
+function taskGate(app: FactoryAppApi, view: TaskView): TaskGate | undefined {
+  if (view.task.status !== 'awaiting_gate') return undefined;
+  try {
+    const questions = app.gateQuestions(view.task.id);
+    const answerCommands = Object.fromEntries(
+      questions.questions.map((question) => [question.id, answerCommandLine(view.task.id, question)]),
+    );
+    return { kind: 'questions', questions, answerCommands };
+  } catch (error) {
+    if (error instanceof FactoryError) return { kind: 'problem', message: error.message };
+    throw error;
+  }
+}
+
+function nextCommand(view: TaskView): NextCommand | undefined {
+  const { task } = view;
+  if (!view.needsYou) return undefined;
+  if (view.stale) return { kind: 'none', note: task.note ?? STALE_NOTE };
+  if (task.status === 'awaiting_gate') return { kind: 'approve', command: approveCommandLine(task.id) };
+  return { kind: 'resume', command: resumeCommandLine(task.id) };
+}
+
+/** A task, the config it runs under and its files, read once so the row and the detail share them. */
+export interface TaskRowSource {
+  readonly view: TaskView;
+  readonly taskConfig: FactoryConfig;
+  readonly files: readonly TaskFileLines[];
+}
+
+export function readTaskRowSource(app: FactoryAppApi, view: TaskView): TaskRowSource {
+  return {
+    view,
+    taskConfig: configForTask(app.config, view.task),
+    files: readTaskFiles(app.paths.taskDir(view.task.id)),
+  };
+}
+
+/** Task file texts plus command-run log lines that mention a pull request. */
+function pullRequestTexts(logs: RunLogCaches, { view, files }: TaskRowSource): string[] {
+  return [...files.map((file) => file.lines.join('\n')), ...logs.links.read(view.task.id, view.task.runs)];
+}
+
+/** Everything the dashboard table and the "Waiting on you" cards show for one task. */
+export function buildTaskRow(app: FactoryAppApi, logs: RunLogCaches, source: TaskRowSource): TaskRow {
+  const { view, taskConfig } = source;
+  const { task } = view;
+  const keyFile = gateKeyFile(taskConfig, task.stage);
+  return {
+    view,
+    stages: taskStageStrip(taskConfig.workflow, task),
+    persona: stagePersona(taskConfig, task.stage),
+    pullRequest: findPullRequest(pullRequestTexts(logs, source)),
+    waiting: waitingLabel(view, keyFile),
+    keyFile,
+    gate: taskGate(app, view),
+    next: nextCommand(view),
+    openCommand: openCommandLine(task.id),
+  };
+}
+
+/** The workflow's stages and one row per task, in the TUI's order with done tasks included. */
+export function buildDashboardResponse(app: FactoryAppApi, logs: RunLogCaches): DashboardResponse {
+  return {
+    stages: app.config.workflow.stages.map((stage) => stage.name),
+    tasks: dashboardRows(app.listTasks(), true).map((row) => buildTaskRow(app, logs, readTaskRowSource(app, row.view))),
+  };
+}

@@ -7,7 +7,10 @@ import { buildFileFlow } from '../graph/file-flow.js';
 import { fileFlowTextLines } from '../graph/file-flow-text.js';
 import { graphTextLines, type GraphTextLine } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
+import type { LinkOpener } from '../process/link-opener.js';
 import type { TaskState } from '../tasks/task-state.js';
+import { RunChatCache } from '../views/run-chat-cache.js';
+import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';
 import type { Mode, Screen } from './app-mode.js';
@@ -29,13 +32,10 @@ import {
 import { resolveKeyAction, type KeyScope } from './key-bindings.js';
 import { EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
 import { LineInput } from './line-input.js';
-import { macLinkOpener, type LinkOpener } from './link-opener.js';
 import { routeMouse } from './mouse-routing.js';
 import { helpLayout, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
-import { RunChatCache } from './task-view/run-chat-cache.js';
-import { RunLogLinkScanner } from './task-view/run-log-link-scanner.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
 import { stepFocus, viewKeyScope, type FocusKey } from './task-view/task-view-focus.js';
 import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './task-view/task-view-state.js';
@@ -57,13 +57,15 @@ export interface TuiAppProps {
   readonly editor: string;
   readonly pollMs?: number;
   readonly clipboard?: Clipboard;
-  readonly linkOpener?: LinkOpener;
+  readonly linkOpener: LinkOpener;
   /** Defaults to suspending Ink around a spawnSync. */
   readonly handoff?: TerminalHandoff;
   /** SGR mouse reporting switch; defaults to one that writes nothing. */
   readonly mouse?: MouseModeControl;
   /** Ids the queue started just before launch; named on the first status line. */
   readonly startedFromQueue?: readonly string[];
+  /** URL of the live `fac web` server, read on every poll; undefined when none runs. */
+  readonly dashboardUrl: () => string | undefined;
 }
 
 interface StatusLine {
@@ -101,10 +103,11 @@ export function App({
   editor,
   pollMs = POLL_MS,
   clipboard = pbcopyClipboard,
-  linkOpener = macLinkOpener,
+  linkOpener,
   handoff,
   mouse = SILENT_MOUSE,
   startedFromQueue = [],
+  dashboardUrl,
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
   const size = useWindowSize();
@@ -140,6 +143,7 @@ export function App({
   const current = viewed ?? selected;
   // tick forces a re-read of files and logs on every poll even when the task itself did not change.
   const detail = useMemo(() => (current ? readTaskDetail(app, current) : EMPTY_DETAIL), [app, current, tick]);
+  const webUrl = useMemo(() => dashboardUrl(), [dashboardUrl, tick]);
   const nextFile = detail.files[fileCursor % Math.max(detail.files.length, 1)];
 
   const viewData = useMemo(
@@ -341,7 +345,7 @@ export function App({
         />
       );
     }
-    return <StatusText text={status.text} error={status.error} width={size.columns} />;
+    return <StatusText text={status.text} error={status.error} width={size.columns} webUrl={webUrl} />;
   };
 
   const body = (): ReactNode => {

@@ -34,6 +34,8 @@ fac                                        # watch and steer; queued tasks start
 When a task waits on you, press enter in the dashboard to open it and read its files, then press `a`
 (approve, confirmed with `y`) or `r` (reply), or run `fac approve <id>` / `fac reply <id> "..."`.
 
+`fac web` opens a live, read-only dashboard of every task in the browser.
+
 `fac help` lists every command; `fac help <command>` shows its options and examples.
 
 ## How it works

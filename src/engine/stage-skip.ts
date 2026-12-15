@@ -4,9 +4,14 @@ import type { TaskState } from '../tasks/task-state.js';
 type SizedTask = Pick<TaskState, 'size' | 'runs'>;
 
 /** Why a task of `size` skips the stage; undefined when the stage runs for that size or the task is unsized. */
-export function sizeSkipReason(stage: Stage, size: TaskSize | undefined): string | undefined {
+export function sizeSkipReason(stage: Pick<Stage, 'sizes'>, size: TaskSize | undefined): string | undefined {
   if (stage.sizes === undefined || size === undefined || stage.sizes.includes(size)) return undefined;
   return `size ${size} is not in [${stage.sizes.join(', ')}]`;
+}
+
+/** False only when the task has a size and the stage's sizes exclude it; an unsized task or unsized stage runs. */
+export function stageFitsSize(stage: Pick<Stage, 'sizes'>, task: Pick<TaskState, 'size'>): boolean {
+  return sizeSkipReason(stage, task.size?.value) === undefined;
 }
 
 /** A missing signal counts as YES, like a missing NEEDS_HUMAN: the stage runs. */

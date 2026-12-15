@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskStatus } from '../tasks/task-state.js';
 import { DriverHarness } from '../testing/driver-harness.js';
-import { keyActionHandlers, type TuiControls } from './key-actions.js';
+import type { KeyAction } from './key-bindings.js';
+import { keyActionHandlers, type KeyActionDeps, type PendingApproval, type TuiControls } from './key-actions.js';
 
 const harnesses: DriverHarness[] = [];
 
 function harness(): DriverHarness {
   const created = DriverHarness.create({
-    workflow: { stages: [{ name: 'build', description: 'Build', persona: 'builder' }] },
+    workflow: { stages: [{ name: 'build', description: 'Build', persona: 'builder', gate: 'human' }] },
     personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
   });
   harnesses.push(created);
@@ -21,30 +22,59 @@ afterEach(() => {
 
 class RecordingControls implements TuiControls {
   readonly notices: string[] = [];
+  readonly approvals: PendingApproval[] = [];
+  closedApprovals = 0;
 
   notify(text: string): void {
     this.notices.push(text);
   }
   askLine(): void {}
   moveSelection(): void {}
+  openView(): void {}
+  closeView(): void {}
+  scroll(): void {}
+  stepTab(): void {}
+  openApproval(pending: PendingApproval): void {
+    this.approvals.push(pending);
+  }
+  closeApproval(): void {
+    this.closedApprovals += 1;
+  }
   toggleAll(): void {}
   showHelp(): void {}
   quit(): void {}
   advanceFile(): void {}
 }
 
-async function pressPause(h: DriverHarness, taskId: string): Promise<string[]> {
-  const controls = new RecordingControls();
+interface Pressed {
+  readonly controls: RecordingControls;
+  readonly copied: string[];
+  readonly opened: string[];
+}
+
+async function press(
+  h: DriverHarness,
+  request: { taskId: string; action: KeyAction; deps?: Partial<KeyActionDeps> },
+): Promise<Pressed> {
+  const pressed: Pressed = { controls: new RecordingControls(), copied: [], opened: [] };
   const handlers = keyActionHandlers({
     app: h.app,
-    selected: h.app.getTask(taskId),
+    selected: h.app.getTask(request.taskId),
     nextFile: undefined,
+    pendingApproval: undefined,
+    selectedLink: undefined,
     launcher: { editor: 'true', handoff: { run: () => Promise.resolve(0) } },
-    clipboard: { copy: () => undefined },
-    controls,
+    clipboard: { copy: (text) => void pressed.copied.push(text) },
+    linkOpener: { open: (url) => void pressed.opened.push(url) },
+    controls: pressed.controls,
+    ...request.deps,
   });
-  await handlers.pause();
-  return controls.notices;
+  await handlers[request.action]();
+  return pressed;
+}
+
+async function pressPause(h: DriverHarness, taskId: string): Promise<string[]> {
+  return (await press(h, { taskId, action: 'pause' })).controls.notices;
 }
 
 function taskWithStatus(h: DriverHarness, status: TaskStatus): string {
@@ -87,5 +117,75 @@ describe('p key', () => {
 
     expect(inboxTypes(h, taskId)).toEqual(['pause']);
     expect(notices).toEqual([`Pausing ${taskId} after the current turn.`]);
+  });
+});
+
+describe('a key', () => {
+  it('opens the y/n prompt for a task at a gate and sends nothing yet', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'awaiting_gate');
+
+    const { controls } = await press(h, { taskId, action: 'approve' });
+
+    expect(controls.approvals).toEqual([{ taskId, stage: 'build' }]);
+    expect(inboxTypes(h, taskId)).toEqual([]);
+  });
+
+  it('says there is no gate for a task that is not at one', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+
+    const { controls } = await press(h, { taskId, action: 'approve' });
+
+    expect(controls.approvals).toEqual([]);
+    expect(controls.notices).toEqual([`${taskId} has no gate to approve (paused).`]);
+  });
+});
+
+describe('approve prompt', () => {
+  it('y approves the pending task once and closes the prompt', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'awaiting_gate');
+
+    const { controls } = await press(h, { taskId, action: 'confirm-yes', deps: { pendingApproval: { taskId, stage: 'build' } } });
+
+    expect(inboxTypes(h, taskId)).toEqual(['approve']);
+    expect(controls.closedApprovals).toBe(1);
+    expect(controls.notices).toEqual([`Approved build for ${taskId}.`]);
+  });
+
+  it('n cancels without writing to the inbox', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'awaiting_gate');
+
+    const { controls } = await press(h, { taskId, action: 'confirm-no', deps: { pendingApproval: { taskId, stage: 'build' } } });
+
+    expect(inboxTypes(h, taskId)).toEqual([]);
+    expect(controls.closedApprovals).toBe(1);
+    expect(controls.notices).toEqual(['Approval cancelled.']);
+  });
+});
+
+describe('c and o with a selected link', () => {
+  const link = 'https://claude.ai/artifact/abc';
+
+  it('c copies the link', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+
+    const { copied, controls } = await press(h, { taskId, action: 'copy', deps: { selectedLink: link } });
+
+    expect(copied).toEqual([link]);
+    expect(controls.notices).toEqual([`Copied: ${link}`]);
+  });
+
+  it('o opens the link', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'paused');
+
+    const { opened, controls } = await press(h, { taskId, action: 'open', deps: { selectedLink: link } });
+
+    expect(opened).toEqual([link]);
+    expect(controls.notices).toEqual([`Opened ${link}`]);
   });
 });

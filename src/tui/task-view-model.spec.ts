@@ -9,6 +9,7 @@ import {
   chatLines,
   findArtifacts,
   liveChatLines,
+  textTabLines,
   wrapLines,
   type TaskViewSources,
 } from './task-view-model.js';
@@ -166,5 +167,35 @@ describe('buildTaskViewModel', () => {
     const files = [{ name: 'decisions.md', lines: ['- Ship it (planner)'] }];
 
     expect(buildTaskViewModel(sources({ files, events: [] })).decisions).toEqual(['Ship it (planner)']);
+  });
+});
+
+describe('textTabLines', () => {
+  const content = {
+    chat: [{ text: 'you approved plan', tone: 'you' as const }],
+    files: [
+      { name: 'brief.md', lines: ['Brief body'] },
+      { name: 'plan.md', lines: ['aaa bbb'] },
+    ],
+    logTitle: 'Log: plan (r1)',
+    logLines: ['started'],
+  };
+
+  it('picks the lines of each text tab, wrapping files', () => {
+    expect(textTabLines({ kind: 'chat' }, content, 80)).toEqual(content.chat);
+    expect(textTabLines({ kind: 'brief' }, content, 80)).toEqual([{ text: 'Brief body', tone: 'normal' }]);
+    expect(textTabLines({ kind: 'file', name: 'plan.md' }, content, 4)).toEqual([
+      { text: 'aaa', tone: 'normal' },
+      { text: 'bbb', tone: 'normal' },
+    ]);
+    expect(textTabLines({ kind: 'overview' }, content, 80)).toEqual([]);
+  });
+
+  it('heads the log with its title and shows nothing when there is no output', () => {
+    expect(textTabLines({ kind: 'log' }, content, 80)).toEqual([
+      { text: 'Log: plan (r1)', tone: 'dim' },
+      { text: 'started', tone: 'normal' },
+    ]);
+    expect(textTabLines({ kind: 'log' }, { ...content, logLines: [] }, 80)).toEqual([]);
   });
 });

@@ -2,6 +2,7 @@ import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { AgentChatItem } from '../runners/runner.js';
 import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
+import type { ViewTab } from './task-view-state.js';
 import { gateKeyFile, stagePersona, statusLabel, waitingLabel } from '../views/task-labels.js';
 
 /** What the agent said during one run, parsed from its log. */
@@ -297,4 +298,34 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
     liveChat: liveChatLines(chat, LIVE_CHAT_ENTRIES),
     chat: chatLines(chat, sources.width),
   };
+}
+
+/** What the text tabs (everything but Overview) are drawn from. */
+export interface TextTabContent {
+  readonly chat: readonly StyledLine[];
+  readonly files: readonly TaskFileText[];
+  readonly logTitle: string;
+  readonly logLines: readonly string[];
+}
+
+function plainLines(lines: readonly string[], width: number): StyledLine[] {
+  return wrapLines(lines, width).map((text) => ({ text, tone: 'normal' }));
+}
+
+/** The lines a text tab scrolls through; [] for Overview and for a log with no output. */
+export function textTabLines(tab: ViewTab, content: TextTabContent, width: number): StyledLine[] {
+  switch (tab.kind) {
+    case 'overview':
+      return [];
+    case 'chat':
+      return [...content.chat];
+    case 'brief':
+      return plainLines(fileLines(content.files, 'brief.md'), width);
+    case 'file':
+      return plainLines(fileLines(content.files, tab.name), width);
+    case 'log':
+      return content.logLines.length === 0
+        ? []
+        : [{ text: content.logTitle, tone: 'dim' }, ...plainLines(content.logLines, width)];
+  }
 }

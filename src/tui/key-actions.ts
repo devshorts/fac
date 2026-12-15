@@ -7,14 +7,34 @@ import type { Clipboard } from './clipboard.js';
 import { draftTemplate, parseDraft, parseNewTaskDraft } from './editor-draft.js';
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
 import type { KeyAction } from './key-bindings.js';
+import type { LinkOpener } from './link-opener.js';
 
 export type LinePurpose = 'reply' | 'talk';
+
+/** The gate approval waiting for y/n. */
+export interface PendingApproval {
+  readonly taskId: string;
+  readonly stage: string;
+}
 
 /** What the key handlers may do to the screen. */
 export interface TuiControls {
   notify(text: string): void;
   askLine(purpose: LinePurpose, taskId: string): void;
-  moveSelection(delta: number): void;
+  /** Moves the task list selection. */
+  moveSelection(delta: -1 | 1): void;
+  /** Opens the selected task in the task view. */
+  openView(): void;
+  /** Returns from the task view to the task list. */
+  closeView(): void;
+  /** Task view: scrolls a text tab, or moves the link selection on Overview. */
+  scroll(delta: -1 | 1): void;
+  /** Task view: previous (-1) or next (+1) tab. */
+  stepTab(delta: -1 | 1): void;
+  /** Opens the y/n prompt and shows the gate's key file. */
+  openApproval(pending: PendingApproval): void;
+  /** Closes the y/n prompt. */
+  closeApproval(): void;
   toggleAll(): void;
   showHelp(): void;
   quit(): void;
@@ -27,8 +47,13 @@ export interface KeyActionDeps {
   readonly selected: TaskView | undefined;
   /** File the next f press opens. */
   readonly nextFile: string | undefined;
+  /** Set while the approve prompt is open. */
+  readonly pendingApproval: PendingApproval | undefined;
+  /** The Overview's selected artifact link; set only while Overview shows one. c and o act on it. */
+  readonly selectedLink: string | undefined;
   readonly launcher: EditorLauncher;
   readonly clipboard: Clipboard;
+  readonly linkOpener: LinkOpener;
   readonly controls: TuiControls;
 }
 
@@ -65,6 +90,11 @@ async function newTaskInEditor(deps: KeyActionDeps): Promise<void> {
 }
 
 async function openSession(deps: KeyActionDeps): Promise<void> {
+  if (deps.selectedLink !== undefined) {
+    deps.linkOpener.open(deps.selectedLink);
+    deps.controls.notify(`Opened ${deps.selectedLink}`);
+    return;
+  }
   const view = requireSelected(deps);
   if (view.driverAlive) {
     deps.controls.notify(`${view.task.id} is running: pause or stop first, or press c.`);
@@ -80,6 +110,11 @@ async function openSession(deps: KeyActionDeps): Promise<void> {
 }
 
 function copyResume(deps: KeyActionDeps): void {
+  if (deps.selectedLink !== undefined) {
+    deps.clipboard.copy(deps.selectedLink);
+    deps.controls.notify(`Copied: ${deps.selectedLink}`);
+    return;
+  }
   const { task } = requireSelected(deps);
   const target = deps.app.resumeTarget(task.id);
   if (target === undefined) {
@@ -119,6 +154,31 @@ function togglePause(deps: KeyActionDeps): void {
   deps.controls.notify(`Pausing ${task.id} after the current turn.`);
 }
 
+function requestApproval(deps: KeyActionDeps): void {
+  const { task } = requireSelected(deps);
+  if (task.status !== 'awaiting_gate') {
+    deps.controls.notify(`${task.id} has no gate to approve (${task.status}).`);
+    return;
+  }
+  deps.controls.openApproval({ taskId: task.id, stage: task.stage });
+}
+
+/** Closes the prompt before approving so a thrown error still leaves the dashboard usable. */
+function approvePending(deps: KeyActionDeps): void {
+  const pending = deps.pendingApproval;
+  if (pending === undefined) {
+    throw new Error('No approval pending.');
+  }
+  deps.controls.closeApproval();
+  deps.app.approve(pending.taskId);
+  deps.controls.notify(`Approved ${pending.stage} for ${pending.taskId}.`);
+}
+
+function cancelPending(deps: KeyActionDeps): void {
+  deps.controls.closeApproval();
+  deps.controls.notify('Approval cancelled.');
+}
+
 function onSelected(deps: KeyActionDeps, apply: (taskId: string) => string): KeyActionHandler {
   return () => {
     deps.controls.notify(apply(requireSelected(deps).task.id));
@@ -131,10 +191,16 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<KeyAction, KeyAct
   return {
     up: () => controls.moveSelection(-1),
     down: () => controls.moveSelection(1),
-    approve: onSelected(deps, (id) => {
-      app.approve(id);
-      return `Approved ${id}.`;
-    }),
+    'open-view': () => {
+      requireSelected(deps);
+      controls.openView();
+    },
+    'scroll-up': () => controls.scroll(-1),
+    'scroll-down': () => controls.scroll(1),
+    'tab-prev': () => controls.stepTab(-1),
+    'tab-next': () => controls.stepTab(1),
+    back: () => controls.closeView(),
+    approve: () => requestApproval(deps),
     reply: () => controls.askLine('reply', requireSelected(deps).task.id),
     'reply-editor': () => replyInEditor(deps),
     talk: () => controls.askLine('talk', requireSelected(deps).task.id),
@@ -154,6 +220,8 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<KeyAction, KeyAct
     all: () => controls.toggleAll(),
     help: () => controls.showHelp(),
     quit: () => controls.quit(),
+    'confirm-yes': () => approvePending(deps),
+    'confirm-no': () => cancelPending(deps),
   };
 }
 

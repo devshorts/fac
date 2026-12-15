@@ -5,6 +5,8 @@ import { gateLabel, statusLabel } from '../views/task-labels.js';
 
 export interface TaskDetailProps {
   readonly view: TaskView;
+  /** What the task waits on the user for; shown first when set. */
+  readonly waiting: string | undefined;
   readonly resumeCommand: string | undefined;
   readonly files: readonly string[];
   /** The file the next f press opens. */
@@ -27,10 +29,11 @@ function filesLine(files: readonly string[], nextFile: string | undefined): stri
   return files.map((file) => (file === nextFile ? `[${file}]` : file)).join('  ');
 }
 
-export function TaskDetail({ view, resumeCommand, files, nextFile }: TaskDetailProps) {
+export function TaskDetail({ view, waiting, resumeCommand, files, nextFile }: TaskDetailProps) {
   const { task } = view;
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
+      {waiting === undefined ? null : <Text bold color="yellow">{`Waiting on you: ${waiting}`}</Text>}
       <Text bold wrap="truncate-end">{`${task.id}  ${task.title}`}</Text>
       <Field label="stage" value={task.stage} />
       <Field label="status" value={`${statusLabel(view)}${view.driverAlive ? ' (driver running)' : ''}`} />

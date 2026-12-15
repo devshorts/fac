@@ -2,8 +2,8 @@ import { clampIndex } from '../clamp.js';
 import type { HitTarget, PaneId } from '../hit-regions.js';
 import type { ViewKeyScope } from '../key-bindings.js';
 import type { MouseEvent } from '../terminal/mouse-events.js';
-import { followHunk, selectChange } from './files-view.js';
-import type { DiffWindow } from './hunk-selection.js';
+import { followHunk, selectChange } from './files/files-transitions.js';
+import type { DiffWindow } from './files/hunk-selection.js';
 import { clampScroll, DIFF_START, FOLLOW, VIEW_TABS, type ScrollCard, type ViewState, type ViewTab } from './task-view-state.js';
 
 /** show-log opens the Log tab at the end of the output. */

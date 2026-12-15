@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { changedFile, changedHunk, changeSetOf } from '../testing/changed-file-fixtures.js';
+import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { dashboardRows } from '../views/task-order.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
 import { hitTest } from './hit-regions.js';
 import { CARD_BODY_TOP, PANEL_TOP } from './screen-layout.js';
-import type { FileChatStatus } from './task-view/files-panes.js';
+import type { FileChatStatus } from './task-view/files/files-panes.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
 import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
@@ -74,7 +74,7 @@ describe('buildViewFrame on the Files tab', () => {
       detail: DETAIL,
       viewState: { ...INITIAL_VIEW, tab: 'files', focus: 'panel', ...state },
       size: SIZE,
-      files: { changes: changeSetOf([LONG, changedFile('b.ts')]), message },
+      files: { changes: { kind: 'read', set: sampleChangeSet([LONG, changedFile('b.ts')]) }, message },
     });
   }
 

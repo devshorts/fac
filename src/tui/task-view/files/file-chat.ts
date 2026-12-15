@@ -1,27 +1,19 @@
-import type { FactoryAppApi, NewTaskResult } from '../../engine/engine-contracts.js';
-import type { TaskState, TaskStatus } from '../../tasks/task-state.js';
-import { contextDetail, fileContextPrefix, type ChangedFile, type ChangedHunk } from '../../views/changed-files.js';
-import { sendPrompt, type PromptRoute } from '../dashboard/prompt-route.js';
-import { span, type Span } from '../text/styled-text.js';
-import { terminalText } from '../text/terminal-text.js';
-import { truncateStart } from '../text/word-wrap.js';
+import type { FactoryAppApi, NewTaskResult } from '../../../engine/engine-contracts.js';
+import type { ChangedFile, ChangedHunk } from '../../../git/change-set.js';
+import type { TaskState, TaskStatus } from '../../../tasks/task-state.js';
+import { contextDetail, fileContextPrefix } from '../../../views/changed-files.js';
+import { promptRoute, sendPrompt, type PromptRoute } from '../../prompt-route.js';
+import { span, type Span } from '../../text/styled-text.js';
+import { terminalText } from '../../text/terminal-text.js';
+import { truncateStart } from '../../text/word-wrap.js';
 import type { FileChatStatus } from './files-panes.js';
 
 /** How a message about a changed file is delivered. */
 export type FileChatRoute = PromptRoute | 'new-task';
 
-const ROUTES: Readonly<Record<TaskStatus, FileChatRoute>> = {
-  ready: 'say',
-  running: 'say',
-  paused: 'say',
-  awaiting_gate: 'reply',
-  blocked: 'say-then-resume',
-  failed: 'say-then-resume',
-  done: 'new-task',
-};
-
+/** A ready or paused task keeps the message for its next run; a done one has none, so the message starts a new task. */
 export function fileChatRoute(status: TaskStatus): FileChatRoute {
-  return ROUTES[status];
+  return promptRoute(status) ?? (status === 'done' ? 'new-task' : 'say');
 }
 
 /** What a message is about. hunk: undefined for a file without hunks, such as a binary one. */

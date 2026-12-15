@@ -12,7 +12,6 @@ import { sessionResumeCommandLine } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
 import { cancelNotice, type ArmedCancel } from './cancel-confirm.js';
 import type { Clipboard } from './clipboard.js';
-import { promptRoute } from './dashboard/prompt-route.js';
 import { draftTemplate, parseDraft } from './editor-draft.js';
 import { editFile, editText, type EditorLauncher } from './editor-launch.js';
 import type { InputOnlyAction, KeyAction, KeyScope } from './key-bindings.js';
@@ -26,6 +25,7 @@ import {
   type ChoiceStep,
   type NewTaskStep,
 } from './new-task-form.js';
+import { promptRoute } from './prompt-route.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
 export type LinePurpose = 'reply' | 'talk';

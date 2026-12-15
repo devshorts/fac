@@ -5,7 +5,6 @@ import { taskListWindow } from './dashboard/task-list-window.js';
 import { dashboardRegions, taskViewRegions, type HitRegion, type PaneContent, type PaneId } from './hit-regions.js';
 import {
   dashboardLayout,
-  filesDiffWidth,
   overviewArtifactsWidth,
   taskViewLayout,
   viewportFor,
@@ -14,8 +13,7 @@ import {
   type TaskViewLayout,
   type TerminalSize,
 } from './screen-layout.js';
-import { changedFilesOf, diffPane, filesFrame, statusRowCount, type FilesFrame, type FilesTabData } from './task-view/files-panes.js';
-import { resolveChange } from './task-view/files-view.js';
+import { diffPane, filesFrame, filesSelection, type FilesFrame, type FilesTabData } from './task-view/files/files-panes.js';
 import { overviewWindows, type OverviewWindows } from './task-view/overview-windows.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
 import type { FocusContext, MouseContext } from './task-view/task-view-focus.js';
@@ -82,8 +80,8 @@ export function viewPanes(frame: Pick<ViewFrame, 'shown' | 'lines' | 'scroll' | 
 export function buildViewFrame({ data, detail, viewState, size, files }: ViewFrameRequest): ViewFrame {
   const { model } = data;
   const fileCount = detail.files.length;
-  const changedFiles = files === undefined ? [] : changedFilesOf(files.changes);
-  const shown = files === undefined ? resolveView(viewState, fileCount) : resolveChange(viewState, changedFiles);
+  const selection = files === undefined ? undefined : filesSelection(files, viewState, size.columns);
+  const shown = selection?.shown ?? resolveView(viewState, fileCount);
   const artifacts = artifactLines(model.artifacts, overviewArtifactsWidth(size.columns));
   const layout = taskViewLayout({
     ...size,
@@ -91,27 +89,22 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
     decisionCount: model.decisions.length,
     artifactRows: artifacts.lines.length,
     notice: model.boardsNotice !== undefined,
-    filesTab: { inputOpen: shown.focus === 'input', statusRows: statusRowCount(files?.message, filesDiffWidth(size.columns)) },
+    filesTab: selection?.rows,
   });
-  const content = { chat: model.chat, files: data.files, logTitle: detail.logTitle, logLines: detail.logLines };
+
   const diff = files === undefined ? undefined : diffPane(files.changes, shown, layout.files.diffWidth);
+  const content = { chat: model.chat, files: data.files, logTitle: detail.logTitle, logLines: detail.logLines };
   const lines = diff?.lines ?? textTabLines(shown, content, layout);
   const viewport = viewportFor(shown.tab, layout);
   const scroll = clampScroll(shown.scroll, lines.length, viewport);
   const windows = overviewWindows(overviewCards(model, layout.overview, artifacts), { layout: layout.overview, state: shown });
-  const selectableRows = artifacts.selectableRows;
+
+  const changePaths = selection?.changePaths ?? [];
   const hunkRows = diff?.hunkRows ?? [];
-  const focus = {
-    fileCount,
-    changePaths: changedFiles.map((file) => file.path),
-    hunkRows,
-    linkCount: model.artifacts.links.length,
-    lineCount: lines.length,
-    viewport,
-  };
+  const focus = { fileCount, changePaths, hunkRows, linkCount: model.artifacts.links.length, lineCount: lines.length, viewport };
+  const { selectableRows } = artifacts;
   const panes = viewPanes({ shown, lines, scroll, windows });
-  const changes = { count: changedFiles.length, hunkRows };
-  const regions = taskViewRegions({ layout, state: shown, fileCount, panes, artifactRows: selectableRows, changes });
+  const changes = { count: changePaths.length, hunkRows };
   return {
     data,
     layout,
@@ -121,7 +114,7 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
     windows,
     files: files === undefined || diff === undefined ? undefined : filesFrame(files, { diff, state: shown, scroll, layout: layout.files }),
     selectableRows,
-    regions,
+    regions: taskViewRegions({ layout, state: shown, fileCount, panes, artifactRows: selectableRows, changes }),
     focus,
     mouse: { ...focus, cards: windows.mouseCards },
   };

@@ -16,6 +16,7 @@ import type {
 } from '../engine/engine-contracts.js';
 import { FactoryError } from '../engine/errors.js';
 import type { ResumeTarget } from '../engine/resume-target.js';
+import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import { orderQueue, planMove, queueEntries, withRanks, type QueueMove } from '../queue/task-queue.js';
@@ -23,7 +24,7 @@ import { formatCommandLogLine } from '../runners/log-format.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import { buildDecisionLog, newestFirst, type DecisionEntry } from '../tasks/decision-log.js';
 import type { GateSource, Hold, InboxEvent, RunRecord, TaskKind, TaskSizing, TaskStatus } from '../tasks/task-state.js';
-import type { ChangeSet } from '../views/changed-files.js';
+import { sampleChangeSet } from './changed-file-fixtures.js';
 import { FakeRunner } from './fake-runner.js';
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
@@ -156,12 +157,7 @@ export function pipelineTestConfig(): FactoryConfig {
   };
 }
 
-export const EMPTY_CHANGE_SET: ChangeSet = {
-  source: { kind: 'worktree', base: 'origin/main' },
-  files: [],
-  totals: { files: 0, insertions: 0, deletions: 0 },
-  uncommittedFiles: 0,
-};
+export const EMPTY_CHANGE_SET: ChangeSet = sampleChangeSet([]);
 
 /** FactoryAppApi fake: vi.fn for mutating calls, fixed views, real FactoryPaths over a temp repo root. */
 export class FakeFactoryApp implements FactoryAppApi {

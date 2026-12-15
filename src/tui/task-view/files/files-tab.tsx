@@ -1,11 +1,11 @@
 import { Box } from 'ink';
 import type { ReactNode } from 'react';
 
-import { Card } from '../card.js';
-import type { FilesLayout } from '../screen-layout.js';
-import { TextViewport } from '../text/text-viewport.js';
+import { Card } from '../../card.js';
+import type { FilesLayout } from '../../screen-layout.js';
+import { TextViewport } from '../../text/text-viewport.js';
+import type { FocusLevel } from '../task-view-state.js';
 import type { FilesFrame } from './files-panes.js';
-import type { FocusLevel } from './task-view-state.js';
 
 export interface FilesTabProps {
   readonly files: FilesFrame;

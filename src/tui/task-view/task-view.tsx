@@ -6,8 +6,8 @@ import { overviewCardBoxes, PANEL_TOP, taskViewPaneBoxes, type TaskViewLayout } 
 import type { StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
 import { ContextTab } from './context-tab.js';
-import type { FilesFrame } from './files-panes.js';
-import { FilesTab } from './files-tab.js';
+import type { FilesFrame } from './files/files-panes.js';
+import { FilesTab } from './files/files-tab.js';
 import { OverviewTab } from './overview-tab.js';
 import type { OverviewWindows } from './overview-windows.js';
 import { TaskViewHeaderView } from './task-view-header-view.js';

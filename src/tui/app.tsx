@@ -21,7 +21,6 @@ import { clampIndex } from './clamp.js';
 import { pbcopyClipboard, type Clipboard } from './clipboard.js';
 import { Dashboard } from './dashboard/dashboard.js';
 import { detailPaneLines } from './dashboard/detail-pane-lines.js';
-import { promptRoute, sendPrompt } from './dashboard/prompt-route.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { useChangeSize } from './dashboard/use-change-size.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
@@ -40,22 +39,21 @@ import {
 import type { KeyBindingSet } from './key-binding-set.js';
 import { KeyBindingsProvider } from './key-bindings-context.js';
 import type { KeyScope } from './key-bindings.js';
-import { EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
 import { choiceLine, isTextStep, submitText, textStepCommand, textStepRow, TITLE_STEP, type NewTaskStep } from './new-task-form.js';
+import { promptRoute, sendPrompt } from './prompt-route.js';
 import { DASHBOARD_SPLIT, DASHBOARD_SPLIT_MIN_COLUMNS, helpLayout, SPLIT_STEP_COLUMNS, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
-import { FileChatInput } from './task-view/file-chat-input.js';
-import { notSentStatus, sendFileChat } from './task-view/file-chat.js';
-import { moveHunk, openFileChat, showMoreDiff } from './task-view/files-view.js';
+import { FileChatInput } from './task-view/files/file-chat-input.js';
+import { moveHunk, openFileChat, showMoreDiff } from './task-view/files/files-transitions.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
 import { stepFocus, viewKeyScope, type FocusKey } from './task-view/task-view-focus.js';
 import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './task-view/task-view-state.js';
 import { TaskView } from './task-view/task-view.js';
-import { useFilesTab } from './task-view/use-files-tab.js';
+import { useFilesTab } from './task-view/files/use-files-tab.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 import { TerminalMouseMode, type MouseModeControl } from './terminal/terminal-mouse-mode.js';
@@ -65,6 +63,7 @@ import { clipSpans } from './text/word-wrap.js';
 import { dashboardSplitStore, UNSAVED_UI_PREFERENCES, type UiPreferencesStore } from './ui-preferences.js';
 import { useSplitRatio } from './use-split-ratio.js';
 import { useArmedCancel } from './use-armed-cancel.js';
+import { useTaskDrafts } from './use-task-drafts.js';
 import { useTaskViews } from './use-task-views.js';
 import { buildDashboardFrame, buildViewFrame, selectedArtifactRow, selectedLinkOf, type ViewFrame } from './view-frame.js';
 
@@ -179,11 +178,11 @@ export function App({
   const [screen, setScreen] = useState<Screen>(LIST_SCREEN);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW);
   const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
-  const [chatDrafts, setChatDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
+  const chatDrafts = useTaskDrafts();
   const splitStore = useMemo(() => dashboardSplitStore(preferences), [preferences]);
   const split = useSplitRatio({ store: splitStore, spec: DASHBOARD_SPLIT, columns: size.columns, onError: notifyError });
   const [promptFocused, setPromptFocused] = useState(false);
-  const [promptDrafts, setPromptDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
+  const promptDrafts = useTaskDrafts();
   const [showInternals, setShowInternals] = useState(false);
   const [changesRefresh, setChangesRefresh] = useState(0);
   const cancel = useArmedCancel({ timers, notify });
@@ -234,7 +233,7 @@ export function App({
   );
   const selectedRoute = selected === undefined ? undefined : promptRoute(selected.task.status);
   const promptActive = promptFocused && onList && frame === undefined && mode.kind === 'browse' && selectedRoute !== undefined;
-  const promptDraft = (selected === undefined ? undefined : promptDrafts.get(selected.task.id)) ?? EMPTY_EDITOR;
+  const promptDraft = promptDrafts.of(selected?.task.id);
   const scope = keyScopeOf(mode, frame, promptActive);
   const shown = frame?.shown ?? viewState;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
@@ -478,9 +477,7 @@ export function App({
     sendAction: 'send-prompt',
     active: promptActive,
     draft: promptDraft,
-    onDraftChange: (draft) => {
-      if (selected !== undefined) setPromptDrafts((drafts) => new Map(drafts).set(selected.task.id, draft));
-    },
+    onDraftChange: (draft) => promptDrafts.set(selected?.task.id, draft),
     onSubmit: sendFromPrompt,
     onKeyAction: runAction,
   });
@@ -510,45 +507,34 @@ export function App({
       <ChatInput
         focused={inputFocused}
         persona={stagePersona(configForTask(app.config, viewed.task), viewed.task.stage)?.persona}
-        draft={chatDrafts.get(viewed.task.id) ?? EMPTY_EDITOR}
-        onDraftChange={(draft) => setChatDrafts((drafts) => new Map(drafts).set(viewed.task.id, draft))}
+        draft={chatDrafts.of(viewed.task.id)}
+        onDraftChange={(draft) => chatDrafts.set(viewed.task.id, draft)}
         onSubmit={sendFromChat}
         onKeyAction={runAction}
         width={taskViewPaneBoxes(frame.layout).chatInput.width}
       />
     );
 
-  const fileChatSubject = () => {
-    const file = frame?.files?.diff.file;
-    return viewed === undefined || file === undefined ? undefined : { task: viewed.task, file, hunk: frame?.files?.diff.hunk };
-  };
-
-  const sendFromFiles = (text: string): boolean => {
-    const subject = fileChatSubject();
-    if (subject === undefined) return false;
-    try {
-      filesTab.report({ spans: sendFileChat(app, { ...subject, text }), error: false });
-      refresh();
-      return true;
-    } catch (error) {
-      filesTab.report(notSentStatus(errorMessage(error)));
-      return false;
-    }
-  };
-
   const fileChatInput = (): ReactNode => {
-    const subject = fileChatSubject();
-    if (subject === undefined || frame?.layout.files.input === undefined) return null;
+    const diff = frame?.files?.diff;
+    const input = frame?.layout.files.input;
+    if (viewed === undefined || diff?.file === undefined || input === undefined) return null;
+    const about = { file: diff.file, hunk: diff.hunk };
     return (
       <FileChatInput
-        {...subject}
+        task={viewed.task}
+        {...about}
         focused={fileChatFocused}
-        persona={stagePersona(configForTask(app.config, subject.task), subject.task.stage)?.persona}
+        persona={stagePersona(configForTask(app.config, viewed.task), viewed.task.stage)?.persona}
         draft={filesTab.draft}
         onDraftChange={filesTab.setDraft}
-        onSubmit={sendFromFiles}
+        onSubmit={(text) => {
+          const sent = filesTab.send(about, text);
+          if (sent) refresh();
+          return sent;
+        }}
         onKeyAction={runAction}
-        width={frame.layout.files.input.width}
+        width={input.width}
       />
     );
   };

@@ -1,8 +1,8 @@
-import type { ChangedFile } from '../../views/changed-files.js';
-import { clampIndex } from '../clamp.js';
-import { diffRowCount, shownHunkRows } from './changes-lines.js';
+import type { ChangedFile } from '../../../git/change-set.js';
+import { clampIndex } from '../../clamp.js';
+import { CHANGE_LINE_CAP, DIFF_START, type ViewState } from '../task-view-state.js';
+import { diffRowCount, shownHunkRows } from './diff-lines.js';
 import { hunkOnScreen, scrollToHunk, stepHunk, type DiffWindow } from './hunk-selection.js';
-import { CHANGE_LINE_CAP, DIFF_START, type ViewState } from './task-view-state.js';
 
 /** Finds the selected file again by path, else the nearest one; with no files left the diff and the input yield to the list. */
 export function resolveChange(state: ViewState, files: readonly ChangedFile[]): ViewState {

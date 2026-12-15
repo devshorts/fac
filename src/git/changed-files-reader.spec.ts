@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { CliGitService } from '../git/cli-git-service.js';
-import { GitError } from '../git/git-error.js';
 import { ChangeFixtureRepo } from '../testing/change-fixture-repo.js';
-import { changeSummaryLabel, type ChangeSet } from './changed-files.js';
+import type { ChangeSet } from './change-set.js';
 import { ChangedFilesReader, type ChangedFilesRequest } from './changed-files-reader.js';
+import { CliGitService } from './cli-git-service.js';
+import { GitError } from './git-error.js';
 
 describe('ChangedFilesReader', () => {
   let repo: ChangeFixtureRepo;
@@ -45,7 +45,8 @@ describe('ChangedFilesReader', () => {
     expect(statesOf(set)).toEqual(['a.txt modified committed', 'b.txt deleted committed', 'd.txt renamed committed', 'new.txt added committed']);
     expect(set.files[2]?.oldPath).toBe('c.txt');
     expect(set.files.map((file) => `${file.additions} ${file.deletions}`)).toEqual(numstat());
-    expect(changeSummaryLabel(set)).toBe('4 files +4 -3');
+    expect(set.totals).toEqual({ files: 4, insertions: 4, deletions: 3 });
+    expect(set.uncommittedFiles).toBe(0);
     expect(set.source).toEqual({ kind: 'worktree', base: 'origin/main' });
   });
 
@@ -64,7 +65,8 @@ describe('ChangedFilesReader', () => {
     ]);
     expect(set.files[0]?.hunks.map((hunk) => hunk.commit)).toEqual(['committed', 'uncommitted']);
     expect(set.files[3]?.hunks.map((hunk) => hunk.commit)).toEqual(['uncommitted']);
-    expect(changeSummaryLabel(set)).toBe('5 files +6 -4, 2 uncommitted');
+    expect(set.totals).toEqual({ files: 5, insertions: 6, deletions: 4 });
+    expect(set.uncommittedFiles).toBe(2);
   });
 
   it('marks a file edited in a commit and then renamed as both', () => {

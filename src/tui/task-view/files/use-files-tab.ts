@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
-import { FactoryError } from '../../engine/errors.js';
-import { EMPTY_EDITOR, type LineEditorState } from '../line-editor.js';
-import { ChangesMemo } from './changes-memo.js';
+import type { FactoryAppApi, TaskView } from '../../../engine/engine-contracts.js';
+import { errorMessage, FactoryError } from '../../../engine/errors.js';
+import { KeyedMemo } from '../../keyed-memo.js';
+import type { LineEditorState } from '../../line-editor.js';
+import { useTaskDrafts } from '../../use-task-drafts.js';
+import { changesKey, readChangeSet, type ChangesRead } from './changes-read.js';
+import { notSentStatus, sendFileChat, type FileChatSubject } from './file-chat.js';
 import type { FileChatStatus, FilesTabData } from './files-panes.js';
 
 export interface FilesTabSource {
@@ -21,29 +24,36 @@ export interface FilesTab {
   /** The task's unsent message. */
   readonly draft: LineEditorState;
   setDraft(draft: LineEditorState): void;
-  /** Shows the outcome of a send under the diff. */
-  report(status: FileChatStatus): void;
+  /** Sends a message about the file or hunk and shows the outcome under the diff. Returns true when sent. */
+  send(about: Pick<FileChatSubject, 'file' | 'hunk'>, text: string): boolean;
   clearReport(): void;
 }
 
 /** The Files tab's state outside ViewState: the changes read from git, each task's draft and the last send's outcome. */
 export function useFilesTab(app: FactoryAppApi, { view, pollMs, refresh }: FilesTabSource): FilesTab {
-  const changes = useMemo(() => new ChangesMemo(), []);
-  const [drafts, setDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
+  const changes = useMemo(() => new KeyedMemo<ChangesRead>(), []);
+  const drafts = useTaskDrafts();
   const [sent, setSent] = useState<{ readonly taskId: string; readonly status: FileChatStatus } | undefined>();
   const taskId = view?.task.id;
   const head = useWorktreeHead(app, taskId, pollMs);
 
   if (view === undefined) changes.forget();
   const message = sent !== undefined && sent.taskId === taskId ? sent.status : undefined;
+  const read = (shown: TaskView) => changes.read(changesKey({ view: shown, head, refresh }), () => readChangeSet(app, shown.task.id));
   return {
-    data: view === undefined ? undefined : { changes: changes.read(app, { view, head, refresh }), message },
-    draft: (taskId === undefined ? undefined : drafts.get(taskId)) ?? EMPTY_EDITOR,
-    setDraft: (draft) => {
-      if (taskId !== undefined) setDrafts((current) => new Map(current).set(taskId, draft));
-    },
-    report: (status) => {
-      if (taskId !== undefined) setSent({ taskId, status });
+    data: view === undefined ? undefined : { changes: read(view), message },
+    draft: drafts.of(taskId),
+    setDraft: (draft) => drafts.set(taskId, draft),
+    send: (about, text) => {
+      if (view === undefined) return false;
+      const { task } = view;
+      try {
+        setSent({ taskId: task.id, status: { spans: sendFileChat(app, { task, ...about, text }), error: false } });
+        return true;
+      } catch (error) {
+        setSent({ taskId: task.id, status: notSentStatus(errorMessage(error)) });
+        return false;
+      }
     },
     clearReport: () => setSent(undefined),
   };

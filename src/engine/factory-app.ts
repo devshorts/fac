@@ -5,6 +5,8 @@ import { loadFactoryConfig } from '../config/loader.js';
 import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
+import type { ChangeSet } from '../git/change-set.js';
+import { ChangedFilesReader } from '../git/changed-files-reader.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import type { DiffBases, WorktreeChanges } from '../git/git-service.js';
 import { GhPullRequestService } from '../github/gh-pull-request-service.js';
@@ -50,8 +52,6 @@ import {
   type TaskState,
   type TaskStatus,
 } from '../tasks/task-state.js';
-import { ChangedFilesReader } from '../views/changed-files-reader.js';
-import type { ChangeSet } from '../views/changed-files.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
 import type {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { addedFile, changedFile, changedHunk } from '../../testing/changed-file-fixtures.js';
-import { moveHunk, openFileChat, resolveChange, showMoreDiff } from './files-view.js';
-import { CHANGE_LINE_CAP, INITIAL_VIEW, type ViewState } from './task-view-state.js';
+import { addedFile, changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
+import { CHANGE_LINE_CAP, INITIAL_VIEW, type ViewState } from '../task-view-state.js';
+import { moveHunk, openFileChat, resolveChange, showMoreDiff } from './files-transitions.js';
 
 function at(overrides: Partial<ViewState>): ViewState {
   return { ...INITIAL_VIEW, tab: 'files', ...overrides };

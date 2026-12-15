@@ -1,5 +1,5 @@
-import { clampIndex } from '../clamp.js';
-import { clampScroll } from './task-view-state.js';
+import { clampIndex } from '../../clamp.js';
+import { clampScroll } from '../task-view-state.js';
 
 /** The diff of the selected file as the pane shows it. */
 export interface DiffWindow {

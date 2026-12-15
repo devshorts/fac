@@ -1,11 +1,11 @@
-import { Card } from '../card.js';
-import type { DispatchedAction } from '../key-actions.js';
-import { useKeyBindings } from '../key-bindings-context.js';
-import type { LineEditorState } from '../line-editor.js';
-import { useLineInputKeys } from '../line-input-keys.js';
-import { lineInputSpans } from '../line-input-spans.js';
-import { FILE_CHAT_INPUT_ROWS, innerWidth } from '../screen-layout.js';
-import { StyledLineText } from '../text/styled-line.js';
+import { Card } from '../../card.js';
+import type { DispatchedAction } from '../../key-actions.js';
+import { useKeyBindings } from '../../key-bindings-context.js';
+import type { LineEditorState } from '../../line-editor.js';
+import { useLineInputKeys } from '../../line-input-keys.js';
+import { lineInputSpans } from '../../line-input-spans.js';
+import { FILE_CHAT_INPUT_ROWS, innerWidth } from '../../screen-layout.js';
+import { StyledLineText } from '../../text/styled-line.js';
 import { fileChatPlaceholder, fileChatRoute, fileChatTitle, type FileChatSubject } from './file-chat.js';
 
 export interface FileChatInputProps extends FileChatSubject {

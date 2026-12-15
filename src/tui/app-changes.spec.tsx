@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
-import { GitError } from '../git/cli-git-service.js';
+import type { ChangeSet } from '../git/change-set.js';
+import { GitError } from '../git/git-error.js';
 import type { TaskStatus } from '../tasks/task-state.js';
-import { addedFile, changedFile, changedHunk, changeSetOf } from '../testing/changed-file-fixtures.js';
+import { addedFile, changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
-import type { ChangeSet } from '../views/changed-files.js';
 import type { TerminalSize } from './screen-layout.js';
 
 const WIDE: TerminalSize = { columns: 120, rows: 30 };
@@ -23,7 +23,7 @@ const TWO_HUNKS = changedFile('src/app.ts', {
   ],
 });
 const OTHER = changedFile('src/other.ts', { hunks: [changedHunk({ start: 7, lines: ['-gone'] })] });
-const CHANGES = changeSetOf([TWO_HUNKS, OTHER]);
+const CHANGES = sampleChangeSet([TWO_HUNKS, OTHER]);
 
 const harnesses: TuiHarness[] = [];
 
@@ -94,7 +94,7 @@ describe('Files tab', () => {
 
   it('runs git again when a poll finds that HEAD moved', async () => {
     const h = await openFiles({ pollMs: 20 });
-    h.app.changeSet.mockReturnValue(changeSetOf([OTHER]));
+    h.app.changeSet.mockReturnValue(sampleChangeSet([OTHER]));
     expect(h.app.changeSet).toHaveBeenCalledTimes(1);
 
     h.app.worktreeHead.mockReturnValue('def456');
@@ -113,7 +113,7 @@ describe('Files tab', () => {
 
   it('keeps the file selected when a reload adds one before it', async () => {
     const h = await openFiles();
-    h.app.changeSet.mockReturnValue(changeSetOf([changedFile('src/aaa.ts'), TWO_HUNKS, OTHER]));
+    h.app.changeSet.mockReturnValue(sampleChangeSet([changedFile('src/aaa.ts'), TWO_HUNKS, OTHER]));
 
     await h.press('u');
 
@@ -140,7 +140,7 @@ describe('Files tab', () => {
   });
 
   it('shows 500 more lines of a long diff with e, keeping the scroll', async () => {
-    const h = await openFiles({ changes: changeSetOf([addedFile('long.txt', 1240)]) });
+    const h = await openFiles({ changes: sampleChangeSet([addedFile('long.txt', 1240)]) });
     await h.press(KEYS.right, 'j');
     expect(h.frame()).toContain('lines 2-');
 
@@ -165,20 +165,20 @@ describe('Files tab', () => {
   });
 
   it.each<{ name: string; changes: ChangeSet; texts: string[] }>([
-    { name: 'no changes', changes: changeSetOf([]), texts: ['0 files', 'No changes yet.', 'The branch and worktree match origin/main.'] },
+    { name: 'no changes', changes: sampleChangeSet([]), texts: ['0 files', 'No changes yet.', 'The branch and worktree match origin/main.'] },
     {
       name: 'a cleaned task whose branch is gone',
-      changes: changeSetOf([], { kind: 'gone' }),
+      changes: sampleChangeSet([], { kind: 'gone' }),
       texts: ['No changes to show.', 'The worktree was cleaned up and the branch is gone.'],
     },
     {
       name: 'a binary file',
-      changes: changeSetOf([changedFile('a.png', { binary: true, hunks: [], status: 'added' })]),
+      changes: sampleChangeSet([changedFile('a.png', { binary: true, hunks: [], status: 'added' })]),
       texts: ['bin', 'Binary file changed.'],
     },
     {
       name: 'a kept branch',
-      changes: changeSetOf([OTHER], { kind: 'branch', branch: 'factory/T-001' }),
+      changes: sampleChangeSet([OTHER], { kind: 'branch', branch: 'factory/T-001' }),
       texts: ['worktree removed; showing the branch'],
     },
   ])('shows $name', async ({ changes, texts }) => {
@@ -297,7 +297,7 @@ describe('Files message input', () => {
   it('creates a follow-up task from a done task', async () => {
     const h = TuiHarness.create([taskView('T-001', { status: 'done' })], { size: WIDE });
     harnesses.push(h);
-    h.app.changeSet.mockReturnValue(changeSetOf([OTHER], { kind: 'branch', branch: 'factory/T-001' }));
+    h.app.changeSet.mockReturnValue(sampleChangeSet([OTHER], { kind: 'branch', branch: 'factory/T-001' }));
     await h.start();
     await h.press('A', KEYS.enter, ...TO_FILES, KEYS.down, 'm');
     expect(h.frame()).toContain('New follow-up task: src/other.ts (committed) lines 7-7');
@@ -314,7 +314,7 @@ describe('Files message input', () => {
   });
 
   it('m says so when no file is selected', async () => {
-    const h = await openFiles({ changes: changeSetOf([]) });
+    const h = await openFiles({ changes: sampleChangeSet([]) });
 
     await h.press('m');
 

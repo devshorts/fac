@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { GateSource, TaskStatus } from '../../tasks/task-state.js';
+import type { GateSource, TaskStatus } from '../tasks/task-state.js';
 import { promptRoute, sendPrompt } from './prompt-route.js';
 
 class RecordingApp {

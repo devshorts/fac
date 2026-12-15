@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { FactoryError } from '../../engine/errors.js';
-import type { TaskStatus } from '../../tasks/task-state.js';
-import { changedFile, changedHunk } from '../../testing/changed-file-fixtures.js';
-import { taskView } from '../../testing/fake-factory-app.js';
+import { FactoryError } from '../../../engine/errors.js';
+import type { TaskStatus } from '../../../tasks/task-state.js';
+import { changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
+import { taskView } from '../../../testing/fake-factory-app.js';
 import { fileChatPlaceholder, fileChatRoute, fileChatTitle, sendFileChat, type FileChatRoute } from './file-chat.js';
 
 const HUNK = changedHunk({ start: 40, lines: [' a', '+b', ' c'] });

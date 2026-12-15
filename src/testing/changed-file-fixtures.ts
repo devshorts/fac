@@ -1,6 +1,5 @@
+import { changeSetOf, type ChangedFile, type ChangedHunk, type ChangeSet, type ChangeSource } from '../git/change-set.js';
 import type { DiffLine } from '../git/unified-diff.js';
-import { sumDiffTotals } from '../views/change-size.js';
-import type { ChangedFile, ChangedHunk, ChangeSet } from '../views/changed-files.js';
 
 /** A hunk whose lines are written as a diff prints them: '+added', '-removed' or ' context'. */
 export function changedHunk(request: {
@@ -53,11 +52,7 @@ export function addedFile(path: string, lineCount: number): ChangedFile {
   return changedFile(path, { status: 'added', hunks: [hunk] });
 }
 
-export function changeSetOf(files: readonly ChangedFile[], source: ChangeSet['source'] = { kind: 'worktree', base: 'origin/main' }): ChangeSet {
-  return {
-    source,
-    files,
-    totals: sumDiffTotals(files.map((file) => ({ insertions: file.additions, deletions: file.deletions }))),
-    uncommittedFiles: files.filter((file) => file.commit !== 'committed').length,
-  };
+/** The files of a task worktree compared with origin/main, unless `source` says otherwise. */
+export function sampleChangeSet(files: readonly ChangedFile[], source: ChangeSource = { kind: 'worktree', base: 'origin/main' }): ChangeSet {
+  return changeSetOf(source, files);
 }

@@ -1,7 +1,7 @@
 import { FactoryError } from '../engine/errors.js';
-import type { GitService } from '../git/git-service.js';
-import { parseUnifiedDiff, type DiffFile } from '../git/unified-diff.js';
-import { buildChangeSet, type ChangeSet } from './changed-files.js';
+import { buildChangeSet, changeSetOf, type ChangeSet } from './change-set.js';
+import type { GitService } from './git-service.js';
+import { parseUnifiedDiff, type DiffFile } from './unified-diff.js';
 
 const SHORT_SHA = 8;
 
@@ -42,7 +42,7 @@ export class ChangedFilesReader {
   private readBranch(request: ChangedFilesRequest): ChangeSet {
     const { repoRoot, branch } = request;
     const tip = this.resolve(repoRoot, branch);
-    if (tip === undefined) return buildChangeSet({ kind: 'gone' }, { full: [], committed: [], uncommitted: [] });
+    if (tip === undefined) return changeSetOf({ kind: 'gone' }, []);
 
     const committed = this.commitDiff(repoRoot, this.branchBase(tip, request), tip);
     return buildChangeSet({ kind: 'branch', branch }, { full: committed, committed, uncommitted: [] });

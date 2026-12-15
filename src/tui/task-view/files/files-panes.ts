@@ -1,12 +1,14 @@
-import type { FactoryError } from '../../engine/errors.js';
-import { GitError } from '../../git/cli-git-service.js';
-import { commitStateLabel, type ChangedFile, type ChangedHunk, type ChangeSet, type ChangeSource } from '../../views/changed-files.js';
-import type { FilesLayout } from '../screen-layout.js';
-import { EMPTY_LINE, plainLine, span, type Span, type StyledLine } from '../text/styled-text.js';
-import { terminalText } from '../text/terminal-text.js';
-import { clipSpans, ELLIPSIS, wrapSpans } from '../text/word-wrap.js';
-import { changeListLines, changeSummaryLine, diffLines } from './changes-lines.js';
-import type { ViewState } from './task-view-state.js';
+import type { ChangedFile, ChangedHunk, ChangeSource } from '../../../git/change-set.js';
+import { commitStateLabel } from '../../../views/changed-files.js';
+import { filesDiffWidth, type FilesLayout, type FilesTabRows } from '../../screen-layout.js';
+import { EMPTY_LINE, plainLine, span, type Span, type StyledLine } from '../../text/styled-text.js';
+import { terminalText } from '../../text/terminal-text.js';
+import { clipSpans, ELLIPSIS, wrapSpans } from '../../text/word-wrap.js';
+import type { ViewState } from '../task-view-state.js';
+import type { ChangesRead } from './changes-read.js';
+import { diffLines } from './diff-lines.js';
+import { changeListLines, changeSummaryLine } from './file-list-lines.js';
+import { resolveChange } from './files-transitions.js';
 
 /** The outcome of the last message sent from the Files tab, shown under the diff in place of the position. */
 export interface FileChatStatus {
@@ -17,7 +19,7 @@ export interface FileChatStatus {
 
 /** What App reads for the Files tab. */
 export interface FilesTabData {
-  readonly changes: ChangeSet | FactoryError;
+  readonly changes: ChangesRead;
   readonly message: FileChatStatus | undefined;
 }
 
@@ -44,22 +46,23 @@ export interface FilesFrame {
 const MAX_STATUS_ROWS = 3;
 const NO_DIFF = { heading: undefined, file: undefined, hunk: undefined, hunkRows: [], shown: 0, total: 0 };
 
-export function changedFilesOf(changes: ChangeSet | FactoryError): readonly ChangedFile[] {
-  return 'files' in changes ? changes.files : [];
+function changedFilesOf(changes: ChangesRead): readonly ChangedFile[] {
+  return changes.kind === 'read' ? changes.set.files : [];
 }
 
 /** The list card's rows: the summary and the visible files, or why there are none. */
 export function filesListLines(
-  changes: ChangeSet | FactoryError,
+  changes: ChangesRead,
   state: Pick<ViewState, 'change' | 'focus'>,
   layout: Pick<FilesLayout, 'listWidth' | 'listRows'>,
 ): StyledLine[] {
   const { listWidth: width, listRows: rows } = layout;
-  if (!('files' in changes)) return [plainLine('Could not read the changes.', 'red')];
-  if (changes.source.kind === 'gone') return [plainLine('No changes to show.', 'dim')];
-  const summary = changeSummaryLine(changes, width);
-  if (changes.files.length === 0) return [summary, plainLine('No changes yet.', 'dim')];
-  return [summary, ...changeListLines(changes.files, { selected: state.change, focused: state.focus === 'panel', width, rows })];
+  if (changes.kind === 'failed') return [plainLine('Could not read the changes.', 'red')];
+  const { set } = changes;
+  if (set.source.kind === 'gone') return [plainLine('No changes to show.', 'dim')];
+  const summary = changeSummaryLine(set, width);
+  if (set.files.length === 0) return [summary, plainLine('No changes yet.', 'dim')];
+  return [summary, ...changeListLines(set.files, { selected: state.change, focused: state.focus === 'panel', width, rows })];
 }
 
 function noChangesText(source: ChangeSource): string {
@@ -73,8 +76,7 @@ function noChangesText(source: ChangeSource): string {
   }
 }
 
-function errorLines(error: FactoryError, width: number): StyledLine[] {
-  const message = error instanceof GitError && error.stderr.trim().length > 0 ? error.stderr.trim() : error.message;
+function failureLines(message: string, width: number): StyledLine[] {
   const rows = message.split('\n').flatMap((line) => wrapSpans([span(terminalText(line), 'red')], { width, indent: 0 }));
   return [...rows, plainLine('u retries.', 'dim')];
 }
@@ -91,14 +93,15 @@ function noHunksText(file: ChangedFile): string {
 }
 
 export function diffPane(
-  changes: ChangeSet | FactoryError,
+  changes: ChangesRead,
   state: Pick<ViewState, 'change' | 'hunk' | 'diffLimit'>,
   width: number,
 ): DiffPane {
-  if (!('files' in changes)) return { ...NO_DIFF, lines: errorLines(changes, width) };
-  const file = changes.files[state.change];
+  if (changes.kind === 'failed') return { ...NO_DIFF, lines: failureLines(changes.message, width) };
+  const { files, source } = changes.set;
+  const file = files[state.change];
   if (file === undefined) {
-    return { ...NO_DIFF, lines: wrapSpans([span(noChangesText(changes.source), 'dim')], { width, indent: 0 }) };
+    return { ...NO_DIFF, lines: wrapSpans([span(noChangesText(source), 'dim')], { width, indent: 0 }) };
   }
 
   const heading = { title: terminalText(file.path), subtitle: `${statusWords(file)}, ${commitStateLabel(file.commit)}` };
@@ -118,7 +121,7 @@ function messageLines({ spans, error }: FileChatStatus, width: number): StyledLi
 }
 
 /** Rows the status takes under the diff. */
-export function statusRowCount(message: FileChatStatus | undefined, width: number): number {
+function statusRowCount(message: FileChatStatus | undefined, width: number): number {
   return message === undefined ? 1 : messageLines(message, width).length;
 }
 
@@ -137,10 +140,28 @@ export function filesStatusLines(
 ): StyledLine[] {
   const { pane, state, width, scroll, viewport } = request;
   if (message !== undefined) return messageLines(message, width);
-  const branchShown = 'files' in changes && changes.source.kind === 'branch' && pane.file !== undefined;
+  const branchShown = changes.kind === 'read' && changes.set.source.kind === 'branch' && pane.file !== undefined;
   const parts = [positionText(pane, { hunk: state.hunk, scroll, viewport }), branchShown ? 'worktree removed; showing the branch' : ''];
   const text = parts.filter((part) => part.length > 0).join('   ');
   return [{ spans: clipSpans([span(text, 'dim')], width) }];
+}
+
+/** What the Files tab decides before its layout is known. */
+export interface FilesSelection {
+  /** The view state resolved against the changed files. */
+  readonly shown: ViewState;
+  readonly changePaths: readonly string[];
+  readonly rows: FilesTabRows;
+}
+
+export function filesSelection({ changes, message }: FilesTabData, viewState: ViewState, columns: number): FilesSelection {
+  const files = changedFilesOf(changes);
+  const shown = resolveChange(viewState, files);
+  return {
+    shown,
+    changePaths: files.map((file) => file.path),
+    rows: { inputOpen: shown.focus === 'input', statusRows: statusRowCount(message, filesDiffWidth(columns)) },
+  };
 }
 
 export function filesFrame(

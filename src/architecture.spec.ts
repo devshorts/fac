@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { packageDefaultsDir } from '../config/init.js';
+import { packageDefaultsDir } from './config/init.js';
 
 const ROOT = path.dirname(packageDefaultsDir());
 
@@ -37,5 +37,11 @@ describe('reading diffs', () => {
 
   it('runs git only through the git service', () => {
     expect(filesMatching('', /execFileSync\('git'/)).toEqual(['src/git/cli-git-service.ts']);
+  });
+});
+
+describe('the layers', () => {
+  it('keeps the engine and git below the views', () => {
+    expect([...filesMatching('engine', /from '[^']*\/views\//), ...filesMatching('git', /from '[^']*\/views\//)]).toEqual([]);
   });
 });

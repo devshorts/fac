@@ -46,6 +46,8 @@ export interface TuiControls {
   showGraph(): void;
   /** Graph overlay: scrolls one line up (-1) or down (+1). */
   scrollGraph(delta: -1 | 1): void;
+  /** Graph overlay: shows the other tab (workflow or files) from its first line. */
+  switchGraphTab(): void;
   closeGraph(): void;
   quit(): void;
   /** Moves the f cursor to the next task file. */
@@ -275,6 +277,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     graph: () => controls.showGraph(),
     'graph-scroll-up': () => controls.scrollGraph(-1),
     'graph-scroll-down': () => controls.scrollGraph(1),
+    'graph-tab': () => controls.switchGraphTab(),
     'graph-close': () => controls.closeGraph(),
     help: () => controls.showHelp(),
     quit: () => controls.quit(),

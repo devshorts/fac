@@ -4,7 +4,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
-const GRAPH_FOOTER = 'up/down scroll  esc close';
+const GRAPH_FOOTER = 'up/down scroll  left/right tab  esc close';
 const harnesses: TuiHarness[] = [];
 
 async function started(views: TaskView[], rows = 40): Promise<TuiHarness> {
@@ -35,6 +35,32 @@ describe('TUI graph overlay', () => {
     expect(h.frame()).toContain('Task T-001');
   });
 
+  it('right switches to the files tab, left back, esc closes', async () => {
+    const h = await started([taskView('T-001', { status: 'ready' })]);
+
+    await h.press('g', KEYS.right);
+
+    expect(h.frame()).toContain('By stage');
+    expect(h.frame()).toContain('design.md');
+    expect(h.frame()).not.toContain('workflow: 3 stages');
+
+    await h.press(KEYS.left);
+
+    expect(h.frame()).toContain('workflow: 3 stages');
+
+    await h.press(KEYS.esc);
+
+    expect(h.frame()).not.toContain(GRAPH_FOOTER);
+  });
+
+  it('g always opens on the workflow tab', async () => {
+    const h = await started([taskView('T-001', { status: 'ready' })]);
+
+    await h.press('g', 'l', KEYS.esc, 'g');
+
+    expect(h.frame()).toContain('workflow: 3 stages');
+  });
+
   it('ignores other keys while open', async () => {
     const h = await started([taskView('T-001', { status: 'ready' })]);
 
@@ -45,7 +71,7 @@ describe('TUI graph overlay', () => {
   });
 
   it('scrolls a tree taller than the overlay and shows where it sits', async () => {
-    const h = await started([taskView('T-001', { status: 'ready' })], 7);
+    const h = await started([taskView('T-001', { status: 'ready' })], 8);
 
     await h.press('g');
 
@@ -67,5 +93,6 @@ describe('TUI graph overlay', () => {
     expect(h.frame()).toMatch(/g\s+Show the workflow graph \(esc closes it\)/);
     expect(h.frame()).toContain('In the graph');
     expect(h.frame()).toContain('Scroll the graph down');
+    expect(h.frame()).toMatch(/left\/right\s+Switch between the workflow and files tabs/);
   });
 });

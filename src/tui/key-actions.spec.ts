@@ -34,6 +34,7 @@ class RecordingControls implements TuiControls {
   closedApprovals = 0;
   graphOpened = 0;
   graphClosed = 0;
+  graphTabSwitches = 0;
   readonly graphScrolls: number[] = [];
   mouseToggles = 0;
   helpCloses = 0;
@@ -70,6 +71,9 @@ class RecordingControls implements TuiControls {
   }
   closeGraph(): void {
     this.graphClosed += 1;
+  }
+  switchGraphTab(): void {
+    this.graphTabSwitches += 1;
   }
   quit(): void {}
   advanceFile(): void {}
@@ -184,6 +188,15 @@ describe('graph keys', () => {
     expect(opened.controls.graphOpened).toBe(1);
     expect([...up.controls.graphScrolls, ...down.controls.graphScrolls]).toEqual([-1, 1]);
     expect(closed.controls.graphClosed).toBe(1);
+  });
+
+  it('left/right switches the graph tab', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'ready');
+
+    const switched = await press(h, { taskId, action: 'graph-tab' });
+
+    expect(switched.controls.graphTabSwitches).toBe(1);
   });
 });
 

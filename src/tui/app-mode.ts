@@ -1,3 +1,4 @@
+import type { GraphTab } from './graph-overlay.js';
 import type { LinePurpose, PendingApproval } from './key-actions.js';
 
 /** Which screen App shows under any overlay. */
@@ -7,7 +8,7 @@ export type Screen = { kind: 'list' } | { kind: 'view'; taskId: string };
 export type Mode =
   | { kind: 'browse' }
   | { kind: 'help'; scroll: number }
-  | { kind: 'graph'; scroll: number }
+  | { kind: 'graph'; tab: GraphTab; scroll: number }
   | { kind: 'line'; purpose: LinePurpose; taskId: string }
   | { kind: 'confirm'; pending: PendingApproval; returnTo: Screen };
 

@@ -89,6 +89,14 @@ describe('resolveKeyAction', () => {
     expect(resolveKeyAction('K', inkKey({ shift: true }), 'tabs')).toBeUndefined();
   });
 
+  it('switches graph tabs with left/right or h/l inside the graph only', () => {
+    expect(resolveKeyAction('', inkKey({ leftArrow: true }), 'graph')).toBe('graph-tab');
+    expect(resolveKeyAction('', inkKey({ rightArrow: true }), 'graph')).toBe('graph-tab');
+    expect(resolveKeyAction('h', inkKey(), 'graph')).toBe('graph-tab');
+    expect(resolveKeyAction('l', inkKey(), 'graph')).toBe('graph-tab');
+    expect(resolveKeyAction('l', inkKey(), 'list')).toBeUndefined();
+  });
+
   it('keeps every line of the terminal note under 70 characters', () => {
     expect(REORDER_TERMINAL_NOTE.split('\n').filter((line) => line.length >= 70)).toEqual([]);
   });
@@ -170,7 +178,7 @@ describe('footerEntries', () => {
     { scope: 'reader', expected: 'up/down scroll  esc back to files' },
     { scope: 'input', expected: 'enter send  up/down scroll  tab expand tools  esc leave input' },
     { scope: 'confirm', expected: 'y approve  n/esc cancel' },
-    { scope: 'graph', expected: 'up/down scroll  esc close' },
+    { scope: 'graph', expected: 'up/down scroll  left/right tab  esc close' },
     { scope: 'help', expected: 'up/down scroll  any key close' },
   ] as const)('lists the footer of $scope', ({ scope, expected }) => {
     expect(

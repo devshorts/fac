@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { FileUiPreferences, UNSAVED_UI_PREFERENCES, uiPreferencesFile } from './ui-preferences.js';
+import { dashboardSplitStore, FileUiPreferences, UNSAVED_UI_PREFERENCES, uiPreferencesFile } from './ui-preferences.js';
 
 describe('FileUiPreferences', () => {
   let dir: string;
@@ -72,6 +72,39 @@ describe('UNSAVED_UI_PREFERENCES', () => {
     UNSAVED_UI_PREFERENCES.save({ dashboardSplit: 0.5 });
 
     expect(UNSAVED_UI_PREFERENCES.load()).toEqual({});
+  });
+});
+
+describe('dashboardSplitStore', () => {
+  let dir: string;
+  let preferences: FileUiPreferences;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-dashboard-split-'));
+    preferences = new FileUiPreferences(path.join(dir, 'ui.yml'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('saves the ratio as dashboardSplit and loads it back', () => {
+    const split = dashboardSplitStore(preferences);
+
+    split.save(0.4);
+
+    expect(preferences.load()).toEqual({ dashboardSplit: 0.4 });
+    expect(split.load()).toBe(0.4);
+  });
+
+  it('removes dashboardSplit when the ratio is reset', () => {
+    preferences.save({ dashboardSplit: 0.4 });
+    const split = dashboardSplitStore(preferences);
+
+    split.save(undefined);
+
+    expect(preferences.load()).toEqual({});
+    expect(split.load()).toBeUndefined();
   });
 });
 

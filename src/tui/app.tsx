@@ -1,5 +1,5 @@
 import { Box, useApp, useWindowSize, type Key } from 'ink';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
 import { configForTask } from '../engine/task-workflow.js';
@@ -34,16 +34,7 @@ import { resolveKeyAction, type KeyScope } from './key-bindings.js';
 import { EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
-import {
-  DASHBOARD_SPLIT,
-  DASHBOARD_SPLIT_MIN_COLUMNS,
-  helpLayout,
-  nudgeSplit,
-  ratioForLeft,
-  SPLIT_STEP_COLUMNS,
-  taskViewPaneBoxes,
-  type SplitRatio,
-} from './screen-layout.js';
+import { DASHBOARD_SPLIT, DASHBOARD_SPLIT_MIN_COLUMNS, helpLayout, SPLIT_STEP_COLUMNS, taskViewPaneBoxes } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
@@ -56,7 +47,8 @@ import { TerminalMouseMode, type MouseModeControl } from './terminal/terminal-mo
 import { StyledLineText } from './text/styled-line.js';
 import { span, type StyledLine } from './text/styled-text.js';
 import { clipSpans } from './text/word-wrap.js';
-import { UNSAVED_UI_PREFERENCES, type UiPreferences, type UiPreferencesStore } from './ui-preferences.js';
+import { dashboardSplitStore, UNSAVED_UI_PREFERENCES, type UiPreferencesStore } from './ui-preferences.js';
+import { useSplitRatio } from './use-split-ratio.js';
 import { useTaskViews } from './use-task-views.js';
 import { buildDashboardFrame, buildViewFrame, selectedArtifactRow, selectedLinkOf, type ViewFrame } from './view-frame.js';
 
@@ -89,11 +81,6 @@ interface StatusLine {
 const LIST_SCREEN: Screen = { kind: 'list' };
 const STACKED_SPLIT_NOTICE = `Widen the terminal to ${DASHBOARD_SPLIT_MIN_COLUMNS} columns to resize the panes.`;
 
-/** A grabbed dashboard divider: the list width is the pointer column plus grabOffset. */
-interface DividerDrag {
-  readonly grabOffset: number;
-}
-
 function selectionAfterMove(visible: readonly TaskViewData[], selected: TaskViewData | undefined, delta: number) {
   const index = selected === undefined ? 0 : visible.indexOf(selected);
   return visible[clampIndex(index + delta, visible.length)]?.task.id;
@@ -116,10 +103,6 @@ function pickedStage(mode: Mode): PickedStage | undefined {
   if (mode.kind !== 'stage-pick') return undefined;
   const stage = mode.stages[mode.index];
   return stage === undefined ? undefined : { taskId: mode.taskId, stage };
-}
-
-function splitPreferences(ratio: SplitRatio): UiPreferences {
-  return ratio === undefined ? {} : { dashboardSplit: ratio };
 }
 
 function confirmLine(pending: PendingApproval, width: number): StyledLine {
@@ -162,36 +145,18 @@ export function App({
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW);
   const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
   const [chatDrafts, setChatDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
-  const [splitRatio, setSplitRatio] = useState<SplitRatio>(() => preferences.load().dashboardSplit);
-  const savedSplit = useRef(splitRatio);
-  // A ref, because a press and the motion after it can arrive in one stdin chunk and share a render closure.
-  const drag = useRef<DividerDrag | undefined>(undefined);
-  const [dragging, setDragging] = useState(false);
-  const setDividerDrag = useCallback((next: DividerDrag | undefined) => {
-    drag.current = next;
-    setDragging(next !== undefined);
-  }, []);
+  const splitStore = useMemo(() => dashboardSplitStore(preferences), [preferences]);
+  const split = useSplitRatio({ store: splitStore, spec: DASHBOARD_SPLIT, columns: size.columns, onError: notifyError });
   const chats = useMemo(() => new RunChatCache(app), [app]);
   const links = useMemo(() => new RunLogLinkScanner(app), [app]);
 
   useEffect(() => mouse.setEnabled(mouseOn), [mouse, mouseOn]);
 
-  // Saves from committed state: every report in one stdin chunk sees the same closure, so a release read
-  // with the last moves would otherwise save the ratio from before them.
-  useEffect(() => {
-    if (dragging || splitRatio === savedSplit.current) return;
-    try {
-      preferences.save(splitPreferences(splitRatio));
-      savedSplit.current = splitRatio;
-    } catch (error) {
-      notifyError(errorMessage(error));
-    }
-  }, [preferences, dragging, splitRatio, notifyError]);
-
   const onDashboard = screen.kind === 'list' && mode.kind === 'browse';
+  const dropDivider = split.drop;
   useEffect(() => {
-    if (!onDashboard) setDividerDrag(undefined);
-  }, [onDashboard, setDividerDrag]);
+    if (!onDashboard) dropDivider();
+  }, [onDashboard, dropDivider]);
 
   const rows = useMemo(() => dashboardRows(views, showAll), [views, showAll]);
   const visible = useMemo(() => rows.map((row) => row.view), [rows]);
@@ -216,7 +181,7 @@ export function App({
     [app, chats, links, viewed, detail],
   );
   const frame = viewData === undefined ? undefined : buildViewFrame({ data: viewData, detail, viewState, size });
-  const dashboard = buildDashboardFrame({ size, rows, selected, ratio: splitRatio });
+  const dashboard = buildDashboardFrame({ size, rows, selected, ratio: split.ratio });
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width).length, help.viewport);
   const graphHeight = graphViewportLines(help, graphLines.length);
@@ -270,7 +235,7 @@ export function App({
     navigate,
     toggleMouse: () => {
       setMouseOn(!mouseOn);
-      setDividerDrag(undefined);
+      split.drop();
       notify(mouseOn ? 'Mouse off: drag to select text.' : 'Mouse on.');
     },
     closeHelp: () => setMode({ kind: 'browse' }),
@@ -307,9 +272,9 @@ export function App({
         notify(STACKED_SPLIT_NOTICE);
         return;
       }
-      setSplitRatio(nudgeSplit({ columns: size.columns, ratio: splitRatio, deltaColumns: direction * SPLIT_STEP_COLUMNS }, DASHBOARD_SPLIT));
+      split.nudge(direction * SPLIT_STEP_COLUMNS);
     },
-    resetSplit: () => setSplitRatio(undefined),
+    resetSplit: split.reset,
   };
 
   const runAction = (action: DispatchedAction) => {
@@ -343,7 +308,7 @@ export function App({
   };
 
   const onMouse = (event: MouseEvent) => {
-    const command = routeMouse(event, { mode: mode.kind, frame, dashboard, visible, dragging: drag.current !== undefined });
+    const command = routeMouse(event, { mode: mode.kind, frame, dashboard, visible, dragging: split.isGrabbed() });
     switch (command.kind) {
       case 'scroll-help':
         scrollHelp(command.delta);
@@ -366,16 +331,13 @@ export function App({
         if (command.openUrl !== undefined) openLink(command.openUrl);
         return;
       case 'divider-grab':
-        setDividerDrag({ grabOffset: dashboard.layout.list.width - command.x });
+        split.grab(command.x, dashboard.layout.list.width);
         return;
       case 'divider-move':
-        if (drag.current !== undefined) {
-          const left = command.x + drag.current.grabOffset;
-          setSplitRatio(ratioForLeft(size.columns, left, DASHBOARD_SPLIT));
-        }
+        split.moveTo(command.x);
         return;
       case 'divider-drop':
-        setDividerDrag(undefined);
+        split.drop();
         return;
       case 'none':
         return;
@@ -478,7 +440,7 @@ export function App({
         files={detail.files}
         nextFile={nextFile}
         layout={dashboard.layout}
-        dividerActive={dragging}
+        dividerActive={split.dragging}
       />
     );
   };

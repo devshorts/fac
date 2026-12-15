@@ -4,6 +4,8 @@ import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { z } from 'zod';
 
+import type { SplitRatio } from './screen-layout.js';
+
 /** TUI settings kept across sessions; load strips unknown keys and save keeps them, so other tools may share the file. */
 export const UiPreferencesSchema = z.object({
   /** The list's share of a split dashboard. */
@@ -24,12 +26,8 @@ export class FileUiPreferences implements UiPreferencesStore {
   constructor(private readonly file: string) {}
 
   load(): UiPreferences {
-    try {
-      const parsed = UiPreferencesSchema.safeParse(parseYaml(fs.readFileSync(this.file, 'utf8')));
-      return parsed.success ? parsed.data : {};
-    } catch {
-      return {};
-    }
+    const parsed = UiPreferencesSchema.safeParse(this.loadRaw());
+    return parsed.success ? parsed.data : {};
   }
 
   save(preferences: UiPreferences): void {
@@ -58,6 +56,21 @@ export const UNSAVED_UI_PREFERENCES: UiPreferencesStore = {
   load: () => ({}),
   save: () => undefined,
 };
+
+/** One split's saved ratio; undefined means the split's default. */
+export interface SplitRatioStore {
+  load(): SplitRatio;
+  /** Throws when the ratio cannot be written. */
+  save(ratio: SplitRatio): void;
+}
+
+/** The dashboard split's ratio, kept as dashboardSplit beside the store's other preferences. */
+export function dashboardSplitStore(store: UiPreferencesStore): SplitRatioStore {
+  return {
+    load: () => store.load().dashboardSplit,
+    save: (ratio) => store.save({ ...store.load(), dashboardSplit: ratio }),
+  };
+}
 
 /** `${xdgConfigHome}/fac/ui.yml` when xdgConfigHome is non-empty, else `${home}/.config/fac/ui.yml`. */
 export function uiPreferencesFile(env: { xdgConfigHome: string | undefined; home: string }): string {

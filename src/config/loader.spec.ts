@@ -140,6 +140,23 @@ describe('loadFactoryConfig', () => {
     expect(error.message).toMatch(/^Invalid factory config \(\d+ problems\):\n {2}\.factory\//);
   });
 
+  it('defaults maxParallel to 3', () => {
+    fixture.write('factory.yaml', WORKFLOW);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    expect(loadFactoryConfig(fixture.paths).workflow.maxParallel).toBe(3);
+  });
+
+  it.each(['0', '1.5', '"3"'])('rejects maxParallel: %s naming the field', (value) => {
+    fixture.write('factory.yaml', `maxParallel: ${value}\n${WORKFLOW}`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.issues.map((issue) => issue.path)).toEqual(['maxParallel']);
+    expect(error.message).toContain('maxParallel');
+  });
+
   it('rejects a persona whose name differs from its file stem', () => {
     fixture.write('factory.yaml', WORKFLOW);
     fixture.write('personas/planner.yaml', PLANNER.replace('name: planner', 'name: architect'));
@@ -544,6 +561,15 @@ describe('shipped factory files', () => {
 
     expect(start).toBeGreaterThanOrEqual(0);
     expect(leadIn).toContain('task.note');
+  });
+
+  it.each([packageDefaultsDir(), path.join(PACKAGE_ROOT, '.factory')])('documents maxParallel in %s/factory.yaml', (dir) => {
+    const text = fs.readFileSync(path.join(dir, 'factory.yaml'), 'utf8');
+
+    expect(text).toContain(
+      '# maxParallel: how many agents may work at once; fac starts queued tasks up to this cap (default 3).',
+    );
+    expect(text).toMatch(/^maxParallel: 3$/m);
   });
 
   it("sets this repo's vars.check to its check and build commands", () => {

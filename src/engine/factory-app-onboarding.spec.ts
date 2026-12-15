@@ -54,6 +54,8 @@ describe('FactoryApp onboarding', () => {
 
     expect(task).toMatchObject({ kind: 'onboard', title: 'Onboard fac to this repo', stage: 'onboard', status: 'ready' });
     expect(task.baseRef).toBe(h.repo.git('rev-parse', 'HEAD'));
+    expect(task.queueRank).toBeDefined();
+    expect(task.dependsOn).toEqual([]);
     expect(h.worktreeExists(task)).toBe(true);
     expect(h.taskFile(task.id, 'brief.md')).toContain('# Onboard fac to this repo');
     expect(h.starter.started).toEqual([task.id]);

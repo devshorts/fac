@@ -18,8 +18,9 @@ function driveCommand(context: CliContext): CommandSpec {
     action: async (invocation) => {
       const app = await context.openApp();
       const id = invocation.text(0);
-      const task = await app.drive(id);
+      const { task, startFailure } = await app.drive(id);
       context.io.out(`${id} is ${task.status}${task.note ? `: ${task.note}` : ''}`);
+      if (startFailure !== undefined) context.io.err(`Could not start the next queued task: ${startFailure}`);
     },
   };
 }

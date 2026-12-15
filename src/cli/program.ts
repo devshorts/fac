@@ -7,6 +7,7 @@ import { everydayCommands } from './everyday-commands.js';
 import { helpCommand } from './help-command.js';
 import { inspectCommands } from './inspect-commands.js';
 import { internalCommands } from './internal-commands.js';
+import { queueCommand } from './queue-commands.js';
 import { steeringCommands } from './steering-commands.js';
 
 const HOW_IT_WORKS = `
@@ -21,7 +22,8 @@ How it works:
 const ROOT_EXAMPLES: readonly ExampleSpec[] = [
   { run: 'fac', explain: 'Open the dashboard (press ? inside for keys)' },
   { run: 'fac init', explain: 'Set up .factory/ in this repo' },
-  { run: 'fac new Add CSV export to reports', explain: 'Start a task' },
+  { run: 'fac new Add CSV export to reports', explain: 'Queue a task; it starts when a slot is free' },
+  { run: 'fac queue', explain: 'List unstarted tasks in the order fac will start them' },
   { run: 'fac help new', explain: 'Help and examples for one command' },
 ];
 
@@ -29,6 +31,7 @@ export function allCommandSpecs(context: CliContext): CommandSpec[] {
   return [
     ...everydayCommands(context),
     ...steeringCommands(context),
+    queueCommand(context),
     ...inspectCommands(context),
     ...internalCommands(context),
   ];
@@ -46,7 +49,8 @@ export function buildProgram(context: CliContext): Command {
     if (unknown !== undefined) {
       throw new FactoryError(`Unknown command "${unknown}". Run \`fac help\` for the list of commands.`);
     }
-    await context.launchTui(await context.openApp());
+    const app = await context.openApp();
+    await context.launchTui(app, app.startQueued());
   });
   program.addHelpText('after', `${HOW_IT_WORKS}${formatExamples(ROOT_EXAMPLES)}`);
 

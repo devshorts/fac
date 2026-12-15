@@ -78,8 +78,9 @@ describe('FactoryApp.newTask', () => {
   it('creates a branch, worktree, brief and ready state at the first stage', () => {
     const h = harness();
 
-    const task = h.app.newTask({ title: 'Add Dark Mode: toggle!', brief: 'Users want it.', start: true });
+    const { task, started } = h.app.newTask({ title: 'Add Dark Mode: toggle!', brief: 'Users want it.', after: [] });
 
+    expect(started).toBe(true);
     expect(task).toMatchObject({ id: 'T-001', branch: 'fac/T-001-add-dark-mode-toggle', stage: 'build', status: 'ready' });
     expect(task.baseRef).toBe(h.repo.git('rev-parse', 'main'));
     expect(h.worktreeExists(task)).toBe(true);
@@ -90,7 +91,7 @@ describe('FactoryApp.newTask', () => {
   it('rejects an empty title', () => {
     const h = harness();
 
-    expect(() => h.app.newTask({ title: '  ', brief: '', start: false })).toThrow(FactoryError);
+    expect(() => h.app.newTask({ title: '  ', brief: '', after: [] })).toThrow(FactoryError);
   });
 
   it('leaves no task folder when the base branch does not exist', () => {
@@ -136,7 +137,7 @@ describe('FactoryApp steering', () => {
     setState(h, task.id, { runs: [builderRun('build')] });
 
     h.app.say(task.id, 'use the v2 API');
-    h.app.pause(task.id);
+    h.app.pause(task.id, { source: 'cli' });
 
     expect(h.store.readInbox(task.id, 0).events.map((event) => event.type)).toEqual(['message', 'pause']);
     expect(h.starter.started).toEqual([task.id, task.id]);
@@ -147,7 +148,7 @@ describe('FactoryApp steering', () => {
     const task = h.newTask();
     setState(h, task.id, { status: 'paused' });
 
-    expect(() => h.app.pause(task.id)).toThrow(/Cannot pause T-001: it is paused/);
+    expect(() => h.app.pause(task.id, { source: 'cli' })).toThrow(/Cannot pause T-001: it is paused/);
     expect(() => h.app.stop(task.id)).toThrow(/Cannot stop T-001: it is paused/);
   });
 
@@ -157,7 +158,7 @@ describe('FactoryApp steering', () => {
     setState(h, task.id, { status: 'blocked' });
     holdDriverLock(h, task.id);
 
-    h.app.pause(task.id);
+    h.app.pause(task.id, { source: 'tui' });
     h.app.stop(task.id);
 
     expect(inboxTypes(h, task.id)).toEqual(['pause', 'stop']);

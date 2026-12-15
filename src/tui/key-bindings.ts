@@ -4,6 +4,10 @@ export type KeyAction =
   | 'up'
   | 'down'
   | 'open-view'
+  | 'queue-up'
+  | 'queue-down'
+  | 'queue-top'
+  | 'queue-bottom'
   | 'scroll-up'
   | 'scroll-down'
   | 'tab-prev'
@@ -65,6 +69,29 @@ const BOTH: readonly KeyScope[] = ['list', 'view'];
 const CONFIRM: readonly KeyScope[] = ['confirm'];
 const GRAPH: readonly KeyScope[] = ['graph'];
 
+/** Plain arrows select; with shift or option they reorder, so one press never does both. */
+function plainArrow(key: Key, direction: 'upArrow' | 'downArrow'): boolean {
+  return key[direction] && !key.shift && !key.meta;
+}
+
+function modifiedArrow(key: Key, direction: 'upArrow' | 'downArrow'): boolean {
+  return key[direction] && (key.shift || key.meta);
+}
+
+/**
+ * Shown under the list keys in the ? overlay; the README repeats it verbatim. Each line stays under 70
+ * characters so the overlay does not wrap it.
+ */
+export const REORDER_TERMINAL_NOTE = [
+  'K, J, T and B reorder in every terminal.',
+  'shift+up/down send ESC[1;2A and ESC[1;2B.',
+  'option+up/down send ESC[1;3A and ESC[1;3B, or ESC ESC[A/B.',
+  'shift+home/end send ESC[1;2H and ESC[1;2F.',
+  'iTerm2: not yet confirmed; use K/J/T/B if a key does nothing.',
+  'Terminal.app: not yet confirmed; use K/J/T/B if a key does nothing.',
+  'Cmd+arrow never reaches fac; macOS terminals keep it.',
+].join('\n');
+
 /** The single source of truth for keys: the footer, the ? overlay and the dispatcher all read this table. */
 export const KEY_BINDINGS: readonly KeyBinding[] = [
   {
@@ -73,14 +100,14 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
     key: 'up/k',
     description: 'Select the previous task',
     footer: { key: 'up/down', label: 'move' },
-    matches: (input, key) => key.upArrow || char('k')(input, key),
+    matches: (input, key) => plainArrow(key, 'upArrow') || char('k')(input, key),
   },
   {
     action: 'down',
     scopes: LIST,
     key: 'down/j',
     description: 'Select the next task',
-    matches: (input, key) => key.downArrow || char('j')(input, key),
+    matches: (input, key) => plainArrow(key, 'downArrow') || char('j')(input, key),
   },
   {
     action: 'open-view',
@@ -89,6 +116,35 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
     description: 'Open the selected task in the task view',
     footer: { key: 'enter', label: 'open' },
     matches: (_input, key) => key.return,
+  },
+  {
+    action: 'queue-up',
+    scopes: LIST,
+    key: 'K/shift+up',
+    description: 'Move the queued task up one place',
+    footer: { key: 'J/K', label: 'reorder' },
+    matches: (input, key) => modifiedArrow(key, 'upArrow') || char('K')(input, key),
+  },
+  {
+    action: 'queue-down',
+    scopes: LIST,
+    key: 'J/shift+down',
+    description: 'Move the queued task down one place',
+    matches: (input, key) => modifiedArrow(key, 'downArrow') || char('J')(input, key),
+  },
+  {
+    action: 'queue-top',
+    scopes: LIST,
+    key: 'T/shift+home',
+    description: 'Move the queued task to the top of the queue',
+    matches: (input, key) => (key.home && key.shift) || char('T')(input, key),
+  },
+  {
+    action: 'queue-bottom',
+    scopes: LIST,
+    key: 'B/shift+end',
+    description: 'Move the queued task to the bottom of the queue',
+    matches: (input, key) => (key.end && key.shift) || char('B')(input, key),
   },
   {
     action: 'scroll-up',
@@ -184,7 +240,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
     action: 'pause',
     scopes: BOTH,
     key: 'p',
-    description: 'Pause after this turn; start, or resume a paused/blocked/failed task',
+    description: 'Pause after this turn; start a queued task, or resume a paused one',
     matches: char('p'),
   },
   {

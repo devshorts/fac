@@ -1,12 +1,14 @@
 import { Box, Text } from 'ink';
 
-import { footerText, KEY_BINDINGS, type KeyBinding, type KeyScope } from './key-bindings.js';
+import { footerText, KEY_BINDINGS, REORDER_TERMINAL_NOTE, type KeyBinding, type KeyScope } from './key-bindings.js';
 
 const KEY_COLUMN_WIDTH = Math.max(...KEY_BINDINGS.map((binding) => binding.key.length)) + 2;
 
 interface HelpSection {
   readonly heading: string;
   readonly matches: (binding: KeyBinding) => boolean;
+  /** Dim lines printed below the section's keys. */
+  readonly note?: string;
 }
 
 function only(scope: KeyScope): HelpSection['matches'] {
@@ -14,7 +16,7 @@ function only(scope: KeyScope): HelpSection['matches'] {
 }
 
 const SECTIONS: readonly HelpSection[] = [
-  { heading: 'In the task list', matches: only('list') },
+  { heading: 'In the task list', matches: only('list'), note: REORDER_TERMINAL_NOTE },
   { heading: 'In the task view', matches: only('view') },
   {
     heading: 'In both',
@@ -41,6 +43,11 @@ export function HelpOverlay() {
           <Text bold>{section.heading}</Text>
           {KEY_BINDINGS.filter(section.matches).map((binding) => (
             <BindingRow key={binding.action} binding={binding} />
+          ))}
+          {section.note?.split('\n').map((line) => (
+            <Text key={line} dimColor>
+              {line}
+            </Text>
           ))}
         </Box>
       ))}

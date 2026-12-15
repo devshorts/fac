@@ -261,7 +261,23 @@ function haltCases(): InboxCase[] {
       effect: NONE,
     })),
   );
-  return [...applied, ...ignoredCases];
+  const recorded: InboxCase[] = [
+    {
+      name: 'pause records its source',
+      task: { stage: 'build', status: 'running' },
+      event: { type: 'pause', at: AT, source: 'tui' },
+      expected: { status: 'paused', note: 'paused by tui', updatedAt: FIXTURE_NOW },
+      effect: NONE,
+    },
+    {
+      name: 'pause records its source and reason',
+      task: { stage: 'build', status: 'ready' },
+      event: { type: 'pause', at: AT, source: 'skill', reason: 'waits for T-011' },
+      expected: { status: 'paused', note: 'paused by skill: waits for T-011', updatedAt: FIXTURE_NOW },
+      effect: NONE,
+    },
+  ];
+  return [...applied, ...ignoredCases, ...recorded];
 }
 
 function resumeCases(): InboxCase[] {

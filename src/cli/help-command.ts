@@ -9,22 +9,23 @@ export function helpCommand(program: Command): CommandSpec {
     name: 'help',
     description: 'Show help for fac or one command, with examples',
     group: 'Inspect',
-    arguments: [{ syntax: '[command]', description: 'Command to explain; omit for the overview' }],
+    arguments: [{ syntax: '[command...]', description: 'Command to explain, with its subcommand if any; omit for the overview' }],
     examples: [
       { run: 'fac help', explain: 'List every command and how fac works' },
       { run: 'fac help reply', explain: 'Arguments, options and examples for one command' },
+      { run: 'fac help queue move', explain: 'Help for a subcommand' },
     ],
     action: (invocation) => {
-      const name = invocation.optionalText(0);
-      const target = name === undefined ? program : findCommand(program, name);
+      const names = invocation.optionalText(0)?.split(' ') ?? [];
+      const target = names.reduce(findCommand, program);
       target.configureOutput(program.configureOutput());
       target.outputHelp();
     },
   };
 }
 
-function findCommand(program: Command, name: string): Command {
-  const command = program.commands.find((candidate) => candidate.name() === name);
+function findCommand(parent: Command, name: string): Command {
+  const command = parent.commands.find((candidate) => candidate.name() === name);
   if (command === undefined) {
     throw new FactoryError(`Unknown command "${name}". Run \`fac help\` for the list of commands.`);
   }

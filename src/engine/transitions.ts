@@ -94,6 +94,12 @@ function halt(task: TaskState, note: string, now: string): Transition {
   return { task: { ...task, status: 'paused', note, updatedAt: now }, effect: NO_EFFECT };
 }
 
+/** Inbox lines written before pauses recorded a source read "paused by user". */
+function pauseNote(event: Extract<InboxEvent, { type: 'pause' }>): string {
+  const by = `paused by ${event.source ?? 'user'}`;
+  return event.reason === undefined ? by : `${by}: ${event.reason}`;
+}
+
 function resume(task: TaskState, now: string): Transition {
   if (task.status !== 'paused' && task.status !== 'blocked' && task.status !== 'failed') {
     return ignored(task);
@@ -127,7 +133,7 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
     case 'message':
       return message(task, event.text, now);
     case 'pause':
-      return halt(task, 'paused by user', now);
+      return halt(task, pauseNote(event), now);
     case 'stop':
       return halt(task, 'stopped by user', now);
     case 'resume':

@@ -15,6 +15,8 @@ export interface OptionSpec {
   /** Commander flags, e.g. "-f, --follow" or "--brief <text>". */
   readonly flags: string;
   readonly description: string;
+  /** The option may repeat; its values collect into a string[] read with Invocation.optionList. */
+  readonly repeatable?: true;
 }
 
 export interface ExampleSpec {
@@ -31,6 +33,8 @@ export interface CommandSpec {
   readonly options?: readonly OptionSpec[];
   readonly examples: readonly [ExampleSpec, ...ExampleSpec[]];
   readonly action: (invocation: Invocation) => Promise<void> | void;
+  /** Registered below this command, e.g. `fac queue move`; each carries its own help and examples. */
+  readonly subcommands?: readonly CommandSpec[];
 }
 
 /** Parsed arguments and options of one command invocation. */
@@ -68,6 +72,12 @@ export class Invocation {
     const value = this.options[name];
     return typeof value === 'string' ? value : undefined;
   }
+
+  /** Values of a repeatable option, in the order given; [] when absent. */
+  optionList(name: string): string[] {
+    const value = this.options[name];
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+  }
 }
 
 export function formatExamples(examples: readonly ExampleSpec[]): string {
@@ -81,11 +91,22 @@ export function registerCommand(program: Command, spec: CommandSpec): Command {
     command.argument(argument.syntax, argument.description);
   }
   for (const option of spec.options ?? []) {
-    command.option(option.flags, option.description);
+    if (option.repeatable === true) {
+      command.option(option.flags, option.description, collect, []);
+    } else {
+      command.option(option.flags, option.description);
+    }
   }
   command.addHelpText('after', formatExamples(spec.examples));
   command.action(async () => {
     await spec.action(Invocation.of(command));
   });
+  for (const subcommand of spec.subcommands ?? []) {
+    registerCommand(command, subcommand);
+  }
   return command;
+}
+
+function collect(value: string, previous: string[]): string[] {
+  return [...previous, value];
 }

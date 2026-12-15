@@ -22,9 +22,12 @@
 #
 # Commands see: FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH,
 # FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, and FAC_VAR_<NAME> for each entry in vars.
+#
+# maxParallel: how many agents may work at once; fac starts queued tasks up to this cap (default 3).
 
 baseBranch: main
 branchPrefix: factory/
+maxParallel: 3
 
 # Runs once in each new worktree before the first stage.
 setup: pnpm install --frozen-lockfile

@@ -16,7 +16,8 @@ export interface CliContext {
   readonly io: CliIo;
   openApp(): Promise<FactoryAppApi>;
   initRepo(force: boolean): InitOutcome;
-  launchTui(app: FactoryAppApi): Promise<void>;
+  /** startedFromQueue: ids the queue started just before launch, shown on the first status line. */
+  launchTui(app: FactoryAppApi, startedFromQueue: readonly string[]): Promise<void>;
   /** Runs an interactive program attached to this terminal; returns its exit code. */
   runInteractive(target: ResumeTarget): number;
   readFile(file: string): string;

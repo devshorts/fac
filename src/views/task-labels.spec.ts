@@ -4,6 +4,7 @@ import { WorkflowSchema } from '../config/schema.js';
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import {
   gateKeyFile,
+  queueMarkers,
   resumeCommandLine,
   shellQuote,
   sizeDetailLabel,
@@ -80,5 +81,20 @@ describe('size labels', () => {
   ])('%s', (_name, view, short, detail) => {
     expect(sizeLabel(view)).toBe(short);
     expect(sizeDetailLabel(view)).toBe(detail);
+  });
+});
+
+describe('queueMarkers', () => {
+  it.each([
+    { name: 'an eligible task', entry: { waitsFor: [] }, expected: [] },
+    { name: 'a waiting task', entry: { waitsFor: ['T-008', 'T-009'] }, expected: ['waits for T-008, T-009'] },
+    { name: 'a task held without a reason', entry: { waitsFor: [], hold: { source: 'cli' as const } }, expected: ['held by cli'] },
+    {
+      name: 'a waiting task held with a reason',
+      entry: { waitsFor: ['T-008'], hold: { source: 'skill' as const, reason: 'waits for T-011' } },
+      expected: ['waits for T-008', 'held by skill: waits for T-011'],
+    },
+  ])('describes $name', ({ entry, expected }) => {
+    expect(queueMarkers(entry)).toEqual(expected);
   });
 });

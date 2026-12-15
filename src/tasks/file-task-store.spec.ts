@@ -39,10 +39,26 @@ function sampleState(id: string): TaskState {
     loops: {},
     inboxCursor: 0,
     runs: [],
+    dependsOn: [],
     createdAt: NOW,
     updatedAt: NOW,
   };
 }
+
+const PRE_QUEUE_STATE_YAML = `id: T-003
+title: Dark mode
+branch: factory/T-003-dark-mode
+worktree: .factory/worktrees/T-003
+baseRef: dd1d01bcb7d85827c61e1d51870f5fe0b9b71d47
+stage: intake
+status: ready
+setupDone: false
+loops: {}
+inboxCursor: 0
+runs: []
+createdAt: 2026-12-15T01:52:51.351Z
+updatedAt: 2026-12-15T01:52:51.351Z
+`;
 
 const LEGACY_STATE_YAML = `id: T-001
 title: Record wall time
@@ -153,6 +169,31 @@ describe('FileTaskStore', () => {
         skipReason: 'size small is not in [medium, large]',
       };
       const state: TaskState = { ...sampleState(id), size: { value: 'small', source: 'given' }, runs: [skipped] };
+
+      store.init(state);
+
+      expect(store.load(id)).toEqual(state);
+    });
+
+    it('loads a pre-queue state.yaml with no dependencies and no hold', () => {
+      fs.mkdirSync(paths.taskDir('T-003'), { recursive: true });
+      fs.writeFileSync(paths.stateFile('T-003'), PRE_QUEUE_STATE_YAML);
+
+      const loaded = store.load('T-003');
+
+      expect(loaded.dependsOn).toEqual([]);
+      expect(loaded).not.toHaveProperty('hold');
+      expect(loaded).not.toHaveProperty('queueRank');
+    });
+
+    it('round-trips queue rank, dependencies and hold', () => {
+      const id = store.allocateId();
+      const state: TaskState = {
+        ...sampleState(id),
+        queueRank: 'a0',
+        dependsOn: ['T-008'],
+        hold: { source: 'skill', reason: 'waits for T-011' },
+      };
 
       store.init(state);
 

@@ -43,7 +43,27 @@ fac new "<title>" --size small|medium|large
 ```
 
 Write the brief from what the user told you: the problem, the desired behaviour, and any
-constraints they named. Do not invent requirements. A driver starts at once.
+constraints they named. Do not invent requirements. The task joins the queue at the bottom and
+starts when a slot is free (`maxParallel` in `.factory/factory.yaml` caps how many agents work at
+once). Add `--after <id>` (repeatable) when it must wait for another task to be done, or `--hold`
+to keep it from starting until it is released.
+
+## Order the queue
+
+Unstarted tasks form a queue. fac starts the highest one that is not held and whose dependencies
+are done whenever a slot frees.
+
+```sh
+fac queue                                  # the queue in order, with "waits for" and "held" markers
+fac queue move <id> --top                  # or --up, --down, --bottom, --before <id>, --after <id>
+fac queue after <id> <dep>                 # <id> starts only once <dep> is done
+fac queue hold <id> --reason "<why>" --source skill
+fac queue release <id>
+```
+
+When a task must wait for another one and has not started, use `fac queue after`, not a pause.
+Pass `--source skill` whenever you hold or pause a task, so the queue and the note show that a
+Claude session did it, and give the reason.
 
 ## Publish design boards
 
@@ -137,9 +157,9 @@ going" is not approval. When unsure, ask.
 
 ```sh
 fac say <id> "<message>"   # talk to the agent; the task state does not change
-fac pause <id>             # stop after the current turn; the stage re-runs on resume
+fac pause <id> --source skill --reason "<why>"   # stop after the current turn; the stage re-runs on resume
 fac stop <id>              # kill the run now; the task pauses
-fac resume <id>            # start a --no-start task, restart a stale one, or continue a paused, blocked or failed task
+fac resume <id>            # start a queued task now, restart a stale one, or continue a paused, blocked or failed task
 ```
 
 For `blocked` or `failed` tasks, read `task.note`, the last log (below) and the stage's

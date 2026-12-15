@@ -1,17 +1,69 @@
-import type { TaskView } from '../engine/engine-contracts.js';
+import type { QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
+import { queueEntries, queueStatus, type QueueStatus } from '../queue/task-queue.js';
+import { isQueued } from '../tasks/task-state.js';
+import { queueMarkers } from './task-labels.js';
 
-function rank(view: TaskView): number {
-  if (view.needsYou) {
-    return 0;
-  }
-  if (view.task.status === 'running') {
-    return 1;
-  }
-  return 2;
+export type DashboardGroup = 'active' | 'queued' | 'done';
+
+export interface DashboardRow {
+  view: TaskView;
+  group: DashboardGroup;
+  /** 1-based place in the queue; set on queued rows only. */
+  queuePosition?: number;
+  queueStatus?: QueueStatus;
+  /** Why a queued task does not start, e.g. "waits for T-008; held by cli"; absent when it is eligible. */
+  queueMarker?: string;
 }
 
-/** Needs-you first, then running, then the rest, each group by id. Done tasks are hidden unless showDone. */
-export function orderTasks(views: readonly TaskView[], showDone: boolean): TaskView[] {
-  const visible = views.filter((view) => showDone || view.task.status !== 'done');
-  return visible.toSorted((a, b) => rank(a) - rank(b) || a.task.id.localeCompare(b.task.id));
+function groupOf(view: TaskView): DashboardGroup {
+  if (view.task.status === 'done') return 'done';
+  return isQueued(view.task) ? 'queued' : 'active';
+}
+
+function activeRank(view: TaskView): number {
+  if (view.needsYou) return 0;
+  return view.task.status === 'running' ? 1 : 2;
+}
+
+function byId(a: TaskView, b: TaskView): number {
+  return a.task.id < b.task.id ? -1 : 1;
+}
+
+function activeRows(views: readonly TaskView[]): DashboardRow[] {
+  return views
+    .toSorted((a, b) => activeRank(a) - activeRank(b) || byId(a, b))
+    .map((view) => ({ view, group: 'active' }));
+}
+
+function queuedRows(views: readonly TaskView[]): DashboardRow[] {
+  const viewOf = new Map(views.map((view) => [view.task.id, view]));
+  return queueEntries(views.map((view) => view.task)).flatMap((entry) => {
+    const view = viewOf.get(entry.task.id);
+    if (view === undefined) return [];
+    const markers = queueMarkers(entry);
+    return [
+      {
+        view,
+        group: 'queued' as const,
+        queuePosition: entry.position,
+        queueStatus: queueStatus(entry),
+        ...(markers.length === 0 ? {} : { queueMarker: markers.join('; ') }),
+      },
+    ];
+  });
+}
+
+/** The queue entry of one task; undefined when it is not queued. */
+export function findQueued(queue: readonly QueuedTaskView[], taskId: string): QueuedTaskView | undefined {
+  return queue.find((entry) => entry.view.task.id === taskId);
+}
+
+/**
+ * The dashboard list: active tasks (needs-you, then running, then the rest, each by id), then queued tasks in
+ * queue order numbered 1..n, then done tasks by id when showDone. Every view lands in exactly one group.
+ */
+export function dashboardRows(views: readonly TaskView[], showDone: boolean): DashboardRow[] {
+  const inGroup = (group: DashboardGroup) => views.filter((view) => groupOf(view) === group);
+  const done: DashboardRow[] = showDone ? inGroup('done').toSorted(byId).map((view) => ({ view, group: 'done' })) : [];
+  return [...activeRows(inGroup('active')), ...queuedRows(views), ...done];
 }

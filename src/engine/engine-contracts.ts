@@ -2,7 +2,8 @@ import type { FactoryConfig, Gate, Persona, PersonaStage, TaskSize, Workflow } f
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
-import type { InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
+import type { QueueMove } from '../queue/task-queue.js';
+import type { Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 
 /** Outcome of executing one stage, fed to applyStageResult (engine/transitions.ts). */
 export type StageResult =
@@ -40,6 +41,12 @@ export type ApplyStageResult = (input: {
   result: StageResult;
   now: string;
 }) => TaskState;
+
+export interface DriveOutcome {
+  task: TaskState;
+  /** Why the start policy failed after the task rested; the drive itself still succeeded. */
+  startFailure?: string;
+}
 
 /** What the driver must do after an inbox event is applied. */
 export type InboxEffect =
@@ -125,6 +132,36 @@ export interface TaskView {
   boardsUnpublished: boolean;
 }
 
+export interface NewTaskInput {
+  title: string;
+  brief: string;
+  /** Present: the task joins the queue held and never auto-starts until released. */
+  hold?: Hold;
+  /** Task ids that must be done before the new task may start. */
+  after: readonly string[];
+  size?: TaskSize;
+}
+
+export interface NewTaskResult {
+  task: TaskState;
+  /** True when the start policy started the new task at once. */
+  started: boolean;
+}
+
+export interface QueuedTaskView {
+  /** 1-based place in the queue. */
+  position: number;
+  view: TaskView;
+  /** Dependency ids that are not done yet. */
+  waitsFor: string[];
+  hold?: Hold;
+}
+
+export interface PauseInput {
+  source: HoldSource;
+  reason?: string;
+}
+
 export interface ResumeTarget {
   argv: string[];
   cwd: string;
@@ -140,10 +177,11 @@ export interface FactoryAppApi {
   listTasks(): TaskView[];
   getTask(taskId: string): TaskView;
   /**
-   * Allocates id, creates branch + worktree, writes brief.md, state ready at first stage. Starts a driver when start.
+   * Allocates id, creates branch + worktree, writes brief.md, state ready at first stage, ranked at the bottom of
+   * the queue. Then applies the start policy, which starts the task only when a slot is free and it is eligible.
    * size, when given, is stored as { value: size, source: 'given' }; without it the task is unsized until a SIZE signal.
    */
-  newTask(input: { title: string; brief: string; start: boolean; size?: TaskSize }): TaskState;
+  newTask(input: NewTaskInput): NewTaskResult;
   /**
    * Creates an onboard task titled "Onboard fac to this repo": worktree from HEAD, brief.md, state ready at the onboard
    * stage. Starts a driver when start. Throws FactoryError when personas/onboarder.yaml is missing, when HEAD has no
@@ -164,9 +202,20 @@ export interface FactoryAppApi {
    * Returns the stage whose gate.json it updated, or undefined when it left gate.json alone.
    */
   recordArtifact(taskId: string, url: string): string | undefined;
-  pause(taskId: string): void;
+  /** Records who paused the task and why; the driver writes both into the task's note. */
+  pause(taskId: string, input: PauseInput): void;
   stop(taskId: string): void;
+  /** Continues a paused, blocked or failed task; starts a queued task at once, ignoring order and maxParallel. */
   resume(taskId: string): void;
+  /** Queued tasks in the order fac will start them. */
+  queue(): QueuedTaskView[];
+  /** Queue writes act on queued tasks only, then apply the start policy and return the ids it started. */
+  moveQueued(taskId: string, move: QueueMove): string[];
+  addDependency(taskId: string, dependencyId: string): string[];
+  /** undefined releases the hold. */
+  setHold(taskId: string, hold: Hold | undefined): string[];
+  /** Applies the start policy, starts the drivers, returns the started ids. */
+  startQueued(): string[];
   /** Removes the worktree (branch kept). Refuses while a driver is alive. */
   clean(taskId: string, options: { force: boolean }): void;
   /** Spawns `fac drive <id>` detached unless a live driver holds the lock. */
@@ -179,6 +228,6 @@ export interface FactoryAppApi {
   inboxEvents(taskId: string): InboxEvent[];
   /** A fresh chat parser for the raw log of an agent run; undefined for runs without a runner (commands, setup). */
   chatParser(run: RunRecord): ChatLogParser | undefined;
-  /** Runs the driver loop in this process until the task rests. */
-  drive(taskId: string): Promise<TaskState>;
+  /** Runs the driver loop in this process until the task rests, then applies the start policy unless a signal interrupted it. */
+  drive(taskId: string): Promise<DriveOutcome>;
 }

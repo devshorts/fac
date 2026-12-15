@@ -36,3 +36,30 @@ describe('fac open', () => {
     expect(context.exitCodes).toEqual([0]);
   });
 });
+
+describe('fac pause', () => {
+  it('records the source and reason, and the driver writes them into the note', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+    const context = new RecordingCliContext(h.app);
+
+    await buildProgram(context).parseAsync(['pause', task.id, '--source', 'skill', '--reason', 'waits for T-011'], {
+      from: 'user',
+    });
+    const rested = await h.drive(task.id);
+
+    expect(h.store.readInbox(task.id, 0).events).toEqual([
+      expect.objectContaining({ type: 'pause', source: 'skill', reason: 'waits for T-011' }),
+    ]);
+    expect(rested.note).toBe('paused by skill: waits for T-011');
+  });
+
+  it('records cli as the source by default', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+
+    await buildProgram(new RecordingCliContext(h.app)).parseAsync(['pause', task.id], { from: 'user' });
+
+    expect(h.store.readInbox(task.id, 0).events).toEqual([expect.objectContaining({ type: 'pause', source: 'cli' })]);
+  });
+});

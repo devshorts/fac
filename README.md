@@ -28,7 +28,7 @@ cd ~/src/my-repo
 fac init                                   # writes .factory/
 git add .factory && git commit -m "Add fac"
 fac new "Add CSV export to reports" --brief "Users want a CSV button on the reports page"
-fac                                        # watch and steer
+fac                                        # watch and steer; queued tasks start when a slot is free
 ```
 
 When a task waits on you, press enter in the dashboard to open it and read its files, then press `a`
@@ -82,6 +82,8 @@ Run `fac` and press `?` for this list.
 |---|---|
 | up/k, down/j | select a task in the list; in the task view, scroll the tab one line (on Overview, select a link) |
 | enter | open the selected task in the task view |
+| K/shift+up, J/shift+down | move the selected queued task up or down one place (option+up/down too) |
+| T/shift+home, B/shift+end | move the selected queued task to the top or bottom of the queue |
 | left/h, right/l | in the task view, show the previous/next tab: Overview, Chat, Brief, the task files, Log |
 | esc | close the task view, the help, the graph, a line input or the approve prompt |
 | a | ask to approve the gate the task waits on; y approves, n or esc cancels |
@@ -92,7 +94,7 @@ Run `fac` and press `?` for this list.
 | o | open the latest agent session in claude/agy (pause or stop the task first); on Overview, open the selected link |
 | c | copy the command that resumes the latest agent session; on Overview, copy the selected link |
 | f | open a task file in $EDITOR; press again for the next |
-| p | pause after the current turn; start a task created with `--no-start`, or resume a paused, blocked or failed one |
+| p | pause after the current turn; start a queued task, or resume a paused, blocked or failed one |
 | s | kill the running stage now; the task pauses |
 | x | remove the task worktree (the branch is kept) |
 | A | show or hide done tasks |
@@ -100,7 +102,40 @@ Run `fac` and press `?` for this list.
 | ? | show help |
 | q | quit (tasks keep running) |
 
-Tasks that wait on you show what they wait for, such as `approve plan` or `answer questions`.
+Which reorder keys reach fac depends on the terminal:
+
+```text
+K, J, T and B reorder in every terminal.
+shift+up/down send ESC[1;2A and ESC[1;2B.
+option+up/down send ESC[1;3A and ESC[1;3B, or ESC ESC[A/B.
+shift+home/end send ESC[1;2H and ESC[1;2F.
+iTerm2: not yet confirmed; use K/J/T/B if a key does nothing.
+Terminal.app: not yet confirmed; use K/J/T/B if a key does nothing.
+Cmd+arrow never reaches fac; macOS terminals keep it.
+```
+
+The list shows tasks that need you or have an agent at work first, then the queue numbered in the
+order fac will start it, then done tasks (press `A`). Tasks that wait on you show what they wait for,
+such as `approve plan` or `answer questions`.
+
+## Queue
+
+`fac new` puts a task at the bottom of the queue. fac starts the highest queued task that is not held
+and whose dependencies are done whenever fewer than `maxParallel` agents work (top level of
+`.factory/factory.yaml`, default 3). Tasks waiting at a gate do not count. Each driver starts the next
+tasks when its own task rests; `fac` and every queue command do the same.
+
+```sh
+fac queue                                  # list the queue
+fac queue move T-005 --top                 # or --up, --down, --bottom, --before <id>, --after <id>
+fac queue after T-012 T-008                # T-012 starts only once T-008 is done
+fac queue hold T-014 --reason "waits for design"
+fac queue release T-014
+fac new "Add export" --after T-008 --hold  # queue a task that waits and is held
+fac pause T-001 --reason "waits for T-011" # the note records who paused and why
+```
+
+`fac resume <id>` starts a queued task at once, ignoring its place and `maxParallel`.
 
 The task view opens on Overview: the start of the brief, links to artifacts (design canvases, the pull
 request), the decisions made so far, and the latest chat. The designer drafts mockup boards in the task

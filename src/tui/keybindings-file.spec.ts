@@ -9,9 +9,11 @@ import { FactoryError } from '../engine/errors.js';
 import { inkKey } from '../testing/ink-key.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
-import { KEY_BINDINGS, KEY_SCOPES } from './key-bindings.js';
+import { KEY_BINDINGS, KEY_SCOPES, TEXT_SCOPE_TARGETS, type TextKeyScope } from './key-bindings.js';
 import { KEY_MODIFIERS, NAMED_KEYS } from './key-spec.js';
 import { KeybindingsFile } from './keybindings-file.js';
+
+const TEXT_SCOPES = Object.entries(TEXT_SCOPE_TARGETS) as [TextKeyScope, string][];
 
 const fixtures: KeybindingsFileFixture[] = [];
 
@@ -107,6 +109,12 @@ describe('KeybindingsFile.load', () => {
     expect(keys.resolve(' ', inkKey({ meta: true }), 'prompt')).toBe('up');
   });
 
+  it.each(TEXT_SCOPES)('keeps letters as text in %s', (scope, target) => {
+    const action = DEFAULT_KEY_BINDINGS.inScope(scope)[0]?.row.action;
+
+    expect(problemsOf(`${scope}: {${action}: [k]}`)).toEqual([`${scope}.${action}[0]: "k" is text in ${target}; add ctrl or alt`]);
+  });
+
   it.each([
     {
       name: 'an unknown context',
@@ -135,9 +143,7 @@ describe('KeybindingsFile.load', () => {
     { name: 'a number with two digits', yaml: 'dashboard: {approve: [12]}', problem: 'dashboard.approve[0]: expected a key spec string' },
     { name: 'two actions on one key', yaml: 'dashboard: {approve: [g]}', problem: 'dashboard: g is bound to both approve and graph' },
     { name: 'help-close', yaml: 'help: {help-close: [x]}', problem: 'help.help-close: not remappable; any other key closes the help' },
-    { name: 'a letter in input', yaml: 'input: {nav-up: [k]}', problem: 'input.nav-up[0]: "k" is text in the message input; add ctrl or alt' },
     { name: 'space in input', yaml: 'input: {nav-up: [space]}', problem: 'input.nav-up[0]: "space" is text in the message input; add ctrl or alt' },
-    { name: 'a letter in prompt', yaml: 'prompt: {up: [k]}', problem: 'prompt.up[0]: "k" is text in the dashboard prompt; add ctrl or alt' },
   ])('rejects $name', ({ yaml, problem }) => {
     expect(problemsOf(yaml)).toEqual([problem]);
   });
@@ -212,6 +218,16 @@ describe('KeybindingsFile.writeTemplate', () => {
     expect(lines.slice(dashboard, dashboard + 3)).toEqual(['dashboard:', '  # Select the previous task', '  # up: ["up", "k"]']);
     expect(lines).toContain('  # (not remappable) help-close: any other key - Close this help');
     expect(lines.filter((line) => /^[a-z-]+:$/.test(line))).toEqual(KEY_SCOPES.map((scope) => `${scope}:`));
+  });
+
+  it('names every modifier, named key and text context in the grammar, in lines of at most 80 columns', () => {
+    const lines = KeybindingsFile.template().split('\n');
+    const header = lines.slice(0, lines.indexOf(''));
+    const words = new Set(header.join(' ').split(/[^a-z-]+/));
+
+    const names = [...KEY_MODIFIERS, ...NAMED_KEYS, ...Object.keys(TEXT_SCOPE_TARGETS)];
+    expect(names.filter((name) => !words.has(name))).toEqual([]);
+    expect(header.filter((line) => !line.startsWith('# ') || line.length > 80)).toEqual([]);
   });
 
   it('names every action and description', () => {

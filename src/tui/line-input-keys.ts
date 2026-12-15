@@ -2,7 +2,7 @@ import { useRef } from 'react';
 
 import { isDispatchedAction, type DispatchedAction } from './key-actions.js';
 import type { KeyBindingSet } from './key-binding-set.js';
-import type { InputOnlyAction, KeyScope } from './key-bindings.js';
+import type { InputOnlyAction, TextKeyScope } from './key-bindings.js';
 import { EMPTY_EDITOR, editLine, type LineEditorState } from './line-editor.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 
@@ -10,7 +10,7 @@ export interface LineInputKeys {
   /** The keys in effect. */
   readonly keyBindings: KeyBindingSet;
   /** The key table scope the input resolves keys in. */
-  readonly scope: KeyScope;
+  readonly scope: TextKeyScope;
   /** The action in `scope` that sends the draft. */
   readonly sendAction: InputOnlyAction;
   /** Takes keys only when true. */

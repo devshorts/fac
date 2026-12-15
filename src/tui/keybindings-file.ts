@@ -7,8 +7,9 @@ import { z } from 'zod';
 import { FactoryConfigError, type ConfigIssue } from '../config/loader.js';
 import { errorMessage, FactoryError } from '../engine/errors.js';
 import { DEFAULT_KEY_BINDINGS, KeyBindingSet, type EffectiveBinding, type KeyOverrides } from './key-binding-set.js';
-import { ANY_OTHER_KEY, KEY_SCOPES, type KeyAction, type KeyScope } from './key-bindings.js';
-import { parseKeySpec, typesText, type KeySpec } from './key-spec.js';
+import { ANY_OTHER_KEY, KEY_SCOPES, TEXT_SCOPE_TARGETS, type KeyAction, type KeyScope, type TextKeyScope } from './key-bindings.js';
+import { KEY_MODIFIERS, NAMED_KEYS, parseKeySpec, typesText, type KeySpec } from './key-spec.js';
+import { wrapLines } from './text/word-wrap.js';
 
 /** A context or the whole file; an empty one reads as null. */
 const MappingSchema = z.record(z.string(), z.unknown()).nullable();
@@ -16,18 +17,18 @@ const KeyListSchema = z.array(z.unknown());
 /** YAML reads an unquoted digit as a number. */
 const KeyTextSchema = z.union([z.string(), z.int().min(0).max(9)]).transform(String);
 
-/** Contexts where printable keys are text, and what the text goes into. */
-const TEXT_SCOPES: Partial<Record<KeyScope, string>> = { input: 'the message input', prompt: 'the dashboard prompt' };
+const TEMPLATE_COLUMNS = 80;
+const COMMENT_PREFIX = '# ';
 
-const TEMPLATE_HEADER = `# fac keybindings. Uncomment an action to change its keys, and keep the quotes.
-# A listed action replaces its default keys in that context; [] unbinds it.
-# A key is optional modifiers (ctrl, alt, shift, meta) joined with +, then one of:
-#   up, down, left, right, enter, esc, tab, space, backspace, delete, home, end,
-#   pageup, pagedown, or one printable character. Examples: g, K, ?, shift+up, ctrl+g.
-# In prompt and input, letters are text: a character or space there needs ctrl or alt.
-# macOS terminals never send cmd. alt needs "Use Option as Meta key" (Terminal.app)
-# or "Esc+" (iTerm2). Run fac keys to see the keys in effect.
-`;
+const TEMPLATE_GRAMMAR = [
+  'fac keybindings. Uncomment an action to change its keys, and keep the quotes.',
+  'A listed action replaces its default keys in that context; [] unbinds it.',
+  `A key is optional modifiers (${KEY_MODIFIERS.join(', ')}) joined with +, then one printable character or one of: ${NAMED_KEYS.join(', ')}.`,
+  'Examples: g, K, ?, shift+up, ctrl+g.',
+  `In ${new Intl.ListFormat('en').format(Object.keys(TEXT_SCOPE_TARGETS))}, letters are text: a character or space there needs ctrl or alt.`,
+  'macOS terminals never send cmd. alt needs "Use Option as Meta key" (Terminal.app) or "Esc+" (iTerm2).',
+  'Run fac keys to see the keys in effect.',
+];
 
 type IssuePath = readonly PropertyKey[];
 
@@ -42,6 +43,10 @@ function formatPath(segments: IssuePath): string {
 
 function isKeyScope(name: string): name is KeyScope {
   return (KEY_SCOPES as readonly string[]).includes(name);
+}
+
+function isTextScope(scope: KeyScope): scope is TextKeyScope {
+  return Object.hasOwn(TEXT_SCOPE_TARGETS, scope);
 }
 
 /** Turns a parsed document into overrides, collecting every problem instead of stopping at the first. */
@@ -109,9 +114,8 @@ class KeybindingsReader {
       this.report(at, spec.reason);
       return undefined;
     }
-    const textTarget = TEXT_SCOPES[scope];
-    if (textTarget !== undefined && typesText(spec.value)) {
-      this.report(at, `"${spec.value.text}" is text in ${textTarget}; add ctrl or alt`);
+    if (isTextScope(scope) && typesText(spec.value)) {
+      this.report(at, `"${spec.value.text}" is text in ${TEXT_SCOPE_TARGETS[scope]}; add ctrl or alt`);
       return undefined;
     }
     return spec.value;
@@ -124,6 +128,11 @@ class KeybindingsReader {
     for (const issue of parsed.error.issues) this.report([...at, ...issue.path], issue.message);
     return undefined;
   }
+}
+
+function templateHeader(): string {
+  const lines = wrapLines(TEMPLATE_GRAMMAR, TEMPLATE_COLUMNS - COMMENT_PREFIX.length);
+  return lines.map((line) => `${COMMENT_PREFIX}${line}\n`).join('');
 }
 
 function templateLines({ scope, row, keys }: EffectiveBinding): string {
@@ -156,7 +165,7 @@ export class KeybindingsFile {
   /** A file that changes nothing: every context with its actions and default keys commented out. */
   static template(): string {
     const contexts = KEY_SCOPES.map((scope) => [`${scope}:`, ...DEFAULT_KEY_BINDINGS.inScope(scope).map(templateLines), ''].join('\n'));
-    return [TEMPLATE_HEADER, ...contexts].join('\n');
+    return [templateHeader(), ...contexts].join('\n');
   }
 
   /** Writes the template with its directory. Throws FactoryError when the file exists or cannot be written. */

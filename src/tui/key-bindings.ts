@@ -91,6 +91,15 @@ export const KEY_SCOPES = [
 ] as const;
 export type KeyScope = (typeof KEY_SCOPES)[number];
 
+/** Scopes of a text input: a printable key there is text, so it names an action only with ctrl or alt. */
+export type TextKeyScope = 'prompt' | 'input';
+
+/** What the text typed in each text scope goes into. */
+export const TEXT_SCOPE_TARGETS: Readonly<Record<TextKeyScope, string>> = {
+  prompt: 'the dashboard prompt',
+  input: 'the message input',
+};
+
 /** Scopes where the one-letter task keys work; not 'input', where letters are text. */
 export const TASK_KEY_SCOPES: readonly KeyScope[] = ['dashboard', 'tabs', 'overview', 'text', 'context', 'reader'];
 

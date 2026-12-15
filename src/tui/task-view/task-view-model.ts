@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import type { FactoryConfig } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
-import { stagePersona } from '../../views/task-labels.js';
+import { sessionLabel, sizeDetailLabel, stagePersona } from '../../views/task-labels.js';
 import type { OverviewLayout, TaskViewLayout } from '../screen-layout.js';
 import { safeLinkUrl } from '../terminal/terminal-hyperlink.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
@@ -22,9 +22,17 @@ export interface Artifact {
   readonly url: string;
 }
 
+/** A labelled task fact the Artifacts card shows after the links. */
+export interface TaskFact {
+  readonly label: string;
+  readonly value: string;
+}
+
 export interface ArtifactsSummary {
   readonly pullRequest: PullRequestRef | undefined;
   readonly branch: string;
+  /** The size with its source, then the latest agent session once one exists. */
+  readonly facts: readonly TaskFact[];
   /** Task files named design*.md, each with a file:// url. */
   readonly designFiles: readonly Artifact[];
   /** Selectable links in display order: the PR url first (when found), then claude.ai artifact links. c/o act on these. */
@@ -129,6 +137,7 @@ function designFileArtifacts(taskDir: string, files: readonly TaskFileText[]): A
 
 export function buildArtifactsSummary(request: {
   branch: string;
+  facts: readonly TaskFact[];
   /** Absolute task folder, for design file urls. */
   taskDir: string;
   files: readonly TaskFileText[];
@@ -143,6 +152,7 @@ export function buildArtifactsSummary(request: {
   return {
     pullRequest,
     branch: request.branch,
+    facts: request.facts,
     designFiles: designFileArtifacts(request.taskDir, request.files),
     links: [...prLink, ...others],
   };
@@ -175,10 +185,11 @@ function artifactRows(summary: ArtifactsSummary): ArtifactRow[] {
       ? []
       : [{ value: [span(`${artifact.label}  `, 'dim'), linkSpan(artifact.url, artifact.url)], link: index }],
   );
+  const factRows = summary.facts.map((fact) => ({ label: fact.label, value: [span(fact.value, 'text')], link: undefined }));
   if (prRow.length === 0 && designRows.length === 0 && linkRows.length === 0) {
-    return [branchRow, { value: [span('No links yet.', 'dim')], link: undefined }];
+    return [branchRow, { value: [span('No links yet.', 'dim')], link: undefined }, ...factRows];
   }
-  return [...prRow, branchRow, ...designRows, ...linkRows];
+  return [...prRow, branchRow, ...designRows, ...linkRows, ...factRows];
 }
 
 function artifactRowLines(row: ArtifactRow, width: number): StyledLine[] {
@@ -186,7 +197,7 @@ function artifactRowLines(row: ArtifactRow, width: number): StyledLine[] {
   return labelledRow(row.label, row.value, { labelWidth: LABEL_WIDTH, width });
 }
 
-/** The Artifacts card body: PR, branch, design files, then other links, each wrapped to `width`. */
+/** The Artifacts card body: PR, branch, design files, other links, then the task facts, each wrapped to `width`. */
 export function artifactLines(summary: ArtifactsSummary, width: number): ArtifactLines {
   const lines: StyledLine[] = [];
   const selectableRows: number[] = [];
@@ -207,6 +218,12 @@ function agentTexts(chat: readonly ChatEntry[]): { source: string; text: string 
   );
 }
 
+function taskFacts(view: TaskView): TaskFact[] {
+  const session = sessionLabel(view.task);
+  const sessionFact = session === undefined ? [] : [{ label: 'session', value: session }];
+  return [{ label: 'size', value: sizeDetailLabel(view) }, ...sessionFact];
+}
+
 function stagePersonaText(sources: TaskViewSources): string | undefined {
   const persona = stagePersona(sources.config, sources.view.task.stage);
   return persona === undefined ? undefined : `${persona.persona} (${persona.runner})`;
@@ -220,6 +237,7 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
     brief: fileLines(sources.files, BRIEF_FILE),
     artifacts: buildArtifactsSummary({
       branch: sources.view.task.branch,
+      facts: taskFacts(sources.view),
       taskDir: sources.taskDir,
       files: sources.files,
       agentTexts: agentTexts(entries),

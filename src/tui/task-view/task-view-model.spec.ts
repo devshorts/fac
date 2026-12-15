@@ -79,7 +79,7 @@ describe('buildDecisions', () => {
 
 
 describe('buildArtifactsSummary', () => {
-  const base = { branch: 'factory/T-001', taskDir: '/repo/.factory/tasks/T-001', files: [], agentTexts: [], runLogLinks: [] };
+  const base = { branch: 'factory/T-001', facts: [], taskDir: '/repo/.factory/tasks/T-001', files: [], agentTexts: [], runLogLinks: [] };
 
   it('finds the PR in run logs with its state and puts it first among the links', () => {
     const summary = buildArtifactsSummary({
@@ -108,6 +108,7 @@ describe('artifactLines', () => {
   const summary: ArtifactsSummary = {
     pullRequest: { number: 6, url: 'https://github.com/acme/app/pull/6', state: 'open' },
     branch: 'factory/T-001',
+    facts: [],
     designFiles: [{ label: 'design.md', url: 'file:///t/design.md' }],
     links: [
       { label: 'pull request', url: 'https://github.com/acme/app/pull/6' },
@@ -136,15 +137,26 @@ describe('artifactLines', () => {
   });
 
   it('shows the branch and No links yet. only when there is no PR, design file or link', () => {
-    const { lines, selectableRows } = artifactLines({ pullRequest: undefined, branch: 'factory/T-001', designFiles: [], links: [] }, 60);
+    const { lines, selectableRows } = artifactLines({ pullRequest: undefined, branch: 'factory/T-001', facts: [], designFiles: [], links: [] }, 60);
 
     expect(lines.map(lineText)).toEqual(['branch  factory/T-001', 'No links yet.']);
     expect(selectableRows).toEqual([]);
   });
 
+  it('shows the task facts after the links', () => {
+    const facts = [
+      { label: 'size', value: 'small (set by --size)' },
+      { label: 'session', value: 'fac T-001 plan (planner) (sid-1)' },
+    ];
+    const { lines, selectableRows } = artifactLines({ ...summary, facts }, 60);
+
+    expect(lines.map(lineText).slice(-2)).toEqual(['size    small (set by --size)', 'session fac T-001 plan (planner) (sid-1)']);
+    expect(selectableRows).toEqual([0, 3]);
+  });
+
   it('wraps a long branch instead of cutting it', () => {
     const branch = `factory/T-005-${'x'.repeat(40)}`;
-    const { lines } = artifactLines({ pullRequest: undefined, branch, designFiles: [], links: [] }, 30);
+    const { lines } = artifactLines({ pullRequest: undefined, branch, facts: [], designFiles: [], links: [] }, 30);
 
     expect(lines.every((line) => lineText(line).length <= 30)).toBe(true);
     expect(lines.map((line) => lineText(line).trim()).join('')).toContain(branch.replace('branch', ''));
@@ -184,6 +196,20 @@ describe('buildTaskViewModel', () => {
     expect(artifacts.pullRequest?.number).toBe(3);
     expect(artifacts.links.map((artifact) => artifact.url)).toEqual(['https://github.com/a/b/pull/3', 'https://claude.ai/artifact/abc']);
     expect(artifacts.designFiles.map((file) => file.label)).toEqual(['design.md']);
+  });
+
+  it('puts the size with its source and the latest agent session in the task facts', () => {
+    const runs = [{ ...PLAN_RUN, sessionId: 'sid-1' }];
+    const view = taskView('T-001', { status: 'running', stage: 'design', size: { value: 'small', source: 'given' }, runs });
+
+    expect(buildTaskViewModel(sources({ view })).artifacts.facts).toEqual([
+      { label: 'size', value: 'small (set by --size)' },
+      { label: 'session', value: 'fac T-001 plan (planner) (sid-1)' },
+    ]);
+  });
+
+  it('shows a dash for an unsized task and no session row before the first agent session', () => {
+    expect(buildTaskViewModel(sources()).artifacts.facts).toEqual([{ label: 'size', value: '-' }]);
   });
 
   it('folds the chat into blocks', () => {

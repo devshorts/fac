@@ -193,7 +193,7 @@ describe('dashboard', () => {
     await h.start();
     expect(h.frame()).toContain('T-001  Task T-001');
 
-    const second = cellOf(h, 'T-002  paused');
+    const second = cellOf(h, 'T-002  -       paused');
     await h.click(second);
 
     expect(h.frame()).toContain('T-002  Task T-002');

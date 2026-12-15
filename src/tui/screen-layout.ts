@@ -14,8 +14,8 @@ export const STATUS_ROWS = 2;
 export const PANEL_TOP = 5;
 /** Frame row of the task view tab strip. */
 export const TAB_STRIP_ROW = 3;
-/** Detail fields today: waiting, title, stage, status, gate, note, branch, worktree, session, resume, files. */
-export const DETAIL_ROWS = 11;
+/** Detail fields today: waiting, title, stage, size, status, gate, note, branch, worktree, session, resume, files. */
+export const DETAIL_ROWS = 12;
 
 /** Border (2) plus paddingX 1 on both sides. */
 export const BOX_CHROME_COLUMNS = 4;

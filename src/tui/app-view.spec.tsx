@@ -61,6 +61,17 @@ describe('task view', () => {
     expect(rows(h).slice(0, PANEL_TOP).some((row) => row.includes('plan.md'))).toBe(false);
   });
 
+  it('shows the size and the latest session name and id on Overview', async () => {
+    const run = { ...PLAN_RUN, sessionId: 'sid-1' };
+    const h = harness([taskView('T-001', { status: 'running', size: { value: 'small', source: 'given' }, runs: [run] })], { columns: 140 });
+    await h.start();
+
+    await h.press(KEYS.enter);
+
+    expect(h.frame()).toMatch(/size {4}small \(set by --size\)/);
+    expect(h.frame()).toContain('session fac T-001 plan (planner) (sid-1)');
+  });
+
   it('shows why the last run was skipped on the Log tab', async () => {
     const skippedRun = {
       runId: 'r9',
@@ -72,7 +83,7 @@ describe('task view', () => {
     };
     const h = harness([taskView('T-001', { status: 'running', runs: [skippedRun] })]);
     await h.start();
-    await h.press(KEYS.enter, 'l', 'l', 'l');
+    await h.press(KEYS.enter, 'L');
 
     expect(h.activeTab()).toBe('Log');
     expect(h.frame()).toContain('Skipped: size small is not in [medium, large]');

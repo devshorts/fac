@@ -67,8 +67,8 @@ describe('dashboard layout', () => {
 
     await h.press(...Array.from({ length: 25 }, () => 'j'));
 
-    expect(h.frame()).toContain('T-026  paused');
-    expect(h.frame()).not.toContain('T-001  paused');
+    expect(h.frame()).toContain('T-026  -       paused');
+    expect(h.frame()).not.toContain('T-001  -       paused');
     expectFills(h, size);
   });
 });

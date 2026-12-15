@@ -52,7 +52,7 @@ describe('dashboardLayout', () => {
   });
 
   it('gives a stacked detail its fields plus borders, at most half the body', () => {
-    expect(dashboardLayout({ columns: 80, rows: 40 }).detail.height).toBe(13);
+    expect(dashboardLayout({ columns: 80, rows: 40 }).detail.height).toBe(14);
     expect(dashboardLayout({ columns: 80, rows: 24 }).detail.height).toBe(11);
   });
 });

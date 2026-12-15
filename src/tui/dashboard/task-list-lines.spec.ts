@@ -12,7 +12,7 @@ describe('taskRowLine', () => {
     const line = lineText(taskRowLine({ view: long, waiting: undefined, selected: false, width: 80 }));
 
     expect(line).toHaveLength(80);
-    expect(line.startsWith('  T-001  running')).toBe(true);
+    expect(line.startsWith('  T-001  -       running')).toBe(true);
   });
 
   it.each([

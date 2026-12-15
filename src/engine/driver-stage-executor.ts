@@ -14,6 +14,13 @@ import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GitService } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ShellRunner } from '../process/process-launcher.js';
+import {
+  GATE_QUESTIONS_FILE,
+  describeGateProblem,
+  gateMarkdownFiles,
+  markdownOnlyMessage,
+  readGateQuestions,
+} from '../tasks/gate-questions.js';
 import type { RunKind } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import { buildCommandEnv } from './command-env.js';
@@ -23,6 +30,7 @@ import type { PersonaRuns } from './driver-persona-runs.js';
 import type { TaskRecord } from './driver-task-record.js';
 import { buildPrompt } from './prompt.js';
 import { parseSignals } from './signals.js';
+import { waitsAtGate } from './transitions.js';
 
 export interface StageExecutorDeps {
   paths: FactoryPaths;
@@ -87,6 +95,7 @@ export class StageExecutor {
     const startedAt = this.deps.env.now().getTime();
     const resumeSessionId = run.revision === undefined ? undefined : runs.lastSession(record, stage.name)?.sessionId;
     const prompt = this.promptFor(stage, { record, persona, feedback: run.revision ?? record.state.pendingFeedback });
+    if (stage.gate !== 'auto') this.deps.store.removeTaskFile(record.taskId, GATE_QUESTIONS_FILE);
 
     const { runId, outcome } = await runs.run({ record, channel: run.channel, stage: stage.name, persona, prompt, resumeSessionId });
     if (outcome.stopped) return { kind: 'stopped' };
@@ -98,7 +107,18 @@ export class StageExecutor {
     if (outcome.sessionId !== undefined) {
       await this.deliverLateMessages({ record, channel: run.channel, stage: stage.name, persona, sessionId: outcome.sessionId });
     }
-    return result;
+    return this.withGateNote({ stage, persona, taskId: record.taskId, result });
+  }
+
+  /** When the task will wait at the gate without a usable gate.json, the gate note says the questions are only in markdown. */
+  private withGateNote(input: { stage: PersonaStage; persona: Persona; taskId: string; result: StageResult }): StageResult {
+    const { stage, result } = input;
+    if (result.kind !== 'pass' || !waitsAtGate(stage.gate, result.needsHuman)) return result;
+
+    const read = readGateQuestions(this.deps.store.readTaskFile(input.taskId, GATE_QUESTIONS_FILE), stage.name);
+    if (read.kind === 'ok') return result;
+    const gateNote = markdownOnlyMessage({ problem: describeGateProblem(read), files: gateMarkdownFiles(input.persona) });
+    return { ...result, gateNote };
   }
 
   private finishPersonaRun(input: {

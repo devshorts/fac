@@ -77,6 +77,17 @@ describe('ChangedFilesReader', () => {
     expect(statesOf(read())).toContain('f.txt renamed both');
   });
 
+  it('lists a file replaced by a symlink once, with the counts git numstat gives', () => {
+    repo.replaceWithSymlink('a.txt', 'new.txt');
+
+    const set = read();
+
+    expect(statesOf(set)).toEqual(['a.txt modified both', 'b.txt deleted committed', 'd.txt renamed committed', 'new.txt added committed']);
+    expect(set.files.map((file) => `${file.additions} ${file.deletions}`)).toEqual(numstat());
+    expect(set.files[0]?.hunks.map((hunk) => hunk.commit)).toEqual(['uncommitted', 'uncommitted']);
+    expect(set.uncommittedFiles).toBe(1);
+  });
+
   it('diffs against the merge base after a rebase, so base commits do not show', () => {
     repo.rebaseOntoNewMain({ 'from-main.txt': 'main\n' });
 

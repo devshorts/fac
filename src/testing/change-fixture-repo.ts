@@ -50,6 +50,12 @@ export class ChangeFixtureRepo {
     fs.renameSync(path.join(this.worktree, from), path.join(this.worktree, to));
   }
 
+  replaceWithSymlink(name: string, target: string): void {
+    const link = path.join(this.worktree, name);
+    fs.rmSync(link);
+    fs.symlinkSync(target, link);
+  }
+
   /** Replaces one 1-based line of a worktree file. */
   editLine(name: string, line: number, text: string): void {
     const lines = fs.readFileSync(path.join(this.worktree, name), 'utf8').split('\n');

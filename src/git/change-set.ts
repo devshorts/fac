@@ -21,7 +21,10 @@ export type ChangeSource =
   /** The worktree and the branch are both gone. */
   | { readonly kind: 'gone' };
 
-/** The repository files a task changed against its base. */
+/**
+ * The repository files a task changed against its base. A file whose uncommitted edit restores the base content is left
+ * out, although its committed change is still on the branch.
+ */
 export interface ChangeSet {
   readonly source: ChangeSource;
   /** Sorted by path. */

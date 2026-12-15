@@ -42,13 +42,35 @@ type TextChunk = Extract<AnyChunk, { type: 'Chunk' }>;
 
 /**
  * Parses `git diff` output written with a/ and b/ prefixes. Each file's section is parsed alone, because
- * parse-git-diff stops at the first section it cannot read and would drop every file after it.
+ * parse-git-diff stops at the first section it cannot read and would drop every file after it. Each path appears once.
  */
 export function parseUnifiedDiff(text: string): DiffFile[] {
-  return fileSections(text).flatMap((section) => {
+  const files = fileSections(text).flatMap((section) => {
     const [file] = parseGitDiff(section).files;
     return file === undefined ? [] : [toDiffFile(file, section)];
   });
+  return joinTypeChanges(files);
+}
+
+/** git prints a file whose type changed, such as one replaced by a symlink, as a deletion and then an addition. */
+function joinTypeChanges(files: readonly DiffFile[]): DiffFile[] {
+  return files.flatMap((file, index) => {
+    if (files[index - 1]?.path === file.path) return [];
+    const next = files[index + 1];
+    return next?.path === file.path ? [typeChange(file, next)] : [file];
+  });
+}
+
+function typeChange(removed: DiffFile, added: DiffFile): DiffFile {
+  const identity = { path: added.path, oldPath: undefined, status: 'modified' } as const;
+  if (removed.binary || added.binary) return { ...identity, binary: true, additions: 0, deletions: 0, hunks: [] };
+  return {
+    ...identity,
+    binary: false,
+    additions: added.additions,
+    deletions: removed.deletions,
+    hunks: [...removed.hunks, ...added.hunks],
+  };
 }
 
 /** Only a section's first line starts with `diff --git`: every line inside a hunk starts with a marker. */

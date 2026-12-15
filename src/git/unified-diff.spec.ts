@@ -100,6 +100,29 @@ describe('parseUnifiedDiff', () => {
     expect(files[2]?.hunks).toEqual([]);
   });
 
+  describe('a file whose type changed', () => {
+    const LINK_ADDED = ['diff --git a/a b/a', 'new file mode 120000', 'index 0000000..2222222', '--- /dev/null', '+++ b/a', '@@ -0,0 +1 @@', '+target'];
+
+    it('joins the deletion and the addition git prints into one modified file', () => {
+      const files = parseUnifiedDiff(
+        diff('diff --git a/a b/a', 'deleted file mode 100644', 'index 1111111..0000000', '--- a/a', '+++ /dev/null', '@@ -1,2 +0,0 @@', '-one', '-two', ...LINK_ADDED),
+      );
+
+      expect(files).toMatchObject([{ path: 'a', oldPath: undefined, status: 'modified', binary: false, additions: 1, deletions: 2 }]);
+      expect(files[0]?.hunks.map((hunk) => hunk.header)).toEqual(['@@ -1,2 +0,0 @@', '@@ -0,0 +1 @@']);
+    });
+
+    it('is binary without hunks when either side is', () => {
+      const files = parseUnifiedDiff(
+        diff('diff --git a/a b/a', 'deleted file mode 100644', 'index 1111111..0000000', 'Binary files a/a and /dev/null differ', ...LINK_ADDED),
+      );
+
+      expect(files).toEqual([
+        { path: 'a', oldPath: undefined, status: 'modified', binary: true, additions: 0, deletions: 0, hunks: [] },
+      ]);
+    });
+  });
+
   it('marks a binary file, with no hunks and no line counts', () => {
     const files = parseUnifiedDiff(
       diff(

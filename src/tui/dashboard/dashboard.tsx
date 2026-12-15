@@ -16,13 +16,17 @@ export interface DashboardProps {
   /** The file the next f press opens. */
   readonly nextFile: string | undefined;
   readonly layout: DashboardLayout;
+  /** The divider is grabbed; its border columns show highlighted while the panes sit side by side. */
+  readonly dividerActive: boolean;
 }
 
 /** The task list beside (or above) the detail of the selected task. */
-export function Dashboard({ rows, selected, showAll, waitingFor, resumeCommand, files, nextFile, layout }: DashboardProps) {
+export function Dashboard(props: DashboardProps) {
+  const { rows, selected, showAll, waitingFor, resumeCommand, files, nextFile, layout } = props;
+  const dividerActive = props.dividerActive && layout.arrangement === 'split';
   return (
     <Box flexDirection={layout.arrangement === 'split' ? 'row' : 'column'} flexShrink={0}>
-      <TaskList rows={rows} selectedId={selected?.task.id} showAll={showAll} waitingFor={waitingFor} layout={layout} />
+      <TaskList rows={rows} selectedId={selected?.task.id} showAll={showAll} waitingFor={waitingFor} layout={layout} dividerActive={dividerActive} />
       <TaskDetail
         view={selected}
         waiting={selected === undefined ? undefined : waitingFor(selected)}
@@ -30,6 +34,7 @@ export function Dashboard({ rows, selected, showAll, waitingFor, resumeCommand, 
         files={files}
         nextFile={nextFile}
         layout={layout}
+        dividerActive={dividerActive}
       />
     </Box>
   );

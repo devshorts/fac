@@ -42,6 +42,8 @@ class RecordingControls implements TuiControls {
   readonly stagePickers: Array<{ taskId: string; stages: readonly string[] }> = [];
   readonly highlightMoves: number[] = [];
   closedStagePickers = 0;
+  readonly splitNudges: (-1 | 1)[] = [];
+  splitResets = 0;
 
   notify(text: string): void {
     this.notices.push(text);
@@ -90,6 +92,12 @@ class RecordingControls implements TuiControls {
   }
   quit(): void {}
   advanceFile(): void {}
+  nudgeSplit(direction: -1 | 1): void {
+    this.splitNudges.push(direction);
+  }
+  resetSplit(): void {
+    this.splitResets += 1;
+  }
 }
 
 interface Pressed {
@@ -360,6 +368,21 @@ describe('navigation keys', () => {
 
     expect(mouse.controls.mouseToggles).toBe(1);
     expect(help.controls.helpCloses).toBe(1);
+  });
+});
+
+describe('split keys', () => {
+  it('< and > nudge the divider and = resets it', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'running');
+
+    const narrow = await press(h, { taskId, action: 'split-narrow' });
+    const widen = await press(h, { taskId, action: 'split-widen' });
+    const reset = await press(h, { taskId, action: 'split-reset' });
+
+    expect(narrow.controls.splitNudges).toEqual([-1]);
+    expect(widen.controls.splitNudges).toEqual([1]);
+    expect(reset.controls.splitResets).toBe(1);
   });
 });
 

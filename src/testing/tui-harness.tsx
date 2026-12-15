@@ -11,6 +11,7 @@ import { App } from '../tui/app.js';
 import { TAB_STRIP_ROW, type TerminalSize } from '../tui/screen-layout.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
 import { PALETTE } from '../views/palette.js';
+import { FileUiPreferences } from '../tui/ui-preferences.js';
 import { AnsiFrame } from './ansi-frame.js';
 import { FakeFactoryApp, tuiTestConfig, type LoggedRunRecord } from './fake-factory-app.js';
 
@@ -40,6 +41,8 @@ export interface TuiHarnessOptions {
   readonly config?: FactoryConfig;
   /** Ids the queue started just before launch. */
   readonly startedFromQueue?: readonly string[];
+  /** The ui.yml App loads and saves; defaults to <temp root>/xdg/fac/ui.yml. */
+  readonly uiPreferencesFile?: string;
 }
 
 /** Renders <App> over a temp repo root with a FakeFactoryApp; owns the temp dir. */
@@ -56,13 +59,20 @@ export class TuiHarness {
     private readonly root: string,
     readonly app: FakeFactoryApp,
     private size: TerminalSize,
-    private readonly startedFromQueue: readonly string[],
+    private readonly options: { readonly startedFromQueue: readonly string[]; readonly uiPreferencesFile: string },
   ) {}
 
   static create(views: TaskView[], options: TuiHarnessOptions = {}): TuiHarness {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-tui-'));
     const app = new FakeFactoryApp(new FactoryPaths(root), views, options.config ?? tuiTestConfig());
-    return new TuiHarness(root, app, { ...DEFAULT_SIZE, ...options.size }, options.startedFromQueue ?? []);
+    return new TuiHarness(root, app, { ...DEFAULT_SIZE, ...options.size }, {
+      startedFromQueue: options.startedFromQueue ?? [],
+      uiPreferencesFile: options.uiPreferencesFile ?? path.join(root, 'xdg', 'fac', 'ui.yml'),
+    });
+  }
+
+  get uiPreferencesFile(): string {
+    return this.options.uiPreferencesFile;
   }
 
   writeTaskFile(taskId: string, name: string, content: string): void {
@@ -98,8 +108,9 @@ export class TuiHarness {
         clipboard={{ copy: (text) => void this.copied.push(text) }}
         linkOpener={{ open: (url) => void this.opened.push(url) }}
         mouse={mouse}
-        startedFromQueue={this.startedFromQueue}
+        startedFromQueue={this.options.startedFromQueue}
         dashboardUrl={() => this.dashboardUrl}
+        preferences={new FileUiPreferences(this.options.uiPreferencesFile)}
       />,
     );
     this.applySize();
@@ -150,6 +161,21 @@ export class TuiHarness {
   /** Writes an SGR left press at 0-based (x, y), then the release. */
   async click(point: { x: number; y: number }): Promise<void> {
     await this.press(`\u001B[<0;${point.x + 1};${point.y + 1}M`, `\u001B[<0;${point.x + 1};${point.y + 1}m`);
+  }
+
+  /** Writes an SGR left press at 0-based (x, y) with no release. */
+  async mouseDown(point: { x: number; y: number }): Promise<void> {
+    await this.press(`\u001B[<0;${point.x + 1};${point.y + 1}M`);
+  }
+
+  /** Writes an SGR motion report with the left button held at 0-based (x, y). */
+  async drag(point: { x: number; y: number }): Promise<void> {
+    await this.press(`\u001B[<32;${point.x + 1};${point.y + 1}M`);
+  }
+
+  /** Writes an SGR left release at 0-based (x, y). */
+  async release(point: { x: number; y: number }): Promise<void> {
+    await this.press(`\u001B[<0;${point.x + 1};${point.y + 1}m`);
   }
 
   /** Writes one SGR wheel report at 0-based (x, y). */

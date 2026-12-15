@@ -26,14 +26,14 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
   it('opens the task view with enter from the list, and enter focuses the tab from the tab bar', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'dashboard')).toBe('open-view');
     expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'tabs')).toBe('nav-down');
-    expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'files')).toBe('nav-right');
+    expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'context')).toBe('nav-right');
     expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'input')).toBe('send-message');
     expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'confirm')).toBeUndefined();
   });
 
   it('gives esc a meaning at every task view level and in the prompt, not in the list', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'dashboard')).toBeUndefined();
-    const scopes: KeyScope[] = ['tabs', 'overview', 'text', 'files', 'reader', 'input'];
+    const scopes: KeyScope[] = ['tabs', 'overview', 'text', 'context', 'reader', 'input'];
     expect(scopes.map((scope) => DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), scope))).toEqual(scopes.map(() => 'nav-back'));
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'confirm')).toBe('confirm-no');
   });
@@ -51,7 +51,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ upArrow: true }), 'overview')).toBe('nav-up');
     expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'tabs')).toBe('nav-left');
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ rightArrow: true }), 'tabs')).toBe('nav-right');
-    expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'files')).toBe('nav-right');
+    expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'context')).toBe('nav-right');
     expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'text')).toBeUndefined();
     expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'dashboard')).toBeUndefined();
   });
@@ -113,7 +113,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
   });
 
   it('cancels with x and cleans with W in the list and the task view, not in the inputs', () => {
-    (['dashboard', 'tabs', 'overview', 'text', 'files', 'reader'] as const).forEach((scope) => {
+    (['dashboard', 'tabs', 'overview', 'text', 'context', 'reader'] as const).forEach((scope) => {
       expect(DEFAULT_KEY_BINDINGS.resolve('x', inkKey(), scope)).toBe('cancel-task');
       expect(DEFAULT_KEY_BINDINGS.resolve('W', inkKey({ shift: true }), scope)).toBe('clean');
     });
@@ -232,7 +232,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     { scope: 'tabs', expected: 'left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help' },
     { scope: 'overview', expected: 'up/down select link  esc back to tabs  c copy  o open' },
     { scope: 'text', expected: 'up/down scroll  esc back to tabs' },
-    { scope: 'files', expected: 'up/down pick file  right/enter read it  esc back to tabs' },
+    { scope: 'context', expected: 'up/down pick file  right/enter read it  esc back to tabs' },
     { scope: 'reader', expected: 'up/down scroll  esc back to files' },
     { scope: 'input', expected: 'enter send  up/down scroll  tab expand tools  esc leave input' },
     { scope: 'confirm', expected: 'y approve  n/esc cancel' },

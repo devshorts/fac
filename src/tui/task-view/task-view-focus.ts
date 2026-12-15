@@ -187,7 +187,7 @@ export function viewKeyScope(state: Pick<ViewState, 'tab' | 'focus'>): ViewKeySc
       return 'input';
     case 'panel':
       if (state.tab === 'overview') return 'overview';
-      return state.tab === 'files' ? 'files' : 'text';
+      return state.tab === 'files' ? 'context' : 'text';
   }
 }
 

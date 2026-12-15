@@ -93,6 +93,13 @@ describe('KeybindingsFile.load', () => {
     expect(keys.customKeysFile).toBeUndefined();
   });
 
+  it('remaps the document list of the task view as context', () => {
+    const keys = withYaml('context: {nav-right: [e]}').keybindings.load();
+
+    expect(keys.resolve('e', inkKey(), 'context')).toBe('nav-right');
+    expect(keys.resolve('l', inkKey(), 'context')).toBeUndefined();
+  });
+
   it('allows a modified character in a text context', () => {
     const keys = withYaml('input: {nav-up: [ctrl+k]}\nprompt: {up: [alt+space]}').keybindings.load();
 
@@ -105,7 +112,13 @@ describe('KeybindingsFile.load', () => {
       name: 'an unknown context',
       yaml: 'dashbord: {approve: [g]}',
       problem:
-        'dashbord: unknown context; valid contexts: dashboard, prompt, tabs, overview, text, files, reader, input, confirm, help, graph, stage-pick, new-task-text, new-task-choice',
+        'dashbord: unknown context; valid contexts: dashboard, prompt, tabs, overview, text, context, reader, input, confirm, help, graph, stage-pick, new-task-text, new-task-choice',
+    },
+    {
+      name: 'files, which is not the name of the document list',
+      yaml: 'files: {nav-right: [e]}',
+      problem:
+        'files: unknown context; valid contexts: dashboard, prompt, tabs, overview, text, context, reader, input, confirm, help, graph, stage-pick, new-task-text, new-task-choice',
     },
     {
       name: 'an unknown action',

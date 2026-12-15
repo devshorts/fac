@@ -101,9 +101,10 @@ tabs:
 ```
 
 - **Contexts** are where a key applies: `dashboard` (the task list), `prompt` (the prompt in its detail pane),
-  `tabs`, `overview`, `text` (Brief and Log), `files`, `reader` and `input` (the levels of the task view),
-  `confirm` (the approve prompt), `help`, `graph` and `stage-pick`. A key changes only in the context you name, so
-  moving `approve` everywhere takes an entry in each context that has it.
+  `tabs`, `overview`, `text` (Brief and Log), `context` (the list of task folder documents), `reader` (the
+  document you opened from it) and `input` (the Chat input) in the task view, `confirm` (the approve prompt),
+  `help`, `graph` and `stage-pick`. A key changes only in the context you name, so moving `approve` everywhere
+  takes an entry in each context that has it.
 - **A listed action replaces its default keys**; `[]` unbinds it. Actions you leave out keep their defaults.
 - **A key** is optional modifiers (`ctrl`, `alt`, `shift`, `meta`; `meta` is the same as `alt`) joined with `+`,
   then one printable character or one of `up`, `down`, `left`, `right`, `enter`, `esc`, `tab`, `space`,

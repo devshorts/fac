@@ -61,12 +61,13 @@ export type KeyAction =
 export type InputOnlyAction = 'send-message' | 'send-prompt' | 'form-submit-text';
 
 /** The task view's focus levels: tab bar, inside Overview, inside Brief/Log, Files list, Files reader, Chat input. */
-export type ViewKeyScope = 'tabs' | 'overview' | 'text' | 'files' | 'reader' | 'input';
+export type ViewKeyScope = 'tabs' | 'overview' | 'text' | 'context' | 'reader' | 'input';
 
 /**
  * Where a key applies, and the top-level names keybindings.yml uses.
  * dashboard: the task list. prompt: the quick prompt in the dashboard detail pane. confirm: the
  * "Approve <stage> for <id>?" prompt. help: the ? overlay.
+ * context: the list of task folder documents in the task view.
  * graph: the graph overlay, with its workflow and files tabs.
  * stage-pick: the "Resume <id> from:" stage picker.
  * new-task-text / new-task-choice: the new-task form's typed steps (title, one-line brief)
@@ -78,7 +79,7 @@ export const KEY_SCOPES = [
   'tabs',
   'overview',
   'text',
-  'files',
+  'context',
   'reader',
   'input',
   'confirm',
@@ -91,7 +92,7 @@ export const KEY_SCOPES = [
 export type KeyScope = (typeof KEY_SCOPES)[number];
 
 /** Scopes where the one-letter task keys work; not 'input', where letters are text. */
-export const TASK_KEY_SCOPES: readonly KeyScope[] = ['dashboard', 'tabs', 'overview', 'text', 'files', 'reader'];
+export const TASK_KEY_SCOPES: readonly KeyScope[] = ['dashboard', 'tabs', 'overview', 'text', 'context', 'reader'];
 
 /** The ? overlay section of a row. Every row names exactly one, so sections partition the table by construction. */
 export type HelpSectionId =
@@ -165,7 +166,7 @@ export const REORDER_TERMINAL_NOTE = [
 
 const DASHBOARD: readonly KeyScope[] = ['dashboard'];
 const TABS: readonly KeyScope[] = ['tabs'];
-const VIEW_TASK_KEY_SCOPES: readonly KeyScope[] = ['tabs', 'overview', 'text', 'files', 'reader'];
+const VIEW_TASK_KEY_SCOPES: readonly KeyScope[] = ['tabs', 'overview', 'text', 'context', 'reader'];
 const CONFIRM: readonly KeyScope[] = ['confirm'];
 const HELP: readonly KeyScope[] = ['help'];
 const GRAPH: readonly KeyScope[] = ['graph'];
@@ -366,16 +367,16 @@ const INSIDE_TAB_ROWS: readonly KeyBinding[] = [
 const FILES_ROWS: readonly KeyBinding[] = [
   {
     action: 'nav-up',
-    scopes: ['files'],
+    scopes: ['context'],
     keys: ['up', 'k'],
     description: 'Select the previous file; at the top, focus the tab bar',
     footer: { label: 'pick file', actions: ['nav-up', 'nav-down'] },
     helpSection: 'files',
   },
-  { action: 'nav-down', scopes: ['files'], keys: ['down', 'j'], description: 'Select the next file', helpSection: 'files' },
+  { action: 'nav-down', scopes: ['context'], keys: ['down', 'j'], description: 'Select the next file', helpSection: 'files' },
   {
     action: 'nav-right',
-    scopes: ['files'],
+    scopes: ['context'],
     keys: ['right', 'enter', 'l'],
     description: 'Read the selected file',
     footer: { label: 'read it', count: 2 },
@@ -383,7 +384,7 @@ const FILES_ROWS: readonly KeyBinding[] = [
   },
   {
     action: 'nav-back',
-    scopes: ['files'],
+    scopes: ['context'],
     keys: ['esc'],
     description: 'Focus the tab bar',
     footer: { label: 'back to tabs' },

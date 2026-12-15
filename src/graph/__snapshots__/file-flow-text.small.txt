@@ -1,0 +1,51 @@
+By stage
+├── intake  intake (claude)
+│   ├── reads
+│   │   └── brief.md
+│   └── writes
+│       └── brief.md
+├── build  builder (claude)
+│   └── reads
+│       ├── brief.md
+│       ├── plan.md
+│       ├── design.md
+│       ├── questions.md
+│       ├── review.md   <- loop-back: review.md -> build
+│       └── structure.md   <- loop-back: structure.md -> build
+├── review  reviewer (claude)
+│   ├── reads
+│   │   ├── brief.md
+│   │   ├── plan.md
+│   │   ├── design.md
+│   │   └── review.md
+│   └── writes
+│       └── review.md
+├── pr  command
+├── ci  ci-shepherd (claude)
+│   ├── reads
+│   │   ├── plan.md
+│   │   └── review.md
+│   └── writes
+│       └── ci.md
+├── merge  command
+├── deploy  command
+└── cleanup  cleanup
+
+By file
+├── brief.md
+│   ├── written by: fac, intake
+│   └── read by: intake, build, review
+├── plan.md
+│   └── read by: build, review, ci
+├── design.md
+│   └── read by: build, review
+├── questions.md
+│   └── read by: build
+├── review.md
+│   ├── written by: review
+│   └── read by: build, review, ci
+├── structure.md
+│   └── read by: build
+└── ci.md
+    ├── written by: ci
+    └── unread

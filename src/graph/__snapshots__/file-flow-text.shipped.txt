@@ -1,0 +1,91 @@
+By stage
+├── intake  intake (claude)
+│   ├── reads
+│   │   └── brief.md
+│   └── writes
+│       └── brief.md
+├── plan  planner (claude opus)
+│   ├── reads
+│   │   └── brief.md
+│   └── writes
+│       └── plan.md
+├── plan-review  plan-critic (agy gemini-4-hydrogen-high)
+│   ├── reads
+│   │   ├── brief.md
+│   │   └── plan.md
+│   └── writes
+│       └── plan-review.md
+├── synthesize  synthesizer (claude)
+│   ├── reads
+│   │   ├── brief.md
+│   │   ├── plan.md
+│   │   └── plan-review.md
+│   └── writes
+│       ├── plan.md
+│       └── questions.md
+├── design  designer (claude)
+│   ├── reads
+│   │   ├── brief.md
+│   │   ├── plan.md
+│   │   └── questions.md
+│   └── writes
+│       └── design.md
+├── build  builder (claude)
+│   └── reads
+│       ├── brief.md
+│       ├── plan.md
+│       ├── design.md
+│       ├── questions.md
+│       ├── review.md   <- loop-back: review.md -> build
+│       └── structure.md   <- loop-back: structure.md -> build
+├── structure  structure-reviewer (claude)
+│   ├── reads
+│   │   ├── brief.md
+│   │   ├── plan.md
+│   │   └── structure.md
+│   └── writes
+│       └── structure.md
+├── review  reviewer (claude)
+│   ├── reads
+│   │   ├── brief.md
+│   │   ├── plan.md
+│   │   ├── design.md
+│   │   └── review.md
+│   └── writes
+│       └── review.md
+├── pr  command
+├── ci  ci-shepherd (claude)
+│   ├── reads
+│   │   ├── plan.md
+│   │   └── review.md
+│   └── writes
+│       └── ci.md
+├── merge  command
+├── deploy  command
+└── cleanup  cleanup
+
+By file
+├── brief.md
+│   ├── written by: fac, intake
+│   └── read by: intake, plan, plan-review, synthesize, design, build, structure, review
+├── plan.md
+│   ├── written by: plan, synthesize
+│   └── read by: plan-review, synthesize, design, build, structure, review, ci
+├── plan-review.md
+│   ├── written by: plan-review
+│   └── read by: synthesize
+├── questions.md
+│   ├── written by: synthesize
+│   └── read by: design, build
+├── design.md
+│   ├── written by: design
+│   └── read by: build, review
+├── review.md
+│   ├── written by: review
+│   └── read by: build, review, ci
+├── structure.md
+│   ├── written by: structure
+│   └── read by: build, structure
+└── ci.md
+    ├── written by: ci
+    └── unread

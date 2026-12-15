@@ -30,11 +30,11 @@ export class RunLogLinkScanner {
 
   /** Matching formatted lines of every run with kind 'command', in run order. */
   read(taskId: string, runs: readonly RunRecord[]): string[] {
-    return runs.filter((run) => run.kind === 'command').flatMap((run) => this.scan(taskId, run));
+    return runs.flatMap((run) => (run.kind === 'command' && run.logPath !== undefined ? this.scan(taskId, run, run.logPath) : []));
   }
 
-  private scan(taskId: string, run: RunRecord): readonly string[] {
-    const log = this.logFor(taskId, run);
+  private scan(taskId: string, run: RunRecord, logPath: string): readonly string[] {
+    const log = this.logFor(taskId, logPath);
     const chunk = log.reader.readFrom(log.offset);
     chunk.lines.forEach((raw) => {
       const line = this.app.formatLogLine(run, raw);
@@ -44,8 +44,8 @@ export class RunLogLinkScanner {
     return log.matches;
   }
 
-  private logFor(taskId: string, run: RunRecord): ScannedLog {
-    const file = path.join(this.app.paths.taskDir(taskId), run.logPath);
+  private logFor(taskId: string, logPath: string): ScannedLog {
+    const file = path.join(this.app.paths.taskDir(taskId), logPath);
     const cached = this.logs.get(file);
     if (cached !== undefined) return cached;
     const created: ScannedLog = { reader: new RunLogReader(file), matches: [], offset: 0 };

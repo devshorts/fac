@@ -6,18 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { FactoryPaths } from '../../paths/factory-paths.js';
 import { formatCommandLogLine } from '../../runners/log-format.js';
-import type { RunRecord } from '../../tasks/task-state.js';
-import { agentRun } from '../../testing/fake-factory-app.js';
+import { agentRun, commandRun, type LoggedRunRecord } from '../../testing/fake-factory-app.js';
 import { RunLogLinkScanner } from './run-log-link-scanner.js';
 
 const PR_URL = 'https://github.com/acme/app/pull/6';
-const COMMAND_RUN: RunRecord = {
-  runId: 'p1',
-  stage: 'pr',
-  kind: 'command',
-  startedAt: '2026-01-01T10:00:00.000Z',
-  logPath: 'runs/p1.jsonl',
-};
+const COMMAND_RUN = commandRun('p1', { stage: 'pr', startedAt: '2026-01-01T10:00:00.000Z' });
 const PERSONA_RUN = agentRun('r1', { stage: 'build', persona: 'builder', startedAt: '2026-01-01T09:00:00.000Z' });
 
 function commandLine(stream: 'stdout' | 'stderr', text: string): string {
@@ -42,7 +35,7 @@ describe('RunLogLinkScanner', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  function appendLog(run: RunRecord, lines: readonly string[]): void {
+  function appendLog(run: LoggedRunRecord, lines: readonly string[]): void {
     const file = path.join(paths.taskDir('T-001'), run.logPath);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.appendFileSync(file, lines.map((line) => `${line}\n`).join(''));

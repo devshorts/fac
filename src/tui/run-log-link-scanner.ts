@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import { RunLogReader } from '../logs/run-log-reader.js';
 import type { RunRecord } from '../tasks/task-state.js';
-import { PULL_URL } from './pull-request-ref.js';
+import { PULL_URL } from './url-scan.js';
 
 const PULL_REQUEST_WORDS = /pull request/i;
 /** PULL_URL without the global flag, so test() keeps no lastIndex between lines. */

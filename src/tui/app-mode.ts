@@ -4,12 +4,21 @@ import type { LinePurpose, PendingApproval } from './key-actions.js';
 /** Which screen App shows under any overlay. */
 export type Screen = { kind: 'list' } | { kind: 'view'; taskId: string };
 
-/** What App is doing on top of the screen: browsing, an overlay, a line input or the approve prompt. */
+/** What App is doing on top of the screen: browsing, an overlay, a line input, the approve prompt or the stage picker. */
 export type Mode =
   | { kind: 'browse' }
   | { kind: 'help'; scroll: number }
   | { kind: 'graph'; tab: GraphTab; scroll: number }
   | { kind: 'line'; purpose: LinePurpose; taskId: string }
-  | { kind: 'confirm'; pending: PendingApproval; returnTo: Screen };
+  | { kind: 'confirm'; pending: PendingApproval; returnTo: Screen }
+  | StagePickMode;
+
+/** The "Resume <id> from:" picker; stages is taken when b is pressed so the row never changes under the highlight. */
+export interface StagePickMode {
+  readonly kind: 'stage-pick';
+  readonly taskId: string;
+  readonly stages: readonly string[];
+  readonly index: number;
+}
 
 export type ModeKind = Mode['kind'];

@@ -86,7 +86,7 @@ describe('TUI graph overlay', () => {
   it('lists g and the graph keys in the ? overlay and g in the list footer', async () => {
     const h = await started([taskView('T-001', { status: 'ready' })], 120);
 
-    expect(h.frame()).toContain('t talk  g graph  ? help');
+    expect(h.frame()).toContain('t talk  b back to stage  g graph  ? help');
 
     await h.press('?');
 

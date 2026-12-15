@@ -8,6 +8,7 @@ import {
   type DispatchedAction,
   type KeyActionDeps,
   type PendingApproval,
+  type PickedStage,
   type TuiControls,
 } from './key-actions.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
@@ -38,6 +39,9 @@ class RecordingControls implements TuiControls {
   readonly graphScrolls: number[] = [];
   mouseToggles = 0;
   helpCloses = 0;
+  readonly stagePickers: Array<{ taskId: string; stages: readonly string[] }> = [];
+  readonly highlightMoves: number[] = [];
+  closedStagePickers = 0;
 
   notify(text: string): void {
     this.notices.push(text);
@@ -72,6 +76,15 @@ class RecordingControls implements TuiControls {
   closeGraph(): void {
     this.graphClosed += 1;
   }
+  openStagePicker(taskId: string, stages: readonly string[]): void {
+    this.stagePickers.push({ taskId, stages });
+  }
+  moveStageHighlight(delta: -1 | 1): void {
+    this.highlightMoves.push(delta);
+  }
+  closeStagePicker(): void {
+    this.closedStagePickers += 1;
+  }
   switchGraphTab(): void {
     this.graphTabSwitches += 1;
   }
@@ -95,6 +108,7 @@ async function press(
     selected: h.app.getTask(request.taskId),
     nextFile: undefined,
     pendingApproval: undefined,
+    pickedStage: undefined,
     selectedLink: undefined,
     launcher: { editor: 'true', handoff: { run: () => Promise.resolve(0) } },
     clipboard: { copy: (text) => void pressed.copied.push(text) },
@@ -221,6 +235,76 @@ describe('approve prompt', () => {
     expect(inboxTypes(h, taskId)).toEqual([]);
     expect(controls.closedApprovals).toBe(1);
     expect(controls.notices).toEqual(['Approval cancelled.']);
+  });
+});
+
+describe('b key', () => {
+  it('opens the stage picker for a blocked task with the stages it can go back to', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'blocked');
+
+    const { controls } = await press(h, { taskId, action: 'resume-from' });
+
+    expect(controls.stagePickers).toEqual([{ taskId, stages: ['build'] }]);
+    expect(inboxTypes(h, taskId)).toEqual([]);
+  });
+
+  it('only notifies for a task that is not paused, blocked or failed', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'ready');
+
+    const { controls } = await press(h, { taskId, action: 'resume-from' });
+
+    expect(controls.stagePickers).toEqual([]);
+    expect(controls.notices).toEqual([`${taskId} is ready; b resumes only a paused, blocked or failed task.`]);
+  });
+
+  it('refuses a task whose stage is not in the workflow', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'blocked');
+    h.store.save({ ...h.task(taskId), stage: 'ghost' });
+
+    await expect(press(h, { taskId, action: 'resume-from' })).rejects.toThrow(
+      'Stage "ghost" is not in the workflow; check .factory/factory.yaml.',
+    );
+  });
+});
+
+describe('stage picker', () => {
+  function picked(taskId: string): { pickedStage: PickedStage } {
+    return { pickedStage: { taskId, stage: 'build' } };
+  }
+
+  it('left and right move the highlight', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'blocked');
+
+    const left = await press(h, { taskId, action: 'stage-prev', deps: picked(taskId) });
+    const right = await press(h, { taskId, action: 'stage-next', deps: picked(taskId) });
+
+    expect([...left.controls.highlightMoves, ...right.controls.highlightMoves]).toEqual([-1, 1]);
+  });
+
+  it('enter closes the picker and resumes from the highlighted stage', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'blocked');
+
+    const { controls } = await press(h, { taskId, action: 'stage-resume', deps: picked(taskId) });
+
+    expect(controls.closedStagePickers).toBe(1);
+    expect(h.store.readInbox(taskId, 0).events).toEqual([{ type: 'resume', from: 'build', at: expect.any(String) }]);
+    expect(controls.notices).toEqual([`Resumed ${taskId} from build.`]);
+  });
+
+  it('esc closes the picker without writing to the inbox', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'blocked');
+
+    const { controls } = await press(h, { taskId, action: 'stage-cancel', deps: picked(taskId) });
+
+    expect(controls.closedStagePickers).toBe(1);
+    expect(inboxTypes(h, taskId)).toEqual([]);
+    expect(controls.notices).toEqual(['Cancelled.']);
   });
 });
 

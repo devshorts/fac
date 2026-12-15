@@ -23,7 +23,10 @@ function frameOf(branch: string): string {
     changeSize: undefined,
     now: new Date('2026-01-01T10:00:00.000Z'),
     internals: { resumeCommand: undefined, files: [], nextFile: undefined },
+    queue: {},
+    briefLead: '',
     width: LAYOUT.detailWidth,
+    height: LAYOUT.detailRows,
   });
   const { lastFrame, unmount } = render(<TaskDetail lines={lines} focused={false} layout={LAYOUT} dividerActive={false} />);
   const frame = stripVTControlCharacters(lastFrame() ?? '');

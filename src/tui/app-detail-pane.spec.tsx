@@ -127,6 +127,55 @@ describe('dashboard detail pane', () => {
   });
 });
 
+describe('dashboard detail pane of a task that has not started', () => {
+  const BRIEF = ['# Export', '', 'Opening words.', '', '## Problem', 'Users cannot', 'export `csv` files.', '', 'More detail.'].join('\n');
+
+  it('shows the place in the queue and the Problem paragraph of brief.md', async () => {
+    const waiting = taskView('T-002', { status: 'ready', stage: 'plan', queueRank: 'a0', dependsOn: ['T-001'] });
+    const h = await started([taskView('T-001', { status: 'running', stage: 'structure' }), waiting], (harness) =>
+      harness.writeTaskFile('T-002', 'brief.md', BRIEF),
+    );
+    await h.press('j');
+
+    expect(h.frame()).toContain('number 1 in the queue; waits for T-001');
+    expect(h.frame()).toContain('Users cannot export csv files.');
+    expect(h.frame()).toContain('its Brief tab shows the whole brief');
+    expect(h.frame()).not.toContain('Opening words.');
+    expect(h.frame()).not.toContain('changes ');
+  });
+
+  it('shows the first paragraph of a brief with no Problem section for a paused task with nothing built', async () => {
+    const h = await started([taskView('T-001', { status: 'paused', stage: 'plan', note: 'paused by user' })], (harness) => {
+      harness.app.changes = { committed: [], uncommitted: [] };
+      harness.writeTaskFile('T-001', 'brief.md', '# Export\n\nOpening words.\n\nMore detail.');
+    });
+
+    expect(h.frame()).toContain('paused by user');
+    expect(h.frame()).toContain('Opening words.');
+    expect(h.frame()).not.toContain('More detail.');
+  });
+
+  it('keeps the status line on screen under a long brief in a short stacked terminal', async () => {
+    const h = TuiHarness.create([taskView('T-001', { status: 'ready', stage: 'plan', queueRank: 'a0' })], { size: { columns: 80, rows: 24 } });
+    harnesses.push(h);
+    h.writeTaskFile('T-001', 'brief.md', `# Export\n\n${'many words '.repeat(200)}`);
+    await h.start();
+
+    expect(h.frame()).toContain('number 1 in the queue');
+    expect(h.frame()).toMatch(/\.\.\. +│/);
+    expect(h.frame()).toContain('its Brief tab shows the whole brief');
+    expect(h.frame()).toContain('plan  -  ready  - in stage');
+  });
+
+  it('shows no summary, hint or error without a brief.md', async () => {
+    const h = await started([taskView('T-001', { status: 'ready', stage: 'plan', queueRank: 'a0' })]);
+
+    expect(h.frame()).toContain('number 1 in the queue');
+    expect(h.frame()).not.toContain('Brief tab');
+    expect(h.statusRow().trim()).toBe('');
+  });
+});
+
 describe('dashboard prompt', () => {
   const running = taskView('T-001', { status: 'running', stage: 'structure' });
 

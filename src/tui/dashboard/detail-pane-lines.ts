@@ -1,18 +1,22 @@
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { GateQuestion } from '../../tasks/gate-questions.js';
+import { isQueued } from '../../tasks/task-state.js';
 import { diffTotalsLabel, type ChangeSize } from '../../views/change-size.js';
 import type { Attention, FailureEvidence } from '../../views/task-attention.js';
 import type { TaskArtifacts } from '../../views/task-artifacts.js';
 import { compactStatusLine, sessionLabel } from '../../views/task-labels.js';
+import type { DashboardRow } from '../../views/task-order.js';
 import type { LineEditorState } from '../line-editor.js';
 import { lineInputSpans } from '../line-input-spans.js';
+import { renderMarkdown } from '../text/markdown-lines.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from '../text/styled-text.js';
-import { labelledRow, wrapSpans } from '../text/word-wrap.js';
+import { cutLines, labelledRow, wrapSpans } from '../text/word-wrap.js';
 import { promptRoute, type PromptRoute } from './prompt-route.js';
 
 const LABEL_WIDTH = 10;
 const EVIDENCE_INDENT = 2;
 const OPTIONS_INDENT = 3;
+const BRIEF_HINT = 'enter: open the task; its Brief tab shows the whole brief';
 
 /** The driver facts the i key shows. */
 export interface PaneInternals {
@@ -33,7 +37,13 @@ export interface DetailPaneRequest {
   readonly now: Date;
   /** undefined: hidden. */
   readonly internals: PaneInternals | undefined;
+  /** The task's place in the queue and why it waits there; empty for a task that is not queued. */
+  readonly queue: Pick<DashboardRow, 'queuePosition' | 'queueMarker'>;
+  /** Markdown of the brief's lead paragraph; '' when it has none. */
+  readonly briefLead: string;
   readonly width: number;
+  /** Rows the pane shows; only the brief's summary is cut to fit them. */
+  readonly height: number;
 }
 
 function wrapped(spans: readonly Span[], width: number, indent = 0): StyledLine[] {
@@ -130,7 +140,7 @@ function promptLine(route: PromptRoute, prompt: DetailPaneRequest['prompt'], wid
 function changeSpans(changeSize: ChangeSize | undefined): Span[] {
   if (changeSize === undefined) return [span('-', 'dim')];
   const { committed, uncommitted } = changeSize;
-  if (committed.files === 0 && uncommitted.files === 0) return [span('none', 'dim')];
+  if (hasNoChanges(changeSize)) return [span('none', 'dim')];
   const committedSpan = committed.files === 0 ? span('nothing committed', 'dim') : span(diffTotalsLabel(committed), 'text');
   if (uncommitted.files === 0) return [committedSpan];
   return [committedSpan, span(` (* ${diffTotalsLabel(uncommitted)} uncommitted)`, 'yellow')];
@@ -190,17 +200,79 @@ function sections(...parts: readonly StyledLine[][]): StyledLine[] {
   return parts.filter((part) => part.length > 0).flatMap((part, index) => (index === 0 ? part : [EMPTY_LINE, ...part]));
 }
 
-/** Sections in order: why it needs you and the prompt, changes, decisions, artifacts, status, internals. */
-export function detailPaneLines(request: DetailPaneRequest): StyledLine[] {
+function hasNoChanges({ committed, uncommitted }: ChangeSize): boolean {
+  return committed.files === 0 && uncommitted.files === 0;
+}
+
+/** No stage has run. `setupDone` alone cannot tell: it stays false in a workflow with no setup command. */
+function isNeverSetUp(task: TaskView['task']): boolean {
+  return !task.setupDone && task.runs.every((run) => run.kind === 'setup');
+}
+
+/** Queued, or paused with nothing built. An unknown change size may hide work, so then only a task no stage ran counts. */
+function isNotStarted({ view: { task }, changeSize }: DetailPaneRequest): boolean {
+  if (isQueued(task)) return true;
+  if (task.status !== 'paused') return false;
+  return changeSize === undefined ? isNeverSetUp(task) : hasNoChanges(changeSize);
+}
+
+/** The place in the queue with what holds the task there, or the pause note. */
+function notStartedReason({ view, queue }: DetailPaneRequest): string {
+  if (queue.queuePosition === undefined) return view.task.note ?? '';
+  const place = `number ${queue.queuePosition} in the queue`;
+  return queue.queueMarker === undefined ? place : `${place}; ${queue.queueMarker}`;
+}
+
+function titleLines(request: DetailPaneRequest): StyledLine[] {
+  const { view, width } = request;
+  const reason = notStartedReason(request);
+  return [
+    ...wrapped([span(view.task.title, 'bright', { bold: true })], width),
+    ...(reason === '' ? [] : reason.split('\n').flatMap((line) => wrapped([span(line, 'yellow')], width))),
+  ];
+}
+
+/** The lead paragraph as one line of markdown, so it wraps to the pane and not at the source's line breaks. */
+function summaryLines(briefLead: string, width: number): StyledLine[] {
+  return renderMarkdown([briefLead.replace(/\s*\n\s*/g, ' ')], width);
+}
+
+/** Sections every task ends with: decisions, artifacts, status, internals. */
+function closingSections(request: DetailPaneRequest): StyledLine[][] {
+  const { view, width } = request;
+  return [
+    decisionLines(request.decisions, width),
+    artifactLines(request.artifacts, width),
+    wrapped([span(compactStatusLine(view, request.now), 'dim')], width),
+    internalLines(view, request.internals, width),
+  ];
+}
+
+/** Title and reason, the brief's summary cut to the rows the other sections leave, then the closing sections. */
+function notStartedLines(request: DetailPaneRequest): StyledLine[] {
+  const { briefLead, width, height } = request;
+  const title = titleLines(request);
+  const closing = closingSections(request);
+  if (briefLead === '') return sections(title, ...closing);
+
+  const hint = wrapped([span(BRIEF_HINT, 'dim')], width);
+  const rows = height - sections(title, hint, ...closing).length;
+  return sections(title, [...cutLines(summaryLines(briefLead, width), { rows, width }), ...hint], ...closing);
+}
+
+/** Why it needs you and the prompt, changes, then the closing sections. */
+function startedLines(request: DetailPaneRequest): StyledLine[] {
   const { view, width } = request;
   const route = promptRoute(view.task.status);
   const prompt = route === undefined ? [] : [promptLine(route, request.prompt, width)];
   return sections(
     [...attentionLines(request.attention, width), ...prompt],
     labelledRow('changes', changeSpans(request.changeSize), { labelWidth: LABEL_WIDTH, width }),
-    decisionLines(request.decisions, width),
-    artifactLines(request.artifacts, width),
-    wrapped([span(compactStatusLine(view, request.now), 'dim')], width),
-    internalLines(view, request.internals, width),
+    ...closingSections(request),
   );
+}
+
+/** The pane of a task that has not started says what it is; every other task's says what it needs and has changed. */
+export function detailPaneLines(request: DetailPaneRequest): StyledLine[] {
+  return isNotStarted(request) ? notStartedLines(request) : startedLines(request);
 }

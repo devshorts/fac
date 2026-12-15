@@ -5,6 +5,8 @@ import { configForTask } from '../../engine/task-workflow.js';
 import { RunLogReader } from '../../logs/run-log-reader.js';
 import { buildDecisionLog } from '../../tasks/decision-log.js';
 import { GATE_QUESTIONS_FILE, stageMarkdownFiles } from '../../tasks/gate-questions.js';
+import { briefLead } from '../../tasks/pr-body-sources.js';
+import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 import { isStopped } from '../../tasks/task-state.js';
 import type { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
 import { buildAttention, type Attention } from '../../views/task-attention.js';
@@ -63,6 +65,8 @@ export interface DetailPaneSources {
   readonly attention: Attention;
   readonly decisions: readonly string[];
   readonly artifacts: TaskArtifacts;
+  /** briefLead of brief.md; '' when the file is missing or has no paragraph. */
+  readonly briefLead: string;
 }
 
 /** Raw lines of the latest command run of the current stage; [] when the stage has none. */
@@ -103,5 +107,6 @@ export function readDetailPane(
       chat: [],
       runLogLinks: request.links.read(task.id, task.runs),
     }),
+    briefLead: briefLead(linesOfTaskFile(files, TASK_BRIEF_FILE).join('\n')),
   };
 }

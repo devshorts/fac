@@ -517,7 +517,9 @@ export function App({
       changeSize: changeSizes.read(app, selected, changesRefresh),
       now: env.now(),
       internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
+      queue: rows.find((row) => row.view === selected) ?? {},
       width: dashboard.layout.detailWidth,
+      height: dashboard.layout.detailRows,
     });
   };
 

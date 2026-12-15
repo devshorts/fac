@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { lineText, span, type Span } from './styled-text.js';
-import { clipSpans, ELLIPSIS, labelledRow, truncateSpans, truncateText, wrapLines, wrapSpans } from './word-wrap.js';
+import { clipSpans, cutLines, ELLIPSIS, labelledRow, truncateSpans, truncateText, wrapLines, wrapSpans } from './word-wrap.js';
 
 describe('wrapLines', () => {
   it('breaks at spaces, hard-breaks long words and keeps short lines', () => {
@@ -102,6 +102,20 @@ describe('truncateSpans', () => {
     expect(truncateSpans(spans, 8)).toEqual(spans);
     expect(truncateSpans(spans, 2)).toEqual([{ text: ELLIPSIS.slice(0, 2), tone: 'cyan', bold: true }]);
     expect(truncateSpans(spans, 0)).toEqual([]);
+  });
+});
+
+describe('cutLines', () => {
+  const lines = ['one two', 'three four', 'five'].map((text) => ({ spans: [span(text, 'text')] }));
+
+  it.each([
+    { rows: 3, width: 10, expected: ['one two', 'three four', 'five'] },
+    { rows: 2, width: 10, expected: ['one two', 'three f...'] },
+    { rows: 1, width: 10, expected: ['one two...'] },
+    { rows: 0, width: 10, expected: [] },
+    { rows: -2, width: 10, expected: [] },
+  ])('keeps $rows rows of $width columns', ({ rows, width, expected }) => {
+    expect(cutLines(lines, { rows, width }).map(lineText)).toEqual(expected);
   });
 });
 

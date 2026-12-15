@@ -1,3 +1,4 @@
+import { isPersonaStage, type FactoryConfig, type RunnerKind } from '../config/schema.js';
 import type { ResumeTarget, TaskView } from '../engine/engine-contracts.js';
 
 export function statusLabel(view: TaskView): string {
@@ -6,6 +7,55 @@ export function statusLabel(view: TaskView): string {
 
 export function gateLabel(view: TaskView): string {
   return view.gate ?? '-';
+}
+
+type WorkflowConfig = Pick<FactoryConfig, 'workflow' | 'personas'>;
+
+export interface StagePersona {
+  readonly persona: string;
+  readonly runner: RunnerKind;
+}
+
+function personaOf(config: WorkflowConfig, stageName: string) {
+  const stage = config.workflow.stages.find((candidate) => candidate.name === stageName);
+  if (stage === undefined || !isPersonaStage(stage)) {
+    return undefined;
+  }
+  return config.personas.get(stage.persona);
+}
+
+/** The persona and runner a stage runs; undefined for unknown, command and cleanup stages. */
+export function stagePersona(config: WorkflowConfig, stageName: string): StagePersona | undefined {
+  const persona = personaOf(config, stageName);
+  return persona === undefined ? undefined : { persona: persona.name, runner: persona.runner };
+}
+
+/**
+ * The file a stage's gate is about: the stage persona's last `writes` entry, else its `captureTo`.
+ * undefined for unknown stages, command/cleanup stages, unknown personas, or personas that write nothing.
+ */
+export function gateKeyFile(config: WorkflowConfig, stageName: string): string | undefined {
+  const persona = personaOf(config, stageName);
+  return persona?.writes.at(-1) ?? persona?.captureTo;
+}
+
+const GATE_WORDS: Readonly<Record<string, string>> = {
+  'questions.md': 'answer questions',
+  'design.md': 'review design',
+};
+
+/** What a needsYou task waits for, in words; undefined when the task does not need the user. */
+export function waitingLabel(view: TaskView, keyFile: string | undefined): string | undefined {
+  if (!view.needsYou) {
+    return undefined;
+  }
+  if (view.stale) {
+    return 'stale driver';
+  }
+  if (view.task.status !== 'awaiting_gate') {
+    return view.task.status;
+  }
+  return (keyFile === undefined ? undefined : GATE_WORDS[keyFile]) ?? `approve ${view.task.stage}`;
 }
 
 const SAFE_SHELL_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;

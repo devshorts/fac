@@ -1,13 +1,33 @@
 import fs from 'node:fs';
+import path from 'node:path';
 
-/** Markdown files in a task folder (brief.md, plan.md, questions.md, ...), sorted by name. */
+import { TASK_FILE_ORDER } from './task-view-state.js';
+
+/** Known task files in TASK_FILE_ORDER, then the rest sorted by name. */
+export function orderTaskFiles(names: readonly string[]): string[] {
+  const known = TASK_FILE_ORDER.filter((name) => names.includes(name));
+  const others = names.filter((name) => !TASK_FILE_ORDER.includes(name)).toSorted();
+  return [...known, ...others];
+}
+
+/** Markdown files in a task folder: TASK_FILE_ORDER entries that exist, then other *.md sorted by name. */
 export function listTaskFiles(taskDir: string): string[] {
   try {
-    return fs
+    const names = fs
       .readdirSync(taskDir, { withFileTypes: true })
       .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
-      .map((entry) => entry.name)
-      .sort();
+      .map((entry) => entry.name);
+    return orderTaskFiles(names);
+  } catch {
+    return [];
+  }
+}
+
+/** The file's lines (split on \r?\n, one trailing empty line dropped). [] when the file cannot be read. */
+export function readTaskFileLines(taskDir: string, name: string): string[] {
+  try {
+    const lines = fs.readFileSync(path.join(taskDir, name), 'utf8').split(/\r?\n/);
+    return lines.at(-1) === '' ? lines.slice(0, -1) : lines;
   } catch {
     return [];
   }

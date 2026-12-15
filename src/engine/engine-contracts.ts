@@ -1,5 +1,6 @@
 import type { FactoryConfig, Gate, Persona, PersonaStage, Workflow } from '../config/schema.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
+import type { ChatLogParser } from '../runners/runner.js';
 import type { InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 
 /** Outcome of executing one stage, fed to applyStageResult (engine/transitions.ts). */
@@ -123,6 +124,10 @@ export interface FactoryAppApi {
   resumeTarget(taskId: string): ResumeTarget | undefined;
   /** Human-readable line for a raw run log line of the given run. */
   formatLogLine(run: RunRecord, raw: string): string | undefined;
+  /** Every inbox.jsonl event of the task, oldest first, whether or not a driver consumed it. */
+  inboxEvents(taskId: string): InboxEvent[];
+  /** A fresh chat parser for the raw log of an agent run; undefined for runs without a runner (commands, setup). */
+  chatParser(run: RunRecord): ChatLogParser | undefined;
   /** Runs the driver loop in this process until the task rests. */
   drive(taskId: string): Promise<TaskState>;
 }

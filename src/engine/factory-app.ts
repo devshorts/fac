@@ -9,6 +9,7 @@ import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
 import { createRunners } from '../runners/runner-registry.js';
+import type { ChatLogParser } from '../runners/runner.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import type { InboxEvent, RunRecord, TaskState, TaskStatus } from '../tasks/task-state.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
@@ -173,6 +174,14 @@ export class FactoryApp implements FactoryAppApi {
   formatLogLine(run: RunRecord, raw: string): string | undefined {
     if (run.runner === undefined) return formatCommandLogLine(raw);
     return this.deps.runners[run.runner].formatLogLine(raw);
+  }
+
+  inboxEvents(taskId: string): InboxEvent[] {
+    return this.deps.store.readInbox(taskId, 0).events;
+  }
+
+  chatParser(run: RunRecord): ChatLogParser | undefined {
+    return run.runner === undefined ? undefined : this.deps.runners[run.runner].chatParser();
   }
 
   async drive(taskId: string): Promise<TaskState> {

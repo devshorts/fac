@@ -243,6 +243,33 @@ describe('FactoryApp steering', () => {
   });
 });
 
+describe('FactoryApp conversation reads', () => {
+  it('returns every inbox event, including those the driver consumed', async () => {
+    const h = harness();
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'Built.' }] });
+    await h.drive(task.id);
+    h.app.reply(task.id, 'Use the cache.');
+
+    expect(h.app.inboxEvents(task.id).map((event) => event.type)).toEqual(['reply']);
+  });
+
+  it('gives a chat parser for agent runs and none for command runs', async () => {
+    const h = harness();
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'Built.' }] });
+    await h.drive(task.id);
+    const [run] = h.task(task.id).runs;
+    if (run === undefined) throw new Error('no run');
+    const parser = h.app.chatParser(run);
+
+    parser?.add(JSON.stringify({ text: 'Built.' }));
+
+    expect(parser?.items()).toEqual([{ kind: 'text', text: 'Built.' }]);
+    expect(h.app.chatParser({ ...run, runner: undefined })).toBeUndefined();
+  });
+});
+
 describe('FactoryApp.clean', () => {
   it('refuses a dirty worktree unless forced', () => {
     const h = harness();

@@ -3,90 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { render } from 'ink-testing-library';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { WorkflowSchema, type FactoryConfig } from '../config/schema.js';
-import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+import type { TaskView } from '../engine/engine-contracts.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
-import type { TaskStatus } from '../tasks/task-state.js';
+import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
 import { App } from './app.js';
 import { KEY_BINDINGS } from './key-bindings.js';
-
-const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
-
-function taskView(id: string, status: TaskStatus): TaskView {
-  return {
-    task: {
-      id,
-      title: `Task ${id}`,
-      branch: `factory/${id}`,
-      worktree: `.factory/worktrees/${id}`,
-      baseRef: 'abc123',
-      stage: 'plan',
-      status,
-      setupDone: true,
-      loops: {},
-      inboxCursor: 0,
-      runs: [],
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    },
-    driverAlive: status === 'running',
-    stale: false,
-    needsYou: NEEDS_YOU.has(status),
-    gate: 'if-needed',
-  };
-}
-
-class FakeFactoryApp implements FactoryAppApi {
-  readonly config: FactoryConfig = {
-    workflow: WorkflowSchema.parse({ stages: [{ name: 'plan', description: 'Plan it', persona: 'planner' }] }),
-    personas: new Map(),
-    contextDocs: [],
-    localNotes: new Map(),
-  };
-  readonly approve = vi.fn<(taskId: string) => void>();
-  readonly reply = vi.fn<(taskId: string, text: string) => void>();
-  readonly say = vi.fn<(taskId: string, text: string) => void>();
-  readonly pause = vi.fn<(taskId: string) => void>();
-  readonly stop = vi.fn<(taskId: string) => void>();
-  readonly resume = vi.fn<(taskId: string) => void>();
-  readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
-  readonly ensureDriver = vi.fn<(taskId: string) => void>();
-
-  constructor(
-    readonly paths: FactoryPaths,
-    private readonly views: TaskView[],
-  ) {}
-
-  listTasks(): TaskView[] {
-    return this.views;
-  }
-
-  getTask(taskId: string): TaskView {
-    const view = this.views.find((candidate) => candidate.task.id === taskId);
-    if (view === undefined) {
-      throw new Error(`no ${taskId}`);
-    }
-    return view;
-  }
-
-  newTask(): never {
-    throw new Error('not used');
-  }
-
-  resumeTarget(): undefined {
-    return undefined;
-  }
-
-  formatLogLine(_run: unknown, raw: string): string {
-    return raw;
-  }
-
-  drive(): never {
-    throw new Error('not used');
-  }
-}
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -109,10 +32,10 @@ describe('TUI App', () => {
 
   it('lists tasks that need you first, then running, then the rest, hiding done', async () => {
     const { instance } = renderApp([
-      taskView('T-001', 'running'),
-      taskView('T-002', 'done'),
-      taskView('T-003', 'awaiting_gate'),
-      taskView('T-004', 'paused'),
+      taskView('T-001', { status: 'running' }),
+      taskView('T-002', { status: 'done' }),
+      taskView('T-003', { status: 'awaiting_gate' }),
+      taskView('T-004', { status: 'paused' }),
     ]);
 
     await settle();
@@ -126,7 +49,7 @@ describe('TUI App', () => {
   });
 
   it('approves the selected task on enter', async () => {
-    const { app, instance } = renderApp([taskView('T-001', 'running'), taskView('T-002', 'awaiting_gate')]);
+    const { app, instance } = renderApp([taskView('T-001', { status: 'running' }), taskView('T-002', { status: 'awaiting_gate' })]);
     await settle();
 
     instance.stdin.write('\r');
@@ -138,7 +61,7 @@ describe('TUI App', () => {
   });
 
   it('sends a one-line reply typed after r', async () => {
-    const { app, instance } = renderApp([taskView('T-001', 'awaiting_gate')]);
+    const { app, instance } = renderApp([taskView('T-001', { status: 'awaiting_gate' })]);
     await settle();
 
     instance.stdin.write('r');
@@ -153,7 +76,7 @@ describe('TUI App', () => {
   });
 
   it('shows every key binding in the ? overlay', async () => {
-    const { instance } = renderApp([taskView('T-001', 'running')]);
+    const { instance } = renderApp([taskView('T-001', { status: 'running' })]);
     await settle();
 
     instance.stdin.write('?');

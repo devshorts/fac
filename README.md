@@ -1,8 +1,8 @@
 # fac
 
 A per-repo software factory. You describe a change; agent personas take it through intake,
-planning, plan review, design, build, code review, pull request, CI, merge and deploy. The
-factory stops and asks you only when it needs a decision.
+planning, plan review, design, build, structure review, code review, pull request, CI, merge and
+deploy. The factory stops and asks you only when it needs a decision.
 
 ## Install
 
@@ -43,11 +43,14 @@ parallel without touching your checkout. A background driver runs the workflow s
 order. A stage is an agent persona (claude or agy), a shell command, or cleanup. After a stage
 passes, its gate decides whether to continue or wait for you. Failed reviews and checks loop
 back to an earlier stage a bounded number of times before the task blocks. Each task has a size,
-small, medium or large, that intake picks (or `fac new --size` sets); small tasks skip planning
-and design, and medium tasks skip the plan critique and design.
+small, medium or large, that intake picks (or `fac new --size` sets); small tasks skip planning,
+design and the structure review, and medium tasks skip the plan critique and design. The
+structure review (persona structure-reviewer, medium and large tasks) looks for duplication,
+leaking abstractions and poor organization, and sends the task back to build at most once
+(onFail build, maxLoops 1) before the task blocks.
 
 Everything is files. Task state, the inbox of your messages, run logs and the documents the
-personas write (`plan.md`, `questions.md`, `design.md`, `review.md`) live in
+personas write (`plan.md`, `questions.md`, `design.md`, `structure.md`, `review.md`) live in
 `.factory/tasks/<id>/`. The dashboard, the CLI and the skill only append to the inbox and start
 a driver; the driver alone changes task state.
 

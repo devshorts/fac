@@ -42,13 +42,13 @@ describe('helpLines', () => {
   });
 
   it('names the task files in the Context section', () => {
-    const text = helpLines(100).map(lineText);
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
     const start = text.indexOf('Task view: Context');
 
     expect(text.slice(start + 1, start + 8).map((line) => line.split(/ {2,}/))).toEqual([
       ['up/k', 'Select the previous task file; at the top, focus the tab bar'],
       ['down/j', 'Select the next task file'],
-      ['right/l/enter', 'Read the selected task file'],
+      ['right/enter/l', 'Read the selected task file'],
       ['esc', 'Focus the tab bar'],
       ['up/k', 'Scroll the task file up'],
       ['down/j', 'Scroll the task file down'],

@@ -9,6 +9,8 @@ import { SshStub } from '../testing/ssh-stub.js';
 import { TempRepo } from '../testing/temp-repo.js';
 import { CliGitService, parseNumStat } from './cli-git-service.js';
 import { GitError } from './git-error.js';
+import type { UnifiedDiffRequest } from './git-service.js';
+import { parseUnifiedDiff } from './unified-diff.js';
 
 describe('CliGitService', () => {
   const git = new CliGitService();
@@ -24,9 +26,13 @@ describe('CliGitService', () => {
 
   /** Commits one file on the checked-out branch and returns the new HEAD sha. */
   function commitFile(name: string, content: string): string {
-    repo.writeFile(name, content);
-    repo.commitAll(`write ${name}`);
+    commitFiles({ [name]: content });
     return repo.git('rev-parse', 'HEAD');
+  }
+
+  function commitFiles(files: Readonly<Record<string, string>>): void {
+    Object.entries(files).forEach(([name, content]) => repo.writeFile(name, content));
+    repo.commitAll('work');
   }
 
   it('resolves a ref to its commit sha', () => {
@@ -130,6 +136,93 @@ describe('CliGitService', () => {
       repo.writeFile('a/repo.md', 'old\n');
 
       expect(() => diff('a/repo.md', 'b/missing.md')).toThrow(GitError);
+    });
+  });
+
+  it('finds the merge base of two refs', () => {
+    const base = repo.git('rev-parse', 'HEAD');
+    repo.git('checkout', '-q', '-b', 'task');
+    commitFiles({ 'task.txt': 'task\n' });
+    repo.git('checkout', '-q', 'main');
+    commitFiles({ 'base.txt': 'base\n' });
+
+    expect(git.mergeBase(repo.root, 'task', 'main')).toBe(base);
+    expect(() => git.mergeBase(repo.root, 'task', 'origin/main')).toThrow(GitError);
+  });
+
+  describe('unifiedDiff', () => {
+    function filesOf(request: Omit<UnifiedDiffRequest, 'cwd'>): string[] {
+      return parseUnifiedDiff(git.unifiedDiff({ cwd: repo.root, ...request })).map((file) =>
+        [file.status, ...(file.oldPath === undefined ? [] : [file.oldPath]), file.path].join(' '),
+      );
+    }
+
+    it('diffs a ref against a commit, without what the worktree adds', () => {
+      repo.git('checkout', '-q', '-b', 'task');
+      commitFiles({ 'task.txt': 'task\n' });
+      repo.writeFile('wip.txt', 'wip\n');
+
+      expect(filesOf({ from: 'main', to: { kind: 'commit', ref: 'HEAD' } })).toEqual(['added task.txt']);
+    });
+
+    it('diffs a ref against the worktree with untracked files, leaving the real index alone', () => {
+      const body = Array.from({ length: 10 }, (_, index) => `line ${index}\n`).join('');
+      commitFiles({ 'old.txt': body, 'gone.txt': 'gone\n', '.gitignore': 'ignored.txt\n' });
+      repo.writeFile('README.md', 'changed\n');
+      repo.writeFile('my notes.txt', 'x\n');
+      repo.writeFile('empty file', '');
+      repo.writeFile('ignored.txt', 'never shown\n');
+      fs.rmSync(path.join(repo.root, 'gone.txt'));
+      fs.renameSync(path.join(repo.root, 'old.txt'), path.join(repo.root, 'new.txt'));
+      const statusBefore = repo.git('status', '--porcelain');
+
+      expect(filesOf({ from: 'HEAD', to: { kind: 'worktree' } }).sort()).toEqual([
+        'added empty file',
+        'added my notes.txt',
+        'deleted gone.txt',
+        'modified README.md',
+        'renamed old.txt new.txt',
+      ]);
+      expect(repo.git('status', '--porcelain')).toBe(statusBefore);
+      expect(repo.git('diff', '--cached')).toBe('');
+    });
+
+    it('returns an empty string when nothing changed', () => {
+      expect(git.unifiedDiff({ cwd: repo.root, from: 'HEAD', to: { kind: 'worktree' } })).toBe('');
+    });
+
+    it.each([
+      ['diff.mnemonicPrefix', 'true'],
+      ['diff.noprefix', 'true'],
+      ['diff.suppressBlankEmpty', 'true'],
+      ['diff.context', '0'],
+      ['diff.interHunkContext', '20'],
+      ['diff.renames', 'false'],
+      ['color.ui', 'always'],
+    ])('ignores %s=%s in the git config', (key, value) => {
+      commitFiles({ 'a.txt': 'one\ntwo\n\n' });
+      repo.writeFile('a.txt', 'ONE\ntwo\n\n');
+      repo.git('config', key, value);
+
+      const output = git.unifiedDiff({ cwd: repo.root, from: 'HEAD', to: { kind: 'worktree' } });
+
+      expect(output).toContain('\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n-one\n+ONE\n two\n \n');
+    });
+
+    it('keeps names with non-ASCII letters readable', () => {
+      repo.writeFile('na\u00efve.txt', 'x\n');
+
+      expect(filesOf({ from: 'HEAD', to: { kind: 'worktree' } })).toEqual(['added na\u00efve.txt']);
+    });
+
+    it('reads a diff larger than the default output buffer', () => {
+      repo.writeFile('big.txt', `${'x'.repeat(99)}\n`.repeat(20_000));
+
+      expect(git.unifiedDiff({ cwd: repo.root, from: 'HEAD', to: { kind: 'worktree' } }).length).toBeGreaterThan(2_000_000);
+    });
+
+    it('throws GitError for an unknown ref', () => {
+      expect(() => git.unifiedDiff({ cwd: repo.root, from: 'nope', to: { kind: 'worktree' } })).toThrow(GitError);
     });
   });
 

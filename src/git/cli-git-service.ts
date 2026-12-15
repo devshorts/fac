@@ -1,5 +1,6 @@
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import fs from 'node:fs/promises';
+import fs from 'node:fs';
+import fsPromises from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -15,12 +16,29 @@ import type {
   GitService,
   RemoteBranchRequest,
   RemoveWorktreeRequest,
+  UnifiedDiffRequest,
   WorktreeChanges,
 } from './git-service.js';
 
 const execFileAsync = promisify(execFile);
 
 const NUMSTAT = ['diff', '--numstat', '-z', '--no-renames'];
+/** Spells out every setting a user's git config could change, because the output is parsed. */
+const UNIFIED_DIFF = [
+  ...['-c', 'core.quotePath=false', '-c', 'diff.suppressBlankEmpty=false'],
+  ...['diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/'],
+  ...['--find-renames', '--submodule=short', '-U3', '--inter-hunk-context=0'],
+];
+const DIFF_MAX_BYTES = 64 * 1024 * 1024;
+
+/**
+ * Fill a throwaway index with HEAD plus intent-to-add entries for untracked files, so `git diff` against a commit
+ * sees new files without touching the checkout's real index.
+ */
+const FILL_INTENT_TO_ADD_INDEX = [
+  ['read-tree', 'HEAD'],
+  ['add', '--all', '--intent-to-add'],
+];
 
 /** `git ls-remote --exit-code` exits 2 when no ref matches. */
 const LS_REMOTE_NO_MATCH = 2;
@@ -31,6 +49,12 @@ const NO_PROMPT_ENV = { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS_R
 interface GitRunOptions {
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
+  /** Bytes of output to accept; git fails past it. Defaults to Node's 1 MiB. */
+  maxBuffer?: number;
+}
+
+function indexDirPrefix(): string {
+  return path.join(os.tmpdir(), 'fac-index-');
 }
 
 export class CliGitService implements GitService {
@@ -115,19 +139,32 @@ export class CliGitService implements GitService {
     };
   }
 
-  /**
-   * A throwaway index holds HEAD plus intent-to-add entries for untracked files, so `git diff HEAD` sees new
-   * files without touching the checkout's real index.
-   */
-  private async uncommittedChanges(cwd: string): Promise<FileChange[]> {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'fac-index-'));
-    const env = { ...this.env, GIT_INDEX_FILE: path.join(dir, 'index') };
+  mergeBase(cwd: string, left: string, right: string): string {
+    return this.git(cwd, ['merge-base', left, right]);
+  }
+
+  unifiedDiff({ cwd, from, to }: UnifiedDiffRequest): string {
+    const maxBuffer = DIFF_MAX_BYTES;
+    if (to.kind === 'commit') return this.run(cwd, [...UNIFIED_DIFF, from, to.ref, '--'], { maxBuffer });
+
+    const dir = fs.mkdtempSync(indexDirPrefix());
+    const env = this.indexEnv(dir);
     try {
-      await this.runAsync(cwd, ['read-tree', 'HEAD'], env);
-      await this.runAsync(cwd, ['add', '--all', '--intent-to-add'], env);
+      for (const args of FILL_INTENT_TO_ADD_INDEX) this.run(cwd, args, { env });
+      return this.run(cwd, [...UNIFIED_DIFF, from, '--'], { env, maxBuffer });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  private async uncommittedChanges(cwd: string): Promise<FileChange[]> {
+    const dir = await fsPromises.mkdtemp(indexDirPrefix());
+    const env = this.indexEnv(dir);
+    try {
+      for (const args of FILL_INTENT_TO_ADD_INDEX) await this.runAsync(cwd, args, env);
       return parseNumStat(await this.runAsync(cwd, [...NUMSTAT, 'HEAD'], env));
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fsPromises.rm(dir, { recursive: true, force: true });
     }
   }
 
@@ -152,6 +189,10 @@ export class CliGitService implements GitService {
     this.git(request.repoRoot, ['push', request.remote, '--delete', request.branch]);
   }
 
+  private indexEnv(dir: string): NodeJS.ProcessEnv {
+    return { ...this.env, GIT_INDEX_FILE: path.join(dir, 'index') };
+  }
+
   /** The shell command git would run for ssh, in git's order of precedence. */
   private sshCommand(cwd: string): string {
     const { GIT_SSH_COMMAND, GIT_SSH } = this.env;
@@ -174,10 +215,16 @@ export class CliGitService implements GitService {
     return this.run(cwd, args).trim();
   }
 
-  private run(cwd: string, args: string[], options: GitRunOptions = {}): string {
-    const { env = this.env, timeoutMs } = options;
+  private run(cwd: string, args: string[], { timeoutMs, ...options }: GitRunOptions = {}): string {
     try {
-      return execFileSync('git', args, { cwd, env, timeout: timeoutMs, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      return execFileSync('git', args, {
+        env: this.env,
+        ...options,
+        cwd,
+        timeout: timeoutMs,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
     } catch (error) {
       throw new GitError(args, stderrOf(error));
     }

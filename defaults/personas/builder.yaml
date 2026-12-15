@@ -11,6 +11,14 @@ prompt: |
   read review.md and the feedback first, fix every high and medium finding and every reported failure,
   and do not redo unrelated work.
 
+  If the feedback includes a line starting with "rebase conflict:", the branch no longer rebases
+  cleanly onto the base branch, and the files listed after that line conflict. Run
+  `git fetch origin <FAC_BASE_BRANCH>`, then `git rebase origin/<FAC_BASE_BRANCH>` (use the literal
+  FAC_BASE_BRANCH value given to you in Environment). Resolve each conflict so that both this task's
+  change and the change already on the base branch survive, then `git add` the files and
+  `git rebase --continue` until the rebase finishes. Run the repo's full checks (step 4), fix every
+  failure, and commit the fixes. Do not push; the pr stage pushes the rebased branch.
+
   How to work:
   1. Read the repo's contributor docs (CLAUDE.md, AGENTS.md, CONTRIBUTING.md, README) and follow them.
   2. Red/green: for each behavior, write the test first, run it, and see it fail for the right reason.
@@ -23,7 +31,8 @@ prompt: |
      failing tests and do not add lint suppressions to get green.
   5. Commit all work on this branch in logical commits with clear messages: an imperative summary line
      under 72 characters and a body saying why. Leave the worktree clean (`git status` shows nothing).
-     Never push, never rewrite history that is already pushed, never commit secrets or build output.
+     Never push and never commit secrets or build output. Never rewrite history that is already
+     pushed, except for the rebase onto `origin/<FAC_BASE_BRANCH>` described above.
 
   Your final message: what you built, the checks you ran and their results, and any deviation from
   the plan with its reason.

@@ -21,18 +21,17 @@ export interface TempRepoInput {
 /** A throwaway git repo with one commit on main and a committed .factory folder. */
 export class TempRepo {
   readonly paths: FactoryPaths;
+  private origin: string | undefined;
 
   private constructor(readonly root: string) {
     this.paths = new FactoryPaths(root);
   }
 
   static create(input: TempRepoInput): TempRepo {
-    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-repo-')));
+    const root = makeTempDir('fac-repo-');
     const repo = new TempRepo(root);
     repo.git('init', '-q', '-b', 'main');
-    repo.git('config', 'user.email', 'fac-test@example.com');
-    repo.git('config', 'user.name', 'fac test');
-    repo.git('config', 'commit.gpgsign', 'false');
+    configureCommitter(root);
     repo.writeFile('README.md', '# temp repo\n');
     repo.writeFactory(input);
     repo.commitAll('initial commit');
@@ -44,13 +43,52 @@ export class TempRepo {
   }
 
   git(...args: string[]): string {
-    return execFileSync('git', args, { cwd: this.root, encoding: 'utf8' }).trim();
+    return runGit(this.root, args);
+  }
+
+  /** Absolute path of the bare origin; undefined until addBareOrigin() runs. */
+  get originDir(): string | undefined {
+    return this.origin;
+  }
+
+  /** Creates a bare repo in its own temp dir, adds it as `origin`, and pushes main. Throws if called twice. */
+  addBareOrigin(): string {
+    if (this.origin !== undefined) {
+      throw new Error(`TempRepo already has a bare origin at ${this.origin}`);
+    }
+    const origin = makeTempDir('fac-origin-');
+    runGit(origin, ['init', '--bare', '-q', '-b', 'main']);
+    this.origin = origin;
+    this.git('remote', 'add', 'origin', origin);
+    this.git('push', '-q', 'origin', 'main');
+    return origin;
+  }
+
+  /** Commits `files` on origin's main through a throwaway clone, as a task merged elsewhere would. */
+  advanceOriginMain(input: { files: Record<string, string>; message: string }): void {
+    const origin = this.requireOrigin();
+    const clone = makeTempDir('fac-clone-');
+    try {
+      runGit(clone, ['clone', '-q', '-b', 'main', origin, '.']);
+      configureCommitter(clone);
+      for (const [relativePath, content] of Object.entries(input.files)) {
+        writeFileUnder(clone, relativePath, content);
+      }
+      runGit(clone, ['add', '-A']);
+      runGit(clone, ['commit', '-q', '-m', input.message]);
+      runGit(clone, ['push', '-q', 'origin', 'main']);
+    } finally {
+      fs.rmSync(clone, { recursive: true, force: true });
+    }
+  }
+
+  /** Runs git in the bare origin. */
+  originGit(...args: string[]): string {
+    return runGit(this.requireOrigin(), args);
   }
 
   writeFile(relativePath: string, content: string): void {
-    const file = path.join(this.root, relativePath);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, content);
+    writeFileUnder(this.root, relativePath, content);
   }
 
   commitAll(message: string): void {
@@ -58,8 +96,19 @@ export class TempRepo {
     this.git('commit', '-q', '-m', message);
   }
 
+  /** Also removes the bare origin when present. */
   remove(): void {
     fs.rmSync(this.root, { recursive: true, force: true });
+    if (this.origin !== undefined) {
+      fs.rmSync(this.origin, { recursive: true, force: true });
+    }
+  }
+
+  private requireOrigin(): string {
+    if (this.origin === undefined) {
+      throw new Error('TempRepo has no bare origin; call addBareOrigin() first');
+    }
+    return this.origin;
   }
 
   private writeFactory(input: TempRepoInput): void {
@@ -69,4 +118,25 @@ export class TempRepo {
       this.writeFile(`.factory/personas/${persona.name}.yaml`, YAML.stringify(persona));
     }
   }
+}
+
+function makeTempDir(prefix: string): string {
+  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+}
+
+function runGit(cwd: string, args: string[]): string {
+  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+}
+
+/** Pins identity and signing so commits never depend on the machine's global git config. */
+function configureCommitter(cwd: string): void {
+  runGit(cwd, ['config', 'user.email', 'fac-test@example.com']);
+  runGit(cwd, ['config', 'user.name', 'fac test']);
+  runGit(cwd, ['config', 'commit.gpgsign', 'false']);
+}
+
+function writeFileUnder(root: string, relativePath: string, content: string): void {
+  const file = path.join(root, relativePath);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
 }

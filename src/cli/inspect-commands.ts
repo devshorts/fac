@@ -39,7 +39,7 @@ function logsCommand(context: CliContext): CommandSpec {
 function workflowCommand(context: CliContext): CommandSpec {
   return {
     name: 'workflow',
-    description: 'List the workflow stages in order with what runs them, their gate and description',
+    description: 'List the workflow stages in order with what runs them, their gate, on-fail loop and description',
     group: 'Inspect',
     examples: [{ run: 'fac workflow', explain: 'See the stages from .factory/factory.yaml' }],
     action: async () => {
@@ -72,9 +72,23 @@ function stageRunner(stage: Stage): string {
   return `persona ${stage.persona}`;
 }
 
+/** "build (max 1)" when the stage has onFail; "-" otherwise (no onFail, or a cleanup stage). */
+function onFailCell(stage: Stage): string {
+  if ('onFail' in stage && stage.onFail !== undefined) {
+    return `${stage.onFail} (max ${stage.maxLoops})`;
+  }
+  return '-';
+}
+
 export function formatWorkflow(config: FactoryConfig): string {
-  const rows = config.workflow.stages.map((stage) => [stage.name, stageRunner(stage), stage.gate, stage.description]);
-  return formatTable(['STAGE', 'RUNS', 'GATE', 'DESCRIPTION'], rows);
+  const rows = config.workflow.stages.map((stage) => [
+    stage.name,
+    stageRunner(stage),
+    stage.gate,
+    onFailCell(stage),
+    stage.description,
+  ]);
+  return formatTable(['STAGE', 'RUNS', 'GATE', 'ON FAIL', 'DESCRIPTION'], rows);
 }
 
 export function formatPersonas(config: FactoryConfig): string {

@@ -67,7 +67,7 @@ export function useFilesTab(app: FactoryAppApi, { view, pollMs, refresh, keyBind
   };
 }
 
-/** The task worktree's HEAD, read on its own poll: the app refreshes after every key, and scrolling must not wait on git. */
+/** The task worktree's HEAD, read on its own poll and not on every render: scrolling must not wait on git. */
 function useWorktreeHead(app: FactoryAppApi, taskId: string | undefined, pollMs: number): string | undefined {
   const [polls, setPolls] = useState(0);
   useEffect(() => {

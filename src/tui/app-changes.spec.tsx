@@ -232,6 +232,15 @@ describe('Files tab', () => {
 
     expect(h.app.pause).toHaveBeenCalledWith('T-001', { source: 'tui' });
   });
+
+  it('does not list the tasks for keys that only change the screen', async () => {
+    const h = await openFiles({ changes: sampleChangeSet([LONG]) });
+    h.app.listTasks.mockClear();
+
+    await h.press(KEYS.right, ']', 'e', '[', KEYS.down, 'u', 'm', KEYS.esc);
+
+    expect(h.app.listTasks).not.toHaveBeenCalled();
+  });
 });
 
 describe('Files message input', () => {
@@ -317,6 +326,26 @@ describe('Files message input', () => {
     expect(h.styledFrame().styleOf('Sent to T-001')?.fg).toBe(PALETTE.red);
     expect(h.frame()).not.toContain('Not sent');
     expect(h.frame()).not.toContain('> is rank ever undefined?');
+  });
+
+  it.each([
+    { name: 'sent', say: () => undefined },
+    {
+      name: 'not sent',
+      say: () => {
+        throw new FactoryError('driver refused');
+      },
+    },
+  ])('lists the tasks again once a message is $name', async ({ say }) => {
+    const h = await openFiles();
+    h.app.say.mockImplementation(say);
+    await h.press('m');
+    await h.type('why?');
+    h.app.listTasks.mockClear();
+
+    await h.press(KEYS.enter);
+
+    expect(h.app.listTasks).toHaveBeenCalledTimes(1);
   });
 
   it('creates a follow-up task from a done task', async () => {

@@ -530,7 +530,7 @@ export function App({
         onDraftChange={filesTab.setDraft}
         onSubmit={(text) => {
           const sent = filesTab.send(about, text);
-          if (sent) refresh();
+          refresh();
           return sent;
         }}
         onKeyAction={runAction}

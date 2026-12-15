@@ -31,7 +31,7 @@
 
 baseBranch: main
 branchPrefix: factory/
-maxParallel: 3
+maxParallel: 5
 
 # Runs once in each new worktree before the first stage.
 setup: pnpm install --frozen-lockfile

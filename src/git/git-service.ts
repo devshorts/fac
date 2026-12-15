@@ -99,8 +99,11 @@ export interface GitService {
   remoteBranchExists(request: RemoteBranchRequest): boolean;
   /** `git push <remote> --delete <branch>`. */
   deleteRemoteBranch(request: RemoteBranchRequest): void;
-  /** The best common ancestor of two refs. Throws GitError when a ref does not exist or they share no history. */
-  mergeBase(cwd: string, left: string, right: string): string;
+  /**
+   * The commit closest to `ref` that it shares with any of `bases`. Throws GitError when a ref does not exist or they
+   * share no history.
+   */
+  mergeBase(cwd: string, ref: string, bases: DiffBases): string;
   /**
    * `git diff` text with a/ and b/ prefixes, three context lines and renames detected, whatever the user's git config
    * says; '' when the sides are equal. Leaves the real index alone. Throws GitError.

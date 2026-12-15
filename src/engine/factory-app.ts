@@ -382,7 +382,7 @@ export class FactoryApp implements FactoryAppApi {
       repoRoot: this.paths.repoRoot,
       branch: task.branch,
       baseRef: task.baseRef,
-      baseBranch: task.kind === 'onboard' ? undefined : this.config.workflow.baseBranch,
+      baseBranch: this.comparedBranch(task.kind),
     });
   }
 
@@ -562,12 +562,15 @@ export class FactoryApp implements FactoryAppApi {
     return fs.existsSync(worktree) ? worktree : undefined;
   }
 
-  /**
-   * Onboard tasks start from whatever was checked out, so only their recorded cut sha is a meaningful base. A change
-   * task's branch can be ahead of the local base branch, because the driver moves it to origin's.
-   */
+  /** Onboard tasks start from whatever was checked out, so only their recorded cut sha is a meaningful base. */
+  private comparedBranch(kind: TaskKind): string | undefined {
+    return kind === 'onboard' ? undefined : this.config.workflow.baseBranch;
+  }
+
+  /** A change task's branch can be ahead of the local base branch, because the driver moves it to origin's. */
   private diffBases(task: Pick<TaskState, 'kind' | 'baseRef'>): DiffBases {
-    return task.kind === 'onboard' ? [task.baseRef] : [this.config.workflow.baseBranch, task.baseRef];
+    const branch = this.comparedBranch(task.kind);
+    return branch === undefined ? [task.baseRef] : [branch, task.baseRef];
   }
 
   private requireNoActiveOnboarding(): void {

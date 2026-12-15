@@ -94,6 +94,15 @@ describe('ChangedFilesReader', () => {
     expect(read().files.map((file) => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
   });
 
+  it('leaves out base commits that origin/main does not have yet', () => {
+    const baseRef = repo.rebaseOntoUntrackedMain({ 'from-main.txt': 'main\n' });
+
+    const set = read({ baseRef });
+
+    expect(set.files.map((file) => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
+    expect(set.source).toEqual({ kind: 'worktree', base: 'origin/main' });
+  });
+
   it('falls back to the commit the branch was cut from without an origin base', () => {
     repo.mainGit('update-ref', '-d', 'refs/remotes/origin/main');
 
@@ -108,9 +117,9 @@ describe('ChangedFilesReader', () => {
   });
 
   describe('without a worktree', () => {
-    function readBranch(): ChangeSet {
+    function readBranch(overrides: Partial<ChangedFilesRequest> = {}): ChangeSet {
       repo.removeWorktree();
-      return read({ worktree: undefined });
+      return read({ ...overrides, worktree: undefined });
     }
 
     it('shows the kept branch with every file committed', () => {
@@ -125,6 +134,12 @@ describe('ChangedFilesReader', () => {
       repo.rebaseOntoNewMain({ 'from-main.txt': 'main\n' });
 
       expect(readBranch().files.map((file) => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
+    });
+
+    it('leaves out base commits that origin/main does not have yet', () => {
+      const baseRef = repo.rebaseOntoUntrackedMain({ 'from-main.txt': 'main\n' });
+
+      expect(readBranch({ baseRef }).files.map((file) => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
     });
 
     it('still shows the work of a branch the base branch contains', () => {

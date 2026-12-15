@@ -69,10 +69,16 @@ export class ChangeFixtureRepo {
 
   /** Commits `files` on main, moves origin/main there and rebases the task branch onto it. */
   rebaseOntoNewMain(files: Readonly<Record<string, string>>): void {
+    this.rebaseOntoUntrackedMain(files);
+    this.repo.git('update-ref', 'refs/remotes/origin/main', 'main');
+  }
+
+  /** Commits `files` on main and rebases the task branch onto it, leaving origin/main behind. Returns the new base sha. */
+  rebaseOntoUntrackedMain(files: Readonly<Record<string, string>>): string {
     Object.entries(files).forEach(([name, content]) => this.repo.writeFile(name, content));
     this.repo.commitAll('main moved on');
-    this.repo.git('update-ref', 'refs/remotes/origin/main', 'main');
     this.git('rebase', '-q', 'main');
+    return this.repo.git('rev-parse', 'main');
   }
 
   removeWorktree(): void {

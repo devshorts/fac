@@ -1,6 +1,7 @@
 import { FactoryError } from '../engine/errors.js';
 import { buildChangeSet, changeSetOf, type ChangeSet } from './change-set.js';
-import type { GitService } from './git-service.js';
+import type { DiffBases, GitService } from './git-service.js';
+import { TASK_REMOTE } from './task-remote.js';
 import { parseUnifiedDiff, type DiffFile } from './unified-diff.js';
 
 const SHORT_SHA = 8;
@@ -11,9 +12,9 @@ export interface ChangedFilesRequest {
   /** The main checkout, where a kept branch is read from. */
   readonly repoRoot: string;
   readonly branch: string;
-  /** The commit the branch was cut from. */
+  /** The commit the branch was cut from or last moved to. It can be newer than the local remote-tracking ref. */
   readonly baseRef: string;
-  /** undefined: compare against baseRef. */
+  /** undefined: compare against baseRef alone. */
   readonly baseBranch: string | undefined;
 }
 
@@ -27,7 +28,7 @@ export class ChangedFilesReader {
 
   private readWorktree(worktree: string, request: ChangedFilesRequest): ChangeSet {
     const upstream = this.upstreamOf(worktree, request.baseBranch);
-    const from = upstream === undefined ? request.baseRef : this.git.mergeBase(worktree, 'HEAD', upstream);
+    const from = this.git.mergeBase(worktree, 'HEAD', basesOf(upstream, request.baseRef));
     const base = upstream ?? request.baseRef.slice(0, SHORT_SHA);
     return buildChangeSet(
       { kind: 'worktree', base },
@@ -54,7 +55,7 @@ export class ChangedFilesReader {
    */
   private branchBase(tip: string, { repoRoot, baseRef, baseBranch }: ChangedFilesRequest): string {
     const upstream = this.upstreamOf(repoRoot, baseBranch);
-    const base = upstream === undefined ? baseRef : this.git.mergeBase(repoRoot, tip, upstream);
+    const base = this.git.mergeBase(repoRoot, tip, basesOf(upstream, baseRef));
     return base === tip ? baseRef : base;
   }
 
@@ -62,10 +63,10 @@ export class ChangedFilesReader {
     return parseUnifiedDiff(this.git.unifiedDiff({ cwd, from, to: { kind: 'commit', ref } }));
   }
 
-  /** `origin/<baseBranch>` when it exists. */
+  /** The remote-tracking ref of the base branch when it exists. */
   private upstreamOf(cwd: string, baseBranch: string | undefined): string | undefined {
     if (baseBranch === undefined) return undefined;
-    const upstream = `origin/${baseBranch}`;
+    const upstream = `${TASK_REMOTE}/${baseBranch}`;
     return this.resolve(cwd, upstream) === undefined ? undefined : upstream;
   }
 
@@ -77,4 +78,8 @@ export class ChangedFilesReader {
       throw error;
     }
   }
+}
+
+function basesOf(upstream: string | undefined, baseRef: string): DiffBases {
+  return upstream === undefined ? [baseRef] : [upstream, baseRef];
 }

@@ -146,8 +146,17 @@ describe('CliGitService', () => {
     repo.git('checkout', '-q', 'main');
     commitFiles({ 'base.txt': 'base\n' });
 
-    expect(git.mergeBase(repo.root, 'task', 'main')).toBe(base);
-    expect(() => git.mergeBase(repo.root, 'task', 'origin/main')).toThrow(GitError);
+    expect(git.mergeBase(repo.root, 'task', ['main'])).toBe(base);
+    expect(() => git.mergeBase(repo.root, 'task', ['origin/main'])).toThrow(GitError);
+  });
+
+  it('finds the merge base closest to the ref among several bases', () => {
+    repo.git('checkout', '-q', '-b', 'task');
+    const movedTo = commitFile('base.txt', 'base\n');
+    commitFile('task.txt', 'task\n');
+
+    expect(git.mergeBase(repo.root, 'task', ['main', movedTo])).toBe(movedTo);
+    expect(git.mergeBase(repo.root, 'task', [movedTo, 'main'])).toBe(movedTo);
   });
 
   describe('unifiedDiff', () => {

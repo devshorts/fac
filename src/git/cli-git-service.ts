@@ -53,6 +53,11 @@ interface GitRunOptions {
   maxBuffer?: number;
 }
 
+/** Given several bases, merge-base treats them as one merged commit and so returns the closest shared commit. */
+function mergeBaseArgs(ref: string, bases: DiffBases): string[] {
+  return ['merge-base', ref, ...bases];
+}
+
 function indexDirPrefix(): string {
   return path.join(os.tmpdir(), 'fac-index-');
 }
@@ -130,17 +135,16 @@ export class CliGitService implements GitService {
     }
   }
 
-  /** Given several bases, merge-base treats them as one merged commit and so returns the closest shared commit. */
   async worktreeChanges(cwd: string, bases: DiffBases): Promise<WorktreeChanges> {
-    const sharedCommit = (await this.runAsync(cwd, ['merge-base', 'HEAD', ...bases])).trim();
+    const sharedCommit = (await this.runAsync(cwd, mergeBaseArgs('HEAD', bases))).trim();
     return {
       committed: parseNumStat(await this.runAsync(cwd, [...NUMSTAT, sharedCommit, 'HEAD'])),
       uncommitted: await this.uncommittedChanges(cwd),
     };
   }
 
-  mergeBase(cwd: string, left: string, right: string): string {
-    return this.git(cwd, ['merge-base', left, right]);
+  mergeBase(cwd: string, ref: string, bases: DiffBases): string {
+    return this.git(cwd, mergeBaseArgs(ref, bases));
   }
 
   unifiedDiff({ cwd, from, to }: UnifiedDiffRequest): string {

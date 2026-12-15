@@ -447,6 +447,24 @@ describe('FactoryApp.changeSet', () => {
     expect(after.files.map(({ path: name, commit }) => `${name} ${commit}`)).toEqual(['done.txt committed']);
   });
 
+  it('lists only the files of the task after the branch moved past origin/main', async () => {
+    const h = harness();
+    h.repo.addBareOrigin();
+    h.repo.git('fetch', '-q', 'origin');
+    const task = h.newTask();
+    h.repo.advanceOriginMain({ files: { 'other.txt': 'other task\n' }, message: 'other task' });
+    h.runner.enqueue({ turns: [{ text: 'Built.' }] });
+
+    const gated = await h.drive(task.id);
+
+    expect(gated.baseRef).not.toBe(h.repo.git('rev-parse', 'origin/main'));
+    expect(h.app.changeSet(task.id).files).toEqual([]);
+
+    h.commitInWorktree(task, { files: { 'done.txt': 'one\n' }, message: 'work' });
+
+    expect(h.app.changeSet(task.id).files.map((file) => file.path)).toEqual(['done.txt']);
+  });
+
   it('compares an onboard task with the commit it was cut from', () => {
     const h = harness();
     const task = h.newTask();

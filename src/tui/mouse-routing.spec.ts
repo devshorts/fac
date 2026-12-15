@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { dashboardRows } from '../views/task-order.js';
 import { routeMouse, type MouseRouteContext } from './mouse-routing.js';
 import { TAB_STRIP_ROW } from './screen-layout.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
@@ -9,8 +10,8 @@ import type { MouseEvent } from './terminal/mouse-events.js';
 import { buildDashboardFrame, buildViewFrame } from './view-frame.js';
 
 const SIZE = { columns: 80, rows: 30 };
-const VIEWS = [taskView('T-001', { status: 'ready' }), taskView('T-002', { status: 'ready' })];
-const DASHBOARD = buildDashboardFrame(SIZE, VIEWS, VIEWS[0]);
+const VIEWS = [taskView('T-001', { status: 'paused' }), taskView('T-002', { status: 'paused' })];
+const DASHBOARD = buildDashboardFrame(SIZE, dashboardRows(VIEWS, false), VIEWS[0]);
 
 function wheel(button: 'up' | 'down', x = 3, y = 3): MouseEvent {
   return { kind: 'wheel', button, x, y };

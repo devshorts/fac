@@ -1,12 +1,13 @@
 import { Box } from 'ink';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
+import type { DashboardRow } from '../../views/task-order.js';
 import type { DashboardLayout } from '../screen-layout.js';
 import { TaskDetail } from './task-detail.js';
 import { TaskList } from './task-list.js';
 
 export interface DashboardProps {
-  readonly visible: readonly TaskView[];
+  readonly rows: readonly DashboardRow[];
   readonly selected: TaskView | undefined;
   readonly showAll: boolean;
   readonly waitingFor: (view: TaskView) => string | undefined;
@@ -18,10 +19,10 @@ export interface DashboardProps {
 }
 
 /** The task list beside (or above) the detail of the selected task. */
-export function Dashboard({ visible, selected, showAll, waitingFor, resumeCommand, files, nextFile, layout }: DashboardProps) {
+export function Dashboard({ rows, selected, showAll, waitingFor, resumeCommand, files, nextFile, layout }: DashboardProps) {
   return (
     <Box flexDirection={layout.arrangement === 'split' ? 'row' : 'column'} flexShrink={0}>
-      <TaskList views={visible} selectedId={selected?.task.id} showAll={showAll} waitingFor={waitingFor} layout={layout} />
+      <TaskList rows={rows} selectedId={selected?.task.id} showAll={showAll} waitingFor={waitingFor} layout={layout} />
       <TaskDetail
         view={selected}
         waiting={selected === undefined ? undefined : waitingFor(selected)}

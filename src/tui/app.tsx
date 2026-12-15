@@ -123,7 +123,8 @@ export function App({
 
   useEffect(() => mouse.setEnabled(mouseOn), [mouse, mouseOn]);
 
-  const visible = useMemo(() => dashboardRows(views, showAll).map((row) => row.view), [views, showAll]);
+  const rows = useMemo(() => dashboardRows(views, showAll), [views, showAll]);
+  const visible = useMemo(() => rows.map((row) => row.view), [rows]);
   const graphLines = useMemo(
     () => graphTextLines(buildWorkflowGraph({ workflow: app.config.workflow, personas: app.config.personas })),
     [app],
@@ -140,7 +141,7 @@ export function App({
     [app, chats, links, viewed, detail],
   );
   const frame = viewData === undefined ? undefined : buildViewFrame({ data: viewData, detail, viewState, size });
-  const dashboard = buildDashboardFrame(size, visible, selected);
+  const dashboard = buildDashboardFrame(size, rows, selected);
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width).length, help.viewport);
   const graphHeight = graphViewportLines(help, graphLines.length);
@@ -359,7 +360,7 @@ export function App({
     }
     return (
       <Dashboard
-        visible={visible}
+        rows={rows}
         selected={selected}
         showAll={showAll}
         waitingFor={waitingFor}

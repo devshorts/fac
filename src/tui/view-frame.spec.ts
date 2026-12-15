@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { dashboardRows } from '../views/task-order.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
 import { hitTest } from './hit-regions.js';
-import { PANEL_TOP } from './screen-layout.js';
+import { CARD_BODY_TOP, PANEL_TOP } from './screen-layout.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
 import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
@@ -76,10 +77,21 @@ describe('buildDashboardFrame', () => {
   it('windows the list so the selected task has a row region', () => {
     const views = Array.from({ length: 40 }, (_, index) => taskView(`T-${String(index).padStart(3, '0')}`, { status: 'ready' }));
 
-    const frame = buildDashboardFrame(SIZE, views, views[39]);
+    const frame = buildDashboardFrame(SIZE, dashboardRows(views, false), views[39]);
 
     const rows = frame.regions.flatMap((region) => (region.target.kind === 'pane' && region.target.row !== undefined ? [region.target.row] : []));
     expect(rows.at(-1)).toBe(39);
     expect(rows).toHaveLength(frame.layout.listRows);
+  });
+
+  it('gives the queue heading line no row, so the rows below it still hit their tasks', () => {
+    const views = [taskView('T-001', { status: 'running', runs: [] }), taskView('T-002', { status: 'ready', queueRank: 'a0' })];
+
+    const frame = buildDashboardFrame(SIZE, dashboardRows(views, false), views[0]);
+
+    const top = frame.layout.list.y + CARD_BODY_TOP;
+    expect(hitTest(frame.regions, { x: 3, y: top })).toEqual({ kind: 'pane', pane: 'dashboard-list', row: 0 });
+    expect(hitTest(frame.regions, { x: 3, y: top + 1 })).toEqual({ kind: 'pane', pane: 'dashboard-list' });
+    expect(hitTest(frame.regions, { x: 3, y: top + 2 })).toEqual({ kind: 'pane', pane: 'dashboard-list', row: 1 });
   });
 });

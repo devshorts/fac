@@ -214,16 +214,17 @@ export function taskViewRegions(request: {
   return [...tabRegions(request.fileCount), ...panelRegions(request)];
 }
 
-/** Regions of the dashboard: one row target per visible task, plus the detail pane. */
-export function dashboardRegions(request: { layout: DashboardLayout; windowStart: number; taskCount: number }): HitRegion[] {
-  const { layout, windowStart, taskCount } = request;
-  const shown = Math.max(Math.min(layout.listRows, taskCount - windowStart), 0);
-  const rows = Array.from({ length: shown }, (_, index): HitRegion => ({
-    x: layout.list.x,
-    y: layout.list.y + CARD_BODY_TOP + index,
-    width: layout.list.width,
-    height: 1,
-    target: { kind: 'pane', pane: 'dashboard-list', row: windowStart + index },
-  }));
+/** Regions of the dashboard: one row target per visible task line, plus the detail pane. */
+export function dashboardRegions(request: {
+  layout: DashboardLayout;
+  /** Task index shown on each visible list line, top first; undefined for a group heading. */
+  lineTasks: readonly (number | undefined)[];
+}): HitRegion[] {
+  const { layout, lineTasks } = request;
+  const rows = lineTasks.slice(0, Math.max(layout.listRows, 0)).flatMap((task, line): HitRegion[] => {
+    if (task === undefined) return [];
+    const y = layout.list.y + CARD_BODY_TOP + line;
+    return [{ x: layout.list.x, y, width: layout.list.width, height: 1, target: { kind: 'pane', pane: 'dashboard-list', row: task } }];
+  });
   return [paneRegion(layout.list, 'dashboard-list'), ...rows, paneRegion(layout.detail, 'dashboard-detail')];
 }

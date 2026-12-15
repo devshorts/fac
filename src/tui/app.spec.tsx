@@ -203,7 +203,7 @@ describe('TUI App task list', () => {
     harnesses.push(h);
     await h.start();
 
-    expect(h.frame()).toContain('Started T-005, T-012 from the queue. Press ? for keys.');
+    expect(h.frame()).toContain('Started T-005, T-012 from the queue.');
   });
 
   it('sends a one-line reply typed after r', async () => {

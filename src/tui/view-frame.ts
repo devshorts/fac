@@ -1,9 +1,10 @@
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { DashboardRow } from '../views/task-order.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
+import { taskListWindow } from './dashboard/task-list-window.js';
 import { dashboardRegions, taskViewRegions, type HitRegion, type PaneContent, type PaneId } from './hit-regions.js';
 import {
   dashboardLayout,
-  listWindowStart,
   overviewArtifactsWidth,
   taskViewLayout,
   viewportFor,
@@ -92,11 +93,14 @@ export function buildViewFrame({ data, detail, viewState, size }: ViewFrameReque
   return { data, layout, shown, lines, scroll, windows, selectableRows, regions, focus, mouse: { ...focus, cards: windows.mouseCards } };
 }
 
-export function buildDashboardFrame(size: TerminalSize, visible: readonly TaskView[], selected: TaskView | undefined): DashboardFrame {
+export function buildDashboardFrame(size: TerminalSize, rows: readonly DashboardRow[], selected: TaskView | undefined): DashboardFrame {
   const layout = dashboardLayout(size);
-  const index = selected === undefined ? 0 : Math.max(visible.indexOf(selected), 0);
-  const windowStart = listWindowStart(index, visible.length, layout.listRows);
-  return { layout, regions: dashboardRegions({ layout, windowStart, taskCount: visible.length }) };
+  const index = Math.max(
+    rows.findIndex((row) => row.view === selected),
+    0,
+  );
+  const lineTasks = taskListWindow(rows, index, layout.listRows).map((entry) => (entry.kind === 'task' ? entry.index : undefined));
+  return { layout, regions: dashboardRegions({ layout, lineTasks }) };
 }
 
 /** The url of the selected Artifacts link while the Overview panel has focus. */

@@ -1,5 +1,6 @@
 import type { TaskView } from '../../engine/engine-contracts.js';
 import { gateLabel, sessionLabel, sizeDetailLabel, sizeLabel, statusLabel } from '../../views/task-labels.js';
+import type { DashboardRow } from '../../views/task-order.js';
 import { span, spansWidth, type Span, type StyledLine } from '../text/styled-text.js';
 import type { Tone } from '../text/theme.js';
 import { clipSpans, labelledRow, wrapSpans } from '../text/word-wrap.js';
@@ -15,21 +16,29 @@ function statusTone(view: TaskView): Tone {
   return view.task.status === 'done' ? 'dim' : 'text';
 }
 
-function rowSpans(view: TaskView, waiting: string | undefined): Span[] {
+/** Three columns: the queue place right-aligned in two, or the needs-you marker. */
+function gutter(row: DashboardRow): Span {
+  if (row.queuePosition !== undefined) return span(`${String(row.queuePosition).padStart(2)} `, 'dim');
+  return span(row.view.needsYou ? '!  ' : '   ', 'yellow', { bold: true });
+}
+
+function rowSpans(row: DashboardRow, waiting: string | undefined): Span[] {
+  const { view } = row;
   return [
-    span(view.needsYou ? '! ' : '  ', 'yellow', { bold: true }),
+    gutter(row),
     span(view.task.id.padEnd(7), 'bright', { bold: true }),
     span(sizeLabel(view).padEnd(SIZE_WIDTH), view.task.size === undefined ? 'dim' : 'text'),
-    span(statusLabel(view).padEnd(22), statusTone(view)),
+    span((row.queueStatus ?? statusLabel(view)).padEnd(22), statusTone(view)),
     span(view.task.stage.padEnd(14), 'text'),
     span(`${waiting ?? ''}  `.padEnd(WAITING_WIDTH), 'yellow', { bold: true }),
     span(view.task.title, 'text'),
+    ...(row.queueMarker === undefined ? [] : [span(` (${row.queueMarker})`, 'dim')]),
   ];
 }
 
 /** One task list row cut to `width`; the title is the flexible last column. The selected row is filled cyan. */
-export function taskRowLine(request: { view: TaskView; waiting: string | undefined; selected: boolean; width: number }): StyledLine {
-  const spans = clipSpans(rowSpans(request.view, request.waiting), request.width);
+export function taskRowLine(request: { row: DashboardRow; waiting: string | undefined; selected: boolean; width: number }): StyledLine {
+  const spans = clipSpans(rowSpans(request.row, request.waiting), request.width);
   if (!request.selected) return { spans };
   const filled = [...spans, span(' '.repeat(Math.max(request.width - spansWidth(spans), 0)), 'ink')];
   return { spans: filled.map((piece) => ({ ...piece, tone: 'ink', background: 'cyan' })) };

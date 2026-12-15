@@ -125,20 +125,29 @@ describe('taskViewRegions', () => {
 });
 
 describe('dashboardRegions', () => {
+  const window = Array.from({ length: 26 }, (_, index) => index + 4);
+
   it.each([
     { columns: 120, rows: 40, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 100, y: 10 } },
     { columns: 80, rows: 24, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 10, y: 20 } },
-  ])('maps task rows with the window start and the detail at $columns x $rows', ({ columns, rows, rowPoint, detailPoint }) => {
-    const regions = dashboardRegions({ layout: dashboardLayout({ columns, rows }), windowStart: 4, taskCount: 30 });
+  ])('maps each list line to its task and the detail at $columns x $rows', ({ columns, rows, rowPoint, detailPoint }) => {
+    const regions = dashboardRegions({ layout: dashboardLayout({ columns, rows }), lineTasks: window });
 
     expect(hitTest(regions, rowPoint)).toEqual(pane('dashboard-list', 5));
     expect(hitTest(regions, detailPoint)).toEqual(pane('dashboard-detail'));
   });
 
   it('maps no row past the last task', () => {
-    const regions = dashboardRegions({ layout: dashboardLayout({ columns: 120, rows: 40 }), windowStart: 0, taskCount: 2 });
+    const regions = dashboardRegions({ layout: dashboardLayout({ columns: 120, rows: 40 }), lineTasks: [0, 1] });
 
     expect(hitTest(regions, { x: 3, y: 3 })).toEqual(pane('dashboard-list', 1));
     expect(hitTest(regions, { x: 3, y: 4 })).toEqual(pane('dashboard-list'));
+  });
+
+  it('maps a group heading line to the list pane without a row', () => {
+    const regions = dashboardRegions({ layout: dashboardLayout({ columns: 120, rows: 40 }), lineTasks: [0, undefined, 1] });
+
+    expect(hitTest(regions, { x: 3, y: 3 })).toEqual(pane('dashboard-list'));
+    expect(hitTest(regions, { x: 3, y: 4 })).toEqual(pane('dashboard-list', 1));
   });
 });

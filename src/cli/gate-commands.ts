@@ -1,9 +1,11 @@
 import { FactoryError } from '../engine/errors.js';
 import { declaredGateNote } from '../engine/stage-lookup.js';
 import {
+  BOARDS_NOT_PUBLISHED,
   type GateQuestion,
   type GateQuestions,
   describeMarkdownFiles,
+  hasUnpublishedBoards,
   stageMarkdownFiles,
   withoutRecommended,
 } from '../tasks/gate-questions.js';
@@ -70,6 +72,26 @@ export function answerCommand(context: CliContext): CommandSpec {
   };
 }
 
+export function artifactCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'artifact',
+    description: 'Record the published design canvas URL for a task',
+    group: 'Steering',
+    arguments: [ID_ARGUMENT],
+    options: [{ flags: '--url <url>', description: 'The https:// URL of the published canvas' }],
+    examples: [{ run: 'fac artifact T-001 --url https://claude.ai/artifact/abc', explain: 'Record the canvas link for T-001' }],
+    action: async (invocation) => {
+      const taskId = invocation.text(0);
+      const url = invocation.optionText('url');
+      if (url === undefined) throw new FactoryError('Give the canvas URL with --url <url>.');
+      const app = await context.openApp();
+      const stage = app.recordArtifact(taskId, url);
+      const marked = stage === undefined ? '' : ` Marked the boards of gate "${stage}" published.`;
+      context.io.out(`Recorded ${url} for ${taskId}.${marked}`);
+    },
+  };
+}
+
 function answersText(context: CliContext, invocation: Invocation): string {
   const json = invocation.optionText('json');
   const file = invocation.optionText('file');
@@ -92,7 +114,8 @@ export interface GateQuestionsTarget {
 /** The human-readable `fac questions` output. */
 export function formatGateQuestions(gate: GateQuestions, target: GateQuestionsTarget): string {
   const title = `${target.taskId} waits at "${gate.stage}": ${gate.summary}`;
-  const heading = target.note === undefined ? title : `${title}\n${target.note}`;
+  const notes = [target.note, hasUnpublishedBoards(gate) ? BOARDS_NOT_PUBLISHED : undefined];
+  const heading = [title, ...notes.filter((line) => line !== undefined)].join('\n');
   const [first] = gate.questions;
   if (first === undefined) {
     const files = describeMarkdownFiles(target.files);

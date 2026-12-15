@@ -16,6 +16,9 @@ export interface TaskViewOptions {
   runs?: RunRecord[];
   size?: TaskSizing;
   note?: string;
+  artifactUrl?: string;
+  /** Defaults to false. */
+  boardsUnpublished?: boolean;
 }
 
 /** A TaskView with defaults; needsYou = stale || status in {awaiting_gate, blocked, failed}, like the engine. */
@@ -45,6 +48,8 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
     lastRun: runs.at(-1),
     needsYou: stale || NEEDS_YOU.has(options.status),
     gate: 'if-needed',
+    ...(options.artifactUrl === undefined ? {} : { artifactUrl: options.artifactUrl }),
+    boardsUnpublished: options.boardsUnpublished ?? false,
   };
 }
 
@@ -95,6 +100,7 @@ export class FakeFactoryApp implements FactoryAppApi {
   readonly resume = vi.fn<(taskId: string) => void>();
   readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
   readonly ensureDriver = vi.fn<(taskId: string) => void>();
+  readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
   /** Inbox events per task id. */
   readonly inbox = new Map<string, InboxEvent[]>();
 

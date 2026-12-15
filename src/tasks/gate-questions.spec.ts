@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  BOARDS_NOT_PUBLISHED,
   GATE_QUESTIONS_CONTRACT,
   GATE_QUESTIONS_EXAMPLE,
   GateAnswersSchema,
@@ -10,6 +11,7 @@ import {
   describeGateProblem,
   describeMarkdownFiles,
   gateMarkdownFiles,
+  hasUnpublishedBoards,
   markdownOnlyMessage,
   readGateQuestions,
 } from './gate-questions.js';
@@ -89,6 +91,51 @@ describe('GATE_QUESTIONS_CONTRACT', () => {
     for (const text of ['interface GateQuestions', 'stage', 'summary', 'header', 'multiSelect', ' (Recommended)', '?']) {
       expect(GATE_QUESTIONS_CONTRACT).toContain(text);
     }
+  });
+});
+
+describe('GateQuestionsSchema artifact', () => {
+  const published = 'https://claude.ai/artifact/x';
+
+  it.each([
+    ['no artifact', gate()],
+    ['boards only', { ...gate(), artifact: { boards: ['a'] } }],
+    ['boards and a published URL', { ...gate(), artifact: { boards: ['a'], published } }],
+  ])('reads a gate with %s', (_name, doc) => {
+    expect(readGateQuestions(JSON.stringify(doc), 'synthesize')).toEqual({ kind: 'ok', gate: doc });
+  });
+
+  it.each([
+    ['missing boards', {}],
+    ['non-array boards', { boards: 'a' }],
+  ])('names artifact.boards for %s', (_name, artifact) => {
+    const read = readGateQuestions(JSON.stringify({ ...gate(), artifact }), 'synthesize');
+
+    expect(read).toEqual({ kind: 'invalid', reason: expect.stringMatching(/^artifact\.boards: /) });
+  });
+
+  it.each([
+    ['an http URL', { boards: ['a'], published: 'http://x' }],
+    ['a non-kebab-case board', { boards: ['Not Kebab'] }],
+  ])('rejects %s', (_name, artifact) => {
+    expect(readGateQuestions(JSON.stringify({ ...gate(), artifact }), 'synthesize').kind).toBe('invalid');
+  });
+
+  it.each([
+    ['no artifact', gate(), false],
+    ['no boards', { ...gate(), artifact: { boards: [] } }, false],
+    ['unpublished boards', { ...gate(), artifact: { boards: ['a'] } }, true],
+    ['published boards', { ...gate(), artifact: { boards: ['a'], published } }, false],
+  ])('hasUnpublishedBoards with %s', (_name, doc, expected) => {
+    expect(hasUnpublishedBoards(doc)).toBe(expected);
+  });
+
+  it('documents artifact in the contract', () => {
+    expect(GATE_QUESTIONS_CONTRACT).toContain('artifact?:');
+  });
+
+  it('words the notice for a human', () => {
+    expect(BOARDS_NOT_PUBLISHED).toBe('boards not published yet: open this task from Claude to publish them');
   });
 });
 

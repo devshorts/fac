@@ -374,3 +374,64 @@ describe('FactoryApp gate questions', () => {
     expect(() => h.app.gateQuestions(task.id)).toThrow(`Read the stage's markdown files in .factory/tasks/${task.id}/`);
   });
 });
+
+describe('FactoryApp.recordArtifact', () => {
+  const URL = 'https://claude.ai/artifact/x';
+
+  function gateHarness(): DriverHarness {
+    const created = GateFixture.harness();
+    harnesses.push(created);
+    return created;
+  }
+
+  function boardsGateFile(): string {
+    return JSON.stringify({ ...GateFixture.validGate(), artifact: { boards: ['overview'] } });
+  }
+
+  it('marks the current gate published and returns its stage when gate.json lists boards', async () => {
+    const h = gateHarness();
+    const task = await GateFixture.awaitingTask(h, { 'gate.json': boardsGateFile() });
+    expect(h.app.getTask(task.id).boardsUnpublished).toBe(true);
+
+    const stage = h.app.recordArtifact(task.id, URL);
+
+    expect(stage).toBe('synthesize');
+    expect(h.app.gateQuestions(task.id).artifact).toEqual({ boards: ['overview'], published: URL });
+    expect(h.app.getTask(task.id)).toMatchObject({ artifactUrl: URL, boardsUnpublished: false });
+  });
+
+  it('leaves gate.json alone and returns undefined when the gate has no artifact', async () => {
+    const h = gateHarness();
+    const task = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+
+    expect(h.app.recordArtifact(task.id, URL)).toBeUndefined();
+
+    expect(h.store.readTaskFile(task.id, 'gate.json')).toBe(GateFixture.validGateFile());
+    expect(h.app.getTask(task.id).artifactUrl).toBe(URL);
+  });
+
+  it('keeps the link after gate.json is removed', async () => {
+    const h = gateHarness();
+    const task = await GateFixture.awaitingTask(h, { 'gate.json': boardsGateFile() });
+    h.app.recordArtifact(task.id, URL);
+
+    h.store.removeTaskFile(task.id, 'gate.json');
+
+    expect(h.app.getTask(task.id)).toMatchObject({ artifactUrl: URL, boardsUnpublished: false });
+  });
+
+  it('refuses an unknown task and a non-https URL', () => {
+    const h = gateHarness();
+    const task = h.newTask();
+
+    expect(() => h.app.recordArtifact('T-999', URL)).toThrow('No task T-999');
+    expect(() => h.app.recordArtifact(task.id, 'ftp://x')).toThrow(FactoryError);
+  });
+
+  it('has no link and no unpublished boards for a new task', () => {
+    const h = gateHarness();
+    const task = h.newTask();
+
+    expect(h.app.getTask(task.id)).toMatchObject({ artifactUrl: undefined, boardsUnpublished: false });
+  });
+});

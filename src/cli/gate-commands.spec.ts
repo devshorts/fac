@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
-import { GateQuestionsSchema, type GateQuestions } from '../tasks/gate-questions.js';
+import { BOARDS_NOT_PUBLISHED, GateQuestionsSchema, type GateQuestions } from '../tasks/gate-questions.js';
 import type { DriverHarness } from '../testing/driver-harness.js';
 import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
@@ -234,5 +234,82 @@ describe('fac answer', () => {
 
     expect(help).toContain('Usage: fac answer');
     expect(help).toContain('Examples:');
+  });
+});
+
+describe('fac artifact', () => {
+  const URL = 'https://claude.ai/artifact/x';
+
+  function boardsGateFile(): string {
+    return JSON.stringify({ ...GateFixture.validGate(), artifact: { boards: ['overview'] } });
+  }
+
+  async function outputOf(cli: GateCli, ...args: string[]): Promise<string> {
+    cli.context.out.length = 0;
+    await cli.run(...args);
+    return cli.output();
+  }
+
+  it('records the link, marks the gate published and clears the notice', async () => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': boardsGateFile() });
+    expect(await outputOf(cli, 'questions', task.id)).toContain(BOARDS_NOT_PUBLISHED);
+    expect(await outputOf(cli, 'status', task.id)).toContain('canvas     -');
+
+    const recorded = await outputOf(cli, 'artifact', task.id, '--url', URL);
+
+    expect(recorded).toBe(`Recorded ${URL} for ${task.id}. Marked the boards of gate "synthesize" published.`);
+    expect(JSON.parse(await outputOf(cli, 'questions', task.id, '--json')).artifact.published).toBe(URL);
+    expect(await outputOf(cli, 'questions', task.id)).not.toContain(BOARDS_NOT_PUBLISHED);
+    expect(JSON.parse(await outputOf(cli, 'status', task.id, '--json'))[0].artifactUrl).toBe(URL);
+    expect(await outputOf(cli, 'status', task.id)).toContain(`canvas     ${URL}`);
+  });
+
+  it('puts the notice on the line after the heading', async () => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': boardsGateFile() });
+
+    const lines = (await outputOf(cli, 'questions', task.id)).split('\n');
+
+    expect(lines[1]).toBe(BOARDS_NOT_PUBLISHED);
+  });
+
+  it('leaves a gate without artifact alone', async () => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });
+
+    const recorded = await outputOf(cli, 'artifact', task.id, '--url', URL);
+
+    expect(recorded).toBe(`Recorded ${URL} for ${task.id}.`);
+    expect(cli.h.store.readTaskFile(task.id, 'gate.json')).toBe(GateFixture.validGateFile());
+    expect(JSON.parse(await outputOf(cli, 'status', task.id, '--json'))[0].artifactUrl).toBe(URL);
+  });
+
+  it('refuses an unknown task', async () => {
+    const cli = new GateCli();
+
+    const error = await rejection(cli.run('artifact', 'T-999', '--url', 'https://x.dev'));
+
+    expect(error.message).toBe('No task T-999');
+  });
+
+  it.each([
+    ['a missing --url', [], 'Give the canvas URL with --url <url>.'],
+    ['a non-https --url', ['--url', 'ftp://x'], '"ftp://x" is not an https:// URL, e.g. https://claude.ai/artifact/abc'],
+  ])('refuses %s with one line', async (_name, flags, message) => {
+    const cli = new GateCli();
+    const task = cli.h.newTask();
+
+    const error = await rejection(cli.run('artifact', task.id, ...flags));
+
+    expect(error.message).toBe(message);
+  });
+
+  it('shows the help with examples', async () => {
+    const help = await new GateCli().help('artifact');
+
+    expect(help).toContain('Usage: fac artifact');
+    expect(help).toContain('Examples:');
+    expect(help).toContain('fac artifact T-001 --url https://claude.ai/artifact/abc');
   });
 });

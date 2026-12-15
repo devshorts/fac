@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { BOARDS_NOT_PUBLISHED } from '../tasks/gate-questions.js';
 import type { InboxEvent } from '../tasks/task-state.js';
 import { agentRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import {
@@ -7,6 +8,7 @@ import {
   buildDecisions,
   buildTaskViewModel,
   chatLines,
+  dedupeArtifacts,
   findArtifacts,
   liveChatLines,
   textTabLines,
@@ -112,6 +114,21 @@ describe('findArtifacts', () => {
   });
 });
 
+describe('dedupeArtifacts', () => {
+  it('keeps the first of two equal URLs in order', () => {
+    const artifacts = dedupeArtifacts([
+      { label: 'first', url: 'https://a.dev' },
+      { label: 'other', url: 'https://b.dev' },
+      { label: 'second', url: 'https://a.dev' },
+    ]);
+
+    expect(artifacts).toEqual([
+      { label: 'first', url: 'https://a.dev' },
+      { label: 'other', url: 'https://b.dev' },
+    ]);
+  });
+});
+
 describe('buildDecisions', () => {
   it('lists approvals and gate replies, then decisions.md entries', () => {
     const decisions = buildDecisions(EVENTS, ['# Decisions', '- Tabs, not a modal (designer)', 'not a list line']);
@@ -175,6 +192,32 @@ describe('buildTaskViewModel', () => {
       'https://claude.ai/artifact/abc',
       'https://github.com/a/b/pull/3',
     ]);
+  });
+
+  it('lists the recorded canvas first and once', () => {
+    const view = taskView('T-001', { status: 'awaiting_gate', stage: 'design', artifactUrl: 'https://claude.ai/artifact/abc' });
+
+    expect(buildTaskViewModel(sources({ view, runChats: [] })).artifacts).toEqual([
+      { label: 'design canvas', url: 'https://claude.ai/artifact/abc' },
+    ]);
+  });
+
+  it('lists a recorded canvas outside claude.ai', () => {
+    const view = taskView('T-001', { status: 'awaiting_gate', stage: 'design', artifactUrl: 'https://example.dev/canvas' });
+
+    expect(buildTaskViewModel(sources({ view })).artifacts[0]).toEqual({
+      label: 'design canvas',
+      url: 'https://example.dev/canvas',
+    });
+  });
+
+  it.each([
+    [true, BOARDS_NOT_PUBLISHED],
+    [false, undefined],
+  ])('with boardsUnpublished %s sets the boards notice', (boardsUnpublished, expected) => {
+    const view = taskView('T-001', { status: 'awaiting_gate', stage: 'design', boardsUnpublished });
+
+    expect(buildTaskViewModel(sources({ view })).boardsNotice).toBe(expected);
   });
 
   it('reads decisions.md when present', () => {

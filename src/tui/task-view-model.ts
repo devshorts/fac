@@ -1,6 +1,7 @@
 import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { AgentChatItem } from '../runners/runner.js';
+import { BOARDS_NOT_PUBLISHED } from '../tasks/gate-questions.js';
 import type { InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 import type { ViewTab } from './task-view-state.js';
 import { gateKeyFile, sessionLabel, sizeDetailLabel, stagePersona, statusLabel, waitingLabel } from '../views/task-labels.js';
@@ -74,6 +75,8 @@ export interface TaskViewModel {
   readonly header: TaskViewHeader;
   readonly briefPreview: readonly string[];
   readonly artifacts: readonly Artifact[];
+  /** BOARDS_NOT_PUBLISHED when the current gate has unpublished design boards. */
+  readonly boardsNotice: string | undefined;
   readonly decisions: readonly string[];
   readonly liveChat: readonly StyledLine[];
   readonly chat: readonly StyledLine[];
@@ -242,9 +245,13 @@ function lineArtifacts(line: string, source: string): Artifact[] {
 
 /** claude.ai artifact links and GitHub pull request links, first mention wins. */
 export function findArtifacts(sources: readonly { source: string; text: string }[]): Artifact[] {
-  const found = sources.flatMap(({ source, text }) => text.split('\n').flatMap((line) => lineArtifacts(line, source)));
+  return dedupeArtifacts(sources.flatMap(({ source, text }) => text.split('\n').flatMap((line) => lineArtifacts(line, source))));
+}
+
+/** First occurrence of each URL wins; order preserved. */
+export function dedupeArtifacts(artifacts: readonly Artifact[]): Artifact[] {
   const seen = new Set<string>();
-  return found.filter((artifact) => !seen.has(artifact.url) && seen.add(artifact.url));
+  return artifacts.filter((artifact) => !seen.has(artifact.url) && seen.add(artifact.url));
 }
 
 const DECISION_LINE = /^\s*[-*]\s+(.+\([^)]+\))\s*$/;
@@ -293,6 +300,11 @@ function artifactSources(files: readonly TaskFileText[], chat: readonly ChatEntr
   return [...fromFiles, ...fromAgents];
 }
 
+/** The canvas link recorded by `fac artifact`; any https:// URL, so it skips the line filters of findArtifacts. */
+function recordedArtifacts(view: Pick<TaskView, 'artifactUrl'>): Artifact[] {
+  return view.artifactUrl === undefined ? [] : [{ label: 'design canvas', url: view.artifactUrl }];
+}
+
 /** Assembles the Overview and Chat content of the task view. */
 export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
   const chat = buildChat(sources.events, sources.runChats);
@@ -301,7 +313,8 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
     briefPreview: fileLines(sources.files, 'brief.md')
       .filter((line) => line.trim().length > 0)
       .slice(0, BRIEF_PREVIEW_LINES),
-    artifacts: findArtifacts(artifactSources(sources.files, chat)),
+    artifacts: dedupeArtifacts([...recordedArtifacts(sources.view), ...findArtifacts(artifactSources(sources.files, chat))]),
+    boardsNotice: sources.view.boardsUnpublished ? BOARDS_NOT_PUBLISHED : undefined,
     decisions: buildDecisions(sources.events, fileLines(sources.files, DECISIONS_FILE)),
     liveChat: liveChatLines(chat, LIVE_CHAT_ENTRIES),
     chat: chatLines(chat, sources.width),

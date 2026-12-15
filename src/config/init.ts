@@ -17,6 +17,11 @@ export function packageDefaultsDir(): string {
   return fileURLToPath(new URL('../../defaults', import.meta.url));
 }
 
+/** The factory skill shipped with the package. */
+export function packageSkillFile(): string {
+  return fileURLToPath(new URL('../../skill/SKILL.md', import.meta.url));
+}
+
 export function initFactory(paths: FactoryPaths, options: { force: boolean }): InitResult {
   const result: InitResult = { created: [], skipped: [] };
   const writer = new FactoryFileWriter(paths, options.force, result);

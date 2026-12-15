@@ -72,9 +72,12 @@ export interface TuiHarnessOptions {
   readonly handoff?: TerminalHandoff;
   /** Paces the cancel arm timeout and the change-size read; defaults to the App's own. */
   readonly timers?: TimerScheduler;
+  /** Milliseconds between task polls; defaults to longer than any spec runs, so a spec sees only the reloads its keys cause. */
+  readonly pollMs?: number;
 }
 
 const DEFAULT_NOW = new Date('2026-01-01T12:00:00.000Z');
+const NO_POLL_MS = 60_000;
 const IDLE_HANDOFF: TerminalHandoff = { run: () => Promise.resolve(0) };
 
 /** Renders <App> over a temp repo root with a FakeFactoryApp; owns the temp dir. */
@@ -92,7 +95,7 @@ export class TuiHarness {
     readonly app: FakeFactoryApp,
     private size: TerminalSize,
     private readonly options: Pick<TuiHarnessOptions, 'timers'> &
-      Required<Pick<TuiHarnessOptions, 'startedFromQueue' | 'uiPreferencesFile' | 'keyBindings' | 'handoff'>>,
+      Required<Pick<TuiHarnessOptions, 'startedFromQueue' | 'uiPreferencesFile' | 'keyBindings' | 'handoff' | 'pollMs'>>,
     private readonly env: RuntimeEnv,
   ) {}
 
@@ -110,6 +113,7 @@ export class TuiHarness {
         keyBindings: options.keyBindings ?? DEFAULT_KEY_BINDINGS,
         handoff: options.handoff ?? IDLE_HANDOFF,
         timers: options.timers,
+        pollMs: options.pollMs ?? NO_POLL_MS,
       },
       env,
     );
@@ -149,7 +153,7 @@ export class TuiHarness {
         app={this.app}
         editor="true"
         keyBindings={this.options.keyBindings}
-        pollMs={60_000}
+        pollMs={this.options.pollMs}
         clipboard={{ copy: (text) => void this.copied.push(text) }}
         linkOpener={{ open: (url) => void this.opened.push(url) }}
         mouse={mouse}
@@ -238,6 +242,13 @@ export class TuiHarness {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
     throw new Error(`Timed out waiting for the frame:\n${this.frame()}`);
+  }
+
+  /** Waits until a poll lists the tasks again and App shows the result; needs a short `pollMs`. */
+  async waitForReload(): Promise<void> {
+    const before = this.app.listTasks.mock.calls.length;
+    await this.waitFor(() => this.app.listTasks.mock.calls.length > before);
+    await settle();
   }
 
   /** Plain frame: every SGR and OSC 8 sequence removed. */

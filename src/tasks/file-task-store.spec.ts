@@ -244,6 +244,43 @@ describe('FileTaskStore', () => {
     });
   });
 
+  describe('contentSignature', () => {
+    const signature = (id: string): string => store.contentSignature(id, ['gate.json']);
+
+    it('stays the same while other files change', () => {
+      const id = store.allocateId();
+      store.init(sampleState(id));
+      const before = signature(id);
+
+      store.appendInbox(id, { type: 'pause', at: NOW });
+      store.writeTaskFile(id, 'plan.md', '# plan');
+
+      expect(signature(id)).toBe(before);
+    });
+
+    it('changes when the same state is saved again', () => {
+      const id = store.allocateId();
+      store.init(sampleState(id));
+      const before = signature(id);
+
+      store.save(sampleState(id));
+
+      expect(signature(id)).not.toBe(before);
+    });
+
+    it('changes when a named file is added, and returns when it is removed', () => {
+      const id = store.allocateId();
+      store.init(sampleState(id));
+      const without = signature(id);
+
+      store.writeTaskFile(id, 'gate.json', '{}');
+      expect(signature(id)).not.toBe(without);
+
+      store.removeTaskFile(id, 'gate.json');
+      expect(signature(id)).toBe(without);
+    });
+  });
+
   describe('inbox', () => {
     it('reads events from a cursor', () => {
       const id = store.allocateId();

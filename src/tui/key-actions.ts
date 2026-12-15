@@ -404,6 +404,71 @@ export function isDispatchedAction(action: KeyAction): action is DispatchedActio
   return !INPUT_ONLY.has(action);
 }
 
+/**
+ * Whether an action can change a task or its files, itself or through the program it opens; the App lists the tasks
+ * again after those. Exhaustive so a new binding has to decide.
+ */
+const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
+  up: false,
+  down: false,
+  'open-view': false,
+  'queue-up': true,
+  'queue-down': true,
+  'queue-top': true,
+  'queue-bottom': true,
+  'split-narrow': false,
+  'split-widen': false,
+  'split-reset': false,
+  'nav-up': false,
+  'nav-down': false,
+  'nav-left': false,
+  'nav-right': false,
+  'nav-back': false,
+  'toggle-tools': false,
+  'show-log': false,
+  'toggle-mouse': false,
+  'help-close': false,
+  approve: false,
+  reply: false,
+  'reply-editor': true,
+  talk: false,
+  new: false,
+  open: true,
+  copy: false,
+  file: true,
+  pause: true,
+  'resume-from': false,
+  stop: true,
+  'cancel-task': true,
+  clean: true,
+  all: false,
+  graph: false,
+  'graph-scroll-up': false,
+  'graph-scroll-down': false,
+  'graph-tab': false,
+  'graph-close': false,
+  help: false,
+  quit: false,
+  'confirm-yes': true,
+  'confirm-no': false,
+  'stage-prev': false,
+  'stage-next': false,
+  'stage-resume': true,
+  'stage-cancel': false,
+  'focus-prompt': false,
+  'leave-prompt': false,
+  'toggle-internals': false,
+  'refresh-changes': false,
+  'form-prev': false,
+  'form-next': false,
+  'form-pick': true,
+  'form-cancel': false,
+};
+
+export function changesTasks(action: DispatchedAction): boolean {
+  return CHANGES_TASKS[action];
+}
+
 /** One handler per dispatched action; exhaustive so a new binding cannot ship without behaviour. */
 export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction, KeyActionHandler> {
   const { app, controls } = deps;

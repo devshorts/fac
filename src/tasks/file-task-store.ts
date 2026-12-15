@@ -44,6 +44,19 @@ export class FileTaskStore implements TaskStore {
     this.save(state);
   }
 
+  taskIds(): string[] {
+    let entries: string[];
+    try {
+      entries = fs.readdirSync(this.paths.tasksDir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return [];
+      }
+      throw error;
+    }
+    return entries.filter((entry) => TASK_ID.test(entry)).sort((a, b) => taskNumber(a) - taskNumber(b));
+  }
+
   list(): TaskState[] {
     return this.taskIds()
       .map((id) => this.tryLoad(id))
@@ -61,6 +74,11 @@ export class FileTaskStore implements TaskStore {
       throw error;
     }
     return TaskStateSchema.parse(YAML.parse(raw));
+  }
+
+  contentSignature(taskId: string, fileNames: readonly string[]): string {
+    const files = [this.paths.stateFile(taskId), ...fileNames.map((name) => this.taskFilePath(taskId, name))];
+    return files.map(fileSignature).join('|');
   }
 
   save(state: TaskState): void {
@@ -132,19 +150,6 @@ export class FileTaskStore implements TaskStore {
     });
   }
 
-  private taskIds(): string[] {
-    let entries: string[];
-    try {
-      entries = fs.readdirSync(this.paths.tasksDir);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        return [];
-      }
-      throw error;
-    }
-    return entries.filter((entry) => TASK_ID.test(entry)).sort((a, b) => taskNumber(a) - taskNumber(b));
-  }
-
   private highestTaskNumber(): number {
     return this.taskIds().reduce((highest, id) => Math.max(highest, taskNumber(id)), 0);
   }
@@ -194,6 +199,12 @@ export class FileTaskStore implements TaskStore {
       throw error;
     }
   }
+}
+
+/** The inode and change time catch a rewrite that keeps both the size and the modification time. */
+function fileSignature(filePath: string): string {
+  const stat = fs.statSync(filePath, { bigint: true, throwIfNoEntry: false });
+  return stat === undefined ? 'missing' : `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
 }
 
 function formatTaskId(n: number): string {

@@ -1,0 +1,52 @@
+import { GATE_QUESTIONS_FILE } from '../tasks/gate-questions.js';
+import { TASK_ARTIFACT_FILE } from '../tasks/task-artifact.js';
+import type { TaskState } from '../tasks/task-state.js';
+import type { TaskStore } from '../tasks/task-store.js';
+import type { TaskView } from './task-view.js';
+
+/** The part of a TaskView read from the task's files. The rest depends on whether its driver process lives. */
+export type TaskEntry = Omit<TaskView, 'driverAlive' | 'stale' | 'needsYou'>;
+
+/** The files besides state.yaml that a TaskEntry is read from. */
+const ENTRY_FILES = [TASK_ARTIFACT_FILE, GATE_QUESTIONS_FILE];
+
+interface CachedEntry {
+  readonly signature: string;
+  readonly entry: TaskEntry;
+}
+
+/** Lists every task, reading again only those whose files changed since the previous list(). */
+export class TaskEntryCache {
+  private cached: ReadonlyMap<string, CachedEntry> = new Map();
+
+  constructor(
+    private readonly store: Pick<TaskStore, 'taskIds' | 'contentSignature' | 'load'>,
+    private readonly entryOf: (task: TaskState) => TaskEntry,
+  ) {}
+
+  /** Sorted by id; a task whose state.yaml is unreadable is skipped and tried again on the next call. */
+  list(): TaskEntry[] {
+    const next = new Map<string, CachedEntry>();
+    for (const taskId of this.store.taskIds()) {
+      const current = this.read(taskId);
+      if (current !== undefined) next.set(taskId, current);
+    }
+    this.cached = next;
+    return [...next.values()].map(({ entry }) => entry);
+  }
+
+  private read(taskId: string): CachedEntry | undefined {
+    const previous = this.cached.get(taskId);
+    let signature: string;
+    let task: TaskState;
+    try {
+      // Signed before reading: a write in between then shows as a change on the next list().
+      signature = this.store.contentSignature(taskId, ENTRY_FILES);
+      if (signature === previous?.signature) return previous;
+      task = this.store.load(taskId);
+    } catch {
+      return undefined;
+    }
+    return { signature, entry: this.entryOf(task) };
+  }
+}

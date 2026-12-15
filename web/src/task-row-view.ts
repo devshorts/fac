@@ -60,14 +60,3 @@ export function loopsText(view: TaskView): string {
   const loops = Object.entries(view.task.loops).filter(([, count]) => count > 0);
   return loops.length === 0 ? '-' : loops.map(([stage, count]) => `${stage} ${count}`).join(', ');
 }
-
-export type StageState = 'done' | 'current' | 'future';
-
-/** Where each stage of the strip stands relative to the task's current stage. */
-export function stageStates(stages: readonly string[], view: TaskView): { stage: string; state: StageState }[] {
-  const current = view.task.status === 'done' ? stages.length : stages.indexOf(view.task.stage);
-  return stages.map((stage, index) => ({
-    stage,
-    state: index < current ? 'done' : index === current ? 'current' : 'future',
-  }));
-}

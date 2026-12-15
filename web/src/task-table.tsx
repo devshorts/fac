@@ -3,8 +3,9 @@ import { useMemo } from 'react';
 
 import type { TaskRow } from '../../src/web/web-api-contracts.js';
 import { sizeLabel } from '../../src/views/task-labels.js';
+import { stageStates } from '../../src/views/task-stages.js';
 import { StatusPill } from './status-pill.js';
-import { inStageText, loopsText, stageStates, statusTone } from './task-row-view.js';
+import { inStageText, loopsText, statusTone } from './task-row-view.js';
 
 const features = tableFeatures({});
 const helper = createColumnHelper<typeof features, TaskRow>();
@@ -14,12 +15,12 @@ function StageCell({ row }: { row: TaskRow }) {
   return (
     <>
       <span className="segments">
-        {stageStates(row.stages, row.view).map(({ stage, state }) => (
+        {stageStates(row.stages, row.view.task).map(({ name, state }) => (
           <i
-            key={stage}
+            key={name}
             className={`segment segment-${state === 'current' ? tone : state}`}
-            title={`${stage}: ${state}`}
-            aria-label={`${stage}: ${state}`}
+            title={`${name}: ${state}`}
+            aria-label={`${name}: ${state}`}
           />
         ))}
       </span>

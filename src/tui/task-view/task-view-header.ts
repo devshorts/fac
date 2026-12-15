@@ -2,16 +2,11 @@ import type { FactoryConfig } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { TaskStatus } from '../../tasks/task-state.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../../views/task-labels.js';
+import { stageStates, type StageProgress } from '../../views/task-stages.js';
 import { keyText, type KeyAction } from '../key-bindings.js';
 import { span, spansWidth, type Span, type StyledLine } from '../text/styled-text.js';
 import type { Tone } from '../text/theme.js';
 import { clipSpans } from '../text/word-wrap.js';
-
-export type StageState = 'done' | 'current' | 'future';
-export interface StageChip {
-  readonly name: string;
-  readonly state: StageState;
-}
 
 /** ASCII only. */
 export type StatusGlyph = '+' | 'x' | '-' | '...';
@@ -27,7 +22,7 @@ export interface TaskViewHeader {
   readonly id: string;
   readonly title: string;
   /** Every workflow stage in config order; all 'done' when status is done, none 'current' when cancelled. */
-  readonly stages: readonly StageChip[];
+  readonly stages: readonly StageProgress[];
   /** The pill word, e.g. "blocked", "waiting on you", "running (stale)". */
   readonly status: string;
   /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim paused/ready/cancelled. */
@@ -108,15 +103,6 @@ const STAGE_GAP = '  ';
 const KEY_GAP = '  ';
 const KEYS_ARROW = '   -> ';
 
-function stageChips(view: TaskView, config: WorkflowConfig): StageChip[] {
-  const names = config.workflow.stages.map((stage) => stage.name);
-  const current = names.indexOf(view.task.stage);
-  return names.map((name, index) => {
-    if (view.task.status === 'done' || index < current) return { name, state: 'done' };
-    return { name, state: index === current && view.task.status !== 'cancelled' ? 'current' : 'future' };
-  });
-}
-
 function lastNoteLine(note: string | undefined): string | undefined {
   return note
     ?.split('\n')
@@ -151,7 +137,10 @@ export function buildHeader(view: TaskView, config: WorkflowConfig): TaskViewHea
   return {
     id: task.id,
     title: task.title,
-    stages: stageChips(view, config),
+    stages: stageStates(
+      config.workflow.stages.map((stage) => stage.name),
+      task,
+    ),
     status: view.stale ? `${PILL_WORDS[task.status]} (stale)` : PILL_WORDS[task.status],
     statusTone: STATUS_TONES[task.status],
     note: {
@@ -168,7 +157,7 @@ function titleLine(header: TaskViewHeader, width: number): StyledLine {
 
 type StripChip = { readonly text: string; readonly tone: Tone; readonly bold: boolean };
 
-function chipFor(stage: StageChip, statusTone: Tone): StripChip {
+function chipFor(stage: StageProgress, statusTone: Tone): StripChip {
   if (stage.state === 'done') return { text: stage.name, tone: 'green', bold: false };
   if (stage.state === 'current') return { text: stage.name, tone: statusTone, bold: true };
   return { text: stage.name, tone: 'dim', bold: false };

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { ChatEntry } from '../../src/views/chat-model.js';
+import { stageStates } from '../../src/views/task-stages.js';
 import type { TaskStats } from '../../src/views/task-stats.js';
 import { BRIEF_LINES, type TaskDetailResponse, type TaskRow } from '../../src/web/web-api-contracts.js';
 import { BriefMarkdown } from './brief-markdown.js';
@@ -9,7 +10,7 @@ import { CopyCommand } from './copy-command.js';
 import { ApiRequestError, queryKeys, type DashboardClient } from './dashboard-client.js';
 import { compactCount, shortDuration } from './durations.js';
 import { StatusPill } from './status-pill.js';
-import { stageStates, statusTone } from './task-row-view.js';
+import { statusTone } from './task-row-view.js';
 
 function Card({ title, empty, children }: { title: string; empty: string | undefined; children?: ReactNode }) {
   return (
@@ -24,9 +25,9 @@ function StageStrip({ row }: { row: TaskRow }) {
   const tone = statusTone(row.view);
   return (
     <div className="strip mono">
-      {stageStates(row.stages, row.view).map(({ stage, state }) => (
-        <span key={stage} className={state === 'current' ? `stage-current text-${tone}` : `stage-${state}`}>
-          {stage}
+      {stageStates(row.stages, row.view.task).map(({ name, state }) => (
+        <span key={name} className={state === 'current' ? `stage-current text-${tone}` : `stage-${state}`}>
+          {name}
         </span>
       ))}
     </div>

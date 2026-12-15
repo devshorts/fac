@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { WorkflowSchema } from '../config/schema.js';
+import type { TaskStatus } from '../tasks/task-state.js';
 import { SizedWorkflow } from '../testing/sized-workflow.js';
-import { taskStageStrip } from './task-stages.js';
+import { stageStates, taskStageStrip } from './task-stages.js';
 
 describe('taskStageStrip', () => {
   const workflow = WorkflowSchema.parse(SizedWorkflow.input());
@@ -22,5 +23,19 @@ describe('taskStageStrip', () => {
 
   it('keeps every stage for an unsized task', () => {
     expect(taskStageStrip(workflow, {})).toEqual([...SizedWorkflow.STAGES]);
+  });
+});
+
+describe('stageStates', () => {
+  it.each<[TaskStatus, string[]]>([
+    ['running', ['done', 'current', 'future']],
+    ['blocked', ['done', 'current', 'future']],
+    ['done', ['done', 'done', 'done']],
+    ['cancelled', ['done', 'future', 'future']],
+  ])('places the stages of a %s task', (status, states) => {
+    const stages = stageStates(['plan', 'build', 'pr'], { status, stage: 'build' });
+
+    expect(stages.map(({ name }) => name)).toEqual(['plan', 'build', 'pr']);
+    expect(stages.map(({ state }) => state)).toEqual(states);
   });
 });

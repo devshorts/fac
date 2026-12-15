@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAgyLogLine, formatClaudeLogLine, formatCommandLogLine, shortText } from './log-format.js';
+import { commandLogStderr, formatAgyLogLine, formatClaudeLogLine, formatCommandLogLine, shortText } from './log-format.js';
 import { readFixture } from './testing/run-request-factory.js';
 
 function formatAll(lines: string[], format: (raw: string) => string | undefined): string[] {
@@ -58,6 +58,14 @@ describe('formatCommandLogLine', () => {
       "stderr: remote: Create a pull request for 'factory/T-001-dark-mode'",
       'https://github.com/example/repo/pull/12',
     ]);
+  });
+});
+
+describe('commandLogStderr', () => {
+  it('returns the whole text of a stderr line and nothing for stdout or unparsable lines', () => {
+    expect(commandLogStderr(JSON.stringify({ stream: 'stderr', text: 'rebase conflict: a\nb' }))).toBe('rebase conflict: a\nb');
+    expect(commandLogStderr(JSON.stringify({ stream: 'stdout', text: 'fine' }))).toBeUndefined();
+    expect(commandLogStderr('not json')).toBeUndefined();
   });
 });
 

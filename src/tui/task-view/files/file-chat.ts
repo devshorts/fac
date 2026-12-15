@@ -1,3 +1,4 @@
+import { onOneLine } from '../../../config/one-line.js';
 import type { FactoryAppApi, NewTaskResult } from '../../../engine/engine-contracts.js';
 import { errorMessage } from '../../../engine/errors.js';
 import type { ChangedFile, ChangedHunk } from '../../../git/change-set.js';
@@ -56,7 +57,7 @@ function createdSpans({ task, started }: NewTaskResult, title: string): Span[] {
 
 /** The engine's own message; it may hold line breaks, which a status row cannot. */
 export function sendFailureStatus(error: unknown): FileChatStatus {
-  const message = terminalText(errorMessage(error).replace(/\s+/g, ' '));
+  const message = terminalText(onOneLine(errorMessage(error)));
   const text = error instanceof ResumeAfterSayError ? message : `Not sent: ${message}`;
   return { spans: [span(text, 'red')], error: true };
 }

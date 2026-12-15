@@ -4,7 +4,14 @@ import { FactoryError } from '../../../engine/errors.js';
 import type { GateSource, TaskStatus } from '../../../tasks/task-state.js';
 import { changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
 import { taskView } from '../../../testing/fake-factory-app.js';
-import { fileChatPlaceholder, fileChatRoute, fileChatTitle, sendFileChat, type FileChatRoute } from './file-chat.js';
+import {
+  fileChatPlaceholder,
+  fileChatRoute,
+  fileChatTitle,
+  sendFailureStatus,
+  sendFileChat,
+  type FileChatRoute,
+} from './file-chat.js';
 
 const HUNK = changedHunk({ start: 40, lines: [' a', '+b', ' c'] });
 const FILE = changedFile('src/tui/graph-overlay.tsx', { hunks: [HUNK] });
@@ -98,6 +105,15 @@ describe('sendFileChat', () => {
     });
     expect(words(queuedResult)).toBe('Created T-041; queued until a slot is free.  Follow up on src/tui/graph-overlay.tsx (T-012)');
     expect(words(startedResult)).toBe('Created T-041; started.  Follow up on src/tui/graph-overlay.tsx (T-012)');
+  });
+});
+
+describe('sendFailureStatus', () => {
+  it('joins the lines of an error and keeps the spaces within a line', () => {
+    const { spans, error } = sendFailureStatus(new FactoryError('git failed:\n  no  such ref'));
+
+    expect(words(spans)).toBe('Not sent: git failed: no  such ref');
+    expect(error).toBe(true);
   });
 });
 

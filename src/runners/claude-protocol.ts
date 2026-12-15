@@ -35,7 +35,10 @@ export type ClaudeLine =
       tokens: RunTokens;
       /** `total_cost_usd`: the session's cumulative cost so far. */
       sessionCostUsd: number | undefined;
+      /** The event's `uuid`, else the raw line. Equal keys mean the same result event. */
+      dedupKey: string;
     }
+  | { kind: 'keep_alive' }
   | { kind: 'other'; sessionId: string | undefined };
 
 const STREAM_FLAGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
@@ -83,6 +86,11 @@ export function claudeUserLine(text: string): string {
   return JSON.stringify({ type: 'user', message: { role: 'user', content: text } });
 }
 
+/** A fac-authored run-log line; the log formatter shows its text. */
+export function claudeNoteLine(text: string): string {
+  return JSON.stringify({ type: 'fac_note', text });
+}
+
 const CLAUDE_TOKEN_FIELDS: TokenFieldMap = [
   ['inputTokens', 'input_tokens'],
   ['outputTokens', 'output_tokens'],
@@ -110,7 +118,9 @@ export function parseClaudeLine(raw: string): ClaudeLine {
       sessionId,
       tokens: parseClaudeTokens(record),
       sessionCostUsd: nonNegativeNumberField(record, 'total_cost_usd'),
+      dedupKey: stringField(record, 'uuid') ?? raw,
     };
   }
+  if (type === 'keep_alive') return { kind: 'keep_alive' };
   return { kind: 'other', sessionId };
 }

@@ -3,6 +3,7 @@ import { FactoryError } from '../engine/errors.js';
 import {
   buildClaudeArgs,
   checkCommandRules,
+  claudeNoteLine,
   parseClaudeLine,
   TASK_FILES_TOOLS,
   type ClaudeArgsInput,
@@ -202,6 +203,7 @@ describe('parseClaudeLine', () => {
         sessionId: '0b9e7c1a-4f7d-4d7e-9b51-2f8f3f0c6a11',
         tokens: { inputTokens: 40, outputTokens: 127 },
         sessionCostUsd: 0.4123,
+        dedupKey: '5c2d9a10-0000-4000-8000-000000000012',
       },
     ]);
   });
@@ -228,5 +230,21 @@ describe('parseClaudeLine', () => {
 
   it('treats non-JSON output as other', () => {
     expect(parseClaudeLine('not json')).toEqual({ kind: 'other', sessionId: undefined });
+  });
+
+  it('recognizes keep_alive lines', () => {
+    expect(parseClaudeLine('{"type":"keep_alive"}')).toEqual({ kind: 'keep_alive' });
+  });
+
+  it('keys a result without a uuid by its raw line', () => {
+    const raw = JSON.stringify({ type: 'result', result: 'x' });
+
+    expect(parseClaudeLine(raw)).toMatchObject({ kind: 'result', dedupKey: raw });
+  });
+});
+
+describe('claudeNoteLine', () => {
+  it('writes a fac_note record', () => {
+    expect(JSON.parse(claudeNoteLine('ended'))).toEqual({ type: 'fac_note', text: 'ended' });
   });
 });

@@ -1,0 +1,106 @@
+# fac workflow for this repo. Every task walks these stages in order.
+#
+# Stage kinds:
+#   persona: <name>     run an agent persona from .factory/personas/<name>.yaml
+#   run: <shell>        run `sh -c <shell>` in the task worktree with FAC_* variables set
+#   action: cleanup     remove the task worktree (the branch is kept)
+#
+# Gates apply after a stage passes:
+#   auto       continue to the next stage
+#   human      wait for `fac approve` or `fac reply`
+#   if-needed  wait only when the persona ends with `NEEDS_HUMAN: YES`
+#
+# onFail names an earlier stage to jump back to when this stage fails; maxLoops caps how
+# many times that may happen before the task is blocked.
+#
+# Commands see: FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH,
+# FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, and FAC_VAR_<NAME> for each entry in vars.
+
+baseBranch: main
+branchPrefix: factory/
+
+# Runs once in each new worktree before the first stage.
+setup: pnpm install --frozen-lockfile
+
+# claude --permission-mode for personas with `permissions: full` (auto | bypassPermissions).
+claudeFullMode: auto
+
+vars:
+  # Your deploy command. Runs from a detached checkout of origin/<baseBranch> after merge.
+  # Fast-forward the main checkout and rebuild dist/ so the local fac binary is current.
+  deploy: 'git -C "$FAC_REPO_ROOT" pull --ff-only origin main && pnpm --dir "$FAC_REPO_ROOT" install --frozen-lockfile && pnpm --dir "$FAC_REPO_ROOT" build'
+
+stages:
+  - name: intake
+    description: Turn the raw request in brief.md into a structured brief with scope and acceptance criteria
+    persona: intake
+
+  - name: plan
+    description: Write plan.md with contracts first, files to touch, and a test plan
+    persona: planner
+
+  - name: plan-review
+    description: Independent critique of plan.md by a second model, ranked by severity
+    persona: plan-critic
+
+  - name: synthesize
+    description: Fold the critique into plan.md and list open questions; stops only if the questions need you
+    persona: synthesizer
+    gate: if-needed
+
+  - name: design
+    description: Decide whether the change touches UI and, if so, write design.md for your review
+    persona: designer
+    gate: if-needed
+
+  - name: build
+    description: Implement the plan with red/green tests, run the repo's checks, and commit
+    persona: builder
+
+  - name: review
+    description: Review the branch diff; any high or medium finding sends the task back to build
+    persona: reviewer
+    onFail: build
+    maxLoops: 2
+
+  - name: pr
+    description: Push the branch and open a pull request if none exists
+    onFail: build
+    maxLoops: 1
+    run: |
+      set -eu
+      if [ -n "$(git status --porcelain)" ]; then
+        echo "worktree has uncommitted changes; commit or discard them first" >&2
+        git status --short >&2
+        exit 1
+      fi
+      if [ "$(git rev-list --count "$FAC_BASE_REF..HEAD")" -eq 0 ]; then
+        echo "branch $FAC_BRANCH has no commits beyond $FAC_BASE_REF" >&2
+        exit 1
+      fi
+      git push --set-upstream origin "$FAC_BRANCH"
+      if gh pr view "$FAC_BRANCH" --json url --jq .url; then
+        echo "pull request already exists"
+      else
+        gh pr create --head "$FAC_BRANCH" --base "$FAC_BASE_BRANCH" --title "$FAC_TASK_TITLE" --body-file "$FAC_TASK_DIR/plan.md"
+      fi
+
+  - name: ci
+    description: Watch CI checks on the pull request and fix failures, up to 3 rounds
+    persona: ci-shepherd
+
+  - name: merge
+    description: Squash-merge the pull request
+    run: 'gh pr merge "$FAC_BRANCH" --squash'
+
+  - name: deploy
+    description: Check out the merged base branch and run vars.deploy
+    run: |
+      set -eu
+      git fetch origin "$FAC_BASE_BRANCH"
+      git checkout --detach "origin/$FAC_BASE_BRANCH"
+      sh -c "$FAC_VAR_DEPLOY"
+
+  - name: cleanup
+    description: Remove the task worktree; the branch is kept
+    action: cleanup

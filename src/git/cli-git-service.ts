@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
 
 import { FactoryError } from '../engine/errors.js';
@@ -52,7 +51,7 @@ export class CliGitService implements GitService {
    * exits 1 when it cannot read a path, with nothing on stdout.
    */
   diffNoIndex(request: DiffNoIndexRequest): string {
-    const left = fs.existsSync(path.resolve(request.cwd, request.left)) ? request.left : '/dev/null';
+    const left = request.left ?? '/dev/null';
     const color = request.color ? '--color=always' : '--no-color';
     const args = ['diff', '--no-index', color, '--no-ext-diff', '--', left, request.right];
     try {

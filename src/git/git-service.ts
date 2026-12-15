@@ -21,8 +21,8 @@ export interface DeleteBranchRequest {
 
 export interface DiffNoIndexRequest {
   cwd: string;
-  /** Relative to cwd. A missing left side diffs as a new file. */
-  left: string;
+  /** Relative to cwd. Absent: right diffs as a new file. */
+  left?: string;
   /** Relative to cwd; must exist. */
   right: string;
   /** true: git's own colors (--color=always). false: plain text (--no-color). */

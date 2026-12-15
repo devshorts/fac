@@ -71,9 +71,11 @@ export class OnboardingReviewReader {
       const drafts = new OnboardingDrafts({ paths, taskId, personaNames }).files();
       const diffs = drafts.flatMap(({ file }): DraftDiff[] => {
         const current = `${ONBOARDING_FILES.current}/${file}`;
-        const diff = git.diffNoIndex({ cwd: taskDir, left: current, right: `${ONBOARDING_FILES.drafts}/${file}`, color: options.color });
+        const exists = fs.existsSync(path.join(taskDir, current));
+        const right = `${ONBOARDING_FILES.drafts}/${file}`;
+        const diff = git.diffNoIndex({ cwd: taskDir, ...(exists ? { left: current } : {}), right, color: options.color });
         if (diff === '') return [];
-        return [{ file, kind: fs.existsSync(path.join(taskDir, current)) ? 'changed' : 'new', diff }];
+        return [{ file, kind: exists ? 'changed' : 'new', diff }];
       });
       return { ok: true, value: { total: drafts.length, diffs } };
     } catch (error) {

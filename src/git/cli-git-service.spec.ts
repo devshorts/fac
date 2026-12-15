@@ -101,8 +101,8 @@ describe('CliGitService', () => {
       fs.writeFileSync(repo.path(relative), content);
     }
 
-    function diff(left: string, right: string, color = false): string {
-      return git.diffNoIndex({ cwd: repo.root, left, right, color });
+    function diff(left: string | undefined, right: string, color = false): string {
+      return git.diffNoIndex({ cwd: repo.root, ...(left === undefined ? {} : { left }), right, color });
     }
 
     it('returns the unified diff of two files', () => {
@@ -124,10 +124,10 @@ describe('CliGitService', () => {
       expect(diff('a/repo.md', 'b/repo.md')).toBe('');
     });
 
-    it('diffs a missing left side as a new file', () => {
+    it('diffs the right side as a new file when left is absent', () => {
       write('b/new.md', 'hello\n');
 
-      const output = diff('a/new.md', 'b/new.md');
+      const output = diff(undefined, 'b/new.md');
 
       expect(output).toContain('new file mode');
       expect(output).toContain('+hello');

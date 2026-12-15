@@ -1,7 +1,7 @@
 import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
-import { readTaskFileLines } from '../../views/task-files.js';
 import type { RunChatCache } from '../../views/run-chat-cache.js';
-import type { RunLogLinkScanner } from './run-log-link-scanner.js';
+import type { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
+import { readTaskFileLines } from '../../views/task-files.js';
 import { buildTaskViewModel, type TaskFileText, type TaskViewModel } from './task-view-model.js';
 
 export interface TaskViewData {

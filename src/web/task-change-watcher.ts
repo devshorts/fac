@@ -1,0 +1,118 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { watch, type FSWatcher } from 'chokidar';
+
+import type { TasksChangedEvent } from './web-api-contracts.js';
+
+/** Milliseconds. */
+export interface WatchOptions {
+  /** Changes within this window after the first one produce one event. */
+  coalesceMs: number;
+  /** Interval of the mtime rescan that catches what the file watcher misses. */
+  pollMs: number;
+}
+
+export const DEFAULT_WATCH: WatchOptions = { coalesceMs: 250, pollMs: 5000 };
+
+type Listener = (event: TasksChangedEvent) => void;
+
+/** <id>/state.yaml, <id>/inbox.jsonl and <id>/runs/<run>.jsonl, relative to the tasks dir. */
+const WATCHED_FILE = /^([^/]+)\/(?:state\.yaml|inbox\.jsonl|runs\/[^/]+\.jsonl)$/;
+
+function taskIdOf(relativePath: string): string | undefined {
+  return WATCHED_FILE.exec(relativePath.split(path.sep).join('/'))?.[1];
+}
+
+function listDir(dir: string): string[] {
+  try {
+    return fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
+
+/** Every watched file under the tasks dir with its `<mtimeMs>:<size>` signature. */
+function scanSignatures(tasksDir: string): Map<string, string> {
+  const relativePaths = listDir(tasksDir).flatMap((id) => [
+    `${id}/state.yaml`,
+    `${id}/inbox.jsonl`,
+    ...listDir(path.join(tasksDir, id, 'runs')).map((name) => `${id}/runs/${name}`),
+  ]);
+  const signatures = new Map<string, string>();
+  for (const relativePath of relativePaths.filter((candidate) => taskIdOf(candidate) !== undefined)) {
+    try {
+      const stat = fs.statSync(path.join(tasksDir, relativePath));
+      signatures.set(relativePath, `${stat.mtimeMs}:${stat.size}`);
+    } catch {
+      continue;
+    }
+  }
+  return signatures;
+}
+
+function changedTaskIds(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): string[] {
+  const paths = new Set([...before.keys(), ...after.keys()]);
+  return [...paths].filter((file) => before.get(file) !== after.get(file)).flatMap((file) => taskIdOf(file) ?? []);
+}
+
+/**
+ * Tells subscribers which tasks' state, inbox or run logs changed. chokidar reports changes as they happen; a slow
+ * rescan of mtimes and sizes catches what it misses. Bursts within coalesceMs become one event.
+ */
+export class TaskChangeWatcher {
+  private readonly listeners = new Set<Listener>();
+  private readonly pending = new Set<string>();
+  private readonly watcher: FSWatcher | undefined;
+  private readonly rescanTimer: NodeJS.Timeout;
+  private flushTimer: NodeJS.Timeout | undefined;
+  private signatures: Map<string, string>;
+
+  constructor(
+    private readonly tasksDir: string,
+    private readonly options: WatchOptions & { useWatcher?: boolean },
+  ) {
+    this.signatures = scanSignatures(tasksDir);
+    this.rescanTimer = setInterval(() => this.rescan(), options.pollMs);
+    this.watcher = options.useWatcher === false ? undefined : this.startWatcher();
+  }
+
+  /** Returns the unsubscribe function. */
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  async close(): Promise<void> {
+    clearInterval(this.rescanTimer);
+    clearTimeout(this.flushTimer);
+    this.listeners.clear();
+    await this.watcher?.close();
+  }
+
+  private startWatcher(): FSWatcher {
+    const watcher = watch(this.tasksDir, { ignoreInitial: true, depth: 2 });
+    watcher.on('all', (_event, file) => this.mark(taskIdOf(path.relative(this.tasksDir, file))));
+    return watcher;
+  }
+
+  private rescan(): void {
+    const next = scanSignatures(this.tasksDir);
+    changedTaskIds(this.signatures, next).forEach((id) => this.mark(id));
+  }
+
+  private mark(taskId: string | undefined): void {
+    if (taskId === undefined) return;
+    this.pending.add(taskId);
+    this.flushTimer ??= setTimeout(() => this.flush(), this.options.coalesceMs);
+  }
+
+  /** Re-reads the signatures first, so the rescan does not report these changes a second time. */
+  private flush(): void {
+    this.flushTimer = undefined;
+    this.signatures = scanSignatures(this.tasksDir);
+    const event = { taskIds: [...this.pending].toSorted() };
+    this.pending.clear();
+    this.listeners.forEach((listener) => listener(event));
+  }
+}

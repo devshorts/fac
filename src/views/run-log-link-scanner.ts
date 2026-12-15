@@ -1,9 +1,9 @@
 import path from 'node:path';
 
-import type { FactoryAppApi } from '../../engine/engine-contracts.js';
-import { RunLogReader } from '../../logs/run-log-reader.js';
-import type { RunRecord } from '../../tasks/task-state.js';
-import { PULL_URL } from '../../views/url-scan.js';
+import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import { RunLogReader } from '../logs/run-log-reader.js';
+import type { RunRecord } from '../tasks/task-state.js';
+import { PULL_URL } from './url-scan.js';
 
 const PULL_REQUEST_WORDS = /pull request/i;
 /** PULL_URL without the global flag, so test() keeps no lastIndex between lines. */
@@ -28,7 +28,7 @@ export class RunLogLinkScanner {
 
   constructor(private readonly app: Pick<FactoryAppApi, 'paths' | 'formatLogLine'>) {}
 
-  /** Matching formatted lines of every run with kind 'command', in run order. */
+  /** Matching formatted lines of every run with kind 'command' and a log, in run order. */
   read(taskId: string, runs: readonly RunRecord[]): string[] {
     return runs.flatMap((run) => (run.kind === 'command' && run.logPath !== undefined ? this.scan(taskId, run, run.logPath) : []));
   }

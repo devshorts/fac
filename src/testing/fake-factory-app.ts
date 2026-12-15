@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 
 import { PersonaSchema, WorkflowSchema, type FactoryConfig } from '../config/schema.js';
 import type { FactoryAppApi, PauseInput, QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
+import { FactoryError } from '../engine/errors.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import { orderQueue, planMove, queueEntries, withRanks, type QueueMove } from '../queue/task-queue.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
@@ -154,7 +155,7 @@ export class FakeFactoryApp implements FactoryAppApi {
   getTask(taskId: string): TaskView {
     const view = this.views.find((candidate) => candidate.task.id === taskId);
     if (view === undefined) {
-      throw new Error(`no ${taskId}`);
+      throw new FactoryError(`No task ${taskId}.`);
     }
     return view;
   }

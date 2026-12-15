@@ -1,3 +1,4 @@
+import type { ChatEntry } from './chat-model.js';
 import { scanUrls } from './url-scan.js';
 
 export interface Artifact {
@@ -31,4 +32,19 @@ export function findArtifacts(sources: readonly { source: string; text: string }
 export function dedupeArtifacts(artifacts: readonly Artifact[]): Artifact[] {
   const seen = new Set<string>();
   return artifacts.filter((artifact) => !seen.has(artifact.url) && seen.add(artifact.url));
+}
+
+/** A task file's name and lines. */
+export interface TaskFileLines {
+  readonly name: string;
+  readonly lines: readonly string[];
+}
+
+/** Artifacts in the task files, then in the agents' replies. */
+export function findTaskArtifacts(files: readonly TaskFileLines[], chat: readonly ChatEntry[]): Artifact[] {
+  const fromFiles = files.map((file) => ({ source: file.name, text: file.lines.join('\n') }));
+  const fromAgents = chat.flatMap((entry) =>
+    entry.kind === 'agent' && entry.item.kind === 'text' ? [{ source: `${entry.persona} reply`, text: entry.item.text }] : [],
+  );
+  return findArtifacts([...fromFiles, ...fromAgents]);
 }

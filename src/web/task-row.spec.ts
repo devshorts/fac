@@ -1,0 +1,107 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { FactoryPaths } from '../paths/factory-paths.js';
+import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
+import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
+import { BLOCKED_NOTE, WebFixture } from '../testing/web-fixture.js';
+import { RunLogCaches } from './run-log-caches.js';
+import { buildDashboardResponse, buildTaskRow } from './task-row.js';
+
+describe('buildTaskRow', () => {
+  let fixture: WebFixture;
+
+  beforeAll(async () => {
+    fixture = await WebFixture.create();
+  });
+
+  afterAll(() => {
+    fixture.dispose();
+  });
+
+  function row(taskId: string) {
+    return buildTaskRow(fixture.app, new RunLogCaches(fixture.app), fixture.app.getTask(taskId));
+  }
+
+  it('gives a task at a gate its questions, answer commands and fac approve', () => {
+    const gated = row('T-001');
+
+    expect(gated.waiting).toBe('answer questions');
+    expect(gated.keyFile).toBe('questions.md');
+    expect(gated.stages).toEqual(['synthesize', 'build']);
+    expect(gated.persona).toEqual({ persona: 'synthesizer', runner: 'claude' });
+    expect(gated.gate?.kind).toBe('questions');
+    if (gated.gate?.kind !== 'questions') throw new Error('expected questions');
+    expect(gated.gate.questions.questions[0]?.question).toBe(STORE_QUESTION);
+    expect(gated.gate.answerCommands['store']).toBe(`fac answer T-001 --json '{"answers":{"store":"Redis"}}'`);
+    expect(gated.next).toEqual({ kind: 'approve', command: 'fac approve T-001' });
+    expect(gated.openCommand).toBe('fac open T-001');
+  });
+
+  it('gives a blocked task fac resume and no gate', () => {
+    const blocked = row('T-004');
+
+    expect(blocked.next).toEqual({ kind: 'resume', command: 'fac resume T-004' });
+    expect(blocked.gate).toBeUndefined();
+    expect(blocked.view.task.note).toBe(BLOCKED_NOTE);
+  });
+
+  it('gives a task that does not need you no next command', () => {
+    const idle = row('T-002');
+
+    expect(idle.next).toBeUndefined();
+    expect(idle.waiting).toBeUndefined();
+    expect(idle.gate).toBeUndefined();
+  });
+
+  it('reports a missing gate.json as a gate problem', () => {
+    const gateFile = path.join(fixture.app.paths.taskDir('T-001'), 'gate.json');
+    fs.rmSync(gateFile);
+
+    try {
+      const gated = row('T-001');
+
+      expect(gated.gate?.kind).toBe('problem');
+      expect(gated.next).toEqual({ kind: 'approve', command: 'fac approve T-001' });
+    } finally {
+      fs.writeFileSync(gateFile, GateFixture.validGateFile());
+    }
+  });
+
+  it('orders the dashboard like the TUI and lists the workflow stages', () => {
+    const dashboard = buildDashboardResponse(fixture.app, new RunLogCaches(fixture.app));
+
+    expect(dashboard.stages).toEqual(['synthesize', 'build']);
+    expect(dashboard.tasks.map((task) => task.view.task.id)).toEqual(['T-001', 'T-004', 'T-002', 'T-003']);
+  });
+});
+
+describe('buildTaskRow over a fake app', () => {
+  it('names a stale driver with the task note and no command', () => {
+    const app = new FakeFactoryApp(new FactoryPaths('/nowhere'), [
+      taskView('T-001', { status: 'running', stale: true }),
+      taskView('T-002', { status: 'running', stale: true, note: 'killed' }),
+    ]);
+    const logs = new RunLogCaches(app);
+
+    expect(buildTaskRow(app, logs, app.getTask('T-001')).next).toEqual({ kind: 'none', note: 'driver stopped' });
+    expect(buildTaskRow(app, logs, app.getTask('T-002')).next).toEqual({ kind: 'none', note: 'killed' });
+  });
+
+  it('finds the pull request a command run printed', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-row-'));
+    const paths = new FactoryPaths(root);
+    const run = { runId: 'p1', stage: 'pr', kind: 'command' as const, startedAt: '2026-01-01T10:00:00.000Z', logPath: 'runs/p1.jsonl' };
+    const app = new FakeFactoryApp(paths, [taskView('T-001', { status: 'running', stage: 'plan', runs: [run] })]);
+    fs.mkdirSync(path.join(paths.taskDir('T-001'), 'runs'), { recursive: true });
+    fs.writeFileSync(path.join(paths.taskDir('T-001'), run.logPath), 'https://github.com/acme/app/pull/41\n');
+
+    const found = buildTaskRow(app, new RunLogCaches(app), app.getTask('T-001')).pullRequest;
+
+    fs.rmSync(root, { recursive: true, force: true });
+    expect(found).toEqual({ number: 41, url: 'https://github.com/acme/app/pull/41', state: undefined });
+  });
+});

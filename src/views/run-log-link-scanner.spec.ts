@@ -4,9 +4,9 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { FactoryPaths } from '../../paths/factory-paths.js';
-import { formatCommandLogLine } from '../../runners/log-format.js';
-import { agentRun, commandRun, type LoggedRunRecord } from '../../testing/fake-factory-app.js';
+import { FactoryPaths } from '../paths/factory-paths.js';
+import { formatCommandLogLine } from '../runners/log-format.js';
+import { agentRun, commandRun, type LoggedRunRecord } from '../testing/fake-factory-app.js';
 import { RunLogLinkScanner } from './run-log-link-scanner.js';
 
 const PR_URL = 'https://github.com/acme/app/pull/6';

@@ -119,8 +119,8 @@ An invalid file stops `fac` before the dashboard opens and lists every problem.
 
 Some keys depend on the terminal. macOS terminals keep `cmd`, so it never reaches fac. `alt` needs "Use Option as
 Meta key" in Terminal.app or "Esc+" for the Option key in iTerm2. `shift` works with letters, the arrows, `home`
-and `end`. Terminals send `ctrl+h`, `ctrl+i` and `ctrl+m` as `backspace`, `tab` and `enter`, and `ctrl+c` always
-quits fac.
+and `end`. Terminals send `ctrl+h`, `ctrl+i` and `ctrl+m` as `backspace`, `tab` and `enter`, and `ctrl+j` as a line
+feed, so a binding to any of these four never fires. `ctrl+c` always quits fac.
 
 ## Dashboard keys
 

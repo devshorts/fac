@@ -28,6 +28,13 @@ export class RunRequestFactory {
     };
   }
 
+  /** Writes an executable sh script into the temp dir, for runs against a real process standing in for the CLI. */
+  writeScript(name: string, body: string): string {
+    const file = path.join(this.dir, name);
+    fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    return file;
+  }
+
   logLines(): string[] {
     return fs.readFileSync(this.logPath, 'utf8').split('\n').filter((line) => line.length > 0);
   }

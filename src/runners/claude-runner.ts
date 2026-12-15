@@ -38,6 +38,8 @@ class ClaudeRun {
     this.child.stdin.on('error', () => {
       this.stdinOpen = false;
     });
+    // Nothing reads stderr; drain it so a chatty child cannot block on a full pipe.
+    this.child.stderr.resume();
     this.send([this.request.firstMessage]);
     const timer = setInterval(() => this.poll(), this.request.pollMs ?? DEFAULT_POLL_MS);
     try {

@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RuntimeEnv } from '../env/runtime-env.js';
+import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { AgyRunner } from './agy-runner.js';
 import { readFixture, RunRequestFactory } from './testing/run-request-factory.js';
 import { ScriptedProcessLauncher, type ScriptedProcess } from './testing/scripted-process.js';
+
+/** More than any OS pipe buffer, so an undrained stderr pipe blocks the writer. */
+const FLOOD_STDERR = "head -c 1048576 /dev/zero | tr '\\0' x >&2";
 
 const FIXED_TIME = new Date('2026-01-01T00:00:00Z');
 const env: RuntimeEnv = { now: () => FIXED_TIME, uuid: () => 'unused' };
@@ -121,6 +125,15 @@ describe('AgyRunner', () => {
 
     expect(launcher.spawned).toHaveLength(1);
     expect(outcome).toEqual({ sessionId: '', exitCode: 2, turnTexts: [''], stopped: false });
+  });
+
+  it('finishes a real process that writes more to stderr than a pipe holds', async () => {
+    const init = JSON.stringify({ event: 'init', conversation_id: 'conv-1' });
+    const agyPath = factory.writeScript('agy', [FLOOD_STDERR, `echo '${init}'`, `echo '${responseLine('done')}'`].join('\n'));
+
+    const outcome = await new AgyRunner({ launcher: new NodeProcessLauncher(), env, agyPath }).run(factory.create());
+
+    expect(outcome).toEqual({ sessionId: 'conv-1', exitCode: 0, turnTexts: ['done'], stopped: false });
   });
 
   it('builds the interactive argv and formats log lines', () => {

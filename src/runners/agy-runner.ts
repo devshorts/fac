@@ -66,6 +66,8 @@ class AgyConversation {
     const args = buildAgyArgs({ message, request: this.request, conversationId: this.conversationId });
     const child = this.launcher.spawn(this.agyPath, args, { cwd: this.request.cwd });
     child.stdin.end();
+    // Nothing reads stderr; drain it so a chatty child cannot block on a full pipe.
+    child.stderr.resume();
     const turn = new AgyTurnText();
     const timer = setInterval(() => this.poll(child), this.request.pollMs ?? DEFAULT_POLL_MS);
     try {

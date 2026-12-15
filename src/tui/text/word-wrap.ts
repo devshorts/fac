@@ -79,7 +79,7 @@ export function clipSpans(spans: readonly Span[], width: number): Span[] {
   return sliceSpans(spans, { start: 0, end: Math.max(width, 0) });
 }
 
-/** The marker that ends text cut by `truncateText` and `truncateSpans`. */
+/** The marker that ends text cut by `truncateText`, `truncateSpans` and `cutLines`. */
 export const ELLIPSIS = '...';
 
 /** `text` cut to at most `width` characters, ending in ELLIPSIS when cut. */
@@ -87,6 +87,15 @@ export function truncateText(text: string, width: number): string {
   if (text.length <= width) return text;
   const keep = Math.max(width - ELLIPSIS.length, 0);
   return `${text.slice(0, keep)}${ELLIPSIS.slice(0, Math.max(width - keep, 0))}`;
+}
+
+/** The first `rows` lines, each at most `width` wide; the last one ends in ELLIPSIS when lines were cut. */
+export function cutLines(lines: readonly StyledLine[], request: { rows: number; width: number }): StyledLine[] {
+  if (lines.length <= request.rows) return [...lines];
+  const kept = lines.slice(0, Math.max(request.rows, 0));
+  return kept.map((line, index) =>
+    index === kept.length - 1 ? { spans: truncateSpans([...line.spans, span(ELLIPSIS, 'text')], request.width) } : line,
+  );
 }
 
 /** Spans cut to at most `width` characters, ending in ELLIPSIS (styled as the last kept piece) when cut. */

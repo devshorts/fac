@@ -40,7 +40,7 @@ class AgyConversation {
       message = this.nextMessage();
     }
     return {
-      sessionId: this.conversationId ?? '',
+      sessionId: this.conversationId,
       exitCode: this.exitCode,
       turnTexts: this.turnTexts,
       stopped: this.stopped,

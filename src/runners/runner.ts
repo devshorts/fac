@@ -34,7 +34,8 @@ export interface RunRequest {
 }
 
 export interface RunOutcome {
-  sessionId: string;
+  /** undefined when the run ended before the CLI reported a session (e.g. agy exited before its init event). */
+  sessionId: string | undefined;
   exitCode: number;
   /** Final assistant text of each completed turn, in order. */
   turnTexts: string[];

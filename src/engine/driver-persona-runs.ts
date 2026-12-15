@@ -64,7 +64,8 @@ export class PersonaRuns {
         channel: input.channel,
         onSessionId: (sessionId) => record.updateRun(started.runId, { sessionId }),
       });
-      record.endRun(started.runId, { sessionId: outcome.sessionId, exitCode: outcome.exitCode });
+      const session = outcome.sessionId === undefined ? {} : { sessionId: outcome.sessionId };
+      record.endRun(started.runId, { ...session, exitCode: outcome.exitCode });
       return { runId: started.runId, outcome };
     } catch (error) {
       record.endRun(started.runId, { exitCode: null });

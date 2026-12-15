@@ -115,7 +115,7 @@ describe('AgyRunner', () => {
     expect(outcome).toEqual({ sessionId: 'conv-old', exitCode: 0, turnTexts: ['revised'], stopped: false });
   });
 
-  it('stops looping after a failed turn even with messages pending', async () => {
+  it('stops looping after a failed turn even with messages pending, reporting no session before init', async () => {
     const launcher = new ScriptedProcessLauncher((child) => {
       factory.channel.queueMessage('pending');
       child.exit(2);
@@ -124,7 +124,7 @@ describe('AgyRunner', () => {
     const outcome = await new AgyRunner({ launcher, env }).run(factory.create());
 
     expect(launcher.spawned).toHaveLength(1);
-    expect(outcome).toEqual({ sessionId: '', exitCode: 2, turnTexts: [''], stopped: false });
+    expect(outcome).toEqual({ sessionId: undefined, exitCode: 2, turnTexts: [''], stopped: false });
   });
 
   it('finishes a real process that writes more to stderr than a pipe holds', async () => {

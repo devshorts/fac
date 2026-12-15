@@ -95,7 +95,9 @@ export class StageExecutor {
     }
 
     const result = this.finishPersonaRun({ record, persona, runId, startedAt, turnTexts: outcome.turnTexts });
-    await this.deliverLateMessages({ record, channel: run.channel, stage: stage.name, persona, sessionId: outcome.sessionId });
+    if (outcome.sessionId !== undefined) {
+      await this.deliverLateMessages({ record, channel: run.channel, stage: stage.name, persona, sessionId: outcome.sessionId });
+    }
     return result;
   }
 

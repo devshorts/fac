@@ -332,6 +332,7 @@ export function App({
     view: viewState.tab === 'files' ? viewed : undefined,
     pollMs,
     refresh: changesRefresh,
+    worktree: changes,
     keyBindings,
   });
 

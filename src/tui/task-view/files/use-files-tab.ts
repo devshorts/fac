@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { FactoryAppApi, TaskView } from '../../../engine/engine-contracts.js';
+import type { WorktreeChangesRead } from '../../dashboard/use-worktree-changes.js';
 import type { KeyBindingSet } from '../../key-binding-set.js';
 import type { LineEditorState } from '../../line-editor.js';
 import type { FileChatStatus, FilesTabData } from './files-panes.js';
@@ -19,6 +20,8 @@ export interface FilesTabSource {
   readonly pollMs: number;
   /** Counts the presses of the refresh key. */
   readonly refresh: number;
+  /** What the Changes card and the detail pane show, so the tab reads again when they change. */
+  readonly worktree: WorktreeChangesRead | undefined;
   /** The keys in effect. */
   readonly keyBindings: KeyBindingSet;
 }
@@ -38,7 +41,10 @@ export interface FilesTab {
 }
 
 /** The Files tab's state outside ViewState: the changes read from git, each task's draft and the last send's outcome. */
-export function useFilesTab(app: FactoryAppApi, { view, pollMs, refresh, keyBindings }: FilesTabSource): FilesTab {
+export function useFilesTab(
+  app: FactoryAppApi,
+  { view, pollMs, refresh, worktree, keyBindings }: FilesTabSource
+): FilesTab {
   const changes = useMemo(() => new KeyedMemo<ChangesRead>(), []);
   const drafts = useTaskDrafts();
   const [sent, setSent] = useState<{ readonly taskId: string; readonly status: FileChatStatus } | undefined>();
@@ -51,7 +57,7 @@ export function useFilesTab(app: FactoryAppApi, { view, pollMs, refresh, keyBind
   const message = sent !== undefined && sent.taskId === taskId ? sent.status : undefined;
 
   const read = (shown: TaskView) =>
-    changes.read(changesKey({ view: shown, head, refresh }), () => readChangeSet(app, shown.task.id));
+    changes.read(changesKey({ view: shown, head, refresh, worktree }), () => readChangeSet(app, shown.task.id));
 
   const keys = {
     reload: keyBindings.firstKey('refresh-changes', 'files'),

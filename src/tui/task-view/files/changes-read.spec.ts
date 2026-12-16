@@ -11,15 +11,25 @@ const REQUEST: ChangesRequest = {
   view: taskView('T-001', { status: 'running', runs: [RUN] }),
   head: 'abc',
   refresh: 0,
+  worktree: { kind: 'read', changes: { committed: [], uncommitted: [] } },
 };
 
 describe('changesKey', () => {
   it('stays the same for the same request', () => {
-    expect(changesKey({ ...REQUEST })).toBe(changesKey(REQUEST));
+    expect(changesKey(structuredClone(REQUEST))).toBe(changesKey(REQUEST));
   });
 
   it.each<{ name: string; next: Partial<ChangesRequest> }>([
     { name: 'the refresh count changes', next: { refresh: 1 } },
+    {
+      name: 'the Changes card shows an uncommitted edit',
+      next: {
+        worktree: {
+          kind: 'read',
+          changes: { committed: [], uncommitted: [{ path: 'a.ts', insertions: 1, deletions: 0 }] },
+        },
+      },
+    },
     { name: 'HEAD moves', next: { head: 'def' } },
     { name: 'the worktree goes away', next: { head: undefined } },
     {

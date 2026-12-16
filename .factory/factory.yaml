@@ -183,32 +183,9 @@ stages:
       fi
       gh pr merge "$FAC_BRANCH" --squash
       # The pull request is merged, so nothing below may fail the stage.
-      # The parts run in order at the top of the queue: part 2 after this task, part 3 after part 2.
-      # part-<n>.id holds the task made for a part, so a second run of this stage does not make another.
-      queue_parts() {
-        previous="$FAC_TASK_ID"
-        for number in 2 3; do
-          part="$FAC_TASK_DIR/part-$number.md"
-          queued="$FAC_TASK_DIR/part-$number.id"
-          grep -q '[^[:space:]]' "$part" 2>/dev/null || continue
-          if [ ! -s "$queued" ]; then
-            title="$(sed -n '1s/^#* *//p' "$part")"
-            if ! created="$(eval "$FAC_CLI"' new --parent "$FAC_TASK_ID" --after "$previous" --brief-file "$part" "$title"')"; then
-              echo "part $number was not queued; its brief is $part" >&2
-              return
-            fi
-            printf '%s\n' "$created"
-            printf '%s\n' "$created" | sed -n 's/^Created \([^ ]*\) .*/\1/p' > "$queued"
-            if [ "$previous" = "$FAC_TASK_ID" ]; then
-              eval "$FAC_CLI"' queue move "$(cat "$queued")" --top' || echo "part $number keeps its place in the queue" >&2
-            else
-              eval "$FAC_CLI"' queue move "$(cat "$queued")" --after "$previous"' || echo "part $number keeps its place in the queue" >&2
-            fi
-          fi
-          previous="$(cat "$queued")"
-        done
-      }
-      queue_parts || true
+      if ! eval "$FAC_CLI"' queue-parts "$FAC_TASK_ID" part-2.md part-3.md'; then
+        echo "not every part of this task was queued; the briefs are in $FAC_TASK_DIR" >&2
+      fi
       followups="$FAC_TASK_DIR/followups.md"
       if grep -q '[^[:space:]]' "$followups" 2>/dev/null; then
         if ! eval "$FAC_CLI"' new --hold --brief-file "$followups" "Follow-ups from $FAC_TASK_ID: $FAC_TASK_TITLE"'; then

@@ -16,6 +16,7 @@ import type {
   NewTaskInput,
   NewTaskResult,
   PauseInput,
+  QueuedPart,
   QueuedTaskView,
   RenameReport,
   ResumeOptions,
@@ -79,6 +80,7 @@ import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
 import { TaskCanceller } from './task-canceller.js';
 import { type TaskEntry, TaskEntryCache } from './task-entry-cache.js';
+import { TaskPartQueuer } from './task-part-queuer.js';
 import { TaskQueueService } from './task-queue-service.js';
 import { TaskRenamer } from './task-renamer.js';
 import { taskSlug } from './task-slug.js';
@@ -390,6 +392,10 @@ export class FactoryApp implements FactoryAppApi {
 
   queue(): QueuedTaskView[] {
     return this.taskQueue.queue();
+  }
+
+  queueParts(taskId: string, files: readonly string[]): QueuedPart[] {
+    return new TaskPartQueuer({ store: this.deps.store, app: this }).queue(taskId, files);
   }
 
   recordArtifact(taskId: string, url: string): string | undefined {

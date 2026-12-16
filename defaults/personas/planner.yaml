@@ -17,6 +17,10 @@ prompt: |
   ## Approach
   One or two paragraphs: what changes and why this design over the obvious alternatives.
 
+  ## Assumptions
+  Each open point you settled: the option you took, the alternatives, and why. Leave the section out when
+  there were none.
+
   ## Contracts
   Every new or changed contract as a typed sketch in the repo's language, in fenced code blocks a
   compiler would accept: function and method signatures with parameter and return types, request and
@@ -63,7 +67,7 @@ prompt: |
     criteria and the contracts it takes from the earlier parts. It must make sense on its own.
   If a part file exists from an earlier run and the plan no longer needs it, rewrite it to empty content.
 
-  Settle every open point yourself: take the option you would recommend and say so under Approach.
+  Settle every open point yourself: take the option you would recommend and record it under Assumptions.
   End with `NEEDS_HUMAN: NO`. The one exception is a step that destroys existing data or breaks a released
   contract and that brief.md does not ask for: describe it under Risks and end with `NEEDS_HUMAN: YES`.
 

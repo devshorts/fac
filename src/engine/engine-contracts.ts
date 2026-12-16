@@ -175,6 +175,19 @@ export interface NewTaskResult {
   started: boolean;
 }
 
+export interface QueuedPart {
+  /** Part file in the task folder, e.g. "part-2.md". */
+  file: string;
+  /** Task made from the file. */
+  taskId: string;
+  /** Id of the task it waits for. */
+  after: string;
+  /** False when an earlier call made the task. */
+  created: boolean;
+  /** Why the new task stayed at the bottom of the queue. */
+  moveFailure?: string;
+}
+
 export interface QueuedTaskView {
   /** 1-based place in the queue. */
   position: number;
@@ -284,6 +297,12 @@ export interface FactoryAppApi {
   /** The pull request body the pr stage posts (buildPrBody over readPrBodySources). Throws FactoryError
    * "No task <id>" for an unknown task, and when the folder has neither pr-description.md nor brief.md. */
   prBody(taskId: string): string;
+  /**
+   * Makes one task per file of the task folder that has content, in order, at the top of the queue: the first waits for
+   * the task, each later one for the one before it. The first line of a file is the title. A file that already has a
+   * task makes no second one. Throws FactoryError for an unknown task and for a file that cannot become a task.
+   */
+  queueParts(taskId: string, files: readonly string[]): QueuedPart[];
   /** Records who paused the task and why; the driver writes both into the task's note. */
   pause(taskId: string, input: PauseInput): void;
   stop(taskId: string): void;

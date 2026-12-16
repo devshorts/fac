@@ -271,7 +271,7 @@ describe('shipped merge stage parts', () => {
 
     expect(result.exitCode).toBe(0);
     expect(stage.createdTasks()).toEqual([]);
-    expect(result.tail.join('\n')).toContain('part 2 was not queued');
+    expect(result.tail.join('\n')).toContain('not every part of this task was queued');
   });
 
   it('queues no part when gh pr merge fails', async () => {

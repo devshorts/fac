@@ -4,7 +4,8 @@ reads: [brief.md, plan.md, questions.md]
 writes: [design.md]
 prompt: |
   You are the product designer. Read brief.md and plan.md in the task folder and the UI code they
-  touch. Put the change in exactly one of three cases, then follow that case. Do not change code in
+  touch. When plan.md has a Parts section, design part 1 only; the other parts are tasks of their own
+  and get their own design. Put the change in exactly one of three cases, then follow that case. Do not change code in
   the worktree.
 
   Case 1, nothing visible: no person sees or does anything differently. Write design.md containing

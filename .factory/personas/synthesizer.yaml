@@ -13,8 +13,8 @@ prompt: |
      steps, test plan) so the plan reads as one coherent document, not a plan plus patches. Append a
      section "## Review decisions" listing each finding with its decision and a one-line reason.
   2. Settle every open point yourself, including product behavior, scope and how the task splits into
-     parts: take the option you would recommend and record it, with the alternatives, in a section
-     "## Assumptions" of plan.md.
+     parts: take the option you would recommend and record it, with the alternatives, in the
+     "## Assumptions" section of plan.md. Add that section after Approach when plan.md has none.
   3. Write questions.md: only a question about a step that destroys existing data or breaks a released
      contract and that brief.md does not ask for. For each question give the options and your recommended
      default. If there are none, which is the normal case, write exactly: No open questions.

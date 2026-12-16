@@ -8,12 +8,10 @@ import { FactoryError } from './errors.js';
 
 const harnesses: DriverHarness[] = [];
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
 
-  harnesses.splice(0).forEach(created => {
-    created.dispose();
-  });
+  await Promise.all(harnesses.splice(0).map(created => created.dispose()));
 });
 
 function harness(maxParallel: number): DriverHarness {
@@ -48,7 +46,7 @@ describe('FactoryApp queue', () => {
     expect(created.started).toBe(false);
     expect(h.starter.started).toEqual([]);
 
-    const outcome = await h.app.drive(running.id);
+    const outcome = await h.driveApp(running.id);
 
     expect(outcome).toEqual({ task: objectContaining({ status: 'done' }) });
     expect(h.starter.started).toEqual([created.task.id]);
@@ -66,7 +64,7 @@ describe('FactoryApp queue', () => {
       h.addUnknownStateField(task.id);
     });
 
-    const outcome = await h.app.drive(resting.id);
+    const outcome = await h.driveApp(resting.id);
 
     expect(outcome).toEqual({ task: objectContaining({ status: 'done' }) });
     expect(h.starter.started).toEqual([]);
@@ -78,7 +76,7 @@ describe('FactoryApp queue', () => {
     h.app.setHold(h.newTask('Next').id, undefined);
     h.starter.failWith = new Error('spawn EAGAIN');
 
-    const outcome = await h.app.drive(running.id);
+    const outcome = await h.driveApp(running.id);
 
     expect(outcome.task.status).toBe('done');
     expect(outcome.startFailure).toBe('spawn EAGAIN');
@@ -98,7 +96,7 @@ describe('FactoryApp queue', () => {
     h.starter.started.splice(0);
     h.runner.enqueue({ turns: [{ text: 'Working.', during: () => void process.emit('SIGTERM') }] });
 
-    await h.app.drive(running.id);
+    await h.driveApp(running.id);
 
     await vi.waitFor(() => {
       expect(exit).toHaveBeenCalledWith(130);
@@ -144,7 +142,7 @@ describe('FactoryApp queue', () => {
     expect(waiting.started).toBe(false);
     expect(h.app.queue().find(entry => entry.view.task.id === waiting.task.id)?.waitsFor).toEqual([dependency.id]);
 
-    await h.app.drive(dependency.id);
+    await h.driveApp(dependency.id);
 
     expect(h.starter.started).toEqual([waiting.task.id]);
   });

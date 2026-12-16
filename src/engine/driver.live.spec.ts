@@ -52,7 +52,7 @@ describe.skipIf(!claude.enabled)(claude.suiteTitle('TaskDriver (live)'), () => {
   });
 
   afterEach(async () => {
-    await harness.disposeLive();
+    await harness.dispose();
   });
 
   it('runs a two-stage workflow to the end', async () => {

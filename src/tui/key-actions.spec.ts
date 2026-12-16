@@ -35,10 +35,8 @@ function harness(): DriverHarness {
   return created;
 }
 
-afterEach(() => {
-  harnesses.splice(0).forEach(created => {
-    created.dispose();
-  });
+afterEach(async () => {
+  await Promise.all(harnesses.splice(0).map(created => created.dispose()));
 });
 
 class RecordingControls implements TuiControls {

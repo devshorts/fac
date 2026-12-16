@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 
 import type { RunnerKind, TaskSize } from '../config/schema.js';
+import type { DriveOutcome } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
@@ -30,6 +31,11 @@ export interface RepoDriverHarnessDeps {
   pullRequests?: (launcher: ProcessLauncher) => PullRequestService;
 }
 
+interface TrackedDrive {
+  settled: Promise<unknown>;
+  stop: () => Promise<void>;
+}
+
 /** A TempRepo wired to the real store, git and shell; subclasses choose the runners, env and launcher. */
 export class RepoDriverHarness {
   readonly app: FactoryApp;
@@ -40,6 +46,9 @@ export class RepoDriverHarness {
   readonly runners: Record<RunnerKind, AgentRunner>;
   readonly starter = new RecordingDriverStarter();
   readonly store: TaskStore;
+
+  private disposed = false;
+  private readonly drives = new Set<TrackedDrive>();
 
   protected constructor(deps: RepoDriverHarnessDeps) {
     this.repo = deps.repo;
@@ -82,12 +91,29 @@ export class RepoDriverHarness {
     this.repo.commitIn(this.worktreePath(task), input);
   }
 
-  dispose(): void {
-    this.repo.remove();
+  /** Stops every drive this harness started, then deletes the repository. */
+  async dispose(): Promise<void> {
+    this.disposed = true;
+    try {
+      await this.stopDrives();
+    } finally {
+      this.repo.remove();
+    }
   }
 
-  drive(taskId: string): Promise<TaskState> {
-    return this.driver(this.task(taskId)).drive(taskId);
+  /** Runs the task until it rests. `driver` defaults to one for the task's workflow. Rejects after dispose(). */
+  async drive(taskId: string, driver?: TaskDriver): Promise<TaskState> {
+    this.requireRepo();
+    const chosen = driver ?? this.driver(this.task(taskId));
+
+    return this.track(chosen.drive(taskId), () => chosen.interrupt());
+  }
+
+  /** FactoryApp.drive, stopped by dispose() like drive(). Rejects after dispose(). */
+  async driveApp(taskId: string): Promise<DriveOutcome> {
+    this.requireRepo();
+
+    return this.track(this.app.drive(taskId), () => this.launcher.killAll());
   }
 
   /** A driver for the task's workflow; a change task when no task is given. */
@@ -133,5 +159,29 @@ export class RepoDriverHarness {
 
   worktreePath(task: TaskState): string {
     return this.repo.paths.absolute(task.worktree);
+  }
+
+  private requireRepo(): void {
+    if (this.disposed) {
+      throw new Error('This harness is disposed; its repository is gone');
+    }
+  }
+
+  private async stopDrives(): Promise<void> {
+    const drives = [...this.drives];
+    await Promise.all(drives.map(drive => drive.stop()));
+    await Promise.allSettled(drives.map(drive => drive.settled));
+    // Background children that a drive's last command left behind.
+    await this.launcher.killAll();
+  }
+
+  private async track<T>(settled: Promise<T>, stop: () => Promise<void>): Promise<T> {
+    const drive: TrackedDrive = { settled, stop };
+    this.drives.add(drive);
+    try {
+      return await settled;
+    } finally {
+      this.drives.delete(drive);
+    }
   }
 }

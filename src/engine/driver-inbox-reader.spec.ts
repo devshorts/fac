@@ -6,10 +6,8 @@ import { InboxReader } from './driver-inbox-reader.js';
 
 const harnesses: DriverHarness[] = [];
 
-afterEach(() => {
-  harnesses.splice(0).forEach(created => {
-    created.dispose();
-  });
+afterEach(async () => {
+  await Promise.all(harnesses.splice(0).map(created => created.dispose()));
 });
 
 function inboxWith(lines: string[]): { reader: InboxReader; taskId: string } {

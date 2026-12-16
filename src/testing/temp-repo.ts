@@ -175,11 +175,19 @@ function runGit(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
 }
 
-/** Pins identity and signing so commits never depend on the machine's global git config. */
-function configureCommitter(cwd: string): void {
-  runGit(cwd, ['config', 'user.email', 'fac-test@example.com']);
-  runGit(cwd, ['config', 'user.name', 'fac test']);
-  runGit(cwd, ['config', 'commit.gpgsign', 'false']);
+const COMMITTER_CONFIG = `[user]
+\temail = fac-test@example.com
+\tname = fac test
+[commit]
+\tgpgsign = false
+`;
+
+/**
+ * Pins identity and signing so commits never depend on the machine's global git config. Appends to the config file
+ * because `git config` starts a process per key, and every repo of every test needs them.
+ */
+function configureCommitter(checkout: string): void {
+  fs.appendFileSync(path.join(checkout, '.git', 'config'), COMMITTER_CONFIG);
 }
 
 function writeFileUnder(root: string, relativePath: string, content: string): void {

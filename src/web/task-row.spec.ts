@@ -19,8 +19,8 @@ describe('buildTaskRow', () => {
     fixture = await WebFixture.create();
   });
 
-  afterAll(() => {
-    fixture.dispose();
+  afterAll(async () => {
+    await fixture.dispose();
   });
 
   function row(taskId: string) {

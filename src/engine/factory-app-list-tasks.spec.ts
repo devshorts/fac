@@ -96,12 +96,10 @@ function liveProcess(): ChildProcess & { pid: number } {
   return Object.assign(child, { pid: child.pid });
 }
 
-afterEach(() => {
+afterEach(async () => {
   children.splice(0).forEach(child => child.kill('SIGKILL'));
 
-  fixtures.splice(0).forEach(fixture => {
-    fixture.h.dispose();
-  });
+  await Promise.all(fixtures.splice(0).map(fixture => fixture.h.dispose()));
 });
 
 describe('FactoryApp.listTasks', () => {

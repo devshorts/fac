@@ -15,8 +15,8 @@ const CONFLICT_LOOPS_TIMEOUT_MS = 120_000;
 let scenario: ConflictFixScenario;
 
 /** Replaces the default scenario for a test that needs its own shared files. */
-function useScenario(options: ConflictFixScenarioOptions): void {
-  scenario.dispose();
+async function useScenario(options: ConflictFixScenarioOptions): Promise<void> {
+  await scenario.dispose();
   scenario = ConflictFixScenario.create(options);
 }
 
@@ -24,8 +24,8 @@ beforeEach(() => {
   scenario = ConflictFixScenario.create();
 });
 
-afterEach(() => {
-  scenario.dispose();
+afterEach(async () => {
+  await scenario.dispose();
 });
 
 function stagesAndKinds(runs: RunRecord[]): [string, string][] {
@@ -114,7 +114,7 @@ describe('TaskDriver conflict fix', () => {
 
   it('recognizes a conflict whose report is longer than the output tail', async () => {
     const sharedFiles = Array.from({ length: 45 }, (_, index) => `shared-${index}.txt`);
-    useScenario({ sharedFiles });
+    await useScenario({ sharedFiles });
     scenario.scriptPrConflict(scenario.conflictFix(), ...scenario.passing('ci'));
 
     const done = await scenario.drive();
@@ -128,7 +128,7 @@ describe('TaskDriver conflict fix', () => {
   });
 
   it('resumes a blocked task from build with the conflict report', async () => {
-    useScenario({ prConflictLoops: 1 });
+    await useScenario({ prConflictLoops: 1 });
     scenario.scriptPrConflict(scenario.idleBuild());
     await scenario.drive();
     const { harness, taskId } = scenario;

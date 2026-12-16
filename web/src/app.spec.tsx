@@ -29,7 +29,7 @@ describe('dashboard page over a real server', () => {
 
   afterAll(async () => {
     await server.close();
-    fixture.dispose();
+    await fixture.dispose();
   });
 
   function renderApp(): { events: FakeEventSource; section: (name: string) => HTMLElement } {

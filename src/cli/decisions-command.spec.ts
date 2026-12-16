@@ -25,10 +25,8 @@ const APPROVE: InboxEvent = { type: 'approve', stage: 'plan', at: '2026-12-14T12
 
 const harnesses: DriverHarness[] = [];
 
-afterEach(() => {
-  harnesses.splice(0).forEach(created => {
-    created.dispose();
-  });
+afterEach(async () => {
+  await Promise.all(harnesses.splice(0).map(created => created.dispose()));
 });
 
 /** A repo with tasks whose inbox lines are seeded, and `fac` over it. */

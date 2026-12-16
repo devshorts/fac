@@ -74,7 +74,7 @@ describe('startWebServer over fixture tasks', () => {
 
   afterAll(async () => {
     await server.close();
-    fixture.dispose();
+    await fixture.dispose();
     fs.rmSync(assetsDir, { recursive: true, force: true });
   });
 

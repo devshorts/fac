@@ -59,9 +59,7 @@ export class TastingWorkflow {
   static harness(options: TastingOptions = {}): DriverHarness {
     const h = DriverHarness.create(new TastingWorkflow(options).input());
 
-    onTestFinished(() => {
-      h.dispose();
-    });
+    onTestFinished(() => h.dispose());
 
     return h;
   }

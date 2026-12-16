@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { TaskSize } from '../config/schema.js';
 import type { TaskState } from '../tasks/task-state.js';
 import type { ScriptedRun } from '../testing/fake-runner.js';
 import type { WorkflowInput } from '../testing/temp-repo.js';
@@ -18,11 +19,17 @@ function harness(workflow: WorkflowInput = SizedWorkflow.input()): DriverHarness
   return created;
 }
 
-afterEach(() => {
-  harnesses.splice(0).forEach(created => {
-    created.dispose();
-  });
+afterEach(async () => {
+  await Promise.all(harnesses.splice(0).map(created => created.dispose()));
 });
+
+/** A task whose branch has a commit, so the driver does not look for a newer base before each stage. */
+function startedTask(h: DriverHarness, title?: string, size?: TaskSize): TaskState {
+  const task = h.newTask(title, size);
+  h.commitInWorktree(task, { files: { 'work.txt': 'task change\n' }, message: 'task change' });
+
+  return task;
+}
 
 function executed(task: TaskState): string[] {
   return task.runs.filter(run => run.kind !== 'skipped').map(run => run.stage);
@@ -41,7 +48,7 @@ function failingStructure(n: number): ScriptedRun {
 describe('TaskDriver sizes', () => {
   it("takes the size from intake's SIZE line and skips to build", async () => {
     const h = harness();
-    const task = h.newTask();
+    const task = startedTask(h);
 
     h.runner.enqueue(
       ...SizedWorkflow.runs({ intake: 'Brief.\nSIZE: SMALL', stages: ['intake', 'build', 'review', 'ci'] })
@@ -68,7 +75,7 @@ describe('TaskDriver sizes', () => {
 
   it('records skipped runs without processes or logs', async () => {
     const h = harness();
-    const task = h.newTask('Fix typo', 'small');
+    const task = startedTask(h, 'Fix typo', 'small');
     h.runner.enqueue(...SizedWorkflow.runs({ stages: ['intake', 'build', 'review', 'ci'] }));
 
     const done = await h.drive(task.id);
@@ -88,7 +95,7 @@ describe('TaskDriver sizes', () => {
 
   it('a later SIZE in the same run replaces the earlier one', async () => {
     const h = harness();
-    const task = h.newTask();
+    const task = startedTask(h);
 
     const shrink = {
       turns: [
@@ -112,7 +119,7 @@ describe('TaskDriver sizes', () => {
 
   it("a given size ignores intake's SIZE", async () => {
     const h = harness();
-    const task = h.newTask('Fix typo', 'small');
+    const task = startedTask(h, 'Fix typo', 'small');
     h.runner.enqueue(...SizedWorkflow.runs({ intake: 'SIZE: LARGE', stages: ['intake', 'build', 'review', 'ci'] }));
 
     const done = await h.drive(task.id);
@@ -132,7 +139,7 @@ describe('TaskDriver sizes', () => {
       ],
     });
 
-    const task = h.newTask('Fix typo', 'small');
+    const task = startedTask(h, 'Fix typo', 'small');
     h.runner.enqueue(...SizedWorkflow.runs({ stages: ['intake', 'build'] }));
 
     const done = await h.drive(task.id);
@@ -143,7 +150,7 @@ describe('TaskDriver sizes', () => {
 
   it('medium runs intake, plan, build, structure, review, pr, ci, merge, deploy, cleanup', async () => {
     const h = harness();
-    const task = h.newTask('Add flag', 'medium');
+    const task = startedTask(h, 'Add flag', 'medium');
     h.runner.enqueue(...SizedWorkflow.runs({ stages: ['intake', 'plan', 'build', 'structure', 'review', 'ci'] }));
 
     const done = await h.drive(task.id);
@@ -166,7 +173,7 @@ describe('TaskDriver sizes', () => {
 
   it('a small task skips structure and goes from build to review', async () => {
     const h = harness();
-    const task = h.newTask('Fix typo', 'small');
+    const task = startedTask(h, 'Fix typo', 'small');
     h.runner.enqueue(...SizedWorkflow.runs({ stages: ['intake', 'build', 'review', 'ci'] }));
 
     const done = await h.drive(task.id);
@@ -184,7 +191,7 @@ describe('TaskDriver sizes', () => {
 
   it('a structure FAIL loops a medium task back to build with the findings, then passes on to review', async () => {
     const h = harness();
-    const task = h.newTask('Add flag', 'medium');
+    const task = startedTask(h, 'Add flag', 'medium');
 
     h.runner.enqueue(
       ...SizedWorkflow.runs({ stages: ['intake', 'plan', 'build'] }),
@@ -215,7 +222,7 @@ describe('TaskDriver sizes', () => {
 
   it('blocks after a second structure FAIL', async () => {
     const h = harness();
-    const task = h.newTask('Add flag', 'medium');
+    const task = startedTask(h, 'Add flag', 'medium');
 
     h.runner.enqueue(
       ...SizedWorkflow.runs({ stages: ['intake', 'plan', 'build'] }),
@@ -233,7 +240,7 @@ describe('TaskDriver sizes', () => {
 
   it('large runs all 13 stages', async () => {
     const h = harness();
-    const task = h.newTask('New subsystem', 'large');
+    const task = startedTask(h, 'New subsystem', 'large');
 
     h.runner.enqueue(
       ...SizedWorkflow.runs({
@@ -251,7 +258,7 @@ describe('TaskDriver sizes', () => {
 
   it('FINDINGS: NO skips synthesize', async () => {
     const h = harness();
-    const task = h.newTask('New subsystem', 'large');
+    const task = startedTask(h, 'New subsystem', 'large');
 
     h.runner.enqueue(
       ...SizedWorkflow.runs({
@@ -273,7 +280,7 @@ describe('TaskDriver sizes', () => {
 
   it('an unsized task runs every stage', async () => {
     const h = harness();
-    const task = h.newTask();
+    const task = startedTask(h);
 
     h.runner.enqueue(
       ...SizedWorkflow.runs({

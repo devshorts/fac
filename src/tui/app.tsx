@@ -405,6 +405,7 @@ export function App({
           now: env.now(),
           internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
           queue: rows.find(row => row.view === selected) ?? {},
+          openKey: keyBindings.firstKey('open-view', 'dashboard'),
           layout: dashboard.layout,
           stored: detailScroll,
         });

@@ -25,6 +25,7 @@ function buildOf(gate: GateQuestions | undefined, overrides: Partial<DetailPaneB
     now: new Date('2026-01-01T10:00:00.000Z'),
     internals: undefined,
     queue: {},
+    openKey: 'enter',
     briefLead: '',
     layout: LAYOUT,
     stored: undefined,

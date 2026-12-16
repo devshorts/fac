@@ -50,6 +50,7 @@ function request(
     now: NOW,
     internals: undefined,
     queue: {},
+    openKey: 'enter',
     briefLead: '',
     width: 80,
     height: 40,
@@ -414,6 +415,17 @@ describe('detailPaneLines of a task that has not started', () => {
       '',
       'plan  -  paused  27m00s in stage',
     ]);
+  });
+
+  it.each([
+    { openKey: 'ctrl+o', hint: 'ctrl+o: open the task; its Brief tab shows the whole brief' },
+    { openKey: undefined, hint: "The task's Brief tab shows the whole brief" },
+  ])('ends the summary of a queued and a paused task with "$hint"', ({ openKey, hint }) => {
+    const queued = texts(queuedRequest({}, { openKey }));
+    const paused = texts(pausedRequest({ openKey }));
+
+    expect(queued[queued.indexOf(LEAD) + 1]).toBe(hint);
+    expect(paused[paused.indexOf(LEAD) + 1]).toBe(hint);
   });
 
   it('puts each line of a pause note on its own row', () => {

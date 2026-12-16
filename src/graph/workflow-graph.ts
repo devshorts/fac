@@ -15,6 +15,7 @@ import {
   type Workflow,
 } from '../config/schema.js';
 import { sizeSkipReason } from '../engine/stage-skip.js';
+import { stageRuns } from '../tasks/latest-round.js';
 import { type TaskState, type TaskStatus, TERMINAL_STATUSES } from '../tasks/task-state.js';
 
 export interface GraphAgent {
@@ -130,12 +131,12 @@ function graphRunner(stage: Stage, personas: ReadonlyMap<string, Persona>): Grap
 }
 
 function nodeOverlay(stage: Stage, task: GraphTask): NodeOverlay {
-  const stageRuns = task.runs.filter(run => run.stage === stage.name && run.kind !== 'setup');
-  const runs = stageRuns.filter(run => run.kind !== 'skipped').length;
+  const recorded = stageRuns(task.runs, stage.name);
+  const runs = recorded.filter(run => run.kind !== 'skipped').length;
   if (stage.name === task.stage && !TERMINAL_STATUSES.has(task.status)) {
     return { state: 'current', runs };
   }
-  if (stageRuns.at(-1)?.kind === 'skipped') {
+  if (recorded.at(-1)?.kind === 'skipped') {
     return { state: 'skipped', runs };
   }
 

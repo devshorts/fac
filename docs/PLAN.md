@@ -35,8 +35,9 @@ mutates `state.yaml` after creation, except `dependsOn`, which fac edits under o
 | cleanup     | action cleanup                                                                    | auto      | all           | removes worktree                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 Task size: `fac new --size` fixes it; otherwise the latest `SIZE:` line from a persona run sets it. A task with no
-size runs every stage. `skipUnless: { stage, signal }` runs a stage only when the latest run of that earlier persona
-stage did not report `<SIGNAL>: NO`; a stage that never ran or was skipped counts as NO, a missing signal as YES.
+size runs every stage. `skipUnless: { stage, signal }` skips a stage only when every persona in the latest round of that
+earlier persona stage reported `<SIGNAL>: NO`. A missing signal counts as YES, so the stage also runs when the earlier
+stage never ran or was skipped.
 
 `vars.deploy` default: a command that prints "Set vars.deploy in .factory/factory.yaml" to stderr and exits 1.
 `vars.check` default: empty. When set, it must be plain commands joined by `&&`; config load rejects pipes, redirects, `;`, `$`, and other shell syntax.

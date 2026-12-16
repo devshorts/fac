@@ -94,9 +94,7 @@ function planHarness(): DriverHarness {
     personas: [{ name: 'planner', description: 'Plans', prompt: 'You plan.', writes: ['plan.md'] }],
   });
 
-  onTestFinished(() => {
-    h.dispose();
-  });
+  onTestFinished(() => h.dispose());
 
   return h;
 }

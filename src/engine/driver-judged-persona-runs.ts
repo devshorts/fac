@@ -46,7 +46,7 @@ export class JudgedPersonaRuns {
     const { stage, round } = input;
     const { record, channel } = run;
     const persona = this.deps.personaRuns.forStage(input.entry);
-    const files = new TaskFileSnapshot(this.deps.store, record.taskId, personaOutputs(persona));
+    const files = TaskFileSnapshot.take(this.deps.store, record.taskId, personaOutputs(persona));
 
     const { runId, outcome } = await this.start({ ...input, persona }, run);
     if (outcome.stopped) {

@@ -38,4 +38,9 @@ export interface TaskStore {
    */
   replaceFirstLine(taskId: string, name: string, change: { from: string; to: string }): void;
   taskFileMtime(taskId: string, name: string): Date | undefined;
+  /**
+   * Moves the modification time of a task file one to two seconds back, to a whole second, so that any later write
+   * changes it. Returns the new time; undefined when the file does not exist. Same path guard as writeTaskFile.
+   */
+  backdateTaskFile(taskId: string, name: string): Date | undefined;
 }

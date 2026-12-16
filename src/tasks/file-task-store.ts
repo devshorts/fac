@@ -51,6 +51,18 @@ export class FileTaskStore implements TaskStore {
     fs.appendFileSync(this.paths.inboxFile(taskId), `${JSON.stringify(valid)}\n`);
   }
 
+  backdateTaskFile(taskId: string, name: string): Date | undefined {
+    const mtime = this.taskFileMtime(taskId, name);
+    if (mtime === undefined) {
+      return undefined;
+    }
+
+    const earlier = new Date((Math.floor(mtime.getTime() / 1000) - 1) * 1000);
+    fs.utimesSync(this.taskFilePath(taskId, name), earlier, earlier);
+
+    return this.taskFileMtime(taskId, name);
+  }
+
   contentSignature(taskId: string, fileNames: readonly string[]): string {
     const files = [this.paths.stateFile(taskId), ...fileNames.map(name => this.taskFilePath(taskId, name))];
 

@@ -125,10 +125,12 @@ runUntilRest:
 - Persona stage: fresh session unless revising. When the session to revise is missing, the same prompt runs once more in
   a fresh session, and that run's log and note say so; a pause or stop during the failed attempt prevents the second
   run. feedback = task.pendingFeedback. The prompt of a task with a parent names the parent, the siblings with their
-  status when the run starts, and which come directly before and after it. After the run: write captureTo from
-  the last turn text; check each `writes` file exists with mtime >= run start (else fail "did not write X");
-  verdict persona with missing/FAIL verdict -> fail with failureContext = review file contents (writes) or last turn.
-  needsHuman from signals. Non-zero exit -> error. stopped -> stopped.
+  status when the run starts, and which come directly before and after it.
+  Before the run: set the mtime of each existing output back by one to two seconds and record it, so that any write
+  changes it even when the file clock is coarse. After the run: write captureTo from the last turn text; check each
+  `writes` file exists with an mtime other than the recorded one (else fail "did not write X"); verdict persona with
+  missing/FAIL verdict -> fail with failureContext = review file contents (writes) or last turn. needsHuman from
+  signals. Non-zero exit -> error. stopped -> stopped.
 - During a run, RunChannel.takeMessages() drains `message` events from the inbox (advancing inboxCursor in state);
   control() returns pause/stop when such events appear (consume them; pause then lands as status paused after the
   run, the stage is NOT advanced: re-run on resume). A `rename` event is applied as soon as the channel reads it, so

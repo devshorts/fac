@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { Gate, Stage } from './schema.js';
+import type { Gate, Persona, Stage } from './schema.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
@@ -1103,21 +1103,28 @@ describe('shipped factory files', () => {
     expect(stages.find(stage => stage.name === 'merge')?.gate).toBe('auto');
   });
 
-  it.each([
-    'reviewer',
-    'synthesizer',
-    'designer',
-    'intake',
-    'plan-critic',
-    'planner',
-    'builder',
-    'structure-reviewer',
-    'onboarder',
-  ])("keeps this repo's %s persona identical to the shipped default", name => {
-    const shipped = fs.readFileSync(path.join(packageDefaultsDir(), 'personas', `${name}.yaml`), 'utf8');
-    const local = fs.readFileSync(path.join(PACKAGE_ROOT, '.factory', 'personas', `${name}.yaml`), 'utf8');
+  it.each(['reviewer', 'synthesizer', 'designer', 'intake', 'planner', 'builder', 'structure-reviewer', 'onboarder'])(
+    "keeps this repo's %s persona identical to the shipped default",
+    name => {
+      const shipped = fs.readFileSync(path.join(packageDefaultsDir(), 'personas', `${name}.yaml`), 'utf8');
+      const local = fs.readFileSync(path.join(PACKAGE_ROOT, '.factory', 'personas', `${name}.yaml`), 'utf8');
 
-    expect(local).toBe(shipped);
+      expect(local).toBe(shipped);
+    }
+  );
+
+  it("keeps this repo's plan-critic persona equal to the shipped default apart from its runner and model", () => {
+    const withoutRunner = (persona: Persona | undefined): Partial<Persona> => ({
+      ...persona,
+      runner: undefined,
+      model: undefined,
+    });
+
+    const local = loadFactoryConfig(new FactoryPaths(PACKAGE_ROOT)).personas.get('plan-critic');
+    const shipped = ShippedConfig.load().personas.get('plan-critic');
+
+    expect(local).toBeDefined();
+    expect(withoutRunner(local)).toEqual(withoutRunner(shipped));
   });
 
   it("keeps this repo's stages identical to the shipped default apart from the ci gate", () => {

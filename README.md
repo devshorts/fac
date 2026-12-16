@@ -4,6 +4,47 @@ A per-repo software factory. You describe a change; agent personas take it throu
 planning, plan review, design, build, structure review, code review, pull request, CI, merge and
 deploy. The factory stops and asks you only when it needs a decision.
 
+## A Little Local Software (Fac)tory
+
+You already have a process for shipping code. Someone writes the ticket, someone plans it, someone
+builds it, someone reviews it, CI goes green and it merges. With agents you can play every one of
+those roles yourself, one chat window at a time. That works for a while, and then it's 11pm and
+you're pasting a plan into a review prompt, wondering when you became the glue.
+
+fac automates that persona pipeline. Each stage is a persona with its own prompt, model and gate.
+An intake agent sizes the work, a planner writes the plan, a critic pokes holes in it, a builder
+writes the code with red/green tests, reviewers check structure and correctness, and a CI shepherd
+watches the pull request until it merges. You get pulled in only when a decision is actually yours.
+
+![The fac web dashboard: tasks, their stages, status and the agent on each](docs/images/web-dashboard.png)
+
+**Run a bunch at once.** Every task gets its own branch and worktree, so several agents work side
+by side without touching your checkout. The queue starts the next task whenever a slot frees up.
+
+**Make it yours.** The whole pipeline is one YAML file in your repo. Add a stage, drop one, swap a
+model, point a stage at a shell script, or decide which gates need a human. Small tasks skip
+planning and design while large ones get the full treatment, and you pick where that line sits.
+
+**See where the time and money went.** Each task shows its time per stage, every run and
+send-back, and what it cost so far.
+
+![A task's overview in the TUI: stage times, changes and cost](docs/images/tui-overview.png)
+
+**Review it like any other PR.** The Files tab shows the task's diff as a tree, and it follows the
+agent as it works.
+
+![The Files tab: a tree of changed files beside the diff](docs/images/tui-files.png)
+
+**Everything is files.** Task state, plans, reviews and logs live in `.factory/tasks/<id>/`. Grep
+them, diff them, commit them.
+
+### Fair warning
+
+fac is beta, and it runs on your machine. It uses your git, your `gh` login and your Claude
+account, so the tokens it spends are yours (the cost per task on the overview keeps that honest).
+Expect rough edges and the occasional task that needs a nudge. If a factory that ships small
+changes while you're in meetings sounds like a good trade, read on.
+
 ## Install
 
 Requires Node 24+, pnpm, git, and the `claude` CLI (the `agy` CLI too if you keep the

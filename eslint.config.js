@@ -32,6 +32,19 @@ export default defineConfig([
     rules: { 'no-restricted-properties': ['error', ...timeRestrictedProperties, processEnvRestriction] },
   },
   {
+    // The terminal, the web dashboard and the CLI all draw from these models.
+    files: ['src/views/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['ink', 'react'].map(name => ({ name, message: 'Models in src/views hold no drawing concerns.' })),
+          patterns: [{ group: ['**/tui/**'], message: 'src/tui reads src/views, never the other way around.' }],
+        },
+      ],
+    },
+  },
+  {
     files: ['web/src/**/*.{ts,tsx}'],
     languageOptions: {
       globals: globals.browser,

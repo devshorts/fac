@@ -26,8 +26,8 @@ class OverviewScreen {
   static async open(
     options: { links?: boolean; keyBindings?: KeyBindingSet; pollMs?: number } = {}
   ): Promise<OverviewScreen> {
-    const { links = false, ...harnessOptions } = options;
-    const h = TuiHarness.create([taskView('T-001', { status: 'running', runs: [PLAN_RUN] })], harnessOptions);
+    const { links = false, ...appProps } = options;
+    const h = TuiHarness.create([taskView('T-001', { status: 'running', runs: [PLAN_RUN] })], { appProps });
     h.writeTaskFile('T-001', 'brief.md', numbered(30, 'brief').join('\n\n'));
     const screen = new OverviewScreen(h);
 

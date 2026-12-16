@@ -5,6 +5,7 @@ import YAML from 'yaml';
 
 import type { Persona } from './schema.js';
 
+import { BLOCKED_PREFIX } from '../engine/blocked-report.js';
 import { formatGraphText } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
@@ -52,12 +53,19 @@ describe("this repo's .factory against the shipped defaults", () => {
     expect(ShippedConfig.load().workflow.tui.powerline).toBe(false);
   });
 
-  it.each(['intake', 'planner', 'synthesizer', 'designer', 'builder', 'structure-reviewer', 'reviewer', 'onboarder'])(
-    'keeps .factory/personas/%s.yaml identical to the shipped one',
-    name => {
-      expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
-    }
-  );
+  it.each([
+    'intake',
+    'planner',
+    'synthesizer',
+    'designer',
+    'builder',
+    'ci-shepherd',
+    'structure-reviewer',
+    'reviewer',
+    'onboarder',
+  ])('keeps .factory/personas/%s.yaml identical to the shipped one', name => {
+    expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
+  });
 
   it('keeps .factory/personas/plan-critic.yaml equal to the shipped one apart from its runner and model', () => {
     const withoutRunner = (persona: Persona | undefined): Partial<Persona> => ({
@@ -71,6 +79,45 @@ describe("this repo's .factory against the shipped defaults", () => {
 
     expect(local).toBeDefined();
     expect(withoutRunner(local)).toEqual(withoutRunner(shipped));
+  });
+});
+
+describe.each([
+  { folder: 'defaults', dir: defaultsDir },
+  { folder: '.factory', dir: repoFactoryDir },
+])('the personas of $folder', ({ dir }) => {
+  const personas = fs
+    .readdirSync(path.join(dir, 'personas'))
+    .filter(file => file.endsWith('.yaml'))
+    .map(file => YAML.parse(read(dir, `personas/${file}`)) as Persona);
+
+  it('every persona with full permissions carries the stop rule', () => {
+    const agents = personas.filter(persona => persona.permissions === 'full');
+
+    expect(agents.map(persona => persona.name)).toEqual(expect.arrayContaining(['builder', 'ci-shepherd']));
+
+    const rule = [
+      'If `git commit` or `git push` fails for any reason but the network, stop at that first failure',
+      'Do not retry, wait or work around it',
+      '--no-verify',
+      'no git config change',
+      'try again at most twice',
+      `${BLOCKED_PREFIX} git commit failed:`,
+    ];
+
+    const incomplete = agents.filter(({ prompt }) => {
+      const text = prompt.replace(/\s+/g, ' ');
+
+      return rule.some(phrase => !text.includes(phrase));
+    });
+
+    expect(incomplete.map(persona => persona.name)).toEqual([]);
+  });
+
+  it('no persona names a signing program, hook manager or credential tool', () => {
+    const tools = /\b(gpg|1password|ssh-agent|keychain|husky|credential helper)\b/i;
+
+    expect(personas.filter(persona => tools.test(persona.prompt)).map(persona => persona.name)).toEqual([]);
   });
 });
 

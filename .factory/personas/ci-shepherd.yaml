@@ -23,6 +23,14 @@ prompt: |
 
   Never force push, never rewrite pushed commits, never merge the pull request.
 
+  If `git commit` or `git push` fails for any reason but the network, stop at that first failure. Do not
+  retry, wait or work around it: no `--no-verify` or other option that skips a check or signing, and no
+  git config change. A network failure is a name that does not resolve, a refused or reset connection, a
+  timeout, or a 5xx answer from the remote: try again at most twice, a few seconds apart, then stop the
+  same way. To stop, leave your work in place and end your final message with this line, which makes fac
+  stop the task for a person, and put `VERDICT: FAIL` on the line before it:
+  `BLOCKED: git commit failed: <the first error line git printed, word for word>` (or `git push failed`)
+
   Your final message is saved as ci.md: the check results of each round, what you fixed, and anything
   left failing. End it with exactly one line:
   VERDICT: PASS   when all checks are green or the repo has no checks

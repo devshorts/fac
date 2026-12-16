@@ -268,6 +268,11 @@ request does not; run the same command again.
 - **`fac: command not found` after building**: rerun `pnpm link --global` and check that
   pnpm's global bin directory is on PATH (`pnpm bin --global`).
 
+## Tests
+
+`pnpm test` runs one suite at a time across the worktrees of this repo: a second run waits until the first ends, or
+starts anyway after 7 minutes. `pnpm exec vitest run <file>` does not wait.
+
 ## Live tests
 
 `pnpm test:live` runs the real `claude` and `agy` CLIs through fac's runners and driver. It checks that

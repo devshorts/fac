@@ -55,29 +55,69 @@ describe('dashboard layout', () => {
     expect(frameFit(h, size.columns)).toEqual({ rows: size.rows, tooWide: [] });
   });
 
-  it('puts the list and the detail side by side at 120 columns and stacks them at 80', async () => {
-    const wide = harness([taskView('T-001', { status: 'running' })], { columns: 120, rows: 40 });
-    await wide.start();
-    const narrow = harness([taskView('T-001', { status: 'running' })], { columns: 80, rows: 24 });
-    await narrow.start();
+  it.each([80, 120, 200])('stacks the list above the detail at full width at %i columns', async columns => {
+    const h = harness([taskView('T-001', { status: 'running' })], { columns, rows: 40 });
+    await h.start();
 
-    expect(topBorderRows(wide.frame())).toHaveLength(1);
-    expect(wide.frame().split('\n')[0]?.match(/╭/g)).toHaveLength(2);
-    expect(topBorderRows(narrow.frame())).toHaveLength(2);
+    const rows = h.frame().split('\n');
+    const tops = topBorderRows(h.frame());
+    const bottoms = rows.flatMap((row, index) => (row.includes('╰') ? [index] : []));
+
+    expect(tops).toEqual([0, 15]);
+    expect(bottoms).toEqual([14, 36]);
+    expect(tops.map(y => rows[y])).toEqual(tops.map(() => `╭${'─'.repeat(columns - 2)}╮`));
   });
 
-  it('keeps the selected task visible in a long list at 80x24', async () => {
+  it('grows the list to hold every running task and the queue heading', async () => {
+    const running = Array.from({ length: 16 }, (_, index) =>
+      taskView(`T-${String(index + 1).padStart(3, '0')}`, { status: 'running' })
+    );
+
+    const queued = taskView('T-017', { status: 'ready', queueRank: 'a0' });
+    const h = harness([...running, queued], { columns: 120, rows: 40 });
+    await h.start();
+
+    const [, detailTop = 0] = topBorderRows(h.frame());
+    const list = h.frame().split('\n').slice(0, detailTop).join('\n');
+
+    expect(running.filter(view => !list.includes(view.task.id))).toEqual([]);
+    expect(list).toContain('│ Queue');
+
+    await h.press('/');
+    await h.type('T-001');
+    expect(topBorderRows(h.frame())).toEqual([0, detailTop]);
+  });
+
+  it('shows only the list below 24 rows, where enter opens the task and m asks for more rows', async () => {
+    const views = [taskView('T-001', { status: 'blocked' }), taskView('T-002', { status: 'blocked' })];
+    const h = harness(views, { columns: 120, rows: 23 });
+    await h.start();
+    expect(topBorderRows(h.frame())).toEqual([0]);
+
+    await h.press('j', 'm');
+    expect(h.selectedTaskId()).toBe('T-002');
+    expect(h.statusRow()).toContain('Make the terminal at least 24 rows tall to show the detail pane.');
+
+    await h.press(KEYS.enter);
+    expect(h.activeTab()).toBe('Overview');
+    expect(h.frame()).toContain('T-002');
+  });
+
+  it.each([
+    { columns: 80, rows: 24 },
+    { columns: 120, rows: 40 },
+  ])('keeps the selected task visible in a long list at $columns x $rows', async size => {
     const views = Array.from({ length: 30 }, (_, index) =>
       taskView(`T-${String(index + 1).padStart(3, '0')}`, { status: 'paused' })
     );
 
-    const size = { columns: 80, rows: 24 };
     const h = harness(views, size);
     await h.start();
 
     await h.press(...Array.from({ length: 25 }, () => 'j'));
 
     expect(h.frame()).toContain('T-026  -       paused');
+    expect(h.selectedTaskId()).toBe('T-026');
     expect(h.frame()).not.toContain('T-001  -       paused');
     expect(frameFit(h, size.columns)).toEqual({ rows: size.rows, tooWide: [] });
   });

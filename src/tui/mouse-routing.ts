@@ -18,10 +18,10 @@ export type MouseCommand =
   | { readonly kind: 'scroll-detail'; readonly delta: number }
   | { readonly kind: 'select-task'; readonly taskId: string }
   | { readonly kind: 'view'; readonly state: ViewState; readonly openUrl: string | undefined }
-  /** A left press on the dashboard divider at column x. */
-  | { readonly kind: 'divider-grab'; readonly x: number }
-  /** The pointer moved to column x with the divider grabbed. */
-  | { readonly kind: 'divider-move'; readonly x: number }
+  /** A left press on the dashboard divider at row y. */
+  | { readonly kind: 'divider-grab'; readonly y: number }
+  /** The pointer moved to row y with the divider grabbed. */
+  | { readonly kind: 'divider-move'; readonly y: number }
   | { readonly kind: 'divider-drop' };
 
 export interface MouseRouteContext {
@@ -56,7 +56,7 @@ function routeHelp(event: MouseEvent): MouseCommand {
  */
 function routeDrag(event: MouseEvent): MouseCommand {
   if (event.kind === 'drag' && event.button === 'left') {
-    return { kind: 'divider-move', x: event.x };
+    return { kind: 'divider-move', y: event.y };
   }
   if (event.kind === 'release' || event.kind === 'press') {
     return { kind: 'divider-drop' };
@@ -71,7 +71,7 @@ function routeDashboard(event: MouseEvent, context: MouseRouteContext): MouseCom
   }
   const target = hitTest(context.dashboard.regions, event);
   if (target?.kind === 'divider' && event.kind === 'press' && event.button === 'left') {
-    return { kind: 'divider-grab', x: event.x };
+    return { kind: 'divider-grab', y: event.y };
   }
   if (target?.kind === 'pane' && target.pane === 'dashboard-detail' && event.kind === 'wheel') {
     return { kind: 'scroll-detail', delta: wheelDelta(event) * WHEEL_LINES };

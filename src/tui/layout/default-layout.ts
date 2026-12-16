@@ -2,7 +2,6 @@ import type { LayoutNode, UiLayout } from './layout-schema.js';
 import type { WidgetId } from './widget-catalog.js';
 
 import { OVERVIEW_TWO_COLUMNS_MIN_COLUMNS } from '../overview-layout.js';
-import { DASHBOARD_SPLIT_MIN_COLUMNS } from '../screen-layout.js';
 
 /** The cards under each other, each split off the top of the rest. */
 function cardColumn(first: WidgetId, ...rest: readonly WidgetId[]): LayoutNode {
@@ -18,8 +17,7 @@ function cardColumn(first: WidgetId, ...rest: readonly WidgetId[]): LayoutNode {
 export const DEFAULT_LAYOUT: UiLayout = {
   dashboard: {
     type: 'split',
-    direction: 'row',
-    stackBelow: DASHBOARD_SPLIT_MIN_COLUMNS,
+    direction: 'column',
     children: [
       { type: 'pane', widget: 'task-list' },
       { type: 'pane', widget: 'task-detail' },

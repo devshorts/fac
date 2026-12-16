@@ -31,6 +31,7 @@ import { buildDetailPane, gateTargetOf } from './dashboard/detail-pane.js';
 import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { filterRows } from './dashboard/task-filter.js';
+import { runningListLines } from './dashboard/task-list-window.js';
 import { useWorktreeChanges } from './dashboard/use-worktree-changes.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { highlightedBlock, revealOption, stepGatePanel } from './gate-panel/gate-panel-scroll.js';
@@ -63,10 +64,11 @@ import {
 } from './new-task-form.js';
 import { promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
 import {
-  DASHBOARD_SPLIT,
-  DASHBOARD_SPLIT_MIN_COLUMNS,
+  DASHBOARD_STACK_MIN_ROWS,
+  dashboardBodyRows,
+  dashboardSplitSpec,
   helpLayout,
-  SPLIT_STEP_COLUMNS,
+  SPLIT_STEP_ROWS,
   taskViewPaneBoxes,
 } from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
@@ -85,7 +87,7 @@ import { scrollWindow } from './text/scroll-window.js';
 import { StyledLineText } from './text/styled-line.js';
 import { span, type StyledLine } from './text/styled-text.js';
 import { clipSpans } from './text/word-wrap.js';
-import { dashboardSplitStore, type UiPreferencesStore, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
+import { splitRatioStore, type UiPreferencesStore, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
 import { useArmedCancel } from './use-armed-cancel.js';
 import { useSplitRatio } from './use-split-ratio.js';
 import { useTaskDrafts } from './use-task-drafts.js';
@@ -128,7 +130,7 @@ interface StatusLine {
 
 const SEARCH_HINT = '  (enter to keep, esc to clear)';
 const LIST_SCREEN: Screen = { kind: 'list' };
-const STACKED_SPLIT_NOTICE = `Widen the terminal to ${DASHBOARD_SPLIT_MIN_COLUMNS} columns to resize the panes.`;
+const DETAIL_HIDDEN_NOTICE = `Make the terminal at least ${DASHBOARD_STACK_MIN_ROWS} rows tall to show the detail pane.`;
 
 /** The task with the id, else the first one. */
 function selectedIn(visible: readonly TaskViewData[], taskId: string | undefined): TaskViewData | undefined {
@@ -255,15 +257,7 @@ export function App({
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW);
   const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
   const chatDrafts = useTaskDrafts();
-  const splitStore = useMemo(() => dashboardSplitStore(preferences), [preferences]);
-
-  const split = useSplitRatio({
-    store: splitStore,
-    spec: DASHBOARD_SPLIT,
-    columns: size.columns,
-    onError: notifyError,
-  });
-
+  const splitStore = useMemo(() => splitRatioStore(preferences, 'dashboardStackedSplit'), [preferences]);
   const [promptFocused, setPromptFocused] = useState(false);
   const promptDrafts = useTaskDrafts();
   const [showInternals, setShowInternals] = useState(false);
@@ -277,18 +271,28 @@ export function App({
     mouse.setEnabled(mouseOn);
   }, [mouse, mouseOn]);
 
-  const onDashboard = screen.kind === 'list' && mode.kind === 'browse';
-  const dropDivider = split.drop;
-
-  useEffect(() => {
-    if (!onDashboard) {
-      dropDivider();
-    }
-  }, [onDashboard, dropDivider]);
-
   const allRows = useMemo(() => dashboardRows(views, showAll), [views, showAll]);
   const rows = useMemo(() => filterRows(allRows, search), [allRows, search]);
   const visible = useMemo(() => rows.map(row => row.view), [rows]);
+  // Every row, so that typing a search does not move the divider.
+  const runningLines = useMemo(() => runningListLines(allRows), [allRows]);
+  const bodyRows = dashboardBodyRows(size.rows);
+
+  const split = useSplitRatio({
+    store: splitStore,
+    spec: dashboardSplitSpec(bodyRows, runningLines),
+    total: bodyRows,
+    onError: notifyError,
+  });
+
+  const dividerShown = screen.kind === 'list' && mode.kind === 'browse' && size.rows >= DASHBOARD_STACK_MIN_ROWS;
+  const dropDivider = split.drop;
+
+  useEffect(() => {
+    if (!dividerShown) {
+      dropDivider();
+    }
+  }, [dividerShown, dropDivider]);
 
   const graphTabs = useMemo((): Record<GraphTab, GraphTextLine[]> => {
     const { workflow, personas } = app.config;
@@ -336,7 +340,8 @@ export function App({
           changes,
         });
 
-  const dashboard = buildDashboardFrame({ size, rows, selected, ratio: split.ratio });
+  const dashboard = buildDashboardFrame({ size, rows, selected, split: { ratio: split.ratio, runningLines } });
+  const detailShown = dashboard.layout.arrangement === 'stacked';
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
   const graphHeight = graphViewportLines(help, graphLines.length);
@@ -353,7 +358,12 @@ export function App({
   const selectedRoute = selected === undefined ? undefined : promptRoute(selected.task.status);
 
   const promptActive =
-    promptFocused && onList && frame === undefined && mode.kind === 'browse' && selectedRoute !== undefined;
+    promptFocused &&
+    detailShown &&
+    onList &&
+    frame === undefined &&
+    mode.kind === 'browse' &&
+    selectedRoute !== undefined;
 
   const promptDraft = promptDrafts.of(selected?.task.id);
 
@@ -363,7 +373,8 @@ export function App({
       : gateTargetOf(selected.task.id, paneSources.attention);
 
   const gatePanels = useGatePanels(gateTarget);
-  const scope = keyScopeOf(mode, frame, dashboardScope({ prompt: promptActive, gate: gatePanels.focused }));
+  const gateActive = gatePanels.focused && detailShown;
+  const scope = keyScopeOf(mode, frame, dashboardScope({ prompt: promptActive, gate: gateActive }));
   const shown = frame?.shown ?? viewState;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
   const fileChatFocused = frame?.files !== undefined && shown.focus === 'input' && mode.kind === 'browse';
@@ -470,6 +481,11 @@ export function App({
   };
 
   const focusGate = (target: GateTarget) => {
+    if (!detailShown) {
+      notify(DETAIL_HIDDEN_NOTICE);
+
+      return;
+    }
     setSelectedId(target.taskId);
     setPromptFocused(false);
     gatePanels.focus(target);
@@ -598,15 +614,20 @@ export function App({
       setFileCursor(value => value + 1);
     },
     nudgeSplit: direction => {
-      if (dashboard.layout.arrangement !== 'split') {
-        notify(STACKED_SPLIT_NOTICE);
+      if (!detailShown) {
+        notify(DETAIL_HIDDEN_NOTICE);
 
         return;
       }
-      split.nudge(direction * SPLIT_STEP_COLUMNS);
+      split.nudge(direction * SPLIT_STEP_ROWS);
     },
     resetSplit: split.reset,
     focusPrompt: () => {
+      if (!detailShown) {
+        notify(DETAIL_HIDDEN_NOTICE);
+
+        return;
+      }
       setPromptFocused(true);
       keepPromptInView();
     },
@@ -736,11 +757,11 @@ export function App({
 
         return;
       case 'divider-grab':
-        split.grab(command.x, dashboard.layout.list.width);
+        split.grab(command.y, dashboard.layout.list.height);
 
         return;
       case 'divider-move':
-        split.moveTo(command.x);
+        split.moveTo(command.y);
 
         return;
       case 'divider-drop':
@@ -939,7 +960,7 @@ export function App({
       );
     }
 
-    return <StatusText text={status.text} error={status.error} width={size.columns} webUrl={webUrl} />;
+    return <StatusText text={status.text} error={status.error} width={size.columns} />;
   };
 
   const body = (): ReactNode => {
@@ -984,9 +1005,10 @@ export function App({
         waitingFor={waitingFor}
         detailLines={pane?.lines ?? []}
         detailWindow={pane?.window ?? scrollWindow({ lineCount: 0, rows: dashboard.layout.detailRows, scroll: 0 })}
-        detailFocused={promptActive || gatePanels.focused}
+        detailFocused={promptActive || gateActive}
         layout={dashboard.layout}
         dividerActive={split.dragging}
+        webUrl={webUrl}
       />
     );
   };

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { taskView } from '../../testing/fake-factory-app.js';
 import { type DashboardRow, dashboardRows } from '../../views/task-order.js';
-import { taskListEntries, type TaskListEntry, taskListWindow } from './task-list-window.js';
+import { runningListLines, taskListEntries, type TaskListEntry, taskListWindow } from './task-list-window.js';
 
 function entryText(entry: TaskListEntry): string {
   return entry.kind === 'heading' ? `# ${entry.text}` : entry.row.view.task.id;
@@ -62,5 +62,24 @@ describe('taskListWindow', () => {
 
   it('shows nothing in a window with no lines', () => {
     expect(taskListWindow(groupedRows(), 0, 0)).toEqual([]);
+  });
+});
+
+describe('runningListLines', () => {
+  const NEEDS_YOU = taskView('T-001', { status: 'awaiting_gate' });
+  const RUNNING = taskView('T-002', { status: 'running' });
+  const PAUSED = taskView('T-003', { status: 'paused' });
+  const QUEUED = taskView('T-004', { status: 'ready', queueRank: 'a0' });
+
+  it.each([
+    {
+      name: 'the lines through the last running task and the queue heading',
+      views: [NEEDS_YOU, RUNNING, PAUSED, QUEUED],
+      lines: 3,
+    },
+    { name: 'no line for a queue that is not there', views: [NEEDS_YOU, RUNNING, PAUSED], lines: 2 },
+    { name: 'nothing when no task runs', views: [NEEDS_YOU, PAUSED, QUEUED], lines: 0 },
+  ])('counts $name', ({ views, lines }) => {
+    expect(runningListLines(dashboardRows(views, true))).toBe(lines);
   });
 });

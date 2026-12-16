@@ -9,7 +9,7 @@ import { scrollWindow } from '../text/scroll-window.js';
 import { detailPaneLines } from './detail-pane-lines.js';
 import { TaskDetail } from './task-detail.js';
 
-const LAYOUT = dashboardLayout({ columns: 160, rows: 40 });
+const LAYOUT = dashboardLayout({ columns: 88, rows: 60 });
 
 function frameOf(branch: string): string {
   const view = taskView('T-001', { status: 'running' });

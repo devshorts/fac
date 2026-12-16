@@ -26,8 +26,14 @@ describe('helpLines', () => {
   it('lists the divider keys', () => {
     const text = helpLines(100, DEFAULT_KEY_BINDINGS).map(lineText);
 
-    expect(text.some(line => line.startsWith('<') && line.includes('Narrow the task list'))).toBe(true);
-    expect(text.some(line => line.startsWith('>') && line.includes('Widen the task list'))).toBe(true);
+    expect(text.some(line => line.startsWith('<') && line.includes('Move the divider up for a shorter list'))).toBe(
+      true
+    );
+
+    expect(text.some(line => line.startsWith('>') && line.includes('Move the divider down for a longer list'))).toBe(
+      true
+    );
+
     expect(text.some(line => line.startsWith('=') && line.includes('default split'))).toBe(true);
   });
 

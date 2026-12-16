@@ -41,7 +41,8 @@ approvals, pauses, stops, cancels and resumes, each with who sent it. Without an
 newest first. A Claude session passes `--source skill` to `fac approve`, `fac reply` and `fac answer`; from your
 terminal they record `cli`, and the dashboard records `tui`.
 
-`fac web` opens a live, read-only dashboard of every task in the browser.
+`fac web` opens a live, read-only dashboard of every task in the browser. While it runs, the terminal dashboard links to
+its URL on the line under the panes; otherwise that line names the command.
 
 `fac help` lists every command; `fac help <command>` shows its options and examples.
 
@@ -143,7 +144,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | /                            | find tasks by id or title as you type; enter keeps the search, esc clears it, and the reorder keys wait until it is cleared                       |
 | K/shift+up, J/shift+down     | move the selected queued task up or down one place (option+up/down too)                                                                           |
 | T/shift+home, B/shift+end    | move the selected queued task to the top or bottom of the queue                                                                                   |
-| <, >, =                      | narrow or widen the task list beside the detail, or restore the default split                                                                     |
+| <, >, =                      | move the divider between the task list and the detail up or down, or restore the default split                                                    |
 | left/h, right/l              | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Context, Files, Log                                                        |
 | down/j, enter                | task view, tab bar: focus the tab; on Chat, focus the message input                                                                               |
 | up/k, down/j                 | Brief and Log: scroll; up at the top returns to the tab bar                                                                                       |
@@ -196,6 +197,10 @@ order fac will start it, then done and cancelled tasks (press `A`). Tasks that w
 they ask, such as `2 questions`, or what they wait for, such as `approve plan`. In a narrow list, the size column
 hides while a question count shows.
 
+The selected task's detail shows under the list. The list takes two fifths of the rows, or more when the running tasks
+need them, and the detail keeps at least 10. A terminal shorter than 24 rows shows only the list, and enter opens the
+selected task.
+
 The task view fills the terminal. Its header shows the task id and title, every workflow stage with the
 status pill, and a note line that says what happened and which keys come next. `tui: { powerline: true }` in
 `.factory/factory.yaml` joins the stages with powerline arrows (U+E0B0 and U+E0B1). It is off by default, because
@@ -227,7 +232,7 @@ The six tabs:
 Every screen re-lays out when the terminal is resized.
 
 Mouse mode is on by default: the wheel scrolls the pane under the pointer, and a click selects a tab,
-focuses a pane or opens a link. Dragging the border between the task list and the detail resizes them.
+focuses a pane or opens a link. Dragging the border between the task list and the detail moves it up or down.
 While mouse mode is on, Option-drag selects text in iTerm2; `M` turns it off for the session, and
 `tui: { mouse: false }` in `.factory/factory.yaml` starts with it off. fac keeps the split in `ui.yml`
 under `$XDG_CONFIG_HOME/fac/` (default `~/.config/fac/`). Links are also terminal hyperlinks, so

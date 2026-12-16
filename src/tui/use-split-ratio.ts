@@ -3,13 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SplitRatioStore } from './ui-preferences.js';
 
 import { errorMessage } from '../engine/errors.js';
-import { nudgeSplit, ratioForLeft, type SplitRatio, type VerticalSplitSpec } from './screen-layout.js';
+import { nudgeSplit, ratioForFirst, type SplitRatio, type SplitSpec } from './screen-layout.js';
 
 export interface SplitRatioOptions {
   readonly store: SplitRatioStore;
-  readonly spec: VerticalSplitSpec;
-  /** Outer columns the split divides. */
-  readonly columns: number;
+  readonly spec: SplitSpec;
+  /** Outer cells the split divides, along its axis. */
+  readonly total: number;
   readonly onError: (message: string) => void;
 }
 
@@ -19,22 +19,22 @@ export interface SplitRatioControl {
   readonly dragging: boolean;
   /** Reads the grab as of the latest report, including one earlier in the same stdin chunk. */
   readonly isGrabbed: () => boolean;
-  /** Grabs the divider with the pointer at column x while the left side is leftWidth columns wide. */
-  readonly grab: (x: number, leftWidth: number) => void;
-  /** Moves a grabbed divider with the pointer at column x; does nothing when nothing is grabbed. */
-  readonly moveTo: (x: number) => void;
+  /** Grabs the divider with the pointer at cell `pointer` of the axis while the first child is `firstSize` cells. */
+  readonly grab: (pointer: number, firstSize: number) => void;
+  /** Moves a grabbed divider with the pointer at cell `pointer`; does nothing when nothing is grabbed. */
+  readonly moveTo: (pointer: number) => void;
   readonly drop: () => void;
-  readonly nudge: (deltaColumns: number) => void;
+  readonly nudge: (delta: number) => void;
   readonly reset: () => void;
 }
 
-/** A grabbed divider: the left width is the pointer column plus grabOffset. */
+/** A grabbed divider: the first child's size is the pointer's cell plus grabOffset. */
 interface DividerGrab {
   readonly grabOffset: number;
 }
 
-/** Owns one vertical split's ratio and divider drag, and saves the ratio whenever it settles off a drag. */
-export function useSplitRatio({ store, spec, columns, onError }: SplitRatioOptions): SplitRatioControl {
+/** Owns one split's ratio and divider drag, and saves the ratio whenever it settles off a drag. */
+export function useSplitRatio({ store, spec, total, onError }: SplitRatioOptions): SplitRatioControl {
   const [ratio, setRatio] = useState<SplitRatio>(() => store.load());
   const saved = useRef(ratio);
   // A ref, because a press and the motion after it can arrive in one stdin chunk and share a render closure.
@@ -63,8 +63,8 @@ export function useSplitRatio({ store, spec, columns, onError }: SplitRatioOptio
   const isGrabbed = useCallback(() => grabbed.current !== undefined, []);
 
   const grab = useCallback(
-    (x: number, leftWidth: number) => {
-      setGrab({ grabOffset: leftWidth - x });
+    (pointer: number, firstSize: number) => {
+      setGrab({ grabOffset: firstSize - pointer });
     },
     [setGrab]
   );
@@ -77,15 +77,15 @@ export function useSplitRatio({ store, spec, columns, onError }: SplitRatioOptio
     setRatio(undefined);
   }, []);
 
-  const moveTo = (x: number) => {
+  const moveTo = (pointer: number) => {
     if (grabbed.current === undefined) {
       return;
     }
-    setRatio(ratioForLeft(columns, x + grabbed.current.grabOffset, spec));
+    setRatio(ratioForFirst(total, pointer + grabbed.current.grabOffset, spec));
   };
 
-  const nudge = (deltaColumns: number) => {
-    setRatio(nudgeSplit({ columns, ratio, deltaColumns }, spec));
+  const nudge = (delta: number) => {
+    setRatio(nudgeSplit({ total, ratio, delta }, spec));
   };
 
   return { ratio, dragging, isGrabbed, grab, moveTo, drop, nudge, reset };

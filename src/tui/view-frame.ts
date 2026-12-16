@@ -19,7 +19,7 @@ import {
 import {
   dashboardLayout,
   type DashboardLayout,
-  type SplitRatio,
+  type DashboardSplit,
   taskViewLayout,
   type TaskViewLayout,
   type TerminalSize,
@@ -166,11 +166,10 @@ export function buildDashboardFrame(request: {
   size: TerminalSize;
   rows: readonly DashboardRow[];
   selected: TaskView | undefined;
-  /** The list's share of a split dashboard; undefined for the default. */
-  ratio: SplitRatio;
+  split: DashboardSplit;
 }): DashboardFrame {
-  const { size, rows, selected, ratio } = request;
-  const layout = dashboardLayout(size, ratio);
+  const { size, rows, selected, split } = request;
+  const layout = dashboardLayout(size, split);
 
   const index = Math.max(
     rows.findIndex(row => row.view === selected),

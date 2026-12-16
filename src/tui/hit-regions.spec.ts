@@ -211,7 +211,7 @@ describe('dashboardRegions', () => {
   const window = Array.from({ length: 26 }, (_, index) => index + 4);
 
   it.each([
-    { columns: 120, rows: 40, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 100, y: 10 } },
+    { columns: 120, rows: 40, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 100, y: 20 } },
     { columns: 80, rows: 24, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 10, y: 20 } },
   ])(
     'maps each list line to its task and the detail at $columns x $rows',
@@ -240,18 +240,17 @@ describe('dashboardRegions', () => {
     expect(hitTest(regions, { x: 3, y: 4 })).toEqual(pane('dashboard-list', 1));
   });
 
-  it('maps the two border columns where the list meets the detail to the divider', () => {
-    const layout = dashboardLayout({ columns: 160, rows: 40 });
-    const regions = dashboardRegions({ layout, lineTasks: [0, 1] });
+  it('maps the two border rows where the list meets the detail to the divider', () => {
+    const regions = dashboardRegions({ layout: dashboardLayout({ columns: 120, rows: 40 }), lineTasks: window });
 
-    expect(hitTest(regions, { x: layout.list.width - 1, y: 3 })).toEqual({ kind: 'divider' });
-    expect(hitTest(regions, { x: layout.list.width, y: 10 })).toEqual({ kind: 'divider' });
-    expect(hitTest(regions, { x: layout.list.width - 2, y: 3 })).toEqual(pane('dashboard-list', 1));
-    expect(hitTest(regions, { x: layout.list.width + 1, y: 10 })).toEqual(pane('dashboard-detail'));
+    expect(hitTest(regions, { x: 0, y: 14 })).toEqual({ kind: 'divider' });
+    expect(hitTest(regions, { x: 119, y: 15 })).toEqual({ kind: 'divider' });
+    expect(hitTest(regions, { x: 3, y: 13 })).toEqual(pane('dashboard-list', 15));
+    expect(hitTest(regions, { x: 3, y: 16 })).toEqual(pane('dashboard-detail'));
   });
 
-  it('has no divider when stacked', () => {
-    const regions = dashboardRegions({ layout: dashboardLayout({ columns: 80, rows: 24 }), lineTasks: [0, 1] });
+  it('has no divider when only the list shows', () => {
+    const regions = dashboardRegions({ layout: dashboardLayout({ columns: 80, rows: 23 }), lineTasks: [0, 1] });
 
     expect(regions.some(region => region.target.kind === 'divider')).toBe(false);
   });

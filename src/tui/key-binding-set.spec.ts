@@ -112,7 +112,7 @@ describe('KeyBindingSet.keyText and firstKey', () => {
 describe('KeyBindingSet.footer', () => {
   it('shows the keys in effect', () => {
     expect(footerText(customKeys({ dashboard: { approve: ['g'], graph: ['G'] } }), 'dashboard')).toBe(
-      'up/down move  enter open  / find  J/K reorder  m say  g approve  t talk  b back to stage  ? help  G graph  </>/= resize'
+      'up/down move  enter open  / find  J/K reorder  m say  g approve  t talk  b back to stage  ? help  G graph  </>/= list height'
     );
   });
 
@@ -124,7 +124,7 @@ describe('KeyBindingSet.footer', () => {
   });
 
   it('keeps the rest of a three-action item', () => {
-    expect(footerText(customKeys({ dashboard: { 'split-widen': [] } }), 'dashboard')).toMatch(/ {2}<\/= resize$/);
+    expect(footerText(customKeys({ dashboard: { 'split-widen': [] } }), 'dashboard')).toMatch(/ {2}<\/= list height$/);
   });
 
   it('labels the send key of the dashboard prompt by whether the prompt is empty', () => {

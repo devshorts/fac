@@ -4,12 +4,13 @@ import type { TaskView } from '../../engine/engine-contracts.js';
 import type { DashboardRow } from '../../views/task-order.js';
 
 import { taskView } from '../../testing/fake-factory-app.js';
-import { dashboardLayout } from '../screen-layout.js';
+import { innerWidth } from '../screen-layout.js';
 import { lineText } from '../text/styled-text.js';
 import { ELLIPSIS } from '../text/word-wrap.js';
 import { taskRowColumns, taskRowEntries, type TaskRowEntry, taskRowLine } from './task-list-lines.js';
 
-const WIDE = dashboardLayout({ columns: 160, rows: 40 });
+/** Text columns of a list 72 columns wide, where a long title does not fit. */
+const NARROW_WIDTH = innerWidth(72);
 const LONG_TITLE = 'Dashboard: show task titles and keep the detail pane inside its card';
 
 function activeRow(view: TaskView): DashboardRow {
@@ -46,10 +47,10 @@ describe('taskRowEntries', () => {
 });
 
 describe('taskRowLine', () => {
-  it('shows a readable title at the split list width', () => {
+  it('shows a readable title in a narrow list', () => {
     const view = titled('T-029', LONG_TITLE, { status: 'running', stage: 'implement' });
 
-    const [line] = rowTexts([entry(view)], WIDE.listWidth);
+    const [line] = rowTexts([entry(view)], NARROW_WIDTH);
 
     expect(line).toContain(LONG_TITLE.slice(0, 20));
   });
@@ -57,9 +58,9 @@ describe('taskRowLine', () => {
   it('ends a title cut to fit with an ellipsis and never exceeds the width', () => {
     const view = titled('T-029', LONG_TITLE, { status: 'running', stage: 'implement' });
 
-    const [line] = rowTexts([entry(view)], WIDE.listWidth);
+    const [line] = rowTexts([entry(view)], NARROW_WIDTH);
 
-    expect(line).toHaveLength(WIDE.listWidth);
+    expect(line).toHaveLength(NARROW_WIDTH);
     expect(line?.endsWith(ELLIPSIS)).toBe(true);
   });
 
@@ -89,11 +90,11 @@ describe('taskRowLine', () => {
       entry(titled('T-002', 'second', { status: 'running', stage: 'plan' })),
     ];
 
-    const lines = rowTexts(entries, WIDE.listWidth);
+    const lines = rowTexts(entries, NARROW_WIDTH);
 
     expect(lines[0]).toContain(`${LONG_TITLE.slice(0, 17)}${ELLIPSIS}`);
     expect(lines[0]).toContain(`await${ELLIPSIS}`);
-    expect(lines.every(line => line.length <= WIDE.listWidth)).toBe(true);
+    expect(lines.every(line => line.length <= NARROW_WIDTH)).toBe(true);
     expect(lines[0]?.indexOf(LONG_TITLE.slice(0, 5))).toBe(lines[1]?.indexOf('second'));
   });
 

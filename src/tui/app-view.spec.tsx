@@ -462,20 +462,50 @@ describe('Links', () => {
   });
 });
 
-describe('dashboard URL', () => {
-  it('shows the URL of a live fac web server at the right of the status row', async () => {
-    const h = harness([taskView('T-001', { status: 'ready' })]);
-    h.dashboardUrl = 'http://127.0.0.1:52314/';
+describe('web dashboard line', () => {
+  const URL = 'http://127.0.0.1:52314/';
+
+  /** The row above the status row. */
+  function webRow(h: TuiHarness): string {
+    return h.frame().split('\n').at(-3) ?? '';
+  }
+
+  it.each([40, 20])('links the URL of a live server beside a status message at %i rows', async rows => {
+    const h = harness([taskView('T-001', { status: 'ready' })], { columns: 80, rows });
+    h.dashboardUrl = URL;
     await h.start();
 
-    const statusRow = h.frame().split('\n').at(-2);
-    expect(statusRow).toMatch(/^\s+Web: http:\/\/127\.0\.0\.1:52314\/$/);
+    await h.press('M');
+
+    expect(webRow(h).trimEnd()).toBe(`Web dashboard: ${URL}`);
+    expect(webRow(h).trimEnd().length).toBeLessThan(80);
+    expect(h.styledFrame().styleOf(URL)?.link).toBe(URL);
+    expect(h.statusRow()).toContain('Mouse off: drag to select text.');
   });
 
-  it('shows no Web label without a live server', async () => {
+  it('names the command that starts a server when none runs', async () => {
     const h = harness([taskView('T-001', { status: 'ready' })]);
     await h.start();
 
-    expect(h.frame()).not.toContain('Web:');
+    expect(webRow(h).trimEnd()).toBe('Web dashboard: run fac web');
+  });
+
+  it('shows the URL once, and not in the status row', async () => {
+    const h = harness([taskView('T-001', { status: 'ready' })]);
+    h.dashboardUrl = URL;
+    await h.start();
+
+    expect(h.frame().split(URL)).toHaveLength(2);
+    expect(h.statusRow().trim()).toBe('');
+  });
+
+  it('stays off the task view', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })]);
+    h.dashboardUrl = URL;
+    await h.start();
+
+    await h.press(KEYS.enter);
+
+    expect(h.frame()).not.toContain('Web dashboard');
   });
 });

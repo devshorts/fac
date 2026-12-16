@@ -33,3 +33,19 @@ export function taskListEntries(rows: readonly DashboardRow[]): TaskListEntry[] 
 export function taskListWindow(rows: readonly DashboardRow[], selectedIndex: number, height: number): TaskListEntry[] {
   return listWindow(taskListEntries(rows), entry => entry.kind === 'task' && entry.index === selectedIndex, height);
 }
+
+/**
+ * Lines from the top of the list through its last running task, plus one for the queue heading when tasks are queued;
+ * 0 when nothing runs.
+ */
+export function runningListLines(rows: readonly DashboardRow[]): number {
+  const lastRunning = taskListEntries(rows).findLastIndex(
+    entry => entry.kind === 'task' && entry.row.view.task.status === 'running'
+  );
+
+  if (lastRunning < 0) {
+    return 0;
+  }
+
+  return lastRunning + 1 + (rows.some(row => row.group === 'queued') ? 1 : 0);
+}

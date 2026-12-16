@@ -821,15 +821,15 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     action: 'split-narrow',
     scopes: DASHBOARD,
     keys: ['<'],
-    description: 'Narrow the task list; drag the border between the panes too',
-    footer: { label: 'resize', actions: ['split-narrow', 'split-widen', 'split-reset'], order: 1 },
+    description: 'Move the divider up for a shorter list; dragging the border works too',
+    footer: { label: 'list height', actions: ['split-narrow', 'split-widen', 'split-reset'], order: 1 },
     helpSection: 'list',
   },
   {
     action: 'split-widen',
     scopes: DASHBOARD,
     keys: ['>'],
-    description: 'Widen the task list',
+    description: 'Move the divider down for a longer list',
     helpSection: 'list',
   },
   {

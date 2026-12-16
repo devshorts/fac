@@ -3,20 +3,23 @@ import { NO_TASK_FILES, type ViewTab } from './task-view/task-view-state.js';
 
 /** From this width the Files tab shows its diff beside the list. */
 export const FILES_SIDE_BY_SIDE_MIN_COLUMNS = 100;
-export const DASHBOARD_SPLIT_MIN_COLUMNS = 120;
-/** At and above this width the dashboard detail gets 60% instead of 55%. */
-export const DASHBOARD_WIDE_MIN_COLUMNS = 200;
+/** From this many terminal rows the dashboard shows the detail under the list; a shorter one shows only the list. */
+export const DASHBOARD_STACK_MIN_ROWS = 24;
+/** Outer rows the dashboard's list keeps. */
+export const DASHBOARD_LIST_MIN_ROWS = 4;
+/** Outer rows the dashboard's detail keeps, even when the running tasks need more. */
+export const DASHBOARD_DETAIL_MIN_ROWS = 10;
 
 /** Rows outside the panel: title, stage strip, note, tab strip, tab rule, status row, footer. */
 export const VIEW_CHROME_ROWS = 7;
 /** Rows below every screen body: status row and footer, one row each. */
 export const STATUS_ROWS = 2;
+/** Rows below the dashboard's panes: the web dashboard line, the status row and the footer. */
+export const DASHBOARD_CHROME_ROWS = STATUS_ROWS + 1;
 /** Frame row where the task view panel starts: header rows 0-2, tab strip row 3, rule row 4. */
 export const PANEL_TOP = 5;
 /** Frame row of the task view tab strip. */
 export const TAB_STRIP_ROW = 3;
-/** Detail fields today: waiting, title, stage, size, status, gate, note, branch, worktree, session, resume, files. */
-export const DETAIL_ROWS = 12;
 
 /** Border (2) plus paddingX 1 on both sides. */
 export const BOX_CHROME_COLUMNS = 4;
@@ -52,15 +55,16 @@ export interface TerminalSize {
 }
 
 export interface DashboardLayout {
-  readonly arrangement: 'split' | 'stacked';
+  readonly arrangement: 'list-only' | 'stacked';
   readonly list: Box;
+  /** Under the list; no rows tall when only the list shows. */
   readonly detail: Box;
   /** Task rows shown: list.height - 3 (borders, "Tasks" heading). */
   readonly listRows: number;
   /** Text widths inside the boxes: width - 4 (border + paddingX 1). */
   readonly listWidth: number;
   readonly detailWidth: number;
-  /** detail.height - 2. */
+  /** detail.height - 2, or 0 when only the list shows. */
   readonly detailRows: number;
 }
 
@@ -125,103 +129,106 @@ export function innerWidth(outer: number): number {
   return Math.max(outer - BOX_CHROME_COLUMNS, 0);
 }
 
-/** Minimum widths and the default divider position of a left/right split; widths are outer columns. */
-export interface VerticalSplitSpec {
-  readonly minLeft: number;
-  readonly minRight: number;
-  /** Left outer columns when no ratio is set. */
-  readonly defaultLeft: (columns: number) => number;
+/** Minimum sizes and the default divider position of a split. Sizes are outer cells along the axis it divides. */
+export interface SplitSpec {
+  readonly minFirst: number;
+  readonly minSecond: number;
+  /** Size of the first child when no ratio is set. */
+  readonly defaultFirst: (total: number) => number;
 }
 
-/** left + right === columns. */
-export interface SplitWidths {
-  readonly left: number;
-  readonly right: number;
+/** first + second === total. */
+export interface SplitSizes {
+  readonly first: number;
+  readonly second: number;
 }
 
-/** Left share of the columns, 0 < ratio < 1; undefined means the spec's default. */
+/** The first child's share, 0 < ratio < 1; undefined means the spec's default. */
 export type SplitRatio = number | undefined;
 
-/** Columns one split-narrow or split-widen moves a divider. */
-export const SPLIT_STEP_COLUMNS = 4;
+/** Rows one split-narrow or split-widen moves the dashboard divider. */
+export const SPLIT_STEP_ROWS = 2;
 
-function clampLeft(columns: number, left: number, spec: VerticalSplitSpec): number {
-  return clamp(left, spec.minLeft, Math.max(columns - spec.minRight, spec.minLeft));
+function clampFirst(total: number, first: number, spec: SplitSpec): number {
+  return clamp(first, spec.minFirst, Math.max(total - spec.minSecond, spec.minFirst));
 }
 
-/** Clamped widths for a ratio: the left side wins when the columns cannot hold both minimums. */
-export function splitWidths(columns: number, ratio: SplitRatio, spec: VerticalSplitSpec): SplitWidths {
-  const requested = ratio === undefined ? spec.defaultLeft(columns) : Math.round(columns * ratio);
-  const left = clampLeft(columns, requested, spec);
+/** Clamped sizes for a ratio: the first child wins when `total` cannot hold both minimums. */
+export function splitSizes(total: number, ratio: SplitRatio, spec: SplitSpec): SplitSizes {
+  const requested = ratio === undefined ? spec.defaultFirst(total) : Math.round(total * ratio);
+  const first = clampFirst(total, requested, spec);
 
-  return { left, right: columns - left };
+  return { first, second: total - first };
 }
 
-/** The ratio that puts the divider at `left`, clamped as splitWidths clamps. */
-export function ratioForLeft(columns: number, left: number, spec: VerticalSplitSpec): number {
-  return clampLeft(columns, left, spec) / columns;
+/** The ratio that gives the first child `first` cells, clamped as splitSizes clamps. */
+export function ratioForFirst(total: number, first: number, spec: SplitSpec): number {
+  return clampFirst(total, first, spec) / total;
 }
 
-/** The ratio after moving the divider `deltaColumns` from where `ratio` puts it. */
-export function nudgeSplit(
-  request: { columns: number; ratio: SplitRatio; deltaColumns: number },
-  spec: VerticalSplitSpec
-): number {
-  const { columns, ratio, deltaColumns } = request;
+/** The ratio after moving the divider `delta` cells from where `ratio` puts it. */
+export function nudgeSplit(request: { total: number; ratio: SplitRatio; delta: number }, spec: SplitSpec): number {
+  const { total, ratio, delta } = request;
 
-  return ratioForLeft(columns, splitWidths(columns, ratio, spec).left + deltaColumns, spec);
+  return ratioForFirst(total, splitSizes(total, ratio, spec).first + delta, spec);
 }
 
-/** List left, detail right; the detail gets 55% of the columns, 60% from DASHBOARD_WIDE_MIN_COLUMNS. */
-export const DASHBOARD_SPLIT: VerticalSplitSpec = {
-  minLeft: 30,
-  minRight: 40,
-  defaultLeft: columns => columns - Math.round(columns * (columns >= DASHBOARD_WIDE_MIN_COLUMNS ? 0.6 : 0.55)),
-};
+/** Rows the dashboard's panes share in a terminal of `rows` rows. */
+export function dashboardBodyRows(rows: number): number {
+  return Math.max(rows - DASHBOARD_CHROME_ROWS, 0);
+}
 
-function splitDashboard({ columns, rows }: TerminalSize, ratio: SplitRatio): { list: Box; detail: Box } {
-  const { left, right } = splitWidths(columns, ratio, DASHBOARD_SPLIT);
+/** The list's outer rows when the divider has not been moved. */
+export function defaultListRows(bodyRows: number): number {
+  return Math.round(bodyRows * 0.4);
+}
+
+/** The list stays tall enough for `runningLines` list lines, as far as the detail's minimum allows. */
+export function dashboardSplitSpec(bodyRows: number, runningLines: number): SplitSpec {
+  const tallestList = Math.max(bodyRows - DASHBOARD_DETAIL_MIN_ROWS, DASHBOARD_LIST_MIN_ROWS);
 
   return {
-    list: { x: 0, y: 0, width: left, height: rows },
-    detail: { x: left, y: 0, width: right, height: rows },
+    minFirst: clamp(runningLines + CARD_CHROME_ROWS, DASHBOARD_LIST_MIN_ROWS, tallestList),
+    minSecond: DASHBOARD_DETAIL_MIN_ROWS,
+    defaultFirst: defaultListRows,
   };
 }
 
-function stackDashboard({ columns, rows }: TerminalSize): { list: Box; detail: Box } {
-  const detailHeight = clamp(DETAIL_ROWS + 2, 5, Math.floor(rows / 2));
-  const listHeight = rows - detailHeight;
+/** What places the dashboard divider. */
+export interface DashboardSplit {
+  readonly ratio: SplitRatio;
+  /** List lines the running tasks and the queue heading need. */
+  readonly runningLines: number;
+}
+
+const DEFAULT_DASHBOARD_SPLIT: DashboardSplit = { ratio: undefined, runningLines: 0 };
+
+/** The list above the detail, both at full width; only the list below DASHBOARD_STACK_MIN_ROWS. */
+export function dashboardLayout(
+  { columns, rows }: TerminalSize,
+  { ratio, runningLines }: DashboardSplit = DEFAULT_DASHBOARD_SPLIT
+): DashboardLayout {
+  const bodyRows = dashboardBodyRows(rows);
+  const stacked = rows >= DASHBOARD_STACK_MIN_ROWS;
+
+  const { first: listHeight, second: detailHeight } = stacked
+    ? splitSizes(bodyRows, ratio, dashboardSplitSpec(bodyRows, runningLines))
+    : { first: bodyRows, second: 0 };
 
   return {
+    arrangement: stacked ? 'stacked' : 'list-only',
     list: { x: 0, y: 0, width: columns, height: listHeight },
     detail: { x: 0, y: listHeight, width: columns, height: detailHeight },
+    listRows: Math.max(listHeight - CARD_CHROME_ROWS, 0),
+    listWidth: innerWidth(columns),
+    detailWidth: innerWidth(columns),
+    detailRows: Math.max(detailHeight - BOX_CHROME_ROWS, 0),
   };
 }
 
-/** `ratio` places the divider when split; stacked layouts ignore it. */
-export function dashboardLayout(size: TerminalSize, ratio?: SplitRatio): DashboardLayout {
-  const body = { columns: size.columns, rows: Math.max(size.rows - STATUS_ROWS, 0) };
-  const split = size.columns >= DASHBOARD_SPLIT_MIN_COLUMNS;
-  const { list, detail } = split ? splitDashboard(body, ratio) : stackDashboard(body);
-
-  return {
-    arrangement: split ? 'split' : 'stacked',
-    list,
-    detail,
-    listRows: Math.max(list.height - CARD_CHROME_ROWS, 0),
-    listWidth: innerWidth(list.width),
-    detailWidth: innerWidth(detail.width),
-    detailRows: Math.max(detail.height - BOX_CHROME_ROWS, 0),
-  };
-}
-
-/** The two border columns where the list's right edge meets the detail's left edge; undefined when stacked. */
-export function dashboardDivider(layout: DashboardLayout): Box | undefined {
-  if (layout.arrangement !== 'split') {
-    return undefined;
-  }
-
-  return { x: layout.list.x + layout.list.width - 1, y: layout.list.y, width: 2, height: layout.list.height };
+/** The two border rows where the list's bottom edge meets the detail's top edge; undefined when only the list shows. */
+export function dashboardDivider({ arrangement, list }: DashboardLayout): Box | undefined {
+  return arrangement === 'stacked' ? { ...list, y: list.height - 1, height: 2 } : undefined;
 }
 
 function contextLayout(input: { columns: number; panelRows: number; fileNames: readonly string[] }): ContextLayout {

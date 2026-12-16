@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RunRecord } from '../tasks/task-state.js';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
+import { CapturingCliContext } from '../testing/capturing-cli-context.js';
 import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { LogPrinter } from './log-printer.js';
 
 const SKIPPED_RUN: RunRecord = {
@@ -68,5 +70,18 @@ describe('LogPrinter', () => {
 
     expect(polls).toBe(2);
     expect(out).toEqual(['== plan (skipped) run r2: size small is not in [medium, large]', '-- T-001 is done']);
+  });
+});
+
+describe('LogPrinter on a stage with several personas', () => {
+  it('prints the log of the last persona that ran', async () => {
+    const h = TastingWorkflow.harness();
+    const task = await TastingWorkflow.failedTask(h);
+    const context = new CapturingCliContext(h.app);
+
+    new LogPrinter(h.app, task.id, { io: context.io, raw: false }).printLatest();
+
+    expect(context.outLines[0]).toContain('== taste (persona sour)');
+    expect(context.output).toContain('sour notes');
   });
 });

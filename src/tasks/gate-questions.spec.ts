@@ -208,6 +208,10 @@ describe('markdown files', () => {
     ]);
   });
 
+  it('names a markdown file once when the persona both writes and captures it', () => {
+    expect(gateMarkdownFiles({ writes: ['notes.md'], captureTo: 'notes.md' })).toEqual(['notes.md']);
+  });
+
   it('formats the markdown-only message on one line', () => {
     const message = markdownOnlyMessage({ problem: 'gate.json is missing', files: [] });
 

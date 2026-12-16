@@ -1,7 +1,6 @@
 import type { GraphTask, WorkflowGraphInput } from '../graph/workflow-graph.js';
 import type { RunRecord } from '../tasks/task-state.js';
 
-import { type Persona, PersonaSchema } from '../config/schema.js';
 import { onboardWorkflow } from '../engine/task-workflow.js';
 import { EngineFixtures } from './engine-fixtures.js';
 import { SizedWorkflow } from './sized-workflow.js';
@@ -9,12 +8,6 @@ import { SizedWorkflow } from './sized-workflow.js';
 const AT = '2026-01-01T00:00:00.000Z';
 
 export type GraphConfig = Pick<WorkflowGraphInput, 'personas' | 'workflow'>;
-
-function personasByName(inputs: readonly unknown[]): ReadonlyMap<string, Persona> {
-  const personas = inputs.map(input => PersonaSchema.parse(input));
-
-  return new Map(personas.map(persona => [persona.name, persona]));
-}
 
 /** Workflows, personas and tasks for the graph model and renderer specs. */
 export const GraphFixtures = {
@@ -28,7 +21,7 @@ export const GraphFixtures = {
         workflow: EngineFixtures.workflow({
           stages: [{ name: 'notesy', description: 'Reads notes', persona: 'notesy' }],
         }),
-        personas: personasByName([
+        personas: EngineFixtures.personasByName([
           { name: 'notesy', description: 'Reads notes', prompt: 'You read.', reads: ['notes.md'] },
         ]),
       },
@@ -39,7 +32,7 @@ export const GraphFixtures = {
             { name: 'b', description: 'Reads x', persona: 'reader' },
           ],
         }),
-        personas: personasByName([
+        personas: EngineFixtures.personasByName([
           { name: 'writer', description: 'Writes x', prompt: 'You write.', writes: ['x.md'] },
           { name: 'reader', description: 'Reads x', prompt: 'You read.', reads: ['x.md', 'brief.md'] },
         ]),
@@ -76,7 +69,7 @@ export const GraphFixtures = {
   onboarding(): GraphConfig {
     return {
       workflow: onboardWorkflow(GraphFixtures.unsized().workflow),
-      personas: personasByName([{ name: 'onboarder', description: 'Onboards', prompt: 'You onboard.' }]),
+      personas: EngineFixtures.personasByName([{ name: 'onboarder', description: 'Onboards', prompt: 'You onboard.' }]),
     };
   },
 
@@ -88,7 +81,7 @@ export const GraphFixtures = {
   sized(): GraphConfig {
     return {
       workflow: EngineFixtures.workflow(SizedWorkflow.input()),
-      personas: personasByName(SizedWorkflow.personas()),
+      personas: EngineFixtures.personasByName(SizedWorkflow.personas()),
     };
   },
 
@@ -102,7 +95,7 @@ export const GraphFixtures = {
           { name: 'cleanup', description: 'Clean up', action: 'cleanup' },
         ],
       }),
-      personas: personasByName([
+      personas: EngineFixtures.personasByName([
         { name: 'planner', description: 'Plans', prompt: 'You plan.', runner: 'agy', model: 'gemini-pro' },
       ]),
     };

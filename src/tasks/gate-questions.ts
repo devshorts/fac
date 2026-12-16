@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { type FactoryConfig, isPersonaStage, type Persona } from '../config/schema.js';
+import { type FactoryConfig, isPersonaStage, type Persona, personaOutputs } from '../config/schema.js';
 import { personaForStage } from '../config/stage-persona.js';
 import { parseJson } from '../config/zod-issues.js';
 import { findStage } from '../engine/stage-lookup.js';
@@ -157,9 +157,7 @@ export function describeGateProblem(read: GateProblem): string {
 
 /** Markdown files the persona writes for humans: writes + captureTo, keeping names ending in ".md". */
 export function gateMarkdownFiles(persona: Pick<Persona, 'captureTo' | 'writes'>): string[] {
-  const names = persona.captureTo === undefined ? persona.writes : [...persona.writes, persona.captureTo];
-
-  return names.filter(name => name.endsWith('.md'));
+  return personaOutputs(persona).filter(name => name.endsWith('.md'));
 }
 
 /** The markdown files of a workflow stage; [] for command and cleanup stages and unknown stages. */

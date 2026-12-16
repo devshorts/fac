@@ -6,6 +6,7 @@ import { loadFactoryConfig } from '../config/loader.js';
 import { onboardWorkflow } from '../engine/task-workflow.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { formatPersonas, formatWorkflow } from './inspect-commands.js';
 
 describe('formatWorkflow', () => {
@@ -30,6 +31,26 @@ describe('formatWorkflow', () => {
     expect(lines.find(candidate => candidate.startsWith('trial-checks'))).toMatch(
       /^trial-checks\s+trial-checks\s+auto\s/
     );
+  });
+});
+
+describe('formatWorkflow with several personas in a stage', () => {
+  it('lists every persona with its sizes, and the loop', () => {
+    const tasting = new TastingWorkflow({ entries: { salt: { sizes: ['medium', 'large'] } } });
+
+    const rows = formatWorkflow(tasting.config())
+      .split('\n')
+      .map(line => line.split(/\s{2,}/));
+
+    expect(rows[2]).toEqual([
+      'taste',
+      'personas salt [medium, large], heat, sour',
+      'auto',
+      'cook (max 1)',
+      'Taste the dish',
+    ]);
+
+    expect(rows[1]?.[1]).toBe('persona chef');
   });
 });
 

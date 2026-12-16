@@ -15,6 +15,7 @@ import { DriverHarness } from '../testing/driver-harness.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { type GraphConfig, GraphFixtures } from '../testing/graph-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { buildProgram } from './program.js';
 
 const harnesses: DriverHarness[] = [];
@@ -289,6 +290,12 @@ describe('fac graph --files', () => {
     const pr = lines.findIndex(line => line.endsWith('\u2500\u2500 pr  command'));
     expect(pr).toBeGreaterThan(0);
     expect(lines[pr + 1]).toMatch(/\u2500\u2500 ci /);
+  });
+
+  it('names every persona of a stage that runs several', async () => {
+    const { output } = await run(harnessOf(new TastingWorkflow().config()), ['--files']);
+
+    expect(output).toContain('taste  salt (claude) + heat (claude) + sour (claude)');
   });
 
   it('prints By file with writers, readers, loop-backs and unread files', async () => {

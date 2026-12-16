@@ -13,13 +13,13 @@ import { FactoryError } from '../engine/errors.js';
 import {
   type FactoryConfig,
   isApplyOnboardingStage,
-  isPersonaStage,
   isTrialChecksStage,
   type Persona,
   PersonaSchema,
   type Workflow,
   WorkflowSchema,
 } from './schema.js';
+import { stagePersonaProblems } from './stage-persona-checks.js';
 
 export interface ConfigIssue {
   /** Path relative to the repo root; absolute for a file outside it. */
@@ -119,17 +119,15 @@ function checkStagePersonas(
   issues: ConfigIssue[]
 ): void {
   const { paths, workflow, personas } = input;
+  const file = relativeFile(paths, paths.workflowFile);
+  const personasDir = relativeFile(paths, paths.personasDir);
 
   workflow.stages.forEach((stage, index) => {
-    if (!isPersonaStage(stage) || personas.has(stage.persona)) {
-      return;
-    }
+    const problems = stagePersonaProblems(stage, { personas, personasDir });
 
-    issues.push({
-      file: relativeFile(paths, paths.workflowFile),
-      path: `stages.${index}.persona`,
-      message: `unknown persona "${stage.persona}" (no ${relativeFile(paths, path.join(paths.personasDir, `${stage.persona}.yaml`))})`,
-    });
+    issues.push(
+      ...problems.map(problem => ({ file, path: `stages.${index}.${problem.path}`, message: problem.message }))
+    );
   });
 }
 
@@ -148,22 +146,39 @@ function stageIssueContext(raw: unknown, path: readonly PropertyKey[]): string |
 
 /**
  * zod reports a value that fails every branch of a union as one `invalid_union` issue at the union's path, with
- * each branch's issues in `errors`. Report the issues of the branch with the fewest instead, as the branch the
- * author most likely meant, when that branch is unique; otherwise keep the union issue.
+ * each branch's issues in `errors`. Report the issues of the branch the author most likely meant instead (see
+ * intendedBranch), or keep the union issue when that is unclear.
  */
 function unwrapUnionIssues(issue: ZodIssue): ZodIssue[] {
   if (issue.code !== 'invalid_union' || issue.errors.length === 0) {
     return [issue];
   }
-  const counts = issue.errors.map(branch => branch.length);
-  const fewest = Math.min(...counts);
-  if (counts.filter(count => count === fewest).length > 1) {
+  const branch = intendedBranch(issue.errors);
+  if (branch === undefined) {
     return [issue];
   }
 
-  const branch = issue.errors[counts.indexOf(fewest)] ?? [];
-
   return branch.map(inner => ({ ...inner, path: [...issue.path, ...inner.path] })).flatMap(unwrapUnionIssues);
+}
+
+/** The only branch that knows every key of the value, else the only branch with the fewest issues; undefined on a tie. */
+function intendedBranch(branches: readonly ZodIssue[][]): ZodIssue[] | undefined {
+  const fewest = Math.min(...branches.map(branch => branch.length));
+
+  return (
+    onlyMatch(branches, branch => !branch.some(isUnknownRootKey)) ??
+    onlyMatch(branches, branch => branch.length === fewest)
+  );
+}
+
+function onlyMatch<T>(values: readonly T[], matches: (value: T) => boolean): T | undefined {
+  const matching = values.filter(matches);
+
+  return matching.length === 1 ? matching[0] : undefined;
+}
+
+function isUnknownRootKey(issue: ZodIssue): boolean {
+  return issue.code === 'unrecognized_keys' && issue.path.length === 0;
 }
 
 function checkReservedActions(paths: FactoryPaths, workflow: Workflow, issues: ConfigIssue[]): void {

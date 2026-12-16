@@ -7,6 +7,7 @@ import { FactoryError } from '../engine/errors.js';
 import { CapturingCliContext } from '../testing/capturing-cli-context.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { formatDuration } from '../views/duration-label.js';
 import { buildProgram } from './program.js';
 
@@ -144,6 +145,15 @@ describe('fac stats <id>', () => {
       '4',
       '1',
     ]);
+  });
+
+  it('counts every persona run of a stage that runs several', async () => {
+    const h = TastingWorkflow.harness();
+    const task = await TastingWorkflow.failedTask(h);
+
+    const { tableRows } = await run(h, ['stats', task.id]);
+
+    expect(rowFor(tableRows, 'taste')[7]).toBe('3');
   });
 
   it('prints - for cost a task never reported', async () => {

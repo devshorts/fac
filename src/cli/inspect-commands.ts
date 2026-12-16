@@ -6,10 +6,12 @@ import {
   isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
+  isPersonaGroupStage,
   isTrialChecksStage,
   loopTarget,
   type Stage,
 } from '../config/schema.js';
+import { entrySizesLabel } from '../graph/graph-labels.js';
 import { decisionsCommand } from './decisions-command.js';
 import { questionsCommand } from './gate-commands.js';
 import { graphCommand } from './graph-command.js';
@@ -97,6 +99,9 @@ function stageRunner(stage: Stage): string {
   }
   if (isCommandStage(stage)) {
     return 'command';
+  }
+  if (isPersonaGroupStage(stage)) {
+    return `personas ${stage.personas.map(entry => `${entry.persona}${entrySizesLabel(entry.sizes)}`).join(', ')}`;
   }
 
   return `persona ${stage.persona}`;

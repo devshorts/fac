@@ -1,4 +1,11 @@
-import { isPersonaStage, type Persona, type Stage, type TaskSize, type Workflow } from '../config/schema.js';
+import {
+  isPersonaStage,
+  type Persona,
+  personaOutputs,
+  type Stage,
+  type TaskSize,
+  type Workflow,
+} from '../config/schema.js';
 import { personaForStage } from '../config/stage-persona.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { buildWorkflowGraph, type GraphNode, type GraphRunner } from './workflow-graph.js';
@@ -67,9 +74,8 @@ function stageFiles(node: GraphNode, stage: Stage | undefined, personas: Readonl
   if (persona === undefined) {
     return { stage: node.id, runner, reads: [], writes: [] };
   }
-  const captured = persona.captureTo === undefined ? [] : [persona.captureTo];
 
-  return { stage: node.id, runner, reads: unique(persona.reads), writes: unique([...persona.writes, ...captured]) };
+  return { stage: node.id, runner, reads: unique(persona.reads), writes: personaOutputs(persona) };
 }
 
 function isFacWritten(file: string): boolean {

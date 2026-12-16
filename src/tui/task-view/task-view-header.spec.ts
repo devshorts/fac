@@ -5,6 +5,7 @@ import type { TaskStatus } from '../../tasks/task-state.js';
 
 import { taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
 import { customKeys } from '../../testing/key-overrides.js';
+import { TastingWorkflow } from '../../testing/tasting-workflow.js';
 import { DEFAULT_KEY_BINDINGS } from '../key-binding-set.js';
 import { lineText } from '../text/styled-text.js';
 import { buildHeader, headerLines, type TaskViewHeader } from './task-view-header.js';
@@ -96,6 +97,12 @@ describe('buildHeader', () => {
     expect(built.note.keys.map(key => `${DEFAULT_KEY_BINDINGS.keyText(key.action, 'tabs')} ${key.label}`)).toEqual(
       keys
     );
+  });
+
+  it('says working at a stage that runs several personas', () => {
+    const built = buildHeader(viewAt('running', { stage: 'taste' }), new TastingWorkflow().config());
+
+    expect(built.note.text).toBe('taste: working');
   });
 
   it.each(['running', 'awaiting_gate', 'blocked', 'paused', 'ready'] as const)(

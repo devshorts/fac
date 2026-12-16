@@ -1,17 +1,18 @@
-import type { SkipUnless, Stage, TaskSize } from '../config/schema.js';
 import type { TaskState } from '../tasks/task-state.js';
 
+import { sizesOf, type SkipUnless, type Stage, type TaskSize } from '../config/schema.js';
 import { conflictSkipReason } from './conflict-fix.js';
 
 type SkippableTask = Pick<TaskState, 'conflictFix' | 'runs' | 'size'>;
 
 /** Why a task of `size` skips the stage; undefined when the stage runs for that size or the task is unsized. */
 export function sizeSkipReason(stage: Pick<Stage, 'sizes'>, size: TaskSize | undefined): string | undefined {
-  if (stage.sizes === undefined || size === undefined || stage.sizes.includes(size)) {
+  const sizes = sizesOf(stage);
+  if (size === undefined || sizes.includes(size)) {
     return undefined;
   }
 
-  return `size ${size} is not in [${stage.sizes.join(', ')}]`;
+  return `size ${size} is not in [${sizes.join(', ')}]`;
 }
 
 /** False only when the task has a size and the stage's sizes exclude it; an unsized task or unsized stage runs. */

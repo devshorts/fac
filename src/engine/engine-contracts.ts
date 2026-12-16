@@ -1,4 +1,4 @@
-import type { FactoryConfig, Persona, PersonaStage, TaskSize, Workflow } from '../config/schema.js';
+import type { FactoryConfig, Persona, Stage, TaskSize, Workflow } from '../config/schema.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { OnboardingReview } from '../onboard/onboarding-review.js';
@@ -99,7 +99,7 @@ export type ApplyInboxEvent = (input: { task: TaskState; workflow: Workflow; eve
 /** prompt.ts: pure. Builds the persona prompt for one run. */
 export interface PromptInput {
   persona: Persona;
-  stage: PersonaStage;
+  stage: Pick<Stage, 'description' | 'gate' | 'name'>;
   task: TaskState;
   /** Absolute task folder. */
   taskDir: string;

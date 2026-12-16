@@ -1,11 +1,11 @@
-import type { FactoryConfig, Persona, PersonaStage, RunnerKind } from '../config/schema.js';
+import type { FactoryConfig, Persona, RunnerKind } from '../config/schema.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { AgentRunner, RunChannel, RunOutcome } from '../runners/runner.js';
 import type { TaskRecord } from './driver-task-record.js';
 import type { BuiltPrompt } from './engine-contracts.js';
 
 import { checkCommandOf } from '../config/check-command.js';
-import { personaForStage } from '../config/stage-persona.js';
+import { personaForStage, type StagePersona } from '../config/stage-persona.js';
 import { agentSessionName } from '../tasks/agent-session.js';
 import { FactoryError } from './errors.js';
 import { runCostUsd } from './run-cost.js';
@@ -46,7 +46,7 @@ export class PersonaRuns {
   }
 
   /** The stage's persona with the stage's reads and writes (config/stage-persona.ts). */
-  forStage(stage: Pick<PersonaStage, 'persona' | 'reads' | 'writes'>): Persona {
+  forStage(stage: StagePersona): Persona {
     const persona = personaForStage(this.deps.config.personas, stage);
     if (persona === undefined) {
       throw new FactoryError(`Persona "${stage.persona}" is not defined; add .factory/personas/${stage.persona}.yaml`);
@@ -86,7 +86,7 @@ export class PersonaRuns {
         claudeFullMode: this.deps.config.workflow.claudeFullMode,
         allowedTools: persona.allowedTools,
         addDirs: [this.deps.paths.taskDir(record.taskId)],
-        checkCommand: checkCommandOf(this.deps.config.workflow.vars),
+        checkCommand: persona.runsCheck ? checkCommandOf(this.deps.config.workflow.vars) : undefined,
         resumeSessionId: input.resumeSessionId,
         sessionName: agentSessionName({ taskId: record.taskId, stage: input.stage, persona: persona.name }),
         logPath: started.logPath,

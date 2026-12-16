@@ -172,6 +172,8 @@ export const ANY_OTHER_KEY = 'any-other-key';
 
 export interface FooterEntry {
   readonly label: string;
+  /** Shown instead of `label` while the scope's text input is empty; defaults to `label`. */
+  readonly emptyLabel?: string;
   /** Footer scopes; defaults to all of the binding's scopes. */
   readonly scopes?: readonly KeyScope[];
   /** Actions whose keys the entry shows, in order; defaults to the row's own action. */
@@ -329,8 +331,8 @@ const PROMPT_ROWS: readonly KeyBinding[] = [
     action: 'send-prompt',
     scopes: PROMPT,
     keys: ['enter'],
-    description: 'Send: resume a blocked task, reply at a gate, or say to a run',
-    footer: { label: 'send' },
+    description: 'Send: resume, reply at a gate, or say; with no text, open the task',
+    footer: { label: 'send', emptyLabel: 'open' },
     helpSection: 'prompt',
   },
   {

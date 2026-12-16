@@ -34,6 +34,11 @@ export interface FooterItem {
   readonly label: string;
 }
 
+export interface FooterState {
+  /** The text input of the scope holds nothing to send. */
+  readonly inputEmpty?: boolean;
+}
+
 export interface HelpRow {
   readonly key: string;
   readonly description: string;
@@ -138,7 +143,7 @@ export class KeyBindingSet {
    * The footer of a scope, by `order`, then table order. Unbound actions are left out, and so is an item with no
    * bound action.
    */
-  footer(scope: KeyScope): readonly FooterItem[] {
+  footer(scope: KeyScope, { inputEmpty = false }: FooterState = {}): readonly FooterItem[] {
     const rows = this.inScope(scope).flatMap(({ row: { action, scopes, footer } }) =>
       footer === undefined || !(footer.scopes ?? scopes).includes(scope) ? [] : [{ action, footer }]
     );
@@ -152,7 +157,7 @@ export class KeyBindingSet {
         )
       );
 
-      return key === undefined ? [] : [{ key, label: footer.label }];
+      return key === undefined ? [] : [{ key, label: inputEmpty ? (footer.emptyLabel ?? footer.label) : footer.label }];
     });
   }
 

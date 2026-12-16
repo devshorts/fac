@@ -4,7 +4,7 @@ import type { KeyBindingSet } from './key-binding-set.js';
 import type { InputOnlyAction, TextKeyScope } from './key-bindings.js';
 
 import { type DispatchedAction, isDispatchedAction } from './key-actions.js';
-import { editLine, EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
+import { editLine, EMPTY_EDITOR, isEmptyDraft, type LineEditorState } from './line-editor.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 
 export interface LineInputKeys {
@@ -14,6 +14,8 @@ export interface LineInputKeys {
   readonly scope: TextKeyScope;
   /** The action in `scope` that sends the draft. */
   readonly sendAction: InputOnlyAction;
+  /** Dispatched instead when the send key is pressed on an empty draft; without it, that press does nothing. */
+  readonly emptySendAction?: DispatchedAction;
   /** Takes keys only when true. */
   readonly active: boolean;
   /** Owned by the caller so it outlives the input. */
@@ -22,7 +24,7 @@ export interface LineInputKeys {
   readonly onDraftChange: (draft: LineEditorState) => void;
   /** Called on the send action with the trimmed text. Returns true when sent, so the draft clears. */
   readonly onSubmit: (text: string) => boolean;
-  /** Every other action `scope` resolves. */
+  /** `emptySendAction`, and every other action `scope` resolves. */
   readonly onKeyAction: (action: DispatchedAction) => void;
 }
 
@@ -31,6 +33,7 @@ export function useLineInputKeys({
   keyBindings,
   scope,
   sendAction,
+  emptySendAction,
   active,
   draft,
   onDraftChange,
@@ -50,15 +53,25 @@ export function useLineInputKeys({
     onDraftChange(next);
   };
 
+  const send = () => {
+    if (isEmptyDraft(latest.current)) {
+      if (emptySendAction !== undefined) {
+        onKeyAction(emptySendAction);
+      }
+
+      return;
+    }
+    if (onSubmit(latest.current.text.trim())) {
+      changeDraft(EMPTY_EDITOR);
+    }
+  };
+
   useTerminalInput(
     {
       onKey: (input, key) => {
         const action = keyBindings.resolve(input, key, scope);
         if (action === sendAction) {
-          const text = latest.current.text.trim();
-          if (text.length > 0 && onSubmit(text)) {
-            changeDraft(EMPTY_EDITOR);
-          }
+          send();
 
           return;
         }

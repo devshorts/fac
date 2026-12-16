@@ -138,7 +138,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | key                          | action                                                                                                                                            |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | up/k, down/j                 | select a task in the list                                                                                                                         |
-| enter                        | open the selected task in the task view                                                                                                           |
+| enter                        | open the selected task in the task view; with text in the prompt, send the text                                                                   |
 | right/l/tab                  | focus the gate questions in the detail pane; up/k and down/j move through the options, and esc, left or h returns to the list                     |
 | /                            | find tasks by id or title as you type; enter keeps the search, esc clears it, and the reorder keys wait until it is cleared                       |
 | K/shift+up, J/shift+down     | move the selected queued task up or down one place (option+up/down too)                                                                           |

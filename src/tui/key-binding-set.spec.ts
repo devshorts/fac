@@ -126,6 +126,17 @@ describe('KeyBindingSet.footer', () => {
   it('keeps the rest of a three-action item', () => {
     expect(footerText(customKeys({ dashboard: { 'split-widen': [] } }), 'dashboard')).toMatch(/ {2}<\/= resize$/);
   });
+
+  it('labels the send key of the dashboard prompt by whether the prompt is empty', () => {
+    const keys = customKeys({ prompt: { 'send-prompt': ['ctrl+n'] } });
+
+    expect(keys.footer('prompt', { inputEmpty: true })).toContainEqual({ key: 'ctrl+n', label: 'open' });
+    expect(keys.footer('prompt', { inputEmpty: false })).toContainEqual({ key: 'ctrl+n', label: 'send' });
+  });
+
+  it.each(['input', 'files-input'] as const)('keeps the send label of an empty %s', scope => {
+    expect(DEFAULT_KEY_BINDINGS.footer(scope, { inputEmpty: true })).toEqual(DEFAULT_KEY_BINDINGS.footer(scope));
+  });
 });
 
 describe('KeyBindingSet.helpRows', () => {

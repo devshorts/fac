@@ -6,6 +6,7 @@ import type { CommandSpec, Invocation } from './command-spec.js';
 import { type TaskSize, TaskSizeSchema } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
 import { configForTask } from '../engine/task-workflow.js';
+import { dependencyGraphRows } from '../graph/dependency-graph.js';
 import { findingSummary } from '../graph/file-flow-labels.js';
 import { renderFileFlowSvg } from '../graph/file-flow-svg.js';
 import { formatFileFlowText } from '../graph/file-flow-text.js';
@@ -14,6 +15,9 @@ import { renderGraphSvg } from '../graph/graph-svg.js';
 import { formatGraphText } from '../graph/graph-text.js';
 import { buildWorkflowGraph, type WorkflowGraph } from '../graph/workflow-graph.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
+import { statusLabel } from '../views/task-labels.js';
+import { dashboardRows } from '../views/task-order.js';
+import { formatColumns } from './text-table.js';
 
 type Output = { kind: 'json' } | { kind: 'svg'; file: string | undefined } | { kind: 'text' };
 
@@ -101,6 +105,36 @@ function renderFiles(context: CliContext, app: FactoryAppApi, request: { flow: F
   return context.writeFile(output.file ?? app.paths.workflowFilesSvgFile, renderFileFlowSvg(flow));
 }
 
+const WORKFLOW_OPTIONS = ['size', 'task', 'files', 'check', 'svg', 'json'] as const;
+
+function rejectDepsConflicts(invocation: Invocation): void {
+  const given = WORKFLOW_OPTIONS.find(name => invocation.flag(name) || invocation.optionText(name) !== undefined);
+  if (given !== undefined) {
+    throw new FactoryError(`--deps cannot be combined with --${given}.`);
+  }
+}
+
+/** Every open task with the lines to the tasks that wait for it, in the dashboard's order. */
+function formatDependencyGraph(app: FactoryAppApi): string {
+  const tasks = dashboardRows(app.listTasks(), true);
+
+  const cellsOf = new Map(
+    tasks.map(({ view, queueStatus }) => [
+      view.task.id,
+      [view.task.id, queueStatus ?? statusLabel(view), view.task.title],
+    ])
+  );
+
+  const rows = dependencyGraphRows(tasks.map(({ view }) => view.task));
+  if (rows.length === 0) {
+    return 'No open tasks.';
+  }
+
+  return formatColumns(
+    rows.map(row => (row.kind === 'task' ? [row.lines, ...(cellsOf.get(row.taskId) ?? [])] : [row.lines]))
+  );
+}
+
 function rejectFilesConflicts(invocation: Invocation, files: boolean): void {
   if (invocation.flag('check') && !files) {
     throw new FactoryError('--check needs --files.');
@@ -135,7 +169,7 @@ export function graphCommand(context: CliContext): CommandSpec {
   return {
     name: 'graph',
     description:
-      'Draw the workflow as a text tree, one branch per task size, or write it as an SVG; with --files, show which stages read and write each task file',
+      'Draw the workflow as a text tree, one branch per task size, or write it as an SVG; with --files, show which stages read and write each task file; with --deps, show which open tasks wait for which',
     group: 'Inspect',
     options: [
       { flags: '--size <size>', description: "Show only this size's path: small, medium or large" },
@@ -155,6 +189,11 @@ export function graphCommand(context: CliContext): CommandSpec {
         description:
           'With --files, exit 1 when a stage reads a file nothing writes or a file is written but never read',
       },
+      {
+        flags: '--deps',
+        description:
+          'Draw the open tasks instead of the workflow, with lines to the tasks that wait for them; cannot be combined with other options',
+      },
     ],
     examples: [
       { run: 'fac graph', explain: 'Compare the small, medium and large paths' },
@@ -169,8 +208,15 @@ export function graphCommand(context: CliContext): CommandSpec {
         explain: 'Fail when a file is read before any stage writes it, or written and never read',
       },
       { run: 'fac graph --files --svg', explain: `Write ${FILES_SVG_LABEL}` },
+      { run: 'fac graph --deps', explain: 'See which open tasks wait for which' },
     ],
     action: async invocation => {
+      if (invocation.flag('deps')) {
+        rejectDepsConflicts(invocation);
+        context.io.out(formatDependencyGraph(await context.openApp()));
+
+        return;
+      }
       const files = invocation.flag('files');
       rejectFilesConflicts(invocation, files);
       const output = parseOutput(invocation, files ? FILES_SVG_LABEL : WORKFLOW_SVG_LABEL);

@@ -3,7 +3,8 @@ import type { TaskState } from '../tasks/task-state.js';
 import { orderQueue, tasksById, waitsFor } from './task-queue.js';
 
 export interface SlotTask {
-  readonly task: TaskState;
+  /** Undefined when this build cannot read the task's state.yaml; its driver still holds a slot. */
+  readonly task: TaskState | undefined;
   readonly driverAlive: boolean;
 }
 
@@ -15,18 +16,25 @@ export function occupiesSlot(entry: SlotTask): boolean {
   return entry.driverAlive;
 }
 
-/** Ids to start now in queue order: skips held, waiting and live-driver tasks; at most maxParallel - occupied. */
+/**
+ * Ids to start now in queue order: skips held, waiting, unreadable and live-driver tasks; at most
+ * maxParallel - occupied.
+ */
 export function tasksToStart(input: { tasks: readonly SlotTask[]; maxParallel: number }): string[] {
   const free = input.maxParallel - input.tasks.filter(occupiesSlot).length;
   if (free <= 0) {
     return [];
   }
 
-  const byId = tasksById(input.tasks.map(entry => entry.task));
-  const alive = new Set(input.tasks.filter(occupiesSlot).map(entry => entry.task.id));
+  const byId = tasksById(readableTasks(input.tasks));
+  const idle = readableTasks(input.tasks.filter(entry => !occupiesSlot(entry)));
 
-  return orderQueue([...byId.values()])
-    .filter(task => task.hold === undefined && !alive.has(task.id) && waitsFor(task, byId).length === 0)
+  return orderQueue(idle)
+    .filter(task => task.hold === undefined && waitsFor(task, byId).length === 0)
     .slice(0, free)
     .map(task => task.id);
+}
+
+function readableTasks(entries: readonly SlotTask[]): TaskState[] {
+  return entries.map(entry => entry.task).filter(task => task !== undefined);
 }

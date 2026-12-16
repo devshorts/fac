@@ -148,6 +148,16 @@ function applyConflict(
   return withConflictFix(moved, startConflictFix(workflow, { onFail: moved.stage, conflictStage: task.stage }));
 }
 
+/** Waits for a person whatever onFail says, because no earlier stage can fix the cause. */
+function applyBlocked(task: TaskState, result: Extract<StageResult, { kind: 'blocked' }>): TaskState {
+  return {
+    ...task,
+    status: 'blocked',
+    note: `${result.reason}; fix it, then fac resume ${task.id}`,
+    lastFailure: { stage: task.stage, reason: result.reason, context: result.failureContext },
+  };
+}
+
 function applyResult(task: TaskState, workflow: Workflow, result: StageResult): TaskState {
   switch (result.kind) {
     case 'pass':
@@ -156,6 +166,8 @@ function applyResult(task: TaskState, workflow: Workflow, result: StageResult): 
       return applyFail(task, workflow, result);
     case 'conflict':
       return applyConflict(task, workflow, result);
+    case 'blocked':
+      return applyBlocked(task, result);
     case 'error':
       return { ...task, status: 'failed', note: result.reason };
     case 'stopped':

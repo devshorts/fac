@@ -65,6 +65,14 @@ describe('dashboard detail pane', () => {
     expect(h.frame()).toContain('2. low, src/b.ts: rename it');
   });
 
+  it('shows why a git failure blocked the task', async () => {
+    const note = 'git push failed: fatal: no access; fix it, then fac resume T-001';
+
+    const h = await started([taskView('T-001', { status: 'blocked', stage: 'pr', runs: [PR_RUN], note })]);
+
+    expect(h.frame()).toContain(note);
+  });
+
   it('lists the conflicting files of a failed pr rebase', async () => {
     const view = taskView('T-001', { status: 'blocked', stage: 'pr', runs: [PR_RUN], note: 'pr failed' });
 

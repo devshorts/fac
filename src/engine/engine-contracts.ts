@@ -28,6 +28,8 @@ export type StageResult =
   | { kind: 'fail'; reason: string; failureContext: string }
   /** A command printed a `rebase conflict:` line (engine/rebase-conflict.ts) and exited non-zero. */
   | { kind: 'conflict'; reason: string; files: string[]; failureContext: string }
+  /** A failing command or an agent's final message gave a `BLOCKED:` line (engine/blocked-report.ts). */
+  | { kind: 'blocked'; reason: string; failureContext: string }
   | { kind: 'error'; reason: string }
   | { kind: 'stopped' }
   /** The stage did not run: its sizes exclude the task's size, a conflict fix skips it, or its skipUnless condition failed. */
@@ -47,7 +49,9 @@ export type StageResult =
  *   status ready, pendingFeedback = failureContext, and conflictFix = { stage, skips: the stages after onFail and
  *   before this one, up to the first command stage }, absent when skips is empty.
  * conflict without onFail -> blocked (note=reason).
- * fail and conflict (every branch) -> lastFailure = { stage, reason, context: failureContext }.
+ * blocked -> blocked whatever onFail says, note `<reason>; fix it, then fac resume <id>`; loops, conflictLoops, cycles,
+ *   pendingFeedback and conflictFix are unchanged.
+ * fail, conflict and blocked (every branch) -> lastFailure = { stage, reason, context: failureContext }.
  * pass -> clears lastFailure when lastFailure.stage === stage.
  * pass -> gate auto: next stage (status ready) or done when last; gate human: awaiting_gate;
  *   gate if-needed: awaiting_gate when needsHuman !== false, else like auto. When the task waits, the note is

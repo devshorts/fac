@@ -1,7 +1,7 @@
 import type { StageResult } from './engine-contracts.js';
 
 /** What one persona run can report; a StageResult without the kinds only whole stages have. */
-export type PersonaOutcome = Extract<StageResult, { kind: 'error' | 'fail' | 'pass' | 'stopped' }>;
+export type PersonaOutcome = Extract<StageResult, { kind: 'blocked' | 'error' | 'fail' | 'pass' | 'stopped' }>;
 
 export interface PersonaResult {
   result: PersonaOutcome;
@@ -13,10 +13,10 @@ function joinReasons(outcomes: readonly { reason: string }[]): string {
   return outcomes.map(outcome => outcome.reason).join('; ');
 }
 
-/** A failed persona gives its reason and its files, a passed one only its files. */
+/** A failed or blocked persona gives its reason and its files, a passed one only its files. */
 function failureSections({ result, written }: PersonaResult): string[] {
   const files = written === undefined ? [] : [written];
-  if (result.kind !== 'fail') {
+  if (result.kind !== 'fail' && result.kind !== 'blocked') {
     return files;
   }
   const detail = written ?? result.failureContext;
@@ -26,8 +26,8 @@ function failureSections({ result, written }: PersonaResult): string[] {
 
 /**
  * Folds the results of one round, in the order the personas ran, into the stage's result. stopped wins over error, error
- * over fail, fail over pass; the reasons of the winning kind are joined with "; ". A fail's context holds every persona's
- * files, so the stage it loops back to sees the whole round. Throws when no persona ran.
+ * over blocked, blocked over fail, fail over pass; the reasons of the winning kind are joined with "; ". The context of a
+ * block or a fail holds every persona's files, so the stage that reads it sees the whole round. Throws when no persona ran.
  */
 export function combinePersonaResults(results: readonly PersonaResult[]): PersonaOutcome {
   if (results.length === 0) {
@@ -44,13 +44,16 @@ export function combinePersonaResults(results: readonly PersonaResult[]): Person
     return { kind: 'error', reason: joinReasons(errors) };
   }
 
+  const failureContext = results.flatMap(failureSections).join('\n\n');
+
+  const blocks = outcomes.filter(outcome => outcome.kind === 'blocked');
+  if (blocks.length > 0) {
+    return { kind: 'blocked', reason: joinReasons(blocks), failureContext };
+  }
+
   const failures = outcomes.filter(outcome => outcome.kind === 'fail');
   if (failures.length > 0) {
-    return {
-      kind: 'fail',
-      reason: joinReasons(failures),
-      failureContext: results.flatMap(failureSections).join('\n\n'),
-    };
+    return { kind: 'fail', reason: joinReasons(failures), failureContext };
   }
 
   const passes = outcomes.filter(outcome => outcome.kind === 'pass');

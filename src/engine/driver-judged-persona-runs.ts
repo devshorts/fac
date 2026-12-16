@@ -13,6 +13,7 @@ import { personaOutputs } from '../config/schema.js';
 import { gateFileFor } from '../tasks/gate-questions.js';
 import { failsOwedVerdict } from '../tasks/owed-verdict.js';
 import { taskFamily } from '../tasks/task-family.js';
+import { parseBlockedReason } from './blocked-report.js';
 import { buildPrompt } from './prompt.js';
 import { parseSignals } from './signals.js';
 import { flagsReadFrom } from './stage-lookup.js';
@@ -141,6 +142,10 @@ export class JudgedPersonaRuns {
         return { kind: 'fail', reason, failureContext: `${reason}; see the run log for what the agent did.` };
       }
       this.deps.store.writeTaskFile(record.taskId, persona.captureTo, lastTurn);
+    }
+    const blockedReason = parseBlockedReason(lastTurn.split('\n'));
+    if (blockedReason !== undefined) {
+      return { kind: 'blocked', reason: blockedReason, failureContext: lastTurn };
     }
 
     return this.judge({

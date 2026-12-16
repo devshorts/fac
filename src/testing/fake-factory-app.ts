@@ -43,6 +43,7 @@ export interface TaskViewOptions {
   artifactUrl?: string;
   /** Defaults to false. */
   boardsUnpublished?: boolean;
+  gateQuestionCount?: number;
   queueRank?: string;
   dependsOn?: string[];
   hold?: Hold;
@@ -84,6 +85,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
     ...(options.artifactUrl === undefined ? {} : { artifactUrl: options.artifactUrl }),
     boardsUnpublished: options.boardsUnpublished ?? false,
     children: [],
+    ...(options.gateQuestionCount === undefined ? {} : { gateQuestionCount: options.gateQuestionCount }),
   };
 }
 

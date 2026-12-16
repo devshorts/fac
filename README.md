@@ -188,8 +188,9 @@ Cmd+arrow never reaches fac; macOS terminals keep it.
 ```
 
 The list shows tasks that need you or have an agent at work first, then the queue numbered in the
-order fac will start it, then done and cancelled tasks (press `A`). Tasks that wait on you show what they wait for,
-such as `approve plan` or `answer questions`.
+order fac will start it, then done and cancelled tasks (press `A`). Tasks that wait on you show how many questions
+they ask, such as `2 questions`, or what they wait for, such as `approve plan`. In a narrow list, the size column
+hides while a question count shows.
 
 The task view fills the terminal. Its header shows the task id and title, every workflow stage with the
 status pill, and a note line that says what happened and which keys come next. Powerline arrows (U+E0B0 and

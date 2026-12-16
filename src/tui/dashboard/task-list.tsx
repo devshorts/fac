@@ -2,6 +2,7 @@ import type { TaskView } from '../../engine/engine-contracts.js';
 import type { DashboardRow } from '../../views/task-order.js';
 import type { DashboardLayout } from '../screen-layout.js';
 
+import { questionCountLabel } from '../../views/task-labels.js';
 import { Card } from '../card.js';
 import { useKeyBindings } from '../key-bindings-context.js';
 import { plainLine, type StyledLine } from '../text/styled-text.js';
@@ -13,7 +14,7 @@ export interface TaskListProps {
   readonly rows: readonly DashboardRow[];
   readonly selectedId: string | undefined;
   readonly showAll: boolean;
-  /** Waiting text per row; undefined leaves the column blank. */
+  /** Waiting text of a row with no question count; undefined leaves the column blank. */
   readonly waitingFor: (view: TaskView) => string | undefined;
   readonly layout: DashboardLayout;
   /** Highlight the right border: the divider is grabbed. */
@@ -28,7 +29,11 @@ function listLines(props: TaskListProps): StyledLine[] {
     0
   );
 
-  const entries: TaskRowEntry[] = rows.map(row => ({ row, waiting: waitingFor(row.view) }));
+  const entries: TaskRowEntry[] = rows.map(row => ({
+    row,
+    waiting: questionCountLabel(row.view) ?? waitingFor(row.view),
+  }));
+
   const columns = taskRowColumns(entries, layout.listWidth);
 
   return taskListWindow(rows, selected, layout.listRows).map(line => {

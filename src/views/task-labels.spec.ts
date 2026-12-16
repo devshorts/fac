@@ -5,6 +5,7 @@ import { agentRun, commandRun, taskView, tuiTestConfig } from '../testing/fake-f
 import {
   compactStatusLine,
   gateKeyFile,
+  questionCountLabel,
   queueMarkers,
   sessionResumeCommandLine,
   shellQuote,
@@ -122,6 +123,19 @@ describe('waitingLabel', () => {
     },
   ])('$name', ({ view, keyFile, expected }) => {
     expect(waitingLabel(view, keyFile)).toBe(expected);
+  });
+});
+
+describe('questionCountLabel', () => {
+  it.each([
+    [undefined, undefined],
+    [0, undefined],
+    [1, '1 question'],
+    [2, '2 questions'],
+  ])('labels a count of %j as %j', (gateQuestionCount, expected) => {
+    const view = taskView('T-001', { status: 'awaiting_gate', gateQuestionCount });
+
+    expect(questionCountLabel(view)).toBe(expected);
   });
 });
 

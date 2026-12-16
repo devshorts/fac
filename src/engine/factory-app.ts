@@ -536,12 +536,6 @@ export class FactoryApp implements FactoryAppApi {
     return kind === 'onboard' ? 'HEAD' : this.config.workflow.baseBranch;
   }
 
-  private boardsUnpublished(task: TaskState): boolean {
-    const gate = this.readCurrentGate(task);
-
-    return gate !== undefined && hasUnpublishedBoards(gate);
-  }
-
   /** Onboard tasks start from whatever was checked out, so only their recorded cut sha is a meaningful base. */
   private comparedBranch(kind: TaskKind): string | undefined {
     return kind === 'onboard' ? undefined : this.config.workflow.baseBranch;
@@ -645,12 +639,15 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   private entry(task: TaskState): TaskEntry {
+    const gate = this.readCurrentGate(task);
+
     return {
       task,
       lastRun: task.runs.at(-1),
       gate: findStage(configForTask(this.config, task).workflow, task.stage)?.gate,
       artifactUrl: readTaskArtifact(this.deps.store.readTaskFile(task.id, TASK_ARTIFACT_FILE))?.url,
-      boardsUnpublished: this.boardsUnpublished(task),
+      boardsUnpublished: gate !== undefined && hasUnpublishedBoards(gate),
+      gateQuestionCount: task.status === 'awaiting_gate' ? gate?.questions.length : undefined,
     };
   }
 

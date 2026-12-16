@@ -40,4 +40,31 @@ describe('shipped factory skill', () => {
     expect(publish).toBeLessThan(gate);
     expect(text.slice(gate)).toContain('Publish design boards');
   });
+
+  it('shows task.note at a gate', () => {
+    const skill = skillText();
+    const start = skill.indexOf(GATE_HEADING);
+    const leadIn = skill.slice(start, skill.indexOf('**It has questions.**', start));
+
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(leadIn).toContain('task.note');
+  });
+
+  it('starts onboarding when asked to set up fac', () => {
+    const skill = skillText();
+    const start = skill.indexOf('## Set up fac in a repo');
+    const section = skill.slice(start, skill.indexOf('\n## ', start + 1));
+
+    expect(start).toBeGreaterThanOrEqual(0);
+
+    for (const phrase of [
+      'set up fac here',
+      'fac init --onboard',
+      'fac onboard',
+      'fac questions <id>',
+      'Present a gate',
+    ]) {
+      expect(section).toContain(phrase);
+    }
+  });
 });

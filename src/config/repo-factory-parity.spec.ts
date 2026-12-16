@@ -3,6 +3,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import YAML from 'yaml';
 
+import type { Persona } from './schema.js';
+
 import { formatGraphText } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
@@ -50,12 +52,26 @@ describe("this repo's .factory against the shipped defaults", () => {
     expect(ShippedConfig.load().workflow.tui.powerline).toBe(false);
   });
 
-  it.each(['builder', 'reviewer', 'designer', 'synthesizer'])(
+  it.each(['intake', 'planner', 'synthesizer', 'designer', 'builder', 'structure-reviewer', 'reviewer', 'onboarder'])(
     'keeps .factory/personas/%s.yaml identical to the shipped one',
     name => {
       expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
     }
   );
+
+  it('keeps .factory/personas/plan-critic.yaml equal to the shipped one apart from its runner and model', () => {
+    const withoutRunner = (persona: Persona | undefined): Partial<Persona> => ({
+      ...persona,
+      runner: undefined,
+      model: undefined,
+    });
+
+    const local = loadFactoryConfig(new FactoryPaths(path.dirname(defaultsDir))).personas.get('plan-critic');
+    const shipped = ShippedConfig.load().personas.get('plan-critic');
+
+    expect(local).toBeDefined();
+    expect(withoutRunner(local)).toEqual(withoutRunner(shipped));
+  });
 });
 
 describe("this repo's workflow graph", () => {
@@ -121,13 +137,5 @@ describe('shipped reviewer prompt', () => {
       expect(prompt).toContain(phrase);
     }
     expect(reviewer?.writes).toContain('pr-description.md');
-  });
-});
-
-describe('shipped sizing prompts', () => {
-  it.each(['intake', 'planner'])('match the .factory copy of %s.yaml', name => {
-    const file = `personas/${name}.yaml`;
-
-    expect(read(repoFactoryDir, file)).toBe(read(defaultsDir, file));
   });
 });

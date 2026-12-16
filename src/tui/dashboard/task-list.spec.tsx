@@ -10,6 +10,7 @@ import { dashboardRows } from '../../views/task-order.js';
 import { DEFAULT_KEY_BINDINGS } from '../key-binding-set.js';
 import { KeyBindingsProvider } from '../key-bindings-context.js';
 import { dashboardLayout } from '../screen-layout.js';
+import { ThemeContext, themeFor } from '../text/theme.js';
 import { TaskList } from './task-list.js';
 
 const TITLE = 'Export sessions as a nightly archive';
@@ -26,15 +27,17 @@ function listRows(views: readonly TaskView[], size: TerminalSize): { rows: strin
 
   const { lastFrame, unmount } = render(
     <KeyBindingsProvider keyBindings={DEFAULT_KEY_BINDINGS}>
-      <TaskList
-        rows={dashboardRows(views, false)}
-        selectedId={views[0]?.task.id}
-        showAll={false}
-        search=""
-        waitingFor={view => (view.needsYou ? 'approve plan' : undefined)}
-        layout={layout}
-        dividerActive={false}
-      />
+      <ThemeContext.Provider value={themeFor('truecolor')}>
+        <TaskList
+          rows={dashboardRows(views, false)}
+          selectedId={views[0]?.task.id}
+          showAll={false}
+          search=""
+          waitingFor={view => (view.needsYou ? 'approve plan' : undefined)}
+          layout={layout}
+          dividerActive={false}
+        />
+      </ThemeContext.Provider>
     </KeyBindingsProvider>
   );
 

@@ -19,3 +19,27 @@ export const PALETTE = {
 } as const;
 
 export type PaletteColor = keyof typeof PALETTE;
+
+/**
+ * An ANSI color name, or the default foreground at normal or faint intensity. White and the grays are left out: each
+ * equals the background of a common terminal theme.
+ */
+export type TerminalColor =
+  'black' | 'blueBright' | 'cyan' | 'default' | 'faint' | 'green' | 'greenBright' | 'magenta' | 'red' | 'yellow';
+
+/** PALETTE's names in the terminal's own colors, so the TUI follows the user's terminal theme. */
+export const TERMINAL_PALETTE: Readonly<Record<PaletteColor, TerminalColor>> = {
+  cyan: 'cyan',
+  yellow: 'yellow',
+  green: 'green',
+  red: 'red',
+  magenta: 'magenta',
+  code: 'blueBright',
+  dim: 'faint',
+  text: 'default',
+  bright: 'default',
+  border: 'faint',
+  greenDark: 'greenBright',
+  hunk: 'cyan',
+  ink: 'black',
+};

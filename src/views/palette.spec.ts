@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { PALETTE } from './palette.js';
+import { PALETTE, type PaletteColor, TERMINAL_PALETTE, type TerminalColor } from './palette.js';
 
 describe('PALETTE', () => {
   it('holds the palette of the approved boards plus ink for text on fills', () => {
@@ -19,5 +19,16 @@ describe('PALETTE', () => {
       hunk: '#5fa8b8',
       ink: '#0d1117',
     });
+  });
+});
+
+describe('TERMINAL_PALETTE', () => {
+  it('gives every PALETTE name a terminal color', () => {
+    expectTypeOf(TERMINAL_PALETTE).toEqualTypeOf<Readonly<Record<PaletteColor, TerminalColor>>>();
+    expect(Object.keys(TERMINAL_PALETTE).sort()).toEqual(Object.keys(PALETTE).sort());
+  });
+
+  it('keeps normal and bright text in the default foreground and makes dim text and borders faint', () => {
+    expect(TERMINAL_PALETTE).toMatchObject({ text: 'default', bright: 'default', dim: 'faint', border: 'faint' });
   });
 });

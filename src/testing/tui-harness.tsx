@@ -13,8 +13,8 @@ import { App, type TuiAppProps } from '../tui/app.js';
 import { DEFAULT_KEY_BINDINGS } from '../tui/key-binding-set.js';
 import { type TerminalSize } from '../tui/screen-layout.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
+import { themeFor } from '../tui/text/theme.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
-import { PALETTE } from '../views/palette.js';
 import { AnsiFrame } from './ansi-frame.js';
 import { FakeFactoryApp, type LoggedRunRecord, tuiTestConfig } from './fake-factory-app.js';
 import { SettableClockEnv } from './settable-clock-env.js';
@@ -96,6 +96,11 @@ export class TuiHarness {
   }
 
   private instance: ReturnType<typeof render> | undefined;
+
+  /** Background of the selected task row and the filled tab under the app's palette. */
+  private get selectionFill(): string | undefined {
+    return themeFor(this.app.config.workflow.tui.palette).text('ink', 'cyan').backgroundColor;
+  }
 
   private constructor(
     private readonly root: string,
@@ -219,7 +224,7 @@ export class TuiHarness {
     const frame = this.styledFrame();
 
     const row = frame.rows.findIndex(
-      (text, index) => SELECTED_ROW.test(text) && frame.styleAt(index, TASK_ID_COLUMN).bg === PALETTE.cyan
+      (text, index) => SELECTED_ROW.test(text) && frame.styleAt(index, TASK_ID_COLUMN).bg === this.selectionFill
     );
 
     return SELECTED_ROW.exec(frame.rows[row] ?? '')?.[1];
@@ -351,7 +356,7 @@ export class TuiHarness {
         continue;
       }
       const style = frame.styleAt(stripRow, match.index);
-      if (style.bg === PALETTE.cyan) {
+      if (style.bg === this.selectionFill) {
         return { label: match[0], filled: true };
       }
       if (style.underline) {

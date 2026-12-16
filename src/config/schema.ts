@@ -278,11 +278,16 @@ export function loopTarget(stage: Stage): { onFail: string; maxLoops: number; co
 export const ClaudeFullModeSchema = z.enum(['auto', 'bypassPermissions']);
 export type ClaudeFullMode = z.infer<typeof ClaudeFullModeSchema>;
 
+export const TuiPaletteSchema = z.enum(['truecolor', 'terminal']);
+export type TuiPalette = z.infer<typeof TuiPaletteSchema>;
+
 export const TuiSettingsSchema = z.strictObject({
   /** SGR mouse reporting in the TUI; M toggles it for the session. */
   mouse: z.boolean().default(true),
   /** Joins the stage row with U+E0B0 and U+E0B1, which only powerline and Nerd Fonts have. */
   powerline: z.boolean().default(false),
+  /** truecolor: fac's own colors. terminal: the terminal's ANSI colors and default foreground. */
+  palette: TuiPaletteSchema.default('truecolor'),
 });
 
 export const WorkflowSchema = z

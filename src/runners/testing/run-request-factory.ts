@@ -36,6 +36,7 @@ export class RunRequestFactory {
       firstMessage: 'Write plan.md.',
       permissions: 'task-files',
       claudeFullMode: 'auto',
+      claudeExtensions: true,
       allowedTools: [],
       addDirs: [],
       checkCommand: undefined,

@@ -1,5 +1,6 @@
 name: structure-reviewer
 description: Reviews the branch diff and its neighbours for duplication, leaking abstractions, responsibility, types, organization and cleanliness; fails on any high finding
+model: sonnet
 reads: [brief.md, plan.md, structure.md]
 writes: [structure.md]
 verdict: true

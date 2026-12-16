@@ -40,6 +40,8 @@ export type StageResult =
  * fail + onFail -> loops[stage]+1; if > maxLoops -> blocked, else stage=onFail, status ready,
  *   pendingFeedback = failureContext, conflictFix removed.
  * fail without onFail -> blocked (note=reason).
+ * fail or conflict that would go back to onFail -> cycles+1; when cycles already equals workflow.maxCycles -> blocked
+ *   instead, note `<reason> (already sent back <n> times, the maxCycles limit)`.
  * conflict + onFail -> conflictLoops[stage]+1, loops unchanged; if > conflictLoops -> blocked, note
  *   `rebase conflict persisted after <n> attempts; conflicting files: <files joined by ", ">`, else stage=onFail,
  *   status ready, pendingFeedback = failureContext, and conflictFix = { stage, skips: the stages after onFail and
@@ -83,9 +85,11 @@ export type InboxEffect =
  *   ignored.
  * message(text): awaiting_gate -> same as reply for the current stage; other statuses -> effect chat.
  * pause: ready|running -> paused. stop: same as pause. resume: paused|blocked|failed -> ready, note cleared,
- *   loops[stage] and conflictLoops[stage] reset to 0, conflictFix kept. Ignored otherwise.
+ *   loops[stage] and conflictLoops[stage] reset to 0, cycles reset to 0 when it was blocked, conflictFix kept.
+ *   Ignored otherwise.
  * resume(from): paused|blocked|failed and resumeFromProblem undefined -> stage=from, ready, note/lastFailure/
  *   pendingFeedback/conflictFix removed, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage),
+ *   cycles reset to 0 when it was blocked,
  *   pendingFeedback = `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the
  *   stage before the move back to from). Invalid from or other status: ignored.
  * cancel: any status except done|cancelled -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback

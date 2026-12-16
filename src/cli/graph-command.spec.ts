@@ -284,7 +284,7 @@ describe('fac graph --files', () => {
 
     const lines = output.split('\n');
     expect(lines[0]).toBe('By stage');
-    expect(lineOf(output, '\u2500\u2500 intake')).toContain('intake (claude)');
+    expect(lineOf(output, '\u2500\u2500 intake')).toContain('intake (claude sonnet)');
     const pr = lines.findIndex(line => line.endsWith('\u2500\u2500 pr  command'));
     expect(pr).toBeGreaterThan(0);
     expect(lines[pr + 1]).toMatch(/\u2500\u2500 ci /);

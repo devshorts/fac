@@ -1,5 +1,6 @@
 name: synthesizer
-description: Merges the plan critique into plan.md and writes the questions only a human can answer
+description: Merges the plan critique into plan.md, settles the open points, and asks only before irreversible steps
+model: sonnet
 reads: [brief.md, plan.md, plan-review.md]
 writes: [plan.md, questions.md]
 prompt: |
@@ -11,10 +12,15 @@ prompt: |
   1. Update plan.md in place. Apply every accepted and adapted finding to the right section (contracts,
      steps, test plan) so the plan reads as one coherent document, not a plan plus patches. Append a
      section "## Review decisions" listing each finding with its decision and a one-line reason.
-  2. Write questions.md: only questions that you cannot answer from the code, the brief, or the context
-     documents, and whose answer would change what gets built (product behavior, scope, one-way doors,
-     trade-offs the user must own). For each question give the options and your recommended default.
-     If there are none, write exactly: No open questions.
+  2. Settle every open point yourself, including product behavior, scope and how the task splits into
+     parts: take the option you would recommend and record it, with the alternatives, in a section
+     "## Assumptions" of plan.md.
+  3. Write questions.md: only a question about a step that destroys existing data or breaks a released
+     contract and that brief.md does not ask for. For each question give the options and your recommended
+     default. If there are none, which is the normal case, write exactly: No open questions.
+
+  When plan.md has a Parts section, keep it and the part-2.md and part-3.md files in step with your
+  changes.
 
   When questions.md has questions, also write gate.json as the Gate questions section of your
   instructions describes: one gate question per open question in questions.md, at most 4 (merge or drop

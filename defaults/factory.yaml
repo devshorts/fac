@@ -17,7 +17,8 @@
 # onFail, with the conflicting files and the base-branch commits as feedback, but counts
 # against conflictLoops (default 5, per stage visit) instead of maxLoops. Once onFail passes,
 # the stages before the next `run` stage are skipped, each with a skipped run, so a conflict
-# fix gets no new review.
+# fix gets no new review. maxCycles caps how many times a task may go back in total, over all
+# its stages, failures and conflicts together; the task is then blocked until you resume it.
 #
 # Each task has a size: small, medium or large. `fac new --size` sets it; otherwise intake picks
 # it with a `SIZE: SMALL|MEDIUM|LARGE` line. `sizes` lists the sizes a stage runs for (absent = all);
@@ -46,6 +47,13 @@ maxParallel: 3
 # claude --permission-mode for personas with `permissions: full` (auto | bypassPermissions).
 claudeFullMode: auto
 
+# How many times a task may go back to an earlier stage before it waits for you (default 2).
+maxCycles: 2
+
+# true lets claude agents load the skills, MCP servers and subagents of this machine and repo. Each adds
+# to the tokens every run starts with. Settings, hooks and CLAUDE.md files load either way.
+claudeExtensions: false
+
 vars:
   # Your deploy command. Runs from a detached checkout of origin/<baseBranch> after merge.
   deploy: 'echo "Set vars.deploy in .factory/factory.yaml" >&2; exit 1'
@@ -61,7 +69,7 @@ stages:
     persona: intake
 
   - name: plan
-    description: Write plan.md with contracts first, files to touch, and a test plan
+    description: Write plan.md with contracts first, files to touch, and a test plan; splits a large change into at most 3 ordered parts
     persona: planner
     gate: if-needed
     sizes: [medium, large]
@@ -72,7 +80,7 @@ stages:
     sizes: [large]
 
   - name: synthesize
-    description: Fold the critique into plan.md and list open questions; stops only if the questions need you
+    description: Fold the critique into plan.md and settle open points; stops only before an irreversible step
     persona: synthesizer
     gate: if-needed
     sizes: [large]
@@ -154,7 +162,7 @@ stages:
     gateNote: 'CI is green. Approving merges PR #${FAC_PR_NUMBER} and deploys ${FAC_BASE_BRANCH}.'
 
   - name: merge
-    description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request and queue a held task for any open medium review findings
+    description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request, queue the next parts of a split task, and queue a held task for any open medium review findings
     # The merge approval is the ci stage's gate above; a gate here would wait only after merging.
     # To merge automatically, set the ci stage's gate to `auto` or delete its gate line.
     onFail: build
@@ -182,6 +190,26 @@ stages:
       fi
       gh pr merge "$FAC_BRANCH" --squash
       # The pull request is merged, so nothing below may fail the stage.
+      # The parts run in order at the top of the queue: part 2 after this task, part 3 after part 2.
+      queue_parts() {
+        previous="$FAC_TASK_ID"
+        for part in "$FAC_TASK_DIR/part-2.md" "$FAC_TASK_DIR/part-3.md"; do
+          grep -q '[^[:space:]]' "$part" 2>/dev/null || continue
+          title="$(sed -n '1s/^#* *//p' "$part")"
+          created="$(eval "$FAC_CLI"' new --parent "$FAC_TASK_ID" --after "$previous" --brief-file "$part" "$title"')" || return 1
+          printf '%s\n' "$created"
+          id="$(printf '%s\n' "$created" | sed -n 's/^Created \([^ ]*\) .*/\1/p')"
+          if [ "$previous" = "$FAC_TASK_ID" ]; then
+            eval "$FAC_CLI"' queue move "$id" --top' || return 1
+          else
+            eval "$FAC_CLI"' queue move "$id" --after "$previous"' || return 1
+          fi
+          previous="$id"
+        done
+      }
+      if ! queue_parts; then
+        echo "not every part of this task was queued; the briefs are $FAC_TASK_DIR/part-2.md and part-3.md" >&2
+      fi
       followups="$FAC_TASK_DIR/followups.md"
       if grep -q '[^[:space:]]' "$followups" 2>/dev/null; then
         if ! eval "$FAC_CLI"' new --hold --brief-file "$followups" "Follow-ups from $FAC_TASK_ID: $FAC_TASK_TITLE"'; then

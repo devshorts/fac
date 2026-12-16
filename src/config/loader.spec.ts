@@ -50,14 +50,16 @@ const DESIGNER_PROMPT_PHRASES = [
 const PLANNER_SPLIT_PHRASES = [
   'Before you finish the plan, estimate',
   '## Estimate',
-  '## Proposed split',
-  'NEEDS_HUMAN: YES',
-  'Propose a split for every large task',
-  'why the task cannot be divided',
-  'fits both limits',
-  'leaves main working when merged alone',
-  'its title, its acceptance criteria, the files it changes, and the tasks it waits for',
-  'Tasks that can run at the same time should not change the same files',
+  '## Parts',
+  'never ask a person',
+  'One, when it adds no more than about 600 lines',
+  'Two, when it adds more',
+  'Never more than three',
+  'this task is a part of another: it is already split',
+  'the parts merge one after another, in order',
+  'nothing a user can reach is half built',
+  'Write part-2.md, and part-3.md when there are three',
+  'End with `NEEDS_HUMAN: NO`',
 ] as const;
 
 const STRUCTURE_PROMPT_PHRASES = [
@@ -906,16 +908,16 @@ stages:
     }
   });
 
-  it.each(['planner', 'intake'])('ships the same change limits in the %s prompt', name => {
+  it.each(['planner', 'intake'])('ships the same change limit in the %s prompt', name => {
     initFactory(fixture.paths, { force: false });
 
     const prompt = loadFactoryConfig(fixture.paths).personas.get(name)?.prompt.replace(/\s+/g, ' ');
 
-    expect(prompt).toContain('about 10 production files or about 400 changed lines');
+    expect(prompt).toContain('about 600 lines of production code');
     expect(prompt).toContain('every changed file except specs and test fixtures');
   });
 
-  it('ships a planner prompt that estimates the change and splits it by the limits', () => {
+  it('ships a planner prompt that estimates the change and splits it into ordered parts without asking', () => {
     initFactory(fixture.paths, { force: false });
 
     const prompt = loadFactoryConfig(fixture.paths).personas.get('planner')?.prompt.replace(/\s+/g, ' ');
@@ -925,12 +927,43 @@ stages:
     }
   });
 
-  it('ships an intake prompt that marks a request past either limit large', () => {
+  it.each(['builder', 'reviewer'])('ships a %s prompt that keeps to part 1 of a split task', name => {
+    const prompt = ShippedConfig.load().personas.get(name)?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain('When plan.md has a Parts section');
+  });
+
+  it('runs the routine personas on sonnet and leaves the builder and reviewer on the account default', () => {
+    const { personas } = ShippedConfig.load();
+    const model = (name: string) => personas.get(name)?.model;
+
+    expect(['intake', 'synthesizer', 'structure-reviewer', 'ci-shepherd'].map(model)).toEqual([
+      'sonnet',
+      'sonnet',
+      'sonnet',
+      'sonnet',
+    ]);
+
+    expect(model('planner')).toBe('opus');
+    expect(['builder', 'reviewer'].map(model)).toEqual([undefined, undefined]);
+  });
+
+  it('ships maxCycles 2 and claude agents without extensions', () => {
+    expect(ShippedConfig.load().workflow).toMatchObject({ maxCycles: 2, claudeExtensions: false });
+  });
+
+  it('rejects maxCycles below 1', () => {
+    fixture.write('factory.yaml', `maxCycles: 0\n${WORKFLOW}`);
+
+    expect(() => loadFactoryConfig(fixture.paths)).toThrow(/maxCycles/);
+  });
+
+  it('ships an intake prompt that marks a request past the limit large', () => {
     initFactory(fixture.paths, { force: false });
 
     const prompt = loadFactoryConfig(fixture.paths).personas.get('intake')?.prompt.replace(/\s+/g, ' ');
 
-    expect(prompt).toContain('A request that clearly passes either limit is large');
+    expect(prompt).toContain('A request that clearly passes the limit is large');
   });
 
   it('ships a pr stage that builds the body with fac pr-body', () => {

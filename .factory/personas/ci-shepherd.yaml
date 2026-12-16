@@ -1,5 +1,6 @@
 name: ci-shepherd
 description: Watches pull request checks and fixes failures, pushing up to 3 rounds, until CI is green
+model: sonnet
 permissions: full
 verdict: true
 reads: [plan.md, review.md]

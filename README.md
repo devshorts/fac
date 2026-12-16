@@ -53,7 +53,7 @@ order. Before each stage, a task whose branch has no commits and whose worktree 
 the newest base branch on origin, so a task that waited starts from current code. A stage is an
 agent persona (claude or agy), a shell command, or cleanup. After a stage passes, its gate decides
 whether to continue or wait for you. Failed reviews and checks loop back to an earlier stage a
-bounded number of times before the task blocks. Each task has a size, small, medium or large, that
+bounded number of times before the task blocks: each stage has its own limit, and `maxCycles` (default 2) limits the total for the task. Each task has a size, small, medium or large, that
 intake picks (or `fac new --size` sets); small tasks skip planning, design and the structure
 review, and medium tasks skip the plan critique and design. The structure review (persona
 structure-reviewer, medium and large tasks) looks for duplication, leaking abstractions and poor
@@ -70,13 +70,15 @@ a driver; the driver alone changes task state.
 `fac init` writes three things you own and commit:
 
 - `.factory/factory.yaml`: the workflow. Stages, gates (`auto`, `human`, `if-needed`) and gate
-  notes (`gateNote`), loops (`onFail`, `maxLoops`), stage sizes (`sizes` lists the task sizes a stage
+  notes (`gateNote`), loops (`onFail`, `maxLoops`, and
+  `maxCycles` for the whole task), stage sizes (`sizes` lists the task sizes a stage
   runs for, and `skipUnless` skips a stage when an earlier stage reported `<SIGNAL>: NO`), the base
   branch, a `setup` command for new worktrees (it runs again when a task moves to a newer base, so it
   must be safe to repeat), and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the
   deploy stage can pass, or remove the stage. Set `vars.check` to your check command, such as
-  `pnpm check && pnpm build`, and a claude reviewer runs it and fails the review when it fails. The
-  file's header comment documents every field.
+  `pnpm check && pnpm build`, and a claude reviewer runs it and fails the review when it fails. Claude
+  agents start without your skills, MCP servers and subagents, which saves tokens on every run; set
+  `claudeExtensions: true` to load them. The file's header comment documents every field.
 - `.factory/personas/<name>.yaml`: who runs each persona stage. Runner, model, permissions
   (`task-files` or `full`), the files it reads and must write, and its prompt. Put
   repo-specific notes for one persona in `<name>.local.md` next to it.

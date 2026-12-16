@@ -257,7 +257,14 @@ export const WorkflowSchema = z
     setup: z.string().optional(),
     /** Exported to commands and personas as FAC_VAR_<NAME_UPPER_SNAKE>. */
     vars: z.record(z.string(), z.string()).default({}),
+    /**
+     * How many times a task may go back to an earlier stage, over all its stages, failures and rebase conflicts
+     * together, before it is blocked for a person. Resuming the blocked task allows as many again.
+     */
+    maxCycles: z.number().int().positive().default(2),
     claudeFullMode: ClaudeFullModeSchema.default('auto'),
+    /** Whether claude agents load skills, MCP servers and subagents; each adds to the tokens every run starts with. */
+    claudeExtensions: z.boolean().default(false),
     stages: z.array(StageSchema).min(1),
     tui: TuiSettingsSchema.prefault({}),
   })

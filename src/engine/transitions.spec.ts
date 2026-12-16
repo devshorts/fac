@@ -249,6 +249,43 @@ describe('applyStageResult', () => {
     expect(waitsAtGate(gate, needsHuman)).toBe(expected);
   });
 
+  it.each([{ kind: 'fail', reason: 'verdict FAIL', failureContext: 'fix the bug' }, CONFLICT] as const)(
+    'a $kind that sends the task back counts one cycle',
+    result => {
+      const after = stageResult(EngineFixtures.task({ stage: 'pr', cycles: 1 }), result);
+
+      expect(after).toMatchObject({ stage: 'build', status: 'ready', cycles: 2 });
+    }
+  );
+
+  it.each([{ kind: 'fail', reason: 'verdict FAIL', failureContext: 'fix the bug' }, CONFLICT] as const)(
+    'a $kind at maxCycles blocks although its own stage has loops left',
+    result => {
+      const after = stageResult(EngineFixtures.task({ stage: 'pr', cycles: 2 }), result);
+
+      expect(after).toMatchObject({ stage: 'pr', status: 'blocked', cycles: 2 });
+      expect(after.note).toBe(`${result.reason} (already sent back 2 times, the maxCycles limit)`);
+      expect(after.lastFailure?.context).toBe(result.failureContext);
+    }
+  );
+
+  it('a pass keeps the cycles', () => {
+    const after = stageResult(EngineFixtures.task({ stage: 'build', cycles: 2 }), { kind: 'pass' });
+
+    expect(after).toMatchObject({ stage: 'review', cycles: 2 });
+  });
+
+  it.each([
+    { status: 'blocked', cycles: 0 },
+    { status: 'paused', cycles: 2 },
+    { status: 'failed', cycles: 2 },
+  ] as const)('resuming a $status task leaves $cycles of 2 cycles counted', ({ status, cycles }) => {
+    const task = EngineFixtures.task({ stage: 'pr', status, cycles: 2 });
+
+    expect(inbox(task, { type: 'resume', at: AT }).task.cycles).toBe(cycles);
+    expect(inbox(task, { type: 'resume', from: 'build', at: AT }).task.cycles).toBe(cycles);
+  });
+
   it('notes the reason and count when blocked beyond maxLoops', () => {
     const before = EngineFixtures.task({ stage: 'review', loops: { review: 2 } });
 

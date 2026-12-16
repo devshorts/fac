@@ -25,6 +25,7 @@ export type ClaudeArgsInput = Pick<
   | 'addDirs'
   | 'allowedTools'
   | 'checkCommand'
+  | 'claudeExtensions'
   | 'claudeFullMode'
   | 'model'
   | 'permissions'
@@ -55,6 +56,9 @@ export type ClaudeLine =
 export const RESUME_TARGET_NOT_FOUND = 'resume_target_not_found';
 
 const STREAM_FLAGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
+
+/** Settings, hooks and CLAUDE.md files still load: they hold the rules the agent must follow. */
+const NO_EXTENSIONS_FLAGS = ['--disable-slash-commands', '--strict-mcp-config', '--disallowedTools', 'Agent'];
 
 function sessionArgs(session: ClaudeSession): string[] {
   return session.kind === 'new' ? ['--session-id', session.id] : ['--resume', session.id];
@@ -108,6 +112,7 @@ export function buildClaudeArgs(input: ClaudeArgsInput, session: ClaudeSession):
   return [
     ...STREAM_FLAGS,
     ...sessionArgs(session),
+    ...(input.claudeExtensions ? [] : NO_EXTENSIONS_FLAGS),
     '--name',
     input.sessionName,
     ...permissionArgs(input),

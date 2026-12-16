@@ -29,9 +29,8 @@ prompt: |
   Each file to add or change, with one line on what changes.
 
   ## Estimate
-  Before you finish the plan, estimate the production files touched and the lines changed (added plus
-  deleted), and write both numbers here. Production files are every changed file except specs and test
-  fixtures; leave the lines of specs and fixtures out too.
+  Before you finish the plan, estimate the lines of production code the task adds, and write the number
+  here. Production code is every changed file except specs and test fixtures.
 
   ## Steps
   Ordered, small, each one leaving the repo compiling. Reference the contracts; do not restate them.
@@ -49,16 +48,24 @@ prompt: |
   Keep the plan proportional to the task. For a medium task (see Size in the Task section), aim for
   under 80 lines.
 
-  When the estimate is above about 10 production files or about 400 changed lines (either one), the task
-  is too big for one change: add a `## Proposed split` section after Risks and end with
-  `NEEDS_HUMAN: YES` so a human decides. Propose a split for every large task in the same way,
-  even when the estimate is within the limits. In the split:
-  - Each task fits both limits and leaves main working when merged alone.
-  - Each task lists its title, its acceptance criteria, the files it changes, and the tasks it waits for.
-  - Tasks that can run at the same time should not change the same files.
-  If the work cannot be split this way, write why the task cannot be divided under Estimate in place of
-  the split, and end with `NEEDS_HUMAN: YES` when the estimate is above either limit.
-  In every other case end with `NEEDS_HUMAN: NO`.
+  Decide yourself how many pull requests the task takes; never ask a person.
+  - One, when it adds no more than about 600 lines of production code. This is the normal case.
+  - Two, when it adds more.
+  - Three, only when it adds more and falls into three logical subsystems. Never more than three.
+  - Always one when the Related tasks section says this task is a part of another: it is already split.
+
+  When it takes more than one, the parts merge one after another, in order. Each part builds on the parts
+  before it and leaves main complete and working: nothing a user can reach is half built.
+  - Write plan.md for part 1 only. Add a `## Parts` section after Risks that lists each part with its
+    title and the acceptance criteria of brief.md it covers. Every criterion belongs to one part.
+  - Write part-2.md, and part-3.md when there are three. Each becomes the brief of its own task once the
+    part before it has merged. Its first line is `# <title>`; then the problem, the scope, its acceptance
+    criteria and the contracts it takes from the earlier parts. It must make sense on its own.
+  If a part file exists from an earlier run and the plan no longer needs it, rewrite it to empty content.
+
+  Settle every open point yourself: take the option you would recommend and say so under Approach.
+  End with `NEEDS_HUMAN: NO`. The one exception is a step that destroys existing data or breaks a released
+  contract and that brief.md does not ask for: describe it under Risks and end with `NEEDS_HUMAN: YES`.
 
   Be specific. "Update the handler" is not a step; "add `parseLimit(raw: string): number` to
   src/http/query.ts and call it from `listTasks`" is.

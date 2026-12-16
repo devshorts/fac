@@ -8,14 +8,15 @@ export const PROPOSE_STAGE = 'propose';
 
 /**
  * scan (onboarder, gate auto) -> trial-checks (trial-checks) -> propose (onboarder, gate human) -> apply
- * (apply-onboarding) -> cleanup. Copies baseBranch, branchPrefix, claudeFullMode and tui from base; setup is undefined
- * and vars is {} because onboarding proposes those values.
+ * (apply-onboarding) -> cleanup. Copies baseBranch, branchPrefix, claudeFullMode, claudeExtensions and tui from base;
+ * setup is undefined and vars is {} because onboarding proposes those values.
  */
 export function onboardWorkflow(base: Workflow): Workflow {
   return WorkflowSchema.parse({
     baseBranch: base.baseBranch,
     branchPrefix: base.branchPrefix,
     claudeFullMode: base.claudeFullMode,
+    claudeExtensions: base.claudeExtensions,
     tui: base.tui,
     stages: [
       {

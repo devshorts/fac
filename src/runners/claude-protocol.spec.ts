@@ -19,6 +19,7 @@ function input(overrides: Partial<ClaudeArgsInput> = {}): ClaudeArgsInput {
     systemPrompt: 'Be brief.',
     permissions: 'task-files',
     claudeFullMode: 'auto',
+    claudeExtensions: true,
     allowedTools: [],
     addDirs: [],
     checkCommand: undefined,
@@ -101,6 +102,22 @@ describe('buildClaudeArgs', () => {
     ]);
 
     expect(args).not.toContain('--session-id');
+  });
+
+  it.each([
+    { kind: 'new', id: 'sid-6' },
+    { kind: 'resume', id: 'sid-6' },
+  ] as const)('starts a $kind session without skills, MCP servers and subagents when extensions are off', session => {
+    const args = buildClaudeArgs(input({ claudeExtensions: false }), session);
+
+    expect(args.slice(STREAM.length + 2, STREAM.length + 6)).toEqual([
+      '--disable-slash-commands',
+      '--strict-mcp-config',
+      '--disallowedTools',
+      'Agent',
+    ]);
+
+    expect(args).not.toContain('--setting-sources');
   });
 
   it('appends check rules after the task-files tools and before persona tools', () => {

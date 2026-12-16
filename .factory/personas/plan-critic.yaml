@@ -1,5 +1,6 @@
 name: plan-critic
 description: Independent second-model critique of plan.md, blunt and ranked by severity
+model: sonnet
 reads: [brief.md, plan.md]
 captureTo: plan-review.md
 prompt: |

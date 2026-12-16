@@ -21,6 +21,8 @@ export interface RunRequest {
   model?: string;
   permissions: PermissionLevel;
   claudeFullMode: ClaudeFullMode;
+  /** claude: false starts the session without skills, MCP servers and subagents. agy ignores it. */
+  claudeExtensions: boolean;
   allowedTools: string[];
   /** Extra directories the agent may access (the task folder, since cwd is the worktree). */
   addDirs: string[];

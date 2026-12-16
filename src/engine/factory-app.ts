@@ -672,6 +672,7 @@ export class FactoryApp implements FactoryAppApi {
       setupDone: false,
       loops: {},
       conflictLoops: {},
+      cycles: 0,
       inboxCursor: 0,
       runs: [],
       ...(queue.size === undefined ? {} : { size: { value: queue.size, source: 'given' as const } }),

@@ -44,9 +44,7 @@ class SplitFixture {
 function split(): SplitFixture {
   const fixture = new SplitFixture();
 
-  onTestFinished(() => {
-    fixture.h.dispose();
-  });
+  onTestFinished(() => fixture.h.dispose());
 
   return fixture;
 }

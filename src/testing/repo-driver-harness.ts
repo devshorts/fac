@@ -65,6 +65,11 @@ export class RepoDriverHarness {
     });
   }
 
+  /** Makes state.yaml unreadable to this build, as a save by a newer fac with a new state field does. */
+  addUnknownStateField(taskId: string): void {
+    fs.appendFileSync(this.repo.paths.stateFile(taskId), 'fieldFromNewerFac: 0\n');
+  }
+
   append(taskId: string, event: InboxEvent): void {
     this.store.appendInbox(taskId, event);
   }

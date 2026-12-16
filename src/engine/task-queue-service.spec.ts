@@ -57,6 +57,22 @@ class QueueFixture {
   order(): string[] {
     return this.service.queue().map(entry => entry.view.task.id);
   }
+
+  /** A queued task the start policy may start. */
+  releasedTask(title: string): TaskState {
+    const task = this.h.newTask(title);
+    this.service.setHold(task.id, undefined);
+
+    return task;
+  }
+
+  /** A task whose state.yaml has a field the schema does not know. */
+  unreadableTask(title: string): TaskState {
+    const task = this.releasedTask(title);
+    this.h.addUnknownStateField(task.id);
+
+    return task;
+  }
 }
 
 describe('TaskQueueService', () => {
@@ -217,5 +233,55 @@ describe('TaskQueueService', () => {
 
     expect(started).toEqual([first.id]);
     expect(q.h.starter.started).toEqual([first.id]);
+  });
+
+  it('startEligible counts a live driver whose state is unreadable', () => {
+    const q = new QueueFixture(1);
+    q.lock(q.unreadableTask('Running').id);
+    q.releasedTask('Next');
+
+    const started = q.service.startEligible();
+
+    expect(started).toEqual([]);
+    expect(q.h.starter.started).toEqual([]);
+  });
+
+  it('startEligible fills only the slots that unreadable live drivers leave free', () => {
+    const q = new QueueFixture(2);
+    q.lock(q.unreadableTask('Running').id);
+    const second = q.h.newTask('Second');
+    const first = q.h.newTask('First');
+    q.service.move(first.id, { kind: 'top' });
+    q.service.setHold(second.id, undefined);
+    q.service.setHold(first.id, undefined);
+
+    const started = q.service.startEligible();
+
+    expect(started).toEqual([first.id]);
+    expect(q.h.starter.started).toEqual([first.id]);
+  });
+
+  it('startEligible gives no slot to an unreadable task without a live driver, and never starts it', () => {
+    const q = new QueueFixture(1);
+    q.unreadableTask('Unreadable');
+    const next = q.releasedTask('Next');
+
+    const started = q.service.startEligible();
+
+    expect(started).toEqual([next.id]);
+    expect(q.h.starter.started).toEqual([next.id]);
+  });
+
+  it('startEligible keeps a task queued while its dependency is unreadable', () => {
+    const q = new QueueFixture(3);
+    const dependency = q.h.newTask('Dependency');
+    const waiting = q.releasedTask('Waiting');
+    q.service.addDependency(waiting.id, dependency.id);
+    q.h.addUnknownStateField(dependency.id);
+
+    const started = q.service.startEligible();
+
+    expect(started).toEqual([]);
+    expect(q.order()).toEqual([waiting.id]);
   });
 });

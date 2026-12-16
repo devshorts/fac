@@ -15,6 +15,10 @@ function started(id: string, status: TaskStatus, driverAlive: boolean): SlotTask
   return { task: EngineFixtures.task({ id, status, runs: [STARTED_RUN] }), driverAlive };
 }
 
+function unreadable(driverAlive: boolean): SlotTask {
+  return { task: undefined, driverAlive };
+}
+
 describe('occupiesSlot', () => {
   it.each<{ name: string; entry: SlotTask; expected: boolean }>([
     { name: 'running with a live driver', entry: started('T-001', 'running', true), expected: true },
@@ -25,6 +29,8 @@ describe('occupiesSlot', () => {
     { name: 'blocked', entry: started('T-001', 'blocked', false), expected: false },
     { name: 'failed', entry: started('T-001', 'failed', false), expected: false },
     { name: 'done', entry: started('T-001', 'done', false), expected: false },
+    { name: 'unreadable with a live driver', entry: unreadable(true), expected: true },
+    { name: 'unreadable without a driver', entry: unreadable(false), expected: false },
   ])('$name -> $expected', ({ entry, expected }) => {
     expect(occupiesSlot(entry)).toBe(expected);
   });
@@ -49,6 +55,12 @@ describe('tasksToStart', () => {
       tasks: [started('T-001', 'running', true), queued('T-002', 'a0'), queued('T-003', 'a1')],
       maxParallel: 2,
       expected: ['T-002'],
+    },
+    {
+      name: 'counts unreadable tasks with a live driver and skips the rest of them',
+      tasks: [unreadable(true), unreadable(false), queued('T-003', 'a0'), queued('T-004', 'a1')],
+      maxParallel: 2,
+      expected: ['T-003'],
     },
     {
       name: 'does not count gate, paused, blocked, failed, done or stale tasks',

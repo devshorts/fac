@@ -2,7 +2,7 @@ import type { TaskStore } from '../tasks/task-store.js';
 import type { DriverStarter } from './detached-driver-starter.js';
 import type { QueuedTaskView, TaskView } from './engine-contracts.js';
 
-import { tasksToStart } from '../queue/start-policy.js';
+import { type SlotTask, tasksToStart } from '../queue/start-policy.js';
 import {
   bottomRank,
   checkDependency,
@@ -95,9 +95,8 @@ export class TaskQueueService {
   }
 
   startEligible(): string[] {
-    const { store, maxParallel, driverStarter } = this.deps;
-    const tasks = store.list().map(task => ({ task, driverAlive: store.isDriverAlive(task.id) }));
-    const ids = tasksToStart({ tasks, maxParallel });
+    const { maxParallel, driverStarter } = this.deps;
+    const ids = tasksToStart({ tasks: this.slotTasks(), maxParallel });
 
     ids.forEach(id => {
       driverStarter.start(id);
@@ -149,5 +148,13 @@ export class TaskQueueService {
     } finally {
       lock.release();
     }
+  }
+
+  /** One entry per task folder, because a driver on a newer build can save a state.yaml that list() skips. */
+  private slotTasks(): SlotTask[] {
+    const { store } = this.deps;
+    const readable = tasksById(store.list());
+
+    return store.taskIds().map(id => ({ task: readable.get(id), driverAlive: store.isDriverAlive(id) }));
   }
 }

@@ -54,6 +54,24 @@ describe('FactoryApp queue', () => {
     expect(h.starter.started).toEqual([created.task.id]);
   });
 
+  it('starts nothing at a rest while live drivers with unreadable state fill every slot', async () => {
+    const h = harness(3);
+    const resting = h.newTask('Resting');
+    const readable = h.newTask('Readable');
+    const unreadable = ['Newer 1', 'Newer 2', 'Newer 3'].map(title => h.newTask(title));
+    [readable, ...unreadable].forEach(task => lock(h, task.id));
+    ['Next 1', 'Next 2'].forEach(title => h.app.newTask({ title, brief: '', after: [] }));
+
+    unreadable.forEach(task => {
+      h.addUnknownStateField(task.id);
+    });
+
+    const outcome = await h.app.drive(resting.id);
+
+    expect(outcome).toEqual({ task: objectContaining({ status: 'done' }) });
+    expect(h.starter.started).toEqual([]);
+  });
+
   it('reports a failed start without failing the drive', async () => {
     const h = harness(1);
     const running = h.newTask('Running');

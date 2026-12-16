@@ -8,6 +8,7 @@ import { lineAt } from '../testing/line-at.js';
 import { graphLines, GraphOverlay, type GraphTab, graphTabStrip, nextGraphTab } from './graph-overlay.js';
 import { helpLayout } from './screen-layout.js';
 import { lineText } from './text/styled-text.js';
+import { ThemeContext, themeFor } from './text/theme.js';
 
 function numbered(count: number): GraphTextLine[] {
   return Array.from({ length: count }, (_, index) => ({ text: `row ${index + 1}`, tone: 'normal' }));
@@ -17,7 +18,12 @@ function numbered(count: number): GraphTextLine[] {
 const LAYOUT = helpLayout({ columns: 40, rows: 13 });
 
 function frameOf(props: { lines: GraphTextLine[]; scroll: number; tab?: GraphTab }): string {
-  const { lastFrame, unmount } = render(<GraphOverlay tab="workflow" {...props} layout={LAYOUT} />);
+  const { lastFrame, unmount } = render(
+    <ThemeContext.Provider value={themeFor('truecolor')}>
+      <GraphOverlay tab="workflow" {...props} layout={LAYOUT} />
+    </ThemeContext.Provider>
+  );
+
   const frame = lastFrame() ?? '';
   unmount();
 

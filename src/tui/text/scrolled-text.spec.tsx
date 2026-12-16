@@ -6,13 +6,20 @@ import { PALETTE } from '../../views/palette.js';
 import { scrollWindow } from './scroll-window.js';
 import { ScrolledText } from './scrolled-text.js';
 import { plainLine } from './styled-text.js';
+import { ThemeContext, themeFor } from './theme.js';
 
 const ROWS = 4;
 
 function frameOf(lineCount: number, scroll: number): AnsiFrame {
   const lines = Array.from({ length: lineCount }, (_, index) => plainLine(`line ${index + 1}`));
   const window = scrollWindow({ lineCount, rows: ROWS, scroll });
-  const { lastFrame, unmount } = render(<ScrolledText lines={lines} window={window} />);
+
+  const { lastFrame, unmount } = render(
+    <ThemeContext.Provider value={themeFor('truecolor')}>
+      <ScrolledText lines={lines} window={window} />
+    </ThemeContext.Provider>
+  );
+
   const frame = AnsiFrame.parse(lastFrame() ?? '');
   unmount();
 

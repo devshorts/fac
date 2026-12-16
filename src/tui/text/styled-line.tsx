@@ -3,16 +3,13 @@ import { Text } from 'ink';
 import type { Span, StyledLine } from './styled-text.js';
 
 import { osc8 } from '../terminal/terminal-hyperlink.js';
-import { toneColor } from './theme.js';
+import { useTheme } from './theme.js';
 
 function SpanText({ piece }: { readonly piece: Span }) {
+  const theme = useTheme();
+
   return (
-    <Text
-      color={toneColor(piece.tone)}
-      backgroundColor={piece.background === undefined ? undefined : toneColor(piece.background)}
-      bold={piece.bold ?? false}
-      underline={piece.underline ?? false}
-    >
+    <Text {...theme.text(piece.tone, piece.background)} bold={piece.bold ?? false} underline={piece.underline ?? false}>
       {piece.url === undefined ? piece.text : osc8(piece.url, piece.text)}
     </Text>
   );

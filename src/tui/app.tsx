@@ -96,6 +96,7 @@ import { type MouseModeControl, TerminalMouseMode } from './terminal/terminal-mo
 import { scrollWindow } from './text/scroll-window.js';
 import { StyledLineText } from './text/styled-line.js';
 import { span, type StyledLine } from './text/styled-text.js';
+import { ThemeContext, themeFor } from './text/theme.js';
 import { clipSpans } from './text/word-wrap.js';
 import { splitRatioStore, type UiPreferencesStore, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
 import { useArmedCancel } from './use-armed-cancel.js';
@@ -269,6 +270,7 @@ export function App({
   const [screen, setScreen] = useState<Screen>(LIST_SCREEN);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW);
   const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
+  const theme = useMemo(() => themeFor(app.config.workflow.tui.palette), [app]);
   const chatDrafts = useTaskDrafts();
   const splitStore = useMemo(() => splitRatioStore(preferences, 'dashboardStackedSplit'), [preferences]);
   const [promptFocused, setPromptFocused] = useState(false);
@@ -1087,16 +1089,18 @@ export function App({
 
   return (
     <KeyBindingsProvider keyBindings={keyBindings}>
-      <Box flexDirection="column" height={size.rows} overflow="hidden">
-        {body()}
-        <StatusRow width={size.columns}>{statusContent()}</StatusRow>
-        <KeyFooter
-          scope={scope}
-          inputEmpty={promptActive && isEmptyDraft(promptDraft)}
-          taskCancellable={current !== undefined && !TERMINAL_STATUSES.has(current.task.status)}
-          width={size.columns}
-        />
-      </Box>
+      <ThemeContext.Provider value={theme}>
+        <Box flexDirection="column" height={size.rows} overflow="hidden">
+          {body()}
+          <StatusRow width={size.columns}>{statusContent()}</StatusRow>
+          <KeyFooter
+            scope={scope}
+            inputEmpty={promptActive && isEmptyDraft(promptDraft)}
+            taskCancellable={current !== undefined && !TERMINAL_STATUSES.has(current.task.status)}
+            width={size.columns}
+          />
+        </Box>
+      </ThemeContext.Provider>
     </KeyBindingsProvider>
   );
 }

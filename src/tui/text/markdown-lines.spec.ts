@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { renderMarkdown } from './markdown-lines.js';
 import { lineText, type Span, type StyledLine } from './styled-text.js';
-import { toneColor } from './theme.js';
+import { themeFor } from './theme.js';
 
 function spanWith(lines: readonly StyledLine[], text: string): Span | undefined {
   return lines.flatMap(line => line.spans).find(piece => piece.text === text);
@@ -76,7 +76,7 @@ describe('renderMarkdown', () => {
     const code = spanWith(renderMarkdown(['use `pnpm check` now'], 40), 'pnpm check');
 
     expect(code?.tone).toBe('code');
-    expect(toneColor('code')).toBe('#79c0ff');
+    expect(themeFor('truecolor').text('code').color).toBe('#79c0ff');
   });
 
   it('renders bold text bold', () => {

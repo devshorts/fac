@@ -642,6 +642,31 @@ stages:
     );
   });
 
+  it.each([
+    { name: 'truecolor without tui', yaml: '', palette: 'truecolor' },
+    { name: 'truecolor for an empty tui', yaml: 'tui: {}\n', palette: 'truecolor' },
+    { name: 'truecolor when only tui.mouse is set', yaml: 'tui:\n  mouse: false\n', palette: 'truecolor' },
+    { name: 'terminal when set', yaml: 'tui:\n  palette: terminal\n', palette: 'terminal' },
+  ])('reads tui.palette: $name', ({ yaml, palette }) => {
+    fixture.write('factory.yaml', WORKFLOW + yaml);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const config = loadFactoryConfig(fixture.paths);
+
+    expect(config.workflow.tui.palette).toBe(palette);
+  });
+
+  it('rejects an unknown tui.palette and names the valid values', () => {
+    fixture.write('factory.yaml', `${WORKFLOW}tui:\n  palette: neon\n`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.issues).toHaveLength(1);
+    expect(error.issues[0]).toMatchObject({ file: '.factory/factory.yaml', path: 'tui.palette' });
+    expect(error.issues[0]?.message).toMatch(/truecolor.*terminal/);
+  });
+
   it('rejects an unknown tui key', () => {
     fixture.write('factory.yaml', `${WORKFLOW}tui:\n  colours: dark\n`);
     fixture.write('personas/planner.yaml', PLANNER);

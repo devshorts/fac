@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 
 import { editLine, EMPTY_EDITOR, type LineEditorState, visibleInputText } from './line-editor.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
-import { toneColor } from './text/theme.js';
+import { useTheme } from './text/theme.js';
 
 export type LineInputCommand = 'cancel' | 'submit';
 
@@ -50,6 +50,7 @@ export function LineInput({
   const [editor, setEditor] = useState<LineEditorState>({ text: initialText });
   // Ink can run several key events before the next render, so each one builds on the previous result.
   const latest = useRef(editor);
+  const theme = useTheme();
 
   const changeEditor = (next: LineEditorState) => {
     latest.current = next;
@@ -89,11 +90,11 @@ export function LineInput({
 
   return (
     <Text>
-      {errorText.length > 0 && <Text color={toneColor('red')}>{errorText}</Text>}
-      <Text color={toneColor('cyan')}>{label}</Text>
-      <Text color={toneColor('text')}>{visibleInputText(editor.text, room)}</Text>
+      {errorText.length > 0 && <Text {...theme.text('red')}>{errorText}</Text>}
+      <Text {...theme.text('cyan')}>{label}</Text>
+      <Text {...theme.text('text')}>{visibleInputText(editor.text, room)}</Text>
       <Text inverse> </Text>
-      <Text color={toneColor('dim')}>{hint}</Text>
+      <Text {...theme.text('dim')}>{hint}</Text>
     </Text>
   );
 }

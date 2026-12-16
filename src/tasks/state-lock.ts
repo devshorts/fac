@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { FactoryError } from '../engine/errors.js';
-import { type HeldLock, PidLockFile, type PidProbe } from './pid-lock-file.js';
+import { type HeldPidLock, PidLockFile, type PidProbe } from './pid-lock-file.js';
 
 const RETRY_MS = 5;
 const TIMEOUT_MS = 30_000;
@@ -54,7 +54,7 @@ export class StateLock {
     }
   }
 
-  private acquire(): HeldLock {
+  private acquire(): HeldPidLock {
     const { path: lockPath, pid, now } = this.options;
     fs.mkdirSync(path.dirname(lockPath), { recursive: true });
 

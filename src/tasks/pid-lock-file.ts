@@ -18,7 +18,7 @@ export const probePid: PidProbe = pid => {
 };
 
 /** A lock this process took; release deletes the file only while it still holds our content. */
-export interface HeldLock {
+export interface HeldPidLock {
   release(): void;
 }
 
@@ -46,7 +46,7 @@ const UNPARSEABLE_LOCK_GRACE_MS = 10_000;
 export class PidLockFile {
   constructor(private readonly options: PidLockFileOptions) {}
 
-  acquire(owner: LockContent): HeldLock | undefined {
+  acquire(owner: LockContent): HeldPidLock | undefined {
     if (this.tryCreate(owner)) {
       return this.lockFor(owner);
     }
@@ -111,7 +111,7 @@ export class PidLockFile {
     return !this.options.isPidAlive(content.pid);
   }
 
-  private lockFor(owner: LockContent): HeldLock {
+  private lockFor(owner: LockContent): HeldPidLock {
     return {
       release: () => {
         this.releaseIfOwned(owner);

@@ -12,13 +12,12 @@ import {
   listWindowStart,
   nudgeSplit,
   PANEL_TOP,
-  ratioForLeft,
-  SPLIT_STEP_COLUMNS,
-  splitWidths,
+  ratioForFirst,
+  splitSizes,
+  type SplitSpec,
   taskViewLayout,
   type TaskViewLayout,
   taskViewPaneBoxes,
-  type VerticalSplitSpec,
   viewportFor,
 } from './screen-layout.js';
 
@@ -58,45 +57,40 @@ describe('dashboardLayout', () => {
   });
 });
 
-describe('splitWidths', () => {
-  const spec: VerticalSplitSpec = { minLeft: 30, minRight: 40, defaultLeft: columns => Math.round(columns / 4) };
+describe('splitSizes', () => {
+  const spec: SplitSpec = { minFirst: 30, minSecond: 40, defaultFirst: total => Math.round(total / 4) };
 
-  it('turns a ratio into left and right widths that fill the columns', () => {
-    expect(splitWidths(160, 0.5, spec)).toEqual({ left: 80, right: 80 });
+  it('turns a ratio into two sizes that fill the total', () => {
+    expect(splitSizes(160, 0.5, spec)).toEqual({ first: 80, second: 80 });
   });
 
-  it('uses the default left width when the ratio is undefined', () => {
-    expect(splitWidths(160, undefined, spec)).toEqual({ left: 40, right: 120 });
+  it('uses the default first size when the ratio is undefined', () => {
+    expect(splitSizes(160, undefined, spec)).toEqual({ first: 40, second: 120 });
   });
 
   it.each([
-    { name: 'a small ratio keeps the left minimum', ratio: 0.1, expected: { left: 30, right: 130 } },
-    { name: 'a large ratio keeps the right minimum', ratio: 0.9, expected: { left: 120, right: 40 } },
+    { name: 'a small ratio keeps the first minimum', ratio: 0.1, expected: { first: 30, second: 130 } },
+    { name: 'a large ratio keeps the second minimum', ratio: 0.9, expected: { first: 120, second: 40 } },
   ])('$name', ({ ratio, expected }) => {
-    expect(splitWidths(160, ratio, spec)).toEqual(expected);
+    expect(splitSizes(160, ratio, spec)).toEqual(expected);
   });
 
-  it('gives the left side its minimum when the columns cannot hold both minimums', () => {
-    expect(splitWidths(60, 0.5, spec)).toEqual({ left: 30, right: 30 });
+  it('gives the first child its minimum when the total cannot hold both minimums', () => {
+    expect(splitSizes(60, 0.5, spec)).toEqual({ first: 30, second: 30 });
   });
 
-  it('turns a left width into a clamped ratio', () => {
-    expect(ratioForLeft(160, 80, spec)).toBe(0.5);
-    expect(ratioForLeft(160, 10, spec)).toBe(30 / 160);
-    expect(ratioForLeft(160, 150, spec)).toBe(120 / 160);
+  it('turns a first size into a clamped ratio', () => {
+    expect(ratioForFirst(160, 80, spec)).toBe(0.5);
+    expect(ratioForFirst(160, 10, spec)).toBe(30 / 160);
+    expect(ratioForFirst(160, 150, spec)).toBe(120 / 160);
   });
 
-  it('nudges the divider by a column step from the current widths', () => {
-    expect(
-      splitWidths(160, nudgeSplit({ columns: 160, ratio: undefined, deltaColumns: SPLIT_STEP_COLUMNS }, spec), spec)
-        .left
-    ).toBe(44);
+  it('nudges the divider by a delta from the current sizes', () => {
+    expect(splitSizes(160, nudgeSplit({ total: 160, ratio: undefined, delta: 4 }, spec), spec).first).toBe(44);
 
-    expect(
-      splitWidths(160, nudgeSplit({ columns: 160, ratio: 0.5, deltaColumns: -SPLIT_STEP_COLUMNS }, spec), spec).left
-    ).toBe(76);
+    expect(splitSizes(160, nudgeSplit({ total: 160, ratio: 0.5, delta: -4 }, spec), spec).first).toBe(76);
 
-    expect(nudgeSplit({ columns: 160, ratio: 30 / 160, deltaColumns: -SPLIT_STEP_COLUMNS }, spec)).toBe(30 / 160);
+    expect(nudgeSplit({ total: 160, ratio: 30 / 160, delta: -4 }, spec)).toBe(30 / 160);
   });
 });
 
@@ -115,8 +109,8 @@ describe('dashboardLayout with a split ratio', () => {
   });
 
   it('clamps the list and detail to their minimums', () => {
-    expect(dashboardLayout({ columns: 160, rows: 40 }, 0.1).list.width).toBe(DASHBOARD_SPLIT.minLeft);
-    expect(dashboardLayout({ columns: 160, rows: 40 }, 0.95).detail.width).toBe(DASHBOARD_SPLIT.minRight);
+    expect(dashboardLayout({ columns: 160, rows: 40 }, 0.1).list.width).toBe(DASHBOARD_SPLIT.minFirst);
+    expect(dashboardLayout({ columns: 160, rows: 40 }, 0.95).detail.width).toBe(DASHBOARD_SPLIT.minSecond);
   });
 
   it('ignores the ratio when stacked', () => {

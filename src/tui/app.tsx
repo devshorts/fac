@@ -260,7 +260,7 @@ export function App({
   const split = useSplitRatio({
     store: splitStore,
     spec: DASHBOARD_SPLIT,
-    columns: size.columns,
+    total: size.columns,
     onError: notifyError,
   });
 

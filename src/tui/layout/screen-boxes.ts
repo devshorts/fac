@@ -6,7 +6,7 @@ import {
   MIN_PANEL_ROWS,
   PANEL_TOP,
   type SplitRatio,
-  splitWidths,
+  splitSizes,
   STATUS_ROWS,
   type TerminalSize,
   VIEW_CHROME_ROWS,
@@ -203,9 +203,9 @@ function firstShare(total: number, ratio: SplitRatio, [first, second]: readonly 
 
   const half = Math.round(total / 2);
 
-  return splitWidths(total, ratio, {
-    minLeft: first.min,
-    minRight: second.min,
-    defaultLeft: () => first.preferred ?? (second.preferred === undefined ? half : total - second.preferred),
-  }).left;
+  return splitSizes(total, ratio, {
+    minFirst: first.min,
+    minSecond: second.min,
+    defaultFirst: () => first.preferred ?? (second.preferred === undefined ? half : total - second.preferred),
+  }).first;
 }

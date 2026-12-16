@@ -125,62 +125,59 @@ export function innerWidth(outer: number): number {
   return Math.max(outer - BOX_CHROME_COLUMNS, 0);
 }
 
-/** Minimum widths and the default divider position of a left/right split; widths are outer columns. */
-export interface VerticalSplitSpec {
-  readonly minLeft: number;
-  readonly minRight: number;
-  /** Left outer columns when no ratio is set. */
-  readonly defaultLeft: (columns: number) => number;
+/** Minimum sizes and the default divider position of a split. Sizes are outer cells along the axis it divides. */
+export interface SplitSpec {
+  readonly minFirst: number;
+  readonly minSecond: number;
+  /** Size of the first child when no ratio is set. */
+  readonly defaultFirst: (total: number) => number;
 }
 
-/** left + right === columns. */
-export interface SplitWidths {
-  readonly left: number;
-  readonly right: number;
+/** first + second === total. */
+export interface SplitSizes {
+  readonly first: number;
+  readonly second: number;
 }
 
-/** Left share of the columns, 0 < ratio < 1; undefined means the spec's default. */
+/** The first child's share, 0 < ratio < 1; undefined means the spec's default. */
 export type SplitRatio = number | undefined;
 
 /** Columns one split-narrow or split-widen moves a divider. */
 export const SPLIT_STEP_COLUMNS = 4;
 
-function clampLeft(columns: number, left: number, spec: VerticalSplitSpec): number {
-  return clamp(left, spec.minLeft, Math.max(columns - spec.minRight, spec.minLeft));
+function clampFirst(total: number, first: number, spec: SplitSpec): number {
+  return clamp(first, spec.minFirst, Math.max(total - spec.minSecond, spec.minFirst));
 }
 
-/** Clamped widths for a ratio: the left side wins when the columns cannot hold both minimums. */
-export function splitWidths(columns: number, ratio: SplitRatio, spec: VerticalSplitSpec): SplitWidths {
-  const requested = ratio === undefined ? spec.defaultLeft(columns) : Math.round(columns * ratio);
-  const left = clampLeft(columns, requested, spec);
+/** Clamped sizes for a ratio: the first child wins when `total` cannot hold both minimums. */
+export function splitSizes(total: number, ratio: SplitRatio, spec: SplitSpec): SplitSizes {
+  const requested = ratio === undefined ? spec.defaultFirst(total) : Math.round(total * ratio);
+  const first = clampFirst(total, requested, spec);
 
-  return { left, right: columns - left };
+  return { first, second: total - first };
 }
 
-/** The ratio that puts the divider at `left`, clamped as splitWidths clamps. */
-export function ratioForLeft(columns: number, left: number, spec: VerticalSplitSpec): number {
-  return clampLeft(columns, left, spec) / columns;
+/** The ratio that gives the first child `first` cells, clamped as splitSizes clamps. */
+export function ratioForFirst(total: number, first: number, spec: SplitSpec): number {
+  return clampFirst(total, first, spec) / total;
 }
 
-/** The ratio after moving the divider `deltaColumns` from where `ratio` puts it. */
-export function nudgeSplit(
-  request: { columns: number; ratio: SplitRatio; deltaColumns: number },
-  spec: VerticalSplitSpec
-): number {
-  const { columns, ratio, deltaColumns } = request;
+/** The ratio after moving the divider `delta` cells from where `ratio` puts it. */
+export function nudgeSplit(request: { total: number; ratio: SplitRatio; delta: number }, spec: SplitSpec): number {
+  const { total, ratio, delta } = request;
 
-  return ratioForLeft(columns, splitWidths(columns, ratio, spec).left + deltaColumns, spec);
+  return ratioForFirst(total, splitSizes(total, ratio, spec).first + delta, spec);
 }
 
 /** List left, detail right; the detail gets 55% of the columns, 60% from DASHBOARD_WIDE_MIN_COLUMNS. */
-export const DASHBOARD_SPLIT: VerticalSplitSpec = {
-  minLeft: 30,
-  minRight: 40,
-  defaultLeft: columns => columns - Math.round(columns * (columns >= DASHBOARD_WIDE_MIN_COLUMNS ? 0.6 : 0.55)),
+export const DASHBOARD_SPLIT: SplitSpec = {
+  minFirst: 30,
+  minSecond: 40,
+  defaultFirst: columns => columns - Math.round(columns * (columns >= DASHBOARD_WIDE_MIN_COLUMNS ? 0.6 : 0.55)),
 };
 
 function splitDashboard({ columns, rows }: TerminalSize, ratio: SplitRatio): { list: Box; detail: Box } {
-  const { left, right } = splitWidths(columns, ratio, DASHBOARD_SPLIT);
+  const { first: left, second: right } = splitSizes(columns, ratio, DASHBOARD_SPLIT);
 
   return {
     list: { x: 0, y: 0, width: left, height: rows },

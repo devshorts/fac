@@ -58,7 +58,7 @@ export const WIDGETS: WidgetCatalog = {
   'task-list': {
     screen: 'dashboard',
     required: true,
-    views: [{ name: 'list', minColumns: DASHBOARD_SPLIT.minLeft, minRows: 4 }],
+    views: [{ name: 'list', minColumns: DASHBOARD_SPLIT.minFirst, minRows: 4 }],
   },
   'task-detail': {
     screen: 'dashboard',
@@ -66,9 +66,9 @@ export const WIDGETS: WidgetCatalog = {
     views: [
       {
         name: 'fields',
-        minColumns: DASHBOARD_SPLIT.minRight,
+        minColumns: DASHBOARD_SPLIT.minSecond,
         minRows: 5,
-        defaultColumns: columns => columns - DASHBOARD_SPLIT.defaultLeft(columns),
+        defaultColumns: columns => columns - DASHBOARD_SPLIT.defaultFirst(columns),
         defaultRows: DETAIL_ROWS + BOX_CHROME_ROWS,
       },
     ],

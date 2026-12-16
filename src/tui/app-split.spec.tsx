@@ -69,8 +69,8 @@ describe('dragging the dashboard divider', () => {
   });
 
   it.each([
-    { name: 'the list minimum', toX: 0, border: DASHBOARD_SPLIT.minLeft - 1 },
-    { name: 'the detail minimum', toX: SIZE.columns - 1, border: SIZE.columns - DASHBOARD_SPLIT.minRight - 1 },
+    { name: 'the list minimum', toX: 0, border: DASHBOARD_SPLIT.minFirst - 1 },
+    { name: 'the detail minimum', toX: SIZE.columns - 1, border: SIZE.columns - DASHBOARD_SPLIT.minSecond - 1 },
   ])('stops at $name', async ({ toX, border }) => {
     const h = await started();
 

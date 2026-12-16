@@ -11,8 +11,8 @@ import { TastingWorkflow } from '../../testing/tasting-workflow.js';
 import { buildStageTimeline } from '../../views/stage-timeline.js';
 import { lineText, type StyledLine } from '../text/styled-text.js';
 import { perCard } from './overview-card-specs.js';
-import { overviewTextCards } from './overview-cards.js';
-import { buildTaskViewModel, type TaskViewSources } from './task-view-model.js';
+import { compactCards, overviewTextCards } from './overview-cards.js';
+import { buildTaskViewModel, type TaskViewModel, type TaskViewSources } from './task-view-model.js';
 
 const WIDTH = 60;
 
@@ -28,11 +28,11 @@ interface CardSources {
   readonly now?: number;
 }
 
-/** The cards of a task of the tasting workflow: cook, taste (salt, heat, sour), plate (a command), serve. */
-function cardsOf(sources: CardSources = {}) {
+/** A task of the tasting workflow: cook, taste (salt, heat, sour), plate (a command), serve. */
+function modelOf(sources: CardSources): TaskViewModel {
   const { status = 'running', stage = 'cook', runs, lastFailure, files = [], events = [] } = sources;
 
-  const model = buildTaskViewModel({
+  return buildTaskViewModel({
     view: taskView('T-001', { status, stage, runs, lastFailure }),
     config: new TastingWorkflow().config(),
     files,
@@ -41,6 +41,10 @@ function cardsOf(sources: CardSources = {}) {
     runLogLinks: [],
     taskDir: '/t',
   });
+}
+
+function cardsOf(sources: CardSources = {}) {
+  const model = modelOf(sources);
 
   return overviewTextCards({
     model,
@@ -131,12 +135,17 @@ describe('Now', () => {
   });
 });
 
-describe('Why it went back', () => {
-  it('says so when no stage has failed', () => {
+describe('Sent back reason', () => {
+  it('is a compact -- when no stage has failed', () => {
     const { sentBack } = cardsOf();
 
-    expect(texts(sentBack)).toEqual(['This task has not been sent back.']);
+    expect(texts(sentBack)).toEqual(['--']);
     expect(sentBack.subtitle).toBeUndefined();
+    expect(compactCards(modelOf({}))).toEqual(['sentBack']);
+  });
+
+  it('is a full card once a stage has failed', () => {
+    expect(compactCards(modelOf({ lastFailure: failure('') }))).toEqual([]);
   });
 
   it('starts with the stage and the reason, then the findings as written', () => {

@@ -8,10 +8,10 @@ import {
   dashboardBodyRows,
   dashboardDivider,
   dashboardLayout,
-  PANEL_TOP,
+  panelTop,
   type SplitRatio,
   type TerminalSize,
-  VIEW_CHROME_ROWS,
+  viewChromeRows,
 } from '../screen-layout.js';
 import { DEFAULT_LAYOUT } from './default-layout.js';
 import { screenBoxes, type ScreenBoxes } from './screen-boxes.js';
@@ -141,9 +141,9 @@ describe('a split', () => {
 
     const boxes = taskViewBoxes(row(pane('chat'), inner), 120);
 
-    expect(boxOf(boxes, 'chat')).toEqual({ x: 0, y: PANEL_TOP, width: 60, height: 33 });
-    expect(boxOf(boxes, 'brief')).toEqual({ x: 60, y: PANEL_TOP, width: 60, height: 17 });
-    expect(boxOf(boxes, 'log')).toEqual({ x: 60, y: PANEL_TOP + 17, width: 60, height: 16 });
+    expect(boxOf(boxes, 'chat')).toEqual({ x: 0, y: panelTop(3), width: 60, height: 33 });
+    expect(boxOf(boxes, 'brief')).toEqual({ x: 60, y: panelTop(3), width: 60, height: 17 });
+    expect(boxOf(boxes, 'log')).toEqual({ x: 60, y: panelTop(3) + 17, width: 60, height: 16 });
     expect(boxes.dividers.map(divider => divider.split)).toEqual(['taskView']);
   });
 
@@ -212,7 +212,7 @@ describe('screenBoxes', () => {
   it.each(SIZES)('fills every default tab at $columns x $rows without overlap', size => {
     const { panes } = screenBoxes({ layout: DEFAULT_LAYOUT, screen: 'taskView', size });
 
-    const area = { x: 0, y: PANEL_TOP, width: size.columns, height: size.rows - VIEW_CHROME_ROWS };
+    const area = { x: 0, y: panelTop(3), width: size.columns, height: size.rows - viewChromeRows(3) };
 
     const tabsNotFilled = [0, 1, 2, 3, 4, 5].filter(tab => {
       const boxes = panes.filter(found => found.tab === tab).map(found => found.box);

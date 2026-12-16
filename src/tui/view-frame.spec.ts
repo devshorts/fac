@@ -9,7 +9,7 @@ import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { requiredValue } from '../testing/required-value.js';
 import { dashboardRows } from '../views/task-order.js';
 import { hitTest, overviewPane } from './hit-regions.js';
-import { CARD_BODY_TOP, PANEL_TOP, type TerminalSize } from './screen-layout.js';
+import { CARD_BODY_TOP, panelTop, type TerminalSize } from './screen-layout.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
 import { INITIAL_VIEW, OVERVIEW_CARDS, type ViewState } from './task-view/task-view-state.js';
@@ -84,7 +84,12 @@ describe('buildViewFrame', () => {
 
     expect(frame.lines.length).toBe(2);
     expect(frame.scroll).toBe(0);
-    expect(hitTest(frame.regions, { x: 10, y: PANEL_TOP + 3 })).toEqual({ kind: 'pane', pane: 'text', row: undefined });
+
+    expect(hitTest(frame.regions, { x: 10, y: panelTop(2) + 3 })).toEqual({
+      kind: 'pane',
+      pane: 'text',
+      row: undefined,
+    });
   });
 });
 

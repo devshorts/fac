@@ -86,7 +86,7 @@ describe('helpLines', () => {
     const start = text.indexOf('Task view: inside a tab');
 
     expect(text.slice(start + 1, start + 9).map(line => line.split(/ {2,}/))).toEqual([
-      ['tab', 'Overview: next card (Stage times, Why it went back, Now, Changes)'],
+      ['tab', 'Overview: next card (Stage times, Sent back reason, Now, Changes)'],
       ['shift+tab', 'Overview: previous card (Brief, Decisions, Links)'],
       ['up/k', 'On Overview, scroll the card up or select the previous link'],
       ['down/j', 'On Overview, scroll the card down or select the next link'],

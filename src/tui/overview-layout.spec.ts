@@ -3,12 +3,18 @@ import { describe, expect, it } from 'vitest';
 import type { OverviewCard } from './task-view/overview-card-specs.js';
 
 import { overviewCardWidths, type OverviewLayout, overviewLayout, type OverviewSpace } from './overview-layout.js';
-import { type Box, PANEL_TOP, VIEW_CHROME_ROWS } from './screen-layout.js';
+import { type Box, panelTop, taskViewLayout } from './screen-layout.js';
 import { perCard } from './task-view/overview-card-specs.js';
 import { OVERVIEW_CARDS } from './task-view/task-view-state.js';
 
-function spaceAt(columns: number, rows: number, notice = false): OverviewSpace {
-  return { columns, panelRows: rows - VIEW_CHROME_ROWS, notice };
+const HEADER_ROWS = 3;
+const PANEL_TOP = panelTop(HEADER_ROWS);
+const SENT_BACK_COMPACT = ['sentBack'] as const;
+
+function spaceAt(columns: number, rows: number, options: Partial<OverviewSpace> = {}): OverviewSpace {
+  const { panelRows } = taskViewLayout({ columns, rows, headerRows: HEADER_ROWS, fileNames: [] });
+
+  return { columns, panelRows, notice: false, compact: [], ...options };
 }
 
 function layoutOf(
@@ -17,6 +23,7 @@ function layoutOf(
 ): OverviewLayout {
   return overviewLayout({
     ...space,
+    headerRows: HEADER_ROWS,
     wants: { ...perCard(() => 2), ...options.wants },
     shown: options.shown ?? 'stageTimes',
   });
@@ -42,7 +49,7 @@ describe('overviewLayout', () => {
   ])(
     'shows $arranged column(s) at $columns x $rows with the notice $notice',
     ({ columns, rows, notice = false, arranged }) => {
-      expect(layoutOf(spaceAt(columns, rows, notice)).columns).toHaveLength(arranged);
+      expect(layoutOf(spaceAt(columns, rows, { notice })).columns).toHaveLength(arranged);
     }
   );
 
@@ -52,14 +59,18 @@ describe('overviewLayout', () => {
     { columns: 120, rows: 40 },
     { columns: 200, rows: 60 },
   ])('fills the panel exactly at $columns x $rows, whichever card is shown', ({ columns, rows }) => {
-    for (const notice of [false, true]) {
+    const spaces = [false, true].flatMap(notice =>
+      [[], SENT_BACK_COMPACT].map(compact => spaceAt(columns, rows, { notice, compact }))
+    );
+
+    for (const space of spaces) {
       for (const shown of OVERVIEW_CARDS) {
-        const layout = layoutOf(spaceAt(columns, rows, notice), { shown, wants: perCard(() => 30) });
+        const layout = layoutOf(space, { shown, wants: perCard(() => 30) });
         const hintRows = layout.hidden.length > 0 ? 1 : 0;
         const ends = layout.columns.map(cards => bottom(layout.boxes[cards.at(-1) ?? shown]));
 
         expect(layout.boxes[shown]).toBeDefined();
-        expect(new Set(ends)).toEqual(new Set([PANEL_TOP + rows - VIEW_CHROME_ROWS - hintRows]));
+        expect(new Set(ends)).toEqual(new Set([PANEL_TOP + space.panelRows - hintRows]));
       }
     }
   });
@@ -80,7 +91,7 @@ describe('overviewLayout', () => {
   });
 
   it('starts the cards under the notice', () => {
-    const { boxes, noticeRows } = layoutOf(spaceAt(100, 40, true));
+    const { boxes, noticeRows } = layoutOf(spaceAt(100, 40, { notice: true }));
 
     expect(noticeRows).toBe(1);
     expect([boxes.stageTimes?.y, boxes.now?.y]).toEqual([PANEL_TOP + 1, PANEL_TOP + 1]);
@@ -140,6 +151,27 @@ describe('overviewLayout', () => {
     expect(heights(layoutOf(spaceAt(80, 24), { wants: perCard(() => 20) }))).toEqual({ stageTimes: 11, sentBack: 5 });
   });
 
+  it('draws a compact card in one row and gives the rest of its rows to the card that fills', () => {
+    const wants = perCard(() => 20);
+    const full = heights(layoutOf(spaceAt(120, 40), { wants }));
+    const layout = layoutOf(spaceAt(120, 40, { compact: SENT_BACK_COMPACT }), { wants });
+
+    expect(layout.compact).toEqual(['sentBack']);
+    expect(layout.boxes.sentBack).toEqual({ x: 0, y: PANEL_TOP + 32, width: 72, height: 1 });
+    expect(layout.boxes.stageTimes?.height).toBeGreaterThan(full.stageTimes ?? 0);
+  });
+
+  it('puts the cards after a compact one on its page at 80x24 and shows every card on some page', () => {
+    const space = spaceAt(80, 24, { compact: SENT_BACK_COMPACT });
+    const pages = OVERVIEW_CARDS.map(shown => layoutOf(space, { shown }).columns[0]);
+
+    expect(new Set(pages.map(page => page?.join(' ')))).toEqual(
+      new Set(['stageTimes sentBack now', 'changes links decisions', 'brief'])
+    );
+
+    expect(heights(layoutOf(space))).toEqual({ stageTimes: 10, sentBack: 1, now: 5 });
+  });
+
   it('shows every card on one page, with no row for a hint, when a narrow terminal is tall enough', () => {
     const layout = layoutOf(spaceAt(80, 46));
 
@@ -149,14 +181,14 @@ describe('overviewLayout', () => {
   });
 
   it('gives a card the whole page when not even that card fits', () => {
-    const layout = layoutOf({ columns: 80, panelRows: 5, notice: false }, { shown: 'now' });
+    const layout = layoutOf({ columns: 80, panelRows: 5, notice: false, compact: [] }, { shown: 'now' });
 
     expect(layout.boxes).toEqual({ now: { x: 0, y: PANEL_TOP, width: 80, height: 4 } });
   });
 });
 
 describe('overviewCardWidths', () => {
-  it.each([spaceAt(80, 24), spaceAt(100, 24), spaceAt(101, 40), spaceAt(200, 60, true)])(
+  it.each([spaceAt(80, 24), spaceAt(100, 24), spaceAt(101, 40), spaceAt(200, 60, { notice: true })])(
     'matches the text columns of every box at $columns x $panelRows',
     space => {
       const widths = overviewCardWidths(space);

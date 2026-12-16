@@ -6,7 +6,7 @@ import { type FactoryConfig, WorkflowSchema } from '../config/schema.js';
 import { agentRun, commandRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
-import { PANEL_TOP, TAB_STRIP_ROW, type TerminalSize } from './screen-layout.js';
+import { type HeaderRows, panelTop, type TerminalSize } from './screen-layout.js';
 import { tabStripCells, type ViewTab } from './task-view/task-view-state.js';
 import { MOUSE_REPORTING_OFF, MOUSE_REPORTING_ON } from './terminal/terminal-mouse-mode.js';
 
@@ -45,10 +45,13 @@ function cellOf(h: TuiHarness, text: string): { x: number; y: number } {
   return { x: rows[y]?.indexOf(text) ?? 0, y };
 }
 
+/** A running task's header has no note. */
+const HEADER_ROWS: HeaderRows = 2;
+
 function tabCell(tab: ViewTab, fileCount: number): { x: number; y: number } {
   const cell = tabStripCells(fileCount).find(candidate => candidate.tab === tab);
 
-  return { x: (cell?.start ?? 0) + 1, y: TAB_STRIP_ROW };
+  return { x: (cell?.start ?? 0) + 1, y: HEADER_ROWS };
 }
 
 function prHarness(): TuiHarness {
@@ -117,7 +120,7 @@ describe('wheel', () => {
     await h.press(KEYS.enter, KEYS.right);
     expect(h.frame()).toContain('turn 60');
 
-    await h.wheel('up', { x: 4, y: PANEL_TOP + 2 });
+    await h.wheel('up', { x: 4, y: panelTop(HEADER_ROWS) + 2 });
 
     expect(h.frame()).not.toContain('turn 60');
     expect(h.frame()).toContain('turn 57');
@@ -181,7 +184,7 @@ describe('clicks', () => {
     await h.click(tabCell('brief', 1));
     expect(h.tabCue()).toBe('tabs');
 
-    await h.click({ x: 4, y: PANEL_TOP + 3 });
+    await h.click({ x: 4, y: panelTop(HEADER_ROWS) + 3 });
 
     expect(h.activeTab()).toBe('Brief');
     expect(h.tabCue()).toBe('panel');

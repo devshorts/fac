@@ -6,10 +6,9 @@ import type { Tone } from '../text/theme.js';
 import { type TaskStatus, TaskStatusSchema } from '../../tasks/task-state.js';
 import { taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
 import { customKeys } from '../../testing/key-overrides.js';
-import { TastingWorkflow } from '../../testing/tasting-workflow.js';
 import { DEFAULT_KEY_BINDINGS } from '../key-binding-set.js';
 import { lineText, type StyledLine } from '../text/styled-text.js';
-import { buildHeader, headerLines, type TaskViewHeader } from './task-view-header.js';
+import { buildHeader, headerLines, headerRows, type TaskViewHeader } from './task-view-header.js';
 
 function viewAt(status: TaskStatus, options: { stage?: string; note?: string; stale?: boolean } = {}): TaskView {
   const view = taskView('T-001', { status, stage: options.stage ?? 'synthesize', stale: options.stale });
@@ -41,6 +40,13 @@ function styledRow(built: TaskViewHeader, width: number): SpanRow[] {
   return stageRow(built, width).spans.map(piece => [piece.text, piece.tone, piece.background, piece.bold ?? false]);
 }
 
+/** The note line as text; undefined when the header has none. */
+function noteRow(built: TaskViewHeader, width: number, keys = DEFAULT_KEY_BINDINGS): string | undefined {
+  const [, , note] = headerLines(built, width, keys);
+
+  return note === undefined ? undefined : lineText(note);
+}
+
 /** Writes the solid arrows as `>`. */
 function rowText(built: TaskViewHeader, width: number): string {
   return lineText(stageRow(built, width)).replaceAll(SOLID_ARROW, '>');
@@ -48,14 +54,6 @@ function rowText(built: TaskViewHeader, width: number): string {
 
 describe('buildHeader', () => {
   it.each([
-    {
-      status: 'running' as const,
-      pill: 'running',
-      tone: 'cyan',
-      glyph: '...',
-      text: 'synthesize: synthesizer working',
-      keys: ['t talk', 's stop'],
-    },
     {
       status: 'awaiting_gate' as const,
       pill: 'waiting on you',
@@ -88,63 +86,32 @@ describe('buildHeader', () => {
       text: 'synthesize: on hold',
       keys: ['p resume'],
     },
-    {
-      status: 'ready' as const,
-      pill: 'ready',
-      tone: 'dim',
-      glyph: '...',
-      text: 'synthesize: not started',
-      keys: ['p start'],
-    },
-    {
-      status: 'done' as const,
-      pill: 'done',
-      tone: 'green',
-      glyph: '+',
-      text: 'synthesize: all stages complete',
-      keys: [],
-    },
-    {
-      status: 'cancelled' as const,
-      pill: 'cancelled',
-      tone: 'dim',
-      glyph: '-',
-      text: 'synthesize: cancelled',
-      keys: [],
-    },
-  ])('$status', ({ status, pill, tone, glyph, text, keys }) => {
+  ])('notes what a task that is $status needs', ({ status, pill, tone, glyph, text, keys }) => {
     const built = header(status);
 
     expect(built.status).toBe(pill);
     expect(built.statusTone).toBe(tone);
-    expect(built.note.glyph).toBe(glyph);
-    expect(built.note.text).toBe(text);
+    expect(built.note?.glyph).toBe(glyph);
+    expect(built.note?.text).toBe(text);
 
-    expect(built.note.keys.map(key => `${DEFAULT_KEY_BINDINGS.keyText(key.action, 'tabs')} ${key.label}`)).toEqual(
+    expect(built.note?.keys.map(key => `${DEFAULT_KEY_BINDINGS.keyText(key.action, 'tabs')} ${key.label}`)).toEqual(
       keys
     );
   });
 
-  it('says working at a stage that runs several personas', () => {
-    const built = buildHeader(viewAt('running', { stage: 'taste' }), new TastingWorkflow().config());
+  it.each([
+    { status: 'running', pill: 'running', tone: 'cyan' },
+    { status: 'ready', pill: 'ready', tone: 'dim' },
+    { status: 'done', pill: 'done', tone: 'green' },
+    { status: 'cancelled', pill: 'cancelled', tone: 'dim' },
+  ] as const)('has no note for a task that is $status, even when the task has one', ({ status, pill, tone }) => {
+    const built = header(status, { note: 'working on it' });
 
-    expect(built.note.text).toBe('taste: working');
+    expect(built).toMatchObject({ status: pill, statusTone: tone });
+    expect(built.note).toBeUndefined();
+    expect(headerLines(built, 120, DEFAULT_KEY_BINDINGS)).toHaveLength(2);
+    expect(headerRows(built)).toBe(2);
   });
-
-  it.each(['running', 'awaiting_gate', 'blocked', 'paused', 'ready'] as const)(
-    'reads the %s note keys from the key table',
-    status => {
-      const built = header(status);
-
-      const note = lineText(headerLines(built, 200, DEFAULT_KEY_BINDINGS)[2]);
-
-      expect(built.note.keys.length).toBeGreaterThan(0);
-
-      for (const key of built.note.keys) {
-        expect(note).toContain(`${DEFAULT_KEY_BINDINGS.keyText(key.action, 'tabs')} ${key.label}`);
-      }
-    }
-  );
 
   it('lists every stage in order: earlier done, the task stage current, later future', () => {
     expect(header('blocked').stages).toEqual([
@@ -163,7 +130,7 @@ describe('buildHeader', () => {
   });
 
   it('uses the last non-empty line of the task note', () => {
-    expect(header('blocked', { note: 'first try failed\ncommand exited with code 1\n\n' }).note.text).toBe(
+    expect(header('blocked', { note: 'first try failed\ncommand exited with code 1\n\n' }).note?.text).toBe(
       'synthesize: command exited with code 1'
     );
   });
@@ -172,12 +139,13 @@ describe('buildHeader', () => {
     const built = header('running', { stale: true, note: 'working on it' });
 
     expect(built.status).toBe('running (stale)');
-    expect(built.note.text).toBe('synthesize: driver stopped');
+    expect(noteRow(built, 120)).toBe('... synthesize: driver stopped   -> t talk  s stop');
+    expect(headerRows(built)).toBe(3);
   });
 
   it('names what the gate waits for instead of the engine gate note', () => {
     expect(
-      header('awaiting_gate', { stage: 'design', note: 'Approve or reply to continue past design' }).note.text
+      header('awaiting_gate', { stage: 'design', note: 'Approve or reply to continue past design' }).note?.text
     ).toBe('design: review design');
   });
 });
@@ -195,28 +163,25 @@ describe('headerLines', () => {
   it('writes the glyph, the note and the next keys', () => {
     const [, , note] = headerLines(blocked, 100, DEFAULT_KEY_BINDINGS);
 
-    expect(lineText(note)).toBe('x synthesize: command exited with code 1   -> p retry  r reply  L see the output');
-    expect(note.spans[0]).toMatchObject({ text: 'x', tone: 'red' });
-    expect(note.spans.find(piece => piece.text === 'p')).toMatchObject({ tone: 'cyan' });
-  });
-
-  it('leaves the arrow out when there are no keys', () => {
-    expect(lineText(headerLines(header('done'), 80, DEFAULT_KEY_BINDINGS)[2])).toBe(
-      '+ synthesize: all stages complete'
+    expect(noteRow(blocked, 100)).toBe(
+      'x synthesize: command exited with code 1   -> p retry  r reply  L see the output'
     );
+
+    expect(note?.spans[0]).toMatchObject({ text: 'x', tone: 'red' });
+    expect(note?.spans.find(piece => piece.text === 'p')).toMatchObject({ tone: 'cyan' });
   });
 
   it('shows the note keys in effect on the tab bar', () => {
     const keys = customKeys({ tabs: { approve: ['g'], reply: ['ctrl+r'] } });
 
-    expect(lineText(headerLines(header('awaiting_gate'), 120, keys)[2])).toContain('   -> g approve  ctrl+r reply');
+    expect(noteRow(header('awaiting_gate'), 120, keys)).toContain('   -> g approve  ctrl+r reply');
   });
 
   it('leaves out unbound note keys, and the arrow when none is left', () => {
     const gate = header('awaiting_gate');
 
-    const replyOnly = lineText(headerLines(gate, 120, customKeys({ tabs: { approve: [] } }))[2]);
-    const none = lineText(headerLines(gate, 120, customKeys({ tabs: { approve: [], reply: [] } }))[2]);
+    const replyOnly = noteRow(gate, 120, customKeys({ tabs: { approve: [] } }));
+    const none = noteRow(gate, 120, customKeys({ tabs: { approve: [], reply: [] } }));
 
     expect(replyOnly).toBe('... synthesize: answer questions   -> r reply');
     expect(none).toBe('... synthesize: answer questions');

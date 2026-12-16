@@ -10,7 +10,6 @@ import {
   type DashboardLayout,
   listWindowStart,
   PANEL_BODY_TOP,
-  TAB_STRIP_ROW,
   type TaskViewLayout,
   taskViewPaneBoxes,
 } from './screen-layout.js';
@@ -133,10 +132,10 @@ function paneLinks(content: PaneContent | undefined, origin: Point, height: numb
   return content === undefined ? [] : linkRegions({ lines: content.lines, scroll: content.scroll, origin, height });
 }
 
-function tabRegions(fileCount: number): HitRegion[] {
+function tabRegions(fileCount: number, stripRow: number): HitRegion[] {
   return tabStripCells(fileCount).map(cell => ({
     x: cell.start,
-    y: TAB_STRIP_ROW,
+    y: stripRow,
     width: cell.width,
     height: 1,
     target: { kind: 'tab', tab: cell.tab },
@@ -323,7 +322,7 @@ export function taskViewRegions(request: {
   /** Files tab only. */
   changes?: FilesRegionsInput;
 }): HitRegion[] {
-  return [...tabRegions(request.fileCount), ...panelRegions(request)];
+  return [...tabRegions(request.fileCount, request.layout.headerRows), ...panelRegions(request)];
 }
 
 /** Regions of the dashboard: one row target per visible task line, the detail pane, and the divider last so it wins. */

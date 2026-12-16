@@ -653,7 +653,7 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     openUrl: 'https://a.b/pull/6',
   },
   {
-    name: 'left press on a link in Why it went back opens it and focuses that card',
+    name: 'left press on a link in Sent back reason opens it and focuses that card',
     state: at({ link: 1 }),
     event: LEFT_PRESS,
     target: { kind: 'link', url: 'https://example.com/x', linkIndex: undefined, card: 'sentBack' },

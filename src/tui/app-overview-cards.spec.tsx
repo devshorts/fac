@@ -1,6 +1,8 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 
+import type { StageFailure } from '../tasks/task-state.js';
 import type { KeyBindingSet } from './key-binding-set.js';
+import type { TerminalSize } from './screen-layout.js';
 
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
@@ -26,7 +28,7 @@ const FAILURE = {
   context: ['## Findings', ...numbered(60, '- finding')].join('\n'),
 };
 
-/** A task whose Why it went back, Decisions and Brief hold more text than their cards show; closed when the test ends. */
+/** A task whose Sent back reason, Decisions and Brief hold more text than their cards show; closed when the test ends. */
 class OverviewScreen {
   private constructor(readonly h: TuiHarness) {}
 
@@ -144,7 +146,7 @@ describe('Overview card focus', () => {
   it('a click focuses the card under the pointer, from the tab bar and from another card', async () => {
     const screen = await OverviewScreen.open();
 
-    for (const title of ['Decisions', 'Brief', 'Why it went back', 'Links'] as const) {
+    for (const title of ['Decisions', 'Brief', 'Sent back reason', 'Links'] as const) {
       await screen.h.click(screen.heading(title));
       expect(screen.focusedCards()).toEqual([title]);
     }
@@ -182,7 +184,7 @@ describe('Overview card focus', () => {
     expect(screen.focusedCards()).toEqual(['Stage times']);
 
     await screen.h.press('n');
-    expect(screen.focusedCards()).toEqual(['Why it went back']);
+    expect(screen.focusedCards()).toEqual(['Sent back reason']);
 
     await screen.h.press('N');
     expect(screen.focusedCards()).toEqual(['Stage times']);
@@ -191,7 +193,7 @@ describe('Overview card focus', () => {
 
 describe('Overview card scrolling', () => {
   it.each([
-    { title: 'Why it went back', tabs: 1, away: KEYS.down, back: KEYS.up },
+    { title: 'Sent back reason', tabs: 1, away: KEYS.down, back: KEYS.up },
     { title: 'Decisions', tabs: 5, away: KEYS.up, back: KEYS.down },
     { title: 'Brief', tabs: 6, away: 'j', back: 'k' },
   ] as const)('up and down scroll $title alone', async ({ title, tabs, away, back }) => {
@@ -317,12 +319,77 @@ describe('links in Links', () => {
 describe('what the cards say', () => {
   it('shows what runs now, why the task went back, the cost and the lead of the brief', async () => {
     const screen = await OverviewScreen.open();
-    const { Now, Brief, 'Why it went back': sentBack } = screen.bodies();
+    const { Now, Brief, 'Sent back reason': sentBack } = screen.bodies();
 
     expect(Now).toMatch(/^planner +2h00m\nnext +synthesize$/m);
     expect(sentBack).toMatch(/^plan: planner verdict FAIL\n- finding 01\n/);
     expect(Brief).toMatch(/^brief 01 brief 02/);
     expect(screen.h.frame()).toContain('Links  cost -');
-    expect(screen.h.frame()).toMatch(/Why it went back {2}\d+ more lines/);
+    expect(screen.h.frame()).toMatch(/Sent back reason {2}\d+ more lines/);
+  });
+});
+
+describe('a task that was not sent back', () => {
+  const REASON_LINE = 'Sent back reason: --';
+
+  async function openTask(size: TerminalSize, lastFailure?: StageFailure): Promise<TuiHarness> {
+    const h = TuiHarness.create([taskView('T-001', { status: 'running', runs: [PLAN_RUN], lastFailure })], { size });
+
+    onTestFinished(() => {
+      h.dispose();
+    });
+
+    await h.start();
+    await h.press(KEYS.enter);
+
+    return h;
+  }
+
+  function bottomOfStageTimes(h: TuiHarness): number {
+    return h
+      .frame()
+      .split('\n')
+      .findIndex(row => row.startsWith('╰'));
+  }
+
+  it('says so on one line without a border, and gives the rows to Stage times at 120x40', async () => {
+    const size = { columns: 120, rows: 40 };
+    const sentBack = await openTask(size, FAILURE);
+    const h = await openTask(size);
+
+    expect(h.frame()).toMatch(/^ {2}Sent back reason: -- +╰/m);
+    expect(h.frame()).not.toContain('has not been sent back');
+    expect(bottomOfStageTimes(h)).toBeGreaterThan(bottomOfStageTimes(sentBack));
+    expect(h.cellOf(REASON_LINE).y).toBe(bottomOfStageTimes(h) + 1);
+  });
+
+  it('marks the line while it has the focus and moves on to the next card', async () => {
+    const h = await openTask({ columns: 120, rows: 40 });
+    const tone = () => h.styledFrame().styleOf('Sent back reason')?.fg;
+    const unfocused = tone();
+
+    await h.press(KEYS.down, KEYS.tab);
+    expect(unfocused).not.toBe(PALETTE.cyan);
+    expect(tone()).toBe(PALETTE.cyan);
+
+    await h.press(KEYS.down, KEYS.tab);
+    expect(tone()).toBe(unfocused);
+    expect(h.frame()).toContain(REASON_LINE);
+  });
+
+  it('focuses the line on a click', async () => {
+    const h = await openTask({ columns: 120, rows: 40 });
+
+    await h.click(h.cellOf(REASON_LINE));
+
+    expect(h.styledFrame().styleOf('Sent back reason')?.fg).toBe(PALETTE.cyan);
+  });
+
+  it('shares the first page with Stage times and Now at 80x24', async () => {
+    const h = await openTask({ columns: 80, rows: 24 });
+
+    expect(h.frame()).toContain(REASON_LINE);
+    expect(h.frame()).toContain('4 more cards: Changes, Links, Decisions, Brief');
+    expect(h.frame().split('\n')).toHaveLength(24);
   });
 });

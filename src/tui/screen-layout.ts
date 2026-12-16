@@ -10,16 +10,14 @@ export const DASHBOARD_LIST_MIN_ROWS = 4;
 /** Outer rows the dashboard's detail keeps, even when the running tasks need more. */
 export const DASHBOARD_DETAIL_MIN_ROWS = 10;
 
-/** Rows outside the panel: title, stage strip, note, tab strip, tab rule, status row, footer. */
-export const VIEW_CHROME_ROWS = 7;
+/** Rows of the task view header, and so the frame row of the tab strip: title, stage strip and, when it has one, the note. */
+export type HeaderRows = 2 | 3;
+/** The tab strip and the rule under it. */
+const TAB_STRIP_ROWS = 2;
 /** Rows below every screen body: status row and footer, one row each. */
 export const STATUS_ROWS = 2;
 /** Rows below the dashboard's panes: the web dashboard line, the status row and the footer. */
 export const DASHBOARD_CHROME_ROWS = STATUS_ROWS + 1;
-/** Frame row where the task view panel starts: header rows 0-2, tab strip row 3, rule row 4. */
-export const PANEL_TOP = 5;
-/** Frame row of the task view tab strip. */
-export const TAB_STRIP_ROW = 3;
 
 /** Border (2) plus paddingX 1 on both sides. */
 export const BOX_CHROME_COLUMNS = 4;
@@ -40,6 +38,16 @@ export const FILE_CHAT_INPUT_ROWS = 4;
 /** The task view panel keeps at least this many rows, even when the terminal is shorter. */
 export const MIN_PANEL_ROWS = 5;
 const MIN_DIFF_ROWS = 4;
+
+/** Frame row where the task view panel starts, under the header and the tab strip. */
+export function panelTop(headerRows: HeaderRows): number {
+  return headerRows + TAB_STRIP_ROWS;
+}
+
+/** Rows outside the task view panel: header, tab strip, status row and footer. */
+export function viewChromeRows(headerRows: HeaderRows): number {
+  return panelTop(headerRows) + STATUS_ROWS;
+}
 
 /** 0-based cells. */
 export interface Box {
@@ -102,7 +110,8 @@ export interface FilesTabRows {
 
 export interface TaskViewLayout {
   readonly columns: number;
-  /** max(rows - VIEW_CHROME_ROWS, 5); every panel box gets exactly this height. */
+  readonly headerRows: HeaderRows;
+  /** max(rows - viewChromeRows(headerRows), 5); every panel box gets exactly this height. */
   readonly panelRows: number;
   /** columns - 4: Brief, Log, Chat. */
   readonly textWidth: number;
@@ -259,13 +268,13 @@ export function filesDiffWidth(columns: number): number {
   return innerWidth(filesOuterWidths(columns).diff);
 }
 
-function filesLayout(input: { columns: number; panelRows: number; tab: FilesTabRows }): FilesLayout {
-  const { columns, panelRows, tab } = input;
+function filesLayout(input: { columns: number; top: number; panelRows: number; tab: FilesTabRows }): FilesLayout {
+  const { columns, top, panelRows, tab } = input;
   const sideBySide = columns >= FILES_SIDE_BY_SIDE_MIN_COLUMNS;
   const outer = filesOuterWidths(columns);
   const listHeight = sideBySide ? panelRows : clamp(Math.floor(panelRows / 3), 5, 9);
-  const list = { x: 0, y: PANEL_TOP, width: outer.list, height: listHeight };
-  const diffTop = sideBySide ? PANEL_TOP : PANEL_TOP + listHeight;
+  const list = { x: 0, y: top, width: outer.list, height: listHeight };
+  const diffTop = sideBySide ? top : top + listHeight;
   const diffRoom = sideBySide ? panelRows : panelRows - listHeight;
   const diffHeight = (inputOpen: boolean) => Math.max(diffRoom - (inputOpen ? FILE_CHAT_INPUT_ROWS : 0), MIN_DIFF_ROWS);
   const viewport = (height: number, statusRows: number) => Math.max(height - CARD_CHROME_ROWS - statusRows, 0);
@@ -289,31 +298,39 @@ const CLOSED_FILES_TAB: FilesTabRows = { inputOpen: false, statusRows: 1 };
 export function taskViewLayout(input: {
   rows: number;
   columns: number;
+  headerRows: HeaderRows;
   fileNames: readonly string[];
   /** Absent: the input is closed and the status takes one row. */
   filesTab?: FilesTabRows | undefined;
 }): TaskViewLayout {
-  const { columns } = input;
-  const panelRows = Math.max(input.rows - VIEW_CHROME_ROWS, MIN_PANEL_ROWS);
+  const { columns, headerRows } = input;
+  const panelRows = Math.max(input.rows - viewChromeRows(headerRows), MIN_PANEL_ROWS);
 
   return {
     columns,
+    headerRows,
     panelRows,
     textWidth: innerWidth(columns),
     textViewport: panelRows - BOX_CHROME_ROWS - 1,
     chatViewport: panelRows - BOX_CHROME_ROWS - CHAT_INPUT_ROWS,
     context: contextLayout({ columns, panelRows, fileNames: input.fileNames }),
-    files: filesLayout({ columns, panelRows, tab: input.filesTab ?? CLOSED_FILES_TAB }),
+    files: filesLayout({
+      columns,
+      top: panelTop(headerRows),
+      panelRows,
+      tab: input.filesTab ?? CLOSED_FILES_TAB,
+    }),
   };
 }
 
 export function taskViewPaneBoxes(layout: TaskViewLayout): TaskViewPaneBoxes {
-  const { columns, panelRows, context } = layout;
-  const panel = { x: 0, y: PANEL_TOP, width: columns, height: panelRows };
+  const { columns, headerRows, panelRows, context } = layout;
+  const top = panelTop(headerRows);
+  const panel = { x: 0, y: top, width: columns, height: panelRows };
 
   const chatInput = {
     x: BOX_BODY_LEFT,
-    y: PANEL_TOP + 1 + layout.chatViewport,
+    y: top + 1 + layout.chatViewport,
     width: innerWidth(columns),
     height: CHAT_INPUT_ROWS,
   };

@@ -13,7 +13,7 @@ import {
   listWindow,
   listWindowStart,
   nudgeSplit,
-  PANEL_TOP,
+  panelTop,
   ratioForFirst,
   splitSizes,
   type SplitSpec,
@@ -23,8 +23,10 @@ import {
   viewportFor,
 } from './screen-layout.js';
 
+const PANEL_TOP = panelTop(3);
+
 function viewLayout(size: { columns: number; rows: number }): TaskViewLayout {
-  return taskViewLayout({ ...size, fileNames: ['brief.md', 'plan.md'] });
+  return taskViewLayout({ ...size, headerRows: 3, fileNames: ['brief.md', 'plan.md'] });
 }
 
 describe('dashboardLayout', () => {
@@ -133,8 +135,17 @@ describe('taskViewLayout', () => {
     expect(viewLayout({ columns: 100, rows: 8 }).panelRows).toBe(5);
   });
 
+  it('gives the row of an absent note to the panel', () => {
+    const layout = taskViewLayout({ columns: 100, rows: 40, headerRows: 2, fileNames: [] });
+
+    expect(layout.panelRows).toBe(34);
+    expect(taskViewPaneBoxes(layout).panel).toEqual({ x: 0, y: 4, width: 100, height: 34 });
+    expect(layout.files.list).toMatchObject({ y: 4, height: 34 });
+  });
+
   it('fits the Context list to the longest name within 16 columns and a third of the width', () => {
-    const context = (fileNames: string[], columns: number) => taskViewLayout({ rows: 40, columns, fileNames }).context;
+    const context = (fileNames: string[], columns: number) =>
+      taskViewLayout({ rows: 40, columns, headerRows: 3, fileNames }).context;
 
     expect(context(['a.md'], 100)).toEqual({ listOuter: 16, listRows: 30, readerWidth: 80, readerViewport: 29 });
     expect(context(['a-rather-long-file-name.md'], 120).listOuter).toBe(32);
@@ -233,6 +244,7 @@ describe('the Files tab', () => {
   function filesAt(size: { columns: number; rows: number }, filesTab?: FilesTabRows) {
     const layout = taskViewLayout({
       ...size,
+      headerRows: 3,
       fileNames: [],
       filesTab,
     });

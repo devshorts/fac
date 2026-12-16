@@ -67,6 +67,11 @@ export function stageTimesCard({ workingMs, waitingMs }: StageTimeline, drawing:
   };
 }
 
+/** The cards with nothing to say: one line with the title and the body, and no border. */
+export function compactCards({ overview: { view, config } }: TaskViewModel): readonly OverviewCard[] {
+  return sentBackReason({ config, task: view.task }) === undefined ? ['sentBack'] : [];
+}
+
 /** A dim sentence, for a card with nothing to show. */
 function emptyLines(text: string, width: number): StyledLine[] {
   return wrapSpans([span(text, 'dim')], { width, indent: 0 });
@@ -76,7 +81,7 @@ function sentBackCard({ view, config }: TaskViewModel['overview'], width: number
   const reason = sentBackReason({ config, task: view.task });
 
   return reason === undefined
-    ? { lines: emptyLines('This task has not been sent back.', width) }
+    ? { lines: emptyLines('--', width) }
     : { lines: sentBackLines(reason, width), subtitle: stoppedLabel(view.task) };
 }
 

@@ -291,6 +291,13 @@ describe('KEY_BINDINGS', () => {
     expect(OVERVIEW_CARD_SPECS.filter(({ title }) => !text.includes(title))).toEqual([]);
   });
 
+  it('names talk and stop in the footer or the ? overlay, for a running task whose header has no note', () => {
+    const overlay = DEFAULT_KEY_BINDINGS.helpRows('everywhere').map(row => row.key);
+
+    expect(DEFAULT_KEY_BINDINGS.footer('tabs')).toContainEqual({ key: 't', label: 'talk' });
+    expect(overlay).toEqual(expect.arrayContaining(['t', 's']));
+  });
+
   it('reads the changes again with u on Overview', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('u', inkKey(), 'overview')).toBe('refresh-changes');
   });

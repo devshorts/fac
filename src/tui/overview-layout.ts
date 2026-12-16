@@ -1,10 +1,13 @@
 import type { OverviewCard } from './task-view/overview-card-specs.js';
 
-import { type Box, CARD_CHROME_ROWS, innerWidth, PANEL_TOP } from './screen-layout.js';
+import { type Box, CARD_CHROME_ROWS, type HeaderRows, innerWidth, panelTop } from './screen-layout.js';
 import { OVERVIEW_CARD_SPECS, perCard } from './task-view/overview-card-specs.js';
 
 /** From this width the Overview cards show in two columns, when their rows fit. */
 export const OVERVIEW_TWO_COLUMNS_MIN_COLUMNS = 100;
+
+/** Outer rows of a compact card. */
+const COMPACT_ROWS = 1;
 
 /** The row under the cards that names those on other pages. */
 const HINT_ROWS = 1;
@@ -14,6 +17,8 @@ export interface OverviewSpace {
   readonly panelRows: number;
   /** The boards notice takes the first row. */
   readonly notice: boolean;
+  /** Cards drawn as one line with no border. */
+  readonly compact: readonly OverviewCard[];
 }
 
 export interface OverviewLayout {
@@ -24,34 +29,50 @@ export interface OverviewLayout {
   readonly boxes: Readonly<Partial<Record<OverviewCard, Box>>>;
   /** The cards on other pages, from the one that next-card visits after this page. */
   readonly hidden: readonly OverviewCard[];
+  /** Cards drawn as one line with no border. */
+  readonly compact: readonly OverviewCard[];
 }
 
-type CardSpec = (typeof OVERVIEW_CARD_SPECS)[number];
+/** What a card's spec asks for, or one row when it is compact. */
+interface SizedCard {
+  readonly id: OverviewCard;
+  readonly column: 'left' | 'right';
+  readonly minRows: number;
+  readonly fills: boolean;
+  /** Never grows to fit its text. */
+  readonly compact: boolean;
+}
 
 /** Cards drawn under each other. */
 interface CardColumn {
   readonly x: number;
   readonly width: number;
-  readonly cards: readonly CardSpec[];
+  readonly cards: readonly SizedCard[];
 }
 
 function noticeRows({ notice }: OverviewSpace): 0 | 1 {
   return notice ? 1 : 0;
 }
 
-function minRows(cards: readonly CardSpec[]): number {
+function minRows(cards: readonly SizedCard[]): number {
   return cards.reduce((sum, card) => sum + card.minRows, 0);
 }
 
-function cardsIn(column: CardSpec['column']): CardSpec[] {
-  return OVERVIEW_CARD_SPECS.filter(card => card.column === column);
+/** Every card, in focus order. */
+function sizedCards({ compact }: OverviewSpace): SizedCard[] {
+  return OVERVIEW_CARD_SPECS.map(({ id, column, minRows: specRows, fills }) => {
+    const isCompact = compact.includes(id);
+
+    return { id, column, minRows: isCompact ? COMPACT_ROWS : specRows, fills, compact: isCompact };
+  });
 }
 
 /** The columns side by side, 3:2; undefined when the terminal is too narrow or too short for them. */
 function sideBySide(space: OverviewSpace): CardColumn[] | undefined {
   const { columns, panelRows } = space;
-  const left = cardsIn('left');
-  const right = cardsIn('right');
+  const cards = sizedCards(space);
+  const left = cards.filter(({ column }) => column === 'left');
+  const right = cards.filter(({ column }) => column === 'right');
   const rows = panelRows - noticeRows(space);
   if (columns < OVERVIEW_TWO_COLUMNS_MIN_COLUMNS || Math.max(minRows(left), minRows(right)) > rows) {
     return undefined;
@@ -65,10 +86,10 @@ function sideBySide(space: OverviewSpace): CardColumn[] | undefined {
 }
 
 /** The cards in focus order, as many on each page as their minimums allow, and at least one. */
-function cardPages(rows: number): CardSpec[][] {
-  const pages: CardSpec[][] = [];
+function cardPages(cards: readonly SizedCard[], rows: number): SizedCard[][] {
+  const pages: SizedCard[][] = [];
 
-  for (const card of OVERVIEW_CARD_SPECS) {
+  for (const card of cards) {
     const page = pages.at(-1);
     if (page !== undefined && minRows([...page, card]) <= rows) {
       page.push(card);
@@ -104,11 +125,11 @@ function takeTurns(wanted: readonly number[], rows: number): number[] {
 
 /** Outer rows of each card; they add up to `rows`. */
 function shareRows(
-  cards: readonly CardSpec[],
+  cards: readonly SizedCard[],
   { rows, wants }: { readonly rows: number; readonly wants: Readonly<Record<OverviewCard, number>> }
 ): number[] {
   const spare = Math.max(rows - minRows(cards), 0);
-  const missing = cards.map(card => Math.max(wants[card.id] + CARD_CHROME_ROWS - card.minRows, 0));
+  const missing = cards.map(card => (card.compact ? 0 : Math.max(wants[card.id] + CARD_CHROME_ROWS - card.minRows, 0)));
   const first = cards.map((card, index) => (card.fills ? Math.min(missing[index] ?? 0, spare) : 0));
   const firstRows = first.reduce((sum, count) => sum + count, 0);
 
@@ -125,6 +146,7 @@ function shareRows(
 }
 
 interface OverviewLayoutRequest extends OverviewSpace {
+  readonly headerRows: HeaderRows;
   /** Body rows. */
   readonly wants: Readonly<Record<OverviewCard, number>>;
   /** The focused card, else the first; its page shows. */
@@ -134,7 +156,7 @@ interface OverviewLayoutRequest extends OverviewSpace {
 function columnBoxes(column: CardColumn, rows: number, request: OverviewLayoutRequest): [OverviewCard, Box][] {
   const { x, width, cards } = column;
   const heights = shareRows(cards, { rows, wants: request.wants });
-  let y = PANEL_TOP + noticeRows(request);
+  let y = panelTop(request.headerRows) + noticeRows(request);
 
   return cards.map(({ id }, index) => {
     const height = heights[index] ?? 0;
@@ -145,21 +167,29 @@ function columnBoxes(column: CardColumn, rows: number, request: OverviewLayoutRe
   });
 }
 
-function shownPage(rows: number, shown: OverviewCard): { cards: readonly CardSpec[]; hidden: OverviewCard[] } {
-  const page = cardPages(rows).find(cards => cards.some(({ id }) => id === shown)) ?? [];
-  const last = OVERVIEW_CARD_SPECS.findIndex(({ id }) => id === page.at(-1)?.id);
-  const rest = [...OVERVIEW_CARD_SPECS.slice(last + 1), ...OVERVIEW_CARD_SPECS.slice(0, last + 1)];
+function shownPage(
+  all: readonly SizedCard[],
+  { rows, shown }: { readonly rows: number; readonly shown: OverviewCard }
+): { cards: readonly SizedCard[]; hidden: OverviewCard[] } {
+  const page = cardPages(all, rows).find(cards => cards.some(({ id }) => id === shown)) ?? [];
+  const last = all.findIndex(({ id }) => id === page.at(-1)?.id);
+  const rest = [...all.slice(last + 1), ...all.slice(0, last + 1)];
 
   return { cards: page, hidden: rest.filter(card => !page.includes(card)).map(({ id }) => id) };
 }
 
 /** Where each Overview card goes: in two columns, or in pages in a terminal that cannot hold them. */
 export function overviewLayout(request: OverviewLayoutRequest): OverviewLayout {
+  const all = sizedCards(request);
   const rows = request.panelRows - noticeRows(request);
   const wide = sideBySide(request);
-  const paged = wide === undefined && minRows(OVERVIEW_CARD_SPECS) > rows;
+  const paged = wide === undefined && minRows(all) > rows;
   const cardRows = paged ? rows - HINT_ROWS : rows;
-  const { cards, hidden } = paged ? shownPage(cardRows, request.shown) : { cards: OVERVIEW_CARD_SPECS, hidden: [] };
+
+  const { cards, hidden } = paged
+    ? shownPage(all, { rows: cardRows, shown: request.shown })
+    : { cards: all, hidden: [] };
+
   const columns = wide ?? [{ x: 0, width: request.columns, cards }];
 
   return {
@@ -167,5 +197,13 @@ export function overviewLayout(request: OverviewLayoutRequest): OverviewLayout {
     columns: columns.map(column => column.cards.map(({ id }) => id)),
     boxes: Object.fromEntries(columns.flatMap(column => columnBoxes(column, cardRows, request))),
     hidden,
+    compact: request.compact,
   };
+}
+
+/** Rows of text a card shows; 0 while it is on another page. */
+export function cardBodyRows({ boxes, compact }: OverviewLayout, card: OverviewCard): number {
+  const chromeRows = compact.includes(card) ? 0 : CARD_CHROME_ROWS;
+
+  return Math.max((boxes[card]?.height ?? 0) - chromeRows, 0);
 }

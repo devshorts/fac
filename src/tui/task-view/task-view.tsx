@@ -9,7 +9,7 @@ import type { OverviewWindows } from './overview-windows.js';
 import type { TaskViewModel } from './task-view-model.js';
 
 import { Card } from '../card.js';
-import { PANEL_TOP, type TaskViewLayout, taskViewPaneBoxes } from '../screen-layout.js';
+import { panelTop, type TaskViewLayout, taskViewPaneBoxes } from '../screen-layout.js';
 import { TextViewport } from '../text/text-viewport.js';
 import { ContextTab } from './context-tab.js';
 import { FilesTab } from './files/files-tab.js';
@@ -107,12 +107,17 @@ function Panel(props: TaskViewProps) {
   }
 }
 
-/** The full-screen task view: header, tab strip, then the panel of the selected tab, exactly PANEL_TOP + panelRows rows. */
+/** The full-screen task view: header, tab strip, then the panel of the selected tab, exactly panelTop + panelRows rows. */
 export function TaskView(props: TaskViewProps) {
   const { model, state, layout, fileNames } = props;
 
   return (
-    <Box flexDirection="column" height={PANEL_TOP + layout.panelRows} overflow="hidden" flexShrink={0}>
+    <Box
+      flexDirection="column"
+      height={panelTop(layout.headerRows) + layout.panelRows}
+      overflow="hidden"
+      flexShrink={0}
+    >
       <TaskViewHeaderView header={model.header} width={layout.columns} />
       <ViewTabStrip active={state.tab} fileCount={fileNames.length} barFocused={state.focus === 'tabs'} />
       <Panel {...props} />

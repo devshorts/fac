@@ -3,19 +3,27 @@ import type { TaskView } from '../../engine/engine-contracts.js';
 import type { TaskStatus } from '../../tasks/task-state.js';
 import type { KeyBindingSet } from '../key-binding-set.js';
 import type { KeyAction } from '../key-bindings.js';
+import type { HeaderRows } from '../screen-layout.js';
 import type { Tone } from '../text/theme.js';
 
-import { gateKeyFile, stagePersona, waitingLabel } from '../../views/task-labels.js';
+import { gateKeyFile, waitingLabel } from '../../views/task-labels.js';
 import { type StageProgress, stageStates } from '../../views/task-stages.js';
 import { span, type Span, spansWidth, type StyledLine } from '../text/styled-text.js';
 import { clipSpans } from '../text/word-wrap.js';
 
 /** ASCII only. */
-export type StatusGlyph = '+' | '-' | '...' | 'x';
+export type StatusGlyph = '...' | 'x';
 
 export interface NoteKey {
   readonly action: KeyAction;
   readonly label: string;
+}
+
+export interface HeaderNote {
+  readonly glyph: StatusGlyph;
+  /** `<stage>: <text>`, one line; never repeats the status word. */
+  readonly text: string;
+  readonly keys: readonly NoteKey[];
 }
 
 export interface TaskViewHeader {
@@ -29,12 +37,8 @@ export interface TaskViewHeader {
   readonly status: string;
   /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim paused/ready/cancelled. */
   readonly statusTone: Tone;
-  readonly note: {
-    readonly glyph: StatusGlyph;
-    /** `<stage>: <text>`, one line; never repeats the status word. */
-    readonly text: string;
-    readonly keys: readonly NoteKey[];
-  };
+  /** undefined unless the task waits for the person or has stopped. */
+  readonly note: HeaderNote | undefined;
 }
 
 const PILL_WORDS: Record<TaskStatus, string> = {
@@ -65,32 +69,15 @@ const RETRY_ACTIONS: readonly NoteKey[] = [
   { action: 'show-log', label: 'see the output' },
 ];
 
-/** The pause action starts, resumes and retries, so each status names its own label for it. */
-const NOTE_ACTIONS: Record<TaskStatus, readonly NoteKey[]> = {
-  ready: [{ action: 'pause', label: 'start' }],
-  running: [
-    { action: 'talk', label: 'talk' },
-    { action: 'stop', label: 'stop' },
-  ],
-  awaiting_gate: [
-    { action: 'approve', label: 'approve' },
-    { action: 'reply', label: 'reply' },
-  ],
-  paused: [{ action: 'pause', label: 'resume' }],
-  blocked: RETRY_ACTIONS,
-  failed: RETRY_ACTIONS,
-  done: [],
-  cancelled: [],
-};
+const GATE_ACTIONS: readonly NoteKey[] = [
+  { action: 'approve', label: 'approve' },
+  { action: 'reply', label: 'reply' },
+];
 
-const FALLBACK_TEXT: Record<Exclude<TaskStatus, 'awaiting_gate' | 'running'>, string> = {
-  ready: 'not started',
-  paused: 'on hold',
-  blocked: 'needs you',
-  failed: 'did not pass',
-  done: 'all stages complete',
-  cancelled: 'cancelled',
-};
+const STALE_ACTIONS: readonly NoteKey[] = [
+  { action: 'talk', label: 'talk' },
+  { action: 'stop', label: 'stop' },
+];
 
 const PILL_GAP = '  ';
 const KEY_GAP = '  ';
@@ -110,36 +97,37 @@ function lastNoteLine(note: string | undefined): string | undefined {
     .at(-1);
 }
 
-function noteText(view: TaskView, config: ConfiguredWorkflow): string {
-  const { task } = view;
+/** What the note says about the stage; undefined when the task has nothing to say. */
+function noteAbout(view: TaskView, config: ConfiguredWorkflow): HeaderNote | undefined {
+  const { status, stage, note } = view.task;
   if (view.stale) {
-    return 'driver stopped';
-  }
-  if (task.status === 'awaiting_gate') {
-    return waitingLabel(view, gateKeyFile(config, task.stage)) ?? `approve ${task.stage}`;
-  }
-  const fromNote = lastNoteLine(task.note);
-  if (fromNote !== undefined) {
-    return fromNote;
-  }
-  if (task.status === 'running') {
-    const persona = stagePersona(config, task.stage);
-
-    return persona === undefined ? 'working' : `${persona.persona} working`;
+    return { glyph: '...', text: 'driver stopped', keys: STALE_ACTIONS };
   }
 
-  return FALLBACK_TEXT[task.status];
+  switch (status) {
+    case 'awaiting_gate': {
+      const text = waitingLabel(view, gateKeyFile(config, stage)) ?? `approve ${stage}`;
+
+      return { glyph: '...', text, keys: GATE_ACTIONS };
+    }
+    case 'paused':
+      return { glyph: '...', text: lastNoteLine(note) ?? 'on hold', keys: [{ action: 'pause', label: 'resume' }] };
+    case 'blocked':
+      return { glyph: 'x', text: lastNoteLine(note) ?? 'needs you', keys: RETRY_ACTIONS };
+    case 'failed':
+      return { glyph: 'x', text: lastNoteLine(note) ?? 'did not pass', keys: RETRY_ACTIONS };
+    case 'cancelled':
+    case 'done':
+    case 'ready':
+    case 'running':
+      return undefined;
+  }
 }
 
-function statusGlyph(status: TaskStatus): StatusGlyph {
-  if (status === 'done') {
-    return '+';
-  }
-  if (status === 'cancelled') {
-    return '-';
-  }
+function headerNote(view: TaskView, config: ConfiguredWorkflow): HeaderNote | undefined {
+  const note = noteAbout(view, config);
 
-  return status === 'blocked' || status === 'failed' ? 'x' : '...';
+  return note === undefined ? undefined : { ...note, text: `${view.task.stage}: ${note.text}` };
 }
 
 export function buildHeader(view: TaskView, config: ConfiguredWorkflow): TaskViewHeader {
@@ -155,11 +143,7 @@ export function buildHeader(view: TaskView, config: ConfiguredWorkflow): TaskVie
     powerline: config.workflow.tui.powerline,
     status: view.stale ? `${PILL_WORDS[task.status]} (stale)` : PILL_WORDS[task.status],
     statusTone: STATUS_TONES[task.status],
-    note: {
-      glyph: statusGlyph(task.status),
-      text: `${task.stage}: ${noteText(view, config)}`,
-      keys: NOTE_ACTIONS[task.status],
-    },
+    note: headerNote(view, config),
   };
 }
 
@@ -265,18 +249,27 @@ function keySpans(noteKeys: readonly NoteKey[], keys: KeyBindingSet): Span[] {
   return [span(KEYS_ARROW, 'dim'), ...entries];
 }
 
-function noteLine(header: TaskViewHeader, width: number, keys: KeyBindingSet): StyledLine {
-  const { note } = header;
-  const spans = [span(note.glyph, header.statusTone), span(` ${note.text}`, 'text'), ...keySpans(note.keys, keys)];
-
-  return { spans: clipSpans(spans, width) };
+function noteLine(note: HeaderNote, tone: Tone, keys: KeyBindingSet): StyledLine {
+  return { spans: [span(note.glyph, tone), span(` ${note.text}`, 'text'), ...keySpans(note.keys, keys)] };
 }
 
-/** Title, stage strip with the status pill, and the note line, each fitted to `width`. */
+/** Rows that headerLines fills. */
+export function headerRows({ note }: TaskViewHeader): HeaderRows {
+  return note === undefined ? 2 : 3;
+}
+
+/** Title, stage strip with the status pill, and the note line when there is one, each fitted to `width`. */
 export function headerLines(
   header: TaskViewHeader,
   width: number,
   keys: KeyBindingSet
-): [StyledLine, StyledLine, StyledLine] {
-  return [titleLine(header, width), stageStripLine(header, width), noteLine(header, width, keys)];
+): [StyledLine, StyledLine, ...StyledLine[]] {
+  const { note, statusTone } = header;
+  const noteLines = note === undefined ? [] : [noteLine(note, statusTone, keys)];
+
+  return [
+    titleLine(header, width),
+    stageStripLine(header, width),
+    ...noteLines.map(({ spans }) => ({ spans: clipSpans(spans, width) })),
+  ];
 }

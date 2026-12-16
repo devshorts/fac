@@ -202,7 +202,7 @@ describe('buildTaskViewModel', () => {
       'cleanup',
     ]);
 
-    expect(model.header.note.text).toBe('propose: review onboarding');
+    expect(model.header.note?.text).toBe('propose: review onboarding');
     expect(model.overview.config.workflow.stages[0]?.name).toBe('scan');
   });
 
@@ -293,6 +293,7 @@ describe('textTabLines', () => {
   const layout = taskViewLayout({
     rows: 40,
     columns: 84,
+    headerRows: 3,
     fileNames: ['brief.md', 'plan.md'],
   });
 

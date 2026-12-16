@@ -6,7 +6,7 @@ import { BOARDS_NOT_PUBLISHED } from '../tasks/gate-questions.js';
 import { agentRun, commandRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
-import { PANEL_TOP, TAB_STRIP_ROW, type TerminalSize } from './screen-layout.js';
+import { panelTop, type TerminalSize } from './screen-layout.js';
 
 const harnesses: TuiHarness[] = [];
 
@@ -67,13 +67,13 @@ describe('task view', () => {
     await h.start();
 
     await h.press(KEYS.enter);
-    const strip = rows(h)[TAB_STRIP_ROW] ?? '';
+    const strip = rows(h)[2] ?? '';
 
     expect(strip.trim().replace(/ +/g, ' ')).toBe('Overview Chat Brief Context (4) Files Log');
 
     expect(
       rows(h)
-        .slice(0, PANEL_TOP)
+        .slice(0, panelTop(2))
         .some(row => row.includes('plan.md'))
     ).toBe(false);
   });
@@ -101,10 +101,10 @@ describe('task view', () => {
     await h.press(KEYS.enter);
     const lines = rows(h);
 
-    expect(lines[PANEL_TOP]).toContain(BOARDS_NOT_PUBLISHED);
+    expect(lines[panelTop(3)]).toContain(BOARDS_NOT_PUBLISHED);
     expect(h.styledFrame().styleOf(BOARDS_NOT_PUBLISHED)?.fg).toBe(PALETTE.yellow);
-    expect(lines[PANEL_TOP + 1]).toMatch(/^\u256d/);
-    expect(lines[PANEL_TOP + 2]).toMatch(/Stage times .*Now/);
+    expect(lines[panelTop(3) + 1]).toMatch(/^\u256d/);
+    expect(lines[panelTop(3) + 2]).toMatch(/Stage times .*Now/);
   });
 
   it('lists the recorded canvas among the links and hides the notice once published', async () => {
@@ -172,17 +172,17 @@ describe('task view', () => {
     expect(h.tabCue()).toBe('panel');
 
     expect(h.frame()).toContain('line 01');
-    expect(h.frame()).toContain('lines 1-30 of 40');
-    expect(h.frame()).not.toContain('line 31');
+    expect(h.frame()).toContain('lines 1-31 of 40');
+    expect(h.frame()).not.toContain('line 32');
 
     await h.press('j');
-    expect(h.frame()).toContain('line 31');
+    expect(h.frame()).toContain('line 32');
     expect(h.frame()).not.toContain('line 01');
     await h.press(KEYS.up);
     expect(h.frame()).toContain('line 01');
 
     await h.press(...Array.from({ length: 12 }, () => KEYS.down));
-    expect(h.frame()).toContain('lines 11-40 of 40');
+    expect(h.frame()).toContain('lines 10-40 of 40');
     const bottom = h.frame();
     await h.press('j');
     expect(h.frame()).toBe(bottom);
@@ -369,7 +369,7 @@ describe('header', () => {
     expect(frame[1]).toHaveLength(37);
     expect(frame[1]?.endsWith(' blocked ')).toBe(true);
     expect(frame[2]?.startsWith('x synthesize:')).toBe(true);
-    expect(frame[TAB_STRIP_ROW]).toContain('Overview');
+    expect(frame[3]).toContain('Overview');
   });
 
   it.each([
@@ -396,6 +396,30 @@ describe('header', () => {
   });
 });
 
+describe('header note', () => {
+  it('is absent while a task runs, and its row goes to the panel', async () => {
+    const h = harness([taskView('T-001', { status: 'running', stage: 'synthesize' })]);
+    await h.start();
+    await h.press(KEYS.enter);
+
+    expect(h.frame()).not.toContain('synthesizer working');
+    expect(h.frame()).not.toContain('-> t talk');
+    expect(rows(h)[2]).toContain('Overview');
+    expect(h.footerRow()).toContain('t talk');
+    expect(rows(h)).toHaveLength(40);
+  });
+
+  it('appears when the driver of a running task stops', async () => {
+    const h = harness([taskView('T-001', { status: 'running', stage: 'synthesize', stale: true })]);
+    await h.start();
+    await h.press(KEYS.enter);
+
+    expect(rows(h)[2]).toContain('... synthesize: driver stopped   -> t talk  s stop');
+    expect(rows(h)[3]).toContain('Overview');
+    expect(rows(h)).toHaveLength(40);
+  });
+});
+
 describe('Overview cards', () => {
   it('renders two columns at 3:2, both down to the status row', async () => {
     const h = harness([taskView('T-001', { status: 'running' })], { columns: 100, rows: 40 });
@@ -405,11 +429,11 @@ describe('Overview cards', () => {
     const styled = h.styledFrame();
     const cardTop = /\u256d\u2500*\u256e/g;
 
-    expect([...(frame[PANEL_TOP] ?? '').matchAll(cardTop)].map(match => match[0].length)).toEqual([60, 40]);
+    expect([...(frame[panelTop(2)] ?? '').matchAll(cardTop)].map(match => match[0].length)).toEqual([60, 40]);
     expect(styled.styleOf('\u256d')?.fg).toBe(PALETTE.border);
     expect(styled.styleOf('Stage times')).toMatchObject({ fg: PALETTE.cyan, bold: true });
     expect(frame).toHaveLength(40);
-    expect(frame[40 - 3]).toMatch(/^\u2570\u2500{58}\u256f\u2570\u2500{38}\u256f$/);
+    expect(frame[40 - 3]).toMatch(/^ {2}Sent back reason: -- {38}\u2570\u2500{38}\u256f$/);
   });
 });
 

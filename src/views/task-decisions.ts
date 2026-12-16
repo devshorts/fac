@@ -1,13 +1,26 @@
 import type { DecisionEntry } from '../tasks/decision-log.js';
 
-import { formatAnswers, sourceLabel } from './decision-text.js';
+import { decisionLine, formatAnswers, sourceLabel } from './decision-text.js';
 import { firstLine } from './first-line.js';
 
 const DECISION_LINE = /^\s*[-*]\s+(.+\([^)]+\))\s*$/;
 
+/** The text of each `- <decision> (<who>)` line of decisions.md. */
+function recordedDecisions(decisionsLines: readonly string[]): string[] {
+  return decisionsLines.flatMap(line => {
+    const match = DECISION_LINE.exec(line);
+
+    return match?.[1] === undefined ? [] : [match[1]];
+  });
+}
+
+/** Every log entry as a decisionLine, oldest first, then the decisions.md lines. */
+export function decisionLogLines(log: readonly DecisionEntry[], decisionsLines: readonly string[]): string[] {
+  return [...log.map(decisionLine), ...recordedDecisions(decisionsLines)];
+}
+
 /**
- * The Overview card: the log's gate answers, replies and approvals, oldest first, then the `- <decision> (<who>)`
- * lines of decisions.md.
+ * The log's gate answers, replies and approvals, oldest first and without their times, then the decisions.md lines.
  */
 export function buildDecisions(log: readonly DecisionEntry[], decisionsLines: readonly string[]): string[] {
   const fromLog = log.flatMap(entry => {
@@ -26,11 +39,5 @@ export function buildDecisions(log: readonly DecisionEntry[], decisionsLines: re
     }
   });
 
-  const recorded = decisionsLines.flatMap(line => {
-    const match = DECISION_LINE.exec(line);
-
-    return match?.[1] === undefined ? [] : [match[1]];
-  });
-
-  return [...fromLog, ...recorded];
+  return [...fromLog, ...recordedDecisions(decisionsLines)];
 }

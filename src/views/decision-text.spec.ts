@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { AnsweredQuestion } from '../tasks/task-state.js';
 
-import { decisionCells, formatAnswers, sourceLabel } from './decision-text.js';
+import { decisionCells, decisionLine, formatAnswers, sourceLabel } from './decision-text.js';
 
 const TASK_AT = { taskId: 'T-020', at: '2026-12-14T21:49:12.000Z' };
 
@@ -68,6 +68,28 @@ describe('decisionCells', () => {
     },
   ])('prints $name', ({ entry, cells }) => {
     expect(decisionCells(entry)).toEqual(['2026-12-14 21:49', 'T-020', ...cells]);
+  });
+});
+
+describe('decisionLine', () => {
+  it.each<{ name: string; entry: DecisionEntry; line: string }>([
+    {
+      name: 'every field',
+      entry: { ...TASK_AT, kind: 'reply', stage: 'design', source: 'cli', text: 'Use tabs.' },
+      line: '2026-12-14 21:49  design  reply  CLI  Use tabs.',
+    },
+    {
+      name: 'only the time and the action of a stop',
+      entry: { ...TASK_AT, kind: 'stop' },
+      line: '2026-12-14 21:49  stop',
+    },
+    {
+      name: 'the stage a resume starts from',
+      entry: { ...TASK_AT, kind: 'resume', from: 'build' },
+      line: '2026-12-14 21:49  resume  from build',
+    },
+  ])('prints $name', ({ entry, line }) => {
+    expect(decisionLine(entry)).toBe(line);
   });
 });
 

@@ -13,6 +13,7 @@ import {
   listWindow,
   listWindowStart,
   nudgeSplit,
+  overlayTextRows,
   panelTop,
   ratioForFirst,
   splitSizes,
@@ -284,5 +285,17 @@ describe('the Files tab', () => {
     expect(files.input).toEqual({ x: 40, y: PANEL_TOP + 29, width: 80, height: 4 });
     expect(files.diffViewport).toBe(29 - 3 - 3);
     expect(files.diffWidth).toBe(filesDiffWidth(120));
+  });
+});
+
+describe('overlayTextRows', () => {
+  it('gives every row under the heading to the text when it fits and one row to the position line when it does not', () => {
+    expect(overlayTextRows({ viewport: 9 }, 8)).toBe(8);
+    expect(overlayTextRows({ viewport: 9 }, 9)).toBe(7);
+  });
+
+  it('gives no rows when there is room for the heading only', () => {
+    expect(overlayTextRows({ viewport: 1 }, 3)).toBe(0);
+    expect(overlayTextRows({ viewport: 0 }, 0)).toBe(0);
   });
 });

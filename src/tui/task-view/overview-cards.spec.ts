@@ -82,9 +82,17 @@ describe('Decisions', () => {
     const events: TaskViewSources['events'] = [{ type: 'approve', stage: 'cook', at: RunTimes.iso(0) }];
     const { decisions } = cardsOf({ events });
 
-    expect(texts(decisions)).toEqual(['+ Approved cook (unknown)']);
+    expect(texts(decisions)).toEqual(['+ 2026-01-01 10:00  cook  approve  unknown']);
     expect(decisions.lines[0]?.spans[0]).toMatchObject({ text: '+', tone: 'green' });
     expect(texts(cardsOf().decisions)).toEqual(['None yet.']);
+  });
+
+  it('drops the escape sequences of a decision', () => {
+    const events: TaskViewSources['events'] = [
+      { type: 'pause', source: 'cli', reason: '\u001B[31mred\u001B[0m', at: RunTimes.iso(0) },
+    ];
+
+    expect(texts(cardsOf({ events }).decisions)).toEqual(['+ 2026-01-01 10:00  pause  CLI  red']);
   });
 });
 

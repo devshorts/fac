@@ -105,6 +105,21 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('q', inkKey(), 'graph')).toBeUndefined();
   });
 
+  it('opens the decisions with D from the list only, and scrolls, filters or closes them inside', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('D', inkKey({ shift: true }), 'dashboard')).toBe('decisions');
+    expect(DEFAULT_KEY_BINDINGS.resolve('D', inkKey({ shift: true }), 'tabs')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ upArrow: true }), 'decisions')).toBe('decisions-up');
+    expect(DEFAULT_KEY_BINDINGS.resolve('k', inkKey(), 'decisions')).toBe('decisions-up');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ downArrow: true }), 'decisions')).toBe('decisions-down');
+    expect(DEFAULT_KEY_BINDINGS.resolve('j', inkKey(), 'decisions')).toBe('decisions-down');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ leftArrow: true }), 'decisions')).toBe('decisions-prev');
+    expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'decisions')).toBe('decisions-prev');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ rightArrow: true }), 'decisions')).toBe('decisions-next');
+    expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'decisions')).toBe('decisions-next');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'decisions')).toBe('decisions-close');
+    expect(DEFAULT_KEY_BINDINGS.resolve('q', inkKey(), 'decisions')).toBeUndefined();
+  });
+
   it('reorders with shift or option arrows and capital letters, and selects with plain arrows and k/j', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ upArrow: true }), 'dashboard')).toBe('up');
     expect(DEFAULT_KEY_BINDINGS.resolve('k', inkKey(), 'dashboard')).toBe('up');
@@ -336,6 +351,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     { scope: 'confirm', expected: 'y approve  n/esc cancel' },
     { scope: 'stage-pick', expected: 'left/right stage  enter resume  esc cancel' },
     { scope: 'graph', expected: 'up/down scroll  left/right tab  esc close' },
+    { scope: 'decisions', expected: 'up/down scroll  left/right task  esc close' },
     { scope: 'help', expected: 'up/down scroll  any key close' },
     { scope: 'new-task-text', expected: 'enter next  esc cancel' },
     { scope: 'new-task-choice', expected: 'left/right choose  enter pick  esc cancel' },

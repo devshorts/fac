@@ -31,6 +31,13 @@ export function decisionCells(entry: DecisionEntry): string[] {
   return [when, entry.taskId, stageCell(entry), entry.kind, whoCell(entry), detailCell(entry)];
 }
 
+/** decisionCells without the task, absent cells left out, joined by two spaces. */
+export function decisionLine(entry: DecisionEntry): string {
+  const [when, , ...rest] = decisionCells(entry);
+
+  return [when, ...rest.filter(cell => cell !== ABSENT)].join('  ');
+}
+
 function stageCell(entry: DecisionEntry): string {
   return 'stage' in entry ? entry.stage : ABSENT;
 }

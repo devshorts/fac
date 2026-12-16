@@ -21,7 +21,7 @@ import {
   thinkingPersona,
 } from '../../views/chat-model.js';
 import { type Artifact, findTaskLinks, type TaskFileLines } from '../../views/task-artifacts.js';
-import { buildDecisions } from '../../views/task-decisions.js';
+import { decisionLogLines } from '../../views/task-decisions.js';
 import { DECISIONS_FILE, linesOfTaskFile } from '../../views/task-files.js';
 import { sessionLabel, sizeDetailLabel } from '../../views/task-labels.js';
 import { safeLinkUrl } from '../terminal/terminal-hyperlink.js';
@@ -227,7 +227,7 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
       runLogLinks: sources.runLogLinks,
     }),
     boardsNotice: sources.view.boardsUnpublished ? BOARDS_NOT_PUBLISHED : undefined,
-    decisions: buildDecisions(
+    decisions: decisionLogLines(
       buildDecisionLog(sources.view.task.id, sources.events),
       linesOfTaskFile(sources.files, DECISIONS_FILE)
     ),

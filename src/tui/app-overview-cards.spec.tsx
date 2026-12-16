@@ -1,6 +1,6 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 
-import type { StageFailure } from '../tasks/task-state.js';
+import type { InboxEvent, StageFailure } from '../tasks/task-state.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { TerminalSize } from './screen-layout.js';
 
@@ -33,12 +33,20 @@ class OverviewScreen {
   private constructor(readonly h: TuiHarness) {}
 
   static async open(
-    options: { links?: boolean; keyBindings?: KeyBindingSet; pollMs?: number } = {}
+    options: {
+      links?: boolean;
+      events?: InboxEvent[];
+      decisions?: readonly string[];
+      size?: TerminalSize;
+      keyBindings?: KeyBindingSet;
+      pollMs?: number;
+    } = {}
   ): Promise<OverviewScreen> {
-    const { links = false, ...appProps } = options;
+    const { links = false, events = [], decisions = numbered(12, 'decision'), size, ...appProps } = options;
 
     const h = TuiHarness.create([taskView('T-001', { status: 'running', runs: [PLAN_RUN], lastFailure: FAILURE })], {
       appProps,
+      size,
     });
 
     h.writeTaskFile('T-001', 'brief.md', numbered(120, 'brief').join(' '));
@@ -48,7 +56,8 @@ class OverviewScreen {
       h.dispose();
     });
 
-    screen.decide(numbered(12, 'decision'));
+    h.app.inbox.set('T-001', events);
+    screen.decide(decisions);
     if (links) {
       h.writeTaskFile('T-001', 'design.md', `Canvas: ${CANVAS_URL}`);
       h.writeTaskFile('T-001', 'review.md', `PR ${PR_URL}`);
@@ -231,6 +240,39 @@ describe('Overview card scrolling', () => {
     expect(screen.bodies().Decisions).toContain('decision 09');
     expect(screen.bodies().Decisions).not.toContain('decision 10');
     expect(screen.focusedCards()).toEqual(['Stage times']);
+  });
+});
+
+describe('the Decisions card', () => {
+  const EVENTS: InboxEvent[] = [
+    {
+      type: 'reply',
+      stage: 'plan',
+      source: 'skill',
+      text: 'Answers...',
+      answers: [{ id: 'store', question: 'Which store?', choices: ['Redis', 'SQLite'] }],
+      at: '2026-01-01T09:00:00.000Z',
+    },
+    { type: 'reply', stage: 'plan', source: 'cli', text: 'Use tabs.\nNot a modal.', at: '2026-01-01T09:10:00.000Z' },
+    { type: 'approve', stage: 'plan', source: 'tui', at: '2026-01-01T09:20:00.000Z' },
+    { type: 'pause', source: 'queue', reason: 'waits for T-012', at: '2026-01-01T09:30:00.000Z' },
+    { type: 'stop', at: '2026-01-01T09:40:00.000Z' },
+    { type: 'cancel', source: 'cli', reason: 'dup of T-010', at: '2026-01-01T09:50:00.000Z' },
+    { type: 'resume', from: 'plan', at: '2026-01-01T10:00:00.000Z' },
+  ];
+
+  it('lists every kind of decision, oldest first', async () => {
+    const screen = await OverviewScreen.open({ events: EVENTS, decisions: [], size: { columns: 220, rows: 60 } });
+
+    expect(screen.bodies().Decisions.split('\n')).toEqual([
+      '+ 2026-01-01 09:00  plan  answer  Claude session  Which store? -> Redis, SQLite',
+      '+ 2026-01-01 09:10  plan  reply  CLI  Use tabs.',
+      '+ 2026-01-01 09:20  plan  approve  TUI',
+      '+ 2026-01-01 09:30  pause  queue  waits for T-012',
+      '+ 2026-01-01 09:40  stop',
+      '+ 2026-01-01 09:50  cancel  CLI  dup of T-010',
+      '+ 2026-01-01 10:00  resume  from plan',
+    ]);
   });
 });
 

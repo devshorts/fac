@@ -10,6 +10,7 @@ export type Mode =
   | StagePickMode
   | { kind: 'browse' }
   | { kind: 'confirm'; pending: PendingApproval; returnTo: Screen }
+  | { kind: 'decisions'; taskId: string | undefined; scroll: number }
   | { kind: 'graph'; tab: GraphTab; scroll: number }
   | { kind: 'help'; scroll: number }
   | { kind: 'line'; purpose: LinePurpose; taskId: string }

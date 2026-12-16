@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { InboxEvent } from '../tasks/task-state.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
 import type { FileChatStatus } from './task-view/files/files-panes.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
@@ -9,7 +10,7 @@ import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { requiredValue } from '../testing/required-value.js';
 import { dashboardRows } from '../views/task-order.js';
 import { hitTest, overviewPane } from './hit-regions.js';
-import { CARD_BODY_TOP, panelTop, type TerminalSize } from './screen-layout.js';
+import { CARD_BODY_TOP, CARD_CHROME_ROWS, panelTop, type TerminalSize } from './screen-layout.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
 import { INITIAL_VIEW, OVERVIEW_CARDS, type ViewState } from './task-view/task-view-state.js';
@@ -27,7 +28,7 @@ const OVERVIEW_INPUTS = {
   changes: undefined,
 };
 
-function viewData(): TaskViewData {
+function viewData(events: InboxEvent[] = []): TaskViewData {
   const files = [
     { name: 'brief.md', lines: ['# Tabs'] },
     { name: 'design.md', lines: [`Design canvas: ${ARTIFACT_URL}`] },
@@ -37,7 +38,7 @@ function viewData(): TaskViewData {
     view: taskView('T-001', { status: 'running' }),
     config: tuiTestConfig(),
     files,
-    events: [],
+    events,
     runChats: [],
     runLogLinks: [PR_URL],
     taskDir: '/repo/.factory/tasks/T-001',
@@ -90,6 +91,24 @@ describe('buildViewFrame', () => {
       pane: 'text',
       row: undefined,
     });
+  });
+});
+
+describe('the Decisions card of buildViewFrame', () => {
+  it('takes a row for each row its decisions wrap onto', () => {
+    const reason = `waits for ${'the other task '.repeat(8)}`;
+
+    const frame = buildViewFrame({
+      ...OVERVIEW_INPUTS,
+      data: viewData([{ type: 'pause', source: 'cli', reason, at: '2026-01-01T09:30:00.000Z' }]),
+      detail: DETAIL,
+      viewState: { ...INITIAL_VIEW, focus: 'panel', card: 'decisions' },
+      size: SIZE,
+      files: undefined,
+    });
+
+    expect(frame.windows.cards.decisions.lines).toHaveLength(3);
+    expect(frame.overview.boxes.decisions?.height).toBe(3 + CARD_CHROME_ROWS);
   });
 });
 

@@ -78,6 +78,13 @@ export interface TuiControls {
   /** Graph overlay: shows the other tab (workflow or files) from its first line. */
   switchGraphTab(): void;
   closeGraph(): void;
+  /** Opens the decisions overlay on all tasks at its first row. */
+  showDecisions(): void;
+  /** Decisions overlay: scrolls one row up (-1) or down (+1). */
+  scrollDecisions(delta: -1 | 1): void;
+  /** Decisions overlay: shows the previous (-1) or next (+1) task's decisions, or all tasks, from the first row. */
+  cycleDecisionsFilter(delta: -1 | 1): void;
+  closeDecisions(): void;
   /** Opens the stage picker with the highlight on the last stage (the current one). */
   openStagePicker(taskId: string, stages: readonly string[]): void;
   /** Stage picker: moves the highlight one stage left (-1) or right (+1); it stops at both ends. */
@@ -537,6 +544,12 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   'graph-scroll-down': false,
   'graph-tab': false,
   'graph-close': false,
+  decisions: false,
+  'decisions-up': false,
+  'decisions-down': false,
+  'decisions-prev': false,
+  'decisions-next': false,
+  'decisions-close': false,
   help: false,
   quit: false,
   'confirm-yes': true,
@@ -695,6 +708,24 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     },
     'graph-close': () => {
       controls.closeGraph();
+    },
+    decisions: () => {
+      controls.showDecisions();
+    },
+    'decisions-up': () => {
+      controls.scrollDecisions(-1);
+    },
+    'decisions-down': () => {
+      controls.scrollDecisions(1);
+    },
+    'decisions-prev': () => {
+      controls.cycleDecisionsFilter(-1);
+    },
+    'decisions-next': () => {
+      controls.cycleDecisionsFilter(1);
+    },
+    'decisions-close': () => {
+      controls.closeDecisions();
     },
     help: () => {
       controls.showHelp();

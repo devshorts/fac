@@ -35,6 +35,8 @@ export const BOX_BODY_LEFT = 2;
 export const CHAT_INPUT_ROWS = 3;
 /** The Files message input: borders, its title and one text row. */
 export const FILE_CHAT_INPUT_ROWS = 4;
+/** The row above an overlay's text: the graph's tab strip or a card heading. */
+const OVERLAY_HEADING_ROWS = 1;
 /** The task view panel keeps at least this many rows, even when the terminal is shorter. */
 export const MIN_PANEL_ROWS = 5;
 const MIN_DIFF_ROWS = 4;
@@ -390,4 +392,14 @@ export function helpLayout(size: TerminalSize): {
     viewport: height - BOX_CHROME_ROWS,
     width: innerWidth(size.columns),
   };
+}
+
+/** The layout of every full-screen overlay: the ? help, the graph and the decisions. */
+export type OverlayLayout = ReturnType<typeof helpLayout>;
+
+/** Rows under an overlay's one heading row; one fewer when the position line shows. */
+export function overlayTextRows(layout: Pick<OverlayLayout, 'viewport'>, lineCount: number): number {
+  const rows = Math.max(layout.viewport - OVERLAY_HEADING_ROWS, 0);
+
+  return lineCount > rows ? Math.max(rows - 1, 0) : rows;
 }

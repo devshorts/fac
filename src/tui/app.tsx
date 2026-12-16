@@ -33,10 +33,11 @@ import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-d
 import { filterRows } from './dashboard/task-filter.js';
 import { runningListLines } from './dashboard/task-list-window.js';
 import { useWorktreeChanges } from './dashboard/use-worktree-changes.js';
+import { DecisionsOverlay, decisionsView, nextDecisionsFilter } from './decisions-overlay.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { highlightedBlock, revealOption, stepGatePanel } from './gate-panel/gate-panel-scroll.js';
 import { useGatePanels } from './gate-panel/use-gate-panels.js';
-import { GraphOverlay, type GraphTab, graphViewportLines, nextGraphTab } from './graph-overlay.js';
+import { GraphOverlay, type GraphTab, nextGraphTab } from './graph-overlay.js';
 import { helpLines, HelpOverlay, KeyFooter } from './help-overlay.js';
 import {
   changesTasks,
@@ -68,6 +69,7 @@ import {
   dashboardBodyRows,
   dashboardSplitSpec,
   helpLayout,
+  overlayTextRows,
   SPLIT_STEP_ROWS,
   taskViewPaneBoxes,
 } from './screen-layout.js';
@@ -171,6 +173,9 @@ function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, dashboard: Dashboa
   }
   if (mode.kind === 'graph') {
     return 'graph';
+  }
+  if (mode.kind === 'decisions') {
+    return 'decisions';
   }
   if (mode.kind === 'stage-pick') {
     return 'stage-pick';
@@ -304,6 +309,10 @@ export function App({
   }, [app]);
 
   const graphLines = mode.kind === 'graph' ? graphTabs[mode.tab] : graphTabs.workflow;
+  const decisionsOpen = mode.kind === 'decisions';
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads the inboxes
+  const allDecisions = useMemo(() => (decisionsOpen ? app.allDecisions() : []), [app, decisionsOpen, tick]);
+  const decisions = decisionsView(allDecisions, mode.kind === 'decisions' ? mode.taskId : undefined);
   const selected = selectedIn(visible, selectedId);
   const viewed = screen.kind === 'view' ? views.find(view => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
@@ -344,7 +353,8 @@ export function App({
   const detailShown = dashboard.layout.arrangement === 'stacked';
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
-  const graphHeight = graphViewportLines(help, graphLines.length);
+  const graphHeight = overlayTextRows(help, graphLines.length);
+  const decisionsHeight = overlayTextRows(help, decisions.entries.length);
   const onList = screen.kind === 'list';
 
   const paneSources = useMemo(
@@ -431,6 +441,14 @@ export function App({
     setMode(value =>
       value.kind === 'graph'
         ? { ...value, scroll: clampScroll(value.scroll + delta, graphLines.length, graphHeight) }
+        : value
+    );
+  };
+
+  const scrollDecisions = (delta: number) => {
+    setMode(value =>
+      value.kind === 'decisions'
+        ? { ...value, scroll: clampScroll(value.scroll + delta, decisions.entries.length, decisionsHeight) }
         : value
     );
   };
@@ -595,6 +613,16 @@ export function App({
     closeGraph: () => {
       setMode({ kind: 'browse' });
     },
+    showDecisions: () => {
+      setMode({ kind: 'decisions', taskId: undefined, scroll: 0 });
+    },
+    scrollDecisions,
+    cycleDecisionsFilter: delta => {
+      setMode({ kind: 'decisions', taskId: nextDecisionsFilter(decisions, delta), scroll: 0 });
+    },
+    closeDecisions: () => {
+      setMode({ kind: 'browse' });
+    },
     openStagePicker: (taskId, stages) => {
       setMode({ kind: 'stage-pick', taskId, stages, index: stages.length - 1 });
     },
@@ -734,6 +762,10 @@ export function App({
         return;
       case 'scroll-graph':
         scrollGraph(command.delta);
+
+        return;
+      case 'scroll-decisions':
+        scrollDecisions(command.delta);
 
         return;
       case 'move-selection':
@@ -975,6 +1007,15 @@ export function App({
           lines={graphLines}
           layout={help}
           scroll={clampScroll(mode.scroll, graphLines.length, graphHeight)}
+        />
+      );
+    }
+    if (mode.kind === 'decisions') {
+      return (
+        <DecisionsOverlay
+          view={decisions}
+          layout={help}
+          scroll={clampScroll(mode.scroll, decisions.entries.length, decisionsHeight)}
         />
       );
     }

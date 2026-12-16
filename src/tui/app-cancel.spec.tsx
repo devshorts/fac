@@ -21,7 +21,7 @@ const NOTICE = 'Press x again to cancel T-001 (removes worktree, branch, closes 
 
 async function started(timers = new ManualTimerScheduler()): Promise<{ h: TuiHarness; timers: ManualTimerScheduler }> {
   const h = TuiHarness.create([taskView('T-001', { status: 'paused' }), taskView('T-002', { status: 'paused' })], {
-    timers,
+    appProps: { timers },
   });
 
   harnesses.push(h);

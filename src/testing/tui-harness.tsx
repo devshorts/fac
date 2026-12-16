@@ -6,12 +6,11 @@ import path from 'node:path';
 import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
-import type { TimerScheduler } from '../env/timer-scheduler.js';
 import type { TerminalHandoff } from '../tui/editor-launch.js';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
-import { App } from '../tui/app.js';
-import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from '../tui/key-binding-set.js';
+import { App, type TuiAppProps } from '../tui/app.js';
+import { DEFAULT_KEY_BINDINGS } from '../tui/key-binding-set.js';
 import { TAB_STRIP_ROW, type TerminalSize } from '../tui/screen-layout.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
@@ -60,25 +59,25 @@ const TASK_ID_COLUMN = 5;
 export interface TuiHarnessOptions {
   readonly size?: Partial<TerminalSize>;
   readonly config?: FactoryConfig;
-  /** Ids the queue started just before launch. */
-  readonly startedFromQueue?: readonly string[];
   /** The ui.yml App loads and saves; defaults to <temp root>/xdg/fac/ui.yml. */
   readonly uiPreferencesFile?: string;
-  /** The keys in effect; defaults to the default keys. */
-  readonly keyBindings?: KeyBindingSet;
   /** The clock App reads; defaults to 2026-01-01T12:00:00Z. */
   readonly now?: Date;
-  /** Passed to <App handoff>; defaults to one that runs nothing and exits 0. */
-  readonly handoff?: TerminalHandoff;
-  /** Paces the cancel arm timeout and the change-size read; defaults to the App's own. */
-  readonly timers?: TimerScheduler;
-  /** Milliseconds between task polls; defaults to longer than any spec runs, so a spec sees only the reloads its keys cause. */
-  readonly pollMs?: number;
+  /** Props for <App> that replace the harness defaults; undefined keeps the default. The harness owns `app`. */
+  readonly appProps?: Partial<Omit<TuiAppProps, 'app'>>;
 }
 
+type AppProps = NonNullable<TuiHarnessOptions['appProps']>;
+
 const DEFAULT_NOW = new Date('2026-01-01T12:00:00.000Z');
+/** Longer than any spec runs, so a spec sees only the reloads its keys cause. */
 const NO_POLL_MS = 60_000;
+/** Runs nothing and exits 0. */
 const IDLE_HANDOFF: TerminalHandoff = { run: () => Promise.resolve(0) };
+
+function withoutUndefined(props: AppProps): AppProps {
+  return Object.fromEntries(Object.entries<unknown>(props).filter(([, value]) => value !== undefined));
+}
 
 /** Renders <App> over a temp repo root with a FakeFactoryApp; owns the temp dir. */
 export class TuiHarness {
@@ -98,10 +97,7 @@ export class TuiHarness {
     private readonly root: string,
     readonly app: FakeFactoryApp,
     private size: TerminalSize,
-    private readonly options: Pick<TuiHarnessOptions, 'timers'> &
-      Required<
-        Pick<TuiHarnessOptions, 'handoff' | 'keyBindings' | 'pollMs' | 'startedFromQueue' | 'uiPreferencesFile'>
-      >,
+    private readonly options: Required<Pick<TuiHarnessOptions, 'appProps' | 'uiPreferencesFile'>>,
     private readonly env: RuntimeEnv
   ) {}
 
@@ -115,12 +111,8 @@ export class TuiHarness {
       app,
       { ...DEFAULT_SIZE, ...options.size },
       {
-        startedFromQueue: options.startedFromQueue ?? [],
         uiPreferencesFile: options.uiPreferencesFile ?? path.join(root, 'xdg', 'fac', 'ui.yml'),
-        keyBindings: options.keyBindings ?? DEFAULT_KEY_BINDINGS,
-        handoff: options.handoff ?? IDLE_HANDOFF,
-        timers: options.timers,
-        pollMs: options.pollMs ?? NO_POLL_MS,
+        appProps: withoutUndefined(options.appProps ?? {}),
       },
       env
     );
@@ -224,19 +216,19 @@ export class TuiHarness {
 
     this.instance = render(
       <App
-        app={this.app}
         editor="true"
-        keyBindings={this.options.keyBindings}
-        pollMs={this.options.pollMs}
+        keyBindings={DEFAULT_KEY_BINDINGS}
+        pollMs={NO_POLL_MS}
         clipboard={{ copy: text => void this.copied.push(text) }}
         linkOpener={{ open: url => void this.opened.push(url) }}
         mouse={mouse}
-        startedFromQueue={this.options.startedFromQueue}
+        startedFromQueue={[]}
         dashboardUrl={() => this.dashboardUrl}
         preferences={new FileUiPreferences(this.options.uiPreferencesFile)}
         env={this.env}
-        handoff={this.options.handoff}
-        timers={this.options.timers}
+        handoff={IDLE_HANDOFF}
+        {...this.options.appProps}
+        app={this.app}
       />
     );
 

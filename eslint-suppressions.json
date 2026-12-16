@@ -484,10 +484,5 @@
     "test-isolation/no-shared-test-state": {
       "count": 6
     }
-  },
-  "web/src/app.spec.tsx": {
-    "test-isolation/no-shared-test-state": {
-      "count": 4
-    }
   }
 }

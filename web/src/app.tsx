@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { type DashboardClient, queryKeys } from './dashboard-client.js';
 import { TaskDetailPanel } from './task-detail-panel.js';
@@ -53,6 +54,20 @@ function bannerText(
   return error === null ? undefined : `Could not load tasks: ${error.message}`;
 }
 
+/** The task's table row; its waiting card carries the same data-task-id. */
+function taskTableRow(taskId: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`tr[data-task-id="${taskId}"]`);
+}
+
+/** Keeps the selected row in view above the docked panel: on open, on a new selection, and when the window widens. */
+function useSelectedRowInView(selectedId: string | undefined, docked: boolean): void {
+  useEffect(() => {
+    if (docked && selectedId !== undefined) {
+      taskTableRow(selectedId)?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [selectedId, docked]);
+}
+
 function Dashboard({ client, openEvents, clock }: AppProps) {
   const queryClient = useQueryClient();
   const connection = useTaskEvents(queryClient, client, openEvents);
@@ -73,7 +88,12 @@ function Dashboard({ client, openEvents, clock }: AppProps) {
 
   const close = useCallback(() => {
     const closing = selectedId;
-    setSelectedId(undefined);
+
+    // Commit the close first: an inert board refuses focus, and focus scrolls the row into view in the final layout.
+    flushSync(() => {
+      setSelectedId(undefined);
+    });
+
     if (closing !== undefined) {
       document.querySelector<HTMLElement>(`[data-row-button="${closing}"]`)?.focus();
     }
@@ -81,9 +101,11 @@ function Dashboard({ client, openEvents, clock }: AppProps) {
 
   const banner = bannerText(connection, updatedAt, dashboard.error);
   const overlay = selectedId !== undefined && !wide;
+  const docked = selectedId !== undefined && wide;
+  useSelectedRowInView(selectedId, docked);
 
   return (
-    <div className="app">
+    <div className={docked ? 'app with-panel' : 'app'}>
       <header className="top">
         <span className="name mono">fac</span>
         <span className="muted">Dashboard</span>
@@ -94,21 +116,19 @@ function Dashboard({ client, openEvents, clock }: AppProps) {
           {banner}
         </div>
       )}
-      <div className={selectedId === undefined ? 'layout' : 'layout with-panel'}>
-        <main inert={overlay}>
-          <WaitingSection rows={rows} />
-          <TasksSection stages={stages} rows={rows} selectedId={selectedId} onSelect={setSelectedId} now={now} />
-        </main>
-        {selectedId !== undefined && (
-          <TaskDetailPanel
-            client={client}
-            taskId={selectedId}
-            row={rows?.find(row => row.view.task.id === selectedId)}
-            overlay={overlay}
-            onClose={close}
-          />
-        )}
-      </div>
+      <main inert={overlay}>
+        <WaitingSection rows={rows} />
+        <TasksSection stages={stages} rows={rows} selectedId={selectedId} onSelect={setSelectedId} now={now} />
+      </main>
+      {selectedId !== undefined && (
+        <TaskDetailPanel
+          client={client}
+          taskId={selectedId}
+          row={rows?.find(row => row.view.task.id === selectedId)}
+          overlay={overlay}
+          onClose={close}
+        />
+      )}
     </div>
   );
 }

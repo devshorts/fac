@@ -11,7 +11,7 @@ import type { TerminalHandoff } from '../tui/editor-launch.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { App, type TuiAppProps } from '../tui/app.js';
 import { DEFAULT_KEY_BINDINGS } from '../tui/key-binding-set.js';
-import { TAB_STRIP_ROW, type TerminalSize } from '../tui/screen-layout.js';
+import { type TerminalSize } from '../tui/screen-layout.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
 import { PALETTE } from '../views/palette.js';
@@ -55,6 +55,7 @@ const PROMPT_FOOTER = 'esc leave prompt';
 /** One of these is on screen whenever typed text goes to an input. */
 const TEXT_ENTRY_MARKERS = [LINE_INPUT_HINT, SEARCH_HINT, NEW_TASK_TEXT_FOOTER, CHAT_INPUT_FOOTER, PROMPT_FOOTER];
 const TAB_LABEL = /^ (Overview|Chat|Brief|Context \(\d+\)|Files|Log) $/;
+const TAB_STRIP = /^ Overview +Chat +Brief /;
 /** A task-list row: the border, a space, the three-column gutter, then the id. */
 const SELECTED_ROW = /^│ [ !\d]{3}(T-\d{3}) /;
 const TASK_ID_COLUMN = 5;
@@ -342,13 +343,14 @@ export class TuiHarness {
 
   private selectedTabCell(): { label: string; filled: boolean } | undefined {
     const frame = this.styledFrame();
-    const row = frame.rows[TAB_STRIP_ROW] ?? '';
+    const stripRow = frame.rows.findIndex(text => TAB_STRIP.test(text));
+    const row = frame.rows[stripRow] ?? '';
 
     for (const match of row.matchAll(/ [^ ][^ ]*(?: \(\d+\))? /g)) {
       if (!TAB_LABEL.test(match[0])) {
         continue;
       }
-      const style = frame.styleAt(TAB_STRIP_ROW, match.index);
+      const style = frame.styleAt(stripRow, match.index);
       if (style.bg === PALETTE.cyan) {
         return { label: match[0], filled: true };
       }

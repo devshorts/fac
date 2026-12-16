@@ -5,7 +5,6 @@ import type { MouseEvent } from './terminal/mouse-events.js';
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { dashboardRows } from '../views/task-order.js';
 import { type MouseRouteContext, routeMouse } from './mouse-routing.js';
-import { TAB_STRIP_ROW } from './screen-layout.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
 import { FOLLOW, INITIAL_VIEW } from './task-view/task-view-state.js';
@@ -127,7 +126,7 @@ describe('routeMouse', () => {
       changes: undefined,
     });
 
-    const command = routeMouse(leftPress(12, TAB_STRIP_ROW), dashboardContext({ frame }));
+    const command = routeMouse(leftPress(12, frame.layout.headerRows), dashboardContext({ frame }));
 
     expect(command).toEqual({
       kind: 'view',

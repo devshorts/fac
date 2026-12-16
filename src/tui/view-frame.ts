@@ -34,6 +34,7 @@ import {
 } from './task-view/files/files-panes.js';
 import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
 import { overviewFrame, type OverviewInputs } from './task-view/overview-frame.js';
+import { headerRows } from './task-view/task-view-header.js';
 import { textTabLines } from './task-view/task-view-model.js';
 import { clampScroll, focusedCard, resolveView, type ViewState } from './task-view/task-view-state.js';
 
@@ -100,6 +101,7 @@ export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
 
   const layout = taskViewLayout({
     ...size,
+    headerRows: headerRows(model.header),
     fileNames: detail.files,
     filesTab: selection?.rows,
   });
@@ -111,9 +113,7 @@ export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
   const scroll = clampScroll(shown.scroll, lines.length, viewport);
 
   const { now, timelineView, changes } = request;
-  const { columns, panelRows } = layout;
-
-  const overview = overviewFrame({ model, state: shown, columns, panelRows, now, timelineView, changes });
+  const overview = overviewFrame({ model, state: shown, layout, now, timelineView, changes });
   const { windows } = overview;
 
   const changePaths = selection?.changePaths ?? [];

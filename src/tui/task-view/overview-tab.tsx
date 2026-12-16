@@ -5,7 +5,7 @@ import type { OverviewLayout } from '../overview-layout.js';
 import type { CardWindow, OverviewWindows } from './overview-windows.js';
 
 import { Card } from '../card.js';
-import { CARD_CHROME_ROWS, type Box as ScreenBox } from '../screen-layout.js';
+import { CARD_CHROME_ROWS, innerWidth, type Box as ScreenBox } from '../screen-layout.js';
 import { StyledLineText } from '../text/styled-line.js';
 import { span, type StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
@@ -56,6 +56,23 @@ function OverviewCardBox(props: {
   );
 }
 
+/** A card with nothing to say, its text in line with that of the bordered cards. */
+function CompactCard(props: {
+  readonly title: string;
+  readonly line: StyledLine | undefined;
+  readonly box: ScreenBox;
+  readonly focused: boolean;
+}) {
+  const { title, line, box, focused } = props;
+  const label = focused ? span(`${title}: `, 'cyan', { bold: true }) : span(`${title}: `, 'dim');
+
+  return (
+    <Box paddingX={2} width={box.width} height={box.height} overflow="hidden" flexShrink={0}>
+      <StyledLineText line={{ spans: clipSpans([label, ...(line?.spans ?? [])], innerWidth(box.width)) }} />
+    </Box>
+  );
+}
+
 function hiddenCardsText(hidden: readonly OverviewCard[]): string {
   const titles = hidden.map(card => CARD_TITLES[card]).join(', ');
 
@@ -68,14 +85,23 @@ export function OverviewTab(props: OverviewTabProps) {
 
   const cardBox = (card: OverviewCard) => {
     const box = layout.boxes[card];
+    if (box === undefined) {
+      return null;
+    }
+    const focused = focusedCard === card;
+    if (layout.compact.includes(card)) {
+      const [line] = windows.cards[card].lines;
 
-    return box === undefined ? null : (
+      return <CompactCard key={card} title={CARD_TITLES[card]} line={line} box={box} focused={focused} />;
+    }
+
+    return (
       <OverviewCardBox
         key={card}
         card={card}
         window={windows.cards[card]}
         box={box}
-        focused={focusedCard === card}
+        focused={focused}
         selectedRow={selectedRow}
       />
     );

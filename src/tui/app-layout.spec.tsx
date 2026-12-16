@@ -8,6 +8,8 @@ import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
 import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
 
+const FAILURE = { stage: 'plan', reason: 'planner verdict FAIL', context: '' };
+
 const harnesses: TuiHarness[] = [];
 
 function harness(views: TaskView[], size: TerminalSize): TuiHarness {
@@ -134,7 +136,8 @@ describe('Overview layout', () => {
   )(
     'shows each card while it has focus at $columns x $rows, unpublished boards $boardsUnpublished',
     async ({ boardsUnpublished, ...size }) => {
-      const h = harness([taskView('T-001', { status: 'awaiting_gate', stage: 'design', boardsUnpublished })], size);
+      const gate = { status: 'awaiting_gate', stage: 'design', boardsUnpublished, lastFailure: FAILURE } as const;
+      const h = harness([taskView('T-001', gate)], size);
       await h.start();
       await h.press(KEYS.enter, KEYS.down);
 
@@ -149,8 +152,31 @@ describe('Overview layout', () => {
     }
   );
 
+  it.each([{ columns: 80, rows: 24 }, ...SIZES.slice(1)])(
+    'fits $columns x $rows on every page of a task that was not sent back, and shows every card on one of them',
+    async size => {
+      const h = harness([taskView('T-001', { status: 'awaiting_gate', stage: 'design' })], size);
+      await h.start();
+      await h.press(KEYS.enter, KEYS.down);
+      const pages: string[] = [];
+
+      while (pages.length < TITLES.length) {
+        expect(frameFit(h, size.columns)).toEqual({ rows: size.rows, tooWide: [] });
+        pages.push(h.frame());
+        await h.press(KEYS.tab);
+      }
+
+      const shown = [
+        ...TITLES.filter(title => title !== 'Sent back reason').map(title => `│ ${title}`),
+        '  Sent back reason: --',
+      ];
+
+      expect(shown.filter(text => !pages.some(page => page.includes(text)))).toEqual([]);
+    }
+  );
+
   it('shows every card at once at 120x40', async () => {
-    const h = harness([taskView('T-001', { status: 'running' })], { columns: 120, rows: 40 });
+    const h = harness([taskView('T-001', { status: 'running', lastFailure: FAILURE })], { columns: 120, rows: 40 });
     await h.start();
     await h.press(KEYS.enter);
 
@@ -159,10 +185,10 @@ describe('Overview layout', () => {
   });
 
   it('returns to the first page on esc', async () => {
-    const h = harness([taskView('T-001', { status: 'running' })], { columns: 80, rows: 24 });
+    const h = harness([taskView('T-001', { status: 'running', lastFailure: FAILURE })], { columns: 80, rows: 24 });
     await h.start();
     await h.press(KEYS.enter, KEYS.down, KEYS.tab, KEYS.tab);
-    expect(h.frame()).toContain('4 more cards: Decisions, Brief, Stage times, Why it went back');
+    expect(h.frame()).toContain('4 more cards: Decisions, Brief, Stage times, Sent back reason');
 
     await h.press(KEYS.esc);
 
@@ -172,7 +198,7 @@ describe('Overview layout', () => {
 
 describe('resize', () => {
   it('re-lays out the dashboard and the task view on every resize', async () => {
-    const h = harness([taskView('T-001', { status: 'running' })], { columns: 200, rows: 60 });
+    const h = harness([taskView('T-001', { status: 'running', lastFailure: FAILURE })], { columns: 200, rows: 60 });
     h.writeTaskFile('T-001', 'brief.md', '# Brief\n\nBody.\n');
     await h.start();
     expect(frameFit(h, 200)).toEqual({ rows: 60, tooWide: [] });
@@ -188,7 +214,7 @@ describe('resize', () => {
 
     await h.resize({ columns: 80, rows: 24 });
     expect(frameFit(h, 80)).toEqual({ rows: 24, tooWide: [] });
-    expect(rowOfHeading(h, 'Why it went back')).toBeGreaterThan(rowOfHeading(h, 'Stage times'));
+    expect(rowOfHeading(h, 'Sent back reason')).toBeGreaterThan(rowOfHeading(h, 'Stage times'));
     expect(h.frame()).toContain('5 more cards: Now, Changes, Links, Decisions, Brief');
   });
 });

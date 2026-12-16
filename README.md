@@ -192,7 +192,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | left/h, right/l              | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Context, Files, Log                                                        |
 | down/j, enter                | task view, tab bar: focus the tab; on Chat, focus the message input                                                                               |
 | up/k, down/j                 | Brief and Log: scroll; up at the top returns to the tab bar                                                                                       |
-| tab, shift+tab               | Overview: focus the next or previous card: Stage times, Why it went back, Now, Changes, Links, Decisions, Brief                                   |
+| tab, shift+tab               | Overview: focus the next or previous card: Stage times, Sent back reason, Now, Changes, Links, Decisions, Brief                                   |
 | up/k, down/j                 | Overview: scroll the focused card, or select a link in Links when it has any; esc returns to the tab bar                                          |
 | esc                          | step back one level: task file or diff, its list, tab bar, task list; clear the search; close the graph, any prompt, the stage picker or an input |
 | up/k, down/j, right/l, enter | Context: pick a task file, then right/l or enter reads it; esc returns to the list                                                                |
@@ -245,7 +245,8 @@ need them, and the detail keeps at least 10. A terminal shorter than 24 rows sho
 selected task.
 
 The task view fills the terminal. Its header shows the task id and title, every workflow stage with the
-status pill, and a note line that says what happened and which keys come next. `tui: { powerline: true }` in
+status pill. A task that waits for you or has stopped (a gate, blocked, failed, paused or stale) also gets a note line
+that says what happened and which keys come next. `tui: { powerline: true }` in
 `.factory/factory.yaml` joins the stages with powerline arrows (U+E0B0 and U+E0B1). It is off by default, because
 only powerline and Nerd Fonts have those characters; iTerm2 can also draw them itself with any font, through its
 built-in powerline glyphs setting. A change applies the next time fac starts.

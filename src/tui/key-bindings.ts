@@ -443,7 +443,7 @@ const INSIDE_TAB_ROWS: readonly KeyBinding[] = [
     action: 'next-card',
     scopes: ['overview'],
     keys: ['tab'],
-    description: 'Overview: next card (Stage times, Why it went back, Now, Changes)',
+    description: 'Overview: next card (Stage times, Sent back reason, Now, Changes)',
     footer: { label: 'card', actions: ['next-card', 'prev-card'] },
     helpSection: 'inside-tab',
   },

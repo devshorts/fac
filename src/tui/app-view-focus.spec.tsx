@@ -5,7 +5,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
-import { PANEL_TOP, type TerminalSize } from './screen-layout.js';
+import { panelTop, type TerminalSize } from './screen-layout.js';
 
 const harnesses: TuiHarness[] = [];
 
@@ -241,8 +241,8 @@ describe('Chat history', () => {
 
     await h.press(KEYS.enter, 'l');
     const frame = rows(h);
-    const inputTop = frame.findIndex((row, index) => index > PANEL_TOP && row.startsWith('\u2502 \u256d'));
-    const history = frame.slice(PANEL_TOP + 1, inputTop).filter(row => row.replace(/[\u2502 ]/g, '').length > 0);
+    const inputTop = frame.findIndex((row, index) => index > panelTop(2) && row.startsWith('\u2502 \u256d'));
+    const history = frame.slice(panelTop(2) + 1, inputTop).filter(row => row.replace(/[\u2502 ]/g, '').length > 0);
 
     expect(history.at(-1)).toContain('planner      ... thinking');
     expect(h.styledFrame().styleOf('... thinking')?.fg).toBe(PALETTE.yellow);
@@ -281,10 +281,10 @@ describe('focus cue', () => {
     expect(tab?.fg).toBe(PALETTE.cyan);
     expect(tab?.underline).toBe(true);
     expect(tab?.bg).toBeUndefined();
-    expect(panel.styleAt(PANEL_TOP, 0).fg).toBe(PALETTE.cyan);
+    expect(panel.styleAt(panelTop(2), 0).fg).toBe(PALETTE.cyan);
 
     await h.press(KEYS.esc);
-    expect(h.styledFrame().styleAt(PANEL_TOP, 0).fg).toBe(PALETTE.border);
+    expect(h.styledFrame().styleAt(panelTop(2), 0).fg).toBe(PALETTE.border);
   });
 });
 

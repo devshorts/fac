@@ -25,14 +25,20 @@ function layoutAt(
   rows: number,
   fileNames: readonly string[] = ['brief.md', 'plan.md']
 ): TaskViewLayout {
-  return taskViewLayout({ columns, rows, fileNames });
+  return taskViewLayout({ columns, rows, headerRows: 3, fileNames });
 }
 
-function overviewAt({ columns, panelRows }: TaskViewLayout, shown: OverviewCard = 'stageTimes'): OverviewLayout {
-  return overviewLayout({ columns, panelRows, notice: false, wants: perCard(() => 3), shown });
+function overviewAt(
+  { columns, panelRows, headerRows }: TaskViewLayout,
+  { shown = 'stageTimes', compact = [] }: { shown?: OverviewCard; compact?: readonly OverviewCard[] } = {}
+): OverviewLayout {
+  return overviewLayout({ columns, panelRows, headerRows, notice: false, compact, wants: perCard(() => 3), shown });
 }
 
-function regionsFor(state: Partial<ViewState>, options: { layout?: TaskViewLayout; fileCount?: number } = {}) {
+function regionsFor(
+  state: Partial<ViewState>,
+  options: { layout?: TaskViewLayout; fileCount?: number; compact?: readonly OverviewCard[] } = {}
+) {
   const panes = {
     'overview-links': {
       lines: [
@@ -53,7 +59,7 @@ function regionsFor(state: Partial<ViewState>, options: { layout?: TaskViewLayou
 
   return taskViewRegions({
     layout,
-    overview: overviewAt(layout, state.card),
+    overview: overviewAt(layout, { shown: state.card, compact: options.compact }),
     state: { ...INITIAL_VIEW, ...state },
     fileCount: options.fileCount ?? 2,
     panes,
@@ -136,6 +142,26 @@ describe('taskViewRegions', () => {
     expect(hitTest(regionsFor({ tab: 'overview' }), point)).toEqual(expected);
   });
 
+  it('maps the one row of a compact card to that card', () => {
+    const regions = regionsFor({ tab: 'overview' }, { compact: ['sentBack'] });
+
+    expect(hitTest(regions, { x: 3, y: 36 })).toEqual(pane('overview-stageTimes'));
+    expect(hitTest(regions, { x: 3, y: 37 })).toEqual(pane('overview-sentBack'));
+    expect(hitTest(regions, { x: 3, y: 38 })).toBeUndefined();
+  });
+
+  it('moves the tabs and the panel up one row when the header has no note', () => {
+    const layout = taskViewLayout({ columns: 100, rows: 40, headerRows: 2, fileNames: [] });
+
+    for (const tab of ['overview', 'chat', 'context', 'files', 'log'] as const) {
+      const regions = regionsFor({ tab }, { layout });
+
+      expect(hitTest(regions, { x: 1, y: 2 })).toEqual({ kind: 'tab', tab: 'overview' });
+      expect(hitTest(regions, { x: 1, y: 3 })).toBeUndefined();
+      expect(hitTest(regions, { x: 1, y: 4 })).toMatchObject({ kind: 'pane' });
+    }
+  });
+
   it('maps only the cards of the page shown at 80x24, and nothing on the line under them', () => {
     const regions = regionsFor({ tab: 'overview', card: 'links' }, { layout: layoutAt(80, 24) });
     const cards = regions.flatMap(({ target }) => (target.kind === 'pane' ? [target.pane] : []));
@@ -149,6 +175,7 @@ describe('taskViewRegions', () => {
     const layout = taskViewLayout({
       columns: 120,
       rows: 40,
+      headerRows: 3,
       fileNames: [],
       filesTab: { inputOpen: true, statusRows: 1 },
     });

@@ -14,7 +14,7 @@ interface OverviewCardSpec {
 /** In focus order. */
 export const OVERVIEW_CARD_SPECS = [
   { id: 'stageTimes', title: 'Stage times', column: 'left', minRows: 9, fills: true, follows: false },
-  { id: 'sentBack', title: 'Why it went back', column: 'left', minRows: 5, fills: false, follows: false },
+  { id: 'sentBack', title: 'Sent back reason', column: 'left', minRows: 5, fills: false, follows: false },
   { id: 'now', title: 'Now', column: 'right', minRows: 5, fills: false, follows: false },
   { id: 'changes', title: 'Changes', column: 'right', minRows: 5, fills: false, follows: false },
   { id: 'links', title: 'Links', column: 'right', minRows: 5, fills: false, follows: false },

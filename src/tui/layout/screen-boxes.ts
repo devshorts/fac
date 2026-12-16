@@ -4,12 +4,13 @@ import { clamp } from '../clamp.js';
 import {
   type Box,
   dashboardBodyRows,
+  type HeaderRows,
   MIN_PANEL_ROWS,
-  PANEL_TOP,
+  panelTop,
   type SplitRatio,
   splitSizes,
   type TerminalSize,
-  VIEW_CHROME_ROWS,
+  viewChromeRows,
 } from '../screen-layout.js';
 import { paneView, type ScreenId, type WidgetCatalog, type WidgetId, WIDGETS } from './widget-catalog.js';
 
@@ -44,11 +45,13 @@ export function screenBoxes(request: {
   readonly layout: UiLayout;
   readonly screen: ScreenId;
   readonly size: TerminalSize;
+  /** Rows of the task view header; with its note when absent. The dashboard has no header. */
+  readonly headerRows?: HeaderRows;
   readonly catalog?: WidgetCatalog;
 }): ScreenBoxes {
-  const { layout, screen, size, catalog = WIDGETS } = request;
+  const { layout, screen, size, headerRows = 3, catalog = WIDGETS } = request;
   const root = layout[screen];
-  const box = screenArea(screen, size);
+  const box = screen === 'dashboard' ? dashboardArea(size) : taskViewArea(size, headerRows);
 
   if (root.type !== 'tabs') {
     return nodeBoxes(root, { path: screen, tab: undefined, box }, catalog);
@@ -59,11 +62,19 @@ export function screenBoxes(request: {
   );
 }
 
-/** The cells the layout fills: everything but the rows that each screen always draws itself. */
-function screenArea(screen: ScreenId, { columns, rows }: TerminalSize): Box {
-  return screen === 'dashboard'
-    ? { x: 0, y: 0, width: columns, height: dashboardBodyRows(rows) }
-    : { x: 0, y: PANEL_TOP, width: columns, height: Math.max(rows - VIEW_CHROME_ROWS, MIN_PANEL_ROWS) };
+/** The cells the dashboard layout fills: everything but the rows that the screen always draws itself. */
+function dashboardArea({ columns, rows }: TerminalSize): Box {
+  return { x: 0, y: 0, width: columns, height: dashboardBodyRows(rows) };
+}
+
+/** The cells the task view layout fills: everything but the rows that the screen always draws itself. */
+function taskViewArea({ columns, rows }: TerminalSize, headerRows: HeaderRows): Box {
+  return {
+    x: 0,
+    y: panelTop(headerRows),
+    width: columns,
+    height: Math.max(rows - viewChromeRows(headerRows), MIN_PANEL_ROWS),
+  };
 }
 
 interface Place {

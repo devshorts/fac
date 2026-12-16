@@ -1,12 +1,12 @@
 import type { WorktreeChangesRead } from '../dashboard/use-worktree-changes.js';
+import type { TaskViewLayout } from '../screen-layout.js';
 import type { StageTimelineView } from './stage-timeline-view.js';
 import type { TaskViewModel } from './task-view-model.js';
 
 import { buildStageTimeline } from '../../views/stage-timeline.js';
-import { overviewCardWidths, overviewLayout, type OverviewLayout } from '../overview-layout.js';
-import { CARD_CHROME_ROWS } from '../screen-layout.js';
+import { cardBodyRows, overviewCardWidths, overviewLayout, type OverviewLayout } from '../overview-layout.js';
 import { perCard } from './overview-card-specs.js';
-import { type OverviewCards, overviewTextCards, stageTimesCard } from './overview-cards.js';
+import { compactCards, type OverviewCards, overviewTextCards, stageTimesCard } from './overview-cards.js';
 import { overviewWindows, type OverviewWindows } from './overview-windows.js';
 import { FIRST_OVERVIEW_CARD, focusedCard, type ViewState } from './task-view-state.js';
 
@@ -29,14 +29,14 @@ interface OverviewFrameRequest extends OverviewInputs {
   readonly model: TaskViewModel;
   /** Resolved. */
   readonly state: ViewState;
-  readonly columns: number;
-  readonly panelRows: number;
+  readonly layout: Pick<TaskViewLayout, 'columns' | 'headerRows' | 'panelRows'>;
 }
 
 /** Sizes the cards from their text, then draws the timeline in the rows its card got. */
 export function overviewFrame(request: OverviewFrameRequest): OverviewFrame {
-  const { model, state, columns, panelRows, now, timelineView, changes } = request;
-  const space = { columns, panelRows, notice: model.boardsNotice !== undefined };
+  const { model, state, now, timelineView, changes } = request;
+  const { columns, headerRows, panelRows } = request.layout;
+  const space = { columns, panelRows, notice: model.boardsNotice !== undefined, compact: compactCards(model) };
   const widths = overviewCardWidths(space);
   const timeline = buildStageTimeline({ ...model.overview, now });
   const textCards = overviewTextCards({ model, timeline, changes, widths });
@@ -50,11 +50,12 @@ export function overviewFrame(request: OverviewFrameRequest): OverviewFrame {
 
   const layout = overviewLayout({
     ...space,
+    headerRows,
     wants: perCard(({ id }) => tallest[id].lines.length),
     shown: focusedCard(state) ?? FIRST_OVERVIEW_CARD,
   });
 
-  const rows = perCard(({ id }) => Math.max((layout.boxes[id]?.height ?? 0) - CARD_CHROME_ROWS, 0));
+  const rows = perCard(({ id }) => cardBodyRows(layout, id));
 
   return {
     layout,

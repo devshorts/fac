@@ -5,7 +5,7 @@ import type { TaskStatus } from '../tasks/task-state.js';
 
 import { agentRun, type FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
-import { PANEL_TOP } from './screen-layout.js';
+import { panelTop } from './screen-layout.js';
 
 const harnesses: TuiHarness[] = [];
 const PLAN_RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });
@@ -110,7 +110,7 @@ describe('the mouse does not list the tasks', () => {
     await h.wheel('up', { x: 4, y: 3 });
     await h.press(KEYS.enter, KEYS.right, KEYS.right);
     const top = h.frame();
-    await h.wheel('down', { x: 4, y: PANEL_TOP + 2 });
+    await h.wheel('down', { x: 4, y: panelTop(2) + 2 });
 
     expect(h.frame()).not.toBe(top);
     expect(h.app.listTasks).not.toHaveBeenCalled();

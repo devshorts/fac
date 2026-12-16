@@ -5,6 +5,6 @@ import type { TaskRecord } from './driver-task-record.js';
 export interface StageRun {
   record: TaskRecord;
   channel: InboxRunChannel;
-  /** Feedback from a reply at the gate: resume the stage's last session with it. */
+  /** Feedback from a reply at the gate: resume the session of each persona in the stage's latest round with it. */
   revision?: string;
 }

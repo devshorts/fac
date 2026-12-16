@@ -36,6 +36,7 @@ function promptInput(
     readsPresent: new Map(),
     config: { contextDocs: [], localNotes: new Map() },
     env: {},
+    gateFile: 'gate.json',
     ...rest,
   };
 }
@@ -267,6 +268,15 @@ Directly after this task: none
     const { firstMessage } = buildPrompt(promptInput({ stage: stage({ gate: 'if-needed' }) }));
 
     expect(firstMessage).toContain(`Whenever you end with \`NEEDS_HUMAN: YES\`, also write ${TASK_DIR}/gate.json.`);
+  });
+
+  it('names the given gate file everywhere', () => {
+    const { firstMessage } = buildPrompt(promptInput({ stage: stage({ gate: 'human' }), gateFile: 'gate.salt.json' }));
+
+    expect(firstMessage).toContain(`Before you finish, write ${TASK_DIR}/gate.salt.json.`);
+    expect(firstMessage).toContain('gate.salt.json is for tools');
+    expect(firstMessage).toContain('Any earlier gate.salt.json is deleted');
+    expect(firstMessage).not.toContain('gate.json');
   });
 
   it('places the gate questions right after the signals', () => {

@@ -65,7 +65,7 @@ export function sizesOf(runs: { sizes?: readonly TaskSize[] }): readonly TaskSiz
 export const SignalNameSchema = z.string().regex(/^[A-Z][A-Z0-9_]*$/, 'must be upper snake case, e.g. FINDINGS');
 
 export const SkipUnlessSchema = z.strictObject({
-  /** An earlier persona stage. */
+  /** An earlier stage that runs one or more personas. */
   stage: z.string(),
   signal: SignalNameSchema,
 });
@@ -77,7 +77,10 @@ const stageCommon = {
   gate: GateSchema.default('auto'),
   /** Sizes this stage runs for; absent = every size. A task without a size runs every stage. */
   sizes: z.array(TaskSizeSchema).min(1).optional(),
-  /** Run unless the latest run of `stage` reported `<signal>: NO`; skip when that stage never ran or was skipped. */
+  /**
+   * Run unless every persona in the latest round of `stage` reported `<signal>: NO`; skip when that stage never ran or
+   * was skipped.
+   */
   skipUnless: SkipUnlessSchema.optional(),
   /** Task note while the task waits at this stage's gate. ${FAC_*} placeholders; see config/gate-note.ts. */
   gateNote: z
@@ -153,8 +156,6 @@ export const PersonaGroupStageSchema = z
   .strictObject({
     ...stageCommon,
     ...loopFields,
-    /** Only auto: every persona of a gated stage would write the same gate.json, and a reply resumes one session. */
-    gate: z.literal('auto', { error: 'a stage with personas supports only gate: auto' }).default('auto'),
     personas: z.array(PersonaEntrySchema).min(1),
   })
   .superRefine(checkListedOnce)
@@ -274,7 +275,7 @@ export const WorkflowSchema = z
       }
       const ref = stage.skipUnless?.stage;
       const referenced = ref === undefined ? undefined : seen.get(ref);
-      if (ref !== undefined && (referenced === undefined || !isPersonaStage(referenced))) {
+      if (ref !== undefined && (referenced === undefined || personaEntries(referenced).length === 0)) {
         ctx.addIssue({
           code: 'custom',
           path: ['stages', index, 'skipUnless', 'stage'],

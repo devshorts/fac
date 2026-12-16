@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { InboxEvent } from '../tasks/task-state.js';
+import type { ScriptedRun } from '../testing/fake-runner.js';
 import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
 
 import { DriverHarness } from '../testing/driver-harness.js';
@@ -27,35 +28,24 @@ function harness(workflow: WorkflowInput): DriverHarness {
   return created;
 }
 
-/** Appends the event after the first agent run returns, after the runner's last poll of the channel. */
-function appendAfterFirstRun(h: DriverHarness, taskId: string, event: LateEvent): void {
-  const play = h.runner.run.bind(h.runner);
-  let appended = false;
-
-  h.runner.run = async request => {
-    const outcome = await play(request);
-    if (!appended) {
-      appended = true;
+/** A run that ends well; the event arrives after the runner's last poll of the channel. */
+function doneBeforeEvent(h: DriverHarness, taskId: string, event: LateEvent): ScriptedRun {
+  return {
+    ...doneRun,
+    after: () => {
       h.append(taskId, { ...event, at: h.at() });
-    }
-
-    return outcome;
+    },
   };
 }
 
-/** Makes the given runner call reject with "runner crashed", after running `during`; other calls play as scripted. */
-function failRun(h: DriverHarness, callNumber: number, during?: () => void): void {
-  const play = h.runner.run.bind(h.runner);
-  let calls = 0;
-
-  h.runner.run = async request => {
-    calls += 1;
-    if (calls !== callNumber) {
-      return play(request);
-    }
+/** A run that rejects with "runner crashed", after running `during`. */
+function crashedRun(during?: () => void): ScriptedRun {
+  const crash = () => {
     during?.();
     throw new Error('runner crashed');
   };
+
+  return { turns: [{ text: 'Never sent.', during: crash }] };
 }
 
 function inboxLine(text: string): string {
@@ -69,8 +59,7 @@ describe('TaskDriver control events after the last poll', () => {
   ] as const)('parks the task at the unadvanced stage on a late %s', async (type, note) => {
     const h = harness({ stages: [buildStage, polishStage] });
     const task = h.newTask();
-    h.runner.enqueue(doneRun, doneRun);
-    appendAfterFirstRun(h, task.id, { type });
+    h.runner.enqueue(doneBeforeEvent(h, task.id, { type }), doneRun);
 
     const parked = await h.drive(task.id);
 
@@ -104,8 +93,7 @@ describe('TaskDriver cancel events', () => {
   it('cancels at the unadvanced stage when a cancel arrives after the last poll', async () => {
     const h = harness({ stages: [buildStage, polishStage] });
     const task = h.newTask();
-    h.runner.enqueue(doneRun, doneRun);
-    appendAfterFirstRun(h, task.id, { type: 'cancel', source: 'tui', reason: 'dup' });
+    h.runner.enqueue(doneBeforeEvent(h, task.id, { type: 'cancel', source: 'tui', reason: 'dup' }), doneRun);
 
     const rested = await h.drive(task.id);
 
@@ -120,12 +108,10 @@ describe('TaskDriver messages after the last poll', () => {
     const task = h.newTask();
 
     h.runner.enqueue(
-      { ...doneRun, sessionCostUsd: 0.53 },
+      { ...doneBeforeEvent(h, task.id, { type: 'message', text: 'also do X' }), sessionCostUsd: 0.53 },
       { turns: [{ text: 'Did X too.' }], sessionCostUsd: 0.71 },
       doneRun
     );
-
-    appendAfterFirstRun(h, task.id, { type: 'message', text: 'also do X' });
 
     const done = await h.drive(task.id);
 
@@ -149,9 +135,7 @@ describe('TaskDriver messages after the last poll', () => {
   it('keeps a late message as feedback with a note when its delivery fails', async () => {
     const h = harness({ stages: [buildStage] });
     const task = h.newTask();
-    h.runner.enqueue(doneRun);
-    appendAfterFirstRun(h, task.id, { type: 'message', text: 'also do X' });
-    failRun(h, 2);
+    h.runner.enqueue(doneBeforeEvent(h, task.id, { type: 'message', text: 'also do X' }), crashedRun());
 
     const done = await h.drive(task.id);
 
@@ -162,12 +146,12 @@ describe('TaskDriver messages after the last poll', () => {
   it('includes messages still queued when a late delivery fails', async () => {
     const h = harness({ stages: [buildStage] });
     const task = h.newTask();
-    h.runner.enqueue(doneRun);
-    appendAfterFirstRun(h, task.id, { type: 'message', text: 'also do X' });
 
-    failRun(h, 2, () => {
+    const sayMore = () => {
       h.append(task.id, { type: 'message', text: 'and Y', at: h.at() });
-    });
+    };
+
+    h.runner.enqueue(doneBeforeEvent(h, task.id, { type: 'message', text: 'also do X' }), crashedRun(sayMore));
 
     const done = await h.drive(task.id);
 
@@ -177,9 +161,7 @@ describe('TaskDriver messages after the last poll', () => {
   it("hands an undelivered late message to the next stage's agent", async () => {
     const h = harness({ stages: [buildStage, polishStage] });
     const task = h.newTask();
-    h.runner.enqueue(doneRun, doneRun);
-    appendAfterFirstRun(h, task.id, { type: 'message', text: 'also do X' });
-    failRun(h, 2);
+    h.runner.enqueue(doneBeforeEvent(h, task.id, { type: 'message', text: 'also do X' }), crashedRun(), doneRun);
 
     const done = await h.drive(task.id);
 

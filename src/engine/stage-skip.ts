@@ -1,6 +1,7 @@
 import type { TaskState } from '../tasks/task-state.js';
 
 import { sizesOf, type SkipUnless, type Stage, type TaskSize } from '../config/schema.js';
+import { latestRound } from '../tasks/latest-round.js';
 import { conflictSkipReason } from './conflict-fix.js';
 
 type SkippableTask = Pick<TaskState, 'conflictFix' | 'runs' | 'size'>;
@@ -20,13 +21,13 @@ export function stageFitsSize(stage: Pick<Stage, 'sizes'>, task: Pick<TaskState,
   return sizeSkipReason(stage, task.size?.value) === undefined;
 }
 
-/** A missing signal counts as YES, like a missing NEEDS_HUMAN: the stage runs. */
+/** A missing signal of any persona counts as YES, like a missing NEEDS_HUMAN: the stage runs. */
 function signalSkipReason(condition: SkipUnless, task: Pick<TaskState, 'runs'>): string | undefined {
-  const last = task.runs.findLast(run => run.stage === condition.stage);
-  if (last === undefined || last.kind === 'skipped') {
+  const round = latestRound(task.runs, condition.stage);
+  if (round.length === 0) {
     return `"${condition.stage}" did not run`;
   }
-  if (last.flags?.[condition.signal] === false) {
+  if (round.every(run => run.flags?.[condition.signal] === false)) {
     return `"${condition.stage}" reported ${condition.signal}: NO`;
   }
 

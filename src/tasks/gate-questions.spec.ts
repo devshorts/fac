@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { stringContaining, stringMatching } from '../testing/asymmetric-matchers.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import {
   BOARDS_NOT_PUBLISHED,
   classifyPreview,
@@ -9,13 +10,16 @@ import {
   GATE_QUESTIONS_CONTRACT,
   GATE_QUESTIONS_EXAMPLE,
   GateAnswersSchema,
+  gateFileFor,
   gateMarkdownFiles,
   type GateQuestion,
   type GateQuestions,
   GateQuestionsSchema,
   hasUnpublishedBoards,
   markdownOnlyMessage,
+  mergeGateQuestions,
   readGateQuestions,
+  stageMarkdownFiles,
 } from './gate-questions.js';
 
 function option(label: string): { label: string; description: string } {
@@ -44,6 +48,9 @@ function numbered(count: number): GateQuestion[] {
 describe('GateQuestionsSchema', () => {
   const rejected: Array<[string, unknown]> = [
     ['5 questions', gate({ questions: numbered(5) })],
+    ['5 questions merged from one persona', gate({ questions: numbered(5), mergedFrom: ['salt'] })],
+    ['9 questions merged from two personas', gate({ questions: numbered(9), mergedFrom: ['salt', 'heat'] })],
+    ['an empty mergedFrom', gate({ mergedFrom: [] })],
     ['1 option', gate({ questions: [question({ options: [option('Redis (Recommended)')] })] })],
     [
       '5 options',
@@ -92,7 +99,90 @@ describe('GateQuestionsSchema', () => {
   });
 });
 
+describe('mergeGateQuestions', () => {
+  function ids(merged: GateQuestions): string[] {
+    return merged.questions.map(entry => entry.id);
+  }
+
+  it('keeps 4 questions of each persona, in order, within the limit of the schema', () => {
+    const salt = gate({ summary: 'Pick the salt.', questions: numbered(4) });
+    const heat = gate({ summary: 'Pick the pan.', questions: [question({ id: 'pan' }), ...numbered(3)] });
+
+    const merged = mergeGateQuestions('synthesize', [
+      { persona: 'salt', gate: salt },
+      { persona: 'heat', gate: heat },
+    ]);
+
+    expect(GateQuestionsSchema.parse(merged)).toEqual(merged);
+    expect(ids(merged)).toEqual(['q-0', 'q-1', 'q-2', 'q-3', 'pan', 'q-0-2', 'q-1-2', 'q-2-2']);
+
+    expect(merged).toMatchObject({
+      stage: 'synthesize',
+      summary: 'salt: Pick the salt. heat: Pick the pan.',
+      mergedFrom: ['salt', 'heat'],
+    });
+
+    expect(merged).not.toHaveProperty('artifact');
+  });
+
+  it.each([
+    { name: 'an earlier set uses the next suffix', sets: [['store', 'store-2'], ['store']], expected: 'store-3' },
+    { name: 'the same set uses the next suffix', sets: [['store'], ['store', 'store-2']], expected: 'store-3' },
+    { name: 'a third set repeats the id', sets: [['store'], ['store'], ['store']], expected: 'store-3' },
+  ])('renames a repeated id to one that is free when $name', ({ sets, expected }) => {
+    const merged = mergeGateQuestions(
+      'synthesize',
+      sets.map((names, index) => ({
+        persona: `taster-${index}`,
+        gate: gate({ questions: names.map(id => question({ id })) }),
+      }))
+    );
+
+    expect(ids(merged)).toContain(expected);
+    expect(GateQuestionsSchema.safeParse(merged).success).toBe(true);
+  });
+
+  it('lists each board once and leaves published out', () => {
+    const published = 'https://claude.ai/artifact/x';
+
+    const merged = mergeGateQuestions('synthesize', [
+      { persona: 'salt', gate: gate({ artifact: { boards: ['a', 'b'], published } }) },
+      { persona: 'heat', gate: gate() },
+      { persona: 'sour', gate: gate({ artifact: { boards: ['b', 'c'] } }) },
+    ]);
+
+    expect(merged.artifact).toEqual({ boards: ['a', 'b', 'c'] });
+  });
+});
+
+describe('gateFileFor', () => {
+  it('is gate.json for a persona stage and names the persona on a stage with several', () => {
+    const { workflow } = new TastingWorkflow().config();
+    const [cook, taste] = workflow.stages;
+    if (cook === undefined || taste === undefined) {
+      throw new Error('the tasting workflow has both stages');
+    }
+
+    expect(gateFileFor(cook, 'chef')).toBe('gate.json');
+    expect(gateFileFor(taste, 'salt')).toBe('gate.salt.json');
+  });
+});
+
+describe('stageMarkdownFiles', () => {
+  it.each([
+    { stage: 'taste', expected: ['salt.md', 'heat.md', 'sour.md'] },
+    { stage: 'plate', expected: [] },
+    { stage: 'ghost', expected: [] },
+  ])('lists $expected for $stage', ({ stage, expected }) => {
+    expect(stageMarkdownFiles(new TastingWorkflow().config(), stage)).toEqual(expected);
+  });
+});
+
 describe('GATE_QUESTIONS_CONTRACT', () => {
+  it('leaves out the field only fac sets', () => {
+    expect(GATE_QUESTIONS_CONTRACT).not.toContain('mergedFrom');
+  });
+
   it('is ASCII TypeScript naming every field and rule', () => {
     expect(GATE_QUESTIONS_CONTRACT).toMatch(/^\p{ASCII}*$/u);
 
@@ -187,6 +277,10 @@ describe('describeGateProblem', () => {
     ],
   ])('describes %o', (read, expected) => {
     expect(describeGateProblem(read)).toBe(expected);
+  });
+
+  it('names the file it is given', () => {
+    expect(describeGateProblem({ kind: 'missing' }, 'gate.salt.json')).toBe('gate.salt.json is missing');
   });
 });
 

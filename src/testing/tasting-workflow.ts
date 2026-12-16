@@ -1,7 +1,8 @@
 import { onTestFinished } from 'vitest';
 
 import type { FactoryConfig } from '../config/schema.js';
-import type { TaskState } from '../tasks/task-state.js';
+import type { GateQuestions } from '../tasks/gate-questions.js';
+import type { TaskState, TaskStatus } from '../tasks/task-state.js';
 import type { ScriptedRun, ScriptedTurn } from './fake-runner.js';
 import type { PersonaInput, TempRepoInput, WorkflowInput } from './temp-repo.js';
 
@@ -13,6 +14,9 @@ export type Taster = 'heat' | 'salt' | 'sour';
 type StageInput = WorkflowInput['stages'][number];
 type EntryInput = Extract<StageInput, { personas: unknown }>['personas'][number];
 
+/** What each taster does in one round of the `taste` stage; a taster left out passes. */
+export type TasteRound = Partial<Record<Taster, TasteOptions>>;
+
 /** The order the `taste` stage lists its personas in. */
 const TASTERS: readonly Taster[] = ['salt', 'heat', 'sour'];
 
@@ -21,6 +25,10 @@ export interface TastingOptions {
   entries?: Partial<Record<Taster, Partial<EntryInput>>>;
   /** Merged into each taster's persona file. */
   personas?: Partial<Record<Taster, Partial<PersonaInput>>>;
+  /** Merged into the `taste` stage. */
+  taste?: Pick<StageInput, 'gate' | 'gateNote'>;
+  /** Merged into the `serve` stage. */
+  serve?: Pick<StageInput, 'skipUnless'>;
   vars?: WorkflowInput['vars'];
 }
 
@@ -29,6 +37,10 @@ export interface TasteOptions extends Omit<ScriptedRun, 'turns'> {
   verdict?: 'FAIL' | 'PASS';
   /** What the taster's file says; default `<taster> notes`. */
   notes?: string;
+  /** Lines after the verdict, e.g. `NEEDS_HUMAN: NO`. */
+  signals?: readonly string[];
+  /** Content of `gate.<taster>.json`; the taster writes none without it. */
+  gate?: string;
   during?: ScriptedTurn['during'];
 }
 
@@ -43,16 +55,29 @@ export class TastingWorkflow {
     return { turns: [{ text: 'Cooked.', ...turn }] };
   }
 
-  /** Drives a new task until salt crashes, so it rests as failed at `taste` with a run of every taster. */
-  static async failedTask(h: DriverHarness): Promise<TaskState> {
-    const task = h.newTask();
-    h.runner.enqueue(TastingWorkflow.cook(), ...TastingWorkflow.tasteRound({ salt: { exitCode: 2 } }));
-    const failed = await h.drive(task.id);
-    if (failed.status !== 'failed') {
-      throw new Error(`expected failed, got ${failed.status}`);
-    }
+  /** Drives a new task through a round with a crash, by default salt's, so it rests as failed at `taste`. */
+  static failedTask(h: DriverHarness, round: TasteRound = { salt: { exitCode: 2 } }): Promise<TaskState> {
+    return TastingWorkflow.taskAfterRound(h, round, 'failed');
+  }
 
-    return failed;
+  /** A valid gate file of the `taste` stage with one question per id, worded so that no two tasters ask the same. */
+  static gateFile(taster: Taster, ids: readonly string[]): string {
+    const gate: GateQuestions = {
+      stage: 'taste',
+      summary: `The ${taster} needs a decision.`,
+      questions: ids.map(id => ({
+        id,
+        header: taster,
+        question: `Which ${id} suits the ${taster}?`,
+        multiSelect: false,
+        options: [
+          { label: 'Less (Recommended)', description: 'Use less.' },
+          { label: 'More', description: 'Use more.' },
+        ],
+      })),
+    };
+
+    return JSON.stringify(gate);
   }
 
   /** A harness over a repo with this workflow, disposed when the test ends. */
@@ -69,20 +94,42 @@ export class TastingWorkflow {
   }
 
   static taste(taster: Taster, options: TasteOptions = {}): ScriptedRun {
-    const { verdict = 'PASS', notes = `${taster} notes`, during, ...run } = options;
-    const signal = `VERDICT: ${verdict}`;
+    const { verdict = 'PASS', notes = `${taster} notes`, signals = [], gate, during, ...run } = options;
+    const ending = [`VERDICT: ${verdict}`, ...signals].join('\n');
+    const gateFiles: Record<string, string> = gate === undefined ? {} : { [`gate.${taster}.json`]: gate };
 
     const turn: ScriptedTurn =
       taster === 'sour'
-        ? { text: `${notes}\n${signal}`, during }
-        : { text: `Tasted.\n${signal}`, files: { [`${taster}.md`]: notes }, during };
+        ? { text: `${notes}\n${ending}`, files: gateFiles, during }
+        : { text: `Tasted.\n${ending}`, files: { [`${taster}.md`]: notes, ...gateFiles }, during };
 
     return { ...run, turns: [turn] };
   }
 
   /** One round of the `taste` stage: a run per taster, in list order. */
-  static tasteRound(options: Partial<Record<Taster, TasteOptions>> = {}): ScriptedRun[] {
+  static tasteRound(options: TasteRound = {}): ScriptedRun[] {
     return TASTERS.map(taster => TastingWorkflow.taste(taster, options[taster]));
+  }
+
+  /** The persona of each `taste` run, in the order the runs started. */
+  static tasters(task: TaskState): (string | undefined)[] {
+    return task.runs.filter(run => run.stage === 'taste').map(run => run.persona);
+  }
+
+  /** Drives a new task through cook and one round of a gated `taste` stage, so it waits at the gate. */
+  static waitingTask(h: DriverHarness, round: TasteRound = {}): Promise<TaskState> {
+    return TastingWorkflow.taskAfterRound(h, round, 'awaiting_gate');
+  }
+
+  private static async taskAfterRound(h: DriverHarness, round: TasteRound, status: TaskStatus): Promise<TaskState> {
+    const task = h.newTask();
+    h.runner.enqueue(TastingWorkflow.cook(), ...TastingWorkflow.tasteRound(round));
+    const rested = await h.drive(task.id);
+    if (rested.status !== status) {
+      throw new Error(`expected ${status}, got ${rested.status}: ${rested.note}`);
+    }
+
+    return rested;
   }
 
   config(): FactoryConfig {
@@ -113,7 +160,7 @@ export class TastingWorkflow {
   }
 
   private workflow(): WorkflowInput {
-    const { entries, vars } = this.options;
+    const { entries, taste, serve, vars } = this.options;
 
     return {
       vars,
@@ -125,9 +172,10 @@ export class TastingWorkflow {
           personas: TASTERS.map(persona => ({ persona, ...entries?.[persona] })),
           onFail: 'cook',
           maxLoops: 1,
+          ...taste,
         },
         { name: 'plate', description: 'Plate the dish', run: 'true' },
-        { name: 'serve', description: 'Serve the dish', persona: 'waiter' },
+        { name: 'serve', description: 'Serve the dish', persona: 'waiter', ...serve },
       ],
     };
   }

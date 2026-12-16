@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
-import { type FactoryConfig, isPersonaStage, type Persona, personaOutputs } from '../config/schema.js';
+import {
+  type FactoryConfig,
+  isPersonaGroupStage,
+  type Persona,
+  personaEntries,
+  personaOutputs,
+  type Stage,
+} from '../config/schema.js';
 import { personaForStage } from '../config/stage-persona.js';
 import { parseJson } from '../config/zod-issues.js';
 import { findStage } from '../engine/stage-lookup.js';
@@ -8,6 +15,11 @@ import { HttpsUrlSchema } from './task-artifact.js';
 
 /** Task-folder file name. */
 export const GATE_QUESTIONS_FILE = 'gate.json';
+
+/** Task-folder file a persona of the stage writes; fac merges the files of several personas into gate.json. */
+export function gateFileFor(stage: Stage, persona: string): string {
+  return isPersonaGroupStage(stage) ? `gate.${persona}.json` : GATE_QUESTIONS_FILE;
+}
 
 /** Suffix the first (recommended) option label must end with. */
 export const RECOMMENDED_SUFFIX = ' (Recommended)';
@@ -83,14 +95,23 @@ export const GateArtifactSchema = z.strictObject({
   published: HttpsUrlSchema.optional(),
 });
 
+const MAX_QUESTIONS_PER_PERSONA = 4;
+
 export const GateQuestionsSchema = z
   .strictObject({
     stage: z.string().min(1),
     summary: z.string().trim().min(1),
-    questions: z.array(GateQuestionSchema).max(4),
+    questions: z.array(GateQuestionSchema),
     artifact: GateArtifactSchema.optional(),
+    /** Set only by fac: the personas whose questions it merged. */
+    mergedFrom: z.array(z.string()).min(1).optional(),
   })
   .superRefine((gate, ctx) => {
+    const limit = MAX_QUESTIONS_PER_PERSONA * (gate.mergedFrom?.length ?? 1);
+    if (gate.questions.length > limit) {
+      ctx.addIssue({ code: 'custom', path: ['questions'], message: `at most ${limit} questions are allowed` });
+    }
+
     const seen = new Set<string>();
 
     gate.questions.forEach((question, index) => {
@@ -143,15 +164,55 @@ export function readGateQuestions(raw: string | undefined, stage: string): GateQ
   return { kind: 'ok', gate: parsed.value };
 }
 
+/** The first use of an id keeps it; a repeat gets the first of "-2", "-3", ... that no question uses. */
+function withUniqueIds(questions: readonly GateQuestion[]): GateQuestion[] {
+  const taken = new Set(questions.map(question => question.id));
+  const kept = new Set<string>();
+
+  return questions.map(question => {
+    if (!kept.has(question.id)) {
+      kept.add(question.id);
+
+      return question;
+    }
+
+    let suffix = 2;
+    while (taken.has(`${question.id}-${suffix}`)) {
+      suffix += 1;
+    }
+    const id = `${question.id}-${suffix}`;
+    taken.add(id);
+
+    return { ...question, id };
+  });
+}
+
+/** One gate with every question of one or more personas, in the order of `sets`. `published` is never carried over. */
+export function mergeGateQuestions(
+  stage: string,
+  sets: ReadonlyArray<{ persona: string; gate: GateQuestions }>
+): GateQuestions {
+  const artifacts = sets.flatMap(({ gate }) => gate.artifact ?? []);
+  const boards = [...new Set(artifacts.flatMap(artifact => artifact.boards))];
+
+  return {
+    stage,
+    summary: sets.map(({ persona, gate }) => `${persona}: ${gate.summary}`).join(' '),
+    questions: withUniqueIds(sets.flatMap(({ gate }) => gate.questions)),
+    ...(artifacts.length === 0 ? {} : { artifact: { boards } }),
+    mergedFrom: sets.map(({ persona }) => persona),
+  };
+}
+
 /** One line, e.g. 'gate.json is missing' or 'gate.json is for stage "design", not "synthesize"'. */
-export function describeGateProblem(read: GateProblem): string {
+export function describeGateProblem(read: GateProblem, file = GATE_QUESTIONS_FILE): string {
   switch (read.kind) {
     case 'missing':
-      return `${GATE_QUESTIONS_FILE} is missing`;
+      return `${file} is missing`;
     case 'invalid':
-      return `${GATE_QUESTIONS_FILE} is invalid: ${read.reason}`;
+      return `${file} is invalid: ${read.reason}`;
     case 'other-stage':
-      return `${GATE_QUESTIONS_FILE} is for stage "${read.found}", not "${read.expected}"`;
+      return `${file} is for stage "${read.found}", not "${read.expected}"`;
   }
 }
 
@@ -160,15 +221,18 @@ export function gateMarkdownFiles(persona: Pick<Persona, 'captureTo' | 'writes'>
   return personaOutputs(persona).filter(name => name.endsWith('.md'));
 }
 
-/** The markdown files of a workflow stage; [] for command and cleanup stages and unknown stages. */
+/** The markdown files of every persona of a workflow stage; [] for stages without personas and unknown stages. */
 export function stageMarkdownFiles(config: Pick<FactoryConfig, 'personas' | 'workflow'>, stageName: string): string[] {
   const stage = findStage(config.workflow, stageName);
-  if (stage === undefined || !isPersonaStage(stage)) {
+  if (stage === undefined) {
     return [];
   }
-  const persona = personaForStage(config.personas, stage);
 
-  return persona === undefined ? [] : gateMarkdownFiles(persona);
+  return personaEntries(stage).flatMap(entry => {
+    const persona = personaForStage(config.personas, entry);
+
+    return persona === undefined ? [] : gateMarkdownFiles(persona);
+  });
 }
 
 /** The files a human should read: 'questions.md', 'a.md and b.md', or "the stage's markdown files" when none. */

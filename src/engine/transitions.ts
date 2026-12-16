@@ -1,6 +1,6 @@
 import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from './engine-contracts.js';
 
-import { type Gate, loopTarget, type Workflow } from '../config/schema.js';
+import { type Gate, loopTarget, type Stage, type Workflow } from '../config/schema.js';
 import {
   type ConflictFix,
   type InboxEvent,
@@ -49,6 +49,11 @@ function awaitGate(task: TaskState, notes: { stageNote?: string; gateNote?: stri
 /** Whether a passing stage stops at its gate: human always, if-needed unless the persona said NEEDS_HUMAN: NO. */
 export function waitsAtGate(gate: Gate, needsHuman: boolean | undefined): boolean {
   return gate === 'human' || (gate === 'if-needed' && needsHuman !== false);
+}
+
+/** Whether the stage passed and its task will wait at the gate. */
+export function isWaitingPass(stage: Stage, result: StageResult): result is Extract<StageResult, { kind: 'pass' }> {
+  return result.kind === 'pass' && waitsAtGate(stage.gate, result.needsHuman);
 }
 
 /** Drops lastFailure when it belongs to the stage that just passed. */

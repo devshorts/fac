@@ -10,6 +10,7 @@ import { anyString } from '../testing/asymmetric-matchers.js';
 import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { OnboardingFixture } from '../testing/onboarding-fixture.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { formatGateQuestions } from './gate-commands.js';
 import { buildProgram } from './program.js';
 
@@ -466,5 +467,47 @@ describe('fac artifact', () => {
     expect(help).toContain('Usage: fac artifact');
     expect(help).toContain('Examples:');
     expect(help).toContain('fac artifact T-001 --url https://claude.ai/artifact/abc');
+  });
+});
+
+describe('a gate with the questions of several personas', () => {
+  it('shows every question and answers each by its id', async () => {
+    const h = TastingWorkflow.harness({ taste: { gate: 'human' } });
+    const context = new RecordingCliContext(h.app);
+    const task = h.newTask();
+
+    h.runner.enqueue(
+      TastingWorkflow.cook(),
+      ...TastingWorkflow.tasteRound({
+        salt: { gate: TastingWorkflow.gateFile('salt', ['store', 'brand', 'amount']) },
+        heat: { gate: TastingWorkflow.gateFile('heat', ['store', 'pan', 'oil']) },
+      })
+    );
+
+    await h.drive(task.id);
+    const ids = ['store', 'brand', 'amount', 'store-2', 'pan', 'oil'];
+
+    await buildProgram(context).parseAsync(['questions', task.id], { from: 'user' });
+    const text = context.out.join('\n');
+    context.out.length = 0;
+    await buildProgram(context).parseAsync(['questions', task.id, '--json'], { from: 'user' });
+    const json = GateQuestionsSchema.parse(JSON.parse(context.out.join('\n')));
+
+    expect([...text.matchAll(/\[([a-z0-9-]+), pick one\]/g)].map(match => match[1])).toEqual(ids);
+    expect(text).toContain('Which store suits the salt?');
+    expect(text).toContain('Which store suits the heat?');
+    expect(json.questions.map(question => question.id)).toEqual(ids);
+
+    const before = h.store.readInbox(task.id, 0).nextCursor;
+    const answers = JSON.stringify({ answers: Object.fromEntries(ids.map(id => [id, 'More'])) });
+    await buildProgram(context).parseAsync(['answer', task.id, '--json', answers], { from: 'user' });
+
+    const [reply] = h.store.readInbox(task.id, before).events;
+
+    expect(reply).toMatchObject({
+      type: 'reply',
+      stage: 'taste',
+      answers: ids.map(id => ({ id, choices: ['More'] })),
+    });
   });
 });

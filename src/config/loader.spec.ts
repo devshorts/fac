@@ -534,18 +534,18 @@ stages:
         path: 'stages.0.personas',
         message: 'no persona runs for size small (stage "taste")',
       },
-      {
-        problem: 'a gate other than auto',
-        fields: ['gate: human'],
-        entries: ['{ persona: salt }'],
-        path: 'stages.0.gate',
-        message: 'a stage with personas supports only gate: auto (stage "taste")',
-      },
-    ])('rejects $problem', ({ personas, entries, fields, path: issuePath, message }) => {
+    ])('rejects $problem', ({ personas, entries, path: issuePath, message }) => {
       writeTasters(personas);
-      writeTaste(entries, fields);
+      writeTaste(entries);
 
       expect(fixture.configError().issues).toEqual([{ file: FILE, path: issuePath, message }]);
+    });
+
+    it.each(['human', 'if-needed'])('accepts gate: %s', gate => {
+      writeTasters();
+      writeTaste(['{ persona: salt }', '{ persona: heat }'], [`gate: ${gate}`]);
+
+      expect(loadFactoryConfig(fixture.paths).workflow.stages[0]?.gate).toBe(gate);
     });
 
     it('checks sizes only against the sizes the stage runs for', () => {
@@ -574,9 +574,9 @@ stages:
       expect(() => loadFactoryConfig(fixture.paths)).not.toThrow();
     });
 
-    it('rejects a skipUnless that names the stage', () => {
+    it('accepts a skipUnless that names the stage', () => {
       writeTasters();
-      writeTaste(['{ persona: salt }']);
+      writeTaste(['{ persona: salt }', '{ persona: heat }']);
       const taste = fs.readFileSync(path.join(root, FILE), 'utf8');
 
       fixture.write(
@@ -584,13 +584,10 @@ stages:
         `${taste}  - { name: ship, description: Ship it, run: echo, skipUnless: { stage: taste, signal: BLAND } }\n`
       );
 
-      expect(fixture.configError().issues).toEqual([
-        {
-          file: FILE,
-          path: 'stages.1.skipUnless.stage',
-          message: 'skipUnless.stage "taste" must name an earlier persona stage (stage "ship")',
-        },
-      ]);
+      expect(loadFactoryConfig(fixture.paths).workflow.stages[1]?.skipUnless).toEqual({
+        stage: 'taste',
+        signal: 'BLAND',
+      });
     });
 
     it('reports both mistakes in one entry', () => {

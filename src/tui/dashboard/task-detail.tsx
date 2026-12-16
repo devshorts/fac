@@ -25,7 +25,7 @@ export function TaskDetail({ lines, window, focused, layout, dividerActive }: Ta
       height={layout.detail.height}
       highlightEdge={dividerActive ? 'left' : undefined}
     >
-      <ScrolledText lines={lines} window={window} rows={layout.detailRows} />
+      <ScrolledText lines={lines} window={window} />
     </Card>
   );
 }

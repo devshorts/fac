@@ -12,7 +12,7 @@ const ROWS = 4;
 function frameOf(lineCount: number, scroll: number): AnsiFrame {
   const lines = Array.from({ length: lineCount }, (_, index) => plainLine(`line ${index + 1}`));
   const window = scrollWindow({ lineCount, rows: ROWS, scroll });
-  const { lastFrame, unmount } = render(<ScrolledText lines={lines} window={window} rows={ROWS} />);
+  const { lastFrame, unmount } = render(<ScrolledText lines={lines} window={window} />);
   const frame = AnsiFrame.parse(lastFrame() ?? '');
   unmount();
 

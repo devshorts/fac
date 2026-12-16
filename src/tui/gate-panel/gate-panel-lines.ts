@@ -11,7 +11,7 @@ import {
 import { safeLinkUrl } from '../terminal/terminal-hyperlink.js';
 import { EMPTY_LINE, span, type Span, spansWidth, type StyledLine } from '../text/styled-text.js';
 import { terminalText } from '../text/terminal-text.js';
-import { labelledRow, wrapSpans } from '../text/word-wrap.js';
+import { indented, labelledRow, wrapSpans } from '../text/word-wrap.js';
 
 const OPTION_INDENT = 3;
 const OPTION_MARKER = ' > ';
@@ -56,10 +56,6 @@ interface PanelOption {
 /** The rows of a gate.json string, safe to draw. */
 function textRows(text: string): string[] {
   return text.split('\n').map(terminalText);
-}
-
-function indented(spans: readonly Span[], request: { indent: number; width: number }): StyledLine[] {
-  return labelledRow('', spans, { labelWidth: request.indent, width: request.width });
 }
 
 /** `Waiting at the <stage> gate`, then the focus hint when it fits on the heading's last row. */
@@ -124,9 +120,8 @@ function labelLines(label: readonly Span[], request: { highlighted: boolean; wid
     return indented(label, { indent: OPTION_INDENT, width });
   }
   const filled = label.map(piece => span(piece.text, 'ink', { background: 'cyan' }));
-  const [first, ...rest] = indented(filled, { indent: OPTION_INDENT, width });
 
-  return first === undefined ? [] : [{ spans: [span(OPTION_MARKER, 'cyan'), ...first.spans.slice(1)] }, ...rest];
+  return labelledRow(OPTION_MARKER, filled, { labelWidth: OPTION_INDENT, width, labelTone: 'cyan' });
 }
 
 /** A blank row, the question and how many options it takes. */

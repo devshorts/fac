@@ -5,6 +5,7 @@ import {
   clipSpans,
   cutLines,
   ELLIPSIS,
+  indented,
   labelledRow,
   truncateSpans,
   truncateStart,
@@ -169,5 +170,19 @@ describe('labelledRow', () => {
       `        ${'x'.repeat(8)}`,
       `        ${'x'.repeat(4)}`,
     ]);
+  });
+
+  it('draws the label in the tone it is given', () => {
+    const rows = labelledRow(' > ', [span('one', 'text')], { labelWidth: 3, width: 16, labelTone: 'cyan' });
+
+    expect(rows[0]?.spans[0]).toEqual({ text: ' > ', tone: 'cyan' });
+  });
+});
+
+describe('indented', () => {
+  it('indents every row, the first included', () => {
+    const rows = indented([span('one two three', 'text')], { indent: 4, width: 11 });
+
+    expect(rows.map(lineText)).toEqual(['    one two', '    three']);
   });
 });

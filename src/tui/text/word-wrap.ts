@@ -1,3 +1,5 @@
+import type { Tone } from './theme.js';
+
 import { span, type Span, spansWidth, type StyledLine } from './styled-text.js';
 
 interface Range {
@@ -66,15 +68,15 @@ export function wrapSpans(spans: readonly Span[], request: { width: number; inde
 }
 
 /**
- * A dim label padded to `labelWidth`, then the value; the value wraps on its own, so it starts on the label row and
+ * A label, dim unless `labelTone` is set, padded to `labelWidth`, then the value; the value wraps on its own, so it starts on the label row and
  * wrapped value rows start under it. Too narrow for a value column: label and value wrap together.
  */
 export function labelledRow(
   label: string,
   value: readonly Span[],
-  request: { labelWidth: number; width: number }
+  request: { labelWidth: number; width: number; labelTone?: Tone }
 ): StyledLine[] {
-  const labelSpan = span(label.padEnd(request.labelWidth), 'dim');
+  const labelSpan = span(label.padEnd(request.labelWidth), request.labelTone ?? 'dim');
   const valueWidth = request.width - labelSpan.text.length;
   if (valueWidth < 1) {
     return wrapSpans([labelSpan, ...value], { width: request.width, indent: request.labelWidth });
@@ -84,6 +86,11 @@ export function labelledRow(
   return wrapSpans(value, { width: valueWidth, indent: 0 }).map((row, index) => ({
     spans: [index === 0 ? labelSpan : padding, ...row.spans],
   }));
+}
+
+/** Every line of `spans` indented by `indent` columns. */
+export function indented(spans: readonly Span[], request: { indent: number; width: number }): StyledLine[] {
+  return labelledRow('', spans, { labelWidth: request.indent, width: request.width });
 }
 
 /** Cuts spans to at most `width` characters with no marker (header lines, status row). */

@@ -1,8 +1,8 @@
-import type { ScrollWindow } from '../text/scroll-window.js';
 import type { OptionBlock } from './gate-panel-lines.js';
 import type { HighlightedOption } from './gate-panel-state.js';
 
 import { clamp } from '../clamp.js';
+import { scrolledBy, type ScrollWindow } from '../text/scroll-window.js';
 
 export interface GatePanelStep {
   readonly highlight: HighlightedOption | undefined;
@@ -37,10 +37,6 @@ export function revealOption(block: OptionBlock, window: ScrollWindow): number {
   return Math.max(clamp(scroll, lowest, highest), 0);
 }
 
-function scrolledByOne(window: ScrollWindow, delta: -1 | 1): number {
-  return clamp(window.scroll + delta, 0, Math.max(window.lineCount - window.viewport, 0));
-}
-
 function inView(block: OptionBlock, { scroll, viewport }: ScrollWindow): boolean {
   return block.end > scroll && block.start < scroll + viewport;
 }
@@ -54,7 +50,7 @@ function continuesPast(block: OptionBlock, { scroll, viewport }: ScrollWindow, d
 export function stepGatePanel({ blocks, highlight, window, delta }: GatePanelMove): GatePanelStep {
   const index = blocks.findIndex(block => isHighlighted(block, highlight));
   const current = blocks[index];
-  const scrolled = { highlight, scroll: scrolledByOne(window, delta) };
+  const scrolled = { highlight, scroll: scrolledBy(window, delta) };
   if (current === undefined) {
     return scrolled;
   }

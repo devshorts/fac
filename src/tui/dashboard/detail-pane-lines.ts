@@ -12,7 +12,7 @@ import { lineInputSpans } from '../line-input-spans.js';
 import { promptRoute, type PromptRoute } from '../prompt-route.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from '../text/styled-text.js';
-import { cutLines, labelledRow, wrapSpans } from '../text/word-wrap.js';
+import { cutLines, indented, labelledRow, wrapSpans } from '../text/word-wrap.js';
 
 const LABEL_WIDTH = 10;
 const EVIDENCE_INDENT = 2;
@@ -61,11 +61,6 @@ export interface DetailPaneLines {
 
 function wrapped(spans: readonly Span[], width: number, indent = 0): StyledLine[] {
   return wrapSpans(spans, { width, indent });
-}
-
-/** Every line of `spans` indented by `indent` columns. */
-function indented(spans: readonly Span[], request: { indent: number; width: number }): StyledLine[] {
-  return labelledRow('', spans, { labelWidth: request.indent, width: request.width });
 }
 
 function heading(text: string, width: number): StyledLine[] {

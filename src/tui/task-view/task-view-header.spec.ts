@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { TaskStatus } from '../../tasks/task-state.js';
+import type { Tone } from '../text/theme.js';
 
 import { taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
 import { customKeys } from '../../testing/key-overrides.js';
 import { TastingWorkflow } from '../../testing/tasting-workflow.js';
 import { DEFAULT_KEY_BINDINGS } from '../key-binding-set.js';
-import { lineText } from '../text/styled-text.js';
+import { lineText, type StyledLine } from '../text/styled-text.js';
 import { buildHeader, headerLines, type TaskViewHeader } from './task-view-header.js';
 
 function viewAt(status: TaskStatus, options: { stage?: string; note?: string; stale?: boolean } = {}): TaskView {
@@ -18,6 +19,24 @@ function viewAt(status: TaskStatus, options: { stage?: string; note?: string; st
 
 function header(status: TaskStatus, options: { stage?: string; note?: string; stale?: boolean } = {}): TaskViewHeader {
   return buildHeader(viewAt(status, options), tuiTestConfig());
+}
+
+const SOLID_ARROW = '\ue0b0';
+const THIN_ARROW = '\ue0b1';
+
+type SpanRow = [text: string, tone: Tone, background: Tone | undefined, bold: boolean];
+
+function stageRow(built: TaskViewHeader, width: number): StyledLine {
+  return headerLines(built, width, DEFAULT_KEY_BINDINGS)[1];
+}
+
+function styledRow(built: TaskViewHeader, width: number): SpanRow[] {
+  return stageRow(built, width).spans.map(piece => [piece.text, piece.tone, piece.background, piece.bold ?? false]);
+}
+
+/** Writes the solid arrows as `>`. */
+function rowText(built: TaskViewHeader, width: number): string {
+  return lineText(stageRow(built, width)).replaceAll(SOLID_ARROW, '>');
 }
 
 describe('buildHeader', () => {
@@ -166,32 +185,70 @@ describe('headerLines', () => {
     expect(title.spans.every(piece => piece.bold === true && piece.tone === 'bright')).toBe(true);
   });
 
-  it('colours the stage strip and fills the status pill', () => {
-    const [, strip] = headerLines(blocked, 80, DEFAULT_KEY_BINDINGS);
-
-    expect(lineText(strip)).toBe('plan  synthesize  design   blocked ');
-    expect(strip.spans.find(piece => piece.text === 'plan')).toMatchObject({ tone: 'green' });
-    expect(strip.spans.find(piece => piece.text === 'synthesize')).toMatchObject({ tone: 'red', bold: true });
-    expect(strip.spans.find(piece => piece.text === 'design')).toMatchObject({ tone: 'dim' });
-
-    expect(strip.spans.find(piece => piece.text === ' blocked ')).toMatchObject({
-      tone: 'ink',
-      background: 'red',
-      bold: true,
-    });
+  it('fills each stage and joins different fills with a solid arrow', () => {
+    expect(styledRow(blocked, 80)).toEqual([
+      [' plan ', 'ink', 'green', false],
+      [SOLID_ARROW, 'green', 'red', false],
+      [' synthesize ', 'ink', 'red', true],
+      [SOLID_ARROW, 'red', 'dim', false],
+      [' design ', 'ink', 'dim', false],
+      [SOLID_ARROW, 'dim', undefined, false],
+      ['  ', 'text', undefined, false],
+      [' blocked ', 'ink', 'red', true],
+    ]);
   });
 
-  it('collapses the leading done stages when the strip is too wide', () => {
-    const [, strip] = headerLines(blocked, 34, DEFAULT_KEY_BINDINGS);
-
-    expect(lineText(strip)).toBe('+1  synthesize  design   blocked ');
-    expect(strip.spans[0]).toMatchObject({ text: '+1', tone: 'green' });
+  it.each(['ready', 'paused'] as const)('brightens the current stage when its fill is dim: %s', status => {
+    expect(styledRow(header(status), 80)).toEqual([
+      [' plan ', 'ink', 'green', false],
+      [SOLID_ARROW, 'green', 'dim', false],
+      [' synthesize ', 'bright', 'dim', true],
+      [THIN_ARROW, 'ink', 'dim', false],
+      [' design ', 'ink', 'dim', false],
+      [SOLID_ARROW, 'dim', undefined, false],
+      ['  ', 'text', undefined, false],
+      [` ${status} `, 'ink', 'dim', true],
+    ]);
   });
 
-  it('drops future stages before it would cut the pill', () => {
-    const [, strip] = headerLines(blocked, 26, DEFAULT_KEY_BINDINGS);
+  it('draws every stage of a done task green with thin arrows', () => {
+    expect(styledRow(header('done', { stage: 'design' }), 80)).toEqual([
+      [' plan ', 'ink', 'green', false],
+      [THIN_ARROW, 'ink', 'green', false],
+      [' synthesize ', 'ink', 'green', false],
+      [THIN_ARROW, 'ink', 'green', false],
+      [' design ', 'ink', 'green', false],
+      [SOLID_ARROW, 'green', undefined, false],
+      ['  ', 'text', undefined, false],
+      [' done ', 'ink', 'green', true],
+    ]);
+  });
 
-    expect(lineText(strip)).toBe('+1  synthesize   blocked ');
+  it('shows no current stage for a cancelled task', () => {
+    expect(styledRow(header('cancelled'), 80)).toEqual([
+      [' plan ', 'ink', 'green', false],
+      [SOLID_ARROW, 'green', 'dim', false],
+      [' synthesize ', 'ink', 'dim', false],
+      [THIN_ARROW, 'ink', 'dim', false],
+      [' design ', 'ink', 'dim', false],
+      [SOLID_ARROW, 'dim', undefined, false],
+      ['  ', 'text', undefined, false],
+      [' cancelled ', 'ink', 'dim', true],
+    ]);
+  });
+
+  it.each([
+    { width: 40, text: ' plan > synthesize > design >   blocked ' },
+    { width: 39, text: ' +1 > synthesize > design >   blocked ' },
+    { width: 38, text: ' +1 > synthesize > design >   blocked ' },
+    { width: 37, text: ' +1 > synthesize >   blocked ' },
+    { width: 29, text: ' +1 > synthesize >   blocked ' },
+  ])('falls back as the width shrinks: $width', ({ width, text }) => {
+    expect(rowText(blocked, width)).toBe(text);
+  });
+
+  it('fills the collapsed count green', () => {
+    expect(styledRow(blocked, 38)[0]).toEqual([' +1 ', 'ink', 'green', false]);
   });
 
   it('writes the glyph, the note and the next keys', () => {
@@ -231,9 +288,15 @@ describe('headerLines', () => {
     expect(lines).not.toContain('Waiting on you:');
   });
 
-  it('fits every line to the width', () => {
+  it('fits every line to every width', () => {
     const long = header('blocked', { note: 'x'.repeat(300) });
 
-    expect(headerLines(long, 30, DEFAULT_KEY_BINDINGS).every(line => lineText(line).length <= 30)).toBe(true);
+    for (let width = 0; width <= 60; width += 1) {
+      for (const line of headerLines(long, width, DEFAULT_KEY_BINDINGS)) {
+        expect(lineText(line).length).toBeLessThanOrEqual(width);
+      }
+    }
+
+    expect(rowText(long, 20)).toBe(rowText(long, 29).slice(0, 20));
   });
 });

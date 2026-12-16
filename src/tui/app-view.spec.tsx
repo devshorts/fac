@@ -100,7 +100,7 @@ describe('task view', () => {
 
     expect(lines[PANEL_TOP]).toContain(BOARDS_NOT_PUBLISHED);
     expect(h.styledFrame().styleOf(BOARDS_NOT_PUBLISHED)?.fg).toBe(PALETTE.yellow);
-    expect(lines[PANEL_TOP + 1]).toMatch(/^╭/);
+    expect(lines[PANEL_TOP + 1]).toMatch(/^\u256d/);
     expect(lines[PANEL_TOP + 2]).toContain('Brief');
     expect(lines[PANEL_TOP + 2]).toContain('Artifacts');
   });
@@ -342,14 +342,31 @@ describe('header', () => {
     const header = rows(h).slice(0, 3);
 
     expect(header[0]).toContain('T-001');
-    expect(header[1]).toContain('plan  synthesize  design');
+    expect(header[1]).toContain(' plan \ue0b0 synthesize \ue0b0 design \ue0b0');
     expect(header[2]).toContain('x synthesize: command exited with code 1');
     expect(header.join('\n').match(/blocked/g)).toHaveLength(1);
     expect(h.frame()).not.toContain('Waiting on you:');
     const styled = h.styledFrame();
     expect(styled.styleOf('T-001')?.bold).toBe(true);
-    expect(styled.styleOf('synthesize')?.fg).toBe(PALETTE.red);
+    expect(styled.styleOf(' synthesize ')).toMatchObject({ fg: PALETTE.ink, bg: PALETTE.red, bold: true });
     expect(styled.styleOf(' blocked ')?.bg).toBe(PALETTE.red);
+  });
+
+  it('keeps the header to three rows when the stage row fills the width', async () => {
+    const h = harness(
+      [taskView('T-001', { status: 'blocked', stage: 'synthesize', note: 'command exited with code 1' })],
+      { columns: 40 }
+    );
+
+    await h.start();
+
+    await h.press(KEYS.enter);
+    const frame = rows(h);
+
+    expect(frame[1]).toHaveLength(40);
+    expect(frame[1]?.endsWith(' blocked ')).toBe(true);
+    expect(frame[2]?.startsWith('x synthesize:')).toBe(true);
+    expect(frame[TAB_STRIP_ROW]).toContain('Overview');
   });
 });
 
@@ -361,24 +378,25 @@ describe('Overview cards', () => {
     await h.press(KEYS.enter);
     const frame = rows(h);
     const styled = h.styledFrame();
+    const cardTop = /\u256d\u2500*\u256e/g;
 
-    const firstTop = frame.findIndex(row => row.includes('╭'));
+    const firstTop = frame.findIndex(row => row.includes('\u256d'));
     expect(firstTop).toBe(PANEL_TOP);
-    expect([...(frame[firstTop] ?? '').matchAll(/╭─*╮/g)].map(match => match[0].length)).toEqual([60, 40]);
+    expect([...(frame[firstTop] ?? '').matchAll(cardTop)].map(match => match[0].length)).toEqual([60, 40]);
     expect(frame[firstTop + 1]).toMatch(/Brief .*Artifacts/);
 
     ['Decisions', 'Live chat'].forEach(heading => {
-      const row = frame.findIndex(line => line.startsWith(`│ ${heading}`));
-      expect(frame[row - 1]?.startsWith('╭')).toBe(true);
+      const row = frame.findIndex(line => line.startsWith(`\u2502 ${heading}`));
+      expect(frame[row - 1]?.startsWith('\u256d')).toBe(true);
     });
 
-    expect(styled.styleOf('╭')?.fg).toBe(PALETTE.border);
+    expect(styled.styleOf('\u256d')?.fg).toBe(PALETTE.border);
     const headingRow = firstTop + 1;
     const brief = styled.styleAt(headingRow, frame[headingRow]?.indexOf('Brief') ?? 0);
     expect(brief.fg).toBe(PALETTE.cyan);
     expect(brief.bold).toBe(true);
     expect(frame).toHaveLength(40);
-    expect(frame[40 - 3]?.startsWith('╰')).toBe(true);
+    expect(frame[40 - 3]?.startsWith('\u2570')).toBe(true);
   });
 });
 

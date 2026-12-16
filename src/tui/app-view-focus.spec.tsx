@@ -31,7 +31,7 @@ function rows(h: TuiHarness): string[] {
 }
 
 const RUNNING_RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });
-const ASCII_FRAME = /^[\x20-\x7E\n\u256d\u256e\u2570\u256f\u2500\u2502\ue0b0\ue0b1]*$/;
+const ASCII_FRAME = /^[\x20-\x7E\n\u256d\u256e\u2570\u256f\u2500\u2502]*$/;
 
 describe('focus levels', () => {
   it('down enters the panel, up at the top leaves it, esc steps back', async () => {
@@ -331,7 +331,7 @@ describe('ASCII output', () => {
     return [h.frame()];
   }
 
-  it('uses ASCII plus round border and stage arrow characters only on every tab and level', async () => {
+  it('uses ASCII plus round border characters only on every tab and level', async () => {
     const run = agentRun('r1', { stage: 'synthesize', persona: 'synthesizer', startedAt: '2026-01-01T10:00:00.000Z' });
 
     const blocked = taskView('T-001', {

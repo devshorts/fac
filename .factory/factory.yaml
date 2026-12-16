@@ -42,6 +42,10 @@ setup: pnpm install --frozen-lockfile
 # claude --permission-mode for personas with `permissions: full` (auto | bypassPermissions).
 claudeFullMode: auto
 
+# Draw the task view's stage row with powerline arrows; the terminal must be able to draw U+E0B0 and U+E0B1.
+tui:
+  powerline: true
+
 vars:
   # Your deploy command. Runs from a detached checkout of origin/<baseBranch> after merge.
   # Fast-forward the main checkout and rebuild dist/ so the local fac binary is current.

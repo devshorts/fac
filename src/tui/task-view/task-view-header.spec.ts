@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
-import type { TaskStatus } from '../../tasks/task-state.js';
 import type { Tone } from '../text/theme.js';
 
+import { type TaskStatus, TaskStatusSchema } from '../../tasks/task-state.js';
 import { taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
 import { customKeys } from '../../testing/key-overrides.js';
 import { TastingWorkflow } from '../../testing/tasting-workflow.js';
@@ -21,8 +21,15 @@ function header(status: TaskStatus, options: { stage?: string; note?: string; st
   return buildHeader(viewAt(status, options), tuiTestConfig());
 }
 
+function powerlineHeader(...[status, options]: Parameters<typeof viewAt>): TaskViewHeader {
+  return buildHeader(viewAt(status, options), tuiTestConfig({ powerline: true }));
+}
+
 const SOLID_ARROW = '\ue0b0';
 const THIN_ARROW = '\ue0b1';
+const DIVIDER = '\u2502';
+const PRIVATE_USE = /[\ue000-\uf8ff]/;
+const STATUSES = TaskStatusSchema.options;
 
 type SpanRow = [text: string, tone: Tone, background: Tone | undefined, bold: boolean];
 
@@ -185,72 +192,6 @@ describe('headerLines', () => {
     expect(title.spans.every(piece => piece.bold === true && piece.tone === 'bright')).toBe(true);
   });
 
-  it('fills each stage and joins different fills with a solid arrow', () => {
-    expect(styledRow(blocked, 80)).toEqual([
-      [' plan ', 'ink', 'green', false],
-      [SOLID_ARROW, 'green', 'red', false],
-      [' synthesize ', 'ink', 'red', true],
-      [SOLID_ARROW, 'red', 'dim', false],
-      [' design ', 'ink', 'dim', false],
-      [SOLID_ARROW, 'dim', undefined, false],
-      ['  ', 'text', undefined, false],
-      [' blocked ', 'ink', 'red', true],
-    ]);
-  });
-
-  it.each(['ready', 'paused'] as const)('brightens the current stage when its fill is dim: %s', status => {
-    expect(styledRow(header(status), 80)).toEqual([
-      [' plan ', 'ink', 'green', false],
-      [SOLID_ARROW, 'green', 'dim', false],
-      [' synthesize ', 'bright', 'dim', true],
-      [THIN_ARROW, 'ink', 'dim', false],
-      [' design ', 'ink', 'dim', false],
-      [SOLID_ARROW, 'dim', undefined, false],
-      ['  ', 'text', undefined, false],
-      [` ${status} `, 'ink', 'dim', true],
-    ]);
-  });
-
-  it('draws every stage of a done task green with thin arrows', () => {
-    expect(styledRow(header('done', { stage: 'design' }), 80)).toEqual([
-      [' plan ', 'ink', 'green', false],
-      [THIN_ARROW, 'ink', 'green', false],
-      [' synthesize ', 'ink', 'green', false],
-      [THIN_ARROW, 'ink', 'green', false],
-      [' design ', 'ink', 'green', false],
-      [SOLID_ARROW, 'green', undefined, false],
-      ['  ', 'text', undefined, false],
-      [' done ', 'ink', 'green', true],
-    ]);
-  });
-
-  it('shows no current stage for a cancelled task', () => {
-    expect(styledRow(header('cancelled'), 80)).toEqual([
-      [' plan ', 'ink', 'green', false],
-      [SOLID_ARROW, 'green', 'dim', false],
-      [' synthesize ', 'ink', 'dim', false],
-      [THIN_ARROW, 'ink', 'dim', false],
-      [' design ', 'ink', 'dim', false],
-      [SOLID_ARROW, 'dim', undefined, false],
-      ['  ', 'text', undefined, false],
-      [' cancelled ', 'ink', 'dim', true],
-    ]);
-  });
-
-  it.each([
-    { width: 40, text: ' plan > synthesize > design >   blocked ' },
-    { width: 39, text: ' +1 > synthesize > design >   blocked ' },
-    { width: 38, text: ' +1 > synthesize > design >   blocked ' },
-    { width: 37, text: ' +1 > synthesize >   blocked ' },
-    { width: 29, text: ' +1 > synthesize >   blocked ' },
-  ])('falls back as the width shrinks: $width', ({ width, text }) => {
-    expect(rowText(blocked, width)).toBe(text);
-  });
-
-  it('fills the collapsed count green', () => {
-    expect(styledRow(blocked, 38)[0]).toEqual([' +1 ', 'ink', 'green', false]);
-  });
-
   it('writes the glyph, the note and the next keys', () => {
     const [, , note] = headerLines(blocked, 100, DEFAULT_KEY_BINDINGS);
 
@@ -287,16 +228,162 @@ describe('headerLines', () => {
     expect(lines.match(/waiting on you/g)).toHaveLength(1);
     expect(lines).not.toContain('Waiting on you:');
   });
+});
+
+describe('stage row with tui.powerline on', () => {
+  const blocked = powerlineHeader('blocked', { note: 'command exited with code 1' });
+
+  it('fills each stage and joins different fills with a solid arrow', () => {
+    expect(styledRow(blocked, 80)).toEqual([
+      [' plan ', 'ink', 'green', false],
+      [SOLID_ARROW, 'green', 'red', false],
+      [' synthesize ', 'ink', 'red', true],
+      [SOLID_ARROW, 'red', 'dim', false],
+      [' design ', 'ink', 'dim', false],
+      [SOLID_ARROW, 'dim', undefined, false],
+      ['  ', 'text', undefined, false],
+      [' blocked ', 'ink', 'red', true],
+    ]);
+  });
+
+  it.each(['ready', 'paused'] as const)('brightens the current stage when its fill is dim: %s', status => {
+    expect(styledRow(powerlineHeader(status), 80)).toEqual([
+      [' plan ', 'ink', 'green', false],
+      [SOLID_ARROW, 'green', 'dim', false],
+      [' synthesize ', 'bright', 'dim', true],
+      [THIN_ARROW, 'ink', 'dim', false],
+      [' design ', 'ink', 'dim', false],
+      [SOLID_ARROW, 'dim', undefined, false],
+      ['  ', 'text', undefined, false],
+      [` ${status} `, 'ink', 'dim', true],
+    ]);
+  });
+
+  it('draws every stage of a done task green with thin arrows', () => {
+    expect(styledRow(powerlineHeader('done', { stage: 'design' }), 80)).toEqual([
+      [' plan ', 'ink', 'green', false],
+      [THIN_ARROW, 'ink', 'green', false],
+      [' synthesize ', 'ink', 'green', false],
+      [THIN_ARROW, 'ink', 'green', false],
+      [' design ', 'ink', 'green', false],
+      [SOLID_ARROW, 'green', undefined, false],
+      ['  ', 'text', undefined, false],
+      [' done ', 'ink', 'green', true],
+    ]);
+  });
+
+  it('shows no current stage for a cancelled task', () => {
+    expect(styledRow(powerlineHeader('cancelled'), 80)).toEqual([
+      [' plan ', 'ink', 'green', false],
+      [SOLID_ARROW, 'green', 'dim', false],
+      [' synthesize ', 'ink', 'dim', false],
+      [THIN_ARROW, 'ink', 'dim', false],
+      [' design ', 'ink', 'dim', false],
+      [SOLID_ARROW, 'dim', undefined, false],
+      ['  ', 'text', undefined, false],
+      [' cancelled ', 'ink', 'dim', true],
+    ]);
+  });
+
+  it.each([
+    { width: 40, text: ' plan > synthesize > design >   blocked ' },
+    { width: 39, text: ' +1 > synthesize > design >   blocked ' },
+    { width: 38, text: ' +1 > synthesize > design >   blocked ' },
+    { width: 37, text: ' +1 > synthesize >   blocked ' },
+    { width: 29, text: ' +1 > synthesize >   blocked ' },
+  ])('falls back as the width shrinks: $width', ({ width, text }) => {
+    expect(rowText(blocked, width)).toBe(text);
+  });
+
+  it('fills the collapsed count green', () => {
+    expect(styledRow(blocked, 38)[0]).toEqual([' +1 ', 'ink', 'green', false]);
+  });
+});
+
+describe('stage row with tui.powerline off', () => {
+  const blocked = header('blocked', { note: 'command exited with code 1' });
+
+  it('fills each stage and puts nothing between different fills', () => {
+    expect(styledRow(blocked, 80)).toEqual([
+      [' plan ', 'ink', 'green', false],
+      [' synthesize ', 'ink', 'red', true],
+      [' design ', 'ink', 'dim', false],
+      ['  ', 'text', undefined, false],
+      [' blocked ', 'ink', 'red', true],
+    ]);
+  });
+
+  it.each(['ready', 'paused'] as const)('divides a dim current stage from the future ones: %s', status => {
+    expect(styledRow(header(status), 80)).toEqual([
+      [' plan ', 'ink', 'green', false],
+      [' synthesize ', 'bright', 'dim', true],
+      [DIVIDER, 'ink', 'dim', false],
+      [' design ', 'ink', 'dim', false],
+      ['  ', 'text', undefined, false],
+      [` ${status} `, 'ink', 'dim', true],
+    ]);
+  });
+
+  it('divides the green stages of a done task', () => {
+    expect(styledRow(header('done', { stage: 'design' }), 80)).toEqual([
+      [' plan ', 'ink', 'green', false],
+      [DIVIDER, 'ink', 'green', false],
+      [' synthesize ', 'ink', 'green', false],
+      [DIVIDER, 'ink', 'green', false],
+      [' design ', 'ink', 'green', false],
+      ['  ', 'text', undefined, false],
+      [' done ', 'ink', 'green', true],
+    ]);
+  });
+
+  it('divides the future stages of a cancelled task', () => {
+    expect(styledRow(header('cancelled'), 80)).toEqual([
+      [' plan ', 'ink', 'green', false],
+      [' synthesize ', 'ink', 'dim', false],
+      [DIVIDER, 'ink', 'dim', false],
+      [' design ', 'ink', 'dim', false],
+      ['  ', 'text', undefined, false],
+      [' cancelled ', 'ink', 'dim', true],
+    ]);
+  });
+
+  it.each([
+    { width: 37, text: ' plan  synthesize  design    blocked ' },
+    { width: 36, text: ' +1  synthesize  design    blocked ' },
+    { width: 35, text: ' +1  synthesize  design    blocked ' },
+    { width: 34, text: ' +1  synthesize    blocked ' },
+    { width: 27, text: ' +1  synthesize    blocked ' },
+    { width: 26, text: ' +1  synthesize    blocked' },
+  ])('falls back as the width shrinks: $width', ({ width, text }) => {
+    expect(rowText(blocked, width)).toBe(text);
+  });
+
+  it.each(STATUSES)('draws no private use character at any width: %s', status => {
+    const built = header(status);
+
+    for (let width = 0; width <= 80; width += 1) {
+      const text = headerLines(built, width, DEFAULT_KEY_BINDINGS).map(lineText).join('\n');
+
+      expect(text).not.toMatch(PRIVATE_USE);
+    }
+  });
+});
+
+describe.each([
+  { style: 'on', build: powerlineHeader, narrowest: 29 },
+  { style: 'off', build: header, narrowest: 27 },
+])('line widths with tui.powerline $style', ({ build, narrowest }) => {
+  const long = build('blocked', { note: 'x'.repeat(300) });
 
   it('fits every line to every width', () => {
-    const long = header('blocked', { note: 'x'.repeat(300) });
-
     for (let width = 0; width <= 60; width += 1) {
       for (const line of headerLines(long, width, DEFAULT_KEY_BINDINGS)) {
         expect(lineText(line).length).toBeLessThanOrEqual(width);
       }
     }
+  });
 
-    expect(rowText(long, 20)).toBe(rowText(long, 29).slice(0, 20));
+  it('clips the shortest row once nothing more can be dropped', () => {
+    expect(rowText(long, 20)).toBe(rowText(long, narrowest).slice(0, 20));
   });
 });

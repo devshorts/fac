@@ -192,7 +192,8 @@ order fac will start it, then done and cancelled tasks (press `A`). Tasks that w
 such as `approve plan` or `answer questions`.
 
 The task view fills the terminal. Its header shows the task id and title, every workflow stage with the
-status pill, and a note line that says what happened and which keys come next. Focus starts on the tab bar,
+status pill, and a note line that says what happened and which keys come next. Powerline arrows (U+E0B0 and
+U+E0B1) join the stages, so the terminal needs a powerline or Nerd Font to draw them. Focus starts on the tab bar,
 where the selected tab is filled; inside a tab the selected tab is underlined and the focused pane has a cyan
 border. On Overview that pane is one of its four cards: going in focuses Brief, and tab, shift+tab or a click
 moves the focus. The six tabs:

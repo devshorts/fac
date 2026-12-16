@@ -93,9 +93,12 @@ const FALLBACK_TEXT: Record<Exclude<TaskStatus, 'awaiting_gate' | 'running'>, st
 };
 
 const PILL_GAP = '  ';
-const STAGE_GAP = '  ';
 const KEY_GAP = '  ';
 const KEYS_ARROW = '   -> ';
+
+/** Powerline glyphs: the terminal font must have them. */
+const SOLID_ARROW = '\ue0b0';
+const THIN_ARROW = '\ue0b1';
 
 function lastNoteLine(note: string | undefined): string | undefined {
   return note
@@ -161,47 +164,71 @@ function titleLine(header: TaskViewHeader, width: number): StyledLine {
   return { spans: clipSpans([span(`${header.id}  ${header.title}`, 'bright', { bold: true })], width) };
 }
 
-type StripChip = { readonly text: string; readonly tone: Tone; readonly bold: boolean };
+type StripSegment = {
+  /** Without the padding spaces. */
+  readonly text: string;
+  readonly fill: Tone;
+  readonly textTone: Tone;
+  readonly bold: boolean;
+};
 
-function chipFor(stage: StageProgress, statusTone: Tone): StripChip {
+function segmentFor(stage: StageProgress, statusTone: Tone): StripSegment {
   if (stage.state === 'done') {
-    return { text: stage.name, tone: 'green', bold: false };
+    return { text: stage.name, fill: 'green', textTone: 'ink', bold: false };
   }
   if (stage.state === 'current') {
-    return { text: stage.name, tone: statusTone, bold: true };
+    // A dim status fill matches the future stages, so bright text sets the current one apart.
+    const textTone = statusTone === 'dim' ? 'bright' : 'ink';
+
+    return { text: stage.name, fill: statusTone, textTone, bold: true };
   }
 
-  return { text: stage.name, tone: 'dim', bold: false };
+  return { text: stage.name, fill: 'dim', textTone: 'ink', bold: false };
 }
 
-function stripSpans(chips: readonly StripChip[], header: TaskViewHeader): Span[] {
-  const stageSpans = chips.flatMap((chip, index) => [
-    ...(index > 0 ? [span(STAGE_GAP, 'text')] : []),
-    span(chip.text, chip.tone, chip.bold ? { bold: true } : {}),
-  ]);
+/** The arrow after a segment; `nextFill` is undefined after the last one. */
+function arrowSpan(fill: Tone, nextFill: Tone | undefined): Span {
+  if (nextFill === undefined) {
+    return span(SOLID_ARROW, fill);
+  }
+  if (nextFill === fill) {
+    return span(THIN_ARROW, 'ink', { background: fill });
+  }
 
+  return span(SOLID_ARROW, fill, { background: nextFill });
+}
+
+/** Each segment as ` text ` on its fill, followed by its arrow. */
+function segmentSpans(segments: readonly StripSegment[]): Span[] {
+  return segments.flatMap(({ text, fill, textTone, bold }, index) => [
+    span(` ${text} `, textTone, { background: fill, bold }),
+    arrowSpan(fill, segments[index + 1]?.fill),
+  ]);
+}
+
+function stripSpans(segments: readonly StripSegment[], header: TaskViewHeader): Span[] {
   const pill = span(` ${header.status} `, 'ink', { background: header.statusTone, bold: true });
 
-  return [...stageSpans, span(PILL_GAP, 'text'), pill];
+  return [...segmentSpans(segments), span(PILL_GAP, 'text'), pill];
 }
 
 /** The full strip, then with the leading done stages collapsed to `+<n>`, then with future stages dropped from the end. */
-function stripCandidates(header: TaskViewHeader): StripChip[][] {
-  const chips = header.stages.map(stage => chipFor(stage, header.statusTone));
+function stripCandidates(header: TaskViewHeader): StripSegment[][] {
+  const segments = header.stages.map(stage => segmentFor(stage, header.statusTone));
   const doneCount = header.stages.filter(stage => stage.state === 'done').length;
-  const doneChip: StripChip = { text: `+${doneCount}`, tone: 'green', bold: false };
-  const collapsed = doneCount > 0 ? [doneChip, ...chips.slice(doneCount)] : chips;
+  const doneSegment: StripSegment = { text: `+${doneCount}`, fill: 'green', textTone: 'ink', bold: false };
+  const collapsed = doneCount > 0 ? [doneSegment, ...segments.slice(doneCount)] : segments;
   const futureCount = header.stages.filter(stage => stage.state === 'future').length;
 
   const trimmed = Array.from({ length: futureCount }, (_, dropped) =>
     collapsed.slice(0, collapsed.length - dropped - 1)
   );
 
-  return [chips, collapsed, ...trimmed];
+  return [segments, collapsed, ...trimmed];
 }
 
 function stageStripLine(header: TaskViewHeader, width: number): StyledLine {
-  const candidates = stripCandidates(header).map(chips => stripSpans(chips, header));
+  const candidates = stripCandidates(header).map(segments => stripSpans(segments, header));
   const fitting = candidates.find(spans => spansWidth(spans) <= width) ?? candidates.at(-1) ?? [];
 
   return { spans: clipSpans(fitting, width) };

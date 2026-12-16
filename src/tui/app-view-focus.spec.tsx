@@ -31,7 +31,7 @@ function rows(h: TuiHarness): string[] {
 }
 
 const RUNNING_RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });
-const ASCII_FRAME = /^[\x20-\x7E\n╭╮╰╯─│]*$/;
+const ASCII_FRAME = /^[\x20-\x7E\n\u256d\u256e\u2570\u256f\u2500\u2502\ue0b0\ue0b1]*$/;
 
 describe('focus levels', () => {
   it('down enters the panel, up at the top leaves it, esc steps back', async () => {
@@ -207,9 +207,9 @@ describe('Chat input', () => {
     const frame = rows(h);
 
     expect(frame).toHaveLength(40);
-    expect(frame[40 - 6]).toContain('╭');
+    expect(frame[40 - 6]).toContain('\u256d');
     expect(frame[40 - 5]).toContain('TAILMARK');
-    expect(frame[40 - 4]).toContain('╰');
+    expect(frame[40 - 4]).toContain('\u2570');
   });
 });
 
@@ -241,8 +241,8 @@ describe('Chat history', () => {
 
     await h.press(KEYS.enter, 'l');
     const frame = rows(h);
-    const inputTop = frame.findIndex((row, index) => index > PANEL_TOP && row.startsWith('│ ╭'));
-    const history = frame.slice(PANEL_TOP + 1, inputTop).filter(row => row.replace(/[│ ]/g, '').length > 0);
+    const inputTop = frame.findIndex((row, index) => index > PANEL_TOP && row.startsWith('\u2502 \u256d'));
+    const history = frame.slice(PANEL_TOP + 1, inputTop).filter(row => row.replace(/[\u2502 ]/g, '').length > 0);
 
     expect(history.at(-1)).toContain('planner      ... thinking');
     expect(h.styledFrame().styleOf('... thinking')?.fg).toBe(PALETTE.yellow);
@@ -256,8 +256,8 @@ describe('Chat history', () => {
     const frame = rows(h);
     const panelBottom = 40 - 3;
 
-    expect(frame[panelBottom]?.startsWith('╰')).toBe(true);
-    expect(frame[panelBottom - 1]).toMatch(/^│ ╰─+╯ │$/);
+    expect(frame[panelBottom]?.startsWith('\u2570')).toBe(true);
+    expect(frame[panelBottom - 1]).toMatch(/^\u2502 \u2570\u2500+\u256f \u2502$/);
     expect(h.styledFrame().styleAt(panelBottom - 1, 2).fg).toBe(PALETTE.cyan);
     expect(frame[panelBottom - 2]).toContain('>');
   });
@@ -331,7 +331,7 @@ describe('ASCII output', () => {
     return [h.frame()];
   }
 
-  it('uses ASCII plus round border characters only on every tab and level', async () => {
+  it('uses ASCII plus round border and stage arrow characters only on every tab and level', async () => {
     const run = agentRun('r1', { stage: 'synthesize', persona: 'synthesizer', startedAt: '2026-01-01T10:00:00.000Z' });
 
     const blocked = taskView('T-001', {

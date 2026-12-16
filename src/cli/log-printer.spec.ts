@@ -49,6 +49,25 @@ describe('LogPrinter', () => {
     expect(out).toEqual(['== review (skipped) run r2: rebase conflict at "pr": only the conflict fix is new']);
   });
 
+  it('names the model and effort of a persona run', () => {
+    const run: RunRecord = {
+      runId: 'r4',
+      stage: 'build',
+      kind: 'persona',
+      persona: 'builder',
+      model: 'sonnet',
+      effort: 'low',
+      startedAt: '2026-01-01T10:00:00.000Z',
+    };
+
+    const app = new FakeFactoryApp(new FactoryPaths(root), [taskView('T-001', { status: 'done', runs: [run] })]);
+    const context = new CapturingCliContext(app);
+
+    new LogPrinter(app, 'T-001', { io: context.io, raw: false }).printLatest();
+
+    expect(context.outLines).toEqual(['== build (persona builder) run r4, model sonnet (low)']);
+  });
+
   it('follows past a skipped run without reprinting it', async () => {
     const views = [taskView('T-001', { status: 'running', runs: [SKIPPED_RUN] })];
     const app = new FakeFactoryApp(new FactoryPaths(root), views);

@@ -62,4 +62,18 @@ describe('formatPersonas', () => {
 
     expect(lines.some(line => line.startsWith('structure-reviewer'))).toBe(true);
   });
+
+  it.each([
+    { name: 'a model', lowEffort: { model: 'sonnet' }, cell: 'sonnet' },
+    { name: 'a model and an effort', lowEffort: { model: 'sonnet', effort: 'low' }, cell: 'sonnet (low)' },
+    { name: 'only an effort', lowEffort: { effort: 'low' }, cell: 'default (low)' },
+    { name: 'no block', lowEffort: undefined, cell: '-' },
+  ])('shows what low effort runs on with $name', ({ lowEffort, cell }) => {
+    const rows = formatPersonas(new TastingWorkflow({ chef: { lowEffort } }).config())
+      .split('\n')
+      .map(line => line.split(/\s{2,}/));
+
+    expect(rows[0]).toEqual(['NAME', 'RUNNER', 'MODEL', 'LOW EFFORT', 'DESCRIPTION']);
+    expect(rows.find(([name]) => name === 'chef')).toEqual(['chef', 'claude', 'default', cell, 'Cooks']);
+  });
 });

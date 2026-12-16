@@ -111,6 +111,24 @@ describe('buildStageTimeline usage', () => {
   });
 });
 
+describe('buildStageTimeline models', () => {
+  it('lists the models a stage ran on, and none for a stage that has not run', () => {
+    const runs = [
+      run({ stage: 'cook', persona: 'chef', from: 0, to: 10, model: 'opus' }),
+      tasted('salt', [10, 20], { verdict: 'fail' }),
+      run({ stage: 'cook', persona: 'chef', from: 20, to: 30, model: 'sonnet', effort: 'low' }),
+    ];
+
+    const timeline = timelineOf({ runs });
+
+    expect(['cook', 'taste', 'plate'].map(name => stageOf(timeline, name).models)).toEqual([
+      ['opus', 'sonnet (low)'],
+      ['default'],
+      [],
+    ]);
+  });
+});
+
 describe('buildStageTimeline time', () => {
   it('counts overlapping runs once', () => {
     const timeline = timelineOf({ runs: [tasted('salt', [0, 60]), tasted('heat', [30, 90])] });

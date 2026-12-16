@@ -9,7 +9,8 @@ import { buildDecisionLog } from '../../tasks/decision-log.js';
 import { GATE_QUESTIONS_FILE, stageMarkdownFiles } from '../../tasks/gate-questions.js';
 import { briefLead } from '../../tasks/pr-body-sources.js';
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
-import { isStopped } from '../../tasks/task-state.js';
+import { isStopped, type RunRecord } from '../../tasks/task-state.js';
+import { runModelLabel } from '../../views/run-model-label.js';
 import { type ArtifactSource, findTaskLinks, type TaskArtifacts, taskTextSources } from '../../views/task-artifacts.js';
 import { type Attention, buildAttention } from '../../views/task-attention.js';
 import { buildDecisions } from '../../views/task-decisions.js';
@@ -58,14 +59,21 @@ function logTail(app: FactoryAppApi, view: TaskView): string[] {
   return formatted.filter(line => line !== undefined).slice(-LOG_TAIL_LINES);
 }
 
+function logTitle(run: RunRecord | undefined): string {
+  if (run === undefined) {
+    return 'Log';
+  }
+  const model = runModelLabel(run);
+
+  return `Log: ${run.stage} (${run.runId})${model === undefined ? '' : `, model ${model}`}`;
+}
+
 /** Reads everything the detail and log panes show for one task. */
 export function readTaskDetail(app: FactoryAppApi, view: TaskView): TaskDetailData {
-  const run = view.lastRun;
-
   return {
     resumeCommand: resumeCommand(app, view.task.id),
     files: listTaskFiles(app.paths.taskDir(view.task.id)),
-    logTitle: run === undefined ? 'Log' : `Log: ${run.stage} (${run.runId})`,
+    logTitle: logTitle(view.lastRun),
     logLines: logTail(app, view),
   };
 }

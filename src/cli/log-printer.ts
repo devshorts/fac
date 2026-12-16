@@ -5,6 +5,7 @@ import type { CliIo } from './cli-context.js';
 
 import { RunLogReader } from '../logs/run-log-reader.js';
 import { RESTING_STATUSES, type RunRecord } from '../tasks/task-state.js';
+import { runModelLabel } from '../views/run-model-label.js';
 
 export interface LogPrinterOptions {
   readonly io: CliIo;
@@ -94,9 +95,11 @@ export class LogPrinter {
 
     this.current = { run, reader, offset: 0 };
     const reason = run.skipReason === undefined ? '' : `: ${run.skipReason}`;
+    const label = runModelLabel(run);
+    const model = label === undefined ? '' : `, model ${label}`;
 
     this.options.io.out(
-      `== ${run.stage} (${run.kind}${run.persona ? ` ${run.persona}` : ''}) run ${run.runId}${reason}`
+      `== ${run.stage} (${run.kind}${run.persona ? ` ${run.persona}` : ''}) run ${run.runId}${model}${reason}`
     );
   }
 }

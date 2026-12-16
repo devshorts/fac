@@ -22,13 +22,13 @@ export function statsCommand(context: CliContext): CommandSpec {
   return {
     name: 'stats',
     description:
-      'Show wall time, tokens, cost, runs and loops per stage for a task, or per task with a factory summary',
+      'Show wall time, tokens, cost, runs, loops and models per stage for a task, or totals per task with a factory summary',
     group: 'Inspect',
     arguments: [{ syntax: '[id]', description: 'Task id, e.g. T-001; omit for every task and the factory summary' }],
     options: [{ flags: '--json', description: 'Print the stats as JSON (raw milliseconds and USD) for scripts' }],
     examples: [
       { run: 'fac stats', explain: "Every task plus median time to merge and each stage's share of wall time" },
-      { run: 'fac stats T-001', explain: 'Per-stage totals for one task' },
+      { run: 'fac stats T-001', explain: 'Per-stage totals for one task, with the models each stage ran on' },
       { run: 'fac stats --json | jq .summary', explain: 'Machine-readable factory summary' },
     ],
     action: async invocation => {
@@ -60,11 +60,11 @@ export function formatTaskStats(stats: TaskStats): string {
   }
 
   const rows = [
-    ...stats.stages.map(stage => [stage.stage, ...totalsCells(stage)]),
-    ['TOTAL', ...totalsCells(stats.total)],
+    ...stats.stages.map(stage => [stage.stage, ...totalsCells(stage), stage.models.join(', ') || ABSENT]),
+    ['TOTAL', ...totalsCells(stats.total), ABSENT],
   ];
 
-  return `${heading}\n\n${formatTable(['STAGE', ...TOTALS_HEADERS], rows)}`;
+  return `${heading}\n\n${formatTable(['STAGE', ...TOTALS_HEADERS, 'MODELS'], rows)}`;
 }
 
 export function formatFactoryStats(stats: FactoryStats): string {

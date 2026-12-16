@@ -100,7 +100,7 @@ describe('fac help', () => {
     await helpProgram.parseAsync(['help', 'stats'], { from: 'user' });
 
     expect(text).toContain('Usage: fac stats [options] [id]');
-    expect(text).toContain('Show wall time, tokens, cost, runs and loops per stage');
+    expect(text).toContain('Show wall time, tokens, cost, runs, loops and models per stage');
     expect(text).toContain('--json');
     expect(text).toContain('Examples:');
     expect(text.match(/\$ fac stats/g)?.length).toBeGreaterThanOrEqual(2);

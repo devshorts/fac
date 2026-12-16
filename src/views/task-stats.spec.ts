@@ -106,6 +106,24 @@ describe('taskStats', () => {
   });
 });
 
+describe('taskStats models', () => {
+  it('lists the distinct models of each stage in first-run order, and none for a command', () => {
+    const runs = [
+      ranFor('build', [0, 1], { model: 'opus' }),
+      ranFor('build', [1, 2], { model: 'sonnet', effort: 'low' }),
+      ranFor('build', [2, 3], { model: 'opus' }),
+      ranFor('merge', [3, 4], { kind: 'command' }),
+    ];
+
+    const stats = taskStats(task(runs), ['build', 'merge']);
+
+    expect(stats.stages.map(({ stage, models }) => [stage, models])).toEqual([
+      ['build', ['opus', 'sonnet (low)']],
+      ['merge', []],
+    ]);
+  });
+});
+
 describe('timeToMergeMs', () => {
   it('measures from createdAt to the end of the last successful merge run', () => {
     const runs = [ranFor('merge', [5, 10], { exitCode: 1 }), ranFor('merge', [15, 20])];

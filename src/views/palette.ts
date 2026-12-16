@@ -10,6 +10,8 @@ export const PALETTE = {
   text: '#c9d1d9',
   bright: '#f0f6fc',
   border: '#3a414a',
+  /** Every other run in a bar of stage times; a fill only, too dark for text. */
+  greenDark: '#2ea05a',
   /** Hunk headers of a diff. */
   hunk: '#5fa8b8',
   /** Dark text on cyan and status backgrounds, and the web page background. */

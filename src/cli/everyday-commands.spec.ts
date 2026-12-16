@@ -9,6 +9,7 @@ import { DriverHarness } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { NODE_REPO_FILES } from '../testing/onboarding-fixture.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { TempRepo } from '../testing/temp-repo.js';
 import { buildProgram } from './program.js';
 
@@ -152,6 +153,18 @@ describe('fac status', () => {
 
     expect(text).toContain('note       Approving ships.');
     expect(json).toMatchObject([{ task: { note: 'Approving ships.' } }]);
+  });
+
+  it('shows the note of a stage that runs several personas', async () => {
+    const h = DriverHarness.create(new TastingWorkflow().input());
+    harnesses.push(h);
+    const task = await TastingWorkflow.failedTask(h);
+
+    const list = await statusOutput(h, []);
+    const detail = await statusOutput(h, [task.id]);
+
+    expect(list).toMatch(/^T-001\s+-\s+taste\s+failed\s/m);
+    expect(detail).toContain('note       salt exited with code 2');
   });
 });
 

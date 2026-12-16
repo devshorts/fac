@@ -13,11 +13,13 @@ const ROWS = 4;
 function frameOf(lineCount: number, scroll: number): AnsiFrame {
   const lines = Array.from({ length: lineCount }, (_, index) => plainLine(`line ${index + 1}`));
   const window = scrollWindow({ lineCount, rows: ROWS, scroll });
+
   const { lastFrame, unmount } = render(
     <ThemeContext.Provider value={themeFor('truecolor')}>
       <ScrolledText lines={lines} window={window} />
     </ThemeContext.Provider>
   );
+
   const frame = AnsiFrame.parse(lastFrame() ?? '');
   unmount();
 

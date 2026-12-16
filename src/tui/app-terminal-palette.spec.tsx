@@ -176,7 +176,11 @@ describe('tui.palette: terminal', () => {
   it.each([
     { name: 'the selected task row', keys: [], text: 'T-001' },
     { name: 'the active tab', keys: [KEYS.enter], text: ' Overview ' },
-    { name: 'the selected artifact link', keys: [KEYS.enter, KEYS.down, KEYS.tab, KEYS.tab, KEYS.tab, KEYS.tab], text: '#7' },
+    {
+      name: 'the selected artifact link',
+      keys: [KEYS.enter, KEYS.down, KEYS.tab, KEYS.tab, KEYS.tab, KEYS.tab],
+      text: '#7',
+    },
     { name: 'the focused file row', keys: [...TO_FILES, KEYS.down], text: '> * M   app.ts' },
     { name: 'the focused context row', keys: [...TO_CONTEXT, KEYS.down], text: '> brief.md' },
   ])('fills $name cyan with black text', async ({ keys, text }) => {

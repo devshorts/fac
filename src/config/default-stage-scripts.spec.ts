@@ -179,6 +179,7 @@ describe('shipped pr stage body', () => {
 describe('shipped merge stage', () => {
   it('fails on conflict without calling gh pr merge and leaves HEAD and worktree unchanged', async () => {
     commitConflictingChanges();
+    stage.gh.update({ prNumber: 7 });
     const before = stage.head();
     const worktreesBefore = stage.repo.git('worktree', 'list', '--porcelain');
 
@@ -195,7 +196,7 @@ describe('shipped merge stage', () => {
 
   it('finishes without merging again when the pull request was merged by hand', async () => {
     commitConflictingChanges();
-    stage.gh.update({ prNumber: 7, prState: 'MERGED' });
+    stage.gh.update({ prNumber: 7, prState: 'MERGED', prHeadOid: stage.head() });
     stage.writeTaskFile('followups.md', FOLLOWUPS);
 
     const result = await stage.runStage('merge');
@@ -206,8 +207,31 @@ describe('shipped merge stage', () => {
     expect(stage.createdTasks().map(({ task }) => task.title)).toEqual(['Follow-ups from T-001: Add login']);
   });
 
+  it('fails when the branch has commits that the pull request merged by hand does not hold', async () => {
+    commitCleanChanges();
+    const mergedHead = stage.head();
+    stage.commitOnBranch({ files: { 'notes.md': 'fix after the merge\n' }, message: 'fix after the merge' });
+    stage.gh.update({ prNumber: 7, prState: 'MERGED', prHeadOid: mergedHead });
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+    expect(result.tail.join('\n')).toContain('without the later commits of');
+  });
+
+  it('fails with the gh error when the pull request cannot be read', async () => {
+    commitCleanChanges();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+  });
+
   it('merges a branch that rebases cleanly without rebasing it', async () => {
     commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
     stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });
     const before = stage.head();
     const worktreesBefore = stage.repo.git('worktree', 'list', '--porcelain');
@@ -227,6 +251,7 @@ describe('shipped merge stage parts', () => {
 
   it('queues the parts in order at the top of the queue after the merge', async () => {
     commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
     stage.writeTaskFile('part-2.md', PART_2);
     stage.writeTaskFile('part-3.md', PART_3);
     stage.writeTaskFile('followups.md', FOLLOWUPS);
@@ -251,6 +276,7 @@ describe('shipped merge stage parts', () => {
 
   it('queues each part once when the stage runs again', async () => {
     commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
     stage.writeTaskFile('part-2.md', PART_2);
     await stage.runStage('merge');
     stage.writeTaskFile('part-3.md', PART_3);
@@ -266,6 +292,7 @@ describe('shipped merge stage parts', () => {
 
   it('skips a part file that a revised plan emptied', async () => {
     commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
     stage.writeTaskFile('part-2.md', PART_2);
     stage.writeTaskFile('part-3.md', ' \n');
 
@@ -277,6 +304,7 @@ describe('shipped merge stage parts', () => {
 
   it('passes and says so when a part cannot be queued after the merge', async () => {
     commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
     stage.writeTaskFile('part-2.md', PART_2);
     stage.breakFactoryConfig();
 
@@ -289,6 +317,7 @@ describe('shipped merge stage parts', () => {
 
   it('queues no part when gh pr merge fails', async () => {
     commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
     stage.writeTaskFile('part-2.md', PART_2);
     stage.gh.failMerges();
 
@@ -302,6 +331,7 @@ describe('shipped merge stage parts', () => {
 describe('shipped merge stage follow-ups', () => {
   beforeEach(() => {
     commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
   });
 
   it('creates one held task that carries followups.md after the merge', async () => {
@@ -365,6 +395,7 @@ describe('shipped merge stage follow-ups', () => {
   it('fails without a follow-up task when the rebase check fails', async () => {
     stage.writeTaskFile('followups.md', FOLLOWUPS);
     commitConflictingChanges();
+    stage.gh.update({ prNumber: 7 });
 
     const result = await stage.runStage('merge');
 

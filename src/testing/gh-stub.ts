@@ -6,10 +6,12 @@ import type { PullRequestState } from '../github/pull-request-service.js';
 import { RECORD_CALL, RecordingProgramStub } from './recording-program-stub.js';
 
 export interface GhStubOptions {
-  /** When set, `pr view` prints "<prNumber> <prState>", or only the state for `--jq .state`, and exits 0; otherwise it exits 1 ("no PR"). */
+  /** When set, `pr view` prints "<prNumber> <prState>", or "<prState> <prHeadOid>" when asked for headRefOid, and exits 0; otherwise it exits 1 ("no PR"). */
   prNumber?: number;
   /** State `pr view` reports for the PR; defaults to OPEN. */
   prState?: PullRequestState;
+  /** Head commit `pr view` reports when asked for headRefOid; defaults to none. */
+  prHeadOid?: string;
   /** When true, `pr close` prints an error and exits 1. */
   failPrClose?: boolean;
   /** When true, `pr edit` prints an error and exits 1. */
@@ -25,7 +27,7 @@ function stubScript(options: GhStubOptions): string {
   const prView =
     options.prNumber === undefined
       ? 'exit 1'
-      : `case " $* " in *" .state "*) echo "${state}" ;; *) echo "${options.prNumber} ${state}" ;; esac`;
+      : `case " $* " in *headRefOid*) echo "${state} ${options.prHeadOid ?? ''}" ;; *) echo "${options.prNumber} ${state}" ;; esac`;
 
   const prClose = options.failPrClose === true ? 'echo "could not close" >&2; exit 1' : 'exit 0';
 

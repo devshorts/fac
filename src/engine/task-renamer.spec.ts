@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { PullRequestState } from '../github/pull-request-service.js';
 import type { RunRequest } from '../runners/runner.js';
-import type { DriverLock } from '../tasks/task-store.js';
 import type { PersonaInput } from '../testing/temp-repo.js';
 
 import { type TaskState, TaskStatusSchema } from '../tasks/task-state.js';
@@ -27,15 +26,6 @@ const LONG_AGO = Date.parse('2026-01-01T00:00:00.000Z');
 class RenameFixture extends GhDriverHarness {
   brief(taskId: string): string | undefined {
     return this.h.taskFile(taskId, 'brief.md');
-  }
-
-  lock(taskId: string): DriverLock {
-    const lock = this.h.store.acquireLock(taskId);
-    if (lock === undefined) {
-      throw new Error(`could not lock ${taskId}`);
-    }
-
-    return lock;
   }
 
   prEditCalls(): string[] {
@@ -166,7 +156,7 @@ describe('FactoryApp.rename', () => {
   it('keeps the last title when two renames wait for the same driver', async () => {
     const f = new RenameFixture();
     const task = f.h.newTask();
-    const lock = f.lock(task.id);
+    const lock = f.h.lock(task.id);
 
     const renames = [f.h.app.rename(task.id, 'One'), f.h.app.rename(task.id, 'Two')];
     lock.release();
@@ -256,12 +246,30 @@ describe('FactoryApp.rename and the pull request', () => {
     ['the PR is merged', 'MERGED'],
   ])('edits nothing when %s', async (_name, prState) => {
     const f = new RenameFixture({ gh: prState === undefined ? {} : { prNumber: 23, prState } });
+    f.h.repo.addBareOrigin();
     const task = f.h.newTask();
 
     const report = await f.h.app.rename(task.id, 'New title');
 
     expect(f.prEditCalls()).toEqual([]);
     expect(report).toEqual({ taskId: task.id, title: 'New title' });
+  });
+
+  it('reports a failed lookup without a number', async () => {
+    const f = new RenameFixture({ gh: { prNumber: 23, failPrView: true } });
+    f.h.repo.addBareOrigin();
+    const task = f.h.newTask();
+
+    const report = await f.h.app.rename(task.id, 'New title');
+
+    expect(report.pullRequest).toStrictEqual({
+      number: undefined,
+      outcome: 'failed',
+      reason: `gh pr view ${task.branch} failed: could not view`,
+    });
+
+    expect(f.prEditCalls()).toEqual([]);
+    expect(f.h.task(task.id).title).toBe('New title');
   });
 
   it('reports a failed edit and keeps the new title', async () => {
@@ -298,7 +306,7 @@ describe('TaskRenamer', () => {
       },
     });
 
-    const lock = f.lock(task.id);
+    const lock = f.h.lock(task.id);
 
     const renaming = renamer.rename(task.id, 'New title');
     clock.setNow(new Date(LONG_AGO + 60_000));

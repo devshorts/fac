@@ -8,7 +8,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher } from '../process/process-launcher.js';
 import type { AgentRunner } from '../runners/runner.js';
 import type { InboxEvent, TaskState } from '../tasks/task-state.js';
-import type { TaskStore } from '../tasks/task-store.js';
+import type { DriverLock, TaskStore } from '../tasks/task-store.js';
 import type { CommitInput, TempRepo } from './temp-repo.js';
 
 import { type DriverDeps, TaskDriver } from '../engine/driver.js';
@@ -16,7 +16,7 @@ import { FactoryApp } from '../engine/factory-app.js';
 import { processEnvironment } from '../env/process.environment.js';
 import { systemTimerScheduler } from '../env/timer-scheduler.js';
 import { CliGitService } from '../git/cli-git-service.js';
-import { GhPullRequestService } from '../github/gh-pull-request-service.js';
+import { GhPullRequestService, type GhPullRequestServiceDeps } from '../github/gh-pull-request-service.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import { RecordingDriverStarter } from './recording-driver-starter.js';
@@ -27,8 +27,8 @@ export interface RepoDriverHarnessDeps {
   launcher: ProcessLauncher;
   runners: Record<RunnerKind, AgentRunner>;
   store?: (paths: FactoryPaths, env: RuntimeEnv) => TaskStore;
-  /** Defaults to GhPullRequestService on the harness launcher. */
-  pullRequests?: (launcher: ProcessLauncher) => PullRequestService;
+  /** Defaults to GhPullRequestService on the harness launcher and git. */
+  pullRequests?: (deps: Pick<GhPullRequestServiceDeps, 'git' | 'launcher'>) => PullRequestService;
 }
 
 interface TrackedDrive {
@@ -56,13 +56,15 @@ export class RepoDriverHarness {
     this.launcher = deps.launcher;
     this.runners = deps.runners;
     this.store = (deps.store ?? ((paths, env) => new FileTaskStore(paths, env)))(this.repo.paths, this.env);
-    this.pullRequests = (deps.pullRequests ?? (launcher => new GhPullRequestService({ launcher })))(this.launcher);
+    const git = new CliGitService(processEnvironment());
+    const pullRequests = deps.pullRequests ?? (input => new GhPullRequestService(input));
+    this.pullRequests = pullRequests({ launcher: this.launcher, git });
 
     this.app = new FactoryApp({
       paths: this.repo.paths,
       config: this.repo.loadConfig(),
       store: this.store,
-      git: new CliGitService(processEnvironment()),
+      git,
       shell: new LoggedShellRunner(this.launcher),
       runners: this.runners,
       launcher: this.launcher,
@@ -134,6 +136,16 @@ export class RepoDriverHarness {
     };
 
     return TaskDriver.forTask(deps, task);
+  }
+
+  /** Holds the task's driver lock; throws when it is already held. */
+  lock(taskId: string): DriverLock {
+    const lock = this.store.acquireLock(taskId);
+    if (lock === undefined) {
+      throw new Error(`could not lock ${taskId}`);
+    }
+
+    return lock;
   }
 
   /** A held task, so the queue never auto-starts it. */

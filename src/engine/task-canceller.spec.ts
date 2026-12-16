@@ -164,6 +164,26 @@ describe('FactoryApp.cancel', () => {
     expect(f.remoteBranch(task)).toBe('');
   });
 
+  it('reports a failed lookup and still deletes the remote branch', async () => {
+    const f = new CancelFixture({ gh: { prNumber: 23, failPrView: true } });
+    const task = f.newTask();
+    f.pushBranch(task);
+
+    const report = await f.h.app.cancel(task.id, { source: 'cli' });
+
+    expect(report.steps.find(step => step.step === 'pull-request')).toEqual({
+      step: 'pull-request',
+      outcome: 'failed',
+      detail: `gh pr view ${task.branch} failed: could not view`,
+    });
+
+    expect(outcomes(report)['remote-branch']).toBe('done');
+    expect(report.failed).toBe(true);
+    expect(f.prCloseCalls()).toEqual([]);
+    expect(f.remoteBranch(task)).toBe('');
+    expect(f.h.task(task.id).status).toBe('cancelled');
+  });
+
   it('refuses a done task and changes nothing', async () => {
     const f = new CancelFixture();
     const task = f.newTask();
@@ -222,6 +242,14 @@ describe('FactoryApp.previewCancel', () => {
     const task = f.newTask();
 
     expect(await f.h.app.previewCancel(task.id)).toEqual({ taskId: task.id, worktree: true, branch: true });
+  });
+
+  it('leaves out the PR when the lookup fails', async () => {
+    const f = new CancelFixture({ gh: { prNumber: 23, failPrView: true } });
+    f.h.repo.addBareOrigin();
+    const task = f.newTask();
+
+    expect(await f.h.app.previewCancel(task.id)).toStrictEqual({ taskId: task.id, worktree: true, branch: true });
   });
 
   it('refuses a done task', async () => {

@@ -181,7 +181,7 @@ export class FactoryApp implements FactoryAppApi {
       store: new FileTaskStore(paths, env),
       shell: new LoggedShellRunner(launcher),
       runners: createRunners({ launcher, env, pathEnv: deps.environment.PATH }),
-      pullRequests: new GhPullRequestService({ launcher }),
+      pullRequests: new GhPullRequestService({ launcher, git }),
       cliArgv: deps.cliArgv,
       driverStarter: new DetachedDriverStarter(paths, { driverArgv: deps.cliArgv, environment: deps.environment }),
       timers: systemTimerScheduler,

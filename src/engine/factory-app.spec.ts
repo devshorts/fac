@@ -71,12 +71,6 @@ function builderRun(stage: string): RunRecord {
   };
 }
 
-function holdDriverLock(h: DriverHarness, taskId: string): void {
-  if (h.store.acquireLock(taskId) === undefined) {
-    throw new Error(`could not lock ${taskId}`);
-  }
-}
-
 function inboxTypes(h: DriverHarness, taskId: string): string[] {
   return h.store.readInbox(taskId, 0).events.map(event => event.type);
 }
@@ -177,7 +171,7 @@ describe('FactoryApp steering', () => {
     const h = harness();
     const task = h.newTask();
     setState(h, task.id, { status: 'blocked' });
-    holdDriverLock(h, task.id);
+    h.lock(task.id);
 
     h.app.pause(task.id, { source: 'tui' });
     h.app.stop(task.id);
@@ -218,7 +212,7 @@ describe('FactoryApp steering', () => {
     setState(h, withSession.id, { status: 'blocked', runs: [builderRun('build')] });
     const withDriver = h.newTask('With driver');
     setState(h, withDriver.id, { status: 'blocked' });
-    holdDriverLock(h, withDriver.id);
+    h.lock(withDriver.id);
 
     h.app.say(atGate.id, 'one');
     h.app.say(withSession.id, 'two');
@@ -255,7 +249,7 @@ describe('FactoryApp steering', () => {
     const h = harness();
     const task = h.newTask();
     setState(h, task.id, { status: 'running' });
-    holdDriverLock(h, task.id);
+    h.lock(task.id);
 
     expect(() => {
       h.app.resume(task.id);
@@ -265,7 +259,7 @@ describe('FactoryApp steering', () => {
   it('refuses to resume a ready task whose driver is running', () => {
     const h = harness();
     const task = h.newTask();
-    holdDriverLock(h, task.id);
+    h.lock(task.id);
 
     expect(() => {
       h.app.resume(task.id);
@@ -364,7 +358,7 @@ describe('FactoryApp.resume --from', () => {
   it('refuses a blocked task with a running driver', () => {
     const h = lanesHarness();
     const task = blockedTask(h, { stage: 'pr' });
-    holdDriverLock(h, task.id);
+    h.lock(task.id);
 
     expect(() => {
       h.app.resume(task.id, { from: 'build' });
@@ -376,7 +370,7 @@ describe('FactoryApp.resume --from', () => {
   it('refuses a running task before checking its driver', () => {
     const h = lanesHarness();
     const task = blockedTask(h, { stage: 'pr', status: 'running' });
-    holdDriverLock(h, task.id);
+    h.lock(task.id);
 
     expect(() => {
       h.app.resume(task.id, { from: 'build' });

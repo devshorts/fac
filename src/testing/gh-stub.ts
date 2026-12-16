@@ -6,12 +6,16 @@ import type { PullRequestState } from '../github/pull-request-service.js';
 import { RECORD_CALL, RecordingProgramStub } from './recording-program-stub.js';
 
 export interface GhStubOptions {
-  /** When set, `pr view` prints "<prNumber> <prState>", or "<prState> <prHeadOid>" when asked for headRefOid, and exits 0; otherwise it exits 1 ("no PR"). */
+  /** When set, `pr view` prints "<prNumber> <prState>", or "<prState> <prHeadOid>" when asked for headRefOid, and exits 0; otherwise it reports no PR as gh does and exits 1. */
   prNumber?: number;
   /** State `pr view` reports for the PR; defaults to OPEN. */
   prState?: PullRequestState;
   /** Head commit `pr view` reports when asked for headRefOid; defaults to none. */
   prHeadOid?: string;
+  /** `pr view` prints this text, or "could not view" for true, to stderr and exits 1, whatever prNumber says. */
+  failPrView?: string | true;
+  /** Replaces what a successful `pr view` prints. */
+  prViewOutput?: string;
   /** When true, `pr close` prints an error and exits 1. */
   failPrClose?: boolean;
   /** When true, `pr edit` prints an error and exits 1. */
@@ -21,13 +25,23 @@ export interface GhStubOptions {
 /** While this file sits next to the stub, `pr merge` exits 1. */
 const MERGE_FAILS_FILE = 'merge-fails';
 
-function stubScript(options: GhStubOptions): string {
-  const state = options.prState ?? 'OPEN';
+function prViewScript(options: GhStubOptions): string {
+  const { failPrView, prHeadOid = '', prNumber, prState = 'OPEN', prViewOutput } = options;
+  if (failPrView !== undefined) {
+    return `echo "${failPrView === true ? 'could not view' : failPrView}" >&2; exit 1`;
+  }
+  if (prViewOutput !== undefined) {
+    return `echo "${prViewOutput}"`;
+  }
+  if (prNumber === undefined) {
+    return 'echo "no pull requests found for branch \\"$3\\"" >&2; exit 1';
+  }
 
-  const prView =
-    options.prNumber === undefined
-      ? 'echo "no pull requests found" >&2; exit 1'
-      : `case " $* " in *headRefOid*) echo "${state} ${options.prHeadOid ?? ''}" ;; *) echo "${options.prNumber} ${state}" ;; esac`;
+  return `case " $* " in *headRefOid*) echo "${prState} ${prHeadOid}" ;; *) echo "${prNumber} ${prState}" ;; esac`;
+}
+
+function stubScript(options: GhStubOptions): string {
+  const prView = prViewScript(options);
 
   const prClose = options.failPrClose === true ? 'echo "could not close" >&2; exit 1' : 'exit 0';
 

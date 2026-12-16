@@ -109,7 +109,7 @@ describe('TaskDriver stage gate notes', () => {
 
     const h = harness(
       { stages: [{ name: 'ship', description: 'Ship', run: 'true', gate: 'human', gateNote }, buildStage] },
-      { pullRequests: launcher => new GhPullRequestService({ launcher, env: { PATH: gh.path() } }) }
+      { pullRequests: deps => new GhPullRequestService({ ...deps, env: { PATH: gh.path() } }) }
     );
 
     return { h, gh };

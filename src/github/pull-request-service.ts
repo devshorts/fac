@@ -16,8 +16,8 @@ export interface PullRequest {
 /** PR lookup plus the writes fac makes to a pull request. Implemented by GhPullRequestService. */
 export interface PullRequestService extends PullRequestLookup {
   /**
-   * The PR gh resolves `branch` to, which may be closed or merged; undefined when there is none or gh fails.
-   * Never throws.
+   * The PR gh resolves `branch` to, which may be closed or merged; undefined when there is none or the repo at `cwd`
+   * has no git remote. Throws FactoryError `gh pr view <branch> failed: <reason>` when the lookup fails.
    */
   find(input: { branch: string; cwd: string }): Promise<PullRequest | undefined>;
   /** `gh pr close <number> --comment <comment>`; throws FactoryError on spawn failure or a non-zero exit. */

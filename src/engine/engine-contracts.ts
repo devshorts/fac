@@ -234,8 +234,8 @@ export interface RenameReport {
   taskId: string;
   /** Trimmed. */
   title: string;
-  /** Absent when gh finds no PR, or it is closed or merged. */
-  pullRequest?: { number: number; outcome: 'renamed' } | { number: number; outcome: 'failed'; reason: string };
+  /** Absent when there is no PR, or it is closed or merged. A failure without a number is a failed lookup. */
+  pullRequest?: { number: number; outcome: 'renamed' } | { number?: number; outcome: 'failed'; reason: string };
 }
 
 export interface DeleteReport {
@@ -248,7 +248,7 @@ export interface CancelPreview {
   taskId: string;
   worktree: boolean;
   branch: boolean;
-  /** Number of the open PR; absent when gh finds none. */
+  /** Number of the open PR; absent when there is none or the lookup fails. */
   pullRequest?: number;
 }
 
@@ -335,7 +335,8 @@ export interface FactoryAppApi {
   previewCancel(taskId: string): Promise<CancelPreview>;
   /**
    * Any status; never starts a queued task. Resolves once state.yaml holds the title. Throws FactoryError for a blank
-   * title, an unknown id, or a live driver that has not applied the title within 60 s. A failed PR edit is reported.
+   * title, an unknown id, or a live driver that has not applied the title within 60 s. A failed PR lookup or edit is
+   * reported.
    */
   rename(taskId: string, title: string): Promise<RenameReport>;
   /**

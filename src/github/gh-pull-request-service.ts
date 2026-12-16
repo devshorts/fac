@@ -1,5 +1,6 @@
 import type { Readable } from 'node:stream';
 
+import type { GitService } from '../git/git-service.js';
 import type { ProcessLauncher } from '../process/process-launcher.js';
 
 import { errorMessage, FactoryError } from '../engine/errors.js';
@@ -12,8 +13,12 @@ import {
 
 const PR_NUMBER_AND_STATE = new RegExp(`^(\\d+) (${PULL_REQUEST_STATES.join('|')})$`);
 
+/** gh 2.100 prints this, followed by the quoted branch, and exits 1 when the branch has no pull request. */
+const NO_PULL_REQUEST = 'no pull requests found for branch';
+
 export interface GhPullRequestServiceDeps {
   launcher: ProcessLauncher;
+  git: Pick<GitService, 'hasAnyRemote'>;
   /** Merged over the launcher's environment. */
   env?: Record<string, string>;
 }
@@ -25,9 +30,9 @@ interface GhResult {
 }
 
 /**
- * Talks to GitHub through the gh CLI. find asks `gh pr view <branch>` and numberFor reads the number from it; a spawn
- * error, a non-zero exit or unexpected output -> undefined. close and setTitle throw a FactoryError naming the gh
- * command instead.
+ * Talks to GitHub through the gh CLI. Every method but numberFor throws a FactoryError naming the gh command when gh
+ * cannot start, exits non-zero or prints something unexpected. find asks `gh pr view <branch>`; numberFor reads the
+ * number from it and turns a failure into undefined.
  */
 export class GhPullRequestService implements PullRequestService {
   constructor(private readonly deps: GhPullRequestServiceDeps) {}
@@ -36,23 +41,24 @@ export class GhPullRequestService implements PullRequestService {
     await this.ghOrThrow(['pr', 'close', String(input.number)], ['--comment', input.comment], input.cwd);
   }
 
+  /** Asks git about remotes only after a failure, because a missing or logged-out gh fails before it looks at them. */
   async find(input: { branch: string; cwd: string }): Promise<PullRequest | undefined> {
     try {
-      const args = ['pr', 'view', input.branch, '--json', 'number,state', '--jq', '"\\(.number) \\(.state)"'];
-      const result = await this.gh(args, input.cwd);
-      const match = result.exitCode === 0 ? PR_NUMBER_AND_STATE.exec(result.stdout.trim()) : null;
-      const [, number, state] = match ?? [];
-
-      return number !== undefined && state !== undefined && isPullRequestState(state)
-        ? { number: Number(number), state }
-        : undefined;
-    } catch {
-      return undefined;
+      return await this.view(input);
+    } catch (error) {
+      if (!this.deps.git.hasAnyRemote(input.cwd)) {
+        return undefined;
+      }
+      throw error;
     }
   }
 
   async numberFor(input: { branch: string; cwd: string }): Promise<number | undefined> {
-    return (await this.find(input))?.number;
+    try {
+      return (await this.find(input))?.number;
+    } catch {
+      return undefined;
+    }
   }
 
   async setTitle(input: { number: number; title: string; cwd: string }): Promise<void> {
@@ -68,20 +74,55 @@ export class GhPullRequestService implements PullRequestService {
     return { exitCode, stdout, stderr };
   }
 
-  /** Runs `gh <command> <options>`; its errors name the command and leave out the options. */
   private async ghOrThrow(command: readonly string[], options: readonly string[], cwd: string): Promise<void> {
-    const failed = (reason: string) => new FactoryError(`gh ${command.join(' ')} failed: ${reason}`);
-    let result: GhResult;
-    try {
-      result = await this.gh([...command, ...options], cwd);
-    } catch (error) {
-      throw failed(errorMessage(error));
-    }
+    const result = await this.run(command, options, cwd);
 
     if (result.exitCode !== 0) {
-      throw failed(result.stderr.trim() || `exit code ${result.exitCode}`);
+      throw ghFailure(command, result.stderr.trim() || `exit code ${result.exitCode}`);
     }
   }
+
+  /** Runs `gh <command> <options>`. Throws only when gh cannot start. */
+  private async run(command: readonly string[], options: readonly string[], cwd: string): Promise<GhResult> {
+    try {
+      return await this.gh([...command, ...options], cwd);
+    } catch (error) {
+      throw ghFailure(command, errorMessage(error));
+    }
+  }
+
+  private async view(input: { branch: string; cwd: string }): Promise<PullRequest | undefined> {
+    const command = ['pr', 'view', input.branch];
+    const options = ['--json', 'number,state', '--jq', '"\\(.number) \\(.state)"'];
+    const { exitCode, stdout, stderr } = await this.run(command, options, input.cwd);
+
+    if (exitCode !== 0) {
+      if (stderr.includes(NO_PULL_REQUEST)) {
+        return undefined;
+      }
+      throw ghFailure(command, stderr.trim().replace(/\s+/g, ' ') || `exit code ${exitCode}`);
+    }
+
+    const pullRequest = parsePullRequest(stdout.trim());
+    if (pullRequest === undefined) {
+      throw ghFailure(command, `unexpected output ${JSON.stringify(stdout.trim())}`);
+    }
+
+    return pullRequest;
+  }
+}
+
+function parsePullRequest(output: string): PullRequest | undefined {
+  const [, number, state] = PR_NUMBER_AND_STATE.exec(output) ?? [];
+
+  return number !== undefined && state !== undefined && isPullRequestState(state)
+    ? { number: Number(number), state }
+    : undefined;
+}
+
+/** Names the command and leaves out its options. */
+function ghFailure(command: readonly string[], reason: string): FactoryError {
+  return new FactoryError(`gh ${command.join(' ')} failed: ${reason}`);
 }
 
 async function readAll(stream: Readable): Promise<string> {

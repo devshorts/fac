@@ -52,13 +52,15 @@ export class TaskRenamer {
   private async renamePullRequest(task: TaskState): Promise<RenameReport['pullRequest']> {
     const { pullRequests, paths } = this.deps;
     const cwd = paths.repoRoot;
-    const pullRequest = await pullRequests.find({ branch: task.branch, cwd });
-    if (pullRequest?.state !== 'OPEN') {
-      return undefined;
-    }
+    let number: number | undefined;
 
-    const { number } = pullRequest;
     try {
+      const pullRequest = await pullRequests.find({ branch: task.branch, cwd });
+      if (pullRequest?.state !== 'OPEN') {
+        return undefined;
+      }
+
+      number = pullRequest.number;
       await pullRequests.setTitle({ number, title: this.requestedTitle(task), cwd });
 
       return { number, outcome: 'renamed' };

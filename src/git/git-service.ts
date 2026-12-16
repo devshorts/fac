@@ -93,6 +93,8 @@ export interface GitService {
   worktreeChanges(cwd: string, bases: DiffBases): Promise<WorktreeChanges>;
   /** Whether refs/heads/<branch> exists locally. */
   branchExists(repoRoot: string, branch: string): boolean;
+  /** Whether the repo has at least one git remote. Throws GitError when cwd is not in a repo. */
+  hasAnyRemote(cwd: string): boolean;
   /** Drops worktree records whose directory no longer exists (`git worktree prune`). */
   pruneWorktrees(repoRoot: string): void;
   /** False when the remote is not configured or has no such branch; throws GitError when the remote cannot be read. */

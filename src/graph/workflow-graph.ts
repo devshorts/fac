@@ -9,6 +9,7 @@ import {
   type Persona,
   type RunnerKind,
   type SkipUnless,
+  type SkipWhen,
   type Stage,
   type TaskSize,
   TaskSizeSchema,
@@ -57,6 +58,7 @@ export interface GraphNode {
   /** null = every size. */
   sizes: TaskSize[] | null;
   skipUnless: SkipUnless | null;
+  skipWhen: SkipWhen | null;
   overlay?: NodeOverlay;
 }
 
@@ -151,6 +153,7 @@ function graphNode(stage: Stage, input: WorkflowGraphInput): GraphNode {
     gate: stage.gate,
     sizes: stage.sizes ?? null,
     skipUnless: stage.skipUnless ?? null,
+    skipWhen: stage.skipWhen ?? null,
   };
 
   return input.task === undefined ? node : { ...node, overlay: nodeOverlay(stage, input.task) };
@@ -178,7 +181,9 @@ function laneStage(stage: Stage, size: TaskSize | null): LaneStage {
     return { stage: stage.name, status: 'skipped', skipReason };
   }
 
-  return { stage: stage.name, status: stage.skipUnless === undefined ? 'runs' : 'conditional' };
+  const unconditional = stage.skipUnless === undefined && stage.skipWhen === undefined;
+
+  return { stage: stage.name, status: unconditional ? 'runs' : 'conditional' };
 }
 
 function selectLaneSizes(input: WorkflowGraphInput): (TaskSize | null)[] {

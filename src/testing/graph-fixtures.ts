@@ -77,7 +77,28 @@ export const GraphFixtures = {
     return EngineFixtures.run({ stage, startedAt: AT, ...overrides });
   },
 
-  /** The shipped 13-stage sized workflow (SizedWorkflow). */
+  /** intake (skipWhen sizeSet) -> plan (large only, skipWhen sizeSet, skipUnless intake UNCLEAR) -> build (command). */
+  sizeSetIntake(): GraphConfig {
+    return {
+      workflow: EngineFixtures.workflow({
+        stages: [
+          { name: 'intake', description: 'Intake', persona: 'planner', skipWhen: 'sizeSet' },
+          {
+            name: 'plan',
+            description: 'Plan',
+            persona: 'planner',
+            sizes: ['large'],
+            skipWhen: 'sizeSet',
+            skipUnless: { stage: 'intake', signal: 'UNCLEAR' },
+          },
+          { name: 'build', description: 'Build', run: 'make' },
+        ],
+      }),
+      personas: EngineFixtures.personasByName([{ name: 'planner', description: 'Plans', prompt: 'You plan.' }]),
+    };
+  },
+
+  /** A 13-stage sized workflow (SizedWorkflow). */
   sized(): GraphConfig {
     return {
       workflow: EngineFixtures.workflow(SizedWorkflow.input()),

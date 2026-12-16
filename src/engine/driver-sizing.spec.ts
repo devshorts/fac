@@ -295,3 +295,47 @@ describe('TaskDriver sizes', () => {
     expect(executed(done)).toEqual([...SizedWorkflow.STAGES]);
   });
 });
+
+describe('TaskDriver skipWhen sizeSet', () => {
+  const INTAKE_THEN_REVIEW: WorkflowInput = {
+    stages: [
+      { name: 'intake', description: 'Intake', persona: 'intake', skipWhen: 'sizeSet' },
+      { name: 'review', description: 'Review', persona: 'reviewer', onFail: 'intake' },
+    ],
+  };
+
+  it('skips the stage for a given size', async () => {
+    const h = harness(INTAKE_THEN_REVIEW);
+    const task = startedTask(h, 'Fix typo', 'small');
+    h.runner.enqueue(...SizedWorkflow.runs({ stages: ['review'] }));
+
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+
+    expect(done.runs[0]).toMatchObject({
+      stage: 'intake',
+      kind: 'skipped',
+      skipReason: 'skipWhen sizeSet: size small was set by --size',
+    });
+
+    expect(h.runner.runs).toHaveLength(1);
+  });
+
+  it('runs it for an unsized task, also when it loops back after a SIZE signal', async () => {
+    const h = harness(INTAKE_THEN_REVIEW);
+    const task = startedTask(h);
+
+    h.runner.enqueue(
+      ...SizedWorkflow.runs({ intake: 'SIZE: SMALL', stages: ['intake'] }),
+      { turns: [{ text: 'Unclear.\nVERDICT: FAIL' }] },
+      ...SizedWorkflow.runs({ stages: ['intake', 'review'] })
+    );
+
+    const done = await h.drive(task.id);
+
+    expect(done).toMatchObject({ status: 'done', size: { value: 'small', source: 'signal' } });
+    expect(executed(done)).toEqual(['intake', 'review', 'intake', 'review']);
+    expect(skipped(done)).toEqual([]);
+  });
+});

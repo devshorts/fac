@@ -118,6 +118,14 @@ describe('buildWorkflowGraph', () => {
     expect(node(graph, 'synthesize').skipUnless).toEqual({ stage: 'plan-review', signal: 'FINDINGS' });
   });
 
+  it('a skipWhen stage is conditional where its size runs it', () => {
+    const graph = buildWorkflowGraph(GraphFixtures.sizeSetIntake());
+
+    expect(laneStatuses(graph, 0)).toEqual({ intake: 'conditional', plan: 'skipped', build: 'runs' });
+    expect(node(graph, 'intake').skipWhen).toBe('sizeSet');
+    expect(node(graph, 'build').skipWhen).toBeNull();
+  });
+
   it('onFail stages add loop edges with their maxLoops', () => {
     const graph = buildWorkflowGraph(sized());
 

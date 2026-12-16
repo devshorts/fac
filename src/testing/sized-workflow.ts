@@ -50,7 +50,7 @@ function stageText(stage: SizedPersonaStage, spec: SizedRunsSpec): string {
   return `${stage} done.`;
 }
 
-/** The shipped 13-stage workflow shape (stage names, sizes, gates, skipUnless) with personas that write nothing. */
+/** A 13-stage workflow with stage-level sizes, gates and a skipUnless; its personas write nothing but structure.md. */
 export const SizedWorkflow = {
   STAGES: [
     'intake',

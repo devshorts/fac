@@ -74,6 +74,10 @@ export const SkipUnlessSchema = z.strictObject({
 });
 export type SkipUnless = z.infer<typeof SkipUnlessSchema>;
 
+/** sizeSet: the task's size was fixed when it was created (`fac new --size`), not by a SIZE signal. */
+export const SkipWhenSchema = z.enum(['sizeSet']);
+export type SkipWhen = z.infer<typeof SkipWhenSchema>;
+
 const stageCommon = {
   name: z.string().regex(NAME),
   description: z.string().min(1),
@@ -85,6 +89,8 @@ const stageCommon = {
    * was skipped.
    */
   skipUnless: SkipUnlessSchema.optional(),
+  /** Skip when this holds for the task; absent = never. */
+  skipWhen: SkipWhenSchema.optional(),
   /** Task note while the task waits at this stage's gate. ${FAC_*} placeholders; see config/gate-note.ts. */
   gateNote: z
     .string()

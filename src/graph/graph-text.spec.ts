@@ -38,6 +38,13 @@ describe('formatGraphText', () => {
     expect(small.split('\n').slice(0, 2)).toEqual(['workflow: 13 stages, lanes small', '`-- small']);
   });
 
+  it('prints the skipWhen and skipUnless conditions of a stage', () => {
+    const text = formatGraphText(buildWorkflowGraph({ ...GraphFixtures.sizeSetIntake(), size: 'large' }));
+
+    expect(lineOf(text, '-- intake')).toMatch(/gate auto\s+unless sizeSet$/);
+    expect(lineOf(text, '-- plan')).toMatch(/gate auto\s+unless sizeSet {2}if intake UNCLEAR$/);
+  });
+
   it('draws an unsized workflow as a single path', async () => {
     const text = formatGraphText(buildWorkflowGraph(unsized()));
 

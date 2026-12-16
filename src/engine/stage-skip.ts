@@ -1,6 +1,6 @@
 import type { TaskState } from '../tasks/task-state.js';
 
-import { sizesOf, type SkipUnless, type Stage, type TaskSize } from '../config/schema.js';
+import { sizesOf, type SkipUnless, type SkipWhen, type Stage, type TaskSize } from '../config/schema.js';
 import { latestRound } from '../tasks/latest-round.js';
 import { conflictSkipReason } from './conflict-fix.js';
 
@@ -29,13 +29,18 @@ function signalSkipReason(condition: SkipUnless, task: Pick<TaskState, 'runs'>):
   return saidNo ? `"${condition.stage}" reported ${condition.signal}: NO` : undefined;
 }
 
-/** Why the stage does not run for this task; undefined when it runs. Order: size, conflict fix, skipUnless. */
+function conditionSkipReason(condition: SkipWhen, task: Pick<TaskState, 'size'>): string | undefined {
+  return task.size?.source === 'given' ? `skipWhen ${condition}: size ${task.size.value} was set by --size` : undefined;
+}
+
+/** Why the stage does not run for this task; undefined when it runs. Order: size, conflict fix, skipWhen, skipUnless. */
 export function stageSkipReason(input: { stage: Stage; task: SkippableTask }): string | undefined {
   const { stage, task } = input;
 
   return (
     sizeSkipReason(stage, task.size?.value) ??
     conflictSkipReason(task.conflictFix, stage.name) ??
+    (stage.skipWhen === undefined ? undefined : conditionSkipReason(stage.skipWhen, task)) ??
     (stage.skipUnless === undefined ? undefined : signalSkipReason(stage.skipUnless, task))
   );
 }

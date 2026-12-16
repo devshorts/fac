@@ -1,4 +1,4 @@
-import type { SkipUnless, TaskSize } from '../config/schema.js';
+import type { SkipUnless, SkipWhen, TaskSize } from '../config/schema.js';
 
 import { type GraphAgent, type GraphRunner, laneSizes, type LoopEdge, type WorkflowGraph } from './workflow-graph.js';
 
@@ -29,6 +29,11 @@ export function runnerLabel(runner: GraphRunner): string {
 /** `if plan-review FINDINGS`. */
 export function conditionLabel(condition: SkipUnless): string {
   return `if ${condition.stage} ${condition.signal}`;
+}
+
+/** `unless sizeSet`. */
+export function skipWhenLabel(condition: SkipWhen): string {
+  return `unless ${condition}`;
 }
 
 /** `review --FAIL--> build (max 2)`. */

@@ -32,7 +32,7 @@ export type StageResult =
   | { kind: 'blocked'; reason: string; failureContext: string }
   | { kind: 'error'; reason: string }
   | { kind: 'stopped' }
-  /** The stage did not run: its sizes exclude the task's size, a conflict fix skips it, or its skipUnless condition failed. */
+  /** The stage did not run: its sizes exclude the task's size, or a conflict fix, its skipWhen or its skipUnless skips it. */
   | { kind: 'skipped' };
 
 /**

@@ -1,4 +1,4 @@
-import { conditionLabel, graphHeading, loopLabel, runnerLabel } from './graph-labels.js';
+import { conditionLabel, graphHeading, loopLabel, runnerLabel, skipWhenLabel } from './graph-labels.js';
 import {
   type GraphLane,
   type GraphNode,
@@ -52,12 +52,19 @@ function nameCell(node: GraphNode): string {
   return `${node.id}${runs}${current}`;
 }
 
+function conditionNotes({ skipWhen, skipUnless }: GraphNode): string[] {
+  const when = skipWhen === null ? [] : [skipWhenLabel(skipWhen)];
+  const unless = skipUnless === null ? [] : [conditionLabel(skipUnless)];
+
+  return [...when, ...unless];
+}
+
 function noteCell(node: GraphNode, laneStage: LaneStage): string {
   const notes: string[] = [];
   if (laneStage.skipReason !== undefined) {
     notes.push(`skipped: ${laneStage.skipReason}`);
-  } else if (node.skipUnless !== null) {
-    notes.push(conditionLabel(node.skipUnless));
+  } else {
+    notes.push(...conditionNotes(node));
   }
   if (node.overlay?.state === 'skipped' && laneStage.status !== 'skipped') {
     notes.push('skipped');

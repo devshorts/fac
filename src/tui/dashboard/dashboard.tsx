@@ -3,6 +3,7 @@ import { Box } from 'ink';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { DashboardRow } from '../../views/task-order.js';
 import type { DashboardLayout } from '../screen-layout.js';
+import type { ScrollWindow } from '../text/scroll-window.js';
 import type { StyledLine } from '../text/styled-text.js';
 
 import { TaskDetail } from './task-detail.js';
@@ -15,6 +16,7 @@ export interface DashboardProps {
   readonly waitingFor: (view: TaskView) => string | undefined;
   /** The detail pane of the selected task. */
   readonly detailLines: readonly StyledLine[];
+  readonly detailWindow: ScrollWindow;
   /** The detail pane's prompt has the keys. */
   readonly promptFocused: boolean;
   readonly layout: DashboardLayout;
@@ -24,7 +26,7 @@ export interface DashboardProps {
 
 /** The task list beside (or above) the detail of the selected task. */
 export function Dashboard(props: DashboardProps) {
-  const { rows, selected, showAll, waitingFor, detailLines, promptFocused, layout } = props;
+  const { rows, selected, showAll, waitingFor, detailLines, detailWindow, promptFocused, layout } = props;
   const dividerActive = props.dividerActive && layout.arrangement === 'split';
 
   return (
@@ -37,7 +39,13 @@ export function Dashboard(props: DashboardProps) {
         layout={layout}
         dividerActive={dividerActive}
       />
-      <TaskDetail lines={detailLines} focused={promptFocused} layout={layout} dividerActive={dividerActive} />
+      <TaskDetail
+        lines={detailLines}
+        window={detailWindow}
+        focused={promptFocused}
+        layout={layout}
+        dividerActive={dividerActive}
+      />
     </Box>
   );
 }

@@ -25,9 +25,12 @@ import { clampIndex } from './clamp.js';
 import { type Clipboard, pbcopyClipboard } from './clipboard.js';
 import { Dashboard } from './dashboard/dashboard.js';
 import { detailPaneLines } from './dashboard/detail-pane-lines.js';
+import { type DetailScroll, detailScrollAt, detailWindow, scrollDetailBy } from './dashboard/detail-scroll.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { useChangeSize } from './dashboard/use-change-size.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
+import { gatePanelLines } from './gate-panel/gate-panel-lines.js';
+import { gateKey } from './gate-panel/gate-panel-state.js';
 import { GraphOverlay, type GraphTab, graphViewportLines, nextGraphTab } from './graph-overlay.js';
 import { helpLines, HelpOverlay, KeyFooter } from './help-overlay.js';
 import {
@@ -72,6 +75,7 @@ import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './t
 import { TaskView } from './task-view/task-view.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 import { type MouseModeControl, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
+import { scrollWindow } from './text/scroll-window.js';
 import { StyledLineText } from './text/styled-line.js';
 import { span, type StyledLine } from './text/styled-text.js';
 import { clipSpans } from './text/word-wrap.js';
@@ -241,6 +245,7 @@ export function App({
   const [promptFocused, setPromptFocused] = useState(false);
   const promptDrafts = useTaskDrafts();
   const [showInternals, setShowInternals] = useState(false);
+  const [detailScroll, setDetailScroll] = useState<DetailScroll | undefined>();
   const [changesRefresh, setChangesRefresh] = useState(0);
   const cancel = useArmedCancel({ timers, notify });
   const chats = useMemo(() => new RunChatCache(app), [app]);
@@ -319,6 +324,7 @@ export function App({
     promptFocused && onList && frame === undefined && mode.kind === 'browse' && selectedRoute !== undefined;
 
   const promptDraft = promptDrafts.of(selected?.task.id);
+  const gate = paneSources?.attention.kind === 'gate' ? paneSources.attention.gate : undefined;
   const scope = keyScopeOf(mode, frame, promptActive);
   const shown = frame?.shown ?? viewState;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
@@ -332,6 +338,48 @@ export function App({
   if (changeShown !== undefined && changeShown.changePath !== viewState.changePath) {
     setViewState(changeShown);
   }
+
+  /** The selected task's detail pane: what it draws, and the size its scroll is kept within. */
+  const readPane = () => {
+    if (selected === undefined || paneSources === undefined) {
+      return undefined;
+    }
+    const { detailWidth: width, detailRows } = dashboard.layout;
+
+    const { lines, promptIndex } = detailPaneLines({
+      view: selected,
+      ...paneSources,
+      gatePanel:
+        gate === undefined ? [] : gatePanelLines({ gate, highlight: undefined, focusKey: undefined, width }).lines,
+      prompt: {
+        draft: promptDraft,
+        focused: promptActive,
+        focusKey: keyBindings.firstKey('focus-prompt', 'dashboard'),
+      },
+      changeSize,
+      now: env.now(),
+      internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
+      queue: rows.find(row => row.view === selected) ?? {},
+      width,
+      height: detailRows,
+    });
+
+    const extent = {
+      taskId: selected.task.id,
+      gateKey: gate === undefined ? undefined : gateKey(gate),
+      lineCount: lines.length,
+      promptIndex,
+      rows: detailRows,
+    };
+
+    return { lines, extent, window: detailWindow(detailScroll, extent) };
+  };
+
+  const pane = readPane();
+
+  const keepPromptInView = () => {
+    setDetailScroll(pane === undefined ? undefined : detailScrollAt(pane.extent, 'prompt'));
+  };
 
   const keyFileOf = (task: Pick<TaskState, 'kind' | 'stage'>) =>
     gateKeyFile(configForTask(app.config, task), task.stage);
@@ -374,7 +422,13 @@ export function App({
   const selectTask = (taskId: string | undefined) => {
     setSelectedId(taskId);
     setFileCursor(0);
-    setPromptFocused(focusesPromptOnSelect(visible.find(view => view.task.id === taskId)));
+    const next = visible.find(view => view.task.id === taskId);
+    const focusesPrompt = focusesPromptOnSelect(next);
+    setPromptFocused(focusesPrompt);
+
+    setDetailScroll(
+      focusesPrompt && taskId !== undefined ? detailScrollAt({ taskId, gateKey: undefined }, 'prompt') : undefined
+    );
   };
 
   const controls: TuiControls = {
@@ -478,6 +532,7 @@ export function App({
     resetSplit: split.reset,
     focusPrompt: () => {
       setPromptFocused(true);
+      keepPromptInView();
     },
     leavePrompt: () => {
       setPromptFocused(false);
@@ -582,6 +637,12 @@ export function App({
         controls.moveSelection(command.delta);
 
         return;
+      case 'scroll-detail':
+        if (pane !== undefined) {
+          setDetailScroll(stored => scrollDetailBy(stored, pane.extent, command.delta));
+        }
+
+        return;
       case 'select-task':
         selectTask(command.taskId);
 
@@ -658,6 +719,7 @@ export function App({
     draft: promptDraft,
     onDraftChange: draft => {
       promptDrafts.set(selected?.task.id, draft);
+      keepPromptInView();
     },
     onSubmit: sendFromPrompt,
     onKeyAction: runAction,
@@ -778,28 +840,6 @@ export function App({
     return <StatusText text={status.text} error={status.error} width={size.columns} webUrl={webUrl} />;
   };
 
-  const detailLines = () => {
-    if (selected === undefined || paneSources === undefined) {
-      return [];
-    }
-
-    return detailPaneLines({
-      view: selected,
-      ...paneSources,
-      prompt: {
-        draft: promptDraft,
-        focused: promptActive,
-        focusKey: keyBindings.firstKey('focus-prompt', 'dashboard'),
-      },
-      changeSize,
-      now: env.now(),
-      internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
-      queue: rows.find(row => row.view === selected) ?? {},
-      width: dashboard.layout.detailWidth,
-      height: dashboard.layout.detailRows,
-    });
-  };
-
   const body = (): ReactNode => {
     if (mode.kind === 'help') {
       return <HelpOverlay layout={help} scroll={Math.min(mode.scroll, helpBottom)} />;
@@ -838,7 +878,8 @@ export function App({
         selected={selected}
         showAll={showAll}
         waitingFor={waitingFor}
-        detailLines={detailLines()}
+        detailLines={pane?.lines ?? []}
+        detailWindow={pane?.window ?? scrollWindow({ lineCount: 0, rows: dashboard.layout.detailRows, scroll: 0 })}
         promptFocused={promptActive}
         layout={dashboard.layout}
         dividerActive={split.dragging}

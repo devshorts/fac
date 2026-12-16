@@ -1,12 +1,15 @@
 import type { DashboardLayout } from '../screen-layout.js';
+import type { ScrollWindow } from '../text/scroll-window.js';
 import type { StyledLine } from '../text/styled-text.js';
 
 import { Card } from '../card.js';
-import { TextViewport } from '../text/text-viewport.js';
+import { ScrolledText } from '../text/scrolled-text.js';
 
 export interface TaskDetailProps {
   /** detailPaneLines of the selected task at layout.detailWidth; [] with no task. */
   readonly lines: readonly StyledLine[];
+  /** detailWindow of the lines. */
+  readonly window: ScrollWindow;
   /** Cyan border while the pane's prompt has the keys. */
   readonly focused: boolean;
   readonly layout: DashboardLayout;
@@ -14,7 +17,7 @@ export interface TaskDetailProps {
   readonly dividerActive: boolean;
 }
 
-export function TaskDetail({ lines, focused, layout, dividerActive }: TaskDetailProps) {
+export function TaskDetail({ lines, window, focused, layout, dividerActive }: TaskDetailProps) {
   return (
     <Card
       focused={focused}
@@ -22,7 +25,7 @@ export function TaskDetail({ lines, focused, layout, dividerActive }: TaskDetail
       height={layout.detail.height}
       highlightEdge={dividerActive ? 'left' : undefined}
     >
-      <TextViewport lines={lines} scroll={0} height={layout.detailRows} emptyText="" position={false} />
+      <ScrolledText lines={lines} window={window} rows={layout.detailRows} />
     </Card>
   );
 }

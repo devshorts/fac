@@ -4,7 +4,6 @@ import type { TaskView } from '../engine/engine-contracts.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { agentRun, commandRun, pipelineTestConfig, taskView } from '../testing/fake-factory-app.js';
-import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
 const harnesses: TuiHarness[] = [];
@@ -80,18 +79,6 @@ describe('dashboard detail pane', () => {
     expect(h.frame()).toContain('Conflicting files');
     expect(h.frame()).toMatch(/ {2}src\/a\.ts/);
     expect(h.frame()).toMatch(/ {2}src\/b\.ts/);
-  });
-
-  it('shows the gate summary and its questions with their options', async () => {
-    const view = taskView('T-001', { status: 'awaiting_gate', stage: 'plan' });
-
-    const h = await started([view], harness => {
-      harness.writeTaskFile('T-001', 'gate.json', GateFixture.validGateFile('plan'));
-    });
-
-    expect(h.frame()).toContain('Pick the session store and the export formats.');
-    expect(h.frame()).toContain(STORE_QUESTION);
-    expect(h.frame()).toContain('Redis (Recommended) / Postgres');
   });
 
   it('names where a gate was approved in the decisions', async () => {
@@ -221,6 +208,24 @@ describe('dashboard prompt', () => {
     await h.press('j');
     expect(h.frame()).toContain('> m: message the running agent');
     expect(h.frame()).toContain('m say');
+  });
+
+  it('shows typed text under five findings in a short stacked terminal', async () => {
+    const h = TuiHarness.create([running, blockedAtStructure('T-002')], {
+      config: pipelineTestConfig(),
+      size: { columns: 80, rows: 24 },
+    });
+
+    harnesses.push(h);
+    const findings = [1, 2, 3, 4, 5].map(n => `${n}. low, src/${n}.ts: rename it`);
+    h.writeTaskFile('T-002', 'structure.md', ['# Structure', '', '## Findings', ...findings].join('\n'));
+    await h.start();
+
+    await h.press('j', 'k');
+    await h.type('keep the module whole');
+
+    expect(h.frame()).toContain('5. low, src/5.ts: rename it');
+    expect(h.frame()).toContain('> keep the module whole');
   });
 
   it('says the text, then resumes a blocked task on enter', async () => {

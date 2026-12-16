@@ -79,6 +79,22 @@ describe('routeMouse', () => {
     expect(routeMouse(leftPress(3, 20), dashboardContext())).toEqual({ kind: 'none' });
   });
 
+  it('scrolls the detail pane with the wheel', () => {
+    const { detail } = DASHBOARD.layout;
+
+    expect(routeMouse(wheel('down', detail.x + 2, detail.y + 1), dashboardContext())).toEqual({
+      kind: 'scroll-detail',
+      delta: 3,
+    });
+
+    expect(routeMouse(wheel('up', detail.x + 2, detail.y + 1), dashboardContext())).toEqual({
+      kind: 'scroll-detail',
+      delta: -3,
+    });
+
+    expect(routeMouse(leftPress(detail.x + 2, detail.y + 1), dashboardContext())).toEqual({ kind: 'none' });
+  });
+
   it('grabs the divider on a left press over it', () => {
     expect(routeMouse(leftPress(DIVIDER_X, 10), splitContext(false))).toEqual({ kind: 'divider-grab', x: DIVIDER_X });
 

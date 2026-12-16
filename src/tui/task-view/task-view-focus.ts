@@ -67,7 +67,8 @@ function scrolled(offset: number, request: ScrollRequest): number {
   return request.follow && next === bottom ? FOLLOW : next;
 }
 
-function scrollText(state: ViewState, delta: number, context: FocusContext): ViewState {
+/** Scrolls the current tab's text by `delta` lines; the focus stays where it is. */
+export function scrollText(state: ViewState, delta: number, context: FocusContext): ViewState {
   const follow = state.tab === 'chat';
   const scroll = scrolled(state.scroll, { delta, follow, lineCount: context.lineCount, viewport: context.viewport });
 

@@ -148,7 +148,7 @@ describe('KeybindingsFile.load', () => {
     {
       name: 'an unknown action',
       yaml: 'confirm: {aprove: [g]}',
-      problem: 'confirm.aprove: unknown action in confirm; valid actions: confirm-yes, confirm-no',
+      problem: 'confirm.aprove: unknown action in confirm; valid actions: confirm-yes, confirm-no, nav-up, nav-down',
     },
     {
       name: 'a malformed spec',

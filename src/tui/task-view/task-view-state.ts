@@ -138,3 +138,17 @@ export function showFile(state: ViewState, files: readonly string[], file: strin
 
   return { ...state, tab: 'context', focus: 'panel', file: files.indexOf(file), scroll: 0 };
 }
+
+/** The task file on screen: the brief on the Brief tab, the selected file on Context; undefined elsewhere or when it is gone. */
+export function shownFile(state: Pick<ViewState, 'file' | 'tab'>, files: readonly string[]): string | undefined {
+  if (state.tab === 'brief') {
+    return files.includes(TASK_BRIEF_FILE) ? TASK_BRIEF_FILE : undefined;
+  }
+
+  return state.tab === 'context' ? files[state.file] : undefined;
+}
+
+/** The state to draw while a prompt scrolls the shown file: on Context the reader has the focus; other tabs are unchanged. */
+export function withReaderFocused(state: ViewState): ViewState {
+  return state.tab === 'context' ? { ...state, focus: 'reader' } : state;
+}

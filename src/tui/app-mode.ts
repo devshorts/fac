@@ -9,7 +9,8 @@ export type Screen = { kind: 'list' } | { kind: 'view'; taskId: string };
 export type Mode =
   | StagePickMode
   | { kind: 'browse' }
-  | { kind: 'confirm'; pending: PendingApproval; returnTo: Screen }
+  /** keyFile: undefined when the gate has none. It may not exist. */
+  | { kind: 'confirm'; pending: PendingApproval; keyFile: string | undefined; returnTo: Screen }
   | { kind: 'decisions'; taskId: string | undefined; scroll: number }
   | { kind: 'graph'; tab: GraphTab; scroll: number }
   | { kind: 'help'; scroll: number }

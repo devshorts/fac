@@ -5,10 +5,11 @@ import type { MouseEvent } from './terminal/mouse-events.js';
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { dashboardRows } from '../views/task-order.js';
 import { type MouseRouteContext, routeMouse } from './mouse-routing.js';
+import { taskViewPaneBoxes } from './screen-layout.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
-import { FOLLOW, INITIAL_VIEW } from './task-view/task-view-state.js';
-import { buildDashboardFrame, buildViewFrame } from './view-frame.js';
+import { FOLLOW, INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
+import { buildDashboardFrame, buildViewFrame, type ViewFrame } from './view-frame.js';
 
 const SIZE = { columns: 80, rows: 30 };
 const FIRST_VIEW = taskView('T-001', { status: 'paused' });
@@ -40,7 +41,42 @@ function leftRelease(x: number, y: number): MouseEvent {
 }
 
 function dashboardContext(overrides: Partial<MouseRouteContext> = {}): MouseRouteContext {
-  return { mode: 'browse', frame: undefined, dashboard: DASHBOARD, visible: VIEWS, dragging: false, ...overrides };
+  return {
+    mode: 'browse',
+    frame: undefined,
+    dashboard: DASHBOARD,
+    visible: VIEWS,
+    dragging: false,
+    approvalFileShown: false,
+    ...overrides,
+  };
+}
+
+/** A frame of the task view over one task file of 60 lines. */
+function viewFrame(viewState: ViewState): ViewFrame {
+  const files = [{ name: 'brief.md', lines: Array.from({ length: 60 }, (_, index) => `- line ${index}`) }];
+  const fileNames = files.map(file => file.name);
+
+  const model = buildTaskViewModel({
+    view: FIRST_VIEW,
+    config: tuiTestConfig(),
+    files,
+    events: [],
+    runChats: [],
+    runLogLinks: [],
+    taskDir: '/t',
+  });
+
+  return buildViewFrame({
+    data: { model, files },
+    detail: { resumeCommand: undefined, files: fileNames, logTitle: 'Log', logLines: [] },
+    viewState,
+    files: undefined,
+    size: SIZE,
+    now: new Date('2026-01-01T12:00:00.000Z'),
+    timelineView: new StageBarsView(),
+    changes: undefined,
+  });
 }
 
 describe('routeMouse', () => {
@@ -113,26 +149,7 @@ describe('routeMouse', () => {
   });
 
   it('steps the task view state from the hit target', () => {
-    const model = buildTaskViewModel({
-      view: FIRST_VIEW,
-      config: tuiTestConfig(),
-      files: [],
-      events: [],
-      runChats: [],
-      runLogLinks: [],
-      taskDir: '/t',
-    });
-
-    const frame = buildViewFrame({
-      data: { model, files: [] },
-      detail: { resumeCommand: undefined, files: [], logTitle: 'Log', logLines: [] },
-      viewState: INITIAL_VIEW,
-      files: undefined,
-      size: SIZE,
-      now: new Date('2026-01-01T12:00:00.000Z'),
-      timelineView: new StageBarsView(),
-      changes: undefined,
-    });
+    const frame = viewFrame(INITIAL_VIEW);
 
     const command = routeMouse(leftPress(12, frame.layout.headerRows), dashboardContext({ frame }));
 
@@ -141,5 +158,45 @@ describe('routeMouse', () => {
       state: { ...frame.shown, tab: 'chat', scroll: FOLLOW },
       openUrl: undefined,
     });
+  });
+});
+
+describe('routeMouse while the approve prompt is open', () => {
+  const ON_BRIEF: ViewState = { ...INITIAL_VIEW, tab: 'brief', focus: 'panel' };
+  const ON_CONTEXT: ViewState = { ...INITIAL_VIEW, tab: 'context', focus: 'panel' };
+
+  it.each([
+    { pane: 'panel', viewState: ON_BRIEF },
+    { pane: 'contextReader', viewState: ON_CONTEXT },
+  ] as const)('scrolls the file with the wheel over $pane and ignores a press there', ({ pane, viewState }) => {
+    const frame = viewFrame(viewState);
+    const { x, y } = taskViewPaneBoxes(frame.layout)[pane];
+    const context = dashboardContext({ mode: 'confirm', frame, approvalFileShown: true });
+
+    expect(routeMouse(wheel('down', x + 1, y + 1), context)).toEqual({
+      kind: 'view',
+      state: { ...frame.shown, scroll: 3 },
+      openUrl: undefined,
+    });
+
+    expect(routeMouse(leftPress(x + 1, y + 1), context)).toEqual({ kind: 'none' });
+  });
+
+  it('ignores the wheel over the Context list, the header and the tab bar', () => {
+    const frame = viewFrame(ON_CONTEXT);
+    const list = taskViewPaneBoxes(frame.layout).contextList;
+    const context = dashboardContext({ mode: 'confirm', frame, approvalFileShown: true });
+
+    expect(routeMouse(wheel('down', list.x + 1, list.y + 1), context)).toEqual({ kind: 'none' });
+    expect(routeMouse(wheel('down', 3, 0), context)).toEqual({ kind: 'none' });
+    expect(routeMouse(wheel('down', 3, frame.layout.headerRows), context)).toEqual({ kind: 'none' });
+  });
+
+  it('ignores the wheel while another file is on screen', () => {
+    const frame = viewFrame(ON_BRIEF);
+    const { x, y } = taskViewPaneBoxes(frame.layout).panel;
+    const context = dashboardContext({ mode: 'confirm', frame, approvalFileShown: false });
+
+    expect(routeMouse(wheel('down', x + 1, y + 1), context)).toEqual({ kind: 'none' });
   });
 });

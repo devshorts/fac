@@ -228,7 +228,7 @@ describe('TaskQueueService', () => {
     }
     q.h.store.save({ ...q.h.task(paused), status: 'paused' });
     q.h.store.save({ ...q.h.task(done), status: 'done' });
-    const lock = q.lock(driven);
+    const lock = q.h.lock(driven);
 
     const patched = q.service.dropDependency(first, 'open');
     lock.release();

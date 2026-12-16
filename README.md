@@ -103,13 +103,13 @@ tabs:
   approve: ['g', 'ctrl+a']
 ```
 
-- **Contexts** are where a key applies: `dashboard` (the task list), `prompt` (the prompt in its detail pane),
-  `tabs`, `overview`, `text` (Brief and Log), `context` (the list of task folder documents), `reader` (the
-  document you opened from it), `files` (the list of files the task changed), `diff` (the diff of the selected one),
-  `files-input` (the message input under the diff) and `input` (the Chat input) in the task view, `confirm` (the
-  approve prompt), `help`, `graph`, `stage-pick`, `new-task-text` (the typed steps of the new-task form) and
-  `new-task-choice` (its pick-one steps). A key changes only in the context you name, so moving `approve` everywhere
-  takes an entry in each context that has it.
+- **Contexts** are where a key applies: `dashboard` (the task list), `prompt` (the prompt in its detail pane), `gate`
+  (the gate questions there), `tabs`, `overview`, `text` (Brief and Log), `context` (the list of task folder
+  documents), `reader` (the document you opened from it), `files` (the list of files the task changed), `diff` (the
+  diff of the selected one), `files-input` (the message input under the diff) and `input` (the Chat input) in the
+  task view, `confirm` (the approve prompt), `help`, `graph`, `stage-pick`, `new-task-text` (the typed steps of the
+  new-task form) and `new-task-choice` (its pick-one steps). A key changes only in the context you name, so moving
+  `approve` everywhere takes an entry in each context that has it.
 - **A listed action replaces its default keys**; `[]` unbinds it. Actions you leave out keep their defaults.
 - **A key** is optional modifiers (`ctrl`, `alt`, `shift`, `meta`; `meta` is the same as `alt`) joined with `+`,
   then one printable character or one of `up`, `down`, `left`, `right`, `enter`, `esc`, `tab`, `space`,
@@ -137,6 +137,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | up/k, down/j                 | select a task in the list                                                                                                                         |
 | enter                        | open the selected task in the task view                                                                                                           |
+| right/l/tab                  | focus the gate questions in the detail pane; up/k and down/j move through the options, and esc, left or h returns to the list                     |
 | K/shift+up, J/shift+down     | move the selected queued task up or down one place (option+up/down too)                                                                           |
 | T/shift+home, B/shift+end    | move the selected queued task to the top or bottom of the queue                                                                                   |
 | <, >, =                      | narrow or widen the task list beside the detail, or restore the default split                                                                     |
@@ -188,8 +189,9 @@ Cmd+arrow never reaches fac; macOS terminals keep it.
 ```
 
 The list shows tasks that need you or have an agent at work first, then the queue numbered in the
-order fac will start it, then done and cancelled tasks (press `A`). Tasks that wait on you show what they wait for,
-such as `approve plan` or `answer questions`.
+order fac will start it, then done and cancelled tasks (press `A`). Tasks that wait on you show how many questions
+they ask, such as `2 questions`, or what they wait for, such as `approve plan`. In a narrow list, the size column
+hides while a question count shows.
 
 The task view fills the terminal. Its header shows the task id and title, every workflow stage with the
 status pill, and a note line that says what happened and which keys come next. `tui: { powerline: true }` in

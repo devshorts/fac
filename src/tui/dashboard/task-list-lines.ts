@@ -3,7 +3,7 @@ import type { DashboardRow } from '../../views/task-order.js';
 import type { Tone } from '../text/theme.js';
 
 import { TERMINAL_STATUSES } from '../../tasks/task-state.js';
-import { sizeLabel, statusLabel } from '../../views/task-labels.js';
+import { questionCountLabel, sizeLabel, statusLabel } from '../../views/task-labels.js';
 import { span, type Span, spansWidth, type StyledLine } from '../text/styled-text.js';
 import { clipSpans, truncateSpans, truncateText } from '../text/word-wrap.js';
 
@@ -14,24 +14,39 @@ const GUTTER_WIDTH = 3;
 const COLUMN_GAP = 2;
 /** Longest status, stage or waiting text shown before it is cut with an ellipsis. */
 const COLUMN_TEXT_CAP = 16;
-/** Narrowest a status, stage or waiting column shrinks to: three characters, the ellipsis and the gap. */
+/**
+ * Narrowest a status, stage or waiting column shrinks to: three characters, the ellipsis and the gap. A question
+ * count keeps its full width.
+ */
 const MIN_COLUMN_WIDTH = 8;
 const MIN_TITLE_WIDTH = 20;
 
-/** A task list row and the text its waiting column shows; undefined leaves the column blank. */
+/** A task list row and its waiting text, built by `taskRowEntries`. */
 export interface TaskRowEntry {
   readonly row: DashboardRow;
+  /** The row's question count when it has one; undefined leaves the column blank. */
   readonly waiting: string | undefined;
 }
 
-/** Widths of the sized columns, each including its two-space gap; waiting is 0 when no row waits. */
+/** Widths of the columns before the title, each including its two-space gap; waiting is 0 when no row waits. */
 export interface TaskRowColumns {
+  /** SIZE_WIDTH, or 0 while the column is hidden. */
+  readonly size: number;
   readonly status: number;
   readonly stage: number;
   readonly waiting: number;
 }
 
-type SizedColumn = keyof TaskRowColumns;
+type SizedColumn = Exclude<keyof TaskRowColumns, 'size'>;
+type SizedWidths = Readonly<Record<SizedColumn, number>>;
+
+/** The rows with their waiting text: the question count, or `waitingFor` for a row without one. */
+export function taskRowEntries(
+  rows: readonly DashboardRow[],
+  waitingFor: (view: TaskView) => string | undefined
+): TaskRowEntry[] {
+  return rows.map(row => ({ row, waiting: questionCountLabel(row.view) ?? waitingFor(row.view) }));
+}
 
 function statusText(row: DashboardRow): string {
   return row.queueStatus ?? statusLabel(row.view);
@@ -43,8 +58,21 @@ function fittedWidth(texts: readonly string[]): number {
   return longest === 0 ? 0 : Math.min(longest, COLUMN_TEXT_CAP) + COLUMN_GAP;
 }
 
-function widestShrinkable(columns: Record<SizedColumn, number>): SizedColumn | undefined {
-  const shrinkable = (Object.keys(columns) as SizedColumn[]).filter(key => columns[key] > MIN_COLUMN_WIDTH);
+function totalWidth(columns: SizedWidths): number {
+  return columns.status + columns.stage + columns.waiting;
+}
+
+/** The narrowest each column may get; one that fits less than its minimum stays as it is. */
+function narrowestWidths(fitted: SizedWidths, countWidth: number): SizedWidths {
+  return {
+    status: Math.min(fitted.status, MIN_COLUMN_WIDTH),
+    stage: Math.min(fitted.stage, MIN_COLUMN_WIDTH),
+    waiting: Math.min(fitted.waiting, Math.max(MIN_COLUMN_WIDTH, countWidth)),
+  };
+}
+
+function widestShrinkable(columns: SizedWidths, narrowest: SizedWidths): SizedColumn | undefined {
+  const shrinkable = (Object.keys(columns) as SizedColumn[]).filter(key => columns[key] > narrowest[key]);
 
   return shrinkable.reduce<SizedColumn | undefined>(
     (widest, key) => (widest === undefined || columns[key] > columns[widest] ? key : widest),
@@ -52,12 +80,12 @@ function widestShrinkable(columns: Record<SizedColumn, number>): SizedColumn | u
   );
 }
 
-function shrinkToRoom(columns: Record<SizedColumn, number>, room: number): TaskRowColumns {
-  const shrunk = { ...columns };
-  let widest = widestShrinkable(shrunk);
-  while (shrunk.status + shrunk.stage + shrunk.waiting > room && widest !== undefined) {
+function shrinkToRoom(fitted: SizedWidths, narrowest: SizedWidths, room: number): SizedWidths {
+  const shrunk = { ...fitted };
+  let widest = widestShrinkable(shrunk, narrowest);
+  while (totalWidth(shrunk) > room && widest !== undefined) {
     shrunk[widest] -= 1;
-    widest = widestShrinkable(shrunk);
+    widest = widestShrinkable(shrunk, narrowest);
   }
 
   return shrunk;
@@ -66,15 +94,21 @@ function shrinkToRoom(columns: Record<SizedColumn, number>, room: number): TaskR
 /**
  * Column widths shared by every row of the list: status, stage and waiting fit their longest text (capped at 16),
  * then the widest shrinks a column at a time until the title gets 20 columns or every column is at its minimum.
+ * While a row shows a question count, the size column hides when those minimums leave the title fewer than 20 columns.
  */
 export function taskRowColumns(entries: readonly TaskRowEntry[], width: number): TaskRowColumns {
-  const columns: Record<SizedColumn, number> = {
+  const fitted: SizedWidths = {
     status: fittedWidth(entries.map(({ row }) => statusText(row))),
     stage: fittedWidth(entries.map(({ row }) => row.view.task.stage)),
     waiting: fittedWidth(entries.flatMap(({ waiting }) => (waiting === undefined ? [] : [waiting]))),
   };
 
-  return shrinkToRoom(columns, width - GUTTER_WIDTH - ID_WIDTH - SIZE_WIDTH - MIN_TITLE_WIDTH);
+  const countWidth = fittedWidth(entries.flatMap(({ row }) => questionCountLabel(row.view) ?? []));
+  const narrowest = narrowestWidths(fitted, countWidth);
+  const room = width - GUTTER_WIDTH - ID_WIDTH - MIN_TITLE_WIDTH;
+  const size = countWidth > 0 && totalWidth(narrowest) > room - SIZE_WIDTH ? 0 : SIZE_WIDTH;
+
+  return { size, ...shrinkToRoom(fitted, narrowest, room - size) };
 }
 
 /** `text` padded to `width` columns, cut with an ellipsis so the two-space gap survives. */
@@ -113,7 +147,9 @@ function columnSpans(entry: TaskRowEntry, columns: TaskRowColumns): Span[] {
   return [
     gutter(row),
     span(view.task.id.padEnd(ID_WIDTH), 'bright', { bold: true }),
-    span(sizeLabel(view).padEnd(SIZE_WIDTH), view.task.size === undefined ? 'dim' : 'text'),
+    ...(columns.size === 0
+      ? []
+      : [span(sizeLabel(view).padEnd(columns.size), view.task.size === undefined ? 'dim' : 'text')]),
     span(cell(statusText(row), columns.status), statusTone(view)),
     span(cell(view.task.stage, columns.stage), 'text'),
     ...(columns.waiting === 0 ? [] : [span(cell(waiting ?? '', columns.waiting), 'yellow', { bold: true })]),

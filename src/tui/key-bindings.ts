@@ -9,12 +9,16 @@ export type KeyAction =
   | 'down'
   | 'file'
   | 'focus-file-chat'
+  | 'focus-gate'
   | 'focus-prompt'
   | 'form-cancel'
   | 'form-next'
   | 'form-pick'
   | 'form-prev'
   | 'form-submit-text'
+  | 'gate-down'
+  | 'gate-leave'
+  | 'gate-up'
   | 'graph'
   | 'graph-close'
   | 'graph-scroll-down'
@@ -76,8 +80,8 @@ export type ViewKeyScope =
 
 /**
  * Where a key applies, and the top-level names keybindings.yml uses.
- * dashboard: the task list. prompt: the quick prompt in the dashboard detail pane. confirm: the
- * "Approve <stage> for <id>?" prompt. help: the ? overlay.
+ * dashboard: the task list. prompt: the quick prompt in the dashboard detail pane. gate: the gate's questions there.
+ * confirm: the "Approve <stage> for <id>?" prompt. help: the ? overlay.
  * context: the list of task folder documents in the task view. reader: the document opened from it.
  * files: the list of files the task changed. diff: the selected file's diff. files-input: the message input under it.
  * graph: the graph overlay, with its workflow and files tabs.
@@ -88,6 +92,7 @@ export type ViewKeyScope =
 export const KEY_SCOPES = [
   'dashboard',
   'prompt',
+  'gate',
   'tabs',
   'overview',
   'text',
@@ -123,12 +128,16 @@ const VIEW_TASK_KEY_SCOPES: readonly KeyScope[] = ['tabs', 'overview', 'text', '
 /** Every scope where the one-letter task keys work. */
 export const TASK_KEY_SCOPES: readonly KeyScope[] = ['dashboard', ...VIEW_TASK_KEY_SCOPES];
 
+/** Every scope where the keys that act on no task work. */
+const GENERAL_KEY_SCOPES: readonly KeyScope[] = [...TASK_KEY_SCOPES, 'gate'];
+
 /** The ? overlay section of a row. Every row names exactly one, so sections partition the table by construction. */
 export type HelpSectionId =
   | 'confirm'
   | 'context'
   | 'everywhere'
   | 'files'
+  | 'gate'
   | 'graph'
   | 'help'
   | 'input'
@@ -142,6 +151,7 @@ export type HelpSectionId =
 export const HELP_SECTIONS: readonly { readonly id: HelpSectionId; readonly heading: string }[] = [
   { id: 'list', heading: 'In the task list' },
   { id: 'prompt', heading: 'In the task list: prompt' },
+  { id: 'gate', heading: 'In the task list: gate questions' },
   { id: 'new-task', heading: 'In the new-task form' },
   { id: 'tabs', heading: 'Task view: tab bar' },
   { id: 'inside-tab', heading: 'Task view: inside a tab' },
@@ -208,6 +218,7 @@ const FILES: readonly KeyScope[] = ['files'];
 const DIFF: readonly KeyScope[] = ['diff'];
 const FILES_INPUT: readonly KeyScope[] = ['files-input'];
 const PROMPT: readonly KeyScope[] = ['prompt'];
+const GATE: readonly KeyScope[] = ['gate'];
 const DASHBOARD_AND_TABS: readonly KeyScope[] = ['dashboard', 'tabs'];
 const FORM_TEXT: readonly KeyScope[] = ['new-task-text'];
 const FORM_CHOICE: readonly KeyScope[] = ['new-task-choice'];
@@ -274,6 +285,13 @@ const DASHBOARD_ROWS: readonly KeyBinding[] = [
     helpSection: 'list',
   },
   {
+    action: 'focus-gate',
+    scopes: DASHBOARD,
+    keys: ['right', 'l', 'tab'],
+    description: 'Focus the gate questions in the detail pane',
+    helpSection: 'list',
+  },
+  {
     action: 'toggle-internals',
     scopes: DASHBOARD,
     keys: ['i'],
@@ -320,6 +338,32 @@ const PROMPT_ROWS: readonly KeyBinding[] = [
     description: 'Leave the prompt; the draft stays',
     footer: { label: 'leave prompt' },
     helpSection: 'prompt',
+  },
+];
+
+const GATE_ROWS: readonly KeyBinding[] = [
+  {
+    action: 'gate-up',
+    scopes: GATE,
+    keys: ['up', 'k'],
+    description: 'Highlight the previous option, or scroll up',
+    footer: { label: 'move', actions: ['gate-up', 'gate-down'] },
+    helpSection: 'gate',
+  },
+  {
+    action: 'gate-down',
+    scopes: GATE,
+    keys: ['down', 'j'],
+    description: 'Highlight the next option, or scroll down',
+    helpSection: 'gate',
+  },
+  {
+    action: 'gate-leave',
+    scopes: GATE,
+    keys: ['esc', 'left', 'h'],
+    description: 'Return to the task list',
+    footer: { label: 'back to list' },
+    helpSection: 'gate',
   },
 ];
 
@@ -726,7 +770,7 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
   },
   {
     action: 'toggle-mouse',
-    scopes: TASK_KEY_SCOPES,
+    scopes: GENERAL_KEY_SCOPES,
     keys: ['M'],
     description: 'Mouse on/off; while on, Option-drag selects text in iTerm2',
     helpSection: 'everywhere',
@@ -741,10 +785,10 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
   },
   {
     action: 'help',
-    scopes: TASK_KEY_SCOPES,
+    scopes: GENERAL_KEY_SCOPES,
     keys: ['?'],
     description: 'Show this help',
-    footer: { label: 'help', scopes: DASHBOARD_AND_TABS },
+    footer: { label: 'help', scopes: [...DASHBOARD_AND_TABS, ...GATE] },
     helpSection: 'everywhere',
   },
   {
@@ -771,7 +815,7 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
   },
   {
     action: 'quit',
-    scopes: TASK_KEY_SCOPES,
+    scopes: GENERAL_KEY_SCOPES,
     keys: ['q'],
     description: 'Quit (tasks keep running)',
     helpSection: 'everywhere',
@@ -931,6 +975,7 @@ const HELP_ROWS: readonly KeyBinding[] = [
 export const KEY_BINDINGS: readonly KeyBinding[] = [
   ...DASHBOARD_ROWS,
   ...PROMPT_ROWS,
+  ...GATE_ROWS,
   ...TAB_BAR_ROWS,
   ...INSIDE_TAB_ROWS,
   ...CONTEXT_ROWS,

@@ -180,6 +180,39 @@ describe('FactoryApp.listTasks', () => {
     expect(tasks.view('T-001')?.boardsUnpublished).toBe(false);
   });
 
+  it.each([
+    { name: 'two questions', status: 'awaiting_gate', questions: 2, expected: 2 },
+    { name: 'one question', status: 'awaiting_gate', questions: 1, expected: 1 },
+    { name: 'no questions', status: 'awaiting_gate', questions: 0, expected: 0 },
+    { name: 'a task that is not waiting', status: 'paused', questions: 2, expected: undefined },
+  ] as const)('counts the questions of a waiting task: $name', ({ status, questions, expected }) => {
+    const tasks = listing(1);
+    const gate = GateFixture.validGate();
+    tasks.h.store.save({ ...tasks.h.task('T-001'), status });
+
+    tasks.h.store.writeTaskFile(
+      'T-001',
+      'gate.json',
+      JSON.stringify({ ...gate, questions: gate.questions.slice(0, questions) })
+    );
+
+    expect(tasks.view('T-001')?.gateQuestionCount).toBe(expected);
+  });
+
+  it.each([
+    { name: 'missing', file: undefined },
+    { name: 'invalid', file: '{"stage": "synthesize"}' },
+    { name: 'for another stage', file: GateFixture.validGateFile('build') },
+  ])('counts no questions when gate.json is $name', ({ file }) => {
+    const tasks = listing(1);
+    tasks.h.store.save({ ...tasks.h.task('T-001'), status: 'awaiting_gate' });
+    if (file !== undefined) {
+      tasks.h.store.writeTaskFile('T-001', 'gate.json', file);
+    }
+
+    expect(tasks.view('T-001')?.gateQuestionCount).toBeUndefined();
+  });
+
   it('adds a new task and drops a deleted one', () => {
     const tasks = listing();
     tasks.list();

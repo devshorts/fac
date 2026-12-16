@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import type { Mode, Screen, StagePickMode } from './app-mode.js';
+import type { GateTarget } from './gate-panel/gate-panel-state.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { KeyScope } from './key-bindings.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
@@ -24,10 +25,13 @@ import { dashboardRows } from '../views/task-order.js';
 import { clampIndex } from './clamp.js';
 import { type Clipboard, pbcopyClipboard } from './clipboard.js';
 import { Dashboard } from './dashboard/dashboard.js';
-import { detailPaneLines } from './dashboard/detail-pane-lines.js';
+import { buildDetailPane, gateTargetOf } from './dashboard/detail-pane.js';
+import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { useChangeSize } from './dashboard/use-change-size.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
+import { highlightedBlock, revealOption, stepGatePanel } from './gate-panel/gate-panel-scroll.js';
+import { useGatePanels } from './gate-panel/use-gate-panels.js';
 import { GraphOverlay, type GraphTab, graphViewportLines, nextGraphTab } from './graph-overlay.js';
 import { helpLines, HelpOverlay, KeyFooter } from './help-overlay.js';
 import {
@@ -72,6 +76,7 @@ import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './t
 import { TaskView } from './task-view/task-view.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 import { type MouseModeControl, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
+import { scrollWindow } from './text/scroll-window.js';
 import { StyledLineText } from './text/styled-line.js';
 import { span, type StyledLine } from './text/styled-text.js';
 import { clipSpans } from './text/word-wrap.js';
@@ -137,7 +142,18 @@ function launchStatus(startedFromQueue: readonly string[]): string {
   return `Started ${startedFromQueue.join(', ')} from the queue.`;
 }
 
-function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, promptActive: boolean): KeyScope {
+/** What has the keys while the dashboard shows. */
+type DashboardScope = Extract<KeyScope, 'dashboard' | 'gate' | 'prompt'>;
+
+function dashboardScope(focus: { prompt: boolean; gate: boolean }): DashboardScope {
+  if (focus.prompt) {
+    return 'prompt';
+  }
+
+  return focus.gate ? 'gate' : 'dashboard';
+}
+
+function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, dashboard: DashboardScope): KeyScope {
   if (mode.kind === 'confirm') {
     return 'confirm';
   }
@@ -157,7 +173,7 @@ function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, promptActive: bool
     return viewKeyScope(frame.shown);
   }
 
-  return promptActive ? 'prompt' : 'dashboard';
+  return dashboard;
 }
 
 /** The prompt takes the keys when the selection moves onto a task that is stopped and waits for words. */
@@ -241,6 +257,7 @@ export function App({
   const [promptFocused, setPromptFocused] = useState(false);
   const promptDrafts = useTaskDrafts();
   const [showInternals, setShowInternals] = useState(false);
+  const [detailScroll, setDetailScroll] = useState<DetailScroll | undefined>();
   const [changesRefresh, setChangesRefresh] = useState(0);
   const cancel = useArmedCancel({ timers, notify });
   const chats = useMemo(() => new RunChatCache(app), [app]);
@@ -319,7 +336,14 @@ export function App({
     promptFocused && onList && frame === undefined && mode.kind === 'browse' && selectedRoute !== undefined;
 
   const promptDraft = promptDrafts.of(selected?.task.id);
-  const scope = keyScopeOf(mode, frame, promptActive);
+
+  const gateTarget =
+    selected === undefined || paneSources === undefined
+      ? undefined
+      : gateTargetOf(selected.task.id, paneSources.attention);
+
+  const gatePanels = useGatePanels(gateTarget);
+  const scope = keyScopeOf(mode, frame, dashboardScope({ prompt: promptActive, gate: gatePanels.focused }));
   const shown = frame?.shown ?? viewState;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
   const fileChatFocused = frame?.files !== undefined && shown.focus === 'input' && mode.kind === 'browse';
@@ -332,6 +356,31 @@ export function App({
   if (changeShown !== undefined && changeShown.changePath !== viewState.changePath) {
     setViewState(changeShown);
   }
+
+  /** The key that moves from the list into part of the detail pane; undefined once the gate panel has the keys. */
+  const paneFocusKey = (action: 'focus-gate' | 'focus-prompt') =>
+    gatePanels.focused ? undefined : keyBindings.firstKey(action, 'dashboard');
+
+  const pane =
+    selected === undefined || paneSources === undefined
+      ? undefined
+      : buildDetailPane({
+          view: selected,
+          ...paneSources,
+          highlight: gatePanels.focused && gateTarget !== undefined ? gatePanels.of(gateTarget).highlight : undefined,
+          gateFocusKey: paneFocusKey('focus-gate'),
+          prompt: { draft: promptDraft, focused: promptActive, focusKey: paneFocusKey('focus-prompt') },
+          changeSize,
+          now: env.now(),
+          internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
+          queue: rows.find(row => row.view === selected) ?? {},
+          layout: dashboard.layout,
+          stored: detailScroll,
+        });
+
+  const keepPromptInView = () => {
+    setDetailScroll(pane === undefined ? undefined : detailScrollAt(pane.extent, 'prompt'));
+  };
 
   const keyFileOf = (task: Pick<TaskState, 'kind' | 'stage'>) =>
     gateKeyFile(configForTask(app.config, task), task.stage);
@@ -374,7 +423,35 @@ export function App({
   const selectTask = (taskId: string | undefined) => {
     setSelectedId(taskId);
     setFileCursor(0);
-    setPromptFocused(focusesPromptOnSelect(visible.find(view => view.task.id === taskId)));
+    const next = visible.find(view => view.task.id === taskId);
+    const focusesPrompt = focusesPromptOnSelect(next);
+    setPromptFocused(focusesPrompt);
+    gatePanels.leave();
+
+    setDetailScroll(
+      focusesPrompt && taskId !== undefined ? detailScrollAt({ taskId, gateKey: undefined }, 'prompt') : undefined
+    );
+  };
+
+  const focusGate = (target: GateTarget) => {
+    setSelectedId(target.taskId);
+    setPromptFocused(false);
+    gatePanels.focus(target);
+    const block = highlightedBlock(pane?.blocks ?? [], gatePanels.of(target).highlight);
+
+    if (pane !== undefined && block !== undefined) {
+      setDetailScroll(detailScrollAt(pane.extent, revealOption(block, pane.window)));
+    }
+  };
+
+  const stepGate = (delta: -1 | 1) => {
+    if (gateTarget === undefined || pane === undefined) {
+      return;
+    }
+    const { highlight } = gatePanels.of(gateTarget);
+    const step = stepGatePanel({ blocks: pane.blocks, highlight, window: pane.window, delta });
+    gatePanels.set(gateTarget, { highlight: step.highlight });
+    setDetailScroll(detailScrollAt(pane.extent, step.scroll));
   };
 
   const controls: TuiControls = {
@@ -478,10 +555,16 @@ export function App({
     resetSplit: split.reset,
     focusPrompt: () => {
       setPromptFocused(true);
+      keepPromptInView();
     },
     leavePrompt: () => {
       setPromptFocused(false);
     },
+    focusGate,
+    leaveGate: () => {
+      gatePanels.leave();
+    },
+    stepGate,
     toggleInternals: () => {
       setShowInternals(value => !value);
     },
@@ -532,6 +615,7 @@ export function App({
       armedCancel: cancel.armed,
       firstKey: (named, at = scope) => keyBindings.firstKey(named, at),
       selectedLink: selectedLinkOf(frame),
+      gateTarget,
       launcher,
       clipboard,
       linkOpener,
@@ -580,6 +664,12 @@ export function App({
         return;
       case 'move-selection':
         controls.moveSelection(command.delta);
+
+        return;
+      case 'scroll-detail':
+        if (pane !== undefined) {
+          setDetailScroll(stored => scrollDetailBy(stored, pane.extent, command.delta));
+        }
 
         return;
       case 'select-task':
@@ -658,6 +748,7 @@ export function App({
     draft: promptDraft,
     onDraftChange: draft => {
       promptDrafts.set(selected?.task.id, draft);
+      keepPromptInView();
     },
     onSubmit: sendFromPrompt,
     onKeyAction: runAction,
@@ -778,28 +869,6 @@ export function App({
     return <StatusText text={status.text} error={status.error} width={size.columns} webUrl={webUrl} />;
   };
 
-  const detailLines = () => {
-    if (selected === undefined || paneSources === undefined) {
-      return [];
-    }
-
-    return detailPaneLines({
-      view: selected,
-      ...paneSources,
-      prompt: {
-        draft: promptDraft,
-        focused: promptActive,
-        focusKey: keyBindings.firstKey('focus-prompt', 'dashboard'),
-      },
-      changeSize,
-      now: env.now(),
-      internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
-      queue: rows.find(row => row.view === selected) ?? {},
-      width: dashboard.layout.detailWidth,
-      height: dashboard.layout.detailRows,
-    });
-  };
-
   const body = (): ReactNode => {
     if (mode.kind === 'help') {
       return <HelpOverlay layout={help} scroll={Math.min(mode.scroll, helpBottom)} />;
@@ -838,8 +907,9 @@ export function App({
         selected={selected}
         showAll={showAll}
         waitingFor={waitingFor}
-        detailLines={detailLines()}
-        promptFocused={promptActive}
+        detailLines={pane?.lines ?? []}
+        detailWindow={pane?.window ?? scrollWindow({ lineCount: 0, rows: dashboard.layout.detailRows, scroll: 0 })}
+        detailFocused={promptActive || gatePanels.focused}
         layout={dashboard.layout}
         dividerActive={split.dragging}
       />

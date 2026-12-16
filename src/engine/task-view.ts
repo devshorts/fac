@@ -17,4 +17,6 @@ export interface TaskView {
   boardsUnpublished: boolean;
   /** Ids of the tasks whose parent is this task, ascending; [] when there are none. */
   children: string[];
+  /** Questions in a valid gate.json of the current stage; undefined unless the task is awaiting_gate with one. */
+  gateQuestionCount?: number;
 }

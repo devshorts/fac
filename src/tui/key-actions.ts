@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { CancelReport, FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import type { Clipboard } from './clipboard.js';
+import type { GateTarget } from './gate-panel/gate-panel-state.js';
 import type { InputOnlyAction, KeyAction, KeyScope } from './key-bindings.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
@@ -89,6 +90,12 @@ export interface TuiControls {
   focusPrompt(): void;
   /** Returns keys to the task list; the draft stays. */
   leavePrompt(): void;
+  /** Gives the gate panel the keys, pins the selection to its task and reveals the highlighted option. */
+  focusGate(target: GateTarget): void;
+  /** Returns the keys to the task list; the highlight stays. */
+  leaveGate(): void;
+  /** Gate panel: highlights the option above (-1) or below (+1), or scrolls one line. */
+  stepGate(delta: -1 | 1): void;
   /** Shows or hides branch, worktree, session and resume in the detail pane. */
   toggleInternals(): void;
   /** Re-reads the selected task's changes: the detail pane's change size, and the Files tab's diff. */
@@ -125,6 +132,8 @@ export interface KeyActionDeps {
   readonly firstKey: (action: KeyAction, scope?: KeyScope) => string | undefined;
   /** The Overview's selected artifact link; set only while Overview shows one. copy and open act on it. */
   readonly selectedLink: string | undefined;
+  /** The selected task's valid gate on the dashboard, focused or not. */
+  readonly gateTarget: GateTarget | undefined;
   readonly launcher: EditorLauncher;
   readonly clipboard: Clipboard;
   readonly linkOpener: LinkOpener;
@@ -149,6 +158,16 @@ function pressedKey(deps: KeyActionDeps, action: KeyAction): string {
   }
 
   return key;
+}
+
+function focusGate(deps: KeyActionDeps): void {
+  const { task } = requireSelected(deps);
+  if (deps.gateTarget === undefined) {
+    deps.controls.notify(`${task.id} has no gate questions to show.`);
+
+    return;
+  }
+  deps.controls.focusGate(deps.gateTarget);
 }
 
 async function replyInEditor(deps: KeyActionDeps): Promise<void> {
@@ -506,6 +525,10 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   'stage-cancel': false,
   'focus-prompt': false,
   'leave-prompt': false,
+  'focus-gate': false,
+  'gate-up': false,
+  'gate-down': false,
+  'gate-leave': false,
   'toggle-internals': false,
   'refresh-changes': false,
   'show-more': false,
@@ -673,6 +696,18 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     },
     'leave-prompt': () => {
       controls.leavePrompt();
+    },
+    'focus-gate': () => {
+      focusGate(deps);
+    },
+    'gate-up': () => {
+      controls.stepGate(-1);
+    },
+    'gate-down': () => {
+      controls.stepGate(1);
+    },
+    'gate-leave': () => {
+      controls.leaveGate();
     },
     'toggle-internals': () => {
       controls.toggleInternals();

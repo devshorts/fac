@@ -14,6 +14,8 @@ export type MouseCommand =
   | { readonly kind: 'close-help' }
   | { readonly kind: 'scroll-graph'; readonly delta: number }
   | { readonly kind: 'move-selection'; readonly delta: -1 | 1 }
+  /** The wheel turned over the detail pane; delta in lines. */
+  | { readonly kind: 'scroll-detail'; readonly delta: number }
   | { readonly kind: 'select-task'; readonly taskId: string }
   | { readonly kind: 'view'; readonly state: ViewState; readonly openUrl: string | undefined }
   /** A left press on the dashboard divider at column x. */
@@ -70,6 +72,9 @@ function routeDashboard(event: MouseEvent, context: MouseRouteContext): MouseCom
   const target = hitTest(context.dashboard.regions, event);
   if (target?.kind === 'divider' && event.kind === 'press' && event.button === 'left') {
     return { kind: 'divider-grab', x: event.x };
+  }
+  if (target?.kind === 'pane' && target.pane === 'dashboard-detail' && event.kind === 'wheel') {
+    return { kind: 'scroll-detail', delta: wheelDelta(event) * WHEEL_LINES };
   }
   if (target?.kind !== 'pane' || target.pane !== 'dashboard-list') {
     return NONE;

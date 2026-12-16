@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
+import type { GateQuestions } from '../../tasks/gate-questions.js';
 import type { ChangeSize } from '../../views/change-size.js';
 import type { TaskArtifacts } from '../../views/task-artifacts.js';
 
 import { agentRun, taskView, type TaskViewOptions } from '../../testing/fake-factory-app.js';
-import { GateFixture, STORE_QUESTION } from '../../testing/gate-fixture.js';
+import { GateFixture } from '../../testing/gate-fixture.js';
+import { lineAt } from '../../testing/line-at.js';
 import { dashboardRows } from '../../views/task-order.js';
+import { gatePanelLines } from '../gate-panel/gate-panel-lines.js';
 import { EMPTY_EDITOR } from '../line-editor.js';
 import { lineText } from '../text/styled-text.js';
 import { detailPaneLines, type DetailPaneRequest, type PaneInternals } from './detail-pane-lines.js';
@@ -43,6 +46,7 @@ function request(
     changeSize: undefined,
     decisions: [],
     artifacts: NO_ARTIFACTS,
+    gatePanel: [],
     now: NOW,
     internals: undefined,
     queue: {},
@@ -54,7 +58,7 @@ function request(
 }
 
 function texts(paneRequest: DetailPaneRequest): string[] {
-  return detailPaneLines(paneRequest).map(lineText);
+  return detailPaneLines(paneRequest).lines.map(lineText);
 }
 
 const NO_CHANGES: ChangeSize = {
@@ -97,6 +101,18 @@ function pausedRequest(overrides: Partial<DetailPaneRequest> = {}): DetailPaneRe
   return request({ view, attention: { kind: 'none' }, changeSize: NO_CHANGES, briefLead: LEAD, ...overrides });
 }
 
+/** The request App builds for a task at a gate whose gate.json is valid. */
+function gateRequest(gate: GateQuestions, overrides: Partial<DetailPaneRequest> = {}): DetailPaneRequest {
+  const panel = gatePanelLines({ gate, highlight: undefined, focusKey: undefined, width: 80 });
+
+  return request({
+    view: viewAt('awaiting_gate', gate.stage),
+    attention: { kind: 'gate', stage: gate.stage, gate },
+    gatePanel: panel.lines,
+    ...overrides,
+  });
+}
+
 const STATES: Record<string, DetailPaneRequest> = {
   'blocked by structure review': request({
     view: viewAt('blocked', 'structure'),
@@ -120,9 +136,7 @@ const STATES: Record<string, DetailPaneRequest> = {
       evidence: { kind: 'conflicts', files: ['src/tui/dashboard/very/long/path/to/a/conflicting-file.ts', 'src/b.ts'] },
     },
   }),
-  'awaiting a gate with questions': request({
-    view: viewAt('awaiting_gate', 'plan'),
-    attention: { kind: 'gate', stage: 'plan', gate: GateFixture.validGate('plan') },
+  'awaiting a gate with questions': gateRequest(GateFixture.validGate('plan'), {
     decisions: ['Approved intake (TUI)'],
   }),
   running: request({ view: viewAt('running', 'build'), attention: { kind: 'none' } }),
@@ -161,6 +175,53 @@ const STATES: Record<string, DetailPaneRequest> = {
   'paused with nothing built': pausedRequest({ briefLead: LONG_LEAD, height: 20 }),
 };
 
+const NARROW_PANEL = gatePanelLines({
+  gate: GateFixture.validGate('plan'),
+  highlight: undefined,
+  focusKey: undefined,
+  width: 40,
+}).lines;
+
+describe('the prompt line', () => {
+  const unread: DetailPaneRequest = request({
+    view: viewAt('awaiting_gate', 'plan'),
+    attention: { kind: 'gate-unread', stage: 'plan', problem: 'gate.json is missing', note: 'Read plan.md.' },
+  });
+
+  it.each([
+    {
+      name: 'a blocked task',
+      state: STATES['blocked by structure review'],
+      hint: '> m: say what to change, then resume',
+    },
+    { name: 'a gate with questions', state: STATES['awaiting a gate with questions'], hint: '> m: reply to the gate' },
+    {
+      name: 'a gate with no questions',
+      state: gateRequest({ ...GateFixture.validGate('plan'), questions: [] }),
+      hint: '> m: reply to the gate',
+    },
+    { name: 'a gate without gate.json', state: unread, hint: '> m: reply to the gate' },
+    { name: 'a running task', state: STATES.running, hint: '> m: message the running agent' },
+  ])('says which line holds the prompt of $name', ({ state, hint }) => {
+    const { lines, promptIndex } = detailPaneLines(state as DetailPaneRequest);
+
+    expect(lineText(lineAt(lines, promptIndex ?? -1))).toBe(hint);
+  });
+
+  it.each([
+    ['queued', STATES['waiting and held in the queue']],
+    ['done', STATES['done with a merged PR']],
+  ])('is nowhere for a %s task', (_name, state) => {
+    expect(detailPaneLines(state as DetailPaneRequest).promptIndex).toBeUndefined();
+  });
+
+  it('follows the summary of a gate with no questions without a blank row', () => {
+    const lines = texts(gateRequest({ ...GateFixture.validGate('plan'), questions: [] }));
+
+    expect(lines.slice(1, 3)).toEqual(['Pick the session store and the export formats.', '> m: reply to the gate']);
+  });
+});
+
 describe('detailPaneLines', () => {
   it('opens a structure block with the stage, the loop count and the findings', () => {
     const lines = texts(STATES['blocked by structure review'] as DetailPaneRequest);
@@ -195,18 +256,13 @@ describe('detailPaneLines', () => {
     expect(lines.slice(0, 5)).toEqual(['Failed at pr', 'pr failed', 'Last stderr', '  e1', '  e2']);
   });
 
-  it('shows the gate summary and each question with its option labels', () => {
-    const lines = texts(STATES['awaiting a gate with questions'] as DetailPaneRequest);
+  it('opens a gate with its panel, then a blank row and the prompt', () => {
+    const state = STATES['awaiting a gate with questions'] as DetailPaneRequest;
+    const panel = state.gatePanel.map(lineText);
 
-    expect(lines.slice(0, 6)).toEqual([
-      'Waiting at the plan gate',
-      'Pick the session store and the export formats.',
-      `1. ${STORE_QUESTION}`,
-      '   Redis (Recommended) / Postgres',
-      '2. Which export formats should we ship? (pick any)',
-      '   CSV (Recommended) / JSON',
-    ]);
+    const lines = texts(state);
 
+    expect(lines.slice(0, panel.length + 2)).toEqual([...panel, '', '> m: reply to the gate']);
     expect(lines).toContain('Decisions');
     expect(lines).toContain('+ Approved intake (TUI)');
   });
@@ -219,7 +275,7 @@ describe('detailPaneLines', () => {
   });
 
   it('links the PR of a done task', () => {
-    const lines = detailPaneLines(STATES['done with a merged PR'] as DetailPaneRequest);
+    const { lines } = detailPaneLines(STATES['done with a merged PR'] as DetailPaneRequest);
     const spans = lines.flatMap(line => line.spans);
 
     expect(lines.map(lineText)).toContain('PR        #6 merged');
@@ -227,7 +283,7 @@ describe('detailPaneLines', () => {
   });
 
   it('shows committed and uncommitted changes apart, the uncommitted part in yellow', () => {
-    const lines = detailPaneLines(STATES['prompt focused'] as DetailPaneRequest);
+    const { lines } = detailPaneLines(STATES['prompt focused'] as DetailPaneRequest);
     const changes = lines.find(line => lineText(line).startsWith('changes'));
 
     expect(lineText(changes ?? { spans: [] })).toBe('changes   12 files +340 -80 (* 3 files +25 -4 uncommitted)');
@@ -257,13 +313,7 @@ describe('detailPaneLines', () => {
   it('shows the prompt with its draft and cursor when focused, and a hint when not', () => {
     const focused = texts(STATES['prompt focused'] as DetailPaneRequest);
 
-    const idle = texts(
-      request({
-        view: viewAt('awaiting_gate', 'plan'),
-        attention: { kind: 'gate', stage: 'plan', gate: GateFixture.validGate('plan') },
-      })
-    );
-
+    const idle = texts(gateRequest(GateFixture.validGate('plan')));
     const done = texts(STATES['done with a merged PR'] as DetailPaneRequest);
 
     expect(focused).toContain('> push to the fork instead ');
@@ -318,7 +368,8 @@ describe('detailPaneLines', () => {
   });
 
   it.each(Object.entries(STATES))('keeps every line of "%s" inside 40 columns', (_name, state) => {
-    const narrow = detailPaneLines({ ...state, internals: INTERNALS, width: 40 }).map(lineText);
+    const gatePanel = state.gatePanel.length === 0 ? [] : NARROW_PANEL;
+    const narrow = texts({ ...state, gatePanel, internals: INTERNALS, width: 40 });
 
     expect(narrow.filter(line => line.length > 40)).toEqual([]);
   });
@@ -372,7 +423,7 @@ describe('detailPaneLines of a task that has not started', () => {
   });
 
   it('reflows source line breaks in the summary and renders inline markdown without its marks', () => {
-    const lines = detailPaneLines(queuedRequest({}, { briefLead: 'Run `fac new`\nto add a **queued** task.' }));
+    const { lines } = detailPaneLines(queuedRequest({}, { briefLead: 'Run `fac new`\nto add a **queued** task.' }));
     const summary = lines.find(line => lineText(line).startsWith('Run'));
 
     expect(lineText(summary ?? { spans: [] })).toBe('Run fac new to add a queued task.');

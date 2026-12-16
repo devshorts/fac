@@ -6,14 +6,14 @@ import { Card } from '../card.js';
 import { useKeyBindings } from '../key-bindings-context.js';
 import { plainLine, type StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
-import { taskRowColumns, type TaskRowEntry, taskRowLine } from './task-list-lines.js';
+import { taskRowColumns, taskRowEntries, taskRowLine } from './task-list-lines.js';
 import { taskListWindow } from './task-list-window.js';
 
 export interface TaskListProps {
   readonly rows: readonly DashboardRow[];
   readonly selectedId: string | undefined;
   readonly showAll: boolean;
-  /** Waiting text per row; undefined leaves the column blank. */
+  /** Waiting text of a row with no question count; undefined leaves the column blank. */
   readonly waitingFor: (view: TaskView) => string | undefined;
   readonly layout: DashboardLayout;
   /** Highlight the right border: the divider is grabbed. */
@@ -28,7 +28,7 @@ function listLines(props: TaskListProps): StyledLine[] {
     0
   );
 
-  const entries: TaskRowEntry[] = rows.map(row => ({ row, waiting: waitingFor(row.view) }));
+  const entries = taskRowEntries(rows, waitingFor);
   const columns = taskRowColumns(entries, layout.listWidth);
 
   return taskListWindow(rows, selected, layout.listRows).map(line => {

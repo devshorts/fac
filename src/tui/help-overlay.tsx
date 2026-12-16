@@ -15,7 +15,7 @@ import {
 import { StyledLineText } from './text/styled-line.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from './text/styled-text.js';
 import { TextViewport } from './text/text-viewport.js';
-import { clipSpans, labelledRow, wrapSpans } from './text/word-wrap.js';
+import { clipSpans, indented, wrapSpans } from './text/word-wrap.js';
 
 const KEY_COLUMN_GAP = 2;
 
@@ -44,7 +44,7 @@ function rowLines({ key, description }: HelpRow, width: number): StyledLine[] {
   if (key.length + KEY_COLUMN_GAP > KEY_COLUMN_WIDTH) {
     return [
       ...wrapSpans([span(key, 'cyan')], { width, indent: 0 }),
-      ...labelledRow('', [descriptionSpan], { labelWidth: KEY_COLUMN_WIDTH, width }),
+      ...indented([descriptionSpan], { indent: KEY_COLUMN_WIDTH, width }),
     ];
   }
 

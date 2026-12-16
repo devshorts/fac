@@ -41,6 +41,22 @@ describe('helpLines', () => {
     expect(text).toMatch(/^esc +Leave the prompt; the draft stays$/m);
   });
 
+  it('names the key that focuses the gate questions and the keys that work there', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
+    const start = text.indexOf('In the task list: gate questions');
+
+    expect(text.join('\n')).toMatch(/^right\/l\/tab +Focus the gate questions in the detail pane$/m);
+
+    expect(text.slice(start + 1, start + 4).map(line => line.split(/ {2,}/))).toEqual([
+      ['up/k', 'Highlight the previous option, or scroll up'],
+      ['down/j', 'Highlight the next option, or scroll down'],
+      ['esc/left/h', 'Return to the task list'],
+    ]);
+
+    expect(start).toBeGreaterThan(text.indexOf('In the task list: prompt'));
+    expect(start).toBeLessThan(text.indexOf('In the new-task form'));
+  });
+
   it('names the keys of the Overview cards and of Brief and Log inside a tab', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const start = text.indexOf('Task view: inside a tab');

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { packageDefaultsDir } from './config/init.js';
+import { ShippedConfig } from './testing/shipped-config.js';
 
 const ROOT = path.dirname(packageDefaultsDir());
 
@@ -49,5 +50,21 @@ describe('the layers', () => {
       ...filesMatching('engine', /from '[^']*\/views\//),
       ...filesMatching('git', /from '[^']*\/views\//),
     ]).toEqual([]);
+  });
+
+  it('keeps the gate panel free of the dashboard', () => {
+    expect(sourcesOf('tui/gate-panel').length).toBeGreaterThan(0);
+    expect(filesMatching('tui/gate-panel', /from '[^']*\/dashboard\//)).toEqual([]);
+  });
+});
+
+describe('the gate panel', () => {
+  it('names no stage or persona of the shipped config', () => {
+    const { workflow, personas } = ShippedConfig.load();
+    const names = [...workflow.stages.map(stage => stage.name), ...personas.keys()];
+    const literals = new RegExp(`['"\`](?:${names.join('|')})['"\`]`);
+
+    expect(names.length).toBeGreaterThan(0);
+    expect(filesMatching('tui/gate-panel', literals)).toEqual([]);
   });
 });

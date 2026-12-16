@@ -124,6 +124,17 @@ export class TuiHarness {
     return this.selectedTabCell()?.label.trim();
   }
 
+  /** The first cell of `text` in the plain frame, 0-based; throws when the frame does not show it. */
+  cellOf(text: string): { x: number; y: number } {
+    const rows = this.frame().split('\n');
+    const y = rows.findIndex(row => row.includes(text));
+    if (y < 0) {
+      throw new Error(`"${text}" is not in the frame:\n${this.frame()}`);
+    }
+
+    return { x: rows[y]?.indexOf(text) ?? 0, y };
+  }
+
   /** Writes an SGR left press at 0-based (x, y), then the release. */
   async click(point: { x: number; y: number }): Promise<void> {
     await this.press(sgrReport(0, point, 'M'), sgrReport(0, point, 'm'));

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { taskView } from '../../testing/fake-factory-app.js';
 import { EMPTY_EDITOR } from '../line-editor.js';
 import { dashboardLayout } from '../screen-layout.js';
+import { scrollWindow } from '../text/scroll-window.js';
 import { detailPaneLines } from './detail-pane-lines.js';
 import { TaskDetail } from './task-detail.js';
 
@@ -14,9 +15,10 @@ function frameOf(branch: string): string {
   const view = taskView('T-001', { status: 'running' });
   const long = { ...view, task: { ...view.task, branch } };
 
-  const lines = detailPaneLines({
+  const { lines } = detailPaneLines({
     view: long,
     attention: { kind: 'none' },
+    gatePanel: [],
     decisions: [],
     artifacts: { pullRequest: undefined, links: [] },
     prompt: { draft: EMPTY_EDITOR, focused: false, focusKey: 'm' },
@@ -30,7 +32,13 @@ function frameOf(branch: string): string {
   });
 
   const { lastFrame, unmount } = render(
-    <TaskDetail lines={lines} focused={false} layout={LAYOUT} dividerActive={false} />
+    <TaskDetail
+      lines={lines}
+      window={scrollWindow({ lineCount: lines.length, rows: LAYOUT.detailRows, scroll: 0 })}
+      focused={false}
+      layout={LAYOUT}
+      dividerActive={false}
+    />
   );
 
   const frame = stripVTControlCharacters(lastFrame() ?? '');

@@ -1,5 +1,4 @@
 import type { TaskView } from '../../engine/engine-contracts.js';
-import type { GateQuestion } from '../../tasks/gate-questions.js';
 import type { TaskArtifacts } from '../../views/task-artifacts.js';
 import type { Attention, FailureEvidence } from '../../views/task-attention.js';
 import type { DashboardRow } from '../../views/task-order.js';
@@ -8,15 +7,15 @@ import type { LineEditorState } from '../line-editor.js';
 import { isQueued } from '../../tasks/task-state.js';
 import { type ChangeSize, diffTotalsLabel } from '../../views/change-size.js';
 import { compactStatusLine, sessionLabel } from '../../views/task-labels.js';
+import { gateHeadingLines } from '../gate-panel/gate-panel-lines.js';
 import { lineInputSpans } from '../line-input-spans.js';
 import { promptRoute, type PromptRoute } from '../prompt-route.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from '../text/styled-text.js';
-import { cutLines, labelledRow, wrapSpans } from '../text/word-wrap.js';
+import { cutLines, indented, labelledRow, wrapSpans } from '../text/word-wrap.js';
 
 const LABEL_WIDTH = 10;
 const EVIDENCE_INDENT = 2;
-const OPTIONS_INDENT = 3;
 const BRIEF_HINT = 'enter: open the task; its Brief tab shows the whole brief';
 
 /** The driver facts toggle-internals shows. */
@@ -30,6 +29,8 @@ export interface PaneInternals {
 export interface DetailPaneRequest {
   readonly view: TaskView;
   readonly attention: Attention;
+  /** gatePanelLines of the task; [] without a valid gate. First in the pane, so block line numbers index the pane. */
+  readonly gatePanel: readonly StyledLine[];
   readonly prompt: {
     readonly draft: LineEditorState;
     readonly focused: boolean;
@@ -52,13 +53,14 @@ export interface DetailPaneRequest {
   readonly height: number;
 }
 
-function wrapped(spans: readonly Span[], width: number, indent = 0): StyledLine[] {
-  return wrapSpans(spans, { width, indent });
+export interface DetailPaneLines {
+  readonly lines: readonly StyledLine[];
+  /** Index of the prompt's line; undefined when the pane shows no prompt. */
+  readonly promptIndex: number | undefined;
 }
 
-/** Every line of `spans` indented by `indent` columns. */
-function indented(spans: readonly Span[], request: { indent: number; width: number }): StyledLine[] {
-  return labelledRow('', spans, { labelWidth: request.indent, width: request.width });
+function wrapped(spans: readonly Span[], width: number, indent = 0): StyledLine[] {
+  return wrapSpans(spans, { width, indent });
 }
 
 function heading(text: string, width: number): StyledLine[] {
@@ -93,21 +95,7 @@ function loopsText(loops: number): string {
   return ` after ${loops} ${loops === 1 ? 'loop' : 'loops'}`;
 }
 
-function questionLines(question: GateQuestion, index: number, width: number): StyledLine[] {
-  const pick = question.multiSelect ? ' (pick any)' : '';
-  const options = question.options.map(option => option.label).join(' / ');
-
-  return [
-    ...wrapped([span(`${index + 1}. ${question.question}${pick}`, 'text')], width, OPTIONS_INDENT),
-    ...indented([span(options, 'cyan')], { indent: OPTIONS_INDENT, width }),
-  ];
-}
-
-function gateHeading(stage: string, width: number): StyledLine[] {
-  return heading(`Waiting at the ${stage} gate`, width);
-}
-
-function attentionLines(attention: Attention, width: number): StyledLine[] {
+function attentionLines({ attention, gatePanel, width }: DetailPaneRequest): readonly StyledLine[] {
   switch (attention.kind) {
     case 'none':
       return [];
@@ -123,14 +111,10 @@ function attentionLines(attention: Attention, width: number): StyledLine[] {
       ];
     }
     case 'gate':
-      return [
-        ...gateHeading(attention.stage, width),
-        ...wrapped([span(attention.gate.summary, 'text')], width),
-        ...attention.gate.questions.flatMap((question, index) => questionLines(question, index, width)),
-      ];
+      return attention.gate.questions.length === 0 ? gatePanel : [...gatePanel, EMPTY_LINE];
     case 'gate-unread':
       return [
-        ...gateHeading(attention.stage, width),
+        ...gateHeadingLines({ stage: attention.stage, focusKey: undefined, width }),
         ...(attention.note === undefined ? [] : wrapped([span(attention.note, 'text')], width)),
         ...wrapped([span(attention.problem, 'dim')], width),
       ];
@@ -317,19 +301,22 @@ function notStartedLines(request: DetailPaneRequest): StyledLine[] {
 }
 
 /** Why it needs you and the prompt, changes, then the closing sections. */
-function startedLines(request: DetailPaneRequest): StyledLine[] {
+function startedLines(request: DetailPaneRequest): DetailPaneLines {
   const { view, width } = request;
+  const attention = attentionLines(request);
   const route = promptRoute(view.task.status);
   const prompt = route === undefined ? [] : [promptLine(route, request.prompt, width)];
 
-  return sections(
-    [...attentionLines(request.attention, width), ...prompt],
+  const lines = sections(
+    [...attention, ...prompt],
     labelledRow('changes', changeSpans(request.changeSize), { labelWidth: LABEL_WIDTH, width }),
     ...closingSections(request)
   );
+
+  return { lines, promptIndex: route === undefined ? undefined : attention.length };
 }
 
 /** The pane of a task that has not started says what it is; every other task's says what it needs and has changed. */
-export function detailPaneLines(request: DetailPaneRequest): StyledLine[] {
-  return isNotStarted(request) ? notStartedLines(request) : startedLines(request);
+export function detailPaneLines(request: DetailPaneRequest): DetailPaneLines {
+  return isNotStarted(request) ? { lines: notStartedLines(request), promptIndex: undefined } : startedLines(request);
 }

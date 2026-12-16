@@ -114,6 +114,15 @@ export function waitingLabel(view: TaskView, keyFile: string | undefined): strin
   return (keyFile === undefined ? undefined : GATE_WORDS[keyFile]) ?? `approve ${view.task.stage}`;
 }
 
+/** '1 question', '2 questions'; undefined for 0 or no count. */
+export function questionCountLabel({ gateQuestionCount }: Pick<TaskView, 'gateQuestionCount'>): string | undefined {
+  if (gateQuestionCount === undefined || gateQuestionCount === 0) {
+    return undefined;
+  }
+
+  return gateQuestionCount === 1 ? '1 question' : `${gateQuestionCount} questions`;
+}
+
 /** "held by skill: waits for T-011", or "held by cli" without a reason. */
 export function holdLabel(hold: Hold): string {
   const by = `held by ${hold.source}`;

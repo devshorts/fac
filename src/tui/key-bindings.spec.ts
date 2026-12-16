@@ -66,7 +66,25 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ rightArrow: true }), 'tabs')).toBe('nav-right');
     expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'context')).toBe('nav-right');
     expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'text')).toBeUndefined();
-    expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'dashboard')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'dashboard')).toBe('focus-gate');
+  });
+
+  it('moves into the gate questions with right, l or tab and back with esc, left or h', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ rightArrow: true }), 'dashboard')).toBe('focus-gate');
+    expect(DEFAULT_KEY_BINDINGS.resolve('\t', inkKey({ tab: true }), 'dashboard')).toBe('focus-gate');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ upArrow: true }), 'gate')).toBe('gate-up');
+    expect(DEFAULT_KEY_BINDINGS.resolve('k', inkKey(), 'gate')).toBe('gate-up');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ downArrow: true }), 'gate')).toBe('gate-down');
+    expect(DEFAULT_KEY_BINDINGS.resolve('j', inkKey(), 'gate')).toBe('gate-down');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'gate')).toBe('gate-leave');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ leftArrow: true }), 'gate')).toBe('gate-leave');
+    expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'gate')).toBe('gate-leave');
+  });
+
+  it.each(['a', 'm', 'r', 'R', 't', ' ', '\r'])('gives %j no meaning in the gate questions', input => {
+    const key = inkKey({ return: input === '\r', shift: input === 'R' });
+
+    expect(DEFAULT_KEY_BINDINGS.resolve(input, key, 'gate')).toBeUndefined();
   });
 
   it('moves the dashboard divider with < and > and resets it with = in the list only', () => {
@@ -122,7 +140,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ rightArrow: true }), 'graph')).toBe('graph-tab');
     expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'graph')).toBe('graph-tab');
     expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'graph')).toBe('graph-tab');
-    expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'dashboard')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'dashboard')).toBe('focus-gate');
   });
 
   it('cancels with x and cleans with W in the list and the task view, not in the inputs', () => {
@@ -272,6 +290,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
         'up/down move  enter open  J/K reorder  m say  a approve  t talk  b back to stage  g graph  ? help  </>/= resize',
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
+    { scope: 'gate', expected: 'up/down move  esc back to list  ? help' },
     { scope: 'tabs', expected: 'left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help' },
     { scope: 'overview', expected: 'tab/shift+tab card  up/down scroll  esc back to tabs  c copy  o open' },
     { scope: 'text', expected: 'up/down scroll  esc back to tabs' },

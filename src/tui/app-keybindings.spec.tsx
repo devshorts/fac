@@ -6,6 +6,7 @@ import type { KeyBindingSet } from './key-binding-set.js';
 import { GitError } from '../git/git-error.js';
 import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
+import { GateFixture } from '../testing/gate-fixture.js';
 import { customKeys, type KeysByScope } from '../testing/key-overrides.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
@@ -138,6 +139,42 @@ describe('text that names a key', () => {
     const h = await started(AT_PLAN, { dashboard: { 'focus-prompt': ['ctrl+o'] } });
 
     expect(h.frame()).toContain('> ctrl+o: reply to the gate');
+  });
+});
+
+describe('remapped keys of the gate questions', () => {
+  async function atGate(keys: KeysByScope): Promise<TuiHarness> {
+    const h = TuiHarness.create(AT_PLAN, { appProps: { keyBindings: customKeys(keys) } });
+    harnesses.push(h);
+    h.writeTaskFile('T-001', 'gate.json', GateFixture.validGateFile('plan'));
+    await h.start();
+
+    return h;
+  }
+
+  it('moves the highlight with n and names it in the footer', async () => {
+    const h = await atGate({ gate: { 'gate-down': ['n'] } });
+
+    await h.press(KEYS.right, 'n');
+
+    expect(h.frame()).toContain(' > Postgres');
+    expect(h.footerRow()).toContain('up/n move');
+  });
+
+  it('names the remapped key that focuses them', async () => {
+    const h = await atGate({ dashboard: { 'focus-gate': ['ctrl+g'] } });
+    expect(h.frame()).toContain('ctrl+g: focus the gate');
+
+    await h.press(CTRL_G);
+
+    expect(h.frame()).toContain(' > Redis');
+  });
+
+  it('names no key when none focuses them', async () => {
+    const h = await atGate({ dashboard: { 'focus-gate': [] } });
+
+    expect(h.frame()).toContain('Waiting at the plan gate');
+    expect(h.frame()).not.toContain('focus the gate');
   });
 });
 

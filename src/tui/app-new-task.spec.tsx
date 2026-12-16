@@ -260,6 +260,6 @@ describe('TUI new-task form', () => {
     await h.waitFor(frame => frame.includes('The base branch main has uncommitted changes.'));
     expect(h.styledFrame().styleOf('The base branch main')?.fg).toBe(PALETTE.red);
     await h.press('?');
-    await h.waitFor(frame => frame.includes('In the new-task form'));
+    await h.waitFor(frame => frame.includes('In the task list: prompt'));
   });
 });

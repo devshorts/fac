@@ -63,6 +63,22 @@ describe('fac keys', () => {
     expect(overview).toContain('  prev-card          shift+tab');
   });
 
+  it('lists the keys of the gate questions', async () => {
+    const lines = (await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n');
+    const start = lines.indexOf('gate');
+
+    expect(lines).toContain('  focus-gate         right/l/tab');
+
+    expect(lines.slice(start + 1, start + 7)).toEqual([
+      '  gate-up            up/k',
+      '  gate-down          down/j',
+      '  gate-leave         esc/left/h',
+      '  toggle-mouse       M',
+      '  help               ?',
+      '  quit               q',
+    ]);
+  });
+
   it("marks the user's keys and shows unbound actions", async () => {
     const fixture = owned(KeybindingsFileFixture.with('dashboard: {approve: [g, ctrl+a], graph: [G], down: []}'));
 

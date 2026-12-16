@@ -21,17 +21,12 @@ export function stageFitsSize(stage: Pick<Stage, 'sizes'>, task: Pick<TaskState,
   return sizeSkipReason(stage, task.size?.value) === undefined;
 }
 
-/** A missing signal of any persona counts as YES, like a missing NEEDS_HUMAN: the stage runs. */
+/** A missing signal counts as YES, like a missing NEEDS_HUMAN: the stage runs, also when the named stage did not. */
 function signalSkipReason(condition: SkipUnless, task: Pick<TaskState, 'runs'>): string | undefined {
   const round = latestRound(task.runs, condition.stage);
-  if (round.length === 0) {
-    return `"${condition.stage}" did not run`;
-  }
-  if (round.every(run => run.flags?.[condition.signal] === false)) {
-    return `"${condition.stage}" reported ${condition.signal}: NO`;
-  }
+  const saidNo = round.length > 0 && round.every(run => run.flags?.[condition.signal] === false);
 
-  return undefined;
+  return saidNo ? `"${condition.stage}" reported ${condition.signal}: NO` : undefined;
 }
 
 /** Why the stage does not run for this task; undefined when it runs. Order: size, conflict fix, skipUnless. */

@@ -6,7 +6,14 @@ import type { FocusContext } from './task-view/task-view-focus.js';
 import type { StyledLine } from './text/styled-text.js';
 
 import { taskListWindow } from './dashboard/task-list-window.js';
-import { dashboardRegions, type HitRegion, type PaneContent, type PaneId, taskViewRegions } from './hit-regions.js';
+import {
+  dashboardRegions,
+  type HitRegion,
+  overviewPane,
+  type PaneContent,
+  type PaneId,
+  taskViewRegions,
+} from './hit-regions.js';
 import {
   dashboardLayout,
   type DashboardLayout,
@@ -24,8 +31,10 @@ import {
   filesSelection,
   type FilesTabData,
 } from './task-view/files/files-panes.js';
+import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
+import { overviewCards } from './task-view/overview-cards.js';
 import { overviewWindows, type OverviewWindows } from './task-view/overview-windows.js';
-import { artifactLines, overviewCards, textTabLines } from './task-view/task-view-model.js';
+import { artifactLines, textTabLines } from './task-view/task-view-model.js';
 import { clampScroll, focusedCard, resolveView, type ViewState } from './task-view/task-view-state.js';
 
 /** Everything one frame of the task view is drawn from; the hit regions read the same values. */
@@ -41,7 +50,7 @@ export interface ViewFrame {
   readonly windows: OverviewWindows;
   /** Set on the Files tab only. */
   readonly files: FilesFrame | undefined;
-  /** Artifacts card row of each link. */
+  /** Links card row of each link. */
   readonly selectableRows: readonly number[];
   readonly regions: readonly HitRegion[];
   readonly focus: FocusContext;
@@ -68,12 +77,7 @@ export function viewPanes(
   const text = { lines: frame.lines, scroll: frame.scroll };
   switch (frame.shown.tab) {
     case 'overview':
-      return {
-        'overview-brief': frame.windows.brief,
-        'overview-artifacts': frame.windows.artifacts,
-        'overview-decisions': frame.windows.decisions,
-        'overview-live-chat': frame.windows.liveChat,
-      };
+      return Object.fromEntries(OVERVIEW_CARD_SPECS.map(({ id }) => [overviewPane(id), frame.windows.cards[id]]));
     case 'chat':
       return { 'chat-history': text };
     case 'context':
@@ -109,7 +113,12 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
   const scroll = clampScroll(shown.scroll, lines.length, viewport);
 
   const windows = overviewWindows(overviewCards(model, layout.overview, artifacts), {
-    layout: layout.overview,
+    rows: {
+      brief: layout.overview.briefBody,
+      links: layout.overview.artifactsBody,
+      decisions: layout.overview.decisionsBody,
+      liveChat: layout.overview.liveChatBody,
+    },
     state: shown,
   });
 
@@ -172,9 +181,9 @@ export function buildDashboardFrame(request: {
   return { layout, regions: dashboardRegions({ layout, lineTasks }) };
 }
 
-/** The url of the selected Artifacts link while the Artifacts card has focus. */
+/** The url of the selected link while the Links card has focus. */
 export function selectedLinkOf(frame: ViewFrame | undefined): string | undefined {
-  if (frame === undefined || focusedCard(frame.shown) !== 'artifacts') {
+  if (frame === undefined || focusedCard(frame.shown) !== 'links') {
     return undefined;
   }
   const { links } = frame.data.model.artifacts;
@@ -182,6 +191,6 @@ export function selectedLinkOf(frame: ViewFrame | undefined): string | undefined
   return links[Math.min(frame.shown.link, links.length - 1)]?.url;
 }
 
-export function selectedArtifactRow(frame: ViewFrame): number | undefined {
+export function selectedLinkRow(frame: ViewFrame): number | undefined {
   return frame.selectableRows[Math.min(frame.shown.link, frame.selectableRows.length - 1)];
 }

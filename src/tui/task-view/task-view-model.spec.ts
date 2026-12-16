@@ -14,7 +14,6 @@ import {
   type ArtifactsSummary,
   buildArtifactsSummary,
   buildTaskViewModel,
-  overviewCards,
   type TaskViewSources,
   textTabLines,
 } from './task-view-model.js';
@@ -286,54 +285,6 @@ describe('buildTaskViewModel', () => {
     const files = [{ name: 'decisions.md', lines: ['- Ship it (planner)'] }];
 
     expect(buildTaskViewModel(sources({ files, events: [] })).decisions).toEqual(['Ship it (planner)']);
-  });
-});
-
-describe('overviewCards', () => {
-  const layout = taskViewLayout({
-    rows: 40,
-    columns: 100,
-    fileNames: [],
-    decisionCount: 1,
-    artifactRows: 2,
-    notice: false,
-  }).overview;
-
-  it('renders the brief as markdown and marks decisions with a green +', () => {
-    const model = buildTaskViewModel({
-      view: taskView('T-001', { status: 'running' }),
-      config: tuiTestConfig(),
-      files: [{ name: 'brief.md', lines: ['# Tabs'] }],
-      events: [{ type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z' }],
-      runChats: [],
-      runLogLinks: [],
-      taskDir: '/t',
-    });
-
-    const cards = overviewCards(model, layout, artifactLines(model.artifacts, layout.artifactsWidth));
-
-    expect(cards.brief.map(lineText)).toEqual(['Tabs']);
-    expect(cards.decisions.map(lineText)).toEqual(['+ Approved plan (unknown)']);
-    expect(cards.decisions[0]?.spans[0]).toMatchObject({ text: '+', tone: 'green' });
-    expect(cards.liveChat.map(lineText).join('\n')).toContain('approved plan');
-  });
-
-  it('shows the empty texts', () => {
-    const model = buildTaskViewModel({
-      view: taskView('T-001', { status: 'running' }),
-      config: tuiTestConfig(),
-      files: [],
-      events: [],
-      runChats: [],
-      runLogLinks: [],
-      taskDir: '/t',
-    });
-
-    const cards = overviewCards(model, layout, artifactLines(model.artifacts, layout.artifactsWidth));
-
-    expect(cards.brief.map(lineText)).toEqual(['No brief.md yet.']);
-    expect(cards.decisions.map(lineText)).toEqual(['None yet.']);
-    expect(cards.liveChat.map(lineText)).toEqual(['Nothing said yet.']);
   });
 });
 

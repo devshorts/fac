@@ -1,4 +1,5 @@
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
+import { OVERVIEW_CARD_SPECS, type OverviewCard, perCard } from './overview-card-specs.js';
 
 /** The Context list's text when the task folder holds no files; the list is at least this wide then. */
 export const NO_TASK_FILES = 'No task files yet.';
@@ -18,14 +19,9 @@ export const CHANGE_LINE_CAP = 500;
  */
 export type FocusLevel = 'input' | 'panel' | 'reader' | 'tabs';
 
-export type OverviewCard = 'artifacts' | 'brief' | 'decisions' | 'liveChat';
 /** In the order next-card visits them; going into the tab focuses the first. */
-export const OVERVIEW_CARDS = [
-  'brief',
-  'artifacts',
-  'decisions',
-  'liveChat',
-] as const satisfies readonly OverviewCard[];
+export const OVERVIEW_CARDS: readonly OverviewCard[] = OVERVIEW_CARD_SPECS.map(({ id }) => id);
+export const FIRST_OVERVIEW_CARD: OverviewCard = OVERVIEW_CARD_SPECS[0].id;
 
 export interface ViewState {
   readonly tab: ViewTab;
@@ -48,8 +44,11 @@ export interface ViewState {
   readonly diffLimit: number;
   /** Chat: tool runs expanded. */
   readonly toolsExpanded: boolean;
-  /** First line shown of each Overview card, FOLLOW = bottom; clamped at render. Artifacts follows its selected link while it has links. */
-  readonly cardScroll: Readonly<Record<OverviewCard, number>>;
+  /**
+   * First line shown of each Overview card, FOLLOW = bottom; clamped at render. undefined: the user has not scrolled the
+   * card yet. Links follows its selected link while it has links.
+   */
+  readonly cardScroll: Readonly<Record<OverviewCard, number | undefined>>;
 }
 
 /** The diff at its top: first row, first hunk, the line cap back in place. */
@@ -63,7 +62,7 @@ export const INITIAL_VIEW: ViewState = {
   tab: 'overview',
   focus: 'tabs',
   scroll: 0,
-  card: OVERVIEW_CARDS[0],
+  card: FIRST_OVERVIEW_CARD,
   link: 0,
   file: 0,
   change: 0,
@@ -71,7 +70,7 @@ export const INITIAL_VIEW: ViewState = {
   hunk: 0,
   diffLimit: CHANGE_LINE_CAP,
   toolsExpanded: false,
-  cardScroll: { brief: 0, artifacts: 0, decisions: FOLLOW, liveChat: FOLLOW },
+  cardScroll: perCard(({ follows }) => (follows ? FOLLOW : undefined)),
 };
 
 const FIXED_LABELS: Record<Exclude<ViewTab, 'context'>, string> = {

@@ -143,7 +143,7 @@ export interface TaskViewPaneBoxes {
 
 export interface OverviewCardBoxes {
   readonly brief: Box;
-  readonly artifacts: Box;
+  readonly links: Box;
   readonly decisions: Box;
   readonly liveChat: Box;
 }
@@ -408,11 +408,11 @@ export function overviewCardBoxes(layout: TaskViewLayout): OverviewCardBoxes {
   const sideBySide = overview.arrangement === 'side-by-side';
   const brief = { x: 0, y: top, width: overview.briefOuter, height: briefHeight };
 
-  const artifacts = sideBySide
+  const links = sideBySide
     ? { x: overview.briefOuter, y: top, width: overview.artifactsOuter, height: artifactsHeight }
     : { x: 0, y: top + briefHeight, width: columns, height: artifactsHeight };
 
-  const decisionsTop = sideBySide ? top + briefHeight : artifacts.y + artifactsHeight;
+  const decisionsTop = sideBySide ? top + briefHeight : links.y + artifactsHeight;
   const decisions = { x: 0, y: decisionsTop, width: columns, height: overview.decisionsBody + CARD_CHROME_ROWS };
 
   const liveChat = {
@@ -422,7 +422,7 @@ export function overviewCardBoxes(layout: TaskViewLayout): OverviewCardBoxes {
     height: overview.liveChatBody + CARD_CHROME_ROWS,
   };
 
-  return { brief, artifacts, decisions, liveChat };
+  return { brief, links, decisions, liveChat };
 }
 
 export function taskViewPaneBoxes(layout: TaskViewLayout): TaskViewPaneBoxes {

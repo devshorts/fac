@@ -13,7 +13,7 @@ import { CARD_BODY_TOP, PANEL_TOP, type TerminalSize } from './screen-layout.js'
 import { buildTaskViewModel } from './task-view/task-view-model.js';
 import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
 import { lineText, span } from './text/styled-text.js';
-import { buildDashboardFrame, buildViewFrame, selectedArtifactRow, selectedLinkOf, viewPanes } from './view-frame.js';
+import { buildDashboardFrame, buildViewFrame, selectedLinkOf, selectedLinkRow, viewPanes } from './view-frame.js';
 
 const PR_URL = 'https://github.com/acme/app/pull/6';
 const ARTIFACT_URL = 'https://claude.ai/artifact/abc';
@@ -57,16 +57,16 @@ function frameAt(state: Partial<ViewState>) {
 
 describe('buildViewFrame', () => {
   it('selects the Artifacts link only while the Artifacts card has focus', () => {
-    expect(selectedLinkOf(frameAt({ focus: 'panel', card: 'artifacts', link: 1 }))).toBe(ARTIFACT_URL);
+    expect(selectedLinkOf(frameAt({ focus: 'panel', card: 'links', link: 1 }))).toBe(ARTIFACT_URL);
     expect(selectedLinkOf(frameAt({ focus: 'panel', card: 'brief', link: 1 }))).toBeUndefined();
-    expect(selectedLinkOf(frameAt({ focus: 'tabs', card: 'artifacts', link: 1 }))).toBeUndefined();
+    expect(selectedLinkOf(frameAt({ focus: 'tabs', card: 'links', link: 1 }))).toBeUndefined();
     expect(selectedLinkOf(undefined)).toBeUndefined();
   });
 
   it('keeps the selected link on its Artifacts row, clamped to the last link', () => {
     const frame = frameAt({ tab: 'overview', focus: 'panel', link: 9 });
 
-    expect(selectedArtifactRow(frame)).toBe(frame.selectableRows.at(-1));
+    expect(selectedLinkRow(frame)).toBe(frame.selectableRows.at(-1));
     expect(frame.focus.linkCount).toBe(2);
   });
 
@@ -191,7 +191,7 @@ describe('viewPanes', () => {
   it.each([
     {
       tab: 'overview' as const,
-      panes: ['overview-brief', 'overview-artifacts', 'overview-decisions', 'overview-live-chat'],
+      panes: ['overview-brief', 'overview-links', 'overview-decisions', 'overview-liveChat'],
     },
     { tab: 'chat' as const, panes: ['chat-history'] },
     { tab: 'context' as const, panes: ['context-reader'] },

@@ -28,8 +28,7 @@ export interface TaskViewProps {
   /** Clamped first visible line. */
   readonly scroll: number;
   readonly overview: OverviewWindows;
-  /** Row of the selected Artifacts link. */
-  readonly selectedArtifactRow: number | undefined;
+  readonly selectedLinkRow: number | undefined;
   /** <ChatInput>, rendered on the Chat tab only. */
   readonly chatInput: ReactNode;
   /** Set on the Files tab only. */
@@ -50,8 +49,7 @@ function Panel(props: TaskViewProps) {
           windows={props.overview}
           arrangement={layout.overview.arrangement}
           boxes={overviewCardBoxes(layout)}
-          selectedRow={props.selectedArtifactRow}
-          liveChatSubtitle={model.stagePersona}
+          selectedRow={props.selectedLinkRow}
           focusedCard={focusedCard(state)}
           notice={model.boardsNotice}
           columns={layout.columns}

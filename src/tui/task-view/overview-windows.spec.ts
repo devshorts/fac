@@ -1,75 +1,97 @@
 import { describe, expect, it } from 'vitest';
 
-import { lineAt } from '../../testing/line-at.js';
-import { taskViewLayout } from '../screen-layout.js';
-import { lineText, plainLine } from '../text/styled-text.js';
+import type { OverviewCards } from './overview-cards.js';
+import type { ViewState } from './task-view-state.js';
+
+import { plainLine } from '../text/styled-text.js';
+import { type OverviewCard, perCard } from './overview-card-specs.js';
 import { overviewWindows } from './overview-windows.js';
-import { INITIAL_VIEW } from './task-view-state.js';
+import { FOLLOW, INITIAL_VIEW } from './task-view-state.js';
+
+const ROWS = 4;
 
 function numbered(count: number) {
   return Array.from({ length: count }, (_, index) => plainLine(`line ${index + 1}`));
 }
 
-const layout = taskViewLayout({
-  rows: 30,
-  columns: 100,
-  fileNames: [],
-  decisionCount: 2,
-  artifactRows: 2,
-  notice: false,
-}).overview;
+function windowsOf(
+  bodies: Partial<OverviewCards>,
+  state: { link?: number; cardScroll?: Partial<ViewState['cardScroll']> } = {}
+) {
+  return overviewWindows(
+    { ...perCard(() => ({ lines: numbered(1) })), ...bodies },
+    {
+      rows: perCard(() => ROWS),
+      state: { link: state.link ?? 0, cardScroll: { ...INITIAL_VIEW.cardScroll, ...state.cardScroll } },
+    }
+  );
+}
 
-const cards = {
-  brief: numbered(20),
-  artifacts: { lines: numbered(12), selectableRows: [0, 11] },
-  decisions: numbered(2),
-  liveChat: numbered(40),
-};
+/** The first line and the heading of `brief`, a card with no rule of its own. */
+function plainCard(...args: Parameters<typeof windowsOf>) {
+  return windowsOf(...args).cards.brief;
+}
 
 describe('overviewWindows', () => {
-  it('ends the Brief window with a count of the lines below it', () => {
-    const { brief } = overviewWindows(cards, { layout, state: INITIAL_VIEW });
+  it.each([
+    { lines: 4, subtitle: undefined },
+    { lines: 5, subtitle: '1 more line' },
+    { lines: 9, subtitle: '5 more lines' },
+  ])('counts the lines below in the heading: $lines lines in four rows', ({ lines, subtitle }) => {
+    const body = numbered(lines);
 
-    expect(brief.lines).toHaveLength(layout.briefBody);
-    expect(lineText(lineAt(brief.lines, -1))).toBe(`${20 - (layout.briefBody - 1)} more lines`);
-    expect(brief.scroll).toBe(0);
+    expect(plainCard({ brief: { lines: body } })).toEqual({ lines: body, scroll: 0, subtitle });
   });
 
-  it('pins Live chat and Decisions to their newest lines by default', () => {
-    const windows = overviewWindows(cards, { layout, state: INITIAL_VIEW });
+  it('puts the count after the subtitle of the card, and drops it at the end', () => {
+    const brief = { lines: numbered(6), subtitle: 'cost -' };
 
-    expect(windows.liveChat.scroll).toBe(40 - layout.liveChatBody);
-    expect(windows.decisions.scroll).toBe(0);
+    expect(plainCard({ brief }, { cardScroll: { brief: 1 } }).subtitle).toBe('cost -  1 more line');
+    expect(plainCard({ brief }, { cardScroll: { brief: FOLLOW } })).toMatchObject({ scroll: 2, subtitle: 'cost -' });
   });
 
-  it('keeps the selected Artifacts link in view', () => {
-    const windows = overviewWindows(cards, { layout, state: { ...INITIAL_VIEW, link: 1 } });
+  it('starts every card that follows new lines at its end, and the others at the top', () => {
+    const { cards } = windowsOf(perCard(() => ({ lines: numbered(10) })));
 
-    expect(windows.artifacts.scroll).toBeGreaterThan(0);
-    expect(11 - windows.artifacts.scroll).toBeLessThan(layout.artifactsBody);
+    const atEnd = (Object.keys(cards) as OverviewCard[]).filter(card => cards[card].scroll === 10 - ROWS);
+
+    expect(atEnd).toEqual(
+      Object.keys(INITIAL_VIEW.cardScroll).filter(card => card === 'decisions' || card === 'liveChat')
+    );
+    expect(cards.brief.scroll).toBe(0);
   });
 
-  it('scrolls Artifacts by its own offset, clamped, while it has no links', () => {
-    const artifacts = { lines: numbered(12), selectableRows: [] };
+  it.each([
+    { name: 'shows the last row to keep in view at the bottom', range: { first: 6, last: 7 }, scroll: 4 },
+    { name: 'stays at the top when the rows show there', range: { first: 1, last: 3 }, scroll: 0 },
+    { name: 'starts at the first row when the rows do not fit', range: { first: 2, last: 8 }, scroll: 2 },
+  ])('$name', ({ range, scroll }) => {
+    const brief = { lines: numbered(12), keepVisible: range };
 
-    const scrollAt = (offset: number) =>
-      overviewWindows(
-        { ...cards, artifacts },
-        { layout, state: { ...INITIAL_VIEW, cardScroll: { ...INITIAL_VIEW.cardScroll, artifacts: offset } } }
-      ).artifacts.scroll;
-
-    expect(scrollAt(2)).toBe(2);
-    expect(scrollAt(50)).toBe(12 - layout.artifactsBody);
+    expect(plainCard({ brief }).scroll).toBe(scroll);
+    expect(plainCard({ brief }, { cardScroll: { brief: 3 } }).scroll).toBe(3);
   });
 
-  it('reports the line count and visible rows of every card', () => {
-    const { cardSizes } = overviewWindows(cards, { layout, state: INITIAL_VIEW });
+  it('keeps the selected link in view, whatever the scroll of the card', () => {
+    const links = { lines: numbered(12), selectableRows: [0, 11] };
+
+    expect(windowsOf({ links }, { link: 1 }).cards.links.scroll).toBe(12 - ROWS);
+    expect(windowsOf({ links }, { link: 9, cardScroll: { links: 0 } }).cards.links.scroll).toBe(12 - ROWS);
+  });
+
+  it('scrolls a card without links by its own offset, clamped', () => {
+    const links = { lines: numbered(12), selectableRows: [] };
+
+    expect(windowsOf({ links }, { cardScroll: { links: 2 } }).cards.links.scroll).toBe(2);
+    expect(windowsOf({ links }, { cardScroll: { links: 50 } }).cards.links.scroll).toBe(12 - ROWS);
+  });
+
+  it('reports the line count, the visible rows and the first line of every card', () => {
+    const { cardSizes } = windowsOf({ decisions: { lines: numbered(9) } });
 
     expect(cardSizes).toEqual({
-      brief: { lineCount: 20, viewport: layout.briefBody },
-      artifacts: { lineCount: 12, viewport: layout.artifactsBody },
-      decisions: { lineCount: 2, viewport: layout.decisionsBody },
-      liveChat: { lineCount: 40, viewport: layout.liveChatBody },
+      ...perCard(() => ({ lineCount: 1, viewport: ROWS, scroll: 0 })),
+      decisions: { lineCount: 9, viewport: ROWS, scroll: 5 },
     });
   });
 });

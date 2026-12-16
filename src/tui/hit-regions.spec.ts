@@ -28,7 +28,7 @@ function layoutAt(
 
 function regionsFor(state: Partial<ViewState>, options: { layout?: TaskViewLayout; fileCount?: number } = {}) {
   const panes = {
-    'overview-artifacts': {
+    'overview-links': {
       lines: [
         { spans: [span('PR      ', 'dim'), span('#6', 'cyan', { url: PR_URL })] },
         { spans: [span('        ', 'text'), span('/wrapped', 'code', { url: PR_URL })] },
@@ -36,7 +36,7 @@ function regionsFor(state: Partial<ViewState>, options: { layout?: TaskViewLayou
       ],
       scroll: 0,
     },
-    'overview-live-chat': { lines: [{ spans: [span('x.y', 'code', { url: 'https://x.y' })] }], scroll: 0 },
+    'overview-liveChat': { lines: [{ spans: [span('x.y', 'code', { url: 'https://x.y' })] }], scroll: 0 },
     'chat-history': {
       lines: [plainLine('first'), { spans: [span('see ', 'text'), span('x.y', 'code', { url: 'https://x.y' })] }],
       scroll: 1,
@@ -110,17 +110,17 @@ describe('taskViewRegions', () => {
 
   it.each([
     { point: { x: 5, y: 8 }, expected: pane('overview-brief') },
-    { point: { x: 70, y: 10 }, expected: pane('overview-artifacts') },
-    { point: { x: 65, y: 7 }, expected: pane('overview-artifacts') },
-    { point: { x: 71, y: 7 }, expected: { kind: 'link', url: PR_URL, linkIndex: 0, card: 'artifacts' } },
-    { point: { x: 71, y: 8 }, expected: { kind: 'link', url: PR_URL, linkIndex: 0, card: 'artifacts' } },
+    { point: { x: 70, y: 10 }, expected: pane('overview-links') },
+    { point: { x: 65, y: 7 }, expected: pane('overview-links') },
+    { point: { x: 71, y: 7 }, expected: { kind: 'link', url: PR_URL, linkIndex: 0, card: 'links' } },
+    { point: { x: 71, y: 8 }, expected: { kind: 'link', url: PR_URL, linkIndex: 0, card: 'links' } },
     {
       point: { x: 71, y: 9 },
-      expected: { kind: 'link', url: 'file:///t/design.md', linkIndex: undefined, card: 'artifacts' },
+      expected: { kind: 'link', url: 'file:///t/design.md', linkIndex: undefined, card: 'links' },
     },
     { point: { x: 5, y: 15 }, expected: pane('overview-decisions') },
     { point: { x: 3, y: 21 }, expected: { kind: 'link', url: 'https://x.y', linkIndex: undefined, card: 'liveChat' } },
-    { point: { x: 5, y: 30 }, expected: pane('overview-live-chat') },
+    { point: { x: 5, y: 30 }, expected: pane('overview-liveChat') },
   ])('maps the side-by-side Overview cards at 100x40: ($point.x, $point.y)', ({ point, expected }) => {
     expect(hitTest(regionsFor({ tab: 'overview' }), point)).toEqual(expected);
   });
@@ -130,13 +130,13 @@ describe('taskViewRegions', () => {
     const artifactsTop = 5 + layoutAt(80, 24).overview.briefBody + 3;
 
     expect(hitTest(regions, { x: 70, y: 6 })).toEqual(pane('overview-brief'));
-    expect(hitTest(regions, { x: 70, y: artifactsTop })).toEqual(pane('overview-artifacts'));
+    expect(hitTest(regions, { x: 70, y: artifactsTop })).toEqual(pane('overview-links'));
 
     expect(hitTest(regions, { x: 10, y: artifactsTop + 2 })).toEqual({
       kind: 'link',
       url: PR_URL,
       linkIndex: 0,
-      card: 'artifacts',
+      card: 'links',
     });
   });
 

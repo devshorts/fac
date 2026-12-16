@@ -228,7 +228,7 @@ describe('overviewCardBoxes', () => {
     const boxes = overviewCardBoxes(viewLayout({ columns: 100, rows: 40 }));
 
     expect(boxes.brief).toEqual({ x: 0, y: PANEL_TOP, width: 60, height: 10 });
-    expect(boxes.artifacts).toEqual({ x: 60, y: PANEL_TOP, width: 40, height: 10 });
+    expect(boxes.links).toEqual({ x: 60, y: PANEL_TOP, width: 40, height: 10 });
     expect(boxes.decisions).toEqual({ x: 0, y: PANEL_TOP + 10, width: 100, height: 4 });
     expect(boxes.liveChat).toEqual({ x: 0, y: PANEL_TOP + 14, width: 100, height: 19 });
   });
@@ -237,7 +237,7 @@ describe('overviewCardBoxes', () => {
     const boxes = overviewCardBoxes(viewLayout({ columns: 80, rows: 24 }));
 
     expect(boxes.brief).toEqual({ x: 0, y: PANEL_TOP, width: 80, height: 4 });
-    expect(boxes.artifacts).toEqual({ x: 0, y: PANEL_TOP + 4, width: 80, height: 5 });
+    expect(boxes.links).toEqual({ x: 0, y: PANEL_TOP + 4, width: 80, height: 5 });
     expect(boxes.decisions.y).toBe(PANEL_TOP + 9);
     expect(boxes.liveChat.y).toBe(PANEL_TOP + 13);
   });

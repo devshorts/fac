@@ -5,7 +5,7 @@ import type { FactoryConfig } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
 import type { PullRequestRef } from '../../views/pull-request-ref.js';
-import type { OverviewLayout, TaskViewLayout } from '../screen-layout.js';
+import type { TaskViewLayout } from '../screen-layout.js';
 import type { ViewState } from './task-view-state.js';
 
 import { configForTask } from '../../engine/task-workflow.js';
@@ -234,39 +234,6 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
     ),
     chat: foldChat(entries, thinkingPersona(sources.view)),
     stagePersona: stagePersonaText(config, sources.view.task.stage),
-  };
-}
-
-/** The Overview card bodies, built once per render. */
-export interface OverviewCards {
-  readonly brief: readonly StyledLine[];
-  readonly artifacts: ArtifactLines;
-  readonly decisions: readonly StyledLine[];
-  readonly liveChat: readonly StyledLine[];
-}
-
-function orEmpty(lines: readonly StyledLine[], emptyText: string): readonly StyledLine[] {
-  return lines.length === 0 ? [plainLine(emptyText, 'dim')] : lines;
-}
-
-function decisionLines(decisions: readonly string[], width: number): StyledLine[] {
-  return decisions.flatMap(decision =>
-    wrapSpans([span('+', 'green'), span(` ${decision}`, 'text')], { width, indent: 2 })
-  );
-}
-
-/** `artifacts`: artifactLines at the card width, computed once by the caller, which also sizes the layout from it. */
-export function overviewCards(model: TaskViewModel, layout: OverviewLayout, artifacts: ArtifactLines): OverviewCards {
-  const said = model.chat.filter(block => block.kind !== 'thinking');
-
-  return {
-    brief: orEmpty(renderMarkdown(model.brief, layout.briefWidth), 'No brief.md yet.'),
-    artifacts,
-    decisions: orEmpty(decisionLines(model.decisions, layout.fullWidth), 'None yet.'),
-    liveChat: orEmpty(
-      chatLines(said, { width: layout.fullWidth, expandTools: false, dividers: false }),
-      'Nothing said yet.'
-    ),
   };
 }
 

@@ -86,13 +86,7 @@ import { useArmedCancel } from './use-armed-cancel.js';
 import { useSplitRatio } from './use-split-ratio.js';
 import { useTaskDrafts } from './use-task-drafts.js';
 import { useTaskViews } from './use-task-views.js';
-import {
-  buildDashboardFrame,
-  buildViewFrame,
-  selectedArtifactRow,
-  selectedLinkOf,
-  type ViewFrame,
-} from './view-frame.js';
+import { buildDashboardFrame, buildViewFrame, selectedLinkOf, selectedLinkRow, type ViewFrame } from './view-frame.js';
 
 export const POLL_MS = 1000;
 
@@ -900,7 +894,7 @@ export function App({
           lines={frame.lines}
           scroll={frame.scroll}
           overview={frame.windows}
-          selectedArtifactRow={selectedArtifactRow(frame)}
+          selectedLinkRow={selectedLinkRow(frame)}
           chatInput={chatInput}
           files={frame.files}
           fileChatInput={fileChatInput()}

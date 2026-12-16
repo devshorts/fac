@@ -6,8 +6,8 @@ import type { WorktreeChanges } from '../git/git-service.js';
 import { GitError } from '../git/git-error.js';
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
-import { TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
-import { CHANGE_SIZE_REST_MS } from './dashboard/use-change-size.js';
+import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
+import { CHANGES_REST_MS } from './dashboard/use-worktree-changes.js';
 
 const LIST_CELL = { x: 10, y: 5 };
 const RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T11:00:00.000Z' });
@@ -71,7 +71,7 @@ class ChangeSizeFixture {
   /** Keeps the selection still until the rest delay is over. */
   async rest(): Promise<void> {
     await waitForRestTimer(this.timers);
-    this.timers.advance(CHANGE_SIZE_REST_MS);
+    this.timers.advance(CHANGES_REST_MS);
   }
 
   async start(): Promise<void> {
@@ -169,11 +169,11 @@ describe('change size of the selected task', () => {
     const fixture = await started();
 
     for (const key of ['j', 'j', 'j']) {
-      fixture.timers.advance(CHANGE_SIZE_REST_MS - 1);
+      fixture.timers.advance(CHANGES_REST_MS - 1);
       await fixture.h.press(key);
     }
     await fixture.rest();
-    fixture.timers.advance(CHANGE_SIZE_REST_MS);
+    fixture.timers.advance(CHANGES_REST_MS);
 
     expect(fixture.reads.taskIds).toEqual(['T-004']);
   });
@@ -213,7 +213,7 @@ describe('change size of the selected task', () => {
 
     await fixture.h.press('i', 'i');
     await fixture.h.waitForReload();
-    fixture.timers.advance(CHANGE_SIZE_REST_MS);
+    fixture.timers.advance(CHANGES_REST_MS);
     expect(fixture.reads.taskIds).toEqual(['T-001']);
 
     await fixture.h.press('u');
@@ -223,6 +223,21 @@ describe('change size of the selected task', () => {
     fixture.h.app.replaceView(taskView('T-001', { status: 'running', runs: [ENDED_RUN] }));
     await waitForReads(fixture.reads, ['T-001', 'T-001', 'T-001']);
     expect(fixture.changesRow()).toBe('1 file +5 -0');
+  });
+
+  it.each([
+    { name: 'W removes its worktree', keys: ['W'] },
+    { name: 'x cancels it', keys: ['x', 'x'] },
+    { name: 'enter opens it', keys: [KEYS.enter] },
+    { name: 'a opens it to approve a gate', keys: ['a'] },
+  ])('reads again at once when $name', async ({ keys }) => {
+    const fixture = await startedWithSize([taskView('T-001', { status: 'awaiting_gate', runs: [RUN] })]);
+
+    await fixture.h.press(...keys);
+
+    await vi.waitFor(() => {
+      expect(fixture.reads.taskIds).toEqual(['T-001', 'T-001']);
+    });
   });
 
   it('keeps the newer size when an older read of the same task finishes last', async () => {
@@ -260,7 +275,7 @@ describe('change size of the selected task', () => {
     settle(fixture.reads);
     await fixture.waitForChanges('-');
     await fixture.h.press('i', 'i');
-    fixture.timers.advance(CHANGE_SIZE_REST_MS);
+    fixture.timers.advance(CHANGES_REST_MS);
     expect(fixture.reads.taskIds).toEqual(['T-001', 'T-001']);
 
     await fixture.h.press('u');
@@ -281,7 +296,7 @@ describe('change size of the selected task', () => {
     const { h, timers, reads } = await started();
 
     h.dispose();
-    timers.advance(CHANGE_SIZE_REST_MS);
+    timers.advance(CHANGES_REST_MS);
 
     expect(reads.taskIds).toEqual([]);
   });

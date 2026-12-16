@@ -18,6 +18,7 @@ import { buildFileFlow } from '../graph/file-flow.js';
 import { type GraphTextLine, graphTextLines } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import { isStopped, type TaskState } from '../tasks/task-state.js';
+import { summarizeChanges } from '../views/change-size.js';
 import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
@@ -28,7 +29,7 @@ import { Dashboard } from './dashboard/dashboard.js';
 import { buildDetailPane, gateTargetOf } from './dashboard/detail-pane.js';
 import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
-import { useChangeSize } from './dashboard/use-change-size.js';
+import { useWorktreeChanges } from './dashboard/use-worktree-changes.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { highlightedBlock, revealOption, stepGatePanel } from './gate-panel/gate-panel-scroll.js';
 import { useGatePanels } from './gate-panel/use-gate-panels.js';
@@ -116,7 +117,7 @@ export interface TuiAppProps {
   readonly preferences?: UiPreferencesStore;
   /** The clock behind time in stage; defaults to the system clock. */
   readonly env?: RuntimeEnv;
-  /** Disarms a cancel that got no second press and delays the change-size read; defaults to real timers. */
+  /** Disarms a cancel that got no second press and delays the read of the changes; defaults to real timers. */
   readonly timers?: TimerScheduler;
 }
 
@@ -290,9 +291,9 @@ export function App({
 
   const graphLines = mode.kind === 'graph' ? graphTabs[mode.tab] : graphTabs.workflow;
   const selected = visible.find(view => view.task.id === selectedId) ?? visible[0];
-  const changeSize = useChangeSize({ app, view: selected, refresh: changesRefresh, timers, onError: notifyError });
   const viewed = screen.kind === 'view' ? views.find(view => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
+  const changes = useWorktreeChanges({ app, view: current, refresh: changesRefresh, timers, onError: notifyError });
   // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads files and logs
   const detail = useMemo(() => (current ? readTaskDetail(app, current) : EMPTY_DETAIL), [app, current, tick]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll looks for a started or stopped fac web
@@ -370,7 +371,7 @@ export function App({
           highlight: gatePanels.focused && gateTarget !== undefined ? gatePanels.of(gateTarget).highlight : undefined,
           gateFocusKey: paneFocusKey('focus-gate'),
           prompt: { draft: promptDraft, focused: promptActive, focusKey: paneFocusKey('focus-prompt') },
-          changeSize,
+          changeSize: changes?.kind === 'read' ? summarizeChanges(changes.changes) : undefined,
           now: env.now(),
           internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
           queue: rows.find(row => row.view === selected) ?? {},
@@ -454,6 +455,10 @@ export function App({
     setDetailScroll(detailScrollAt(pane.extent, step.scroll));
   };
 
+  const refreshChanges = () => {
+    setChangesRefresh(value => value + 1);
+  };
+
   const controls: TuiControls = {
     notify,
     notifyError,
@@ -486,6 +491,7 @@ export function App({
       setViewState(INITIAL_VIEW);
       filesTab.clearReport();
       setFileCursor(0);
+      refreshChanges();
     },
     navigate,
     toggleMouse: () => {
@@ -502,6 +508,9 @@ export function App({
       const task = views.find(view => view.task.id === pending.taskId)?.task;
       const keyFile = task === undefined ? undefined : keyFileOf(task);
       setViewState(showFile(frame === undefined ? INITIAL_VIEW : frame.shown, detail.files, keyFile));
+      if (frame === undefined) {
+        refreshChanges();
+      }
     },
     closeApproval: () => {
       if (mode.kind === 'confirm') {
@@ -568,9 +577,7 @@ export function App({
     toggleInternals: () => {
       setShowInternals(value => !value);
     },
-    refreshChanges: () => {
-      setChangesRefresh(value => value + 1);
-    },
+    refreshChanges,
     moveHunk: delta => {
       if (frame !== undefined) {
         setViewState(moveHunk(frame.shown, delta, frame.focus));

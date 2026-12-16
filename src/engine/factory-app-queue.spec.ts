@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { TaskState } from '../tasks/task-state.js';
 import type { DriverLock } from '../tasks/task-store.js';
 
 import { objectContaining } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
+import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { FactoryError } from './errors.js';
 
 const harnesses: DriverHarness[] = [];
@@ -157,6 +159,41 @@ describe('FactoryApp queue', () => {
       [parent.id, [child.id]],
       [child.id, []],
     ]);
+  });
+
+  it.each<Pick<TaskState, 'note' | 'status'>>([
+    { status: 'ready' },
+    { status: 'running' },
+    { status: 'awaiting_gate', note: 'waiting for approval' },
+    { status: 'paused', note: 'paused by user' },
+    { status: 'blocked', note: 'reviewer verdict FAIL' },
+    { status: 'failed', note: 'exited with code 2' },
+  ])('changes only dependsOn of a started task that is $status', patch => {
+    const h = harness(3);
+    const dependency = h.newTask('Dependency').id;
+    const created = h.newTask('Started');
+    const runs = [EngineFixtures.run({ stage: 'ship', startedAt: h.at() })];
+    const before = h.store.save({ ...created, ...patch, runs });
+
+    expect(h.app.addDependency(created.id, dependency)).toEqual([]);
+    expect(h.task(created.id)).toEqual({ ...before, dependsOn: [dependency] });
+
+    expect(h.app.removeDependency(created.id, dependency)).toEqual([]);
+    expect(h.task(created.id)).toEqual(before);
+
+    expect(h.starter.started).toEqual([]);
+    expect(h.app.inboxEvents(created.id)).toEqual([]);
+  });
+
+  it('starts a queued task once its last open dependency is removed', () => {
+    const h = harness(3);
+    const dependency = h.newTask('Dependency').id;
+    const waiting = h.app.newTask({ title: 'Waiting', brief: '', after: [dependency] }).task.id;
+    expect(h.starter.started).toEqual([]);
+
+    expect(h.app.removeDependency(waiting, dependency)).toEqual([waiting]);
+
+    expect(h.starter.started).toEqual([waiting]);
   });
 
   it('rejects an unknown dependency before creating anything', () => {

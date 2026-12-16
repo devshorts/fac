@@ -237,6 +237,76 @@ describe('FileTaskStore', () => {
       expect(store.load(id).status).toBe('ready');
     });
 
+    it('save keeps the dependsOn on disk and returns the state it wrote', () => {
+      const id = store.allocateId();
+      const stale = sampleState(id);
+      store.init(stale);
+
+      store.editDependencies(edit => {
+        edit.setDependsOn(id, ['T-008']);
+      });
+
+      const saved = store.save({ ...stale, stage: 'plan' });
+
+      expect(saved).toEqual({ ...stale, stage: 'plan', dependsOn: ['T-008'] });
+      expect(store.load(id)).toEqual(saved);
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['unreadable', 'not: [valid'],
+    ])('save writes the given dependsOn over a %s state.yaml', (_case, content) => {
+      const id = store.allocateId();
+      if (content !== undefined) {
+        fs.writeFileSync(paths.stateFile(id), content);
+      }
+
+      store.save({ ...sampleState(id), dependsOn: ['T-008'] });
+
+      expect(store.load(id).dependsOn).toEqual(['T-008']);
+    });
+
+    it('editDependencies reads every task sorted by id and changes nothing but dependsOn', () => {
+      const first = sampleState(store.allocateId());
+      const second = { ...sampleState(store.allocateId()), note: 'waiting' };
+      store.init(second);
+      store.init(first);
+
+      const ids = store.editDependencies(edit => {
+        edit.setDependsOn(second.id, [first.id]);
+
+        return edit.tasks.map(task => task.id);
+      });
+
+      expect(ids).toEqual([first.id, second.id]);
+      expect(store.load(second.id)).toEqual({ ...second, dependsOn: [first.id] });
+      expect(store.load(first.id)).toEqual(first);
+    });
+
+    it('editDependencies works before any task exists', () => {
+      expect(store.editDependencies(edit => edit.tasks)).toEqual([]);
+    });
+
+    it('save waits for the process that holds the state lock', () => {
+      const id = store.allocateId();
+      store.init(sampleState(id));
+      fs.writeFileSync(paths.stateLockFile, JSON.stringify({ pid: 4242, startedAt: NOW }));
+      const waits: number[] = [];
+
+      const waiting = new FileTaskStore(paths, new CountingEnv(), {
+        isPidAlive: () => true,
+        wait: ms => {
+          waits.push(ms);
+          fs.rmSync(paths.stateLockFile);
+        },
+      });
+
+      waiting.save({ ...sampleState(id), stage: 'plan' });
+
+      expect(waits).toEqual([5]);
+      expect(store.load(id).stage).toBe('plan');
+    });
+
     it('leaves no temp files behind', () => {
       const id = store.allocateId();
 
@@ -244,6 +314,7 @@ describe('FileTaskStore', () => {
       store.save({ ...sampleState(id), stage: 'plan' });
 
       expect(fs.readdirSync(paths.taskDir(id))).toEqual(['state.yaml']);
+      expect(fs.readdirSync(paths.tasksDir)).toEqual([id]);
     });
 
     it('lists tasks sorted by id and skips unreadable folders', () => {

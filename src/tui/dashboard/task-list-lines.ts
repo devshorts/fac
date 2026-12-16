@@ -1,9 +1,9 @@
 import type { TaskView } from '../../engine/engine-contracts.js';
-import type { DashboardRow } from '../../views/task-order.js';
 import type { Tone } from '../text/theme.js';
 
 import { TERMINAL_STATUSES } from '../../tasks/task-state.js';
-import { questionCountLabel, sizeLabel, statusLabel } from '../../views/task-labels.js';
+import { questionCountLabel, sizeLabel } from '../../views/task-labels.js';
+import { type DashboardRow, rowStatusLabel } from '../../views/task-order.js';
 import { span, type Span, spansWidth, type StyledLine } from '../text/styled-text.js';
 import { clipSpans, truncateSpans, truncateText } from '../text/word-wrap.js';
 
@@ -46,10 +46,6 @@ export function taskRowEntries(
   waitingFor: (view: TaskView) => string | undefined
 ): TaskRowEntry[] {
   return rows.map(row => ({ row, waiting: questionCountLabel(row.view) ?? waitingFor(row.view) }));
-}
-
-function statusText(row: DashboardRow): string {
-  return row.queueStatus ?? statusLabel(row.view);
 }
 
 function fittedWidth(texts: readonly string[]): number {
@@ -98,7 +94,7 @@ function shrinkToRoom(fitted: SizedWidths, narrowest: SizedWidths, room: number)
  */
 export function taskRowColumns(entries: readonly TaskRowEntry[], width: number): TaskRowColumns {
   const fitted: SizedWidths = {
-    status: fittedWidth(entries.map(({ row }) => statusText(row))),
+    status: fittedWidth(entries.map(({ row }) => rowStatusLabel(row))),
     stage: fittedWidth(entries.map(({ row }) => row.view.task.stage)),
     waiting: fittedWidth(entries.flatMap(({ waiting }) => (waiting === undefined ? [] : [waiting]))),
   };
@@ -150,7 +146,7 @@ function columnSpans(entry: TaskRowEntry, columns: TaskRowColumns): Span[] {
     ...(columns.size === 0
       ? []
       : [span(sizeLabel(view).padEnd(columns.size), view.task.size === undefined ? 'dim' : 'text')]),
-    span(cell(statusText(row), columns.status), statusTone(view)),
+    span(cell(rowStatusLabel(row), columns.status), statusTone(view)),
     span(cell(view.task.stage, columns.stage), 'text'),
     ...(columns.waiting === 0 ? [] : [span(cell(waiting ?? '', columns.waiting), 'yellow', { bold: true })]),
   ];

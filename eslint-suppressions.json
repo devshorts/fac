@@ -288,11 +288,6 @@
       "count": 1
     }
   },
-  "src/tasks/driver-lock-file.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 5
-    }
-  },
   "src/tasks/file-task-store.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 4

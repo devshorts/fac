@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import { z } from 'zod';
 
-import type { DriverLock, LiveDriver } from './task-store.js';
-
 const LockContentSchema = z.object({ pid: z.number().int(), startedAt: z.string() });
 type LockContent = z.infer<typeof LockContentSchema>;
 type LockRead = 'missing' | 'unreadable' | LockContent;
@@ -19,7 +17,17 @@ export const probePid: PidProbe = pid => {
   }
 };
 
-export interface DriverLockFileOptions {
+/** A lock this process took; release deletes the file only while it still holds our content. */
+export interface HeldPidLock {
+  release(): void;
+}
+
+interface LiveHolder {
+  /** ISO; undefined while the lock file cannot be parsed. */
+  readonly startedAt: string | undefined;
+}
+
+export interface PidLockFileOptions {
   path: string;
   isPidAlive: PidProbe;
   /** Suffix for the temporary names used while creating a lock and while stealing a stale one. */
@@ -32,13 +40,13 @@ export interface DriverLockFileOptions {
 const UNPARSEABLE_LOCK_GRACE_MS = 10_000;
 
 /**
- * driver.lock: holds {pid, startedAt}; created atomically by hard-linking a fully written temp file into place.
- * Stale when its pid no longer exists, or when it cannot be parsed and is older than the grace period.
+ * A lock file that names its owner as {pid, startedAt}; created atomically by hard-linking a fully written temp file
+ * into place. Stale when its pid no longer exists, or when it cannot be parsed and is older than the grace period.
  */
-export class DriverLockFile {
-  constructor(private readonly options: DriverLockFileOptions) {}
+export class PidLockFile {
+  constructor(private readonly options: PidLockFileOptions) {}
 
-  acquire(owner: LockContent): DriverLock | undefined {
+  acquire(owner: LockContent): HeldPidLock | undefined {
     if (this.tryCreate(owner)) {
       return this.lockFor(owner);
     }
@@ -50,10 +58,10 @@ export class DriverLockFile {
   }
 
   isHeldByLiveProcess(): boolean {
-    return this.liveDriver() !== undefined;
+    return this.liveHolder() !== undefined;
   }
 
-  liveDriver(): LiveDriver | undefined {
+  liveHolder(): LiveHolder | undefined {
     const content = this.read(this.options.path);
     if (this.isStaleContent(content, this.options.path)) {
       return undefined;
@@ -103,7 +111,7 @@ export class DriverLockFile {
     return !this.options.isPidAlive(content.pid);
   }
 
-  private lockFor(owner: LockContent): DriverLock {
+  private lockFor(owner: LockContent): HeldPidLock {
     return {
       release: () => {
         this.releaseIfOwned(owner);
@@ -144,8 +152,13 @@ export class DriverLockFile {
     fs.rmSync(parked, { force: true });
   }
 
+  /** True when the path is free. A missing lock needs no rename, which could move aside one taken since. */
   private stealIfStale(): boolean {
-    if (this.isHeldByLiveProcess()) {
+    const content = this.read(this.options.path);
+    if (content === 'missing') {
+      return true;
+    }
+    if (!this.isStaleContent(content, this.options.path)) {
       return false;
     }
     const parked = `${this.options.path}.stale-${this.options.uniqueSuffix()}`;

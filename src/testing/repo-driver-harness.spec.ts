@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { probePid } from '../tasks/driver-lock-file.js';
+import { probePid } from '../tasks/pid-lock-file.js';
 import { DriverHarness } from './driver-harness.js';
 
 /** A harness over one command stage, which the test disposes itself. */

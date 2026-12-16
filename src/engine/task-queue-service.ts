@@ -6,6 +6,7 @@ import { type SlotTask, tasksToStart } from '../queue/start-policy.js';
 import {
   bottomRank,
   checkDependency,
+  isWaitingInQueue,
   orderQueue,
   planMove,
   queueEntries,
@@ -13,12 +14,14 @@ import {
   type RankChange,
   requireKnownTask,
   requireNotCancelled,
+  requireOpen,
   startedError,
   tasksById,
 } from '../queue/task-queue.js';
 import { childIdsByParent } from '../tasks/task-family.js';
-import { type Hold, isQueued, type TaskState } from '../tasks/task-state.js';
+import { type Hold, isOpen, isQueued, type TaskState } from '../tasks/task-state.js';
 import { patchUnderDriverLock } from './driver-lock-patch.js';
+import { FactoryError } from './errors.js';
 
 export interface TaskQueueServiceDeps {
   store: TaskStore;
@@ -29,6 +32,10 @@ export interface TaskQueueServiceDeps {
 
 type QueuePatch = (task: TaskState) => TaskState;
 
+function withoutDependency(task: TaskState, dependencyId: string): string[] {
+  return task.dependsOn.filter(id => id !== dependencyId);
+}
+
 function withHold(task: TaskState, hold: Hold | undefined): TaskState {
   const { hold: _previous, ...rest } = task;
 
@@ -36,29 +43,44 @@ function withHold(task: TaskState, hold: Hold | undefined): TaskState {
 }
 
 /**
- * The only writer of queue fields (queueRank, dependsOn, hold). Each write takes the task's driver lock for its
- * read-modify-write, so it never races a driver, and touches only tasks that are still queued.
+ * The only writer of queue fields (queueRank, dependsOn, hold). A rank or hold write takes the task's driver lock for
+ * its read-modify-write, so it never races a driver, and touches only tasks that are still queued. A dependency write
+ * goes through TaskStore.editDependencies, which checks and writes under one lock for all tasks, and may touch any
+ * open task.
  */
 export class TaskQueueService {
   constructor(private readonly deps: TaskQueueServiceDeps) {}
 
+  /** Allowed on every open task; one that has started keeps going. */
   addDependency(taskId: string, dependencyId: string): void {
-    checkDependency(tasksById(this.knownTasks(taskId)), taskId, dependencyId);
+    this.deps.store.editDependencies(edit => {
+      const byId = tasksById(edit.tasks);
+      const task = requireKnownTask(byId, taskId);
+      requireOpen(task);
+      checkDependency(byId, taskId, dependencyId);
 
-    this.lockedPatch(taskId, task =>
-      task.dependsOn.includes(dependencyId) ? task : { ...task, dependsOn: [...task.dependsOn, dependencyId] }
-    );
+      if (!task.dependsOn.includes(dependencyId)) {
+        edit.setDependsOn(taskId, [...task.dependsOn, dependencyId]);
+      }
+    });
   }
 
-  /** Removes taskId from dependsOn of every queued task; returns the ids it patched. Skips locked or started tasks. */
-  dropDependency(taskId: string): string[] {
-    const dependents = this.deps.store.list().filter(task => isQueued(task) && task.dependsOn.includes(taskId));
+  /**
+   * Removes taskId from dependsOn of its dependents and returns the ids it patched. open: every dependent that is not
+   * done or cancelled; queued: only queued dependents without a live driver.
+   */
+  dropDependency(taskId: string, dependents: 'open' | 'queued'): string[] {
+    const isTarget = (task: TaskState): boolean => (dependents === 'open' ? isOpen(task) : this.isWaitingInQueue(task));
 
-    return dependents
-      .filter(dependent =>
-        this.patchIfQueued(dependent.id, task => ({ ...task, dependsOn: task.dependsOn.filter(id => id !== taskId) }))
-      )
-      .map(dependent => dependent.id);
+    return this.deps.store.editDependencies(edit => {
+      const targets = edit.tasks.filter(task => task.dependsOn.includes(taskId) && isTarget(task));
+
+      targets.forEach(task => {
+        edit.setDependsOn(task.id, withoutDependency(task, taskId));
+      });
+
+      return targets.map(task => task.id);
+    });
   }
 
   move(taskId: string, move: QueueMove): void {
@@ -74,6 +96,19 @@ export class TaskQueueService {
       ...entry,
       view: this.deps.viewOf(task, children.get(task.id) ?? []),
     }));
+  }
+
+  /** Allowed on every open task. dependencyId may name a cancelled task or none at all. */
+  removeDependency(taskId: string, dependencyId: string): void {
+    this.deps.store.editDependencies(edit => {
+      const task = requireKnownTask(tasksById(edit.tasks), taskId);
+      requireOpen(task);
+      if (!task.dependsOn.includes(dependencyId)) {
+        throw new FactoryError(`${taskId} does not wait for ${dependencyId}.`);
+      }
+
+      edit.setDependsOn(taskId, withoutDependency(task, dependencyId));
+    });
   }
 
   /** Throws a one-line FactoryError for the first id that names no task or a cancelled one. */
@@ -120,6 +155,10 @@ export class TaskQueueService {
         throw startedError(change.taskId);
       }
     }
+  }
+
+  private isWaitingInQueue(task: TaskState): boolean {
+    return isWaitingInQueue({ task, driverAlive: this.deps.store.isDriverAlive(task.id) });
   }
 
   private knownTasks(taskId: string): TaskState[] {

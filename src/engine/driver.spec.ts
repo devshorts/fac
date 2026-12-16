@@ -259,6 +259,39 @@ describe('TaskDriver inbox during a run', () => {
     expect(done.runs.map(run => run.stage)).toEqual(['plan', 'plan', 'build']);
   });
 
+  it.each([
+    { ending: 'the run passes', events: [], status: 'done' },
+    { ending: 'a pause', events: ['pause'], status: 'paused' },
+    { ending: 'a stop', events: ['stop'], status: 'paused' },
+  ] as const)('keeps a dependency added during a run that ends with $ending', async ({ events, status }) => {
+    const h = harness({ stages: [buildStage] });
+    const dependency = h.newTask('Dependency').id;
+    const task = h.newTask().id;
+    let seenDuringRun: string[] = [];
+
+    const during = () => {
+      h.app.addDependency(task, dependency);
+      seenDuringRun = h.app.getTask(task).task.dependsOn;
+
+      expect(() => h.app.addDependency(dependency, task)).toThrow(
+        `${dependency} -> ${task} -> ${dependency} would form a cycle.`
+      );
+
+      events.forEach(type => {
+        h.append(task, { type, at: h.at() });
+      });
+    };
+
+    h.runner.enqueue({ turns: [{ text: 'Working.', during }] });
+
+    const rested = await h.drive(task);
+
+    expect(seenDuringRun).toEqual([dependency]);
+    expect(rested).toMatchObject({ status, dependsOn: [dependency] });
+    expect(h.task(task)).toEqual(rested);
+    expect(h.runner.runs.map(run => run.messages)).toEqual([[]]);
+  });
+
   it('revises the stage in its last session when the user replies at the gate', async () => {
     const h = harness({ stages: [planStage('human'), buildStage] });
     const task = h.newTask();
@@ -474,6 +507,26 @@ describe('TaskDriver wakeups', () => {
 
     expect(state.status).toBe('ready');
     expect(h.runner.runs).toHaveLength(0);
+  });
+
+  it('keeps a dependency added during a run that is interrupted', async () => {
+    const h = harness({ stages: [buildStage] });
+    const dependency = h.newTask('Dependency').id;
+    const task = h.newTask().id;
+    const driver = h.driver();
+    let interrupted: Promise<void> | undefined;
+
+    const during = () => {
+      h.app.addDependency(task, dependency);
+      interrupted = driver.interrupt();
+    };
+
+    h.runner.enqueue({ turns: [{ text: 'Working.', during }] });
+
+    await driver.drive(task);
+    await interrupted;
+
+    expect(h.task(task)).toMatchObject({ status: 'paused', dependsOn: [dependency] });
   });
 
   it('marks the task paused when interrupted mid-run', async () => {

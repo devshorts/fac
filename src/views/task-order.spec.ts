@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
-import { type DashboardRow, dashboardRows } from './task-order.js';
+import { type DashboardRow, dashboardRows, rowStatusLabel } from './task-order.js';
 
 const RUN = EngineFixtures.run({ stage: 'plan', startedAt: '2026-01-01T00:00:00.000Z' });
 
@@ -48,5 +48,25 @@ describe('dashboardRows', () => {
     const ids = dashboardRows(VIEWS, true).map(row => row.view.task.id);
 
     expect(ids.toSorted()).toEqual(VIEWS.map(view => view.task.id));
+  });
+});
+
+describe('rowStatusLabel', () => {
+  it('names the queue status of a queued task and the task status of any other', () => {
+    const labels = dashboardRows(VIEWS, true).map(row => `${row.view.task.id} ${rowStatusLabel(row)}`);
+
+    expect(labels).toEqual([
+      'T-003 awaiting_gate',
+      'T-009 blocked',
+      'T-001 running',
+      'T-004 paused',
+      'T-006 waiting',
+      'T-007 held',
+      'T-005 queued',
+      'T-008 held',
+      'T-002 done',
+      'T-010 cancelled',
+      'T-011 cancelled',
+    ]);
   });
 });

@@ -215,6 +215,37 @@ describe('fac status session', () => {
   });
 });
 
+describe('fac status dependencies', () => {
+  it('lists what the task waits for and which open tasks wait for it, after the gate', async () => {
+    const cli = new EverydayCli();
+    const first = cli.h.newTask('First').id;
+    const second = cli.h.newTask('Second').id;
+    const third = cli.h.newTask('Third').id;
+    const fourth = cli.h.newTask('Fourth').id;
+    cli.h.app.addDependency(third, second);
+    cli.h.app.addDependency(third, first);
+    cli.h.app.addDependency(fourth, first);
+
+    const waiting = (await cli.run('status', third)).split('\n');
+    const needed = (await cli.run('status', first)).split('\n');
+
+    const gateRow = waiting.findIndex(line => line.startsWith('gate '));
+    expect(waiting.slice(gateRow + 1, gateRow + 3)).toEqual([`waits for  ${second}, ${first}`, 'needed by  -']);
+    expect(needed.slice(gateRow + 1, gateRow + 3)).toEqual(['waits for  -', `needed by  ${third}, ${fourth}`]);
+  });
+
+  it('leaves out a dependency that is done', async () => {
+    const cli = new EverydayCli();
+    const first = cli.h.newTask('First').id;
+    const second = cli.h.newTask('Second').id;
+    cli.h.app.addDependency(second, first);
+    cli.h.store.save({ ...cli.h.task(first), status: 'done' });
+
+    expect(await cli.run('status', second)).toContain('waits for  -\n');
+    expect(await cli.run('status', first)).toContain('needed by  -\n');
+  });
+});
+
 describe('fac status', () => {
   async function statusOutput(h: DriverHarness, args: string[]): Promise<string> {
     const context = new RecordingCliContext(h.app);

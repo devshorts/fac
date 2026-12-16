@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
@@ -146,6 +147,123 @@ describe('fac queue after', () => {
     expect((await cli.rejection('queue', 'after', 'T-001', 'T-002')).message).toBe(
       'T-001 -> T-002 -> T-001 would form a cycle.'
     );
+  });
+});
+
+describe('fac queue after on a started task', () => {
+  function start(cli: QueueCli, id: string): void {
+    cli.h.store.save({
+      ...cli.h.task(id),
+      status: 'paused',
+      runs: [EngineFixtures.run({ stage: 'build', startedAt: cli.h.at() })],
+    });
+  }
+
+  it('says that the task keeps going, and removes the dependency again', async () => {
+    const cli = new QueueCli();
+    cli.held('First', 'Second');
+    start(cli, 'T-002');
+
+    expect(await cli.run('queue', 'after', 'T-002', 'T-001')).toBe(
+      'T-002 now waits for T-001; it has already started, so it keeps going.'
+    );
+
+    expect(await cli.run('queue', 'after', 'T-002', 'T-001', '--remove')).toBe('T-002 no longer waits for T-001.');
+    expect(cli.h.task('T-002').dependsOn).toEqual([]);
+  });
+
+  it('says so for a queued task that a driver just took', async () => {
+    const cli = new QueueCli();
+    cli.held('First', 'Second');
+    const lock = cli.h.store.acquireLock('T-002');
+
+    const output = await cli.run('queue', 'after', 'T-002', 'T-001');
+    lock?.release();
+
+    expect(output).toBe('T-002 now waits for T-001; it has already started, so it keeps going.');
+  });
+
+  it.each([
+    { name: 'an unknown id', dependencyId: 'T-009', message: 'T-009 does not exist.' },
+    { name: 'a cancelled id', dependencyId: 'T-003', message: 'T-003 is cancelled; nothing can wait for it.' },
+    { name: 'the task itself', dependencyId: 'T-001', message: 'T-001 cannot wait for itself.' },
+    { name: 'a cycle', dependencyId: 'T-002', message: 'T-001 -> T-002 -> T-001 would form a cycle.' },
+  ])('rejects $name', async ({ dependencyId, message }) => {
+    const cli = new QueueCli();
+    cli.held('First', 'Second', 'Third');
+    start(cli, 'T-001');
+    start(cli, 'T-002');
+    cli.h.store.save({ ...cli.h.task('T-003'), status: 'cancelled' });
+    await cli.run('queue', 'after', 'T-002', 'T-001');
+
+    expect((await cli.rejection('queue', 'after', 'T-001', dependencyId)).message).toBe(message);
+    expect(cli.h.task('T-001').dependsOn).toEqual([]);
+  });
+});
+
+describe('fac queue after --remove', () => {
+  it('removes the dependency from state.yaml', async () => {
+    const cli = new QueueCli();
+    cli.held('First', 'Second');
+    await cli.run('queue', 'after', 'T-002', 'T-001');
+
+    expect(await cli.run('queue', 'after', 'T-002', 'T-001', '--remove')).toBe('T-002 no longer waits for T-001.');
+    expect(fs.readFileSync(cli.h.repo.paths.stateFile('T-002'), 'utf8')).toContain('dependsOn: []');
+  });
+
+  it('prints the task it starts', async () => {
+    const cli = new QueueCli();
+    cli.held('First');
+    await cli.run('new', 'Second', '--after', 'T-001');
+
+    expect(await cli.run('queue', 'after', 'T-002', 'T-001', '--remove')).toBe(
+      'T-002 no longer waits for T-001.\nStarted T-002.'
+    );
+
+    expect(cli.h.starter.started).toEqual(['T-002']);
+  });
+
+  it('names both ids when the task does not wait for the other', async () => {
+    const cli = new QueueCli();
+    cli.held('First', 'Second');
+
+    const error = await cli.rejection('queue', 'after', 'T-002', 'T-001', '--remove');
+
+    expect(error.message).toBe('T-002 does not wait for T-001.');
+  });
+
+  it('removes a cancelled id and an id whose task is gone', async () => {
+    const cli = new QueueCli();
+    cli.held('Cancelled', 'Gone', 'Waiting');
+    await cli.run('queue', 'after', 'T-003', 'T-001');
+    await cli.run('queue', 'after', 'T-003', 'T-002');
+    cli.h.store.save({ ...cli.h.task('T-001'), status: 'cancelled' });
+    fs.rmSync(cli.h.repo.paths.taskDir('T-002'), { recursive: true });
+
+    expect(await cli.run('queue', 'after', 'T-003', 'T-001', '--remove')).toBe('T-003 no longer waits for T-001.');
+    expect(await cli.run('queue', 'after', 'T-003', 'T-002', '--remove')).toBe('T-003 no longer waits for T-002.');
+    expect(cli.h.task('T-003').dependsOn).toEqual([]);
+  });
+
+  it.each([[[]], [['--remove']]])('reports an unknown task before any task exists, with %j', async flags => {
+    const cli = new QueueCli();
+
+    const error = await cli.rejection('queue', 'after', 'T-001', 'T-002', ...flags);
+
+    expect(error.message).toBe('T-001 does not exist.');
+  });
+
+  it('is described in the help with an example for each form', async () => {
+    let text = '';
+    const program = buildProgram(new QueueCli().context).configureOutput({ writeOut: chunk => (text += chunk) });
+
+    await program.parseAsync(['help', 'queue', 'after'], { from: 'user' });
+
+    expect(text).toContain('Make a task wait until another task is done, or stop waiting with --remove');
+    expect(text).toContain('Task id, started or not, e.g. T-012');
+    expect(text).toContain('Remove this dependency instead of adding it');
+    expect(text).toContain('$ fac queue after T-012 T-008\n      T-012 starts only once T-008 is done (merged)');
+    expect(text).toContain('$ fac queue after T-012 T-008 --remove\n      T-012 no longer waits for T-008');
   });
 });
 

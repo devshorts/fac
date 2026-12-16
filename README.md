@@ -64,7 +64,8 @@ task blocks.
 Everything is files. Task state, the inbox of your messages, run logs and the documents the
 personas write (`plan.md`, `questions.md`, `design.md`, `structure.md`, `review.md`) live in
 `.factory/tasks/<id>/`. The dashboard, the CLI and the skill only append to the inbox and start
-a driver; the driver alone changes task state.
+a driver; the driver alone changes task state, except for a task's dependencies, which fac writes
+itself under one lock for all tasks.
 
 ## Configure
 
@@ -89,7 +90,8 @@ a driver; the driver alone changes task state.
 `fac workflow` and `fac personas` show what fac loaded. `fac graph` draws the workflow as a tree with one
 branch per task size; `fac graph --svg` writes it to `.factory/workflow.svg`. `fac graph --files` shows which
 stage reads and writes each task file, and `fac graph --files --check` exits 1 when a stage reads a file no stage
-writes or a stage writes a file no stage reads.
+writes or a stage writes a file no stage reads. `fac graph --deps` draws the open tasks instead; see
+[Queue](#queue).
 
 ### Keybindings
 
@@ -249,12 +251,17 @@ tasks when its own task rests; `fac` and every queue command do the same.
 fac queue                                  # list the queue
 fac queue move T-005 --top                 # or --up, --down, --bottom, --before <id>, --after <id>
 fac queue after T-012 T-008                # T-012 starts only once T-008 is done
+fac queue after T-012 T-008 --remove       # T-012 no longer waits for T-008
 fac queue hold T-014 --reason "waits for design"
 fac queue release T-014
 fac new "Add export" --after T-008 --hold  # queue a task that waits and is held
 fac new "Add export API" --parent T-008    # queue a part of T-008
 fac pause T-001 --reason "waits for T-011" # the note records who paused and why
 ```
+
+`fac queue after` works on every task that is not done or cancelled. A task that has already started keeps
+going; the dependency only shows. `fac status <id>` lists what a task waits for and which tasks wait for it.
+`fac graph --deps` draws all open tasks, with a line from each task down to the tasks that wait for it.
 
 `fac resume <id>` starts a queued task at once, ignoring its place and `maxParallel`.
 

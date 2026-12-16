@@ -242,6 +242,11 @@ export function isStopped(status: TaskStatus): status is StoppedStatus {
 /** No further stage will run; the task never returns to the queue or a driver. */
 export const TERMINAL_STATUSES: ReadonlySet<TaskStatus> = new Set(['done', 'cancelled']);
 
+/** Open: neither done nor cancelled, whether it has started or not. */
+export function isOpen(task: Pick<TaskState, 'status'>): boolean {
+  return !TERMINAL_STATUSES.has(task.status);
+}
+
 /** Queued: ready and never driven. A task leaves the queue for good once a driver records a run. */
 export function isQueued(task: Pick<TaskState, 'runs' | 'status'>): boolean {
   return task.status === 'ready' && task.runs.length === 0;

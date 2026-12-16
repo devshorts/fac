@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { FileFindingKind, FileFlow } from '../graph/file-flow.js';
 import type { WorkflowGraph } from '../graph/workflow-graph.js';
+import type { TaskState } from '../tasks/task-state.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { findingSummary } from '../graph/file-flow-labels.js';
@@ -384,5 +385,77 @@ describe('fac graph --files', () => {
     await expect(run(shipped(), ['--files', '--task', 'T-001'])).rejects.toThrow(
       new FactoryError('--task cannot be combined with --files.')
     );
+  });
+});
+
+describe('fac graph --deps', () => {
+  function seed(h: DriverHarness, overrides: Partial<TaskState>): string {
+    const task = EngineFixtures.task({ status: 'ready', runs: [], ...overrides, id: h.store.allocateId() });
+    h.store.init(task);
+
+    return task.id;
+  }
+
+  it('prints aligned lines, id, dashboard status and title, with linked tasks together', async () => {
+    const h = shipped();
+    const first = seed(h, { title: 'Split the store', status: 'paused' });
+    const second = seed(h, { title: 'Add export', queueRank: 'a0' });
+    const third = seed(h, { title: 'Map types', queueRank: 'a1', dependsOn: [first, second] });
+    seed(h, { title: 'Import accounts', status: 'running' });
+    seed(h, { title: 'Spike', queueRank: 'a2', dependsOn: [third], hold: { source: 'cli' } });
+
+    const { output } = await run(h, ['--deps']);
+
+    expect(output.split('\n')).toEqual([
+      'o      T-004  running (stale)  Import accounts',
+      '  o    T-001  paused           Split the store',
+      '  | o  T-002  queued           Add export',
+      '  |/',
+      '  o    T-003  waiting          Map types',
+      '  o    T-005  held             Spike',
+    ]);
+  });
+
+  it('shows a done task only when an open one waits on it', async () => {
+    const h = shipped();
+    const finished = seed(h, { title: 'Finished', status: 'done' });
+    seed(h, { title: 'Unrelated', status: 'done' });
+    seed(h, { title: 'Follow-up', dependsOn: [finished, 'T-404'] });
+
+    const { output } = await run(h, ['--deps']);
+
+    expect(output.split('\n')).toEqual(['o  T-001  done     Finished', 'o  T-003  waiting  Follow-up']);
+  });
+
+  it('says when no task is open', async () => {
+    const h = shipped();
+    expect((await run(h, ['--deps'])).output).toBe('No open tasks.');
+    seed(h, { status: 'done' });
+    seed(h, { status: 'cancelled' });
+
+    expect((await run(h, ['--deps'])).output).toBe('No open tasks.');
+  });
+
+  it.each([
+    ['--size', ['--size', 'small']],
+    ['--task', ['--task', 'T-001']],
+    ['--files', ['--files']],
+    ['--check', ['--check']],
+    ['--svg', ['--svg']],
+    ['--svg', ['--svg', 'out.svg']],
+    ['--json', ['--json']],
+    ['--size', ['--json', '--files', '--size', 'huge']],
+    ['--files', ['--check', '--files']],
+  ])('rejects %s, given %j', async (option, args) => {
+    await expect(run(shipped(), ['--deps', ...args])).rejects.toThrow(
+      new FactoryError(`--deps cannot be combined with ${option}.`)
+    );
+  });
+
+  it('--help lists --deps with an example', async () => {
+    const help = await graphHelp(shipped());
+
+    expect(help).toContain('--deps');
+    expect(help).toContain('$ fac graph --deps\n      See which open tasks wait for which');
   });
 });

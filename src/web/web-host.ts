@@ -1,5 +1,5 @@
 import type { RuntimeEnv } from '../env/runtime-env.js';
-import type { PidProbe } from '../tasks/driver-lock-file.js';
+import type { PidProbe } from '../tasks/pid-lock-file.js';
 
 /** What `fac web` needs from the process it runs in, injected so the session is testable in-process. */
 export interface WebHost {

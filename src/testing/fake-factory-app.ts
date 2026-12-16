@@ -242,6 +242,7 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
     Promise.resolve({ taskId, worktree: true, branch: true })
   );
   override readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
+  override readonly removeDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
   /** Reports success and changes no view. */
   override readonly rename = vi.fn<(taskId: string, title: string) => Promise<RenameReport>>((taskId, title) =>
     Promise.resolve({ taskId, title })

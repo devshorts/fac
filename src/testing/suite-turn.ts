@@ -2,7 +2,7 @@ import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TimerScheduler } from '../env/timer-scheduler.js';
 import type { DriverLock } from '../tasks/task-store.js';
 
-import { DriverLockFile, type PidProbe } from '../tasks/driver-lock-file.js';
+import { PidLockFile, type PidProbe } from '../tasks/pid-lock-file.js';
 
 const DEFAULT_POLL_MS = 500;
 
@@ -26,14 +26,14 @@ export interface SuiteTurnOptions {
 
 /** Lets one test run at a time start its suite. Waiting runs have no order. */
 export class SuiteTurn {
-  private readonly lock: DriverLockFile;
+  private readonly lock: PidLockFile;
   private readonly maxWaitMs: number;
   private readonly pollMs: number;
 
   constructor(private readonly options: SuiteTurnOptions) {
     const { env, isPidAlive, lockPath } = options;
 
-    this.lock = new DriverLockFile({
+    this.lock = new PidLockFile({
       path: lockPath,
       isPidAlive,
       uniqueSuffix: () => env.uuid(),

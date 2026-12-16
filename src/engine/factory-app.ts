@@ -269,9 +269,10 @@ export class FactoryApp implements FactoryAppApi {
     this.requireWorktreeGone(task);
     const keptBranch = this.deps.git.branchExists(this.paths.repoRoot, task.branch) ? task.branch : undefined;
 
-    this.taskQueue.dropDependency(taskId);
-    this.startQueued();
+    // The folder goes first, so that a dependency on this task added in between fails as unknown.
     fs.rmSync(this.paths.taskDir(taskId), { recursive: true, force: true });
+    this.taskQueue.dropDependency(taskId, 'open');
+    this.startQueued();
 
     return { keptBranch };
   }
@@ -405,6 +406,12 @@ export class FactoryApp implements FactoryAppApi {
     this.deps.store.writeTaskFile(taskId, TASK_ARTIFACT_FILE, JSON.stringify(artifact, null, 2));
 
     return this.markGatePublished(task, published);
+  }
+
+  removeDependency(taskId: string, dependencyId: string): string[] {
+    this.taskQueue.removeDependency(taskId, dependencyId);
+
+    return this.startQueued();
   }
 
   rename(taskId: string, title: string): Promise<RenameReport> {

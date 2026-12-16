@@ -1,8 +1,10 @@
+import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskState } from '../tasks/task-state.js';
 import type { DriverLock } from '../tasks/task-store.js';
 
+import { FileTaskStore } from '../tasks/file-task-store.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { FactoryError } from './errors.js';
 import { TaskQueueService } from './task-queue-service.js';
@@ -142,6 +144,36 @@ describe('TaskQueueService', () => {
     }).toThrow('T-009 does not exist.');
   });
 
+  it('checks for a cycle only once it holds the state lock', () => {
+    const q = new QueueFixture();
+    const { paths } = q.h.repo;
+    const first = q.h.newTask('First');
+    const second = q.h.newTask('Second');
+    fs.writeFileSync(paths.stateLockFile, JSON.stringify({ pid: 4242, startedAt: q.h.at() }));
+
+    const otherProcessAddsTheReverse = (): void => {
+      const file = paths.stateFile(second.id);
+
+      fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('dependsOn: []', `dependsOn:\n  - ${first.id}`));
+
+      fs.rmSync(paths.stateLockFile);
+    };
+
+    const service = new TaskQueueService({
+      store: new FileTaskStore(paths, q.h.env, { isPidAlive: () => true, wait: otherProcessAddsTheReverse }),
+      maxParallel: 3,
+      driverStarter: q.h.starter,
+      viewOf: task => q.h.app.getTask(task.id),
+    });
+
+    expect(() => {
+      service.addDependency(first.id, second.id);
+    }).toThrow(`${first.id} -> ${second.id} -> ${first.id} would form a cycle.`);
+
+    expect(q.h.task(first.id).dependsOn).toEqual([]);
+    expect(q.h.task(second.id).dependsOn).toEqual([first.id]);
+  });
+
   it('requireDependencies accepts known ids and rejects an unknown one', () => {
     const q = new QueueFixture();
     const first = q.h.newTask('First');
@@ -173,7 +205,7 @@ describe('TaskQueueService', () => {
     q.service.addDependency(second.id, first.id);
     q.service.addDependency(third.id, second.id);
 
-    const patched = q.service.dropDependency(first.id);
+    const patched = q.service.dropDependency(first.id, 'queued');
 
     expect(patched).toEqual([second.id]);
     expect(q.h.task(second.id).dependsOn).toEqual([]);
@@ -187,11 +219,81 @@ describe('TaskQueueService', () => {
     q.service.addDependency(second.id, first.id);
     const lock = q.lock(second.id);
 
-    const patched = q.service.dropDependency(first.id);
+    const patched = q.service.dropDependency(first.id, 'queued');
     lock.release();
 
     expect(patched).toEqual([]);
     expect(q.h.task(second.id).dependsOn).toEqual([first.id]);
+  });
+
+  it("dropDependency with 'open' also patches started tasks and a task whose driver is alive", () => {
+    const q = new QueueFixture();
+    const first = q.h.newTask('First').id;
+    const paused = q.h.newTask('Paused').id;
+    const driven = q.h.newTask('Driven').id;
+    const done = q.h.newTask('Done').id;
+
+    for (const id of [paused, driven, done]) {
+      q.service.addDependency(id, first);
+    }
+    q.h.store.save({ ...q.h.task(paused), status: 'paused' });
+    q.h.store.save({ ...q.h.task(done), status: 'done' });
+    const lock = q.lock(driven);
+
+    const patched = q.service.dropDependency(first, 'open');
+    lock.release();
+
+    expect(patched).toEqual([paused, driven]);
+    expect(q.h.task(paused).dependsOn).toEqual([]);
+    expect(q.h.task(driven).dependsOn).toEqual([]);
+    expect(q.h.task(done).dependsOn).toEqual([first]);
+  });
+
+  it.each(['done', 'cancelled'] as const)('rejects a dependency change on a %s task', status => {
+    const q = new QueueFixture();
+    const first = q.h.newTask('First').id;
+    const second = q.h.newTask('Second').id;
+    q.service.addDependency(second, first);
+    q.h.store.save({ ...q.h.task(second), status });
+    const message = `${second} is ${status}; what it waits for can no longer change.`;
+
+    expect(() => {
+      q.service.addDependency(second, first);
+    }).toThrow(message);
+
+    expect(() => {
+      q.service.removeDependency(second, first);
+    }).toThrow(message);
+
+    expect(q.h.task(second).dependsOn).toEqual([first]);
+  });
+
+  it('removes one dependency and keeps the order of the others', () => {
+    const q = new QueueFixture();
+    const ids = ['First', 'Second', 'Third'].map(title => q.h.newTask(title).id);
+    const last = q.h.newTask('Last').id;
+
+    ids.forEach(id => {
+      q.service.addDependency(last, id);
+    });
+
+    q.service.removeDependency(last, 'T-002');
+
+    expect(q.h.task(last).dependsOn).toEqual(['T-001', 'T-003']);
+  });
+
+  it('rejects removing from an unknown task and an id the task does not wait for', () => {
+    const q = new QueueFixture();
+    const first = q.h.newTask('First').id;
+    const second = q.h.newTask('Second').id;
+
+    expect(() => {
+      q.service.removeDependency('T-009', first);
+    }).toThrow('T-009 does not exist.');
+
+    expect(() => {
+      q.service.removeDependency(second, first);
+    }).toThrow(`${second} does not wait for ${first}.`);
   });
 
   it('adds a dependency once and reports what the task waits for', () => {

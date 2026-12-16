@@ -35,7 +35,8 @@ status and the note.
 
 `fac workflow` lists the stages; `fac personas` lists who runs them. `fac graph` shows which stages each
 task size runs and where stages loop back; `fac graph --task <id>` shows the path one task took;
-`fac graph --files` shows which stage reads and writes each task file.
+`fac graph --files` shows which stage reads and writes each task file. `fac graph --deps` shows which
+open tasks wait for which.
 
 ## Show the dashboard
 
@@ -84,11 +85,13 @@ are done whenever a slot frees.
 fac queue                                  # the queue in order, with "waits for" and "held" markers
 fac queue move <id> --top                  # or --up, --down, --bottom, --before <id>, --after <id>
 fac queue after <id> <dep>                 # <id> starts only once <dep> is done
+fac queue after <id> <dep> --remove        # <id> no longer waits for <dep>
 fac queue hold <id> --reason "<why>" --source skill
 fac queue release <id>
 ```
 
-When a task must wait for another one and has not started, use `fac queue after`, not a pause.
+Use `fac queue after` instead of a pause when a task must wait for another one. It works on every open
+task; a task that has already started keeps going.
 Pass `--source skill` whenever you hold or pause a task, so the queue and the note show that a
 Claude session did it, and give the reason.
 

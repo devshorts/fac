@@ -1,7 +1,7 @@
 import { generateKeyBetween } from 'fractional-indexing';
 
 import { FactoryError } from '../engine/errors.js';
-import { type Hold, isQueued, type TaskState } from '../tasks/task-state.js';
+import { type Hold, isOpen, isQueued, type TaskState } from '../tasks/task-state.js';
 
 export type QueueMove =
   | { kind: 'after'; targetId: string }
@@ -34,6 +34,11 @@ interface RankedEntry {
 
 export function startedError(taskId: string): FactoryError {
   return new FactoryError(`${taskId} has started; only queued tasks can change.`);
+}
+
+/** False once a driver took the task, even before it records a run. */
+export function isWaitingInQueue({ task, driverAlive }: { task: TaskState; driverAlive: boolean }): boolean {
+  return isQueued(task) && !driverAlive;
 }
 
 export function tasksById(tasks: readonly TaskState[]): Map<string, TaskState> {
@@ -176,6 +181,21 @@ export function waitsFor(task: TaskState, byId: ReadonlyMap<string, TaskState>):
   return task.dependsOn.filter(id => byId.get(id)?.status !== 'done');
 }
 
+export interface DependencyLinks {
+  /** Dependency ids that are not done, unknown ids included. */
+  readonly waitsFor: readonly string[];
+  /** Open tasks that wait for this one, in the order of `tasks`; [] once this one is done. */
+  readonly neededBy: readonly string[];
+}
+
+export function dependencyLinks(task: TaskState, tasks: readonly TaskState[]): DependencyLinks {
+  const byId = tasksById(tasks);
+
+  const dependents = tasks.filter(other => isOpen(other) && waitsFor(other, byId).includes(task.id));
+
+  return { waitsFor: waitsFor(task, byId), neededBy: dependents.map(other => other.id) };
+}
+
 /** Queued tasks in queue order, numbered 1..n. */
 export function queueEntries(tasks: readonly TaskState[]): QueueEntry[] {
   const byId = tasksById(tasks);
@@ -208,10 +228,20 @@ export function withRanks(tasks: readonly TaskState[], changes: readonly RankCha
   });
 }
 
-/** Throws a one-line FactoryError when no task has this id. */
-export function requireKnownTask(byId: ReadonlyMap<string, TaskState>, taskId: string): void {
-  if (!byId.has(taskId)) {
+/** The task with this id; throws a one-line FactoryError when there is none. */
+export function requireKnownTask(byId: ReadonlyMap<string, TaskState>, taskId: string): TaskState {
+  const task = byId.get(taskId);
+  if (task === undefined) {
     throw new FactoryError(`${taskId} does not exist.`);
+  }
+
+  return task;
+}
+
+/** Throws a one-line FactoryError when the task is done or cancelled, so its dependencies no longer matter. */
+export function requireOpen(task: TaskState): void {
+  if (!isOpen(task)) {
+    throw new FactoryError(`${task.id} is ${task.status}; what it waits for can no longer change.`);
   }
 }
 

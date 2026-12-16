@@ -159,7 +159,7 @@ export class TaskCanceller {
   }
 
   private dropFromQueue(taskId: string): CancelStepResult {
-    const patched = this.deps.queue.dropDependency(taskId);
+    const patched = this.deps.queue.dropDependency(taskId, 'queued');
     const started = this.deps.queue.startEligible();
     const startedText = started.length === 0 ? '' : `; started ${started.join(', ')}`;
     if (patched.length === 0) {

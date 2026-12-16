@@ -77,7 +77,12 @@ describe('FactoryApp.rename', () => {
     const f = new RenameFixture();
     const first = f.h.newTask('First');
     const task = f.h.newTask('Second');
-    const queued = f.save(task.id, { dependsOn: [first.id], hold: { source: 'cli', reason: 'waits for design' } });
+
+    f.h.store.editDependencies(edit => {
+      edit.setDependsOn(task.id, [first.id]);
+    });
+
+    const queued = f.save(task.id, { hold: { source: 'cli', reason: 'waits for design' } });
 
     await f.h.app.rename(task.id, 'New title');
 

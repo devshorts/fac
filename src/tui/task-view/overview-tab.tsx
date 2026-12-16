@@ -2,6 +2,7 @@ import { Box } from 'ink';
 
 import type { PaneContent } from '../hit-regions.js';
 import type { OverviewWindows } from './overview-windows.js';
+import type { OverviewCard } from './task-view-state.js';
 
 import { Card } from '../card.js';
 import {
@@ -23,8 +24,8 @@ export interface OverviewTabProps {
   readonly selectedRow: number | undefined;
   /** Shown after the Live chat heading: model.stagePersona. */
   readonly liveChatSubtitle: string | undefined;
-  /** Panel focus: Artifacts border cyan and the selected link highlighted. */
-  readonly focused: boolean;
+  /** Its border is cyan; the selected link is highlighted while it is Artifacts. */
+  readonly focusedCard: OverviewCard | undefined;
   /** model.boardsNotice: one yellow row above the cards, cut to `columns`; the layout reserves it. */
   readonly notice: string | undefined;
   readonly columns: number;
@@ -57,18 +58,20 @@ function artifactsContent(windows: OverviewWindows, selectedRow: number | undefi
 
 /** The boards notice, Brief and Artifacts (side by side or stacked), then Decisions, then Live chat taking the leftover rows. */
 export function OverviewTab(props: OverviewTabProps) {
-  const { windows, arrangement, boxes, selectedRow, liveChatSubtitle, focused, notice } = props;
+  const { windows, arrangement, boxes, selectedRow, liveChatSubtitle, focusedCard, notice } = props;
   const sideBySide = arrangement === 'side-by-side';
 
   const brief = (
-    <Card title="Brief" focused={false} width={boxes.brief.width} height={boxes.brief.height}>
+    <Card title="Brief" focused={focusedCard === 'brief'} width={boxes.brief.width} height={boxes.brief.height}>
       <CardBody content={windows.brief} box={boxes.brief} />
     </Card>
   );
 
+  const artifactsFocused = focusedCard === 'artifacts';
+
   const artifacts = (
-    <Card title="Artifacts" focused={focused} width={boxes.artifacts.width} height={boxes.artifacts.height}>
-      <CardBody content={artifactsContent(windows, selectedRow, focused)} box={boxes.artifacts} />
+    <Card title="Artifacts" focused={artifactsFocused} width={boxes.artifacts.width} height={boxes.artifacts.height}>
+      <CardBody content={artifactsContent(windows, selectedRow, artifactsFocused)} box={boxes.artifacts} />
     </Card>
   );
 
@@ -88,13 +91,18 @@ export function OverviewTab(props: OverviewTabProps) {
           {artifacts}
         </>
       )}
-      <Card title="Decisions" focused={false} width={boxes.decisions.width} height={boxes.decisions.height}>
+      <Card
+        title="Decisions"
+        focused={focusedCard === 'decisions'}
+        width={boxes.decisions.width}
+        height={boxes.decisions.height}
+      >
         <CardBody content={windows.decisions} box={boxes.decisions} />
       </Card>
       <Card
         title="Live chat"
         subtitle={liveChatSubtitle}
-        focused={false}
+        focused={focusedCard === 'liveChat'}
         width={boxes.liveChat.width}
         height={boxes.liveChat.height}
       >

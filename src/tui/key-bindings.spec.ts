@@ -158,6 +158,16 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ upArrow: true }), 'input')).toBe('nav-up');
   });
 
+  it('moves between the Overview cards with tab and shift+tab, which keep their meaning on Chat', () => {
+    const tab = inkKey({ tab: true });
+    const shiftTab = inkKey({ tab: true, shift: true });
+
+    expect(DEFAULT_KEY_BINDINGS.resolve('', tab, 'overview')).toBe('next-card');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', shiftTab, 'overview')).toBe('prev-card');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', tab, 'tabs')).toBe('toggle-tools');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', shiftTab, 'input')).toBeUndefined();
+  });
+
   it('scrolls the help with up/down and closes it on any other key', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('j', inkKey(), 'help')).toBe('nav-down');
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ upArrow: true }), 'help')).toBe('nav-up');
@@ -241,6 +251,12 @@ describe('KEY_BINDINGS', () => {
     expect(KEY_BINDINGS.filter(binding => binding.description.length >= 70)).toEqual([]);
   });
 
+  it('never says that up leaves an Overview card', () => {
+    const overviewRows = KEY_BINDINGS.filter(binding => binding.scopes.includes('overview'));
+
+    expect(overviewRows.filter(binding => binding.description.includes('at the top'))).toEqual([]);
+  });
+
   it('puts at least one row in every help section', () => {
     HELP_SECTIONS.forEach(section => {
       expect(KEY_BINDINGS.some(binding => binding.helpSection === section.id)).toBe(true);
@@ -257,7 +273,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'tabs', expected: 'left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help' },
-    { scope: 'overview', expected: 'up/down select link  esc back to tabs  c copy  o open' },
+    { scope: 'overview', expected: 'tab/shift+tab card  up/down scroll  esc back to tabs  c copy  o open' },
     { scope: 'text', expected: 'up/down scroll  esc back to tabs' },
     { scope: 'context', expected: 'up/down pick file  right/enter read it  esc back to tabs' },
     { scope: 'reader', expected: 'up/down scroll  esc back to context' },

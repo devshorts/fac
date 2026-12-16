@@ -31,10 +31,12 @@ function regionsFor(state: Partial<ViewState>, options: { layout?: TaskViewLayou
     'overview-artifacts': {
       lines: [
         { spans: [span('PR      ', 'dim'), span('#6', 'cyan', { url: PR_URL })] },
-        plainLine('branch  factory/T-001'),
+        { spans: [span('        ', 'text'), span('/wrapped', 'code', { url: PR_URL })] },
+        { spans: [span('design  ', 'dim'), span('design.md', 'code', { url: 'file:///t/design.md' })] },
       ],
       scroll: 0,
     },
+    'overview-live-chat': { lines: [{ spans: [span('x.y', 'code', { url: 'https://x.y' })] }], scroll: 0 },
     'chat-history': {
       lines: [plainLine('first'), { spans: [span('see ', 'text'), span('x.y', 'code', { url: 'https://x.y' })] }],
       scroll: 1,
@@ -46,18 +48,24 @@ function regionsFor(state: Partial<ViewState>, options: { layout?: TaskViewLayou
     state: { ...INITIAL_VIEW, ...state },
     fileCount: options.fileCount ?? 2,
     panes,
-    artifactRows: [0],
+    artifactUrls: [PR_URL],
   });
 }
 
 describe('hitTest', () => {
   const regions: HitRegion[] = [
     { x: 0, y: 0, width: 10, height: 10, target: pane('text') },
-    { x: 2, y: 2, width: 3, height: 1, target: { kind: 'link', url: 'https://a.b', linkIndex: undefined } },
+    {
+      x: 2,
+      y: 2,
+      width: 3,
+      height: 1,
+      target: { kind: 'link', url: 'https://a.b', linkIndex: undefined, card: undefined },
+    },
   ];
 
   it.each([
-    { point: { x: 3, y: 2 }, expected: { kind: 'link', url: 'https://a.b', linkIndex: undefined } },
+    { point: { x: 3, y: 2 }, expected: { kind: 'link', url: 'https://a.b', linkIndex: undefined, card: undefined } },
     { point: { x: 5, y: 2 }, expected: pane('text') },
     { point: { x: 9, y: 9 }, expected: pane('text') },
     { point: { x: 10, y: 0 }, expected: undefined },
@@ -77,7 +85,13 @@ describe('linkRegions', () => {
     const regions = linkRegions({ lines, scroll: 1, origin: { x: 2, y: 6 }, height: 1 });
 
     expect(regions).toEqual([
-      { x: 6, y: 6, width: 3, height: 1, target: { kind: 'link', url: 'https://two', linkIndex: undefined } },
+      {
+        x: 6,
+        y: 6,
+        width: 3,
+        height: 1,
+        target: { kind: 'link', url: 'https://two', linkIndex: undefined, card: undefined },
+      },
     ]);
   });
 });
@@ -96,10 +110,16 @@ describe('taskViewRegions', () => {
 
   it.each([
     { point: { x: 5, y: 8 }, expected: pane('overview-brief') },
-    { point: { x: 70, y: 9 }, expected: pane('overview-artifacts') },
+    { point: { x: 70, y: 10 }, expected: pane('overview-artifacts') },
     { point: { x: 65, y: 7 }, expected: pane('overview-artifacts') },
-    { point: { x: 71, y: 7 }, expected: { kind: 'link', url: PR_URL, linkIndex: 0 } },
+    { point: { x: 71, y: 7 }, expected: { kind: 'link', url: PR_URL, linkIndex: 0, card: 'artifacts' } },
+    { point: { x: 71, y: 8 }, expected: { kind: 'link', url: PR_URL, linkIndex: 0, card: 'artifacts' } },
+    {
+      point: { x: 71, y: 9 },
+      expected: { kind: 'link', url: 'file:///t/design.md', linkIndex: undefined, card: 'artifacts' },
+    },
     { point: { x: 5, y: 15 }, expected: pane('overview-decisions') },
+    { point: { x: 3, y: 21 }, expected: { kind: 'link', url: 'https://x.y', linkIndex: undefined, card: 'liveChat' } },
     { point: { x: 5, y: 30 }, expected: pane('overview-live-chat') },
   ])('maps the side-by-side Overview cards at 100x40: ($point.x, $point.y)', ({ point, expected }) => {
     expect(hitTest(regionsFor({ tab: 'overview' }), point)).toEqual(expected);
@@ -111,7 +131,13 @@ describe('taskViewRegions', () => {
 
     expect(hitTest(regions, { x: 70, y: 6 })).toEqual(pane('overview-brief'));
     expect(hitTest(regions, { x: 70, y: artifactsTop })).toEqual(pane('overview-artifacts'));
-    expect(hitTest(regions, { x: 10, y: artifactsTop + 2 })).toEqual({ kind: 'link', url: PR_URL, linkIndex: 0 });
+
+    expect(hitTest(regions, { x: 10, y: artifactsTop + 2 })).toEqual({
+      kind: 'link',
+      url: PR_URL,
+      linkIndex: 0,
+      card: 'artifacts',
+    });
   });
 
   it('maps the Files list rows to files, the diff rows to hunks and the rest of each card to its pane', () => {
@@ -130,7 +156,7 @@ describe('taskViewRegions', () => {
       state: { ...INITIAL_VIEW, tab: 'files', focus: 'input' },
       fileCount: 0,
       panes: { 'files-diff': { lines: Array.from({ length: 40 }, () => plainLine('x')), scroll: 4 } },
-      artifactRows: [],
+      artifactUrls: [],
       changes: { count: 2, hunkRows: [0, 6, 20] },
     });
 
@@ -160,7 +186,14 @@ describe('taskViewRegions', () => {
     const regions = regionsFor({ tab: 'chat' });
 
     expect(hitTest(regions, { x: 10, y: 10 })).toEqual(pane('chat-history'));
-    expect(hitTest(regions, { x: 6, y: 6 })).toEqual({ kind: 'link', url: 'https://x.y', linkIndex: undefined });
+
+    expect(hitTest(regions, { x: 6, y: 6 })).toEqual({
+      kind: 'link',
+      url: 'https://x.y',
+      linkIndex: undefined,
+      card: undefined,
+    });
+
     expect(hitTest(regions, { x: 10, y: 6 + 28 + 1 })).toEqual(pane('chat-input'));
   });
 

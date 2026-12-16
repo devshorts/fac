@@ -55,6 +55,14 @@ describe('fac keys', () => {
     expect(lines.join('\n')).not.toContain('(user)');
   });
 
+  it('lists the keys that move between the Overview cards', async () => {
+    const lines = (await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n');
+    const overview = lines.slice(lines.indexOf('overview') + 1, lines.indexOf('text'));
+
+    expect(overview).toContain('  next-card          tab');
+    expect(overview).toContain('  prev-card          shift+tab');
+  });
+
   it("marks the user's keys and shows unbound actions", async () => {
     const fixture = owned(KeybindingsFileFixture.with('dashboard: {approve: [g, ctrl+a], graph: [G], down: []}'));
 

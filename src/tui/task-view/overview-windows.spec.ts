@@ -4,7 +4,7 @@ import { lineAt } from '../../testing/line-at.js';
 import { taskViewLayout } from '../screen-layout.js';
 import { lineText, plainLine } from '../text/styled-text.js';
 import { overviewWindows } from './overview-windows.js';
-import { FOLLOW, INITIAL_VIEW } from './task-view-state.js';
+import { INITIAL_VIEW } from './task-view-state.js';
 
 function numbered(count: number) {
   return Array.from({ length: count }, (_, index) => plainLine(`line ${index + 1}`));
@@ -49,12 +49,27 @@ describe('overviewWindows', () => {
     expect(11 - windows.artifacts.scroll).toBeLessThan(layout.artifactsBody);
   });
 
-  it('reports each scrollable card size for the wheel', () => {
-    const { mouseCards } = overviewWindows(cards, {
-      layout,
-      state: { ...INITIAL_VIEW, cardScroll: { brief: 0, decisions: 0, liveChat: FOLLOW } },
-    });
+  it('scrolls Artifacts by its own offset, clamped, while it has no links', () => {
+    const artifacts = { lines: numbered(12), selectableRows: [] };
 
-    expect(mouseCards.liveChat).toEqual({ lineCount: 40, viewport: layout.liveChatBody });
+    const scrollAt = (offset: number) =>
+      overviewWindows(
+        { ...cards, artifacts },
+        { layout, state: { ...INITIAL_VIEW, cardScroll: { ...INITIAL_VIEW.cardScroll, artifacts: offset } } }
+      ).artifacts.scroll;
+
+    expect(scrollAt(2)).toBe(2);
+    expect(scrollAt(50)).toBe(12 - layout.artifactsBody);
+  });
+
+  it('reports the line count and visible rows of every card', () => {
+    const { cardSizes } = overviewWindows(cards, { layout, state: INITIAL_VIEW });
+
+    expect(cardSizes).toEqual({
+      brief: { lineCount: 20, viewport: layout.briefBody },
+      artifacts: { lineCount: 12, viewport: layout.artifactsBody },
+      decisions: { lineCount: 2, viewport: layout.decisionsBody },
+      liveChat: { lineCount: 40, viewport: layout.liveChatBody },
+    });
   });
 });

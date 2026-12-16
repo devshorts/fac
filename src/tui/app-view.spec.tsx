@@ -231,7 +231,7 @@ describe('task view', () => {
     expect(h.tabCue()).toBe('tabs');
   });
 
-  it('lists the PR first among the links; inside the panel c copies and o opens the selected link', async () => {
+  it('lists the PR first among the links; in Artifacts c copies and o opens the selected link', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     h.writeTaskFile('T-001', 'design.md', 'Design canvas: https://claude.ai/artifact/abc');
     h.writeTaskFile('T-001', 'review.md', 'PR https://github.com/acme/app/pull/7');
@@ -242,7 +242,7 @@ describe('task view', () => {
     expect(h.frame()).toContain('Design canvas');
     expect(h.frame()).toContain('design  design.md');
 
-    await h.press(KEYS.down, 'c');
+    await h.press(KEYS.down, KEYS.tab, 'c');
     expect(h.copied).toEqual(['https://github.com/acme/app/pull/7']);
 
     await h.press('j', 'o');
@@ -404,7 +404,7 @@ describe('Artifacts', () => {
     expect(h.frame()).toContain('branch  factory/T-001');
     expect(h.frame()).not.toContain('No links yet');
 
-    await h.press(KEYS.down, 'c');
+    await h.press(KEYS.down, KEYS.tab, 'c');
     expect(h.copied).toEqual([PR_URL]);
   });
 

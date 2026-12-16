@@ -738,6 +738,8 @@ describe('navigation keys', () => {
     { action: 'nav-right', expected: 'right' },
     { action: 'nav-back', expected: 'esc' },
     { action: 'toggle-tools', expected: 'tab' },
+    { action: 'next-card', expected: 'next-card' },
+    { action: 'prev-card', expected: 'prev-card' },
     { action: 'show-log', expected: 'show-log' },
   ] as const)('$action feeds $expected to the focus state machine', async ({ action, expected }) => {
     const h = harness();

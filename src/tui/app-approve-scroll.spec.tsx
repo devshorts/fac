@@ -1,11 +1,12 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 
-import { type FactoryConfig, PersonaSchema, WorkflowSchema } from '../config/schema.js';
+import type { FactoryConfig } from '../config/schema.js';
+
+import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { agentRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { numberedLines } from '../testing/numbered-lines.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
-import { PALETTE } from '../views/palette.js';
 import { WHEEL_LINES } from './task-view/task-view-focus.js';
-import { tabStripCells } from './task-view/task-view-state.js';
 
 const PARAGRAPHS = 80;
 /** More key presses than a file of PARAGRAPHS paragraphs has lines. */
@@ -34,24 +35,20 @@ const KEY_PAIRS = [
   { name: 'j and k', down: 'j', up: 'k' },
 ];
 
-function numbered(word: string): string[] {
-  return Array.from({ length: PARAGRAPHS }, (_, index) => `${word} ${String(index + 1).padStart(2, '0')}`);
-}
-
 function gateConfig({ stage, file }: Gate): FactoryConfig {
-  const writer = PersonaSchema.parse({
+  const writer = {
     name: 'writer',
     description: 'Writes',
     prompt: 'You write.',
     writes: file === undefined ? [] : [file],
-  });
+  };
 
   return {
     ...tuiTestConfig(),
-    workflow: WorkflowSchema.parse({
-      stages: [{ name: stage, description: 'Write', persona: 'writer', gate: 'human' }],
+    workflow: EngineFixtures.workflow({
+      stages: [{ name: stage, description: 'Write', persona: writer.name, gate: 'human' }],
     }),
-    personas: new Map([[writer.name, writer]]),
+    personas: EngineFixtures.personasByName([writer]),
   };
 }
 
@@ -73,10 +70,10 @@ class ApprovalScreen {
     ['brief.md', 'findings.md', 'notes.md']
       .filter(name => name !== missing)
       .forEach(name => {
-        h.writeTaskFile('T-001', name, [`See ${LINK}`, ...numbered(name)].join('\n\n'));
+        h.writeTaskFile('T-001', name, [`See ${LINK}`, ...numberedLines(PARAGRAPHS, name)].join('\n\n'));
       });
 
-    h.writeRunLog('T-001', RUN, numbered('turn'));
+    h.writeRunLog('T-001', RUN, numberedLines(PARAGRAPHS, 'turn'));
     await h.start();
 
     return new ApprovalScreen(h, `Approve ${gate.stage} for T-001? y/n`);
@@ -84,17 +81,6 @@ class ApprovalScreen {
 
   asks(): boolean {
     return this.h.statusRow().includes(this.question);
-  }
-
-  /** The first cell of `text`. */
-  cellOf(text: string): { x: number; y: number } {
-    const rows = this.h.frame().split('\n');
-    const y = rows.findIndex(row => row.includes(text));
-    if (y < 0) {
-      throw new Error(`"${text}" is not in the frame:\n${this.h.frame()}`);
-    }
-
-    return { x: rows[y]?.indexOf(text) ?? 0, y };
   }
 
   /** The number of the first line shown of the open file. */
@@ -106,15 +92,8 @@ class ApprovalScreen {
     await this.h.pressRapidly(...Array.from({ length: PAST_THE_END }, () => key));
   }
 
-  /** Whether the Context card titled `title` has the cyan border. */
-  isFocused(title: string): boolean {
-    const { x, y } = this.cellOf(`│ ${title}`);
-
-    return this.h.styledFrame().styleAt(y, x).fg === PALETTE.cyan;
-  }
-
   async wheelOverFile(direction: 'down' | 'up'): Promise<void> {
-    await this.h.wheel(direction, this.cellOf('lines '));
+    await this.h.wheel(direction, this.h.cellOf('lines '));
   }
 }
 
@@ -153,13 +132,13 @@ describe('scroll keys in the approve prompt', () => {
   it('gives the Context reader the focus border until the prompt closes', async () => {
     const screen = await ApprovalScreen.open(CONTEXT_GATE);
     await screen.h.press(KEYS.enter, 'a');
-    expect(screen.isFocused('findings.md')).toBe(true);
-    expect(screen.isFocused('Context')).toBe(false);
+    expect(screen.h.isCardFocused('findings.md')).toBe(true);
+    expect(screen.h.isCardFocused('Context')).toBe(false);
 
     await screen.h.press('n');
 
-    expect(screen.isFocused('findings.md')).toBe(false);
-    expect(screen.isFocused('Context')).toBe(true);
+    expect(screen.h.isCardFocused('findings.md')).toBe(false);
+    expect(screen.h.isCardFocused('Context')).toBe(true);
   });
 });
 
@@ -185,7 +164,7 @@ describe('the wheel in the approve prompt', () => {
     const before = screen.h.rawFrame();
 
     await screen.h.wheel('down', HEADER_CELL);
-    await screen.h.wheel('down', screen.cellOf('Overview'));
+    await screen.h.wheel('down', screen.h.cellOf('Overview'));
 
     expect(screen.h.rawFrame()).toBe(before);
   });
@@ -196,8 +175,8 @@ describe('the wheel in the approve prompt', () => {
     await screen.wheelOverFile('down');
     const before = screen.h.rawFrame();
 
-    await screen.h.wheel('down', screen.cellOf('> findings.md'));
-    await screen.h.wheel('up', screen.cellOf('> findings.md'));
+    await screen.h.wheel('down', screen.h.cellOf('> findings.md'));
+    await screen.h.wheel('up', screen.h.cellOf('> findings.md'));
 
     expect(screen.h.rawFrame()).toBe(before);
   });
@@ -211,10 +190,9 @@ describe('answering after scrolling', () => {
     await screen.wheelOverFile('up');
     await screen.h.press('j');
     const before = screen.h.rawFrame();
-    const log = tabStripCells(3).find(cell => cell.tab === 'log');
 
-    await screen.h.click({ x: (log?.start ?? 0) + 1, y: screen.cellOf('Overview').y });
-    await screen.h.click(screen.cellOf('lines '));
+    await screen.h.click(screen.h.tabCell('log', 3));
+    await screen.h.click(screen.h.cellOf('lines '));
 
     expect(screen.h.rawFrame()).toBe(before);
     expect(screen.h.app.approve).not.toHaveBeenCalled();
@@ -226,12 +204,12 @@ describe('answering after scrolling', () => {
     await screen.h.press(KEYS.enter, 'a');
     const before = screen.h.rawFrame();
 
-    await screen.h.click(screen.cellOf(LINK));
+    await screen.h.click(screen.h.cellOf(LINK));
     expect(screen.h.opened).toEqual([]);
     expect(screen.h.rawFrame()).toBe(before);
 
     await screen.h.press('n');
-    await screen.h.click(screen.cellOf(LINK));
+    await screen.h.click(screen.h.cellOf(LINK));
     expect(screen.h.opened).toEqual([LINK]);
   });
 
@@ -240,7 +218,7 @@ describe('answering after scrolling', () => {
     await screen.h.press('a', 'j');
     const before = screen.h.rawFrame();
 
-    await screen.h.click(screen.cellOf('notes.md'));
+    await screen.h.click(screen.h.cellOf('notes.md'));
 
     expect(screen.h.rawFrame()).toBe(before);
   });
@@ -291,16 +269,15 @@ describe('answering after scrolling', () => {
 
 describe('a gate with no file to show', () => {
   const NO_FILE = { stage: 'survey', file: undefined };
-  const MISSING_FILE = { stage: 'survey', file: 'findings.md' };
   const TO_CONTEXT = [KEYS.enter, 'l', 'l', 'l', KEYS.down];
 
   it.each([
     { name: 'no key file, from the list', gate: NO_FILE, keys: [] },
     { name: 'no key file, from Log', gate: NO_FILE, keys: [KEYS.enter, 'L'] },
     { name: 'no key file, from Context', gate: NO_FILE, keys: TO_CONTEXT },
-    { name: 'a missing file, from the list', gate: MISSING_FILE, keys: [] },
-    { name: 'a missing file, from Log', gate: MISSING_FILE, keys: [KEYS.enter, 'L'] },
-    { name: 'a missing file, from Context', gate: MISSING_FILE, keys: TO_CONTEXT },
+    { name: 'a missing file, from the list', gate: CONTEXT_GATE, keys: [] },
+    { name: 'a missing file, from Log', gate: CONTEXT_GATE, keys: [KEYS.enter, 'L'] },
+    { name: 'a missing file, from Context', gate: CONTEXT_GATE, keys: TO_CONTEXT },
     { name: 'a missing brief.md, from Brief', gate: BRIEF_GATE, keys: [KEYS.enter, 'l', 'l', KEYS.down] },
   ])('scrolls nothing: $name', async ({ gate, keys }) => {
     const screen = await ApprovalScreen.open(gate, gate.file);

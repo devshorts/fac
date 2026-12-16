@@ -12,6 +12,7 @@ import { FactoryPaths } from '../paths/factory-paths.js';
 import { App, type TuiAppProps } from '../tui/app.js';
 import { DEFAULT_KEY_BINDINGS } from '../tui/key-binding-set.js';
 import { type TerminalSize } from '../tui/screen-layout.js';
+import { tabStripCells, type ViewTab } from '../tui/task-view/task-view-state.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
 import { PALETTE } from '../views/palette.js';
@@ -127,6 +128,18 @@ export class TuiHarness {
     return this.selectedTabCell()?.label.trim();
   }
 
+  /** The cell of the heading of the bordered card titled `title`. */
+  cardHeading(title: string): { x: number; y: number } {
+    const heading = `│ ${title}`;
+    const rows = this.frame().split('\n');
+    const y = rows.findIndex((row, index) => rows[index - 1]?.includes('╭') === true && row.includes(heading));
+    if (y < 0) {
+      throw new Error(`No card is titled "${title}":\n${this.frame()}`);
+    }
+
+    return { x: (rows[y]?.indexOf(heading) ?? 0) + 2, y };
+  }
+
   /** The first cell of `text` in the plain frame, 0-based; throws when the frame does not show it. */
   cellOf(text: string): { x: number; y: number } {
     const rows = this.frame().split('\n');
@@ -164,6 +177,13 @@ export class TuiHarness {
 
   frameCount(): number {
     return this.rendered().frames.length;
+  }
+
+  /** Whether the card titled `title` has the cyan focus border. */
+  isCardFocused(title: string): boolean {
+    const { x, y } = this.cardHeading(title);
+
+    return this.styledFrame().styleAt(y, x - 2).fg === PALETTE.cyan;
   }
 
   /** Writes an SGR left press at 0-based (x, y) with no release. */
@@ -258,6 +278,16 @@ export class TuiHarness {
 
   styledFrame(): AnsiFrame {
     return AnsiFrame.parse(this.rendered().lastFrame() ?? '');
+  }
+
+  /** The first cell of a tab's label in the tab strip of a task with `fileCount` files. */
+  tabCell(tab: ViewTab, fileCount: number): { x: number; y: number } {
+    const cell = tabStripCells(fileCount).find(candidate => candidate.tab === tab);
+    if (cell === undefined) {
+      throw new Error(`The tab strip has no ${tab} tab.`);
+    }
+
+    return { x: cell.start + 1, y: this.styledFrame().rows.findIndex(row => TAB_STRIP.test(row)) };
   }
 
   /** 'tabs' when the selected tab is filled, 'panel' when it is underlined. */

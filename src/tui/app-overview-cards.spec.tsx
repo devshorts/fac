@@ -6,6 +6,7 @@ import type { TerminalSize } from './screen-layout.js';
 
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
+import { numberedLines } from '../testing/numbered-lines.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
 import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
@@ -18,14 +19,10 @@ const CANVAS_URL = 'https://claude.ai/artifact/abc';
 const PLAN_RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });
 const POLL_MS = 20;
 
-function numbered(count: number, word: string): string[] {
-  return Array.from({ length: count }, (_, index) => `${word} ${String(index + 1).padStart(2, '0')}`);
-}
-
 const FAILURE = {
   stage: 'plan',
   reason: 'planner verdict FAIL',
-  context: ['## Findings', ...numbered(60, '- finding')].join('\n'),
+  context: ['## Findings', ...numberedLines(60, '- finding')].join('\n'),
 };
 
 /** A task whose Sent back reason, Decisions and Brief hold more text than their cards show; closed when the test ends. */
@@ -42,14 +39,14 @@ class OverviewScreen {
       pollMs?: number;
     } = {}
   ): Promise<OverviewScreen> {
-    const { links = false, events = [], decisions = numbered(12, 'decision'), size, ...appProps } = options;
+    const { links = false, events = [], decisions = numberedLines(12, 'decision'), size, ...appProps } = options;
 
     const h = TuiHarness.create([taskView('T-001', { status: 'running', runs: [PLAN_RUN], lastFailure: FAILURE })], {
       appProps,
       size,
     });
 
-    h.writeTaskFile('T-001', 'brief.md', numbered(120, 'brief').join(' '));
+    h.writeTaskFile('T-001', 'brief.md', numberedLines(120, 'brief').join(' '));
     const screen = new OverviewScreen(h);
 
     onTestFinished(() => {
@@ -74,7 +71,7 @@ class OverviewScreen {
     const rows = this.h.frame().split('\n');
 
     const body = (title: CardTitle): string => {
-      const { x, y } = this.heading(title);
+      const { x, y } = this.h.cardHeading(title);
       const bottom = rows.findIndex((row, index) => index > y && row[x - 2] === '╰');
       const right = rows[bottom]?.indexOf('╯', x) ?? 0;
 
@@ -100,21 +97,7 @@ class OverviewScreen {
 
   /** The cards drawn with a cyan border. */
   focusedCards(): CardTitle[] {
-    const frame = this.h.styledFrame();
-
-    return TITLES.filter(title => {
-      const { x, y } = this.heading(title);
-
-      return frame.styleAt(y, x - 2).fg === PALETTE.cyan;
-    });
-  }
-
-  /** The cell of a card's heading. */
-  heading(title: CardTitle): { x: number; y: number } {
-    const rows = this.h.frame().split('\n');
-    const y = rows.findIndex((row, index) => rows[index - 1]?.includes('╭') === true && row.includes(`│ ${title}`));
-
-    return { x: (rows[y]?.indexOf(`│ ${title}`) ?? 0) + 2, y };
+    return TITLES.filter(title => this.h.isCardFocused(title));
   }
 
   linkHighlighted(text: string): boolean {
@@ -156,7 +139,7 @@ describe('Overview card focus', () => {
     const screen = await OverviewScreen.open();
 
     for (const title of ['Decisions', 'Brief', 'Sent back reason', 'Links'] as const) {
-      await screen.h.click(screen.heading(title));
+      await screen.h.click(screen.h.cardHeading(title));
       expect(screen.focusedCards()).toEqual([title]);
     }
   });
@@ -234,7 +217,7 @@ describe('Overview card scrolling', () => {
     await screen.h.press(KEYS.down);
     const before = screen.bodies();
 
-    await screen.h.wheel('up', screen.heading('Decisions'));
+    await screen.h.wheel('up', screen.h.cardHeading('Decisions'));
 
     expect(screen.changedSince(before)).toEqual(['Decisions']);
     expect(screen.bodies().Decisions).toContain('decision 09');
@@ -284,7 +267,7 @@ describe('new lines in Decisions', () => {
     const screen = await OverviewScreen.open({ pollMs: POLL_MS });
     await screen.h.press(...TO_DECISIONS, KEYS.up, KEYS.up, KEYS.down, KEYS.down);
 
-    screen.decide(numbered(13, 'decision'));
+    screen.decide(numberedLines(13, 'decision'));
     await screen.h.waitForReload();
 
     expect(screen.bodies().Decisions).toContain(ADDED);
@@ -292,10 +275,10 @@ describe('new lines in Decisions', () => {
 
   it('show again once the wheel scrolls the card back down', async () => {
     const screen = await OverviewScreen.open({ pollMs: POLL_MS });
-    await screen.h.wheel('up', screen.heading('Decisions'));
-    await screen.h.wheel('down', screen.heading('Decisions'));
+    await screen.h.wheel('up', screen.h.cardHeading('Decisions'));
+    await screen.h.wheel('down', screen.h.cardHeading('Decisions'));
 
-    screen.decide(numbered(13, 'decision'));
+    screen.decide(numberedLines(13, 'decision'));
     await screen.h.waitForReload();
 
     expect(screen.bodies().Decisions).toContain(ADDED);
@@ -306,7 +289,7 @@ describe('new lines in Decisions', () => {
     await screen.h.press(...TO_DECISIONS, KEYS.up);
     const before = screen.bodies();
 
-    screen.decide(numbered(13, 'decision'));
+    screen.decide(numberedLines(13, 'decision'));
     await screen.h.waitForReload();
 
     expect(screen.changedSince(before)).toEqual([]);

@@ -4,10 +4,10 @@ import type { TaskView } from '../engine/engine-contracts.js';
 
 import { type FactoryConfig, WorkflowSchema } from '../config/schema.js';
 import { agentRun, commandRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { numberedLines } from '../testing/numbered-lines.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
 import { type HeaderRows, panelTop, type TerminalSize } from './screen-layout.js';
-import { tabStripCells, type ViewTab } from './task-view/task-view-state.js';
 import { MOUSE_REPORTING_OFF, MOUSE_REPORTING_ON } from './terminal/terminal-mouse-mode.js';
 
 const SIZE: TerminalSize = { columns: 100, rows: 40 };
@@ -30,29 +30,8 @@ afterEach(() => {
   });
 });
 
-function turns(count: number): string[] {
-  return Array.from({ length: count }, (_, index) => `turn ${String(index + 1).padStart(2, '0')}`);
-}
-
-/** The first cell of `text` in the plain frame. */
-function cellOf(h: TuiHarness, text: string): { x: number; y: number } {
-  const rows = h.frame().split('\n');
-  const y = rows.findIndex(row => row.includes(text));
-  if (y < 0) {
-    throw new Error(`"${text}" is not in the frame:\n${h.frame()}`);
-  }
-
-  return { x: rows[y]?.indexOf(text) ?? 0, y };
-}
-
 /** A running task's header has no note. */
 const HEADER_ROWS: HeaderRows = 2;
-
-function tabCell(tab: ViewTab, fileCount: number): { x: number; y: number } {
-  const cell = tabStripCells(fileCount).find(candidate => candidate.tab === tab);
-
-  return { x: (cell?.start ?? 0) + 1, y: HEADER_ROWS };
-}
 
 function prHarness(): TuiHarness {
   const h = harness([taskView('T-001', { status: 'running', runs: [PR_RUN] })]);
@@ -86,7 +65,7 @@ describe('links', () => {
     await h.start();
     await h.press(KEYS.enter);
 
-    await h.click(cellOf(h, '#6'));
+    await h.click(h.cellOf('#6'));
 
     expect(h.opened).toEqual([PR_URL]);
   });
@@ -106,7 +85,7 @@ describe('links', () => {
         .filter(row => row.length > SIZE.columns)
     ).toEqual([]);
 
-    await h.click(cellOf(h, 'https://example.com/x'));
+    await h.click(h.cellOf('https://example.com/x'));
 
     expect(h.opened).toEqual(['https://example.com/x']);
   });
@@ -115,7 +94,7 @@ describe('links', () => {
 describe('wheel', () => {
   it('scrolls Chat history under the pointer while the tab bar keeps focus', async () => {
     const h = harness([taskView('T-001', { status: 'running', runs: [PLAN_RUN] })]);
-    h.writeRunLog('T-001', PLAN_RUN, turns(60));
+    h.writeRunLog('T-001', PLAN_RUN, numberedLines(60, 'turn'));
     await h.start();
     await h.press(KEYS.enter, KEYS.right);
     expect(h.frame()).toContain('turn 60');
@@ -129,13 +108,13 @@ describe('wheel', () => {
 
   it('scrolls the Context reader under the pointer', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
-    h.writeTaskFile('T-001', 'brief.md', turns(80).join('\n\n'));
+    h.writeTaskFile('T-001', 'brief.md', numberedLines(80, 'turn').join('\n\n'));
     await h.start();
     await h.press(KEYS.enter);
-    await h.click(tabCell('context', 1));
+    await h.click(h.tabCell('context', 1));
     expect(h.frame()).toContain('lines 1-');
 
-    await h.wheel('down', cellOf(h, 'lines 1-'));
+    await h.wheel('down', h.cellOf('lines 1-'));
 
     expect(h.frame()).toContain('lines 4-');
   });
@@ -152,14 +131,14 @@ describe('wheel', () => {
     harnesses.push(h);
     await h.start();
     await h.press(KEYS.enter);
-    const now = cellOf(h, 'next');
-    const bodyTop = { x: 4, y: cellOf(h, 'Stage times').y + 1 };
+    const now = h.cellOf('next');
+    const bodyTop = { x: 4, y: h.cellOf('Stage times').y + 1 };
     expect(h.frame().split('\n')[bodyTop.y]).toContain('> step-01');
 
     await h.wheel('down', bodyTop);
 
     expect(h.frame().split('\n')[bodyTop.y]).toContain('  step-04');
-    expect(cellOf(h, 'next')).toEqual(now);
+    expect(h.cellOf('next')).toEqual(now);
     expect(h.tabCue()).toBe('tabs');
   });
 });
@@ -170,7 +149,7 @@ describe('clicks', () => {
     await h.start();
     await h.press(KEYS.enter);
 
-    await h.click(tabCell('log', 0));
+    await h.click(h.tabCell('log', 0));
 
     expect(h.activeTab()).toBe('Log');
     expect(h.tabCue()).toBe('tabs');
@@ -181,7 +160,7 @@ describe('clicks', () => {
     h.writeTaskFile('T-001', 'brief.md', '# Brief\n\nBody.\n');
     await h.start();
     await h.press(KEYS.enter);
-    await h.click(tabCell('brief', 1));
+    await h.click(h.tabCell('brief', 1));
     expect(h.tabCue()).toBe('tabs');
 
     await h.click({ x: 4, y: panelTop(HEADER_ROWS) + 3 });
@@ -196,10 +175,10 @@ describe('clicks', () => {
     h.writeTaskFile('T-001', 'plan.md', '# Plan title\n');
     await h.start();
     await h.press(KEYS.enter);
-    await h.click(tabCell('context', 2));
+    await h.click(h.tabCell('context', 2));
     expect(h.frame()).toContain('Brief title');
 
-    await h.click(cellOf(h, 'plan.md'));
+    await h.click(h.cellOf('plan.md'));
 
     expect(h.frame()).toContain('> plan.md');
     expect(h.frame()).toContain('Plan title');
@@ -225,7 +204,7 @@ describe('dashboard', () => {
     await h.start();
     expect(h.selectedTaskId()).toBe('T-001');
 
-    const second = cellOf(h, 'T-002  -       paused');
+    const second = h.cellOf('T-002  -       paused');
     await h.click(second);
 
     expect(h.selectedTaskId()).toBe('T-002');
@@ -267,7 +246,7 @@ describe('mouse mode', () => {
     await h.start();
     await h.press(KEYS.enter);
 
-    await h.click(tabCell('log', 0));
+    await h.click(h.tabCell('log', 0));
 
     expect(h.mouseWrites).toEqual([]);
     expect(h.activeTab()).toBe('Overview');

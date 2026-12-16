@@ -76,16 +76,6 @@ async function openFiles({
   return h;
 }
 
-function cellOf(h: TuiHarness, text: string): { x: number; y: number } {
-  const rows = h.frame().split('\n');
-  const y = rows.findIndex(row => row.includes(text));
-  if (y < 0) {
-    throw new Error(`"${text}" is not in the frame:\n${h.frame()}`);
-  }
-
-  return { x: rows[y]?.indexOf(text) ?? 0, y };
-}
-
 /** The text of the hunk header whose rows carry the selection bar. */
 function selectedHunkHeader(h: TuiHarness): string | undefined {
   return h
@@ -184,7 +174,7 @@ describe('Files tab', () => {
 
   it('focuses the list and keeps the file on a click on a directory', async () => {
     const h = await openFiles();
-    const firstFile = cellOf(h, '> * M   app.ts');
+    const firstFile = h.cellOf('> * M   app.ts');
     const directory = { x: firstFile.x, y: firstFile.y - 1 };
     expect(h.frame().split('\n')[directory.y]?.slice(directory.x)).toMatch(/^ {6}src\/ /);
 
@@ -234,7 +224,7 @@ describe('Files tab', () => {
   it('stacks the panes below 100 columns, the list over eight diff rows', async () => {
     const h = await openFiles({ size: NARROW });
 
-    expect(cellOf(h, 'src/app.ts  modified').y).toBeGreaterThan(cellOf(h, '> * M   app.ts').y);
+    expect(h.cellOf('src/app.ts  modified').y).toBeGreaterThan(h.cellOf('> * M   app.ts').y);
     expect(h.frame()).toContain('hunk 1 of 2   lines 1-8 of 35');
     expect(h.frame().split('\n')).toHaveLength(NARROW.rows);
 
@@ -288,16 +278,16 @@ describe('Files tab', () => {
 
   it('scrolls the diff with the wheel and selects files and hunks with a click', async () => {
     const h = await openFiles();
-    const diff = cellOf(h, '+first');
+    const diff = h.cellOf('+first');
 
     await h.wheel('down', diff);
     expect(h.frame()).toContain('lines 4-');
     await h.wheel('up', diff);
-    await h.click(cellOf(h, '+beta 3'));
+    await h.click(h.cellOf('+beta 3'));
     expect(selectedHunkHeader(h)).toContain('beta');
     expect(h.footerRow()).toContain('esc back to files');
 
-    await h.click(cellOf(h, 'other.ts'));
+    await h.click(h.cellOf('other.ts'));
     expect(h.frame()).toContain('src/other.ts  modified, committed');
     expect(h.footerRow()).toContain('pick file');
   });
@@ -463,7 +453,7 @@ describe('Files message input', () => {
     await h.press('m');
     await h.type('half a thought');
 
-    await h.click(cellOf(h, 'other.ts'));
+    await h.click(h.cellOf('other.ts'));
     expect(h.frame()).not.toContain('half a thought');
     await h.press('m');
 

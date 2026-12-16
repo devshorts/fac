@@ -73,6 +73,15 @@ describe('buildClaudeArgs', () => {
     expect(args).not.toContain('--session-id');
   });
 
+  it('passes the effort after the model, and no flag without one', () => {
+    const session = { kind: 'new', id: 'sid-5' } as const;
+
+    const args = buildClaudeArgs(input({ model: 'sonnet', effort: 'low' }), session);
+
+    expect(args.slice(args.indexOf('--model'))).toEqual(['--model', 'sonnet', '--effort', 'low']);
+    expect(buildClaudeArgs(input({ model: 'sonnet' }), session)).not.toContain('--effort');
+  });
+
   it('passes persona tools for full permissions and drops an empty system prompt', () => {
     const args = buildClaudeArgs(input({ permissions: 'full', allowedTools: ['WebFetch'], systemPrompt: '' }), {
       kind: 'new',

@@ -48,6 +48,8 @@ export type StageResult =
  *   `rebase conflict persisted after <n> attempts; conflicting files: <files joined by ", ">`, else stage=onFail,
  *   status ready, pendingFeedback = failureContext, and conflictFix = { stage, skips: the stages after onFail and
  *   before this one, up to the first command stage }, absent when skips is empty.
+ * fail or conflict that goes back to onFail -> lowEffortFixes[onFail] = active when it had no entry and its fixWith
+ *   selects low-effort for the cause, spent when it had one.
  * conflict without onFail -> blocked (note=reason).
  * blocked -> blocked whatever onFail says, note `<reason>; fix it, then fac resume <id>`; loops, conflictLoops, cycles,
  *   pendingFeedback and conflictFix are unchanged.
@@ -59,6 +61,7 @@ export type StageResult =
  *   the same line, after ". ".
  * skipped -> next stage (status ready) or done when last; ignores the gate; keeps note, pendingFeedback and loops.
  * pass or skipped that moves to the next stage -> keeps conflictFix when its skips list that stage, else removes it.
+ * a stage the task leaves, to the next stage, back to onFail or to done -> its active lowEffortFixes entry becomes spent.
  * Always sets updatedAt=now. pass clears pendingFeedback and sets conflictLoops[stage] to 0.
  */
 export type ApplyStageResult = (input: {
@@ -85,15 +88,16 @@ export type InboxEffect =
 /**
  * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).
  * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate; else ignored.
- * reply(stage,text): if awaiting_gate and stage matches -> status ready, conflictFix removed, effect revise; else
- *   ignored.
+ * reply(stage,text): if awaiting_gate and stage matches -> status ready, conflictFix removed, the stage's active
+ *   lowEffortFixes entry becomes spent, effect revise; else ignored.
  * message(text): awaiting_gate -> same as reply for the current stage; other statuses -> effect chat.
  * pause: ready|running -> paused. stop: same as pause. resume: paused|blocked|failed -> ready, note cleared,
- *   loops[stage] and conflictLoops[stage] reset to 0, cycles reset to 0 when it was blocked, conflictFix kept.
+ *   loops[stage] and conflictLoops[stage] reset to 0, cycles reset to 0 when it was blocked, conflictFix and
+ *   lowEffortFixes kept.
  *   Ignored otherwise.
  * resume(from): paused|blocked|failed and resumeFromProblem undefined -> stage=from, ready, note/lastFailure/
  *   pendingFeedback/conflictFix removed, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage),
- *   cycles reset to 0 when it was blocked,
+ *   cycles reset to 0 when it was blocked, an active lowEffortFixes[task.stage] becomes spent,
  *   pendingFeedback = `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the
  *   stage before the move back to from). Invalid from or other status: ignored.
  * cancel: any status except done|cancelled -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback

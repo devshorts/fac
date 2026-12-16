@@ -13,6 +13,7 @@ import type { WebHost } from './web/web-host.js';
 import { writeFileUnder } from './cli/file-writer.js';
 import { buildProgram } from './cli/program.js';
 import { initFactory } from './config/init.js';
+import { lowEffortWarnings } from './config/low-effort.js';
 import { FactoryError } from './engine/errors.js';
 import { FactoryApp } from './engine/factory-app.js';
 import { cliEnvironment } from './env/process.environment.js';
@@ -81,6 +82,17 @@ function webHost(opener: LinkOpener): WebHost {
   };
 }
 
+/** Opens the app and prints the warnings of its config to stderr, so that stdout stays readable by scripts. */
+function openFactoryApp(...args: Parameters<typeof FactoryApp.open>): FactoryAppApi {
+  const app = FactoryApp.open(...args);
+
+  for (const warning of lowEffortWarnings(app.config.personas)) {
+    io.err(warning);
+  }
+
+  return app;
+}
+
 function createContext(cwd: string): CliContext {
   let app: Promise<FactoryAppApi> | undefined;
   const cliArgv = [process.execPath, fileURLToPath(import.meta.url)];
@@ -91,7 +103,7 @@ function createContext(cwd: string): CliContext {
   return {
     io,
     openApp: () => {
-      app ??= Promise.resolve(FactoryApp.open(cwd, { cliArgv, environment: childEnvironment }));
+      app ??= Promise.resolve(openFactoryApp(cwd, { cliArgv, environment: childEnvironment }));
 
       return app;
     },

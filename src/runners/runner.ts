@@ -19,6 +19,8 @@ export interface RunRequest {
   /** Task context and the stage instruction. */
   firstMessage: string;
   model?: string;
+  /** claude: --effort <level>. agy ignores it. */
+  effort?: string;
   permissions: PermissionLevel;
   claudeFullMode: ClaudeFullMode;
   /** claude: false starts the session without skills, MCP servers and subagents. agy ignores it. */

@@ -291,10 +291,12 @@ describe('TUI App task list', () => {
   });
 
   it('shows the short list footer', async () => {
-    const h = await started([taskView('T-001', { status: 'running' })]);
+    const h = TuiHarness.create([taskView('T-001', { status: 'running' })], { size: { columns: 120 } });
+    harnesses.push(h);
+    await h.start();
 
     expect(h.frame()).toContain(
-      'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help'
+      'x cancel  up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help'
     );
 
     expect(h.frame()).not.toContain('A all');

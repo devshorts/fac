@@ -134,6 +134,13 @@ describe('KeyBindingSet.footer', () => {
     expect(keys.footer('prompt', { inputEmpty: false })).toContainEqual({ key: 'ctrl+n', label: 'send' });
   });
 
+  it('puts the cancel key first in the dashboard footer while the task can be cancelled', () => {
+    const [first, ...rest] = DEFAULT_KEY_BINDINGS.footer('dashboard', { taskCancellable: true });
+
+    expect(first).toEqual({ key: 'x', label: 'cancel' });
+    expect(rest).toEqual(DEFAULT_KEY_BINDINGS.footer('dashboard', { taskCancellable: false }));
+  });
+
   it.each(['input', 'files-input'] as const)('keeps the send label of an empty %s', scope => {
     expect(DEFAULT_KEY_BINDINGS.footer(scope, { inputEmpty: true })).toEqual(DEFAULT_KEY_BINDINGS.footer(scope));
   });

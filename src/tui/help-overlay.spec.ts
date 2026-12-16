@@ -7,7 +7,7 @@ import { CUSTOM_KEYS_FILE, customKeys } from '../testing/key-overrides.js';
 import { lineAt } from '../testing/line-at.js';
 import { helpLines } from './help-overlay.js';
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
-import { REORDER_TERMINAL_NOTE } from './key-bindings.js';
+import { KEY_BINDINGS, REORDER_TERMINAL_NOTE } from './key-bindings.js';
 import { lineText } from './text/styled-text.js';
 
 describe('README', () => {
@@ -15,6 +15,16 @@ describe('README', () => {
     const readme = fs.readFileSync(path.join(path.dirname(packageDefaultsDir()), 'README.md'), 'utf8');
 
     expect(readme).toContain(REORDER_TERMINAL_NOTE);
+  });
+
+  it('describes the cancel key after the queue keys, in the words of the key table', () => {
+    const readme = fs.readFileSync(path.join(path.dirname(packageDefaultsDir()), 'README.md'), 'utf8');
+    const rows = readme.split('\n').filter(line => line.startsWith('| '));
+    const queueRow = rows.findIndex(line => line.startsWith('| T/shift+home, B/shift+end '));
+    const description = KEY_BINDINGS.find(row => row.action === 'cancel-task')?.description ?? '';
+
+    expect(rows[queueRow + 1]).toMatch(/^\| x /);
+    expect(rows[queueRow + 1]?.toLowerCase()).toContain(description.toLowerCase());
   });
 });
 
@@ -35,6 +45,14 @@ describe('helpLines', () => {
     );
 
     expect(text.some(line => line.startsWith('=') && line.includes('default split'))).toBe(true);
+  });
+
+  it('lists the cancel key right after the queue keys', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
+    const queueBottom = text.findIndex(line => line.startsWith('B/shift+end '));
+
+    expect(text[queueBottom + 1]).toMatch(/^x +Cancel /);
+    expect(text.filter(line => line.startsWith('x '))).toHaveLength(1);
   });
 
   it('lists the dashboard pane keys and the prompt section', () => {

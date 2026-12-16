@@ -18,7 +18,7 @@ import { fileFlowTextLines } from '../graph/file-flow-text.js';
 import { buildFileFlow } from '../graph/file-flow.js';
 import { type GraphTextLine, graphTextLines } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
-import { isStopped, type TaskState } from '../tasks/task-state.js';
+import { isStopped, type TaskState, TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { summarizeChanges } from '../views/change-size.js';
 import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
@@ -1018,7 +1018,12 @@ export function App({
       <Box flexDirection="column" height={size.rows} overflow="hidden">
         {body()}
         <StatusRow width={size.columns}>{statusContent()}</StatusRow>
-        <KeyFooter scope={scope} inputEmpty={promptActive && isEmptyDraft(promptDraft)} width={size.columns} />
+        <KeyFooter
+          scope={scope}
+          inputEmpty={promptActive && isEmptyDraft(promptDraft)}
+          taskCancellable={current !== undefined && !TERMINAL_STATUSES.has(current.task.status)}
+          width={size.columns}
+        />
       </Box>
     </KeyBindingsProvider>
   );

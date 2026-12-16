@@ -8,9 +8,9 @@ import type { ShellRunner, ShellRunResult } from '../process/process-launcher.js
 import type { RunKind, TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { PersonaRuns } from './driver-persona-runs.js';
-import type { InboxRunChannel } from './driver-run-channel.js';
+import type { StageRun } from './driver-stage-run.js';
 import type { TaskRecord } from './driver-task-record.js';
-import type { PromptInput, StageResult } from './engine-contracts.js';
+import type { StageResult } from './engine-contracts.js';
 
 import { renderGateNote, usesPrNumber } from '../config/gate-note.js';
 import {
@@ -26,7 +26,6 @@ import {
   type Persona,
   type PersonaEntry,
   type PersonaGroupStage,
-  personaOutputs,
   type PersonaStage,
   type Stage,
   type TrialChecksStage,
@@ -45,13 +44,10 @@ import {
   readGateQuestions,
 } from '../tasks/gate-questions.js';
 import { buildCommandEnv } from './command-env.js';
+import { JudgedPersonaRuns } from './driver-judged-persona-runs.js';
 import { combinePersonaResults, type PersonaOutcome, type PersonaResult } from './persona-results.js';
-import { buildPrompt } from './prompt.js';
 import { parseRebaseConflict } from './rebase-conflict.js';
-import { parseSignals } from './signals.js';
-import { flagsReadFrom } from './stage-lookup.js';
 import { stageFitsSize, stageSkipReason } from './stage-skip.js';
-import { withSizeSignal } from './task-sizing.js';
 import { waitsAtGate } from './transitions.js';
 
 export interface StageExecutorDeps {
@@ -67,24 +63,18 @@ export interface StageExecutorDeps {
   cliArgv: readonly string[];
 }
 
-export interface StageRun {
-  record: TaskRecord;
-  channel: InboxRunChannel;
-  /** Feedback from a reply at the gate: resume the stage's last session with it. */
-  revision?: string;
-}
-
 interface RecordedShellRun extends ShellRunResult {
   /** Absolute path of the run log, which holds every output line. */
   logPath: string;
 }
 
-/** Task file name -> mtime in ms just before a run; undefined when the file did not exist. */
-type FileTimes = ReadonlyMap<string, number | undefined>;
-
 /** Runs one stage (or the setup command) and reports its StageResult. Never changes status itself. */
 export class StageExecutor {
-  constructor(private readonly deps: StageExecutorDeps) {}
+  private readonly judgedRuns: JudgedPersonaRuns;
+
+  constructor(private readonly deps: StageExecutorDeps) {
+    this.judgedRuns = new JudgedPersonaRuns({ ...deps, commandEnv: task => this.commandEnv(task) });
+  }
 
   async execute(stage: Stage, run: StageRun): Promise<StageResult> {
     try {
@@ -98,23 +88,6 @@ export class StageExecutor {
     } catch (error) {
       return { kind: 'error', reason: `${stage.name}: ${(error as Error).message}` };
     }
-  }
-
-  promptFor(stage: PromptInput['stage'], input: { record: TaskRecord; persona: Persona; feedback?: string }) {
-    const { record, persona } = input;
-    const task = record.state;
-
-    return buildPrompt({
-      persona,
-      stage,
-      task,
-      taskDir: this.deps.paths.taskDir(task.id),
-      worktree: this.deps.paths.absolute(task.worktree),
-      readsPresent: new Map(persona.reads.map(name => [name, this.mtimeOf(task.id, name) !== undefined])),
-      config: this.deps.config,
-      env: this.commandEnv(task),
-      feedback: input.feedback,
-    });
   }
 
   async setup(command: string, run: StageRun): Promise<StageResult> {
@@ -187,124 +160,13 @@ export class StageExecutor {
     });
   }
 
-  /**
-   * Messages that arrived after the agent's final turn belong to the session that just ran, so they are sent there
-   * before the stage result moves the task on. A pause or stop ends delivery; the driver handles it. A failed delivery
-   * also ends it without changing the stage result: the messages go back to the channel for the driver's hand-over.
-   */
-  private async deliverLateMessages(input: {
-    record: TaskRecord;
-    channel: InboxRunChannel;
-    stage: string;
-    persona: Persona;
-    sessionId: string;
-  }): Promise<void> {
-    const { channel } = input;
-
-    for (;;) {
-      if (channel.control() !== 'continue') {
-        return;
-      }
-      const messages = channel.takeMessages();
-      if (messages.length === 0) {
-        return;
-      }
-
-      try {
-        await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
-      } catch (error) {
-        channel.returnUndelivered({ texts: messages, reason: (error as Error).message });
-
-        return;
-      }
-    }
-  }
-
-  /** `## <file>`, a blank line and the content of each file that exists; undefined when none does. */
-  private fileSections(taskId: string, names: readonly string[]): string | undefined {
-    const sections = names.flatMap(name => {
-      const content = this.deps.store.readTaskFile(taskId, name);
-
-      return content === undefined ? [] : [`## ${name}\n\n${content}`];
-    });
-
-    return sections.length > 0 ? sections.join('\n\n') : undefined;
-  }
-
-  private finishPersonaRun(input: {
-    record: TaskRecord;
-    stage: Pick<Stage, 'name'>;
-    persona: Persona;
-    runId: string;
-    before: FileTimes;
-    turnTexts: readonly string[];
-  }): PersonaOutcome {
-    const { record, persona, before } = input;
-    const signals = parseSignals(input.turnTexts, flagsReadFrom(this.deps.config.workflow, input.stage.name));
-    const { verdict, needsHuman, size, flags } = signals;
-    record.updateRun(input.runId, { verdict, needsHuman, size, flags });
-    if (size !== undefined) {
-      record.update(task => ({ ...task, size: withSizeSignal(task.size, size) }));
-    }
-    const lastTurn = input.turnTexts.at(-1) ?? '';
-    if (persona.captureTo !== undefined) {
-      if (lastTurn.trim() === '') {
-        const reason = `${persona.name} returned no text for ${persona.captureTo}`;
-
-        return { kind: 'fail', reason, failureContext: `${reason}; see the run log for what the agent did.` };
-      }
-      this.deps.store.writeTaskFile(record.taskId, persona.captureTo, lastTurn);
-    }
-
-    return this.judgePersona({
-      record,
-      persona,
-      before,
-      verdict: signals.verdict,
-      lastTurn,
-      needsHuman: signals.needsHuman,
-    });
-  }
-
-  private judgePersona(input: {
-    record: TaskRecord;
-    persona: Persona;
-    before: FileTimes;
-    verdict: 'fail' | 'pass' | undefined;
-    needsHuman: boolean | undefined;
-    lastTurn: string;
-  }): PersonaOutcome {
-    const { persona, record, before } = input;
-    const unwritten = persona.writes.filter(name => !this.wasWritten(record.taskId, { name, before }));
-    if (unwritten.length > 0) {
-      const reason = `${persona.name} did not write ${unwritten.join(', ')}`;
-
-      return { kind: 'fail', reason, failureContext: reason };
-    }
-    if (persona.verdict && input.verdict !== 'pass') {
-      const reason = input.verdict === 'fail' ? `${persona.name} verdict FAIL` : `${persona.name} gave no verdict`;
-
-      return {
-        kind: 'fail',
-        reason,
-        failureContext: this.fileSections(record.taskId, persona.writes) ?? input.lastTurn,
-      };
-    }
-
-    return { kind: 'pass', needsHuman: input.needsHuman };
-  }
-
-  private mtimeOf(taskId: string, name: string): number | undefined {
-    return this.deps.store.taskFileMtime(taskId, name)?.getTime();
-  }
-
   private async persona(stage: PersonaStage, run: StageRun): Promise<StageResult> {
     const { taskId } = run.record;
     if (stage.gate !== 'auto') {
       this.deps.store.removeTaskFile(taskId, GATE_QUESTIONS_FILE);
     }
 
-    const { result } = await this.personaRun(stage, stage, run);
+    const { result } = await this.judgedRuns.run(stage, stage, run);
 
     return this.withGateNote({ stage, persona: this.deps.personaRuns.forStage(stage), taskId, result });
   }
@@ -329,54 +191,6 @@ export class StageExecutor {
     return combinePersonaResults(results);
   }
 
-  /** Runs one persona of the stage and judges it. */
-  private async personaRun(
-    stage: PersonaGroupStage | PersonaStage,
-    entry: PersonaEntry,
-    run: StageRun
-  ): Promise<PersonaResult> {
-    const { record } = run;
-    const runs = this.deps.personaRuns;
-    const persona = runs.forStage(entry);
-    const resumeSessionId = run.revision === undefined ? undefined : runs.lastSession(record, stage.name)?.sessionId;
-    const prompt = this.promptFor(stage, { record, persona, feedback: run.revision ?? record.state.pendingFeedback });
-    const outputs = personaOutputs(persona);
-    const before: FileTimes = new Map(outputs.map(name => [name, this.mtimeOf(record.taskId, name)]));
-
-    const { runId, outcome } = await runs.run({
-      record,
-      channel: run.channel,
-      stage: stage.name,
-      persona,
-      prompt,
-      resumeSessionId,
-    });
-
-    if (outcome.stopped) {
-      return { result: { kind: 'stopped' }, written: undefined };
-    }
-    if (outcome.exitCode !== 0) {
-      const reason = `${persona.name} exited with code ${outcome.exitCode}`;
-
-      return { result: { kind: 'error', reason }, written: undefined };
-    }
-
-    const result = this.finishPersonaRun({ record, stage, persona, runId, before, turnTexts: outcome.turnTexts });
-    if (outcome.sessionId !== undefined) {
-      await this.deliverLateMessages({
-        record,
-        channel: run.channel,
-        stage: stage.name,
-        persona,
-        sessionId: outcome.sessionId,
-      });
-    }
-
-    const written = outputs.filter(name => this.wasWritten(record.taskId, { name, before }));
-
-    return { result, written: this.fileSections(record.taskId, written) };
-  }
-
   /** A persona fac cannot run counts as an error of that persona, so the rest of the round still runs. */
   private async personaRunOrError(
     stage: PersonaGroupStage,
@@ -384,7 +198,7 @@ export class StageExecutor {
     run: StageRun
   ): Promise<PersonaResult> {
     try {
-      return await this.personaRun(stage, entry, run);
+      return await this.judgedRuns.run(stage, entry, run);
     } catch (error) {
       const reason = `${stage.name}: ${entry.persona}: ${(error as Error).message}`;
 
@@ -512,13 +326,6 @@ export class StageExecutor {
 
       return { kind: 'pass' };
     });
-  }
-
-  /** Compared with the file's own mtime, not the clock, so a file left by an earlier run never counts. */
-  private wasWritten(taskId: string, input: { name: string; before: FileTimes }): boolean {
-    const mtime = this.mtimeOf(taskId, input.name);
-
-    return mtime !== undefined && mtime !== input.before.get(input.name);
   }
 
   /** When the task will wait at the gate without a usable gate.json, the gate note says the questions are only in markdown. */

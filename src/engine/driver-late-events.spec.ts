@@ -143,6 +143,22 @@ describe('TaskDriver messages after the last poll', () => {
     expect(done.note).toBe(heldMessagesNote({ stage: 'build', deliveryFailure: 'runner crashed' }));
   });
 
+  it('keeps a late message as feedback with a note when the saved session is missing', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+
+    h.runner.enqueue(doneBeforeEvent(h, task.id, { type: 'message', text: 'also do X' }), {
+      turns: [],
+      sessionMissing: true,
+    });
+
+    const done = await h.drive(task.id);
+
+    expect(done).toMatchObject({ status: 'done', pendingFeedback: 'also do X' });
+
+    expect(done.note).toBe(heldMessagesNote({ stage: 'build', deliveryFailure: 'the saved session no longer exists' }));
+  });
+
   it('includes messages still queued when a late delivery fails', async () => {
     const h = harness({ stages: [buildStage] });
     const task = h.newTask();

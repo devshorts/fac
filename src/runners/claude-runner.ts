@@ -64,7 +64,6 @@ class ClaudeRun {
   private readonly request: RunRequest;
   private readonly scheduler: TimerScheduler;
   private readonly seenResults = new Set<string>();
-  private readonly session: ClaudeSession;
   private sessionId: string;
   private sessionMissing = false;
   private stdinOpen = true;
@@ -75,7 +74,6 @@ class ClaudeRun {
   constructor(input: ClaudeRunInput) {
     this.request = input.request;
     this.child = input.child;
-    this.session = input.session;
     this.sessionId = input.session.id;
     this.awaitingResume = input.session.kind === 'resume';
     this.exitGraceMs = input.exitGraceMs;
@@ -161,8 +159,10 @@ class ClaudeRun {
       return;
     }
     this.seenResults.add(line.dedupKey);
-    if (this.session.kind === 'resume' && line.startupFailureReason === RESUME_TARGET_NOT_FOUND) {
-      this.endMissingSession();
+    const resumeFailed = this.awaitingResume && (line.isError || line.startupFailureReason !== undefined);
+    if (resumeFailed && line.startupFailureReason === RESUME_TARGET_NOT_FOUND) {
+      this.sessionMissing = true;
+      this.endInput();
 
       return;
     }
@@ -170,6 +170,11 @@ class ClaudeRun {
     this.turnTexts.push(line.text);
     this.usage.addTokens(line.tokens);
     this.usage.reportSessionCost(line.sessionCostUsd);
+    if (resumeFailed) {
+      this.endInput();
+
+      return;
+    }
     this.afterResult();
   }
 
@@ -182,8 +187,8 @@ class ClaudeRun {
     this.groupKilled = this.child.kill();
   }
 
-  private endMissingSession(): void {
-    this.sessionMissing = true;
+  /** Ends the input without taking the channel's messages, so they stay for the next run. */
+  private endInput(): void {
     if (this.stdinOpen) {
       this.closeStdin();
     }

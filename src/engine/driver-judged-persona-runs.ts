@@ -92,7 +92,12 @@ export class JudgedPersonaRuns {
       }
 
       try {
-        await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
+        const { outcome } = await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
+        if (outcome.sessionMissing === true) {
+          channel.returnUndelivered({ texts: messages, reason: 'the saved session no longer exists' });
+
+          return;
+        }
       } catch (error) {
         channel.returnUndelivered({ texts: messages, reason: (error as Error).message });
 

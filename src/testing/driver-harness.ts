@@ -14,13 +14,15 @@ import { TempRepo, type TempRepoInput } from './temp-repo.js';
 export interface DriverHarnessInput extends TempRepoInput {
   store?: (paths: FactoryPaths, env: RuntimeEnv) => TaskStore;
   pullRequests?: (deps: Pick<GhPullRequestServiceDeps, 'git' | 'launcher'>) => PullRequestService;
+  /** argv prefix that commands see as FAC_CLI, e.g. BuiltCli.argv; defaults to `fac`. */
+  cliArgv?: readonly string[];
 }
 
 /** RepoDriverHarness with FakeRunner standing in for both agent CLIs. */
 export class DriverHarness extends RepoDriverHarness {
   private constructor(
     repo: TempRepo,
-    input: Pick<DriverHarnessInput, 'pullRequests' | 'store'>,
+    input: Pick<DriverHarnessInput, 'cliArgv' | 'pullRequests' | 'store'>,
     readonly runner: FakeRunner
   ) {
     super({
@@ -30,6 +32,7 @@ export class DriverHarness extends RepoDriverHarness {
       runners: { claude: runner, agy: runner },
       store: input.store,
       pullRequests: input.pullRequests,
+      cliArgv: input.cliArgv,
     });
   }
 

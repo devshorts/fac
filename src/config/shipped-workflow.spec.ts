@@ -153,7 +153,7 @@ describe('shipped workflow', () => {
 
     const fetchAt = run.indexOf('git fetch origin "$FAC_BASE_BRANCH"');
     const rebaseAt = run.indexOf('git rebase "origin/$FAC_BASE_BRANCH"');
-    const pushAt = run.indexOf('git push --force-with-lease');
+    const pushAt = run.indexOf('git -- push --force-with-lease');
     expect(fetchAt).toBeGreaterThanOrEqual(0);
     expect(rebaseAt).toBeGreaterThan(fetchAt);
     expect(pushAt).toBeGreaterThan(rebaseAt);

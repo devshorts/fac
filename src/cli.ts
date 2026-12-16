@@ -18,6 +18,7 @@ import { FactoryApp } from './engine/factory-app.js';
 import { cliEnvironment } from './env/process.environment.js';
 import { systemEnv } from './env/runtime-env.js';
 import { CliGitService } from './git/cli-git-service.js';
+import { runTeedGit } from './git/teed-git-command.js';
 import { FactoryPaths } from './paths/factory-paths.js';
 import { UserConfigPaths } from './paths/user-config-paths.js';
 import { type LinkOpener, systemLinkOpener } from './process/link-opener.js';
@@ -109,6 +110,14 @@ function createContext(cwd: string): CliContext {
         uiPreferencesFile: userConfig.uiPreferencesFile,
       }),
     runInteractive,
+    // LANGUAGE keeps git's messages in English for classifyGitFailure; LC_ALL would also change what hooks see.
+    runGit: args =>
+      runTeedGit(args, {
+        cwd,
+        env: { ...childEnvironment, LANGUAGE: 'en' },
+        stdout: process.stdout,
+        stderr: process.stderr,
+      }),
     readFile,
     writeFile: (file, content) => writeFileUnder(cwd, file, content),
     sleep: ms => delay(ms),

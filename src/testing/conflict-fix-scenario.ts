@@ -14,6 +14,9 @@ import { type SizedPersonaStage, SizedWorkflow } from './sized-workflow.js';
 const STAGES: ReadonlySet<string> = new Set(['build', 'structure', 'review', 'pr', 'ci', 'merge']);
 const SHARED_FILE = 'shared.txt';
 
+/** Stands in for FAC_CLI: `fac git -- <args>` runs plain git, and every other fac command fails. */
+const GIT_ONLY_CLI = ['sh', '-c', '[ "$1" = git ] || exit 1; shift 2; exec git "$@"', 'fac'];
+
 export interface ConflictFixScenarioOptions {
   /** Files that both the task and other tasks edit; default one, shared.txt. */
   sharedFiles?: readonly string[];
@@ -54,7 +57,11 @@ export class ConflictFixScenario {
         stage.name === 'pr' && prConflictLoops !== undefined ? { ...stage, conflictLoops: prConflictLoops } : stage
       );
 
-    const harness = DriverHarness.create({ workflow: { ...workflow, stages }, personas: SizedWorkflow.personas() });
+    const harness = DriverHarness.create({
+      workflow: { ...workflow, stages },
+      personas: SizedWorkflow.personas(),
+      cliArgv: GIT_ONLY_CLI,
+    });
 
     sharedFiles.forEach(file => {
       harness.repo.writeFile(file, 'line one\n');

@@ -1,10 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
-import { DriverHarness } from '../testing/driver-harness.js';
 import { FakeFactoryApp, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
@@ -144,12 +143,7 @@ describe('buildTaskRow over a fake app', () => {
 
 describe('buildTaskRow at a stage with several personas', () => {
   it('builds the row without a persona', async () => {
-    const h = DriverHarness.create(new TastingWorkflow().input());
-
-    onTestFinished(() => {
-      h.dispose();
-    });
-
+    const h = TastingWorkflow.harness();
     const task = await TastingWorkflow.failedTask(h);
 
     const row = buildTaskRow(h.app, new RunLogCaches(h.app), readTaskRowSource(h.app, h.app.getTask(task.id)));

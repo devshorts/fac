@@ -11,6 +11,12 @@ export const EngineFixtures = {
     return PersonaSchema.parse({ name: 'planner', description: 'Plans', prompt: 'You plan.', ...overrides });
   },
 
+  personasByName(inputs: readonly unknown[]): Map<string, Persona> {
+    const personas = inputs.map(input => PersonaSchema.parse(input));
+
+    return new Map(personas.map(persona => [persona.name, persona]));
+  },
+
   /** An unstarted ready task, i.e. one in the queue; queueRank is omitted when undefined. */
   queuedTask(id: string, queueRank?: string, overrides: Partial<TaskState> = {}): TaskState {
     return EngineFixtures.task({

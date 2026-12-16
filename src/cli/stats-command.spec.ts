@@ -148,8 +148,7 @@ describe('fac stats <id>', () => {
   });
 
   it('counts every persona run of a stage that runs several', async () => {
-    const h = DriverHarness.create(new TastingWorkflow().input());
-    harnesses.push(h);
+    const h = TastingWorkflow.harness();
     const task = await TastingWorkflow.failedTask(h);
 
     const { tableRows } = await run(h, ['stats', task.id]);

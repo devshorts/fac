@@ -1,10 +1,12 @@
+import { onTestFinished } from 'vitest';
+
 import type { FactoryConfig } from '../config/schema.js';
 import type { TaskState } from '../tasks/task-state.js';
-import type { DriverHarness } from './driver-harness.js';
 import type { ScriptedRun, ScriptedTurn } from './fake-runner.js';
 import type { PersonaInput, TempRepoInput, WorkflowInput } from './temp-repo.js';
 
-import { PersonaSchema, WorkflowSchema } from '../config/schema.js';
+import { DriverHarness } from './driver-harness.js';
+import { EngineFixtures } from './engine-fixtures.js';
 
 export type Taster = 'heat' | 'salt' | 'sour';
 
@@ -53,6 +55,17 @@ export class TastingWorkflow {
     return failed;
   }
 
+  /** A harness over a repo with this workflow, disposed when the test ends. */
+  static harness(options: TastingOptions = {}): DriverHarness {
+    const h = DriverHarness.create(new TastingWorkflow(options).input());
+
+    onTestFinished(() => {
+      h.dispose();
+    });
+
+    return h;
+  }
+
   static serve(): ScriptedRun {
     return { turns: [{ text: 'Served.' }] };
   }
@@ -76,17 +89,16 @@ export class TastingWorkflow {
 
   config(): FactoryConfig {
     const { workflow, personas } = this.input();
-    const parsed = personas.map(persona => PersonaSchema.parse(persona));
 
     return {
-      workflow: WorkflowSchema.parse(workflow),
-      personas: new Map(parsed.map(persona => [persona.name, persona])),
+      workflow: EngineFixtures.workflow(workflow),
+      personas: EngineFixtures.personasByName(personas),
       contextDocs: [],
       localNotes: new Map(),
     };
   }
 
-  input(): TempRepoInput {
+  private input(): TempRepoInput {
     return { workflow: this.workflow(), personas: this.personas() };
   }
 

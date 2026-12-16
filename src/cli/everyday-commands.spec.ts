@@ -156,8 +156,7 @@ describe('fac status', () => {
   });
 
   it('shows the note of a stage that runs several personas', async () => {
-    const h = DriverHarness.create(new TastingWorkflow().input());
-    harnesses.push(h);
+    const h = TastingWorkflow.harness();
     const task = await TastingWorkflow.failedTask(h);
 
     const list = await statusOutput(h, []);

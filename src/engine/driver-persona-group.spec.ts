@@ -1,23 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 
-import { DriverHarness } from '../testing/driver-harness.js';
-import { type TastingOptions, TastingWorkflow } from '../testing/tasting-workflow.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 
-const { cook, serve, taste, tasteRound } = TastingWorkflow;
-
-function tasting(options: TastingOptions = {}): DriverHarness {
-  const h = DriverHarness.create(new TastingWorkflow(options).input());
-
-  onTestFinished(() => {
-    h.dispose();
-  });
-
-  return h;
-}
+const { cook, harness, serve, taste, tasteRound } = TastingWorkflow;
 
 function stages(task: TaskState): string[] {
   return task.runs.map(run => run.stage);
@@ -29,7 +18,7 @@ function tasters(task: TaskState): (string | undefined)[] {
 
 describe('a stage with several personas', () => {
   it('passes only after every persona has run and passed', async () => {
-    const h = tasting();
+    const h = harness();
     const task = h.newTask();
     h.runner.enqueue(cook(), ...tasteRound(), serve());
 
@@ -44,7 +33,7 @@ describe('a stage with several personas', () => {
     { failing: 'only salt', fails: ['salt'] },
     { failing: 'every persona', fails: ['salt', 'heat', 'sour'] },
   ] as const)('sends cook the files of all three once when $failing fails', async ({ fails }) => {
-    const h = tasting();
+    const h = harness();
     const task = h.newTask();
     const verdicts = Object.fromEntries(fails.map(taster => [taster, { verdict: 'FAIL' as const }]));
     h.runner.enqueue(cook(), ...tasteRound(verdicts), cook(), ...tasteRound(), serve());
@@ -62,7 +51,7 @@ describe('a stage with several personas', () => {
   });
 
   it('leaves out a file that a persona wrote only in an earlier round', async () => {
-    const h = tasting();
+    const h = harness();
     const task = h.newTask();
 
     const touchHeat = () => {
@@ -87,7 +76,7 @@ describe('a stage with several personas', () => {
   });
 
   it('blocks after the last loop with a note that names only the personas that failed', async () => {
-    const h = tasting();
+    const h = harness();
     const task = h.newTask();
     const round = tasteRound({ salt: { verdict: 'FAIL' }, sour: { verdict: 'FAIL' } });
     h.runner.enqueue(cook(), ...round, cook(), ...round);
@@ -104,7 +93,7 @@ describe('a stage with several personas', () => {
   });
 
   it('runs only the entries that fit the size of the task', async () => {
-    const h = tasting({ entries: { salt: { sizes: ['medium', 'large'] } } });
+    const h = harness({ entries: { salt: { sizes: ['medium', 'large'] } } });
     const task = h.newTask('Fix typo', 'small');
     h.runner.enqueue(cook(), taste('heat'), taste('sour'), serve());
 
@@ -115,7 +104,7 @@ describe('a stage with several personas', () => {
   });
 
   it('runs every entry for a task without a size', async () => {
-    const h = tasting({ entries: { salt: { sizes: ['medium', 'large'] } } });
+    const h = harness({ entries: { salt: { sizes: ['medium', 'large'] } } });
     const task = h.newTask();
     h.runner.enqueue(cook(), ...tasteRound(), serve());
 
@@ -125,7 +114,7 @@ describe('a stage with several personas', () => {
   });
 
   it('keeps the entries of the round when a persona changes the size of the task', async () => {
-    const h = tasting({ entries: { sour: { sizes: ['medium', 'large'] } } });
+    const h = harness({ entries: { sour: { sizes: ['medium', 'large'] } } });
     const task = h.newTask();
     const shrink = { turns: [{ text: 'SIZE: SMALL\nVERDICT: PASS', files: { 'salt.md': 'a' } }] };
     h.runner.enqueue(cook(), shrink, taste('heat'), taste('sour'), serve());
@@ -137,7 +126,7 @@ describe('a stage with several personas', () => {
   });
 
   it('finishes the round after a crash, fails the task and runs every persona again on resume', async () => {
-    const h = tasting();
+    const h = harness();
     const task = h.newTask();
     h.runner.enqueue(cook(), ...tasteRound({ salt: { exitCode: 2 } }));
 
@@ -160,7 +149,7 @@ describe('a stage with several personas', () => {
   });
 
   it('names the persona fac could not run and still runs the others', async () => {
-    const h = tasting();
+    const h = harness();
     const task = h.newTask();
 
     const unplug = () => {
@@ -176,7 +165,7 @@ describe('a stage with several personas', () => {
   });
 
   it('keeps one run record per persona', async () => {
-    const h = tasting();
+    const h = harness();
     const task = h.newTask();
 
     h.runner.enqueue(
@@ -207,7 +196,7 @@ describe('a stage with several personas', () => {
   });
 
   it('gives vars.check only to the personas that run it', async () => {
-    const h = tasting({ vars: { check: 'make check' }, personas: { salt: { runsCheck: false } } });
+    const h = harness({ vars: { check: 'make check' }, personas: { salt: { runsCheck: false } } });
     const task = h.newTask();
     h.runner.enqueue(cook(), ...tasteRound(), serve());
 
@@ -222,7 +211,7 @@ describe('halting a stage with several personas', () => {
   it.each([{ type: 'pause' }, { type: 'stop' }] as const)(
     'starts no further persona after a $type, and resume runs them all',
     async ({ type }) => {
-      const h = tasting();
+      const h = harness();
       const task = h.newTask();
 
       const during = () => {
@@ -246,7 +235,7 @@ describe('halting a stage with several personas', () => {
   );
 
   it('starts no further persona after the driver is interrupted', async () => {
-    const h = tasting();
+    const h = harness();
     const task = h.newTask();
     const driver = h.driver();
     let interrupted: Promise<void> | undefined;

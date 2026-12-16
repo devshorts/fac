@@ -27,6 +27,7 @@ import { formatCommandLogLine } from '../runners/log-format.js';
 import { buildDecisionLog, type DecisionEntry, newestFirst } from '../tasks/decision-log.js';
 import { sampleChangeSet } from './changed-file-fixtures.js';
 import { FakeRunner } from './fake-runner.js';
+import { UnsuppliedFactoryApp } from './unsupplied-factory-app.js';
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
 
@@ -170,21 +171,21 @@ export function pipelineTestConfig(): FactoryConfig {
 export const EMPTY_CHANGE_SET: ChangeSet = sampleChangeSet([]);
 
 /** FactoryAppApi fake: vi.fn for mutating calls, fixed views, real FactoryPaths over a temp repo root. */
-export class FakeFactoryApp implements FactoryAppApi {
-  readonly addDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
-  readonly approve = vi.fn<(taskId: string, source: GateSource) => void>();
-  readonly cancel = vi.fn<(taskId: string, input: CancelInput) => Promise<CancelReport>>(taskId =>
+export class FakeFactoryApp extends UnsuppliedFactoryApp {
+  override readonly addDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
+  override readonly approve = vi.fn<(taskId: string, source: GateSource) => void>();
+  override readonly cancel = vi.fn<(taskId: string, input: CancelInput) => Promise<CancelReport>>(taskId =>
     Promise.resolve({ taskId, steps: [], failed: false })
   );
-  readonly changeSet = vi.fn<FactoryAppApi['changeSet']>(() => EMPTY_CHANGE_SET);
-  readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
-  readonly deleteTask = vi.fn<(taskId: string) => DeleteReport>(() => ({ keptBranch: undefined }));
-  readonly ensureDriver = vi.fn<(taskId: string) => void>();
+  override readonly changeSet = vi.fn<FactoryAppApi['changeSet']>(() => EMPTY_CHANGE_SET);
+  override readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
+  override readonly deleteTask = vi.fn<(taskId: string) => DeleteReport>(() => ({ keptBranch: undefined }));
+  override readonly ensureDriver = vi.fn<(taskId: string) => void>();
   /** Inbox events per task id. */
   readonly inbox = new Map<string, InboxEvent[]>();
-  readonly listTasks = vi.fn<() => TaskView[]>(() => this.views);
+  override readonly listTasks = vi.fn<() => TaskView[]>(() => this.views);
   /** Applies planMove to the views, so the next listTasks() shows the new order. */
-  readonly moveQueued = vi.fn<(taskId: string, move: QueueMove) => string[]>((taskId, move) => {
+  override readonly moveQueued = vi.fn<(taskId: string, move: QueueMove) => string[]>((taskId, move) => {
     const tasks = this.views.map(view => view.task);
     const ranked = withRanks(tasks, planMove(orderQueue(tasks), taskId, move));
     this.views = this.views.map((view, index) => ({ ...view, task: ranked[index] ?? view.task }));
@@ -192,7 +193,7 @@ export class FakeFactoryApp implements FactoryAppApi {
     return [];
   });
   /** Appends a ready task titled input.title with the next T-NNN id; never starts it. */
-  readonly newTask = vi.fn<(input: NewTaskInput) => NewTaskResult>(input => {
+  override readonly newTask = vi.fn<(input: NewTaskInput) => NewTaskResult>(input => {
     const id = `T-${String(this.views.length + 1).padStart(3, '0')}`;
 
     const view = taskView(id, {
@@ -206,63 +207,53 @@ export class FakeFactoryApp implements FactoryAppApi {
 
     return { task: created.task, started: false };
   });
-  readonly pause = vi.fn<(taskId: string, input: PauseInput) => void>();
+  override readonly pause = vi.fn<(taskId: string, input: PauseInput) => void>();
   /** Defaults to a worktree and a branch and no PR. */
-  readonly previewCancel = vi.fn<(taskId: string) => Promise<CancelPreview>>(taskId =>
+  override readonly previewCancel = vi.fn<(taskId: string) => Promise<CancelPreview>>(taskId =>
     Promise.resolve({ taskId, worktree: true, branch: true })
   );
-  readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
-  readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
-  readonly resume = vi.fn<(taskId: string, options?: ResumeOptions) => void>();
+  override readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
+  override readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
+  override readonly resume = vi.fn<(taskId: string, options?: ResumeOptions) => void>();
   /** Defaults to no agent session. */
-  readonly resumeTarget = vi.fn<(taskId: string) => ResumeTarget | undefined>(() => undefined);
-  readonly say = vi.fn<(taskId: string, text: string) => void>((taskId, text) => {
+  override readonly resumeTarget = vi.fn<(taskId: string) => ResumeTarget | undefined>(() => undefined);
+  override readonly say = vi.fn<(taskId: string, text: string) => void>((taskId, text) => {
     this.inbox.set(taskId, [...this.inboxEvents(taskId), { type: 'message', text, at: FAKE_SAY_AT }]);
   });
-  readonly setHold = vi.fn<(taskId: string, hold: Hold | undefined) => string[]>(() => []);
-  readonly startQueued = vi.fn<() => string[]>(() => []);
-  readonly stop = vi.fn<(taskId: string) => void>();
+  override readonly setHold = vi.fn<(taskId: string, hold: Hold | undefined) => string[]>(() => []);
+  override readonly startQueued = vi.fn<() => string[]>(() => []);
+  override readonly stop = vi.fn<(taskId: string) => void>();
   /** Defaults to no worktree. */
-  readonly worktreeChanges = vi.fn<(taskId: string) => Promise<WorktreeChanges | undefined>>(() =>
+  override readonly worktreeChanges = vi.fn<(taskId: string) => Promise<WorktreeChanges | undefined>>(() =>
     Promise.resolve(undefined)
   );
-  readonly worktreeHead = vi.fn<FactoryAppApi['worktreeHead']>(() => undefined);
+  override readonly worktreeHead = vi.fn<FactoryAppApi['worktreeHead']>(() => undefined);
 
   constructor(
-    readonly paths: FactoryPaths,
+    paths: FactoryPaths,
     private views: TaskView[],
-    readonly config: FactoryConfig = tuiTestConfig()
-  ) {}
+    config: FactoryConfig = tuiTestConfig()
+  ) {
+    super(paths, config);
+  }
 
-  allDecisions(): DecisionEntry[] {
+  override allDecisions(): DecisionEntry[] {
     return newestFirst(this.views.map(view => this.decisionLog(view.task.id)));
   }
 
-  answer(): never {
-    throw new Error('not used');
-  }
-
-  chatParser(run: RunRecord): ChatLogParser | undefined {
+  override chatParser(run: RunRecord): ChatLogParser | undefined {
     return run.runner === undefined ? undefined : new FakeRunner().chatParser();
   }
 
-  decisionLog(taskId: string): DecisionEntry[] {
+  override decisionLog(taskId: string): DecisionEntry[] {
     return buildDecisionLog(taskId, this.inboxEvents(this.getTask(taskId).task.id));
   }
 
-  drive(): never {
-    throw new Error('not used');
-  }
-
-  formatLogLine(run: RunRecord, raw: string): string | undefined {
+  override formatLogLine(run: RunRecord, raw: string): string | undefined {
     return run.runner === undefined ? formatCommandLogLine(raw) : new FakeRunner().formatLogLine(raw);
   }
 
-  gateQuestions(): never {
-    throw new Error('not used');
-  }
-
-  getTask(taskId: string): TaskView {
+  override getTask(taskId: string): TaskView {
     const view = this.views.find(candidate => candidate.task.id === taskId);
     if (view === undefined) {
       throw new FactoryError(`No task ${taskId}.`);
@@ -271,19 +262,11 @@ export class FakeFactoryApp implements FactoryAppApi {
     return view;
   }
 
-  inboxEvents(taskId: string): InboxEvent[] {
+  override inboxEvents(taskId: string): InboxEvent[] {
     return this.inbox.get(taskId) ?? [];
   }
 
-  onboardingReview(): never {
-    throw new Error('not used');
-  }
-
-  prBody(): never {
-    throw new Error('not used');
-  }
-
-  queue(): QueuedTaskView[] {
+  override queue(): QueuedTaskView[] {
     const entries = queueEntries(this.views.map(view => view.task));
 
     return entries.map(({ task, ...entry }) => ({ ...entry, view: this.getTask(task.id) }));
@@ -292,9 +275,5 @@ export class FakeFactoryApp implements FactoryAppApi {
   /** Swaps in a view for the task with the same id; the next listTasks() shows it. */
   replaceView(next: TaskView): void {
     this.views = this.views.map(view => (view.task.id === next.task.id ? next : view));
-  }
-
-  startOnboarding(): never {
-    throw new Error('not used');
   }
 }

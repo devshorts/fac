@@ -6,7 +6,6 @@ import type { TaskView } from '../../engine/engine-contracts.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
 import type { PullRequestRef } from '../../views/pull-request-ref.js';
 import type { TaskViewLayout } from '../screen-layout.js';
-import type { ViewState } from './task-view-state.js';
 
 import { configForTask } from '../../engine/task-workflow.js';
 import { buildDecisionLog } from '../../tasks/decision-log.js';
@@ -30,6 +29,7 @@ import { plainLine, span, type Span, type StyledLine } from '../text/styled-text
 import { labelledRow, wrapLines, wrapSpans } from '../text/word-wrap.js';
 import { chatLines } from './chat-lines.js';
 import { buildHeader, type TaskViewHeader } from './task-view-header.js';
+import { shownFile, type ViewState } from './task-view-state.js';
 
 /** A labelled task fact the Links card shows after the links. */
 export interface TaskFact {
@@ -253,6 +253,13 @@ function logTabLines(content: TextTabContent, width: number): StyledLine[] {
   return [...title, ...wrapLines(content.logLines, width).map(line => plainLine(line))];
 }
 
+function shownFileLines(state: Pick<ViewState, 'file' | 'tab'>, files: readonly TaskFileLines[]): readonly string[] {
+  const names = files.map(file => file.name);
+  const shown = shownFile(state, names);
+
+  return shown === undefined ? [] : linesOfTaskFile(files, shown);
+}
+
 /** Lines of the scrollable text of `state.tab`; [] for Overview and for a log with no output. */
 export function textTabLines(
   state: Pick<ViewState, 'file' | 'tab' | 'toolsExpanded'>,
@@ -266,9 +273,9 @@ export function textTabLines(
     case 'chat':
       return chatLines(content.chat, { width: layout.textWidth, expandTools: state.toolsExpanded });
     case 'brief':
-      return renderMarkdown(linesOfTaskFile(content.files, TASK_BRIEF_FILE), layout.textWidth);
+      return renderMarkdown(shownFileLines(state, content.files), layout.textWidth);
     case 'context':
-      return renderMarkdown(content.files[state.file]?.lines ?? [], layout.context.readerWidth);
+      return renderMarkdown(shownFileLines(state, content.files), layout.context.readerWidth);
     case 'log':
       return logTabLines(content, layout.textWidth);
   }

@@ -360,9 +360,9 @@ export function App({
 
   const approvalFileShown =
     mode.kind === 'confirm' &&
-    mode.file !== undefined &&
+    mode.keyFile !== undefined &&
     frame !== undefined &&
-    shownFile(frame.shown, detail.files) === mode.file;
+    shownFile(frame.shown, detail.files) === mode.keyFile;
 
   const dashboard = buildDashboardFrame({ size, rows, selected, split: { ratio: split.ratio, runningLines } });
   const detailShown = dashboard.layout.arrangement === 'stacked';
@@ -597,7 +597,7 @@ export function App({
     openApproval: pending => {
       const task = views.find(view => view.task.id === pending.taskId)?.task;
       const keyFile = task === undefined ? undefined : keyFileOf(task);
-      setMode({ kind: 'confirm', pending, file: keyFile, returnTo: screen });
+      setMode({ kind: 'confirm', pending, keyFile, returnTo: screen });
       setScreen({ kind: 'view', taskId: pending.taskId });
       setViewState(showFile(frame === undefined ? INITIAL_VIEW : frame.shown, detail.files, keyFile));
       if (frame === undefined) {

@@ -140,7 +140,7 @@ export function showFile(state: ViewState, files: readonly string[], file: strin
 }
 
 /** The task file on screen: the brief on the Brief tab, the selected file on Context; undefined elsewhere or when it is gone. */
-export function shownFile(state: ViewState, files: readonly string[]): string | undefined {
+export function shownFile(state: Pick<ViewState, 'file' | 'tab'>, files: readonly string[]): string | undefined {
   if (state.tab === 'brief') {
     return files.includes(TASK_BRIEF_FILE) ? TASK_BRIEF_FILE : undefined;
   }

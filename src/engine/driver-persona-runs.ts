@@ -5,7 +5,7 @@ import type { TaskRecord } from './driver-task-record.js';
 import type { BuiltPrompt } from './engine-contracts.js';
 
 import { checkCommandOf } from '../config/check-command.js';
-import { personaForStage, type StagePersona } from '../config/stage-persona.js';
+import { personaForStage, type PersonaOverrides } from '../config/stage-persona.js';
 import { RunLog } from '../runners/run-log.js';
 import { agentSessionName } from '../tasks/agent-session.js';
 import { FactoryError } from './errors.js';
@@ -51,7 +51,7 @@ export class PersonaRuns {
   }
 
   /** The stage's persona with the stage's reads and writes (config/stage-persona.ts). */
-  forStage(stage: StagePersona): Persona {
+  forStage(stage: PersonaOverrides): Persona {
     const persona = personaForStage(this.deps.config.personas, stage);
     if (persona === undefined) {
       throw new FactoryError(`Persona "${stage.persona}" is not defined; add .factory/personas/${stage.persona}.yaml`);

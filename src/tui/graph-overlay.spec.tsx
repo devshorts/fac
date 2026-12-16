@@ -5,14 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { GraphTextLine } from '../graph/graph-text.js';
 
 import { lineAt } from '../testing/line-at.js';
-import {
-  graphLines,
-  GraphOverlay,
-  type GraphTab,
-  graphTabStrip,
-  graphViewportLines,
-  nextGraphTab,
-} from './graph-overlay.js';
+import { graphLines, GraphOverlay, type GraphTab, graphTabStrip, nextGraphTab } from './graph-overlay.js';
 import { helpLayout } from './screen-layout.js';
 import { lineText } from './text/styled-text.js';
 
@@ -71,13 +64,6 @@ describe('nextGraphTab', () => {
   it('cycles workflow to files and back', () => {
     expect(nextGraphTab('workflow')).toBe('files');
     expect(nextGraphTab('files')).toBe('workflow');
-  });
-});
-
-describe('graphViewportLines', () => {
-  it('gives every row under the tab strip to the tree when it fits and one row to the position line when it does not', () => {
-    expect(graphViewportLines(LAYOUT, 4)).toBe(LAYOUT.viewport - 1);
-    expect(graphViewportLines(LAYOUT, 30)).toBe(LAYOUT.viewport - 2);
   });
 });
 

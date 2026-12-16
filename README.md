@@ -153,9 +153,9 @@ tabs:
   (the gate questions there), `tabs`, `overview`, `text` (Brief and Log), `context` (the list of task folder
   documents), `reader` (the document you opened from it), `files` (the list of files the task changed), `diff` (the
   diff of the selected one), `files-input` (the message input under the diff) and `input` (the Chat input) in the
-  task view, `confirm` (the approve prompt), `help`, `graph`, `stage-pick`, `new-task-text` (the typed steps of the
-  new-task form) and `new-task-choice` (its pick-one steps). A key changes only in the context you name, so moving
-  `approve` everywhere takes an entry in each context that has it.
+  task view, `confirm` (the approve prompt), `help`, `graph`, `decisions`, `stage-pick`, `new-task-text` (the typed
+  steps of the new-task form) and `new-task-choice` (its pick-one steps). A key changes only in the context you name,
+  so moving `approve` everywhere takes an entry in each context that has it.
 - **A listed action replaces its default keys**; `[]` unbinds it. Actions you leave out keep their defaults.
 - **A key** is optional modifiers (`ctrl`, `alt`, `shift`, `meta`; `meta` is the same as `alt`) joined with `+`,
   then one printable character or one of `up`, `down`, `left`, `right`, `enter`, `esc`, `tab`, `space`,
@@ -194,7 +194,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | up/k, down/j                 | Brief and Log: scroll; up at the top returns to the tab bar                                                                                       |
 | tab, shift+tab               | Overview: focus the next or previous card: Stage times, Sent back reason, Now, Changes, Links, Decisions, Brief                                   |
 | up/k, down/j                 | Overview: scroll the focused card, or select a link in Links when it has any; esc returns to the tab bar                                          |
-| esc                          | step back one level: task file or diff, its list, tab bar, task list; clear the search; close the graph, any prompt, the stage picker or an input |
+| esc                          | step back one level: task file or diff, its list, tab bar, task list; clear the search; close overlays, any prompt, the stage picker and an input |
 | up/k, down/j, right/l, enter | Context: pick a task file, then right/l or enter reads it; esc returns to the list                                                                |
 | up/k, down/j, right/l, enter | Files: pick a changed file, then right/l or enter shows its diff; esc returns to the list                                                         |
 | [, ]                         | Files, in a diff: select the previous or next hunk                                                                                                |
@@ -218,6 +218,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | W                            | remove the task worktree (the branch is kept)                                                                                                     |
 | A                            | show or hide done and cancelled tasks                                                                                                             |
 | g                            | show the workflow graph; up/down scroll it, left/right switch between the workflow and files tabs                                                 |
+| D                            | show the decisions on every task, newest first; up/down scroll them, left/right show one task or all tasks                                        |
 | ?                            | show help                                                                                                                                         |
 | q                            | quit (tasks keep running)                                                                                                                         |
 

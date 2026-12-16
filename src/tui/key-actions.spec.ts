@@ -48,6 +48,10 @@ class RecordingControls implements TuiControls {
   clearedSearches = 0;
   closedApprovals = 0;
   closedStagePickers = 0;
+  decisionsClosed = 0;
+  readonly decisionsFilterSteps: number[] = [];
+  decisionsOpened = 0;
+  readonly decisionsScrolls: number[] = [];
   diffExtensions = 0;
   disarms = 0;
   readonly errors: string[] = [];
@@ -93,6 +97,10 @@ class RecordingControls implements TuiControls {
     this.closedApprovals += 1;
   }
 
+  closeDecisions(): void {
+    this.decisionsClosed += 1;
+  }
+
   closeGraph(): void {
     this.graphClosed += 1;
   }
@@ -107,6 +115,10 @@ class RecordingControls implements TuiControls {
 
   closeStagePicker(): void {
     this.closedStagePickers += 1;
+  }
+
+  cycleDecisionsFilter(delta: -1 | 1): void {
+    this.decisionsFilterSteps.push(delta);
   }
 
   disarmCancel(): void {
@@ -185,6 +197,10 @@ class RecordingControls implements TuiControls {
     this.splitResets += 1;
   }
 
+  scrollDecisions(delta: -1 | 1): void {
+    this.decisionsScrolls.push(delta);
+  }
+
   scrollGraph(delta: -1 | 1): void {
     this.graphScrolls.push(delta);
   }
@@ -195,6 +211,10 @@ class RecordingControls implements TuiControls {
 
   setNewTaskStep(step: NewTaskStep): void {
     this.formSteps.push(step);
+  }
+
+  showDecisions(): void {
+    this.decisionsOpened += 1;
   }
 
   showGraph(): void {
@@ -585,6 +605,24 @@ describe('graph keys', () => {
     const switched = await press(h, { taskId, action: 'graph-tab' });
 
     expect(switched.controls.graphTabSwitches).toBe(1);
+  });
+});
+
+describe('decisions keys', () => {
+  it('open, scroll, filter and close the decisions without a selected task', async () => {
+    const h = harness();
+
+    const opened = await press(h, { action: 'decisions' });
+    const up = await press(h, { action: 'decisions-up' });
+    const down = await press(h, { action: 'decisions-down' });
+    const prev = await press(h, { action: 'decisions-prev' });
+    const next = await press(h, { action: 'decisions-next' });
+    const closed = await press(h, { action: 'decisions-close' });
+
+    expect(opened.controls.decisionsOpened).toBe(1);
+    expect([...up.controls.decisionsScrolls, ...down.controls.decisionsScrolls]).toEqual([-1, 1]);
+    expect([...prev.controls.decisionsFilterSteps, ...next.controls.decisionsFilterSteps]).toEqual([-1, 1]);
+    expect(closed.controls.decisionsClosed).toBe(1);
   });
 });
 

@@ -7,6 +7,12 @@ export type KeyAction =
   | 'confirm-no'
   | 'confirm-yes'
   | 'copy'
+  | 'decisions'
+  | 'decisions-close'
+  | 'decisions-down'
+  | 'decisions-next'
+  | 'decisions-prev'
+  | 'decisions-up'
   | 'down'
   | 'file'
   | 'focus-file-chat'
@@ -87,6 +93,7 @@ export type ViewKeyScope =
  * context: the list of task folder documents in the task view. reader: the document opened from it.
  * files: the list of files the task changed. diff: the selected file's diff. files-input: the message input under it.
  * graph: the graph overlay, with its workflow and files tabs.
+ * decisions: the decisions overlay, with its task filter.
  * stage-pick: the "Resume <id> from:" stage picker.
  * new-task-text / new-task-choice: the new-task form's typed steps (title, one-line brief)
  * and its pick-one steps (brief, size, start).
@@ -107,6 +114,7 @@ export const KEY_SCOPES = [
   'confirm',
   'help',
   'graph',
+  'decisions',
   'stage-pick',
   'new-task-text',
   'new-task-choice',
@@ -137,6 +145,7 @@ const GENERAL_KEY_SCOPES: readonly KeyScope[] = [...TASK_KEY_SCOPES, 'gate'];
 export type HelpSectionId =
   | 'confirm'
   | 'context'
+  | 'decisions'
   | 'everywhere'
   | 'files'
   | 'gate'
@@ -164,6 +173,7 @@ export const HELP_SECTIONS: readonly { readonly id: HelpSectionId; readonly head
   { id: 'confirm', heading: 'In the approve prompt' },
   { id: 'stage-pick', heading: 'In the stage picker' },
   { id: 'graph', heading: 'In the graph' },
+  { id: 'decisions', heading: 'In the decisions log' },
   { id: 'help', heading: 'In this help' },
 ];
 
@@ -218,6 +228,7 @@ const TABS: readonly KeyScope[] = ['tabs'];
 const CONFIRM: readonly KeyScope[] = ['confirm'];
 const HELP: readonly KeyScope[] = ['help'];
 const GRAPH: readonly KeyScope[] = ['graph'];
+const DECISIONS: readonly KeyScope[] = ['decisions'];
 const STAGE_PICK: readonly KeyScope[] = ['stage-pick'];
 const INPUT: readonly KeyScope[] = ['input'];
 const FILES: readonly KeyScope[] = ['files'];
@@ -814,6 +825,13 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     helpSection: 'list',
   },
   {
+    action: 'decisions',
+    scopes: DASHBOARD,
+    keys: ['D'],
+    description: 'Show the decisions on every task, newest first',
+    helpSection: 'list',
+  },
+  {
     action: 'help',
     scopes: GENERAL_KEY_SCOPES,
     keys: ['?'],
@@ -981,6 +999,47 @@ const GRAPH_ROWS: readonly KeyBinding[] = [
   },
 ];
 
+const DECISIONS_ROWS: readonly KeyBinding[] = [
+  {
+    action: 'decisions-up',
+    scopes: DECISIONS,
+    keys: ['up', 'k'],
+    description: 'Scroll the decisions up',
+    footer: { label: 'scroll', actions: ['decisions-up', 'decisions-down'] },
+    helpSection: 'decisions',
+  },
+  {
+    action: 'decisions-down',
+    scopes: DECISIONS,
+    keys: ['down', 'j'],
+    description: 'Scroll the decisions down',
+    helpSection: 'decisions',
+  },
+  {
+    action: 'decisions-prev',
+    scopes: DECISIONS,
+    keys: ['left', 'h'],
+    description: "Show the previous task's decisions; before the first, all tasks",
+    footer: { label: 'task', actions: ['decisions-prev', 'decisions-next'] },
+    helpSection: 'decisions',
+  },
+  {
+    action: 'decisions-next',
+    scopes: DECISIONS,
+    keys: ['right', 'l'],
+    description: "Show the next task's decisions; after the last, all tasks",
+    helpSection: 'decisions',
+  },
+  {
+    action: 'decisions-close',
+    scopes: DECISIONS,
+    keys: ['esc'],
+    description: 'Close the decisions',
+    footer: { label: 'close' },
+    helpSection: 'decisions',
+  },
+];
+
 const HELP_ROWS: readonly KeyBinding[] = [
   {
     action: 'nav-up',
@@ -1016,5 +1075,6 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   ...STAGE_PICK_ROWS,
   ...NEW_TASK_ROWS,
   ...GRAPH_ROWS,
+  ...DECISIONS_ROWS,
   ...HELP_ROWS,
 ];

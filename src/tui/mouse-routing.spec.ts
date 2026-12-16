@@ -57,6 +57,14 @@ describe('routeMouse', () => {
     expect(routeMouse(leftPress(5, 5), dashboardContext({ mode: 'graph' }))).toEqual({ kind: 'none' });
   });
 
+  it('scrolls the decisions with the wheel and ignores presses on them', () => {
+    const context = dashboardContext({ mode: 'decisions' });
+
+    expect(routeMouse(wheel('down'), context)).toEqual({ kind: 'scroll-decisions', delta: 3 });
+    expect(routeMouse(wheel('up'), context)).toEqual({ kind: 'scroll-decisions', delta: -3 });
+    expect(routeMouse(leftPress(5, 5), context)).toEqual({ kind: 'none' });
+  });
+
   it('ignores the mouse while a line prompt or the approve prompt is open', () => {
     expect(routeMouse(leftPress(3, 3), dashboardContext({ mode: 'line' }))).toEqual({ kind: 'none' });
     expect(routeMouse(leftPress(3, 3), dashboardContext({ mode: 'confirm' }))).toEqual({ kind: 'none' });

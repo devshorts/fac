@@ -218,10 +218,10 @@ describe('fac status session', () => {
 describe('fac status dependencies', () => {
   it('lists what the task waits for and which open tasks wait for it, after the gate', async () => {
     const cli = new EverydayCli();
-    const [first, second, third, fourth] = ['First', 'Second', 'Third', 'Fourth'].map(title => cli.h.newTask(title).id);
-    if (first === undefined || second === undefined || third === undefined || fourth === undefined) {
-      throw new Error('expected four tasks');
-    }
+    const first = cli.h.newTask('First').id;
+    const second = cli.h.newTask('Second').id;
+    const third = cli.h.newTask('Third').id;
+    const fourth = cli.h.newTask('Fourth').id;
     cli.h.app.addDependency(third, second);
     cli.h.app.addDependency(third, first);
     cli.h.app.addDependency(fourth, first);

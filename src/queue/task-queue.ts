@@ -1,7 +1,7 @@
 import { generateKeyBetween } from 'fractional-indexing';
 
 import { FactoryError } from '../engine/errors.js';
-import { type Hold, isQueued, type TaskState, TERMINAL_STATUSES } from '../tasks/task-state.js';
+import { type Hold, isOpen, isQueued, type TaskState } from '../tasks/task-state.js';
 
 export type QueueMove =
   | { kind: 'after'; targetId: string }
@@ -186,9 +186,7 @@ export interface DependencyLinks {
 export function dependencyLinks(task: TaskState, tasks: readonly TaskState[]): DependencyLinks {
   const byId = tasksById(tasks);
 
-  const dependents = tasks.filter(
-    other => !TERMINAL_STATUSES.has(other.status) && waitsFor(other, byId).includes(task.id)
-  );
+  const dependents = tasks.filter(other => isOpen(other) && waitsFor(other, byId).includes(task.id));
 
   return { waitsFor: waitsFor(task, byId), neededBy: dependents.map(other => other.id) };
 }
@@ -237,7 +235,7 @@ export function requireKnownTask(byId: ReadonlyMap<string, TaskState>, taskId: s
 
 /** Throws a one-line FactoryError when the task is done or cancelled, so its dependencies no longer matter. */
 export function requireOpen(task: TaskState): void {
-  if (TERMINAL_STATUSES.has(task.status)) {
+  if (!isOpen(task)) {
     throw new FactoryError(`${task.id} is ${task.status}; what it waits for can no longer change.`);
   }
 }

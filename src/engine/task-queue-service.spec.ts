@@ -228,10 +228,10 @@ describe('TaskQueueService', () => {
 
   it("dropDependency with 'open' also patches started tasks and a task whose driver is alive", () => {
     const q = new QueueFixture();
-    const [first, paused, driven, done] = ['First', 'Paused', 'Driven', 'Done'].map(title => q.h.newTask(title).id);
-    if (first === undefined || paused === undefined || driven === undefined || done === undefined) {
-      throw new Error('expected four tasks');
-    }
+    const first = q.h.newTask('First').id;
+    const paused = q.h.newTask('Paused').id;
+    const driven = q.h.newTask('Driven').id;
+    const done = q.h.newTask('Done').id;
 
     for (const id of [paused, driven, done]) {
       q.service.addDependency(id, first);

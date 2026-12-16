@@ -63,7 +63,8 @@ task blocks.
 Everything is files. Task state, the inbox of your messages, run logs and the documents the
 personas write (`plan.md`, `questions.md`, `design.md`, `structure.md`, `review.md`) live in
 `.factory/tasks/<id>/`. The dashboard, the CLI and the skill only append to the inbox and start
-a driver; the driver alone changes task state.
+a driver; the driver alone changes task state, except for a task's dependencies, which fac writes
+itself under one lock for all tasks.
 
 ## Configure
 

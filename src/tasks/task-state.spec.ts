@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   holdOf,
   InboxEventSchema,
+  isOpen,
   isStopped,
   RESTING_STATUSES,
   TaskStatusSchema,
@@ -22,6 +23,14 @@ describe('holdOf', () => {
 describe('isStopped', () => {
   it('holds for blocked and failed only', () => {
     expect(TaskStatusSchema.options.filter(isStopped)).toEqual(['blocked', 'failed']);
+  });
+});
+
+describe('isOpen', () => {
+  it('holds for every status but done and cancelled', () => {
+    const closed = TaskStatusSchema.options.filter(status => !isOpen({ status }));
+
+    expect(closed.toSorted()).toEqual(['cancelled', 'done']);
   });
 });
 

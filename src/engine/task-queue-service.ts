@@ -18,7 +18,7 @@ import {
   tasksById,
 } from '../queue/task-queue.js';
 import { childIdsByParent } from '../tasks/task-family.js';
-import { type Hold, isQueued, type TaskState, TERMINAL_STATUSES } from '../tasks/task-state.js';
+import { type Hold, isOpen, isQueued, type TaskState } from '../tasks/task-state.js';
 import { patchUnderDriverLock } from './driver-lock-patch.js';
 import { FactoryError } from './errors.js';
 
@@ -30,6 +30,10 @@ export interface TaskQueueServiceDeps {
 }
 
 type QueuePatch = (task: TaskState) => TaskState;
+
+function withoutDependency(task: TaskState, dependencyId: string): string[] {
+  return task.dependsOn.filter(id => id !== dependencyId);
+}
 
 function withHold(task: TaskState, hold: Hold | undefined): TaskState {
   const { hold: _previous, ...rest } = task;
@@ -65,17 +69,13 @@ export class TaskQueueService {
    * done or cancelled; queued: only queued dependents without a live driver.
    */
   dropDependency(taskId: string, dependents: 'open' | 'queued'): string[] {
-    const isTarget = (task: TaskState): boolean =>
-      dependents === 'open' ? !TERMINAL_STATUSES.has(task.status) : this.isWaitingInQueue(task);
+    const isTarget = (task: TaskState): boolean => (dependents === 'open' ? isOpen(task) : this.isWaitingInQueue(task));
 
     return this.deps.store.editDependencies(edit => {
       const targets = edit.tasks.filter(task => task.dependsOn.includes(taskId) && isTarget(task));
 
       targets.forEach(task => {
-        edit.setDependsOn(
-          task.id,
-          task.dependsOn.filter(id => id !== taskId)
-        );
+        edit.setDependsOn(task.id, withoutDependency(task, taskId));
       });
 
       return targets.map(task => task.id);
@@ -106,10 +106,7 @@ export class TaskQueueService {
         throw new FactoryError(`${taskId} does not wait for ${dependencyId}.`);
       }
 
-      edit.setDependsOn(
-        taskId,
-        task.dependsOn.filter(id => id !== dependencyId)
-      );
+      edit.setDependsOn(taskId, withoutDependency(task, dependencyId));
     });
   }
 

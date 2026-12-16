@@ -22,6 +22,8 @@ export interface PersonaRunInput {
   channel: RunChannel;
   stage: string;
   persona: Persona;
+  /** The round of a stage with several personas; absent for any other stage. */
+  round?: number;
   prompt: BuiltPrompt;
   resumeSessionId?: string;
 }
@@ -71,6 +73,7 @@ export class PersonaRuns {
       stage: input.stage,
       kind: 'persona',
       persona: persona.name,
+      round: input.round,
       runner: persona.runner,
       model: persona.model,
       sessionId: input.resumeSessionId,

@@ -1,4 +1,4 @@
-import type { FactoryConfig, Persona, PersonaEntry } from '../config/schema.js';
+import type { FactoryConfig, Persona, PersonaEntry, PersonaGroupStage, PersonaStage } from '../config/schema.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
@@ -6,10 +6,11 @@ import type { FinishedPersonaRun, PersonaRuns } from './driver-persona-runs.js';
 import type { InboxRunChannel } from './driver-run-channel.js';
 import type { StageRun } from './driver-stage-run.js';
 import type { TaskRecord } from './driver-task-record.js';
-import type { BuiltPrompt, PromptInput } from './engine-contracts.js';
+import type { BuiltPrompt } from './engine-contracts.js';
 import type { PersonaOutcome, PersonaResult } from './persona-results.js';
 
 import { personaOutputs } from '../config/schema.js';
+import { gateFileFor } from '../tasks/gate-questions.js';
 import { taskFamily } from '../tasks/task-family.js';
 import { buildPrompt } from './prompt.js';
 import { parseSignals } from './signals.js';
@@ -26,16 +27,26 @@ export interface JudgedPersonaRunDeps {
   commandEnv: (task: TaskState) => Record<string, string>;
 }
 
+export interface JudgedRunInput {
+  stage: PersonaGroupStage | PersonaStage;
+  entry: PersonaEntry;
+  /** Only for a stage with several personas. */
+  round?: number;
+  /** Absent: the persona starts a new session. */
+  resumeSessionId?: string;
+}
+
 /** Runs one persona of a stage from prompt to verdict. The gate and the other personas are left to StageExecutor. */
 export class JudgedPersonaRuns {
   constructor(private readonly deps: JudgedPersonaRunDeps) {}
 
-  async run(stage: PromptInput['stage'], entry: PersonaEntry, run: StageRun): Promise<PersonaResult> {
+  async run(input: JudgedRunInput, run: StageRun): Promise<PersonaResult> {
+    const { stage, round } = input;
     const { record, channel } = run;
-    const persona = this.deps.personaRuns.forStage(entry);
+    const persona = this.deps.personaRuns.forStage(input.entry);
     const files = new TaskFileSnapshot(this.deps.store, record.taskId, personaOutputs(persona));
 
-    const { runId, outcome } = await this.start({ stage, persona }, run);
+    const { runId, outcome } = await this.start({ ...input, persona }, run);
     if (outcome.stopped) {
       return { result: { kind: 'stopped' }, written: undefined };
     }
@@ -48,7 +59,7 @@ export class JudgedPersonaRuns {
     const { turnTexts, sessionId } = outcome;
     const result = this.finish({ record, stage: stage.name, persona, runId, files, turnTexts });
     if (sessionId !== undefined) {
-      await this.deliverLateMessages({ record, channel, stage: stage.name, persona, sessionId });
+      await this.deliverLateMessages({ record, channel, stage: stage.name, persona, round, sessionId });
     }
 
     return { result, written: this.fileSections(record.taskId, files.written()) };
@@ -64,6 +75,7 @@ export class JudgedPersonaRuns {
     channel: InboxRunChannel;
     stage: string;
     persona: Persona;
+    round: number | undefined;
     sessionId: string;
   }): Promise<void> {
     const { channel } = input;
@@ -163,7 +175,7 @@ export class JudgedPersonaRuns {
   }
 
   private promptFor(
-    stage: PromptInput['stage'],
+    stage: JudgedRunInput['stage'],
     input: { record: TaskRecord; persona: Persona; feedback?: string }
   ): BuiltPrompt {
     const { record, persona } = input;
@@ -180,25 +192,24 @@ export class JudgedPersonaRuns {
       ),
       config: this.deps.config,
       env: this.deps.commandEnv(task),
+      gateFile: gateFileFor(stage, persona.name),
       feedback: input.feedback,
       family: taskFamily(task, this.deps.store.list()),
     });
   }
 
-  /** A reply at the gate resumes the stage's last session; otherwise the persona starts a new one. */
   private start(
-    { stage, persona }: { stage: PromptInput['stage']; persona: Persona },
+    { stage, persona, round, resumeSessionId }: JudgedRunInput & { persona: Persona },
     { record, channel, revision }: StageRun
   ): Promise<FinishedPersonaRun> {
-    const { personaRuns } = this.deps;
-
-    return personaRuns.run({
+    return this.deps.personaRuns.run({
       record,
       channel,
       stage: stage.name,
       persona,
+      round,
       prompt: this.promptFor(stage, { record, persona, feedback: revision ?? record.state.pendingFeedback }),
-      resumeSessionId: revision === undefined ? undefined : personaRuns.lastSession(record, stage.name)?.sessionId,
+      resumeSessionId,
     });
   }
 }

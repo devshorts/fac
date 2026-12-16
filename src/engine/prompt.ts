@@ -4,7 +4,7 @@ import type { SiblingTask } from '../tasks/task-family.js';
 import type { TaskSizing } from '../tasks/task-state.js';
 import type { BuildPrompt, PromptInput } from './engine-contracts.js';
 
-import { GATE_QUESTIONS_CONTRACT, GATE_QUESTIONS_EXAMPLE, GATE_QUESTIONS_FILE } from '../tasks/gate-questions.js';
+import { GATE_QUESTIONS_CONTRACT, GATE_QUESTIONS_EXAMPLE } from '../tasks/gate-questions.js';
 
 function systemPrompt(input: PromptInput): string {
   const note = input.config.localNotes.get(input.persona.name);
@@ -138,7 +138,7 @@ function gateQuestionsSection(input: PromptInput): string | undefined {
   if (input.stage.gate === 'auto') {
     return undefined;
   }
-  const file = path.join(input.taskDir, GATE_QUESTIONS_FILE);
+  const file = path.join(input.taskDir, input.gateFile);
   const example = JSON.stringify({ ...GATE_QUESTIONS_EXAMPLE, stage: input.stage.name }, null, 2);
 
   return section('Gate questions', [
@@ -146,8 +146,8 @@ function gateQuestionsSection(input: PromptInput): string | undefined {
     `Set \`stage\` to \`${input.stage.name}\`. Put each open question or choice the human must decide into`,
     '`questions` (at most 4); when there is nothing to choose, write an empty `questions` array and say in',
     '`summary` what to review.',
-    'Keep writing your markdown files (questions.md, design.md, ...) for humans; gate.json is for tools.',
-    'Any earlier gate.json is deleted before this run, so write it again every time.',
+    `Keep writing your markdown files (questions.md, design.md, ...) for humans; ${input.gateFile} is for tools.`,
+    `Any earlier ${input.gateFile} is deleted before this run, so write it again every time.`,
     '',
     '```ts',
     GATE_QUESTIONS_CONTRACT,

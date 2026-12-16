@@ -23,7 +23,7 @@ import {
   isCommandStage,
   isPersonaGroupStage,
   isTrialChecksStage,
-  type Persona,
+  personaEntries,
   type PersonaEntry,
   type PersonaGroupStage,
   type PersonaStage,
@@ -39,12 +39,16 @@ import { commandLogText } from '../runners/log-format.js';
 import {
   describeGateProblem,
   GATE_QUESTIONS_FILE,
+  gateFileFor,
   gateMarkdownFiles,
+  type GateQuestions,
   markdownOnlyMessage,
+  mergeGateQuestions,
   readGateQuestions,
 } from '../tasks/gate-questions.js';
+import { latestRound, nextRound } from '../tasks/latest-round.js';
 import { buildCommandEnv } from './command-env.js';
-import { JudgedPersonaRuns } from './driver-judged-persona-runs.js';
+import { JudgedPersonaRuns, type JudgedRunInput } from './driver-judged-persona-runs.js';
 import { combinePersonaResults, type PersonaOutcome, type PersonaResult } from './persona-results.js';
 import { parseRebaseConflict } from './rebase-conflict.js';
 import { stageFitsSize, stageSkipReason } from './stage-skip.js';
@@ -66,6 +70,13 @@ export interface StageExecutorDeps {
 interface RecordedShellRun extends ShellRunResult {
   /** Absolute path of the run log, which holds every output line. */
   logPath: string;
+}
+
+/** A persona of a round and the session it continues, if any. */
+type RoundEntry = Pick<JudgedRunInput, 'entry' | 'resumeSessionId'>;
+
+interface FinishedEntry extends PersonaResult {
+  entry: PersonaEntry;
 }
 
 /** Runs one stage (or the setup command) and reports its StageResult. Never changes status itself. */
@@ -129,6 +140,18 @@ export class StageExecutor {
     );
   }
 
+  /** Removes the gate files of every persona of a gated stage, also of those the coming round leaves out. */
+  private clearGateFiles(stage: PersonaGroupStage | PersonaStage, taskId: string): void {
+    if (stage.gate === 'auto') {
+      return;
+    }
+    const files = personaEntries(stage).map(entry => gateFileFor(stage, entry.persona));
+
+    for (const file of new Set([GATE_QUESTIONS_FILE, ...files])) {
+      this.deps.store.removeTaskFile(taskId, file);
+    }
+  }
+
   /** A failed command whose output reports a rebase conflict yields a conflict result with that report as feedback. */
   private async command(stage: CommandStage, run: StageRun): Promise<StageResult> {
     const shell = await this.shellRun({ command: stage.run, kind: 'command' }, run);
@@ -161,49 +184,69 @@ export class StageExecutor {
   }
 
   private async persona(stage: PersonaStage, run: StageRun): Promise<StageResult> {
-    const { taskId } = run.record;
-    if (stage.gate !== 'auto') {
-      this.deps.store.removeTaskFile(taskId, GATE_QUESTIONS_FILE);
+    const { record, revision } = run;
+    this.clearGateFiles(stage, record.taskId);
+
+    const session = revision === undefined ? undefined : this.deps.personaRuns.lastSession(record, stage.name);
+    const { result } = await this.judgedRuns.run({ stage, entry: stage, resumeSessionId: session?.sessionId }, run);
+    if (!isWaitingPass(stage, result)) {
+      return result;
     }
+    const read = this.readPersonaGate(stage, stage, record.taskId);
 
-    const { result } = await this.judgedRuns.run(stage, stage, run);
-
-    return this.withGateNote({ stage, persona: this.deps.personaRuns.forStage(stage), taskId, result });
+    return 'note' in read ? { ...result, gateNote: read.note } : result;
   }
 
   /**
-   * Runs each entry that fits the task's size, one after another, and combines their results. A failure or an error does
-   * not end the round; a pause, a stop or an interrupt does. The entries are picked once, since a run can change the size.
+   * Runs the entries of one round, one after another, and combines their results. A failure or an error does not end the
+   * round; a pause, a stop or an interrupt does. The entries are picked once, since a run can change the task's size.
    */
   private async personaGroup(stage: PersonaGroupStage, run: StageRun): Promise<PersonaOutcome> {
     const { record, channel } = run;
-    const entries = stage.personas.filter(entry => stageFitsSize(entry, record.state));
-    const results: PersonaResult[] = [];
+    this.clearGateFiles(stage, record.taskId);
+    const round = nextRound(record.state.runs, stage.name);
+    const finished: FinishedEntry[] = [];
 
-    for (const entry of entries) {
-      const finished = await this.personaRunOrError(stage, entry, run);
-      results.push(finished);
-      if (finished.result.kind === 'stopped' || record.halted || channel.control() !== 'continue') {
+    for (const { entry, resumeSessionId } of this.roundEntries(stage, run)) {
+      const outcome = await this.personaRunOrError({ stage, entry, round, resumeSessionId }, run);
+      finished.push({ ...outcome, entry });
+      if (outcome.result.kind === 'stopped' || record.halted || channel.control() !== 'continue') {
         break;
       }
     }
 
-    return combinePersonaResults(results);
+    return this.withMergedGate({ stage, taskId: record.taskId, finished, result: combinePersonaResults(finished) });
   }
 
   /** A persona fac cannot run counts as an error of that persona, so the rest of the round still runs. */
-  private async personaRunOrError(
-    stage: PersonaGroupStage,
-    entry: PersonaEntry,
-    run: StageRun
-  ): Promise<PersonaResult> {
+  private async personaRunOrError(input: JudgedRunInput, run: StageRun): Promise<PersonaResult> {
     try {
-      return await this.judgedRuns.run(stage, entry, run);
+      return await this.judgedRuns.run(input, run);
     } catch (error) {
-      const reason = `${stage.name}: ${entry.persona}: ${(error as Error).message}`;
+      const reason = `${input.stage.name}: ${input.entry.persona}: ${(error as Error).message}`;
 
       return { result: { kind: 'error', reason }, written: undefined };
     }
+  }
+
+  /** The questions a persona left for a gate that waits, or the note that points at its markdown when they are unusable. */
+  private readPersonaGate(
+    stage: PersonaGroupStage | PersonaStage,
+    entry: PersonaEntry,
+    taskId: string
+  ): { gate: GateQuestions } | { note: string } {
+    const file = gateFileFor(stage, entry.persona);
+    const read = readGateQuestions(this.deps.store.readTaskFile(taskId, file), stage.name);
+    if (read.kind === 'ok') {
+      return { gate: read.gate };
+    }
+
+    const note = markdownOnlyMessage({
+      problem: describeGateProblem(read, file),
+      files: gateMarkdownFiles(this.deps.personaRuns.forStage(entry)),
+    });
+
+    return { note };
   }
 
   /** Records a run around an in-process action; the run exits 0 when it passes, null when stopped, else 1. */
@@ -240,6 +283,25 @@ export class StageExecutor {
     this.deps.git.removeWorktree({ repoRoot: this.deps.paths.repoRoot, worktreePath, force: false });
 
     return { kind: 'pass' };
+  }
+
+  /**
+   * A reply goes to the personas of the latest round, whatever the task's size, each in its own session. Any other round,
+   * and a reply when none of those personas is still in the workflow, starts the entries that fit the size afresh.
+   */
+  private roundEntries(stage: PersonaGroupStage, { record, revision }: StageRun): RoundEntry[] {
+    const { state } = record;
+    const replied = revision === undefined ? [] : latestRound(state.runs, stage.name);
+
+    const resumed = stage.personas.flatMap(entry => {
+      const last = replied.find(candidate => candidate.persona === entry.persona);
+
+      return last === undefined ? [] : [{ entry, resumeSessionId: last.sessionId }];
+    });
+
+    return resumed.length > 0
+      ? resumed
+      : stage.personas.filter(entry => stageFitsSize(entry, state)).map(entry => ({ entry }));
   }
 
   private async runStage(stage: Stage, run: StageRun): Promise<StageResult> {
@@ -328,29 +390,38 @@ export class StageExecutor {
     });
   }
 
-  /** When the task will wait at the gate without a usable gate.json, the gate note says the questions are only in markdown. */
-  private withGateNote(input: {
-    stage: PersonaStage;
-    persona: Persona;
+  /**
+   * When the task will wait, merges the usable gate files of the round into gate.json. The gate note names the files of
+   * each other persona, except one that said it needs no human.
+   */
+  private withMergedGate(input: {
+    stage: PersonaGroupStage;
     taskId: string;
-    result: StageResult;
-  }): StageResult {
-    const { stage, result } = input;
-    if (result.kind !== 'pass' || !waitsAtGate(stage.gate, result.needsHuman)) {
+    finished: readonly FinishedEntry[];
+    result: PersonaOutcome;
+  }): PersonaOutcome {
+    const { stage, taskId, finished, result } = input;
+    if (!isWaitingPass(stage, result)) {
       return result;
     }
+    const sets: { persona: string; gate: GateQuestions }[] = [];
+    const notes: string[] = [];
 
-    const read = readGateQuestions(this.deps.store.readTaskFile(input.taskId, GATE_QUESTIONS_FILE), stage.name);
-    if (read.kind === 'ok') {
-      return result;
+    for (const { entry, result: own } of finished) {
+      const read = this.readPersonaGate(stage, entry, taskId);
+      if ('gate' in read) {
+        sets.push({ persona: entry.persona, gate: read.gate });
+      } else if (own.kind === 'pass' && own.needsHuman !== false) {
+        notes.push(read.note);
+      }
     }
 
-    const gateNote = markdownOnlyMessage({
-      problem: describeGateProblem(read),
-      files: gateMarkdownFiles(input.persona),
-    });
+    if (sets.length > 0) {
+      const merged = mergeGateQuestions(stage.name, sets);
+      this.deps.store.writeTaskFile(taskId, GATE_QUESTIONS_FILE, `${JSON.stringify(merged, null, 2)}\n`);
+    }
 
-    return { ...result, gateNote };
+    return notes.length === 0 ? result : { ...result, gateNote: notes.join(' ') };
   }
 
   /** When a passing stage will wait at its gate, renders the stage's gateNote into the result. */
@@ -368,6 +439,10 @@ export class StageExecutor {
 
     return { ...result, stageNote: renderGateNote(stage.gateNote, { env, prNumber }) };
   }
+}
+
+function isWaitingPass(stage: Stage, result: StageResult): result is Extract<StageResult, { kind: 'pass' }> {
+  return result.kind === 'pass' && waitsAtGate(stage.gate, result.needsHuman);
 }
 
 function shellLogLines(logPath: string): string[] {

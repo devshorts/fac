@@ -161,8 +161,9 @@ export class TaskDriver {
 
     const channel = new InboxRunChannel(this.deps.store, record);
     try {
+      const { sessionId, round } = session;
       const persona = this.personaRuns.persona(session.persona);
-      await this.personaRuns.chat({ record, channel, stage, persona, text: input.text, sessionId: session.sessionId });
+      await this.personaRuns.chat({ record, channel, stage, persona, round, text: input.text, sessionId });
     } catch (error) {
       record.update(task => ({ ...task, note: withNote(task.note, `chat failed: ${(error as Error).message}`) }));
     } finally {

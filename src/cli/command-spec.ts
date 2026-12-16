@@ -52,6 +52,11 @@ export class Invocation {
     return this.options[name] === true;
   }
 
+  /** The option is on the command line, with or without a value. */
+  isGiven(name: string): boolean {
+    return this.flag(name) || this.optionText(name) !== undefined || this.optionList(name).length > 0;
+  }
+
   optionalText(index: number): string | undefined {
     const value = this.args[index];
     if (Array.isArray(value)) {

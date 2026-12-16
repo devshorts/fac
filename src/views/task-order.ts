@@ -2,7 +2,7 @@ import type { QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
 
 import { queueEntries, queueStatus, type QueueStatus } from '../queue/task-queue.js';
 import { isQueued, TERMINAL_STATUSES } from '../tasks/task-state.js';
-import { queueMarkers } from './task-labels.js';
+import { queueMarkers, statusLabel } from './task-labels.js';
 
 /** done holds both done and cancelled tasks. */
 export type DashboardGroup = 'active' | 'done' | 'queued';
@@ -15,6 +15,11 @@ export interface DashboardRow {
   queueStatus?: QueueStatus;
   /** Why a queued task does not start, e.g. "waits for T-008; held by cli"; absent when it is eligible. */
   queueMarker?: string;
+}
+
+/** The status word of a row: the queue status of a queued task, e.g. "held", or else the task's own status. */
+export function rowStatusLabel(row: DashboardRow): string {
+  return row.queueStatus ?? statusLabel(row.view);
 }
 
 function groupOf(view: TaskView): DashboardGroup {

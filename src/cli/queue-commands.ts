@@ -70,7 +70,7 @@ async function queueWrite(context: CliContext, write: (app: FactoryAppApi) => Qu
 const MOVE_FLAGS = ['up', 'down', 'top', 'bottom', 'before', 'after'] as const;
 
 function parseMove(invocation: Invocation): QueueMove {
-  const given = MOVE_FLAGS.filter(flag => invocation.flag(flag) || invocation.optionText(flag) !== undefined);
+  const given = MOVE_FLAGS.filter(flag => invocation.isGiven(flag));
   const [flag] = given;
   if (given.length !== 1 || flag === undefined) {
     throw new FactoryError(`Pass exactly one of ${MOVE_FLAGS.map(name => `--${name}`).join(', ')}.`);

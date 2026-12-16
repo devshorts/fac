@@ -15,8 +15,7 @@ import { renderGraphSvg } from '../graph/graph-svg.js';
 import { formatGraphText } from '../graph/graph-text.js';
 import { buildWorkflowGraph, type WorkflowGraph } from '../graph/workflow-graph.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
-import { statusLabel } from '../views/task-labels.js';
-import { dashboardRows } from '../views/task-order.js';
+import { dashboardRows, rowStatusLabel } from '../views/task-order.js';
 import { formatColumns } from './text-table.js';
 
 type Output = { kind: 'json' } | { kind: 'svg'; file: string | undefined } | { kind: 'text' };
@@ -38,10 +37,9 @@ function parseSize(text: string | undefined): TaskSize | undefined {
   return parsed.data;
 }
 
-/** Commander gives `--svg [file]` as true (no file) or a string, so both flag and optionText are read. */
 function parseOutput(invocation: Invocation, defaultSvgLabel: string): Output {
   const svgFile = invocation.optionText('svg');
-  const wantsSvg = invocation.flag('svg') || svgFile !== undefined;
+  const wantsSvg = invocation.isGiven('svg');
   const json = invocation.flag('json');
   if (wantsSvg && json) {
     throw new FactoryError('--svg and --json cannot be combined.');
@@ -108,7 +106,7 @@ function renderFiles(context: CliContext, app: FactoryAppApi, request: { flow: F
 const WORKFLOW_OPTIONS = ['size', 'task', 'files', 'check', 'svg', 'json'] as const;
 
 function rejectDepsConflicts(invocation: Invocation): void {
-  const given = WORKFLOW_OPTIONS.find(name => invocation.flag(name) || invocation.optionText(name) !== undefined);
+  const given = WORKFLOW_OPTIONS.find(name => invocation.isGiven(name));
   if (given !== undefined) {
     throw new FactoryError(`--deps cannot be combined with --${given}.`);
   }
@@ -119,10 +117,7 @@ function formatDependencyGraph(app: FactoryAppApi): string {
   const tasks = dashboardRows(app.listTasks(), true);
 
   const cellsOf = new Map(
-    tasks.map(({ view, queueStatus }) => [
-      view.task.id,
-      [view.task.id, queueStatus ?? statusLabel(view), view.task.title],
-    ])
+    tasks.map(row => [row.view.task.id, [row.view.task.id, rowStatusLabel(row), row.view.task.title]])
   );
 
   const rows = dependencyGraphRows(tasks.map(({ view }) => view.task));

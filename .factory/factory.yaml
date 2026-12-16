@@ -166,7 +166,9 @@ stages:
       pull_request="$(gh pr view "$FAC_BRANCH" --json state,headRefOid --jq '.state + " " + .headRefOid')"
       if [ "${pull_request%% *}" = MERGED ]; then
         merged_head="${pull_request#* }"
-        if [ "$(git rev-parse HEAD)" != "$merged_head" ] && ! git merge-base --is-ancestor HEAD "$merged_head" 2>/dev/null; then
+        # GitHub serves the merged head through the pull request even after its branch is deleted.
+        git fetch origin "$merged_head" >&2 || true
+        if ! git merge-base --is-ancestor HEAD "$merged_head"; then
           echo "the pull request of $FAC_BRANCH was merged at $merged_head without the later commits of $FAC_BRANCH; open a new pull request for them" >&2
           exit 1
         fi

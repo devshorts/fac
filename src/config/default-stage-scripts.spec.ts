@@ -227,6 +227,7 @@ describe('shipped merge stage', () => {
 
     expect(result.exitCode).not.toBe(0);
     expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+    expect(result.tail.join('\n')).toContain('no pull requests found');
   });
 
   it('merges a branch that rebases cleanly without rebasing it', async () => {

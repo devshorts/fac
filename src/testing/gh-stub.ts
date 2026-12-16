@@ -26,7 +26,7 @@ function stubScript(options: GhStubOptions): string {
 
   const prView =
     options.prNumber === undefined
-      ? 'exit 1'
+      ? 'echo "no pull requests found" >&2; exit 1'
       : `case " $* " in *headRefOid*) echo "${state} ${options.prHeadOid ?? ''}" ;; *) echo "${options.prNumber} ${state}" ;; esac`;
 
   const prClose = options.failPrClose === true ? 'echo "could not close" >&2; exit 1' : 'exit 0';

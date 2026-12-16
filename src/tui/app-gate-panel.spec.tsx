@@ -57,16 +57,6 @@ class GateScreen {
     return new GateScreen(h, size);
   }
 
-  /** Clicks the list row of T-001 (0), T-002 (1) and so on. */
-  async clickRow(index: number): Promise<void> {
-    const y = this.h
-      .frame()
-      .split('\n')
-      .findIndex(row => row.includes(`T-00${index + 1} `));
-
-    await this.h.click({ x: 6, y });
-  }
-
   /** Whether the detail pane's border is drawn in the colour of the pane with the keys. */
   detailFocused(): boolean {
     const { x, y } = dashboardLayout(this.size).detail;
@@ -378,16 +368,16 @@ describe('giving the keys back to the list', () => {
   });
 
   it.each([
-    { name: 'another row', row: 1, expected: 'T-002' },
-    { name: 'its own row', row: 0, expected: 'T-001' },
-  ])('returns the keys to the list on a click on $name', async ({ row, expected }) => {
+    { name: 'another row', clicked: 'T-002' },
+    { name: 'its own row', clicked: 'T-001' },
+  ])('returns the keys to the list on a click on $name', async ({ clicked }) => {
     const gate = GateFixture.validGate('plan');
     const screen = await GateScreen.open(gate, { others: [taskView('T-002', { status: 'paused' })] });
     await screen.h.press(KEYS.right);
 
-    await screen.clickRow(row);
+    await screen.h.click(screen.h.cellOf(clicked));
 
-    expect(screen.h.selectedTaskId()).toBe(expected);
+    expect(screen.h.selectedTaskId()).toBe(clicked);
     expect(screen.h.footerRow()).toContain(LIST_FOOTER);
   });
 });

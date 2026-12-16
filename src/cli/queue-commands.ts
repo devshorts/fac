@@ -4,6 +4,7 @@ import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, Invocation } from './command-spec.js';
 
 import { FactoryError } from '../engine/errors.js';
+import { isWaitingInQueue } from '../queue/task-queue.js';
 import { holdOf } from '../tasks/task-state.js';
 import { queueMarkers } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
@@ -125,9 +126,9 @@ interface DependencyChange {
 function addDependency(app: FactoryAppApi, { id, dependencyId }: DependencyChange): QueueWriteResult {
   // Read before the write, which may itself start the task.
   const entry = findQueued(app.queue(), id);
-  const hasStarted = entry === undefined || entry.view.driverAlive;
+  const isWaiting = entry !== undefined && isWaitingInQueue(entry.view);
   const started = app.addDependency(id, dependencyId);
-  const suffix = hasStarted ? '; it has already started, so it keeps going.' : '.';
+  const suffix = isWaiting ? '.' : '; it has already started, so it keeps going.';
 
   return { message: `${id} now waits for ${dependencyId}${suffix}`, started };
 }

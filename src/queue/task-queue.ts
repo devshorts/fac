@@ -36,6 +36,11 @@ export function startedError(taskId: string): FactoryError {
   return new FactoryError(`${taskId} has started; only queued tasks can change.`);
 }
 
+/** False once a driver took the task, even before it records a run. */
+export function isWaitingInQueue({ task, driverAlive }: { task: TaskState; driverAlive: boolean }): boolean {
+  return isQueued(task) && !driverAlive;
+}
+
 export function tasksById(tasks: readonly TaskState[]): Map<string, TaskState> {
   return new Map(tasks.map(task => [task.id, task]));
 }

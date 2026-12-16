@@ -6,6 +6,7 @@ import { type SlotTask, tasksToStart } from '../queue/start-policy.js';
 import {
   bottomRank,
   checkDependency,
+  isWaitingInQueue,
   orderQueue,
   planMove,
   queueEntries,
@@ -156,9 +157,8 @@ export class TaskQueueService {
     }
   }
 
-  /** False once a driver took the task, even before it records a run. */
   private isWaitingInQueue(task: TaskState): boolean {
-    return isQueued(task) && !this.deps.store.isDriverAlive(task.id);
+    return isWaitingInQueue({ task, driverAlive: this.deps.store.isDriverAlive(task.id) });
   }
 
   private knownTasks(taskId: string): TaskState[] {

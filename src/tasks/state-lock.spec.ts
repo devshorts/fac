@@ -8,6 +8,9 @@ import { StateLock, type StateLockOptions } from './state-lock.js';
 
 const OWN_PID = 100;
 const OTHER_PID = 200;
+const FIRST_THREE_WAITS_MS = 5 + 10 + 20;
+/** A wait may end up to 1 ms early on performance.now(). */
+const CLOCK_SLACK_MS = 1;
 
 /** A lock path in a temp dir that is removed when the test ends; its tasks/ folder does not exist yet. */
 class LockFixture {
@@ -97,7 +100,7 @@ describe('StateLock', () => {
     const ran = fixture.lock({ isPidAlive: diesAfterThreeProbes, wait: undefined }).run(() => 'ran');
 
     expect(ran).toBe('ran');
-    expect(performance.now() - startedAt).toBeGreaterThanOrEqual(34);
+    expect(performance.now() - startedAt).toBeGreaterThanOrEqual(FIRST_THREE_WAITS_MS - CLOCK_SLACK_MS);
   });
 
   it('steals the lock of a dead process', () => {

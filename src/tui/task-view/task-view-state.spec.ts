@@ -6,10 +6,12 @@ import {
   INITIAL_VIEW,
   resolveView,
   showFile,
+  shownFile,
   tabLabel,
   tabStripCells,
   VIEW_TABS,
   type ViewState,
+  withReaderFocused,
 } from './task-view-state.js';
 
 describe('tabLabel', () => {
@@ -103,5 +105,37 @@ describe('showFile', () => {
   it('keeps the state for a missing or unknown file', () => {
     expect(showFile(INITIAL_VIEW, files, 'review.md')).toBe(INITIAL_VIEW);
     expect(showFile(INITIAL_VIEW, files, undefined)).toBe(INITIAL_VIEW);
+  });
+});
+
+describe('shownFile', () => {
+  const files = ['brief.md', 'findings.md'];
+
+  it('names brief.md on Brief while it exists', () => {
+    const state: ViewState = { ...INITIAL_VIEW, tab: 'brief', file: 1 };
+
+    expect(shownFile(state, files)).toBe('brief.md');
+    expect(shownFile(state, ['findings.md'])).toBeUndefined();
+  });
+
+  it('names the selected file on Context while it exists', () => {
+    const state: ViewState = { ...INITIAL_VIEW, tab: 'context', file: 1 };
+
+    expect(shownFile(state, files)).toBe('findings.md');
+    expect(shownFile(state, [])).toBeUndefined();
+  });
+
+  it.each(['overview', 'chat', 'files', 'log'] as const)('names no file on %s', tab => {
+    expect(shownFile({ ...INITIAL_VIEW, tab }, files)).toBeUndefined();
+  });
+});
+
+describe('withReaderFocused', () => {
+  it('moves the focus to the reader on Context only', () => {
+    const context: ViewState = { ...INITIAL_VIEW, tab: 'context', focus: 'panel', file: 1, scroll: 4 };
+    const brief: ViewState = { ...INITIAL_VIEW, tab: 'brief', focus: 'panel' };
+
+    expect(withReaderFocused(context)).toEqual({ ...context, focus: 'reader' });
+    expect(withReaderFocused(brief)).toBe(brief);
   });
 });

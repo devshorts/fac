@@ -55,7 +55,7 @@ export interface TuiControls {
   select(taskId: string): void;
   /** Opens the selected task in the task view. */
   openView(): void;
-  /** Task view and help overlay: feeds the focus state machine (help: scrolls the overlay). */
+  /** Task view: feeds the focus state machine. Help overlay: scrolls it. Approve prompt: scrolls the file it opened. */
   navigate(key: FocusKey): void;
   /** Turns SGR mouse reporting on or off and says which in the status row. */
   toggleMouse(): void;

@@ -887,6 +887,21 @@ const CONFIRM_ROWS: readonly KeyBinding[] = [
     footer: { label: 'cancel', count: 2 },
     helpSection: 'confirm',
   },
+  {
+    action: 'nav-up',
+    scopes: CONFIRM,
+    keys: ['up', 'k'],
+    description: 'Scroll the file up',
+    footer: { label: 'scroll', actions: ['nav-up', 'nav-down'] },
+    helpSection: 'confirm',
+  },
+  {
+    action: 'nav-down',
+    scopes: CONFIRM,
+    keys: ['down', 'j'],
+    description: 'Scroll the file down',
+    helpSection: 'confirm',
+  },
 ];
 
 const STAGE_PICK_ROWS: readonly KeyBinding[] = [

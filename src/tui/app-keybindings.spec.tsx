@@ -14,9 +14,18 @@ import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 const harnesses: TuiHarness[] = [];
 const fixtures: KeybindingsFileFixture[] = [];
 
-async function startedWith(views: TaskView[], keyBindings: KeyBindingSet): Promise<TuiHarness> {
+async function startedWith(
+  views: TaskView[],
+  keyBindings: KeyBindingSet,
+  files: Record<string, string> = {}
+): Promise<TuiHarness> {
   const h = TuiHarness.create(views, { appProps: { keyBindings } });
   harnesses.push(h);
+
+  Object.entries(files).forEach(([name, content]) => {
+    h.writeTaskFile('T-001', name, content);
+  });
+
   await h.start();
 
   return h;
@@ -76,6 +85,27 @@ describe('approve remapped to g in keybindings.yml', () => {
 
     expect(frames.join('\n')).toMatch(/^│ g +Approve the gate the task waits on \(asks first\) \(in dashboard\)/m);
     expect(frames.at(-1)).toContain('Custom keys from');
+  });
+});
+
+describe('scroll keys remapped in the approve prompt', () => {
+  it('scrolls with the new keys only and names them in the footer', async () => {
+    const REMAPPED = 'confirm:\n  nav-down: [d]\n  nav-up: [u]\n';
+    const plan = Array.from({ length: 80 }, (_, index) => `step ${index}`).join('\n\n');
+    const h = await startedWith(AT_PLAN, fileWith(REMAPPED).keybindings.load(), { 'plan.md': plan });
+
+    await h.press(KEYS.enter, 'a');
+    expect(h.footerRow()).toContain('u/d scroll');
+    expect(h.frame()).toContain('lines 1-');
+
+    await h.press('d', 'd');
+    expect(h.frame()).toContain('lines 3-');
+
+    await h.press('u');
+    expect(h.frame()).toContain('lines 2-');
+
+    await h.press('j', KEYS.down, 'k', 'k', KEYS.up);
+    expect(h.frame()).toContain('lines 2-');
   });
 });
 

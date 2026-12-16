@@ -205,6 +205,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | L                            | task view: show the Log tab at the end of the output                                                                                              |
 | M                            | mouse mode on or off                                                                                                                              |
 | a                            | ask to approve the gate the task waits on; y approves, n or esc cancels                                                                           |
+| up/k, down/j                 | approve prompt: scroll the file it opened                                                                                                         |
 | r                            | reply to the gate with a one-line answer                                                                                                          |
 | R                            | reply to the gate with a longer answer written in $EDITOR                                                                                         |
 | t                            | send a message to the agent without changing the task state; in the task view, focus the Chat input                                               |
@@ -281,6 +282,7 @@ Every screen re-lays out when the terminal is resized.
 
 Mouse mode is on by default: the wheel scrolls the pane under the pointer, and a click selects a tab,
 focuses a pane or opens a link. Dragging the border between the task list and the detail moves it up or down.
+While the approve prompt is open, the wheel scrolls the file it opened and clicks do nothing.
 While mouse mode is on, Option-drag selects text in iTerm2; `M` turns it off for the session, and
 `tui: { mouse: false }` in `.factory/factory.yaml` starts with it off. fac keeps the split in `ui.yml`
 under `$XDG_CONFIG_HOME/fac/` (default `~/.config/fac/`). Links are also terminal hyperlinks, so

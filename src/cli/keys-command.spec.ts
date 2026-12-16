@@ -79,6 +79,14 @@ describe('fac keys', () => {
     ]);
   });
 
+  it('lists the approve prompt keys', async () => {
+    const lines = (await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n');
+    const confirm = lines.slice(lines.indexOf('confirm') + 1, lines.indexOf('help'));
+
+    expect(confirm).toContain('  nav-up             up/k');
+    expect(confirm).toContain('  nav-down           down/j');
+  });
+
   it("marks the user's keys and shows unbound actions", async () => {
     const fixture = owned(KeybindingsFileFixture.with('dashboard: {approve: [g, ctrl+a], graph: [G], down: []}'));
 

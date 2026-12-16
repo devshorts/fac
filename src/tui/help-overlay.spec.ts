@@ -137,6 +137,18 @@ describe('helpLines', () => {
     expect(start).toBeLessThan(text.indexOf('Task view: Chat input'));
   });
 
+  it('lists the approve prompt keys', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
+    const start = text.indexOf('In the approve prompt');
+
+    expect(text.slice(start + 1, start + 5).map(line => line.split(/ {2,}/))).toEqual([
+      ['y', 'Approve the gate'],
+      ['n/esc', 'Cancel and leave the task unchanged'],
+      ['up/k', 'Scroll the file up'],
+      ['down/j', 'Scroll the file down'],
+    ]);
+  });
+
   it('lists n and the new-task form keys', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const section = text.slice(text.indexOf('In the new-task form'));

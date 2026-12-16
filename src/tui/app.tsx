@@ -80,8 +80,16 @@ import { moveHunk, openFileChat, showMoreDiff } from './task-view/files/files-tr
 import { useFilesTab } from './task-view/files/use-files-tab.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
-import { type FocusKey, stepFocus, viewKeyScope } from './task-view/task-view-focus.js';
-import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './task-view/task-view-state.js';
+import { type FocusKey, scrollText, stepFocus, viewKeyScope } from './task-view/task-view-focus.js';
+import {
+  clampScroll,
+  FOLLOW,
+  INITIAL_VIEW,
+  showFile,
+  shownFile,
+  type ViewState,
+  withReaderFocused,
+} from './task-view/task-view-state.js';
 import { TaskView } from './task-view/task-view.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 import { type MouseModeControl, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
@@ -350,6 +358,12 @@ export function App({
           changes,
         });
 
+  const approvalFileShown =
+    mode.kind === 'confirm' &&
+    mode.file !== undefined &&
+    frame !== undefined &&
+    shownFile(frame.shown, detail.files) === mode.file;
+
   const dashboard = buildDashboardFrame({ size, rows, selected, split: { ratio: split.ratio, runningLines } });
   const detailShown = dashboard.layout.arrangement === 'stacked';
   const help = helpLayout(size);
@@ -463,6 +477,13 @@ export function App({
     if (frame === undefined) {
       return;
     }
+    if (mode.kind === 'confirm') {
+      if (approvalFileShown) {
+        setViewState(scrollText(frame.shown, key === 'up' ? -1 : 1, frame.focus));
+      }
+
+      return;
+    }
     const step = stepFocus(frame.shown, key, frame.focus);
     if (step.closeView) {
       setScreen(LIST_SCREEN);
@@ -574,10 +595,10 @@ export function App({
       setMode({ kind: 'browse' });
     },
     openApproval: pending => {
-      setMode({ kind: 'confirm', pending, returnTo: screen });
-      setScreen({ kind: 'view', taskId: pending.taskId });
       const task = views.find(view => view.task.id === pending.taskId)?.task;
       const keyFile = task === undefined ? undefined : keyFileOf(task);
+      setMode({ kind: 'confirm', pending, file: keyFile, returnTo: screen });
+      setScreen({ kind: 'view', taskId: pending.taskId });
       setViewState(showFile(frame === undefined ? INITIAL_VIEW : frame.shown, detail.files, keyFile));
       if (frame === undefined) {
         refreshChanges();
@@ -751,7 +772,15 @@ export function App({
   };
 
   const onMouse = (event: MouseEvent) => {
-    const command = routeMouse(event, { mode: mode.kind, frame, dashboard, visible, dragging: split.isGrabbed() });
+    const command = routeMouse(event, {
+      mode: mode.kind,
+      frame,
+      dashboard,
+      visible,
+      dragging: split.isGrabbed(),
+      approvalFileShown,
+    });
+
     switch (command.kind) {
       case 'scroll-help':
         scrollHelp(command.delta);
@@ -1024,7 +1053,7 @@ export function App({
       return (
         <TaskView
           model={frame.data.model}
-          state={frame.shown}
+          state={approvalFileShown ? withReaderFocused(frame.shown) : frame.shown}
           layout={frame.layout}
           fileNames={detail.files}
           lines={frame.lines}

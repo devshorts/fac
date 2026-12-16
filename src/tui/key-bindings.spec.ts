@@ -348,7 +348,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     { scope: 'diff', expected: 'up/down scroll  [/] hunk  e show more  m ask  esc back to files' },
     { scope: 'files-input', expected: 'enter send  esc leave input' },
     { scope: 'input', expected: 'enter send  up/down scroll  tab expand tools  esc leave input' },
-    { scope: 'confirm', expected: 'y approve  n/esc cancel' },
+    { scope: 'confirm', expected: 'y approve  n/esc cancel  up/down scroll' },
     { scope: 'stage-pick', expected: 'left/right stage  enter resume  esc cancel' },
     { scope: 'graph', expected: 'up/down scroll  left/right tab  esc close' },
     { scope: 'decisions', expected: 'up/down scroll  left/right task  esc close' },

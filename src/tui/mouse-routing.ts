@@ -26,7 +26,7 @@ export type MouseCommand =
   | { readonly kind: 'divider-drop' };
 
 export interface MouseRouteContext {
-  /** 'line', 'search' and 'confirm' ignore the mouse. */
+  /** 'line' and 'search' ignore the mouse; 'confirm' takes only the wheel over the file the prompt opened. */
   readonly mode: ModeKind;
   /** The task view frame; undefined on the dashboard. */
   readonly frame: Pick<ViewFrame, 'focus' | 'regions' | 'shown'> | undefined;
@@ -35,6 +35,8 @@ export interface MouseRouteContext {
   readonly visible: readonly TaskView[];
   /** The dashboard divider is grabbed. */
   readonly dragging: boolean;
+  /** The approve prompt is open and the file it opened is on screen. */
+  readonly approvalFileShown: boolean;
 }
 
 const NONE: MouseCommand = { kind: 'none' };
@@ -91,6 +93,18 @@ function routeDashboard(event: MouseEvent, context: MouseRouteContext): MouseCom
   return NONE;
 }
 
+function routeApproval(event: MouseEvent, { frame, approvalFileShown }: MouseRouteContext): MouseCommand {
+  if (!approvalFileShown || frame === undefined || event.kind !== 'wheel') {
+    return NONE;
+  }
+  const target = hitTest(frame.regions, event);
+  if (target?.kind !== 'pane' || (target.pane !== 'text' && target.pane !== 'context-reader')) {
+    return NONE;
+  }
+
+  return { kind: 'view', state: stepMouse(frame.shown, { event, target }, frame.focus).state, openUrl: undefined };
+}
+
 /** Pure: maps a mouse event to the command for the current mode and screen. */
 export function routeMouse(event: MouseEvent, context: MouseRouteContext): MouseCommand {
   if (context.mode === 'help') {
@@ -101,6 +115,9 @@ export function routeMouse(event: MouseEvent, context: MouseRouteContext): Mouse
   }
   if (context.mode === 'decisions') {
     return event.kind === 'wheel' ? { kind: 'scroll-decisions', delta: wheelDelta(event) * WHEEL_LINES } : NONE;
+  }
+  if (context.mode === 'confirm') {
+    return routeApproval(event, context);
   }
   if (context.mode !== 'browse') {
     return NONE;

@@ -279,6 +279,8 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
       return event.from === undefined ? resume(task, now) : resumeFrom(task, workflow, { from: event.from, now });
     case 'cancel':
       return cancel(task, event, now);
+    case 'rename':
+      return { task: { ...task, title: event.title, updatedAt: now }, effect: NO_EFFECT };
   }
 }
 

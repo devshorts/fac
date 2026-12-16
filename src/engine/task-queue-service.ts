@@ -17,6 +17,7 @@ import {
   tasksById,
 } from '../queue/task-queue.js';
 import { type Hold, isQueued, type TaskState } from '../tasks/task-state.js';
+import { patchUnderDriverLock } from './driver-lock-patch.js';
 
 export interface TaskQueueServiceDeps {
   store: TaskStore;
@@ -132,22 +133,7 @@ export class TaskQueueService {
 
   /** False when a driver holds the lock or the task is no longer queued. */
   private patchIfQueued(taskId: string, patch: QueuePatch): boolean {
-    const { store } = this.deps;
-    const lock = store.acquireLock(taskId);
-    if (lock === undefined) {
-      return false;
-    }
-    try {
-      const task = store.load(taskId);
-      if (!isQueued(task)) {
-        return false;
-      }
-      store.save(patch(task));
-
-      return true;
-    } finally {
-      lock.release();
-    }
+    return patchUnderDriverLock(this.deps.store, taskId, task => (isQueued(task) ? patch(task) : undefined));
   }
 
   /** One entry per task folder, because a driver on a newer build can save a state.yaml that list() skips. */

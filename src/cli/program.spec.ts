@@ -107,6 +107,17 @@ describe('fac help', () => {
     expect(examplesBlock(help)).toContain('fac resume T-003 --from build');
   });
 
+  it('prints rename help with examples', async () => {
+    let text = '';
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });
+
+    await helpProgram.parseAsync(['help', 'rename'], { from: 'user' });
+
+    expect(text).toContain('Usage: fac rename [options] <id> <title...>');
+    expect(text).toContain("Change a task's title");
+    expect(examplesBlock(text).match(/\$ fac rename/g)).toHaveLength(2);
+  });
+
   it('prints graph help with its options and examples, and lists graph under Inspect', async () => {
     let text = '';
     const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });

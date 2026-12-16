@@ -1,34 +1,14 @@
 import fs from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { TaskState } from '../tasks/task-state.js';
 import type { CancelReport, CancelStep } from './engine-contracts.js';
 
-import { GhPullRequestService } from '../github/gh-pull-request-service.js';
-import { DriverHarness } from '../testing/driver-harness.js';
-import { GhStub, type GhStubOptions } from '../testing/gh-stub.js';
+import { GhDriverHarness } from '../testing/gh-driver-harness.js';
 import { FactoryError } from './errors.js';
 
-/** A DriverHarness whose gh is a GhStub, with readers for what cancel leaves behind. */
-class CancelFixture {
-  readonly gh: GhStub;
-  readonly h: DriverHarness;
-
-  constructor(options: GhStubOptions = {}) {
-    this.gh = GhStub.create(options);
-
-    this.h = DriverHarness.create({
-      workflow: { stages: [{ name: 'build', description: 'Build', persona: 'builder', gate: 'human' }] },
-      personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
-      pullRequests: launcher => new GhPullRequestService({ launcher, env: { PATH: this.gh.path() } }),
-    });
-  }
-
-  dispose(): void {
-    this.h.dispose();
-    this.gh.remove();
-  }
-
+/** A GhDriverHarness with readers for what cancel leaves behind. */
+class CancelFixture extends GhDriverHarness {
   /** Sets a finished status and removes the worktree, as the cleanup stage or cancel would. */
   finish(taskId: string, status: 'cancelled' | 'done'): void {
     this.setStatus(taskId, status);
@@ -62,28 +42,13 @@ class CancelFixture {
   }
 }
 
-const fixtures: CancelFixture[] = [];
-
-afterEach(() => {
-  fixtures.splice(0).forEach(fixture => {
-    fixture.dispose();
-  });
-});
-
-function fixture(options: GhStubOptions = {}): CancelFixture {
-  const created = new CancelFixture(options);
-  fixtures.push(created);
-
-  return created;
-}
-
 function outcomes(report: CancelReport): Record<CancelStep, string> {
   return Object.fromEntries(report.steps.map(step => [step.step, step.outcome])) as Record<CancelStep, string>;
 }
 
 describe('FactoryApp.cancel', () => {
   it('kills a running driver and removes the worktree and branch', async () => {
-    const f = fixture();
+    const f = new CancelFixture();
     const task = f.newTask();
     let cancelling: Promise<CancelReport> | undefined;
 
@@ -110,7 +75,7 @@ describe('FactoryApp.cancel', () => {
   });
 
   it('records the source and reason in the inbox and the note', async () => {
-    const f = fixture();
+    const f = new CancelFixture();
     const task = f.newTask();
 
     await f.h.app.cancel(task.id, { source: 'cli', reason: 'dup of T-010' });
@@ -125,7 +90,7 @@ describe('FactoryApp.cancel', () => {
   });
 
   it('reports each step in order for a task without a driver, PR or remote', async () => {
-    const f = fixture();
+    const f = new CancelFixture();
     const task = f.newTask();
 
     const report = await f.h.app.cancel(task.id, { source: 'tui' });
@@ -145,7 +110,7 @@ describe('FactoryApp.cancel', () => {
   });
 
   it('drops the task from the queue and from its dependents', async () => {
-    const f = fixture();
+    const f = new CancelFixture();
     const first = f.newTask('First');
     const second = f.newTask('Second', [first.id]);
 
@@ -158,7 +123,7 @@ describe('FactoryApp.cancel', () => {
   });
 
   it('closes the open PR with a comment and deletes the remote branch', async () => {
-    const f = fixture({ prNumber: 23 });
+    const f = new CancelFixture({ gh: { prNumber: 23 } });
     const task = f.newTask();
     f.pushBranch(task);
 
@@ -170,7 +135,7 @@ describe('FactoryApp.cancel', () => {
   });
 
   it('deletes the remote branch without a close call when there is no PR', async () => {
-    const f = fixture();
+    const f = new CancelFixture();
     const task = f.newTask();
     f.pushBranch(task);
 
@@ -181,7 +146,7 @@ describe('FactoryApp.cancel', () => {
   });
 
   it.each(['MERGED', 'CLOSED'] as const)('skips the close when the PR is %s and exits clean', async state => {
-    const f = fixture({ prNumber: 23, prState: state });
+    const f = new CancelFixture({ gh: { prNumber: 23, prState: state } });
     const task = f.newTask();
     f.pushBranch(task);
 
@@ -200,7 +165,7 @@ describe('FactoryApp.cancel', () => {
   });
 
   it('refuses a done task and changes nothing', async () => {
-    const f = fixture();
+    const f = new CancelFixture();
     const task = f.newTask();
     f.setStatus(task.id, 'done');
 
@@ -215,7 +180,7 @@ describe('FactoryApp.cancel', () => {
   });
 
   it('succeeds again on a cancelled task and retries the step that failed', async () => {
-    const f = fixture({ prNumber: 23, failPrClose: true });
+    const f = new CancelFixture({ gh: { prNumber: 23, failPrClose: true } });
     const task = f.newTask();
 
     const first = await f.h.app.cancel(task.id, { source: 'cli' });
@@ -241,7 +206,7 @@ describe('FactoryApp.cancel', () => {
 
 describe('FactoryApp.previewCancel', () => {
   it('names the worktree, the branch and the open PR', async () => {
-    const f = fixture({ prNumber: 23 });
+    const f = new CancelFixture({ gh: { prNumber: 23 } });
     const task = f.newTask();
 
     expect(await f.h.app.previewCancel(task.id)).toEqual({
@@ -253,14 +218,14 @@ describe('FactoryApp.previewCancel', () => {
   });
 
   it('leaves out a PR that is no longer open', async () => {
-    const f = fixture({ prNumber: 23, prState: 'MERGED' });
+    const f = new CancelFixture({ gh: { prNumber: 23, prState: 'MERGED' } });
     const task = f.newTask();
 
     expect(await f.h.app.previewCancel(task.id)).toEqual({ taskId: task.id, worktree: true, branch: true });
   });
 
   it('refuses a done task', async () => {
-    const f = fixture();
+    const f = new CancelFixture();
     const task = f.newTask();
     f.setStatus(task.id, 'done');
 
@@ -270,7 +235,7 @@ describe('FactoryApp.previewCancel', () => {
 
 describe('FactoryApp.deleteTask', () => {
   it.each(['cancelled', 'done'] as const)('removes the folder of a %s task', status => {
-    const f = fixture();
+    const f = new CancelFixture();
     const task = f.newTask();
     f.finish(task.id, status);
 
@@ -280,7 +245,7 @@ describe('FactoryApp.deleteTask', () => {
   });
 
   it('reports the local branch it keeps', () => {
-    const f = fixture();
+    const f = new CancelFixture();
     const task = f.newTask();
     f.finish(task.id, 'done');
 
@@ -289,7 +254,7 @@ describe('FactoryApp.deleteTask', () => {
   });
 
   it('reports no kept branch once cancel removed it', async () => {
-    const f = fixture();
+    const f = new CancelFixture();
     const task = f.newTask();
     await f.h.app.cancel(task.id, { source: 'cli' });
 
@@ -297,7 +262,7 @@ describe('FactoryApp.deleteTask', () => {
   });
 
   it('drops a deleted done task from the dependencies of queued tasks', () => {
-    const f = fixture();
+    const f = new CancelFixture();
     const first = f.newTask('First');
     const second = f.newTask('Second', [first.id]);
     f.finish(first.id, 'done');
@@ -312,7 +277,7 @@ describe('FactoryApp.deleteTask', () => {
     ['cancelled', 'cancel'],
     ['done', 'clean'],
   ] as const)('refuses a %s task whose worktree is left and names fac %s', (status, command) => {
-    const f = fixture();
+    const f = new CancelFixture();
     const first = f.newTask('First');
     const second = f.newTask('Second', [first.id]);
     f.setStatus(first.id, status);
@@ -331,7 +296,7 @@ describe('FactoryApp.deleteTask', () => {
   });
 
   it('frees the id for a new task once the named command removed the worktree', async () => {
-    const f = fixture();
+    const f = new CancelFixture();
     const task = f.newTask();
     f.setStatus(task.id, 'cancelled');
     await f.h.app.cancel(task.id, { source: 'cli' });
@@ -344,7 +309,7 @@ describe('FactoryApp.deleteTask', () => {
   });
 
   it('refuses a paused task and keeps its folder', () => {
-    const f = fixture();
+    const f = new CancelFixture();
     const task = f.newTask();
     f.setStatus(task.id, 'paused');
 

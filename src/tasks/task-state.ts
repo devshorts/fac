@@ -212,6 +212,7 @@ export const InboxEventSchema = z.discriminatedUnion('type', [
   }),
   /** from: the stage to re-enter (the current one or an earlier one); absent resumes the current stage. */
   z.strictObject({ type: z.literal('resume'), from: z.string().min(1).optional(), at: z.string() }),
+  z.strictObject({ type: z.literal('rename'), title: z.string().min(1), at: z.string() }),
 ]);
 export type InboxEvent = z.infer<typeof InboxEventSchema>;
 

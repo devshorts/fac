@@ -10,6 +10,7 @@ import type {
   NewTaskResult,
   PauseInput,
   QueuedTaskView,
+  RenameReport,
   ResumeOptions,
   TaskView,
 } from '../engine/engine-contracts.js';
@@ -213,6 +214,10 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
     Promise.resolve({ taskId, worktree: true, branch: true })
   );
   override readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
+  /** Reports success and changes no view. */
+  override readonly rename = vi.fn<(taskId: string, title: string) => Promise<RenameReport>>((taskId, title) =>
+    Promise.resolve({ taskId, title })
+  );
   override readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
   override readonly resume = vi.fn<(taskId: string, options?: ResumeOptions) => void>();
   /** Defaults to no agent session. */

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 
 import type { ApiError, DashboardResponse, TaskDetailResponse } from './web-api-contracts.js';
 
@@ -18,6 +18,8 @@ import { buildTaskRow, readTaskRowSource } from './task-row.js';
 import { PortInUseError, type RunningWebServer, startWebServer } from './web-server.js';
 
 const FAST_WATCH = { coalesceMs: 50, pollMs: 60_000 };
+/** The rescan sees a change made before the file watcher is ready. */
+const FAST_POLL = { coalesceMs: 50, pollMs: 50 };
 const INDEX_HTML = '<!doctype html><title>fac</title><script type="module" src="/assets/app.js"></script>';
 
 /** The body each path the tests fetch answers with. */
@@ -208,6 +210,20 @@ describe('startWebServer over fixture tasks', () => {
 
     const text = await events.waitFor('"T-001"', 3000);
     expect(text).toContain('event: tasks');
+    await events.cancel();
+  });
+
+  it('an open page hears of a rename', async () => {
+    const polling = await startWebServer({ app: fixture.app, port: 0, watch: FAST_POLL, assetsDir });
+    onTestFinished(() => polling.close());
+    const events = await EventStreamReader.open(new URL('/api/events', polling.url).toString());
+
+    await fixture.app.rename('T-004', 'New title');
+
+    const text = await events.waitFor('"T-004"', 3000);
+    const { body } = await getJson('/api/dashboard');
+    expect(text).toContain('event: tasks');
+    expect(body.tasks.map(row => row.view.task).find(task => task.id === 'T-004')?.title).toBe('New title');
     await events.cancel();
   });
 });

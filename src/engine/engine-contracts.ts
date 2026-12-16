@@ -89,6 +89,7 @@ export type InboxEffect =
  *   stage before the move back to from). Invalid from or other status: ignored.
  * cancel: any status except done|cancelled -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback
  *   dropped. Ignored on done and cancelled.
+ * rename(title): any status -> title set, effect none.
  * Ignored events still return {task with updatedAt unchanged, effect none}.
  */
 export type ApplyInboxEvent = (input: { task: TaskState; workflow: Workflow; event: InboxEvent; now: string }) => {
@@ -205,6 +206,14 @@ export interface CancelReport {
   failed: boolean;
 }
 
+export interface RenameReport {
+  taskId: string;
+  /** Trimmed. */
+  title: string;
+  /** Absent when gh finds no PR, or it is closed or merged. */
+  pullRequest?: { number: number; outcome: 'renamed' } | { number: number; outcome: 'failed'; reason: string };
+}
+
 export interface DeleteReport {
   /** Local branch the deleted task leaves behind; undefined when it is already gone. */
   keptBranch: string | undefined;
@@ -291,6 +300,11 @@ export interface FactoryAppApi {
   cancel(taskId: string, input: CancelInput): Promise<CancelReport>;
   /** What cancel would remove; throws the same FactoryError as cancel for done tasks. */
   previewCancel(taskId: string): Promise<CancelPreview>;
+  /**
+   * Any status; never starts a queued task. Resolves once state.yaml holds the title. Throws FactoryError for a blank
+   * title, an unknown id, or a live driver that has not applied the title within 60 s. A failed PR edit is reported.
+   */
+  rename(taskId: string, title: string): Promise<RenameReport>;
   /**
    * Removes .factory/tasks/<id>/. Allowed when cancelled or done, no driver is alive and the worktree is gone; else
    * FactoryError. The local branch stays, and a new task that takes the freed id and the same title cannot reuse it.

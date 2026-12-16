@@ -26,24 +26,14 @@ interface GhResult {
 
 /**
  * Talks to GitHub through the gh CLI. find asks `gh pr view <branch>` and numberFor reads the number from it; a spawn
- * error, a non-zero exit or unexpected output -> undefined. close throws a FactoryError naming the gh command instead.
+ * error, a non-zero exit or unexpected output -> undefined. close and setTitle throw a FactoryError naming the gh
+ * command instead.
  */
 export class GhPullRequestService implements PullRequestService {
   constructor(private readonly deps: GhPullRequestServiceDeps) {}
 
   async close(input: { number: number; comment: string; cwd: string }): Promise<void> {
-    const args = ['pr', 'close', String(input.number), '--comment', input.comment];
-    let result: GhResult;
-    try {
-      result = await this.gh(args, input.cwd);
-    } catch (error) {
-      throw new FactoryError(`gh pr close ${input.number} failed: ${errorMessage(error)}`);
-    }
-
-    if (result.exitCode !== 0) {
-      const reason = result.stderr.trim() || `exit code ${result.exitCode}`;
-      throw new FactoryError(`gh pr close ${input.number} failed: ${reason}`);
-    }
+    await this.ghOrThrow(['pr', 'close', String(input.number)], ['--comment', input.comment], input.cwd);
   }
 
   async find(input: { branch: string; cwd: string }): Promise<PullRequest | undefined> {
@@ -65,6 +55,10 @@ export class GhPullRequestService implements PullRequestService {
     return (await this.find(input))?.number;
   }
 
+  async setTitle(input: { number: number; title: string; cwd: string }): Promise<void> {
+    await this.ghOrThrow(['pr', 'edit', String(input.number)], ['--title', input.title], input.cwd);
+  }
+
   private async gh(args: string[], cwd: string): Promise<GhResult> {
     const child = this.deps.launcher.spawn('gh', args, { cwd, env: this.deps.env ?? {} });
     child.stdin.end();
@@ -72,6 +66,21 @@ export class GhPullRequestService implements PullRequestService {
     const [stdout, stderr, exitCode] = await Promise.all([readAll(child.stdout), readAll(child.stderr), child.exited]);
 
     return { exitCode, stdout, stderr };
+  }
+
+  /** Runs `gh <command> <options>`; its errors name the command and leave out the options. */
+  private async ghOrThrow(command: readonly string[], options: readonly string[], cwd: string): Promise<void> {
+    const failed = (reason: string) => new FactoryError(`gh ${command.join(' ')} failed: ${reason}`);
+    let result: GhResult;
+    try {
+      result = await this.gh([...command, ...options], cwd);
+    } catch (error) {
+      throw failed(errorMessage(error));
+    }
+
+    if (result.exitCode !== 0) {
+      throw failed(result.stderr.trim() || `exit code ${result.exitCode}`);
+    }
   }
 }
 

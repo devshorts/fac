@@ -18,6 +18,7 @@ import type {
   NewTaskResult,
   PauseInput,
   QueuedTaskView,
+  RenameReport,
   ResumeOptions,
   ResumeTarget,
   TaskView,
@@ -55,7 +56,7 @@ import {
 import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
 import { readPrBodySources } from '../tasks/pr-body-sources.js';
 import { parseArtifactUrl, readTaskArtifact, TASK_ARTIFACT_FILE, type TaskArtifact } from '../tasks/task-artifact.js';
-import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
+import { briefHeading, TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import {
   type AnsweredQuestion,
   type GateSource,
@@ -68,6 +69,7 @@ import {
   type TaskStatus,
   TERMINAL_STATUSES,
 } from '../tasks/task-state.js';
+import { requireTaskTitle } from '../tasks/task-title.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from './driver.js';
 import { FactoryError } from './errors.js';
@@ -77,13 +79,14 @@ import { hasCurrentStageSession } from './stage-session.js';
 import { TaskCanceller } from './task-canceller.js';
 import { type TaskEntry, TaskEntryCache } from './task-entry-cache.js';
 import { TaskQueueService } from './task-queue-service.js';
+import { TaskRenamer } from './task-renamer.js';
 import { taskSlug } from './task-slug.js';
 import { configForTask } from './task-workflow.js';
 
 export interface FactoryAppDeps extends DriverDeps {
   driverStarter: DriverStarter;
   pullRequests: PullRequestService;
-  /** Paces cancel's wait for a driver to exit. */
+  /** Paces the waits of cancel and rename for a driver. */
   timers: TimerScheduler;
 }
 
@@ -132,6 +135,7 @@ export class FactoryApp implements FactoryAppApi {
   readonly paths: FactoryAppDeps['paths'];
   private readonly canceller: TaskCanceller;
   private readonly entries: TaskEntryCache;
+  private readonly renamer: TaskRenamer;
   private readonly taskQueue: TaskQueueService;
 
   constructor(private readonly deps: FactoryAppDeps) {
@@ -146,6 +150,14 @@ export class FactoryApp implements FactoryAppApi {
     });
 
     this.canceller = new TaskCanceller({ ...deps, queue: this.taskQueue });
+
+    this.renamer = new TaskRenamer({
+      ...deps,
+      ensureDriver: id => {
+        this.ensureDriver(id);
+      },
+    });
+
     this.entries = new TaskEntryCache(deps.store, task => this.entry(task));
   }
 
@@ -314,10 +326,7 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   newTask(input: NewTaskInput): NewTaskResult {
-    const title = input.title.trim();
-    if (title === '') {
-      throw new FactoryError('A task needs a title, e.g. fac new "Add dark mode"');
-    }
+    const title = requireTaskTitle(input.title, 'fac new "Add dark mode"');
     const dependsOn = [...new Set(input.after)];
     this.taskQueue.requireDependencies(dependsOn);
 
@@ -378,6 +387,10 @@ export class FactoryApp implements FactoryAppApi {
     this.deps.store.writeTaskFile(taskId, TASK_ARTIFACT_FILE, JSON.stringify(artifact, null, 2));
 
     return this.markGatePublished(task, published);
+  }
+
+  rename(taskId: string, title: string): Promise<RenameReport> {
+    return this.renamer.rename(taskId, title);
   }
 
   reply(taskId: string, text: string, source: GateSource): void {
@@ -530,7 +543,7 @@ export class FactoryApp implements FactoryAppApi {
     const worktree = paths.relativeWorktree(plan.id);
     git.addWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(worktree), branch, baseRef });
     onWorktreeAdded(branch);
-    store.writeTaskFile(plan.id, TASK_BRIEF_FILE, `# ${plan.title}\n\n${plan.brief}`);
+    store.writeTaskFile(plan.id, TASK_BRIEF_FILE, `${briefHeading(plan.title)}\n\n${plan.brief}`);
     if (plan.kind === 'onboard') {
       snapshotFactoryDir({
         factoryDir: paths.factoryDir,

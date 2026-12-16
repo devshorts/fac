@@ -442,4 +442,67 @@ describe('FileTaskStore', () => {
       }).toThrow('inside the task folder');
     });
   });
+
+  describe('replaceFirstLine', () => {
+    const CHANGE = { from: '# Old', to: '# New' };
+
+    /** Writes brief.md with the given bytes and an old modification time, and returns its path. */
+    function briefWith(id: string, content: Buffer | string): string {
+      const file = path.join(paths.taskDir(id), 'brief.md');
+      fs.writeFileSync(file, content);
+      fs.utimesSync(file, new Date('2026-01-01T00:00:00.000Z'), new Date('2026-01-01T00:00:00.000Z'));
+
+      return file;
+    }
+
+    it.each([
+      ['a line feed', Buffer.from('# Old\n\nText\n'), Buffer.from('# New\n\nText\n')],
+      ['CRLF', Buffer.from('# Old\r\n\r\nText\r\n'), Buffer.from('# New\r\n\r\nText\r\n')],
+      ['the end of the file', Buffer.from('# Old'), Buffer.from('# New')],
+      [
+        'bytes that are not UTF-8',
+        Buffer.concat([Buffer.from('# Old\n'), Buffer.from([0xff, 0xfe, 0x80])]),
+        Buffer.concat([Buffer.from('# New\n'), Buffer.from([0xff, 0xfe, 0x80])]),
+      ],
+    ])('replaces a first line followed by %s and keeps every other byte and the mtime', (_name, before, after) => {
+      const id = store.allocateId();
+      const file = briefWith(id, before);
+      const mtime = store.taskFileMtime(id, 'brief.md');
+
+      store.replaceFirstLine(id, 'brief.md', CHANGE);
+
+      expect(fs.readFileSync(file)).toEqual(after);
+      expect(store.taskFileMtime(id, 'brief.md')).toEqual(mtime);
+    });
+
+    it.each([
+      ['differs', '# Other\n# Old\n'],
+      ['only starts with the old one', '# Older\n'],
+      ['is empty', ''],
+    ])('does not touch a file whose first line %s', (_name, content) => {
+      const id = store.allocateId();
+      briefWith(id, content);
+      const before = store.contentSignature(id, ['brief.md']);
+
+      store.replaceFirstLine(id, 'brief.md', CHANGE);
+
+      expect(store.contentSignature(id, ['brief.md'])).toBe(before);
+    });
+
+    it('does not create a missing file', () => {
+      const id = store.allocateId();
+
+      store.replaceFirstLine(id, 'brief.md', CHANGE);
+
+      expect(store.listTaskFiles(id)).toEqual([]);
+    });
+
+    it('refuses a file outside the task folder', () => {
+      const id = store.allocateId();
+
+      expect(() => {
+        store.replaceFirstLine(id, '../escape.md', CHANGE);
+      }).toThrow('inside the task folder');
+    });
+  });
 });

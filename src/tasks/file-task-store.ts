@@ -11,6 +11,7 @@ import { DriverLockFile, type PidProbe, probePid } from './driver-lock-file.js';
 import { type InboxEvent, InboxEventSchema, type TaskState, TaskStateSchema } from './task-state.js';
 
 const TASK_ID = /^T-(\d{3,})$/;
+const CARRIAGE_RETURN = 0x0d;
 
 export interface FileTaskStoreOptions {
   isPidAlive?: PidProbe;
@@ -111,6 +112,21 @@ export class FileTaskStore implements TaskStore {
     fs.rmSync(this.taskFilePath(taskId, name), { force: true });
   }
 
+  replaceFirstLine(taskId: string, name: string, change: { from: string; to: string }): void {
+    const filePath = this.taskFilePath(taskId, name);
+    const content = this.readOptionalBytes(filePath);
+    if (content === undefined) {
+      return;
+    }
+    const end = firstLineEnd(content);
+    if (!content.subarray(0, end).equals(Buffer.from(change.from))) {
+      return;
+    }
+
+    const replaced = Buffer.concat([Buffer.from(change.to), content.subarray(end)]);
+    this.writeAtomically(filePath, replaced, fs.statSync(filePath).mtime);
+  }
+
   save(state: TaskState): void {
     const valid = TaskStateSchema.parse(state);
     this.writeAtomically(this.paths.stateFile(valid.id), YAML.stringify(valid));
@@ -161,8 +177,12 @@ export class FileTaskStore implements TaskStore {
   }
 
   private readOptional(filePath: string): string | undefined {
+    return this.readOptionalBytes(filePath)?.toString('utf8');
+  }
+
+  private readOptionalBytes(filePath: string): Buffer | undefined {
     try {
-      return fs.readFileSync(filePath, 'utf8');
+      return fs.readFileSync(filePath);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         return undefined;
@@ -202,9 +222,12 @@ export class FileTaskStore implements TaskStore {
     }
   }
 
-  private writeAtomically(filePath: string, content: string): void {
+  private writeAtomically(filePath: string, content: Buffer | string, mtime?: Date): void {
     const tmp = `${filePath}.${this.env.uuid()}.tmp`;
     fs.writeFileSync(tmp, content);
+    if (mtime !== undefined) {
+      fs.utimesSync(tmp, mtime, mtime);
+    }
     fs.renameSync(tmp, filePath);
   }
 }
@@ -214,6 +237,16 @@ function fileSignature(filePath: string): string {
   const stat = fs.statSync(filePath, { bigint: true, throwIfNoEntry: false });
 
   return stat === undefined ? 'missing' : `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+}
+
+/** Index just past the first line's text, before its \n or \r\n. */
+function firstLineEnd(content: Buffer): number {
+  const newline = content.indexOf('\n');
+  if (newline === -1) {
+    return content.length;
+  }
+
+  return content.subarray(0, newline).at(-1) === CARRIAGE_RETURN ? newline - 1 : newline;
 }
 
 function formatTaskId(n: number): string {

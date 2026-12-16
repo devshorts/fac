@@ -12,13 +12,13 @@ import type { TaskQueueService } from './task-queue-service.js';
 
 import { TASK_REMOTE } from '../git/task-remote.js';
 import { holdOf, type InboxEvent, type TaskState } from '../tasks/task-state.js';
+import { waitForDriver } from './driver-wait.js';
 import { errorMessage, FactoryError } from './errors.js';
 import { configForTask } from './task-workflow.js';
 import { applyInboxEvent } from './transitions.js';
 
 /** How long cancel waits for a live driver to apply the cancel and exit, in milliseconds. */
 export const CANCEL_DRIVER_WAIT_MS = 30_000;
-const DRIVER_POLL_MS = 100;
 const DEFAULT_CLOSE_REASON = 'no longer wanted';
 
 type CancelEvent = Extract<InboxEvent, { type: 'cancel' }>;
@@ -228,13 +228,11 @@ export class TaskCanceller {
     return done('driver', 'stopped the driver');
   }
 
-  private async waitForDriverExit(taskId: string): Promise<void> {
-    const deadline = this.deps.env.now().getTime() + CANCEL_DRIVER_WAIT_MS;
-    while (this.deps.store.isDriverAlive(taskId)) {
-      if (this.deps.env.now().getTime() >= deadline) {
-        throw this.driverTimeoutError(taskId);
-      }
-      await new Promise<void>(resolve => this.deps.timers.schedule(DRIVER_POLL_MS, resolve));
-    }
+  private waitForDriverExit(taskId: string): Promise<void> {
+    return waitForDriver(this.deps, {
+      until: () => !this.deps.store.isDriverAlive(taskId),
+      timeoutMs: CANCEL_DRIVER_WAIT_MS,
+      timeoutError: () => this.driverTimeoutError(taskId),
+    });
   }
 }

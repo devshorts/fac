@@ -12,6 +12,8 @@ export interface GhStubOptions {
   prState?: PullRequestState;
   /** When true, `pr close` prints an error and exits 1. */
   failPrClose?: boolean;
+  /** When true, `pr edit` prints an error and exits 1. */
+  failPrEdit?: boolean;
 }
 
 /** While this file sits next to the stub, `pr merge` exits 1. */
@@ -21,6 +23,8 @@ function stubScript(options: GhStubOptions): string {
   const prView = options.prNumber === undefined ? 'exit 1' : `echo "${options.prNumber} ${options.prState ?? 'OPEN'}"`;
 
   const prClose = options.failPrClose === true ? 'echo "could not close" >&2; exit 1' : 'exit 0';
+
+  const prEdit = options.failPrEdit === true ? 'echo "could not edit" >&2; exit 1' : 'exit 0';
 
   return `#!/bin/sh
 dir="$(dirname "$0")"
@@ -38,6 +42,7 @@ case "$1 $2" in
   "pr create") echo "https://example.invalid/pr/1" ;;
   "pr merge") [ ! -e "$dir/${MERGE_FAILS_FILE}" ] || exit 1 ;;
   "pr close") ${prClose} ;;
+  "pr edit") ${prEdit} ;;
 esac
 exit 0
 `;
@@ -45,7 +50,7 @@ exit 0
 
 /**
  * An executable `gh` on a temp PATH dir that records each call's argv, keeps a copy of each --body-file, and
- * answers `pr view`/`pr close` per GhStubOptions.
+ * answers `pr view`/`pr close`/`pr edit` per GhStubOptions.
  */
 export class GhStub extends RecordingProgramStub {
   static create(options: GhStubOptions = {}): GhStub {

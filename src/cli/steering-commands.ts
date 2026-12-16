@@ -7,6 +7,7 @@ import { answerCommand, artifactCommand } from './gate-commands.js';
 import { requestSource, SOURCE_OPTION } from './request-source.js';
 
 const ID_ARGUMENT: ArgumentSpec = { syntax: '<id>', description: 'Task id, e.g. T-001' };
+const TITLE_ARGUMENT: ArgumentSpec = { syntax: '<title...>', description: 'New title; quotes are optional' };
 const TEXT_ARGUMENT: ArgumentSpec = { syntax: '<text...>', description: 'Message text; quotes are optional' };
 
 interface SimpleSteer {
@@ -108,6 +109,7 @@ export function steeringCommands(context: CliContext): CommandSpec[] {
     ...steers,
     resumeCommand(context),
     artifactCommand(context),
+    renameCommand(context),
     cleanCommand(context),
     cancelCommand(context),
     deleteCommand(context),
@@ -225,6 +227,37 @@ function cancelCommand(context: CliContext): CommandSpec {
 
       context.io.out(`Cancelled ${id}.`);
       if (report.failed) {
+        context.exit(1);
+      }
+    },
+  };
+}
+
+function renameCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'rename',
+    description:
+      "Change a task's title in any status, also while its agent works, and the title of its open PR; the id, branch, " +
+      'worktree, task folder and queue place stay',
+    group: 'Steering',
+    arguments: [ID_ARGUMENT, TITLE_ARGUMENT],
+    examples: [
+      { run: 'fac rename T-001 Add dark mode to settings', explain: 'Give the task a new title' },
+      {
+        run: 'fac rename T-001 Add dark mode to settings',
+        explain: 'Run again to retry the PR title when gh failed, e.g. while offline',
+      },
+    ],
+    action: async invocation => {
+      const app = await context.openApp();
+      const { taskId, title, pullRequest } = await app.rename(invocation.text(0), invocation.optionalText(1) ?? '');
+      context.io.out(`Renamed ${taskId}: ${title}`);
+
+      if (pullRequest?.outcome === 'renamed') {
+        context.io.out(`Renamed PR #${pullRequest.number}.`);
+      }
+      if (pullRequest?.outcome === 'failed') {
+        context.io.err(`${pullRequest.reason}. Run the same command again to retry.`);
         context.exit(1);
       }
     },

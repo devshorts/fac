@@ -176,6 +176,23 @@ const CHANGES: readonly ChangeCase[] = [
   },
 ];
 
+describe('a rename from outside the TUI', () => {
+  it.each([
+    { name: 'list', keys: [] },
+    { name: 'task view', keys: [KEYS.enter] },
+  ])('an open $name shows the new title without a key press', async ({ keys }) => {
+    const h = await started(runningViews(), { appProps: { pollMs: 20 } });
+    await h.press(...keys);
+    expect(h.frame()).not.toContain(CHANGED_TITLE);
+
+    h.app.replaceView(changedView('running'));
+
+    await vi.waitFor(() => {
+      expect(h.frame()).toContain(CHANGED_TITLE);
+    });
+  });
+});
+
 describe('keys that change a task', () => {
   it.each(CHANGES)('$name shows the new state at once', async ({ status, keys, onCall }) => {
     const h = await started([taskView('T-001', { status })]);

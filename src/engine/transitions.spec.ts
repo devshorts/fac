@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import type { InboxEvent, TaskState } from '../tasks/task-state.js';
 import type { InboxEffect, StageResult } from './engine-contracts.js';
 
+import { type InboxEvent, type TaskState, TaskStatusSchema } from '../tasks/task-state.js';
 import { EngineFixtures, FIXTURE_CREATED_AT, FIXTURE_NOW } from '../testing/engine-fixtures.js';
 import { FactoryError } from './errors.js';
 import { applyInboxEvent, applyStageResult, waitsAtGate } from './transitions.js';
@@ -655,6 +655,15 @@ describe('applyInboxEvent', () => {
     for (const key of absent) {
       expect(after.task[key]).toBeUndefined();
     }
+  });
+
+  it.each(TaskStatusSchema.options)('rename while %s sets the title and nothing else', status => {
+    const before = EngineFixtures.task({ stage: 'build', status, note: 'why', pendingFeedback: 'fix it' });
+
+    const after = inbox(before, { type: 'rename', title: 'New title', at: AT });
+
+    expect(after.task).toEqual({ ...before, title: 'New title', updatedAt: FIXTURE_NOW });
+    expect(after.effect).toEqual(NONE);
   });
 
   it('returns the same task object for ignored events', () => {

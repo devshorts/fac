@@ -22,4 +22,6 @@ export interface PullRequestService extends PullRequestLookup {
   find(input: { branch: string; cwd: string }): Promise<PullRequest | undefined>;
   /** `gh pr close <number> --comment <comment>`; throws FactoryError on spawn failure or a non-zero exit. */
   close(input: { number: number; comment: string; cwd: string }): Promise<void>;
+  /** `gh pr edit <number> --title <title>`; throws FactoryError `gh pr edit <number> failed: <reason>`. */
+  setTitle(input: { number: number; title: string; cwd: string }): Promise<void>;
 }

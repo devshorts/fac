@@ -108,6 +108,23 @@ describe('GhPullRequestService', () => {
     await expect(closing).rejects.toThrow(/gh pr close 23 failed/);
   });
 
+  it('sets a title', async () => {
+    const gh = stub({ prNumber: 23 });
+
+    await service(gh.path()).setTitle({ number: 23, title: 'New title', cwd: os.tmpdir() });
+
+    expect(gh.calls()).toEqual(['pr edit 23 --title New title']);
+  });
+
+  it('throws a FactoryError when gh fails to edit', async () => {
+    const gh = stub({ prNumber: 23, failPrEdit: true });
+
+    const editing = service(gh.path()).setTitle({ number: 23, title: 'New title', cwd: os.tmpdir() });
+
+    await expect(editing).rejects.toThrow(FactoryError);
+    await expect(editing).rejects.toThrow('gh pr edit 23 failed: could not edit');
+  });
+
   it('throws a FactoryError when gh is not on PATH', async () => {
     const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-no-gh-'));
 

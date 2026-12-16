@@ -99,7 +99,7 @@ export interface FilesLayout {
   /** Under the diff; undefined while the input is closed. */
   readonly input: Box | undefined;
   readonly listWidth: number;
-  /** Changed files shown. */
+  /** Tree rows shown: directories and files. */
   readonly listRows: number;
   readonly diffWidth: number;
   /** Diff rows shown. */

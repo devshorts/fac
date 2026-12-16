@@ -99,7 +99,8 @@ describe('Files tab', () => {
     const h = await openFiles();
 
     expect(h.frame()).toContain('2 files +31 -1, 1 uncommitted');
-    expect(h.frame()).toMatch(/> \* M src\/app\.ts +\+31 -0/);
+    expect(h.frame()).toMatch(/^\S +src\/ /m);
+    expect(h.frame()).toMatch(/> \* M {3}app\.ts +\+31 -0/);
     expect(h.frame()).toContain('src/app.ts  modified, committed + uncommitted');
     expect(selectedHunkHeader(h)).toContain('alpha');
     expect(h.frame()).toContain('beta  * uncommitted');
@@ -145,14 +146,56 @@ describe('Files tab', () => {
     expect(h.app.worktreeHead).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the file selected when a reload adds one before it', async () => {
+  it('keeps the file selected when a reload adds a file and a directory before it', async () => {
     const h = await openFiles();
-    h.app.changeSet.mockReturnValue(sampleChangeSet([changedFile('src/aaa.ts'), TWO_HUNKS, OTHER]));
+
+    h.app.changeSet.mockReturnValue(
+      sampleChangeSet([changedFile('lib/new.ts'), changedFile('src/aaa.ts'), TWO_HUNKS, OTHER])
+    );
 
     await h.press('u');
 
-    expect(h.frame()).toContain('src/aaa.ts');
-    expect(h.frame()).toMatch(/> \* M src\/app\.ts/);
+    expect(h.frame()).toContain('lib/');
+    expect(h.frame()).toContain('aaa.ts');
+    expect(h.frame()).toMatch(/> \* M {3}app\.ts/);
+    expect(h.frame()).toContain('src/app.ts  modified, committed + uncommitted');
+  });
+
+  it('moves from file to file past the directories', async () => {
+    const h = await openFiles({
+      changes: sampleChangeSet(['lib/one.ts', 'src/a/two.ts', 'src/b/three.ts'].map(path => changedFile(path))),
+    });
+
+    expect(h.frame()).toContain('lib/one.ts  modified');
+
+    await h.press('j');
+    expect(h.frame()).toContain('src/a/two.ts  modified');
+    await h.press(KEYS.down);
+    expect(h.frame()).toContain('src/b/three.ts  modified');
+    await h.press('k');
+    expect(h.frame()).toContain('src/a/two.ts  modified');
+    await h.press(KEYS.up);
+    expect(h.frame()).toContain('lib/one.ts  modified');
+    expect(h.tabCue()).toBe('panel');
+
+    await h.press(KEYS.up);
+    expect(h.tabCue()).toBe('tabs');
+  });
+
+  it('focuses the list and keeps the file on a click on a directory', async () => {
+    const h = await openFiles();
+    const firstFile = cellOf(h, '> * M   app.ts');
+    const directory = { x: firstFile.x, y: firstFile.y - 1 };
+    expect(h.frame().split('\n')[directory.y]?.slice(directory.x)).toMatch(/^ {6}src\/ /);
+
+    await h.press('j', KEYS.right);
+    expect(h.frame()).toContain('src/other.ts  modified');
+    expect(h.footerRow()).toContain('esc back to files');
+
+    await h.click(directory);
+
+    expect(h.footerRow()).toContain('pick file');
+    expect(h.frame()).toContain('src/other.ts  modified');
   });
 
   it('picks files, reads the diff and steps back with esc', async () => {
@@ -188,10 +231,10 @@ describe('Files tab', () => {
     expect(h.frame()).toContain(`lines ${firstRow}-`);
   });
 
-  it('stacks the panes below 100 columns, two files over eight diff rows', async () => {
+  it('stacks the panes below 100 columns, the list over eight diff rows', async () => {
     const h = await openFiles({ size: NARROW });
 
-    expect(cellOf(h, 'src/app.ts  modified').y).toBeGreaterThan(cellOf(h, 'src/other.ts').y);
+    expect(cellOf(h, 'src/app.ts  modified').y).toBeGreaterThan(cellOf(h, '> * M   app.ts').y);
     expect(h.frame()).toContain('hunk 1 of 2   lines 1-8 of 35');
     expect(h.frame().split('\n')).toHaveLength(NARROW.rows);
 
@@ -254,7 +297,7 @@ describe('Files tab', () => {
     expect(selectedHunkHeader(h)).toContain('beta');
     expect(h.footerRow()).toContain('esc back to files');
 
-    await h.click(cellOf(h, 'src/other.ts'));
+    await h.click(cellOf(h, 'other.ts'));
     expect(h.frame()).toContain('src/other.ts  modified, committed');
     expect(h.footerRow()).toContain('pick file');
   });
@@ -420,7 +463,7 @@ describe('Files message input', () => {
     await h.press('m');
     await h.type('half a thought');
 
-    await h.click(cellOf(h, 'src/other.ts'));
+    await h.click(cellOf(h, 'other.ts'));
     expect(h.frame()).not.toContain('half a thought');
     await h.press('m');
 

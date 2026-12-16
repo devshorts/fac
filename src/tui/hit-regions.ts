@@ -204,6 +204,26 @@ function listRowRegions(request: {
   }));
 }
 
+/** One region per line that has an item, under the card's first inner row; row = the item's index. */
+function lineItemRegions(request: {
+  box: Box;
+  pane: PaneId;
+  rows: number;
+  /** Item index on each visible line, top first; undefined for a line without one. */
+  lineItems: readonly (number | undefined)[];
+}): HitRegion[] {
+  const { box, pane, rows, lineItems } = request;
+
+  return lineItems.slice(0, Math.max(rows, 0)).flatMap((item, line): HitRegion[] => {
+    if (item === undefined) {
+      return [];
+    }
+    const y = box.y + CARD_BODY_TOP + line;
+
+    return [{ x: box.x, y, width: box.width, height: 1, target: { kind: 'pane', pane, row: item } }];
+  });
+}
+
 function contextRegions(request: {
   layout: TaskViewLayout;
   state: ViewState;
@@ -224,8 +244,8 @@ function contextRegions(request: {
 
 /** What the Files tab shows, beside the diff's lines. */
 export interface FilesRegionsInput {
-  /** Changed files. */
-  readonly count: number;
+  /** File index on each visible list line, top first; undefined for a directory row. */
+  readonly listFiles: readonly (number | undefined)[];
   readonly hunkRows: readonly number[];
 }
 
@@ -252,23 +272,22 @@ function diffRowRegions(
 
 function filesRegions(request: {
   layout: TaskViewLayout;
-  state: ViewState;
   panes: PaneContents;
   changes: FilesRegionsInput;
 }): HitRegion[] {
-  const { layout, state, panes, changes } = request;
+  const { layout, panes, changes } = request;
   const { list, diff, input, listRows } = layout.files;
 
   return [
     paneRegion(list, 'files-list'),
-    ...listRowRegions({ box: list, pane: 'files-list', rows: listRows, count: changes.count, selected: state.change }),
+    ...lineItemRegions({ box: list, pane: 'files-list', rows: listRows, lineItems: changes.listFiles }),
     paneRegion(diff, 'files-diff'),
     ...diffRowRegions(layout, panes['files-diff'], changes.hunkRows),
     ...(input === undefined ? [] : [paneRegion(input, 'files-input')]),
   ];
 }
 
-const NO_CHANGES: FilesRegionsInput = { count: 0, hunkRows: [] };
+const NO_CHANGES: FilesRegionsInput = { listFiles: [], hunkRows: [] };
 
 function panelRegions(request: {
   layout: TaskViewLayout;
@@ -316,30 +335,12 @@ export function dashboardRegions(request: {
   lineTasks: readonly (number | undefined)[];
 }): HitRegion[] {
   const { layout, lineTasks } = request;
-
-  const rows = lineTasks.slice(0, Math.max(layout.listRows, 0)).flatMap((task, line): HitRegion[] => {
-    if (task === undefined) {
-      return [];
-    }
-    const y = layout.list.y + CARD_BODY_TOP + line;
-
-    return [
-      {
-        x: layout.list.x,
-        y,
-        width: layout.list.width,
-        height: 1,
-        target: { kind: 'pane', pane: 'dashboard-list', row: task },
-      },
-    ];
-  });
-
   const divider = dashboardDivider(layout);
   const dividerRegions: HitRegion[] = divider === undefined ? [] : [{ ...divider, target: { kind: 'divider' } }];
 
   return [
     paneRegion(layout.list, 'dashboard-list'),
-    ...rows,
+    ...lineItemRegions({ box: layout.list, pane: 'dashboard-list', rows: layout.listRows, lineItems: lineTasks }),
     paneRegion(layout.detail, 'dashboard-detail'),
     ...dividerRegions,
   ];

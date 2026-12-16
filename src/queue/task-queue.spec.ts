@@ -8,12 +8,14 @@ import { EngineFixtures } from '../testing/engine-fixtures.js';
 import {
   bottomRank,
   checkDependency,
+  dependencyLinks,
   orderQueue,
   planMove,
   queueEntries,
   type QueueMove,
   queueStatus,
   repairRanks,
+  requireOpen,
   tasksById,
   waitsFor,
   withRanks,
@@ -237,6 +239,44 @@ describe('waitsFor', () => {
     ];
 
     expect(waitsFor(waiting, tasksById(tasks))).toEqual(['T-002', 'T-003']);
+  });
+});
+
+describe('requireOpen', () => {
+  it.each(['done', 'cancelled'] as const)('rejects a %s task', status => {
+    expect(() => {
+      requireOpen(EngineFixtures.task({ id: 'T-012', status }));
+    }).toThrow(new FactoryError(`T-012 is ${status}; what it waits for can no longer change.`));
+  });
+
+  it.each(['ready', 'running', 'awaiting_gate', 'paused', 'blocked', 'failed'] as const)(
+    'accepts a task that is %s',
+    status => {
+      expect(() => {
+        requireOpen(EngineFixtures.task({ status }));
+      }).not.toThrow();
+    }
+  );
+});
+
+describe('dependencyLinks', () => {
+  const finished = EngineFixtures.task({ id: 'T-001', status: 'done' });
+  const working = EngineFixtures.task({ id: 'T-002', status: 'running', dependsOn: ['T-404', 'T-001'] });
+
+  const dependents = [
+    queued('T-003', 'a0', { dependsOn: ['T-001', 'T-002'] }),
+    EngineFixtures.task({ id: 'T-004', status: 'cancelled', dependsOn: ['T-002'] }),
+    EngineFixtures.task({ id: 'T-005', status: 'paused', dependsOn: ['T-002'] }),
+  ];
+
+  const tasks = [finished, working, ...dependents];
+
+  it('lists unfinished dependencies and the open tasks that wait for the task', () => {
+    expect(dependencyLinks(working, tasks)).toEqual({ waitsFor: ['T-404'], neededBy: ['T-003', 'T-005'] });
+  });
+
+  it('is empty for a done task, because nothing waits for it any more', () => {
+    expect(dependencyLinks(finished, tasks)).toEqual({ waitsFor: [], neededBy: [] });
   });
 });
 

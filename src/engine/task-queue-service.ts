@@ -13,12 +13,14 @@ import {
   type RankChange,
   requireKnownTask,
   requireNotCancelled,
+  requireOpen,
   startedError,
   tasksById,
 } from '../queue/task-queue.js';
 import { childIdsByParent } from '../tasks/task-family.js';
-import { type Hold, isQueued, type TaskState } from '../tasks/task-state.js';
+import { type Hold, isQueued, type TaskState, TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { patchUnderDriverLock } from './driver-lock-patch.js';
+import { FactoryError } from './errors.js';
 
 export interface TaskQueueServiceDeps {
   store: TaskStore;
@@ -37,20 +39,20 @@ function withHold(task: TaskState, hold: Hold | undefined): TaskState {
 
 /**
  * The only writer of queue fields (queueRank, dependsOn, hold). A rank or hold write takes the task's driver lock for
- * its read-modify-write, so it never races a driver. A dependency write goes through TaskStore.editDependencies, which
- * checks and writes under one lock for all tasks. Both touch only tasks that are still queued.
+ * its read-modify-write, so it never races a driver, and touches only tasks that are still queued. A dependency write
+ * goes through TaskStore.editDependencies, which checks and writes under one lock for all tasks, and may touch any
+ * open task.
  */
 export class TaskQueueService {
   constructor(private readonly deps: TaskQueueServiceDeps) {}
 
+  /** Allowed on every open task; one that has started keeps going. */
   addDependency(taskId: string, dependencyId: string): void {
     this.deps.store.editDependencies(edit => {
       const byId = tasksById(edit.tasks);
       const task = requireKnownTask(byId, taskId);
+      requireOpen(task);
       checkDependency(byId, taskId, dependencyId);
-      if (!this.isWaitingInQueue(task)) {
-        throw startedError(taskId);
-      }
 
       if (!task.dependsOn.includes(dependencyId)) {
         edit.setDependsOn(taskId, [...task.dependsOn, dependencyId]);
@@ -58,19 +60,25 @@ export class TaskQueueService {
     });
   }
 
-  /** Removes taskId from dependsOn of every queued task; returns the ids it patched. Skips locked or started tasks. */
-  dropDependency(taskId: string): string[] {
-    return this.deps.store.editDependencies(edit => {
-      const dependents = edit.tasks.filter(task => task.dependsOn.includes(taskId) && this.isWaitingInQueue(task));
+  /**
+   * Removes taskId from dependsOn of its dependents and returns the ids it patched. open: every dependent that is not
+   * done or cancelled; queued: only queued dependents without a live driver.
+   */
+  dropDependency(taskId: string, dependents: 'open' | 'queued'): string[] {
+    const isTarget = (task: TaskState): boolean =>
+      dependents === 'open' ? !TERMINAL_STATUSES.has(task.status) : this.isWaitingInQueue(task);
 
-      dependents.forEach(dependent => {
+    return this.deps.store.editDependencies(edit => {
+      const targets = edit.tasks.filter(task => task.dependsOn.includes(taskId) && isTarget(task));
+
+      targets.forEach(task => {
         edit.setDependsOn(
-          dependent.id,
-          dependent.dependsOn.filter(id => id !== taskId)
+          task.id,
+          task.dependsOn.filter(id => id !== taskId)
         );
       });
 
-      return dependents.map(dependent => dependent.id);
+      return targets.map(task => task.id);
     });
   }
 
@@ -87,6 +95,22 @@ export class TaskQueueService {
       ...entry,
       view: this.deps.viewOf(task, children.get(task.id) ?? []),
     }));
+  }
+
+  /** Allowed on every open task. dependencyId may name a cancelled task or none at all. */
+  removeDependency(taskId: string, dependencyId: string): void {
+    this.deps.store.editDependencies(edit => {
+      const task = requireKnownTask(tasksById(edit.tasks), taskId);
+      requireOpen(task);
+      if (!task.dependsOn.includes(dependencyId)) {
+        throw new FactoryError(`${taskId} does not wait for ${dependencyId}.`);
+      }
+
+      edit.setDependsOn(
+        taskId,
+        task.dependsOn.filter(id => id !== dependencyId)
+      );
+    });
   }
 
   /** Throws a one-line FactoryError for the first id that names no task or a cancelled one. */

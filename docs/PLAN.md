@@ -12,7 +12,7 @@ through workflow stages; each stage is a persona run (claude or agy CLI), a shel
 worktree + branch per task under `.factory/worktrees/T-NNN`. A detached `fac drive T-NNN` process runs stages until
 the task rests (gate, paused, blocked, failed, done). The user watches and steers from the `fac` TUI or the
 `/factory` Claude skill. All IPC is files: the TUI/CLI append to `inbox.jsonl` and start a driver; only the driver
-mutates `state.yaml` after creation.
+mutates `state.yaml` after creation, except `dependsOn`, which fac edits under one lock shared by all tasks.
 
 `.factory/.gitignore` contains `worktrees/` and `tasks/`. Only factory.yaml, personas/ and context/ are committed.
 
@@ -160,7 +160,8 @@ runUntilRest:
   ids and an optional hold (who held it and why). The start policy starts the highest queued tasks that are not held
   and whose dependencies are done while fewer than `maxParallel` tasks have a live driver. fac applies it after
   `fac new`, after every queue write, at dashboard launch, and whenever a driver's task rests; no daemon runs.
-  `resume` on a queued task starts it at once.
+  `resume` on a queued task starts it at once. Dependencies can change on every task that is not done or cancelled;
+  a started task keeps going.
 - Rename: the newest `rename` event in the inbox is the title the task should have. A live driver saves it; without one
   rename takes the driver lock and saves the title itself, so a queued task is not started. It also replaces the
   brief.md heading when that still holds the old title, keeping the file's modification time so the edit never counts
@@ -176,7 +177,8 @@ Every command and option has a description and an example in its help.
 `fac` (no args) -> start eligible queued tasks, then the TUI. `fac init [--force]`,
 `fac new <title...> [--brief <text>|--brief-file <path>] [--after <id>]... [--parent <id>] [--hold|--no-start]`,
 `fac queue` (the queue in order), `fac queue move <id> --up|--down|--top|--bottom|--before <id>|--after <id>`,
-`fac queue after <id> <dep>`, `fac queue hold <id> [--reason <text>] [--source cli|skill]`, `fac queue release <id>`,
+`fac queue after <id> <dep> [--remove]`, `fac queue hold <id> [--reason <text>] [--source cli|skill]`,
+`fac queue release <id>`,
 `fac status [id] [--json]`, `fac approve <id> [--source cli|skill]`, `fac reply <id> <text...> [--source cli|skill]`,
 `fac answer <id> (--json <answers>|--file <path>) [--source cli|skill]` (answers to gate.json questions, sent like reply),
 `fac questions <id> [--json]` (the gate.json questions of the gate the task waits on; gate.json may carry
@@ -194,9 +196,10 @@ its dependents, removes the worktree and branch, closes the open PR and deletes 
 failed step), `fac delete <id>` (removes the folder of a cancelled or done task and names the local
 branch it leaves; refused while its worktree exists), `fac logs <id> [-f] [--raw]`,
 `fac open <id>` (interactive resume in the worktree), `fac workflow` (stages with gate + description),
-`fac graph [--size <size>] [--svg [file]] [--task <id>] [--json] [--files [--check]]` (the workflow as a text tree
+`fac graph [--size <size>] [--svg [file]] [--task <id>] [--json] [--files [--check]] [--deps]` (the workflow as a text tree
 with one branch per size, an SVG, or JSON; `--task` overlays one task's runs; `--files` shows which stages read and
-write each task file, and `--check` exits 1 on a file read before any stage writes it or written and never read),
+write each task file, and `--check` exits 1 on a file read before any stage writes it or written and never read; `--deps`
+shows which open tasks wait for which),
 `fac personas` (name, runner, model, description), `fac stats [id] [--json]` (per-stage wall time, tokens, cost,
 runs and loops; with no id, every task plus the median time to merge and each stage's share of wall time),
 `fac web [--port <n>] [--no-open]` (read-only browser dashboard),

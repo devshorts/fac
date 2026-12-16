@@ -117,18 +117,46 @@ function moveCommand(context: CliContext): CommandSpec {
   };
 }
 
+interface DependencyChange {
+  readonly id: string;
+  readonly dependencyId: string;
+}
+
+function addDependency(app: FactoryAppApi, { id, dependencyId }: DependencyChange): QueueWriteResult {
+  // Read before the write, which may itself start the task.
+  const entry = findQueued(app.queue(), id);
+  const hasStarted = entry === undefined || entry.view.driverAlive;
+  const started = app.addDependency(id, dependencyId);
+  const suffix = hasStarted ? '; it has already started, so it keeps going.' : '.';
+
+  return { message: `${id} now waits for ${dependencyId}${suffix}`, started };
+}
+
+function removeDependency(app: FactoryAppApi, { id, dependencyId }: DependencyChange): QueueWriteResult {
+  const started = app.removeDependency(id, dependencyId);
+
+  return { message: `${id} no longer waits for ${dependencyId}.`, started };
+}
+
 function afterCommand(context: CliContext): CommandSpec {
   return {
     name: 'after',
-    description: 'Make a queued task wait until another task is done',
+    description: 'Make a task wait until another task is done, or stop waiting with --remove',
     group: 'Steering',
-    arguments: [ID_ARGUMENT, { syntax: '<dep>', description: 'Task id it waits for, e.g. T-008' }],
-    examples: [{ run: 'fac queue after T-012 T-008', explain: 'T-012 starts only once T-008 is done (merged)' }],
+    arguments: [
+      { syntax: '<id>', description: 'Task id, started or not, e.g. T-012' },
+      { syntax: '<dep>', description: 'Task id it waits for, e.g. T-008' },
+    ],
+    options: [{ flags: '--remove', description: 'Remove this dependency instead of adding it' }],
+    examples: [
+      { run: 'fac queue after T-012 T-008', explain: 'T-012 starts only once T-008 is done (merged)' },
+      { run: 'fac queue after T-012 T-008 --remove', explain: 'T-012 no longer waits for T-008' },
+    ],
     action: invocation =>
       queueWrite(context, app => {
-        const started = app.addDependency(invocation.text(0), invocation.text(1));
+        const change = { id: invocation.text(0), dependencyId: invocation.text(1) };
 
-        return { message: `${invocation.text(0)} now waits for ${invocation.text(1)}.`, started };
+        return invocation.flag('remove') ? removeDependency(app, change) : addDependency(app, change);
       }),
   };
 }

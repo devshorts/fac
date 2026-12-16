@@ -1,9 +1,10 @@
-import type { TaskView } from '../engine/engine-contracts.js';
+import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec, Invocation } from './command-spec.js';
 
 import { type TaskSize, TaskSizeSchema } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
+import { dependencyLinks, type DependencyLinks } from '../queue/task-queue.js';
 import { gateLabel, sessionLabel, sizeDetailLabel, sizeLabel, statusLabel } from '../views/task-labels.js';
 import { runWebSession } from '../web/web-session.js';
 import { newTaskNextLine } from './new-task-next-line.js';
@@ -162,23 +163,23 @@ function statusCommand(context: CliContext): CommandSpec {
     ],
     action: async invocation => {
       const app = await context.openApp();
-      const id = invocation.optionalText(0);
-      const views = id === undefined ? app.listTasks() : [app.getTask(id)];
-      context.io.out(renderStatus(views, { json: invocation.flag('json'), single: id !== undefined }));
+      context.io.out(renderStatus(app, { id: invocation.optionalText(0), json: invocation.flag('json') }));
     },
   };
 }
 
-function renderStatus(views: readonly TaskView[], format: { json: boolean; single: boolean }): string {
-  if (format.json) {
-    return JSON.stringify(views, null, 2);
+function renderStatus(app: FactoryAppApi, request: { id: string | undefined; json: boolean }): string {
+  const { id, json } = request;
+  if (json) {
+    return JSON.stringify(id === undefined ? app.listTasks() : [app.getTask(id)], null, 2);
   }
-  const [first] = views;
-  if (format.single && first !== undefined) {
-    return formatTaskDetail(first);
+  if (id === undefined) {
+    return formatStatusTable(app.listTasks());
   }
+  const view = app.getTask(id);
+  const tasks = app.listTasks().map(listed => listed.task);
 
-  return formatStatusTable(views);
+  return formatTaskDetail(view, dependencyLinks(view.task, tasks));
 }
 
 export function formatStatusTable(views: readonly TaskView[]): string {
@@ -198,7 +199,11 @@ export function formatStatusTable(views: readonly TaskView[]): string {
   return formatTable(['ID', 'SIZE', 'STAGE', 'STATUS', 'GATE', 'TITLE'], rows);
 }
 
-export function formatTaskDetail(view: TaskView): string {
+function idList(ids: readonly string[]): string {
+  return ids.length === 0 ? '-' : ids.join(', ');
+}
+
+function formatTaskDetail(view: TaskView, links: DependencyLinks): string {
   const { task } = view;
 
   const rows = [
@@ -210,6 +215,8 @@ export function formatTaskDetail(view: TaskView): string {
     ['size', sizeDetailLabel(view)],
     ['status', statusLabel(view)],
     ['gate', gateLabel(view)],
+    ['waits for', idList(links.waitsFor)],
+    ['needed by', idList(links.neededBy)],
     ['needs you', view.needsYou ? 'yes' : 'no'],
     ['driver', view.driverAlive ? 'running' : 'not running'],
     ['branch', task.branch],

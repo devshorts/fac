@@ -273,6 +273,23 @@ describe('FactoryApp.deleteTask', () => {
     expect(f.h.app.queue()[0]?.waitsFor).toEqual([]);
   });
 
+  it('drops a deleted done task from every open dependent, started or not', () => {
+    const f = new CancelFixture();
+    const first = f.newTask('First').id;
+    const [queued, paused, driven] = ['Queued', 'Paused', 'Driven'].map(title => f.newTask(title, [first]).id);
+    if (queued === undefined || paused === undefined || driven === undefined) {
+      throw new Error('expected three tasks');
+    }
+    f.setStatus(paused, 'paused');
+    f.finish(first, 'done');
+    const lock = f.h.store.acquireLock(driven);
+
+    f.h.app.deleteTask(first);
+    lock?.release();
+
+    expect([queued, paused, driven].map(id => f.h.task(id).dependsOn)).toEqual([[], [], []]);
+  });
+
   it.each([
     ['cancelled', 'cancel'],
     ['done', 'clean'],

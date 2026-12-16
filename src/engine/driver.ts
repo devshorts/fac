@@ -38,7 +38,7 @@ export interface DriverDeps {
 export const INTERRUPTED_NOTE = 'driver interrupted';
 export const INTERRUPTED_EXIT_CODE = 130;
 
-/** Runs one task's stages until it rests. The only writer of state.yaml after a task is created. */
+/** Runs one task's stages until it rests. The only writer of state.yaml after a task is created, except for dependsOn. */
 export class TaskDriver {
   private readonly baseRefresher: BaseRefresher;
   private halted = false;

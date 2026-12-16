@@ -312,10 +312,13 @@ export interface FactoryAppApi {
   resume(taskId: string, options?: ResumeOptions): void;
   /** Queued tasks in the order fac will start them. */
   queue(): QueuedTaskView[];
-  /** Queue writes act on queued tasks only, then apply the start policy and return the ids it started. */
+  /** Queued tasks only. Like every queue write, applies the start policy at the end and returns the ids it started. */
   moveQueued(taskId: string, move: QueueMove): string[];
+  /** Any task that is not done or cancelled, also while its agent works. A started task keeps going. */
   addDependency(taskId: string, dependencyId: string): string[];
-  /** undefined releases the hold. */
+  /** The same tasks as addDependency; dependencyId may be cancelled or unknown. */
+  removeDependency(taskId: string, dependencyId: string): string[];
+  /** Queued tasks only; undefined releases the hold. */
   setHold(taskId: string, hold: Hold | undefined): string[];
   /** Applies the start policy, starts the drivers, returns the started ids. */
   startQueued(): string[];

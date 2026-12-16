@@ -12,6 +12,28 @@ export function gateKey(gate: GateQuestions): string {
   return JSON.stringify([gate.stage, gate.questions]);
 }
 
+/** A task and its valid gate. */
+export interface GateTarget {
+  readonly taskId: string;
+  readonly gate: GateQuestions;
+}
+
+/** Which task shows which questions. */
+export interface GateIdentity {
+  readonly taskId: string;
+  /** gateKey of the task's valid gate; undefined without one. */
+  readonly gateKey: string | undefined;
+}
+
+export function gateIdentity({ taskId, gate }: { taskId: string; gate: GateQuestions | undefined }): GateIdentity {
+  return { taskId, gateKey: gate === undefined ? undefined : gateKey(gate) };
+}
+
+/** Whether `stored` is the task and gate on screen; undefined matches nothing. */
+export function sameGate(stored: GateIdentity | undefined, shown: GateIdentity | undefined): boolean {
+  return stored !== undefined && stored.taskId === shown?.taskId && stored.gateKey === shown.gateKey;
+}
+
 export interface GatePanelState {
   /** undefined only for a gate with no questions. */
   readonly highlight: HighlightedOption | undefined;

@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import type { Mode, Screen, StagePickMode } from './app-mode.js';
+import type { GateTarget } from './gate-panel/gate-panel-state.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { KeyScope } from './key-bindings.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
@@ -24,15 +25,13 @@ import { dashboardRows } from '../views/task-order.js';
 import { clampIndex } from './clamp.js';
 import { type Clipboard, pbcopyClipboard } from './clipboard.js';
 import { Dashboard } from './dashboard/dashboard.js';
-import { detailPaneLines } from './dashboard/detail-pane-lines.js';
-import { type DetailScroll, detailScrollAt, detailWindow, scrollDetailBy } from './dashboard/detail-scroll.js';
+import { buildDetailPane, gateTargetOf } from './dashboard/detail-pane.js';
+import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { useChangeSize } from './dashboard/use-change-size.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
-import { type GatePanelLines, gatePanelLines } from './gate-panel/gate-panel-lines.js';
 import { highlightedBlock, revealOption, stepGatePanel } from './gate-panel/gate-panel-scroll.js';
-import { gateKey } from './gate-panel/gate-panel-state.js';
-import { type GateTarget, useGatePanels } from './gate-panel/use-gate-panels.js';
+import { useGatePanels } from './gate-panel/use-gate-panels.js';
 import { GraphOverlay, type GraphTab, graphViewportLines, nextGraphTab } from './graph-overlay.js';
 import { helpLines, HelpOverlay, KeyFooter } from './help-overlay.js';
 import {
@@ -127,7 +126,6 @@ interface StatusLine {
 }
 
 const LIST_SCREEN: Screen = { kind: 'list' };
-const NO_GATE_PANEL: GatePanelLines = { lines: [], blocks: [] };
 const STACKED_SPLIT_NOTICE = `Widen the terminal to ${DASHBOARD_SPLIT_MIN_COLUMNS} columns to resize the panes.`;
 
 function selectionAfterMove(visible: readonly TaskViewData[], selected: TaskViewData | undefined, delta: number) {
@@ -338,8 +336,12 @@ export function App({
     promptFocused && onList && frame === undefined && mode.kind === 'browse' && selectedRoute !== undefined;
 
   const promptDraft = promptDrafts.of(selected?.task.id);
-  const gate = paneSources?.attention.kind === 'gate' ? paneSources.attention.gate : undefined;
-  const gateTarget = selected === undefined || gate === undefined ? undefined : { taskId: selected.task.id, gate };
+
+  const gateTarget =
+    selected === undefined || paneSources === undefined
+      ? undefined
+      : gateTargetOf(selected.task.id, paneSources.attention);
+
   const gatePanels = useGatePanels(gateTarget);
   const scope = keyScopeOf(mode, frame, dashboardScope({ prompt: promptActive, gate: gatePanels.focused }));
   const shown = frame?.shown ?? viewState;
@@ -355,52 +357,26 @@ export function App({
     setViewState(changeShown);
   }
 
-  /** The selected task's detail pane: what it draws, and the size its scroll is kept within. */
-  const readPane = () => {
-    if (selected === undefined || paneSources === undefined) {
-      return undefined;
-    }
-    const { detailWidth: width, detailRows } = dashboard.layout;
+  /** The key that moves from the list into part of the detail pane; undefined once the gate panel has the keys. */
+  const paneFocusKey = (action: 'focus-gate' | 'focus-prompt') =>
+    gatePanels.focused ? undefined : keyBindings.firstKey(action, 'dashboard');
 
-    const panel =
-      gateTarget === undefined
-        ? NO_GATE_PANEL
-        : gatePanelLines({
-            gate: gateTarget.gate,
-            highlight: gatePanels.focused ? gatePanels.of(gateTarget).highlight : undefined,
-            focusKey: gatePanels.focused ? undefined : keyBindings.firstKey('focus-gate', 'dashboard'),
-            width,
-          });
-
-    const { lines, promptIndex } = detailPaneLines({
-      view: selected,
-      ...paneSources,
-      gatePanel: panel.lines,
-      prompt: {
-        draft: promptDraft,
-        focused: promptActive,
-        focusKey: gatePanels.focused ? undefined : keyBindings.firstKey('focus-prompt', 'dashboard'),
-      },
-      changeSize,
-      now: env.now(),
-      internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
-      queue: rows.find(row => row.view === selected) ?? {},
-      width,
-      height: detailRows,
-    });
-
-    const extent = {
-      taskId: selected.task.id,
-      gateKey: gate === undefined ? undefined : gateKey(gate),
-      lineCount: lines.length,
-      promptIndex,
-      rows: detailRows,
-    };
-
-    return { lines, blocks: panel.blocks, extent, window: detailWindow(detailScroll, extent) };
-  };
-
-  const pane = readPane();
+  const pane =
+    selected === undefined || paneSources === undefined
+      ? undefined
+      : buildDetailPane({
+          view: selected,
+          ...paneSources,
+          highlight: gatePanels.focused && gateTarget !== undefined ? gatePanels.of(gateTarget).highlight : undefined,
+          gateFocusKey: paneFocusKey('focus-gate'),
+          prompt: { draft: promptDraft, focused: promptActive, focusKey: paneFocusKey('focus-prompt') },
+          changeSize,
+          now: env.now(),
+          internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
+          queue: rows.find(row => row.view === selected) ?? {},
+          layout: dashboard.layout,
+          stored: detailScroll,
+        });
 
   const keepPromptInView = () => {
     setDetailScroll(pane === undefined ? undefined : detailScrollAt(pane.extent, 'prompt'));

@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+
+import type { GateQuestions } from '../../tasks/gate-questions.js';
+
+import { taskView } from '../../testing/fake-factory-app.js';
+import { GateFixture } from '../../testing/gate-fixture.js';
+import { gateKey } from '../gate-panel/gate-panel-state.js';
+import { EMPTY_EDITOR } from '../line-editor.js';
+import { lineText } from '../text/styled-text.js';
+import { buildDetailPane, type DetailPaneBuild } from './detail-pane.js';
+
+const LAYOUT = { detailWidth: 80, detailRows: 10 };
+const GATE = GateFixture.fourByFour('plan');
+
+function buildOf(gate: GateQuestions | undefined, overrides: Partial<DetailPaneBuild> = {}): DetailPaneBuild {
+  return {
+    view: taskView('T-001', { status: gate === undefined ? 'running' : 'awaiting_gate', stage: 'plan' }),
+    attention: gate === undefined ? { kind: 'none' } : { kind: 'gate', stage: gate.stage, gate },
+    highlight: undefined,
+    gateFocusKey: undefined,
+    prompt: { draft: EMPTY_EDITOR, focused: false, focusKey: 'm' },
+    changeSize: undefined,
+    decisions: [],
+    artifacts: { pullRequest: undefined, links: [] },
+    now: new Date('2026-01-01T10:00:00.000Z'),
+    internals: undefined,
+    queue: {},
+    briefLead: '',
+    layout: LAYOUT,
+    stored: undefined,
+    ...overrides,
+  };
+}
+
+describe('buildDetailPane', () => {
+  it('puts the gate panel first, so its block lines index the pane', () => {
+    const { lines, blocks } = buildDetailPane(buildOf(GATE, { gateFocusKey: 'right' }));
+    const last = blocks.at(-1);
+
+    expect(lines.slice(0, 1).map(lineText)).toEqual(['Waiting at the plan gate  right: focus the gate']);
+    expect(blocks).toHaveLength(20);
+    expect(lines.slice(last?.labelLine, last?.end).map(lineText)).toEqual(['   Other: your own answer']);
+  });
+
+  it('marks the highlighted option', () => {
+    const { lines, blocks } = buildDetailPane(buildOf(GATE, { highlight: { question: 0, option: 1 } }));
+
+    expect(lines.slice(blocks[1]?.labelLine).map(lineText)[0]).toBe(' > Choice 1.2');
+  });
+
+  it('measures the pane its scroll is kept within', () => {
+    const { lines, extent } = buildDetailPane(buildOf(GATE));
+
+    expect(extent).toMatchObject({ taskId: 'T-001', gateKey: gateKey(GATE), lineCount: lines.length, rows: 10 });
+    expect(lines.slice(extent.promptIndex).map(lineText)[0]).toContain('reply to the gate');
+  });
+
+  it('opens at the stored scroll of the same task and gate', () => {
+    const stored = { taskId: 'T-001', gateKey: gateKey(GATE), position: 5 };
+
+    expect(buildDetailPane(buildOf(GATE, { stored })).window.scroll).toBe(5);
+    expect(buildDetailPane(buildOf(GateFixture.validGate('plan'), { stored })).window.scroll).toBe(0);
+  });
+
+  it('has no options without a gate', () => {
+    const { blocks, extent } = buildDetailPane(buildOf(undefined));
+
+    expect(blocks).toEqual([]);
+    expect(extent.gateKey).toBeUndefined();
+  });
+});

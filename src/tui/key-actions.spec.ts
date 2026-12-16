@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
-import type { GateTarget } from './gate-panel/use-gate-panels.js';
+import type { GateTarget } from './gate-panel/gate-panel-state.js';
 import type { NewTaskStep } from './new-task-form.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 

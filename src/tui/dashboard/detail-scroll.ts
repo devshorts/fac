@@ -1,18 +1,13 @@
-import { type ScrollWindow, scrollWindow } from '../text/scroll-window.js';
+import { type GateIdentity, sameGate } from '../gate-panel/gate-panel-state.js';
+import { scrolledBy, type ScrollWindow, scrollWindow } from '../text/scroll-window.js';
 
-/** What the pane shows. A stored scroll counts only while both fields match. */
-export interface DetailPaneKey {
-  readonly taskId: string;
-  /** gateKey of the task's valid gate; undefined without one. */
-  readonly gateKey: string | undefined;
-}
-
-export interface DetailScroll extends DetailPaneKey {
+/** Where the pane is scrolled to. It counts only while the pane shows the same task and gate. */
+export interface DetailScroll extends GateIdentity {
   /** The first visible line, or 'prompt': the smallest scroll that shows the prompt's line. */
   readonly position: number | 'prompt';
 }
 
-export interface DetailPaneExtent extends DetailPaneKey {
+export interface DetailPaneExtent extends GateIdentity {
   readonly lineCount: number;
   readonly promptIndex: number | undefined;
   /** Rows of the pane, the sign row included. */
@@ -20,7 +15,7 @@ export interface DetailPaneExtent extends DetailPaneKey {
 }
 
 /** The stored scroll of the pane placed at `position`. */
-export function detailScrollAt({ taskId, gateKey }: DetailPaneKey, position: DetailScroll['position']): DetailScroll {
+export function detailScrollAt({ taskId, gateKey }: GateIdentity, position: DetailScroll['position']): DetailScroll {
   return { taskId, gateKey, position };
 }
 
@@ -34,7 +29,7 @@ function promptScroll(pane: DetailPaneExtent): number {
 }
 
 function firstLine(stored: DetailScroll | undefined, pane: DetailPaneExtent): number {
-  if (stored?.taskId !== pane.taskId || stored.gateKey !== pane.gateKey) {
+  if (stored === undefined || !sameGate(stored, pane)) {
     return 0;
   }
 
@@ -48,7 +43,5 @@ export function detailWindow(stored: DetailScroll | undefined, pane: DetailPaneE
 
 /** The stored scroll after the wheel moves it `delta` lines from where it is now, clamped. */
 export function scrollDetailBy(stored: DetailScroll | undefined, pane: DetailPaneExtent, delta: number): DetailScroll {
-  const scroll = detailWindow(stored, pane).scroll + delta;
-
-  return detailScrollAt(pane, scrollWindow({ lineCount: pane.lineCount, rows: pane.rows, scroll }).scroll);
+  return detailScrollAt(pane, scrolledBy(detailWindow(stored, pane), delta));
 }

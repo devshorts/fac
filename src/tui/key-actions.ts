@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { CancelReport, FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import type { Clipboard } from './clipboard.js';
-import type { GateTarget } from './gate-panel/use-gate-panels.js';
+import type { GateTarget } from './gate-panel/gate-panel-state.js';
 import type { InputOnlyAction, KeyAction, KeyScope } from './key-bindings.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 

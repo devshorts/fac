@@ -1,13 +1,14 @@
 import { useState } from 'react';
 
-import type { GateQuestions } from '../../tasks/gate-questions.js';
-
-import { gateKey, type GatePanelState, initialGatePanel } from './gate-panel-state.js';
-
-export interface GateTarget {
-  readonly taskId: string;
-  readonly gate: GateQuestions;
-}
+import {
+  type GateIdentity,
+  gateIdentity,
+  gateKey,
+  type GatePanelState,
+  type GateTarget,
+  initialGatePanel,
+  sameGate,
+} from './gate-panel-state.js';
 
 /** The gate panel's state for each task, and which gate has the keys. */
 export interface GatePanels {
@@ -20,18 +21,9 @@ export interface GatePanels {
   leave(): void;
 }
 
-interface GateIdentity {
-  readonly taskId: string;
-  readonly gateKey: string;
-}
-
 interface KeptPanel {
   readonly gateKey: string;
   readonly state: GatePanelState;
-}
-
-function identityOf({ taskId, gate }: GateTarget): GateIdentity {
-  return { taskId, gateKey: gateKey(gate) };
 }
 
 /** `selected`: the selected task's valid gate on the dashboard. */
@@ -39,8 +31,7 @@ export function useGatePanels(selected: GateTarget | undefined): GatePanels {
   const [panels, setPanels] = useState<ReadonlyMap<string, KeptPanel>>(new Map());
   const [holder, setHolder] = useState<GateIdentity | undefined>();
 
-  const shown = selected === undefined ? undefined : identityOf(selected);
-  const focused = holder !== undefined && holder.taskId === shown?.taskId && holder.gateKey === shown.gateKey;
+  const focused = sameGate(holder, selected === undefined ? undefined : gateIdentity(selected));
 
   // Forget a gate that left the screen, so the same questions do not take the keys when they return.
   if (holder !== undefined && !focused) {
@@ -58,7 +49,7 @@ export function useGatePanels(selected: GateTarget | undefined): GatePanels {
     },
     focused,
     focus: target => {
-      setHolder(identityOf(target));
+      setHolder(gateIdentity(target));
     },
     leave: () => {
       setHolder(undefined);

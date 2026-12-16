@@ -21,6 +21,8 @@ fac status --json
 This prints an array of TaskView objects. The fields that matter:
 
 - `task.id`, `task.title`, `task.stage`, `task.status`, `task.branch`, `task.note`
+- `task.parent`: the id of the task this one is a part of; absent when it has none
+- `children`: the ids of the tasks that are parts of this one; empty when there are none
 - `needsYou`: true when the task waits on the user (`awaiting_gate`, `blocked`, `failed`, or a
   crashed driver shown as `stale`)
 - `gate`: the gate of the current stage (`auto`, `human`, `if-needed`)
@@ -69,7 +71,9 @@ Write the brief from what the user told you: the problem, the desired behaviour,
 constraints they named. Do not invent requirements. The task joins the queue at the bottom and
 starts when a slot is free (`maxParallel` in `.factory/factory.yaml` caps how many agents work at
 once). Add `--after <id>` (repeatable) when it must wait for another task to be done, or `--hold`
-to keep it from starting until it is released.
+to keep it from starting until it is released. Add `--parent <id>` when it is one part of an existing
+task: its agents then see the parent and the other parts. It does not wait for the parent; order the
+parts with `--after`.
 
 ## Order the queue
 

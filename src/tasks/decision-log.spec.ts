@@ -96,10 +96,11 @@ describe('buildDecisionLog', () => {
     expect(entry).toEqual({ taskId: 'T-020', at: AT, kind: 'resume', from: 'build' });
   });
 
-  it('skips messages and keeps append order', () => {
+  it('skips messages and renames and keeps append order', () => {
     const log = buildDecisionLog('T-020', [
       { type: 'approve', stage: 'plan', at: '2026-12-14T10:00:00.000Z' },
       { type: 'message', text: 'Keep it small.', at: '2026-12-14T11:00:00.000Z' },
+      { type: 'rename', title: 'New title', at: '2026-12-14T11:30:00.000Z' },
       { type: 'stop', at: '2026-12-14T12:00:00.000Z' },
     ]);
 

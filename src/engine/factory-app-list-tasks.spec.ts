@@ -127,6 +127,15 @@ describe('FactoryApp.listTasks', () => {
     expect(next.views.map(view => view.task.status)).toEqual(['ready', 'paused']);
   });
 
+  it('lists the new title after a rename', async () => {
+    const tasks = listing();
+    tasks.list();
+
+    await tasks.h.app.rename('T-002', 'New title');
+
+    expect(tasks.list().views.map(view => view.task.title)).toEqual(['Add login', 'New title']);
+  });
+
   it('sees new content of the same length and modification time', () => {
     const tasks = listing();
     tasks.list();

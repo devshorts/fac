@@ -1,9 +1,11 @@
 import fs from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
+import { GhPullRequestService } from '../github/gh-pull-request-service.js';
 import { anyString } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
+import { GhStub, type GhStubOptions } from '../testing/gh-stub.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
 import { buildProgram } from './program.js';
 
@@ -221,6 +223,127 @@ describe('fac cancel', () => {
     await expect(running).rejects.toThrow(FactoryError);
     await expect(running).rejects.toThrow(/^Cannot cancel T-001: it is done\.$/);
     expect(h.task(task.id).status).toBe('done');
+  });
+});
+
+/** A repo with one held task titled "Add login", whose gh answers per `options`. */
+class RenameRepo {
+  readonly context: RecordingCliContext;
+  readonly gh: GhStub;
+  readonly h: DriverHarness;
+  readonly taskId: string;
+
+  constructor(options: GhStubOptions = {}) {
+    this.gh = GhStub.create(options);
+
+    this.h = DriverHarness.create({
+      workflow: { stages: [{ name: 'build', description: 'Build', persona: 'builder', gate: 'human' }] },
+      personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
+      pullRequests: launcher => new GhPullRequestService({ launcher, env: { PATH: this.gh.path() } }),
+    });
+
+    onTestFinished(() => {
+      this.h.dispose();
+      this.gh.remove();
+    });
+
+    this.taskId = this.h.newTask('Add login').id;
+    this.context = new RecordingCliContext(this.h.app);
+  }
+
+  /** Runs a command and returns the lines it printed to stdout. */
+  async run(...args: string[]): Promise<string[]> {
+    const before = this.context.out.length;
+    await buildProgram(this.context).parseAsync(args, { from: 'user' });
+
+    return this.context.out.slice(before);
+  }
+
+  /** Everything a rename may write. */
+  written() {
+    return {
+      state: this.h.task(this.taskId),
+      brief: this.h.taskFile(this.taskId, 'brief.md'),
+      inbox: this.h.app.inboxEvents(this.taskId),
+    };
+  }
+}
+
+describe('fac rename', () => {
+  it('renames a task from an unquoted title', async () => {
+    const repo = new RenameRepo();
+
+    const printed = await repo.run('rename', repo.taskId, 'New', 'title');
+
+    expect(printed).toEqual(['Renamed T-001: New title']);
+    expect(repo.context.exitCodes).toEqual([]);
+    const status = (await repo.run('status', repo.taskId, '--json')).join('\n');
+    expect(JSON.parse(status)).toMatchObject([{ task: { id: 'T-001', title: 'New title' } }]);
+  });
+
+  it.each(['status', 'queue'])('%s shows the new title', async command => {
+    const repo = new RenameRepo();
+
+    await repo.run('rename', repo.taskId, 'New title');
+
+    const text = (await repo.run(command)).join('\n');
+
+    expect(text).toContain('New title');
+    expect(text).not.toContain('Add login');
+  });
+
+  it('trims the title', async () => {
+    const repo = new RenameRepo();
+
+    expect(await repo.run('rename', repo.taskId, '  New title  ')).toEqual(['Renamed T-001: New title']);
+    expect(repo.written().state.title).toBe('New title');
+  });
+
+  it.each(['', '  '])('rejects the blank title %j and changes nothing', async title => {
+    const repo = new RenameRepo();
+    const before = repo.written();
+
+    const renaming = repo.run('rename', repo.taskId, title);
+
+    await expect(renaming).rejects.toThrow(FactoryError);
+    await expect(renaming).rejects.toThrow(/^A task needs a title, e\.g\. fac rename T-001 "Add dark mode"$/);
+    expect(repo.written()).toEqual(before);
+  });
+
+  it('rejects an unknown id', async () => {
+    const repo = new RenameRepo();
+
+    const renaming = repo.run('rename', 'T-999', 'New title');
+
+    await expect(renaming).rejects.toThrow(FactoryError);
+    await expect(renaming).rejects.toThrow('No task T-999');
+  });
+
+  it('names the pull request it renamed', async () => {
+    const repo = new RenameRepo({ prNumber: 23 });
+
+    expect(await repo.run('rename', repo.taskId, 'New title')).toEqual(['Renamed T-001: New title', 'Renamed PR #23.']);
+  });
+
+  it('keeps the title, names gh pr edit and exits 1 when the edit fails; a rerun retries it', async () => {
+    const repo = new RenameRepo({ prNumber: 23, failPrEdit: true });
+
+    const first = await repo.run('rename', repo.taskId, 'New title');
+
+    expect(first).toEqual(['Renamed T-001: New title']);
+
+    expect(repo.context.err).toEqual(['gh pr edit 23 failed: could not edit. Run the same command again to retry.']);
+
+    expect(repo.context.exitCodes).toEqual([1]);
+    expect(repo.written().state.title).toBe('New title');
+
+    repo.gh.update({ prNumber: 23 });
+    const second = await repo.run('rename', repo.taskId, 'New title');
+
+    expect(second).toEqual(['Renamed T-001: New title', 'Renamed PR #23.']);
+    expect(repo.context.exitCodes).toEqual([1]);
+    expect(repo.gh.calls().filter(call => call.startsWith('pr edit'))).toHaveLength(2);
+    expect(repo.written().inbox).toHaveLength(1);
   });
 });
 

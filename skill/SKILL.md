@@ -191,12 +191,16 @@ fac pause <id> --source skill --reason "<why>"   # stop after the current turn; 
 fac stop <id>              # kill the run now; the task pauses
 fac resume <id>            # start a queued task now, restart a stale one, or continue a paused, blocked or failed task
 fac resume <id> --from <stage>   # send a paused, blocked or failed task back to this or an earlier stage
+fac rename <id> <new title>   # change the title in any status, also while the agent works; never starts a queued task
 fac cancel <id> --source skill --reason "<why>"   # end a task for good: removes worktree, branch, PR and remote branch
 fac delete <id>            # remove the folder of a cancelled or done task; its worktree must be gone
 ```
 
 Cancel discards the task's uncommitted and unmerged work, so run it only when the user asks to cancel that task.
 Rerun `fac cancel` when a step failed (it exits 1 and names the step); it repeats only what did not finish.
+
+Rename also changes the title of the open PR and the `brief.md` heading that still holds the old title. The branch,
+worktree and task folder keep their names. When `fac rename` exits 1 with a `gh` error, run the same command again.
 
 For `blocked` or `failed` tasks, read `task.note`, the last log (below) and the stage's
 files, explain the cause, and let the user choose: resume, resume from an earlier stage, reply with guidance, or

@@ -3,11 +3,13 @@ import type { InboxEvent } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { TaskRecord } from './driver-task-record.js';
 
+import { latestTitle } from '../tasks/task-title.js';
+
 /**
  * Feeds inbox events that arrive during a live run to the runner. Messages are handed over through takeMessages;
  * pause and stop become the control value. A cancel stops the run like stop and also stays in the leftovers, so the
- * driver applies it after the run. Everything else, plus messages the run never took, is left for the driver to apply
- * after the run.
+ * driver applies it after the run. A rename is saved at once and goes to neither the runner nor the leftovers.
+ * Everything else, plus messages the run never took, is left for the driver to apply after the run.
  */
 export class InboxRunChannel implements RunChannel {
   /** Reason the last late delivery failed; undefined when every delivery succeeded or none ran. */
@@ -93,7 +95,7 @@ export class InboxRunChannel implements RunChannel {
       this.pending.push(event);
     } else if (event.type === 'pause') {
       this.requested = this.requested === 'stop' ? 'stop' : 'pause';
-    } else {
+    } else if (event.type !== 'rename') {
       this.pending.push(event);
     }
   }
@@ -105,7 +107,7 @@ export class InboxRunChannel implements RunChannel {
     }
 
     this.cursor = nextCursor;
-    this.record.update(task => ({ ...task, inboxCursor: nextCursor }));
+    this.record.update(task => ({ ...task, title: latestTitle(task.title, events), inboxCursor: nextCursor }));
 
     for (const event of events) {
       this.accept(event);

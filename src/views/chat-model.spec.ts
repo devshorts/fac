@@ -11,6 +11,7 @@ const DESIGN_RUN = agentRun('r2', { stage: 'design', persona: 'designer', starte
 const EVENTS: InboxEvent[] = [
   { type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z' },
   { type: 'pause', at: '2026-01-01T11:30:00.000Z' },
+  { type: 'rename', title: 'New title', at: '2026-01-01T11:45:00.000Z' },
   { type: 'message', text: 'Keep it small.', at: '2026-01-01T12:30:00.000Z' },
   { type: 'reply', stage: 'design', text: 'Use tabs.\nNot a modal.', at: '2026-01-01T13:00:00.000Z' },
 ];
@@ -27,7 +28,7 @@ const RUN_CHATS = [
 ];
 
 describe('buildChat', () => {
-  it('merges your events and agent turns oldest first, leaving out pause/stop/resume', () => {
+  it('merges your events and agent turns oldest first, leaving out pause/stop/resume/rename', () => {
     const chat = buildChat(EVENTS, RUN_CHATS);
 
     expect(

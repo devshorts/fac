@@ -238,6 +238,12 @@ fac pause T-001 --reason "waits for T-011" # the note records who paused and why
 
 `fac resume <id>` starts a queued task at once, ignoring its place and `maxParallel`.
 
+`fac rename T-001 New title` changes a task's title in any status, also while its agent works, without
+starting a queued task. It also changes the title of an open pull request, and the heading of `brief.md`
+while that still holds the old title. The id, the place in the queue, the branch, the worktree and the
+task folder stay the same. When it exits 1 with a `gh` error, the task has its new title and the pull
+request does not; run the same command again.
+
 ## Troubleshooting
 
 - **"No .factory/factory.yaml here; run `fac init`"**: run fac inside a repo where `fac init` has run.

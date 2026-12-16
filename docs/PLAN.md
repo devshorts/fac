@@ -124,7 +124,8 @@ runUntilRest:
   needsHuman from signals. Non-zero exit -> error. stopped -> stopped.
 - During a run, RunChannel.takeMessages() drains `message` events from the inbox (advancing inboxCursor in state);
   control() returns pause/stop when such events appear (consume them; pause then lands as status paused after the
-  run, the stage is NOT advanced: re-run on resume).
+  run, the stage is NOT advanced: re-run on resume). A `rename` event is applied as soon as the channel reads it, so
+  the title is saved while the run goes on and the agent hears nothing.
 - Command stage: ShellRunner in worktree with buildCommandEnv; exit 0 pass, else fail with failureContext = tail,
   or conflict with failureContext = the conflict report when the run log has a `rebase conflict:` line.
 - Cleanup stage: refuse if dirty -> fail "worktree has uncommitted changes"; else removeWorktree.
@@ -147,6 +148,10 @@ runUntilRest:
   and whose dependencies are done while fewer than `maxParallel` tasks have a live driver. fac applies it after
   `fac new`, after every queue write, at dashboard launch, and whenever a driver's task rests; no daemon runs.
   `resume` on a queued task starts it at once.
+- Rename: the newest `rename` event in the inbox is the title the task should have. A live driver saves it; without one
+  rename takes the driver lock and saves the title itself, so a queued task is not started. It also replaces the
+  brief.md heading when that still holds the old title, keeping the file's modification time so the edit never counts
+  as a persona's write, and then edits the title of the open PR.
 - Mutating calls validate status and throw FactoryError with a hint (e.g. approve when not awaiting_gate).
 - ensureDriver spawns `deps.driverArgv + ['drive', id]` detached, cwd repoRoot, stdout/stderr appended to driver.log,
   `unref()`.
@@ -168,7 +173,9 @@ Every command and option has a description and an example in its help.
 the inbox; one task oldest first, or every task newest first),
 `fac artifact <id> --url <url>` (records the published design canvas in the task's artifact.json and marks the
 current gate's boards published), `fac say <id> <text...>`,
-`fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id> [--from <stage>]`, `fac clean <id> [--force]`,
+`fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id> [--from <stage>]`,
+`fac rename <id> <title...>` (changes the title in any status and the open PR's title; branch, worktree and folder
+keep their names; exits 1 when the PR edit fails, rerun to retry), `fac clean <id> [--force]`,
 `fac cancel <id> [--reason <text>] [--source cli|skill]` (stops the driver, marks the task cancelled, drops it from
 its dependents, removes the worktree and branch, closes the open PR and deletes the remote branch; rerun to retry a
 failed step), `fac delete <id>` (removes the folder of a cancelled or done task and names the local

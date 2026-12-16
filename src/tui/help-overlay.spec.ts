@@ -61,14 +61,15 @@ describe('helpLines', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const start = text.indexOf('Task view: inside a tab');
 
-    expect(text.slice(start + 1, start + 8).map(line => line.split(/ {2,}/))).toEqual([
-      ['tab', 'On Overview, focus the next card'],
-      ['shift+tab', 'On Overview, focus the previous card'],
+    expect(text.slice(start + 1, start + 9).map(line => line.split(/ {2,}/))).toEqual([
+      ['tab', 'Overview: next card (Stage times, Why it went back, Now, Changes)'],
+      ['shift+tab', 'Overview: previous card (Brief, Decisions, Links)'],
       ['up/k', 'On Overview, scroll the card up or select the previous link'],
       ['down/j', 'On Overview, scroll the card down or select the next link'],
       ['up/k', 'On Brief and Log, scroll up; at the top, focus the tab bar'],
       ['down/j', 'On Brief and Log, scroll down'],
       ['esc', 'Focus the tab bar'],
+      ['u', 'On Overview, read the changed files from git again'],
     ]);
   });
 

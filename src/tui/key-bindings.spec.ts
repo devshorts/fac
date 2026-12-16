@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { inkKey } from '../testing/ink-key.js';
 import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
 import { HELP_SECTIONS, KEY_BINDINGS, type KeyScope, REORDER_TERMINAL_NOTE } from './key-bindings.js';
+import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
 
 describe('keyText', () => {
   it("returns the overlay key of the action's row", () => {
@@ -267,6 +268,17 @@ describe('KEY_BINDINGS', () => {
 
   it('keeps overlay descriptions under 70 characters', () => {
     expect(KEY_BINDINGS.filter(binding => binding.description.length >= 70)).toEqual([]);
+  });
+
+  it('names every Overview card in the descriptions of the card keys', () => {
+    const cardRows = KEY_BINDINGS.filter(({ action }) => action === 'next-card' || action === 'prev-card');
+    const text = cardRows.map(binding => binding.description).join('\n');
+
+    expect(OVERVIEW_CARD_SPECS.filter(({ title }) => !text.includes(title))).toEqual([]);
+  });
+
+  it('reads the changes again with u on Overview', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('u', inkKey(), 'overview')).toBe('refresh-changes');
   });
 
   it('never says that up leaves an Overview card', () => {

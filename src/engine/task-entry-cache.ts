@@ -5,8 +5,11 @@ import type { TaskView } from './task-view.js';
 import { GATE_QUESTIONS_FILE } from '../tasks/gate-questions.js';
 import { TASK_ARTIFACT_FILE } from '../tasks/task-artifact.js';
 
-/** The part of a TaskView read from the task's files. The rest depends on whether its driver process lives. */
-export type TaskEntry = Omit<TaskView, 'driverAlive' | 'needsYou' | 'stale'>;
+/**
+ * The part of a TaskView read from the task's own files. `children` comes from other tasks' files; the rest depends on
+ * whether its driver process lives.
+ */
+export type TaskEntry = Omit<TaskView, 'children' | 'driverAlive' | 'needsYou' | 'stale'>;
 
 /** The files besides state.yaml that a TaskEntry is read from. */
 const ENTRY_FILES = [TASK_ARTIFACT_FILE, GATE_QUESTIONS_FILE];

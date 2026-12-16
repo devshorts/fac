@@ -16,6 +16,7 @@ import {
   startedError,
   tasksById,
 } from '../queue/task-queue.js';
+import { childIdsByParent } from '../tasks/task-family.js';
 import { type Hold, isQueued, type TaskState } from '../tasks/task-state.js';
 import { patchUnderDriverLock } from './driver-lock-patch.js';
 
@@ -23,7 +24,7 @@ export interface TaskQueueServiceDeps {
   store: TaskStore;
   maxParallel: number;
   driverStarter: DriverStarter;
-  viewOf: (task: TaskState) => TaskView;
+  viewOf: (task: TaskState, children: string[]) => TaskView;
 }
 
 type QueuePatch = (task: TaskState) => TaskState;
@@ -66,9 +67,12 @@ export class TaskQueueService {
   }
 
   queue(): QueuedTaskView[] {
-    return queueEntries(this.deps.store.list()).map(({ task, ...entry }) => ({
+    const tasks = this.deps.store.list();
+    const children = childIdsByParent(tasks);
+
+    return queueEntries(tasks).map(({ task, ...entry }) => ({
       ...entry,
-      view: this.deps.viewOf(task),
+      view: this.deps.viewOf(task, children.get(task.id) ?? []),
     }));
   }
 

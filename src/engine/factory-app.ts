@@ -5,7 +5,6 @@ import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { DiffBases, WorktreeChanges } from '../git/git-service.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
-import type { QueueMove } from '../queue/task-queue.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type {
   CancelInput,
@@ -37,6 +36,7 @@ import { type OnboardingReview, OnboardingReviewReader } from '../onboard/onboar
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
+import { type QueueMove, requireKnownTask, tasksById } from '../queue/task-queue.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
 import { createRunners } from '../runners/runner-registry.js';
 import { latestAgentSession } from '../tasks/agent-session.js';
@@ -57,6 +57,7 @@ import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
 import { readPrBodySources } from '../tasks/pr-body-sources.js';
 import { parseArtifactUrl, readTaskArtifact, TASK_ARTIFACT_FILE, type TaskArtifact } from '../tasks/task-artifact.js';
 import { briefHeading, TASK_BRIEF_FILE } from '../tasks/task-brief.js';
+import { childIdsByParent } from '../tasks/task-family.js';
 import {
   type AnsweredQuestion,
   type GateSource,
@@ -119,6 +120,7 @@ interface NewTaskPlan {
   queueRank: string;
   dependsOn: string[];
   hold?: Hold;
+  parent?: string;
 }
 
 type QueueFields = Pick<NewTaskPlan, 'dependsOn' | 'hold' | 'queueRank' | 'size'>;
@@ -146,7 +148,7 @@ export class FactoryApp implements FactoryAppApi {
       store: deps.store,
       maxParallel: deps.config.workflow.maxParallel,
       driverStarter: deps.driverStarter,
-      viewOf: task => this.view(task),
+      viewOf: (task, children) => this.view(task, children),
     });
 
     this.canceller = new TaskCanceller({ ...deps, queue: this.taskQueue });
@@ -308,7 +310,10 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   getTask(taskId: string): TaskView {
-    return this.view(this.load(taskId));
+    const task = this.load(taskId);
+    const children = childIdsByParent(this.entries.list().map(entry => entry.task));
+
+    return this.view(task, children.get(taskId) ?? []);
   }
 
   inboxEvents(taskId: string): InboxEvent[] {
@@ -316,7 +321,10 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   listTasks(): TaskView[] {
-    return this.entries.list().map(entry => this.withLiveness(entry));
+    const entries = this.entries.list();
+    const children = childIdsByParent(entries.map(entry => entry.task));
+
+    return entries.map(entry => this.withLiveness(entry, children.get(entry.task.id) ?? []));
   }
 
   moveQueued(taskId: string, move: QueueMove): string[] {
@@ -327,6 +335,9 @@ export class FactoryApp implements FactoryAppApi {
 
   newTask(input: NewTaskInput): NewTaskResult {
     const title = requireTaskTitle(input.title, 'fac new "Add dark mode"');
+    if (input.parent !== undefined) {
+      requireKnownTask(tasksById(this.deps.store.list()), input.parent);
+    }
     const dependsOn = [...new Set(input.after)];
     this.taskQueue.requireDependencies(dependsOn);
 
@@ -342,6 +353,7 @@ export class FactoryApp implements FactoryAppApi {
       queueRank,
       dependsOn,
       hold: input.hold,
+      parent: input.parent,
     });
 
     return { task, started: this.startQueued().includes(id) };
@@ -552,7 +564,15 @@ export class FactoryApp implements FactoryAppApi {
     }
 
     const state = this.initialState(
-      { id: plan.id, title: plan.title, kind: plan.kind, branch, worktree, baseRef },
+      {
+        id: plan.id,
+        title: plan.title,
+        kind: plan.kind,
+        branch,
+        worktree,
+        baseRef,
+        ...(plan.parent === undefined ? {} : { parent: plan.parent }),
+      },
       plan
     );
 
@@ -639,7 +659,7 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   private initialState(
-    input: Pick<TaskState, 'baseRef' | 'branch' | 'id' | 'kind' | 'title' | 'worktree'>,
+    input: Pick<TaskState, 'baseRef' | 'branch' | 'id' | 'kind' | 'parent' | 'title' | 'worktree'>,
     queue: QueueFields
   ): TaskState {
     const first = configForTask(this.config, input).workflow.stages[0];
@@ -785,17 +805,17 @@ export class FactoryApp implements FactoryAppApi {
     }
   }
 
-  private view(task: TaskState): TaskView {
-    return this.withLiveness(this.entry(task));
+  private view(task: TaskState, children: string[]): TaskView {
+    return this.withLiveness(this.entry(task), children);
   }
 
   /** Checks the driver on every call: it can die without changing a file. */
-  private withLiveness(entry: TaskEntry): TaskView {
+  private withLiveness(entry: TaskEntry, children: string[]): TaskView {
     const { id, status } = entry.task;
     const driverAlive = this.deps.store.isDriverAlive(id);
     const stale = status === 'running' && !driverAlive;
 
-    return { ...entry, driverAlive, stale, needsYou: stale || NEEDS_YOU.has(status) };
+    return { ...entry, children, driverAlive, stale, needsYou: stale || NEEDS_YOU.has(status) };
   }
 
   private worktreeOf(task: Pick<TaskState, 'worktree'>): string | undefined {

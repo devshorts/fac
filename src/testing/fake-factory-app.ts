@@ -83,6 +83,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
     gate: 'if-needed',
     ...(options.artifactUrl === undefined ? {} : { artifactUrl: options.artifactUrl }),
     boardsUnpublished: options.boardsUnpublished ?? false,
+    children: [],
   };
 }
 

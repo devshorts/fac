@@ -79,6 +79,87 @@ describe('fac new --size', () => {
   });
 });
 
+describe('fac new --parent', () => {
+  it('records --parent and adds no dependency', async () => {
+    const cli = new EverydayCli();
+    await cli.run('new', '--no-start', 'A');
+
+    await cli.run('new', '--no-start', 'X', '--parent', 'T-001');
+
+    expect(cli.h.task('T-002')).toMatchObject({ parent: 'T-001', dependsOn: [] });
+    expect(fs.readFileSync(cli.h.repo.paths.stateFile('T-002'), 'utf8')).toMatch(/^parent: T-001$/m);
+    expect(fs.readFileSync(cli.h.repo.paths.stateFile('T-001'), 'utf8')).not.toMatch(/^parent:/m);
+  });
+
+  it('records --parent and --after separately', async () => {
+    const cli = new EverydayCli();
+    await cli.run('new', '--no-start', 'A');
+    await cli.run('new', '--no-start', 'B', '--parent', 'T-001');
+
+    await cli.run('new', '--no-start', 'X', '--parent', 'T-001', '--after', 'T-002');
+
+    expect(cli.h.task('T-003')).toMatchObject({ parent: 'T-001', dependsOn: ['T-002'] });
+  });
+
+  it('rejects an unknown parent before creating anything', async () => {
+    const cli = new EverydayCli();
+    const { paths } = cli.h.repo;
+    const branches = cli.h.repo.git('branch');
+
+    await expect(cli.run('new', 'X', '--parent', 'T-999')).rejects.toThrow(/^T-999 does not exist\.$/);
+
+    expect(fs.existsSync(paths.taskDir('T-001'))).toBe(false);
+    expect(fs.existsSync(paths.absolute(paths.relativeWorktree('T-001')))).toBe(false);
+    expect(cli.h.repo.git('branch')).toBe(branches);
+  });
+});
+
+describe('fac status parent and children', () => {
+  async function splitTask(): Promise<EverydayCli> {
+    const cli = new EverydayCli();
+    await cli.run('new', '--no-start', 'Add', 'billing');
+    await cli.run('new', '--no-start', 'Add', 'invoices', '--parent', 'T-001');
+    await cli.run('new', '--no-start', 'Add', 'export', '--parent', 'T-001');
+
+    return cli;
+  }
+
+  it('shows parent and children in the detail view', async () => {
+    const cli = await splitTask();
+
+    const parent = await cli.run('status', 'T-001');
+    const child = await cli.run('status', 'T-002');
+
+    expect(parent).toMatch(/^parent {5}-$/m);
+    expect(parent).toMatch(/^children {3}T-002, T-003$/m);
+    expect(child).toMatch(/^parent {5}T-001$/m);
+    expect(child).toMatch(/^children {3}-$/m);
+  });
+
+  it('still shows the id of a deleted parent', async () => {
+    const cli = await splitTask();
+    cli.h.store.save({ ...cli.h.task('T-001'), status: 'done' });
+    cli.h.app.clean('T-001', { force: false });
+    cli.h.app.deleteTask('T-001');
+
+    expect(await cli.run('status')).toMatch(/^T-002\s/m);
+    expect(await cli.run('status', 'T-002')).toMatch(/^parent {5}T-001$/m);
+  });
+
+  it('includes parent and children in --json', async () => {
+    const cli = await splitTask();
+
+    const all = JSON.parse(await cli.run('status', '--json')) as TaskView[];
+    const parent = JSON.parse(await cli.run('status', 'T-001', '--json')) as TaskView[];
+    const child = JSON.parse(await cli.run('status', 'T-002', '--json')) as TaskView[];
+
+    expect(all.map(view => view.task.parent)).toEqual([undefined, 'T-001', 'T-001']);
+    expect(all.map(view => view.children)).toEqual([['T-002', 'T-003'], [], []]);
+    expect(parent).toEqual([all[0]]);
+    expect(child).toEqual([all[1]]);
+  });
+});
+
 describe('fac status size', () => {
   async function twoTasks(): Promise<EverydayCli> {
     const cli = new EverydayCli();

@@ -191,6 +191,17 @@ describe('FactoryApp.listTasks', () => {
     expect(tasks.list().ids).toEqual(['T-002', 'T-003']);
   });
 
+  it('shows a new child without parsing the parent again', () => {
+    const tasks = listing();
+    expect(tasks.list().views.map(view => view.children)).toEqual([[], []]);
+
+    tasks.h.app.newTask({ title: 'Part', brief: '', after: [], parent: 'T-001', hold: { source: 'cli' } });
+    const next = tasks.list();
+
+    expect(next.views.map(view => view.children)).toEqual([['T-003'], [], []]);
+    expect(next.parsed).toEqual(['T-003']);
+  });
+
   it('skips a task while its state.yaml is unreadable', () => {
     const tasks = listing();
     const valid = fs.readFileSync(tasks.stateFile('T-001'), 'utf8');

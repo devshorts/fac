@@ -469,6 +469,14 @@ export function listWindowStart(selected: number, count: number, rows: number): 
   return clamp(selected - rows + 1, 0, Math.max(count - rows, 0));
 }
 
+/** The items that fit in `rows` lines, scrolled so the first one `isSelected` accepts stays in view. */
+export function listWindow<T>(items: readonly T[], isSelected: (item: T) => boolean, rows: number): T[] {
+  const selectedLine = Math.max(items.findIndex(isSelected), 0);
+  const start = listWindowStart(selectedLine, items.length, rows);
+
+  return items.slice(start, start + Math.max(rows, 0));
+}
+
 /** The ? overlay: full width, rows - STATUS_ROWS tall; text viewport = height - 2. */
 export function helpLayout(size: TerminalSize): {
   readonly box: Box;

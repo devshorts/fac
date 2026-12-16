@@ -8,6 +8,7 @@ import {
   filesDiffWidth,
   type FilesTabRows,
   helpLayout,
+  listWindow,
   listWindowStart,
   nudgeSplit,
   overviewArtifactsWidth,
@@ -308,6 +309,21 @@ describe('listWindowStart', () => {
     { selected: 3, count: 5, rows: 0, expected: 0 },
   ])('selected $selected of $count in $rows rows starts at $expected', ({ selected, count, rows, expected }) => {
     expect(listWindowStart(selected, count, rows)).toBe(expected);
+  });
+});
+
+describe('listWindow', () => {
+  const ITEMS = ['a', 'b', 'c', 'd'];
+
+  it.each([
+    { selected: 'a', rows: 2, expected: ['a', 'b'] },
+    { selected: 'c', rows: 2, expected: ['b', 'c'] },
+    { selected: 'd', rows: 9, expected: ITEMS },
+    { selected: 'missing', rows: 2, expected: ['a', 'b'] },
+    { selected: 'd', rows: 0, expected: [] },
+    { selected: 'd', rows: -1, expected: [] },
+  ])('shows $expected for $selected in $rows rows', ({ selected, rows, expected }) => {
+    expect(listWindow(ITEMS, item => item === selected, rows)).toEqual(expected);
   });
 });
 

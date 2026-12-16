@@ -1,6 +1,6 @@
 import type { ChangedFile } from '../../../git/change-set.js';
 
-import { listWindowStart } from '../../screen-layout.js';
+import { listWindow } from '../../screen-layout.js';
 
 /** One row of the changed-file tree. depth: 0 at the repository root. */
 export type ChangeTreeRow =
@@ -80,14 +80,5 @@ export function changeTreeRows(files: readonly ChangedFile[]): ChangeTreeRow[] {
 
 /** The rows that fit in `height` lines, scrolled so the file at index `selected` stays in view. */
 export function changeTreeWindow(files: readonly ChangedFile[], selected: number, height: number): ChangeTreeRow[] {
-  const rows = changeTreeRows(files);
-
-  const selectedLine = Math.max(
-    rows.findIndex(row => row.kind === 'file' && row.index === selected),
-    0
-  );
-
-  const start = listWindowStart(selectedLine, rows.length, height);
-
-  return rows.slice(start, start + Math.max(height, 0));
+  return listWindow(changeTreeRows(files), row => row.kind === 'file' && row.index === selected, height);
 }

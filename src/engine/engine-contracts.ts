@@ -40,6 +40,8 @@ export type StageResult =
  * fail + onFail -> loops[stage]+1; if > maxLoops -> blocked, else stage=onFail, status ready,
  *   pendingFeedback = failureContext, conflictFix removed.
  * fail without onFail -> blocked (note=reason).
+ * fail or conflict that would go back to onFail -> cycles+1; when cycles already equals workflow.maxCycles -> blocked
+ *   instead, note `<reason> (already sent back <n> times, the maxCycles limit)`.
  * conflict + onFail -> conflictLoops[stage]+1, loops unchanged; if > conflictLoops -> blocked, note
  *   `rebase conflict persisted after <n> attempts; conflicting files: <files joined by ", ">`, else stage=onFail,
  *   status ready, pendingFeedback = failureContext, and conflictFix = { stage, skips: the stages after onFail and
@@ -83,9 +85,11 @@ export type InboxEffect =
  *   ignored.
  * message(text): awaiting_gate -> same as reply for the current stage; other statuses -> effect chat.
  * pause: ready|running -> paused. stop: same as pause. resume: paused|blocked|failed -> ready, note cleared,
- *   loops[stage] and conflictLoops[stage] reset to 0, conflictFix kept. Ignored otherwise.
+ *   loops[stage] and conflictLoops[stage] reset to 0, cycles reset to 0 when it was blocked, conflictFix kept.
+ *   Ignored otherwise.
  * resume(from): paused|blocked|failed and resumeFromProblem undefined -> stage=from, ready, note/lastFailure/
  *   pendingFeedback/conflictFix removed, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage),
+ *   cycles reset to 0 when it was blocked,
  *   pendingFeedback = `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the
  *   stage before the move back to from). Invalid from or other status: ignored.
  * cancel: any status except done|cancelled -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback
@@ -169,6 +173,19 @@ export interface NewTaskResult {
   task: TaskState;
   /** True when the start policy started the new task at once. */
   started: boolean;
+}
+
+export interface QueuedPart {
+  /** Part file in the task folder, e.g. "part-2.md". */
+  file: string;
+  /** Task made from the file. */
+  taskId: string;
+  /** Id of the task it waits for. */
+  after: string;
+  /** False when an earlier call made the task. */
+  created: boolean;
+  /** Why the new task stayed at the bottom of the queue. */
+  moveFailure?: string;
 }
 
 export interface QueuedTaskView {
@@ -280,6 +297,12 @@ export interface FactoryAppApi {
   /** The pull request body the pr stage posts (buildPrBody over readPrBodySources). Throws FactoryError
    * "No task <id>" for an unknown task, and when the folder has neither pr-description.md nor brief.md. */
   prBody(taskId: string): string;
+  /**
+   * Makes one task per file of the task folder that has content, in order, at the top of the queue: the first waits for
+   * the task, each later one for the one before it. The first line of a file is the title. A file that already has a
+   * task makes no second one. Throws FactoryError for an unknown task and for a file that cannot become a task.
+   */
+  queueParts(taskId: string, files: readonly string[]): QueuedPart[];
   /** Records who paused the task and why; the driver writes both into the task's note. */
   pause(taskId: string, input: PauseInput): void;
   stop(taskId: string): void;

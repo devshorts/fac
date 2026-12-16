@@ -1,5 +1,5 @@
 By stage
-├── intake  intake (claude)
+├── intake  intake (claude sonnet)
 │   ├── reads
 │   │   └── brief.md
 │   └── writes
@@ -24,7 +24,7 @@ By stage
 │       ├── review.md
 │       └── pr-description.md
 ├── pr  command
-├── ci  ci-shepherd (claude)
+├── ci  ci-shepherd (claude sonnet)
 │   ├── reads
 │   │   ├── plan.md
 │   │   └── review.md

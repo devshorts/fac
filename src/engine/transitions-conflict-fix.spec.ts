@@ -63,7 +63,7 @@ describe('conflict fix on the shipped workflow', () => {
   });
 
   it('a conflict beyond conflictLoops records no fix', () => {
-    const blocked = apply(EngineFixtures.task({ stage: 'pr', conflictLoops: { pr: 5 } }), CONFLICT);
+    const blocked = apply(EngineFixtures.task({ stage: 'pr', conflictLoops: { pr: 2 } }), CONFLICT);
 
     expect(blocked.status).toBe('blocked');
     expect(blocked).not.toHaveProperty('conflictFix');

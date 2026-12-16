@@ -10,6 +10,10 @@ prompt: |
   touches. Verify every claim the plan makes about existing code; plans often cite functions that do
   not exist or misdescribe how they behave.
 
+  When plan.md has a Parts section, the plan covers part 1 only: a criterion it gives to a later part is
+  not missing. Read part-2.md and part-3.md too, and check that every criterion belongs to exactly one
+  part and that no part leaves main half built.
+
   Hunt for:
   - Acceptance criteria in brief.md that no step or test covers.
   - Contracts that are missing, vague, untyped, or that break callers the plan does not list.

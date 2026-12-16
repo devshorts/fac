@@ -208,6 +208,84 @@ describe('shipped merge stage', () => {
   });
 });
 
+describe('shipped merge stage parts', () => {
+  const PART_2 = '# Add logout\n\nUsers cannot sign out of "all" sessions for $5.\n';
+  const PART_3 = '# Add session list\n\nUsers cannot see their sessions.\n';
+
+  it('queues the parts in order at the top of the queue after the merge', async () => {
+    commitCleanChanges();
+    stage.writeTaskFile('part-2.md', PART_2);
+    stage.writeTaskFile('part-3.md', PART_3);
+    stage.writeTaskFile('followups.md', FOLLOWUPS);
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    const created = stage.createdTasks();
+    const second = created.find(({ task }) => task.title === 'Add logout');
+    const third = created.find(({ task }) => task.title === 'Add session list');
+    const followUps = created.find(({ task }) => task.title.startsWith('Follow-ups'));
+    expect(created).toHaveLength(3);
+    expect(second?.task).toMatchObject({ parent: 'T-001', dependsOn: ['T-001'], status: 'ready' });
+    expect(second?.task.hold).toBeUndefined();
+    expect(second?.brief).toContain(PART_2);
+    expect(third?.task).toMatchObject({ parent: 'T-001', dependsOn: [second?.task.id] });
+    expect(third?.brief).toContain(PART_3);
+
+    const ranks = [second, third, followUps].map(entry => entry?.task.queueRank ?? '');
+    expect([...ranks].sort()).toEqual(ranks);
+  });
+
+  it('queues each part once when the stage runs again', async () => {
+    commitCleanChanges();
+    stage.writeTaskFile('part-2.md', PART_2);
+    await stage.runStage('merge');
+    stage.writeTaskFile('part-3.md', PART_3);
+
+    const rerun = await stage.runStage('merge');
+
+    expect(rerun.exitCode).toBe(0);
+    const created = stage.createdTasks().map(({ task }) => task);
+    const second = created.find(task => task.title === 'Add logout');
+    expect(created.map(task => task.title).sort()).toEqual(['Add logout', 'Add session list']);
+    expect(created.find(task => task.title === 'Add session list')?.dependsOn).toEqual([second?.id]);
+  });
+
+  it('skips a part file that a revised plan emptied', async () => {
+    commitCleanChanges();
+    stage.writeTaskFile('part-2.md', PART_2);
+    stage.writeTaskFile('part-3.md', ' \n');
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.createdTasks().map(({ task }) => task.title)).toEqual(['Add logout']);
+  });
+
+  it('passes and says so when a part cannot be queued after the merge', async () => {
+    commitCleanChanges();
+    stage.writeTaskFile('part-2.md', PART_2);
+    stage.breakFactoryConfig();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.createdTasks()).toEqual([]);
+    expect(result.tail.join('\n')).toContain('not every part of this task was queued');
+  });
+
+  it('queues no part when gh pr merge fails', async () => {
+    commitCleanChanges();
+    stage.writeTaskFile('part-2.md', PART_2);
+    stage.gh.failMerges();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stage.createdTasks()).toEqual([]);
+  });
+});
+
 describe('shipped merge stage follow-ups', () => {
   beforeEach(() => {
     commitCleanChanges();

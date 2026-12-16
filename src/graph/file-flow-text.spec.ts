@@ -52,7 +52,7 @@ describe('formatFileFlowText', () => {
   it('shows each stage with its runner and command stages without branches', () => {
     const stages = section(formatFileFlowText(shippedFlow()), 'By stage');
 
-    expect(stages[0]).toBe('\u251c\u2500\u2500 intake  intake (claude)');
+    expect(stages[0]).toBe('\u251c\u2500\u2500 intake  intake (claude sonnet)');
     expect(subtree(stages, '\u2500 pr ')).toEqual(['\u251c\u2500\u2500 pr  command']);
     expect(subtree(stages, '\u2500 cleanup')).toEqual(['\u2514\u2500\u2500 cleanup  cleanup']);
 

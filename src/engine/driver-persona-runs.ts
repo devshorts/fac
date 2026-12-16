@@ -95,6 +95,7 @@ export class PersonaRuns {
         model: persona.model,
         permissions: persona.permissions,
         claudeFullMode: this.deps.config.workflow.claudeFullMode,
+        claudeExtensions: this.deps.config.workflow.claudeExtensions,
         allowedTools: persona.allowedTools,
         addDirs: [this.deps.paths.taskDir(record.taskId)],
         checkCommand: persona.runsCheck ? checkCommandOf(this.deps.config.workflow.vars) : undefined,

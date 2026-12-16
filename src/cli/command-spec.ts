@@ -82,6 +82,13 @@ export class Invocation {
 
     return value;
   }
+
+  /** Values of a variadic argument, in the order given; [] when absent. */
+  textList(index: number): string[] {
+    const value = this.args[index];
+
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+  }
 }
 
 export function formatExamples(examples: readonly ExampleSpec[]): string {

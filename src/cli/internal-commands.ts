@@ -2,7 +2,7 @@ import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
 export function internalCommands(context: CliContext): CommandSpec[] {
-  return [driveCommand(context), prBodyCommand(context)];
+  return [driveCommand(context), prBodyCommand(context), queuePartsCommand(context)];
 }
 
 function driveCommand(context: CliContext): CommandSpec {
@@ -40,6 +40,36 @@ function prBodyCommand(context: CliContext): CommandSpec {
     action: async invocation => {
       const app = await context.openApp();
       context.io.out(app.prBody(invocation.text(0)));
+    },
+  };
+}
+
+function queuePartsCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'queue-parts',
+    description: 'Queue part files of a task folder as tasks that run one after another (the merge stage runs this)',
+    group: 'Internal',
+    arguments: [
+      { syntax: '<id>', description: 'Task id, e.g. T-001' },
+      { syntax: '<file...>', description: 'Files in the task folder, in order; empty and missing ones are skipped' },
+    ],
+    examples: [
+      {
+        run: 'fac queue-parts T-001 part-2.md part-3.md',
+        explain: 'Make a task of each file; part 2 waits for T-001, part 3 for part 2',
+      },
+    ],
+    action: async invocation => {
+      const app = await context.openApp();
+
+      app
+        .queueParts(invocation.text(0), invocation.textList(1))
+        .forEach(({ file, taskId, after, created, moveFailure }) => {
+          context.io.out(created ? `Queued ${file} as ${taskId}, after ${after}.` : `${file} is already ${taskId}.`);
+          if (moveFailure !== undefined) {
+            context.io.err(`${taskId} stays at the bottom of the queue: ${moveFailure}`);
+          }
+        });
     },
   };
 }

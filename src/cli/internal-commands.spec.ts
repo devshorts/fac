@@ -61,3 +61,26 @@ describe('fac pr-body', () => {
     await expect(prBody(h, 'T-404')).rejects.toThrow(new FactoryError('No task T-404'));
   });
 });
+
+describe('fac queue-parts', () => {
+  it('prints the task made for each file, and the one it already has on a second run', async () => {
+    const h = harness();
+    const task = h.newTask();
+    h.store.writeTaskFile(task.id, 'part-2.md', '# Add logout\n');
+    h.store.writeTaskFile(task.id, 'part-3.md', '# Add session list\n');
+    const context = new RecordingCliContext(h.app);
+
+    const run = () =>
+      buildProgram(context).parseAsync(['queue-parts', task.id, 'part-2.md', 'part-3.md'], { from: 'user' });
+
+    await run();
+    await run();
+
+    expect(context.out).toEqual([
+      'Queued part-2.md as T-002, after T-001.',
+      'Queued part-3.md as T-003, after T-002.',
+      'part-2.md is already T-002.',
+      'part-3.md is already T-003.',
+    ]);
+  });
+});

@@ -63,6 +63,7 @@ export const EngineFixtures = {
       setupDone: true,
       loops: {},
       conflictLoops: {},
+      cycles: 0,
       inboxCursor: 0,
       runs: [],
       dependsOn: [],

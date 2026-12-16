@@ -17,7 +17,7 @@ function stage(overrides: Partial<PersonaStage> = {}): PersonaStage {
     gate: 'auto',
     persona: 'planner',
     maxLoops: 2,
-    conflictLoops: 5,
+    conflictLoops: 2,
     ...overrides,
   };
 }

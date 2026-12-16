@@ -99,12 +99,18 @@ function loopBack(
   if (count > cap(target)) {
     return { ...task, ...spent, lastFailure, status: 'blocked', note: blockedNote(count) };
   }
+  if (task.cycles >= workflow.maxCycles) {
+    const note = `${input.reason} (already sent back ${task.cycles} times, the maxCycles limit)`;
+
+    return { ...task, ...spent, lastFailure, status: 'blocked', note };
+  }
 
   const { note: _note, conflictFix: _fix, ...rest } = task;
 
   return {
     ...rest,
     ...spent,
+    cycles: task.cycles + 1,
     lastFailure,
     stage: target.onFail,
     status: 'ready',
@@ -216,6 +222,11 @@ function cancel(task: TaskState, event: Extract<InboxEvent, { type: 'cancel' }>,
   };
 }
 
+/** A person who resumes a blocked task allows it maxCycles more. */
+function cyclesAfterResume(task: TaskState): number {
+  return task.status === 'blocked' ? 0 : task.cycles;
+}
+
 function resume(task: TaskState, now: string): Transition {
   if (!isResumable(task)) {
     return ignored(task);
@@ -224,7 +235,9 @@ function resume(task: TaskState, now: string): Transition {
   const loops = { ...task.loops, [task.stage]: 0 };
   const conflictLoops = { ...task.conflictLoops, [task.stage]: 0 };
 
-  return { task: { ...rest, loops, conflictLoops, status: 'ready', updatedAt: now }, effect: NO_EFFECT };
+  const cycles = cyclesAfterResume(task);
+
+  return { task: { ...rest, loops, conflictLoops, cycles, status: 'ready', updatedAt: now }, effect: NO_EFFECT };
 }
 
 /** Moves the task back to `from`, resets the loops it re-enters, and hands the current stage's failure to `from`. */
@@ -242,6 +255,7 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
     ...feedback,
     loops: { ...task.loops, ...reset },
     conflictLoops: { ...task.conflictLoops, ...reset },
+    cycles: cyclesAfterResume(task),
     stage: from,
     status: 'ready',
     updatedAt: now,

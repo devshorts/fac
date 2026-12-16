@@ -33,7 +33,7 @@ export class GhPullRequestService implements PullRequestService {
   constructor(private readonly deps: GhPullRequestServiceDeps) {}
 
   async close(input: { number: number; comment: string; cwd: string }): Promise<void> {
-    await this.change(['pr', 'close', String(input.number)], ['--comment', input.comment], input.cwd);
+    await this.ghOrThrow(['pr', 'close', String(input.number)], ['--comment', input.comment], input.cwd);
   }
 
   async find(input: { branch: string; cwd: string }): Promise<PullRequest | undefined> {
@@ -56,11 +56,20 @@ export class GhPullRequestService implements PullRequestService {
   }
 
   async setTitle(input: { number: number; title: string; cwd: string }): Promise<void> {
-    await this.change(['pr', 'edit', String(input.number)], ['--title', input.title], input.cwd);
+    await this.ghOrThrow(['pr', 'edit', String(input.number)], ['--title', input.title], input.cwd);
+  }
+
+  private async gh(args: string[], cwd: string): Promise<GhResult> {
+    const child = this.deps.launcher.spawn('gh', args, { cwd, env: this.deps.env ?? {} });
+    child.stdin.end();
+
+    const [stdout, stderr, exitCode] = await Promise.all([readAll(child.stdout), readAll(child.stderr), child.exited]);
+
+    return { exitCode, stdout, stderr };
   }
 
   /** Runs `gh <command> <options>`; its errors name the command and leave out the options. */
-  private async change(command: readonly string[], options: readonly string[], cwd: string): Promise<void> {
+  private async ghOrThrow(command: readonly string[], options: readonly string[], cwd: string): Promise<void> {
     const failed = (reason: string) => new FactoryError(`gh ${command.join(' ')} failed: ${reason}`);
     let result: GhResult;
     try {
@@ -72,15 +81,6 @@ export class GhPullRequestService implements PullRequestService {
     if (result.exitCode !== 0) {
       throw failed(result.stderr.trim() || `exit code ${result.exitCode}`);
     }
-  }
-
-  private async gh(args: string[], cwd: string): Promise<GhResult> {
-    const child = this.deps.launcher.spawn('gh', args, { cwd, env: this.deps.env ?? {} });
-    child.stdin.end();
-
-    const [stdout, stderr, exitCode] = await Promise.all([readAll(child.stdout), readAll(child.stderr), child.exited]);
-
-    return { exitCode, stdout, stderr };
   }
 }
 

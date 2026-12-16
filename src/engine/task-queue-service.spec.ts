@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskState } from '../tasks/task-state.js';
-import type { DriverLock } from '../tasks/task-store.js';
 
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import { DriverHarness } from '../testing/driver-harness.js';
@@ -43,15 +42,6 @@ class QueueFixture {
 
         return legacy;
       });
-  }
-
-  lock(taskId: string): DriverLock {
-    const lock = this.h.store.acquireLock(taskId);
-    if (lock === undefined) {
-      throw new Error(`could not lock ${taskId}`);
-    }
-
-    return lock;
   }
 
   order(): string[] {
@@ -105,7 +95,7 @@ describe('TaskQueueService', () => {
   it('skips a repair target whose lock is taken', () => {
     const q = new QueueFixture();
     q.legacyTasks('First', 'Second', 'Third');
-    const lock = q.lock('T-001');
+    const lock = q.h.lock('T-001');
 
     q.service.move('T-003', { kind: 'top' });
     lock.release();
@@ -119,7 +109,7 @@ describe('TaskQueueService', () => {
     const q = new QueueFixture();
     q.h.newTask('First');
     const second = q.h.newTask('Second');
-    const lock = q.lock(second.id);
+    const lock = q.h.lock(second.id);
 
     expect(() => {
       q.service.move(second.id, { kind: 'top' });
@@ -217,7 +207,7 @@ describe('TaskQueueService', () => {
     const first = q.h.newTask('First');
     const second = q.h.newTask('Second');
     q.service.addDependency(second.id, first.id);
-    const lock = q.lock(second.id);
+    const lock = q.h.lock(second.id);
 
     const patched = q.service.dropDependency(first.id, 'queued');
     lock.release();
@@ -326,7 +316,7 @@ describe('TaskQueueService', () => {
     const second = q.h.newTask('Second');
     q.service.setHold(first.id, undefined);
     q.service.setHold(second.id, undefined);
-    const lock = q.lock(running.id);
+    const lock = q.h.lock(running.id);
 
     const started = q.service.startEligible();
     lock.release();
@@ -337,7 +327,7 @@ describe('TaskQueueService', () => {
 
   it('startEligible counts a live driver whose state is unreadable', () => {
     const q = new QueueFixture(1);
-    q.lock(q.unreadableTask('Running').id);
+    q.h.lock(q.unreadableTask('Running').id);
     q.releasedTask('Next');
 
     const started = q.service.startEligible();
@@ -348,7 +338,7 @@ describe('TaskQueueService', () => {
 
   it('startEligible fills only the slots that unreadable live drivers leave free', () => {
     const q = new QueueFixture(2);
-    q.lock(q.unreadableTask('Running').id);
+    q.h.lock(q.unreadableTask('Running').id);
     const second = q.h.newTask('Second');
     const first = q.h.newTask('First');
     q.service.move(first.id, { kind: 'top' });

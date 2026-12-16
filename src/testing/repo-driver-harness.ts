@@ -8,7 +8,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher } from '../process/process-launcher.js';
 import type { AgentRunner } from '../runners/runner.js';
 import type { InboxEvent, TaskState } from '../tasks/task-state.js';
-import type { TaskStore } from '../tasks/task-store.js';
+import type { DriverLock, TaskStore } from '../tasks/task-store.js';
 import type { CommitInput, TempRepo } from './temp-repo.js';
 
 import { type DriverDeps, TaskDriver } from '../engine/driver.js';
@@ -134,6 +134,16 @@ export class RepoDriverHarness {
     };
 
     return TaskDriver.forTask(deps, task);
+  }
+
+  /** Holds the task's driver lock; throws when it is already held. */
+  lock(taskId: string): DriverLock {
+    const lock = this.store.acquireLock(taskId);
+    if (lock === undefined) {
+      throw new Error(`could not lock ${taskId}`);
+    }
+
+    return lock;
   }
 
   /** A held task, so the queue never auto-starts it. */

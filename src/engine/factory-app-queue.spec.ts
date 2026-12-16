@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TaskState } from '../tasks/task-state.js';
-import type { DriverLock } from '../tasks/task-store.js';
 
 import { objectContaining } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
@@ -27,20 +26,11 @@ function harness(maxParallel: number): DriverHarness {
   return created;
 }
 
-function lock(h: DriverHarness, taskId: string): DriverLock {
-  const held = h.store.acquireLock(taskId);
-  if (held === undefined) {
-    throw new Error(`could not lock ${taskId}`);
-  }
-
-  return held;
-}
-
 describe('FactoryApp queue', () => {
   it('starts the queued task when the running one rests', async () => {
     const h = harness(1);
     const running = h.newTask('Running');
-    const runningLock = lock(h, running.id);
+    const runningLock = h.lock(running.id);
 
     const created = h.app.newTask({ title: 'X', brief: '', after: [] });
     runningLock.release();
@@ -59,7 +49,7 @@ describe('FactoryApp queue', () => {
     const resting = h.newTask('Resting');
     const readable = h.newTask('Readable');
     const unreadable = ['Newer 1', 'Newer 2', 'Newer 3'].map(title => h.newTask(title));
-    [readable, ...unreadable].forEach(task => lock(h, task.id));
+    [readable, ...unreadable].forEach(task => h.lock(task.id));
     ['Next 1', 'Next 2'].forEach(title => h.app.newTask({ title, brief: '', after: [] }));
 
     unreadable.forEach(task => {
@@ -207,7 +197,7 @@ describe('FactoryApp queue', () => {
   it('resume starts a held queued task at once, ignoring maxParallel', () => {
     const h = harness(1);
     const running = h.newTask('Running');
-    const runningLock = lock(h, running.id);
+    const runningLock = h.lock(running.id);
     const held = h.newTask('Held');
 
     h.app.resume(held.id);
@@ -222,7 +212,7 @@ describe('FactoryApp queue', () => {
     const second = h.newTask('Second');
     h.app.setHold(first.id, undefined);
     h.starter.started.splice(0);
-    const firstLock = lock(h, first.id);
+    const firstLock = h.lock(first.id);
     h.app.setHold(second.id, undefined);
 
     expect(h.starter.started).toEqual([]);

@@ -18,7 +18,7 @@ describe('patchUnderDriverLock', () => {
   it('does not call the patch while a driver holds the lock', () => {
     const { h } = new GhDriverHarness();
     const task = h.newTask();
-    const lock = h.store.acquireLock(task.id);
+    const lock = h.lock(task.id);
     let calls = 0;
 
     const saved = patchUnderDriverLock(h.store, task.id, current => {
@@ -27,9 +27,8 @@ describe('patchUnderDriverLock', () => {
       return current;
     });
 
-    lock?.release();
+    lock.release();
 
-    expect(lock).toBeDefined();
     expect(saved).toBe(false);
     expect(calls).toBe(0);
   });

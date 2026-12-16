@@ -1,11 +1,12 @@
 import fs from 'node:fs';
-import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import type { GhStubOptions } from '../testing/gh-stub.js';
 
 import { FactoryError } from '../engine/errors.js';
-import { GhPullRequestService } from '../github/gh-pull-request-service.js';
 import { anyString } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
-import { GhStub, type GhStubOptions } from '../testing/gh-stub.js';
+import { GhDriverHarness } from '../testing/gh-driver-harness.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
 import { buildProgram } from './program.js';
 
@@ -227,25 +228,12 @@ describe('fac cancel', () => {
 });
 
 /** A repo with one held task titled "Add login", whose gh answers per `options`. */
-class RenameRepo {
+class RenameRepo extends GhDriverHarness {
   readonly context: RecordingCliContext;
-  readonly gh: GhStub;
-  readonly h: DriverHarness;
   readonly taskId: string;
 
   constructor(options: GhStubOptions = {}) {
-    this.gh = GhStub.create(options);
-
-    this.h = DriverHarness.create({
-      workflow: { stages: [{ name: 'build', description: 'Build', persona: 'builder', gate: 'human' }] },
-      personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
-      pullRequests: launcher => new GhPullRequestService({ launcher, env: { PATH: this.gh.path() } }),
-    });
-
-    onTestFinished(() => {
-      this.h.dispose();
-      this.gh.remove();
-    });
+    super({ gh: options });
 
     this.taskId = this.h.newTask('Add login').id;
     this.context = new RecordingCliContext(this.h.app);

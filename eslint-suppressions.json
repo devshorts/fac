@@ -159,11 +159,6 @@
       "count": 1
     }
   },
-  "src/engine/task-canceller.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 1
-    }
-  },
   "src/engine/task-queue-service.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 1

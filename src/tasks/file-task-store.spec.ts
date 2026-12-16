@@ -453,6 +453,36 @@ describe('FileTaskStore', () => {
     });
   });
 
+  describe('backdateTaskFile', () => {
+    it('moves the modification time back to an earlier whole second and keeps the content', () => {
+      const id = store.allocateId();
+      const file = path.join(paths.taskDir(id), 'plan.md');
+      fs.writeFileSync(file, '# Plan');
+      fs.utimesSync(file, new Date('2026-01-01T00:00:05.004Z'), new Date('2026-01-01T00:00:05.004Z'));
+
+      const backdated = store.backdateTaskFile(id, 'plan.md');
+
+      expect(backdated).toEqual(new Date('2026-01-01T00:00:04.000Z'));
+      expect(store.taskFileMtime(id, 'plan.md')).toEqual(backdated);
+      expect(store.readTaskFile(id, 'plan.md')).toBe('# Plan');
+    });
+
+    it('returns undefined for a missing file and does not create it', () => {
+      const id = store.allocateId();
+
+      expect(store.backdateTaskFile(id, 'plan.md')).toBeUndefined();
+      expect(store.listTaskFiles(id)).toEqual([]);
+    });
+
+    it('refuses a file outside the task folder', () => {
+      const id = store.allocateId();
+
+      expect(() => {
+        store.backdateTaskFile(id, '../escape.md');
+      }).toThrow('inside the task folder');
+    });
+  });
+
   describe('replaceFirstLine', () => {
     const CHANGE = { from: '# Old', to: '# New' };
 

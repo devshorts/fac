@@ -182,6 +182,8 @@ export interface FooterEntry {
   readonly count?: number;
   /** Place in the footer, lowest first; 0 by default, and equal places keep table order. */
   readonly order?: number;
+  /** Shown only while the selected task can be cancelled. */
+  readonly needsCancellableTask?: boolean;
 }
 
 export interface KeyBinding {
@@ -293,6 +295,15 @@ const DASHBOARD_ROWS: readonly KeyBinding[] = [
     scopes: DASHBOARD,
     keys: ['B', 'shift+end'],
     description: 'Move the queued task to the bottom of the queue',
+    helpSection: 'list',
+  },
+  {
+    action: 'cancel-task',
+    scopes: TASK_KEY_SCOPES,
+    keys: ['x'],
+    description: 'Cancel (task view too): press twice; removes worktree, branch and PR',
+    // A narrow footer is cut from the right, so the first entry is the last one lost.
+    footer: { label: 'cancel', scopes: DASHBOARD, order: -1, needsCancellableTask: true },
     helpSection: 'list',
   },
   {
@@ -771,13 +782,6 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     scopes: TASK_KEY_SCOPES,
     keys: ['s'],
     description: 'Kill the running stage now; the task pauses',
-    helpSection: 'everywhere',
-  },
-  {
-    action: 'cancel-task',
-    scopes: TASK_KEY_SCOPES,
-    keys: ['x'],
-    description: 'Cancel the task; press twice. Removes worktree, branch and PR',
     helpSection: 'everywhere',
   },
   {

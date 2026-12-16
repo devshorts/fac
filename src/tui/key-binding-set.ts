@@ -37,6 +37,8 @@ export interface FooterItem {
 export interface FooterState {
   /** The text input of the scope holds nothing to send. */
   readonly inputEmpty?: boolean;
+  /** A task is selected and is neither done nor cancelled. */
+  readonly taskCancellable?: boolean;
 }
 
 export interface HelpRow {
@@ -141,12 +143,14 @@ export class KeyBindingSet {
 
   /**
    * The footer of a scope, by `order`, then table order. Unbound actions are left out, and so is an item with no
-   * bound action.
+   * bound action or one that needs a cancellable task when there is none.
    */
-  footer(scope: KeyScope, { inputEmpty = false }: FooterState = {}): readonly FooterItem[] {
-    const rows = this.inScope(scope).flatMap(({ row: { action, scopes, footer } }) =>
-      footer === undefined || !(footer.scopes ?? scopes).includes(scope) ? [] : [{ action, footer }]
-    );
+  footer(scope: KeyScope, { inputEmpty = false, taskCancellable = false }: FooterState = {}): readonly FooterItem[] {
+    const rows = this.inScope(scope)
+      .flatMap(({ row: { action, scopes, footer } }) =>
+        footer === undefined || !(footer.scopes ?? scopes).includes(scope) ? [] : [{ action, footer }]
+      )
+      .filter(({ footer }) => taskCancellable || footer.needsCancellableTask !== true);
 
     const ordered = rows.toSorted((left, right) => (left.footer.order ?? 0) - (right.footer.order ?? 0));
 

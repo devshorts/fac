@@ -121,12 +121,14 @@ export interface KeyFooterProps {
   readonly scope: KeyScope;
   /** The text input of the scope holds nothing to send. */
   readonly inputEmpty: boolean;
+  /** A task is selected and is neither done nor cancelled. */
+  readonly taskCancellable: boolean;
   readonly width: number;
 }
 
 /** The keys of the focused level on one row: key cyan, label dim, cut to the width. */
-export function KeyFooter({ scope, inputEmpty, width }: KeyFooterProps) {
-  const items = useKeyBindings().footer(scope, { inputEmpty });
+export function KeyFooter({ scope, inputEmpty, taskCancellable, width }: KeyFooterProps) {
+  const items = useKeyBindings().footer(scope, { inputEmpty, taskCancellable });
 
   return (
     <Box height={1} overflow="hidden" flexShrink={0}>

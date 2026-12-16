@@ -146,6 +146,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | /                            | find tasks by id or title as you type; enter keeps the search, esc clears it, and the reorder keys wait until it is cleared                       |
 | K/shift+up, J/shift+down     | move the selected queued task up or down one place (option+up/down too)                                                                           |
 | T/shift+home, B/shift+end    | move the selected queued task to the top or bottom of the queue                                                                                   |
+| x                            | cancel (task view too): press twice; removes worktree, branch and PR. The first press names them; any other key, or a 3 s wait, aborts            |
 | <, >, =                      | move the divider between the task list and the detail up or down, or restore the default split                                                    |
 | left/h, right/l              | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Context, Files, Log                                                        |
 | down/j, enter                | task view, tab bar: focus the tab; on Chat, focus the message input                                                                               |
@@ -173,7 +174,6 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | p                            | pause after the current turn; start a queued task, or resume a paused, blocked or failed one                                                      |
 | b                            | pick the current or an earlier stage to resume a paused, blocked or failed task from; left/right move, enter resumes, esc cancels                 |
 | s                            | kill the running stage now; the task pauses                                                                                                       |
-| x                            | cancel the task: the first press names what goes (worktree, branch, PR #N), a second press within 3 s cancels; any other key aborts               |
 | W                            | remove the task worktree (the branch is kept)                                                                                                     |
 | A                            | show or hide done and cancelled tasks                                                                                                             |
 | g                            | show the workflow graph; up/down scroll it, left/right switch between the workflow and files tabs                                                 |

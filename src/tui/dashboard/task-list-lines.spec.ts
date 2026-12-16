@@ -7,7 +7,7 @@ import { taskView } from '../../testing/fake-factory-app.js';
 import { dashboardLayout } from '../screen-layout.js';
 import { lineText } from '../text/styled-text.js';
 import { ELLIPSIS } from '../text/word-wrap.js';
-import { taskRowColumns, type TaskRowEntry, taskRowLine } from './task-list-lines.js';
+import { taskRowColumns, taskRowEntries, type TaskRowEntry, taskRowLine } from './task-list-lines.js';
 
 const WIDE = dashboardLayout({ columns: 160, rows: 40 });
 const LONG_TITLE = 'Dashboard: show task titles and keep the detail pane inside its card';
@@ -32,6 +32,18 @@ function rowTexts(entries: readonly TaskRowEntry[], width: number): string[] {
 
   return entries.map(({ row, waiting }) => lineText(taskRowLine({ row, waiting, selected: false, width, columns })));
 }
+
+describe('taskRowEntries', () => {
+  it.each([
+    { name: 'the number of questions over the waiting text', count: { gateQuestionCount: 2 }, waiting: '2 questions' },
+    { name: 'the waiting text without a count', count: {}, waiting: 'approve plan' },
+    { name: 'the waiting text for a gate with no questions', count: { gateQuestionCount: 0 }, waiting: 'approve plan' },
+  ])('shows $name', ({ count, waiting }) => {
+    const row = activeRow(taskView('T-001', { status: 'awaiting_gate', stage: 'plan', ...count }));
+
+    expect(taskRowEntries([row], () => 'approve plan')).toEqual([{ row, waiting }]);
+  });
+});
 
 describe('taskRowLine', () => {
   it('shows a readable title at the split list width', () => {

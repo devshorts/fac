@@ -2,12 +2,11 @@ import type { TaskView } from '../../engine/engine-contracts.js';
 import type { DashboardRow } from '../../views/task-order.js';
 import type { DashboardLayout } from '../screen-layout.js';
 
-import { questionCountLabel } from '../../views/task-labels.js';
 import { Card } from '../card.js';
 import { useKeyBindings } from '../key-bindings-context.js';
 import { plainLine, type StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
-import { taskRowColumns, type TaskRowEntry, taskRowLine } from './task-list-lines.js';
+import { taskRowColumns, taskRowEntries, taskRowLine } from './task-list-lines.js';
 import { taskListWindow } from './task-list-window.js';
 
 export interface TaskListProps {
@@ -29,11 +28,7 @@ function listLines(props: TaskListProps): StyledLine[] {
     0
   );
 
-  const entries: TaskRowEntry[] = rows.map(row => ({
-    row,
-    waiting: questionCountLabel(row.view) ?? waitingFor(row.view),
-  }));
-
+  const entries = taskRowEntries(rows, waitingFor);
   const columns = taskRowColumns(entries, layout.listWidth);
 
   return taskListWindow(rows, selected, layout.listRows).map(line => {

@@ -21,9 +21,10 @@ const COLUMN_TEXT_CAP = 16;
 const MIN_COLUMN_WIDTH = 8;
 const MIN_TITLE_WIDTH = 20;
 
-/** A task list row and the text its waiting column shows; undefined leaves the column blank. */
+/** A task list row and its waiting text, built by `taskRowEntries`. */
 export interface TaskRowEntry {
   readonly row: DashboardRow;
+  /** The row's question count when it has one; undefined leaves the column blank. */
   readonly waiting: string | undefined;
 }
 
@@ -38,6 +39,14 @@ export interface TaskRowColumns {
 
 type SizedColumn = Exclude<keyof TaskRowColumns, 'size'>;
 type SizedWidths = Readonly<Record<SizedColumn, number>>;
+
+/** The rows with their waiting text: the question count, or `waitingFor` for a row without one. */
+export function taskRowEntries(
+  rows: readonly DashboardRow[],
+  waitingFor: (view: TaskView) => string | undefined
+): TaskRowEntry[] {
+  return rows.map(row => ({ row, waiting: questionCountLabel(row.view) ?? waitingFor(row.view) }));
+}
 
 function statusText(row: DashboardRow): string {
   return row.queueStatus ?? statusLabel(row.view);

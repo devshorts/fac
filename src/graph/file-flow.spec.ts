@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { GraphFixtures } from '../testing/graph-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { blockingFindings, buildFileFlow, FAC_WRITER, type FileFlow, type StageFiles, writersOf } from './file-flow.js';
 
 function shippedFlow(size?: 'large' | 'medium' | 'small'): FileFlow {
@@ -202,6 +203,27 @@ describe('buildFileFlow on synthetic workflows', () => {
       { kind: 'read-before-write', file: 'x.md', reader: 'b' },
       { kind: 'unread', file: 'y.md', writers: ['a'] },
     ]);
+  });
+
+  it('unions the files of every persona of a stage', () => {
+    const config = new TastingWorkflow({
+      personas: { salt: { reads: ['brief.md', 'salt.md'] }, heat: { reads: ['salt.md', 'brief.md', 'heat.md'] } },
+    }).config();
+
+    const taste = stageOf(buildFileFlow(config), 'taste');
+
+    expect(taste.reads).toEqual(['brief.md', 'salt.md', 'heat.md']);
+    expect(taste.writes).toEqual(['salt.md', 'heat.md', 'sour.md']);
+  });
+
+  it('leaves out personas the size excludes', () => {
+    const config = new TastingWorkflow({ entries: { salt: { sizes: ['medium', 'large'] } } }).config();
+
+    const small = buildFileFlow({ ...config, size: 'small' });
+
+    expect(stageOf(small, 'taste').writes).toEqual(['heat.md', 'sour.md']);
+    expect(small.files.map(entry => entry.file)).not.toContain('salt.md');
+    expect(small.findings).toEqual(buildFileFlow(config).findings);
   });
 
   it('throws on a stage whose persona is not loaded', () => {

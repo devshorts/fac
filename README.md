@@ -256,9 +256,11 @@ focused pane has a cyan border. On Overview that pane is one of its seven cards:
 shift+tab or a click moves the focus. A small terminal shows the cards in pages, and tab moves on to the next page.
 The six tabs:
 
-- Overview: how long each stage took, with a bar split by run and how often it sent the task back; why the task last
-  went back; what runs now; the files changed so far; links (the pull request and its state when a log or file states
-  it, the branch, design files and other links, then the task size and agent session) with the cost so far; the
+- Overview: how long each stage took and what it cost, as in `fac stats <id>` (a `+` marks a stage whose run in progress
+  adds its cost when it ends), with a bar split by run, how often it sent the task back, and the run count and tokens
+  of the current stage; why the task last went back; what runs now; the files changed so far; links (the pull request
+  and its state when a log or file states it, the branch, design files and other links, then the task size and agent
+  session) with the cost so far; the
   decisions made so far; and the first paragraph of the brief. Each answer, reply and approval names its sender: the
   TUI, a Claude session or the CLI. Decisions also include `- <decision> (<who>)` lines from an optional
   `decisions.md` in the task folder. The designer drafts mockup boards in the task folder but cannot publish them;

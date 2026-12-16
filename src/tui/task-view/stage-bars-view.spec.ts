@@ -37,6 +37,7 @@ function stage(name: string, runs: readonly StageRunTiming[], timing: Partial<St
     wallMs: runs.length === 0 ? undefined : runs.reduce((sum, { addedMs }) => sum + addedMs, 0),
     runCount: runs.filter(({ kind }) => kind !== 'setup').length,
     sendBacks: 0,
+    usage: {},
     runs,
     agents: [],
     ...timing,
@@ -44,7 +45,7 @@ function stage(name: string, runs: readonly StageRunTiming[], timing: Partial<St
 }
 
 function timeline(...stages: StageTiming[]): StageTimeline {
-  return { stages, workingMs: 0, waitingMs: 0 };
+  return { stages, workingMs: 0, waitingMs: 0, usage: {} };
 }
 
 function draw(stages: readonly StageTiming[], size: { columns?: number; rows?: number } = {}) {
@@ -62,23 +63,23 @@ describe('StageBarsView stage rows', () => {
       stage('taste', [], { state: 'future' }),
     ]);
 
-    expect(text).toEqual(['> cook        -', '  taste       -']);
+    expect(text).toEqual(['> cook        -  -', '  taste       -  -']);
     expect(currentRows).toEqual({ first: 0, last: 0 });
   });
 
   it('scales bars to the longest stage, one segment per run', () => {
-    const { text } = draw([stage('cook', [runFor(60)]), stage('taste', [runFor(60), runFor(60)])], { columns: 45 });
+    const { text } = draw([stage('cook', [runFor(60)]), stage('taste', [runFor(60), runFor(60)])], { columns: 48 });
 
     expect(text.slice(0, 2)).toEqual([
-      `  cook    1m00s  ${'D'.repeat(10)}`,
-      `  taste   2m00s  ${'D'.repeat(10)}${'G'.repeat(10)}  2 runs`,
+      `  cook    1m00s  -  ${'D'.repeat(10)}`,
+      `  taste   2m00s  -  ${'D'.repeat(10)}${'G'.repeat(10)}  2 runs`,
     ]);
   });
 
   it('gives the columns of absent remarks to the bars', () => {
-    const { text } = draw([stage('cook', [runFor(60)])], { columns: 40 });
+    const { text } = draw([stage('cook', [runFor(60)])], { columns: 43 });
 
-    expect(text[0]).toBe(`  cook   1m00s  ${'D'.repeat(24)}`);
+    expect(text[0]).toBe(`  cook   1m00s  -  ${'D'.repeat(24)}`);
   });
 
   it('colors runs after a send-back and the run in progress, and explains it', () => {
@@ -91,13 +92,14 @@ describe('StageBarsView stage rows', () => {
         stage('taste', [runFor(30)], { state: 'future', sendBacks: 1 }),
         stage('plate', [runFor(30), runFor(30)], { state: 'future', sendBacks: 3 }),
       ],
-      { columns: 59 }
+      { columns: 62 }
     );
 
     expect(text).toEqual([
-      '> cook    2m30s  DDDDDDYYYYYYCCC  3 runs',
-      '  taste     30s  DDD              sent back once',
-      '  plate   1m00s  DDDGGG           2 runs, sent back 3 times',
+      '> cook    2m30s  -+ DDDDDDYYYYYYCCC',
+      '    3 runs, - in, - out, - cache read',
+      '  taste     30s  -  DDD              sent back once',
+      '  plate   1m00s  -  DDDGGG           2 runs, sent back 3 times',
       '',
       LEGEND,
     ]);
@@ -111,19 +113,19 @@ describe('StageBarsView stage rows', () => {
         stage('cook', [setup, runFor(30), setup, runFor(30)]),
         stage('taste', [runFor(60), { ...setup, addedMs: 60_000, state: 'running' }]),
       ],
-      { columns: 37 }
+      { columns: 40 }
     );
 
-    expect(text.slice(0, 2)).toEqual(['  cook    2m00s  DDDDDDGGGGGG  2 runs', '  taste   2m00s  DDDDDDCCCCCC']);
+    expect(text.slice(0, 2)).toEqual(['  cook    2m00s  -  DDDDDDGGGGGG  2 runs', '  taste   2m00s  -+ DDDDDDCCCCCC']);
   });
 
   it('keeps a cell for a run that added no time, and the latest runs when there are more runs than cells', () => {
     const runs = Array.from({ length: 10 }, (_, index) => runFor(index === 9 ? 0 : 6));
 
-    const { text } = draw([stage('cook', runs), stage('taste', [runFor(0)])], { columns: 32 });
+    const { text } = draw([stage('cook', runs), stage('taste', [runFor(0)])], { columns: 35 });
 
-    expect(text[0]).toBe('  cook      54s  DGDGDGDG  10...');
-    expect(text[1]).toBe('  taste      0s  D');
+    expect(text[0]).toBe('  cook      54s  -  DGDGDGDG  10...');
+    expect(text[1]).toBe('  taste      0s  -  D');
   });
 
   it('colors names and times by where the stage stands', () => {
@@ -133,7 +135,8 @@ describe('StageBarsView stage rows', () => {
       stage('plate', [runFor(5)], { state: 'future' }),
     ]);
 
-    const tones = lines.slice(0, 3).map(line => line.spans.filter(piece => /\w/.test(piece.text)));
+    const stageLines = lines.filter(line => /cook|taste|plate/.test(lineText(line)));
+    const tones = stageLines.map(line => line.spans.filter(piece => /\w/.test(piece.text)));
 
     expect(tones).toEqual([
       [expect.objectContaining({ tone: 'green' }), expect.objectContaining({ tone: 'text' })],
@@ -159,26 +162,27 @@ describe('StageBarsView agent rows', () => {
   ];
 
   it('draws agent rows', () => {
-    const { text, currentRows } = draw(STAGES, { columns: 45 });
+    const { text, currentRows } = draw(STAGES, { columns: 48 });
 
-    expect(text.slice(0, 8)).toEqual([
-      `  cook     3m00s  ${'D'.repeat(18)}`,
-      `> taste    3m00s  ${'D'.repeat(6)}GGGG${'C'.repeat(8)}  3 runs`,
-      `    salt   1m00s  ${'D'.repeat(6)}${' '.repeat(14)}passed`,
-      `    heat     30s  RRR${' '.repeat(17)}failed`,
-      `    sour   1m30s  ${'C'.repeat(9)}${' '.repeat(11)}running`,
-      `    acid      1s  D${' '.repeat(19)}stopped`,
-      `    fat        -  ${' '.repeat(20)}waiting`,
-      '  plate        -',
+    expect(text.slice(0, 9)).toEqual([
+      `  cook     3m00s  -  ${'D'.repeat(18)}`,
+      `> taste    3m00s  -+ ${'D'.repeat(6)}GGGG${'C'.repeat(8)}`,
+      '    3 runs, - in, - out, - cache read',
+      `    salt   1m00s     ${'D'.repeat(6)}${' '.repeat(14)}passed`,
+      `    heat     30s     RRR${' '.repeat(17)}failed`,
+      `    sour   1m30s     ${'C'.repeat(9)}${' '.repeat(11)}running`,
+      `    acid      1s     D${' '.repeat(19)}stopped`,
+      `    fat        -     ${' '.repeat(20)}waiting`,
+      '  plate        -  -',
     ]);
 
-    expect(currentRows).toEqual({ first: 1, last: 6 });
+    expect(currentRows).toEqual({ first: 1, last: 7 });
   });
 
   it('gives each state a colour', () => {
-    const { lines } = draw(STAGES, { columns: 45 });
+    const { lines } = draw(STAGES, { columns: 48 });
 
-    const states = lines.slice(2, 7).map(line => line.spans.at(-1));
+    const states = lines.slice(3, 8).map(line => line.spans.at(-1));
 
     expect(states.map(piece => [piece?.text, piece?.tone])).toEqual([
       ['passed', 'green'],
@@ -187,6 +191,44 @@ describe('StageBarsView agent rows', () => {
       ['stopped', 'yellow'],
       ['waiting', 'dim'],
     ]);
+  });
+});
+
+describe('StageBarsView cost', () => {
+  it('shows the cost of each stage, marked while a run of the stage is in progress', () => {
+    const { text } = draw(
+      [
+        stage('cook', [runFor(60)], { usage: { costUsd: 12.5 } }),
+        stage('taste', [runFor(30), runFor(30, { state: 'running' })], { state: 'current', usage: { costUsd: 0.256 } }),
+        stage('plate', [runFor(60)]),
+      ],
+      { columns: 45 }
+    );
+
+    expect(text.filter(row => !row.includes(' in, ')).slice(0, 3)).toEqual([
+      `  cook    1m00s  $12.50  ${'D'.repeat(20)}`,
+      `> taste   1m00s   $0.26+ ${'D'.repeat(10)}${'C'.repeat(10)}`,
+      `  plate   1m00s       -  ${'D'.repeat(20)}`,
+    ]);
+  });
+
+  it('shows the run count and tokens of the current stage alone, under its row', () => {
+    const usage = { inputTokens: 1_234_567, outputTokens: 12_345, cacheReadTokens: 345_600 };
+
+    const { text, currentRows } = draw(
+      [
+        stage('cook', [runFor(60), runFor(60)], { usage }),
+        stage('taste', [runFor(60), runFor(60)], { state: 'current', sendBacks: 1, usage }),
+        stage('plate', [], { state: 'future' }),
+      ],
+      { columns: 60 }
+    );
+
+    expect(text[0]).toContain('2 runs');
+    expect(text[1]).toMatch(/^> taste .*[DG] {2}sent back once$/);
+    expect(text[2]).toBe('    2 runs, 1.2M in, 12.3K out, 345.6K cache read');
+    expect(text[3]).toMatch(/^ {2}plate/);
+    expect(currentRows).toEqual({ first: 1, last: 2 });
   });
 });
 
@@ -206,14 +248,14 @@ describe('StageBarsView size', () => {
     const { lines } = draw(STAGES, { columns });
 
     expect(lines.map(line => lineText(line).length).filter(width => width > columns)).toEqual([]);
-    expect(lines).toHaveLength(6);
+    expect(lines).toHaveLength(7);
     expect(draw(STAGES, { columns }).lines).toEqual(lines);
   });
 
   it('cuts the remark before the bar', () => {
-    const { text } = draw([stage('cook', [runFor(60), runFor(60)], { sendBacks: 1 })], { columns: 40 });
+    const { text } = draw([stage('cook', [runFor(60), runFor(60)], { sendBacks: 1 })], { columns: 43 });
 
-    expect(text[0]).toBe('  cook   2m00s  DDDDGGGG  2 runs, sen...');
+    expect(text[0]).toBe('  cook   2m00s  -  DDDDGGGG  2 runs, sen...');
   });
 
   it.each([

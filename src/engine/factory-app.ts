@@ -150,7 +150,14 @@ export class FactoryApp implements FactoryAppApi {
     });
 
     this.canceller = new TaskCanceller({ ...deps, queue: this.taskQueue });
-    this.renamer = new TaskRenamer(deps);
+
+    this.renamer = new TaskRenamer({
+      ...deps,
+      ensureDriver: id => {
+        this.ensureDriver(id);
+      },
+    });
+
     this.entries = new TaskEntryCache(deps.store, task => this.entry(task));
   }
 

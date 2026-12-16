@@ -4,16 +4,16 @@ import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
-import type { DriverStarter } from './detached-driver-starter.js';
 import type { RenameReport } from './engine-contracts.js';
 
 import { briefHeading, TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { latestTitle, requireTaskTitle } from '../tasks/task-title.js';
+import { patchUnderDriverLock } from './driver-lock-patch.js';
+import { waitForDriver } from './driver-wait.js';
 import { errorMessage, FactoryError } from './errors.js';
 
 /** How long rename waits for a live driver to save the title, in milliseconds. A base fetch can block one for 30 s. */
 const RENAME_DRIVER_WAIT_MS = 60_000;
-const DRIVER_POLL_MS = 100;
 
 export interface TaskRenamerDeps {
   paths: FactoryPaths;
@@ -21,7 +21,8 @@ export interface TaskRenamerDeps {
   pullRequests: PullRequestService;
   env: RuntimeEnv;
   timers: TimerScheduler;
-  driverStarter: DriverStarter;
+  /** Starts a driver unless one is alive. */
+  ensureDriver: (taskId: string) => void;
 }
 
 /**
@@ -85,45 +86,39 @@ export class TaskRenamer {
   /** False when a driver holds the lock. The inbox cursor stays, so a later driver still reads every event. */
   private saveUnderLock(taskId: string): boolean {
     const { store, env } = this.deps;
-    const lock = store.acquireLock(taskId);
-    if (lock === undefined) {
-      return false;
+
+    const saved = patchUnderDriverLock(store, taskId, task => ({
+      ...task,
+      title: this.requestedTitle(task),
+      updatedAt: env.now().toISOString(),
+    }));
+
+    if (saved) {
+      this.startMissedDriver(taskId);
     }
 
-    try {
-      const task = store.load(taskId);
-      store.save({ ...task, title: this.requestedTitle(task), updatedAt: env.now().toISOString() });
-    } finally {
-      lock.release();
-    }
-
-    this.startMissedDriver(taskId);
-
-    return true;
+    return saved;
   }
 
   /** A command that sent an event while the renamer held the lock took it for a live driver and started none. */
   private startMissedDriver(taskId: string): void {
-    const { store, driverStarter } = this.deps;
+    const { store, ensureDriver } = this.deps;
     const unread = store.readInbox(taskId, store.load(taskId).inboxCursor).events;
 
-    if (unread.some(event => event.type !== 'rename') && !store.isDriverAlive(taskId)) {
-      driverStarter.start(taskId);
+    if (unread.some(event => event.type !== 'rename')) {
+      ensureDriver(taskId);
     }
   }
 
-  private async waitUntilSaved(taskId: string): Promise<void> {
-    const { env, timers } = this.deps;
-    const deadline = env.now().getTime() + RENAME_DRIVER_WAIT_MS;
-
-    while (!this.isSaved(taskId) && !this.saveUnderLock(taskId)) {
-      if (env.now().getTime() >= deadline) {
-        throw new FactoryError(
+  private waitUntilSaved(taskId: string): Promise<void> {
+    return waitForDriver(this.deps, {
+      until: () => this.isSaved(taskId) || this.saveUnderLock(taskId),
+      timeoutMs: RENAME_DRIVER_WAIT_MS,
+      timeoutError: () =>
+        new FactoryError(
           `The driver of ${taskId} has not applied the new title within ${RENAME_DRIVER_WAIT_MS / 1000} s; ` +
             'run the same fac rename again.'
-        );
-      }
-      await new Promise<void>(resolve => timers.schedule(DRIVER_POLL_MS, resolve));
-    }
+        ),
+    });
   }
 }

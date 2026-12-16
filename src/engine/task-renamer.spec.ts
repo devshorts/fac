@@ -1,16 +1,15 @@
 import fs from 'node:fs';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { PullRequestState } from '../github/pull-request-service.js';
+import type { RunRequest } from '../runners/runner.js';
 import type { DriverLock } from '../tasks/task-store.js';
-import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
+import type { PersonaInput } from '../testing/temp-repo.js';
 
-import { GhPullRequestService } from '../github/gh-pull-request-service.js';
-import { FileTaskStore } from '../tasks/file-task-store.js';
 import { type TaskState, TaskStatusSchema } from '../tasks/task-state.js';
+import { AcquireHookStore } from '../testing/acquire-hook-store.js';
 import { anyString } from '../testing/asymmetric-matchers.js';
-import { DriverHarness, type DriverHarnessInput } from '../testing/driver-harness.js';
-import { GhStub, type GhStubOptions } from '../testing/gh-stub.js';
+import { GhDriverHarness } from '../testing/gh-driver-harness.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
 import { SettableClockEnv } from '../testing/settable-clock-env.js';
 import { FactoryError } from './errors.js';
@@ -24,54 +23,8 @@ const WAIT_FOR_NEW_TITLE =
 
 const LONG_AGO = Date.parse('2026-01-01T00:00:00.000Z');
 
-/** A FileTaskStore that runs a hook once, while the first driver lock it hands out is held. */
-class AcquireHookStore extends FileTaskStore {
-  private hook: (() => void) | undefined;
-
-  override acquireLock(taskId: string): DriverLock | undefined {
-    const lock = super.acquireLock(taskId);
-    const hook = this.hook;
-    if (lock !== undefined) {
-      this.hook = undefined;
-      hook?.();
-    }
-
-    return lock;
-  }
-
-  onFirstAcquire(hook: () => void): void {
-    this.hook = hook;
-  }
-}
-
-interface RenameFixtureOptions {
-  gh?: GhStubOptions;
-  workflow?: WorkflowInput;
-  persona?: PersonaInput;
-  store?: DriverHarnessInput['store'];
-}
-
-/** A DriverHarness whose gh is a GhStub; the running test removes both when it ends. */
-class RenameFixture {
-  readonly gh: GhStub;
-  readonly h: DriverHarness;
-
-  constructor(options: RenameFixtureOptions = {}) {
-    this.gh = GhStub.create(options.gh);
-
-    this.h = DriverHarness.create({
-      workflow: options.workflow ?? { stages: [{ ...BUILD_STAGE, gate: 'human' }] },
-      personas: [options.persona ?? BUILDER],
-      store: options.store,
-      pullRequests: launcher => new GhPullRequestService({ launcher, env: { PATH: this.gh.path() } }),
-    });
-
-    onTestFinished(() => {
-      this.h.dispose();
-      this.gh.remove();
-    });
-  }
-
+/** A GhDriverHarness with readers for what rename leaves behind. */
+class RenameFixture extends GhDriverHarness {
   brief(taskId: string): string | undefined {
     return this.h.taskFile(taskId, 'brief.md');
   }
@@ -87,6 +40,15 @@ class RenameFixture {
 
   prEditCalls(): string[] {
     return this.gh.calls().filter(call => call.startsWith('pr edit'));
+  }
+
+  /** A ScriptedTurn `during` that renames the task while the agent runs. */
+  renameDuringRun(taskId: string, title: string): (request: RunRequest) => Promise<void> {
+    return async request => {
+      const renaming = this.h.app.rename(taskId, title);
+      request.channel.control();
+      await renaming;
+    };
   }
 
   save(taskId: string, patch: Partial<TaskState>): TaskState {
@@ -163,9 +125,7 @@ describe('FactoryApp.rename', () => {
         {
           text: 'Built.',
           during: async request => {
-            const renaming = f.h.app.rename(task.id, 'New title');
-            request.channel.control();
-            await renaming;
+            await f.renameDuringRun(task.id, 'New title')(request);
             seen.push(f.h.task(task.id));
           },
         },
@@ -190,16 +150,7 @@ describe('FactoryApp.rename', () => {
     const task = f.h.newTask();
 
     f.h.runner.enqueue({
-      turns: [
-        {
-          text: 'Built.',
-          during: async request => {
-            const renaming = f.h.app.rename(task.id, 'New title');
-            request.channel.control();
-            await renaming;
-          },
-        },
-      ],
+      turns: [{ text: 'Built.', during: f.renameDuringRun(task.id, 'New title') }],
     });
 
     await f.h.drive(task.id);
@@ -273,16 +224,7 @@ describe('FactoryApp.rename and brief.md', () => {
     fs.utimesSync(`${f.h.repo.paths.taskDir(task.id)}/brief.md`, new Date(LONG_AGO), new Date(LONG_AGO));
 
     f.h.runner.enqueue({
-      turns: [
-        {
-          text: 'Built.',
-          during: async request => {
-            const renaming = f.h.app.rename(task.id, 'New title');
-            request.channel.control();
-            await renaming;
-          },
-        },
-      ],
+      turns: [{ text: 'Built.', during: f.renameDuringRun(task.id, 'New title') }],
     });
 
     const rested = await f.h.drive(task.id);
@@ -346,7 +288,9 @@ describe('TaskRenamer', () => {
       pullRequests: f.h.pullRequests,
       env: clock,
       timers,
-      driverStarter: f.h.starter,
+      ensureDriver: id => {
+        f.h.app.ensureDriver(id);
+      },
     });
 
     const lock = f.lock(task.id);

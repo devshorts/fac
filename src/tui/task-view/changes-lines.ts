@@ -2,6 +2,7 @@ import type { DiffTotals } from '../../git/diff-totals.js';
 import type { WorktreeChangesRead } from '../dashboard/use-worktree-changes.js';
 
 import { type ChangesSummary, type DirectoryChanges, summarizeDirectories } from '../../views/change-directories.js';
+import { diffTotalsParts } from '../../views/change-size.js';
 import { span, type StyledLine } from '../text/styled-text.js';
 import { clipSpans, truncateText, wrapSpans } from '../text/word-wrap.js';
 
@@ -32,22 +33,15 @@ function summaryLines({ totals, directories }: ChangesSummary, width: number): S
   const rest = directories.length - DIRECTORIES_SHOWN;
   const restText = rest === 1 ? '1 more directory' : `${rest} more directories`;
 
-  const total = [
-    span(`${filesText(totals.files)}${GAP}`, 'text'),
-    span(`+${totals.insertions}`, 'green'),
-    span(' ', 'text'),
-    span(`-${totals.deletions}`, 'red'),
-  ];
+  const { files, insertions, deletions } = diffTotalsParts(totals);
+
+  const total = [span(`${files}${GAP}`, 'text'), span(insertions, 'green'), span(' ', 'text'), span(deletions, 'red')];
 
   return [
     { spans: clipSpans(total, width) },
     ...directoryLines(directories.slice(0, DIRECTORIES_SHOWN), width),
     ...(rest > 0 ? [{ spans: clipSpans([span(restText, 'dim')], width) }] : []),
   ];
-}
-
-function filesText(count: number): string {
-  return count === 1 ? '1 file' : `${count} files`;
 }
 
 /** One row per directory with its counts in columns; a long name is cut before the counts. */
@@ -64,10 +58,11 @@ function directoryLines(directories: readonly DirectoryChanges[], width: number)
 
 /** `15 files  +746 -189` per item, every part aligned; all of one length. */
 function countColumns(items: readonly DiffTotals[]): string[] {
+  const parts = items.map(diffTotalsParts);
   const numbers = alignRight(items.map(({ files }) => String(files)));
-  const added = alignRight(items.map(({ insertions }) => `+${insertions}`));
-  const deleted = alignRight(items.map(({ deletions }) => `-${deletions}`));
-  const words = items.map(({ files }) => (files === 1 ? 'file' : 'files'));
+  const added = alignRight(parts.map(({ insertions }) => insertions));
+  const deleted = alignRight(parts.map(({ deletions }) => deletions));
+  const words = parts.map(({ fileWord }) => fileWord);
   const wordWidth = Math.max(...words.map(word => word.length));
 
   return words.map(

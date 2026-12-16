@@ -18,7 +18,7 @@ export interface ChangesSummary {
 
 const DIRECTORY_DEPTH = 2;
 
-/** The changes of a worktree as one total and one per directory. */
+/** The changes of a worktree as one total and one per directory; summarizeChanges totals each side on its own. */
 export function summarizeDirectories({ committed, uncommitted }: WorktreeChanges): ChangesSummary {
   const files = mergedFiles([...committed, ...uncommitted]);
 

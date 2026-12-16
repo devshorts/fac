@@ -17,6 +17,8 @@ export function summarizeChanges(changes: WorktreeChanges): ChangeSize {
 export interface DiffTotalsParts {
   /** "12 files" or "1 file". */
   readonly files: string;
+  /** "files" or "file". */
+  readonly fileWord: string;
   /** "+340". */
   readonly insertions: string;
   /** "-80". */
@@ -24,8 +26,11 @@ export interface DiffTotalsParts {
 }
 
 export function diffTotalsParts({ files, insertions, deletions }: DiffTotals): DiffTotalsParts {
+  const fileWord = files === 1 ? 'file' : 'files';
+
   return {
-    files: `${files} ${files === 1 ? 'file' : 'files'}`,
+    files: `${files} ${fileWord}`,
+    fileWord,
     insertions: `+${insertions}`,
     deletions: `-${deletions}`,
   };

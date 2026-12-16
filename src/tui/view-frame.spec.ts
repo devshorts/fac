@@ -8,16 +8,24 @@ import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-fi
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { requiredValue } from '../testing/required-value.js';
 import { dashboardRows } from '../views/task-order.js';
-import { hitTest } from './hit-regions.js';
+import { hitTest, overviewPane } from './hit-regions.js';
 import { CARD_BODY_TOP, PANEL_TOP, type TerminalSize } from './screen-layout.js';
+import { StageBarsView } from './task-view/stage-bars-view.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
-import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
+import { INITIAL_VIEW, OVERVIEW_CARDS, type ViewState } from './task-view/task-view-state.js';
 import { lineText, span } from './text/styled-text.js';
 import { buildDashboardFrame, buildViewFrame, selectedLinkOf, selectedLinkRow, viewPanes } from './view-frame.js';
 
 const PR_URL = 'https://github.com/acme/app/pull/6';
 const ARTIFACT_URL = 'https://claude.ai/artifact/abc';
 const SIZE = { columns: 80, rows: 30 };
+
+/** What a frame draws the Overview from, at a fixed time and before the first read of the changes. */
+const OVERVIEW_INPUTS = {
+  now: new Date('2026-01-01T12:00:00.000Z'),
+  timelineView: new StageBarsView(),
+  changes: undefined,
+};
 
 function viewData(): TaskViewData {
   const files = [
@@ -47,6 +55,7 @@ const DETAIL: TaskDetailData = {
 
 function frameAt(state: Partial<ViewState>) {
   return buildViewFrame({
+    ...OVERVIEW_INPUTS,
     data: viewData(),
     detail: DETAIL,
     viewState: { ...INITIAL_VIEW, ...state },
@@ -56,14 +65,14 @@ function frameAt(state: Partial<ViewState>) {
 }
 
 describe('buildViewFrame', () => {
-  it('selects the Artifacts link only while the Artifacts card has focus', () => {
+  it('selects the link only while the Links card has focus', () => {
     expect(selectedLinkOf(frameAt({ focus: 'panel', card: 'links', link: 1 }))).toBe(ARTIFACT_URL);
-    expect(selectedLinkOf(frameAt({ focus: 'panel', card: 'brief', link: 1 }))).toBeUndefined();
+    expect(selectedLinkOf(frameAt({ focus: 'panel', card: 'now', link: 1 }))).toBeUndefined();
     expect(selectedLinkOf(frameAt({ focus: 'tabs', card: 'links', link: 1 }))).toBeUndefined();
     expect(selectedLinkOf(undefined)).toBeUndefined();
   });
 
-  it('keeps the selected link on its Artifacts row, clamped to the last link', () => {
+  it('keeps the selected link on its row in Links, clamped to the last link', () => {
     const frame = frameAt({ tab: 'overview', focus: 'panel', link: 9 });
 
     expect(selectedLinkRow(frame)).toBe(frame.selectableRows.at(-1));
@@ -86,6 +95,7 @@ describe('buildViewFrame on the Files tab', () => {
 
   function filesFrameAt(state: Partial<ViewState>, message?: FileChatStatus) {
     return buildViewFrame({
+      ...OVERVIEW_INPUTS,
       data: viewData(),
       detail: DETAIL,
       viewState: { ...INITIAL_VIEW, tab: 'files', focus: 'panel', ...state },
@@ -137,6 +147,7 @@ describe('buildViewFrame on a Files tree longer than its card', () => {
   /** Each line of the tree on screen, with what a press on it hits. */
   function treeLines(size: TerminalSize, change: number) {
     const frame = buildViewFrame({
+      ...OVERVIEW_INPUTS,
       data: viewData(),
       detail: DETAIL,
       viewState: { ...INITIAL_VIEW, tab: 'files', focus: 'panel', change },
@@ -191,7 +202,7 @@ describe('viewPanes', () => {
   it.each([
     {
       tab: 'overview' as const,
-      panes: ['overview-brief', 'overview-links', 'overview-decisions', 'overview-liveChat'],
+      panes: OVERVIEW_CARDS.map(overviewPane),
     },
     { tab: 'chat' as const, panes: ['chat-history'] },
     { tab: 'context' as const, panes: ['context-reader'] },

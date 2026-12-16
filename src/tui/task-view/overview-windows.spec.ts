@@ -55,9 +55,7 @@ describe('overviewWindows', () => {
 
     const atEnd = (Object.keys(cards) as OverviewCard[]).filter(card => cards[card].scroll === 10 - ROWS);
 
-    expect(atEnd).toEqual(
-      Object.keys(INITIAL_VIEW.cardScroll).filter(card => card === 'decisions' || card === 'liveChat')
-    );
+    expect(atEnd).toEqual(['decisions']);
     expect(cards.brief.scroll).toBe(0);
   });
 

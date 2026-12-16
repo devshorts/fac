@@ -229,10 +229,13 @@ describe('screenBoxes', () => {
     const boxes = screenBoxes({ layout: DEFAULT_LAYOUT, screen: 'taskView', size: { columns: 120, rows: 40 } });
 
     expect(boxes.panes.map(({ tab, widget, path }) => [tab, widget, path])).toEqual([
-      [0, 'brief-card', 'taskView.children.0.node.children.0.children.0'],
-      [0, 'artifacts', 'taskView.children.0.node.children.0.children.1'],
-      [0, 'decisions', 'taskView.children.0.node.children.1.children.0'],
-      [0, 'live-chat', 'taskView.children.0.node.children.1.children.1'],
+      [0, 'stage-times', 'taskView.children.0.node.children.0.children.0'],
+      [0, 'sent-back', 'taskView.children.0.node.children.0.children.1'],
+      [0, 'now', 'taskView.children.0.node.children.1.children.0'],
+      [0, 'changes', 'taskView.children.0.node.children.1.children.1.children.0'],
+      [0, 'links', 'taskView.children.0.node.children.1.children.1.children.1.children.0'],
+      [0, 'decisions', 'taskView.children.0.node.children.1.children.1.children.1.children.1.children.0'],
+      [0, 'brief-card', 'taskView.children.0.node.children.1.children.1.children.1.children.1.children.1'],
       [1, 'chat', 'taskView.children.1.node'],
       [2, 'brief', 'taskView.children.2.node'],
       [3, 'context', 'taskView.children.3.node'],
@@ -241,9 +244,12 @@ describe('screenBoxes', () => {
     ]);
 
     expect(boxes.dividers.map(({ tab, split, direction }) => [tab, split, direction])).toEqual([
-      [0, 'taskView.children.0.node', 'column'],
-      [0, 'taskView.children.0.node.children.0', 'row'],
+      [0, 'taskView.children.0.node', 'row'],
+      [0, 'taskView.children.0.node.children.0', 'column'],
       [0, 'taskView.children.0.node.children.1', 'column'],
+      [0, 'taskView.children.0.node.children.1.children.1', 'column'],
+      [0, 'taskView.children.0.node.children.1.children.1.children.1', 'column'],
+      [0, 'taskView.children.0.node.children.1.children.1.children.1.children.1', 'column'],
     ]);
   });
 

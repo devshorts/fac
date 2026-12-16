@@ -2,13 +2,14 @@ import type { ReactNode } from 'react';
 
 import { Box } from 'ink';
 
+import type { OverviewLayout } from '../overview-layout.js';
 import type { StyledLine } from '../text/styled-text.js';
 import type { FilesFrame } from './files/files-panes.js';
 import type { OverviewWindows } from './overview-windows.js';
 import type { TaskViewModel } from './task-view-model.js';
 
 import { Card } from '../card.js';
-import { overviewCardBoxes, PANEL_TOP, type TaskViewLayout, taskViewPaneBoxes } from '../screen-layout.js';
+import { PANEL_TOP, type TaskViewLayout, taskViewPaneBoxes } from '../screen-layout.js';
 import { TextViewport } from '../text/text-viewport.js';
 import { ContextTab } from './context-tab.js';
 import { FilesTab } from './files/files-tab.js';
@@ -27,7 +28,8 @@ export interface TaskViewProps {
   readonly lines: readonly StyledLine[];
   /** Clamped first visible line. */
   readonly scroll: number;
-  readonly overview: OverviewWindows;
+  readonly overviewLayout: OverviewLayout;
+  readonly overviewWindows: OverviewWindows;
   readonly selectedLinkRow: number | undefined;
   /** <ChatInput>, rendered on the Chat tab only. */
   readonly chatInput: ReactNode;
@@ -46,9 +48,8 @@ function Panel(props: TaskViewProps) {
     case 'overview':
       return (
         <OverviewTab
-          windows={props.overview}
-          arrangement={layout.overview.arrangement}
-          boxes={overviewCardBoxes(layout)}
+          layout={props.overviewLayout}
+          windows={props.overviewWindows}
           selectedRow={props.selectedLinkRow}
           focusedCard={focusedCard(state)}
           notice={model.boardsNotice}

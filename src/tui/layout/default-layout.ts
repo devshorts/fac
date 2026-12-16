@@ -1,6 +1,18 @@
-import type { UiLayout } from './layout-schema.js';
+import type { LayoutNode, UiLayout } from './layout-schema.js';
+import type { WidgetId } from './widget-catalog.js';
 
-import { DASHBOARD_SPLIT_MIN_COLUMNS, OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS } from '../screen-layout.js';
+import { OVERVIEW_TWO_COLUMNS_MIN_COLUMNS } from '../overview-layout.js';
+import { DASHBOARD_SPLIT_MIN_COLUMNS } from '../screen-layout.js';
+
+/** The cards under each other, each split off the top of the rest. */
+function cardColumn(first: WidgetId, ...rest: readonly WidgetId[]): LayoutNode {
+  const [second, ...others] = rest;
+  const top: LayoutNode = { type: 'pane', widget: first };
+
+  return second === undefined
+    ? top
+    : { type: 'split', direction: 'column', children: [top, cardColumn(second, ...others)] };
+}
 
 /** The layout of a TUI that nobody has rearranged. */
 export const DEFAULT_LAYOUT: UiLayout = {
@@ -20,26 +32,12 @@ export const DEFAULT_LAYOUT: UiLayout = {
         label: 'Overview',
         node: {
           type: 'split',
-          direction: 'column',
+          direction: 'row',
+          ratio: 0.6,
+          stackBelow: OVERVIEW_TWO_COLUMNS_MIN_COLUMNS,
           children: [
-            {
-              type: 'split',
-              direction: 'row',
-              ratio: 0.6,
-              stackBelow: OVERVIEW_SIDE_BY_SIDE_MIN_COLUMNS,
-              children: [
-                { type: 'pane', widget: 'brief-card' },
-                { type: 'pane', widget: 'artifacts' },
-              ],
-            },
-            {
-              type: 'split',
-              direction: 'column',
-              children: [
-                { type: 'pane', widget: 'decisions' },
-                { type: 'pane', widget: 'live-chat' },
-              ],
-            },
+            cardColumn('stage-times', 'sent-back'),
+            cardColumn('now', 'changes', 'links', 'decisions', 'brief-card'),
           ],
         },
       },

@@ -10,8 +10,6 @@ export interface ChatLinesOptions {
   readonly width: number;
   /** true: each tool call on its own dim line `tool: <call>`; false: runs of 2+ fold to toolRunSummary. */
   readonly expandTools: boolean;
-  /** false for Live chat. */
-  readonly dividers: boolean;
 }
 
 /** Speaker column 12 wide + 1 space; HH:MM; 2 spaces; text starts at column 20. */
@@ -80,7 +78,7 @@ function thinkingLine(block: Extract<ChatBlock, { kind: 'thinking' }>, width: nu
 function blockLines(block: ChatBlock, options: ChatLinesOptions): StyledLine[] {
   switch (block.kind) {
     case 'divider':
-      return options.dividers ? [dividerLine(block, options.width)] : [];
+      return [dividerLine(block, options.width)];
     case 'message':
       return messageLines(block, options.width);
     case 'tools':

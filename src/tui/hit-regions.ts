@@ -1,3 +1,4 @@
+import type { OverviewLayout } from './overview-layout.js';
 import type { StyledLine } from './text/styled-text.js';
 
 import {
@@ -8,7 +9,6 @@ import {
   dashboardDivider,
   type DashboardLayout,
   listWindowStart,
-  overviewCardBoxes,
   PANEL_BODY_TOP,
   TAB_STRIP_ROW,
   type TaskViewLayout,
@@ -154,11 +154,12 @@ function overviewLink(region: HitRegion, card: OverviewCard, artifactUrls: reado
   return { ...region, target: { ...target, card, linkIndex: index < 0 ? undefined : index } };
 }
 
-function overviewRegions(layout: TaskViewLayout, panes: PaneContents, artifactUrls: readonly string[]): HitRegion[] {
-  const boxes = overviewCardBoxes(layout);
-
+function overviewRegions({ boxes }: OverviewLayout, panes: PaneContents, artifactUrls: readonly string[]): HitRegion[] {
   return OVERVIEW_CARD_SPECS.flatMap(({ id }) => {
     const box = boxes[id];
+    if (box === undefined) {
+      return [];
+    }
     const pane = overviewPane(id);
     const links = paneLinks(panes[pane], cardBodyOrigin(box), cardBodyRows(box));
 
@@ -286,6 +287,7 @@ const NO_CHANGES: FilesRegionsInput = { listFiles: [], hunkRows: [] };
 
 function panelRegions(request: {
   layout: TaskViewLayout;
+  overview: OverviewLayout;
   state: ViewState;
   fileCount: number;
   panes: PaneContents;
@@ -294,7 +296,7 @@ function panelRegions(request: {
 }): HitRegion[] {
   switch (request.state.tab) {
     case 'overview':
-      return overviewRegions(request.layout, request.panes, request.artifactUrls);
+      return overviewRegions(request.overview, request.panes, request.artifactUrls);
     case 'chat':
       return chatRegions(request.layout, request.panes);
     case 'brief':
@@ -310,6 +312,7 @@ function panelRegions(request: {
 /** Regions of the task view for the current tab, from the same layout and lines the components render. */
 export function taskViewRegions(request: {
   layout: TaskViewLayout;
+  overview: OverviewLayout;
   /** Resolved. */
   state: ViewState;
   fileCount: number;

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { HitTarget } from '../hit-regions.js';
 import type { MouseEvent } from '../terminal/mouse-events.js';
 
+import { overviewPane } from '../hit-regions.js';
 import { type OverviewCard, perCard } from './overview-card-specs.js';
 import {
   type FocusContext,
@@ -29,10 +30,13 @@ const CONTEXT: FocusContext = {
   lineCount: 40,
   viewport: 10,
   cards: {
-    brief: { lineCount: 20, viewport: 5, scroll: 0 },
+    stageTimes: { lineCount: 30, viewport: 10, scroll: 0 },
+    sentBack: { lineCount: 8, viewport: 2, scroll: 0 },
+    now: { lineCount: 3, viewport: 3, scroll: 0 },
+    changes: { lineCount: 5, viewport: 2, scroll: 0 },
     links: { lineCount: 9, viewport: 4, scroll: 0 },
     decisions: { lineCount: 12, viewport: 4, scroll: 0 },
-    liveChat: { lineCount: 30, viewport: 10, scroll: 0 },
+    brief: { lineCount: 20, viewport: 5, scroll: 0 },
   },
 };
 
@@ -310,44 +314,44 @@ const FOCUS_ROWS: readonly FocusRow[] = [
     expected: { focus: 'tabs' },
   },
   {
-    name: 'Overview tab bar + down focuses Brief, whichever card had the focus before',
+    name: 'Overview tab bar + down focuses Stage times, whichever card had the focus before',
     state: at({ card: 'decisions' }),
     key: 'down',
-    expected: { focus: 'panel', card: 'brief' },
+    expected: { focus: 'panel', card: 'stageTimes' },
   },
   {
     name: 'Overview tab bar + next card stays',
     state: at({}),
     key: 'next-card',
-    expected: { focus: 'tabs', card: 'brief' },
+    expected: { focus: 'tabs', card: 'stageTimes' },
   },
   {
-    name: 'Artifacts + down selects the next link',
+    name: 'Links + down selects the next link',
     state: inCard('links'),
     key: 'down',
     expected: { link: 1, card: 'links', cardScroll: INITIAL_VIEW.cardScroll },
   },
   {
-    name: 'Artifacts + down stops at the last link',
+    name: 'Links + down stops at the last link',
     state: { ...inCard('links'), link: 1 },
     key: 'down',
     expected: { link: 1 },
   },
   {
-    name: 'Artifacts + up selects the previous link',
+    name: 'Links + up selects the previous link',
     state: { ...inCard('links'), link: 1 },
     key: 'up',
     expected: { link: 0, focus: 'panel' },
   },
   {
-    name: 'Artifacts without links + down scrolls one line',
+    name: 'Links without links + down scrolls one line',
     state: inCard('links'),
     key: 'down',
     context: { linkCount: 0 },
     expected: { link: 0, cardScroll: { ...INITIAL_VIEW.cardScroll, links: 1 } },
   },
   {
-    name: 'Artifacts without links + down stops at the last line',
+    name: 'Links without links + down stops at the last line',
     state: inCard('links', 5),
     key: 'down',
     context: { linkCount: 0 },
@@ -370,18 +374,6 @@ const FOCUS_ROWS: readonly FocusRow[] = [
     state: inCard('decisions', 7),
     key: 'down',
     expected: { cardScroll: { ...INITIAL_VIEW.cardScroll, decisions: FOLLOW } },
-  },
-  {
-    name: 'Live chat + up scrolls one line from the bottom and leaves the other cards',
-    state: inCard('liveChat'),
-    key: 'up',
-    expected: { link: 0, cardScroll: { ...INITIAL_VIEW.cardScroll, liveChat: 19 } },
-  },
-  {
-    name: 'Live chat + down to the bottom follows new lines',
-    state: inCard('liveChat', 19),
-    key: 'down',
-    expected: { cardScroll: { ...INITIAL_VIEW.cardScroll, liveChat: FOLLOW } },
   },
   {
     name: 'L opens the Log tab at the end of the output',
@@ -408,10 +400,10 @@ describe('stepFocus', () => {
 
 describe('stepFocus between the Overview cards', () => {
   it.each([
-    { key: 'next-card', visited: ['links', 'decisions', 'liveChat', 'brief'] },
-    { key: 'prev-card', visited: ['liveChat', 'decisions', 'links', 'brief'] },
-  ] as const)('$key visits $visited from Brief', ({ key, visited }) => {
-    let state = inCard('brief');
+    { key: 'next-card', visited: ['sentBack', 'now', 'changes', 'links', 'decisions', 'brief', 'stageTimes'] },
+    { key: 'prev-card', visited: ['brief', 'decisions', 'links', 'changes', 'now', 'sentBack', 'stageTimes'] },
+  ] as const)('$key visits $visited from Stage times', ({ key, visited }) => {
+    let state = inCard('stageTimes');
 
     const cards = visited.map(() => {
       ({ state } = stepFocus(state, key, CONTEXT));
@@ -420,7 +412,7 @@ describe('stepFocus between the Overview cards', () => {
     });
 
     expect(cards).toEqual(visited);
-    expect(state).toEqual(inCard('brief'));
+    expect(state).toEqual(inCard('stageTimes'));
   });
 
   it('scrolls a card that was not scrolled yet from the first line it shows', () => {
@@ -518,13 +510,6 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     expected: { focus: 'tabs', cardScroll: { ...INITIAL_VIEW.cardScroll, brief: 3 } },
   },
   {
-    name: 'wheel up over Live chat scrolls it up from the bottom',
-    state: at({}),
-    event: wheel('up'),
-    target: pane('overview-liveChat'),
-    expected: { cardScroll: { ...INITIAL_VIEW.cardScroll, liveChat: 17 } },
-  },
-  {
     name: 'wheel up over Decisions that fit keeps following new lines',
     state: at({}),
     event: wheel('up'),
@@ -550,11 +535,11 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     name: 'wheel over a link scrolls the card the link is in',
     state: at({}),
     event: wheel('up'),
-    target: { kind: 'link', url: 'https://a.b', linkIndex: undefined, card: 'liveChat' },
-    expected: { focus: 'tabs', cardScroll: { ...INITIAL_VIEW.cardScroll, liveChat: 17 } },
+    target: { kind: 'link', url: 'https://a.b', linkIndex: undefined, card: 'decisions' },
+    expected: { focus: 'tabs', cardScroll: { ...INITIAL_VIEW.cardScroll, decisions: 5 } },
   },
   {
-    name: 'wheel down over Artifacts without links scrolls it',
+    name: 'wheel down over Links without links scrolls it',
     state: at({}),
     event: wheel('down'),
     target: pane('overview-links'),
@@ -562,7 +547,7 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     expected: { focus: 'tabs', link: 0, cardScroll: { ...INITIAL_VIEW.cardScroll, links: 3 } },
   },
   {
-    name: 'wheel down over Artifacts selects the next link',
+    name: 'wheel down over Links selects the next link',
     state: at({}),
     event: wheel('down'),
     target: pane('overview-links'),
@@ -660,19 +645,19 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     expected: { focus: 'input' },
   },
   {
-    name: 'left press on an Artifacts link selects and opens it, and focuses Artifacts',
-    state: inCard('liveChat'),
+    name: 'left press on a link in Links selects and opens it, and focuses Links',
+    state: inCard('now'),
     event: LEFT_PRESS,
     target: { kind: 'link', url: 'https://a.b/pull/6', linkIndex: 1, card: 'links' },
     expected: { link: 1, focus: 'panel', card: 'links' },
     openUrl: 'https://a.b/pull/6',
   },
   {
-    name: 'left press on a link in Live chat opens it and focuses Live chat',
+    name: 'left press on a link in Why it went back opens it and focuses that card',
     state: at({ link: 1 }),
     event: LEFT_PRESS,
-    target: { kind: 'link', url: 'https://example.com/x', linkIndex: undefined, card: 'liveChat' },
-    expected: { link: 1, focus: 'panel', card: 'liveChat' },
+    target: { kind: 'link', url: 'https://example.com/x', linkIndex: undefined, card: 'sentBack' },
+    expected: { link: 1, focus: 'panel', card: 'sentBack' },
     openUrl: 'https://example.com/x',
   },
   {
@@ -707,14 +692,9 @@ describe('stepMouse', () => {
     expect(step.openUrl).toBe(openUrl);
   });
 
-  it.each([
-    { id: 'overview-brief', card: 'brief' },
-    { id: 'overview-links', card: 'links' },
-    { id: 'overview-decisions', card: 'decisions' },
-    { id: 'overview-liveChat', card: 'liveChat' },
-  ] as const)('a left press on $id focuses $card, from the tab bar or another card', ({ id, card }) => {
+  it.each(OVERVIEW_CARDS)('a left press on %s focuses it, from the tab bar or another card', card => {
     [at({}), inCard('decisions')].forEach(state => {
-      const step = stepMouse(state, { event: LEFT_PRESS, target: pane(id) }, CONTEXT);
+      const step = stepMouse(state, { event: LEFT_PRESS, target: pane(overviewPane(card)) }, CONTEXT);
 
       expect(step.state).toEqual({ ...state, focus: 'panel', card });
     });

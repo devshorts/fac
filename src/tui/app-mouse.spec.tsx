@@ -137,27 +137,26 @@ describe('wheel', () => {
     expect(h.frame()).toContain('lines 4-');
   });
 
-  it('scrolls the Live chat card only', async () => {
-    const h = harness([taskView('T-001', { status: 'running', runs: [PLAN_RUN] })]);
+  it('scrolls the Stage times card only', async () => {
+    const stages = Array.from({ length: 40 }, (_, index) => ({
+      name: `step-${String(index + 1).padStart(2, '0')}`,
+      description: 'Step',
+      run: 'true',
+    }));
 
-    h.writeTaskFile(
-      'T-001',
-      'brief.md',
-      turns(30)
-        .map(line => `brief ${line}`)
-        .join('\n\n')
-    );
-
-    h.writeRunLog('T-001', PLAN_RUN, turns(60));
+    const config = { ...tuiTestConfig(), workflow: WorkflowSchema.parse({ stages }) };
+    const h = TuiHarness.create([taskView('T-001', { status: 'running', stage: 'step-01' })], { config });
+    harnesses.push(h);
     await h.start();
     await h.press(KEYS.enter);
-    const brief = cellOf(h, 'brief turn 01');
-    expect(h.frame()).toContain('turn 60');
+    const now = cellOf(h, 'next');
+    const bodyTop = { x: 4, y: cellOf(h, 'Stage times').y + 1 };
+    expect(h.frame().split('\n')[bodyTop.y]).toContain('> step-01');
 
-    await h.wheel('up', { x: 4, y: cellOf(h, 'Live chat').y + 2 });
+    await h.wheel('down', bodyTop);
 
-    expect(h.frame()).not.toContain('planner      10:00  turn 60');
-    expect(cellOf(h, 'brief turn 01')).toEqual(brief);
+    expect(h.frame().split('\n')[bodyTop.y]).toContain('  step-04');
+    expect(cellOf(h, 'next')).toEqual(now);
     expect(h.tabCue()).toBe('tabs');
   });
 });

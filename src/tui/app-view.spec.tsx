@@ -37,6 +37,9 @@ const PR_URL = 'https://github.com/acme/app/pull/6';
 const CREATING_LINE = JSON.stringify({ stream: 'stderr', text: 'Creating pull request for factory/T-001 into main' });
 const URL_LINE = JSON.stringify({ stream: 'stdout', text: PR_URL });
 
+/** From Stage times to Links. */
+const TO_LINKS = Array.from({ length: 4 }, () => KEYS.tab);
+
 describe('task view', () => {
   it('opens on enter with the header and Overview, and esc returns to the list', async () => {
     const h = harness([taskView('T-001', { status: 'running' }), taskView('T-002', { status: 'paused' })]);
@@ -91,7 +94,7 @@ describe('task view', () => {
     expect(h.frame()).toContain('session fac T-001 plan (planner) (sid-1)');
   });
 
-  it('shows the unpublished boards notice on the row above the Brief and Artifacts cards', async () => {
+  it('shows the unpublished boards notice on the row above the cards', async () => {
     const h = harness([taskView('T-001', { status: 'awaiting_gate', stage: 'design', boardsUnpublished: true })]);
     await h.start();
 
@@ -101,8 +104,7 @@ describe('task view', () => {
     expect(lines[PANEL_TOP]).toContain(BOARDS_NOT_PUBLISHED);
     expect(h.styledFrame().styleOf(BOARDS_NOT_PUBLISHED)?.fg).toBe(PALETTE.yellow);
     expect(lines[PANEL_TOP + 1]).toMatch(/^\u256d/);
-    expect(lines[PANEL_TOP + 2]).toContain('Brief');
-    expect(lines[PANEL_TOP + 2]).toContain('Artifacts');
+    expect(lines[PANEL_TOP + 2]).toMatch(/Stage times .*Now/);
   });
 
   it('lists the recorded canvas among the links and hides the notice once published', async () => {
@@ -231,7 +233,7 @@ describe('task view', () => {
     expect(h.tabCue()).toBe('tabs');
   });
 
-  it('lists the PR first among the links; in Artifacts c copies and o opens the selected link', async () => {
+  it('lists the PR first among the links; in Links c copies and o opens the selected link', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     h.writeTaskFile('T-001', 'design.md', 'Design canvas: https://claude.ai/artifact/abc');
     h.writeTaskFile('T-001', 'review.md', 'PR https://github.com/acme/app/pull/7');
@@ -242,17 +244,17 @@ describe('task view', () => {
     expect(h.frame()).toContain('Design canvas');
     expect(h.frame()).toContain('design  design.md');
 
-    await h.press(KEYS.down, KEYS.tab, 'c');
+    await h.press(KEYS.down, ...TO_LINKS, 'c');
     expect(h.copied).toEqual(['https://github.com/acme/app/pull/7']);
 
     await h.press('j', 'o');
     expect(h.opened).toEqual(['https://claude.ai/artifact/abc']);
   });
 
-  it('shows the rendered brief, decisions and live chat on Overview', async () => {
+  it('shows the first paragraph of the brief and the decisions on Overview, and the conversation only in Chat', async () => {
     const view = taskView('T-001', { status: 'awaiting_gate', runs: [PLAN_RUN] });
     const h = harness([view]);
-    h.writeTaskFile('T-001', 'brief.md', '# Tabs\n\nAdd tabs.\nLine three.\nLine four.\n');
+    h.writeTaskFile('T-001', 'brief.md', '# Tabs\n\nAdd **tabs**.\n\nSecond paragraph.\n');
     h.writeTaskFile('T-001', 'decisions.md', '- Keep the footer short (designer)\n');
     h.writeRunLog('T-001', PLAN_RUN, ['Plan written.']);
     h.app.inbox.set('T-001', [{ type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z' }]);
@@ -261,25 +263,26 @@ describe('task view', () => {
     await h.press(KEYS.enter);
     const frame = h.frame();
 
-    expect(frame).toContain('Tabs');
-    expect(frame).not.toContain('# Tabs');
-    expect(frame).toContain('Line four.');
-    expect(frame).not.toContain('more lines');
+    expect(frame).toContain('Add tabs.');
+    expect(frame).not.toContain('Second paragraph.');
     expect(frame).toContain('+ Approved plan (unknown)');
     expect(frame).toContain('+ Keep the footer short (designer)');
-    expect(frame).toContain('Plan written.');
-    expect(frame).toContain('approved plan');
+    expect(frame).not.toContain('Plan written.');
+
+    await h.press(KEYS.right);
+    expect(h.frame()).toContain('Plan written.');
+    expect(h.frame()).toContain('approved plan');
   });
 
-  it('ends a brief that does not fit the card with a count of the lines below', async () => {
+  it('counts the lines of a brief that does not fit its card in the heading', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
-    h.writeTaskFile('T-001', 'brief.md', numbered(20));
+    h.writeTaskFile('T-001', 'brief.md', numbered(60).replaceAll('\n', ' '));
     await h.start();
 
     await h.press(KEYS.enter);
 
-    expect(h.frame()).toMatch(/\d+ more lines/);
-    expect(h.frame()).not.toContain('line 20');
+    expect(h.frame()).toMatch(/Brief {2}\d+ more lines/);
+    expect(h.frame()).not.toContain('line 60');
   });
 
   it('r replies to the viewed task from inside the view', async () => {
@@ -394,36 +397,23 @@ describe('header', () => {
 });
 
 describe('Overview cards', () => {
-  it('renders four cards, Brief and Artifacts at 3:2, Live chat down to the status row', async () => {
+  it('renders two columns at 3:2, both down to the status row', async () => {
     const h = harness([taskView('T-001', { status: 'running' })], { columns: 100, rows: 40 });
-    h.writeTaskFile('T-001', 'brief.md', 'brief');
     await h.start();
     await h.press(KEYS.enter);
     const frame = rows(h);
     const styled = h.styledFrame();
     const cardTop = /\u256d\u2500*\u256e/g;
 
-    const firstTop = frame.findIndex(row => row.includes('\u256d'));
-    expect(firstTop).toBe(PANEL_TOP);
-    expect([...(frame[firstTop] ?? '').matchAll(cardTop)].map(match => match[0].length)).toEqual([60, 40]);
-    expect(frame[firstTop + 1]).toMatch(/Brief .*Artifacts/);
-
-    ['Decisions', 'Live chat'].forEach(heading => {
-      const row = frame.findIndex(line => line.startsWith(`\u2502 ${heading}`));
-      expect(frame[row - 1]?.startsWith('\u256d')).toBe(true);
-    });
-
+    expect([...(frame[PANEL_TOP] ?? '').matchAll(cardTop)].map(match => match[0].length)).toEqual([60, 40]);
     expect(styled.styleOf('\u256d')?.fg).toBe(PALETTE.border);
-    const headingRow = firstTop + 1;
-    const brief = styled.styleAt(headingRow, frame[headingRow]?.indexOf('Brief') ?? 0);
-    expect(brief.fg).toBe(PALETTE.cyan);
-    expect(brief.bold).toBe(true);
+    expect(styled.styleOf('Stage times')).toMatchObject({ fg: PALETTE.cyan, bold: true });
     expect(frame).toHaveLength(40);
-    expect(frame[40 - 3]?.startsWith('\u2570')).toBe(true);
+    expect(frame[40 - 3]).toMatch(/^\u2570\u2500{58}\u256f\u2570\u2500{38}\u256f$/);
   });
 });
 
-describe('Artifacts', () => {
+describe('Links', () => {
   async function prHarness(logLines: readonly string[], files: Record<string, string> = {}): Promise<TuiHarness> {
     const h = harness([taskView('T-001', { status: 'running', runs: [PR_RUN] })]);
     h.writeRawRunLog('T-001', PR_RUN, logLines);
@@ -445,7 +435,7 @@ describe('Artifacts', () => {
     expect(h.frame()).toContain('branch  factory/T-001');
     expect(h.frame()).not.toContain('No links yet');
 
-    await h.press(KEYS.down, KEYS.tab, 'c');
+    await h.press(KEYS.down, ...TO_LINKS, 'c');
     expect(h.copied).toEqual([PR_URL]);
   });
 

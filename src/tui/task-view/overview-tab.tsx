@@ -1,15 +1,11 @@
 import { Box } from 'ink';
 
 import type { PaneContent } from '../hit-regions.js';
+import type { OverviewLayout } from '../overview-layout.js';
 import type { CardWindow, OverviewWindows } from './overview-windows.js';
 
 import { Card } from '../card.js';
-import {
-  CARD_CHROME_ROWS,
-  type OverviewCardBoxes,
-  type OverviewLayout,
-  type Box as ScreenBox,
-} from '../screen-layout.js';
+import { CARD_CHROME_ROWS, type Box as ScreenBox } from '../screen-layout.js';
 import { StyledLineText } from '../text/styled-line.js';
 import { span, type StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
@@ -17,9 +13,8 @@ import { clipSpans } from '../text/word-wrap.js';
 import { type OverviewCard, perCard } from './overview-card-specs.js';
 
 export interface OverviewTabProps {
+  readonly layout: OverviewLayout;
   readonly windows: OverviewWindows;
-  readonly arrangement: OverviewLayout['arrangement'];
-  readonly boxes: OverviewCardBoxes;
   /** Row of the selected link (selectableRows[link]); undefined when there is none. */
   readonly selectedRow: number | undefined;
   /** Its border is cyan; the selected link is highlighted while its card has the focus. */
@@ -61,32 +56,44 @@ function OverviewCardBox(props: {
   );
 }
 
-/** The boards notice, Brief and Artifacts (side by side or stacked), then Decisions, then Live chat taking the leftover rows. */
-export function OverviewTab(props: OverviewTabProps) {
-  const { windows, arrangement, boxes, selectedRow, focusedCard, notice } = props;
+function hiddenCardsText(hidden: readonly OverviewCard[]): string {
+  const titles = hidden.map(card => CARD_TITLES[card]).join(', ');
 
-  const cardBox = (card: OverviewCard) => (
-    <OverviewCardBox
-      key={card}
-      card={card}
-      window={windows.cards[card]}
-      box={boxes[card]}
-      focused={focusedCard === card}
-      selectedRow={selectedRow}
-    />
-  );
+  return hidden.length === 1 ? `1 more card: ${titles}` : `${hidden.length} more cards: ${titles}`;
+}
+
+/** The boards notice, then the cards in two columns or one page of them, with the titles of the rest on the last row. */
+export function OverviewTab(props: OverviewTabProps) {
+  const { layout, windows, selectedRow, focusedCard, notice, columns } = props;
+
+  const cardBox = (card: OverviewCard) => {
+    const box = layout.boxes[card];
+
+    return box === undefined ? null : (
+      <OverviewCardBox
+        key={card}
+        card={card}
+        window={windows.cards[card]}
+        box={box}
+        focused={focusedCard === card}
+        selectedRow={selectedRow}
+      />
+    );
+  };
 
   return (
     <Box flexDirection="column" flexShrink={0}>
-      {notice === undefined ? null : (
-        <StyledLineText line={{ spans: clipSpans([span(notice, 'yellow')], props.columns) }} />
-      )}
-      <Box flexDirection={arrangement === 'side-by-side' ? 'row' : 'column'} flexShrink={0}>
-        {cardBox('brief')}
-        {cardBox('links')}
+      {notice === undefined ? null : <StyledLineText line={{ spans: clipSpans([span(notice, 'yellow')], columns) }} />}
+      <Box flexShrink={0}>
+        {layout.columns.map(cards => (
+          <Box key={cards[0]} flexDirection="column" flexShrink={0}>
+            {cards.map(cardBox)}
+          </Box>
+        ))}
       </Box>
-      {cardBox('decisions')}
-      {cardBox('liveChat')}
+      {layout.hidden.length === 0 ? null : (
+        <StyledLineText line={{ spans: clipSpans([span(hiddenCardsText(layout.hidden), 'dim')], columns) }} />
+      )}
     </Box>
   );
 }

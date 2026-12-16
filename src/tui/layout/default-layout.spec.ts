@@ -9,10 +9,13 @@ import { DEFAULT_LAYOUT } from './default-layout.js';
 import { validateLayout } from './layout-validation.js';
 
 const CARD_WIDGETS: Record<OverviewCard, WidgetId> = {
-  brief: 'brief-card',
-  links: 'artifacts',
+  stageTimes: 'stage-times',
+  sentBack: 'sent-back',
+  now: 'now',
+  changes: 'changes',
+  links: 'links',
   decisions: 'decisions',
-  liveChat: 'live-chat',
+  brief: 'brief-card',
 };
 
 function widgetsIn(node: LayoutNode): WidgetId[] {

@@ -7,6 +7,7 @@ import type { Mode, Screen, StagePickMode } from './app-mode.js';
 import type { GateTarget } from './gate-panel/gate-panel-state.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { KeyScope } from './key-bindings.js';
+import type { StageTimelineView } from './task-view/stage-timeline-view.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
 
 import { errorMessage } from '../engine/errors.js';
@@ -71,6 +72,7 @@ import { ChatInput } from './task-view/chat-input.js';
 import { FileChatInput } from './task-view/files/file-chat-input.js';
 import { moveHunk, openFileChat, showMoreDiff } from './task-view/files/files-transitions.js';
 import { useFilesTab } from './task-view/files/use-files-tab.js';
+import { StageBarsView } from './task-view/stage-bars-view.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
 import { type FocusKey, stepFocus, viewKeyScope } from './task-view/task-view-focus.js';
 import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './task-view/task-view-state.js';
@@ -113,6 +115,8 @@ export interface TuiAppProps {
   readonly env?: RuntimeEnv;
   /** Disarms a cancel that got no second press and delays the read of the changes; defaults to real timers. */
   readonly timers?: TimerScheduler;
+  /** How the Stage times card draws the timeline; defaults to bars. */
+  readonly stageTimelineView?: StageTimelineView;
 }
 
 interface StatusLine {
@@ -202,6 +206,7 @@ function stagePickLine(mode: StagePickMode, width: number): StyledLine {
   return { spans: clipSpans([span(`Resume ${mode.taskId} from:`, 'cyan', { bold: true }), ...stages], width) };
 }
 
+const STAGE_BARS: StageTimelineView = new StageBarsView();
 const SILENT_MOUSE: MouseModeControl = new TerminalMouseMode(() => undefined);
 
 export function App({
@@ -218,6 +223,7 @@ export function App({
   preferences = UNSAVED_UI_PREFERENCES,
   env = systemEnv,
   timers = systemTimerScheduler,
+  stageTimelineView = STAGE_BARS,
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
   const size = useWindowSize();
@@ -309,7 +315,16 @@ export function App({
   const frame =
     viewData === undefined
       ? undefined
-      : buildViewFrame({ data: viewData, detail, viewState, size, files: filesTab.data });
+      : buildViewFrame({
+          data: viewData,
+          detail,
+          viewState,
+          size,
+          files: filesTab.data,
+          now: env.now(),
+          timelineView: stageTimelineView,
+          changes,
+        });
 
   const dashboard = buildDashboardFrame({ size, rows, selected, ratio: split.ratio });
   const help = helpLayout(size);
@@ -893,7 +908,8 @@ export function App({
           fileNames={detail.files}
           lines={frame.lines}
           scroll={frame.scroll}
-          overview={frame.windows}
+          overviewLayout={frame.overview}
+          overviewWindows={frame.windows}
           selectedLinkRow={selectedLinkRow(frame)}
           chatInput={chatInput}
           files={frame.files}

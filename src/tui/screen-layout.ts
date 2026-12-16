@@ -35,7 +35,8 @@ export const BOX_BODY_LEFT = 2;
 export const CHAT_INPUT_ROWS = 3;
 /** The Files message input: borders, its title and one text row. */
 export const FILE_CHAT_INPUT_ROWS = 4;
-const MIN_PANEL_ROWS = 5;
+/** The task view panel keeps at least this many rows, even when the terminal is shorter. */
+export const MIN_PANEL_ROWS = 5;
 const MIN_DIFF_ROWS = 4;
 
 /** 0-based cells. */

@@ -1,8 +1,7 @@
 import { lexer, type Token } from 'marked';
 
-import type { FactoryConfig } from '../config/schema.js';
+import type { ConfiguredWorkflow } from '../config/schema.js';
 import type { StageFailure, TaskState } from '../tasks/task-state.js';
-import type { StageTimelineInput } from './stage-timeline.js';
 
 import { personaEntries, personaOutputs } from '../config/schema.js';
 import { personaForStage } from '../config/stage-persona.js';
@@ -23,8 +22,6 @@ export interface SentBackReason {
   readonly findings: readonly FindingsExcerpt[];
 }
 
-type ReasonConfig = Pick<FactoryConfig, 'personas' | 'workflow'>;
-
 /** A piece of the failure context that one persona wrote. */
 interface ContextPart {
   readonly file: string | undefined;
@@ -35,7 +32,10 @@ interface ContextPart {
 export function sentBackReason({
   config,
   task,
-}: Pick<StageTimelineInput, 'config'> & { readonly task: Pick<TaskState, 'lastFailure'> }): SentBackReason | undefined {
+}: {
+  readonly config: ConfiguredWorkflow;
+  readonly task: Pick<TaskState, 'lastFailure'>;
+}): SentBackReason | undefined {
   const { lastFailure } = task;
   if (lastFailure === undefined) {
     return undefined;
@@ -46,7 +46,7 @@ export function sentBackReason({
 }
 
 /** Every file the stage's personas may write. */
-function stageOutputs({ personas, workflow }: ReasonConfig, stageName: string): ReadonlySet<string> {
+function stageOutputs({ personas, workflow }: ConfiguredWorkflow, stageName: string): ReadonlySet<string> {
   const stage = workflow.stages.find(({ name }) => name === stageName);
   const entries = stage === undefined ? [] : personaEntries(stage);
   const writers = entries.flatMap(entry => personaForStage(personas, entry) ?? []);

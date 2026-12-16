@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import {
-  type FactoryConfig,
+  type ConfiguredWorkflow,
   isPersonaGroupStage,
   type Persona,
   personaEntries,
@@ -222,7 +222,7 @@ export function gateMarkdownFiles(persona: Pick<Persona, 'captureTo' | 'writes'>
 }
 
 /** The markdown files of every persona of a workflow stage; [] for stages without personas and unknown stages. */
-export function stageMarkdownFiles(config: Pick<FactoryConfig, 'personas' | 'workflow'>, stageName: string): string[] {
+export function stageMarkdownFiles(config: ConfiguredWorkflow, stageName: string): string[] {
   const stage = findStage(config.workflow, stageName);
   if (stage === undefined) {
     return [];

@@ -1,6 +1,7 @@
+import type { ConfiguredWorkflow } from '../config/schema.js';
 import type { TaskView } from '../engine/task-view.js';
 import type { TaskState } from '../tasks/task-state.js';
-import type { StageTimeline, StageTimelineInput } from './stage-timeline.js';
+import type { StageTiming } from './stage-timeline.js';
 
 import { loopTarget } from '../config/schema.js';
 import { TERMINAL_STATUSES } from '../tasks/task-state.js';
@@ -19,19 +20,19 @@ export interface CurrentWork {
   readonly next: string | undefined;
 }
 
-type WorkConfig = StageTimelineInput['config'];
+type WorkView = Pick<TaskView, 'driverAlive' | 'needsYou' | 'stale' | 'task'>;
 
 export function currentWork({
   view,
   config,
-  timeline,
+  stages,
 }: {
-  readonly view: TaskView;
+  readonly view: WorkView;
   /** After configForTask. */
-  readonly config: WorkConfig;
-  readonly timeline: StageTimeline;
+  readonly config: ConfiguredWorkflow;
+  readonly stages: readonly Pick<StageTiming, 'runs' | 'stage'>[];
 }): CurrentWork {
-  const running = timeline.stages.flatMap(({ stage, runs }) =>
+  const running = stages.flatMap(({ stage, runs }) =>
     runs
       .filter(({ state }) => state === 'running')
       .map(({ persona, durationMs }) => ({ name: persona ?? stage, elapsedMs: durationMs }))
@@ -45,7 +46,7 @@ export function currentWork({
   };
 }
 
-function waitsFor(view: TaskView, config: WorkConfig): string {
+function waitsFor(view: WorkView, config: ConfiguredWorkflow): string {
   if (view.stale) {
     return 'a driver: the last one stopped';
   }
@@ -69,7 +70,7 @@ function waitsFor(view: TaskView, config: WorkConfig): string {
 }
 
 /** `loops` also counts the failure that blocks a task, which sends nothing back. */
-function sendBacks({ loops, stage }: TaskState, { workflow }: WorkConfig): CurrentWork['sendBacks'] {
+function sendBacks({ loops, stage }: TaskState, { workflow }: ConfiguredWorkflow): CurrentWork['sendBacks'] {
   const current = workflow.stages.find(({ name }) => name === stage);
   const target = current === undefined ? undefined : loopTarget(current);
 
@@ -78,7 +79,7 @@ function sendBacks({ loops, stage }: TaskState, { workflow }: WorkConfig): Curre
     : { used: Math.min(loops[stage] ?? 0, target.maxLoops), max: target.maxLoops };
 }
 
-function nextStage(task: TaskState, { workflow }: WorkConfig): string | undefined {
+function nextStage(task: TaskState, { workflow }: ConfiguredWorkflow): string | undefined {
   const names = taskStageStrip(workflow, task);
   const index = names.indexOf(task.stage);
 

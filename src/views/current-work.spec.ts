@@ -8,9 +8,9 @@ import { buildStageTimeline } from './stage-timeline.js';
 
 function workOf(options: TaskViewOptions, config = new TastingWorkflow().config()) {
   const view = taskView('T-001', options);
-  const timeline = buildStageTimeline({ view, config, events: [], now: RunTimes.at(300) });
+  const { stages } = buildStageTimeline({ view, config, events: [], now: RunTimes.at(300) });
 
-  return currentWork({ view, config, timeline });
+  return currentWork({ view, config, stages });
 }
 
 describe('currentWork', () => {

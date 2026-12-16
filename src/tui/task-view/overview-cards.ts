@@ -51,7 +51,7 @@ export interface OverviewCardSources {
 export function overviewTextCards({ model, timeline, changes, widths }: OverviewCardSources): OverviewTextCards {
   return {
     sentBack: sentBackCard(model.overview, widths.sentBack),
-    now: { lines: currentWorkLines(model.overview, timeline, widths.now) },
+    now: { lines: currentWorkLines(model.overview, timeline.stages, widths.now) },
     changes: { lines: changesLines(changes, widths.changes) },
     links: linksCard(model, widths.links),
     decisions: { lines: decisionLines(model.decisions, widths.decisions) },
@@ -107,10 +107,10 @@ interface WorkRow {
 
 function currentWorkLines(
   { view, config }: TaskViewModel['overview'],
-  timeline: StageTimeline,
+  stages: StageTimeline['stages'],
   width: number
 ): StyledLine[] {
-  const { running, waitsFor, sendBacks, next } = currentWork({ view, config, timeline });
+  const { running, waitsFor, sendBacks, next } = currentWork({ view, config, stages });
 
   const fact = (label: string, text: string | undefined): WorkRow[] =>
     text === undefined ? [] : [{ label, labelTone: 'dim', value: span(text, 'text') }];

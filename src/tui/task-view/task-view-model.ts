@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { FactoryConfig } from '../../config/schema.js';
+import type { ConfiguredWorkflow } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
 import type { PullRequestRef } from '../../views/pull-request-ref.js';
@@ -60,7 +60,7 @@ export interface ArtifactLines {
 /** Everything the task view is built from; read by the caller, so this module stays pure. */
 export interface TaskViewSources {
   readonly view: TaskView;
-  readonly config: Pick<FactoryConfig, 'personas' | 'workflow'>;
+  readonly config: ConfiguredWorkflow;
   readonly files: readonly TaskFileLines[];
   readonly events: readonly InboxEvent[];
   readonly runChats: readonly RunChat[];

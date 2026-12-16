@@ -11,7 +11,7 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-/** True at 1200px and wider, where the detail panel sits beside the board instead of over it. */
+/** True at 1200px and wider, where the detail panel docks below the board instead of covering it. */
 export function useWideLayout(): boolean {
   return useSyncExternalStore(subscribe, () => window.matchMedia(WIDE_QUERY).matches);
 }

@@ -138,7 +138,7 @@ export interface TaskDetailPanelProps {
   onClose: () => void;
 }
 
-/** The selected task's brief, artifacts, decisions, chat and session beside the board. */
+/** The selected task's brief, artifacts, decisions, chat and session, docked below the board or over it. */
 export function TaskDetailPanel({ client, taskId, row, overlay, onClose }: TaskDetailPanelProps) {
   const query = useTaskDetail(client, taskId);
   const heading = useRef<HTMLDivElement>(null);
@@ -156,7 +156,7 @@ export function TaskDetailPanel({ client, taskId, row, overlay, onClose }: TaskD
 
   return (
     <aside
-      className={overlay ? 'panel overlay' : 'panel'}
+      className={overlay ? 'panel overlay' : 'panel docked'}
       data-section="detail"
       aria-label={`${taskId} detail`}
       role={overlay ? 'dialog' : undefined}

@@ -1,0 +1,127 @@
+import { within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+
+import { BLOCKED_NOTE } from '../../src/testing/web-fixture.js';
+import { DashboardPage } from './testing/dashboard-page.js';
+
+const SECTION_TITLES = ['Brief', 'Artifacts', 'Decisions', 'Chat', 'Session'];
+
+function board(): HTMLElement {
+  return within(document.body).getByRole('main', { hidden: true });
+}
+
+function rootClass(): string | undefined {
+  return board().parentElement?.className;
+}
+
+function texts(root: HTMLElement, selector: string): (string | null)[] {
+  return [...root.querySelectorAll(selector)].map(element => element.textContent);
+}
+
+async function clickClose(panel: HTMLElement): Promise<void> {
+  await userEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+}
+
+describe('task detail panel', () => {
+  it('docks the detail after the board', async () => {
+    const page = await DashboardPage.open();
+
+    const panel = await page.select('T-003');
+
+    expect(board().compareDocumentPosition(panel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect([...panel.classList]).toEqual(['panel', 'docked']);
+    expect(rootClass()).toBe('app with-panel');
+  });
+
+  it('scrolls the selected row into view', async () => {
+    const page = await DashboardPage.open();
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    onTestFinished(() => {
+      scrollIntoView.mockRestore();
+    });
+
+    await page.select('T-003');
+
+    const row = (await page.rowButton('T-003')).closest('tr');
+    expect(scrollIntoView.mock.contexts).toEqual([row]);
+    expect(scrollIntoView.mock.calls).toEqual([[{ block: 'nearest' }]]);
+  });
+
+  it('shows every section of the task', async () => {
+    const page = await DashboardPage.open();
+
+    const panel = await page.select('T-004');
+
+    const row = (await page.rowButton('T-004')).closest('tr');
+    expect(texts(panel, '.panel-heading .title')).toEqual(['Blocked task']);
+    expect(texts(panel, '.pill')).toEqual([row?.querySelector('.pill')?.textContent]);
+    expect(texts(panel, '.strip span')).toEqual(['synthesize', 'build']);
+    expect(panel.textContent).toContain(BLOCKED_NOTE);
+    expect(texts(panel, 'h3')).toEqual(SECTION_TITLES);
+  });
+
+  it('moves focus to the panel heading', async () => {
+    const page = await DashboardPage.open();
+
+    const panel = await page.select('T-003');
+
+    expect(document.activeElement).toBe(panel.querySelector('.panel-heading'));
+  });
+
+  it('Close returns focus to the row', async () => {
+    const page = await DashboardPage.open();
+
+    await clickClose(await page.select('T-003'));
+
+    expect(page.hasDetail()).toBe(false);
+    expect(document.activeElement).toBe(await page.rowButton('T-003'));
+  });
+
+  it('Escape returns focus to the row', async () => {
+    const page = await DashboardPage.open();
+
+    await page.select('T-003');
+    await userEvent.keyboard('{Escape}');
+
+    expect(page.hasDetail()).toBe(false);
+    expect(document.activeElement).toBe(await page.rowButton('T-003'));
+  });
+
+  it('drops the docked layout on close', async () => {
+    const page = await DashboardPage.open();
+
+    const panel = await page.select('T-003');
+    const openClass = rootClass();
+    await clickClose(panel);
+
+    expect([openClass, rootClass()]).toEqual(['app with-panel', 'app']);
+  });
+
+  it('opens as a modal over an inert board below 1200px', async () => {
+    const page = await DashboardPage.open({ wide: false });
+
+    const panel = await page.select('T-003');
+
+    expect(panel.getAttribute('role')).toBe('dialog');
+    expect(panel.getAttribute('aria-modal')).toBe('true');
+    expect(board().hasAttribute('inert')).toBe(true);
+    expect(rootClass()).toBe('app');
+  });
+
+  it('frees the board before focus returns', async () => {
+    const page = await DashboardPage.open({ wide: false });
+
+    const panel = await page.select('T-003');
+    const inertOnFocus: boolean[] = [];
+
+    (await page.rowButton('T-003')).addEventListener('focus', () => {
+      inertOnFocus.push(board().hasAttribute('inert'));
+    });
+
+    await clickClose(panel);
+
+    expect(inertOnFocus).toEqual([false]);
+  });
+});

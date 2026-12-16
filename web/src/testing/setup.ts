@@ -17,3 +17,6 @@ window.matchMedia = (query: string): MediaQueryList =>
     removeListener: () => undefined,
     dispatchEvent: () => false,
   }) satisfies MediaQueryList;
+
+/** jsdom has no layout, so it has no scrollIntoView either. */
+Element.prototype.scrollIntoView = () => undefined;

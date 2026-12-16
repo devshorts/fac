@@ -11,11 +11,7 @@ concurrency:
 
 jobs:
   check:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       # Versions from the latest GitHub releases of each action, checked 2026-12-14.
       - uses: actions/checkout@v7

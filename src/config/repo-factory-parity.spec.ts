@@ -58,13 +58,20 @@ describe("this repo's .factory against the shipped defaults", () => {
     'planner',
     'synthesizer',
     'designer',
-    'builder',
     'ci-shepherd',
     'structure-reviewer',
     'reviewer',
     'onboarder',
   ])('keeps .factory/personas/%s.yaml identical to the shipped one', name => {
     expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
+  });
+
+  it('keeps .factory/personas/builder.yaml equal to the shipped one apart from its lowEffort block', () => {
+    const repoBuilder = YAML.parse(read(repoFactoryDir, 'personas/builder.yaml')) as Record<string, unknown>;
+    const { lowEffort, ...shared } = repoBuilder;
+
+    expect(lowEffort).toEqual({ model: 'sonnet' });
+    expect(shared).toEqual(YAML.parse(read(defaultsDir, 'personas/builder.yaml')));
   });
 
   it('keeps .factory/personas/plan-critic.yaml equal to the shipped one apart from its runner and model', () => {

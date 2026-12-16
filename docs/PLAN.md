@@ -68,7 +68,7 @@ claude (`claude -p --input-format stream-json --output-format stream-json --verb
 - full: `--permission-mode <workflow.claudeFullMode>` (auto | bypassPermissions) plus `--allowedTools` persona.allowedTools if any.
 - `--disable-slash-commands --strict-mcp-config --disallowedTools Agent` unless workflow.claudeExtensions is true, so a
   run starts without skills, MCP servers and subagents. Settings, hooks and CLAUDE.md files still load.
-- `--append-system-prompt <systemPrompt>`, `--model`, `--add-dir <dir>` per addDir.
+- `--append-system-prompt <systemPrompt>`, `--model`, `--effort` on a low-effort fix run, `--add-dir <dir>` per addDir.
 - stdin messages: `{"type":"user","message":{"role":"user","content":"<text>"}}\n`. A `{"type":"result",...}` line
   ends a turn (`result` field holds the final text, `is_error` boolean, `session_id`).
 - VERIFIED: a message written to stdin mid-turn (during a tool call) is folded into the SAME turn; there is not one
@@ -125,6 +125,10 @@ runUntilRest:
   stage without its gate. note and pendingFeedback carry over to the next stage that runs. A conflict fix
   (task.conflictFix) skips the stages between onFail and the first command stage after it; a gate reply,
   `resume --from` or a non-conflict failure ends it.
+- Low-effort fix: a fail or conflict that goes back to onFail starts one for that stage, unless the stage's fixWith rules
+  the cause out or the stage already had one in this task (task.lowEffortFixes). While it is active, every run of the
+  stage uses the persona's lowEffort model and effort. It ends when the task leaves the stage, or on a gate reply or
+  `resume --from`; pauses, errors and a plain resume keep it. loops, conflictLoops and cycles count as for any send-back.
 - Persona stage: fresh session unless revising. When the session to revise is missing, the same prompt runs once more in
   a fresh session, and that run's log and note say so; a pause or stop during the failed attempt prevents the second
   run. feedback = task.pendingFeedback. The prompt of a task with a parent names the parent, the siblings with their
@@ -205,8 +209,8 @@ branch it leaves; refused while its worktree exists), `fac logs <id> [-f] [--raw
 with one branch per size, an SVG, or JSON; `--task` overlays one task's runs; `--files` shows which stages read and
 write each task file, and `--check` exits 1 on a file read before any stage writes it or written and never read; `--deps`
 shows which open tasks wait for which),
-`fac personas` (name, runner, model, description), `fac stats [id] [--json]` (per-stage wall time, tokens, cost,
-runs and loops; with no id, every task plus the median time to merge and each stage's share of wall time),
+`fac personas` (name, runner, model, low-effort settings, description), `fac stats [id] [--json]` (per-stage wall time, tokens, cost,
+runs, loops and models; with no id, every task plus the median time to merge and each stage's share of wall time),
 `fac web [--port <n>] [--no-open]` (read-only browser dashboard),
 `fac drive <id>` (internal, still documented),
 `fac git -- <commit|push> ...` (internal; git for stage scripts, blocks the task when it fails),

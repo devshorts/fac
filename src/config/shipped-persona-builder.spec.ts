@@ -29,3 +29,12 @@ describe('shipped builder persona', () => {
     expect(persona.model).toBeUndefined();
   });
 });
+
+describe('shipped low-effort settings', () => {
+  it('are left for each repo to set', () => {
+    const { personas, workflow } = ShippedConfig.load();
+
+    expect([...personas.values()].filter(persona => persona.lowEffort !== undefined)).toEqual([]);
+    expect(workflow.stages.filter(stage => 'fixWith' in stage)).toEqual([]);
+  });
+});

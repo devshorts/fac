@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { useEffect, useRef, useState } from 'react';
 
 import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
@@ -6,9 +7,13 @@ import type { WorktreeChanges } from '../../git/git-service.js';
 
 import { errorMessage, FactoryError } from '../../engine/errors.js';
 import { changeSizeKey } from '../../views/change-size.js';
+import { ReadPoll } from './read-poll.js';
 
 /** How long the selection rests on a task before its changes are read, in milliseconds. */
 export const CHANGES_REST_MS = 150;
+
+/** How long after a read the changes of a running task are read again, in milliseconds. */
+export const CHANGES_POLL_MS = 3000;
 
 export type WorktreeChangesRead =
   | { readonly kind: 'failed' }
@@ -26,15 +31,10 @@ export interface WorktreeChangesOptions {
   readonly onError: (message: string) => void;
 }
 
-interface NumberedRead {
-  /** Reads are numbered in start order, so a slow older read cannot replace a newer one. */
-  readonly order: number;
-  readonly read: WorktreeChangesRead;
-}
-
 /**
  * The last read of the task's changed files; undefined before the first one. Reads in the background: once the selection
- * rests on a task, and at once when one of its runs ends or `refresh` changes.
+ * rests on a task, at once when one of its runs ends, it starts or stops running or `refresh` changes, and every
+ * CHANGES_POLL_MS while it runs. A read that finds no difference returns the same object as the one before.
  */
 export function useWorktreeChanges({
   app,
@@ -43,10 +43,14 @@ export function useWorktreeChanges({
   timers,
   onError,
 }: WorktreeChangesOptions): WorktreeChangesRead | undefined {
-  const [reads, setReads] = useState<ReadonlyMap<string, NumberedRead>>(new Map());
+  const [reads, setReads] = useState<ReadonlyMap<string, WorktreeChangesRead>>(new Map());
   const started = useRef(0);
+  const inFlight = useRef(0);
+  /** Start number of the newest finished read per task, so a slow older read cannot replace a newer one. */
+  const newest = useRef(new Map<string, number>());
   const lastTaskId = useRef<string | undefined>(undefined);
   const taskId = view?.task.id;
+  const running = view?.task.status === 'running';
   const readKey = view === undefined ? undefined : changeSizeKey(view);
 
   useEffect(() => {
@@ -56,39 +60,57 @@ export function useWorktreeChanges({
       return undefined;
     }
 
+    const reportError = withoutRepeats(onError);
+
     const readAgain = async () => {
       started.current += 1;
       const order = started.current;
-      const read = await readChanges(app, taskId, onError);
-      setReads(current => withRead(current, taskId, { order, read }));
+      inFlight.current += 1;
+      const read = await readChanges(app, taskId, reportError);
+      inFlight.current -= 1;
+
+      if (order > (newest.current.get(taskId) ?? 0)) {
+        newest.current.set(taskId, order);
+        setReads(current => withRead(current, taskId, read));
+      }
     };
 
-    if (!reselected) {
-      void readAgain();
+    const poll = new ReadPoll({
+      timers,
+      read: readAgain,
+      repeatMs: running ? CHANGES_POLL_MS : undefined,
+      busy: () => inFlight.current > 0,
+    });
 
-      return undefined;
-    }
-    const timer = timers.schedule(CHANGES_REST_MS, () => void readAgain());
+    poll.start(reselected ? CHANGES_REST_MS : 0);
 
     return () => {
-      timer.cancel();
+      poll.stop();
     };
-  }, [app, taskId, readKey, refresh, timers, onError]);
+  }, [app, taskId, running, readKey, refresh, timers, onError]);
 
-  return taskId === undefined ? undefined : reads.get(taskId)?.read;
+  return taskId === undefined ? undefined : reads.get(taskId);
 }
 
-function withRead(
-  reads: ReadonlyMap<string, NumberedRead>,
-  taskId: string,
-  read: NumberedRead
-): ReadonlyMap<string, NumberedRead> {
-  const known = reads.get(taskId);
-  if (known !== undefined && known.order > read.order) {
-    return reads;
-  }
+/** Drops a message equal to the one before, so a poll that keeps failing does not cover newer status lines. */
+function withoutRepeats(report: (message: string) => void): (message: string) => void {
+  let last: string | undefined;
 
-  return new Map(reads).set(taskId, read);
+  return message => {
+    if (message !== last) {
+      last = message;
+      report(message);
+    }
+  };
+}
+
+/** The same map when the read equals the known one, so React renders nothing. */
+function withRead(
+  reads: ReadonlyMap<string, WorktreeChangesRead>,
+  taskId: string,
+  read: WorktreeChangesRead
+): ReadonlyMap<string, WorktreeChangesRead> {
+  return isDeepStrictEqual(reads.get(taskId), read) ? reads : new Map(reads).set(taskId, read);
 }
 
 async function readChanges(

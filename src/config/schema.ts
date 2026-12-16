@@ -56,6 +56,11 @@ export type Gate = z.infer<typeof GateSchema>;
 export const TaskSizeSchema = z.enum(['small', 'medium', 'large']);
 export type TaskSize = z.infer<typeof TaskSizeSchema>;
 
+/** The sizes a stage, or a persona of a stage, runs for; every size when it lists none. */
+export function sizesOf(runs: { sizes?: readonly TaskSize[] }): readonly TaskSize[] {
+  return runs.sizes ?? TaskSizeSchema.options;
+}
+
 /** Upper snake case; matched case-insensitively in persona output as `<NAME>: YES|NO`. */
 export const SignalNameSchema = z.string().regex(/^[A-Z][A-Z0-9_]*$/, 'must be upper snake case, e.g. FINDINGS');
 
@@ -92,37 +97,28 @@ const loopFields = {
   conflictLoops: z.number().int().positive().default(5),
 };
 
-export const PersonaStageSchema = z.strictObject({
-  ...stageCommon,
-  ...loopFields,
+/** Which persona runs, and its overrides for this stage. */
+const personaFields = {
   persona: z.string(),
   /** Replaces persona.reads for this stage; see config/stage-persona.ts. */
   reads: z.array(z.string()).optional(),
   /** Replaces persona.writes for this stage; see config/stage-persona.ts. */
   writes: z.array(z.string()).optional(),
-});
+};
+
+export const PersonaStageSchema = z.strictObject({ ...stageCommon, ...loopFields, ...personaFields });
 export type PersonaStage = z.infer<typeof PersonaStageSchema>;
 
 /** One persona of a stage that runs several. */
 export const PersonaEntrySchema = z.strictObject({
-  persona: z.string(),
-  /** Replaces persona.reads for this stage; see config/stage-persona.ts. */
-  reads: z.array(z.string()).optional(),
-  /** Replaces persona.writes for this stage; see config/stage-persona.ts. */
-  writes: z.array(z.string()).optional(),
+  ...personaFields,
   /** Task sizes this persona runs for; absent = every size the stage runs for. A task without a size runs every entry. */
   sizes: z.array(TaskSizeSchema).min(1).optional(),
 });
 export type PersonaEntry = z.infer<typeof PersonaEntrySchema>;
 
-/** Runs and sessions are told apart by persona name, so each name may appear once; each size needs a persona to run. */
-function checkPersonaEntries(
-  stage: { personas: readonly PersonaEntry[]; sizes?: readonly TaskSize[] },
-  ctx: z.RefinementCtx
-): void {
-  if (stage.personas.length === 0) {
-    return;
-  }
+/** Runs and sessions are told apart by persona name, so a stage may list each name once. */
+function checkListedOnce(stage: { personas: readonly PersonaEntry[] }, ctx: z.RefinementCtx): void {
   const listed = new Set<string>();
 
   stage.personas.forEach(({ persona }, index) => {
@@ -132,11 +128,20 @@ function checkPersonaEntries(
     }
     listed.add(persona);
   });
+}
 
-  for (const size of stage.sizes ?? TaskSizeSchema.options) {
-    if (!stage.personas.some(entry => entry.sizes === undefined || entry.sizes.includes(size))) {
-      ctx.addIssue({ code: 'custom', path: ['personas'], message: `no persona runs for size ${size}` });
-    }
+/** An empty list is left to the schema's own minimum, so it is not reported once more per size. */
+function checkSizesCovered(
+  stage: { personas: readonly PersonaEntry[]; sizes?: readonly TaskSize[] },
+  ctx: z.RefinementCtx
+): void {
+  if (stage.personas.length === 0) {
+    return;
+  }
+  const covered = new Set(stage.personas.flatMap(sizesOf));
+
+  for (const size of sizesOf(stage).filter(size => !covered.has(size))) {
+    ctx.addIssue({ code: 'custom', path: ['personas'], message: `no persona runs for size ${size}` });
   }
 }
 
@@ -152,7 +157,8 @@ export const PersonaGroupStageSchema = z
     gate: z.literal('auto', { error: 'a stage with personas supports only gate: auto' }).default('auto'),
     personas: z.array(PersonaEntrySchema).min(1),
   })
-  .superRefine(checkPersonaEntries);
+  .superRefine(checkListedOnce)
+  .superRefine(checkSizesCovered);
 export type PersonaGroupStage = z.infer<typeof PersonaGroupStageSchema>;
 
 /** Runs `sh -c <run>` in the task worktree with the FAC_* environment (see engine/command-env.ts). */

@@ -602,6 +602,15 @@ stages:
       expect(issues.map(issue => issue.path)).toEqual(['stages.0.personas.0.persona', 'stages.0.personas.0.sizes.0']);
     });
 
+    it('reports a persona listed twice and an uncovered size in one stage', () => {
+      writeTasters();
+      writeTaste(['{ persona: salt, sizes: [medium] }', '{ persona: salt, sizes: [large] }']);
+
+      const { issues } = fixture.configError();
+
+      expect(issues.map(issue => issue.path)).toEqual(['stages.0.personas.1.persona', 'stages.0.personas']);
+    });
+
     it('reports a persona listed twice while another stage is invalid', () => {
       writeTasters();
       writeTaste(['{ persona: salt }', '{ persona: salt }']);

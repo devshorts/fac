@@ -17,21 +17,24 @@ import {
 import { sizeSkipReason } from '../engine/stage-skip.js';
 import { type TaskState, type TaskStatus, TERMINAL_STATUSES } from '../tasks/task-state.js';
 
-/** One persona of a stage that runs several. */
-export interface GraphPersona {
+export interface GraphAgent {
   persona: string;
   runner: RunnerKind;
   /** null = runner default. */
   model: string | null;
+}
+
+/** One persona of a stage that runs several. */
+export interface GraphPersona extends GraphAgent {
   /** null = every size the stage runs for. */
   sizes: TaskSize[] | null;
 }
 
 export type GraphRunner =
+  | (GraphAgent & { kind: 'persona' })
   | { kind: 'apply-onboarding' }
   | { kind: 'cleanup' }
   | { kind: 'command' }
-  | { kind: 'persona'; persona: string; runner: RunnerKind; model: string | null } // null = runner default
   | { kind: 'personas'; personas: GraphPersona[] } // in run order
   | { kind: 'trial-checks' };
 
@@ -91,11 +94,7 @@ export interface WorkflowGraphInput {
   task?: GraphTask;
 }
 
-function graphPersona(
-  stageName: string,
-  name: string,
-  personas: ReadonlyMap<string, Persona>
-): Omit<GraphPersona, 'sizes'> {
+function graphAgent(stageName: string, name: string, personas: ReadonlyMap<string, Persona>): GraphAgent {
   const persona = personas.get(name);
   if (persona === undefined) {
     throw new Error(`Stage "${stageName}" names persona "${name}", which is not loaded.`);
@@ -121,13 +120,13 @@ function graphRunner(stage: Stage, personas: ReadonlyMap<string, Persona>): Grap
     return {
       kind: 'personas',
       personas: stage.personas.map(entry => ({
-        ...graphPersona(stage.name, entry.persona, personas),
+        ...graphAgent(stage.name, entry.persona, personas),
         sizes: entry.sizes ?? null,
       })),
     };
   }
 
-  return { kind: 'persona', ...graphPersona(stage.name, stage.persona, personas) };
+  return { kind: 'persona', ...graphAgent(stage.name, stage.persona, personas) };
 }
 
 function nodeOverlay(stage: Stage, task: GraphTask): NodeOverlay {

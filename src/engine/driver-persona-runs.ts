@@ -1,11 +1,11 @@
-import type { FactoryConfig, Persona, PersonaEntry, RunnerKind } from '../config/schema.js';
+import type { FactoryConfig, Persona, RunnerKind } from '../config/schema.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { AgentRunner, RunChannel, RunOutcome } from '../runners/runner.js';
 import type { TaskRecord } from './driver-task-record.js';
 import type { BuiltPrompt } from './engine-contracts.js';
 
 import { checkCommandOf } from '../config/check-command.js';
-import { personaForStage } from '../config/stage-persona.js';
+import { personaForStage, type StagePersona } from '../config/stage-persona.js';
 import { agentSessionName } from '../tasks/agent-session.js';
 import { FactoryError } from './errors.js';
 import { runCostUsd } from './run-cost.js';
@@ -46,7 +46,7 @@ export class PersonaRuns {
   }
 
   /** The stage's persona with the stage's reads and writes (config/stage-persona.ts). */
-  forStage(stage: Pick<PersonaEntry, 'persona' | 'reads' | 'writes'>): Persona {
+  forStage(stage: StagePersona): Persona {
     const persona = personaForStage(this.deps.config.personas, stage);
     if (persona === undefined) {
       throw new FactoryError(`Persona "${stage.persona}" is not defined; add .factory/personas/${stage.persona}.yaml`);

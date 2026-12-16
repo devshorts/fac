@@ -1,13 +1,13 @@
 import type { SkipUnless, TaskSize } from '../config/schema.js';
 
-import { type GraphPersona, type GraphRunner, laneSizes, type LoopEdge, type WorkflowGraph } from './workflow-graph.js';
+import { type GraphAgent, type GraphRunner, laneSizes, type LoopEdge, type WorkflowGraph } from './workflow-graph.js';
 
 /** ` [medium, large]` after a persona that runs only for those sizes; empty when it runs for every size. */
 export function entrySizesLabel(sizes: readonly TaskSize[] | null | undefined): string {
   return sizes === null || sizes === undefined ? '' : ` [${sizes.join(', ')}]`;
 }
 
-function personaLabel({ persona, runner, model }: Omit<GraphPersona, 'sizes'>): string {
+function agentLabel({ persona, runner, model }: GraphAgent): string {
   return `${persona} (${model === null ? runner : `${runner} ${model}`})`;
 }
 
@@ -17,10 +17,10 @@ function personaLabel({ persona, runner, model }: Omit<GraphPersona, 'sizes'>): 
  */
 export function runnerLabel(runner: GraphRunner): string {
   if (runner.kind === 'persona') {
-    return personaLabel(runner);
+    return agentLabel(runner);
   }
   if (runner.kind === 'personas') {
-    return runner.personas.map(entry => `${personaLabel(entry)}${entrySizesLabel(entry.sizes)}`).join(' + ');
+    return runner.personas.map(entry => `${agentLabel(entry)}${entrySizesLabel(entry.sizes)}`).join(' + ');
   }
 
   return runner.kind;

@@ -13,18 +13,13 @@ import { FactoryError } from '../engine/errors.js';
 import {
   type FactoryConfig,
   isApplyOnboardingStage,
-  isPersonaGroupStage,
   isTrialChecksStage,
   type Persona,
-  personaEntries,
-  type PersonaGroupStage,
-  personaOutputs,
   PersonaSchema,
-  type Stage,
   type Workflow,
   WorkflowSchema,
 } from './schema.js';
-import { personaForStage } from './stage-persona.js';
+import { stagePersonaProblems } from './stage-persona-checks.js';
 
 export interface ConfigIssue {
   /** Path relative to the repo root; absolute for a file outside it. */
@@ -125,75 +120,15 @@ function checkStagePersonas(
 ): void {
   const { paths, workflow, personas } = input;
   const file = relativeFile(paths, paths.workflowFile);
+  const personasDir = relativeFile(paths, paths.personasDir);
 
   workflow.stages.forEach((stage, index) => {
-    const problems = [
-      ...unknownPersonaProblems(stage, { paths, personas }),
-      ...(isPersonaGroupStage(stage) ? groupProblems(stage, personas) : []),
-    ];
+    const problems = stagePersonaProblems(stage, { personas, personasDir });
 
     issues.push(
       ...problems.map(problem => ({ file, path: `stages.${index}.${problem.path}`, message: problem.message }))
     );
   });
-}
-
-/** An issue whose path starts inside its stage. */
-type StageProblem = Pick<ConfigIssue, 'message' | 'path'>;
-
-function unknownPersonaProblems(
-  stage: Stage,
-  { paths, personas }: { paths: FactoryPaths; personas: ReadonlyMap<string, Persona> }
-): StageProblem[] {
-  return personaEntries(stage).flatMap(({ persona }, index) => {
-    if (personas.has(persona)) {
-      return [];
-    }
-    const expected = relativeFile(paths, path.join(paths.personasDir, `${persona}.yaml`));
-
-    return [
-      {
-        path: isPersonaGroupStage(stage) ? `personas.${index}.persona` : 'persona',
-        message: `unknown persona "${persona}" (no ${expected})`,
-      },
-    ];
-  });
-}
-
-function groupProblems(stage: PersonaGroupStage, personas: ReadonlyMap<string, Persona>): StageProblem[] {
-  return [...fullPermissionProblems(stage, personas), ...sharedFileProblems(stage, personas)];
-}
-
-function fullPermissionProblems(stage: PersonaGroupStage, personas: ReadonlyMap<string, Persona>): StageProblem[] {
-  return stage.personas.flatMap(({ persona }, index) => {
-    if (personas.get(persona)?.permissions !== 'full') {
-      return [];
-    }
-    const message = `persona "${persona}" has permissions: full; the personas of a stage share one worktree`;
-
-    return [{ path: `personas.${index}.persona`, message }];
-  });
-}
-
-/** Sizes do not matter: a task without a size runs every entry. */
-function sharedFileProblems(stage: PersonaGroupStage, personas: ReadonlyMap<string, Persona>): StageProblem[] {
-  const writers = new Map<string, string>();
-  const problems: StageProblem[] = [];
-
-  for (const entry of stage.personas) {
-    const persona = personaForStage(personas, entry);
-
-    for (const file of persona === undefined ? [] : personaOutputs(persona)) {
-      const first = writers.get(file);
-      if (first === undefined) {
-        writers.set(file, entry.persona);
-      } else {
-        problems.push({ path: 'personas', message: `"${first}" and "${entry.persona}" both write ${file}` });
-      }
-    }
-  }
-
-  return problems;
 }
 
 /** For paths under stages.<n>: `stage "<name>"` when raw.stages[n].name is a string. */

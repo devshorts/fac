@@ -336,6 +336,42 @@ describe('applyStageResult', () => {
   });
 });
 
+describe('applyStageResult blocked', () => {
+  const result: StageResult = {
+    kind: 'blocked',
+    reason: 'git push failed: error: failed to push some refs',
+    failureContext: 'output tail',
+  };
+
+  const before = EngineFixtures.task({
+    stage: 'pr',
+    loops: { pr: 1 },
+    conflictLoops: { pr: 1 },
+    cycles: 1,
+    pendingFeedback: 'fix it',
+    conflictFix: { stage: 'pr', skips: ['review'] },
+  });
+
+  it('blocked ignores onFail', () => {
+    const after = stageResult(before, result);
+
+    expect(after).toEqual({
+      ...before,
+      status: 'blocked',
+      note: 'git push failed: error: failed to push some refs; fix it, then fac resume T-001',
+      lastFailure: { stage: 'pr', reason: result.reason, context: 'output tail' },
+      updatedAt: FIXTURE_NOW,
+    });
+  });
+
+  it('resume clears a git failure note', () => {
+    const after = inbox(stageResult(before, result), { type: 'resume', at: AT }).task;
+
+    expect(after).toMatchObject({ stage: 'pr', status: 'ready' });
+    expect(after.note).toBeUndefined();
+  });
+});
+
 describe('applyStageResult lastFailure', () => {
   const failure = { kind: 'fail', reason: 'verdict FAIL', failureContext: 'fix the bug' } as const;
 

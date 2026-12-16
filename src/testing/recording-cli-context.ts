@@ -1,18 +1,29 @@
 import fs from 'node:fs';
+import { PassThrough } from 'node:stream';
 
 import type { CliContext, CliIo, InitOutcome } from '../cli/cli-context.js';
 import type { FactoryAppApi, ResumeTarget } from '../engine/engine-contracts.js';
+import type { GitCommandResult } from '../git/teed-git-command.js';
 import type { UserConfigPaths } from '../paths/user-config-paths.js';
 
+import { processEnvironment } from '../env/process.environment.js';
+import { runTeedGit } from '../git/teed-git-command.js';
 import { RecordingWebHost } from './recording-web-host.js';
 
-/** A CliContext over a given app that records printed lines, interactive launches, exit codes and opened URLs, and reads real files. */
+/**
+ * A CliContext over a given app that records printed lines, git runs, sleeps, interactive launches, exit codes and opened
+ * URLs, and reads real files.
+ */
 export class RecordingCliContext implements CliContext {
   readonly err: string[] = [];
   readonly exitCodes: number[] = [];
+  /** The args of each git command, in order. */
+  readonly gitRuns: (readonly string[])[] = [];
   readonly interactive: ResumeTarget[] = [];
   readonly io: CliIo;
   readonly out: string[] = [];
+  /** The ms of each sleep, which returns at once. */
+  readonly sleeps: number[] = [];
   get userConfig(): UserConfigPaths {
     if (this.options.userConfig === undefined) {
       throw new Error('RecordingCliContext has no user config');
@@ -33,7 +44,8 @@ export class RecordingCliContext implements CliContext {
 
   /**
    * app may be a function, called on the first openApp, for an app that can only open after initRepo.
-   * isTerminal defaults to false, like piped output; initRepo and userConfig throw unless given.
+   * isTerminal defaults to false, like piped output; initRepo, userConfig and runGit throw
+   * unless given; cwd is where runGit runs the real git.
    */
   constructor(
     private readonly openFirst: (() => FactoryAppApi) | FactoryAppApi,
@@ -41,6 +53,7 @@ export class RecordingCliContext implements CliContext {
       isTerminal?: boolean;
       initRepo?: (force: boolean) => InitOutcome;
       userConfig?: UserConfigPaths;
+      cwd?: string;
     } = {}
   ) {
     this.io = {
@@ -74,13 +87,30 @@ export class RecordingCliContext implements CliContext {
     return fs.readFileSync(file, 'utf8');
   }
 
+  runGit(args: readonly string[]): Promise<GitCommandResult> {
+    const { cwd } = this.options;
+    if (cwd === undefined) {
+      throw new Error('RecordingCliContext has no cwd to run git in');
+    }
+    this.gitRuns.push(args);
+
+    return runTeedGit(args, {
+      cwd,
+      env: { ...processEnvironment(), LANGUAGE: 'en', no_proxy: '*' },
+      stdout: new PassThrough().resume(),
+      stderr: new PassThrough().resume(),
+    });
+  }
+
   runInteractive(target: ResumeTarget): number {
     this.interactive.push(target);
 
     return 0;
   }
 
-  sleep(): Promise<void> {
+  sleep(ms: number): Promise<void> {
+    this.sleeps.push(ms);
+
     return Promise.resolve();
   }
 

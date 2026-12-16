@@ -5,6 +5,7 @@ import { combinePersonaResults, type PersonaOutcome, type PersonaResult } from '
 const STOPPED: PersonaOutcome = { kind: 'stopped' };
 const ERROR: PersonaOutcome = { kind: 'error', reason: 'salt exited with code 2' };
 const FAIL: PersonaOutcome = { kind: 'fail', reason: 'heat verdict FAIL', failureContext: 'too hot' };
+const BLOCKED: PersonaOutcome = { kind: 'blocked', reason: 'git commit failed', failureContext: 'hook output' };
 const PASS: PersonaOutcome = { kind: 'pass' };
 
 function results(...outcomes: PersonaOutcome[]): PersonaResult[] {
@@ -16,6 +17,8 @@ describe('combinePersonaResults', () => {
     { kinds: 'all pass', outcomes: [PASS, PASS, PASS], expected: 'pass' },
     { kinds: 'one failure among passes', outcomes: [PASS, FAIL, PASS], expected: 'fail' },
     { kinds: 'a failure before an error', outcomes: [FAIL, ERROR, PASS], expected: 'error' },
+    { kinds: 'a failure before a block', outcomes: [FAIL, BLOCKED], expected: 'blocked' },
+    { kinds: 'an error before a block', outcomes: [ERROR, BLOCKED], expected: 'error' },
     { kinds: 'an error before a stop', outcomes: [FAIL, ERROR, STOPPED], expected: 'stopped' },
   ])('turns $kinds into $expected', ({ outcomes, expected }) => {
     expect(combinePersonaResults(results(...outcomes)).kind).toBe(expected);
@@ -46,6 +49,25 @@ describe('combinePersonaResults', () => {
         '## heat.md\n\nburnt',
         'sour gave no verdict',
         'unsure',
+      ].join('\n\n'),
+    });
+  });
+
+  it('joins the reasons of every block and gives the context of the whole round', () => {
+    const second: PersonaOutcome = { kind: 'blocked', reason: 'git push failed', failureContext: 'no access' };
+
+    const combined = combinePersonaResults(results(FAIL, BLOCKED, second));
+
+    expect(combined).toEqual({
+      kind: 'blocked',
+      reason: 'git commit failed; git push failed',
+      failureContext: [
+        'heat verdict FAIL',
+        'too hot',
+        'git commit failed',
+        'hook output',
+        'git push failed',
+        'no access',
       ].join('\n\n'),
     });
   });

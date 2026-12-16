@@ -21,6 +21,7 @@ const unusedContext: CliContext = {
   launchTui: () => Promise.reject(new Error('not used')),
   userConfig: new UserConfigPaths('/not-used'),
   runInteractive: () => 0,
+  runGit: () => Promise.reject(new Error('not used')),
   readFile: () => '',
   writeFile: () => '',
   sleep: () => Promise.resolve(),

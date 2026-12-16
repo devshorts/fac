@@ -20,6 +20,11 @@
 # fix gets no new review. maxCycles caps how many times a task may go back in total, over all
 # its stages, failures and conflicts together; the task is then blocked until you resume it.
 #
+# A command, or the final message of a persona, stops the task for you with a line `BLOCKED: <reason>`:
+# the task is blocked at once, whatever onFail says, until you fix the cause and run `fac resume <id>`.
+# A command must also fail. Commit and push through `fac git`, which prints that line when git fails
+# and tries a network failure 3 times first: eval "$FAC_CLI"' git -- push origin "$FAC_BRANCH"'.
+#
 # Each task has a size: small, medium or large. `fac new --size` sets it; otherwise intake picks
 # it with a `SIZE: SMALL|MEDIUM|LARGE` line. `sizes` lists the sizes a stage runs for (absent = all);
 # a task without a size runs every stage. `skipUnless: { stage, signal }` runs a stage only when the
@@ -139,7 +144,7 @@ stages:
         git log --oneline -n 20 "HEAD..origin/$FAC_BASE_BRANCH" >&2
         exit 1
       fi
-      git push --force-with-lease --set-upstream origin "$FAC_BRANCH"
+      eval "$FAC_CLI"' git -- push --force-with-lease --set-upstream origin "$FAC_BRANCH"'
       if gh pr view "$FAC_BRANCH" --json url --jq .url; then
         echo "pull request already exists"
       else

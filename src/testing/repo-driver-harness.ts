@@ -29,6 +29,8 @@ export interface RepoDriverHarnessDeps {
   store?: (paths: FactoryPaths, env: RuntimeEnv) => TaskStore;
   /** Defaults to GhPullRequestService on the harness launcher and git. */
   pullRequests?: (deps: Pick<GhPullRequestServiceDeps, 'git' | 'launcher'>) => PullRequestService;
+  /** argv prefix that commands see as FAC_CLI; defaults to `fac`. */
+  cliArgv?: readonly string[];
 }
 
 interface TrackedDrive {
@@ -47,10 +49,12 @@ export class RepoDriverHarness {
   readonly starter = new RecordingDriverStarter();
   readonly store: TaskStore;
 
+  private readonly cliArgv: readonly string[];
   private disposed = false;
   private readonly drives = new Set<TrackedDrive>();
 
   protected constructor(deps: RepoDriverHarnessDeps) {
+    this.cliArgv = deps.cliArgv ?? ['fac'];
     this.repo = deps.repo;
     this.env = deps.env;
     this.launcher = deps.launcher;
@@ -70,7 +74,7 @@ export class RepoDriverHarness {
       launcher: this.launcher,
       pullRequests: this.pullRequests,
       env: this.env,
-      cliArgv: ['fac'],
+      cliArgv: this.cliArgv,
       driverStarter: this.starter,
       timers: systemTimerScheduler,
     });
@@ -132,7 +136,7 @@ export class RepoDriverHarness {
       launcher: this.launcher,
       pullRequests: this.pullRequests,
       env: this.env,
-      cliArgv: ['fac'],
+      cliArgv: this.cliArgv,
     };
 
     return TaskDriver.forTask(deps, task);

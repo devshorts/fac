@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { parseBlockedReason } from '../engine/blocked-report.js';
 import {
   BASE_COMMITS_PREFIX,
   CONFLICT_INSTRUCTION,
@@ -8,6 +9,7 @@ import {
   REBASE_CONFLICT_PREFIX,
   type RebaseConflict,
 } from '../engine/rebase-conflict.js';
+import { BrokenGitSetup } from '../testing/broken-git-setup.js';
 import { BuiltCli } from '../testing/built-cli.js';
 import { StageScriptRepo } from '../testing/stage-script-repo.js';
 
@@ -118,6 +120,21 @@ describe('shipped pr stage', () => {
     expect(result.exitCode).toBe(0);
     expect(descendsFromOriginMain()).toBe(true);
     expect(stage.repo.originGit('rev-parse', BRANCH)).toBe(stage.head());
+  });
+});
+
+describe('shipped pr stage push', () => {
+  it('blocks when the push is rejected by a hook', async () => {
+    commitCleanChanges();
+    const setup = new BrokenGitSetup(stage.repo);
+    setup.rejectHook('pre-push', 'push tests failed');
+
+    const result = await stage.runStage('pr');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(parseBlockedReason(result.tail)).toMatch(/^git push failed: error: failed to push some refs/);
+    expect(setup.attempts()).toBe(1);
+    expect(stage.gh.calls()).toEqual([]);
   });
 });
 

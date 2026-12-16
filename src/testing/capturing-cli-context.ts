@@ -1,5 +1,6 @@
 import type { CliContext, InitOutcome } from '../cli/cli-context.js';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import type { GitCommandResult } from '../git/teed-git-command.js';
 import type { UserConfigPaths } from '../paths/user-config-paths.js';
 import type { WebHost } from '../web/web-host.js';
 
@@ -67,6 +68,10 @@ export class CapturingCliContext implements CliContext {
 
   readFile(): string {
     throw new Error('CapturingCliContext: readFile is not used');
+  }
+
+  runGit(): Promise<GitCommandResult> {
+    return Promise.reject(new Error('CapturingCliContext: runGit is not used'));
   }
 
   runInteractive(): number {

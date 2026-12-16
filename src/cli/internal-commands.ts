@@ -1,8 +1,10 @@
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
+import { gitCommand } from './git-command.js';
+
 export function internalCommands(context: CliContext): CommandSpec[] {
-  return [driveCommand(context), prBodyCommand(context), queuePartsCommand(context)];
+  return [driveCommand(context), gitCommand(context), prBodyCommand(context), queuePartsCommand(context)];
 }
 
 function driveCommand(context: CliContext): CommandSpec {

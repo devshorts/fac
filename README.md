@@ -332,6 +332,11 @@ pull request may still have the old one; run the same command again.
 - **A task blocks after its on-fail loops run out** (for example a pr rebase conflict that build must
   fix): `fac resume <id> --from build` sends it back to build with the loop counters reset and the last
   failure in build's first prompt.
+- **A task blocks with "fix it, then fac resume <id>"**: a git commit or push failed, or a stage printed another
+  `BLOCKED: <reason>` line. The note quotes the first error line, and `fac logs <id>` shows the rest. fac tries a
+  network failure 3 times before it blocks. Fix the cause, then run `fac resume <id>` to run the stage again.
+  A repo set up by an older `fac init` needs `fac git` in its own `pr` script, and the stop rule in its own personas;
+  copy both from this repo's `defaults/`.
 - **A stage fails at once**: `fac logs <id>` shows the last run. A missing `claude`, `agy` or
   `gh` on PATH shows up there.
 - **`fac open` refuses**: a driver is running. `fac pause <id>` (finish the turn) or

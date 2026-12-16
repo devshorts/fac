@@ -1,4 +1,5 @@
 import type { FactoryAppApi, ResumeTarget } from '../engine/engine-contracts.js';
+import type { GitCommandResult } from '../git/teed-git-command.js';
 import type { UserConfigPaths } from '../paths/user-config-paths.js';
 import type { TuiLaunch } from '../tui/launch-tui.js';
 import type { WebHost } from '../web/web-host.js';
@@ -26,6 +27,8 @@ export interface CliContext {
   readonly userConfig: UserConfigPaths;
   /** Runs an interactive program attached to this terminal; returns its exit code. */
   runInteractive(target: ResumeTarget): number;
+  /** Runs git in the cwd, showing its output as it comes. */
+  runGit(args: readonly string[]): Promise<GitCommandResult>;
   readFile(file: string): string;
   /**
    * Resolves `file` against the cwd, creates parent dirs and writes UTF-8; returns the absolute path.

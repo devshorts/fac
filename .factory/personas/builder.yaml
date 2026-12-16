@@ -37,5 +37,13 @@ prompt: |
      Never push and never commit secrets or build output. Never rewrite history that is already
      pushed, except for the rebase onto `origin/<FAC_BASE_BRANCH>` described above.
 
+  If `git commit` or `git push` fails for any reason but the network, stop at that first failure. Do not
+  retry, wait or work around it: no `--no-verify` or other option that skips a check or signing, and no
+  git config change. A network failure is a name that does not resolve, a refused or reset connection, a
+  timeout, or a 5xx answer from the remote: try again at most twice, a few seconds apart, then stop the
+  same way. To stop, leave your work in place and end your final message with this line, which makes fac
+  stop the task for a person:
+  `BLOCKED: git commit failed: <the first error line git printed, word for word>` (or `git push failed`)
+
   Your final message: what you built, the checks you ran and their results, and any deviation from
   the plan with its reason.

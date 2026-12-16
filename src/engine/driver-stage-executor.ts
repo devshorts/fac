@@ -36,6 +36,7 @@ import { CandidatesSchema, ONBOARDING_FILES, parseOnboardingFile } from '../onbo
 import { appendShellLogLine } from '../process/shell-output-log.js';
 import { commandLogText } from '../runners/log-format.js';
 import { latestRound, nextRound } from '../tasks/latest-round.js';
+import { parseBlockedReason } from './blocked-report.js';
 import { buildCommandEnv } from './command-env.js';
 import { JudgedPersonaRuns, type JudgedRunInput } from './driver-judged-persona-runs.js';
 import { StageGateFiles } from './driver-stage-gate-files.js';
@@ -95,9 +96,12 @@ export class StageExecutor {
   }
 
   async setup(command: string, run: StageRun): Promise<StageResult> {
-    const result = shellStageResult(await this.shellRun({ command, kind: 'setup' }, run));
+    const shell = await this.shellRun({ command, kind: 'setup' }, run);
+    const result = shellStageResult(shell);
     if (result.kind === 'fail') {
-      return { kind: 'error', reason: `setup failed: ${result.reason}\n${result.failureContext}` };
+      return (
+        blockedResult(shell) ?? { kind: 'error', reason: `setup failed: ${result.reason}\n${result.failureContext}` }
+      );
     }
 
     return result;
@@ -133,12 +137,20 @@ export class StageExecutor {
     );
   }
 
-  /** A failed command whose output reports a rebase conflict yields a conflict result with that report as feedback. */
+  /**
+   * A failed command whose output has a BLOCKED: line yields a blocked result; one that reports a rebase conflict, a
+   * conflict result with that report as feedback.
+   */
   private async command(stage: CommandStage, run: StageRun): Promise<StageResult> {
     const shell = await this.shellRun({ command: stage.run, kind: 'command' }, run);
     const result = shellStageResult(shell);
     if (result.kind !== 'fail') {
       return result;
+    }
+
+    const blocked = blockedResult(shell);
+    if (blocked !== undefined) {
+      return blocked;
     }
 
     // A report that lists many files is longer than the tail, so the conflict is read from the whole log.
@@ -176,7 +188,8 @@ export class StageExecutor {
 
   /**
    * Runs the entries of one round, one after another, and combines their results. A failure or an error does not end the
-   * round; a pause, a stop or an interrupt does. The entries are picked once, since a run can change the task's size.
+   * round; a block, a pause, a stop or an interrupt does. The entries are picked once, since a run can change the task's
+   * size.
    */
   private async personaGroup(stage: PersonaGroupStage, run: StageRun): Promise<PersonaOutcome> {
     const { record, channel } = run;
@@ -187,7 +200,8 @@ export class StageExecutor {
     for (const { entry, resumeSessionId } of this.roundEntries(stage, run)) {
       const outcome = await this.personaRunOrError({ stage, entry, round, resumeSessionId }, run);
       finished.push({ ...outcome, entry });
-      if (outcome.result.kind === 'stopped' || record.halted || channel.control() !== 'continue') {
+      const { kind } = outcome.result;
+      if (kind === 'blocked' || kind === 'stopped' || record.halted || channel.control() !== 'continue') {
         break;
       }
     }
@@ -368,6 +382,13 @@ export class StageExecutor {
 
 function shellLogLines(logPath: string): string[] {
   return new RunLogReader(logPath).readFrom(0).lines.flatMap(raw => commandLogText(raw) ?? []);
+}
+
+/** Undefined unless the run log of the failed command has a BLOCKED: line. */
+function blockedResult(shell: RecordedShellRun): StageResult | undefined {
+  const reason = parseBlockedReason(shellLogLines(shell.logPath));
+
+  return reason === undefined ? undefined : { kind: 'blocked', reason, failureContext: shell.tail.join('\n') };
 }
 
 function shellStageResult(result: ShellRunResult): StageResult {

@@ -103,6 +103,7 @@ export class FakeRunner implements AgentRunner {
       scripted.sessionMissing === true
         ? await this.playMissingSession(scripted, request)
         : await this.playTurns(scripted, recorded);
+
     scripted.after?.();
 
     return outcome;

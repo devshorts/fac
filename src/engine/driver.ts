@@ -166,6 +166,7 @@ export class TaskDriver {
     try {
       const { sessionId, round } = session;
       const persona = this.personaRuns.persona(session.persona);
+
       const { outcome } = await this.personaRuns.chat({
         record,
         channel,

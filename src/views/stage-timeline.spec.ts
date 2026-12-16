@@ -184,75 +184,6 @@ describe('buildStageTimeline time', () => {
 });
 
 describe('buildStageTimeline send-backs', () => {
-  const FAILED_TASTE = tasted('heat', [60, 70], { verdict: 'fail' });
-  const FIXED_COOK = run({ stage: 'cook', persona: 'chef', from: 80, to: 90 });
-
-  it.each<{ name: string; scene: Scene; sendBacks: number; yellow: boolean[] }>([
-    {
-      name: 'a failed verdict',
-      scene: { stage: 'cook', runs: [COOKED, FAILED_TASTE, FIXED_COOK] },
-      sendBacks: 1,
-      yellow: [false, true],
-    },
-    {
-      name: 'the run that follows has not started',
-      scene: { stage: 'cook', runs: [COOKED, FAILED_TASTE] },
-      sendBacks: 1,
-      yellow: [false],
-    },
-    {
-      name: 'setup runs first in the earlier stage',
-      scene: {
-        stage: 'cook',
-        runs: [COOKED, FAILED_TASTE, run({ stage: 'cook', kind: 'setup', from: 72, to: 75 }), FIXED_COOK],
-      },
-      sendBacks: 1,
-      yellow: [false, true, true],
-    },
-    {
-      name: 'the failure that blocks a task stays in its stage',
-      scene: { status: 'blocked', stage: 'taste', runs: [COOKED, FAILED_TASTE], loops: { taste: 2 } },
-      sendBacks: 0,
-      yellow: [false],
-    },
-    {
-      name: 'resume --from is not a send-back',
-      scene: {
-        stage: 'cook',
-        runs: [COOKED, FAILED_TASTE, FIXED_COOK],
-        events: [{ type: 'resume', from: 'cook', at: iso(75) }],
-      },
-      sendBacks: 0,
-      yellow: [false, false],
-    },
-    {
-      name: 'a resume that reset loops keeps the count',
-      scene: {
-        stage: 'cook',
-        loops: {},
-        runs: [COOKED, FAILED_TASTE, FIXED_COOK],
-        events: [{ type: 'resume', at: iso(75) }],
-      },
-      sendBacks: 1,
-      yellow: [false, true],
-    },
-    {
-      name: 'a resume --from after the fix does not undo it',
-      scene: {
-        stage: 'cook',
-        runs: [COOKED, FAILED_TASTE, FIXED_COOK],
-        events: [{ type: 'resume', from: 'cook', at: iso(95) }],
-      },
-      sendBacks: 1,
-      yellow: [false, true],
-    },
-  ])('counts send-backs from the runs: $name', ({ scene, sendBacks, yellow }) => {
-    const timeline = timelineOf(scene);
-
-    expect(stageOf(timeline, 'taste').sendBacks).toBe(sendBacks);
-    expect(stageOf(timeline, 'cook').runs.map(({ afterSendBack }) => afterSendBack)).toEqual(yellow);
-  });
-
   it('counts a rebase conflict in a command stage for that stage, across skipped stages', () => {
     const timeline = timelineOf({
       stage: 'plate',
@@ -260,58 +191,15 @@ describe('buildStageTimeline send-backs', () => {
         COOKED,
         tasted('salt', [60, 70]),
         run({ stage: 'plate', from: 70, to: 75, exitCode: 1 }),
-        FIXED_COOK,
+        run({ stage: 'cook', persona: 'chef', from: 80, to: 90 }),
         run({ stage: 'taste', kind: 'skipped', from: 90, to: 90 }),
         run({ stage: 'plate', from: 91, to: 92 }),
       ],
     });
 
     expect(timeline.stages.map(({ sendBacks }) => sendBacks)).toEqual([0, 0, 1, 0]);
+    expect(stageOf(timeline, 'cook').runs.map(({ afterSendBack }) => afterSendBack)).toEqual([false, true]);
     expect(stageOf(timeline, 'plate').runs.map(({ afterSendBack }) => afterSendBack)).toEqual([false, false]);
-  });
-});
-
-describe('buildStageTimeline run states', () => {
-  it.each<{ name: string; record: RunRecord; state: string }>([
-    { name: 'a pass', record: tasted('salt', [0, 5]), state: 'passed' },
-    { name: 'a failed verdict', record: tasted('salt', [0, 5], { verdict: 'fail' }), state: 'failed' },
-    { name: 'a verdict that is owed', record: tasted('salt', [0, 5], { verdict: undefined }), state: 'failed' },
-    { name: 'a crash', record: tasted('salt', [0, 5], { verdict: undefined, exitCode: 2 }), state: 'failed' },
-    {
-      name: 'a killed process',
-      record: tasted('salt', [0, 5], { verdict: undefined, exitCode: null }),
-      state: 'stopped',
-    },
-    {
-      name: 'a persona that owes no verdict',
-      record: run({ stage: 'taste', persona: 'chef', from: 0, to: 5 }),
-      state: 'passed',
-    },
-    {
-      name: 'a failed verdict of a persona that owes none',
-      record: run({ stage: 'taste', persona: 'chef', from: 0, to: 5, verdict: 'fail' }),
-      state: 'passed',
-    },
-    {
-      name: 'a failed verdict of a persona the config no longer has',
-      record: run({ stage: 'taste', persona: 'baker', from: 0, to: 5, verdict: 'fail' }),
-      state: 'failed',
-    },
-    { name: 'a failed command', record: run({ stage: 'taste', from: 0, to: 5, exitCode: 1 }), state: 'failed' },
-  ])('$name', ({ record, state }) => {
-    expect(stageOf(timelineOf({ runs: [record] }), 'taste').runs[0]?.state).toBe(state);
-  });
-
-  it.each([
-    { name: 'a message keeps the pass', exitCode: 0, state: 'passed' },
-    { name: 'a crash shows, because it may be a reply', exitCode: 1, state: 'failed' },
-  ])('follows up on a stage with one persona: $name', ({ exitCode, state }) => {
-    const session = { stage: 'serve', persona: 'salt', sessionId: 's1' };
-    const first = run({ ...session, from: 0, to: 5, verdict: 'pass' });
-
-    const timeline = timelineOf({ stage: 'serve', runs: [first, run({ ...session, from: 9, to: 12, exitCode })] });
-
-    expect(stageOf(timeline, 'serve').runs.map(timing => timing.state)).toEqual(['passed', state]);
   });
 });
 

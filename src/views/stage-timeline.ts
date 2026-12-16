@@ -1,16 +1,12 @@
-import type { TaskView } from '../engine/task-view.js';
-import type { InboxEvent, RunKind, RunRecord } from '../tasks/task-state.js';
+import type { InboxEvent, RunKind } from '../tasks/task-state.js';
 
-import { type FactoryConfig, personaEntries, type Stage } from '../config/schema.js';
+import { personaEntries, type Stage } from '../config/schema.js';
 import { stageFitsSize } from '../engine/stage-skip.js';
 import { latestRound } from '../tasks/latest-round.js';
-import { failsOwedVerdict } from '../tasks/owed-verdict.js';
 import { TERMINAL_STATUSES } from '../tasks/task-state.js';
+import { taskVisits, type Visits } from './send-backs.js';
 import { type StageState, stageStates, taskStageStrip } from './task-stages.js';
-import { runWallMs } from './task-stats.js';
-
-/** stopped: the run ended without a result, or its driver died and left it open. */
-export type StageRunState = 'failed' | 'passed' | 'running' | 'stopped';
+import { type StageRunState, type TimedRun, timedRuns, type TimedRunsInput } from './timed-runs.js';
 
 export interface StageRunTiming {
   readonly runId: string;
@@ -60,28 +56,9 @@ export interface StageTimeline {
   readonly waitingMs: number;
 }
 
-export interface StageTimelineInput {
-  readonly view: Pick<TaskView, 'driverAlive' | 'driverStartedAt' | 'task'>;
-  /** After configForTask. */
-  readonly config: Pick<FactoryConfig, 'personas' | 'workflow'>;
+export interface StageTimelineInput extends TimedRunsInput {
   /** Read only for `resume` events with `from`. */
   readonly events: readonly InboxEvent[];
-  readonly now: Date;
-}
-
-/** A run with its times in epoch milliseconds. */
-interface TimedRun {
-  readonly run: RunRecord;
-  readonly startMs: number;
-  readonly endMs: number;
-  readonly state: StageRunState;
-}
-
-interface Visits {
-  /** Send-backs per stage that failed. */
-  readonly sendBacks: ReadonlyMap<string, number>;
-  /** Ids of the runs in visits that a send-back started. */
-  readonly afterSendBack: ReadonlySet<string>;
 }
 
 /** What every stage of one timeline is timed with. */
@@ -96,137 +73,6 @@ interface TimelineContext {
 /** A finished task stops at its last update; any other runs to now. */
 function timelineEndMs({ view, now }: StageTimelineInput): number {
   return TERMINAL_STATUSES.has(view.task.status) ? Date.parse(view.task.updatedAt) : now.getTime();
-}
-
-/** The driver at work started the run and has not ended it. */
-function isLive(run: RunRecord, { driverAlive, driverStartedAt }: StageTimelineInput['view']): boolean {
-  return (
-    run.endedAt === undefined &&
-    driverAlive &&
-    driverStartedAt !== undefined &&
-    Date.parse(run.startedAt) >= Date.parse(driverStartedAt)
-  );
-}
-
-/**
- * A dead driver leaves no end time. Until another one writes to the task, its last update is the latest the run is known
- * to have worked; after that nothing tells, so the run counts no time.
- */
-function runEndMs(run: RunRecord, { view, now }: StageTimelineInput): number {
-  const startMs = Date.parse(run.startedAt);
-  if (run.endedAt !== undefined) {
-    return startMs + (runWallMs(run) ?? 0);
-  }
-  if (isLive(run, view)) {
-    return now.getTime();
-  }
-
-  return !view.driverAlive && run === view.task.runs.at(-1)
-    ? Math.max(startMs, Date.parse(view.task.updatedAt))
-    : startMs;
-}
-
-/**
- * A message to a finished session is a run without a verdict, and it leaves the persona's result as it was. In a stage
- * with several personas it has the round of the run it follows. A stage with one persona records a gate reply the same
- * way, so there only a run that exited 0 keeps the result.
- */
-function keepsResultOf(run: RunRecord, earlier: RunRecord): boolean {
-  return run.round === undefined ? run.exitCode === 0 : run.round === earlier.round;
-}
-
-function ownState(run: RunRecord, personas: FactoryConfig['personas']): StageRunState {
-  if (run.exitCode === null) {
-    return 'stopped';
-  }
-  if (run.exitCode !== undefined && run.exitCode !== 0) {
-    return 'failed';
-  }
-  const persona = run.persona === undefined ? undefined : personas.get(run.persona);
-  // Whether a persona that left the config owed its verdict is unknown, so a recorded fail counts.
-  const failed = persona === undefined ? run.verdict === 'fail' : failsOwedVerdict(persona, run.verdict);
-
-  return failed ? 'failed' : 'passed';
-}
-
-function runState(run: RunRecord, earlier: readonly TimedRun[], { view, config }: StageTimelineInput): StageRunState {
-  if (run.endedAt === undefined) {
-    return isLive(run, view) ? 'running' : 'stopped';
-  }
-  if (run.verdict !== undefined || run.sessionId === undefined) {
-    return ownState(run, config.personas);
-  }
-
-  const followed = earlier.findLast(
-    ({ run: { stage, persona, sessionId } }) =>
-      stage === run.stage && persona === run.persona && sessionId === run.sessionId
-  );
-
-  return followed !== undefined && keepsResultOf(run, followed.run) ? followed.state : ownState(run, config.personas);
-}
-
-/** The runs that did something, in the order they were recorded. */
-function timedRuns(input: StageTimelineInput): TimedRun[] {
-  const timed: TimedRun[] = [];
-
-  for (const run of input.view.task.runs) {
-    const startMs = Date.parse(run.startedAt);
-    if (run.kind !== 'skipped' && Number.isFinite(startMs)) {
-      timed.push({ run, startMs, endMs: runEndMs(run, input), state: runState(run, timed, input) });
-    }
-  }
-
-  return timed;
-}
-
-/** One stop of the task on its way through the workflow: a run, or at the end the stage it stands at. */
-interface Step {
-  readonly stage: string;
-  readonly startMs: number;
-  readonly runId: string | undefined;
-}
-
-function taskSteps(runs: readonly TimedRun[], stage: string): Step[] {
-  const ran = runs.map(({ run, startMs }) => ({ stage: run.stage, startMs, runId: run.runId }));
-
-  return [...ran, { stage, startMs: Number.POSITIVE_INFINITY, runId: undefined }];
-}
-
-/** Says whether a move between two steps is a stage sending the task back, not a person resuming it from an earlier one. */
-function sendBackTest({ config, events }: StageTimelineInput): (from: Step, to: Step) => boolean {
-  const order = config.workflow.stages.map(stage => stage.name);
-
-  const reentries = events.flatMap(event =>
-    event.type === 'resume' && event.from !== undefined ? [Date.parse(event.at)] : []
-  );
-
-  return (from, to) =>
-    order.includes(to.stage) &&
-    order.indexOf(to.stage) < order.indexOf(from.stage) &&
-    !reentries.some(at => at > from.startMs && at <= to.startMs);
-}
-
-function taskVisits(runs: readonly TimedRun[], input: StageTimelineInput): Visits {
-  const isSendBack = sendBackTest(input);
-  const sendBacks = new Map<string, number>();
-  const afterSendBack = new Set<string>();
-  let previous: Step | undefined;
-  let sentBack = false;
-
-  for (const step of taskSteps(runs, input.view.task.stage)) {
-    if (previous !== undefined && previous.stage !== step.stage) {
-      sentBack = isSendBack(previous, step);
-      if (sentBack) {
-        sendBacks.set(previous.stage, (sendBacks.get(previous.stage) ?? 0) + 1);
-      }
-    }
-    if (sentBack && step.runId !== undefined) {
-      afterSendBack.add(step.runId);
-    }
-    previous = step;
-  }
-
-  return { sendBacks, afterSendBack };
 }
 
 /** The time each run adds to what earlier ones cover, by run id; sums to the time at least one of them covers. */
@@ -302,7 +148,9 @@ export function buildStageTimeline(input: StageTimelineInput): StageTimeline {
   const { task } = input.view;
   const runs = timedRuns(input);
   const endMs = timelineEndMs(input);
-  const context: TimelineContext = { input, runs, visits: taskVisits(runs, input), endMs };
+  const order = input.config.workflow.stages.map(({ name }) => name);
+  const visits = taskVisits(runs, { order, stage: task.stage, events: input.events });
+  const context: TimelineContext = { input, runs, visits, endMs };
 
   const workingMs = coveredMs(runs, endMs);
   const elapsedMs = runs.length === 0 ? 0 : endMs - Math.min(...runs.map(({ startMs }) => startMs));

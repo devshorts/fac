@@ -20,7 +20,7 @@ afterEach(() => {
 /** Starts the TUI on `views` and forgets the listing its first frame made. */
 async function started(
   views: TaskView[],
-  options: Pick<TuiHarnessOptions, 'handoff' | 'size'> = {}
+  options: Pick<TuiHarnessOptions, 'appProps' | 'size'> = {}
 ): Promise<TuiHarness> {
   const h = TuiHarness.create(views, options);
   harnesses.push(h);
@@ -216,7 +216,7 @@ describe('keys that open a program', () => {
       return Promise.resolve(0);
     });
 
-    const h = await started([taskView('T-001', { status: 'paused' })], { handoff: { run } });
+    const h = await started([taskView('T-001', { status: 'paused' })], { appProps: { handoff: { run } } });
     h.app.resumeTarget.mockReturnValue({ argv: ['agent'], cwd: '.', sessionName: 'fac T-001 plan (planner)' });
 
     await h.press(key);

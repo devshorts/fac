@@ -59,8 +59,8 @@ class ChangeSizeFixture {
   readonly reads = new HeldReads();
   readonly timers = new ManualTimerScheduler();
 
-  constructor(views: TaskView[], options: Pick<TuiHarnessOptions, 'pollMs'>) {
-    this.h = TuiHarness.create(views, { timers: this.timers, ...options });
+  constructor(views: TaskView[], appProps: TuiHarnessOptions['appProps']) {
+    this.h = TuiHarness.create(views, { appProps: { timers: this.timers, ...appProps } });
     this.h.app.worktreeChanges.mockImplementation(taskId => this.reads.start(taskId));
   }
 
@@ -104,9 +104,9 @@ const FOUR_TASKS = [running('T-001'), running('T-002', 'design'), running('T-003
 
 async function started(
   views: TaskView[] = FOUR_TASKS,
-  options: Pick<TuiHarnessOptions, 'pollMs'> = {}
+  appProps: TuiHarnessOptions['appProps'] = {}
 ): Promise<ChangeSizeFixture> {
-  const fixture = new ChangeSizeFixture(views, options);
+  const fixture = new ChangeSizeFixture(views, appProps);
   harnesses.push(fixture.h);
   await fixture.start();
 
@@ -116,9 +116,9 @@ async function started(
 /** Started, with the first task's size read and shown. */
 async function startedWithSize(
   views?: TaskView[],
-  options?: Pick<TuiHarnessOptions, 'pollMs'>
+  appProps?: TuiHarnessOptions['appProps']
 ): Promise<ChangeSizeFixture> {
-  const fixture = await started(views, options);
+  const fixture = await started(views, appProps);
   await fixture.rest();
   fixture.reads.finish(0, insertions(5));
   await fixture.waitForChanges('1 file +5 -0');

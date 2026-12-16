@@ -15,11 +15,11 @@ const harnesses: TuiHarness[] = [];
 
 async function started(
   handoff = new SavingEditorHandoff(''),
-  options: Pick<TuiHarnessOptions, 'pollMs' | 'size'> = {}
+  options: Pick<TuiHarnessOptions, 'appProps' | 'size'> = {}
 ): Promise<TuiHarness> {
   const h = TuiHarness.create(
     [taskView('T-001', { status: 'running' }), taskView('T-002', { status: 'ready', queueRank: 'a0' })],
-    { handoff, ...options }
+    { size: options.size, appProps: { handoff, ...options.appProps } }
   );
 
   harnesses.push(h);
@@ -122,7 +122,7 @@ describe('TUI new-task form', () => {
   });
 
   it('leaves the keys on the list when the new task starts after a prompt lost its task', async () => {
-    const h = await started(undefined, { pollMs: 20 });
+    const h = await started(undefined, { appProps: { pollMs: 20 } });
     await h.press('m');
     expect(h.footerRow()).toContain('esc leave prompt');
     h.app.replaceView(taskView('T-001', { status: 'paused' }));

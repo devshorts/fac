@@ -13,7 +13,7 @@ import { HELP_SECTIONS, REORDER_TERMINAL_NOTE } from './key-bindings.js';
 const harnesses: TuiHarness[] = [];
 
 async function started(views: TaskView[], handoff?: SavingEditorHandoff): Promise<TuiHarness> {
-  const h = TuiHarness.create(views, { handoff });
+  const h = TuiHarness.create(views, { appProps: { handoff } });
   harnesses.push(h);
   await h.start();
 
@@ -224,7 +224,7 @@ describe('TUI App task list', () => {
   });
 
   it('names the tasks the queue started at launch', async () => {
-    const h = TuiHarness.create(queueViews(), { startedFromQueue: ['T-005', 'T-012'] });
+    const h = TuiHarness.create(queueViews(), { appProps: { startedFromQueue: ['T-005', 'T-012'] } });
     harnesses.push(h);
     await h.start();
 

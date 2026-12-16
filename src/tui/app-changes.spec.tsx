@@ -64,7 +64,7 @@ async function openFiles({
 }: Opening = {}): Promise<TuiHarness> {
   const h = TuiHarness.create([taskView('T-001', { status }), taskView('T-002', { status: 'paused' })], {
     size,
-    ...(pollMs === undefined ? {} : { pollMs }),
+    appProps: { pollMs },
   });
 
   harnesses.push(h);

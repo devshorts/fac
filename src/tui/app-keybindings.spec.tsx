@@ -14,7 +14,7 @@ const harnesses: TuiHarness[] = [];
 const fixtures: KeybindingsFileFixture[] = [];
 
 async function startedWith(views: TaskView[], keyBindings: KeyBindingSet): Promise<TuiHarness> {
-  const h = TuiHarness.create(views, { keyBindings });
+  const h = TuiHarness.create(views, { appProps: { keyBindings } });
   harnesses.push(h);
   await h.start();
 

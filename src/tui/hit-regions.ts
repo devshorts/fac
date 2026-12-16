@@ -183,27 +183,6 @@ function textRegions(layout: TaskViewLayout, panes: PaneContents): HitRegion[] {
   return [paneRegion(panel, 'text'), ...paneLinks(panes.text, panelBodyOrigin(panel), layout.textViewport)];
 }
 
-/** One region per visible list row under the card's first inner row; row = the item's index. */
-function listRowRegions(request: {
-  box: Box;
-  pane: PaneId;
-  rows: number;
-  count: number;
-  selected: number;
-}): HitRegion[] {
-  const { box, pane, rows, count, selected } = request;
-  const start = listWindowStart(selected, count, rows);
-  const shown = Math.max(Math.min(rows, count - start), 0);
-
-  return Array.from({ length: shown }, (_, index) => ({
-    x: box.x,
-    y: box.y + CARD_BODY_TOP + index,
-    width: box.width,
-    height: 1,
-    target: { kind: 'pane', pane, row: start + index },
-  }));
-}
-
 /** One region per line that has an item, under the card's first inner row; row = the item's index. */
 function lineItemRegions(request: {
   box: Box;
@@ -222,6 +201,23 @@ function lineItemRegions(request: {
 
     return [{ x: box.x, y, width: box.width, height: 1, target: { kind: 'pane', pane, row: item } }];
   });
+}
+
+/** One region per visible list row under the card's first inner row; row = the item's index. */
+function listRowRegions(request: {
+  box: Box;
+  pane: PaneId;
+  rows: number;
+  count: number;
+  selected: number;
+}): HitRegion[] {
+  const { box, pane, rows, count, selected } = request;
+  const start = listWindowStart(selected, count, rows);
+  const shown = Math.max(Math.min(rows, count - start), 0);
+
+  const lineItems = Array.from({ length: shown }, (_, index) => start + index);
+
+  return lineItemRegions({ box, pane, rows, lineItems });
 }
 
 function contextRegions(request: {

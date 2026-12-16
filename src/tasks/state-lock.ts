@@ -1,10 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { DriverLock } from './task-store.js';
-
 import { FactoryError } from '../engine/errors.js';
-import { DriverLockFile, type PidProbe } from './driver-lock-file.js';
+import { type HeldLock, PidLockFile, type PidProbe } from './pid-lock-file.js';
 
 const RETRY_MS = 5;
 const TIMEOUT_MS = 30_000;
@@ -25,14 +23,14 @@ function blockThread(ms: number): void {
 
 /** One lock file for every task's state.yaml. Each hold is synchronous and lasts for one read and write. */
 export class StateLock {
-  private readonly file: DriverLockFile;
+  private readonly file: PidLockFile;
   private running = false;
   private readonly wait: (ms: number) => void;
 
   constructor(private readonly options: StateLockOptions) {
     this.wait = options.wait ?? blockThread;
 
-    this.file = new DriverLockFile({
+    this.file = new PidLockFile({
       path: options.path,
       uniqueSuffix: options.uniqueSuffix,
       now: options.now,
@@ -56,7 +54,7 @@ export class StateLock {
     }
   }
 
-  private acquire(): DriverLock {
+  private acquire(): HeldLock {
     const { path: lockPath, pid, now } = this.options;
     fs.mkdirSync(path.dirname(lockPath), { recursive: true });
 

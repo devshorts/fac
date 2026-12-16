@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { z } from 'zod';
 
-import type { PidProbe } from '../tasks/driver-lock-file.js';
+import type { PidProbe } from '../tasks/pid-lock-file.js';
 
 export const WebRecordSchema = z.strictObject({
   url: z.url(),

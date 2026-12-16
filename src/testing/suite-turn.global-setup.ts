@@ -4,7 +4,7 @@ import { processEnvironment } from '../env/process.environment.js';
 import { systemEnv } from '../env/runtime-env.js';
 import { systemTimerScheduler } from '../env/timer-scheduler.js';
 import { CliGitService } from '../git/cli-git-service.js';
-import { probePid } from '../tasks/driver-lock-file.js';
+import { probePid } from '../tasks/pid-lock-file.js';
 import { SuiteTurn } from './suite-turn.js';
 
 /** Vitest calls it once per run, before the workers start, and calls the result when the run ends. */

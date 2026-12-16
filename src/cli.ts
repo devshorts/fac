@@ -21,7 +21,7 @@ import { CliGitService } from './git/cli-git-service.js';
 import { FactoryPaths } from './paths/factory-paths.js';
 import { UserConfigPaths } from './paths/user-config-paths.js';
 import { type LinkOpener, systemLinkOpener } from './process/link-opener.js';
-import { probePid } from './tasks/driver-lock-file.js';
+import { probePid } from './tasks/pid-lock-file.js';
 import { launchTui } from './tui/launch-tui.js';
 import { WebRecordFile } from './web/web-record-file.js';
 import { webUiDir } from './web/web-server.js';

@@ -34,9 +34,4 @@ export class LiveDriverHarness extends RepoDriverHarness {
       }),
     });
   }
-
-  async disposeLive(): Promise<void> {
-    await this.launcher.killAll();
-    this.repo.remove();
-  }
 }

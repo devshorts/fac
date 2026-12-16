@@ -32,10 +32,8 @@ function harness(workflow: WorkflowInput, extra: Partial<DriverHarnessInput> = {
   return created;
 }
 
-afterEach(() => {
-  harnesses.splice(0).forEach(created => {
-    created.dispose();
-  });
+afterEach(async () => {
+  await Promise.all(harnesses.splice(0).map(created => created.dispose()));
 });
 
 const planStage = (gate: 'auto' | 'human' = 'auto') => ({
@@ -485,7 +483,7 @@ describe('TaskDriver wakeups', () => {
     let interrupted: Promise<void> | undefined;
     h.runner.enqueue({ turns: [{ text: 'Working.', during: () => void (interrupted = driver.interrupt()) }] });
 
-    await driver.drive(task.id);
+    await h.drive(task.id, driver);
     await interrupted;
 
     expect(h.task(task.id)).toMatchObject({ status: 'paused', note: 'driver interrupted', stage: 'build' });

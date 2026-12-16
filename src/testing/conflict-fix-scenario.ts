@@ -126,8 +126,8 @@ export class ConflictFixScenario {
     return { turns: [{ text: 'Crashed.' }], exitCode: 2 };
   }
 
-  dispose(): void {
-    this.harness.dispose();
+  async dispose(): Promise<void> {
+    await this.harness.dispose();
     this.gh.remove();
   }
 

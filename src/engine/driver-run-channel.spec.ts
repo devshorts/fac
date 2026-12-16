@@ -11,9 +11,7 @@ describe('InboxRunChannel', () => {
       personas: [],
     });
 
-    onTestFinished(() => {
-      h.dispose();
-    });
+    onTestFinished(() => h.dispose());
 
     const task = h.newTask();
     const record = new TaskRecord({ store: h.store, paths: h.repo.paths, env: h.env, halted: () => false }, task);

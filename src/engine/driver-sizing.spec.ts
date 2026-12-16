@@ -18,10 +18,8 @@ function harness(workflow: WorkflowInput = SizedWorkflow.input()): DriverHarness
   return created;
 }
 
-afterEach(() => {
-  harnesses.splice(0).forEach(created => {
-    created.dispose();
-  });
+afterEach(async () => {
+  await Promise.all(harnesses.splice(0).map(created => created.dispose()));
 });
 
 function executed(task: TaskState): string[] {

@@ -246,7 +246,7 @@ describe('halting a stage with several personas', () => {
 
     h.runner.enqueue(cook(), ...tasteRound({ salt: { during } }));
 
-    await driver.drive(task.id);
+    await h.drive(task.id, driver);
     await interrupted;
 
     expect(h.runner.runs).toHaveLength(2);

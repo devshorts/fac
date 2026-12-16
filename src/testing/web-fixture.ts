@@ -29,8 +29,8 @@ export class WebFixture {
     return new WebFixture(h);
   }
 
-  dispose(): void {
-    this.h.dispose();
+  dispose(): Promise<void> {
+    return this.h.dispose();
   }
 
   /** Rewrites the task's state.yaml with a new title, as a driver would. */

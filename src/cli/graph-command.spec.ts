@@ -21,10 +21,8 @@ import { buildProgram } from './program.js';
 const harnesses: DriverHarness[] = [];
 const tempDirs: string[] = [];
 
-afterEach(() => {
-  harnesses.splice(0).forEach(created => {
-    created.dispose();
-  });
+afterEach(async () => {
+  await Promise.all(harnesses.splice(0).map(created => created.dispose()));
 
   tempDirs.splice(0).forEach(dir => {
     fs.rmSync(dir, { recursive: true, force: true });

@@ -18,8 +18,8 @@ describe('buildTaskDetailResponse', () => {
     fixture = await WebFixture.create();
   });
 
-  afterAll(() => {
-    fixture.dispose();
+  afterAll(async () => {
+    await fixture.dispose();
   });
 
   function detail(taskId: string) {

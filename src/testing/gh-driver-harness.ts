@@ -36,8 +36,8 @@ export class GhDriverHarness {
       pullRequests: launcher => new GhPullRequestService({ launcher, env: { PATH: this.gh.path() } }),
     });
 
-    onTestFinished(() => {
-      this.h.dispose();
+    onTestFinished(async () => {
+      await this.h.dispose();
       this.gh.remove();
     });
   }

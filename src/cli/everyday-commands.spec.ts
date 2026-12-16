@@ -15,10 +15,8 @@ import { buildProgram } from './program.js';
 
 const harnesses: Array<Pick<DriverHarness, 'dispose'>> = [];
 
-afterEach(() => {
-  harnesses.splice(0).forEach(created => {
-    created.dispose();
-  });
+afterEach(async () => {
+  await Promise.all(harnesses.splice(0).map(created => created.dispose()));
 });
 
 /** A two-stage repo plus a CLI context over its app. */
@@ -229,7 +227,8 @@ class InitCli {
     harnesses.push(this);
   }
 
-  dispose(): void {
+  async dispose(): Promise<void> {
+    await this.harness?.dispose();
     this.repo.remove();
   }
 

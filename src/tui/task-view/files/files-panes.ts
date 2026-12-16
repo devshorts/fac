@@ -7,6 +7,7 @@ import { filesDiffWidth, type FilesLayout, type FilesTabRows } from '../../scree
 import { plainLine, span, type Span, type StyledLine } from '../../text/styled-text.js';
 import { terminalText } from '../../text/terminal-text.js';
 import { clipSpans, cutLines, wrapSpans } from '../../text/word-wrap.js';
+import { changeTreeWindow } from './change-tree.js';
 import { diffLines } from './diff-lines.js';
 import { changeListLines, changeSummaryLine } from './file-list-lines.js';
 import { resolveChange } from './files-transitions.js';
@@ -47,6 +48,8 @@ export interface DiffPane {
 /** What the Files tab draws. */
 export interface FilesFrame {
   readonly list: readonly StyledLine[];
+  /** File index on each visible list line under the summary; undefined for a directory. Empty with no files. */
+  readonly listFiles: readonly (number | undefined)[];
   readonly diff: DiffPane;
   readonly status: readonly StyledLine[];
 }
@@ -217,9 +220,11 @@ export function filesFrame(
   request: { diff: DiffPane; state: ViewState; scroll: number; layout: FilesLayout }
 ): FilesFrame {
   const { diff, state, scroll, layout } = request;
+  const treeRows = changeTreeWindow(changedFilesOf(data.changes), state.change, layout.listRows);
 
   return {
     list: filesListLines(data.changes, state, layout),
+    listFiles: treeRows.map(row => (row.kind === 'file' ? row.index : undefined)),
     diff,
     status: filesStatusLines(data, {
       pane: diff,

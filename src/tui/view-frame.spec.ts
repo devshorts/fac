@@ -6,12 +6,13 @@ import type { TaskViewData } from './task-view/task-view-data.js';
 
 import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { requiredValue } from '../testing/required-value.js';
 import { dashboardRows } from '../views/task-order.js';
 import { hitTest } from './hit-regions.js';
-import { CARD_BODY_TOP, PANEL_TOP } from './screen-layout.js';
+import { CARD_BODY_TOP, PANEL_TOP, type TerminalSize } from './screen-layout.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
 import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
-import { span } from './text/styled-text.js';
+import { lineText, span } from './text/styled-text.js';
 import { buildDashboardFrame, buildViewFrame, selectedArtifactRow, selectedLinkOf, viewPanes } from './view-frame.js';
 
 const PR_URL = 'https://github.com/acme/app/pull/6';
@@ -125,6 +126,64 @@ describe('buildViewFrame on the Files tab', () => {
 
     expect(failed.files?.status).toHaveLength(2);
     expect(failed.focus.viewport).toBe(plain.focus.viewport - 1);
+  });
+});
+
+describe('buildViewFrame on a Files tree longer than its card', () => {
+  const FILES = Array.from({ length: 40 }, (_, index) =>
+    changedFile(`src/dir-${Math.floor(index / 5)}/file-${String(index).padStart(2, '0')}.ts`)
+  );
+
+  /** Each line of the tree on screen, with what a press on it hits. */
+  function treeLines(size: TerminalSize, change: number) {
+    const frame = buildViewFrame({
+      data: viewData(),
+      detail: DETAIL,
+      viewState: { ...INITIAL_VIEW, tab: 'files', focus: 'panel', change },
+      size,
+      files: {
+        changes: { kind: 'read', set: sampleChangeSet(FILES) },
+        message: undefined,
+        keys: { reload: 'u', showMore: 'e' },
+      },
+    });
+
+    const { list } = frame.layout.files;
+
+    return requiredValue(frame.files, 'files frame')
+      .list.slice(1)
+      .map((line, index) => ({
+        text: lineText(line),
+        hit: hitTest(frame.regions, { x: list.x + 3, y: list.y + CARD_BODY_TOP + index }),
+      }));
+  }
+
+  it.each([
+    { columns: 120, rows: 30 },
+    { columns: 80, rows: 24 },
+  ])('keeps the row of each selected file in view and clickable at $columns x $rows', size => {
+    FILES.forEach((file, change) => {
+      const selected = treeLines(size, change).filter(line => line.text.startsWith('> '));
+
+      expect(selected.map(line => line.hit)).toEqual([{ kind: 'pane', pane: 'files-list', row: change }]);
+      expect(selected[0]?.text).toContain(file.path.slice(-'file-00.ts'.length));
+    });
+  });
+
+  it.each([
+    { columns: 120, rows: 30 },
+    { columns: 80, rows: 24 },
+  ])('hits the file each line names, and no file on a directory line, at $columns x $rows', size => {
+    const lines = FILES.flatMap((_, change) => treeLines(size, change));
+
+    const named = lines.map(({ text }) => {
+      const index = /file-(\d+)\.ts/.exec(text)?.[1];
+
+      return { kind: 'pane', pane: 'files-list', row: index === undefined ? undefined : Number(index) };
+    });
+
+    expect(lines.map(line => line.hit)).toEqual(named);
+    expect(named.some(hit => hit.row === undefined)).toBe(true);
   });
 });
 

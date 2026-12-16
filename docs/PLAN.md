@@ -205,9 +205,9 @@ pill, a note line with the next keys) and six tabs: Overview (a notice while des
 artifacts with the recorded design canvas first and the pull request found in task files, agent replies or command
 logs, decisions, live chat), Chat (inbox events and agent turns with stage dividers
 and folded tool runs, following the running agent, with a pinned message input), Brief, Context (the task
-files stages write for each other, with a reader pane), Files (the files changed against the base, with the selected
-file's diff, uncommitted work marked, and an input that messages the agent about a hunk) and Log. Focus has two levels:
-the tab bar, then the tab's panel (Context adds a reader level, Files a diff and an input level;
+files stages write for each other, with a reader pane), Files (the files changed against the base, as a tree, with the
+selected file's diff, uncommitted work marked, and an input that messages the agent about a hunk) and Log. Focus has
+two levels: the tab bar, then the tab's panel (Context adds a reader level, Files a diff and an input level;
 on Chat the panel level is the input; on Overview it is one of the four cards, moved with tab, shift+tab or a click,
 and up and down act on that card). Markdown renders through a parser into styled lines. Approving takes two
 keys: `a` opens a y/n prompt that shows the gate's file. `b` opens a one-row picker of the stages a paused,

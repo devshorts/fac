@@ -140,7 +140,7 @@ describe('taskViewRegions', () => {
     });
   });
 
-  it('maps the Files list rows to files, the diff rows to hunks and the rest of each card to its pane', () => {
+  it('maps the Files list lines to files but not directories, the diff rows to hunks and the rest of each card to its pane', () => {
     const layout = taskViewLayout({
       columns: 120,
       rows: 40,
@@ -157,13 +157,14 @@ describe('taskViewRegions', () => {
       fileCount: 0,
       panes: { 'files-diff': { lines: Array.from({ length: 40 }, () => plainLine('x')), scroll: 4 } },
       artifactUrls: [],
-      changes: { count: 2, hunkRows: [0, 6, 20] },
+      changes: { listFiles: [undefined, 0, 1], hunkRows: [0, 6, 20] },
     });
 
     expect(hitTest(regions, { x: 3, y: 6 })).toEqual(pane('files-list'));
-    expect(hitTest(regions, { x: 3, y: 7 })).toEqual(pane('files-list', 0));
-    expect(hitTest(regions, { x: 3, y: 8 })).toEqual(pane('files-list', 1));
-    expect(hitTest(regions, { x: 3, y: 9 })).toEqual(pane('files-list'));
+    expect(hitTest(regions, { x: 3, y: 7 })).toEqual(pane('files-list'));
+    expect(hitTest(regions, { x: 3, y: 8 })).toEqual(pane('files-list', 0));
+    expect(hitTest(regions, { x: 3, y: 9 })).toEqual(pane('files-list', 1));
+    expect(hitTest(regions, { x: 3, y: 10 })).toEqual(pane('files-list'));
     expect(hitTest(regions, { x: 60, y: 6 })).toEqual(pane('files-diff'));
     expect(hitTest(regions, { x: 60, y: 7 })).toEqual(pane('files-diff', 0));
     expect(hitTest(regions, { x: 60, y: 9 })).toEqual(pane('files-diff', 1));

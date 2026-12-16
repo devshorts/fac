@@ -128,7 +128,13 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
 
   const artifactUrls = model.artifacts.links.map(link => link.url);
   const panes = viewPanes({ shown, lines, scroll, windows });
-  const changes = { count: changePaths.length, hunkRows };
+
+  const filesTab =
+    files === undefined || diff === undefined
+      ? undefined
+      : filesFrame(files, { diff, state: shown, scroll, layout: layout.files });
+
+  const changes = { listFiles: filesTab?.listFiles ?? [], hunkRows };
 
   return {
     data,
@@ -137,10 +143,7 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
     lines,
     scroll,
     windows,
-    files:
-      files === undefined || diff === undefined
-        ? undefined
-        : filesFrame(files, { diff, state: shown, scroll, layout: layout.files }),
+    files: filesTab,
     selectableRows: artifacts.selectableRows,
     regions: taskViewRegions({ layout, state: shown, fileCount, panes, artifactUrls, changes }),
     focus,

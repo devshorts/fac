@@ -9,6 +9,8 @@ import { type ConnectionState, type EventSourceFactory, useTaskEvents } from './
 import { useWideLayout } from './use-wide-layout.js';
 import { WaitingSection } from './waiting-section.js';
 
+const NO_STAGES: readonly string[] = [];
+
 export interface AppProps {
   client: DashboardClient;
   openEvents: EventSourceFactory;
@@ -58,6 +60,7 @@ function Dashboard({ client, openEvents, clock }: AppProps) {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const wide = useWideLayout();
   const rows = dashboard.data?.tasks;
+  const stages = dashboard.data?.stages ?? NO_STAGES;
   const { dataUpdatedAt } = dashboard;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a refresh moves the elapsed times on, also when the rows are equal
   const now = useMemo(() => clock(), [clock, dataUpdatedAt]);
@@ -94,7 +97,7 @@ function Dashboard({ client, openEvents, clock }: AppProps) {
       <div className={selectedId === undefined ? 'layout' : 'layout with-panel'}>
         <main inert={overlay}>
           <WaitingSection rows={rows} />
-          <TasksSection rows={rows} selectedId={selectedId} onSelect={setSelectedId} now={now} />
+          <TasksSection stages={stages} rows={rows} selectedId={selectedId} onSelect={setSelectedId} now={now} />
         </main>
         {selectedId !== undefined && (
           <TaskDetailPanel

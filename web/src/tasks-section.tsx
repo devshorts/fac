@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { TaskRow } from '../../src/web/web-api-contracts.js';
 
@@ -21,6 +21,7 @@ function emptyText(all: readonly TaskRow[] | undefined, visible: readonly TaskRo
 
 /** The task table; done and cancelled tasks stay hidden until the toggle is checked. */
 export function TasksSection(props: {
+  stages: readonly string[];
   rows: readonly TaskRow[] | undefined;
   selectedId: string | undefined;
   onSelect: (taskId: string) => void;
@@ -29,7 +30,8 @@ export function TasksSection(props: {
   const [showFinished, setShowFinished] = useState(false);
   const all = props.rows;
   const finishedCount = all?.filter(isFinished).length ?? 0;
-  const visible = all?.filter(row => showFinished || !isFinished(row));
+  // A new array rebuilds the table's columns, which remounts the row buttons and drops their focus.
+  const visible = useMemo(() => all?.filter(row => showFinished || !isFinished(row)), [all, showFinished]);
 
   const empty = emptyText(all, visible);
 
@@ -51,7 +53,13 @@ export function TasksSection(props: {
       {visible === undefined && <div className="muted">Loading tasks...</div>}
       {empty !== undefined && <div className="muted">{empty}</div>}
       {visible !== undefined && visible.length > 0 && (
-        <TaskTable rows={visible} selectedId={props.selectedId} onSelect={props.onSelect} now={props.now} />
+        <TaskTable
+          stages={props.stages}
+          rows={visible}
+          selectedId={props.selectedId}
+          onSelect={props.onSelect}
+          now={props.now}
+        />
       )}
     </section>
   );

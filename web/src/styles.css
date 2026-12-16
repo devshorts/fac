@@ -333,6 +333,10 @@ tr.selected td:first-child {
   background: var(--segment);
 }
 
+.segment-skipped {
+  background: transparent;
+}
+
 .segment-done,
 .segment-green {
   background: var(--green);

@@ -1,7 +1,9 @@
+import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import type { TaskState } from '../tasks/task-state.js';
 
+import { CoarseFileClock } from '../testing/coarse-file-clock.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 
 /** A held parent task (T-001) and the parts of it that a test adds, in a repo whose workflow is plan -> build. */
@@ -82,5 +84,87 @@ describe('the prompt of a task with a parent', () => {
     const [plan] = tasks.prompts();
     expect(plan).toContain('This task is a part of T-001 (its title is no longer available).');
     expect(plan).toContain('- T-003 Add export (status ready, branch factory/T-003-add-export)');
+  });
+});
+
+/** A harness over a repo whose only stage has a planner write plan.md, disposed when the test ends. */
+function planHarness(): DriverHarness {
+  const h = DriverHarness.create({
+    workflow: { stages: [{ name: 'plan', description: 'Plan it', persona: 'planner' }] },
+    personas: [{ name: 'planner', description: 'Plans', prompt: 'You plan.', writes: ['plan.md'] }],
+  });
+
+  onTestFinished(() => {
+    h.dispose();
+  });
+
+  return h;
+}
+
+function planFile(h: DriverHarness, task: TaskState): string {
+  return path.join(h.repo.paths.taskDir(task.id), 'plan.md');
+}
+
+/** A task resumed after a run that wrote `# Plan` on the clock and was then paused, so the plan stage runs again. */
+async function resumedTask(h: DriverHarness, clock: CoarseFileClock): Promise<TaskState> {
+  const task = h.newTask();
+
+  const during = () => {
+    clock.write(planFile(h, task), '# Plan');
+    h.append(task.id, { type: 'pause', at: h.at() });
+  };
+
+  h.runner.enqueue({ turns: [{ text: 'Planned.', during }] });
+  const paused = await h.drive(task.id);
+  expect(paused).toMatchObject({ status: 'paused', stage: 'plan' });
+  h.app.resume(task.id);
+
+  return task;
+}
+
+describe('the check that a persona wrote its outputs', () => {
+  it.each([
+    { rewrite: 'a rewrite', content: '# Plan v2' },
+    { rewrite: 'a rewrite with identical content', content: '# Plan' },
+  ])('accepts $rewrite in the same file clock tick as the previous write', async ({ content }) => {
+    const h = planHarness();
+    const clock = new CoarseFileClock();
+    const task = await resumedTask(h, clock);
+
+    const during = () => {
+      clock.write(planFile(h, task), content);
+    };
+
+    h.runner.enqueue({ turns: [{ text: 'Planned again.', during }] });
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+    expect(h.taskFile(task.id, 'plan.md')).toBe(content);
+  });
+
+  it('accepts a new file stamped with a tick before the run started', async () => {
+    const h = planHarness();
+    const clock = new CoarseFileClock();
+    const task = h.newTask();
+
+    const during = () => {
+      clock.write(planFile(h, task), '# Plan');
+    };
+
+    h.runner.enqueue({ turns: [{ text: 'Planned.', during }] });
+    const done = await h.drive(task.id);
+
+    expect(done.status).toBe('done');
+  });
+
+  it('blocks a run that leaves the file of an earlier run as it was', async () => {
+    const h = planHarness();
+    const task = await resumedTask(h, new CoarseFileClock());
+
+    h.runner.enqueue({ turns: [{ text: 'Nothing to change.' }] });
+    const blocked = await h.drive(task.id);
+
+    expect(blocked).toMatchObject({ status: 'blocked', note: 'planner did not write plan.md' });
+    expect(h.taskFile(task.id, 'plan.md')).toBe('# Plan');
   });
 });

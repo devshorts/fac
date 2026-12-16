@@ -1,7 +1,7 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { CoarseFileClock } from '../testing/coarse-file-clock.js';
 import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { TaskFileSnapshot } from './task-file-snapshot.js';
 
@@ -9,17 +9,28 @@ describe('TaskFileSnapshot', () => {
   it('lists the files created or rewritten since it was taken', () => {
     const h = TastingWorkflow.harness();
     const { id } = h.newTask();
-    h.store.writeTaskFile(id, 'kept.md', 'old');
-    h.store.writeTaskFile(id, 'rewritten.md', 'old');
-    const past = new Date('2026-01-01T00:00:00.000Z');
-    fs.utimesSync(path.join(h.repo.paths.taskDir(id), 'rewritten.md'), past, past);
+    const taskDir = h.repo.paths.taskDir(id);
+    const clock = new CoarseFileClock();
+    clock.write(path.join(taskDir, 'kept.md'), 'old');
+    clock.write(path.join(taskDir, 'rewritten.md'), 'old');
 
-    const snapshot = new TaskFileSnapshot(h.store, id, ['kept.md', 'rewritten.md', 'created.md', 'missing.md']);
-    h.store.writeTaskFile(id, 'rewritten.md', 'new');
+    const snapshot = TaskFileSnapshot.take(h.store, id, ['kept.md', 'rewritten.md', 'created.md', 'missing.md']);
+    clock.write(path.join(taskDir, 'rewritten.md'), 'new');
     h.store.writeTaskFile(id, 'created.md', 'new');
     h.store.writeTaskFile(id, 'unlisted.md', 'new');
 
     expect(snapshot.written()).toEqual(['rewritten.md', 'created.md']);
+  });
+
+  it('lists nothing when a second snapshot follows a run that wrote nothing', () => {
+    const h = TastingWorkflow.harness();
+    const { id } = h.newTask();
+    h.store.writeTaskFile(id, 'notes.md', 'old');
+
+    TaskFileSnapshot.take(h.store, id, ['notes.md']);
+    const second = TaskFileSnapshot.take(h.store, id, ['notes.md']);
+
+    expect(second.written()).toEqual([]);
   });
 
   it('does not list a file that was deleted since', () => {
@@ -27,7 +38,7 @@ describe('TaskFileSnapshot', () => {
     const { id } = h.newTask();
     h.store.writeTaskFile(id, 'notes.md', 'old');
 
-    const snapshot = new TaskFileSnapshot(h.store, id, ['notes.md']);
+    const snapshot = TaskFileSnapshot.take(h.store, id, ['notes.md']);
     h.store.removeTaskFile(id, 'notes.md');
 
     expect(snapshot.written()).toEqual([]);

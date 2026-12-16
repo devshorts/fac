@@ -198,6 +198,7 @@ describe('FileTaskStore', () => {
       expect(loaded.dependsOn).toEqual([]);
       expect(loaded).not.toHaveProperty('hold');
       expect(loaded).not.toHaveProperty('queueRank');
+      expect(loaded).not.toHaveProperty('parent');
     });
 
     it('round-trips queue rank, dependencies and hold', () => {
@@ -209,6 +210,15 @@ describe('FileTaskStore', () => {
         dependsOn: ['T-008'],
         hold: { source: 'skill', reason: 'waits for T-011' },
       };
+
+      store.init(state);
+
+      expect(store.load(id)).toEqual(state);
+    });
+
+    it('round-trips a parent', () => {
+      const id = store.allocateId();
+      const state: TaskState = { ...sampleState(id), parent: 'T-008' };
 
       store.init(state);
 

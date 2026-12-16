@@ -7,6 +7,7 @@ import type { QueueMove } from '../queue/task-queue.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
+import type { TaskFamily } from '../tasks/task-family.js';
 import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 import type { ResumeTarget } from './resume-target.js';
 import type { TaskView } from './task-view.js';
@@ -113,6 +114,8 @@ export interface PromptInput {
   env: Readonly<Record<string, string>>;
   /** Human feedback or failure context to act on in this run. */
   feedback?: string;
+  /** Absent for a task without a parent. */
+  family?: TaskFamily;
 }
 
 export interface BuiltPrompt {
@@ -156,6 +159,8 @@ export interface NewTaskInput {
   /** Task ids that must be done before the new task may start. */
   after: readonly string[];
   size?: TaskSize;
+  /** Id of an existing task, in any status, that the new task is a part of. Adds no dependency. */
+  parent?: string;
 }
 
 export interface NewTaskResult {

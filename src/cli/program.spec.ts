@@ -82,6 +82,16 @@ describe('fac help', () => {
     expect(text).toContain('Examples:');
   });
 
+  it('fac new help documents --parent', async () => {
+    let text = '';
+    const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });
+
+    await helpProgram.parseAsync(['help', 'new'], { from: 'user' });
+
+    expect(text).toMatch(/--parent <id>\s+Record the task this one is a part of/);
+    expect(examplesBlock(text)).toContain('fac new Add export API --parent T-008 --after T-009');
+  });
+
   it('prints stats help with its argument, --json and examples', async () => {
     let text = '';
     const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });

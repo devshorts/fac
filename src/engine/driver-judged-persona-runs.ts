@@ -10,6 +10,7 @@ import type { BuiltPrompt, PromptInput } from './engine-contracts.js';
 import type { PersonaOutcome, PersonaResult } from './persona-results.js';
 
 import { personaOutputs } from '../config/schema.js';
+import { taskFamily } from '../tasks/task-family.js';
 import { buildPrompt } from './prompt.js';
 import { parseSignals } from './signals.js';
 import { flagsReadFrom } from './stage-lookup.js';
@@ -180,6 +181,7 @@ export class JudgedPersonaRuns {
       config: this.deps.config,
       env: this.deps.commandEnv(task),
       feedback: input.feedback,
+      family: taskFamily(task, this.deps.store.list()),
     });
   }
 

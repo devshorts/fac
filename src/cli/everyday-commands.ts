@@ -73,6 +73,10 @@ function newCommand(context: CliContext): CommandSpec {
         description: 'small, medium or large; decides which stages run and overrides the size intake picks',
       },
       { flags: '--after <id>', description: 'Start only after this task is done; repeat for more', repeatable: true },
+      {
+        flags: '--parent <id>',
+        description: 'Record the task this one is a part of; it does not wait for that task',
+      },
       { flags: '--hold', description: 'Same as --no-start' },
       { flags: '--no-start', description: 'Queue the task held; start it with fac queue release or fac resume' },
     ],
@@ -88,6 +92,10 @@ function newCommand(context: CliContext): CommandSpec {
       { run: 'fac new Rework billing --brief-file notes/billing.md', explain: 'Use a written brief' },
       { run: 'fac new Fix typo in README --size small', explain: 'Skip planning and design for a tiny change' },
       { run: 'fac new Add export --after T-008 --after T-009', explain: 'Start only once T-008 and T-009 are done' },
+      {
+        run: 'fac new Add export API --parent T-008 --after T-009',
+        explain: 'Create a part of T-008 that starts once T-009 is done',
+      },
       { run: 'fac new Spike --hold', explain: 'Queue the task held until you release it' },
       { run: 'fac new Spike: search index --no-start', explain: 'Same as --hold' },
     ],
@@ -95,6 +103,7 @@ function newCommand(context: CliContext): CommandSpec {
       const size = readSize(invocation);
       const app = await context.openApp();
       const held = invocation.flag('hold') || !invocation.flag('start');
+      const parent = invocation.optionText('parent');
 
       const result = app.newTask({
         title: invocation.text(0),
@@ -102,6 +111,7 @@ function newCommand(context: CliContext): CommandSpec {
         after: invocation.optionList('after'),
         size,
         ...(held ? { hold: { source: 'cli' as const } } : {}),
+        ...(parent === undefined ? {} : { parent }),
       });
 
       const { task } = result;
@@ -194,6 +204,8 @@ export function formatTaskDetail(view: TaskView): string {
   const rows = [
     ['id', task.id],
     ['title', task.title],
+    ['parent', task.parent ?? '-'],
+    ['children', view.children.length === 0 ? '-' : view.children.join(', ')],
     ['stage', task.stage],
     ['size', sizeDetailLabel(view)],
     ['status', statusLabel(view)],

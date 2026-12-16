@@ -169,6 +169,8 @@ export const TaskStateSchema = z.strictObject({
   queueRank: z.string().min(1).optional(),
   /** Task ids that must be done before this task may start from the queue. */
   dependsOn: z.array(z.string().regex(TASK_ID)).default([]),
+  /** The task this one is a part of; it may since have been deleted. Siblings share it; their order is dependsOn. */
+  parent: z.string().regex(TASK_ID).optional(),
   /** Present while the task is held in the queue; absent means eligible. */
   hold: HoldSchema.optional(),
   createdAt: z.string(),

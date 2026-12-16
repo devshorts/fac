@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Persona, PersonaStage } from '../config/schema.js';
+import type { TaskFamily } from '../tasks/task-family.js';
 import type { PromptInput } from './engine-contracts.js';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
@@ -171,6 +172,79 @@ describe('buildPrompt firstMessage', () => {
     for (const text of excludes) {
       expect(firstMessage).not.toContain(text);
     }
+  });
+
+  it('is unchanged for a task without a parent', () => {
+    const input = promptInput({ persona: { reads: ['brief.md'] }, env: { FAC_TASK_ID: 'T-001' } });
+
+    expect(buildPrompt(input).firstMessage).toBe(`## Task
+
+- Task: T-001 Add login
+- Stage: plan (Write the plan)
+- Branch: factory/T-001-add-login
+- Worktree (your working directory): ${WORKTREE}
+- Task folder: ${TASK_DIR}
+
+## Inputs
+
+Read these files before you start:
+
+- ${TASK_DIR}/brief.md (not yet written)
+
+## Environment
+
+- FAC_TASK_ID=T-001
+`);
+  });
+
+  it('names the parent, the siblings and their order', () => {
+    const family: TaskFamily = {
+      parent: { id: 'T-001', title: 'Add billing' },
+      siblings: [
+        { id: 'T-003', title: 'Add export', status: 'done', branch: 'factory/T-003-add-export' },
+        { id: 'T-004', title: 'Add refunds', status: 'running', branch: 'factory/T-004-add-refunds' },
+        { id: 'T-006', title: 'Add taxes', status: 'ready', branch: 'factory/T-006-add-taxes' },
+      ],
+      before: ['T-003', 'T-004'],
+      after: ['T-006'],
+    };
+
+    const { firstMessage } = buildPrompt(promptInput({ family, env: { FAC_TASK_ID: 'T-005' } }));
+
+    expect(firstMessage).toContain(`- Task folder: ${TASK_DIR}
+
+## Related tasks
+
+This task is a part of T-001 Add billing.
+The other parts, as they were when this run started:
+
+- T-003 Add export (status done, branch factory/T-003-add-export)
+- T-004 Add refunds (status running, branch factory/T-004-add-refunds)
+- T-006 Add taxes (status ready, branch factory/T-006-add-taxes)
+
+Directly before this task: T-003, T-004
+Directly after this task: T-006
+
+Leave the work of the other parts to them: do not repeat, change or undo it.
+
+## Environment`);
+  });
+
+  it('says none without siblings', () => {
+    const family: TaskFamily = { parent: { id: 'T-001' }, siblings: [], before: [], after: [] };
+
+    const { firstMessage } = buildPrompt(promptInput({ family }));
+
+    expect(firstMessage).toContain(`## Related tasks
+
+This task is a part of T-001 (its title is no longer available).
+The other parts, as they were when this run started:
+
+- none
+
+Directly before this task: none
+Directly after this task: none
+`);
   });
 
   it.each(['human', 'if-needed'] as const)('asks for gate.json on a %s stage', gate => {

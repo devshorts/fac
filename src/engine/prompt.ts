@@ -1,5 +1,6 @@
 import path from 'node:path';
 
+import type { SiblingTask } from '../tasks/task-family.js';
 import type { TaskSizing } from '../tasks/task-state.js';
 import type { BuildPrompt, PromptInput } from './engine-contracts.js';
 
@@ -36,6 +37,34 @@ function taskSection(input: PromptInput): string {
     `- Branch: ${task.branch}`,
     `- Worktree (your working directory): ${input.worktree}`,
     `- Task folder: ${input.taskDir}`,
+  ]);
+}
+
+function siblingLine({ id, title, status, branch }: SiblingTask): string {
+  return `- ${id} ${title} (status ${status}, branch ${branch})`;
+}
+
+function idList(ids: readonly string[]): string {
+  return ids.length === 0 ? 'none' : ids.join(', ');
+}
+
+function familySection({ family }: PromptInput): string | undefined {
+  if (family === undefined) {
+    return undefined;
+  }
+  const { parent, siblings, before, after } = family;
+  const title = parent.title ?? '(its title is no longer available)';
+
+  return section('Related tasks', [
+    `This task is a part of ${parent.id} ${title}.`,
+    'The other parts, as they were when this run started:',
+    '',
+    ...(siblings.length === 0 ? ['- none'] : siblings.map(siblingLine)),
+    '',
+    `Directly before this task: ${idList(before)}`,
+    `Directly after this task: ${idList(after)}`,
+    '',
+    'Leave the work of the other parts to them: do not repeat, change or undo it.',
   ]);
 }
 
@@ -166,6 +195,7 @@ function feedbackSection(input: PromptInput): string | undefined {
 function firstMessage(input: PromptInput): string {
   const sections = [
     taskSection(input),
+    familySection(input),
     inputsSection(input),
     outputsSection(input),
     captureSection(input),

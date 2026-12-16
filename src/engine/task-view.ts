@@ -15,4 +15,6 @@ export interface TaskView {
   artifactUrl?: string;
   /** The current stage's gate.json lists boards and has no published URL. */
   boardsUnpublished: boolean;
+  /** Ids of the tasks whose parent is this task, ascending; [] when there are none. */
+  children: string[];
 }

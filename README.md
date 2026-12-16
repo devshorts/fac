@@ -238,10 +238,14 @@ fac queue after T-012 T-008                # T-012 starts only once T-008 is don
 fac queue hold T-014 --reason "waits for design"
 fac queue release T-014
 fac new "Add export" --after T-008 --hold  # queue a task that waits and is held
+fac new "Add export API" --parent T-008    # queue a part of T-008
 fac pause T-001 --reason "waits for T-011" # the note records who paused and why
 ```
 
 `fac resume <id>` starts a queued task at once, ignoring its place and `maxParallel`.
+
+`--parent` records the task a new one is a part of: agents on the part see the parent and its other parts, and
+`fac status <id>` shows the link. The part does not wait for its parent; order parts with `--after`.
 
 `fac rename T-001 New title` changes a task's title in any status, also while its agent works, without
 starting a queued task. It also changes the title of an open pull request, and the heading of `brief.md`

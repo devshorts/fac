@@ -118,8 +118,10 @@ runUntilRest:
   stage without its gate. note and pendingFeedback carry over to the next stage that runs. A conflict fix
   (task.conflictFix) skips the stages between onFail and the first command stage after it; a gate reply,
   `resume --from` or a non-conflict failure ends it.
-- Persona stage: fresh session unless revising. feedback = task.pendingFeedback. After the run: write captureTo from
-  the last turn text; check each `writes` file exists with mtime >= run start (else fail "did not write X");
+- Persona stage: fresh session unless revising. feedback = task.pendingFeedback. The prompt of a task with a parent
+  names the parent, the siblings with their status when the run starts, and which come directly before and after it.
+  After the run: write captureTo from the last turn text; check each `writes` file exists with mtime >= run start
+  (else fail "did not write X");
   verdict persona with missing/FAIL verdict -> fail with failureContext = review file contents (writes) or last turn.
   needsHuman from signals. Non-zero exit -> error. stopped -> stopped.
 - During a run, RunChannel.takeMessages() drains `message` events from the inbox (advancing inboxCursor in state);
@@ -143,6 +145,8 @@ runUntilRest:
 - newTask: id = allocateId; branch = `${branchPrefix}${id}-${slug(title)}` (slug: lowercase, [a-z0-9-], max 40);
   baseRef = revParse(repoRoot, workflow.baseBranch), which the driver may move forward later; addWorktree; write
   brief.md (`# title\n\nbrief`); init state ranked at the bottom of the queue, then apply the start policy.
+  An unknown parent or dependency is rejected before anything is created. Only the child stores the link, as `parent`;
+  children and siblings are derived from it on each read, and the order of siblings is their dependencies.
 - Queue: a task is queued while it is ready and has no runs. Queued tasks carry a fractional-index rank, dependency
   ids and an optional hold (who held it and why). The start policy starts the highest queued tasks that are not held
   and whose dependencies are done while fewer than `maxParallel` tasks have a live driver. fac applies it after
@@ -161,7 +165,7 @@ runUntilRest:
 Every command and option has a description and an example in its help.
 
 `fac` (no args) -> start eligible queued tasks, then the TUI. `fac init [--force]`,
-`fac new <title...> [--brief <text>|--brief-file <path>] [--after <id>]... [--hold|--no-start]`,
+`fac new <title...> [--brief <text>|--brief-file <path>] [--after <id>]... [--parent <id>] [--hold|--no-start]`,
 `fac queue` (the queue in order), `fac queue move <id> --up|--down|--top|--bottom|--before <id>|--after <id>`,
 `fac queue after <id> <dep>`, `fac queue hold <id> [--reason <text>] [--source cli|skill]`, `fac queue release <id>`,
 `fac status [id] [--json]`, `fac approve <id> [--source cli|skill]`, `fac reply <id> <text...> [--source cli|skill]`,

@@ -3,11 +3,11 @@ import type { LayoutNode, SplitDirection, SplitNode, UiLayout } from './layout-s
 import { clamp } from '../clamp.js';
 import {
   type Box,
+  dashboardBodyRows,
   MIN_PANEL_ROWS,
   PANEL_TOP,
   type SplitRatio,
   splitSizes,
-  STATUS_ROWS,
   type TerminalSize,
   VIEW_CHROME_ROWS,
 } from '../screen-layout.js';
@@ -62,7 +62,7 @@ export function screenBoxes(request: {
 /** The cells the layout fills: everything but the rows that each screen always draws itself. */
 function screenArea(screen: ScreenId, { columns, rows }: TerminalSize): Box {
   return screen === 'dashboard'
-    ? { x: 0, y: 0, width: columns, height: Math.max(rows - STATUS_ROWS, 0) }
+    ? { x: 0, y: 0, width: columns, height: dashboardBodyRows(rows) }
     : { x: 0, y: PANEL_TOP, width: columns, height: Math.max(rows - VIEW_CHROME_ROWS, MIN_PANEL_ROWS) };
 }
 
@@ -182,7 +182,7 @@ function firstRows(split: SplitNode, size: TerminalSize, catalog: WidgetCatalog)
 }
 
 function heightWanted(node: LayoutNode, { columns, rows }: TerminalSize, catalog: WidgetCatalog): Wanted {
-  const defaultRows = node.type === 'pane' ? paneView(node, catalog).defaultRows : undefined;
+  const defaultRows = node.type === 'pane' ? paneView(node, catalog).defaultRows?.(rows) : undefined;
   const preferred = defaultRows === undefined ? undefined : Math.min(defaultRows, Math.floor(rows / 2));
 
   return { min: minRows(node, columns, catalog), preferred };

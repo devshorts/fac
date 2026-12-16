@@ -93,7 +93,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('>', inkKey(), 'dashboard')).toBe('split-widen');
     expect(DEFAULT_KEY_BINDINGS.resolve('=', inkKey(), 'dashboard')).toBe('split-reset');
     expect(DEFAULT_KEY_BINDINGS.resolve('>', inkKey(), 'tabs')).toBeUndefined();
-    expect(DEFAULT_KEY_BINDINGS.footer('dashboard')).toContainEqual({ key: '</>/=', label: 'resize' });
+    expect(DEFAULT_KEY_BINDINGS.footer('dashboard')).toContainEqual({ key: '</>/=', label: 'list height' });
   });
 
   it('opens the graph with g from the list only, and scrolls or closes it inside', () => {
@@ -313,7 +313,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     {
       scope: 'dashboard',
       expected:
-        'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help  g graph  </>/= resize',
+        'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help  g graph  </>/= list height',
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'gate', expected: 'up/down move  esc back to list  ? help' },

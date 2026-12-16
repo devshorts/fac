@@ -19,7 +19,7 @@ export interface TaskListProps {
   /** Waiting text of a row with no question count; undefined leaves the column blank. */
   readonly waitingFor: (view: TaskView) => string | undefined;
   readonly layout: DashboardLayout;
-  /** Highlight the right border: the divider is grabbed. */
+  /** Highlight the bottom border: the divider is grabbed. */
   readonly dividerActive: boolean;
 }
 
@@ -79,7 +79,7 @@ export function TaskList(props: TaskListProps) {
       focused={false}
       width={layout.list.width}
       height={layout.list.height}
-      highlightEdge={dividerActive ? 'right' : undefined}
+      highlightEdge={dividerActive ? 'bottom' : undefined}
     >
       <TextViewport
         lines={listLines(props)}

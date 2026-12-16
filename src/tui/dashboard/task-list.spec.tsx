@@ -56,8 +56,8 @@ const COUNTED = [
 describe('TaskList', () => {
   it.each([
     { columns: 80, rows: 24, sizeShown: true },
-    { columns: 120, rows: 40, sizeShown: false },
-    { columns: 160, rows: 40, sizeShown: true },
+    { columns: 54, rows: 40, sizeShown: false },
+    { columns: 72, rows: 40, sizeShown: true },
   ])('shows the number of questions at $columns x $rows', ({ sizeShown, ...size }) => {
     const { rows, width } = listRows(COUNTED, size);
 
@@ -67,8 +67,17 @@ describe('TaskList', () => {
     expect(rows.map(line => line.includes('medium'))).toEqual([sizeShown, sizeShown]);
   });
 
-  it('gives the title 11 columns at 120 columns while a count shows', () => {
-    const { rows } = listRows(COUNTED, { columns: 120, rows: 40 });
+  it.each([120, 200])('shows the full title and every other column at %i columns', columns => {
+    const { rows } = listRows(COUNTED, { columns, rows: 40 });
+
+    for (const [index, id] of ['T-001', 'T-002'].entries()) {
+      expect(rows[index]).toContain(id);
+      expect(rows[index]).toMatch(new RegExp(`medium +awaiting_gate +implement +\\d questions? +${TITLE}`));
+    }
+  });
+
+  it('gives the title 11 columns at 54 columns while a count shows', () => {
+    const { rows } = listRows(COUNTED, { columns: 54, rows: 40 });
 
     expect(rows[0]?.slice(-11)).toBe(`${TITLE.slice(0, 8)}...`);
   });
@@ -76,7 +85,7 @@ describe('TaskList', () => {
   it.each([{ gateQuestionCount: 0 }, {}])('keeps the waiting text and the size with %j', count => {
     const view = row('T-001', { status: 'awaiting_gate', stage: 'plan', ...count });
 
-    const { rows } = listRows([view], { columns: 120, rows: 40 });
+    const { rows } = listRows([view], { columns: 54, rows: 40 });
 
     expect(rows[0]).toContain('medium');
     expect(rows[0]).toContain('  app...  ');
@@ -86,7 +95,7 @@ describe('TaskList', () => {
   it('shows the size again once no row has a count', () => {
     const [waiting] = COUNTED;
     const running = row('T-002', { status: 'running', stage: 'implement' });
-    const size = { columns: 120, rows: 40 };
+    const size = { columns: 54, rows: 40 };
 
     const counted = listRows([...(waiting === undefined ? [] : [waiting]), running], size);
     const uncounted = listRows([running], size);

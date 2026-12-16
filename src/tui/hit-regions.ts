@@ -57,7 +57,7 @@ export type HitTarget =
       readonly linkIndex: number | undefined;
       readonly card: OverviewCard | undefined;
     }
-  /** The border columns between the dashboard list and detail; a left press there starts a resize drag. */
+  /** The border rows between the dashboard list and detail; a left press there starts a resize drag. */
   | { readonly kind: 'divider' };
 
 export interface HitRegion extends Box {

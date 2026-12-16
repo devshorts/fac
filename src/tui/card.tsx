@@ -24,7 +24,7 @@ export interface CardProps {
   /** Outer rows; the body gets height - 3 with a heading, height - 2 without. */
   readonly height: number;
   /** This border side is drawn in DIVIDER_ACTIVE_COLOR: the side on a grabbed divider. */
-  readonly highlightEdge?: 'left' | 'right';
+  readonly highlightEdge?: 'bottom' | 'top';
   readonly children: ReactNode;
 }
 
@@ -50,8 +50,8 @@ export function Card({
       flexDirection="column"
       borderStyle="round"
       borderColor={focused ? FOCUS_BORDER_COLOR : BORDER_COLOR}
-      borderLeftColor={highlightEdge === 'left' ? DIVIDER_ACTIVE_COLOR : undefined}
-      borderRightColor={highlightEdge === 'right' ? DIVIDER_ACTIVE_COLOR : undefined}
+      borderTopColor={highlightEdge === 'top' ? DIVIDER_ACTIVE_COLOR : undefined}
+      borderBottomColor={highlightEdge === 'bottom' ? DIVIDER_ACTIVE_COLOR : undefined}
       paddingX={1}
       width={width}
       height={height}

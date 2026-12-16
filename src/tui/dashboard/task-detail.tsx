@@ -13,7 +13,7 @@ export interface TaskDetailProps {
   /** Cyan border while the pane's prompt or gate questions have the keys. */
   readonly focused: boolean;
   readonly layout: DashboardLayout;
-  /** Highlight the left border: the divider is grabbed. */
+  /** Highlight the top border: the divider is grabbed. */
   readonly dividerActive: boolean;
 }
 
@@ -23,7 +23,7 @@ export function TaskDetail({ lines, window, focused, layout, dividerActive }: Ta
       focused={focused}
       width={layout.detail.width}
       height={layout.detail.height}
-      highlightEdge={dividerActive ? 'left' : undefined}
+      highlightEdge={dividerActive ? 'top' : undefined}
     >
       <ScrolledText lines={lines} window={window} />
     </Card>

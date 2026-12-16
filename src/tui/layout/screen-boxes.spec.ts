@@ -5,7 +5,7 @@ import type { LayoutNode, UiLayout } from './layout-schema.js';
 import { column, pane, row } from '../../testing/layout-trees.js';
 import {
   type Box,
-  DASHBOARD_SPLIT_MIN_COLUMNS,
+  dashboardBodyRows,
   dashboardDivider,
   dashboardLayout,
   PANEL_TOP,
@@ -32,7 +32,7 @@ function withDashboard(dashboard: LayoutNode): UiLayout {
 }
 
 function defaultDashboard(ratio?: SplitRatio): UiLayout {
-  return withDashboard(row(LIST, DETAIL, { stackBelow: DASHBOARD_SPLIT_MIN_COLUMNS, ratio }));
+  return withDashboard(column(LIST, DETAIL, { ratio }));
 }
 
 function dashboardBoxes(layout: UiLayout, size: TerminalSize): ScreenBoxes {
@@ -60,7 +60,7 @@ function dashboardParts(layout: UiLayout, size: TerminalSize): (Box | undefined)
 }
 
 function todaysDashboardParts(size: TerminalSize, ratio?: SplitRatio): (Box | undefined)[] {
-  const layout = dashboardLayout(size, ratio);
+  const layout = dashboardLayout(size, { ratio, runningLines: 0 });
   const divider = dashboardDivider(layout);
 
   return [layout.list, layout.detail, ...(divider === undefined ? [] : [divider])];
@@ -94,13 +94,10 @@ describe('the default dashboard', () => {
     expect(different).toEqual([]);
   });
 
-  it.each([
-    { columns: 119, dividers: [] },
-    { columns: 120, dividers: ['dashboard'] },
-  ])('names the dividers $dividers at $columns columns', ({ columns, dividers }) => {
+  it.each([80, 119, 120, 200])('names its divider at %i columns', columns => {
     const boxes = dashboardBoxes(DEFAULT_LAYOUT, { columns, rows: 40 });
 
-    expect(boxes.dividers.map(divider => divider.split)).toEqual(dividers);
+    expect(boxes.dividers.map(divider => divider.split)).toEqual(['dashboard']);
   });
 
   it.each([0.1, 0.3, 0.5, 0.95].flatMap(ratio => [80, 120, 160, 200].map(columns => ({ ratio, columns }))))(
@@ -121,8 +118,8 @@ describe('a split', () => {
   ])("keeps each widget's minimum when the panes are swapped, ratio $ratio", ({ ratio, detail, list }) => {
     const boxes = dashboardBoxes(withDashboard(row(DETAIL, LIST, { ratio })), { columns: 160, rows: 40 });
 
-    expect(boxOf(boxes, 'task-detail')).toEqual({ x: 0, y: 0, width: detail, height: 38 });
-    expect(boxOf(boxes, 'task-list')).toEqual({ x: detail, y: 0, width: list, height: 38 });
+    expect(boxOf(boxes, 'task-detail')).toEqual({ x: 0, y: 0, width: detail, height: 37 });
+    expect(boxOf(boxes, 'task-list')).toEqual({ x: detail, y: 0, width: list, height: 37 });
   });
 
   it.each([
@@ -190,7 +187,8 @@ describe('a split', () => {
 
 describe('screenBoxes', () => {
   const dashboards = [
-    { name: 'a row', dashboard: DEFAULT_LAYOUT.dashboard },
+    { name: 'the default', dashboard: DEFAULT_LAYOUT.dashboard },
+    { name: 'a row', dashboard: row(LIST, DETAIL) },
     { name: 'a swapped row', dashboard: row(DETAIL, LIST) },
     ...[0.05, 0.5, 0.95].map(ratio => ({ name: `a column at ${ratio}`, dashboard: column(LIST, DETAIL, { ratio }) })),
   ];
@@ -200,7 +198,7 @@ describe('screenBoxes', () => {
     ({ dashboard, columns, rows }) => {
       const boxes = dashboardBoxes(withDashboard(dashboard), { columns, rows });
 
-      const area = { x: 0, y: 0, width: columns, height: rows - 2 };
+      const area = { x: 0, y: 0, width: columns, height: dashboardBodyRows(rows) };
 
       expect(
         fillsExactly(
@@ -262,7 +260,7 @@ describe('screenBoxes', () => {
   });
 
   it('has no divider when one of the panes is empty', () => {
-    const boxes = dashboardBoxes(withDashboard(column(LIST, DETAIL)), { columns: 80, rows: 3 });
+    const boxes = dashboardBoxes(withDashboard(column(LIST, DETAIL)), { columns: 80, rows: 4 });
 
     expect(boxes.panes.map(found => found.box.height)).toEqual([0, 1]);
     expect(boxes.dividers).toEqual([]);

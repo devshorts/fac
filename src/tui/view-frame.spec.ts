@@ -224,7 +224,7 @@ describe('buildDashboardFrame', () => {
       size: SIZE,
       rows: dashboardRows(views, false),
       selected: views[39],
-      ratio: undefined,
+      split: { ratio: undefined, runningLines: 0 },
     });
 
     const rows = frame.regions.flatMap(region =>
@@ -235,17 +235,17 @@ describe('buildDashboardFrame', () => {
     expect(rows).toHaveLength(frame.layout.listRows);
   });
 
-  it('lays the split out at the ratio', () => {
+  it('lays the panes out at the ratio', () => {
     const views = [taskView('T-001', { status: 'ready' })];
 
     const frame = buildDashboardFrame({
       size: { columns: 160, rows: 40 },
       rows: dashboardRows(views, false),
       selected: views[0],
-      ratio: 0.5,
+      split: { ratio: 0.5, runningLines: 0 },
     });
 
-    expect(frame.layout.list.width).toBe(80);
+    expect(frame.layout.list.height).toBe(19);
   });
 
   it('gives the queue heading line no row, so the rows below it still hit their tasks', () => {
@@ -258,7 +258,7 @@ describe('buildDashboardFrame', () => {
       size: SIZE,
       rows: dashboardRows(views, false),
       selected: views[0],
-      ratio: undefined,
+      split: { ratio: undefined, runningLines: 0 },
     });
 
     const top = frame.layout.list.y + CARD_BODY_TOP;

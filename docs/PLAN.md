@@ -207,7 +207,7 @@ runs and loops; with no id, every task plus the median time to merge and each st
 ## TUI (src/tui/, Ink)
 
 Task list (needs-you first, then running, then rest; done hidden unless `A`; each needs-you row says what it waits
-for), and a detail pane for the selected task written for the person: why it needs them (the failing stage, its
+for), and under it, at full width, a detail pane for the selected task written for the person: why it needs them (the failing stage, its
 loop count and evidence such as review findings, rebase conflicts or the last stderr lines; or the gate summary and
 every question with its options and their previews), a one-line prompt that messages the task (resuming a stopped
 one), the change size with uncommitted work shown apart, decisions, the PR and artifact links, and one status line
@@ -235,7 +235,9 @@ level, the approve prompt, the stage picker, the new-task form's typed and pick-
 `fac` merges `~/.config/fac/keybindings.yml` over it at start and stops on an invalid file; the dispatcher, the footer, the ?
 overlay and `fac keys` read the merged set.
 Every screen sizes itself from the terminal's columns and rows through one layout module and re-lays out on
-resize. `src/tui/layout/` describes the same arrangement as data: a tree of splits, tabs and panes per screen, where a
+resize. The dashboard's list takes 40% of the rows, or more to hold the running tasks and the queue heading, and leaves
+the detail at least 10; a divider between them moves by mouse or key, and its ratio is saved. Below 24 rows only the
+list shows. `src/tui/layout/` describes the same arrangement as data: a tree of splits, tabs and panes per screen, where a
 pane names a widget from a fixed catalog that holds each view's minimum size. It validates a tree and computes a box
 for each pane and divider; no screen draws from it yet. Mouse mode (SGR reporting, on by default, `M` or `tui.mouse` turns it off) scrolls the pane under the
 pointer and maps clicks through a hit-test model built from the same layout; links render as OSC 8 hyperlinks.
@@ -245,7 +247,8 @@ with the same fill, and a change of fill marks every other boundary. `tui.powerl
 stages with powerline arrows instead. It is a setting because a program cannot ask the terminal which glyphs its
 font has.
 Spawning $EDITOR or an interactive agent: unmount Ink, setRawMode(false), spawnSync with stdio inherit, remount.
-Status line shows the last action result or error. While a `fac web` server runs, its right end shows `Web: <url>`.
+Status line shows the last action result or error. The dashboard keeps one line above it for the web
+dashboard: the URL of a live `fac web` server as a hyperlink, or the command that starts one.
 
 ## Web dashboard (src/web/, web/)
 

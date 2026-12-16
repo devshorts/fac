@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  type Box,
-  DASHBOARD_SPLIT,
+  DASHBOARD_CHROME_ROWS,
+  DASHBOARD_DETAIL_MIN_ROWS,
+  DASHBOARD_LIST_MIN_ROWS,
+  DASHBOARD_STACK_MIN_ROWS,
   dashboardDivider,
   dashboardLayout,
   filesDiffWidth,
@@ -21,39 +23,56 @@ import {
   viewportFor,
 } from './screen-layout.js';
 
-function overlaps(a: Box, b: Box): boolean {
-  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-}
-
-function area(box: Box): number {
-  return box.width * box.height;
-}
-
 function viewLayout(size: { columns: number; rows: number }): TaskViewLayout {
   return taskViewLayout({ ...size, fileNames: ['brief.md', 'plan.md'] });
 }
 
 describe('dashboardLayout', () => {
   it.each([
-    { columns: 80, rows: 24, arrangement: 'stacked', detailWidth: 80 },
-    { columns: 120, rows: 40, arrangement: 'split', detailWidth: 66 },
-    { columns: 200, rows: 60, arrangement: 'split', detailWidth: 120 },
-  ])('$columns x $rows is $arrangement', ({ columns, rows, arrangement, detailWidth }) => {
+    { columns: 80, rows: 24 },
+    { columns: 120, rows: 40 },
+    { columns: 200, rows: 60 },
+  ])('stacks the list above the detail at full width at $columns x $rows', ({ columns, rows }) => {
     const layout = dashboardLayout({ columns, rows });
 
-    expect(layout.arrangement).toBe(arrangement);
-    expect(layout.detail.width).toBe(detailWidth);
-    expect(overlaps(layout.list, layout.detail)).toBe(false);
-    expect(area(layout.list) + area(layout.detail)).toBe(columns * (rows - 2));
+    expect(layout.arrangement).toBe('stacked');
+    expect(layout.list).toMatchObject({ x: 0, y: 0, width: columns });
+    expect(layout.detail).toMatchObject({ x: 0, y: layout.list.height, width: columns });
+    expect(layout.list.height + layout.detail.height).toBe(rows - DASHBOARD_CHROME_ROWS);
     expect(layout.listRows).toBe(layout.list.height - 3);
-    expect(layout.listWidth).toBe(layout.list.width - 4);
-    expect(layout.detailWidth).toBe(layout.detail.width - 4);
+    expect(layout.listWidth).toBe(columns - 4);
+    expect(layout.detailWidth).toBe(columns - 4);
     expect(layout.detailRows).toBe(layout.detail.height - 2);
   });
 
-  it('gives a stacked detail its fields plus borders, at most half the body', () => {
-    expect(dashboardLayout({ columns: 80, rows: 40 }).detail.height).toBe(14);
-    expect(dashboardLayout({ columns: 80, rows: 24 }).detail.height).toBe(11);
+  it.each([
+    { name: 'two fifths of the body', runningLines: 0, list: 15 },
+    { name: 'the running tasks when they need more', runningLines: 18, list: 21 },
+    { name: 'no row of the detail minimum', runningLines: 50, list: 37 - DASHBOARD_DETAIL_MIN_ROWS },
+  ])('gives the list $name', ({ runningLines, list }) => {
+    const layout = dashboardLayout({ columns: 120, rows: 40 }, { ratio: undefined, runningLines });
+
+    expect(layout.list.height).toBe(list);
+    expect(layout.detail.height).toBe(37 - list);
+  });
+
+  it.each([
+    { name: 'follows the ratio', ratio: 0.5, runningLines: 0, list: 19 },
+    { name: 'keeps the list minimum', ratio: 0.01, runningLines: 0, list: DASHBOARD_LIST_MIN_ROWS },
+    { name: 'keeps the running tasks in the list', ratio: 0.01, runningLines: 6, list: 9 },
+    { name: 'keeps the detail minimum', ratio: 0.95, runningLines: 0, list: 37 - DASHBOARD_DETAIL_MIN_ROWS },
+  ])('$name at a ratio of $ratio', ({ ratio, runningLines, list }) => {
+    expect(dashboardLayout({ columns: 120, rows: 40 }, { ratio, runningLines }).list.height).toBe(list);
+  });
+
+  it.each([0, 3, 8, DASHBOARD_STACK_MIN_ROWS - 1])('shows only the list at %i rows', rows => {
+    const layout = dashboardLayout({ columns: 120, rows }, { ratio: 0.5, runningLines: 2 });
+    const height = Math.max(rows - DASHBOARD_CHROME_ROWS, 0);
+
+    expect(layout.arrangement).toBe('list-only');
+    expect(layout.list).toEqual({ x: 0, y: 0, width: 120, height });
+    expect(layout.detail).toEqual({ x: 0, y: height, width: 120, height: 0 });
+    expect(layout.detailRows).toBe(0);
   });
 });
 
@@ -94,39 +113,15 @@ describe('splitSizes', () => {
   });
 });
 
-describe('dashboardLayout with a split ratio', () => {
-  it.each(Array.from({ length: 141 }, (_, index) => 120 + index))(
-    'an undefined ratio at %i columns matches the default',
-    columns => {
-      expect(dashboardLayout({ columns, rows: 40 }, undefined)).toEqual(dashboardLayout({ columns, rows: 40 }));
-    }
-  );
-
-  it('keeps the ratio when the terminal widens', () => {
-    expect(dashboardLayout({ columns: 160, rows: 40 }, 0.5).list.width).toBe(80);
-    expect(dashboardLayout({ columns: 200, rows: 40 }, 0.5).list.width).toBe(100);
-    expect(dashboardLayout({ columns: 200, rows: 40 }, 0.5).detail).toEqual({ x: 100, y: 0, width: 100, height: 38 });
-  });
-
-  it('clamps the list and detail to their minimums', () => {
-    expect(dashboardLayout({ columns: 160, rows: 40 }, 0.1).list.width).toBe(DASHBOARD_SPLIT.minFirst);
-    expect(dashboardLayout({ columns: 160, rows: 40 }, 0.95).detail.width).toBe(DASHBOARD_SPLIT.minSecond);
-  });
-
-  it('ignores the ratio when stacked', () => {
-    expect(dashboardLayout({ columns: 80, rows: 40 }, 0.3)).toEqual(dashboardLayout({ columns: 80, rows: 40 }));
-  });
-});
-
 describe('dashboardDivider', () => {
-  it('is the two border columns where the list meets the detail', () => {
-    const layout = dashboardLayout({ columns: 160, rows: 40 }, 0.5);
+  it('is the two border rows where the list meets the detail', () => {
+    const layout = dashboardLayout({ columns: 120, rows: 40 });
 
-    expect(dashboardDivider(layout)).toEqual({ x: 79, y: 0, width: 2, height: 38 });
+    expect(dashboardDivider(layout)).toEqual({ x: 0, y: 14, width: 120, height: 2 });
   });
 
-  it('is undefined when stacked', () => {
-    expect(dashboardDivider(dashboardLayout({ columns: 80, rows: 40 }))).toBeUndefined();
+  it('is undefined when only the list shows', () => {
+    expect(dashboardDivider(dashboardLayout({ columns: 120, rows: 23 }))).toBeUndefined();
   });
 });
 

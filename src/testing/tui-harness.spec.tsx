@@ -21,7 +21,7 @@ describe('TuiHarness', () => {
   it('passes a prop the harness does not name to App', async () => {
     const h = await started({ appProps: { dashboardUrl: () => 'http://127.0.0.1:4100/' } });
 
-    expect(h.statusRow()).toContain('Web: http://127.0.0.1:4100/');
+    expect(h.frame()).toContain('http://127.0.0.1:4100/');
   });
 
   it('uses its defaults without app props', async () => {

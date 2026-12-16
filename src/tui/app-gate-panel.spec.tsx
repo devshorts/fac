@@ -15,7 +15,7 @@ import { dashboardLayout } from './screen-layout.js';
 import { lineText } from './text/styled-text.js';
 
 const SHORT: TerminalSize = { columns: 80, rows: 24 };
-const WIDE: TerminalSize = { columns: 120, rows: 40 };
+const WIDE: TerminalSize = { columns: 120, rows: 60 };
 const BELOW = /v \d+ more below/;
 const ABOVE = /\^ \d+ more above/;
 const LIST_FOOTER = 'enter open';
@@ -139,7 +139,7 @@ describe('gate questions on the dashboard', () => {
   });
 
   it('shows the question count on the row and links an https preview', async () => {
-    const { h } = await GateScreen.open(GateFixture.fourByFour('plan'), { size: { columns: 120, rows: 80 } });
+    const { h } = await GateScreen.open(GateFixture.fourByFour('plan'), { size: { columns: 120, rows: 130 } });
 
     expect(h.frame()).toContain('4 questions');
     expect(h.rawFrame()).toContain('\u001B]8;;https://example.com/boards/choice-3-1');
@@ -210,6 +210,20 @@ describe('scrolling the gate questions', () => {
 });
 
 describe('the keys of the gate questions', () => {
+  it('keeps the keys in the list while the terminal is too short for the panel', async () => {
+    const screen = await GateScreen.open(GateFixture.validGate('plan'));
+    const { h } = screen;
+    await h.press(KEYS.right);
+    expect(h.footerRow().trim()).toBe(GATE_FOOTER);
+
+    await h.resize({ columns: 120, rows: 23 });
+    expect(h.footerRow()).toContain(LIST_FOOTER);
+
+    await h.press(KEYS.right);
+    expect(h.statusRow()).toContain('Make the terminal at least 24 rows tall to show the detail pane.');
+    expect(h.footerRow()).toContain(LIST_FOOTER);
+  });
+
   it('right focuses the panel and esc returns', async () => {
     const gate = GateFixture.validGate('plan');
     const screen = await GateScreen.open(gate, { others: [taskView('T-002', { status: 'paused' })] });

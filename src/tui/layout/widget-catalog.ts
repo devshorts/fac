@@ -1,4 +1,4 @@
-import { BOX_CHROME_ROWS, DASHBOARD_SPLIT, DETAIL_ROWS } from '../screen-layout.js';
+import { DASHBOARD_DETAIL_MIN_ROWS, DASHBOARD_LIST_MIN_ROWS, defaultListRows } from '../screen-layout.js';
 
 /** Also the keys of UiLayout. */
 export type ScreenId = 'dashboard' | 'taskView';
@@ -28,8 +28,8 @@ export interface WidgetView {
   readonly minRows: number;
   /** Columns the pane takes of `columns` when its split has no ratio. */
   readonly defaultColumns?: (columns: number) => number;
-  /** Rows the pane takes when its split has no ratio or is stacked; at most half the split. */
-  readonly defaultRows?: number;
+  /** Rows the pane takes of `rows` when its split has no ratio or is stacked; at most half the split. */
+  readonly defaultRows?: (rows: number) => number;
 }
 
 export interface WidgetSpec {
@@ -58,7 +58,7 @@ export const WIDGETS: WidgetCatalog = {
   'task-list': {
     screen: 'dashboard',
     required: true,
-    views: [{ name: 'list', minColumns: DASHBOARD_SPLIT.minFirst, minRows: 4 }],
+    views: [{ name: 'list', minColumns: 30, minRows: DASHBOARD_LIST_MIN_ROWS, defaultRows: defaultListRows }],
   },
   'task-detail': {
     screen: 'dashboard',
@@ -66,10 +66,9 @@ export const WIDGETS: WidgetCatalog = {
     views: [
       {
         name: 'fields',
-        minColumns: DASHBOARD_SPLIT.minSecond,
-        minRows: 5,
-        defaultColumns: columns => columns - DASHBOARD_SPLIT.defaultFirst(columns),
-        defaultRows: DETAIL_ROWS + BOX_CHROME_ROWS,
+        minColumns: 40,
+        minRows: DASHBOARD_DETAIL_MIN_ROWS,
+        defaultColumns: columns => Math.round(columns * (columns >= 200 ? 0.6 : 0.55)),
       },
     ],
   },

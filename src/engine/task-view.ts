@@ -4,6 +4,8 @@ import type { RunRecord, TaskState } from '../tasks/task-state.js';
 export interface TaskView {
   task: TaskState;
   driverAlive: boolean;
+  /** ISO start time in driver.lock; set only while driverAlive. */
+  driverStartedAt?: string;
   /** status is running but no live driver holds the lock (crashed). */
   stale: boolean;
   /** Most recent run, if any. */

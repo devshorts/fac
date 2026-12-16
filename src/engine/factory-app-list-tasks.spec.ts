@@ -251,9 +251,15 @@ describe('FactoryApp.listTasks', () => {
     const tasks = listing();
     const driver = liveProcess();
     tasks.h.store.save({ ...tasks.h.task('T-001'), status: 'running' });
-    const lock = JSON.stringify({ pid: driver.pid, startedAt: tasks.h.at() });
-    fs.writeFileSync(tasks.h.repo.paths.lockFile('T-001'), lock);
-    expect(tasks.view('T-001')).toMatchObject({ driverAlive: true, stale: false, needsYou: false });
+    const startedAt = tasks.h.at();
+    fs.writeFileSync(tasks.h.repo.paths.lockFile('T-001'), JSON.stringify({ pid: driver.pid, startedAt }));
+
+    expect(tasks.view('T-001')).toMatchObject({
+      driverAlive: true,
+      driverStartedAt: startedAt,
+      stale: false,
+      needsYou: false,
+    });
 
     const exited = once(driver, 'exit');
     driver.kill('SIGKILL');
@@ -262,5 +268,6 @@ describe('FactoryApp.listTasks', () => {
 
     expect(next.parsed).toEqual([]);
     expect(next.views[0]).toMatchObject({ driverAlive: false, stale: true, needsYou: true });
+    expect(next.views[0]).not.toHaveProperty('driverStartedAt');
   });
 });

@@ -8,7 +8,7 @@ function shownTasks(tasks: readonly DependencyGraphTask[]): DependencyGraphTask[
   const open = tasks.filter(isOpen);
   const waitedOn = new Set(open.flatMap(task => task.dependsOn));
 
-  return tasks.filter(task => task.status !== 'cancelled' && (task.status !== 'done' || waitedOn.has(task.id)));
+  return tasks.filter(task => isOpen(task) || (task.status === 'done' && waitedOn.has(task.id)));
 }
 
 /** Tasks linked to each other, directly or through others; groups and their tasks keep the input order. */

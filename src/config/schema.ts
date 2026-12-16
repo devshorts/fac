@@ -32,6 +32,8 @@ export const PersonaSchema = z.strictObject({
   captureTo: z.string().optional(),
   /** When true the persona must end with `VERDICT: PASS` or `VERDICT: FAIL`; a missing verdict counts as FAIL. */
   verdict: z.boolean().default(false),
+  /** When false fac passes no vars.check to the persona's session, so the session gets no allow rule for it. */
+  runsCheck: z.boolean().default(true),
   prompt: z.string().min(1),
 });
 export type Persona = z.infer<typeof PersonaSchema>;

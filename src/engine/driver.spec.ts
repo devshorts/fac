@@ -207,6 +207,19 @@ describe('TaskDriver persona run requests', () => {
     expect(checked.runner.runs[0]?.request.checkCommand).toBe('pnpm check');
     expect(blank.runner.runs[0]?.request.checkCommand).toBeUndefined();
   });
+
+  it('passes no check command to a persona with runsCheck: false', async () => {
+    const h = harness(
+      { vars: { check: 'pnpm check' }, stages: [buildStage] },
+      { personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.', runsCheck: false }] }
+    );
+
+    h.runner.enqueue(buildRun);
+
+    await h.drive(h.newTask().id);
+
+    expect(h.runner.runs[0]?.request.checkCommand).toBeUndefined();
+  });
 });
 
 describe('TaskDriver inbox during a run', () => {

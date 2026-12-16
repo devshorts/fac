@@ -86,7 +86,7 @@ export class PersonaRuns {
         claudeFullMode: this.deps.config.workflow.claudeFullMode,
         allowedTools: persona.allowedTools,
         addDirs: [this.deps.paths.taskDir(record.taskId)],
-        checkCommand: checkCommandOf(this.deps.config.workflow.vars),
+        checkCommand: persona.runsCheck ? checkCommandOf(this.deps.config.workflow.vars) : undefined,
         resumeSessionId: input.resumeSessionId,
         sessionName: agentSessionName({ taskId: record.taskId, stage: input.stage, persona: persona.name }),
         logPath: started.logPath,

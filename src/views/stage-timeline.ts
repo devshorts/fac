@@ -4,6 +4,7 @@ import type { InboxEvent, RunKind, RunRecord } from '../tasks/task-state.js';
 import { type FactoryConfig, personaEntries, type Stage } from '../config/schema.js';
 import { stageFitsSize } from '../engine/stage-skip.js';
 import { latestRound } from '../tasks/latest-round.js';
+import { failsOwedVerdict } from '../tasks/owed-verdict.js';
 import { TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { type StageState, stageStates, taskStageStrip } from './task-stages.js';
 import { runWallMs } from './task-stats.js';
@@ -138,12 +139,12 @@ function ownState(run: RunRecord, personas: FactoryConfig['personas']): StageRun
   if (run.exitCode === null) {
     return 'stopped';
   }
-  const owesVerdict = run.persona !== undefined && personas.get(run.persona)?.verdict === true;
-
-  const failed =
-    run.verdict === 'fail' ||
-    (run.exitCode !== undefined && run.exitCode !== 0) ||
-    (owesVerdict && run.verdict === undefined);
+  if (run.exitCode !== undefined && run.exitCode !== 0) {
+    return 'failed';
+  }
+  const persona = run.persona === undefined ? undefined : personas.get(run.persona);
+  // Whether a persona that left the config owed its verdict is unknown, so a recorded fail counts.
+  const failed = persona === undefined ? run.verdict === 'fail' : failsOwedVerdict(persona, run.verdict);
 
   return failed ? 'failed' : 'passed';
 }

@@ -287,6 +287,16 @@ describe('buildStageTimeline run states', () => {
       record: run({ stage: 'taste', persona: 'chef', from: 0, to: 5 }),
       state: 'passed',
     },
+    {
+      name: 'a failed verdict of a persona that owes none',
+      record: run({ stage: 'taste', persona: 'chef', from: 0, to: 5, verdict: 'fail' }),
+      state: 'passed',
+    },
+    {
+      name: 'a failed verdict of a persona the config no longer has',
+      record: run({ stage: 'taste', persona: 'baker', from: 0, to: 5, verdict: 'fail' }),
+      state: 'failed',
+    },
     { name: 'a failed command', record: run({ stage: 'taste', from: 0, to: 5, exitCode: 1 }), state: 'failed' },
   ])('$name', ({ record, state }) => {
     expect(stageOf(timelineOf({ runs: [record] }), 'taste').runs[0]?.state).toBe(state);

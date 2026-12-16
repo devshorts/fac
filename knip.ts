@@ -1,7 +1,8 @@
 import { type KnipConfig } from 'knip';
 
 const config: KnipConfig = {
-  entry: ['scripts/*.mjs', '**/*.spec.{ts,tsx}'],
+  // Not '**/*.spec.*': that also matches the checkouts in .factory/worktrees.
+  entry: ['scripts/*.mjs', '{src,web/src}/**/*.spec.{ts,tsx}'],
   project: ['src/**/*.{ts,tsx}', 'web/src/**/*.{ts,tsx}', 'lint/**/*.js', 'scripts/**/*.mjs'],
   ignoreExportsUsedInFile: true,
   // Ships with macOS.

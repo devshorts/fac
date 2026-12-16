@@ -96,6 +96,28 @@ describe('stageSkipReason', () => {
       expected: '"critique" did not run',
     },
     {
+      name: 'every persona of the latest round said NO',
+      stage: stage(SKIP_UNLESS),
+      size: undefined,
+      runs: [
+        critique({ runId: 'a', persona: 'salt', round: 1, flags: { FINDINGS: true } }),
+        critique({ runId: 'b', persona: 'salt', round: 2, flags: { FINDINGS: false } }),
+        critique({ runId: 'c', persona: 'heat', round: 2, flags: { FINDINGS: false } }),
+      ],
+      expected: '"critique" reported FINDINGS: NO',
+    },
+    {
+      name: 'a persona that ran a late message counts as no signal',
+      stage: stage(SKIP_UNLESS),
+      size: undefined,
+      runs: [
+        critique({ runId: 'a', persona: 'salt', round: 1, flags: { FINDINGS: false } }),
+        critique({ runId: 'b', persona: 'salt', round: 1 }),
+        critique({ runId: 'c', persona: 'heat', round: 1, flags: { FINDINGS: false } }),
+      ],
+      expected: undefined,
+    },
+    {
       name: 'size takes precedence over skipUnless',
       stage: stage({ sizes: ['large'], ...SKIP_UNLESS }),
       size: SMALL,

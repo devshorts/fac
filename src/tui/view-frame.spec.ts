@@ -55,9 +55,10 @@ function frameAt(state: Partial<ViewState>) {
 }
 
 describe('buildViewFrame', () => {
-  it('selects the Artifacts link only while the Overview panel has focus', () => {
-    expect(selectedLinkOf(frameAt({ tab: 'overview', focus: 'panel', link: 1 }))).toBe(ARTIFACT_URL);
-    expect(selectedLinkOf(frameAt({ tab: 'overview', focus: 'tabs', link: 1 }))).toBeUndefined();
+  it('selects the Artifacts link only while the Artifacts card has focus', () => {
+    expect(selectedLinkOf(frameAt({ focus: 'panel', card: 'artifacts', link: 1 }))).toBe(ARTIFACT_URL);
+    expect(selectedLinkOf(frameAt({ focus: 'panel', card: 'brief', link: 1 }))).toBeUndefined();
+    expect(selectedLinkOf(frameAt({ focus: 'tabs', card: 'artifacts', link: 1 }))).toBeUndefined();
     expect(selectedLinkOf(undefined)).toBeUndefined();
   });
 

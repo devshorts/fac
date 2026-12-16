@@ -6,7 +6,6 @@ import type { StyledLine } from '../text/styled-text.js';
 import type { FilesFrame } from './files/files-panes.js';
 import type { OverviewWindows } from './overview-windows.js';
 import type { TaskViewModel } from './task-view-model.js';
-import type { ViewState } from './task-view-state.js';
 
 import { Card } from '../card.js';
 import { overviewCardBoxes, PANEL_TOP, type TaskViewLayout, taskViewPaneBoxes } from '../screen-layout.js';
@@ -15,6 +14,7 @@ import { ContextTab } from './context-tab.js';
 import { FilesTab } from './files/files-tab.js';
 import { OverviewTab } from './overview-tab.js';
 import { TaskViewHeaderView } from './task-view-header-view.js';
+import { focusedCard, type ViewState } from './task-view-state.js';
 import { ViewTabStrip } from './view-tab-strip.js';
 
 export interface TaskViewProps {
@@ -52,7 +52,7 @@ function Panel(props: TaskViewProps) {
           boxes={overviewCardBoxes(layout)}
           selectedRow={props.selectedArtifactRow}
           liveChatSubtitle={model.stagePersona}
-          focused={state.focus === 'panel'}
+          focusedCard={focusedCard(state)}
           notice={model.boardsNotice}
           columns={layout.columns}
         />

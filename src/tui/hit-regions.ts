@@ -15,7 +15,7 @@ import {
   taskViewPaneBoxes,
 } from './screen-layout.js';
 import { hunkAtRow } from './task-view/files/hunk-selection.js';
-import { tabStripCells, type ViewState, type ViewTab } from './task-view/task-view-state.js';
+import { type OverviewCard, tabStripCells, type ViewState, type ViewTab } from './task-view/task-view-state.js';
 
 export type PaneId =
   | 'chat-history'
@@ -33,12 +33,25 @@ export type PaneId =
   | 'overview-live-chat'
   | 'text';
 
+/** The Overview card each Overview pane draws. */
+export const CARD_OF_PANE: Partial<Record<PaneId, OverviewCard>> = {
+  'overview-brief': 'brief',
+  'overview-artifacts': 'artifacts',
+  'overview-decisions': 'decisions',
+  'overview-live-chat': 'liveChat',
+};
+
 export type HitTarget =
   | { readonly kind: 'tab'; readonly tab: ViewTab }
   /** row: content index at the hit row (context-list and files-list: file index; files-diff: hunk index; dashboard-list: task index). */
   | { readonly kind: 'pane'; readonly pane: PaneId; readonly row: number | undefined }
-  /** linkIndex: index into ArtifactsSummary.links when the link is an Artifacts row. */
-  | { readonly kind: 'link'; readonly url: string; readonly linkIndex: number | undefined }
+  /** linkIndex: index into ArtifactsSummary.links of a selectable Artifacts link. card: the Overview card it is in. */
+  | {
+      readonly kind: 'link';
+      readonly url: string;
+      readonly linkIndex: number | undefined;
+      readonly card: OverviewCard | undefined;
+    }
   /** The border columns between the dashboard list and detail; a left press there starts a resize drag. */
   | { readonly kind: 'divider' };
 
@@ -74,7 +87,7 @@ function lineLinkRegions(line: StyledLine, origin: Point): HitRegion[] {
 
   for (const piece of line.spans) {
     if (piece.url !== undefined && piece.text.length > 0) {
-      const target: HitTarget = { kind: 'link', url: piece.url, linkIndex: undefined };
+      const target: HitTarget = { kind: 'link', url: piece.url, linkIndex: undefined, card: undefined };
       regions.push({ x: column, y: origin.y, width: piece.text.length, height: 1, target });
     }
     column += piece.text.length;
@@ -125,45 +138,33 @@ function tabRegions(fileCount: number): HitRegion[] {
   }));
 }
 
-/** Maps each Artifacts link region to its index in ArtifactsSummary.links through the row it sits on. */
-function artifactLinkRegions(request: {
-  box: Box;
-  content: PaneContent | undefined;
-  artifactRows: readonly number[];
-}): HitRegion[] {
-  const { box, content, artifactRows } = request;
-  const origin = cardBodyOrigin(box);
+/** Names the card of an Overview link and, in Artifacts, which selectable link it is; a link may wrap onto many rows. */
+function overviewLink(region: HitRegion, card: OverviewCard | undefined, artifactUrls: readonly string[]): HitRegion {
+  const { target } = region;
+  if (target.kind !== 'link') {
+    return region;
+  }
+  const index = card === 'artifacts' ? artifactUrls.indexOf(target.url) : -1;
 
-  return paneLinks(content, origin, cardBodyRows(box)).map(region => {
-    const row = (content?.scroll ?? 0) + region.y - origin.y;
-    const index = artifactRows.indexOf(row);
-    if (region.target.kind !== 'link' || index < 0) {
-      return region;
-    }
-
-    return { ...region, target: { ...region.target, linkIndex: index } };
-  });
+  return { ...region, target: { ...target, card, linkIndex: index < 0 ? undefined : index } };
 }
 
-function overviewRegions(layout: TaskViewLayout, panes: PaneContents, artifactRows: readonly number[]): HitRegion[] {
+function overviewRegions(layout: TaskViewLayout, panes: PaneContents, artifactUrls: readonly string[]): HitRegion[] {
   const boxes = overviewCardBoxes(layout);
 
   const cards: readonly { box: Box; pane: PaneId }[] = [
     { box: boxes.brief, pane: 'overview-brief' },
+    { box: boxes.artifacts, pane: 'overview-artifacts' },
     { box: boxes.decisions, pane: 'overview-decisions' },
     { box: boxes.liveChat, pane: 'overview-live-chat' },
   ];
 
-  const plainCards = cards.flatMap(({ box, pane }) => [
+  return cards.flatMap(({ box, pane }) => [
     paneRegion(box, pane),
-    ...paneLinks(panes[pane], cardBodyOrigin(box), cardBodyRows(box)),
+    ...paneLinks(panes[pane], cardBodyOrigin(box), cardBodyRows(box)).map(region =>
+      overviewLink(region, CARD_OF_PANE[pane], artifactUrls)
+    ),
   ]);
-
-  return [
-    ...plainCards,
-    paneRegion(boxes.artifacts, 'overview-artifacts'),
-    ...artifactLinkRegions({ box: boxes.artifacts, content: panes['overview-artifacts'], artifactRows }),
-  ];
 }
 
 function chatRegions(layout: TaskViewLayout, panes: PaneContents): HitRegion[] {
@@ -274,12 +275,12 @@ function panelRegions(request: {
   state: ViewState;
   fileCount: number;
   panes: PaneContents;
-  artifactRows: readonly number[];
+  artifactUrls: readonly string[];
   changes?: FilesRegionsInput;
 }): HitRegion[] {
   switch (request.state.tab) {
     case 'overview':
-      return overviewRegions(request.layout, request.panes, request.artifactRows);
+      return overviewRegions(request.layout, request.panes, request.artifactUrls);
     case 'chat':
       return chatRegions(request.layout, request.panes);
     case 'brief':
@@ -300,8 +301,8 @@ export function taskViewRegions(request: {
   fileCount: number;
   /** What each pane of the current tab shows: lines and clamped scroll. */
   panes: PaneContents;
-  /** Artifacts card: row index of each link (artifactLines().selectableRows). */
-  artifactRows: readonly number[];
+  /** Url of each selectable Artifacts link, in ArtifactsSummary.links order. */
+  artifactUrls: readonly string[];
   /** Files tab only. */
   changes?: FilesRegionsInput;
 }): HitRegion[] {

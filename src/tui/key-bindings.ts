@@ -29,10 +29,12 @@ export type KeyAction =
   | 'nav-right'
   | 'nav-up'
   | 'new'
+  | 'next-card'
   | 'next-hunk'
   | 'open'
   | 'open-view'
   | 'pause'
+  | 'prev-card'
   | 'prev-hunk'
   | 'queue-bottom'
   | 'queue-down'
@@ -364,29 +366,50 @@ const TAB_BAR_ROWS: readonly KeyBinding[] = [
 
 const INSIDE_TAB_ROWS: readonly KeyBinding[] = [
   {
+    action: 'next-card',
+    scopes: ['overview'],
+    keys: ['tab'],
+    description: 'On Overview, focus the next card',
+    footer: { label: 'card', actions: ['next-card', 'prev-card'] },
+    helpSection: 'inside-tab',
+  },
+  {
+    action: 'prev-card',
+    scopes: ['overview'],
+    keys: ['shift+tab'],
+    description: 'On Overview, focus the previous card',
+    helpSection: 'inside-tab',
+  },
+  {
     action: 'nav-up',
     scopes: ['overview'],
     keys: ['up', 'k'],
-    description: 'Select the previous link; at the top, focus the tab bar',
-    footer: { label: 'select link', actions: ['nav-up', 'nav-down'] },
+    description: 'On Overview, scroll the card up or select the previous link',
+    footer: { label: 'scroll', actions: ['nav-up', 'nav-down'] },
     helpSection: 'inside-tab',
   },
   {
     action: 'nav-down',
     scopes: ['overview'],
     keys: ['down', 'j'],
-    description: 'Select the next link',
+    description: 'On Overview, scroll the card down or select the next link',
     helpSection: 'inside-tab',
   },
   {
     action: 'nav-up',
     scopes: ['text'],
     keys: ['up', 'k'],
-    description: 'Scroll up; at the top, focus the tab bar',
+    description: 'On Brief and Log, scroll up; at the top, focus the tab bar',
     footer: { label: 'scroll', actions: ['nav-up', 'nav-down'] },
     helpSection: 'inside-tab',
   },
-  { action: 'nav-down', scopes: ['text'], keys: ['down', 'j'], description: 'Scroll down', helpSection: 'inside-tab' },
+  {
+    action: 'nav-down',
+    scopes: ['text'],
+    keys: ['down', 'j'],
+    description: 'On Brief and Log, scroll down',
+    helpSection: 'inside-tab',
+  },
   {
     action: 'nav-back',
     scopes: ['overview', 'text'],
@@ -639,7 +662,7 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     action: 'copy',
     scopes: TASK_KEY_SCOPES,
     keys: ['c'],
-    description: 'Copy the session resume command; on Overview, copy the link',
+    description: 'Copy the session resume command; in Artifacts, copy the link',
     footer: { label: 'copy', scopes: ['overview'] },
     helpSection: 'everywhere',
   },
@@ -647,7 +670,7 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     action: 'open',
     scopes: TASK_KEY_SCOPES,
     keys: ['o'],
-    description: 'Open the agent session (pause first); on Overview, open the link',
+    description: 'Open the agent session (pause first); in Artifacts, open the link',
     footer: { label: 'open', scopes: ['overview'] },
     helpSection: 'everywhere',
   },

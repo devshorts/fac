@@ -26,7 +26,7 @@ export interface MouseRouteContext {
   /** 'line' and 'confirm' ignore the mouse. */
   readonly mode: ModeKind;
   /** The task view frame; undefined on the dashboard. */
-  readonly frame: Pick<ViewFrame, 'mouse' | 'regions' | 'shown'> | undefined;
+  readonly frame: Pick<ViewFrame, 'focus' | 'regions' | 'shown'> | undefined;
   readonly dashboard: Pick<DashboardFrame, 'regions'>;
   /** Dashboard tasks in list order. */
   readonly visible: readonly TaskView[];
@@ -100,7 +100,7 @@ export function routeMouse(event: MouseEvent, context: MouseRouteContext): Mouse
   if (frame === undefined) {
     return routeDashboard(event, context);
   }
-  const step = stepMouse(frame.shown, { event, target: hitTest(frame.regions, event) }, frame.mouse);
+  const step = stepMouse(frame.shown, { event, target: hitTest(frame.regions, event) }, frame.focus);
 
   return { kind: 'view', state: step.state, openUrl: step.openUrl };
 }

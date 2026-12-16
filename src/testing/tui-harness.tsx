@@ -26,6 +26,7 @@ export const KEYS = {
   left: '\u001B[D',
   enter: '\r',
   tab: '\t',
+  shiftTab: '\u001B[Z',
   esc: '\u001B',
 } as const;
 

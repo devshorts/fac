@@ -2,7 +2,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import type { DashboardRow } from '../views/task-order.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
-import type { FocusContext, MouseContext } from './task-view/task-view-focus.js';
+import type { FocusContext } from './task-view/task-view-focus.js';
 import type { StyledLine } from './text/styled-text.js';
 
 import { taskListWindow } from './dashboard/task-list-window.js';
@@ -26,7 +26,7 @@ import {
 } from './task-view/files/files-panes.js';
 import { overviewWindows, type OverviewWindows } from './task-view/overview-windows.js';
 import { artifactLines, overviewCards, textTabLines } from './task-view/task-view-model.js';
-import { clampScroll, resolveView, type ViewState } from './task-view/task-view-state.js';
+import { clampScroll, focusedCard, resolveView, type ViewState } from './task-view/task-view-state.js';
 
 /** Everything one frame of the task view is drawn from; the hit regions read the same values. */
 export interface ViewFrame {
@@ -45,7 +45,6 @@ export interface ViewFrame {
   readonly selectableRows: readonly number[];
   readonly regions: readonly HitRegion[];
   readonly focus: FocusContext;
-  readonly mouse: MouseContext;
 }
 
 export interface DashboardFrame {
@@ -124,9 +123,10 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
     linkCount: model.artifacts.links.length,
     lineCount: lines.length,
     viewport,
+    cards: windows.cardSizes,
   };
 
-  const { selectableRows } = artifacts;
+  const artifactUrls = model.artifacts.links.map(link => link.url);
   const panes = viewPanes({ shown, lines, scroll, windows });
   const changes = { count: changePaths.length, hunkRows };
 
@@ -141,10 +141,9 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
       files === undefined || diff === undefined
         ? undefined
         : filesFrame(files, { diff, state: shown, scroll, layout: layout.files }),
-    selectableRows,
-    regions: taskViewRegions({ layout, state: shown, fileCount, panes, artifactRows: selectableRows, changes }),
+    selectableRows: artifacts.selectableRows,
+    regions: taskViewRegions({ layout, state: shown, fileCount, panes, artifactUrls, changes }),
     focus,
-    mouse: { ...focus, cards: windows.mouseCards },
   };
 }
 
@@ -170,9 +169,9 @@ export function buildDashboardFrame(request: {
   return { layout, regions: dashboardRegions({ layout, lineTasks }) };
 }
 
-/** The url of the selected Artifacts link while the Overview panel has focus. */
+/** The url of the selected Artifacts link while the Artifacts card has focus. */
 export function selectedLinkOf(frame: ViewFrame | undefined): string | undefined {
-  if (frame?.shown.tab !== 'overview' || frame.shown.focus !== 'panel') {
+  if (frame === undefined || focusedCard(frame.shown) !== 'artifacts') {
     return undefined;
   }
   const { links } = frame.data.model.artifacts;

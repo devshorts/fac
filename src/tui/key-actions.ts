@@ -472,6 +472,8 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   'nav-right': false,
   'nav-back': false,
   'toggle-tools': false,
+  'next-card': false,
+  'prev-card': false,
   'show-log': false,
   'toggle-mouse': false,
   'help-close': false,
@@ -573,6 +575,12 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     },
     'toggle-tools': () => {
       controls.navigate('tab');
+    },
+    'next-card': () => {
+      controls.navigate('next-card');
+    },
+    'prev-card': () => {
+      controls.navigate('prev-card');
     },
     'show-log': () => {
       controls.navigate('show-log');

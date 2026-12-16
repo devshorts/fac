@@ -201,7 +201,8 @@ and folded tool runs, following the running agent, with a pinned message input),
 files stages write for each other, with a reader pane), Files (the files changed against the base, with the selected
 file's diff, uncommitted work marked, and an input that messages the agent about a hunk) and Log. Focus has two levels:
 the tab bar, then the tab's panel (Context adds a reader level, Files a diff and an input level;
-on Chat the panel level is the input). Markdown renders through a parser into styled lines. Approving takes two
+on Chat the panel level is the input; on Overview it is one of the four cards, moved with tab, shift+tab or a click,
+and up and down act on that card). Markdown renders through a parser into styled lines. Approving takes two
 keys: `a` opens a y/n prompt that shows the gate's file. `b` opens a one-row picker of the stages a paused,
 blocked or failed task can go back to. Default keys live in one table (src/tui/key-bindings.ts) whose
 scopes are the dashboard list, its prompt, each task view focus level, the approve prompt, the stage picker,

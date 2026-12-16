@@ -18,14 +18,22 @@ export const CHANGE_LINE_CAP = 500;
  */
 export type FocusLevel = 'input' | 'panel' | 'reader' | 'tabs';
 
-/** Overview cards that scroll. Artifacts moves its link selection instead. */
-export type ScrollCard = 'brief' | 'decisions' | 'liveChat';
+export type OverviewCard = 'artifacts' | 'brief' | 'decisions' | 'liveChat';
+/** In the order next-card visits them; going into the tab focuses the first. */
+export const OVERVIEW_CARDS = [
+  'brief',
+  'artifacts',
+  'decisions',
+  'liveChat',
+] as const satisfies readonly OverviewCard[];
 
 export interface ViewState {
   readonly tab: ViewTab;
   readonly focus: FocusLevel;
   /** First line shown of the current tab's scrollable text (Brief, Log, Chat history, Context reader, Files diff); 0 = top, FOLLOW = bottom. */
   readonly scroll: number;
+  /** Overview: the card the panel focus is on; see focusedCard. */
+  readonly card: OverviewCard;
   /** Selected Overview link index. */
   readonly link: number;
   /** Selected Context entry index. */
@@ -40,8 +48,8 @@ export interface ViewState {
   readonly diffLimit: number;
   /** Chat: tool runs expanded. */
   readonly toolsExpanded: boolean;
-  /** First line shown of each scrollable Overview card (mouse wheel); clamped at render. */
-  readonly cardScroll: Readonly<Record<ScrollCard, number>>;
+  /** First line shown of each Overview card, FOLLOW = bottom; clamped at render. Artifacts follows its selected link while it has links. */
+  readonly cardScroll: Readonly<Record<OverviewCard, number>>;
 }
 
 /** The diff at its top: first row, first hunk, the line cap back in place. */
@@ -55,6 +63,7 @@ export const INITIAL_VIEW: ViewState = {
   tab: 'overview',
   focus: 'tabs',
   scroll: 0,
+  card: OVERVIEW_CARDS[0],
   link: 0,
   file: 0,
   change: 0,
@@ -62,7 +71,7 @@ export const INITIAL_VIEW: ViewState = {
   hunk: 0,
   diffLimit: CHANGE_LINE_CAP,
   toolsExpanded: false,
-  cardScroll: { brief: 0, decisions: FOLLOW, liveChat: FOLLOW },
+  cardScroll: { brief: 0, artifacts: 0, decisions: FOLLOW, liveChat: FOLLOW },
 };
 
 const FIXED_LABELS: Record<Exclude<ViewTab, 'context'>, string> = {
@@ -98,6 +107,11 @@ export function tabStripCells(fileCount: number): readonly TabCell[] {
   }
 
   return cells;
+}
+
+/** The Overview card that has the focus; undefined on the tab bar and on every other tab. */
+export function focusedCard(state: Pick<ViewState, 'card' | 'focus' | 'tab'>): OverviewCard | undefined {
+  return state.tab === 'overview' && state.focus === 'panel' ? state.card : undefined;
 }
 
 /** Clamps an offset to [0, max(0, lineCount - viewport)]. */

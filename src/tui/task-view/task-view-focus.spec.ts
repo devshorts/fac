@@ -6,13 +6,19 @@ import type { MouseEvent } from '../terminal/mouse-events.js';
 import {
   type FocusContext,
   type FocusKey,
-  type MouseContext,
   stepFocus,
   stepMouse,
   viewKeyScope,
   WHEEL_LINES,
 } from './task-view-focus.js';
-import { CHANGE_LINE_CAP, FOLLOW, INITIAL_VIEW, type ViewState } from './task-view-state.js';
+import {
+  CHANGE_LINE_CAP,
+  FOLLOW,
+  INITIAL_VIEW,
+  OVERVIEW_CARDS,
+  type OverviewCard,
+  type ViewState,
+} from './task-view-state.js';
 
 const CONTEXT: FocusContext = {
   fileCount: 3,
@@ -21,10 +27,25 @@ const CONTEXT: FocusContext = {
   linkCount: 2,
   lineCount: 40,
   viewport: 10,
+  cards: {
+    brief: { lineCount: 20, viewport: 5 },
+    artifacts: { lineCount: 9, viewport: 4 },
+    decisions: { lineCount: 12, viewport: 4 },
+    liveChat: { lineCount: 30, viewport: 10 },
+  },
+};
+
+const DECISIONS_FIT: Partial<FocusContext> = {
+  cards: { ...CONTEXT.cards, decisions: { lineCount: 3, viewport: 4 } },
 };
 
 function at(overrides: Partial<ViewState>): ViewState {
   return { ...INITIAL_VIEW, ...overrides };
+}
+
+/** Inside Overview with `card` focused; `scroll` sets that card's first line. */
+function inCard(card: OverviewCard, scroll = INITIAL_VIEW.cardScroll[card]): ViewState {
+  return at({ focus: 'panel', card, cardScroll: { ...INITIAL_VIEW.cardScroll, [card]: scroll } });
 }
 
 interface FocusRow {
@@ -275,23 +296,78 @@ const FOCUS_ROWS: readonly FocusRow[] = [
     expected: { focus: 'tabs' },
   },
   {
-    name: 'Overview link 0 + up returns to the tab bar',
-    state: at({ focus: 'panel' }),
-    key: 'up',
-    expected: { focus: 'tabs', link: 0 },
+    name: 'Overview tab bar + down focuses Brief, whichever card had the focus before',
+    state: at({ card: 'decisions' }),
+    key: 'down',
+    expected: { focus: 'panel', card: 'brief' },
   },
-  { name: 'Overview + down selects the next link', state: at({ focus: 'panel' }), key: 'down', expected: { link: 1 } },
   {
-    name: 'Overview + down stops at the last link',
-    state: at({ focus: 'panel', link: 1 }),
+    name: 'Overview tab bar + next card stays',
+    state: at({}),
+    key: 'next-card',
+    expected: { focus: 'tabs', card: 'brief' },
+  },
+  {
+    name: 'Artifacts + down selects the next link',
+    state: inCard('artifacts'),
+    key: 'down',
+    expected: { link: 1, card: 'artifacts', cardScroll: INITIAL_VIEW.cardScroll },
+  },
+  {
+    name: 'Artifacts + down stops at the last link',
+    state: { ...inCard('artifacts'), link: 1 },
     key: 'down',
     expected: { link: 1 },
   },
   {
-    name: 'Overview link 1 + up selects link 0',
-    state: at({ focus: 'panel', link: 1 }),
+    name: 'Artifacts + up selects the previous link',
+    state: { ...inCard('artifacts'), link: 1 },
     key: 'up',
     expected: { link: 0, focus: 'panel' },
+  },
+  {
+    name: 'Artifacts without links + down scrolls one line',
+    state: inCard('artifacts'),
+    key: 'down',
+    context: { linkCount: 0 },
+    expected: { link: 0, cardScroll: { ...INITIAL_VIEW.cardScroll, artifacts: 1 } },
+  },
+  {
+    name: 'Artifacts without links + down stops at the last line',
+    state: inCard('artifacts', 5),
+    key: 'down',
+    context: { linkCount: 0 },
+    expected: { cardScroll: { ...INITIAL_VIEW.cardScroll, artifacts: 5 } },
+  },
+  {
+    name: 'Brief + down scrolls one line and leaves the other cards',
+    state: inCard('brief'),
+    key: 'down',
+    expected: { link: 0, cardScroll: { ...INITIAL_VIEW.cardScroll, brief: 1 } },
+  },
+  {
+    name: 'Decisions + up scrolls one line from the bottom and leaves the other cards',
+    state: inCard('decisions'),
+    key: 'up',
+    expected: { link: 0, cardScroll: { ...INITIAL_VIEW.cardScroll, decisions: 7 } },
+  },
+  {
+    name: 'Decisions + down to the bottom follows new lines',
+    state: inCard('decisions', 7),
+    key: 'down',
+    expected: { cardScroll: { ...INITIAL_VIEW.cardScroll, decisions: FOLLOW } },
+  },
+  {
+    name: 'Live chat + up scrolls one line from the bottom and leaves the other cards',
+    state: inCard('liveChat'),
+    key: 'up',
+    expected: { link: 0, cardScroll: { ...INITIAL_VIEW.cardScroll, liveChat: 19 } },
+  },
+  {
+    name: 'Live chat + down to the bottom follows new lines',
+    state: inCard('liveChat', 19),
+    key: 'down',
+    expected: { cardScroll: { ...INITIAL_VIEW.cardScroll, liveChat: FOLLOW } },
   },
   {
     name: 'L opens the Log tab at the end of the output',
@@ -316,6 +392,36 @@ describe('stepFocus', () => {
   });
 });
 
+describe('stepFocus between the Overview cards', () => {
+  it.each([
+    { key: 'next-card', visited: ['artifacts', 'decisions', 'liveChat', 'brief'] },
+    { key: 'prev-card', visited: ['liveChat', 'decisions', 'artifacts', 'brief'] },
+  ] as const)('$key visits $visited from Brief', ({ key, visited }) => {
+    let state = inCard('brief');
+
+    const cards = visited.map(() => {
+      ({ state } = stepFocus(state, key, CONTEXT));
+
+      return state.card;
+    });
+
+    expect(cards).toEqual(visited);
+    expect(state).toEqual(inCard('brief'));
+  });
+
+  it.each(OVERVIEW_CARDS)('up at the top, left and right change nothing in %s', card => {
+    const top = inCard(card, 0);
+
+    (['up', 'left', 'right'] as const).forEach(key => {
+      expect(stepFocus(top, key, CONTEXT).state).toEqual(top);
+    });
+  });
+
+  it.each(OVERVIEW_CARDS)('esc in %s focuses the tab bar', card => {
+    expect(stepFocus(inCard(card), 'esc', CONTEXT)).toMatchObject({ state: { focus: 'tabs' }, closeView: false });
+  });
+});
+
 describe('viewKeyScope', () => {
   it.each([
     { state: at({ tab: 'brief' }), expected: 'tabs' },
@@ -333,15 +439,6 @@ describe('viewKeyScope', () => {
   });
 });
 
-const MOUSE_CONTEXT: MouseContext = {
-  ...CONTEXT,
-  cards: {
-    brief: { lineCount: 20, viewport: 5 },
-    decisions: { lineCount: 3, viewport: 4 },
-    liveChat: { lineCount: 30, viewport: 10 },
-  },
-};
-
 function wheel(button: 'down' | 'up'): MouseEvent {
   return { kind: 'wheel', button, x: 5, y: 5 };
 }
@@ -357,6 +454,7 @@ interface MouseRow {
   readonly state: ViewState;
   readonly event: MouseEvent;
   readonly target: HitTarget | undefined;
+  readonly context?: Partial<FocusContext>;
   readonly expected: Partial<ViewState>;
   readonly openUrl?: string;
 }
@@ -395,21 +493,51 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     state: at({}),
     event: wheel('down'),
     target: pane('overview-brief'),
-    expected: { cardScroll: { brief: 3, decisions: FOLLOW, liveChat: FOLLOW } },
+    expected: { focus: 'tabs', cardScroll: { ...INITIAL_VIEW.cardScroll, brief: 3 } },
   },
   {
     name: 'wheel up over Live chat scrolls it up from the bottom',
     state: at({}),
     event: wheel('up'),
     target: pane('overview-live-chat'),
-    expected: { cardScroll: { brief: 0, decisions: FOLLOW, liveChat: 17 } },
+    expected: { cardScroll: { ...INITIAL_VIEW.cardScroll, liveChat: 17 } },
   },
   {
-    name: 'wheel up over Decisions that fit stays at the top',
+    name: 'wheel up over Decisions that fit keeps following new lines',
     state: at({}),
     event: wheel('up'),
     target: pane('overview-decisions'),
-    expected: { cardScroll: { brief: 0, decisions: 0, liveChat: FOLLOW } },
+    context: DECISIONS_FIT,
+    expected: { cardScroll: INITIAL_VIEW.cardScroll },
+  },
+  {
+    name: 'wheel down over Decisions to the bottom follows new lines',
+    state: at({ cardScroll: { ...INITIAL_VIEW.cardScroll, decisions: 6 } }),
+    event: wheel('down'),
+    target: pane('overview-decisions'),
+    expected: { cardScroll: INITIAL_VIEW.cardScroll },
+  },
+  {
+    name: 'wheel over a card leaves the focus on another card',
+    state: inCard('brief'),
+    event: wheel('up'),
+    target: pane('overview-decisions'),
+    expected: { focus: 'panel', card: 'brief', cardScroll: { ...INITIAL_VIEW.cardScroll, decisions: 5 } },
+  },
+  {
+    name: 'wheel over a link scrolls the card the link is in',
+    state: at({}),
+    event: wheel('up'),
+    target: { kind: 'link', url: 'https://a.b', linkIndex: undefined, card: 'liveChat' },
+    expected: { focus: 'tabs', cardScroll: { ...INITIAL_VIEW.cardScroll, liveChat: 17 } },
+  },
+  {
+    name: 'wheel down over Artifacts without links scrolls it',
+    state: at({}),
+    event: wheel('down'),
+    target: pane('overview-artifacts'),
+    context: { linkCount: 0 },
+    expected: { focus: 'tabs', link: 0, cardScroll: { ...INITIAL_VIEW.cardScroll, artifacts: 3 } },
   },
   {
     name: 'wheel down over Artifacts selects the next link',
@@ -510,25 +638,26 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     expected: { focus: 'input' },
   },
   {
-    name: 'left press on an Overview card focuses the panel',
-    state: at({}),
+    name: 'left press on an Artifacts link selects and opens it, and focuses Artifacts',
+    state: inCard('liveChat'),
     event: LEFT_PRESS,
-    target: pane('overview-decisions'),
-    expected: { focus: 'panel' },
+    target: { kind: 'link', url: 'https://a.b/pull/6', linkIndex: 1, card: 'artifacts' },
+    expected: { link: 1, focus: 'panel', card: 'artifacts' },
+    openUrl: 'https://a.b/pull/6',
   },
   {
-    name: 'left press on an Artifacts link selects and opens it',
-    state: at({}),
+    name: 'left press on a link in Live chat opens it and focuses Live chat',
+    state: at({ link: 1 }),
     event: LEFT_PRESS,
-    target: { kind: 'link', url: 'https://a.b/pull/6', linkIndex: 1 },
-    expected: { link: 1, focus: 'panel' },
-    openUrl: 'https://a.b/pull/6',
+    target: { kind: 'link', url: 'https://example.com/x', linkIndex: undefined, card: 'liveChat' },
+    expected: { link: 1, focus: 'panel', card: 'liveChat' },
+    openUrl: 'https://example.com/x',
   },
   {
     name: 'left press on a link in Chat opens it and keeps focus',
     state: at({ tab: 'chat' }),
     event: LEFT_PRESS,
-    target: { kind: 'link', url: 'https://example.com/x', linkIndex: undefined },
+    target: { kind: 'link', url: 'https://example.com/x', linkIndex: undefined, card: undefined },
     expected: { focus: 'tabs', link: 0 },
     openUrl: 'https://example.com/x',
   },
@@ -549,11 +678,24 @@ const MOUSE_ROWS: readonly MouseRow[] = [
 ];
 
 describe('stepMouse', () => {
-  it.each(MOUSE_ROWS)('$name', ({ state, event, target, expected, openUrl }) => {
-    const step = stepMouse(state, { event, target }, MOUSE_CONTEXT);
+  it.each(MOUSE_ROWS)('$name', ({ state, event, target, context, expected, openUrl }) => {
+    const step = stepMouse(state, { event, target }, { ...CONTEXT, ...context });
 
     expect(step.state).toMatchObject(expected);
     expect(step.openUrl).toBe(openUrl);
+  });
+
+  it.each([
+    { id: 'overview-brief', card: 'brief' },
+    { id: 'overview-artifacts', card: 'artifacts' },
+    { id: 'overview-decisions', card: 'decisions' },
+    { id: 'overview-live-chat', card: 'liveChat' },
+  ] as const)('a left press on $id focuses $card, from the tab bar or another card', ({ id, card }) => {
+    [at({}), inCard('decisions')].forEach(state => {
+      const step = stepMouse(state, { event: LEFT_PRESS, target: pane(id) }, CONTEXT);
+
+      expect(step.state).toEqual({ ...state, focus: 'panel', card });
+    });
   });
 });
 
@@ -562,7 +704,7 @@ describe('the Files tab without changed files', () => {
     const step = stepMouse(
       at({ tab: 'files' }),
       { event: LEFT_PRESS, target: pane('files-diff') },
-      { ...MOUSE_CONTEXT, changePaths: [] }
+      { ...CONTEXT, changePaths: [] }
     );
 
     expect(step.state.focus).toBe('tabs');

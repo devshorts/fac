@@ -112,13 +112,13 @@ describe('KeyBindingSet.keyText and firstKey', () => {
 describe('KeyBindingSet.footer', () => {
   it('shows the keys in effect', () => {
     expect(footerText(customKeys({ dashboard: { approve: ['g'], graph: ['G'] } }), 'dashboard')).toBe(
-      'up/down move  enter open  J/K reorder  m say  g approve  t talk  b back to stage  G graph  ? help  </>/= resize'
+      'up/down move  enter open  / find  J/K reorder  m say  g approve  t talk  b back to stage  ? help  G graph  </>/= resize'
     );
   });
 
   it.each([
     { name: 'one action of a pair', overrides: { down: [] }, expected: 'up move  enter open' },
-    { name: 'both actions of a pair', overrides: { up: [], down: [] }, expected: 'enter open  J/K reorder' },
+    { name: 'both actions of a pair', overrides: { up: [], down: [] }, expected: 'enter open  / find' },
   ])('drops $name when unbound', ({ overrides: dashboard, expected }) => {
     expect(footerText(customKeys({ dashboard }), 'dashboard').startsWith(expected)).toBe(true);
   });

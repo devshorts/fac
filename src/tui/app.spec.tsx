@@ -294,7 +294,7 @@ describe('TUI App task list', () => {
     const h = await started([taskView('T-001', { status: 'running' })]);
 
     expect(h.frame()).toContain(
-      'up/down move  enter open  J/K reorder  m say  a approve  t talk  b back to stage  g graph  ? help'
+      'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help'
     );
 
     expect(h.frame()).not.toContain('A all');

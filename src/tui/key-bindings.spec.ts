@@ -30,8 +30,8 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'confirm')).toBeUndefined();
   });
 
-  it('gives esc a meaning at every task view level and in the prompt, not in the list', () => {
-    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'dashboard')).toBeUndefined();
+  it('gives esc a meaning at every task view level and in the prompt, and clears the search in the list', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'dashboard')).toBe('clear-search');
 
     const scopes: KeyScope[] = [
       'tabs',
@@ -259,6 +259,20 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
   });
 });
 
+describe('the search key', () => {
+  it('finds tasks with / in the list only', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('/', inkKey(), 'dashboard')).toBe('search');
+    expect(DEFAULT_KEY_BINDINGS.resolve('/', inkKey(), 'tabs')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.resolve('/', inkKey(), 'prompt')).toBeUndefined();
+  });
+
+  it('is in the list section of the ? overlay with the key that clears the search', () => {
+    const keys = DEFAULT_KEY_BINDINGS.helpRows('list').map(row => row.key);
+
+    expect(keys).toEqual(expect.arrayContaining(['/', 'esc']));
+  });
+});
+
 describe('KEY_BINDINGS', () => {
   it('binds each (action, scope) pair once', () => {
     const pairs = KEY_BINDINGS.flatMap(binding => binding.scopes.map(scope => `${binding.action}@${scope}`));
@@ -299,7 +313,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     {
       scope: 'dashboard',
       expected:
-        'up/down move  enter open  J/K reorder  m say  a approve  t talk  b back to stage  g graph  ? help  </>/= resize',
+        'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help  g graph  </>/= resize',
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'gate', expected: 'up/down move  esc back to list  ? help' },

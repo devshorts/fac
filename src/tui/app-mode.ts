@@ -5,7 +5,7 @@ import type { NewTaskStep } from './new-task-form.js';
 /** Which screen App shows under any overlay. */
 export type Screen = { kind: 'list' } | { kind: 'view'; taskId: string };
 
-/** What App is doing on top of the screen: browsing, an overlay, a line input, the approve prompt, the stage picker or the new-task form. */
+/** What App is doing on top of the screen: browsing, an overlay, a line input, the task search, the approve prompt, the stage picker or the new-task form. */
 export type Mode =
   | StagePickMode
   | { kind: 'browse' }
@@ -13,7 +13,8 @@ export type Mode =
   | { kind: 'graph'; tab: GraphTab; scroll: number }
   | { kind: 'help'; scroll: number }
   | { kind: 'line'; purpose: LinePurpose; taskId: string }
-  | { kind: 'new-task'; step: NewTaskStep };
+  | { kind: 'new-task'; step: NewTaskStep }
+  | { kind: 'search' };
 
 /** The "Resume <id> from:" picker; stages is taken when b is pressed so the row never changes under the highlight. */
 export interface StagePickMode {

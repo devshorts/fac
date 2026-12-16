@@ -1,7 +1,7 @@
 import { type Key, Text } from 'ink';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { editLine, EMPTY_EDITOR, visibleInputText } from './line-editor.js';
+import { editLine, EMPTY_EDITOR, type LineEditorState, visibleInputText } from './line-editor.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 import { toneColor } from './text/theme.js';
 
@@ -11,6 +11,10 @@ export interface LineInputProps {
   readonly prompt: string;
   readonly onSubmit: (text: string) => void;
   readonly onCancel: () => void;
+  /** Called with the untrimmed text after each edit; not after a submit. */
+  readonly onChange?: (text: string) => void;
+  /** Text the input opens with; empty by default. */
+  readonly initialText?: string;
   /** Columns of the row; typing past the edge scrolls the text instead of wrapping. */
   readonly width: number;
   /** Dim text after the cursor. */
@@ -36,12 +40,21 @@ export function LineInput({
   prompt,
   onSubmit,
   onCancel,
+  onChange,
+  initialText = EMPTY_EDITOR.text,
   width,
   hint = SEND_HINT,
   error,
   commandOf = enterOrEscape,
 }: LineInputProps) {
-  const [editor, setEditor] = useState(EMPTY_EDITOR);
+  const [editor, setEditor] = useState<LineEditorState>({ text: initialText });
+  // Ink can run several key events before the next render, so each one builds on the previous result.
+  const latest = useRef(editor);
+
+  const changeEditor = (next: LineEditorState) => {
+    latest.current = next;
+    setEditor(next);
+  };
 
   useTerminalInput(
     {
@@ -53,17 +66,18 @@ export function LineInput({
           return;
         }
         if (command === 'submit') {
-          setEditor(EMPTY_EDITOR);
-          onSubmit(editor.text.trim());
+          const text = latest.current.text.trim();
+          changeEditor(EMPTY_EDITOR);
+          onSubmit(text);
 
           return;
         }
 
-        setEditor(current => {
-          const result = editLine(current, input, key);
-
-          return result.kind === 'edit' ? result.state : current;
-        });
+        const result = editLine(latest.current, input, key);
+        if (result.kind === 'edit') {
+          changeEditor(result.state);
+          onChange?.(result.state.text);
+        }
       },
     },
     { isActive: true }

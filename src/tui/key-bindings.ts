@@ -3,6 +3,7 @@ export type KeyAction =
   | 'approve'
   | 'cancel-task'
   | 'clean'
+  | 'clear-search'
   | 'confirm-no'
   | 'confirm-yes'
   | 'copy'
@@ -49,6 +50,7 @@ export type KeyAction =
   | 'reply'
   | 'reply-editor'
   | 'resume-from'
+  | 'search'
   | 'send-file-chat'
   | 'send-message'
   | 'send-prompt'
@@ -245,6 +247,21 @@ const DASHBOARD_ROWS: readonly KeyBinding[] = [
     keys: ['enter'],
     description: 'Open the selected task in the task view',
     footer: { label: 'open' },
+    helpSection: 'list',
+  },
+  {
+    action: 'search',
+    scopes: DASHBOARD,
+    keys: ['/'],
+    description: 'Find tasks by id or title; enter keeps the search',
+    footer: { label: 'find' },
+    helpSection: 'list',
+  },
+  {
+    action: 'clear-search',
+    scopes: DASHBOARD,
+    keys: ['esc'],
+    description: 'Clear the search and show every task',
     helpSection: 'list',
   },
   {
@@ -787,7 +804,7 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     scopes: DASHBOARD,
     keys: ['g'],
     description: 'Show the workflow graph',
-    footer: { label: 'graph' },
+    footer: { label: 'graph', order: 1 },
     helpSection: 'list',
   },
   {
@@ -803,7 +820,7 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     scopes: DASHBOARD,
     keys: ['<'],
     description: 'Narrow the task list; drag the border between the panes too',
-    footer: { label: 'resize', actions: ['split-narrow', 'split-widen', 'split-reset'] },
+    footer: { label: 'resize', actions: ['split-narrow', 'split-widen', 'split-reset'], order: 1 },
     helpSection: 'list',
   },
   {

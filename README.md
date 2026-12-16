@@ -140,6 +140,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | up/k, down/j                 | select a task in the list                                                                                                                         |
 | enter                        | open the selected task in the task view                                                                                                           |
 | right/l/tab                  | focus the gate questions in the detail pane; up/k and down/j move through the options, and esc, left or h returns to the list                     |
+| /                            | find tasks by id or title as you type; enter keeps the search, esc clears it, and the reorder keys wait until it is cleared                       |
 | K/shift+up, J/shift+down     | move the selected queued task up or down one place (option+up/down too)                                                                           |
 | T/shift+home, B/shift+end    | move the selected queued task to the top or bottom of the queue                                                                                   |
 | <, >, =                      | narrow or widen the task list beside the detail, or restore the default split                                                                     |
@@ -148,7 +149,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | up/k, down/j                 | Brief and Log: scroll; up at the top returns to the tab bar                                                                                       |
 | tab, shift+tab               | Overview: focus the next or previous card: Stage times, Why it went back, Now, Changes, Links, Decisions, Brief                                   |
 | up/k, down/j                 | Overview: scroll the focused card, or select a link in Links when it has any; esc returns to the tab bar                                          |
-| esc                          | step back one level: task file or diff, its list, tab bar, task list; also closes the graph, the approve prompt, the stage picker and line inputs |
+| esc                          | step back one level: task file or diff, its list, tab bar, task list; clear the search; close the graph, any prompt, the stage picker or an input |
 | up/k, down/j, right/l, enter | Context: pick a task file, then right/l or enter reads it; esc returns to the list                                                                |
 | up/k, down/j, right/l, enter | Files: pick a changed file, then right/l or enter shows its diff; esc returns to the list                                                         |
 | [, ]                         | Files, in a diff: select the previous or next hunk                                                                                                |

@@ -47,11 +47,13 @@ const POLL_MS = 10;
 const WAIT_TIMEOUT_MS = 2000;
 /** The tail of the r/t line's LineInput hint. */
 const LINE_INPUT_HINT = 'esc to cancel)';
+/** The tail of the search input's hint. */
+const SEARCH_HINT = 'esc to clear)';
 const NEW_TASK_TEXT_FOOTER = 'enter next  esc cancel';
 const CHAT_INPUT_FOOTER = 'esc leave input';
 const PROMPT_FOOTER = 'esc leave prompt';
 /** One of these is on screen whenever typed text goes to an input. */
-const TEXT_ENTRY_MARKERS = [LINE_INPUT_HINT, NEW_TASK_TEXT_FOOTER, CHAT_INPUT_FOOTER, PROMPT_FOOTER];
+const TEXT_ENTRY_MARKERS = [LINE_INPUT_HINT, SEARCH_HINT, NEW_TASK_TEXT_FOOTER, CHAT_INPUT_FOOTER, PROMPT_FOOTER];
 const TAB_LABEL = /^ (Overview|Chat|Brief|Context \(\d+\)|Files|Log) $/;
 /** A task-list row: the border, a space, the three-column gutter, then the id. */
 const SELECTED_ROW = /^│ [ !\d]{3}(T-\d{3}) /;

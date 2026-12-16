@@ -45,6 +45,7 @@ class RecordingControls implements TuiControls {
   readonly approvals: PendingApproval[] = [];
   readonly armed: { taskId: string; notice: string }[] = [];
   changeRefreshes = 0;
+  clearedSearches = 0;
   closedApprovals = 0;
   closedStagePickers = 0;
   diffExtensions = 0;
@@ -83,6 +84,10 @@ class RecordingControls implements TuiControls {
   }
 
   readonly askLine = (): void => undefined;
+
+  clearSearch(): void {
+    this.clearedSearches += 1;
+  }
 
   closeApproval(): void {
     this.closedApprovals += 1;
@@ -161,6 +166,8 @@ class RecordingControls implements TuiControls {
   openNewTask(): void {
     this.formsOpened += 1;
   }
+
+  readonly openSearch = (): void => undefined;
 
   openStagePicker(taskId: string, stages: readonly string[]): void {
     this.stagePickers.push({ taskId, stages });
@@ -243,6 +250,7 @@ async function press(
     pickedStage: undefined,
     newTaskStep: undefined,
     armedCancel: undefined,
+    searching: false,
     selectedLink: undefined,
     gateTarget: undefined,
     firstKey: dashboardKeys(DEFAULT_KEY_BINDINGS),
@@ -272,6 +280,21 @@ function taskWithStatus(h: DriverHarness, status: TaskStatus): string {
 function inboxTypes(h: DriverHarness, taskId: string): string[] {
   return h.store.readInbox(taskId, 0).events.map(event => event.type);
 }
+
+describe('reorder keys during a search', () => {
+  it.each(['queue-up', 'queue-down', 'queue-top', 'queue-bottom'] as const)(
+    '%s only says to clear the search when no key does it',
+    async action => {
+      const h = harness();
+      const firstKey = dashboardKeys(customKeys({ dashboard: { 'clear-search': [] } }));
+
+      const { controls } = await press(h, { action, deps: { searching: true, firstKey } });
+
+      expect(controls.notices).toEqual(['Clear the search first: it may hide queued tasks.']);
+      expect(controls.selected).toEqual([]);
+    }
+  );
+});
 
 describe('dashboard pane keys', () => {
   it.each<TaskStatus>(['blocked', 'failed', 'awaiting_gate', 'running'])(
@@ -683,6 +706,14 @@ describe('new-task form', () => {
     const { controls } = await press(h, { action: 'new' });
 
     expect(controls.formsOpened).toBe(1);
+  });
+
+  it('form-pick at the start step clears the search, so the new task shows', async () => {
+    const h = harness();
+
+    const { controls } = await press(h, { action: 'form-pick', deps: { newTaskStep: startStep, searching: true } });
+
+    expect(controls.clearedSearches).toBe(1);
   });
 
   it('form-pick at the start step creates a held task with the brief and selects it', async () => {

@@ -56,6 +56,8 @@ export interface RunOutcome {
    * it includes earlier runs of a resumed session). undefined when not reported.
    */
   sessionCostUsd: number | undefined;
+  /** True when resumeSessionId names a session the CLI no longer has; no turn ran and no channel message was taken. */
+  sessionMissing?: boolean;
   /** A fac-authored remark about how the run ended, e.g. that fac ended the process; absent when there is none. */
   note?: string;
 }

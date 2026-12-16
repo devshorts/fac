@@ -29,6 +29,18 @@ function resultLine(text: string, sessionId: string = SESSION): string {
   return JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: sessionId });
 }
 
+function failedStartLine(reason?: string): string {
+  return JSON.stringify({
+    type: 'result',
+    subtype: 'error_during_execution',
+    is_error: true,
+    session_id: 'old-session',
+    ...(reason === undefined ? {} : { startup_failure_reason: reason }),
+  });
+}
+
+const HOOK_LINE = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: 'old-session' });
+const MISSING_SESSION_LINE = requiredValue(readFixture('claude-missing-session.ndjson')[0], 'missing-session line');
 const KEEP_ALIVE = JSON.stringify({ type: 'keep_alive' });
 
 function sentTexts(child: ScriptedProcess): unknown[] {
@@ -359,6 +371,114 @@ describe('ClaudeRunner', () => {
 
     expect(runner.formatLogLine(resultLine('all good'))).toBe('result: all good');
     expect(runner.formatLogLine(initLine())).toBeUndefined();
+  });
+});
+
+describe('ClaudeRunner resume', () => {
+  /** Writes the lines in reply to the first message, then exits. */
+  function failingLauncher(lines: readonly string[], exitCode = 1): ScriptedProcessLauncher {
+    return new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          lines.forEach(line => {
+            child.emit(line);
+          });
+
+          child.exit(exitCode);
+        },
+      ]);
+    });
+  }
+
+  it('reports a missing session and takes no message', async () => {
+    const factory = RunRequestFactory.forTest();
+    const launcher = failingLauncher([MISSING_SESSION_LINE]);
+    factory.channel.queueMessage('also do X');
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create({ resumeSessionId: 'old-session' }));
+
+    expect(outcome).toMatchObject({ sessionMissing: true, exitCode: 1, turnTexts: [], stopped: false });
+    expect(launcher.spawnedAt(0).stdinEnded).toBe(true);
+    expect(factory.channel.messages).toEqual(['also do X']);
+  });
+
+  it.each([
+    { name: 'an error result without a reason', lines: [failedStartLine()], resumeSessionId: 'old-session' },
+    { name: 'another startup failure', lines: [failedStartLine('other_reason')], resumeSessionId: 'old-session' },
+    { name: 'an exit without a result', lines: [], resumeSessionId: 'old-session' },
+    { name: 'a new session', lines: [MISSING_SESSION_LINE], resumeSessionId: undefined },
+  ])('does not report a missing session for $name', async ({ lines, resumeSessionId }) => {
+    const factory = RunRequestFactory.forTest();
+    const launcher = failingLauncher(lines);
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create({ resumeSessionId }));
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome).not.toHaveProperty('sessionMissing');
+  });
+
+  it('keeps the failing exit code when a process that reported a missing session has to be ended', async () => {
+    const factory = RunRequestFactory.forTest();
+    const scheduler = new ManualTimerScheduler();
+
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(MISSING_SESSION_LINE);
+        },
+      ]);
+    });
+
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(
+      factory.create({ resumeSessionId: 'old-session' })
+    );
+
+    await vi.waitFor(() => {
+      expect(scheduler.scheduledCount).toBe(1);
+    });
+
+    scheduler.advance(60_000);
+
+    expect(await running).toMatchObject({ sessionMissing: true, exitCode: 143 });
+  });
+
+  it('sends a waiting message only after claude reports the resumed session', async () => {
+    const factory = RunRequestFactory.forTest();
+
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(HOOK_LINE);
+        },
+        () => {
+          child.emit(resultLine('did both', 'old-session'));
+        },
+      ]);
+
+      exitOnStdinEnd(child);
+    });
+
+    factory.channel.queueMessage('also do X');
+    const running = new ClaudeRunner({ launcher, env }).run(factory.create({ resumeSessionId: 'old-session' }));
+
+    await vi.waitFor(() => {
+      expect(factory.logLines()).toContain(HOOK_LINE);
+    });
+
+    const pollsAtHook = factory.channel.polls;
+
+    await vi.waitFor(() => {
+      expect(factory.channel.polls).toBeGreaterThan(pollsAtHook + 1);
+    });
+
+    const child = launcher.spawnedAt(0);
+    const sentBeforeInit = sentTexts(child);
+    child.emit(initLine('old-session'));
+    const outcome = await running;
+
+    expect(sentBeforeInit).toEqual(['Write plan.md.']);
+    expect(sentTexts(child)).toEqual(['Write plan.md.', 'also do X']);
+    expect(outcome.turnTexts).toEqual(['did both']);
   });
 });
 

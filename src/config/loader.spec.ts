@@ -438,6 +438,182 @@ stages:
     ]);
   });
 
+  describe('stages with several personas', () => {
+    const FILE = '.factory/factory.yaml';
+    const TASTERS = ['salt', 'heat', 'sour'];
+
+    function writeTasters(extra: Partial<Record<string, string>> = {}): void {
+      for (const name of TASTERS) {
+        const own = extra[name] ?? `writes: [${name}.md]\n`;
+        fixture.write(`personas/${name}.yaml`, `name: ${name}\ndescription: Tastes\nprompt: Taste it.\n${own}`);
+      }
+    }
+
+    /** A workflow whose only stage is taste, with `entries` as its flow-style personas and `fields` as more keys. */
+    function writeTaste(entries: readonly string[], fields: readonly string[] = []): void {
+      const lines = [
+        'stages:',
+        '  - name: taste',
+        '    description: Taste it',
+        ...fields.map(field => `    ${field}`),
+        '    personas:',
+        ...entries.map(entry => `      - ${entry}`),
+      ];
+
+      fixture.write('factory.yaml', `${lines.join('\n')}\n`);
+    }
+
+    it('loads the entries with their overrides and sizes', () => {
+      writeTasters();
+
+      writeTaste([
+        '{ persona: salt, sizes: [medium, large] }',
+        '{ persona: heat, reads: [brief.md], writes: [warm.md] }',
+      ]);
+
+      const { workflow, personas } = loadFactoryConfig(fixture.paths);
+
+      expect(workflow.stages[0]).toEqual({
+        name: 'taste',
+        description: 'Taste it',
+        gate: 'auto',
+        maxLoops: 2,
+        conflictLoops: 5,
+        personas: [
+          { persona: 'salt', sizes: ['medium', 'large'] },
+          { persona: 'heat', reads: ['brief.md'], writes: ['warm.md'] },
+        ],
+      });
+
+      expect(personas.get('salt')?.runsCheck).toBe(true);
+    });
+
+    it('loads a list of one persona', () => {
+      writeTasters();
+      writeTaste(['{ persona: salt }']);
+
+      expect(loadFactoryConfig(fixture.paths).workflow.stages[0]).toMatchObject({ personas: [{ persona: 'salt' }] });
+    });
+
+    it.each([
+      {
+        problem: 'an unknown persona',
+        entries: ['{ persona: salt }', '{ persona: bitter }'],
+        path: 'stages.0.personas.1.persona',
+        message: 'unknown persona "bitter" (no .factory/personas/bitter.yaml)',
+      },
+      {
+        problem: 'a persona with full permissions',
+        personas: { heat: 'permissions: full\n' },
+        entries: ['{ persona: salt }', '{ persona: heat }'],
+        path: 'stages.0.personas.1.persona',
+        message: 'persona "heat" has permissions: full; the personas of a stage share one worktree',
+      },
+      {
+        problem: 'two personas that write one file',
+        entries: ['{ persona: salt }', '{ persona: heat, writes: [salt.md] }'],
+        path: 'stages.0.personas',
+        message: '"salt" and "heat" both write salt.md',
+      },
+      {
+        problem: 'a persona that captures to a file another writes, for sizes that do not overlap',
+        personas: { sour: 'captureTo: salt.md\n' },
+        entries: ['{ persona: salt, sizes: [small] }', '{ persona: sour, sizes: [medium, large] }'],
+        path: 'stages.0.personas',
+        message: '"salt" and "sour" both write salt.md',
+      },
+      {
+        problem: 'a persona listed twice',
+        entries: ['{ persona: salt }', '{ persona: heat }', '{ persona: salt }'],
+        path: 'stages.0.personas.2.persona',
+        message: 'persona "salt" is listed twice (stage "taste")',
+      },
+      {
+        problem: 'a size that no entry runs for',
+        entries: ['{ persona: salt, sizes: [medium] }', '{ persona: heat, sizes: [large] }'],
+        path: 'stages.0.personas',
+        message: 'no persona runs for size small (stage "taste")',
+      },
+      {
+        problem: 'a gate other than auto',
+        fields: ['gate: human'],
+        entries: ['{ persona: salt }'],
+        path: 'stages.0.gate',
+        message: 'a stage with personas supports only gate: auto (stage "taste")',
+      },
+    ])('rejects $problem', ({ personas, entries, fields, path: issuePath, message }) => {
+      writeTasters(personas);
+      writeTaste(entries, fields);
+
+      expect(fixture.configError().issues).toEqual([{ file: FILE, path: issuePath, message }]);
+    });
+
+    it('checks sizes only against the sizes the stage runs for', () => {
+      writeTasters();
+
+      writeTaste(
+        ['{ persona: salt, sizes: [medium] }', '{ persona: heat, sizes: [large] }'],
+        ['sizes: [medium, large]']
+      );
+
+      expect(loadFactoryConfig(fixture.paths).workflow.stages[0]?.sizes).toEqual(['medium', 'large']);
+    });
+
+    it('reports an empty list once', () => {
+      fixture.write('factory.yaml', 'stages:\n  - { name: taste, description: Taste it, personas: [] }\n');
+
+      expect(fixture.configError().issues).toEqual([
+        { file: FILE, path: 'stages.0.personas', message: stringContaining('Too small') },
+      ]);
+    });
+
+    it('accepts a persona that captures its final message to a file it also writes', () => {
+      writeTasters({ sour: 'writes: [sour.md]\ncaptureTo: sour.md\n' });
+      writeTaste(['{ persona: salt }', '{ persona: sour }']);
+
+      expect(() => loadFactoryConfig(fixture.paths)).not.toThrow();
+    });
+
+    it('rejects a skipUnless that names the stage', () => {
+      writeTasters();
+      writeTaste(['{ persona: salt }']);
+      const taste = fs.readFileSync(path.join(root, FILE), 'utf8');
+
+      fixture.write(
+        'factory.yaml',
+        `${taste}  - { name: ship, description: Ship it, run: echo, skipUnless: { stage: taste, signal: BLAND } }\n`
+      );
+
+      expect(fixture.configError().issues).toEqual([
+        {
+          file: FILE,
+          path: 'stages.1.skipUnless.stage',
+          message: 'skipUnless.stage "taste" must name an earlier persona stage (stage "ship")',
+        },
+      ]);
+    });
+
+    it('reports both mistakes in one entry', () => {
+      writeTasters();
+      writeTaste(['{ persona: 5, sizes: [huge] }']);
+
+      const { issues } = fixture.configError();
+
+      expect(issues.map(issue => issue.path)).toEqual(['stages.0.personas.0.persona', 'stages.0.personas.0.sizes.0']);
+    });
+
+    it('reports a persona listed twice while another stage is invalid', () => {
+      writeTasters();
+      writeTaste(['{ persona: salt }', '{ persona: salt }']);
+      const taste = fs.readFileSync(path.join(root, FILE), 'utf8');
+      fixture.write('factory.yaml', `${taste}  - { name: ship, run: echo }\n`);
+
+      const { issues } = fixture.configError();
+
+      expect(issues.map(issue => issue.path)).toEqual(['stages.0.personas.1.persona', 'stages.1.description']);
+    });
+  });
+
   it('rejects a skipUnless signal that is not upper snake case', () => {
     fixture.write(
       'factory.yaml',

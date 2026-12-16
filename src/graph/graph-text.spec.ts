@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { GraphFixtures } from '../testing/graph-fixtures.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { formatGraphText, graphTextLines } from './graph-text.js';
 import { buildWorkflowGraph } from './workflow-graph.js';
 
@@ -65,6 +66,23 @@ describe('formatGraphText', () => {
     expect(text.split('\n')[0]).toBe('T-001 (build, awaiting_gate)');
     expect(text).toContain('build x2 <- current');
     expect(text).toContain('plan x2');
+  });
+});
+
+describe('formatGraphText with several personas in a stage', () => {
+  it('names every persona with its runner and sizes, and the loop', () => {
+    const tasting = new TastingWorkflow({
+      entries: { salt: { sizes: ['medium', 'large'] } },
+      personas: { sour: { model: 'opus' } },
+    });
+
+    const text = formatGraphText(buildWorkflowGraph(tasting.config()));
+
+    expect(lineOf(text, '+-- taste')).toMatch(
+      /^\+-- taste {2}salt \(claude\) \[medium, large\] \+ heat \(claude\) \+ sour \(claude opus\)\s+gate auto$/
+    );
+
+    expect(text).toContain('|   `-- taste --FAIL--> cook (max 1)');
   });
 });
 

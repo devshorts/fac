@@ -1,15 +1,29 @@
 import type { SkipUnless, TaskSize } from '../config/schema.js';
 
-import { type GraphRunner, laneSizes, type LoopEdge, type WorkflowGraph } from './workflow-graph.js';
+import { type GraphPersona, type GraphRunner, laneSizes, type LoopEdge, type WorkflowGraph } from './workflow-graph.js';
 
-/** `planner (claude)`, `synthesizer (claude opus)`, `command`, `cleanup`, `apply-onboarding` or `trial-checks`. */
+/** ` [medium, large]` after a persona that runs only for those sizes; empty when it runs for every size. */
+export function entrySizesLabel(sizes: readonly TaskSize[] | null | undefined): string {
+  return sizes === null || sizes === undefined ? '' : ` [${sizes.join(', ')}]`;
+}
+
+function personaLabel({ persona, runner, model }: Omit<GraphPersona, 'sizes'>): string {
+  return `${persona} (${model === null ? runner : `${runner} ${model}`})`;
+}
+
+/**
+ * `planner (claude)`, `synthesizer (claude opus)`, `command`, `cleanup`, `apply-onboarding` or `trial-checks`; a stage
+ * with several personas joins them with ` + `, each with its sizes.
+ */
 export function runnerLabel(runner: GraphRunner): string {
-  if (runner.kind !== 'persona') {
-    return runner.kind;
+  if (runner.kind === 'persona') {
+    return personaLabel(runner);
   }
-  const engine = runner.model === null ? runner.runner : `${runner.runner} ${runner.model}`;
+  if (runner.kind === 'personas') {
+    return runner.personas.map(entry => `${personaLabel(entry)}${entrySizesLabel(entry.sizes)}`).join(' + ');
+  }
 
-  return `${runner.persona} (${engine})`;
+  return runner.kind;
 }
 
 /** `if plan-review FINDINGS`. */

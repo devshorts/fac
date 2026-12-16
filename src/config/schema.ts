@@ -38,6 +38,13 @@ export const PersonaSchema = z.strictObject({
 });
 export type Persona = z.infer<typeof PersonaSchema>;
 
+/** Every task file a run of the persona produces: writes, then captureTo, deduped. */
+export function personaOutputs(persona: Pick<Persona, 'captureTo' | 'writes'>): string[] {
+  const captured = persona.captureTo === undefined ? [] : [persona.captureTo];
+
+  return [...new Set([...persona.writes, ...captured])];
+}
+
 /**
  * Gates apply AFTER a stage passes.
  * auto: continue. human: wait for approve/reply. if-needed: wait only when the persona says `NEEDS_HUMAN: YES`
@@ -96,6 +103,58 @@ export const PersonaStageSchema = z.strictObject({
 });
 export type PersonaStage = z.infer<typeof PersonaStageSchema>;
 
+/** One persona of a stage that runs several. */
+export const PersonaEntrySchema = z.strictObject({
+  persona: z.string(),
+  /** Replaces persona.reads for this stage; see config/stage-persona.ts. */
+  reads: z.array(z.string()).optional(),
+  /** Replaces persona.writes for this stage; see config/stage-persona.ts. */
+  writes: z.array(z.string()).optional(),
+  /** Task sizes this persona runs for; absent = every size the stage runs for. A task without a size runs every entry. */
+  sizes: z.array(TaskSizeSchema).min(1).optional(),
+});
+export type PersonaEntry = z.infer<typeof PersonaEntrySchema>;
+
+/** Runs and sessions are told apart by persona name, so each name may appear once; each size needs a persona to run. */
+function checkPersonaEntries(
+  stage: { personas: readonly PersonaEntry[]; sizes?: readonly TaskSize[] },
+  ctx: z.RefinementCtx
+): void {
+  if (stage.personas.length === 0) {
+    return;
+  }
+  const listed = new Set<string>();
+
+  stage.personas.forEach(({ persona }, index) => {
+    if (listed.has(persona)) {
+      const message = `persona "${persona}" is listed twice`;
+      ctx.addIssue({ code: 'custom', path: ['personas', index, 'persona'], message });
+    }
+    listed.add(persona);
+  });
+
+  for (const size of stage.sizes ?? TaskSizeSchema.options) {
+    if (!stage.personas.some(entry => entry.sizes === undefined || entry.sizes.includes(size))) {
+      ctx.addIssue({ code: 'custom', path: ['personas'], message: `no persona runs for size ${size}` });
+    }
+  }
+}
+
+/**
+ * Runs each entry that fits the task's size, in list order, and combines their results into one: the stage passes only
+ * when every persona passes, and loops back at most once per round (see engine/persona-results.ts).
+ */
+export const PersonaGroupStageSchema = z
+  .strictObject({
+    ...stageCommon,
+    ...loopFields,
+    /** Only auto: every persona of a gated stage would write the same gate.json, and a reply resumes one session. */
+    gate: z.literal('auto', { error: 'a stage with personas supports only gate: auto' }).default('auto'),
+    personas: z.array(PersonaEntrySchema).min(1),
+  })
+  .superRefine(checkPersonaEntries);
+export type PersonaGroupStage = z.infer<typeof PersonaGroupStageSchema>;
+
 /** Runs `sh -c <run>` in the task worktree with the FAC_* environment (see engine/command-env.ts). */
 export const CommandStageSchema = z.strictObject({ ...stageCommon, ...loopFields, run: z.string().min(1) });
 export type CommandStage = z.infer<typeof CommandStageSchema>;
@@ -114,6 +173,7 @@ export type TrialChecksStage = z.infer<typeof TrialChecksStageSchema>;
 
 export const StageSchema = z.union([
   PersonaStageSchema,
+  PersonaGroupStageSchema,
   CommandStageSchema,
   CleanupStageSchema,
   ApplyOnboardingStageSchema,
@@ -123,6 +183,19 @@ export type Stage = z.infer<typeof StageSchema>;
 
 export function isPersonaStage(stage: Stage): stage is PersonaStage {
   return 'persona' in stage;
+}
+
+export function isPersonaGroupStage(stage: Stage): stage is PersonaGroupStage {
+  return 'personas' in stage;
+}
+
+/** The personas a stage runs, in order: [stage] for a persona stage, a group's entries, [] otherwise. */
+export function personaEntries(stage: Stage): readonly PersonaEntry[] {
+  if (isPersonaGroupStage(stage)) {
+    return stage.personas;
+  }
+
+  return isPersonaStage(stage) ? [stage] : [];
 }
 
 export function isCommandStage(stage: Stage): stage is CommandStage {

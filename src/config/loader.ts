@@ -13,13 +13,18 @@ import { FactoryError } from '../engine/errors.js';
 import {
   type FactoryConfig,
   isApplyOnboardingStage,
-  isPersonaStage,
+  isPersonaGroupStage,
   isTrialChecksStage,
   type Persona,
+  personaEntries,
+  type PersonaGroupStage,
+  personaOutputs,
   PersonaSchema,
+  type Stage,
   type Workflow,
   WorkflowSchema,
 } from './schema.js';
+import { personaForStage } from './stage-persona.js';
 
 export interface ConfigIssue {
   /** Path relative to the repo root; absolute for a file outside it. */
@@ -119,18 +124,76 @@ function checkStagePersonas(
   issues: ConfigIssue[]
 ): void {
   const { paths, workflow, personas } = input;
+  const file = relativeFile(paths, paths.workflowFile);
 
   workflow.stages.forEach((stage, index) => {
-    if (!isPersonaStage(stage) || personas.has(stage.persona)) {
-      return;
-    }
+    const problems = [
+      ...unknownPersonaProblems(stage, { paths, personas }),
+      ...(isPersonaGroupStage(stage) ? groupProblems(stage, personas) : []),
+    ];
 
-    issues.push({
-      file: relativeFile(paths, paths.workflowFile),
-      path: `stages.${index}.persona`,
-      message: `unknown persona "${stage.persona}" (no ${relativeFile(paths, path.join(paths.personasDir, `${stage.persona}.yaml`))})`,
-    });
+    issues.push(
+      ...problems.map(problem => ({ file, path: `stages.${index}.${problem.path}`, message: problem.message }))
+    );
   });
+}
+
+/** An issue whose path starts inside its stage. */
+type StageProblem = Pick<ConfigIssue, 'message' | 'path'>;
+
+function unknownPersonaProblems(
+  stage: Stage,
+  { paths, personas }: { paths: FactoryPaths; personas: ReadonlyMap<string, Persona> }
+): StageProblem[] {
+  return personaEntries(stage).flatMap(({ persona }, index) => {
+    if (personas.has(persona)) {
+      return [];
+    }
+    const expected = relativeFile(paths, path.join(paths.personasDir, `${persona}.yaml`));
+
+    return [
+      {
+        path: isPersonaGroupStage(stage) ? `personas.${index}.persona` : 'persona',
+        message: `unknown persona "${persona}" (no ${expected})`,
+      },
+    ];
+  });
+}
+
+function groupProblems(stage: PersonaGroupStage, personas: ReadonlyMap<string, Persona>): StageProblem[] {
+  return [...fullPermissionProblems(stage, personas), ...sharedFileProblems(stage, personas)];
+}
+
+function fullPermissionProblems(stage: PersonaGroupStage, personas: ReadonlyMap<string, Persona>): StageProblem[] {
+  return stage.personas.flatMap(({ persona }, index) => {
+    if (personas.get(persona)?.permissions !== 'full') {
+      return [];
+    }
+    const message = `persona "${persona}" has permissions: full; the personas of a stage share one worktree`;
+
+    return [{ path: `personas.${index}.persona`, message }];
+  });
+}
+
+/** Sizes do not matter: a task without a size runs every entry. */
+function sharedFileProblems(stage: PersonaGroupStage, personas: ReadonlyMap<string, Persona>): StageProblem[] {
+  const writers = new Map<string, string>();
+  const problems: StageProblem[] = [];
+
+  for (const entry of stage.personas) {
+    const persona = personaForStage(personas, entry);
+
+    for (const file of persona === undefined ? [] : personaOutputs(persona)) {
+      const first = writers.get(file);
+      if (first === undefined) {
+        writers.set(file, entry.persona);
+      } else {
+        problems.push({ path: 'personas', message: `"${first}" and "${entry.persona}" both write ${file}` });
+      }
+    }
+  }
+
+  return problems;
 }
 
 /** For paths under stages.<n>: `stage "<name>"` when raw.stages[n].name is a string. */
@@ -148,22 +211,39 @@ function stageIssueContext(raw: unknown, path: readonly PropertyKey[]): string |
 
 /**
  * zod reports a value that fails every branch of a union as one `invalid_union` issue at the union's path, with
- * each branch's issues in `errors`. Report the issues of the branch with the fewest instead, as the branch the
- * author most likely meant, when that branch is unique; otherwise keep the union issue.
+ * each branch's issues in `errors`. Report the issues of the branch the author most likely meant instead (see
+ * intendedBranch), or keep the union issue when that is unclear.
  */
 function unwrapUnionIssues(issue: ZodIssue): ZodIssue[] {
   if (issue.code !== 'invalid_union' || issue.errors.length === 0) {
     return [issue];
   }
-  const counts = issue.errors.map(branch => branch.length);
-  const fewest = Math.min(...counts);
-  if (counts.filter(count => count === fewest).length > 1) {
+  const branch = intendedBranch(issue.errors);
+  if (branch === undefined) {
     return [issue];
   }
 
-  const branch = issue.errors[counts.indexOf(fewest)] ?? [];
-
   return branch.map(inner => ({ ...inner, path: [...issue.path, ...inner.path] })).flatMap(unwrapUnionIssues);
+}
+
+/** The only branch that knows every key of the value, else the only branch with the fewest issues; undefined on a tie. */
+function intendedBranch(branches: readonly ZodIssue[][]): ZodIssue[] | undefined {
+  const fewest = Math.min(...branches.map(branch => branch.length));
+
+  return (
+    onlyMatch(branches, branch => !branch.some(isUnknownRootKey)) ??
+    onlyMatch(branches, branch => branch.length === fewest)
+  );
+}
+
+function onlyMatch<T>(values: readonly T[], matches: (value: T) => boolean): T | undefined {
+  const matching = values.filter(matches);
+
+  return matching.length === 1 ? matching[0] : undefined;
+}
+
+function isUnknownRootKey(issue: ZodIssue): boolean {
+  return issue.code === 'unrecognized_keys' && issue.path.length === 0;
 }
 
 function checkReservedActions(paths: FactoryPaths, workflow: Workflow, issues: ConfigIssue[]): void {

@@ -3,6 +3,7 @@ import {
   isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
+  isPersonaGroupStage,
   isTrialChecksStage,
   loopTarget,
   type Persona,
@@ -16,11 +17,22 @@ import {
 import { sizeSkipReason } from '../engine/stage-skip.js';
 import { type TaskState, type TaskStatus, TERMINAL_STATUSES } from '../tasks/task-state.js';
 
+/** One persona of a stage that runs several. */
+export interface GraphPersona {
+  persona: string;
+  runner: RunnerKind;
+  /** null = runner default. */
+  model: string | null;
+  /** null = every size the stage runs for. */
+  sizes: TaskSize[] | null;
+}
+
 export type GraphRunner =
   | { kind: 'apply-onboarding' }
   | { kind: 'cleanup' }
   | { kind: 'command' }
   | { kind: 'persona'; persona: string; runner: RunnerKind; model: string | null } // null = runner default
+  | { kind: 'personas'; personas: GraphPersona[] } // in run order
   | { kind: 'trial-checks' };
 
 /** Present only when a task is overlaid. current wins over ran/skipped. */
@@ -79,6 +91,19 @@ export interface WorkflowGraphInput {
   task?: GraphTask;
 }
 
+function graphPersona(
+  stageName: string,
+  name: string,
+  personas: ReadonlyMap<string, Persona>
+): Omit<GraphPersona, 'sizes'> {
+  const persona = personas.get(name);
+  if (persona === undefined) {
+    throw new Error(`Stage "${stageName}" names persona "${name}", which is not loaded.`);
+  }
+
+  return { persona: persona.name, runner: persona.runner, model: persona.model ?? null };
+}
+
 function graphRunner(stage: Stage, personas: ReadonlyMap<string, Persona>): GraphRunner {
   if (isCleanupStage(stage)) {
     return { kind: 'cleanup' };
@@ -92,12 +117,17 @@ function graphRunner(stage: Stage, personas: ReadonlyMap<string, Persona>): Grap
   if (isCommandStage(stage)) {
     return { kind: 'command' };
   }
-  const persona = personas.get(stage.persona);
-  if (persona === undefined) {
-    throw new Error(`Stage "${stage.name}" names persona "${stage.persona}", which is not loaded.`);
+  if (isPersonaGroupStage(stage)) {
+    return {
+      kind: 'personas',
+      personas: stage.personas.map(entry => ({
+        ...graphPersona(stage.name, entry.persona, personas),
+        sizes: entry.sizes ?? null,
+      })),
+    };
   }
 
-  return { kind: 'persona', persona: persona.name, runner: persona.runner, model: persona.model ?? null };
+  return { kind: 'persona', ...graphPersona(stage.name, stage.persona, personas) };
 }
 
 function nodeOverlay(stage: Stage, task: GraphTask): NodeOverlay {

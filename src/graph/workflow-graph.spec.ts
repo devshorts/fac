@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { GraphFixtures } from '../testing/graph-fixtures.js';
 import { SizedWorkflow } from '../testing/sized-workflow.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { buildWorkflowGraph, type WorkflowGraph } from './workflow-graph.js';
 
 const { sized, unsized, largeTask, ran } = GraphFixtures;
@@ -58,6 +59,24 @@ describe('buildWorkflowGraph', () => {
     expect(node(graph, 'cleanup').gate).toBe('auto');
     expect(node(graph, 'plan').sizes).toBeNull();
     expect(node(graph, 'plan').skipUnless).toBeNull();
+  });
+
+  it('a stage with several personas lists each with its runner, model and sizes', () => {
+    const tasting = new TastingWorkflow({
+      entries: { salt: { sizes: ['medium', 'large'] } },
+      personas: { heat: { runner: 'agy', model: 'gemini-pro' } },
+    });
+
+    const graph = buildWorkflowGraph(tasting.config());
+
+    expect(node(graph, 'taste').runner).toEqual({
+      kind: 'personas',
+      personas: [
+        { persona: 'salt', runner: 'claude', model: null, sizes: ['medium', 'large'] },
+        { persona: 'heat', runner: 'agy', model: 'gemini-pro', sizes: null },
+        { persona: 'sour', runner: 'claude', model: null, sizes: null },
+      ],
+    });
   });
 
   it('the onboarding workflow names its apply-onboarding and trial-checks actions', () => {

@@ -24,6 +24,11 @@ export interface TaskRecordDeps {
 
 /** The driver's in-memory copy of one task; every change is saved immediately. */
 export class TaskRecord {
+  /** Whether an interrupt has stopped the driver; the record no longer saves and no new run may start. */
+  get halted(): boolean {
+    return this.deps.halted();
+  }
+
   get state(): TaskState {
     return this.current;
   }

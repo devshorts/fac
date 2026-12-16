@@ -23,10 +23,10 @@ const FAIL: StageResult = { kind: 'fail', reason: 'push failed', failureContext:
 
 const shipped = ShippedConfig.load().workflow;
 
-const buildGated: Workflow = {
+const buildGated = EngineFixtures.workflow({
   ...shipped,
   stages: shipped.stages.map(stage => (stage.name === 'build' ? { ...stage, gate: 'human' } : stage)),
-};
+});
 
 function apply(task: TaskState, result: StageResult, over: Workflow = shipped): TaskState {
   return applyStageResult({ task, workflow: over, result, now: FIXTURE_NOW });

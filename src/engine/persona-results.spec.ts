@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+
+import { combinePersonaResults, type PersonaOutcome, type PersonaResult } from './persona-results.js';
+
+const STOPPED: PersonaOutcome = { kind: 'stopped' };
+const ERROR: PersonaOutcome = { kind: 'error', reason: 'salt exited with code 2' };
+const FAIL: PersonaOutcome = { kind: 'fail', reason: 'heat verdict FAIL', failureContext: 'too hot' };
+const PASS: PersonaOutcome = { kind: 'pass' };
+
+function results(...outcomes: PersonaOutcome[]): PersonaResult[] {
+  return outcomes.map(result => ({ result, written: undefined }));
+}
+
+describe('combinePersonaResults', () => {
+  it.each([
+    { kinds: 'all pass', outcomes: [PASS, PASS, PASS], expected: 'pass' },
+    { kinds: 'one failure among passes', outcomes: [PASS, FAIL, PASS], expected: 'fail' },
+    { kinds: 'a failure before an error', outcomes: [FAIL, ERROR, PASS], expected: 'error' },
+    { kinds: 'an error before a stop', outcomes: [FAIL, ERROR, STOPPED], expected: 'stopped' },
+  ])('turns $kinds into $expected', ({ outcomes, expected }) => {
+    expect(combinePersonaResults(results(...outcomes)).kind).toBe(expected);
+  });
+
+  it('joins the reasons of every error and leaves out the failures', () => {
+    const second: PersonaOutcome = { kind: 'error', reason: 'sour exited with code 1' };
+
+    const combined = combinePersonaResults(results(ERROR, FAIL, second));
+
+    expect(combined).toEqual({ kind: 'error', reason: 'salt exited with code 2; sour exited with code 1' });
+  });
+
+  it('gives the reason and files of each failure and the files of each pass, in order', () => {
+    const combined = combinePersonaResults([
+      { result: PASS, written: '## salt.md\n\nfine' },
+      { result: FAIL, written: '## heat.md\n\nburnt' },
+      { result: PASS, written: undefined },
+      { result: { kind: 'fail', reason: 'sour gave no verdict', failureContext: 'unsure' }, written: undefined },
+    ]);
+
+    expect(combined).toEqual({
+      kind: 'fail',
+      reason: 'heat verdict FAIL; sour gave no verdict',
+      failureContext: [
+        '## salt.md\n\nfine',
+        'heat verdict FAIL',
+        '## heat.md\n\nburnt',
+        'sour gave no verdict',
+        'unsure',
+      ].join('\n\n'),
+    });
+  });
+
+  it('gives a reason that is also the failure context once', () => {
+    const reason = 'heat did not write heat.md';
+
+    const combined = combinePersonaResults(results({ kind: 'fail', reason, failureContext: reason }));
+
+    expect(combined).toEqual({ kind: 'fail', reason, failureContext: reason });
+  });
+
+  it.each([
+    { signals: [false, false], needsHuman: false },
+    { signals: [false, true], needsHuman: true },
+    { signals: [false, undefined], needsHuman: true },
+  ])('needs a human unless every persona said no: $signals', ({ signals, needsHuman }) => {
+    const combined = combinePersonaResults(results(...signals.map(signal => ({ ...PASS, needsHuman: signal }))));
+
+    expect(combined).toEqual({ kind: 'pass', needsHuman });
+  });
+
+  it('rejects an empty round instead of passing it', () => {
+    expect(() => combinePersonaResults([])).toThrow('no persona ran');
+  });
+});

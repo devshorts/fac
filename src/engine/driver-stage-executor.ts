@@ -10,7 +10,7 @@ import type { TaskStore } from '../tasks/task-store.js';
 import type { PersonaRuns } from './driver-persona-runs.js';
 import type { InboxRunChannel } from './driver-run-channel.js';
 import type { TaskRecord } from './driver-task-record.js';
-import type { StageResult } from './engine-contracts.js';
+import type { PromptInput, StageResult } from './engine-contracts.js';
 
 import { renderGateNote, usesPrNumber } from '../config/gate-note.js';
 import {
@@ -21,8 +21,12 @@ import {
   isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
+  isPersonaGroupStage,
   isTrialChecksStage,
   type Persona,
+  type PersonaEntry,
+  type PersonaGroupStage,
+  personaOutputs,
   type PersonaStage,
   type Stage,
   type TrialChecksStage,
@@ -41,11 +45,12 @@ import {
   readGateQuestions,
 } from '../tasks/gate-questions.js';
 import { buildCommandEnv } from './command-env.js';
+import { combinePersonaResults, type PersonaOutcome, type PersonaResult } from './persona-results.js';
 import { buildPrompt } from './prompt.js';
 import { parseRebaseConflict } from './rebase-conflict.js';
 import { parseSignals } from './signals.js';
 import { flagsReadFrom } from './stage-lookup.js';
-import { stageSkipReason } from './stage-skip.js';
+import { stageFitsSize, stageSkipReason } from './stage-skip.js';
 import { withSizeSignal } from './task-sizing.js';
 import { waitsAtGate } from './transitions.js';
 
@@ -57,7 +62,6 @@ export interface StageExecutorDeps {
   shell: ShellRunner;
   personaRuns: PersonaRuns;
   pullRequests: PullRequestLookup;
-  /** now() must be wall-clock time: it is compared with file mtimes. */
   env: RuntimeEnv;
   /** argv prefix that runs this fac; commands see it as FAC_CLI. */
   cliArgv: readonly string[];
@@ -74,6 +78,9 @@ interface RecordedShellRun extends ShellRunResult {
   /** Absolute path of the run log, which holds every output line. */
   logPath: string;
 }
+
+/** Task file name -> mtime in ms just before a run; undefined when the file did not exist. */
+type FileTimes = ReadonlyMap<string, number | undefined>;
 
 /** Runs one stage (or the setup command) and reports its StageResult. Never changes status itself. */
 export class StageExecutor {
@@ -93,7 +100,7 @@ export class StageExecutor {
     }
   }
 
-  promptFor(stage: PersonaStage, input: { record: TaskRecord; persona: Persona; feedback?: string }) {
+  promptFor(stage: PromptInput['stage'], input: { record: TaskRecord; persona: Persona; feedback?: string }) {
     const { record, persona } = input;
     const task = record.state;
 
@@ -213,8 +220,9 @@ export class StageExecutor {
     }
   }
 
-  private failureContext(taskId: string, persona: Persona): string | undefined {
-    const sections = persona.writes.flatMap(name => {
+  /** `## <file>`, a blank line and the content of each file that exists; undefined when none does. */
+  private fileSections(taskId: string, names: readonly string[]): string | undefined {
+    const sections = names.flatMap(name => {
       const content = this.deps.store.readTaskFile(taskId, name);
 
       return content === undefined ? [] : [`## ${name}\n\n${content}`];
@@ -225,13 +233,13 @@ export class StageExecutor {
 
   private finishPersonaRun(input: {
     record: TaskRecord;
-    stage: PersonaStage;
+    stage: Pick<Stage, 'name'>;
     persona: Persona;
     runId: string;
-    startedAt: number;
+    before: FileTimes;
     turnTexts: readonly string[];
-  }): StageResult {
-    const { record, persona, startedAt } = input;
+  }): PersonaOutcome {
+    const { record, persona, before } = input;
     const signals = parseSignals(input.turnTexts, flagsReadFrom(this.deps.config.workflow, input.stage.name));
     const { verdict, needsHuman, size, flags } = signals;
     record.updateRun(input.runId, { verdict, needsHuman, size, flags });
@@ -251,7 +259,7 @@ export class StageExecutor {
     return this.judgePersona({
       record,
       persona,
-      startedAt,
+      before,
       verdict: signals.verdict,
       lastTurn,
       needsHuman: signals.needsHuman,
@@ -261,13 +269,13 @@ export class StageExecutor {
   private judgePersona(input: {
     record: TaskRecord;
     persona: Persona;
-    startedAt: number;
+    before: FileTimes;
     verdict: 'fail' | 'pass' | undefined;
     needsHuman: boolean | undefined;
     lastTurn: string;
-  }): StageResult {
-    const { persona, record } = input;
-    const unwritten = this.unwritten(record.taskId, { names: persona.writes, since: input.startedAt });
+  }): PersonaOutcome {
+    const { persona, record, before } = input;
+    const unwritten = persona.writes.filter(name => !this.wasWritten(record.taskId, { name, before }));
     if (unwritten.length > 0) {
       const reason = `${persona.name} did not write ${unwritten.join(', ')}`;
 
@@ -276,7 +284,11 @@ export class StageExecutor {
     if (persona.verdict && input.verdict !== 'pass') {
       const reason = input.verdict === 'fail' ? `${persona.name} verdict FAIL` : `${persona.name} gave no verdict`;
 
-      return { kind: 'fail', reason, failureContext: this.failureContext(record.taskId, persona) ?? input.lastTurn };
+      return {
+        kind: 'fail',
+        reason,
+        failureContext: this.fileSections(record.taskId, persona.writes) ?? input.lastTurn,
+      };
     }
 
     return { kind: 'pass', needsHuman: input.needsHuman };
@@ -287,15 +299,49 @@ export class StageExecutor {
   }
 
   private async persona(stage: PersonaStage, run: StageRun): Promise<StageResult> {
+    const { taskId } = run.record;
+    if (stage.gate !== 'auto') {
+      this.deps.store.removeTaskFile(taskId, GATE_QUESTIONS_FILE);
+    }
+
+    const { result } = await this.personaRun(stage, stage, run);
+
+    return this.withGateNote({ stage, persona: this.deps.personaRuns.forStage(stage), taskId, result });
+  }
+
+  /**
+   * Runs each entry that fits the task's size, one after another, and combines their results. A failure or an error does
+   * not end the round; a pause, a stop or an interrupt does. The entries are picked once, since a run can change the size.
+   */
+  private async personaGroup(stage: PersonaGroupStage, run: StageRun): Promise<PersonaOutcome> {
+    const { record, channel } = run;
+    const entries = stage.personas.filter(entry => stageFitsSize(entry, record.state));
+    const results: PersonaResult[] = [];
+
+    for (const entry of entries) {
+      const finished = await this.personaRunOrError(stage, entry, run);
+      results.push(finished);
+      if (finished.result.kind === 'stopped' || record.halted || channel.control() !== 'continue') {
+        break;
+      }
+    }
+
+    return combinePersonaResults(results);
+  }
+
+  /** Runs one persona of the stage and judges it. */
+  private async personaRun(
+    stage: PersonaGroupStage | PersonaStage,
+    entry: PersonaEntry,
+    run: StageRun
+  ): Promise<PersonaResult> {
     const { record } = run;
     const runs = this.deps.personaRuns;
-    const persona = runs.forStage(stage);
-    const startedAt = this.deps.env.now().getTime();
+    const persona = runs.forStage(entry);
     const resumeSessionId = run.revision === undefined ? undefined : runs.lastSession(record, stage.name)?.sessionId;
     const prompt = this.promptFor(stage, { record, persona, feedback: run.revision ?? record.state.pendingFeedback });
-    if (stage.gate !== 'auto') {
-      this.deps.store.removeTaskFile(record.taskId, GATE_QUESTIONS_FILE);
-    }
+    const outputs = personaOutputs(persona);
+    const before: FileTimes = new Map(outputs.map(name => [name, this.mtimeOf(record.taskId, name)]));
 
     const { runId, outcome } = await runs.run({
       record,
@@ -307,13 +353,15 @@ export class StageExecutor {
     });
 
     if (outcome.stopped) {
-      return { kind: 'stopped' };
+      return { result: { kind: 'stopped' }, written: undefined };
     }
     if (outcome.exitCode !== 0) {
-      return { kind: 'error', reason: `${persona.name} exited with code ${outcome.exitCode}` };
+      const reason = `${persona.name} exited with code ${outcome.exitCode}`;
+
+      return { result: { kind: 'error', reason }, written: undefined };
     }
 
-    const result = this.finishPersonaRun({ record, stage, persona, runId, startedAt, turnTexts: outcome.turnTexts });
+    const result = this.finishPersonaRun({ record, stage, persona, runId, before, turnTexts: outcome.turnTexts });
     if (outcome.sessionId !== undefined) {
       await this.deliverLateMessages({
         record,
@@ -324,7 +372,24 @@ export class StageExecutor {
       });
     }
 
-    return this.withGateNote({ stage, persona, taskId: record.taskId, result });
+    const written = outputs.filter(name => this.wasWritten(record.taskId, { name, before }));
+
+    return { result, written: this.fileSections(record.taskId, written) };
+  }
+
+  /** A persona fac cannot run counts as an error of that persona, so the rest of the round still runs. */
+  private async personaRunOrError(
+    stage: PersonaGroupStage,
+    entry: PersonaEntry,
+    run: StageRun
+  ): Promise<PersonaResult> {
+    try {
+      return await this.personaRun(stage, entry, run);
+    } catch (error) {
+      const reason = `${stage.name}: ${entry.persona}: ${(error as Error).message}`;
+
+      return { result: { kind: 'error', reason }, written: undefined };
+    }
   }
 
   /** Records a run around an in-process action; the run exits 0 when it passes, null when stopped, else 1. */
@@ -375,6 +440,9 @@ export class StageExecutor {
     }
     if (isCommandStage(stage)) {
       return await this.command(stage, run);
+    }
+    if (isPersonaGroupStage(stage)) {
+      return await this.personaGroup(stage, run);
     }
 
     return await this.persona(stage, run);
@@ -446,12 +514,11 @@ export class StageExecutor {
     });
   }
 
-  private unwritten(taskId: string, input: { names: readonly string[]; since: number }): string[] {
-    return input.names.filter(name => {
-      const mtime = this.mtimeOf(taskId, name);
+  /** Compared with the file's own mtime, not the clock, so a file left by an earlier run never counts. */
+  private wasWritten(taskId: string, input: { name: string; before: FileTimes }): boolean {
+    const mtime = this.mtimeOf(taskId, input.name);
 
-      return mtime === undefined || mtime < input.since;
-    });
+    return mtime !== undefined && mtime !== input.before.get(input.name);
   }
 
   /** When the task will wait at the gate without a usable gate.json, the gate note says the questions are only in markdown. */

@@ -36,7 +36,7 @@ prompt: |
   Ordered, small, each one leaving the repo compiling. Reference the contracts; do not restate them.
 
   ## Test plan
-  For each acceptance criterion in brief.md, the test that proves it: file, test name, setup, action,
+  For each acceptance criterion this plan covers, the test that proves it: file, test name, setup, action,
   expected result. Prefer real dependencies (temp dirs, real git, local services) over mocks. Name the
   tests to write first so they fail before the fix. List the repo's check commands (typecheck, lint,
   test) that must pass.

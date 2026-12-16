@@ -15,7 +15,7 @@
 # many times that may happen before the task is blocked. A command that prints a line
 # starting with `rebase conflict:` and fails is a rebase conflict: it also jumps back to
 # onFail, with the conflicting files and the base-branch commits as feedback, but counts
-# against conflictLoops (default 5, per stage visit) instead of maxLoops. Once onFail passes,
+# against conflictLoops (default 2, per stage visit) instead of maxLoops. Once onFail passes,
 # the stages before the next `run` stage are skipped, each with a skipped run, so a conflict
 # fix gets no new review. maxCycles caps how many times a task may go back in total, over all
 # its stages, failures and conflicts together; the task is then blocked until you resume it.
@@ -191,25 +191,31 @@ stages:
       gh pr merge "$FAC_BRANCH" --squash
       # The pull request is merged, so nothing below may fail the stage.
       # The parts run in order at the top of the queue: part 2 after this task, part 3 after part 2.
+      # part-<n>.id holds the task made for a part, so a second run of this stage does not make another.
       queue_parts() {
         previous="$FAC_TASK_ID"
-        for part in "$FAC_TASK_DIR/part-2.md" "$FAC_TASK_DIR/part-3.md"; do
+        for number in 2 3; do
+          part="$FAC_TASK_DIR/part-$number.md"
+          queued="$FAC_TASK_DIR/part-$number.id"
           grep -q '[^[:space:]]' "$part" 2>/dev/null || continue
-          title="$(sed -n '1s/^#* *//p' "$part")"
-          created="$(eval "$FAC_CLI"' new --parent "$FAC_TASK_ID" --after "$previous" --brief-file "$part" "$title"')" || return 1
-          printf '%s\n' "$created"
-          id="$(printf '%s\n' "$created" | sed -n 's/^Created \([^ ]*\) .*/\1/p')"
-          if [ "$previous" = "$FAC_TASK_ID" ]; then
-            eval "$FAC_CLI"' queue move "$id" --top' || return 1
-          else
-            eval "$FAC_CLI"' queue move "$id" --after "$previous"' || return 1
+          if [ ! -s "$queued" ]; then
+            title="$(sed -n '1s/^#* *//p' "$part")"
+            if ! created="$(eval "$FAC_CLI"' new --parent "$FAC_TASK_ID" --after "$previous" --brief-file "$part" "$title"')"; then
+              echo "part $number was not queued; its brief is $part" >&2
+              return
+            fi
+            printf '%s\n' "$created"
+            printf '%s\n' "$created" | sed -n 's/^Created \([^ ]*\) .*/\1/p' > "$queued"
+            if [ "$previous" = "$FAC_TASK_ID" ]; then
+              eval "$FAC_CLI"' queue move "$(cat "$queued")" --top' || echo "part $number keeps its place in the queue" >&2
+            else
+              eval "$FAC_CLI"' queue move "$(cat "$queued")" --after "$previous"' || echo "part $number keeps its place in the queue" >&2
+            fi
           fi
-          previous="$id"
+          previous="$(cat "$queued")"
         done
       }
-      if ! queue_parts; then
-        echo "not every part of this task was queued; the briefs are $FAC_TASK_DIR/part-2.md and part-3.md" >&2
-      fi
+      queue_parts || true
       followups="$FAC_TASK_DIR/followups.md"
       if grep -q '[^[:space:]]' "$followups" 2>/dev/null; then
         if ! eval "$FAC_CLI"' new --hold --brief-file "$followups" "Follow-ups from $FAC_TASK_ID: $FAC_TASK_TITLE"'; then

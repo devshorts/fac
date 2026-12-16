@@ -236,6 +236,21 @@ describe('shipped merge stage parts', () => {
     expect([...ranks].sort()).toEqual(ranks);
   });
 
+  it('queues each part once when the stage runs again', async () => {
+    commitCleanChanges();
+    stage.writeTaskFile('part-2.md', PART_2);
+    await stage.runStage('merge');
+    stage.writeTaskFile('part-3.md', PART_3);
+
+    const rerun = await stage.runStage('merge');
+
+    expect(rerun.exitCode).toBe(0);
+    const created = stage.createdTasks().map(({ task }) => task);
+    const second = created.find(task => task.title === 'Add logout');
+    expect(created.map(task => task.title).sort()).toEqual(['Add logout', 'Add session list']);
+    expect(created.find(task => task.title === 'Add session list')?.dependsOn).toEqual([second?.id]);
+  });
+
   it('skips a part file that a revised plan emptied', async () => {
     commitCleanChanges();
     stage.writeTaskFile('part-2.md', PART_2);
@@ -256,7 +271,7 @@ describe('shipped merge stage parts', () => {
 
     expect(result.exitCode).toBe(0);
     expect(stage.createdTasks()).toEqual([]);
-    expect(result.tail.join('\n')).toContain('not every part of this task was queued');
+    expect(result.tail.join('\n')).toContain('part 2 was not queued');
   });
 
   it('queues no part when gh pr merge fails', async () => {

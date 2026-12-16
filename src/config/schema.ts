@@ -100,7 +100,7 @@ const loopFields = {
   /** How many times this stage may fail back to onFail before the task is blocked. */
   maxLoops: z.number().int().positive().default(2),
   /** How many times a rebase conflict may send this stage back to onFail per stage visit. Separate from maxLoops. */
-  conflictLoops: z.number().int().positive().default(5),
+  conflictLoops: z.number().int().positive().default(2),
 };
 
 /** Which persona runs, and its overrides for this stage. */

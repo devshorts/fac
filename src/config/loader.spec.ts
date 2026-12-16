@@ -480,7 +480,7 @@ stages:
         description: 'Taste it',
         gate: 'auto',
         maxLoops: 2,
-        conflictLoops: 5,
+        conflictLoops: 2,
         personas: [
           { persona: 'salt', sizes: ['medium', 'large'] },
           { persona: 'heat', reads: ['brief.md'], writes: ['warm.md'] },
@@ -927,7 +927,7 @@ stages:
     }
   });
 
-  it.each(['builder', 'reviewer'])('ships a %s prompt that keeps to part 1 of a split task', name => {
+  it.each(['builder', 'reviewer', 'plan-critic'])('ships a %s prompt that keeps to part 1 of a split task', name => {
     const prompt = ShippedConfig.load().personas.get(name)?.prompt.replace(/\s+/g, ' ');
 
     expect(prompt).toContain('When plan.md has a Parts section');
@@ -991,12 +991,12 @@ stages:
 
     const { stages } = loadFactoryConfig(fixture.paths).workflow;
 
-    expect(stages.find(stage => stage.name === 'pr')).toMatchObject({ onFail: 'build', maxLoops: 1, conflictLoops: 5 });
+    expect(stages.find(stage => stage.name === 'pr')).toMatchObject({ onFail: 'build', maxLoops: 1, conflictLoops: 2 });
 
     expect(stages.find(stage => stage.name === 'merge')).toMatchObject({
       onFail: 'build',
       maxLoops: 1,
-      conflictLoops: 5,
+      conflictLoops: 2,
     });
   });
 

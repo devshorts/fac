@@ -149,13 +149,13 @@ describe('applyStageResult', () => {
     },
     {
       name: 'conflict beyond conflictLoops blocks naming the files',
-      task: { stage: 'pr', conflictLoops: { pr: 5 } },
+      task: { stage: 'pr', conflictLoops: { pr: 2 } },
       result: CONFLICT,
       expected: {
         stage: 'pr',
         status: 'blocked',
-        conflictLoops: { pr: 6 },
-        note: 'rebase conflict persisted after 6 attempts; conflicting files: a.ts, b.ts',
+        conflictLoops: { pr: 3 },
+        note: 'rebase conflict persisted after 3 attempts; conflicting files: a.ts, b.ts',
       },
     },
     {
@@ -351,7 +351,7 @@ describe('applyStageResult lastFailure', () => {
 
   it.each([
     { name: 'conflict that loops back', task: { stage: 'pr' } },
-    { name: 'conflict beyond conflictLoops', task: { stage: 'pr', conflictLoops: { pr: 5 } } },
+    { name: 'conflict beyond conflictLoops', task: { stage: 'pr', conflictLoops: { pr: 2 } } },
   ])('$name records the failure', ({ task }) => {
     const after = stageResult(EngineFixtures.task(task), CONFLICT);
 

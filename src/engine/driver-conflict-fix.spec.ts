@@ -81,29 +81,25 @@ describe('TaskDriver conflict fix', () => {
     expect(personaRuns(done, 'review')).toBe(1);
   });
 
-  it(
-    'blocks on the third pr conflict, past maxCycles, without another review',
-    { timeout: CONFLICT_LOOPS_TIMEOUT_MS },
-    async () => {
-      const idleBuilds = Array.from({ length: 2 }, () => scenario.idleBuild());
-      scenario.scriptPrConflict(...idleBuilds);
+  it('blocks on the third pr conflict without another review', { timeout: CONFLICT_LOOPS_TIMEOUT_MS }, async () => {
+    const idleBuilds = Array.from({ length: 2 }, () => scenario.idleBuild());
+    scenario.scriptPrConflict(...idleBuilds);
 
-      const blocked = await scenario.drive();
+    const blocked = await scenario.drive();
 
-      expect(blocked).toMatchObject({
-        status: 'blocked',
-        stage: 'pr',
-        conflictLoops: { pr: 3 },
-        cycles: 2,
-      });
+    expect(blocked).toMatchObject({
+      status: 'blocked',
+      stage: 'pr',
+      conflictLoops: { pr: 3 },
+      cycles: 2,
+    });
 
-      expect(blocked.note).toContain('(already sent back 2 times, the maxCycles limit)');
-      expect(blocked.loops.pr).toBeUndefined();
-      expect(blocked.conflictFix).toBeUndefined();
-      expect(['build', 'structure', 'review'].map(stage => personaRuns(blocked, stage))).toEqual([3, 1, 1]);
-      expect(scenario.harness.runner.remaining).toBe(0);
-    }
-  );
+    expect(blocked.note).toBe('rebase conflict persisted after 3 attempts; conflicting files: shared.txt');
+    expect(blocked.loops.pr).toBeUndefined();
+    expect(blocked.conflictFix).toBeUndefined();
+    expect(['build', 'structure', 'review'].map(stage => personaRuns(blocked, stage))).toEqual([3, 1, 1]);
+    expect(scenario.harness.runner.remaining).toBe(0);
+  });
 
   it('gives the builder the conflict report', async () => {
     scenario.scriptPrConflict(scenario.conflictFix(), ...scenario.passing('ci'));

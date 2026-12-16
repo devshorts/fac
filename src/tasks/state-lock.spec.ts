@@ -68,19 +68,19 @@ describe('StateLock', () => {
     expect(fixture.files()).toEqual([]);
   });
 
-  it('waits in 5 ms steps until a live holder releases', () => {
+  it('doubles its wait from 5 ms up to 100 ms until a live holder releases', () => {
     const fixture = new LockFixture().heldBy(OTHER_PID);
     const waits: number[] = [];
 
     const wait = (ms: number): void => {
       waits.push(ms);
-      if (waits.length === 3) {
+      if (waits.length === 7) {
         fixture.release();
       }
     };
 
     expect(fixture.lock({ wait }).run(() => 'ran')).toBe('ran');
-    expect(waits).toEqual([5, 5, 5]);
+    expect(waits).toEqual([5, 10, 20, 40, 80, 100, 100]);
   });
 
   it('waits on the real clock by default', () => {
@@ -97,7 +97,7 @@ describe('StateLock', () => {
     const ran = fixture.lock({ isPidAlive: diesAfterThreeProbes, wait: undefined }).run(() => 'ran');
 
     expect(ran).toBe('ran');
-    expect(performance.now() - startedAt).toBeGreaterThanOrEqual(14);
+    expect(performance.now() - startedAt).toBeGreaterThanOrEqual(34);
   });
 
   it('steals the lock of a dead process', () => {
@@ -114,10 +114,10 @@ describe('StateLock', () => {
 
   it('gives up after 30 s and names the file to delete', () => {
     const fixture = new LockFixture().heldBy(OTHER_PID);
-    let waited = 0;
+    const waits: number[] = [];
 
     const wait = (ms: number): void => {
-      waited += ms;
+      waits.push(ms);
     };
 
     expect(() => fixture.lock({ wait }).run(() => 'ran')).toThrow(
@@ -126,7 +126,8 @@ describe('StateLock', () => {
       )
     );
 
-    expect(waited).toBe(30_000);
+    expect(waits.reduce((total, ms) => total + ms, 0)).toBe(30_000);
+    expect(waits.length).toBeLessThan(310);
   });
 
   it('releases after the action throws', () => {

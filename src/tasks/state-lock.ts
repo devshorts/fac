@@ -4,7 +4,8 @@ import path from 'node:path';
 import { FactoryError } from '../engine/errors.js';
 import { type HeldPidLock, PidLockFile, type PidProbe } from './pid-lock-file.js';
 
-const RETRY_MS = 5;
+const FIRST_WAIT_MS = 5;
+const LONGEST_WAIT_MS = 100;
 const TIMEOUT_MS = 30_000;
 
 export interface StateLockOptions {
@@ -54,11 +55,15 @@ export class StateLock {
     }
   }
 
+  /** Each try writes, links and deletes a file, so the waits grow: a lock held for 30 s costs some 300 tries. */
   private acquire(): HeldPidLock {
     const { path: lockPath, pid, now } = this.options;
     fs.mkdirSync(path.dirname(lockPath), { recursive: true });
 
-    for (let waitedMs = 0; ; waitedMs += RETRY_MS) {
+    let waitedMs = 0;
+    let nextWaitMs = FIRST_WAIT_MS;
+
+    for (;;) {
       const lock = this.file.acquire({ pid, startedAt: now().toISOString() });
       if (lock !== undefined) {
         return lock;
@@ -69,7 +74,11 @@ export class StateLock {
             'If no fac process runs, delete that file.'
         );
       }
-      this.wait(RETRY_MS);
+
+      const waitMs = Math.min(nextWaitMs, TIMEOUT_MS - waitedMs);
+      this.wait(waitMs);
+      waitedMs += waitMs;
+      nextWaitMs = Math.min(nextWaitMs * 2, LONGEST_WAIT_MS);
     }
   }
 }

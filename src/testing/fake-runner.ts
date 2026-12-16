@@ -30,6 +30,8 @@ export interface ScriptedRun {
   sessionCostUsd?: number;
   /** Returned as RunOutcome.note. */
   note?: string;
+  /** The resume fails: turns[0].during runs, no message is taken, the run exits with exitCode ?? 1. */
+  sessionMissing?: boolean;
 }
 
 export interface RecordedRun {
@@ -97,7 +99,11 @@ export class FakeRunner implements AgentRunner {
     this.runs.push(recorded);
     request.onSessionId(sessionId);
 
-    const outcome = await this.playTurns(scripted, recorded);
+    const outcome =
+      scripted.sessionMissing === true
+        ? await this.playMissingSession(scripted, request)
+        : await this.playTurns(scripted, recorded);
+
     scripted.after?.();
 
     return outcome;
@@ -107,6 +113,24 @@ export class FakeRunner implements AgentRunner {
     this.sessions += 1;
 
     return `fake-session-${this.sessions}`;
+  }
+
+  private async playMissingSession(scripted: ScriptedRun, request: RunRequest): Promise<RunOutcome> {
+    if (request.resumeSessionId === undefined) {
+      throw new Error('FakeRunner: sessionMissing needs a run that resumes a session');
+    }
+    await scripted.turns[0]?.during?.(request);
+    const stopped = request.channel.control() === 'stop';
+
+    return {
+      sessionId: request.resumeSessionId,
+      exitCode: stopped ? 143 : (scripted.exitCode ?? 1),
+      turnTexts: [],
+      stopped,
+      tokens: scripted.tokens,
+      sessionCostUsd: scripted.sessionCostUsd,
+      ...(stopped ? {} : { sessionMissing: true }),
+    };
   }
 
   private async playTurn(turn: ScriptedTurn, request: RunRequest): Promise<void> {

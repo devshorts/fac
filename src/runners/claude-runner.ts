@@ -8,10 +8,10 @@ import { ClaudeChatParser } from './chat-parsers.js';
 import {
   buildClaudeArgs,
   type ClaudeLine,
-  claudeNoteLine,
   type ClaudeSession,
   claudeUserLine,
   parseClaudeLine,
+  RESUME_TARGET_NOT_FOUND,
 } from './claude-protocol.js';
 import { readLines } from './line-reader.js';
 import { formatClaudeLogLine } from './log-format.js';
@@ -37,7 +37,7 @@ export function exitGraceNote(graceMs: number): string {
 interface ClaudeRunInput {
   request: RunRequest;
   child: GroupProcess;
-  sessionId: string;
+  session: ClaudeSession;
   exitGraceMs: number;
   scheduler: TimerScheduler;
 }
@@ -48,8 +48,11 @@ type ClaudeResultLine = Extract<ClaudeLine, { kind: 'result' }>;
  * One claude process per run, fed over stream-json stdin. Messages written mid-turn fold into the current turn,
  * so stdin stays open until a result arrives with nothing new to send. Claude can stay alive after its last result
  * (writing only keep_alive lines), so once stdin is closed an exit grace timer ends a child that goes quiet.
+ * A resume can fail because claude no longer has the session, so messages stay in the channel until claude reports it.
  */
 class ClaudeRun {
+  /** True until claude shows that the session to resume exists, with its init line or a result. */
+  private awaitingResume: boolean;
   private readonly child: GroupProcess;
   private endedByGrace = false;
   private exited = false;
@@ -62,6 +65,7 @@ class ClaudeRun {
   private readonly scheduler: TimerScheduler;
   private readonly seenResults = new Set<string>();
   private sessionId: string;
+  private sessionMissing = false;
   private stdinOpen = true;
   private stopped = false;
   private readonly turnTexts: string[] = [];
@@ -70,7 +74,8 @@ class ClaudeRun {
   constructor(input: ClaudeRunInput) {
     this.request = input.request;
     this.child = input.child;
-    this.sessionId = input.sessionId;
+    this.sessionId = input.session.id;
+    this.awaitingResume = input.session.kind === 'resume';
     this.exitGraceMs = input.exitGraceMs;
     this.scheduler = input.scheduler;
     this.log = new RunLog(input.request.logPath);
@@ -108,11 +113,12 @@ class ClaudeRun {
 
       return {
         sessionId: this.sessionId,
-        exitCode: this.endedByGrace ? 0 : exitCode,
+        exitCode: this.endedByGrace && !this.sessionMissing ? 0 : exitCode,
         turnTexts: this.turnTexts,
         stopped: this.stopped,
         tokens: this.usage.tokens(),
         sessionCostUsd: this.usage.sessionCostUsd(),
+        ...(this.sessionMissing ? { sessionMissing: true } : {}),
         ...(this.endedByGrace ? { note: exitGraceNote(this.exitGraceMs) } : {}),
       };
     } finally {
@@ -153,9 +159,22 @@ class ClaudeRun {
       return;
     }
     this.seenResults.add(line.dedupKey);
+    const resumeFailed = this.awaitingResume && (line.isError || line.startupFailureReason !== undefined);
+    if (resumeFailed && line.startupFailureReason === RESUME_TARGET_NOT_FOUND) {
+      this.sessionMissing = true;
+      this.endInput();
+
+      return;
+    }
+    this.awaitingResume = false;
     this.turnTexts.push(line.text);
     this.usage.addTokens(line.tokens);
     this.usage.reportSessionCost(line.sessionCostUsd);
+    if (resumeFailed) {
+      this.endInput();
+
+      return;
+    }
     this.afterResult();
   }
 
@@ -164,8 +183,15 @@ class ClaudeRun {
       return;
     }
     this.endedByGrace = true;
-    this.log.append(claudeNoteLine(exitGraceNote(this.exitGraceMs)));
+    this.log.appendNote(exitGraceNote(this.exitGraceMs));
     this.groupKilled = this.child.kill();
+  }
+
+  /** Ends the input without taking the channel's messages, so they stay for the next run. */
+  private endInput(): void {
+    if (this.stdinOpen) {
+      this.closeStdin();
+    }
   }
 
   private handleLine(raw: string): void {
@@ -177,6 +203,9 @@ class ClaudeRun {
     if (line.sessionId !== undefined && line.sessionId !== this.sessionId) {
       this.sessionId = line.sessionId;
       this.request.onSessionId(line.sessionId);
+    }
+    if (line.kind === 'init') {
+      this.awaitingResume = false;
     }
     if (line.kind === 'result') {
       this.countResult(line);
@@ -197,7 +226,7 @@ class ClaudeRun {
     if (control === 'pause') {
       this.pauseRequested = true;
     }
-    if (this.stdinOpen && !this.pauseRequested) {
+    if (this.stdinOpen && !this.pauseRequested && !this.awaitingResume) {
       this.send(this.request.channel.takeMessages());
     }
   }
@@ -259,7 +288,7 @@ export class ClaudeRunner implements AgentRunner {
     return new ClaudeRun({
       request,
       child,
-      sessionId: session.id,
+      session,
       exitGraceMs: this.exitGraceMs,
       scheduler: this.scheduler,
     }).execute();

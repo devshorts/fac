@@ -19,6 +19,15 @@ function nonEmpty(text: string): string | undefined {
   return text.length > 0 ? text : undefined;
 }
 
+/** The text of a line fac wrote through RunLog.appendNote; undefined for every other line. */
+function facNoteText(record: JsonObject): string | undefined {
+  if (stringField(record, 'type') !== 'fac_note') {
+    return undefined;
+  }
+
+  return nonEmpty(stringField(record, 'text') ?? '');
+}
+
 function summarizeToolInput(input: JsonObject | undefined): string {
   if (input === undefined) {
     return '';
@@ -104,18 +113,17 @@ export function formatClaudeLogLine(raw: string): string | undefined {
   if (type === 'result') {
     return formatClaudeResult(record);
   }
-  if (type === 'fac_note') {
-    return nonEmpty(stringField(record, 'text') ?? '');
-  }
 
-  return undefined;
+  return facNoteText(record);
 }
 
-/** Shows response text, tool starts and user input; hides init, thinking and step completions. */
+/** Shows response text, tool starts, user input and fac notes; hides init, thinking and step completions. */
 export function formatAgyLogLine(raw: string): string | undefined {
   const line = parseAgyLine(raw);
   if (line.kind !== 'step') {
-    return parseJsonObject(raw) === undefined ? nonEmpty(shortText(raw)) : undefined;
+    const record = parseJsonObject(raw);
+
+    return record === undefined ? nonEmpty(shortText(raw)) : facNoteText(record);
   }
   const { step } = line;
   const text = shortText(step.textDelta);

@@ -60,6 +60,12 @@ describe('formatAgyLogLine', () => {
       'VERDICT: FAIL',
     ]);
   });
+
+  it('renders a fac note verbatim', () => {
+    expect(formatAgyLogLine(JSON.stringify({ type: 'fac_note', text: 'Started a new session' }))).toBe(
+      'Started a new session'
+    );
+  });
 });
 
 describe('formatCommandLogLine', () => {

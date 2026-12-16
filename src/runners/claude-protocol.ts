@@ -45,9 +45,14 @@ export type ClaudeLine =
       tokens: RunTokens;
       /** `total_cost_usd`: the session's cumulative cost so far. */
       sessionCostUsd: number | undefined;
+      /** `startup_failure_reason`; undefined when the CLI sent none. */
+      startupFailureReason: string | undefined;
       /** The event's `uuid`, else the raw line. Equal keys mean the same result event. */
       dedupKey: string;
     };
+
+/** The startup failure reason of a `--resume` whose session claude cannot find. */
+export const RESUME_TARGET_NOT_FOUND = 'resume_target_not_found';
 
 const STREAM_FLAGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
 
@@ -114,11 +119,6 @@ export function claudeUserLine(text: string): string {
   return JSON.stringify({ type: 'user', message: { role: 'user', content: text } });
 }
 
-/** A fac-authored run-log line; the log formatter shows its text. */
-export function claudeNoteLine(text: string): string {
-  return JSON.stringify({ type: 'fac_note', text });
-}
-
 const CLAUDE_TOKEN_FIELDS: TokenFieldMap = [
   ['inputTokens', 'input_tokens'],
   ['outputTokens', 'output_tokens'],
@@ -148,6 +148,7 @@ export function parseClaudeLine(raw: string): ClaudeLine {
       sessionId,
       tokens: parseClaudeTokens(record),
       sessionCostUsd: nonNegativeNumberField(record, 'total_cost_usd'),
+      startupFailureReason: stringField(record, 'startup_failure_reason'),
       dedupKey: stringField(record, 'uuid') ?? raw,
     };
   }

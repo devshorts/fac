@@ -5,8 +5,8 @@ import {
   buildClaudeArgs,
   checkCommandRules,
   type ClaudeArgsInput,
-  claudeNoteLine,
   parseClaudeLine,
+  RESUME_TARGET_NOT_FOUND,
   TASK_FILES_TOOLS,
 } from './claude-protocol.js';
 import { readFixture } from './testing/run-request-factory.js';
@@ -248,6 +248,12 @@ describe('parseClaudeLine', () => {
     expect(line.kind === 'result' && Object.keys(line.tokens)).toEqual(['inputTokens']);
   });
 
+  it('reads why a resume failed from the recorded result of a missing session', () => {
+    const parsed = readFixture('claude-missing-session.ndjson').map(parseClaudeLine);
+
+    expect(parsed).toMatchObject([{ kind: 'result', isError: true, startupFailureReason: RESUME_TARGET_NOT_FOUND }]);
+  });
+
   it('treats non-JSON output as other', () => {
     expect(parseClaudeLine('not json')).toEqual({ kind: 'other', sessionId: undefined });
   });
@@ -260,11 +266,5 @@ describe('parseClaudeLine', () => {
     const raw = JSON.stringify({ type: 'result', result: 'x' });
 
     expect(parseClaudeLine(raw)).toMatchObject({ kind: 'result', dedupKey: raw });
-  });
-});
-
-describe('claudeNoteLine', () => {
-  it('writes a fac_note record', () => {
-    expect(JSON.parse(claudeNoteLine('ended'))).toEqual({ type: 'fac_note', text: 'ended' });
   });
 });

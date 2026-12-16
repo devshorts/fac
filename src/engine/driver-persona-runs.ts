@@ -6,6 +6,7 @@ import type { BuiltPrompt } from './engine-contracts.js';
 
 import { checkCommandOf } from '../config/check-command.js';
 import { personaForStage, type StagePersona } from '../config/stage-persona.js';
+import { RunLog } from '../runners/run-log.js';
 import { agentSessionName } from '../tasks/agent-session.js';
 import { FactoryError } from './errors.js';
 import { runCostUsd } from './run-cost.js';
@@ -26,6 +27,8 @@ export interface PersonaRunInput {
   round?: number;
   prompt: BuiltPrompt;
   resumeSessionId?: string;
+  /** A fac remark about why this run started: first line of the run log and start of RunRecord.note. */
+  note?: string;
 }
 
 export interface FinishedPersonaRun {
@@ -77,9 +80,14 @@ export class PersonaRuns {
       runner: persona.runner,
       model: persona.model,
       sessionId: input.resumeSessionId,
+      note: input.note,
     });
 
     try {
+      if (input.note !== undefined) {
+        new RunLog(started.logPath).appendNote(input.note);
+      }
+
       const outcome = await this.deps.runners[persona.runner].run({
         cwd: this.deps.paths.absolute(record.state.worktree),
         systemPrompt: input.prompt.systemPrompt,
@@ -99,6 +107,7 @@ export class PersonaRuns {
         },
       });
 
+      const notes = [input.note, outcome.note].filter(note => note !== undefined);
       const session = outcome.sessionId === undefined ? {} : { sessionId: outcome.sessionId };
 
       const costUsd = runCostUsd({
@@ -113,7 +122,7 @@ export class PersonaRuns {
         exitCode: outcome.exitCode,
         ...outcome.tokens,
         ...(costUsd === undefined ? {} : { costUsd }),
-        ...(outcome.note === undefined ? {} : { note: outcome.note }),
+        ...(notes.length === 0 ? {} : { note: notes.join('\n') }),
       });
 
       return { runId: started.runId, outcome };

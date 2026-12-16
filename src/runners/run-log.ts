@@ -10,4 +10,9 @@ export class RunLog {
   append(line: string): void {
     fs.appendFileSync(this.logPath, `${line}\n`);
   }
+
+  /** Appends a fac-authored line; the log formatters show its text. */
+  appendNote(text: string): void {
+    this.append(JSON.stringify({ type: 'fac_note', text }));
+  }
 }

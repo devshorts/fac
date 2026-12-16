@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { onTestFinished } from 'vitest';
 
 import type { RunRequest } from '../runner.js';
 
@@ -12,6 +13,17 @@ export class RunRequestFactory {
   readonly dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-runner-'));
   readonly logPath = path.join(this.dir, 'runs', 'run-1.jsonl');
   readonly sessionIds: string[] = [];
+
+  /** A factory whose temp dir is removed when the test ends. */
+  static forTest(): RunRequestFactory {
+    const factory = new RunRequestFactory();
+
+    onTestFinished(() => {
+      factory.cleanup();
+    });
+
+    return factory;
+  }
 
   cleanup(): void {
     fs.rmSync(this.dir, { recursive: true, force: true });

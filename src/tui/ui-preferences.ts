@@ -7,11 +7,16 @@ import type { SplitRatio } from './screen-layout.js';
 
 /** TUI settings kept across sessions; load strips unknown keys and save keeps them, so other tools may share the file. */
 export const UiPreferencesSchema = z.object({
-  /** The list's share of a split dashboard. */
+  /** The list's share of the columns side by side. No screen reads it; it keeps its value in the file. */
   dashboardSplit: z.number().gt(0).lt(1).optional(),
+  /** The list's share of the rows above the detail. */
+  dashboardStackedSplit: z.number().gt(0).lt(1).optional(),
 });
 
 export type UiPreferences = z.infer<typeof UiPreferencesSchema>;
+
+/** The preferences that hold a split's ratio, one per orientation. */
+export type SplitPreference = 'dashboardSplit' | 'dashboardStackedSplit';
 
 export interface UiPreferencesStore {
   /** Missing or unreadable preferences load as {}. */
@@ -63,12 +68,12 @@ export interface SplitRatioStore {
   save(ratio: SplitRatio): void;
 }
 
-/** The dashboard split's ratio, kept as dashboardSplit beside the store's other preferences. */
-export function dashboardSplitStore(store: UiPreferencesStore): SplitRatioStore {
+/** One split's ratio, kept as `key` beside the store's other preferences. */
+export function splitRatioStore(store: UiPreferencesStore, key: SplitPreference): SplitRatioStore {
   return {
-    load: () => store.load().dashboardSplit,
+    load: () => store.load()[key],
     save: ratio => {
-      store.save({ ...store.load(), dashboardSplit: ratio });
+      store.save({ ...store.load(), [key]: ratio });
     },
   };
 }

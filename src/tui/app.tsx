@@ -85,7 +85,7 @@ import { scrollWindow } from './text/scroll-window.js';
 import { StyledLineText } from './text/styled-line.js';
 import { span, type StyledLine } from './text/styled-text.js';
 import { clipSpans } from './text/word-wrap.js';
-import { dashboardSplitStore, type UiPreferencesStore, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
+import { splitRatioStore, type UiPreferencesStore, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
 import { useArmedCancel } from './use-armed-cancel.js';
 import { useSplitRatio } from './use-split-ratio.js';
 import { useTaskDrafts } from './use-task-drafts.js';
@@ -255,7 +255,7 @@ export function App({
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW);
   const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
   const chatDrafts = useTaskDrafts();
-  const splitStore = useMemo(() => dashboardSplitStore(preferences), [preferences]);
+  const splitStore = useMemo(() => splitRatioStore(preferences, 'dashboardSplit'), [preferences]);
 
   const split = useSplitRatio({
     store: splitStore,

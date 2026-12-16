@@ -10,6 +10,8 @@ import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { CHANGES_POLL_MS, CHANGES_REST_MS } from './dashboard/use-worktree-changes.js';
 
 const RUN = agentRun('001-build', { stage: 'build', persona: 'builder', startedAt: '2026-01-01T11:00:00.000Z' });
+/** From the tab bar of a task view just opened: Overview, Chat, Brief, Context, Files. */
+const TO_FILES = ['l', 'l', 'l', 'l'];
 /** The fixture's commit, read with renames off: a.txt, b.txt, c.txt, d.txt and new.txt. */
 const COMMITTED = '5 files';
 
@@ -94,5 +96,20 @@ describe('a file written while an agent works', () => {
 
     await fixture.h.waitFor(frame => frame.includes('(* 1 file +2 -0 uncommitted)'));
     expect(fixture.h.selectedTaskId()).toBe('T-001');
+  });
+
+  it('shows in the open Files tab, and on the card after it', async () => {
+    const fixture = await started();
+    await fixture.h.press(KEYS.enter, ...TO_FILES);
+    expect(fixture.h.activeTab()).toBe('Files');
+    expect(fixture.h.frame()).not.toContain('wip.txt');
+
+    fixture.repo.write('wip.txt', 'one\ntwo\n');
+    await fixture.pollPasses();
+
+    await fixture.h.waitFor(frame => frame.includes('wip.txt'));
+    await fixture.h.press('h', 'h', 'h', 'h');
+    expect(fixture.h.activeTab()).toBe('Overview');
+    expect(fixture.h.frame()).toContain('6 files');
   });
 });

@@ -1,5 +1,6 @@
 import type { FactoryAppApi, TaskView } from '../../../engine/engine-contracts.js';
 import type { ChangeSet } from '../../../git/change-set.js';
+import type { WorktreeChangesRead } from '../../dashboard/use-worktree-changes.js';
 
 import { FactoryError } from '../../../engine/errors.js';
 import { GitError } from '../../../git/git-error.js';
@@ -17,11 +18,16 @@ export interface ChangesRequest {
   readonly head: string | undefined;
   /** Counts the presses of the refresh key. */
   readonly refresh: number;
+  /** What the Changes card and the detail pane show; undefined before the first read. */
+  readonly worktree: WorktreeChangesRead | undefined;
 }
 
-/** Changes when HEAD moves, a run ends, the user refreshes or the task changes: the moments worth three git diffs. */
-export function changesKey({ view, head, refresh }: ChangesRequest): string {
-  return `${changeSizeKey(view)}:${head}:${refresh}`;
+/**
+ * Changes when HEAD moves, a run ends, the user refreshes, the task changes or the Changes card shows other changes:
+ * the moments worth three git diffs.
+ */
+export function changesKey({ view, head, refresh, worktree }: ChangesRequest): string {
+  return `${changeSizeKey(view)}:${head}:${refresh}:${JSON.stringify(worktree)}`;
 }
 
 export function readChangeSet(app: Pick<FactoryAppApi, 'changeSet'>, taskId: string): ChangesRead {

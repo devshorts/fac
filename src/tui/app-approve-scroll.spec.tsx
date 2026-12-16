@@ -35,6 +35,11 @@ const KEY_PAIRS = [
   { name: 'j and k', down: 'j', up: 'k' },
 ];
 
+const CANCEL_KEYS = [
+  { name: 'n', key: 'n' },
+  { name: 'esc', key: KEYS.esc },
+];
+
 function gateConfig({ stage, file }: Gate): FactoryConfig {
   const writer = {
     name: 'writer',
@@ -235,10 +240,7 @@ describe('answering after scrolling', () => {
     expect(screen.asks()).toBe(false);
   });
 
-  it.each([
-    { name: 'n', key: 'n' },
-    { name: 'esc', key: KEYS.esc },
-  ])('$name cancels and returns to the task list', async ({ key }) => {
+  it.each(CANCEL_KEYS)('$name cancels and returns to the task list', async ({ key }) => {
     const screen = await ApprovalScreen.open(CONTEXT_GATE);
     await screen.h.press('a', 'j');
 
@@ -250,10 +252,7 @@ describe('answering after scrolling', () => {
     expect(screen.h.selectedTaskId()).toBe('T-001');
   });
 
-  it.each([
-    { name: 'n', key: 'n' },
-    { name: 'esc', key: KEYS.esc },
-  ])('$name cancels and stays in the task view with the file list focused', async ({ key }) => {
+  it.each(CANCEL_KEYS)('$name cancels and stays in the task view with the file list focused', async ({ key }) => {
     const screen = await ApprovalScreen.open(CONTEXT_GATE);
     await screen.h.press(KEYS.enter, 'a', 'j');
 
@@ -292,16 +291,21 @@ describe('a gate with no file to show', () => {
     expect(screen.h.rawFrame()).toBe(before);
   });
 
-  it.each([
-    { name: 'y', key: 'y', approvals: 1, status: 'Approved survey for T-001.' },
-    { name: 'n', key: 'n', approvals: 0, status: 'Approval cancelled.' },
-    { name: 'esc', key: KEYS.esc, approvals: 0, status: 'Approval cancelled.' },
-  ])('$name still answers', async ({ key, approvals, status }) => {
-    const screen = await ApprovalScreen.open(NO_FILE);
+  describe.each([
+    { gateName: 'no key file', gate: NO_FILE },
+    { gateName: 'a missing file', gate: CONTEXT_GATE },
+  ])('with $gateName', ({ gate }) => {
+    it.each([
+      { name: 'y', key: 'y', approvals: 1, status: 'Approved survey for T-001.' },
+      { name: 'n', key: 'n', approvals: 0, status: 'Approval cancelled.' },
+      { name: 'esc', key: KEYS.esc, approvals: 0, status: 'Approval cancelled.' },
+    ])('$name still answers', async ({ key, approvals, status }) => {
+      const screen = await ApprovalScreen.open(gate, gate.file);
 
-    await screen.h.press('a', 'j', key);
+      await screen.h.press('a', 'j', key);
 
-    expect(screen.h.app.approve).toHaveBeenCalledTimes(approvals);
-    expect(screen.h.statusRow()).toContain(status);
+      expect(screen.h.app.approve).toHaveBeenCalledTimes(approvals);
+      expect(screen.h.statusRow()).toContain(status);
+    });
   });
 });

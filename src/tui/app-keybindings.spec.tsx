@@ -9,6 +9,7 @@ import { taskView } from '../testing/fake-factory-app.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { customKeys, type KeysByScope } from '../testing/key-overrides.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
+import { numberedLines } from '../testing/numbered-lines.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
 const harnesses: TuiHarness[] = [];
@@ -91,7 +92,7 @@ describe('approve remapped to g in keybindings.yml', () => {
 describe('scroll keys remapped in the approve prompt', () => {
   it('scrolls with the new keys only and names them in the footer', async () => {
     const REMAPPED = 'confirm:\n  nav-down: [d]\n  nav-up: [u]\n';
-    const plan = Array.from({ length: 80 }, (_, index) => `step ${index}`).join('\n\n');
+    const plan = numberedLines(80, 'step').join('\n\n');
     const h = await startedWith(AT_PLAN, fileWith(REMAPPED).keybindings.load(), { 'plan.md': plan });
 
     await h.press(KEYS.enter, 'a');

@@ -140,6 +140,26 @@ describe('text that names a key', () => {
 
     expect(h.frame()).toContain('> ctrl+o: reply to the gate');
   });
+
+  it.each([
+    {
+      name: 'the first remapped key',
+      openView: ['ctrl+o', 'o'],
+      text: 'ctrl+o: open the task; its Brief tab shows the whole brief',
+    },
+    { name: 'no key', openView: [], text: "The task's Brief tab shows the whole brief" },
+  ])('names $name that opens a task under the summary of its brief', async ({ openView, text }) => {
+    const h = TuiHarness.create([taskView('T-001', { status: 'ready', queueRank: 'a0' })], {
+      appProps: { keyBindings: customKeys({ dashboard: { 'open-view': openView } }) },
+    });
+
+    harnesses.push(h);
+    h.writeTaskFile('T-001', 'brief.md', '# Export\n\nOpening words.\n');
+    await h.start();
+
+    expect(h.frame()).toContain(text);
+    expect(h.frame()).not.toContain('enter: open the task');
+  });
 });
 
 describe('remapped keys of the gate questions', () => {

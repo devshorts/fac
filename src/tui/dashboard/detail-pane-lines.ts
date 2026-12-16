@@ -16,7 +16,6 @@ import { cutLines, indented, labelledRow, wrapSpans } from '../text/word-wrap.js
 
 const LABEL_WIDTH = 10;
 const EVIDENCE_INDENT = 2;
-const BRIEF_HINT = 'enter: open the task; its Brief tab shows the whole brief';
 
 /** The driver facts toggle-internals shows. */
 export interface PaneInternals {
@@ -46,6 +45,8 @@ export interface DetailPaneRequest {
   readonly internals: PaneInternals | undefined;
   /** The task's place in the queue and why it waits there; empty for a task that is not queued. */
   readonly queue: Pick<DashboardRow, 'queueMarker' | 'queuePosition'>;
+  /** The key that opens the task, named in the hint under the brief's summary; undefined when none does. */
+  readonly openKey: string | undefined;
   /** Markdown of the brief's lead paragraph; '' when it has none. */
   readonly briefLead: string;
   readonly width: number;
@@ -273,6 +274,12 @@ function summaryLines(briefLead: string, width: number): StyledLine[] {
   return renderMarkdown([briefLead.replace(/\s*\n\s*/g, ' ')], width);
 }
 
+function briefHint(openKey: string | undefined): string {
+  return openKey === undefined
+    ? "The task's Brief tab shows the whole brief"
+    : `${openKey}: open the task; its Brief tab shows the whole brief`;
+}
+
 /** Sections every task ends with: decisions, artifacts, status, internals. */
 function closingSections(request: DetailPaneRequest): StyledLine[][] {
   const { view, width } = request;
@@ -287,14 +294,14 @@ function closingSections(request: DetailPaneRequest): StyledLine[][] {
 
 /** Title and reason, the brief's summary cut to the rows the other sections leave, then the closing sections. */
 function notStartedLines(request: DetailPaneRequest): StyledLine[] {
-  const { briefLead, width, height } = request;
+  const { briefLead, openKey, width, height } = request;
   const title = titleLines(request);
   const closing = closingSections(request);
   if (briefLead === '') {
     return sections(title, ...closing);
   }
 
-  const hint = wrapped([span(BRIEF_HINT, 'dim')], width);
+  const hint = wrapped([span(briefHint(openKey), 'dim')], width);
   const rows = height - sections(title, hint, ...closing).length;
 
   return sections(title, [...cutLines(summaryLines(briefLead, width), { rows, width }), ...hint], ...closing);

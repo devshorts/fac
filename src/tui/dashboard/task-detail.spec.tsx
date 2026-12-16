@@ -26,6 +26,7 @@ function frameOf(branch: string): string {
     now: new Date('2026-01-01T10:00:00.000Z'),
     internals: { resumeCommand: undefined, files: [], nextFile: undefined },
     queue: {},
+    openKey: 'enter',
     briefLead: '',
     width: LAYOUT.detailWidth,
     height: LAYOUT.detailRows,

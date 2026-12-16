@@ -23,6 +23,8 @@ export interface TaskViewHeader {
   readonly title: string;
   /** Every workflow stage in config order; all 'done' when status is done, none 'current' when cancelled. */
   readonly stages: readonly StageProgress[];
+  /** Join the stages with powerline arrows instead of plain dividers. */
+  readonly powerline: boolean;
   /** The pill word, e.g. "blocked", "waiting on you", "running (stale)". */
   readonly status: string;
   /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim paused/ready/cancelled. */
@@ -100,6 +102,8 @@ const KEYS_ARROW = '   -> ';
 const SOLID_ARROW = '\ue0b0';
 const THIN_ARROW = '\ue0b1';
 
+const PLAIN_DIVIDER = '\u2502';
+
 function lastNoteLine(note: string | undefined): string | undefined {
   return note
     ?.split('\n')
@@ -150,6 +154,7 @@ export function buildHeader(view: TaskView, config: WorkflowConfig): TaskViewHea
       config.workflow.stages.map(stage => stage.name),
       task
     ),
+    powerline: config.workflow.tui.powerline,
     status: view.stale ? `${PILL_WORDS[task.status]} (stale)` : PILL_WORDS[task.status],
     statusTone: STATUS_TONES[task.status],
     note: {
@@ -198,18 +203,25 @@ function arrowSpan(fill: Tone, nextFill: Tone | undefined): Span {
   return span(SOLID_ARROW, fill, { background: nextFill });
 }
 
-/** Each segment as ` text ` on its fill, followed by its arrow. */
-function segmentSpans(segments: readonly StripSegment[]): Span[] {
-  return segments.flatMap(({ text, fill, textTone, bold }, index) => [
-    span(` ${text} `, textTone, { background: fill, bold }),
-    arrowSpan(fill, segments[index + 1]?.fill),
-  ]);
+/** A divider between two segments with the same fill; elsewhere the change of fill is the boundary. */
+function dividerSpans(fill: Tone, nextFill: Tone | undefined): Span[] {
+  return nextFill === fill ? [span(PLAIN_DIVIDER, 'ink', { background: fill })] : [];
+}
+
+/** Each segment as ` text ` on its fill, followed by its join. */
+function segmentSpans(segments: readonly StripSegment[], powerline: boolean): Span[] {
+  return segments.flatMap(({ text, fill, textTone, bold }, index) => {
+    const nextFill = segments[index + 1]?.fill;
+    const join = powerline ? [arrowSpan(fill, nextFill)] : dividerSpans(fill, nextFill);
+
+    return [span(` ${text} `, textTone, { background: fill, bold }), ...join];
+  });
 }
 
 function stripSpans(segments: readonly StripSegment[], header: TaskViewHeader): Span[] {
   const pill = span(` ${header.status} `, 'ink', { background: header.statusTone, bold: true });
 
-  return [...segmentSpans(segments), span(PILL_GAP, 'text'), pill];
+  return [...segmentSpans(segments, header.powerline), span(PILL_GAP, 'text'), pill];
 }
 
 /** The full strip, then with the leading done stages collapsed to `+<n>`, then with future stages dropped from the end. */

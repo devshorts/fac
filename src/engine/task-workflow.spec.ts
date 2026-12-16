@@ -30,13 +30,14 @@ describe('onboardWorkflow', () => {
     expect(workflow.stages[4]).toMatchObject({ action: 'cleanup' });
   });
 
-  it('keeps the branch settings of the repo workflow and drops its setup and vars', () => {
+  it('keeps the branch and TUI settings of the repo workflow and drops its setup and vars', () => {
     const base = EngineFixtures.workflow({
       baseBranch: 'trunk',
       branchPrefix: 'fac/',
       claudeFullMode: 'bypassPermissions',
       setup: 'pnpm install',
       vars: { check: 'pnpm check' },
+      tui: { mouse: false, powerline: true },
       stages: [{ name: 'build', description: 'Build', persona: 'builder' }],
     });
 
@@ -47,6 +48,7 @@ describe('onboardWorkflow', () => {
       branchPrefix: 'fac/',
       claudeFullMode: 'bypassPermissions',
       vars: {},
+      tui: { mouse: false, powerline: true },
     });
 
     expect(workflow.setup).toBeUndefined();

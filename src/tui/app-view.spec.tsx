@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { TaskView } from '../engine/engine-contracts.js';
 
 import { BOARDS_NOT_PUBLISHED } from '../tasks/gate-questions.js';
-import { agentRun, commandRun, taskView } from '../testing/fake-factory-app.js';
+import { agentRun, commandRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
 import { PANEL_TOP, TAB_STRIP_ROW, type TerminalSize } from './screen-layout.js';
@@ -342,7 +342,7 @@ describe('header', () => {
     const header = rows(h).slice(0, 3);
 
     expect(header[0]).toContain('T-001');
-    expect(header[1]).toContain(' plan \ue0b0 synthesize \ue0b0 design \ue0b0');
+    expect(header[1]).toContain(' plan  synthesize  design    blocked ');
     expect(header[2]).toContain('x synthesize: command exited with code 1');
     expect(header.join('\n').match(/blocked/g)).toHaveLength(1);
     expect(h.frame()).not.toContain('Waiting on you:');
@@ -355,7 +355,7 @@ describe('header', () => {
   it('keeps the header to three rows when the stage row fills the width', async () => {
     const h = harness(
       [taskView('T-001', { status: 'blocked', stage: 'synthesize', note: 'command exited with code 1' })],
-      { columns: 40 }
+      { columns: 37 }
     );
 
     await h.start();
@@ -363,10 +363,33 @@ describe('header', () => {
     await h.press(KEYS.enter);
     const frame = rows(h);
 
-    expect(frame[1]).toHaveLength(40);
+    expect(frame[1]).toHaveLength(37);
     expect(frame[1]?.endsWith(' blocked ')).toBe(true);
     expect(frame[2]?.startsWith('x synthesize:')).toBe(true);
     expect(frame[TAB_STRIP_ROW]).toContain('Overview');
+  });
+
+  it.each([
+    {
+      kind: 'change' as const,
+      stage: 'synthesize',
+      powerline: true,
+      row: ' plan \ue0b0 synthesize \ue0b0 design \ue0b0',
+    },
+    { kind: 'change' as const, stage: 'synthesize', powerline: false, row: ' plan  synthesize  design    blocked ' },
+    { kind: 'onboard' as const, stage: 'scan', powerline: true, row: ' scan \ue0b0 trial-checks \ue0b1' },
+    { kind: 'onboard' as const, stage: 'scan', powerline: false, row: ' scan  trial-checks \u2502 propose ' },
+  ])('draws the stage row of a $kind task with tui.powerline $powerline', async ({ kind, stage, powerline, row }) => {
+    const h = TuiHarness.create([taskView('T-001', { status: 'blocked', stage, kind })], {
+      config: tuiTestConfig({ powerline }),
+    });
+
+    harnesses.push(h);
+    await h.start();
+
+    await h.press(KEYS.enter);
+
+    expect(rows(h)[1]).toContain(row);
   });
 });
 

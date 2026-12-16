@@ -224,6 +224,10 @@ Every screen sizes itself from the terminal's columns and rows through one layou
 resize. Mouse mode (SGR reporting, on by default, `M` or `tui.mouse` turns it off) scrolls the pane under the
 pointer and maps clicks through a hit-test model built from the same layout; links render as OSC 8 hyperlinks.
 Reporting is switched off on every exit path and while a child process owns the terminal.
+The task view's stage row uses only characters that ordinary monospace fonts have: a divider separates neighbors
+with the same fill, and a change of fill marks every other boundary. `tui.powerline` (off by default) joins the
+stages with powerline arrows instead. It is a setting because a program cannot ask the terminal which glyphs its
+font has.
 Spawning $EDITOR or an interactive agent: unmount Ink, setRawMode(false), spawnSync with stdio inherit, remount.
 Status line shows the last action result or error. While a `fac web` server runs, its right end shows `Web: <url>`.
 

@@ -21,7 +21,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { GateSource, Hold, InboxEvent, RunRecord, TaskKind, TaskSizing, TaskStatus } from '../tasks/task-state.js';
 
-import { type FactoryConfig, PersonaSchema, WorkflowSchema } from '../config/schema.js';
+import { type FactoryConfig, PersonaSchema, type Workflow, WorkflowSchema } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
 import { orderQueue, planMove, queueEntries, type QueueMove, withRanks } from '../queue/task-queue.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
@@ -125,7 +125,7 @@ export function commandRun(
 export const FAKE_SAY_AT = '2026-01-01T12:00:00.000Z';
 
 /** Workflow plan/synthesize/design with personas planner(writes plan.md), synthesizer(writes plan.md, questions.md), designer(writes design.md). */
-export function tuiTestConfig(): FactoryConfig {
+export function tuiTestConfig(tui: Partial<Workflow['tui']> = {}): FactoryConfig {
   const personas = [
     { name: 'planner', description: 'Plans', prompt: 'You plan.', writes: ['plan.md'] },
     { name: 'synthesizer', description: 'Asks', prompt: 'You ask.', writes: ['plan.md', 'questions.md'] },
@@ -139,6 +139,7 @@ export function tuiTestConfig(): FactoryConfig {
         { name: 'synthesize', description: 'Ask', persona: 'synthesizer', gate: 'if-needed' },
         { name: 'design', description: 'Design it', persona: 'designer', gate: 'if-needed' },
       ],
+      tui,
     }),
     personas: new Map(personas.map(persona => [persona.name, persona])),
     contextDocs: [],

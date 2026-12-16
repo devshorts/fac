@@ -649,6 +649,35 @@ stages:
     expect(config.workflow.tui.mouse).toBe(mouse);
   });
 
+  it.each([
+    { name: 'leaves powerline arrows off when tui is absent', yaml: '', powerline: false },
+    { name: 'leaves powerline arrows off for an empty tui', yaml: 'tui: {}\n', powerline: false },
+    {
+      name: 'leaves powerline arrows off when only tui.mouse is set',
+      yaml: 'tui:\n  mouse: false\n',
+      powerline: false,
+    },
+    { name: 'reads tui.powerline true', yaml: 'tui:\n  powerline: true\n', powerline: true },
+  ])('$name', ({ yaml, powerline }) => {
+    fixture.write('factory.yaml', WORKFLOW + yaml);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const config = loadFactoryConfig(fixture.paths);
+
+    expect(config.workflow.tui.powerline).toBe(powerline);
+  });
+
+  it('rejects a tui.powerline that is not a boolean', () => {
+    fixture.write('factory.yaml', `${WORKFLOW}tui:\n  powerline: sometimes\n`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const error = fixture.configError();
+
+    expect(error.issues).toContainEqual(
+      expect.objectContaining({ file: '.factory/factory.yaml', path: 'tui.powerline' })
+    );
+  });
+
   it('rejects an unknown tui key', () => {
     fixture.write('factory.yaml', `${WORKFLOW}tui:\n  colours: dark\n`);
     fixture.write('personas/planner.yaml', PLANNER);

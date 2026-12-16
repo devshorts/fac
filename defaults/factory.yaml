@@ -170,25 +170,29 @@ stages:
     run: |
       set -eu
       git fetch origin "$FAC_BASE_BRANCH" >&2
-      scratch="$(mktemp -d)"
-      trial="$scratch/rebase-check"
-      trap 'if [ -e "$trial" ]; then git worktree remove --force "$trial" >/dev/null 2>&1 || git worktree prune; fi; rm -rf "$scratch"' EXIT
-      trap 'exit 1' HUP INT TERM
-      git worktree add --quiet --detach "$trial" HEAD >&2
-      if ! git -C "$trial" rebase "origin/$FAC_BASE_BRANCH" >&2; then
-        conflicts="$(git -C "$trial" diff --name-only --diff-filter=U)"
-        if [ -z "$conflicts" ]; then
-          echo "git rebase onto origin/$FAC_BASE_BRANCH failed without conflicts; see the output above" >&2
+      if [ "$(gh pr view "$FAC_BRANCH" --json state --jq .state 2>/dev/null || true)" = MERGED ]; then
+        echo "the pull request of $FAC_BRANCH is already merged; not merging it again" >&2
+      else
+        scratch="$(mktemp -d)"
+        trial="$scratch/rebase-check"
+        trap 'if [ -e "$trial" ]; then git worktree remove --force "$trial" >/dev/null 2>&1 || git worktree prune; fi; rm -rf "$scratch"' EXIT
+        trap 'exit 1' HUP INT TERM
+        git worktree add --quiet --detach "$trial" HEAD >&2
+        if ! git -C "$trial" rebase "origin/$FAC_BASE_BRANCH" >&2; then
+          conflicts="$(git -C "$trial" diff --name-only --diff-filter=U)"
+          if [ -z "$conflicts" ]; then
+            echo "git rebase onto origin/$FAC_BASE_BRANCH failed without conflicts; see the output above" >&2
+            exit 1
+          fi
+          echo "resolve this rebase conflict only; change nothing else" >&2
+          echo "rebase conflict: $FAC_BRANCH does not rebase cleanly onto origin/$FAC_BASE_BRANCH; conflicting files:" >&2
+          printf '%s\n' "$conflicts" >&2
+          echo "commits on origin/$FAC_BASE_BRANCH since the merge base:" >&2
+          git log --oneline -n 20 "HEAD..origin/$FAC_BASE_BRANCH" >&2
           exit 1
         fi
-        echo "resolve this rebase conflict only; change nothing else" >&2
-        echo "rebase conflict: $FAC_BRANCH does not rebase cleanly onto origin/$FAC_BASE_BRANCH; conflicting files:" >&2
-        printf '%s\n' "$conflicts" >&2
-        echo "commits on origin/$FAC_BASE_BRANCH since the merge base:" >&2
-        git log --oneline -n 20 "HEAD..origin/$FAC_BASE_BRANCH" >&2
-        exit 1
+        gh pr merge "$FAC_BRANCH" --squash
       fi
-      gh pr merge "$FAC_BRANCH" --squash
       # The pull request is merged, so nothing below may fail the stage.
       if ! eval "$FAC_CLI"' queue-parts "$FAC_TASK_ID" part-2.md part-3.md'; then
         echo "not every part of this task was queued; the briefs are in $FAC_TASK_DIR" >&2

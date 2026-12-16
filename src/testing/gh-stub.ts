@@ -6,7 +6,7 @@ import type { PullRequestState } from '../github/pull-request-service.js';
 import { RECORD_CALL, RecordingProgramStub } from './recording-program-stub.js';
 
 export interface GhStubOptions {
-  /** When set, `pr view` prints "<prNumber> <prState>" and exits 0; otherwise it exits 1 ("no PR"). */
+  /** When set, `pr view` prints "<prNumber> <prState>", or only the state for `--jq .state`, and exits 0; otherwise it exits 1 ("no PR"). */
   prNumber?: number;
   /** State `pr view` reports for the PR; defaults to OPEN. */
   prState?: PullRequestState;
@@ -20,7 +20,12 @@ export interface GhStubOptions {
 const MERGE_FAILS_FILE = 'merge-fails';
 
 function stubScript(options: GhStubOptions): string {
-  const prView = options.prNumber === undefined ? 'exit 1' : `echo "${options.prNumber} ${options.prState ?? 'OPEN'}"`;
+  const state = options.prState ?? 'OPEN';
+
+  const prView =
+    options.prNumber === undefined
+      ? 'exit 1'
+      : `case " $* " in *" .state "*) echo "${state}" ;; *) echo "${options.prNumber} ${state}" ;; esac`;
 
   const prClose = options.failPrClose === true ? 'echo "could not close" >&2; exit 1' : 'exit 0';
 

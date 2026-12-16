@@ -193,6 +193,19 @@ describe('shipped merge stage', () => {
     expect(stage.repo.git('worktree', 'list', '--porcelain')).toBe(worktreesBefore);
   });
 
+  it('finishes without merging again when the pull request was merged by hand', async () => {
+    commitConflictingChanges();
+    stage.gh.update({ prNumber: 7, prState: 'MERGED' });
+    stage.writeTaskFile('followups.md', FOLLOWUPS);
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+    expect(result.tail.join('\n')).toContain('is already merged');
+    expect(stage.createdTasks().map(({ task }) => task.title)).toEqual(['Follow-ups from T-001: Add login']);
+  });
+
   it('merges a branch that rebases cleanly without rebasing it', async () => {
     commitCleanChanges();
     stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });

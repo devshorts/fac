@@ -1,13 +1,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 
 import type { RunRecord } from '../tasks/task-state.js';
 
+import { NEW_SESSION_NOTE } from '../engine/driver-judged-persona-runs.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { CapturingCliContext } from '../testing/capturing-cli-context.js';
 import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
+import { GateFixture } from '../testing/gate-fixture.js';
 import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { LogPrinter } from './log-printer.js';
 
@@ -83,5 +85,25 @@ describe('LogPrinter on a stage with several personas', () => {
 
     expect(context.outLines[0]).toContain('== taste (persona sour)');
     expect(context.output).toContain('sour notes');
+  });
+});
+
+describe('LogPrinter after a missing session', () => {
+  it('prints that the run started a new session', async () => {
+    const h = GateFixture.harness();
+
+    onTestFinished(() => {
+      h.dispose();
+    });
+
+    const task = await GateFixture.awaitingTask(h, {});
+    h.app.reply(task.id, 'use Redis', 'cli');
+    h.runner.enqueue({ sessionMissing: true, turns: [] }, GateFixture.synthRun());
+    await h.drive(task.id);
+    const context = new CapturingCliContext(h.app);
+
+    new LogPrinter(h.app, task.id, { io: context.io, raw: false }).printLatest();
+
+    expect(context.output).toContain(NEW_SESSION_NOTE);
   });
 });

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { TaskView } from '../engine/engine-contracts.js';
 
 import { initFactory } from '../config/init.js';
+import { missingSessionNote } from '../engine/driver.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { NODE_REPO_FILES } from '../testing/onboarding-fixture.js';
@@ -243,6 +244,23 @@ describe('fac status', () => {
 
     expect(list).toMatch(/^T-001\s+-\s+taste\s+failed\s/m);
     expect(detail).toContain('note       salt exited with code 2');
+  });
+});
+
+describe('fac status after a chat with a missing session', () => {
+  it('keeps the earlier note and says that the message is held', async () => {
+    const cli = new EverydayCli();
+    await cli.run('new', '--no-start', 'Fix', 'typo');
+    cli.h.runner.enqueue({ turns: [{ text: 'Taken in.' }] }, { turns: [{ text: 'crash' }], exitCode: 2 });
+    await cli.h.drive('T-001');
+    cli.h.app.say('T-001', 'why did you crash?');
+    cli.h.runner.enqueue({ sessionMissing: true, turns: [] });
+    await cli.h.drive('T-001');
+
+    const output = await cli.run('status', 'T-001');
+
+    expect(output).toContain('builder exited with code 2');
+    expect(output).toContain(missingSessionNote('build'));
   });
 });
 

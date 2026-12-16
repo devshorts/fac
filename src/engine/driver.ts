@@ -121,9 +121,12 @@ export class TaskDriver {
       return undefined;
     }
 
+    // pendingFeedback holds the revision plus any message held since the reply.
+    const revision = input.revision === undefined ? undefined : record.state.pendingFeedback;
+
     await this.runStep(record, {
       deferred: input.deferred,
-      execute: channel => this.stages.execute(stage, { record, channel, revision: input.revision }),
+      execute: channel => this.stages.execute(stage, { record, channel, revision }),
     });
 
     return undefined;
@@ -163,7 +166,20 @@ export class TaskDriver {
     try {
       const { sessionId, round } = session;
       const persona = this.personaRuns.persona(session.persona);
-      await this.personaRuns.chat({ record, channel, stage, persona, round, text: input.text, sessionId });
+      const { outcome } = await this.personaRuns.chat({
+        record,
+        channel,
+        stage,
+        persona,
+        round,
+        text: input.text,
+        sessionId,
+      });
+
+      if (outcome.sessionMissing === true) {
+        const texts = [input.text, ...channel.takeMessages()];
+        this.holdForNextRun(record, { texts, note: missingSessionNote(stage) });
+      }
     } catch (error) {
       record.update(task => ({ ...task, note: withNote(task.note, `chat failed: ${(error as Error).message}`) }));
     } finally {
@@ -330,6 +346,10 @@ export function heldMessagesNote(input: { stage: string; deliveryFailure?: strin
   const held = `Messages sent during "${input.stage}" are held for the next agent run`;
 
   return input.deliveryFailure === undefined ? held : `${held}; delivery failed: ${input.deliveryFailure}`;
+}
+
+export function missingSessionNote(stage: string): string {
+  return `Messages sent during "${stage}" are held for the next agent run because the saved session no longer exists`;
 }
 
 /** The present texts as paragraphs; undefined when there are none. */

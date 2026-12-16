@@ -71,6 +71,9 @@ claude (`claude -p --input-format stream-json --output-format stream-json --verb
 - VERIFIED: a message written to stdin mid-turn (during a tool call) is folded into the SAME turn; there is not one
   result per message. So: keep reading results until exit; after each result, if messages arrived since that
   result, send them and wait for another result; otherwise close stdin. Process exit ends the run.
+- A `--resume` whose session is not on this machine ends with a result line that has
+  `"startup_failure_reason": "resume_target_not_found"` and no `init` line; the outcome then has `sessionMissing`. On a
+  resume, messages stay in the inbox until the `init` line, so a failed start loses none.
 - interactive: `['claude', '--resume', id, '--name', name]`.
 
 agy (`~/.local/bin/agy`; resolve via PATH first, fallback `$HOME/.local/bin/agy`):
@@ -100,7 +103,8 @@ runUntilRest:
   loop:
     drain inbox past inboxCursor through applyInboxEvent, persisting inboxCursor with each event;
       execute effects (revise -> rerun current persona stage resuming its last session with the text;
-      chat -> resume last session with the text, record run, no state change)
+      chat -> resume last session with the text, record run, no state change; when that session is missing, hold
+      the text in pendingFeedback with a note)
     if status in RESTING_STATUSES or paused: return
     status = running; save
     if the branch is untouched and origin/<baseBranch> is ahead: fast-forward it; baseRef = new sha, setupDone = false
@@ -118,10 +122,11 @@ runUntilRest:
   stage without its gate. note and pendingFeedback carry over to the next stage that runs. A conflict fix
   (task.conflictFix) skips the stages between onFail and the first command stage after it; a gate reply,
   `resume --from` or a non-conflict failure ends it.
-- Persona stage: fresh session unless revising. feedback = task.pendingFeedback. The prompt of a task with a parent
-  names the parent, the siblings with their status when the run starts, and which come directly before and after it.
-  After the run: write captureTo from the last turn text; check each `writes` file exists with mtime >= run start
-  (else fail "did not write X");
+- Persona stage: fresh session unless revising. When the session to revise is missing, the same prompt runs once more in
+  a fresh session, and that run's log and note say so; a pause or stop during the failed attempt prevents the second
+  run. feedback = task.pendingFeedback. The prompt of a task with a parent names the parent, the siblings with their
+  status when the run starts, and which come directly before and after it. After the run: write captureTo from
+  the last turn text; check each `writes` file exists with mtime >= run start (else fail "did not write X");
   verdict persona with missing/FAIL verdict -> fail with failureContext = review file contents (writes) or last turn.
   needsHuman from signals. Non-zero exit -> error. stopped -> stopped.
 - During a run, RunChannel.takeMessages() drains `message` events from the inbox (advancing inboxCursor in state);

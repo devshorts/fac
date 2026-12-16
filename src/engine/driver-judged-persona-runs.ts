@@ -18,6 +18,8 @@ import { flagsReadFrom } from './stage-lookup.js';
 import { TaskFileSnapshot } from './task-file-snapshot.js';
 import { withSizeSignal } from './task-sizing.js';
 
+export const NEW_SESSION_NOTE = 'Started a new session because the saved one no longer exists';
+
 export interface JudgedPersonaRunDeps {
   paths: FactoryPaths;
   config: FactoryConfig;
@@ -198,18 +200,24 @@ export class JudgedPersonaRuns {
     });
   }
 
-  private start(
+  /**
+   * When the saved session is missing, the same prompt runs once more in a new session, unless a pause, a stop or an
+   * interrupt came in.
+   */
+  private async start(
     { stage, persona, round, resumeSessionId }: JudgedRunInput & { persona: Persona },
     { record, channel, revision }: StageRun
   ): Promise<FinishedPersonaRun> {
-    return this.deps.personaRuns.run({
-      record,
-      channel,
-      stage: stage.name,
-      persona,
-      round,
-      prompt: this.promptFor(stage, { record, persona, feedback: revision ?? record.state.pendingFeedback }),
-      resumeSessionId,
-    });
+    const { personaRuns } = this.deps;
+    const prompt = this.promptFor(stage, { record, persona, feedback: revision ?? record.state.pendingFeedback });
+    const input = { record, channel, stage: stage.name, persona, round, prompt };
+
+    const attempt = await personaRuns.run({ ...input, resumeSessionId });
+
+    if (attempt.outcome.sessionMissing !== true || record.halted || channel.control() !== 'continue') {
+      return attempt;
+    }
+
+    return personaRuns.run({ ...input, note: NEW_SESSION_NOTE });
   }
 }

@@ -38,9 +38,7 @@ class MissingSessionScenario {
   static create(): MissingSessionScenario {
     const scenario = new MissingSessionScenario();
 
-    onTestFinished(() => {
-      scenario.h.dispose();
-    });
+    onTestFinished(() => scenario.h.dispose());
 
     return scenario;
   }

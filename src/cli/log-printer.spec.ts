@@ -92,9 +92,7 @@ describe('LogPrinter after a missing session', () => {
   it('prints that the run started a new session', async () => {
     const h = GateFixture.harness();
 
-    onTestFinished(() => {
-      h.dispose();
-    });
+    onTestFinished(() => h.dispose());
 
     const task = await GateFixture.awaitingTask(h, {});
     h.app.reply(task.id, 'use Redis', 'cli');

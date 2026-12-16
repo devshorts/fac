@@ -134,6 +134,10 @@ export class CliGitService implements GitService {
     return this.revParse(cwd, 'FETCH_HEAD');
   }
 
+  hasAnyRemote(cwd: string): boolean {
+    return this.git(cwd, ['remote']) !== '';
+  }
+
   isAncestor(cwd: string, range: { ancestor: string; descendant: string }): boolean {
     return this.git(cwd, ['rev-list', '--count', range.ancestor, `^${range.descendant}`]) === '0';
   }

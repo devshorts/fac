@@ -509,6 +509,14 @@ describe('CliGitService', () => {
     expect(git.remoteBranchExists({ repoRoot: repo.root, remote: 'origin', branch: 'b' })).toBe(false);
   });
 
+  it('knows whether the repo has a remote', () => {
+    expect(git.hasAnyRemote(repo.root)).toBe(false);
+
+    repo.addBareOrigin();
+
+    expect(git.hasAnyRemote(repo.root)).toBe(true);
+  });
+
   it('throws GitError carrying stderr', () => {
     const failure = captureError(() => git.revParse(repo.root, 'no-such-branch'));
 

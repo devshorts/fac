@@ -1,0 +1,211 @@
+import type { LayoutNode, SplitDirection, SplitNode, UiLayout } from './layout-schema.js';
+
+import { clamp } from '../clamp.js';
+import {
+  type Box,
+  MIN_PANEL_ROWS,
+  PANEL_TOP,
+  type SplitRatio,
+  splitWidths,
+  STATUS_ROWS,
+  type TerminalSize,
+  VIEW_CHROME_ROWS,
+} from '../screen-layout.js';
+import { paneView, type ScreenId, type WidgetCatalog, type WidgetId, WIDGETS } from './widget-catalog.js';
+
+export interface PaneBox {
+  /** The pane's place in the layout, as in LayoutIssue.path. */
+  readonly path: string;
+  readonly widget: WidgetId;
+  /** The view drawn: the one the pane names, else the widget's default. */
+  readonly view: string;
+  /** Index of the pane's tab; undefined on a screen without tabs. */
+  readonly tab: number | undefined;
+  readonly box: Box;
+}
+
+/** The two border columns, or border rows, where the children of a split meet. */
+export interface DividerBox {
+  /** Path of the split it belongs to. */
+  readonly split: string;
+  readonly direction: SplitDirection;
+  readonly tab: number | undefined;
+  readonly box: Box;
+}
+
+/** Every tab has boxes, all in the same area: which tab shows is not part of the layout. */
+export interface ScreenBoxes {
+  readonly panes: readonly PaneBox[];
+  readonly dividers: readonly DividerBox[];
+}
+
+/** A box for each pane and divider of one screen of a valid layout. */
+export function screenBoxes(request: {
+  readonly layout: UiLayout;
+  readonly screen: ScreenId;
+  readonly size: TerminalSize;
+  readonly catalog?: WidgetCatalog;
+}): ScreenBoxes {
+  const { layout, screen, size, catalog = WIDGETS } = request;
+  const root = layout[screen];
+  const box = screenArea(screen, size);
+
+  if (root.type !== 'tabs') {
+    return nodeBoxes(root, { path: screen, tab: undefined, box }, catalog);
+  }
+
+  return joinBoxes(
+    root.children.map(({ node }, tab) => nodeBoxes(node, { path: `${screen}.children.${tab}.node`, tab, box }, catalog))
+  );
+}
+
+/** The cells the layout fills: everything but the rows that each screen always draws itself. */
+function screenArea(screen: ScreenId, { columns, rows }: TerminalSize): Box {
+  return screen === 'dashboard'
+    ? { x: 0, y: 0, width: columns, height: Math.max(rows - STATUS_ROWS, 0) }
+    : { x: 0, y: PANEL_TOP, width: columns, height: Math.max(rows - VIEW_CHROME_ROWS, MIN_PANEL_ROWS) };
+}
+
+interface Place {
+  readonly path: string;
+  readonly tab: number | undefined;
+  readonly box: Box;
+}
+
+function nodeBoxes(node: LayoutNode, place: Place, catalog: WidgetCatalog): ScreenBoxes {
+  if (node.type === 'pane') {
+    return { panes: [{ ...place, widget: node.widget, view: paneView(node, catalog).name }], dividers: [] };
+  }
+  const { path, tab } = place;
+  const [first, second] = node.children;
+  const [firstBox, secondBox] = childBoxes(node, place.box, catalog);
+
+  return joinBoxes([
+    { panes: [], dividers: splitDividers(node, place, catalog) },
+    nodeBoxes(first, { path: `${path}.children.0`, tab, box: firstBox }, catalog),
+    nodeBoxes(second, { path: `${path}.children.1`, tab, box: secondBox }, catalog),
+  ]);
+}
+
+function joinBoxes(parts: readonly ScreenBoxes[]): ScreenBoxes {
+  return { panes: parts.flatMap(part => part.panes), dividers: parts.flatMap(part => part.dividers) };
+}
+
+function childBoxes(split: SplitNode, box: Box, catalog: WidgetCatalog): readonly [Box, Box] {
+  const { x, y, width, height } = box;
+  if (arrangementOf(split, width, catalog) === 'row') {
+    const left = firstColumns(split, width, catalog);
+
+    return [
+      { ...box, width: left },
+      { ...box, x: x + left, width: width - left },
+    ];
+  }
+  const top = firstRows(split, { columns: width, rows: height }, catalog);
+
+  return [
+    { ...box, height: top },
+    { ...box, y: y + top, height: height - top },
+  ];
+}
+
+/** One divider, or none when the split is stacked or one of its children is empty. */
+function splitDividers(split: SplitNode, { path, tab, box }: Place, catalog: WidgetCatalog): DividerBox[] {
+  const { direction } = split;
+  const [first, second] = childBoxes(split, box, catalog);
+  const empty = [first, second].some(child => child.width === 0 || child.height === 0);
+  if (empty || arrangementOf(split, box.width, catalog) === 'stacked') {
+    return [];
+  }
+  const divider = direction === 'row' ? { ...box, x: second.x - 1, width: 2 } : { ...box, y: second.y - 1, height: 2 };
+
+  return [{ split: path, direction, tab, box: divider }];
+}
+
+/** stacked: a row too narrow for its children, drawn as a column that ignores the row's ratio. */
+type Arrangement = 'stacked' | SplitDirection;
+
+function arrangementOf(split: SplitNode, columns: number, catalog: WidgetCatalog): Arrangement {
+  if (split.direction === 'column') {
+    return 'column';
+  }
+
+  return columns < Math.max(split.stackBelow ?? 0, minColumns(split, catalog)) ? 'stacked' : 'row';
+}
+
+function minColumns(node: LayoutNode, catalog: WidgetCatalog): number {
+  if (node.type === 'pane') {
+    return paneView(node, catalog).minColumns;
+  }
+  const [first, second] = node.children;
+  const widths = [minColumns(first, catalog), minColumns(second, catalog)] as const;
+
+  return node.direction === 'row' ? widths[0] + widths[1] : Math.max(...widths);
+}
+
+/** Depends on the width, because a row that stacks needs the rows of both children. */
+function minRows(node: LayoutNode, columns: number, catalog: WidgetCatalog): number {
+  if (node.type === 'pane') {
+    return paneView(node, catalog).minRows;
+  }
+  const [first, second] = node.children;
+  if (arrangementOf(node, columns, catalog) !== 'row') {
+    return minRows(first, columns, catalog) + minRows(second, columns, catalog);
+  }
+  const left = firstColumns(node, columns, catalog);
+
+  return Math.max(minRows(first, left, catalog), minRows(second, columns - left, catalog));
+}
+
+/** Width of the first child of a split drawn side by side. */
+function firstColumns(split: SplitNode, columns: number, catalog: WidgetCatalog): number {
+  const [first, second] = split.children;
+
+  return firstShare(columns, split.ratio, [
+    widthWanted(first, columns, catalog),
+    widthWanted(second, columns, catalog),
+  ]);
+}
+
+function widthWanted(node: LayoutNode, columns: number, catalog: WidgetCatalog): Wanted {
+  const preferred = node.type === 'pane' ? paneView(node, catalog).defaultColumns?.(columns) : undefined;
+
+  return { min: minColumns(node, catalog), preferred };
+}
+
+/** Height of the first child of a column or of a stacked row. */
+function firstRows(split: SplitNode, size: TerminalSize, catalog: WidgetCatalog): number {
+  const [first, second] = split.children;
+  const ratio = split.direction === 'column' ? split.ratio : undefined;
+
+  return firstShare(size.rows, ratio, [heightWanted(first, size, catalog), heightWanted(second, size, catalog)]);
+}
+
+function heightWanted(node: LayoutNode, { columns, rows }: TerminalSize, catalog: WidgetCatalog): Wanted {
+  const defaultRows = node.type === 'pane' ? paneView(node, catalog).defaultRows : undefined;
+  const preferred = defaultRows === undefined ? undefined : Math.min(defaultRows, Math.floor(rows / 2));
+
+  return { min: minRows(node, columns, catalog), preferred };
+}
+
+/** What one child of a split asks for, along the axis the split divides. */
+interface Wanted {
+  readonly min: number;
+  readonly preferred: number | undefined;
+}
+
+/** Cells of `total` the first child gets; the second gets the rest. */
+function firstShare(total: number, ratio: SplitRatio, [first, second]: readonly [Wanted, Wanted]): number {
+  const needed = first.min + second.min;
+  if (total < needed) {
+    return clamp(Math.round((total * first.min) / needed), Math.min(1, total), Math.max(total - 1, 0));
+  }
+
+  const half = Math.round(total / 2);
+
+  return splitWidths(total, ratio, {
+    minLeft: first.min,
+    minRight: second.min,
+    defaultLeft: () => first.preferred ?? (second.preferred === undefined ? half : total - second.preferred),
+  }).left;
+}

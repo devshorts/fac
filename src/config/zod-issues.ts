@@ -26,7 +26,12 @@ export function firstIssue(error: z.ZodError): string {
   if (issue === undefined) {
     return 'unknown problem';
   }
-  const where = issue.path.map(String).join('.');
+  const where = issuePath(issue.path);
 
   return where === '' ? issue.message : `${where}: ${issue.message}`;
+}
+
+/** Dotted, as `stages.0.name`; empty for the whole document. */
+export function issuePath(path: readonly PropertyKey[]): string {
+  return path.map(String).join('.');
 }

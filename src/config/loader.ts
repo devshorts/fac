@@ -20,6 +20,7 @@ import {
   WorkflowSchema,
 } from './schema.js';
 import { stagePersonaProblems } from './stage-persona-checks.js';
+import { issuePath } from './zod-issues.js';
 
 export interface ConfigIssue {
   /** Path relative to the repo root; absolute for a file outside it. */
@@ -217,7 +218,7 @@ function parseFile<T>(
   for (const issue of result.error.issues.flatMap(unwrapUnionIssues)) {
     const context = input.issueContext?.(raw, issue.path);
     const message = context === undefined ? issue.message : `${issue.message} (${context})`;
-    issues.push({ file, path: issue.path.map(String).join('.'), message });
+    issues.push({ file, path: issuePath(issue.path), message });
   }
 
   return undefined;

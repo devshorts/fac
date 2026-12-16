@@ -221,7 +221,9 @@ the new-task form's typed and pick-one steps, the graph and the help.
 `fac` merges `~/.config/fac/keybindings.yml` over it at start and stops on an invalid file; the dispatcher, the footer, the ?
 overlay and `fac keys` read the merged set.
 Every screen sizes itself from the terminal's columns and rows through one layout module and re-lays out on
-resize. Mouse mode (SGR reporting, on by default, `M` or `tui.mouse` turns it off) scrolls the pane under the
+resize. `src/tui/layout/` describes the same arrangement as data: a tree of splits, tabs and panes per screen, where a
+pane names a widget from a fixed catalog that holds each view's minimum size. It validates a tree and computes a box
+for each pane and divider; no screen draws from it yet. Mouse mode (SGR reporting, on by default, `M` or `tui.mouse` turns it off) scrolls the pane under the
 pointer and maps clicks through a hit-test model built from the same layout; links render as OSC 8 hyperlinks.
 Reporting is switched off on every exit path and while a child process owns the terminal.
 The task view's stage row uses only characters that ordinary monospace fonts have: a divider separates neighbors

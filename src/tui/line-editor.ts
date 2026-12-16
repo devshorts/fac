@@ -6,6 +6,11 @@ export interface LineEditorState {
 
 export const EMPTY_EDITOR: LineEditorState = { text: '' };
 
+/** True when the draft has nothing to send: no text, or only whitespace. */
+export function isEmptyDraft(draft: LineEditorState): boolean {
+  return draft.text.trim().length === 0;
+}
+
 export type LineEditorResult =
   { readonly kind: 'edit'; readonly state: LineEditorState } | { readonly kind: 'unhandled' };
 

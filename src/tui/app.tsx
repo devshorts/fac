@@ -48,6 +48,7 @@ import {
   type TuiControls,
 } from './key-actions.js';
 import { KeyBindingsProvider } from './key-bindings-context.js';
+import { isEmptyDraft } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
@@ -797,6 +798,7 @@ export function App({
     keyBindings,
     scope: 'prompt',
     sendAction: 'send-prompt',
+    emptySendAction: 'open-view',
     active: promptActive,
     draft: promptDraft,
     onDraftChange: draft => {
@@ -994,7 +996,7 @@ export function App({
       <Box flexDirection="column" height={size.rows} overflow="hidden">
         {body()}
         <StatusRow width={size.columns}>{statusContent()}</StatusRow>
-        <KeyFooter scope={scope} width={size.columns} />
+        <KeyFooter scope={scope} inputEmpty={promptActive && isEmptyDraft(promptDraft)} width={size.columns} />
       </Box>
     </KeyBindingsProvider>
   );

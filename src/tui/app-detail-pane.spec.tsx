@@ -289,6 +289,62 @@ describe('dashboard prompt', () => {
   });
 });
 
+describe('enter in the dashboard prompt', () => {
+  const running = taskView('T-001', { status: 'running', stage: 'structure' });
+
+  it.each([
+    { status: 'blocked', focusKeys: ['j', 'k'] },
+    { status: 'failed', focusKeys: ['j', 'k'] },
+    { status: 'running', focusKeys: ['m'] },
+    { status: 'awaiting_gate', focusKeys: ['m'] },
+  ] as const)('opens a $status task when the prompt is empty', async ({ status, focusKeys }) => {
+    const h = await started([running, taskView('T-002', { status, stage: 'structure' })]);
+    await h.press(...focusKeys);
+    expect(h.footerRow()).toContain('esc leave prompt');
+
+    await h.press(KEYS.enter);
+
+    expect(h.tabCue()).toBe('tabs');
+    expect(h.app.say).not.toHaveBeenCalled();
+    expect(h.app.reply).not.toHaveBeenCalled();
+    expect(h.app.resume).not.toHaveBeenCalled();
+  });
+
+  it('opens the task when the prompt holds only spaces', async () => {
+    const h = await started([running, blockedAtStructure('T-002')]);
+    await h.press('j', 'k');
+    await h.press(' ', ' ');
+    expect(h.footerRow()).toContain('enter open');
+
+    await h.press(KEYS.enter);
+
+    expect(h.tabCue()).toBe('tabs');
+    expect(h.app.say).not.toHaveBeenCalled();
+  });
+
+  it('sends typed text and stays on the list', async () => {
+    const h = await started([running, blockedAtStructure('T-002')]);
+    await h.press('j', 'k');
+    await h.type('keep the module whole');
+
+    await h.press(KEYS.enter);
+
+    expect(h.app.say).toHaveBeenCalledWith('T-002', 'keep the module whole');
+    expect(h.app.resume).toHaveBeenCalledWith('T-002');
+    expect(h.tabCue()).toBeUndefined();
+  });
+
+  it('names what enter does in the footer', async () => {
+    const h = await started([running, blockedAtStructure('T-002')]);
+    await h.press('j', 'k');
+    expect(h.footerRow().trimEnd()).toBe('enter open  up/down move  esc leave prompt');
+
+    await h.type('smaller steps');
+
+    expect(h.footerRow().trimEnd()).toBe('enter send  up/down move  esc leave prompt');
+  });
+});
+
 describe('dashboard prompt with stderr evidence', () => {
   it('shows the last stderr lines of a failed command run', async () => {
     const view = taskView('T-001', { status: 'failed', stage: 'pr', runs: [PR_RUN], note: 'pr exited 1' });

@@ -119,12 +119,14 @@ function footerSpans(items: readonly FooterItem[]): Span[] {
 
 export interface KeyFooterProps {
   readonly scope: KeyScope;
+  /** The text input of the scope holds nothing to send. */
+  readonly inputEmpty: boolean;
   readonly width: number;
 }
 
 /** The keys of the focused level on one row: key cyan, label dim, cut to the width. */
-export function KeyFooter({ scope, width }: KeyFooterProps) {
-  const items = useKeyBindings().footer(scope);
+export function KeyFooter({ scope, inputEmpty, width }: KeyFooterProps) {
+  const items = useKeyBindings().footer(scope, { inputEmpty });
 
   return (
     <Box height={1} overflow="hidden" flexShrink={0}>

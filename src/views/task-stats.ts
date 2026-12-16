@@ -79,6 +79,17 @@ export function costLabel(costUsd: number | undefined): string {
   return costUsd === undefined ? '-' : `$${costUsd.toFixed(2)}`;
 }
 
+const COMPACT_COUNT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
+function compactCount(count: number | undefined): string {
+  return count === undefined ? '-' : COMPACT_COUNT.format(count);
+}
+
+/** '1.2M in, 12.3K out, 950 cache read', with '-' for a count no run reported. */
+export function tokensLabel({ inputTokens, outputTokens, cacheReadTokens }: RunUsage): string {
+  return `${compactCount(inputTokens)} in, ${compactCount(outputTokens)} out, ${compactCount(cacheReadTokens)} cache read`;
+}
+
 /** From task.createdAt to the endedAt of the last finished exit-0 run of MERGE_STAGE, clamped at 0. */
 export function timeToMergeMs(task: TaskState): number | undefined {
   const merged = task.runs

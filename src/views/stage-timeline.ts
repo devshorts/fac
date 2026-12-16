@@ -1,4 +1,4 @@
-import type { InboxEvent, RunKind } from '../tasks/task-state.js';
+import type { InboxEvent, RunKind, RunUsage } from '../tasks/task-state.js';
 
 import { personaEntries, type Stage } from '../config/schema.js';
 import { stageFitsSize } from '../engine/stage-skip.js';
@@ -6,6 +6,7 @@ import { latestRound } from '../tasks/latest-round.js';
 import { TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { taskVisits, type Visits } from './send-backs.js';
 import { type StageState, stageStates, taskStageStrip } from './task-stages.js';
+import { taskStats } from './task-stats.js';
 import { type StageRunState, type TimedRun, timedRuns, type TimedRunsInput } from './timed-runs.js';
 
 export interface StageRunTiming {
@@ -41,6 +42,8 @@ export interface StageTiming {
   readonly runCount: number;
   /** Times this stage sent the task back to an earlier one. */
   readonly sendBacks: number;
+  /** From taskStats. A run reports its usage when it ends, so a run in progress adds none. */
+  readonly usage: RunUsage;
   readonly runs: readonly StageRunTiming[];
   /** The personas of the current stage in list order, when it has at least two; else []. */
   readonly agents: readonly StageAgentTiming[];
@@ -54,6 +57,8 @@ export interface StageTimeline {
   readonly workingMs: number;
   /** The rest of the time since the first run started. */
   readonly waitingMs: number;
+  /** From taskStats: over every run of the task, also of stages not listed here. */
+  readonly usage: RunUsage;
 }
 
 export interface StageTimelineInput extends TimedRunsInput {
@@ -66,6 +71,7 @@ interface TimelineContext {
   readonly input: StageTimelineInput;
   readonly runs: readonly TimedRun[];
   readonly visits: Visits;
+  readonly usageByStage: ReadonlyMap<string, RunUsage>;
   /** Epoch milliseconds; time after it does not count. */
   readonly endMs: number;
 }
@@ -139,6 +145,7 @@ function stageTiming(progress: { name: string; state: StageState }, context: Tim
     wallMs: wallMsOf(runs, context.endMs),
     runCount: runs.filter(({ run }) => run.kind !== 'setup').length,
     sendBacks: context.visits.sendBacks.get(name) ?? 0,
+    usage: context.usageByStage.get(name) ?? {},
     runs: runTimings(runs, context),
     agents: state === 'current' && stage !== undefined ? stageAgents(stage, context) : [],
   };
@@ -150,7 +157,9 @@ export function buildStageTimeline(input: StageTimelineInput): StageTimeline {
   const endMs = timelineEndMs(input);
   const order = input.config.workflow.stages.map(({ name }) => name);
   const visits = taskVisits(runs, { order, stage: task.stage, events: input.events });
-  const context: TimelineContext = { input, runs, visits, endMs };
+  const stats = taskStats(task, order);
+  const usageByStage = new Map(stats.stages.map(({ stage, usage }) => [stage, usage]));
+  const context: TimelineContext = { input, runs, visits, usageByStage, endMs };
 
   const workingMs = coveredMs(runs, endMs);
   const elapsedMs = runs.length === 0 ? 0 : endMs - Math.min(...runs.map(({ startMs }) => startMs));
@@ -159,5 +168,6 @@ export function buildStageTimeline(input: StageTimelineInput): StageTimeline {
     stages: stageStates(taskStageStrip(input.config.workflow, task), task).map(stage => stageTiming(stage, context)),
     workingMs,
     waitingMs: Math.max(0, elapsedMs - workingMs),
+    usage: stats.total.usage,
   };
 }

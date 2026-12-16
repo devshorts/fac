@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { costLabel, factoryStats, median, runWallMs, taskStats, timeToMergeMs } from './task-stats.js';
+import { costLabel, factoryStats, median, runWallMs, taskStats, timeToMergeMs, tokensLabel } from './task-stats.js';
 
 const CREATED = '2026-02-01T10:00:00.000Z';
 const MINUTE = 60_000;
@@ -197,5 +197,17 @@ describe('costLabel', () => {
     { costUsd: undefined, label: '-' },
   ])('shows $costUsd as $label', ({ costUsd, label }) => {
     expect(costLabel(costUsd)).toBe(label);
+  });
+});
+
+describe('tokensLabel', () => {
+  it.each([
+    {
+      usage: { inputTokens: 1_234_567, outputTokens: 12_345, cacheReadTokens: 950 },
+      label: '1.2M in, 12.3K out, 950 cache read',
+    },
+    { usage: { inputTokens: 0 }, label: '0 in, - out, - cache read' },
+  ])('shows $label', ({ usage, label }) => {
+    expect(tokensLabel(usage)).toBe(label);
   });
 });

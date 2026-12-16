@@ -6,6 +6,7 @@ import { taskView, type TaskViewOptions } from '../testing/fake-factory-app.js';
 import { RunTimes } from '../testing/run-times.js';
 import { type TastingOptions, TastingWorkflow } from '../testing/tasting-workflow.js';
 import { buildStageTimeline, type StageTimeline, type StageTiming } from './stage-timeline.js';
+import { taskStats } from './task-stats.js';
 
 interface Scene extends Partial<TaskViewOptions> {
   readonly runs: RunRecord[];
@@ -84,6 +85,29 @@ describe('buildStageTimeline stages', () => {
       { kind: 'setup', durationMs: 10_000 },
       { kind: 'persona', durationMs: 30_000 },
     ]);
+  });
+});
+
+describe('buildStageTimeline usage', () => {
+  it('has the usage taskStats gives each stage and the task, over every run and loop', () => {
+    const runs = [
+      run({ stage: 'cook', persona: 'chef', from: 0, to: 10, costUsd: 0.5, inputTokens: 100 }),
+      tasted('salt', [10, 20], { costUsd: 0.25, verdict: 'fail' }),
+      run({ stage: 'cook', persona: 'chef', from: 20, to: 30, costUsd: 1, inputTokens: 50, cacheReadTokens: 7 }),
+      run({ stage: 'taste', persona: 'salt', from: 30 }),
+    ];
+
+    const timeline = timelineOf({ runs });
+
+    const stats = taskStats(taskView('T-001', { status: 'running', stage: 'taste', runs }).task, []);
+
+    expect(stats.stages.map(({ stage, usage }) => [stage, usage])).toEqual(
+      ['cook', 'taste'].map(name => [name, stageOf(timeline, name).usage])
+    );
+
+    expect(stageOf(timeline, 'cook').usage).toEqual({ costUsd: 1.5, inputTokens: 150, cacheReadTokens: 7 });
+    expect(stageOf(timeline, 'plate').usage).toEqual({});
+    expect(timeline.usage).toEqual(stats.total.usage);
   });
 });
 

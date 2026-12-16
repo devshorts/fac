@@ -59,10 +59,12 @@ export function overviewTextCards({ model, timeline, changes, widths }: Overview
   };
 }
 
-export function stageTimesCard({ workingMs, waitingMs }: StageTimeline, drawing: StageTimelineDrawing): CardBody {
+export function stageTimesCard(timeline: StageTimeline, drawing: StageTimelineDrawing): CardBody {
+  const { workingMs, waitingMs, usage } = timeline;
+
   return {
     lines: drawing.lines,
-    subtitle: `${formatDuration(workingMs)} working, ${formatDuration(waitingMs)} waiting`,
+    subtitle: `${formatDuration(workingMs)} working, ${formatDuration(waitingMs)} waiting, cost ${costLabel(usage.costUsd)}`,
     keepVisible: drawing.currentRows,
   };
 }

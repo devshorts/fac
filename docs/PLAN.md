@@ -262,6 +262,8 @@ The task view's stage row uses only characters that ordinary monospace fonts hav
 with the same fill, and a change of fill marks every other boundary. `tui.powerline` (off by default) joins the
 stages with powerline arrows instead. It is a setting because a program cannot ask the terminal which glyphs its
 font has.
+`tui.palette` picks the colors: `truecolor` (default) is the palette the web dashboard shares, and `terminal` draws
+with the terminal's ANSI colors and default foreground, so the TUI follows the user's theme.
 Spawning $EDITOR or an interactive agent: unmount Ink, setRawMode(false), spawnSync with stdio inherit, remount.
 Status line shows the last action result or error. The dashboard keeps one line above it for the web
 dashboard: the URL of a live `fac web` server as a hyperlink, or the command that starts one.

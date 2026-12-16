@@ -320,6 +320,20 @@ While mouse mode is on, Option-drag selects text in iTerm2; `M` turns it off for
 under `$XDG_CONFIG_HOME/fac/` (default `~/.config/fac/`). Links are also terminal hyperlinks, so
 cmd-click opens them in terminals that support them.
 
+`tui.palette` in `.factory/factory.yaml` picks the TUI's colors. A change applies the next time the TUI starts,
+for everyone who uses the repo.
+
+- `truecolor` (the default): fac's own colors, chosen for a dark background.
+- `terminal`: the terminal's own colors, so the TUI follows a light or custom theme. Cyan, yellow, green, red,
+  magenta, bright blue and bright green are the theme's ANSI colors. Normal and bright text use the default
+  foreground; dim text and borders are the same color, faint. Text on colored fills is black. The stages still to
+  come, and the pill of a ready, paused or cancelled task, invert the default colors.
+
+```yaml
+tui:
+  palette: terminal
+```
+
 ## Queue
 
 `fac new` puts a task at the bottom of the queue. fac starts the highest queued task that is not held

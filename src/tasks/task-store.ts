@@ -32,5 +32,10 @@ export interface TaskStore {
   listTaskFiles(taskId: string): string[];
   /** Deletes a task-folder file; no-op when it does not exist. Same path guard as writeTaskFile. */
   removeTaskFile(taskId: string, name: string): void;
+  /**
+   * Replaces the first line when its bytes equal `from` (the line ends at \n, \r\n or end of file). Every other byte
+   * and the modification time stay. No-op when the line differs or the file is missing. Same path guard as writeTaskFile.
+   */
+  replaceFirstLine(taskId: string, name: string, change: { from: string; to: string }): void;
   taskFileMtime(taskId: string, name: string): Date | undefined;
 }

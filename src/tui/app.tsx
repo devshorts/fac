@@ -30,6 +30,7 @@ import { Dashboard } from './dashboard/dashboard.js';
 import { buildDetailPane, gateTargetOf } from './dashboard/detail-pane.js';
 import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
+import { filterRows } from './dashboard/task-filter.js';
 import { useWorktreeChanges } from './dashboard/use-worktree-changes.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { highlightedBlock, revealOption, stepGatePanel } from './gate-panel/gate-panel-scroll.js';
@@ -124,8 +125,14 @@ interface StatusLine {
   error: boolean;
 }
 
+const SEARCH_HINT = '  (enter to keep, esc to clear)';
 const LIST_SCREEN: Screen = { kind: 'list' };
 const STACKED_SPLIT_NOTICE = `Widen the terminal to ${DASHBOARD_SPLIT_MIN_COLUMNS} columns to resize the panes.`;
+
+/** The task with the id, else the first one. */
+function selectedIn(visible: readonly TaskViewData[], taskId: string | undefined): TaskViewData | undefined {
+  return visible.find(view => view.task.id === taskId) ?? visible[0];
+}
 
 function selectionAfterMove(visible: readonly TaskViewData[], selected: TaskViewData | undefined, delta: number) {
   const index = selected === undefined ? 0 : visible.indexOf(selected);
@@ -239,6 +246,7 @@ export function App({
 
   const { views, tick, refresh } = useTaskViews(app, pollMs, notifyError);
   const [showAll, setShowAll] = useState(false);
+  const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [fileCursor, setFileCursor] = useState(0);
   const [mode, setMode] = useState<Mode>({ kind: 'browse' });
@@ -277,7 +285,8 @@ export function App({
     }
   }, [onDashboard, dropDivider]);
 
-  const rows = useMemo(() => dashboardRows(views, showAll), [views, showAll]);
+  const allRows = useMemo(() => dashboardRows(views, showAll), [views, showAll]);
+  const rows = useMemo(() => filterRows(allRows, search), [allRows, search]);
   const visible = useMemo(() => rows.map(row => row.view), [rows]);
 
   const graphTabs = useMemo((): Record<GraphTab, GraphTextLine[]> => {
@@ -290,7 +299,7 @@ export function App({
   }, [app]);
 
   const graphLines = mode.kind === 'graph' ? graphTabs[mode.tab] : graphTabs.workflow;
-  const selected = visible.find(view => view.task.id === selectedId) ?? visible[0];
+  const selected = selectedIn(visible, selectedId);
   const viewed = screen.kind === 'view' ? views.find(view => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
   const changes = useWorktreeChanges({ app, view: current, refresh: changesRefresh, timers, onError: notifyError });
@@ -443,6 +452,22 @@ export function App({
     );
   };
 
+  /** Filters the list as the search is typed. The keys stay in the input, whatever task becomes selected. */
+  const changeSearch = (text: string) => {
+    const next = text.trim();
+    const matches = filterRows(allRows, next).map(row => row.view);
+    const match = selectedIn(matches, selected?.task.id ?? selectedId);
+    setSearch(next);
+
+    if (match !== undefined && match.task.id !== selected?.task.id) {
+      setFileCursor(0);
+      setDetailScroll(undefined);
+    }
+    if (match !== undefined) {
+      setSelectedId(match.task.id);
+    }
+  };
+
   const focusGate = (target: GateTarget) => {
     setSelectedId(target.taskId);
     setPromptFocused(false);
@@ -529,6 +554,15 @@ export function App({
     },
     toggleAll: () => {
       setShowAll(value => !value);
+    },
+    openSearch: () => {
+      setPromptFocused(false);
+      setMode({ kind: 'search' });
+    },
+    clearSearch: () => {
+      if (search.length > 0) {
+        changeSearch('');
+      }
     },
     showHelp: () => {
       setMode({ kind: 'help', scroll: 0 });
@@ -629,6 +663,7 @@ export function App({
       pickedStage: pickedStage(mode),
       newTaskStep: mode.kind === 'new-task' ? mode.step : undefined,
       armedCancel: cancel.armed,
+      searching: search.length > 0,
       firstKey: (named, at = scope) => keyBindings.firstKey(named, at),
       selectedLink: selectedLinkOf(frame),
       gateTarget,
@@ -730,11 +765,13 @@ export function App({
     }
   };
 
+  const lineInputShown = mode.kind === 'line' || mode.kind === 'search';
+
   useTerminalInput(
     { onKey, onMouse },
     {
-      isActive: mode.kind !== 'line' && !inputFocused && !fileChatFocused && !promptActive && !formTextShown,
-      mouseActive: mode.kind !== 'line' && mode.kind !== 'new-task' && mouseOn,
+      isActive: !lineInputShown && !inputFocused && !fileChatFocused && !promptActive && !formTextShown,
+      mouseActive: !lineInputShown && mode.kind !== 'new-task' && mouseOn,
     }
   );
 
@@ -881,6 +918,24 @@ export function App({
         />
       );
     }
+    if (mode.kind === 'search') {
+      return (
+        <LineInput
+          prompt="/"
+          hint={SEARCH_HINT}
+          initialText={search}
+          onChange={changeSearch}
+          onSubmit={() => {
+            setMode({ kind: 'browse' });
+          }}
+          onCancel={() => {
+            setMode({ kind: 'browse' });
+            changeSearch('');
+          }}
+          width={size.columns}
+        />
+      );
+    }
 
     return <StatusText text={status.text} error={status.error} width={size.columns} webUrl={webUrl} />;
   };
@@ -923,6 +978,7 @@ export function App({
         rows={rows}
         selected={selected}
         showAll={showAll}
+        search={search}
         waitingFor={waitingFor}
         detailLines={pane?.lines ?? []}
         detailWindow={pane?.window ?? scrollWindow({ lineCount: 0, rows: dashboard.layout.detailRows, scroll: 0 })}

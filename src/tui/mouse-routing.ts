@@ -25,7 +25,7 @@ export type MouseCommand =
   | { readonly kind: 'divider-drop' };
 
 export interface MouseRouteContext {
-  /** 'line' and 'confirm' ignore the mouse. */
+  /** 'line', 'search' and 'confirm' ignore the mouse. */
   readonly mode: ModeKind;
   /** The task view frame; undefined on the dashboard. */
   readonly frame: Pick<ViewFrame, 'focus' | 'regions' | 'shown'> | undefined;

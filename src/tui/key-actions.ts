@@ -66,6 +66,10 @@ export interface TuiControls {
   /** Closes the approve prompt. */
   closeApproval(): void;
   toggleAll(): void;
+  /** Opens the search input with the text of the active search. */
+  openSearch(): void;
+  /** Shows every task again and keeps the selection; does nothing with no search. */
+  clearSearch(): void;
   showHelp(): void;
   /** Opens the workflow graph overlay at its first line. */
   showGraph(): void;
@@ -128,6 +132,8 @@ export interface KeyActionDeps {
   readonly newTaskStep: NewTaskStep | undefined;
   /** Set between the first and second cancel press. */
   readonly armedCancel: ArmedCancel | undefined;
+  /** The task list shows only the tasks a search matches. */
+  readonly searching: boolean;
   /** The first key of an action in `scope`, by default where the key was pressed; undefined when it has none there. */
   readonly firstKey: (action: KeyAction, scope?: KeyScope) => string | undefined;
   /** The Overview's selected artifact link; set only while Overview shows one. copy and open act on it. */
@@ -217,6 +223,7 @@ async function pickNewTaskChoice(deps: KeyActionDeps): Promise<void> {
     case 'submit': {
       deps.controls.closeNewTask();
       const result = deps.app.newTask(pick.input);
+      deps.controls.clearSearch();
       deps.controls.select(result.task.id);
       deps.controls.notify(newTaskConfirmation(pick.input, result, deps.firstKey('pause', 'dashboard')));
 
@@ -327,8 +334,20 @@ function queuePosition(app: FactoryAppApi, taskId: string): { position: number; 
   return { position, length: queue.length };
 }
 
-/** Moves the selected queued task; the selection follows it. */
+/** A move by one place can pass a task the search hides, so the user would not see where the task went. */
+function reorderBlockedBySearch(clearKey: string | undefined): string {
+  const press = clearKey === undefined ? '' : ` (press ${clearKey})`;
+
+  return `Clear the search first${press}: it may hide queued tasks.`;
+}
+
+/** Moves the selected queued task; the selection follows it. Does nothing during a search. */
 function moveSelectedQueued(deps: KeyActionDeps, move: QueueMove): void {
+  if (deps.searching) {
+    deps.controls.notify(reorderBlockedBySearch(deps.firstKey('clear-search', 'dashboard')));
+
+    return;
+  }
   const { task } = requireSelected(deps);
   if (!isQueued(task)) {
     deps.controls.notify(startedError(task.id).message);
@@ -511,6 +530,8 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   'cancel-task': true,
   clean: true,
   all: false,
+  search: false,
+  'clear-search': false,
   graph: false,
   'graph-scroll-up': false,
   'graph-scroll-down': false,
@@ -653,6 +674,12 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     }),
     all: () => {
       controls.toggleAll();
+    },
+    search: () => {
+      controls.openSearch();
+    },
+    'clear-search': () => {
+      controls.clearSearch();
     },
     graph: () => {
       controls.showGraph();

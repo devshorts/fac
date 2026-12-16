@@ -30,6 +30,7 @@ function listRows(views: readonly TaskView[], size: TerminalSize): { rows: strin
         rows={dashboardRows(views, false)}
         selectedId={views[0]?.task.id}
         showAll={false}
+        search=""
         waitingFor={view => (view.needsYou ? 'approve plan' : undefined)}
         layout={layout}
         dividerActive={false}

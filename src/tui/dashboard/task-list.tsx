@@ -6,6 +6,7 @@ import { Card } from '../card.js';
 import { useKeyBindings } from '../key-bindings-context.js';
 import { plainLine, type StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
+import { truncateText } from '../text/word-wrap.js';
 import { taskRowColumns, taskRowEntries, taskRowLine } from './task-list-lines.js';
 import { taskListWindow } from './task-list-window.js';
 
@@ -13,6 +14,8 @@ export interface TaskListProps {
   readonly rows: readonly DashboardRow[];
   readonly selectedId: string | undefined;
   readonly showAll: boolean;
+  /** The text `rows` are filtered by; empty when they are not. */
+  readonly search: string;
   /** Waiting text of a row with no question count; undefined leaves the column blank. */
   readonly waitingFor: (view: TaskView) => string | undefined;
   readonly layout: DashboardLayout;
@@ -47,7 +50,15 @@ function listLines(props: TaskListProps): StyledLine[] {
   });
 }
 
-function emptyText(newTaskKey: string | undefined): string {
+function listTitle(showAll: boolean, search: string): string {
+  return `Tasks${showAll ? ' (all)' : ''}${search.length === 0 ? '' : ` matching "${search}"`}`;
+}
+
+function noMatchText(search: string, width: number): string {
+  return truncateText(`No task matches "${search}".`, width);
+}
+
+function noTasksText(newTaskKey: string | undefined): string {
   return newTaskKey === undefined
     ? 'No tasks. Run fac new to create one.'
     : `No tasks. Press ${newTaskKey} to create one.`;
@@ -58,12 +69,12 @@ function emptyText(newTaskKey: string | undefined): string {
  * group under a dim heading. Shows as many lines as fit and keeps the selection in view.
  */
 export function TaskList(props: TaskListProps) {
-  const { layout, showAll, dividerActive } = props;
+  const { layout, showAll, search, dividerActive } = props;
   const keys = useKeyBindings();
 
   return (
     <Card
-      title={`Tasks${showAll ? ' (all)' : ''}`}
+      title={listTitle(showAll, search)}
       headingTone="muted"
       focused={false}
       width={layout.list.width}
@@ -74,7 +85,9 @@ export function TaskList(props: TaskListProps) {
         lines={listLines(props)}
         scroll={0}
         height={layout.listRows}
-        emptyText={emptyText(keys.firstKey('new', 'dashboard'))}
+        emptyText={
+          search.length === 0 ? noTasksText(keys.firstKey('new', 'dashboard')) : noMatchText(search, layout.listWidth)
+        }
         position={false}
       />
     </Card>

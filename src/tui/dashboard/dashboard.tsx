@@ -13,6 +13,8 @@ export interface DashboardProps {
   readonly rows: readonly DashboardRow[];
   readonly selected: TaskView | undefined;
   readonly showAll: boolean;
+  /** The text `rows` are filtered by; empty when they are not. */
+  readonly search: string;
   readonly waitingFor: (view: TaskView) => string | undefined;
   /** The detail pane of the selected task. */
   readonly detailLines: readonly StyledLine[];
@@ -26,7 +28,7 @@ export interface DashboardProps {
 
 /** The task list beside (or above) the detail of the selected task. */
 export function Dashboard(props: DashboardProps) {
-  const { rows, selected, showAll, waitingFor, detailLines, detailWindow, detailFocused, layout } = props;
+  const { rows, selected, showAll, search, waitingFor, detailLines, detailWindow, detailFocused, layout } = props;
   const dividerActive = props.dividerActive && layout.arrangement === 'split';
 
   return (
@@ -35,6 +37,7 @@ export function Dashboard(props: DashboardProps) {
         rows={rows}
         selectedId={selected?.task.id}
         showAll={showAll}
+        search={search}
         waitingFor={waitingFor}
         layout={layout}
         dividerActive={dividerActive}

@@ -29,8 +29,10 @@ import { type DetailScroll, detailScrollAt, detailWindow, scrollDetailBy } from 
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { useChangeSize } from './dashboard/use-change-size.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
-import { gatePanelLines } from './gate-panel/gate-panel-lines.js';
+import { type GatePanelLines, gatePanelLines } from './gate-panel/gate-panel-lines.js';
+import { highlightedBlock, revealOption, stepGatePanel } from './gate-panel/gate-panel-scroll.js';
 import { gateKey } from './gate-panel/gate-panel-state.js';
+import { type GateTarget, useGatePanels } from './gate-panel/use-gate-panels.js';
 import { GraphOverlay, type GraphTab, graphViewportLines, nextGraphTab } from './graph-overlay.js';
 import { helpLines, HelpOverlay, KeyFooter } from './help-overlay.js';
 import {
@@ -125,6 +127,7 @@ interface StatusLine {
 }
 
 const LIST_SCREEN: Screen = { kind: 'list' };
+const NO_GATE_PANEL: GatePanelLines = { lines: [], blocks: [] };
 const STACKED_SPLIT_NOTICE = `Widen the terminal to ${DASHBOARD_SPLIT_MIN_COLUMNS} columns to resize the panes.`;
 
 function selectionAfterMove(visible: readonly TaskViewData[], selected: TaskViewData | undefined, delta: number) {
@@ -141,7 +144,18 @@ function launchStatus(startedFromQueue: readonly string[]): string {
   return `Started ${startedFromQueue.join(', ')} from the queue.`;
 }
 
-function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, promptActive: boolean): KeyScope {
+/** What has the keys while the dashboard shows. */
+type DashboardScope = Extract<KeyScope, 'dashboard' | 'gate' | 'prompt'>;
+
+function dashboardScope(focus: { prompt: boolean; gate: boolean }): DashboardScope {
+  if (focus.prompt) {
+    return 'prompt';
+  }
+
+  return focus.gate ? 'gate' : 'dashboard';
+}
+
+function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, dashboard: DashboardScope): KeyScope {
   if (mode.kind === 'confirm') {
     return 'confirm';
   }
@@ -161,7 +175,7 @@ function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, promptActive: bool
     return viewKeyScope(frame.shown);
   }
 
-  return promptActive ? 'prompt' : 'dashboard';
+  return dashboard;
 }
 
 /** The prompt takes the keys when the selection moves onto a task that is stopped and waits for words. */
@@ -325,7 +339,9 @@ export function App({
 
   const promptDraft = promptDrafts.of(selected?.task.id);
   const gate = paneSources?.attention.kind === 'gate' ? paneSources.attention.gate : undefined;
-  const scope = keyScopeOf(mode, frame, promptActive);
+  const gateTarget = selected === undefined || gate === undefined ? undefined : { taskId: selected.task.id, gate };
+  const gatePanels = useGatePanels(gateTarget);
+  const scope = keyScopeOf(mode, frame, dashboardScope({ prompt: promptActive, gate: gatePanels.focused }));
   const shown = frame?.shown ?? viewState;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
   const fileChatFocused = frame?.files !== undefined && shown.focus === 'input' && mode.kind === 'browse';
@@ -346,15 +362,24 @@ export function App({
     }
     const { detailWidth: width, detailRows } = dashboard.layout;
 
+    const panel =
+      gateTarget === undefined
+        ? NO_GATE_PANEL
+        : gatePanelLines({
+            gate: gateTarget.gate,
+            highlight: gatePanels.focused ? gatePanels.of(gateTarget).highlight : undefined,
+            focusKey: gatePanels.focused ? undefined : keyBindings.firstKey('focus-gate', 'dashboard'),
+            width,
+          });
+
     const { lines, promptIndex } = detailPaneLines({
       view: selected,
       ...paneSources,
-      gatePanel:
-        gate === undefined ? [] : gatePanelLines({ gate, highlight: undefined, focusKey: undefined, width }).lines,
+      gatePanel: panel.lines,
       prompt: {
         draft: promptDraft,
         focused: promptActive,
-        focusKey: keyBindings.firstKey('focus-prompt', 'dashboard'),
+        focusKey: gatePanels.focused ? undefined : keyBindings.firstKey('focus-prompt', 'dashboard'),
       },
       changeSize,
       now: env.now(),
@@ -372,7 +397,7 @@ export function App({
       rows: detailRows,
     };
 
-    return { lines, extent, window: detailWindow(detailScroll, extent) };
+    return { lines, blocks: panel.blocks, extent, window: detailWindow(detailScroll, extent) };
   };
 
   const pane = readPane();
@@ -425,10 +450,32 @@ export function App({
     const next = visible.find(view => view.task.id === taskId);
     const focusesPrompt = focusesPromptOnSelect(next);
     setPromptFocused(focusesPrompt);
+    gatePanels.leave();
 
     setDetailScroll(
       focusesPrompt && taskId !== undefined ? detailScrollAt({ taskId, gateKey: undefined }, 'prompt') : undefined
     );
+  };
+
+  const focusGate = (target: GateTarget) => {
+    setSelectedId(target.taskId);
+    setPromptFocused(false);
+    gatePanels.focus(target);
+    const block = highlightedBlock(pane?.blocks ?? [], gatePanels.of(target).highlight);
+
+    if (pane !== undefined && block !== undefined) {
+      setDetailScroll(detailScrollAt(pane.extent, revealOption(block, pane.window)));
+    }
+  };
+
+  const stepGate = (delta: -1 | 1) => {
+    if (gateTarget === undefined || pane === undefined) {
+      return;
+    }
+    const { highlight } = gatePanels.of(gateTarget);
+    const step = stepGatePanel({ blocks: pane.blocks, highlight, window: pane.window, delta });
+    gatePanels.set(gateTarget, { highlight: step.highlight });
+    setDetailScroll(detailScrollAt(pane.extent, step.scroll));
   };
 
   const controls: TuiControls = {
@@ -537,6 +584,11 @@ export function App({
     leavePrompt: () => {
       setPromptFocused(false);
     },
+    focusGate,
+    leaveGate: () => {
+      gatePanels.leave();
+    },
+    stepGate,
     toggleInternals: () => {
       setShowInternals(value => !value);
     },
@@ -587,6 +639,7 @@ export function App({
       armedCancel: cancel.armed,
       firstKey: (named, at = scope) => keyBindings.firstKey(named, at),
       selectedLink: selectedLinkOf(frame),
+      gateTarget,
       launcher,
       clipboard,
       linkOpener,
@@ -880,7 +933,7 @@ export function App({
         waitingFor={waitingFor}
         detailLines={pane?.lines ?? []}
         detailWindow={pane?.window ?? scrollWindow({ lineCount: 0, rows: dashboard.layout.detailRows, scroll: 0 })}
-        promptFocused={promptActive}
+        detailFocused={promptActive || gatePanels.focused}
         layout={dashboard.layout}
         dividerActive={split.dragging}
       />

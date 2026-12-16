@@ -17,8 +17,8 @@ export interface DashboardProps {
   /** The detail pane of the selected task. */
   readonly detailLines: readonly StyledLine[];
   readonly detailWindow: ScrollWindow;
-  /** The detail pane's prompt has the keys. */
-  readonly promptFocused: boolean;
+  /** The detail pane's prompt or gate questions have the keys. */
+  readonly detailFocused: boolean;
   readonly layout: DashboardLayout;
   /** The divider is grabbed; its border columns show highlighted while the panes sit side by side. */
   readonly dividerActive: boolean;
@@ -26,7 +26,7 @@ export interface DashboardProps {
 
 /** The task list beside (or above) the detail of the selected task. */
 export function Dashboard(props: DashboardProps) {
-  const { rows, selected, showAll, waitingFor, detailLines, detailWindow, promptFocused, layout } = props;
+  const { rows, selected, showAll, waitingFor, detailLines, detailWindow, detailFocused, layout } = props;
   const dividerActive = props.dividerActive && layout.arrangement === 'split';
 
   return (
@@ -42,7 +42,7 @@ export function Dashboard(props: DashboardProps) {
       <TaskDetail
         lines={detailLines}
         window={detailWindow}
-        focused={promptFocused}
+        focused={detailFocused}
         layout={layout}
         dividerActive={dividerActive}
       />

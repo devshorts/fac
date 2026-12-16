@@ -10,7 +10,7 @@ export interface TaskDetailProps {
   readonly lines: readonly StyledLine[];
   /** detailWindow of the lines. */
   readonly window: ScrollWindow;
-  /** Cyan border while the pane's prompt has the keys. */
+  /** Cyan border while the pane's prompt or gate questions have the keys. */
   readonly focused: boolean;
   readonly layout: DashboardLayout;
   /** Highlight the left border: the divider is grabbed. */

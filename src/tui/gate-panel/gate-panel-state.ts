@@ -11,3 +11,13 @@ export interface HighlightedOption {
 export function gateKey(gate: GateQuestions): string {
   return JSON.stringify([gate.stage, gate.questions]);
 }
+
+export interface GatePanelState {
+  /** undefined only for a gate with no questions. */
+  readonly highlight: HighlightedOption | undefined;
+}
+
+/** Highlights the first option of the first question. */
+export function initialGatePanel(gate: GateQuestions): GatePanelState {
+  return { highlight: gate.questions.length === 0 ? undefined : { question: 0, option: 0 } };
+}

@@ -4,11 +4,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
+import type { GateTarget } from './gate-panel/use-gate-panels.js';
 import type { NewTaskStep } from './new-task-form.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
 import { anyString, stringMatching } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
+import { GateFixture } from '../testing/gate-fixture.js';
 import { customKeys } from '../testing/key-overrides.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import {
@@ -52,6 +54,9 @@ class RecordingControls implements TuiControls {
   formsClosed = 0;
   formsOpened = 0;
   readonly formSteps: NewTaskStep[] = [];
+  readonly gateFocuses: GateTarget[] = [];
+  gateLeaves = 0;
+  readonly gateSteps: (-1 | 1)[] = [];
   graphClosed = 0;
   graphOpened = 0;
   readonly graphScrolls: number[] = [];
@@ -107,8 +112,16 @@ class RecordingControls implements TuiControls {
     this.fileChatFocuses += 1;
   }
 
+  focusGate(target: GateTarget): void {
+    this.gateFocuses.push(target);
+  }
+
   focusPrompt(): void {
     this.promptFocuses += 1;
+  }
+
+  leaveGate(): void {
+    this.gateLeaves += 1;
   }
 
   leavePrompt(): void {
@@ -187,6 +200,10 @@ class RecordingControls implements TuiControls {
     this.diffExtensions += 1;
   }
 
+  stepGate(delta: -1 | 1): void {
+    this.gateSteps.push(delta);
+  }
+
   switchGraphTab(): void {
     this.graphTabSwitches += 1;
   }
@@ -227,6 +244,7 @@ async function press(
     newTaskStep: undefined,
     armedCancel: undefined,
     selectedLink: undefined,
+    gateTarget: undefined,
     firstKey: dashboardKeys(DEFAULT_KEY_BINDINGS),
     launcher: { editor: 'true', handoff: { run: () => Promise.resolve(0) } },
     clipboard: { copy: text => void pressed.copied.push(text) },
@@ -290,6 +308,33 @@ describe('dashboard pane keys', () => {
     expect(left.controls.promptLeaves).toBe(1);
     expect(toggled.controls.internalsToggles).toBe(1);
     expect(refreshed.controls.changeRefreshes).toBe(1);
+  });
+
+  it('gives the gate the keys, moves in it and leaves it', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'awaiting_gate');
+    const gateTarget = { taskId, gate: GateFixture.validGate() };
+
+    const focused = await press(h, { taskId, action: 'focus-gate', deps: { gateTarget } });
+    const down = await press(h, { taskId, action: 'gate-down', deps: { gateTarget } });
+    const up = await press(h, { taskId, action: 'gate-up', deps: { gateTarget } });
+    const left = await press(h, { taskId, action: 'gate-leave', deps: { gateTarget } });
+
+    expect(focused.controls.gateFocuses).toEqual([gateTarget]);
+    expect(focused.controls.notices).toEqual([]);
+    expect(down.controls.gateSteps).toEqual([1]);
+    expect(up.controls.gateSteps).toEqual([-1]);
+    expect(left.controls.gateLeaves).toBe(1);
+  });
+
+  it('says when there is nothing to focus', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'running');
+
+    const { controls } = await press(h, { taskId, action: 'focus-gate' });
+
+    expect(controls.gateFocuses).toEqual([]);
+    expect(controls.notices).toEqual([`${taskId} has no gate questions to show.`]);
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { TaskStatus } from '../../tasks/task-state.js';
+
 import { taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
 import { customKeys } from '../../testing/key-overrides.js';
 import { DEFAULT_KEY_BINDINGS } from '../key-binding-set.js';
@@ -10,6 +11,7 @@ import { buildHeader, headerLines, type TaskViewHeader } from './task-view-heade
 
 function viewAt(status: TaskStatus, options: { stage?: string; note?: string; stale?: boolean } = {}): TaskView {
   const view = taskView('T-001', { status, stage: options.stage ?? 'synthesize', stale: options.stale });
+
   return { ...view, task: { ...view.task, note: options.note } };
 }
 
@@ -51,10 +53,38 @@ describe('buildHeader', () => {
       text: 'synthesize: did not pass',
       keys: ['p retry', 'r reply', 'L see the output'],
     },
-    { status: 'paused' as const, pill: 'paused', tone: 'dim', glyph: '...', text: 'synthesize: on hold', keys: ['p resume'] },
-    { status: 'ready' as const, pill: 'ready', tone: 'dim', glyph: '...', text: 'synthesize: not started', keys: ['p start'] },
-    { status: 'done' as const, pill: 'done', tone: 'green', glyph: '+', text: 'synthesize: all stages complete', keys: [] },
-    { status: 'cancelled' as const, pill: 'cancelled', tone: 'dim', glyph: '-', text: 'synthesize: cancelled', keys: [] },
+    {
+      status: 'paused' as const,
+      pill: 'paused',
+      tone: 'dim',
+      glyph: '...',
+      text: 'synthesize: on hold',
+      keys: ['p resume'],
+    },
+    {
+      status: 'ready' as const,
+      pill: 'ready',
+      tone: 'dim',
+      glyph: '...',
+      text: 'synthesize: not started',
+      keys: ['p start'],
+    },
+    {
+      status: 'done' as const,
+      pill: 'done',
+      tone: 'green',
+      glyph: '+',
+      text: 'synthesize: all stages complete',
+      keys: [],
+    },
+    {
+      status: 'cancelled' as const,
+      pill: 'cancelled',
+      tone: 'dim',
+      glyph: '-',
+      text: 'synthesize: cancelled',
+      keys: [],
+    },
   ])('$status', ({ status, pill, tone, glyph, text, keys }) => {
     const built = header(status);
 
@@ -62,21 +92,25 @@ describe('buildHeader', () => {
     expect(built.statusTone).toBe(tone);
     expect(built.note.glyph).toBe(glyph);
     expect(built.note.text).toBe(text);
-    expect(built.note.keys.map((key) => `${DEFAULT_KEY_BINDINGS.keyText(key.action, 'tabs')} ${key.label}`)).toEqual(keys);
+
+    expect(built.note.keys.map(key => `${DEFAULT_KEY_BINDINGS.keyText(key.action, 'tabs')} ${key.label}`)).toEqual(
+      keys
+    );
   });
 
   it.each(['running', 'awaiting_gate', 'blocked', 'paused', 'ready'] as const)(
     'reads the %s note keys from the key table',
-    (status) => {
+    status => {
       const built = header(status);
 
       const note = lineText(headerLines(built, 200, DEFAULT_KEY_BINDINGS)[2]);
 
       expect(built.note.keys.length).toBeGreaterThan(0);
+
       for (const key of built.note.keys) {
         expect(note).toContain(`${DEFAULT_KEY_BINDINGS.keyText(key.action, 'tabs')} ${key.label}`);
       }
-    },
+    }
   );
 
   it('lists every stage in order: earlier done, the task stage current, later future', () => {
@@ -88,16 +122,16 @@ describe('buildHeader', () => {
   });
 
   it('marks every stage done when the task is done', () => {
-    expect(header('done', { stage: 'design' }).stages.map((stage) => stage.state)).toEqual(['done', 'done', 'done']);
+    expect(header('done', { stage: 'design' }).stages.map(stage => stage.state)).toEqual(['done', 'done', 'done']);
   });
 
   it('marks no stage current when the task is cancelled', () => {
-    expect(header('cancelled').stages.map((stage) => stage.state)).toEqual(['done', 'future', 'future']);
+    expect(header('cancelled').stages.map(stage => stage.state)).toEqual(['done', 'future', 'future']);
   });
 
   it('uses the last non-empty line of the task note', () => {
     expect(header('blocked', { note: 'first try failed\ncommand exited with code 1\n\n' }).note.text).toBe(
-      'synthesize: command exited with code 1',
+      'synthesize: command exited with code 1'
     );
   });
 
@@ -109,9 +143,9 @@ describe('buildHeader', () => {
   });
 
   it('names what the gate waits for instead of the engine gate note', () => {
-    expect(header('awaiting_gate', { stage: 'design', note: 'Approve or reply to continue past design' }).note.text).toBe(
-      'design: review design',
-    );
+    expect(
+      header('awaiting_gate', { stage: 'design', note: 'Approve or reply to continue past design' }).note.text
+    ).toBe('design: review design');
   });
 });
 
@@ -122,17 +156,22 @@ describe('headerLines', () => {
     const [title] = headerLines(blocked, 80, DEFAULT_KEY_BINDINGS);
 
     expect(lineText(title)).toBe('T-001  Task T-001');
-    expect(title.spans.every((piece) => piece.bold === true && piece.tone === 'bright')).toBe(true);
+    expect(title.spans.every(piece => piece.bold === true && piece.tone === 'bright')).toBe(true);
   });
 
   it('colours the stage strip and fills the status pill', () => {
     const [, strip] = headerLines(blocked, 80, DEFAULT_KEY_BINDINGS);
 
     expect(lineText(strip)).toBe('plan  synthesize  design   blocked ');
-    expect(strip.spans.find((piece) => piece.text === 'plan')).toMatchObject({ tone: 'green' });
-    expect(strip.spans.find((piece) => piece.text === 'synthesize')).toMatchObject({ tone: 'red', bold: true });
-    expect(strip.spans.find((piece) => piece.text === 'design')).toMatchObject({ tone: 'dim' });
-    expect(strip.spans.find((piece) => piece.text === ' blocked ')).toMatchObject({ tone: 'ink', background: 'red', bold: true });
+    expect(strip.spans.find(piece => piece.text === 'plan')).toMatchObject({ tone: 'green' });
+    expect(strip.spans.find(piece => piece.text === 'synthesize')).toMatchObject({ tone: 'red', bold: true });
+    expect(strip.spans.find(piece => piece.text === 'design')).toMatchObject({ tone: 'dim' });
+
+    expect(strip.spans.find(piece => piece.text === ' blocked ')).toMatchObject({
+      tone: 'ink',
+      background: 'red',
+      bold: true,
+    });
   });
 
   it('collapses the leading done stages when the strip is too wide', () => {
@@ -153,11 +192,13 @@ describe('headerLines', () => {
 
     expect(lineText(note)).toBe('x synthesize: command exited with code 1   -> p retry  r reply  L see the output');
     expect(note.spans[0]).toMatchObject({ text: 'x', tone: 'red' });
-    expect(note.spans.find((piece) => piece.text === 'p')).toMatchObject({ tone: 'cyan' });
+    expect(note.spans.find(piece => piece.text === 'p')).toMatchObject({ tone: 'cyan' });
   });
 
   it('leaves the arrow out when there are no keys', () => {
-    expect(lineText(headerLines(header('done'), 80, DEFAULT_KEY_BINDINGS)[2])).toBe('+ synthesize: all stages complete');
+    expect(lineText(headerLines(header('done'), 80, DEFAULT_KEY_BINDINGS)[2])).toBe(
+      '+ synthesize: all stages complete'
+    );
   });
 
   it('shows the note keys in effect on the tab bar', () => {
@@ -186,6 +227,6 @@ describe('headerLines', () => {
   it('fits every line to the width', () => {
     const long = header('blocked', { note: 'x'.repeat(300) });
 
-    expect(headerLines(long, 30, DEFAULT_KEY_BINDINGS).every((line) => lineText(line).length <= 30)).toBe(true);
+    expect(headerLines(long, 30, DEFAULT_KEY_BINDINGS).every(line => lineText(line).length <= 30)).toBe(true);
   });
 });

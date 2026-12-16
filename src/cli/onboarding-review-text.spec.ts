@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CheckTrial, CheckTrials, OnboardingProposal } from '../onboard/onboarding-files.js';
 import type { OnboardingReview } from '../onboard/onboarding-review.js';
+
 import { formatOnboardingReview } from './onboarding-review-text.js';
 
 const PROPOSAL: OnboardingProposal = {
@@ -18,6 +19,7 @@ function trial(name: string, command: string, reason = 'exit code 0'): CheckTria
 
 function review(overrides: Partial<OnboardingReview> = {}): OnboardingReview {
   const trials: CheckTrials = { setup: null, checks: [trial('check', 'pnpm check'), trial('build', 'pnpm build')] };
+
   return {
     proposal: { ok: true, value: PROPOSAL },
     trials: { ok: true, value: trials },
@@ -28,7 +30,9 @@ function review(overrides: Partial<OnboardingReview> = {}): OnboardingReview {
 
 describe('formatOnboardingReview', () => {
   it('lists the proposal values with (none) for null and empty values', () => {
-    const text = formatOnboardingReview(review({ proposal: { ok: true, value: { ...PROPOSAL, setup: null, check: '' } } }));
+    const text = formatOnboardingReview(
+      review({ proposal: { ok: true, value: { ...PROPOSAL, setup: null, check: '' } } })
+    );
 
     expect(text.split('\n').slice(0, 5)).toEqual([
       'Proposed factory.yaml values',
@@ -42,7 +46,11 @@ describe('formatOnboardingReview', () => {
   it('counts passed trials and lists only the failed ones', () => {
     const trials: CheckTrials = {
       setup: null,
-      checks: [trial('check', 'pnpm check'), trial('lint', 'pnpm lint', 'exit code 1: boom'), trial('e2e', 'pnpm e2e | tee log', 'not run: contains "|"')],
+      checks: [
+        trial('check', 'pnpm check'),
+        trial('lint', 'pnpm lint', 'exit code 1: boom'),
+        trial('e2e', 'pnpm e2e | tee log', 'not run: contains "|"'),
+      ],
     };
 
     const text = formatOnboardingReview(review({ trials: { ok: true, value: trials } }));
@@ -52,7 +60,7 @@ describe('formatOnboardingReview', () => {
         'Check trials: 1 passed, 2 failed (left out of check)',
         '  lint  pnpm lint           exit code 1: boom',
         '  e2e   pnpm e2e | tee log  not run: contains "|"',
-      ].join('\n'),
+      ].join('\n')
     );
   });
 
@@ -69,7 +77,11 @@ describe('formatOnboardingReview', () => {
     const text = formatOnboardingReview(review({ trials: { ok: true, value: trials } }));
 
     expect(text).toContain(
-      ['Check trials: setup failed, so no check ran', '  setup  pnpm install  exit code 1: ERR', '  test   pnpm test     not run: setup failed'].join('\n'),
+      [
+        'Check trials: setup failed, so no check ran',
+        '  setup  pnpm install  exit code 1: ERR',
+        '  test   pnpm test     not run: setup failed',
+      ].join('\n')
     );
   });
 
@@ -81,20 +93,22 @@ describe('formatOnboardingReview', () => {
 
     const text = formatOnboardingReview(review({ drafts: { ok: true, value: { total: 3, diffs } } }));
 
-    expect(text.endsWith(
-      [
-        'Draft changes: 2 of 3 drafts differ from .factory/',
-        '',
-        'context/repo.md (changed)',
-        'diff --git a b',
-        '-old',
-        '+new',
-        '',
-        'personas/reviewer.local.md (new)',
-        'diff --git c d',
-        '+fresh',
-      ].join('\n'),
-    )).toBe(true);
+    expect(
+      text.endsWith(
+        [
+          'Draft changes: 2 of 3 drafts differ from .factory/',
+          '',
+          'context/repo.md (changed)',
+          'diff --git a b',
+          '-old',
+          '+new',
+          '',
+          'personas/reviewer.local.md (new)',
+          'diff --git c d',
+          '+fresh',
+        ].join('\n')
+      )
+    ).toBe(true);
   });
 
   it('says when every draft matches', () => {
@@ -118,7 +132,7 @@ describe('formatOnboardingReview', () => {
         '',
         'Draft changes',
         '  drafts/ holds files fac does not write: notes/todo.md',
-      ].join('\n'),
+      ].join('\n')
     );
   });
 });

@@ -1,8 +1,9 @@
 import type { z } from 'zod';
 
+import type { Invocation, OptionSpec } from './command-spec.js';
+
 import { FactoryError } from '../engine/errors.js';
 import { HoldSourceSchema } from '../tasks/task-state.js';
-import type { Invocation, OptionSpec } from './command-spec.js';
 
 const RequestSourceSchema = HoldSourceSchema.extract(['cli', 'skill']);
 export type RequestSource = z.infer<typeof RequestSourceSchema>;
@@ -19,5 +20,6 @@ export function requestSource(invocation: Invocation): RequestSource {
   if (!parsed.success) {
     throw new FactoryError(`--source must be ${RequestSourceSchema.options.join(' or ')}, not "${value}".`);
   }
+
   return parsed.data;
 }

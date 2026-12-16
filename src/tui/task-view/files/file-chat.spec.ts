@@ -1,16 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { FactoryError } from '../../../engine/errors.js';
 import type { GateSource, TaskStatus } from '../../../tasks/task-state.js';
+
+import { FactoryError } from '../../../engine/errors.js';
 import { changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
 import { taskView } from '../../../testing/fake-factory-app.js';
+import { requiredValue } from '../../../testing/required-value.js';
 import {
   fileChatPlaceholder,
   fileChatRoute,
+  type FileChatRoute,
   fileChatTitle,
   sendFailureStatus,
   sendFileChat,
-  type FileChatRoute,
 } from './file-chat.js';
 
 const HUNK = changedHunk({ start: 40, lines: [' a', '+b', ' c'] });
@@ -31,7 +33,7 @@ function request(status: TaskStatus, text = 'why?') {
 }
 
 function words(spans: readonly { text: string }[]): string {
-  return spans.map((piece) => piece.text).join('');
+  return spans.map(piece => piece.text).join('');
 }
 
 const ROUTES: Record<TaskStatus, FileChatRoute> = {
@@ -52,7 +54,7 @@ describe('fileChatRoute', () => {
 });
 
 describe('sendFileChat', () => {
-  it.each(['ready', 'running', 'paused'] as const)('says the message with its file and lines to a %s task', (status) => {
+  it.each(['ready', 'running', 'paused'] as const)('says the message with its file and lines to a %s task', status => {
     const app = fakeApp();
 
     const result = sendFileChat(app, request(status));
@@ -60,7 +62,7 @@ describe('sendFileChat', () => {
     expect(app.say).toHaveBeenCalledExactlyOnceWith('T-012', `${CONTEXT}: why?`);
     expect(app.resume).not.toHaveBeenCalled();
     expect(words(result)).toBe('Sent. The answer appears in Chat.  "why?"');
-    expect(result.map((piece) => piece.tone)).toEqual(['green', 'text', 'dim']);
+    expect(result.map(piece => piece.tone)).toEqual(['green', 'text', 'dim']);
   });
 
   it('replies at a gate', () => {
@@ -72,17 +74,19 @@ describe('sendFileChat', () => {
     expect(words(result)).toBe('Replied to the review gate. The answer appears in Chat.  "why?"');
   });
 
-  it.each(['blocked', 'failed'] as const)('says, then resumes a %s task', (status) => {
+  it.each(['blocked', 'failed'] as const)('says, then resumes a %s task', status => {
     const app = fakeApp();
 
     const result = sendFileChat(app, request(status));
 
-    expect(app.say.mock.invocationCallOrder[0]).toBeLessThan(app.resume.mock.invocationCallOrder[0]!);
+    const resumeOrder = requiredValue(app.resume.mock.invocationCallOrder[0], 'call to resume');
+    expect(app.say.mock.invocationCallOrder[0]).toBeLessThan(resumeOrder);
     expect(words(result)).toBe('Sent and resumed T-012. The answer appears in Chat.  "why?"');
   });
 
   it('does not resume a task that nothing would hear', () => {
     const app = fakeApp();
+
     app.say.mockImplementation(() => {
       throw new FactoryError('Nothing would hear this');
     });
@@ -103,7 +107,11 @@ describe('sendFileChat', () => {
       brief: `${CONTEXT}:\n\nwhy?`,
       after: [],
     });
-    expect(words(queuedResult)).toBe('Created T-041; queued until a slot is free.  Follow up on src/tui/graph-overlay.tsx (T-012)');
+
+    expect(words(queuedResult)).toBe(
+      'Created T-041; queued until a slot is free.  Follow up on src/tui/graph-overlay.tsx (T-012)'
+    );
+
     expect(words(startedResult)).toBe('Created T-041; started.  Follow up on src/tui/graph-overlay.tsx (T-012)');
   });
 });
@@ -130,7 +138,9 @@ describe('fileChatTitle', () => {
   });
 
   it('cuts the start of the path, so the state and the lines stay', () => {
-    expect(fileChatTitle({ ...request('running'), persona: 'builder', width: 50 })).toBe('To builder: ..-overlay.tsx (committed) lines 40-42');
+    expect(fileChatTitle({ ...request('running'), persona: 'builder', width: 50 })).toBe(
+      'To builder: ..-overlay.tsx (committed) lines 40-42'
+    );
   });
 });
 

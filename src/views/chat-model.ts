@@ -8,16 +8,9 @@ export interface RunChat {
   readonly items: readonly AgentChatItem[];
 }
 
-export type YouEventType = 'message' | 'reply' | 'approve';
+export type YouEventType = 'approve' | 'message' | 'reply';
 
 export type ChatEntry =
-  | {
-      readonly kind: 'you';
-      readonly type: YouEventType;
-      readonly at: string;
-      readonly stage: string | undefined;
-      readonly text: string | undefined;
-    }
   | {
       readonly kind: 'agent';
       readonly runId: string;
@@ -25,10 +18,17 @@ export type ChatEntry =
       readonly stage: string;
       readonly persona: string;
       readonly item: AgentChatItem;
+    }
+  | {
+      readonly kind: 'you';
+      readonly type: YouEventType;
+      readonly at: string;
+      readonly stage: string | undefined;
+      readonly text: string | undefined;
     };
 
 function stageAt(runs: readonly RunRecord[], at: string): string | undefined {
-  return runs.filter((run) => run.startedAt <= at).at(-1)?.stage;
+  return runs.filter(run => run.startedAt <= at).at(-1)?.stage;
 }
 
 function youEntries(events: readonly InboxEvent[], runs: readonly RunRecord[]): ChatEntry[] {
@@ -40,7 +40,10 @@ function youEntries(events: readonly InboxEvent[], runs: readonly RunRecord[]): 
         return [{ kind: 'you', type: 'reply', at: event.at, stage: event.stage, text: event.text }];
       case 'message':
         return [{ kind: 'you', type: 'message', at: event.at, stage: stageAt(runs, event.at), text: event.text }];
-      default:
+      case 'cancel':
+      case 'pause':
+      case 'resume':
+      case 'stop':
         return [];
     }
   });
@@ -48,7 +51,8 @@ function youEntries(events: readonly InboxEvent[], runs: readonly RunRecord[]): 
 
 function agentEntries(runChat: RunChat): ChatEntry[] {
   const { run } = runChat;
-  return runChat.items.map((item) => ({
+
+  return runChat.items.map(item => ({
     kind: 'agent',
     runId: run.runId,
     at: run.startedAt,
@@ -63,8 +67,9 @@ function agentEntries(runChat: RunChat): ChatEntry[] {
  * start time, so a message sent during a run sorts after that run's items.
  */
 export function buildChat(events: readonly InboxEvent[], runChats: readonly RunChat[]): ChatEntry[] {
-  const runs = runChats.map((runChat) => runChat.run).toSorted((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const runs = runChats.map(runChat => runChat.run).toSorted((a, b) => a.startedAt.localeCompare(b.startedAt));
   const entries = [...youEntries(events, runs), ...runChats.flatMap(agentEntries)];
+
   return entries.toSorted((a, b) => a.at.localeCompare(b.at));
 }
 
@@ -86,6 +91,7 @@ function messageBlock(entry: ChatEntry): ChatBlock {
     return { kind: 'message', speaker: 'agent', name: entry.persona, at: entry.at, text: entry.item.text };
   }
   const text = entry.text ?? `approved ${entry.stage ?? '-'}`;
+
   return { kind: 'message', speaker: 'you', name: 'you', at: entry.at, text };
 }
 
@@ -93,7 +99,10 @@ function isTool(entry: ChatEntry): entry is Extract<ChatEntry, { kind: 'agent' }
   return entry.kind === 'agent' && entry.item.kind === 'tool';
 }
 
-function continuesToolRun(previous: ChatEntry | undefined, entry: ChatEntry): entry is Extract<ChatEntry, { kind: 'agent' }> {
+function continuesToolRun(
+  previous: ChatEntry | undefined,
+  entry: ChatEntry
+): entry is Extract<ChatEntry, { kind: 'agent' }> {
   return isTool(entry) && previous !== undefined && isTool(previous) && previous.runId === entry.runId;
 }
 
@@ -105,6 +114,7 @@ function continuesToolRun(previous: ChatEntry | undefined, entry: ChatEntry): en
 export function foldChat(entries: readonly ChatEntry[], thinking: string | undefined): ChatBlock[] {
   const blocks: ChatBlock[] = [];
   let dividerStage: string | undefined;
+
   entries.forEach((entry, index) => {
     if (entry.stage !== undefined && entry.stage !== dividerStage) {
       blocks.push({ kind: 'divider', stage: entry.stage, at: entry.at });
@@ -113,10 +123,12 @@ export function foldChat(entries: readonly ChatEntry[], thinking: string | undef
     const last = blocks.at(-1);
     if (last?.kind === 'tools' && continuesToolRun(entries[index - 1], entry)) {
       blocks[blocks.length - 1] = { ...last, calls: [...last.calls, entry.item.text] };
+
       return;
     }
     blocks.push(isTool(entry) ? { kind: 'tools', at: entry.at, calls: [entry.item.text] } : messageBlock(entry));
   });
+
   return thinking === undefined ? blocks : [...blocks, { kind: 'thinking', name: thinking }];
 }
 
@@ -127,15 +139,21 @@ function toolName(call: string): string {
 /** "ran N tools (Bash x3, Edit x2)": tool name = first word of the call; count desc, ties by first appearance. */
 export function toolRunSummary(calls: readonly string[]): string {
   const counts = new Map<string, number>();
-  calls.forEach((call) => counts.set(toolName(call), (counts.get(toolName(call)) ?? 0) + 1));
+  calls.forEach(call => counts.set(toolName(call), (counts.get(toolName(call)) ?? 0) + 1));
   const ranked = [...counts.entries()].toSorted((a, b) => b[1] - a[1]);
+
   return `ran ${calls.length} tools (${ranked.map(([name, count]) => `${name} x${count}`).join(', ')})`;
 }
 
 /** Persona of the last run while it runs: driver alive, status running, last run a persona run with no endedAt. */
 export function thinkingPersona(view: TaskView): string | undefined {
   const run = view.lastRun;
-  if (!view.driverAlive || view.task.status !== 'running' || run === undefined) return undefined;
-  if (run.kind !== 'persona' || run.endedAt !== undefined) return undefined;
+  if (!view.driverAlive || view.task.status !== 'running' || run === undefined) {
+    return undefined;
+  }
+  if (run.kind !== 'persona' || run.endedAt !== undefined) {
+    return undefined;
+  }
+
   return run.persona ?? run.stage;
 }

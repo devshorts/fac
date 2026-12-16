@@ -1,20 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskState } from '../tasks/task-state.js';
-import { DriverHarness } from '../testing/driver-harness.js';
 import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
+
+import { DriverHarness } from '../testing/driver-harness.js';
 
 const PERSONAS: PersonaInput[] = [{ name: 'planner', description: 'Plans', writes: ['plan.md'], prompt: 'You plan.' }];
 
 const planStage = { name: 'plan', description: 'Plan', persona: 'planner', gate: 'human' as const };
+
 const buildStage = {
   name: 'build',
   description: 'Record the commit and base the stage sees',
   run: 'git rev-parse HEAD > "$FAC_TASK_DIR/head.txt"; echo "$FAC_BASE_REF" > "$FAC_TASK_DIR/base.txt"',
 };
+
 const cleanupStage = { name: 'cleanup', description: 'Clean up', action: 'cleanup' as const };
 
 /** Logs outside the worktree, which must stay clean for the branch to move. */
@@ -25,29 +27,34 @@ const planRun = { turns: [{ text: 'Planned.', files: { 'plan.md': '# Plan' } }] 
 const harnesses: DriverHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 function harness(workflow: WorkflowInput): DriverHarness {
   const created = DriverHarness.create({ workflow, personas: PERSONAS });
   harnesses.push(created);
+
   return created;
 }
 
 function harnessWithOrigin(workflow: WorkflowInput): DriverHarness {
   const created = harness(workflow);
   created.repo.addBareOrigin();
+
   return created;
 }
 
 /** Commits on origin's main and returns the new commit. */
 function advanceOrigin(h: DriverHarness): string {
   h.repo.advanceOriginMain({ files: { 'other.txt': 'other task\n' }, message: 'other task' });
+
   return h.repo.originGit('rev-parse', 'main');
 }
 
 function runKinds(task: TaskState): string[] {
-  return task.runs.map((run) => run.kind);
+  return task.runs.map(run => run.kind);
 }
 
 describe('BaseRefresher on an untouched branch', () => {
@@ -64,8 +71,9 @@ describe('BaseRefresher on an untouched branch', () => {
     expect(gated).toMatchObject({ status: 'awaiting_gate', baseRef: newest });
     expect(seen).toEqual([newest, newest]);
     expect(h.worktreeGit(task, 'branch', '--show-current')).toBe(task.branch);
+
     expect(h.taskFile(task.id, 'driver.log')).toMatch(
-      new RegExp(`^\\S+Z moved ${task.branch} from ${task.baseRef} to ${newest} \\(origin/main\\)\\n$`),
+      new RegExp(`^\\S+Z moved ${task.branch} from ${task.baseRef} to ${newest} \\(origin/main\\)\\n$`)
     );
   });
 
@@ -170,7 +178,9 @@ describe('BaseRefresher on a branch with work', () => {
     const task = h.newTask();
     const dirtyFile = path.join(h.worktreePath(task), file);
     fs.writeFileSync(dirtyFile, 'in progress\n');
-    if (stage) h.worktreeGit(task, 'add', '.');
+    if (stage) {
+      h.worktreeGit(task, 'add', '.');
+    }
     const status = h.worktreeGit(task, 'status', '--porcelain');
     advanceOrigin(h);
 
@@ -185,16 +195,19 @@ describe('BaseRefresher on a branch with work', () => {
 });
 
 describe('BaseRefresher when the branch cannot move', () => {
-  it.each(['absent', 'unreachable'])('continues on the current base when origin is %s', async (origin) => {
+  it.each(['absent', 'unreachable'])('continues on the current base when origin is %s', async origin => {
     const h = harness({ stages: [buildStage] });
-    if (origin === 'unreachable') h.repo.git('remote', 'add', 'origin', path.join(h.repo.root, 'no-such-repo'));
+    if (origin === 'unreachable') {
+      h.repo.git('remote', 'add', 'origin', path.join(h.repo.root, 'no-such-repo'));
+    }
     const task = h.newTask();
 
     const done = await h.drive(task.id);
 
     expect(done).toMatchObject({ status: 'done', baseRef: task.baseRef });
+
     expect(h.taskFile(task.id, 'driver.log')).toMatch(
-      new RegExp(`^\\S+Z fetch of origin/main failed; T-001 continues on its current base ${task.baseRef}: .+\\n$`),
+      new RegExp(`^\\S+Z fetch of origin/main failed; T-001 continues on its current base ${task.baseRef}: .+\\n$`)
     );
   });
 
@@ -209,8 +222,9 @@ describe('BaseRefresher when the branch cannot move', () => {
 
     expect(done).toMatchObject({ status: 'done', baseRef: task.baseRef });
     expect(h.worktreeGit(task, 'rev-parse', 'HEAD')).toBe(task.baseRef);
+
     expect(h.taskFile(task.id, 'driver.log')).toContain(
-      `origin/main (${newest}) does not contain the base ${task.baseRef} of T-001`,
+      `origin/main (${newest}) does not contain the base ${task.baseRef} of T-001`
     );
   });
 
@@ -224,15 +238,24 @@ describe('BaseRefresher when the branch cannot move', () => {
 
     expect(done).toMatchObject({ status: 'done', baseRef: task.baseRef });
     expect(h.worktreeGit(task, 'rev-parse', 'HEAD')).toBe(task.baseRef);
+
     expect(h.taskFile(task.id, 'driver.log')).toMatch(
-      new RegExp(`^\\S+Z could not move ${task.branch} to origin/main; T-001 continues on its current base ${task.baseRef}: .+\\n$`),
+      new RegExp(
+        `^\\S+Z could not move ${task.branch} to origin/main; T-001 continues on its current base ${task.baseRef}: .+\\n$`
+      )
     );
   });
 });
 
 describe('BaseRefresher around deploy and cleanup', () => {
   it('leaves a detached HEAD alone', async () => {
-    const detach = { name: 'deploy', description: 'Detach HEAD', run: 'git checkout -q --detach', gate: 'human' as const };
+    const detach = {
+      name: 'deploy',
+      description: 'Detach HEAD',
+      run: 'git checkout -q --detach',
+      gate: 'human' as const,
+    };
+
     const h = harnessWithOrigin({ stages: [detach, buildStage, cleanupStage] });
     const task = h.newTask();
     await h.drive(task.id);

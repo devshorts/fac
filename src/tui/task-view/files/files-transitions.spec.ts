@@ -39,9 +39,15 @@ describe('resolveChange', () => {
     expect(resolveChange(at({ changePath: 'a.ts', hunk: 5 }), FILES).hunk).toBe(0);
   });
 
-  it.each(['reader', 'input'] as const)('moves focus from the %s to the list when no files remain, and remembers the file', (focus) => {
-    expect(resolveChange(at({ focus, changePath: 'b.ts' }), [])).toMatchObject({ focus: 'panel', changePath: 'b.ts' });
-  });
+  it.each(['reader', 'input'] as const)(
+    'moves focus from the %s to the list when no files remain, and remembers the file',
+    focus => {
+      expect(resolveChange(at({ focus, changePath: 'b.ts' }), [])).toMatchObject({
+        focus: 'panel',
+        changePath: 'b.ts',
+      });
+    }
+  );
 });
 
 describe('moveHunk', () => {
@@ -81,13 +87,23 @@ describe('openFileChat', () => {
   it('scrolls to the selected hunk when the input would cover it', () => {
     const context = { hunkRows: [0, 4, 8], lineCount: 20, viewport: 4 };
 
-    expect(openFileChat(at({ focus: 'reader', hunk: 1, scroll: 0 }), context)).toMatchObject({ focus: 'input', hunk: 1, scroll: 4 });
+    expect(openFileChat(at({ focus: 'reader', hunk: 1, scroll: 0 }), context)).toMatchObject({
+      focus: 'input',
+      hunk: 1,
+      scroll: 4,
+    });
   });
 
   it('works for a file with two hunks read from the list', () => {
-    const file = changedFile('a.ts', { hunks: [changedHunk({ start: 1, lines: ['+a'] }), changedHunk({ start: 9, lines: ['+b'] })] });
+    const file = changedFile('a.ts', {
+      hunks: [changedHunk({ start: 1, lines: ['+a'] }), changedHunk({ start: 9, lines: ['+b'] })],
+    });
+
     const state = resolveChange(at({ hunk: 1 }), [file]);
 
-    expect(openFileChat({ ...state, focus: 'panel' }, { hunkRows: [0, 2], lineCount: 4, viewport: 2 })).toMatchObject({ hunk: 1, scroll: 2 });
+    expect(openFileChat({ ...state, focus: 'panel' }, { hunkRows: [0, 2], lineCount: 4, viewport: 2 })).toMatchObject({
+      hunk: 1,
+      scroll: 2,
+    });
   });
 });

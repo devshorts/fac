@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { type FactoryConfig, type Persona, isPersonaStage } from '../config/schema.js';
+import { type FactoryConfig, isPersonaStage, type Persona } from '../config/schema.js';
 import { personaForStage } from '../config/stage-persona.js';
 import { parseJson } from '../config/zod-issues.js';
 import { findStage } from '../engine/stage-lookup.js';
@@ -25,20 +25,25 @@ export const GateOptionSchema = z.strictObject({
   /** A single-line https URL (a link) or a short monospace text block. Stored untrimmed to keep indentation. */
   preview: z
     .string()
-    .refine((value) => value.trim().length > 0, 'preview cannot be empty')
+    .refine(value => value.trim().length > 0, 'preview cannot be empty')
     .optional(),
 });
 export type GateOption = z.infer<typeof GateOptionSchema>;
 
-export type OptionPreview = { kind: 'url'; url: string } | { kind: 'text'; lines: string[] };
+export type OptionPreview = { kind: 'text'; lines: string[] } | { kind: 'url'; url: string };
 
 /** url when the trimmed preview is one line that HttpsUrlSchema accepts; else its untrimmed lines without trailing blanks. */
 export function classifyPreview(preview: string): OptionPreview {
   const trimmed = preview.trim();
-  if (!trimmed.includes('\n') && HttpsUrlSchema.safeParse(trimmed).success) return { kind: 'url', url: trimmed };
+  if (!trimmed.includes('\n') && HttpsUrlSchema.safeParse(trimmed).success) {
+    return { kind: 'url', url: trimmed };
+  }
 
   const lines = preview.split('\n');
-  while (lines.length > 0 && (lines.at(-1) ?? '').trim() === '') lines.pop();
+  while (lines.length > 0 && (lines.at(-1) ?? '').trim() === '') {
+    lines.pop();
+  }
+
   return { kind: 'text', lines };
 }
 
@@ -77,7 +82,6 @@ export const GateArtifactSchema = z.strictObject({
   /** Set only by `fac artifact` once a Claude session has published the boards. */
   published: HttpsUrlSchema.optional(),
 });
-export type GateArtifact = z.infer<typeof GateArtifactSchema>;
 
 export const GateQuestionsSchema = z
   .strictObject({
@@ -88,6 +92,7 @@ export const GateQuestionsSchema = z
   })
   .superRefine((gate, ctx) => {
     const seen = new Set<string>();
+
     gate.questions.forEach((question, index) => {
       if (seen.has(question.id)) {
         ctx.addIssue({
@@ -106,6 +111,7 @@ export const BOARDS_NOT_PUBLISHED = 'boards not published yet: open this task fr
 /** True when the gate lists at least one board and has no published URL. */
 export function hasUnpublishedBoards(gate: GateQuestions): boolean {
   const artifact = gate.artifact;
+
   return artifact !== undefined && artifact.boards.length > 0 && artifact.published === undefined;
 }
 
@@ -122,11 +128,18 @@ export type GateProblem = Exclude<GateQuestionsRead, { kind: 'ok' }>;
 
 /** Pure. raw is the file content (undefined when the file does not exist). */
 export function readGateQuestions(raw: string | undefined, stage: string): GateQuestionsRead {
-  if (raw === undefined) return { kind: 'missing' };
+  if (raw === undefined) {
+    return { kind: 'missing' };
+  }
 
   const parsed = parseJson(GateQuestionsSchema, raw);
-  if (!parsed.ok) return { kind: 'invalid', reason: parsed.reason };
-  if (parsed.value.stage !== stage) return { kind: 'other-stage', found: parsed.value.stage, expected: stage };
+  if (!parsed.ok) {
+    return { kind: 'invalid', reason: parsed.reason };
+  }
+  if (parsed.value.stage !== stage) {
+    return { kind: 'other-stage', found: parsed.value.stage, expected: stage };
+  }
+
   return { kind: 'ok', gate: parsed.value };
 }
 
@@ -143,24 +156,33 @@ export function describeGateProblem(read: GateProblem): string {
 }
 
 /** Markdown files the persona writes for humans: writes + captureTo, keeping names ending in ".md". */
-export function gateMarkdownFiles(persona: Pick<Persona, 'writes' | 'captureTo'>): string[] {
+export function gateMarkdownFiles(persona: Pick<Persona, 'captureTo' | 'writes'>): string[] {
   const names = persona.captureTo === undefined ? persona.writes : [...persona.writes, persona.captureTo];
-  return names.filter((name) => name.endsWith('.md'));
+
+  return names.filter(name => name.endsWith('.md'));
 }
 
 /** The markdown files of a workflow stage; [] for command and cleanup stages and unknown stages. */
-export function stageMarkdownFiles(config: Pick<FactoryConfig, 'workflow' | 'personas'>, stageName: string): string[] {
+export function stageMarkdownFiles(config: Pick<FactoryConfig, 'personas' | 'workflow'>, stageName: string): string[] {
   const stage = findStage(config.workflow, stageName);
-  if (stage === undefined || !isPersonaStage(stage)) return [];
+  if (stage === undefined || !isPersonaStage(stage)) {
+    return [];
+  }
   const persona = personaForStage(config.personas, stage);
+
   return persona === undefined ? [] : gateMarkdownFiles(persona);
 }
 
 /** The files a human should read: 'questions.md', 'a.md and b.md', or "the stage's markdown files" when none. */
 export function describeMarkdownFiles(files: readonly string[]): string {
   const last = files.at(-1);
-  if (last === undefined) return "the stage's markdown files";
-  if (files.length === 1) return last;
+  if (last === undefined) {
+    return "the stage's markdown files";
+  }
+  if (files.length === 1) {
+    return last;
+  }
+
   return `${files.slice(0, -1).join(', ')} and ${last}`;
 }
 
@@ -176,7 +198,7 @@ export const GateAnswersSchema = z
     /** question id -> option label (with or without " (Recommended)") or free text; array for multiSelect. */
     answers: z.record(
       z.string(),
-      z.union([AnswerTextSchema, z.array(AnswerTextSchema).min(1, 'an answer list cannot be empty')]),
+      z.union([AnswerTextSchema, z.array(AnswerTextSchema).min(1, 'an answer list cannot be empty')])
     ),
     notes: z.string().optional(),
   })

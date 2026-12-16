@@ -1,8 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query';
+
 import { useEffect, useState } from 'react';
 
 import { TASKS_EVENT, type TasksChangedEvent } from '../../src/web/web-api-contracts.js';
-import { queryKeys, type DashboardClient } from './dashboard-client.js';
+import { type DashboardClient, queryKeys } from './dashboard-client.js';
 
 /** The part of the browser's EventSource the page uses. */
 export interface TaskEventStream {
@@ -22,28 +23,36 @@ export type ConnectionState = 'connecting' | 'live' | 'lost';
 export function useTaskEvents(
   queryClient: QueryClient,
   client: DashboardClient,
-  openEvents: EventSourceFactory,
+  openEvents: EventSourceFactory
 ): ConnectionState {
   const [state, setState] = useState<ConnectionState>('connecting');
 
   useEffect(() => {
     let dropped = false;
     const stream = openEvents(client.eventsUrl);
+
     stream.addEventListener('open', () => {
-      if (dropped) void queryClient.invalidateQueries();
+      if (dropped) {
+        void queryClient.invalidateQueries();
+      }
       dropped = false;
       setState('live');
     });
+
     stream.addEventListener('error', () => {
       dropped = true;
       setState('lost');
     });
-    stream.addEventListener(TASKS_EVENT, (event) => {
+
+    stream.addEventListener(TASKS_EVENT, event => {
       const { taskIds } = JSON.parse(event.data) as TasksChangedEvent;
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
-      taskIds.forEach((id) => void queryClient.invalidateQueries({ queryKey: queryKeys.task(id) }));
+      taskIds.forEach(id => void queryClient.invalidateQueries({ queryKey: queryKeys.task(id) }));
     });
-    return () => stream.close();
+
+    return () => {
+      stream.close();
+    };
   }, [queryClient, client, openEvents]);
 
   return state;

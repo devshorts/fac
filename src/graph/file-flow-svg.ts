@@ -1,5 +1,5 @@
 import { findingSummary } from './file-flow-labels.js';
-import { FAC_WRITER, writersOf, type FileFlow } from './file-flow.js';
+import { FAC_WRITER, type FileFlow, writersOf } from './file-flow.js';
 import { runnerLabel } from './graph-labels.js';
 import { ARROW_DEFS, attrs, boxWidthFor, escapeXml, SVG_COLOR, textElement } from './svg-markup.js';
 
@@ -29,7 +29,7 @@ interface Frame {
 }
 
 function widthFor(boxes: readonly Box[]): number {
-  return boxWidthFor(boxes.flatMap((box) => box.lines));
+  return boxWidthFor(boxes.flatMap(box => box.lines));
 }
 
 function stacked(entries: readonly { id: string; lines: string[] }[]): Box[] {
@@ -37,21 +37,49 @@ function stacked(entries: readonly { id: string; lines: string[] }[]): Box[] {
 }
 
 function frameOf(flow: FileFlow): Frame {
-  const fac = flow.files.some((entry) => entry.writtenByFac) ? [{ id: FAC_WRITER, lines: [FAC_WRITER, 'at task creation'] }] : [];
-  const writers = stacked([...fac, ...flow.stages.map((stage) => ({ id: stage.stage, lines: [stage.stage, runnerLabel(stage.runner)] }))]);
-  const files = stacked(flow.files.map((entry) => ({ id: entry.file, lines: [entry.file] })));
+  const fac = flow.files.some(entry => entry.writtenByFac)
+    ? [{ id: FAC_WRITER, lines: [FAC_WRITER, 'at task creation'] }]
+    : [];
+
+  const writers = stacked([
+    ...fac,
+    ...flow.stages.map(stage => ({ id: stage.stage, lines: [stage.stage, runnerLabel(stage.runner)] })),
+  ]);
+
+  const files = stacked(flow.files.map(entry => ({ id: entry.file, lines: [entry.file] })));
   const stageWidth = widthFor(writers);
-  return { writers, files, stageWidth, fileWidth: widthFor(files), fileLeft: LAYOUT.margin + stageWidth + LAYOUT.columnGap };
+
+  return {
+    writers,
+    files,
+    stageWidth,
+    fileWidth: widthFor(files),
+    fileLeft: LAYOUT.margin + stageWidth + LAYOUT.columnGap,
+  };
 }
 
-function boxGroup(className: 'stage' | 'file', box: Box, at: { x: number; width: number }): string {
+function boxGroup(className: 'file' | 'stage', box: Box, at: { x: number; width: number }): string {
   const rect = `<rect ${attrs({ class: 'box', x: at.x, y: box.top, width: at.width, height: LAYOUT.boxHeight, rx: 6, fill: SVG_COLOR.fill, stroke: SVG_COLOR.stroke })}/>`;
   const center = at.x + at.width / 2;
   const [name = '', detail] = box.lines;
+
   const texts = [
-    textElement('name', { x: center, y: box.top + (detail === undefined ? 27 : 19), 'font-size': 13, 'font-weight': 'bold', 'text-anchor': 'middle' }, name),
-    detail === undefined ? '' : textElement('runner', { x: center, y: box.top + 35, 'font-size': 12, 'text-anchor': 'middle' }, detail),
+    textElement(
+      'name',
+      {
+        x: center,
+        y: box.top + (detail === undefined ? 27 : 19),
+        'font-size': 13,
+        'font-weight': 'bold',
+        'text-anchor': 'middle',
+      },
+      name
+    ),
+    detail === undefined
+      ? ''
+      : textElement('runner', { x: center, y: box.top + 35, 'font-size': 12, 'text-anchor': 'middle' }, detail),
   ];
+
   return `<g class="${className}">${rect}${texts.join('')}</g>`;
 }
 
@@ -63,6 +91,7 @@ function writeArrow(frame: Frame, writer: Box, file: Box): string {
   const x1 = LAYOUT.margin + frame.stageWidth;
   const y1 = middle(writer) - LAYOUT.arrowOffset;
   const y2 = middle(file) - LAYOUT.arrowOffset;
+
   return `<line ${attrs({ class: 'write', x1, y1, x2: frame.fileLeft, y2, stroke: SVG_COLOR.stroke, 'marker-end': 'url(#arrow)' })}/>`;
 }
 
@@ -72,6 +101,7 @@ function readArrow(frame: Frame, file: Box, reader: { box: Box; loopBack: boolea
   const fromY = middle(file) + LAYOUT.arrowOffset;
   const toY = middle(reader.box) + LAYOUT.arrowOffset;
   const bend = (fromX + toX) / 2;
+
   return `<path ${attrs({
     class: reader.loopBack ? 'read loop-back' : 'read',
     d: `M ${fromX} ${fromY} C ${bend} ${fromY} ${bend} ${toY} ${toX} ${toY}`,
@@ -83,20 +113,29 @@ function readArrow(frame: Frame, file: Box, reader: { box: Box; loopBack: boolea
 }
 
 function arrows(flow: FileFlow, frame: Frame): string[] {
-  const writerBox = new Map(frame.writers.map((box) => [box.id, box]));
+  const writerBox = new Map(frame.writers.map(box => [box.id, box]));
+
   const isLoopBack = (file: string, reader: string) =>
-    flow.findings.some((finding) => finding.kind === 'loop-back' && finding.file === file && finding.reader === reader);
+    flow.findings.some(finding => finding.kind === 'loop-back' && finding.file === file && finding.reader === reader);
+
   return flow.files.flatMap((entry, index) => {
     const file = frame.files[index];
-    if (file === undefined) return [];
-    const writes = writersOf(entry).flatMap((writer) => {
+    if (file === undefined) {
+      return [];
+    }
+
+    const writes = writersOf(entry).flatMap(writer => {
       const box = writerBox.get(writer);
+
       return box === undefined ? [] : [writeArrow(frame, box, file)];
     });
-    const reads = entry.readBy.flatMap((reader) => {
+
+    const reads = entry.readBy.flatMap(reader => {
       const box = writerBox.get(reader);
+
       return box === undefined ? [] : [readArrow(frame, file, { box, loopBack: isLoopBack(entry.file, reader) })];
     });
+
     return [...writes, ...reads];
   });
 }
@@ -111,6 +150,7 @@ export function renderFileFlowSvg(flow: FileFlow): string {
   const rows = Math.max(frame.writers.length, frame.files.length);
   const width = frame.fileLeft + frame.fileWidth + LAYOUT.margin;
   const height = LAYOUT.margin * 2 + rows * LAYOUT.boxHeight + Math.max(0, rows - 1) * LAYOUT.rowGap;
+
   const root = attrs({
     xmlns: 'http://www.w3.org/2000/svg',
     width,
@@ -120,7 +160,9 @@ export function renderFileFlowSvg(flow: FileFlow): string {
     'font-family': 'sans-serif',
     fill: SVG_COLOR.text,
   });
+
   const title = flow.size === null ? 'fac workflow files' : `fac workflow files, size ${flow.size}`;
+
   return [
     `<svg ${root}>`,
     `<title>${escapeXml(title)}</title>`,
@@ -128,8 +170,8 @@ export function renderFileFlowSvg(flow: FileFlow): string {
     ...ARROW_DEFS,
     `<rect ${attrs({ width: '100%', height: '100%', fill: SVG_COLOR.fill })}/>`,
     ...arrows(flow, frame),
-    ...frame.writers.map((box) => boxGroup('stage', box, { x: LAYOUT.margin, width: frame.stageWidth })),
-    ...frame.files.map((box) => boxGroup('file', box, { x: frame.fileLeft, width: frame.fileWidth })),
+    ...frame.writers.map(box => boxGroup('stage', box, { x: LAYOUT.margin, width: frame.stageWidth })),
+    ...frame.files.map(box => boxGroup('file', box, { x: frame.fileLeft, width: frame.fileWidth })),
     '</svg>',
     '',
   ].join('\n');

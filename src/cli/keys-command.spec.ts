@@ -11,11 +11,14 @@ const fixtures: KeybindingsFileFixture[] = [];
 
 function owned(fixture: KeybindingsFileFixture): KeybindingsFileFixture {
   fixtures.push(fixture);
+
   return fixture;
 }
 
 afterEach(() => {
-  fixtures.splice(0).forEach((fixture) => fixture.dispose());
+  fixtures.splice(0).forEach(fixture => {
+    fixture.dispose();
+  });
 });
 
 /** Runs `fac keys` with no repo to open, so a command that opened the app would fail. */
@@ -24,9 +27,11 @@ async function facKeys(fixture: KeybindingsFileFixture, ...flags: string[]): Pro
     () => {
       throw new Error('fac keys opens no repo');
     },
-    { userConfig: fixture.paths },
+    { userConfig: fixture.paths }
   );
+
   await buildProgram(context).parseAsync(['keys', ...flags], { from: 'user' });
+
   return context.out.join('\n');
 }
 
@@ -43,8 +48,9 @@ describe('fac keys', () => {
       '  up                 up/k',
       '  down               down/j',
     ]);
-    expect(lines.filter((line) => /^[a-z-]+$/.test(line))).toEqual([...KEY_SCOPES]);
-    expect(lines.filter((line) => line.startsWith('  '))).toHaveLength(KEY_BINDINGS.flatMap((row) => row.scopes).length);
+
+    expect(lines.filter(line => /^[a-z-]+$/.test(line))).toEqual([...KEY_SCOPES]);
+    expect(lines.filter(line => line.startsWith('  '))).toHaveLength(KEY_BINDINGS.flatMap(row => row.scopes).length);
     expect(lines).toContain('  help-close         any other key');
     expect(lines.join('\n')).not.toContain('(user)');
   });

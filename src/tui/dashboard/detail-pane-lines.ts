@@ -1,12 +1,13 @@
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { GateQuestion } from '../../tasks/gate-questions.js';
-import { isQueued } from '../../tasks/task-state.js';
-import { diffTotalsLabel, type ChangeSize } from '../../views/change-size.js';
-import type { Attention, FailureEvidence } from '../../views/task-attention.js';
 import type { TaskArtifacts } from '../../views/task-artifacts.js';
-import { compactStatusLine, sessionLabel } from '../../views/task-labels.js';
+import type { Attention, FailureEvidence } from '../../views/task-attention.js';
 import type { DashboardRow } from '../../views/task-order.js';
 import type { LineEditorState } from '../line-editor.js';
+
+import { isQueued } from '../../tasks/task-state.js';
+import { type ChangeSize, diffTotalsLabel } from '../../views/change-size.js';
+import { compactStatusLine, sessionLabel } from '../../views/task-labels.js';
 import { lineInputSpans } from '../line-input-spans.js';
 import { promptRoute, type PromptRoute } from '../prompt-route.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
@@ -43,7 +44,7 @@ export interface DetailPaneRequest {
   /** undefined: hidden. */
   readonly internals: PaneInternals | undefined;
   /** The task's place in the queue and why it waits there; empty for a task that is not queued. */
-  readonly queue: Pick<DashboardRow, 'queuePosition' | 'queueMarker'>;
+  readonly queue: Pick<DashboardRow, 'queueMarker' | 'queuePosition'>;
   /** Markdown of the brief's lead paragraph; '' when it has none. */
   readonly briefLead: string;
   readonly width: number;
@@ -67,7 +68,7 @@ function heading(text: string, width: number): StyledLine[] {
 function indentedLines(title: string, lines: readonly string[], width: number): StyledLine[] {
   return [
     ...wrapped([span(title, 'dim')], width),
-    ...lines.flatMap((line) => indented([span(line, 'text')], { indent: EVIDENCE_INDENT, width })),
+    ...lines.flatMap(line => indented([span(line, 'text')], { indent: EVIDENCE_INDENT, width })),
   ];
 }
 
@@ -85,13 +86,17 @@ function evidenceLines(evidence: FailureEvidence, width: number): StyledLine[] {
 }
 
 function loopsText(loops: number): string {
-  if (loops === 0) return '';
+  if (loops === 0) {
+    return '';
+  }
+
   return ` after ${loops} ${loops === 1 ? 'loop' : 'loops'}`;
 }
 
 function questionLines(question: GateQuestion, index: number, width: number): StyledLine[] {
   const pick = question.multiSelect ? ' (pick any)' : '';
-  const options = question.options.map((option) => option.label).join(' / ');
+  const options = question.options.map(option => option.label).join(' / ');
+
   return [
     ...wrapped([span(`${index + 1}. ${question.question}${pick}`, 'text')], width, OPTIONS_INDENT),
     ...indented([span(options, 'cyan')], { indent: OPTIONS_INDENT, width }),
@@ -110,6 +115,7 @@ function attentionLines(attention: Attention, width: number): StyledLine[] {
       return heading('Stale: no driver is running this task', width);
     case 'stopped': {
       const verb = attention.status === 'blocked' ? 'Blocked' : 'Failed';
+
       return [
         ...heading(`${verb} at ${attention.stage}${loopsText(attention.loops)}`, width),
         ...wrapped([span(attention.reason, 'text')], width),
@@ -143,28 +149,43 @@ function promptHint(route: PromptRoute, focusKey: string | undefined): string {
 
 function promptLine(route: PromptRoute, prompt: DetailPaneRequest['prompt'], width: number): StyledLine {
   const placeholder = prompt.focused ? '' : promptHint(route, prompt.focusKey);
+
   return { spans: lineInputSpans({ text: prompt.draft.text, placeholder, focused: prompt.focused, width }) };
 }
 
 function changeSpans(changeSize: ChangeSize | undefined): Span[] {
-  if (changeSize === undefined) return [span('-', 'dim')];
+  if (changeSize === undefined) {
+    return [span('-', 'dim')];
+  }
   const { committed, uncommitted } = changeSize;
-  if (hasNoChanges(changeSize)) return [span('none', 'dim')];
-  const committedSpan = committed.files === 0 ? span('nothing committed', 'dim') : span(diffTotalsLabel(committed), 'text');
-  if (uncommitted.files === 0) return [committedSpan];
+  if (hasNoChanges(changeSize)) {
+    return [span('none', 'dim')];
+  }
+
+  const committedSpan =
+    committed.files === 0 ? span('nothing committed', 'dim') : span(diffTotalsLabel(committed), 'text');
+
+  if (uncommitted.files === 0) {
+    return [committedSpan];
+  }
+
   return [committedSpan, span(` (* ${diffTotalsLabel(uncommitted)} uncommitted)`, 'yellow')];
 }
 
 function decisionLines(decisions: readonly string[], width: number): StyledLine[] {
-  if (decisions.length === 0) return [];
+  if (decisions.length === 0) {
+    return [];
+  }
+
   return [
     ...wrapped([span('Decisions', 'dim')], width),
-    ...decisions.flatMap((decision) => wrapped([span('+', 'green'), span(` ${decision}`, 'text')], width, 2)),
+    ...decisions.flatMap(decision => wrapped([span('+', 'green'), span(` ${decision}`, 'text')], width, 2)),
   ];
 }
 
 function artifactLines(artifacts: TaskArtifacts, width: number): StyledLine[] {
   const { pullRequest } = artifacts;
+
   const prRow =
     pullRequest === undefined
       ? []
@@ -174,12 +195,19 @@ function artifactLines(artifacts: TaskArtifacts, width: number): StyledLine[] {
             span(`#${pullRequest.number}`, 'cyan', { bold: true, url: pullRequest.url }),
             ...(pullRequest.state === undefined ? [] : [span(` ${pullRequest.state}`, 'text')]),
           ],
-          { labelWidth: LABEL_WIDTH, width },
+          { labelWidth: LABEL_WIDTH, width }
         );
-  const others = artifacts.links.filter((link) => link.url !== pullRequest?.url);
-  const linkRows = others.flatMap((link) =>
-    wrapped([span(`${link.label}  `, 'dim'), span(link.url, 'code', { underline: true, url: link.url })], width, EVIDENCE_INDENT),
+
+  const others = artifacts.links.filter(link => link.url !== pullRequest?.url);
+
+  const linkRows = others.flatMap(link =>
+    wrapped(
+      [span(`${link.label}  `, 'dim'), span(link.url, 'code', { underline: true, url: link.url })],
+      width,
+      EVIDENCE_INDENT
+    )
   );
+
   return [...prRow, ...linkRows];
 }
 
@@ -188,13 +216,19 @@ function field(label: string, value: string, width: number): StyledLine[] {
 }
 
 function filesValue(files: readonly string[], nextFile: string | undefined): string {
-  if (files.length === 0) return '-';
-  return files.map((file) => (file === nextFile ? `[${file}]` : file)).join('  ');
+  if (files.length === 0) {
+    return '-';
+  }
+
+  return files.map(file => (file === nextFile ? `[${file}]` : file)).join('  ');
 }
 
 function internalLines(view: TaskView, internals: PaneInternals | undefined, width: number): StyledLine[] {
-  if (internals === undefined) return [];
+  if (internals === undefined) {
+    return [];
+  }
   const { task } = view;
+
   return [
     ...field('branch', task.branch, width),
     ...field('worktree', task.worktree, width),
@@ -206,7 +240,7 @@ function internalLines(view: TaskView, internals: PaneInternals | undefined, wid
 
 /** Joins non-empty sections with one blank line between them. */
 function sections(...parts: readonly StyledLine[][]): StyledLine[] {
-  return parts.filter((part) => part.length > 0).flatMap((part, index) => (index === 0 ? part : [EMPTY_LINE, ...part]));
+  return parts.filter(part => part.length > 0).flatMap((part, index) => (index === 0 ? part : [EMPTY_LINE, ...part]));
 }
 
 function hasNoChanges({ committed, uncommitted }: ChangeSize): boolean {
@@ -215,29 +249,38 @@ function hasNoChanges({ committed, uncommitted }: ChangeSize): boolean {
 
 /** No stage has run. `setupDone` alone cannot tell: it stays false in a workflow with no setup command. */
 function isNeverSetUp(task: TaskView['task']): boolean {
-  return !task.setupDone && task.runs.every((run) => run.kind === 'setup');
+  return !task.setupDone && task.runs.every(run => run.kind === 'setup');
 }
 
 /** Queued, or paused with nothing built. An unknown change size may hide work, so then only a task no stage ran counts. */
 function isNotStarted({ view: { task }, changeSize }: DetailPaneRequest): boolean {
-  if (isQueued(task)) return true;
-  if (task.status !== 'paused') return false;
+  if (isQueued(task)) {
+    return true;
+  }
+  if (task.status !== 'paused') {
+    return false;
+  }
+
   return changeSize === undefined ? isNeverSetUp(task) : hasNoChanges(changeSize);
 }
 
 /** The place in the queue with what holds the task there, or the pause note. */
 function notStartedReason({ view, queue }: DetailPaneRequest): string {
-  if (queue.queuePosition === undefined) return view.task.note ?? '';
+  if (queue.queuePosition === undefined) {
+    return view.task.note ?? '';
+  }
   const place = `number ${queue.queuePosition} in the queue`;
+
   return queue.queueMarker === undefined ? place : `${place}; ${queue.queueMarker}`;
 }
 
 function titleLines(request: DetailPaneRequest): StyledLine[] {
   const { view, width } = request;
   const reason = notStartedReason(request);
+
   return [
     ...wrapped([span(view.task.title, 'bright', { bold: true })], width),
-    ...(reason === '' ? [] : reason.split('\n').flatMap((line) => wrapped([span(line, 'yellow')], width))),
+    ...(reason === '' ? [] : reason.split('\n').flatMap(line => wrapped([span(line, 'yellow')], width))),
   ];
 }
 
@@ -249,6 +292,7 @@ function summaryLines(briefLead: string, width: number): StyledLine[] {
 /** Sections every task ends with: decisions, artifacts, status, internals. */
 function closingSections(request: DetailPaneRequest): StyledLine[][] {
   const { view, width } = request;
+
   return [
     decisionLines(request.decisions, width),
     artifactLines(request.artifacts, width),
@@ -262,10 +306,13 @@ function notStartedLines(request: DetailPaneRequest): StyledLine[] {
   const { briefLead, width, height } = request;
   const title = titleLines(request);
   const closing = closingSections(request);
-  if (briefLead === '') return sections(title, ...closing);
+  if (briefLead === '') {
+    return sections(title, ...closing);
+  }
 
   const hint = wrapped([span(BRIEF_HINT, 'dim')], width);
   const rows = height - sections(title, hint, ...closing).length;
+
   return sections(title, [...cutLines(summaryLines(briefLead, width), { rows, width }), ...hint], ...closing);
 }
 
@@ -274,10 +321,11 @@ function startedLines(request: DetailPaneRequest): StyledLine[] {
   const { view, width } = request;
   const route = promptRoute(view.task.status);
   const prompt = route === undefined ? [] : [promptLine(route, request.prompt, width)];
+
   return sections(
     [...attentionLines(request.attention, width), ...prompt],
     labelledRow('changes', changeSpans(request.changeSize), { labelWidth: LABEL_WIDTH, width }),
-    ...closingSections(request),
+    ...closingSections(request)
   );
 }
 

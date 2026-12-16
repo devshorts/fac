@@ -7,7 +7,7 @@ import { buildWorkflowGraph } from './workflow-graph.js';
 const { sized, unsized, largeTask, unsizedTask } = GraphFixtures;
 
 function lineOf(text: string, fragment: string): string {
-  return text.split('\n').find((line) => line.includes(fragment)) ?? '';
+  return text.split('\n').find(line => line.includes(fragment)) ?? '';
 }
 
 describe('formatGraphText', () => {
@@ -19,7 +19,11 @@ describe('formatGraphText', () => {
     expect(text).toContain('\n+-- small\n');
     expect(text).toContain('\n+-- medium\n');
     expect(text).toContain('\n`-- large\n');
-    expect(lineOf(text, '+-- plan ')).toMatch(/planner \(claude\)\s+gate if-needed\s+skipped: size small is not in \[medium, large\]$/);
+
+    expect(lineOf(text, '+-- plan ')).toMatch(
+      /planner \(claude\)\s+gate if-needed\s+skipped: size small is not in \[medium, large\]$/
+    );
+
     expect(text).toMatch(/synthesize\s+synthesizer \(claude\)\s+gate if-needed\s+if plan-review FINDINGS/);
     expect(text).toContain('`-- review --FAIL--> build (max 2)');
     expect(text).toContain('`-- structure --FAIL--> build (max 1)');
@@ -68,7 +72,7 @@ describe('graphTextLines', () => {
   it('dims skipped stages and highlights the current stage', () => {
     const lines = graphTextLines(buildWorkflowGraph({ ...sized(), task: largeTask() }));
 
-    const toneOf = (fragment: string) => lines.find((line) => line.text.includes(fragment))?.tone;
+    const toneOf = (fragment: string) => lines.find(line => line.text.includes(fragment))?.tone;
     expect(toneOf('-- synthesize')).toBe('dim');
     expect(toneOf('-- review')).toBe('highlight');
     expect(toneOf('-- build')).toBe('normal');
@@ -77,7 +81,7 @@ describe('graphTextLines', () => {
   it('dims lane-skipped stages', () => {
     const lines = graphTextLines(buildWorkflowGraph({ ...sized(), size: 'small' }));
 
-    expect(lines.find((line) => line.text.includes('-- plan '))?.tone).toBe('dim');
-    expect(lines.find((line) => line.text.includes('-- intake'))?.tone).toBe('normal');
+    expect(lines.find(line => line.text.includes('-- plan '))?.tone).toBe('dim');
+    expect(lines.find(line => line.text.includes('-- intake'))?.tone).toBe('normal');
   });
 });

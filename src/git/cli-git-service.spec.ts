@@ -2,18 +2,19 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { setImmediate } from 'node:timers/promises';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { UnifiedDiffRequest } from './git-service.js';
+
+import { processEnvironment } from '../env/process.environment.js';
 import { SshStub } from '../testing/ssh-stub.js';
 import { TempRepo } from '../testing/temp-repo.js';
 import { CliGitService, parseNumStat } from './cli-git-service.js';
 import { GitError } from './git-error.js';
-import type { UnifiedDiffRequest } from './git-service.js';
 import { parseUnifiedDiff } from './unified-diff.js';
 
 describe('CliGitService', () => {
-  const git = new CliGitService();
+  const git = new CliGitService(processEnvironment());
   let repo: TempRepo;
 
   beforeEach(() => {
@@ -27,11 +28,15 @@ describe('CliGitService', () => {
   /** Commits one file on the checked-out branch and returns the new HEAD sha. */
   function commitFile(name: string, content: string): string {
     commitFiles({ [name]: content });
+
     return repo.git('rev-parse', 'HEAD');
   }
 
   function commitFiles(files: Readonly<Record<string, string>>): void {
-    Object.entries(files).forEach(([name, content]) => repo.writeFile(name, content));
+    Object.entries(files).forEach(([name, content]) => {
+      repo.writeFile(name, content);
+    });
+
     repo.commitAll('work');
   }
 
@@ -64,7 +69,10 @@ describe('CliGitService', () => {
     git.addWorktree({ repoRoot: repo.root, worktreePath, branch: 'b', baseRef: 'main' });
     fs.writeFileSync(path.join(worktreePath, 'dirty.txt'), 'x');
 
-    expect(() => git.removeWorktree({ repoRoot: repo.root, worktreePath, force: false })).toThrow(GitError);
+    expect(() => {
+      git.removeWorktree({ repoRoot: repo.root, worktreePath, force: false });
+    }).toThrow(GitError);
+
     git.removeWorktree({ repoRoot: repo.root, worktreePath, force: true });
 
     expect(fs.existsSync(worktreePath)).toBe(false);
@@ -78,7 +86,10 @@ describe('CliGitService', () => {
     repo.git('-C', worktreePath, 'commit', '-q', '-m', 'work');
     git.removeWorktree({ repoRoot: repo.root, worktreePath, force: true });
 
-    expect(() => git.deleteBranch({ repoRoot: repo.root, branch: 'b', force: false })).toThrow(GitError);
+    expect(() => {
+      git.deleteBranch({ repoRoot: repo.root, branch: 'b', force: false });
+    }).toThrow(GitError);
+
     git.deleteBranch({ repoRoot: repo.root, branch: 'b', force: true });
 
     expect(repo.git('branch', '--list', 'b')).toBe('');
@@ -161,8 +172,8 @@ describe('CliGitService', () => {
 
   describe('unifiedDiff', () => {
     function filesOf(request: Omit<UnifiedDiffRequest, 'cwd'>): string[] {
-      return parseUnifiedDiff(git.unifiedDiff({ cwd: repo.root, ...request })).map((file) =>
-        [file.status, ...(file.oldPath === undefined ? [] : [file.oldPath]), file.path].join(' '),
+      return parseUnifiedDiff(git.unifiedDiff({ cwd: repo.root, ...request })).map(file =>
+        [file.status, ...(file.oldPath === undefined ? [] : [file.oldPath]), file.path].join(' ')
       );
     }
 
@@ -192,6 +203,7 @@ describe('CliGitService', () => {
         'modified README.md',
         'renamed old.txt new.txt',
       ]);
+
       expect(repo.git('status', '--porcelain')).toBe(statusBefore);
       expect(repo.git('diff', '--cached')).toBe('');
     });
@@ -227,7 +239,9 @@ describe('CliGitService', () => {
     it('reads a diff larger than the default output buffer', () => {
       repo.writeFile('big.txt', `${'x'.repeat(99)}\n`.repeat(20_000));
 
-      expect(git.unifiedDiff({ cwd: repo.root, from: 'HEAD', to: { kind: 'worktree' } }).length).toBeGreaterThan(2_000_000);
+      expect(git.unifiedDiff({ cwd: repo.root, from: 'HEAD', to: { kind: 'worktree' } }).length).toBeGreaterThan(
+        2_000_000
+      );
     });
 
     it('throws GitError for an unknown ref', () => {
@@ -255,11 +269,13 @@ describe('CliGitService', () => {
       { path: 'README.md', insertions: 2, deletions: 0 },
       { path: 'added.txt', insertions: 3, deletions: 0 },
     ]);
+
     expect(changes.uncommitted).toEqual([
       { path: '.gitignore', insertions: 1, deletions: 0 },
       { path: 'README.md', insertions: 1, deletions: 1 },
       { path: 'untracked.txt', insertions: 2, deletions: 0 },
     ]);
+
     expect(readIndex().equals(indexBefore)).toBe(true);
     expect(repo.git('status', '--porcelain')).toBe(statusBefore);
   });
@@ -346,7 +362,9 @@ describe('CliGitService', () => {
       repo.git('checkout', '-q', 'task');
       const onTask = commitFile('task.txt', 'task\n');
 
-      expect(() => git.fastForward(repo.root, onMain)).toThrow(GitError);
+      expect(() => {
+        git.fastForward(repo.root, onMain);
+      }).toThrow(GitError);
 
       expect(repo.git('rev-parse', 'task')).toBe(onTask);
     });
@@ -363,11 +381,13 @@ describe('CliGitService', () => {
 
     function advanceOrigin(): string {
       repo.advanceOriginMain({ files: { 'next.txt': 'next\n' }, message: 'next' });
+
       return repo.originGit('rev-parse', 'main');
     }
 
     function fetchMain(options: { timeoutMs?: number; service?: CliGitService } = {}): string {
       const { timeoutMs = 10_000, service = git } = options;
+
       return service.fetchBranch({ cwd: worktreePath, remote: 'origin', branch: 'main', timeoutMs });
     }
 
@@ -395,14 +415,14 @@ describe('CliGitService', () => {
 
     it('throws GitError when the remote does not answer in time', async () => {
       const silent = net.createServer();
-      await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+      await new Promise<void>(resolve => silent.listen(0, '127.0.0.1', resolve));
       const { port } = silent.address() as net.AddressInfo;
       repo.git('remote', 'set-url', 'origin', `git://127.0.0.1:${port}/x`);
 
       try {
         expect(() => fetchMain({ timeoutMs: 300 })).toThrow(GitError);
       } finally {
-        await new Promise((resolve) => silent.close(resolve));
+        await new Promise(resolve => silent.close(resolve));
       }
     });
 
@@ -423,7 +443,7 @@ describe('CliGitService', () => {
       /** Fetches origin's newest commit with only `env` naming an ssh command, and returns the args ssh got. */
       function fetchOverSsh(env: NodeJS.ProcessEnv = {}): string[] {
         const unset = { GIT_SSH_COMMAND: undefined, GIT_SSH: undefined, GIT_CONFIG_GLOBAL: '/dev/null' };
-        const service = new CliGitService({ ...process.env, ...unset, ...env });
+        const service = new CliGitService({ ...processEnvironment(), ...unset, ...env });
         const newest = advanceOrigin();
 
         expect(fetchMain({ service })).toBe(newest);
@@ -442,7 +462,9 @@ describe('CliGitService', () => {
       it('keeps the arguments of core.sshCommand, which wins over GIT_SSH', () => {
         repo.git('config', 'core.sshCommand', `${ssh.program} -i configured-key`);
 
-        expect(fetchOverSsh({ GIT_SSH: UNUSED })).toEqual([expect.stringMatching(/^-i configured-key -o BatchMode=yes /)]);
+        expect(fetchOverSsh({ GIT_SSH: UNUSED })).toEqual([
+          expect.stringMatching(/^-i configured-key -o BatchMode=yes /),
+        ]);
       });
 
       it('keeps the arguments of GIT_SSH_COMMAND, which wins over core.sshCommand', () => {
@@ -515,5 +537,6 @@ function captureError(action: () => unknown): unknown {
   } catch (error) {
     return error;
   }
+
   return undefined;
 }

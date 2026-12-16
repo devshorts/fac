@@ -1,0 +1,3 @@
+allowBuilds:
+  # Its install script only runs `lefthook install`, which the prepare script does.
+  lefthook: false

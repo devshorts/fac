@@ -19,9 +19,15 @@ function positionLine(lines: readonly StyledLine[], scroll: number, shown: numbe
   return lines.length === 0 ? EMPTY_LINE : plainLine(`lines ${scroll + 1}-${scroll + shown} of ${lines.length}`, 'dim');
 }
 
-function visibleRows(lines: readonly StyledLine[], window: { scroll: number; rows: number; emptyText: string }): StyledLine[] {
-  const visible = lines.length === 0 ? [plainLine(window.emptyText, 'dim')] : lines.slice(window.scroll, window.scroll + window.rows);
+function visibleRows(
+  lines: readonly StyledLine[],
+  window: { scroll: number; rows: number; emptyText: string }
+): StyledLine[] {
+  const visible =
+    lines.length === 0 ? [plainLine(window.emptyText, 'dim')] : lines.slice(window.scroll, window.scroll + window.rows);
+
   const blanks = Array.from({ length: Math.max(window.rows - visible.length, 0) }, () => EMPTY_LINE);
+
   return [...visible, ...blanks].slice(0, window.rows);
 }
 
@@ -29,6 +35,7 @@ function visibleRows(lines: readonly StyledLine[], window: { scroll: number; row
 export function TextViewport({ lines, scroll, height, emptyText, position }: TextViewportProps) {
   const rows = Math.max(height, 0);
   const shown = Math.min(Math.max(lines.length - scroll, 0), rows);
+
   return (
     <Box flexDirection="column" height={rows + (position ? 1 : 0)} overflow="hidden" flexShrink={0}>
       {visibleRows(lines, { scroll, rows, emptyText }).map((line, index) => (

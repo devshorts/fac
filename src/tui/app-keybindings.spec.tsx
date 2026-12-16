@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { KeyBindingSet } from './key-binding-set.js';
+
 import { GitError } from '../git/git-error.js';
 import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { customKeys, type KeysByScope } from '../testing/key-overrides.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
-import type { KeyBindingSet } from './key-binding-set.js';
 
 const harnesses: TuiHarness[] = [];
 const fixtures: KeybindingsFileFixture[] = [];
@@ -16,6 +17,7 @@ async function startedWith(views: TaskView[], keyBindings: KeyBindingSet): Promi
   const h = TuiHarness.create(views, { keyBindings });
   harnesses.push(h);
   await h.start();
+
   return h;
 }
 
@@ -26,12 +28,18 @@ function started(views: TaskView[], keys: KeysByScope): Promise<TuiHarness> {
 function fileWith(yaml: string): KeybindingsFileFixture {
   const fixture = KeybindingsFileFixture.with(yaml);
   fixtures.push(fixture);
+
   return fixture;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
-  fixtures.splice(0).forEach((fixture) => fixture.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
+
+  fixtures.splice(0).forEach(fixture => {
+    fixture.dispose();
+  });
 });
 
 const CTRL_G = '\u0007';
@@ -59,6 +67,7 @@ describe('approve remapped to g in keybindings.yml', () => {
 
     await h.press('?');
     const frames = [h.frame()];
+
     for (let press = 0; press < 120 && !frames.at(-1)?.includes('Custom keys from'); press += 1) {
       await h.press('j');
       frames.push(h.frame());
@@ -80,7 +89,11 @@ describe('text that names a key', () => {
   });
 
   it.each([
-    { name: 'remapped keys', confirm: { 'confirm-yes': ['ctrl+y', 'Y'], 'confirm-no': ['esc'] }, text: 'Approve plan for T-001? ctrl+y/esc' },
+    {
+      name: 'remapped keys',
+      confirm: { 'confirm-yes': ['ctrl+y', 'Y'], 'confirm-no': ['esc'] },
+      text: 'Approve plan for T-001? ctrl+y/esc',
+    },
     { name: 'the yes key alone', confirm: { 'confirm-no': [] }, text: 'Approve plan for T-001? y' },
     { name: 'no keys', confirm: { 'confirm-yes': [], 'confirm-no': [] }, text: 'Approve plan for T-001?' },
   ])('asks to approve with $name', async ({ confirm, text }) => {
@@ -88,11 +101,20 @@ describe('text that names a key', () => {
 
     await h.press('a');
 
-    expect(h.frame().split('\n').map((line) => line.trimEnd())).toContain(text);
+    expect(
+      h
+        .frame()
+        .split('\n')
+        .map(line => line.trimEnd())
+    ).toContain(text);
   });
 
   it.each([
-    { name: 'the remapped tab bar key', keys: { tabs: { 'nav-down': ['ctrl+d'] } }, text: '> ctrl+d to type a message' },
+    {
+      name: 'the remapped tab bar key',
+      keys: { tabs: { 'nav-down': ['ctrl+d'] } },
+      text: '> ctrl+d to type a message',
+    },
     { name: 'no key', keys: { tabs: { 'nav-down': [] } }, text: '> type a message' },
   ])('names $name in the idle Chat input', async ({ keys, text }) => {
     const h = await started([taskView('T-001', { status: 'running' })], keys);
@@ -121,6 +143,7 @@ describe('text that names a key', () => {
 
 describe('keys the Files tab names', () => {
   const TO_FILES = [KEYS.enter, 'l', 'l', 'l', 'l', KEYS.down];
+
   /** 1241 rows; the second hunk starts on row 487, so one jump reaches the 500-row cap. */
   const LONG = changedFile('long.txt', {
     hunks: [
@@ -130,19 +153,28 @@ describe('keys the Files tab names', () => {
   });
 
   it.each([
-    { name: 'the remapped key', keys: { diff: { 'show-more': ['ctrl+n'] } }, text: 'Showing 500 of 1241 lines. ctrl+n shows 500 more.' },
+    {
+      name: 'the remapped key',
+      keys: { diff: { 'show-more': ['ctrl+n'] } },
+      text: 'Showing 500 of 1241 lines. ctrl+n shows 500 more.',
+    },
     { name: 'no key', keys: { diff: { 'show-more': [] } }, text: 'Showing 500 of 1241 lines.' },
   ])('names $name that shows more of a long diff', async ({ keys, text }) => {
     const h = await started([taskView('T-001', { status: 'running' })], keys);
     h.app.changeSet.mockReturnValue(sampleChangeSet([LONG]));
     await h.press(...TO_FILES, KEYS.right, ']');
 
-    const row = h.frame().split('\n').find((line) => line.includes('Showing 500'));
+    const row = h
+      .frame()
+      .split('\n')
+      .find(line => line.includes('Showing 500'));
+
     expect(row?.slice(row.indexOf('Showing')).replace(/ *│.*$/, '')).toBe(text);
   });
 
   it('names the remapped key that reads the changes again after a failure', async () => {
     const h = await started([taskView('T-001', { status: 'running' })], { files: { 'refresh-changes': ['ctrl+n'] } });
+
     h.app.changeSet.mockImplementation(() => {
       throw new GitError(['diff'], 'fatal: bad object');
     });
@@ -154,6 +186,7 @@ describe('keys the Files tab names', () => {
 
   it('leaves the retry row out when no key reads the changes again', async () => {
     const h = await started([taskView('T-001', { status: 'running' })], { files: { 'refresh-changes': [] } });
+
     h.app.changeSet.mockImplementation(() => {
       throw new GitError(['diff'], 'fatal: bad object');
     });

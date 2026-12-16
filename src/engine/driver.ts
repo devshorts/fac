@@ -5,8 +5,10 @@ import type { PullRequestLookup } from '../github/pull-request-lookup.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher, ShellRunner } from '../process/process-launcher.js';
 import type { AgentRunner } from '../runners/runner.js';
-import { type InboxEvent, RESTING_STATUSES, type TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
+import type { StageResult } from './engine-contracts.js';
+
+import { type InboxEvent, RESTING_STATUSES, type TaskState } from '../tasks/task-state.js';
 import { BaseRefresher } from './driver-base-refresher.js';
 import { HeldLock } from './driver-held-lock.js';
 import { InboxReader } from './driver-inbox-reader.js';
@@ -14,7 +16,6 @@ import { PersonaRuns } from './driver-persona-runs.js';
 import { InboxRunChannel } from './driver-run-channel.js';
 import { StageExecutor } from './driver-stage-executor.js';
 import { TaskRecord } from './driver-task-record.js';
-import type { StageResult } from './engine-contracts.js';
 import { findStage } from './stage-lookup.js';
 import { configForTask } from './task-workflow.js';
 import { applyInboxEvent, applyStageResult } from './transitions.js';
@@ -40,17 +41,12 @@ export const INTERRUPTED_EXIT_CODE = 130;
 
 /** Runs one task's stages until it rests. The only writer of state.yaml after a task is created. */
 export class TaskDriver {
+  private readonly baseRefresher: BaseRefresher;
   private halted = false;
   private held: HeldLock | undefined;
+  private readonly inbox: InboxReader;
   private readonly personaRuns: PersonaRuns;
   private readonly stages: StageExecutor;
-  private readonly inbox: InboxReader;
-  private readonly baseRefresher: BaseRefresher;
-
-  /** A driver that runs the task under its workflow (see configForTask). */
-  static forTask(deps: DriverDeps, task: Pick<TaskState, 'kind'>): TaskDriver {
-    return new TaskDriver({ ...deps, config: configForTask(deps.config, task) });
-  }
 
   constructor(private readonly deps: DriverDeps) {
     this.inbox = new InboxReader(deps.store);
@@ -59,18 +55,23 @@ export class TaskDriver {
     this.stages = new StageExecutor({ ...deps, personaRuns: this.personaRuns });
   }
 
+  /** A driver that runs the task under its workflow (see configForTask). */
+  static forTask(deps: DriverDeps, task: Pick<TaskState, 'kind'>): TaskDriver {
+    return new TaskDriver({ ...deps, config: configForTask(deps.config, task) });
+  }
+
   async drive(taskId: string): Promise<TaskState> {
     for (;;) {
       const lock = this.deps.store.acquireLock(taskId);
-      if (lock === undefined) return this.deps.store.load(taskId);
+      if (lock === undefined) {
+        return this.deps.store.load(taskId);
+      }
 
       const rested = await this.runLocked(new HeldLock(taskId, lock));
-      if (this.halted || !this.hasUnreadEvents(rested)) return rested;
+      if (this.halted || !this.hasUnreadEvents(rested)) {
+        return rested;
+      }
     }
-  }
-
-  wasInterrupted(): boolean {
-    return this.halted;
   }
 
   /** Kills live children and parks the task as paused. Called from SIGTERM/SIGINT handlers. */
@@ -78,7 +79,9 @@ export class TaskDriver {
     this.halted = true;
     await this.deps.launcher.killAll();
     const held = this.held;
-    if (held === undefined) return;
+    if (held === undefined) {
+      return;
+    }
 
     const task = this.deps.store.load(held.taskId);
     if (task.status === 'ready' || task.status === 'running') {
@@ -86,6 +89,175 @@ export class TaskDriver {
       this.deps.store.save({ ...task, status: 'paused', note: INTERRUPTED_NOTE, updatedAt: now });
     }
     held.release();
+  }
+
+  wasInterrupted(): boolean {
+    return this.halted;
+  }
+
+  /** Resolves to the revision still to deliver when only setup ran, else undefined. */
+  private async advance(
+    record: TaskRecord,
+    input: { revision?: string; deferred: InboxEvent[] }
+  ): Promise<string | undefined> {
+    const setup = this.deps.config.workflow.setup;
+    record.update(task => ({ ...task, status: 'running' }));
+    this.refreshBase(record);
+
+    if (!record.state.setupDone && setup !== undefined) {
+      await this.runStep(record, {
+        deferred: input.deferred,
+        execute: channel => this.stages.setup(setup, { record, channel }),
+        onPass: () => record.update(task => ({ ...task, setupDone: true, status: 'ready' })),
+      });
+
+      // pendingFeedback holds the revision plus any message sent during setup.
+      return input.revision === undefined ? undefined : record.state.pendingFeedback;
+    }
+
+    const stage = findStage(this.deps.config.workflow, record.state.stage);
+    if (stage === undefined) {
+      this.applyResult(record, { kind: 'error', reason: `Stage "${record.state.stage}" is not in the workflow` });
+
+      return undefined;
+    }
+
+    await this.runStep(record, {
+      deferred: input.deferred,
+      execute: channel => this.stages.execute(stage, { record, channel, revision: input.revision }),
+    });
+
+    return undefined;
+  }
+
+  /** Applies one event; an inbox event also moves the cursor past its line in the same save. */
+  private applyEvent(
+    record: TaskRecord,
+    event: InboxEvent,
+    cursor?: number
+  ): ReturnType<typeof applyInboxEvent>['effect'] {
+    const { workflow } = this.deps.config;
+    const applied = applyInboxEvent({ task: record.state, workflow, event, now: record.nowIso() });
+    const next = cursor === undefined ? applied.task : { ...applied.task, inboxCursor: cursor };
+    if (next !== record.state) {
+      record.replace(next);
+    }
+
+    return applied.effect;
+  }
+
+  private applyResult(record: TaskRecord, result: StageResult): void {
+    const { workflow } = this.deps.config;
+    record.replace(applyStageResult({ task: record.state, workflow, result, now: record.nowIso() }));
+  }
+
+  private async chat(record: TaskRecord, input: { text: string; deferred: InboxEvent[] }): Promise<void> {
+    const stage = record.state.stage;
+    const session = this.personaRuns.lastSession(record, stage);
+    if (session === undefined) {
+      this.holdForNextRun(record, { texts: [input.text], note: heldMessagesNote({ stage }) });
+
+      return;
+    }
+
+    const channel = new InboxRunChannel(this.deps.store, record);
+    try {
+      const persona = this.personaRuns.persona(session.persona);
+      await this.personaRuns.chat({ record, channel, stage, persona, text: input.text, sessionId: session.sessionId });
+    } catch (error) {
+      record.update(task => ({ ...task, note: withNote(task.note, `chat failed: ${(error as Error).message}`) }));
+    } finally {
+      input.deferred.push(...channel.leftoversWithControl());
+    }
+  }
+
+  /**
+   * Applies queued and new inbox events one at a time. The cursor passes an event only once it is applied, and the
+   * inbox is re-read after each one because a chat's channel may consume the lines that follow it.
+   * Returns the revise text, if any event asked for one.
+   */
+  private async drainInbox(record: TaskRecord, deferred: InboxEvent[]): Promise<string | undefined> {
+    let revision: string | undefined;
+    while (!this.halted) {
+      const next = this.takeEvent(record, deferred);
+      if (next === undefined) {
+        break;
+      }
+
+      const effect = this.applyEvent(record, next.event, next.cursor);
+      if (effect.kind === 'revise') {
+        revision = joinTexts([revision, effect.text]);
+      }
+      if (effect.kind === 'chat') {
+        await this.chat(record, { text: effect.text, deferred });
+      }
+    }
+
+    return revision;
+  }
+
+  /**
+   * Leftover messages cannot become chats: the session that ran has already had its chance (persona stages deliver
+   * late messages before returning) and the task may have moved to a stage with no session. At a gate they are
+   * replies; otherwise they wait as feedback for the next persona run. Messages a failed late delivery returned are
+   * handled the same way, and the note names the failure.
+   */
+  private handOver(
+    record: TaskRecord,
+    input: { stage: string; leftovers: InboxEvent[]; deferred: InboxEvent[]; deliveryFailure?: string }
+  ): void {
+    if (record.state.status === 'awaiting_gate') {
+      input.deferred.push(...input.leftovers);
+
+      return;
+    }
+    const texts: string[] = [];
+
+    for (const event of input.leftovers) {
+      if (event.type === 'message') {
+        texts.push(event.text);
+      } else {
+        input.deferred.push(event);
+      }
+    }
+    if (texts.length === 0) {
+      return;
+    }
+
+    this.holdForNextRun(record, {
+      texts,
+      note: heldMessagesNote({ stage: input.stage, deliveryFailure: input.deliveryFailure }),
+    });
+  }
+
+  private hasUnreadEvents(task: TaskState): boolean {
+    return this.deps.store.readInbox(task.id, task.inboxCursor).events.length > 0;
+  }
+
+  private holdForNextRun(record: TaskRecord, input: { texts: readonly string[]; note: string }): void {
+    record.update(task => ({
+      ...task,
+      pendingFeedback: joinTexts([task.pendingFeedback, ...input.texts]),
+      note: withNote(task.note, input.note),
+    }));
+  }
+
+  private openRecord(taskId: string): TaskRecord {
+    const { store, paths, env } = this.deps;
+    const record = new TaskRecord({ store, paths, env, halted: () => this.halted }, store.load(taskId));
+    if (record.state.status === 'running') {
+      record.update(task => ({ ...task, status: 'ready' }));
+    }
+
+    return record;
+  }
+
+  /** A moved branch may have new dependencies, so setup runs again. */
+  private refreshBase(record: TaskRecord): void {
+    const baseRef = this.baseRefresher.refresh(record.state);
+    if (baseRef !== undefined) {
+      record.update(task => ({ ...task, baseRef, setupDone: false }));
+    }
   }
 
   private async runLocked(held: HeldLock): Promise<TaskState> {
@@ -98,71 +270,13 @@ export class TaskDriver {
     }
   }
 
-  private hasUnreadEvents(task: TaskState): boolean {
-    return this.deps.store.readInbox(task.id, task.inboxCursor).events.length > 0;
-  }
-
-  private async runUntilRest(taskId: string): Promise<TaskState> {
-    const record = this.openRecord(taskId);
-    const deferred: InboxEvent[] = [];
-    let revision: string | undefined;
-    for (;;) {
-      revision = joinTexts([revision, await this.drainInbox(record, deferred)]);
-      if (this.halted || RESTING_STATUSES.has(record.state.status)) return record.state;
-      revision = await this.advance(record, { revision, deferred });
-    }
-  }
-
-  private openRecord(taskId: string): TaskRecord {
-    const { store, paths, env } = this.deps;
-    const record = new TaskRecord({ store, paths, env, halted: () => this.halted }, store.load(taskId));
-    if (record.state.status === 'running') {
-      record.update((task) => ({ ...task, status: 'ready' }));
-    }
-    return record;
-  }
-
-  /** Resolves to the revision still to deliver when only setup ran, else undefined. */
-  private async advance(record: TaskRecord, input: { revision?: string; deferred: InboxEvent[] }): Promise<string | undefined> {
-    const setup = this.deps.config.workflow.setup;
-    record.update((task) => ({ ...task, status: 'running' }));
-    this.refreshBase(record);
-
-    if (!record.state.setupDone && setup !== undefined) {
-      await this.runStep(record, {
-        deferred: input.deferred,
-        execute: (channel) => this.stages.setup(setup, { record, channel }),
-        onPass: () => record.update((task) => ({ ...task, setupDone: true, status: 'ready' })),
-      });
-      // pendingFeedback holds the revision plus any message sent during setup.
-      return input.revision === undefined ? undefined : record.state.pendingFeedback;
-    }
-
-    const stage = findStage(this.deps.config.workflow, record.state.stage);
-    if (stage === undefined) {
-      this.applyResult(record, { kind: 'error', reason: `Stage "${record.state.stage}" is not in the workflow` });
-      return undefined;
-    }
-    await this.runStep(record, {
-      deferred: input.deferred,
-      execute: (channel) => this.stages.execute(stage, { record, channel, revision: input.revision }),
-    });
-    return undefined;
-  }
-
-  /** A moved branch may have new dependencies, so setup runs again. */
-  private refreshBase(record: TaskRecord): void {
-    const baseRef = this.baseRefresher.refresh(record.state);
-    if (baseRef !== undefined) record.update((task) => ({ ...task, baseRef, setupDone: false }));
-  }
-
   private async runStep(
     record: TaskRecord,
     step: {
       deferred: InboxEvent[];
       execute: (channel: InboxRunChannel) => Promise<StageResult>;
       onPass?: () => void;
-    },
+    }
   ): Promise<void> {
     const stage = record.state.stage;
     const channel = new InboxRunChannel(this.deps.store, record);
@@ -180,110 +294,48 @@ export class TaskDriver {
     this.handOver(record, { stage, leftovers, deferred: step.deferred, deliveryFailure: channel.deliveryFailure });
   }
 
-  /**
-   * Leftover messages cannot become chats: the session that ran has already had its chance (persona stages deliver
-   * late messages before returning) and the task may have moved to a stage with no session. At a gate they are
-   * replies; otherwise they wait as feedback for the next persona run. Messages a failed late delivery returned are
-   * handled the same way, and the note names the failure.
-   */
-  private handOver(
-    record: TaskRecord,
-    input: { stage: string; leftovers: InboxEvent[]; deferred: InboxEvent[]; deliveryFailure?: string },
-  ): void {
-    if (record.state.status === 'awaiting_gate') {
-      input.deferred.push(...input.leftovers);
-      return;
-    }
-    const texts: string[] = [];
-    for (const event of input.leftovers) {
-      if (event.type === 'message') texts.push(event.text);
-      else input.deferred.push(event);
-    }
-    if (texts.length === 0) return;
-
-    this.holdForNextRun(record, { texts, note: heldMessagesNote({ stage: input.stage, deliveryFailure: input.deliveryFailure }) });
-  }
-
-  private holdForNextRun(record: TaskRecord, input: { texts: readonly string[]; note: string }): void {
-    record.update((task) => ({
-      ...task,
-      pendingFeedback: joinTexts([task.pendingFeedback, ...input.texts]),
-      note: withNote(task.note, input.note),
-    }));
-  }
-
-  private applyResult(record: TaskRecord, result: StageResult): void {
-    const { workflow } = this.deps.config;
-    record.replace(applyStageResult({ task: record.state, workflow, result, now: record.nowIso() }));
-  }
-
-  /** Applies one event; an inbox event also moves the cursor past its line in the same save. */
-  private applyEvent(record: TaskRecord, event: InboxEvent, cursor?: number): ReturnType<typeof applyInboxEvent>['effect'] {
-    const { workflow } = this.deps.config;
-    const applied = applyInboxEvent({ task: record.state, workflow, event, now: record.nowIso() });
-    const next = cursor === undefined ? applied.task : { ...applied.task, inboxCursor: cursor };
-    if (next !== record.state) record.replace(next);
-    return applied.effect;
-  }
-
-  /**
-   * Applies queued and new inbox events one at a time. The cursor passes an event only once it is applied, and the
-   * inbox is re-read after each one because a chat's channel may consume the lines that follow it.
-   * Returns the revise text, if any event asked for one.
-   */
-  private async drainInbox(record: TaskRecord, deferred: InboxEvent[]): Promise<string | undefined> {
+  private async runUntilRest(taskId: string): Promise<TaskState> {
+    const record = this.openRecord(taskId);
+    const deferred: InboxEvent[] = [];
     let revision: string | undefined;
-    while (!this.halted) {
-      const next = this.takeEvent(record, deferred);
-      if (next === undefined) break;
 
-      const effect = this.applyEvent(record, next.event, next.cursor);
-      if (effect.kind === 'revise') revision = joinTexts([revision, effect.text]);
-      if (effect.kind === 'chat') await this.chat(record, { text: effect.text, deferred });
+    for (;;) {
+      revision = joinTexts([revision, await this.drainInbox(record, deferred)]);
+      if (this.halted || RESTING_STATUSES.has(record.state.status)) {
+        return record.state;
+      }
+      revision = await this.advance(record, { revision, deferred });
     }
-    return revision;
   }
 
   private takeEvent(record: TaskRecord, deferred: InboxEvent[]): { event: InboxEvent; cursor?: number } | undefined {
     const queued = deferred.shift();
-    if (queued !== undefined) return { event: queued };
+    if (queued !== undefined) {
+      return { event: queued };
+    }
 
     const unread = this.inbox.next(record.taskId, record.state.inboxCursor);
-    if (unread.event !== undefined) return unread;
+    if (unread.event !== undefined) {
+      return unread;
+    }
     if (unread.cursor !== record.state.inboxCursor) {
-      record.update((task) => ({ ...task, inboxCursor: unread.cursor }));
+      record.update(task => ({ ...task, inboxCursor: unread.cursor }));
     }
+
     return undefined;
-  }
-
-  private async chat(record: TaskRecord, input: { text: string; deferred: InboxEvent[] }): Promise<void> {
-    const stage = record.state.stage;
-    const session = this.personaRuns.lastSession(record, stage);
-    if (session === undefined) {
-      this.holdForNextRun(record, { texts: [input.text], note: heldMessagesNote({ stage }) });
-      return;
-    }
-
-    const channel = new InboxRunChannel(this.deps.store, record);
-    try {
-      const persona = this.personaRuns.persona(session.persona);
-      await this.personaRuns.chat({ record, channel, stage, persona, text: input.text, sessionId: session.sessionId });
-    } catch (error) {
-      record.update((task) => ({ ...task, note: withNote(task.note, `chat failed: ${(error as Error).message}`) }));
-    } finally {
-      input.deferred.push(...channel.leftoversWithControl());
-    }
   }
 }
 
 export function heldMessagesNote(input: { stage: string; deliveryFailure?: string }): string {
   const held = `Messages sent during "${input.stage}" are held for the next agent run`;
+
   return input.deliveryFailure === undefined ? held : `${held}; delivery failed: ${input.deliveryFailure}`;
 }
 
 /** The present texts as paragraphs; undefined when there are none. */
 function joinTexts(texts: readonly (string | undefined)[]): string | undefined {
-  const present = texts.filter((text) => text !== undefined);
+  const present = texts.filter(text => text !== undefined);
+
   return present.length === 0 ? undefined : present.join('\n\n');
 }
 
@@ -299,15 +351,24 @@ export interface SignalHandlerOptions {
 /** Interrupt on SIGTERM/SIGINT: kill children, mark the task paused, release the lock, exit 130. */
 export function installDriverSignalHandlers(
   driver: Pick<TaskDriver, 'interrupt'>,
-  options: Partial<SignalHandlerOptions> = {},
+  options: Partial<SignalHandlerOptions> = {}
 ): () => void {
   const exit = options.exit ?? ((code: number) => process.exit(code));
   const signals = options.signals ?? (['SIGTERM', 'SIGINT'] as const);
+
   const handler = (): void => {
-    void driver.interrupt().finally(() => exit(INTERRUPTED_EXIT_CODE));
+    void driver.interrupt().finally(() => {
+      exit(INTERRUPTED_EXIT_CODE);
+    });
   };
-  for (const signal of signals) process.once(signal, handler);
+
+  for (const signal of signals) {
+    process.once(signal, handler);
+  }
+
   return () => {
-    for (const signal of signals) process.off(signal, handler);
+    for (const signal of signals) {
+      process.off(signal, handler);
+    }
   };
 }

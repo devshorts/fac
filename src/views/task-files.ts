@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { TaskFileLines } from './task-artifacts.js';
+
 import { PR_DESCRIPTION_FILE } from '../tasks/pr-body-sources.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
-import type { TaskFileLines } from './task-artifacts.js';
 
 export const DECISIONS_FILE = 'decisions.md';
 
@@ -21,8 +22,9 @@ export const TASK_FILE_ORDER: readonly string[] = [
 
 /** Known task files in TASK_FILE_ORDER, then the rest sorted by name. */
 export function orderTaskFiles(names: readonly string[]): string[] {
-  const known = TASK_FILE_ORDER.filter((name) => names.includes(name));
-  const others = names.filter((name) => !TASK_FILE_ORDER.includes(name)).toSorted();
+  const known = TASK_FILE_ORDER.filter(name => names.includes(name));
+  const others = names.filter(name => !TASK_FILE_ORDER.includes(name)).toSorted();
+
   return [...known, ...others];
 }
 
@@ -31,8 +33,9 @@ export function listTaskFiles(taskDir: string): string[] {
   try {
     const names = fs
       .readdirSync(taskDir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
-      .map((entry) => entry.name);
+      .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
+      .map(entry => entry.name);
+
     return orderTaskFiles(names);
   } catch {
     return [];
@@ -51,17 +54,20 @@ export function readTaskFile(taskDir: string, name: string): string | undefined 
 /** The file's lines (split on \r?\n, one trailing empty line dropped). [] when the file cannot be read. */
 export function readTaskFileLines(taskDir: string, name: string): string[] {
   const text = readTaskFile(taskDir, name);
-  if (text === undefined) return [];
+  if (text === undefined) {
+    return [];
+  }
   const lines = text.split(/\r?\n/);
+
   return lines.at(-1) === '' ? lines.slice(0, -1) : lines;
 }
 
 /** Every file listTaskFiles names, with its lines. */
 export function readTaskFiles(taskDir: string): TaskFileLines[] {
-  return listTaskFiles(taskDir).map((name) => ({ name, lines: readTaskFileLines(taskDir, name) }));
+  return listTaskFiles(taskDir).map(name => ({ name, lines: readTaskFileLines(taskDir, name) }));
 }
 
 /** The lines of the file called `name`; [] when `files` has none. */
 export function linesOfTaskFile(files: readonly TaskFileLines[], name: string): readonly string[] {
-  return files.find((file) => file.name === name)?.lines ?? [];
+  return files.find(file => file.name === name)?.lines ?? [];
 }

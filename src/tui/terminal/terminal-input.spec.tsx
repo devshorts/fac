@@ -1,11 +1,11 @@
+import { type Key, Text } from 'ink';
+import { render } from 'ink-testing-library';
 import fs from 'node:fs';
 import path from 'node:path';
-
-import { Text, type Key } from 'ink';
-import { render } from 'ink-testing-library';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { MouseEvent } from './mouse-events.js';
+
 import { useTerminalInput } from './terminal-input.js';
 
 interface Recorded {
@@ -17,28 +17,39 @@ function Probe({ recorded, withMouse, isActive }: { recorded: Recorded; withMous
   useTerminalInput(
     {
       onKey: (input: string, _key: Key) => void recorded.keys.push(input),
-      onMouse: withMouse ? (event) => void recorded.mouse.push(event) : undefined,
+      onMouse: withMouse ? event => void recorded.mouse.push(event) : undefined,
     },
-    { isActive },
+    { isActive }
   );
+
   return <Text>probe</Text>;
 }
 
 const instances: ReturnType<typeof render>[] = [];
 
-function mount(options: { withMouse: boolean; isActive?: boolean }): { recorded: Recorded; stdin: { write(data: string): void } } {
+function mount(options: { withMouse: boolean; isActive?: boolean }): {
+  recorded: Recorded;
+  stdin: { write(data: string): void };
+} {
   const recorded: Recorded = { keys: [], mouse: [] };
-  const instance = render(<Probe recorded={recorded} withMouse={options.withMouse} isActive={options.isActive ?? true} />);
+
+  const instance = render(
+    <Probe recorded={recorded} withMouse={options.withMouse} isActive={options.isActive ?? true} />
+  );
+
   instances.push(instance);
+
   return { recorded, stdin: instance.stdin };
 }
 
 function settle(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 30));
+  return new Promise(resolve => setTimeout(resolve, 30));
 }
 
 afterEach(() => {
-  instances.splice(0).forEach((instance) => instance.unmount());
+  instances.splice(0).forEach(instance => {
+    instance.unmount();
+  });
 });
 
 describe('useTerminalInput', () => {
@@ -80,10 +91,13 @@ describe('useTerminalInput', () => {
 
   it('is the only module under src/tui that imports useInput from ink', () => {
     const tuiDir = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+
     const importers = fs
       .readdirSync(tuiDir, { recursive: true, encoding: 'utf8' })
-      .filter((name) => /\.tsx?$/.test(name) && !/\.spec\.tsx?$/.test(name))
-      .filter((name) => /import\s*\{[^}]*\buseInput\b[^}]*\}\s*from\s*'ink'/.test(fs.readFileSync(path.join(tuiDir, name), 'utf8')));
+      .filter(name => /\.tsx?$/.test(name) && !/\.spec\.tsx?$/.test(name))
+      .filter(name =>
+        /import\s*\{[^}]*\buseInput\b[^}]*\}\s*from\s*'ink'/.test(fs.readFileSync(path.join(tuiDir, name), 'utf8'))
+      );
 
     expect(importers).toEqual([path.join('terminal', 'terminal-input.ts')]);
   });

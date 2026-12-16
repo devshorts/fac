@@ -1,0 +1,7 @@
+pre-commit:
+  commands:
+    lint-staged:
+      run: pnpm exec lint-staged
+    # Knip reads the whole repo, whatever is staged.
+    unused-check:
+      run: pnpm unused:check

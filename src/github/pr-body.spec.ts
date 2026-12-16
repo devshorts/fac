@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { PR_BODY_MAX_CHARS, PR_BODY_TRUNCATION_NOTE, type PrBodyInput, buildPrBody, capText } from './pr-body.js';
+import { buildPrBody, capText, PR_BODY_MAX_CHARS, PR_BODY_TRUNCATION_NOTE, type PrBodyInput } from './pr-body.js';
 
 const CLOSING = 'Task T-027: the full plan lives in the task folder, .factory/tasks/T-027/.';
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
@@ -46,7 +46,10 @@ describe('buildPrBody', () => {
   });
 
   it('keeps the cap when artifact links fill the budget', () => {
-    const urls = Array.from({ length: 2_000 }, (_, index) => `https://claude.ai/artifact/${String(index).padStart(13, '0')}`);
+    const urls = Array.from(
+      { length: 2_000 },
+      (_, index) => `https://claude.ai/artifact/${String(index).padStart(13, '0')}`
+    );
 
     const result = body({ prose: 'x'.repeat(70_000), artifactUrls: urls });
 

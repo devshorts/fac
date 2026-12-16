@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { SplitRatioStore } from './ui-preferences.js';
+
 import { errorMessage } from '../engine/errors.js';
 import { nudgeSplit, ratioForLeft, type SplitRatio, type VerticalSplitSpec } from './screen-layout.js';
-import type { SplitRatioStore } from './ui-preferences.js';
 
 export interface SplitRatioOptions {
   readonly store: SplitRatioStore;
@@ -48,7 +49,9 @@ export function useSplitRatio({ store, spec, columns, onError }: SplitRatioOptio
   // Saves from committed state: every report in one stdin chunk sees the same closure, so a release read
   // with the last moves would otherwise save the ratio from before them.
   useEffect(() => {
-    if (dragging || ratio === saved.current) return;
+    if (dragging || ratio === saved.current) {
+      return;
+    }
     try {
       store.save(ratio);
       saved.current = ratio;
@@ -58,16 +61,32 @@ export function useSplitRatio({ store, spec, columns, onError }: SplitRatioOptio
   }, [store, dragging, ratio, onError]);
 
   const isGrabbed = useCallback(() => grabbed.current !== undefined, []);
-  const grab = useCallback((x: number, leftWidth: number) => setGrab({ grabOffset: leftWidth - x }), [setGrab]);
-  const drop = useCallback(() => setGrab(undefined), [setGrab]);
-  const reset = useCallback(() => setRatio(undefined), []);
+
+  const grab = useCallback(
+    (x: number, leftWidth: number) => {
+      setGrab({ grabOffset: leftWidth - x });
+    },
+    [setGrab]
+  );
+
+  const drop = useCallback(() => {
+    setGrab(undefined);
+  }, [setGrab]);
+
+  const reset = useCallback(() => {
+    setRatio(undefined);
+  }, []);
 
   const moveTo = (x: number) => {
-    if (grabbed.current === undefined) return;
+    if (grabbed.current === undefined) {
+      return;
+    }
     setRatio(ratioForLeft(columns, x + grabbed.current.grabOffset, spec));
   };
 
-  const nudge = (deltaColumns: number) => setRatio(nudgeSplit({ columns, ratio, deltaColumns }, spec));
+  const nudge = (deltaColumns: number) => {
+    setRatio(nudgeSplit({ columns, ratio, deltaColumns }, spec));
+  };
 
   return { ratio, dragging, isGrabbed, grab, moveTo, drop, nudge, reset };
 }

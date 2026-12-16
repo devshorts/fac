@@ -1,59 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { loadFactoryConfig } from '../config/loader.js';
 import type { FactoryConfig, TaskSize } from '../config/schema.js';
-import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
-import { systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
 import type { ChangeSet } from '../git/change-set.js';
-import { ChangedFilesReader } from '../git/changed-files-reader.js';
-import { CliGitService } from '../git/cli-git-service.js';
 import type { DiffBases, WorktreeChanges } from '../git/git-service.js';
-import { GhPullRequestService } from '../github/gh-pull-request-service.js';
-import { buildPrBody } from '../github/pr-body.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
-import { snapshotFactoryDir } from '../onboard/factory-snapshot.js';
-import { ONBOARDER_PERSONA, ONBOARDING_FILES } from '../onboard/onboarding-files.js';
-import { type OnboardingReview, OnboardingReviewReader } from '../onboard/onboarding-review.js';
-import { FactoryPaths } from '../paths/factory-paths.js';
-import { LoggedShellRunner } from '../process/logged-shell-runner.js';
-import { NodeProcessLauncher } from '../process/node-process-launcher.js';
-import { formatCommandLogLine } from '../runners/log-format.js';
-import { createRunners } from '../runners/runner-registry.js';
-import type { ChatLogParser } from '../runners/runner.js';
-import { latestAgentSession } from '../tasks/agent-session.js';
-import { buildDecisionLog, newestFirst, type DecisionEntry } from '../tasks/decision-log.js';
-import { FileTaskStore } from '../tasks/file-task-store.js';
-import {
-  GATE_QUESTIONS_FILE,
-  type GateAnswers,
-  type GateQuestions,
-  type GateQuestionsRead,
-  describeGateProblem,
-  describeMarkdownFiles,
-  hasUnpublishedBoards,
-  readGateQuestions,
-  stageMarkdownFiles,
-} from '../tasks/gate-questions.js';
-import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
-import { readPrBodySources } from '../tasks/pr-body-sources.js';
 import type { QueueMove } from '../queue/task-queue.js';
-import { TASK_ARTIFACT_FILE, type TaskArtifact, parseArtifactUrl, readTaskArtifact } from '../tasks/task-artifact.js';
-import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
-import {
-  holdOf,
-  TERMINAL_STATUSES,
-  type AnsweredQuestion,
-  type GateSource,
-  type Hold,
-  type InboxEvent,
-  type RunRecord,
-  type TaskKind,
-  type TaskState,
-  type TaskStatus,
-} from '../tasks/task-state.js';
-import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
-import { type DriverDeps, TaskDriver, installDriverSignalHandlers } from './driver.js';
+import type { ChatLogParser } from '../runners/runner.js';
 import type {
   CancelInput,
   CancelPreview,
@@ -69,6 +22,54 @@ import type {
   ResumeTarget,
   TaskView,
 } from './engine-contracts.js';
+
+import { loadFactoryConfig } from '../config/loader.js';
+import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
+import { systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
+import { ChangedFilesReader } from '../git/changed-files-reader.js';
+import { CliGitService } from '../git/cli-git-service.js';
+import { GhPullRequestService } from '../github/gh-pull-request-service.js';
+import { buildPrBody } from '../github/pr-body.js';
+import { snapshotFactoryDir } from '../onboard/factory-snapshot.js';
+import { ONBOARDER_PERSONA, ONBOARDING_FILES } from '../onboard/onboarding-files.js';
+import { type OnboardingReview, OnboardingReviewReader } from '../onboard/onboarding-review.js';
+import { FactoryPaths } from '../paths/factory-paths.js';
+import { LoggedShellRunner } from '../process/logged-shell-runner.js';
+import { NodeProcessLauncher } from '../process/node-process-launcher.js';
+import { formatCommandLogLine } from '../runners/log-format.js';
+import { createRunners } from '../runners/runner-registry.js';
+import { latestAgentSession } from '../tasks/agent-session.js';
+import { buildDecisionLog, type DecisionEntry, newestFirst } from '../tasks/decision-log.js';
+import { FileTaskStore } from '../tasks/file-task-store.js';
+import {
+  describeGateProblem,
+  describeMarkdownFiles,
+  GATE_QUESTIONS_FILE,
+  type GateAnswers,
+  type GateQuestions,
+  type GateQuestionsRead,
+  hasUnpublishedBoards,
+  readGateQuestions,
+  stageMarkdownFiles,
+} from '../tasks/gate-questions.js';
+import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
+import { readPrBodySources } from '../tasks/pr-body-sources.js';
+import { parseArtifactUrl, readTaskArtifact, TASK_ARTIFACT_FILE, type TaskArtifact } from '../tasks/task-artifact.js';
+import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
+import {
+  type AnsweredQuestion,
+  type GateSource,
+  type Hold,
+  holdOf,
+  type InboxEvent,
+  type RunRecord,
+  type TaskKind,
+  type TaskState,
+  type TaskStatus,
+  TERMINAL_STATUSES,
+} from '../tasks/task-state.js';
+import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
+import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from './driver.js';
 import { FactoryError } from './errors.js';
 import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
@@ -89,6 +90,8 @@ export interface FactoryAppDeps extends DriverDeps {
 export interface FactoryAppOpenDeps {
   /** argv prefix that runs this CLI, e.g. [process.execPath, cliPath]; `drive <id>` is appended. */
   cliArgv: readonly string[];
+  /** The environment git, drivers, commands and agents run in. */
+  environment: NodeJS.ProcessEnv;
   env?: RuntimeEnv;
 }
 
@@ -99,6 +102,7 @@ const STEERABLE: readonly TaskStatus[] = ['ready', 'running'];
 const ACTIVE_ONBOARDING: ReadonlySet<TaskStatus> = new Set(['ready', 'running', 'awaiting_gate', 'paused']);
 
 const ONBOARD_TITLE = 'Onboard fac to this repo';
+
 const ONBOARD_BRIEF =
   'Read this repo and draft what fac needs to work in it: context docs, notes for the shipped personas, and the ' +
   'setup, check and deploy values for factory.yaml. Nothing in .factory/ changes until the human approves.';
@@ -114,7 +118,7 @@ interface NewTaskPlan {
   hold?: Hold;
 }
 
-type QueueFields = Pick<NewTaskPlan, 'size' | 'queueRank' | 'dependsOn' | 'hold'>;
+type QueueFields = Pick<NewTaskPlan, 'dependsOn' | 'hold' | 'queueRank' | 'size'>;
 
 /** What createTask made in git before it failed; undefined fields were not created. */
 interface CreatedGitObjects {
@@ -124,31 +128,34 @@ interface CreatedGitObjects {
 
 /** The facade the CLI, TUI and skill use. Mutations go through the inbox; a driver applies them. */
 export class FactoryApp implements FactoryAppApi {
-  readonly paths: FactoryAppDeps['paths'];
   readonly config: FactoryConfig;
-  private readonly taskQueue: TaskQueueService;
+  readonly paths: FactoryAppDeps['paths'];
   private readonly canceller: TaskCanceller;
   private readonly entries: TaskEntryCache;
+  private readonly taskQueue: TaskQueueService;
 
   constructor(private readonly deps: FactoryAppDeps) {
     this.paths = deps.paths;
     this.config = deps.config;
+
     this.taskQueue = new TaskQueueService({
       store: deps.store,
       maxParallel: deps.config.workflow.maxParallel,
       driverStarter: deps.driverStarter,
-      viewOf: (task) => this.view(task),
+      viewOf: task => this.view(task),
     });
+
     this.canceller = new TaskCanceller({ ...deps, queue: this.taskQueue });
-    this.entries = new TaskEntryCache(deps.store, (task) => this.entry(task));
+    this.entries = new TaskEntryCache(deps.store, task => this.entry(task));
   }
 
   static open(cwd: string, deps: FactoryAppOpenDeps): FactoryApp {
     const env = deps.env ?? systemEnv;
-    const git = new CliGitService();
+    const git = new CliGitService(deps.environment);
     const paths = new FactoryPaths(FactoryApp.repoRootOf(git, cwd));
     const config = loadFactoryConfig(paths);
-    const launcher = new NodeProcessLauncher();
+    const launcher = new NodeProcessLauncher({ environment: deps.environment });
+
     return new FactoryApp({
       paths,
       config,
@@ -157,10 +164,10 @@ export class FactoryApp implements FactoryAppApi {
       launcher,
       store: new FileTaskStore(paths, env),
       shell: new LoggedShellRunner(launcher),
-      runners: createRunners({ launcher, env }),
+      runners: createRunners({ launcher, env, pathEnv: deps.environment.PATH }),
       pullRequests: new GhPullRequestService({ launcher }),
       cliArgv: deps.cliArgv,
-      driverStarter: new DetachedDriverStarter(paths, deps.cliArgv),
+      driverStarter: new DetachedDriverStarter(paths, { driverArgv: deps.cliArgv, environment: deps.environment }),
       timers: systemTimerScheduler,
     });
   }
@@ -173,76 +180,14 @@ export class FactoryApp implements FactoryAppApi {
     }
   }
 
-  listTasks(): TaskView[] {
-    return this.entries.list().map((entry) => this.withLiveness(entry));
+  addDependency(taskId: string, dependencyId: string): string[] {
+    this.taskQueue.addDependency(taskId, dependencyId);
+
+    return this.startQueued();
   }
 
-  getTask(taskId: string): TaskView {
-    return this.view(this.load(taskId));
-  }
-
-  newTask(input: NewTaskInput): NewTaskResult {
-    const title = input.title.trim();
-    if (title === '') throw new FactoryError('A task needs a title, e.g. fac new "Add dark mode"');
-    const dependsOn = [...new Set(input.after)];
-    this.taskQueue.requireDependencies(dependsOn);
-
-    const queueRank = this.taskQueue.reserveBottomRank();
-    const id = this.deps.store.allocateId();
-    const task = this.createTaskOrDiscard({
-      id,
-      title,
-      brief: input.brief,
-      kind: 'change',
-      size: input.size,
-      queueRank,
-      dependsOn,
-      hold: input.hold,
-    });
-    return { task, started: this.startQueued().includes(id) };
-  }
-
-  startOnboarding(input: { hold?: Hold }): NewTaskResult {
-    if (!this.config.personas.has(ONBOARDER_PERSONA)) {
-      throw new FactoryError(
-        `No ${ONBOARDER_PERSONA} persona in .factory/personas/. Run \`fac init\` to add the shipped personas.`,
-      );
-    }
-    this.requireNoActiveOnboarding();
-    this.requireHeadCommit();
-
-    const queueRank = this.taskQueue.reserveBottomRank();
-    const id = this.deps.store.allocateId();
-    const task = this.createTaskOrDiscard({
-      id,
-      title: ONBOARD_TITLE,
-      brief: ONBOARD_BRIEF,
-      kind: 'onboard',
-      size: undefined,
-      queueRank,
-      dependsOn: [],
-      hold: input.hold,
-    });
-    return { task, started: this.startQueued().includes(id) };
-  }
-
-  approve(taskId: string, source: GateSource): void {
-    const task = this.requireStatus(taskId, ['awaiting_gate'], 'approve');
-    this.send(taskId, { type: 'approve', stage: task.stage, at: this.nowIso(), source });
-  }
-
-  reply(taskId: string, text: string, source: GateSource): void {
-    this.appendGateReply(taskId, { text, source, answers: [] });
-  }
-
-  gateQuestions(taskId: string): GateQuestions {
-    return this.currentGate(this.requireStatus(taskId, ['awaiting_gate'], 'show questions for'));
-  }
-
-  onboardingReview(taskId: string, options: { color: boolean }): OnboardingReview | undefined {
-    if (this.load(taskId).kind !== 'onboard') return undefined;
-    const { paths, store, git } = this.deps;
-    return new OnboardingReviewReader({ paths, store, git, personaNames: new Set(this.config.personas.keys()) }).read(taskId, options);
+  allDecisions(): DecisionEntry[] {
+    return newestFirst(this.deps.store.list().map(task => this.decisionsOf(task)));
   }
 
   answer(taskId: string, answers: GateAnswers, source: GateSource): void {
@@ -252,131 +197,18 @@ export class FactoryApp implements FactoryAppApi {
     this.appendGateReply(taskId, { text, source, answers: answered });
   }
 
-  say(taskId: string, text: string): void {
-    const body = this.requireText(text, 'say');
-    const task = this.load(taskId);
-    if (task.status === 'cancelled') throw new FactoryError(`Nothing would hear this: ${taskId} is cancelled.`);
-    if (!this.hasListener(task)) {
-      throw new FactoryError(
-        `Nothing would hear this: ${taskId} is ${task.status} with no running driver and no agent session at stage ` +
-          `${task.stage}. Use \`fac reply ${taskId}\` at a gate, or \`fac resume ${taskId}\` first.`,
-      );
-    }
-    this.send(taskId, { type: 'message', text: body, at: this.nowIso() });
-  }
-
-  recordArtifact(taskId: string, url: string): string | undefined {
-    const published = parseArtifactUrl(url);
-    const task = this.load(taskId);
-    const artifact: TaskArtifact = { url: published, recordedAt: this.nowIso() };
-    this.deps.store.writeTaskFile(taskId, TASK_ARTIFACT_FILE, JSON.stringify(artifact, null, 2));
-    return this.markGatePublished(task, published);
-  }
-
-  prBody(taskId: string): string {
-    const task = this.load(taskId);
-    const taskFolder = this.paths.relativeTaskDir(task.id);
-    const sources = readPrBodySources(this.deps.store, { taskId: task.id, taskFolder });
-    return buildPrBody({ taskId: task.id, taskFolder, ...sources });
-  }
-
-  pause(taskId: string, input: PauseInput): void {
-    this.requireSteerable(taskId, 'pause');
-    this.send(taskId, { type: 'pause', at: this.nowIso(), ...holdOf(input.source, input.reason) });
-  }
-
-  stop(taskId: string): void {
-    this.requireSteerable(taskId, 'stop');
-    this.send(taskId, { type: 'stop', at: this.nowIso() });
-  }
-
-  /** Continues a paused, blocked or failed task; starts a ready task that has no driver, queued or not. */
-  resume(taskId: string, options: ResumeOptions = {}): void {
-    if (options.from !== undefined) {
-      this.resumeFrom(taskId, options.from);
-      return;
-    }
-    const task = this.requireStatus(taskId, ['ready', 'running', ...RESUMABLE_STATUSES], 'resume');
-    if (task.status === 'ready' || task.status === 'running') {
-      if (this.deps.store.isDriverAlive(taskId)) throw new FactoryError(`${taskId} is already running.`);
-      this.ensureDriver(taskId);
-      return;
-    }
-    this.send(taskId, { type: 'resume', at: this.nowIso() });
-  }
-
-  queue(): QueuedTaskView[] {
-    return this.taskQueue.queue();
-  }
-
-  moveQueued(taskId: string, move: QueueMove): string[] {
-    this.taskQueue.move(taskId, move);
-    return this.startQueued();
-  }
-
-  addDependency(taskId: string, dependencyId: string): string[] {
-    this.taskQueue.addDependency(taskId, dependencyId);
-    return this.startQueued();
-  }
-
-  setHold(taskId: string, hold: Hold | undefined): string[] {
-    this.taskQueue.setHold(taskId, hold);
-    return this.startQueued();
-  }
-
-  startQueued(): string[] {
-    return this.taskQueue.startEligible();
-  }
-
-  clean(taskId: string, options: { force: boolean }): void {
-    const task = this.load(taskId);
-    if (this.deps.store.isDriverAlive(taskId)) {
-      throw new FactoryError(`${taskId} has a running driver; run \`fac pause ${taskId}\` or \`fac stop ${taskId}\` first`);
-    }
-    const worktreePath = this.paths.absolute(task.worktree);
-    if (!fs.existsSync(worktreePath)) {
-      throw new FactoryError(`${taskId} has no worktree at ${task.worktree}; nothing to clean`);
-    }
-    if (!options.force && !this.deps.git.isClean(worktreePath)) {
-      throw new FactoryError(`${task.worktree} has uncommitted changes; commit them or run \`fac clean ${taskId} --force\``);
-    }
-    this.deps.git.removeWorktree({ repoRoot: this.paths.repoRoot, worktreePath, force: options.force });
+  approve(taskId: string, source: GateSource): void {
+    const task = this.requireStatus(taskId, ['awaiting_gate'], 'approve');
+    this.send(taskId, { type: 'approve', stage: task.stage, at: this.nowIso(), source });
   }
 
   cancel(taskId: string, input: CancelInput): Promise<CancelReport> {
     return this.canceller.cancel(taskId, input);
   }
 
-  previewCancel(taskId: string): Promise<CancelPreview> {
-    return this.canceller.preview(taskId);
-  }
-
-  deleteTask(taskId: string): DeleteReport {
-    const task = this.requireStatus(taskId, DELETABLE, 'delete');
-    if (this.deps.store.isDriverAlive(taskId)) throw new FactoryError(`${taskId} has a running driver; wait for it to exit.`);
-    this.requireWorktreeGone(task);
-    const keptBranch = this.deps.git.branchExists(this.paths.repoRoot, task.branch) ? task.branch : undefined;
-
-    this.taskQueue.dropDependency(taskId);
-    this.startQueued();
-    fs.rmSync(this.paths.taskDir(taskId), { recursive: true, force: true });
-    return { keptBranch };
-  }
-
-  ensureDriver(taskId: string): void {
-    if (!this.deps.store.isDriverAlive(taskId)) {
-      this.deps.driverStarter.start(taskId);
-    }
-  }
-
-  async worktreeChanges(taskId: string): Promise<WorktreeChanges | undefined> {
-    const task = this.load(taskId);
-    const worktree = this.worktreeOf(task);
-    return worktree === undefined ? undefined : this.deps.git.worktreeChanges(worktree, this.diffBases(task));
-  }
-
   changeSet(taskId: string): ChangeSet {
     const task = this.load(taskId);
+
     return new ChangedFilesReader(this.deps.git).read({
       worktree: this.worktreeOf(task),
       repoRoot: this.paths.repoRoot,
@@ -386,43 +218,46 @@ export class FactoryApp implements FactoryAppApi {
     });
   }
 
-  worktreeHead(taskId: string): string | undefined {
-    const worktree = this.worktreeOf(this.load(taskId));
-    return worktree === undefined ? undefined : this.deps.git.revParse(worktree, 'HEAD');
+  chatParser(run: RunRecord): ChatLogParser | undefined {
+    return run.runner === undefined ? undefined : this.deps.runners[run.runner].chatParser();
   }
 
-  resumeTarget(taskId: string): ResumeTarget | undefined {
+  clean(taskId: string, options: { force: boolean }): void {
     const task = this.load(taskId);
-    const session = latestAgentSession(task);
-    if (session === undefined) return undefined;
-
-    const worktree = this.paths.absolute(task.worktree);
-    return {
-      argv: this.deps.runners[session.runner].interactiveArgv(session.id, session.name),
-      cwd: fs.existsSync(worktree) ? worktree : this.paths.repoRoot,
-      sessionName: session.name,
-    };
-  }
-
-  formatLogLine(run: RunRecord, raw: string): string | undefined {
-    if (run.runner === undefined) return formatCommandLogLine(raw);
-    return this.deps.runners[run.runner].formatLogLine(raw);
-  }
-
-  inboxEvents(taskId: string): InboxEvent[] {
-    return this.deps.store.readInbox(taskId, 0).events;
+    if (this.deps.store.isDriverAlive(taskId)) {
+      throw new FactoryError(
+        `${taskId} has a running driver; run \`fac pause ${taskId}\` or \`fac stop ${taskId}\` first`
+      );
+    }
+    const worktreePath = this.paths.absolute(task.worktree);
+    if (!fs.existsSync(worktreePath)) {
+      throw new FactoryError(`${taskId} has no worktree at ${task.worktree}; nothing to clean`);
+    }
+    if (!options.force && !this.deps.git.isClean(worktreePath)) {
+      throw new FactoryError(
+        `${task.worktree} has uncommitted changes; commit them or run \`fac clean ${taskId} --force\``
+      );
+    }
+    this.deps.git.removeWorktree({ repoRoot: this.paths.repoRoot, worktreePath, force: options.force });
   }
 
   decisionLog(taskId: string): DecisionEntry[] {
     return this.decisionsOf(this.load(taskId));
   }
 
-  allDecisions(): DecisionEntry[] {
-    return newestFirst(this.deps.store.list().map((task) => this.decisionsOf(task)));
-  }
+  deleteTask(taskId: string): DeleteReport {
+    const task = this.requireStatus(taskId, DELETABLE, 'delete');
+    if (this.deps.store.isDriverAlive(taskId)) {
+      throw new FactoryError(`${taskId} has a running driver; wait for it to exit.`);
+    }
+    this.requireWorktreeGone(task);
+    const keptBranch = this.deps.git.branchExists(this.paths.repoRoot, task.branch) ? task.branch : undefined;
 
-  chatParser(run: RunRecord): ChatLogParser | undefined {
-    return run.runner === undefined ? undefined : this.deps.runners[run.runner].chatParser();
+    this.taskQueue.dropDependency(taskId);
+    this.startQueued();
+    fs.rmSync(this.paths.taskDir(taskId), { recursive: true, force: true });
+
+    return { keptBranch };
   }
 
   async drive(taskId: string): Promise<DriveOutcome> {
@@ -435,100 +270,256 @@ export class FactoryApp implements FactoryAppApi {
       uninstall();
     }
 
-    if (driver.wasInterrupted()) return { task: rested };
+    if (driver.wasInterrupted()) {
+      return { task: rested };
+    }
+
     return this.startQueuedAfterRest(rested);
   }
 
-  private startQueuedAfterRest(rested: TaskState): DriveOutcome {
-    try {
-      this.startQueued();
-      return { task: rested };
-    } catch (error) {
-      return { task: rested, startFailure: error instanceof Error ? error.message : String(error) };
+  ensureDriver(taskId: string): void {
+    if (!this.deps.store.isDriverAlive(taskId)) {
+      this.deps.driverStarter.start(taskId);
     }
   }
 
-  private resumeFrom(taskId: string, from: string): void {
-    const task = this.requireStatus(taskId, [...RESUMABLE_STATUSES], 'resume');
-    if (this.deps.store.isDriverAlive(taskId)) {
-      throw new FactoryError(`${taskId} has a running driver; wait for it to rest or run \`fac stop ${taskId}\` first.`);
+  formatLogLine(run: RunRecord, raw: string): string | undefined {
+    if (run.runner === undefined) {
+      return formatCommandLogLine(raw);
     }
-    const problem = resumeFromProblem({ workflow: configForTask(this.config, task).workflow, task, from });
-    if (problem !== undefined) throw new FactoryError(problem);
 
-    this.send(taskId, { type: 'resume', from, at: this.nowIso() });
+    return this.deps.runners[run.runner].formatLogLine(raw);
   }
 
-  private decisionsOf(task: TaskState): DecisionEntry[] {
-    return buildDecisionLog(task.id, this.inboxEvents(task.id));
+  gateQuestions(taskId: string): GateQuestions {
+    return this.currentGate(this.requireStatus(taskId, ['awaiting_gate'], 'show questions for'));
   }
 
-  /** Deleting the folder frees the id, and the next task to take it could not add its worktree over this one. */
-  private requireWorktreeGone(task: TaskState): void {
-    if (!fs.existsSync(this.paths.absolute(task.worktree))) return;
-    const command = task.status === 'cancelled' ? 'cancel' : 'clean';
-    throw new FactoryError(
-      `Cannot delete ${task.id}: its worktree ${task.worktree} still exists; run \`fac ${command} ${task.id}\` first.`,
+  getTask(taskId: string): TaskView {
+    return this.view(this.load(taskId));
+  }
+
+  inboxEvents(taskId: string): InboxEvent[] {
+    return this.deps.store.readInbox(taskId, 0).events;
+  }
+
+  listTasks(): TaskView[] {
+    return this.entries.list().map(entry => this.withLiveness(entry));
+  }
+
+  moveQueued(taskId: string, move: QueueMove): string[] {
+    this.taskQueue.move(taskId, move);
+
+    return this.startQueued();
+  }
+
+  newTask(input: NewTaskInput): NewTaskResult {
+    const title = input.title.trim();
+    if (title === '') {
+      throw new FactoryError('A task needs a title, e.g. fac new "Add dark mode"');
+    }
+    const dependsOn = [...new Set(input.after)];
+    this.taskQueue.requireDependencies(dependsOn);
+
+    const queueRank = this.taskQueue.reserveBottomRank();
+    const id = this.deps.store.allocateId();
+
+    const task = this.createTaskOrDiscard({
+      id,
+      title,
+      brief: input.brief,
+      kind: 'change',
+      size: input.size,
+      queueRank,
+      dependsOn,
+      hold: input.hold,
+    });
+
+    return { task, started: this.startQueued().includes(id) };
+  }
+
+  onboardingReview(taskId: string, options: { color: boolean }): OnboardingReview | undefined {
+    if (this.load(taskId).kind !== 'onboard') {
+      return undefined;
+    }
+    const { paths, store, git } = this.deps;
+
+    return new OnboardingReviewReader({ paths, store, git, personaNames: new Set(this.config.personas.keys()) }).read(
+      taskId,
+      options
     );
   }
 
-  private view(task: TaskState): TaskView {
-    return this.withLiveness(this.entry(task));
+  pause(taskId: string, input: PauseInput): void {
+    this.requireSteerable(taskId, 'pause');
+    this.send(taskId, { type: 'pause', at: this.nowIso(), ...holdOf(input.source, input.reason) });
   }
 
-  /** Checks the driver on every call: it can die without changing a file. */
-  private withLiveness(entry: TaskEntry): TaskView {
-    const { id, status } = entry.task;
-    const driverAlive = this.deps.store.isDriverAlive(id);
-    const stale = status === 'running' && !driverAlive;
-    return { ...entry, driverAlive, stale, needsYou: stale || NEEDS_YOU.has(status) };
+  prBody(taskId: string): string {
+    const task = this.load(taskId);
+    const taskFolder = this.paths.relativeTaskDir(task.id);
+    const sources = readPrBodySources(this.deps.store, { taskId: task.id, taskFolder });
+
+    return buildPrBody({ taskId: task.id, taskFolder, ...sources });
   }
 
-  private entry(task: TaskState): TaskEntry {
+  previewCancel(taskId: string): Promise<CancelPreview> {
+    return this.canceller.preview(taskId);
+  }
+
+  queue(): QueuedTaskView[] {
+    return this.taskQueue.queue();
+  }
+
+  recordArtifact(taskId: string, url: string): string | undefined {
+    const published = parseArtifactUrl(url);
+    const task = this.load(taskId);
+    const artifact: TaskArtifact = { url: published, recordedAt: this.nowIso() };
+    this.deps.store.writeTaskFile(taskId, TASK_ARTIFACT_FILE, JSON.stringify(artifact, null, 2));
+
+    return this.markGatePublished(task, published);
+  }
+
+  reply(taskId: string, text: string, source: GateSource): void {
+    this.appendGateReply(taskId, { text, source, answers: [] });
+  }
+
+  /** Continues a paused, blocked or failed task; starts a ready task that has no driver, queued or not. */
+  resume(taskId: string, options: ResumeOptions = {}): void {
+    if (options.from !== undefined) {
+      this.resumeFrom(taskId, options.from);
+
+      return;
+    }
+    const task = this.requireStatus(taskId, ['ready', 'running', ...RESUMABLE_STATUSES], 'resume');
+    if (task.status === 'ready' || task.status === 'running') {
+      if (this.deps.store.isDriverAlive(taskId)) {
+        throw new FactoryError(`${taskId} is already running.`);
+      }
+      this.ensureDriver(taskId);
+
+      return;
+    }
+    this.send(taskId, { type: 'resume', at: this.nowIso() });
+  }
+
+  resumeTarget(taskId: string): ResumeTarget | undefined {
+    const task = this.load(taskId);
+    const session = latestAgentSession(task);
+    if (session === undefined) {
+      return undefined;
+    }
+
+    const worktree = this.paths.absolute(task.worktree);
+
     return {
-      task,
-      lastRun: task.runs.at(-1),
-      gate: findStage(configForTask(this.config, task).workflow, task.stage)?.gate,
-      artifactUrl: readTaskArtifact(this.deps.store.readTaskFile(task.id, TASK_ARTIFACT_FILE))?.url,
-      boardsUnpublished: this.boardsUnpublished(task),
+      argv: this.deps.runners[session.runner].interactiveArgv(session.id, session.name),
+      cwd: fs.existsSync(worktree) ? worktree : this.paths.repoRoot,
+      sessionName: session.name,
     };
   }
 
-  private readStageGate(task: TaskState): GateQuestionsRead {
-    return readGateQuestions(this.deps.store.readTaskFile(task.id, GATE_QUESTIONS_FILE), task.stage);
+  say(taskId: string, text: string): void {
+    const body = this.requireText(text, 'say');
+    const task = this.load(taskId);
+    if (task.status === 'cancelled') {
+      throw new FactoryError(`Nothing would hear this: ${taskId} is cancelled.`);
+    }
+    if (!this.hasListener(task)) {
+      throw new FactoryError(
+        `Nothing would hear this: ${taskId} is ${task.status} with no running driver and no agent session at stage ` +
+          `${task.stage}. Use \`fac reply ${taskId}\` at a gate, or \`fac resume ${taskId}\` first.`
+      );
+    }
+    this.send(taskId, { type: 'message', text: body, at: this.nowIso() });
   }
 
-  private readCurrentGate(task: TaskState): GateQuestions | undefined {
-    const read = this.readStageGate(task);
-    return read.kind === 'ok' ? read.gate : undefined;
+  setHold(taskId: string, hold: Hold | undefined): string[] {
+    this.taskQueue.setHold(taskId, hold);
+
+    return this.startQueued();
+  }
+
+  startOnboarding(input: { hold?: Hold }): NewTaskResult {
+    if (!this.config.personas.has(ONBOARDER_PERSONA)) {
+      throw new FactoryError(
+        `No ${ONBOARDER_PERSONA} persona in .factory/personas/. Run \`fac init\` to add the shipped personas.`
+      );
+    }
+    this.requireNoActiveOnboarding();
+    this.requireHeadCommit();
+
+    const queueRank = this.taskQueue.reserveBottomRank();
+    const id = this.deps.store.allocateId();
+
+    const task = this.createTaskOrDiscard({
+      id,
+      title: ONBOARD_TITLE,
+      brief: ONBOARD_BRIEF,
+      kind: 'onboard',
+      size: undefined,
+      queueRank,
+      dependsOn: [],
+      hold: input.hold,
+    });
+
+    return { task, started: this.startQueued().includes(id) };
+  }
+
+  startQueued(): string[] {
+    return this.taskQueue.startEligible();
+  }
+
+  stop(taskId: string): void {
+    this.requireSteerable(taskId, 'stop');
+    this.send(taskId, { type: 'stop', at: this.nowIso() });
+  }
+
+  async worktreeChanges(taskId: string): Promise<WorktreeChanges | undefined> {
+    const task = this.load(taskId);
+    const worktree = this.worktreeOf(task);
+
+    return worktree === undefined ? undefined : this.deps.git.worktreeChanges(worktree, this.diffBases(task));
+  }
+
+  worktreeHead(taskId: string): string | undefined {
+    const worktree = this.worktreeOf(this.load(taskId));
+
+    return worktree === undefined ? undefined : this.deps.git.revParse(worktree, 'HEAD');
+  }
+
+  private appendGateReply(
+    taskId: string,
+    reply: { text: string; source: GateSource; answers: AnsweredQuestion[] }
+  ): void {
+    const body = this.requireText(reply.text, 'reply');
+    const task = this.requireStatus(taskId, ['awaiting_gate'], 'reply to');
+    const answers = reply.answers.length === 0 ? {} : { answers: reply.answers };
+
+    this.send(taskId, {
+      type: 'reply',
+      stage: task.stage,
+      text: body,
+      at: this.nowIso(),
+      source: reply.source,
+      ...answers,
+    });
+  }
+
+  /** Onboarding proposes baseBranch, so an onboard task starts from whatever is checked out. */
+  private baseRefName(kind: TaskKind): string {
+    return kind === 'onboard' ? 'HEAD' : this.config.workflow.baseBranch;
   }
 
   private boardsUnpublished(task: TaskState): boolean {
     const gate = this.readCurrentGate(task);
+
     return gate !== undefined && hasUnpublishedBoards(gate);
   }
 
-  /** Sets artifact.published in the current stage's gate.json; the stage when it wrote, else undefined. */
-  private markGatePublished(task: TaskState, url: string): string | undefined {
-    const gate = this.readCurrentGate(task);
-    if (gate?.artifact === undefined) return undefined;
-
-    const updated: GateQuestions = { ...gate, artifact: { ...gate.artifact, published: url } };
-    this.deps.store.writeTaskFile(task.id, GATE_QUESTIONS_FILE, JSON.stringify(updated, null, 2));
-    return task.stage;
-  }
-
-  private createTaskOrDiscard(plan: NewTaskPlan): TaskState {
-    const created: CreatedGitObjects = {};
-    try {
-      return this.createTask(plan, (branch) => {
-        created.branch = branch;
-      });
-    } catch (error) {
-      this.discardTask(plan.id, created);
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new FactoryError(`Could not create ${plan.id}: ${reason}`);
-    }
+  /** Onboard tasks start from whatever was checked out, so only their recorded cut sha is a meaningful base. */
+  private comparedBranch(kind: TaskKind): string | undefined {
+    return kind === 'onboard' ? undefined : this.config.workflow.baseBranch;
   }
 
   private createTask(plan: NewTaskPlan, onWorktreeAdded: (branch: string) => void): TaskState {
@@ -541,51 +532,60 @@ export class FactoryApp implements FactoryAppApi {
     onWorktreeAdded(branch);
     store.writeTaskFile(plan.id, TASK_BRIEF_FILE, `# ${plan.title}\n\n${plan.brief}`);
     if (plan.kind === 'onboard') {
-      snapshotFactoryDir({ factoryDir: paths.factoryDir, target: path.join(paths.taskDir(plan.id), ONBOARDING_FILES.current) });
+      snapshotFactoryDir({
+        factoryDir: paths.factoryDir,
+        target: path.join(paths.taskDir(plan.id), ONBOARDING_FILES.current),
+      });
     }
 
     const state = this.initialState(
       { id: plan.id, title: plan.title, kind: plan.kind, branch, worktree, baseRef },
-      plan,
+      plan
     );
+
     store.init(state);
+
     return state;
   }
 
-  /** Onboarding proposes baseBranch, so an onboard task starts from whatever is checked out. */
-  private baseRefName(kind: TaskKind): string {
-    return kind === 'onboard' ? 'HEAD' : this.config.workflow.baseBranch;
+  private createTaskOrDiscard(plan: NewTaskPlan): TaskState {
+    const created: CreatedGitObjects = {};
+    try {
+      return this.createTask(plan, branch => {
+        created.branch = branch;
+      });
+    } catch (error) {
+      this.discardTask(plan.id, created);
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new FactoryError(`Could not create ${plan.id}: ${reason}`);
+    }
   }
 
-  private worktreeOf(task: Pick<TaskState, 'worktree'>): string | undefined {
-    const worktree = this.paths.absolute(task.worktree);
-    return fs.existsSync(worktree) ? worktree : undefined;
+  private currentGate(task: TaskState): GateQuestions {
+    const read = this.readStageGate(task);
+    if (read.kind === 'ok') {
+      return read.gate;
+    }
+
+    const config = configForTask(this.config, task);
+    const files = describeMarkdownFiles(stageMarkdownFiles(config, task.stage));
+    const note = declaredGateNote(config.workflow, task);
+    throw new FactoryError(
+      `${task.id} has no structured questions for "${task.stage}": ${describeGateProblem(read)}. Read ${files} in ` +
+        `${this.paths.relativeTaskDir(task.id)}/, then run \`fac approve ${task.id}\` or \`fac reply ${task.id} "<answer>"\`.` +
+        (note === undefined ? '' : ` ${note}`)
+    );
   }
 
-  /** Onboard tasks start from whatever was checked out, so only their recorded cut sha is a meaningful base. */
-  private comparedBranch(kind: TaskKind): string | undefined {
-    return kind === 'onboard' ? undefined : this.config.workflow.baseBranch;
+  private decisionsOf(task: TaskState): DecisionEntry[] {
+    return buildDecisionLog(task.id, this.inboxEvents(task.id));
   }
 
   /** A change task's branch can be ahead of the local base branch, because the driver moves it to origin's. */
-  private diffBases(task: Pick<TaskState, 'kind' | 'baseRef'>): DiffBases {
+  private diffBases(task: Pick<TaskState, 'baseRef' | 'kind'>): DiffBases {
     const branch = this.comparedBranch(task.kind);
+
     return branch === undefined ? [task.baseRef] : [branch, task.baseRef];
-  }
-
-  private requireNoActiveOnboarding(): void {
-    const active = this.deps.store.list().find((task) => task.kind === 'onboard' && ACTIVE_ONBOARDING.has(task.status));
-    if (active !== undefined) {
-      throw new FactoryError(`${active.id} is already onboarding this repo (${active.status}). Continue that task instead.`);
-    }
-  }
-
-  private requireHeadCommit(): void {
-    try {
-      this.deps.git.revParse(this.paths.repoRoot, 'HEAD');
-    } catch {
-      throw new FactoryError('This repo has no commits. Commit once, then start onboarding.');
-    }
   }
 
   /** Best effort: the original failure is what the user needs to see, so cleanup errors are not rethrown. */
@@ -593,10 +593,15 @@ export class FactoryApp implements FactoryAppApi {
     const { paths, git } = this.deps;
     if (created.branch !== undefined) {
       try {
-        git.removeWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(paths.relativeWorktree(taskId)), force: true });
+        git.removeWorktree({
+          repoRoot: paths.repoRoot,
+          worktreePath: paths.absolute(paths.relativeWorktree(taskId)),
+          force: true,
+        });
       } catch {
         // The task folder below is still removed; a leftover worktree shows in `git worktree list`.
       }
+
       try {
         git.deleteBranch({ repoRoot: paths.repoRoot, branch: created.branch, force: true });
       } catch {
@@ -606,40 +611,30 @@ export class FactoryApp implements FactoryAppApi {
     fs.rmSync(paths.taskDir(taskId), { recursive: true, force: true });
   }
 
-  private currentGate(task: TaskState): GateQuestions {
-    const read = this.readStageGate(task);
-    if (read.kind === 'ok') return read.gate;
-
-    const config = configForTask(this.config, task);
-    const files = describeMarkdownFiles(stageMarkdownFiles(config, task.stage));
-    const note = declaredGateNote(config.workflow, task);
-    throw new FactoryError(
-      `${task.id} has no structured questions for "${task.stage}": ${describeGateProblem(read)}. Read ${files} in ` +
-        `${this.paths.relativeTaskDir(task.id)}/, then run \`fac approve ${task.id}\` or \`fac reply ${task.id} "<answer>"\`.` +
-        (note === undefined ? '' : ` ${note}`),
-    );
+  private entry(task: TaskState): TaskEntry {
+    return {
+      task,
+      lastRun: task.runs.at(-1),
+      gate: findStage(configForTask(this.config, task).workflow, task.stage)?.gate,
+      artifactUrl: readTaskArtifact(this.deps.store.readTaskFile(task.id, TASK_ARTIFACT_FILE))?.url,
+      boardsUnpublished: this.boardsUnpublished(task),
+    };
   }
 
   private hasListener(task: TaskState): boolean {
     return task.status === 'awaiting_gate' || this.deps.store.isDriverAlive(task.id) || hasCurrentStageSession(task);
   }
 
-  /** pause/stop act on a driver: one that runs the task, or one that chats on a resting task. */
-  private requireSteerable(taskId: string, verb: string): void {
-    if (this.deps.store.isDriverAlive(taskId)) {
-      this.load(taskId);
-      return;
-    }
-    this.requireStatus(taskId, STEERABLE, verb);
-  }
-
   private initialState(
-    input: Pick<TaskState, 'id' | 'title' | 'kind' | 'branch' | 'worktree' | 'baseRef'>,
-    queue: QueueFields,
+    input: Pick<TaskState, 'baseRef' | 'branch' | 'id' | 'kind' | 'title' | 'worktree'>,
+    queue: QueueFields
   ): TaskState {
     const first = configForTask(this.config, input).workflow.stages[0];
-    if (first === undefined) throw new FactoryError('The workflow has no stages; add one to .factory/factory.yaml');
+    if (first === undefined) {
+      throw new FactoryError('The workflow has no stages; add one to .factory/factory.yaml');
+    }
     const now = this.nowIso();
+
     return {
       ...input,
       stage: first.name,
@@ -662,27 +657,104 @@ export class FactoryApp implements FactoryAppApi {
     return this.deps.store.load(taskId);
   }
 
+  /** Sets artifact.published in the current stage's gate.json; the stage when it wrote, else undefined. */
+  private markGatePublished(task: TaskState, url: string): string | undefined {
+    const gate = this.readCurrentGate(task);
+    if (gate?.artifact === undefined) {
+      return undefined;
+    }
+
+    const updated: GateQuestions = { ...gate, artifact: { ...gate.artifact, published: url } };
+    this.deps.store.writeTaskFile(task.id, GATE_QUESTIONS_FILE, JSON.stringify(updated, null, 2));
+
+    return task.stage;
+  }
+
+  private nowIso(): string {
+    return this.deps.env.now().toISOString();
+  }
+
+  private readCurrentGate(task: TaskState): GateQuestions | undefined {
+    const read = this.readStageGate(task);
+
+    return read.kind === 'ok' ? read.gate : undefined;
+  }
+
+  private readStageGate(task: TaskState): GateQuestionsRead {
+    return readGateQuestions(this.deps.store.readTaskFile(task.id, GATE_QUESTIONS_FILE), task.stage);
+  }
+
+  private requireHeadCommit(): void {
+    try {
+      this.deps.git.revParse(this.paths.repoRoot, 'HEAD');
+    } catch {
+      throw new FactoryError('This repo has no commits. Commit once, then start onboarding.');
+    }
+  }
+
+  private requireNoActiveOnboarding(): void {
+    const active = this.deps.store.list().find(task => task.kind === 'onboard' && ACTIVE_ONBOARDING.has(task.status));
+    if (active !== undefined) {
+      throw new FactoryError(
+        `${active.id} is already onboarding this repo (${active.status}). Continue that task instead.`
+      );
+    }
+  }
+
   private requireStatus(taskId: string, allowed: readonly TaskStatus[], verb: string): TaskState {
     const task = this.load(taskId);
     if (!allowed.includes(task.status)) {
       throw new FactoryError(
-        `Cannot ${verb} ${taskId}: it is ${task.status} (allowed when ${allowed.join(' or ')}). See \`fac status ${taskId}\`.`,
+        `Cannot ${verb} ${taskId}: it is ${task.status} (allowed when ${allowed.join(' or ')}). See \`fac status ${taskId}\`.`
       );
     }
+
     return task;
   }
 
-  private appendGateReply(taskId: string, reply: { text: string; source: GateSource; answers: AnsweredQuestion[] }): void {
-    const body = this.requireText(reply.text, 'reply');
-    const task = this.requireStatus(taskId, ['awaiting_gate'], 'reply to');
-    const answers = reply.answers.length === 0 ? {} : { answers: reply.answers };
-    this.send(taskId, { type: 'reply', stage: task.stage, text: body, at: this.nowIso(), source: reply.source, ...answers });
+  /** pause/stop act on a driver: one that runs the task, or one that chats on a resting task. */
+  private requireSteerable(taskId: string, verb: string): void {
+    if (this.deps.store.isDriverAlive(taskId)) {
+      this.load(taskId);
+
+      return;
+    }
+    this.requireStatus(taskId, STEERABLE, verb);
   }
 
   private requireText(text: string, verb: string): string {
     const body = text.trim();
-    if (body === '') throw new FactoryError(`Nothing to ${verb}: give a message, e.g. fac ${verb} T-001 "use the v2 API"`);
+    if (body === '') {
+      throw new FactoryError(`Nothing to ${verb}: give a message, e.g. fac ${verb} T-001 "use the v2 API"`);
+    }
+
     return body;
+  }
+
+  /** Deleting the folder frees the id, and the next task to take it could not add its worktree over this one. */
+  private requireWorktreeGone(task: TaskState): void {
+    if (!fs.existsSync(this.paths.absolute(task.worktree))) {
+      return;
+    }
+    const command = task.status === 'cancelled' ? 'cancel' : 'clean';
+    throw new FactoryError(
+      `Cannot delete ${task.id}: its worktree ${task.worktree} still exists; run \`fac ${command} ${task.id}\` first.`
+    );
+  }
+
+  private resumeFrom(taskId: string, from: string): void {
+    const task = this.requireStatus(taskId, [...RESUMABLE_STATUSES], 'resume');
+    if (this.deps.store.isDriverAlive(taskId)) {
+      throw new FactoryError(
+        `${taskId} has a running driver; wait for it to rest or run \`fac stop ${taskId}\` first.`
+      );
+    }
+    const problem = resumeFromProblem({ workflow: configForTask(this.config, task).workflow, task, from });
+    if (problem !== undefined) {
+      throw new FactoryError(problem);
+    }
+
+    this.send(taskId, { type: 'resume', from, at: this.nowIso() });
   }
 
   private send(taskId: string, event: InboxEvent): void {
@@ -690,7 +762,32 @@ export class FactoryApp implements FactoryAppApi {
     this.ensureDriver(taskId);
   }
 
-  private nowIso(): string {
-    return this.deps.env.now().toISOString();
+  private startQueuedAfterRest(rested: TaskState): DriveOutcome {
+    try {
+      this.startQueued();
+
+      return { task: rested };
+    } catch (error) {
+      return { task: rested, startFailure: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  private view(task: TaskState): TaskView {
+    return this.withLiveness(this.entry(task));
+  }
+
+  /** Checks the driver on every call: it can die without changing a file. */
+  private withLiveness(entry: TaskEntry): TaskView {
+    const { id, status } = entry.task;
+    const driverAlive = this.deps.store.isDriverAlive(id);
+    const stale = status === 'running' && !driverAlive;
+
+    return { ...entry, driverAlive, stale, needsYou: stale || NEEDS_YOU.has(status) };
+  }
+
+  private worktreeOf(task: Pick<TaskState, 'worktree'>): string | undefined {
+    const worktree = this.paths.absolute(task.worktree);
+
+    return fs.existsSync(worktree) ? worktree : undefined;
   }
 }

@@ -1,17 +1,36 @@
-import { PersonaSchema, WorkflowSchema, type Persona, type Workflow } from '../config/schema.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
+
+import { type Persona, PersonaSchema, type Workflow, WorkflowSchema } from '../config/schema.js';
 
 export const FIXTURE_CREATED_AT = '2026-01-01T00:00:00.000Z';
 export const FIXTURE_NOW = '2026-01-02T00:00:00.000Z';
 
 /** Builders for workflows, personas and task states used by engine specs. */
-export class EngineFixtures {
-  static workflow(input: unknown): Workflow {
-    return WorkflowSchema.parse(input);
-  }
+export const EngineFixtures = {
+  persona(overrides: Partial<Persona> = {}): Persona {
+    return PersonaSchema.parse({ name: 'planner', description: 'Plans', prompt: 'You plan.', ...overrides });
+  },
+
+  /** An unstarted ready task, i.e. one in the queue; queueRank is omitted when undefined. */
+  queuedTask(id: string, queueRank?: string, overrides: Partial<TaskState> = {}): TaskState {
+    return EngineFixtures.task({
+      id,
+      status: 'ready',
+      runs: [],
+      ...(queueRank === undefined ? {} : { queueRank }),
+      ...overrides,
+    });
+  },
+
+  /** A finished run record; defaults: kind 'persona', runId `${stage}-run`, exitCode 0, logPath runs/<runId>.jsonl. */
+  run(overrides: Partial<RunRecord> & Pick<RunRecord, 'stage' | 'startedAt'>): RunRecord {
+    const runId = overrides.runId ?? `${overrides.stage}-run`;
+
+    return { kind: 'persona', runId, exitCode: 0, logPath: `runs/${runId}.jsonl`, ...overrides };
+  },
 
   /** plan(auto) -> synth(if-needed) -> build(auto) -> review(human, onFail build, maxLoops 2) -> pr(cmd, onFail build) -> cleanup */
-  static standardWorkflow(): Workflow {
+  standardWorkflow(): Workflow {
     return EngineFixtures.workflow({
       vars: { deploy: 'echo hi', deployTarget: 'prod', 'slack-channel': '#ops' },
       stages: [
@@ -23,13 +42,9 @@ export class EngineFixtures {
         { name: 'cleanup', description: 'Clean up', action: 'cleanup' },
       ],
     });
-  }
+  },
 
-  static persona(overrides: Partial<Persona> = {}): Persona {
-    return PersonaSchema.parse({ name: 'planner', description: 'Plans', prompt: 'You plan.', ...overrides });
-  }
-
-  static task(overrides: Partial<TaskState> = {}): TaskState {
+  task(overrides: Partial<TaskState> = {}): TaskState {
     return {
       id: 'T-001',
       title: 'Add login',
@@ -49,16 +64,9 @@ export class EngineFixtures {
       updatedAt: FIXTURE_CREATED_AT,
       ...overrides,
     };
-  }
+  },
 
-  /** An unstarted ready task, i.e. one in the queue; queueRank is omitted when undefined. */
-  static queuedTask(id: string, queueRank?: string, overrides: Partial<TaskState> = {}): TaskState {
-    return EngineFixtures.task({ id, status: 'ready', runs: [], ...(queueRank === undefined ? {} : { queueRank }), ...overrides });
-  }
-
-  /** A finished run record; defaults: kind 'persona', runId `${stage}-run`, exitCode 0, logPath runs/<runId>.jsonl. */
-  static run(overrides: Partial<RunRecord> & Pick<RunRecord, 'stage' | 'startedAt'>): RunRecord {
-    const runId = overrides.runId ?? `${overrides.stage}-run`;
-    return { kind: 'persona', runId, exitCode: 0, logPath: `runs/${runId}.jsonl`, ...overrides };
-  }
-}
+  workflow(input: unknown): Workflow {
+    return WorkflowSchema.parse(input);
+  },
+};

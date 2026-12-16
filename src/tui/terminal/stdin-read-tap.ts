@@ -4,6 +4,15 @@ export interface ReadableWithRead {
   read(size?: number): unknown;
 }
 
+/** undefined when the read returned nothing. */
+function chunkText(chunk: unknown): string | undefined {
+  if (typeof chunk === 'string') {
+    return chunk;
+  }
+
+  return Buffer.isBuffer(chunk) ? chunk.toString() : undefined;
+}
+
 /**
  * Sees every chunk Ink reads from stdin without consuming it. Ink drops complete mouse reports before
  * useInput, so the raw chunk is the only place they appear. A 'data' listener would also see them, but
@@ -19,9 +28,16 @@ export class StdinReadTap {
     this.ownRead = Object.getOwnPropertyDescriptor(stdin, 'read');
     const original = stdin.read.bind(stdin);
     const listeners = this.listeners;
+
     stdin.read = (size?: number) => {
       const chunk = original(size);
-      if (chunk !== null && chunk !== undefined) listeners.forEach((listener) => listener(String(chunk)));
+      const text = chunkText(chunk);
+      if (text !== undefined) {
+        listeners.forEach(listener => {
+          listener(text);
+        });
+      }
+
       return chunk;
     };
   }
@@ -30,12 +46,17 @@ export class StdinReadTap {
     const tap = StdinReadTap.taps.get(stdin) ?? new StdinReadTap(stdin);
     StdinReadTap.taps.set(stdin, tap);
     tap.listeners.add(listener);
-    return () => tap.remove(listener);
+
+    return () => {
+      tap.remove(listener);
+    };
   }
 
   private remove(listener: ChunkListener): void {
     this.listeners.delete(listener);
-    if (this.listeners.size > 0) return;
+    if (this.listeners.size > 0) {
+      return;
+    }
     StdinReadTap.taps.delete(this.stdin);
     if (this.ownRead === undefined) {
       delete (this.stdin as Partial<ReadableWithRead>).read;

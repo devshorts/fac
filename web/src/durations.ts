@@ -1,4 +1,4 @@
-import { formatDuration, intervalToDuration, type Duration } from 'date-fns';
+import { type Duration, formatDuration, intervalToDuration } from 'date-fns';
 
 const SHORT_UNITS: Record<string, string> = {
   xSeconds: 's',
@@ -13,9 +13,16 @@ const shortLocale = {
 };
 
 function unitsFor(duration: Duration): (keyof Duration)[] {
-  if ((duration.days ?? 0) > 0) return ['days', 'hours'];
-  if ((duration.hours ?? 0) > 0) return ['hours', 'minutes'];
-  if ((duration.minutes ?? 0) > 0) return ['minutes'];
+  if ((duration.days ?? 0) > 0) {
+    return ['days', 'hours'];
+  }
+  if ((duration.hours ?? 0) > 0) {
+    return ['hours', 'minutes'];
+  }
+  if ((duration.minutes ?? 0) > 0) {
+    return ['minutes'];
+  }
+
   return ['seconds'];
 }
 
@@ -23,6 +30,7 @@ function unitsFor(duration: Duration): (keyof Duration)[] {
 export function shortDuration(ms: number): string {
   const duration = intervalToDuration({ start: 0, end: Math.max(0, Math.round(ms / 1000) * 1000) });
   const text = formatDuration(duration, { format: unitsFor(duration), locale: shortLocale });
+
   return text === '' ? '0s' : text;
 }
 

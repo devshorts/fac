@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { taskView } from '../../testing/fake-factory-app.js';
-import { dashboardRows, type DashboardRow } from '../../views/task-order.js';
-import { taskListEntries, taskListWindow, type TaskListEntry } from './task-list-window.js';
+import { type DashboardRow, dashboardRows } from '../../views/task-order.js';
+import { taskListEntries, type TaskListEntry, taskListWindow } from './task-list-window.js';
 
 function entryText(entry: TaskListEntry): string {
   return entry.kind === 'heading' ? `# ${entry.text}` : entry.row.view.task.id;
@@ -17,17 +17,24 @@ function groupedRows(): DashboardRow[] {
       taskView('T-003', { status: 'ready', queueRank: 'a1' }),
       taskView('T-004', { status: 'done' }),
     ],
-    true,
+    true
   );
 }
 
 describe('taskListEntries', () => {
   it('opens the queue and done groups with a heading and leaves the active group bare', () => {
-    expect(taskListEntries(groupedRows()).map(entryText)).toEqual(['T-001', '# Queue', 'T-002', 'T-003', '# Done', 'T-004']);
+    expect(taskListEntries(groupedRows()).map(entryText)).toEqual([
+      'T-001',
+      '# Queue',
+      'T-002',
+      'T-003',
+      '# Done',
+      'T-004',
+    ]);
   });
 
   it('numbers each task entry with its index in the rows', () => {
-    const indexes = taskListEntries(groupedRows()).flatMap((entry) => (entry.kind === 'task' ? [entry.index] : []));
+    const indexes = taskListEntries(groupedRows()).flatMap(entry => (entry.kind === 'task' ? [entry.index] : []));
 
     expect(indexes).toEqual([0, 1, 2, 3]);
   });
@@ -35,7 +42,14 @@ describe('taskListEntries', () => {
 
 describe('taskListWindow', () => {
   it('shows every entry when they fit', () => {
-    expect(taskListWindow(groupedRows(), 0, 10).map(entryText)).toEqual(['T-001', '# Queue', 'T-002', 'T-003', '# Done', 'T-004']);
+    expect(taskListWindow(groupedRows(), 0, 10).map(entryText)).toEqual([
+      'T-001',
+      '# Queue',
+      'T-002',
+      'T-003',
+      '# Done',
+      'T-004',
+    ]);
   });
 
   it('scrolls so the selected task is the last line when it would fall below the window', () => {

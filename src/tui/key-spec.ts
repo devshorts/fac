@@ -25,7 +25,7 @@ export type NamedKey = (typeof NAMED_KEYS)[number];
 
 /** One key press a binding accepts, e.g. "shift+up", "K" or "ctrl+g". */
 export interface KeySpec {
-  readonly key: { readonly kind: 'named'; readonly name: NamedKey } | { readonly kind: 'char'; readonly char: string };
+  readonly key: { readonly kind: 'char'; readonly char: string } | { readonly kind: 'named'; readonly name: NamedKey };
   readonly ctrl: boolean;
   /** Ink reports alt (Option, Meta) as `key.meta`. */
   readonly alt: boolean;
@@ -65,9 +65,14 @@ function failed(reason: string): Failed {
 
 /** The last part is the key, so a trailing '+' after another '+' is the plus character. */
 function splitSpec(raw: string): { modifiers: string[]; key: string } {
-  if (raw === '+') return { modifiers: [], key: '+' };
-  if (raw.endsWith('++')) return { modifiers: raw.slice(0, -2).split('+'), key: '+' };
+  if (raw === '+') {
+    return { modifiers: [], key: '+' };
+  }
+  if (raw.endsWith('++')) {
+    return { modifiers: raw.slice(0, -2).split('+'), key: '+' };
+  }
   const parts = raw.split('+');
+
   return { modifiers: parts.slice(0, -1), key: parts.at(-1) ?? '' };
 }
 
@@ -84,19 +89,24 @@ function canonicalModifier(name: KeyModifier): Exclude<KeyModifier, 'meta'> {
   return name === 'meta' ? 'alt' : name;
 }
 
-type Modifiers = Pick<KeySpec, 'ctrl' | 'alt' | 'shift'>;
+type Modifiers = Pick<KeySpec, 'alt' | 'ctrl' | 'shift'>;
 
 function parseModifiers(names: readonly string[], raw: string): Checked<Modifiers> {
   const modifiers = { ctrl: false, alt: false, shift: false };
+
   for (const name of names) {
     if (!isModifier(name)) {
       const hint = COMMAND_MODIFIERS.includes(name) ? 'macOS terminals never send cmd; ' : '';
+
       return failed(`unknown modifier "${name}"; ${hint}${MODIFIER_CHOICES}`);
     }
     const modifier = canonicalModifier(name);
-    if (modifiers[modifier]) return failed(`modifier "${name}" appears twice in "${raw}"`);
+    if (modifiers[modifier]) {
+      return failed(`modifier "${name}" appears twice in "${raw}"`);
+    }
     modifiers[modifier] = true;
   }
+
   return { ok: true, value: modifiers };
 }
 
@@ -114,30 +124,56 @@ function charSpec(char: string, modifiers: Modifiers): Checked<KeySpec> {
   if (prefix !== '' && /^[A-Z]$/.test(typed)) {
     return failed(`ctrl and alt take a lowercase letter; write ${prefix}${typed.toLowerCase()}`);
   }
+
   return { ok: true, value: { key: { kind: 'char', char: typed }, ...unshifted, text: `${prefix}${typed}` } };
 }
 
 /** Reads "<modifier>+...+<key>"; a failure's reason lists what is valid or says what to write instead. */
 export function parseKeySpec(raw: string): Checked<KeySpec> {
-  if (raw === '') return failed(`empty key; ${KEY_CHOICES}`);
+  if (raw === '') {
+    return failed(`empty key; ${KEY_CHOICES}`);
+  }
   const { modifiers: names, key } = splitSpec(raw);
   const modifiers = parseModifiers(names, raw);
-  if (!modifiers.ok) return modifiers;
-
-  if (key === '') return failed(`"${raw}" has no key after the modifiers`);
-  if (key.trim() === '') return failed('write Space as space');
-  if (isNamedKey(key)) {
-    return { ok: true, value: { key: { kind: 'named', name: key }, ...modifiers.value, text: `${modifierPrefix(modifiers.value)}${key}` } };
+  if (!modifiers.ok) {
+    return modifiers;
   }
-  if (!PRINTABLE_CHARACTER.test(key)) return failed(`unknown key "${key}"; ${KEY_CHOICES}`);
+
+  if (key === '') {
+    return failed(`"${raw}" has no key after the modifiers`);
+  }
+  if (key.trim() === '') {
+    return failed('write Space as space');
+  }
+  if (isNamedKey(key)) {
+    return {
+      ok: true,
+      value: {
+        key: { kind: 'named', name: key },
+        ...modifiers.value,
+        text: `${modifierPrefix(modifiers.value)}${key}`,
+      },
+    };
+  }
+  if (!PRINTABLE_CHARACTER.test(key)) {
+    return failed(`unknown key "${key}"; ${KEY_CHOICES}`);
+  }
+
   return charSpec(key, modifiers.value);
 }
 
 /** Modifiers must match exactly, except shift on a character, which Ink sets for every capital letter. */
 export function keySpecMatches(spec: KeySpec, input: string, key: Key): boolean {
-  if (key.ctrl !== spec.ctrl || key.meta !== spec.alt) return false;
-  if (spec.key.kind === 'char') return input === spec.key.char;
-  if (key.shift !== spec.shift) return false;
+  if (key.ctrl !== spec.ctrl || key.meta !== spec.alt) {
+    return false;
+  }
+  if (spec.key.kind === 'char') {
+    return input === spec.key.char;
+  }
+  if (key.shift !== spec.shift) {
+    return false;
+  }
+
   return spec.key.name === 'space' ? input === ' ' : key[INK_FLAGS[spec.key.name]] === true;
 }
 

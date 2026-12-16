@@ -109,6 +109,7 @@ position.
 
    This stores the link on the task (the TUI Overview and `fac status` show it) and sets
    `artifact.published` in gate.json.
+
 3. Present the gate (next section) with the canvas link first. For a visual option that has no
    `preview` of its own and whose description ends with `(board: <name>)`, use the AskUserQuestion
    `preview` of that option when it helps the user compare.
@@ -151,13 +152,13 @@ file and pass `--file <path>`.
 **It exits 1** (no usable gate.json, or a command stage). Read the files the message names in
 the task folder, `.factory/tasks/<id>/`:
 
-| stage | read |
-|---|---|
-| plan, synthesize | `plan.md`, then `questions.md` if present |
-| design | `design.md`: show the published canvas link first (publish the boards first when they are unpublished), then the Open choices |
-| ci | `ci.md` and the pull request (`gh pr view <task.branch>`); this is the merge gate, and approving merges the PR |
-| review | `review.md` |
-| any | `brief.md` for the original request, `task.note` for why it stopped |
+| stage            | read                                                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| plan, synthesize | `plan.md`, then `questions.md` if present                                                                                     |
+| design           | `design.md`: show the published canvas link first (publish the boards first when they are unpublished), then the Open choices |
+| ci               | `ci.md` and the pull request (`gh pr view <task.branch>`); this is the merge gate, and approving merges the PR                |
+| review           | `review.md`                                                                                                                   |
+| any              | `brief.md` for the original request, `task.note` for why it stopped                                                           |
 
 Show the user the parts they must decide on: open questions word for word, the plan's
 approach and contracts in short form, the design choices, or the review findings. Quote

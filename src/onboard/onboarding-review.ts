@@ -1,13 +1,14 @@
+import type { z } from 'zod';
+
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { z } from 'zod';
-
 import type { Checked } from '../config/zod-issues.js';
-import { FactoryError } from '../engine/errors.js';
 import type { GitService } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { TaskStore } from '../tasks/task-store.js';
+
+import { FactoryError } from '../engine/errors.js';
 import { OnboardingDrafts } from './onboarding-drafts.js';
 import {
   type CheckTrials,
@@ -60,27 +61,41 @@ export class OnboardingReviewReader {
     };
   }
 
-  private readFile<T>(taskId: string, input: { name: string; schema: z.ZodType<T> }): Checked<T> {
-    return parseOnboardingFile({ ...input, raw: this.deps.store.readTaskFile(taskId, input.name) });
-  }
-
   private diffDrafts(taskId: string, options: { color: boolean }): Checked<DraftDiffs> {
     const { paths, personaNames, git } = this.deps;
     const taskDir = paths.taskDir(taskId);
     try {
       const drafts = new OnboardingDrafts({ paths, taskId, personaNames }).files();
+
       const diffs = drafts.flatMap(({ file }): DraftDiff[] => {
         const current = `${ONBOARDING_FILES.current}/${file}`;
         const exists = fs.existsSync(path.join(taskDir, current));
         const right = `${ONBOARDING_FILES.drafts}/${file}`;
-        const diff = git.diffNoIndex({ cwd: taskDir, ...(exists ? { left: current } : {}), right, color: options.color });
-        if (diff === '') return [];
+
+        const diff = git.diffNoIndex({
+          cwd: taskDir,
+          ...(exists ? { left: current } : {}),
+          right,
+          color: options.color,
+        });
+
+        if (diff === '') {
+          return [];
+        }
+
         return [{ file, kind: exists ? 'changed' : 'new', diff }];
       });
+
       return { ok: true, value: { total: drafts.length, diffs } };
     } catch (error) {
-      if (error instanceof FactoryError) return { ok: false, reason: error.message };
+      if (error instanceof FactoryError) {
+        return { ok: false, reason: error.message };
+      }
       throw error;
     }
+  }
+
+  private readFile<T>(taskId: string, input: { name: string; schema: z.ZodType<T> }): Checked<T> {
+    return parseOnboardingFile({ ...input, raw: this.deps.store.readTaskFile(taskId, input.name) });
   }
 }

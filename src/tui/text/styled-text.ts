@@ -17,7 +17,7 @@ export interface StyledLine {
   readonly spans: readonly Span[];
 }
 
-export type SpanStyle = Pick<Span, 'bold' | 'underline' | 'background' | 'url'>;
+export type SpanStyle = Pick<Span, 'background' | 'bold' | 'underline' | 'url'>;
 
 export function span(text: string, tone: Tone, style: SpanStyle = {}): Span {
   return { text, tone, ...style };
@@ -29,7 +29,7 @@ export function plainLine(text: string, tone: Tone = 'text'): StyledLine {
 
 /** Concatenated span text; tests and width checks use it. */
 export function lineText(line: StyledLine): string {
-  return line.spans.map((piece) => piece.text).join('');
+  return line.spans.map(piece => piece.text).join('');
 }
 
 /** Visible columns of the spans. */

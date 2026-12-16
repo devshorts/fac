@@ -1,27 +1,30 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
+
+import type { TaskState } from '../tasks/task-state.js';
+import type { ScriptedRun } from '../testing/fake-runner.js';
+import type { TempRepo } from '../testing/temp-repo.js';
 
 import { loadFactoryConfig } from '../config/loader.js';
 import { CheckTrialsSchema } from '../onboard/onboarding-files.js';
 import { GateQuestionsSchema } from '../tasks/gate-questions.js';
-import type { TaskState } from '../tasks/task-state.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { DEFAULT_DRAFTS, FAILING_CHECK, OnboardingFixture, PASSING_CHECK } from '../testing/onboarding-fixture.js';
-import type { ScriptedRun } from '../testing/fake-runner.js';
-import type { TempRepo } from '../testing/temp-repo.js';
 import { FactoryError } from './errors.js';
 
 const harnesses: DriverHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 function harness(): DriverHarness {
   const created = OnboardingFixture.harness();
   harnesses.push(created);
+
   return created;
 }
 
@@ -29,11 +32,13 @@ function harness(): DriverHarness {
 async function atGate(h: DriverHarness, runs: ScriptedRun[] = OnboardingFixture.onboarderRuns()): Promise<TaskState> {
   const { task } = h.app.startOnboarding({ hold: { source: 'cli' } });
   h.runner.enqueue(...runs);
+
   return h.drive(task.id);
 }
 
 async function approveAndDrive(h: DriverHarness, taskId: string): Promise<TaskState> {
   h.app.approve(taskId, 'cli');
+
   return h.drive(taskId);
 }
 
@@ -48,8 +53,8 @@ function writeFactoryFile(h: DriverHarness, relative: string, content: string): 
 function commentLines(text: string): string[] {
   return text
     .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith('#'));
+    .map(line => line.trim())
+    .filter(line => line.startsWith('#'));
 }
 
 describe('FactoryApp onboarding', () => {
@@ -91,7 +96,7 @@ describe('FactoryApp onboarding', () => {
     const current = OnboardingFixture.snapshotDir(path.join(h.repo.paths.taskDir(task.id), 'current'));
     expect(current).toEqual(OnboardingFixture.snapshot(h.repo.paths));
     expect(current.get('context/extra.md')?.toString()).toBe('- not committed yet\n');
-    expect([...current.keys()].filter((key) => key.startsWith('tasks/') || key.startsWith('worktrees/'))).toEqual([]);
+    expect([...current.keys()].filter(key => key.startsWith('tasks/') || key.startsWith('worktrees/'))).toEqual([]);
   });
 
   it('ends at the propose gate with setup, check and deploy questions', async () => {
@@ -101,7 +106,7 @@ describe('FactoryApp onboarding', () => {
 
     expect(gated).toMatchObject({ status: 'awaiting_gate', stage: 'propose' });
     const gate = GateQuestionsSchema.parse(JSON.parse(h.taskFile(gated.id, 'gate.json') ?? ''));
-    expect(gate.questions.map((question) => question.id)).toEqual(expect.arrayContaining(['setup', 'check', 'deploy']));
+    expect(gate.questions.map(question => question.id)).toEqual(expect.arrayContaining(['setup', 'check', 'deploy']));
     expect(h.app.getTask(gated.id).gate).toBe('human');
     expect(h.app.gateQuestions(gated.id).stage).toBe('propose');
   });
@@ -112,12 +117,14 @@ describe('FactoryApp onboarding', () => {
     const gated = await atGate(h);
 
     const trials = CheckTrialsSchema.parse(JSON.parse(h.taskFile(gated.id, 'check-trials.json') ?? ''));
-    expect(trials.checks.map((trial) => [trial.name, trial.passed])).toEqual([
+
+    expect(trials.checks.map(trial => [trial.name, trial.passed])).toEqual([
       [PASSING_CHECK.name, true],
       [FAILING_CHECK.name, false],
     ]);
+
     expect(trials.checks[1]?.reason).toBe('exit code 3: lint failed');
-    expect(gated.runs.find((run) => run.kind === 'trial-checks')).toMatchObject({ stage: 'trial-checks', exitCode: 0 });
+    expect(gated.runs.find(run => run.kind === 'trial-checks')).toMatchObject({ stage: 'trial-checks', exitCode: 0 });
   });
 
   it('blocks at trial-checks when the scan wrote no candidates.json', async () => {
@@ -160,13 +167,18 @@ describe('FactoryApp onboarding', () => {
 
     expect(done.status).toBe('done');
     const edited = factoryFile(h, 'factory.yaml');
-    for (const line of commentLines(original)) expect(edited).toContain(line);
+
+    for (const line of commentLines(original)) {
+      expect(edited).toContain(line);
+    }
     const { workflow } = loadFactoryConfig(h.repo.paths);
+
     expect(workflow).toMatchObject({
       setup: 'pnpm install --frozen-lockfile',
       vars: { check: PASSING_CHECK.command, deploy: './scripts/deploy.sh' },
     });
-    expect(workflow.stages.map((stage) => stage.name)).not.toContain('design');
+
+    expect(workflow.stages.map(stage => stage.name)).not.toContain('design');
     expect(h.worktreeExists(done)).toBe(false);
   });
 
@@ -177,7 +189,10 @@ describe('FactoryApp onboarding', () => {
     await approveAndDrive(h, gated.id);
 
     expect(loadFactoryConfig(h.repo.paths).workflow.vars.check).toBe(PASSING_CHECK.command);
-    expect(h.taskFile(gated.id, 'onboarding.md')).toContain(`${FAILING_CHECK.name} (\`${FAILING_CHECK.command}\`): exit code 3`);
+
+    expect(h.taskFile(gated.id, 'onboarding.md')).toContain(
+      `${FAILING_CHECK.name} (\`${FAILING_CHECK.command}\`): exit code 3`
+    );
   });
 
   it('blocks a proposal whose check includes a failed trial and writes nothing', async () => {
@@ -189,7 +204,11 @@ describe('FactoryApp onboarding', () => {
     const blocked = await approveAndDrive(h, gated.id);
 
     expect(blocked).toMatchObject({ status: 'blocked', stage: 'apply' });
-    expect(blocked.note).toContain(`failed trial "${FAILING_CHECK.name}" (${FAILING_CHECK.command}): exit code 3: lint failed`);
+
+    expect(blocked.note).toContain(
+      `failed trial "${FAILING_CHECK.name}" (${FAILING_CHECK.command}): exit code 3: lint failed`
+    );
+
     expect(OnboardingFixture.snapshot(h.repo.paths)).toEqual(before);
   });
 
@@ -204,8 +223,13 @@ describe('FactoryApp onboarding', () => {
       expect(factoryFile(h, relative)).toBe(content);
     }
     const after = OnboardingFixture.snapshot(h.repo.paths);
-    for (const [relative, bytes] of before) {
-      if (relative.startsWith('personas/') && relative.endsWith('.yaml')) expect(after.get(relative)).toEqual(bytes);
+
+    const personaYamls = [...before].filter(
+      ([relative]) => relative.startsWith('personas/') && relative.endsWith('.yaml')
+    );
+
+    for (const [relative, bytes] of personaYamls) {
+      expect(after.get(relative)).toEqual(bytes);
     }
   });
 
@@ -260,7 +284,7 @@ describe('FactoryApp onboarding', () => {
 
     const done = await approveAndDrive(h, gated.id);
 
-    expect(done.runs.find((run) => run.kind === 'apply-onboarding')).toMatchObject({ stage: 'apply', exitCode: 0 });
+    expect(done.runs.find(run => run.kind === 'apply-onboarding')).toMatchObject({ stage: 'apply', exitCode: 0 });
   });
 
   it('blocks on a bad draft, records exit code 1 and writes nothing', async () => {
@@ -273,7 +297,7 @@ describe('FactoryApp onboarding', () => {
 
     expect(blocked).toMatchObject({ status: 'blocked', stage: 'apply' });
     expect(blocked.note).toContain('personas/nobody.local.md');
-    expect(blocked.runs.find((run) => run.kind === 'apply-onboarding')?.exitCode).toBe(1);
+    expect(blocked.runs.find(run => run.kind === 'apply-onboarding')?.exitCode).toBe(1);
     expect(OnboardingFixture.snapshot(h.repo.paths)).toEqual(before);
   });
 });
@@ -285,7 +309,7 @@ describe('FactoryApp.startOnboarding errors', () => {
     const h = harnessFrom(repo);
 
     expect(() => h.app.startOnboarding({ hold: { source: 'cli' } })).toThrow(
-      new FactoryError('No onboarder persona in .factory/personas/. Run `fac init` to add the shipped personas.'),
+      new FactoryError('No onboarder persona in .factory/personas/. Run `fac init` to add the shipped personas.')
     );
   });
 
@@ -294,8 +318,9 @@ describe('FactoryApp.startOnboarding errors', () => {
     h.repo.git('update-ref', '-d', 'refs/heads/main');
 
     expect(() => h.app.startOnboarding({ hold: { source: 'cli' } })).toThrow(
-      new FactoryError('This repo has no commits. Commit once, then start onboarding.'),
+      new FactoryError('This repo has no commits. Commit once, then start onboarding.')
     );
+
     expect(h.store.list()).toEqual([]);
   });
 
@@ -304,7 +329,7 @@ describe('FactoryApp.startOnboarding errors', () => {
     const { task: first } = h.app.startOnboarding({ hold: { source: 'cli' } });
 
     expect(() => h.app.startOnboarding({ hold: { source: 'cli' } })).toThrow(
-      new FactoryError(`${first.id} is already onboarding this repo (ready). Continue that task instead.`),
+      new FactoryError(`${first.id} is already onboarding this repo (ready). Continue that task instead.`)
     );
   });
 });
@@ -312,5 +337,6 @@ describe('FactoryApp.startOnboarding errors', () => {
 function harnessFrom(repo: TempRepo): DriverHarness {
   const created = DriverHarness.fromRepo(repo);
   harnesses.push(created);
+
   return created;
 }

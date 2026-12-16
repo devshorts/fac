@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { FactoryError } from '../engine/errors.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
+
+import { FactoryError } from '../engine/errors.js';
 import { ONBOARDER_PERSONA, ONBOARDING_FILES } from './onboarding-files.js';
 
 export interface DraftFile {
@@ -35,10 +36,13 @@ export class OnboardingDrafts {
   /** [] when drafts/ does not exist. Throws FactoryError naming every disallowed entry. */
   files(): DraftFile[] {
     const root = path.join(this.deps.paths.taskDir(this.deps.taskId), ONBOARDING_FILES.drafts);
-    if (!fs.existsSync(root)) return [];
+    if (!fs.existsSync(root)) {
+      return [];
+    }
 
     const allowed: DraftFile[] = [];
     const rejected: string[] = [];
+
     for (const relative of listEntries(root)) {
       const draftPath = path.join(root, relative);
       if (this.isAllowed(relative, draftPath)) {
@@ -51,20 +55,31 @@ export class OnboardingDrafts {
     if (rejected.length > 0) {
       throw new FactoryError(`${ONBOARDING_FILES.drafts}/ holds files fac does not write: ${rejected.join(', ')}`);
     }
+
     return allowed;
   }
 
   private isAllowed(relative: string, draftPath: string): boolean {
-    if (!fs.lstatSync(draftPath).isFile()) return false;
+    if (!fs.lstatSync(draftPath).isFile()) {
+      return false;
+    }
     const [folder, name, ...deeper] = relative.split('/');
-    if (name === undefined || deeper.length > 0) return false;
-    if (folder === 'context') return CONTEXT_DOC.test(name) && name.toLowerCase() !== CONTEXT_README;
-    if (folder === 'personas') return this.isLocalNoteOfLoadedPersona(name);
+    if (name === undefined || deeper.length > 0) {
+      return false;
+    }
+    if (folder === 'context') {
+      return CONTEXT_DOC.test(name) && name.toLowerCase() !== CONTEXT_README;
+    }
+    if (folder === 'personas') {
+      return this.isLocalNoteOfLoadedPersona(name);
+    }
+
     return false;
   }
 
   private isLocalNoteOfLoadedPersona(name: string): boolean {
     const persona = LOCAL_NOTE.exec(name)?.[1];
+
     return persona !== undefined && persona !== ONBOARDER_PERSONA && this.deps.personaNames.has(persona);
   }
 }
@@ -72,9 +87,11 @@ export class OnboardingDrafts {
 /** Entries under root, '/'-separated and sorted. Real directories are walked; files, symlinks and others are listed. */
 function listEntries(root: string, prefix = ''): string[] {
   const entries = fs.readdirSync(path.join(root, prefix), { withFileTypes: true });
+
   return entries
-    .flatMap((entry) => {
+    .flatMap(entry => {
       const relative = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+
       return entry.isDirectory() ? listEntries(root, relative) : [relative];
     })
     .sort();

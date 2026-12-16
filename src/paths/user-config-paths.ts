@@ -8,14 +8,6 @@ export interface UserConfigEnv {
 
 /** fac's per-user files, outside any repo. */
 export class UserConfigPaths {
-  constructor(readonly dir: string) {}
-
-  /** `<xdgConfigHome>/fac` when xdgConfigHome is non-empty, else `<home>/.config/fac`. */
-  static resolve(env: UserConfigEnv): UserConfigPaths {
-    const configHome = env.xdgConfigHome === undefined || env.xdgConfigHome === '' ? path.join(env.home, '.config') : env.xdgConfigHome;
-    return new UserConfigPaths(path.join(configHome, 'fac'));
-  }
-
   /** The user's TUI key overrides. */
   get keybindingsFile(): string {
     return path.join(this.dir, 'keybindings.yml');
@@ -24,5 +16,15 @@ export class UserConfigPaths {
   /** The TUI settings fac saves across sessions. */
   get uiPreferencesFile(): string {
     return path.join(this.dir, 'ui.yml');
+  }
+
+  constructor(readonly dir: string) {}
+
+  /** `<xdgConfigHome>/fac` when xdgConfigHome is non-empty, else `<home>/.config/fac`. */
+  static resolve(env: UserConfigEnv): UserConfigPaths {
+    const configHome =
+      env.xdgConfigHome === undefined || env.xdgConfigHome === '' ? path.join(env.home, '.config') : env.xdgConfigHome;
+
+    return new UserConfigPaths(path.join(configHome, 'fac'));
   }
 }

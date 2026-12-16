@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import type { RuntimeEnv } from '../env/runtime-env.js';
+
+import { processEnvironment } from '../env/process.environment.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
+import { requiredValue } from '../testing/required-value.js';
 import { ClaudeRunner, exitGraceNote } from './claude-runner.js';
 import { readFixture, RunRequestFactory } from './testing/run-request-factory.js';
-import { ScriptedProcessLauncher, type ScriptedProcess } from './testing/scripted-process.js';
+import { type ScriptedProcess, ScriptedProcessLauncher } from './testing/scripted-process.js';
 
 /** More than any OS pipe buffer, so an undrained stderr pipe blocks the writer. */
 const FLOOD_STDERR = "head -c 1048576 /dev/zero | tr '\\0' x >&2";
@@ -28,15 +32,18 @@ function resultLine(text: string, sessionId: string = SESSION): string {
 const KEEP_ALIVE = JSON.stringify({ type: 'keep_alive' });
 
 function sentTexts(child: ScriptedProcess): unknown[] {
-  return child.stdinLines.map((line) => (JSON.parse(line) as { message: { content: unknown } }).message.content);
+  return child.stdinLines.map(line => (JSON.parse(line) as { message: { content: unknown } }).message.content);
 }
 
 function exitOnStdinEnd(child: ScriptedProcess): void {
-  child.onStdinEnd(() => child.exit(0));
+  child.onStdinEnd(() => {
+    child.exit(0);
+  });
 }
 
 function onNthMessage(child: ScriptedProcess, handlers: Array<() => void>): void {
   let count = 0;
+
   child.onStdinLine(() => {
     handlers[count]?.();
     count += 1;
@@ -55,14 +62,21 @@ describe('ClaudeRunner', () => {
   });
 
   it('runs one turn in a preassigned session, closes stdin after the result and logs every line', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
-      onNthMessage(child, [() => [initLine(), assistantLine('working'), resultLine('done')].forEach((line) => child.emit(line))]);
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          [initLine(), assistantLine('working'), resultLine('done')].forEach(line => {
+            child.emit(line);
+          });
+        },
+      ]);
+
       exitOnStdinEnd(child);
     });
 
     const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
 
-    const child = launcher.spawned[0]!;
+    const child = launcher.spawnedAt(0);
     expect(outcome).toEqual({ sessionId: SESSION, exitCode: 0, turnTexts: ['done'], stopped: false });
     expect(factory.sessionIds).toEqual([SESSION]);
     expect(child.command).toBe('claude');
@@ -70,70 +84,101 @@ describe('ClaudeRunner', () => {
     expect(sentTexts(child)).toEqual(['Write plan.md.']);
     expect(child.stdinEnded).toBe(true);
     expect(factory.logLines()).toHaveLength(4);
-    expect(JSON.parse(factory.logLines()[3]!)).toMatchObject({ type: 'result', result: 'done' });
+
+    expect(JSON.parse(requiredValue(factory.logLines()[3], 'log line 3'))).toMatchObject({
+      type: 'result',
+      result: 'done',
+    });
   });
 
   it('forwards a message that arrives mid-turn into the same turn', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
+    const launcher = new ScriptedProcessLauncher(child => {
       onNthMessage(child, [
         () => {
           child.emit(assistantLine('reading files'));
           factory.channel.queueMessage('also check the README');
         },
-        () => child.emit(resultLine('folded both')),
+        () => {
+          child.emit(resultLine('folded both'));
+        },
       ]);
+
       exitOnStdinEnd(child);
     });
 
     const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
 
     expect(outcome.turnTexts).toEqual(['folded both']);
-    expect(sentTexts(launcher.spawned[0]!)).toEqual(['Write plan.md.', 'also check the README']);
+    expect(sentTexts(launcher.spawnedAt(0))).toEqual(['Write plan.md.', 'also check the README']);
   });
 
   it('sends messages that arrived before a result and waits for another result', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
+    const launcher = new ScriptedProcessLauncher(child => {
       onNthMessage(child, [
         () => {
           factory.channel.queueMessage('follow up');
           child.emit(resultLine('one'));
         },
-        () => child.emit(resultLine('two')),
+        () => {
+          child.emit(resultLine('two'));
+        },
       ]);
+
       exitOnStdinEnd(child);
     });
 
     const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create({ pollMs: 60_000 }));
 
     expect(outcome.turnTexts).toEqual(['one', 'two']);
-    expect(sentTexts(launcher.spawned[0]!)).toEqual(['Write plan.md.', 'follow up']);
-    expect(launcher.spawned[0]!.stdinEnded).toBe(true);
+    expect(sentTexts(launcher.spawnedAt(0))).toEqual(['Write plan.md.', 'follow up']);
+    expect(launcher.spawnedAt(0).stdinEnded).toBe(true);
   });
 
   it('sums tokens across result events and keeps the last session cost', async () => {
     const lines = readFixture('claude-two-results.ndjson');
-    const firstResult = lines.findIndex((line) => line.includes('"type":"result"'));
-    const launcher = new ScriptedProcessLauncher((child) => {
+    const firstResult = lines.findIndex(line => line.includes('"type":"result"'));
+
+    const launcher = new ScriptedProcessLauncher(child => {
       onNthMessage(child, [
         () => {
           factory.channel.queueMessage('one more requirement');
-          lines.slice(0, firstResult + 1).forEach((line) => child.emit(line));
+
+          lines.slice(0, firstResult + 1).forEach(line => {
+            child.emit(line);
+          });
         },
-        () => lines.slice(firstResult + 1).forEach((line) => child.emit(line)),
+        () => {
+          lines.slice(firstResult + 1).forEach(line => {
+            child.emit(line);
+          });
+        },
       ]);
+
       exitOnStdinEnd(child);
     });
 
     const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create({ pollMs: 60_000 }));
 
     expect(outcome.turnTexts).toHaveLength(2);
-    expect(outcome.tokens).toEqual({ inputTokens: 38, outputTokens: 13860, cacheReadTokens: 1218556, cacheCreationTokens: 69363 });
+
+    expect(outcome.tokens).toEqual({
+      inputTokens: 38,
+      outputTokens: 13860,
+      cacheReadTokens: 1218556,
+      cacheCreationTokens: 69363,
+    });
+
     expect(outcome.sessionCostUsd).toBe(1.0759672);
   });
 
   it('reports no usage when results carry none', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
-      onNthMessage(child, [() => child.emit(resultLine('done'))]);
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(resultLine('done'));
+        },
+      ]);
+
       exitOnStdinEnd(child);
     });
 
@@ -144,7 +189,7 @@ describe('ClaudeRunner', () => {
   });
 
   it('kills the process group on stop', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
+    const launcher = new ScriptedProcessLauncher(child => {
       onNthMessage(child, [
         () => {
           child.emit(assistantLine('long task'));
@@ -156,53 +201,65 @@ describe('ClaudeRunner', () => {
     const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
 
     expect(outcome).toEqual({ sessionId: SESSION, exitCode: 143, turnTexts: [], stopped: true });
-    expect(launcher.spawned[0]!.killed).toBe(true);
+    expect(launcher.spawnedAt(0).killed).toBe(true);
   });
 
   it('returns from a stop only after the whole process group is gone', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
+    const launcher = new ScriptedProcessLauncher(child => {
       child.groupLingerMs = 50;
-      onNthMessage(child, [() => factory.channel.queueControl('stop')]);
+
+      onNthMessage(child, [
+        () => {
+          factory.channel.queueControl('stop');
+        },
+      ]);
     });
 
     const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
 
     expect(outcome.stopped).toBe(true);
-    expect(launcher.spawned[0]!.groupGone).toBe(true);
+    expect(launcher.spawnedAt(0).groupGone).toBe(true);
   });
 
   it('on pause closes stdin after the current result and leaves later messages in the inbox', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
+    const launcher = new ScriptedProcessLauncher(child => {
       onNthMessage(child, [
         () => {
           factory.channel.queueControl('pause');
+
           setTimeout(() => {
             factory.channel.queueMessage('later');
             child.emit(resultLine('paused turn'));
           }, 30);
         },
       ]);
+
       exitOnStdinEnd(child);
     });
 
     const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
 
     expect(outcome).toMatchObject({ turnTexts: ['paused turn'], stopped: false, exitCode: 0 });
-    expect(sentTexts(launcher.spawned[0]!)).toEqual(['Write plan.md.']);
+    expect(sentTexts(launcher.spawnedAt(0))).toEqual(['Write plan.md.']);
     expect(factory.channel.messages).toEqual(['later']);
   });
 
   it('resumes a session and reports a session id that changes', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
-      onNthMessage(child, [() => child.emit(resultLine('resumed', 'new-session'))]);
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(resultLine('resumed', 'new-session'));
+        },
+      ]);
+
       exitOnStdinEnd(child);
     });
 
     const outcome = await new ClaudeRunner({ launcher, env, claudePath: '/bin/claude' }).run(
-      factory.create({ resumeSessionId: 'old-session' }),
+      factory.create({ resumeSessionId: 'old-session' })
     );
 
-    const child = launcher.spawned[0]!;
+    const child = launcher.spawnedAt(0);
     expect(child.command).toBe('/bin/claude');
     expect(child.args).toEqual(expect.arrayContaining(['--resume', 'old-session']));
     expect(child.args).not.toContain('--session-id');
@@ -211,8 +268,12 @@ describe('ClaudeRunner', () => {
   });
 
   it('returns the exit code when the process exits without a result', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
-      onNthMessage(child, [() => child.exit(1)]);
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.exit(1);
+        },
+      ]);
     });
 
     const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
@@ -221,30 +282,62 @@ describe('ClaudeRunner', () => {
   });
 
   it('finishes a real process that writes more to stderr than a pipe holds', async () => {
-    const claudePath = factory.writeScript('claude', [FLOOD_STDERR, 'read line', `echo '${resultLine('done')}'`, 'cat >/dev/null'].join('\n'));
+    const claudePath = factory.writeScript(
+      'claude',
+      [FLOOD_STDERR, 'read line', `echo '${resultLine('done')}'`, 'cat >/dev/null'].join('\n')
+    );
 
-    const outcome = await new ClaudeRunner({ launcher: new NodeProcessLauncher(), env, claudePath }).run(factory.create());
+    const outcome = await new ClaudeRunner({
+      launcher: new NodeProcessLauncher({ environment: processEnvironment() }),
+      env,
+      claudePath,
+    }).run(factory.create());
 
     expect(outcome).toEqual({ sessionId: SESSION, exitCode: 0, turnTexts: ['done'], stopped: false });
   });
 
   it('counts a duplicate result event once', async () => {
-    const lastResult = readFixture('claude-two-results.ndjson').findLast((line) => line.includes('"type":"result"'))!;
-    const launcher = new ScriptedProcessLauncher((child) => {
-      onNthMessage(child, [() => [lastResult, lastResult].forEach((line) => child.emit(line))]);
+    const lastResult = requiredValue(
+      readFixture('claude-two-results.ndjson').findLast(line => line.includes('"type":"result"')),
+      'result line in claude-two-results.ndjson'
+    );
+
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          [lastResult, lastResult].forEach(line => {
+            child.emit(line);
+          });
+        },
+      ]);
+
       exitOnStdinEnd(child);
     });
 
     const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create());
 
     expect(outcome.turnTexts).toHaveLength(1);
-    expect(outcome.tokens).toEqual({ inputTokens: 22, outputTokens: 7602, cacheReadTokens: 805091, cacheCreationTokens: 18474 });
+
+    expect(outcome.tokens).toEqual({
+      inputTokens: 22,
+      outputTokens: 7602,
+      cacheReadTokens: 805091,
+      cacheCreationTokens: 18474,
+    });
+
     expect(outcome.sessionCostUsd).toBe(1.0759672);
   });
 
   it('counts a byte-identical result without a uuid once', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
-      onNthMessage(child, [() => [resultLine('done'), resultLine('done')].forEach((line) => child.emit(line))]);
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          [resultLine('done'), resultLine('done')].forEach(line => {
+            child.emit(line);
+          });
+        },
+      ]);
+
       exitOnStdinEnd(child);
     });
 
@@ -263,6 +356,7 @@ describe('ClaudeRunner', () => {
       '--name',
       'fac T-001 plan (planner)',
     ]);
+
     expect(runner.formatLogLine(resultLine('all good'))).toBe('result: all good');
     expect(runner.formatLogLine(initLine())).toBeUndefined();
   });
@@ -282,45 +376,71 @@ describe('ClaudeRunner exit grace', () => {
   });
 
   async function graceArmed(count: number): Promise<void> {
-    await vi.waitFor(() => expect(scheduler.scheduledCount).toBe(count));
+    await vi.waitFor(() => {
+      expect(scheduler.scheduledCount).toBe(count);
+    });
   }
 
   async function logged(count: number): Promise<void> {
-    await vi.waitFor(() => expect(factory.logLines()).toHaveLength(count));
+    await vi.waitFor(() => {
+      expect(factory.logLines()).toHaveLength(count);
+    });
   }
 
   it('ends a child that only sends keep_alive after its last result', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
-      onNthMessage(child, [() => child.emit(resultLine('done'))]);
-      child.onStdinEnd(() => [KEEP_ALIVE, KEEP_ALIVE, KEEP_ALIVE].forEach((line) => child.emit(line)));
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(resultLine('done'));
+        },
+      ]);
+
+      child.onStdinEnd(() => {
+        [KEEP_ALIVE, KEEP_ALIVE, KEEP_ALIVE].forEach(line => {
+          child.emit(line);
+        });
+      });
     });
+
     const runner = new ClaudeRunner({ launcher, env, scheduler });
 
     const running = runner.run(factory.create());
     await graceArmed(1);
     await logged(5);
     scheduler.advance(59_999);
-    const killedEarly = launcher.spawned[0]!.killed;
+    const killedEarly = launcher.spawnedAt(0).killed;
     scheduler.advance(1);
     const outcome = await running;
 
     expect(killedEarly).toBe(false);
-    expect(launcher.spawned[0]!.killed).toBe(true);
-    expect(outcome).toEqual({ sessionId: SESSION, exitCode: 0, turnTexts: ['done'], stopped: false, note: exitGraceNote(60_000) });
+    expect(launcher.spawnedAt(0).killed).toBe(true);
+
+    expect(outcome).toEqual({
+      sessionId: SESSION,
+      exitCode: 0,
+      turnTexts: ['done'],
+      stopped: false,
+      note: exitGraceNote(60_000),
+    });
+
     expect(scheduler.scheduledCount).toBe(1);
-    const lastLine = factory.logLines().at(-1)!;
+    const lastLine = requiredValue(factory.logLines().at(-1), 'last log line');
     expect(JSON.parse(lastLine)).toMatchObject({ type: 'fac_note' });
     expect(runner.formatLogLine(lastLine)).toBe('claude did not exit after its last result; fac ended it after 60s');
   });
 
   it('does not end a child that keeps working after stdin closes', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
-      onNthMessage(child, [() => child.emit(resultLine('done'))]);
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(resultLine('done'));
+        },
+      ]);
     });
 
     const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
     await graceArmed(1);
-    const child = launcher.spawned[0]!;
+    const child = launcher.spawnedAt(0);
     scheduler.advance(50_000);
     child.emit(assistantLine('background agent finished'));
     await graceArmed(2);
@@ -339,24 +459,32 @@ describe('ClaudeRunner exit grace', () => {
   });
 
   it('leaves a child that exits within the grace period alone', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
-      onNthMessage(child, [() => child.emit(resultLine('done'))]);
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(resultLine('done'));
+        },
+      ]);
     });
 
     const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
     await graceArmed(1);
     scheduler.advance(30_000);
-    launcher.spawned[0]!.exit(0);
+    launcher.spawnedAt(0).exit(0);
     const outcome = await running;
 
-    expect(launcher.spawned[0]!.killed).toBe(false);
+    expect(launcher.spawnedAt(0).killed).toBe(false);
     expect(scheduler.pendingCount).toBe(0);
     expect(outcome).toEqual({ sessionId: SESSION, exitCode: 0, turnTexts: ['done'], stopped: false });
   });
 
   it('honours a custom exit grace', async () => {
-    const launcher = new ScriptedProcessLauncher((child) => {
-      onNthMessage(child, [() => child.emit(resultLine('done'))]);
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(resultLine('done'));
+        },
+      ]);
     });
 
     const running = new ClaudeRunner({ launcher, env, scheduler, exitGraceMs: 5_000 }).run(factory.create());
@@ -364,7 +492,7 @@ describe('ClaudeRunner exit grace', () => {
     scheduler.advance(5_000);
     const outcome = await running;
 
-    expect(launcher.spawned[0]!.killed).toBe(true);
+    expect(launcher.spawnedAt(0).killed).toBe(true);
     expect(outcome.note).toBe('claude did not exit after its last result; fac ended it after 5s');
   });
 });

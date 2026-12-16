@@ -3,8 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import type { TaskStatus } from '../../src/tasks/task-state.js';
-import { taskView } from '../../src/testing/fake-factory-app.js';
 import type { TaskRow } from '../../src/web/web-api-contracts.js';
+
+import { taskView } from '../../src/testing/fake-factory-app.js';
 import { TasksSection } from './tasks-section.js';
 
 function row(id: string, status: TaskStatus): TaskRow {
@@ -22,7 +23,7 @@ function row(id: string, status: TaskStatus): TaskRow {
 }
 
 function listedIds(): (string | null)[] {
-  return [...document.querySelectorAll('tr[data-task-id]')].map((tr) => tr.getAttribute('data-task-id'));
+  return [...document.querySelectorAll('tr[data-task-id]')].map(tr => tr.getAttribute('data-task-id'));
 }
 
 describe('tasks section', () => {
@@ -40,11 +41,11 @@ describe('tasks section', () => {
 
   it('says every task is finished when only done and cancelled tasks exist', () => {
     const { container } = render(
-      <TasksSection rows={rows.slice(1)} selectedId={undefined} onSelect={() => undefined} now={new Date(0)} />,
+      <TasksSection rows={rows.slice(1)} selectedId={undefined} onSelect={() => undefined} now={new Date(0)} />
     );
 
     expect(
-      within(container).getByText('Every task is done or cancelled. Check Show done and cancelled to list them.'),
+      within(container).getByText('Every task is done or cancelled. Check Show done and cancelled to list them.')
     ).toBeTruthy();
   });
 });

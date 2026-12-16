@@ -1,16 +1,23 @@
-import { TaskSizeSchema, type TaskSize } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
-import { FactoryError } from '../engine/errors.js';
-import { runWebSession } from '../web/web-session.js';
-import { gateLabel, sessionLabel, sizeDetailLabel, sizeLabel, statusLabel } from '../views/task-labels.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec, Invocation } from './command-spec.js';
+
+import { type TaskSize, TaskSizeSchema } from '../config/schema.js';
+import { FactoryError } from '../engine/errors.js';
+import { gateLabel, sessionLabel, sizeDetailLabel, sizeLabel, statusLabel } from '../views/task-labels.js';
+import { runWebSession } from '../web/web-session.js';
 import { newTaskNextLine } from './new-task-next-line.js';
 import { onboardCommand, startOnboardingFromCli } from './onboard-command.js';
 import { formatTable } from './text-table.js';
 
 export function everydayCommands(context: CliContext): CommandSpec[] {
-  return [initCommand(context), onboardCommand(context), newCommand(context), statusCommand(context), webCommand(context)];
+  return [
+    initCommand(context),
+    onboardCommand(context),
+    newCommand(context),
+    statusCommand(context),
+    webCommand(context),
+  ];
 }
 
 function initCommand(context: CliContext): CommandSpec {
@@ -27,16 +34,27 @@ function initCommand(context: CliContext): CommandSpec {
       { run: 'fac init --force', explain: 'Reset every default file to the shipped version' },
       { run: 'fac init --onboard', explain: 'Set up .factory/, then have the onboarder tune it to this repo' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const outcome = context.initRepo(invocation.flag('force'));
       context.io.out(`Factory in ${outcome.repoRoot}/.factory`);
-      outcome.created.forEach((file) => context.io.out(`  created  ${file}`));
-      outcome.skipped.forEach((file) => context.io.out(`  kept     ${file} (use --force to overwrite)`));
+
+      outcome.created.forEach(file => {
+        context.io.out(`  created  ${file}`);
+      });
+
+      outcome.skipped.forEach(file => {
+        context.io.out(`  kept     ${file} (use --force to overwrite)`);
+      });
+
       if (invocation.flag('onboard')) {
         await startOnboardingFromCli(context, { held: false });
+
         return;
       }
-      context.io.out('Next: run `fac onboard` to tune .factory/ to this repo, or commit .factory/ and run `fac new "<title>"`.');
+
+      context.io.out(
+        'Next: run `fac onboard` to tune .factory/ to this repo, or commit .factory/ and run `fac new "<title>"`.'
+      );
     },
   };
 }
@@ -59,7 +77,10 @@ function newCommand(context: CliContext): CommandSpec {
       { flags: '--no-start', description: 'Queue the task held; start it with fac queue release or fac resume' },
     ],
     examples: [
-      { run: 'fac new Add dark mode toggle', explain: 'Create a task with only a title; it starts when a slot is free' },
+      {
+        run: 'fac new Add dark mode toggle',
+        explain: 'Create a task with only a title; it starts when a slot is free',
+      },
       {
         run: 'fac new "Fix login timeout" --brief "Sessions expire after 5 min; should be 30"',
         explain: 'Give the intake persona more to work with',
@@ -70,10 +91,11 @@ function newCommand(context: CliContext): CommandSpec {
       { run: 'fac new Spike --hold', explain: 'Queue the task held until you release it' },
       { run: 'fac new Spike: search index --no-start', explain: 'Same as --hold' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const size = readSize(invocation);
       const app = await context.openApp();
       const held = invocation.flag('hold') || !invocation.flag('start');
+
       const result = app.newTask({
         title: invocation.text(0),
         brief: readBrief(context, invocation),
@@ -81,6 +103,7 @@ function newCommand(context: CliContext): CommandSpec {
         size,
         ...(held ? { hold: { source: 'cli' as const } } : {}),
       });
+
       const { task } = result;
       const sized = size === undefined ? '' : `, size ${size}`;
       context.io.out(`Created ${task.id} on ${task.branch} at stage ${task.stage}${sized}.`);
@@ -91,9 +114,14 @@ function newCommand(context: CliContext): CommandSpec {
 
 function readSize(invocation: Invocation): TaskSize | undefined {
   const raw = invocation.optionText('size');
-  if (raw === undefined) return undefined;
+  if (raw === undefined) {
+    return undefined;
+  }
   const parsed = TaskSizeSchema.safeParse(raw);
-  if (!parsed.success) throw new FactoryError(`--size must be small, medium or large, not "${raw}"`);
+  if (!parsed.success) {
+    throw new FactoryError(`--size must be small, medium or large, not "${raw}"`);
+  }
+
   return parsed.data;
 }
 
@@ -106,6 +134,7 @@ function readBrief(context: CliContext, invocation: Invocation): string {
   if (file !== undefined) {
     return context.readFile(file);
   }
+
   return text ?? '';
 }
 
@@ -121,7 +150,7 @@ function statusCommand(context: CliContext): CommandSpec {
       { run: 'fac status T-001', explain: 'Details for one task' },
       { run: 'fac status --json', explain: 'Machine-readable list of all tasks' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       const id = invocation.optionalText(0);
       const views = id === undefined ? app.listTasks() : [app.getTask(id)];
@@ -138,6 +167,7 @@ function renderStatus(views: readonly TaskView[], format: { json: boolean; singl
   if (format.single && first !== undefined) {
     return formatTaskDetail(first);
   }
+
   return formatStatusTable(views);
 }
 
@@ -145,7 +175,8 @@ export function formatStatusTable(views: readonly TaskView[]): string {
   if (views.length === 0) {
     return 'No tasks yet. Create one with `fac new <title>`.';
   }
-  const rows = views.map((view) => [
+
+  const rows = views.map(view => [
     view.task.id,
     sizeLabel(view),
     view.task.stage,
@@ -153,11 +184,13 @@ export function formatStatusTable(views: readonly TaskView[]): string {
     gateLabel(view),
     view.task.title,
   ]);
+
   return formatTable(['ID', 'SIZE', 'STAGE', 'STATUS', 'GATE', 'TITLE'], rows);
 }
 
 export function formatTaskDetail(view: TaskView): string {
   const { task } = view;
+
   const rows = [
     ['id', task.id],
     ['title', task.title],
@@ -174,6 +207,7 @@ export function formatTaskDetail(view: TaskView): string {
     ['session', sessionLabel(view.task) ?? '-'],
     ['canvas', view.artifactUrl ?? '-'],
   ];
+
   return rows.map(([label, value]) => `${(label ?? '').padEnd(10)} ${value ?? ''}`).join('\n');
 }
 
@@ -191,9 +225,10 @@ function webCommand(context: CliContext): CommandSpec {
       { run: 'fac web --no-open', explain: 'Start the dashboard and print its URL only' },
       { run: 'fac web --port 7070', explain: 'Use a fixed port so a bookmark keeps working' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const port = parsePort(invocation.optionText('port'));
       const app = await context.openApp();
+
       await runWebSession({
         app,
         host: context.web,
@@ -211,10 +246,13 @@ const MAX_PORT = 65535;
 
 /** The --port value; 0 (OS-assigned) when the option is absent. */
 export function parsePort(raw: string | undefined): number {
-  if (raw === undefined) return 0;
+  if (raw === undefined) {
+    return 0;
+  }
   const port = PORT_PATTERN.test(raw) ? Number(raw) : Number.NaN;
   if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) {
     throw new FactoryError(`--port must be an integer from 1 to ${MAX_PORT}, not "${raw}"`);
   }
+
   return port;
 }

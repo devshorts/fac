@@ -6,7 +6,7 @@ import { TempRepo } from './temp-repo.js';
 const LINES = Array.from({ length: 20 }, (_, index) => `line ${index + 1}`);
 
 function numbered(prefix: string): string {
-  return LINES.map((line) => `${prefix} ${line}\n`).join('');
+  return LINES.map(line => `${prefix} ${line}\n`).join('');
 }
 
 /**
@@ -14,13 +14,23 @@ function numbered(prefix: string): string {
  * c.txt to d.txt in one commit. origin/main is a ref at main, with no remote behind it.
  */
 export class ChangeFixtureRepo {
+  readonly baseRef: string;
   readonly branch = 'factory/T-001';
   readonly worktree: string;
-  readonly baseRef: string;
+  get root(): string {
+    return this.repo.root;
+  }
+
   private readonly repo: TempRepo;
 
   constructor() {
-    this.repo = TempRepo.createUninitialized({ 'a.txt': numbered('a'), 'b.txt': 'b1\nb2\n', 'c.txt': numbered('c'), '.gitignore': 'wt/\n' });
+    this.repo = TempRepo.createUninitialized({
+      'a.txt': numbered('a'),
+      'b.txt': 'b1\nb2\n',
+      'c.txt': numbered('c'),
+      '.gitignore': 'wt/\n',
+    });
+
     this.baseRef = this.repo.git('rev-parse', 'main');
     this.repo.git('update-ref', 'refs/remotes/origin/main', 'main');
     this.worktree = path.join(this.repo.root, 'wt');
@@ -28,8 +38,19 @@ export class ChangeFixtureRepo {
     this.commitTaskWork();
   }
 
-  get root(): string {
-    return this.repo.root;
+  commit(message: string): void {
+    this.git('add', '-A');
+    this.git('commit', '-q', '-m', message);
+  }
+
+  dispose(): void {
+    this.repo.remove();
+  }
+
+  /** Replaces one 1-based line of a worktree file. */
+  editLine(name: string, line: number, text: string): void {
+    const lines = fs.readFileSync(path.join(this.worktree, name), 'utf8').split('\n');
+    this.write(name, lines.map((existing, index) => (index === line - 1 ? text : existing)).join('\n'));
   }
 
   /** Runs git in the task's worktree. */
@@ -42,8 +63,26 @@ export class ChangeFixtureRepo {
     return this.repo.git(...args);
   }
 
-  write(name: string, content: string): void {
-    fs.writeFileSync(path.join(this.worktree, name), content);
+  /** Commits `files` on main, moves origin/main there and rebases the task branch onto it. */
+  rebaseOntoNewMain(files: Readonly<Record<string, string>>): void {
+    this.rebaseOntoUntrackedMain(files);
+    this.repo.git('update-ref', 'refs/remotes/origin/main', 'main');
+  }
+
+  /** Commits `files` on main and rebases the task branch onto it, leaving origin/main behind. Returns the new base sha. */
+  rebaseOntoUntrackedMain(files: Readonly<Record<string, string>>): string {
+    Object.entries(files).forEach(([name, content]) => {
+      this.repo.writeFile(name, content);
+    });
+
+    this.repo.commitAll('main moved on');
+    this.git('rebase', '-q', 'main');
+
+    return this.repo.git('rev-parse', 'main');
+  }
+
+  removeWorktree(): void {
+    this.repo.git('worktree', 'remove', '--force', this.worktree);
   }
 
   rename(from: string, to: string): void {
@@ -56,37 +95,8 @@ export class ChangeFixtureRepo {
     fs.symlinkSync(target, link);
   }
 
-  /** Replaces one 1-based line of a worktree file. */
-  editLine(name: string, line: number, text: string): void {
-    const lines = fs.readFileSync(path.join(this.worktree, name), 'utf8').split('\n');
-    this.write(name, lines.map((existing, index) => (index === line - 1 ? text : existing)).join('\n'));
-  }
-
-  commit(message: string): void {
-    this.git('add', '-A');
-    this.git('commit', '-q', '-m', message);
-  }
-
-  /** Commits `files` on main, moves origin/main there and rebases the task branch onto it. */
-  rebaseOntoNewMain(files: Readonly<Record<string, string>>): void {
-    this.rebaseOntoUntrackedMain(files);
-    this.repo.git('update-ref', 'refs/remotes/origin/main', 'main');
-  }
-
-  /** Commits `files` on main and rebases the task branch onto it, leaving origin/main behind. Returns the new base sha. */
-  rebaseOntoUntrackedMain(files: Readonly<Record<string, string>>): string {
-    Object.entries(files).forEach(([name, content]) => this.repo.writeFile(name, content));
-    this.repo.commitAll('main moved on');
-    this.git('rebase', '-q', 'main');
-    return this.repo.git('rev-parse', 'main');
-  }
-
-  removeWorktree(): void {
-    this.repo.git('worktree', 'remove', '--force', this.worktree);
-  }
-
-  dispose(): void {
-    this.repo.remove();
+  write(name: string, content: string): void {
+    fs.writeFileSync(path.join(this.worktree, name), content);
   }
 
   private commitTaskWork(): void {

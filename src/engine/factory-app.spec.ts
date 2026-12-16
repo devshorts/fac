@@ -2,19 +2,21 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import { newestFirst } from '../tasks/decision-log.js';
-import { FileTaskStore } from '../tasks/file-task-store.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
+
+import { processEnvironment } from '../env/process.environment.js';
+import { newestFirst } from '../tasks/decision-log.js';
+import { FileTaskStore } from '../tasks/file-task-store.js';
+import { anyString } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
-import { FactoryApp } from './factory-app.js';
 import { FactoryError } from './errors.js';
+import { FactoryApp } from './factory-app.js';
 
 const harnesses: DriverHarness[] = [];
 
@@ -36,12 +38,16 @@ function harness(options: HarnessOptions = {}): DriverHarness {
     },
     personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
   });
+
   harnesses.push(created);
+
   return created;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 class FailingInitStore extends FileTaskStore {
@@ -68,11 +74,13 @@ function builderRun(stage: string): RunRecord {
 }
 
 function holdDriverLock(h: DriverHarness, taskId: string): void {
-  if (h.store.acquireLock(taskId) === undefined) throw new Error(`could not lock ${taskId}`);
+  if (h.store.acquireLock(taskId) === undefined) {
+    throw new Error(`could not lock ${taskId}`);
+  }
 }
 
 function inboxTypes(h: DriverHarness, taskId: string): string[] {
-  return h.store.readInbox(taskId, 0).events.map((event) => event.type);
+  return h.store.readInbox(taskId, 0).events.map(event => event.type);
 }
 
 describe('FactoryApp.newTask', () => {
@@ -82,7 +90,14 @@ describe('FactoryApp.newTask', () => {
     const { task, started } = h.app.newTask({ title: 'Add Dark Mode: toggle!', brief: 'Users want it.', after: [] });
 
     expect(started).toBe(true);
-    expect(task).toMatchObject({ id: 'T-001', branch: 'fac/T-001-add-dark-mode-toggle', stage: 'build', status: 'ready' });
+
+    expect(task).toMatchObject({
+      id: 'T-001',
+      branch: 'fac/T-001-add-dark-mode-toggle',
+      stage: 'build',
+      status: 'ready',
+    });
+
     expect(task.baseRef).toBe(h.repo.git('rev-parse', 'main'));
     expect(h.worktreeExists(task)).toBe(true);
     expect(h.taskFile(task.id, 'brief.md')).toBe('# Add Dark Mode: toggle!\n\nUsers want it.');
@@ -129,7 +144,9 @@ describe('FactoryApp steering', () => {
     const h = harness();
     const task = h.newTask();
 
-    expect(() => h.app.approve(task.id, 'cli')).toThrow(/Cannot approve T-001: it is ready \(allowed when awaiting_gate\)/);
+    expect(() => {
+      h.app.approve(task.id, 'cli');
+    }).toThrow(/Cannot approve T-001: it is ready \(allowed when awaiting_gate\)/);
   });
 
   it('appends inbox events and starts a driver', () => {
@@ -140,7 +157,7 @@ describe('FactoryApp steering', () => {
     h.app.say(task.id, 'use the v2 API');
     h.app.pause(task.id, { source: 'cli' });
 
-    expect(h.store.readInbox(task.id, 0).events.map((event) => event.type)).toEqual(['message', 'pause']);
+    expect(h.store.readInbox(task.id, 0).events.map(event => event.type)).toEqual(['message', 'pause']);
     expect(h.starter.started).toEqual([task.id, task.id]);
   });
 
@@ -149,8 +166,13 @@ describe('FactoryApp steering', () => {
     const task = h.newTask();
     setState(h, task.id, { status: 'paused' });
 
-    expect(() => h.app.pause(task.id, { source: 'cli' })).toThrow(/Cannot pause T-001: it is paused/);
-    expect(() => h.app.stop(task.id)).toThrow(/Cannot stop T-001: it is paused/);
+    expect(() => {
+      h.app.pause(task.id, { source: 'cli' });
+    }).toThrow(/Cannot pause T-001: it is paused/);
+
+    expect(() => {
+      h.app.stop(task.id);
+    }).toThrow(/Cannot stop T-001: it is paused/);
   });
 
   it('pauses and stops a chat that runs on a resting task', () => {
@@ -170,7 +192,10 @@ describe('FactoryApp steering', () => {
     const task = h.newTask();
     setState(h, task.id, { status: 'done', stage: 'cleanup', runs: [builderRun('build')] });
 
-    expect(() => h.app.say(task.id, 'hello')).toThrow(/no agent session at stage cleanup.*fac resume T-001/);
+    expect(() => {
+      h.app.say(task.id, 'hello');
+    }).toThrow(/no agent session at stage cleanup.*fac resume T-001/);
+
     expect(inboxTypes(h, task.id)).toEqual([]);
   });
 
@@ -179,7 +204,10 @@ describe('FactoryApp steering', () => {
     const task = h.newTask();
     setState(h, task.id, { status: 'cancelled', runs: [builderRun('build')] });
 
-    expect(() => h.app.say(task.id, 'hello')).toThrow('Nothing would hear this: T-001 is cancelled.');
+    expect(() => {
+      h.app.say(task.id, 'hello');
+    }).toThrow('Nothing would hear this: T-001 is cancelled.');
+
     expect(inboxTypes(h, task.id)).toEqual([]);
     expect(h.starter.started).toEqual([]);
   });
@@ -198,7 +226,7 @@ describe('FactoryApp steering', () => {
     h.app.say(withSession.id, 'two');
     h.app.say(withDriver.id, 'three');
 
-    expect([atGate, withSession, withDriver].map((task) => inboxTypes(h, task.id))).toEqual([
+    expect([atGate, withSession, withDriver].map(task => inboxTypes(h, task.id))).toEqual([
       ['message'],
       ['message'],
       ['message'],
@@ -231,7 +259,9 @@ describe('FactoryApp steering', () => {
     setState(h, task.id, { status: 'running' });
     holdDriverLock(h, task.id);
 
-    expect(() => h.app.resume(task.id)).toThrow(/T-001 is already running/);
+    expect(() => {
+      h.app.resume(task.id);
+    }).toThrow(/T-001 is already running/);
   });
 
   it('refuses to resume a ready task whose driver is running', () => {
@@ -239,7 +269,9 @@ describe('FactoryApp steering', () => {
     const task = h.newTask();
     holdDriverLock(h, task.id);
 
-    expect(() => h.app.resume(task.id)).toThrow(/T-001 is already running/);
+    expect(() => {
+      h.app.resume(task.id);
+    }).toThrow(/T-001 is already running/);
   });
 
   it('lists tasks with gate and needs-you flags', async () => {
@@ -251,6 +283,7 @@ describe('FactoryApp steering', () => {
     const [view] = h.app.listTasks();
 
     expect(view).toMatchObject({ needsYou: true, gate: 'human', driverAlive: false, stale: false });
+
     expect(h.app.resumeTarget(task.id)).toEqual({
       argv: ['fake-agent', '--resume', 'fake-session-1', '--name', 'fac T-001 build (builder)'],
       cwd: h.repo.paths.absolute(task.worktree),
@@ -274,13 +307,16 @@ describe('FactoryApp.resume --from', () => {
         { name: 'reviewer', description: 'Reviews', prompt: 'You review.' },
       ],
     });
+
     harnesses.push(created);
+
     return created;
   }
 
   function blockedTask(h: DriverHarness, patch: Partial<TaskState> = {}): TaskState {
     const task = h.newTask();
     setState(h, task.id, { stage: 'build', status: 'blocked', ...patch });
+
     return h.task(task.id);
   }
 
@@ -290,7 +326,7 @@ describe('FactoryApp.resume --from', () => {
 
     h.app.resume(task.id, { from: 'build' });
 
-    expect(h.store.readInbox(task.id, 0).events).toEqual([{ type: 'resume', from: 'build', at: expect.any(String) }]);
+    expect(h.store.readInbox(task.id, 0).events).toEqual([{ type: 'resume', from: 'build', at: anyString() }]);
     expect(h.starter.started).toEqual([task.id]);
   });
 
@@ -300,7 +336,7 @@ describe('FactoryApp.resume --from', () => {
 
     h.app.resume(task.id, { from: 'pr' });
 
-    expect(h.store.readInbox(task.id, 0).events).toEqual([{ type: 'resume', from: 'pr', at: expect.any(String) }]);
+    expect(h.store.readInbox(task.id, 0).events).toEqual([{ type: 'resume', from: 'pr', at: anyString() }]);
   });
 
   it.each([
@@ -318,10 +354,13 @@ describe('FactoryApp.resume --from', () => {
       const h = lanesHarness();
       const task = blockedTask(h, patch);
 
-      expect(() => h.app.resume(task.id, { from })).toThrow(error);
+      expect(() => {
+        h.app.resume(task.id, { from });
+      }).toThrow(error);
+
       expect(inboxTypes(h, task.id)).toEqual([]);
       expect(h.starter.started).toEqual([]);
-    },
+    }
   );
 
   it('refuses a blocked task with a running driver', () => {
@@ -329,7 +368,10 @@ describe('FactoryApp.resume --from', () => {
     const task = blockedTask(h, { stage: 'pr' });
     holdDriverLock(h, task.id);
 
-    expect(() => h.app.resume(task.id, { from: 'build' })).toThrow(/T-001 has a running driver/);
+    expect(() => {
+      h.app.resume(task.id, { from: 'build' });
+    }).toThrow(/T-001 has a running driver/);
+
     expect(inboxTypes(h, task.id)).toEqual([]);
   });
 
@@ -338,15 +380,21 @@ describe('FactoryApp.resume --from', () => {
     const task = blockedTask(h, { stage: 'pr', status: 'running' });
     holdDriverLock(h, task.id);
 
-    expect(() => h.app.resume(task.id, { from: 'build' })).toThrow(/Cannot resume/);
+    expect(() => {
+      h.app.resume(task.id, { from: 'build' });
+    }).toThrow(/Cannot resume/);
+
     expect(inboxTypes(h, task.id)).toEqual([]);
   });
 
-  it.each(['ready', 'awaiting_gate', 'done'] as const)('refuses a %s task', (status) => {
+  it.each(['ready', 'awaiting_gate', 'done'] as const)('refuses a %s task', status => {
     const h = lanesHarness();
     const task = blockedTask(h, { stage: 'pr', status });
 
-    expect(() => h.app.resume(task.id, { from: 'build' })).toThrow(/Cannot resume/);
+    expect(() => {
+      h.app.resume(task.id, { from: 'build' });
+    }).toThrow(/Cannot resume/);
+
     expect(inboxTypes(h, task.id)).toEqual([]);
   });
 });
@@ -359,7 +407,7 @@ describe('FactoryApp conversation reads', () => {
     await h.drive(task.id);
     h.app.reply(task.id, 'Use the cache.', 'cli');
 
-    expect(h.app.inboxEvents(task.id).map((event) => event.type)).toEqual(['reply']);
+    expect(h.app.inboxEvents(task.id).map(event => event.type)).toEqual(['reply']);
   });
 
   it('gives a chat parser for agent runs and none for command runs', async () => {
@@ -368,7 +416,9 @@ describe('FactoryApp conversation reads', () => {
     h.runner.enqueue({ turns: [{ text: 'Built.' }] });
     await h.drive(task.id);
     const [run] = h.task(task.id).runs;
-    if (run === undefined) throw new Error('no run');
+    if (run === undefined) {
+      throw new Error('no run');
+    }
     const parser = h.app.chatParser(run);
 
     parser?.add(JSON.stringify({ text: 'Built.' }));
@@ -384,7 +434,10 @@ describe('FactoryApp.clean', () => {
     const task = h.newTask();
     fs.writeFileSync(path.join(h.repo.paths.absolute(task.worktree), 'wip.txt'), 'wip');
 
-    expect(() => h.app.clean(task.id, { force: false })).toThrow(/uncommitted changes/);
+    expect(() => {
+      h.app.clean(task.id, { force: false });
+    }).toThrow(/uncommitted changes/);
+
     h.app.clean(task.id, { force: true });
 
     expect(h.worktreeExists(task)).toBe(false);
@@ -418,7 +471,9 @@ describe('FactoryApp.worktreeChanges', () => {
 
     h.commitInWorktree(task, { files: { 'done.txt': 'one\n' }, message: 'work' });
 
-    expect((await h.app.worktreeChanges(task.id))?.committed).toEqual([{ path: 'done.txt', insertions: 1, deletions: 0 }]);
+    expect((await h.app.worktreeChanges(task.id))?.committed).toEqual([
+      { path: 'done.txt', insertions: 1, deletions: 0 },
+    ]);
   });
 
   it('reads undefined once the worktree is cleaned', async () => {
@@ -442,7 +497,12 @@ describe('FactoryApp.changeSet', () => {
     const after = h.app.changeSet(task.id);
 
     expect(before.source.kind).toBe('worktree');
-    expect(before.files.map(({ path: name, commit }) => `${name} ${commit}`)).toEqual(['done.txt committed', 'wip.txt uncommitted']);
+
+    expect(before.files.map(({ path: name, commit }) => `${name} ${commit}`)).toEqual([
+      'done.txt committed',
+      'wip.txt uncommitted',
+    ]);
+
     expect(after.source).toEqual({ kind: 'branch', branch: task.branch });
     expect(after.files.map(({ path: name, commit }) => `${name} ${commit}`)).toEqual(['done.txt committed']);
   });
@@ -462,7 +522,7 @@ describe('FactoryApp.changeSet', () => {
 
     h.commitInWorktree(task, { files: { 'done.txt': 'one\n' }, message: 'work' });
 
-    expect(h.app.changeSet(task.id).files.map((file) => file.path)).toEqual(['done.txt']);
+    expect(h.app.changeSet(task.id).files.map(file => file.path)).toEqual(['done.txt']);
   });
 
   it('compares an onboard task with the commit it was cut from', () => {
@@ -496,7 +556,9 @@ describe('FactoryApp.open', () => {
     execFileSync('git', ['init', '-q'], { cwd: root });
 
     try {
-      expect(() => FactoryApp.open(root, { cliArgv: ['fac'] })).toThrow(/run `fac init`/);
+      expect(() => FactoryApp.open(root, { cliArgv: ['fac'], environment: processEnvironment() })).toThrow(
+        /run `fac init`/
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -506,7 +568,10 @@ describe('FactoryApp.open', () => {
     const h = harness();
     const task = h.newTask();
 
-    const app = FactoryApp.open(h.repo.paths.absolute(task.worktree), { cliArgv: ['fac'] });
+    const app = FactoryApp.open(h.repo.paths.absolute(task.worktree), {
+      cliArgv: ['fac'],
+      environment: processEnvironment(),
+    });
 
     expect(app.paths.repoRoot).toBe(h.repo.root);
   });
@@ -516,6 +581,7 @@ describe('FactoryApp gate questions', () => {
   function gateHarness(): DriverHarness {
     const created = GateFixture.harness();
     harnesses.push(created);
+
     return created;
   }
 
@@ -538,11 +604,12 @@ describe('FactoryApp gate questions', () => {
         type: 'reply',
         stage: 'synthesize',
         text: `Answers to the gate questions:\n- ${STORE_QUESTION} -> Redis (Recommended)`,
-        at: expect.any(String),
+        at: anyString(),
         source: 'cli',
         answers: [{ id: 'store', question: STORE_QUESTION, choices: ['Redis (Recommended)'] }],
       },
     ]);
+
     expect(h.starter.started).toContain(task.id);
   });
 
@@ -569,7 +636,7 @@ describe('FactoryApp gate questions', () => {
     h.app.answer(task.id, { answers: {}, notes: 'Looks good.' }, 'skill');
 
     expect(h.store.readInbox(task.id, before).events).toEqual([
-      { type: 'reply', stage: 'synthesize', text: 'Notes:\nLooks good.', at: expect.any(String), source: 'skill' },
+      { type: 'reply', stage: 'synthesize', text: 'Notes:\nLooks good.', at: anyString(), source: 'skill' },
     ]);
   });
 
@@ -582,8 +649,8 @@ describe('FactoryApp gate questions', () => {
     h.app.approve(task.id, 'tui');
 
     expect(h.store.readInbox(task.id, before).events).toEqual([
-      { type: 'reply', stage: 'synthesize', text: 'Use the cache.', at: expect.any(String), source: 'skill' },
-      { type: 'approve', stage: 'synthesize', at: expect.any(String), source: 'tui' },
+      { type: 'reply', stage: 'synthesize', text: 'Use the cache.', at: anyString(), source: 'skill' },
+      { type: 'approve', stage: 'synthesize', at: anyString(), source: 'tui' },
     ]);
   });
 
@@ -600,6 +667,7 @@ describe('FactoryApp gate questions', () => {
       { taskId: answered.id, kind: 'answer', stage: 'synthesize', source: 'tui' },
       { taskId: answered.id, kind: 'approve', stage: 'synthesize', source: 'cli' },
     ]);
+
     expect(h.app.allDecisions()).toHaveLength(3);
     expect(h.app.allDecisions()).toEqual(newestFirst([h.app.decisionLog(answered.id), h.app.decisionLog(approved.id)]));
     expect(() => h.app.decisionLog('T-999')).toThrow(new FactoryError('No task T-999'));
@@ -609,9 +677,9 @@ describe('FactoryApp gate questions', () => {
     const h = gateHarness();
     const task = h.newTask();
 
-    expect(() => h.app.answer(task.id, { answers: { store: 'Redis' } }, 'cli')).toThrow(
-      `Cannot answer ${task.id}: it is ready (allowed when awaiting_gate).`,
-    );
+    expect(() => {
+      h.app.answer(task.id, { answers: { store: 'Redis' } }, 'cli');
+    }).toThrow(`Cannot answer ${task.id}: it is ready (allowed when awaiting_gate).`);
   });
 
   it('points at the persona markdown when gate.json is not usable', async () => {
@@ -621,8 +689,8 @@ describe('FactoryApp gate questions', () => {
     expect(() => h.app.gateQuestions(task.id)).toThrow(
       new FactoryError(
         `${task.id} has no structured questions for "synthesize": gate.json is missing. Read questions.md in ` +
-          `.factory/tasks/${task.id}/, then run \`fac approve ${task.id}\` or \`fac reply ${task.id} "<answer>"\`.`,
-      ),
+          `.factory/tasks/${task.id}/, then run \`fac approve ${task.id}\` or \`fac reply ${task.id} "<answer>"\`.`
+      )
     );
   });
 
@@ -631,6 +699,7 @@ describe('FactoryApp gate questions', () => {
       workflow: { stages: [{ name: 'check', description: 'Check', run: 'true', gate: 'human' }] },
       personas: [],
     });
+
     harnesses.push(h);
     const task = h.newTask();
     await h.drive(task.id);
@@ -645,6 +714,7 @@ describe('FactoryApp.recordArtifact', () => {
   function gateHarness(): DriverHarness {
     const created = GateFixture.harness();
     harnesses.push(created);
+
     return created;
   }
 

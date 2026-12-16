@@ -2,10 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { RunnerKind } from '../../config/schema.js';
+import type { AgentRunner, RunChannel, RunRequest } from '../../runners/runner.js';
+
+import { processEnvironment } from '../../env/process.environment.js';
 import { type RuntimeEnv, systemEnv } from '../../env/runtime-env.js';
 import { NodeProcessLauncher } from '../../process/node-process-launcher.js';
 import { createRunners } from '../../runners/runner-registry.js';
-import type { AgentRunner, RunChannel, RunRequest } from '../../runners/runner.js';
 import { RunRequestFactory } from '../../runners/testing/run-request-factory.js';
 import { LIVE_MODELS } from './live-cli.js';
 import { RecordingProcessLauncher } from './recording-process-launcher.js';
@@ -34,10 +36,12 @@ export interface LiveCliPaths {
  * macOS links /var to /private/var. Claude keys sessions by project dir, so a resumed run must reuse this fixture.
  */
 export class LiveRunnerFixture {
-  readonly requests = new RunRequestFactory();
-  readonly launcher = new RecordingProcessLauncher(new NodeProcessLauncher({ killGraceMs: LIVE_KILL_GRACE_MS }));
   /** Agent working directory. */
   readonly cwd: string;
+  readonly launcher = new RecordingProcessLauncher(
+    new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: LIVE_KILL_GRACE_MS })
+  );
+  readonly requests = new RunRequestFactory();
   /** Stands in for the task folder; passed as addDirs[0]. */
   readonly taskDir: string;
   private readonly runners: Record<RunnerKind, AgentRunner>;
@@ -48,7 +52,14 @@ export class LiveRunnerFixture {
     this.taskDir = path.join(root, 'task');
     fs.mkdirSync(this.cwd);
     fs.mkdirSync(this.taskDir);
-    this.runners = createRunners({ launcher: this.launcher, env: systemEnv, claudePath: paths.claude, agyPath: paths.agy });
+
+    this.runners = createRunners({
+      launcher: this.launcher,
+      env: systemEnv,
+      pathEnv: processEnvironment().PATH,
+      claudePath: paths.claude,
+      agyPath: paths.agy,
+    });
   }
 
   /** paths come from LiveCli.requirePath(); only the kind under test is required. */
@@ -56,9 +67,13 @@ export class LiveRunnerFixture {
     return new LiveRunnerFixture(paths);
   }
 
-  runner(kind: RunnerKind): AgentRunner {
-    if (this.paths[kind] === undefined) throw new Error(`LiveRunnerFixture: created without a ${kind} path`);
-    return this.runners[kind];
+  async dispose(): Promise<void> {
+    await this.launcher.killAll();
+    this.requests.cleanup();
+  }
+
+  logPathFor(logName: string): string {
+    return path.join(this.requests.dir, 'runs', logName);
   }
 
   request(kind: RunnerKind, input: LiveRunInput): RunRequest {
@@ -76,17 +91,16 @@ export class LiveRunnerFixture {
     });
   }
 
-  logPathFor(logName: string): string {
-    return path.join(this.requests.dir, 'runs', logName);
+  runner(kind: RunnerKind): AgentRunner {
+    if (this.paths[kind] === undefined) {
+      throw new Error(`LiveRunnerFixture: created without a ${kind} path`);
+    }
+
+    return this.runners[kind];
   }
 
   taskFile(name: string): string {
     return path.join(this.taskDir, name);
-  }
-
-  async dispose(): Promise<void> {
-    await this.launcher.killAll();
-    this.requests.cleanup();
   }
 }
 

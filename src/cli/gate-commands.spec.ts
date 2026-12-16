@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { FactoryError } from '../engine/errors.js';
-import { BOARDS_NOT_PUBLISHED, GateQuestionsSchema, type GateQuestions } from '../tasks/gate-questions.js';
 import type { DriverHarness } from '../testing/driver-harness.js';
+
+import { FactoryError } from '../engine/errors.js';
+import { BOARDS_NOT_PUBLISHED, type GateQuestions, GateQuestionsSchema } from '../tasks/gate-questions.js';
+import { anyString } from '../testing/asymmetric-matchers.js';
 import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { OnboardingFixture } from '../testing/onboarding-fixture.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
@@ -15,13 +16,15 @@ import { buildProgram } from './program.js';
 const harnesses: DriverHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 /** A gate harness plus a CLI context over its app. */
 class GateCli {
-  readonly h: DriverHarness;
   readonly context: RecordingCliContext;
+  readonly h: DriverHarness;
 
   constructor(options: { gateNote?: string } = {}) {
     this.h = GateFixture.harness(options);
@@ -29,23 +32,24 @@ class GateCli {
     harnesses.push(this.h);
   }
 
-  async run(...args: string[]): Promise<void> {
-    await buildProgram(this.context).parseAsync(args, { from: 'user' });
-  }
-
   async help(command: string): Promise<string> {
     let text = '';
-    const program = buildProgram(this.context).configureOutput({ writeOut: (chunk) => (text += chunk) });
+    const program = buildProgram(this.context).configureOutput({ writeOut: chunk => (text += chunk) });
     await program.parseAsync(['help', command], { from: 'user' });
+
     return text;
+  }
+
+  inboxLines(taskId: string): number {
+    return this.h.store.readInbox(taskId, 0).nextCursor;
   }
 
   output(): string {
     return this.context.out.join('\n');
   }
 
-  inboxLines(taskId: string): number {
-    return this.h.store.readInbox(taskId, 0).nextCursor;
+  async run(...args: string[]): Promise<void> {
+    await buildProgram(this.context).parseAsync(args, { from: 'user' });
   }
 }
 
@@ -53,9 +57,12 @@ async function rejection(promise: Promise<unknown>): Promise<FactoryError> {
   try {
     await promise;
   } catch (error) {
-    if (error instanceof FactoryError) return error;
+    if (error instanceof FactoryError) {
+      return error;
+    }
     throw error;
   }
+
   throw new Error('expected a FactoryError');
 }
 
@@ -78,24 +85,30 @@ describe('fac questions', () => {
   });
 
   describe('at an onboard gate', () => {
-    async function onboardGate(context?: (h: DriverHarness) => RecordingCliContext): Promise<{ context: RecordingCliContext; taskId: string }> {
+    async function onboardGate(
+      context?: (h: DriverHarness) => RecordingCliContext
+    ): Promise<{ context: RecordingCliContext; taskId: string }> {
       const h = OnboardingFixture.harness();
       harnesses.push(h);
       fs.writeFileSync(path.join(h.repo.paths.factoryDir, 'context', 'repo.md'), '- same facts\n');
       fs.writeFileSync(path.join(h.repo.paths.personasDir, 'builder.local.md'), '- old note\n');
       const { task } = h.app.startOnboarding({ hold: { source: 'cli' } });
+
       const drafts = {
         'context/repo.md': '- same facts\n',
         'personas/builder.local.md': '- new note\n',
         'personas/ci-shepherd.local.md': '- CI is GitHub Actions\n',
       };
+
       h.runner.enqueue(OnboardingFixture.scanRun(), OnboardingFixture.proposeRun({ drafts }));
       await h.drive(task.id);
+
       return { context: context?.(h) ?? new RecordingCliContext(h.app), taskId: task.id };
     }
 
     async function questions(context: RecordingCliContext, ...args: string[]): Promise<string> {
       await buildProgram(context).parseAsync(['questions', ...args], { from: 'user' });
+
       return context.out.join('\n');
     }
 
@@ -121,7 +134,7 @@ describe('fac questions', () => {
     });
 
     it('colors the diffs on a terminal', async () => {
-      const { context, taskId } = await onboardGate((h) => new RecordingCliContext(h.app, { isTerminal: true }));
+      const { context, taskId } = await onboardGate(h => new RecordingCliContext(h.app, { isTerminal: true }));
 
       expect(await questions(context, taskId)).toContain('\u001b[');
     });
@@ -166,7 +179,9 @@ describe('fac questions', () => {
     const table = '  ID  NAME\n  1   alpha\n\n';
     const gate = GateFixture.validGate();
     const [store, formats] = gate.questions;
-    if (store?.options[1] === undefined || formats?.options[1] === undefined) throw new Error('fixture has options');
+    if (store?.options[1] === undefined || formats?.options[1] === undefined) {
+      throw new Error('fixture has options');
+    }
     store.options[1].preview = url;
     formats.options[1].preview = table;
     const cli = new GateCli();
@@ -178,9 +193,11 @@ describe('fac questions', () => {
     await cli.run('questions', task.id, '--json');
 
     expect(text).toContain(`   - Postgres: One store for everything.\n     ${url}\n   - Other: your own answer`);
+
     expect(text).toContain(
-      '   - JSON: Keeps nested fields.\n       ID  NAME\n       1   alpha\n   - Other: your own answer',
+      '   - JSON: Keeps nested fields.\n       ID  NAME\n       1   alpha\n   - Other: your own answer'
     );
+
     expect(JSON.parse(cli.output())).toEqual(gate);
   });
 
@@ -247,19 +264,21 @@ describe('formatGateQuestions', () => {
         '',
         'No questions to answer. Read design.md in .factory/tasks/T-001/, then run fac approve T-001 or ' +
           'fac reply T-001 "<changes>".',
-      ].join('\n'),
+      ].join('\n')
     );
   });
 
-  it("quotes a label with an apostrophe for the shell", () => {
+  it('quotes a label with an apostrophe for the shell', () => {
     const gate = GateFixture.validGate();
     const [first] = gate.questions;
-    if (first === undefined) throw new Error('fixture has questions');
+    if (first === undefined) {
+      throw new Error('fixture has questions');
+    }
     first.options[0] = { label: "Bob's store (Recommended)", description: 'A store.' };
 
     const text = formatGateQuestions(gate, { taskId: 'T-001', taskDir: '.factory/tasks/T-001', files: [] });
 
-    expect(text).toContain(`--json '{"answers":{"store":"Bob'\\''s store"}}'`);
+    expect(text).toContain('--json \'{"answers":{"store":"Bob\'\\\'\'s store"}}\'');
   });
 });
 
@@ -274,16 +293,18 @@ describe('fac answer', () => {
     await cli.run('answer', task.id, '--json', ANSWERS);
 
     const { events } = cli.h.store.readInbox(task.id, before);
+
     expect(events).toEqual([
       {
         type: 'reply',
         stage: 'synthesize',
-        text: expect.any(String),
-        at: expect.any(String),
+        text: anyString(),
+        at: anyString(),
         source: 'cli',
         answers: [{ id: 'store', question: STORE_QUESTION, choices: ['Redis (Recommended)'] }],
       },
     ]);
+
     const [event] = events;
     const text = event?.type === 'reply' ? event.text : '';
     expect(text).toContain(`${STORE_QUESTION} -> Redis (Recommended)`);
@@ -324,7 +345,9 @@ describe('fac answer', () => {
     await viaJson.run('answer', jsonTask.id, '--json', ANSWERS);
     await viaFile.run('answer', fileTask.id, '--file', file);
 
-    const replyText = (cli: GateCli, id: string) => cli.h.store.readInbox(id, 0).events.map((event) => 'text' in event && event.text);
+    const replyText = (cli: GateCli, id: string) =>
+      cli.h.store.readInbox(id, 0).events.map(event => 'text' in event && event.text);
+
     expect(replyText(viaFile, fileTask.id)).toEqual(replyText(viaJson, jsonTask.id));
   });
 
@@ -376,6 +399,7 @@ describe('fac artifact', () => {
   async function outputOf(cli: GateCli, ...args: string[]): Promise<string> {
     cli.context.out.length = 0;
     await cli.run(...args);
+
     return cli.output();
   }
 
@@ -388,9 +412,9 @@ describe('fac artifact', () => {
     const recorded = await outputOf(cli, 'artifact', task.id, '--url', URL);
 
     expect(recorded).toBe(`Recorded ${URL} for ${task.id}. Marked the boards of gate "synthesize" published.`);
-    expect(JSON.parse(await outputOf(cli, 'questions', task.id, '--json')).artifact.published).toBe(URL);
+    expect(JSON.parse(await outputOf(cli, 'questions', task.id, '--json'))).toHaveProperty('artifact.published', URL);
     expect(await outputOf(cli, 'questions', task.id)).not.toContain(BOARDS_NOT_PUBLISHED);
-    expect(JSON.parse(await outputOf(cli, 'status', task.id, '--json'))[0].artifactUrl).toBe(URL);
+    expect(JSON.parse(await outputOf(cli, 'status', task.id, '--json'))).toHaveProperty('[0].artifactUrl', URL);
     expect(await outputOf(cli, 'status', task.id)).toContain(`canvas     ${URL}`);
   });
 
@@ -411,7 +435,7 @@ describe('fac artifact', () => {
 
     expect(recorded).toBe(`Recorded ${URL} for ${task.id}.`);
     expect(cli.h.store.readTaskFile(task.id, 'gate.json')).toBe(GateFixture.validGateFile());
-    expect(JSON.parse(await outputOf(cli, 'status', task.id, '--json'))[0].artifactUrl).toBe(URL);
+    expect(JSON.parse(await outputOf(cli, 'status', task.id, '--json'))).toHaveProperty('[0].artifactUrl', URL);
   });
 
   it('refuses an unknown task', async () => {
@@ -424,7 +448,11 @@ describe('fac artifact', () => {
 
   it.each([
     ['a missing --url', [], 'Give the canvas URL with --url <url>.'],
-    ['a non-https --url', ['--url', 'ftp://x'], '"ftp://x" is not an https:// URL, e.g. https://claude.ai/artifact/abc'],
+    [
+      'a non-https --url',
+      ['--url', 'ftp://x'],
+      '"ftp://x" is not an https:// URL, e.g. https://claude.ai/artifact/abc',
+    ],
   ])('refuses %s with one line', async (_name, flags, message) => {
     const cli = new GateCli();
     const task = cli.h.newTask();

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
-import { agentRun, taskView, type TaskViewOptions } from '../../testing/fake-factory-app.js';
-import { GateFixture, STORE_QUESTION } from '../../testing/gate-fixture.js';
 import type { ChangeSize } from '../../views/change-size.js';
 import type { TaskArtifacts } from '../../views/task-artifacts.js';
+
+import { agentRun, taskView, type TaskViewOptions } from '../../testing/fake-factory-app.js';
+import { GateFixture, STORE_QUESTION } from '../../testing/gate-fixture.js';
 import { dashboardRows } from '../../views/task-order.js';
 import { EMPTY_EDITOR } from '../line-editor.js';
 import { lineText } from '../text/styled-text.js';
@@ -13,15 +14,30 @@ import { detailPaneLines, type DetailPaneRequest, type PaneInternals } from './d
 const NOW = new Date('2026-01-01T10:32:00.000Z');
 const PR_URL = 'https://github.com/acme/app/pull/6';
 const NO_ARTIFACTS: TaskArtifacts = { pullRequest: undefined, links: [] };
-const FINDINGS = ['1. high, src/a.ts: a long finding about the structure', '2. medium, src/b.ts', '3. low', '4. low', '5. low'];
-const INTERNALS: PaneInternals = { resumeCommand: 'cd /repo && claude --resume abc', files: ['brief.md', 'plan.md'], nextFile: 'brief.md' };
+
+const FINDINGS = [
+  '1. high, src/a.ts: a long finding about the structure',
+  '2. medium, src/b.ts',
+  '3. low',
+  '4. low',
+  '5. low',
+];
+
+const INTERNALS: PaneInternals = {
+  resumeCommand: 'cd /repo && claude --resume abc',
+  files: ['brief.md', 'plan.md'],
+  nextFile: 'brief.md',
+};
 
 function viewAt(status: TaskView['task']['status'], stage: string): TaskView {
   const runs = [agentRun('r1', { stage, persona: 'agent', startedAt: '2026-01-01T10:05:00.000Z' })];
+
   return taskView('T-001', { status, stage, runs, size: { value: 'medium', source: 'given' } });
 }
 
-function request(overrides: Partial<DetailPaneRequest> & Pick<DetailPaneRequest, 'view' | 'attention'>): DetailPaneRequest {
+function request(
+  overrides: Partial<DetailPaneRequest> & Pick<DetailPaneRequest, 'attention' | 'view'>
+): DetailPaneRequest {
   return {
     prompt: { draft: EMPTY_EDITOR, focused: false, focusKey: 'm' },
     changeSize: undefined,
@@ -45,7 +61,10 @@ const NO_CHANGES: ChangeSize = {
   committed: { files: 0, insertions: 0, deletions: 0 },
   uncommitted: { files: 0, insertions: 0, deletions: 0 },
 };
-const LONG_TITLE = 'TUI dashboard: show the summary of the brief for a task that has not started, so the pane says what it is';
+
+const LONG_TITLE =
+  'TUI dashboard: show the summary of the brief for a task that has not started, so the pane says what it is';
+
 const LEAD = 'Selecting a task that has not started leaves the pane empty.';
 const LONG_LEAD = Array.from({ length: 120 }, (_, index) => `word${index}`).join(' ');
 const HINT = 'enter: open the task; its Brief tab shows the whole brief';
@@ -57,17 +76,24 @@ function titled(view: TaskView, title: string): TaskView {
 /** The request App builds for a task third in the queue, behind T-001 and T-002. */
 function queuedRequest(
   options: Pick<TaskViewOptions, 'dependsOn' | 'hold'> = {},
-  overrides: Partial<DetailPaneRequest> = {},
+  overrides: Partial<DetailPaneRequest> = {}
 ): DetailPaneRequest {
   const view = titled(taskView('T-003', { status: 'ready', stage: 'intake', queueRank: 'a2', ...options }), LONG_TITLE);
-  const ahead = [taskView('T-001', { status: 'ready', queueRank: 'a0' }), taskView('T-002', { status: 'ready', queueRank: 'a1' })];
-  const queue = dashboardRows([...ahead, view], false).find((row) => row.view === view) ?? {};
+
+  const ahead = [
+    taskView('T-001', { status: 'ready', queueRank: 'a0' }),
+    taskView('T-002', { status: 'ready', queueRank: 'a1' }),
+  ];
+
+  const queue = dashboardRows([...ahead, view], false).find(row => row.view === view) ?? {};
+
   return request({ view, attention: { kind: 'none' }, queue, briefLead: LEAD, ...overrides });
 }
 
 function pausedRequest(overrides: Partial<DetailPaneRequest> = {}): DetailPaneRequest {
   const runs = [agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:05:00.000Z' })];
   const view = taskView('T-010', { status: 'paused', stage: 'plan', runs, note: 'paused by user' });
+
   return request({ view, attention: { kind: 'none' }, changeSize: NO_CHANGES, briefLead: LEAD, ...overrides });
 }
 
@@ -113,14 +139,24 @@ const STATES: Record<string, DetailPaneRequest> = {
   }),
   'prompt focused': request({
     view: viewAt('failed', 'pr'),
-    attention: { kind: 'stopped', status: 'failed', stage: 'pr', loops: 0, reason: 'pr failed', evidence: { kind: 'stderr', lines: ['fatal: no remote'] } },
+    attention: {
+      kind: 'stopped',
+      status: 'failed',
+      stage: 'pr',
+      loops: 0,
+      reason: 'pr failed',
+      evidence: { kind: 'stderr', lines: ['fatal: no remote'] },
+    },
     prompt: { draft: { text: 'push to the fork instead' }, focused: true, focusKey: 'm' },
-    changeSize: { committed: { files: 12, insertions: 340, deletions: 80 }, uncommitted: { files: 3, insertions: 25, deletions: 4 } },
+    changeSize: {
+      committed: { files: 12, insertions: 340, deletions: 80 },
+      uncommitted: { files: 3, insertions: 25, deletions: 4 },
+    },
     internals: INTERNALS,
   }),
   'waiting and held in the queue': queuedRequest(
     { dependsOn: ['T-001', 'T-002'], hold: { source: 'skill', reason: 'waits for the design of the pane' } },
-    { briefLead: LONG_LEAD, height: 20 },
+    { briefLead: LONG_LEAD, height: 20 }
   ),
   'paused with nothing built': pausedRequest({ briefLead: LONG_LEAD, height: 20 }),
 };
@@ -131,7 +167,7 @@ describe('detailPaneLines', () => {
 
     expect(lines[0]).toBe('Blocked at structure after 3 loops');
     expect(lines[1]).toBe('structure failed (failed 3 times)');
-    expect(lines.slice(2, 8)).toEqual(['Findings in structure.md', ...FINDINGS.map((line) => `  ${line}`)]);
+    expect(lines.slice(2, 8)).toEqual(['Findings in structure.md', ...FINDINGS.map(line => `  ${line}`)]);
   });
 
   it('lists the conflicting files of a rebase conflict', () => {
@@ -145,8 +181,15 @@ describe('detailPaneLines', () => {
     const lines = texts(
       request({
         view: viewAt('failed', 'pr'),
-        attention: { kind: 'stopped', status: 'failed', stage: 'pr', loops: 0, reason: 'pr failed', evidence: { kind: 'stderr', lines: ['e1', 'e2'] } },
-      }),
+        attention: {
+          kind: 'stopped',
+          status: 'failed',
+          stage: 'pr',
+          loops: 0,
+          reason: 'pr failed',
+          evidence: { kind: 'stderr', lines: ['e1', 'e2'] },
+        },
+      })
     );
 
     expect(lines.slice(0, 5)).toEqual(['Failed at pr', 'pr failed', 'Last stderr', '  e1', '  e2']);
@@ -163,50 +206,69 @@ describe('detailPaneLines', () => {
       '2. Which export formats should we ship? (pick any)',
       '   CSV (Recommended) / JSON',
     ]);
+
     expect(lines).toContain('Decisions');
     expect(lines).toContain('+ Approved intake (TUI)');
   });
 
   it('shows a running task as its status line, with no needs-you section', () => {
-    const lines = texts(STATES['running'] as DetailPaneRequest);
+    const lines = texts(STATES.running as DetailPaneRequest);
 
     expect(lines).toContain('build  medium  running  27m00s in stage');
-    expect(lines.some((line) => /Blocked|Failed|Waiting/.test(line))).toBe(false);
+    expect(lines.some(line => /Blocked|Failed|Waiting/.test(line))).toBe(false);
   });
 
   it('links the PR of a done task', () => {
     const lines = detailPaneLines(STATES['done with a merged PR'] as DetailPaneRequest);
-    const spans = lines.flatMap((line) => line.spans);
+    const spans = lines.flatMap(line => line.spans);
 
     expect(lines.map(lineText)).toContain('PR        #6 merged');
-    expect(spans.find((piece) => piece.text === '#6')?.url).toBe(PR_URL);
+    expect(spans.find(piece => piece.text === '#6')?.url).toBe(PR_URL);
   });
 
   it('shows committed and uncommitted changes apart, the uncommitted part in yellow', () => {
     const lines = detailPaneLines(STATES['prompt focused'] as DetailPaneRequest);
-    const changes = lines.find((line) => lineText(line).startsWith('changes'));
+    const changes = lines.find(line => lineText(line).startsWith('changes'));
 
     expect(lineText(changes ?? { spans: [] })).toBe('changes   12 files +340 -80 (* 3 files +25 -4 uncommitted)');
-    expect(changes?.spans.find((piece) => piece.text.includes('uncommitted'))?.tone).toBe('yellow');
+    expect(changes?.spans.find(piece => piece.text.includes('uncommitted'))?.tone).toBe('yellow');
   });
 
   it.each([
-    [{ committed: { files: 0, insertions: 0, deletions: 0 }, uncommitted: { files: 0, insertions: 0, deletions: 0 } }, 'changes   none'],
-    [{ committed: { files: 0, insertions: 0, deletions: 0 }, uncommitted: { files: 1, insertions: 2, deletions: 0 } }, 'changes   nothing committed (* 1 file +2 -0 uncommitted)'],
-    [{ committed: { files: 2, insertions: 5, deletions: 1 }, uncommitted: { files: 0, insertions: 0, deletions: 0 } }, 'changes   2 files +5 -1'],
+    [
+      { committed: { files: 0, insertions: 0, deletions: 0 }, uncommitted: { files: 0, insertions: 0, deletions: 0 } },
+      'changes   none',
+    ],
+    [
+      { committed: { files: 0, insertions: 0, deletions: 0 }, uncommitted: { files: 1, insertions: 2, deletions: 0 } },
+      'changes   nothing committed (* 1 file +2 -0 uncommitted)',
+    ],
+    [
+      { committed: { files: 2, insertions: 5, deletions: 1 }, uncommitted: { files: 0, insertions: 0, deletions: 0 } },
+      'changes   2 files +5 -1',
+    ],
     [undefined, 'changes   -'],
   ] as [ChangeSize | undefined, string][])('labels the change size %j', (changeSize, expected) => {
-    expect(texts(request({ view: viewAt('running', 'build'), attention: { kind: 'none' }, changeSize }))).toContain(expected);
+    expect(texts(request({ view: viewAt('running', 'build'), attention: { kind: 'none' }, changeSize }))).toContain(
+      expected
+    );
   });
 
   it('shows the prompt with its draft and cursor when focused, and a hint when not', () => {
     const focused = texts(STATES['prompt focused'] as DetailPaneRequest);
-    const idle = texts(request({ view: viewAt('awaiting_gate', 'plan'), attention: { kind: 'gate', stage: 'plan', gate: GateFixture.validGate('plan') } }));
+
+    const idle = texts(
+      request({
+        view: viewAt('awaiting_gate', 'plan'),
+        attention: { kind: 'gate', stage: 'plan', gate: GateFixture.validGate('plan') },
+      })
+    );
+
     const done = texts(STATES['done with a merged PR'] as DetailPaneRequest);
 
     expect(focused).toContain('> push to the fork instead ');
     expect(idle).toContain('> m: reply to the gate');
-    expect(done.some((line) => line.startsWith('> '))).toBe(false);
+    expect(done.some(line => line.startsWith('> '))).toBe(false);
   });
 
   it.each([
@@ -220,34 +282,45 @@ describe('detailPaneLines', () => {
   });
 
   it('shows branch, worktree, session and resume only with internals', () => {
-    const hidden = texts(STATES['running'] as DetailPaneRequest);
-    const shown = texts(request({ ...(STATES['running'] as DetailPaneRequest), internals: INTERNALS }));
+    const hidden = texts(STATES.running as DetailPaneRequest);
+    const shown = texts(request({ ...(STATES.running as DetailPaneRequest), internals: INTERNALS }));
     const labels = ['branch', 'worktree', 'session', 'resume', 'files'];
 
-    expect(hidden.filter((line) => labels.some((label) => line.startsWith(label)))).toEqual([]);
-    expect(labels.every((label) => shown.some((line) => line.startsWith(label)))).toBe(true);
+    expect(hidden.filter(line => labels.some(label => line.startsWith(label)))).toEqual([]);
+    expect(labels.every(label => shown.some(line => line.startsWith(label)))).toBe(true);
     expect(shown).toContain('files     [brief.md]  plan.md');
   });
 
   it('marks a stale driver', () => {
-    expect(texts(request({ view: viewAt('running', 'build'), attention: { kind: 'stale' } }))[0]).toBe('Stale: no driver is running this task');
+    expect(texts(request({ view: viewAt('running', 'build'), attention: { kind: 'stale' } }))[0]).toBe(
+      'Stale: no driver is running this task'
+    );
   });
 
   it('names the gate problem when gate.json cannot be read', () => {
     const lines = texts(
       request({
         view: viewAt('awaiting_gate', 'plan'),
-        attention: { kind: 'gate-unread', stage: 'plan', problem: 'gate.json is missing', note: 'Read plan.md, then approve.' },
-      }),
+        attention: {
+          kind: 'gate-unread',
+          stage: 'plan',
+          problem: 'gate.json is missing',
+          note: 'Read plan.md, then approve.',
+        },
+      })
     );
 
-    expect(lines.slice(0, 3)).toEqual(['Waiting at the plan gate', 'Read plan.md, then approve.', 'gate.json is missing']);
+    expect(lines.slice(0, 3)).toEqual([
+      'Waiting at the plan gate',
+      'Read plan.md, then approve.',
+      'gate.json is missing',
+    ]);
   });
 
   it.each(Object.entries(STATES))('keeps every line of "%s" inside 40 columns', (_name, state) => {
     const narrow = detailPaneLines({ ...state, internals: INTERNALS, width: 40 }).map(lineText);
 
-    expect(narrow.filter((line) => line.length > 40)).toEqual([]);
+    expect(narrow.filter(line => line.length > 40)).toEqual([]);
   });
 });
 
@@ -267,12 +340,18 @@ describe('detailPaneLines of a task that has not started', () => {
 
   it.each([
     [{ dependsOn: ['T-001', 'T-002'] }, 'number 3 in the queue; waits for T-001, T-002'],
-    [{ hold: { source: 'skill', reason: 'waits for design' } }, 'number 3 in the queue; held by skill: waits for design'],
+    [
+      { hold: { source: 'skill', reason: 'waits for design' } },
+      'number 3 in the queue; held by skill: waits for design',
+    ],
     [{ hold: { source: 'cli' } }, 'number 3 in the queue; held by cli'],
     [{ dependsOn: ['T-001'], hold: { source: 'tui' } }, 'number 3 in the queue; waits for T-001; held by tui'],
-  ] as [Pick<TaskViewOptions, 'dependsOn' | 'hold'>, string][])('says why a task with %j has not started', (options, expected) => {
-    expect(texts(queuedRequest(options))[2]).toBe(expected);
-  });
+  ] as [Pick<TaskViewOptions, 'dependsOn' | 'hold'>, string][])(
+    'says why a task with %j has not started',
+    (options, expected) => {
+      expect(texts(queuedRequest(options))[2]).toBe(expected);
+    }
+  );
 
   it('opens a paused task with nothing built with its title, its pause note and the summary', () => {
     expect(texts(pausedRequest())).toEqual([
@@ -294,13 +373,13 @@ describe('detailPaneLines of a task that has not started', () => {
 
   it('reflows source line breaks in the summary and renders inline markdown without its marks', () => {
     const lines = detailPaneLines(queuedRequest({}, { briefLead: 'Run `fac new`\nto add a **queued** task.' }));
-    const summary = lines.find((line) => lineText(line).startsWith('Run'));
+    const summary = lines.find(line => lineText(line).startsWith('Run'));
 
     expect(lineText(summary ?? { spans: [] })).toBe('Run fac new to add a queued task.');
-    expect(summary?.spans.find((piece) => piece.text === 'fac new')?.tone).toBe('code');
+    expect(summary?.spans.find(piece => piece.text === 'fac new')?.tone).toBe('code');
   });
 
-  it.each([12, 9, 8])('cuts a long summary so the pane fits %i rows with everything else visible', (height) => {
+  it.each([12, 9, 8])('cuts a long summary so the pane fits %i rows with everything else visible', height => {
     const lines = texts(queuedRequest({}, { briefLead: LONG_LEAD, height }));
     const hintAt = lines.indexOf(HINT);
 
@@ -318,7 +397,12 @@ describe('detailPaneLines of a task that has not started', () => {
   });
 
   it('gives the summary the rows the decisions and internals leave', () => {
-    const lines = texts(queuedRequest({}, { briefLead: LONG_LEAD, height: 24, decisions: ['Approved intake (TUI)'], internals: INTERNALS }));
+    const lines = texts(
+      queuedRequest(
+        {},
+        { briefLead: LONG_LEAD, height: 24, decisions: ['Approved intake (TUI)'], internals: INTERNALS }
+      )
+    );
 
     expect(lines).toHaveLength(24);
     expect(lines).toContain('+ Approved intake (TUI)');
@@ -326,24 +410,36 @@ describe('detailPaneLines of a task that has not started', () => {
   });
 
   it('shows the title and the reason with no summary or hint when the brief has no paragraph', () => {
-    expect(texts(pausedRequest({ briefLead: '' }))).toEqual(['Task T-010', 'paused by user', '', 'plan  -  paused  27m00s in stage']);
+    expect(texts(pausedRequest({ briefLead: '' }))).toEqual([
+      'Task T-010',
+      'paused by user',
+      '',
+      'plan  -  paused  27m00s in stage',
+    ]);
   });
 
   it.each([
     ['queued', queuedRequest({}, { changeSize: NO_CHANGES })],
     ['paused', pausedRequest()],
   ])('leaves the changes row out for a %s task', (_name, paneRequest) => {
-    expect(texts(paneRequest).some((line) => line.startsWith('changes'))).toBe(false);
+    expect(texts(paneRequest).some(line => line.startsWith('changes'))).toBe(false);
   });
 });
 
 describe('detailPaneLines of a paused task that may have work', () => {
   it.each([
     ['committed', { ...NO_CHANGES, committed: { files: 2, insertions: 5, deletions: 1 } }, 'changes   2 files +5 -1'],
-    ['uncommitted', { ...NO_CHANGES, uncommitted: { files: 1, insertions: 2, deletions: 0 } }, 'changes   nothing committed (* 1 file +2 -0 uncommitted)'],
-  ] as [string, ChangeSize, string][])('renders one with %s changes as a started task', (_name, changeSize, changes) => {
-    expect(texts(pausedRequest({ changeSize }))).toEqual([changes, '', 'plan  -  paused  27m00s in stage']);
-  });
+    [
+      'uncommitted',
+      { ...NO_CHANGES, uncommitted: { files: 1, insertions: 2, deletions: 0 } },
+      'changes   nothing committed (* 1 file +2 -0 uncommitted)',
+    ],
+  ] as [string, ChangeSize, string][])(
+    'renders one with %s changes as a started task',
+    (_name, changeSize, changes) => {
+      expect(texts(pausedRequest({ changeSize }))).toEqual([changes, '', 'plan  -  paused  27m00s in stage']);
+    }
+  );
 
   it('renders one whose change size is unknown as a started task once its worktree was set up', () => {
     expect(texts(pausedRequest({ changeSize: undefined }))[0]).toBe('changes   -');
@@ -360,17 +456,23 @@ describe('detailPaneLines of a paused task that may have work', () => {
     const view = taskView('T-010', { status: 'paused', note: 'paused by cli' });
     const neverSetUp = { ...view, task: { ...view.task, setupDone: false } };
 
-    expect(texts(pausedRequest({ view: neverSetUp, changeSize: undefined })).slice(0, 2)).toEqual(['Task T-010', 'paused by cli']);
+    expect(texts(pausedRequest({ view: neverSetUp, changeSize: undefined })).slice(0, 2)).toEqual([
+      'Task T-010',
+      'paused by cli',
+    ]);
   });
 });
 
 describe('detailPaneLines of a started task', () => {
-  it.each(['running', 'awaiting_gate', 'blocked', 'failed', 'done'] as const)('ignores the brief of a %s task with no changes', (status) => {
-    const base = request({ view: viewAt(status, 'build'), attention: { kind: 'none' }, changeSize: NO_CHANGES });
+  it.each(['running', 'awaiting_gate', 'blocked', 'failed', 'done'] as const)(
+    'ignores the brief of a %s task with no changes',
+    status => {
+      const base = request({ view: viewAt(status, 'build'), attention: { kind: 'none' }, changeSize: NO_CHANGES });
 
-    expect(texts({ ...base, briefLead: LEAD })).toEqual(texts(base));
-    expect(texts(base)).toContain('changes   none');
-  });
+      expect(texts({ ...base, briefLead: LEAD })).toEqual(texts(base));
+      expect(texts(base)).toContain('changes   none');
+    }
+  );
 
   it('ignores the brief of a ready task between stages', () => {
     const base = request({ view: viewAt('ready', 'build'), attention: { kind: 'none' }, briefLead: LEAD });

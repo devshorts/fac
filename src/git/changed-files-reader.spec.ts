@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { ChangeFixtureRepo } from '../testing/change-fixture-repo.js';
 import type { ChangeSet } from './change-set.js';
+
+import { processEnvironment } from '../env/process.environment.js';
+import { ChangeFixtureRepo } from '../testing/change-fixture-repo.js';
 import { ChangedFilesReader, type ChangedFilesRequest } from './changed-files-reader.js';
 import { CliGitService } from './cli-git-service.js';
 import { GitError } from './git-error.js';
@@ -18,7 +20,7 @@ describe('ChangedFilesReader', () => {
   });
 
   function read(overrides: Partial<ChangedFilesRequest> = {}): ChangeSet {
-    return new ChangedFilesReader(new CliGitService()).read({
+    return new ChangedFilesReader(new CliGitService(processEnvironment())).read({
       worktree: repo.worktree,
       repoRoot: repo.root,
       branch: repo.branch,
@@ -29,22 +31,28 @@ describe('ChangedFilesReader', () => {
   }
 
   function statesOf(set: ChangeSet): string[] {
-    return set.files.map((file) => `${file.path} ${file.status} ${file.commit}`);
+    return set.files.map(file => `${file.path} ${file.status} ${file.commit}`);
   }
 
   function numstat(): string[] {
     return repo
       .git('diff', '--numstat', '--find-renames', repo.git('merge-base', 'HEAD', 'origin/main'))
       .split('\n')
-      .map((line) => line.split('\t').slice(0, 2).join(' '));
+      .map(line => line.split('\t').slice(0, 2).join(' '));
   }
 
   it('lists added, modified, deleted and renamed files with the counts git numstat gives', () => {
     const set = read();
 
-    expect(statesOf(set)).toEqual(['a.txt modified committed', 'b.txt deleted committed', 'd.txt renamed committed', 'new.txt added committed']);
+    expect(statesOf(set)).toEqual([
+      'a.txt modified committed',
+      'b.txt deleted committed',
+      'd.txt renamed committed',
+      'new.txt added committed',
+    ]);
+
     expect(set.files[2]?.oldPath).toBe('c.txt');
-    expect(set.files.map((file) => `${file.additions} ${file.deletions}`)).toEqual(numstat());
+    expect(set.files.map(file => `${file.additions} ${file.deletions}`)).toEqual(numstat());
     expect(set.totals).toEqual({ files: 4, insertions: 4, deletions: 3 });
     expect(set.uncommittedFiles).toBe(0);
     expect(set.source).toEqual({ kind: 'worktree', base: 'origin/main' });
@@ -63,8 +71,9 @@ describe('ChangedFilesReader', () => {
       'e.txt added uncommitted',
       'new.txt added committed',
     ]);
-    expect(set.files[0]?.hunks.map((hunk) => hunk.commit)).toEqual(['committed', 'uncommitted']);
-    expect(set.files[3]?.hunks.map((hunk) => hunk.commit)).toEqual(['uncommitted']);
+
+    expect(set.files[0]?.hunks.map(hunk => hunk.commit)).toEqual(['committed', 'uncommitted']);
+    expect(set.files[3]?.hunks.map(hunk => hunk.commit)).toEqual(['uncommitted']);
     expect(set.totals).toEqual({ files: 5, insertions: 6, deletions: 4 });
     expect(set.uncommittedFiles).toBe(2);
   });
@@ -82,16 +91,22 @@ describe('ChangedFilesReader', () => {
 
     const set = read();
 
-    expect(statesOf(set)).toEqual(['a.txt modified both', 'b.txt deleted committed', 'd.txt renamed committed', 'new.txt added committed']);
-    expect(set.files.map((file) => `${file.additions} ${file.deletions}`)).toEqual(numstat());
-    expect(set.files[0]?.hunks.map((hunk) => hunk.commit)).toEqual(['uncommitted', 'uncommitted']);
+    expect(statesOf(set)).toEqual([
+      'a.txt modified both',
+      'b.txt deleted committed',
+      'd.txt renamed committed',
+      'new.txt added committed',
+    ]);
+
+    expect(set.files.map(file => `${file.additions} ${file.deletions}`)).toEqual(numstat());
+    expect(set.files[0]?.hunks.map(hunk => hunk.commit)).toEqual(['uncommitted', 'uncommitted']);
     expect(set.uncommittedFiles).toBe(1);
   });
 
   it('diffs against the merge base after a rebase, so base commits do not show', () => {
     repo.rebaseOntoNewMain({ 'from-main.txt': 'main\n' });
 
-    expect(read().files.map((file) => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
+    expect(read().files.map(file => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
   });
 
   it('leaves out base commits that origin/main does not have yet', () => {
@@ -99,7 +114,7 @@ describe('ChangedFilesReader', () => {
 
     const set = read({ baseRef });
 
-    expect(set.files.map((file) => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
+    expect(set.files.map(file => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
     expect(set.source).toEqual({ kind: 'worktree', base: 'origin/main' });
   });
 
@@ -119,27 +134,34 @@ describe('ChangedFilesReader', () => {
   describe('without a worktree', () => {
     function readBranch(overrides: Partial<ChangedFilesRequest> = {}): ChangeSet {
       repo.removeWorktree();
+
       return read({ ...overrides, worktree: undefined });
     }
 
     it('shows the kept branch with every file committed', () => {
       const set = readBranch();
 
-      expect(statesOf(set)).toEqual(['a.txt modified committed', 'b.txt deleted committed', 'd.txt renamed committed', 'new.txt added committed']);
-      expect(set.files.flatMap((file) => file.hunks).every((hunk) => hunk.commit === 'committed')).toBe(true);
+      expect(statesOf(set)).toEqual([
+        'a.txt modified committed',
+        'b.txt deleted committed',
+        'd.txt renamed committed',
+        'new.txt added committed',
+      ]);
+
+      expect(set.files.flatMap(file => file.hunks).every(hunk => hunk.commit === 'committed')).toBe(true);
       expect(set.source).toEqual({ kind: 'branch', branch: repo.branch });
     });
 
     it('leaves out base commits the branch was rebased onto', () => {
       repo.rebaseOntoNewMain({ 'from-main.txt': 'main\n' });
 
-      expect(readBranch().files.map((file) => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
+      expect(readBranch().files.map(file => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
     });
 
     it('leaves out base commits that origin/main does not have yet', () => {
       const baseRef = repo.rebaseOntoUntrackedMain({ 'from-main.txt': 'main\n' });
 
-      expect(readBranch({ baseRef }).files.map((file) => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
+      expect(readBranch({ baseRef }).files.map(file => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
     });
 
     it('still shows the work of a branch the base branch contains', () => {

@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { CheckTrials } from './onboarding-files.js';
+
+import { processEnvironment } from '../env/process.environment.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import { CountingIdEnv } from '../testing/counting-id-env.js';
-import type { CheckTrials } from './onboarding-files.js';
 import { OnboardingReviewReader } from './onboarding-review.js';
 
 const TASK = 'T-001';
@@ -25,18 +26,18 @@ class ReviewFixture {
   readonly reader = new OnboardingReviewReader({
     paths: this.paths,
     store: new FileTaskStore(this.paths, new CountingIdEnv()),
-    git: new CliGitService(),
+    git: new CliGitService(processEnvironment()),
     personaNames: new Set(['builder', 'reviewer']),
   });
+
+  dispose(): void {
+    fs.rmSync(this.root, { recursive: true, force: true });
+  }
 
   write(relative: string, content: string): void {
     const file = path.join(this.paths.taskDir(TASK), relative);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, content);
-  }
-
-  dispose(): void {
-    fs.rmSync(this.root, { recursive: true, force: true });
   }
 }
 
@@ -62,16 +63,25 @@ describe('OnboardingReviewReader', () => {
 
     expect(review.drafts.ok && review.drafts.value.total).toBe(3);
     const diffs = review.drafts.ok ? review.drafts.value.diffs : [];
-    expect(diffs.map((diff) => [diff.file, diff.kind])).toEqual([
+
+    expect(diffs.map(diff => [diff.file, diff.kind])).toEqual([
       ['context/repo.md', 'changed'],
       ['personas/reviewer.local.md', 'new'],
     ]);
+
     expect(diffs[0]?.diff).toContain('+new');
     expect(diffs[1]?.diff).toContain('new file mode');
   });
 
   it('reads the proposal and the trials', () => {
-    const proposal = { baseBranch: 'main', setup: null, check: 'pnpm check', deploy: { kind: 'remove-stage' }, designStage: 'keep' };
+    const proposal = {
+      baseBranch: 'main',
+      setup: null,
+      check: 'pnpm check',
+      deploy: { kind: 'remove-stage' },
+      designStage: 'keep',
+    };
+
     fixture.write('proposal.json', JSON.stringify(proposal));
     fixture.write('check-trials.json', JSON.stringify(TRIALS));
 

@@ -1,3 +1,7 @@
+import type { TaskStore } from '../tasks/task-store.js';
+import type { DriverStarter } from './detached-driver-starter.js';
+import type { QueuedTaskView, TaskView } from './engine-contracts.js';
+
 import { tasksToStart } from '../queue/start-policy.js';
 import {
   bottomRank,
@@ -5,17 +9,14 @@ import {
   orderQueue,
   planMove,
   queueEntries,
+  type QueueMove,
+  type RankChange,
   requireKnownTask,
   requireNotCancelled,
   startedError,
   tasksById,
-  type QueueMove,
-  type RankChange,
 } from '../queue/task-queue.js';
-import { isQueued, type Hold, type TaskState } from '../tasks/task-state.js';
-import type { TaskStore } from '../tasks/task-store.js';
-import type { DriverStarter } from './detached-driver-starter.js';
-import type { QueuedTaskView, TaskView } from './engine-contracts.js';
+import { type Hold, isQueued, type TaskState } from '../tasks/task-state.js';
 
 export interface TaskQueueServiceDeps {
   store: TaskStore;
@@ -28,6 +29,7 @@ type QueuePatch = (task: TaskState) => TaskState;
 
 function withHold(task: TaskState, hold: Hold | undefined): TaskState {
   const { hold: _previous, ...rest } = task;
+
   return hold === undefined ? rest : { ...rest, hold };
 }
 
@@ -38,17 +40,23 @@ function withHold(task: TaskState, hold: Hold | undefined): TaskState {
 export class TaskQueueService {
   constructor(private readonly deps: TaskQueueServiceDeps) {}
 
-  queue(): QueuedTaskView[] {
-    return queueEntries(this.deps.store.list()).map(({ task, ...entry }) => ({ ...entry, view: this.deps.viewOf(task) }));
+  addDependency(taskId: string, dependencyId: string): void {
+    checkDependency(tasksById(this.knownTasks(taskId)), taskId, dependencyId);
+
+    this.lockedPatch(taskId, task =>
+      task.dependsOn.includes(dependencyId) ? task : { ...task, dependsOn: [...task.dependsOn, dependencyId] }
+    );
   }
 
-  /** Throws a one-line FactoryError for the first id that names no task or a cancelled one. */
-  requireDependencies(ids: readonly string[]): void {
-    const byId = tasksById(this.deps.store.list());
-    ids.forEach((id) => {
-      requireKnownTask(byId, id);
-      requireNotCancelled(byId, id);
-    });
+  /** Removes taskId from dependsOn of every queued task; returns the ids it patched. Skips locked or started tasks. */
+  dropDependency(taskId: string): string[] {
+    const dependents = this.deps.store.list().filter(task => isQueued(task) && task.dependsOn.includes(taskId));
+
+    return dependents
+      .filter(dependent =>
+        this.patchIfQueued(dependent.id, task => ({ ...task, dependsOn: task.dependsOn.filter(id => id !== taskId) }))
+      )
+      .map(dependent => dependent.id);
   }
 
   move(taskId: string, move: QueueMove): void {
@@ -56,71 +64,87 @@ export class TaskQueueService {
     this.applyRankChanges(planMove(orderQueue(tasks), taskId, move), taskId);
   }
 
-  addDependency(taskId: string, dependencyId: string): void {
-    checkDependency(tasksById(this.knownTasks(taskId)), taskId, dependencyId);
-    this.lockedPatch(taskId, (task) =>
-      task.dependsOn.includes(dependencyId) ? task : { ...task, dependsOn: [...task.dependsOn, dependencyId] },
-    );
+  queue(): QueuedTaskView[] {
+    return queueEntries(this.deps.store.list()).map(({ task, ...entry }) => ({
+      ...entry,
+      view: this.deps.viewOf(task),
+    }));
   }
 
-  /** Removes taskId from dependsOn of every queued task; returns the ids it patched. Skips locked or started tasks. */
-  dropDependency(taskId: string): string[] {
-    const dependents = this.deps.store.list().filter((task) => isQueued(task) && task.dependsOn.includes(taskId));
-    return dependents
-      .filter((dependent) =>
-        this.patchIfQueued(dependent.id, (task) => ({ ...task, dependsOn: task.dependsOn.filter((id) => id !== taskId) })),
-      )
-      .map((dependent) => dependent.id);
-  }
+  /** Throws a one-line FactoryError for the first id that names no task or a cancelled one. */
+  requireDependencies(ids: readonly string[]): void {
+    const byId = tasksById(this.deps.store.list());
 
-  setHold(taskId: string, hold: Hold | undefined): void {
-    this.knownTasks(taskId);
-    this.lockedPatch(taskId, (task) => withHold(task, hold));
+    ids.forEach(id => {
+      requireKnownTask(byId, id);
+      requireNotCancelled(byId, id);
+    });
   }
 
   /** Persists bottomRank().repairs and returns the new task's rank. */
   reserveBottomRank(): string {
     const { repairs, queueRank } = bottomRank(orderQueue(this.deps.store.list()));
     this.applyRankChanges(repairs);
+
     return queueRank;
+  }
+
+  setHold(taskId: string, hold: Hold | undefined): void {
+    this.knownTasks(taskId);
+    this.lockedPatch(taskId, task => withHold(task, hold));
   }
 
   startEligible(): string[] {
     const { store, maxParallel, driverStarter } = this.deps;
-    const tasks = store.list().map((task) => ({ task, driverAlive: store.isDriverAlive(task.id) }));
+    const tasks = store.list().map(task => ({ task, driverAlive: store.isDriverAlive(task.id) }));
     const ids = tasksToStart({ tasks, maxParallel });
-    ids.forEach((id) => driverStarter.start(id));
-    return ids;
-  }
 
-  private knownTasks(taskId: string): TaskState[] {
-    const tasks = this.deps.store.list();
-    requireKnownTask(tasksById(tasks), taskId);
-    return tasks;
+    ids.forEach(id => {
+      driverStarter.start(id);
+    });
+
+    return ids;
   }
 
   /** Locks in ascending id order. A repair target that started or is locked has left the queue, so it is skipped. */
   private applyRankChanges(changes: readonly RankChange[], primaryId?: string): void {
     const sorted = changes.toSorted((a, b) => (a.taskId < b.taskId ? -1 : 1));
+
     for (const change of sorted) {
-      const saved = this.patchIfQueued(change.taskId, (task) => ({ ...task, queueRank: change.queueRank }));
-      if (!saved && change.taskId === primaryId) throw startedError(change.taskId);
+      const saved = this.patchIfQueued(change.taskId, task => ({ ...task, queueRank: change.queueRank }));
+      if (!saved && change.taskId === primaryId) {
+        throw startedError(change.taskId);
+      }
     }
   }
 
+  private knownTasks(taskId: string): TaskState[] {
+    const tasks = this.deps.store.list();
+    requireKnownTask(tasksById(tasks), taskId);
+
+    return tasks;
+  }
+
   private lockedPatch(taskId: string, patch: QueuePatch): void {
-    if (!this.patchIfQueued(taskId, patch)) throw startedError(taskId);
+    if (!this.patchIfQueued(taskId, patch)) {
+      throw startedError(taskId);
+    }
   }
 
   /** False when a driver holds the lock or the task is no longer queued. */
   private patchIfQueued(taskId: string, patch: QueuePatch): boolean {
     const { store } = this.deps;
     const lock = store.acquireLock(taskId);
-    if (lock === undefined) return false;
+    if (lock === undefined) {
+      return false;
+    }
     try {
       const task = store.load(taskId);
-      if (!isQueued(task)) return false;
+      if (!isQueued(task)) {
+        return false;
+      }
       store.save(patch(task));
+
       return true;
     } finally {
       lock.release();

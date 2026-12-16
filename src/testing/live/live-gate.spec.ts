@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-
 import { describe, expect, it } from 'vitest';
 
 import { isLiveGateOpen, LIVE_GATE_ENV } from './live-gate.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
+
 const LIVE_SPEC_FILES = [
   'src/runners/claude-runner.live.spec.ts',
   'src/runners/agy-runner.live.spec.ts',
@@ -24,16 +24,21 @@ interface TestConfig extends TestGlobs {
 
 /** The include/exclude globs of the config, or of each of its projects. */
 async function loadTestGlobs(configFile: string): Promise<TestGlobs[]> {
-  const module = (await import(pathToFileURL(path.join(REPO_ROOT, configFile)).href)) as { default: { test?: TestConfig } };
+  const module = (await import(pathToFileURL(path.join(REPO_ROOT, configFile)).href)) as {
+    default: { test?: TestConfig };
+  };
+
   const test = module.default.test ?? {};
-  return test.projects === undefined ? [test] : test.projects.map((project) => project.test ?? {});
+
+  return test.projects === undefined ? [test] : test.projects.map(project => project.test ?? {});
 }
 
 /** True when any project collects the file. */
 function collects(projects: TestGlobs[], file: string): boolean {
-  return projects.some((globs) => {
-    const included = (globs.include ?? []).some((glob) => path.matchesGlob(file, glob));
-    const excluded = (globs.exclude ?? []).some((glob) => path.matchesGlob(file, glob));
+  return projects.some(globs => {
+    const included = (globs.include ?? []).some(glob => path.matchesGlob(file, glob));
+    const excluded = (globs.exclude ?? []).some(glob => path.matchesGlob(file, glob));
+
     return included && !excluded;
   });
 }
@@ -45,6 +50,7 @@ function readRepoFile(relativePath: string): string {
 describe('live test gate', () => {
   it('opens only for FAC_LIVE=1', () => {
     expect(isLiveGateOpen('1')).toBe(true);
+
     for (const value of [undefined, '', '0', 'true', ' 1', 'yes']) {
       expect(isLiveGateOpen(value)).toBe(false);
     }
@@ -58,8 +64,9 @@ describe('live test gate', () => {
     const globs = await loadTestGlobs('vitest.config.ts');
 
     expect(collects(globs, 'src/engine/driver.spec.ts')).toBe(true);
+
     for (const file of LIVE_SPEC_FILES) {
-      expect(collects(globs, file), file).toBe(false);
+      expect(collects(globs, file), `collects ${file}`).toBe(false);
     }
   });
 
@@ -67,8 +74,9 @@ describe('live test gate', () => {
     const globs = await loadTestGlobs('vitest.live.config.ts');
 
     expect(collects(globs, 'src/engine/driver.spec.ts')).toBe(false);
+
     for (const file of LIVE_SPEC_FILES) {
-      expect(collects(globs, file), file).toBe(true);
+      expect(collects(globs, file), `collects ${file}`).toBe(true);
     }
   });
 

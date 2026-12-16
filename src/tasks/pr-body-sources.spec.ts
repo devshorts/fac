@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
@@ -98,16 +97,14 @@ describe('readPrBodySources', () => {
   });
 
   it('throws when the folder has neither pr-description.md nor brief.md', () => {
-    expect(() => sources()).toThrow(
-      'T-001 has neither pr-description.md nor brief.md in .factory/tasks/T-001.',
-    );
+    expect(() => sources()).toThrow('T-001 has neither pr-description.md nor brief.md in .factory/tasks/T-001.');
   });
 });
 
 describe('briefLead', () => {
   it('takes the first paragraph under ## Problem', () => {
     expect(briefLead('# Title\n\nIntro.\n\n## Problem\nThe lead\nspans lines.\n\nSecond.\n')).toBe(
-      'The lead\nspans lines.',
+      'The lead\nspans lines.'
     );
   });
 
@@ -138,7 +135,9 @@ describe('claudeArtifactUrls', () => {
 
   it('strips trailing punctuation and keeps first-seen order without repeats', () => {
     expect(
-      claudeArtifactUrls('https://claude.ai/artifact/b, then https://claude.ai/artifact/a; https://claude.ai/artifact/b.'),
+      claudeArtifactUrls(
+        'https://claude.ai/artifact/b, then https://claude.ai/artifact/a; https://claude.ai/artifact/b.'
+      )
     ).toEqual(['https://claude.ai/artifact/b', 'https://claude.ai/artifact/a']);
   });
 

@@ -10,28 +10,52 @@ import type { TaskRecord } from './driver-task-record.js';
  * after the run.
  */
 export class InboxRunChannel implements RunChannel {
-  private pending: InboxEvent[] = [];
-  private requested: RunControl = 'continue';
-  private undeliveredReason: string | undefined;
+  /** Reason the last late delivery failed; undefined when every delivery succeeded or none ran. */
+  get deliveryFailure(): string | undefined {
+    return this.undeliveredReason;
+  }
+
+  /** The pause or stop recorded during the run, including one read by the final leftovers() poll. */
+  get haltRequested(): 'pause' | 'stop' | undefined {
+    return this.requested === 'continue' ? undefined : this.requested;
+  }
+
   /** Kept apart from the record, which stops saving once the driver halts, so no event is accepted twice. */
   private cursor: number;
+  private pending: InboxEvent[] = [];
+
+  private requested: RunControl = 'continue';
+
+  private undeliveredReason: string | undefined;
 
   constructor(
     private readonly store: TaskStore,
-    private readonly record: TaskRecord,
+    private readonly record: TaskRecord
   ) {
     this.cursor = record.state.inboxCursor;
   }
 
-  takeMessages(): string[] {
+  control(): RunControl {
     this.poll();
-    const texts: string[] = [];
-    this.pending = this.pending.filter((event) => {
-      if (event.type !== 'message') return true;
-      texts.push(event.text);
-      return false;
-    });
-    return texts;
+
+    return this.requested;
+  }
+
+  /** Events the run did not consume, in arrival order. */
+  leftovers(): InboxEvent[] {
+    this.poll();
+
+    return [...this.pending];
+  }
+
+  /** Leftovers plus the control request as an event, for runs that do not own a stage (chat). */
+  leftoversWithControl(): InboxEvent[] {
+    const events = this.leftovers();
+    if (this.requested === 'continue') {
+      return events;
+    }
+
+    return [...events, { type: this.requested, at: this.record.nowIso() }];
   }
 
   /**
@@ -40,48 +64,25 @@ export class InboxRunChannel implements RunChannel {
    */
   returnUndelivered(input: { texts: readonly string[]; reason: string }): void {
     const at = this.record.nowIso();
-    const events: InboxEvent[] = input.texts.map((text) => ({ type: 'message', text, at }));
+    const events: InboxEvent[] = input.texts.map(text => ({ type: 'message', text, at }));
     this.pending = [...events, ...this.pending];
     this.undeliveredReason = input.reason;
   }
 
-  /** Reason the last late delivery failed; undefined when every delivery succeeded or none ran. */
-  get deliveryFailure(): string | undefined {
-    return this.undeliveredReason;
-  }
-
-  control(): RunControl {
+  takeMessages(): string[] {
     this.poll();
-    return this.requested;
-  }
+    const texts: string[] = [];
 
-  /** The pause or stop recorded during the run, including one read by the final leftovers() poll. */
-  get haltRequested(): 'pause' | 'stop' | undefined {
-    return this.requested === 'continue' ? undefined : this.requested;
-  }
+    this.pending = this.pending.filter(event => {
+      if (event.type !== 'message') {
+        return true;
+      }
+      texts.push(event.text);
 
-  /** Events the run did not consume, in arrival order. */
-  leftovers(): InboxEvent[] {
-    this.poll();
-    return [...this.pending];
-  }
+      return false;
+    });
 
-  /** Leftovers plus the control request as an event, for runs that do not own a stage (chat). */
-  leftoversWithControl(): InboxEvent[] {
-    const events = this.leftovers();
-    if (this.requested === 'continue') return events;
-    return [...events, { type: this.requested, at: this.record.nowIso() }];
-  }
-
-  private poll(): void {
-    const { events, nextCursor } = this.store.readInbox(this.record.taskId, this.cursor);
-    if (nextCursor === this.cursor) return;
-
-    this.cursor = nextCursor;
-    this.record.update((task) => ({ ...task, inboxCursor: nextCursor }));
-    for (const event of events) {
-      this.accept(event);
-    }
+    return texts;
   }
 
   private accept(event: InboxEvent): void {
@@ -94,6 +95,20 @@ export class InboxRunChannel implements RunChannel {
       this.requested = this.requested === 'stop' ? 'stop' : 'pause';
     } else {
       this.pending.push(event);
+    }
+  }
+
+  private poll(): void {
+    const { events, nextCursor } = this.store.readInbox(this.record.taskId, this.cursor);
+    if (nextCursor === this.cursor) {
+      return;
+    }
+
+    this.cursor = nextCursor;
+    this.record.update(task => ({ ...task, inboxCursor: nextCursor }));
+
+    for (const event of events) {
+      this.accept(event);
     }
   }
 }

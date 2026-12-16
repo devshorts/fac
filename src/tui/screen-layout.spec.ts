@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  type Box,
   DASHBOARD_SPLIT,
   dashboardDivider,
   dashboardLayout,
   filesDiffWidth,
+  type FilesTabRows,
   helpLayout,
   listWindowStart,
   nudgeSplit,
@@ -15,12 +17,10 @@ import {
   SPLIT_STEP_COLUMNS,
   splitWidths,
   taskViewLayout,
-  taskViewPaneBoxes,
-  viewportFor,
-  type Box,
-  type FilesTabRows,
   type TaskViewLayout,
+  taskViewPaneBoxes,
   type VerticalSplitSpec,
+  viewportFor,
 } from './screen-layout.js';
 
 function overlaps(a: Box, b: Box): boolean {
@@ -31,8 +31,12 @@ function area(box: Box): number {
   return box.width * box.height;
 }
 
-function viewLayout(size: { columns: number; rows: number }, options: { decisionCount?: number; notice?: boolean } = {}): TaskViewLayout {
+function viewLayout(
+  size: { columns: number; rows: number },
+  options: { decisionCount?: number; notice?: boolean } = {}
+): TaskViewLayout {
   const { decisionCount = 0, notice = false } = options;
+
   return taskViewLayout({ ...size, fileNames: ['brief.md', 'plan.md'], decisionCount, artifactRows: 2, notice });
 }
 
@@ -40,6 +44,7 @@ function overviewCardRows(layout: TaskViewLayout): number {
   const { overview } = layout;
   const cards = [overview.briefBody, overview.decisionsBody, overview.liveChatBody];
   const stackedArtifacts = overview.arrangement === 'stacked' ? [overview.artifactsBody] : [];
+
   return [...cards, ...stackedArtifacts].reduce((sum, body) => sum + body + 3, 0);
 }
 
@@ -68,7 +73,7 @@ describe('dashboardLayout', () => {
 });
 
 describe('splitWidths', () => {
-  const spec: VerticalSplitSpec = { minLeft: 30, minRight: 40, defaultLeft: (columns) => Math.round(columns / 4) };
+  const spec: VerticalSplitSpec = { minLeft: 30, minRight: 40, defaultLeft: columns => Math.round(columns / 4) };
 
   it('turns a ratio into left and right widths that fill the columns', () => {
     expect(splitWidths(160, 0.5, spec)).toEqual({ left: 80, right: 80 });
@@ -96,16 +101,26 @@ describe('splitWidths', () => {
   });
 
   it('nudges the divider by a column step from the current widths', () => {
-    expect(splitWidths(160, nudgeSplit({ columns: 160, ratio: undefined, deltaColumns: SPLIT_STEP_COLUMNS }, spec), spec).left).toBe(44);
-    expect(splitWidths(160, nudgeSplit({ columns: 160, ratio: 0.5, deltaColumns: -SPLIT_STEP_COLUMNS }, spec), spec).left).toBe(76);
+    expect(
+      splitWidths(160, nudgeSplit({ columns: 160, ratio: undefined, deltaColumns: SPLIT_STEP_COLUMNS }, spec), spec)
+        .left
+    ).toBe(44);
+
+    expect(
+      splitWidths(160, nudgeSplit({ columns: 160, ratio: 0.5, deltaColumns: -SPLIT_STEP_COLUMNS }, spec), spec).left
+    ).toBe(76);
+
     expect(nudgeSplit({ columns: 160, ratio: 30 / 160, deltaColumns: -SPLIT_STEP_COLUMNS }, spec)).toBe(30 / 160);
   });
 });
 
 describe('dashboardLayout with a split ratio', () => {
-  it.each(Array.from({ length: 141 }, (_, index) => 120 + index))('an undefined ratio at %i columns matches the default', (columns) => {
-    expect(dashboardLayout({ columns, rows: 40 }, undefined)).toEqual(dashboardLayout({ columns, rows: 40 }));
-  });
+  it.each(Array.from({ length: 141 }, (_, index) => 120 + index))(
+    'an undefined ratio at %i columns matches the default',
+    columns => {
+      expect(dashboardLayout({ columns, rows: 40 }, undefined)).toEqual(dashboardLayout({ columns, rows: 40 }));
+    }
+  );
 
   it('keeps the ratio when the terminal widens', () => {
     expect(dashboardLayout({ columns: 160, rows: 40 }, 0.5).list.width).toBe(80);
@@ -140,13 +155,16 @@ describe('taskViewLayout', () => {
     { columns: 80, rows: 24, arrangement: 'stacked', panelRows: 17 },
     { columns: 120, rows: 40, arrangement: 'side-by-side', panelRows: 33 },
     { columns: 200, rows: 60, arrangement: 'side-by-side', panelRows: 53 },
-  ])('$columns x $rows lays the Overview out $arrangement with cards filling the panel', ({ columns, rows, arrangement, panelRows }) => {
-    const layout = viewLayout({ columns, rows });
+  ])(
+    '$columns x $rows lays the Overview out $arrangement with cards filling the panel',
+    ({ columns, rows, arrangement, panelRows }) => {
+      const layout = viewLayout({ columns, rows });
 
-    expect(layout.panelRows).toBe(panelRows);
-    expect(layout.overview.arrangement).toBe(arrangement);
-    expect(overviewCardRows(layout)).toBe(panelRows);
-  });
+      expect(layout.panelRows).toBe(panelRows);
+      expect(layout.overview.arrangement).toBe(arrangement);
+      expect(overviewCardRows(layout)).toBe(panelRows);
+    }
+  );
 
   it.each([
     { rows: 50, columns: 100, decisionCount: 0, brief: 7, artifacts: 7, decisions: 1, liveChat: 26 },
@@ -166,7 +184,7 @@ describe('taskViewLayout', () => {
         decisions,
         liveChat,
       ]);
-    },
+    }
   );
 
   it('splits Brief and Artifacts 3:2 side by side and full width when stacked', () => {
@@ -177,6 +195,7 @@ describe('taskViewLayout', () => {
       artifactsWidth: 36,
       fullWidth: 96,
     });
+
     expect(viewLayout({ columns: 80, rows: 40 }).overview).toMatchObject({ briefOuter: 80, artifactsOuter: 80 });
   });
 
@@ -198,7 +217,7 @@ describe('taskViewLayout', () => {
 });
 
 describe('overviewArtifactsWidth', () => {
-  it.each([80, 99, 100, 160])('matches the Artifacts card text width at %i columns', (columns) => {
+  it.each([80, 99, 100, 160])('matches the Artifacts card text width at %i columns', columns => {
     expect(overviewArtifactsWidth(columns)).toBe(viewLayout({ columns, rows: 40 }).overview.artifactsWidth);
   });
 });
@@ -242,7 +261,14 @@ describe('taskViewPaneBoxes', () => {
 
     expect(boxes.panel).toEqual({ x: 0, y: PANEL_TOP, width: 100, height: layout.panelRows });
     expect(boxes.chatInput).toEqual({ x: 2, y: PANEL_TOP + 1 + layout.chatViewport, width: 96, height: 3 });
-    expect(boxes.contextList).toEqual({ x: 0, y: PANEL_TOP, width: layout.context.listOuter, height: layout.panelRows });
+
+    expect(boxes.contextList).toEqual({
+      x: 0,
+      y: PANEL_TOP,
+      width: layout.context.listOuter,
+      height: layout.panelRows,
+    });
+
     expect(boxes.contextReader).toEqual({
       x: layout.context.listOuter,
       y: PANEL_TOP,
@@ -301,7 +327,15 @@ describe('helpLayout', () => {
 
 describe('the Files tab', () => {
   function filesAt(size: { columns: number; rows: number }, filesTab?: FilesTabRows) {
-    const layout = taskViewLayout({ ...size, fileNames: [], decisionCount: 0, artifactRows: 1, notice: false, filesTab });
+    const layout = taskViewLayout({
+      ...size,
+      fileNames: [],
+      decisionCount: 0,
+      artifactRows: 1,
+      notice: false,
+      filesTab,
+    });
+
     return { layout, files: layout.files };
   }
 

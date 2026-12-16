@@ -1,9 +1,10 @@
 import type { TaskView } from '../../engine/engine-contracts.js';
+import type { DashboardRow } from '../../views/task-order.js';
+import type { Tone } from '../text/theme.js';
+
 import { TERMINAL_STATUSES } from '../../tasks/task-state.js';
 import { sizeLabel, statusLabel } from '../../views/task-labels.js';
-import type { DashboardRow } from '../../views/task-order.js';
-import { span, spansWidth, type Span, type StyledLine } from '../text/styled-text.js';
-import type { Tone } from '../text/theme.js';
+import { span, type Span, spansWidth, type StyledLine } from '../text/styled-text.js';
 import { clipSpans, truncateSpans, truncateText } from '../text/word-wrap.js';
 
 /** The longest size, medium, plus two spaces. */
@@ -37,13 +38,18 @@ function statusText(row: DashboardRow): string {
 }
 
 function fittedWidth(texts: readonly string[]): number {
-  const longest = Math.max(0, ...texts.map((text) => text.length));
+  const longest = Math.max(0, ...texts.map(text => text.length));
+
   return longest === 0 ? 0 : Math.min(longest, COLUMN_TEXT_CAP) + COLUMN_GAP;
 }
 
 function widestShrinkable(columns: Record<SizedColumn, number>): SizedColumn | undefined {
-  const shrinkable = (Object.keys(columns) as SizedColumn[]).filter((key) => columns[key] > MIN_COLUMN_WIDTH);
-  return shrinkable.reduce<SizedColumn | undefined>((widest, key) => (widest === undefined || columns[key] > columns[widest] ? key : widest), undefined);
+  const shrinkable = (Object.keys(columns) as SizedColumn[]).filter(key => columns[key] > MIN_COLUMN_WIDTH);
+
+  return shrinkable.reduce<SizedColumn | undefined>(
+    (widest, key) => (widest === undefined || columns[key] > columns[widest] ? key : widest),
+    undefined
+  );
 }
 
 function shrinkToRoom(columns: Record<SizedColumn, number>, room: number): TaskRowColumns {
@@ -53,6 +59,7 @@ function shrinkToRoom(columns: Record<SizedColumn, number>, room: number): TaskR
     shrunk[widest] -= 1;
     widest = widestShrinkable(shrunk);
   }
+
   return shrunk;
 }
 
@@ -66,30 +73,43 @@ export function taskRowColumns(entries: readonly TaskRowEntry[], width: number):
     stage: fittedWidth(entries.map(({ row }) => row.view.task.stage)),
     waiting: fittedWidth(entries.flatMap(({ waiting }) => (waiting === undefined ? [] : [waiting]))),
   };
+
   return shrinkToRoom(columns, width - GUTTER_WIDTH - ID_WIDTH - SIZE_WIDTH - MIN_TITLE_WIDTH);
 }
 
 /** `text` padded to `width` columns, cut with an ellipsis so the two-space gap survives. */
 function cell(text: string, width: number): string {
-  if (width === 0) return '';
+  if (width === 0) {
+    return '';
+  }
+
   return truncateText(text, width - COLUMN_GAP).padEnd(width);
 }
 
 function statusTone(view: TaskView): Tone {
-  if (view.needsYou) return 'yellow';
-  if (view.task.status === 'running') return 'green';
+  if (view.needsYou) {
+    return 'yellow';
+  }
+  if (view.task.status === 'running') {
+    return 'green';
+  }
+
   return TERMINAL_STATUSES.has(view.task.status) ? 'dim' : 'text';
 }
 
 /** Three columns: the queue place right-aligned in two, or the needs-you marker. */
 function gutter(row: DashboardRow): Span {
-  if (row.queuePosition !== undefined) return span(`${String(row.queuePosition).padStart(2)} `, 'dim');
+  if (row.queuePosition !== undefined) {
+    return span(`${String(row.queuePosition).padStart(2)} `, 'dim');
+  }
+
   return span(row.view.needsYou ? '!  ' : '   ', 'yellow', { bold: true });
 }
 
 function columnSpans(entry: TaskRowEntry, columns: TaskRowColumns): Span[] {
   const { row, waiting } = entry;
   const { view } = row;
+
   return [
     gutter(row),
     span(view.task.id.padEnd(ID_WIDTH), 'bright', { bold: true }),
@@ -101,12 +121,16 @@ function columnSpans(entry: TaskRowEntry, columns: TaskRowColumns): Span[] {
 }
 
 function titleSpans(row: DashboardRow): Span[] {
-  return [span(row.view.task.title, 'text'), ...(row.queueMarker === undefined ? [] : [span(` (${row.queueMarker})`, 'dim')])];
+  return [
+    span(row.view.task.title, 'text'),
+    ...(row.queueMarker === undefined ? [] : [span(` (${row.queueMarker})`, 'dim')]),
+  ];
 }
 
 /** The row's spans within `width`: the sized columns, then the title in what is left, ending in an ellipsis when cut. */
 function rowSpans(entry: TaskRowEntry, request: { columns: TaskRowColumns; width: number }): Span[] {
   const columns = clipSpans(columnSpans(entry, request.columns), request.width);
+
   return [...columns, ...truncateSpans(titleSpans(entry.row), request.width - spansWidth(columns))];
 }
 
@@ -114,9 +138,14 @@ function rowSpans(entry: TaskRowEntry, request: { columns: TaskRowColumns; width
  * One task list row within `width`, its columns sized by `taskRowColumns` over every row of the list; the title is
  * the flexible last column. The selected row is filled cyan.
  */
-export function taskRowLine(request: TaskRowEntry & { selected: boolean; width: number; columns: TaskRowColumns }): StyledLine {
+export function taskRowLine(
+  request: TaskRowEntry & { selected: boolean; width: number; columns: TaskRowColumns }
+): StyledLine {
   const spans = rowSpans(request, { columns: request.columns, width: request.width });
-  if (!request.selected) return { spans };
+  if (!request.selected) {
+    return { spans };
+  }
   const filled = [...spans, span(' '.repeat(Math.max(request.width - spansWidth(spans), 0)), 'ink')];
-  return { spans: filled.map((piece) => ({ ...piece, tone: 'ink', background: 'cyan' })) };
+
+  return { spans: filled.map(piece => ({ ...piece, tone: 'ink', background: 'cyan' })) };
 }

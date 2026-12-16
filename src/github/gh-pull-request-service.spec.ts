@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
+import { processEnvironment } from '../env/process.environment.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { GhStub, type GhStubOptions } from '../testing/gh-stub.js';
 import { GhPullRequestService } from './gh-pull-request-service.js';
@@ -15,17 +15,26 @@ describe('GhPullRequestService', () => {
   const cleanups: Array<() => void> = [];
 
   afterEach(() => {
-    for (const cleanup of cleanups.splice(0)) cleanup();
+    for (const cleanup of cleanups.splice(0)) {
+      cleanup();
+    }
   });
 
   function stub(options: GhStubOptions = {}): GhStub {
     const gh = GhStub.create(options);
-    cleanups.push(() => gh.remove());
+
+    cleanups.push(() => {
+      gh.remove();
+    });
+
     return gh;
   }
 
   function service(pathEnv: string): GhPullRequestService {
-    return new GhPullRequestService({ launcher: new NodeProcessLauncher(), env: { PATH: pathEnv } });
+    return new GhPullRequestService({
+      launcher: new NodeProcessLauncher({ environment: processEnvironment() }),
+      env: { PATH: pathEnv },
+    });
   }
 
   it('returns the number gh prints for the branch', async () => {
@@ -47,14 +56,17 @@ describe('GhPullRequestService', () => {
 
   it('returns undefined when gh is not on PATH', async () => {
     const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-no-gh-'));
-    cleanups.push(() => fs.rmSync(emptyDir, { recursive: true, force: true }));
+
+    cleanups.push(() => {
+      fs.rmSync(emptyDir, { recursive: true, force: true });
+    });
 
     const number = await service(emptyDir).numberFor({ branch: BRANCH, cwd: os.tmpdir() });
 
     expect(number).toBeUndefined();
   });
 
-  it.each(['OPEN', 'CLOSED', 'MERGED'] as const)('finds the %s pull request for the branch', async (state) => {
+  it.each(['OPEN', 'CLOSED', 'MERGED'] as const)('finds the %s pull request for the branch', async state => {
     const gh = stub({ prNumber: 42, prState: state });
 
     const pullRequest = await service(gh.path()).find({ branch: BRANCH, cwd: os.tmpdir() });
@@ -71,7 +83,10 @@ describe('GhPullRequestService', () => {
 
   it('finds nothing when gh is not on PATH', async () => {
     const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-no-gh-'));
-    cleanups.push(() => fs.rmSync(emptyDir, { recursive: true, force: true }));
+
+    cleanups.push(() => {
+      fs.rmSync(emptyDir, { recursive: true, force: true });
+    });
 
     expect(await service(emptyDir).find({ branch: BRANCH, cwd: os.tmpdir() })).toBeUndefined();
   });
@@ -95,7 +110,10 @@ describe('GhPullRequestService', () => {
 
   it('throws a FactoryError when gh is not on PATH', async () => {
     const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-no-gh-'));
-    cleanups.push(() => fs.rmSync(emptyDir, { recursive: true, force: true }));
+
+    cleanups.push(() => {
+      fs.rmSync(emptyDir, { recursive: true, force: true });
+    });
 
     const closing = service(emptyDir).close({ number: 23, comment: 'Cancelled', cwd: os.tmpdir() });
 

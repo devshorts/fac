@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { FactoryPaths } from '../paths/factory-paths.js';
 import type { RunRecord } from '../tasks/task-state.js';
+
+import { FactoryPaths } from '../paths/factory-paths.js';
 import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
 import { LogPrinter } from './log-printer.js';
 
@@ -34,7 +34,11 @@ describe('LogPrinter', () => {
     const views = [taskView('T-001', { status: 'done', runs: [{ ...SKIPPED_RUN, stage: 'review', skipReason }] })];
     const app = new FakeFactoryApp(new FactoryPaths(root), views);
     const out: string[] = [];
-    const printer = new LogPrinter(app, 'T-001', { io: { out: (text) => out.push(text), err: () => undefined, isTerminal: false }, raw: false });
+
+    const printer = new LogPrinter(app, 'T-001', {
+      io: { out: text => out.push(text), err: () => undefined, isTerminal: false },
+      raw: false,
+    });
 
     printer.printLatest();
 
@@ -45,12 +49,20 @@ describe('LogPrinter', () => {
     const views = [taskView('T-001', { status: 'running', runs: [SKIPPED_RUN] })];
     const app = new FakeFactoryApp(new FactoryPaths(root), views);
     const out: string[] = [];
-    const printer = new LogPrinter(app, 'T-001', { io: { out: (text) => out.push(text), err: () => undefined, isTerminal: false }, raw: false });
+
+    const printer = new LogPrinter(app, 'T-001', {
+      io: { out: text => out.push(text), err: () => undefined, isTerminal: false },
+      raw: false,
+    });
+
     let polls = 0;
 
     await printer.follow(() => {
       polls += 1;
-      if (polls === 2) views[0] = taskView('T-001', { status: 'done', runs: [SKIPPED_RUN] });
+      if (polls === 2) {
+        views[0] = taskView('T-001', { status: 'done', runs: [SKIPPED_RUN] });
+      }
+
       return Promise.resolve();
     });
 

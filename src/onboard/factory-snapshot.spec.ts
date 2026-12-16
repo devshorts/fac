@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { snapshotFactoryDir } from './factory-snapshot.js';
@@ -26,8 +25,8 @@ describe('snapshotFactoryDir', () => {
   function listed(dir: string): string[] {
     return fs
       .readdirSync(dir, { recursive: true, withFileTypes: true })
-      .filter((entry) => !entry.isDirectory())
-      .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
+      .filter(entry => !entry.isDirectory())
+      .map(entry => path.relative(dir, path.join(entry.parentPath, entry.name)))
       .sort();
   }
 

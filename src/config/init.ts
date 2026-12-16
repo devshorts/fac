@@ -27,6 +27,7 @@ export function initFactory(paths: FactoryPaths, options: { force: boolean }): I
   const writer = new FactoryFileWriter(paths, options.force, result);
 
   const defaultsDir = packageDefaultsDir();
+
   for (const relative of listFilesRecursive(defaultsDir)) {
     writer.write(relative, fs.readFileSync(path.join(defaultsDir, relative), 'utf8'));
   }
@@ -39,7 +40,7 @@ class FactoryFileWriter {
   constructor(
     private readonly paths: FactoryPaths,
     private readonly force: boolean,
-    private readonly result: InitResult,
+    private readonly result: InitResult
   ) {}
 
   write(relativeToFactory: string, content: string): void {
@@ -47,6 +48,7 @@ class FactoryFileWriter {
     const reported = path.relative(this.paths.repoRoot, target);
     if (fs.existsSync(target) && !this.force) {
       this.result.skipped.push(reported);
+
       return;
     }
 
@@ -59,7 +61,7 @@ class FactoryFileWriter {
 function listFilesRecursive(root: string): string[] {
   return fs
     .readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)))
+    .filter(entry => entry.isFile())
+    .map(entry => path.relative(root, path.join(entry.parentPath, entry.name)))
     .sort();
 }

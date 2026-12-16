@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { dashboardRegions, hitTest, linkRegions, taskViewRegions, type HitRegion, type HitTarget } from './hit-regions.js';
+import {
+  dashboardRegions,
+  type HitRegion,
+  type HitTarget,
+  hitTest,
+  linkRegions,
+  taskViewRegions,
+} from './hit-regions.js';
 import { dashboardLayout, taskViewLayout, type TaskViewLayout } from './screen-layout.js';
 import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
 import { plainLine, span, type StyledLine } from './text/styled-text.js';
@@ -11,7 +18,11 @@ function pane(name: Extract<HitTarget, { kind: 'pane' }>['pane'], row?: number):
   return { kind: 'pane', pane: name, row };
 }
 
-function layoutAt(columns: number, rows: number, fileNames: readonly string[] = ['brief.md', 'plan.md']): TaskViewLayout {
+function layoutAt(
+  columns: number,
+  rows: number,
+  fileNames: readonly string[] = ['brief.md', 'plan.md']
+): TaskViewLayout {
   return taskViewLayout({ columns, rows, fileNames, decisionCount: 1, artifactRows: 3, notice: false });
 }
 
@@ -24,8 +35,12 @@ function regionsFor(state: Partial<ViewState>, options: { layout?: TaskViewLayou
       ],
       scroll: 0,
     },
-    'chat-history': { lines: [plainLine('first'), { spans: [span('see ', 'text'), span('x.y', 'code', { url: 'https://x.y' })] }], scroll: 1 },
+    'chat-history': {
+      lines: [plainLine('first'), { spans: [span('see ', 'text'), span('x.y', 'code', { url: 'https://x.y' })] }],
+      scroll: 1,
+    },
   };
+
   return taskViewRegions({
     layout: options.layout ?? layoutAt(100, 40),
     state: { ...INITIAL_VIEW, ...state },
@@ -109,6 +124,7 @@ describe('taskViewRegions', () => {
       notice: false,
       filesTab: { inputOpen: true, statusRows: 1 },
     });
+
     const regions = taskViewRegions({
       layout,
       state: { ...INITIAL_VIEW, tab: 'files', focus: 'input' },
@@ -160,12 +176,15 @@ describe('dashboardRegions', () => {
   it.each([
     { columns: 120, rows: 40, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 100, y: 10 } },
     { columns: 80, rows: 24, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 10, y: 20 } },
-  ])('maps each list line to its task and the detail at $columns x $rows', ({ columns, rows, rowPoint, detailPoint }) => {
-    const regions = dashboardRegions({ layout: dashboardLayout({ columns, rows }), lineTasks: window });
+  ])(
+    'maps each list line to its task and the detail at $columns x $rows',
+    ({ columns, rows, rowPoint, detailPoint }) => {
+      const regions = dashboardRegions({ layout: dashboardLayout({ columns, rows }), lineTasks: window });
 
-    expect(hitTest(regions, rowPoint)).toEqual(pane('dashboard-list', 5));
-    expect(hitTest(regions, detailPoint)).toEqual(pane('dashboard-detail'));
-  });
+      expect(hitTest(regions, rowPoint)).toEqual(pane('dashboard-list', 5));
+      expect(hitTest(regions, detailPoint)).toEqual(pane('dashboard-detail'));
+    }
+  );
 
   it('maps no row past the last task', () => {
     const regions = dashboardRegions({ layout: dashboardLayout({ columns: 120, rows: 40 }), lineTasks: [0, 1] });
@@ -175,7 +194,10 @@ describe('dashboardRegions', () => {
   });
 
   it('maps a group heading line to the list pane without a row', () => {
-    const regions = dashboardRegions({ layout: dashboardLayout({ columns: 120, rows: 40 }), lineTasks: [0, undefined, 1] });
+    const regions = dashboardRegions({
+      layout: dashboardLayout({ columns: 120, rows: 40 }),
+      lineTasks: [0, undefined, 1],
+    });
 
     expect(hitTest(regions, { x: 3, y: 3 })).toEqual(pane('dashboard-list'));
     expect(hitTest(regions, { x: 3, y: 4 })).toEqual(pane('dashboard-list', 1));
@@ -194,6 +216,6 @@ describe('dashboardRegions', () => {
   it('has no divider when stacked', () => {
     const regions = dashboardRegions({ layout: dashboardLayout({ columns: 80, rows: 24 }), lineTasks: [0, 1] });
 
-    expect(regions.some((region) => region.target.kind === 'divider')).toBe(false);
+    expect(regions.some(region => region.target.kind === 'divider')).toBe(false);
   });
 });

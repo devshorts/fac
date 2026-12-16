@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RunRecord } from '../tasks/task-state.js';
+
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { runCostUsd } from './run-cost.js';
 
 const START = '2026-01-01T00:00:00.000Z';
 
 function sessionRun(runId: string, costUsd?: number): RunRecord {
-  return EngineFixtures.run({ runId, stage: 'build', startedAt: START, sessionId: 'sess-1', ...(costUsd === undefined ? {} : { costUsd }) });
+  return EngineFixtures.run({
+    runId,
+    stage: 'build',
+    startedAt: START,
+    sessionId: 'sess-1',
+    ...(costUsd === undefined ? {} : { costUsd }),
+  });
 }
 
 describe('runCostUsd', () => {

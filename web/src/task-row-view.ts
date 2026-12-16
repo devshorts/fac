@@ -1,9 +1,10 @@
 import type { TaskView } from '../../src/engine/task-view.js';
-import { TERMINAL_STATUSES, type TaskStatus } from '../../src/tasks/task-state.js';
+
+import { type TaskStatus, TERMINAL_STATUSES } from '../../src/tasks/task-state.js';
 import { taskStats } from '../../src/views/task-stats.js';
 import { shortDuration } from './durations.js';
 
-export type Tone = 'yellow' | 'red' | 'cyan' | 'green' | 'muted';
+export type Tone = 'cyan' | 'green' | 'muted' | 'red' | 'yellow';
 
 const STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
   awaiting_gate: 'waiting on you',
@@ -30,6 +31,7 @@ const STATUS_TONES: Readonly<Record<TaskStatus, Tone>> = {
 /** The pill word, e.g. "waiting on you"; a stale driver appends " (stale)". */
 export function pillLabel(view: TaskView): string {
   const word = STATUS_WORDS[view.task.status];
+
   return view.stale ? `${word} (stale)` : word;
 }
 
@@ -41,22 +43,30 @@ export function statusTone(view: TaskView): Tone {
 function stageStartedAt(view: TaskView): string | undefined {
   const { runs, stage } = view.task;
   let startedAt: string | undefined;
+
   for (const run of runs.toReversed()) {
-    if (run.stage !== stage) break;
+    if (run.stage !== stage) {
+      break;
+    }
     startedAt = run.startedAt;
   }
+
   return startedAt;
 }
 
 /** "In stage": time in the current stage, or a done or cancelled task's total wall time; "-" when unknown. */
 export function inStageText(view: TaskView, stages: readonly string[], now: Date): string {
-  if (TERMINAL_STATUSES.has(view.task.status)) return shortDuration(taskStats(view.task, stages).total.wallMs);
+  if (TERMINAL_STATUSES.has(view.task.status)) {
+    return shortDuration(taskStats(view.task, stages).total.wallMs);
+  }
   const startedAt = stageStartedAt(view);
+
   return startedAt === undefined ? '-' : shortDuration(now.getTime() - Date.parse(startedAt));
 }
 
 /** "review 2, build 1", or "-" without loops. */
 export function loopsText(view: TaskView): string {
   const loops = Object.entries(view.task.loops).filter(([, count]) => count > 0);
+
   return loops.length === 0 ? '-' : loops.map(([stage, count]) => `${stage} ${count}`).join(', ');
 }

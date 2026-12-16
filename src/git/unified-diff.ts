@@ -1,7 +1,7 @@
 import parseGitDiff, { type AnyChunk, type AnyFileChange, type AnyLineChange } from 'parse-git-diff';
 
-export type DiffFileStatus = 'added' | 'modified' | 'deleted' | 'renamed';
-export type DiffLineKind = 'add' | 'del' | 'context';
+export type DiffFileStatus = 'added' | 'deleted' | 'modified' | 'renamed';
+export type DiffLineKind = 'add' | 'context' | 'del';
 
 export interface DiffLine {
   readonly kind: DiffLineKind;
@@ -45,25 +45,33 @@ type TextChunk = Extract<AnyChunk, { type: 'Chunk' }>;
  * parse-git-diff stops at the first section it cannot read and would drop every file after it. Each path appears once.
  */
 export function parseUnifiedDiff(text: string): DiffFile[] {
-  const files = fileSections(text).flatMap((section) => {
+  const files = fileSections(text).flatMap(section => {
     const [file] = parseGitDiff(section).files;
+
     return file === undefined ? [] : [toDiffFile(file, section)];
   });
+
   return joinTypeChanges(files);
 }
 
 /** git prints a file whose type changed, such as one replaced by a symlink, as a deletion and then an addition. */
 function joinTypeChanges(files: readonly DiffFile[]): DiffFile[] {
   return files.flatMap((file, index) => {
-    if (files[index - 1]?.path === file.path) return [];
+    if (files[index - 1]?.path === file.path) {
+      return [];
+    }
     const next = files[index + 1];
+
     return next?.path === file.path ? [typeChange(file, next)] : [file];
   });
 }
 
 function typeChange(removed: DiffFile, added: DiffFile): DiffFile {
   const identity = { path: added.path, oldPath: undefined, status: 'modified' } as const;
-  if (removed.binary || added.binary) return { ...identity, binary: true, additions: 0, deletions: 0, hunks: [] };
+  if (removed.binary || added.binary) {
+    return { ...identity, binary: true, additions: 0, deletions: 0, hunks: [] };
+  }
+
   return {
     ...identity,
     binary: false,
@@ -75,23 +83,24 @@ function typeChange(removed: DiffFile, added: DiffFile): DiffFile {
 
 /** Only a section's first line starts with `diff --git`: every line inside a hunk starts with a marker. */
 function fileSections(text: string): string[] {
-  return text.split(/(?<=\n)(?=diff --git )/).filter((section) => section.startsWith(FILE_START));
+  return text.split(/(?<=\n)(?=diff --git )/).filter(section => section.startsWith(FILE_START));
 }
 
 function toDiffFile(file: AnyFileChange, section: string): DiffFile {
-  const binary = file.chunks.some((chunk) => chunk.type === 'BinaryFilesChunk');
+  const binary = file.chunks.some(chunk => chunk.type === 'BinaryFilesChunk');
   const hunks = file.chunks.filter((chunk): chunk is TextChunk => chunk.type === 'Chunk').map(toHunk);
-  const lines = hunks.flatMap((hunk) => hunk.lines);
+  const lines = hunks.flatMap(hunk => hunk.lines);
+
   return {
     ...identityOf(file, section),
     binary,
-    additions: lines.filter((line) => line.kind === 'add').length,
-    deletions: lines.filter((line) => line.kind === 'del').length,
+    additions: lines.filter(line => line.kind === 'add').length,
+    deletions: lines.filter(line => line.kind === 'del').length,
     hunks,
   };
 }
 
-function identityOf(file: AnyFileChange, section: string): Pick<DiffFile, 'path' | 'oldPath' | 'status'> {
+function identityOf(file: AnyFileChange, section: string): Pick<DiffFile, 'oldPath' | 'path' | 'status'> {
   switch (file.type) {
     case 'RenamedFile':
       return { status: 'renamed', path: unquoted(file.pathAfter), oldPath: unquoted(file.pathBefore) };
@@ -111,8 +120,11 @@ function identityOf(file: AnyFileChange, section: string): Pick<DiffFile, 'path'
  * leaves the tab git writes after a name with spaces.
  */
 function pathOf(file: { readonly path: string; readonly chunks: readonly AnyChunk[] }, section: string): string {
-  if (file.chunks.length === 0) return headerPath(section);
+  if (file.chunks.length === 0) {
+    return headerPath(section);
+  }
   const name = file.path.replace(/\t$/, '');
+
   return name.startsWith('"') ? withoutPrefix(unquoted(name)) : name;
 }
 
@@ -123,6 +135,7 @@ function pathOf(file: { readonly path: string; readonly chunks: readonly AnyChun
 function headerPath(section: string): string {
   const [firstLine = ''] = section.split('\n', 1);
   const names = firstLine.slice(FILE_START.length);
+
   return withoutPrefix(unquoted(names.slice((names.length + 1) / 2)));
 }
 
@@ -134,11 +147,14 @@ const ESCAPED: Readonly<Record<string, string>> = { a: '\u0007', b: '\b', t: '\t
 
 /** Undoes git's C-style quoting of names with control characters, quotes or backslashes. */
 function unquoted(name: string): string {
-  if (!name.startsWith('"')) return name;
+  if (!name.startsWith('"')) {
+    return name;
+  }
+
   return name
     .slice(1, -1)
     .replace(/\\([0-7]{3}|.)/g, (_match, code: string) =>
-      code.length === 3 ? String.fromCharCode(Number.parseInt(code, 8)) : (ESCAPED[code] ?? code),
+      code.length === 3 ? String.fromCharCode(Number.parseInt(code, 8)) : (ESCAPED[code] ?? code)
     );
 }
 
@@ -149,6 +165,7 @@ function rangeText(range: TextChunk['fromFileRange']): string {
 
 function headerOf(chunk: TextChunk): string {
   const ranges = `@@ -${rangeText(chunk.fromFileRange)} +${rangeText(chunk.toFileRange)} @@`;
+
   return chunk.context === undefined ? ranges : `${ranges} ${chunk.context}`;
 }
 

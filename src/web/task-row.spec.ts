@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
@@ -24,7 +23,11 @@ describe('buildTaskRow', () => {
   });
 
   function row(taskId: string) {
-    return buildTaskRow(fixture.app, new RunLogCaches(fixture.app), readTaskRowSource(fixture.app, fixture.app.getTask(taskId)));
+    return buildTaskRow(
+      fixture.app,
+      new RunLogCaches(fixture.app),
+      readTaskRowSource(fixture.app, fixture.app.getTask(taskId))
+    );
   }
 
   it('gives a task at a gate its questions, answer commands and fac approve', () => {
@@ -35,9 +38,11 @@ describe('buildTaskRow', () => {
     expect(gated.stages).toEqual(['synthesize', 'build']);
     expect(gated.persona).toEqual({ persona: 'synthesizer', runner: 'claude' });
     expect(gated.gate?.kind).toBe('questions');
-    if (gated.gate?.kind !== 'questions') throw new Error('expected questions');
+    if (gated.gate?.kind !== 'questions') {
+      throw new Error('expected questions');
+    }
     expect(gated.gate.questions.questions[0]?.question).toBe(STORE_QUESTION);
-    expect(gated.gate.answerCommands['store']).toBe(`fac answer T-001 --json '{"answers":{"store":"Redis"}}'`);
+    expect(gated.gate.answerCommands.store).toBe('fac answer T-001 --json \'{"answers":{"store":"Redis"}}\'');
     expect(gated.next).toEqual({ kind: 'approve', command: 'fac approve T-001' });
     expect(gated.openCommand).toBe('fac open T-001');
   });
@@ -76,7 +81,7 @@ describe('buildTaskRow', () => {
     const dashboard = buildDashboardResponse(fixture.app, new RunLogCaches(fixture.app));
 
     expect(dashboard.stages).toEqual(['synthesize', 'build']);
-    expect(dashboard.tasks.map((task) => task.view.task.id)).toEqual(['T-001', 'T-004', 'T-002', 'T-003']);
+    expect(dashboard.tasks.map(task => task.view.task.id)).toEqual(['T-001', 'T-004', 'T-002', 'T-003']);
   });
 });
 
@@ -86,10 +91,18 @@ describe('buildTaskRow over a fake app', () => {
       taskView('T-001', { status: 'running', stale: true }),
       taskView('T-002', { status: 'running', stale: true, note: 'killed' }),
     ]);
+
     const logs = new RunLogCaches(app);
 
-    expect(buildTaskRow(app, logs, readTaskRowSource(app, app.getTask('T-001'))).next).toEqual({ kind: 'none', note: 'driver stopped' });
-    expect(buildTaskRow(app, logs, readTaskRowSource(app, app.getTask('T-002'))).next).toEqual({ kind: 'none', note: 'killed' });
+    expect(buildTaskRow(app, logs, readTaskRowSource(app, app.getTask('T-001'))).next).toEqual({
+      kind: 'none',
+      note: 'driver stopped',
+    });
+
+    expect(buildTaskRow(app, logs, readTaskRowSource(app, app.getTask('T-002'))).next).toEqual({
+      kind: 'none',
+      note: 'killed',
+    });
   });
 
   it('takes the stages, persona and key file of an onboard task from the onboarding workflow', () => {
@@ -107,7 +120,15 @@ describe('buildTaskRow over a fake app', () => {
   it('finds the pull request a command run printed', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-row-'));
     const paths = new FactoryPaths(root);
-    const run = { runId: 'p1', stage: 'pr', kind: 'command' as const, startedAt: '2026-01-01T10:00:00.000Z', logPath: 'runs/p1.jsonl' };
+
+    const run = {
+      runId: 'p1',
+      stage: 'pr',
+      kind: 'command' as const,
+      startedAt: '2026-01-01T10:00:00.000Z',
+      logPath: 'runs/p1.jsonl',
+    };
+
     const app = new FakeFactoryApp(paths, [taskView('T-001', { status: 'running', stage: 'plan', runs: [run] })]);
     fs.mkdirSync(path.join(paths.taskDir('T-001'), 'runs'), { recursive: true });
     fs.writeFileSync(path.join(paths.taskDir('T-001'), run.logPath), 'https://github.com/acme/app/pull/41\n');

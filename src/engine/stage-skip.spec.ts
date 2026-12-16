@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Stage } from '../config/schema.js';
 import type { RunRecord, TaskSizing } from '../tasks/task-state.js';
+
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { requireStage } from './stage-lookup.js';
 import { stageSkipReason } from './stage-skip.js';
@@ -15,6 +16,7 @@ function stage(fields: Partial<Pick<Stage, 'sizes' | 'skipUnless'>>): Stage {
       { name: 'synth', description: 'Synth', persona: 'synthesizer', ...fields },
     ],
   });
+
   return requireStage(workflow, 'synth');
 }
 
@@ -30,7 +32,13 @@ const CONFLICT_REASON = 'rebase conflict at "pr": only the conflict fix is new';
 describe('stageSkipReason', () => {
   it.each([
     { name: 'no sizes', stage: stage({}), size: SMALL, runs: [], expected: undefined },
-    { name: 'size in the list', stage: stage({ sizes: ['medium', 'large'] }), size: LARGE, runs: [], expected: undefined },
+    {
+      name: 'size in the list',
+      stage: stage({ sizes: ['medium', 'large'] }),
+      size: LARGE,
+      runs: [],
+      expected: undefined,
+    },
     {
       name: 'size not in the list',
       stage: stage({ sizes: ['medium', 'large'] }),
@@ -38,7 +46,13 @@ describe('stageSkipReason', () => {
       runs: [],
       expected: 'size small is not in [medium, large]',
     },
-    { name: 'unsized task runs a sized stage', stage: stage({ sizes: ['large'] }), size: undefined, runs: [], expected: undefined },
+    {
+      name: 'unsized task runs a sized stage',
+      stage: stage({ sizes: ['large'] }),
+      size: undefined,
+      runs: [],
+      expected: undefined,
+    },
     {
       name: 'referenced run said YES',
       stage: stage(SKIP_UNLESS),
@@ -53,7 +67,13 @@ describe('stageSkipReason', () => {
       runs: [critique({ flags: { FINDINGS: false } })],
       expected: '"critique" reported FINDINGS: NO',
     },
-    { name: 'referenced run gave no flag', stage: stage(SKIP_UNLESS), size: undefined, runs: [critique()], expected: undefined },
+    {
+      name: 'referenced run gave no flag',
+      stage: stage(SKIP_UNLESS),
+      size: undefined,
+      runs: [critique()],
+      expected: undefined,
+    },
     {
       name: 'the latest referenced run counts',
       stage: stage(SKIP_UNLESS),
@@ -61,7 +81,13 @@ describe('stageSkipReason', () => {
       runs: [critique({ runId: 'a', flags: { FINDINGS: false } }), critique({ runId: 'b', flags: { FINDINGS: true } })],
       expected: undefined,
     },
-    { name: 'referenced stage never ran', stage: stage(SKIP_UNLESS), size: undefined, runs: [], expected: '"critique" did not run' },
+    {
+      name: 'referenced stage never ran',
+      stage: stage(SKIP_UNLESS),
+      size: undefined,
+      runs: [],
+      expected: '"critique" did not run',
+    },
     {
       name: 'referenced stage was skipped',
       stage: stage(SKIP_UNLESS),
@@ -83,7 +109,11 @@ describe('stageSkipReason', () => {
   it.each([
     { name: 'a conflict fix skips a listed stage', stage: stage({}), expected: CONFLICT_REASON },
     { name: 'a conflict fix takes precedence over skipUnless', stage: stage(SKIP_UNLESS), expected: CONFLICT_REASON },
-    { name: 'size takes precedence over a conflict fix', stage: stage({ sizes: ['large'] }), expected: 'size small is not in [large]' },
+    {
+      name: 'size takes precedence over a conflict fix',
+      stage: stage({ sizes: ['large'] }),
+      expected: 'size small is not in [large]',
+    },
   ])('$name', ({ stage: subject, expected }) => {
     const task = { size: SMALL, runs: [], conflictFix: { stage: 'pr', skips: ['synth'] } };
 

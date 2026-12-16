@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
+
 import { systemTimerScheduler } from './timer-scheduler.js';
 
 describe('systemTimerScheduler', () => {
   it('runs the callback after the delay', async () => {
-    const fired = await new Promise<boolean>((resolve) => {
-      systemTimerScheduler.schedule(1, () => resolve(true));
+    const fired = await new Promise<boolean>(resolve => {
+      systemTimerScheduler.schedule(1, () => {
+        resolve(true);
+      });
     });
 
     expect(fired).toBe(true);
@@ -18,7 +21,8 @@ describe('systemTimerScheduler', () => {
         fired = true;
       })
       .cancel();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    await new Promise(resolve => setTimeout(resolve, 20));
 
     expect(fired).toBe(false);
   });

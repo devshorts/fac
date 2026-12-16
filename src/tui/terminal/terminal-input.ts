@@ -1,8 +1,8 @@
-import { useInput, useStdin, type Key } from 'ink';
+import { type Key, useInput, useStdin } from 'ink';
 import { useEffect, useEffectEvent } from 'react';
 
-import { mouseEventsIn, parseMouseInput, type MouseEvent } from './mouse-events.js';
-import { StdinReadTap, type ReadableWithRead } from './stdin-read-tap.js';
+import { type MouseEvent, mouseEventsIn, parseMouseInput } from './mouse-events.js';
+import { StdinReadTap } from './stdin-read-tap.js';
 
 export interface TerminalInputHandlers {
   readonly onKey: (input: string, key: Key) => void;
@@ -21,20 +21,26 @@ export interface TerminalInputOptions {
 export function useTerminalInput(handlers: TerminalInputHandlers, options: TerminalInputOptions): void {
   const { stdin } = useStdin();
   const mouseActive = (options.mouseActive ?? options.isActive) && handlers.onMouse !== undefined;
+
   const onChunk = useEffectEvent((chunk: string) => {
-    mouseEventsIn(chunk).forEach((event) => handlers.onMouse?.(event));
+    mouseEventsIn(chunk).forEach(event => handlers.onMouse?.(event));
   });
 
   useInput(
     (input, key) => {
-      if (parseMouseInput(input) !== undefined) return;
+      if (parseMouseInput(input) !== undefined) {
+        return;
+      }
       handlers.onKey(input, key);
     },
-    { isActive: options.isActive },
+    { isActive: options.isActive }
   );
 
   useEffect(() => {
-    if (!mouseActive) return undefined;
-    return StdinReadTap.subscribe(stdin as unknown as ReadableWithRead, onChunk);
+    if (!mouseActive) {
+      return undefined;
+    }
+
+    return StdinReadTap.subscribe(stdin, onChunk);
   }, [stdin, mouseActive]);
 }

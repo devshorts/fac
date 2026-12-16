@@ -12,17 +12,23 @@ describe('task commands', () => {
 
   it('answers a question with its first option, without the recommended suffix', () => {
     const [store, formats] = GateFixture.validGate().questions;
-    if (store === undefined || formats === undefined) throw new Error('fixture has two questions');
+    if (store === undefined || formats === undefined) {
+      throw new Error('fixture has two questions');
+    }
 
-    expect(answerCommandLine('T-001', store)).toBe(`fac answer T-001 --json '{"answers":{"store":"Redis"}}'`);
-    expect(answerCommandLine('T-001', formats)).toBe(`fac answer T-001 --json '{"answers":{"formats":["CSV"]}}'`);
+    expect(answerCommandLine('T-001', store)).toBe('fac answer T-001 --json \'{"answers":{"store":"Redis"}}\'');
+    expect(answerCommandLine('T-001', formats)).toBe('fac answer T-001 --json \'{"answers":{"formats":["CSV"]}}\'');
   });
 
   it('quotes an apostrophe in the option label for the shell', () => {
     const [store] = GateFixture.validGate().questions;
-    if (store === undefined) throw new Error('fixture has a question');
+    if (store === undefined) {
+      throw new Error('fixture has a question');
+    }
     const question = { ...store, options: [{ label: "Bob's store", description: 'Ours.' }] };
 
-    expect(answerCommandLine('T-001', question)).toBe(`fac answer T-001 --json '{"answers":{"store":"Bob'\\''s store"}}'`);
+    expect(answerCommandLine('T-001', question)).toBe(
+      'fac answer T-001 --json \'{"answers":{"store":"Bob\'\\\'\'s store"}}\''
+    );
   });
 });

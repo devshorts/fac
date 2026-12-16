@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { UserConfigPaths } from './user-config-paths.js';
@@ -24,7 +23,7 @@ describe('UserConfigPaths', () => {
     expect(paths.uiPreferencesFile).toBe(path.join(root, 'fac', 'ui.yml'));
   });
 
-  it.each([undefined, ''])('falls back to ~/.config when XDG_CONFIG_HOME is %j', (xdgConfigHome) => {
+  it.each([undefined, ''])('falls back to ~/.config when XDG_CONFIG_HOME is %j', xdgConfigHome => {
     const paths = UserConfigPaths.resolve({ xdgConfigHome, home: root });
 
     expect(paths.keybindingsFile).toBe(path.join(root, '.config', 'fac', 'keybindings.yml'));

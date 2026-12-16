@@ -11,6 +11,11 @@ export interface TimerScheduler {
 export const systemTimerScheduler: TimerScheduler = {
   schedule(delayMs, callback) {
     const handle = setTimeout(callback, delayMs);
-    return { cancel: () => clearTimeout(handle) };
+
+    return {
+      cancel: () => {
+        clearTimeout(handle);
+      },
+    };
   },
 };

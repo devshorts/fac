@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildDecisionLog } from '../tasks/decision-log.js';
 import type { InboxEvent } from '../tasks/task-state.js';
+
+import { buildDecisionLog } from '../tasks/decision-log.js';
 import { buildDecisions } from './task-decisions.js';
 
 function cardLines(events: InboxEvent[], decisionsLines: string[] = []): string[] {
@@ -17,7 +18,7 @@ describe('buildDecisions', () => {
         { type: 'message', text: 'Keep it small.', at: '2026-01-01T12:30:00.000Z' },
         { type: 'reply', stage: 'design', text: 'Use tabs.\nNot a modal.', at: '2026-01-01T13:00:00.000Z' },
       ],
-      ['# Decisions', '- Tabs, not a modal (designer)', 'not a list line'],
+      ['# Decisions', '- Tabs, not a modal (designer)', 'not a list line']
     );
 
     expect(decisions).toEqual([
@@ -40,7 +41,14 @@ describe('buildDecisions', () => {
     const answers = [{ id: 'store', question: 'Which store?', choices: ['Redis'] }];
 
     const decisions = cardLines([
-      { type: 'reply', stage: 'plan', text: 'Answers to the gate questions:', at: '2026-01-01T11:00:00.000Z', source: 'tui', answers },
+      {
+        type: 'reply',
+        stage: 'plan',
+        text: 'Answers to the gate questions:',
+        at: '2026-01-01T11:00:00.000Z',
+        source: 'tui',
+        answers,
+      },
     ]);
 
     expect(decisions).toEqual(['Answered plan (TUI): Which store? -> Redis']);

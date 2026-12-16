@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TaskState, TaskStatus } from '../tasks/task-state.js';
+
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { occupiesSlot, tasksToStart, type SlotTask } from './start-policy.js';
+import { occupiesSlot, type SlotTask, tasksToStart } from './start-policy.js';
 
 const STARTED_RUN = EngineFixtures.run({ stage: 'plan', startedAt: '2026-01-01T00:00:00.000Z' });
 

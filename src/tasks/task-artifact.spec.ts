@@ -27,9 +27,9 @@ describe('parseArtifactUrl', () => {
     expect(parseArtifactUrl('https://claude.ai/artifact/x')).toBe('https://claude.ai/artifact/x');
   });
 
-  it.each(['ftp://x', 'not a url', 'http://claude.ai/artifact/x'])('rejects %s and quotes it', (raw) => {
+  it.each(['ftp://x', 'not a url', 'http://claude.ai/artifact/x'])('rejects %s and quotes it', raw => {
     expect(() => parseArtifactUrl(raw)).toThrow(
-      new FactoryError(`"${raw}" is not an https:// URL, e.g. https://claude.ai/artifact/abc`),
+      new FactoryError(`"${raw}" is not an https:// URL, e.g. https://claude.ai/artifact/abc`)
     );
   });
 });

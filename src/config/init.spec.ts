@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { formatPersonas } from '../cli/inspect-commands.js';
@@ -31,8 +30,9 @@ describe('initFactory', () => {
     expect(result.created).toContain('.factory/context/README.md');
     expect(result.created).toContain('.factory/.gitignore');
     expect(fs.readFileSync(path.join(paths.factoryDir, '.gitignore'), 'utf8')).toBe('worktrees/\ntasks/\nweb.json\n');
+
     expect(fs.readFileSync(paths.workflowFile, 'utf8')).toBe(
-      fs.readFileSync(path.join(packageDefaultsDir(), 'factory.yaml'), 'utf8'),
+      fs.readFileSync(path.join(packageDefaultsDir(), 'factory.yaml'), 'utf8')
     );
   });
 
@@ -47,7 +47,12 @@ describe('initFactory', () => {
       reads: ['brief.md'],
       writes: [],
     });
-    expect(formatPersonas(config).split('\n').find((line) => line.startsWith('onboarder'))).toContain('claude');
+
+    expect(
+      formatPersonas(config)
+        .split('\n')
+        .find(line => line.startsWith('onboarder'))
+    ).toContain('claude');
   });
 
   it('keeps existing files unless forced', () => {

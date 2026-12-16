@@ -5,19 +5,19 @@ export class ScriptedChannel implements RunChannel {
   readonly messages: string[] = [];
   private readonly controls: RunControl[] = [];
 
-  queueMessage(text: string): void {
-    this.messages.push(text);
+  control(): RunControl {
+    return this.controls.shift() ?? 'continue';
   }
 
   queueControl(control: RunControl): void {
     this.controls.push(control);
   }
 
-  takeMessages(): string[] {
-    return this.messages.splice(0);
+  queueMessage(text: string): void {
+    this.messages.push(text);
   }
 
-  control(): RunControl {
-    return this.controls.shift() ?? 'continue';
+  takeMessages(): string[] {
+    return this.messages.splice(0);
   }
 }

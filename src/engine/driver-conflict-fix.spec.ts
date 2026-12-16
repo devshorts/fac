@@ -1,8 +1,9 @@
 import fs from 'node:fs';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { RunRecord } from '../tasks/task-state.js';
+
+import { anyString } from '../testing/asymmetric-matchers.js';
 import { ConflictFixScenario, type ConflictFixScenarioOptions } from '../testing/conflict-fix-scenario.js';
 import { CONFLICT_INSTRUCTION } from './rebase-conflict.js';
 
@@ -28,11 +29,11 @@ afterEach(() => {
 });
 
 function stagesAndKinds(runs: RunRecord[]): [string, string][] {
-  return runs.map((run) => [run.stage, run.kind]);
+  return runs.map(run => [run.stage, run.kind]);
 }
 
 function skipReasons(runs: RunRecord[]): (string | undefined)[] {
-  return runs.filter((run) => run.kind === 'skipped').map((run) => run.skipReason);
+  return runs.filter(run => run.kind === 'skipped').map(run => run.skipReason);
 }
 
 describe('TaskDriver conflict fix', () => {
@@ -43,6 +44,7 @@ describe('TaskDriver conflict fix', () => {
 
     expect(done.status).toBe('done');
     const after = runsAfterConflict(done, 'pr');
+
     expect(stagesAndKinds(after)).toEqual([
       ['build', 'persona'],
       ['structure', 'skipped'],
@@ -51,6 +53,7 @@ describe('TaskDriver conflict fix', () => {
       ['ci', 'persona'],
       ['merge', 'command'],
     ]);
+
     const reason = 'rebase conflict at "pr": only the conflict fix is new';
     expect(skipReasons(after)).toEqual([reason, reason]);
     expect(personaRuns(done, 'structure')).toBe(1);
@@ -64,14 +67,14 @@ describe('TaskDriver conflict fix', () => {
       ...scenario.passing('structure', 'review'),
       scenario.ciWhileMainAdvances('other task'),
       scenario.conflictFix(),
-      ...scenario.passing('ci'),
+      ...scenario.passing('ci')
     );
 
     const done = await scenario.drive();
 
     expect(done.status).toBe('done');
     const after = runsAfterConflict(done, 'merge');
-    expect(after.filter((run) => run.kind !== 'skipped').map((run) => run.stage)).toEqual(['build', 'pr', 'ci', 'merge']);
+    expect(after.filter(run => run.kind !== 'skipped').map(run => run.stage)).toEqual(['build', 'pr', 'ci', 'merge']);
     const reason = 'rebase conflict at "merge": only the conflict fix is new';
     expect(skipReasons(after)).toEqual([reason, reason]);
     expect(personaRuns(done, 'structure')).toBe(1);
@@ -90,9 +93,10 @@ describe('TaskDriver conflict fix', () => {
       conflictLoops: { pr: 6 },
       note: 'rebase conflict persisted after 6 attempts; conflicting files: shared.txt',
     });
-    expect(blocked.loops['pr']).toBeUndefined();
+
+    expect(blocked.loops.pr).toBeUndefined();
     expect(blocked.conflictFix).toBeUndefined();
-    expect(['build', 'structure', 'review'].map((stage) => personaRuns(blocked, stage))).toEqual([6, 1, 1]);
+    expect(['build', 'structure', 'review'].map(stage => personaRuns(blocked, stage))).toEqual([6, 1, 1]);
     expect(scenario.harness.runner.remaining).toBe(0);
   });
 
@@ -116,11 +120,11 @@ describe('TaskDriver conflict fix', () => {
     const done = await scenario.drive();
 
     expect(done.status).toBe('done');
-    expect(done.loops['pr']).toBeUndefined();
-    expect(['build', 'structure', 'review'].map((stage) => personaRuns(done, stage))).toEqual([2, 1, 1]);
+    expect(done.loops.pr).toBeUndefined();
+    expect(['build', 'structure', 'review'].map(stage => personaRuns(done, stage))).toEqual([2, 1, 1]);
     const feedback = scenario.harness.runner.runs[3]?.request.firstMessage ?? '';
     expect(feedback).toContain(CONFLICT_INSTRUCTION);
-    expect(sharedFiles.filter((file) => !feedback.includes(file))).toEqual([]);
+    expect(sharedFiles.filter(file => !feedback.includes(file))).toEqual([]);
   });
 
   it('resumes a blocked task from build with the conflict report', async () => {
@@ -132,7 +136,13 @@ describe('TaskDriver conflict fix', () => {
     harness.app.resume(taskId, { from: 'build' });
 
     expect(harness.starter.started).toEqual([taskId]);
-    expect(harness.store.readInbox(taskId, 0).events.at(-1)).toEqual({ type: 'resume', from: 'build', at: expect.any(String) });
+
+    expect(harness.store.readInbox(taskId, 0).events.at(-1)).toEqual({
+      type: 'resume',
+      from: 'build',
+      at: anyString(),
+    });
+
     const lines = fs.readFileSync(harness.repo.paths.inboxFile(taskId), 'utf8').trim().split('\n');
     expect(lines.at(-1)).toMatch(/^{"type":"resume","from":"build","at":"[^"]+"}$/);
 

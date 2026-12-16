@@ -17,7 +17,12 @@ describe('in stage text', () => {
     const view = taskView('T-001', {
       status: 'cancelled',
       stage: 'build',
-      runs: [{ ...commandRun('r1', { stage: 'build', startedAt: '2026-01-01T00:00:00.000Z' }), endedAt: '2026-01-01T00:02:00.000Z' }],
+      runs: [
+        {
+          ...commandRun('r1', { stage: 'build', startedAt: '2026-01-01T00:00:00.000Z' }),
+          endedAt: '2026-01-01T00:02:00.000Z',
+        },
+      ],
     });
 
     expect(inStageText(view, ['plan', 'build'], new Date('2026-01-02T00:00:00.000Z'))).toBe('2m');

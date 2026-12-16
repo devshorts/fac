@@ -1,12 +1,13 @@
-import { Card } from '../../card.js';
 import type { DispatchedAction } from '../../key-actions.js';
-import { useKeyBindings } from '../../key-bindings-context.js';
 import type { LineEditorState } from '../../line-editor.js';
+
+import { Card } from '../../card.js';
+import { useKeyBindings } from '../../key-bindings-context.js';
 import { useLineInputKeys } from '../../line-input-keys.js';
 import { lineInputSpans } from '../../line-input-spans.js';
 import { FILE_CHAT_INPUT_ROWS, innerWidth } from '../../screen-layout.js';
 import { StyledLineText } from '../../text/styled-line.js';
-import { fileChatPlaceholder, fileChatRoute, fileChatTitle, type FileChatSubject } from './file-chat.js';
+import { fileChatPlaceholder, fileChatRoute, type FileChatSubject, fileChatTitle } from './file-chat.js';
 
 export interface FileChatInputProps extends FileChatSubject {
   /** Takes keys only when true: it stays on screen under an open prompt. */
@@ -30,6 +31,7 @@ export function FileChatInput(props: FileChatInputProps) {
   const textWidth = innerWidth(width);
   const title = fileChatTitle({ task, file, hunk, persona, width: textWidth });
   const placeholder = fileChatPlaceholder(fileChatRoute(task.status), hunk);
+
   useLineInputKeys({
     keyBindings,
     scope: 'files-input',

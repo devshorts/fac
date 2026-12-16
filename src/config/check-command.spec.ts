@@ -12,7 +12,7 @@ describe('parseCheckCommand', () => {
     expect(parseCheckCommand('a&&b && c')).toEqual({ ok: true, segments: ['a', 'b', 'c'] });
   });
 
-  it.each(CHECK_COMMAND_FORBIDDEN.map((c) => [c]))('rejects the forbidden character %j', (c) => {
+  it.each(CHECK_COMMAND_FORBIDDEN.map(c => [c]))('rejects the forbidden character %j', c => {
     expect(parseCheckCommand(`pnpm check ${c} x`)).toEqual({
       ok: false,
       reason: `contains ${JSON.stringify(c)}; ${SCRIPT_HINT}`,

@@ -7,14 +7,27 @@ const persona = (name: string) => ({ name, description: name, persona: name });
 const command = (name: string) => ({ name, description: name, run: 'true' });
 
 const workflow = EngineFixtures.workflow({
-  stages: [persona('build'), persona('structure'), persona('review'), command('lint'), persona('audit'), command('pr'), command('merge')],
+  stages: [
+    persona('build'),
+    persona('structure'),
+    persona('review'),
+    command('lint'),
+    persona('audit'),
+    command('pr'),
+    command('merge'),
+  ],
 });
 
 describe('startConflictFix', () => {
   it('lists the stages between onFail and the conflict stage', () => {
-    const reviewsThenPr = EngineFixtures.workflow({ stages: [persona('build'), persona('structure'), persona('review'), command('pr')] });
+    const reviewsThenPr = EngineFixtures.workflow({
+      stages: [persona('build'), persona('structure'), persona('review'), command('pr')],
+    });
 
-    expect(startConflictFix(reviewsThenPr, { onFail: 'build', conflictStage: 'pr' })).toEqual({ stage: 'pr', skips: ['structure', 'review'] });
+    expect(startConflictFix(reviewsThenPr, { onFail: 'build', conflictStage: 'pr' })).toEqual({
+      stage: 'pr',
+      skips: ['structure', 'review'],
+    });
   });
 
   it('stops at the first command stage, so a review after it still runs', () => {

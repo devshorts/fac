@@ -1,8 +1,9 @@
+import type { Tone } from '../text/theme.js';
+
+import { type ChatBlock, toolRunSummary } from '../../views/chat-model.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { span, type Span, type StyledLine } from '../text/styled-text.js';
-import type { Tone } from '../text/theme.js';
 import { clipSpans, wrapSpans } from '../text/word-wrap.js';
-import { toolRunSummary, type ChatBlock } from '../../views/chat-model.js';
 
 export interface ChatLinesOptions {
   /** Columns available. */
@@ -34,6 +35,7 @@ function speakerSpan(name: string, tone: Tone): Span {
 function dividerLine(block: Extract<ChatBlock, { kind: 'divider' }>, width: number): StyledLine {
   const head = `--- ${block.stage} ${formatClock(block.at)} `;
   const dashes = '-'.repeat(Math.max(width - head.length, MIN_DASHES));
+
   return { spans: clipSpans([span(head + dashes, 'dim')], width) };
 }
 
@@ -46,17 +48,21 @@ function messageLines(block: Extract<ChatBlock, { kind: 'message' }>, width: num
   const body = renderMarkdown(block.text.split('\n'), width - column);
   const indent = span(' '.repeat(column), 'text');
   const [first, ...rest] = body;
+
   return [
     { spans: clipSpans([...header, ...(first?.spans ?? [])], width) },
-    ...rest.map((line) => ({ spans: line.spans.length === 0 ? [] : [indent, ...line.spans] })),
+    ...rest.map(line => ({ spans: line.spans.length === 0 ? [] : [indent, ...line.spans] })),
   ];
 }
 
 function toolLines(block: Extract<ChatBlock, { kind: 'tools' }>, options: ChatLinesOptions): StyledLine[] {
   const expanded = block.calls.length === 1 || options.expandTools;
-  const texts = expanded ? block.calls.map((call) => `tool: ${call}`) : [toolRunSummary(block.calls)];
+  const texts = expanded ? block.calls.map(call => `tool: ${call}`) : [toolRunSummary(block.calls)];
   const indent = span(' '.repeat(SPEAKER_COLUMN), 'text');
-  return texts.flatMap((text) => wrapSpans([indent, span(text, 'dim')], { width: options.width, indent: SPEAKER_COLUMN }));
+
+  return texts.flatMap(text =>
+    wrapSpans([indent, span(text, 'dim')], { width: options.width, indent: SPEAKER_COLUMN })
+  );
 }
 
 function thinkingLine(block: Extract<ChatBlock, { kind: 'thinking' }>, width: number): StyledLine {
@@ -67,6 +73,7 @@ function thinkingLine(block: Extract<ChatBlock, { kind: 'thinking' }>, width: nu
     span(' ', 'text'),
     span('thinking', 'dim'),
   ];
+
   return { spans: clipSpans(spans, width) };
 }
 
@@ -85,5 +92,5 @@ function blockLines(block: ChatBlock, options: ChatLinesOptions): StyledLine[] {
 
 /** Every returned line is at most `options.width` columns. */
 export function chatLines(blocks: readonly ChatBlock[], options: ChatLinesOptions): StyledLine[] {
-  return blocks.flatMap((block) => blockLines(block, options));
+  return blocks.flatMap(block => blockLines(block, options));
 }

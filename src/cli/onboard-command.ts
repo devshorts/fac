@@ -1,5 +1,6 @@
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
+
 import { newTaskNextLine } from './new-task-next-line.js';
 
 export function onboardCommand(context: CliContext): CommandSpec {
@@ -8,12 +9,17 @@ export function onboardCommand(context: CliContext): CommandSpec {
     description:
       'Start an onboard task: read this repo, trial its checks, and draft context, persona notes and factory.yaml values for your review',
     group: 'Everyday',
-    options: [{ flags: '--no-start', description: 'Queue the task held; start it with fac queue release or fac resume' }],
+    options: [
+      { flags: '--no-start', description: 'Queue the task held; start it with fac queue release or fac resume' },
+    ],
     examples: [
-      { run: 'fac onboard', explain: 'Tune .factory/ to this repo; run it again later and drafts start from your edits' },
+      {
+        run: 'fac onboard',
+        explain: 'Tune .factory/ to this repo; run it again later and drafts start from your edits',
+      },
       { run: 'fac onboard --no-start', explain: 'Queue the task held until you release it' },
     ],
-    action: (invocation) => startOnboardingFromCli(context, { held: !invocation.flag('start') }),
+    action: invocation => startOnboardingFromCli(context, { held: !invocation.flag('start') }),
   };
 }
 

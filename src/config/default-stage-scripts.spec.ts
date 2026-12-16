@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -14,7 +13,8 @@ import { StageScriptRepo } from '../testing/stage-script-repo.js';
 
 const BRANCH = 'factory/T-001-a';
 const CONFLICT_HEADER = `${REBASE_CONFLICT_PREFIX} ${BRANCH} does not rebase cleanly onto origin/main`;
-const CONFLICT: RebaseConflict = {
+
+const CONFLICT: Record<keyof RebaseConflict, unknown> = {
   files: ['notes.md', 'shared.txt'],
   report: [
     CONFLICT_INSTRUCTION,
@@ -55,7 +55,11 @@ afterEach(() => {
 
 function commitConflictingChanges(): void {
   stage.commitOnBranch({ files: { 'shared.txt': 'task change\n', 'notes.md': 'task note\n' }, message: 'task change' });
-  stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n', 'notes.md': 'main note\n' }, message: 'other task' });
+
+  stage.repo.advanceOriginMain({
+    files: { 'shared.txt': 'main change\n', 'notes.md': 'main note\n' },
+    message: 'other task',
+  });
 }
 
 function commitCleanChanges(): void {
@@ -66,6 +70,7 @@ function descendsFromOriginMain(): boolean {
   const originMain = stage.repo.originGit('rev-parse', 'main');
   try {
     execFileSync('git', ['merge-base', '--is-ancestor', originMain, 'HEAD'], { cwd: stage.repo.root });
+
     return true;
   } catch {
     return false;
@@ -101,7 +106,7 @@ describe('shipped pr stage', () => {
     expect(descendsFromOriginMain()).toBe(true);
     expect(stage.repo.originGit('rev-parse', BRANCH)).toBe(stage.head());
     expect(stage.gh.calls()).toContain(`pr view ${BRANCH} --json url --jq .url`);
-    expect(stage.gh.calls().some((call) => call.startsWith(`pr create --head ${BRANCH} --base main`))).toBe(true);
+    expect(stage.gh.calls().some(call => call.startsWith(`pr create --head ${BRANCH} --base main`))).toBe(true);
   });
 
   it('pushes a branch that origin has never seen', async () => {
@@ -139,7 +144,7 @@ describe('shipped pr stage body', () => {
 
     expect(result.exitCode).toBe(0);
     expect(stage.gh.bodies()).toEqual([`Lead.\n\n${CLOSING}\n`]);
-    expect(stage.gh.calls().find((call) => call.startsWith('pr create'))).toMatch(/--body-file \S+$/);
+    expect(stage.gh.calls().find(call => call.startsWith('pr create'))).toMatch(/--body-file \S+$/);
   });
 
   it('lists the artifact.json link under Artifacts', async () => {
@@ -167,7 +172,7 @@ describe('shipped pr stage body', () => {
 
     expect(result.exitCode).not.toBe(0);
     expect(result.tail.join('\n')).toContain('T-001 has neither pr-description.md nor brief.md');
-    expect(stage.gh.calls().some((call) => call.startsWith('pr create'))).toBe(false);
+    expect(stage.gh.calls().some(call => call.startsWith('pr create'))).toBe(false);
   });
 });
 
@@ -181,7 +186,7 @@ describe('shipped merge stage', () => {
 
     expect(result.exitCode).not.toBe(0);
     expect(parseRebaseConflict(result.tail)).toEqual(CONFLICT);
-    expect(stage.gh.calls().some((call) => call.startsWith('pr merge'))).toBe(false);
+    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
     expect(stage.head()).toBe(before);
     expect(stage.repo.git('status', '--porcelain')).toBe('');
     expect(stage.isRebaseInProgress()).toBe(false);
@@ -217,7 +222,13 @@ describe('shipped merge stage follow-ups', () => {
     expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
     const created = stage.createdTasks();
     expect(created).toHaveLength(1);
-    expect(created[0]?.task).toMatchObject({ title: 'Follow-ups from T-001: Add login', hold: { source: 'cli' }, status: 'ready' });
+
+    expect(created[0]?.task).toMatchObject({
+      title: 'Follow-ups from T-001: Add login',
+      hold: { source: 'cli' },
+      status: 'ready',
+    });
+
     expect(created[0]?.task.size).toBeUndefined();
     expect(created[0]?.brief).toContain(FOLLOWUPS);
   });
@@ -227,7 +238,9 @@ describe('shipped merge stage follow-ups', () => {
     { name: 'empty', content: '' },
     { name: 'only whitespace', content: ' \n\t\n' },
   ])('creates no task when followups.md is $name', async ({ content }) => {
-    if (content !== undefined) stage.writeTaskFile('followups.md', content);
+    if (content !== undefined) {
+      stage.writeTaskFile('followups.md', content);
+    }
 
     const result = await stage.runStage('merge');
 

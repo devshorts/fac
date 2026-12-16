@@ -1,7 +1,8 @@
-import { Card } from '../card.js';
 import type { DispatchedAction } from '../key-actions.js';
-import { useKeyBindings } from '../key-bindings-context.js';
 import type { LineEditorState } from '../line-editor.js';
+
+import { Card } from '../card.js';
+import { useKeyBindings } from '../key-bindings-context.js';
 import { useLineInputKeys } from '../line-input-keys.js';
 import { lineInputSpans } from '../line-input-spans.js';
 import { CHAT_INPUT_ROWS, innerWidth } from '../screen-layout.js';
@@ -37,6 +38,7 @@ export function ChatInput({ focused, persona, draft, onDraftChange, onSubmit, on
   const keyBindings = useKeyBindings();
   const textWidth = innerWidth(width);
   const placeholder = focused ? focusedPlaceholder(persona) : idlePlaceholder(keyBindings.firstKey('nav-down', 'tabs'));
+
   useLineInputKeys({
     keyBindings,
     scope: 'input',

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { lineAt } from '../../testing/line-at.js';
 import { taskViewLayout } from '../screen-layout.js';
 import { lineText, plainLine } from '../text/styled-text.js';
 import { overviewWindows } from './overview-windows.js';
@@ -9,7 +10,15 @@ function numbered(count: number) {
   return Array.from({ length: count }, (_, index) => plainLine(`line ${index + 1}`));
 }
 
-const layout = taskViewLayout({ rows: 30, columns: 100, fileNames: [], decisionCount: 2, artifactRows: 2, notice: false }).overview;
+const layout = taskViewLayout({
+  rows: 30,
+  columns: 100,
+  fileNames: [],
+  decisionCount: 2,
+  artifactRows: 2,
+  notice: false,
+}).overview;
+
 const cards = {
   brief: numbered(20),
   artifacts: { lines: numbered(12), selectableRows: [0, 11] },
@@ -22,7 +31,7 @@ describe('overviewWindows', () => {
     const { brief } = overviewWindows(cards, { layout, state: INITIAL_VIEW });
 
     expect(brief.lines).toHaveLength(layout.briefBody);
-    expect(lineText(brief.lines.at(-1)!)).toBe(`${20 - (layout.briefBody - 1)} more lines`);
+    expect(lineText(lineAt(brief.lines, -1))).toBe(`${20 - (layout.briefBody - 1)} more lines`);
     expect(brief.scroll).toBe(0);
   });
 
@@ -41,7 +50,10 @@ describe('overviewWindows', () => {
   });
 
   it('reports each scrollable card size for the wheel', () => {
-    const { mouseCards } = overviewWindows(cards, { layout, state: { ...INITIAL_VIEW, cardScroll: { brief: 0, decisions: 0, liveChat: FOLLOW } } });
+    const { mouseCards } = overviewWindows(cards, {
+      layout,
+      state: { ...INITIAL_VIEW, cardScroll: { brief: 0, decisions: 0, liveChat: FOLLOW } },
+    });
 
     expect(mouseCards.liveChat).toEqual({ lineCount: 40, viewport: layout.liveChatBody });
   });

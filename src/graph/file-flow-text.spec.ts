@@ -2,27 +2,32 @@ import { describe, expect, it } from 'vitest';
 
 import { GraphFixtures } from '../testing/graph-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
-import { buildFileFlow, type FileFlow } from './file-flow.js';
 import { fileFlowTextLines, formatFileFlowText } from './file-flow-text.js';
+import { buildFileFlow, type FileFlow } from './file-flow.js';
 
 function shippedFlow(size?: 'small'): FileFlow {
   const config = ShippedConfig.load();
+
   return buildFileFlow({ workflow: config.workflow, personas: config.personas, size });
 }
 
 /** The lines of one section, heading excluded. */
-function section(text: string, heading: 'By stage' | 'By file'): string[] {
+function section(text: string, heading: 'By file' | 'By stage'): string[] {
   const lines = text.split('\n');
   const start = lines.indexOf(heading) + 1;
   const end = lines.indexOf('', start);
+
   return lines.slice(start, end === -1 ? undefined : end);
 }
 
 /** A node line and the lines of its subtree, which are indented below it. */
 function subtree(lines: readonly string[], fragment: string): string[] {
-  const start = lines.findIndex((line) => line.includes(fragment));
-  if (start === -1) return [];
+  const start = lines.findIndex(line => line.includes(fragment));
+  if (start === -1) {
+    return [];
+  }
   const end = lines.findIndex((line, index) => index > start && /^[\u251c\u2514]/.test(line));
+
   return lines.slice(start, end === -1 ? undefined : end);
 }
 
@@ -50,6 +55,7 @@ describe('formatFileFlowText', () => {
     expect(stages[0]).toBe('\u251c\u2500\u2500 intake  intake (claude)');
     expect(subtree(stages, '\u2500 pr ')).toEqual(['\u251c\u2500\u2500 pr  command']);
     expect(subtree(stages, '\u2500 cleanup')).toEqual(['\u2514\u2500\u2500 cleanup  cleanup']);
+
     expect(subtree(stages, '\u2500 plan-review ')).toEqual([
       '\u251c\u2500\u2500 plan-review  plan-critic (agy gemini-4-hydrogen-high)',
       '\u2502   \u251c\u2500\u2500 reads',
@@ -73,6 +79,7 @@ describe('formatFileFlowText', () => {
     const files = section(formatFileFlowText(shippedFlow()), 'By file');
 
     expect(subtree(files, '\u2500 brief.md')[1]).toBe('\u2502   \u251c\u2500\u2500 written by: fac, intake');
+
     expect(subtree(files, '\u2500 ci.md')).toEqual([
       '\u2514\u2500\u2500 ci.md',
       '    \u251c\u2500\u2500 written by: ci',
@@ -83,7 +90,7 @@ describe('formatFileFlowText', () => {
   it('tags finding lines as highlight', () => {
     const lines = fileFlowTextLines(shippedFlow());
 
-    const highlighted = lines.filter((line) => line.tone === 'highlight').map((line) => line.text);
+    const highlighted = lines.filter(line => line.tone === 'highlight').map(line => line.text);
 
     expect(highlighted).toEqual([
       '\u2502       \u251c\u2500\u2500 review.md   <- loop-back: review.md -> build',
@@ -97,6 +104,7 @@ describe('formatFileFlowText', () => {
 
     await expect(text).toMatchFileSnapshot('./__snapshots__/file-flow-text.small.txt');
     expect(text).not.toContain('plan-review');
+
     expect(subtree(section(text, 'By file'), '\u2500 plan.md')).toEqual([
       '\u251c\u2500\u2500 plan.md',
       '\u2502   \u2514\u2500\u2500 read by: build, review, ci',

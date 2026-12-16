@@ -18,6 +18,7 @@ export type SizedPersonaStage = keyof typeof PERSONA_STAGES;
 
 const VERDICT_STAGES: ReadonlySet<string> = new Set(['structure', 'review', 'ci']);
 const IF_NEEDED_STAGES: ReadonlySet<string> = new Set(['plan', 'synthesize', 'design']);
+
 /** Task-folder files a stage's persona declares in `writes`, with the content each scripted run writes. */
 const STAGE_FILES: Partial<Record<string, Record<string, string>>> = {
   structure: { 'structure.md': '# Structure review\n## Findings\nNone.' },
@@ -32,13 +33,42 @@ export interface SizedRunsSpec {
   stages: readonly SizedPersonaStage[];
 }
 
-/** The shipped 13-stage workflow shape (stage names, sizes, gates, skipUnless) with personas that write nothing. */
-export class SizedWorkflow {
-  static readonly STAGES = [
-    'intake', 'plan', 'plan-review', 'synthesize', 'design', 'build', 'structure', 'review', 'pr', 'ci', 'merge', 'deploy', 'cleanup',
-  ] as const;
+function stageText(stage: SizedPersonaStage, spec: SizedRunsSpec): string {
+  if (stage === 'intake') {
+    return spec.intake ?? 'Brief written.';
+  }
+  if (stage === 'plan-review') {
+    return spec.planReview ?? 'Critique written.';
+  }
+  if (VERDICT_STAGES.has(stage)) {
+    return `${stage} done.\nVERDICT: PASS`;
+  }
+  if (IF_NEEDED_STAGES.has(stage)) {
+    return `${stage} done.\nNEEDS_HUMAN: NO`;
+  }
 
-  static input(): WorkflowInput {
+  return `${stage} done.`;
+}
+
+/** The shipped 13-stage workflow shape (stage names, sizes, gates, skipUnless) with personas that write nothing. */
+export const SizedWorkflow = {
+  STAGES: [
+    'intake',
+    'plan',
+    'plan-review',
+    'synthesize',
+    'design',
+    'build',
+    'structure',
+    'review',
+    'pr',
+    'ci',
+    'merge',
+    'deploy',
+    'cleanup',
+  ] as const,
+
+  input(): WorkflowInput {
     return {
       stages: [
         { name: 'intake', description: 'Intake', persona: 'intake' },
@@ -70,9 +100,9 @@ export class SizedWorkflow {
         { name: 'cleanup', description: 'Clean up', action: 'cleanup' },
       ],
     };
-  }
+  },
 
-  static personas(): PersonaInput[] {
+  personas(): PersonaInput[] {
     return Object.entries(PERSONA_STAGES).map(([stage, name]) => ({
       name,
       description: `Runs ${stage}`,
@@ -80,18 +110,12 @@ export class SizedWorkflow {
       verdict: VERDICT_STAGES.has(stage),
       writes: Object.keys(STAGE_FILES[stage] ?? {}),
     }));
-  }
+  },
 
   /** One scripted run per executed persona stage, with the VERDICT or NEEDS_HUMAN line its stage needs to pass on. */
-  static runs(spec: SizedRunsSpec): ScriptedRun[] {
-    return spec.stages.map((stage) => ({ turns: [{ text: SizedWorkflow.text(stage, spec), files: STAGE_FILES[stage] }] }));
-  }
-
-  private static text(stage: SizedPersonaStage, spec: SizedRunsSpec): string {
-    if (stage === 'intake') return spec.intake ?? 'Brief written.';
-    if (stage === 'plan-review') return spec.planReview ?? 'Critique written.';
-    if (VERDICT_STAGES.has(stage)) return `${stage} done.\nVERDICT: PASS`;
-    if (IF_NEEDED_STAGES.has(stage)) return `${stage} done.\nNEEDS_HUMAN: NO`;
-    return `${stage} done.`;
-  }
-}
+  runs(spec: SizedRunsSpec): ScriptedRun[] {
+    return spec.stages.map(stage => ({
+      turns: [{ text: stageText(stage, spec), files: STAGE_FILES[stage] }],
+    }));
+  },
+};

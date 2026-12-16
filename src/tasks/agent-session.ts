@@ -22,9 +22,13 @@ export interface AgentSession {
 /** The latest run with a session id, runner and persona; undefined when none has all three. */
 export function latestAgentSession(task: Pick<TaskState, 'id' | 'runs'>): AgentSession | undefined {
   const run = task.runs.findLast(
-    (candidate) => candidate.sessionId !== undefined && candidate.runner !== undefined && candidate.persona !== undefined,
+    candidate => candidate.sessionId !== undefined && candidate.runner !== undefined && candidate.persona !== undefined
   );
-  if (run?.sessionId === undefined || run.runner === undefined || run.persona === undefined) return undefined;
+
+  if (run?.sessionId === undefined || run.runner === undefined || run.persona === undefined) {
+    return undefined;
+  }
+
   return {
     id: run.sessionId,
     name: agentSessionName({ taskId: task.id, stage: run.stage, persona: run.persona }),

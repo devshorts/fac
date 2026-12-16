@@ -1,10 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { WebRecordFile, type WebRecord } from './web-record-file.js';
+import { type WebRecord, WebRecordFile } from './web-record-file.js';
 
 const RECORD: WebRecord = { url: 'http://127.0.0.1:52314/', pid: 4242, startedAt: '2026-01-01T00:00:00.000Z' };
 
@@ -53,6 +52,8 @@ describe('WebRecordFile', () => {
     records.removeIf(RECORD.pid);
     expect(fs.existsSync(file)).toBe(false);
 
-    expect(() => records.removeIf(RECORD.pid)).not.toThrow();
+    expect(() => {
+      records.removeIf(RECORD.pid);
+    }).not.toThrow();
   });
 });

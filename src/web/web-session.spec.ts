@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
@@ -41,8 +40,8 @@ describe('runWebSession', () => {
     return runWebSession({
       app,
       host: webHost,
-      out: (line) => out.push(line),
-      err: (line) => err.push(line),
+      out: line => out.push(line),
+      err: line => err.push(line),
       port: options.port ?? 0,
       open: options.open ?? false,
       watch: FAST_WATCH,
@@ -55,7 +54,10 @@ describe('runWebSession', () => {
 
   function printedUrl(): string {
     const url = DASHBOARD_LINE.exec(out[0] ?? '')?.[1];
-    if (url === undefined) throw new Error(`no dashboard line in ${JSON.stringify(out)}`);
+    if (url === undefined) {
+      throw new Error(`no dashboard line in ${JSON.stringify(out)}`);
+    }
+
     return url;
   }
 
@@ -114,7 +116,7 @@ describe('runWebSession', () => {
 
   it('replaces a stale record whose pid is dead', async () => {
     records().write({ url: 'http://127.0.0.1:45678/', pid: 4242, startedAt: '2025-12-31T00:00:00.000Z' });
-    const webHost = host({ isPidAlive: (pid) => pid !== 4242 });
+    const webHost = host({ isPidAlive: pid => pid !== 4242 });
     const session = start(webHost);
     await webHost.waiting;
 
@@ -139,17 +141,21 @@ describe('runWebSession', () => {
 
   it('rejects a taken port and writes no record', async () => {
     const blocker = net.createServer();
-    await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>(resolve => blocker.listen(0, '127.0.0.1', resolve));
     const port = (blocker.address() as net.AddressInfo).port;
 
     try {
       const session = start(host(), { port });
 
       await expect(session).rejects.toThrow(PortInUseError);
-      await expect(session).rejects.toThrow(`Port ${port} is already in use; choose another with --port <n> or omit --port.`);
+
+      await expect(session).rejects.toThrow(
+        `Port ${port} is already in use; choose another with --port <n> or omit --port.`
+      );
+
       expect(fs.existsSync(app.paths.webRecordFile)).toBe(false);
     } finally {
-      await new Promise((resolve) => blocker.close(resolve));
+      await new Promise(resolve => blocker.close(resolve));
     }
   });
 });

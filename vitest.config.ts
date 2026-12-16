@@ -4,6 +4,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     testTimeout: 20000,
+    sequence: { shuffle: true },
     env: { FORCE_COLOR: '3' },
     projects: [
       {

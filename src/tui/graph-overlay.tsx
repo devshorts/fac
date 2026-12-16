@@ -1,13 +1,14 @@
 import { Box } from 'ink';
 
 import type { GraphTextLine } from '../graph/graph-text.js';
-import { Card } from './card.js';
 import type { helpLayout } from './screen-layout.js';
+import type { Tone } from './text/theme.js';
+
+import { Card } from './card.js';
 import { StyledLineText } from './text/styled-line.js';
 import { span, type StyledLine } from './text/styled-text.js';
 import { tabStripSpans } from './text/tab-strip-spans.js';
 import { TextViewport } from './text/text-viewport.js';
-import type { Tone } from './text/theme.js';
 import { clipSpans } from './text/word-wrap.js';
 
 const GRAPH_TAB_IDS = ['workflow', 'files'] as const;
@@ -24,22 +25,32 @@ export type OverlayLayout = ReturnType<typeof helpLayout>;
 /** The tab after this one, wrapping from the last to the first. */
 export function nextGraphTab(tab: GraphTab): GraphTab {
   const next = (GRAPH_TAB_IDS.indexOf(tab) + 1) % GRAPH_TAB_IDS.length;
+
   return GRAPH_TAB_IDS[next] ?? tab;
 }
 
 /** The tab labels on one row; the active one filled cyan and bold, the rest dim. */
 export function graphTabStrip(active: GraphTab): StyledLine {
-  return { spans: tabStripSpans(GRAPH_TAB_IDS.map((id) => ({ id, label: id })), active, true) };
+  return {
+    spans: tabStripSpans(
+      GRAPH_TAB_IDS.map(id => ({ id, label: id })),
+      active,
+      true
+    ),
+  };
 }
 
 /** The `fac graph` tree as styled lines, each cut to `width` so the tree never wraps. */
 export function graphLines(lines: readonly GraphTextLine[], width: number): StyledLine[] {
-  return lines.map((line) => ({ spans: clipSpans([span(line.text, TONES[line.tone], { bold: line.tone === 'highlight' })], width) }));
+  return lines.map(line => ({
+    spans: clipSpans([span(line.text, TONES[line.tone], { bold: line.tone === 'highlight' })], width),
+  }));
 }
 
 /** Tree rows under the tab strip; one row goes to the position line when the tree overflows. */
 export function graphViewportLines(layout: OverlayLayout, lineCount: number): number {
   const rows = Math.max(layout.viewport - TAB_STRIP_ROWS, 0);
+
   return lineCount > rows ? Math.max(rows - 1, 0) : rows;
 }
 
@@ -55,6 +66,7 @@ export interface GraphOverlayProps {
 /** The `fac graph` and `fac graph --files` trees under a tab strip; a position line appears only when the tree overflows. */
 export function GraphOverlay({ tab, lines, layout, scroll }: GraphOverlayProps) {
   const height = graphViewportLines(layout, lines.length);
+
   return (
     <Card focused={false} width={layout.box.width} height={layout.box.height}>
       <Box flexDirection="column">

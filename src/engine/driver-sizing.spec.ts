@@ -1,48 +1,58 @@
 import fs from 'node:fs';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskState } from '../tasks/task-state.js';
-import { DriverHarness } from '../testing/driver-harness.js';
 import type { ScriptedRun } from '../testing/fake-runner.js';
-import { SizedWorkflow } from '../testing/sized-workflow.js';
 import type { WorkflowInput } from '../testing/temp-repo.js';
+
+import { stringMatching } from '../testing/asymmetric-matchers.js';
+import { DriverHarness } from '../testing/driver-harness.js';
+import { SizedWorkflow } from '../testing/sized-workflow.js';
 
 const harnesses: DriverHarness[] = [];
 
 function harness(workflow: WorkflowInput = SizedWorkflow.input()): DriverHarness {
   const created = DriverHarness.create({ workflow, personas: SizedWorkflow.personas() });
   harnesses.push(created);
+
   return created;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 function executed(task: TaskState): string[] {
-  return task.runs.filter((run) => run.kind !== 'skipped').map((run) => run.stage);
+  return task.runs.filter(run => run.kind !== 'skipped').map(run => run.stage);
 }
 
 function skipped(task: TaskState): string[] {
-  return task.runs.filter((run) => run.kind === 'skipped').map((run) => run.stage);
+  return task.runs.filter(run => run.kind === 'skipped').map(run => run.stage);
 }
 
 function failingStructure(n: number): ScriptedRun {
-  return { turns: [{ text: 'Duplicates.\nVERDICT: FAIL', files: { 'structure.md': `finding ${n}: duplicates parseLimit` } }] };
+  return {
+    turns: [{ text: 'Duplicates.\nVERDICT: FAIL', files: { 'structure.md': `finding ${n}: duplicates parseLimit` } }],
+  };
 }
 
 describe('TaskDriver sizes', () => {
   it("takes the size from intake's SIZE line and skips to build", async () => {
     const h = harness();
     const task = h.newTask();
-    h.runner.enqueue(...SizedWorkflow.runs({ intake: 'Brief.\nSIZE: SMALL', stages: ['intake', 'build', 'review', 'ci'] }));
+
+    h.runner.enqueue(
+      ...SizedWorkflow.runs({ intake: 'Brief.\nSIZE: SMALL', stages: ['intake', 'build', 'review', 'ci'] })
+    );
 
     const done = await h.drive(task.id);
 
     expect(done.status).toBe('done');
     expect(done.size).toEqual({ value: 'small', source: 'signal' });
-    expect(done.runs.slice(0, 7).map((run) => [run.stage, run.kind])).toEqual([
+
+    expect(done.runs.slice(0, 7).map(run => [run.stage, run.kind])).toEqual([
       ['intake', 'persona'],
       ['plan', 'skipped'],
       ['plan-review', 'skipped'],
@@ -51,6 +61,7 @@ describe('TaskDriver sizes', () => {
       ['build', 'persona'],
       ['structure', 'skipped'],
     ]);
+
     expect(done.runs[0]?.size).toBe('small');
     expect(h.runner.runs).toHaveLength(4);
   });
@@ -62,27 +73,35 @@ describe('TaskDriver sizes', () => {
 
     const done = await h.drive(task.id);
 
-    const skips = done.runs.filter((run) => run.kind === 'skipped');
-    expect(skips.map((run) => run.stage)).toEqual(['plan', 'plan-review', 'synthesize', 'design', 'structure']);
+    const skips = done.runs.filter(run => run.kind === 'skipped');
+    expect(skips.map(run => run.stage)).toEqual(['plan', 'plan-review', 'synthesize', 'design', 'structure']);
+
     for (const run of skips) {
       expect(run.skipReason).toMatch(/^size small is not in \[/);
       expect(run.endedAt).toBeDefined();
       expect(run.logPath).toBeUndefined();
       expect(fs.existsSync(h.repo.paths.runLogFile(task.id, run.runId))).toBe(false);
     }
-    const promptedStages = h.runner.runs.map((run) => /- Stage: (\S+)/.exec(run.request.firstMessage)?.[1]);
+    const promptedStages = h.runner.runs.map(run => /- Stage: (\S+)/.exec(run.request.firstMessage)?.[1]);
     expect(promptedStages).toEqual(['intake', 'build', 'review', 'ci']);
   });
 
   it('a later SIZE in the same run replaces the earlier one', async () => {
     const h = harness();
     const task = h.newTask();
+
     const shrink = {
       turns: [
-        { text: 'SIZE: LARGE', during: () => h.append(task.id, { type: 'message', text: 'shrink scope', at: h.at() }) },
+        {
+          text: 'SIZE: LARGE',
+          during: () => {
+            h.append(task.id, { type: 'message', text: 'shrink scope', at: h.at() });
+          },
+        },
         { text: 'Smaller now.\nSIZE: MEDIUM' },
       ],
     };
+
     h.runner.enqueue(shrink, ...SizedWorkflow.runs({ stages: ['plan', 'build', 'review', 'ci'] }));
 
     const done = await h.drive(task.id);
@@ -112,6 +131,7 @@ describe('TaskDriver sizes', () => {
         { name: 'build', description: 'Build', persona: 'builder' },
       ],
     });
+
     const task = h.newTask('Fix typo', 'small');
     h.runner.enqueue(...SizedWorkflow.runs({ stages: ['intake', 'build'] }));
 
@@ -129,8 +149,18 @@ describe('TaskDriver sizes', () => {
     const done = await h.drive(task.id);
 
     expect(done.status).toBe('done');
+
     expect(executed(done)).toEqual([
-      'intake', 'plan', 'build', 'structure', 'review', 'pr', 'ci', 'merge', 'deploy', 'cleanup',
+      'intake',
+      'plan',
+      'build',
+      'structure',
+      'review',
+      'pr',
+      'ci',
+      'merge',
+      'deploy',
+      'cleanup',
     ]);
   });
 
@@ -142,40 +172,56 @@ describe('TaskDriver sizes', () => {
     const done = await h.drive(task.id);
 
     expect(done.status).toBe('done');
-    expect(done.runs.find((run) => run.stage === 'structure')).toMatchObject({
+
+    expect(done.runs.find(run => run.stage === 'structure')).toMatchObject({
       kind: 'skipped',
-      skipReason: expect.stringMatching(/^size small/),
+      skipReason: stringMatching(/^size small/),
     });
+
     expect(executed(done).slice(1, 3)).toEqual(['build', 'review']);
-    expect(h.runner.runs.some((run) => run.request.firstMessage.includes('- Stage: structure'))).toBe(false);
+    expect(h.runner.runs.some(run => run.request.firstMessage.includes('- Stage: structure'))).toBe(false);
   });
 
   it('a structure FAIL loops a medium task back to build with the findings, then passes on to review', async () => {
     const h = harness();
     const task = h.newTask('Add flag', 'medium');
+
     h.runner.enqueue(
       ...SizedWorkflow.runs({ stages: ['intake', 'plan', 'build'] }),
       failingStructure(1),
-      ...SizedWorkflow.runs({ stages: ['build', 'structure', 'review', 'ci'] }),
+      ...SizedWorkflow.runs({ stages: ['build', 'structure', 'review', 'ci'] })
     );
 
     const done = await h.drive(task.id);
 
     expect(done).toMatchObject({ status: 'done', loops: { structure: 1 } });
     expect(h.runner.runs[4]?.request.firstMessage).toContain('finding 1: duplicates parseLimit');
+
     expect(executed(done)).toEqual([
-      'intake', 'plan', 'build', 'structure', 'build', 'structure', 'review', 'pr', 'ci', 'merge', 'deploy', 'cleanup',
+      'intake',
+      'plan',
+      'build',
+      'structure',
+      'build',
+      'structure',
+      'review',
+      'pr',
+      'ci',
+      'merge',
+      'deploy',
+      'cleanup',
     ]);
   });
 
   it('blocks after a second structure FAIL', async () => {
     const h = harness();
     const task = h.newTask('Add flag', 'medium');
+
     h.runner.enqueue(
       ...SizedWorkflow.runs({ stages: ['intake', 'plan', 'build'] }),
       failingStructure(1),
       ...SizedWorkflow.runs({ stages: ['build'] }),
-      failingStructure(2),
+      failingStructure(2)
     );
 
     const blocked = await h.drive(task.id);
@@ -188,11 +234,12 @@ describe('TaskDriver sizes', () => {
   it('large runs all 13 stages', async () => {
     const h = harness();
     const task = h.newTask('New subsystem', 'large');
+
     h.runner.enqueue(
       ...SizedWorkflow.runs({
         planReview: 'Two findings.\nFINDINGS: YES',
         stages: ['intake', 'plan', 'plan-review', 'synthesize', 'design', 'build', 'structure', 'review', 'ci'],
-      }),
+      })
     );
 
     const done = await h.drive(task.id);
@@ -205,18 +252,20 @@ describe('TaskDriver sizes', () => {
   it('FINDINGS: NO skips synthesize', async () => {
     const h = harness();
     const task = h.newTask('New subsystem', 'large');
+
     h.runner.enqueue(
       ...SizedWorkflow.runs({
         planReview: 'Sound plan.\nFINDINGS: NO',
         stages: ['intake', 'plan', 'plan-review', 'design', 'build', 'structure', 'review', 'ci'],
-      }),
+      })
     );
 
     const done = await h.drive(task.id);
 
     expect(done.status).toBe('done');
-    expect(done.runs.find((run) => run.stage === 'plan-review')?.flags).toEqual({ FINDINGS: false });
-    expect(done.runs.find((run) => run.stage === 'synthesize')).toMatchObject({
+    expect(done.runs.find(run => run.stage === 'plan-review')?.flags).toEqual({ FINDINGS: false });
+
+    expect(done.runs.find(run => run.stage === 'synthesize')).toMatchObject({
       kind: 'skipped',
       skipReason: '"plan-review" reported FINDINGS: NO',
     });
@@ -225,10 +274,11 @@ describe('TaskDriver sizes', () => {
   it('an unsized task runs every stage', async () => {
     const h = harness();
     const task = h.newTask();
+
     h.runner.enqueue(
       ...SizedWorkflow.runs({
         stages: ['intake', 'plan', 'plan-review', 'synthesize', 'design', 'build', 'structure', 'review', 'ci'],
-      }),
+      })
     );
 
     const done = await h.drive(task.id);

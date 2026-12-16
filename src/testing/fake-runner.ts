@@ -2,16 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { RunnerKind } from '../config/schema.js';
-import { parseJsonObject, stringField } from '../runners/json-line.js';
 import type { AgentChatItem, AgentRunner, ChatLogParser, RunOutcome, RunRequest } from '../runners/runner.js';
 import type { RunTokens } from '../tasks/task-state.js';
+
+import { parseJsonObject, stringField } from '../runners/json-line.js';
 
 export interface ScriptedTurn {
   text: string;
   /** Task-folder relative path -> content, written before the turn ends; parent folders are created. */
   files?: Record<string, string>;
   /** Called while the turn is in progress, e.g. to append inbox events mid-run. */
-  during?: (request: RunRequest) => void | Promise<void>;
+  during?: (request: RunRequest) => Promise<void> | void;
 }
 
 /**
@@ -39,19 +40,49 @@ export interface RecordedRun {
 /** An AgentRunner that plays back scripted runs instead of calling an LLM CLI. */
 export class FakeRunner implements AgentRunner {
   readonly runs: RecordedRun[] = [];
+  get remaining(): number {
+    return this.script.length;
+  }
+
   private readonly script: ScriptedRun[] = [];
+
   private sessions = 0;
 
   constructor(readonly kind: RunnerKind = 'claude') {}
 
+  /** Each logged turn ({"text": ...}) becomes one text item; each {"tool": ...} line one tool item. */
+  chatParser(): ChatLogParser {
+    const items: AgentChatItem[] = [];
+
+    return {
+      add(raw) {
+        const record = parseJsonObject(raw);
+        const text = record === undefined ? undefined : stringField(record, 'text');
+        const tool = record === undefined ? undefined : stringField(record, 'tool');
+        if (text !== undefined) {
+          items.push({ kind: 'text', text });
+        }
+        if (tool !== undefined) {
+          items.push({ kind: 'tool', text: tool });
+        }
+      },
+      items: () => [...items],
+    };
+  }
+
   /** Queues runs in the order the driver will start them. */
   enqueue(...runs: ScriptedRun[]): this {
     this.script.push(...runs);
+
     return this;
   }
 
-  get remaining(): number {
-    return this.script.length;
+  formatLogLine(raw: string): string | undefined {
+    return raw;
+  }
+
+  interactiveArgv(sessionId: string, sessionName: string): string[] {
+    return ['fake-agent', '--resume', sessionId, '--name', sessionName];
   }
 
   async run(request: RunRequest): Promise<RunOutcome> {
@@ -67,32 +98,32 @@ export class FakeRunner implements AgentRunner {
     return this.playTurns(scripted, recorded);
   }
 
-  interactiveArgv(sessionId: string, sessionName: string): string[] {
-    return ['fake-agent', '--resume', sessionId, '--name', sessionName];
+  private nextSessionId(): string {
+    this.sessions += 1;
+
+    return `fake-session-${this.sessions}`;
   }
 
-  formatLogLine(raw: string): string | undefined {
-    return raw;
-  }
+  private async playTurn(turn: ScriptedTurn, request: RunRequest): Promise<void> {
+    await turn.during?.(request);
+    const taskDir = request.addDirs[0];
 
-  /** Each logged turn ({"text": ...}) becomes one text item; each {"tool": ...} line one tool item. */
-  chatParser(): ChatLogParser {
-    const items: AgentChatItem[] = [];
-    return {
-      add(raw) {
-        const record = parseJsonObject(raw);
-        const text = record === undefined ? undefined : stringField(record, 'text');
-        const tool = record === undefined ? undefined : stringField(record, 'tool');
-        if (text !== undefined) items.push({ kind: 'text', text });
-        if (tool !== undefined) items.push({ kind: 'tool', text: tool });
-      },
-      items: () => [...items],
-    };
+    for (const [name, content] of Object.entries(turn.files ?? {})) {
+      if (taskDir === undefined) {
+        throw new Error('FakeRunner: request has no task folder in addDirs');
+      }
+      const file = path.join(taskDir, name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, content);
+    }
+    fs.mkdirSync(path.dirname(request.logPath), { recursive: true });
+    fs.appendFileSync(request.logPath, `${JSON.stringify({ text: turn.text })}\n`);
   }
 
   private async playTurns(scripted: ScriptedRun, recorded: RecordedRun): Promise<RunOutcome> {
     const { request } = recorded;
     const turnTexts: string[] = [];
+
     const outcome = (stopped: boolean): RunOutcome => ({
       sessionId: recorded.sessionId,
       exitCode: stopped ? 143 : (scripted.exitCode ?? 0),
@@ -109,29 +140,17 @@ export class FakeRunner implements AgentRunner {
       turnTexts.push(turn.text);
 
       const control = request.channel.control();
-      if (control === 'stop') return outcome(true);
-      if (control === 'pause') return outcome(false);
+      if (control === 'stop') {
+        return outcome(true);
+      }
+      if (control === 'pause') {
+        return outcome(false);
+      }
       const messages = request.channel.takeMessages();
-      if (messages.length === 0) return outcome(false);
+      if (messages.length === 0) {
+        return outcome(false);
+      }
       recorded.messages.push(messages);
     }
-  }
-
-  private async playTurn(turn: ScriptedTurn, request: RunRequest): Promise<void> {
-    await turn.during?.(request);
-    const taskDir = request.addDirs[0];
-    for (const [name, content] of Object.entries(turn.files ?? {})) {
-      if (taskDir === undefined) throw new Error('FakeRunner: request has no task folder in addDirs');
-      const file = path.join(taskDir, name);
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, content);
-    }
-    fs.mkdirSync(path.dirname(request.logPath), { recursive: true });
-    fs.appendFileSync(request.logPath, `${JSON.stringify({ text: turn.text })}\n`);
-  }
-
-  private nextSessionId(): string {
-    this.sessions += 1;
-    return `fake-session-${this.sessions}`;
   }
 }

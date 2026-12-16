@@ -14,7 +14,7 @@ export interface GroupProcess {
 
 export interface SpawnOptions {
   cwd: string;
-  /** Merged over process.env. */
+  /** Merged over the launcher's environment. */
   env?: Record<string, string>;
 }
 

@@ -3,10 +3,10 @@ import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { OnboardingReview } from '../onboard/onboarding-review.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
+import type { QueueMove } from '../queue/task-queue.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
-import type { QueueMove } from '../queue/task-queue.js';
 import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 import type { ResumeTarget } from './resume-target.js';
 import type { TaskView } from './task-view.js';
@@ -91,12 +91,10 @@ export type InboxEffect =
  *   dropped. Ignored on done and cancelled.
  * Ignored events still return {task with updatedAt unchanged, effect none}.
  */
-export type ApplyInboxEvent = (input: {
+export type ApplyInboxEvent = (input: { task: TaskState; workflow: Workflow; event: InboxEvent; now: string }) => {
   task: TaskState;
-  workflow: Workflow;
-  event: InboxEvent;
-  now: string;
-}) => { task: TaskState; effect: InboxEffect };
+  effect: InboxEffect;
+};
 
 /** prompt.ts: pure. Builds the persona prompt for one run. */
 export interface PromptInput {
@@ -124,7 +122,7 @@ export interface BuiltPrompt {
 export type BuildPrompt = (input: PromptInput) => BuiltPrompt;
 
 export interface ParsedSignals {
-  verdict?: 'pass' | 'fail';
+  verdict?: 'fail' | 'pass';
   needsHuman?: boolean;
   /** Last `SIZE: SMALL|MEDIUM|LARGE`. */
   size?: TaskSize;
@@ -190,12 +188,12 @@ export interface CancelInput {
 }
 
 /** The steps of a cancel, in the order it runs them. */
-export type CancelStep = 'driver' | 'status' | 'queue' | 'worktree' | 'branch' | 'pull-request' | 'remote-branch';
+export type CancelStep = 'branch' | 'driver' | 'pull-request' | 'queue' | 'remote-branch' | 'status' | 'worktree';
 
 export interface CancelStepResult {
   step: CancelStep;
   /** skipped: nothing to do, e.g. no driver was running or an earlier cancel already did it. */
-  outcome: 'done' | 'skipped' | 'failed';
+  outcome: 'done' | 'failed' | 'skipped';
   /** One line, e.g. "closed PR #23". */
   detail: string;
 }

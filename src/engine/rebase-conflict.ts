@@ -14,12 +14,15 @@ export interface RebaseConflict {
 /** Undefined when no line starts with REBASE_CONFLICT_PREFIX; the last such line counts. files: trimmed non-empty lines
  * after that line, up to the first line starting with BASE_COMMITS_PREFIX or the end. */
 export function parseRebaseConflict(lines: readonly string[]): RebaseConflict | undefined {
-  const header = lines.findLastIndex((line) => line.startsWith(REBASE_CONFLICT_PREFIX));
-  if (header === -1) return undefined;
+  const header = lines.findLastIndex(line => line.startsWith(REBASE_CONFLICT_PREFIX));
+  if (header === -1) {
+    return undefined;
+  }
 
   const after = lines.slice(header + 1);
-  const marker = after.findIndex((line) => line.startsWith(BASE_COMMITS_PREFIX));
+  const marker = after.findIndex(line => line.startsWith(BASE_COMMITS_PREFIX));
   const listed = marker === -1 ? after : after.slice(0, marker);
   const reportStart = lines[header - 1] === CONFLICT_INSTRUCTION ? header - 1 : header;
-  return { files: listed.map((line) => line.trim()).filter((line) => line !== ''), report: lines.slice(reportStart) };
+
+  return { files: listed.map(line => line.trim()).filter(line => line !== ''), report: lines.slice(reportStart) };
 }

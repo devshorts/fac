@@ -1,11 +1,13 @@
-import { Box } from 'ink';
 import type { ReactNode } from 'react';
 
-import { Card } from '../../card.js';
+import { Box } from 'ink';
+
 import type { FilesLayout } from '../../screen-layout.js';
-import { TextViewport } from '../../text/text-viewport.js';
 import type { FocusLevel } from '../task-view-state.js';
 import type { FilesFrame } from './files-panes.js';
+
+import { Card } from '../../card.js';
+import { TextViewport } from '../../text/text-viewport.js';
 
 export interface FilesTabProps {
   readonly files: FilesFrame;
@@ -22,6 +24,7 @@ export interface FilesTabProps {
 export function FilesTab({ files, focus, layout, scroll, chatInput }: FilesTabProps) {
   const { list, diff, input } = layout;
   const { heading, lines } = files.diff;
+
   return (
     <Box flexDirection={layout.arrangement === 'side-by-side' ? 'row' : 'column'} flexShrink={0}>
       <Card focused={focus === 'panel'} width={list.width} height={list.height}>

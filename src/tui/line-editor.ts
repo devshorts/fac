@@ -6,7 +6,8 @@ export interface LineEditorState {
 
 export const EMPTY_EDITOR: LineEditorState = { text: '' };
 
-export type LineEditorResult = { readonly kind: 'edit'; readonly state: LineEditorState } | { readonly kind: 'unhandled' };
+export type LineEditorResult =
+  { readonly kind: 'edit'; readonly state: LineEditorState } | { readonly kind: 'unhandled' };
 
 const UNHANDLED: LineEditorResult = { kind: 'unhandled' };
 
@@ -22,11 +23,13 @@ export function editLine(state: LineEditorState, input: string, key: Key): LineE
   if (key.ctrl || key.meta || isNavigation(key) || input.length === 0) {
     return UNHANDLED;
   }
+
   return { kind: 'edit', state: { text: state.text + input } };
 }
 
 /** The tail of `text` that fits `width - 1` columns (one cell is left for the cursor). */
 export function visibleInputText(text: string, width: number): string {
   const room = Math.max(width - 1, 0);
+
   return room === 0 ? '' : text.slice(-room);
 }

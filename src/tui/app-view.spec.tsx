@@ -1,22 +1,26 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+
 import { BOARDS_NOT_PUBLISHED } from '../tasks/gate-questions.js';
 import { agentRun, commandRun, taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
-import { PANEL_TOP, TAB_STRIP_ROW, type TerminalSize } from './screen-layout.js';
 import { PALETTE } from '../views/palette.js';
+import { PANEL_TOP, TAB_STRIP_ROW, type TerminalSize } from './screen-layout.js';
 
 const harnesses: TuiHarness[] = [];
 
 function harness(views: TaskView[], size?: Partial<TerminalSize>): TuiHarness {
   const h = TuiHarness.create(views, { size });
   harnesses.push(h);
+
   return h;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 function numbered(count: number): string {
@@ -52,19 +56,33 @@ describe('task view', () => {
 
   it('shows exactly six tabs on one line at 80 columns', async () => {
     const h = harness([taskView('T-001', { status: 'running' })], { columns: 80 });
-    ['design.md', 'brief.md', 'plan.md', 'notes.md'].forEach((name) => h.writeTaskFile('T-001', name, 'x'));
+
+    ['design.md', 'brief.md', 'plan.md', 'notes.md'].forEach(name => {
+      h.writeTaskFile('T-001', name, 'x');
+    });
+
     await h.start();
 
     await h.press(KEYS.enter);
     const strip = rows(h)[TAB_STRIP_ROW] ?? '';
 
     expect(strip.trim().replace(/ +/g, ' ')).toBe('Overview Chat Brief Context (4) Files Log');
-    expect(rows(h).slice(0, PANEL_TOP).some((row) => row.includes('plan.md'))).toBe(false);
+
+    expect(
+      rows(h)
+        .slice(0, PANEL_TOP)
+        .some(row => row.includes('plan.md'))
+    ).toBe(false);
   });
 
   it('shows the size and the latest session name and id on Overview', async () => {
     const run = { ...PLAN_RUN, sessionId: 'sid-1' };
-    const h = harness([taskView('T-001', { status: 'running', size: { value: 'small', source: 'given' }, runs: [run] })], { columns: 140 });
+
+    const h = harness(
+      [taskView('T-001', { status: 'running', size: { value: 'small', source: 'given' }, runs: [run] })],
+      { columns: 140 }
+    );
+
     await h.start();
 
     await h.press(KEYS.enter);
@@ -89,7 +107,11 @@ describe('task view', () => {
 
   it('lists the recorded canvas among the links and hides the notice once published', async () => {
     const url = 'https://claude.ai/artifact/canvas';
-    const h = harness([taskView('T-001', { status: 'awaiting_gate', stage: 'design', artifactUrl: url })], { columns: 140 });
+
+    const h = harness([taskView('T-001', { status: 'awaiting_gate', stage: 'design', artifactUrl: url })], {
+      columns: 140,
+    });
+
     await h.start();
 
     await h.press(KEYS.enter);
@@ -107,6 +129,7 @@ describe('task view', () => {
       endedAt: '2026-01-01T10:00:00.000Z',
       skipReason: 'size small is not in [medium, large]',
     };
+
     const h = harness([taskView('T-001', { status: 'running', runs: [skippedRun] })]);
     await h.start();
     await h.press(KEYS.enter, 'L');
@@ -167,7 +190,11 @@ describe('task view', () => {
     const view = taskView('T-001', { status: 'awaiting_gate', runs: [PLAN_RUN] });
     const h = harness([view]);
     h.writeRunLog('T-001', PLAN_RUN, ['Plan written; one question.']);
-    h.app.inbox.set('T-001', [{ type: 'reply', stage: 'plan', text: 'Use the cache.', at: '2026-01-01T11:00:00.000Z' }]);
+
+    h.app.inbox.set('T-001', [
+      { type: 'reply', stage: 'plan', text: 'Use the cache.', at: '2026-01-01T11:00:00.000Z' },
+    ]);
+
     await h.start();
 
     await h.press(KEYS.enter, 'l');
@@ -279,7 +306,9 @@ describe('Context tab', () => {
     await h.press(KEYS.enter, 'l', 'l', 'l');
     expect(h.activeTab()).toBe('Context (4)');
 
-    ['brief.md', 'plan.md', 'design.md', 'notes.md'].forEach((name) => expect(h.frame()).toContain(name));
+    ['brief.md', 'plan.md', 'design.md', 'notes.md'].forEach(name => {
+      expect(h.frame()).toContain(name);
+    });
 
     await h.press(KEYS.down);
     expect(h.frame()).toContain('> brief.md');
@@ -303,7 +332,10 @@ describe('Context tab', () => {
 
 describe('header', () => {
   it('shows id, title, stages, one pill and a note', async () => {
-    const h = harness([taskView('T-001', { status: 'blocked', stage: 'synthesize', note: 'command exited with code 1' })]);
+    const h = harness([
+      taskView('T-001', { status: 'blocked', stage: 'synthesize', note: 'command exited with code 1' }),
+    ]);
+
     await h.start();
 
     await h.press(KEYS.enter);
@@ -330,14 +362,16 @@ describe('Overview cards', () => {
     const frame = rows(h);
     const styled = h.styledFrame();
 
-    const firstTop = frame.findIndex((row) => row.includes('╭'));
+    const firstTop = frame.findIndex(row => row.includes('╭'));
     expect(firstTop).toBe(PANEL_TOP);
-    expect([...(frame[firstTop] ?? '').matchAll(/╭─*╮/g)].map((match) => match[0].length)).toEqual([60, 40]);
+    expect([...(frame[firstTop] ?? '').matchAll(/╭─*╮/g)].map(match => match[0].length)).toEqual([60, 40]);
     expect(frame[firstTop + 1]).toMatch(/Brief .*Artifacts/);
-    ['Decisions', 'Live chat'].forEach((heading) => {
-      const row = frame.findIndex((line) => line.startsWith(`│ ${heading}`));
+
+    ['Decisions', 'Live chat'].forEach(heading => {
+      const row = frame.findIndex(line => line.startsWith(`│ ${heading}`));
       expect(frame[row - 1]?.startsWith('╭')).toBe(true);
     });
+
     expect(styled.styleOf('╭')?.fg).toBe(PALETTE.border);
     const headingRow = firstTop + 1;
     const brief = styled.styleAt(headingRow, frame[headingRow]?.indexOf('Brief') ?? 0);
@@ -352,9 +386,14 @@ describe('Artifacts', () => {
   async function prHarness(logLines: readonly string[], files: Record<string, string> = {}): Promise<TuiHarness> {
     const h = harness([taskView('T-001', { status: 'running', runs: [PR_RUN] })]);
     h.writeRawRunLog('T-001', PR_RUN, logLines);
-    Object.entries(files).forEach(([name, content]) => h.writeTaskFile('T-001', name, content));
+
+    Object.entries(files).forEach(([name, content]) => {
+      h.writeTaskFile('T-001', name, content);
+    });
+
     await h.start();
     await h.press(KEYS.enter);
+
     return h;
   }
 
@@ -371,7 +410,7 @@ describe('Artifacts', () => {
 
   it('shows no state word when the log only has the URL', async () => {
     const h = await prHarness([URL_LINE]);
-    const row = rows(h).find((line) => line.includes('PR      #6')) ?? '';
+    const row = rows(h).find(line => line.includes('PR      #6')) ?? '';
 
     expect(row).not.toMatch(/#6 (open|merged|closed)/);
   });

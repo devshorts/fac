@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { RunnerKind } from '../../config/schema.js';
+
 import { LiveCli, type LiveCliLookupInput } from './live-cli.js';
 
 const OPT_IN_SUFFIX = '[skipped: live tests call real models; run pnpm test:live]';
@@ -16,44 +16,56 @@ class LookupDirs {
   /** A PATH dir holding executable claude and agy scripts. */
   binDir(): string {
     const dir = this.empty();
-    KINDS.forEach((kind) => this.writeExecutable(path.join(dir, kind)));
+
+    KINDS.forEach(kind => {
+      this.writeExecutable(path.join(dir, kind));
+    });
+
     return dir;
   }
 
   empty(): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-live-cli-'));
     this.dirs.push(dir);
+
     return dir;
+  }
+
+  remove(): void {
+    this.dirs.splice(0).forEach(dir => {
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
   }
 
   writeExecutable(file: string): void {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
   }
-
-  remove(): void {
-    this.dirs.splice(0).forEach((dir) => fs.rmSync(dir, { recursive: true, force: true }));
-  }
 }
 
 describe('LiveCli', () => {
   const dirs = new LookupDirs();
 
-  afterEach(() => dirs.remove());
+  afterEach(() => {
+    dirs.remove();
+  });
 
   describe('with the opt-in gate closed', () => {
-    it.each([undefined, '', '0', 'true', 'yes'])('skips every suite for FAC_LIVE=%s even with both CLIs on PATH', (liveFlag) => {
-      const input: LiveCliLookupInput = { pathEnv: dirs.binDir(), home: dirs.empty(), liveFlag };
+    it.each([undefined, '', '0', 'true', 'yes'])(
+      'skips every suite for FAC_LIVE=%s even with both CLIs on PATH',
+      liveFlag => {
+        const input: LiveCliLookupInput = { pathEnv: dirs.binDir(), home: dirs.empty(), liveFlag };
 
-      for (const kind of KINDS) {
-        const cli = LiveCli.detect(kind, input);
+        for (const kind of KINDS) {
+          const cli = LiveCli.detect(kind, input);
 
-        expect(cli.enabled).toBe(false);
-        expect(cli.path).toBeUndefined();
-        expect(cli.suiteTitle('X (live)')).toBe(`X (live) ${OPT_IN_SUFFIX}`);
-        expect(() => cli.requirePath()).toThrow('run pnpm test:live');
+          expect(cli.enabled).toBe(false);
+          expect(cli.path).toBeUndefined();
+          expect(cli.suiteTitle('X (live)')).toBe(`X (live) ${OPT_IN_SUFFIX}`);
+          expect(() => cli.requirePath()).toThrow('run pnpm test:live');
+        }
       }
-    });
+    );
   });
 
   describe('with the opt-in gate open', () => {
@@ -83,9 +95,11 @@ describe('LiveCli', () => {
       const cli = LiveCli.detect('agy', { pathEnv: dirs.empty(), home: dirs.empty(), liveFlag: '1' });
 
       expect(cli.enabled).toBe(false);
+
       expect(cli.suiteTitle('AgyRunner (live)')).toBe(
-        'AgyRunner (live) [skipped: agy not found on PATH or at ~/.local/bin/agy]',
+        'AgyRunner (live) [skipped: agy not found on PATH or at ~/.local/bin/agy]'
       );
+
       expect(() => cli.requirePath()).toThrow('agy is not installed');
     });
 

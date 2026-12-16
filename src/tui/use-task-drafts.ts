@@ -12,10 +12,13 @@ export interface TaskDrafts {
 
 export function useTaskDrafts(): TaskDrafts {
   const [drafts, setDrafts] = useState<ReadonlyMap<string, LineEditorState>>(new Map());
+
   return {
-    of: (taskId) => (taskId === undefined ? undefined : drafts.get(taskId)) ?? EMPTY_EDITOR,
+    of: taskId => (taskId === undefined ? undefined : drafts.get(taskId)) ?? EMPTY_EDITOR,
     set: (taskId, draft) => {
-      if (taskId !== undefined) setDrafts((current) => new Map(current).set(taskId, draft));
+      if (taskId !== undefined) {
+        setDrafts(current => new Map(current).set(taskId, draft));
+      }
     },
   };
 }

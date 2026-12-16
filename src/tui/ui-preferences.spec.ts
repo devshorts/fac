@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { dashboardSplitStore, FileUiPreferences, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
@@ -63,7 +62,9 @@ describe('FileUiPreferences', () => {
   it('throws when the file cannot be written', () => {
     fs.writeFileSync(path.join(dir, 'config'), 'a file, not a directory');
 
-    expect(() => new FileUiPreferences(file).save({ dashboardSplit: 0.5 })).toThrow();
+    expect(() => {
+      new FileUiPreferences(file).save({ dashboardSplit: 0.5 });
+    }).toThrow();
   });
 });
 

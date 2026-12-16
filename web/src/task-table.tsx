@@ -2,6 +2,7 @@ import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-tab
 import { useMemo } from 'react';
 
 import type { TaskRow } from '../../src/web/web-api-contracts.js';
+
 import { sizeLabel } from '../../src/views/task-labels.js';
 import { stageStates } from '../../src/views/task-stages.js';
 import { StatusPill } from './status-pill.js';
@@ -12,6 +13,7 @@ const helper = createColumnHelper<typeof features, TaskRow>();
 
 function StageCell({ row }: { row: TaskRow }) {
   const tone = statusTone(row.view);
+
   return (
     <>
       <span className="segments">
@@ -31,8 +33,11 @@ function StageCell({ row }: { row: TaskRow }) {
 
 function AgentCell({ row }: { row: TaskRow }) {
   const { persona } = row;
-  if (row.view.task.status !== 'running' || row.view.stale || persona === undefined) return <span className="muted">-</span>;
+  if (row.view.task.status !== 'running' || row.view.stale || persona === undefined) {
+    return <span className="muted">-</span>;
+  }
   const runner = persona.model === undefined ? persona.runner : `${persona.runner}, ${persona.model}`;
+
   return (
     <>
       <span className="persona">{persona.persona}</span> <span className="muted">{runner}</span>
@@ -64,14 +69,20 @@ function taskColumns(now: Date, onSelect: (taskId: string) => void) {
           type="button"
           className="row-button id"
           data-row-button={row.original.view.task.id}
-          onClick={() => onSelect(row.original.view.task.id)}
+          onClick={() => {
+            onSelect(row.original.view.task.id);
+          }}
         >
           {row.original.view.task.id}
         </button>
       ),
     }),
     helper.display({ id: 'size', header: 'Size', cell: ({ row }) => orMuted(sizeLabel(row.original.view)) }),
-    helper.display({ id: 'title', header: 'Title', cell: ({ row }) => <span className="sans">{row.original.view.task.title}</span> }),
+    helper.display({
+      id: 'title',
+      header: 'Title',
+      cell: ({ row }) => <span className="sans">{row.original.view.task.title}</span>,
+    }),
     helper.display({ id: 'stage', header: 'Stage', cell: ({ row }) => <StageCell row={row.original} /> }),
     helper.display({ id: 'status', header: 'Status', cell: ({ row }) => <StatusPill view={row.original.view} /> }),
     helper.display({ id: 'agent', header: 'Agent', cell: ({ row }) => <AgentCell row={row.original} /> }),
@@ -86,7 +97,10 @@ function taskColumns(now: Date, onSelect: (taskId: string) => void) {
       header: 'PR',
       cell: ({ row }) => {
         const pullRequest = row.original.pullRequest;
-        if (pullRequest === undefined) return <span className="muted">-</span>;
+        if (pullRequest === undefined) {
+          return <span className="muted">-</span>;
+        }
+
         return (
           <a href={pullRequest.url} target="_blank" rel="noopener noreferrer">
             #{pullRequest.number}
@@ -108,15 +122,15 @@ export interface TaskTableProps {
 export function TaskTable({ rows, selectedId, onSelect, now }: TaskTableProps) {
   const columns = useMemo(() => taskColumns(now, onSelect), [now, onSelect]);
   const data = useMemo(() => [...rows], [rows]);
-  const table = useTable({ features, columns, data, getRowId: (row) => row.view.task.id });
+  const table = useTable({ features, columns, data, getRowId: row => row.view.task.id });
 
   return (
     <div className="table-scroll">
       <table className="mono">
         <thead>
-          {table.getHeaderGroups().map((group) => (
+          {table.getHeaderGroups().map(group => (
             <tr key={group.id}>
-              {group.headers.map((header) => (
+              {group.headers.map(header => (
                 <th key={header.id} scope="col">
                   {header.isPlaceholder ? null : <table.FlexRender header={header} />}
                 </th>
@@ -125,14 +139,16 @@ export function TaskTable({ rows, selectedId, onSelect, now }: TaskTableProps) {
           ))}
         </thead>
         <tbody>
-          {table.getRowModel().rows.map((row) => (
+          {table.getRowModel().rows.map(row => (
             <tr
               key={row.id}
               data-task-id={row.id}
               className={row.id === selectedId ? 'selected' : undefined}
-              onClick={() => onSelect(row.id)}
+              onClick={() => {
+                onSelect(row.id);
+              }}
             >
-              {row.getAllCells().map((cell) => (
+              {row.getAllCells().map(cell => (
                 <td key={cell.id}>
                   <table.FlexRender cell={cell} />
                 </td>

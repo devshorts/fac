@@ -1,6 +1,7 @@
-import { Card } from '../card.js';
 import type { DashboardLayout } from '../screen-layout.js';
 import type { StyledLine } from '../text/styled-text.js';
+
+import { Card } from '../card.js';
 import { TextViewport } from '../text/text-viewport.js';
 
 export interface TaskDetailProps {

@@ -2,10 +2,10 @@ import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tan
 import { format } from 'date-fns';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { queryKeys, type DashboardClient } from './dashboard-client.js';
+import { type DashboardClient, queryKeys } from './dashboard-client.js';
 import { TaskDetailPanel } from './task-detail-panel.js';
 import { TasksSection } from './tasks-section.js';
-import { useTaskEvents, type ConnectionState, type EventSourceFactory } from './use-task-events.js';
+import { type ConnectionState, type EventSourceFactory, useTaskEvents } from './use-task-events.js';
 import { useWideLayout } from './use-wide-layout.js';
 import { WaitingSection } from './waiting-section.js';
 
@@ -16,13 +16,19 @@ export interface AppProps {
   clock: () => Date;
 }
 
+function liveStatus(connection: ConnectionState, updatedAt: string | undefined): { tone: string; text: string } {
+  if (connection === 'lost') {
+    return { tone: 'yellow', text: 'Reconnecting' };
+  }
+
+  return updatedAt === undefined
+    ? { tone: 'dim', text: 'Connecting' }
+    : { tone: 'green', text: `Live, updated ${updatedAt}` };
+}
+
 function LiveIndicator({ connection, updatedAt }: { connection: ConnectionState; updatedAt: string | undefined }) {
-  const [tone, text] =
-    connection === 'lost'
-      ? ['yellow', 'Reconnecting']
-      : updatedAt === undefined
-        ? ['dim', 'Connecting']
-        : ['green', `Live, updated ${updatedAt}`];
+  const { tone, text } = liveStatus(connection, updatedAt);
+
   return (
     <span className="live" role="status">
       <span className={`dot dot-${tone}`} aria-hidden="true" />
@@ -31,11 +37,17 @@ function LiveIndicator({ connection, updatedAt }: { connection: ConnectionState;
   );
 }
 
-function bannerText(connection: ConnectionState, updatedAt: string | undefined, error: Error | null): string | undefined {
+function bannerText(
+  connection: ConnectionState,
+  updatedAt: string | undefined,
+  error: Error | null
+): string | undefined {
   if (connection === 'lost') {
     const asOf = updatedAt === undefined ? '' : ` Showing tasks as of ${updatedAt};`;
+
     return `Lost connection to fac web.${asOf} retrying.`;
   }
+
   return error === null ? undefined : `Could not load tasks: ${error.message}`;
 }
 
@@ -46,9 +58,11 @@ function Dashboard({ client, openEvents, clock }: AppProps) {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const wide = useWideLayout();
   const rows = dashboard.data?.tasks;
-  const now = useMemo(() => clock(), [clock, rows]);
-  const updatedAt = dashboard.dataUpdatedAt === 0 ? undefined : format(dashboard.dataUpdatedAt, 'HH:mm:ss');
-  const waitingCount = rows?.filter((row) => row.view.needsYou).length ?? 0;
+  const { dataUpdatedAt } = dashboard;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a refresh moves the elapsed times on, also when the rows are equal
+  const now = useMemo(() => clock(), [clock, dataUpdatedAt]);
+  const updatedAt = dataUpdatedAt === 0 ? undefined : format(dataUpdatedAt, 'HH:mm:ss');
+  const waitingCount = rows?.filter(row => row.view.needsYou).length ?? 0;
 
   useEffect(() => {
     document.title = waitingCount > 0 ? `fac: ${waitingCount} waiting` : 'fac dashboard';
@@ -57,11 +71,14 @@ function Dashboard({ client, openEvents, clock }: AppProps) {
   const close = useCallback(() => {
     const closing = selectedId;
     setSelectedId(undefined);
-    if (closing !== undefined) document.querySelector<HTMLElement>(`[data-row-button="${closing}"]`)?.focus();
+    if (closing !== undefined) {
+      document.querySelector<HTMLElement>(`[data-row-button="${closing}"]`)?.focus();
+    }
   }, [selectedId]);
 
   const banner = bannerText(connection, updatedAt, dashboard.error);
   const overlay = selectedId !== undefined && !wide;
+
   return (
     <div className="app">
       <header className="top">
@@ -83,7 +100,7 @@ function Dashboard({ client, openEvents, clock }: AppProps) {
           <TaskDetailPanel
             client={client}
             taskId={selectedId}
-            row={rows?.find((row) => row.view.task.id === selectedId)}
+            row={rows?.find(row => row.view.task.id === selectedId)}
             overlay={overlay}
             onClose={close}
           />
@@ -96,8 +113,9 @@ function Dashboard({ client, openEvents, clock }: AppProps) {
 /** The read-only dashboard: waiting cards, the task table and a detail panel, refreshed by server events. */
 export function App(props: AppProps) {
   const [queryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } }),
+    () => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })
   );
+
   return (
     <QueryClientProvider client={queryClient}>
       <Dashboard {...props} />

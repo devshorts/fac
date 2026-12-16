@@ -16,6 +16,7 @@ export function safeLinkUrl(url: string): string | undefined {
  */
 export function webLinkUrl(url: string): string | undefined {
   const safe = safeLinkUrl(url);
+
   return safe !== undefined && /^https?:\/\//.test(safe) ? safe : undefined;
 }
 

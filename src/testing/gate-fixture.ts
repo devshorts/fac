@@ -1,14 +1,27 @@
 import type { GateQuestions } from '../tasks/gate-questions.js';
 import type { TaskState } from '../tasks/task-state.js';
-import { DriverHarness } from './driver-harness.js';
 import type { ScriptedRun } from './fake-runner.js';
+
+import { DriverHarness } from './driver-harness.js';
 
 export const STORE_QUESTION = 'Which session store should we use?';
 export const FORMATS_QUESTION = 'Which export formats should we ship?';
 
 /** A synthesize(if-needed) -> build workflow whose fake synthesizer writes questions.md and, optionally, gate.json. */
-export class GateFixture {
-  static harness(options: { gateNote?: string } = {}): DriverHarness {
+export const GateFixture = {
+  /** Drives a new task until it waits at the synthesize gate after a run that wrote extraFiles. */
+  async awaitingTask(h: DriverHarness, extraFiles: Record<string, string>): Promise<TaskState> {
+    const task = h.newTask();
+    h.runner.enqueue(GateFixture.synthRun(extraFiles));
+    const gated = await h.drive(task.id);
+    if (gated.status !== 'awaiting_gate') {
+      throw new Error(`expected awaiting_gate, got ${gated.status}`);
+    }
+
+    return gated;
+  },
+
+  harness(options: { gateNote?: string } = {}): DriverHarness {
     return DriverHarness.create({
       workflow: {
         stages: [
@@ -21,9 +34,21 @@ export class GateFixture {
         { name: 'builder', description: 'Builds', prompt: 'You build.' },
       ],
     });
-  }
+  },
 
-  static validGate(stage = 'synthesize'): GateQuestions {
+  /** A synthesizer run that writes questions.md plus extra files and ends with the given NEEDS_HUMAN signal. */
+  synthRun(extraFiles: Record<string, string> = {}, needsHuman: 'NO' | 'YES' = 'YES'): ScriptedRun {
+    return {
+      turns: [
+        {
+          text: `Wrote the questions.\nNEEDS_HUMAN: ${needsHuman}`,
+          files: { 'questions.md': '1. Which store?', ...extraFiles },
+        },
+      ],
+    };
+  },
+
+  validGate(stage = 'synthesize'): GateQuestions {
     return {
       stage,
       summary: 'Pick the session store and the export formats.',
@@ -50,31 +75,10 @@ export class GateFixture {
         },
       ],
     };
-  }
+  },
 
   /** gate.json content for a valid gate of the given stage. */
-  static validGateFile(stage = 'synthesize'): string {
+  validGateFile(stage = 'synthesize'): string {
     return JSON.stringify(GateFixture.validGate(stage));
-  }
-
-  /** A synthesizer run that writes questions.md plus extra files and ends with the given NEEDS_HUMAN signal. */
-  static synthRun(extraFiles: Record<string, string> = {}, needsHuman: 'YES' | 'NO' = 'YES'): ScriptedRun {
-    return {
-      turns: [
-        {
-          text: `Wrote the questions.\nNEEDS_HUMAN: ${needsHuman}`,
-          files: { 'questions.md': '1. Which store?', ...extraFiles },
-        },
-      ],
-    };
-  }
-
-  /** Drives a new task until it waits at the synthesize gate after a run that wrote extraFiles. */
-  static async awaitingTask(h: DriverHarness, extraFiles: Record<string, string>): Promise<TaskState> {
-    const task = h.newTask();
-    h.runner.enqueue(GateFixture.synthRun(extraFiles));
-    const gated = await h.drive(task.id);
-    if (gated.status !== 'awaiting_gate') throw new Error(`expected awaiting_gate, got ${gated.status}`);
-    return gated;
-  }
-}
+  },
+};

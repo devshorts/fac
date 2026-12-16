@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
-import { GitError } from '../git/git-error.js';
 import type { WorktreeChanges } from '../git/git-service.js';
+
+import { GitError } from '../git/git-error.js';
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
 import { TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
@@ -20,14 +21,14 @@ interface HeldRead {
 
 /** Change-size reads that settle only when a test says so. */
 class HeldReads {
-  private readonly reads: HeldRead[] = [];
-
   get taskIds(): string[] {
-    return this.reads.map((read) => read.taskId);
+    return this.reads.map(read => read.taskId);
   }
 
-  start(taskId: string): Promise<WorktreeChanges | undefined> {
-    return new Promise((resolve, reject) => this.reads.push({ taskId, resolve, reject }));
+  private readonly reads: HeldRead[] = [];
+
+  fail(index: number, error: Error): void {
+    this.reads[index]?.reject(error);
   }
 
   /** Finishes the read at `index` (0 is the first one started). */
@@ -35,54 +36,60 @@ class HeldReads {
     this.reads[index]?.resolve(changes);
   }
 
-  fail(index: number, error: Error): void {
-    this.reads[index]?.reject(error);
+  start(taskId: string): Promise<WorktreeChanges | undefined> {
+    return new Promise((resolve, reject) => this.reads.push({ taskId, resolve, reject }));
   }
+}
+
+async function waitForReads(reads: HeldReads, taskIds: readonly string[]): Promise<void> {
+  await vi.waitFor(() => {
+    expect(reads.taskIds).toEqual(taskIds);
+  });
+}
+
+async function waitForRestTimer(timers: ManualTimerScheduler): Promise<void> {
+  await vi.waitFor(() => {
+    expect(timers.pendingCount).toBe(1);
+  });
 }
 
 /** The dashboard with held reads and a virtual clock for the rest delay. */
 class ChangeSizeFixture {
+  readonly h: TuiHarness;
   readonly reads = new HeldReads();
   readonly timers = new ManualTimerScheduler();
-  readonly h: TuiHarness;
 
   constructor(views: TaskView[], options: Pick<TuiHarnessOptions, 'pollMs'>) {
     this.h = TuiHarness.create(views, { timers: this.timers, ...options });
-    this.h.app.worktreeChanges.mockImplementation((taskId) => this.reads.start(taskId));
-  }
-
-  async start(): Promise<void> {
-    await this.h.start();
-    await this.waitForRestTimer();
-  }
-
-  /** Keeps the selection still until the rest delay is over. */
-  async rest(): Promise<void> {
-    await this.waitForRestTimer();
-    this.timers.advance(CHANGE_SIZE_REST_MS);
-  }
-
-  async waitForReads(taskIds: readonly string[]): Promise<void> {
-    await vi.waitFor(() => expect(this.reads.taskIds).toEqual(taskIds));
-  }
-
-  async waitForChanges(text: string): Promise<void> {
-    await this.h.waitFor(() => this.changesRow() === text);
+    this.h.app.worktreeChanges.mockImplementation(taskId => this.reads.start(taskId));
   }
 
   changesRow(): string | undefined {
     return /│ changes +(.*?) *│/.exec(this.h.frame())?.[1];
   }
 
-  private async waitForRestTimer(): Promise<void> {
-    await vi.waitFor(() => expect(this.timers.pendingCount).toBe(1));
+  /** Keeps the selection still until the rest delay is over. */
+  async rest(): Promise<void> {
+    await waitForRestTimer(this.timers);
+    this.timers.advance(CHANGE_SIZE_REST_MS);
+  }
+
+  async start(): Promise<void> {
+    await this.h.start();
+    await waitForRestTimer(this.timers);
+  }
+
+  async waitForChanges(text: string): Promise<void> {
+    await this.h.waitFor(() => this.changesRow() === text);
   }
 }
 
 const harnesses: TuiHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 function running(id: string, stage = 'plan'): TaskView {
@@ -97,20 +104,25 @@ const FOUR_TASKS = [running('T-001'), running('T-002', 'design'), running('T-003
 
 async function started(
   views: TaskView[] = FOUR_TASKS,
-  options: Pick<TuiHarnessOptions, 'pollMs'> = {},
+  options: Pick<TuiHarnessOptions, 'pollMs'> = {}
 ): Promise<ChangeSizeFixture> {
   const fixture = new ChangeSizeFixture(views, options);
   harnesses.push(fixture.h);
   await fixture.start();
+
   return fixture;
 }
 
 /** Started, with the first task's size read and shown. */
-async function startedWithSize(views?: TaskView[], options?: Pick<TuiHarnessOptions, 'pollMs'>): Promise<ChangeSizeFixture> {
+async function startedWithSize(
+  views?: TaskView[],
+  options?: Pick<TuiHarnessOptions, 'pollMs'>
+): Promise<ChangeSizeFixture> {
   const fixture = await started(views, options);
   await fixture.rest();
   fixture.reads.finish(0, insertions(5));
   await fixture.waitForChanges('1 file +5 -0');
+
   return fixture;
 }
 
@@ -121,7 +133,10 @@ describe('change size of the selected task', () => {
     await h.press('j');
     await h.wheel('down', LIST_CELL);
 
-    await vi.waitFor(() => expect(h.selectedTaskId()).toBe('T-003'));
+    await vi.waitFor(() => {
+      expect(h.selectedTaskId()).toBe('T-003');
+    });
+
     expect(reads.taskIds).toEqual([]);
   });
 
@@ -131,7 +146,7 @@ describe('change size of the selected task', () => {
 
     await fixture.h.press('j');
 
-    await fixture.h.waitFor((frame) => frame.includes('design  -  running'));
+    await fixture.h.waitFor(frame => frame.includes('design  -  running'));
     expect(fixture.reads.taskIds).toEqual(['T-001']);
     expect(fixture.h.selectedTaskId()).toBe('T-002');
     expect(fixture.changesRow()).toBe('-');
@@ -147,6 +162,7 @@ describe('change size of the selected task', () => {
     });
 
     await fixture.waitForChanges('1 file +10 -2 (* 1 file +1 -0 uncommitted)');
+    expect(fixture.changesRow()).toBe('1 file +10 -2 (* 1 file +1 -0 uncommitted)');
   });
 
   it('reads only the task the selection rests on', async () => {
@@ -201,11 +217,11 @@ describe('change size of the selected task', () => {
     expect(fixture.reads.taskIds).toEqual(['T-001']);
 
     await fixture.h.press('u');
-    await fixture.waitForReads(['T-001', 'T-001']);
+    await waitForReads(fixture.reads, ['T-001', 'T-001']);
     expect(fixture.changesRow()).toBe('1 file +5 -0');
 
     fixture.h.app.replaceView(taskView('T-001', { status: 'running', runs: [ENDED_RUN] }));
-    await fixture.waitForReads(['T-001', 'T-001', 'T-001']);
+    await waitForReads(fixture.reads, ['T-001', 'T-001', 'T-001']);
     expect(fixture.changesRow()).toBe('1 file +5 -0');
   });
 
@@ -213,7 +229,7 @@ describe('change size of the selected task', () => {
     const fixture = await started();
     await fixture.rest();
     await fixture.h.press('u');
-    await fixture.waitForReads(['T-001', 'T-001']);
+    await waitForReads(fixture.reads, ['T-001', 'T-001']);
 
     fixture.reads.finish(1, insertions(6));
     await fixture.waitForChanges('1 file +6 -0');
@@ -224,12 +240,22 @@ describe('change size of the selected task', () => {
   });
 
   it.each([
-    ['a failed git read', (reads: HeldReads) => reads.fail(1, new GitError(['diff'], 'bad'))],
-    ['a missing worktree', (reads: HeldReads) => reads.finish(1, undefined)],
+    [
+      'a failed git read',
+      (reads: HeldReads) => {
+        reads.fail(1, new GitError(['diff'], 'bad'));
+      },
+    ],
+    [
+      'a missing worktree',
+      (reads: HeldReads) => {
+        reads.finish(1, undefined);
+      },
+    ],
   ])('shows - after %s and retries only when asked', async (_name, settle) => {
     const fixture = await startedWithSize();
     await fixture.h.press('u');
-    await fixture.waitForReads(['T-001', 'T-001']);
+    await waitForReads(fixture.reads, ['T-001', 'T-001']);
 
     settle(fixture.reads);
     await fixture.waitForChanges('-');
@@ -238,7 +264,7 @@ describe('change size of the selected task', () => {
     expect(fixture.reads.taskIds).toEqual(['T-001', 'T-001']);
 
     await fixture.h.press('u');
-    await fixture.waitForReads(['T-001', 'T-001', 'T-001']);
+    await waitForReads(fixture.reads, ['T-001', 'T-001', 'T-001']);
   });
 
   it('shows an error that is not a factory error on the status line', async () => {
@@ -247,7 +273,7 @@ describe('change size of the selected task', () => {
 
     fixture.reads.fail(0, new Error('no space left on device'));
 
-    await fixture.h.waitFor((frame) => frame.includes('no space left on device'));
+    await fixture.h.waitFor(frame => frame.includes('no space left on device'));
     expect(fixture.changesRow()).toBe('-');
   });
 

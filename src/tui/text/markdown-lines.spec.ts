@@ -5,7 +5,7 @@ import { lineText, type Span, type StyledLine } from './styled-text.js';
 import { toneColor } from './theme.js';
 
 function spanWith(lines: readonly StyledLine[], text: string): Span | undefined {
-  return lines.flatMap((line) => line.spans).find((piece) => piece.text === text);
+  return lines.flatMap(line => line.spans).find(piece => piece.text === text);
 }
 
 const THIRTY_WORDS = Array.from({ length: 30 }, (_, index) => `word${index}`).join(' ');
@@ -14,7 +14,12 @@ describe('renderMarkdown', () => {
   it.each([
     { name: 'h1 drops its marks', source: ['# Title'], width: 40, expected: ['Title'] },
     { name: 'h2 drops its marks', source: ['## Sub'], width: 40, expected: ['Sub'] },
-    { name: 'inline code drops backticks', source: ['use `pnpm check` now'], width: 40, expected: ['use pnpm check now'] },
+    {
+      name: 'inline code drops backticks',
+      source: ['use `pnpm check` now'],
+      width: 40,
+      expected: ['use pnpm check now'],
+    },
     { name: 'bold drops asterisks', source: ['a **big** deal'], width: 40, expected: ['a big deal'] },
     {
       name: 'dash list keeps its marker and indents continuations',
@@ -43,7 +48,12 @@ describe('renderMarkdown', () => {
       expected: ['  const a = 1;'],
     },
     { name: 'quotes keep their marker', source: ['> quoted'], width: 40, expected: ['> quoted'] },
-    { name: 'a markdown link shows its label', source: ['see [site](https://a.b) here'], width: 40, expected: ['see site here'] },
+    {
+      name: 'a markdown link shows its label',
+      source: ['see [site](https://a.b) here'],
+      width: 40,
+      expected: ['see site here'],
+    },
     { name: 'an autolink shows the url', source: ['<https://a.b/c>'], width: 40, expected: ['https://a.b/c'] },
     {
       name: 'a list nested under an item indents under the item text',
@@ -76,8 +86,8 @@ describe('renderMarkdown', () => {
   it('wraps a paragraph to the width without losing words or adding an ellipsis', () => {
     const lines = renderMarkdown([THIRTY_WORDS], 20).map(lineText);
 
-    expect(lines.every((line) => line.length <= 20)).toBe(true);
-    expect(lines.some((line) => line.endsWith('...'))).toBe(false);
+    expect(lines.every(line => line.length <= 20)).toBe(true);
+    expect(lines.some(line => line.endsWith('...'))).toBe(false);
     expect(lines.join(' ')).toBe(THIRTY_WORDS);
   });
 
@@ -88,7 +98,7 @@ describe('renderMarkdown', () => {
   });
 
   it('renders quotes dim', () => {
-    expect(renderMarkdown(['> quoted'], 40)[0]?.spans.every((piece) => piece.tone === 'dim')).toBe(true);
+    expect(renderMarkdown(['> quoted'], 40)[0]?.spans.every(piece => piece.tone === 'dim')).toBe(true);
   });
 
   it('gives a markdown link label the url', () => {

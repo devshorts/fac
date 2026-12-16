@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
@@ -15,11 +16,14 @@ async function started(views: TaskView[], handoff?: SavingEditorHandoff): Promis
   const h = TuiHarness.create(views, { handoff });
   harnesses.push(h);
   await h.start();
+
   return h;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 const RUN = EngineFixtures.run({ stage: 'plan', startedAt: '2026-01-01T00:00:00.000Z' });
@@ -36,7 +40,7 @@ function queueViews(): TaskView[] {
 
 /** Task ids in the order the list shows them: rows open with the three-column gutter, the detail box does not. */
 function listOrder(frame: string): string[] {
-  return [...frame.matchAll(/^│ [ !\d]{3}(T-\d{3}) /gm)].map((match) => match[1] ?? '');
+  return [...frame.matchAll(/^│ [ !\d]{3}(T-\d{3}) /gm)].map(match => match[1] ?? '');
 }
 
 /** Presses down until `taskId` is selected, waiting for each step so a fast key never reads a stale selection. */
@@ -50,7 +54,7 @@ async function selectDown(h: TuiHarness, ...path: string[]): Promise<void> {
 /** Presses a reorder key and waits until the list shows `order`. */
 async function reorder(h: TuiHarness, key: string, order: readonly string[]): Promise<void> {
   await h.press(key);
-  await h.waitFor((frame) => listOrder(frame).join() === order.join());
+  await h.waitFor(frame => listOrder(frame).join() === order.join());
 }
 
 describe('TUI App task list', () => {
@@ -61,6 +65,7 @@ describe('TUI App task list', () => {
       taskView('T-003', { status: 'awaiting_gate' }),
       taskView('T-004', { status: 'paused' }),
     ]);
+
     const frame = h.frame();
 
     expect(frame.indexOf('T-003')).toBeGreaterThanOrEqual(0);
@@ -74,10 +79,14 @@ describe('TUI App task list', () => {
       taskView('T-001', { status: 'running', size: { value: 'small', source: 'given' } }),
       taskView('T-002', { status: 'running' }),
     ]);
+
     const lines = h.frame().split('\n');
 
-    expect(lines.find((line) => line.includes('T-001') && line.includes('Task T-001'))).toMatch(/T-001\s+small\s+running/);
-    expect(lines.find((line) => line.includes('T-002') && line.includes('Task T-002'))).toMatch(/T-002\s+-\s+running/);
+    expect(lines.find(line => line.includes('T-001') && line.includes('Task T-001'))).toMatch(
+      /T-001\s+small\s+running/
+    );
+
+    expect(lines.find(line => line.includes('T-002') && line.includes('Task T-002'))).toMatch(/T-002\s+-\s+running/);
     expect(h.frame()).toContain('plan  small  running');
   });
 
@@ -140,15 +149,15 @@ describe('TUI App task list', () => {
   });
 
   it.each([
-    ['T', 'T', 'top', ['T-001', 'T-004', 'T-002', 'T-003']],
-    ['shift+home', '\u001B[1;2H', 'top', ['T-001', 'T-004', 'T-002', 'T-003']],
-  ])('%s moves the selected queued task to the top', async (_name, key, kind, order) => {
+    ['T', 'T'],
+    ['shift+home', '\u001B[1;2H'],
+  ])('%s moves the selected queued task to the top', async (_name, key) => {
     const h = await started(queueViews());
     await selectDown(h, 'T-002', 'T-003', 'T-004');
 
-    await reorder(h, key, order);
+    await reorder(h, key, ['T-001', 'T-004', 'T-002', 'T-003']);
 
-    expect(h.app.moveQueued).toHaveBeenCalledWith('T-004', { kind });
+    expect(h.app.moveQueued).toHaveBeenCalledWith('T-004', { kind: 'top' });
     expect(h.selectedTaskId()).toBe('T-004');
   });
 
@@ -175,7 +184,11 @@ describe('TUI App task list', () => {
   it('keeps the place in the f file cycle when the selected task moves', async () => {
     const handoff = new SavingEditorHandoff('');
     const h = await started(queueViews(), handoff);
-    ['brief.md', 'plan.md'].forEach((name) => h.writeTaskFile('T-002', name, 'x'));
+
+    ['brief.md', 'plan.md'].forEach(name => {
+      h.writeTaskFile('T-002', name, 'x');
+    });
+
     await selectDown(h, 'T-002');
     await h.press('f');
     expect(handoff.runs.at(-1)?.at(-1)).toMatch(/T-002.*brief\.md$/);
@@ -191,19 +204,19 @@ describe('TUI App task list', () => {
 
     await selectDown(h, 'T-002');
     await h.press('K');
-    await h.waitFor((frame) => frame.includes('T-002 is already first.'));
+    await h.waitFor(frame => frame.includes('T-002 is already first.'));
 
     await selectDown(h, 'T-003', 'T-004');
     await h.press('B');
-    await h.waitFor((frame) => frame.includes('T-004 is already last.'));
+    await h.waitFor(frame => frame.includes('T-004 is already last.'));
     expect(h.app.moveQueued).not.toHaveBeenCalled();
   });
 
-  it.each(['J', 'K', 'T', 'B', '\u001B[1;2B', '\u001B[1;3A'])('%j on a running task changes nothing', async (key) => {
+  it.each(['J', 'K', 'T', 'B', '\u001B[1;2B', '\u001B[1;3A'])('%j on a running task changes nothing', async key => {
     const h = await started(queueViews());
 
     await h.press(key);
-    await h.waitFor((frame) => frame.includes('T-001 has started; only queued tasks can change.'));
+    await h.waitFor(frame => frame.includes('T-001 has started; only queued tasks can change.'));
 
     expect(h.app.moveQueued).not.toHaveBeenCalled();
     expect(listOrder(h.frame())).toEqual(['T-001', 'T-002', 'T-003', 'T-004']);
@@ -235,22 +248,24 @@ describe('TUI App task list', () => {
 
     await h.press('?');
     const seen = [h.frame()];
+
     for (let press = 0; press < 120 && !seen.at(-1)?.includes(lastLine); press += 1) {
       await h.press('j');
       seen.push(h.frame());
     }
     const text = seen.join('\n');
 
-    for (const row of HELP_SECTIONS.flatMap((section) => DEFAULT_KEY_BINDINGS.helpRows(section.id))) {
+    for (const row of HELP_SECTIONS.flatMap(section => DEFAULT_KEY_BINDINGS.helpRows(section.id))) {
       expect(text).toContain(row.key);
       expect(text).toContain(row.description);
     }
+
     for (const line of REORDER_TERMINAL_NOTE.split('\n')) {
       expect(text).toContain(line);
     }
     expect(text).toContain(lastLine);
     expect(h.frame().split('\n')).toHaveLength(40);
-    expect(errors.mock.calls.filter((call) => String(call[0]).includes('same key'))).toEqual([]);
+    expect(errors.mock.calls.filter(call => String(call[0]).includes('same key'))).toEqual([]);
     errors.mockRestore();
   });
 
@@ -278,7 +293,10 @@ describe('TUI App task list', () => {
   it('shows the short list footer', async () => {
     const h = await started([taskView('T-001', { status: 'running' })]);
 
-    expect(h.frame()).toContain('up/down move  enter open  J/K reorder  m say  a approve  t talk  b back to stage  g graph  ? help');
+    expect(h.frame()).toContain(
+      'up/down move  enter open  J/K reorder  m say  a approve  t talk  b back to stage  g graph  ? help'
+    );
+
     expect(h.frame()).not.toContain('A all');
   });
 

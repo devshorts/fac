@@ -1,10 +1,18 @@
-import { stripVTControlCharacters } from 'node:util';
-
 import { render } from 'ink-testing-library';
+import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
 import type { GraphTextLine } from '../graph/graph-text.js';
-import { GraphOverlay, graphLines, graphTabStrip, graphViewportLines, nextGraphTab, type GraphTab } from './graph-overlay.js';
+
+import { lineAt } from '../testing/line-at.js';
+import {
+  graphLines,
+  GraphOverlay,
+  type GraphTab,
+  graphTabStrip,
+  graphViewportLines,
+  nextGraphTab,
+} from './graph-overlay.js';
 import { helpLayout } from './screen-layout.js';
 import { lineText } from './text/styled-text.js';
 
@@ -19,6 +27,7 @@ function frameOf(props: { lines: GraphTextLine[]; scroll: number; tab?: GraphTab
   const { lastFrame, unmount } = render(<GraphOverlay tab="workflow" {...props} layout={LAYOUT} />);
   const frame = lastFrame() ?? '';
   unmount();
+
   return frame;
 }
 
@@ -53,8 +62,8 @@ describe('graphTabStrip', () => {
     const strip = graphTabStrip('files');
 
     expect(lineText(strip)).toBe(' workflow   files ');
-    expect(strip.spans.find((piece) => piece.text === ' files ')).toMatchObject({ background: 'cyan', bold: true });
-    expect(strip.spans.find((piece) => piece.text === ' workflow ')?.tone).toBe('dim');
+    expect(strip.spans.find(piece => piece.text === ' files ')).toMatchObject({ background: 'cyan', bold: true });
+    expect(strip.spans.find(piece => piece.text === ' workflow ')?.tone).toBe('dim');
   });
 });
 
@@ -80,10 +89,10 @@ describe('graphLines', () => {
         { text: 'gate auto', tone: 'dim' },
         { text: 'plan', tone: 'highlight' },
       ],
-      20,
+      20
     );
 
-    expect(lineText(lines[0]!).length).toBeLessThanOrEqual(20);
+    expect(lineText(lineAt(lines, 0)).length).toBeLessThanOrEqual(20);
     expect(lines[1]?.spans[0]?.tone).toBe('dim');
     expect(lines[2]?.spans[0]).toMatchObject({ tone: 'bright', bold: true });
   });

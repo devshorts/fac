@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-import { GitError } from './git-error.js';
 import type {
   AddWorktreeRequest,
   DeleteBranchRequest,
@@ -20,15 +19,19 @@ import type {
   WorktreeChanges,
 } from './git-service.js';
 
+import { GitError } from './git-error.js';
+
 const execFileAsync = promisify(execFile);
 
 const NUMSTAT = ['diff', '--numstat', '-z', '--no-renames'];
+
 /** Spells out every setting a user's git config could change, because the output is parsed. */
 const UNIFIED_DIFF = [
   ...['-c', 'core.quotePath=false', '-c', 'diff.suppressBlankEmpty=false'],
   ...['diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/'],
   ...['--find-renames', '--submodule=short', '-U3', '--inter-hunk-context=0'],
 ];
+
 const DIFF_MAX_BYTES = 64 * 1024 * 1024;
 
 /**
@@ -64,57 +67,28 @@ function indexDirPrefix(): string {
 
 export class CliGitService implements GitService {
   /** `env` is the environment git runs in. */
-  constructor(private readonly env: NodeJS.ProcessEnv = process.env) {}
-
-  mainRepoRoot(cwd: string): string {
-    const commonDir = this.git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
-    return path.dirname(commonDir);
-  }
-
-  revParse(cwd: string, ref: string): string {
-    return this.git(cwd, ['rev-parse', '--verify', `${ref}^{commit}`]);
-  }
+  constructor(private readonly env: NodeJS.ProcessEnv) {}
 
   addWorktree(request: AddWorktreeRequest): void {
     this.git(request.repoRoot, ['worktree', 'add', '-b', request.branch, request.worktreePath, request.baseRef]);
   }
 
-  removeWorktree(request: RemoveWorktreeRequest): void {
-    const force = request.force ? ['--force'] : [];
-    this.git(request.repoRoot, ['worktree', 'remove', ...force, request.worktreePath]);
+  branchExists(repoRoot: string, branch: string): boolean {
+    return this.runForStatus(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).status === 0;
+  }
+
+  currentBranch(cwd: string): string | undefined {
+    const branch = this.git(cwd, ['branch', '--show-current']);
+
+    return branch === '' ? undefined : branch;
   }
 
   deleteBranch(request: DeleteBranchRequest): void {
     this.git(request.repoRoot, ['branch', request.force ? '-D' : '-d', request.branch]);
   }
 
-  isClean(cwd: string): boolean {
-    return this.git(cwd, ['status', '--porcelain']) === '';
-  }
-
-  currentBranch(cwd: string): string | undefined {
-    const branch = this.git(cwd, ['branch', '--show-current']);
-    return branch === '' ? undefined : branch;
-  }
-
-  /**
-   * The empty --refmap keeps the configured refspec from updating the tracking ref, whose lock parallel fetches from
-   * other worktrees would race for. FETCH_HEAD is per worktree.
-   */
-  fetchBranch(request: FetchBranchRequest): string {
-    const { cwd, remote, branch, timeoutMs } = request;
-    const args = ['fetch', '--quiet', '--no-tags', '--refmap=', remote, `refs/heads/${branch}`];
-    const env = { ...this.env, ...NO_PROMPT_ENV, GIT_SSH_COMMAND: `${this.sshCommand(cwd)} -o BatchMode=yes` };
-    this.run(cwd, args, { env, timeoutMs });
-    return this.revParse(cwd, 'FETCH_HEAD');
-  }
-
-  isAncestor(cwd: string, range: { ancestor: string; descendant: string }): boolean {
-    return this.git(cwd, ['rev-list', '--count', range.ancestor, `^${range.descendant}`]) === '0';
-  }
-
-  fastForward(cwd: string, commit: string): void {
-    this.git(cwd, ['merge', '--ff-only', '--quiet', commit]);
+  deleteRemoteBranch(request: RemoteBranchRequest): void {
+    this.git(request.repoRoot, ['push', request.remote, '--delete', request.branch]);
   }
 
   /**
@@ -126,54 +100,56 @@ export class CliGitService implements GitService {
     const color = request.color ? '--color=always' : '--no-color';
     const args = ['diff', '--no-index', color, '--no-ext-diff', '--', left, request.right];
     try {
-      execFileSync('git', args, { cwd: request.cwd, env: this.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      execFileSync('git', args, {
+        cwd: request.cwd,
+        env: this.env,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+
       return '';
     } catch (error) {
       const { status, stdout } = error as { status?: unknown; stdout?: unknown };
-      if (status === 1 && typeof stdout === 'string' && stdout !== '') return stdout;
+      if (status === 1 && typeof stdout === 'string' && stdout !== '') {
+        return stdout;
+      }
       throw new GitError(args, stderrOf(error));
     }
   }
 
-  async worktreeChanges(cwd: string, bases: DiffBases): Promise<WorktreeChanges> {
-    const sharedCommit = (await this.runAsync(cwd, mergeBaseArgs('HEAD', bases))).trim();
-    return {
-      committed: parseNumStat(await this.runAsync(cwd, [...NUMSTAT, sharedCommit, 'HEAD'])),
-      uncommitted: await this.uncommittedChanges(cwd),
-    };
+  fastForward(cwd: string, commit: string): void {
+    this.git(cwd, ['merge', '--ff-only', '--quiet', commit]);
+  }
+
+  /**
+   * The empty --refmap keeps the configured refspec from updating the tracking ref, whose lock parallel fetches from
+   * other worktrees would race for. FETCH_HEAD is per worktree.
+   */
+  fetchBranch(request: FetchBranchRequest): string {
+    const { cwd, remote, branch, timeoutMs } = request;
+    const args = ['fetch', '--quiet', '--no-tags', '--refmap=', remote, `refs/heads/${branch}`];
+    const env = { ...this.env, ...NO_PROMPT_ENV, GIT_SSH_COMMAND: `${this.sshCommand(cwd)} -o BatchMode=yes` };
+    this.run(cwd, args, { env, timeoutMs });
+
+    return this.revParse(cwd, 'FETCH_HEAD');
+  }
+
+  isAncestor(cwd: string, range: { ancestor: string; descendant: string }): boolean {
+    return this.git(cwd, ['rev-list', '--count', range.ancestor, `^${range.descendant}`]) === '0';
+  }
+
+  isClean(cwd: string): boolean {
+    return this.git(cwd, ['status', '--porcelain']) === '';
+  }
+
+  mainRepoRoot(cwd: string): string {
+    const commonDir = this.git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+
+    return path.dirname(commonDir);
   }
 
   mergeBase(cwd: string, ref: string, bases: DiffBases): string {
     return this.git(cwd, mergeBaseArgs(ref, bases));
-  }
-
-  unifiedDiff({ cwd, from, to }: UnifiedDiffRequest): string {
-    const maxBuffer = DIFF_MAX_BYTES;
-    if (to.kind === 'commit') return this.run(cwd, [...UNIFIED_DIFF, from, to.ref, '--'], { maxBuffer });
-
-    const dir = fs.mkdtempSync(indexDirPrefix());
-    const env = this.indexEnv(dir);
-    try {
-      for (const args of FILL_INTENT_TO_ADD_INDEX) this.run(cwd, args, { env });
-      return this.run(cwd, [...UNIFIED_DIFF, from, '--'], { env, maxBuffer });
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }
-
-  private async uncommittedChanges(cwd: string): Promise<FileChange[]> {
-    const dir = await fsPromises.mkdtemp(indexDirPrefix());
-    const env = this.indexEnv(dir);
-    try {
-      for (const args of FILL_INTENT_TO_ADD_INDEX) await this.runAsync(cwd, args, env);
-      return parseNumStat(await this.runAsync(cwd, [...NUMSTAT, 'HEAD'], env));
-    } finally {
-      await fsPromises.rm(dir, { recursive: true, force: true });
-    }
-  }
-
-  branchExists(repoRoot: string, branch: string): boolean {
-    return this.runForStatus(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).status === 0;
   }
 
   pruneWorktrees(repoRoot: string): void {
@@ -181,42 +157,67 @@ export class CliGitService implements GitService {
   }
 
   remoteBranchExists(request: RemoteBranchRequest): boolean {
-    if (!this.hasRemote(request.repoRoot, request.remote)) return false;
+    if (!this.hasRemote(request.repoRoot, request.remote)) {
+      return false;
+    }
     const args = ['ls-remote', '--exit-code', '--heads', request.remote, `refs/heads/${request.branch}`];
     const result = this.runForStatus(request.repoRoot, args);
-    if (result.status === 0) return true;
-    if (result.status === LS_REMOTE_NO_MATCH) return false;
+    if (result.status === 0) {
+      return true;
+    }
+    if (result.status === LS_REMOTE_NO_MATCH) {
+      return false;
+    }
     throw new GitError(args, result.stderr);
   }
 
-  deleteRemoteBranch(request: RemoteBranchRequest): void {
-    this.git(request.repoRoot, ['push', request.remote, '--delete', request.branch]);
+  removeWorktree(request: RemoveWorktreeRequest): void {
+    const force = request.force ? ['--force'] : [];
+    this.git(request.repoRoot, ['worktree', 'remove', ...force, request.worktreePath]);
   }
 
-  private indexEnv(dir: string): NodeJS.ProcessEnv {
-    return { ...this.env, GIT_INDEX_FILE: path.join(dir, 'index') };
+  revParse(cwd: string, ref: string): string {
+    return this.git(cwd, ['rev-parse', '--verify', `${ref}^{commit}`]);
   }
 
-  /** The shell command git would run for ssh, in git's order of precedence. */
-  private sshCommand(cwd: string): string {
-    const { GIT_SSH_COMMAND, GIT_SSH } = this.env;
-    const configured = GIT_SSH_COMMAND || this.git(cwd, ['config', '--default', '', '--get', 'core.sshCommand']);
-    if (configured !== '') return configured;
-    return GIT_SSH ? '"$GIT_SSH"' : 'ssh';
+  unifiedDiff({ cwd, from, to }: UnifiedDiffRequest): string {
+    const maxBuffer = DIFF_MAX_BYTES;
+    if (to.kind === 'commit') {
+      return this.run(cwd, [...UNIFIED_DIFF, from, to.ref, '--'], { maxBuffer });
+    }
+
+    const dir = fs.mkdtempSync(indexDirPrefix());
+    const env = this.indexEnv(dir);
+    try {
+      for (const args of FILL_INTENT_TO_ADD_INDEX) {
+        this.run(cwd, args, { env });
+      }
+
+      return this.run(cwd, [...UNIFIED_DIFF, from, '--'], { env, maxBuffer });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  async worktreeChanges(cwd: string, bases: DiffBases): Promise<WorktreeChanges> {
+    const sharedCommit = (await this.runAsync(cwd, mergeBaseArgs('HEAD', bases))).trim();
+
+    return {
+      committed: parseNumStat(await this.runAsync(cwd, [...NUMSTAT, sharedCommit, 'HEAD'])),
+      uncommitted: await this.uncommittedChanges(cwd),
+    };
+  }
+
+  private git(cwd: string, args: string[]): string {
+    return this.run(cwd, args).trim();
   }
 
   private hasRemote(repoRoot: string, remote: string): boolean {
     return this.git(repoRoot, ['remote']).split('\n').includes(remote);
   }
 
-  private runForStatus(cwd: string, args: string[]): { status: number | null; stderr: string } {
-    const result = spawnSync('git', args, { cwd, env: this.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    if (result.error !== undefined) throw new GitError(args, result.error.message);
-    return { status: result.status, stderr: result.stderr };
-  }
-
-  private git(cwd: string, args: string[]): string {
-    return this.run(cwd, args).trim();
+  private indexEnv(dir: string): NodeJS.ProcessEnv {
+    return { ...this.env, GIT_INDEX_FILE: path.join(dir, 'index') };
   }
 
   private run(cwd: string, args: string[], { timeoutMs, ...options }: GitRunOptions = {}): string {
@@ -237,9 +238,44 @@ export class CliGitService implements GitService {
   private async runAsync(cwd: string, args: string[], env = this.env): Promise<string> {
     try {
       const { stdout } = await execFileAsync('git', args, { cwd, env, encoding: 'utf8' });
+
       return stdout;
     } catch (error) {
       throw new GitError(args, stderrOf(error));
+    }
+  }
+
+  private runForStatus(cwd: string, args: string[]): { status: number | null; stderr: string } {
+    const result = spawnSync('git', args, { cwd, env: this.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    if (result.error !== undefined) {
+      throw new GitError(args, result.error.message);
+    }
+
+    return { status: result.status, stderr: result.stderr };
+  }
+
+  /** The shell command git would run for ssh, in git's order of precedence. */
+  private sshCommand(cwd: string): string {
+    const { GIT_SSH_COMMAND, GIT_SSH } = this.env;
+    const configured = GIT_SSH_COMMAND || this.git(cwd, ['config', '--default', '', '--get', 'core.sshCommand']);
+    if (configured !== '') {
+      return configured;
+    }
+
+    return GIT_SSH ? '"$GIT_SSH"' : 'ssh';
+  }
+
+  private async uncommittedChanges(cwd: string): Promise<FileChange[]> {
+    const dir = await fsPromises.mkdtemp(indexDirPrefix());
+    const env = this.indexEnv(dir);
+    try {
+      for (const args of FILL_INTENT_TO_ADD_INDEX) {
+        await this.runAsync(cwd, args, env);
+      }
+
+      return parseNumStat(await this.runAsync(cwd, [...NUMSTAT, 'HEAD'], env));
+    } finally {
+      await fsPromises.rm(dir, { recursive: true, force: true });
     }
   }
 }
@@ -248,7 +284,10 @@ export class CliGitService implements GitService {
 export function parseNumStat(output: string): FileChange[] {
   return output.split('\0').flatMap((record): FileChange[] => {
     const [added, deleted, ...rest] = record.split('\t');
-    if (added === undefined || deleted === undefined || rest.length === 0) return [];
+    if (added === undefined || deleted === undefined || rest.length === 0) {
+      return [];
+    }
+
     return [{ path: rest.join('\t'), insertions: lineCount(added), deletions: lineCount(deleted) }];
   });
 }
@@ -262,5 +301,6 @@ function stderrOf(error: unknown): string {
   if (typeof stderr === 'string' && stderr !== '') {
     return stderr;
   }
+
   return error instanceof Error ? error.message : String(error);
 }

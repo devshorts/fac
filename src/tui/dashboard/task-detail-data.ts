@@ -1,6 +1,8 @@
 import path from 'node:path';
 
 import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
+import type { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
+
 import { configForTask } from '../../engine/task-workflow.js';
 import { RunLogReader } from '../../logs/run-log-reader.js';
 import { buildDecisionLog } from '../../tasks/decision-log.js';
@@ -8,11 +10,16 @@ import { GATE_QUESTIONS_FILE, stageMarkdownFiles } from '../../tasks/gate-questi
 import { briefLead } from '../../tasks/pr-body-sources.js';
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 import { isStopped } from '../../tasks/task-state.js';
-import type { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
-import { buildAttention, type Attention } from '../../views/task-attention.js';
-import { findTaskLinks, taskTextSources, type ArtifactSource, type TaskArtifacts } from '../../views/task-artifacts.js';
+import { type ArtifactSource, findTaskLinks, type TaskArtifacts, taskTextSources } from '../../views/task-artifacts.js';
+import { type Attention, buildAttention } from '../../views/task-attention.js';
 import { buildDecisions } from '../../views/task-decisions.js';
-import { DECISIONS_FILE, linesOfTaskFile, listTaskFiles, readTaskFile, readTaskFileLines } from '../../views/task-files.js';
+import {
+  DECISIONS_FILE,
+  linesOfTaskFile,
+  listTaskFiles,
+  readTaskFile,
+  readTaskFileLines,
+} from '../../views/task-files.js';
 import { sessionResumeCommandLine } from '../../views/task-labels.js';
 
 export const LOG_TAIL_LINES = 15;
@@ -30,6 +37,7 @@ export const EMPTY_DETAIL: TaskDetailData = { resumeCommand: undefined, files: [
 function resumeCommand(app: FactoryAppApi, taskId: string): string | undefined {
   try {
     const target = app.resumeTarget(taskId);
+
     return target === undefined ? undefined : sessionResumeCommandLine(target);
   } catch {
     return undefined;
@@ -45,13 +53,15 @@ function logTail(app: FactoryAppApi, view: TaskView): string[] {
     return run.skipReason === undefined ? [] : [`Skipped: ${run.skipReason}`];
   }
   const reader = new RunLogReader(path.join(app.paths.taskDir(view.task.id), run.logPath));
-  const formatted = reader.tail(RAW_LINES_SCANNED).map((raw) => app.formatLogLine(run, raw));
-  return formatted.filter((line) => line !== undefined).slice(-LOG_TAIL_LINES);
+  const formatted = reader.tail(RAW_LINES_SCANNED).map(raw => app.formatLogLine(run, raw));
+
+  return formatted.filter(line => line !== undefined).slice(-LOG_TAIL_LINES);
 }
 
 /** Reads everything the detail and log panes show for one task. */
 export function readTaskDetail(app: FactoryAppApi, view: TaskView): TaskDetailData {
   const run = view.lastRun;
+
   return {
     resumeCommand: resumeCommand(app, view.task.id),
     files: listTaskFiles(app.paths.taskDir(view.task.id)),
@@ -72,8 +82,11 @@ export interface DetailPaneSources {
 /** Raw lines of the latest command run of the current stage; [] when the stage has none. */
 function stageCommandLog(app: FactoryAppApi, view: TaskView): string[] {
   const { task } = view;
-  const run = task.runs.findLast((candidate) => candidate.stage === task.stage && candidate.kind === 'command');
-  if (run?.logPath === undefined) return [];
+  const run = task.runs.findLast(candidate => candidate.stage === task.stage && candidate.kind === 'command');
+  if (run?.logPath === undefined) {
+    return [];
+  }
+
   return new RunLogReader(path.join(app.paths.taskDir(task.id), run.logPath)).tail(RAW_LINES_SCANNED);
 }
 
@@ -82,9 +95,10 @@ function readAttention(app: FactoryAppApi, view: TaskView, texts: readonly Artif
   const taskDir = app.paths.taskDir(task.id);
   const stopped = isStopped(task.status);
   const stageFiles = stopped ? stageMarkdownFiles(configForTask(app.config, task), task.stage) : [];
+
   return buildAttention({
     view,
-    stageMarkdown: stageFiles.flatMap((name) => texts.filter((text) => text.source === name)),
+    stageMarkdown: stageFiles.flatMap(name => texts.filter(text => text.source === name)),
     commandLog: stopped ? stageCommandLog(app, view) : [],
     gateJson: task.status === 'awaiting_gate' ? readTaskFile(taskDir, GATE_QUESTIONS_FILE) : undefined,
   });
@@ -93,14 +107,18 @@ function readAttention(app: FactoryAppApi, view: TaskView, texts: readonly Artif
 /** Reads the task files, inbox, gate.json and command logs the detail pane shows. */
 export function readDetailPane(
   app: FactoryAppApi,
-  request: { view: TaskView; files: readonly string[]; links: RunLogLinkScanner },
+  request: { view: TaskView; files: readonly string[]; links: RunLogLinkScanner }
 ): DetailPaneSources {
   const { task } = request.view;
   const taskDir = app.paths.taskDir(task.id);
-  const files = request.files.map((name) => ({ name, lines: readTaskFileLines(taskDir, name) }));
+  const files = request.files.map(name => ({ name, lines: readTaskFileLines(taskDir, name) }));
+
   return {
     attention: readAttention(app, request.view, taskTextSources(files, [])),
-    decisions: buildDecisions(buildDecisionLog(task.id, app.inboxEvents(task.id)), linesOfTaskFile(files, DECISIONS_FILE)),
+    decisions: buildDecisions(
+      buildDecisionLog(task.id, app.inboxEvents(task.id)),
+      linesOfTaskFile(files, DECISIONS_FILE)
+    ),
     artifacts: findTaskLinks({
       artifactUrl: request.view.artifactUrl,
       files,

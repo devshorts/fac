@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { addedFile, changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
+import { lineAt } from '../../../testing/line-at.js';
 import { tonesOf } from '../../../testing/span-tones.js';
 import { lineText } from '../../text/styled-text.js';
 import { diffLines } from './diff-lines.js';
@@ -17,7 +18,7 @@ describe('diffLines', () => {
   it('numbers both sides, marks the selected hunk and tags the uncommitted one', () => {
     const { lines } = diffLines(TWO_HUNKS, { width: 70, limit: 500, selectedHunk: 1, moreKey: 'e' });
 
-    expect(lines.map((line) => lineText(line).trimEnd())).toEqual([
+    expect(lines.map(line => lineText(line).trimEnd())).toEqual([
       '           @@ -9,2 +9,2 @@ export function a() {',
       '    9    9  keep',
       '   10      -old',
@@ -34,18 +35,20 @@ describe('diffLines', () => {
     expect(tonesOf(lines[2]).at(-1)).toEqual(['-old', 'red']);
     expect(tonesOf(lines[3]).at(-1)).toEqual(['+new', 'green']);
     expect(tonesOf(lines[4])[0]).toEqual(['|', 'cyan']);
+
     expect(tonesOf(lines[4]).slice(-2)).toEqual([
       ['@@ -120,0 +120,1 @@ export function b() {', 'hunk'],
       ['  * uncommitted', 'yellow'],
     ]);
+
     expect(tonesOf(lines[5])[1]?.[1]).toBe('dim');
   });
 
   it('clips long lines, and a long hunk header before its tag', () => {
     const { lines } = diffLines(TWO_HUNKS, { width: 40, limit: 500, selectedHunk: 0, moreKey: 'e' });
 
-    expect(lineText(lines[4]!)).toBe('           @@ -120,0 +120  * uncommitted');
-    expect(lines.every((line) => lineText(line).length <= 40)).toBe(true);
+    expect(lineText(lineAt(lines, 4))).toBe('           @@ -120,0 +120  * uncommitted');
+    expect(lines.every(line => lineText(line).length <= 40)).toBe(true);
   });
 
   it('reports the first row of each hunk', () => {
@@ -62,19 +65,26 @@ describe('diffLines', () => {
     const all = diffLines(file, { width: 60, limit: 1500, selectedHunk: 0, moreKey: 'e' });
 
     expect(first).toMatchObject({ shown: 500, total: 1241 });
+
     expect(tonesOf(first.lines.at(-1))).toEqual([
       ['Showing 500 of 1241 lines. ', 'text'],
       ['e', 'cyan'],
       [' shows 500 more.', 'text'],
     ]);
-    expect(lineText(last.lines.at(-1)!)).toBe('Showing 1000 of 1241 lines. e shows 241 more.');
+
+    expect(lineText(lineAt(last.lines, -1))).toBe('Showing 1000 of 1241 lines. e shows 241 more.');
     expect(all.lines).toHaveLength(1241);
   });
 
   it('names no key on the show-more row when none is bound', () => {
-    const { lines } = diffLines(addedFile('fixture.diff', 1240), { width: 60, limit: 500, selectedHunk: 0, moreKey: undefined });
+    const { lines } = diffLines(addedFile('fixture.diff', 1240), {
+      width: 60,
+      limit: 500,
+      selectedHunk: 0,
+      moreKey: undefined,
+    });
 
-    expect(lineText(lines.at(-1)!)).toBe('Showing 500 of 1241 lines.');
+    expect(lineText(lineAt(lines, -1))).toBe('Showing 500 of 1241 lines.');
   });
 
   it('leaves hunks past the limit out of the hunk rows', () => {
@@ -84,6 +94,8 @@ describe('diffLines', () => {
   it('strips terminal control sequences from the code', () => {
     const file = changedFile('a.txt', { hunks: [changedHunk({ start: 1, lines: ['+\u001B[2Jx\ty'] })] });
 
-    expect(lineText(diffLines(file, { width: 60, limit: 500, selectedHunk: 0, moreKey: 'e' }).lines[1]!)).toBe('|    1 +x   y');
+    const { lines } = diffLines(file, { width: 60, limit: 500, selectedHunk: 0, moreKey: 'e' });
+
+    expect(lineText(lineAt(lines, 1))).toBe('|    1 +x   y');
   });
 });

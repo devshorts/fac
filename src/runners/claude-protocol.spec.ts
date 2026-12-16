@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
+
 import { FactoryError } from '../engine/errors.js';
 import {
   buildClaudeArgs,
   checkCommandRules,
+  type ClaudeArgsInput,
   claudeNoteLine,
   parseClaudeLine,
   TASK_FILES_TOOLS,
-  type ClaudeArgsInput,
 } from './claude-protocol.js';
 import { readFixture } from './testing/run-request-factory.js';
 
@@ -48,7 +49,7 @@ describe('buildClaudeArgs', () => {
   it('resumes a full session with the workflow mode, model and extra dirs', () => {
     const args = buildClaudeArgs(
       input({ permissions: 'full', claudeFullMode: 'bypassPermissions', model: 'opus', addDirs: ['/a', '/b'] }),
-      { kind: 'resume', id: 'sid-2' },
+      { kind: 'resume', id: 'sid-2' }
     );
 
     expect(args).toEqual([
@@ -67,6 +68,7 @@ describe('buildClaudeArgs', () => {
       '--add-dir',
       '/b',
     ]);
+
     expect(args).not.toContain('--session-id');
   });
 
@@ -90,14 +92,21 @@ describe('buildClaudeArgs', () => {
   it('resumes a task-files session without a session id flag', () => {
     const args = buildClaudeArgs(input(), { kind: 'resume', id: 'sid-4' });
 
-    expect(args.slice(STREAM.length, STREAM.length + 6)).toEqual(['--resume', 'sid-4', ...NAME, '--permission-mode', 'dontAsk']);
+    expect(args.slice(STREAM.length, STREAM.length + 6)).toEqual([
+      '--resume',
+      'sid-4',
+      ...NAME,
+      '--permission-mode',
+      'dontAsk',
+    ]);
+
     expect(args).not.toContain('--session-id');
   });
 
   it('appends check rules after the task-files tools and before persona tools', () => {
     const args = buildClaudeArgs(
       input({ checkCommand: 'pnpm check && pnpm build', allowedTools: ['Bash(pnpm test:*)'] }),
-      { kind: 'new', id: 'sid-5' },
+      { kind: 'new', id: 'sid-5' }
     );
 
     expect(args).toEqual([
@@ -129,6 +138,7 @@ describe('buildClaudeArgs', () => {
       '--name',
       'fac T-011 synthesize (synthesizer)',
     ]);
+
     expect(resumed.slice(STREAM.length, STREAM.length + 4)).toEqual([
       '--resume',
       'sid-7',
@@ -142,7 +152,7 @@ describe('buildClaudeArgs', () => {
 
     const args = buildClaudeArgs(
       input({ permissions: 'full', checkCommand: 'pnpm check && pnpm build', allowedTools: ['WebFetch'] }),
-      session,
+      session
     );
 
     expect(args).toEqual(buildClaudeArgs(input({ permissions: 'full', allowedTools: ['WebFetch'] }), session));
@@ -155,6 +165,7 @@ describe('checkCommandRules', () => {
     const rules = checkCommandRules('pnpm check && pnpm build');
 
     expect(rules).toEqual(['Bash(pnpm check)', 'Bash(pnpm build)']);
+
     for (const rule of rules) {
       expect(rule).not.toContain('*');
       expect(rule).not.toMatch(/^Bash\(\S+\)$/);
@@ -184,7 +195,7 @@ describe('checkCommandRules', () => {
     expect(() => checkCommandRules(command)).toThrow(`vars.check contains ${JSON.stringify(char)};`);
   });
 
-  it.each(['a && ', '&& a', ''])('rejects the empty command in %j', (command) => {
+  it.each(['a && ', '&& a', ''])('rejects the empty command in %j', command => {
     expect(() => checkCommandRules(command)).toThrow(FactoryError);
     expect(() => checkCommandRules(command)).toThrow(/^vars\.check (has an empty command next to &&|is empty)$/);
   });
@@ -195,7 +206,8 @@ describe('parseClaudeLine', () => {
     const parsed = readFixture('claude-turn.ndjson').map(parseClaudeLine);
 
     expect(parsed[0]).toEqual({ kind: 'init', sessionId: '0b9e7c1a-4f7d-4d7e-9b51-2f8f3f0c6a11' });
-    expect(parsed.filter((line) => line.kind === 'result')).toEqual([
+
+    expect(parsed.filter(line => line.kind === 'result')).toEqual([
       {
         kind: 'result',
         text: 'Plan written to plan.md.\n\nNEEDS_HUMAN: NO',
@@ -211,17 +223,25 @@ describe('parseClaudeLine', () => {
   it('reads per-result tokens and the cumulative session cost from a recorded two-result stream', () => {
     const results = readFixture('claude-two-results.ndjson')
       .map(parseClaudeLine)
-      .filter((line) => line.kind === 'result');
+      .filter(line => line.kind === 'result');
 
-    expect(results.map((line) => [line.tokens, line.sessionCostUsd])).toEqual([
-      [{ inputTokens: 16, outputTokens: 6258, cacheReadTokens: 413465, cacheCreationTokens: 50889 }, 0.6150289999999999],
+    expect(results.map(line => [line.tokens, line.sessionCostUsd])).toEqual([
+      [
+        { inputTokens: 16, outputTokens: 6258, cacheReadTokens: 413465, cacheCreationTokens: 50889 },
+        0.6150289999999999,
+      ],
       [{ inputTokens: 22, outputTokens: 7602, cacheReadTokens: 805091, cacheCreationTokens: 18474 }, 1.0759672],
     ]);
   });
 
   it('leaves out usage fields that are missing, fractional or negative', () => {
     const line = parseClaudeLine(
-      JSON.stringify({ type: 'result', result: 'x', usage: { input_tokens: 3, output_tokens: 1.5, cache_read_input_tokens: -1 }, total_cost_usd: -2 }),
+      JSON.stringify({
+        type: 'result',
+        result: 'x',
+        usage: { input_tokens: 3, output_tokens: 1.5, cache_read_input_tokens: -1 },
+        total_cost_usd: -2,
+      })
     );
 
     expect(line).toMatchObject({ kind: 'result', tokens: { inputTokens: 3 }, sessionCostUsd: undefined });

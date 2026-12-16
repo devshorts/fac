@@ -1,9 +1,10 @@
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
+
 import { errorMessage, FactoryError } from '../engine/errors.js';
 import { isStopped, type TaskStatus } from '../tasks/task-state.js';
 
 /** How a message to a task is delivered. */
-export type PromptRoute = 'say-then-resume' | 'reply' | 'say';
+export type PromptRoute = 'reply' | 'say' | 'say-then-resume';
 
 const ROUTES: Readonly<Partial<Record<TaskStatus, PromptRoute>>> = {
   awaiting_gate: 'reply',
@@ -27,20 +28,23 @@ export class ResumeAfterSayError extends FactoryError {
  * so the resumed run carries it. Throws FactoryError from app, and ResumeAfterSayError when only the resume failed.
  */
 export function sendPrompt(
-  app: Pick<FactoryAppApi, 'say' | 'reply' | 'resume'>,
-  request: { taskId: string; route: PromptRoute; text: string },
+  app: Pick<FactoryAppApi, 'reply' | 'resume' | 'say'>,
+  request: { taskId: string; route: PromptRoute; text: string }
 ): string {
   const { taskId, text } = request;
   switch (request.route) {
     case 'say-then-resume':
       app.say(taskId, text);
       resumeAfterSay(app, taskId);
+
       return `Sent to ${taskId} and resumed it.`;
     case 'reply':
       app.reply(taskId, text, 'tui');
+
       return `Replied to ${taskId}.`;
     case 'say':
       app.say(taskId, text);
+
       return `Sent to ${taskId}.`;
   }
 }

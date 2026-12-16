@@ -1,21 +1,22 @@
+import type { CliContext } from './cli-context.js';
+import type { ArgumentSpec, CommandSpec, Invocation } from './command-spec.js';
+
 import { FactoryError } from '../engine/errors.js';
 import { declaredGateNote } from '../engine/stage-lookup.js';
 import { configForTask } from '../engine/task-workflow.js';
 import {
   BOARDS_NOT_PUBLISHED,
   classifyPreview,
+  describeMarkdownFiles,
   type GateOption,
   type GateQuestion,
   type GateQuestions,
-  describeMarkdownFiles,
   hasUnpublishedBoards,
   stageMarkdownFiles,
 } from '../tasks/gate-questions.js';
 import { parseGateAnswers } from '../tasks/gate-reply.js';
 import { answerCommandLine } from '../views/task-commands.js';
-import type { CliContext } from './cli-context.js';
 import { formatOnboardingReview } from './onboarding-review-text.js';
-import type { ArgumentSpec, CommandSpec, Invocation } from './command-spec.js';
 import { requestSource, SOURCE_OPTION } from './request-source.js';
 
 const ID_ARGUMENT: ArgumentSpec = { syntax: '<id>', description: 'Task id, e.g. T-001' };
@@ -31,12 +32,13 @@ export function questionsCommand(context: CliContext): CommandSpec {
       { run: 'fac questions T-001', explain: 'Read the questions T-001 waits on' },
       { run: 'fac questions T-001 --json', explain: 'Machine-readable questions for the factory skill' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       const taskId = invocation.text(0);
       const gate = app.gateQuestions(taskId);
       if (invocation.flag('json')) {
         context.io.out(JSON.stringify(gate, null, 2));
+
         return;
       }
       const { task } = app.getTask(taskId);
@@ -45,7 +47,10 @@ export function questionsCommand(context: CliContext): CommandSpec {
       const note = declaredGateNote(config.workflow, task);
       const onboarding = app.onboardingReview(taskId, { color: context.io.isTerminal });
       const review = onboarding === undefined ? undefined : formatOnboardingReview(onboarding);
-      context.io.out(formatGateQuestions(gate, { taskId, taskDir: app.paths.relativeTaskDir(taskId), files, note, review }));
+
+      context.io.out(
+        formatGateQuestions(gate, { taskId, taskDir: app.paths.relativeTaskDir(taskId), files, note, review })
+      );
     },
   };
 }
@@ -65,18 +70,18 @@ export function answerCommand(context: CliContext): CommandSpec {
       SOURCE_OPTION,
     ],
     examples: [
-      { run: `fac answer T-001 --json '{"answers":{"session-store":"Redis"}}'`, explain: 'Pick an option' },
+      { run: 'fac answer T-001 --json \'{"answers":{"session-store":"Redis"}}\'', explain: 'Pick an option' },
       {
-        run: `fac answer T-001 --json '{"answers":{"formats":["CSV","JSON"]},"notes":"Ship CSV first"}'`,
+        run: 'fac answer T-001 --json \'{"answers":{"formats":["CSV","JSON"]},"notes":"Ship CSV first"}\'',
         explain: 'Pick several options and add a note',
       },
       { run: 'fac answer T-001 --file answers.json', explain: 'Read the answers from a file' },
       {
-        run: `fac answer T-001 --json '{"answers":{"store":"Redis"}}' --source skill`,
+        run: 'fac answer T-001 --json \'{"answers":{"store":"Redis"}}\' --source skill',
         explain: 'Answer from a Claude session',
       },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const taskId = invocation.text(0);
       const answers = parseGateAnswers(answersText(context, invocation));
       const source = requestSource(invocation);
@@ -94,11 +99,15 @@ export function artifactCommand(context: CliContext): CommandSpec {
     group: 'Steering',
     arguments: [ID_ARGUMENT],
     options: [{ flags: '--url <url>', description: 'The https:// URL of the published canvas' }],
-    examples: [{ run: 'fac artifact T-001 --url https://claude.ai/artifact/abc', explain: 'Record the canvas link for T-001' }],
-    action: async (invocation) => {
+    examples: [
+      { run: 'fac artifact T-001 --url https://claude.ai/artifact/abc', explain: 'Record the canvas link for T-001' },
+    ],
+    action: async invocation => {
       const taskId = invocation.text(0);
       const url = invocation.optionText('url');
-      if (url === undefined) throw new FactoryError('Give the canvas URL with --url <url>.');
+      if (url === undefined) {
+        throw new FactoryError('Give the canvas URL with --url <url>.');
+      }
       const app = await context.openApp();
       const stage = app.recordArtifact(taskId, url);
       const marked = stage === undefined ? '' : ` Marked the boards of gate "${stage}" published.`;
@@ -110,9 +119,15 @@ export function artifactCommand(context: CliContext): CommandSpec {
 function answersText(context: CliContext, invocation: Invocation): string {
   const json = invocation.optionText('json');
   const file = invocation.optionText('file');
-  if (json !== undefined && file !== undefined) throw new FactoryError('Use --json or --file, one at a time.');
-  if (json !== undefined) return json;
-  if (file !== undefined) return context.readFile(file);
+  if (json !== undefined && file !== undefined) {
+    throw new FactoryError('Use --json or --file, one at a time.');
+  }
+  if (json !== undefined) {
+    return json;
+  }
+  if (file !== undefined) {
+    return context.readFile(file);
+  }
   throw new FactoryError('Give the answers with --json <answers> or --file <path>.');
 }
 
@@ -132,10 +147,11 @@ export interface GateQuestionsTarget {
 export function formatGateQuestions(gate: GateQuestions, target: GateQuestionsTarget): string {
   const title = `${target.taskId} waits at "${gate.stage}": ${gate.summary}`;
   const notes = [target.note, hasUnpublishedBoards(gate) ? BOARDS_NOT_PUBLISHED : undefined];
-  const heading = [title, ...notes.filter((line) => line !== undefined)].join('\n');
+  const heading = [title, ...notes.filter(line => line !== undefined)].join('\n');
   const [first] = gate.questions;
   if (first === undefined) {
     const files = describeMarkdownFiles(target.files);
+
     return [
       heading,
       ...(target.review === undefined ? [] : ['', target.review]),
@@ -146,28 +162,35 @@ export function formatGateQuestions(gate: GateQuestions, target: GateQuestionsTa
   }
 
   const blocks = gate.questions.map((question, index) => formatQuestion(question, index + 1));
+
   const hints = [
     `Answer: ${answerCommandLine(target.taskId, first)}`,
     `Continue without answering: fac approve ${target.taskId}`,
   ];
+
   const review = target.review === undefined ? [] : [target.review];
+
   return [heading, ...blocks, ...review, hints.join('\n')].join('\n\n');
 }
 
 function formatQuestion(question: GateQuestion, number: number): string {
   const pick = question.multiSelect ? 'pick one or more' : 'pick one';
   const options = question.options.flatMap(formatOption);
+
   return [`${number}. ${question.question} [${question.id}, ${pick}]`, ...options, '   - Other: your own answer'].join(
-    '\n',
+    '\n'
   );
 }
 
 function formatOption(option: GateOption): string[] {
-  return [`   - ${option.label}: ${option.description}`, ...previewLines(option).map((line) => `     ${line}`)];
+  return [`   - ${option.label}: ${option.description}`, ...previewLines(option).map(line => `     ${line}`)];
 }
 
 function previewLines(option: GateOption): string[] {
-  if (option.preview === undefined) return [];
+  if (option.preview === undefined) {
+    return [];
+  }
   const preview = classifyPreview(option.preview);
+
   return preview.kind === 'url' ? [preview.url] : preview.lines;
 }

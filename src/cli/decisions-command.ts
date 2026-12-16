@@ -1,7 +1,8 @@
 import type { DecisionEntry } from '../tasks/decision-log.js';
-import { decisionCells } from '../views/decision-text.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
+
+import { decisionCells } from '../views/decision-text.js';
 import { formatTable } from './text-table.js';
 
 const HEADERS = ['WHEN (UTC)', 'TASK', 'STAGE', 'ACTION', 'BY', 'DETAIL'] as const;
@@ -20,7 +21,7 @@ export function decisionsCommand(context: CliContext): CommandSpec {
       { run: 'fac decisions T-001', explain: "One task's decisions, oldest first" },
       { run: 'fac decisions T-001 --json', explain: 'Machine-readable decisions' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       const id = invocation.optionalText(0);
       const entries = id === undefined ? app.allDecisions() : app.decisionLog(id);
@@ -30,6 +31,9 @@ export function decisionsCommand(context: CliContext): CommandSpec {
 }
 
 function formatDecisions(entries: readonly DecisionEntry[]): string {
-  if (entries.length === 0) return 'No decisions yet.';
+  if (entries.length === 0) {
+    return 'No decisions yet.';
+  }
+
   return formatTable(HEADERS, entries.map(decisionCells));
 }

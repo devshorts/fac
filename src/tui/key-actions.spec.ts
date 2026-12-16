@@ -1,25 +1,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
+import type { NewTaskStep } from './new-task-form.js';
+import type { FocusKey } from './task-view/task-view-focus.js';
+
+import { anyString, stringMatching } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { customKeys } from '../testing/key-overrides.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import {
-  keyActionHandlers,
-  sendLine,
   type DispatchedAction,
   type KeyActionDeps,
+  keyActionHandlers,
   type PendingApproval,
   type PickedStage,
+  sendLine,
   type TuiControls,
 } from './key-actions.js';
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
-import type { NewTaskStep } from './new-task-form.js';
-import type { FocusKey } from './task-view/task-view-focus.js';
 
 const harnesses: DriverHarness[] = [];
 
@@ -28,139 +29,178 @@ function harness(): DriverHarness {
     workflow: { stages: [{ name: 'build', description: 'Build', persona: 'builder', gate: 'human' }] },
     personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
   });
+
   harnesses.push(created);
+
   return created;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((created) => created.dispose());
+  harnesses.splice(0).forEach(created => {
+    created.dispose();
+  });
 });
 
 class RecordingControls implements TuiControls {
-  readonly notices: string[] = [];
   readonly approvals: PendingApproval[] = [];
-  readonly navigated: FocusKey[] = [];
+  readonly armed: { taskId: string; notice: string }[] = [];
+  changeRefreshes = 0;
   closedApprovals = 0;
-  graphOpened = 0;
-  graphClosed = 0;
-  graphTabSwitches = 0;
-  readonly graphScrolls: number[] = [];
-  mouseToggles = 0;
-  helpCloses = 0;
-  readonly stagePickers: Array<{ taskId: string; stages: readonly string[] }> = [];
-  readonly highlightMoves: number[] = [];
   closedStagePickers = 0;
-  readonly splitNudges: (-1 | 1)[] = [];
-  splitResets = 0;
+  diffExtensions = 0;
+  disarms = 0;
+  readonly errors: string[] = [];
+  fileChatFocuses = 0;
+  formsClosed = 0;
+  formsOpened = 0;
+  readonly formSteps: NewTaskStep[] = [];
+  graphClosed = 0;
+  graphOpened = 0;
+  readonly graphScrolls: number[] = [];
+  graphTabSwitches = 0;
+  helpCloses = 0;
+  readonly highlightMoves: number[] = [];
+  readonly hunkMoves: (-1 | 1)[] = [];
+  internalsToggles = 0;
+  mouseToggles = 0;
+  readonly navigated: FocusKey[] = [];
+  readonly notices: string[] = [];
   promptFocuses = 0;
   promptLeaves = 0;
-  internalsToggles = 0;
-  changeRefreshes = 0;
-  readonly hunkMoves: (-1 | 1)[] = [];
-  diffExtensions = 0;
-  fileChatFocuses = 0;
   readonly selected: string[] = [];
-  readonly formSteps: NewTaskStep[] = [];
-  formsOpened = 0;
-  formsClosed = 0;
 
-  readonly errors: string[] = [];
+  readonly splitNudges: (-1 | 1)[] = [];
+
+  splitResets = 0;
+  readonly stagePickers: Array<{ taskId: string; stages: readonly string[] }> = [];
+  readonly advanceFile = (): void => undefined;
+
+  async armCancel(armed: { taskId: string }, readNotice: () => Promise<string>): Promise<void> {
+    this.armed.push({ taskId: armed.taskId, notice: await readNotice() });
+  }
+
+  readonly askLine = (): void => undefined;
+
+  closeApproval(): void {
+    this.closedApprovals += 1;
+  }
+
+  closeGraph(): void {
+    this.graphClosed += 1;
+  }
+
+  closeHelp(): void {
+    this.helpCloses += 1;
+  }
+
+  closeNewTask(): void {
+    this.formsClosed += 1;
+  }
+
+  closeStagePicker(): void {
+    this.closedStagePickers += 1;
+  }
+
+  disarmCancel(): void {
+    this.disarms += 1;
+  }
+
+  focusFileChat(): void {
+    this.fileChatFocuses += 1;
+  }
+
+  focusPrompt(): void {
+    this.promptFocuses += 1;
+  }
+
+  leavePrompt(): void {
+    this.promptLeaves += 1;
+  }
+
+  moveHunk(delta: -1 | 1): void {
+    this.hunkMoves.push(delta);
+  }
+
+  readonly moveSelection = (): void => undefined;
+
+  moveStageHighlight(delta: -1 | 1): void {
+    this.highlightMoves.push(delta);
+  }
+
+  navigate(key: FocusKey): void {
+    this.navigated.push(key);
+  }
 
   notify(text: string): void {
     this.notices.push(text);
   }
+
   notifyError(text: string): void {
     this.errors.push(text);
   }
-  askLine(): void {}
-  moveSelection(): void {}
-  select(taskId: string): void {
-    this.selected.push(taskId);
-  }
-  openView(): void {}
-  navigate(key: FocusKey): void {
-    this.navigated.push(key);
-  }
-  toggleMouse(): void {
-    this.mouseToggles += 1;
-  }
-  closeHelp(): void {
-    this.helpCloses += 1;
-  }
-  openApproval(pending: PendingApproval): void {
-    this.approvals.push(pending);
-  }
-  closeApproval(): void {
-    this.closedApprovals += 1;
-  }
-  toggleAll(): void {}
-  showHelp(): void {}
-  showGraph(): void {
-    this.graphOpened += 1;
-  }
-  scrollGraph(delta: -1 | 1): void {
-    this.graphScrolls.push(delta);
-  }
-  closeGraph(): void {
-    this.graphClosed += 1;
-  }
-  openStagePicker(taskId: string, stages: readonly string[]): void {
-    this.stagePickers.push({ taskId, stages });
-  }
-  moveStageHighlight(delta: -1 | 1): void {
-    this.highlightMoves.push(delta);
-  }
-  closeStagePicker(): void {
-    this.closedStagePickers += 1;
-  }
-  switchGraphTab(): void {
-    this.graphTabSwitches += 1;
-  }
-  quit(): void {}
-  advanceFile(): void {}
+
   nudgeSplit(direction: -1 | 1): void {
     this.splitNudges.push(direction);
   }
-  resetSplit(): void {
-    this.splitResets += 1;
+
+  openApproval(pending: PendingApproval): void {
+    this.approvals.push(pending);
   }
-  focusPrompt(): void {
-    this.promptFocuses += 1;
-  }
-  leavePrompt(): void {
-    this.promptLeaves += 1;
-  }
-  toggleInternals(): void {
-    this.internalsToggles += 1;
-  }
-  refreshChanges(): void {
-    this.changeRefreshes += 1;
-  }
-  moveHunk(delta: -1 | 1): void {
-    this.hunkMoves.push(delta);
-  }
-  showMoreDiff(): void {
-    this.diffExtensions += 1;
-  }
-  focusFileChat(): void {
-    this.fileChatFocuses += 1;
-  }
+
   openNewTask(): void {
     this.formsOpened += 1;
   }
+
+  openStagePicker(taskId: string, stages: readonly string[]): void {
+    this.stagePickers.push({ taskId, stages });
+  }
+
+  readonly openView = (): void => undefined;
+
+  readonly quit = (): void => undefined;
+
+  refreshChanges(): void {
+    this.changeRefreshes += 1;
+  }
+
+  resetSplit(): void {
+    this.splitResets += 1;
+  }
+
+  scrollGraph(delta: -1 | 1): void {
+    this.graphScrolls.push(delta);
+  }
+
+  select(taskId: string): void {
+    this.selected.push(taskId);
+  }
+
   setNewTaskStep(step: NewTaskStep): void {
     this.formSteps.push(step);
   }
-  closeNewTask(): void {
-    this.formsClosed += 1;
+
+  showGraph(): void {
+    this.graphOpened += 1;
   }
-  readonly armed: { taskId: string; notice: string }[] = [];
-  disarms = 0;
-  async armCancel(armed: { taskId: string }, readNotice: () => Promise<string>): Promise<void> {
-    this.armed.push({ taskId: armed.taskId, notice: await readNotice() });
+
+  readonly showHelp = (): void => undefined;
+
+  showMoreDiff(): void {
+    this.diffExtensions += 1;
   }
-  disarmCancel(): void {
-    this.disarms += 1;
+
+  switchGraphTab(): void {
+    this.graphTabSwitches += 1;
+  }
+
+  readonly toggleAll = (): void => undefined;
+
+  toggleInternals(): void {
+    this.internalsToggles += 1;
+  }
+
+  toggleMouse(): void {
+    this.mouseToggles += 1;
   }
 }
 
@@ -176,9 +216,10 @@ function dashboardKeys(keys: KeyBindingSet): KeyActionDeps['firstKey'] {
 
 async function press(
   h: DriverHarness,
-  request: { taskId?: string; action: DispatchedAction; deps?: Partial<KeyActionDeps> },
+  request: { taskId?: string; action: DispatchedAction; deps?: Partial<KeyActionDeps> }
 ): Promise<Pressed> {
   const pressed: Pressed = { controls: new RecordingControls(), copied: [], opened: [] };
+
   const handlers = keyActionHandlers({
     app: h.app,
     selected: request.taskId === undefined ? undefined : h.app.getTask(request.taskId),
@@ -190,12 +231,14 @@ async function press(
     selectedLink: undefined,
     firstKey: dashboardKeys(DEFAULT_KEY_BINDINGS),
     launcher: { editor: 'true', handoff: { run: () => Promise.resolve(0) } },
-    clipboard: { copy: (text) => void pressed.copied.push(text) },
-    linkOpener: { open: (url) => void pressed.opened.push(url) },
+    clipboard: { copy: text => void pressed.copied.push(text) },
+    linkOpener: { open: url => void pressed.opened.push(url) },
     controls: pressed.controls,
     ...request.deps,
   });
+
   await handlers[request.action]();
+
   return pressed;
 }
 
@@ -206,23 +249,27 @@ async function pressPause(h: DriverHarness, taskId: string): Promise<string[]> {
 function taskWithStatus(h: DriverHarness, status: TaskStatus): string {
   const task = h.newTask(`A ${status} task`);
   h.store.save({ ...task, status });
+
   return task.id;
 }
 
 function inboxTypes(h: DriverHarness, taskId: string): string[] {
-  return h.store.readInbox(taskId, 0).events.map((event) => event.type);
+  return h.store.readInbox(taskId, 0).events.map(event => event.type);
 }
 
 describe('dashboard pane keys', () => {
-  it.each<TaskStatus>(['blocked', 'failed', 'awaiting_gate', 'running'])('m focuses the prompt of a %s task', async (status) => {
-    const h = harness();
-    const taskId = taskWithStatus(h, status);
+  it.each<TaskStatus>(['blocked', 'failed', 'awaiting_gate', 'running'])(
+    'm focuses the prompt of a %s task',
+    async status => {
+      const h = harness();
+      const taskId = taskWithStatus(h, status);
 
-    const { controls } = await press(h, { taskId, action: 'focus-prompt' });
+      const { controls } = await press(h, { taskId, action: 'focus-prompt' });
 
-    expect(controls.promptFocuses).toBe(1);
-    expect(controls.notices).toEqual([]);
-  });
+      expect(controls.promptFocuses).toBe(1);
+      expect(controls.notices).toEqual([]);
+    }
+  );
 
   it('m says why there is nothing to message on a paused task', async () => {
     const h = harness();
@@ -253,18 +300,28 @@ describe('status text that names a key', () => {
     const h = harness();
     const paused = taskWithStatus(h, 'paused');
     const ready = taskWithStatus(h, 'ready');
-    const firstKey = dashboardKeys(customKeys({ dashboard: { 'focus-prompt': ['ctrl+o', 'O'], 'resume-from': ['z'] } }));
+
+    const firstKey = dashboardKeys(
+      customKeys({ dashboard: { 'focus-prompt': ['ctrl+o', 'O'], 'resume-from': ['z'] } })
+    );
 
     const message = await press(h, { taskId: paused, action: 'focus-prompt', deps: { firstKey } });
     const resume = await press(h, { taskId: ready, action: 'resume-from', deps: { firstKey } });
 
-    expect(message.controls.notices).toEqual([`${paused} is paused; ctrl+o messages a blocked, failed, gated or running task.`]);
+    expect(message.controls.notices).toEqual([
+      `${paused} is paused; ctrl+o messages a blocked, failed, gated or running task.`,
+    ]);
+
     expect(resume.controls.notices).toEqual([`${ready} is ready; z resumes only a paused, blocked or failed task.`]);
   });
 
   it.each([
     { name: 'the default copy key', keys: DEFAULT_KEY_BINDINGS, ending: 'pause or stop first, or press c.' },
-    { name: 'a remapped copy key', keys: customKeys({ dashboard: { copy: ['y'] } }), ending: 'pause or stop first, or press y.' },
+    {
+      name: 'a remapped copy key',
+      keys: customKeys({ dashboard: { copy: ['y'] } }),
+      ending: 'pause or stop first, or press y.',
+    },
     { name: 'no copy key', keys: customKeys({ dashboard: { copy: [] } }), ending: 'pause or stop first.' },
   ])('refuses to open a running task and names $name', async ({ keys, ending }) => {
     const h = harness();
@@ -295,7 +352,7 @@ describe('Files tab keys', () => {
 });
 
 describe('p key', () => {
-  it.each<TaskStatus>(['paused', 'blocked', 'failed'])('resumes a %s task', async (status) => {
+  it.each<TaskStatus>(['paused', 'blocked', 'failed'])('resumes a %s task', async status => {
     const h = harness();
     const taskId = taskWithStatus(h, status);
 
@@ -356,7 +413,13 @@ describe('x key', () => {
 
     const { controls } = await press(h, { taskId, action: 'cancel-task' });
 
-    expect(controls.armed).toEqual([{ taskId, notice: expect.stringMatching(new RegExp(`^Press x again to cancel ${taskId} \\(removes worktree, branch`)) }]);
+    expect(controls.armed).toEqual([
+      {
+        taskId,
+        notice: stringMatching(new RegExp(`^Press x again to cancel ${taskId} \\(removes worktree, branch`)),
+      },
+    ]);
+
     expect(h.task(taskId).status).toBe('paused');
     expect(inboxTypes(h, taskId)).toEqual([]);
   });
@@ -384,16 +447,21 @@ describe('x key', () => {
   it('reports a step that failed as an error with the retry key', async () => {
     const h = harness();
     const taskId = taskWithStatus(h, 'paused');
+
     const report: CancelReport = {
       taskId,
       steps: [{ step: 'pull-request', outcome: 'failed', detail: 'gh pr close 7 failed: offline' }],
       failed: true,
     };
-    const app: FactoryAppApi = Object.assign(Object.create(h.app) as FactoryAppApi, { cancel: () => Promise.resolve(report) });
+
+    const app: FactoryAppApi = Object.assign(Object.create(h.app) as FactoryAppApi, {
+      cancel: () => Promise.resolve(report),
+    });
 
     const { controls } = await press(h, { taskId, action: 'cancel-task', deps: { app, armedCancel: { taskId } } });
 
     expect(controls.notices).toEqual([]);
+
     expect(controls.errors).toEqual([
       `Cancelled ${taskId}, but pull-request: gh pr close 7 failed: offline. Press x twice to retry.`,
     ]);
@@ -403,8 +471,16 @@ describe('x key', () => {
     const h = harness();
     const taskId = taskWithStatus(h, 'paused');
     const firstKey = dashboardKeys(customKeys({ dashboard: { 'cancel-task': ['ctrl+x'] } }));
-    const report: CancelReport = { taskId, steps: [{ step: 'branch', outcome: 'failed', detail: 'locked' }], failed: true };
-    const app: FactoryAppApi = Object.assign(Object.create(h.app) as FactoryAppApi, { cancel: () => Promise.resolve(report) });
+
+    const report: CancelReport = {
+      taskId,
+      steps: [{ step: 'branch', outcome: 'failed', detail: 'locked' }],
+      failed: true,
+    };
+
+    const app: FactoryAppApi = Object.assign(Object.create(h.app) as FactoryAppApi, {
+      cancel: () => Promise.resolve(report),
+    });
 
     const first = await press(h, { taskId, action: 'cancel-task', deps: { firstKey } });
     const second = await press(h, { taskId, action: 'cancel-task', deps: { app, firstKey, armedCancel: { taskId } } });
@@ -451,7 +527,11 @@ describe('approve prompt', () => {
     const h = harness();
     const taskId = taskWithStatus(h, 'awaiting_gate');
 
-    const { controls } = await press(h, { taskId, action: 'confirm-yes', deps: { pendingApproval: { taskId, stage: 'build' } } });
+    const { controls } = await press(h, {
+      taskId,
+      action: 'confirm-yes',
+      deps: { pendingApproval: { taskId, stage: 'build' } },
+    });
 
     expect(inboxTypes(h, taskId)).toEqual(['approve']);
     expect(controls.closedApprovals).toBe(1);
@@ -462,7 +542,11 @@ describe('approve prompt', () => {
     const h = harness();
     const taskId = taskWithStatus(h, 'awaiting_gate');
 
-    const { controls } = await press(h, { taskId, action: 'confirm-no', deps: { pendingApproval: { taskId, stage: 'build' } } });
+    const { controls } = await press(h, {
+      taskId,
+      action: 'confirm-no',
+      deps: { pendingApproval: { taskId, stage: 'build' } },
+    });
 
     expect(inboxTypes(h, taskId)).toEqual([]);
     expect(controls.closedApprovals).toBe(1);
@@ -525,7 +609,7 @@ describe('stage picker', () => {
     const { controls } = await press(h, { taskId, action: 'stage-resume', deps: picked(taskId) });
 
     expect(controls.closedStagePickers).toBe(1);
-    expect(h.store.readInbox(taskId, 0).events).toEqual([{ type: 'resume', from: 'build', at: expect.any(String) }]);
+    expect(h.store.readInbox(taskId, 0).events).toEqual([{ type: 'resume', from: 'build', at: anyString() }]);
     expect(controls.notices).toEqual([`Resumed ${taskId} from build.`]);
   });
 
@@ -542,7 +626,13 @@ describe('stage picker', () => {
 });
 
 describe('new-task form', () => {
-  const startStep: NewTaskStep = { kind: 'start', title: 'Add CSV', brief: 'Reports need CSV.', size: 'small', cursor: 1 };
+  const startStep: NewTaskStep = {
+    kind: 'start',
+    title: 'Add CSV',
+    brief: 'Reports need CSV.',
+    size: 'small',
+    cursor: 1,
+  };
 
   it('n opens the form', async () => {
     const h = harness();
@@ -558,7 +648,14 @@ describe('new-task form', () => {
     const { controls } = await press(h, { action: 'form-pick', deps: { newTaskStep: startStep } });
 
     const [created] = h.app.listTasks();
-    expect(created?.task).toMatchObject({ title: 'Add CSV', status: 'ready', hold: { source: 'tui' }, size: { value: 'small' } });
+
+    expect(created?.task).toMatchObject({
+      title: 'Add CSV',
+      status: 'ready',
+      hold: { source: 'tui' },
+      size: { value: 'small' },
+    });
+
     const taskId = created?.task.id ?? '';
     expect(fs.readFileSync(path.join(h.app.paths.taskDir(taskId), 'brief.md'), 'utf8')).toContain('Reports need CSV.');
     expect(controls.formsClosed).toBe(1);
@@ -594,7 +691,10 @@ describe('new-task form', () => {
     const step: NewTaskStep = { kind: 'brief-choice', title: 'Add CSV', cursor: 1 };
     const handoff = new SavingEditorHandoff('Long brief\n<!-- fac: x -->\n');
 
-    const { controls } = await press(h, { action: 'form-pick', deps: { newTaskStep: step, launcher: { editor: 'vi', handoff } } });
+    const { controls } = await press(h, {
+      action: 'form-pick',
+      deps: { newTaskStep: step, launcher: { editor: 'vi', handoff } },
+    });
 
     expect(controls.formSteps).toEqual([{ kind: 'size', title: 'Add CSV', brief: 'Long brief', cursor: 0 }]);
   });
@@ -679,7 +779,12 @@ describe('sendLine', () => {
   function recorder() {
     const notices: string[] = [];
     const errors: string[] = [];
-    return { notices, errors, status: { notify: (text: string) => notices.push(text), notifyError: (text: string) => errors.push(text) } };
+
+    return {
+      notices,
+      errors,
+      status: { notify: (text: string) => notices.push(text), notifyError: (text: string) => errors.push(text) },
+    };
   }
 
   it('sends the line, reports it and returns true', () => {

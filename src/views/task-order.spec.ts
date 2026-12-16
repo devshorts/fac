@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
-import { dashboardRows, type DashboardRow } from './task-order.js';
+import { type DashboardRow, dashboardRows } from './task-order.js';
 
 const RUN = EngineFixtures.run({ stage: 'plan', startedAt: '2026-01-01T00:00:00.000Z' });
 
@@ -21,8 +21,8 @@ const VIEWS = [
 ];
 
 function summary(rows: readonly DashboardRow[]): string[] {
-  return rows.map((row) =>
-    [row.group, row.view.task.id, row.queuePosition, row.queueStatus, row.queueMarker].filter(Boolean).join(' '),
+  return rows.map(row =>
+    [row.group, row.view.task.id, row.queuePosition, row.queueStatus, row.queueMarker].filter(Boolean).join(' ')
   );
 }
 
@@ -45,8 +45,8 @@ describe('dashboardRows', () => {
   });
 
   it('puts every view in exactly one group', () => {
-    const ids = dashboardRows(VIEWS, true).map((row) => row.view.task.id);
+    const ids = dashboardRows(VIEWS, true).map(row => row.view.task.id);
 
-    expect(ids.toSorted()).toEqual(VIEWS.map((view) => view.task.id));
+    expect(ids.toSorted()).toEqual(VIEWS.map(view => view.task.id));
   });
 });

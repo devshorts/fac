@@ -41,19 +41,15 @@ export interface CommandSpec {
 export class Invocation {
   constructor(
     private readonly args: readonly unknown[],
-    private readonly options: Readonly<Record<string, unknown>>,
+    private readonly options: Readonly<Record<string, unknown>>
   ) {}
 
   static of(command: Command): Invocation {
     return new Invocation(command.processedArgs, command.opts());
   }
 
-  text(index: number): string {
-    const value = this.optionalText(index);
-    if (value === undefined || value.length === 0) {
-      throw new FactoryError(`Missing argument ${index + 1}.`);
-    }
-    return value;
+  flag(name: string): boolean {
+    return this.options[name] === true;
   }
 
   optionalText(index: number): string | undefined {
@@ -61,35 +57,46 @@ export class Invocation {
     if (Array.isArray(value)) {
       return value.join(' ');
     }
-    return typeof value === 'string' ? value : undefined;
-  }
 
-  flag(name: string): boolean {
-    return this.options[name] === true;
-  }
-
-  optionText(name: string): string | undefined {
-    const value = this.options[name];
     return typeof value === 'string' ? value : undefined;
   }
 
   /** Values of a repeatable option, in the order given; [] when absent. */
   optionList(name: string): string[] {
     const value = this.options[name];
+
     return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+  }
+
+  optionText(name: string): string | undefined {
+    const value = this.options[name];
+
+    return typeof value === 'string' ? value : undefined;
+  }
+
+  text(index: number): string {
+    const value = this.optionalText(index);
+    if (value === undefined || value.length === 0) {
+      throw new FactoryError(`Missing argument ${index + 1}.`);
+    }
+
+    return value;
   }
 }
 
 export function formatExamples(examples: readonly ExampleSpec[]): string {
-  const body = examples.map((example) => `  $ ${example.run}\n      ${example.explain}`).join('\n');
+  const body = examples.map(example => `  $ ${example.run}\n      ${example.explain}`).join('\n');
+
   return `\nExamples:\n${body}\n`;
 }
 
 export function registerCommand(program: Command, spec: CommandSpec): Command {
   const command = program.command(spec.name).description(spec.description).helpGroup(`${spec.group}:`);
+
   for (const argument of spec.arguments ?? []) {
     command.argument(argument.syntax, argument.description);
   }
+
   for (const option of spec.options ?? []) {
     if (option.repeatable === true) {
       command.option(option.flags, option.description, collect, []);
@@ -98,12 +105,15 @@ export function registerCommand(program: Command, spec: CommandSpec): Command {
     }
   }
   command.addHelpText('after', formatExamples(spec.examples));
+
   command.action(async () => {
     await spec.action(Invocation.of(command));
   });
+
   for (const subcommand of spec.subcommands ?? []) {
     registerCommand(command, subcommand);
   }
+
   return command;
 }
 

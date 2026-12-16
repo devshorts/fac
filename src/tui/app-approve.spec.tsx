@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
@@ -9,13 +10,20 @@ const harnesses: TuiHarness[] = [];
 async function started(views: TaskView[], files: Record<string, string> = {}): Promise<TuiHarness> {
   const h = TuiHarness.create(views);
   harnesses.push(h);
-  Object.entries(files).forEach(([name, content]) => h.writeTaskFile('T-001', name, content));
+
+  Object.entries(files).forEach(([name, content]) => {
+    h.writeTaskFile('T-001', name, content);
+  });
+
   await h.start();
+
   return h;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 const AT_DESIGN = [taskView('T-001', { status: 'awaiting_gate', stage: 'design' })];
@@ -23,7 +31,7 @@ const DESIGN_FILES = { 'brief.md': 'brief', 'design.md': 'DESIGN BODY' };
 const PROMPT = 'Approve design for T-001? y/n';
 
 function rowOf(frame: string, id: string): string {
-  return frame.split('\n').find((line) => line.includes(id)) ?? '';
+  return frame.split('\n').find(line => line.includes(id)) ?? '';
 }
 
 describe('approving a gate', () => {
@@ -129,6 +137,7 @@ describe('waiting on you', () => {
       taskView('T-003', { status: 'running' }),
       taskView('T-004', { status: 'running', stale: true }),
     ]);
+
     const frame = h.frame();
 
     expect(rowOf(frame, 'T-001')).toMatch(/synthesize\s+answer questions\s+Task T-001/);

@@ -1,11 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { parse as parseYaml } from 'yaml';
 
-import { FactoryConfigError, type ConfigIssue } from '../config/loader.js';
+import { type ConfigIssue, FactoryConfigError } from '../config/loader.js';
 import { errorMessage, FactoryError } from '../engine/errors.js';
-import { DEFAULT_KEY_BINDINGS, KeyBindingSet, type EffectiveBinding } from './key-binding-set.js';
+import { DEFAULT_KEY_BINDINGS, type EffectiveBinding, KeyBindingSet } from './key-binding-set.js';
 import { ANY_OTHER_KEY, KEY_SCOPES, TEXT_SCOPE_TARGETS } from './key-bindings.js';
 import { KEY_MODIFIERS, NAMED_KEYS } from './key-spec.js';
 import { KeybindingsReader } from './keybindings-reader.js';
@@ -30,19 +29,30 @@ function hasCode(error: unknown, code: string): boolean {
 
 function templateHeader(): string {
   const lines = wrapLines(TEMPLATE_GRAMMAR, TEMPLATE_COLUMNS - COMMENT_PREFIX.length);
-  return lines.map((line) => `${COMMENT_PREFIX}${line}\n`).join('');
+
+  return lines.map(line => `${COMMENT_PREFIX}${line}\n`).join('');
 }
 
 function templateLines({ scope, row, keys }: EffectiveBinding): string {
   if (keys === ANY_OTHER_KEY) {
     return `  # (not remappable) ${row.action}: ${DEFAULT_KEY_BINDINGS.keyText(row.action, scope)} - ${row.description}`;
   }
-  return `  # ${row.description}\n  # ${row.action}: [${keys.map((spec) => JSON.stringify(spec.text)).join(', ')}]`;
+
+  return `  # ${row.description}\n  # ${row.action}: [${keys.map(spec => JSON.stringify(spec.text)).join(', ')}]`;
 }
 
 /** The user's keybindings.yml: `<context>: { <action>: [<key spec>, ...] }`, merged over the default keys. */
 export class KeybindingsFile {
   constructor(readonly file: string) {}
+
+  /** A file that changes nothing: every context with its actions and default keys commented out. */
+  static template(): string {
+    const contexts = KEY_SCOPES.map(scope =>
+      [`${scope}:`, ...DEFAULT_KEY_BINDINGS.inScope(scope).map(templateLines), ''].join('\n')
+    );
+
+    return [templateHeader(), ...contexts].join('\n');
+  }
 
   exists(): boolean {
     return fs.existsSync(this.file);
@@ -52,18 +62,17 @@ export class KeybindingsFile {
   load(): KeyBindingSet {
     const reader = new KeybindingsReader(this.file);
     const yaml = this.readText();
-    if (yaml === undefined) return DEFAULT_KEY_BINDINGS;
+    if (yaml === undefined) {
+      return DEFAULT_KEY_BINDINGS;
+    }
 
     const keys = KeyBindingSet.withOverrides(reader.overrides(this.parse(yaml)), this.file);
     reader.reportConflicts(keys);
-    if (reader.issues.length > 0) throw this.invalid(reader.issues);
-    return keys;
-  }
+    if (reader.issues.length > 0) {
+      throw this.invalid(reader.issues);
+    }
 
-  /** A file that changes nothing: every context with its actions and default keys commented out. */
-  static template(): string {
-    const contexts = KEY_SCOPES.map((scope) => [`${scope}:`, ...DEFAULT_KEY_BINDINGS.inScope(scope).map(templateLines), ''].join('\n'));
-    return [templateHeader(), ...contexts].join('\n');
+    return keys;
   }
 
   /** Writes the template with its directory. Throws FactoryError when the file exists or cannot be written. */
@@ -79,13 +88,8 @@ export class KeybindingsFile {
     }
   }
 
-  private readText(): string | undefined {
-    try {
-      return fs.readFileSync(this.file, 'utf8');
-    } catch (error) {
-      if (hasCode(error, 'ENOENT')) return undefined;
-      throw this.invalid([this.wholeFileIssue(`could not read the file: ${errorMessage(error)}`)]);
-    }
+  private invalid(issues: readonly ConfigIssue[]): FactoryConfigError {
+    return new FactoryConfigError(issues, 'Invalid keybindings');
   }
 
   private parse(yaml: string): unknown {
@@ -96,11 +100,18 @@ export class KeybindingsFile {
     }
   }
 
-  private wholeFileIssue(message: string): ConfigIssue {
-    return { file: this.file, path: '', message };
+  private readText(): string | undefined {
+    try {
+      return fs.readFileSync(this.file, 'utf8');
+    } catch (error) {
+      if (hasCode(error, 'ENOENT')) {
+        return undefined;
+      }
+      throw this.invalid([this.wholeFileIssue(`could not read the file: ${errorMessage(error)}`)]);
+    }
   }
 
-  private invalid(issues: readonly ConfigIssue[]): FactoryConfigError {
-    return new FactoryConfigError(issues, 'Invalid keybindings');
+  private wholeFileIssue(message: string): ConfigIssue {
+    return { file: this.file, path: '', message };
   }
 }

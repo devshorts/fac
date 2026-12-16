@@ -1,15 +1,45 @@
 import { describe, expect, it } from 'vitest';
 
 import { inkKey } from '../testing/ink-key.js';
-import { EMPTY_EDITOR, editLine, visibleInputText } from './line-editor.js';
+import { editLine, EMPTY_EDITOR, visibleInputText } from './line-editor.js';
 
 describe('editLine', () => {
   it.each([
-    { name: 'appends printable input', text: 'ab', input: 'c', key: {}, expected: { kind: 'edit', state: { text: 'abc' } } },
-    { name: 'appends pasted text', text: '', input: 'keep it', key: {}, expected: { kind: 'edit', state: { text: 'keep it' } } },
-    { name: 'backspace removes the last char', text: 'abc', input: '', key: { backspace: true }, expected: { kind: 'edit', state: { text: 'ab' } } },
-    { name: 'delete removes the last char', text: 'abc', input: '', key: { delete: true }, expected: { kind: 'edit', state: { text: 'ab' } } },
-    { name: 'backspace on empty stays empty', text: '', input: '', key: { backspace: true }, expected: { kind: 'edit', state: { text: '' } } },
+    {
+      name: 'appends printable input',
+      text: 'ab',
+      input: 'c',
+      key: {},
+      expected: { kind: 'edit', state: { text: 'abc' } },
+    },
+    {
+      name: 'appends pasted text',
+      text: '',
+      input: 'keep it',
+      key: {},
+      expected: { kind: 'edit', state: { text: 'keep it' } },
+    },
+    {
+      name: 'backspace removes the last char',
+      text: 'abc',
+      input: '',
+      key: { backspace: true },
+      expected: { kind: 'edit', state: { text: 'ab' } },
+    },
+    {
+      name: 'delete removes the last char',
+      text: 'abc',
+      input: '',
+      key: { delete: true },
+      expected: { kind: 'edit', state: { text: 'ab' } },
+    },
+    {
+      name: 'backspace on empty stays empty',
+      text: '',
+      input: '',
+      key: { backspace: true },
+      expected: { kind: 'edit', state: { text: '' } },
+    },
     { name: 'enter is unhandled', text: 'a', input: '', key: { return: true }, expected: { kind: 'unhandled' } },
     { name: 'esc is unhandled', text: 'a', input: '', key: { escape: true }, expected: { kind: 'unhandled' } },
     { name: 'tab is unhandled', text: 'a', input: '\t', key: { tab: true }, expected: { kind: 'unhandled' } },

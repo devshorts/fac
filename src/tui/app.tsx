@@ -1,71 +1,92 @@
-import { Box, useApp, useWindowSize, type Key } from 'ink';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Box, type Key, useApp, useWindowSize } from 'ink';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
-import { errorMessage } from '../engine/errors.js';
-import { systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
-import { configForTask } from '../engine/task-workflow.js';
-import { systemEnv, type RuntimeEnv } from '../env/runtime-env.js';
-import { buildFileFlow } from '../graph/file-flow.js';
-import { fileFlowTextLines } from '../graph/file-flow-text.js';
-import { graphTextLines, type GraphTextLine } from '../graph/graph-text.js';
-import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import type { LinkOpener } from '../process/link-opener.js';
+import type { Mode, Screen, StagePickMode } from './app-mode.js';
+import type { KeyBindingSet } from './key-binding-set.js';
+import type { KeyScope } from './key-bindings.js';
+import type { MouseEvent } from './terminal/mouse-events.js';
+
+import { errorMessage } from '../engine/errors.js';
+import { configForTask } from '../engine/task-workflow.js';
+import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
+import { systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
+import { fileFlowTextLines } from '../graph/file-flow-text.js';
+import { buildFileFlow } from '../graph/file-flow.js';
+import { type GraphTextLine, graphTextLines } from '../graph/graph-text.js';
+import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import { isStopped, type TaskState } from '../tasks/task-state.js';
 import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';
-import type { Mode, Screen, StagePickMode } from './app-mode.js';
 import { clampIndex } from './clamp.js';
-import { pbcopyClipboard, type Clipboard } from './clipboard.js';
+import { type Clipboard, pbcopyClipboard } from './clipboard.js';
 import { Dashboard } from './dashboard/dashboard.js';
 import { detailPaneLines } from './dashboard/detail-pane-lines.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { useChangeSize } from './dashboard/use-change-size.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
-import { GraphOverlay, graphViewportLines, nextGraphTab, type GraphTab } from './graph-overlay.js';
-import { HelpOverlay, helpLines, KeyFooter } from './help-overlay.js';
+import { GraphOverlay, type GraphTab, graphViewportLines, nextGraphTab } from './graph-overlay.js';
+import { helpLines, HelpOverlay, KeyFooter } from './help-overlay.js';
 import {
   changesTasks,
+  type DispatchedAction,
   isDispatchedAction,
   keyActionHandlers,
-  sendLine,
-  type DispatchedAction,
   type PendingApproval,
   type PickedStage,
+  sendLine,
   type TuiControls,
 } from './key-actions.js';
-import type { KeyBindingSet } from './key-binding-set.js';
 import { KeyBindingsProvider } from './key-bindings-context.js';
-import type { KeyScope } from './key-bindings.js';
 import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
-import { choiceLine, isTextStep, submitText, textStepCommand, textStepRow, TITLE_STEP, type NewTaskStep } from './new-task-form.js';
+import {
+  choiceLine,
+  isTextStep,
+  type NewTaskStep,
+  submitText,
+  textStepCommand,
+  textStepRow,
+  TITLE_STEP,
+} from './new-task-form.js';
 import { promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
-import { DASHBOARD_SPLIT, DASHBOARD_SPLIT_MIN_COLUMNS, helpLayout, SPLIT_STEP_COLUMNS, taskViewPaneBoxes } from './screen-layout.js';
+import {
+  DASHBOARD_SPLIT,
+  DASHBOARD_SPLIT_MIN_COLUMNS,
+  helpLayout,
+  SPLIT_STEP_COLUMNS,
+  taskViewPaneBoxes,
+} from './screen-layout.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
 import { FileChatInput } from './task-view/files/file-chat-input.js';
 import { moveHunk, openFileChat, showMoreDiff } from './task-view/files/files-transitions.js';
+import { useFilesTab } from './task-view/files/use-files-tab.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
-import { stepFocus, viewKeyScope, type FocusKey } from './task-view/task-view-focus.js';
+import { type FocusKey, stepFocus, viewKeyScope } from './task-view/task-view-focus.js';
 import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './task-view/task-view-state.js';
 import { TaskView } from './task-view/task-view.js';
-import { useFilesTab } from './task-view/files/use-files-tab.js';
-import type { MouseEvent } from './terminal/mouse-events.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
-import { TerminalMouseMode, type MouseModeControl } from './terminal/terminal-mouse-mode.js';
+import { type MouseModeControl, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
 import { StyledLineText } from './text/styled-line.js';
 import { span, type StyledLine } from './text/styled-text.js';
 import { clipSpans } from './text/word-wrap.js';
-import { dashboardSplitStore, UNSAVED_UI_PREFERENCES, type UiPreferencesStore } from './ui-preferences.js';
-import { useSplitRatio } from './use-split-ratio.js';
+import { dashboardSplitStore, type UiPreferencesStore, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
 import { useArmedCancel } from './use-armed-cancel.js';
+import { useSplitRatio } from './use-split-ratio.js';
 import { useTaskDrafts } from './use-task-drafts.js';
 import { useTaskViews } from './use-task-views.js';
-import { buildDashboardFrame, buildViewFrame, selectedArtifactRow, selectedLinkOf, type ViewFrame } from './view-frame.js';
+import {
+  buildDashboardFrame,
+  buildViewFrame,
+  selectedArtifactRow,
+  selectedLinkOf,
+  type ViewFrame,
+} from './view-frame.js';
 
 export const POLL_MS = 1000;
 
@@ -104,21 +125,38 @@ const STACKED_SPLIT_NOTICE = `Widen the terminal to ${DASHBOARD_SPLIT_MIN_COLUMN
 
 function selectionAfterMove(visible: readonly TaskViewData[], selected: TaskViewData | undefined, delta: number) {
   const index = selected === undefined ? 0 : visible.indexOf(selected);
+
   return visible[clampIndex(index + delta, visible.length)]?.task.id;
 }
 
 function launchStatus(startedFromQueue: readonly string[]): string {
-  if (startedFromQueue.length === 0) return '';
+  if (startedFromQueue.length === 0) {
+    return '';
+  }
+
   return `Started ${startedFromQueue.join(', ')} from the queue.`;
 }
 
 function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, promptActive: boolean): KeyScope {
-  if (mode.kind === 'confirm') return 'confirm';
-  if (mode.kind === 'help') return 'help';
-  if (mode.kind === 'graph') return 'graph';
-  if (mode.kind === 'stage-pick') return 'stage-pick';
-  if (mode.kind === 'new-task') return isTextStep(mode.step) ? 'new-task-text' : 'new-task-choice';
-  if (frame !== undefined) return viewKeyScope(frame.shown);
+  if (mode.kind === 'confirm') {
+    return 'confirm';
+  }
+  if (mode.kind === 'help') {
+    return 'help';
+  }
+  if (mode.kind === 'graph') {
+    return 'graph';
+  }
+  if (mode.kind === 'stage-pick') {
+    return 'stage-pick';
+  }
+  if (mode.kind === 'new-task') {
+    return isTextStep(mode.step) ? 'new-task-text' : 'new-task-choice';
+  }
+  if (frame !== undefined) {
+    return viewKeyScope(frame.shown);
+  }
+
   return promptActive ? 'prompt' : 'dashboard';
 }
 
@@ -128,8 +166,11 @@ function focusesPromptOnSelect(view: TaskViewData | undefined): boolean {
 }
 
 function pickedStage(mode: Mode): PickedStage | undefined {
-  if (mode.kind !== 'stage-pick') return undefined;
+  if (mode.kind !== 'stage-pick') {
+    return undefined;
+  }
   const stage = mode.stages[mode.index];
+
   return stage === undefined ? undefined : { taskId: mode.taskId, stage };
 }
 
@@ -137,6 +178,7 @@ function confirmLine(pending: PendingApproval, keys: KeyBindingSet, width: numbe
   const choices = keys.firstKeys(['confirm-yes', 'confirm-no'], 'confirm');
   const question = `Approve ${pending.stage} for ${pending.taskId}?`;
   const text = choices === undefined ? question : `${question} ${choices}`;
+
   return { spans: clipSpans([span(text, 'yellow', { bold: true })], width) };
 }
 
@@ -145,6 +187,7 @@ function stagePickLine(mode: StagePickMode, width: number): StyledLine {
     span('  ', 'text'),
     index === mode.index ? span(stage, 'ink', { background: 'cyan' }) : span(stage, 'cyan'),
   ]);
+
   return { spans: clipSpans([span(`Resume ${mode.taskId} from:`, 'cyan', { bold: true }), ...stages], width) };
 }
 
@@ -168,8 +211,15 @@ export function App({
   const { exit, suspendTerminal } = useApp();
   const size = useWindowSize();
   const [status, setStatus] = useState<StatusLine>({ text: launchStatus(startedFromQueue), error: false });
-  const notify = useCallback((text: string) => setStatus({ text, error: false }), []);
-  const notifyError = useCallback((text: string) => setStatus({ text, error: true }), []);
+
+  const notify = useCallback((text: string) => {
+    setStatus({ text, error: false });
+  }, []);
+
+  const notifyError = useCallback((text: string) => {
+    setStatus({ text, error: true });
+  }, []);
+
   const { views, tick, refresh } = useTaskViews(app, pollMs, notifyError);
   const [showAll, setShowAll] = useState(false);
   const [selectedId, setSelectedId] = useState<string | undefined>();
@@ -180,7 +230,14 @@ export function App({
   const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
   const chatDrafts = useTaskDrafts();
   const splitStore = useMemo(() => dashboardSplitStore(preferences), [preferences]);
-  const split = useSplitRatio({ store: splitStore, spec: DASHBOARD_SPLIT, columns: size.columns, onError: notifyError });
+
+  const split = useSplitRatio({
+    store: splitStore,
+    spec: DASHBOARD_SPLIT,
+    columns: size.columns,
+    onError: notifyError,
+  });
+
   const [promptFocused, setPromptFocused] = useState(false);
   const promptDrafts = useTaskDrafts();
   const [showInternals, setShowInternals] = useState(false);
@@ -189,50 +246,78 @@ export function App({
   const chats = useMemo(() => new RunChatCache(app), [app]);
   const links = useMemo(() => new RunLogLinkScanner(app), [app]);
 
-  useEffect(() => mouse.setEnabled(mouseOn), [mouse, mouseOn]);
+  useEffect(() => {
+    mouse.setEnabled(mouseOn);
+  }, [mouse, mouseOn]);
 
   const onDashboard = screen.kind === 'list' && mode.kind === 'browse';
   const dropDivider = split.drop;
+
   useEffect(() => {
-    if (!onDashboard) dropDivider();
+    if (!onDashboard) {
+      dropDivider();
+    }
   }, [onDashboard, dropDivider]);
 
   const rows = useMemo(() => dashboardRows(views, showAll), [views, showAll]);
-  const visible = useMemo(() => rows.map((row) => row.view), [rows]);
+  const visible = useMemo(() => rows.map(row => row.view), [rows]);
+
   const graphTabs = useMemo((): Record<GraphTab, GraphTextLine[]> => {
     const { workflow, personas } = app.config;
+
     return {
       workflow: graphTextLines(buildWorkflowGraph({ workflow, personas })),
       files: fileFlowTextLines(buildFileFlow({ workflow, personas })),
     };
   }, [app]);
+
   const graphLines = mode.kind === 'graph' ? graphTabs[mode.tab] : graphTabs.workflow;
-  const selected = visible.find((view) => view.task.id === selectedId) ?? visible[0];
+  const selected = visible.find(view => view.task.id === selectedId) ?? visible[0];
   const changeSize = useChangeSize({ app, view: selected, refresh: changesRefresh, timers, onError: notifyError });
-  const viewed = screen.kind === 'view' ? views.find((view) => view.task.id === screen.taskId) : undefined;
+  const viewed = screen.kind === 'view' ? views.find(view => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
-  // tick forces a re-read of files and logs on every poll even when the task itself did not change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads files and logs
   const detail = useMemo(() => (current ? readTaskDetail(app, current) : EMPTY_DETAIL), [app, current, tick]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll looks for a started or stopped fac web
   const webUrl = useMemo(() => dashboardUrl(), [dashboardUrl, tick]);
   const nextFile = detail.files[fileCursor % Math.max(detail.files.length, 1)];
 
   const viewData = useMemo(
     () => (viewed ? readTaskViewData({ app, chats, links, view: viewed, files: detail.files }) : undefined),
-    [app, chats, links, viewed, detail],
+    [app, chats, links, viewed, detail]
   );
-  const filesTab = useFilesTab(app, { view: viewState.tab === 'files' ? viewed : undefined, pollMs, refresh: changesRefresh, keyBindings });
-  const frame = viewData === undefined ? undefined : buildViewFrame({ data: viewData, detail, viewState, size, files: filesTab.data });
+
+  const filesTab = useFilesTab(app, {
+    view: viewState.tab === 'files' ? viewed : undefined,
+    pollMs,
+    refresh: changesRefresh,
+    keyBindings,
+  });
+
+  const frame =
+    viewData === undefined
+      ? undefined
+      : buildViewFrame({ data: viewData, detail, viewState, size, files: filesTab.data });
+
   const dashboard = buildDashboardFrame({ size, rows, selected, ratio: split.ratio });
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
   const graphHeight = graphViewportLines(help, graphLines.length);
   const onList = screen.kind === 'list';
+
   const paneSources = useMemo(
-    () => (onList && selected !== undefined ? readDetailPane(app, { view: selected, files: detail.files, links }) : undefined),
-    [app, onList, selected, detail, links],
+    () =>
+      onList && selected !== undefined
+        ? readDetailPane(app, { view: selected, files: detail.files, links })
+        : undefined,
+    [app, onList, selected, detail, links]
   );
+
   const selectedRoute = selected === undefined ? undefined : promptRoute(selected.task.status);
-  const promptActive = promptFocused && onList && frame === undefined && mode.kind === 'browse' && selectedRoute !== undefined;
+
+  const promptActive =
+    promptFocused && onList && frame === undefined && mode.kind === 'browse' && selectedRoute !== undefined;
+
   const promptDraft = promptDrafts.of(selected?.task.id);
   const scope = keyScopeOf(mode, frame, promptActive);
   const shown = frame?.shown ?? viewState;
@@ -242,36 +327,54 @@ export function App({
   const launcher = { handoff: handoff ?? suspendingHandoff(suspendTerminal, mouse), editor };
 
   const changeShown = frame?.files === undefined ? undefined : frame.shown;
-  useEffect(() => {
-    if (changeShown === undefined || changeShown.changePath === viewState.changePath) return;
-    // Remember the file shown first, so a reload that adds files before it keeps it selected.
-    setViewState((current) => (current === viewState ? changeShown : current));
-  }, [changeShown?.changePath, viewState]);
 
-  const keyFileOf = (task: Pick<TaskState, 'kind' | 'stage'>) => gateKeyFile(configForTask(app.config, task), task.stage);
+  // Remember the file shown first, so a reload that adds files before it keeps it selected.
+  if (changeShown !== undefined && changeShown.changePath !== viewState.changePath) {
+    setViewState(changeShown);
+  }
+
+  const keyFileOf = (task: Pick<TaskState, 'kind' | 'stage'>) =>
+    gateKeyFile(configForTask(app.config, task), task.stage);
+
   const waitingFor = (view: TaskViewData) => waitingLabel(view, keyFileOf(view.task));
 
-  const scrollHelp = (delta: number) =>
-    setMode((value) => (value.kind === 'help' ? { ...value, scroll: clampScroll(value.scroll + delta, helpBottom + help.viewport, help.viewport) } : value));
+  const scrollHelp = (delta: number) => {
+    setMode(value =>
+      value.kind === 'help'
+        ? { ...value, scroll: clampScroll(value.scroll + delta, helpBottom + help.viewport, help.viewport) }
+        : value
+    );
+  };
 
-  const scrollGraph = (delta: number) =>
-    setMode((value) => (value.kind === 'graph' ? { ...value, scroll: clampScroll(value.scroll + delta, graphLines.length, graphHeight) } : value));
+  const scrollGraph = (delta: number) => {
+    setMode(value =>
+      value.kind === 'graph'
+        ? { ...value, scroll: clampScroll(value.scroll + delta, graphLines.length, graphHeight) }
+        : value
+    );
+  };
 
   const navigate = (key: FocusKey) => {
     if (mode.kind === 'help') {
       scrollHelp(key === 'up' ? -1 : 1);
+
       return;
     }
-    if (frame === undefined) return;
+    if (frame === undefined) {
+      return;
+    }
     const step = stepFocus(frame.shown, key, frame.focus);
-    if (step.closeView) setScreen(LIST_SCREEN);
-    else setViewState(step.state);
+    if (step.closeView) {
+      setScreen(LIST_SCREEN);
+    } else {
+      setViewState(step.state);
+    }
   };
 
   const selectTask = (taskId: string | undefined) => {
     setSelectedId(taskId);
     setFileCursor(0);
-    setPromptFocused(focusesPromptOnSelect(visible.find((view) => view.task.id === taskId)));
+    setPromptFocused(focusesPromptOnSelect(visible.find(view => view.task.id === taskId)));
   };
 
   const controls: TuiControls = {
@@ -280,20 +383,28 @@ export function App({
     askLine: (purpose, taskId) => {
       if (purpose === 'talk' && frame !== undefined) {
         setViewState({ ...frame.shown, tab: 'chat', focus: 'input', scroll: FOLLOW });
+
         return;
       }
       setMode({ kind: 'line', purpose, taskId });
     },
-    moveSelection: (delta) => {
+    moveSelection: delta => {
       const nextId = selectionAfterMove(visible, selected, delta);
-      if (nextId !== selected?.task.id) selectTask(nextId);
+      if (nextId !== selected?.task.id) {
+        selectTask(nextId);
+      }
     },
-    select: (taskId) => {
-      if (taskId === selected?.task.id) setSelectedId(taskId);
-      else selectTask(taskId);
+    select: taskId => {
+      if (taskId === selected?.task.id) {
+        setSelectedId(taskId);
+      } else {
+        selectTask(taskId);
+      }
     },
     openView: () => {
-      if (selected === undefined) return;
+      if (selected === undefined) {
+        return;
+      }
       setScreen({ kind: 'view', taskId: selected.task.id });
       setViewState(INITIAL_VIEW);
       filesTab.clearReport();
@@ -305,57 +416,93 @@ export function App({
       split.drop();
       notify(mouseOn ? 'Mouse off: drag to select text.' : 'Mouse on.');
     },
-    closeHelp: () => setMode({ kind: 'browse' }),
-    openApproval: (pending) => {
+    closeHelp: () => {
+      setMode({ kind: 'browse' });
+    },
+    openApproval: pending => {
       setMode({ kind: 'confirm', pending, returnTo: screen });
       setScreen({ kind: 'view', taskId: pending.taskId });
-      const task = views.find((view) => view.task.id === pending.taskId)?.task;
+      const task = views.find(view => view.task.id === pending.taskId)?.task;
       const keyFile = task === undefined ? undefined : keyFileOf(task);
       setViewState(showFile(frame === undefined ? INITIAL_VIEW : frame.shown, detail.files, keyFile));
     },
     closeApproval: () => {
-      if (mode.kind === 'confirm') setScreen(mode.returnTo);
+      if (mode.kind === 'confirm') {
+        setScreen(mode.returnTo);
+      }
       setMode({ kind: 'browse' });
     },
-    toggleAll: () => setShowAll((value) => !value),
-    showHelp: () => setMode({ kind: 'help', scroll: 0 }),
-    showGraph: () => setMode({ kind: 'graph', tab: 'workflow', scroll: 0 }),
+    toggleAll: () => {
+      setShowAll(value => !value);
+    },
+    showHelp: () => {
+      setMode({ kind: 'help', scroll: 0 });
+    },
+    showGraph: () => {
+      setMode({ kind: 'graph', tab: 'workflow', scroll: 0 });
+    },
     scrollGraph,
-    switchGraphTab: () =>
-      setMode((value) => (value.kind === 'graph' ? { kind: 'graph', tab: nextGraphTab(value.tab), scroll: 0 } : value)),
-    closeGraph: () => setMode({ kind: 'browse' }),
-    openStagePicker: (taskId, stages) => setMode({ kind: 'stage-pick', taskId, stages, index: stages.length - 1 }),
-    moveStageHighlight: (delta) =>
-      setMode((current) =>
+    switchGraphTab: () => {
+      setMode(value => (value.kind === 'graph' ? { kind: 'graph', tab: nextGraphTab(value.tab), scroll: 0 } : value));
+    },
+    closeGraph: () => {
+      setMode({ kind: 'browse' });
+    },
+    openStagePicker: (taskId, stages) => {
+      setMode({ kind: 'stage-pick', taskId, stages, index: stages.length - 1 });
+    },
+    moveStageHighlight: delta => {
+      setMode(current =>
         current.kind === 'stage-pick'
           ? { ...current, index: clampIndex(current.index + delta, current.stages.length) }
-          : current,
-      ),
-    closeStagePicker: () => setMode({ kind: 'browse' }),
-    quit: () => exit(),
-    advanceFile: () => setFileCursor((value) => value + 1),
-    nudgeSplit: (direction) => {
+          : current
+      );
+    },
+    closeStagePicker: () => {
+      setMode({ kind: 'browse' });
+    },
+    quit: () => {
+      exit();
+    },
+    advanceFile: () => {
+      setFileCursor(value => value + 1);
+    },
+    nudgeSplit: direction => {
       if (dashboard.layout.arrangement !== 'split') {
         notify(STACKED_SPLIT_NOTICE);
+
         return;
       }
       split.nudge(direction * SPLIT_STEP_COLUMNS);
     },
     resetSplit: split.reset,
-    focusPrompt: () => setPromptFocused(true),
-    leavePrompt: () => setPromptFocused(false),
-    toggleInternals: () => setShowInternals((value) => !value),
-    refreshChanges: () => setChangesRefresh((value) => value + 1),
-    moveHunk: (delta) => {
-      if (frame !== undefined) setViewState(moveHunk(frame.shown, delta, frame.focus));
+    focusPrompt: () => {
+      setPromptFocused(true);
+    },
+    leavePrompt: () => {
+      setPromptFocused(false);
+    },
+    toggleInternals: () => {
+      setShowInternals(value => !value);
+    },
+    refreshChanges: () => {
+      setChangesRefresh(value => value + 1);
+    },
+    moveHunk: delta => {
+      if (frame !== undefined) {
+        setViewState(moveHunk(frame.shown, delta, frame.focus));
+      }
     },
     showMoreDiff: () => {
       const file = frame?.files?.diff.file;
-      if (frame !== undefined && file !== undefined) setViewState(showMoreDiff({ ...frame.shown, scroll: frame.scroll }, file));
+      if (frame !== undefined && file !== undefined) {
+        setViewState(showMoreDiff({ ...frame.shown, scroll: frame.scroll }, file));
+      }
     },
     focusFileChat: () => {
       if (frame?.files?.diff.file === undefined) {
         notify('No file selected.');
+
         return;
       }
       setViewState(openFileChat(frame.shown, { ...frame.focus, viewport: frame.layout.files.diffViewportUnderInput }));
@@ -364,8 +511,12 @@ export function App({
       setPromptFocused(false);
       setMode({ kind: 'new-task', step: TITLE_STEP });
     },
-    setNewTaskStep: (step) => setMode({ kind: 'new-task', step }),
-    closeNewTask: () => setMode({ kind: 'browse' }),
+    setNewTaskStep: step => {
+      setMode({ kind: 'new-task', step });
+    },
+    closeNewTask: () => {
+      setMode({ kind: 'browse' });
+    },
     armCancel: cancel.arm,
     disarmCancel: cancel.disarm,
   };
@@ -386,13 +537,20 @@ export function App({
       linkOpener,
       controls,
     });
+
     // Run the handler inside the key event: Ink gives state set there sync priority, which commits before
     // the next stdin read. State set from a later microtask waits for a Scheduler task, and a key read
     // before that task runs sees the old state.
-    new Promise<void>((resolve) => resolve(handlers[action]()))
-      .catch((error: unknown) => notifyError(errorMessage(error)))
+    new Promise<void>(resolve => {
+      resolve(handlers[action]());
+    })
+      .catch((error: unknown) => {
+        notifyError(errorMessage(error));
+      })
       .finally(() => {
-        if (changesTasks(action)) refresh();
+        if (changesTasks(action)) {
+          refresh();
+        }
       });
   };
 
@@ -410,31 +568,42 @@ export function App({
     switch (command.kind) {
       case 'scroll-help':
         scrollHelp(command.delta);
+
         return;
       case 'close-help':
         setMode({ kind: 'browse' });
+
         return;
       case 'scroll-graph':
         scrollGraph(command.delta);
+
         return;
       case 'move-selection':
         controls.moveSelection(command.delta);
+
         return;
       case 'select-task':
         selectTask(command.taskId);
+
         return;
       case 'view':
         setViewState(command.state);
-        if (command.openUrl !== undefined) openLink(command.openUrl);
+        if (command.openUrl !== undefined) {
+          openLink(command.openUrl);
+        }
+
         return;
       case 'divider-grab':
         split.grab(command.x, dashboard.layout.list.width);
+
         return;
       case 'divider-move':
         split.moveTo(command.x);
+
         return;
       case 'divider-drop':
         split.drop();
+
         return;
       case 'none':
         return;
@@ -443,10 +612,16 @@ export function App({
 
   /** While a cancel is armed or being checked, any key but the cancel key aborts it and does nothing else. */
   const onKey = (input: string, key: Key) => {
-    if (scope === 'files' || scope === 'diff') filesTab.clearReport();
+    if (scope === 'files' || scope === 'diff') {
+      filesTab.clearReport();
+    }
     const action = keyBindings.resolve(input, key, scope);
-    if (action !== 'cancel-task' && cancel.abort()) return;
-    if (action !== undefined && isDispatchedAction(action)) runAction(action);
+    if (action !== 'cancel-task' && cancel.abort()) {
+      return;
+    }
+    if (action !== undefined && isDispatchedAction(action)) {
+      runAction(action);
+    }
   };
 
   useTerminalInput(
@@ -454,17 +629,21 @@ export function App({
     {
       isActive: mode.kind !== 'line' && !inputFocused && !fileChatFocused && !promptActive && !formTextShown,
       mouseActive: mode.kind !== 'line' && mode.kind !== 'new-task' && mouseOn,
-    },
+    }
   );
 
   const sendFromPrompt = (text: string): boolean => {
-    if (selected === undefined || selectedRoute === undefined) return false;
+    if (selected === undefined || selectedRoute === undefined) {
+      return false;
+    }
     try {
       notify(sendPrompt(app, { taskId: selected.task.id, route: selectedRoute, text }));
       setPromptFocused(false);
+
       return true;
     } catch (error) {
       notifyError(errorMessage(error));
+
       return error instanceof ResumeAfterSayError;
     } finally {
       refresh();
@@ -477,7 +656,9 @@ export function App({
     sendAction: 'send-prompt',
     active: promptActive,
     draft: promptDraft,
-    onDraftChange: (draft) => promptDrafts.set(selected?.task.id, draft),
+    onDraftChange: draft => {
+      promptDrafts.set(selected?.task.id, draft);
+    },
     onSubmit: sendFromPrompt,
     onKeyAction: runAction,
   });
@@ -489,6 +670,7 @@ export function App({
     setMode({ kind: 'browse' });
     if (text.length === 0) {
       notify('Cancelled (empty).');
+
       return;
     }
     sendLine(app, { purpose: mode.purpose, taskId: mode.taskId, text }, { notify, notifyError });
@@ -496,9 +678,12 @@ export function App({
   };
 
   const sendFromChat = (text: string): boolean => {
-    if (viewed === undefined) return false;
+    if (viewed === undefined) {
+      return false;
+    }
     const sent = sendLine(app, { purpose: 'talk', taskId: viewed.task.id, text }, { notify, notifyError });
     refresh();
+
     return sent;
   };
 
@@ -508,7 +693,9 @@ export function App({
         focused={inputFocused}
         persona={stagePersona(configForTask(app.config, viewed.task), viewed.task.stage)?.persona}
         draft={chatDrafts.of(viewed.task.id)}
-        onDraftChange={(draft) => chatDrafts.set(viewed.task.id, draft)}
+        onDraftChange={draft => {
+          chatDrafts.set(viewed.task.id, draft);
+        }}
         onSubmit={sendFromChat}
         onKeyAction={runAction}
         width={taskViewPaneBoxes(frame.layout).chatInput.width}
@@ -518,8 +705,11 @@ export function App({
   const fileChatInput = (): ReactNode => {
     const diff = frame?.files?.diff;
     const input = frame?.layout.files.input;
-    if (viewed === undefined || diff?.file === undefined || input === undefined) return null;
+    if (viewed === undefined || diff?.file === undefined || input === undefined) {
+      return null;
+    }
     const about = { file: diff.file, hunk: diff.hunk };
+
     return (
       <FileChatInput
         task={viewed.task}
@@ -528,9 +718,10 @@ export function App({
         persona={stagePersona(configForTask(app.config, viewed.task), viewed.task.stage)?.persona}
         draft={filesTab.draft}
         onDraftChange={filesTab.setDraft}
-        onSubmit={(text) => {
+        onSubmit={text => {
           const sent = filesTab.send(about, text);
           refresh();
+
           return sent;
         }}
         onKeyAction={runAction}
@@ -540,23 +731,36 @@ export function App({
   };
 
   const newTaskContent = (step: NewTaskStep): ReactNode => {
-    if (!isTextStep(step)) return <StyledLineText line={choiceLine(step, size.columns)} />;
+    if (!isTextStep(step)) {
+      return <StyledLineText line={choiceLine(step, size.columns)} />;
+    }
+
     return (
       <LineInput
         key={step.kind}
         {...textStepRow(step, keyBindings)}
         commandOf={(input, key) => textStepCommand(keyBindings, input, key)}
-        onSubmit={(text) => setMode({ kind: 'new-task', step: submitText(step, text) })}
-        onCancel={() => runAction('form-cancel')}
+        onSubmit={text => {
+          setMode({ kind: 'new-task', step: submitText(step, text) });
+        }}
+        onCancel={() => {
+          runAction('form-cancel');
+        }}
         width={size.columns}
       />
     );
   };
 
   const statusContent = (): ReactNode => {
-    if (mode.kind === 'confirm') return <StyledLineText line={confirmLine(mode.pending, keyBindings, size.columns)} />;
-    if (mode.kind === 'stage-pick') return <StyledLineText line={stagePickLine(mode, size.columns)} />;
-    if (mode.kind === 'new-task') return newTaskContent(mode.step);
+    if (mode.kind === 'confirm') {
+      return <StyledLineText line={confirmLine(mode.pending, keyBindings, size.columns)} />;
+    }
+    if (mode.kind === 'stage-pick') {
+      return <StyledLineText line={stagePickLine(mode, size.columns)} />;
+    }
+    if (mode.kind === 'new-task') {
+      return newTaskContent(mode.step);
+    }
     if (mode.kind === 'line') {
       return (
         <LineInput
@@ -570,19 +774,27 @@ export function App({
         />
       );
     }
+
     return <StatusText text={status.text} error={status.error} width={size.columns} webUrl={webUrl} />;
   };
 
   const detailLines = () => {
-    if (selected === undefined || paneSources === undefined) return [];
+    if (selected === undefined || paneSources === undefined) {
+      return [];
+    }
+
     return detailPaneLines({
       view: selected,
       ...paneSources,
-      prompt: { draft: promptDraft, focused: promptActive, focusKey: keyBindings.firstKey('focus-prompt', 'dashboard') },
+      prompt: {
+        draft: promptDraft,
+        focused: promptActive,
+        focusKey: keyBindings.firstKey('focus-prompt', 'dashboard'),
+      },
       changeSize,
       now: env.now(),
       internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
-      queue: rows.find((row) => row.view === selected) ?? {},
+      queue: rows.find(row => row.view === selected) ?? {},
       width: dashboard.layout.detailWidth,
       height: dashboard.layout.detailRows,
     });
@@ -594,7 +806,12 @@ export function App({
     }
     if (mode.kind === 'graph') {
       return (
-        <GraphOverlay tab={mode.tab} lines={graphLines} layout={help} scroll={clampScroll(mode.scroll, graphLines.length, graphHeight)} />
+        <GraphOverlay
+          tab={mode.tab}
+          lines={graphLines}
+          layout={help}
+          scroll={clampScroll(mode.scroll, graphLines.length, graphHeight)}
+        />
       );
     }
     if (frame !== undefined) {
@@ -614,6 +831,7 @@ export function App({
         />
       );
     }
+
     return (
       <Dashboard
         rows={rows}

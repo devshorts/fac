@@ -29,9 +29,9 @@ export interface FileEntry {
 }
 
 export type FileFinding =
+  | { kind: 'loop-back'; file: string; reader: string; from: string }
   | { kind: 'read-before-write'; file: string; reader: string }
-  | { kind: 'unread'; file: string; writers: string[] }
-  | { kind: 'loop-back'; file: string; reader: string; from: string };
+  | { kind: 'unread'; file: string; writers: string[] };
 
 export type FileFindingKind = FileFinding['kind'];
 
@@ -64,8 +64,11 @@ function unique(values: readonly string[]): string[] {
 function stageFiles(node: GraphNode, stage: Stage | undefined, personas: ReadonlyMap<string, Persona>): StageFiles {
   const runner = node.runner;
   const persona = stage !== undefined && isPersonaStage(stage) ? personaForStage(personas, stage) : undefined;
-  if (persona === undefined) return { stage: node.id, runner, reads: [], writes: [] };
+  if (persona === undefined) {
+    return { stage: node.id, runner, reads: [], writes: [] };
+  }
   const captured = persona.captureTo === undefined ? [] : [persona.captureTo];
+
   return { stage: node.id, runner, reads: unique(persona.reads), writes: unique([...persona.writes, ...captured]) };
 }
 
@@ -74,49 +77,68 @@ function isFacWritten(file: string): boolean {
 }
 
 function compareKeys(a: readonly [number, string], b: readonly [number, string]): number {
-  if (a[0] !== b[0]) return a[0] - b[0];
-  return a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0;
+  if (a[0] !== b[0]) {
+    return a[0] - b[0];
+  }
+
+  if (a[1] === b[1]) {
+    return 0;
+  }
+
+  return a[1] < b[1] ? -1 : 1;
 }
 
 function readerFinding(stages: readonly StageFiles[], readerIndex: number, file: string): FileFinding | undefined {
-  if (isFacWritten(file)) return undefined;
+  if (isFacWritten(file)) {
+    return undefined;
+  }
   const reader = stages[readerIndex]?.stage ?? '';
   const writers = stages.flatMap((stage, index) => (stage.writes.includes(file) ? [index] : []));
-  if (writers.length === 0) return { kind: 'read-before-write', file, reader };
-  if (writers.some((index) => index < readerIndex)) return undefined;
-  const later = writers.find((index) => index > readerIndex);
+  if (writers.length === 0) {
+    return { kind: 'read-before-write', file, reader };
+  }
+  if (writers.some(index => index < readerIndex)) {
+    return undefined;
+  }
+  const later = writers.find(index => index > readerIndex);
+
   return later === undefined ? undefined : { kind: 'loop-back', file, reader, from: stages[later]?.stage ?? '' };
 }
 
 /** Walks readers in workflow order and each reader's files sorted by name. */
 function readerFindings(stages: readonly StageFiles[]): FileFinding[] {
   return stages.flatMap((stage, index) =>
-    [...stage.reads].sort().flatMap((file) => {
+    [...stage.reads].sort().flatMap(file => {
       const finding = readerFinding(stages, index, file);
+
       return finding === undefined ? [] : [finding];
-    }),
+    })
   );
 }
 
 function unreadFindings(stages: readonly StageFiles[]): FileFinding[] {
-  const read = new Set(stages.flatMap((stage) => stage.reads));
-  const keyed = unique(stages.flatMap((stage) => stage.writes))
-    .filter((file) => !read.has(file))
-    .map((file) => {
-      const writers = stages.filter((stage) => stage.writes.includes(file)).map((stage) => stage.stage);
-      const firstWriter = stages.findIndex((stage) => stage.writes.includes(file));
+  const read = new Set(stages.flatMap(stage => stage.reads));
+
+  const keyed = unique(stages.flatMap(stage => stage.writes))
+    .filter(file => !read.has(file))
+    .map(file => {
+      const writers = stages.filter(stage => stage.writes.includes(file)).map(stage => stage.stage);
+      const firstWriter = stages.findIndex(stage => stage.writes.includes(file));
+
       return { key: [firstWriter, file] as const, finding: { kind: 'unread', file, writers } satisfies FileFinding };
     });
-  return keyed.sort((a, b) => compareKeys(a.key, b.key)).map((entry) => entry.finding);
+
+  return keyed.sort((a, b) => compareKeys(a.key, b.key)).map(entry => entry.finding);
 }
 
 function fileEntries(stages: readonly StageFiles[]): FileEntry[] {
-  const touched = unique([...FAC_WRITTEN_FILES, ...stages.flatMap((stage) => [...stage.reads, ...stage.writes])]);
-  return touched.map((file) => ({
+  const touched = unique([...FAC_WRITTEN_FILES, ...stages.flatMap(stage => [...stage.reads, ...stage.writes])]);
+
+  return touched.map(file => ({
     file,
     writtenByFac: isFacWritten(file),
-    writtenBy: stages.filter((stage) => stage.writes.includes(file)).map((stage) => stage.stage),
-    readBy: stages.filter((stage) => stage.reads.includes(file)).map((stage) => stage.stage),
+    writtenBy: stages.filter(stage => stage.writes.includes(file)).map(stage => stage.stage),
+    readBy: stages.filter(stage => stage.reads.includes(file)).map(stage => stage.stage),
   }));
 }
 
@@ -127,11 +149,12 @@ function fileEntries(stages: readonly StageFiles[]): FileEntry[] {
 export function buildFileFlow(input: FileFlowInput): FileFlow {
   const { workflow, personas, size } = input;
   const graph = buildWorkflowGraph({ workflow, personas, size });
-  const stagesByName = new Map(workflow.stages.map((stage) => [stage.name, stage]));
-  const all = graph.nodes.map((node) => stageFiles(node, stagesByName.get(node.id), personas));
+  const stagesByName = new Map(workflow.stages.map(stage => [stage.name, stage]));
+  const all = graph.nodes.map(node => stageFiles(node, stagesByName.get(node.id), personas));
   const lane = size === undefined ? [] : (graph.lanes[0]?.stages ?? []);
-  const hidden = new Set(lane.filter((stage) => stage.status === 'skipped').map((stage) => stage.stage));
-  const shown = all.filter((stage) => !hidden.has(stage.stage));
+  const hidden = new Set(lane.filter(stage => stage.status === 'skipped').map(stage => stage.stage));
+  const shown = all.filter(stage => !hidden.has(stage.stage));
+
   return {
     size: size ?? null,
     stages: shown,
@@ -142,5 +165,5 @@ export function buildFileFlow(input: FileFlowInput): FileFlow {
 
 /** The findings `--check` fails on: everything but loop-backs. */
 export function blockingFindings(flow: FileFlow): FileFinding[] {
-  return flow.findings.filter((finding) => finding.kind !== 'loop-back');
+  return flow.findings.filter(finding => finding.kind !== 'loop-back');
 }

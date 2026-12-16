@@ -1,19 +1,31 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Persona, PersonaStage } from '../config/schema.js';
-import { EngineFixtures } from '../testing/engine-fixtures.js';
 import type { PromptInput } from './engine-contracts.js';
+
+import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { buildPrompt } from './prompt.js';
 
 const TASK_DIR = '/repo/.factory/tasks/T-001';
 const WORKTREE = '/repo/.factory/worktrees/T-001';
 
 function stage(overrides: Partial<PersonaStage> = {}): PersonaStage {
-  return { name: 'plan', description: 'Write the plan', gate: 'auto', persona: 'planner', maxLoops: 2, conflictLoops: 5, ...overrides };
+  return {
+    name: 'plan',
+    description: 'Write the plan',
+    gate: 'auto',
+    persona: 'planner',
+    maxLoops: 2,
+    conflictLoops: 5,
+    ...overrides,
+  };
 }
 
-function promptInput(overrides: { persona?: Partial<Persona> } & Partial<Omit<PromptInput, 'persona'>> = {}): PromptInput {
+function promptInput(
+  overrides: { persona?: Partial<Persona> } & Partial<Omit<PromptInput, 'persona'>> = {}
+): PromptInput {
   const { persona, ...rest } = overrides;
+
   return {
     persona: EngineFixtures.persona(persona),
     stage: stage(),
@@ -55,7 +67,14 @@ describe('buildPrompt firstMessage', () => {
       input: promptInput(),
       contains: ['T-001', 'Add login', 'factory/T-001-add-login', WORKTREE, TASK_DIR, 'Write the plan'],
       excludes: [
-        'VERDICT', 'NEEDS_HUMAN', '## Inputs', '## Outputs', '## Feedback', '## Context', '## Environment', 'gate.json',
+        'VERDICT',
+        'NEEDS_HUMAN',
+        '## Inputs',
+        '## Outputs',
+        '## Feedback',
+        '## Context',
+        '## Environment',
+        'gate.json',
         '- Size:',
       ],
     },
@@ -148,15 +167,23 @@ describe('buildPrompt firstMessage', () => {
     for (const text of contains) {
       expect(firstMessage).toContain(text);
     }
+
     for (const text of excludes) {
       expect(firstMessage).not.toContain(text);
     }
   });
 
-  it.each(['human', 'if-needed'] as const)('asks for gate.json on a %s stage', (gate) => {
+  it.each(['human', 'if-needed'] as const)('asks for gate.json on a %s stage', gate => {
     const { firstMessage } = buildPrompt(promptInput({ stage: stage({ gate }) }));
 
-    for (const text of ['## Gate questions', `${TASK_DIR}/gate.json`, 'interface GateQuestions', 'preview?: string;', '" (Recommended)"', '`plan`']) {
+    for (const text of [
+      '## Gate questions',
+      `${TASK_DIR}/gate.json`,
+      'interface GateQuestions',
+      'preview?: string;',
+      '" (Recommended)"',
+      '`plan`',
+    ]) {
       expect(firstMessage).toContain(text);
     }
     expect(firstMessage).toContain('"stage": "plan"');
@@ -169,9 +196,11 @@ describe('buildPrompt firstMessage', () => {
   });
 
   it('places the gate questions right after the signals', () => {
-    const { firstMessage } = buildPrompt(promptInput({ stage: stage({ gate: 'if-needed' }), env: { FAC_TASK_ID: 'T-001' } }));
+    const { firstMessage } = buildPrompt(
+      promptInput({ stage: stage({ gate: 'if-needed' }), env: { FAC_TASK_ID: 'T-001' } })
+    );
 
-    const order = ['## Signals', '## Gate questions', '## Environment'].map((heading) => firstMessage.indexOf(heading));
+    const order = ['## Signals', '## Gate questions', '## Environment'].map(heading => firstMessage.indexOf(heading));
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
@@ -185,7 +214,7 @@ describe('buildPrompt firstMessage', () => {
 
     const { firstMessage } = buildPrompt(input);
 
-    expect(firstMessage).toMatch(/^[\x00-\x7f]*$/);
+    expect(firstMessage).toMatch(/^\p{ASCII}*$/u);
     expect(firstMessage.trimEnd().endsWith('Do better.')).toBe(true);
   });
 });

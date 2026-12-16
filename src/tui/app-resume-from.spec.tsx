@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
@@ -10,11 +11,14 @@ async function started(views: TaskView[], rows = 40): Promise<TuiHarness> {
   const h = TuiHarness.create(views, { size: { rows } });
   harnesses.push(h);
   await h.start();
+
   return h;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 const BLOCKED_AT_DESIGN = [taskView('T-001', { status: 'blocked', stage: 'design' })];
@@ -79,6 +83,7 @@ describe('resuming from an earlier stage', () => {
 
   it('shows the error in the status line when resume throws', async () => {
     const h = await started(BLOCKED_AT_DESIGN);
+
     h.app.resume.mockImplementation(() => {
       throw new Error('T-001 has a running driver; wait for it to rest or run `fac stop T-001` first.');
     });

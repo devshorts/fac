@@ -2,13 +2,13 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { RuntimeEnv } from '../env/runtime-env.js';
+import type { TaskState } from './task-state.js';
+
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { FileTaskStore } from './file-task-store.js';
-import type { TaskState } from './task-state.js';
 
 const NOW = '2026-01-02T03:04:05.000Z';
 
@@ -21,6 +21,7 @@ class CountingEnv implements RuntimeEnv {
 
   uuid(): string {
     this.next += 1;
+
     return `uuid-${this.next}`;
   }
 }
@@ -101,7 +102,7 @@ updatedAt: 2026-12-15T02:13:45.004Z
 `;
 
 function deadPid(): number {
-  return spawnSync('true').pid ?? 999999;
+  return spawnSync('true').pid;
 }
 
 describe('FileTaskStore', () => {
@@ -171,6 +172,7 @@ describe('FileTaskStore', () => {
 
     it('round-trips a size and a skipped run without a log', () => {
       const id = store.allocateId();
+
       const skipped = {
         runId: 'r1',
         stage: 'plan',
@@ -179,6 +181,7 @@ describe('FileTaskStore', () => {
         endedAt: NOW,
         skipReason: 'size small is not in [medium, large]',
       };
+
       const state: TaskState = { ...sampleState(id), size: { value: 'small', source: 'given' }, runs: [skipped] };
 
       store.init(state);
@@ -199,6 +202,7 @@ describe('FileTaskStore', () => {
 
     it('round-trips queue rank, dependencies and hold', () => {
       const id = store.allocateId();
+
       const state: TaskState = {
         ...sampleState(id),
         queueRank: 'a0',
@@ -215,7 +219,10 @@ describe('FileTaskStore', () => {
       const id = store.allocateId();
       store.init(sampleState(id));
 
-      expect(() => store.save({ ...sampleState(id), status: 'bogus' as TaskState['status'] })).toThrow();
+      expect(() => {
+        store.save({ ...sampleState(id), status: 'bogus' as TaskState['status'] });
+      }).toThrow();
+
       expect(store.load(id).status).toBe('ready');
     });
 
@@ -236,7 +243,7 @@ describe('FileTaskStore', () => {
       store.init(sampleState('T-002'));
       fs.writeFileSync(paths.stateFile('T-003'), 'not: [valid');
 
-      expect(store.list().map((task) => task.id)).toEqual(['T-002', 'T-010']);
+      expect(store.list().map(task => task.id)).toEqual(['T-002', 'T-010']);
     });
 
     it('throws a FactoryError for an unknown task', () => {
@@ -297,6 +304,7 @@ describe('FileTaskStore', () => {
         ],
         nextCursor: 2,
       });
+
       expect(rest.events).toEqual([{ type: 'message', text: 'hi', at: NOW }]);
     });
 
@@ -357,7 +365,7 @@ describe('FileTaskStore', () => {
 
       expect(store.isDriverAlive(id)).toBe(false);
       expect(store.acquireLock(id)).toBeDefined();
-      expect(JSON.parse(fs.readFileSync(paths.lockFile(id), 'utf8')).pid).toBe(process.pid);
+      expect(JSON.parse(fs.readFileSync(paths.lockFile(id), 'utf8'))).toHaveProperty('pid', process.pid);
       expect(fs.readdirSync(paths.taskDir(id))).toEqual(['driver.lock']);
     });
 
@@ -378,7 +386,7 @@ describe('FileTaskStore', () => {
 
       first?.release();
 
-      expect(JSON.parse(fs.readFileSync(paths.lockFile(id), 'utf8')).pid).toBe(4242);
+      expect(JSON.parse(fs.readFileSync(paths.lockFile(id), 'utf8'))).toHaveProperty('pid', 4242);
     });
   });
 
@@ -411,7 +419,9 @@ describe('FileTaskStore', () => {
     it('refuses names that escape the task folder', () => {
       const id = store.allocateId();
 
-      expect(() => store.writeTaskFile(id, '../escape.md', 'x')).toThrow('inside the task folder');
+      expect(() => {
+        store.writeTaskFile(id, '../escape.md', 'x');
+      }).toThrow('inside the task folder');
     });
 
     it('removes a task file and ignores a missing one', () => {
@@ -427,7 +437,9 @@ describe('FileTaskStore', () => {
     it('refuses to remove a file outside the task folder', () => {
       const id = store.allocateId();
 
-      expect(() => store.removeTaskFile(id, '../escape.md')).toThrow('inside the task folder');
+      expect(() => {
+        store.removeTaskFile(id, '../escape.md');
+      }).toThrow('inside the task folder');
     });
   });
 });

@@ -1,21 +1,25 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
-import { PANEL_TOP, type TerminalSize } from './screen-layout.js';
 import { PALETTE } from '../views/palette.js';
+import { PANEL_TOP, type TerminalSize } from './screen-layout.js';
 
 const harnesses: TuiHarness[] = [];
 
 function harness(views: TaskView[], size?: Partial<TerminalSize>): TuiHarness {
   const h = TuiHarness.create(views, { size });
   harnesses.push(h);
+
   return h;
 }
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 function numbered(count: number): string {
@@ -114,8 +118,12 @@ describe('Chat input', () => {
     await h.press(KEYS.enter);
 
     expect(h.app.say).toHaveBeenCalledWith('T-001', 'keep it small');
-    expect(h.app.inboxEvents('T-001')).toContainEqual(expect.objectContaining({ type: 'message', text: 'keep it small' }));
-    await h.waitFor((frame) => /you\s+12:00 {2}keep it small/.test(frame));
+
+    expect(h.app.inboxEvents('T-001')).toContainEqual(
+      expect.objectContaining({ type: 'message', text: 'keep it small' })
+    );
+
+    await h.waitFor(frame => /you\s+12:00 {2}keep it small/.test(frame));
     expect(h.frame()).toContain('type a message to planner');
     expect(h.footerRow()).toContain('esc leave input');
   });
@@ -234,7 +242,7 @@ describe('Chat history', () => {
     await h.press(KEYS.enter, 'l');
     const frame = rows(h);
     const inputTop = frame.findIndex((row, index) => index > PANEL_TOP && row.startsWith('│ ╭'));
-    const history = frame.slice(PANEL_TOP + 1, inputTop).filter((row) => row.replace(/[│ ]/g, '').length > 0);
+    const history = frame.slice(PANEL_TOP + 1, inputTop).filter(row => row.replace(/[│ ]/g, '').length > 0);
 
     expect(history.at(-1)).toContain('planner      ... thinking');
     expect(h.styledFrame().styleOf('... thinking')?.fg).toBe(PALETTE.yellow);
@@ -325,12 +333,14 @@ describe('ASCII output', () => {
 
   it('uses ASCII plus round border characters only on every tab and level', async () => {
     const run = agentRun('r1', { stage: 'synthesize', persona: 'synthesizer', startedAt: '2026-01-01T10:00:00.000Z' });
+
     const blocked = taskView('T-001', {
       status: 'blocked',
       stage: 'synthesize',
       note: `command exited with code 1 ${'and more detail '.repeat(10)}`,
       runs: [run],
     });
+
     const view = { ...blocked, task: { ...blocked.task, title: 'T'.repeat(200) } };
     const running = taskView('T-002', { status: 'running', runs: [RUNNING_RUN] });
     const h = harness([view, running]);
@@ -341,10 +351,12 @@ describe('ASCII output', () => {
     await h.start();
 
     const seen: string[] = [...frames(h)];
+
     const visit = async (...keys: string[]) => {
       await h.press(...keys);
       seen.push(...frames(h));
     };
+
     await visit(KEYS.enter);
     await visit(KEYS.down);
     await visit(KEYS.esc, 'l');
@@ -360,7 +372,10 @@ describe('ASCII output', () => {
     await visit(KEYS.esc, '?');
     await visit(KEYS.esc, KEYS.esc, KEYS.esc, 'j', KEYS.enter, 'l');
 
-    seen.forEach((frame) => expect(frame).toMatch(ASCII_FRAME));
-    expect(seen.some((frame) => frame.includes('... thinking'))).toBe(true);
+    seen.forEach(frame => {
+      expect(frame).toMatch(ASCII_FRAME);
+    });
+
+    expect(seen.some(frame => frame.includes('... thinking'))).toBe(true);
   });
 });

@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 
-import { objectArrayField, objectField, parseJsonObject, stringField } from '../../runners/json-line.js';
-import { parseClaudeLine } from '../../runners/claude-protocol.js';
 import type { RunChannel, RunControl } from '../../runners/runner.js';
+
+import { parseClaudeLine } from '../../runners/claude-protocol.js';
+import { objectArrayField, objectField, parseJsonObject, stringField } from '../../runners/json-line.js';
 
 export interface LogTriggeredChannelInput {
   /** The request's logPath; read on every channel call (the runner polls every pollMs). */
@@ -17,32 +18,39 @@ export interface LogTriggeredChannelInput {
 
 /** RunChannel that stays silent until a matching line reaches the run log, then sends its messages or control once. */
 export class LogTriggeredChannel implements RunChannel {
-  private hasFired = false;
-  private pending: string[];
-
-  constructor(private readonly input: LogTriggeredChannelInput) {
-    this.pending = [...(input.messages ?? [])];
-  }
-
   get fired(): boolean {
     return this.checkTrigger();
   }
 
-  takeMessages(): string[] {
-    return this.checkTrigger() ? this.pending.splice(0) : [];
+  private hasFired = false;
+
+  private readonly pending: string[];
+
+  constructor(private readonly input: LogTriggeredChannelInput) {
+    this.pending = [...(input.messages ?? [])];
   }
 
   control(): RunControl {
     return this.checkTrigger() ? (this.input.controlAfter ?? 'continue') : 'continue';
   }
 
+  takeMessages(): string[] {
+    return this.checkTrigger() ? this.pending.splice(0) : [];
+  }
+
   private checkTrigger(): boolean {
-    if (!this.hasFired) this.hasFired = this.logLines().some(this.input.trigger);
+    if (!this.hasFired) {
+      this.hasFired = this.logLines().some(this.input.trigger);
+    }
+
     return this.hasFired;
   }
 
   private logLines(): string[] {
-    if (!fs.existsSync(this.input.logPath)) return [];
+    if (!fs.existsSync(this.input.logPath)) {
+      return [];
+    }
+
     return fs.readFileSync(this.input.logPath, 'utf8').split('\n');
   }
 }
@@ -53,8 +61,13 @@ export function isClaudeInitLine(raw: string): boolean {
 
 export function isClaudeToolUseLine(raw: string): boolean {
   const record = parseJsonObject(raw);
-  if (record === undefined || stringField(record, 'type') !== 'assistant') return false;
+  if (record === undefined || stringField(record, 'type') !== 'assistant') {
+    return false;
+  }
   const message = objectField(record, 'message');
-  if (message === undefined) return false;
-  return objectArrayField(message, 'content').some((entry) => stringField(entry, 'type') === 'tool_use');
+  if (message === undefined) {
+    return false;
+  }
+
+  return objectArrayField(message, 'content').some(entry => stringField(entry, 'type') === 'tool_use');
 }

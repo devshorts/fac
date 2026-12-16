@@ -1,13 +1,15 @@
-import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { XMLParser } from 'fast-xml-parser';
+import { SyntaxValidator } from 'fast-xml-validator';
 import { describe, expect, it } from 'vitest';
 
 import { GraphFixtures } from '../testing/graph-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
-import { buildFileFlow, type FileFlow } from './file-flow.js';
 import { renderFileFlowSvg } from './file-flow-svg.js';
+import { buildFileFlow, type FileFlow } from './file-flow.js';
 
 function shippedFlow(size?: 'small'): FileFlow {
   const config = ShippedConfig.load();
+
   return buildFileFlow({ workflow: config.workflow, personas: config.personas, size });
 }
 
@@ -19,7 +21,7 @@ describe('renderFileFlowSvg', () => {
   it('writes a valid SVG document', () => {
     const svg = renderFileFlowSvg(shippedFlow());
 
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     expect(Object.keys(new XMLParser().parse(svg) as object)).toEqual(['svg']);
   });
 
@@ -46,14 +48,17 @@ describe('renderFileFlowSvg', () => {
   });
 
   it('describes the findings', () => {
-    expect(renderFileFlowSvg(shippedFlow())).toContain('<desc>loop-back: build reads review.md, written later by review; ');
+    expect(renderFileFlowSvg(shippedFlow())).toContain(
+      '<desc>loop-back: build reads review.md, written later by review; '
+    );
+
     expect(renderFileFlowSvg(buildFileFlow(GraphFixtures.files().clean))).toContain('<desc>No findings.</desc>');
   });
 
   it('draws only the stages of a size lane', () => {
     const svg = renderFileFlowSvg(shippedFlow('small'));
 
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     expect(svg).not.toContain('>plan-review</text>');
   });
 });

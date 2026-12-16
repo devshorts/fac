@@ -28,7 +28,13 @@ describe('parseRebaseConflict', () => {
   });
 
   it('reports the lines from the instruction to the end', () => {
-    const report = [CONFLICT_INSTRUCTION, 'rebase conflict: x; conflicting files:', 'a.ts', 'commits on origin/main since the merge base:', 'abc1234 other'];
+    const report = [
+      CONFLICT_INSTRUCTION,
+      'rebase conflict: x; conflicting files:',
+      'a.ts',
+      'commits on origin/main since the merge base:',
+      'abc1234 other',
+    ];
 
     expect(parseRebaseConflict(['Rebasing (1/1)', ...report])).toEqual({ files: ['a.ts'], report });
   });
@@ -42,6 +48,9 @@ describe('parseRebaseConflict', () => {
   it('reads the last report when the output has several', () => {
     const last = ['rebase conflict: x; conflicting files:', 'b.ts'];
 
-    expect(parseRebaseConflict(['rebase conflict: x; conflicting files:', 'a.ts', ...last])).toEqual({ files: ['b.ts'], report: last });
+    expect(parseRebaseConflict(['rebase conflict: x; conflicting files:', 'a.ts', ...last])).toEqual({
+      files: ['b.ts'],
+      report: last,
+    });
   });
 });

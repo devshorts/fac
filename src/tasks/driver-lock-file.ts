@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-
 import { z } from 'zod';
 
 import type { DriverLock } from './task-store.js';
@@ -9,9 +8,10 @@ type LockContent = z.infer<typeof LockContentSchema>;
 
 export type PidProbe = (pid: number) => boolean;
 
-export const probePid: PidProbe = (pid) => {
+export const probePid: PidProbe = pid => {
   try {
     process.kill(pid, 0);
+
     return true;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== 'ESRCH';
@@ -44,6 +44,7 @@ export class DriverLockFile {
     if (!this.stealIfStale()) {
       return undefined;
     }
+
     return this.tryCreate(owner) ? this.lockFor(owner) : undefined;
   }
 
@@ -51,31 +52,16 @@ export class DriverLockFile {
     return !this.isStale(this.options.path);
   }
 
-  private tryCreate(owner: LockContent): boolean {
-    const staged = `${this.options.path}.new-${this.options.uniqueSuffix()}`;
-    fs.writeFileSync(staged, JSON.stringify(owner), { flag: 'wx' });
-    try {
-      fs.linkSync(staged, this.options.path);
-      return true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-        return false;
-      }
-      throw error;
-    } finally {
-      fs.rmSync(staged, { force: true });
-    }
-  }
+  /** Another process may have replaced the stale lock between our check and the rename; put a live one back. */
+  private discardParked(parked: string): boolean {
+    if (this.isStale(parked)) {
+      fs.rmSync(parked, { force: true });
 
-  private isStale(filePath: string): boolean {
-    const content = this.read(filePath);
-    if (content === 'missing') {
       return true;
     }
-    if (content === 'unreadable') {
-      return this.isOlderThanGrace(filePath);
-    }
-    return !this.options.isPidAlive(content.pid);
+    this.restoreParked(parked);
+
+    return false;
   }
 
   private isOlderThanGrace(filePath: string): boolean {
@@ -88,7 +74,61 @@ export class DriverLockFile {
       }
       throw error;
     }
+
     return this.options.now().getTime() - mtimeMs > UNPARSEABLE_LOCK_GRACE_MS;
+  }
+
+  private isStale(filePath: string): boolean {
+    const content = this.read(filePath);
+    if (content === 'missing') {
+      return true;
+    }
+    if (content === 'unreadable') {
+      return this.isOlderThanGrace(filePath);
+    }
+
+    return !this.options.isPidAlive(content.pid);
+  }
+
+  private lockFor(owner: LockContent): DriverLock {
+    return {
+      release: () => {
+        this.releaseIfOwned(owner);
+      },
+    };
+  }
+
+  private read(filePath: string): 'missing' | 'unreadable' | LockContent {
+    let raw: string;
+    try {
+      raw = fs.readFileSync(filePath, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return 'missing';
+      }
+      throw error;
+    }
+
+    return parseLockContent(raw) ?? 'unreadable';
+  }
+
+  private releaseIfOwned(owner: LockContent): void {
+    const content = this.read(this.options.path);
+    if (typeof content === 'object' && content.pid === owner.pid && content.startedAt === owner.startedAt) {
+      fs.rmSync(this.options.path, { force: true });
+    }
+  }
+
+  private restoreParked(parked: string): void {
+    try {
+      fs.linkSync(parked, this.options.path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw error;
+      }
+    }
+
+    fs.rmSync(parked, { force: true });
   }
 
   private stealIfStale(): boolean {
@@ -101,51 +141,24 @@ export class DriverLockFile {
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === 'ENOENT';
     }
+
     return this.discardParked(parked);
   }
 
-  /** Another process may have replaced the stale lock between our check and the rename; put a live one back. */
-  private discardParked(parked: string): boolean {
-    if (this.isStale(parked)) {
-      fs.rmSync(parked, { force: true });
+  private tryCreate(owner: LockContent): boolean {
+    const staged = `${this.options.path}.new-${this.options.uniqueSuffix()}`;
+    fs.writeFileSync(staged, JSON.stringify(owner), { flag: 'wx' });
+    try {
+      fs.linkSync(staged, this.options.path);
+
       return true;
-    }
-    this.restoreParked(parked);
-    return false;
-  }
-
-  private restoreParked(parked: string): void {
-    try {
-      fs.linkSync(parked, this.options.path);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-        throw error;
-      }
-    }
-    fs.rmSync(parked, { force: true });
-  }
-
-  private read(filePath: string): LockContent | 'missing' | 'unreadable' {
-    let raw: string;
-    try {
-      raw = fs.readFileSync(filePath, 'utf8');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        return 'missing';
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        return false;
       }
       throw error;
-    }
-    return parseLockContent(raw) ?? 'unreadable';
-  }
-
-  private lockFor(owner: LockContent): DriverLock {
-    return { release: () => this.releaseIfOwned(owner) };
-  }
-
-  private releaseIfOwned(owner: LockContent): void {
-    const content = this.read(this.options.path);
-    if (typeof content === 'object' && content.pid === owner.pid && content.startedAt === owner.startedAt) {
-      fs.rmSync(this.options.path, { force: true });
+    } finally {
+      fs.rmSync(staged, { force: true });
     }
   }
 }
@@ -153,6 +166,7 @@ export class DriverLockFile {
 function parseLockContent(raw: string): LockContent | undefined {
   try {
     const parsed = LockContentSchema.safeParse(JSON.parse(raw));
+
     return parsed.success ? parsed.data : undefined;
   } catch {
     return undefined;

@@ -1,7 +1,8 @@
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
-import { FactoryError } from '../engine/errors.js';
 import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, ExampleSpec, Invocation, OptionSpec } from './command-spec.js';
+
+import { FactoryError } from '../engine/errors.js';
 import { answerCommand, artifactCommand } from './gate-commands.js';
 import { requestSource, SOURCE_OPTION } from './request-source.js';
 
@@ -29,6 +30,7 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
     ],
     apply: (app, invocation) => {
       app.approve(invocation.text(0), requestSource(invocation));
+
       return `Approved ${invocation.text(0)}.`;
     },
   },
@@ -43,16 +45,19 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
     ],
     apply: (app, invocation) => {
       app.reply(invocation.text(0), invocation.text(1), requestSource(invocation));
+
       return `Replied to ${invocation.text(0)}; the stage will revise.`;
     },
   },
   {
     name: 'say',
-    description: 'Send a message to the running agent (or the current stage\'s last session when idle) without changing state',
+    description:
+      "Send a message to the running agent (or the current stage's last session when idle) without changing state",
     arguments: [ID_ARGUMENT, TEXT_ARGUMENT],
     examples: [{ run: 'fac say T-001 Also cover the empty-list case', explain: 'Steer the agent mid-run' }],
     apply: (app, invocation) => {
       app.say(invocation.text(0), invocation.text(1));
+
       return `Sent to ${invocation.text(0)}.`;
     },
   },
@@ -70,10 +75,12 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
     ],
     apply: (app, invocation) => {
       const reason = invocation.optionText('reason');
+
       app.pause(invocation.text(0), {
         source: requestSource(invocation),
         ...(reason === undefined ? {} : { reason }),
       });
+
       return `Pausing ${invocation.text(0)} after the current turn.`;
     },
   },
@@ -84,16 +91,19 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
     examples: [{ run: 'fac stop T-001', explain: 'Stop a run that is going the wrong way' }],
     apply: (app, invocation) => {
       app.stop(invocation.text(0));
+
       return `Stopping ${invocation.text(0)}.`;
     },
   },
 ];
 
 export function steeringCommands(context: CliContext): CommandSpec[] {
-  const steers = SIMPLE_STEERS.flatMap((steer) => {
+  const steers = SIMPLE_STEERS.flatMap(steer => {
     const command = simpleCommand(context, steer);
+
     return steer.name === 'reply' ? [command, answerCommand(context)] : [command];
   });
+
   return [
     ...steers,
     resumeCommand(context),
@@ -113,7 +123,7 @@ function simpleCommand(context: CliContext, steer: SimpleSteer): CommandSpec {
     arguments: steer.arguments,
     ...(steer.options === undefined ? {} : { options: steer.options }),
     examples: steer.examples,
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       context.io.out(steer.apply(app, invocation));
     },
@@ -139,15 +149,19 @@ function resumeCommand(context: CliContext): CommandSpec {
     examples: [
       { run: 'fac resume T-001', explain: 'Pick up where the task left off' },
       { run: 'fac resume T-002', explain: 'Start a queued or held task at once' },
-      { run: 'fac resume T-003 --from build', explain: 'Send a task blocked at pr back to build with the conflict output' },
+      {
+        run: 'fac resume T-003 --from build',
+        explain: 'Send a task blocked at pr back to build with the conflict output',
+      },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       const id = invocation.text(0);
       const from = invocation.optionText('from');
       if (from !== undefined) {
         app.resume(id, { from });
         context.io.out(`Resumed ${id} from ${from}.`);
+
         return;
       }
       const wasReady = app.getTask(id).task.status === 'ready';
@@ -168,7 +182,7 @@ function cleanCommand(context: CliContext): CommandSpec {
       { run: 'fac clean T-001', explain: 'Free the worktree of a finished or abandoned task' },
       { run: 'fac clean T-001 --force', explain: 'Discard uncommitted changes too' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       app.clean(invocation.text(0), { force: invocation.flag('force') });
       context.io.out(`Removed the worktree of ${invocation.text(0)}.`);
@@ -183,20 +197,36 @@ function cancelCommand(context: CliContext): CommandSpec {
       'End a task you no longer want: stop its driver, mark it cancelled, drop it from the queue and its dependents, remove the worktree and branch, close its PR and delete the remote branch',
     group: 'Steering',
     arguments: [ID_ARGUMENT],
-    options: [{ flags: '--reason <text>', description: 'Why the task is cancelled, recorded in its note and the PR comment' }, SOURCE_OPTION],
+    options: [
+      { flags: '--reason <text>', description: 'Why the task is cancelled, recorded in its note and the PR comment' },
+      SOURCE_OPTION,
+    ],
     examples: [
       { run: 'fac cancel T-001', explain: 'Cancel a task; uncommitted and unmerged work in it is discarded' },
-      { run: 'fac cancel T-001 --reason "dup of T-010" --source skill', explain: 'Cancel from a Claude session and say why' },
+      {
+        run: 'fac cancel T-001 --reason "dup of T-010" --source skill',
+        explain: 'Cancel from a Claude session and say why',
+      },
       { run: 'fac cancel T-001', explain: 'Run again to retry a step that failed, e.g. closing the PR while offline' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       const id = invocation.text(0);
       const reason = invocation.optionText('reason');
-      const report = await app.cancel(id, { source: requestSource(invocation), ...(reason === undefined ? {} : { reason }) });
-      report.steps.forEach((step) => context.io.out(`${step.step}: ${step.detail}`));
+
+      const report = await app.cancel(id, {
+        source: requestSource(invocation),
+        ...(reason === undefined ? {} : { reason }),
+      });
+
+      report.steps.forEach(step => {
+        context.io.out(`${step.step}: ${step.detail}`);
+      });
+
       context.io.out(`Cancelled ${id}.`);
-      if (report.failed) context.exit(1);
+      if (report.failed) {
+        context.exit(1);
+      }
     },
   };
 }
@@ -211,7 +241,7 @@ function deleteCommand(context: CliContext): CommandSpec {
       { run: 'fac delete T-001', explain: 'Forget a cancelled task entirely' },
       { run: 'fac cancel T-001 && fac delete T-001', explain: 'Cancel a task, then remove its folder' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       const id = invocation.text(0);
       const { keptBranch } = app.deleteTask(id);
@@ -230,7 +260,7 @@ function openCommand(context: CliContext): CommandSpec {
     group: 'Steering',
     arguments: [ID_ARGUMENT],
     examples: [{ run: 'fac open T-001', explain: 'Talk to the agent directly; pause or stop the task first' }],
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       const id = invocation.text(0);
       if (app.getTask(id).driverAlive) {

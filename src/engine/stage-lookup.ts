@@ -1,14 +1,15 @@
 import type { Stage, Workflow } from '../config/schema.js';
 import type { TaskState } from '../tasks/task-state.js';
+
 import { FactoryError } from './errors.js';
 
 export function findStage(workflow: Workflow, name: string): Stage | undefined {
-  return workflow.stages.find((stage) => stage.name === name);
+  return workflow.stages.find(stage => stage.name === name);
 }
 
 /** The position of `name` in workflow order, or -1 when it is not in the workflow. */
 export function stageIndex(workflow: Workflow, name: string): number {
-  return workflow.stages.findIndex((stage) => stage.name === name);
+  return workflow.stages.findIndex(stage => stage.name === name);
 }
 
 export function missingStageMessage(name: string): string {
@@ -20,6 +21,7 @@ export function requireStage(workflow: Workflow, name: string): Stage {
   if (stage === undefined) {
     throw new FactoryError(missingStageMessage(name));
   }
+
   return stage;
 }
 
@@ -29,17 +31,24 @@ export function nextStage(workflow: Workflow, name: string): Stage | undefined {
   if (index < 0) {
     throw new FactoryError(missingStageMessage(name));
   }
+
   return workflow.stages[index + 1];
 }
 
 /** Signal names, deduplicated, that later stages' skipUnless read from `stageName`'s runs. */
 export function flagsReadFrom(workflow: Workflow, stageName: string): string[] {
-  const names = workflow.stages.flatMap((stage) => (stage.skipUnless?.stage === stageName ? [stage.skipUnless.signal] : []));
+  const names = workflow.stages.flatMap(stage =>
+    stage.skipUnless?.stage === stageName ? [stage.skipUnless.signal] : []
+  );
+
   return [...new Set(names)];
 }
 
 /** task.note when the task is awaiting_gate at a stage that declares gateNote; else undefined. */
 export function declaredGateNote(workflow: Workflow, task: TaskState): string | undefined {
-  if (task.status !== 'awaiting_gate' || findStage(workflow, task.stage)?.gateNote === undefined) return undefined;
+  if (task.status !== 'awaiting_gate' || findStage(workflow, task.stage)?.gateNote === undefined) {
+    return undefined;
+  }
+
   return task.note;
 }

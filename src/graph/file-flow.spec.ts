@@ -1,22 +1,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
 import { describe, expect, it } from 'vitest';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { GraphFixtures } from '../testing/graph-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
-import { blockingFindings, buildFileFlow, FAC_WRITER, writersOf, type FileFlow, type StageFiles } from './file-flow.js';
+import { blockingFindings, buildFileFlow, FAC_WRITER, type FileFlow, type StageFiles, writersOf } from './file-flow.js';
 
-function shippedFlow(size?: 'small' | 'medium' | 'large'): FileFlow {
+function shippedFlow(size?: 'large' | 'medium' | 'small'): FileFlow {
   const config = ShippedConfig.load();
+
   return buildFileFlow({ workflow: config.workflow, personas: config.personas, size });
 }
 
 function stageOf(flow: FileFlow, name: string): StageFiles {
-  const stage = flow.stages.find((candidate) => candidate.stage === name);
-  if (stage === undefined) throw new Error(`no stage ${name}`);
+  const stage = flow.stages.find(candidate => candidate.stage === name);
+  if (stage === undefined) {
+    throw new Error(`no stage ${name}`);
+  }
+
   return stage;
 }
 
@@ -25,7 +28,8 @@ describe('buildFileFlow on the shipped workflow', () => {
 
   it('lists every stage in workflow order', () => {
     expect(flow.size).toBeNull();
-    expect(flow.stages.map((stage) => stage.stage)).toEqual([
+
+    expect(flow.stages.map(stage => stage.stage)).toEqual([
       'intake',
       'plan',
       'plan-review',
@@ -46,8 +50,18 @@ describe('buildFileFlow on the shipped workflow', () => {
     { stage: 'intake', runner: 'persona', reads: ['brief.md'], writes: ['brief.md'] },
     { stage: 'plan', runner: 'persona', reads: ['brief.md'], writes: ['plan.md'] },
     { stage: 'plan-review', runner: 'persona', reads: ['brief.md', 'plan.md'], writes: ['plan-review.md'] },
-    { stage: 'synthesize', runner: 'persona', reads: ['brief.md', 'plan.md', 'plan-review.md'], writes: ['plan.md', 'questions.md'] },
-    { stage: 'build', runner: 'persona', reads: ['brief.md', 'plan.md', 'design.md', 'questions.md', 'review.md', 'structure.md'], writes: [] },
+    {
+      stage: 'synthesize',
+      runner: 'persona',
+      reads: ['brief.md', 'plan.md', 'plan-review.md'],
+      writes: ['plan.md', 'questions.md'],
+    },
+    {
+      stage: 'build',
+      runner: 'persona',
+      reads: ['brief.md', 'plan.md', 'design.md', 'questions.md', 'review.md', 'structure.md'],
+      writes: [],
+    },
     {
       stage: 'review',
       runner: 'persona',
@@ -73,8 +87,8 @@ describe('buildFileFlow on the shipped workflow', () => {
   });
 
   it('lists the writers and readers of plan.md and brief.md in workflow order', () => {
-    const plan = flow.files.find((entry) => entry.file === 'plan.md');
-    const brief = flow.files.find((entry) => entry.file === 'brief.md');
+    const plan = flow.files.find(entry => entry.file === 'plan.md');
+    const brief = flow.files.find(entry => entry.file === 'brief.md');
 
     expect(plan).toEqual({
       file: 'plan.md',
@@ -82,21 +96,22 @@ describe('buildFileFlow on the shipped workflow', () => {
       writtenBy: ['plan', 'synthesize'],
       readBy: ['plan-review', 'synthesize', 'design', 'build', 'structure', 'review', 'ci'],
     });
+
     expect(brief?.writtenByFac).toBe(true);
     expect(brief?.writtenBy).toEqual(['intake']);
     expect(flow.files[0]?.file).toBe('brief.md');
   });
 
   it('lists fac first, then the writing stages, as the writers of a fac-written file', () => {
-    const brief = flow.files.find((entry) => entry.file === 'brief.md');
-    const plan = flow.files.find((entry) => entry.file === 'plan.md');
+    const brief = flow.files.find(entry => entry.file === 'brief.md');
+    const plan = flow.files.find(entry => entry.file === 'plan.md');
 
     expect(brief === undefined ? [] : writersOf(brief)).toEqual([FAC_WRITER, 'intake']);
     expect(plan === undefined ? [] : writersOf(plan)).toEqual(['plan', 'synthesize']);
   });
 
   it('reports the review.md and structure.md loop-backs into build, and no self-reads', () => {
-    expect(flow.findings.filter((finding) => finding.kind === 'loop-back')).toEqual([
+    expect(flow.findings.filter(finding => finding.kind === 'loop-back')).toEqual([
       { kind: 'loop-back', file: 'review.md', reader: 'build', from: 'review' },
       { kind: 'loop-back', file: 'structure.md', reader: 'build', from: 'structure' },
     ]);
@@ -107,7 +122,7 @@ describe('buildFileFlow on the shipped workflow', () => {
   });
 
   it('orders per-reader findings before unread ones', () => {
-    expect(flow.findings.map((finding) => finding.kind)).toEqual(['loop-back', 'loop-back', 'unread']);
+    expect(flow.findings.map(finding => finding.kind)).toEqual(['loop-back', 'loop-back', 'unread']);
   });
 });
 
@@ -116,14 +131,27 @@ describe('buildFileFlow with a size', () => {
     const small = shippedFlow('small');
 
     expect(small.size).toBe('small');
-    expect(small.stages.map((stage) => stage.stage)).toEqual(['intake', 'build', 'review', 'pr', 'ci', 'merge', 'deploy', 'cleanup']);
-    expect(small.files.map((entry) => entry.file)).not.toContain('plan-review.md');
-    expect(small.files.find((entry) => entry.file === 'plan.md')).toEqual({
+
+    expect(small.stages.map(stage => stage.stage)).toEqual([
+      'intake',
+      'build',
+      'review',
+      'pr',
+      'ci',
+      'merge',
+      'deploy',
+      'cleanup',
+    ]);
+
+    expect(small.files.map(entry => entry.file)).not.toContain('plan-review.md');
+
+    expect(small.files.find(entry => entry.file === 'plan.md')).toEqual({
       file: 'plan.md',
       writtenByFac: false,
       writtenBy: [],
       readBy: ['build', 'review', 'ci'],
     });
+
     expect(small.findings).toEqual(shippedFlow().findings);
   });
 });
@@ -144,7 +172,7 @@ describe('buildFileFlow on synthetic workflows', () => {
 
     expect(flow.findings).toEqual(findings);
     expect(blockingFindings(flow)).toEqual(findings);
-    expect(flow.files.map((entry) => entry.file)).toEqual(files);
+    expect(flow.files.map(entry => entry.file)).toEqual(files);
   });
 
   it('reports a file read only before its later writer as a loop-back from the first later writer', () => {
@@ -169,6 +197,7 @@ describe('buildFileFlow on synthetic workflows', () => {
 
     expect(stageOf(flow, 'a').writes).toEqual(['y.md']);
     expect(stageOf(flow, 'b').reads).toEqual(['x.md']);
+
     expect(flow.findings).toEqual([
       { kind: 'read-before-write', file: 'x.md', reader: 'b' },
       { kind: 'unread', file: 'y.md', writers: ['a'] },
@@ -184,8 +213,10 @@ describe('file-flow module', () => {
   it('imports only the schema, the stage persona resolver, the task brief name and the workflow graph', () => {
     const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'file-flow.ts'), 'utf8');
 
-    const imports = [...source.matchAll(/from '([^']+)'/g)].map((match) => match[1]);
+    const imports = [...source.matchAll(/from '([^']+)'/g)].map(match => match[1]);
 
-    expect(new Set(imports)).toEqual(new Set(['../config/schema.js', '../config/stage-persona.js', '../tasks/task-brief.js', './workflow-graph.js']));
+    expect(new Set(imports)).toEqual(
+      new Set(['../config/schema.js', '../config/stage-persona.js', '../tasks/task-brief.js', './workflow-graph.js'])
+    );
   });
 });

@@ -1,15 +1,16 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { Candidates, CheckTrials } from './onboarding-files.js';
+
+import { processEnvironment } from '../env/process.environment.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { ClockAdvancingShellRunner } from '../testing/clock-advancing-shell-runner.js';
 import { SettableClockEnv } from '../testing/settable-clock-env.js';
-import { CheckTrialRunner, type CheckTrialOutcome } from './check-trials.js';
-import type { Candidates, CheckTrials } from './onboarding-files.js';
+import { type CheckTrialOutcome, CheckTrialRunner } from './check-trials.js';
 
 const STEP_MS = 1500;
 
@@ -23,14 +24,26 @@ class TrialFixture {
   constructor() {
     this.write('scripts/check-pass.sh', '#!/bin/sh\necho all good\n');
     this.write('scripts/check-fail.sh', '#!/bin/sh\necho lint failed\nexit 3\n');
-    const shell = new ClockAdvancingShellRunner(new LoggedShellRunner(new NodeProcessLauncher({ killGraceMs: 200 })), this.clock, STEP_MS);
+
+    const shell = new ClockAdvancingShellRunner(
+      new LoggedShellRunner(new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 })),
+      this.clock,
+      STEP_MS
+    );
+
     this.runner = new CheckTrialRunner({ shell, env: this.clock });
   }
 
-  write(relative: string, content: string): void {
-    const file = path.join(this.dir, relative);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, content);
+  dispose(): void {
+    fs.rmSync(this.dir, { recursive: true, force: true });
+  }
+
+  loggedTexts(): string[] {
+    return fs
+      .readFileSync(this.logPath, 'utf8')
+      .trim()
+      .split('\n')
+      .map(line => (JSON.parse(line) as { text: string }).text);
   }
 
   run(candidates: Candidates, shouldStop: () => boolean = () => false): Promise<CheckTrialOutcome> {
@@ -39,20 +52,17 @@ class TrialFixture {
 
   async trials(candidates: Candidates): Promise<CheckTrials> {
     const outcome = await this.run(candidates);
-    if (outcome.kind !== 'done') throw new Error('expected the trials to finish');
+    if (outcome.kind !== 'done') {
+      throw new Error('expected the trials to finish');
+    }
+
     return outcome.trials;
   }
 
-  loggedTexts(): string[] {
-    return fs
-      .readFileSync(this.logPath, 'utf8')
-      .trim()
-      .split('\n')
-      .map((line) => (JSON.parse(line) as { text: string }).text);
-  }
-
-  dispose(): void {
-    fs.rmSync(this.dir, { recursive: true, force: true });
+  write(relative: string, content: string): void {
+    const file = path.join(this.dir, relative);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
   }
 }
 
@@ -75,20 +85,31 @@ describe('CheckTrialRunner', () => {
     const trials = await fixture.trials({ setup: null, checks: [PASS, FAIL, PIPED] });
 
     expect(trials.setup).toBeNull();
-    expect(trials.checks.map((trial) => [trial.name, trial.command, trial.passed, trial.durationMs])).toEqual([
+
+    expect(trials.checks.map(trial => [trial.name, trial.command, trial.passed, trial.durationMs])).toEqual([
       ['check-pass', PASS.command, true, STEP_MS],
       ['check-fail', FAIL.command, false, STEP_MS],
       ['piped', PIPED.command, false, 0],
     ]);
+
     expect(trials.checks[0]?.reason).toBe('exit code 0');
     expect(trials.checks[1]?.reason).toMatch(/^exit code 3: lint failed$/);
     expect(trials.checks[2]?.reason).toMatch(/^not run: contains "\|"/);
   });
 
   it('runs the setup first and records it', async () => {
-    const trials = await fixture.trials({ setup: 'touch installed', checks: [{ name: 'installed', command: 'test -f installed' }] });
+    const trials = await fixture.trials({
+      setup: 'touch installed',
+      checks: [{ name: 'installed', command: 'test -f installed' }],
+    });
 
-    expect(trials.setup).toEqual({ command: 'touch installed', passed: true, durationMs: STEP_MS, reason: 'exit code 0' });
+    expect(trials.setup).toEqual({
+      command: 'touch installed',
+      passed: true,
+      durationMs: STEP_MS,
+      reason: 'exit code 0',
+    });
+
     expect(trials.checks[0]).toMatchObject({ passed: true });
   });
 
@@ -96,6 +117,7 @@ describe('CheckTrialRunner', () => {
     const trials = await fixture.trials({ setup: 'sh scripts/check-fail.sh', checks: [PASS, FAIL] });
 
     expect(trials.setup).toMatchObject({ passed: false, reason: 'exit code 3: lint failed' });
+
     expect(trials.checks).toEqual([
       { ...PASS, passed: false, durationMs: 0, reason: 'not run: setup failed' },
       { ...FAIL, passed: false, durationMs: 0, reason: 'not run: setup failed' },
@@ -106,6 +128,7 @@ describe('CheckTrialRunner', () => {
     await fixture.trials({ setup: 'true', checks: [PASS, FAIL, PIPED] });
 
     const texts = fixture.loggedTexts();
+
     expect(texts).toEqual([
       'trial setup: true',
       'setup passed in 1.5s',

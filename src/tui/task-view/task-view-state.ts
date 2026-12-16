@@ -6,7 +6,7 @@ export const NO_TASK_FILES = 'No task files yet.';
 /** Scroll value that pins the viewport to the bottom, so new lines stay in view. */
 export const FOLLOW = Number.POSITIVE_INFINITY;
 
-export type ViewTab = 'overview' | 'chat' | 'brief' | 'context' | 'files' | 'log';
+export type ViewTab = 'brief' | 'chat' | 'context' | 'files' | 'log' | 'overview';
 export const VIEW_TABS: readonly ViewTab[] = ['overview', 'chat', 'brief', 'context', 'files', 'log'];
 
 /** Diff rows the Files tab shows at first, and how many more each "show more" adds. */
@@ -16,7 +16,7 @@ export const CHANGE_LINE_CAP = 500;
  * tabs: the tab bar. panel: inside Overview/Brief/Log, or the Context or Files list. reader: the Context reader or the
  * Files diff. input: the Chat input or the Files message input.
  */
-export type FocusLevel = 'tabs' | 'panel' | 'reader' | 'input';
+export type FocusLevel = 'input' | 'panel' | 'reader' | 'tabs';
 
 /** Overview cards that scroll. Artifacts moves its link selection instead. */
 export type ScrollCard = 'brief' | 'decisions' | 'liveChat';
@@ -45,7 +45,11 @@ export interface ViewState {
 }
 
 /** The diff at its top: first row, first hunk, the line cap back in place. */
-export const DIFF_START: Pick<ViewState, 'scroll' | 'hunk' | 'diffLimit'> = { scroll: 0, hunk: 0, diffLimit: CHANGE_LINE_CAP };
+export const DIFF_START: Pick<ViewState, 'diffLimit' | 'hunk' | 'scroll'> = {
+  scroll: 0,
+  hunk: 0,
+  diffLimit: CHANGE_LINE_CAP,
+};
 
 export const INITIAL_VIEW: ViewState = {
   tab: 'overview',
@@ -85,12 +89,14 @@ export interface TabCell {
 export function tabStripCells(fileCount: number): readonly TabCell[] {
   const cells: TabCell[] = [];
   let start = 0;
+
   for (const tab of VIEW_TABS) {
     const label = tabLabel(tab, fileCount);
     const width = label.length + 2;
     cells.push({ tab, label, start, width });
     start += width + 1;
   }
+
   return cells;
 }
 
@@ -104,6 +110,7 @@ export function resolveView(state: ViewState, fileCount: number): ViewState {
   const file = Math.min(state.file, Math.max(fileCount - 1, 0));
   const readerGone = fileCount === 0 && state.tab === 'context' && state.focus === 'reader';
   const focus = readerGone ? 'panel' : state.focus;
+
   return file === state.file && focus === state.focus ? state : { ...state, file, focus };
 }
 
@@ -115,5 +122,6 @@ export function showFile(state: ViewState, files: readonly string[], file: strin
   if (file === TASK_BRIEF_FILE) {
     return { ...state, tab: 'brief', focus: 'panel', scroll: 0 };
   }
+
   return { ...state, tab: 'context', focus: 'panel', file: files.indexOf(file), scroll: 0 };
 }

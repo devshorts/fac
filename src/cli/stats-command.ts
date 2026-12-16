@@ -1,8 +1,9 @@
 import type { RunUsage } from '../tasks/task-state.js';
-import { formatDuration } from '../views/duration-label.js';
-import { factoryStats, taskStats, type FactoryStats, type StageTotals, type TaskStats } from '../views/task-stats.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
+
+import { formatDuration } from '../views/duration-label.js';
+import { factoryStats, type FactoryStats, type StageTotals, taskStats, type TaskStats } from '../views/task-stats.js';
 import { formatStatusTable } from './everyday-commands.js';
 import { formatTable } from './text-table.js';
 
@@ -13,7 +14,8 @@ const TOTALS_HEADERS = ['WALL', ...USAGE_HEADERS, 'RUNS', 'LOOPS'] as const;
 export function statsCommand(context: CliContext): CommandSpec {
   return {
     name: 'stats',
-    description: 'Show wall time, tokens, cost, runs and loops per stage for a task, or per task with a factory summary',
+    description:
+      'Show wall time, tokens, cost, runs and loops per stage for a task, or per task with a factory summary',
     group: 'Inspect',
     arguments: [{ syntax: '[id]', description: 'Task id, e.g. T-001; omit for every task and the factory summary' }],
     options: [{ flags: '--json', description: 'Print the stats as JSON (raw milliseconds and USD) for scripts' }],
@@ -22,17 +24,23 @@ export function statsCommand(context: CliContext): CommandSpec {
       { run: 'fac stats T-001', explain: 'Per-stage totals for one task' },
       { run: 'fac stats --json | jq .summary', explain: 'Machine-readable factory summary' },
     ],
-    action: async (invocation) => {
+    action: async invocation => {
       const app = await context.openApp();
       const id = invocation.optionalText(0);
       const json = invocation.flag('json');
-      const stageOrder = app.config.workflow.stages.map((stage) => stage.name);
+      const stageOrder = app.config.workflow.stages.map(stage => stage.name);
       if (id !== undefined) {
         const stats = taskStats(app.getTask(id).task, stageOrder);
         context.io.out(json ? JSON.stringify(stats, null, 2) : formatTaskStats(stats));
+
         return;
       }
-      const stats = factoryStats(app.listTasks().map((view) => view.task), stageOrder);
+
+      const stats = factoryStats(
+        app.listTasks().map(view => view.task),
+        stageOrder
+      );
+
       context.io.out(json ? JSON.stringify(stats, null, 2) : formatFactoryStats(stats));
     },
   };
@@ -43,7 +51,12 @@ export function formatTaskStats(stats: TaskStats): string {
   if (stats.stages.length === 0) {
     return `${heading}\n\nNo runs yet.`;
   }
-  const rows = [...stats.stages.map((stage) => [stage.stage, ...totalsCells(stage)]), ['TOTAL', ...totalsCells(stats.total)]];
+
+  const rows = [
+    ...stats.stages.map(stage => [stage.stage, ...totalsCells(stage)]),
+    ['TOTAL', ...totalsCells(stats.total)],
+  ];
+
   return `${heading}\n\n${formatTable(['STAGE', ...TOTALS_HEADERS], rows)}`;
 }
 
@@ -52,14 +65,21 @@ export function formatFactoryStats(stats: FactoryStats): string {
     return formatStatusTable([]);
   }
   const { summary } = stats;
-  const taskRows = stats.tasks.map((task) => [
+
+  const taskRows = stats.tasks.map(task => [
     task.taskId,
     task.status,
     ...totalsCells(task.total),
     optionalDuration(task.timeToMergeMs),
     task.title,
   ]);
-  const shareRows = summary.stageShares.map((share) => [share.stage, formatDuration(share.wallMs), formatShare(share.share)]);
+
+  const shareRows = summary.stageShares.map(share => [
+    share.stage,
+    formatDuration(share.wallMs),
+    formatShare(share.share),
+  ]);
+
   return [
     formatTable(['ID', 'STATUS', ...TOTALS_HEADERS, 'TO MERGE', 'TITLE'], taskRows),
     '',
@@ -95,4 +115,3 @@ function optionalDuration(ms: number | undefined): string {
 function formatShare(share: number): string {
   return `${(share * 100).toFixed(1)}%`;
 }
-

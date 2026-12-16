@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 import YAML from 'yaml';
 
@@ -26,12 +25,15 @@ interface RawWorkflow extends Record<string, unknown> {
 /** factory.yaml without the keys each repo is expected to set for itself. */
 function sharedWorkflow(dir: string): Record<string, unknown> {
   const parsed = YAML.parse(read(dir, 'factory.yaml')) as RawWorkflow;
-  delete parsed['setup'];
-  delete parsed['maxParallel'];
-  delete parsed.vars?.['deploy'];
-  delete parsed.vars?.['check'];
-  const ci = parsed.stages.find((stage) => stage['name'] === 'ci');
-  if (ci !== undefined) delete ci['gate'];
+  delete parsed.setup;
+  delete parsed.maxParallel;
+  delete parsed.vars?.deploy;
+  delete parsed.vars?.check;
+  const ci = parsed.stages.find(stage => stage.name === 'ci');
+  if (ci !== undefined) {
+    delete ci.gate;
+  }
+
   return parsed;
 }
 
@@ -40,9 +42,12 @@ describe("this repo's .factory against the shipped defaults", () => {
     expect(sharedWorkflow(repoFactoryDir)).toEqual(sharedWorkflow(defaultsDir));
   });
 
-  it.each(['builder', 'reviewer', 'designer', 'synthesizer'])('keeps .factory/personas/%s.yaml identical to the shipped one', (name) => {
-    expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
-  });
+  it.each(['builder', 'reviewer', 'designer', 'synthesizer'])(
+    'keeps .factory/personas/%s.yaml identical to the shipped one',
+    name => {
+      expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
+    }
+  );
 });
 
 describe("this repo's workflow graph", () => {
@@ -52,17 +57,24 @@ describe("this repo's workflow graph", () => {
     const text = formatGraphText(buildWorkflowGraph({ workflow: config.workflow, personas: config.personas }));
 
     expect(text.split('\n')[0]).toBe('workflow: 13 stages, lanes small | medium | large');
+
     for (const branch of ['+-- small', '+-- medium', '`-- large']) {
       expect(text.split('\n')).toContain(branch);
     }
-    for (const loop of ['structure --FAIL--> build (max 1)', 'review --FAIL--> build (max 1)', 'pr --FAIL--> build (max 1)', 'merge --FAIL--> build (max 1)']) {
+
+    for (const loop of [
+      'structure --FAIL--> build (max 1)',
+      'review --FAIL--> build (max 1)',
+      'pr --FAIL--> build (max 1)',
+      'merge --FAIL--> build (max 1)',
+    ]) {
       expect(text).toContain(loop);
     }
   });
 });
 
 describe('shipped gate question prompts', () => {
-  it.each(['designer', 'synthesizer'])('tells the %s to fill option preview', (name) => {
+  it.each(['designer', 'synthesizer'])('tells the %s to fill option preview', name => {
     const prompt = (ShippedConfig.load().personas.get(name)?.prompt ?? '').replace(/\s+/g, ' ');
 
     expect(prompt).toContain("set the option's `preview`");
@@ -105,7 +117,7 @@ describe('shipped reviewer prompt', () => {
 });
 
 describe('shipped sizing prompts', () => {
-  it.each(['intake', 'planner'])('match the .factory copy of %s.yaml', (name) => {
+  it.each(['intake', 'planner'])('match the .factory copy of %s.yaml', name => {
     const file = `personas/${name}.yaml`;
 
     expect(read(repoFactoryDir, file)).toBe(read(defaultsDir, file));

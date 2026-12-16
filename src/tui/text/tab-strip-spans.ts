@@ -6,8 +6,13 @@ export interface TabStripLabel {
 }
 
 function labelSpan(text: string, selected: boolean, barFocused: boolean): Span {
-  if (!selected) return span(text, 'dim');
-  return barFocused ? span(text, 'ink', { background: 'cyan', bold: true }) : span(text, 'cyan', { bold: true, underline: true });
+  if (!selected) {
+    return span(text, 'dim');
+  }
+
+  return barFocused
+    ? span(text, 'ink', { background: 'cyan', bold: true })
+    : span(text, 'cyan', { bold: true, underline: true });
 }
 
 /**

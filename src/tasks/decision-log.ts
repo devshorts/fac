@@ -3,12 +3,12 @@ import type { AnsweredQuestion, GateSource, HoldSource, InboxEvent } from './tas
 /** One decision about a task, read from its inbox; `at` is the event's ISO-8601 UTC time. */
 export type DecisionEntry = { taskId: string; at: string } & (
   | { kind: 'answer'; stage: string; source: GateSource | undefined; answers: AnsweredQuestion[]; text: string }
-  | { kind: 'reply'; stage: string; source: GateSource | undefined; text: string }
   | { kind: 'approve'; stage: string; source: GateSource | undefined }
-  | { kind: 'pause'; source: HoldSource | undefined; reason: string | undefined }
-  | { kind: 'stop' }
   | { kind: 'cancel'; source: HoldSource; reason: string | undefined }
+  | { kind: 'pause'; source: HoldSource | undefined; reason: string | undefined }
+  | { kind: 'reply'; stage: string; source: GateSource | undefined; text: string }
   | { kind: 'resume'; from: string | undefined }
+  | { kind: 'stop' }
 );
 
 /** Pure. A reply with `answers` becomes kind 'answer'; messages are skipped. Append order is time order. */
@@ -18,8 +18,19 @@ export function buildDecisionLog(taskId: string, events: readonly InboxEvent[]):
     switch (event.type) {
       case 'reply':
         if (event.answers !== undefined) {
-          return [{ taskId, at, kind: 'answer', stage: event.stage, source: event.source, answers: event.answers, text: event.text }];
+          return [
+            {
+              taskId,
+              at,
+              kind: 'answer',
+              stage: event.stage,
+              source: event.source,
+              answers: event.answers,
+              text: event.text,
+            },
+          ];
         }
+
         return [{ taskId, at, kind: 'reply', stage: event.stage, source: event.source, text: event.text }];
       case 'approve':
         return [{ taskId, at, kind: 'approve', stage: event.stage, source: event.source }];
@@ -42,6 +53,7 @@ export function buildDecisionLog(taskId: string, events: readonly InboxEvent[]):
  * first, so same-instant entries of one task stay newest first and cross-task ties keep task id order.
  */
 export function newestFirst(logs: readonly (readonly DecisionEntry[])[]): DecisionEntry[] {
-  const reversed = logs.flatMap((log) => [...log].reverse());
+  const reversed = logs.flatMap(log => [...log].reverse());
+
   return reversed.sort((a, b) => b.at.localeCompare(a.at));
 }

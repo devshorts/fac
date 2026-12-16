@@ -4,12 +4,24 @@ import { PersonaSchema } from './schema.js';
 import { personaForStage } from './stage-persona.js';
 
 const PERSONAS = new Map([
-  ['onboarder', PersonaSchema.parse({ name: 'onboarder', description: 'Onboards', prompt: 'You onboard.', reads: ['brief.md'], writes: ['a.md'] })],
+  [
+    'onboarder',
+    PersonaSchema.parse({
+      name: 'onboarder',
+      description: 'Onboards',
+      prompt: 'You onboard.',
+      reads: ['brief.md'],
+      writes: ['a.md'],
+    }),
+  ],
 ]);
 
 describe('personaForStage', () => {
   it('keeps the persona lists when the stage sets none', () => {
-    expect(personaForStage(PERSONAS, { persona: 'onboarder' })).toMatchObject({ reads: ['brief.md'], writes: ['a.md'] });
+    expect(personaForStage(PERSONAS, { persona: 'onboarder' })).toMatchObject({
+      reads: ['brief.md'],
+      writes: ['a.md'],
+    });
   });
 
   it('replaces reads and writes with the stage lists', () => {

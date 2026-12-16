@@ -68,8 +68,18 @@ describe('flagsReadFrom', () => {
   const sized = EngineFixtures.workflow({
     stages: [
       { name: 'critique', description: 'Critique', persona: 'critic' },
-      { name: 'fold', description: 'Fold', persona: 'synthesizer', skipUnless: { stage: 'critique', signal: 'FINDINGS' } },
-      { name: 'again', description: 'Again', persona: 'synthesizer', skipUnless: { stage: 'critique', signal: 'FINDINGS' } },
+      {
+        name: 'fold',
+        description: 'Fold',
+        persona: 'synthesizer',
+        skipUnless: { stage: 'critique', signal: 'FINDINGS' },
+      },
+      {
+        name: 'again',
+        description: 'Again',
+        persona: 'synthesizer',
+        skipUnless: { stage: 'critique', signal: 'FINDINGS' },
+      },
       { name: 'risky', description: 'Risky', run: 'true', skipUnless: { stage: 'critique', signal: 'RISK' } },
     ],
   });

@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
+import { stringContaining, stringMatching } from '../testing/asymmetric-matchers.js';
 import {
   BOARDS_NOT_PUBLISHED,
   classifyPreview,
+  describeGateProblem,
+  describeMarkdownFiles,
   GATE_QUESTIONS_CONTRACT,
   GATE_QUESTIONS_EXAMPLE,
   GateAnswersSchema,
-  GateQuestionsSchema,
+  gateMarkdownFiles,
   type GateQuestion,
   type GateQuestions,
-  describeGateProblem,
-  describeMarkdownFiles,
-  gateMarkdownFiles,
+  GateQuestionsSchema,
   hasUnpublishedBoards,
   markdownOnlyMessage,
   readGateQuestions,
@@ -47,14 +48,19 @@ describe('GateQuestionsSchema', () => {
     [
       '5 options',
       gate({
-        questions: [question({ options: [option('A (Recommended)'), option('B'), option('C'), option('D'), option('E')] })],
+        questions: [
+          question({ options: [option('A (Recommended)'), option('B'), option('C'), option('D'), option('E')] }),
+        ],
       }),
     ],
     ['duplicate ids', gate({ questions: [question(), question()] })],
     ['a non-kebab-case id', gate({ questions: [question({ id: 'Session_Store' })] })],
     ['a 13-character header', gate({ questions: [question({ header: 'ThirteenChars' })] })],
     ['a question without "?"', gate({ questions: [question({ question: 'Pick a store.' })] })],
-    ['a first label without the suffix', gate({ questions: [question({ options: [option('Redis'), option('Postgres')] })] })],
+    [
+      'a first label without the suffix',
+      gate({ questions: [question({ options: [option('Redis'), option('Postgres')] })] }),
+    ],
     [
       'a second label with the suffix',
       gate({ questions: [question({ options: [option('Redis (Recommended)'), option('Postgres (Recommended)')] })] }),
@@ -88,8 +94,17 @@ describe('GateQuestionsSchema', () => {
 
 describe('GATE_QUESTIONS_CONTRACT', () => {
   it('is ASCII TypeScript naming every field and rule', () => {
-    expect(GATE_QUESTIONS_CONTRACT).toMatch(/^[\x00-\x7f]*$/);
-    for (const text of ['interface GateQuestions', 'stage', 'summary', 'header', 'multiSelect', ' (Recommended)', '?']) {
+    expect(GATE_QUESTIONS_CONTRACT).toMatch(/^\p{ASCII}*$/u);
+
+    for (const text of [
+      'interface GateQuestions',
+      'stage',
+      'summary',
+      'header',
+      'multiSelect',
+      ' (Recommended)',
+      '?',
+    ]) {
       expect(GATE_QUESTIONS_CONTRACT).toContain(text);
     }
   });
@@ -112,7 +127,7 @@ describe('GateQuestionsSchema artifact', () => {
   ])('names artifact.boards for %s', (_name, artifact) => {
     const read = readGateQuestions(JSON.stringify({ ...gate(), artifact }), 'synthesize');
 
-    expect(read).toEqual({ kind: 'invalid', reason: expect.stringMatching(/^artifact\.boards: /) });
+    expect(read).toEqual({ kind: 'invalid', reason: stringMatching(/^artifact\.boards: /) });
   });
 
   it.each([
@@ -143,7 +158,7 @@ describe('GateQuestionsSchema artifact', () => {
 describe('readGateQuestions', () => {
   const cases: Array<{ name: string; raw: string | undefined; expected: object }> = [
     { name: 'a missing file', raw: undefined, expected: { kind: 'missing' } },
-    { name: 'invalid JSON', raw: '{', expected: { kind: 'invalid', reason: expect.stringMatching(/^invalid JSON: /) } },
+    { name: 'invalid JSON', raw: '{', expected: { kind: 'invalid', reason: stringMatching(/^invalid JSON: /) } },
     {
       name: 'a schema issue',
       raw: JSON.stringify(gate({ questions: [question({ header: 'ThirteenChars' })] })),
@@ -197,8 +212,9 @@ describe('markdown files', () => {
     const message = markdownOnlyMessage({ problem: 'gate.json is missing', files: [] });
 
     expect(message).toBe(
-      "Gate questions are only in markdown (gate.json is missing); read the stage's markdown files in the task folder.",
+      "Gate questions are only in markdown (gate.json is missing); read the stage's markdown files in the task folder."
     );
+
     expect(message).not.toContain('\n');
     expect(message).not.toContain('  ');
   });
@@ -229,6 +245,7 @@ describe('GateOptionSchema preview', () => {
 
   function withPreview(preview: string): GateQuestions {
     const options = [{ ...option('Redis (Recommended)'), preview }, option('Postgres')];
+
     return gate({ questions: [question({ options })] });
   }
 
@@ -241,7 +258,7 @@ describe('GateOptionSchema preview', () => {
   it('rejects an empty preview', () => {
     const read = readGateQuestions(JSON.stringify(withPreview('  ')), 'synthesize');
 
-    expect(read).toEqual({ kind: 'invalid', reason: expect.stringContaining('preview cannot be empty') });
+    expect(read).toEqual({ kind: 'invalid', reason: stringContaining('preview cannot be empty') });
   });
 
   it('keeps leading indentation of a text preview', () => {
@@ -261,9 +278,10 @@ describe('GateOptionSchema preview', () => {
 
   it('documents preview in the contract and the example', () => {
     expect(GATE_QUESTIONS_CONTRACT).toContain(
-      'preview?: string;     // optional: an https URL of a board or page, or a short monospace text block',
+      'preview?: string;     // optional: an https URL of a board or page, or a short monospace text block'
     );
-    const formats = GATE_QUESTIONS_EXAMPLE.questions.find((entry) => entry.id === 'formats');
-    expect(formats?.options.find((entry) => entry.label === 'JSON')?.preview).toBe('{"id": 1, "tags": ["a"]}');
+
+    const formats = GATE_QUESTIONS_EXAMPLE.questions.find(entry => entry.id === 'formats');
+    expect(formats?.options.find(entry => entry.label === 'JSON')?.preview).toBe('{"id": 1, "tags": ["a"]}');
   });
 });

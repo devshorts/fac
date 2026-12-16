@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
+
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { factoryStats, median, runWallMs, taskStats, timeToMergeMs } from './task-stats.js';
 
@@ -12,7 +13,11 @@ function at(minutes: number): string {
 }
 
 /** A finished run from minute `from` to minute `to` after CREATED. */
-function ranFor(stage: string, from: number, to: number, extra: Partial<RunRecord> = {}): RunRecord {
+function ranFor(
+  stage: string,
+  [from, to]: readonly [from: number, to: number],
+  extra: Partial<RunRecord> = {}
+): RunRecord {
   return EngineFixtures.run({ stage, runId: `${stage}-${from}`, startedAt: at(from), endedAt: at(to), ...extra });
 }
 
@@ -22,11 +27,11 @@ function task(runs: RunRecord[], overrides: Partial<TaskState> = {}): TaskState 
 
 describe('runWallMs', () => {
   it('prefers durationMs', () => {
-    expect(runWallMs(ranFor('plan', 0, 5, { durationMs: 1234 }))).toBe(1234);
+    expect(runWallMs(ranFor('plan', [0, 5], { durationMs: 1234 }))).toBe(1234);
   });
 
   it('clamps legacy wall time and skips unparseable timestamps', () => {
-    const backwards = ranFor('plan', 5, 2);
+    const backwards = ranFor('plan', [5, 2]);
     const garbage = EngineFixtures.run({ stage: 'plan', runId: 'g', startedAt: 'garbage', endedAt: at(3) });
 
     expect(runWallMs(backwards)).toBe(0);
@@ -41,16 +46,24 @@ describe('runWallMs', () => {
 
 describe('taskStats', () => {
   it('leaves skipped stages out of the stats', () => {
-    const skipped = ranFor('plan', 1, 1, { kind: 'skipped', logPath: undefined, skipReason: 'size small is not in [large]' });
+    const skipped = ranFor('plan', [1, 1], {
+      kind: 'skipped',
+      logPath: undefined,
+      skipReason: 'size small is not in [large]',
+    });
 
-    const stats = taskStats(task([ranFor('intake', 0, 1), skipped, ranFor('build', 1, 3)]), ['intake', 'plan', 'build']);
+    const stats = taskStats(task([ranFor('intake', [0, 1]), skipped, ranFor('build', [1, 3])]), [
+      'intake',
+      'plan',
+      'build',
+    ]);
 
-    expect(stats.stages.map((stage) => stage.stage)).toEqual(['intake', 'build']);
+    expect(stats.stages.map(stage => stage.stage)).toEqual(['intake', 'build']);
     expect(stats.total.runs).toBe(2);
   });
 
   it('treats runs without usage as absent, not zero', () => {
-    const stats = taskStats(task([ranFor('plan', 0, 4), ranFor('plan', 4, 10)]), ['plan']);
+    const stats = taskStats(task([ranFor('plan', [0, 4]), ranFor('plan', [4, 10])]), ['plan']);
 
     expect(stats.total.usage).toEqual({});
     expect(stats.total.usage.costUsd).toBeUndefined();
@@ -59,34 +72,43 @@ describe('taskStats', () => {
 
   it('groups runs by stage in workflow order, counts in-progress runs but not their time', () => {
     const inProgress = EngineFixtures.run({ stage: 'build', runId: 'live', startedAt: at(30) });
-    const runs = [ranFor('build', 10, 20), ranFor('plan', 0, 10), ranFor('x', 20, 25), inProgress];
+    const runs = [ranFor('build', [10, 20]), ranFor('plan', [0, 10]), ranFor('x', [20, 25]), inProgress];
 
     const stats = taskStats(task(runs), ['plan', 'build']);
 
-    expect(stats.stages.map((stage) => stage.stage)).toEqual(['plan', 'build', 'x']);
+    expect(stats.stages.map(stage => stage.stage)).toEqual(['plan', 'build', 'x']);
     expect(stats.stages[1]).toMatchObject({ stage: 'build', runs: 2, wallMs: 10 * MINUTE });
     expect(stats.total).toMatchObject({ runs: 4, wallMs: 25 * MINUTE });
   });
 
   it('sums usage per stage and for the task, and takes loops from task.loops', () => {
     const runs = [
-      ranFor('build', 0, 1, { inputTokens: 10, outputTokens: 2, costUsd: 0.5 }),
-      ranFor('build', 1, 2, { inputTokens: 5, cacheReadTokens: 100 }),
-      ranFor('review', 2, 3, { inputTokens: 1, costUsd: 0.25 }),
+      ranFor('build', [0, 1], { inputTokens: 10, outputTokens: 2, costUsd: 0.5 }),
+      ranFor('build', [1, 2], { inputTokens: 5, cacheReadTokens: 100 }),
+      ranFor('review', [2, 3], { inputTokens: 1, costUsd: 0.25 }),
     ];
 
     const stats = taskStats(task(runs, { loops: { build: 2, review: 1 } }), ['build', 'review']);
 
-    expect(stats.stages[0]).toMatchObject({ loops: 2, usage: { inputTokens: 15, outputTokens: 2, cacheReadTokens: 100, costUsd: 0.5 } });
+    expect(stats.stages[0]).toMatchObject({
+      loops: 2,
+      usage: { inputTokens: 15, outputTokens: 2, cacheReadTokens: 100, costUsd: 0.5 },
+    });
+
     expect(stats.stages[1]).toMatchObject({ loops: 1, usage: { inputTokens: 1, costUsd: 0.25 } });
-    expect(stats.total).toMatchObject({ loops: 3, usage: { inputTokens: 16, outputTokens: 2, cacheReadTokens: 100, costUsd: 0.75 } });
+
+    expect(stats.total).toMatchObject({
+      loops: 3,
+      usage: { inputTokens: 16, outputTokens: 2, cacheReadTokens: 100, costUsd: 0.75 },
+    });
+
     expect(stats).toMatchObject({ taskId: 'T-001', title: 'Add login', status: 'running' });
   });
 });
 
 describe('timeToMergeMs', () => {
   it('measures from createdAt to the end of the last successful merge run', () => {
-    const runs = [ranFor('merge', 5, 10, { exitCode: 1 }), ranFor('merge', 15, 20)];
+    const runs = [ranFor('merge', [5, 10], { exitCode: 1 }), ranFor('merge', [15, 20])];
 
     expect(timeToMergeMs(task(runs))).toBe(20 * MINUTE);
   });
@@ -94,26 +116,31 @@ describe('timeToMergeMs', () => {
   it('is undefined without a finished successful merge run', () => {
     const live = EngineFixtures.run({ stage: 'merge', startedAt: at(5), exitCode: 0 });
 
-    expect(timeToMergeMs(task([live, ranFor('merge', 1, 2, { exitCode: 1 })]))).toBeUndefined();
-    expect(timeToMergeMs(task([ranFor('merge', 1, 2)], { createdAt: 'garbage' }))).toBeUndefined();
+    expect(timeToMergeMs(task([live, ranFor('merge', [1, 2], { exitCode: 1 })]))).toBeUndefined();
+    expect(timeToMergeMs(task([ranFor('merge', [1, 2])], { createdAt: 'garbage' }))).toBeUndefined();
   });
 });
 
 describe('factoryStats', () => {
   it('computes median time to merge from the last successful merge run and stage shares', () => {
-    const slow = task([ranFor('plan', 0, 30), ranFor('merge', 50, 60)], { id: 'T-001' });
-    const fast = task([ranFor('plan', 0, 5), ranFor('merge', 8, 10, { exitCode: 1 }), ranFor('merge', 15, 20)], { id: 'T-002' });
+    const slow = task([ranFor('plan', [0, 30]), ranFor('merge', [50, 60])], { id: 'T-001' });
+
+    const fast = task([ranFor('plan', [0, 5]), ranFor('merge', [8, 10], { exitCode: 1 }), ranFor('merge', [15, 20])], {
+      id: 'T-002',
+    });
+
     const live = EngineFixtures.run({ stage: 'merge', startedAt: at(5), exitCode: 0 });
-    const unmerged = task([ranFor('build', 0, 3), live], { id: 'T-003' });
+    const unmerged = task([ranFor('build', [0, 3]), live], { id: 'T-003' });
 
     const stats = factoryStats([slow, fast, unmerged], ['plan', 'build', 'merge']);
 
-    expect(stats.tasks.map((stats) => stats.taskId)).toEqual(['T-001', 'T-002', 'T-003']);
+    expect(stats.tasks.map(stats => stats.taskId)).toEqual(['T-001', 'T-002', 'T-003']);
     expect(stats.summary).toMatchObject({ taskCount: 3, mergedTaskCount: 2, medianTimeToMergeMs: 40 * MINUTE });
     expect(stats.summary.totalWallMs).toBe((30 + 10 + 5 + 2 + 5 + 3) * MINUTE);
-    expect(stats.summary.stageShares.map((share) => share.stage)).toEqual(['plan', 'build', 'merge']);
+    expect(stats.summary.stageShares.map(share => share.stage)).toEqual(['plan', 'build', 'merge']);
     const shareSum = stats.summary.stageShares.reduce((sum, share) => sum + share.share, 0);
     expect(shareSum).toBeCloseTo(1, 9);
+
     for (const share of stats.summary.stageShares) {
       expect(share.share).toBeCloseTo(share.wallMs / stats.summary.totalWallMs, 12);
     }
@@ -127,18 +154,29 @@ describe('factoryStats', () => {
       task([], { id: 'T-004', status: 'running' }),
     ];
 
-    expect(factoryStats(tasks, ['plan']).summary).toMatchObject({ taskCount: 4, doneTaskCount: 1, cancelledTaskCount: 2 });
+    expect(factoryStats(tasks, ['plan']).summary).toMatchObject({
+      taskCount: 4,
+      doneTaskCount: 1,
+      cancelledTaskCount: 2,
+    });
   });
 
   it('summarises no tasks without a median and with no shares', () => {
     expect(factoryStats([], ['plan'])).toEqual({
       tasks: [],
-      summary: { taskCount: 0, doneTaskCount: 0, cancelledTaskCount: 0, mergedTaskCount: 0, totalWallMs: 0, stageShares: [] },
+      summary: {
+        taskCount: 0,
+        doneTaskCount: 0,
+        cancelledTaskCount: 0,
+        mergedTaskCount: 0,
+        totalWallMs: 0,
+        stageShares: [],
+      },
     });
   });
 
   it('gives a 0 share when total wall time is 0', () => {
-    const stats = factoryStats([task([ranFor('plan', 0, 0)])], ['plan']);
+    const stats = factoryStats([task([ranFor('plan', [0, 0])])], ['plan']);
 
     expect(stats.summary.stageShares).toEqual([{ stage: 'plan', wallMs: 0, share: 0 }]);
   });

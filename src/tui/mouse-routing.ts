@@ -1,10 +1,11 @@
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { ModeKind } from './app-mode.js';
-import { hitTest } from './hit-regions.js';
-import { stepMouse, WHEEL_LINES } from './task-view/task-view-focus.js';
 import type { ViewState } from './task-view/task-view-state.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
 import type { DashboardFrame, ViewFrame } from './view-frame.js';
+
+import { hitTest } from './hit-regions.js';
+import { stepMouse, WHEEL_LINES } from './task-view/task-view-focus.js';
 
 /** What App does with one mouse event. */
 export type MouseCommand =
@@ -25,7 +26,7 @@ export interface MouseRouteContext {
   /** 'line' and 'confirm' ignore the mouse. */
   readonly mode: ModeKind;
   /** The task view frame; undefined on the dashboard. */
-  readonly frame: Pick<ViewFrame, 'shown' | 'regions' | 'mouse'> | undefined;
+  readonly frame: Pick<ViewFrame, 'mouse' | 'regions' | 'shown'> | undefined;
   readonly dashboard: Pick<DashboardFrame, 'regions'>;
   /** Dashboard tasks in list order. */
   readonly visible: readonly TaskView[];
@@ -40,7 +41,10 @@ function wheelDelta(event: Extract<MouseEvent, { kind: 'wheel' }>): -1 | 1 {
 }
 
 function routeHelp(event: MouseEvent): MouseCommand {
-  if (event.kind === 'wheel') return { kind: 'scroll-help', delta: wheelDelta(event) * WHEEL_LINES };
+  if (event.kind === 'wheel') {
+    return { kind: 'scroll-help', delta: wheelDelta(event) * WHEEL_LINES };
+  }
+
   return event.kind === 'press' ? { kind: 'close-help' } : NONE;
 }
 
@@ -49,31 +53,54 @@ function routeHelp(event: MouseEvent): MouseCommand {
  * press must not leave the divider stuck to the pointer.
  */
 function routeDrag(event: MouseEvent): MouseCommand {
-  if (event.kind === 'drag' && event.button === 'left') return { kind: 'divider-move', x: event.x };
-  if (event.kind === 'release' || event.kind === 'press') return { kind: 'divider-drop' };
+  if (event.kind === 'drag' && event.button === 'left') {
+    return { kind: 'divider-move', x: event.x };
+  }
+  if (event.kind === 'release' || event.kind === 'press') {
+    return { kind: 'divider-drop' };
+  }
+
   return NONE;
 }
 
 function routeDashboard(event: MouseEvent, context: MouseRouteContext): MouseCommand {
-  if (context.dragging) return routeDrag(event);
+  if (context.dragging) {
+    return routeDrag(event);
+  }
   const target = hitTest(context.dashboard.regions, event);
-  if (target?.kind === 'divider' && event.kind === 'press' && event.button === 'left') return { kind: 'divider-grab', x: event.x };
-  if (target?.kind !== 'pane' || target.pane !== 'dashboard-list') return NONE;
-  if (event.kind === 'wheel') return { kind: 'move-selection', delta: wheelDelta(event) };
+  if (target?.kind === 'divider' && event.kind === 'press' && event.button === 'left') {
+    return { kind: 'divider-grab', x: event.x };
+  }
+  if (target?.kind !== 'pane' || target.pane !== 'dashboard-list') {
+    return NONE;
+  }
+  if (event.kind === 'wheel') {
+    return { kind: 'move-selection', delta: wheelDelta(event) };
+  }
   const clicked = target.row === undefined ? undefined : context.visible[target.row];
   if (event.kind === 'press' && event.button === 'left' && clicked !== undefined) {
     return { kind: 'select-task', taskId: clicked.task.id };
   }
+
   return NONE;
 }
 
 /** Pure: maps a mouse event to the command for the current mode and screen. */
 export function routeMouse(event: MouseEvent, context: MouseRouteContext): MouseCommand {
-  if (context.mode === 'help') return routeHelp(event);
-  if (context.mode === 'graph') return event.kind === 'wheel' ? { kind: 'scroll-graph', delta: wheelDelta(event) * WHEEL_LINES } : NONE;
-  if (context.mode !== 'browse') return NONE;
+  if (context.mode === 'help') {
+    return routeHelp(event);
+  }
+  if (context.mode === 'graph') {
+    return event.kind === 'wheel' ? { kind: 'scroll-graph', delta: wheelDelta(event) * WHEEL_LINES } : NONE;
+  }
+  if (context.mode !== 'browse') {
+    return NONE;
+  }
   const { frame } = context;
-  if (frame === undefined) return routeDashboard(event, context);
+  if (frame === undefined) {
+    return routeDashboard(event, context);
+  }
   const step = stepMouse(frame.shown, { event, target: hitTest(frame.regions, event) }, frame.mouse);
+
   return { kind: 'view', state: step.state, openUrl: step.openUrl };
 }

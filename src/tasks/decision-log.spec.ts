@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildDecisionLog, newestFirst, type DecisionEntry } from './decision-log.js';
 import type { AnsweredQuestion, InboxEvent } from './task-state.js';
 
+import { buildDecisionLog, type DecisionEntry, newestFirst } from './decision-log.js';
+
 const AT = '2026-12-14T21:49:12.000Z';
+
 const ANSWERS: AnsweredQuestion[] = [
   { id: 'store', question: 'Which store?', choices: ['Redis'] },
   { id: 'formats', question: 'Which formats?', choices: ['CSV', 'JSON'] },
@@ -11,7 +13,10 @@ const ANSWERS: AnsweredQuestion[] = [
 
 function only(event: InboxEvent): DecisionEntry {
   const [entry, ...rest] = buildDecisionLog('T-020', [event]);
-  if (entry === undefined || rest.length > 0) throw new Error('expected exactly one entry');
+  if (entry === undefined || rest.length > 0) {
+    throw new Error('expected exactly one entry');
+  }
+
   return entry;
 }
 
@@ -19,13 +24,28 @@ describe('buildDecisionLog', () => {
   it('reads an answer with two questions', () => {
     const entry = only({ type: 'reply', stage: 'plan', text: 'Answers...', at: AT, source: 'tui', answers: ANSWERS });
 
-    expect(entry).toEqual({ taskId: 'T-020', at: AT, kind: 'answer', stage: 'plan', source: 'tui', answers: ANSWERS, text: 'Answers...' });
+    expect(entry).toEqual({
+      taskId: 'T-020',
+      at: AT,
+      kind: 'answer',
+      stage: 'plan',
+      source: 'tui',
+      answers: ANSWERS,
+      text: 'Answers...',
+    });
   });
 
   it('reads a reply', () => {
     const entry = only({ type: 'reply', stage: 'design', text: 'Use tabs.\nNot a modal.', at: AT, source: 'cli' });
 
-    expect(entry).toEqual({ taskId: 'T-020', at: AT, kind: 'reply', stage: 'design', source: 'cli', text: 'Use tabs.\nNot a modal.' });
+    expect(entry).toEqual({
+      taskId: 'T-020',
+      at: AT,
+      kind: 'reply',
+      stage: 'design',
+      source: 'cli',
+      text: 'Use tabs.\nNot a modal.',
+    });
   });
 
   it('reads an approval', () => {
@@ -83,7 +103,7 @@ describe('buildDecisionLog', () => {
       { type: 'stop', at: '2026-12-14T12:00:00.000Z' },
     ]);
 
-    expect(log.map((entry) => entry.kind)).toEqual(['approve', 'stop']);
+    expect(log.map(entry => entry.kind)).toEqual(['approve', 'stop']);
   });
 
   it('reads a reply without a source', () => {
@@ -99,9 +119,10 @@ describe('newestFirst', () => {
       { type: 'approve', stage: 'plan', at: '2026-12-14T10:00:00.000Z' },
       { type: 'approve', stage: 'design', at: '2026-12-14T12:00:00.000Z' },
     ]);
+
     const t2 = buildDecisionLog('T-002', [{ type: 'stop', at: '2026-12-14T11:00:00.000Z' }]);
 
-    const merged = newestFirst([t1, t2]).map((entry) => `${entry.taskId} ${entry.kind} ${entry.at.slice(11, 13)}`);
+    const merged = newestFirst([t1, t2]).map(entry => `${entry.taskId} ${entry.kind} ${entry.at.slice(11, 13)}`);
 
     expect(merged).toEqual(['T-001 approve 12', 'T-002 stop 11', 'T-001 approve 10']);
   });
@@ -111,6 +132,7 @@ describe('newestFirst', () => {
       { type: 'resume', at: AT },
       { type: 'resume', from: 'build', at: AT },
     ]);
+
     const t2 = buildDecisionLog('T-002', [{ type: 'stop', at: AT }]);
 
     const merged = newestFirst([t1, t2]);

@@ -1,6 +1,11 @@
 /** 0-based cell coordinates (SGR reports 1-based; the parser subtracts 1). */
 export type MouseEvent =
-  | { readonly kind: 'press' | 'release'; readonly button: 'left' | 'middle' | 'right'; readonly x: number; readonly y: number }
+  | {
+      readonly kind: 'press' | 'release';
+      readonly button: 'left' | 'middle' | 'right';
+      readonly x: number;
+      readonly y: number;
+    }
   /** Motion while the button is held (mode 1002). */
   | { readonly kind: 'drag'; readonly button: 'left' | 'middle' | 'right'; readonly x: number; readonly y: number }
   | { readonly kind: 'wheel'; readonly button: 'up' | 'down'; readonly x: number; readonly y: number };
@@ -21,8 +26,13 @@ function reportEvent(match: RegExpMatchArray): MouseEvent | undefined {
     return pressed ? { kind: 'wheel', button: (code & 1) === 0 ? 'up' : 'down', x, y } : undefined;
   }
   const button = BUTTONS[code & 3];
-  if (button === undefined) return undefined;
-  if ((code & MOTION_BIT) !== 0) return { kind: 'drag', button, x, y };
+  if (button === undefined) {
+    return undefined;
+  }
+  if ((code & MOTION_BIT) !== 0) {
+    return { kind: 'drag', button, x, y };
+  }
+
   return { kind: pressed ? 'press' : 'release', button, x, y };
 }
 
@@ -31,8 +41,9 @@ function reportEvent(match: RegExpMatchArray): MouseEvent | undefined {
  * reports before useInput, so the raw chunk is the only place they appear.
  */
 export function mouseEventsIn(chunk: string): MouseEvent[] {
-  return [...chunk.matchAll(new RegExp(REPORT, 'g'))].flatMap((match) => {
+  return [...chunk.matchAll(new RegExp(REPORT, 'g'))].flatMap(match => {
     const event = reportEvent(match);
+
     return event === undefined ? [] : [event];
   });
 }

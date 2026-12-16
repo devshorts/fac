@@ -1,9 +1,10 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
-import { isDispatchedAction, type DispatchedAction } from './key-actions.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { InputOnlyAction, TextKeyScope } from './key-bindings.js';
-import { EMPTY_EDITOR, editLine, type LineEditorState } from './line-editor.js';
+
+import { type DispatchedAction, isDispatchedAction } from './key-actions.js';
+import { editLine, EMPTY_EDITOR, type LineEditorState } from './line-editor.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 
 export interface LineInputKeys {
@@ -26,11 +27,23 @@ export interface LineInputKeys {
 }
 
 /** Keys of a one-line input: the send action submits, other actions in the scope dispatch, the rest edit the draft. */
-export function useLineInputKeys({ keyBindings, scope, sendAction, active, draft, onDraftChange, onSubmit, onKeyAction }: LineInputKeys): void {
+export function useLineInputKeys({
+  keyBindings,
+  scope,
+  sendAction,
+  active,
+  draft,
+  onDraftChange,
+  onSubmit,
+  onKeyAction,
+}: LineInputKeys): void {
   // Ink splits one stdin read into several key events that all run before the next render, so each
   // edit must build on the previous event's result, not on the draft this render received.
   const latest = useRef(draft);
-  latest.current = draft;
+
+  useLayoutEffect(() => {
+    latest.current = draft;
+  });
 
   const changeDraft = (next: LineEditorState) => {
     latest.current = next;
@@ -43,17 +56,23 @@ export function useLineInputKeys({ keyBindings, scope, sendAction, active, draft
         const action = keyBindings.resolve(input, key, scope);
         if (action === sendAction) {
           const text = latest.current.text.trim();
-          if (text.length > 0 && onSubmit(text)) changeDraft(EMPTY_EDITOR);
+          if (text.length > 0 && onSubmit(text)) {
+            changeDraft(EMPTY_EDITOR);
+          }
+
           return;
         }
         if (action !== undefined && isDispatchedAction(action)) {
           onKeyAction(action);
+
           return;
         }
         const result = editLine(latest.current, input, key);
-        if (result.kind === 'edit') changeDraft(result.state);
+        if (result.kind === 'edit') {
+          changeDraft(result.state);
+        }
       },
     },
-    { isActive: active },
+    { isActive: active }
   );
 }

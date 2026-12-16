@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { NewTaskResult } from '../engine/engine-contracts.js';
 import type { TaskState } from '../tasks/task-state.js';
+
+import { anyString } from '../testing/asymmetric-matchers.js';
 import { inkKey } from '../testing/ink-key.js';
 import { customKeys } from '../testing/key-overrides.js';
 import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
@@ -9,34 +11,44 @@ import {
   BRIEF_CHOICES,
   briefChoiceError,
   choiceLine,
+  type ChoicePick,
+  type ChoiceStep,
   EMPTY_TITLE_ERROR,
   moveChoice,
   newTaskConfirmation,
+  type NewTaskStep,
   pickChoice,
   stepAfterEditor,
   submitText,
   textStepCommand,
   textStepRow,
   TITLE_STEP,
-  type ChoicePick,
-  type ChoiceStep,
-  type NewTaskStep,
 } from './new-task-form.js';
 import { lineText } from './text/styled-text.js';
 
 function choiceStep(step: NewTaskStep): ChoiceStep {
-  if (step.kind === 'title' || step.kind === 'brief-line') throw new Error(`Expected a choice step, got ${step.kind}`);
+  if (step.kind === 'title' || step.kind === 'brief-line') {
+    throw new Error(`Expected a choice step, got ${step.kind}`);
+  }
+
   return step;
 }
 
 function nextStep(pick: ChoicePick): NewTaskStep {
-  if (pick.kind !== 'step') throw new Error(`Expected a step, got ${pick.kind}`);
+  if (pick.kind !== 'step') {
+    throw new Error(`Expected a step, got ${pick.kind}`);
+  }
+
   return pick.step;
 }
 
 function pickAt(step: ChoiceStep, moves: number): ChoicePick {
   let moved = step;
-  for (let index = 0; index < moves; index += 1) moved = moveChoice(moved, 1);
+
+  for (let index = 0; index < moves; index += 1) {
+    moved = moveChoice(moved, 1);
+  }
+
   return pickChoice(moved);
 }
 
@@ -47,7 +59,7 @@ function result(started: boolean): NewTaskResult {
 }
 
 describe('submitText', () => {
-  it.each(['', '   '])('keeps the title step open with an error for %j', (text) => {
+  it.each(['', '   '])('keeps the title step open with an error for %j', text => {
     expect(submitText(TITLE_STEP, text)).toEqual({ kind: 'title', error: EMPTY_TITLE_ERROR });
   });
 
@@ -92,7 +104,11 @@ describe('pickChoice', () => {
   });
 
   it('hold gives { source: tui }; start omits hold', () => {
-    expect(pickAt(START, 0)).toEqual({ kind: 'submit', input: { title: 'Add CSV', brief: 'Reports need CSV.', after: [] } });
+    expect(pickAt(START, 0)).toEqual({
+      kind: 'submit',
+      input: { title: 'Add CSV', brief: 'Reports need CSV.', after: [] },
+    });
+
     expect(pickAt({ ...START, size: 'medium' }, 1)).toEqual({
       kind: 'submit',
       input: { title: 'Add CSV', brief: 'Reports need CSV.', after: [], size: 'medium', hold: { source: 'tui' } },
@@ -102,11 +118,20 @@ describe('pickChoice', () => {
 
 describe('stepAfterEditor', () => {
   it('returns to the brief choice with an error when the editor text is empty', () => {
-    expect(stepAfterEditor('Add CSV', undefined)).toMatchObject({ kind: 'brief-choice', title: 'Add CSV', error: expect.any(String) });
+    expect(stepAfterEditor('Add CSV', undefined)).toMatchObject({
+      kind: 'brief-choice',
+      title: 'Add CSV',
+      error: anyString(),
+    });
   });
 
   it('moves to the size step with the edited brief', () => {
-    expect(stepAfterEditor('Add CSV', 'Long brief')).toEqual({ kind: 'size', title: 'Add CSV', brief: 'Long brief', cursor: 0 });
+    expect(stepAfterEditor('Add CSV', 'Long brief')).toEqual({
+      kind: 'size',
+      title: 'Add CSV',
+      brief: 'Long brief',
+      cursor: 0,
+    });
   });
 });
 
@@ -114,7 +139,13 @@ describe('briefChoiceError', () => {
   it('returns to the brief choice with the cursor on $EDITOR and the error shown', () => {
     const step = briefChoiceError('Add CSV', 'Editor exited with code 1.');
 
-    expect(step).toEqual({ kind: 'brief-choice', title: 'Add CSV', cursor: BRIEF_CHOICES.indexOf('editor'), error: 'Editor exited with code 1.' });
+    expect(step).toEqual({
+      kind: 'brief-choice',
+      title: 'Add CSV',
+      cursor: BRIEF_CHOICES.indexOf('editor'),
+      error: 'Editor exited with code 1.',
+    });
+
     expect(pickChoice(choiceStep(step))).toEqual({ kind: 'edit-brief', title: 'Add CSV' });
   });
 });
@@ -125,7 +156,12 @@ describe('textStepRow', () => {
 
     const hint = '  (enter for next, esc to cancel)';
     expect(textStepRow(TITLE_STEP, DEFAULT_KEY_BINDINGS)).toEqual({ prompt: 'New task title:', hint });
-    expect(textStepRow({ kind: 'brief-line', title: 'Add CSV' }, DEFAULT_KEY_BINDINGS)).toEqual({ prompt: 'Brief:', hint });
+
+    expect(textStepRow({ kind: 'brief-line', title: 'Add CSV' }, DEFAULT_KEY_BINDINGS)).toEqual({
+      prompt: 'Brief:',
+      hint,
+    });
+
     expect(briefRow.startsWith('Brief:')).toBe(true);
   });
 
@@ -138,7 +174,11 @@ describe('textStepRow', () => {
   });
 
   it.each([
-    { name: 'remapped keys', keys: { 'form-submit-text': ['ctrl+n', 'enter'], 'form-cancel': ['ctrl+g'] }, hint: '  (ctrl+n for next, ctrl+g to cancel)' },
+    {
+      name: 'remapped keys',
+      keys: { 'form-submit-text': ['ctrl+n', 'enter'], 'form-cancel': ['ctrl+g'] },
+      hint: '  (ctrl+n for next, ctrl+g to cancel)',
+    },
     { name: 'only the bound key', keys: { 'form-cancel': [] }, hint: '  (enter for next)' },
     { name: 'no keys', keys: { 'form-submit-text': [], 'form-cancel': [] }, hint: '' },
   ])('names $name in the hint', ({ keys, hint }) => {
@@ -168,8 +208,13 @@ describe('textStepCommand', () => {
 
 describe('newTaskConfirmation', () => {
   it('names the id, the size and whether the task started or queued', () => {
-    expect(newTaskConfirmation({ title: 'x', brief: '', after: [], size: 'small' }, result(true), 'p')).toBe('Created T-007, size small; started.');
-    expect(newTaskConfirmation({ title: 'x', brief: '', after: [] }, result(false), 'p')).toBe('Created T-007; queued until a slot is free.');
+    expect(newTaskConfirmation({ title: 'x', brief: '', after: [], size: 'small' }, result(true), 'p')).toBe(
+      'Created T-007, size small; started.'
+    );
+
+    expect(newTaskConfirmation({ title: 'x', brief: '', after: [] }, result(false), 'p')).toBe(
+      'Created T-007; queued until a slot is free.'
+    );
   });
 
   it.each([
@@ -177,7 +222,9 @@ describe('newTaskConfirmation', () => {
     { startKey: 'ctrl+p', expected: 'Created T-007; held: press ctrl+p to start it.' },
     { startKey: undefined, expected: 'Created T-007; held.' },
   ])('names the key $startKey that starts a held task', ({ startKey, expected }) => {
-    expect(newTaskConfirmation({ title: 'x', brief: '', after: [], hold: { source: 'tui' } }, result(false), startKey)).toBe(expected);
+    expect(
+      newTaskConfirmation({ title: 'x', brief: '', after: [], hold: { source: 'tui' } }, result(false), startKey)
+    ).toBe(expected);
   });
 });
 
@@ -186,8 +233,8 @@ describe('choiceLine', () => {
     const line = choiceLine(moveChoice(START, 1), 200);
 
     expect(lineText(line)).toBe('Start:  start now  [queue held]');
-    expect(line.spans.find((piece) => piece.text === '[queue held]')).toMatchObject({ tone: 'bright', bold: true });
-    expect(line.spans.find((piece) => piece.text === 'start now')).toMatchObject({ tone: 'dim' });
+    expect(line.spans.find(piece => piece.text === '[queue held]')).toMatchObject({ tone: 'bright', bold: true });
+    expect(line.spans.find(piece => piece.text === 'start now')).toMatchObject({ tone: 'dim' });
   });
 
   it('shows an error in red before the prompt', () => {

@@ -1,14 +1,15 @@
+import type { z } from 'zod';
+
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import YAML from 'yaml';
-import type { z } from 'zod';
+
+import type { FactoryConfig, PersonaSchema, WorkflowSchema } from '../config/schema.js';
 
 import { initFactory } from '../config/init.js';
 import { loadFactoryConfig } from '../config/loader.js';
-import type { FactoryConfig, PersonaSchema, WorkflowSchema } from '../config/schema.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 
 export type WorkflowInput = z.input<typeof WorkflowSchema>;
@@ -28,6 +29,11 @@ export interface CommitInput {
 /** A throwaway git repo with one commit on main and a committed .factory folder. */
 export class TempRepo {
   readonly paths: FactoryPaths;
+  /** Absolute path of the bare origin; undefined until addBareOrigin() runs. */
+  get originDir(): string | undefined {
+    return this.origin;
+  }
+
   private origin: string | undefined;
 
   private constructor(readonly root: string) {
@@ -35,7 +41,7 @@ export class TempRepo {
   }
 
   static create(input: TempRepoInput): TempRepo {
-    return TempRepo.build((repo) => {
+    return TempRepo.build(repo => {
       repo.writeFile('README.md', '# temp repo\n');
       repo.writeFactory(input);
     });
@@ -43,7 +49,7 @@ export class TempRepo {
 
   /** A throwaway git repo with `files` and the shipped .factory from `fac init`, committed on main. */
   static createInitialized(files: Record<string, string>): TempRepo {
-    return TempRepo.build((repo) => {
+    return TempRepo.build(repo => {
       for (const [relativePath, content] of Object.entries(files)) {
         repo.writeFile(relativePath, content);
       }
@@ -53,7 +59,7 @@ export class TempRepo {
 
   /** A throwaway git repo with `files` committed on main and no .factory folder. */
   static createUninitialized(files: Record<string, string>): TempRepo {
-    return TempRepo.build((repo) => {
+    return TempRepo.build(repo => {
       for (const [relativePath, content] of Object.entries(files)) {
         repo.writeFile(relativePath, content);
       }
@@ -67,34 +73,8 @@ export class TempRepo {
     configureCommitter(root);
     populate(repo);
     repo.commitAll('initial commit');
+
     return repo;
-  }
-
-  loadConfig(): FactoryConfig {
-    return loadFactoryConfig(this.paths);
-  }
-
-  git(...args: string[]): string {
-    return runGit(this.root, args);
-  }
-
-  /** Runs git in another checkout, such as a task worktree. */
-  gitIn(checkout: string, ...args: string[]): string {
-    return runGit(checkout, args);
-  }
-
-  /** Writes `files` in another checkout, such as a task worktree, and commits every change there. */
-  commitIn(checkout: string, input: CommitInput): void {
-    for (const [relativePath, content] of Object.entries(input.files)) {
-      writeFileUnder(checkout, relativePath, content);
-    }
-    runGit(checkout, ['add', '-A']);
-    runGit(checkout, ['commit', '-q', '-m', input.message]);
-  }
-
-  /** Absolute path of the bare origin; undefined until addBareOrigin() runs. */
-  get originDir(): string | undefined {
-    return this.origin;
   }
 
   /** Creates a bare repo in its own temp dir, adds it as `origin`, and pushes main. Throws if called twice. */
@@ -107,6 +87,7 @@ export class TempRepo {
     this.origin = origin;
     this.git('remote', 'add', 'origin', origin);
     this.git('push', '-q', 'origin', 'main');
+
     return origin;
   }
 
@@ -124,17 +105,35 @@ export class TempRepo {
     }
   }
 
+  commitAll(message: string): void {
+    this.commitIn(this.root, { files: {}, message });
+  }
+
+  /** Writes `files` in another checkout, such as a task worktree, and commits every change there. */
+  commitIn(checkout: string, input: CommitInput): void {
+    for (const [relativePath, content] of Object.entries(input.files)) {
+      writeFileUnder(checkout, relativePath, content);
+    }
+    runGit(checkout, ['add', '-A']);
+    runGit(checkout, ['commit', '-q', '-m', input.message]);
+  }
+
+  git(...args: string[]): string {
+    return runGit(this.root, args);
+  }
+
+  /** Runs git in another checkout, such as a task worktree. */
+  gitIn(checkout: string, ...args: string[]): string {
+    return runGit(checkout, args);
+  }
+
+  loadConfig(): FactoryConfig {
+    return loadFactoryConfig(this.paths);
+  }
+
   /** Runs git in the bare origin. */
   originGit(...args: string[]): string {
     return runGit(this.requireOrigin(), args);
-  }
-
-  writeFile(relativePath: string, content: string): void {
-    writeFileUnder(this.root, relativePath, content);
-  }
-
-  commitAll(message: string): void {
-    this.commitIn(this.root, { files: {}, message });
   }
 
   /** Also removes the bare origin when present. */
@@ -145,16 +144,22 @@ export class TempRepo {
     }
   }
 
+  writeFile(relativePath: string, content: string): void {
+    writeFileUnder(this.root, relativePath, content);
+  }
+
   private requireOrigin(): string {
     if (this.origin === undefined) {
       throw new Error('TempRepo has no bare origin; call addBareOrigin() first');
     }
+
     return this.origin;
   }
 
   private writeFactory(input: TempRepoInput): void {
     this.writeFile('.factory/.gitignore', 'worktrees/\ntasks/\nweb.json\n');
     this.writeFile('.factory/factory.yaml', YAML.stringify(input.workflow));
+
     for (const persona of input.personas) {
       this.writeFile(`.factory/personas/${persona.name}.yaml`, YAML.stringify(persona));
     }

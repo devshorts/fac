@@ -4,8 +4,8 @@ import type { TuiLaunch } from '../tui/launch-tui.js';
 import type { WebHost } from '../web/web-host.js';
 
 export interface CliIo {
-  out(text: string): void;
-  err(text: string): void;
+  readonly out: (text: string) => void;
+  readonly err: (text: string) => void;
   /** stdout is a terminal, read once at the entry point; output may then carry color. */
   readonly isTerminal: boolean;
 }
@@ -32,7 +32,7 @@ export interface CliContext {
    * Throws FactoryError(`Could not write <file>: <reason>`) on any filesystem error.
    */
   writeFile(file: string, content: string): string;
-  sleep(ms: number): Promise<void>;
+  readonly sleep: (ms: number) => Promise<void>;
   exit(code: number): void;
   /** The process `fac web` runs in. */
   readonly web: WebHost;

@@ -33,6 +33,7 @@ describe('KeyedMemo', () => {
 
   it('keeps nothing when the load throws', () => {
     const memo = new KeyedMemo<string>();
+
     const failing = () => {
       throw new Error('broken');
     };

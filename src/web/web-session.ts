@@ -1,6 +1,7 @@
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
-import { DEFAULT_WATCH, type WatchOptions } from './task-change-watcher.js';
 import type { WebHost } from './web-host.js';
+
+import { DEFAULT_WATCH, type WatchOptions } from './task-change-watcher.js';
 import { WebRecordFile } from './web-record-file.js';
 import { startWebServer } from './web-server.js';
 
@@ -17,7 +18,9 @@ export interface WebSessionInput {
 }
 
 function openBrowser(input: WebSessionInput, url: string): void {
-  if (!input.open) return;
+  if (!input.open) {
+    return;
+  }
   try {
     input.host.openUrl(url);
   } catch (error) {
@@ -36,6 +39,7 @@ export async function runWebSession(input: WebSessionInput): Promise<void> {
   if (live !== undefined) {
     input.out(`Dashboard already running: ${live.url}`);
     openBrowser(input, live.url);
+
     return;
   }
 
@@ -45,6 +49,7 @@ export async function runWebSession(input: WebSessionInput): Promise<void> {
     watch: input.watch ?? DEFAULT_WATCH,
     assetsDir: host.assetsDir,
   });
+
   try {
     records.write({ url: server.url, pid: host.pid, startedAt: host.env.now().toISOString() });
     input.out(`Dashboard: ${server.url}`);

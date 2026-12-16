@@ -1,6 +1,5 @@
-import { stripVTControlCharacters } from 'node:util';
-
 import { render } from 'ink-testing-library';
+import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
 import { taskView } from '../../testing/fake-factory-app.js';
@@ -14,6 +13,7 @@ const LAYOUT = dashboardLayout({ columns: 160, rows: 40 });
 function frameOf(branch: string): string {
   const view = taskView('T-001', { status: 'running' });
   const long = { ...view, task: { ...view.task, branch } };
+
   const lines = detailPaneLines({
     view: long,
     attention: { kind: 'none' },
@@ -28,9 +28,14 @@ function frameOf(branch: string): string {
     width: LAYOUT.detailWidth,
     height: LAYOUT.detailRows,
   });
-  const { lastFrame, unmount } = render(<TaskDetail lines={lines} focused={false} layout={LAYOUT} dividerActive={false} />);
+
+  const { lastFrame, unmount } = render(
+    <TaskDetail lines={lines} focused={false} layout={LAYOUT} dividerActive={false} />
+  );
+
   const frame = stripVTControlCharacters(lastFrame() ?? '');
   unmount();
+
   return frame;
 }
 
@@ -40,7 +45,7 @@ describe('TaskDetail', () => {
 
     const rows = frameOf(branch).split('\n');
 
-    expect(rows.filter((row) => row.length > LAYOUT.detail.width)).toEqual([]);
-    expect(rows.some((row) => row.startsWith('│ branch    factory/b'))).toBe(true);
+    expect(rows.filter(row => row.length > LAYOUT.detail.width)).toEqual([]);
+    expect(rows.some(row => row.startsWith('│ branch    factory/b'))).toBe(true);
   });
 });

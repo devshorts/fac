@@ -1,4 +1,5 @@
-import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { XMLParser } from 'fast-xml-parser';
+import { SyntaxValidator } from 'fast-xml-validator';
 import { describe, expect, it } from 'vitest';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
@@ -19,14 +20,16 @@ function laneBlocks(svg: string): string[] {
 
 /** Every y coordinate of every loop path. */
 function loopYs(svg: string): number[] {
-  const paths = [...svg.matchAll(/<path class="loop" d="([^"]+)"/g)].map((match) => match[1] ?? '');
-  return paths.flatMap((d) => [...d.matchAll(/[ML] [\d.]+ ([\d.-]+)/g)].map((match) => Number(match[1])));
+  const paths = [...svg.matchAll(/<path class="loop" d="([^"]+)"/g)].map(match => match[1] ?? '');
+
+  return paths.flatMap(d => [...d.matchAll(/[ML] [\d.]+ ([\d.-]+)/g)].map(match => Number(match[1])));
 }
 
 /** The `<g class="stage" ...>` opening tag of a stage in a lane block. */
 function stageTag(lane: string, stage: string): string {
   const index = lane.indexOf(`<title>${stage}:`);
   const start = lane.lastIndexOf('<g class="stage"', index);
+
   return lane.slice(start, lane.indexOf('>', start) + 1);
 }
 
@@ -35,7 +38,7 @@ describe('renderGraphSvg', () => {
     const svg = renderGraphSvg(buildWorkflowGraph(sized()));
 
     await expect(svg).toMatchFileSnapshot('./__snapshots__/graph-svg.sized.svg');
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     expect(Object.keys(new XMLParser().parse(svg) as object)).toEqual(['svg']);
     expect(svg).toContain('role="img"');
     expect(svg).toContain('<title>fac workflow: 13 stages, lanes small, medium, large</title>');
@@ -46,21 +49,24 @@ describe('renderGraphSvg', () => {
     const svg = renderGraphSvg(buildWorkflowGraph(sized()));
 
     const lanes = laneBlocks(svg);
-    expect(lanes.map((lane) => count(lane, /<path class="loop"[^>]*stroke-dasharray="6 4"/))).toEqual([1, 2, 2]);
-    expect(lanes.map((lane) => count(lane, /<text[^>]*>max 2<\/text>/))).toEqual([1, 1, 1]);
-    expect(lanes.map((lane) => count(lane, /<text[^>]*>max 1<\/text>/))).toEqual([0, 1, 1]);
+    expect(lanes.map(lane => count(lane, /<path class="loop"[^>]*stroke-dasharray="6 4"/))).toEqual([1, 2, 2]);
+    expect(lanes.map(lane => count(lane, /<text[^>]*>max 2<\/text>/))).toEqual([1, 1, 1]);
+    expect(lanes.map(lane => count(lane, /<text[^>]*>max 1<\/text>/))).toEqual([0, 1, 1]);
     expect(Math.min(...loopYs(svg))).toBeGreaterThanOrEqual(0);
   });
 
   it('keeps every loop inside its own row', () => {
     const svg = renderGraphSvg(buildWorkflowGraph(sized()));
 
-    const rows = laneBlocks(svg).map((lane) => {
-      const boxTops = [...lane.matchAll(/<rect class="box" x="[\d.]+" y="([\d.]+)"/g)].map((match) => Number(match[1]));
+    const rows = laneBlocks(svg).map(lane => {
+      const boxTops = [...lane.matchAll(/<rect class="box" x="[\d.]+" y="([\d.]+)"/g)].map(match => Number(match[1]));
+
       return { top: Math.min(...boxTops), loops: loopYs(lane) };
     });
+
     rows.forEach((row, index) => {
       const previousBottom = index === 0 ? 0 : (rows[index - 1]?.top ?? 0);
+
       for (const y of row.loops) {
         expect(y).toBeGreaterThan(previousBottom);
         expect(y).toBeLessThanOrEqual(row.top);
@@ -71,7 +77,7 @@ describe('renderGraphSvg', () => {
   it('marks human and if-needed stages in every lane, skipped or not', () => {
     const svg = renderGraphSvg(buildWorkflowGraph(sized()));
 
-    expect(laneBlocks(svg).map((lane) => count(lane, /class="gate gate-if-needed"/))).toEqual([3, 3, 3]);
+    expect(laneBlocks(svg).map(lane => count(lane, /class="gate gate-if-needed"/))).toEqual([3, 3, 3]);
     expect(count(svg, /class="gate gate-human"/)).toBe(0);
     expect(stageTag(laneBlocks(svg)[0] ?? '', 'plan')).toContain('opacity="0.35"');
     expect(stageTag(laneBlocks(svg)[0] ?? '', 'build')).not.toContain('opacity');
@@ -81,7 +87,7 @@ describe('renderGraphSvg', () => {
     const svg = renderGraphSvg(buildWorkflowGraph(unsized()));
 
     await expect(svg).toMatchFileSnapshot('./__snapshots__/graph-svg.unsized.svg');
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     expect(laneBlocks(svg)).toHaveLength(1);
     expect(count(svg, /class="lane-label"/)).toBe(0);
     expect(count(svg, /class="gate gate-human"/)).toBe(1);
@@ -93,7 +99,7 @@ describe('renderGraphSvg', () => {
     const svg = renderGraphSvg(buildWorkflowGraph({ ...sized(), task: largeTask() }));
 
     await expect(svg).toMatchFileSnapshot('./__snapshots__/graph-svg.task.svg');
-    expect(XMLValidator.validate(svg)).toBe(true);
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     const lane = laneBlocks(svg)[0] ?? '';
     expect(lane).toMatch(/<title>review:[^<]*<\/title><rect class="box"[^>]*stroke-width="3"/);
     expect(count(lane, /stroke-width="3"/)).toBe(1);
@@ -104,12 +110,19 @@ describe('renderGraphSvg', () => {
 
   it('escapes text', () => {
     const { personas } = unsized();
+
     const workflow = EngineFixtures.workflow({
       stages: [{ name: 'plan', description: 'Plan <&> "it"', persona: 'planner' }],
     });
-    const svg = renderGraphSvg(buildWorkflowGraph({ workflow, personas: new Map([...personas].map(([name, persona]) => [name, { ...persona, model: 'a<b&c' }])) }));
 
-    expect(XMLValidator.validate(svg)).toBe(true);
+    const svg = renderGraphSvg(
+      buildWorkflowGraph({
+        workflow,
+        personas: new Map([...personas].map(([name, persona]) => [name, { ...persona, model: 'a<b&c' }])),
+      })
+    );
+
+    expect(SyntaxValidator.validate(svg)).toBe(true);
     expect(svg).toContain('planner (agy a&lt;b&amp;c)');
   });
 });

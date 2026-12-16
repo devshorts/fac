@@ -1,15 +1,15 @@
 import { generateKeyBetween } from 'fractional-indexing';
 
 import { FactoryError } from '../engine/errors.js';
-import { isQueued, type Hold, type TaskState } from '../tasks/task-state.js';
+import { type Hold, isQueued, type TaskState } from '../tasks/task-state.js';
 
 export type QueueMove =
-  | { kind: 'up' }
+  | { kind: 'after'; targetId: string }
+  | { kind: 'before'; targetId: string }
+  | { kind: 'bottom' }
   | { kind: 'down' }
   | { kind: 'top' }
-  | { kind: 'bottom' }
-  | { kind: 'before'; targetId: string }
-  | { kind: 'after'; targetId: string };
+  | { kind: 'up' };
 
 export interface RankChange {
   readonly taskId: string;
@@ -25,7 +25,7 @@ export interface QueueEntry {
 }
 
 /** What the dashboard shows for a queued task instead of its status. */
-export type QueueStatus = 'queued' | 'waiting' | 'held';
+export type QueueStatus = 'held' | 'queued' | 'waiting';
 
 interface RankedEntry {
   readonly taskId: string;
@@ -37,12 +37,15 @@ export function startedError(taskId: string): FactoryError {
 }
 
 export function tasksById(tasks: readonly TaskState[]): Map<string, TaskState> {
-  return new Map(tasks.map((task) => [task.id, task]));
+  return new Map(tasks.map(task => [task.id, task]));
 }
 
 /** fractional-indexing keys mix upper and lower case, so ranks compare by code point, never localeCompare. */
 function compareCodePoints(a: string, b: string): number {
-  if (a === b) return 0;
+  if (a === b) {
+    return 0;
+  }
+
   return a < b ? -1 : 1;
 }
 
@@ -50,8 +53,13 @@ function compareQueued(a: TaskState, b: TaskState): number {
   if (a.queueRank !== undefined && b.queueRank !== undefined) {
     return compareCodePoints(a.queueRank, b.queueRank) || compareCodePoints(a.id, b.id);
   }
-  if (a.queueRank !== undefined) return -1;
-  if (b.queueRank !== undefined) return 1;
+  if (a.queueRank !== undefined) {
+    return -1;
+  }
+  if (b.queueRank !== undefined) {
+    return 1;
+  }
+
   return compareCodePoints(a.id, b.id);
 }
 
@@ -63,8 +71,11 @@ export function orderQueue(tasks: readonly TaskState[]): TaskState[] {
 /** The first rank after `index` that is above `floor`, or null when none is. */
 function nextRankAbove(ordered: readonly TaskState[], index: number, floor: string | null): string | null {
   for (const task of ordered.slice(index + 1)) {
-    if (task.queueRank !== undefined && (floor === null || task.queueRank > floor)) return task.queueRank;
+    if (task.queueRank !== undefined && (floor === null || task.queueRank > floor)) {
+      return task.queueRank;
+    }
   }
+
   return null;
 }
 
@@ -72,32 +83,46 @@ function nextRankAbove(ordered: readonly TaskState[], index: number, floor: stri
 export function repairRanks(ordered: readonly TaskState[]): RankChange[] {
   const changes: RankChange[] = [];
   let previous: string | null = null;
+
   ordered.forEach((task, index) => {
     if (task.queueRank !== undefined && (previous === null || task.queueRank > previous)) {
       previous = task.queueRank;
+
       return;
     }
     const queueRank = generateKeyBetween(previous, nextRankAbove(ordered, index, previous));
     changes.push({ taskId: task.id, queueRank });
     previous = queueRank;
   });
+
   return changes;
 }
 
 function rankedEntries(ordered: readonly TaskState[], repairs: readonly RankChange[]): RankedEntry[] {
-  const repaired = new Map(repairs.map((change) => [change.taskId, change.queueRank]));
-  return ordered.map((task) => ({ taskId: task.id, queueRank: repaired.get(task.id) ?? task.queueRank ?? '' }));
+  const repaired = new Map(repairs.map(change => [change.taskId, change.queueRank]));
+
+  return ordered.map(task => ({ taskId: task.id, queueRank: repaired.get(task.id) ?? task.queueRank ?? '' }));
 }
 
 function requireTarget(others: readonly RankedEntry[], taskId: string, targetId: string): number {
-  if (targetId === taskId) throw new FactoryError(`${taskId} cannot move relative to itself.`);
-  const index = others.findIndex((entry) => entry.taskId === targetId);
-  if (index === -1) throw new FactoryError(`${targetId} is not queued; place ${taskId} relative to a queued task.`);
+  if (targetId === taskId) {
+    throw new FactoryError(`${taskId} cannot move relative to itself.`);
+  }
+  const index = others.findIndex(entry => entry.taskId === targetId);
+  if (index === -1) {
+    throw new FactoryError(`${targetId} is not queued; place ${taskId} relative to a queued task.`);
+  }
+
   return index;
 }
 
 /** Index in `others` (the queue without the moved task) where the moved task lands. */
-function insertionIndex(input: { others: readonly RankedEntry[]; from: number; taskId: string; move: QueueMove }): number {
+function insertionIndex(input: {
+  others: readonly RankedEntry[];
+  from: number;
+  taskId: string;
+  move: QueueMove;
+}): number {
   const { others, from, taskId, move } = input;
   switch (move.kind) {
     case 'up':
@@ -120,34 +145,41 @@ function insertionIndex(input: { others: readonly RankedEntry[]; from: number; t
  * Throws a one-line FactoryError when taskId or targetId is not queued, or targetId === taskId.
  */
 export function planMove(ordered: readonly TaskState[], taskId: string, move: QueueMove): RankChange[] {
-  const from = ordered.findIndex((task) => task.id === taskId);
-  if (from === -1) throw startedError(taskId);
+  const from = ordered.findIndex(task => task.id === taskId);
+  if (from === -1) {
+    throw startedError(taskId);
+  }
 
   const repairs = repairRanks(ordered);
   const entries = rankedEntries(ordered, repairs);
-  const others = entries.filter((entry) => entry.taskId !== taskId);
+  const others = entries.filter(entry => entry.taskId !== taskId);
   const to = insertionIndex({ others, from, taskId, move });
-  if (to === from) return repairs;
+  if (to === from) {
+    return repairs;
+  }
 
   const queueRank = generateKeyBetween(others[to - 1]?.queueRank ?? null, others[to]?.queueRank ?? null);
-  return [...repairs.filter((change) => change.taskId !== taskId), { taskId, queueRank }];
+
+  return [...repairs.filter(change => change.taskId !== taskId), { taskId, queueRank }];
 }
 
 /** Rank for a new task at the bottom, after repairing unranked/tied entries. */
 export function bottomRank(ordered: readonly TaskState[]): { repairs: RankChange[]; queueRank: string } {
   const repairs = repairRanks(ordered);
   const last = rankedEntries(ordered, repairs).at(-1)?.queueRank ?? null;
+
   return { repairs, queueRank: generateKeyBetween(last, null) };
 }
 
 /** Dependency ids whose task is not `done`; unknown ids count as not done. */
 export function waitsFor(task: TaskState, byId: ReadonlyMap<string, TaskState>): string[] {
-  return task.dependsOn.filter((id) => byId.get(id)?.status !== 'done');
+  return task.dependsOn.filter(id => byId.get(id)?.status !== 'done');
 }
 
 /** Queued tasks in queue order, numbered 1..n. */
 export function queueEntries(tasks: readonly TaskState[]): QueueEntry[] {
   const byId = tasksById(tasks);
+
   return orderQueue(tasks).map((task, index) => ({
     task,
     position: index + 1,
@@ -158,42 +190,61 @@ export function queueEntries(tasks: readonly TaskState[]): QueueEntry[] {
 
 /** A hold wins over waiting dependencies. */
 export function queueStatus(entry: { readonly waitsFor: readonly string[]; readonly hold?: Hold }): QueueStatus {
-  if (entry.hold !== undefined) return 'held';
+  if (entry.hold !== undefined) {
+    return 'held';
+  }
+
   return entry.waitsFor.length > 0 ? 'waiting' : 'queued';
 }
 
 /** `tasks` with each change's rank applied. */
 export function withRanks(tasks: readonly TaskState[], changes: readonly RankChange[]): TaskState[] {
-  const ranks = new Map(changes.map((change) => [change.taskId, change.queueRank]));
-  return tasks.map((task) => {
+  const ranks = new Map(changes.map(change => [change.taskId, change.queueRank]));
+
+  return tasks.map(task => {
     const queueRank = ranks.get(task.id);
+
     return queueRank === undefined ? task : { ...task, queueRank };
   });
 }
 
 /** Throws a one-line FactoryError when no task has this id. */
 export function requireKnownTask(byId: ReadonlyMap<string, TaskState>, taskId: string): void {
-  if (!byId.has(taskId)) throw new FactoryError(`${taskId} does not exist.`);
+  if (!byId.has(taskId)) {
+    throw new FactoryError(`${taskId} does not exist.`);
+  }
 }
 
 /** Throws a one-line FactoryError when the id names a cancelled task, which can never satisfy a dependency. */
 export function requireNotCancelled(byId: ReadonlyMap<string, TaskState>, taskId: string): void {
-  if (byId.get(taskId)?.status === 'cancelled') throw new FactoryError(`${taskId} is cancelled; nothing can wait for it.`);
+  if (byId.get(taskId)?.status === 'cancelled') {
+    throw new FactoryError(`${taskId} is cancelled; nothing can wait for it.`);
+  }
 }
 
 /** The dependency path from `from` to `to`, both included; undefined when `to` is unreachable. */
 function dependencyPath(byId: ReadonlyMap<string, TaskState>, from: string, to: string): string[] | undefined {
   const seen = new Set<string>();
+
   const walk = (id: string): string[] | undefined => {
-    if (id === to) return [id];
-    if (seen.has(id)) return undefined;
+    if (id === to) {
+      return [id];
+    }
+    if (seen.has(id)) {
+      return undefined;
+    }
     seen.add(id);
+
     for (const next of byId.get(id)?.dependsOn ?? []) {
       const rest = walk(next);
-      if (rest !== undefined) return [id, ...rest];
+      if (rest !== undefined) {
+        return [id, ...rest];
+      }
     }
+
     return undefined;
   };
+
   return walk(from);
 }
 
@@ -201,8 +252,12 @@ function dependencyPath(byId: ReadonlyMap<string, TaskState>, from: string, to: 
 export function checkDependency(byId: ReadonlyMap<string, TaskState>, taskId: string, dependencyId: string): void {
   requireKnownTask(byId, dependencyId);
   requireNotCancelled(byId, dependencyId);
-  if (dependencyId === taskId) throw new FactoryError(`${taskId} cannot wait for itself.`);
+  if (dependencyId === taskId) {
+    throw new FactoryError(`${taskId} cannot wait for itself.`);
+  }
 
   const cycle = dependencyPath(byId, dependencyId, taskId);
-  if (cycle !== undefined) throw new FactoryError(`${[taskId, ...cycle].join(' -> ')} would form a cycle.`);
+  if (cycle !== undefined) {
+    throw new FactoryError(`${[taskId, ...cycle].join(' -> ')} would form a cycle.`);
+  }
 }

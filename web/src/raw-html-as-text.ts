@@ -1,4 +1,5 @@
 import type { Root } from 'mdast';
+
 import { visit } from 'unist-util-visit';
 
 /**
@@ -8,7 +9,9 @@ import { visit } from 'unist-util-visit';
 export function rawHtmlAsText() {
   return (tree: Root): void => {
     visit(tree, 'html', (node, index, parent) => {
-      if (parent === undefined || index === undefined) return;
+      if (parent === undefined || index === undefined) {
+        return;
+      }
       parent.children[index] = { type: 'text', value: node.value };
     });
   };

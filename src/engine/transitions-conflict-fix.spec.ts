@@ -2,26 +2,30 @@ import { describe, expect, it } from 'vitest';
 
 import type { Workflow } from '../config/schema.js';
 import type { InboxEvent, TaskState } from '../tasks/task-state.js';
+import type { StageResult } from './engine-contracts.js';
+
 import { EngineFixtures, FIXTURE_NOW } from '../testing/engine-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
-import type { StageResult } from './engine-contracts.js';
 import { requireStage } from './stage-lookup.js';
 import { stageSkipReason } from './stage-skip.js';
 import { applyInboxEvent, applyStageResult } from './transitions.js';
 
 const AT = '2026-01-01T12:00:00.000Z';
+
 const CONFLICT: StageResult = {
   kind: 'conflict',
   reason: 'command exited with code 1',
   files: ['a.ts', 'b.ts'],
   failureContext: 'rebase conflict: x; conflicting files:\na.ts\nb.ts',
 };
+
 const FAIL: StageResult = { kind: 'fail', reason: 'push failed', failureContext: 'tail' };
 
 const shipped = ShippedConfig.load().workflow;
+
 const buildGated: Workflow = {
   ...shipped,
-  stages: shipped.stages.map((stage) => (stage.name === 'build' ? { ...stage, gate: 'human' } : stage)),
+  stages: shipped.stages.map(stage => (stage.name === 'build' ? { ...stage, gate: 'human' } : stage)),
 };
 
 function apply(task: TaskState, result: StageResult, over: Workflow = shipped): TaskState {
@@ -41,8 +45,11 @@ function walkTo(stage: string, from: TaskState): TaskState {
   let task = from;
   while (task.stage !== stage) {
     task = apply(task, { kind: skipReason(task, task.stage) === undefined ? 'pass' : 'skipped' });
-    if (task.status === 'awaiting_gate') task = send(task, { type: 'approve', stage: task.stage, at: AT });
+    if (task.status === 'awaiting_gate') {
+      task = send(task, { type: 'approve', stage: task.stage, at: AT });
+    }
   }
+
   return task;
 }
 
@@ -51,7 +58,7 @@ function conflictAt(stage: string, over: Workflow = shipped): TaskState {
 }
 
 describe('conflict fix on the shipped workflow', () => {
-  it.each(['pr', 'merge'])('a conflict at %s records the stages to skip', (stage) => {
+  it.each(['pr', 'merge'])('a conflict at %s records the stages to skip', stage => {
     expect(conflictAt(stage)).toMatchObject({ stage: 'build', conflictFix: { stage, skips: ['structure', 'review'] } });
   });
 
@@ -67,15 +74,16 @@ describe('conflict fix on the shipped workflow', () => {
     const atReview = apply(atStructure, { kind: 'skipped' });
     const atPr = apply(atReview, { kind: 'skipped' });
 
-    expect([atStructure, atReview, atPr].map((task) => [task.stage, task.conflictFix?.stage])).toEqual([
+    expect([atStructure, atReview, atPr].map(task => [task.stage, task.conflictFix?.stage])).toEqual([
       ['structure', 'merge'],
       ['review', 'merge'],
       ['pr', undefined],
     ]);
+
     expect(atPr).not.toHaveProperty('conflictFix');
   });
 
-  it.each(['pr', 'merge'])('a later fail at %s loops back with both reviews', (stage) => {
+  it.each(['pr', 'merge'])('a later fail at %s loops back with both reviews', stage => {
     const failed = apply(walkTo(stage, conflictAt(stage)), FAIL);
 
     expect(failed).toMatchObject({ stage: 'build', status: 'ready', loops: { [stage]: 1 } });
@@ -96,7 +104,7 @@ describe('conflict fix on the shipped workflow', () => {
   it.each<InboxEvent>([
     { type: 'reply', stage: 'build', text: 'also rename it', at: AT },
     { type: 'message', text: 'also rename it', at: AT },
-  ])('a $type at the gate clears the fix', (event) => {
+  ])('a $type at the gate clears the fix', event => {
     const gated = apply(conflictAt('pr', buildGated), { kind: 'pass' }, buildGated);
 
     const revised = send(gated, event, buildGated);
@@ -106,10 +114,10 @@ describe('conflict fix on the shipped workflow', () => {
   });
 
   it.each<{ name: string; interrupt: (task: TaskState) => TaskState }>([
-    { name: 'pause', interrupt: (task) => send(task, { type: 'pause', at: AT }) },
-    { name: 'stop', interrupt: (task) => send(task, { type: 'stop', at: AT }) },
-    { name: 'a stopped run', interrupt: (task) => apply(task, { kind: 'stopped' }) },
-    { name: 'an error', interrupt: (task) => apply(task, { kind: 'error', reason: 'exit 2' }) },
+    { name: 'pause', interrupt: task => send(task, { type: 'pause', at: AT }) },
+    { name: 'stop', interrupt: task => send(task, { type: 'stop', at: AT }) },
+    { name: 'a stopped run', interrupt: task => apply(task, { kind: 'stopped' }) },
+    { name: 'an error', interrupt: task => apply(task, { kind: 'error', reason: 'exit 2' }) },
   ])('resume after $name keeps the fix', ({ interrupt }) => {
     const pending = conflictAt('pr');
 

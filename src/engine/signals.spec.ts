@@ -10,9 +10,21 @@ describe('parseSignals', () => {
     { name: 'verdict fail', turns: ['Bugs.\nVERDICT: FAIL'], expected: { verdict: 'fail' } },
     { name: 'lowercase verdict', turns: ['verdict: pass'], expected: { verdict: 'pass' } },
     { name: 'bold markdown verdict', turns: ['**VERDICT: FAIL**'], expected: { verdict: 'fail' } },
-    { name: 'last verdict in a turn wins', turns: ['VERDICT: FAIL\nfixed\nVERDICT: PASS'], expected: { verdict: 'pass' } },
-    { name: 'last verdict across turns wins', turns: ['VERDICT: PASS', 'VERDICT: FAIL'], expected: { verdict: 'fail' } },
-    { name: 'verdict from an earlier turn survives', turns: ['VERDICT: PASS', 'thanks'], expected: { verdict: 'pass' } },
+    {
+      name: 'last verdict in a turn wins',
+      turns: ['VERDICT: FAIL\nfixed\nVERDICT: PASS'],
+      expected: { verdict: 'pass' },
+    },
+    {
+      name: 'last verdict across turns wins',
+      turns: ['VERDICT: PASS', 'VERDICT: FAIL'],
+      expected: { verdict: 'fail' },
+    },
+    {
+      name: 'verdict from an earlier turn survives',
+      turns: ['VERDICT: PASS', 'thanks'],
+      expected: { verdict: 'pass' },
+    },
     { name: 'needs human yes', turns: ['NEEDS_HUMAN: YES'], expected: { needsHuman: true } },
     { name: 'needs human no', turns: ['NEEDS_HUMAN: no'], expected: { needsHuman: false } },
     { name: 'last needs human wins', turns: ['NEEDS_HUMAN: YES', 'NEEDS_HUMAN: NO'], expected: { needsHuman: false } },
@@ -37,9 +49,24 @@ describe('parseSignals', () => {
 
 describe('parseSignals flags', () => {
   it.each([
-    { name: 'requested flag no', turns: ['FINDINGS: NO'], flags: ['FINDINGS'], expected: { flags: { FINDINGS: false } } },
-    { name: 'requested flag yes', turns: ['**FINDINGS: yes**'], flags: ['FINDINGS'], expected: { flags: { FINDINGS: true } } },
-    { name: 'last flag wins', turns: ['FINDINGS: YES', 'FINDINGS: NO'], flags: ['FINDINGS'], expected: { flags: { FINDINGS: false } } },
+    {
+      name: 'requested flag no',
+      turns: ['FINDINGS: NO'],
+      flags: ['FINDINGS'],
+      expected: { flags: { FINDINGS: false } },
+    },
+    {
+      name: 'requested flag yes',
+      turns: ['**FINDINGS: yes**'],
+      flags: ['FINDINGS'],
+      expected: { flags: { FINDINGS: true } },
+    },
+    {
+      name: 'last flag wins',
+      turns: ['FINDINGS: YES', 'FINDINGS: NO'],
+      flags: ['FINDINGS'],
+      expected: { flags: { FINDINGS: false } },
+    },
     { name: 'flag not requested', turns: ['FINDINGS: NO'], flags: [], expected: {} },
     { name: 'flag inside a longer name', turns: ['NO_FINDINGS: YES'], flags: ['FINDINGS'], expected: {} },
     { name: 'requested flag missing', turns: ['All done.'], flags: ['FINDINGS'], expected: {} },

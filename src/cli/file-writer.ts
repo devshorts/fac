@@ -12,5 +12,6 @@ export function writeFileUnder(cwd: string, file: string, content: string): stri
   } catch (error) {
     throw new FactoryError(`Could not write ${file}: ${error instanceof Error ? error.message : String(error)}`);
   }
+
   return absolute;
 }

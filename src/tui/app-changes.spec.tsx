@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { FactoryError } from '../engine/errors.js';
 import type { ChangeSet } from '../git/change-set.js';
-import { GitError } from '../git/git-error.js';
 import type { TaskStatus } from '../tasks/task-state.js';
+import type { TerminalSize } from './screen-layout.js';
+
+import { FactoryError } from '../engine/errors.js';
+import { GitError } from '../git/git-error.js';
 import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
-import type { TerminalSize } from './screen-layout.js';
 
 const WIDE: TerminalSize = { columns: 120, rows: 30 };
 const NARROW: TerminalSize = { columns: 80, rows: 24 };
@@ -19,11 +20,18 @@ const TWO_HUNKS = changedFile('src/app.ts', {
   commit: 'both',
   hunks: [
     changedHunk({ start: 1, lines: ['+first', ' one', ' two'], context: 'alpha' }),
-    changedHunk({ start: 40, lines: Array.from({ length: 30 }, (_, index) => `+beta ${index}`), commit: 'uncommitted', context: 'beta' }),
+    changedHunk({
+      start: 40,
+      lines: Array.from({ length: 30 }, (_, index) => `+beta ${index}`),
+      commit: 'uncommitted',
+      context: 'beta',
+    }),
   ],
 });
+
 const OTHER = changedFile('src/other.ts', { hunks: [changedHunk({ start: 7, lines: ['-gone'] })] });
 const CHANGES = sampleChangeSet([TWO_HUNKS, OTHER]);
+
 /** 1241 rows; the second hunk starts on row 487, so one jump reaches the 500-row cap. */
 const LONG = changedFile('long.txt', {
   hunks: [
@@ -35,7 +43,9 @@ const LONG = changedFile('long.txt', {
 const harnesses: TuiHarness[] = [];
 
 afterEach(() => {
-  harnesses.splice(0).forEach((h) => h.dispose());
+  harnesses.splice(0).forEach(h => {
+    h.dispose();
+  });
 });
 
 interface Opening {
@@ -46,29 +56,42 @@ interface Opening {
 }
 
 /** The Files tab of T-001 with its list focused. */
-async function openFiles({ changes = CHANGES, status = 'running', size = WIDE, pollMs }: Opening = {}): Promise<TuiHarness> {
+async function openFiles({
+  changes = CHANGES,
+  status = 'running',
+  size = WIDE,
+  pollMs,
+}: Opening = {}): Promise<TuiHarness> {
   const h = TuiHarness.create([taskView('T-001', { status }), taskView('T-002', { status: 'paused' })], {
     size,
     ...(pollMs === undefined ? {} : { pollMs }),
   });
+
   harnesses.push(h);
   h.app.changeSet.mockReturnValue(changes);
   await h.start();
   await h.press(KEYS.enter, ...TO_FILES, KEYS.down);
   expect(h.activeTab()).toBe('Files');
+
   return h;
 }
 
 function cellOf(h: TuiHarness, text: string): { x: number; y: number } {
   const rows = h.frame().split('\n');
-  const y = rows.findIndex((row) => row.includes(text));
-  if (y < 0) throw new Error(`"${text}" is not in the frame:\n${h.frame()}`);
+  const y = rows.findIndex(row => row.includes(text));
+  if (y < 0) {
+    throw new Error(`"${text}" is not in the frame:\n${h.frame()}`);
+  }
+
   return { x: rows[y]?.indexOf(text) ?? 0, y };
 }
 
 /** The text of the hunk header whose rows carry the selection bar. */
 function selectedHunkHeader(h: TuiHarness): string | undefined {
-  return h.frame().split('\n').find((row) => /\| +@@/.test(row));
+  return h
+    .frame()
+    .split('\n')
+    .find(row => /\| +@@/.test(row));
 }
 
 describe('Files tab', () => {
@@ -80,7 +103,11 @@ describe('Files tab', () => {
     expect(h.frame()).toContain('src/app.ts  modified, committed + uncommitted');
     expect(selectedHunkHeader(h)).toContain('alpha');
     expect(h.frame()).toContain('beta  * uncommitted');
-    expect(h.footerRow().trimEnd()).toBe('up/down pick file  right/enter read diff  m ask  u refresh  esc back to tabs');
+
+    expect(h.footerRow().trimEnd()).toBe(
+      'up/down pick file  right/enter read diff  m ask  u refresh  esc back to tabs'
+    );
+
     expect(h.styledFrame().styleOf('+first')?.fg).toBe(PALETTE.green);
   });
 
@@ -105,7 +132,7 @@ describe('Files tab', () => {
     expect(h.app.changeSet).toHaveBeenCalledTimes(1);
 
     h.app.worktreeHead.mockReturnValue('def456');
-    await h.waitFor((frame) => frame.includes('1 file +0 -1'));
+    await h.waitFor(frame => frame.includes('1 file +0 -1'));
 
     expect(h.app.changeSet).toHaveBeenCalledTimes(2);
   });
@@ -174,7 +201,11 @@ describe('Files tab', () => {
   });
 
   it.each<{ name: string; changes: ChangeSet; texts: string[] }>([
-    { name: 'no changes', changes: sampleChangeSet([]), texts: ['0 files', 'No changes yet.', 'The branch and worktree match origin/main.'] },
+    {
+      name: 'no changes',
+      changes: sampleChangeSet([]),
+      texts: ['0 files', 'No changes yet.', 'The branch and worktree match origin/main.'],
+    },
     {
       name: 'a cleaned task whose branch is gone',
       changes: sampleChangeSet([], { kind: 'gone' }),
@@ -193,11 +224,14 @@ describe('Files tab', () => {
   ])('shows $name', async ({ changes, texts }) => {
     const h = await openFiles({ changes });
 
-    texts.forEach((text) => expect(h.frame()).toContain(text));
+    texts.forEach(text => {
+      expect(h.frame()).toContain(text);
+    });
   });
 
   it('shows a git failure and retries with u', async () => {
     const h = await openFiles();
+
     h.app.changeSet.mockImplementationOnce(() => {
       throw new GitError(['diff'], 'fatal: bad object abc\n');
     });
@@ -295,11 +329,13 @@ describe('Files message input', () => {
 
   it('keeps the draft and shows why when nothing heard the message', async () => {
     const h = await openFiles({ status: 'blocked' });
+
     h.app.say.mockImplementation(() => {
       throw new FactoryError(
-        'Nothing would hear this: T-001 is blocked with no running driver and no agent session at stage merge. Use `fac resume T-001` first.',
+        'Nothing would hear this: T-001 is blocked with no running driver and no agent session at stage merge. Use `fac resume T-001` first.'
       );
     });
+
     await h.press('m');
     await h.type('is rank ever undefined?');
     await h.press(KEYS.enter);
@@ -314,9 +350,11 @@ describe('Files message input', () => {
 
   it('clears the draft of a queued message when the task does not resume', async () => {
     const h = await openFiles({ status: 'blocked' });
+
     h.app.resume.mockImplementation(() => {
       throw new FactoryError('the driver did not start');
     });
+
     await h.press('m');
     await h.type('is rank ever undefined?');
     await h.press(KEYS.enter);
@@ -364,6 +402,7 @@ describe('Files message input', () => {
       brief: 'src/other.ts (committed) lines 7-7:\n\nput it back',
       after: [],
     });
+
     expect(h.frame()).toContain('Created T-002; queued until a slot is free.  Follow up on src/other.ts');
   });
 

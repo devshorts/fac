@@ -1,4 +1,4 @@
-import { span, spansWidth, type Span, type StyledLine } from './styled-text.js';
+import { span, type Span, spansWidth, type StyledLine } from './styled-text.js';
 
 interface Range {
   readonly start: number;
@@ -21,6 +21,7 @@ function wrapRanges(text: string, firstWidth: number, continuationWidth: number)
     start = breaksAtSpace ? end + 1 : end;
     width = continuationWidth;
   }
+
   return [...ranges, { start, end: text.length }];
 }
 
@@ -28,6 +29,7 @@ function wrapRanges(text: string, firstWidth: number, continuationWidth: number)
 function sliceSpans(spans: readonly Span[], range: Range): Span[] {
   const pieces: Span[] = [];
   let offset = 0;
+
   for (const piece of spans) {
     const from = Math.max(range.start - offset, 0);
     const to = Math.min(range.end - offset, piece.text.length);
@@ -36,13 +38,15 @@ function sliceSpans(spans: readonly Span[], range: Range): Span[] {
     }
     offset += piece.text.length;
   }
+
   return pieces;
 }
 
 /** Word-wraps each plain line to `width` columns; words longer than the width hard-break. Never adds "...". */
 export function wrapLines(lines: readonly string[], width: number): string[] {
   const columns = Math.max(width, 1);
-  return lines.flatMap((line) => wrapRanges(line, columns, columns).map((range) => line.slice(range.start, range.end)));
+
+  return lines.flatMap(line => wrapRanges(line, columns, columns).map(range => line.slice(range.start, range.end)));
 }
 
 /**
@@ -52,9 +56,10 @@ export function wrapLines(lines: readonly string[], width: number): string[] {
 export function wrapSpans(spans: readonly Span[], request: { width: number; indent: number }): StyledLine[] {
   const width = Math.max(request.width, 1);
   const indent = width < request.indent + 1 ? 0 : request.indent;
-  const text = spans.map((piece) => piece.text).join('');
+  const text = spans.map(piece => piece.text).join('');
   const ranges = wrapRanges(text, width, width - indent);
   const padding = indent > 0 ? [span(' '.repeat(indent), 'text')] : [];
+
   return ranges.map((range, index) => ({
     spans: index === 0 ? sliceSpans(spans, range) : [...padding, ...sliceSpans(spans, range)],
   }));
@@ -64,11 +69,18 @@ export function wrapSpans(spans: readonly Span[], request: { width: number; inde
  * A dim label padded to `labelWidth`, then the value; the value wraps on its own, so it starts on the label row and
  * wrapped value rows start under it. Too narrow for a value column: label and value wrap together.
  */
-export function labelledRow(label: string, value: readonly Span[], request: { labelWidth: number; width: number }): StyledLine[] {
+export function labelledRow(
+  label: string,
+  value: readonly Span[],
+  request: { labelWidth: number; width: number }
+): StyledLine[] {
   const labelSpan = span(label.padEnd(request.labelWidth), 'dim');
   const valueWidth = request.width - labelSpan.text.length;
-  if (valueWidth < 1) return wrapSpans([labelSpan, ...value], { width: request.width, indent: request.labelWidth });
+  if (valueWidth < 1) {
+    return wrapSpans([labelSpan, ...value], { width: request.width, indent: request.labelWidth });
+  }
   const padding = span(' '.repeat(labelSpan.text.length), 'text');
+
   return wrapSpans(value, { width: valueWidth, indent: 0 }).map((row, index) => ({
     spans: [index === 0 ? labelSpan : padding, ...row.spans],
   }));
@@ -86,33 +98,51 @@ const CUT_START = '..';
 
 /** `text` cut to at most `width` characters, ending in ELLIPSIS when cut. */
 export function truncateText(text: string, width: number): string {
-  if (text.length <= width) return text;
+  if (text.length <= width) {
+    return text;
+  }
   const keep = Math.max(width - ELLIPSIS.length, 0);
+
   return `${text.slice(0, keep)}${ELLIPSIS.slice(0, Math.max(width - keep, 0))}`;
 }
 
 /** The first `rows` lines, each at most `width` wide; the last one ends in ELLIPSIS when lines were cut. */
 export function cutLines(lines: readonly StyledLine[], request: { rows: number; width: number }): StyledLine[] {
-  if (lines.length <= request.rows) return [...lines];
+  if (lines.length <= request.rows) {
+    return [...lines];
+  }
   const kept = lines.slice(0, Math.max(request.rows, 0));
+
   return kept.map((line, index) =>
-    index === kept.length - 1 ? { spans: truncateSpans([...line.spans, span(ELLIPSIS, 'text')], request.width) } : line,
+    index === kept.length - 1 ? { spans: truncateSpans([...line.spans, span(ELLIPSIS, 'text')], request.width) } : line
   );
 }
 
 /** `text` cut to at most `width` characters by losing its start, which `..` replaces. */
 export function truncateStart(text: string, width: number): string {
-  if (text.length <= width) return text;
+  if (text.length <= width) {
+    return text;
+  }
   const keep = Math.max(width - CUT_START.length, 0);
+
   return `${CUT_START.slice(0, Math.max(width, 0))}${text.slice(text.length - keep)}`;
 }
 
 /** Spans cut to at most `width` characters, ending in ELLIPSIS (styled as the last kept piece) when cut. */
 export function truncateSpans(spans: readonly Span[], width: number): Span[] {
-  if (width <= 0) return [];
-  if (spansWidth(spans) <= width) return [...spans];
+  if (width <= 0) {
+    return [];
+  }
+  const [first] = spans;
+  if (first === undefined || spansWidth(spans) <= width) {
+    return [...spans];
+  }
   const keep = Math.max(width - ELLIPSIS.length, 0);
   const kept = clipSpans(spans, keep);
-  const last = kept.at(-1) ?? { ...spans[0]!, text: '' };
-  return [...kept.slice(0, kept.length === 0 ? 0 : -1), { ...last, text: `${last.text}${ELLIPSIS.slice(0, width - keep)}` }];
+  const last = kept.at(-1) ?? { ...first, text: '' };
+
+  return [
+    ...kept.slice(0, kept.length === 0 ? 0 : -1),
+    { ...last, text: `${last.text}${ELLIPSIS.slice(0, width - keep)}` },
+  ];
 }

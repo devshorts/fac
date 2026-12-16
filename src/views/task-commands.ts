@@ -1,4 +1,4 @@
-import { withoutRecommended, type GateQuestion } from '../tasks/gate-questions.js';
+import { type GateQuestion, withoutRecommended } from '../tasks/gate-questions.js';
 import { shellQuote } from './task-labels.js';
 
 export function approveCommandLine(taskId: string): string {
@@ -17,5 +17,6 @@ export function openCommandLine(taskId: string): string {
 export function answerCommandLine(taskId: string, question: GateQuestion): string {
   const choice = withoutRecommended(question.options[0]?.label ?? '');
   const answers = { answers: { [question.id]: question.multiSelect ? [choice] : choice } };
+
   return `fac answer ${taskId} --json ${shellQuote(JSON.stringify(answers))}`;
 }

@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { z } from 'zod';
 
@@ -27,15 +26,14 @@ export class FileUiPreferences implements UiPreferencesStore {
 
   load(): UiPreferences {
     const parsed = UiPreferencesSchema.safeParse(this.loadRaw());
+
     return parsed.success ? parsed.data : {};
   }
 
   save(preferences: UiPreferences): void {
-    const merged = this.loadRaw();
-    for (const key of Object.keys(UiPreferencesSchema.shape) as (keyof UiPreferences)[]) {
-      if (preferences[key] === undefined) delete merged[key];
-      else merged[key] = preferences[key];
-    }
+    const cleared = Object.fromEntries(Object.keys(UiPreferencesSchema.shape).map(key => [key, undefined]));
+    // stringifyYaml drops undefined values, which removes the preferences that are not set.
+    const merged = { ...this.loadRaw(), ...cleared, ...preferences };
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     fs.writeFileSync(this.file, stringifyYaml(merged));
   }
@@ -44,6 +42,7 @@ export class FileUiPreferences implements UiPreferencesStore {
   private loadRaw(): Record<string, unknown> {
     try {
       const raw: unknown = parseYaml(fs.readFileSync(this.file, 'utf8'));
+
       return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
     } catch {
       return {};
@@ -68,6 +67,8 @@ export interface SplitRatioStore {
 export function dashboardSplitStore(store: UiPreferencesStore): SplitRatioStore {
   return {
     load: () => store.load().dashboardSplit,
-    save: (ratio) => store.save({ ...store.load(), dashboardSplit: ratio }),
+    save: ratio => {
+      store.save({ ...store.load(), dashboardSplit: ratio });
+    },
   };
 }

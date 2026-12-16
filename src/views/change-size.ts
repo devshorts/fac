@@ -1,6 +1,7 @@
 import type { TaskView } from '../engine/engine-contracts.js';
-import { sumDiffTotals, type DiffTotals } from '../git/diff-totals.js';
 import type { WorktreeChanges } from '../git/git-service.js';
+
+import { type DiffTotals, sumDiffTotals } from '../git/diff-totals.js';
 
 /** WorktreeChanges reduced to one total per side. */
 export interface ChangeSize {
@@ -23,16 +24,21 @@ export interface DiffTotalsParts {
 }
 
 export function diffTotalsParts({ files, insertions, deletions }: DiffTotals): DiffTotalsParts {
-  return { files: `${files} ${files === 1 ? 'file' : 'files'}`, insertions: `+${insertions}`, deletions: `-${deletions}` };
+  return {
+    files: `${files} ${files === 1 ? 'file' : 'files'}`,
+    insertions: `+${insertions}`,
+    deletions: `-${deletions}`,
+  };
 }
 
 /** "12 files +340 -80", or "1 file +2 -0". */
 export function diffTotalsLabel(diff: DiffTotals): string {
   const { files, insertions, deletions } = diffTotalsParts(diff);
+
   return `${files} ${insertions} ${deletions}`;
 }
 
 /** Changes only when the task or its number of ended runs changes, so change size is re-read when a run ends. */
 export function changeSizeKey(view: TaskView): string {
-  return `${view.task.id}:${view.task.runs.filter((run) => run.endedAt !== undefined).length}`;
+  return `${view.task.id}:${view.task.runs.filter(run => run.endedAt !== undefined).length}`;
 }

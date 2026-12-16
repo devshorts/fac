@@ -208,11 +208,14 @@ export function withRanks(tasks: readonly TaskState[], changes: readonly RankCha
   });
 }
 
-/** Throws a one-line FactoryError when no task has this id. */
-export function requireKnownTask(byId: ReadonlyMap<string, TaskState>, taskId: string): void {
-  if (!byId.has(taskId)) {
+/** The task with this id; throws a one-line FactoryError when there is none. */
+export function requireKnownTask(byId: ReadonlyMap<string, TaskState>, taskId: string): TaskState {
+  const task = byId.get(taskId);
+  if (task === undefined) {
     throw new FactoryError(`${taskId} does not exist.`);
   }
+
+  return task;
 }
 
 /** Throws a one-line FactoryError when the id names a cancelled task, which can never satisfy a dependency. */

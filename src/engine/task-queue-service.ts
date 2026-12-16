@@ -36,29 +36,42 @@ function withHold(task: TaskState, hold: Hold | undefined): TaskState {
 }
 
 /**
- * The only writer of queue fields (queueRank, dependsOn, hold). Each write takes the task's driver lock for its
- * read-modify-write, so it never races a driver, and touches only tasks that are still queued.
+ * The only writer of queue fields (queueRank, dependsOn, hold). A rank or hold write takes the task's driver lock for
+ * its read-modify-write, so it never races a driver. A dependency write goes through TaskStore.editDependencies, which
+ * checks and writes under one lock for all tasks. Both touch only tasks that are still queued.
  */
 export class TaskQueueService {
   constructor(private readonly deps: TaskQueueServiceDeps) {}
 
   addDependency(taskId: string, dependencyId: string): void {
-    checkDependency(tasksById(this.knownTasks(taskId)), taskId, dependencyId);
+    this.deps.store.editDependencies(edit => {
+      const byId = tasksById(edit.tasks);
+      const task = requireKnownTask(byId, taskId);
+      checkDependency(byId, taskId, dependencyId);
+      if (!this.isWaitingInQueue(task)) {
+        throw startedError(taskId);
+      }
 
-    this.lockedPatch(taskId, task =>
-      task.dependsOn.includes(dependencyId) ? task : { ...task, dependsOn: [...task.dependsOn, dependencyId] }
-    );
+      if (!task.dependsOn.includes(dependencyId)) {
+        edit.setDependsOn(taskId, [...task.dependsOn, dependencyId]);
+      }
+    });
   }
 
   /** Removes taskId from dependsOn of every queued task; returns the ids it patched. Skips locked or started tasks. */
   dropDependency(taskId: string): string[] {
-    const dependents = this.deps.store.list().filter(task => isQueued(task) && task.dependsOn.includes(taskId));
+    return this.deps.store.editDependencies(edit => {
+      const dependents = edit.tasks.filter(task => task.dependsOn.includes(taskId) && this.isWaitingInQueue(task));
 
-    return dependents
-      .filter(dependent =>
-        this.patchIfQueued(dependent.id, task => ({ ...task, dependsOn: task.dependsOn.filter(id => id !== taskId) }))
-      )
-      .map(dependent => dependent.id);
+      dependents.forEach(dependent => {
+        edit.setDependsOn(
+          dependent.id,
+          dependent.dependsOn.filter(id => id !== taskId)
+        );
+      });
+
+      return dependents.map(dependent => dependent.id);
+    });
   }
 
   move(taskId: string, move: QueueMove): void {
@@ -120,6 +133,11 @@ export class TaskQueueService {
         throw startedError(change.taskId);
       }
     }
+  }
+
+  /** False once a driver took the task, even before it records a run. */
+  private isWaitingInQueue(task: TaskState): boolean {
+    return isQueued(task) && !this.deps.store.isDriverAlive(task.id);
   }
 
   private knownTasks(taskId: string): TaskState[] {

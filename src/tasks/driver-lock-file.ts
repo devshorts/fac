@@ -144,8 +144,13 @@ export class DriverLockFile {
     fs.rmSync(parked, { force: true });
   }
 
+  /** True when the path is free. A missing lock needs no rename, which could move aside one taken since. */
   private stealIfStale(): boolean {
-    if (this.isHeldByLiveProcess()) {
+    const content = this.read(this.options.path);
+    if (content === 'missing') {
+      return true;
+    }
+    if (!this.isStaleContent(content, this.options.path)) {
       return false;
     }
     const parked = `${this.options.path}.stale-${this.options.uniqueSuffix()}`;

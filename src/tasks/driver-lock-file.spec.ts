@@ -45,6 +45,40 @@ describe('DriverLockFile', () => {
     expect(fs.readdirSync(dir)).toEqual(['driver.lock']);
   });
 
+  it('never moves aside a lock that was released and taken again before the steal', () => {
+    fs.writeFileSync(lockPath, JSON.stringify(OTHER));
+    const rename = vi.spyOn(fs, 'renameSync');
+    const suffixes = ['create', 'next'];
+
+    const lock = new DriverLockFile({
+      path: lockPath,
+      isPidAlive: () => true,
+      uniqueSuffix: () => {
+        const suffix = suffixes.shift() ?? 'last';
+        if (suffix === 'next') {
+          fs.writeFileSync(lockPath, JSON.stringify(OTHER));
+        }
+
+        return suffix;
+      },
+      now: () => now,
+    });
+
+    const link = fs.linkSync;
+
+    vi.spyOn(fs, 'linkSync').mockImplementationOnce((from, to) => {
+      try {
+        link(from, to);
+      } finally {
+        fs.rmSync(lockPath);
+      }
+    });
+
+    expect(lock.acquire(OWNER)).toBeUndefined();
+    expect(rename).not.toHaveBeenCalled();
+    expect(JSON.parse(fs.readFileSync(lockPath, 'utf8'))).toEqual(OTHER);
+  });
+
   it('treats an unparseable lock as held', () => {
     writeLockAgedSeconds('', 0);
 

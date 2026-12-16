@@ -77,10 +77,9 @@ export class TaskRecord {
     if (this.deps.halted()) {
       return this.current;
     }
-    this.current = next;
-    this.deps.store.save(next);
+    this.current = this.deps.store.save(next);
 
-    return next;
+    return this.current;
   }
 
   startRun(run: NewRun): StartedRun {

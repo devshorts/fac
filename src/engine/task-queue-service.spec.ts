@@ -1,8 +1,10 @@
+import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskState } from '../tasks/task-state.js';
 import type { DriverLock } from '../tasks/task-store.js';
 
+import { FileTaskStore } from '../tasks/file-task-store.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { FactoryError } from './errors.js';
 import { TaskQueueService } from './task-queue-service.js';
@@ -140,6 +142,36 @@ describe('TaskQueueService', () => {
     expect(() => {
       q.service.setHold('T-009', undefined);
     }).toThrow('T-009 does not exist.');
+  });
+
+  it('checks for a cycle only once it holds the state lock', () => {
+    const q = new QueueFixture();
+    const { paths } = q.h.repo;
+    const first = q.h.newTask('First');
+    const second = q.h.newTask('Second');
+    fs.writeFileSync(paths.stateLockFile, JSON.stringify({ pid: 4242, startedAt: q.h.at() }));
+
+    const otherProcessAddsTheReverse = (): void => {
+      const file = paths.stateFile(second.id);
+
+      fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('dependsOn: []', `dependsOn:\n  - ${first.id}`));
+
+      fs.rmSync(paths.stateLockFile);
+    };
+
+    const service = new TaskQueueService({
+      store: new FileTaskStore(paths, q.h.env, { isPidAlive: () => true, wait: otherProcessAddsTheReverse }),
+      maxParallel: 3,
+      driverStarter: q.h.starter,
+      viewOf: task => q.h.app.getTask(task.id),
+    });
+
+    expect(() => {
+      service.addDependency(first.id, second.id);
+    }).toThrow(`${first.id} -> ${second.id} -> ${first.id} would form a cycle.`);
+
+    expect(q.h.task(first.id).dependsOn).toEqual([]);
+    expect(q.h.task(second.id).dependsOn).toEqual([first.id]);
   });
 
   it('requireDependencies accepts known ids and rejects an unknown one', () => {

@@ -4,10 +4,11 @@ import YAML from 'yaml';
 
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import type { DriverLock, LiveDriver, TaskStore } from './task-store.js';
+import type { DependencyEdit, DriverLock, LiveDriver, TaskStore } from './task-store.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { DriverLockFile, type PidProbe, probePid } from './driver-lock-file.js';
+import { StateLock } from './state-lock.js';
 import { type InboxEvent, InboxEventSchema, type TaskState, TaskStateSchema } from './task-state.js';
 
 const TASK_ID = /^T-(\d{3,})$/;
@@ -16,11 +17,14 @@ const CARRIAGE_RETURN = 0x0d;
 export interface FileTaskStoreOptions {
   isPidAlive?: PidProbe;
   pid?: number;
+  /** Blocks the thread between tries for the state lock; see StateLockOptions. */
+  wait?: (ms: number) => void;
 }
 
 export class FileTaskStore implements TaskStore {
   private readonly isPidAlive: PidProbe;
   private readonly pid: number;
+  private readonly stateLock: StateLock;
 
   constructor(
     private readonly paths: FactoryPaths,
@@ -29,6 +33,15 @@ export class FileTaskStore implements TaskStore {
   ) {
     this.isPidAlive = options.isPidAlive ?? probePid;
     this.pid = options.pid ?? process.pid;
+
+    this.stateLock = new StateLock({
+      path: paths.stateLockFile,
+      pid: this.pid,
+      isPidAlive: this.isPidAlive,
+      uniqueSuffix: () => env.uuid(),
+      now: () => env.now(),
+      wait: options.wait,
+    });
   }
 
   acquireLock(taskId: string): DriverLock | undefined {
@@ -69,8 +82,19 @@ export class FileTaskStore implements TaskStore {
     return files.map(fileSignature).join('|');
   }
 
+  editDependencies<T>(edit: (edit: DependencyEdit) => T): T {
+    return this.stateLock.run(() =>
+      edit({
+        tasks: this.list(),
+        setDependsOn: (taskId, dependsOn) => {
+          this.writeState({ ...this.load(taskId), dependsOn: [...dependsOn] });
+        },
+      })
+    );
+  }
+
   init(state: TaskState): void {
-    this.save(state);
+    this.stateLock.run(() => this.writeState(state));
   }
 
   isDriverAlive(taskId: string): boolean {
@@ -143,9 +167,12 @@ export class FileTaskStore implements TaskStore {
     this.writeAtomically(filePath, replaced, fs.statSync(filePath).mtime);
   }
 
-  save(state: TaskState): void {
-    const valid = TaskStateSchema.parse(state);
-    this.writeAtomically(this.paths.stateFile(valid.id), YAML.stringify(valid));
+  save(state: TaskState): TaskState {
+    return this.stateLock.run(() => {
+      const dependsOn = this.tryLoad(state.id)?.dependsOn ?? state.dependsOn;
+
+      return this.writeState({ ...state, dependsOn });
+    });
   }
 
   taskFileMtime(taskId: string, name: string): Date | undefined {
@@ -245,6 +272,14 @@ export class FileTaskStore implements TaskStore {
       fs.utimesSync(tmp, mtime, mtime);
     }
     fs.renameSync(tmp, filePath);
+  }
+
+  /** Call only while the state lock is held. */
+  private writeState(state: TaskState): TaskState {
+    const valid = TaskStateSchema.parse(state);
+    this.writeAtomically(this.paths.stateFile(valid.id), YAML.stringify(valid));
+
+    return valid;
   }
 }
 

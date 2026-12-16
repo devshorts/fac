@@ -56,6 +56,18 @@ describe('TaskRecord', () => {
     expect(savedRun(runId)?.durationMs).toBe(0);
   });
 
+  it('takes over a dependency written since its last save', () => {
+    store.editDependencies(edit => {
+      edit.setDependsOn(record.taskId, ['T-008']);
+    });
+
+    const returned = record.update(task => ({ ...task, note: 'working' }));
+
+    expect(returned).toMatchObject({ note: 'working', dependsOn: ['T-008'] });
+    expect(record.state).toEqual(returned);
+    expect(store.load(record.taskId)).toEqual(returned);
+  });
+
   it('records a skip as a finished run without a log file', () => {
     env.setNow(new Date('2026-03-01T10:00:00.000Z'));
 

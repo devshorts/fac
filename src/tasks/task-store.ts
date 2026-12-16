@@ -10,6 +10,14 @@ export interface LiveDriver {
   readonly startedAt: string | undefined;
 }
 
+/** Valid only inside the editDependencies callback. */
+export interface DependencyEdit {
+  /** Every readable task, sorted by id, read under the lock. */
+  readonly tasks: readonly TaskState[];
+  /** Writes dependsOn and leaves every other field as it is on disk. */
+  setDependsOn(taskId: string, dependsOn: readonly string[]): void;
+}
+
 /** File-backed task persistence under .factory/tasks/<id>/. Implemented by FileTaskStore. */
 export interface TaskStore {
   /** Atomically claims the next free T-NNN by mkdir of its task folder. */
@@ -23,8 +31,13 @@ export interface TaskStore {
   load(taskId: string): TaskState;
   /** Differs from an earlier result once state.yaml or a named task file was written, replaced, added or removed. */
   contentSignature(taskId: string, fileNames: readonly string[]): string;
-  /** Validates, then writes via temp file + rename so readers never see a torn file. */
-  save(state: TaskState): void;
+  /**
+   * Validates, then writes via temp file + rename so readers never see a torn file. Keeps the dependsOn on disk
+   * (state.dependsOn when there is no readable file) and returns the state it wrote.
+   */
+  save(state: TaskState): TaskState;
+  /** The only way to change dependsOn after init. No state.yaml is written by anyone else while edit runs. */
+  editDependencies<T>(edit: (edit: DependencyEdit) => T): T;
   appendInbox(taskId: string, event: InboxEvent): void;
   /** Events from line index fromLine onward. Malformed lines are skipped but still advance the cursor. */
   readInbox(taskId: string, fromLine: number): { events: InboxEvent[]; nextCursor: number };

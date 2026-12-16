@@ -14,6 +14,11 @@ export class FactoryPaths {
     return path.join(this.factoryDir, 'personas');
   }
 
+  /** Held while any task's state.yaml is written. */
+  get stateLockFile(): string {
+    return path.join(this.tasksDir, 'state.lock');
+  }
+
   get tasksDir(): string {
     return path.join(this.factoryDir, 'tasks');
   }

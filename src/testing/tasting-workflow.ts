@@ -2,7 +2,7 @@ import { onTestFinished } from 'vitest';
 
 import type { FactoryConfig } from '../config/schema.js';
 import type { GateQuestions } from '../tasks/gate-questions.js';
-import type { TaskState } from '../tasks/task-state.js';
+import type { TaskState, TaskStatus } from '../tasks/task-state.js';
 import type { ScriptedRun, ScriptedTurn } from './fake-runner.js';
 import type { PersonaInput, TempRepoInput, WorkflowInput } from './temp-repo.js';
 
@@ -13,6 +13,9 @@ export type Taster = 'heat' | 'salt' | 'sour';
 
 type StageInput = WorkflowInput['stages'][number];
 type EntryInput = Extract<StageInput, { personas: unknown }>['personas'][number];
+
+/** What each taster does in one round of the `taste` stage; a taster left out passes. */
+export type TasteRound = Partial<Record<Taster, TasteOptions>>;
 
 /** The order the `taste` stage lists its personas in. */
 const TASTERS: readonly Taster[] = ['salt', 'heat', 'sour'];
@@ -52,16 +55,9 @@ export class TastingWorkflow {
     return { turns: [{ text: 'Cooked.', ...turn }] };
   }
 
-  /** Drives a new task until salt crashes, so it rests as failed at `taste` with a run of every taster. */
-  static async failedTask(h: DriverHarness): Promise<TaskState> {
-    const task = h.newTask();
-    h.runner.enqueue(TastingWorkflow.cook(), ...TastingWorkflow.tasteRound({ salt: { exitCode: 2 } }));
-    const failed = await h.drive(task.id);
-    if (failed.status !== 'failed') {
-      throw new Error(`expected failed, got ${failed.status}`);
-    }
-
-    return failed;
+  /** Drives a new task through a round with a crash, by default salt's, so it rests as failed at `taste`. */
+  static failedTask(h: DriverHarness, round: TasteRound = { salt: { exitCode: 2 } }): Promise<TaskState> {
+    return TastingWorkflow.taskAfterRound(h, round, 'failed');
   }
 
   /** A valid gate file of the `taste` stage with one question per id, worded so that no two tasters ask the same. */
@@ -111,8 +107,29 @@ export class TastingWorkflow {
   }
 
   /** One round of the `taste` stage: a run per taster, in list order. */
-  static tasteRound(options: Partial<Record<Taster, TasteOptions>> = {}): ScriptedRun[] {
+  static tasteRound(options: TasteRound = {}): ScriptedRun[] {
     return TASTERS.map(taster => TastingWorkflow.taste(taster, options[taster]));
+  }
+
+  /** The persona of each `taste` run, in the order the runs started. */
+  static tasters(task: TaskState): (string | undefined)[] {
+    return task.runs.filter(run => run.stage === 'taste').map(run => run.persona);
+  }
+
+  /** Drives a new task through cook and one round of a gated `taste` stage, so it waits at the gate. */
+  static waitingTask(h: DriverHarness, round: TasteRound = {}): Promise<TaskState> {
+    return TastingWorkflow.taskAfterRound(h, round, 'awaiting_gate');
+  }
+
+  private static async taskAfterRound(h: DriverHarness, round: TasteRound, status: TaskStatus): Promise<TaskState> {
+    const task = h.newTask();
+    h.runner.enqueue(TastingWorkflow.cook(), ...TastingWorkflow.tasteRound(round));
+    const rested = await h.drive(task.id);
+    if (rested.status !== status) {
+      throw new Error(`expected ${status}, got ${rested.status}: ${rested.note}`);
+    }
+
+    return rested;
   }
 
   config(): FactoryConfig {

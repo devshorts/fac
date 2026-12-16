@@ -6,14 +6,10 @@ import type { RunRecord, TaskState } from '../tasks/task-state.js';
 
 import { TastingWorkflow } from '../testing/tasting-workflow.js';
 
-const { cook, harness, serve, taste, tasteRound } = TastingWorkflow;
+const { cook, harness, serve, taste, tasters, tasteRound } = TastingWorkflow;
 
 function stages(task: TaskState): string[] {
   return task.runs.map(run => run.stage);
-}
-
-function tasters(task: TaskState): (string | undefined)[] {
-  return task.runs.filter(run => run.stage === 'taste').map(run => run.persona);
 }
 
 describe('a stage with several personas', () => {

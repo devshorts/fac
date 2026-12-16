@@ -4,11 +4,9 @@ import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import type { DriverHarness } from '../testing/driver-harness.js';
 import type { RecordedRun } from '../testing/fake-runner.js';
 
-import { type TasteOptions, type Taster, TastingWorkflow } from '../testing/tasting-workflow.js';
+import { type TasteOptions, type TasteRound, TastingWorkflow } from '../testing/tasting-workflow.js';
 
-const { cook, gateFile, harness, serve, taste, tasteRound } = TastingWorkflow;
-
-type Round = Partial<Record<Taster, TasteOptions>>;
+const { cook, failedTask, gateFile, harness, serve, taste, tasters, tasteRound, waitingTask } = TastingWorkflow;
 
 const NO_HUMAN: TasteOptions = { signals: ['NEEDS_HUMAN: NO'] };
 const YES_HUMAN: TasteOptions = { signals: ['NEEDS_HUMAN: YES'] };
@@ -21,10 +19,6 @@ function tastings(task: TaskState): RunRecord[] {
   return task.runs.filter(run => run.stage === 'taste');
 }
 
-function tasters(task: TaskState): (string | undefined)[] {
-  return tastings(task).map(run => run.persona);
-}
-
 function sessions(runs: readonly Pick<RunRecord, 'sessionId'>[]): (string | undefined)[] {
   return runs.map(run => run.sessionId);
 }
@@ -33,32 +27,23 @@ function resumed(runs: readonly RecordedRun[]): (string | undefined)[] {
   return runs.map(run => run.request.resumeSessionId);
 }
 
-/** Drives a new task through cook and one round of `taste` to the gate. */
-async function waitingTask(h: DriverHarness, round: Round = {}): Promise<TaskState> {
-  const task = h.newTask();
-  h.runner.enqueue(cook(), ...tasteRound(round));
-  const waiting = await h.drive(task.id);
-  if (waiting.status !== 'awaiting_gate') {
-    throw new Error(`expected awaiting_gate, got ${waiting.status}: ${waiting.note}`);
-  }
+/**
+ * Drives a task to the start of its second round, which leaves sour out: in the first, salt made the task small and heat
+ * crashed. The stage must take sour for medium and large tasks only.
+ */
+async function secondRoundWithoutSour(
+  h: DriverHarness,
+  first: Pick<TasteRound, 'salt' | 'sour'> = {}
+): Promise<string> {
+  const { id } = await failedTask(h, {
+    salt: { ...first.salt, signals: ['SIZE: SMALL', ...(first.salt?.signals ?? [])] },
+    heat: { exitCode: 2 },
+    sour: first.sour,
+  });
 
-  return waiting;
-}
+  h.app.resume(id);
 
-/** Sends the message right after agent run `callNumber` returns, so fac delivers it to that session as a late message. */
-function sayAfterRun(h: DriverHarness, callNumber: number, send: () => void): void {
-  const play = h.runner.run.bind(h.runner);
-  let calls = 0;
-
-  h.runner.run = async request => {
-    const outcome = await play(request);
-    calls += 1;
-    if (calls === callNumber) {
-      send();
-    }
-
-    return outcome;
-  };
+  return id;
 }
 
 describe('the gate of a stage with several personas', () => {
@@ -177,25 +162,14 @@ describe('the gate files of a stage with several personas', () => {
 
   it('drops the questions of a persona the new round leaves out', async () => {
     const h = harness({ taste: { gate: 'human' }, entries: { sour: NOT_WHEN_SMALL } });
-    const task = h.newTask();
+    const taskId = await secondRoundWithoutSour(h, { sour: { gate: gateFile('sour', ['lemon']) } });
+    expect(h.taskFile(taskId, 'gate.sour.json')).toBeDefined();
 
-    h.runner.enqueue(
-      cook(),
-      ...tasteRound({
-        salt: { signals: ['SIZE: SMALL'] },
-        heat: { exitCode: 2 },
-        sour: { gate: gateFile('sour', ['lemon']) },
-      })
-    );
-
-    await h.drive(task.id);
-    h.app.resume(task.id);
     h.runner.enqueue(taste('salt', { gate: gateFile('salt', ['amount']) }), taste('heat'));
+    await h.drive(taskId);
 
-    await h.drive(task.id);
-
-    expect(h.app.gateQuestions(task.id).mergedFrom).toEqual(['salt']);
-    expect(h.taskFile(task.id, 'gate.sour.json')).toBeUndefined();
+    expect(h.app.gateQuestions(taskId).mergedFrom).toEqual(['salt']);
+    expect(h.taskFile(taskId, 'gate.sour.json')).toBeUndefined();
   });
 });
 
@@ -250,16 +224,13 @@ describe('a reply at the gate of a stage with several personas', () => {
 
   it('runs only the personas of the latest round, in the sessions of that round', async () => {
     const h = harness({ taste: { gate: 'human' }, entries: { sour: NOT_WHEN_SMALL } });
-    const task = h.newTask();
-    h.runner.enqueue(cook(), ...tasteRound({ salt: { signals: ['SIZE: SMALL'] }, heat: { exitCode: 2 } }));
-    await h.drive(task.id);
-    h.app.resume(task.id);
+    const taskId = await secondRoundWithoutSour(h);
     h.runner.enqueue(taste('salt'), taste('heat'));
-    const waiting = await h.drive(task.id);
+    const waiting = await h.drive(taskId);
 
-    h.app.reply(task.id, 'Less of everything.', 'cli');
+    h.app.reply(taskId, 'Less of everything.', 'cli');
     h.runner.enqueue(taste('salt'), taste('heat'));
-    const again = await h.drive(task.id);
+    const again = await h.drive(taskId);
 
     expect(again.status).toBe('awaiting_gate');
     expect(tasters(again)).toEqual(['salt', 'heat', 'sour', 'salt', 'heat', 'salt', 'heat']);
@@ -285,11 +256,11 @@ describe('a late message to the last persona of a round', () => {
     const h = harness({ taste: { gate: 'human' } });
     const task = h.newTask();
 
-    sayAfterRun(h, 4, () => {
+    const sayMore = () => {
       h.app.say(task.id, 'One more thing.');
-    });
+    };
 
-    h.runner.enqueue(cook(), ...tasteRound(), { turns: [{ text: 'Noted.' }] });
+    h.runner.enqueue(cook(), ...tasteRound({ sour: { after: sayMore } }), { turns: [{ text: 'Noted.' }] });
     const waiting = await h.drive(task.id);
 
     h.app.reply(task.id, 'Less of everything.', 'cli');
@@ -303,7 +274,7 @@ describe('a late message to the last persona of a round', () => {
 });
 
 describe('skipUnless naming a stage with several personas', () => {
-  it.each<{ name: string; round: Round; served: string }>([
+  it.each<{ name: string; round: TasteRound; served: string }>([
     { name: 'skips when every persona said NO', round: {}, served: 'skipped' },
     { name: 'runs when one persona said YES', round: { salt: BLAND_YES }, served: 'persona' },
     { name: 'runs when one persona gave no signal', round: { heat: {} }, served: 'persona' },
@@ -320,18 +291,10 @@ describe('skipUnless naming a stage with several personas', () => {
 
   it('ignores the signal of a persona that only an earlier round ran', async () => {
     const h = harness({ serve: SKIP_IF_NOT_BLAND, entries: { sour: NOT_WHEN_SMALL } });
-    const task = h.newTask();
+    const taskId = await secondRoundWithoutSour(h, { salt: BLAND_NO, sour: BLAND_YES });
 
-    h.runner.enqueue(
-      cook(),
-      ...tasteRound({ salt: { signals: ['SIZE: SMALL', 'BLAND: NO'] }, heat: { exitCode: 2 }, sour: BLAND_YES })
-    );
-
-    await h.drive(task.id);
-    h.app.resume(task.id);
     h.runner.enqueue(taste('salt', BLAND_NO), taste('heat', BLAND_NO));
-
-    const done = await h.drive(task.id);
+    const done = await h.drive(taskId);
 
     expect(done.runs.at(-1)).toMatchObject({ stage: 'serve', skipReason: '"taste" reported BLAND: NO' });
   });

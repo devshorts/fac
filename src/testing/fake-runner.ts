@@ -21,6 +21,8 @@ export interface ScriptedTurn {
  */
 export interface ScriptedRun {
   turns: ScriptedTurn[];
+  /** Called after the runner's last poll of the channel, just before the run returns. */
+  after?: () => void;
   exitCode?: number;
   /** Returned as RunOutcome.tokens. */
   tokens?: RunTokens;
@@ -95,7 +97,10 @@ export class FakeRunner implements AgentRunner {
     this.runs.push(recorded);
     request.onSessionId(sessionId);
 
-    return this.playTurns(scripted, recorded);
+    const outcome = await this.playTurns(scripted, recorded);
+    scripted.after?.();
+
+    return outcome;
   }
 
   private nextSessionId(): string {

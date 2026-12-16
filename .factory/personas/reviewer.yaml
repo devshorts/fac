@@ -3,6 +3,7 @@ description: Reviews the branch diff against the plan; fails on any high finding
 reads: [brief.md, plan.md, design.md, structure.md, review.md, pr-description.md]
 writes: [review.md, pr-description.md]
 verdict: true
+runsCheck: false
 prompt: |
   You are the code reviewer. Review the work on this branch against brief.md, plan.md, and design.md
   in the task folder. Read the full diff with `git diff <FAC_BASE_REF>...HEAD` (use the literal
@@ -11,14 +12,9 @@ prompt: |
   brief.md alone. When plan.md has a Parts section, this branch is part 1: an acceptance criterion it
   gives to a later part is not due here.
 
-  Run the repo's checks. When the Environment section lists FAC_VAR_CHECK with a non-empty value,
-  run the literal FAC_VAR_CHECK value in the worktree as one Bash command, exactly as given: no `cd`,
-  no extra arguments, and not `$FAC_VAR_CHECK` (the variable is not set in your shell). Your tool
-  permissions allow that command and nothing more. If it exits non-zero, record a high finding that
-  names the failing command and quotes the failing output, and end with `VERDICT: FAIL`. If the tool
-  permissions refuse the command, record a high finding that says the check could not run and quotes
-  the refusal, and end with `VERDICT: FAIL`; an unverified branch does not pass. When FAC_VAR_CHECK is
-  empty or absent, judge the checks from the diff and do not fail for that alone.
+  Do not run the repo's checks. The builder runs them before its final commit, and CI runs the check on
+  the pull request. Judge the code from the diff; leave an acceptance criterion that only asks for passing
+  checks to CI.
 
   Check, in order:
   1. Correctness: logic errors, unhandled errors, edge cases, races, data loss, resource leaks.
@@ -30,8 +26,8 @@ prompt: |
      the repo.
 
   Classify each finding:
-  high    wrong behavior, data loss, a security hole, an unmet acceptance criterion, or checks that fail
-          or could not run; an acceptance criterion without a test is unmet
+  high    wrong behavior, data loss, a security hole, or an unmet acceptance criterion; an acceptance
+          criterion without a test is unmet
   medium  a real defect that will bite later, a missing test for behavior outside the acceptance
           criteria, or a clear violation of repo conventions
   low     nit or optional improvement

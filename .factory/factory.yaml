@@ -1,5 +1,5 @@
 # fac workflow for this repo. Every task walks these stages in order, skipping the ones its size
-# or a skipUnless condition rules out.
+# or a skipWhen or skipUnless condition rules out.
 #
 # Stage kinds:
 #   persona: <name>     run an agent persona from .factory/personas/<name>.yaml
@@ -28,8 +28,12 @@
 # Each task has a size: small, medium or large. `fac new --size` sets it; otherwise intake picks
 # it with a `SIZE: SMALL|MEDIUM|LARGE` line. `sizes` lists the sizes a stage runs for (absent = all);
 # a task without a size runs every stage. `skipUnless: { stage, signal }` runs a stage only when the
-# latest run of that earlier persona stage did not end with `<SIGNAL>: NO`. A skipped stage records
-# a skipped run and moves on without stopping at its gate.
+# latest run of that earlier persona stage did not end with `<SIGNAL>: NO`. `skipWhen: sizeSet` skips
+# a stage when `fac new --size` set the size; a size from a SIZE line does not count. A skipped stage
+# records a skipped run and moves on without stopping at its gate.
+#
+# `personas` in place of `persona` runs several personas in one stage, in order, each with its own
+# optional `sizes`. The stage fails when any of them fails, and goes back once with all their findings.
 #
 # Commands see: FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH,
 # FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, FAC_VAR_<NAME> for each entry in vars, and
@@ -63,13 +67,15 @@ vars:
   # Your deploy command. Runs from a detached checkout of origin/<baseBranch> after merge.
   # Fast-forward the main checkout and rebuild dist/ so the local fac binary is current.
   deploy: 'git -C "$FAC_REPO_ROOT" pull --ff-only origin main && pnpm --dir "$FAC_REPO_ROOT" install --frozen-lockfile && pnpm --dir "$FAC_REPO_ROOT" build'
-  # The reviewer runs this in the worktree (see defaults/factory.yaml).
+  # The builder runs this once before its final commit (see defaults/factory.yaml); CI runs the same checks.
   check: 'pnpm check && pnpm build'
 
 stages:
   - name: intake
     description: Turn the raw request in brief.md into a structured brief with scope and acceptance criteria
     persona: intake
+    # A task created with --size goes straight to the next stage with its brief as written.
+    skipWhen: sizeSet
 
   - name: plan
     description: Write plan.md with contracts first, files to touch, and a test plan; splits a large change into at most 3 ordered parts
@@ -99,16 +105,12 @@ stages:
     description: Implement the plan with red/green tests, run the repo's checks, and commit
     persona: builder
 
-  - name: structure
-    description: Review the branch for duplication, leaking abstractions and organization; any high finding sends the task back to build
-    persona: structure-reviewer
-    onFail: build
-    maxLoops: 1
-    sizes: [medium, large]
-
   - name: review
-    description: Review the branch diff; any high finding sends the task back to build
-    persona: reviewer
+    description: Review the branch for structure, correctness and tests; any high finding sends the task back to build
+    personas:
+      - persona: structure-reviewer
+        sizes: [medium, large]
+      - persona: reviewer
     onFail: build
     maxLoops: 1
 

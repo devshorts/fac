@@ -12,6 +12,9 @@ const { personaRuns, runsAfterConflict } = ConflictFixScenario;
 /** Each conflict loop runs a real fetch and rebase, so several of them outlast the default timeout on a busy machine. */
 const CONFLICT_LOOPS_TIMEOUT_MS = 120_000;
 
+/** Personas of the shipped review stage; each records one run per review round. */
+const REVIEWERS = 2;
+
 let scenario: ConflictFixScenario;
 
 /** Replaces the default scenario for a test that needs its own shared files. */
@@ -47,7 +50,6 @@ describe('TaskDriver conflict fix', () => {
 
     expect(stagesAndKinds(after)).toEqual([
       ['build', 'persona'],
-      ['structure', 'skipped'],
       ['review', 'skipped'],
       ['pr', 'command'],
       ['ci', 'persona'],
@@ -55,9 +57,8 @@ describe('TaskDriver conflict fix', () => {
     ]);
 
     const reason = 'rebase conflict at "pr": only the conflict fix is new';
-    expect(skipReasons(after)).toEqual([reason, reason]);
-    expect(personaRuns(done, 'structure')).toBe(1);
-    expect(personaRuns(done, 'review')).toBe(1);
+    expect(skipReasons(after)).toEqual([reason]);
+    expect(personaRuns(done, 'review')).toBe(REVIEWERS);
     expect(done.conflictFix).toBeUndefined();
   });
 
@@ -76,9 +77,8 @@ describe('TaskDriver conflict fix', () => {
     const after = runsAfterConflict(done, 'merge');
     expect(after.filter(run => run.kind !== 'skipped').map(run => run.stage)).toEqual(['build', 'pr', 'ci', 'merge']);
     const reason = 'rebase conflict at "merge": only the conflict fix is new';
-    expect(skipReasons(after)).toEqual([reason, reason]);
-    expect(personaRuns(done, 'structure')).toBe(1);
-    expect(personaRuns(done, 'review')).toBe(1);
+    expect(skipReasons(after)).toEqual([reason]);
+    expect(personaRuns(done, 'review')).toBe(REVIEWERS);
   });
 
   it('blocks on the third pr conflict without another review', { timeout: CONFLICT_LOOPS_TIMEOUT_MS }, async () => {
@@ -97,7 +97,7 @@ describe('TaskDriver conflict fix', () => {
     expect(blocked.note).toBe('rebase conflict persisted after 3 attempts; conflicting files: shared.txt');
     expect(blocked.loops.pr).toBeUndefined();
     expect(blocked.conflictFix).toBeUndefined();
-    expect(['build', 'structure', 'review'].map(stage => personaRuns(blocked, stage))).toEqual([3, 1, 1]);
+    expect(['build', 'review'].map(stage => personaRuns(blocked, stage))).toEqual([3, REVIEWERS]);
     expect(scenario.harness.runner.remaining).toBe(0);
   });
 
@@ -122,7 +122,7 @@ describe('TaskDriver conflict fix', () => {
 
     expect(done.status).toBe('done');
     expect(done.loops.pr).toBeUndefined();
-    expect(['build', 'structure', 'review'].map(stage => personaRuns(done, stage))).toEqual([2, 1, 1]);
+    expect(['build', 'review'].map(stage => personaRuns(done, stage))).toEqual([2, REVIEWERS]);
     const feedback = scenario.harness.runner.runs[3]?.request.firstMessage ?? '';
     expect(feedback).toContain(CONFLICT_INSTRUCTION);
     expect(sharedFiles.filter(file => !feedback.includes(file))).toEqual([]);
@@ -167,8 +167,7 @@ describe('TaskDriver conflict fix', () => {
     const done = await scenario.drive();
 
     expect(done.status).toBe('done');
-    expect(personaRuns(done, 'structure')).toBe(1);
-    expect(personaRuns(done, 'review')).toBe(1);
+    expect(personaRuns(done, 'review')).toBe(REVIEWERS);
   });
 
   it('runs the reviews after resume --from build', async () => {
@@ -180,7 +179,6 @@ describe('TaskDriver conflict fix', () => {
     const done = await scenario.drive();
 
     expect(done.status).toBe('done');
-    expect(personaRuns(done, 'structure')).toBe(2);
-    expect(personaRuns(done, 'review')).toBe(2);
+    expect(personaRuns(done, 'review')).toBe(2 * REVIEWERS);
   });
 });

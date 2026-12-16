@@ -17,6 +17,14 @@ describe('shipped builder persona', () => {
     expect(prompt).toContain('When plan.md does not exist');
   });
 
+  it('runs affected tests while iterating and the full check once', () => {
+    const prompt = ShippedConfig.load().personas.get('builder')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain('run only the tests your change affects and a type check');
+    expect(prompt).toContain('full check once, just before the final commit');
+    expect(prompt).toContain('literal FAC_VAR_CHECK value');
+  });
+
   it('keeps to part 1 of a split task', () => {
     const prompt = ShippedConfig.load().personas.get('builder')?.prompt.replace(/\s+/g, ' ');
 

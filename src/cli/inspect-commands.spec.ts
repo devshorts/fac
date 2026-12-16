@@ -17,7 +17,6 @@ describe('formatWorkflow', () => {
     expect(lines[0]).toContain('ON FAIL');
     expect(line('merge')).toContain('build (max 1)');
     expect(line('review')).toContain('build (max 1)');
-    expect(line('structure')).toContain('build (max 1)');
     expect(line('plan ')).toContain(' - ');
   });
 

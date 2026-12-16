@@ -2,9 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { stageFitsSize } from '../engine/stage-skip.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
+import { requiredValue } from '../testing/required-value.js';
 import { packageDefaultsDir } from './init.js';
 import { loadFactoryConfig } from './loader.js';
+import { personaEntries, type TaskSize } from './schema.js';
 
 const REPO_ROOT = path.dirname(packageDefaultsDir());
 
@@ -20,6 +23,32 @@ describe("this repo's own .factory/factory.yaml", () => {
 
     expect(stages.find(stage => stage.name === 'ci')?.gate).toBe('auto');
     expect(stages.find(stage => stage.name === 'merge')?.gate).toBe('auto');
+  });
+
+  it('reviews structure and code in one stage, structure only for medium and large tasks', () => {
+    const { stages } = loadFactoryConfig(new FactoryPaths(REPO_ROOT)).workflow;
+
+    const review = requiredValue(
+      stages.find(stage => stage.name === 'review'),
+      'review stage'
+    );
+
+    const personasFor = (value: TaskSize) =>
+      personaEntries(review)
+        .filter(entry => stageFitsSize(entry, { size: { value, source: 'given' } }))
+        .map(entry => entry.persona);
+
+    expect(stages.map(stage => stage.name)).not.toContain('structure');
+    expect(review).toMatchObject({ onFail: 'build', maxLoops: 1 });
+    expect(personasFor('small')).toEqual(['reviewer']);
+    expect(personasFor('medium')).toEqual(['structure-reviewer', 'reviewer']);
+    expect(personasFor('large')).toEqual(['structure-reviewer', 'reviewer']);
+  });
+
+  it('skips intake when the size is set', () => {
+    const { stages } = loadFactoryConfig(new FactoryPaths(REPO_ROOT)).workflow;
+
+    expect(stages.find(stage => stage.name === 'intake')?.skipWhen).toBe('sizeSet');
   });
 
   it('documents maxParallel', () => {

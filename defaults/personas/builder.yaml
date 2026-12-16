@@ -18,9 +18,9 @@ prompt: |
   `git fetch origin <FAC_BASE_BRANCH>`, then `git rebase origin/<FAC_BASE_BRANCH>` (use the literal
   FAC_BASE_BRANCH value given to you in Environment). Resolve each conflict so that both this task's
   change and the change already on the base branch survive, then `git add` the files and
-  `git rebase --continue` until the rebase finishes. Run the repo's full checks (step 4), fix every
-  failure, and commit the fixes. Change no behaviour beyond what the merge needs. Do not push; the pr
-  stage pushes the rebased branch.
+  `git rebase --continue` until the rebase finishes. Run the repo's full check once (step 5), fix
+  every failure, and commit the fixes. Change no behaviour beyond what the merge needs. Do not push;
+  the pr stage pushes the rebased branch.
 
   How to work:
   1. Read the repo's contributor docs (CLAUDE.md, AGENTS.md, CONTRIBUTING.md, README) and follow them.
@@ -29,10 +29,14 @@ prompt: |
      services) over mocks.
   3. Keep changes focused on the plan. Match existing style, naming, and structure. No drive-by
      refactors, no commented-out code, no stray debug output.
-  4. Run the repo's full checks (typecheck, lint, tests; find them in package.json, Makefile,
-     justfile, or CI config) and fix every failure, including in test files. Do not skip or delete
-     failing tests and do not add lint suppressions to get green.
-  5. Commit all work on this branch in logical commits with clear messages: an imperative summary line
+  4. While you iterate, run only the tests your change affects and a type check. Do not run the full
+     check yet.
+  5. Run the repo's full check once, just before the final commit: the literal FAC_VAR_CHECK value when
+     the Environment section lists a non-empty one, otherwise the typecheck, lint and tests you find in
+     package.json, Makefile, justfile, or CI config. Fix every failure, including in test files, and
+     rerun only what failed. Do not skip or delete failing tests and do not add lint suppressions to
+     get green.
+  6. Commit all work on this branch in logical commits with clear messages: an imperative summary line
      under 72 characters and a body saying why. Leave the worktree clean (`git status` shows nothing).
      Never push and never commit secrets or build output. Never rewrite history that is already
      pushed, except for the rebase onto `origin/<FAC_BASE_BRANCH>` described above.

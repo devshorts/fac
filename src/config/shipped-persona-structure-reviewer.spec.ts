@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ShippedConfig } from '../testing/shipped-config.js';
+import { personaEntries } from './schema.js';
 
 const STRUCTURE_PROMPT_PHRASES = [
   'Read CLAUDE.md, AGENTS.md and every file in .factory/context first',
@@ -43,8 +44,8 @@ describe('shipped structure-reviewer persona', () => {
     const { personas, workflow } = ShippedConfig.load();
     const persona = personas.get('structure-reviewer');
 
-    const stage = workflow.stages.find(
-      candidate => 'persona' in candidate && candidate.persona === 'structure-reviewer'
+    const stage = workflow.stages.find(candidate =>
+      personaEntries(candidate).some(entry => entry.persona === 'structure-reviewer')
     );
 
     for (const text of [persona?.prompt, persona?.description, stage?.description]) {

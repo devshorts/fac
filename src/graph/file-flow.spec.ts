@@ -37,7 +37,6 @@ describe('buildFileFlow on the shipped workflow', () => {
       'synthesize',
       'design',
       'build',
-      'structure',
       'review',
       'pr',
       'ci',
@@ -65,9 +64,9 @@ describe('buildFileFlow on the shipped workflow', () => {
     },
     {
       stage: 'review',
-      runner: 'persona',
-      reads: ['brief.md', 'plan.md', 'design.md', 'structure.md', 'review.md', 'pr-description.md'],
-      writes: ['review.md', 'pr-description.md'],
+      runner: 'personas',
+      reads: ['brief.md', 'plan.md', 'structure.md', 'design.md', 'review.md', 'pr-description.md'],
+      writes: ['structure.md', 'review.md', 'pr-description.md'],
     },
     { stage: 'ci', runner: 'persona', reads: ['plan.md', 'review.md'], writes: ['ci.md'] },
     { stage: 'pr', runner: 'command', reads: [], writes: [] },
@@ -95,7 +94,7 @@ describe('buildFileFlow on the shipped workflow', () => {
       file: 'plan.md',
       writtenByFac: false,
       writtenBy: ['plan', 'synthesize'],
-      readBy: ['plan-review', 'synthesize', 'design', 'build', 'structure', 'review', 'ci'],
+      readBy: ['plan-review', 'synthesize', 'design', 'build', 'review', 'ci'],
     });
 
     expect(brief?.writtenByFac).toBe(true);
@@ -114,7 +113,7 @@ describe('buildFileFlow on the shipped workflow', () => {
   it('reports the review.md and structure.md loop-backs into build, and no self-reads', () => {
     expect(flow.findings.filter(finding => finding.kind === 'loop-back')).toEqual([
       { kind: 'loop-back', file: 'review.md', reader: 'build', from: 'review' },
-      { kind: 'loop-back', file: 'structure.md', reader: 'build', from: 'structure' },
+      { kind: 'loop-back', file: 'structure.md', reader: 'build', from: 'review' },
     ]);
   });
 

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { onTestFinished } from 'vitest';
 
 import type { PersonaInput, WorkflowInput } from './temp-repo.js';
@@ -18,6 +19,8 @@ export interface GhDriverHarnessOptions {
   workflow?: WorkflowInput;
   /** Defaults to a builder that declares no writes. */
   persona?: PersonaInput;
+  /** When true, gh is not on the PATH the pull request service uses. */
+  ghMissing?: boolean;
   store?: DriverHarnessInput['store'];
 }
 
@@ -29,11 +32,13 @@ export class GhDriverHarness {
   constructor(options: GhDriverHarnessOptions = {}) {
     this.gh = GhStub.create(options.gh);
 
+    const pathEnv = options.ghMissing === true ? path.join(this.gh.binDir, 'missing') : this.gh.path();
+
     this.h = DriverHarness.create({
       workflow: options.workflow ?? BUILD_WORKFLOW,
       personas: [options.persona ?? BUILDER],
       store: options.store,
-      pullRequests: launcher => new GhPullRequestService({ launcher, env: { PATH: this.gh.path() } }),
+      pullRequests: deps => new GhPullRequestService({ ...deps, env: { PATH: pathEnv } }),
     });
 
     onTestFinished(async () => {

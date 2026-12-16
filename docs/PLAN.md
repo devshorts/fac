@@ -190,7 +190,7 @@ the inbox; one task oldest first, or every task newest first),
 current gate's boards published), `fac say <id> <text...>`,
 `fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id> [--from <stage>]`,
 `fac rename <id> <title...>` (changes the title in any status and the open PR's title; branch, worktree and folder
-keep their names; exits 1 when the PR edit fails, rerun to retry), `fac clean <id> [--force]`,
+keep their names; exits 1 when the PR lookup or edit fails, rerun to retry), `fac clean <id> [--force]`,
 `fac cancel <id> [--reason <text>] [--source cli|skill]` (stops the driver, marks the task cancelled, drops it from
 its dependents, removes the worktree and branch, closes the open PR and deletes the remote branch; rerun to retry a
 failed step), `fac delete <id>` (removes the folder of a cancelled or done task and names the local

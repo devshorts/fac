@@ -246,12 +246,30 @@ describe('FactoryApp.rename and the pull request', () => {
     ['the PR is merged', 'MERGED'],
   ])('edits nothing when %s', async (_name, prState) => {
     const f = new RenameFixture({ gh: prState === undefined ? {} : { prNumber: 23, prState } });
+    f.h.repo.addBareOrigin();
     const task = f.h.newTask();
 
     const report = await f.h.app.rename(task.id, 'New title');
 
     expect(f.prEditCalls()).toEqual([]);
     expect(report).toEqual({ taskId: task.id, title: 'New title' });
+  });
+
+  it('reports a failed lookup without a number', async () => {
+    const f = new RenameFixture({ gh: { prNumber: 23, failPrView: true } });
+    f.h.repo.addBareOrigin();
+    const task = f.h.newTask();
+
+    const report = await f.h.app.rename(task.id, 'New title');
+
+    expect(report.pullRequest).toStrictEqual({
+      number: undefined,
+      outcome: 'failed',
+      reason: `gh pr view ${task.branch} failed: could not view`,
+    });
+
+    expect(f.prEditCalls()).toEqual([]);
+    expect(f.h.task(task.id).title).toBe('New title');
   });
 
   it('reports a failed edit and keeps the new title', async () => {

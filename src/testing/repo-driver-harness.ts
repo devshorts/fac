@@ -16,7 +16,7 @@ import { FactoryApp } from '../engine/factory-app.js';
 import { processEnvironment } from '../env/process.environment.js';
 import { systemTimerScheduler } from '../env/timer-scheduler.js';
 import { CliGitService } from '../git/cli-git-service.js';
-import { GhPullRequestService } from '../github/gh-pull-request-service.js';
+import { GhPullRequestService, type GhPullRequestServiceDeps } from '../github/gh-pull-request-service.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import { RecordingDriverStarter } from './recording-driver-starter.js';
@@ -27,8 +27,8 @@ export interface RepoDriverHarnessDeps {
   launcher: ProcessLauncher;
   runners: Record<RunnerKind, AgentRunner>;
   store?: (paths: FactoryPaths, env: RuntimeEnv) => TaskStore;
-  /** Defaults to GhPullRequestService on the harness launcher. */
-  pullRequests?: (launcher: ProcessLauncher) => PullRequestService;
+  /** Defaults to GhPullRequestService on the harness launcher and git. */
+  pullRequests?: (deps: Pick<GhPullRequestServiceDeps, 'git' | 'launcher'>) => PullRequestService;
 }
 
 interface TrackedDrive {
@@ -56,13 +56,15 @@ export class RepoDriverHarness {
     this.launcher = deps.launcher;
     this.runners = deps.runners;
     this.store = (deps.store ?? ((paths, env) => new FileTaskStore(paths, env)))(this.repo.paths, this.env);
-    this.pullRequests = (deps.pullRequests ?? (launcher => new GhPullRequestService({ launcher })))(this.launcher);
+    const git = new CliGitService(processEnvironment());
+    const pullRequests = deps.pullRequests ?? (input => new GhPullRequestService(input));
+    this.pullRequests = pullRequests({ launcher: this.launcher, git });
 
     this.app = new FactoryApp({
       paths: this.repo.paths,
       config: this.repo.loadConfig(),
       store: this.store,
-      git: new CliGitService(processEnvironment()),
+      git,
       shell: new LoggedShellRunner(this.launcher),
       runners: this.runners,
       launcher: this.launcher,

@@ -71,7 +71,7 @@ export class TaskCanceller {
 
   async preview(taskId: string): Promise<CancelPreview> {
     const task = this.requireCancellable(taskId);
-    const pullRequest = await this.findPullRequest(task);
+    const pullRequest = await this.findPullRequest(task).catch(() => undefined);
     const open = pullRequest?.state === 'OPEN' ? pullRequest.number : undefined;
 
     return {

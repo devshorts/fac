@@ -6,7 +6,7 @@ import type { GhStubOptions } from '../testing/gh-stub.js';
 import { FactoryError } from '../engine/errors.js';
 import { anyString } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
-import { GhDriverHarness } from '../testing/gh-driver-harness.js';
+import { GhDriverHarness, type GhDriverHarnessOptions } from '../testing/gh-driver-harness.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
 import { buildProgram } from './program.js';
 
@@ -165,6 +165,36 @@ describe.each([
   });
 });
 
+/** A repo with one held task titled "Add login", whose gh answers per `gh`. */
+class StubbedGhRepo extends GhDriverHarness {
+  readonly context: RecordingCliContext;
+  readonly taskId: string;
+
+  constructor(gh: GhStubOptions = {}, options: Pick<GhDriverHarnessOptions, 'ghMissing'> = {}) {
+    super({ ...options, gh });
+
+    this.taskId = this.h.newTask('Add login').id;
+    this.context = new RecordingCliContext(this.h.app);
+  }
+
+  /** Runs a command and returns the lines it printed to stdout. */
+  async run(...args: string[]): Promise<string[]> {
+    const before = this.context.out.length;
+    await buildProgram(this.context).parseAsync(args, { from: 'user' });
+
+    return this.context.out.slice(before);
+  }
+
+  /** Everything a rename may write. */
+  written() {
+    return {
+      state: this.h.task(this.taskId),
+      brief: this.h.taskFile(this.taskId, 'brief.md'),
+      inbox: this.h.app.inboxEvents(this.taskId),
+    };
+  }
+}
+
 describe('fac cancel', () => {
   it('cancels the task, prints one line per step and exits 0', async () => {
     const h = builderRepo();
@@ -223,41 +253,37 @@ describe('fac cancel', () => {
     await expect(running).rejects.toThrow(/^Cannot cancel T-001: it is done\.$/);
     expect(h.task(task.id).status).toBe('done');
   });
+
+  it('prints the failed lookup and exits 1', async () => {
+    const repo = new StubbedGhRepo({ prNumber: 23, failPrView: true });
+    repo.h.repo.addBareOrigin();
+
+    const printed = await repo.run('cancel', repo.taskId);
+
+    expect(printed).toContainEqual(expect.stringMatching(/^pull-request: gh pr view .* failed: could not view$/));
+    expect(repo.written().state.status).toBe('cancelled');
+    expect(repo.context.exitCodes).toEqual([1]);
+  });
+
+  it('prints no PR found and exits 0 when the branch has no pull request', async () => {
+    const repo = new StubbedGhRepo();
+    repo.h.repo.addBareOrigin();
+
+    expect(await repo.run('cancel', repo.taskId)).toContain('pull-request: no PR found');
+    expect(repo.context.exitCodes).toEqual([]);
+  });
+
+  it('does not report a failed lookup without a git remote', async () => {
+    const repo = new StubbedGhRepo({ failPrView: true });
+
+    expect(await repo.run('cancel', repo.taskId)).toContain('pull-request: no PR found');
+    expect(repo.context.exitCodes).toEqual([]);
+  });
 });
-
-/** A repo with one held task titled "Add login", whose gh answers per `options`. */
-class RenameRepo extends GhDriverHarness {
-  readonly context: RecordingCliContext;
-  readonly taskId: string;
-
-  constructor(options: GhStubOptions = {}) {
-    super({ gh: options });
-
-    this.taskId = this.h.newTask('Add login').id;
-    this.context = new RecordingCliContext(this.h.app);
-  }
-
-  /** Runs a command and returns the lines it printed to stdout. */
-  async run(...args: string[]): Promise<string[]> {
-    const before = this.context.out.length;
-    await buildProgram(this.context).parseAsync(args, { from: 'user' });
-
-    return this.context.out.slice(before);
-  }
-
-  /** Everything a rename may write. */
-  written() {
-    return {
-      state: this.h.task(this.taskId),
-      brief: this.h.taskFile(this.taskId, 'brief.md'),
-      inbox: this.h.app.inboxEvents(this.taskId),
-    };
-  }
-}
 
 describe('fac rename', () => {
   it('renames a task from an unquoted title', async () => {
-    const repo = new RenameRepo();
+    const repo = new StubbedGhRepo();
 
     const printed = await repo.run('rename', repo.taskId, 'New', 'title');
 
@@ -268,7 +294,7 @@ describe('fac rename', () => {
   });
 
   it.each(['status', 'queue'])('%s shows the new title', async command => {
-    const repo = new RenameRepo();
+    const repo = new StubbedGhRepo();
 
     await repo.run('rename', repo.taskId, 'New title');
 
@@ -279,14 +305,14 @@ describe('fac rename', () => {
   });
 
   it('trims the title', async () => {
-    const repo = new RenameRepo();
+    const repo = new StubbedGhRepo();
 
     expect(await repo.run('rename', repo.taskId, '  New title  ')).toEqual(['Renamed T-001: New title']);
     expect(repo.written().state.title).toBe('New title');
   });
 
   it.each(['', '  '])('rejects the blank title %j and changes nothing', async title => {
-    const repo = new RenameRepo();
+    const repo = new StubbedGhRepo();
     const before = repo.written();
 
     const renaming = repo.run('rename', repo.taskId, title);
@@ -297,7 +323,7 @@ describe('fac rename', () => {
   });
 
   it('rejects an unknown id', async () => {
-    const repo = new RenameRepo();
+    const repo = new StubbedGhRepo();
 
     const renaming = repo.run('rename', 'T-999', 'New title');
 
@@ -306,13 +332,13 @@ describe('fac rename', () => {
   });
 
   it('names the pull request it renamed', async () => {
-    const repo = new RenameRepo({ prNumber: 23 });
+    const repo = new StubbedGhRepo({ prNumber: 23 });
 
     expect(await repo.run('rename', repo.taskId, 'New title')).toEqual(['Renamed T-001: New title', 'Renamed PR #23.']);
   });
 
   it('keeps the title, names gh pr edit and exits 1 when the edit fails; a rerun retries it', async () => {
-    const repo = new RenameRepo({ prNumber: 23, failPrEdit: true });
+    const repo = new StubbedGhRepo({ prNumber: 23, failPrEdit: true });
 
     const first = await repo.run('rename', repo.taskId, 'New title');
 
@@ -330,6 +356,65 @@ describe('fac rename', () => {
     expect(repo.context.exitCodes).toEqual([1]);
     expect(repo.gh.calls().filter(call => call.startsWith('pr edit'))).toHaveLength(2);
     expect(repo.written().inbox).toHaveLength(1);
+  });
+
+  it('names gh pr view and exits 1 when the lookup fails; a rerun renames the pull request', async () => {
+    const repo = new StubbedGhRepo({ prNumber: 23, failPrView: true });
+    repo.h.repo.addBareOrigin();
+
+    const first = await repo.run('rename', repo.taskId, 'New title');
+
+    const { state, brief } = repo.written();
+
+    expect(first).toEqual(['Renamed T-001: New title']);
+
+    expect(repo.context.err).toEqual([
+      `gh pr view ${state.branch} failed: could not view. Run the same command again to retry.`,
+    ]);
+
+    expect(repo.context.exitCodes).toEqual([1]);
+    expect(state.title).toBe('New title');
+    expect(brief).toMatch(/^# New title\n/);
+    expect(repo.gh.calls().filter(call => call.startsWith('pr edit'))).toEqual([]);
+
+    repo.gh.update({ prNumber: 23 });
+    const second = await repo.run('rename', repo.taskId, 'New title');
+
+    expect(second).toEqual(['Renamed T-001: New title', 'Renamed PR #23.']);
+    expect(repo.context.exitCodes).toEqual([1]);
+    expect(repo.written().inbox).toHaveLength(1);
+  });
+
+  it('reports a missing gh', async () => {
+    const repo = new StubbedGhRepo({}, { ghMissing: true });
+    repo.h.repo.addBareOrigin();
+
+    await repo.run('rename', repo.taskId, 'New title');
+
+    expect(repo.context.err).toEqual([expect.stringMatching(/^gh pr view .* failed: Could not start gh/)]);
+    expect(repo.context.exitCodes).toEqual([1]);
+    expect(repo.written().state.title).toBe('New title');
+  });
+
+  it.each<[string, GhStubOptions]>([
+    ['there is no pull request', {}],
+    ['the pull request is closed', { prNumber: 23, prState: 'CLOSED' }],
+    ['the pull request is merged', { prNumber: 23, prState: 'MERGED' }],
+  ])('prints only the new title when %s', async (_name, gh) => {
+    const repo = new StubbedGhRepo(gh);
+    repo.h.repo.addBareOrigin();
+
+    expect(await repo.run('rename', repo.taskId, 'New title')).toEqual(['Renamed T-001: New title']);
+    expect(repo.context.err).toEqual([]);
+    expect(repo.context.exitCodes).toEqual([]);
+  });
+
+  it('does not report a failed lookup without a git remote', async () => {
+    const repo = new StubbedGhRepo({ failPrView: true });
+
+    expect(await repo.run('rename', repo.taskId, 'New title')).toEqual(['Renamed T-001: New title']);
+    expect(repo.context.err).toEqual([]);
+    expect(repo.context.exitCodes).toEqual([]);
   });
 });
 

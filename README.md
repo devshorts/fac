@@ -271,8 +271,8 @@ going; the dependency only shows. `fac status <id>` lists what a task waits for 
 `fac rename T-001 New title` changes a task's title in any status, also while its agent works, without
 starting a queued task. It also changes the title of an open pull request, and the heading of `brief.md`
 while that still holds the old title. The id, the place in the queue, the branch, the worktree and the
-task folder stay the same. When it exits 1 with a `gh` error, the task has its new title and the pull
-request does not; run the same command again.
+task folder stay the same. When it exits 1 with a `gh` error, the task has its new title, but an open
+pull request may still have the old one; run the same command again.
 
 ## Troubleshooting
 

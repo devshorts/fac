@@ -38,6 +38,7 @@ function stage(name: string, runs: readonly StageRunTiming[], timing: Partial<St
     runCount: runs.filter(({ kind }) => kind !== 'setup').length,
     sendBacks: 0,
     usage: {},
+    models: ['default'],
     runs,
     agents: [],
     ...timing,
@@ -229,6 +230,35 @@ describe('StageBarsView cost', () => {
     expect(text[2]).toBe('    2 runs, 1.2M in, 12.3K out, 345.6K cache read');
     expect(text[3]).toMatch(/^ {2}plate/);
     expect(currentRows).toEqual({ first: 1, last: 2 });
+  });
+});
+
+describe('StageBarsView models', () => {
+  const FIXED = { models: ['default', 'sonnet (low)'] };
+
+  it('names the models of a stage that ran on more than one', () => {
+    const { text } = draw(
+      [
+        stage('cook', [runFor(60), runFor(60)], { ...FIXED, sendBacks: 1 }),
+        stage('taste', [runFor(60), runFor(60)], { ...FIXED, state: 'current' }),
+        stage('plate', [runFor(60), runFor(60)], { models: ['sonnet'] }),
+      ],
+      { columns: 80 }
+    );
+
+    expect(text[0]).toMatch(/ {2}2 runs \(default, sonnet \(low\)\), sent back once$/);
+    expect(text[2]).toBe('    2 runs (default, sonnet (low)), - in, - out, - cache read');
+    expect(text[3]).toMatch(/ {2}2 runs$/);
+  });
+
+  it.each([30, 56, 76])('fits the given columns: %i', columns => {
+    const runs = [runFor(60), runFor(60)];
+
+    const { lines } = draw([stage('cook', runs, FIXED), stage('taste', runs, { ...FIXED, state: 'current' })], {
+      columns,
+    });
+
+    expect(lines.map(line => lineText(line).length).filter(width => width > columns)).toEqual([]);
   });
 });
 

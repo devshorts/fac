@@ -1,6 +1,7 @@
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
+import { launchModel } from '../config/low-effort.js';
 import {
   type FactoryConfig,
   isApplyOnboardingStage,
@@ -9,9 +10,11 @@ import {
   isPersonaGroupStage,
   isTrialChecksStage,
   loopTarget,
+  type Persona,
   type Stage,
 } from '../config/schema.js';
 import { entrySizesLabel } from '../graph/graph-labels.js';
+import { runModelLabel } from '../views/run-model-label.js';
 import { decisionsCommand } from './decisions-command.js';
 import { questionsCommand } from './gate-commands.js';
 import { graphCommand } from './graph-command.js';
@@ -77,7 +80,7 @@ function workflowCommand(context: CliContext): CommandSpec {
 function personasCommand(context: CliContext): CommandSpec {
   return {
     name: 'personas',
-    description: 'List personas with their runner, model and description',
+    description: 'List personas with their runner, model, what low-effort fix runs use and description',
     group: 'Inspect',
     examples: [{ run: 'fac personas', explain: 'See the personas from .factory/personas/' }],
     action: async () => {
@@ -126,13 +129,21 @@ export function formatWorkflow(config: FactoryConfig): string {
   return formatTable(['STAGE', 'RUNS', 'GATE', 'ON FAIL', 'DESCRIPTION'], rows);
 }
 
+/** The model and effort the persona's low-effort fix runs launch with; "-" without a lowEffort block. */
+function lowEffortCell(persona: Persona): string {
+  const label = runModelLabel({ kind: 'persona', ...launchModel(persona, true) });
+
+  return persona.lowEffort === undefined || label === undefined ? '-' : label;
+}
+
 export function formatPersonas(config: FactoryConfig): string {
   const rows = [...config.personas.values()].map(persona => [
     persona.name,
     persona.runner,
     persona.model ?? 'default',
+    lowEffortCell(persona),
     persona.description,
   ]);
 
-  return formatTable(['NAME', 'RUNNER', 'MODEL', 'DESCRIPTION'], rows);
+  return formatTable(['NAME', 'RUNNER', 'MODEL', 'LOW EFFORT', 'DESCRIPTION'], rows);
 }

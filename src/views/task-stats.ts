@@ -1,6 +1,7 @@
 import type { RunRecord, RunUsage, TaskState, TaskStatus } from '../tasks/task-state.js';
 
 import { addRunUsage } from '../tasks/run-usage.js';
+import { runModelLabel } from './run-model-label.js';
 
 /** Stage whose last exit-0 run marks a task as merged (name from defaults/factory.yaml). */
 export const MERGE_STAGE = 'merge';
@@ -18,6 +19,8 @@ export interface StageTotals {
 
 export interface StageStats extends StageTotals {
   stage: string;
+  /** The distinct runModelLabel of its runs, in first-run order. */
+  models: string[];
 }
 
 export interface TaskStats {
@@ -108,10 +111,11 @@ export function taskStats(task: TaskState, stageOrder: readonly string[]): TaskS
   const executed = task.runs.filter(run => run.kind !== 'skipped');
   const byStage = groupRunsByStage(executed);
 
-  const stages = orderStages([...byStage.keys()], stageOrder).map(stage => ({
-    stage,
-    ...stageTotals(byStage.get(stage) ?? [], task.loops[stage] ?? 0),
-  }));
+  const stages = orderStages([...byStage.keys()], stageOrder).map(stage => {
+    const runs = byStage.get(stage) ?? [];
+
+    return { stage, models: distinctModels(runs), ...stageTotals(runs, task.loops[stage] ?? 0) };
+  });
 
   const totalLoops = Object.values(task.loops).reduce((sum, loops) => sum + loops, 0);
   const merge = timeToMergeMs(task);
@@ -190,6 +194,10 @@ function stageTotals(runs: readonly RunRecord[], loops: number): StageTotals {
     loops,
     usage: runs.reduce<RunUsage>((sum, run) => addRunUsage(sum, runUsage(run)), {}),
   };
+}
+
+function distinctModels(runs: readonly RunRecord[]): string[] {
+  return [...new Set(runs.map(runModelLabel).filter(label => label !== undefined))];
 }
 
 function runUsage(run: RunRecord): RunUsage {

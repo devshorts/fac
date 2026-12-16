@@ -16,11 +16,23 @@ export type RunnerKind = z.infer<typeof RunnerKindSchema>;
 export const PermissionLevelSchema = z.enum(['task-files', 'full']);
 export type PermissionLevel = z.infer<typeof PermissionLevelSchema>;
 
+/** What a run that fixes a send-back uses instead of the persona's model. */
+export const LowEffortSchema = z
+  .strictObject({
+    /** Absent: the persona's model. */
+    model: z.string().min(1).optional(),
+    /** Passed to the runner as is, e.g. claude --effort <level>; a runner without an effort flag ignores it. */
+    effort: z.string().min(1).optional(),
+  })
+  .refine(value => value.model !== undefined || value.effort !== undefined, 'set model, effort or both');
+
 export const PersonaSchema = z.strictObject({
   name: z.string().regex(NAME),
   description: z.string().min(1),
   runner: RunnerKindSchema.default('claude'),
   model: z.string().optional(),
+  /** Used by the fix runs the stage's fixWith selects; absent: they run like any other. */
+  lowEffort: LowEffortSchema.optional(),
   permissions: PermissionLevelSchema.default('task-files'),
   /** Extra claude tool rules auto-approved on top of the permission level, e.g. "Bash(pnpm test:*)". */
   allowedTools: z.array(z.string()).default([]),
@@ -103,6 +115,23 @@ const loopFields = {
   conflictLoops: z.number().int().positive().default(2),
 };
 
+export const FixModelSchema = z.enum(['low-effort', 'default']);
+export type FixModel = z.infer<typeof FixModelSchema>;
+
+/** One model for every cause, or one per cause; a cause left out is low-effort. */
+export const FixWithSchema = z.union([
+  FixModelSchema,
+  z.strictObject({ conflict: FixModelSchema.optional(), failure: FixModelSchema.optional() }),
+]);
+
+/** Why a task was sent back: a rebase conflict, or any other failure of a stage with onFail. */
+export type FixCause = 'conflict' | 'failure';
+
+const fixFields = {
+  /** Whether a send-back to this stage runs its personas on their lowEffort settings; absent = low-effort. */
+  fixWith: FixWithSchema.optional(),
+};
+
 /** Which persona runs, and its overrides for this stage. */
 const personaFields = {
   persona: z.string(),
@@ -112,7 +141,7 @@ const personaFields = {
   writes: z.array(z.string()).optional(),
 };
 
-export const PersonaStageSchema = z.strictObject({ ...stageCommon, ...loopFields, ...personaFields });
+export const PersonaStageSchema = z.strictObject({ ...stageCommon, ...loopFields, ...fixFields, ...personaFields });
 export type PersonaStage = z.infer<typeof PersonaStageSchema>;
 
 /** One persona of a stage that runs several. */
@@ -159,6 +188,7 @@ export const PersonaGroupStageSchema = z
   .strictObject({
     ...stageCommon,
     ...loopFields,
+    ...fixFields,
     personas: z.array(PersonaEntrySchema).min(1),
   })
   .superRefine(checkListedOnce)
@@ -206,6 +236,17 @@ export function personaEntries(stage: Stage): readonly PersonaEntry[] {
   }
 
   return isPersonaStage(stage) ? [stage] : [];
+}
+
+/** The model a send-back to the stage runs on; 'default' for a stage that runs no persona. */
+export function fixModelOf(stage: Stage, cause: FixCause): FixModel {
+  if (!isPersonaStage(stage) && !isPersonaGroupStage(stage)) {
+    return 'default';
+  }
+  const { fixWith } = stage;
+  const model = typeof fixWith === 'object' ? fixWith[cause] : fixWith;
+
+  return model ?? 'low-effort';
 }
 
 export function isCommandStage(stage: Stage): stage is CommandStage {

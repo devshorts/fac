@@ -1,6 +1,6 @@
 import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from './engine-contracts.js';
 
-import { type Gate, loopTarget, type Stage, type Workflow } from '../config/schema.js';
+import { type FixCause, type Gate, loopTarget, type Stage, type Workflow } from '../config/schema.js';
 import {
   type ConflictFix,
   type InboxEvent,
@@ -9,6 +9,7 @@ import {
   TERMINAL_STATUSES,
 } from '../tasks/task-state.js';
 import { remainingConflictFix, startConflictFix } from './conflict-fix.js';
+import { settleLowEffortFix, startLowEffortFix } from './low-effort-fix.js';
 import { RESUMABLE_STATUSES, resumeFromProblem, stagesBetween } from './resume-stage.js';
 import { nextStage, requireStage } from './stage-lookup.js';
 
@@ -24,13 +25,14 @@ function withConflictFix(task: TaskState, fix: ConflictFix | undefined): TaskSta
 
 /** Moves to the next stage, or to done; note and pendingFeedback stay for the next stage that runs. */
 function moveToNext(task: TaskState, workflow: Workflow): TaskState {
+  const settled = settleLowEffortFix(task);
   const next = nextStage(workflow, task.stage);
   if (next === undefined) {
-    return { ...task, status: 'done' };
+    return { ...settled, status: 'done' };
   }
   const fix = remainingConflictFix(task.conflictFix, next.name);
 
-  return { ...withConflictFix(task, fix), stage: next.name, status: 'ready' };
+  return { ...withConflictFix(settled, fix), stage: next.name, status: 'ready' };
 }
 
 function advance(task: TaskState, workflow: Workflow): TaskState {
@@ -75,8 +77,9 @@ function applyPass(task: TaskState, workflow: Workflow, result: Extract<StageRes
 
 type LoopTarget = NonNullable<ReturnType<typeof loopTarget>>;
 
-/** Which per-stage counter a loop-back spends, its cap, and the note written when the cap is exceeded. */
+/** Why the task goes back, which per-stage counter that spends, its cap, and the note written when the cap is exceeded. */
 interface LoopBudget {
+  cause: FixCause;
   counter: 'conflictLoops' | 'loops';
   cap: (target: LoopTarget) => number;
   blockedNote: (count: number) => string;
@@ -93,7 +96,7 @@ function loopBack(
     return { ...task, lastFailure, status: 'blocked', note: input.reason };
   }
 
-  const { counter, cap, blockedNote } = input.budget;
+  const { cause, counter, cap, blockedNote } = input.budget;
   const count = (task[counter][task.stage] ?? 0) + 1;
   const spent = { [counter]: { ...task[counter], [task.stage]: count } };
   if (count > cap(target)) {
@@ -105,10 +108,10 @@ function loopBack(
     return { ...task, ...spent, lastFailure, status: 'blocked', note };
   }
 
-  const { note: _note, conflictFix: _fix, ...rest } = task;
+  const { note: _note, conflictFix: _fix, ...rest } = settleLowEffortFix(task);
 
   return {
-    ...rest,
+    ...startLowEffortFix(rest, workflow, { target: target.onFail, cause }),
     ...spent,
     cycles: task.cycles + 1,
     lastFailure,
@@ -120,6 +123,7 @@ function loopBack(
 
 function applyFail(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'fail' }>): TaskState {
   const budget: LoopBudget = {
+    cause: 'failure',
     counter: 'loops',
     cap: target => target.maxLoops,
     blockedNote: count => `${result.reason} (failed ${count} times)`,
@@ -134,6 +138,7 @@ function applyConflict(
   result: Extract<StageResult, { kind: 'conflict' }>
 ): TaskState {
   const budget: LoopBudget = {
+    cause: 'conflict',
     counter: 'conflictLoops',
     cap: target => target.conflictLoops,
     blockedNote: count =>
@@ -191,7 +196,7 @@ function atGate(task: TaskState, stage: string): boolean {
 }
 
 function revise(task: TaskState, text: string, now: string): Transition {
-  const { note: _note, conflictFix: _fix, ...rest } = task;
+  const { note: _note, conflictFix: _fix, ...rest } = settleLowEffortFix(task);
 
   return {
     task: { ...rest, status: 'ready', pendingFeedback: text, updatedAt: now },
@@ -258,7 +263,7 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
   if (!isResumable(task) || resumeFromProblem({ workflow, task, from }) !== undefined) {
     return ignored(task);
   }
-  const { note: _note, lastFailure, pendingFeedback: _feedback, conflictFix: _fix, ...rest } = task;
+  const { note: _note, lastFailure, pendingFeedback: _feedback, conflictFix: _fix, ...rest } = settleLowEffortFix(task);
   const reset = Object.fromEntries(stagesBetween(workflow, { from, to: task.stage }).map(stage => [stage, 0]));
   const feedback = lastFailure?.stage === task.stage ? { pendingFeedback: failureFeedback(lastFailure) } : {};
 

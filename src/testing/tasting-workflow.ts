@@ -12,7 +12,8 @@ import { EngineFixtures } from './engine-fixtures.js';
 export type Taster = 'heat' | 'salt' | 'sour';
 
 type StageInput = WorkflowInput['stages'][number];
-type EntryInput = Extract<StageInput, { personas: unknown }>['personas'][number];
+type GroupStageInput = Extract<StageInput, { personas: unknown }>;
+type EntryInput = GroupStageInput['personas'][number];
 
 /** What each taster does in one round of the `taste` stage; a taster left out passes. */
 export type TasteRound = Partial<Record<Taster, TasteOptions>>;
@@ -21,12 +22,16 @@ export type TasteRound = Partial<Record<Taster, TasteOptions>>;
 const TASTERS: readonly Taster[] = ['salt', 'heat', 'sour'];
 
 export interface TastingOptions {
+  /** Merged into the chef's persona file. */
+  chef?: Pick<PersonaInput, 'lowEffort' | 'model'>;
+  /** Merged into the `cook` stage. */
+  cook?: Pick<Extract<StageInput, { persona: unknown }>, 'fixWith'>;
   /** Merged into each taster's entry of the `taste` stage. */
   entries?: Partial<Record<Taster, Partial<EntryInput>>>;
   /** Merged into each taster's persona file. */
   personas?: Partial<Record<Taster, Partial<PersonaInput>>>;
   /** Merged into the `taste` stage. */
-  taste?: Pick<StageInput, 'gate' | 'gateNote'>;
+  taste?: Pick<GroupStageInput, 'gate' | 'gateNote' | 'maxLoops'>;
   /** Merged into the `serve` stage. */
   serve?: Pick<StageInput, 'skipUnless'>;
   vars?: WorkflowInput['vars'];
@@ -151,7 +156,7 @@ export class TastingWorkflow {
     const { salt, heat, sour } = this.options.personas ?? {};
 
     return [
-      { name: 'chef', description: 'Cooks', prompt: 'You cook.' },
+      { name: 'chef', description: 'Cooks', prompt: 'You cook.', ...this.options.chef },
       { name: 'salt', description: 'Checks salt', prompt: 'Salt.', verdict: true, writes: ['salt.md'], ...salt },
       { name: 'heat', description: 'Checks heat', prompt: 'Heat.', verdict: true, writes: ['heat.md'], ...heat },
       { name: 'sour', description: 'Checks acid', prompt: 'Acid.', verdict: true, captureTo: 'sour.md', ...sour },
@@ -160,12 +165,12 @@ export class TastingWorkflow {
   }
 
   private workflow(): WorkflowInput {
-    const { entries, taste, serve, vars } = this.options;
+    const { cook, entries, taste, serve, vars } = this.options;
 
     return {
       vars,
       stages: [
-        { name: 'cook', description: 'Cook the dish', persona: 'chef' },
+        { name: 'cook', description: 'Cook the dish', persona: 'chef', ...cook },
         {
           name: 'taste',
           description: 'Taste the dish',

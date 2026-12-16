@@ -27,6 +27,7 @@ export type ClaudeArgsInput = Pick<
   | 'checkCommand'
   | 'claudeExtensions'
   | 'claudeFullMode'
+  | 'effort'
   | 'model'
   | 'permissions'
   | 'sessionName'
@@ -103,9 +104,10 @@ function permissionArgs(input: ClaudeArgsInput): string[] {
 function optionalArgs(input: ClaudeArgsInput): string[] {
   const systemPrompt = input.systemPrompt.length > 0 ? ['--append-system-prompt', input.systemPrompt] : [];
   const model = input.model === undefined ? [] : ['--model', input.model];
+  const effort = input.effort === undefined ? [] : ['--effort', input.effort];
   const dirs = input.addDirs.flatMap(dir => ['--add-dir', dir]);
 
-  return [...systemPrompt, ...model, ...dirs];
+  return [...systemPrompt, ...model, ...effort, ...dirs];
 }
 
 export function buildClaudeArgs(input: ClaudeArgsInput, session: ClaudeSession): string[] {

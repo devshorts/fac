@@ -104,17 +104,20 @@ function currentRows(stages: readonly StageTiming[]): StageTimelineDrawing['curr
 }
 
 /** The run count and tokens of the current stage, once it has a run. */
-function detailRows({ state, runCount, usage }: StageTiming): Span[][] {
-  if (state !== 'current' || runCount === 0) {
+function detailRows(stage: StageTiming): Span[][] {
+  if (stage.state !== 'current' || stage.runCount === 0) {
     return [];
   }
   const indent = ' '.repeat(MARKER_COLUMNS + AGENT_INDENT);
 
-  return [[span(`${indent}${runCountLabel(runCount)}, ${tokensLabel(usage)}`, 'dim')]];
+  return [[span(`${indent}${runCountLabel(stage)}, ${tokensLabel(stage.usage)}`, 'dim')]];
 }
 
-function runCountLabel(runCount: number): string {
-  return runCount === 1 ? '1 run' : `${runCount} runs`;
+/** Names the models only when the runs used more than one, which leaves the bars their room. */
+function runCountLabel({ runCount, models }: StageTiming): string {
+  const runs = runCount === 1 ? '1 run' : `${runCount} runs`;
+
+  return models.length > 1 ? `${runs} (${models.join(', ')})` : runs;
 }
 
 function stageRow(stage: StageTiming): BarRow {
@@ -144,8 +147,9 @@ function stageNameTone({ state }: StageTiming): Tone {
 }
 
 /** The current stage shows its run count on its detail row instead. */
-function stageRemark({ state, runCount, sendBacks }: StageTiming): string {
-  const runs = runCount > 1 && state !== 'current' ? [runCountLabel(runCount)] : [];
+function stageRemark(stage: StageTiming): string {
+  const { state, runCount, sendBacks } = stage;
+  const runs = runCount > 1 && state !== 'current' ? [runCountLabel(stage)] : [];
   const sentBack = sendBacks === 1 ? ['sent back once'] : [`sent back ${sendBacks} times`];
 
   return [...runs, ...(sendBacks > 0 ? sentBack : [])].join(', ');

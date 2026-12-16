@@ -4,8 +4,9 @@ import path from 'node:path';
 import type { RunRequest } from '../runners/runner.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import type { ScriptedRun } from './fake-runner.js';
+import type { PersonaInput } from './temp-repo.js';
 
-import { isCommandStage, type Stage } from '../config/schema.js';
+import { isCommandStage, type PersonaStage, type Stage } from '../config/schema.js';
 import { DriverHarness } from './driver-harness.js';
 import { GhStub } from './gh-stub.js';
 import { ShippedConfig } from './shipped-config.js';
@@ -22,6 +23,10 @@ export interface ConflictFixScenarioOptions {
   sharedFiles?: readonly string[];
   /** conflictLoops of the pr stage; default the shipped cap. */
   prConflictLoops?: number;
+  /** Merged into the builder's persona file. */
+  builder?: Partial<PersonaInput>;
+  /** Merged into the build stage. */
+  build?: Pick<PersonaStage, 'fixWith'>;
 }
 
 /** The shipped stage with gh stubbed on PATH, and without a gate so a drive runs to the end. */
@@ -46,7 +51,7 @@ export class ConflictFixScenario {
   ) {}
 
   static create(options: ConflictFixScenarioOptions = {}): ConflictFixScenario {
-    const { sharedFiles = [SHARED_FILE], prConflictLoops } = options;
+    const { sharedFiles = [SHARED_FILE], prConflictLoops, builder, build } = options;
     const gh = GhStub.create({ prNumber: 7 });
     const { workflow } = ShippedConfig.load();
 
@@ -55,11 +60,16 @@ export class ConflictFixScenario {
       .map(stage => unattended(stage, gh))
       .map(stage =>
         stage.name === 'pr' && prConflictLoops !== undefined ? { ...stage, conflictLoops: prConflictLoops } : stage
-      );
+      )
+      .map(stage => (stage.name === 'build' ? { ...stage, ...build } : stage));
+
+    const personas = SizedWorkflow.personas().map(persona =>
+      persona.name === 'builder' ? { ...persona, ...builder } : persona
+    );
 
     const harness = DriverHarness.create({
       workflow: { ...workflow, stages },
-      personas: SizedWorkflow.personas(),
+      personas,
       cliArgv: GIT_ONLY_CLI,
     });
 

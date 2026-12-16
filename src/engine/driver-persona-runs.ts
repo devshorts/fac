@@ -5,10 +5,12 @@ import type { TaskRecord } from './driver-task-record.js';
 import type { BuiltPrompt } from './engine-contracts.js';
 
 import { checkCommandOf } from '../config/check-command.js';
+import { launchModel } from '../config/low-effort.js';
 import { personaForStage, type PersonaOverrides } from '../config/stage-persona.js';
 import { RunLog } from '../runners/run-log.js';
 import { agentSessionName } from '../tasks/agent-session.js';
 import { FactoryError } from './errors.js';
+import { fixesOnLowEffort } from './low-effort-fix.js';
 import { runCostUsd } from './run-cost.js';
 import { lastStageSession, type StageSession } from './stage-session.js';
 
@@ -71,6 +73,7 @@ export class PersonaRuns {
 
   async run(input: PersonaRunInput): Promise<FinishedPersonaRun> {
     const { record, persona } = input;
+    const { model, effort } = launchModel(persona, fixesOnLowEffort(record.state, input.stage));
 
     const started = record.startRun({
       stage: input.stage,
@@ -78,7 +81,8 @@ export class PersonaRuns {
       persona: persona.name,
       round: input.round,
       runner: persona.runner,
-      model: persona.model,
+      model,
+      effort,
       sessionId: input.resumeSessionId,
       note: input.note,
     });
@@ -92,7 +96,8 @@ export class PersonaRuns {
         cwd: this.deps.paths.absolute(record.state.worktree),
         systemPrompt: input.prompt.systemPrompt,
         firstMessage: input.prompt.firstMessage,
-        model: persona.model,
+        model,
+        effort,
         permissions: persona.permissions,
         claudeFullMode: this.deps.config.workflow.claudeFullMode,
         claudeExtensions: this.deps.config.workflow.claudeExtensions,

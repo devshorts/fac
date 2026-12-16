@@ -25,6 +25,13 @@
 # A command must also fail. Commit and push through `fac git`, which prints that line when git fails
 # and tries a network failure 3 times first: eval "$FAC_CLI"' git -- push origin "$FAC_BRANCH"'.
 #
+# A fix run is a stage that runs again because the task was sent back to it. When its persona sets
+# `lowEffort: { model: <model>, effort: <level> }` (one key or both) in its persona file, the fix run
+# uses that model and effort, with the same prompt and permissions. `fixWith` on the stage that runs
+# again picks which fix runs do: `low-effort` (the default), `default` (the persona's own model), or
+# one per cause, e.g. `fixWith: { conflict: low-effort, failure: default }`. A stage gets one
+# low-effort fix per task; a later send-back to it runs on the persona's own model.
+#
 # Each task has a size: small, medium or large. `fac new --size` sets it; otherwise intake picks
 # it with a `SIZE: SMALL|MEDIUM|LARGE` line. `sizes` lists the sizes a stage runs for (absent = all);
 # a task without a size runs every stage. `skipUnless: { stage, signal }` runs a stage only when the

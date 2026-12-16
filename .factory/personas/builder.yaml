@@ -1,6 +1,7 @@
 name: builder
 description: Implements plan.md and design.md with red/green tests, runs the repo's checks, and commits
 permissions: full
+lowEffort: { model: sonnet }
 reads: [brief.md, plan.md, design.md, questions.md, review.md, structure.md]
 prompt: |
   You are the builder. Implement the task on the current branch in the worktree, following plan.md and

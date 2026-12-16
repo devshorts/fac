@@ -538,6 +538,55 @@ stages:
     });
   });
 
+  it('loads a persona lowEffort block, and none when the persona has no block', () => {
+    fixture.write('factory.yaml', WORKFLOW);
+    fixture.write('personas/planner.yaml', `${PLANNER}lowEffort: { model: sonnet, effort: low }\n`);
+    fixture.write('personas/critic.yaml', PLANNER.replace('name: planner', 'name: critic'));
+
+    const { personas } = loadFactoryConfig(fixture.paths);
+
+    expect(personas.get('planner')?.lowEffort).toEqual({ model: 'sonnet', effort: 'low' });
+    expect(personas.get('critic')?.lowEffort).toBeUndefined();
+  });
+
+  it.each(['{ modle: sonnet }', '{}'])('rejects lowEffort: %s naming the field', value => {
+    fixture.write('factory.yaml', WORKFLOW);
+    fixture.write('personas/planner.yaml', `${PLANNER}lowEffort: ${value}\n`);
+
+    const { issues } = fixture.configError();
+
+    expect(issues).toContainEqual(
+      expect.objectContaining({ file: '.factory/personas/planner.yaml', path: 'lowEffort' })
+    );
+  });
+
+  it.each([
+    { yaml: 'default', fixWith: 'default' },
+    { yaml: '{ conflict: low-effort, failure: default }', fixWith: { conflict: 'low-effort', failure: 'default' } },
+  ])('loads fixWith: $yaml on a persona stage', ({ yaml, fixWith }) => {
+    fixture.write('factory.yaml', WORKFLOW.replace('persona: planner\n', `persona: planner\n    fixWith: ${yaml}\n`));
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    expect(loadFactoryConfig(fixture.paths).workflow.stages[0]).toMatchObject({ fixWith });
+  });
+
+  it.each([
+    {
+      name: 'an unknown value',
+      yaml: WORKFLOW.replace('persona: planner\n', 'persona: planner\n    fixWith: cheap\n'),
+    },
+    {
+      name: 'an unknown cause',
+      yaml: WORKFLOW.replace('persona: planner\n', 'persona: planner\n    fixWith: { review: default }\n'),
+    },
+    { name: 'a command stage', yaml: `${WORKFLOW}    fixWith: default\n` },
+  ])('rejects a fixWith with $name', ({ yaml }) => {
+    fixture.write('factory.yaml', yaml);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    expect(fixture.configError().message).toContain('fixWith');
+  });
+
   it('rejects a skipUnless signal that is not upper snake case', () => {
     fixture.write(
       'factory.yaml',

@@ -55,6 +55,8 @@ export const RunRecordSchema = z.strictObject({
   round: z.number().int().positive().optional(),
   runner: RunnerKindSchema.optional(),
   model: z.string().optional(),
+  /** Present only when one was passed to the runner. */
+  effort: z.string().optional(),
   /** claude session uuid or agy conversation_id; set as soon as it is known. */
   sessionId: z.string().optional(),
   startedAt: z.string(),
@@ -164,6 +166,8 @@ export const TaskStateSchema = z.strictObject({
   lastFailure: StageFailureSchema.optional(),
   /** Present from a rebase conflict until the task enters a stage it does not list, or a reply or resume --from. */
   conflictFix: ConflictFixSchema.optional(),
+  /** Stage -> active: its runs now fix a send-back on low effort; spent: it had its one low-effort fix. */
+  lowEffortFixes: z.record(z.string(), z.enum(['active', 'spent'])).optional(),
   /** Number of inbox.jsonl lines the driver has consumed. */
   inboxCursor: z.number().int().nonnegative().default(0),
   runs: z.array(RunRecordSchema).default([]),

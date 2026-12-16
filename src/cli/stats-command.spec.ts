@@ -65,13 +65,20 @@ function seedMergedTask(h: DriverHarness): TaskState {
     runs: [
       ranFor('plan', [0, 4]),
       ranFor('build', [4, 10], {
+        model: 'opus',
         inputTokens: 1200,
         outputTokens: 34_000,
         cacheReadTokens: 1_218_556,
         cacheCreationTokens: 69_363,
         costUsd: 1.0759672,
       }),
-      ranFor('build', [12, 15], { inputTokens: 22, outputTokens: 7602, costUsd: 0.4609 }),
+      ranFor('build', [12, 15], {
+        model: 'sonnet',
+        effort: 'low',
+        inputTokens: 22,
+        outputTokens: 7602,
+        costUsd: 0.4609,
+      }),
       ranFor('merge', [15, 16], { kind: 'command' }),
     ],
   });
@@ -114,6 +121,7 @@ describe('fac stats <id>', () => {
       'COST',
       'RUNS',
       'LOOPS',
+      'MODELS',
     ]);
 
     expect(tableRows.slice(3).map(cells => cells[0])).toEqual(['plan', 'build', 'merge', 'TOTAL']);
@@ -128,9 +136,10 @@ describe('fac stats <id>', () => {
       '$1.54',
       '2',
       '1',
+      'opus, sonnet (low)',
     ]);
 
-    expect(rowFor(tableRows, 'merge')).toEqual(['merge', '1m00s', '-', '-', '-', '-', '-', '1', '0']);
+    expect(rowFor(tableRows, 'merge')).toEqual(['merge', '1m00s', '-', '-', '-', '-', '-', '1', '0', '-']);
 
     expect(rowFor(tableRows, 'TOTAL')).toEqual([
       'TOTAL',
@@ -142,6 +151,7 @@ describe('fac stats <id>', () => {
       '$1.54',
       '4',
       '1',
+      '-',
     ]);
   });
 

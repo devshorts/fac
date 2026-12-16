@@ -114,7 +114,8 @@ itself under one lock for all tasks.
 
 - `.factory/factory.yaml`: the workflow. Stages, gates (`auto`, `human`, `if-needed`) and gate
   notes (`gateNote`), loops (`onFail`, `maxLoops`, and
-  `maxCycles` for the whole task), stage sizes (`sizes` lists the task sizes a stage
+  `maxCycles` for the whole task), the model of fix runs (`fixWith`; see
+  [Low-effort fix runs](#low-effort-fix-runs)), stage sizes (`sizes` lists the task sizes a stage
   runs for, and `skipUnless` skips a stage when an earlier stage reported `<SIGNAL>: NO`), the base
   branch, a `setup` command for new worktrees (it runs again when a task moves to a newer base, so it
   must be safe to repeat), and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the
@@ -122,7 +123,7 @@ itself under one lock for all tasks.
   `pnpm check && pnpm build`, and a claude reviewer runs it and fails the review when it fails. Claude
   agents start without your skills, MCP servers and subagents, which saves tokens on every run; set
   `claudeExtensions: true` to load them. The file's header comment documents every field.
-- `.factory/personas/<name>.yaml`: who runs each persona stage. Runner, model, permissions
+- `.factory/personas/<name>.yaml`: who runs each persona stage. Runner, model, low-effort settings, permissions
   (`task-files` or `full`), the files it reads and must write, and its prompt. Put
   repo-specific notes for one persona in `<name>.local.md` next to it.
 - `.factory/context/*.md`: facts every persona gets on every run: architecture, conventions,
@@ -133,6 +134,39 @@ branch per task size; `fac graph --svg` writes it to `.factory/workflow.svg`. `f
 stage reads and writes each task file, and `fac graph --files --check` exits 1 when a stage reads a file no stage
 writes or a stage writes a file no stage reads. `fac graph --deps` draws the open tasks instead; see
 [Queue](#queue).
+
+### Low-effort fix runs
+
+A fix run is a stage that runs again because the task was sent back to it: a later stage failed and names it in
+`onFail`, or a rebase hit a conflict. Give its persona a `lowEffort` block, and its fix runs use a cheaper model with
+the same prompt, tools and permissions. Without the block, a fix run uses the same model as the first run.
+
+```yaml
+# .factory/personas/builder.yaml
+model: opus
+lowEffort:
+  model: sonnet # absent: the persona's model
+  effort: low # absent: no --effort flag
+```
+
+```yaml
+# .factory/factory.yaml, on the stage that runs again
+- name: build
+  persona: builder
+  fixWith: { conflict: low-effort, failure: default }
+```
+
+- **`fixWith`** picks which fix runs use `lowEffort`: `low-effort` (the default) or `default`, the persona's own model,
+  for every fix run, or one value for `conflict` and one for `failure`. A cause you leave out is `low-effort`.
+- **A stage gets one low-effort fix per task.** When the task is sent back to it again, for either cause, the fix runs
+  on the persona's own model. Each send-back counts against `maxLoops` (or `conflictLoops`) and `maxCycles` as before, so
+  with `maxLoops: 1` a second failure of the same stage blocks the task before that second fix.
+- **Your own reruns use the persona's model**: a reply at a gate and `fac resume --from` are not send-backs. A plain
+  `fac resume` of an interrupted fix run keeps low effort.
+- **`effort`** goes to `claude --effort` as you write it. agy has no effort flag, so fac ignores `effort` for an agy
+  persona and prints a warning on stderr; `model` still applies.
+
+`fac personas` shows each persona's low-effort settings, and `fac stats <id>` lists the models each stage ran on.
 
 ### Keybindings
 
@@ -259,7 +293,7 @@ The six tabs:
 
 - Overview: how long each stage took and what it cost, as in `fac stats <id>` (a `+` marks a stage whose run in progress
   adds its cost when it ends), with a bar split by run, how often it sent the task back, and the run count and tokens
-  of the current stage; why the task last went back; what runs now; the files changed so far; links (the pull request
+  of the current stage, with the models of a stage that ran on more than one; why the task last went back; what runs now; the files changed so far; links (the pull request
   and its state when a log or file states it, the branch, design files and other links, then the task size and agent
   session) with the cost so far; the
   decisions made so far; and the first paragraph of the brief. Decisions lists every entry that `fac decisions <id>`
@@ -275,7 +309,7 @@ The six tabs:
 - Context: the task files each stage writes for the next ones, with a reader pane for the selected one.
 - Files: the files the task changed against its base branch, with the selected file's diff. `*` marks
   uncommitted edits. `m` sends the agent a message about the selected lines.
-- Log: the output of the latest run.
+- Log: the output of the latest run, under a title that names the model and effort of a persona run.
 
 Every screen re-lays out when the terminal is resized.
 

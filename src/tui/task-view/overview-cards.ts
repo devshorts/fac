@@ -13,6 +13,7 @@ import { sentBackReason } from '../../views/sent-back-reason.js';
 import { costLabel, taskStats } from '../../views/task-stats.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { span, type Span, type StyledLine } from '../text/styled-text.js';
+import { terminalText } from '../text/terminal-text.js';
 import { labelledRow, wrapSpans } from '../text/word-wrap.js';
 import { changesLines } from './changes-lines.js';
 import { artifactLines } from './task-view-model.js';
@@ -150,7 +151,7 @@ function decisionLines(decisions: readonly string[], width: number): StyledLine[
   }
 
   return decisions.flatMap(decision =>
-    wrapSpans([span('+', 'green'), span(` ${decision}`, 'text')], { width, indent: BULLET_INDENT })
+    wrapSpans([span('+', 'green'), span(` ${terminalText(decision)}`, 'text')], { width, indent: BULLET_INDENT })
   );
 }
 

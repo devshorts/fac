@@ -265,7 +265,7 @@ describe('task view', () => {
 
     expect(frame).toContain('Add tabs.');
     expect(frame).not.toContain('Second paragraph.');
-    expect(frame).toContain('+ Approved plan (unknown)');
+    expect(frame).toContain('+ 2026-01-01 11:00  plan  approve');
     expect(frame).toContain('+ Keep the footer short (designer)');
     expect(frame).not.toContain('Plan written.');
 

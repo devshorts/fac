@@ -224,7 +224,8 @@ change. A key shows the driver internals (branch, worktree, session id, resume c
 full-screen task view: a header (title, stage strip with a status
 pill, and a note line with the next keys when the task waits for the person or has stopped) and six tabs: Overview (a
 notice while design boards are unpublished, then cards for stage times, the sent-back reason (one line until the task
-is sent back), what runs now, changed files, links and cost, decisions and the brief's lead), Chat (inbox events and agent turns with stage dividers
+is sent back), what runs now, changed files, links and cost, the task's decision log with times and
+senders, and the brief's lead), Chat (inbox events and agent turns with stage dividers
 and folded tool runs, following the running agent, with a pinned message input), Brief, Context (the task
 files stages write for each other, with a reader pane), Files (the files changed against the base, as a tree, with the
 selected file's diff, uncommitted work marked, and an input that messages the agent about a hunk) and Log. Focus has

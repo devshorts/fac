@@ -287,6 +287,19 @@ describe('buildTaskViewModel', () => {
 
     expect(buildTaskViewModel(sources({ files, events: [] })).decisions).toEqual(['Ship it (planner)']);
   });
+
+  it('lists the decision log before the decisions.md lines', () => {
+    const files = [{ name: 'decisions.md', lines: ['- Ship it (planner)'] }];
+
+    const events: InboxEvent[] = [
+      { type: 'pause', source: 'queue', reason: 'waits for T-012', at: '2026-01-01T09:30:00.000Z' },
+    ];
+
+    expect(buildTaskViewModel(sources({ files, events })).decisions).toEqual([
+      '2026-01-01 09:30  pause  queue  waits for T-012',
+      'Ship it (planner)',
+    ]);
+  });
 });
 
 describe('textTabLines', () => {

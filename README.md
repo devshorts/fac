@@ -261,9 +261,10 @@ The six tabs:
   of the current stage; why the task last went back; what runs now; the files changed so far; links (the pull request
   and its state when a log or file states it, the branch, design files and other links, then the task size and agent
   session) with the cost so far; the
-  decisions made so far; and the first paragraph of the brief. Each answer, reply and approval names its sender: the
-  TUI, a Claude session or the CLI. Decisions also include `- <decision> (<who>)` lines from an optional
-  `decisions.md` in the task folder. The designer drafts mockup boards in the task folder but cannot publish them;
+  decisions made so far; and the first paragraph of the brief. Decisions lists every entry that `fac decisions <id>`
+  prints, oldest first: its UTC time, stage, action, sender (the TUI, a Claude session, the CLI or the queue) and
+  detail. After them come the `- <decision> (<who>)` lines from an optional `decisions.md` in the task folder.
+  The designer drafts mockup boards in the task folder but cannot publish them;
   until a Claude session running the factory skill publishes them and runs `fac artifact <id> --url <url>`, Overview
   and `fac questions` say the boards are not published yet. The recorded link then leads the Links card and shows as
   `canvas` in `fac status <id>`. Decisions follows new lines while it is at the bottom.

@@ -74,6 +74,11 @@ export function runWallMs(run: RunRecord): number | undefined {
   return elapsedMs(run.startedAt, run.endedAt);
 }
 
+/** '$16.23', or '-' when no run reported a cost. */
+export function costLabel(costUsd: number | undefined): string {
+  return costUsd === undefined ? '-' : `$${costUsd.toFixed(2)}`;
+}
+
 /** From task.createdAt to the endedAt of the last finished exit-0 run of MERGE_STAGE, clamped at 0. */
 export function timeToMergeMs(task: TaskState): number | undefined {
   const merged = task.runs

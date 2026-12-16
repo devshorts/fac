@@ -7,6 +7,7 @@ import type { Mode, Screen, StagePickMode } from './app-mode.js';
 import type { GateTarget } from './gate-panel/gate-panel-state.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { KeyScope } from './key-bindings.js';
+import type { StageTimelineView } from './task-view/stage-timeline-view.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
 
 import { errorMessage } from '../engine/errors.js';
@@ -18,6 +19,7 @@ import { buildFileFlow } from '../graph/file-flow.js';
 import { type GraphTextLine, graphTextLines } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import { isStopped, type TaskState } from '../tasks/task-state.js';
+import { summarizeChanges } from '../views/change-size.js';
 import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
@@ -28,7 +30,7 @@ import { Dashboard } from './dashboard/dashboard.js';
 import { buildDetailPane, gateTargetOf } from './dashboard/detail-pane.js';
 import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
-import { useChangeSize } from './dashboard/use-change-size.js';
+import { useWorktreeChanges } from './dashboard/use-worktree-changes.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
 import { highlightedBlock, revealOption, stepGatePanel } from './gate-panel/gate-panel-scroll.js';
 import { useGatePanels } from './gate-panel/use-gate-panels.js';
@@ -70,6 +72,7 @@ import { ChatInput } from './task-view/chat-input.js';
 import { FileChatInput } from './task-view/files/file-chat-input.js';
 import { moveHunk, openFileChat, showMoreDiff } from './task-view/files/files-transitions.js';
 import { useFilesTab } from './task-view/files/use-files-tab.js';
+import { StageBarsView } from './task-view/stage-bars-view.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
 import { type FocusKey, stepFocus, viewKeyScope } from './task-view/task-view-focus.js';
 import { clampScroll, FOLLOW, INITIAL_VIEW, showFile, type ViewState } from './task-view/task-view-state.js';
@@ -85,13 +88,7 @@ import { useArmedCancel } from './use-armed-cancel.js';
 import { useSplitRatio } from './use-split-ratio.js';
 import { useTaskDrafts } from './use-task-drafts.js';
 import { useTaskViews } from './use-task-views.js';
-import {
-  buildDashboardFrame,
-  buildViewFrame,
-  selectedArtifactRow,
-  selectedLinkOf,
-  type ViewFrame,
-} from './view-frame.js';
+import { buildDashboardFrame, buildViewFrame, selectedLinkOf, selectedLinkRow, type ViewFrame } from './view-frame.js';
 
 export const POLL_MS = 1000;
 
@@ -116,8 +113,10 @@ export interface TuiAppProps {
   readonly preferences?: UiPreferencesStore;
   /** The clock behind time in stage; defaults to the system clock. */
   readonly env?: RuntimeEnv;
-  /** Disarms a cancel that got no second press and delays the change-size read; defaults to real timers. */
+  /** Disarms a cancel that got no second press and delays the read of the changes; defaults to real timers. */
   readonly timers?: TimerScheduler;
+  /** How the Stage times card draws the timeline; defaults to bars. */
+  readonly stageTimelineView?: StageTimelineView;
 }
 
 interface StatusLine {
@@ -207,6 +206,7 @@ function stagePickLine(mode: StagePickMode, width: number): StyledLine {
   return { spans: clipSpans([span(`Resume ${mode.taskId} from:`, 'cyan', { bold: true }), ...stages], width) };
 }
 
+const STAGE_BARS: StageTimelineView = new StageBarsView();
 const SILENT_MOUSE: MouseModeControl = new TerminalMouseMode(() => undefined);
 
 export function App({
@@ -223,6 +223,7 @@ export function App({
   preferences = UNSAVED_UI_PREFERENCES,
   env = systemEnv,
   timers = systemTimerScheduler,
+  stageTimelineView = STAGE_BARS,
 }: TuiAppProps) {
   const { exit, suspendTerminal } = useApp();
   const size = useWindowSize();
@@ -290,9 +291,9 @@ export function App({
 
   const graphLines = mode.kind === 'graph' ? graphTabs[mode.tab] : graphTabs.workflow;
   const selected = visible.find(view => view.task.id === selectedId) ?? visible[0];
-  const changeSize = useChangeSize({ app, view: selected, refresh: changesRefresh, timers, onError: notifyError });
   const viewed = screen.kind === 'view' ? views.find(view => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
+  const changes = useWorktreeChanges({ app, view: current, refresh: changesRefresh, timers, onError: notifyError });
   // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads files and logs
   const detail = useMemo(() => (current ? readTaskDetail(app, current) : EMPTY_DETAIL), [app, current, tick]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll looks for a started or stopped fac web
@@ -314,7 +315,16 @@ export function App({
   const frame =
     viewData === undefined
       ? undefined
-      : buildViewFrame({ data: viewData, detail, viewState, size, files: filesTab.data });
+      : buildViewFrame({
+          data: viewData,
+          detail,
+          viewState,
+          size,
+          files: filesTab.data,
+          now: env.now(),
+          timelineView: stageTimelineView,
+          changes,
+        });
 
   const dashboard = buildDashboardFrame({ size, rows, selected, ratio: split.ratio });
   const help = helpLayout(size);
@@ -370,7 +380,7 @@ export function App({
           highlight: gatePanels.focused && gateTarget !== undefined ? gatePanels.of(gateTarget).highlight : undefined,
           gateFocusKey: paneFocusKey('focus-gate'),
           prompt: { draft: promptDraft, focused: promptActive, focusKey: paneFocusKey('focus-prompt') },
-          changeSize,
+          changeSize: changes?.kind === 'read' ? summarizeChanges(changes.changes) : undefined,
           now: env.now(),
           internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
           queue: rows.find(row => row.view === selected) ?? {},
@@ -454,6 +464,10 @@ export function App({
     setDetailScroll(detailScrollAt(pane.extent, step.scroll));
   };
 
+  const refreshChanges = () => {
+    setChangesRefresh(value => value + 1);
+  };
+
   const controls: TuiControls = {
     notify,
     notifyError,
@@ -486,6 +500,7 @@ export function App({
       setViewState(INITIAL_VIEW);
       filesTab.clearReport();
       setFileCursor(0);
+      refreshChanges();
     },
     navigate,
     toggleMouse: () => {
@@ -502,6 +517,9 @@ export function App({
       const task = views.find(view => view.task.id === pending.taskId)?.task;
       const keyFile = task === undefined ? undefined : keyFileOf(task);
       setViewState(showFile(frame === undefined ? INITIAL_VIEW : frame.shown, detail.files, keyFile));
+      if (frame === undefined) {
+        refreshChanges();
+      }
     },
     closeApproval: () => {
       if (mode.kind === 'confirm') {
@@ -568,9 +586,7 @@ export function App({
     toggleInternals: () => {
       setShowInternals(value => !value);
     },
-    refreshChanges: () => {
-      setChangesRefresh(value => value + 1);
-    },
+    refreshChanges,
     moveHunk: delta => {
       if (frame !== undefined) {
         setViewState(moveHunk(frame.shown, delta, frame.focus));
@@ -892,8 +908,9 @@ export function App({
           fileNames={detail.files}
           lines={frame.lines}
           scroll={frame.scroll}
-          overview={frame.windows}
-          selectedArtifactRow={selectedArtifactRow(frame)}
+          overviewLayout={frame.overview}
+          overviewWindows={frame.windows}
+          selectedLinkRow={selectedLinkRow(frame)}
           chatInput={chatInput}
           files={frame.files}
           fileChatInput={fileChatInput()}

@@ -5,6 +5,11 @@ export interface DriverLock {
   release(): void;
 }
 
+export interface LiveDriver {
+  /** ISO; undefined while the lock file cannot be parsed. */
+  readonly startedAt: string | undefined;
+}
+
 /** File-backed task persistence under .factory/tasks/<id>/. Implemented by FileTaskStore. */
 export interface TaskStore {
   /** Atomically claims the next free T-NNN by mkdir of its task folder. */
@@ -25,7 +30,10 @@ export interface TaskStore {
   readInbox(taskId: string, fromLine: number): { events: InboxEvent[]; nextCursor: number };
   /** Returns undefined when another live process holds the lock. Steals a lock whose pid is dead. */
   acquireLock(taskId: string): DriverLock | undefined;
+  /** liveDriver(taskId) !== undefined. */
   isDriverAlive(taskId: string): boolean;
+  /** The live process that holds the task's lock; undefined when none does. */
+  liveDriver(taskId: string): LiveDriver | undefined;
   writeTaskFile(taskId: string, name: string, content: string): void;
   readTaskFile(taskId: string, name: string): string | undefined;
   /** Names of the files directly in the task folder, sorted by name; subfolders are skipped. */

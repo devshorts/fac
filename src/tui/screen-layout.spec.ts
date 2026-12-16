@@ -11,8 +11,6 @@ import {
   listWindow,
   listWindowStart,
   nudgeSplit,
-  overviewArtifactsWidth,
-  overviewCardBoxes,
   PANEL_TOP,
   ratioForLeft,
   SPLIT_STEP_COLUMNS,
@@ -32,21 +30,8 @@ function area(box: Box): number {
   return box.width * box.height;
 }
 
-function viewLayout(
-  size: { columns: number; rows: number },
-  options: { decisionCount?: number; notice?: boolean } = {}
-): TaskViewLayout {
-  const { decisionCount = 0, notice = false } = options;
-
-  return taskViewLayout({ ...size, fileNames: ['brief.md', 'plan.md'], decisionCount, artifactRows: 2, notice });
-}
-
-function overviewCardRows(layout: TaskViewLayout): number {
-  const { overview } = layout;
-  const cards = [overview.briefBody, overview.decisionsBody, overview.liveChatBody];
-  const stackedArtifacts = overview.arrangement === 'stacked' ? [overview.artifactsBody] : [];
-
-  return [...cards, ...stackedArtifacts].reduce((sum, body) => sum + body + 3, 0);
+function viewLayout(size: { columns: number; rows: number }): TaskViewLayout {
+  return taskViewLayout({ ...size, fileNames: ['brief.md', 'plan.md'] });
 }
 
 describe('dashboardLayout', () => {
@@ -152,54 +137,6 @@ describe('dashboardDivider', () => {
 });
 
 describe('taskViewLayout', () => {
-  it.each([
-    { columns: 80, rows: 24, arrangement: 'stacked', panelRows: 17 },
-    { columns: 120, rows: 40, arrangement: 'side-by-side', panelRows: 33 },
-    { columns: 200, rows: 60, arrangement: 'side-by-side', panelRows: 53 },
-  ])(
-    '$columns x $rows lays the Overview out $arrangement with cards filling the panel',
-    ({ columns, rows, arrangement, panelRows }) => {
-      const layout = viewLayout({ columns, rows });
-
-      expect(layout.panelRows).toBe(panelRows);
-      expect(layout.overview.arrangement).toBe(arrangement);
-      expect(overviewCardRows(layout)).toBe(panelRows);
-    }
-  );
-
-  it.each([
-    { rows: 50, columns: 100, decisionCount: 0, brief: 7, artifacts: 7, decisions: 1, liveChat: 26 },
-    { rows: 30, columns: 100, decisionCount: 3, brief: 7, artifacts: 7, decisions: 3, liveChat: 4 },
-    { rows: 24, columns: 100, decisionCount: 9, brief: 2, artifacts: 2, decisions: 4, liveChat: 2 },
-    { rows: 50, columns: 80, decisionCount: 0, brief: 5, artifacts: 2, decisions: 1, liveChat: 23 },
-    { rows: 30, columns: 80, decisionCount: 3, brief: 3, artifacts: 2, decisions: 3, liveChat: 3 },
-    { rows: 24, columns: 80, decisionCount: 9, brief: 1, artifacts: 2, decisions: 4, liveChat: 0 },
-  ])(
-    '$columns x $rows with $decisionCount decisions sizes the card bodies',
-    ({ rows, columns, decisionCount, brief, artifacts, decisions, liveChat }) => {
-      const { overview } = viewLayout({ columns, rows }, { decisionCount });
-
-      expect([overview.briefBody, overview.artifactsBody, overview.decisionsBody, overview.liveChatBody]).toEqual([
-        brief,
-        artifacts,
-        decisions,
-        liveChat,
-      ]);
-    }
-  );
-
-  it('splits Brief and Artifacts 3:2 side by side and full width when stacked', () => {
-    expect(viewLayout({ columns: 100, rows: 40 }).overview).toMatchObject({
-      briefOuter: 60,
-      artifactsOuter: 40,
-      briefWidth: 56,
-      artifactsWidth: 36,
-      fullWidth: 96,
-    });
-
-    expect(viewLayout({ columns: 80, rows: 40 }).overview).toMatchObject({ briefOuter: 80, artifactsOuter: 80 });
-  });
-
   it('sizes text panes and the chat history from the panel', () => {
     const layout = viewLayout({ columns: 100, rows: 40 });
 
@@ -208,49 +145,11 @@ describe('taskViewLayout', () => {
   });
 
   it('fits the Context list to the longest name within 16 columns and a third of the width', () => {
-    const context = (fileNames: string[], columns: number) =>
-      taskViewLayout({ rows: 40, columns, fileNames, decisionCount: 0, artifactRows: 1, notice: false }).context;
+    const context = (fileNames: string[], columns: number) => taskViewLayout({ rows: 40, columns, fileNames }).context;
 
     expect(context(['a.md'], 100)).toEqual({ listOuter: 16, listRows: 30, readerWidth: 80, readerViewport: 29 });
     expect(context(['a-rather-long-file-name.md'], 120).listOuter).toBe(32);
     expect(context(['a-very-very-very-long-file-name.md'], 90).listOuter).toBe(30);
-  });
-});
-
-describe('overviewArtifactsWidth', () => {
-  it.each([80, 99, 100, 160])('matches the Artifacts card text width at %i columns', columns => {
-    expect(overviewArtifactsWidth(columns)).toBe(viewLayout({ columns, rows: 40 }).overview.artifactsWidth);
-  });
-});
-
-describe('overviewCardBoxes', () => {
-  it('puts Brief and Artifacts on one row when side by side', () => {
-    const boxes = overviewCardBoxes(viewLayout({ columns: 100, rows: 40 }));
-
-    expect(boxes.brief).toEqual({ x: 0, y: PANEL_TOP, width: 60, height: 10 });
-    expect(boxes.artifacts).toEqual({ x: 60, y: PANEL_TOP, width: 40, height: 10 });
-    expect(boxes.decisions).toEqual({ x: 0, y: PANEL_TOP + 10, width: 100, height: 4 });
-    expect(boxes.liveChat).toEqual({ x: 0, y: PANEL_TOP + 14, width: 100, height: 19 });
-  });
-
-  it('stacks the cards below 100 columns', () => {
-    const boxes = overviewCardBoxes(viewLayout({ columns: 80, rows: 24 }));
-
-    expect(boxes.brief).toEqual({ x: 0, y: PANEL_TOP, width: 80, height: 4 });
-    expect(boxes.artifacts).toEqual({ x: 0, y: PANEL_TOP + 4, width: 80, height: 5 });
-    expect(boxes.decisions.y).toBe(PANEL_TOP + 9);
-    expect(boxes.liveChat.y).toBe(PANEL_TOP + 13);
-  });
-
-  it('moves every card down one row under the boards notice and keeps them inside the panel', () => {
-    const plain = viewLayout({ columns: 100, rows: 40 });
-    const noticed = viewLayout({ columns: 100, rows: 40 }, { notice: true });
-    const boxes = overviewCardBoxes(noticed);
-
-    expect(noticed.overview.noticeRows).toBe(1);
-    expect(boxes.brief.y).toBe(PANEL_TOP + 1);
-    expect(overviewCardRows(noticed)).toBe(overviewCardRows(plain) - 1);
-    expect(boxes.liveChat.y + boxes.liveChat.height).toBe(PANEL_TOP + noticed.panelRows);
   });
 });
 
@@ -346,9 +245,6 @@ describe('the Files tab', () => {
     const layout = taskViewLayout({
       ...size,
       fileNames: [],
-      decisionCount: 0,
-      artifactRows: 1,
-      notice: false,
       filesTab,
     });
 

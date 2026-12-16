@@ -11,6 +11,7 @@ import type { PersonaOutcome, PersonaResult } from './persona-results.js';
 
 import { personaOutputs } from '../config/schema.js';
 import { gateFileFor } from '../tasks/gate-questions.js';
+import { failsOwedVerdict } from '../tasks/owed-verdict.js';
 import { taskFamily } from '../tasks/task-family.js';
 import { buildPrompt } from './prompt.js';
 import { parseSignals } from './signals.js';
@@ -168,7 +169,7 @@ export class JudgedPersonaRuns {
 
       return { kind: 'fail', reason, failureContext: reason };
     }
-    if (persona.verdict && input.verdict !== 'pass') {
+    if (failsOwedVerdict(persona, input.verdict)) {
       const reason = input.verdict === 'fail' ? `${persona.name} verdict FAIL` : `${persona.name} gave no verdict`;
 
       return {

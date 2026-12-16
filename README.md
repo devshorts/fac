@@ -146,14 +146,14 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | left/h, right/l              | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Context, Files, Log                                                        |
 | down/j, enter                | task view, tab bar: focus the tab; on Chat, focus the message input                                                                               |
 | up/k, down/j                 | Brief and Log: scroll; up at the top returns to the tab bar                                                                                       |
-| tab, shift+tab               | Overview: focus the next or previous card: Brief, Artifacts, Decisions, Live chat                                                                 |
-| up/k, down/j                 | Overview: scroll the focused card, or select a link in Artifacts when it has any; esc returns to the tab bar                                      |
+| tab, shift+tab               | Overview: focus the next or previous card: Stage times, Why it went back, Now, Changes, Links, Decisions, Brief                                   |
+| up/k, down/j                 | Overview: scroll the focused card, or select a link in Links when it has any; esc returns to the tab bar                                          |
 | esc                          | step back one level: task file or diff, its list, tab bar, task list; also closes the graph, the approve prompt, the stage picker and line inputs |
 | up/k, down/j, right/l, enter | Context: pick a task file, then right/l or enter reads it; esc returns to the list                                                                |
 | up/k, down/j, right/l, enter | Files: pick a changed file, then right/l or enter shows its diff; esc returns to the list                                                         |
 | [, ]                         | Files, in a diff: select the previous or next hunk                                                                                                |
 | e                            | Files, in a diff: show more lines of a long diff                                                                                                  |
-| u                            | Files: reload the changes from git                                                                                                                |
+| u                            | Files and Overview: read the changes from git again                                                                                               |
 | m                            | Files: ask the agent about the selected lines; enter sends, esc closes the input (the draft stays)                                                |
 | enter, up/down, tab, esc     | Chat input: enter sends like `fac say`, up/down scroll the history, tab expands folded tool runs, esc leaves the input (the draft stays)          |
 | L                            | task view: show the Log tab at the end of the output                                                                                              |
@@ -163,8 +163,8 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | R                            | reply to the gate with a longer answer written in $EDITOR                                                                                         |
 | t                            | send a message to the agent without changing the task state; in the task view, focus the Chat input                                               |
 | n                            | new task: title, brief, size and start, one step at a time                                                                                        |
-| o                            | open the latest agent session in claude/agy (pause or stop the task first); in Artifacts on Overview, open the selected link                      |
-| c                            | copy the command that resumes the latest agent session; in Artifacts on Overview, copy the selected link                                          |
+| o                            | open the latest agent session in claude/agy (pause or stop the task first); in Links on Overview, open the selected link                          |
+| c                            | copy the command that resumes the latest agent session; in Links on Overview, copy the selected link                                              |
 | f                            | open a task file in $EDITOR; press again for the next                                                                                             |
 | p                            | pause after the current turn; start a queued task, or resume a paused, blocked or failed one                                                      |
 | b                            | pick the current or an earlier stage to resume a paused, blocked or failed task from; left/right move, enter resumes, esc cancels                 |
@@ -202,18 +202,19 @@ only powerline and Nerd Fonts have those characters; iTerm2 can also draw them i
 built-in powerline glyphs setting. A change applies the next time fac starts.
 
 Focus starts on the tab bar, where the selected tab is filled; inside a tab the selected tab is underlined and the
-focused pane has a cyan border. On Overview that pane is one of its four cards: going in focuses Brief, and tab,
-shift+tab or a click moves the focus. The six tabs:
+focused pane has a cyan border. On Overview that pane is one of its seven cards: going in focuses Stage times, and tab,
+shift+tab or a click moves the focus. A small terminal shows the cards in pages, and tab moves on to the next page.
+The six tabs:
 
-- Overview: the brief, artifacts (the pull request and its state when a log or file states it, the branch,
-  design files and other links, then the task size and agent session), the decisions made so far, and the
-  live chat. Each answer, reply and approval names its sender: the TUI, a Claude session or the CLI.
-  Decisions also include `- <decision> (<who>)` lines from an optional `decisions.md` in the task
-  folder. The designer drafts mockup boards in the task folder but cannot publish them; until a Claude
-  session running the factory skill publishes them and runs `fac artifact <id> --url <url>`, Overview and
-  `fac questions` say the boards are not published yet. The recorded link then leads the artifacts list
-  and shows as `canvas` in `fac status <id>`. Decisions and Live chat follow new lines while they are at
-  the bottom.
+- Overview: how long each stage took, with a bar split by run and how often it sent the task back; why the task last
+  went back; what runs now; the files changed so far; links (the pull request and its state when a log or file states
+  it, the branch, design files and other links, then the task size and agent session) with the cost so far; the
+  decisions made so far; and the first paragraph of the brief. Each answer, reply and approval names its sender: the
+  TUI, a Claude session or the CLI. Decisions also include `- <decision> (<who>)` lines from an optional
+  `decisions.md` in the task folder. The designer drafts mockup boards in the task folder but cannot publish them;
+  until a Claude session running the factory skill publishes them and runs `fac artifact <id> --url <url>`, Overview
+  and `fac questions` say the boards are not published yet. The recorded link then leads the Links card and shows as
+  `canvas` in `fac status <id>`. Decisions follows new lines while it is at the bottom.
 - Chat: the whole conversation, oldest first, with a divider at each stage and runs of tool calls folded into
   one line, and a message input at the bottom.
 - Brief: brief.md rendered as markdown.

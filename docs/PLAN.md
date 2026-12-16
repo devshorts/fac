@@ -219,19 +219,19 @@ typing in the prompt brings the prompt into view. A key moves from the list into
 highlight the options across questions and scroll past the last one; the keys return to the list when the questions
 change. A key shows the driver internals (branch, worktree, session id, resume command, task files). enter opens a
 full-screen task view: a header (title, stage strip with a status
-pill, a note line with the next keys) and six tabs: Overview (a notice while design boards are unpublished, brief,
-artifacts with the recorded design canvas first and the pull request found in task files, agent replies or command
-logs, decisions, live chat), Chat (inbox events and agent turns with stage dividers
+pill, a note line with the next keys) and six tabs: Overview (a notice while design boards are unpublished, then
+cards for stage times, why the task went back, what runs now, changed files, links and cost, decisions and the brief's
+lead), Chat (inbox events and agent turns with stage dividers
 and folded tool runs, following the running agent, with a pinned message input), Brief, Context (the task
 files stages write for each other, with a reader pane), Files (the files changed against the base, as a tree, with the
 selected file's diff, uncommitted work marked, and an input that messages the agent about a hunk) and Log. Focus has
 two levels: the tab bar, then the tab's panel (Context adds a reader level, Files a diff and an input level;
-on Chat the panel level is the input; on Overview it is one of the four cards, moved with tab, shift+tab or a click,
-and up and down act on that card). Markdown renders through a parser into styled lines. Approving takes two
-keys: `a` opens a y/n prompt that shows the gate's file. `b` opens a one-row picker of the stages a paused,
-blocked or failed task can go back to. Default keys live in one table (src/tui/key-bindings.ts) whose
-scopes are the dashboard list, its prompt, its gate questions, each task view focus level, the approve prompt,
-the stage picker, the new-task form's typed and pick-one steps, the graph and the help.
+on Chat the panel level is the input; on Overview it is one of the seven cards, moved with tab, shift+tab or a click,
+and up and down act on that card). In a small terminal the cards show in pages. Markdown renders through a parser into
+styled lines. Approving takes two keys: `a` opens a y/n prompt that shows the gate's file. `b` opens a one-row picker
+of the stages a paused, blocked or failed task can go back to. Default keys live in one table
+(src/tui/key-bindings.ts) whose scopes are the dashboard list, its prompt, its gate questions, each task view focus
+level, the approve prompt, the stage picker, the new-task form's typed and pick-one steps, the graph and the help.
 `fac` merges `~/.config/fac/keybindings.yml` over it at start and stops on an invalid file; the dispatcher, the footer, the ?
 overlay and `fac keys` read the merged set.
 Every screen sizes itself from the terminal's columns and rows through one layout module and re-lays out on

@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
+import type { OverviewCard } from '../task-view/overview-card-specs.js';
 import type { LayoutNode, TabsNode } from './layout-schema.js';
 import type { WidgetId } from './widget-catalog.js';
 
-import { OVERVIEW_CARDS, type OverviewCard, tabLabel, VIEW_TABS } from '../task-view/task-view-state.js';
+import { OVERVIEW_CARDS, tabLabel, VIEW_TABS } from '../task-view/task-view-state.js';
 import { DEFAULT_LAYOUT } from './default-layout.js';
 import { validateLayout } from './layout-validation.js';
 
 const CARD_WIDGETS: Record<OverviewCard, WidgetId> = {
-  brief: 'brief-card',
-  artifacts: 'artifacts',
+  stageTimes: 'stage-times',
+  sentBack: 'sent-back',
+  now: 'now',
+  changes: 'changes',
+  links: 'links',
   decisions: 'decisions',
-  liveChat: 'live-chat',
+  brief: 'brief-card',
 };
 
 function widgetsIn(node: LayoutNode): WidgetId[] {

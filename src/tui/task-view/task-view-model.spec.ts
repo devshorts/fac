@@ -14,7 +14,6 @@ import {
   type ArtifactsSummary,
   buildArtifactsSummary,
   buildTaskViewModel,
-  overviewCards,
   type TaskViewSources,
   textTabLines,
 } from './task-view-model.js';
@@ -180,15 +179,16 @@ describe('buildTaskViewModel', () => {
     };
   }
 
-  it('builds the header, the raw brief and the stage persona', () => {
-    const model = buildTaskViewModel(sources());
+  it('builds the header, the raw brief and what the cards derive at draw time', () => {
+    const given = sources();
+    const model = buildTaskViewModel(given);
 
     expect(model.header.status).toBe('waiting on you');
     expect(model.brief).toEqual(['# Tabs', '', 'Add tabs.']);
-    expect(model.stagePersona).toBe('designer (claude)');
+    expect(model.overview).toMatchObject({ view: given.view, events: EVENTS });
   });
 
-  it('builds the header and the stage persona of an onboard task from the onboarding workflow', () => {
+  it('builds the header and the Overview sources of an onboard task from the onboarding workflow', () => {
     const config = { ...tuiTestConfig(), personas: ShippedConfig.load().personas };
     const view = taskView('T-002', { status: 'awaiting_gate', stage: 'propose', kind: 'onboard' });
 
@@ -203,7 +203,7 @@ describe('buildTaskViewModel', () => {
     ]);
 
     expect(model.header.note.text).toBe('propose: review onboarding');
-    expect(model.stagePersona).toBe('onboarder (claude)');
+    expect(model.overview.config.workflow.stages[0]?.name).toBe('scan');
   });
 
   it('collects the PR from agent replies and links from files', () => {
@@ -289,62 +289,11 @@ describe('buildTaskViewModel', () => {
   });
 });
 
-describe('overviewCards', () => {
-  const layout = taskViewLayout({
-    rows: 40,
-    columns: 100,
-    fileNames: [],
-    decisionCount: 1,
-    artifactRows: 2,
-    notice: false,
-  }).overview;
-
-  it('renders the brief as markdown and marks decisions with a green +', () => {
-    const model = buildTaskViewModel({
-      view: taskView('T-001', { status: 'running' }),
-      config: tuiTestConfig(),
-      files: [{ name: 'brief.md', lines: ['# Tabs'] }],
-      events: [{ type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z' }],
-      runChats: [],
-      runLogLinks: [],
-      taskDir: '/t',
-    });
-
-    const cards = overviewCards(model, layout, artifactLines(model.artifacts, layout.artifactsWidth));
-
-    expect(cards.brief.map(lineText)).toEqual(['Tabs']);
-    expect(cards.decisions.map(lineText)).toEqual(['+ Approved plan (unknown)']);
-    expect(cards.decisions[0]?.spans[0]).toMatchObject({ text: '+', tone: 'green' });
-    expect(cards.liveChat.map(lineText).join('\n')).toContain('approved plan');
-  });
-
-  it('shows the empty texts', () => {
-    const model = buildTaskViewModel({
-      view: taskView('T-001', { status: 'running' }),
-      config: tuiTestConfig(),
-      files: [],
-      events: [],
-      runChats: [],
-      runLogLinks: [],
-      taskDir: '/t',
-    });
-
-    const cards = overviewCards(model, layout, artifactLines(model.artifacts, layout.artifactsWidth));
-
-    expect(cards.brief.map(lineText)).toEqual(['No brief.md yet.']);
-    expect(cards.decisions.map(lineText)).toEqual(['None yet.']);
-    expect(cards.liveChat.map(lineText)).toEqual(['Nothing said yet.']);
-  });
-});
-
 describe('textTabLines', () => {
   const layout = taskViewLayout({
     rows: 40,
     columns: 84,
     fileNames: ['brief.md', 'plan.md'],
-    decisionCount: 0,
-    artifactRows: 1,
-    notice: false,
   });
 
   const content = {

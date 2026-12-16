@@ -4,7 +4,7 @@ import YAML from 'yaml';
 
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import type { DriverLock, TaskStore } from './task-store.js';
+import type { DriverLock, LiveDriver, TaskStore } from './task-store.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { DriverLockFile, type PidProbe, probePid } from './driver-lock-file.js';
@@ -89,6 +89,10 @@ export class FileTaskStore implements TaskStore {
       .filter(entry => entry.isFile())
       .map(entry => entry.name)
       .toSorted();
+  }
+
+  liveDriver(taskId: string): LiveDriver | undefined {
+    return this.lockFile(taskId).liveDriver();
   }
 
   load(taskId: string): TaskState {

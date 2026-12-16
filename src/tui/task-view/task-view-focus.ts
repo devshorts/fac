@@ -3,14 +3,15 @@ import type { MouseEvent } from '../terminal/mouse-events.js';
 import type { DiffWindow } from './files/hunk-selection.js';
 
 import { clampIndex } from '../clamp.js';
-import { CARD_OF_PANE, type HitTarget, type PaneId } from '../hit-regions.js';
+import { CARD_OF_PANE, type HitTarget, isOverviewPane, type OverviewPaneId, type PaneId } from '../hit-regions.js';
 import { followHunk, selectChange } from './files/files-transitions.js';
+import { OVERVIEW_CARD_SPECS, type OverviewCard } from './overview-card-specs.js';
 import {
   clampScroll,
   DIFF_START,
+  FIRST_OVERVIEW_CARD,
   FOLLOW,
   OVERVIEW_CARDS,
-  type OverviewCard,
   VIEW_TABS,
   type ViewState,
   type ViewTab,
@@ -19,14 +20,20 @@ import {
 /** show-log opens the Log tab at the end of the output. */
 export type FocusKey = 'down' | 'esc' | 'left' | 'next-card' | 'prev-card' | 'right' | 'show-log' | 'tab' | 'up';
 
+/** Lines and visible rows of an Overview card, and the first line it shows. */
+export interface CardSize {
+  readonly lineCount: number;
+  readonly viewport: number;
+  readonly scroll: number;
+}
+
 /** lineCount: lines of the scrollable text of the current tab. viewport: its visible lines (viewportFor(tab, layout)). */
 export interface FocusContext extends DiffWindow {
   readonly fileCount: number;
   /** Paths of the changed files in list order; empty on every tab but Files. */
   readonly changePaths: readonly string[];
   readonly linkCount: number;
-  /** Lines and visible rows of each Overview card. */
-  readonly cards: Readonly<Record<OverviewCard, { readonly lineCount: number; readonly viewport: number }>>;
+  readonly cards: Readonly<Record<OverviewCard, CardSize>>;
 }
 
 export interface FocusStep {
@@ -92,7 +99,7 @@ function focusCard(state: ViewState, card: OverviewCard): ViewState {
 function enterPanel(state: ViewState): ViewState {
   switch (state.tab) {
     case 'overview':
-      return focusCard(state, OVERVIEW_CARDS[0]);
+      return focusCard(state, FIRST_OVERVIEW_CARD);
     case 'chat':
       return { ...state, focus: 'input', scroll: FOLLOW };
     case 'brief':
@@ -124,25 +131,27 @@ function stepTabBar(state: ViewState, key: FocusKey): FocusStep {
   }
 }
 
-/** Cards that grow at the bottom, so reaching it shows new lines as they come. */
-const FOLLOWING_CARDS: ReadonlySet<OverviewCard> = new Set<OverviewCard>(['decisions', 'liveChat']);
+const FOLLOWING_CARDS: ReadonlySet<OverviewCard> = new Set(
+  OVERVIEW_CARD_SPECS.filter(({ follows }) => follows).map(({ id }) => id)
+);
 
 function moveLink(state: ViewState, delta: -1 | 1, linkCount: number): ViewState {
   return { ...state, link: clampIndex(clampIndex(state.link, linkCount) + delta, linkCount) };
 }
 
-/** Artifacts with links moves its selection one link; every other card scrolls `lines` lines. */
+/** Links with links moves its selection one link; every other card scrolls `lines` lines from the first it shows. */
 function moveInCard(
   state: ViewState,
   card: OverviewCard,
   request: { readonly delta: -1 | 1; readonly lines: number; readonly context: FocusContext }
 ): ViewState {
   const { delta, lines, context } = request;
-  if (card === 'artifacts' && context.linkCount > 0) {
+  if (card === 'links' && context.linkCount > 0) {
     return moveLink(state, delta, context.linkCount);
   }
   const follow = FOLLOWING_CARDS.has(card);
-  const offset = scrolled(state.cardScroll[card], { ...context.cards[card], delta: delta * lines, follow });
+  const { scroll, ...size } = context.cards[card];
+  const offset = scrolled(scroll, { ...size, delta: delta * lines, follow });
 
   return { ...state, cardScroll: { ...state.cardScroll, [card]: offset } };
 }
@@ -333,7 +342,11 @@ interface WheelRequest {
   readonly context: FocusContext;
 }
 
-function wheelPane(state: ViewState, pane: PaneId, { delta, context }: WheelRequest): ViewState {
+function wheelPane(
+  state: ViewState,
+  pane: Exclude<PaneId, OverviewPaneId>,
+  { delta, context }: WheelRequest
+): ViewState {
   switch (pane) {
     case 'text':
     case 'chat-history':
@@ -352,10 +365,6 @@ function wheelPane(state: ViewState, pane: PaneId, { delta, context }: WheelRequ
     case 'dashboard-detail':
     case 'dashboard-list':
     case 'files-input':
-    case 'overview-artifacts':
-    case 'overview-brief':
-    case 'overview-decisions':
-    case 'overview-live-chat':
       return state;
   }
 }
@@ -375,7 +384,7 @@ function wheel(state: ViewState, target: HitTarget, request: WheelRequest): View
     return moveInCard(state, card, { ...request, lines: WHEEL_LINES });
   }
 
-  return target.kind === 'pane' ? wheelPane(state, target.pane, request) : state;
+  return target.kind === 'pane' && !isOverviewPane(target.pane) ? wheelPane(state, target.pane, request) : state;
 }
 
 function pressFilesPane(

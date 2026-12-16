@@ -1,4 +1,4 @@
-import type { FactoryConfig } from '../../config/schema.js';
+import type { ConfiguredWorkflow } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { TaskStatus } from '../../tasks/task-state.js';
 import type { KeyBindingSet } from '../key-binding-set.js';
@@ -36,8 +36,6 @@ export interface TaskViewHeader {
     readonly keys: readonly NoteKey[];
   };
 }
-
-type WorkflowConfig = Pick<FactoryConfig, 'personas' | 'workflow'>;
 
 const PILL_WORDS: Record<TaskStatus, string> = {
   ready: 'ready',
@@ -112,7 +110,7 @@ function lastNoteLine(note: string | undefined): string | undefined {
     .at(-1);
 }
 
-function noteText(view: TaskView, config: WorkflowConfig): string {
+function noteText(view: TaskView, config: ConfiguredWorkflow): string {
   const { task } = view;
   if (view.stale) {
     return 'driver stopped';
@@ -144,7 +142,7 @@ function statusGlyph(status: TaskStatus): StatusGlyph {
   return status === 'blocked' || status === 'failed' ? 'x' : '...';
 }
 
-export function buildHeader(view: TaskView, config: WorkflowConfig): TaskViewHeader {
+export function buildHeader(view: TaskView, config: ConfiguredWorkflow): TaskViewHeader {
   const { task } = view;
 
   return {

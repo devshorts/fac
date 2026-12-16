@@ -1,71 +1,77 @@
 import type { PaneContent } from '../hit-regions.js';
+import type { CardBody, OverviewCards } from './overview-cards.js';
 import type { FocusContext } from './task-view-focus.js';
-import type { ArtifactLines, OverviewCards } from './task-view-model.js';
 
 import { clampIndex } from '../clamp.js';
-import { listWindowStart, type OverviewLayout } from '../screen-layout.js';
-import { plainLine, type StyledLine } from '../text/styled-text.js';
+import { listWindowStart } from '../screen-layout.js';
+import { type OverviewCard, perCard } from './overview-card-specs.js';
 import { clampScroll, type ViewState } from './task-view-state.js';
+
+/** The part of a card body that shows, and what its heading says after the title. */
+export interface CardWindow extends PaneContent {
+  readonly subtitle: string | undefined;
+}
 
 /** What each Overview card shows. `lines` + `scroll` is the shape the hit-test model reads. */
 export interface OverviewWindows {
-  /** Exactly the visible rows (scroll 0), ending in `<n> more lines` when text remains below. */
-  readonly brief: PaneContent;
-  /** All rows, with scroll at the window that keeps the selected link in view; without links, at the card's own offset. */
-  readonly artifacts: PaneContent;
-  readonly decisions: PaneContent;
-  readonly liveChat: PaneContent;
+  readonly cards: Readonly<Record<OverviewCard, CardWindow>>;
   readonly cardSizes: FocusContext['cards'];
 }
 
-function briefWindow(lines: readonly StyledLine[], request: { scroll: number; rows: number }): PaneContent {
-  const scroll = clampScroll(request.scroll, lines.length, request.rows);
-  if (lines.length - scroll <= request.rows) {
-    return { lines: lines.slice(scroll, scroll + request.rows), scroll: 0 };
-  }
-  const shown = Math.max(request.rows - 1, 0);
-  const more = plainLine(`${lines.length - scroll - shown} more lines`, 'dim');
-
-  return { lines: [...lines.slice(scroll, scroll + shown), more], scroll: 0 };
-}
-
-function artifactsScroll(
-  { lines, selectableRows }: ArtifactLines,
-  request: { state: Pick<ViewState, 'cardScroll' | 'link'>; rows: number }
+function firstLineShown(
+  { lines, selectableRows = [], keepVisible }: CardBody,
+  request: { cardScroll: number | undefined; link: number; rows: number }
 ): number {
-  const { state, rows } = request;
-  const selectedRow = selectableRows[clampIndex(state.link, selectableRows.length)];
+  const { cardScroll, link, rows } = request;
+  const selectedRow = selectableRows[clampIndex(link, selectableRows.length)];
+  if (selectedRow !== undefined) {
+    return listWindowStart(selectedRow, lines.length, rows);
+  }
+  if (cardScroll !== undefined) {
+    return clampScroll(cardScroll, lines.length, rows);
+  }
 
-  return selectedRow === undefined
-    ? clampScroll(state.cardScroll.artifacts, lines.length, rows)
-    : listWindowStart(selectedRow, lines.length, rows);
+  return keepVisible === undefined
+    ? 0
+    : Math.min(keepVisible.first, listWindowStart(keepVisible.last, lines.length, rows));
 }
 
+function linesBelowLabel(count: number): string[] {
+  if (count <= 0) {
+    return [];
+  }
+
+  return [count === 1 ? '1 more line' : `${count} more lines`];
+}
+
+function cardWindow(body: CardBody, window: { scroll: number; rows: number }): CardWindow {
+  const { lines, subtitle } = body;
+  const below = linesBelowLabel(lines.length - window.scroll - window.rows);
+  const heading = [...(subtitle === undefined ? [] : [subtitle]), ...below];
+
+  return { lines, scroll: window.scroll, subtitle: heading.length === 0 ? undefined : heading.join('  ') };
+}
+
+/** Where each card's window starts and what its heading says. `rows`: body rows of each card; 0 while it is not drawn. */
 export function overviewWindows(
   cards: OverviewCards,
-  request: { layout: OverviewLayout; state: Pick<ViewState, 'cardScroll' | 'link'> }
+  request: {
+    readonly rows: Readonly<Record<OverviewCard, number>>;
+    readonly state: Pick<ViewState, 'cardScroll' | 'link'>;
+  }
 ): OverviewWindows {
-  const { layout, state } = request;
+  const { rows, state } = request;
+
+  const scrolls = perCard(({ id }) =>
+    firstLineShown(cards[id], { cardScroll: state.cardScroll[id], link: state.link, rows: rows[id] })
+  );
 
   return {
-    brief: briefWindow(cards.brief, { scroll: state.cardScroll.brief, rows: layout.briefBody }),
-    artifacts: {
-      lines: cards.artifacts.lines,
-      scroll: artifactsScroll(cards.artifacts, { state, rows: layout.artifactsBody }),
-    },
-    decisions: {
-      lines: cards.decisions,
-      scroll: clampScroll(state.cardScroll.decisions, cards.decisions.length, layout.decisionsBody),
-    },
-    liveChat: {
-      lines: cards.liveChat,
-      scroll: clampScroll(state.cardScroll.liveChat, cards.liveChat.length, layout.liveChatBody),
-    },
-    cardSizes: {
-      brief: { lineCount: cards.brief.length, viewport: layout.briefBody },
-      artifacts: { lineCount: cards.artifacts.lines.length, viewport: layout.artifactsBody },
-      decisions: { lineCount: cards.decisions.length, viewport: layout.decisionsBody },
-      liveChat: { lineCount: cards.liveChat.length, viewport: layout.liveChatBody },
-    },
+    cards: perCard(({ id }) => cardWindow(cards[id], { scroll: scrolls[id], rows: rows[id] })),
+    cardSizes: perCard(({ id }) => ({
+      lineCount: cards[id].lines.length,
+      viewport: rows[id],
+      scroll: scrolls[id],
+    })),
   };
 }

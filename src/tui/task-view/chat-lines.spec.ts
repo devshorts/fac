@@ -6,7 +6,7 @@ import { lineText, type StyledLine } from '../text/styled-text.js';
 import { CHAT_TEXT_COLUMN, chatLines, type ChatLinesOptions, formatClock } from './chat-lines.js';
 
 const AT = '2026-01-01T18:01:00.000Z';
-const WIDE: ChatLinesOptions = { width: 80, expandTools: false, dividers: true };
+const WIDE: ChatLinesOptions = { width: 80, expandTools: false };
 
 function texts(lines: readonly StyledLine[]): string[] {
   return lines.map(lineText);
@@ -31,10 +31,6 @@ describe('chatLines', () => {
     expect(lineText(line ?? { spans: [] })).toMatch(/^--- build 18:01 ---/);
     expect(lineText(line ?? { spans: [] })).toHaveLength(40);
     expect(line?.spans.every(piece => piece.tone === 'dim')).toBe(true);
-  });
-
-  it('leaves dividers out when asked', () => {
-    expect(chatLines([{ kind: 'divider', stage: 'build', at: AT }], { ...WIDE, dividers: false })).toEqual([]);
   });
 
   it.each([

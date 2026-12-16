@@ -1,16 +1,24 @@
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { DashboardRow } from '../views/task-order.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
+import type { OverviewLayout } from './overview-layout.js';
+import type { OverviewWindows } from './task-view/overview-windows.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
 import type { FocusContext } from './task-view/task-view-focus.js';
 import type { StyledLine } from './text/styled-text.js';
 
 import { taskListWindow } from './dashboard/task-list-window.js';
-import { dashboardRegions, type HitRegion, type PaneContent, type PaneId, taskViewRegions } from './hit-regions.js';
+import {
+  dashboardRegions,
+  type HitRegion,
+  overviewPane,
+  type PaneContent,
+  type PaneId,
+  taskViewRegions,
+} from './hit-regions.js';
 import {
   dashboardLayout,
   type DashboardLayout,
-  overviewArtifactsWidth,
   type SplitRatio,
   taskViewLayout,
   type TaskViewLayout,
@@ -24,8 +32,9 @@ import {
   filesSelection,
   type FilesTabData,
 } from './task-view/files/files-panes.js';
-import { overviewWindows, type OverviewWindows } from './task-view/overview-windows.js';
-import { artifactLines, overviewCards, textTabLines } from './task-view/task-view-model.js';
+import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
+import { overviewFrame, type OverviewInputs } from './task-view/overview-frame.js';
+import { textTabLines } from './task-view/task-view-model.js';
 import { clampScroll, focusedCard, resolveView, type ViewState } from './task-view/task-view-state.js';
 
 /** Everything one frame of the task view is drawn from; the hit regions read the same values. */
@@ -38,10 +47,11 @@ export interface ViewFrame {
   readonly lines: readonly StyledLine[];
   /** Clamped first visible line of `lines`. */
   readonly scroll: number;
+  readonly overview: OverviewLayout;
   readonly windows: OverviewWindows;
   /** Set on the Files tab only. */
   readonly files: FilesFrame | undefined;
-  /** Artifacts card row of each link. */
+  /** Links card row of each link. */
   readonly selectableRows: readonly number[];
   readonly regions: readonly HitRegion[];
   readonly focus: FocusContext;
@@ -52,7 +62,7 @@ export interface DashboardFrame {
   readonly regions: readonly HitRegion[];
 }
 
-export interface ViewFrameRequest {
+export interface ViewFrameRequest extends OverviewInputs {
   readonly data: TaskViewData;
   readonly detail: TaskDetailData;
   readonly viewState: ViewState;
@@ -68,12 +78,7 @@ export function viewPanes(
   const text = { lines: frame.lines, scroll: frame.scroll };
   switch (frame.shown.tab) {
     case 'overview':
-      return {
-        'overview-brief': frame.windows.brief,
-        'overview-artifacts': frame.windows.artifacts,
-        'overview-decisions': frame.windows.decisions,
-        'overview-live-chat': frame.windows.liveChat,
-      };
+      return Object.fromEntries(OVERVIEW_CARD_SPECS.map(({ id }) => [overviewPane(id), frame.windows.cards[id]]));
     case 'chat':
       return { 'chat-history': text };
     case 'context':
@@ -86,19 +91,16 @@ export function viewPanes(
   }
 }
 
-export function buildViewFrame({ data, detail, viewState, size, files }: ViewFrameRequest): ViewFrame {
+export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
+  const { data, detail, viewState, size, files } = request;
   const { model } = data;
   const fileCount = detail.files.length;
   const selection = files === undefined ? undefined : filesSelection(files, viewState, size.columns);
   const shown = selection?.shown ?? resolveView(viewState, fileCount);
-  const artifacts = artifactLines(model.artifacts, overviewArtifactsWidth(size.columns));
 
   const layout = taskViewLayout({
     ...size,
     fileNames: detail.files,
-    decisionCount: model.decisions.length,
-    artifactRows: artifacts.lines.length,
-    notice: model.boardsNotice !== undefined,
     filesTab: selection?.rows,
   });
 
@@ -108,10 +110,11 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
   const viewport = viewportFor(shown.tab, layout);
   const scroll = clampScroll(shown.scroll, lines.length, viewport);
 
-  const windows = overviewWindows(overviewCards(model, layout.overview, artifacts), {
-    layout: layout.overview,
-    state: shown,
-  });
+  const { now, timelineView, changes } = request;
+  const { columns, panelRows } = layout;
+
+  const overview = overviewFrame({ model, state: shown, columns, panelRows, now, timelineView, changes });
+  const { windows } = overview;
 
   const changePaths = selection?.changePaths ?? [];
   const hunkRows = diff?.hunkRows ?? [];
@@ -134,7 +137,7 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
       ? undefined
       : filesFrame(files, { diff, state: shown, scroll, layout: layout.files });
 
-  const changes = { listFiles: filesTab?.listFiles ?? [], hunkRows };
+  const filesRegions = { listFiles: filesTab?.listFiles ?? [], hunkRows };
 
   return {
     data,
@@ -142,10 +145,19 @@ export function buildViewFrame({ data, detail, viewState, size, files }: ViewFra
     shown,
     lines,
     scroll,
+    overview: overview.layout,
     windows,
     files: filesTab,
-    selectableRows: artifacts.selectableRows,
-    regions: taskViewRegions({ layout, state: shown, fileCount, panes, artifactUrls, changes }),
+    selectableRows: overview.selectableRows,
+    regions: taskViewRegions({
+      layout,
+      overview: overview.layout,
+      state: shown,
+      fileCount,
+      panes,
+      artifactUrls,
+      changes: filesRegions,
+    }),
     focus,
   };
 }
@@ -172,9 +184,9 @@ export function buildDashboardFrame(request: {
   return { layout, regions: dashboardRegions({ layout, lineTasks }) };
 }
 
-/** The url of the selected Artifacts link while the Artifacts card has focus. */
+/** The url of the selected link while the Links card has focus. */
 export function selectedLinkOf(frame: ViewFrame | undefined): string | undefined {
-  if (frame === undefined || focusedCard(frame.shown) !== 'artifacts') {
+  if (frame === undefined || focusedCard(frame.shown) !== 'links') {
     return undefined;
   }
   const { links } = frame.data.model.artifacts;
@@ -182,6 +194,6 @@ export function selectedLinkOf(frame: ViewFrame | undefined): string | undefined
   return links[Math.min(frame.shown.link, links.length - 1)]?.url;
 }
 
-export function selectedArtifactRow(frame: ViewFrame): number | undefined {
+export function selectedLinkRow(frame: ViewFrame): number | undefined {
   return frame.selectableRows[Math.min(frame.shown.link, frame.selectableRows.length - 1)];
 }

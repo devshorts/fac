@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import { z } from 'zod';
 
-import type { DriverLock } from './task-store.js';
+import type { DriverLock, LiveDriver } from './task-store.js';
 
 const LockContentSchema = z.object({ pid: z.number().int(), startedAt: z.string() });
 type LockContent = z.infer<typeof LockContentSchema>;
+type LockRead = 'missing' | 'unreadable' | LockContent;
 
 export type PidProbe = (pid: number) => boolean;
 
@@ -49,7 +50,16 @@ export class DriverLockFile {
   }
 
   isHeldByLiveProcess(): boolean {
-    return !this.isStale(this.options.path);
+    return this.liveDriver() !== undefined;
+  }
+
+  liveDriver(): LiveDriver | undefined {
+    const content = this.read(this.options.path);
+    if (this.isStaleContent(content, this.options.path)) {
+      return undefined;
+    }
+
+    return { startedAt: typeof content === 'object' ? content.startedAt : undefined };
   }
 
   /** Another process may have replaced the stale lock between our check and the rename; put a live one back. */
@@ -79,7 +89,10 @@ export class DriverLockFile {
   }
 
   private isStale(filePath: string): boolean {
-    const content = this.read(filePath);
+    return this.isStaleContent(this.read(filePath), filePath);
+  }
+
+  private isStaleContent(content: LockRead, filePath: string): boolean {
     if (content === 'missing') {
       return true;
     }
@@ -98,7 +111,7 @@ export class DriverLockFile {
     };
   }
 
-  private read(filePath: string): 'missing' | 'unreadable' | LockContent {
+  private read(filePath: string): LockRead {
     let raw: string;
     try {
       raw = fs.readFileSync(filePath, 'utf8');

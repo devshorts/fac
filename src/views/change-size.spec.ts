@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
-import { changeSizeKey, diffTotalsLabel, summarizeChanges } from './change-size.js';
+import { changeSizeKey, diffTotalsLabel, diffTotalsParts, summarizeChanges } from './change-size.js';
 
 describe('summarizeChanges', () => {
   it('totals the committed and the uncommitted files separately', () => {
@@ -17,6 +17,19 @@ describe('summarizeChanges', () => {
       committed: { files: 2, insertions: 13, deletions: 2 },
       uncommitted: { files: 1, insertions: 1, deletions: 1 },
     });
+  });
+});
+
+describe('diffTotalsParts', () => {
+  it('gives the word for files on its own, for a caller that aligns the counts', () => {
+    expect(diffTotalsParts({ files: 12, insertions: 340, deletions: 80 })).toEqual({
+      files: '12 files',
+      fileWord: 'files',
+      insertions: '+340',
+      deletions: '-80',
+    });
+
+    expect(diffTotalsParts({ files: 1, insertions: 2, deletions: 0 }).fileWord).toBe('file');
   });
 });
 

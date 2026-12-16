@@ -322,3 +322,6 @@ export interface FactoryConfig {
   /** personas/<name>.local.md, persona name -> content. */
   localNotes: ReadonlyMap<string, string>;
 }
+
+/** The stages of a workflow with the personas they name. */
+export type ConfiguredWorkflow = Pick<FactoryConfig, 'personas' | 'workflow'>;

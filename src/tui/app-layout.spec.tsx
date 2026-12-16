@@ -5,6 +5,8 @@ import type { TerminalSize } from './screen-layout.js';
 
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
+import { PALETTE } from '../views/palette.js';
+import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
 
 const harnesses: TuiHarness[] = [];
 
@@ -81,6 +83,53 @@ describe('dashboard layout', () => {
   });
 });
 
+describe('Overview layout', () => {
+  const TITLES = OVERVIEW_CARD_SPECS.map(({ title }) => title);
+
+  it.each(
+    [{ columns: 80, rows: 24 }, { columns: 100, rows: 24 }, ...SIZES.slice(1)].flatMap(size => [
+      { ...size, boardsUnpublished: false },
+      { ...size, boardsUnpublished: true },
+    ])
+  )(
+    'shows each card while it has focus at $columns x $rows, unpublished boards $boardsUnpublished',
+    async ({ boardsUnpublished, ...size }) => {
+      const h = harness([taskView('T-001', { status: 'awaiting_gate', stage: 'design', boardsUnpublished })], size);
+      await h.start();
+      await h.press(KEYS.enter, KEYS.down);
+
+      for (const title of TITLES) {
+        const y = rowOfHeading(h, title);
+        const x = h.frame().split('\n')[y]?.indexOf(`│ ${title}`) ?? 0;
+
+        expect(h.styledFrame().styleAt(y, x).fg).toBe(PALETTE.cyan);
+        expect(frameFit(h, size.columns)).toEqual({ rows: size.rows, tooWide: [] });
+        await h.press(KEYS.tab);
+      }
+    }
+  );
+
+  it('shows every card at once at 120x40', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })], { columns: 120, rows: 40 });
+    await h.start();
+    await h.press(KEYS.enter);
+
+    expect(TITLES.filter(title => rowOfHeading(h, title) < 0)).toEqual([]);
+    expect(h.frame()).not.toContain('more cards:');
+  });
+
+  it('returns to the first page on esc', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })], { columns: 80, rows: 24 });
+    await h.start();
+    await h.press(KEYS.enter, KEYS.down, KEYS.tab, KEYS.tab);
+    expect(h.frame()).toContain('4 more cards: Decisions, Brief, Stage times, Why it went back');
+
+    await h.press(KEYS.esc);
+
+    expect(rowOfHeading(h, 'Stage times')).toBeGreaterThan(0);
+  });
+});
+
 describe('resize', () => {
   it('re-lays out the dashboard and the task view on every resize', async () => {
     const h = harness([taskView('T-001', { status: 'running' })], { columns: 200, rows: 60 });
@@ -95,11 +144,11 @@ describe('resize', () => {
     await h.press(KEYS.enter);
     await h.resize({ columns: 120, rows: 40 });
     expect(frameFit(h, 120)).toEqual({ rows: 40, tooWide: [] });
-    expect(rowOfHeading(h, 'Brief')).toBe(rowOfHeading(h, 'Artifacts'));
-    expect(h.frame().split('\n')[rowOfHeading(h, 'Brief')]?.indexOf('│ Artifacts')).toBeGreaterThan(0);
+    expect(h.frame().split('\n')[rowOfHeading(h, 'Stage times')]?.indexOf('│ Now')).toBeGreaterThan(0);
 
     await h.resize({ columns: 80, rows: 24 });
     expect(frameFit(h, 80)).toEqual({ rows: 24, tooWide: [] });
-    expect(rowOfHeading(h, 'Artifacts')).toBeGreaterThan(rowOfHeading(h, 'Brief'));
+    expect(rowOfHeading(h, 'Why it went back')).toBeGreaterThan(rowOfHeading(h, 'Stage times'));
+    expect(h.frame()).toContain('5 more cards: Now, Changes, Links, Decisions, Brief');
   });
 });

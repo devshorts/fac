@@ -6,8 +6,9 @@ import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
+import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
 
-const TITLES = ['Brief', 'Artifacts', 'Decisions', 'Live chat'] as const;
+const TITLES = OVERVIEW_CARD_SPECS.map(({ title }) => title);
 type CardTitle = (typeof TITLES)[number];
 
 const PR_URL = 'https://github.com/acme/app/pull/7';
@@ -19,7 +20,13 @@ function numbered(count: number, word: string): string[] {
   return Array.from({ length: count }, (_, index) => `${word} ${String(index + 1).padStart(2, '0')}`);
 }
 
-/** A task whose Brief, Decisions and Live chat hold more text than their cards show; closed when the test ends. */
+const FAILURE = {
+  stage: 'plan',
+  reason: 'planner verdict FAIL',
+  context: ['## Findings', ...numbered(60, '- finding')].join('\n'),
+};
+
+/** A task whose Why it went back, Decisions and Brief hold more text than their cards show; closed when the test ends. */
 class OverviewScreen {
   private constructor(readonly h: TuiHarness) {}
 
@@ -27,8 +34,12 @@ class OverviewScreen {
     options: { links?: boolean; keyBindings?: KeyBindingSet; pollMs?: number } = {}
   ): Promise<OverviewScreen> {
     const { links = false, ...appProps } = options;
-    const h = TuiHarness.create([taskView('T-001', { status: 'running', runs: [PLAN_RUN] })], { appProps });
-    h.writeTaskFile('T-001', 'brief.md', numbered(30, 'brief').join('\n\n'));
+
+    const h = TuiHarness.create([taskView('T-001', { status: 'running', runs: [PLAN_RUN], lastFailure: FAILURE })], {
+      appProps,
+    });
+
+    h.writeTaskFile('T-001', 'brief.md', numbered(120, 'brief').join(' '));
     const screen = new OverviewScreen(h);
 
     onTestFinished(() => {
@@ -36,7 +47,6 @@ class OverviewScreen {
     });
 
     screen.decide(numbered(12, 'decision'));
-    screen.say(numbered(60, 'turn'));
     if (links) {
       h.writeTaskFile('T-001', 'design.md', `Canvas: ${CANVAS_URL}`);
       h.writeTaskFile('T-001', 'review.md', `PR ${PR_URL}`);
@@ -63,12 +73,7 @@ class OverviewScreen {
         .join('\n');
     };
 
-    return {
-      Brief: body('Brief'),
-      Artifacts: body('Artifacts'),
-      Decisions: body('Decisions'),
-      'Live chat': body('Live chat'),
-    };
+    return Object.fromEntries(TITLES.map(title => [title, body(title)])) as Record<CardTitle, string>;
   }
 
   /** The cards whose text differs from `before`. */
@@ -104,47 +109,48 @@ class OverviewScreen {
   linkHighlighted(text: string): boolean {
     return this.h.styledFrame().styleOf(text)?.bg === PALETTE.cyan;
   }
-
-  say(turns: readonly string[]): void {
-    this.h.writeRunLog('T-001', PLAN_RUN, turns);
-  }
 }
 
 describe('Overview card focus', () => {
-  it.each([KEYS.down, 'j', KEYS.enter])('going in with %j focuses Brief', async key => {
+  it.each([KEYS.down, 'j', KEYS.enter])('going in with %j focuses Stage times', async key => {
     const screen = await OverviewScreen.open();
     expect(screen.focusedCards()).toEqual([]);
 
     await screen.h.press(key);
 
-    expect(screen.focusedCards()).toEqual(['Brief']);
+    expect(screen.focusedCards()).toEqual(['Stage times']);
   });
 
-  it('tab visits the cards in order and shift+tab in reverse, both wrapping', async () => {
+  it('visits every card from Stage times and back, wrapping', async () => {
     const screen = await OverviewScreen.open();
     await screen.h.press(KEYS.down);
+    const visited = [screen.focusedCards()];
 
-    for (const title of ['Artifacts', 'Decisions', 'Live chat', 'Brief'] as const) {
-      await screen.h.press(KEYS.tab);
-      expect(screen.focusedCards()).toEqual([title]);
+    for (const key of [...TITLES.map(() => KEYS.tab), ...TITLES.map(() => KEYS.shiftTab)]) {
+      await screen.h.press(key);
+      visited.push(screen.focusedCards());
     }
 
-    for (const title of ['Live chat', 'Decisions', 'Artifacts', 'Brief'] as const) {
-      await screen.h.press(KEYS.shiftTab);
-      expect(screen.focusedCards()).toEqual([title]);
-    }
+    const around = [...TITLES, 'Stage times'];
+    expect(visited).toEqual([...around, ...around.toReversed().slice(1)].map(title => [title]));
+  });
+
+  it('has no Live chat card', async () => {
+    const screen = await OverviewScreen.open();
+
+    expect(screen.h.frame()).not.toContain('Live chat');
   });
 
   it('a click focuses the card under the pointer, from the tab bar and from another card', async () => {
     const screen = await OverviewScreen.open();
 
-    for (const title of ['Decisions', 'Brief', 'Live chat', 'Artifacts'] as const) {
+    for (const title of ['Decisions', 'Brief', 'Why it went back', 'Links'] as const) {
       await screen.h.click(screen.heading(title));
       expect(screen.focusedCards()).toEqual([title]);
     }
   });
 
-  it('esc focuses the tab bar from any card, and going in again starts at Brief', async () => {
+  it('esc focuses the tab bar from any card, and going in again starts at Stage times', async () => {
     const screen = await OverviewScreen.open();
     await screen.h.press(KEYS.down, KEYS.tab, KEYS.tab, KEYS.esc);
     expect(screen.focusedCards()).toEqual([]);
@@ -152,7 +158,7 @@ describe('Overview card focus', () => {
 
     await screen.h.press(KEYS.down);
 
-    expect(screen.focusedCards()).toEqual(['Brief']);
+    expect(screen.focusedCards()).toEqual(['Stage times']);
   });
 
   it('names the card keys in the footer', async () => {
@@ -173,21 +179,21 @@ describe('Overview card focus', () => {
     const screen = await OverviewScreen.open({ keyBindings: fixture.keybindings.load() });
 
     await screen.h.press(KEYS.down, KEYS.tab);
-    expect(screen.focusedCards()).toEqual(['Brief']);
+    expect(screen.focusedCards()).toEqual(['Stage times']);
 
     await screen.h.press('n');
-    expect(screen.focusedCards()).toEqual(['Artifacts']);
+    expect(screen.focusedCards()).toEqual(['Why it went back']);
 
     await screen.h.press('N');
-    expect(screen.focusedCards()).toEqual(['Brief']);
+    expect(screen.focusedCards()).toEqual(['Stage times']);
   });
 });
 
 describe('Overview card scrolling', () => {
   it.each([
-    { title: 'Brief', tabs: 0, away: 'j', back: 'k' },
-    { title: 'Decisions', tabs: 2, away: KEYS.up, back: KEYS.down },
-    { title: 'Live chat', tabs: 3, away: KEYS.up, back: KEYS.down },
+    { title: 'Why it went back', tabs: 1, away: KEYS.down, back: KEYS.up },
+    { title: 'Decisions', tabs: 5, away: KEYS.up, back: KEYS.down },
+    { title: 'Brief', tabs: 6, away: 'j', back: 'k' },
   ] as const)('up and down scroll $title alone', async ({ title, tabs, away, back }) => {
     const screen = await OverviewScreen.open();
     await screen.h.press(KEYS.down, ...Array.from({ length: tabs }, () => KEYS.tab));
@@ -200,7 +206,7 @@ describe('Overview card scrolling', () => {
     expect(screen.changedSince(before)).toEqual([]);
   });
 
-  it('up at the top of Brief, and left and right, leave the card and the focus', async () => {
+  it('up at the top of Stage times, and left and right, leave the card and the focus', async () => {
     const screen = await OverviewScreen.open();
     await screen.h.press(KEYS.down);
     const before = screen.bodies();
@@ -208,7 +214,7 @@ describe('Overview card scrolling', () => {
     await screen.h.press(KEYS.up, KEYS.left, KEYS.right);
 
     expect(screen.changedSince(before)).toEqual([]);
-    expect(screen.focusedCards()).toEqual(['Brief']);
+    expect(screen.focusedCards()).toEqual(['Stage times']);
     expect(screen.h.activeTab()).toBe('Overview');
   });
 
@@ -222,65 +228,56 @@ describe('Overview card scrolling', () => {
     expect(screen.changedSince(before)).toEqual(['Decisions']);
     expect(screen.bodies().Decisions).toContain('decision 09');
     expect(screen.bodies().Decisions).not.toContain('decision 10');
-    expect(screen.focusedCards()).toEqual(['Brief']);
+    expect(screen.focusedCards()).toEqual(['Stage times']);
   });
 });
 
-describe('new lines on Overview', () => {
-  const ADDED = { Decisions: 'decision 13', 'Live chat': 'turn 61' } as const;
+describe('new lines in Decisions', () => {
+  const ADDED = 'decision 13';
+  const TO_DECISIONS = [KEYS.down, ...Array.from({ length: 5 }, () => KEYS.tab)];
 
-  function addLines(screen: OverviewScreen): void {
-    screen.decide(numbered(13, 'decision'));
-    screen.say([ADDED['Live chat']]);
-  }
-
-  it.each([
-    { title: 'Decisions', tabs: 2 },
-    { title: 'Live chat', tabs: 3 },
-  ] as const)('$title shows them again once keys scroll it back down', async ({ title, tabs }) => {
+  it('show again once keys scroll the card back down', async () => {
     const screen = await OverviewScreen.open({ pollMs: POLL_MS });
-    await screen.h.press(KEYS.down, ...Array.from({ length: tabs }, () => KEYS.tab), KEYS.up, KEYS.up);
-    await screen.h.press(KEYS.down, KEYS.down);
+    await screen.h.press(...TO_DECISIONS, KEYS.up, KEYS.up, KEYS.down, KEYS.down);
 
-    addLines(screen);
+    screen.decide(numbered(13, 'decision'));
     await screen.h.waitForReload();
 
-    expect(screen.bodies()[title]).toContain(ADDED[title]);
+    expect(screen.bodies().Decisions).toContain(ADDED);
   });
 
-  it.each(['Decisions', 'Live chat'] as const)(
-    '%s shows them again once the wheel scrolls it back down',
-    async title => {
-      const screen = await OverviewScreen.open({ pollMs: POLL_MS });
-      await screen.h.wheel('up', screen.heading(title));
-      await screen.h.wheel('down', screen.heading(title));
-
-      addLines(screen);
-      await screen.h.waitForReload();
-
-      expect(screen.bodies()[title]).toContain(ADDED[title]);
-    }
-  );
-
-  it('a card scrolled up stays where it is', async () => {
+  it('show again once the wheel scrolls the card back down', async () => {
     const screen = await OverviewScreen.open({ pollMs: POLL_MS });
-    await screen.h.press(KEYS.down, KEYS.tab, KEYS.tab, KEYS.up, KEYS.tab, KEYS.up);
+    await screen.h.wheel('up', screen.heading('Decisions'));
+    await screen.h.wheel('down', screen.heading('Decisions'));
+
+    screen.decide(numbered(13, 'decision'));
+    await screen.h.waitForReload();
+
+    expect(screen.bodies().Decisions).toContain(ADDED);
+  });
+
+  it('leave a card that was scrolled up where it is', async () => {
+    const screen = await OverviewScreen.open({ pollMs: POLL_MS });
+    await screen.h.press(...TO_DECISIONS, KEYS.up);
     const before = screen.bodies();
 
-    addLines(screen);
+    screen.decide(numbered(13, 'decision'));
     await screen.h.waitForReload();
 
     expect(screen.changedSince(before)).toEqual([]);
   });
 });
 
-describe('Artifacts links', () => {
-  it('up and down move the highlight, which only shows while Artifacts has the focus', async () => {
+const TO_LINKS = [KEYS.down, ...Array.from({ length: 4 }, () => KEYS.tab)];
+
+describe('links in Links', () => {
+  it('up and down move the highlight, which only shows while Links has the focus', async () => {
     const screen = await OverviewScreen.open({ links: true });
     await screen.h.press(KEYS.down);
     expect(screen.linkHighlighted('#7')).toBe(false);
 
-    await screen.h.press(KEYS.tab, KEYS.up);
+    await screen.h.press(...TO_LINKS.slice(1), KEYS.up);
     expect(screen.linkHighlighted('#7')).toBe(true);
 
     await screen.h.press(KEYS.down, KEYS.down);
@@ -291,19 +288,19 @@ describe('Artifacts links', () => {
     expect(screen.linkHighlighted('Canvas')).toBe(false);
   });
 
-  it('o and c act on the link in Artifacts and on the agent session in another card', async () => {
+  it('o and c act on the link in Links and on the agent session in another card', async () => {
     const screen = await OverviewScreen.open({ links: true });
 
     await screen.h.press(KEYS.down, 'o', 'c');
     expect(screen.h.opened).toEqual([]);
     expect(screen.h.copied).not.toContain(PR_URL);
 
-    await screen.h.press(KEYS.tab, 'o', 'c');
+    await screen.h.press(...TO_LINKS.slice(1), 'o', 'c');
     expect(screen.h.opened).toEqual([PR_URL]);
     expect(screen.h.copied.at(-1)).toBe(PR_URL);
   });
 
-  it('a click on a later row of a wrapped link opens it, selects it and focuses Artifacts', async () => {
+  it('a click on a later row of a wrapped link opens it, selects it and focuses Links', async () => {
     const screen = await OverviewScreen.open({ links: true });
     const rows = screen.h.frame().split('\n');
     const y = rows.findIndex(row => row.includes('https://claude.ai'));
@@ -312,7 +309,20 @@ describe('Artifacts links', () => {
     await screen.h.click({ x, y });
 
     expect(screen.h.opened).toEqual([CANVAS_URL]);
-    expect(screen.focusedCards()).toEqual(['Artifacts']);
+    expect(screen.focusedCards()).toEqual(['Links']);
     expect(screen.linkHighlighted('Canvas')).toBe(true);
+  });
+});
+
+describe('what the cards say', () => {
+  it('shows what runs now, why the task went back, the cost and the lead of the brief', async () => {
+    const screen = await OverviewScreen.open();
+    const { Now, Brief, 'Why it went back': sentBack } = screen.bodies();
+
+    expect(Now).toMatch(/^planner +2h00m\nnext +synthesize$/m);
+    expect(sentBack).toMatch(/^plan: planner verdict FAIL\n- finding 01\n/);
+    expect(Brief).toMatch(/^brief 01 brief 02/);
+    expect(screen.h.frame()).toContain('Links  cost -');
+    expect(screen.h.frame()).toMatch(/Why it went back {2}\d+ more lines/);
   });
 });

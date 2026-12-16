@@ -380,6 +380,20 @@ describe('FileTaskStore', () => {
       expect(fs.readdirSync(paths.taskDir(id))).toEqual(['driver.lock']);
     });
 
+    it.each([
+      { name: 'a live lock', lock: { pid: process.pid, startedAt: NOW }, expected: { startedAt: NOW } },
+      { name: 'a lock whose process is gone', lock: { pid: deadPid(), startedAt: NOW }, expected: undefined },
+      { name: 'a lock it cannot parse yet', lock: 'half', expected: { startedAt: undefined } },
+      { name: 'no lock', lock: undefined, expected: undefined },
+    ])('names the start time of a live driver: $name', ({ lock, expected }) => {
+      const id = store.allocateId();
+      if (lock !== undefined) {
+        fs.writeFileSync(paths.lockFile(id), typeof lock === 'string' ? lock : JSON.stringify(lock));
+      }
+
+      expect(store.liveDriver(id)).toEqual(expected);
+    });
+
     it('uses the injected pid probe', () => {
       const id = store.allocateId();
       store.acquireLock(id);

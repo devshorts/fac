@@ -816,10 +816,18 @@ export class FactoryApp implements FactoryAppApi {
   /** Checks the driver on every call: it can die without changing a file. */
   private withLiveness(entry: TaskEntry, children: string[]): TaskView {
     const { id, status } = entry.task;
-    const driverAlive = this.deps.store.isDriverAlive(id);
+    const driver = this.deps.store.liveDriver(id);
+    const driverAlive = driver !== undefined;
     const stale = status === 'running' && !driverAlive;
 
-    return { ...entry, children, driverAlive, stale, needsYou: stale || NEEDS_YOU.has(status) };
+    return {
+      ...entry,
+      children,
+      driverAlive,
+      ...(driver?.startedAt === undefined ? {} : { driverStartedAt: driver.startedAt }),
+      stale,
+      needsYou: stale || NEEDS_YOU.has(status),
+    };
   }
 
   private worktreeOf(task: Pick<TaskState, 'worktree'>): string | undefined {

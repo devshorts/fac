@@ -2,36 +2,48 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
 import type { TimerScheduler } from '../../env/timer-scheduler.js';
+import type { WorktreeChanges } from '../../git/git-service.js';
 
 import { errorMessage, FactoryError } from '../../engine/errors.js';
-import { type ChangeSize, changeSizeKey, summarizeChanges } from '../../views/change-size.js';
+import { changeSizeKey } from '../../views/change-size.js';
 
-/** How long the selection rests on a task before its change size is read, in milliseconds. */
-export const CHANGE_SIZE_REST_MS = 150;
+/** How long the selection rests on a task before its changes are read, in milliseconds. */
+export const CHANGES_REST_MS = 150;
 
-export interface ChangeSizeOptions {
+export type WorktreeChangesRead =
+  | { readonly kind: 'failed' }
+  | { readonly kind: 'no-worktree' }
+  | { readonly kind: 'read'; readonly changes: WorktreeChanges };
+
+export interface WorktreeChangesOptions {
   readonly app: Pick<FactoryAppApi, 'worktreeChanges'>;
-  /** The selected task. */
+  /** The open task, else the selected one. */
   readonly view: TaskView | undefined;
-  /** A new value reads the selected task again at once. */
+  /** A new value reads the task again at once. */
   readonly refresh: number;
   readonly timers: TimerScheduler;
-  /** Receives errors other than FactoryError, which only reads as an unknown size. */
+  /** Receives errors other than FactoryError, which only reads as failed. */
   readonly onError: (message: string) => void;
 }
 
-interface SizeRead {
+interface NumberedRead {
   /** Reads are numbered in start order, so a slow older read cannot replace a newer one. */
   readonly order: number;
-  readonly size: ChangeSize | undefined;
+  readonly read: WorktreeChangesRead;
 }
 
 /**
- * The selected task's last known change size; undefined while unknown. Reads in the background: once the selection
+ * The last read of the task's changed files; undefined before the first one. Reads in the background: once the selection
  * rests on a task, and at once when one of its runs ends or `refresh` changes.
  */
-export function useChangeSize({ app, view, refresh, timers, onError }: ChangeSizeOptions): ChangeSize | undefined {
-  const [reads, setReads] = useState<ReadonlyMap<string, SizeRead>>(new Map());
+export function useWorktreeChanges({
+  app,
+  view,
+  refresh,
+  timers,
+  onError,
+}: WorktreeChangesOptions): WorktreeChangesRead | undefined {
+  const [reads, setReads] = useState<ReadonlyMap<string, NumberedRead>>(new Map());
   const started = useRef(0);
   const lastTaskId = useRef<string | undefined>(undefined);
   const taskId = view?.task.id;
@@ -44,29 +56,33 @@ export function useChangeSize({ app, view, refresh, timers, onError }: ChangeSiz
       return undefined;
     }
 
-    const read = async () => {
+    const readAgain = async () => {
       started.current += 1;
       const order = started.current;
-      const size = await readChangeSize(app, taskId, onError);
-      setReads(current => withRead(current, taskId, { order, size }));
+      const read = await readChanges(app, taskId, onError);
+      setReads(current => withRead(current, taskId, { order, read }));
     };
 
     if (!reselected) {
-      void read();
+      void readAgain();
 
       return undefined;
     }
-    const timer = timers.schedule(CHANGE_SIZE_REST_MS, () => void read());
+    const timer = timers.schedule(CHANGES_REST_MS, () => void readAgain());
 
     return () => {
       timer.cancel();
     };
   }, [app, taskId, readKey, refresh, timers, onError]);
 
-  return taskId === undefined ? undefined : reads.get(taskId)?.size;
+  return taskId === undefined ? undefined : reads.get(taskId)?.read;
 }
 
-function withRead(reads: ReadonlyMap<string, SizeRead>, taskId: string, read: SizeRead): ReadonlyMap<string, SizeRead> {
+function withRead(
+  reads: ReadonlyMap<string, NumberedRead>,
+  taskId: string,
+  read: NumberedRead
+): ReadonlyMap<string, NumberedRead> {
   const known = reads.get(taskId);
   if (known !== undefined && known.order > read.order) {
     return reads;
@@ -75,20 +91,20 @@ function withRead(reads: ReadonlyMap<string, SizeRead>, taskId: string, read: Si
   return new Map(reads).set(taskId, read);
 }
 
-async function readChangeSize(
+async function readChanges(
   app: Pick<FactoryAppApi, 'worktreeChanges'>,
   taskId: string,
   onError: (message: string) => void
-): Promise<ChangeSize | undefined> {
+): Promise<WorktreeChangesRead> {
   try {
     const changes = await app.worktreeChanges(taskId);
 
-    return changes === undefined ? undefined : summarizeChanges(changes);
+    return changes === undefined ? { kind: 'no-worktree' } : { kind: 'read', changes };
   } catch (error) {
     if (!(error instanceof FactoryError)) {
       onError(errorMessage(error));
     }
 
-    return undefined;
+    return { kind: 'failed' };
   }
 }

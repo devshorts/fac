@@ -6,6 +6,7 @@ import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { dashboardRows } from '../views/task-order.js';
 import { type MouseRouteContext, routeMouse } from './mouse-routing.js';
 import { TAB_STRIP_ROW } from './screen-layout.js';
+import { StageBarsView } from './task-view/stage-bars-view.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
 import { FOLLOW, INITIAL_VIEW } from './task-view/task-view-state.js';
 import { buildDashboardFrame, buildViewFrame } from './view-frame.js';
@@ -132,6 +133,9 @@ describe('routeMouse', () => {
       viewState: INITIAL_VIEW,
       files: undefined,
       size: SIZE,
+      now: new Date('2026-01-01T12:00:00.000Z'),
+      timelineView: new StageBarsView(),
+      changes: undefined,
     });
 
     const command = routeMouse(leftPress(12, TAB_STRIP_ROW), dashboardContext({ frame }));

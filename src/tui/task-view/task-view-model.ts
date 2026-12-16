@@ -1,11 +1,11 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { FactoryConfig } from '../../config/schema.js';
+import type { ConfiguredWorkflow } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
 import type { PullRequestRef } from '../../views/pull-request-ref.js';
-import type { OverviewLayout, TaskViewLayout } from '../screen-layout.js';
+import type { TaskViewLayout } from '../screen-layout.js';
 import type { ViewState } from './task-view-state.js';
 
 import { configForTask } from '../../engine/task-workflow.js';
@@ -23,7 +23,7 @@ import {
 import { type Artifact, findTaskLinks, type TaskFileLines } from '../../views/task-artifacts.js';
 import { buildDecisions } from '../../views/task-decisions.js';
 import { DECISIONS_FILE, linesOfTaskFile } from '../../views/task-files.js';
-import { sessionLabel, sizeDetailLabel, stagePersona } from '../../views/task-labels.js';
+import { sessionLabel, sizeDetailLabel } from '../../views/task-labels.js';
 import { safeLinkUrl } from '../terminal/terminal-hyperlink.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { plainLine, span, type Span, type StyledLine } from '../text/styled-text.js';
@@ -31,7 +31,7 @@ import { labelledRow, wrapLines, wrapSpans } from '../text/word-wrap.js';
 import { chatLines } from './chat-lines.js';
 import { buildHeader, type TaskViewHeader } from './task-view-header.js';
 
-/** A labelled task fact the Artifacts card shows after the links. */
+/** A labelled task fact the Links card shows after the links. */
 export interface TaskFact {
   readonly label: string;
   readonly value: string;
@@ -51,7 +51,7 @@ export interface ArtifactsSummary {
   readonly links: readonly Artifact[];
 }
 
-/** The Artifacts card body; `selectableRows[i]` is the row of links[i]. */
+/** The Links card body; `selectableRows[i]` is the row of links[i]. */
 export interface ArtifactLines {
   readonly lines: readonly StyledLine[];
   readonly selectableRows: readonly number[];
@@ -60,7 +60,7 @@ export interface ArtifactLines {
 /** Everything the task view is built from; read by the caller, so this module stays pure. */
 export interface TaskViewSources {
   readonly view: TaskView;
-  readonly config: Pick<FactoryConfig, 'personas' | 'workflow'>;
+  readonly config: ConfiguredWorkflow;
   readonly files: readonly TaskFileLines[];
   readonly events: readonly InboxEvent[];
   readonly runChats: readonly RunChat[];
@@ -79,8 +79,13 @@ export interface TaskViewModel {
   readonly boardsNotice: string | undefined;
   readonly decisions: readonly string[];
   readonly chat: readonly ChatBlock[];
-  /** `<persona> (<runner>)` of the current stage; undefined for command stages. */
-  readonly stagePersona: string | undefined;
+  /** What the Overview cards derive at draw time, because it depends on the time or the card width. */
+  readonly overview: {
+    readonly view: TaskView;
+    /** After configForTask. */
+    readonly config: TaskViewSources['config'];
+    readonly events: readonly InboxEvent[];
+  };
 }
 
 const DESIGN_FILE = /^design.*\.md$/;
@@ -182,7 +187,7 @@ function artifactRowLines(row: ArtifactRow, width: number): StyledLine[] {
   return labelledRow(row.label, row.value, { labelWidth: LABEL_WIDTH, width });
 }
 
-/** The Artifacts card body: PR, branch, design files, other links, then the task facts, each wrapped to `width`. */
+/** The Links card body: PR, branch, design files, other links, then the task facts, each wrapped to `width`. */
 export function artifactLines(summary: ArtifactsSummary, width: number): ArtifactLines {
   const lines: StyledLine[] = [];
   const selectableRows: number[] = [];
@@ -202,12 +207,6 @@ function taskFacts(view: TaskView): TaskFact[] {
   const sessionFact = session === undefined ? [] : [{ label: 'session', value: session }];
 
   return [{ label: 'size', value: sizeDetailLabel(view) }, ...sessionFact];
-}
-
-function stagePersonaText(config: TaskViewSources['config'], stage: string): string | undefined {
-  const persona = stagePersona(config, stage);
-
-  return persona === undefined ? undefined : `${persona.persona} (${persona.runner})`;
 }
 
 /** Assembles everything the task view shows except the per-width rendering. */
@@ -233,40 +232,7 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
       linesOfTaskFile(sources.files, DECISIONS_FILE)
     ),
     chat: foldChat(entries, thinkingPersona(sources.view)),
-    stagePersona: stagePersonaText(config, sources.view.task.stage),
-  };
-}
-
-/** The Overview card bodies, built once per render. */
-export interface OverviewCards {
-  readonly brief: readonly StyledLine[];
-  readonly artifacts: ArtifactLines;
-  readonly decisions: readonly StyledLine[];
-  readonly liveChat: readonly StyledLine[];
-}
-
-function orEmpty(lines: readonly StyledLine[], emptyText: string): readonly StyledLine[] {
-  return lines.length === 0 ? [plainLine(emptyText, 'dim')] : lines;
-}
-
-function decisionLines(decisions: readonly string[], width: number): StyledLine[] {
-  return decisions.flatMap(decision =>
-    wrapSpans([span('+', 'green'), span(` ${decision}`, 'text')], { width, indent: 2 })
-  );
-}
-
-/** `artifacts`: artifactLines at the card width, computed once by the caller, which also sizes the layout from it. */
-export function overviewCards(model: TaskViewModel, layout: OverviewLayout, artifacts: ArtifactLines): OverviewCards {
-  const said = model.chat.filter(block => block.kind !== 'thinking');
-
-  return {
-    brief: orEmpty(renderMarkdown(model.brief, layout.briefWidth), 'No brief.md yet.'),
-    artifacts,
-    decisions: orEmpty(decisionLines(model.decisions, layout.fullWidth), 'None yet.'),
-    liveChat: orEmpty(
-      chatLines(said, { width: layout.fullWidth, expandTools: false, dividers: false }),
-      'Nothing said yet.'
-    ),
+    overview: { view: sources.view, config, events: sources.events },
   };
 }
 
@@ -298,7 +264,7 @@ export function textTabLines(
     case 'files':
       return [];
     case 'chat':
-      return chatLines(content.chat, { width: layout.textWidth, expandTools: state.toolsExpanded, dividers: true });
+      return chatLines(content.chat, { width: layout.textWidth, expandTools: state.toolsExpanded });
     case 'brief':
       return renderMarkdown(linesOfTaskFile(content.files, TASK_BRIEF_FILE), layout.textWidth);
     case 'context':

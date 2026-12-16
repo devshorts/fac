@@ -2,7 +2,7 @@ import type { ResumeTarget } from '../engine/resume-target.js';
 import type { TaskView } from '../engine/task-view.js';
 import type { Hold, SizeSource, TaskState } from '../tasks/task-state.js';
 
-import { type FactoryConfig, isPersonaStage, type RunnerKind } from '../config/schema.js';
+import { type ConfiguredWorkflow, isPersonaStage, type RunnerKind } from '../config/schema.js';
 import { personaForStage } from '../config/stage-persona.js';
 import { latestAgentSession } from '../tasks/agent-session.js';
 import { formatDuration } from './duration-label.js';
@@ -54,8 +54,6 @@ export function sessionLabel(task: Pick<TaskState, 'id' | 'runs'>): string | und
   return session === undefined ? undefined : `${session.name} (${session.id})`;
 }
 
-type WorkflowConfig = Pick<FactoryConfig, 'personas' | 'workflow'>;
-
 export interface StagePersona {
   readonly persona: string;
   readonly runner: RunnerKind;
@@ -63,7 +61,7 @@ export interface StagePersona {
   readonly model?: string;
 }
 
-function personaOf(config: WorkflowConfig, stageName: string) {
+function personaOf(config: ConfiguredWorkflow, stageName: string) {
   const stage = config.workflow.stages.find(candidate => candidate.name === stageName);
   if (stage === undefined || !isPersonaStage(stage)) {
     return undefined;
@@ -73,7 +71,7 @@ function personaOf(config: WorkflowConfig, stageName: string) {
 }
 
 /** The persona and runner a stage runs; undefined for unknown, command and cleanup stages. */
-export function stagePersona(config: WorkflowConfig, stageName: string): StagePersona | undefined {
+export function stagePersona(config: ConfiguredWorkflow, stageName: string): StagePersona | undefined {
   const persona = personaOf(config, stageName);
   if (persona === undefined) {
     return undefined;
@@ -87,7 +85,7 @@ export function stagePersona(config: WorkflowConfig, stageName: string): StagePe
  * The file a stage's gate is about: the stage persona's last `writes` entry, else its `captureTo`.
  * undefined for unknown stages, command/cleanup stages, unknown personas, or personas that write nothing.
  */
-export function gateKeyFile(config: WorkflowConfig, stageName: string): string | undefined {
+export function gateKeyFile(config: ConfiguredWorkflow, stageName: string): string | undefined {
   const persona = personaOf(config, stageName);
 
   return persona?.writes.at(-1) ?? persona?.captureTo;
@@ -100,7 +98,10 @@ const GATE_WORDS: Readonly<Record<string, string>> = {
 };
 
 /** What a needsYou task waits for, in words; undefined when the task does not need the user. */
-export function waitingLabel(view: TaskView, keyFile: string | undefined): string | undefined {
+export function waitingLabel(
+  view: Pick<TaskView, 'needsYou' | 'stale' | 'task'>,
+  keyFile: string | undefined
+): string | undefined {
   if (!view.needsYou) {
     return undefined;
   }

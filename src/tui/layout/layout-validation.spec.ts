@@ -66,7 +66,7 @@ describe('validateLayout', () => {
       raw: withSecondTab({
         type: 'split',
         direction: 'column',
-        children: [pane('decisions'), pane('live-chat'), pane('log')],
+        children: [pane('decisions'), pane('links'), pane('log')],
       }),
       path: 'taskView.children.1.node.children',
     },

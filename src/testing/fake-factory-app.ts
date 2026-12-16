@@ -19,7 +19,17 @@ import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ChatLogParser } from '../runners/runner.js';
-import type { GateSource, Hold, InboxEvent, RunRecord, TaskKind, TaskSizing, TaskStatus } from '../tasks/task-state.js';
+import type {
+  GateSource,
+  Hold,
+  InboxEvent,
+  RunRecord,
+  StageFailure,
+  TaskKind,
+  TaskSizing,
+  TaskState,
+  TaskStatus,
+} from '../tasks/task-state.js';
 
 import { type FactoryConfig, PersonaSchema, type Workflow, WorkflowSchema } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
@@ -47,12 +57,23 @@ export interface TaskViewOptions {
   queueRank?: string;
   dependsOn?: string[];
   hold?: Hold;
+  loops?: TaskState['loops'];
+  lastFailure?: StageFailure;
+  /** Defaults to its createdAt. */
+  updatedAt?: string;
+  /** Defaults to status running and not stale. */
+  driverAlive?: boolean;
+  /** Defaults to its createdAt while the driver is alive. */
+  driverStartedAt?: string;
 }
+
+const CREATED_AT = '2026-01-01T00:00:00.000Z';
 
 /** A TaskView with defaults; needsYou = stale || status in {awaiting_gate, blocked, failed}, like the engine. */
 export function taskView(id: string, options: TaskViewOptions): TaskView {
   const stale = options.stale ?? false;
   const runs = options.runs ?? [];
+  const driverAlive = options.driverAlive ?? (options.status === 'running' && !stale);
 
   return {
     task: {
@@ -65,7 +86,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       stage: options.stage ?? 'plan',
       status: options.status,
       setupDone: true,
-      loops: {},
+      loops: options.loops ?? {},
       conflictLoops: {},
       cycles: 0,
       inboxCursor: 0,
@@ -74,11 +95,13 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       ...(options.queueRank === undefined ? {} : { queueRank: options.queueRank }),
       dependsOn: options.dependsOn ?? [],
       ...(options.hold === undefined ? {} : { hold: options.hold }),
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
+      createdAt: CREATED_AT,
+      updatedAt: options.updatedAt ?? CREATED_AT,
       ...(options.note === undefined ? {} : { note: options.note }),
+      ...(options.lastFailure === undefined ? {} : { lastFailure: options.lastFailure }),
     },
-    driverAlive: options.status === 'running' && !stale,
+    driverAlive,
+    ...(driverAlive ? { driverStartedAt: options.driverStartedAt ?? CREATED_AT } : {}),
     stale,
     lastRun: runs.at(-1),
     needsYou: stale || NEEDS_YOU.has(options.status),

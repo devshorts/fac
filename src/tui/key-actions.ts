@@ -439,6 +439,7 @@ async function cancelTask(deps: KeyActionDeps): Promise<void> {
   if (armed !== undefined) {
     deps.controls.disarmCancel();
     reportCancel(deps, await deps.app.cancel(armed.taskId, { source: 'tui' }));
+    deps.controls.refreshChanges();
 
     return;
   }
@@ -646,6 +647,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     'cancel-task': () => cancelTask(deps),
     clean: onSelected(deps, id => {
       app.clean(id, { force: false });
+      controls.refreshChanges();
 
       return `Removed the worktree of ${id}.`;
     }),

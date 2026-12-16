@@ -3,7 +3,14 @@ import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
 import { formatDuration } from '../views/duration-label.js';
-import { factoryStats, type FactoryStats, type StageTotals, taskStats, type TaskStats } from '../views/task-stats.js';
+import {
+  costLabel,
+  factoryStats,
+  type FactoryStats,
+  type StageTotals,
+  taskStats,
+  type TaskStats,
+} from '../views/task-stats.js';
 import { formatStatusTable } from './everyday-commands.js';
 import { formatTable } from './text-table.js';
 
@@ -100,7 +107,7 @@ function usageCells(usage: RunUsage): string[] {
     formatCount(usage.outputTokens),
     formatCount(usage.cacheReadTokens),
     formatCount(usage.cacheCreationTokens),
-    usage.costUsd === undefined ? ABSENT : `$${usage.costUsd.toFixed(2)}`,
+    costLabel(usage.costUsd),
   ];
 }
 

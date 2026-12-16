@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { factoryStats, median, runWallMs, taskStats, timeToMergeMs } from './task-stats.js';
+import { costLabel, factoryStats, median, runWallMs, taskStats, timeToMergeMs } from './task-stats.js';
 
 const CREATED = '2026-02-01T10:00:00.000Z';
 const MINUTE = 60_000;
@@ -187,5 +187,15 @@ describe('median', () => {
     expect(median([3, 1, 2])).toBe(2);
     expect(median([4, 1, 3, 2])).toBe(2.5);
     expect(median([])).toBeUndefined();
+  });
+});
+
+describe('costLabel', () => {
+  it.each([
+    { costUsd: 16.234, label: '$16.23' },
+    { costUsd: 0, label: '$0.00' },
+    { costUsd: undefined, label: '-' },
+  ])('shows $costUsd as $label', ({ costUsd, label }) => {
+    expect(costLabel(costUsd)).toBe(label);
   });
 });

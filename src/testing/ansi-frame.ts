@@ -1,15 +1,29 @@
 export interface CellStyle {
-  /** Lowercase '#rrggbb' from 38;2;r;g;b. */
+  /** Lowercase '#rrggbb' from 38;2;r;g;b, or an ANSI name as chalk spells it ('cyan', 'blackBright'). */
   readonly fg: string | undefined;
-  /** From 48;2;r;g;b. */
+  /** Like fg, from 48;2;r;g;b or an ANSI background code. */
   readonly bg: string | undefined;
   readonly bold: boolean;
+  /** SGR 2, faint. */
+  readonly dim: boolean;
+  readonly inverse: boolean;
   readonly underline: boolean;
   /** URL of the open OSC 8 hyperlink at this cell. */
   readonly link: string | undefined;
 }
 
-const PLAIN: CellStyle = { fg: undefined, bg: undefined, bold: false, underline: false, link: undefined };
+const PLAIN: CellStyle = {
+  fg: undefined,
+  bg: undefined,
+  bold: false,
+  dim: false,
+  inverse: false,
+  underline: false,
+  link: undefined,
+};
+
+/** In SGR order: 30-37 and 40-47; the bright ones are 90-97 and 100-107. */
+const ANSI_COLORS = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const;
 const ESC = '\u001B';
 const BEL = '\u0007';
 const CSI = new RegExp(String.raw`^${ESC}\[([0-9;:?]*)([@-~])`);
@@ -40,6 +54,28 @@ function applySgr(style: CellStyle, parameters: string): CellStyle {
   return next;
 }
 
+/** The part of a style an ANSI color code sets; undefined for any other code. */
+function ansiColor(code: string): Partial<CellStyle> | undefined {
+  const value = Number(code);
+  const name = ANSI_COLORS[value % 10];
+  if (name === undefined) {
+    return undefined;
+  }
+
+  switch (Math.floor(value / 10)) {
+    case 3:
+      return { fg: name };
+    case 4:
+      return { bg: name };
+    case 9:
+      return { fg: `${name}Bright` };
+    case 10:
+      return { bg: `${name}Bright` };
+    default:
+      return undefined;
+  }
+}
+
 function applySimpleCode(style: CellStyle, code: string): CellStyle {
   switch (code) {
     case '0':
@@ -47,18 +83,24 @@ function applySimpleCode(style: CellStyle, code: string): CellStyle {
       return { ...PLAIN, link: style.link };
     case '1':
       return { ...style, bold: true };
+    case '2':
+      return { ...style, dim: true };
     case '22':
-      return { ...style, bold: false };
+      return { ...style, bold: false, dim: false };
     case '4':
       return { ...style, underline: true };
     case '24':
       return { ...style, underline: false };
+    case '7':
+      return { ...style, inverse: true };
+    case '27':
+      return { ...style, inverse: false };
     case '39':
       return { ...style, fg: undefined };
     case '49':
       return { ...style, bg: undefined };
     default:
-      return style;
+      return { ...style, ...ansiColor(code) };
   }
 }
 
@@ -66,6 +108,8 @@ function applySimpleCode(style: CellStyle, code: string): CellStyle {
 export class AnsiFrame {
   private constructor(
     readonly rows: readonly string[],
+    /** Every SGR parameter in the frame, those inside a 38 or 48 color included. */
+    readonly sgrCodes: ReadonlySet<string>,
     private readonly styles: readonly (readonly CellStyle[])[]
   ) {}
 
@@ -73,6 +117,7 @@ export class AnsiFrame {
   static parse(raw: string): AnsiFrame {
     const rows: string[] = [''];
     const styles: CellStyle[][] = [[]];
+    const sgrCodes = new Set<string>();
     let style = PLAIN;
     let index = 0;
     while (index < raw.length) {
@@ -81,7 +126,9 @@ export class AnsiFrame {
       const osc = csi === null ? OSC.exec(rest) : null;
       if (csi !== null) {
         if (csi[2] === 'm') {
-          style = applySgr(style, csi[1] ?? '');
+          const parameters = csi[1] ?? '';
+          parameters.split(';').forEach(code => sgrCodes.add(code));
+          style = applySgr(style, parameters);
         }
         index += csi[0].length;
       } else if (osc !== null) {
@@ -103,7 +150,12 @@ export class AnsiFrame {
       }
     }
 
-    return new AnsiFrame(rows, styles);
+    return new AnsiFrame(rows, sgrCodes, styles);
+  }
+
+  /** The style of every cell, row by row. */
+  cellStyles(): readonly CellStyle[] {
+    return this.styles.flat();
   }
 
   /** Row index of the first row containing `text`, or -1. */

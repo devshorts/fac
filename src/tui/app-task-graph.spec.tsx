@@ -8,8 +8,8 @@ import { customKeys } from '../testing/key-overrides.js';
 import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
 
-/** The fold marker of a row and the space on each side of it. */
-const MARKER_CELL = / (?:\[[-+]\]| {3}) (?=T-\d{3}$)/;
+/** The padding and the fold marker between the mark of a row and its task id. */
+const MARKER_CELL = / +(?:[▾▸] )?(?=T-\d{3}$)/;
 const GRAPH_TITLE = 'Tasks (graph)';
 
 /** The dashboard over `views`, switched to the graph. */
@@ -36,11 +36,6 @@ class GraphScreen {
     return this.h.styledFrame().styleAt(y, x + 1).fg;
   }
 
-  /** Each line of the list up to the task id: the lanes, then two spaces and the id of a task row. */
-  lanes(): string[] {
-    return this.listLines().map(line => (/^.*?T-\d{3}/.exec(line)?.[0] ?? line).replace(MARKER_CELL, '  '));
-  }
-
   /** The lines inside the list card, under its title. */
   listLines(): string[] {
     const rows = this.h.frame().split('\n');
@@ -53,11 +48,16 @@ class GraphScreen {
       .filter(row => row !== '');
   }
 
-  /** The middle cell of the fold marker of a task's row. */
+  /** The fold marker of a task's row. */
   marker(taskId: string): { x: number; y: number } {
     const { x, y } = this.h.cellOf(` ${taskId}  `);
 
-    return { x: x - 2, y };
+    return { x: x - 1, y };
+  }
+
+  /** Each line of the list up to the task id: the tree lines, the mark, a space and the id. */
+  tree(): string[] {
+    return this.listLines().map(line => (/^.*?T-\d{3}/.exec(line)?.[0] ?? line).replace(MARKER_CELL, ' '));
   }
 }
 
@@ -85,12 +85,44 @@ function longGraph(): TaskView[] {
   });
 }
 
+/** Done, running and queued tasks in five unrelated trees. */
+function mixedGraph(): TaskView[] {
+  const titled = (id: string, title: string, options: TaskViewOptions): TaskView => {
+    const view = taskView(id, options);
+
+    return { ...view, task: { ...view.task, title } };
+  };
+
+  const done = (id: string, title: string) => titled(id, title, { status: 'done', stage: 'cleanup' });
+
+  const running = (id: string, title: string, dependsOn: string[] = []) =>
+    titled(id, title, { status: 'running', stage: 'build', dependsOn });
+
+  return [
+    running('T-010', 'Vim editing in the text inputs'),
+    running('T-036', 'A stage re-run after pause', ['T-096']),
+    done('T-040', 'Stack the task list above the detail'),
+    done('T-042', 'Open the task detail in a bottom panel'),
+    running('T-045', "Show a task's time per stage", ['T-042', 'T-040']),
+    done('T-083', 'See every gate question'),
+    titled('T-084', 'Send the gate answers', { status: 'ready', queueRank: 'a0', dependsOn: ['T-083', 'T-091'] }),
+    running('T-091', 'Pick gate answers', ['T-083']),
+    done('T-096', 'Output-written check'),
+  ];
+}
+
 describe('TUI task graph: drawing', () => {
+  it('draws each task under the one it waits for, and tasks that wait for nothing at the left edge', async () => {
+    const screen = await GraphScreen.open(mixedGraph(), { size: { columns: 120, rows: 40 } });
+
+    await expect(`${screen.listLines().join('\n')}\n`).toMatchFileSnapshot('./__snapshots__/task-graph.mixed.txt');
+  });
+
   it('switches to the graph and back with v', async () => {
     const { h } = await GraphScreen.open(chain());
     expect(h.frame()).toContain(GRAPH_TITLE);
-    expect(h.frame()).toMatch(/^│ o \[-\] T-001 {2}plan {2}queued {3}Task T-001 /m);
-    expect(h.frame()).toMatch(/^│ o \[-\] T-002 {2}plan {2}waiting {2}Task T-002 /m);
+    expect(h.frame()).toMatch(/^│ ○ {10}▾ T-001 {2}plan {2}queued {3}Task T-001 /m);
+    expect(h.frame()).toMatch(/^│ └─ ○ {7}▾ T-002 {2}plan {2}waiting {2}Task T-002 /m);
 
     await h.press('v');
 
@@ -106,27 +138,27 @@ describe('TUI task graph: drawing', () => {
         queued('T-002', 1, { dependsOn: ['T-001'] }),
         queued('T-003', 2, { dependsOn: ['T-001'] }),
       ],
-      lanes: ['o    T-001', '|\\', 'o |  T-002', '  o  T-003'],
+      tree: ['○ T-001', '├─ ○ T-002', '└─ ○ T-003'],
     },
     {
-      shape: 'joins where a task waits for two',
+      shape: 'puts a task that waits for two under the first',
       views: [queued('T-001', 0), queued('T-002', 1), queued('T-003', 2, { dependsOn: ['T-001', 'T-002'] })],
-      lanes: ['o    T-001', '| o  T-002', '|/', 'o    T-003'],
+      tree: ['○ T-001', '└─ ○ T-003', '○ T-002'],
     },
     {
-      shape: 'gives unrelated chains their own lines',
+      shape: 'gives unrelated chains their own trees',
       views: [
         queued('T-001', 0),
         queued('T-002', 1, { dependsOn: ['T-001'] }),
         queued('T-003', 2),
         queued('T-004', 3, { dependsOn: ['T-003'] }),
       ],
-      lanes: ['o    T-001', 'o    T-002', '  o  T-003', '  o  T-004'],
+      tree: ['○ T-001', '└─ ○ T-002', '○ T-003', '└─ ○ T-004'],
     },
-  ])('$shape', async ({ views, lanes }) => {
+  ])('$shape', async ({ views, tree }) => {
     const screen = await GraphScreen.open(views);
 
-    expect(screen.lanes()).toEqual(lanes);
+    expect(screen.tree()).toEqual(tree);
   });
 
   it('highlights only the tasks one line away from the selected one', async () => {
@@ -167,7 +199,7 @@ describe('TUI task graph: drawing', () => {
 });
 
 describe('TUI task graph: as a list', () => {
-  it('moves over link lines, scrolls to the selection and opens the task', async () => {
+  it('moves row by row, scrolls to the selection and opens the task', async () => {
     const { h } = await GraphScreen.open(longGraph(), { size: { columns: 100, rows: 24 } });
 
     await h.press(KEYS.down);
@@ -187,15 +219,12 @@ describe('TUI task graph: as a list', () => {
     expect(h.selectedTaskId()).toBe('T-021');
   });
 
-  it('selects the clicked row, ignores a click on a link line and moves with the wheel', async () => {
+  it('selects the clicked row and moves with the wheel', async () => {
     const screen = await GraphScreen.open(longGraph());
     const { h } = screen;
 
     const third = h.cellOf('T-003');
     await h.click({ x: 2, y: third.y });
-    expect(h.selectedTaskId()).toBe('T-003');
-
-    await h.click(h.cellOf('|\\'));
     expect(h.selectedTaskId()).toBe('T-003');
 
     await h.wheel('down', third);
@@ -208,12 +237,12 @@ describe('TUI task graph: as a list', () => {
     });
 
     await screen.h.press(KEYS.down);
-    expect(screen.lanes()).toEqual(['o    T-001', '  o  T-002', 'o    T-003']);
+    expect(screen.tree()).toEqual(['○ T-001', '○ T-002', '○ T-003']);
 
     screen.h.app.replaceView(queued('T-001', 0, { dependsOn: ['T-002', 'T-003'] }));
     await screen.h.waitForReload();
 
-    expect(screen.lanes()).toEqual(['o    T-002', '| o  T-003', '|/', 'o    T-001']);
+    expect(screen.tree()).toEqual(['○ T-002', '└─ ○ T-001', '○ T-003']);
     expect(screen.h.selectedTaskId()).toBe('T-002');
   });
 
@@ -252,7 +281,7 @@ describe('TUI task graph: search and done tasks', () => {
 
   it('shows a done task that no open task waits for among the matches only', async () => {
     const screen = await GraphScreen.open([taskView('T-001', { status: 'done' }), queued('T-002', 0)]);
-    expect(screen.lanes()).toEqual(['o  T-002']);
+    expect(screen.tree()).toEqual(['○ T-002']);
 
     await screen.h.press('/', ...'001'.split(''), KEYS.enter, 'A');
 
@@ -276,7 +305,7 @@ describe('TUI task graph: search and done tasks', () => {
 
     await screen.h.press('A');
 
-    expect(screen.lanes()).toEqual(['o  T-002']);
+    expect(screen.tree()).toEqual(['○ T-002']);
     expect(screen.h.statusRow()).toContain('The graph shows done tasks only while an open task waits for them.');
   });
 });
@@ -297,7 +326,7 @@ describe('TUI task graph: folding', () => {
 
     await h.press(' ');
     const byKey = screen.listLines();
-    expect(byKey).toEqual([expect.stringMatching(/^o \[\+\] T-001 {2}plan {2}queued {2}3 hidden Task T-001$/)]);
+    expect(byKey).toEqual([expect.stringMatching(/^○ ▸ T-001 {2}plan {2}queued {2}3 hidden Task T-001$/)]);
 
     await h.press(' ');
     expect(screen.listLines()).toEqual(open);
@@ -319,7 +348,7 @@ describe('TUI task graph: folding', () => {
     const open = screen.listLines();
 
     await screen.h.press('z');
-    expect(screen.lanes()).toEqual(['o    T-001', '  o  T-005']);
+    expect(screen.tree()).toEqual(['○ T-001', '○ T-005']);
 
     await screen.h.press('z');
     expect(screen.listLines()).toEqual(open);
@@ -329,10 +358,10 @@ describe('TUI task graph: folding', () => {
     const screen = await GraphScreen.open(chain());
 
     await screen.h.press('z', ' ');
-    expect(screen.lanes()).toEqual(['o  T-001', 'o  T-002']);
+    expect(screen.tree()).toEqual(['○ T-001', '└─ ○ T-002']);
 
     await screen.h.press('z');
-    expect(screen.lanes()).toHaveLength(4);
+    expect(screen.tree()).toHaveLength(4);
   });
 
   it('moves the selection when the wheel turns over a marker', async () => {
@@ -341,7 +370,7 @@ describe('TUI task graph: folding', () => {
     await screen.h.wheel('down', screen.marker('T-001'));
 
     expect(screen.h.selectedTaskId()).toBe('T-002');
-    expect(screen.lanes()).toHaveLength(4);
+    expect(screen.tree()).toHaveLength(4);
   });
 
   it('leaves the selection alone when a marker click hides other tasks', async () => {
@@ -350,7 +379,7 @@ describe('TUI task graph: folding', () => {
     await screen.h.click(screen.marker('T-003'));
 
     expect(screen.h.selectedTaskId()).toBe('T-001');
-    expect(screen.lanes()).toEqual(['o  T-001', 'o  T-002', 'o  T-003']);
+    expect(screen.tree()).toEqual(['○ T-001', '└─ ○ T-002', '   └─ ○ T-003']);
   });
 
   it('shows ! when a hidden task needs a person', async () => {
@@ -366,11 +395,11 @@ describe('TUI task graph: folding', () => {
       queued('T-001', 0),
       queued('T-002', 1, { dependsOn: ['T-001'] }),
       queued('T-003', 2),
-      queued('T-004', 3, { dependsOn: ['T-002', 'T-003'] }),
+      queued('T-004', 3, { dependsOn: ['T-003', 'T-002'] }),
     ]);
 
     await screen.h.press(' ');
-    expect(screen.lanes()).toEqual(['o    T-001', '| o  T-003', '|/', 'o    T-004']);
+    expect(screen.tree()).toEqual(['○ T-001', '○ T-003', '└─ ○ T-004']);
     expect(screen.idColor('T-004')).toBe(PALETTE.bright);
 
     await screen.h.press(KEYS.down, KEYS.down);
@@ -378,11 +407,24 @@ describe('TUI task graph: folding', () => {
     expect(['T-001', 'T-003'].map(id => screen.idColor(id))).toEqual([PALETTE.cyan, PALETTE.cyan]);
   });
 
+  it('hides a task with the first one it waits for, though it also waits for a visible one', async () => {
+    const screen = await GraphScreen.open([
+      queued('T-001', 0),
+      queued('T-002', 1),
+      queued('T-003', 2, { dependsOn: ['T-001', 'T-002'] }),
+    ]);
+
+    await screen.h.press(' ');
+
+    expect(screen.tree()).toEqual(['○ T-001', '○ T-002']);
+    expect(screen.listLines()[0]).toContain(' 1 hidden Task T-001');
+  });
+
   it('says why a fold key does nothing', async () => {
     const { h } = await GraphScreen.open(chain());
 
     await h.press(KEYS.down, KEYS.down, KEYS.down, ' ');
-    expect(h.statusRow()).toContain('No task waits only for T-004.');
+    expect(h.statusRow()).toContain('No task is under T-004 in the graph.');
 
     await h.press('/', ...'task'.split(''), KEYS.enter, 'z');
     expect(h.statusRow()).toContain('Clear the search first (press esc): it shows every match.');
@@ -397,7 +439,7 @@ describe('TUI task graph: folds that stay', () => {
     const screen = await GraphScreen.open([...chain(), queued('T-005', 4)], { appProps: { pollMs: 20 } });
     const { h } = screen;
     await h.press(' ');
-    expect(screen.lanes()).toEqual(['o    T-001', '  o  T-005']);
+    expect(screen.tree()).toEqual(['○ T-001', '○ T-005']);
 
     h.app.replaceView(queued('T-005', 4, { dependsOn: ['T-004'] }));
     await h.waitForReload();
@@ -414,7 +456,7 @@ describe('TUI task graph: folds that stay', () => {
 
     await screen.h.press(' ', 'v', KEYS.down, KEYS.down, 'v');
 
-    expect(screen.lanes()).toEqual(['o  T-001']);
+    expect(screen.tree()).toEqual(['○ T-001']);
     expect(screen.h.selectedTaskId()).toBe('T-001');
   });
 
@@ -459,7 +501,7 @@ describe('TUI task graph: folds that stay', () => {
     await h.press(KEYS.esc);
 
     expect(h.selectedTaskId()).toBe('T-003');
-    expect(screen.lanes()).toEqual(['o  T-001', 'o  T-002', 'o  T-003']);
+    expect(screen.tree()).toEqual(['○ T-001', '└─ ○ T-002', '   └─ ○ T-003']);
   });
 });
 
@@ -467,13 +509,13 @@ describe('TUI task graph: a gate raised on a hidden task', () => {
   it('expands every row that hides the task and selects it', async () => {
     const screen = await GraphScreen.open(chain(), { appProps: { pollMs: 20 } });
     await screen.h.press('z');
-    expect(screen.lanes()).toEqual(['o  T-001']);
+    expect(screen.tree()).toEqual(['○ T-001']);
 
     screen.h.app.replaceView(taskView('T-003', { status: 'awaiting_gate', dependsOn: ['T-002'] }));
     await screen.h.waitForReload();
 
     expect(screen.h.selectedTaskId()).toBe('T-003');
-    expect(screen.lanes()).toEqual(['o  T-001', 'o  T-002', 'o  T-003']);
+    expect(screen.tree()).toEqual(['○ T-001', '└─ ○ T-002', '   └─ ◐ T-003']);
   });
 
   it('only shows ! while the prompt has the keys', async () => {

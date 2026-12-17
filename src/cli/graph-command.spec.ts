@@ -406,12 +406,11 @@ describe('fac graph --deps', () => {
     const { output } = await run(h, ['--deps']);
 
     expect(output.split('\n')).toEqual([
-      'o      T-004  running (stale)  Import accounts',
-      '  o    T-001  paused           Split the store',
-      '  | o  T-002  queued           Add export',
-      '  |/',
-      '  o    T-003  waiting          Map types',
-      '  o    T-005  held             Spike',
+      '\u25d0        T-004  running (stale)  Import accounts',
+      '\u25d0        T-001  paused           Split the store',
+      '\u2514\u2500 \u25cb     T-003  waiting          Map types (also waits for T-002)',
+      '   \u2514\u2500 \u25cb  T-005  held             Spike',
+      '\u25cb        T-002  queued           Add export',
     ]);
   });
 
@@ -423,7 +422,10 @@ describe('fac graph --deps', () => {
 
     const { output } = await run(h, ['--deps']);
 
-    expect(output.split('\n')).toEqual(['o  T-001  done     Finished', 'o  T-003  waiting  Follow-up']);
+    expect(output.split('\n')).toEqual([
+      '\u2713     T-001  done     Finished',
+      '\u2514\u2500 \u25cb  T-003  waiting  Follow-up',
+    ]);
   });
 
   it('says when no task is open', async () => {

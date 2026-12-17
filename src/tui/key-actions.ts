@@ -59,7 +59,7 @@ export type PendingConfirm = PendingAnswers | PendingApproval;
 export interface TaskGraphControls {
   /** Switches the task list between the flat list and the dependency graph. */
   toggleTaskGraph(): void;
-  /** Graph: hides the tasks that wait only for this one, or shows them again. */
+  /** Graph: hides the tasks under this one, or shows them again. */
   toggleFold(taskId: string): void;
   /** Graph: expands everything while a task is hidden, else collapses everything. */
   toggleAllFolds(): void;
@@ -158,7 +158,7 @@ export interface TuiControls extends TaskGraphControls {
 export interface TaskGraphDeps {
   /** The task list is in graph mode, also while a search shows it flat. */
   readonly taskGraphShown: boolean;
-  /** Some task of the graph waits only for the selected one. */
+  /** Some task is under the selected one in the graph. */
   readonly selectedFoldable: boolean;
 }
 
@@ -420,7 +420,7 @@ function toggleFold(deps: KeyActionDeps): void {
   }
   const { task } = requireSelected(deps);
   if (!deps.selectedFoldable) {
-    deps.controls.notify(`No task waits only for ${task.id}.`);
+    deps.controls.notify(`No task is under ${task.id} in the graph.`);
 
     return;
   }

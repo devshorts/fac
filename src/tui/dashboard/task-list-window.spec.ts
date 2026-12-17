@@ -8,8 +8,6 @@ function entryText(entry: TaskListEntry): string {
   switch (entry.kind) {
     case 'heading':
       return `# ${entry.text}`;
-    case 'link':
-      return entry.lanes;
     case 'task':
       return entry.row.view.task.id;
   }

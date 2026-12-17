@@ -32,7 +32,7 @@ function flatLines(props: TaskListProps, visible: readonly TaskListEntry[]): Sty
 
   return visible.map(line => {
     if (line.kind !== 'task') {
-      return plainLine(line.kind === 'heading' ? line.text : line.lanes, 'dim');
+      return plainLine(line.text, 'dim');
     }
     const { row } = line;
 
@@ -56,14 +56,14 @@ function graphLines(
     if (entry.kind === 'heading') {
       return plainLine(entry.text, 'dim');
     }
-    const taskId = entry.kind === 'task' ? entry.row.view.task.id : undefined;
+    const taskId = entry.row.view.task.id;
 
     return taskGraphLine({
       entry,
       columns,
       width: layout.listWidth,
-      selected: taskId !== undefined && taskId === selectedId,
-      highlighted: taskId !== undefined && request.linked.has(taskId),
+      selected: taskId === selectedId,
+      highlighted: request.linked.has(taskId),
     });
   });
 }

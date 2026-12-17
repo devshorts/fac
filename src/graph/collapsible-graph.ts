@@ -1,6 +1,4 @@
-import type { DependencyGraphRow } from './lane-drawing.js';
-
-import { dependencyGraphRows, type DependencyGraphTask } from './dependency-graph.js';
+import { type DependencyGraphRow, dependencyGraphRows, type DependencyGraphTask } from './dependency-graph.js';
 
 export interface CollapsibleGraph {
   readonly rows: readonly DependencyGraphRow[];
@@ -10,46 +8,22 @@ export interface CollapsibleGraph {
   readonly hiddenUnder: ReadonlyMap<string, string>;
 }
 
-/** Drawn task id -> ids of the drawn tasks it waits for, in draw order. */
-type DrawnEdges = ReadonlyMap<string, readonly string[]>;
+/** The ids of the rows under the row at `index`. */
+function subtreeIds(rows: readonly DependencyGraphRow[], index: number): string[] {
+  const depth = rows[index]?.depth ?? 0;
+  const after = rows.slice(index + 1);
+  const end = after.findIndex(row => row.depth <= depth);
 
-export function drawnTaskIds(rows: readonly DependencyGraphRow[]): string[] {
-  return rows.flatMap(row => (row.kind === 'task' ? [row.taskId] : []));
+  return (end < 0 ? after : after.slice(0, end)).map(row => row.taskId);
 }
 
-function drawnEdges(tasks: readonly DependencyGraphTask[], drawnIds: readonly string[]): DrawnEdges {
-  const dependsOn = new Map(tasks.map(task => [task.id, task.dependsOn]));
-  const drawn = new Set(drawnIds);
-
-  return new Map(drawnIds.map(id => [id, (dependsOn.get(id) ?? []).filter(dependency => drawn.has(dependency))]));
+function foldsOf(rows: readonly DependencyGraphRow[]): ReadonlyMap<string, readonly string[]> {
+  return new Map(
+    rows.map((row, index) => [row.taskId, subtreeIds(rows, index)] as const).filter(([, fold]) => fold.length > 0)
+  );
 }
 
-/**
- * The tasks that wait only for `root`, directly or through each other. Grows from nothing, so the tasks of a cycle
- * that does not go through `root` stay out.
- */
-function foldOf(root: string, edges: DrawnEdges): string[] {
-  const fold = new Set<string>();
-  let sizeBefore: number;
-
-  do {
-    sizeBefore = fold.size;
-
-    for (const [id, waitsFor] of edges) {
-      if (id !== root && waitsFor.length > 0 && waitsFor.every(other => other === root || fold.has(other))) {
-        fold.add(id);
-      }
-    }
-  } while (fold.size > sizeBefore);
-
-  return [...edges.keys()].filter(id => fold.has(id));
-}
-
-function foldsOf(edges: DrawnEdges): ReadonlyMap<string, readonly string[]> {
-  return new Map([...edges.keys()].map(id => [id, foldOf(id, edges)] as const).filter(([, fold]) => fold.length > 0));
-}
-
-/** A later root that hides an earlier one takes over the tasks under it. */
+/** `folds` lists a task before the tasks under it, so the outermost collapsed task hides them all. */
 function hiddenTasks(
   folds: ReadonlyMap<string, readonly string[]>,
   collapsed: ReadonlySet<string>
@@ -65,42 +39,14 @@ function hiddenTasks(
   return hiddenUnder;
 }
 
-/** The visible tasks, with each line from a hidden task moved to the collapsed task that hides it. */
-function visibleTasks(
-  drawn: readonly DependencyGraphTask[],
-  hiddenUnder: ReadonlyMap<string, string>
-): DependencyGraphTask[] {
-  const collapsedRoots = new Set(hiddenUnder.values());
-
-  return drawn
-    .filter(task => !hiddenUnder.has(task.id))
-    .map(task => ({
-      id: task.id,
-      // A done task is drawn only while an open task waits for it, and those may all be hidden.
-      status: collapsedRoots.has(task.id) ? 'ready' : task.status,
-      dependsOn: [...new Set(task.dependsOn.map(id => hiddenUnder.get(id) ?? id))].filter(id => id !== task.id),
-    }));
-}
-
-/** The dependency graph without the tasks that wait only for a task in `collapsed`. */
+/** The dependency graph without the tasks drawn under a task in `collapsed`. */
 export function collapsibleGraph(
   tasks: readonly DependencyGraphTask[],
   collapsed: ReadonlySet<string>
 ): CollapsibleGraph {
   const allRows = dependencyGraphRows(tasks);
-  const drawnIds = drawnTaskIds(allRows);
-  const folds = foldsOf(drawnEdges(tasks, drawnIds));
+  const folds = foldsOf(allRows);
   const hiddenUnder = hiddenTasks(folds, collapsed);
 
-  if (hiddenUnder.size === 0) {
-    return { rows: allRows, folds, hiddenUnder };
-  }
-  const drawn = new Set(drawnIds);
-
-  const visible = visibleTasks(
-    tasks.filter(task => drawn.has(task.id)),
-    hiddenUnder
-  );
-
-  return { rows: dependencyGraphRows(visible), folds, hiddenUnder };
+  return { rows: allRows.filter(row => !hiddenUnder.has(row.taskId)), folds, hiddenUnder };
 }

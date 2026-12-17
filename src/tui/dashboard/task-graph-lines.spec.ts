@@ -28,15 +28,15 @@ function graphLines(views: readonly TaskView[], options: DrawOptions = {}): Styl
     if (entry.kind === 'heading') {
       return [];
     }
-    const taskId = entry.kind === 'task' ? entry.row.view.task.id : undefined;
+    const taskId = entry.row.view.task.id;
 
     return [
       taskGraphLine({
         entry,
         columns,
         width,
-        selected: taskId !== undefined && taskId === selectedId,
-        highlighted: taskId !== undefined && taskId === highlightedId,
+        selected: taskId === selectedId,
+        highlighted: taskId === highlightedId,
       }),
     ];
   });
@@ -50,20 +50,23 @@ const BRANCHED = [
 ];
 
 describe('taskGraphLine', () => {
-  it('puts the fold marker, id, stage, status and title after the lanes, in aligned columns', () => {
+  it('puts the fold marker, id, stage, status and title after the tree, in aligned columns', () => {
     expect(graphLines(BRANCHED).map(lineText)).toEqual([
-      'o   [-] T-001  implement  running  Task T-001',
-      '|\\',
-      'o |     T-002  plan       waiting  Task T-002',
-      '  o     T-003  plan       waiting  Task T-003',
+      '\u25cf    \u25be T-001  implement  running  Task T-001',
+      '\u251c\u2500 \u25cb   T-002  plan       waiting  Task T-002',
+      '\u2514\u2500 \u25cb   T-003  plan       waiting  Task T-003',
     ]);
   });
 
-  it('keeps the lines dim and gives the o the tone of the status', () => {
-    const [running, link] = graphLines(BRANCHED);
+  it('keeps the lines dim and gives the mark the tone of the status', () => {
+    const [running, child] = graphLines(BRANCHED);
 
-    expect(tonesOf(link)).toEqual([['|\\', 'dim']]);
-    expect(tonesOf(running)).toContainEqual(['o', 'green']);
+    expect(tonesOf(child).slice(0, 2)).toEqual([
+      ['\u251c\u2500 ', 'dim'],
+      ['\u25cb', 'text'],
+    ]);
+
+    expect(tonesOf(running)).toContainEqual(['\u25cf', 'green']);
     expect(tonesOf(running)).toContainEqual(['running  ', 'green']);
   });
 
@@ -79,19 +82,19 @@ describe('taskGraphLine', () => {
 
     const states = lines.flatMap(line => {
       const tones = tonesOf(line);
-      const node = tones.find(([text]) => text === 'o');
+      const node = tones.find(([text]) => /^[\u25cf\u25d0\u25cb\u2713\u2717]$/.test(text));
       const status = tones.find(([text]) => /^(?:done|running|awaiting_gate|waiting|held|failed) /.test(text));
 
-      return node === undefined || status === undefined ? [] : [[status[0].trim(), status[1], node[1]]];
+      return node === undefined || status === undefined ? [] : [[status[0].trim(), status[1], ...node]];
     });
 
     expect(states.toSorted()).toEqual([
-      ['awaiting_gate', 'yellow', 'yellow'],
-      ['done', 'dim', 'dim'],
-      ['failed', 'yellow', 'yellow'],
-      ['held', 'text', 'text'],
-      ['running', 'green', 'green'],
-      ['waiting', 'text', 'text'],
+      ['awaiting_gate', 'yellow', '\u25d0', 'yellow'],
+      ['done', 'dim', '\u2713', 'dim'],
+      ['failed', 'yellow', '\u2717', 'yellow'],
+      ['held', 'text', '\u25cb', 'text'],
+      ['running', 'green', '\u25cf', 'green'],
+      ['waiting', 'text', '\u25cb', 'text'],
     ]);
   });
 
@@ -108,7 +111,7 @@ describe('taskGraphLine', () => {
     expect(tonesOf(line)).toContainEqual(['running  ', 'green']);
   });
 
-  it('fills the selected row over the full width, lanes included', () => {
+  it('fills the selected row over the full width, tree included', () => {
     const [line] = graphLines(BRANCHED, { selectedId: 'T-001', width: 80 });
 
     expect(lineText(line ?? { spans: [] })).toHaveLength(80);
@@ -122,7 +125,7 @@ describe('taskGraphLine', () => {
     const [line] = graphLines([titled], { width: 60, doneParents: ['T-059'] });
 
     const text = lineText(line ?? { spans: [] });
-    expect(text).toMatch(/^o {5}T-060 {2}plan {2}queued {2}Show .*\.\.\. \(part of T-059\)$/);
+    expect(text).toMatch(/^\u25cb {3}T-060 {2}plan {2}queued {2}Show .*\.\.\. \(part of T-059\)$/);
     expect(text).toHaveLength(60);
     expect(tonesOf(line).at(-1)).toEqual([' (part of T-059)', 'dim']);
   });
@@ -136,20 +139,33 @@ describe('taskGraphLine', () => {
     expect(lineText(line ?? { spans: [] }).slice(-20)).toBe('A title that is l...');
   });
 
-  it('ends lanes longer than half the width in an ellipsis', () => {
-    const roots = Array.from({ length: 20 }, (_, index) => `T-1${String(index).padStart(2, '0')}`);
+  it('names the other tasks a task waits for after its title, in dim', () => {
+    const lines = graphLines([
+      taskView('T-001', { status: 'running' }),
+      taskView('T-002', { status: 'running' }),
+      taskView('T-003', { status: 'ready', parent: 'T-000', dependsOn: ['T-001', 'T-002'] }),
+    ]);
 
-    const lines = graphLines(
-      [
-        ...roots.map((id, index) => taskView(id, { status: 'ready', queueRank: `a${index.toString(36)}` })),
-        taskView('T-200', { status: 'ready', queueRank: 'b00', dependsOn: roots }),
-      ],
-      { width: 60 }
-    ).map(lineText);
+    expect(lines.map(lineText).filter(text => text.includes('also waits'))).toEqual([
+      expect.stringMatching(/ Task T-003 \(also waits for T-002\)$/),
+    ]);
 
-    const last = lines.find(text => text.includes('T-119')) ?? '';
-    expect(last.slice(0, 30)).toBe(`${'| '.repeat(13)}|...`);
-    expect(last.slice(30)).toMatch(/^ (?:\[-\]| {3}) T-119 {2}/);
+    expect(tonesOf(lines[1]).at(-1)).toEqual([' (also waits for T-002)', 'dim']);
+  });
+
+  it('cuts the left of tree lines longer than half the width and keeps the mark', () => {
+    const chain = Array.from({ length: 20 }, (_, index) =>
+      taskView(`T-1${String(index).padStart(2, '0')}`, {
+        status: 'ready',
+        dependsOn: index === 0 ? [] : [`T-1${String(index - 1).padStart(2, '0')}`],
+      })
+    );
+
+    const lines = graphLines(chain, { width: 60 }).map(lineText);
+
+    expect(lines[9]?.slice(0, 30)).toBe(`${' '.repeat(24)}\u2514\u2500 \u25cb  `);
+    expect(lines.at(-1)?.slice(0, 30)).toBe(`\u2026${' '.repeat(25)}\u2514\u2500 \u25cb`);
+    expect(lines.at(-1)?.slice(30)).toMatch(/^ {3}T-119 {2}/);
     expect(lines.filter(text => text.length > 60)).toEqual([]);
   });
 });
@@ -157,10 +173,10 @@ describe('taskGraphLine', () => {
 describe('taskGraphLine of a collapsed task', () => {
   const [root, ...waiting] = BRANCHED;
 
-  it('shows [+] and how many tasks it hides', () => {
+  it('shows a closed marker and how many tasks it hides', () => {
     const [line] = graphLines(BRANCHED, { collapsed: ['T-001'] });
 
-    expect(lineText(line ?? { spans: [] })).toBe('o [+] T-001  implement  running  2 hidden Task T-001');
+    expect(lineText(line ?? { spans: [] })).toBe('\u25cf \u25b8 T-001  implement  running  2 hidden Task T-001');
     expect(tonesOf(line)).toContainEqual(['2 hidden ', 'dim']);
   });
 
@@ -189,6 +205,6 @@ describe('taskGraphLine of a collapsed task', () => {
 
     const column = foldMarkerColumn(taskGraphColumns(content, 100));
 
-    expect(lineText(graphLines(BRANCHED)[0] ?? { spans: [] }).slice(column, column + 3)).toBe('[-]');
+    expect(lineText(graphLines(BRANCHED)[0] ?? { spans: [] }).slice(column, column + 3)).toBe(' \u25be ');
   });
 });

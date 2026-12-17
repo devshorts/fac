@@ -6,13 +6,14 @@ import type { CommandSpec, Invocation } from './command-spec.js';
 import { type TaskSize, TaskSizeSchema } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
 import { configForTask } from '../engine/task-workflow.js';
-import { dependencyGraphRows } from '../graph/dependency-graph.js';
+import { alsoWaitsForLabel, dependencyGraphRows } from '../graph/dependency-graph.js';
 import { findingSummary } from '../graph/file-flow-labels.js';
 import { renderFileFlowSvg } from '../graph/file-flow-svg.js';
 import { formatFileFlowText } from '../graph/file-flow-text.js';
 import { blockingFindings, buildFileFlow, type FileFlow } from '../graph/file-flow.js';
 import { renderGraphSvg } from '../graph/graph-svg.js';
 import { formatGraphText } from '../graph/graph-text.js';
+import { taskNodeMark } from '../graph/task-node-mark.js';
 import { buildWorkflowGraph, type WorkflowGraph } from '../graph/workflow-graph.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { dashboardRows, rowStatusLabel } from '../views/task-order.js';
@@ -112,21 +113,26 @@ function rejectDepsConflicts(invocation: Invocation): void {
   }
 }
 
-/** Every open task with the lines to the tasks that wait for it, in the dashboard's order. */
+/** Every open task with the tasks that wait for it under it, in the dashboard's order. */
 function formatDependencyGraph(app: FactoryAppApi): string {
   const tasks = dashboardRows(app.listTasks(), true);
-
-  const cellsOf = new Map(
-    tasks.map(row => [row.view.task.id, [row.view.task.id, rowStatusLabel(row), row.view.task.title]])
-  );
-
+  const rowOf = new Map(tasks.map(row => [row.view.task.id, row]));
   const rows = dependencyGraphRows(tasks.map(({ view }) => view.task));
   if (rows.length === 0) {
     return 'No open tasks.';
   }
 
   return formatColumns(
-    rows.map(row => (row.kind === 'task' ? [row.lines, ...(cellsOf.get(row.taskId) ?? [])] : [row.lines]))
+    rows.flatMap(({ taskId, prefix, alsoWaitsFor }) => {
+      const row = rowOf.get(taskId);
+      if (row === undefined) {
+        return [];
+      }
+      const { view } = row;
+      const title = `${view.task.title}${alsoWaitsForLabel(alsoWaitsFor)}`;
+
+      return [[`${prefix}${taskNodeMark(view)}`, taskId, rowStatusLabel(row), title]];
+    })
   );
 }
 
@@ -187,7 +193,7 @@ export function graphCommand(context: CliContext): CommandSpec {
       {
         flags: '--deps',
         description:
-          'Draw the open tasks instead of the workflow, with lines to the tasks that wait for them; cannot be combined with other options',
+          'Draw the open tasks instead of the workflow, each above the tasks that wait for it; cannot be combined with other options',
       },
     ],
     examples: [

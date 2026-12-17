@@ -345,7 +345,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | A                            | show or hide done and cancelled tasks                                                                                                                                                   |
 | v                            | switch the task list between the flat list and a graph of which task waits for which                                                                                                    |
 | g                            | show the workflow graph; up/down scroll it, left/right switch between the workflow and files tabs                                                                                       |
-| space                        | in the graph, collapse or expand the tasks that wait only for the selected one                                                                                                          |
+| space                        | in the graph, collapse or expand the tasks under the selected one                                                                                                                       |
 | z                            | in the graph, collapse everything, or expand everything while a task is hidden                                                                                                          |
 | D                            | show the decisions on every task, newest first; up/down scroll them, left/right show one task or all tasks                                                                              |
 | ?                            | show help                                                                                                                                                                               |
@@ -380,16 +380,18 @@ they ask, such as `2 questions`, or what they wait for, such as `approve plan`. 
 waits for other tasks names them after its title, such as `(waits for T-001)`, whether it is queued or has started. In a
 narrow list, the size column hides while a question count shows.
 
-Press `v` to show the list as a graph, in the style of tig. Each task sits below the tasks it waits for, with a line
-from a task down to the tasks that wait for it. The `o` of a row has the color of its status: green while an agent
-works, yellow when the task needs you, dim when it is done. The tasks linked to the selected one, in either
+Press `v` to show the list as a tree. The tasks that wait for a task sit indented beneath it, and a task that waits for
+nothing starts at the left edge. A task that waits for several sits under the first and names the others after its
+title, such as `(also waits for T-040)`. The mark of a row shows its state: `●` running, `◐` waiting at a gate, for
+other tasks, paused, blocked or stale, `○` queued, `✓` done, `✗` failed. It has the color of the status: green while an
+agent works, yellow when the task needs you, dim when it is done. The tasks linked to the selected one, in either
 direction, show in cyan. `(part of T-008)` after a title names the task it was split from, once that task is done. A
 done task shows only while an open task waits for it. While a search is active the list is flat. fac starts with the
 flat list.
 
-A row marked `[-]` has tasks that wait only for it, directly or through each other. Press `space` on it, or click the
-marker, to hide them. The row then shows `[+]` and how many tasks it hides, such as `3 hidden`, or `3 hidden !` when one
-of them needs you. A task that also waits for a visible task stays. `z` collapses every row, or expands them all again.
+A row marked `▾` has tasks beneath it. Press `space` on it, or click the marker, to hide them all, also those that wait
+for another task too. The row then shows `▸` and how many tasks it hides, such as `3 hidden`, or `3 hidden !` when one
+of them needs you. `z` collapses every row, or expands them all again.
 If the selected task gets hidden, the row that hides it shows as selected until you expand it. When a hidden task
 reaches a gate while you are in the list, fac expands the row and selects the task. Collapsed rows stay collapsed until
 fac closes.
@@ -477,7 +479,7 @@ fac pause T-001 --reason "waits for T-011" # the note records who paused and why
 up to its next stage with `waitForDependencies: true`, the merge stage in the shipped workflow. There it waits in the
 status `awaiting_tasks` until every task it depends on is done, uses no slot, and goes on by itself once a slot is free.
 A workflow without such a stage never holds a started task. `fac status <id>` lists what a task waits for and which tasks wait for it.
-`fac graph --deps` draws all open tasks, with a line from each task down to the tasks that wait for it.
+`fac graph --deps` draws all open tasks as the same tree, each task above the tasks that wait for it.
 
 A stage with `waitForConflicts: true`, also the merge stage in the shipped workflow, takes one task at a time, in id
 order. While a task fixes a rebase conflict, the others wait before that stage in `awaiting_tasks`, so the fix does not

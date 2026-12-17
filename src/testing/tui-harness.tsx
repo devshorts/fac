@@ -69,8 +69,8 @@ const TEXT_ENTRY_MARKERS = [
 
 const TAB_LABEL = /^ (Overview|Chat|Brief|Context \(\d+\)|Files|Log) $/;
 const TAB_STRIP = /^ Overview +Chat +Brief /;
-/** A task-list row: the border, a space, the three-column gutter or the graph lines and fold marker, then the id. The list may be right of the detail. */
-const TASK_ROW = /(│ [ !\do|/\\.[\]+-]+?)(T-\d{3}) /g;
+/** A task-list row: the border, a space, the three-column gutter or the tree lines, mark and fold marker, then the id. The list may be right of the detail. */
+const TASK_ROW = /(│ [ !\d\u251c\u2514\u2502\u2500\u2026\u25cf\u25d0\u25cb\u2713\u2717\u25be\u25b8]+?)(T-\d{3}) /g;
 
 export interface TuiHarnessOptions {
   readonly size?: Partial<TerminalSize>;

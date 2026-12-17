@@ -1,7 +1,7 @@
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { DashboardRow } from '../../views/task-order.js';
 
-import { type CollapsibleGraph, collapsibleGraph, drawnTaskIds } from '../../graph/collapsible-graph.js';
+import { type CollapsibleGraph, collapsibleGraph } from '../../graph/collapsible-graph.js';
 import { drawnDependencies } from '../../graph/linked-tasks.js';
 import { type TaskFold, taskListEntries, type TaskListEntry } from './task-list-window.js';
 
@@ -41,7 +41,7 @@ function foldOf(taskId: string, context: { graph: CollapsibleGraph; collapsed: b
 }
 
 /**
- * `rows` must hold the done tasks too; `doneParents` are the ids a parent link may name. The tasks that wait only for
+ * `rows` must hold the done tasks too; `doneParents` are the ids a parent link may name. The tasks drawn under
  * a task in `collapsed` are left out.
  */
 export function graphListContent(
@@ -51,25 +51,22 @@ export function graphListContent(
 ): TaskListContent {
   const tasks = rows.map(row => row.view.task);
   const graph = collapsibleGraph(tasks, collapsed);
-  const drawnIds = drawnTaskIds(graph.rows);
+  const drawnIds = graph.rows.map(row => row.taskId);
   const rowOf: RowsById = new Map(rows.map(row => [row.view.task.id, row]));
   const drawnRows = drawnIds.flatMap(id => rowOf.get(id) ?? []);
   const indexOf = new Map(drawnIds.map((id, index) => [id, index]));
 
-  const entries = graph.rows.flatMap((line): TaskListEntry[] => {
-    if (line.kind === 'link') {
-      return [{ kind: 'link', lanes: line.lines }];
-    }
-    const row = rowOf.get(line.taskId);
-    const index = indexOf.get(line.taskId);
+  const entries = graph.rows.flatMap(({ taskId, prefix, alsoWaitsFor }): TaskListEntry[] => {
+    const row = rowOf.get(taskId);
+    const index = indexOf.get(taskId);
     if (row === undefined || index === undefined) {
       return [];
     }
     const { parent } = row.view.task;
     const parentLink = parent !== undefined && doneParents.has(parent) ? { parent } : {};
-    const fold = foldOf(line.taskId, { graph, collapsed: collapsed.has(line.taskId), rowOf });
+    const fold = foldOf(taskId, { graph, collapsed: collapsed.has(taskId), rowOf });
 
-    return [{ kind: 'task', row, index, node: { lanes: line.lines, ...parentLink, fold } }];
+    return [{ kind: 'task', row, index, node: { prefix, alsoWaitsFor, ...parentLink, fold } }];
   });
 
   return {

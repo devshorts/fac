@@ -119,10 +119,10 @@ describe('routeMouse', () => {
 
     const context = dashboardContext({ dashboard: graph, visible: views });
 
-    expect(routeMouse(leftPress(5, 2), context)).toEqual({ kind: 'toggle-fold', taskId: 'T-001' });
-    expect(routeMouse(leftPress(8, 2), context)).toEqual({ kind: 'select-task', taskId: 'T-001' });
-    expect(routeMouse(wheel('down', 5, 2), context)).toEqual({ kind: 'move-selection', delta: 1 });
-    expect(routeMouse({ kind: 'press', button: 'right', x: 5, y: 2 }, context)).toEqual({ kind: 'none' });
+    expect(routeMouse(leftPress(7, 2), context)).toEqual({ kind: 'toggle-fold', taskId: 'T-001' });
+    expect(routeMouse(leftPress(9, 2), context)).toEqual({ kind: 'select-task', taskId: 'T-001' });
+    expect(routeMouse(wheel('down', 7, 2), context)).toEqual({ kind: 'move-selection', delta: 1 });
+    expect(routeMouse({ kind: 'press', button: 'right', x: 7, y: 2 }, context)).toEqual({ kind: 'none' });
   });
 
   it('moves the dashboard selection with the wheel and selects the clicked task row', () => {

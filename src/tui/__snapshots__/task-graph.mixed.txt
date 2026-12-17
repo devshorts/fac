@@ -1,0 +1,9 @@
+●      T-010  build    running  Vim editing in the text inputs
+✓    ▾ T-096  cleanup  done     Output-written check
+└─ ●   T-036  build    running  A stage re-run after pause
+✓    ▾ T-042  cleanup  done     Open the task detail in a bottom panel
+└─ ●   T-045  build    running  Show a task's time per stage (also waits for T-040)
+✓      T-040  cleanup  done     Stack the task list above the detail
+✓    ▾ T-083  cleanup  done     See every gate question
+├─ ●   T-091  build    running  Pick gate answers
+└─ ○   T-084  plan     waiting  Send the gate answers (also waits for T-091)

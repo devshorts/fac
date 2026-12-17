@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
-import type { TaskFold, TaskListEntry } from './task-list-window.js';
+import type { TaskFold } from './task-list-window.js';
 
-import { dependencyGraphRows } from '../../graph/dependency-graph.js';
 import { taskView } from '../../testing/fake-factory-app.js';
 import { dashboardRows } from '../../views/task-order.js';
 import {
@@ -31,17 +30,6 @@ function taskIds(content: TaskListContent): string[] {
   return content.rows.map(row => row.view.task.id);
 }
 
-function lanesOf(entry: TaskListEntry): string | undefined {
-  switch (entry.kind) {
-    case 'heading':
-      return undefined;
-    case 'link':
-      return entry.lanes;
-    case 'task':
-      return entry.node?.lanes;
-  }
-}
-
 /** T-085 waits for T-084 and T-073, and T-084 waits for T-083. */
 const JOINED = [
   taskView('T-083', { status: 'ready', queueRank: 'a0' }),
@@ -64,11 +52,17 @@ describe('flatListContent', () => {
 });
 
 describe('graphListContent', () => {
-  it('draws the lanes of dependencyGraphRows', () => {
-    const lanes = graphOf(JOINED).entries.map(lanesOf);
+  it('puts each task under the first one it waits for and keeps the others', () => {
+    const nodes = graphOf(JOINED).entries.flatMap(entry =>
+      entry.kind === 'task' ? [[entry.row.view.task.id, entry.node?.prefix, entry.node?.alsoWaitsFor]] : []
+    );
 
-    expect(lanes).toEqual(['o', 'o', '| o', '|/', 'o']);
-    expect(lanes).toEqual(dependencyGraphRows(JOINED.map(view => view.task)).map(row => row.lines));
+    expect(nodes).toEqual([
+      ['T-083', '', []],
+      ['T-084', '\u2514\u2500 ', []],
+      ['T-085', '   \u2514\u2500 ', ['T-073']],
+      ['T-073', '', []],
+    ]);
   });
 
   it('lists the tasks in the order it draws them, each entry with its index', () => {

@@ -269,7 +269,7 @@ describe('taskViewRegions', () => {
 function taskLine(index: number, fold?: TaskFold): TaskListEntry {
   const row = { view: taskView(`T-${index}`, { status: 'ready' }), group: 'queued' as const };
 
-  return { kind: 'task', row, index, ...(fold === undefined ? {} : { node: { lanes: 'o', fold } }) };
+  return { kind: 'task', row, index, ...(fold === undefined ? {} : { node: { prefix: '', alsoWaitsFor: [], fold } }) };
 }
 
 describe('dashboardRegions', () => {
@@ -359,7 +359,7 @@ describe('dashboardRegions', () => {
 
     const lineEntries: TaskListEntry[] = [
       taskLine(0, { kind: 'expanded' }),
-      { kind: 'link', lanes: '|\\' },
+      { kind: 'heading', text: 'Queue' },
       taskLine(1, { kind: 'collapsed', hiddenCount: 2, needsYou: false }),
       taskLine(2, { kind: 'none' }),
     ];
@@ -377,7 +377,7 @@ describe('dashboardRegions', () => {
       expect(hitTest(regions, { x: 6, y: 4 })).toEqual(marker(1));
     });
 
-    it('has no marker on a link line or a task that hides nothing', () => {
+    it('has no marker on a heading or a task that hides nothing', () => {
       const regions = dashboardRegions({ layout, lineEntries, foldColumn: 4 });
 
       expect(hitTest(regions, { x: 6, y: 3 })).toEqual(pane('dashboard-list'));

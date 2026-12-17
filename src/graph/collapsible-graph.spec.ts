@@ -9,9 +9,9 @@ function task(id: string, dependsOn: string[] = [], status: TaskStatus = 'ready'
   return { id, dependsOn, status };
 }
 
-/** One string per row: the lines, then the id of a task row. */
+/** One string per row: the tree lines, then the id. */
 function drawing({ rows }: CollapsibleGraph): string[] {
-  return rows.map(row => (row.kind === 'task' ? `${row.lines}  ${row.taskId}` : row.lines));
+  return rows.map(row => `${row.prefix}${row.taskId}`);
 }
 
 const CHAIN = [task('A'), task('B', ['A']), task('C', ['B'])];
@@ -21,8 +21,15 @@ describe('collapsibleGraph', () => {
   it('draws every task and says what each can hide while nothing is collapsed', () => {
     const graph = collapsibleGraph(DIAMOND, new Set());
 
-    expect(drawing(graph)).toEqual(['o  A', '|\\', 'o |  B', '| o  C', '|/', 'o  D']);
-    expect(graph.folds).toEqual(new Map([['A', ['B', 'C', 'D']]]));
+    expect(drawing(graph)).toEqual(['A', '\u251c\u2500 B', '\u2502  \u2514\u2500 D', '\u2514\u2500 C']);
+
+    expect(graph.folds).toEqual(
+      new Map([
+        ['A', ['B', 'D', 'C']],
+        ['B', ['D']],
+      ])
+    );
+
     expect(graph.hiddenUnder).toEqual(new Map());
   });
 
@@ -31,45 +38,45 @@ describe('collapsibleGraph', () => {
       shape: 'a chain',
       tasks: CHAIN,
       collapsed: ['A'],
-      rows: ['o  A'],
+      rows: ['A'],
       hiddenUnder: { B: 'A', C: 'A' },
     },
     {
       shape: 'the end of a chain',
       tasks: CHAIN,
       collapsed: ['B'],
-      rows: ['o  A', 'o  B'],
+      rows: ['A', '\u2514\u2500 B'],
       hiddenUnder: { C: 'B' },
     },
     {
       shape: 'a diamond',
       tasks: DIAMOND,
       collapsed: ['A'],
-      rows: ['o  A'],
+      rows: ['A'],
       hiddenUnder: { B: 'A', C: 'A', D: 'A' },
     },
     {
-      shape: 'a task that also waits for a visible one, whose line then starts at the collapsed task',
+      shape: 'a task that also waits for a visible one, with the tasks under it',
       tasks: [task('A'), task('B', ['A']), task('X'), task('D', ['B', 'X']), task('E', ['D'])],
       collapsed: ['A'],
-      rows: ['o  A', '| o  X', '|/', 'o  D', 'o  E'],
-      hiddenUnder: { B: 'A' },
+      rows: ['A', 'X'],
+      hiddenUnder: { B: 'A', D: 'A', E: 'A' },
     },
     {
-      shape: 'a task that also waits for a done one',
+      shape: 'nothing under a task that is only the second parent',
       tasks: [task('A'), task('X', [], 'done'), task('D', ['A', 'X'])],
-      collapsed: ['A'],
-      rows: ['o  A', '| o  X', '|/', 'o  D'],
+      collapsed: ['X'],
+      rows: ['A', '\u2514\u2500 D', 'X'],
       hiddenUnder: {},
     },
     {
       shape: 'a collapsed task inside another, under the outer one',
       tasks: CHAIN,
       collapsed: ['B', 'A'],
-      rows: ['o  A'],
+      rows: ['A'],
       hiddenUnder: { B: 'A', C: 'A' },
     },
-  ])('hides only tasks that wait solely on the collapsed task: $shape', ({ tasks, collapsed, rows, hiddenUnder }) => {
+  ])('hides the subtree of the collapsed task: $shape', ({ tasks, collapsed, rows, hiddenUnder }) => {
     const graph = collapsibleGraph(tasks, new Set(collapsed));
 
     expect(drawing(graph)).toEqual(rows);
@@ -91,29 +98,23 @@ describe('collapsibleGraph', () => {
 
     const graph = collapsibleGraph(tasks, new Set(['A']));
 
-    expect(drawing(graph)).toEqual(['o  A']);
+    expect(drawing(graph)).toEqual(['A']);
     expect(Object.fromEntries(graph.hiddenUnder)).toEqual({ B: 'A', C: 'A' });
   });
 
-  it('never hides every task of a cycle', () => {
+  it('keeps the root of a cycle', () => {
     const tasks = [task('A', ['B']), task('B', ['A']), task('C', ['A'])];
 
     const graph = collapsibleGraph(tasks, new Set(['A', 'B']));
 
-    expect(drawing(graph)).toEqual(['o  B']);
+    expect(drawing(graph)).toEqual(['B']);
     expect(Object.fromEntries(graph.hiddenUnder)).toEqual({ A: 'B', C: 'B' });
-  });
-
-  it('keeps a cycle that does not go through the collapsed task', () => {
-    const tasks = [task('R'), task('A', ['B', 'R']), task('B', ['A'])];
-
-    expect(collapsibleGraph(tasks, new Set(['R'])).hiddenUnder).toEqual(new Map());
   });
 
   it('ignores collapsed ids that are gone or hide nothing', () => {
     const graph = collapsibleGraph(CHAIN, new Set(['GONE', 'C']));
 
-    expect(drawing(graph)).toEqual(['o  A', 'o  B', 'o  C']);
+    expect(drawing(graph)).toEqual(['A', '\u2514\u2500 B', '   \u2514\u2500 C']);
     expect(graph.hiddenUnder).toEqual(new Map());
   });
 });

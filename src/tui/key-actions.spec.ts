@@ -458,13 +458,13 @@ describe('fold keys', () => {
     });
   });
 
-  it('space says when no task waits only for the selected one', async () => {
+  it('space says when no task is under the selected one', async () => {
     const h = harness();
     const taskId = taskWithStatus(h, 'ready');
 
     const { controls } = await press(h, { taskId, action: 'toggle-fold', deps: { taskGraphShown: true } });
 
-    expect(controls.notices).toEqual([`No task waits only for ${taskId}.`]);
+    expect(controls.notices).toEqual([`No task is under ${taskId} in the graph.`]);
     expect(controls.foldToggles).toEqual([]);
   });
 });

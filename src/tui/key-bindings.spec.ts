@@ -136,7 +136,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
 
     expect(DEFAULT_KEY_BINDINGS.helpRows('list')).toEqual(
       expect.arrayContaining([
-        { key: 'space', description: 'Collapse or expand the tasks that wait only for the selected one' },
+        { key: 'space', description: 'Collapse or expand the tasks under the selected one' },
         { key: 'z', description: 'Collapse or expand every task in the graph' },
       ])
     );

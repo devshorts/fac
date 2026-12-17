@@ -1,7 +1,29 @@
 import { isOpen, type TaskState } from '../tasks/task-state.js';
-import { type DependencyGraphRow, LaneDrawing } from './lane-drawing.js';
+import { TREE_GLYPHS } from './tree-glyphs.js';
 
 export type DependencyGraphTask = Pick<TaskState, 'dependsOn' | 'id' | 'status'>;
+
+/** One task of the graph, below the task it is drawn under. */
+export interface DependencyGraphRow {
+  readonly taskId: string;
+  /** The tree lines left of the task; empty for a task at the left edge. */
+  readonly prefix: string;
+  /** 0 at the left edge. The rows under a task are those right after it with a greater depth. */
+  readonly depth: number;
+  /** Ids of the drawn tasks it waits for besides the one it is drawn under. */
+  readonly alsoWaitsFor: readonly string[];
+}
+
+/** A task with the tasks drawn under it. */
+interface TaskTree {
+  readonly task: DependencyGraphTask;
+  readonly children: readonly TaskTree[];
+  /** Place in the input of its first task. */
+  readonly rank: number;
+}
+
+/** Task id -> id of the task it is drawn under; tasks at the left edge are absent. */
+type ParentIds = ReadonlyMap<string, string>;
 
 /** Open tasks, and done tasks that an open task waits on. */
 function shownTasks(tasks: readonly DependencyGraphTask[]): DependencyGraphTask[] {
@@ -33,50 +55,93 @@ function linkedGroups(shown: readonly DependencyGraphTask[]): DependencyGraphTas
   return [...new Set(groupOf.values())].map(ids => shown.filter(task => ids.has(task.id)));
 }
 
-/** Each task below the tasks it waits for, chain by chain. An edge of an existing cycle may still run upward. */
-function printOrder(group: readonly DependencyGraphTask[]): DependencyGraphTask[] {
-  const byId = new Map(group.map(task => [task.id, task]));
-  const waitedOn = new Set(group.flatMap(task => task.dependsOn));
-  const seen = new Set<string>();
-  const ordered: DependencyGraphTask[] = [];
-
-  const visit = (task: DependencyGraphTask | undefined): void => {
-    if (task === undefined || seen.has(task.id)) {
-      return;
-    }
-    seen.add(task.id);
-
-    task.dependsOn.forEach(id => {
-      visit(byId.get(id));
-    });
-
-    ordered.push(task);
-  };
-
-  [...group.filter(task => !waitedOn.has(task.id)), ...group].forEach(task => {
-    visit(task);
-  });
-
-  return ordered;
-}
-
-/** Input order decides which group of linked tasks, and which chain in it, comes first. */
-export function dependencyGraphRows(tasks: readonly DependencyGraphTask[]): DependencyGraphRow[] {
-  const drawing = new LaneDrawing();
-
-  for (const group of linkedGroups(shownTasks(tasks))) {
-    const ordered = printOrder(group);
-    drawing.startGroup();
-
-    ordered.forEach((task, index) => {
-      const below = ordered.slice(index + 1).filter(other => other.dependsOn.includes(task.id));
-
-      drawing.addTask(
-        task.id,
-        below.map(other => other.id)
-      );
-    });
+function isUnder(taskId: string, ancestorId: string, parents: ParentIds): boolean {
+  let current: string | undefined = taskId;
+  while (current !== undefined && current !== ancestorId) {
+    current = parents.get(current);
   }
 
-  return drawing.rows;
+  return current === ancestorId;
+}
+
+/** The first shown task each one waits for. In a cycle, the dependency that would close the circle is passed over. */
+function parentIds(shown: readonly DependencyGraphTask[]): ParentIds {
+  const shownIds = new Set(shown.map(task => task.id));
+  const parents = new Map<string, string>();
+
+  for (const task of shown) {
+    const parent = task.dependsOn.find(id => shownIds.has(id) && !isUnder(id, task.id, parents));
+    if (parent !== undefined) {
+      parents.set(task.id, parent);
+    }
+  }
+
+  return parents;
+}
+
+/** The trees under `parentId`, or those at the left edge for undefined, by the first task in each. */
+function treesUnder(
+  parentId: string | undefined,
+  context: { shown: readonly DependencyGraphTask[]; parents: ParentIds }
+): TaskTree[] {
+  const { shown, parents } = context;
+
+  return shown
+    .flatMap((task, index): TaskTree[] => {
+      if (parents.get(task.id) !== parentId) {
+        return [];
+      }
+      const children = treesUnder(task.id, context);
+
+      return [{ task, children, rank: Math.min(index, ...children.map(child => child.rank)) }];
+    })
+    .toSorted((a, b) => a.rank - b.rank);
+}
+
+/** The rows of `trees`; `indent` is undefined at the left edge, where no line leads to a task. */
+function treeRows(
+  trees: readonly TaskTree[],
+  depth: number,
+  indent?: string
+): Omit<DependencyGraphRow, 'alsoWaitsFor'>[] {
+  return trees.flatMap(({ task, children }, index) => {
+    const last = index === trees.length - 1;
+    const branch = last ? TREE_GLYPHS.lastTaskBranch : TREE_GLYPHS.taskBranch;
+    const prefix = indent === undefined ? '' : `${indent}${branch}`;
+    const below = indent === undefined ? '' : `${indent}${last ? TREE_GLYPHS.taskBlank : TREE_GLYPHS.taskRail}`;
+
+    return [{ taskId: task.id, prefix, depth }, ...treeRows(children, depth + 1, below)];
+  });
+}
+
+function otherDependencies(shown: readonly DependencyGraphTask[], parents: ParentIds): Map<string, string[]> {
+  const shownIds = new Set(shown.map(task => task.id));
+
+  return new Map(
+    shown.map(({ id, dependsOn }) => [
+      id,
+      dependsOn.filter(other => shownIds.has(other) && other !== id && other !== parents.get(id)),
+    ])
+  );
+}
+
+/**
+ * The open tasks as trees: each task sits once, under the first task it waits for. Trees of linked tasks stay
+ * together; input order decides which of them, and which child of a task, comes first.
+ */
+export function dependencyGraphRows(tasks: readonly DependencyGraphTask[]): DependencyGraphRow[] {
+  return linkedGroups(shownTasks(tasks)).flatMap(shown => {
+    const parents = parentIds(shown);
+    const others = otherDependencies(shown, parents);
+
+    return treeRows(treesUnder(undefined, { shown, parents }), 0).map(row => ({
+      ...row,
+      alsoWaitsFor: others.get(row.taskId) ?? [],
+    }));
+  });
+}
+
+/** " (also waits for T-040, T-041)", to follow the title of a task; empty for no ids. */
+export function alsoWaitsForLabel(taskIds: readonly string[]): string {
+  return taskIds.length === 0 ? '' : ` (also waits for ${taskIds.join(', ')})`;
 }

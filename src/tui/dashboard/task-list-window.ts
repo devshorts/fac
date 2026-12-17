@@ -13,10 +13,9 @@ export type TaskFold =
       readonly needsYou: boolean;
     };
 
-/** One line of the task list. A link line holds only graph lines, between the tasks they connect. */
+/** One line of the task list. */
 export type TaskListEntry =
   | { readonly kind: 'heading'; readonly text: string }
-  | { readonly kind: 'link'; readonly lanes: string }
   | {
       readonly kind: 'task';
       readonly row: DashboardRow;
@@ -24,7 +23,10 @@ export type TaskListEntry =
       readonly index: number;
       /** Set in the graph only. */
       readonly node?: {
-        readonly lanes: string;
+        /** The tree lines left of the task. */
+        readonly prefix: string;
+        /** Ids of the tasks it waits for besides the one it is drawn under. */
+        readonly alsoWaitsFor: readonly string[];
         /** Id of the task this one is a part of; set when that task is done. */
         readonly parent?: string;
         readonly fold: TaskFold;

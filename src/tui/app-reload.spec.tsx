@@ -297,3 +297,124 @@ describe('sending text', () => {
     expect(h.app.listTasks).toHaveBeenCalledTimes(1);
   });
 });
+
+/** T-001 and T-002 run; the prompt of T-001 holds `hold on` and has the keys. */
+async function typingToFirst(): Promise<TuiHarness> {
+  const h = await started(runningViews(), { appProps: { pollMs: 20 } });
+  await h.press('m');
+  await h.type('hold on');
+
+  return h;
+}
+
+/** typingToFirst, then T-001 finishes and leaves the list. */
+async function lostPrompt(): Promise<TuiHarness> {
+  const h = await typingToFirst();
+  h.app.replaceView(taskView('T-001', { status: 'done' }));
+  await h.waitForReload();
+  expect(h.selectedTaskId()).toBe('T-002');
+
+  return h;
+}
+
+describe("a reload that takes the prompt's task off the list", () => {
+  it("drops typed keys after a reload takes the prompt's task off the list", async () => {
+    const h = await lostPrompt();
+
+    await h.press('s', 'p');
+
+    expect(h.app.stop).not.toHaveBeenCalled();
+    expect(h.app.pause).not.toHaveBeenCalled();
+    expect(h.statusRow()).toContain('T-001 left the list: press esc');
+    expect(h.footerRow()).toContain('use the list keys');
+  });
+
+  it('keeps the draft with its task', async () => {
+    const h = await lostPrompt();
+
+    await h.press('s', 'p', KEYS.esc, 'm');
+    expect(h.footerRow()).toContain('esc leave prompt');
+    expect(h.frame()).not.toContain('hold on');
+
+    await h.press(KEYS.esc);
+    h.app.replaceView(taskView('T-001', { status: 'running' }));
+    await h.waitForReload();
+    await h.press(KEYS.up, 'm');
+
+    expect(h.selectedTaskId()).toBe('T-001');
+    expect(h.frame()).toMatch(/hold on(?!s|p)/);
+  });
+
+  it.each(['esc', 'enter', 'up', 'down', 'left', 'right'] as const)('gives the list its keys back on %s', async key => {
+    const h = await lostPrompt();
+
+    await h.press(KEYS[key]);
+    expect(h.selectedTaskId()).toBe('T-002');
+    expect(h.activeTab()).toBeUndefined();
+    expect(h.footerRow()).not.toContain('use the list keys');
+
+    await h.press('s');
+    expect(h.app.stop.mock.calls.map(([taskId]) => taskId)).toEqual(['T-002']);
+  });
+});
+
+describe('a prompt left by the user', () => {
+  it.each([
+    { name: 'esc', leave: (h: TuiHarness) => h.press(KEYS.esc), stopped: 'T-001' },
+    {
+      name: 'a click on another task',
+      leave: (h: TuiHarness) => h.click({ x: 8, y: h.cellOf('Task T-002').y }),
+      stopped: 'T-002',
+    },
+  ])('drops no key and shows no notice after $name', async ({ leave, stopped }) => {
+    const h = await typingToFirst();
+
+    await leave(h);
+    expect(h.statusRow()).not.toContain('left the list');
+
+    await h.press('s');
+    expect(h.app.stop.mock.calls.map(([taskId]) => taskId)).toEqual([stopped]);
+  });
+
+  it('drops no key after the user pauses and cancels the task', async () => {
+    const h = await typingToFirst();
+
+    h.app.pause.mockImplementation(() => {
+      h.app.replaceView(taskView('T-001', { status: 'paused' }));
+    });
+
+    h.app.cancel.mockImplementation(taskId => {
+      h.app.replaceView(taskView('T-001', { status: 'cancelled' }));
+
+      return Promise.resolve({ taskId, steps: [], failed: false });
+    });
+
+    await h.press('\u0010', 'x', 'x');
+    expect(h.app.cancel).toHaveBeenCalledOnce();
+    expect(h.selectedTaskId()).toBe('T-002');
+    expect(h.statusRow()).not.toContain('left the list');
+
+    await h.press('s');
+    expect(h.app.stop.mock.calls.map(([taskId]) => taskId)).toEqual(['T-002']);
+  });
+});
+
+it('keeps the prompt open when a reload puts another task above its task', async () => {
+  const h = await started(
+    [taskView('T-001', { status: 'ready', queueRank: 'a0' }), taskView('T-002', { status: 'running' })],
+    { appProps: { pollMs: 20 } }
+  );
+
+  expect(h.selectedTaskId()).toBe('T-002');
+  await h.press('m');
+  await h.type('hold on');
+
+  h.app.replaceView(taskView('T-001', { status: 'awaiting_gate' }));
+  await h.waitForReload();
+  expect(h.cellOf('Task T-001').y).toBeLessThan(h.cellOf('Task T-002').y);
+
+  await h.press('s');
+  expect(h.selectedTaskId()).toBe('T-002');
+  expect(h.frame()).toContain('hold ons');
+  expect(h.footerRow()).toContain('esc leave prompt');
+});

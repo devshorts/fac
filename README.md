@@ -302,8 +302,9 @@ tabs:
   approve: ['g', 'ctrl+a']
 ```
 
-- **Contexts** are where a key applies: `dashboard` (the task list), `prompt` (the prompt in its detail pane), `gate`
-  (the gate questions there), `gate-tab` (the gate questions in the task view), `gate-tab-prompt` (the prompt under
+- **Contexts** are where a key applies: `dashboard` (the task list), `prompt` (the prompt in its detail pane),
+  `prompt-lost` (the task list after a reload took the task of the prompt off it), `gate` (the gate questions in the
+  detail pane), `gate-tab` (the gate questions in the task view), `gate-tab-prompt` (the prompt under
   them), `gate-input` (your own answer to one), `gate-confirm` (the prompt before the answers are sent), `tabs`,
   `overview`, `text` (Brief and Log), `context` (the list of task folder documents), `reader` (the document you opened from it), `files` (the list of files the task changed), `diff` (the
   diff of the selected one), `files-input` (the message input under the diff) and `input` (the Chat input) in the

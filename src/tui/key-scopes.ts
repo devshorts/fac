@@ -1,6 +1,7 @@
 /**
  * Where a key applies, and the top-level names keybindings.yml uses.
  * dashboard: the task list. prompt: the quick prompt in the dashboard detail pane. gate: the gate's questions there.
+ * prompt-lost: the list after a reload took the task of the prompt off it, until a key releases the list keys.
  * gate-tab: the gate's questions in the task view. gate-tab-prompt: the prompt under them.
  * gate-input: your own answer to one. gate-confirm: the "Send <n> of <m> answers for <id>?" prompt.
  * confirm: the "Approve <stage> for <id>?" prompt. help: the ? overlay.
@@ -15,6 +16,7 @@
 export const KEY_SCOPES = [
   'dashboard',
   'prompt',
+  'prompt-lost',
   'gate',
   'gate-input',
   'gate-confirm',

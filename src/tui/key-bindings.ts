@@ -335,6 +335,14 @@ const PROMPT_ROWS: readonly CoreBinding[] = [
     helpSection: 'prompt',
   },
   {
+    action: 'leave-prompt',
+    scopes: ['prompt-lost'],
+    keys: ['esc', 'enter', 'up', 'down', 'left', 'right'],
+    description: 'After the task left the list: use the list keys again',
+    footer: { label: 'use the list keys' },
+    helpSection: 'prompt',
+  },
+  {
     action: 'pause',
     scopes: PROMPT,
     keys: ['ctrl+p'],

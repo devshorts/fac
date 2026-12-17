@@ -35,6 +35,13 @@ import { BaseBranchWarning } from './dashboard/base-branch-warning.js';
 import { Dashboard } from './dashboard/dashboard.js';
 import { buildDetailPane, buildGatePane, gateTargetOf } from './dashboard/detail-pane.js';
 import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
+import {
+  lostPromptNotice,
+  NO_PROMPT,
+  type PromptFocus,
+  settledPromptFocus,
+  typingInto,
+} from './dashboard/prompt-focus.js';
 import { raisedHiddenGate } from './dashboard/raised-gate.js';
 import { EMPTY_DETAIL, readAttention, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { hiddenUnderIn, keptSelection, selectedIn } from './dashboard/task-list-content.js';
@@ -207,7 +214,14 @@ function launchStatus(startedFromQueue: readonly string[]): string {
 }
 
 /** What has the keys while the dashboard shows. */
-type DashboardScope = Extract<KeyScope, 'dashboard' | 'gate' | 'gate-input' | 'prompt'>;
+type DashboardScope = Extract<KeyScope, 'dashboard' | 'gate' | 'gate-input' | 'prompt' | 'prompt-lost'>;
+
+interface DashboardFocus {
+  readonly prompt: PromptFocus['kind'];
+  /** The prompt takes text now. */
+  readonly promptActive: boolean;
+  readonly gate: GatePanelFocus;
+}
 
 const GATE_SCOPES: Readonly<Record<GatePanelFocus, DashboardScope>> = {
   none: 'dashboard',
@@ -215,8 +229,12 @@ const GATE_SCOPES: Readonly<Record<GatePanelFocus, DashboardScope>> = {
   typing: 'gate-input',
 };
 
-function dashboardScope(focus: { prompt: boolean; gate: GatePanelFocus }): DashboardScope {
-  return focus.prompt ? 'prompt' : GATE_SCOPES[focus.gate];
+function dashboardScope({ prompt, promptActive, gate }: DashboardFocus): DashboardScope {
+  if (prompt === 'lost') {
+    return 'prompt-lost';
+  }
+
+  return promptActive ? 'prompt' : GATE_SCOPES[gate];
 }
 
 function confirmScope(pending: PendingConfirm): Extract<KeyScope, 'confirm' | 'gate-confirm'> {
@@ -227,11 +245,7 @@ function taskViewScope(frame: ViewFrame, gate: GatePanelFocus): KeyScope {
   return gate === 'typing' ? GATE_SCOPES.typing : viewKeyScope(frame.shown);
 }
 
-function keyScopeOf(
-  mode: Mode,
-  frame: ViewFrame | undefined,
-  focus: { prompt: boolean; gate: GatePanelFocus }
-): KeyScope {
+function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, focus: DashboardFocus): KeyScope {
   if (mode.kind === 'confirm') {
     return confirmScope(mode.pending);
   }
@@ -341,8 +355,8 @@ export function App({
   /** The vim mode of the new-task form's line, which holds its own draft. */
   const [formLineMode, setFormLineMode] = useState<LineEditorState['mode']>('insert');
   const chatDrafts = useTaskDrafts();
-  /** The task whose prompt has the keys, so that typed text never goes to another task's draft. */
-  const [promptTaskId, setPromptTaskId] = useState<string | undefined>();
+  /** Names the task of the prompt, so that typed text never goes to another task's draft. */
+  const [storedPrompt, setPromptFocus] = useState<PromptFocus>(NO_PROMPT);
   const promptDrafts = useTaskDrafts();
   const briefSends = useBriefSends(views, { chat: chatDrafts, prompt: promptDrafts });
   const [showInternals, setShowInternals] = useState(false);
@@ -462,15 +476,27 @@ export function App({
   const dashboard = buildDashboardFrame({ layout: arranged.layout, content, selected });
   const detailShown = dashboard.layout.arrangement !== 'list-only';
 
-  // Forget the prompt of a task that left the screen, so it does not take the keys when the task returns.
-  if (onList && promptTaskId !== undefined && promptTaskId !== selected?.task.id) {
-    setPromptTaskId(undefined);
+  // Settled before the rest of this render, so that a gate raised by the same reload does not take the keys.
+  const promptFocus = onList
+    ? settledPromptFocus(storedPrompt, {
+        selectedId: selected?.task.id,
+        beforeReload: views === knownViews ? undefined : knownViews,
+        detailShown,
+      })
+    : storedPrompt;
+
+  if (promptFocus !== storedPrompt) {
+    setPromptFocus(promptFocus);
+
+    if (promptFocus.kind === 'lost') {
+      notify(lostPromptNotice(promptFocus.taskId, keyBindings.firstKey('leave-prompt', 'prompt-lost')));
+    }
   }
 
   const route = current === undefined ? undefined : promptRoute(current.task);
 
   const dashboardPromptFocused =
-    onList && detailShown && promptTaskId !== undefined && promptTaskId === current?.task.id;
+    onList && detailShown && promptFocus.kind === 'typing' && promptFocus.taskId === current?.task.id;
 
   const tabPromptFocused = viewed !== undefined && placed.tab === 'gate' && placed.focus === 'input';
   const promptActive = (dashboardPromptFocused || tabPromptFocused) && mode.kind === 'browse' && route !== undefined;
@@ -538,7 +564,7 @@ export function App({
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
   const overlayLineCounts = { graph: graphLines.length, decisions: decisions.entries.length };
   const ownTextActive = gateFocus === 'typing' && mode.kind === 'browse';
-  const scope = keyScopeOf(mode, frame, { prompt: promptActive, gate: gateFocus });
+  const scope = keyScopeOf(mode, frame, { prompt: promptFocus.kind, promptActive, gate: gateFocus });
   const shown = frame?.shown ?? placed;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
 
@@ -665,7 +691,7 @@ export function App({
     setSelectedId(taskId);
     setFileCursor(0);
     const focusesPrompt = focusesPromptOnSelect(views.find(view => view.task.id === taskId));
-    setPromptTaskId(focusesPrompt ? taskId : undefined);
+    setPromptFocus(focusesPrompt ? typingInto(taskId) : NO_PROMPT);
     gatePanels.leave();
 
     setDetailScroll(
@@ -720,7 +746,7 @@ export function App({
     }
     taskList.reveal(target.taskId);
     setSelectedId(target.taskId);
-    setPromptTaskId(undefined);
+    setPromptFocus(NO_PROMPT);
     gatePanels.focusOn(target, 'options');
     revealGateBlock(highlightedGateBlock());
   };
@@ -840,7 +866,7 @@ export function App({
       setShowAll(value => !value);
     },
     openSearch: () => {
-      setPromptTaskId(undefined);
+      setPromptFocus(NO_PROMPT);
       setMode({ kind: 'search', target: frame?.files === undefined ? 'tasks' : 'changes' });
     },
     clearSearch: () => {
@@ -903,11 +929,13 @@ export function App({
 
         return;
       }
-      setPromptTaskId(selected?.task.id);
+      // Pinned, so that a reload that reorders the list does not select another task.
+      setSelectedId(selected?.task.id);
+      setPromptFocus(typingInto(selected?.task.id));
       keepPromptInView();
     },
     leavePrompt: () => {
-      setPromptTaskId(undefined);
+      setPromptFocus(NO_PROMPT);
     },
     focusGate,
     leaveGate: () => {
@@ -952,7 +980,7 @@ export function App({
       setViewState(openFileChat(frame.shown, { ...frame.focus, viewport }));
     },
     openNewTask: () => {
-      setPromptTaskId(undefined);
+      setPromptFocus(NO_PROMPT);
       setFormLineMode('insert');
       setMode({ kind: 'new-task', step: titleStep(layoutRequest.takeTaskTitle()) });
     },
@@ -1130,7 +1158,7 @@ export function App({
     }
     try {
       notify(sendPrompt(app, { taskId: current.task.id, route, text }));
-      setPromptTaskId(undefined);
+      setPromptFocus(NO_PROMPT);
       briefSends.remember(current.task, { input: 'prompt', text });
 
       if (frame !== undefined) {

@@ -75,6 +75,10 @@ export function useLineInputKeys(request: LineInputKeys): void {
   useTerminalInput(
     {
       onKey: (input, key) => {
+        // Ink removes an inactive listener only after the commit, and a key can be read in between.
+        if (!active) {
+          return;
+        }
         const edit = editLine(latest.current, input, key);
         if (key.escape && edit.kind === 'edit') {
           changeDraft(edit.state);

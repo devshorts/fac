@@ -23,10 +23,14 @@ import { clipSpans, indented, wrapSpans } from './text/word-wrap.js';
 
 const KEY_COLUMN_GAP = 2;
 
-/** Fits the longest default keys; longer custom keys take a line of their own. */
-const KEY_COLUMN_WIDTH =
-  Math.max(...HELP_SECTIONS.flatMap(section => DEFAULT_KEY_BINDINGS.helpRows(section.id)).map(row => row.key.length)) +
-  KEY_COLUMN_GAP;
+const MAX_KEY_TEXT_WIDTH = 'J/shift+down/alt+down'.length;
+
+const LONGEST_DEFAULT_KEY_TEXT = Math.max(
+  ...HELP_SECTIONS.flatMap(section => DEFAULT_KEY_BINDINGS.helpRows(section.id)).map(row => row.key.length)
+);
+
+/** Fits the default keys up to the cap; longer keys take a line of their own. */
+const KEY_COLUMN_WIDTH = Math.min(LONGEST_DEFAULT_KEY_TEXT, MAX_KEY_TEXT_WIDTH) + KEY_COLUMN_GAP;
 
 const REORDER_ACTIONS: ReadonlySet<KeyAction> = new Set<KeyAction>([
   'queue-up',

@@ -238,6 +238,13 @@ describe('helpLines', () => {
     expect(text).toContain('J/shift+down/alt+down  Move the queued task down one place');
   });
 
+  it('prints the keys that follow a lost prompt on their own line', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
+    const keyLine = text.indexOf('esc/enter/up/down/left/right');
+
+    expect(text[keyLine + 1]).toBe(`${' '.repeat(23)}After the task left the list: use the list keys again`);
+  });
+
   it('prints keys too long for the column on their own line', () => {
     const text = overlayText(customKeys({ dashboard: { new: ['ctrl+n', 'alt+n', 'ctrl+alt+n'] } }));
 

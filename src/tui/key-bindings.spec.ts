@@ -320,6 +320,22 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     });
   });
 
+  it('takes only esc, enter and the arrows once the task of the prompt left the list', () => {
+    const released = [
+      { escape: true },
+      { return: true },
+      { upArrow: true },
+      { downArrow: true },
+      { leftArrow: true },
+      { rightArrow: true },
+    ].map(key => DEFAULT_KEY_BINDINGS.resolve('', inkKey(key), 'prompt-lost'));
+
+    const dropped = ['s', 'p', 'q', ' '].map(text => DEFAULT_KEY_BINDINGS.resolve(text, inkKey(), 'prompt-lost'));
+
+    expect(released).toEqual(Array.from({ length: 6 }, () => 'leave-prompt'));
+    expect(dropped).toEqual(Array.from({ length: 4 }, () => undefined));
+  });
+
   it('chooses with left/right and h/l, picks with enter and cancels with esc in the new-task form', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ leftArrow: true }), 'new-task-choice')).toBe('form-prev');
     expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'new-task-choice')).toBe('form-prev');
@@ -460,6 +476,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
         'up/down move  enter open  / find  J/K reorder  m message  a approve  b back to stage  ? help  </>/= split  v task graph  g graph  space/z fold  V vim',
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
+    { scope: 'prompt-lost', expected: 'esc use the list keys' },
     { scope: 'gate', expected: 'up/down move  enter pick  a submit  esc back to list  w boards  ? help' },
     {
       scope: 'gate-tab',

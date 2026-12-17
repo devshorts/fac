@@ -538,6 +538,22 @@ describe('TUI task graph: a gate raised on a hidden task', () => {
   });
 });
 
+/** chain() collapsed under T-001, and the prompt of the running T-005 with `hold on` in it. */
+async function typingBesideCollapsedChain(): Promise<GraphScreen> {
+  const screen = await GraphScreen.open([...chain(), taskView('T-005', { status: 'running' })], {
+    appProps: { pollMs: 20 },
+  });
+
+  const { h } = screen;
+  await h.click(screen.marker('T-001'));
+  await h.click({ x: 2, y: h.cellOf('T-005').y });
+  await h.press('m');
+  await h.type('hold on');
+  expect(h.selectedTaskId()).toBe('T-005');
+
+  return screen;
+}
+
 describe('TUI task graph: the prompt of a task that gets hidden', () => {
   it('loses the keys, and does not take them back when the task shows again', async () => {
     const screen = await GraphScreen.open(chainWithThird('blocked'));
@@ -548,9 +564,49 @@ describe('TUI task graph: the prompt of a task that gets hidden', () => {
     await h.click(screen.marker('T-001'));
     expect(h.selectedTaskId()).toBe('T-001');
     expect(h.footerRow()).not.toContain('esc leave prompt');
+    expect(h.statusRow()).not.toContain('left the list');
+
+    await h.press('s');
+    expect(h.app.stop.mock.calls.map(([taskId]) => taskId)).toEqual(['T-001']);
 
     await h.press(' ');
     expect(h.selectedTaskId()).toBe('T-003');
     expect(h.footerRow()).not.toContain('esc leave prompt');
+  });
+
+  it("drops typed keys after a reload hides the prompt's task under a collapsed row", async () => {
+    const screen = await typingBesideCollapsedChain();
+    const { h } = screen;
+
+    h.app.replaceView(taskView('T-005', { status: 'running', dependsOn: ['T-004'] }));
+    await h.waitForReload();
+    await h.press('s', 'p');
+
+    expect(h.selectedTaskId()).toBe('T-001');
+    expect(h.app.stop).not.toHaveBeenCalled();
+    expect(h.app.pause).not.toHaveBeenCalled();
+    expect(h.statusRow()).toContain('T-005 left the list: press esc');
+    expect(h.footerRow()).toContain('use the list keys');
+
+    await h.press(KEYS.esc, 'm');
+    expect(h.footerRow()).toContain('esc leave prompt');
+    expect(h.frame()).not.toContain('hold on');
+
+    await h.press(KEYS.esc, ' ');
+    await h.click({ x: 2, y: screen.marker('T-005').y });
+    await h.press('m');
+    expect(h.selectedTaskId()).toBe('T-005');
+    expect(h.frame()).toMatch(/hold on(?!s|p)/);
+  });
+
+  it('keeps dropping keys when the same reload raises a gate on a hidden task', async () => {
+    const { h } = await typingBesideCollapsedChain();
+
+    h.app.replaceView(taskView('T-005', { status: 'running', dependsOn: ['T-004'] }));
+    h.app.replaceView(taskView('T-003', { status: 'awaiting_gate', dependsOn: ['T-002'] }));
+    await h.waitForReload();
+
+    expect(h.selectedTaskId()).toBe('T-001');
+    expect(h.footerRow()).toContain('use the list keys');
   });
 });

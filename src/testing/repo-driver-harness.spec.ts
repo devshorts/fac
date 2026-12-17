@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { probePid } from '../tasks/pid-lock-file.js';
@@ -20,6 +22,17 @@ function writtenPid(h: DriverHarness, taskId: string): Promise<number> {
     },
     { timeout: 10_000 }
   );
+}
+
+/** An absolute path outside any harness repository, so it outlives dispose(). */
+function markerPath(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-marker-'));
+
+  onTestFinished(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  return path.join(dir, 'next-started');
 }
 
 function recordUnhandledRejections(): unknown[] {
@@ -54,6 +67,32 @@ describe('RepoDriverHarness.dispose', () => {
     expect(settled).toHaveBeenCalledOnce();
     await expect(drive).resolves.toMatchObject({ stage: 'work' });
     expect(rejections).toEqual([]);
+  });
+
+  it('starts no further stage of a driveApp() drive', async () => {
+    const marker = markerPath();
+    // The trap makes the killed stage pass, so a driver that is not halted goes on to the next stage.
+    const work = 'trap \'exit 0\' TERM; echo $$ > "$FAC_TASK_DIR/pid"; while :; do sleep 0.05; done';
+
+    const h = DriverHarness.create({
+      workflow: {
+        stages: [
+          { name: 'work', description: 'Work', run: work },
+          { name: 'next', description: 'Next', run: `touch '${marker}'` },
+        ],
+      },
+      personas: [],
+    });
+
+    const task = h.newTask();
+    const drive = h.driveApp(task.id);
+    const pid = await writtenPid(h, task.id);
+
+    await h.dispose();
+
+    expect(fs.existsSync(marker)).toBe(false);
+    await expect(drive).resolves.toMatchObject({ task: { stage: 'work' } });
+    expect(probePid(pid)).toBe(false);
   });
 
   it('kills a background child of a finished command', async () => {

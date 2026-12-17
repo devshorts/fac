@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
 import { SettableClockEnv } from '../testing/settable-clock-env.js';
-import { pollUntil, waitForDriver } from './driver-wait.js';
+import { waitForDriver, waitWithoutTimeout } from './driver-wait.js';
 import { FactoryError } from './errors.js';
 
 const START = Date.parse('2026-01-01T00:00:00.000Z');
@@ -72,11 +72,11 @@ describe('waitForDriver', () => {
   });
 });
 
-describe('pollUntil', () => {
+describe('waitWithoutTimeout', () => {
   it('returns without a timer when the condition already holds', async () => {
     const f = new WaitFixture();
 
-    await pollUntil(f.timers, () => true);
+    await waitWithoutTimeout({ env: f.env, timers: f.timers }, () => true);
 
     expect(f.timers.scheduledCount).toBe(0);
   });
@@ -84,7 +84,7 @@ describe('pollUntil', () => {
   it('checks every 100 ms with no deadline', async () => {
     const f = new WaitFixture();
 
-    const polling = pollUntil(f.timers, () => f.met);
+    const polling = waitWithoutTimeout({ env: f.env, timers: f.timers }, () => f.met);
     await f.pollAt(100);
     await f.pollAt(24 * 60 * 60 * 1000);
     expect(f.timers.scheduledCount).toBe(3);

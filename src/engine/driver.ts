@@ -21,7 +21,7 @@ import { PersonaRuns } from './driver-persona-runs.js';
 import { InboxRunChannel, RunChannelFan, type StageRunChannel } from './driver-run-channel.js';
 import { StageExecutor } from './driver-stage-executor.js';
 import { TaskRecord } from './driver-task-record.js';
-import { pollUntil } from './driver-wait.js';
+import { waitWithoutTimeout } from './driver-wait.js';
 import { findStage } from './stage-lookup.js';
 import { configForTask } from './task-workflow.js';
 import { applyInboxEvent, applyStageResult } from './transitions.js';
@@ -295,7 +295,7 @@ export class TaskDriver {
    * stage and an update never run together. A waiting driver holds no lock, so queue writes still work.
    */
   private async lockOnceBriefIsIdle(taskId: string): Promise<DriverLock | undefined> {
-    const { store, timers } = this.deps;
+    const { store } = this.deps;
 
     while (!this.halted) {
       if (!store.isBriefUpdateRunning(taskId)) {
@@ -305,7 +305,7 @@ export class TaskDriver {
         }
         lock.release();
       }
-      await pollUntil(timers, () => this.halted || !store.isBriefUpdateRunning(taskId));
+      await waitWithoutTimeout(this.deps, () => this.halted || !store.isBriefUpdateRunning(taskId));
     }
 
     return undefined;

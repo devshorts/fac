@@ -2,6 +2,7 @@ import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TimerScheduler } from '../env/timer-scheduler.js';
 import type { DriverLock } from '../tasks/task-store.js';
 
+import { pollUntil } from '../env/poll-until.js';
 import { PidLockFile, type PidProbe } from '../tasks/pid-lock-file.js';
 
 const DEFAULT_POLL_MS = 500;
@@ -46,24 +47,23 @@ export class SuiteTurn {
 
   /** Undefined when maxWaitMs passed; the caller then runs without a turn. */
   async take(): Promise<DriverLock | undefined> {
-    const owner = { pid: this.options.pid, startedAt: this.options.env.now().toISOString() };
+    const { env, lockPath, onWait, pid, timers } = this.options;
+    const owner = { pid, startedAt: env.now().toISOString() };
+    let turn: DriverLock | undefined;
+    let announced = false;
 
-    for (let waitedMs = 0; ; waitedMs += this.pollMs) {
-      const turn = this.lock.acquire(owner);
-      if (turn !== undefined || waitedMs >= this.maxWaitMs) {
-        return turn;
+    const takeLock = (): boolean => {
+      turn = this.lock.acquire(owner);
+      if (turn === undefined && !announced) {
+        announced = true;
+        onWait(lockPath);
       }
-      if (waitedMs === 0) {
-        this.options.onWait(this.options.lockPath);
-      }
 
-      await this.nextPoll();
-    }
-  }
+      return turn !== undefined;
+    };
 
-  private nextPoll(): Promise<void> {
-    return new Promise(resolve => {
-      this.options.timers.schedule(this.pollMs, resolve);
-    });
+    await pollUntil({ env, timers }, { until: takeLock, everyMs: this.pollMs, timeoutMs: this.maxWaitMs });
+
+    return turn;
   }
 }

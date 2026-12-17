@@ -292,8 +292,7 @@ export class FactoryApp implements FactoryAppApi {
     return { keptBranch };
   }
 
-  async drive(taskId: string): Promise<DriveOutcome> {
-    const driver = TaskDriver.forTask(this.deps, this.load(taskId));
+  async drive(taskId: string, driver: TaskDriver = this.driverFor(taskId)): Promise<DriveOutcome> {
     const uninstall = installDriverSignalHandlers(driver);
     let rested: TaskState;
     try {
@@ -307,6 +306,11 @@ export class FactoryApp implements FactoryAppApi {
     }
 
     return this.startQueuedAfterRest(rested);
+  }
+
+  /** The driver that drive() uses: one for the task's workflow. */
+  driverFor(taskId: string): TaskDriver {
+    return TaskDriver.forTask(this.deps, this.load(taskId));
   }
 
   ensureDriver(taskId: string): void {

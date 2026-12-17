@@ -32,8 +32,9 @@ class TurnQueue {
     });
   }
 
-  /** Passes the poll interval, so the waiting run tries again. */
-  retry(): void {
+  /** Fires the waiting run's poll, so it tries again; `elapsedMs` above the interval makes the timer late. */
+  retry(elapsedMs = POLL_MS): void {
+    this.env.setNow(new Date(this.env.now().getTime() + elapsedMs));
     this.timers.advance(POLL_MS);
   }
 
@@ -95,6 +96,17 @@ describe('SuiteTurn', () => {
     queue.retry();
     await triesFailed(queue, 2);
     queue.retry();
+
+    await expect(second).resolves.toBeUndefined();
+    expect(JSON.parse(fs.readFileSync(queue.lockPath, 'utf8'))).toMatchObject({ pid: 1 });
+  });
+
+  it('counts a late timer toward maxWaitMs', async () => {
+    const queue = new TurnQueue();
+    await queue.run(1).take();
+
+    const second = queue.run(2).take();
+    queue.retry(MAX_WAIT_MS);
 
     await expect(second).resolves.toBeUndefined();
     expect(JSON.parse(fs.readFileSync(queue.lockPath, 'utf8'))).toMatchObject({ pid: 1 });

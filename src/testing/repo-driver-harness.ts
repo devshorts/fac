@@ -122,11 +122,13 @@ export class RepoDriverHarness {
     return this.track(chosen.drive(taskId), () => chosen.interrupt());
   }
 
-  /** FactoryApp.drive, stopped by dispose() like drive(). Rejects after dispose(). */
+  /** FactoryApp.drive; dispose() interrupts its driver, as for drive(). Rejects after dispose(). */
   async driveApp(taskId: string): Promise<DriveOutcome> {
     this.requireRepo();
 
-    return this.track(this.app.drive(taskId), () => this.launcher.killAll());
+    const driver = this.app.driverFor(taskId);
+
+    return this.track(this.app.drive(taskId, driver), () => driver.interrupt());
   }
 
   /** A driver for the task's workflow; a change task when no task is given. */

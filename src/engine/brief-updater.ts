@@ -17,7 +17,7 @@ import { BriefRunChannel } from './brief-run-channel.js';
 import { buildCommandEnv } from './command-env.js';
 import { PersonaRuns } from './driver-persona-runs.js';
 import { TaskRecord } from './driver-task-record.js';
-import { pollUntil } from './driver-wait.js';
+import { waitWithoutTimeout } from './driver-wait.js';
 import { errorMessage } from './errors.js';
 import { personaPrompt } from './persona-prompt.js';
 import { controlOf } from './run-control.js';
@@ -155,8 +155,12 @@ export class BriefUpdater {
   }
 
   private async runTurns(taskId: string): Promise<void> {
-    const { store, timers } = this.deps;
-    await pollUntil(timers, () => this.halted || !store.isDriverAlive(taskId) || !isQueued(store.load(taskId)));
+    const { store } = this.deps;
+
+    await waitWithoutTimeout(
+      this.deps,
+      () => this.halted || !store.isDriverAlive(taskId) || !isQueued(store.load(taskId))
+    );
 
     for (let turn = this.nextTurn(taskId); turn !== undefined && !this.halted; turn = this.nextTurn(taskId)) {
       await this.runTurn(taskId, turn);

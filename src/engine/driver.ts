@@ -7,6 +7,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher, ShellRunner } from '../process/process-launcher.js';
 import type { AgentRunner, ResumeFailure } from '../runners/runner.js';
 import type { DriverLock, TaskStore } from '../tasks/task-store.js';
+import type { TaskRecord } from './driver-task-record.js';
 import type { StageResult } from './engine-contracts.js';
 import type { StageSession } from './stage-session.js';
 
@@ -18,13 +19,13 @@ import { type StackStep, stackStep } from '../tasks/task-stack.js';
 import { type InboxEvent, RESTING_STATUSES, type TaskState } from '../tasks/task-state.js';
 import { settleDependencyWait } from './dependency-wait.js';
 import { BaseRefresher } from './driver-base-refresher.js';
+import { DependentTaskRecord } from './driver-dependent-task-record.js';
 import { HeldLock } from './driver-held-lock.js';
 import { InboxReader, type UnreadEvent } from './driver-inbox-reader.js';
 import { PersonaRuns } from './driver-persona-runs.js';
 import { InboxRunChannel, RunChannelFan, type StageRunChannel } from './driver-run-channel.js';
 import { type StackRefresh, StackRefresher } from './driver-stack-refresher.js';
 import { StageExecutor } from './driver-stage-executor.js';
-import { TaskRecord } from './driver-task-record.js';
 import { waitWithoutTimeout } from './driver-wait.js';
 import { heldMessagesNote, RESUME_FAILURE_REASONS } from './held-messages.js';
 import { joinTexts } from './join-texts.js';
@@ -345,9 +346,9 @@ export class TaskDriver {
     return undefined;
   }
 
-  private openRecord(taskId: string): TaskRecord {
+  private openRecord(taskId: string): DependentTaskRecord {
     const { store, paths, env } = this.deps;
-    const record = new TaskRecord({ store, paths, env, halted: () => this.halted }, store.load(taskId));
+    const record = new DependentTaskRecord({ store, paths, env, halted: () => this.halted }, store.load(taskId));
     if (record.state.status === 'running') {
       record.update(task => ({ ...task, status: 'ready' }));
     }
@@ -453,7 +454,7 @@ export class TaskDriver {
   }
 
   /** Holds the task before a stage that waits for dependencies or conflicts, or lets a waiting task go on. */
-  private settleDependencies(record: TaskRecord): void {
+  private settleDependencies(record: DependentTaskRecord): void {
     const { config, store, env } = this.deps;
     const { workflow } = config;
     const stage = findStage(workflow, record.state.stage);
@@ -462,7 +463,7 @@ export class TaskDriver {
       return;
     }
 
-    record.settleWait(store, (task, tasks) => {
+    record.settleWait((task, tasks) => {
       const holds = StageHolds.forStore({
         tasks,
         store,

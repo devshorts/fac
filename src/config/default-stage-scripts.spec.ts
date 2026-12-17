@@ -31,6 +31,7 @@ const CONFLICT: Record<keyof RebaseConflict, unknown> = {
 };
 
 const CLOSING = 'Task T-001: the full plan lives in the task folder, .factory/tasks/T-001/.';
+const STRUCTURE_FOLLOWUPS = '1. src/token.ts:8: repeats parseToken. Reuse it.\n';
 const FOLLOWUPS = '1. src/login.ts:12: the "retry" loop never backs off. Fix: wait $DELAY between tries.\n';
 const ARTIFACT_URL = 'https://claude.ai/artifact/design-board';
 
@@ -510,11 +511,44 @@ describe('shipped merge stage follow-ups', () => {
   });
 
   it.each([
+    { name: 'the structure review', code: undefined },
+    { name: 'the structure review, with a blank followups.md', code: ' \n' },
+  ])('creates one held task for the findings of $name', async ({ code }) => {
+    stage.writeTaskFile('structure-followups.md', STRUCTURE_FOLLOWUPS);
+    if (code !== undefined) {
+      stage.writeTaskFile('followups.md', code);
+    }
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    const created = stage.createdTasks();
+    expect(created).toHaveLength(1);
+    expect(created[0]?.task).toMatchObject({ title: 'Follow-ups from T-001: Add login', hold: { source: 'cli' } });
+    expect(created[0]?.brief).toContain(STRUCTURE_FOLLOWUPS);
+  });
+
+  it('joins the findings of both reviews in one held task', async () => {
+    stage.writeTaskFile('structure-followups.md', STRUCTURE_FOLLOWUPS);
+    stage.writeTaskFile('followups.md', FOLLOWUPS);
+    stage.writeTaskFile('merged-followups.md', 'left by an earlier run\n');
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    const created = stage.createdTasks();
+    expect(created).toHaveLength(1);
+    expect(created[0]?.brief).toContain(`${STRUCTURE_FOLLOWUPS}\n${FOLLOWUPS}`);
+    expect(created[0]?.brief).not.toContain('left by an earlier run');
+  });
+
+  it.each([
     { name: 'missing', content: undefined },
     { name: 'empty', content: '' },
     { name: 'only whitespace', content: ' \n\t\n' },
-  ])('creates no task when followups.md is $name', async ({ content }) => {
+  ])('creates no task when both follow-ups files are $name', async ({ content }) => {
     if (content !== undefined) {
+      stage.writeTaskFile('structure-followups.md', content);
       stage.writeTaskFile('followups.md', content);
     }
 

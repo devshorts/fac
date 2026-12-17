@@ -17,7 +17,6 @@ By stage
 │   │   ├── brief.md
 │   │   ├── plan.md
 │   │   ├── design.md
-│   │   ├── structure.md
 │   │   ├── review.md
 │   │   └── pr-description.md
 │   └── writes
@@ -48,7 +47,7 @@ By file
 │   ├── written by: review
 │   └── read by: build, review, ci
 ├── structure.md
-│   └── read by: build, review
+│   └── read by: build
 ├── pr-description.md
 │   ├── written by: review
 │   └── read by: review

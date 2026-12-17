@@ -12,7 +12,7 @@ import { agentSessionName } from '../tasks/agent-session.js';
 import { FactoryError } from './errors.js';
 import { fixesOnLowEffort } from './low-effort-fix.js';
 import { runCostUsd } from './run-cost.js';
-import { lastStageSession, type StageSession } from './stage-session.js';
+import { lastStageSession, type StageSession, stageSessions } from './stage-session.js';
 
 export interface PersonaRunDeps {
   paths: FactoryPaths;
@@ -136,5 +136,10 @@ export class PersonaRuns {
       record.endRun(started.runId, { exitCode: null });
       throw error;
     }
+  }
+
+  /** The sessions of the stage's latest round (stage-session.ts). */
+  sessions(record: TaskRecord, stage: string): StageSession[] {
+    return stageSessions(record.state.runs, stage);
   }
 }

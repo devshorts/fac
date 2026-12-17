@@ -54,6 +54,25 @@ describe('shipped structure-reviewer persona', () => {
     }
   });
 
+  it('lists its own open medium findings in structure-followups.md', () => {
+    const prompt = ShippedConfig.load().personas.get('structure-reviewer')?.prompt.replace(/\s+/g, ' ');
+
+    for (const phrase of [
+      'write structure-followups.md in the task folder with every open medium finding from structure.md',
+      'file:line, the problem and the fix',
+      'When there are none, do not create the file',
+      'If structure-followups.md exists from an earlier run, rewrite it to the findings open now, or to empty content when none remain',
+    ]) {
+      expect(prompt).toContain(phrase);
+    }
+  });
+
+  it('knows that the code reviewer runs at the same time', () => {
+    const prompt = ShippedConfig.load().personas.get('structure-reviewer')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain('the code reviewer, which runs at the same time');
+  });
+
   it('runs on sonnet', () => {
     expect(ShippedConfig.load().personas.get('structure-reviewer')?.model).toBe('sonnet');
   });

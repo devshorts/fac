@@ -53,14 +53,15 @@ describe('shipped reviewer persona', () => {
     }
   });
 
-  it('lists the open medium findings of both reviews in followups.md', () => {
+  it('lists its own open medium findings in followups.md', () => {
     const reviewer = ShippedConfig.load().personas.get('reviewer');
     const prompt = reviewer?.prompt.replace(/\s+/g, ' ');
 
-    expect(reviewer?.reads).toContain('structure.md');
+    expect(reviewer?.reads).not.toContain('structure.md');
+    expect(prompt).not.toContain('structure.md');
 
     for (const phrase of [
-      'write followups.md in the task folder with every open medium finding from structure.md and review.md',
+      'write followups.md in the task folder with every open medium finding from review.md',
       'file:line, the problem and the fix',
       'When there are none, do not create the file',
       'If followups.md exists from an earlier run, rewrite it to the findings open now, or to empty content when none remain',

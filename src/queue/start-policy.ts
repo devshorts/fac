@@ -12,7 +12,8 @@ export interface SlotTask {
 
 /**
  * Only a task with an agent at work holds a slot. Gate-waiting, paused, blocked, failed, done and stale tasks
- * do not, so maxParallel caps concurrent agents and gates may accumulate while the queue keeps moving.
+ * do not, so gates may accumulate while the queue keeps moving. maxParallel caps tasks, each of which may run several
+ * agents at the same time.
  */
 export function occupiesSlot(entry: SlotTask): boolean {
   return entry.driverAlive;

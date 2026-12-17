@@ -1,5 +1,7 @@
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 
+import { latestRound } from '../tasks/latest-round.js';
+
 export interface StageSession {
   persona: string;
   sessionId: string;
@@ -24,6 +26,23 @@ export function lastStageSession(runs: readonly RunRecord[], stage: string): Sta
   return { persona: run.persona, sessionId: run.sessionId, round: run.round };
 }
 
+/**
+ * Each persona's session in the stage's latest round, in round order; [] when there is none. A stage with one persona
+ * falls back to its most recent run that has a session.
+ */
+export function stageSessions(runs: readonly RunRecord[], stage: string): StageSession[] {
+  const current = latestRound(runs, stage).flatMap(({ persona, sessionId, round }) =>
+    persona === undefined || sessionId === undefined ? [] : [{ persona, sessionId, round }]
+  );
+
+  if (current.length > 0) {
+    return current;
+  }
+  const last = lastStageSession(runs, stage);
+
+  return last === undefined || last.round !== undefined ? [] : [last];
+}
+
 export function hasCurrentStageSession(task: Pick<TaskState, 'runs' | 'stage'>): boolean {
-  return lastStageSession(task.runs, task.stage) !== undefined;
+  return stageSessions(task.runs, task.stage).length > 0;
 }

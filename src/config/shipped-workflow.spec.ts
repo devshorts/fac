@@ -77,9 +77,9 @@ describe('shipped workflow', () => {
     expect(config.contextDocs).toEqual([]);
   });
 
-  it('declares followups.md in no persona, so a review without medium findings passes', () => {
+  it('declares no follow-ups file in writes, so a review without medium findings passes', () => {
     const writers = [...ShippedConfig.load().personas.values()].filter(persona =>
-      persona.writes.includes('followups.md')
+      persona.writes.some(file => file.endsWith('followups.md'))
     );
 
     expect(writers).toEqual([]);
@@ -224,7 +224,8 @@ describe('shipped workflow', () => {
     const text = shippedFactoryYaml();
 
     expect(text).toContain(
-      '# maxParallel: how many agents may work at once; fac starts queued tasks up to this cap (default 3).'
+      '# maxParallel: how many tasks may be at work at once, each with one or more agents; fac starts queued tasks\n' +
+        '# up to this cap (default 3).'
     );
 
     expect(text).toMatch(/^maxParallel: [1-9]\d*$/m);

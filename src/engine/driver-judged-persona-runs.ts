@@ -3,7 +3,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { FinishedPersonaRun, PersonaRuns } from './driver-persona-runs.js';
-import type { InboxRunChannel } from './driver-run-channel.js';
+import type { StageRunChannel } from './driver-run-channel.js';
 import type { StageRun } from './driver-stage-run.js';
 import type { TaskRecord } from './driver-task-record.js';
 import type { BuiltPrompt } from './engine-contracts.js';
@@ -70,21 +70,21 @@ export class JudgedPersonaRuns {
 
   /**
    * Messages that arrived after the agent's final turn belong to the session that just ran, so they are sent there
-   * before the stage result moves the task on. A pause or stop ends delivery; the driver handles it. A failed delivery
-   * also ends it without changing the stage result: the messages go back to the channel for the driver's hand-over.
+   * before the stage result moves the task on. A pause, stop or interrupt ends delivery; the driver handles it. A failed
+   * delivery also ends it without changing the stage result: the messages go back to the channel for the driver's hand-over.
    */
   private async deliverLateMessages(input: {
     record: TaskRecord;
-    channel: InboxRunChannel;
+    channel: StageRunChannel;
     stage: string;
     persona: Persona;
     round: number | undefined;
     sessionId: string;
   }): Promise<void> {
-    const { channel } = input;
+    const { record, channel } = input;
 
     for (;;) {
-      if (channel.control() !== 'continue') {
+      if (record.halted || channel.control() !== 'continue') {
         return;
       }
       const messages = channel.takeMessages();

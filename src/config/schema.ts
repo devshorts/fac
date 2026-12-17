@@ -198,8 +198,8 @@ function checkSizesCovered(
 }
 
 /**
- * Runs each entry that fits the task's size, in list order, and combines their results into one: the stage passes only
- * when every persona passes, and loops back at most once per round (see engine/persona-results.ts).
+ * Runs every entry that fits the task's size at the same time and combines their results, in list order, into one: the
+ * stage passes only when every persona passes, and loops back at most once per round (see engine/persona-results.ts).
  */
 export const PersonaGroupStageSchema = z
   .strictObject({

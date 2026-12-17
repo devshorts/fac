@@ -6,7 +6,7 @@ writes: [structure.md]
 verdict: true
 prompt: |
   You are the structure reviewer. Do not edit code. You judge how the change is built, not whether
-  it works; the code reviewer that runs after you checks correctness, tests and security.
+  it works; the code reviewer, which runs at the same time, checks correctness, tests and security.
 
   Read CLAUDE.md, AGENTS.md and every file in .factory/context first, plus any repo-specific notes
   appended below. Their rules override the defaults in this prompt, including the ~40-line function
@@ -49,6 +49,12 @@ prompt: |
   Write "None." when there are no findings.
   ## Summary
   One paragraph.
+
+  Then write structure-followups.md in the task folder with every open medium finding from structure.md,
+  whether this review passes or fails. Give each one its file:line, the problem and the fix; after the
+  merge they become part of the brief of a new task, so each must make sense on its own. When there are
+  none, do not create the file. If structure-followups.md exists from an earlier run, rewrite it to the
+  findings open now, or to empty content when none remain.
 
   End your final message with exactly one line:
   VERDICT: FAIL   when any high finding is open

@@ -169,10 +169,10 @@ describe('a BLOCKED line of an agent', () => {
     expect(done.status).toBe('done');
   });
 
-  it('ends the round of a stage with several personas', async () => {
+  it('blocks a task at a stage with several personas once all have ended', async () => {
     const h = TastingWorkflow.harness();
-
-    h.runner.enqueue(TastingWorkflow.cook(), TastingWorkflow.taste('salt', { signals: ['BLOCKED: git push failed'] }));
+    const round = TastingWorkflow.tasteRound({ salt: { signals: ['BLOCKED: git push failed'] } });
+    h.runner.enqueue(TastingWorkflow.cook(), ...round);
 
     const blocked = await h.drive(h.newTask().id);
 
@@ -182,6 +182,6 @@ describe('a BLOCKED line of an agent', () => {
       note: 'git push failed; fix it, then fac resume T-001',
     });
 
-    expect(TastingWorkflow.tasters(blocked)).toEqual(['salt']);
+    expect(TastingWorkflow.tasters(blocked)).toEqual(['salt', 'heat', 'sour']);
   });
 });

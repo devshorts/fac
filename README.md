@@ -100,7 +100,7 @@ limits the total for the task. Rebase conflicts count only against their stage's
 `fac new --size` sets. A task created with `--size` skips intake, so its brief goes to the next stage
 as you wrote it. Small tasks skip planning and design, and medium tasks skip the plan critique and
 design. One review stage checks the branch: the structure-reviewer persona (medium and large tasks)
-looks for duplication, leaking abstractions and poor organization, then the reviewer persona (every
+looks for duplication, leaking abstractions and poor organization while the reviewer persona (every
 task) checks correctness and tests. When either fails, the task goes back to build with the findings
 of both, at most once (onFail build, maxLoops 1) before the task blocks.
 
@@ -355,7 +355,7 @@ tui:
 ## Queue
 
 `fac new` puts a task at the bottom of the queue. fac starts the highest queued task that is not held
-and whose dependencies are done whenever fewer than `maxParallel` agents work (top level of
+and whose dependencies are done whenever fewer than `maxParallel` tasks are at work (top level of
 `.factory/factory.yaml`, default 3). Tasks waiting at a gate do not count. Each driver starts the next
 tasks when its own task rests; `fac` and every queue command do the same.
 

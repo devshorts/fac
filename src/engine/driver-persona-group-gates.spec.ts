@@ -12,6 +12,7 @@ const NO_HUMAN: TasteOptions = { signals: ['NEEDS_HUMAN: NO'] };
 const YES_HUMAN: TasteOptions = { signals: ['NEEDS_HUMAN: YES'] };
 const BLAND_NO: TasteOptions = { signals: ['BLAND: NO'] };
 const BLAND_YES: TasteOptions = { signals: ['BLAND: YES'] };
+const NOTED = { turns: [{ text: 'Noted.' }] };
 const NOT_WHEN_SMALL = { sizes: ['medium' as const, 'large' as const] };
 const SKIP_IF_NOT_BLAND = { skipUnless: { stage: 'taste', signal: 'BLAND' } };
 
@@ -244,14 +245,14 @@ describe('a reply at the gate of a stage with several personas', () => {
 
     h.app.reply(waiting.id, 'Less of everything.', 'cli');
     h.app.say(waiting.id, 'And hurry.');
-    h.runner.enqueue({ turns: [{ text: 'Noted.' }] }, ...tasteRound());
+    h.runner.enqueue(NOTED, NOTED, NOTED, ...tasteRound());
     await h.drive(waiting.id);
 
-    expect(resumed(h.runner.runs.slice(5))).toEqual(first);
+    expect(resumed(h.runner.runs.slice(7))).toEqual(first);
   });
 });
 
-describe('a late message to the last persona of a round', () => {
+describe('a late message to the personas of a round', () => {
   it('stays in the round, so a reply still reaches every persona', async () => {
     const h = harness({ taste: { gate: 'human' } });
     const task = h.newTask();
@@ -260,16 +261,17 @@ describe('a late message to the last persona of a round', () => {
       h.app.say(task.id, 'One more thing.');
     };
 
-    h.runner.enqueue(cook(), ...tasteRound({ sour: { after: sayMore } }), { turns: [{ text: 'Noted.' }] });
+    h.runner.enqueue(cook(), ...tasteRound({ sour: { after: sayMore } }), NOTED, NOTED, NOTED);
     const waiting = await h.drive(task.id);
 
     h.app.reply(task.id, 'Less of everything.', 'cli');
     h.runner.enqueue(...tasteRound());
     const again = await h.drive(task.id);
 
-    expect(tasters(waiting)).toEqual(['salt', 'heat', 'sour', 'sour']);
-    expect(tasters(again).slice(4)).toEqual(['salt', 'heat', 'sour']);
-    expect(resumed(h.runner.runs.slice(5))).toEqual(sessions(tastings(waiting).slice(0, 3)));
+    expect(tasters(waiting)).toHaveLength(6);
+    expect(new Set(tasters(waiting).slice(3))).toEqual(new Set(['salt', 'heat', 'sour']));
+    expect(tasters(again).slice(6)).toEqual(['salt', 'heat', 'sour']);
+    expect(resumed(h.runner.runs.slice(7))).toEqual(sessions(tastings(waiting).slice(0, 3)));
   });
 });
 

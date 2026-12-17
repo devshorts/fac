@@ -8,6 +8,7 @@ import {
   parseClaudeLine,
   RESUME_TARGET_NOT_FOUND,
   TASK_FILES_TOOLS,
+  taskFolderRules,
 } from './claude-protocol.js';
 import { readFixture } from './testing/run-request-factory.js';
 
@@ -129,6 +130,25 @@ describe('buildClaudeArgs', () => {
     expect(args).not.toContain('--setting-sources');
   });
 
+  it('lets a task-files session write only inside its extra dirs', () => {
+    const args = buildClaudeArgs(input({ addDirs: ['/a/task', '/b'], checkCommand: 'make check' }), {
+      kind: 'new',
+      id: 'sid-8',
+    });
+
+    expect(args).not.toContain('Write');
+    expect(args).not.toContain('Edit');
+
+    const tools = args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--append-system-prompt'));
+    expect(tools).toEqual([...TASK_FILES_TOOLS, 'Edit(//a/task/**)', 'Edit(//b/**)', 'Bash(make check)']);
+  });
+
+  it('gives a full session no folder rules', () => {
+    const args = buildClaudeArgs(input({ permissions: 'full', addDirs: ['/a/task'] }), { kind: 'new', id: 'sid-9' });
+
+    expect(args.filter(arg => arg.startsWith('Edit'))).toEqual([]);
+  });
+
   it('appends check rules after the task-files tools and before persona tools', () => {
     const args = buildClaudeArgs(
       input({ checkCommand: 'pnpm check && pnpm build', allowedTools: ['Bash(pnpm test:*)'] }),
@@ -183,6 +203,13 @@ describe('buildClaudeArgs', () => {
 
     expect(args).toEqual(buildClaudeArgs(input({ permissions: 'full', allowedTools: ['WebFetch'] }), session));
     expect(args).not.toContain('Bash(pnpm check)');
+  });
+});
+
+describe('taskFolderRules', () => {
+  it('gives one absolute Edit rule per folder', () => {
+    expect(taskFolderRules(['/a/b', '/c'])).toEqual(['Edit(//a/b/**)', 'Edit(//c/**)']);
+    expect(taskFolderRules([])).toEqual([]);
   });
 });
 

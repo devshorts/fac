@@ -70,7 +70,7 @@ fac new "<title>" --size small|medium|large
 
 Write the brief from what the user told you: the problem, the desired behaviour, and any
 constraints they named. Do not invent requirements. The task joins the queue at the bottom and
-starts when a slot is free (`maxParallel` in `.factory/factory.yaml` caps how many agents work at
+starts when a slot is free (`maxParallel` in `.factory/factory.yaml` caps how many tasks are at work at
 once). Add `--after <id>` (repeatable) when it must wait for another task to be done, or `--hold`
 to keep it from starting until it is released. Add `--parent <id>` when it is one part of an existing
 task: its agents then see the parent and the other parts. It does not wait for the parent; order the

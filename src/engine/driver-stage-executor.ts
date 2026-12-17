@@ -39,6 +39,7 @@ import { latestRound, nextRound } from '../tasks/latest-round.js';
 import { parseBlockedReason } from './blocked-report.js';
 import { buildCommandEnv } from './command-env.js';
 import { JudgedPersonaRuns, type JudgedRunInput } from './driver-judged-persona-runs.js';
+import { RunChannelFan } from './driver-run-channel.js';
 import { StageGateFiles } from './driver-stage-gate-files.js';
 import { combinePersonaResults, type PersonaOutcome, type PersonaResult } from './persona-results.js';
 import { parseRebaseConflict } from './rebase-conflict.js';
@@ -187,31 +188,34 @@ export class StageExecutor {
   }
 
   /**
-   * Runs the entries of one round, one after another, and combines their results. A failure or an error does not end the
-   * round; a block, a pause, a stop or an interrupt does. The entries are picked once, since a run can change the task's
-   * size.
+   * Starts every entry of one round at once, waits for all of them and combines their results in list order. No result
+   * ends the runs of the others; a pause, a stop or an interrupt reaches them all. The entries are picked once, since a
+   * run can change the task's size.
    */
   private async personaGroup(stage: PersonaGroupStage, run: StageRun): Promise<PersonaOutcome> {
     const { record, channel } = run;
     this.gateFiles.clear(stage, record.taskId);
     const round = nextRound(record.state.runs, stage.name);
-    const finished: FinishedEntry[] = [];
 
-    for (const { entry, resumeSessionId } of this.roundEntries(stage, run)) {
-      const outcome = await this.personaRunOrError({ stage, entry, round, resumeSessionId }, run);
-      finished.push({ ...outcome, entry });
-      const { kind } = outcome.result;
-      if (kind === 'blocked' || kind === 'stopped' || record.halted || channel.control() !== 'continue') {
-        break;
+    const finished = await RunChannelFan.runAll(
+      channel,
+      this.roundEntries(stage, run),
+      async ({ entry, resumeSessionId }, branch): Promise<FinishedEntry> => {
+        const outcome = await this.personaRunOrError(
+          { stage, entry, round, resumeSessionId },
+          { ...run, channel: branch }
+        );
+
+        return { ...outcome, entry };
       }
-    }
+    );
 
     const result = combinePersonaResults(finished);
 
     return this.gateFiles.withMergedGate({ stage, taskId: record.taskId, finished, result });
   }
 
-  /** A persona fac cannot run counts as an error of that persona, so the rest of the round still runs. */
+  /** A persona fac cannot run counts as an error of that persona, so the results of the others still count. */
   private async personaRunOrError(input: JudgedRunInput, run: StageRun): Promise<PersonaResult> {
     try {
       return await this.judgedRuns.run(input, run);

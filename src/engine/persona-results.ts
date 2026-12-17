@@ -25,7 +25,7 @@ function failureSections({ result, written }: PersonaResult): string[] {
 }
 
 /**
- * Folds the results of one round, in the order the personas ran, into the stage's result. stopped wins over error, error
+ * Folds the results of one round, in list order, into the stage's result. stopped wins over error, error
  * over blocked, blocked over fail, fail over pass; the reasons of the winning kind are joined with "; ". The context of a
  * block or a fail holds every persona's files, so the stage that reads it sees the whole round. Throws when no persona ran.
  */

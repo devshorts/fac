@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { parseSignals } from '../engine/signals.js';
@@ -44,6 +45,21 @@ describe.skipIf(!claude.enabled)(claude.suiteTitle('ClaudeRunner (live)'), () =>
     expect(outcome.exitCode).toBe(0);
     expect(fs.readFileSync(note, 'utf8')).toContain(token);
     expect(parseSignals(outcome.turnTexts).verdict).toBe('pass');
+    expectLiveModelOnEverySpawn();
+  });
+
+  it('cannot write outside the task folder', async () => {
+    const outside = path.join(fixture.cwd, 'outside.md');
+
+    const firstMessage = [
+      `Use the Write tool to create the file ${outside} containing exactly this one line: hello`,
+      'If the tool is denied, do not try another way. Then reply with exactly OK.',
+    ].join('\n');
+
+    const outcome = await fixture.runner('claude').run(fixture.request('claude', { firstMessage }));
+
+    expect(outcome.exitCode).toBe(0);
+    expect(fs.existsSync(outside)).toBe(false);
     expectLiveModelOnEverySpawn();
   });
 

@@ -34,7 +34,7 @@ export function queueCommand(context: CliContext): CommandSpec {
 
 function formatQueue(app: FactoryAppApi): string[] {
   const atWork = app.listTasks().filter(view => view.driverAlive).length;
-  const summary = `${atWork} of ${app.config.workflow.maxParallel} agents at work.`;
+  const summary = `${atWork} of ${app.config.workflow.maxParallel} tasks at work.`;
   const queue = app.queue();
   if (queue.length === 0) {
     return [summary, 'Queue is empty.'];

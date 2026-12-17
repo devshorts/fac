@@ -63,7 +63,8 @@ describe("this repo's own .factory/factory.yaml", () => {
     const text = fs.readFileSync(path.join(REPO_ROOT, '.factory', 'factory.yaml'), 'utf8');
 
     expect(text).toContain(
-      '# maxParallel: how many agents may work at once; fac starts queued tasks up to this cap (default 3).'
+      '# maxParallel: how many tasks may be at work at once, each with one or more agents; fac starts queued tasks\n' +
+        '# up to this cap (default 3).'
     );
 
     expect(text).toMatch(/^maxParallel: [1-9]\d*$/m);

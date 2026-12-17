@@ -10,8 +10,6 @@ export const TASK_FILES_TOOLS: readonly string[] = [
   'Read',
   'Glob',
   'Grep',
-  'Write',
-  'Edit',
   'Bash(git diff:*)',
   'Bash(git log:*)',
   'Bash(git show:*)',
@@ -83,6 +81,11 @@ export function checkCommandRules(command: string): string[] {
   return parsed.segments.map(segment => `Bash(${segment})`);
 }
 
+/** "/a/b" -> "Edit(//a/b/**)". Claude applies Edit rules to Write too. addDirs are absolute. */
+export function taskFolderRules(addDirs: readonly string[]): string[] {
+  return addDirs.map(dir => `Edit(/${dir}/**)`);
+}
+
 function permissionArgs(input: ClaudeArgsInput): string[] {
   if (input.permissions === 'task-files') {
     const checkRules = input.checkCommand === undefined ? [] : checkCommandRules(input.checkCommand);
@@ -92,6 +95,7 @@ function permissionArgs(input: ClaudeArgsInput): string[] {
       'dontAsk',
       '--allowedTools',
       ...TASK_FILES_TOOLS,
+      ...taskFolderRules(input.addDirs),
       ...checkRules,
       ...input.allowedTools,
     ];

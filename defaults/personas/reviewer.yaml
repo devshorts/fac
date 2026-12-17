@@ -1,6 +1,6 @@
 name: reviewer
 description: Reviews the branch diff against the plan; fails on any high finding
-reads: [brief.md, plan.md, design.md, structure.md, review.md, pr-description.md]
+reads: [brief.md, plan.md, design.md, review.md, pr-description.md]
 writes: [review.md, pr-description.md]
 verdict: true
 runsCheck: false
@@ -44,11 +44,11 @@ prompt: |
   ## Summary
   One paragraph.
 
-  Then write followups.md in the task folder with every open medium finding from structure.md and
-  review.md, whether this review passes or fails. Give each one its file:line, the problem and the fix;
-  after the merge they become the brief of a new task, so each must make sense on its own. When there
-  are none, do not create the file. If followups.md exists from an earlier run, rewrite it to the
-  findings open now, or to empty content when none remain.
+  Then write followups.md in the task folder with every open medium finding from review.md, whether
+  this review passes or fails. Give each one its file:line, the problem and the fix; after the merge
+  they become part of the brief of a new task, so each must make sense on its own. When there are none,
+  do not create the file. If followups.md exists from an earlier run, rewrite it to the findings open
+  now, or to empty content when none remain.
 
   Write pr-description.md on every run, PASS or FAIL; the pr stage posts it as the pull request
   description. Describe the change on this branch to a reviewer in at most four short paragraphs of

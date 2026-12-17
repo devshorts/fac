@@ -39,8 +39,9 @@
 # a stage when `fac new --size` set the size; a size from a SIZE line does not count. A skipped stage
 # records a skipped run and moves on without stopping at its gate.
 #
-# `personas` in place of `persona` runs several personas in one stage, in order, each with its own
+# `personas` in place of `persona` runs several personas in one stage at the same time, each with its own
 # optional `sizes`. The stage fails when any of them fails, and goes back once with all their findings.
+# They share the task's worktree, also when they edit it.
 #
 # `waitForDependencies: true` on a persona or run stage holds a task before that stage until every
 # task it depends on is done. The task is then `awaiting_tasks`: it uses no maxParallel slot and goes on
@@ -51,7 +52,8 @@
 # FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, FAC_VAR_<NAME> for each entry in vars, and
 # FAC_CLI, the quoted command that runs this fac: eval "$FAC_CLI"' pr-body "$FAC_TASK_ID"'.
 #
-# maxParallel: how many agents may work at once; fac starts queued tasks up to this cap (default 3).
+# maxParallel: how many tasks may be at work at once, each with one or more agents; fac starts queued tasks
+# up to this cap (default 3).
 #
 # briefPersona (optional) names the persona that updates the brief of a task that has not started when
 # you run `fac say` on it (default brief-editor). It does not count against maxParallel.
@@ -279,7 +281,12 @@ stages:
       if ! eval "$FAC_CLI"' queue-parts "$FAC_TASK_ID" part-2.md part-3.md'; then
         echo "not every part of this task was queued; the briefs are in $FAC_TASK_DIR" >&2
       fi
-      followups="$FAC_TASK_DIR/followups.md"
+      followups="$FAC_TASK_DIR/merged-followups.md"
+      for findings in "$FAC_TASK_DIR/structure-followups.md" "$FAC_TASK_DIR/followups.md"; do
+        if grep -q '[^[:space:]]' "$findings" 2>/dev/null; then
+          cat "$findings" && echo
+        fi
+      done > "$followups" || echo "could not collect the open findings in $followups" >&2
       if grep -q '[^[:space:]]' "$followups" 2>/dev/null; then
         if ! eval "$FAC_CLI"' new --hold --brief-file "$followups" "Follow-ups from $FAC_TASK_ID: $FAC_TASK_TITLE"'; then
           echo "the follow-up task was not created; the open findings are in $followups" >&2

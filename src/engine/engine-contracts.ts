@@ -85,7 +85,7 @@ export type InboxEffect =
   | { kind: 'none' }
   /** Resume the session of each persona in the current stage's latest round with this text, then re-evaluate the gate. */
   | { kind: 'revise'; text: string }
-  /** Resume the last session of the current stage with this text; state unchanged afterwards. */
+  /** Resume each session of the current stage's latest round with this text; state unchanged afterwards. */
   | { kind: 'chat'; text: string };
 
 /**

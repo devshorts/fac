@@ -70,7 +70,7 @@ describe('fac queue', () => {
     expect(await cli.order()).toEqual(['T-001', 'T-002', 'T-003']);
   });
 
-  it('prints the agents at work and a numbered queue with markers', async () => {
+  it('prints the tasks at work and a numbered queue with markers', async () => {
     const cli = new QueueCli();
     cli.held('Add dark mode toggle', 'Split the stats view');
     await cli.run('queue', 'after', 'T-002', 'T-001');
@@ -79,7 +79,7 @@ describe('fac queue', () => {
     const output = await cli.run('queue');
 
     expect(output.split('\n')).toEqual([
-      '0 of 3 agents at work.',
+      '0 of 3 tasks at work.',
       '1. T-001  Add dark mode toggle  [held by cli]',
       '2. T-002  Split the stats view  [waits for T-001] [held by skill: waits for design]',
     ]);
@@ -88,7 +88,7 @@ describe('fac queue', () => {
   it('says when the queue is empty', async () => {
     const cli = new QueueCli();
 
-    expect(await cli.run('queue')).toBe('0 of 3 agents at work.\nQueue is empty.');
+    expect(await cli.run('queue')).toBe('0 of 3 tasks at work.\nQueue is empty.');
   });
 });
 

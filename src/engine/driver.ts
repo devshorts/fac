@@ -8,6 +8,7 @@ import type { ProcessLauncher, ShellRunner } from '../process/process-launcher.j
 import type { AgentRunner } from '../runners/runner.js';
 import type { DriverLock, TaskStore } from '../tasks/task-store.js';
 import type { StageResult } from './engine-contracts.js';
+import type { StageSession } from './stage-session.js';
 
 import { tasksById, waitsFor } from '../queue/task-queue.js';
 import { readBriefChat } from '../tasks/brief-chat.js';
@@ -17,7 +18,7 @@ import { BaseRefresher } from './driver-base-refresher.js';
 import { HeldLock } from './driver-held-lock.js';
 import { InboxReader, type UnreadEvent } from './driver-inbox-reader.js';
 import { PersonaRuns } from './driver-persona-runs.js';
-import { InboxRunChannel } from './driver-run-channel.js';
+import { InboxRunChannel, RunChannelFan, type StageRunChannel } from './driver-run-channel.js';
 import { StageExecutor } from './driver-stage-executor.js';
 import { TaskRecord } from './driver-task-record.js';
 import { pollUntil } from './driver-wait.js';
@@ -47,6 +48,10 @@ interface NextEvent {
   event: InboxEvent;
   cursor?: number;
 }
+
+/** How one persona took a chat. */
+type ChatOutcome =
+  { kind: 'delivered' } | { kind: 'failed'; persona: string; reason: string } | { kind: 'sessionMissing' };
 
 export const INTERRUPTED_NOTE = 'driver interrupted';
 export const INTERRUPTED_EXIT_CODE = 130;
@@ -86,21 +91,18 @@ export class TaskDriver {
     }
   }
 
-  /** Kills live children and parks the task as paused. Called from SIGTERM/SIGINT handlers. */
+  /**
+   * Parks the task as paused and kills live children. Called from SIGTERM/SIGINT handlers. The task is parked first,
+   * because the drive can end and release its lock while the last children die.
+   */
   async interrupt(): Promise<void> {
     this.halted = true;
+    const { held } = this;
+    if (held !== undefined) {
+      this.parkInterrupted(held.taskId);
+    }
     await this.deps.launcher.killAll();
-    const held = this.held;
-    if (held === undefined) {
-      return;
-    }
-
-    const task = this.deps.store.load(held.taskId);
-    if (task.status === 'ready' || task.status === 'running') {
-      const now = this.deps.env.now().toISOString();
-      this.deps.store.save({ ...task, status: 'paused', note: INTERRUPTED_NOTE, updatedAt: now });
-    }
-    held.release();
+    held?.release();
   }
 
   wasInterrupted(): boolean {
@@ -166,38 +168,45 @@ export class TaskDriver {
     record.replace(applyStageResult({ task: record.state, workflow, result, now: record.nowIso() }));
   }
 
+  /** Sends the text to every session of the current stage's latest round at once. */
   private async chat(record: TaskRecord, input: { text: string; deferred: InboxEvent[] }): Promise<void> {
-    const stage = record.state.stage;
-    const session = this.personaRuns.lastSession(record, stage);
-    if (session === undefined) {
-      this.holdForNextRun(record, { texts: [input.text], note: heldMessagesNote({ stage }) });
+    const { stage } = record.state;
+    const { text } = input;
+    const sessions = this.personaRuns.sessions(record, stage);
+    if (sessions.length === 0) {
+      this.holdForNextRun(record, { texts: [text], note: heldMessagesNote({ stage }) });
 
       return;
     }
 
-    const channel = new InboxRunChannel(this.deps.store, record);
+    const source = new InboxRunChannel(this.deps.store, record);
+
+    const outcomes = await RunChannelFan.runAll(source, sessions, (session, channel) =>
+      this.chatWith(record, session, { text, channel })
+    );
+
+    for (const { persona, reason } of outcomes.filter(outcome => outcome.kind === 'failed')) {
+      record.update(task => ({ ...task, note: withNote(task.note, `chat failed for ${persona}: ${reason}`) }));
+    }
+    if (outcomes.some(outcome => outcome.kind === 'sessionMissing')) {
+      this.holdForNextRun(record, { texts: [text, ...source.takeMessages()], note: missingSessionNote(stage) });
+    }
+    input.deferred.push(...source.leftoversWithControl());
+  }
+
+  private async chatWith(
+    record: TaskRecord,
+    { persona: name, sessionId, round }: StageSession,
+    input: { text: string; channel: StageRunChannel }
+  ): Promise<ChatOutcome> {
     try {
-      const { sessionId, round } = session;
-      const persona = this.personaRuns.persona(session.persona);
+      const persona = this.personaRuns.persona(name);
+      const { stage } = record.state;
+      const { outcome } = await this.personaRuns.chat({ ...input, record, stage, persona, round, sessionId });
 
-      const { outcome } = await this.personaRuns.chat({
-        record,
-        channel,
-        stage,
-        persona,
-        round,
-        text: input.text,
-        sessionId,
-      });
-
-      if (outcome.sessionMissing === true) {
-        const texts = [input.text, ...channel.takeMessages()];
-        this.holdForNextRun(record, { texts, note: missingSessionNote(stage) });
-      }
+      return { kind: outcome.sessionMissing === true ? 'sessionMissing' : 'delivered' };
     } catch (error) {
-      record.update(task => ({ ...task, note: withNote(task.note, `chat failed: ${(error as Error).message}`) }));
-    } finally {
-      input.deferred.push(...channel.leftoversWithControl());
+      return { kind: 'failed', persona: name, reason: (error as Error).message };
     }
   }
 
@@ -310,6 +319,14 @@ export class TaskDriver {
     }
 
     return record;
+  }
+
+  private parkInterrupted(taskId: string): void {
+    const { store, env } = this.deps;
+    const task = store.load(taskId);
+    if (task.status === 'ready' || task.status === 'running') {
+      store.save({ ...task, status: 'paused', note: INTERRUPTED_NOTE, updatedAt: env.now().toISOString() });
+    }
   }
 
   /** A moved branch may have new dependencies, so setup runs again. */

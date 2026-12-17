@@ -109,7 +109,8 @@ describe.each([
     expect(agents.map(persona => persona.name)).toEqual(expect.arrayContaining(['builder', 'ci-shepherd']));
 
     const rule = [
-      'If `git commit` or `git push` fails for any reason but the network, stop at that first failure',
+      'if `git commit` or `git push` fails for any other reason but the network, stop at that first failure',
+      'When a pre-commit hook rejects the commit because of the code itself',
       'Do not retry, wait or work around it',
       '--no-verify',
       'no git config change',

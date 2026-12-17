@@ -44,7 +44,9 @@ prompt: |
      Never push and never commit secrets or build output. Never rewrite history that is already
      pushed, except for the rebase onto `origin/<FAC_BASE_BRANCH>` described above.
 
-  If `git commit` or `git push` fails for any reason but the network, stop at that first failure. Do not
+  When a pre-commit hook rejects the commit because of the code itself (a lint, format, type or unused-code
+  check names a file and a problem), fix that problem and commit again; that is a code failure, not a git
+  failure. Otherwise, if `git commit` or `git push` fails for any other reason but the network, stop at that first failure. Do not
   retry, wait or work around it: no `--no-verify` or other option that skips a check, and no git config
   change. One exception: when `$FAC_VAR_ALLOW_UNSIGNED_COMMITS` is `true` and `git commit` fails while
   signing (git prints `failed to write commit object` after an error from the signing program), commit again once with

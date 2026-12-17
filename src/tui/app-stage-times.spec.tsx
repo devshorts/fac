@@ -11,7 +11,6 @@ import { RunTimes } from '../testing/run-times.js';
 import { SettableClockEnv } from '../testing/settable-clock-env.js';
 import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
-import { taskStats } from '../views/task-stats.js';
 import { plainLine } from './text/styled-text.js';
 
 const SHOW_FINISHED = 'A';
@@ -92,7 +91,7 @@ const COOKED = RunTimes.run({ stage: 'cook', persona: 'chef', from: 0, to: 60 })
 /** What `fac stats <id>` prints in the COST column, by the STAGE column. */
 function statsCosts(task: TaskState, config: FactoryConfig): Partial<Record<string, string>> {
   const stageOrder = config.workflow.stages.map(({ name }) => name);
-  const rows = formatTaskStats(taskStats(task, stageOrder)).split('\n').slice(2);
+  const rows = formatTaskStats(task, stageOrder).split('\n').slice(2);
   const cells = rows.map(row => row.trim().split(/ {2,}/));
   const costColumn = cells[0]?.indexOf('COST') ?? -1;
 

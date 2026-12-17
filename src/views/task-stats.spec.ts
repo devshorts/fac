@@ -3,7 +3,16 @@ import { describe, expect, it } from 'vitest';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { costLabel, factoryStats, median, runWallMs, taskStats, timeToMergeMs, tokensLabel } from './task-stats.js';
+import {
+  costLabel,
+  factoryStats,
+  median,
+  runWallMs,
+  statsRows,
+  taskStats,
+  timeToMergeMs,
+  tokensLabel,
+} from './task-stats.js';
 
 const CREATED = '2026-02-01T10:00:00.000Z';
 const MINUTE = 60_000;
@@ -121,6 +130,68 @@ describe('taskStats models', () => {
       ['build', ['opus', 'sonnet (low)']],
       ['merge', []],
     ]);
+  });
+});
+
+describe('statsRows', () => {
+  function tasted(persona: string, span: readonly [number, number], extra: Partial<RunRecord>): RunRecord {
+    return ranFor('taste', span, { runId: `${persona}-${span[0]}`, persona, ...extra });
+  }
+
+  it('splits a stage by persona when its runs name several', () => {
+    const tasting = task(
+      [
+        ranFor('cook', [0, 2], { persona: 'chef', costUsd: 1 }),
+        ranFor('taste', [2, 3], { kind: 'setup' }),
+        tasted('salt', [3, 7], { round: 1, model: 'opus', inputTokens: 10, costUsd: 0.5 }),
+        tasted('heat', [3, 5], { round: 1, model: 'sonnet', inputTokens: 20, costUsd: 0.25 }),
+        tasted('sour', [3, 4], { round: 1 }),
+        tasted('salt', [8, 9], { round: 2, model: 'sonnet', inputTokens: 1, costUsd: 0.125 }),
+        tasted('heat', [8, 11], { round: 2, model: 'sonnet' }),
+        ranFor('serve', [11, 11], { kind: 'skipped' }),
+      ],
+      { loops: { taste: 1 } }
+    );
+
+    const rows = statsRows(tasting, ['cook', 'taste', 'serve']);
+
+    expect(rows).toEqual([
+      { stage: 'cook', models: ['default'], wallMs: 2 * MINUTE, runs: 1, loops: 0, usage: { costUsd: 1 } },
+      { stage: 'taste', models: [], wallMs: MINUTE, runs: 1, loops: 1, usage: {} },
+      {
+        stage: 'taste',
+        persona: 'salt',
+        models: ['opus', 'sonnet'],
+        wallMs: 5 * MINUTE,
+        runs: 2,
+        loops: 1,
+        usage: { inputTokens: 11, costUsd: 0.625 },
+      },
+      {
+        stage: 'taste',
+        persona: 'heat',
+        models: ['sonnet'],
+        wallMs: 5 * MINUTE,
+        runs: 2,
+        loops: 1,
+        usage: { inputTokens: 20, costUsd: 0.25 },
+      },
+      { stage: 'taste', persona: 'sour', models: ['default'], wallMs: MINUTE, runs: 1, loops: 1, usage: {} },
+    ]);
+
+    const { total } = taskStats(tasting, []);
+    const sum = (pick: (row: (typeof rows)[number]) => number) => rows.reduce((all, row) => all + pick(row), 0);
+    expect(sum(row => row.wallMs)).toBe(total.wallMs);
+    expect(sum(row => row.runs)).toBe(total.runs);
+    expect(sum(row => row.usage.inputTokens ?? 0)).toBe(total.usage.inputTokens);
+    expect(sum(row => row.usage.costUsd ?? 0)).toBe(total.usage.costUsd);
+  });
+
+  it('keeps one row without a persona for a stage that one persona ran', () => {
+    const rows = statsRows(task([tasted('salt', [0, 1], {}), tasted('salt', [1, 2], {})]), ['taste']);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).not.toHaveProperty('persona');
   });
 });
 

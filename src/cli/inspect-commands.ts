@@ -39,7 +39,8 @@ export function inspectCommands(context: CliContext): CommandSpec[] {
 function logsCommand(context: CliContext): CommandSpec {
   return {
     name: 'logs',
-    description: "Print the latest run's log for a task (formatted agent turns, tool calls and command output)",
+    description:
+      'Print the log of the latest run, or of every agent of the latest round (formatted turns, tool calls and command output)',
     group: 'Inspect',
     arguments: [{ syntax: '<id>', description: 'Task id, e.g. T-001' }],
     options: [

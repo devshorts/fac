@@ -155,13 +155,37 @@ describe('fac stats <id>', () => {
     ]);
   });
 
-  it('counts every persona run of a stage that runs several', async () => {
+  it('prints a row per persona of a stage that runs several', async () => {
     const h = TastingWorkflow.harness();
     const task = await TastingWorkflow.failedTask(h);
 
     const { tableRows } = await run(h, ['stats', task.id]);
 
-    expect(rowFor(tableRows, 'taste')[7]).toBe('3');
+    const runsColumn = tableRows.slice(3).map(cells => [cells[0], cells[7]]);
+
+    expect(runsColumn).toEqual([
+      ['cook', '1'],
+      ['taste (salt)', '1'],
+      ['taste (heat)', '1'],
+      ['taste (sour)', '1'],
+      ['TOTAL', '4'],
+    ]);
+  });
+
+  it('keeps one entry per stage in --json when a stage runs several personas', async () => {
+    const h = TastingWorkflow.harness();
+    const task = await TastingWorkflow.failedTask(h);
+
+    const { output } = await run(h, ['stats', task.id, '--json']);
+
+    const { stages } = JSON.parse(output) as TaskStats;
+
+    expect(stages.map(({ stage, runs }) => [stage, runs])).toEqual([
+      ['cook', 1],
+      ['taste', 3],
+    ]);
+
+    expect(stages[1]).not.toHaveProperty('persona');
   });
 
   it('prints - for cost a task never reported', async () => {

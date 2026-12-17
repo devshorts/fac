@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { WorkflowSchema } from '../config/schema.js';
-import { agentRun, commandRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { agentRun, commandRun, taskView, type TaskViewOptions, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { RunTimes } from '../testing/run-times.js';
 import {
   briefChatLabel,
   compactStatusLine,
@@ -15,6 +16,7 @@ import {
   stagePersona,
   stageStartedAt,
   waitingLabel,
+  workingPersonas,
 } from './task-labels.js';
 
 describe('sessionResumeCommandLine', () => {
@@ -254,5 +256,33 @@ describe('briefChatLabel', () => {
     expect(briefChatLabel(undefined)).toBe('-');
     expect(briefChatLabel({ status: 'updating', runs: [] })).toBe('updating');
     expect(briefChatLabel({ status: 'failed', runs: [], error: 'exit 2' })).toBe('failed: exit 2');
+  });
+});
+
+describe('workingPersonas', () => {
+  const runs = [
+    RunTimes.run({ stage: 'taste', persona: 'salt', round: 1, from: 10 }),
+    RunTimes.run({ stage: 'taste', persona: 'heat', round: 1, from: 10, to: 20 }),
+    RunTimes.run({ stage: 'taste', persona: 'sour', round: 1, from: 10 }),
+  ];
+
+  it.each<{ name: string; options: Partial<TaskViewOptions>; expected: string[] }>([
+    { name: 'the personas whose run is open', options: {}, expected: ['salt', 'sour'] },
+    { name: 'nobody when the driver is dead', options: { driverAlive: false }, expected: [] },
+    { name: 'nobody when the task is paused', options: { status: 'paused', driverAlive: true }, expected: [] },
+    {
+      name: 'nobody when an earlier driver left the runs open',
+      options: { driverStartedAt: RunTimes.iso(30) },
+      expected: [],
+    },
+    {
+      name: 'nobody during a command',
+      options: { runs: [RunTimes.run({ stage: 'plate', from: 10 })] },
+      expected: [],
+    },
+  ])('names $name', ({ options, expected }) => {
+    const view = taskView('T-001', { status: 'running', driverStartedAt: RunTimes.iso(0), runs, ...options });
+
+    expect(workingPersonas(view)).toEqual(expected);
   });
 });

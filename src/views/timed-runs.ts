@@ -24,7 +24,10 @@ export interface TimedRunsInput {
 }
 
 /** The driver at work started the run and has not ended it. */
-function isLive(run: RunRecord, { driverAlive, driverStartedAt }: TimedRunsInput['view']): boolean {
+export function isLiveRun(
+  run: RunRecord,
+  { driverAlive, driverStartedAt }: Pick<TaskView, 'driverAlive' | 'driverStartedAt'>
+): boolean {
   return (
     run.endedAt === undefined &&
     driverAlive &&
@@ -42,7 +45,7 @@ function runEndMs(run: RunRecord, { view, now }: TimedRunsInput): number {
   if (run.endedAt !== undefined) {
     return startMs + (runWallMs(run) ?? 0);
   }
-  if (isLive(run, view)) {
+  if (isLiveRun(run, view)) {
     return now.getTime();
   }
 
@@ -76,7 +79,7 @@ function ownState(run: RunRecord, personas: ConfiguredWorkflow['personas']): Sta
 
 function runState(run: RunRecord, earlier: readonly TimedRun[], { view, config }: TimedRunsInput): StageRunState {
   if (run.endedAt === undefined) {
-    return isLive(run, view) ? 'running' : 'stopped';
+    return isLiveRun(run, view) ? 'running' : 'stopped';
   }
   if (run.verdict !== undefined || run.sessionId === undefined) {
     return ownState(run, config.personas);

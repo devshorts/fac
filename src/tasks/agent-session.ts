@@ -1,5 +1,7 @@
 import type { RunnerKind } from '../config/schema.js';
-import type { TaskState } from './task-state.js';
+import type { RunRecord, TaskState } from './task-state.js';
+
+import { latestRuns } from './latest-round.js';
 
 export interface AgentSessionNameInput {
   taskId: string;
@@ -19,19 +21,28 @@ export interface AgentSession {
   runner: RunnerKind;
 }
 
-/** The latest run with a session id, runner and persona; undefined when none has all three. */
-export function latestAgentSession(task: Pick<TaskState, 'id' | 'runs'>): AgentSession | undefined {
-  const run = task.runs.findLast(
-    candidate => candidate.sessionId !== undefined && candidate.runner !== undefined && candidate.persona !== undefined
-  );
-
-  if (run?.sessionId === undefined || run.runner === undefined || run.persona === undefined) {
+function sessionOf(taskId: string, run: RunRecord): AgentSession | undefined {
+  if (run.sessionId === undefined || run.runner === undefined || run.persona === undefined) {
     return undefined;
   }
 
   return {
     id: run.sessionId,
-    name: agentSessionName({ taskId: task.id, stage: run.stage, persona: run.persona }),
+    name: agentSessionName({ taskId, stage: run.stage, persona: run.persona }),
     runner: run.runner,
   };
+}
+
+/** The latest run with a session id, runner and persona; undefined when none has all three. */
+export function latestAgentSession(task: Pick<TaskState, 'id' | 'runs'>): AgentSession | undefined {
+  const run = task.runs.findLast(candidate => sessionOf(task.id, candidate) !== undefined);
+
+  return run === undefined ? undefined : sessionOf(task.id, run);
+}
+
+/** The sessions of the round that the newest run with a session belongs to, in latestRuns order; [] when none. */
+export function roundSessions(task: Pick<TaskState, 'id' | 'runs'>): AgentSession[] {
+  const newest = task.runs.findLastIndex(run => sessionOf(task.id, run) !== undefined);
+
+  return latestRuns(task.runs.slice(0, newest + 1)).flatMap(run => sessionOf(task.id, run) ?? []);
 }

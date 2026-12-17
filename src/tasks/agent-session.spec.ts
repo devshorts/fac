@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { RunRecord } from './task-state.js';
 
-import { agentSessionName, latestAgentSession } from './agent-session.js';
+import { agentSessionName, latestAgentSession, roundSessions } from './agent-session.js';
 
 function run(overrides: Partial<RunRecord>): RunRecord {
   return { runId: 'r', stage: 'plan', kind: 'persona', startedAt: '2026-01-01T00:00:00.000Z', ...overrides };
@@ -36,5 +36,31 @@ describe('latestAgentSession', () => {
     const runs = [run({ persona: 'planner', runner: 'claude' }), run({ kind: 'command' })];
 
     expect(latestAgentSession({ id: 'T-007', runs })).toBeUndefined();
+  });
+});
+
+describe('roundSessions', () => {
+  function tasting(persona: string, round: number, sessionId?: string): RunRecord {
+    return run({ runId: `${persona}-${round}`, stage: 'taste', persona, round, runner: 'claude', sessionId });
+  }
+
+  const round = [tasting('salt', 1, 's-1'), tasting('salt', 2, 's-2'), tasting('heat', 2, 's-3')];
+
+  it.each<{ name: string; runs: RunRecord[]; expected: string[] }>([
+    { name: 'no runs', runs: [], expected: [] },
+    { name: 'no run with a session', runs: [tasting('salt', 1)], expected: [] },
+    { name: 'every session of the latest round', runs: round, expected: ['s-2', 's-3'] },
+    {
+      name: 'the round before a later command',
+      runs: [...round, run({ stage: 'plate', kind: 'command' })],
+      expected: ['s-2', 's-3'],
+    },
+    {
+      name: 'a round in which one run has no session',
+      runs: [tasting('salt', 1), tasting('heat', 1, 's-1')],
+      expected: ['s-1'],
+    },
+  ])('lists $name', ({ runs, expected }) => {
+    expect(roundSessions({ id: 'T-007', runs }).map(({ id }) => id)).toEqual(expected);
   });
 });

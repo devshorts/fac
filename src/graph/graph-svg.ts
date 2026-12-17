@@ -1,4 +1,4 @@
-import { graphHeading, loopLabel, runnerLabel } from './graph-labels.js';
+import { graphHeading, loopLabel, runnerLabel, runnerLines } from './graph-labels.js';
 import { ARROW_DEFS, attrs, boxWidthFor, escapeXml, SVG_COLOR, textElement } from './svg-markup.js';
 import {
   type GraphLane,
@@ -14,7 +14,10 @@ import {
 const LAYOUT = {
   margin: 20,
   labelWidth: 80,
+  /** Of a box with one runner line. */
   boxHeight: 52,
+  /** Between the runner lines of a box. */
+  lineHeight: 16,
   columnGap: 36,
   /** Space between rows; also holds the run-count label under each box. */
   rowGap: 28,
@@ -48,11 +51,19 @@ interface Frame {
   nodes: ReadonlyMap<string, GraphNode>;
   columns: ReadonlyMap<string, number>;
   boxWidth: number;
+  boxHeight: number;
   left: number;
 }
 
 function boxWidth(graph: WorkflowGraph): number {
-  return boxWidthFor(graph.nodes.flatMap(node => [node.id, runnerLabel(node.runner)]));
+  return boxWidthFor(graph.nodes.flatMap(node => [node.id, ...runnerLines(node.runner)]));
+}
+
+/** Tall enough for the stage with the most runner lines, so every box of the graph lines up. */
+function boxHeight(graph: WorkflowGraph): number {
+  const mostLines = Math.max(1, ...graph.nodes.map(node => runnerLines(node.runner).length));
+
+  return LAYOUT.boxHeight + (mostLines - 1) * LAYOUT.lineHeight;
 }
 
 function columnX(frame: Frame, stage: string): number {
@@ -90,7 +101,7 @@ function layoutRows(frame: Frame): RowLayout[] {
   return frame.graph.lanes.map(lane => {
     const loops = placeLoops(frame, lane);
     const boxTop = rowTop + headroom(loops);
-    rowTop = boxTop + LAYOUT.boxHeight + LAYOUT.rowGap;
+    rowTop = boxTop + frame.boxHeight + LAYOUT.rowGap;
 
     return { lane, boxTop, loops };
   });
@@ -131,7 +142,7 @@ function stageGroup(frame: Frame, { node, laneStage, boxTop }: StageBox): string
     x,
     y: boxTop,
     width: frame.boxWidth,
-    height: LAYOUT.boxHeight,
+    height: frame.boxHeight,
     rx: 6,
     fill: SVG_COLOR.fill,
     stroke: SVG_COLOR.stroke,
@@ -146,16 +157,18 @@ function stageGroup(frame: Frame, { node, laneStage, boxTop }: StageBox): string
       { x: center, y: boxTop + 22, 'font-size': 13, 'font-weight': 'bold', 'text-anchor': 'middle' },
       node.id
     ),
-    textElement(
-      'runner',
-      { x: center, y: boxTop + 40, 'font-size': 12, 'text-anchor': 'middle' },
-      runnerLabel(node.runner)
+    ...runnerLines(node.runner).map((line, index) =>
+      textElement(
+        'runner',
+        { x: center, y: boxTop + 40 + index * LAYOUT.lineHeight, 'font-size': 12, 'text-anchor': 'middle' },
+        line
+      )
     ),
     gateMarker(node, x + frame.boxWidth, boxTop),
     runs > 0
       ? textElement(
           'runs',
-          { x: center, y: boxTop + LAYOUT.boxHeight + 16, 'font-size': 12, 'text-anchor': 'middle' },
+          { x: center, y: boxTop + frame.boxHeight + 16, 'font-size': 12, 'text-anchor': 'middle' },
           `x${runs}`
         )
       : '',
@@ -168,7 +181,7 @@ function stageGroup(frame: Frame, { node, laneStage, boxTop }: StageBox): string
 
 function nextArrows(frame: Frame, row: RowLayout): string[] {
   const running = row.lane.stages.filter(stage => stage.status !== 'skipped').map(stage => stage.stage);
-  const y = row.boxTop + LAYOUT.boxHeight / 2;
+  const y = row.boxTop + frame.boxHeight / 2;
 
   return running.slice(1).map((to, index) => {
     const from = running[index] ?? to;
@@ -213,7 +226,7 @@ function laneGroup(frame: Frame, row: RowLayout): string {
       : [
           textElement(
             'lane-label',
-            { x: LAYOUT.margin, y: boxTop + LAYOUT.boxHeight / 2 + 5, 'font-size': 13, 'font-weight': 'bold' },
+            { x: LAYOUT.margin, y: boxTop + frame.boxHeight / 2 + 5, 'font-size': 13, 'font-weight': 'bold' },
             lane.size
           ),
         ];
@@ -245,6 +258,7 @@ function frameOf(graph: WorkflowGraph): Frame {
     nodes: new Map(graph.nodes.map(node => [node.id, node])),
     columns: new Map(graph.nodes.map((node, index) => [node.id, index])),
     boxWidth: boxWidth(graph),
+    boxHeight: boxHeight(graph),
     left: LAYOUT.margin + (laneSizes(graph).length === 0 ? 0 : LAYOUT.labelWidth),
   };
 }
@@ -256,7 +270,7 @@ export function renderGraphSvg(graph: WorkflowGraph): string {
   const columns = graph.nodes.length;
   const width = frame.left + columns * frame.boxWidth + (columns - 1) * LAYOUT.columnGap + LAYOUT.margin;
   const lastTop = rows.at(-1)?.boxTop ?? LAYOUT.margin;
-  const height = lastTop + LAYOUT.boxHeight + LAYOUT.rowGap;
+  const height = lastTop + frame.boxHeight + LAYOUT.rowGap;
 
   const root = attrs({
     xmlns: 'http://www.w3.org/2000/svg',

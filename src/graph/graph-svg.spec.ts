@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { GraphFixtures } from '../testing/graph-fixtures.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { renderGraphSvg } from './graph-svg.js';
 import { buildWorkflowGraph } from './workflow-graph.js';
 
@@ -106,6 +107,22 @@ describe('renderGraphSvg', () => {
     expect(count(lane, /<text class="runs"[^>]*>x2<\/text>/)).toBe(3);
     expect(count(lane, /<text class="runs"[^>]*>x1<\/text>/)).toBe(4);
     expect(stageTag(lane, 'synthesize')).toContain('opacity="0.35"');
+  });
+
+  it('draws a line per persona in a box tall enough for the longest list', () => {
+    const config = new TastingWorkflow({ entries: { salt: { sizes: ['medium', 'large'] } } }).config();
+
+    const svg = renderGraphSvg(buildWorkflowGraph(config));
+
+    expect(SyntaxValidator.validate(svg)).toBe(true);
+    const lane = laneBlocks(svg)[0] ?? '';
+    const taste = lane.slice(lane.indexOf('<title>taste:'), lane.indexOf('<title>plate:'));
+    const lines = [...taste.matchAll(/<text class="runner"[^>]* y="(\d+)"[^>]*>([^<]*)<\/text>/g)];
+    expect(lines.map(line => line[2])).toEqual(['salt (claude) [medium, large]', 'heat (claude)', 'sour (claude)']);
+
+    const boxes = [...svg.matchAll(/<rect class="box"[^>]* y="(\d+)"[^>]* height="(\d+)"/g)];
+    expect(new Set(boxes.map(box => Number(box[2])))).toEqual(new Set([52 + 2 * 16]));
+    expect(Number(lines.at(-1)?.[1])).toBeLessThan(Number(boxes[0]?.[1]) + Number(boxes[0]?.[2]));
   });
 
   it('escapes text', () => {

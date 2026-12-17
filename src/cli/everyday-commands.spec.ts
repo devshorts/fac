@@ -11,6 +11,7 @@ import { DriverHarness } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { NODE_REPO_FILES } from '../testing/onboarding-fixture.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
+import { Rendezvous } from '../testing/rendezvous.js';
 import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { TempRepo } from '../testing/temp-repo.js';
 import { buildProgram } from './program.js';
@@ -361,6 +362,67 @@ describe('fac status', () => {
 
     expect(list).toMatch(/^T-001\s+-\s+taste\s+failed\s/m);
     expect(detail).toContain('note       salt exited with code 2');
+  });
+
+  it('lists every run and session of the latest round', async () => {
+    const h = TastingWorkflow.harness();
+    const task = await TastingWorkflow.failedTask(h);
+
+    const lines = (await statusOutput(h, [task.id])).split('\n');
+
+    const tasted = task.runs.filter(run => run.stage === 'taste');
+    expect(tasted).toHaveLength(3);
+
+    expect(lines.filter(line => line.startsWith('last run '))).toEqual(
+      tasted.map(run => `last run   taste (${run.persona}, ${run.runId})`)
+    );
+
+    expect(lines.filter(line => line.startsWith('session '))).toEqual([
+      `session    ${tasted.map(run => `fac ${task.id} taste (${run.persona}) (${run.sessionId})`).join(', ')}`,
+    ]);
+  });
+
+  it('names the agents at work', async () => {
+    const h = TastingWorkflow.harness();
+    const task = h.newTask();
+    const started = new Rendezvous(3, 10_000);
+    const shown = new Rendezvous(3, 10_000);
+    let working = '';
+
+    const during = async () => {
+      await started.arrive();
+      await shown.arrive();
+    };
+
+    const showStatus = async () => {
+      await started.arrive();
+      working = await statusOutput(h, [task.id]);
+      await shown.arrive();
+    };
+
+    h.runner.enqueue(
+      TastingWorkflow.cook(),
+      ...TastingWorkflow.tasteRound({ salt: { during }, heat: { during: showStatus }, sour: { during } }),
+      TastingWorkflow.serve()
+    );
+
+    await h.drive(task.id);
+
+    expect(working).toMatch(/^driver {5}running\nagents {5}salt, heat, sour$/m);
+    expect(await statusOutput(h, [task.id])).toMatch(/^agents {5}-$/m);
+  });
+
+  it('shows one last run without its persona for a stage with one agent', async () => {
+    const cli = new EverydayCli();
+    await cli.run('new', '--no-start', 'Fix', 'typo');
+    const before = await cli.run('status', 'T-001');
+    cli.h.runner.enqueue({ turns: [{ text: 'Taken in.' }] }, { turns: [{ text: 'Built.' }] });
+    const done = await cli.h.drive('T-001');
+
+    const after = await cli.run('status', 'T-001');
+
+    expect(before).toMatch(/^last run {3}-$/m);
+    expect(after).toContain(`last run   build (${done.runs.at(-1)?.runId})\n`);
   });
 });
 

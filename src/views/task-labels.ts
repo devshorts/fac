@@ -4,8 +4,10 @@ import type { Hold, SizeSource, TaskState } from '../tasks/task-state.js';
 
 import { type ConfiguredWorkflow, isPersonaStage, type RunnerKind } from '../config/schema.js';
 import { personaForStage } from '../config/stage-persona.js';
-import { latestAgentSession } from '../tasks/agent-session.js';
+import { type AgentSession, latestAgentSession, roundSessions } from '../tasks/agent-session.js';
+import { latestRuns } from '../tasks/latest-round.js';
 import { formatDuration } from './duration-label.js';
+import { isLiveRun } from './timed-runs.js';
 
 export function statusLabel(view: TaskView): string {
   return view.stale ? `${view.task.status} (stale)` : view.task.status;
@@ -56,11 +58,33 @@ export function compactStatusLine(view: TaskView, now: Date): string {
   return [view.task.stage, sizeLabel(view), statusLabel(view), `${inStage} in stage`].join('  ');
 }
 
+function sessionText(session: AgentSession): string {
+  return `${session.name} (${session.id})`;
+}
+
 /** "<session name> (<session id>)" of the latest agent session; undefined before one exists. */
 export function sessionLabel(task: Pick<TaskState, 'id' | 'runs'>): string | undefined {
   const session = latestAgentSession(task);
 
-  return session === undefined ? undefined : `${session.name} (${session.id})`;
+  return session === undefined ? undefined : sessionText(session);
+}
+
+/** "<name> (<id>)" of each of roundSessions, joined with ", "; undefined when none. */
+export function roundSessionsLabel(task: Pick<TaskState, 'id' | 'runs'>): string | undefined {
+  const sessions = roundSessions(task);
+
+  return sessions.length === 0 ? undefined : sessions.map(sessionText).join(', ');
+}
+
+/** The personas at work, in latestRuns order; [] unless the status is running. */
+export function workingPersonas(view: Pick<TaskView, 'driverAlive' | 'driverStartedAt' | 'task'>): string[] {
+  if (view.task.status !== 'running') {
+    return [];
+  }
+
+  return latestRuns(view.task.runs)
+    .filter(run => isLiveRun(run, view))
+    .flatMap(run => run.persona ?? []);
 }
 
 export interface StagePersona {

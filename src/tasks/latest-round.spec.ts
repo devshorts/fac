@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { RunRecord } from './task-state.js';
 
 import { EngineFixtures, FIXTURE_NOW } from '../testing/engine-fixtures.js';
-import { latestRound, nextRound } from './latest-round.js';
+import { latestRound, latestRuns, nextRound } from './latest-round.js';
 
 function run(runId: string, overrides: Partial<RunRecord> = {}): RunRecord {
   return EngineFixtures.run({ stage: 'taste', startedAt: FIXTURE_NOW, runId, ...overrides });
@@ -42,6 +42,29 @@ describe('latestRound', () => {
     },
   ])('handles $name', ({ runs, expected }) => {
     expect(latestRound(runs, 'taste').map(({ runId }) => runId)).toEqual(expected);
+  });
+});
+
+describe('latestRuns', () => {
+  const plated = run('plate', { stage: 'plate', kind: 'command' });
+
+  it.each<{ name: string; runs: RunRecord[]; expected: string[] }>([
+    { name: 'no runs', runs: [], expected: [] },
+    { name: 'a command after a round', runs: [tasting('salt', 1), tasting('heat', 1), plated], expected: ['plate'] },
+    { name: 'a skipped stage after a round', runs: [tasting('salt', 1), skipped], expected: ['skipped'] },
+    { name: 'a setup run after a round', runs: [tasting('salt', 1), setup], expected: ['setup'] },
+    {
+      name: 'a round of several personas',
+      runs: [tasting('salt', 1), tasting('salt', 2), tasting('heat', 2), tasting('sour', 2)],
+      expected: ['salt-2', 'heat-2', 'sour-2'],
+    },
+    {
+      name: 'a late run of an earlier round after a command',
+      runs: [tasting('salt', 1), tasting('heat', 1), plated, tasting('salt', 1, { runId: 'salt-late' })],
+      expected: ['salt-late', 'heat-1'],
+    },
+  ])('handles $name', ({ runs, expected }) => {
+    expect(latestRuns(runs).map(({ runId }) => runId)).toEqual(expected);
   });
 });
 

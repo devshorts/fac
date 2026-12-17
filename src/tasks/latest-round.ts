@@ -25,6 +25,16 @@ export function latestRound(runs: readonly RunRecord[], stage: string): RunRecor
   return [...newest.values()];
 }
 
+/** The runs that say where the task stands: the latest round when the last run is a persona's, else the last run alone. */
+export function latestRuns(runs: readonly RunRecord[]): RunRecord[] {
+  const last = runs.at(-1);
+  if (last === undefined) {
+    return [];
+  }
+
+  return last.kind === 'persona' ? latestRound(runs, last.stage) : [last];
+}
+
 /** The number for a new round of the stage: 1 + the highest so far, or 1 when no run has one. */
 export function nextRound(runs: readonly RunRecord[], stage: string): number {
   return 1 + Math.max(0, ...stageRuns(runs, stage).map(run => run.round ?? 0));

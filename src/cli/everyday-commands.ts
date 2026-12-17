@@ -1,17 +1,20 @@
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+import type { RunRecord } from '../tasks/task-state.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec, Invocation } from './command-spec.js';
 
 import { type TaskSize, TaskSizeSchema } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
 import { dependencyLinks, type DependencyLinks } from '../queue/task-queue.js';
+import { latestRuns } from '../tasks/latest-round.js';
 import {
   briefChatLabel,
   gateLabel,
-  sessionLabel,
+  roundSessionsLabel,
   sizeDetailLabel,
   sizeLabel,
   statusLabel,
+  workingPersonas,
 } from '../views/task-labels.js';
 import { runWebSession } from '../web/web-session.js';
 import { newTaskNextLine } from './new-task-next-line.js';
@@ -214,11 +217,23 @@ function statusCell(view: TaskView): string {
 }
 
 function dependencyList(ids: readonly string[], cancelled: readonly string[]): string {
-  return idList(ids.map(id => (cancelled.includes(id) ? `${id} (cancelled)` : id)));
+  return listOrDash(ids.map(id => (cancelled.includes(id) ? `${id} (cancelled)` : id)));
 }
 
-function idList(ids: readonly string[]): string {
-  return ids.length === 0 ? '-' : ids.join(', ');
+function listOrDash(items: readonly string[]): string {
+  return items.length === 0 ? '-' : items.join(', ');
+}
+
+/** "taste (<runId>)" of each of the latest runs, or "taste (salt, <runId>)" when there are several; ['-'] without runs. */
+function lastRunLabels(runs: readonly RunRecord[]): string[] {
+  const latest = latestRuns(runs);
+  if (latest.length === 0) {
+    return ['-'];
+  }
+
+  return latest.map(({ stage, persona, runId }) =>
+    latest.length === 1 || persona === undefined ? `${stage} (${runId})` : `${stage} (${persona}, ${runId})`
+  );
 }
 
 function formatTaskDetail(view: TaskView, links: DependencyLinks): string {
@@ -234,14 +249,15 @@ function formatTaskDetail(view: TaskView, links: DependencyLinks): string {
     ['status', statusLabel(view)],
     ['gate', gateLabel(view)],
     ['waits for', dependencyList(links.waitsFor, view.waitsForCancelled)],
-    ['needed by', idList(links.neededBy)],
+    ['needed by', listOrDash(links.neededBy)],
     ['needs you', view.needsYou ? 'yes' : 'no'],
     ['driver', view.driverAlive ? 'running' : 'not running'],
+    ['agents', listOrDash(workingPersonas(view))],
     ['branch', task.branch],
     ['worktree', task.worktree],
     ['note', task.note ?? '-'],
-    ['last run', view.lastRun === undefined ? '-' : `${view.lastRun.stage} (${view.lastRun.runId})`],
-    ['session', sessionLabel(view.task) ?? '-'],
+    ...lastRunLabels(task.runs).map(label => ['last run', label]),
+    ['session', roundSessionsLabel(task) ?? '-'],
     ['brief', briefChatLabel(view.briefChat)],
     ['canvas', view.artifactUrl ?? '-'],
   ];

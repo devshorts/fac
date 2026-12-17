@@ -23,6 +23,11 @@ export interface StageStats extends StageTotals {
   models: string[];
 }
 
+export interface StatsRow extends StageStats {
+  /** Set only when the stage's runs name 2+ personas. */
+  persona?: string;
+}
+
 export interface TaskStats {
   taskId: string;
   title: string;
@@ -106,17 +111,9 @@ export function timeToMergeMs(task: TaskState): number | undefined {
   return elapsedMs(task.createdAt, merged.endedAt);
 }
 
-/** Skipped stages started nothing, so they add no runs, time or usage. */
 export function taskStats(task: TaskState, stageOrder: readonly string[]): TaskStats {
-  const executed = task.runs.filter(run => run.kind !== 'skipped');
-  const byStage = groupRunsByStage(executed);
-
-  const stages = orderStages([...byStage.keys()], stageOrder).map(stage => {
-    const runs = byStage.get(stage) ?? [];
-
-    return { stage, models: distinctModels(runs), ...stageTotals(runs, task.loops[stage] ?? 0) };
-  });
-
+  const executed = executedRuns(task);
+  const stages = runsByStage(task, stageOrder).map(({ stage, runs }) => stageStats(task, stage, runs));
   const totalLoops = Object.values(task.loops).reduce((sum, loops) => sum + loops, 0);
   const merge = timeToMergeMs(task);
 
@@ -128,6 +125,22 @@ export function taskStats(task: TaskState, stageOrder: readonly string[]): TaskS
     total: stageTotals(executed, totalLoops),
     ...(merge === undefined ? {} : { timeToMergeMs: merge }),
   };
+}
+
+/** One row per stage, or per persona (first-run order) for a stage whose runs name 2+. Skipped runs excluded. */
+export function statsRows(task: TaskState, stageOrder: readonly string[]): StatsRow[] {
+  return runsByStage(task, stageOrder).flatMap(({ stage, runs }) => {
+    const byPersona = groupRuns(runs, run => run.persona);
+    const personas = [...byPersona.keys()].filter(persona => persona !== undefined);
+    if (personas.length < 2) {
+      return [stageStats(task, stage, runs)];
+    }
+
+    return [...byPersona].map(([persona, own]) => ({
+      ...stageStats(task, stage, own),
+      ...(persona === undefined ? {} : { persona }),
+    }));
+  });
 }
 
 export function factoryStats(tasks: readonly TaskState[], stageOrder: readonly string[]): FactoryStats {
@@ -177,14 +190,30 @@ function elapsedMs(from: string, to: string): number | undefined {
   return Math.max(0, end - start);
 }
 
-function groupRunsByStage(runs: readonly RunRecord[]): Map<string, RunRecord[]> {
-  const byStage = new Map<string, RunRecord[]>();
+/** Skipped stages started nothing, so they add no runs, time or usage. */
+function executedRuns(task: TaskState): RunRecord[] {
+  return task.runs.filter(run => run.kind !== 'skipped');
+}
+
+function groupRuns<Key>(runs: readonly RunRecord[], keyOf: (run: RunRecord) => Key): Map<Key, RunRecord[]> {
+  const groups = new Map<Key, RunRecord[]>();
 
   for (const run of runs) {
-    byStage.set(run.stage, [...(byStage.get(run.stage) ?? []), run]);
+    const key = keyOf(run);
+    groups.set(key, [...(groups.get(key) ?? []), run]);
   }
 
-  return byStage;
+  return groups;
+}
+
+function runsByStage(task: TaskState, stageOrder: readonly string[]): { stage: string; runs: RunRecord[] }[] {
+  const byStage = groupRuns(executedRuns(task), run => run.stage);
+
+  return orderStages([...byStage.keys()], stageOrder).map(stage => ({ stage, runs: byStage.get(stage) ?? [] }));
+}
+
+function stageStats(task: TaskState, stage: string, runs: readonly RunRecord[]): StageStats {
+  return { stage, models: distinctModels(runs), ...stageTotals(runs, task.loops[stage] ?? 0) };
 }
 
 function stageTotals(runs: readonly RunRecord[], loops: number): StageTotals {

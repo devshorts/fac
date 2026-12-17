@@ -12,18 +12,23 @@ function agentLabel({ persona, runner, model }: GraphAgent): string {
 }
 
 /**
- * `planner (claude)`, `synthesizer (claude opus)`, `command`, `cleanup`, `apply-onboarding` or `trial-checks`; a stage
- * with several personas joins them with ` + `, each with its sizes.
+ * `planner (claude)`, `synthesizer (claude opus)`, `command`, `cleanup`, `apply-onboarding` or `trial-checks`; one label
+ * per persona, each with its sizes, for a stage with several.
  */
-export function runnerLabel(runner: GraphRunner): string {
+export function runnerLines(runner: GraphRunner): string[] {
   if (runner.kind === 'persona') {
-    return agentLabel(runner);
+    return [agentLabel(runner)];
   }
   if (runner.kind === 'personas') {
-    return runner.personas.map(entry => `${agentLabel(entry)}${entrySizesLabel(entry.sizes)}`).join(' + ');
+    return runner.personas.map(entry => `${agentLabel(entry)}${entrySizesLabel(entry.sizes)}`);
   }
 
-  return runner.kind;
+  return [runner.kind];
+}
+
+/** The runnerLines on one line, joined with ` + `. */
+export function runnerLabel(runner: GraphRunner): string {
+  return runnerLines(runner).join(' + ');
 }
 
 /** `if plan-review FINDINGS`. */

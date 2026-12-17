@@ -11,6 +11,7 @@ import { BriefFixture } from '../testing/brief-fixture.js';
 import { CapturingCliContext } from '../testing/capturing-cli-context.js';
 import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
 import { GateFixture } from '../testing/gate-fixture.js';
+import { RunTimes } from '../testing/run-times.js';
 import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { LogPrinter } from './log-printer.js';
 
@@ -95,16 +96,165 @@ describe('LogPrinter', () => {
   });
 });
 
+/** A tasting task whose runs write real log files; the test moves it on between two polls of `fac logs --follow`. */
+class FollowedTasting {
+  readonly context: CapturingCliContext;
+  private readonly app: FakeFactoryApp;
+  private runs: RunRecord[] = [];
+
+  constructor() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-log-printer-'));
+
+    onTestFinished(() => {
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+
+    this.app = new FakeFactoryApp(new FactoryPaths(root), [taskView('T-001', { status: 'running' })]);
+    this.context = new CapturingCliContext(this.app);
+  }
+
+  static header(runId: string): string {
+    const [stage = '', persona] = runId.split('-');
+
+    return persona === undefined
+      ? `== ${stage} (command) run ${runId}`
+      : `== ${stage} (persona ${persona}) run ${runId}, model default`;
+  }
+
+  /** Runs one step between two polls, then settles the task. */
+  async follow(...steps: (() => void)[]): Promise<string[]> {
+    const printer = new LogPrinter(this.app, 'T-001', { io: this.context.io, raw: true });
+
+    await printer.follow(() => {
+      const step = steps.shift();
+      if (step === undefined) {
+        this.show('done');
+      } else {
+        step();
+      }
+
+      return Promise.resolve();
+    });
+
+    return this.context.outLines;
+  }
+
+  /** Starts a run named `<stage>-<persona>`, or `<stage>` for a command. */
+  start(...runIds: string[]): void {
+    const started = runIds.map(runId => {
+      const [stage = '', persona] = runId.split('-');
+      const round = persona === undefined ? undefined : 1;
+
+      return RunTimes.run({ stage, persona, round, runId, from: 0, logPath: `${runId}.jsonl` });
+    });
+
+    this.runs = [...this.runs, ...started];
+    this.show('running');
+  }
+
+  write(runId: string, ...lines: string[]): void {
+    const file = path.join(this.app.paths.taskDir('T-001'), `${runId}.jsonl`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, lines.map(line => `${line}\n`).join(''));
+  }
+
+  private show(status: 'done' | 'running'): void {
+    this.app.replaceView(taskView('T-001', { status, runs: this.runs }));
+  }
+}
+
 describe('LogPrinter on a stage with several personas', () => {
-  it('prints the log of the last persona that ran', async () => {
+  const { header } = FollowedTasting;
+  const [salt, heat, sour] = ['taste-salt', 'taste-heat', 'taste-sour'] as const;
+
+  it('prints every run of the latest round', async () => {
     const h = TastingWorkflow.harness();
     const task = await TastingWorkflow.failedTask(h);
     const context = new CapturingCliContext(h.app);
 
     new LogPrinter(h.app, task.id, { io: context.io, raw: false }).printLatest();
 
-    expect(context.outLines[0]).toContain('== taste (persona sour)');
-    expect(context.output).toContain('sour notes');
+    expect(context.outLines).toEqual([
+      expect.stringMatching(/^== taste \(persona salt\) run /),
+      expect.stringContaining('Tasted.'),
+      expect.stringMatching(/^== taste \(persona heat\) run /),
+      expect.stringContaining('Tasted.'),
+      expect.stringMatching(/^== taste \(persona sour\) run /),
+      expect.stringContaining('sour notes'),
+    ]);
+  });
+
+  it('follows every run of a round and names the run at each switch', async () => {
+    const tasting = new FollowedTasting();
+    tasting.start(salt, heat, sour);
+
+    const printed = await tasting.follow(
+      () => {
+        tasting.write(salt, 'salt 1', 'salt 2');
+      },
+      () => {
+        tasting.write(salt, 'salt 3');
+      },
+      () => {
+        tasting.write(heat, 'heat 1');
+      },
+      () => {
+        tasting.write(salt, 'salt 4');
+        tasting.write(sour, 'sour 1');
+      }
+    );
+
+    expect(printed).toEqual([
+      ...[salt, heat, sour].map(header),
+      ...[header(salt), 'salt 1', 'salt 2', 'salt 3'],
+      ...[header(heat), 'heat 1'],
+      ...[header(salt), 'salt 4'],
+      ...[header(sour), 'sour 1'],
+      '-- T-001 is done',
+    ]);
+  });
+
+  it('prints the last lines of a round the task has left', async () => {
+    const tasting = new FollowedTasting();
+    tasting.start(salt, heat);
+
+    const printed = await tasting.follow(() => {
+      tasting.write(salt, 'salt 1');
+      tasting.start('plate');
+      tasting.write('plate', 'plated');
+    });
+
+    expect(printed).toEqual([
+      ...[salt, heat].map(header),
+      ...[header(salt), 'salt 1'],
+      ...[header('plate'), 'plated'],
+      '-- T-001 is done',
+    ]);
+  });
+
+  it('does not reprint a round that becomes the latest again', async () => {
+    const tasting = new FollowedTasting();
+    const late = 'taste-salt-late';
+    tasting.start(salt, heat);
+    tasting.write(heat, 'heat 1');
+
+    const printed = await tasting.follow(
+      () => {
+        tasting.start('plate');
+      },
+      () => {
+        tasting.start(late);
+        tasting.write(late, 'salt again');
+      }
+    );
+
+    expect(printed).toEqual([
+      header(salt),
+      ...[header(heat), 'heat 1'],
+      header('plate'),
+      ...[header(late), 'salt again'],
+      '-- T-001 is done',
+    ]);
   });
 });
 

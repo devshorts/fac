@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { GraphFixtures } from '../testing/graph-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { renderFileFlowSvg } from './file-flow-svg.js';
 import { buildFileFlow, type FileFlow } from './file-flow.js';
 
@@ -45,6 +46,18 @@ describe('renderFileFlowSvg', () => {
     expect(count(svg, 'class="write"')).toBe(writes);
     expect(count(svg, 'class="read"')).toBe(reads - 2);
     expect(count(svg, 'class="read loop-back"')).toBe(2);
+  });
+
+  it('draws the reads and writes of every persona of a stage', () => {
+    const { workflow, personas } = new TastingWorkflow({
+      personas: { salt: { reads: ['brief.md'] }, heat: { reads: ['brief.md', 'menu.md'] } },
+    }).config();
+
+    const svg = renderFileFlowSvg(buildFileFlow({ workflow, personas }));
+
+    expect(svg).toContain('>menu.md</text>');
+    expect(count(svg, 'class="read"')).toBe(['brief.md', 'menu.md'].length);
+    expect(count(svg, 'class="write"')).toBe(['brief.md', 'salt.md', 'heat.md', 'sour.md'].length);
   });
 
   it('describes the findings', () => {

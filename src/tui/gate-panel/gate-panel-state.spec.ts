@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import type { GateQuestions } from '../../tasks/gate-questions.js';
+import type { GateQuestion, GateQuestions } from '../../tasks/gate-questions.js';
 
+import { RECOMMENDED_SUFFIX, withoutRecommended } from '../../tasks/gate-questions.js';
 import { GateFixture } from '../../testing/gate-fixture.js';
 import { EMPTY_EDITOR } from '../line-editor.js';
 import {
   answeredCount,
+  carriedPanel,
   gateAnswers,
   gateIdentity,
   gateKey,
@@ -14,6 +16,7 @@ import {
   highlightsOther,
   initialGatePanel,
   isAnswered,
+  keepsHighlighted,
   type KeptPanel,
   lapsedPanels,
   pickHighlighted,
@@ -265,8 +268,141 @@ describe('gateAnswers', () => {
   });
 });
 
+/** GATE with one question changed. */
+function rewritten(at: number, change: (question: GateQuestion) => Partial<GateQuestion>): GateQuestions {
+  return {
+    ...GATE,
+    questions: GATE.questions.map((item, index) => (index === at ? { ...item, ...change(item) } : item)),
+  };
+}
+
+/** The options in reverse, with the suffix on the new first one. */
+function reversedOptions({ options }: GateQuestion): Partial<GateQuestion> {
+  return {
+    options: options.toReversed().map((option, index) => ({
+      ...option,
+      label: `${withoutRecommended(option.label)}${index === 0 ? RECOMMENDED_SUFFIX : ''}`,
+    })),
+  };
+}
+
+const REVERSED: GateQuestions = { ...GATE, questions: GATE.questions.toReversed() };
+const REWORDED = rewritten(PICK_ONE, () => ({ question: 'Which store is cheapest?' }));
+
+const ADDED: GateQuestion = {
+  id: 'region',
+  header: 'Region',
+  question: 'Which region runs it?',
+  multiSelect: false,
+  options: [
+    { label: 'East (Recommended)', description: 'Close to users.' },
+    { label: 'West', description: 'Cheaper.' },
+  ],
+};
+
+describe('carriedPanel', () => {
+  const nothing = { options: [], other: EMPTY_EDITOR };
+  const store = { options: [0], other: { text: 'SQLite' } };
+  const formats = { options: [0, 1], other: { text: 'XML' } };
+
+  const answered = after(
+    PICK_ANY,
+    [{ type: 'XML' }, { pick: 0 }, { pick: 1 }],
+    after(PICK_ONE, [{ type: 'SQLite' }, { pick: 0 }])
+  );
+
+  const from: KeptPanel = { gate: GATE, state: highlighting(answered, PICK_ONE, 0) };
+
+  it.each<{ name: string; to: GateQuestions; expected: GatePanelState }>([
+    {
+      name: 'reordered questions',
+      to: REVERSED,
+      expected: { highlight: { question: 1, option: 0 }, picks: [formats, store] },
+    },
+    {
+      name: 'reordered options of a single choice',
+      to: rewritten(PICK_ONE, reversedOptions),
+      expected: { highlight: { question: 0, option: 1 }, picks: [{ ...store, options: [1] }, formats] },
+    },
+    {
+      name: 'reordered options of a multiple choice, in file order',
+      to: rewritten(PICK_ANY, reversedOptions),
+      expected: { highlight: { question: 0, option: 0 }, picks: [store, formats] },
+    },
+    {
+      name: 'a removed option, without its pick',
+      to: rewritten(PICK_ANY, ({ options }) => ({ options: options.slice(0, 1) })),
+      expected: { highlight: { question: 0, option: 0 }, picks: [store, { ...formats, options: [0] }] },
+    },
+    {
+      name: 'a reworded question, without its answer',
+      to: REWORDED,
+      expected: { highlight: { question: 0, option: 0 }, picks: [nothing, formats] },
+    },
+    {
+      name: 'a question that now takes several answers, without its answer',
+      to: rewritten(PICK_ONE, () => ({ multiSelect: true })),
+      expected: { highlight: { question: 0, option: 0 }, picks: [nothing, formats] },
+    },
+    {
+      name: 'an added question',
+      to: { ...GATE, questions: [ADDED, ...GATE.questions] },
+      expected: { highlight: { question: 1, option: 0 }, picks: [nothing, store, formats] },
+    },
+  ])('carries the answers over $name', ({ to, expected }) => {
+    expect(carriedPanel(from, to)).toEqual(expected);
+  });
+
+  it('prefers the exact label to the one without the suffix', () => {
+    const label = 'Redis';
+    const description = 'Named like the first option.';
+
+    const to = rewritten(PICK_ONE, ({ options }) => ({ options: [...options, { label, description }] }));
+    const state = highlighting(initialGatePanel(to), PICK_ONE, 2);
+    const picked = pickHighlighted(to, state);
+
+    expect(carriedPanel({ gate: to, state: picked }, structuredClone(to))).toEqual(picked);
+  });
+
+  it.each([
+    { name: 'Other', option: OTHER, highlighted: 1 },
+    { name: 'the first option for a removed one', option: 1, highlighted: 0 },
+  ])('highlights $name after an option was removed', ({ option, highlighted }) => {
+    const to = rewritten(PICK_ONE, ({ options }) => ({ options: options.slice(0, 1) }));
+
+    const { highlight } = carriedPanel({ gate: GATE, state: highlighting(answered, PICK_ONE, option) }, to);
+
+    expect(highlight).toEqual({ question: PICK_ONE, option: highlighted });
+  });
+
+  it('starts again at another stage', () => {
+    const to = { ...GATE, stage: 'another-stage' };
+
+    expect(carriedPanel(from, to)).toEqual(initialGatePanel(to));
+  });
+});
+
+describe('keepsHighlighted', () => {
+  const none: GateQuestions = { ...GATE, questions: [] };
+
+  it.each<{ name: string; from?: GateQuestions; to: GateQuestions; keeps: boolean }>([
+    { name: 'reordered questions', to: REVERSED, keeps: true },
+    {
+      name: 'the highlighted option removed',
+      to: rewritten(PICK_ONE, ({ options }) => ({ options: options.slice(1) })),
+      keeps: true,
+    },
+    { name: 'the question removed', to: { ...GATE, questions: GATE.questions.slice(1) }, keeps: false },
+    { name: 'the question reworded', to: REWORDED, keeps: false },
+    { name: 'another stage', to: { ...GATE, stage: 'another-stage' }, keeps: false },
+    { name: 'nothing highlighted', from: none, to: GATE, keeps: false },
+  ])('is $keeps with $name', ({ from = GATE, to, keeps }) => {
+    expect(keepsHighlighted({ gate: from, state: initialGatePanel(from) }, to)).toBe(keeps);
+  });
+});
+
 describe('lapsedPanels', () => {
-  const panel: KeptPanel = { gateKey: gateKey(GATE), state: initialGatePanel(GATE) };
+  const panel: KeptPanel = { gate: GATE, state: initialGatePanel(GATE) };
   const waiting = (id: string) => ({ task: { id, status: 'awaiting_gate' as const } });
   const both = [waiting('T-001'), waiting('T-002')];
 
@@ -285,10 +421,10 @@ describe('lapsedPanels', () => {
       lapsed: ['T-002'],
     },
     {
-      name: 'the selected task when its questions change',
+      name: "nothing when the selected task's questions change",
       tasks: both,
       gate: { ...GATE, questions: GATE.questions.slice(1) },
-      lapsed: ['T-001'],
+      lapsed: [],
     },
     {
       name: 'the selected task at another stage',

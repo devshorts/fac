@@ -1,6 +1,12 @@
 import type { TaskState } from '../../tasks/task-state.js';
 
-import { type GateAnswers, type GateQuestion, type GateQuestions, optionBoard } from '../../tasks/gate-questions.js';
+import {
+  type GateAnswers,
+  type GateQuestion,
+  type GateQuestions,
+  optionBoard,
+  withoutRecommended,
+} from '../../tasks/gate-questions.js';
 import { EMPTY_EDITOR, isEmptyDraft, type LineEditorState } from '../line-editor.js';
 
 export interface HighlightedOption {
@@ -66,9 +72,9 @@ export interface AnsweredCount {
   readonly total: number;
 }
 
-/** A task's state and the questions it belongs to. */
+/** A task's state and the gate it belongs to. */
 export interface KeptPanel {
-  readonly gateKey: string;
+  readonly gate: GateQuestions;
   readonly state: GatePanelState;
 }
 
@@ -80,6 +86,83 @@ export function initialGatePanel(gate: GateQuestions): GatePanelState {
     highlight: gate.questions.length === 0 ? undefined : { question: 0, option: 0 },
     picks: gate.questions.map(() => NO_PICKS),
   };
+}
+
+/** Index in `to.questions` of the question with equal id, text and multiSelect; undefined when it is not asked. */
+function keptQuestionIndex(question: GateQuestion | undefined, to: GateQuestions): number | undefined {
+  const index = to.questions.findIndex(
+    asked =>
+      asked.id === question?.id && asked.question === question.question && asked.multiSelect === question.multiSelect
+  );
+
+  return index === -1 ? undefined : index;
+}
+
+/** Index in `to.options` of the option at `option`: "Other" maps to "Other"; undefined when it was removed. */
+function keptOptionIndex(from: GateQuestion, option: number, to: GateQuestion): number | undefined {
+  const label = from.options[option]?.label;
+  if (label === undefined) {
+    return to.options.length;
+  }
+
+  const exact = to.options.findIndex(kept => kept.label === label);
+  if (exact !== -1) {
+    return exact;
+  }
+
+  // gate.json puts the suffix on its first option only, so reordering the options changes labels.
+  const reordered = to.options.findIndex(kept => withoutRecommended(kept.label) === withoutRecommended(label));
+
+  return reordered === -1 ? undefined : reordered;
+}
+
+function carriedPicks(from: GateQuestion, picks: QuestionPicks, to: GateQuestion): QuestionPicks {
+  const options = picks.options
+    .map(option => keptOptionIndex(from, option, to))
+    .filter(option => option !== undefined)
+    .toSorted((left, right) => left - right);
+
+  return { ...picks, options: [...new Set(options)] };
+}
+
+/** The highlight on the same question and option of `to`; undefined when `to` does not ask the question. */
+function carriedHighlight({ gate, state }: KeptPanel, to: GateQuestions): HighlightedOption | undefined {
+  if (state.highlight === undefined) {
+    return undefined;
+  }
+
+  const highlighted = gate.questions[state.highlight.question];
+  const question = keptQuestionIndex(highlighted, to);
+  const asked = question === undefined ? undefined : to.questions[question];
+  if (highlighted === undefined || question === undefined || asked === undefined) {
+    return undefined;
+  }
+
+  return { question, option: keptOptionIndex(highlighted, state.highlight.option, asked) ?? 0 };
+}
+
+/** The state moved from the questions of `from` to those of `to`; the initial panel when the stage differs. */
+export function carriedPanel(from: KeptPanel, to: GateQuestions): GatePanelState {
+  const initial = initialGatePanel(to);
+  if (from.gate.stage !== to.stage) {
+    return initial;
+  }
+
+  const picks = to.questions.map(question => {
+    const index = keptQuestionIndex(question, from.gate);
+    const asked = index === undefined ? undefined : from.gate.questions[index];
+
+    return index === undefined || asked === undefined
+      ? NO_PICKS
+      : carriedPicks(asked, picksOf(from.state, index), question);
+  });
+
+  return { highlight: carriedHighlight(from, to) ?? initial.highlight, picks };
+}
+
+/** Whether `to` is at the same stage and still asks the highlighted question of `from`; false without a highlight. */
+export function keepsHighlighted(from: KeptPanel, to: GateQuestions): boolean {
+  return from.gate.stage === to.stage && carriedHighlight(from, to) !== undefined;
 }
 
 export function highlightsOther(gate: GateQuestions, { highlight }: GatePanelState): boolean {
@@ -184,8 +267,8 @@ export function gateAnswers(gate: GateQuestions, state: GatePanelState): GateAns
 }
 
 /**
- * Ids of the tasks whose kept state no longer applies: the task left its gate, or the selected gate asks something
- * else. A task missing from the list, or a gate that cannot be read, keeps its state: either file can be caught half
+ * Ids of the tasks whose kept state no longer applies: the task left its gate, or the selected gate is at another
+ * stage. A task missing from the list, or a gate that cannot be read, keeps its state: either file can be caught half
  * written.
  */
 export function lapsedPanels(
@@ -199,7 +282,7 @@ export function lapsedPanels(
   const { selected } = now;
 
   const replaced = (taskId: string, panel: KeptPanel) =>
-    selected?.taskId === taskId && gateKey(selected.gate) !== panel.gateKey;
+    selected?.taskId === taskId && selected.gate.stage !== panel.gate.stage;
 
   return [...kept].filter(([taskId, panel]) => left.has(taskId) || replaced(taskId, panel)).map(([taskId]) => taskId);
 }

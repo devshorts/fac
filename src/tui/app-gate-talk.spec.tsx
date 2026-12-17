@@ -409,6 +409,63 @@ describe('the conversation at a gate', () => {
   });
 });
 
+describe('a gate.json rewrite while talking', () => {
+  const NEW_QUESTION = 'Which region runs it?';
+
+  /** Replaces the formats question with a new one, above the store question. */
+  async function rewriteGate({ h }: GateScreen): Promise<void> {
+    const gate = GateFixture.validGate('plan');
+
+    const added = {
+      id: 'region',
+      header: 'Region',
+      question: NEW_QUESTION,
+      multiSelect: false,
+      options: [
+        { label: 'East (Recommended)', description: 'Close to users.' },
+        { label: 'West', description: 'Cheaper.' },
+      ],
+    };
+
+    h.writeTaskFile(
+      'T-001',
+      'gate.json',
+      JSON.stringify({ ...gate, questions: [added, ...gate.questions.slice(0, 1)] })
+    );
+
+    await h.waitFor(frame => frame.includes(NEW_QUESTION));
+  }
+
+  it('keeps matching picks and the message input', async () => {
+    const screen = await openTalk(undefined, { appProps: { pollMs: POLL_MS } });
+    const { h } = screen;
+    await h.press(KEYS.right, KEYS.enter, KEYS.down, KEYS.down, KEYS.down, KEYS.enter);
+    expect(screen.marked()).toEqual(['Redis (Recommended)', 'CSV (Recommended)']);
+    await h.press('t');
+    await h.type('why');
+
+    await rewriteGate(screen);
+
+    expect(screen.marked()).toEqual(['Redis (Recommended)']);
+    expect(h.footerRow().trim()).toBe(TALK_FOOTER);
+    await h.type(' so');
+    expect(stripped(screen.talkRows())).toContain('> why so');
+  });
+
+  it('keeps the keys in an own answer', async () => {
+    const screen = await openTalk(undefined, { appProps: { pollMs: POLL_MS } });
+    const { h } = screen;
+    await h.press(KEYS.right, KEYS.down, KEYS.down, KEYS.enter);
+    await h.type('SQL');
+
+    await rewriteGate(screen);
+
+    expect(h.footerRow()).toContain('enter/esc done');
+    await h.type('ite');
+    expect(screen.detailRows()).toContainEqual(expect.stringMatching(/^ > \(x\) > SQLite/));
+  });
+});
+
 describe('leaving the message input', () => {
   it('ends with the gate', async () => {
     const screen = await openTalk(undefined, { appProps: { pollMs: POLL_MS } });

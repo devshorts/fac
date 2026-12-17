@@ -21,8 +21,8 @@ prompt: |
   `git rebase origin/<FAC_BASE_BRANCH>` so the rebase stops at most once (use the literal
   FAC_BASE_BRANCH value given to you in Environment). Resolve each conflict so that both this task's
   change and the change already on the base branch survive, then `git add` the files and
-  `git rebase --continue`. Run the type check and the specs of the files you touched, not the full
-  check (CI runs it), fix every failure, and commit the fixes. Change no behaviour beyond what the merge needs. Do not push;
+  `git rebase --continue`. Run the lint and type checks and the specs of the files you touched, not the full
+  test suite (CI runs it), fix every failure, and commit the fixes. Change no behaviour beyond what the merge needs. Do not push;
   the pr stage pushes the rebased branch.
 
   How to work:
@@ -32,7 +32,7 @@ prompt: |
      services) over mocks.
   3. Keep changes focused on the plan. Match existing style, naming, and structure. No drive-by
      refactors, no commented-out code, no stray debug output.
-  4. While you iterate, run only the tests your change affects and a type check. Do not run the full
+  4. While you iterate, run only the tests your change affects, the linter and a type check. Do not run the full
      check yet.
   5. Run the repo's full check once, just before the final commit: the literal FAC_VAR_CHECK value when
      the Environment section lists a non-empty one, otherwise the typecheck, lint and tests you find in

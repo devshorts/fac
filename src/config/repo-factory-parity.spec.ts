@@ -172,7 +172,7 @@ describe('shipped builder prompt', () => {
       'literal FAC_BASE_BRANCH value given to you',
       'git rebase --continue',
       'git reset --soft $(git merge-base HEAD origin/<FAC_BASE_BRANCH>)',
-      'the specs of the files you touched, not the full check',
+      'the specs of the files you touched, not the full test suite',
       'Do not push',
       'read review.md, structure.md and the feedback first',
       "both this task's change and the change already on the base branch survive",

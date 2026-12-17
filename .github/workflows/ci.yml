@@ -5,10 +5,6 @@ on:
   push:
     branches: [main]
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -26,9 +22,15 @@ jobs:
           git config --global user.name "fac ci"
           git config --global user.email "ci@example.invalid"
           git config --global init.defaultBranch main
-      - run: pnpm format:check
-      - run: pnpm lint
-      - run: pnpm unused:check
-      - run: pnpm typecheck
+      - run: pnpm verify
       - run: pnpm test
       - run: pnpm build
+
+  # Branch protection requires only this job. Add a job to `needs` to make it required.
+  all-required:
+    name: All required checks
+    if: always()
+    needs: [check]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}" = true

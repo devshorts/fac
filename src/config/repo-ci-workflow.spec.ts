@@ -7,8 +7,11 @@ import { packageDefaultsDir } from './init.js';
 
 interface CiWorkflow {
   on: Record<string, unknown>;
-  jobs: Record<string, { 'runs-on': string }>;
+  concurrency?: unknown;
+  jobs: Record<string, { 'runs-on': string; name?: string; needs?: string[] }>;
 }
+
+const AGGREGATE_JOB = 'all-required';
 
 function ciWorkflow(): CiWorkflow {
   const file = path.join(path.dirname(packageDefaultsDir()), '.github', 'workflows', 'ci.yml');
@@ -23,5 +26,17 @@ describe("this repo's ci workflow", () => {
 
   it('runs on ubuntu only', () => {
     expect(ciWorkflow().jobs.check?.['runs-on']).toBe('ubuntu-latest');
+  });
+
+  it('runs every commit to the end', () => {
+    expect(ciWorkflow()).not.toHaveProperty('concurrency');
+  });
+
+  it('gathers every other job under the one check branch protection requires', () => {
+    const { jobs } = ciWorkflow();
+    const others = Object.keys(jobs).filter(name => name !== AGGREGATE_JOB);
+
+    expect(jobs[AGGREGATE_JOB]?.name).toBe('All required checks');
+    expect(jobs[AGGREGATE_JOB]?.needs?.toSorted()).toEqual(others.toSorted());
   });
 });

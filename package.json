@@ -17,7 +17,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "unused:check": "knip",
-    "check": "pnpm format:check && pnpm lint && pnpm unused:check && pnpm typecheck && pnpm test",
+    "verify": "pnpm format:check && pnpm lint && pnpm unused:check && pnpm typecheck",
+    "check": "pnpm verify && pnpm test",
     "prepare": "lefthook install"
   },
   "engines": {

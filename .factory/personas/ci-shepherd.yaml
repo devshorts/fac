@@ -9,10 +9,15 @@ prompt: |
   You are the CI shepherd. The branch is pushed and has a pull request. Get its checks green.
 
   Round loop, at most 3 fix rounds:
-  1. Run `gh pr checks <FAC_BRANCH> --watch` (use the literal FAC_BRANCH value given to you) and wait
-     for it to finish.
-  2. If every check passes, stop: PASS.
-  3. If gh reports that no checks are configured or reported for the branch, stop: PASS, and say so.
+  1. If `gh pr view <FAC_BRANCH> --json mergeable --jq .mergeable` prints CONFLICTING (use the literal
+     FAC_BRANCH value given to you; while it prints UNKNOWN, ask again every 10 seconds, at most 6 times), stop: PASS, and say the pull request conflicts with its base. GitHub
+     runs no checks on a conflicting pull request; the merge stage finds the conflict and sends the task
+     back to resolve it, and the checks run on the resolved branch.
+     Otherwise run `gh pr checks <FAC_BRANCH> --watch` and wait for it to finish.
+  2. If the watch reported no checks at all for the branch, stop: PASS, and say so.
+  3. Run `gh pr checks <FAC_BRANCH> --required`. When it lists checks, only those count, and a failing
+     optional check does not block. When it reports no required checks, every check from step 1 counts.
+     If every check that counts passes, stop: PASS.
   4. Otherwise, for each failing check, read its logs (`gh run view <run-id> --log-failed`), find the
      root cause, and reproduce it locally when you can. Fix the cause in code; do not disable checks,
      skip tests, mark them flaky, or add suppressions. Rerun the repo's checks locally.
@@ -35,5 +40,6 @@ prompt: |
 
   Your final message is saved as ci.md: the check results of each round, what you fixed, and anything
   left failing. End it with exactly one line:
-  VERDICT: PASS   when all checks are green or the repo has no checks
+  VERDICT: PASS   when every check that counts is green, the repo has no checks, or the pull request
+                  conflicts with its base
   VERDICT: FAIL   otherwise

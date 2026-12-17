@@ -23,10 +23,12 @@ import { DependentTaskRecord } from './driver-dependent-task-record.js';
 import { HeldLock } from './driver-held-lock.js';
 import { InboxReader, type UnreadEvent } from './driver-inbox-reader.js';
 import { PersonaRuns } from './driver-persona-runs.js';
-import { InboxRunChannel, RunChannelFan, type StageRunChannel } from './driver-run-channel.js';
+import { RunChannelFan } from './driver-run-channel-fan.js';
+import { InboxRunChannel, type StageRunChannel } from './driver-run-channel.js';
 import { type StackRefresh, StackRefresher } from './driver-stack-refresher.js';
 import { StageExecutor } from './driver-stage-executor.js';
 import { waitWithoutTimeout } from './driver-wait.js';
+import { errorMessage } from './errors.js';
 import { heldMessagesNote, RESUME_FAILURE_REASONS } from './held-messages.js';
 import { joinTexts } from './join-texts.js';
 import { hasPublishedBranch } from './published-branch.js';
@@ -109,16 +111,20 @@ export class TaskDriver {
 
   /**
    * Parks the task as paused and kills live children. Called from SIGTERM/SIGINT handlers. The task is parked first,
-   * because the drive can end and release its lock while the last children die.
+   * because the drive can end and release its lock while the last children die. When the park fails, the children still
+   * die and the lock is still released; then this rejects with the park's error.
    */
   async interrupt(): Promise<void> {
     this.halted = true;
     const { held } = this;
-    if (held !== undefined) {
-      this.parkInterrupted(held.taskId);
+    try {
+      if (held !== undefined) {
+        this.parkInterrupted(held.taskId);
+      }
+    } finally {
+      await this.deps.launcher.killAll();
+      held?.release();
     }
-    await this.deps.launcher.killAll();
-    held?.release();
   }
 
   wasInterrupted(): boolean {
@@ -523,6 +529,8 @@ function withNote(note: string | undefined, line: string): string {
 
 export interface SignalHandlerOptions {
   exit: (code: number) => void;
+  /** Receives one line without a newline when the interrupt fails; defaults to stderr. */
+  report: (line: string) => void;
   signals: readonly NodeJS.Signals[];
 }
 
@@ -532,12 +540,24 @@ export function installDriverSignalHandlers(
   options: Partial<SignalHandlerOptions> = {}
 ): () => void {
   const exit = options.exit ?? ((code: number) => process.exit(code));
+
+  const report =
+    options.report ??
+    ((line: string) => {
+      process.stderr.write(`${line}\n`);
+    });
+
   const signals = options.signals ?? (['SIGTERM', 'SIGINT'] as const);
 
   const handler = (): void => {
-    void driver.interrupt().finally(() => {
-      exit(INTERRUPTED_EXIT_CODE);
-    });
+    void driver
+      .interrupt()
+      .catch((error: unknown) => {
+        report(`interrupt failed: ${errorMessage(error)}`);
+      })
+      .finally(() => {
+        exit(INTERRUPTED_EXIT_CODE);
+      });
   };
 
   for (const signal of signals) {

@@ -43,7 +43,7 @@ import { SPLIT_FILE, splitGateNote } from '../tasks/split-proposal.js';
 import { parseBlockedReason } from './blocked-report.js';
 import { buildCommandEnv } from './command-env.js';
 import { JudgedPersonaRuns, type JudgedRunInput } from './driver-judged-persona-runs.js';
-import { RunChannelFan } from './driver-run-channel.js';
+import { RunChannelFan } from './driver-run-channel-fan.js';
 import { StageGateFiles } from './driver-stage-gate-files.js';
 import { joinTexts } from './join-texts.js';
 import { NoChangeCheck } from './no-change-check.js';

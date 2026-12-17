@@ -160,6 +160,16 @@ describe('FileTaskStore', () => {
       expect(loaded.runs[1]).not.toHaveProperty('costUsd');
       expect(loaded.size).toBeUndefined();
       expect(loaded).not.toHaveProperty('conflictFix');
+      expect(loaded).not.toHaveProperty('repliedStage');
+    });
+
+    it('round-trips a replied stage', () => {
+      const id = store.allocateId();
+      const state: TaskState = { ...sampleState(id), repliedStage: 'plan' };
+
+      store.init(state);
+
+      expect(store.load(id)).toEqual(state);
     });
 
     it('round-trips a pending conflict fix', () => {

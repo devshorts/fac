@@ -10,6 +10,16 @@ import { stringMatching } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { SizedWorkflow } from '../testing/sized-workflow.js';
 
+const GATED_PLAN: WorkflowInput = {
+  stages: [
+    { name: 'plan', description: 'Plan', persona: 'planner', gate: 'human', sizes: ['medium', 'large'] },
+    { name: 'build', description: 'Build', persona: 'builder' },
+  ],
+};
+
+const SHORT_PLAN: ScriptedRun = { turns: [{ text: 'A short plan.\nSIZE: SMALL' }] };
+const REPLY = 'Cover the error case.';
+
 const harnesses: DriverHarness[] = [];
 
 function harness(workflow: WorkflowInput = SizedWorkflow.input()): DriverHarness {
@@ -37,6 +47,43 @@ function executed(task: TaskState): string[] {
 
 function skipped(task: TaskState): string[] {
   return task.runs.filter(run => run.kind === 'skipped').map(run => run.stage);
+}
+
+/** A run during which a person halts the task. */
+function haltedRun(h: DriverHarness, taskId: string, type: 'pause' | 'stop'): ScriptedRun {
+  return {
+    turns: [
+      {
+        text: 'Working.',
+        during: () => {
+          h.append(taskId, { type, at: h.at() });
+        },
+      },
+    ],
+  };
+}
+
+/** Drives a new task to the gate of GATED_PLAN, too small for `plan`, and replies; `interrupted` is the reply's run. */
+async function interruptedReply(
+  h: DriverHarness,
+  interrupted: (taskId: string) => ScriptedRun = taskId => haltedRun(h, taskId, 'stop')
+): Promise<TaskState> {
+  const { id } = startedTask(h);
+  h.runner.enqueue(SHORT_PLAN);
+  await h.drive(id);
+
+  h.app.reply(id, REPLY, 'cli');
+  h.runner.enqueue(interrupted(id));
+
+  return await h.drive(id);
+}
+
+function expectWaitingAtPlanAgain(h: DriverHarness, task: TaskState): void {
+  expect(task).toMatchObject({ status: 'awaiting_gate', stage: 'plan', size: { value: 'small', source: 'signal' } });
+  expect(task).not.toHaveProperty('repliedStage');
+  expect(executed(task)).toEqual(['plan', 'plan', 'plan']);
+  expect(skipped(task)).toEqual([]);
+  expect(h.runner.runs.at(-1)?.request.firstMessage).toContain(REPLY);
 }
 
 function failingStructure(n: number): ScriptedRun {
@@ -149,15 +196,9 @@ describe('TaskDriver sizes', () => {
   });
 
   it('a reply at the gate runs the stage again although its persona made the task too small for it', async () => {
-    const h = harness({
-      stages: [
-        { name: 'plan', description: 'Plan', persona: 'planner', gate: 'human', sizes: ['medium', 'large'] },
-        { name: 'build', description: 'Build', persona: 'builder' },
-      ],
-    });
-
+    const h = harness(GATED_PLAN);
     const task = startedTask(h);
-    h.runner.enqueue({ turns: [{ text: 'A short plan.\nSIZE: SMALL' }] });
+    h.runner.enqueue(SHORT_PLAN);
     const waiting = await h.drive(task.id);
 
     h.app.reply(task.id, 'Cover the error case.', 'cli');
@@ -319,6 +360,52 @@ describe('TaskDriver sizes', () => {
     expect(done.status).toBe('done');
     expect(done.size).toBeUndefined();
     expect(executed(done)).toEqual([...SizedWorkflow.STAGES]);
+  });
+});
+
+describe('TaskDriver resuming a stage the task is too small for', () => {
+  it.each<{ name: string; status: TaskState['status']; run: (h: DriverHarness, taskId: string) => ScriptedRun }>([
+    { name: 'was stopped', status: 'paused', run: (h, taskId) => haltedRun(h, taskId, 'stop') },
+    { name: 'was paused', status: 'paused', run: (h, taskId) => haltedRun(h, taskId, 'pause') },
+    { name: 'crashed', status: 'failed', run: () => ({ turns: [{ text: 'crash' }], exitCode: 2 }) },
+  ])("runs it again when the reply's run $name", async ({ status, run }) => {
+    const h = harness(GATED_PLAN);
+    const interrupted = await interruptedReply(h, taskId => run(h, taskId));
+
+    h.app.resume(interrupted.id);
+    h.runner.enqueue({ turns: [{ text: 'Covered.' }] });
+    const again = await h.drive(interrupted.id);
+
+    expect(interrupted).toMatchObject({ status, stage: 'plan', repliedStage: 'plan' });
+    expectWaitingAtPlanAgain(h, again);
+  });
+
+  it("runs it again when the driver was killed during the reply's run", async () => {
+    const h = harness(GATED_PLAN);
+    const interrupted = await interruptedReply(h);
+
+    h.store.save({ ...interrupted, status: 'running' });
+    h.runner.enqueue({ turns: [{ text: 'Covered.' }] });
+    const again = await h.drive(interrupted.id);
+
+    expect(interrupted.repliedStage).toBe('plan');
+    expectWaitingAtPlanAgain(h, again);
+  });
+
+  it('skips it when nobody replied', async () => {
+    const h = harness(GATED_PLAN);
+    const task = startedTask(h);
+    const halted = haltedRun(h, task.id, 'pause');
+    h.runner.enqueue({ turns: halted.turns.map(turn => ({ ...turn, text: 'SIZE: SMALL' })) });
+    const paused = await h.drive(task.id);
+
+    h.app.resume(task.id);
+    h.runner.enqueue(...SizedWorkflow.runs({ stages: ['build'] }));
+    const done = await h.drive(task.id);
+
+    expect(paused).toMatchObject({ status: 'paused', stage: 'plan', size: { value: 'small' } });
+    expect(done.status).toBe('done');
+    expect(skipped(done)).toEqual(['plan']);
   });
 });
 

@@ -47,6 +47,22 @@ async function secondRoundWithoutSour(
   return id;
 }
 
+/** Replies at the `taste` gate of a task that salt made small, stops the reply's round, and resumes the task. */
+async function resumedReply(h: DriverHarness): Promise<string> {
+  const { id } = await waitingTask(h, { salt: { signals: ['SIZE: SMALL'] } });
+
+  const stop = () => {
+    h.append(id, { type: 'stop', at: h.at() });
+  };
+
+  h.app.reply(id, 'Less of everything.', 'cli');
+  h.runner.enqueue(...tasteRound({ salt: { during: stop } }));
+  await h.drive(id);
+  h.app.resume(id);
+
+  return id;
+}
+
 describe('the gate of a stage with several personas', () => {
   it('waits once, after every persona passed, and approve continues', async () => {
     const h = harness({ taste: { gate: 'human' } });
@@ -259,6 +275,40 @@ describe('a reply at the gate of a stage with several personas', () => {
     await h.drive(waiting.id);
 
     expect(resumed(h.runner.runs.slice(7))).toEqual(first);
+  });
+});
+
+describe('a resumed reply at the gate of a stage with several personas', () => {
+  it('runs the stage again although the task became too small for it', async () => {
+    const h = harness({ taste: { gate: 'human', ...NOT_WHEN_SMALL } });
+    const taskId = await resumedReply(h);
+
+    h.runner.enqueue(...tasteRound());
+    const again = await h.drive(taskId);
+
+    expect(again).toMatchObject({ status: 'awaiting_gate', stage: 'taste', size: { value: 'small' } });
+    expect(again).not.toHaveProperty('repliedStage');
+    expect(again.runs.map(run => run.kind)).not.toContain('skipped');
+
+    const prompts = h.runner.runs.slice(7).map(run => run.request.firstMessage);
+    expect(prompts).toHaveLength(3);
+    expect(prompts.every(prompt => prompt.includes('Less of everything.'))).toBe(true);
+  });
+
+  it('runs every persona of the round in a new session although none fits the size', async () => {
+    const h = harness({
+      taste: { gate: 'human', ...NOT_WHEN_SMALL },
+      entries: { salt: NOT_WHEN_SMALL, heat: NOT_WHEN_SMALL, sour: NOT_WHEN_SMALL },
+    });
+
+    const taskId = await resumedReply(h);
+
+    h.runner.enqueue(...tasteRound());
+    const again = await h.drive(taskId);
+
+    expect(again).toMatchObject({ status: 'awaiting_gate', stage: 'taste' });
+    expect(tasters(again).slice(6)).toEqual(['salt', 'heat', 'sour']);
+    expect(resumed(h.runner.runs.slice(7))).toEqual([undefined, undefined, undefined]);
   });
 });
 

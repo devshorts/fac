@@ -104,8 +104,9 @@ export class StageExecutor {
 
   async execute(stage: Stage, run: StageRun): Promise<StageResult> {
     try {
-      // A stage that waits at its gate was already chosen to run, even if its own run changed the task's size since.
-      const skipReason = run.revising ? undefined : stageSkipReason({ stage, task: run.record.state });
+      const task = run.record.state;
+      // A replied stage was already chosen to run and must reach its gate again, even if its own run changed the size.
+      const skipReason = task.repliedStage === stage.name ? undefined : stageSkipReason({ stage, task });
       if (skipReason !== undefined) {
         return this.skip(stage, run.record, skipReason);
       }
@@ -364,21 +365,22 @@ export class StageExecutor {
   }
 
   /**
-   * A reply goes to the personas of the latest round, whatever the task's size, each in its own session. Any other round,
-   * and a reply when none of those personas is still in the workflow, starts the entries that fit the size afresh.
+   * After a reply, the personas of the latest round run until the stage reaches its gate again, whatever the task's size;
+   * only the run that delivers the reply resumes their sessions. Any other round, and a reply when none of those personas
+   * is still in the workflow, starts the entries that fit the size afresh.
    */
   private roundEntries(stage: PersonaGroupStage, { record, revising }: StageRun): RoundEntry[] {
     const { state } = record;
-    const replied = revising ? latestRound(state.runs, stage.name) : [];
+    const replied = state.repliedStage === stage.name ? latestRound(state.runs, stage.name) : [];
 
-    const resumed = stage.personas.flatMap(entry => {
+    const repliedEntries = stage.personas.flatMap(entry => {
       const last = replied.find(candidate => candidate.persona === entry.persona);
 
-      return last === undefined ? [] : [{ entry, resumeSessionId: last.sessionId }];
+      return last === undefined ? [] : [{ entry, resumeSessionId: revising ? last.sessionId : undefined }];
     });
 
-    return resumed.length > 0
-      ? resumed
+    return repliedEntries.length > 0
+      ? repliedEntries
       : stage.personas.filter(entry => stageFitsSize(entry, state)).map(entry => ({ entry }));
   }
 

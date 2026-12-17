@@ -224,6 +224,8 @@ export const TaskStateSchema = z.strictObject({
   beforeGateFailed: z.literal(true).optional(),
   /** Human feedback to deliver on the next run of the current stage (from a reply at the gate). */
   pendingFeedback: z.string().optional(),
+  /** Stage whose gate got a reply, until the task waits at a gate again or leaves the stage; its skip rules do not apply. */
+  repliedStage: z.string().optional(),
   /** Latest fail result of a stage that has not passed since; cleared when that stage passes or on resume --from. */
   lastFailure: StageFailureSchema.optional(),
   /** Present from a rebase conflict until the task enters a stage it does not list, or a reply or resume --from. */

@@ -89,6 +89,8 @@ export type StageResult =
  *   else removes it.
  * a stage the task leaves, to the next stage, back to onFail or to done -> its active lowEffortFixes entry becomes spent.
  * done with noChanges set -> note as for no-changes.
+ * pass, skipped and no-changes, and a fail or conflict that goes back to onFail -> repliedStage removed; error, stopped,
+ *   blocked and a retry of the same stage keep it.
  * Always sets updatedAt=now. pass clears pendingFeedback and sets conflictLoops[stage] to 0.
  */
 export type ApplyStageResult = (input: {
@@ -119,23 +121,24 @@ export type InboxEffect =
  * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).
  * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate; else ignored.
  * split(stage,tasks): if awaiting_gate and stage === task.stage -> split, note `split into <tasks joined by ", ">`,
- *   pendingFeedback, gateHeldByFac and beforeGateFailed dropped; else ignored.
- * reply(stage,text): if awaiting_gate and stage matches -> status ready, conflictFix removed, the stage's active
- *   lowEffortFixes entry becomes spent, effect revise; else ignored.
+ *   pendingFeedback, gateHeldByFac, beforeGateFailed and repliedStage dropped; else ignored.
+ * reply(stage,text): if awaiting_gate and stage matches -> status ready, pendingFeedback = text, repliedStage = stage,
+ *   conflictFix removed, the stage's active lowEffortFixes entry becomes spent, effect revise; else ignored.
  * message(text): any status -> effect chat, state unchanged; a gate stays open.
- * pause: ready|running|awaiting_tasks -> paused, heldSince removed. stop: same as pause.
+ * pause: ready|running|awaiting_tasks -> paused, heldSince removed, repliedStage kept. stop: same as pause.
  * resume: paused|blocked|failed -> ready, note cleared, loops[stage] and conflictLoops[stage] reset to 0, cycles reset
- *   to 0 when it was blocked, conflictFix, openConflict and lowEffortFixes kept. Ignored otherwise.
+ *   to 0 when it was blocked, conflictFix, openConflict, lowEffortFixes and repliedStage kept. Ignored otherwise.
  * resume(from): paused|blocked|failed and resumeFromProblem undefined -> stage=from, ready, note/lastFailure/
  *   pendingFeedback/conflictFix removed, openConflict kept, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage),
  *   cycles reset to 0 when it was blocked, an active lowEffortFixes[task.stage] becomes spent,
  *   pendingFeedback = `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the
- *   stage before the move back to from). noChanges is removed unless from === task.stage. Invalid from or other status: ignored.
- * cancel: any status except done|cancelled|split -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback
- *   and heldSince dropped. Ignored on done, cancelled and split.
+ *   stage before the move back to from). noChanges and repliedStage are removed unless from === task.stage. Invalid from
+ *   or other status: ignored.
+ * cancel: any status except done|cancelled|split -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback,
+ *   heldSince and repliedStage dropped. Ignored on done, cancelled and split.
  * done(source,reason): awaiting_gate|paused|blocked|failed -> ready with noChanges and note set and
- *   pendingFeedback/gateHeldByFac/beforeGateFailed/conflictFix/lastFailure removed, as for a no-changes result; from
- *   awaiting_gate at the next stage, else at the same one, which is then skipped. Ignored otherwise.
+ *   pendingFeedback/gateHeldByFac/beforeGateFailed/repliedStage/conflictFix/lastFailure removed, as for a no-changes
+ *   result; from awaiting_gate at the next stage, else at the same one, which is then skipped. Ignored otherwise.
  * rename(title): any status -> title set, effect none.
  * Ignored events still return {task with updatedAt unchanged, effect none}.
  */

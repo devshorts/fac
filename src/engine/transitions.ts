@@ -26,7 +26,7 @@ type Transition = { task: TaskState; effect: InboxEffect };
 const NO_EFFECT: InboxEffect = { kind: 'none' };
 
 function withoutGateMarkers(task: TaskState): TaskState {
-  const { gateHeldByFac: _held, beforeGateFailed: _failed, ...rest } = task;
+  const { gateHeldByFac: _held, beforeGateFailed: _failed, repliedStage: _replied, ...rest } = task;
 
   return rest;
 }
@@ -67,7 +67,7 @@ function finish(task: TaskState): TaskState {
 
 /** Moves to the next stage, or to done; note and pendingFeedback stay for the next stage that runs. */
 function moveToNext(task: TaskState, workflow: Workflow): TaskState {
-  const settled = settleLowEffortFix(task);
+  const settled = settleLowEffortFix(withoutGateMarkers(task));
   const next = nextStage(workflow, task.stage);
   if (next === undefined) {
     return finish(settled);
@@ -78,7 +78,7 @@ function moveToNext(task: TaskState, workflow: Workflow): TaskState {
 }
 
 function advance(task: TaskState, workflow: Workflow): TaskState {
-  const { note: _note, pendingFeedback: _feedback, ...rest } = withoutGateMarkers(task);
+  const { note: _note, pendingFeedback: _feedback, ...rest } = task;
 
   return moveToNext(rest, workflow);
 }
@@ -217,7 +217,7 @@ function loopBack(
 
   const settled = settleLowEffortFix(task);
   const counted = cause === 'failure' ? countStageFailure(settled, requireStage(workflow, target.onFail)) : settled;
-  const { note: _note, conflictFix: _fix, ...rest } = counted;
+  const { note: _note, conflictFix: _fix, repliedStage: _replied, ...rest } = counted;
 
   return {
     ...startLowEffortFix(rest, workflow, { target: target.onFail, cause }),
@@ -321,7 +321,7 @@ function revise(task: TaskState, text: string, now: string): Transition {
   const { note: _note, conflictFix: _fix, ...rest } = withoutGateMarkers(settleLowEffortFix(task));
 
   return {
-    task: { ...rest, status: 'ready', pendingFeedback: text, updatedAt: now },
+    task: { ...rest, status: 'ready', pendingFeedback: text, repliedStage: task.stage, updatedAt: now },
     effect: { kind: 'revise' },
   };
 }
@@ -411,10 +411,12 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
     pendingFeedback: _feedback,
     conflictFix: _fix,
     noChanges,
+    repliedStage,
     ...rest
   } = settleLowEffortFix(task);
 
   const ending = from === task.stage && noChanges !== undefined ? { noChanges } : {};
+  const replied = from === task.stage && repliedStage !== undefined ? { repliedStage } : {};
   const reset = Object.fromEntries(stagesBetween(workflow, { from, to: task.stage }).map(stage => [stage, 0]));
   const feedback = lastFailure?.stage === task.stage ? { pendingFeedback: failureFeedback(lastFailure) } : {};
 
@@ -422,6 +424,7 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
     ...rest,
     ...feedback,
     ...ending,
+    ...replied,
     loops: { ...task.loops, ...reset },
     conflictLoops: { ...task.conflictLoops, ...reset },
     cycles: cyclesAfterResume(task),

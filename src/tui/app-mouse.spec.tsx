@@ -188,7 +188,7 @@ describe('clicks', () => {
 
   it('keeps a tall Files input focused from any row', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
-    h.app.changeSet.mockReturnValue(sampleChangeSet([changedFile('a.ts')]));
+    h.app.changeSet.mockResolvedValue(sampleChangeSet([changedFile('a.ts')]));
     await h.start();
     await h.press(KEYS.enter, 'l', 'l', 'l', 'l', KEYS.down, 'm', 'word '.repeat(55));
     const title = h.cellOf('To planner: a.ts');

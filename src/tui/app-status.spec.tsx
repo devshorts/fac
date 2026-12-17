@@ -41,7 +41,7 @@ class StatusScreen {
 
     h.writeTaskFile('T-001', 'brief.md', 'brief body');
 
-    h.app.changeSet.mockReturnValue(
+    h.app.changeSet.mockResolvedValue(
       sampleChangeSet([changedFile('src/app.ts', { hunks: [changedHunk({ start: 1, lines: ['+first'] })] })])
     );
 

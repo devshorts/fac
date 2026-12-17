@@ -100,7 +100,7 @@ class InputScreen {
 
     const lines = Array.from({ length: 30 }, (_, index) => `+added ${index}`);
 
-    h.app.changeSet.mockReturnValue(
+    h.app.changeSet.mockResolvedValue(
       sampleChangeSet([changedFile('a.ts', { hunks: [changedHunk({ start: 1, lines })] })])
     );
 

@@ -266,7 +266,7 @@ describe('LogPrinter after a missing session', () => {
 
     const task = await GateFixture.awaitingTask(h, {});
     h.app.reply(task.id, 'use Redis', 'cli');
-    h.runner.enqueue({ sessionMissing: true, turns: [] }, GateFixture.synthRun());
+    h.runner.enqueue({ resumeFailure: 'session-missing', turns: [] }, GateFixture.synthRun());
     await h.drive(task.id);
     const context = new CapturingCliContext(h.app);
 

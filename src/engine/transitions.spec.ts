@@ -701,7 +701,7 @@ describe('applyInboxEvent', () => {
         pendingFeedback: 'use postgres',
         updatedAt: FIXTURE_NOW,
       },
-      effect: { kind: 'revise', text: 'use postgres' },
+      effect: { kind: 'revise' },
       absent: ['note'],
     },
     {

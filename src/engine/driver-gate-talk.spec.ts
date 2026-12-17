@@ -4,7 +4,7 @@ import type { DriverHarness } from '../testing/driver-harness.js';
 import type { ScriptedRun } from '../testing/fake-runner.js';
 
 import { GateFixture } from '../testing/gate-fixture.js';
-import { missingSessionNote } from './driver.js';
+import { heldMessagesNote, RESUME_FAILURE_REASONS } from './held-messages.js';
 
 const QUESTION = 'What changes if I pick the second store?';
 const ANSWER: ScriptedRun = { turns: [{ text: 'You keep one database.' }] };
@@ -20,7 +20,7 @@ const UNDELIVERED: ScriptedRun = {
   ],
 };
 
-const SESSION_GONE: ScriptedRun = { sessionMissing: true, turns: [{ text: '' }] };
+const SESSION_GONE: ScriptedRun = { resumeFailure: 'session-missing', turns: [{ text: '' }] };
 
 function gateHarness(): DriverHarness {
   const h = GateFixture.harness();
@@ -75,7 +75,10 @@ describe('a message at a gate', () => {
     const held = await h.drive(gated.id);
 
     expect(held).toMatchObject({ status: 'awaiting_gate', pendingFeedback: QUESTION });
-    expect(held.note).toContain(missingSessionNote(gated.stage));
+
+    expect(held.note).toContain(
+      heldMessagesNote({ stage: gated.stage, deliveryFailure: RESUME_FAILURE_REASONS['session-missing'] })
+    );
 
     h.app.reply(gated.id, 'Use the first store.', 'cli');
     h.runner.enqueue(GateFixture.synthRun());

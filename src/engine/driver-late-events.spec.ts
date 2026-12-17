@@ -7,7 +7,7 @@ import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
 import { writeBriefChat } from '../tasks/brief-chat.js';
 import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
-import { heldMessagesNote } from './driver.js';
+import { heldMessagesNote, RESUME_FAILURE_REASONS } from './held-messages.js';
 
 const PERSONAS: PersonaInput[] = [{ name: 'builder', description: 'Builds', prompt: 'You build.' }];
 
@@ -145,21 +145,26 @@ describe('TaskDriver messages after the last poll', () => {
     expect(done.note).toBe(heldMessagesNote({ stage: 'build', deliveryFailure: 'runner crashed' }));
   });
 
-  it('keeps a late message as feedback with a note when the saved session is missing', async () => {
-    const h = harness({ stages: [buildStage] });
-    const task = h.newTask();
+  it.each(['session-missing', 'not-started'] as const)(
+    'keeps a late message as feedback with a note when its resume fails: %s',
+    async resumeFailure => {
+      const h = harness({ stages: [buildStage] });
+      const task = h.newTask();
 
-    h.runner.enqueue(doneBeforeEvent(h, task.id, { type: 'message', text: 'also do X' }), {
-      turns: [],
-      sessionMissing: true,
-    });
+      h.runner.enqueue(doneBeforeEvent(h, task.id, { type: 'message', text: 'also do X' }), {
+        turns: [],
+        resumeFailure,
+      });
 
-    const done = await h.drive(task.id);
+      const done = await h.drive(task.id);
 
-    expect(done).toMatchObject({ status: 'done', pendingFeedback: 'also do X' });
+      expect(done).toMatchObject({ status: 'done', pendingFeedback: 'also do X' });
 
-    expect(done.note).toBe(heldMessagesNote({ stage: 'build', deliveryFailure: 'the saved session no longer exists' }));
-  });
+      expect(done.note).toBe(
+        heldMessagesNote({ stage: 'build', deliveryFailure: RESUME_FAILURE_REASONS[resumeFailure] })
+      );
+    }
+  );
 
   it('includes messages still queued when a late delivery fails', async () => {
     const h = harness({ stages: [buildStage] });

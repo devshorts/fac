@@ -13,6 +13,7 @@ import { personaOutputs, sizeCapOf } from '../config/schema.js';
 import { gateFileFor } from '../tasks/gate-questions.js';
 import { failsOwedVerdict } from '../tasks/owed-verdict.js';
 import { parseBlockedReason } from './blocked-report.js';
+import { RESUME_FAILURE_REASONS } from './held-messages.js';
 import { deliveryOf, keptOutputs } from './kept-outputs.js';
 import { personaPrompt } from './persona-prompt.js';
 import { parseSignals } from './signals.js';
@@ -48,13 +49,12 @@ export class JudgedPersonaRuns {
     const { stage, round } = input;
     const { record, channel } = run;
     const persona = this.deps.personaRuns.forStage(input.entry);
-    const feedback = run.revision ?? record.state.pendingFeedback;
+    const feedback = run.feedback ?? record.state.pendingFeedback;
 
     // A reply asks for a change, even one with the same words as the last.
-    const kept =
-      run.revision === undefined
-        ? keptOutputs(record.state.runs, { stage: stage.name, persona: persona.name, feedback })
-        : [];
+    const kept = run.revising
+      ? []
+      : keptOutputs(record.state.runs, { stage: stage.name, persona: persona.name, feedback });
 
     const files = TaskFileSnapshot.take(this.deps.store, record.taskId, { names: personaOutputs(persona), kept });
 
@@ -106,8 +106,8 @@ export class JudgedPersonaRuns {
 
       try {
         const { outcome } = await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
-        if (outcome.sessionMissing === true) {
-          channel.returnUndelivered({ texts: messages, reason: 'the saved session no longer exists' });
+        if (outcome.resumeFailure !== undefined) {
+          channel.returnUndelivered({ texts: messages, reason: RESUME_FAILURE_REASONS[outcome.resumeFailure] });
 
           return;
         }
@@ -233,7 +233,7 @@ export class JudgedPersonaRuns {
 
     const attempt = await personaRuns.run({ ...input, resumeSessionId });
 
-    if (attempt.outcome.sessionMissing !== true || record.halted || channel.control() !== 'continue') {
+    if (attempt.outcome.resumeFailure !== 'session-missing' || record.halted || channel.control() !== 'continue') {
       return attempt;
     }
 

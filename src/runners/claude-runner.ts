@@ -1,7 +1,7 @@
 import type { RunnerKind } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GroupProcess, ProcessLauncher } from '../process/process-launcher.js';
-import type { AgentRunner, ChatLogParser, RunOutcome, RunRequest } from './runner.js';
+import type { AgentRunner, ChatLogParser, ResumeFailure, RunOutcome, RunRequest } from './runner.js';
 
 import { type ScheduledTimer, systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
 import { ClaudeChatParser } from './chat-parsers.js';
@@ -67,10 +67,10 @@ class ClaudeRun {
   private readonly log: RunLog;
   private pauseRequested = false;
   private readonly request: RunRequest;
+  private resumeFailure: ResumeFailure | undefined;
   private readonly scheduler: TimerScheduler;
   private readonly seenResults = new Set<string>();
   private sessionId: string;
-  private sessionMissing = false;
   private stdinOpen = true;
   private stopped = false;
   private readonly turnTexts: string[] = [];
@@ -115,15 +115,16 @@ class ClaudeRun {
       ]);
 
       await this.groupKilled;
+      const resumeFailure = this.failedResume();
 
       return {
         sessionId: this.sessionId,
-        exitCode: this.endedByGrace && !this.sessionMissing ? this.graceExitCode() : exitCode,
+        exitCode: this.finalExitCode(exitCode),
         turnTexts: this.turnTexts,
         stopped: this.stopped,
         tokens: this.usage.tokens(),
         sessionCostUsd: this.usage.sessionCostUsd(),
-        ...(this.sessionMissing ? { sessionMissing: true } : {}),
+        ...(resumeFailure === undefined ? {} : { resumeFailure }),
         ...(this.endedByGrace ? { note: this.graceNote() } : {}),
       };
     } finally {
@@ -164,9 +165,9 @@ class ClaudeRun {
       return;
     }
     this.seenResults.add(line.dedupKey);
-    const resumeFailed = this.awaitingResume && (line.isError || line.startupFailureReason !== undefined);
-    if (resumeFailed && line.startupFailureReason === RESUME_TARGET_NOT_FOUND) {
-      this.sessionMissing = true;
+    if (this.awaitingResume && (line.isError || line.startupFailureReason !== undefined)) {
+      this.resumeFailure = line.startupFailureReason === RESUME_TARGET_NOT_FOUND ? 'session-missing' : 'not-started';
+      this.lastResultIsError = true;
       this.endInput();
 
       return;
@@ -176,11 +177,6 @@ class ClaudeRun {
     this.turnTexts.push(line.text);
     this.usage.addTokens(line.tokens);
     this.usage.reportSessionCost(line.sessionCostUsd);
-    if (resumeFailed) {
-      this.endInput();
-
-      return;
-    }
     this.afterResult();
   }
 
@@ -198,6 +194,20 @@ class ClaudeRun {
     if (this.stdinOpen) {
       this.closeStdin();
     }
+  }
+
+  /** Why the session to resume never started, once the process has exited; undefined when it did or the session is new. */
+  private failedResume(): ResumeFailure | undefined {
+    return this.resumeFailure ?? (this.awaitingResume ? 'not-started' : undefined);
+  }
+
+  /** A failed resume never counts as a success, even when claude exits with 0. */
+  private finalExitCode(childExitCode: number): number {
+    if (this.failedResume() !== undefined) {
+      return childExitCode === 0 ? 1 : childExitCode;
+    }
+
+    return this.endedByGrace ? this.graceExitCode() : childExitCode;
   }
 
   /** The code of a killed child says nothing about the work, so the last result decides. */

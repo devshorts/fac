@@ -1,11 +1,12 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 
+import type { ResumeFailure } from '../runners/runner.js';
 import type { TaskState } from '../tasks/task-state.js';
 import type { ScriptedRun } from '../testing/fake-runner.js';
 
 import { DriverHarness } from '../testing/driver-harness.js';
 import { NEW_SESSION_NOTE } from './driver-judged-persona-runs.js';
-import { missingSessionNote } from './driver.js';
+import { heldMessagesNote, RESUME_FAILURE_REASONS } from './held-messages.js';
 
 const REPLY = 'split the plan into two phases';
 const CHAT = 'why did you crash?';
@@ -13,9 +14,16 @@ const CHAT = 'why did you crash?';
 const PLAN_RUN: ScriptedRun = { turns: [{ text: 'Planned.', files: { 'plan.md': '# Plan' } }] };
 const CHAT_ANSWER: ScriptedRun = { turns: [{ text: 'Out of disk.' }] };
 
-/** A resume that fails because the session is gone; `during` runs while it is failing. */
+const RESUME_FAILURES: readonly ResumeFailure[] = ['session-missing', 'not-started'];
+
+/** A resume that fails; `during` runs while it is failing. */
+function failedResume(resumeFailure: ResumeFailure, during?: () => void): ScriptedRun {
+  return { resumeFailure, turns: [{ text: '', during }] };
+}
+
+/** A resume that fails because the session is gone. */
 function missingSession(during?: () => void): ScriptedRun {
-  return { sessionMissing: true, turns: [{ text: '', during }] };
+  return failedResume('session-missing', during);
 }
 
 /** plan (human gate) -> build, with helpers to bring a task to the point where a session is resumed. */
@@ -169,16 +177,32 @@ describe('TaskDriver reply to a missing session', () => {
   });
 });
 
-describe('TaskDriver chat with a missing session', () => {
+describe('TaskDriver reply to a session that does not start', () => {
+  it('fails a reply whose resume does not start, without a new session', async () => {
+    const s = MissingSessionScenario.create();
+    await s.replied();
+
+    const failed = await s.drive(failedResume('not-started'));
+
+    expect(failed).toMatchObject({ status: 'failed', stage: 'plan', pendingFeedback: REPLY });
+    expect(failed.runs).toHaveLength(2);
+  });
+});
+
+describe.each(RESUME_FAILURES)('TaskDriver chat with a failed resume: %s', resumeFailure => {
   it.each(['paused', 'blocked', 'failed'] as const)('holds the message of a %s task', async status => {
     const s = MissingSessionScenario.create();
     const before = await s.resting(status);
 
     s.h.app.say(s.taskId, CHAT);
-    const after = await s.drive(missingSession());
+    const after = await s.drive(failedResume(resumeFailure));
 
     expect(after).toMatchObject({ status, stage: 'plan', pendingFeedback: `earlier\n\n${CHAT}` });
-    expect(after.note).toBe(`${before.note}\n${missingSessionNote('plan')}`);
+
+    expect(after.note).toBe(
+      `${before.note}\n${heldMessagesNote({ stage: 'plan', deliveryFailure: RESUME_FAILURE_REASONS[resumeFailure] })}`
+    );
+
     expect(after.runs).toHaveLength(2);
   });
 
@@ -191,7 +215,7 @@ describe('TaskDriver chat with a missing session', () => {
     };
 
     s.h.app.say(s.taskId, CHAT);
-    const after = await s.drive(missingSession(sendMessage));
+    const after = await s.drive(failedResume(resumeFailure, sendMessage));
 
     expect(after.pendingFeedback).toBe(`earlier\n\n${CHAT}\n\nand Y`);
     expect(after.runs).toHaveLength(2);
@@ -201,7 +225,7 @@ describe('TaskDriver chat with a missing session', () => {
     const s = MissingSessionScenario.create();
     await s.resting('failed');
     s.h.app.say(s.taskId, CHAT);
-    await s.drive(missingSession());
+    await s.drive(failedResume(resumeFailure));
 
     s.h.app.resume(s.taskId);
     const gated = await s.drive(PLAN_RUN);
@@ -210,7 +234,9 @@ describe('TaskDriver chat with a missing session', () => {
     expect(s.request(2)?.resumeSessionId).toBeUndefined();
     expect(s.request(2)?.firstMessage).toContain(CHAT);
   });
+});
 
+describe('TaskDriver chat with a saved session', () => {
   it('records no note for a chat whose session exists', async () => {
     const s = MissingSessionScenario.create();
     const before = await s.resting('failed');

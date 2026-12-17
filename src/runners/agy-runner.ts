@@ -19,6 +19,8 @@ export interface AgyRunnerOptions {
 
 /** One agy process per turn; messages that arrive during a turn become the next turn. */
 class AgyConversation {
+  /** True until an init or step line shows that the conversation to resume started. */
+  private awaitingResume: boolean;
   private conversationId: string | undefined;
   private exitCode = 0;
   private readonly log: RunLog;
@@ -34,6 +36,7 @@ class AgyConversation {
   ) {
     this.log = new RunLog(request.logPath);
     this.conversationId = request.resumeSessionId;
+    this.awaitingResume = request.resumeSessionId !== undefined;
   }
 
   async execute(): Promise<RunOutcome> {
@@ -48,17 +51,21 @@ class AgyConversation {
 
     return {
       sessionId: this.conversationId,
-      exitCode: this.exitCode,
+      exitCode: this.awaitingResume && this.exitCode === 0 ? 1 : this.exitCode,
       turnTexts: this.turnTexts,
       stopped: this.stopped,
       tokens: this.usage.tokens(),
       sessionCostUsd: undefined,
+      ...(this.awaitingResume ? { resumeFailure: 'not-started' } : {}),
     };
   }
 
   private handleLine(raw: string, turn: AgyTurnText): void {
     this.log.append(raw);
     const line = parseAgyLine(raw);
+    if (line.kind === 'init' || line.kind === 'step') {
+      this.awaitingResume = false;
+    }
     if (line.kind === 'step') {
       turn.add(line.step);
     }
@@ -72,7 +79,7 @@ class AgyConversation {
   }
 
   private nextMessage(): string | undefined {
-    if (this.stopped || this.pauseRequested || this.exitCode !== 0) {
+    if (this.stopped || this.pauseRequested || this.awaitingResume || this.exitCode !== 0) {
       return undefined;
     }
     const control = this.request.channel.control();
@@ -130,7 +137,7 @@ class AgyConversation {
         }),
       ]);
 
-      if (!this.stopped) {
+      if (!this.stopped && !this.awaitingResume) {
         this.turnTexts.push(turn.text());
       }
 

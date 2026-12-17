@@ -2,7 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { RunnerKind } from '../config/schema.js';
-import type { AgentChatItem, AgentRunner, ChatLogParser, RunOutcome, RunRequest } from '../runners/runner.js';
+import type {
+  AgentChatItem,
+  AgentRunner,
+  ChatLogParser,
+  ResumeFailure,
+  RunOutcome,
+  RunRequest,
+} from '../runners/runner.js';
 import type { RunTokens } from '../tasks/task-state.js';
 
 import { parseJsonObject, stringField } from '../runners/json-line.js';
@@ -31,7 +38,7 @@ export interface ScriptedRun {
   /** Returned as RunOutcome.note. */
   note?: string;
   /** The resume fails: turns[0].during runs, no message is taken, the run exits with exitCode ?? 1. */
-  sessionMissing?: boolean;
+  resumeFailure?: ResumeFailure;
 }
 
 export interface RecordedRun {
@@ -107,9 +114,9 @@ export class FakeRunner implements AgentRunner {
     request.onSessionId(sessionId);
 
     const outcome =
-      scripted.sessionMissing === true
-        ? await this.playMissingSession(scripted, request)
-        : await this.playTurns(scripted, recorded);
+      scripted.resumeFailure === undefined
+        ? await this.playTurns(scripted, recorded)
+        : await this.playFailedResume(scripted, request);
 
     scripted.after?.();
 
@@ -122,9 +129,9 @@ export class FakeRunner implements AgentRunner {
     return `fake-session-${this.sessions}`;
   }
 
-  private async playMissingSession(scripted: ScriptedRun, request: RunRequest): Promise<RunOutcome> {
+  private async playFailedResume(scripted: ScriptedRun, request: RunRequest): Promise<RunOutcome> {
     if (request.resumeSessionId === undefined) {
-      throw new Error('FakeRunner: sessionMissing needs a run that resumes a session');
+      throw new Error('FakeRunner: resumeFailure needs a run that resumes a session');
     }
     await scripted.turns[0]?.during?.(request);
     const stopped = request.channel.control() === 'stop';
@@ -136,7 +143,7 @@ export class FakeRunner implements AgentRunner {
       stopped,
       tokens: scripted.tokens,
       sessionCostUsd: scripted.sessionCostUsd,
-      ...(stopped ? {} : { sessionMissing: true }),
+      resumeFailure: scripted.resumeFailure,
     };
   }
 

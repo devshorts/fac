@@ -105,7 +105,7 @@ export class StageExecutor {
   async execute(stage: Stage, run: StageRun): Promise<StageResult> {
     try {
       // A stage that waits at its gate was already chosen to run, even if its own run changed the task's size since.
-      const skipReason = run.revision === undefined ? stageSkipReason({ stage, task: run.record.state }) : undefined;
+      const skipReason = run.revising ? undefined : stageSkipReason({ stage, task: run.record.state });
       if (skipReason !== undefined) {
         return this.skip(stage, run.record, skipReason);
       }
@@ -119,7 +119,7 @@ export class StageExecutor {
     }
   }
 
-  async setup(command: string, run: StageRun): Promise<StageResult> {
+  async setup(command: string, run: Pick<StageRun, 'channel' | 'record'>): Promise<StageResult> {
     const shell = await this.shellRun({ command, kind: 'setup' }, run);
     const result = shellStageResult(shell);
     if (result.kind === 'fail') {
@@ -281,13 +281,13 @@ export class StageExecutor {
 
   /** One run of the stage's persona, after the files an earlier run left for the gate are gone. */
   private async personaRun(stage: PersonaStage, run: StageRun): Promise<PersonaOutcome> {
-    const { record, revision } = run;
+    const { record, revising } = run;
     this.gateFiles.clear(stage, record.taskId);
     if (stage.proposesSplit === true) {
       this.deps.store.removeTaskFile(record.taskId, SPLIT_FILE);
     }
 
-    const session = revision === undefined ? undefined : this.deps.personaRuns.lastSession(record, stage.name);
+    const session = revising ? this.deps.personaRuns.lastSession(record, stage.name) : undefined;
     const { result } = await this.judgedRuns.run({ stage, entry: stage, resumeSessionId: session?.sessionId }, run);
 
     return result;
@@ -367,9 +367,9 @@ export class StageExecutor {
    * A reply goes to the personas of the latest round, whatever the task's size, each in its own session. Any other round,
    * and a reply when none of those personas is still in the workflow, starts the entries that fit the size afresh.
    */
-  private roundEntries(stage: PersonaGroupStage, { record, revision }: StageRun): RoundEntry[] {
+  private roundEntries(stage: PersonaGroupStage, { record, revising }: StageRun): RoundEntry[] {
     const { state } = record;
-    const replied = revision === undefined ? [] : latestRound(state.runs, stage.name);
+    const replied = revising ? latestRound(state.runs, stage.name) : [];
 
     const resumed = stage.personas.flatMap(entry => {
       const last = replied.find(candidate => candidate.persona === entry.persona);
@@ -405,7 +405,7 @@ export class StageExecutor {
   /** maxMinutes: how long the command may run; absent = no limit. */
   private async shellRun(
     input: { command: string; kind: RunKind; maxMinutes?: number },
-    run: StageRun
+    run: Pick<StageRun, 'channel' | 'record'>
   ): Promise<RecordedShellRun> {
     const { record, channel } = run;
     const deadline = this.deps.env.now().getTime() + (input.maxMinutes ?? Infinity) * MS_PER_MINUTE;
@@ -511,7 +511,12 @@ export class StageExecutor {
     let result = passed;
     let read = readSplitProposal(store, taskId);
     if (read.kind === 'invalid' && !record.halted && channel.control() === 'continue') {
-      result = await this.personaRun(stage, { ...run, revision: joinTexts([run.revision, read.reason]) });
+      result = await this.personaRun(stage, {
+        ...run,
+        revising: true,
+        feedback: joinTexts([run.revising ? record.state.pendingFeedback : undefined, read.reason]),
+      });
+
       read = readSplitProposal(store, taskId);
     }
 

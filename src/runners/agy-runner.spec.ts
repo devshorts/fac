@@ -156,6 +156,31 @@ describe('AgyRunner', () => {
     expect(outcome).toEqual({ sessionId: 'conv-old', exitCode: 0, turnTexts: ['revised'], stopped: false });
   });
 
+  it.each([
+    { exitCode: 2, reported: 2 },
+    { exitCode: 0, reported: 1 },
+  ])('reports a resume that exits $exitCode without an event as not started', async ({ exitCode, reported }) => {
+    factory.channel.queueMessage('pending');
+
+    const launcher = new ScriptedProcessLauncher(child => {
+      child.exit(exitCode);
+    });
+
+    const outcome = await new AgyRunner({ launcher, env }).run(factory.create({ resumeSessionId: 'conv-old' }));
+
+    expect(launcher.spawned).toHaveLength(1);
+
+    expect(outcome).toEqual({
+      sessionId: 'conv-old',
+      exitCode: reported,
+      turnTexts: [],
+      stopped: false,
+      resumeFailure: 'not-started',
+    });
+
+    expect(factory.channel.messages).toEqual(['pending']);
+  });
+
   it('stops looping after a failed turn even with messages pending, reporting no session before init', async () => {
     const launcher = new ScriptedProcessLauncher(child => {
       factory.channel.queueMessage('pending');

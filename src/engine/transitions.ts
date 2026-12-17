@@ -322,7 +322,7 @@ function revise(task: TaskState, text: string, now: string): Transition {
 
   return {
     task: { ...rest, status: 'ready', pendingFeedback: text, updatedAt: now },
-    effect: { kind: 'revise', text },
+    effect: { kind: 'revise' },
   };
 }
 

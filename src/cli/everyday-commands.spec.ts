@@ -6,7 +6,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import type { BranchChecks } from '../github/branch-checks.js';
 
 import { initFactory } from '../config/init.js';
-import { missingSessionNote } from '../engine/driver.js';
+import { heldMessagesNote, RESUME_FAILURE_REASONS } from '../engine/held-messages.js';
 import { processEnvironment } from '../env/process.environment.js';
 import { GhBranchChecks } from '../github/branch-checks.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
@@ -435,13 +435,16 @@ describe('fac status after a chat with a missing session', () => {
     cli.h.runner.enqueue({ turns: [{ text: 'Taken in.' }] }, { turns: [{ text: 'crash' }], exitCode: 2 });
     await cli.h.drive('T-001');
     cli.h.app.say('T-001', 'why did you crash?');
-    cli.h.runner.enqueue({ sessionMissing: true, turns: [] });
+    cli.h.runner.enqueue({ resumeFailure: 'session-missing', turns: [] });
     await cli.h.drive('T-001');
 
     const output = await cli.run('status', 'T-001');
 
     expect(output).toContain('builder exited with code 2');
-    expect(output).toContain(missingSessionNote('build'));
+
+    expect(output).toContain(
+      heldMessagesNote({ stage: 'build', deliveryFailure: RESUME_FAILURE_REASONS['session-missing'] })
+    );
   });
 });
 

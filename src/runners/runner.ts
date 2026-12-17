@@ -4,6 +4,9 @@ import type { RunTokens } from '../tasks/task-state.js';
 /** What the driver wants the live run to do, checked every poll. */
 export type RunControl = 'continue' | 'pause' | 'stop';
 
+/** session-missing: the CLI no longer has the session. not-started: the resume ended before the session showed up. */
+export type ResumeFailure = 'not-started' | 'session-missing';
+
 /** Bridge from the task inbox to a live run. Implemented by the driver. */
 export interface RunChannel {
   /** Drains user messages that arrived since the last call. */
@@ -60,8 +63,11 @@ export interface RunOutcome {
    * it includes earlier runs of a resumed session). undefined when not reported.
    */
   sessionCostUsd: number | undefined;
-  /** True when resumeSessionId names a session the CLI no longer has; no turn ran and no channel message was taken. */
-  sessionMissing?: boolean;
+  /**
+   * Set when resumeSessionId was given and that session never started: firstMessage was not delivered, no channel
+   * message was taken, turnTexts is empty and exitCode is not 0. Absent otherwise.
+   */
+  resumeFailure?: ResumeFailure;
   /** A fac-authored remark about how the run ended, e.g. that fac ended the process; absent when there is none. */
   note?: string;
 }

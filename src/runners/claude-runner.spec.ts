@@ -409,64 +409,88 @@ describe('ClaudeRunner resume', () => {
 
     const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create({ resumeSessionId: 'old-session' }));
 
-    expect(outcome).toMatchObject({ sessionMissing: true, exitCode: 1, turnTexts: [], stopped: false });
+    expect(outcome).toMatchObject({ resumeFailure: 'session-missing', exitCode: 1, turnTexts: [], stopped: false });
     expect(launcher.spawnedAt(0).stdinEnded).toBe(true);
     expect(factory.channel.messages).toEqual(['also do X']);
   });
 
   it.each([
-    { name: 'an error result without a reason', lines: [failedStartLine()], resumeSessionId: 'old-session' },
-    { name: 'another startup failure', lines: [failedStartLine('other_reason')], resumeSessionId: 'old-session' },
-    { name: 'an exit without a result', lines: [], resumeSessionId: 'old-session' },
+    { name: 'an error result without a reason', lines: [failedStartLine()], exitCode: 1 },
+    { name: 'another startup failure', lines: [failedStartLine('other_reason')], exitCode: 1 },
+    { name: 'an exit without a result', lines: [], exitCode: 1 },
+    { name: 'a successful exit without a result', lines: [], exitCode: 0 },
+  ])('reports a resume that did not start for $name', async ({ lines, exitCode }) => {
+    const factory = RunRequestFactory.forTest();
+    const launcher = failingLauncher(lines, exitCode);
+    factory.channel.queueMessage('also do X');
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create({ resumeSessionId: 'old-session' }));
+
+    expect(outcome).toMatchObject({ resumeFailure: 'not-started', exitCode: 1, turnTexts: [], stopped: false });
+    expect(factory.channel.messages).toEqual(['also do X']);
+  });
+
+  it.each([
     { name: 'a new session', lines: [MISSING_SESSION_LINE], resumeSessionId: undefined },
-  ])('does not report a missing session for $name', async ({ lines, resumeSessionId }) => {
+    {
+      name: 'a resumed session that fails after its init line',
+      lines: [initLine('old-session'), failedStartLine()],
+      resumeSessionId: 'old-session',
+    },
+  ])('reports no failed resume for $name', async ({ lines, resumeSessionId }) => {
     const factory = RunRequestFactory.forTest();
     const launcher = failingLauncher(lines);
 
     const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create({ resumeSessionId }));
 
     expect(outcome.exitCode).toBe(1);
-    expect(outcome).not.toHaveProperty('sessionMissing');
+    expect(outcome).not.toHaveProperty('resumeFailure');
+  });
+
+  it('reports a resume that did not start when it is stopped before its init line', async () => {
+    const factory = RunRequestFactory.forTest();
+
+    const launcher = new ScriptedProcessLauncher(() => {
+      factory.channel.queueControl('stop');
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create({ resumeSessionId: 'old-session' }));
+
+    expect(outcome).toMatchObject({ resumeFailure: 'not-started', exitCode: 143, turnTexts: [], stopped: true });
   });
 
   it.each([
-    { name: 'an error result without a reason', line: failedStartLine() },
-    { name: 'another startup failure', line: failedStartLine('other_reason') },
-  ])('takes no message when the resume fails with $name', async ({ line }) => {
-    const factory = RunRequestFactory.forTest();
-    const launcher = failingLauncher([line]);
-    factory.channel.queueMessage('also do X');
+    { name: 'a missing session', line: MISSING_SESSION_LINE, resumeFailure: 'session-missing' },
+    { name: 'another startup failure', line: failedStartLine('other_reason'), resumeFailure: 'not-started' },
+    { name: 'an error without a reason', line: failedStartLine(), resumeFailure: 'not-started' },
+  ])(
+    'keeps the failing exit code when a process that reported $name has to be ended',
+    async ({ line, resumeFailure }) => {
+      const factory = RunRequestFactory.forTest();
+      const scheduler = new ManualTimerScheduler();
 
-    await new ClaudeRunner({ launcher, env }).run(factory.create({ resumeSessionId: 'old-session' }));
+      const launcher = new ScriptedProcessLauncher(child => {
+        onNthMessage(child, [
+          () => {
+            child.emit(line);
+          },
+        ]);
+      });
 
-    expect(launcher.spawnedAt(0).stdinEnded).toBe(true);
-    expect(factory.channel.messages).toEqual(['also do X']);
-  });
+      const running = new ClaudeRunner({ launcher, env, scheduler }).run(
+        factory.create({ resumeSessionId: 'old-session' })
+      );
 
-  it('keeps the failing exit code when a process that reported a missing session has to be ended', async () => {
-    const factory = RunRequestFactory.forTest();
-    const scheduler = new ManualTimerScheduler();
+      await vi.waitFor(() => {
+        expect(scheduler.scheduledCount).toBe(1);
+      });
 
-    const launcher = new ScriptedProcessLauncher(child => {
-      onNthMessage(child, [
-        () => {
-          child.emit(MISSING_SESSION_LINE);
-        },
-      ]);
-    });
+      scheduler.advance(60_000);
 
-    const running = new ClaudeRunner({ launcher, env, scheduler }).run(
-      factory.create({ resumeSessionId: 'old-session' })
-    );
-
-    await vi.waitFor(() => {
-      expect(scheduler.scheduledCount).toBe(1);
-    });
-
-    scheduler.advance(60_000);
-
-    expect(await running).toMatchObject({ sessionMissing: true, exitCode: 143 });
-  });
+      expect(await running).toMatchObject({ resumeFailure, exitCode: 143, note: exitGraceNote(60_000, true) });
+      expect(launcher.spawnedAt(0).stdinEnded).toBe(true);
+    }
+  );
 
   it('sends a waiting message only after claude reports the resumed session', async () => {
     const factory = RunRequestFactory.forTest();

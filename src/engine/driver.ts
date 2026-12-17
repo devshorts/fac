@@ -5,7 +5,7 @@ import type { GitService } from '../git/git-service.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher, ShellRunner } from '../process/process-launcher.js';
-import type { AgentRunner } from '../runners/runner.js';
+import type { AgentRunner, ResumeFailure } from '../runners/runner.js';
 import type { DriverLock, TaskStore } from '../tasks/task-store.js';
 import type { StageResult } from './engine-contracts.js';
 import type { StageSession } from './stage-session.js';
@@ -26,6 +26,7 @@ import { type StackRefresh, StackRefresher } from './driver-stack-refresher.js';
 import { StageExecutor } from './driver-stage-executor.js';
 import { TaskRecord } from './driver-task-record.js';
 import { waitWithoutTimeout } from './driver-wait.js';
+import { heldMessagesNote, RESUME_FAILURE_REASONS } from './held-messages.js';
 import { joinTexts } from './join-texts.js';
 import { hasPublishedBranch } from './published-branch.js';
 import { findStage } from './stage-lookup.js';
@@ -59,7 +60,9 @@ interface NextEvent {
 
 /** How one persona took a chat. */
 type ChatOutcome =
-  { kind: 'delivered' } | { kind: 'failed'; persona: string; reason: string } | { kind: 'sessionMissing' };
+  | { kind: 'delivered' }
+  | { kind: 'failed'; persona: string; reason: string }
+  | { kind: 'notResumed'; failure: ResumeFailure };
 
 export const INTERRUPTED_NOTE = 'driver interrupted';
 export const INTERRUPTED_EXIT_CODE = 130;
@@ -121,11 +124,10 @@ export class TaskDriver {
     return this.halted;
   }
 
-  /** Resolves to the revision still to deliver when only setup ran, else undefined. */
-  private async advance(
-    record: TaskRecord,
-    input: { revision?: string; deferred: InboxEvent[] }
-  ): Promise<string | undefined> {
+  /** Resolves to true when only setup ran and the stage must still run as a revision. */
+  private async advance(record: TaskRecord, input: { revising: boolean; deferred: InboxEvent[] }): Promise<boolean> {
+    // An event read after the reply can clear the feedback, and then there is nothing to revise.
+    const revising = input.revising && record.state.pendingFeedback !== undefined;
     const setup = this.deps.config.workflow.setup;
     const ending = record.state.noChanges !== undefined;
     record.update(task => ({ ...task, status: 'running' }));
@@ -133,13 +135,13 @@ export class TaskDriver {
     if (refresh.kind === 'blocked') {
       this.applyResult(record, { kind: 'blocked', reason: refresh.reason, failureContext: refresh.reason });
 
-      return undefined;
+      return false;
     }
     if (refresh.kind === 'waiting') {
       record.update(task => ({ ...task, status: 'awaiting_tasks' }));
       this.waitingForBranchBelow = true;
 
-      return undefined;
+      return false;
     }
 
     if (!ending && !record.state.setupDone && setup !== undefined) {
@@ -149,30 +151,26 @@ export class TaskDriver {
         onPass: () => record.update(task => ({ ...task, setupDone: true, status: 'ready' })),
       });
 
-      // pendingFeedback holds the revision plus any message sent during setup.
-      return input.revision === undefined ? undefined : record.state.pendingFeedback;
+      return revising;
     }
 
     const stage = findStage(this.deps.config.workflow, record.state.stage);
     if (stage === undefined) {
       this.applyResult(record, { kind: 'error', reason: `Stage "${record.state.stage}" is not in the workflow` });
 
-      return undefined;
+      return false;
     }
-
-    // pendingFeedback holds the revision plus any message held since the reply.
-    const revision = input.revision === undefined ? undefined : record.state.pendingFeedback;
 
     const result = await this.runStep(record, {
       deferred: input.deferred,
-      execute: channel => this.stages.execute(stage, { record, channel, revision }),
+      execute: channel => this.stages.execute(stage, { record, channel, revising }),
     });
 
     if (result.kind === 'pass' && publishesBranch(stage) && !this.halted) {
       this.deps.onBranchPublished?.();
     }
 
-    return undefined;
+    return false;
   }
 
   /** Applies one event; an inbox event also moves the cursor past its line in the same save. */
@@ -216,8 +214,14 @@ export class TaskDriver {
     for (const { persona, reason } of outcomes.filter(outcome => outcome.kind === 'failed')) {
       record.update(task => ({ ...task, note: withNote(task.note, `chat failed for ${persona}: ${reason}`) }));
     }
-    if (outcomes.some(outcome => outcome.kind === 'sessionMissing')) {
-      this.holdForNextRun(record, { texts: [text, ...source.takeMessages()], note: missingSessionNote(stage) });
+    const failures = new Set(outcomes.flatMap(outcome => (outcome.kind === 'notResumed' ? [outcome.failure] : [])));
+    if (failures.size > 0) {
+      const deliveryFailure = [...failures].map(failure => RESUME_FAILURE_REASONS[failure]).join('; ');
+
+      this.holdForNextRun(record, {
+        texts: [text, ...source.takeMessages()],
+        note: heldMessagesNote({ stage, deliveryFailure }),
+      });
     }
     input.deferred.push(...source.leftoversWithControl());
   }
@@ -232,7 +236,9 @@ export class TaskDriver {
       const { stage } = record.state;
       const { outcome } = await this.personaRuns.chat({ ...input, record, stage, persona, round, sessionId });
 
-      return { kind: outcome.sessionMissing === true ? 'sessionMissing' : 'delivered' };
+      return outcome.resumeFailure === undefined
+        ? { kind: 'delivered' }
+        : { kind: 'notResumed', failure: outcome.resumeFailure };
     } catch (error) {
       return { kind: 'failed', persona: name, reason: (error as Error).message };
     }
@@ -242,13 +248,13 @@ export class TaskDriver {
    * Applies queued and new inbox events one at a time. The cursor passes an event only once it is applied, and the
    * inbox is re-read after each one because a chat's channel may consume the lines that follow it. Messages up to
    * handledCursor only move the cursor: the brief agent has acted on them.
-   * Returns the revise text, if any event asked for one.
+   * Returns true when any event asked for a revision; its text is in pendingFeedback.
    */
   private async drainInbox(
     record: TaskRecord,
     { deferred, handledCursor }: { deferred: InboxEvent[]; handledCursor: number }
-  ): Promise<string | undefined> {
-    let revision: string | undefined;
+  ): Promise<boolean> {
+    let revising = false;
     while (!this.halted) {
       const next = this.takeEvent(record, deferred);
       if (next === undefined) {
@@ -261,14 +267,14 @@ export class TaskDriver {
 
       const effect = this.applyEvent(record, next.event, next.cursor);
       if (effect.kind === 'revise') {
-        revision = joinTexts([revision, effect.text]);
+        revising = true;
       }
       if (effect.kind === 'chat') {
         await this.chat(record, { text: effect.text, deferred });
       }
     }
 
-    return revision;
+    return revising;
   }
 
   /**
@@ -429,17 +435,17 @@ export class TaskDriver {
     const record = this.openRecord(taskId);
     const { handledCursor } = readBriefChat(this.deps.store, taskId);
     const deferred: InboxEvent[] = [];
-    let revision: string | undefined;
+    let revising = false;
 
     for (;;) {
-      revision = joinTexts([revision, await this.drainInbox(record, { deferred, handledCursor })]);
+      revising = (await this.drainInbox(record, { deferred, handledCursor })) || revising;
       if (!this.halted) {
         this.settleDependencies(record);
       }
       if (this.halted || RESTING_STATUSES.has(record.state.status)) {
         return record.state;
       }
-      revision = await this.advance(record, { revision, deferred });
+      revising = await this.advance(record, { revising, deferred });
       if (this.waitingForBranchBelow) {
         return record.state;
       }
@@ -508,16 +514,6 @@ export class TaskDriver {
 
 function isHandledMessage(next: NextEvent, handledCursor: number): next is UnreadEvent {
   return next.event.type === 'message' && next.cursor !== undefined && next.cursor <= handledCursor;
-}
-
-export function heldMessagesNote(input: { stage: string; deliveryFailure?: string }): string {
-  const held = `Messages sent during "${input.stage}" are held for the next agent run`;
-
-  return input.deliveryFailure === undefined ? held : `${held}; delivery failed: ${input.deliveryFailure}`;
-}
-
-export function missingSessionNote(stage: string): string {
-  return `Messages sent during "${stage}" are held for the next agent run because the saved session no longer exists`;
 }
 
 function withNote(note: string | undefined, line: string): string {

@@ -8,7 +8,8 @@ import { ClaudeStubHarness } from '../testing/claude-stub-harness.js';
 import { processGroupMembers } from '../testing/live/process-group-probe.js';
 import { Rendezvous } from '../testing/rendezvous.js';
 import { type TasteRound, TastingWorkflow } from '../testing/tasting-workflow.js';
-import { INTERRUPTED_NOTE, missingSessionNote } from './driver.js';
+import { INTERRUPTED_NOTE } from './driver.js';
+import { heldMessagesNote, RESUME_FAILURE_REASONS } from './held-messages.js';
 
 const { cook, harness, serve, tasters, tasteRound } = TastingWorkflow;
 
@@ -241,12 +242,35 @@ describe('a chat to a task that rests at a stage with several personas', () => {
     };
 
     h.app.say(rested.id, 'Guests are vegan.');
-    h.runner.enqueue(NOTED, { turns: [{ text: '', during: sayMore }], sessionMissing: true }, NOTED);
+    h.runner.enqueue(NOTED, { turns: [{ text: '', during: sayMore }], resumeFailure: 'session-missing' }, NOTED);
     const after = await h.drive(rested.id);
 
     expect(after.pendingFeedback).toBe('Guests are vegan.\n\nAnd hurry.');
-    expect(after.note).toBe(`${rested.note}\n${missingSessionNote('taste')}`);
+
+    expect(after.note).toBe(
+      `${rested.note}\n${heldMessagesNote({ stage: 'taste', deliveryFailure: RESUME_FAILURE_REASONS['session-missing'] })}`
+    );
+
     expect(tasters(after)).toHaveLength(6);
+  });
+
+  it('holds the text once and names each reason when resumes fail in different ways', async () => {
+    const h = harness();
+    const rested = await restAtTaste(h, 'blocked');
+
+    h.app.say(rested.id, 'Guests are vegan.');
+
+    h.runner.enqueue(
+      { turns: [], resumeFailure: 'session-missing' },
+      { turns: [], resumeFailure: 'not-started' },
+      { turns: [], resumeFailure: 'not-started' }
+    );
+
+    const after = await h.drive(rested.id);
+
+    const deliveryFailure = `${RESUME_FAILURE_REASONS['session-missing']}; ${RESUME_FAILURE_REASONS['not-started']}`;
+    expect(after.pendingFeedback).toBe('Guests are vegan.');
+    expect(after.note).toBe(`${rested.note}\n${heldMessagesNote({ stage: 'taste', deliveryFailure })}`);
   });
 
   it('names the persona whose chat failed and still reaches the others', async () => {

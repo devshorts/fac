@@ -110,8 +110,8 @@ export interface DriveOutcome {
 /** What the driver must do after an inbox event is applied. */
 export type InboxEffect =
   | { kind: 'none' }
-  /** Resume the session of each persona in the current stage's latest round with this text, then re-evaluate the gate. */
-  | { kind: 'revise'; text: string }
+  /** Resume the session of each persona in the current stage's latest round with pendingFeedback, then re-evaluate the gate. */
+  | { kind: 'revise' }
   /** Resume each session of the current stage's latest round with this text; state unchanged afterwards. */
   | { kind: 'chat'; text: string };
 

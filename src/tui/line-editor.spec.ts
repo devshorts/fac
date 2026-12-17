@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { inkKey } from '../testing/ink-key.js';
 import {
   draftForMode,
+  editBeforeCommand,
   editLine,
   EMPTY_EDITOR,
   inputWindow,
+  isInserting,
   type LineEditorState,
   modeIndicator,
   restartDraft,
@@ -26,6 +28,51 @@ function edited(state: LineEditorState, input: string, key: Parameters<typeof in
 
   return result.state;
 }
+
+describe('editBeforeCommand', () => {
+  it('takes esc from a vim line in INSERT', () => {
+    const result = editBeforeCommand(startVimLine('abc'), '', inkKey({ escape: true }));
+
+    expect(result).toMatchObject({ kind: 'edit', state: { mode: 'normal', text: 'abc' } });
+  });
+
+  it('takes esc to drop a waiting operator', () => {
+    const result = editBeforeCommand(normalAt('a', 0, 'd'), '', inkKey({ escape: true }));
+
+    expect(result).toEqual({ kind: 'edit', state: normalAt('a', 0) });
+  });
+
+  it.each([
+    { name: 'esc in NORMAL', state: normalAt('a', 0), input: '', key: { escape: true } },
+    { name: 'esc on a plain draft', state: { text: 'a' }, input: '', key: { escape: true } },
+    { name: 'a letter in INSERT', state: startVimLine('a'), input: 'x', key: {} },
+    { name: 'enter in INSERT', state: startVimLine('a'), input: '', key: { return: true } },
+  ])('leaves $name to the key table', ({ state, input, key }) => {
+    expect(editBeforeCommand(state, input, inkKey(key))).toEqual({ kind: 'unhandled' });
+  });
+});
+
+describe('isInserting', () => {
+  const insert = startVimLine('a');
+  const normal = normalAt('a', 0);
+
+  it.each([
+    { name: 'a focused line in INSERT', inputs: [{ focused: true, draft: insert }], expected: true },
+    { name: 'an unfocused line in INSERT', inputs: [{ focused: false, draft: insert }], expected: false },
+    { name: 'a focused line in NORMAL', inputs: [{ focused: true, draft: normal }], expected: false },
+    { name: 'a focused plain draft', inputs: [{ focused: true, draft: EMPTY_EDITOR }], expected: false },
+    {
+      name: 'an unfocused line in INSERT beside a focused one in NORMAL',
+      inputs: [
+        { focused: false, draft: insert },
+        { focused: true, draft: normal },
+      ],
+      expected: false,
+    },
+  ])('is $expected for $name', ({ inputs, expected }) => {
+    expect(isInserting(inputs)).toBe(expected);
+  });
+});
 
 describe('editLine', () => {
   it.each([

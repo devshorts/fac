@@ -71,14 +71,29 @@ describe('UserConfigFile.load', () => {
   });
 });
 
+function readReadme(): string {
+  return fs.readFileSync(path.join(path.dirname(packageDefaultsDir()), 'README.md'), 'utf8');
+}
+
 describe('README', () => {
   it('documents the file, the key and the editor order', () => {
-    const readme = fs.readFileSync(path.join(path.dirname(packageDefaultsDir()), 'README.md'), 'utf8');
+    const readme = readReadme();
     const section = readme.slice(readme.indexOf('### User config'), readme.indexOf('## Dashboard keys'));
     const names = ['~/.config/fac/config.yaml', '$XDG_CONFIG_HOME/fac/config.yaml', 'editMode', '$VISUAL', '$EDITOR'];
 
     expect(names.filter(name => !section.includes(name))).toEqual([]);
     expect(readme).toMatch(/^\| V +\| .*editMode/m);
     expect(readme).toContain('### Vim keys');
+  });
+
+  it('keeps the vim keys in the last part of the dashboard keys', () => {
+    const readme = readReadme();
+    const section = readme.slice(readme.indexOf('### Vim keys'), readme.indexOf('## Queue'));
+    const otherTopics = ['Which reorder keys', 'The list shows', 'The tabs:', 'Mouse mode'];
+
+    expect(section).toContain('are not supported.');
+    expect(section.match(/^#.*$/gm)).toEqual(['### Vim keys']);
+    expect(otherTopics.filter(topic => section.includes(topic))).toEqual([]);
+    expect(readme).toContain('(#vim-keys)');
   });
 });

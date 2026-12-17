@@ -43,7 +43,7 @@ export type NewTaskStep =
     }
   | { readonly kind: 'title'; readonly initialText?: string; readonly error?: string };
 
-/** Steps the LineInput handles. */
+/** Steps the DraftLineInput handles. */
 export type TextStep = Extract<NewTaskStep, { kind: 'brief-line' | 'title' }>;
 /** Steps that pick one option from a row. */
 export type ChoiceStep = Exclude<NewTaskStep, TextStep>;
@@ -65,7 +65,7 @@ export function titleStep(initialText?: string): TextStep {
   return { kind: 'title', ...(initialText === undefined ? {} : { initialText }) };
 }
 
-/** What LineInput shows around the typed text. */
+/** What DraftLineInput shows around the typed text. */
 export interface TextStepRow {
   readonly prompt: string;
   readonly hint: string;
@@ -95,6 +95,11 @@ export function textStepRow(step: TextStep, keys: KeyBindingSet): TextStepRow {
   }
 
   return { prompt: TITLE_PROMPT, hint: '', error: step.error };
+}
+
+/** The text a step's input opens with. */
+export function openingText(step: NewTaskStep): string {
+  return step.kind === 'title' ? (step.initialText ?? '') : '';
 }
 
 /** What a key does in a text step; undefined types it. */

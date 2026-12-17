@@ -83,14 +83,22 @@ import { KeyBindingsProvider } from './key-bindings-context.js';
 import { workingText } from './layout-request/layout-request-text.js';
 import { type LayoutRequester, useLayoutRequest } from './layout-request/use-layout-request.js';
 import { DEFAULT_LAYOUT_SOURCE } from './layout/layout-source.js';
-import { draftForMode, type EditMode, EMPTY_EDITOR, isEmptyDraft, type LineEditorState } from './line-editor.js';
+import {
+  draftForMode,
+  type EditMode,
+  EMPTY_EDITOR,
+  isEmptyDraft,
+  isInserting,
+  type LineEditorState,
+} from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
-import { LineInput } from './line-input.js';
+import { DraftLineInput, LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
 import {
   choiceLine,
   isTextStep,
   type NewTaskStep,
+  openingText,
   submitText,
   textStepCommand,
   textStepRow,
@@ -352,8 +360,8 @@ export function App({
   const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
   const theme = useMemo(() => themeFor(app.config.workflow.tui.palette), [app]);
   const [editMode, setEditMode] = useState(initialEditMode);
-  /** The vim mode of the new-task form's line, which holds its own draft. */
-  const [formLineMode, setFormLineMode] = useState<LineEditorState['mode']>('insert');
+  const [storedFormDraft, setFormDraft] = useState<LineEditorState>(EMPTY_EDITOR);
+  const formDraft = draftForMode(editMode, storedFormDraft);
   const chatDrafts = useTaskDrafts();
   /** Names the task of the prompt, so that typed text never goes to another task's draft. */
   const [storedPrompt, setPromptFocus] = useState<PromptFocus>(NO_PROMPT);
@@ -619,11 +627,12 @@ export function App({
   const severalPanes = frame !== undefined && frame.panes.length > 1;
   const formTextShown = mode.kind === 'new-task' && isTextStep(mode.step);
 
-  const inserting =
-    ((inputFocused || talkFocused) && chatDraft.mode === 'insert') ||
-    (fileChatFocused && fileChatDraft.mode === 'insert') ||
-    (promptActive && promptDraft.mode === 'insert') ||
-    (formTextShown && editMode === 'vim' && formLineMode === 'insert');
+  const inserting = isInserting([
+    { focused: inputFocused || talkFocused, draft: chatDraft },
+    { focused: fileChatFocused, draft: fileChatDraft },
+    { focused: promptActive, draft: promptDraft },
+    { focused: formTextShown, draft: formDraft },
+  ]);
 
   const launcher = { handoff: handoff ?? suspendingHandoff(suspendTerminal, mouse), editor };
 
@@ -831,6 +840,12 @@ export function App({
     setChangesRefresh(value => value + 1);
   };
 
+  /** Shows a step of the new-task form with a new draft, so nothing typed in an earlier step carries over. */
+  const showFormStep = (step: NewTaskStep) => {
+    setFormDraft({ text: openingText(step) });
+    setMode({ kind: 'new-task', step });
+  };
+
   const controls: TuiControls = {
     notify,
     notifyError,
@@ -1030,12 +1045,9 @@ export function App({
     },
     openNewTask: () => {
       setPromptFocus(NO_PROMPT);
-      setFormLineMode('insert');
-      setMode({ kind: 'new-task', step: titleStep(layoutRequest.takeTaskTitle()) });
+      showFormStep(titleStep(layoutRequest.takeTaskTitle()));
     },
-    setNewTaskStep: step => {
-      setMode({ kind: 'new-task', step });
-    },
+    setNewTaskStep: showFormStep,
     closeNewTask: () => {
       setMode({ kind: 'browse' });
     },
@@ -1427,20 +1439,18 @@ export function App({
     }
 
     return (
-      <LineInput
-        key={step.kind}
+      <DraftLineInput
         {...textStepRow(step, keyBindings)}
-        initialText={step.kind === 'title' ? step.initialText : undefined}
+        draft={formDraft}
+        onDraftChange={setFormDraft}
         commandOf={(input, key) => textStepCommand(keyBindings, input, key)}
         onSubmit={text => {
-          setMode({ kind: 'new-task', step: submitText(step, text) });
+          showFormStep(submitText(step, text));
         }}
         onCancel={() => {
           runAction('form-cancel');
         }}
         width={size.columns}
-        editMode={editMode}
-        onModeChange={setFormLineMode}
       />
     );
   };

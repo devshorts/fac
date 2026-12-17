@@ -7,7 +7,6 @@ import { AnsiFrame } from './ansi-frame.js';
 
 /** Renders one LineInput, 80 columns wide, and records what it sends. */
 export class LineInputFixture {
-  readonly modes: unknown[] = [];
   readonly onCancel = vi.fn<() => void>();
   readonly onSubmit = vi.fn<(text: string) => void>();
 
@@ -16,14 +15,7 @@ export class LineInputFixture {
   private constructor(props: Partial<LineInputProps>) {
     this.instance = render(
       <ThemeContext.Provider value={themeFor('truecolor')}>
-        <LineInput
-          prompt="Reply to T-001:"
-          width={80}
-          onSubmit={this.onSubmit}
-          onCancel={this.onCancel}
-          onModeChange={mode => void this.modes.push(mode)}
-          {...props}
-        />
+        <LineInput prompt="Reply to T-001:" width={80} onSubmit={this.onSubmit} onCancel={this.onCancel} {...props} />
       </ThemeContext.Provider>
     );
   }

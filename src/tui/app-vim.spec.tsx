@@ -205,6 +205,46 @@ describe('the footer of a vim input', () => {
   });
 });
 
+describe('the new-task form', () => {
+  it('starts each text step in INSERT with no text', async () => {
+    const h = await started();
+    await h.press('n');
+    await h.type('abc');
+    await h.press(KEYS.esc);
+    expect(h.statusRow()).toMatch(/abc +-- NORMAL --/);
+
+    await h.press(KEYS.enter);
+    await h.waitFor(() => h.statusRow().includes('Brief:'));
+    await h.press(KEYS.enter);
+
+    expect(h.statusRow()).toMatch(/Brief: +-- INSERT --/);
+    expect(h.footerRow()).toContain('esc normal mode');
+  });
+
+  it('drops a cancelled title', async () => {
+    const h = await started();
+    await h.press('n');
+    await h.type('abc');
+    await h.press(KEYS.esc, KEYS.esc, 'n');
+
+    expect(h.statusRow()).toContain(INSERT);
+    expect(h.statusRow()).not.toContain('abc');
+  });
+
+  it('drops keys read together with the enter that ends a step', async () => {
+    const h = await started({ editMode: 'emacs' });
+    await h.press('n');
+
+    await h.press('ab\u007F\r\u007Fzzz');
+    await h.waitFor(() => h.statusRow().includes('Brief:'));
+    await h.press(KEYS.enter);
+
+    expect(h.statusRow()).toContain('Brief:');
+    expect(h.statusRow()).toContain('enter for next');
+    expect(h.statusRow()).not.toContain('zzz');
+  });
+});
+
 describe('V', () => {
   it('switches the mode of the next input', async () => {
     const h = await started({ editMode: 'emacs' });

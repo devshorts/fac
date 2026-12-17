@@ -17,6 +17,7 @@ import {
   moveChoice,
   newTaskConfirmation,
   type NewTaskStep,
+  openingText,
   pickChoice,
   stepAfterEditor,
   submitText,
@@ -64,6 +65,16 @@ const START: ChoiceStep = { kind: 'start', title: 'Add CSV', brief: 'Reports nee
 function result(started: boolean): NewTaskResult {
   return { task: { id: 'T-007' } as TaskState, started };
 }
+
+describe('openingText', () => {
+  it.each<{ name: string; step: NewTaskStep; text: string }>([
+    { name: 'a suggested title', step: titleStep('Add CSV'), text: 'Add CSV' },
+    { name: 'a title with no suggestion', step: titleStep(), text: '' },
+    { name: 'the one-line brief', step: { kind: 'brief-line', title: 'Add CSV' }, text: '' },
+  ])('gives "$text" for $name', ({ step, text }) => {
+    expect(openingText(step)).toBe(text);
+  });
+});
 
 describe('submitText', () => {
   it.each(['', '   '])('keeps the title step open with an error for %j', text => {

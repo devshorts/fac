@@ -1,10 +1,16 @@
-import { useLayoutEffect, useRef } from 'react';
-
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { InputOnlyAction, KeyAction, TextKeyScope } from './key-bindings.js';
 
 import { type DispatchedAction, isDispatchedAction } from './key-actions.js';
-import { editLine, isEmptyDraft, isVimLine, type LineEditorState, restartDraft } from './line-editor.js';
+import { useLatestDraft } from './latest-draft.js';
+import {
+  editBeforeCommand,
+  editLine,
+  isEmptyDraft,
+  isVimLine,
+  type LineEditorState,
+  restartDraft,
+} from './line-editor.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 
 interface LineInputBase {
@@ -46,29 +52,18 @@ const LEAVE_ACTIONS: ReadonlySet<KeyAction> = new Set<KeyAction>(['gate-talk-lea
  */
 export function useLineInputKeys(request: LineInputKeys): void {
   const { keyBindings, scope, active, draft, onDraftChange, onKeyAction } = request;
-  // Ink splits one stdin read into several key events that all run before the next render, so each
-  // edit must build on the previous event's result, not on the draft this render received.
-  const latest = useRef(draft);
-
-  useLayoutEffect(() => {
-    latest.current = draft;
-  });
-
-  const changeDraft = (next: LineEditorState) => {
-    latest.current = next;
-    onDraftChange(next);
-  };
+  const latest = useLatestDraft(draft, onDraftChange);
 
   const send = ({ emptySendAction, onSubmit }: SendingInput) => {
-    if (isEmptyDraft(latest.current)) {
+    if (isEmptyDraft(latest.read())) {
       if (emptySendAction !== undefined) {
         onKeyAction(emptySendAction);
       }
 
       return;
     }
-    if (onSubmit(latest.current.text.trim())) {
-      changeDraft(restartDraft(latest.current, ''));
+    if (onSubmit(latest.read().text.trim())) {
+      latest.change(restartDraft(latest.read(), ''));
     }
   };
 
@@ -79,9 +74,9 @@ export function useLineInputKeys(request: LineInputKeys): void {
         if (!active) {
           return;
         }
-        const edit = editLine(latest.current, input, key);
-        if (key.escape && edit.kind === 'edit') {
-          changeDraft(edit.state);
+        const early = editBeforeCommand(latest.read(), input, key);
+        if (early.kind === 'edit') {
+          latest.change(early.state);
 
           return;
         }
@@ -92,15 +87,16 @@ export function useLineInputKeys(request: LineInputKeys): void {
           return;
         }
         if (action !== undefined && isDispatchedAction(action)) {
-          if (LEAVE_ACTIONS.has(action) && isVimLine(latest.current)) {
-            changeDraft(restartDraft(latest.current, latest.current.text));
+          if (LEAVE_ACTIONS.has(action) && isVimLine(latest.read())) {
+            latest.change(restartDraft(latest.read(), latest.read().text));
           }
           onKeyAction(action);
 
           return;
         }
+        const edit = editLine(latest.read(), input, key);
         if (edit.kind === 'edit') {
-          changeDraft(edit.state);
+          latest.change(edit.state);
         }
       },
     },

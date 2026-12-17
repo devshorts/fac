@@ -566,18 +566,6 @@ The Chat and Files inputs, the message input at a gate, and the prompt in the de
 text and grow with it, up to eight rows, or fewer in a short terminal. A longer draft shows its end, or in vim mode the rows from the cursor, and `^` at its start means that
 earlier rows are hidden. Enter sends all of it.
 
-### Vim keys
-
-In vim mode an input opens in INSERT and shows `-- INSERT --` or `-- NORMAL --`. Enter sends from both modes.
-
-- INSERT: type at the cursor; backspace deletes before it, left and right move it, esc goes to NORMAL.
-- NORMAL, move: `h`, `l`, `0`, `$`, `w`, `b`, `e`.
-- NORMAL, edit: `x`, `dw`, `cw`, `dd`, `cc`, `D`, `C`; `u` undoes.
-- NORMAL, back to INSERT: `i`, `a`, `I`, `A`, `o`. An input has one line, so `o` acts as `A`.
-- NORMAL, esc: close the input. Chat, Files, the message input at a gate and the prompt keep the draft.
-
-Counts, visual mode, registers, `.`, redo and search are not supported.
-
 Which reorder keys reach fac depends on the terminal:
 
 ```text
@@ -684,6 +672,18 @@ for everyone who uses the repo.
 tui:
   palette: terminal
 ```
+
+### Vim keys
+
+In vim mode an input opens in INSERT and shows `-- INSERT --` or `-- NORMAL --`. Enter sends from both modes.
+
+- INSERT: type at the cursor; backspace deletes before it, left and right move it, esc goes to NORMAL.
+- NORMAL, move: `h`, `l`, `0`, `$`, `w`, `b`, `e`.
+- NORMAL, edit: `x`, `dw`, `cw`, `dd`, `cc`, `D`, `C`; `u` undoes.
+- NORMAL, back to INSERT: `i`, `a`, `I`, `A`, `o`. An input has one line, so `o` acts as `A`.
+- NORMAL, esc: close the input. Chat, Files, the message input at a gate and the prompt keep the draft.
+
+Counts, visual mode, registers, `.`, redo and search are not supported.
 
 ## Queue
 

@@ -61,18 +61,16 @@ describe('LineInput in vim mode', () => {
     expect(input.onSubmit.mock.calls).toEqual([['one'], ['two']]);
   });
 
-  it('reports each change of mode', async () => {
+  it('goes back to INSERT from NORMAL', async () => {
     const input = await open({ editMode: 'vim' });
     input.write('one');
     input.write(KEYS.esc);
     await input.shows(NORMAL);
 
-    input.write('hA');
-    input.write(KEYS.esc);
-    await vi.waitUntil(() => input.modes.length === 3);
-    input.write(KEYS.enter);
+    input.write('hAx');
+    await input.shows(INSERT);
 
-    expect(input.modes).toEqual(['normal', 'insert', 'normal', 'insert']);
+    expect(input.row()).toMatch(/^Reply to T-001: onex +-- INSERT --$/);
   });
 
   it('goes to NORMAL on esc even when another key cancels', async () => {
@@ -125,6 +123,6 @@ describe('LineInput with plain typing', () => {
       expect(input.onCancel).toHaveBeenCalledOnce();
     });
 
-    expect(input.modes).toEqual([]);
+    expect(input.row()).not.toContain(NORMAL);
   });
 });

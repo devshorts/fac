@@ -47,6 +47,16 @@ export function draftForMode(mode: EditMode, draft: LineEditorState): LineEditor
   return isVimLine(draft) ? draft : startVimLine(draft.text);
 }
 
+export interface InputFocus {
+  readonly focused: boolean;
+  readonly draft: LineEditorState;
+}
+
+/** True when the focused input is a vim line in INSERT, so esc goes to NORMAL. */
+export function isInserting(inputs: readonly InputFocus[]): boolean {
+  return inputs.some(({ focused, draft }) => focused && draft.mode === 'insert');
+}
+
 /** A new draft of the same kind: a vim line opens in INSERT with nothing to undo. */
 export function restartDraft(draft: LineEditorState, text: string): LineEditorState {
   return draftForMode(isVimLine(draft) ? 'vim' : 'emacs', { text });
@@ -136,6 +146,11 @@ export function editLine(state: LineEditorState, input: string, key: Key): LineE
   }
 
   return { kind: 'edit', state: { text: state.text + input } };
+}
+
+/** The edit of a key that the draft takes before the key table: esc, when a vim line has a use for it. */
+export function editBeforeCommand(state: LineEditorState, input: string, key: Key): LineEditorResult {
+  return key.escape ? editLine(state, input, key) : UNHANDLED;
 }
 
 /** The text in view, split at the cursor. */

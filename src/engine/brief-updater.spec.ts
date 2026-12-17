@@ -3,6 +3,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { Hold } from '../tasks/task-state.js';
 
+import { AdvancingClockEnv } from '../testing/advancing-clock-env.js';
 import { BriefFixture } from '../testing/brief-fixture.js';
 import { ReleaseHookStore } from '../testing/release-hook-store.js';
 import { buildChat } from '../views/chat-model.js';
@@ -356,6 +357,29 @@ describe('FactoryApp.updateBrief failures', () => {
     expect((await f.h.drive(task.id)).status).toBe('done');
     expect(f.h.runner.runs[1]?.request.firstMessage).toContain('Support SSO too.');
     expect(f.h.app.getTask(task.id).briefChat?.status).toBe('idle');
+  });
+
+  it('records the limit that ended the update', async () => {
+    const env = new AdvancingClockEnv();
+    const f = new BriefFixture({ env, limits: { run: { maxMinutes: 5 }, task: { maxCostUsd: 1 } } });
+    const task = f.queued();
+
+    f.h.runner.enqueue(
+      BriefFixture.answer('Thinking.', {
+        during: () => {
+          env.advance(6 * 60_000);
+        },
+      })
+    );
+
+    await f.talk(task.id, 'Support SSO too.');
+
+    expect(f.h.runner.runs[0]?.request.maxCostUsd).toBeUndefined();
+
+    expect(f.h.app.getTask(task.id).briefChat).toMatchObject({
+      status: 'failed',
+      error: 'the brief update reached the run limit maxMinutes: 5 (used 6.0 minutes)',
+    });
   });
 
   it('records why the agent could not run', async () => {

@@ -7,7 +7,14 @@ import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { stringContaining } from '../testing/asymmetric-matchers.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
-import { beforeGateOf, conflictWaitOf, OLLAMA_MODEL_RULE, sizeCapOf, waitsForDependencies } from './schema.js';
+import {
+  beforeGateOf,
+  conflictWaitOf,
+  OLLAMA_MODEL_RULE,
+  runLimitsOf,
+  sizeCapOf,
+  waitsForDependencies,
+} from './schema.js';
 
 const WORKFLOW = `
 stages:
@@ -293,6 +300,72 @@ stages:
       const { issues } = fixture.configError();
       expect(issues.map(issue => issue.path)).toEqual([stringContaining('stages.2')]);
       expect(issues[0]?.message).toContain('waitForConflicts');
+    });
+  });
+
+  describe('limits', () => {
+    function writeLimits(input: { workflow?: string; plan?: string; ship?: string }): void {
+      const { workflow = '{}', plan = '{}', ship } = input;
+
+      const stages = [
+        `{ name: plan, description: Plan it, persona: planner, limits: ${plan} }`,
+        '{ name: check, description: Check it, personas: [{ persona: planner }] }',
+        `{ name: ship, description: Ship it, run: echo ship${ship === undefined ? '' : `, limits: ${ship}`} }`,
+      ];
+
+      fixture.write('factory.yaml', `limits: ${workflow}\nstages:\n  - ${stages.join('\n  - ')}\n`);
+      fixture.write('personas/planner.yaml', PLANNER);
+    }
+
+    it("replaces limits.run as a whole with a stage's own limits", () => {
+      writeLimits({
+        workflow: '{ run: { maxCostUsd: 10, maxMinutes: 60 }, task: { maxCostUsd: 50 } }',
+        plan: '{ maxMinutes: 0.5 }',
+      });
+
+      const { workflow } = loadFactoryConfig(fixture.paths);
+
+      expect(workflow.limits?.task).toEqual({ maxCostUsd: 50 });
+      expect(runLimitsOf(workflow, 'plan')).toEqual({ maxMinutes: 0.5 });
+      expect(runLimitsOf(workflow, 'check')).toEqual({ maxCostUsd: 10, maxMinutes: 60 });
+    });
+
+    it('has no limits without the settings', () => {
+      fixture.write('factory.yaml', WORKFLOW);
+      fixture.write('personas/planner.yaml', PLANNER);
+
+      const { workflow } = loadFactoryConfig(fixture.paths);
+
+      expect(workflow.limits).toBeUndefined();
+      expect(runLimitsOf(workflow, 'plan')).toEqual({});
+    });
+
+    const keys = [
+      { path: 'limits.run.maxCostUsd', write: (value: string) => ({ workflow: `{ run: { maxCostUsd: ${value} } }` }) },
+      { path: 'limits.run.maxMinutes', write: (value: string) => ({ workflow: `{ run: { maxMinutes: ${value} } }` }) },
+      {
+        path: 'limits.task.maxCostUsd',
+        write: (value: string) => ({ workflow: `{ task: { maxCostUsd: ${value} } }` }),
+      },
+      { path: 'stages.0.limits.maxCostUsd', write: (value: string) => ({ plan: `{ maxCostUsd: ${value} }` }) },
+      { path: 'stages.0.limits.maxMinutes', write: (value: string) => ({ plan: `{ maxMinutes: ${value} }` }) },
+    ];
+
+    const cases = keys.flatMap(key => ['0', '-1', 'ten'].map(value => ({ ...key, value })));
+
+    it.each(cases)('rejects $path: $value, which is not a positive number', ({ path: issuePath, write, value }) => {
+      writeLimits(write(value));
+
+      expect(fixture.configError().issues.map(issue => issue.path)).toEqual([issuePath]);
+    });
+
+    it('rejects limits on a stage that runs no persona', () => {
+      writeLimits({ ship: '{ maxMinutes: 5 }' });
+
+      const { issues } = fixture.configError();
+
+      expect(issues.map(issue => issue.path)).toEqual([stringContaining('stages.2')]);
+      expect(issues[0]?.message).toContain('limits');
     });
   });
 

@@ -54,6 +54,15 @@ describe('OllamaRunner', () => {
     expect(outcome).toMatchObject({ exitCode: 0, sessionCostUsd: 0, tokens: { inputTokens: 7 } });
   });
 
+  it('passes no budget to claude, which prices local tokens as its own', async () => {
+    const factory = RunRequestFactory.forTest();
+
+    const outcome = await runner(claudeStub(factory, '$*')).run(factory.create({ model: MODEL, maxCostUsd: 1 }));
+
+    expect(outcome.turnTexts[0]).toContain(`--model ${MODEL}`);
+    expect(outcome.turnTexts[0]).not.toContain('--max-budget-usd');
+  });
+
   it('rejects a run without a model', async () => {
     const factory = RunRequestFactory.forTest();
 

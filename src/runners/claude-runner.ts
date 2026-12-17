@@ -57,6 +57,7 @@ type ClaudeResultLine = Extract<ClaudeLine, { kind: 'result' }>;
 class ClaudeRun {
   /** True until claude shows that the session to resume exists, with its init line or a result. */
   private awaitingResume: boolean;
+  private budgetReached = false;
   private readonly child: GroupProcess;
   private endedByGrace = false;
   private exited = false;
@@ -125,6 +126,7 @@ class ClaudeRun {
         tokens: this.usage.tokens(),
         sessionCostUsd: this.usage.sessionCostUsd(),
         ...(resumeFailure === undefined ? {} : { resumeFailure }),
+        ...(this.budgetReached ? { budgetReached: true } : {}),
         ...(this.endedByGrace ? { note: this.graceNote() } : {}),
       };
     } finally {
@@ -165,7 +167,7 @@ class ClaudeRun {
       return;
     }
     this.seenResults.add(line.dedupKey);
-    if (this.awaitingResume && (line.isError || line.startupFailureReason !== undefined)) {
+    if (this.awaitingResume && !line.budgetReached && (line.isError || line.startupFailureReason !== undefined)) {
       this.resumeFailure = line.startupFailureReason === RESUME_TARGET_NOT_FOUND ? 'session-missing' : 'not-started';
       this.lastResultIsError = true;
       this.endInput();
@@ -177,6 +179,12 @@ class ClaudeRun {
     this.turnTexts.push(line.text);
     this.usage.addTokens(line.tokens);
     this.usage.reportSessionCost(line.sessionCostUsd);
+    if (line.budgetReached) {
+      this.budgetReached = true;
+      this.endInput();
+
+      return;
+    }
     this.afterResult();
   }
 

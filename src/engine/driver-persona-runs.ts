@@ -1,4 +1,5 @@
 import type { FactoryConfig, Persona, RunnerKind } from '../config/schema.js';
+import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { AgentRunner, RunChannel, RunOutcome } from '../runners/runner.js';
 import type { NewInput } from '../tasks/task-state.js';
@@ -8,13 +9,14 @@ import type { BuiltPrompt } from './engine-contracts.js';
 import { checkCommandOf } from '../config/check-command.js';
 import { escalationStep } from '../config/escalation.js';
 import { escalatedLaunch, launchModel, type LaunchSettings } from '../config/low-effort.js';
-import { personaEntries } from '../config/schema.js';
+import { personaEntries, runLimitsOf } from '../config/schema.js';
 import { personaForStage, type PersonaOverrides } from '../config/stage-persona.js';
 import { RunLog } from '../runners/run-log.js';
 import { agentSessionName } from '../tasks/agent-session.js';
 import { FactoryError } from './errors.js';
 import { fixesOnLowEffort } from './low-effort-fix.js';
 import { runCostUsd } from './run-cost.js';
+import { costLimitHit, type LimitHit, limitText, runBudgetUsd, RunClock } from './run-limits.js';
 import { findStage } from './stage-lookup.js';
 import { lastStageSession, type StageSession, stageSessions } from './stage-session.js';
 
@@ -22,6 +24,7 @@ export interface PersonaRunDeps {
   paths: FactoryPaths;
   config: FactoryConfig;
   runners: Record<RunnerKind, AgentRunner>;
+  env: RuntimeEnv;
 }
 
 export interface PersonaRunInput {
@@ -42,6 +45,16 @@ export interface PersonaRunInput {
 export interface FinishedPersonaRun {
   runId: string;
   outcome: RunOutcome;
+  /** The limit the run, or its task with it, reached; the run may still have finished its work. */
+  limit?: LimitHit;
+}
+
+/** A run between its start and its end. */
+interface LiveRun {
+  runId: string;
+  clock: RunClock;
+  /** What it may spend; undefined without a cost limit. */
+  budgetUsd: number | undefined;
 }
 
 /** Starts one persona run, keeping its RunRecord in task.runs current from start to end. */
@@ -79,6 +92,7 @@ export class PersonaRuns {
 
   async run(input: PersonaRunInput): Promise<FinishedPersonaRun> {
     const { record, persona } = input;
+    const { workflow } = this.deps.config;
     const { runner, model, effort, escalatedAfter } = this.launchSettings(input);
 
     const started = record.startRun({
@@ -100,46 +114,35 @@ export class PersonaRuns {
         new RunLog(started.logPath).appendNote(input.note);
       }
 
+      const live: LiveRun = {
+        runId: started.runId,
+        clock: new RunClock(this.deps.env, runLimitsOf(workflow, input.stage).maxMinutes),
+        budgetUsd: runBudgetUsd(record.state, workflow, input.stage),
+      };
+
       const outcome = await this.deps.runners[runner].run({
         cwd: this.deps.paths.absolute(record.state.worktree),
         systemPrompt: input.prompt.systemPrompt,
         firstMessage: input.prompt.firstMessage,
         model,
         effort,
+        maxCostUsd: live.budgetUsd,
         permissions: persona.permissions,
-        claudeFullMode: this.deps.config.workflow.claudeFullMode,
-        claudeExtensions: this.deps.config.workflow.claudeExtensions,
+        claudeFullMode: workflow.claudeFullMode,
+        claudeExtensions: workflow.claudeExtensions,
         allowedTools: persona.allowedTools,
         addDirs: [this.deps.paths.taskDir(record.taskId)],
-        checkCommand: persona.runsCheck ? checkCommandOf(this.deps.config.workflow.vars) : undefined,
+        checkCommand: persona.runsCheck ? checkCommandOf(workflow.vars) : undefined,
         resumeSessionId: input.resumeSessionId,
         sessionName: agentSessionName({ taskId: record.taskId, stage: input.stage, persona: persona.name }),
         logPath: started.logPath,
-        channel: this.markingChannel(input, started.runId),
+        channel: this.liveChannel(input, live),
         onSessionId: sessionId => {
           record.updateRun(started.runId, { sessionId });
         },
       });
 
-      const notes = [input.note, outcome.note].filter(note => note !== undefined);
-      const session = outcome.sessionId === undefined ? {} : { sessionId: outcome.sessionId };
-
-      const costUsd = runCostUsd({
-        sessionCostUsd: outcome.sessionCostUsd,
-        resumedSessionId: input.resumeSessionId,
-        runId: started.runId,
-        runs: record.state.runs,
-      });
-
-      record.endRun(started.runId, {
-        ...session,
-        exitCode: outcome.exitCode,
-        ...outcome.tokens,
-        ...(costUsd === undefined ? {} : { costUsd }),
-        ...(notes.length === 0 ? {} : { note: notes.join('\n') }),
-      });
-
-      return { runId: started.runId, outcome };
+      return this.finish(input, live, outcome);
     } catch (error) {
       record.endRun(started.runId, { exitCode: null });
       throw error;
@@ -149,6 +152,38 @@ export class PersonaRuns {
   /** The sessions of the stage's latest round (stage-session.ts). */
   sessions(record: TaskRecord, stage: string): StageSession[] {
     return stageSessions(record.state.runs, stage);
+  }
+
+  /** Ends the run's record, then compares what the run took with the limits, since the task's cost includes it. */
+  private finish(input: PersonaRunInput, live: LiveRun, outcome: RunOutcome): FinishedPersonaRun {
+    const { record, stage } = input;
+    const { runId, clock, budgetUsd } = live;
+    const notes = [input.note, outcome.note].filter(note => note !== undefined);
+    const session = outcome.sessionId === undefined ? {} : { sessionId: outcome.sessionId };
+
+    const costUsd = runCostUsd({
+      sessionCostUsd: outcome.sessionCostUsd,
+      resumedSessionId: input.resumeSessionId,
+      runId,
+      runs: record.state.runs,
+    });
+
+    record.endRun(runId, {
+      ...session,
+      exitCode: outcome.exitCode,
+      ...outcome.tokens,
+      ...(costUsd === undefined ? {} : { costUsd }),
+      ...(notes.length === 0 ? {} : { note: notes.join('\n') }),
+    });
+
+    const spend = { stage, costUsd, budgetUsd, budgetReached: outcome.budgetReached === true };
+    const limit = clock.hit() ?? costLimitHit(record.state, this.deps.config.workflow, spend);
+    if (limit === undefined) {
+      return { runId, outcome };
+    }
+    record.updateRun(runId, { note: [...notes, limitText(limit)].join('\n') });
+
+    return { runId, outcome, limit };
   }
 
   /** A session lives in the runner that started it, so resuming one after the runner changed keeps that run's settings. */
@@ -167,10 +202,10 @@ export class PersonaRuns {
     return { runner: owner.runner, model: owner.model, effort: owner.effort };
   }
 
-  /** The run's channel, which also records that the run took a message. */
-  private markingChannel({ record, channel, newInput }: PersonaRunInput, runId: string): RunChannel {
+  /** The run's channel, which also stops the run when its time is up and records that it took a message. */
+  private liveChannel({ record, channel, newInput }: PersonaRunInput, { runId, clock }: LiveRun): RunChannel {
     return {
-      control: () => channel.control(),
+      control: () => clock.control(channel.control()),
       takeMessages: () => {
         const messages = channel.takeMessages();
         if (messages.length > 0 && newInput === undefined) {

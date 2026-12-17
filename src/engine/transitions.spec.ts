@@ -378,6 +378,37 @@ describe('applyStageResult blocked', () => {
   });
 });
 
+describe('a limit', () => {
+  const limited = EngineFixtures.workflow({
+    limits: { task: { maxCostUsd: 5 } },
+    stages: [
+      { name: 'plan', description: 'Plan', persona: 'planner' },
+      { name: 'build', description: 'Build', persona: 'builder', escalate: [{ after: 1, model: 'opus' }] },
+      { name: 'review', description: 'Review', persona: 'reviewer', onFail: 'build' },
+    ],
+  });
+
+  const spent = [EngineFixtures.run({ stage: 'build', startedAt: FIXTURE_CREATED_AT, costUsd: 6 })];
+
+  it.each(['build', 'review'])('blocks the task at %s and changes nothing but the note', stage => {
+    const task = EngineFixtures.task({ stage, pendingFeedback: 'less salt', repliedStage: stage, cycles: 1 });
+    const result: StageResult = { kind: 'limit', note: `${stage} reached the run limit` };
+
+    const after = applyStageResult({ task, workflow: limited, result, now: FIXTURE_NOW });
+
+    expect(after).toEqual({ ...task, status: 'blocked', note: result.note, updatedAt: FIXTURE_NOW });
+  });
+
+  it.each([undefined, 'plan'])('counts from the cost so far after a resume from %s', from => {
+    const task = EngineFixtures.task({ stage: 'build', status: 'blocked', runs: spent });
+    const event: InboxEvent = { type: 'resume', at: AT, ...(from === undefined ? {} : { from }) };
+
+    const after = applyInboxEvent({ task, workflow: limited, event, now: FIXTURE_NOW }).task;
+
+    expect(after).toMatchObject({ status: 'ready', costLimitBaseUsd: 6 });
+  });
+});
+
 describe('applyStageResult lastFailure', () => {
   const failure = { kind: 'fail', reason: 'verdict FAIL', failureContext: 'fix the bug' } as const;
 

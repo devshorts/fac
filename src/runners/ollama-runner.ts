@@ -67,11 +67,11 @@ export class OllamaRunner implements AgentRunner {
     ];
   }
 
-  async run(request: RunRequest): Promise<RunOutcome> {
+  /** claude prices the tokens of a model it does not know as if Anthropic had served them, so no budget or cost holds. */
+  async run({ maxCostUsd: _budget, ...request }: RunRequest): Promise<RunOutcome> {
     const processEnv = ollamaEnv(this.options.baseUrl, requireModel(request.model));
     const outcome = await new ClaudeRunner({ ...this.options, processEnv }).run(request);
 
-    // claude prices the tokens of a model it does not know as if Anthropic had served them.
     return { ...outcome, sessionCostUsd: outcome.sessionCostUsd === undefined ? undefined : 0 };
   }
 }

@@ -8,6 +8,7 @@ const FAIL: PersonaOutcome = { kind: 'fail', reason: 'heat verdict FAIL', failur
 const BLOCKED: PersonaOutcome = { kind: 'blocked', reason: 'git commit failed', failureContext: 'hook output' };
 const PASS: PersonaOutcome = { kind: 'pass' };
 const NO_CHANGES: PersonaOutcome = { kind: 'no-changes', persona: 'sour', reason: 'works as designed' };
+const LIMIT: PersonaOutcome = { kind: 'limit', note: 'taste reached the task limit' };
 
 function results(...outcomes: PersonaOutcome[]): PersonaResult[] {
   return outcomes.map(result => ({ result, written: undefined }));
@@ -21,6 +22,8 @@ describe('combinePersonaResults', () => {
     { kinds: 'a failure before a block', outcomes: [FAIL, BLOCKED], expected: 'blocked' },
     { kinds: 'an error before a block', outcomes: [ERROR, BLOCKED], expected: 'error' },
     { kinds: 'an error before a stop', outcomes: [FAIL, ERROR, STOPPED], expected: 'stopped' },
+    { kinds: 'an error before a limit', outcomes: [ERROR, LIMIT], expected: 'limit' },
+    { kinds: 'a limit before a stop', outcomes: [LIMIT, STOPPED], expected: 'stopped' },
     { kinds: 'no changes among passes', outcomes: [PASS, NO_CHANGES, PASS], expected: 'no-changes' },
     { kinds: 'no changes before a failure', outcomes: [NO_CHANGES, FAIL], expected: 'fail' },
     { kinds: 'no changes before a block', outcomes: [NO_CHANGES, BLOCKED], expected: 'blocked' },
@@ -28,6 +31,15 @@ describe('combinePersonaResults', () => {
     { kinds: 'no changes before a stop', outcomes: [NO_CHANGES, STOPPED], expected: 'stopped' },
   ])('turns $kinds into $expected', ({ outcomes, expected }) => {
     expect(combinePersonaResults(results(...outcomes)).kind).toBe(expected);
+  });
+
+  it('joins the notes of the limits and gives equal ones once', () => {
+    const other: PersonaOutcome = { kind: 'limit', note: 'taste reached the run limit' };
+
+    expect(combinePersonaResults(results(LIMIT, other, LIMIT))).toEqual({
+      kind: 'limit',
+      note: 'taste reached the task limit; taste reached the run limit',
+    });
   });
 
   it('joins the reasons of every error and leaves out the failures', () => {

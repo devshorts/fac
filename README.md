@@ -137,7 +137,8 @@ itself under one lock for all tasks.
   [Escalation](#escalation)), stage sizes (`sizes` lists the task sizes a stage
   runs for, `skipUnless` skips a stage when an earlier stage reported `<SIGNAL>: NO`, and
   `skipWhen: sizeSet` skips a stage when `fac new --size` set the size), the cap on the planned size
-  (`sizeCap`; see [Size cap](#size-cap)), the base
+  (`sizeCap`; see [Size cap](#size-cap)), the cost and time of a run and a task (`limits`; see
+  [Spend and time limits](#spend-and-time-limits)), the base
   branch, a `setup` command for new worktrees (it runs again when a task moves to a newer base, so it
   must be safe to repeat), and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the
   deploy stage can pass, or remove the stage. Set `vars.check` to your check command, such as
@@ -265,6 +266,43 @@ any runner, so a stage can start on a local model and end on a frontier one.
   the task as it is; `fac reply` asks for a split or a smaller plan, which fac checks again.
 
 Small tasks skip the plan stage, so fac does not check them. It does not compare the finished change with the cap.
+
+### Spend and time limits
+
+`limits` stops an agent run, or a whole task, that costs too much or takes too long. Every key is optional, and the
+shipped workflow sets none:
+
+```yaml
+limits:
+  run: { maxCostUsd: 10, maxMinutes: 60 }
+  task: { maxCostUsd: 50 }
+stages:
+  - name: build
+    persona: builder
+    limits: { maxCostUsd: 20, maxMinutes: 120 }
+```
+
+- **`limits.run`** caps each agent run, chats and brief updates included. `maxCostUsd` is in US dollars. `maxMinutes`
+  counts only while the agent runs, not while the task waits at a gate, in the queue or for other tasks. It is clock
+  time, so a laptop that sleeps during a run uses it up.
+- **`limits` on a persona stage** replaces `limits.run` as a whole: a stage that sets only `maxMinutes` has no cost
+  limit.
+- **`limits.task`** caps the cost of all runs of a task. A run may spend its own limit or what is left of the task's,
+  whichever is less. Brief updates do not count.
+- **At a limit the task is `blocked`**, with a note that names the limit, its value and what was used. The worktree and
+  the work in it stay. A limit is not a failure: the task does not go back through `onFail`, and `escalate` does not
+  count it.
+- **`fac resume <id>` runs the stage again.** After the task limit it also allows as much again. A run that finished
+  over its limit blocks too, and its stage runs again.
+- **At a gate**, a chat that reaches a limit ends and the gate stays open. Once the task limit is reached, fac holds
+  your messages for the next agent run.
+
+**Cost limits apply only where the runner reports a cost**: `claude`. `agy` reports none and `ollama` costs nothing, so
+only `maxMinutes` stops them. fac passes the budget to `claude` as `--max-budget-usd`, which counts the run's own spend
+and not that of earlier runs of a resumed session. `claude` stops after the response that crosses the budget, so a
+run, and the task's total, can pass a limit by that one response. Personas that run at the same time each get all that
+was left when they started, so together they can pass it by more. A `claude` run that is killed in the middle of a turn,
+by `maxMinutes` or by you, reports no cost for that turn, and the task total misses it.
 
 ### Before a gate
 

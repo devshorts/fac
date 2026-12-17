@@ -17,6 +17,7 @@ import {
 import { remainingConflictFix, startConflictFix } from './conflict-fix.js';
 import { settleLowEffortFix, startLowEffortFix } from './low-effort-fix.js';
 import { RESUMABLE_STATUSES, resumeFromProblem, stagesBetween } from './resume-stage.js';
+import { withFreshAllowance } from './run-limits.js';
 import { findStage, nextStage, requireStage, stageIndex } from './stage-lookup.js';
 
 type PassResult = Extract<StageResult, { kind: 'pass' }>;
@@ -299,6 +300,8 @@ function applyResult(
       return applyError(task, workflow, result);
     case 'stopped':
       return { ...task, status: 'paused', note: 'stopped by user' };
+    case 'limit':
+      return { ...task, status: 'blocked', note: result.note };
     case 'skipped':
       return moveToNext(closeConflict(task, workflow), workflow);
   }
@@ -385,11 +388,11 @@ function cyclesAfterResume(task: TaskState): number {
   return task.status === 'blocked' ? 0 : task.cycles;
 }
 
-function resume(task: TaskState, now: string): Transition {
+function resume(task: TaskState, workflow: Workflow, now: string): Transition {
   if (!isResumable(task)) {
     return ignored(task);
   }
-  const { note: _note, ...rest } = task;
+  const { note: _note, ...rest } = withFreshAllowance(task, workflow);
   const loops = { ...task.loops, [task.stage]: 0 };
   const conflictLoops = { ...task.conflictLoops, [task.stage]: 0 };
 
@@ -413,7 +416,7 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
     noChanges,
     repliedStage,
     ...rest
-  } = settleLowEffortFix(task);
+  } = settleLowEffortFix(withFreshAllowance(task, workflow));
 
   const ending = from === task.stage && noChanges !== undefined ? { noChanges } : {};
   const replied = from === task.stage && repliedStage !== undefined ? { repliedStage } : {};
@@ -477,7 +480,9 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
     case 'stop':
       return halt(task, 'stopped by user', now);
     case 'resume':
-      return event.from === undefined ? resume(task, now) : resumeFrom(task, workflow, { from: event.from, now });
+      return event.from === undefined
+        ? resume(task, workflow, now)
+        : resumeFrom(task, workflow, { from: event.from, now });
     case 'cancel':
       return cancel(task, event, now);
     case 'done':

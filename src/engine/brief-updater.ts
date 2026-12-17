@@ -1,4 +1,4 @@
-import type { RunOutcome } from '../runners/runner.js';
+import type { FinishedPersonaRun } from './driver-persona-runs.js';
 import type { DriverDeps } from './driver.js';
 
 import { requireBriefPersona } from '../config/brief-persona.js';
@@ -21,6 +21,7 @@ import { waitWithoutTimeout } from './driver-wait.js';
 import { errorMessage } from './errors.js';
 import { personaPrompt } from './persona-prompt.js';
 import { controlOf } from './run-control.js';
+import { limitText } from './run-limits.js';
 
 export type BriefUpdaterDeps = Pick<
   DriverDeps,
@@ -106,7 +107,7 @@ export class BriefUpdater {
   }
 
   /** Resumes the conversation's last successful session, or starts one with the full prompt. */
-  private async runAgent(task: TaskState, text: string): Promise<RunOutcome> {
+  private async runAgent(task: TaskState, text: string): Promise<FinishedPersonaRun> {
     const { config, env, paths, store, cliArgv } = this.deps;
     const persona = requireBriefPersona(config);
     const { runs } = readBriefChat(store, task.id);
@@ -123,7 +124,7 @@ export class BriefUpdater {
     const sessionId = runs.findLast(past => past.persona === persona.name && past.exitCode === 0)?.sessionId;
 
     if (sessionId !== undefined) {
-      return (await this.personaRuns.chat({ ...run, text, sessionId })).outcome;
+      return this.personaRuns.chat({ ...run, text, sessionId });
     }
 
     const commandEnv = buildCommandEnv({ task, workflow: config.workflow, paths, cliArgv });
@@ -137,7 +138,7 @@ export class BriefUpdater {
       feedback: text,
     });
 
-    return (await this.personaRuns.run({ ...run, prompt })).outcome;
+    return this.personaRuns.run({ ...run, prompt });
   }
 
   /** The error is written before the agent starts, so a process killed mid-turn leaves it behind. */
@@ -170,7 +171,12 @@ export class BriefUpdater {
   /** Why the turn did not handle its messages; undefined when it did. */
   private async turnError(task: TaskState, text: string): Promise<string | undefined> {
     try {
-      const { exitCode, stopped } = await this.runAgent(task, text);
+      const { limit, outcome } = await this.runAgent(task, text);
+      if (limit !== undefined) {
+        return `the brief update ${limitText(limit)}`;
+      }
+
+      const { exitCode, stopped } = outcome;
       if (exitCode === 0 && !stopped) {
         return undefined;
       }

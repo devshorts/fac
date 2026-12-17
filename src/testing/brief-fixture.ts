@@ -4,7 +4,7 @@ import type { BriefChat } from '../tasks/brief-chat.js';
 import type { Hold, TaskState } from '../tasks/task-state.js';
 import type { DriverLock } from '../tasks/task-store.js';
 import type { ScriptedRun, ScriptedTurn } from './fake-runner.js';
-import type { PersonaInput } from './temp-repo.js';
+import type { PersonaInput, WorkflowInput } from './temp-repo.js';
 
 import { readBriefChat } from '../tasks/brief-chat.js';
 import { GhDriverHarness, type GhDriverHarnessOptions } from './gh-driver-harness.js';
@@ -24,7 +24,8 @@ const BRIEF_EDITOR: PersonaInput = {
   reads: ['brief.md'],
 };
 
-export interface BriefFixtureOptions extends Pick<GhDriverHarnessOptions, 'store'> {
+export interface BriefFixtureOptions extends Pick<GhDriverHarnessOptions, 'env' | 'store'> {
+  limits?: WorkflowInput['limits'];
   maxParallel?: number;
   /** The personas/<name>.yaml files; defaults to sketcher and brief-editor. */
   personas?: PersonaInput[];
@@ -37,16 +38,18 @@ export class BriefFixture extends GhDriverHarness {
   static readonly sketcher = SKETCHER;
 
   constructor(options: BriefFixtureOptions = {}) {
-    const { maxParallel, personas, briefPersona, store } = options;
+    const { limits, maxParallel, personas, briefPersona, store, env } = options;
 
     super({
       workflow: {
+        limits,
         maxParallel,
         briefPersona,
         stages: [{ name: 'sketch', description: 'Sketch', persona: 'sketcher' }],
       },
       personas: personas ?? [SKETCHER, BRIEF_EDITOR],
       store,
+      env,
     });
   }
 

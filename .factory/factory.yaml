@@ -101,6 +101,13 @@
 # eval "$FAC_CLI"' pr-body "$FAC_TASK_ID"'.
 # FAC_BASE_BRANCH is baseBranch, or the branch below for a task that is built on another task's branch.
 #
+# limits (optional) stops a run or a task that costs too much or takes too long. `limits.run: { maxCostUsd, maxMinutes }`
+# caps each agent run, and `limits` with the same keys on a persona stage replaces it as a whole for that stage.
+# `limits.task: { maxCostUsd }` caps the cost of all runs of a task. The task is then blocked with a note, whatever
+# onFail and escalate say, and keeps its worktree. `fac resume <id>` runs the stage again and, after the task limit,
+# allows as much again. Time counts only while an agent runs. Cost limits work only with runner claude: agy reports
+# no cost and ollama costs nothing.
+#
 # maxParallel: how many tasks may be at work at once, each with one or more agents; fac starts queued tasks
 # up to this cap (default 3).
 #
@@ -125,6 +132,11 @@ claudeFullMode: auto
 
 # How many times a task may go back to an earlier stage before it waits for you (default 2).
 maxCycles: 2
+
+# When to stop a run or a whole task for you; costs are in US dollars.
+limits:
+  run: { maxCostUsd: 10, maxMinutes: 60 }
+  task: { maxCostUsd: 50 }
 
 # true lets claude agents load the skills, MCP servers and subagents of this machine and repo. Each adds
 # to the tokens every run starts with. Settings, hooks and CLAUDE.md files load either way.
@@ -220,6 +232,7 @@ stages:
   - name: build
     description: Implement the plan with red/green tests, run the repo's checks, and commit
     persona: builder
+    limits: { maxCostUsd: 20, maxMinutes: 120 } # replaces limits.run for this stage
 
   - name: review
     description: Review the branch for structure, correctness and tests; any high finding sends the task back to build

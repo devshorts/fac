@@ -24,6 +24,11 @@ export interface RunRequest {
   model?: string;
   /** claude: --effort <level>. agy ignores it. */
   effort?: string;
+  /**
+   * US dollars this run may spend, earlier runs of its session excluded; absent = no limit. claude: --max-budget-usd.
+   * agy and ollama ignore it.
+   */
+  maxCostUsd?: number;
   permissions: PermissionLevel;
   claudeFullMode: ClaudeFullMode;
   /** claude: false starts the session without skills, MCP servers and subagents. agy ignores it. */
@@ -68,6 +73,8 @@ export interface RunOutcome {
    * message was taken, turnTexts is empty and exitCode is not 0. Absent otherwise.
    */
   resumeFailure?: ResumeFailure;
+  /** The CLI ended the run because it reached maxCostUsd; absent otherwise. */
+  budgetReached?: true;
   /** A fac-authored remark about how the run ended, e.g. that fac ended the process; absent when there is none. */
   note?: string;
 }

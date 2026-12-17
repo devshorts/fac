@@ -17,6 +17,7 @@ import { parseBlockedReason } from './blocked-report.js';
 import { RESUME_FAILURE_REASONS } from './held-messages.js';
 import { deliveryOf, keptOutputs, repeatedDelivery } from './kept-outputs.js';
 import { personaPrompt } from './persona-prompt.js';
+import { type LimitHit, limitNote, limitText, taskLimitHit } from './run-limits.js';
 import { parseSignals } from './signals.js';
 import { flagsReadFrom } from './stage-lookup.js';
 import { TaskFileSnapshot } from './task-file-snapshot.js';
@@ -47,6 +48,12 @@ export class JudgedPersonaRuns {
   async run(input: JudgedRunInput, run: StageRun): Promise<PersonaResult> {
     const { stage, round } = input;
     const { record, channel } = run;
+    const place = { taskId: record.taskId, stage: stage.name };
+    const spent = taskLimitHit(record.state, this.deps.config.workflow);
+    if (spent !== undefined) {
+      return limitResult(spent, place);
+    }
+
     const persona = this.deps.personaRuns.forStage(input.entry);
     const feedback = run.feedback ?? record.state.pendingFeedback;
 
@@ -60,7 +67,11 @@ export class JudgedPersonaRuns {
     const files = TaskFileSnapshot.take(this.deps.store, record.taskId, { names: personaOutputs(persona), kept });
 
     const newInput = feedback !== undefined && repeated === undefined ? 'feedback' : undefined;
-    const { runId, outcome } = await this.start({ ...input, persona, feedback, newInput }, run);
+    const { runId, outcome, limit } = await this.start({ ...input, persona, feedback, newInput }, run);
+    const cutShort = outcome.stopped || outcome.exitCode !== 0 || outcome.budgetReached === true;
+    if (limit !== undefined && cutShort) {
+      return limitResult(limit, place);
+    }
     if (outcome.stopped) {
       return { result: { kind: 'stopped' }, written: undefined };
     }
@@ -75,8 +86,15 @@ export class JudgedPersonaRuns {
     if (result.kind === 'pass') {
       record.updateRun(runId, { delivery: deliveryOf(persona.writes, { feedback, read }) });
     }
+    if (limit !== undefined) {
+      return limitResult(limit, place);
+    }
+
     if (sessionId !== undefined) {
-      await this.deliverLateMessages({ record, channel, stage: stage.name, persona, round, sessionId });
+      const late = await this.deliverLateMessages({ record, channel, stage: stage.name, persona, round, sessionId });
+      if (late !== undefined) {
+        return limitResult(late, place);
+      }
     }
 
     return { result, written: this.fileSections(record.taskId, files.written()) };
@@ -86,6 +104,8 @@ export class JudgedPersonaRuns {
    * Messages that arrived after the agent's final turn belong to the session that just ran, so they are sent there
    * before the stage result moves the task on. A pause, stop or interrupt ends delivery; the driver handles it. A failed
    * delivery also ends it without changing the stage result: the messages go back to the channel for the driver's hand-over.
+   * They go back too when their run reaches a limit, which is returned: the stage runs again in a new session, which
+   * never saw them. Once the task limit is reached, none is taken.
    */
   private async deliverLateMessages(input: {
     record: TaskRecord;
@@ -94,29 +114,35 @@ export class JudgedPersonaRuns {
     persona: Persona;
     round: number | undefined;
     sessionId: string;
-  }): Promise<void> {
+  }): Promise<LimitHit | undefined> {
     const { record, channel } = input;
 
     for (;;) {
-      if (record.halted || channel.control() !== 'continue') {
-        return;
+      const spent = taskLimitHit(record.state, this.deps.config.workflow) !== undefined;
+      if (spent || record.halted || channel.control() !== 'continue') {
+        return undefined;
       }
       const messages = channel.takeMessages();
       if (messages.length === 0) {
-        return;
+        return undefined;
       }
 
       try {
-        const { outcome } = await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
+        const { outcome, limit } = await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
         if (outcome.resumeFailure !== undefined) {
           channel.returnUndelivered({ texts: messages, reason: RESUME_FAILURE_REASONS[outcome.resumeFailure] });
 
-          return;
+          return undefined;
+        }
+        if (limit !== undefined) {
+          channel.returnUndelivered({ texts: messages, reason: limitText(limit) });
+
+          return limit;
         }
       } catch (error) {
         channel.returnUndelivered({ texts: messages, reason: (error as Error).message });
 
-        return;
+        return undefined;
       }
     }
   }
@@ -223,7 +249,7 @@ export class JudgedPersonaRuns {
 
   /**
    * When the saved session is missing, the same prompt runs once more in a new session, unless a pause, a stop or an
-   * interrupt came in.
+   * interrupt came in or a limit was reached.
    */
   private async start(
     {
@@ -242,10 +268,15 @@ export class JudgedPersonaRuns {
 
     const attempt = await personaRuns.run({ ...input, resumeSessionId });
 
-    if (attempt.outcome.resumeFailure !== 'session-missing' || record.halted || channel.control() !== 'continue') {
+    const halted = record.halted || channel.control() !== 'continue';
+    if (attempt.outcome.resumeFailure !== 'session-missing' || attempt.limit !== undefined || halted) {
       return attempt;
     }
 
     return personaRuns.run({ ...input, note: NEW_SESSION_NOTE });
   }
+}
+
+function limitResult(hit: LimitHit, place: { taskId: string; stage: string }): PersonaResult {
+  return { result: { kind: 'limit', note: limitNote(hit, place) }, written: undefined };
 }

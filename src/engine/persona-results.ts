@@ -3,7 +3,7 @@ import type { StageResult } from './engine-contracts.js';
 /** What one persona run can report; a StageResult without the kinds only whole stages have. */
 export type PersonaOutcome = Extract<
   StageResult,
-  { kind: 'blocked' | 'error' | 'fail' | 'no-changes' | 'pass' | 'stopped' }
+  { kind: 'blocked' | 'error' | 'fail' | 'limit' | 'no-changes' | 'pass' | 'stopped' }
 >;
 
 export interface PersonaResult {
@@ -28,10 +28,11 @@ function failureSections({ result, written }: PersonaResult): string[] {
 }
 
 /**
- * Folds the results of one round, in list order, into the stage's result. stopped wins over error, error
- * over blocked, blocked over fail, fail over no-changes, no-changes over pass; the reasons of the winning kind are joined
- * with "; ", except that the first no-changes stands alone. The context of a block or a fail holds every persona's files,
- * so the stage that reads it sees the whole round. Throws when no persona ran.
+ * Folds the results of one round, in list order, into the stage's result. stopped wins over limit, limit over error,
+ * error over blocked, blocked over fail, fail over no-changes, no-changes over pass. The reasons of the winning kind, or
+ * the distinct notes of the limits, are joined with "; ", except that the first no-changes stands alone. The context of
+ * a block or a fail holds every persona's files, so the stage that reads it sees the whole round. Throws when no persona
+ * ran.
  */
 export function combinePersonaResults(results: readonly PersonaResult[]): PersonaOutcome {
   if (results.length === 0) {
@@ -41,6 +42,11 @@ export function combinePersonaResults(results: readonly PersonaResult[]): Person
 
   if (outcomes.some(outcome => outcome.kind === 'stopped')) {
     return { kind: 'stopped' };
+  }
+
+  const limits = outcomes.filter(outcome => outcome.kind === 'limit');
+  if (limits.length > 0) {
+    return { kind: 'limit', note: [...new Set(limits.map(limit => limit.note))].join('; ') };
   }
 
   const errors = outcomes.filter(outcome => outcome.kind === 'error');

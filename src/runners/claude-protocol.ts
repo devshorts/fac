@@ -27,6 +27,7 @@ export type ClaudeArgsInput = Pick<
   | 'claudeExtensions'
   | 'claudeFullMode'
   | 'effort'
+  | 'maxCostUsd'
   | 'model'
   | 'permissions'
   | 'sessionName'
@@ -46,6 +47,8 @@ export type ClaudeLine =
       tokens: RunTokens;
       /** `total_cost_usd`: the session's cumulative cost so far. */
       sessionCostUsd: number | undefined;
+      /** Whether claude ended the run because it reached --max-budget-usd. */
+      budgetReached: boolean;
       /** `startup_failure_reason`; undefined when the CLI sent none. */
       startupFailureReason: string | undefined;
       /** The event's `uuid`, else the raw line. Equal keys mean the same result event. */
@@ -118,9 +121,10 @@ function optionalArgs(input: ClaudeArgsInput): string[] {
   const systemPrompt = input.systemPrompt.length > 0 ? ['--append-system-prompt', input.systemPrompt] : [];
   const model = input.model === undefined ? [] : ['--model', input.model];
   const effort = input.effort === undefined ? [] : ['--effort', input.effort];
+  const budget = input.maxCostUsd === undefined ? [] : ['--max-budget-usd', String(input.maxCostUsd)];
   const dirs = input.addDirs.flatMap(dir => ['--add-dir', dir]);
 
-  return [...systemPrompt, ...model, ...effort, ...dirs];
+  return [...systemPrompt, ...model, ...effort, ...budget, ...dirs];
 }
 
 export function buildClaudeArgs(input: ClaudeArgsInput, session: ClaudeSession): string[] {
@@ -168,6 +172,7 @@ export function parseClaudeLine(raw: string): ClaudeLine {
       sessionId,
       tokens: parseClaudeTokens(record),
       sessionCostUsd: nonNegativeNumberField(record, 'total_cost_usd'),
+      budgetReached: stringField(record, 'subtype') === 'error_max_budget_usd',
       startupFailureReason: stringField(record, 'startup_failure_reason'),
       dedupKey: stringField(record, 'uuid') ?? raw,
     };

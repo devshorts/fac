@@ -238,6 +238,27 @@ const beforeGateFields = {
   beforeGate: BeforeGateSchema.optional(),
 };
 
+/** Limits on one agent run. Reaching one blocks the task for a person; see engine/run-limits.ts. */
+export const RunLimitsSchema = z.strictObject({
+  /** US dollars; absent = no cost limit. Works only with a runner that reports a cost. */
+  maxCostUsd: z.number().positive().optional(),
+  /** Minutes the agent runs; absent = no time limit. */
+  maxMinutes: z.number().positive().optional(),
+});
+export type RunLimits = z.infer<typeof RunLimitsSchema>;
+
+export const WorkflowLimitsSchema = z.strictObject({
+  /** Each agent run of a stage without limits of its own, and each brief update. */
+  run: RunLimitsSchema.optional(),
+  /** All runs of a task together. maxCostUsd: US dollars; a resume after the task reached it allows as much again. */
+  task: z.strictObject({ maxCostUsd: z.number().positive().optional() }).optional(),
+});
+
+const limitFields = {
+  /** Replaces the workflow's limits.run as a whole for the runs of this stage. */
+  limits: RunLimitsSchema.optional(),
+};
+
 /** Which persona runs, and its overrides for this stage. */
 const personaFields = {
   persona: z.string(),
@@ -260,6 +281,7 @@ export const PersonaStageSchema = z.strictObject({
   ...fixFields,
   ...sizeCapFields,
   ...beforeGateFields,
+  ...limitFields,
   ...personaFields,
   /** The persona may write split.json, which proposes separate tasks; the task then waits at the gate. Absent = false. */
   proposesSplit: z.boolean().optional(),
@@ -314,6 +336,7 @@ export const PersonaGroupStageSchema = z
     ...fixFields,
     ...sizeCapFields,
     ...beforeGateFields,
+    ...limitFields,
     personas: z.array(PersonaEntrySchema).min(1),
   })
   .superRefine(checkListedOnce)
@@ -494,6 +517,8 @@ export const WorkflowSchema = z
      * together, before it is blocked for a person. Resuming the blocked task allows as many again.
      */
     maxCycles: z.number().int().positive().default(2),
+    /** Cost and time at which fac stops a run or a task for a person; absent = no limits. */
+    limits: WorkflowLimitsSchema.optional(),
     claudeFullMode: ClaudeFullModeSchema.default('auto'),
     /** Whether claude agents load skills, MCP servers and subagents; each adds to the tokens every run starts with. */
     claudeExtensions: z.boolean().default(false),
@@ -573,6 +598,14 @@ export const WorkflowSchema = z
     }
   });
 export type Workflow = z.infer<typeof WorkflowSchema>;
+
+/** The stage's own limits, else limits.run, which also covers runs outside the workflow's stages; {} without either. */
+export function runLimitsOf(workflow: Workflow, stageName: string): RunLimits {
+  const stage = workflow.stages.find(candidate => candidate.name === stageName);
+  const own = stage !== undefined && 'limits' in stage ? stage.limits : undefined;
+
+  return own ?? workflow.limits?.run ?? {};
+}
 
 /** Everything loaded from a repo's .factory folder. Produced by config/loader.ts. */
 export interface FactoryConfig {

@@ -83,6 +83,16 @@ describe('buildClaudeArgs', () => {
     expect(buildClaudeArgs(input({ model: 'sonnet' }), session)).not.toContain('--effort');
   });
 
+  it('passes what the run may spend', () => {
+    const args = buildClaudeArgs(input({ maxCostUsd: 2.5 }), { kind: 'resume', id: 'sid-5' });
+
+    expect(args.slice(args.indexOf('--max-budget-usd')).slice(0, 2)).toEqual(['--max-budget-usd', '2.5']);
+  });
+
+  it('adds no budget flag without a limit', () => {
+    expect(buildClaudeArgs(input(), { kind: 'new', id: 'sid-5' })).not.toContain('--max-budget-usd');
+  });
+
   it('passes persona tools for full permissions and drops an empty system prompt', () => {
     const args = buildClaudeArgs(input({ permissions: 'full', allowedTools: ['WebFetch'], systemPrompt: '' }), {
       kind: 'new',
@@ -295,6 +305,7 @@ describe('parseClaudeLine', () => {
         sessionId: '0b9e7c1a-4f7d-4d7e-9b51-2f8f3f0c6a11',
         tokens: { inputTokens: 40, outputTokens: 127 },
         sessionCostUsd: 0.4123,
+        budgetReached: false,
         dedupKey: '5c2d9a10-0000-4000-8000-000000000012',
       },
     ]);

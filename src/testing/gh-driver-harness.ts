@@ -24,6 +24,7 @@ export interface GhDriverHarnessOptions {
   /** When true, gh is not on the PATH the pull request service uses. */
   ghMissing?: boolean;
   store?: DriverHarnessInput['store'];
+  env?: DriverHarnessInput['env'];
 }
 
 /** A DriverHarness whose gh is a GhStub; the running test removes both when it ends. */
@@ -40,6 +41,7 @@ export class GhDriverHarness {
       workflow: options.workflow ?? BUILD_WORKFLOW,
       personas: options.personas ?? [BUILDER],
       store: options.store,
+      env: options.env,
       pullRequests: deps => new GhPullRequestService({ ...deps, env: { PATH: pathEnv } }),
     });
 

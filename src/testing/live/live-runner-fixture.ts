@@ -23,6 +23,7 @@ export interface LiveRunInput {
   /** Default: the factory's ScriptedChannel. */
   channel?: RunChannel;
   resumeSessionId?: string;
+  maxCostUsd?: number;
   /** Run log file name under <dir>/runs. Default 'run-1.jsonl'. Distinct names keep two runs' logs apart. */
   logName?: string;
 }
@@ -90,6 +91,7 @@ export class LiveRunnerFixture {
       logPath: this.logPathFor(input.logName ?? 'run-1.jsonl'),
       firstMessage: input.firstMessage,
       channel: input.channel ?? this.requests.channel,
+      ...(input.maxCostUsd === undefined ? {} : { maxCostUsd: input.maxCostUsd }),
       ...(input.resumeSessionId === undefined ? {} : { resumeSessionId: input.resumeSessionId }),
     });
   }

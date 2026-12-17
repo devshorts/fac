@@ -131,6 +131,37 @@ describe.skipIf(!claude.enabled)(claude.suiteTitle('ClaudeRunner (live)'), () =>
     expectLiveModelOnEverySpawn();
   });
 
+  it('stops at maxCostUsd, also in a resumed session, where the earlier runs do not count', async () => {
+    const runner = fixture.runner('claude');
+    // Less than one model call costs, so the call that asks for the first file is the last one.
+    const maxCostUsd = 0.001;
+    const files = ['one.txt', 'two.txt', 'three.txt'].map(name => fixture.taskFile(name));
+
+    files.forEach(file => {
+      fs.writeFileSync(file, 'content\n');
+    });
+
+    const firstMessage = `Read these files one at a time with the Read tool, in this order: ${files.join(', ')}. Then reply OK.`;
+
+    const first = await runner.run(fixture.request('claude', { firstMessage, maxCostUsd, logName: 'run-1.jsonl' }));
+
+    const resumed = await runner.run(
+      fixture.request('claude', {
+        firstMessage,
+        maxCostUsd,
+        logName: 'run-2.jsonl',
+        resumeSessionId: first.sessionId,
+      })
+    );
+
+    const firstCostUsd = requiredValue(first.sessionCostUsd, 'cost of the first run');
+    const resumedCostUsd = requiredValue(resumed.sessionCostUsd, 'cost after the resumed run');
+    expect([first.budgetReached, resumed.budgetReached]).toEqual([true, true]);
+    expect(firstCostUsd).toBeGreaterThanOrEqual(maxCostUsd);
+    expect(resumedCostUsd - firstCostUsd).toBeGreaterThanOrEqual(maxCostUsd);
+    expectLiveModelOnEverySpawn();
+  });
+
   it('stop kills the whole process group', async () => {
     const channel = new LogTriggeredChannel({
       logPath: fixture.logPathFor('run-1.jsonl'),

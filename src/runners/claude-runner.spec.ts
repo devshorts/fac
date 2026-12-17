@@ -53,6 +53,15 @@ function errorResultLine(text: string): string {
   });
 }
 
+const BUDGET_RESULT_LINE = JSON.stringify({
+  type: 'result',
+  subtype: 'error_max_budget_usd',
+  is_error: true,
+  total_cost_usd: 2.6,
+  usage: { input_tokens: 7 },
+  session_id: SESSION,
+});
+
 const KEEP_ALIVE = JSON.stringify({ type: 'keep_alive' });
 
 function sentTexts(child: ScriptedProcess): unknown[] {
@@ -210,6 +219,35 @@ describe('ClaudeRunner', () => {
 
     expect(outcome.tokens).toBeUndefined();
     expect(outcome.sessionCostUsd).toBeUndefined();
+  });
+
+  it('ends the input when the budget is reached and leaves waiting messages in the channel', async () => {
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(initLine());
+          factory.channel.queueMessage('one more thing');
+          child.emit(BUDGET_RESULT_LINE);
+        },
+      ]);
+
+      child.onStdinEnd(() => {
+        child.exit(1);
+      });
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env }).run(factory.create({ pollMs: 60_000, maxCostUsd: 2.5 }));
+
+    expect(outcome).toMatchObject({
+      budgetReached: true,
+      exitCode: 1,
+      stopped: false,
+      sessionCostUsd: 2.6,
+      tokens: { inputTokens: 7 },
+    });
+
+    expect(factory.channel.messages).toEqual(['one more thing']);
+    expect(sentTexts(launcher.spawnedAt(0))).toEqual(['Write plan.md.']);
   });
 
   it('kills the process group on stop', async () => {

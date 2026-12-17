@@ -6,7 +6,14 @@ import type { Gate } from './schema.js';
 
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { packageDefaultsDir } from './init.js';
-import { canProposeSplit, conflictWaitOf, publishesBranch, sizeCapOf, waitsForDependencies } from './schema.js';
+import {
+  canProposeSplit,
+  conflictWaitOf,
+  publishesBranch,
+  runLimitsOf,
+  sizeCapOf,
+  waitsForDependencies,
+} from './schema.js';
 
 const SHIPPED_GATES: Record<string, Gate> = {
   intake: 'auto',
@@ -134,6 +141,20 @@ describe('shipped workflow', () => {
 
   it('ships maxCycles 2 and claude agents without extensions', () => {
     expect(ShippedConfig.load().workflow).toMatchObject({ maxCycles: 2, claudeExtensions: false });
+  });
+
+  it('ships the limits commented out', () => {
+    const { workflow } = ShippedConfig.load();
+
+    expect(workflow.limits).toBeUndefined();
+    expect(runLimitsOf(workflow, 'build')).toEqual({});
+    expect(shippedHeader()).toContain('limits (optional)');
+
+    expect(shippedFactoryYaml()).toContain(
+      '#   run: { maxCostUsd: 10, maxMinutes: 60 }\n#   task: { maxCostUsd: 50 }\n'
+    );
+
+    expect(shippedFactoryYaml()).toContain('# limits: { maxCostUsd: 20, maxMinutes: 120 }');
   });
 
   it('ships a pr stage that builds the body with fac pr-body', () => {

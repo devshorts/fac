@@ -35,6 +35,8 @@ export interface ScriptedRun {
   tokens?: RunTokens;
   /** Returned as RunOutcome.sessionCostUsd. */
   sessionCostUsd?: number;
+  /** Returned as RunOutcome.budgetReached. */
+  budgetReached?: true;
   /** Returned as RunOutcome.note. */
   note?: string;
   /** The resume fails: turns[0].during runs, no message is taken, the run exits with exitCode ?? 1. */
@@ -174,6 +176,7 @@ export class FakeRunner implements AgentRunner {
       stopped,
       tokens: scripted.tokens,
       sessionCostUsd: scripted.sessionCostUsd,
+      ...(scripted.budgetReached === undefined ? {} : { budgetReached: scripted.budgetReached }),
       ...(scripted.note === undefined ? {} : { note: scripted.note }),
     });
 

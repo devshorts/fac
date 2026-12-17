@@ -17,6 +17,8 @@ export interface DriverHarnessInput extends TempRepoInput {
   store?: (paths: FactoryPaths, env: RuntimeEnv) => TaskStore;
   pullRequests?: (deps: Pick<GhPullRequestServiceDeps, 'git' | 'launcher'>) => PullRequestService;
   branchChecks?: BranchChecks;
+  /** Defaults to a CountingIdEnv. */
+  env?: RuntimeEnv;
   /** argv prefix that commands see as FAC_CLI, e.g. BuiltCli.argv; defaults to `fac`. */
   cliArgv?: readonly string[];
   /** Paces the waits of the app; defaults to the system timers. */
@@ -27,12 +29,12 @@ export interface DriverHarnessInput extends TempRepoInput {
 export class DriverHarness extends RepoDriverHarness {
   private constructor(
     repo: TempRepo,
-    input: Pick<DriverHarnessInput, 'branchChecks' | 'cliArgv' | 'pullRequests' | 'store' | 'timers'>,
+    input: Pick<DriverHarnessInput, 'branchChecks' | 'cliArgv' | 'env' | 'pullRequests' | 'store' | 'timers'>,
     readonly runner: FakeRunner
   ) {
     super({
       repo,
-      env: new CountingIdEnv(),
+      env: input.env ?? new CountingIdEnv(),
       launcher: new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 }),
       runners: { claude: runner, agy: runner, ollama: runner },
       store: input.store,

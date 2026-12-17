@@ -32,6 +32,7 @@ import { errorMessage } from './errors.js';
 import { heldMessagesNote, RESUME_FAILURE_REASONS } from './held-messages.js';
 import { joinTexts } from './join-texts.js';
 import { hasPublishedBranch } from './published-branch.js';
+import { limitText, taskLimitHit } from './run-limits.js';
 import { findStage } from './stage-lookup.js';
 import { configForTask } from './task-workflow.js';
 import { applyInboxEvent, applyStageResult } from './transitions.js';
@@ -201,13 +202,21 @@ export class TaskDriver {
     record.replace(applyStageResult({ task: record.state, workflow, result, now: record.nowIso() }));
   }
 
-  /** Sends the text to every session of the current stage's latest round at once. */
+  /** Sends the text to every session of the current stage's latest round at once; holds it once the task limit is reached. */
   private async chat(record: TaskRecord, input: { text: string; deferred: InboxEvent[] }): Promise<void> {
     const { stage } = record.state;
     const { text } = input;
     const sessions = this.personaRuns.sessions(record, stage);
     if (sessions.length === 0) {
       this.holdForNextRun(record, { texts: [text], note: heldMessagesNote({ stage }) });
+
+      return;
+    }
+
+    const spent = taskLimitHit(record.state, this.deps.config.workflow);
+    if (spent !== undefined) {
+      const note = heldMessagesNote({ stage, deliveryFailure: limitText(spent) });
+      this.holdForNextRun(record, { texts: [text], note });
 
       return;
     }
@@ -241,11 +250,12 @@ export class TaskDriver {
     try {
       const persona = this.personaRuns.persona(name);
       const { stage } = record.state;
-      const { outcome } = await this.personaRuns.chat({ ...input, record, stage, persona, round, sessionId });
+      const { outcome, limit } = await this.personaRuns.chat({ ...input, record, stage, persona, round, sessionId });
+      if (outcome.resumeFailure !== undefined) {
+        return { kind: 'notResumed', failure: outcome.resumeFailure };
+      }
 
-      return outcome.resumeFailure === undefined
-        ? { kind: 'delivered' }
-        : { kind: 'notResumed', failure: outcome.resumeFailure };
+      return limit === undefined ? { kind: 'delivered' } : { kind: 'failed', persona: name, reason: limitText(limit) };
     } catch (error) {
       return { kind: 'failed', persona: name, reason: (error as Error).message };
     }

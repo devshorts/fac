@@ -7,7 +7,7 @@ import { FactoryPaths } from '../paths/factory-paths.js';
 import { requiredValue } from '../testing/required-value.js';
 import { packageDefaultsDir } from './init.js';
 import { loadFactoryConfig } from './loader.js';
-import { personaEntries, type TaskSize } from './schema.js';
+import { personaEntries, runLimitsOf, type TaskSize } from './schema.js';
 
 const REPO_ROOT = path.dirname(packageDefaultsDir());
 
@@ -57,6 +57,14 @@ describe("this repo's own .factory/factory.yaml", () => {
     for (const name of ['intake', 'brief-editor']) {
       expect(personas.get(name)?.runner).toBe('claude');
     }
+  });
+
+  it('sets the spend and time limits', () => {
+    const { workflow } = loadFactoryConfig(new FactoryPaths(REPO_ROOT));
+
+    expect(workflow.limits).toEqual({ run: { maxCostUsd: 10, maxMinutes: 60 }, task: { maxCostUsd: 50 } });
+    expect(runLimitsOf(workflow, 'build')).toEqual({ maxCostUsd: 20, maxMinutes: 120 });
+    expect(runLimitsOf(workflow, 'review')).toEqual({ maxCostUsd: 10, maxMinutes: 60 });
   });
 
   it('documents briefPersona', () => {

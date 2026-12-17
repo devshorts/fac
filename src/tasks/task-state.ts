@@ -248,6 +248,8 @@ export const TaskStateSchema = z.strictObject({
   lowEffortFixes: z.record(z.string(), z.enum(['active', 'spent'])).optional(),
   /** Stage with escalate -> times its work failed, in its own run or at a later stage; a resume keeps it. */
   stageFailures: z.record(z.string(), z.number().int().positive()).optional(),
+  /** Cost of the task's runs, in US dollars, when a person last resumed it over limits.task; the limit counts from here. Absent = 0. */
+  costLimitBaseUsd: z.number().nonnegative().optional(),
   /** Present once a persona or `fac done` ended the task; removed by a resume from an earlier stage. */
   noChanges: NoChangesSchema.optional(),
   /** Number of inbox.jsonl lines the driver has consumed. */

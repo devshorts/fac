@@ -50,6 +50,8 @@ export type StageResult =
   | { kind: 'no-changes'; persona: string; reason: string }
   | { kind: 'error'; reason: string }
   | { kind: 'stopped' }
+  /** The stage's run, or its task, reached a limit of the workflow (engine/run-limits.ts). */
+  | { kind: 'limit'; note: string }
   /** The stage did not run; stageSkipReason (engine/stage-skip.ts) says why. */
   | { kind: 'skipped' };
 
@@ -76,6 +78,8 @@ export type StageResult =
  *   waitForConflicts; pass or skipped at a stage with waitForConflicts removes it.
  * blocked -> blocked whatever onFail says, note result.note or `<reason>; fix it, then fac resume <id>`; loops,
  *   conflictLoops, cycles, pendingFeedback and conflictFix are unchanged.
+ * limit -> blocked whatever onFail and escalate say (note=result.note); every counter, lastFailure, pendingFeedback and
+ *   conflictFix are unchanged.
  * no-changes -> noChanges = { by: persona, stage, reason }, note `no change needed (<by> at <stage>): <reason>`,
  *   pendingFeedback/conflictFix/lastFailure removed, then next stage (status ready) or done when last; ignores the gate.
  * fail, conflict and blocked (every branch) -> lastFailure = { stage, reason, context: failureContext }.
@@ -90,7 +94,7 @@ export type StageResult =
  * a stage the task leaves, to the next stage, back to onFail or to done -> its active lowEffortFixes entry becomes spent.
  * done with noChanges set -> note as for no-changes.
  * pass, skipped and no-changes, and a fail or conflict that goes back to onFail -> repliedStage removed; error, stopped,
- *   blocked and a retry of the same stage keep it.
+ *   blocked, limit and a retry of the same stage keep it.
  * Always sets updatedAt=now. pass clears pendingFeedback and sets conflictLoops[stage] to 0.
  */
 export type ApplyStageResult = (input: {
@@ -134,6 +138,7 @@ export type InboxEffect =
  *   pendingFeedback = `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the
  *   stage before the move back to from). noChanges and repliedStage are removed unless from === task.stage. Invalid from
  *   or other status: ignored.
+ * resume and resume(from) of a task that has reached limits.task -> costLimitBaseUsd = the cost of its runs so far.
  * cancel: any status except done|cancelled|split -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback,
  *   heldSince and repliedStage dropped. Ignored on done, cancelled and split.
  * done(source,reason): awaiting_gate|paused|blocked|failed -> ready with noChanges and note set and

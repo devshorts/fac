@@ -1,6 +1,7 @@
 import { onTestFinished } from 'vitest';
 
 import type { FactoryConfig } from '../config/schema.js';
+import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GateQuestions } from '../tasks/gate-questions.js';
 import type { TaskState, TaskStatus } from '../tasks/task-state.js';
 import type { ScriptedRun, ScriptedTurn } from './fake-runner.js';
@@ -25,7 +26,7 @@ export interface TastingOptions {
   /** Merged into the chef's persona file. */
   chef?: Pick<PersonaInput, 'lowEffort' | 'model' | 'runner' | 'writes'>;
   /** Merged into the `cook` stage. */
-  cook?: Pick<Extract<StageInput, { persona: unknown }>, 'escalate' | 'fixWith'>;
+  cook?: Pick<Extract<StageInput, { persona: unknown }>, 'escalate' | 'fixWith' | 'limits'>;
   /** Merged into each taster's entry of the `taste` stage. */
   entries?: Partial<Record<Taster, Partial<EntryInput>>>;
   /** Merged into each taster's persona file. */
@@ -37,6 +38,7 @@ export interface TastingOptions {
   /** Merged into the `serve` stage. */
   serve?: Pick<StageInput, 'skipUnless'>;
   vars?: WorkflowInput['vars'];
+  limits?: WorkflowInput['limits'];
 }
 
 export interface TasteOptions extends Omit<ScriptedRun, 'turns'> {
@@ -91,8 +93,8 @@ export class TastingWorkflow {
   }
 
   /** A harness over a repo with this workflow, disposed when the test ends. */
-  static harness(options: TastingOptions = {}): DriverHarness {
-    const h = DriverHarness.create(new TastingWorkflow(options).input());
+  static harness(options: TastingOptions = {}, env?: RuntimeEnv): DriverHarness {
+    const h = DriverHarness.create({ ...new TastingWorkflow(options).input(), env });
 
     onTestFinished(() => h.dispose());
 
@@ -170,10 +172,11 @@ export class TastingWorkflow {
   }
 
   private workflow(): WorkflowInput {
-    const { cook, entries, taste, plate, serve, vars } = this.options;
+    const { cook, entries, taste, plate, serve, vars, limits } = this.options;
 
     return {
       vars,
+      limits,
       stages: [
         { name: 'cook', description: 'Cook the dish', persona: 'chef', ...cook },
         {

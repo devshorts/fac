@@ -404,6 +404,103 @@ describe('CliGitService', () => {
     });
   });
 
+  describe('rebaseOnto', () => {
+    /** main <- below (edits README) <- task (adds task.txt), with the task checked out; then README changes on main. */
+    function stackTask(mainReadme: string): { main: string; below: string; task: string } {
+      repo.git('checkout', '-q', '-b', 'below');
+      const below = commitFile('README.md', 'below\n');
+      repo.git('checkout', '-q', '-b', 'task');
+      const task = commitFile('task.txt', 'task\n');
+      repo.git('checkout', '-q', 'main');
+      const main = commitFile('README.md', mainReadme);
+      repo.git('checkout', '-q', 'task');
+
+      return { main, below, task };
+    }
+
+    it('replays only the commits after upstream and moves no other branch', () => {
+      const { main, below } = stackTask('squashed\n');
+      repo.git('config', 'rebase.updateRefs', 'true');
+
+      git.rebaseOnto(repo.root, { onto: main, upstream: below });
+
+      expect(repo.git('rev-parse', 'task^')).toBe(main);
+      expect(repo.git('diff', '--name-only', main, 'task')).toBe('task.txt');
+      expect(repo.git('rev-parse', 'below')).toBe(below);
+      expect(git.currentBranch(repo.root)).toBe('task');
+    });
+
+    it('throws GitError on a conflict and leaves the branch as it was', () => {
+      const { main, task } = stackTask('conflicting\n');
+
+      expect(() => {
+        git.rebaseOnto(repo.root, { onto: main, upstream: 'below^' });
+      }).toThrow(GitError);
+
+      expect(git.currentBranch(repo.root)).toBe('task');
+      expect(repo.git('rev-parse', 'HEAD')).toBe(task);
+      expect(git.isClean(repo.root)).toBe(true);
+    });
+
+    it('throws GitError when the rebase cannot start', () => {
+      const { main, below, task } = stackTask('squashed\n');
+      repo.writeFile('README.md', 'in progress\n');
+
+      expect(() => {
+        git.rebaseOnto(repo.root, { onto: main, upstream: below });
+      }).toThrow(GitError);
+
+      expect(repo.git('rev-parse', 'HEAD')).toBe(task);
+      expect(fs.readFileSync(path.join(repo.root, 'README.md'), 'utf8')).toBe('in progress\n');
+    });
+  });
+
+  it('resets the checked-out branch and its files to a commit', () => {
+    const before = repo.git('rev-parse', 'HEAD');
+    commitFile('next.txt', 'next\n');
+
+    git.resetHard(repo.root, before);
+
+    expect(repo.git('rev-parse', 'main')).toBe(before);
+    expect(fs.existsSync(path.join(repo.root, 'next.txt'))).toBe(false);
+  });
+
+  describe('replaceRemoteBranch', () => {
+    function pushTask(): string {
+      repo.addBareOrigin();
+      repo.git('checkout', '-q', '-b', 'task');
+      const pushed = commitFile('task.txt', 'task\n');
+      repo.git('push', '-q', 'origin', 'task');
+
+      return pushed;
+    }
+
+    function replace(expected: string): void {
+      git.replaceRemoteBranch({ cwd: repo.root, remote: 'origin', branch: 'task', timeoutMs: 10_000, expected });
+    }
+
+    it('replaces the remote branch with HEAD', () => {
+      const pushed = pushTask();
+      repo.git('commit', '-q', '--amend', '-m', 'rewritten');
+
+      replace(pushed);
+
+      expect(repo.originGit('rev-parse', 'task')).toBe(repo.git('rev-parse', 'HEAD'));
+    });
+
+    it('throws GitError when the remote branch is not at the expected commit', () => {
+      const pushed = pushTask();
+      const stale = repo.git('rev-parse', 'main');
+      repo.git('commit', '-q', '--amend', '-m', 'rewritten');
+
+      expect(() => {
+        replace(stale);
+      }).toThrow(GitError);
+
+      expect(repo.originGit('rev-parse', 'task')).toBe(pushed);
+    });
+  });
+
   describe('fetchBranch', () => {
     let worktreePath: string;
 

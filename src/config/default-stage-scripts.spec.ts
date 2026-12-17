@@ -415,6 +415,99 @@ describe('shipped merge stage when the pull request was merged by hand', () => {
   });
 });
 
+describe('shipped merge stage and the base of the pull request', () => {
+  it('retargets a pull request based on another branch before the merge', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, prBase: 'factory/T-000-below' });
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+
+    expect(stage.gh.calls().filter(call => /^pr (?:edit|merge)/.test(call))).toEqual([
+      `pr edit ${BRANCH} --base main`,
+      `pr merge ${BRANCH} --squash`,
+    ]);
+  });
+
+  it('leaves a pull request on the base branch alone', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+
+    await stage.runStage('merge');
+
+    expect(stage.gh.calls().some(call => call.startsWith('pr edit'))).toBe(false);
+  });
+
+  it('does not merge when the base cannot be changed', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, prBase: 'factory/T-000-below', failPrEdit: true });
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+  });
+});
+
+describe('shipped merge stage when checks run on a moved branch', () => {
+  it('merges only after the pending checks have passed', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.skipSleeps();
+    stage.gh.pendingChecks(2);
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+
+    expect(stage.gh.calls().filter(call => /^pr (?:checks|merge)/.test(call))).toEqual([
+      `pr checks ${BRANCH}`,
+      `pr checks ${BRANCH}`,
+      `pr checks ${BRANCH}`,
+      `pr merge ${BRANCH} --squash`,
+    ]);
+  });
+
+  it('does not merge when a pending check fails', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.skipSleeps();
+    stage.gh.pendingChecks(1);
+    stage.gh.requiredChecks({ output: 'unit\tfail\t3m\thttps://example.invalid/run/1', exitCode: 1 });
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail.join('\n')).toContain(`a check of ${BRANCH} failed`);
+    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+  });
+
+  it('does not merge a retargeted pull request with a failed check', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, prBase: 'factory/T-000-below' });
+    stage.gh.skipSleeps();
+    stage.gh.requiredChecks({ output: 'unit\tfail\t3m\thttps://example.invalid/run/1', exitCode: 1 });
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+  });
+
+  it('merges past a failed check that the ci stage already passed', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.requiredChecks({ output: 'lint\tfail\t3m\thttps://example.invalid/run/1', exitCode: 1 });
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+  });
+});
+
 describe('shipped merge stage when the base branch moves', () => {
   it('merges on a later try when the base branch moved during the merge', async () => {
     commitCleanChanges();

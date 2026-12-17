@@ -295,6 +295,11 @@ export const CommandStageSchema = z.strictObject({
   ...loopFields,
   ...waitFields,
   run: z.string().min(1),
+  /**
+   * Passing means the branch is on the remote with its pull request open, so a sibling that waits for the task may
+   * start on top of the branch; absent = false.
+   */
+  publishesBranch: z.boolean().optional(),
 });
 export type CommandStage = z.infer<typeof CommandStageSchema>;
 
@@ -405,6 +410,11 @@ export function conflictWaitAt(workflow: Workflow, name: string): { maxMinutes: 
   const stage = workflow.stages.find(candidate => candidate.name === name);
 
   return stage === undefined ? undefined : conflictWaitOf(stage);
+}
+
+/** Whether a task's branch is published once the stage has passed. */
+export function publishesBranch(stage: Stage): boolean {
+  return isCommandStage(stage) && stage.publishesBranch === true;
 }
 
 /** claude --permission-mode used for personas with permissions: full. */

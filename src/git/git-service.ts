@@ -35,6 +35,8 @@ export interface RemoteBranchRequest {
   remote: string;
   /** Short branch name, e.g. fac/T-001-add-login. */
   branch: string;
+  /** Milliseconds; when set, git never prompts and is killed after this, and the call throws GitError. */
+  timeoutMs?: number;
 }
 
 export interface FetchBranchRequest {
@@ -45,6 +47,11 @@ export interface FetchBranchRequest {
   branch: string;
   /** Milliseconds; git is killed after this and the call throws GitError. */
   timeoutMs: number;
+}
+
+export interface ReplaceRemoteBranchRequest extends FetchBranchRequest {
+  /** Commit the remote branch must still be at. */
+  expected: string;
 }
 
 /** Refs to compare a checkout with; at least one. */
@@ -81,6 +88,15 @@ export interface GitService {
   isAncestor(cwd: string, range: { ancestor: string; descendant: string }): boolean;
   /** Moves the checked-out branch forward to `commit`. Throws GitError when that is not a fast-forward. */
   fastForward(cwd: string, commit: string): void;
+  /**
+   * Replays upstream..HEAD of the checked-out branch onto `onto`. Throws GitError with the branch as it was, e.g. on a
+   * conflict.
+   */
+  rebaseOnto(cwd: string, range: { onto: string; upstream: string }): void;
+  /** Puts the checked-out branch and its files at `commit`; drops uncommitted changes and later commits. */
+  resetHard(cwd: string, commit: string): void;
+  /** Pushes HEAD over the remote branch only while that is at `expected`; never prompts. Throws GitError. */
+  replaceRemoteBranch(request: ReplaceRemoteBranchRequest): void;
   /**
    * `git diff --no-index --no-ext-diff -- <left> <right>` output, '' when the files are identical. Throws GitError
    * when git cannot diff them, e.g. a missing right side.

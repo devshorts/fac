@@ -28,6 +28,17 @@ describe('buildCommandEnv', () => {
     });
   });
 
+  it('uses the branch below until the stack has landed', () => {
+    const stack = { taskId: 'T-002', branch: 'factory/T-002-api', landed: false };
+    const input = { workflow: EngineFixtures.standardWorkflow(), paths: new FactoryPaths('/r'), cliArgv: ['fac'] };
+
+    const open = buildCommandEnv({ ...input, task: EngineFixtures.task({ stack }) });
+    const landed = buildCommandEnv({ ...input, task: EngineFixtures.task({ stack: { ...stack, landed: true } }) });
+
+    expect(open.FAC_BASE_BRANCH).toBe('factory/T-002-api');
+    expect(landed.FAC_BASE_BRANCH).toBe('main');
+  });
+
   it('uses the workflow base branch', () => {
     const workflow = EngineFixtures.workflow({
       baseBranch: 'trunk',

@@ -200,6 +200,7 @@ describe('FileTaskStore', () => {
       expect(loaded).not.toHaveProperty('hold');
       expect(loaded).not.toHaveProperty('queueRank');
       expect(loaded).not.toHaveProperty('parent');
+      expect(loaded).not.toHaveProperty('stack');
     });
 
     it('round-trips queue rank, dependencies and hold', () => {
@@ -215,6 +216,14 @@ describe('FileTaskStore', () => {
       store.init(state);
 
       expect(store.load(id)).toEqual(state);
+    });
+
+    it('round-trips a stack', () => {
+      const id = store.allocateId();
+      const stack = { taskId: 'T-008', branch: 'factory/T-008-api', landed: false };
+      store.init({ ...sampleState(id), stack });
+
+      expect(store.load(id).stack).toEqual(stack);
     });
 
     it('round-trips a parent', () => {

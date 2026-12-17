@@ -2,6 +2,7 @@ import type { BuildCommandEnv } from './engine-contracts.js';
 
 import { type BuiltinEnvName, varEnvName } from '../config/command-env-names.js';
 import { shellQuoteWords } from '../process/shell-quote.js';
+import { baseBranchOf } from '../tasks/task-stack.js';
 
 export const buildCommandEnv: BuildCommandEnv = ({ task, workflow, paths, cliArgv }) => {
   const builtins: Record<BuiltinEnvName, string> = {
@@ -9,7 +10,7 @@ export const buildCommandEnv: BuildCommandEnv = ({ task, workflow, paths, cliArg
     FAC_TASK_TITLE: task.title,
     FAC_TASK_DIR: paths.taskDir(task.id),
     FAC_BRANCH: task.branch,
-    FAC_BASE_BRANCH: workflow.baseBranch,
+    FAC_BASE_BRANCH: baseBranchOf(task, workflow),
     FAC_BASE_REF: task.baseRef,
     FAC_WORKTREE: paths.absolute(task.worktree),
     FAC_REPO_ROOT: paths.repoRoot,

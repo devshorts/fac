@@ -30,6 +30,20 @@ export function taskFamily(task: TaskState, tasks: readonly TaskState[]): TaskFa
   };
 }
 
+/** The one sibling in dependsOn that is not done; undefined when there are none or several. */
+export function siblingBelow(task: TaskState, tasks: readonly TaskState[]): TaskState | undefined {
+  const { parent, dependsOn } = task;
+  if (parent === undefined) {
+    return undefined;
+  }
+
+  const unfinished = tasks.filter(
+    other => other.parent === parent && dependsOn.includes(other.id) && other.status !== 'done'
+  );
+
+  return unfinished.length === 1 ? unfinished[0] : undefined;
+}
+
 /** Looks up the ids of a task's children, in the order of `tasks`; [] when it has none. */
 export function childIdLookup(tasks: readonly TaskState[]): (taskId: string) => string[] {
   const idsByParent = new Map<string, string[]>();

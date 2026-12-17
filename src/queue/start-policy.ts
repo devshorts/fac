@@ -1,7 +1,7 @@
 import type { TaskState } from '../tasks/task-state.js';
 import type { StageHold } from './stage-holds.js';
 
-import { orderQueue, tasksById, waitsFor } from './task-queue.js';
+import { orderQueue, startBlockers, tasksById, waitsFor } from './task-queue.js';
 
 export interface SlotTask {
   /** Undefined when this build cannot read the task's state.yaml; its driver still holds a slot. */
@@ -22,15 +22,18 @@ export function occupiesSlot(entry: SlotTask): boolean {
 
 /**
  * Ids to start now, at most maxParallel - occupied: first the awaiting_tasks tasks that may go on, in the order of
- * `tasks`, then queued tasks in queue order. Skips tasks with open dependencies, unreadable and live-driver tasks,
- * those whose brief is being updated, and held tasks in the queue; a hold in the queue does not stop a task that has
- * started. A task with heldSince starts once no StageHold keeps it out of its stage, and its driver checks the
- * dependencies; one without heldSince starts even with a StageHold, so that its driver records the time.
+ * `tasks`, then queued tasks in queue order; a queued task may also start on the published branch of a sibling (see
+ * startBlockers). Skips tasks with open dependencies, unreadable and live-driver tasks, those whose brief is being
+ * updated, and held tasks in the queue; a hold in the queue does not stop a task that has started. A task with
+ * heldSince starts once no StageHold keeps it out of its stage, and its driver checks the dependencies; one without
+ * heldSince starts even with a StageHold, so that its driver records the time.
  */
 export function tasksToStart(input: {
   tasks: readonly SlotTask[];
   maxParallel: number;
   holdOf: (task: TaskState) => StageHold | undefined;
+  /** Whether the task's branch is on the remote with its pull request open. */
+  isPublished: (task: TaskState) => boolean;
 }): string[] {
   const free = input.maxParallel - input.tasks.filter(occupiesSlot).length;
   if (free <= 0) {
@@ -40,14 +43,14 @@ export function tasksToStart(input: {
   const byId = tasksById(readableTasks(input.tasks));
   const idle = readableTasks(input.tasks.filter(entry => !occupiesSlot(entry) && !entry.briefUpdating));
 
-  const hasOpenDependency = (task: TaskState): boolean => waitsFor(task, byId).length > 0;
-
   const mayStartWaiting = (task: TaskState): boolean =>
-    task.heldSince === undefined ? !hasOpenDependency(task) : input.holdOf(task) === undefined;
+    task.heldSince === undefined ? waitsFor(task, byId).length === 0 : input.holdOf(task) === undefined;
 
   const waiting = idle.filter(task => task.status === 'awaiting_tasks').filter(mayStartWaiting);
 
-  const queued = orderQueue(idle).filter(task => task.hold === undefined && !hasOpenDependency(task));
+  const queued = orderQueue(idle).filter(
+    task => task.hold === undefined && startBlockers(task, { byId, isPublished: input.isPublished }).length === 0
+  );
 
   return [...waiting, ...queued].slice(0, free).map(task => task.id);
 }

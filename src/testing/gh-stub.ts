@@ -6,10 +6,12 @@ import type { PullRequestState } from '../github/pull-request-service.js';
 import { RECORD_CALL, RecordingProgramStub } from './recording-program-stub.js';
 
 export interface GhStubOptions {
-  /** When set, `pr view` prints "<prNumber> <prState>", or "<prState> <prHeadOid>" when asked for headRefOid, or "<prState> <url>" when asked for url, and exits 0; otherwise it reports no PR as gh does and exits 1. */
+  /** When set, `pr view` prints "<prNumber> <prState>", or "<prState> <prBase> <prHeadOid>" when asked for headRefOid, or "<prState> <url>" when asked for url, and exits 0; otherwise it reports no PR as gh does and exits 1. */
   prNumber?: number;
   /** State `pr view` reports for the PR; defaults to OPEN. */
   prState?: PullRequestState;
+  /** Base branch `pr view` reports when asked for headRefOid; defaults to main. */
+  prBase?: string;
   /** Head commit `pr view` reports when asked for headRefOid; defaults to none. */
   prHeadOid?: string;
   /** `pr view` prints this text, or "could not view" for true, to stderr and exits 1, whatever prNumber says. */
@@ -35,10 +37,13 @@ const AUTO_MERGE_STATES_FILE = 'auto-merge-states';
 const REQUIRED_CHECKS_FILE = 'required-checks';
 const REQUIRED_CHECKS_EXIT_FILE = 'required-checks-exit';
 
+/** Holds how many more `pr checks` calls report a pending check. */
+const PENDING_CHECKS_FILE = 'pending-checks';
+
 const BASE_BRANCH_MODIFIED = 'GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)';
 
 function prViewScript(options: GhStubOptions): string {
-  const { failPrView, prHeadOid = '', prNumber, prState = 'OPEN', prViewOutput } = options;
+  const { failPrView, prBase = 'main', prHeadOid = '', prNumber, prState = 'OPEN', prViewOutput } = options;
   if (failPrView !== undefined) {
     return `echo "${failPrView === true ? 'could not view' : failPrView}" >&2; exit 1`;
   }
@@ -49,7 +54,7 @@ function prViewScript(options: GhStubOptions): string {
     return 'echo "no pull requests found for branch \\"$3\\"" >&2; exit 1';
   }
 
-  return `case " $* " in *headRefOid*) echo "${prState} ${prHeadOid}" ;; *state,url*) echo "${prState} https://example.invalid/pr/${prNumber}" ;; *) echo "${prNumber} ${prState}" ;; esac`;
+  return `case " $* " in *headRefOid*) echo "${prState} ${prBase} ${prHeadOid}" ;; *state,url*) echo "${prState} https://example.invalid/pr/${prNumber}" ;; *) echo "${prNumber} ${prState}" ;; esac`;
 }
 
 function stubScript(options: GhStubOptions): string {
@@ -86,6 +91,12 @@ case "$1 $2" in
     esac
     ${prView} ;;
   "pr checks")
+    pending="$(cat "$dir/${PENDING_CHECKS_FILE}" 2>/dev/null || echo 0)"
+    if [ "$pending" -gt 0 ]; then
+      echo $((pending - 1)) > "$dir/${PENDING_CHECKS_FILE}"
+      printf 'unit\\tpending\\t0\\t\\n'
+      exit 8
+    fi
     [ ! -e "$dir/${REQUIRED_CHECKS_FILE}" ] || cat "$dir/${REQUIRED_CHECKS_FILE}"
     exit "$(cat "$dir/${REQUIRED_CHECKS_EXIT_FILE}" 2>/dev/null || echo 0)"
     ;;
@@ -137,6 +148,11 @@ export class GhStub extends RecordingProgramStub {
   /** Makes every later `pr merge` exit 1. */
   failMerges(): void {
     fs.writeFileSync(path.join(this.binDir, MERGE_FAILS_FILE), '');
+  }
+
+  /** Makes the next `count` calls of `pr checks` report a pending check, before what requiredChecks sets. */
+  pendingChecks(count: number): void {
+    fs.writeFileSync(path.join(this.binDir, PENDING_CHECKS_FILE), String(count));
   }
 
   /** Makes the next `count` calls of `pr merge` fail because the base branch moved. */

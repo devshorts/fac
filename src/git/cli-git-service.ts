@@ -1,4 +1,5 @@
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,6 +15,7 @@ import type {
   GitService,
   RemoteBranchRequest,
   RemoveWorktreeRequest,
+  ReplaceRemoteBranchRequest,
   UnifiedDiffRequest,
   WorktreeChanges,
 } from './git-service.js';
@@ -123,8 +125,7 @@ export class CliGitService implements GitService {
   fetchBranch(request: FetchBranchRequest): string {
     const { cwd, remote, branch, timeoutMs } = request;
     const args = ['fetch', '--quiet', '--no-tags', '--refmap=', remote, `refs/heads/${branch}`];
-    const env = { ...this.env, ...NO_PROMPT_ENV, GIT_SSH_COMMAND: `${this.sshCommand(cwd)} -o BatchMode=yes` };
-    this.run(cwd, args, { env, timeoutMs });
+    this.run(cwd, args, { env: this.noPromptEnv(cwd), timeoutMs });
 
     return this.revParse(cwd, 'FETCH_HEAD');
   }
@@ -155,12 +156,24 @@ export class CliGitService implements GitService {
     this.git(repoRoot, ['worktree', 'prune']);
   }
 
+  rebaseOnto(cwd: string, { onto, upstream }: { onto: string; upstream: string }): void {
+    const settings = ['-c', 'rebase.updateRefs=false', '-c', 'rebase.autoSquash=false'];
+    try {
+      this.git(cwd, [...settings, 'rebase', '--onto', onto, upstream]);
+    } catch (error) {
+      if (this.isRebasing(cwd)) {
+        this.git(cwd, ['rebase', '--abort']);
+      }
+      throw error;
+    }
+  }
+
   remoteBranchExists(request: RemoteBranchRequest): boolean {
     if (!this.hasRemote(request.repoRoot, request.remote)) {
       return false;
     }
     const args = ['ls-remote', '--exit-code', '--heads', request.remote, `refs/heads/${request.branch}`];
-    const result = this.runForStatus(request.repoRoot, args);
+    const result = this.runForStatus(request.repoRoot, args, request.timeoutMs);
     if (result.status === 0) {
       return true;
     }
@@ -173,6 +186,17 @@ export class CliGitService implements GitService {
   removeWorktree(request: RemoveWorktreeRequest): void {
     const force = request.force ? ['--force'] : [];
     this.git(request.repoRoot, ['worktree', 'remove', ...force, request.worktreePath]);
+  }
+
+  replaceRemoteBranch(request: ReplaceRemoteBranchRequest): void {
+    const { cwd, remote, branch, timeoutMs, expected } = request;
+    const ref = `refs/heads/${branch}`;
+    const args = ['push', '--quiet', `--force-with-lease=${ref}:${expected}`, remote, `HEAD:${ref}`];
+    this.run(cwd, args, { env: this.noPromptEnv(cwd), timeoutMs });
+  }
+
+  resetHard(cwd: string, commit: string): void {
+    this.git(cwd, ['reset', '--hard', '--quiet', commit]);
   }
 
   revParse(cwd: string, ref: string): string {
@@ -209,6 +233,16 @@ export class CliGitService implements GitService {
     return this.git(repoRoot, ['remote']).split('\n').includes(remote);
   }
 
+  private isRebasing(cwd: string): boolean {
+    return ['rebase-merge', 'rebase-apply'].some(name =>
+      existsSync(this.git(cwd, ['rev-parse', '--path-format=absolute', '--git-path', name]))
+    );
+  }
+
+  private noPromptEnv(cwd: string): NodeJS.ProcessEnv {
+    return { ...this.env, ...NO_PROMPT_ENV, GIT_SSH_COMMAND: `${this.sshCommand(cwd)} -o BatchMode=yes` };
+  }
+
   private run(cwd: string, args: string[], options: GitRunOptions = {}): string {
     try {
       return execFileSync('git', args, {
@@ -230,8 +264,17 @@ export class CliGitService implements GitService {
     }
   }
 
-  private runForStatus(cwd: string, args: string[]): { status: number | null; stderr: string } {
-    const result = spawnSync('git', args, { cwd, env: this.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  private runForStatus(cwd: string, args: string[], timeoutMs?: number): { status: number | null; stderr: string } {
+    const guarded = timeoutMs === undefined ? {} : { env: this.noPromptEnv(cwd), timeout: timeoutMs };
+
+    const result = spawnSync('git', args, {
+      cwd,
+      env: this.env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      ...guarded,
+    });
+
     if (result.error !== undefined) {
       throw new GitError(args, result.error.message);
     }

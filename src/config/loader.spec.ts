@@ -396,6 +396,23 @@ stages:
     });
   });
 
+  it('accepts publishesBranch on a command stage only', () => {
+    const publish = (runs: string) => `  - { name: publish, description: Publish, ${runs}, publishesBranch: true }\n`;
+    fixture.write('personas/planner.yaml', PLANNER);
+    fixture.write('factory.yaml', WORKFLOW + publish('run: git push'));
+
+    expect(loadFactoryConfig(fixture.paths).workflow.stages.at(-1)).toMatchObject({ publishesBranch: true });
+
+    fixture.write('factory.yaml', WORKFLOW + publish('persona: planner'));
+
+    expect(
+      fixture
+        .configError()
+        .issues.map(issue => issue.message)
+        .join()
+    ).toContain('publishesBranch');
+  });
+
   it('accepts a stage gateNote', () => {
     fixture.write(
       'factory.yaml',

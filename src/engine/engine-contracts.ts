@@ -186,7 +186,8 @@ export interface ParsedSignals {
  */
 export type ParseSignals = (turnTexts: readonly string[], flagNames?: readonly string[]) => ParsedSignals;
 
-/** command-env.ts: pure. FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH, FAC_BASE_REF,
+/** command-env.ts: pure. FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH (the branch below while
+ * the task is stacked, else workflow.baseBranch), FAC_BASE_REF,
  * FAC_WORKTREE, FAC_REPO_ROOT, FAC_CLI (cliArgv sh-quoted), plus FAC_VAR_<UPPER_SNAKE> for each workflow var.
  * All paths absolute. */
 export type BuildCommandEnv = (input: {
@@ -202,7 +203,10 @@ export interface NewTaskInput {
   brief: string;
   /** Present: the task joins the queue held and never auto-starts until released. */
   hold?: Hold;
-  /** Task ids that must be done before the new task may start. */
+  /**
+   * Task ids that must be done before the new task may start. The last open one may instead have published its branch when
+   * both have the same parent.
+   */
   after: readonly string[];
   size?: TaskSize;
   /** Id of an existing task, in any status, that the new task is a part of. Adds no dependency. */
@@ -417,8 +421,8 @@ export interface FactoryAppApi {
   ensureDriver(taskId: string): void;
   /**
    * The task worktree's changes: committed since the closest commit shared with the base branch or task.baseRef
-   * (task.baseRef alone for onboard tasks), and uncommitted, untracked files included. undefined when the worktree is
-   * gone. Rejects with GitError.
+   * (task.baseRef alone for onboard tasks and for tasks stacked on another branch), and uncommitted, untracked files
+   * included. undefined when the worktree is gone. Rejects with GitError.
    */
   worktreeChanges(taskId: string): Promise<WorktreeChanges | undefined>;
   /**

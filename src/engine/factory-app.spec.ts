@@ -16,6 +16,7 @@ import { anyString } from '../testing/asymmetric-matchers.js';
 import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
+import { StackedTasks } from '../testing/stacked-tasks.js';
 import { FactoryError } from './errors.js';
 import { FactoryApp } from './factory-app.js';
 
@@ -622,6 +623,55 @@ describe('FactoryApp.changeSet', () => {
 
   it('rejects an unknown task', async () => {
     await expect(harness().app.changeSet('T-999')).rejects.toThrow(/No task T-999/);
+  });
+});
+
+describe('FactoryApp changes of a stacked task', () => {
+  async function changedPaths({ h, above }: StackedTasks): Promise<{ set: string[]; committed: string[] }> {
+    const changes = await h.app.worktreeChanges(above.id);
+
+    return {
+      set: (await h.app.changeSet(above.id)).files.map(file => file.path),
+      committed: changes?.committed.map(file => file.path) ?? [],
+    };
+  }
+
+  const OWN_FILE_ONLY = { set: ['page.txt'], committed: ['page.txt'] };
+
+  it("lists only the task's own file while the task below is open and after it merged", async () => {
+    const stacked = await StackedTasks.create();
+    await stacked.buildAbove();
+
+    expect(await changedPaths(stacked)).toEqual(OWN_FILE_ONLY);
+
+    stacked.squashMergeBelow();
+    expect(await changedPaths(stacked)).toEqual(OWN_FILE_ONLY);
+
+    await stacked.nextStage(stacked.above.id);
+    expect(await changedPaths(stacked)).toEqual(OWN_FILE_ONLY);
+  });
+
+  it('names the branch below as the base until the stack has landed', async () => {
+    const stacked = await StackedTasks.create();
+    const { h, above, below } = stacked;
+    await stacked.buildAbove();
+
+    expect((await h.app.changeSet(above.id)).source).toEqual({ kind: 'worktree', base: `origin/${below.branch}` });
+
+    h.repo.git('fetch', '-q', 'origin');
+    stacked.squashMergeBelow();
+    await stacked.nextStage(above.id);
+
+    expect((await h.app.changeSet(above.id)).source).toEqual({ kind: 'worktree', base: 'origin/main' });
+  });
+
+  it('works without the local branch below', async () => {
+    const stacked = await StackedTasks.create();
+    await stacked.buildAbove();
+    stacked.h.app.clean(stacked.below.id, { force: true });
+    stacked.h.repo.git('branch', '-D', stacked.below.branch);
+
+    expect(await changedPaths(stacked)).toEqual(OWN_FILE_ONLY);
   });
 });
 

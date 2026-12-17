@@ -182,6 +182,16 @@ export function noChangesNote({ by, stage, reason }: NoChanges): string {
 
 const TASK_ID = /^T-\d{3,}$/;
 
+export const TaskStackSchema = z.strictObject({
+  /** The task below. */
+  taskId: z.string().regex(TASK_ID),
+  /** Its branch; baseRef is a commit of it. */
+  branch: z.string(),
+  /** true: the task below is done or no longer a dependency, but this branch has not moved off it yet. */
+  landed: z.boolean(),
+});
+export type TaskStack = z.infer<typeof TaskStackSchema>;
+
 export const TaskStateSchema = z.strictObject({
   id: z.string().regex(TASK_ID),
   title: z.string(),
@@ -189,8 +199,10 @@ export const TaskStateSchema = z.strictObject({
   branch: z.string(),
   /** Relative to the main repo root, e.g. .factory/worktrees/T-001 */
   worktree: z.string(),
-  /** Commit sha the branch was cut from, or last moved to while it had no commits. */
+  /** Commit sha below the task's own commits: where the branch was cut, or what fac last moved it onto. */
   baseRef: z.string(),
+  /** The branch below this one that baseRef is on. Absent: baseRef is on the workflow's base branch. */
+  stack: TaskStackSchema.optional(),
   stage: z.string(),
   status: TaskStatusSchema,
   /** false again after the branch moves to a newer base, so setup runs once more. */
@@ -228,7 +240,10 @@ export const TaskStateSchema = z.strictObject({
   size: TaskSizingSchema.optional(),
   /** Fractional-index key (fractional-indexing package); compared by code point. Read only while the task is queued. */
   queueRank: z.string().min(1).optional(),
-  /** Task ids that must be done before this task starts from the queue and before it enters a stage with waitForDependencies. */
+  /**
+   * Task ids that must be done before this task starts from the queue and before it enters a stage with
+   * waitForDependencies. A queued task may start earlier on the published branch of a sibling; see startBlockers.
+   */
   dependsOn: z.array(z.string().regex(TASK_ID)).default([]),
   /** The task this one is a part of; it may since have been deleted. Siblings share it; their order is dependsOn. */
   parent: z.string().regex(TASK_ID).optional(),

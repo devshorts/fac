@@ -84,8 +84,9 @@ import { briefChatView } from './brief-chat-view.js';
 import { BriefUpdater } from './brief-updater.js';
 import { openDependencyProblem } from './dependency-wait.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
+import { DriverLog } from './driver-log.js';
 import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from './driver.js';
-import { FactoryError } from './errors.js';
+import { errorMessage, FactoryError } from './errors.js';
 import { NoChangeCheck } from './no-change-check.js';
 import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
@@ -255,7 +256,7 @@ export class FactoryApp implements FactoryAppApi {
       repoRoot: this.paths.repoRoot,
       branch: task.branch,
       baseRef: task.baseRef,
-      baseBranch: comparedBranch(task.kind, this.config.workflow.baseBranch),
+      baseBranch: comparedBranch(task, this.config.workflow.baseBranch),
     });
   }
 
@@ -333,7 +334,11 @@ export class FactoryApp implements FactoryAppApi {
 
   /** The driver that drive() uses: one for the task's workflow. */
   driverFor(taskId: string): TaskDriver {
-    return TaskDriver.forTask(this.deps, this.load(taskId));
+    const onBranchPublished = (): void => {
+      this.startQueuedDuring(taskId);
+    };
+
+    return TaskDriver.forTask({ ...this.deps, onBranchPublished }, this.load(taskId));
   }
 
   ensureDriver(taskId: string): void {
@@ -973,6 +978,15 @@ export class FactoryApp implements FactoryAppApi {
       return { task: rested };
     } catch (error) {
       return { task: rested, startFailure: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /** Starts queued tasks while the task's driver goes on, which a failed start must not stop. */
+  private startQueuedDuring(taskId: string): void {
+    try {
+      this.startQueued();
+    } catch (error) {
+      new DriverLog(this.deps).write(taskId, `could not start queued tasks: ${errorMessage(error)}`);
     }
   }
 

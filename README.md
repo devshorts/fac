@@ -94,7 +94,8 @@ its URL on the line under the panes; otherwise that line names the command.
 Each task gets a branch and a git worktree under `.factory/worktrees/<id>`, so tasks run in
 parallel without touching your checkout. A background driver runs the workflow stages in
 order. Before each stage, a task whose branch has no commits and whose worktree is clean moves to
-the newest base branch on origin, so a task that waited starts from current code. A stage is an
+the newest base branch on origin, so a task that waited starts from current code. A part of a split task can
+build on the branch of the part before it instead (see [Queue](#queue)). A stage is an
 agent persona (claude, agy or a local Ollama model), a shell command, or cleanup. After a stage passes, its gate decides
 whether to continue or wait for you. Failed reviews and checks loop back to an earlier stage a
 bounded number of times before the task blocks: each stage has its own limit, and `maxCycles` (default 2)
@@ -524,6 +525,12 @@ dependency, remove it with `fac queue after <id> <dep> --remove`.
 
 `--parent` records the task a new one is a part of: agents on the part see the parent and its other parts, and
 `fac status <id>` shows the link. The part does not wait for its parent; order parts with `--after`.
+
+A part that waits for one other part of the same task starts as soon as that part's pull request is open, on top of
+its branch. A part that waits for two starts once all but one are done. Before each stage fac moves the branch
+onto new commits of the branch below, and onto the base branch once the part below is done; reviews and diffs show
+only the part's own work. The part still merges after the one below. The stage that opens the pull request says so
+with `publishesBranch: true` in `.factory/factory.yaml`; without it, parts wait until the one before is done.
 
 Talk to a queued task to change what it will build:
 

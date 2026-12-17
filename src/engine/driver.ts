@@ -10,10 +10,11 @@ import type { DriverLock, TaskStore } from '../tasks/task-store.js';
 import type { StageResult } from './engine-contracts.js';
 import type { StageSession } from './stage-session.js';
 
-import { waitsAtStage } from '../config/schema.js';
+import { publishesBranch, waitsAtStage } from '../config/schema.js';
 import { StageHolds } from '../queue/stage-holds.js';
 import { tasksById, waitsFor } from '../queue/task-queue.js';
 import { readBriefChat } from '../tasks/brief-chat.js';
+import { type StackStep, stackStep } from '../tasks/task-stack.js';
 import { type InboxEvent, RESTING_STATUSES, type TaskState } from '../tasks/task-state.js';
 import { settleDependencyWait } from './dependency-wait.js';
 import { BaseRefresher } from './driver-base-refresher.js';
@@ -21,9 +22,11 @@ import { HeldLock } from './driver-held-lock.js';
 import { InboxReader, type UnreadEvent } from './driver-inbox-reader.js';
 import { PersonaRuns } from './driver-persona-runs.js';
 import { InboxRunChannel, RunChannelFan, type StageRunChannel } from './driver-run-channel.js';
+import { type StackRefresh, StackRefresher } from './driver-stack-refresher.js';
 import { StageExecutor } from './driver-stage-executor.js';
 import { TaskRecord } from './driver-task-record.js';
 import { waitWithoutTimeout } from './driver-wait.js';
+import { hasPublishedBranch } from './published-branch.js';
 import { findStage } from './stage-lookup.js';
 import { configForTask } from './task-workflow.js';
 import { applyInboxEvent, applyStageResult } from './transitions.js';
@@ -43,6 +46,8 @@ export interface DriverDeps {
   timers: TimerScheduler;
   /** argv prefix that runs this fac; commands see it as FAC_CLI. */
   cliArgv: readonly string[];
+  /** Called after a publishesBranch stage passed and the new state is saved. Must not throw. */
+  onBranchPublished?: () => void;
 }
 
 /** An unread inbox event, or one deferred from a run, whose line the cursor has already passed. */
@@ -65,11 +70,15 @@ export class TaskDriver {
   private held: HeldLock | undefined;
   private readonly inbox: InboxReader;
   private readonly personaRuns: PersonaRuns;
+  private readonly stackRefresher: StackRefresher;
   private readonly stages: StageExecutor;
+  /** Set when the branch below is gone from origin; the task rests as awaiting_tasks until its dependency is done. */
+  private waitingForBranchBelow = false;
 
   constructor(private readonly deps: DriverDeps) {
     this.inbox = new InboxReader(deps.store);
     this.baseRefresher = new BaseRefresher(deps);
+    this.stackRefresher = new StackRefresher(deps);
     this.personaRuns = new PersonaRuns(deps);
     this.stages = new StageExecutor({ ...deps, personaRuns: this.personaRuns });
   }
@@ -119,8 +128,17 @@ export class TaskDriver {
     const setup = this.deps.config.workflow.setup;
     const ending = record.state.noChanges !== undefined;
     record.update(task => ({ ...task, status: 'running' }));
-    if (!ending) {
-      this.refreshBase(record);
+    const refresh: StackRefresh = ending ? { kind: 'kept' } : this.refreshBranch(record);
+    if (refresh.kind === 'blocked') {
+      this.applyResult(record, { kind: 'blocked', reason: refresh.reason, failureContext: refresh.reason });
+
+      return undefined;
+    }
+    if (refresh.kind === 'waiting') {
+      record.update(task => ({ ...task, status: 'awaiting_tasks' }));
+      this.waitingForBranchBelow = true;
+
+      return undefined;
     }
 
     if (!ending && !record.state.setupDone && setup !== undefined) {
@@ -144,10 +162,14 @@ export class TaskDriver {
     // pendingFeedback holds the revision plus any message held since the reply.
     const revision = input.revision === undefined ? undefined : record.state.pendingFeedback;
 
-    await this.runStep(record, {
+    const result = await this.runStep(record, {
       deferred: input.deferred,
       execute: channel => this.stages.execute(stage, { record, channel, revision }),
     });
+
+    if (result.kind === 'pass' && publishesBranch(stage) && !this.halted) {
+      this.deps.onBranchPublished?.();
+    }
 
     return undefined;
   }
@@ -342,6 +364,30 @@ export class TaskDriver {
     }
   }
 
+  /** Puts the branch where it belongs before the next stage. */
+  private refreshBranch(record: TaskRecord): StackRefresh {
+    const step = this.stackStepOf(record.state);
+    if (step.kind === 'none') {
+      this.refreshBase(record);
+
+      return { kind: 'kept' };
+    }
+
+    const refresh = this.stackRefresher.refresh(record.state, step);
+    if (refresh.kind === 'updated') {
+      const { baseRef, stack, moved } = refresh;
+
+      record.update(({ stack: _previous, ...task }) => ({
+        ...task,
+        baseRef,
+        ...(stack === undefined ? {} : { stack }),
+        ...(moved ? { setupDone: false } : {}),
+      }));
+    }
+
+    return refresh;
+  }
+
   private async runLocked(held: HeldLock): Promise<TaskState> {
     this.held = held;
     try {
@@ -359,7 +405,7 @@ export class TaskDriver {
       execute: (channel: InboxRunChannel) => Promise<StageResult>;
       onPass?: () => void;
     }
-  ): Promise<void> {
+  ): Promise<StageResult> {
     const stage = record.state.stage;
     const channel = new InboxRunChannel(this.deps.store, record);
     const result = await step.execute(channel);
@@ -374,6 +420,8 @@ export class TaskDriver {
       this.applyResult(record, result);
     }
     this.handOver(record, { stage, leftovers, deferred: step.deferred, deliveryFailure: channel.deliveryFailure });
+
+    return result;
   }
 
   private async runUntilRest(taskId: string): Promise<TaskState> {
@@ -391,6 +439,9 @@ export class TaskDriver {
         return record.state;
       }
       revision = await this.advance(record, { revision, deferred });
+      if (this.waitingForBranchBelow) {
+        return record.state;
+      }
     }
   }
 
@@ -420,6 +471,19 @@ export class TaskDriver {
         overdueConflict: holds.overdueConflictOf(task),
         now: record.nowIso(),
       });
+    });
+  }
+
+  private stackStepOf(task: TaskState): StackStep {
+    if (task.parent === undefined && task.stack === undefined) {
+      return { kind: 'none' };
+    }
+    const { config, store } = this.deps;
+
+    return stackStep({
+      task,
+      tasks: store.list(),
+      isPublished: other => hasPublishedBranch(config.workflow, other),
     });
   }
 

@@ -77,9 +77,14 @@
 # one cap or both. A size over a cap, or a missing or unreadable one, stops the task at the gate, even after
 # `NEEDS_HUMAN: NO`, unless one of `splitFiles` has content. `fac approve` continues with the task as it is.
 #
+# `publishesBranch: true` on a run stage says that the branch is on origin with its pull request open once
+# the stage has passed. A part of a split task that waits only for that task may then start: it is built on
+# that branch, moves when the branch moves, and moves to baseBranch once the task below it is done.
+#
 # Commands see: FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH,
 # FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, FAC_VAR_<NAME> for each entry in vars, and
 # FAC_CLI, the quoted command that runs this fac: eval "$FAC_CLI"' pr-body "$FAC_TASK_ID"'.
+# FAC_BASE_BRANCH is baseBranch, or the branch below for a task that is built on another task's branch.
 #
 # maxParallel: how many tasks may be at work at once, each with one or more agents; fac starts queued tasks
 # up to this cap (default 3).
@@ -172,6 +177,7 @@ stages:
 
   - name: pr
     description: Rebase onto the base branch, push the branch, and open a pull request if none is open
+    publishesBranch: true
     onFail: build
     maxLoops: 1
     run: |
@@ -236,7 +242,7 @@ stages:
     persona: ci-shepherd
     # This repo merges without a person; the shipped default is `gate: human`.
     gate: auto
-    gateNote: 'The ci-shepherd passed (see ci.md). Approving merges PR #${FAC_PR_NUMBER} and deploys ${FAC_BASE_BRANCH}.'
+    gateNote: 'The ci-shepherd passed (see ci.md). Approving merges PR #${FAC_PR_NUMBER}, based on ${FAC_BASE_BRANCH}, once the tasks it waits for are done, and deploys it.'
 
   - name: merge
     description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request, queue the next parts of a split task, and queue a held task for any open medium review findings
@@ -247,9 +253,9 @@ stages:
     run: |
       set -eu
       git fetch origin "$FAC_BASE_BRANCH" >&2
-      pull_request="$(gh pr view "$FAC_BRANCH" --json state,headRefOid --jq '.state + " " + .headRefOid')"
+      pull_request="$(gh pr view "$FAC_BRANCH" --json state,baseRefName,headRefOid --jq '.state + " " + .baseRefName + " " + .headRefOid')"
       if [ "${pull_request%% *}" = MERGED ]; then
-        merged_head="${pull_request#* }"
+        merged_head="${pull_request##* }"
         # GitHub serves the merged head through the pull request even after its branch is deleted.
         git fetch origin "$merged_head" >&2
         if ! git merge-base --is-ancestor HEAD "$merged_head"; then
@@ -268,6 +274,38 @@ stages:
         trap 'exit 1' HUP INT TERM
         head="$(git rev-parse HEAD)"
         git worktree add --quiet --detach "$trial" "$head" >&2
+        # A pull request opened on the branch of the task below would merge into that branch.
+        pull_request_base="${pull_request#* }"
+        recheck=''
+        if [ "${pull_request_base%% *}" != "$FAC_BASE_BRANCH" ]; then
+          gh pr edit "$FAC_BRANCH" --base "$FAC_BASE_BRANCH" >&2
+          recheck=true
+        fi
+        # fac may have pushed a moved branch after the ci stage, so wait for its checks; with --auto GitHub waits.
+        if [ -z "$auto_flag" ]; then
+          # GitHub lists the checks of a new head only after some seconds.
+          [ -z "$recheck" ] || sleep 15
+          polls=0
+          while :; do
+            checks_status=0
+            checks="$(gh pr checks "$FAC_BRANCH" 2>&1)" || checks_status=$?
+            # gh exits 8 while a check is pending.
+            [ "$checks_status" -eq 8 ] || break
+            recheck=true
+            polls=$((polls + 1))
+            if [ "$polls" -ge 240 ]; then
+              echo "the checks of $FAC_BRANCH were still pending after 60 minutes; see gh pr checks $FAC_BRANCH" >&2
+              exit 1
+            fi
+            sleep 15
+          done
+          # A check that had failed before was judged by the ci stage.
+          if [ -n "$recheck" ] && [ "$checks_status" -eq 1 ] && printf '%s\n' "$checks" | grep -q "$(printf '\tfail\t')"; then
+            printf '%s\n' "$checks" >&2
+            echo "a check of $FAC_BRANCH failed; fix what it reports" >&2
+            exit 1
+          fi
+        fi
         attempt=1
         while :; do
           # As in the pr stage: a squashed copy of the branch can rebase cleanly when its commits do not one by one.

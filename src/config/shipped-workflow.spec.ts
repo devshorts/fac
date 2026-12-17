@@ -6,7 +6,7 @@ import type { Gate } from './schema.js';
 
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { packageDefaultsDir } from './init.js';
-import { conflictWaitOf, sizeCapOf, waitsForDependencies } from './schema.js';
+import { conflictWaitOf, publishesBranch, sizeCapOf, waitsForDependencies } from './schema.js';
 
 const SHIPPED_GATES: Record<string, Gate> = {
   intake: 'auto',
@@ -207,6 +207,13 @@ describe('shipped workflow', () => {
     ]);
 
     expect(shippedHeader()).toContain('sizeCap');
+  });
+
+  it('publishes the branch in the pr stage only, and documents the setting', () => {
+    const publishing = ShippedConfig.load().workflow.stages.filter(publishesBranch);
+
+    expect(publishing.map(stage => stage.name)).toEqual(['pr']);
+    expect(shippedHeader()).toContain('publishesBranch: true');
   });
 
   it('documents vars.check in the shipped factory.yaml', () => {

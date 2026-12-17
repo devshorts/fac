@@ -90,7 +90,8 @@ parts with `--after`.
 ## Order the queue
 
 Unstarted tasks form a queue. fac starts the highest one that is not held and whose dependencies
-are done whenever a slot frees.
+are done whenever a slot frees. A part of a split task that waits for one other part starts once that part's
+pull request is open, on top of its branch.
 
 ```sh
 fac queue                                  # the queue in order with "waits for" and "held" markers, then started tasks that wait

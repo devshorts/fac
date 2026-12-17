@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { childIdLookup, taskFamily } from './task-family.js';
+import { childIdLookup, siblingBelow, taskFamily } from './task-family.js';
 
 const { task } = EngineFixtures;
 
@@ -68,6 +68,31 @@ describe('taskFamily', () => {
     expect(family?.parent.id).toBe('T-001');
     expect(family?.parent.title).toBeUndefined();
     expect(family?.siblings.map(({ id }) => id)).toEqual(['T-003']);
+  });
+});
+
+describe('siblingBelow', () => {
+  const self = task({ id: 'T-004', parent: 'T-001', dependsOn: ['T-002', 'T-003', 'T-009'] });
+  const first = task({ id: 'T-002', parent: 'T-001' });
+  const second = task({ id: 'T-003', parent: 'T-001' });
+  const stranger = task({ id: 'T-009' });
+
+  it('is the one sibling that is not done', () => {
+    expect(siblingBelow(self, [{ ...first, status: 'done' }, second, stranger, self])?.id).toBe('T-003');
+  });
+
+  it('is undefined while two siblings are not done, and once all are', () => {
+    expect(siblingBelow(self, [first, second, stranger, self])).toBeUndefined();
+
+    const done = [first, second].map(sibling => ({ ...sibling, status: 'done' as const }));
+    expect(siblingBelow(self, [...done, stranger, self])).toBeUndefined();
+  });
+
+  it('is undefined for a dependency outside the family', () => {
+    const { parent: _parent, ...orphan } = self;
+
+    expect(siblingBelow({ ...self, dependsOn: ['T-009'] }, [stranger, self])).toBeUndefined();
+    expect(siblingBelow({ ...orphan, dependsOn: ['T-009'] }, [stranger, orphan])).toBeUndefined();
   });
 });
 

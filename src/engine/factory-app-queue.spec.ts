@@ -6,6 +6,7 @@ import { objectContaining } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
+import { StackedTasks } from '../testing/stacked-tasks.js';
 import { FactoryError } from './errors.js';
 
 const harnesses: DriverHarness[] = [];
@@ -325,5 +326,62 @@ describe('FactoryApp.startWhenReleased', () => {
     }).toThrow(`${f.held} waits for ${f.conflicted} to merge its conflict fix; it goes on by itself.`);
 
     expect(f.h.starter.started).toEqual([]);
+  });
+});
+
+interface PublishingTasks {
+  h: DriverHarness;
+  first: string;
+  second: string;
+  startedDuringCi: () => string;
+}
+
+describe('FactoryApp queue with a sibling below', () => {
+  /** A split task whose second part waits, unheld, for a first part that is about to publish its branch. */
+  function openPublishing(): PublishingTasks {
+    const h = DriverHarness.create({
+      workflow: {
+        stages: [
+          { name: 'pr', description: 'Publish', run: 'true', publishesBranch: true },
+          { name: 'ci', description: 'Watch', persona: 'watcher' },
+        ],
+      },
+      personas: [{ name: 'watcher', description: 'Watches', prompt: 'You watch.' }],
+    });
+
+    harnesses.push(h);
+    const parent = h.newTask('Parent').id;
+    const part = { brief: '', parent, hold: { source: 'cli' as const } };
+    const first = h.app.newTask({ ...part, title: 'First', after: [] }).task.id;
+    const second = h.app.newTask({ ...part, title: 'Second', after: [first], hold: undefined }).task.id;
+    let started = '';
+    const during = () => void (started = h.starter.started.join());
+    h.runner.enqueue({ turns: [{ text: 'Green.', during }] });
+
+    return { h, first, second, startedDuringCi: () => started };
+  }
+
+  it('starts the sibling as soon as the publishing stage passes', async () => {
+    const { h, first, second, startedDuringCi } = openPublishing();
+
+    await h.driveApp(first);
+
+    expect(startedDuringCi()).toBe(second);
+  });
+
+  it('logs a failed start and goes on', async () => {
+    const { h, first } = openPublishing();
+    h.starter.failWith = new Error('spawn EAGAIN');
+
+    const outcome = await h.driveApp(first);
+
+    expect(outcome.task.status).toBe('done');
+    expect(h.taskFile(first, 'driver.log')).toContain('could not start queued tasks: spawn EAGAIN');
+  });
+
+  it('starts a released task whose sibling is published but not done', async () => {
+    const stacked = await StackedTasks.create();
+
+    expect(stacked.h.app.setHold(stacked.above.id, undefined)).toEqual([stacked.above.id]);
   });
 });

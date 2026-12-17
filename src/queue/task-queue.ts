@@ -1,6 +1,7 @@
 import { generateKeyBetween } from 'fractional-indexing';
 
 import { FactoryError } from '../engine/errors.js';
+import { siblingToBuildOn } from '../tasks/task-stack.js';
 import { type Hold, isOpen, isQueued, type TaskState } from '../tasks/task-state.js';
 
 export type QueueMove =
@@ -179,6 +180,16 @@ export function bottomRank(ordered: readonly TaskState[]): { repairs: RankChange
 /** Dependency ids whose task is not `done`; unknown ids count as not done. */
 export function waitsFor(task: TaskState, byId: ReadonlyMap<string, TaskState>): string[] {
   return task.dependsOn.filter(id => byId.get(id)?.status !== 'done');
+}
+
+/** waitsFor without the one open sibling whose branch is published: the task can start on top of that branch. */
+export function startBlockers(
+  task: TaskState,
+  { byId, isPublished }: { byId: ReadonlyMap<string, TaskState>; isPublished: (task: TaskState) => boolean }
+): string[] {
+  const below = siblingToBuildOn({ task, tasks: [...byId.values()], isPublished });
+
+  return waitsFor(task, byId).filter(id => id !== below?.id);
 }
 
 export interface DependencyLinks {

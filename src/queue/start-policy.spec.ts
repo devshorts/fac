@@ -86,7 +86,7 @@ describe('tasksToStart with tasks that wait for dependencies', () => {
       expected: [],
     },
   ])('$name', ({ tasks, maxParallel, expected }) => {
-    expect(tasksToStart({ tasks, maxParallel, holdOf: () => undefined })).toEqual(expected);
+    expect(tasksToStart({ tasks, maxParallel, holdOf: () => undefined, isPublished: () => false })).toEqual(expected);
   });
 });
 
@@ -101,6 +101,7 @@ describe('tasksToStart with tasks that another one holds', () => {
       tasks: [{ task, driverAlive: false, briefUpdating: false }, queued('T-002', 'a0')],
       maxParallel: 1,
       holdOf: ({ id }) => (id === heldId ? { taskId: 'T-009', reason: 'conflict' } : undefined),
+      isPublished: () => false,
     });
   }
 
@@ -207,6 +208,69 @@ describe('tasksToStart', () => {
       expected: ['T-004'],
     },
   ])('$name', ({ tasks, maxParallel, expected }) => {
-    expect(tasksToStart({ tasks, maxParallel, holdOf: () => undefined })).toEqual(expected);
+    expect(tasksToStart({ tasks, maxParallel, holdOf: () => undefined, isPublished: () => false })).toEqual(expected);
+  });
+});
+
+describe('tasksToStart with a sibling below', () => {
+  const PUBLISHED_RUN = EngineFixtures.run({ stage: 'pr', startedAt: '2026-01-01T00:00:00.000Z' });
+
+  function sibling(id: string, overrides: Partial<TaskState> = {}): SlotTask {
+    const task = EngineFixtures.task({
+      id,
+      parent: 'T-001',
+      status: 'awaiting_gate',
+      runs: [STARTED_RUN],
+      ...overrides,
+    });
+
+    return { task, driverAlive: false, briefUpdating: false };
+  }
+
+  function published(id: string, overrides: Partial<TaskState> = {}): SlotTask {
+    return sibling(id, { runs: [STARTED_RUN, PUBLISHED_RUN], ...overrides });
+  }
+
+  function above(dependsOn: string[], overrides: Partial<TaskState> = {}): SlotTask {
+    return queued('T-009', 'a0', { parent: 'T-001', dependsOn, ...overrides });
+  }
+
+  const isPublished = (task: TaskState): boolean => task.runs.includes(PUBLISHED_RUN);
+
+  it.each<{ name: string; tasks: SlotTask[]; expected: string[] }>([
+    { name: 'starts once it is published', tasks: [published('T-002'), above(['T-002'])], expected: ['T-009'] },
+    { name: 'waits while it is not published', tasks: [sibling('T-002'), above(['T-002'])], expected: [] },
+    {
+      name: 'waits for a cancelled one',
+      tasks: [published('T-002', { status: 'cancelled' }), above(['T-002'])],
+      expected: [],
+    },
+    {
+      name: 'waits while two are open',
+      tasks: [published('T-002'), published('T-003'), above(['T-002', 'T-003'])],
+      expected: [],
+    },
+    {
+      name: 'starts once all but a published one are done',
+      tasks: [published('T-002', { status: 'done' }), published('T-003'), above(['T-002', 'T-003'])],
+      expected: ['T-009'],
+    },
+    {
+      name: 'waits for an open task outside the family as well',
+      tasks: [published('T-002'), started('T-004', 'awaiting_gate', false), above(['T-002', 'T-004'])],
+      expected: [],
+    },
+    {
+      name: 'waits for a published task outside the family',
+      tasks: [published('T-002', { parent: undefined }), above(['T-002'])],
+      expected: [],
+    },
+    {
+      name: 'keeps a task at a waiting stage until it is done',
+      tasks: [published('T-002'), above(['T-002'], { status: 'awaiting_tasks', runs: [STARTED_RUN] })],
+      expected: [],
+    },
+  ])('$name', ({ tasks, expected }) => {
+    expect(tasksToStart({ tasks, maxParallel: 3, holdOf: () => undefined, isPublished })).toEqual(expected);
   });
 });

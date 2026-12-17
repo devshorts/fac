@@ -25,6 +25,7 @@ import { type Hold, isOpen, isQueued, type TaskState } from '../tasks/task-state
 import { isPastDependencyWait } from './dependency-wait.js';
 import { patchUnderDriverLock } from './driver-lock-patch.js';
 import { FactoryError } from './errors.js';
+import { hasPublishedBranch } from './published-branch.js';
 
 export interface TaskQueueServiceDeps {
   store: TaskStore;
@@ -171,10 +172,16 @@ export class TaskQueueService {
   }
 
   startEligible(): string[] {
-    const { maxParallel, driverStarter } = this.deps;
+    const { maxParallel, driverStarter, workflowOf } = this.deps;
     const tasks = this.slotTasks();
     const holds = this.stageHoldsAmong(tasks.flatMap(({ task }) => task ?? []));
-    const ids = tasksToStart({ tasks, maxParallel, holdOf: task => holds.holdOf(task) });
+
+    const ids = tasksToStart({
+      tasks,
+      maxParallel,
+      holdOf: task => holds.holdOf(task),
+      isPublished: task => hasPublishedBranch(workflowOf(task), task),
+    });
 
     ids.forEach(id => {
       driverStarter.start(id);

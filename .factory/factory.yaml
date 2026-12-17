@@ -119,9 +119,6 @@ stages:
     persona: intake
     # A task created with --size goes straight to the next stage with its brief as written.
     skipWhen: sizeSet
-    # Intake runs on a local model; when that leaves the brief unwritten, claude takes over.
-    escalate:
-      - { after: 1, runner: claude, model: sonnet }
 
   - name: plan
     description: Write plan.md with contracts first, files to touch, and a test plan; splits a large change into at most 3 ordered parts

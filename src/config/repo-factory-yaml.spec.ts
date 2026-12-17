@@ -51,19 +51,12 @@ describe("this repo's own .factory/factory.yaml", () => {
     expect(stages.find(stage => stage.name === 'intake')?.skipWhen).toBe('sizeSet');
   });
 
-  it('runs intake and brief updates on a local model, and intake on claude after one failure', () => {
-    const { personas, workflow } = loadFactoryConfig(new FactoryPaths(REPO_ROOT));
+  it('runs intake and brief updates on claude', () => {
+    const { personas } = loadFactoryConfig(new FactoryPaths(REPO_ROOT));
 
     for (const name of ['intake', 'brief-editor']) {
-      const persona = personas.get(name);
-
-      expect(persona?.runner).toBe('ollama');
-      expect(persona?.model).toBeTruthy();
+      expect(personas.get(name)?.runner).toBe('claude');
     }
-
-    expect(workflow.stages.find(stage => stage.name === 'intake')).toMatchObject({
-      escalate: [{ after: 1, runner: 'claude', model: 'sonnet' }],
-    });
   });
 
   it('documents briefPersona', () => {

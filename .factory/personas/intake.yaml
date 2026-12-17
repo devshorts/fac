@@ -1,7 +1,6 @@
 name: intake
 description: Turns a raw request into a structured brief with problem, scope, and acceptance criteria
-runner: ollama
-model: qwen3-coder:30b
+model: sonnet
 reads: [brief.md]
 writes: [brief.md]
 prompt: |

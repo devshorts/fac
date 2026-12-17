@@ -5,9 +5,12 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 
 import { FactoryError } from './errors.js';
 
-/** Starts a driver process for a task. */
+/** Starts the processes that work on a task. */
 export interface DriverStarter {
+  /** Starts a driver. */
   start(taskId: string): void;
+  /** Starts the process that runs the task's brief updates. */
+  startBriefUpdate(taskId: string): void;
 }
 
 export interface DriverCommand {
@@ -15,7 +18,7 @@ export interface DriverCommand {
   readonly environment: NodeJS.ProcessEnv;
 }
 
-/** Spawns `<driverArgv> drive <id>` detached from this process, output appended to the task's driver.log. */
+/** Spawns `<driverArgv> <command> <id>` detached from this process, output appended to the task's driver.log. */
 export class DetachedDriverStarter implements DriverStarter {
   constructor(
     private readonly paths: FactoryPaths,
@@ -23,13 +26,21 @@ export class DetachedDriverStarter implements DriverStarter {
   ) {}
 
   start(taskId: string): void {
+    this.spawnDetached('drive', taskId);
+  }
+
+  startBriefUpdate(taskId: string): void {
+    this.spawnDetached('update-brief', taskId);
+  }
+
+  private spawnDetached(subcommand: 'drive' | 'update-brief', taskId: string): void {
     const [command, ...args] = this.driver.driverArgv;
     if (command === undefined) {
       throw new FactoryError('Cannot start a driver: no driver command configured');
     }
     const log = fs.openSync(this.paths.driverLogFile(taskId), 'a');
     try {
-      const child = spawn(command, [...args, 'drive', taskId], {
+      const child = spawn(command, [...args, subcommand, taskId], {
         cwd: this.paths.repoRoot,
         env: this.driver.environment,
         detached: true,

@@ -486,6 +486,31 @@ describe('FileTaskStore', () => {
     });
   });
 
+  describe('brief lock', () => {
+    it('is exclusive, frees on release and leaves the driver lock alone', () => {
+      const id = store.allocateId();
+
+      const lock = store.acquireBriefLock(id);
+
+      expect(lock).toBeDefined();
+      expect(store.acquireBriefLock(id)).toBeUndefined();
+      expect(store.isBriefUpdateRunning(id)).toBe(true);
+      expect(store.isDriverAlive(id)).toBe(false);
+      expect(fs.readdirSync(paths.taskDir(id))).toEqual(['brief.lock']);
+
+      lock?.release();
+      expect(store.isBriefUpdateRunning(id)).toBe(false);
+    });
+
+    it('steals a lock whose process is gone', () => {
+      const id = store.allocateId();
+      fs.writeFileSync(paths.briefLockFile(id), JSON.stringify({ pid: deadPid(), startedAt: NOW }));
+
+      expect(store.isBriefUpdateRunning(id)).toBe(false);
+      expect(store.acquireBriefLock(id)).toBeDefined();
+    });
+  });
+
   describe('task files', () => {
     it('writes, reads and stats files, creating subfolders', () => {
       const id = store.allocateId();

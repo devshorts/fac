@@ -44,8 +44,12 @@ export class FileTaskStore implements TaskStore {
     });
   }
 
+  acquireBriefLock(taskId: string): DriverLock | undefined {
+    return this.acquire(this.paths.briefLockFile(taskId));
+  }
+
   acquireLock(taskId: string): DriverLock | undefined {
-    return this.lockFile(taskId).acquire({ pid: this.pid, startedAt: this.env.now().toISOString() });
+    return this.acquire(this.paths.lockFile(taskId));
   }
 
   allocateId(): string {
@@ -97,8 +101,12 @@ export class FileTaskStore implements TaskStore {
     this.stateLock.run(() => this.writeState(state));
   }
 
+  isBriefUpdateRunning(taskId: string): boolean {
+    return this.lockFile(this.paths.briefLockFile(taskId)).isHeldByLiveProcess();
+  }
+
   isDriverAlive(taskId: string): boolean {
-    return this.lockFile(taskId).isHeldByLiveProcess();
+    return this.lockFile(this.paths.lockFile(taskId)).isHeldByLiveProcess();
   }
 
   list(): TaskState[] {
@@ -116,7 +124,7 @@ export class FileTaskStore implements TaskStore {
   }
 
   liveDriver(taskId: string): LiveDriver | undefined {
-    return this.lockFile(taskId).liveHolder();
+    return this.lockFile(this.paths.lockFile(taskId)).liveHolder();
   }
 
   load(taskId: string): TaskState {
@@ -206,13 +214,17 @@ export class FileTaskStore implements TaskStore {
     this.writeAtomically(filePath, content);
   }
 
+  private acquire(lockPath: string): DriverLock | undefined {
+    return this.lockFile(lockPath).acquire({ pid: this.pid, startedAt: this.env.now().toISOString() });
+  }
+
   private highestTaskNumber(): number {
     return this.taskIds().reduce((highest, id) => Math.max(highest, taskNumber(id)), 0);
   }
 
-  private lockFile(taskId: string): PidLockFile {
+  private lockFile(lockPath: string): PidLockFile {
     return new PidLockFile({
-      path: this.paths.lockFile(taskId),
+      path: lockPath,
       isPidAlive: this.isPidAlive,
       uniqueSuffix: () => this.env.uuid(),
       now: () => this.env.now(),

@@ -13,6 +13,7 @@ import { processEnvironment } from '../env/process.environment.js';
 import { newestFirst } from '../tasks/decision-log.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import { anyString } from '../testing/asymmetric-matchers.js';
+import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { FactoryError } from './errors.js';
@@ -433,6 +434,82 @@ describe('FactoryApp.clean', () => {
     h.app.clean(task.id, { force: true });
 
     expect(h.worktreeExists(task)).toBe(false);
+  });
+});
+
+describe('FactoryApp.say to a queued task', () => {
+  it('sends the message to the brief agent and starts no driver', () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+
+    expect(f.h.app.say(task.id, 'Support SSO too.')).toBe('brief');
+
+    expect(f.h.app.inboxEvents(task.id)).toEqual([{ type: 'message', text: 'Support SSO too.', at: anyString() }]);
+    expect(f.h.starter).toMatchObject({ started: [], briefUpdates: [task.id] });
+  });
+
+  it('names the missing persona file, sends nothing and leaves the task able to start', () => {
+    const f = new BriefFixture({ personas: [BriefFixture.sketcher] });
+    const task = f.queued();
+
+    expect(() => f.h.app.say(task.id, 'Support SSO too.')).toThrow(
+      new FactoryError(
+        '.factory/personas/brief-editor.yaml is missing; it defines the agent that updates briefs. Run `fac init` ' +
+          'to add the shipped personas, or set briefPersona in .factory/factory.yaml to a persona you have.'
+      )
+    );
+
+    expect(f.h.app.inboxEvents(task.id)).toEqual([]);
+    expect(f.h.app.setHold(task.id, undefined)).toEqual([task.id]);
+  });
+
+  it('runs the persona that briefPersona names', async () => {
+    const f = new BriefFixture({ briefPersona: 'sketcher' });
+    const task = f.queued();
+    f.h.runner.enqueue(BriefFixture.answer('Done.'));
+
+    await f.talk(task.id, 'Support SSO too.');
+
+    expect(f.chat(task.id).runs).toMatchObject([{ persona: 'sketcher' }]);
+  });
+
+  it('refuses a queued onboard task', () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.save(task.id, { kind: 'onboard' });
+
+    expect(() => f.h.app.say(task.id, 'Support SSO too.')).toThrow(/^Nothing would hear this: T-001 is ready/);
+
+    expect(f.h.app.inboxEvents(task.id)).toEqual([]);
+  });
+});
+
+describe('FactoryApp and a running brief update', () => {
+  it('tells it apart from a live driver', () => {
+    const f = new BriefFixture();
+    const [updated, driven] = [f.queued('Updated'), f.queued('Driven')];
+    f.h.app.say(updated.id, 'Support SSO too.');
+    f.lockBrief(updated.id);
+    f.h.lock(driven.id);
+
+    const views = f.h.app.listTasks();
+
+    expect(views.map(view => [view.driverAlive, view.briefChat?.status])).toEqual([
+      [false, 'updating'],
+      [true, undefined],
+    ]);
+  });
+
+  it('keeps the worktree', () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.lockBrief(task.id);
+
+    expect(() => {
+      f.h.app.clean(task.id, { force: true });
+    }).toThrow('An agent is updating the brief of T-001; wait for it to finish.');
+
+    expect(f.h.worktreeExists(task)).toBe(true);
   });
 });
 

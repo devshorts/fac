@@ -4,8 +4,9 @@ import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { CliIo } from './cli-context.js';
 
 import { RunLogReader } from '../logs/run-log-reader.js';
-import { RESTING_STATUSES, type RunRecord } from '../tasks/task-state.js';
+import { isQueued, RESTING_STATUSES, type RunRecord } from '../tasks/task-state.js';
 import { runModelLabel } from '../views/run-model-label.js';
+import { briefUpdateResult } from './brief-chat-text.js';
 
 export interface LogPrinterOptions {
   readonly io: CliIo;
@@ -21,8 +22,12 @@ interface FollowedRun {
 }
 
 const FOLLOW_POLL_MS = 1000;
+/** Polls in a row that find a message waiting and no agent at work before follow gives up. */
+const MAX_WAITING_POLLS = 10;
 
-/** Prints the latest run log of a task, once or by polling until the task rests. */
+type Sleep = (ms: number) => Promise<void>;
+
+/** Prints the latest run log of a task, once or by polling until the task, or the brief update of a queued one, ends. */
 export class LogPrinter {
   private current: FollowedRun | undefined;
 
@@ -32,27 +37,21 @@ export class LogPrinter {
     private readonly options: LogPrinterOptions
   ) {}
 
-  async follow(sleep: (ms: number) => Promise<void>): Promise<void> {
-    for (;;) {
-      const view = this.app.getTask(this.taskId);
-      const printed = this.step(view);
-      if (printed === 0 && isSettled(view)) {
-        this.options.io.out(`-- ${this.taskId} is ${view.task.status}${view.task.note ? `: ${view.task.note}` : ''}`);
+  follow(sleep: Sleep): Promise<void> {
+    const { task, briefChat } = this.app.getTask(this.taskId);
 
-        return;
-      }
-      await sleep(FOLLOW_POLL_MS);
-    }
+    return isQueued(task) && briefChat !== undefined ? this.followBriefUpdate(sleep) : this.followTask(sleep);
   }
 
   printLatest(): void {
     const view = this.app.getTask(this.taskId);
-    if (view.lastRun === undefined) {
+    const latest = view.lastRun ?? view.briefChat?.runs.at(-1);
+    if (latest === undefined) {
       this.options.io.out(`${this.taskId} has no runs yet.`);
 
       return;
     }
-    this.switchTo(view.lastRun);
+    this.switchTo(latest);
     this.drain();
   }
 
@@ -72,13 +71,47 @@ export class LogPrinter {
     return chunk.lines.length;
   }
 
+  /** Ends with the update even when the task starts right after it, so the reply is the last thing printed. */
+  private async followBriefUpdate(sleep: Sleep): Promise<void> {
+    let waitingPolls = 0;
+
+    while (waitingPolls < MAX_WAITING_POLLS) {
+      const { briefChat } = this.app.getTask(this.taskId);
+      const printed = this.step(briefChat?.runs.at(-1));
+      const status = briefChat?.status ?? 'idle';
+      if (printed === 0 && (status === 'idle' || status === 'failed')) {
+        this.options.io.out(`-- ${briefUpdateResult(this.taskId, briefChat)}`);
+
+        return;
+      }
+      waitingPolls = status === 'waiting' ? waitingPolls + 1 : 0;
+      await sleep(FOLLOW_POLL_MS);
+    }
+
+    const { paths } = this.app;
+    const log = path.relative(paths.repoRoot, paths.driverLogFile(this.taskId));
+    this.options.io.out(`-- ${this.taskId}: no agent has read the message yet; see ${log}`);
+  }
+
+  private async followTask(sleep: Sleep): Promise<void> {
+    for (;;) {
+      const view = this.app.getTask(this.taskId);
+      const printed = this.step(view.lastRun);
+      if (printed === 0 && isSettled(view)) {
+        this.options.io.out(`-- ${this.taskId} is ${view.task.status}${view.task.note ? `: ${view.task.note}` : ''}`);
+
+        return;
+      }
+      await sleep(FOLLOW_POLL_MS);
+    }
+  }
+
   private render(run: RunRecord, raw: string): string | undefined {
     return this.options.raw ? raw : this.app.formatLogLine(run, raw);
   }
 
-  private step(view: TaskView): number {
+  private step(latest: RunRecord | undefined): number {
     let printed = this.drain();
-    const latest = view.lastRun;
     if (latest !== undefined && latest.runId !== this.current?.run.runId) {
       this.switchTo(latest);
       printed += this.drain();

@@ -1,5 +1,8 @@
 import path from 'node:path';
 
+/** Task-folder file that carries events to the task's driver and its brief agent. */
+export const INBOX_FILE = 'inbox.jsonl';
+
 /** All on-disk locations for one repo's factory. repoRoot is the MAIN checkout, never a worktree. */
 export class FactoryPaths {
   get contextDir(): string {
@@ -52,12 +55,17 @@ export class FactoryPaths {
     return path.join(this.repoRoot, relativeToRepo);
   }
 
+  /** Held by the process that runs a queued task's brief agent. */
+  briefLockFile(taskId: string): string {
+    return path.join(this.taskDir(taskId), 'brief.lock');
+  }
+
   driverLogFile(taskId: string): string {
     return path.join(this.taskDir(taskId), 'driver.log');
   }
 
   inboxFile(taskId: string): string {
-    return path.join(this.taskDir(taskId), 'inbox.jsonl');
+    return path.join(this.taskDir(taskId), INBOX_FILE);
   }
 
   lockFile(taskId: string): string {

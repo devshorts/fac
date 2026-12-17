@@ -6,8 +6,9 @@ import type { TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { RenameReport } from './engine-contracts.js';
 
-import { briefHeading, TASK_BRIEF_FILE } from '../tasks/task-brief.js';
-import { latestTitle, requireTaskTitle } from '../tasks/task-title.js';
+import { hasEventsForDriver } from '../tasks/brief-chat.js';
+import { replaceBriefHeading } from '../tasks/task-brief.js';
+import { requestedTitle, requireTaskTitle } from '../tasks/task-title.js';
 import { patchUnderDriverLock } from './driver-lock-patch.js';
 import { waitForDriver } from './driver-wait.js';
 import { errorMessage, FactoryError } from './errors.js';
@@ -44,13 +45,14 @@ export class TaskRenamer {
   }
 
   private isSaved(taskId: string): boolean {
-    const task = this.deps.store.load(taskId);
+    const { store } = this.deps;
+    const task = store.load(taskId);
 
-    return task.title === this.requestedTitle(task);
+    return task.title === requestedTitle(store, task);
   }
 
   private async renamePullRequest(task: TaskState): Promise<RenameReport['pullRequest']> {
-    const { pullRequests, paths } = this.deps;
+    const { pullRequests, paths, store } = this.deps;
     const cwd = paths.repoRoot;
     let number: number | undefined;
 
@@ -61,7 +63,7 @@ export class TaskRenamer {
       }
 
       number = pullRequest.number;
-      await pullRequests.setTitle({ number, title: this.requestedTitle(task), cwd });
+      await pullRequests.setTitle({ number, title: requestedTitle(store, task), cwd });
 
       return { number, outcome: 'renamed' };
     } catch (error) {
@@ -69,19 +71,15 @@ export class TaskRenamer {
     }
   }
 
-  private requestedTitle(task: Pick<TaskState, 'id' | 'title'>): string {
-    return latestTitle(task.title, this.deps.store.readInbox(task.id, 0).events);
-  }
-
   /** Edits the brief before it appends the event, so a rerun after a crash between the two still does both. */
   private requestTitle(task: TaskState, title: string): void {
     const { store, env } = this.deps;
-    const previous = this.requestedTitle(task);
+    const previous = requestedTitle(store, task);
     if (previous === title) {
       return;
     }
 
-    store.replaceFirstLine(task.id, TASK_BRIEF_FILE, { from: briefHeading(previous), to: briefHeading(title) });
+    replaceBriefHeading(store, task.id, { from: previous, to: title });
     store.appendInbox(task.id, { type: 'rename', title, at: env.now().toISOString() });
   }
 
@@ -91,23 +89,22 @@ export class TaskRenamer {
 
     const saved = patchUnderDriverLock(store, taskId, task => ({
       ...task,
-      title: this.requestedTitle(task),
+      title: requestedTitle(store, task),
       updatedAt: env.now().toISOString(),
     }));
 
     if (saved) {
-      this.startMissedDriver(taskId);
+      this.startDriverMissedUnderLock(taskId);
     }
 
     return saved;
   }
 
   /** A command that sent an event while the renamer held the lock took it for a live driver and started none. */
-  private startMissedDriver(taskId: string): void {
+  private startDriverMissedUnderLock(taskId: string): void {
     const { store, ensureDriver } = this.deps;
-    const unread = store.readInbox(taskId, store.load(taskId).inboxCursor).events;
-
-    if (unread.some(event => event.type !== 'rename')) {
+    const task = store.load(taskId);
+    if (hasEventsForDriver(task, store.readInbox(taskId, task.inboxCursor).events)) {
       ensureDriver(taskId);
     }
   }

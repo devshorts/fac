@@ -1,5 +1,5 @@
 import type { ResumeTarget } from '../engine/resume-target.js';
-import type { TaskView } from '../engine/task-view.js';
+import type { BriefChatView, TaskView } from '../engine/task-view.js';
 import type { Hold, SizeSource, TaskState } from '../tasks/task-state.js';
 
 import { type ConfiguredWorkflow, isPersonaStage, type RunnerKind } from '../config/schema.js';
@@ -13,6 +13,15 @@ export function statusLabel(view: TaskView): string {
 
 export function gateLabel(view: TaskView): string {
   return view.gate ?? '-';
+}
+
+/** How the conversation with the brief agent goes, or '-' when nobody has talked to it. Detail views. */
+export function briefChatLabel(briefChat: BriefChatView | undefined): string {
+  if (briefChat === undefined) {
+    return '-';
+  }
+
+  return briefChat.status === 'failed' ? `failed: ${briefChat.error}` : briefChat.status;
 }
 
 /** The task's size, or '-' when unsized. Tables and lists. */

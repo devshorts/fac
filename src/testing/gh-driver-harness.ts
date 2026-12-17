@@ -1,9 +1,11 @@
 import path from 'node:path';
 import { onTestFinished } from 'vitest';
 
+import type { TaskState } from '../tasks/task-state.js';
 import type { PersonaInput, WorkflowInput } from './temp-repo.js';
 
 import { GhPullRequestService } from '../github/gh-pull-request-service.js';
+import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { DriverHarness, type DriverHarnessInput } from './driver-harness.js';
 import { GhStub, type GhStubOptions } from './gh-stub.js';
 
@@ -17,8 +19,8 @@ export interface GhDriverHarnessOptions {
   gh?: GhStubOptions;
   /** Defaults to one gated stage run by the builder persona. */
   workflow?: WorkflowInput;
-  /** Defaults to a builder that declares no writes. */
-  persona?: PersonaInput;
+  /** Defaults to one builder that declares no writes. */
+  personas?: PersonaInput[];
   /** When true, gh is not on the PATH the pull request service uses. */
   ghMissing?: boolean;
   store?: DriverHarnessInput['store'];
@@ -36,7 +38,7 @@ export class GhDriverHarness {
 
     this.h = DriverHarness.create({
       workflow: options.workflow ?? BUILD_WORKFLOW,
-      personas: [options.persona ?? BUILDER],
+      personas: options.personas ?? [BUILDER],
       store: options.store,
       pullRequests: deps => new GhPullRequestService({ ...deps, env: { PATH: pathEnv } }),
     });
@@ -45,5 +47,17 @@ export class GhDriverHarness {
       await this.h.dispose();
       this.gh.remove();
     });
+  }
+
+  brief(taskId: string): string | undefined {
+    return this.h.taskFile(taskId, TASK_BRIEF_FILE);
+  }
+
+  /** Saves the task with the patch applied and returns what it saved. */
+  save(taskId: string, patch: Partial<TaskState>): TaskState {
+    const next = { ...this.h.task(taskId), ...patch };
+    this.h.store.save(next);
+
+    return next;
   }
 }

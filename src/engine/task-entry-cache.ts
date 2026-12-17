@@ -2,17 +2,19 @@ import type { TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { TaskView } from './task-view.js';
 
+import { INBOX_FILE } from '../paths/factory-paths.js';
+import { BRIEF_CHAT_FILE } from '../tasks/brief-chat.js';
 import { GATE_QUESTIONS_FILE } from '../tasks/gate-questions.js';
 import { TASK_ARTIFACT_FILE } from '../tasks/task-artifact.js';
 
 /**
  * The part of a TaskView read from the task's own files. `children` comes from other tasks' files; the rest depends on
- * whether its driver process lives.
+ * which of its processes live.
  */
 export type TaskEntry = Omit<TaskView, 'children' | 'driverAlive' | 'driverStartedAt' | 'needsYou' | 'stale'>;
 
 /** The files besides state.yaml that a TaskEntry is read from. */
-const ENTRY_FILES = [TASK_ARTIFACT_FILE, GATE_QUESTIONS_FILE];
+const ENTRY_FILES = [TASK_ARTIFACT_FILE, GATE_QUESTIONS_FILE, BRIEF_CHAT_FILE, INBOX_FILE];
 
 interface CachedEntry {
   readonly signature: string;
@@ -28,7 +30,7 @@ export class TaskEntryCache {
     private readonly entryOf: (task: TaskState) => TaskEntry
   ) {}
 
-  /** Sorted by id; a task whose state.yaml is unreadable is skipped and tried again on the next call. */
+  /** Sorted by id; a task with an unreadable state.yaml or brief-chat.yaml is skipped and tried again on the next call. */
   list(): TaskEntry[] {
     const next = new Map<string, CachedEntry>();
 
@@ -45,19 +47,17 @@ export class TaskEntryCache {
 
   private read(taskId: string): CachedEntry | undefined {
     const previous = this.cached.get(taskId);
-    let signature: string;
-    let task: TaskState;
+
     try {
       // Signed before reading: a write in between then shows as a change on the next list().
-      signature = this.store.contentSignature(taskId, ENTRY_FILES);
+      const signature = this.store.contentSignature(taskId, ENTRY_FILES);
       if (signature === previous?.signature) {
         return previous;
       }
-      task = this.store.load(taskId);
+
+      return { signature, entry: this.entryOf(this.store.load(taskId)) };
     } catch {
       return undefined;
     }
-
-    return { signature, entry: this.entryOf(task) };
   }
 }

@@ -368,6 +368,17 @@ going; the dependency only shows. `fac status <id>` lists what a task waits for 
 `--parent` records the task a new one is a part of: agents on the part see the parent and its other parts, and
 `fac status <id>` shows the link. The part does not wait for its parent; order parts with `--after`.
 
+Talk to a queued task to change what it will build:
+
+```sh
+fac say T-014 Support SSO too   # an agent updates brief.md from your message, or asks a question
+fac logs T-014 -f               # read its reply; exits when the update ends
+```
+
+The task keeps its place, uses no `maxParallel` slot, and starts only after the update ends. When the
+update fails, `fac status T-014` shows why; send another message to try again. The agent is the
+`brief-editor` persona; set `briefPersona` at the top level of `.factory/factory.yaml` to use another.
+
 `fac rename T-001 New title` changes a task's title in any status, also while its agent works, without
 starting a queued task. It also changes the title of an open pull request, and the heading of `brief.md`
 while that still holds the old title. The id, the place in the queue, the branch, the worktree and the
@@ -380,6 +391,8 @@ pull request may still have the old one; run the same command again.
   Worktrees work too; fac finds the main checkout.
 - **A task shows `running (stale)`**: its driver died. `fac resume <id>` starts a new driver,
   which re-runs the current stage; `.factory/tasks/<id>/driver.log` shows the crash.
+- **`fac say` fails with "brief-editor.yaml is missing"**: the repo was set up before fac shipped that persona.
+  `fac init` adds it and keeps your other files.
 - **A task stays on an old base**: `.factory/tasks/<id>/driver.log` says why when the fetch failed or
   origin does not contain the task's base commit. A task with commits or uncommitted changes is never
   moved, and neither is one whose `setup` leaves changed or untracked files.

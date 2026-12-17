@@ -53,13 +53,20 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
   {
     name: 'say',
     description:
-      "Send a message to the running agent (or the current stage's last session when idle) without changing state",
+      "Send a message to the running agent (or the current stage's last session when idle) without changing state; " +
+      'before a task starts, an agent updates its brief from the message',
     arguments: [ID_ARGUMENT, TEXT_ARGUMENT],
-    examples: [{ run: 'fac say T-001 Also cover the empty-list case', explain: 'Steer the agent mid-run' }],
+    examples: [
+      { run: 'fac say T-001 Also cover the empty-list case', explain: 'Steer the agent mid-run' },
+      { run: 'fac say T-002 Support SSO too', explain: 'Update the brief of a queued task; it keeps its place' },
+    ],
     apply: (app, invocation) => {
-      app.say(invocation.text(0), invocation.text(1));
+      const id = invocation.text(0);
+      const target = app.say(id, invocation.text(1));
 
-      return `Sent to ${invocation.text(0)}.`;
+      return target === 'brief'
+        ? `Sent to ${id}; an agent is updating its brief.\nRead the reply: fac logs ${id} -f`
+        : `Sent to ${id}.`;
     },
   },
   {

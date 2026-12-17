@@ -184,6 +184,10 @@ export class TaskQueueService {
     const { store } = this.deps;
     const readable = tasksById(store.list());
 
-    return store.taskIds().map(id => ({ task: readable.get(id), driverAlive: store.isDriverAlive(id) }));
+    return store.taskIds().map(id => ({
+      task: readable.get(id),
+      driverAlive: store.isDriverAlive(id),
+      briefUpdating: store.isBriefUpdateRunning(id),
+    }));
   }
 }

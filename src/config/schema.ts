@@ -317,6 +317,8 @@ export const WorkflowSchema = z
     claudeFullMode: ClaudeFullModeSchema.default('auto'),
     /** Whether claude agents load skills, MCP servers and subagents; each adds to the tokens every run starts with. */
     claudeExtensions: z.boolean().default(false),
+    /** Persona that updates the brief of a task that has not started; absent means brief-editor. */
+    briefPersona: z.string().optional(),
     stages: z.array(StageSchema).min(1),
     tui: TuiSettingsSchema.prefault({}),
   })

@@ -53,6 +53,7 @@ describe('shipped workflow', () => {
     ]);
 
     expect([...config.personas.keys()].sort()).toEqual([
+      'brief-editor',
       'builder',
       'ci-shepherd',
       'copy-pass',
@@ -201,6 +202,14 @@ describe('shipped workflow', () => {
 
     expect(header).toContain('gateNote');
     expect(header).toContain('FAC_PR_NUMBER');
+  });
+
+  it('documents briefPersona in the shipped factory.yaml', () => {
+    const text = shippedFactoryYaml();
+    const header = text.slice(0, text.search(/^[^#\s]/m));
+
+    expect(header).toContain('briefPersona');
+    expect(header).toContain('brief-editor');
   });
 
   it('documents maxParallel in the shipped factory.yaml', () => {

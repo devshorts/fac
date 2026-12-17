@@ -4,6 +4,7 @@ import type { TaskStore } from '../tasks/task-store.js';
 import type { TaskRecord } from './driver-task-record.js';
 
 import { latestTitle } from '../tasks/task-title.js';
+import { nextControl } from './run-control.js';
 
 /**
  * Feeds inbox events that arrive during a live run to the runner. Messages are handed over through takeMessages;
@@ -88,14 +89,9 @@ export class InboxRunChannel implements RunChannel {
   }
 
   private accept(event: InboxEvent): void {
-    if (event.type === 'stop') {
-      this.requested = 'stop';
-    } else if (event.type === 'cancel') {
-      this.requested = 'stop';
-      this.pending.push(event);
-    } else if (event.type === 'pause') {
-      this.requested = this.requested === 'stop' ? 'stop' : 'pause';
-    } else if (event.type !== 'rename') {
+    this.requested = nextControl(this.requested, event);
+
+    if (event.type !== 'stop' && event.type !== 'pause' && event.type !== 'rename') {
       this.pending.push(event);
     }
   }

@@ -5,6 +5,7 @@ import type { GhStubOptions } from '../testing/gh-stub.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { anyString } from '../testing/asymmetric-matchers.js';
+import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { GhDriverHarness, type GhDriverHarnessOptions } from '../testing/gh-driver-harness.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
@@ -69,6 +70,44 @@ describe('fac resume', () => {
     await buildProgram(context).parseAsync(['resume', task.id], { from: 'user' });
 
     expect(context.out).toEqual(['Started T-001.']);
+  });
+});
+
+describe('fac say', () => {
+  it('says that an agent updates the brief of a queued task and how to read the reply', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    const context = new RecordingCliContext(f.h.app);
+
+    await buildProgram(context).parseAsync(['say', task.id, 'Support', 'SSO', 'too'], { from: 'user' });
+
+    expect(context.out).toEqual(['Sent to T-001; an agent is updating its brief.\nRead the reply: fac logs T-001 -f']);
+    expect(f.h.starter.briefUpdates).toEqual([task.id]);
+  });
+
+  it('says only that it sent a message to a task that has started', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.save(task.id, { status: 'awaiting_gate' });
+    const context = new RecordingCliContext(f.h.app);
+
+    await buildProgram(context).parseAsync(['say', task.id, 'Support SSO too'], { from: 'user' });
+
+    expect(context.out).toEqual(['Sent to T-001.']);
+    expect(f.h.starter).toMatchObject({ started: [task.id], briefUpdates: [] });
+  });
+
+  it('fails and sends nothing when the persona that updates briefs is missing', async () => {
+    const f = new BriefFixture({ personas: [BriefFixture.sketcher] });
+    const task = f.queued();
+    const context = new RecordingCliContext(f.h.app);
+
+    await expect(
+      buildProgram(context).parseAsync(['say', task.id, 'Support SSO too'], { from: 'user' })
+    ).rejects.toThrow(FactoryError);
+
+    expect(context.out).toEqual([]);
+    expect(f.h.app.inboxEvents(task.id)).toEqual([]);
   });
 });
 

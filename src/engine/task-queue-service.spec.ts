@@ -325,6 +325,39 @@ describe('TaskQueueService', () => {
     expect(q.h.starter.started).toEqual([first.id]);
   });
 
+  it('startEligible skips a task whose brief is being updated and starts the next one', () => {
+    const q = new QueueFixture(1);
+    const updating = q.releasedTask('Updating');
+    const next = q.releasedTask('Next');
+    const lock = q.h.store.acquireBriefLock(updating.id);
+
+    const started = q.service.startEligible();
+    lock?.release();
+
+    expect(started).toEqual([next.id]);
+  });
+
+  it('moves, holds, releases and orders a task while its brief is being updated', () => {
+    const q = new QueueFixture();
+    const first = q.h.newTask('First');
+    const updating = q.h.newTask('Updating');
+    const lock = q.h.store.acquireBriefLock(updating.id);
+
+    q.service.move(updating.id, { kind: 'top' });
+    q.service.setHold(updating.id, undefined);
+    expect(q.h.task(updating.id).hold).toBeUndefined();
+    q.service.setHold(updating.id, { source: 'cli', reason: 'waits for design' });
+    q.service.addDependency(updating.id, first.id);
+    lock?.release();
+
+    expect(q.order()).toEqual([updating.id, first.id]);
+
+    expect(q.h.task(updating.id)).toMatchObject({
+      hold: { source: 'cli', reason: 'waits for design' },
+      dependsOn: [first.id],
+    });
+  });
+
   it('startEligible counts a live driver whose state is unreadable', () => {
     const q = new QueueFixture(1);
     q.h.lock(q.unreadableTask('Running').id);

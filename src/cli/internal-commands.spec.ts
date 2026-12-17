@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
+import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
 import { buildProgram } from './program.js';
@@ -82,5 +83,54 @@ describe('fac queue-parts', () => {
       'part-2.md is already T-002.',
       'part-3.md is already T-003.',
     ]);
+  });
+});
+
+describe('fac update-brief', () => {
+  async function updateBrief(f: BriefFixture, taskId: string): Promise<string[]> {
+    const context = new RecordingCliContext(f.h.app);
+    await buildProgram(context).parseAsync(['update-brief', taskId], { from: 'user' });
+
+    return context.out;
+  }
+
+  it('runs the update in this process and says that it ended', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.h.app.say(task.id, 'Support SSO too.');
+    f.h.runner.enqueue(BriefFixture.answer('Done.'));
+
+    expect(await updateBrief(f, task.id)).toEqual(['T-001: the brief update ended']);
+    expect(f.h.runner.runs).toHaveLength(1);
+  });
+
+  it('says why the update failed', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.h.app.say(task.id, 'Support SSO too.');
+    f.h.runner.enqueue({ turns: [{ text: 'Oops.' }], exitCode: 2 });
+
+    expect(await updateBrief(f, task.id)).toEqual([
+      'T-001: the brief update failed: the brief agent exited with code 2',
+    ]);
+  });
+
+  it('says that another process runs the update', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.h.app.say(task.id, 'Support SSO too.');
+    f.lockBrief(task.id);
+
+    expect(await updateBrief(f, task.id)).toEqual(['T-001: another process is updating the brief']);
+  });
+
+  it('says that a pending pause keeps the message unread', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.h.app.say(task.id, 'Support SSO too.');
+    f.h.append(task.id, { type: 'pause', at: f.h.at() });
+
+    expect(await updateBrief(f, task.id)).toEqual(['T-001: no agent has read the message yet']);
+    expect(f.h.runner.runs).toEqual([]);
   });
 });

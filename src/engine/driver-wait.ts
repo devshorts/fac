@@ -24,6 +24,17 @@ export async function waitForDriver({ env, timers }: DriverWaitDeps, wait: Drive
     if (env.now().getTime() >= deadline) {
       throw wait.timeoutError();
     }
-    await new Promise<void>(resolve => timers.schedule(DRIVER_POLL_MS, resolve));
+    await nextPoll(timers);
   }
+}
+
+/** Resolves once `until` holds, however long that takes; checks at once and then every 100 ms. */
+export async function pollUntil(timers: TimerScheduler, until: () => boolean): Promise<void> {
+  while (!until()) {
+    await nextPoll(timers);
+  }
+}
+
+function nextPoll(timers: TimerScheduler): Promise<void> {
+  return new Promise<void>(resolve => timers.schedule(DRIVER_POLL_MS, resolve));
 }

@@ -51,6 +51,9 @@
 # plus ${FAC_PR_NUMBER}, the open pull request's number, or ? when there is none.
 #
 # maxParallel: how many agents may work at once; fac starts queued tasks up to this cap (default 3).
+#
+# briefPersona (optional) names the persona that updates the brief of a task that has not started when
+# you run `fac say` on it (default brief-editor). It does not count against maxParallel.
 
 baseBranch: main
 branchPrefix: factory/

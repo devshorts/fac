@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import type { GateSource, TaskStatus } from '../tasks/task-state.js';
 
 import { FactoryError } from '../engine/errors.js';
@@ -8,7 +9,7 @@ import { promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js'
 class RecordingApp {
   readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
   readonly resume = vi.fn<(taskId: string) => void>();
-  readonly say = vi.fn<(taskId: string, text: string) => void>();
+  readonly say = vi.fn<FactoryAppApi['say']>(() => 'stage');
 }
 
 describe('promptRoute', () => {

@@ -43,9 +43,9 @@ function skipped(step: CancelStep, detail: string): CancelStepResult {
 }
 
 /**
- * Ends a task the user no longer wants. A live driver hears the cancel through the inbox and stops; the canceller
- * then takes the driver lock to write the status, so a dying driver can never overwrite it. Every later step checks
- * whether its work is already done, so a rerun repeats only what did not finish.
+ * Ends a task the user no longer wants. A live driver or brief update hears the cancel through the inbox and stops; the
+ * canceller then takes the driver lock to write the status, so a dying driver can never overwrite it. Every later step
+ * checks whether its work is already done, so a rerun repeats only what did not finish.
  */
 export class TaskCanceller {
   constructor(private readonly deps: TaskCancellerDeps) {}
@@ -173,6 +173,11 @@ export class TaskCanceller {
     return this.deps.pullRequests.find({ branch: task.branch, cwd: this.deps.paths.repoRoot });
   }
 
+  /** Whether a driver or a brief update, which both hear the cancel through the inbox, still runs. */
+  private isWorkedOn(taskId: string): boolean {
+    return this.deps.store.isDriverAlive(taskId) || this.deps.store.isBriefUpdateRunning(taskId);
+  }
+
   /** Under the driver lock: applies the cancel unless a driver already did, and moves the cursor past every event. */
   private markCancelled(taskId: string, event: CancelEvent | undefined): CancelStepResult {
     const { store } = this.deps;
@@ -220,7 +225,7 @@ export class TaskCanceller {
   }
 
   private async stopDriver(taskId: string): Promise<CancelStepResult> {
-    if (!this.deps.store.isDriverAlive(taskId)) {
+    if (!this.isWorkedOn(taskId)) {
       return skipped('driver', 'no driver running');
     }
     await this.waitForDriverExit(taskId);
@@ -230,7 +235,7 @@ export class TaskCanceller {
 
   private waitForDriverExit(taskId: string): Promise<void> {
     return waitForDriver(this.deps, {
-      until: () => !this.deps.store.isDriverAlive(taskId),
+      until: () => !this.isWorkedOn(taskId),
       timeoutMs: CANCEL_DRIVER_WAIT_MS,
       timeoutError: () => this.driverTimeoutError(taskId),
     });

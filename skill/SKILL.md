@@ -90,6 +90,12 @@ fac queue hold <id> --reason "<why>" --source skill
 fac queue release <id>
 ```
 
+When the user wants to change what an unstarted task will build, send their words with
+`fac say <id> "<message>"`; do not edit `brief.md` yourself. An agent updates the brief and the task keeps its
+place in the queue. Follow with `fac logs <id> -f`, then show the user the reply: it may ask a question, and
+another `fac say` answers it. In `fac status <id> --json`, `briefChat.status` is `waiting`, `updating`, `idle`
+or `failed` (with `briefChat.error`).
+
 Use `fac queue after` instead of a pause when a task must wait for another one. It works on every open
 task; a task that has already started keeps going.
 Pass `--source skill` whenever you hold or pause a task, so the queue and the note show that a
@@ -193,7 +199,7 @@ going" is not approval. When unsure, ask.
 ## Steer a running task
 
 ```sh
-fac say <id> "<message>"   # talk to the agent; the task state does not change
+fac say <id> "<message>"   # talk to the agent; the task state does not change (before the start: updates the brief)
 fac pause <id> --source skill --reason "<why>"   # stop after the current turn; the stage re-runs on resume
 fac stop <id>              # kill the run now; the task pauses
 fac resume <id>            # start a queued task now, restart a stale one, or continue a paused, blocked or failed task
@@ -218,7 +224,7 @@ stop. When the failure needs an earlier stage to run again (a pr rebase conflict
 
 ```sh
 fac logs <id>        # latest run, formatted
-fac logs <id> -f     # follow until the task rests (gate, paused, blocked, failed, done, cancelled)
+fac logs <id> -f     # follow until the task rests (gate, paused, blocked, failed, done, cancelled) or its brief update ends
 ```
 
 `fac logs <id> -f` can run for a long time. Start it in the background or under the Monitor

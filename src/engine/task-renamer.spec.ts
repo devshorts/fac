@@ -8,6 +8,7 @@ import type { PersonaInput } from '../testing/temp-repo.js';
 import { type TaskState, TaskStatusSchema } from '../tasks/task-state.js';
 import { AcquireHookStore } from '../testing/acquire-hook-store.js';
 import { anyString } from '../testing/asymmetric-matchers.js';
+import { BriefFixture } from '../testing/brief-fixture.js';
 import { GhDriverHarness } from '../testing/gh-driver-harness.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
 import { SettableClockEnv } from '../testing/settable-clock-env.js';
@@ -24,10 +25,6 @@ const LONG_AGO = Date.parse('2026-01-01T00:00:00.000Z');
 
 /** A GhDriverHarness with readers for what rename leaves behind. */
 class RenameFixture extends GhDriverHarness {
-  brief(taskId: string): string | undefined {
-    return this.h.taskFile(taskId, 'brief.md');
-  }
-
   prEditCalls(): string[] {
     return this.gh.calls().filter(call => call.startsWith('pr edit'));
   }
@@ -39,13 +36,6 @@ class RenameFixture extends GhDriverHarness {
       request.channel.control();
       await renaming;
     };
-  }
-
-  save(taskId: string, patch: Partial<TaskState>): TaskState {
-    const next = { ...this.h.task(taskId), ...patch };
-    this.h.store.save(next);
-
-    return next;
   }
 }
 
@@ -167,21 +157,11 @@ describe('FactoryApp.rename', () => {
   });
 
   it('starts a driver for an approve that arrived while it held the lock', async () => {
-    const stores: AcquireHookStore[] = [];
-
-    const f = new RenameFixture({
-      store: (paths, env) => {
-        const store = new AcquireHookStore(paths, env);
-        stores.push(store);
-
-        return store;
-      },
-    });
-
+    const f = new RenameFixture({ store: (paths, env) => new AcquireHookStore(paths, env) });
     const task = f.h.newTask();
     f.save(task.id, { status: 'awaiting_gate' });
 
-    stores[0]?.onFirstAcquire(() => {
+    AcquireHookStore.of(f.h.store).onFirstAcquire(() => {
       f.h.app.approve(task.id, 'cli');
       expect(f.h.starter.started).toEqual([]);
     });
@@ -190,6 +170,30 @@ describe('FactoryApp.rename', () => {
 
     expect(f.h.starter.started).toEqual([task.id]);
     expect(f.h.task(task.id)).toMatchObject({ status: 'awaiting_gate', title: 'New title' });
+  });
+});
+
+describe('FactoryApp.rename and a message for the brief agent', () => {
+  it('rename after a brief message starts no driver', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.h.append(task.id, { type: 'message', text: 'Support SSO too.', at: f.h.at() });
+
+    await f.h.app.rename(task.id, 'New title');
+
+    expect(f.h.task(task.id)).toMatchObject({ status: 'ready', title: 'New title', inboxCursor: 0 });
+    expect(f.h.starter.started).toEqual([]);
+  });
+
+  it('starts a driver for a message to a task that left the queue', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.save(task.id, { status: 'blocked' });
+    f.h.append(task.id, { type: 'message', text: 'Support SSO too.', at: f.h.at() });
+
+    await f.h.app.rename(task.id, 'New title');
+
+    expect(f.h.starter.started).toEqual([task.id]);
   });
 });
 
@@ -214,7 +218,7 @@ describe('FactoryApp.rename and brief.md', () => {
   });
 
   it('a heading edit does not count as the agent writing brief.md', async () => {
-    const f = new RenameFixture({ persona: { ...BUILDER, writes: ['brief.md'] } });
+    const f = new RenameFixture({ personas: [{ ...BUILDER, writes: ['brief.md'] }] });
     const task = f.h.newTask();
     fs.utimesSync(`${f.h.repo.paths.taskDir(task.id)}/brief.md`, new Date(LONG_AGO), new Date(LONG_AGO));
 

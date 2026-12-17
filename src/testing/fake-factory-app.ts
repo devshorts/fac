@@ -15,6 +15,7 @@ import type {
   TaskView,
 } from '../engine/engine-contracts.js';
 import type { ResumeTarget } from '../engine/resume-target.js';
+import type { BriefChatView } from '../engine/task-view.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
@@ -65,6 +66,7 @@ export interface TaskViewOptions {
   driverAlive?: boolean;
   /** Defaults to its createdAt while the driver is alive. */
   driverStartedAt?: string;
+  briefChat?: BriefChatView;
 }
 
 const CREATED_AT = '2026-01-01T00:00:00.000Z';
@@ -110,6 +112,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
     boardsUnpublished: options.boardsUnpublished ?? false,
     children: [],
     ...(options.gateQuestionCount === undefined ? {} : { gateQuestionCount: options.gateQuestionCount }),
+    ...(options.briefChat === undefined ? {} : { briefChat: options.briefChat }),
   };
 }
 
@@ -251,8 +254,11 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
   override readonly resume = vi.fn<(taskId: string, options?: ResumeOptions) => void>();
   /** Defaults to no agent session. */
   override readonly resumeTarget = vi.fn<(taskId: string) => ResumeTarget | undefined>(() => undefined);
-  override readonly say = vi.fn<(taskId: string, text: string) => void>((taskId, text) => {
+  /** Reports that the current stage's agent hears the message. */
+  override readonly say = vi.fn<FactoryAppApi['say']>((taskId, text) => {
     this.inbox.set(taskId, [...this.inboxEvents(taskId), { type: 'message', text, at: FAKE_SAY_AT }]);
+
+    return 'stage';
   });
   override readonly setHold = vi.fn<(taskId: string, hold: Hold | undefined) => string[]>(() => []);
   override readonly startQueued = vi.fn<() => string[]>(() => []);

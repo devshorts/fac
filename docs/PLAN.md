@@ -44,6 +44,8 @@ stage never ran or was skipped. `skipWhen: sizeSet` skips a stage when `fac new 
 no rule for it. When set, it must be plain commands joined by `&&`; config load rejects pipes, redirects, `;`, `$`, and other shell syntax.
 `setup` default: unset (comment shows `pnpm install`). It runs again when the driver moves a task to a newer base, so
 it must be safe to repeat.
+Persona shipped for no stage: brief-editor (claude, permissions task-files), which updates the brief of a queued task.
+The optional top-level key `briefPersona` names another persona for that work.
 Extra persona shipped but unused by default: copy-pass (agy, reviews user-facing copy, captureTo copy-review.md).
 Every persona and stage has a one-line `description` (used by help output).
 
@@ -98,7 +100,9 @@ agy (`~/.local/bin/agy`; resolve via PATH first, fallback `$HOME/.local/bin/agy`
 ```
 drive(id):
   loop:
+    while a brief update runs: poll every 100 ms      # it holds brief.lock
     lock = store.acquireLock(id) or return current state
+    if a brief update began meanwhile: lock.release(); continue
     try: runUntilRest(id)
     finally: lock.release()
     if store.readInbox(id, state.inboxCursor).events is empty: return state   # lost-wakeup double check
@@ -106,6 +110,7 @@ runUntilRest:
   task = load; if status == running (stale from a crash): status = ready
   loop:
     drain inbox past inboxCursor through applyInboxEvent, persisting inboxCursor with each event;
+      skip a `message` that the brief agent handled (its line is within brief-chat.yaml's handledCursor)
       execute effects (revise -> rerun current persona stage resuming its last session with the text;
       chat -> resume last session with the text, record run, no state change; when that session is missing, hold
       the text in pendingFeedback with a note)
@@ -157,6 +162,28 @@ runUntilRest:
   resumed run records only the increase over the session's earlier runs. All of these are optional, so older
   state.yaml files still load.
 
+## Brief updates (engine/brief-updater.ts, class BriefUpdater)
+
+A message to a queued change task goes to the agent that updates its brief. `say` appends it to the inbox and starts a
+detached `fac update-brief <id>`, unless one runs already.
+
+- The process holds brief.lock, never driver.lock, and never writes state.yaml. The task therefore stays queued, takes
+  no `maxParallel` slot, and can still be moved, held, renamed and cancelled. The start policy skips it meanwhile.
+- A driver writes driver.lock, then reads brief.lock; an updater writes brief.lock, then waits until no driver is alive
+  or the task has left the queue. Each writes its own lock before it reads the other's, so both never run at once.
+- brief-chat.yaml in the task folder records the conversation: its runs, `error` (why the last turn failed), and two
+  inbox cursors. `handledCursor` covers the messages a successful turn handled; the driver delivers no such message to a
+  stage. `readCursor` covers the messages given to any turn, so a failed turn does not retry itself.
+- A turn resumes the session of the last turn that succeeded, else starts one. A message that arrives during a turn
+  becomes the next turn. After a failure, the next message carries the failed ones along; if none comes, the first
+  stage receives them.
+- A pause, stop or cancel ends the update and stays in the inbox for the driver.
+- When the update ends, it applies the start policy, unless a signal interrupted it or a cancel waits: the canceller
+  needs the driver lock and applies the policy itself.
+- TaskView.briefChat is `{ status, runs, error? }`, absent until someone talks to the agent. status is `waiting` (no
+  agent has read the message), `updating`, `idle` or `failed`. `failed` lasts until the first stage has received
+  the message. The chat shows these runs before those of the stages.
+
 ## FactoryApp (engine/factory-app.ts) implements FactoryAppApi
 
 - `FactoryApp.open(cwd, deps)` resolves main repo root via GitService.mainRepoRoot, loads config. Throws FactoryError
@@ -177,8 +204,8 @@ runUntilRest:
   brief.md heading when that still holds the old title, keeping the file's modification time so the edit never counts
   as a persona's write, and then edits the title of the open PR.
 - Mutating calls validate status and throw FactoryError with a hint (e.g. approve when not awaiting_gate).
-- ensureDriver spawns `deps.driverArgv + ['drive', id]` detached, cwd repoRoot, stdout/stderr appended to driver.log,
-  `unref()`.
+- ensureDriver spawns `deps.driverArgv + ['drive', id]` (a brief update: `['update-brief', id]`) detached, cwd
+  repoRoot, stdout/stderr appended to driver.log, `unref()`.
 
 ## CLI (src/cli.ts, commander)
 
@@ -197,7 +224,8 @@ Every command and option has a description and an example in its help.
 `fac decisions [id] [--json]` (answers, replies, approvals, pauses, stops, cancels and resumes with who sent each, read from
 the inbox; one task oldest first, or every task newest first),
 `fac artifact <id> --url <url>` (records the published design canvas in the task's artifact.json and marks the
-current gate's boards published), `fac say <id> <text...>`,
+current gate's boards published), `fac say <id> <text...>` (before a change task starts, an agent
+updates its brief from the text),
 `fac pause <id> [--reason <text>] [--source cli|skill]`, `fac stop <id>`, `fac resume <id> [--from <stage>]`,
 `fac rename <id> <title...>` (changes the title in any status and the open PR's title; branch, worktree and folder
 keep their names; exits 1 when the PR lookup or edit fails, rerun to retry), `fac clean <id> [--force]`,
@@ -213,7 +241,7 @@ shows which open tasks wait for which),
 `fac personas` (name, runner, model, low-effort settings, description), `fac stats [id] [--json]` (per-stage wall time, tokens, cost,
 runs, loops and models; with no id, every task plus the median time to merge and each stage's share of wall time),
 `fac web [--port <n>] [--no-open]` (read-only browser dashboard),
-`fac drive <id>` (internal, still documented),
+`fac drive <id>` and `fac update-brief <id>` (internal, still documented),
 `fac git -- <commit|push> ...` (internal; git for stage scripts, blocks the task when it fails),
 `fac help [command...]`. Top-level help lists commands grouped (everyday / steering / inspect / internal) plus a short
 "how it works" paragraph. Errors: FactoryError -> message to stderr, exit 1, no stack.

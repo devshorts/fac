@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { TaskState } from '../tasks/task-state.js';
 import type { CancelReport, CancelStep } from './engine-contracts.js';
 
+import { BriefFixture } from '../testing/brief-fixture.js';
 import { GhDriverHarness } from '../testing/gh-driver-harness.js';
 import { FactoryError } from './errors.js';
 
@@ -72,6 +73,20 @@ describe('FactoryApp.cancel', () => {
     expect(f.localBranch(task)).toBe('');
     expect(report?.failed).toBe(false);
     expect(report?.steps.find(step => step.step === 'driver')?.outcome).toBe('done');
+  });
+
+  it('waits for a running brief update to end', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    const update = f.lockBrief(task.id);
+
+    const cancelling = f.h.app.cancel(task.id, { source: 'cli' });
+    expect(f.h.task(task.id).status).toBe('ready');
+    update.release();
+    const report = await cancelling;
+
+    expect(f.h.task(task.id).status).toBe('cancelled');
+    expect(report.steps[0]).toMatchObject({ step: 'driver', outcome: 'done' });
   });
 
   it('records the source and reason in the inbox and the note', async () => {

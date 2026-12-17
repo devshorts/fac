@@ -71,6 +71,9 @@ export type ApplyStageResult = (input: {
   now: string;
 }) => TaskState;
 
+/** Who hears a message: the agent that updates the brief, or the one of the current stage. */
+export type SayTarget = 'brief' | 'stage';
+
 export interface DriveOutcome {
   task: TaskState;
   /** Why the start policy failed after the task rested; the drive itself still succeeded. */
@@ -295,7 +298,16 @@ export interface FactoryAppApi {
    * get. The reply event carries the resolved answers when at least one question was answered.
    */
   answer(taskId: string, answers: GateAnswers, source: GateSource): void;
-  say(taskId: string, text: string): void;
+  /**
+   * Sends a message: to the agent that updates the brief while a change task is queued, else to the agent of the
+   * current stage. Throws FactoryError when nothing would hear it, or when the brief agent's persona is missing.
+   */
+  say(taskId: string, text: string): SayTarget;
+  /**
+   * Runs the brief updates of a queued task in this process, then applies the start policy unless a signal interrupted
+   * it or a cancel waits, which applies the policy itself.
+   */
+  updateBrief(taskId: string): Promise<void>;
   /**
    * Validates url (parseArtifactUrl), writes artifact.json, and sets artifact.published in gate.json when gate.json
    * reads ok for task.stage and has `artifact`. Any status. Throws FactoryError "No task <id>" for an unknown task.
@@ -330,7 +342,7 @@ export interface FactoryAppApi {
   setHold(taskId: string, hold: Hold | undefined): string[];
   /** Applies the start policy, starts the drivers, returns the started ids. */
   startQueued(): string[];
-  /** Removes the worktree (branch kept). Refuses while a driver is alive. */
+  /** Removes the worktree (branch kept). Refuses while a driver is alive or a brief update runs. */
   clean(taskId: string, options: { force: boolean }): void;
   /**
    * Stops a live driver (through the inbox, like stop), marks the task cancelled, drops it from its dependents,

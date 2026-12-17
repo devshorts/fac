@@ -1,10 +1,17 @@
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
+import { briefUpdateResult } from './brief-chat-text.js';
 import { gitCommand } from './git-command.js';
 
 export function internalCommands(context: CliContext): CommandSpec[] {
-  return [driveCommand(context), gitCommand(context), prBodyCommand(context), queuePartsCommand(context)];
+  return [
+    driveCommand(context),
+    updateBriefCommand(context),
+    gitCommand(context),
+    prBodyCommand(context),
+    queuePartsCommand(context),
+  ];
 }
 
 function driveCommand(context: CliContext): CommandSpec {
@@ -25,6 +32,28 @@ function driveCommand(context: CliContext): CommandSpec {
       if (startFailure !== undefined) {
         context.io.err(`Could not start the next queued task: ${startFailure}`);
       }
+    },
+  };
+}
+
+function updateBriefCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'update-brief',
+    description:
+      "Run the agent that updates a queued task's brief from your messages (fac say starts this for you in the background)",
+    group: 'Internal',
+    arguments: [{ syntax: '<id>', description: 'Task id, e.g. T-001' }],
+    examples: [
+      {
+        run: 'fac update-brief T-001',
+        explain: 'Retry in the foreground when no agent read your message; the task stays queued',
+      },
+    ],
+    action: async invocation => {
+      const app = await context.openApp();
+      const id = invocation.text(0);
+      await app.updateBrief(id);
+      context.io.out(briefUpdateResult(id, app.getTask(id).briefChat));
     },
   };
 }

@@ -213,6 +213,27 @@ describe('FactoryApp.listTasks', () => {
     expect(tasks.view('T-001')?.gateQuestionCount).toBeUndefined();
   });
 
+  it('shows a brief message and the update of its conversation', () => {
+    const tasks = listing(1);
+    expect(tasks.view('T-001')?.briefChat).toBeUndefined();
+
+    tasks.h.append('T-001', { type: 'message', text: 'Support SSO too.', at: tasks.h.at() });
+    expect(tasks.view('T-001')?.briefChat?.status).toBe('waiting');
+
+    tasks.h.store.writeTaskFile('T-001', 'brief-chat.yaml', 'handledCursor: 1\nreadCursor: 1\n');
+    expect(tasks.view('T-001')?.briefChat?.status).toBe('idle');
+  });
+
+  it('skips only the task whose brief-chat.yaml is unreadable', () => {
+    const tasks = listing();
+
+    tasks.h.store.writeTaskFile('T-001', 'brief-chat.yaml', 'readCursor: many\n');
+    expect(tasks.list().ids).toEqual(['T-002']);
+
+    tasks.h.store.removeTaskFile('T-001', 'brief-chat.yaml');
+    expect(tasks.list().ids).toEqual(['T-001', 'T-002']);
+  });
+
   it('adds a new task and drops a deleted one', () => {
     const tasks = listing();
     tasks.list();

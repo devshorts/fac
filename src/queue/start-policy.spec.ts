@@ -8,15 +8,15 @@ import { occupiesSlot, type SlotTask, tasksToStart } from './start-policy.js';
 const STARTED_RUN = EngineFixtures.run({ stage: 'plan', startedAt: '2026-01-01T00:00:00.000Z' });
 
 function queued(id: string, queueRank: string, overrides: Partial<TaskState> = {}): SlotTask {
-  return { task: EngineFixtures.queuedTask(id, queueRank, overrides), driverAlive: false };
+  return { task: EngineFixtures.queuedTask(id, queueRank, overrides), driverAlive: false, briefUpdating: false };
 }
 
 function started(id: string, status: TaskStatus, driverAlive: boolean): SlotTask {
-  return { task: EngineFixtures.task({ id, status, runs: [STARTED_RUN] }), driverAlive };
+  return { task: EngineFixtures.task({ id, status, runs: [STARTED_RUN] }), driverAlive, briefUpdating: false };
 }
 
 function unreadable(driverAlive: boolean): SlotTask {
-  return { task: undefined, driverAlive };
+  return { task: undefined, driverAlive, briefUpdating: false };
 }
 
 describe('occupiesSlot', () => {
@@ -30,6 +30,11 @@ describe('occupiesSlot', () => {
     { name: 'failed', entry: started('T-001', 'failed', false), expected: false },
     { name: 'done', entry: started('T-001', 'done', false), expected: false },
     { name: 'unreadable with a live driver', entry: unreadable(true), expected: true },
+    {
+      name: 'queued with a brief update running',
+      entry: { ...queued('T-001', 'a0'), briefUpdating: true },
+      expected: false,
+    },
     { name: 'unreadable without a driver', entry: unreadable(false), expected: false },
   ])('$name -> $expected', ({ entry, expected }) => {
     expect(occupiesSlot(entry)).toBe(expected);
@@ -98,6 +103,18 @@ describe('tasksToStart', () => {
       name: 'skips a held task',
       tasks: [queued('T-001', 'a0', { hold: { source: 'cli' } })],
       maxParallel: 3,
+      expected: [],
+    },
+    {
+      name: 'skips a task being updated and starts the next',
+      tasks: [{ ...queued('T-001', 'a0'), briefUpdating: true }, queued('T-002', 'a1'), queued('T-003', 'a2')],
+      maxParallel: 1,
+      expected: ['T-002'],
+    },
+    {
+      name: 'keeps a task waiting for a dependency whose brief is being updated',
+      tasks: [{ ...queued('T-001', 'a0'), briefUpdating: true }, queued('T-002', 'a1', { dependsOn: ['T-001'] })],
+      maxParallel: 2,
       expected: [],
     },
     {

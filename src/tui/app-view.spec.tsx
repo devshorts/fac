@@ -211,6 +211,22 @@ describe('task view', () => {
     expect(h.styledFrame().styleOf('you      ')?.fg).toBe(PALETTE.cyan);
   });
 
+  it('shows the conversation with the brief agent before the first stage in Chat', async () => {
+    const run = agentRun('b1', { stage: 'brief', persona: 'brief-editor', startedAt: '2026-01-01T09:00:00.000Z' });
+    const briefChat = { status: 'idle' as const, runs: [run] };
+    const h = harness([taskView('T-001', { status: 'awaiting_gate', runs: [PLAN_RUN], briefChat })]);
+    h.writeRunLog('T-001', run, ['Added SSO.']);
+    h.writeRunLog('T-001', PLAN_RUN, ['Plan written.']);
+    await h.start();
+
+    await h.press(KEYS.enter, 'l');
+    const frame = h.frame();
+
+    expect(frame).toContain('--- brief 09:00');
+    expect(frame).toContain('Added SSO.');
+    expect(frame.indexOf('Added SSO.')).toBeLessThan(frame.indexOf('Plan written.'));
+  });
+
   it('t focuses the pinned Chat input; enter sends and esc leaves without cancelling', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     await h.start();

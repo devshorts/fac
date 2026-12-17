@@ -1,11 +1,15 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { RunRecord } from '../tasks/task-state.js';
+import type { DriverLock } from '../tasks/task-store.js';
 import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
 
 import { GhPullRequestService } from '../github/gh-pull-request-service.js';
+import { AcquireHookStore } from '../testing/acquire-hook-store.js';
+import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness, type DriverHarnessInput } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { GhStub } from '../testing/gh-stub.js';
@@ -543,6 +547,67 @@ describe('TaskDriver wakeups', () => {
     const lock = h.store.acquireLock(task.id);
     expect(lock).toBeDefined();
     lock?.release();
+  });
+});
+
+describe('TaskDriver and a brief update', () => {
+  it('waits for a brief update, then starts', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    const update = f.lockBrief(task.id);
+    const read: (string | undefined)[] = [];
+    f.h.runner.enqueue(BriefFixture.answer('Sketched.', { during: () => void read.push(f.brief(task.id)) }));
+
+    const driving = f.h.drive(task.id);
+    expect(f.h.store.isDriverAlive(task.id)).toBe(false);
+    f.h.store.writeTaskFile(task.id, 'brief.md', '# Add login\n\nSupport SSO too.');
+    expect(f.h.task(task.id)).toEqual(task);
+    update.release();
+    const done = await driving;
+
+    expect(done.status).toBe('done');
+    expect(read).toEqual(['# Add login\n\nSupport SSO too.']);
+  });
+
+  it('gives its lock back to an update that began while it took the lock', async () => {
+    const f = new BriefFixture({ store: (paths, env) => new AcquireHookStore(paths, env) });
+    const task = f.queued();
+    const updates: DriverLock[] = [];
+    AcquireHookStore.of(f.h.store).onFirstAcquire(() => updates.push(f.lockBrief(task.id)));
+    f.h.runner.enqueue(BriefFixture.answer('Sketched.'));
+
+    const driving = f.h.drive(task.id);
+    expect(updates).toHaveLength(1);
+    expect(f.h.store.isDriverAlive(task.id)).toBe(false);
+    expect(f.h.runner.runs).toHaveLength(0);
+    updates[0]?.release();
+
+    expect((await driving).status).toBe('done');
+  });
+
+  it('starts when the process that held the brief lock is dead', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    const crashed = JSON.stringify({ pid: spawnSync('true').pid, startedAt: f.h.at() });
+    fs.writeFileSync(f.h.repo.paths.briefLockFile(task.id), crashed);
+    f.h.runner.enqueue(BriefFixture.answer('Sketched.'));
+
+    expect((await f.h.drive(task.id)).status).toBe('done');
+  });
+
+  it('leaves the task queued when interrupted while it waits', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    const update = f.lockBrief(task.id);
+    const driver = f.h.driver();
+
+    const driving = driver.drive(task.id);
+    await driver.interrupt();
+    const rested = await driving;
+    update.release();
+
+    expect(rested).toEqual(task);
+    expect(f.h.runner.runs).toHaveLength(0);
   });
 });
 

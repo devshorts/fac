@@ -79,6 +79,25 @@ describe('buildTaskDetailResponse over files', () => {
     expect(response.chatTail.map(entry => entry.kind)).toEqual(['you']);
   });
 
+  it('shows the conversation with the brief agent in the chat', () => {
+    const run = agentRun('b1', { stage: 'brief', persona: 'brief-editor', startedAt: '2026-01-01T10:00:00.000Z' });
+
+    app = new FakeFactoryApp(app.paths, [
+      taskView('T-001', { status: 'ready', briefChat: { status: 'idle', runs: [run] } }),
+    ]);
+
+    fs.mkdirSync(path.join(app.paths.taskDir('T-001'), 'runs'));
+    write(run.logPath, `${JSON.stringify({ text: 'Added SSO.' })}\n`);
+    app.inbox.set('T-001', [{ type: 'message', text: 'Support SSO too.', at: '2026-01-01T09:00:00.000Z' }]);
+
+    const { chatTail } = buildTaskDetailResponse(app, new RunLogCaches(app), app.getTask('T-001'));
+
+    expect(chatTail.map(entry => (entry.kind === 'agent' ? entry.item.text : entry.text))).toEqual([
+      'Support SSO too.',
+      'Added SSO.',
+    ]);
+  });
+
   it('lists the recorded design canvas ahead of the scanned links, once', () => {
     app = new FakeFactoryApp(app.paths, [
       taskView('T-001', { status: 'ready', artifactUrl: 'https://claude.ai/artifact/K8oZ' }),

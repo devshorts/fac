@@ -43,12 +43,17 @@ function logsCommand(context: CliContext): CommandSpec {
     group: 'Inspect',
     arguments: [{ syntax: '<id>', description: 'Task id, e.g. T-001' }],
     options: [
-      { flags: '-f, --follow', description: 'Keep printing new lines and later runs until the task rests' },
+      {
+        flags: '-f, --follow',
+        description:
+          "Keep printing new lines and later runs until the task rests, or a queued task's brief update ends",
+      },
       { flags: '--raw', description: 'Print the raw JSONL lines instead of the formatted view' },
     ],
     examples: [
       { run: 'fac logs T-001', explain: 'What the latest stage did' },
       { run: 'fac logs T-001 -f', explain: 'Watch live; exits when the task reaches a gate or stops' },
+      { run: 'fac logs T-002 -f', explain: 'Read the reply to `fac say` on a queued task; exits when the update ends' },
       { run: 'fac logs T-001 --raw | jq .', explain: 'Inspect the raw runner events' },
     ],
     action: async invocation => {

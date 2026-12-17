@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { WorkflowSchema } from '../config/schema.js';
 import { agentRun, commandRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import {
+  briefChatLabel,
   compactStatusLine,
   gateKeyFile,
   questionCountLabel,
@@ -229,5 +230,13 @@ describe('compactStatusLine', () => {
     });
 
     expect(compactStatusLine(view, new Date('2026-01-01T10:32:00.000Z'))).toBe('pr  -  ready  - in stage');
+  });
+});
+
+describe('briefChatLabel', () => {
+  it('shows the status, and the error of a failed update', () => {
+    expect(briefChatLabel(undefined)).toBe('-');
+    expect(briefChatLabel({ status: 'updating', runs: [] })).toBe('updating');
+    expect(briefChatLabel({ status: 'failed', runs: [], error: 'exit 2' })).toBe('failed: exit 2');
   });
 });

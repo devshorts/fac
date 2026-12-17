@@ -1,7 +1,7 @@
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
-import type { TaskView } from '../engine/task-view.js';
 import type { RunLogCaches } from './run-log-caches.js';
 
+import { conversationRuns, type TaskView } from '../engine/task-view.js';
 import { buildDecisionLog } from '../tasks/decision-log.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { buildChat } from '../views/chat-model.js';
@@ -19,7 +19,7 @@ export function buildTaskDetailResponse(app: FactoryAppApi, logs: RunLogCaches, 
   const source = readTaskRowSource(app, view);
   const { files, taskConfig } = source;
   const events = app.inboxEvents(task.id);
-  const chat = buildChat(events, logs.chats.read(task.id, task.runs));
+  const chat = buildChat(events, logs.chats.read(task.id, conversationRuns(view)));
 
   return {
     ...buildTaskRow(app, logs, source),

@@ -1,6 +1,6 @@
 import type { InboxEvent, TaskState } from './task-state.js';
 
-/** Held by exactly one driver per task. Created atomically (open 'wx') with {pid, startedAt}. */
+/** Held by exactly one driver, or one brief update, per task. Created atomically (open 'wx') with {pid, startedAt}. */
 export interface DriverLock {
   release(): void;
 }
@@ -47,6 +47,9 @@ export interface TaskStore {
   isDriverAlive(taskId: string): boolean;
   /** The live process that holds the task's lock; undefined when none does. */
   liveDriver(taskId: string): LiveDriver | undefined;
+  /** Like acquireLock, for the one process that may run the task's brief agent. Independent of the driver lock. */
+  acquireBriefLock(taskId: string): DriverLock | undefined;
+  isBriefUpdateRunning(taskId: string): boolean;
   writeTaskFile(taskId: string, name: string, content: string): void;
   readTaskFile(taskId: string, name: string): string | undefined;
   /** Names of the files directly in the task folder, sorted by name; subfolders are skipped. */

@@ -4,6 +4,8 @@ import type { InboxEvent } from '../tasks/task-state.js';
 import type { ScriptedRun } from '../testing/fake-runner.js';
 import type { PersonaInput, WorkflowInput } from '../testing/temp-repo.js';
 
+import { writeBriefChat } from '../tasks/brief-chat.js';
+import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { heldMessagesNote } from './driver.js';
 
@@ -223,6 +225,65 @@ describe('TaskDriver messages after the last poll', () => {
 
     expect(done).toMatchObject({ status: 'done', pendingFeedback: 'use port 8080' });
     expect(done.note).toContain('lint');
+  });
+});
+
+describe('TaskDriver and messages the brief agent handled', () => {
+  it('starts the first stage in a fresh session, not that of the brief agent', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.h.runner.enqueue(BriefFixture.answer('Added SSO.'), doneRun);
+
+    await f.talk(task.id, 'Support SSO too.');
+    const done = await f.h.drive(task.id);
+
+    const [briefRun, stageRun] = f.h.runner.runs;
+    expect(done.status).toBe('done');
+    expect(stageRun?.request.firstMessage).toContain('- Stage: sketch');
+    expect(stageRun?.request.resumeSessionId).toBeUndefined();
+    expect(stageRun?.sessionId).not.toBe(briefRun?.sessionId);
+  });
+
+  it('does not deliver handled messages to the first stage', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.h.append(task.id, { type: 'message', text: 'Support SSO too.', at: f.h.at() });
+    writeBriefChat(f.h.store, task.id, { handledCursor: 1, readCursor: 1, runs: [] });
+    f.h.runner.enqueue(doneRun);
+
+    const done = await f.h.drive(task.id);
+
+    expect(done).toMatchObject({ status: 'done', inboxCursor: 1 });
+    expect(done.note).toBeUndefined();
+    expect(f.h.runner.runs).toHaveLength(1);
+    expect(f.h.runner.runs[0]?.request.firstMessage).not.toContain('Support SSO too.');
+  });
+
+  it('delivers a message the brief agent failed to handle', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.h.append(task.id, { type: 'message', text: 'Support SSO too.', at: f.h.at() });
+    f.h.append(task.id, { type: 'message', text: 'Use port 8080.', at: f.h.at() });
+    writeBriefChat(f.h.store, task.id, { handledCursor: 1, readCursor: 2, runs: [], error: 'crashed' });
+    f.h.runner.enqueue(doneRun);
+
+    await f.h.drive(task.id);
+
+    expect(f.h.runner.runs[0]?.request.firstMessage).toContain('Use port 8080.');
+    expect(f.h.runner.runs[0]?.request.firstMessage).not.toContain('Support SSO too.');
+  });
+
+  it('applies the other events between handled messages', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.h.append(task.id, { type: 'pause', at: f.h.at() });
+    f.h.append(task.id, { type: 'message', text: 'Support SSO too.', at: f.h.at() });
+    writeBriefChat(f.h.store, task.id, { handledCursor: 2, readCursor: 2, runs: [] });
+
+    const rested = await f.h.drive(task.id);
+
+    expect(rested).toMatchObject({ status: 'paused', inboxCursor: 2 });
+    expect(rested.pendingFeedback).toBeUndefined();
   });
 });
 

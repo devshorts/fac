@@ -5,7 +5,14 @@ import type { CommandSpec, Invocation } from './command-spec.js';
 import { type TaskSize, TaskSizeSchema } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
 import { dependencyLinks, type DependencyLinks } from '../queue/task-queue.js';
-import { gateLabel, sessionLabel, sizeDetailLabel, sizeLabel, statusLabel } from '../views/task-labels.js';
+import {
+  briefChatLabel,
+  gateLabel,
+  sessionLabel,
+  sizeDetailLabel,
+  sizeLabel,
+  statusLabel,
+} from '../views/task-labels.js';
 import { runWebSession } from '../web/web-session.js';
 import { newTaskNextLine } from './new-task-next-line.js';
 import { onboardCommand, startOnboardingFromCli } from './onboard-command.js';
@@ -224,6 +231,7 @@ function formatTaskDetail(view: TaskView, links: DependencyLinks): string {
     ['note', task.note ?? '-'],
     ['last run', view.lastRun === undefined ? '-' : `${view.lastRun.stage} (${view.lastRun.runId})`],
     ['session', sessionLabel(view.task) ?? '-'],
+    ['brief', briefChatLabel(view.briefChat)],
     ['canvas', view.artifactUrl ?? '-'],
   ];
 

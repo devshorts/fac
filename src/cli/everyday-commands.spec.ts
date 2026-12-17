@@ -6,6 +6,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 
 import { initFactory } from '../config/init.js';
 import { missingSessionNote } from '../engine/driver.js';
+import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { NODE_REPO_FILES } from '../testing/onboarding-fixture.js';
@@ -243,6 +244,47 @@ describe('fac status dependencies', () => {
 
     expect(await cli.run('status', second)).toContain('waits for  -\n');
     expect(await cli.run('status', first)).toContain('needed by  -\n');
+  });
+});
+
+describe('fac status brief', () => {
+  async function briefRow(f: BriefFixture): Promise<string | undefined> {
+    const context = new RecordingCliContext(f.h.app);
+    await buildProgram(context).parseAsync(['status', 'T-001'], { from: 'user' });
+
+    return context.out[0]?.split('\n').find(line => line.startsWith('brief '));
+  }
+
+  it('shows how the brief update goes', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    const rows = [await briefRow(f)];
+
+    f.h.app.say(task.id, 'Support SSO too.');
+    rows.push(await briefRow(f));
+
+    f.h.runner.enqueue(
+      BriefFixture.answer('Done.', {
+        during: async () => {
+          rows.push(await briefRow(f));
+        },
+      })
+    );
+
+    await f.h.app.updateBrief(task.id);
+    rows.push(await briefRow(f));
+
+    expect(rows).toEqual(['brief      -', 'brief      waiting', 'brief      updating', 'brief      idle']);
+  });
+
+  it('shows why the update failed', async () => {
+    const f = new BriefFixture();
+    const task = f.queued();
+    f.h.runner.enqueue({ turns: [{ text: 'Oops.' }], exitCode: 2 });
+
+    await f.talk(task.id, 'Support SSO too.');
+
+    expect(await briefRow(f)).toBe('brief      failed: the brief agent exited with code 2');
   });
 });
 

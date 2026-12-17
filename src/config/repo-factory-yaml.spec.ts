@@ -51,6 +51,14 @@ describe("this repo's own .factory/factory.yaml", () => {
     expect(stages.find(stage => stage.name === 'intake')?.skipWhen).toBe('sizeSet');
   });
 
+  it('documents briefPersona', () => {
+    const text = fs.readFileSync(path.join(REPO_ROOT, '.factory', 'factory.yaml'), 'utf8');
+    const header = text.slice(0, text.search(/^[^#\s]/m));
+
+    expect(header).toContain('briefPersona');
+    expect(header).toContain('brief-editor');
+  });
+
   it('documents maxParallel', () => {
     const text = fs.readFileSync(path.join(REPO_ROOT, '.factory', 'factory.yaml'), 'utf8');
 

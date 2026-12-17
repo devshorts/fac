@@ -21,12 +21,14 @@ import type {
   RenameReport,
   ResumeOptions,
   ResumeTarget,
+  SayTarget,
   TaskView,
 } from './engine-contracts.js';
 
+import { requireBriefPersona } from '../config/brief-persona.js';
 import { loadFactoryConfig } from '../config/loader.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
-import { systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
+import { systemTimerScheduler } from '../env/timer-scheduler.js';
 import { ChangedFilesReader } from '../git/changed-files-reader.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import { GhPullRequestService } from '../github/gh-pull-request-service.js';
@@ -41,6 +43,7 @@ import { type QueueMove, requireKnownTask, tasksById } from '../queue/task-queue
 import { formatCommandLogLine } from '../runners/log-format.js';
 import { createRunners } from '../runners/runner-registry.js';
 import { latestAgentSession } from '../tasks/agent-session.js';
+import { hasEventsForDriver, hearsBriefMessages } from '../tasks/brief-chat.js';
 import { buildDecisionLog, type DecisionEntry, newestFirst } from '../tasks/decision-log.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import {
@@ -65,6 +68,7 @@ import {
   type Hold,
   holdOf,
   type InboxEvent,
+  isQueued,
   type RunRecord,
   type TaskKind,
   type TaskState,
@@ -72,6 +76,8 @@ import {
   TERMINAL_STATUSES,
 } from '../tasks/task-state.js';
 import { requireTaskTitle } from '../tasks/task-title.js';
+import { briefChatView } from './brief-chat-view.js';
+import { BriefUpdater } from './brief-updater.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from './driver.js';
 import { FactoryError } from './errors.js';
@@ -89,8 +95,6 @@ import { configForTask } from './task-workflow.js';
 export interface FactoryAppDeps extends DriverDeps {
   driverStarter: DriverStarter;
   pullRequests: PullRequestService;
-  /** Paces the waits of cancel and rename for a driver. */
-  timers: TimerScheduler;
 }
 
 export interface FactoryAppOpenDeps {
@@ -244,6 +248,9 @@ export class FactoryApp implements FactoryAppApi {
       throw new FactoryError(
         `${taskId} has a running driver; run \`fac pause ${taskId}\` or \`fac stop ${taskId}\` first`
       );
+    }
+    if (this.deps.store.isBriefUpdateRunning(taskId)) {
+      throw new FactoryError(`An agent is updating the brief of ${taskId}; wait for it to finish.`);
     }
     const worktreePath = this.paths.absolute(task.worktree);
     if (!fs.existsSync(worktreePath)) {
@@ -457,11 +464,16 @@ export class FactoryApp implements FactoryAppApi {
     };
   }
 
-  say(taskId: string, text: string): void {
+  say(taskId: string, text: string): SayTarget {
     const body = this.requireText(text, 'say');
     const task = this.load(taskId);
     if (task.status === 'cancelled') {
       throw new FactoryError(`Nothing would hear this: ${taskId} is cancelled.`);
+    }
+    if (hearsBriefMessages(task)) {
+      this.sendToBriefAgent(taskId, body);
+
+      return 'brief';
     }
     if (!this.hasListener(task)) {
       throw new FactoryError(
@@ -470,6 +482,8 @@ export class FactoryApp implements FactoryAppApi {
       );
     }
     this.send(taskId, { type: 'message', text: body, at: this.nowIso() });
+
+    return 'stage';
   }
 
   setHold(taskId: string, hold: Hold | undefined): string[] {
@@ -511,6 +525,22 @@ export class FactoryApp implements FactoryAppApi {
   stop(taskId: string): void {
     this.requireSteerable(taskId, 'stop');
     this.send(taskId, { type: 'stop', at: this.nowIso() });
+  }
+
+  async updateBrief(taskId: string): Promise<void> {
+    const updater = new BriefUpdater(this.deps);
+    const uninstall = installDriverSignalHandlers(updater);
+    try {
+      await updater.update(taskId);
+    } finally {
+      uninstall();
+    }
+
+    // A driver started now could take the lock that the canceller waits for; the canceller starts the queue itself.
+    if (!updater.wasInterrupted() && !this.hasUnreadCancel(taskId)) {
+      this.startDriverForUnheardMessage(taskId);
+      this.startQueued();
+    }
   }
 
   async worktreeChanges(taskId: string): Promise<WorktreeChanges | undefined> {
@@ -653,6 +683,7 @@ export class FactoryApp implements FactoryAppApi {
 
   private entry(task: TaskState): TaskEntry {
     const gate = this.readCurrentGate(task);
+    const briefChat = briefChatView(this.deps.store, task);
 
     return {
       task,
@@ -661,11 +692,18 @@ export class FactoryApp implements FactoryAppApi {
       artifactUrl: readTaskArtifact(this.deps.store.readTaskFile(task.id, TASK_ARTIFACT_FILE))?.url,
       boardsUnpublished: gate !== undefined && hasUnpublishedBoards(gate),
       gateQuestionCount: task.status === 'awaiting_gate' ? gate?.questions.length : undefined,
+      ...(briefChat === undefined ? {} : { briefChat }),
     };
   }
 
   private hasListener(task: TaskState): boolean {
     return task.status === 'awaiting_gate' || this.deps.store.isDriverAlive(task.id) || hasCurrentStageSession(task);
+  }
+
+  private hasUnreadCancel(taskId: string): boolean {
+    const { inboxCursor } = this.load(taskId);
+
+    return this.deps.store.readInbox(taskId, inboxCursor).events.some(event => event.type === 'cancel');
   }
 
   private initialState(
@@ -806,6 +844,27 @@ export class FactoryApp implements FactoryAppApi {
     this.ensureDriver(taskId);
   }
 
+  /** A running update looks for new messages again after it releases its lock, so it needs no second process. */
+  private sendToBriefAgent(taskId: string, text: string): void {
+    requireBriefPersona(this.config);
+    this.deps.store.appendInbox(taskId, { type: 'message', text, at: this.nowIso() });
+    if (!this.deps.store.isBriefUpdateRunning(taskId)) {
+      this.deps.driverStarter.startBriefUpdate(taskId);
+    }
+  }
+
+  /**
+   * The message's update was still waiting when the task left the queue, so no driver was started for it. While the
+   * task is queued, every event but a message has had its driver started when it was sent.
+   */
+  private startDriverForUnheardMessage(taskId: string): void {
+    const task = this.load(taskId);
+    const unread = this.deps.store.readInbox(taskId, task.inboxCursor).events;
+    if (!isQueued(task) && hasEventsForDriver(task, unread)) {
+      this.ensureDriver(taskId);
+    }
+  }
+
   private startQueuedAfterRest(rested: TaskState): DriveOutcome {
     try {
       this.startQueued();
@@ -820,14 +879,14 @@ export class FactoryApp implements FactoryAppApi {
     return this.withLiveness(this.entry(task), children);
   }
 
-  /** Checks the driver on every call: it can die without changing a file. */
+  /** Checks the driver and the brief update on every call: either can die without changing a file. */
   private withLiveness(entry: TaskEntry, children: string[]): TaskView {
     const { id, status } = entry.task;
     const driver = this.deps.store.liveDriver(id);
     const driverAlive = driver !== undefined;
     const stale = status === 'running' && !driverAlive;
 
-    return {
+    const view = {
       ...entry,
       children,
       driverAlive,
@@ -835,6 +894,10 @@ export class FactoryApp implements FactoryAppApi {
       stale,
       needsYou: stale || NEEDS_YOU.has(status),
     };
+
+    return entry.briefChat !== undefined && this.deps.store.isBriefUpdateRunning(id)
+      ? { ...view, briefChat: { status: 'updating', runs: entry.briefChat.runs } }
+      : view;
   }
 
   private worktreeOf(task: Pick<TaskState, 'worktree'>): string | undefined {

@@ -689,4 +689,13 @@ stages:
 
     expect(error.issues).toContainEqual(expect.objectContaining({ file: '.factory/factory.yaml', path: 'tui' }));
   });
+
+  it('reads briefPersona, which is absent by default', () => {
+    fixture.write('factory.yaml', WORKFLOW);
+    fixture.write('personas/planner.yaml', PLANNER);
+    expect(loadFactoryConfig(fixture.paths).workflow.briefPersona).toBeUndefined();
+
+    fixture.write('factory.yaml', `briefPersona: planner\n${WORKFLOW}`);
+    expect(loadFactoryConfig(fixture.paths).workflow.briefPersona).toBe('planner');
+  });
 });

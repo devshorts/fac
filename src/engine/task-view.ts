@@ -1,6 +1,15 @@
 import type { Gate } from '../config/schema.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 
+/**
+ * The conversation with the agent that updates the brief of a task before it starts. waiting: a message no agent has
+ * read, and none at work. updating: an agent is at work on the brief. failed: the last turn did not finish, see error.
+ * idle: the agent or the first stage received every message.
+ */
+export type BriefChatView =
+  | { status: 'failed'; runs: RunRecord[]; error: string }
+  | { status: 'idle' | 'updating' | 'waiting'; runs: RunRecord[] };
+
 export interface TaskView {
   task: TaskState;
   driverAlive: boolean;
@@ -21,4 +30,11 @@ export interface TaskView {
   children: string[];
   /** Questions in a valid gate.json of the current stage; undefined unless the task is awaiting_gate with one. */
   gateQuestionCount?: number;
+  /** Absent when nobody has talked to the brief agent. */
+  briefChat?: BriefChatView;
+}
+
+/** Every run the task's chat shows: the brief agent's, then the stages'. */
+export function conversationRuns(view: Pick<TaskView, 'briefChat' | 'task'>): RunRecord[] {
+  return [...(view.briefChat?.runs ?? []), ...view.task.runs];
 }

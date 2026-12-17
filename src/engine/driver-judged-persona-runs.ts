@@ -12,9 +12,8 @@ import type { PersonaOutcome, PersonaResult } from './persona-results.js';
 import { personaOutputs } from '../config/schema.js';
 import { gateFileFor } from '../tasks/gate-questions.js';
 import { failsOwedVerdict } from '../tasks/owed-verdict.js';
-import { taskFamily } from '../tasks/task-family.js';
 import { parseBlockedReason } from './blocked-report.js';
-import { buildPrompt } from './prompt.js';
+import { personaPrompt } from './persona-prompt.js';
 import { parseSignals } from './signals.js';
 import { flagsReadFrom } from './stage-lookup.js';
 import { TaskFileSnapshot } from './task-file-snapshot.js';
@@ -191,23 +190,16 @@ export class JudgedPersonaRuns {
     stage: JudgedRunInput['stage'],
     input: { record: TaskRecord; persona: Persona; feedback?: string }
   ): BuiltPrompt {
-    const { record, persona } = input;
+    const { record, persona, feedback } = input;
     const task = record.state;
 
-    return buildPrompt({
+    return personaPrompt(this.deps, {
       persona,
       stage,
       task,
-      taskDir: this.deps.paths.taskDir(task.id),
-      worktree: this.deps.paths.absolute(task.worktree),
-      readsPresent: new Map(
-        persona.reads.map(name => [name, this.deps.store.taskFileMtime(task.id, name) !== undefined])
-      ),
-      config: this.deps.config,
       env: this.deps.commandEnv(task),
       gateFile: gateFileFor(stage, persona.name),
-      feedback: input.feedback,
-      family: taskFamily(task, this.deps.store.list()),
+      feedback,
     });
   }
 

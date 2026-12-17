@@ -15,14 +15,14 @@ export interface StartedRun {
 }
 
 export interface TaskRecordDeps {
-  store: TaskStore;
+  store: Pick<TaskStore, 'save'>;
   paths: FactoryPaths;
   env: RuntimeEnv;
   /** Once true, the record stops writing so an interrupted driver cannot overwrite the interrupt state. */
   halted: () => boolean;
 }
 
-/** The driver's in-memory copy of one task; every change is saved immediately. */
+/** The in-memory copy of one task that its driver, or brief update, works on; every change is saved immediately. */
 export class TaskRecord {
   /** Whether an interrupt has stopped the driver; the record no longer saves and no new run may start. */
   get halted(): boolean {

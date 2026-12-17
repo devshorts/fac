@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { FactoryAppApi } from '../../../engine/engine-contracts.js';
 import type { GateSource, TaskStatus } from '../../../tasks/task-state.js';
 
 import { FactoryError } from '../../../engine/errors.js';
@@ -21,7 +22,7 @@ const CONTEXT = 'src/tui/graph-overlay.tsx (committed) lines 40-42';
 
 function fakeApp(options: { started?: boolean } = {}) {
   return {
-    say: vi.fn<(taskId: string, text: string) => void>(),
+    say: vi.fn<FactoryAppApi['say']>(() => 'stage'),
     reply: vi.fn<(taskId: string, text: string, source: GateSource) => void>(),
     resume: vi.fn<(taskId: string) => void>(),
     newTask: vi.fn(() => ({ task: taskView('T-041', { status: 'ready' }).task, started: options.started ?? false })),

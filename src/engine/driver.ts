@@ -1,21 +1,24 @@
 import type { FactoryConfig, RunnerKind } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
+import type { TimerScheduler } from '../env/timer-scheduler.js';
 import type { GitService } from '../git/git-service.js';
 import type { PullRequestLookup } from '../github/pull-request-lookup.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher, ShellRunner } from '../process/process-launcher.js';
 import type { AgentRunner } from '../runners/runner.js';
-import type { TaskStore } from '../tasks/task-store.js';
+import type { DriverLock, TaskStore } from '../tasks/task-store.js';
 import type { StageResult } from './engine-contracts.js';
 
+import { readBriefChat } from '../tasks/brief-chat.js';
 import { type InboxEvent, RESTING_STATUSES, type TaskState } from '../tasks/task-state.js';
 import { BaseRefresher } from './driver-base-refresher.js';
 import { HeldLock } from './driver-held-lock.js';
-import { InboxReader } from './driver-inbox-reader.js';
+import { InboxReader, type UnreadEvent } from './driver-inbox-reader.js';
 import { PersonaRuns } from './driver-persona-runs.js';
 import { InboxRunChannel } from './driver-run-channel.js';
 import { StageExecutor } from './driver-stage-executor.js';
 import { TaskRecord } from './driver-task-record.js';
+import { pollUntil } from './driver-wait.js';
 import { findStage } from './stage-lookup.js';
 import { configForTask } from './task-workflow.js';
 import { applyInboxEvent, applyStageResult } from './transitions.js';
@@ -31,8 +34,16 @@ export interface DriverDeps {
   /** Fills ${FAC_PR_NUMBER} in stage gate notes. */
   pullRequests: PullRequestLookup;
   env: RuntimeEnv;
+  /** Paces every wait for a driver or a brief update. */
+  timers: TimerScheduler;
   /** argv prefix that runs this fac; commands see it as FAC_CLI. */
   cliArgv: readonly string[];
+}
+
+/** An unread inbox event, or one deferred from a run, whose line the cursor has already passed. */
+interface NextEvent {
+  event: InboxEvent;
+  cursor?: number;
 }
 
 export const INTERRUPTED_NOTE = 'driver interrupted';
@@ -61,7 +72,7 @@ export class TaskDriver {
 
   async drive(taskId: string): Promise<TaskState> {
     for (;;) {
-      const lock = this.deps.store.acquireLock(taskId);
+      const lock = await this.lockOnceBriefIsIdle(taskId);
       if (lock === undefined) {
         return this.deps.store.load(taskId);
       }
@@ -190,15 +201,23 @@ export class TaskDriver {
 
   /**
    * Applies queued and new inbox events one at a time. The cursor passes an event only once it is applied, and the
-   * inbox is re-read after each one because a chat's channel may consume the lines that follow it.
+   * inbox is re-read after each one because a chat's channel may consume the lines that follow it. Messages up to
+   * handledCursor only move the cursor: the brief agent has acted on them.
    * Returns the revise text, if any event asked for one.
    */
-  private async drainInbox(record: TaskRecord, deferred: InboxEvent[]): Promise<string | undefined> {
+  private async drainInbox(
+    record: TaskRecord,
+    { deferred, handledCursor }: { deferred: InboxEvent[]; handledCursor: number }
+  ): Promise<string | undefined> {
     let revision: string | undefined;
     while (!this.halted) {
       const next = this.takeEvent(record, deferred);
       if (next === undefined) {
         break;
+      }
+      if (isHandledMessage(next, handledCursor)) {
+        record.update(task => ({ ...task, inboxCursor: next.cursor }));
+        continue;
       }
 
       const effect = this.applyEvent(record, next.event, next.cursor);
@@ -259,6 +278,28 @@ export class TaskDriver {
     }));
   }
 
+  /**
+   * The driver lock, taken once no update of the task's brief runs; undefined when another driver holds it or this one
+   * is interrupted. The driver lock is written before the brief lock is read, and an update does the reverse, so a
+   * stage and an update never run together. A waiting driver holds no lock, so queue writes still work.
+   */
+  private async lockOnceBriefIsIdle(taskId: string): Promise<DriverLock | undefined> {
+    const { store, timers } = this.deps;
+
+    while (!this.halted) {
+      if (!store.isBriefUpdateRunning(taskId)) {
+        const lock = store.acquireLock(taskId);
+        if (lock === undefined || !store.isBriefUpdateRunning(taskId)) {
+          return lock;
+        }
+        lock.release();
+      }
+      await pollUntil(timers, () => this.halted || !store.isBriefUpdateRunning(taskId));
+    }
+
+    return undefined;
+  }
+
   private openRecord(taskId: string): TaskRecord {
     const { store, paths, env } = this.deps;
     const record = new TaskRecord({ store, paths, env, halted: () => this.halted }, store.load(taskId));
@@ -313,11 +354,12 @@ export class TaskDriver {
 
   private async runUntilRest(taskId: string): Promise<TaskState> {
     const record = this.openRecord(taskId);
+    const { handledCursor } = readBriefChat(this.deps.store, taskId);
     const deferred: InboxEvent[] = [];
     let revision: string | undefined;
 
     for (;;) {
-      revision = joinTexts([revision, await this.drainInbox(record, deferred)]);
+      revision = joinTexts([revision, await this.drainInbox(record, { deferred, handledCursor })]);
       if (this.halted || RESTING_STATUSES.has(record.state.status)) {
         return record.state;
       }
@@ -325,7 +367,7 @@ export class TaskDriver {
     }
   }
 
-  private takeEvent(record: TaskRecord, deferred: InboxEvent[]): { event: InboxEvent; cursor?: number } | undefined {
+  private takeEvent(record: TaskRecord, deferred: InboxEvent[]): NextEvent | undefined {
     const queued = deferred.shift();
     if (queued !== undefined) {
       return { event: queued };
@@ -341,6 +383,10 @@ export class TaskDriver {
 
     return undefined;
   }
+}
+
+function isHandledMessage(next: NextEvent, handledCursor: number): next is UnreadEvent {
+  return next.event.type === 'message' && next.cursor !== undefined && next.cursor <= handledCursor;
 }
 
 export function heldMessagesNote(input: { stage: string; deliveryFailure?: string }): string {

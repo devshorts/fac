@@ -62,6 +62,7 @@ describe("this repo's .factory against the shipped defaults", () => {
     'structure-reviewer',
     'reviewer',
     'onboarder',
+    'brief-editor',
   ])('keeps .factory/personas/%s.yaml identical to the shipped one', name => {
     expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
   });

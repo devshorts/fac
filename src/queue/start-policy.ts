@@ -6,6 +6,8 @@ export interface SlotTask {
   /** Undefined when this build cannot read the task's state.yaml; its driver still holds a slot. */
   readonly task: TaskState | undefined;
   readonly driverAlive: boolean;
+  /** An agent is updating the brief of this queued task: it holds no slot, and the task waits for it to end. */
+  readonly briefUpdating: boolean;
 }
 
 /**
@@ -17,8 +19,8 @@ export function occupiesSlot(entry: SlotTask): boolean {
 }
 
 /**
- * Ids to start now in queue order: skips held, waiting, unreadable and live-driver tasks; at most
- * maxParallel - occupied.
+ * Ids to start now in queue order: skips held, waiting, unreadable and live-driver tasks and those whose brief is
+ * being updated; at most maxParallel - occupied.
  */
 export function tasksToStart(input: { tasks: readonly SlotTask[]; maxParallel: number }): string[] {
   const free = input.maxParallel - input.tasks.filter(occupiesSlot).length;
@@ -27,7 +29,7 @@ export function tasksToStart(input: { tasks: readonly SlotTask[]; maxParallel: n
   }
 
   const byId = tasksById(readableTasks(input.tasks));
-  const idle = readableTasks(input.tasks.filter(entry => !occupiesSlot(entry)));
+  const idle = readableTasks(input.tasks.filter(entry => !occupiesSlot(entry) && !entry.briefUpdating));
 
   return orderQueue(idle)
     .filter(task => task.hold === undefined && waitsFor(task, byId).length === 0)

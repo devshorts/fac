@@ -271,6 +271,8 @@ describe('sending text', () => {
 
     h.app[call].mockImplementation(() => {
       h.app.replaceView(changedView(status));
+
+      return 'stage';
     });
 
     await h.press(...open);

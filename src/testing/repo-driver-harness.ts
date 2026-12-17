@@ -136,6 +136,7 @@ export class RepoDriverHarness {
       launcher: this.launcher,
       pullRequests: this.pullRequests,
       env: this.env,
+      timers: systemTimerScheduler,
       cliArgv: this.cliArgv,
     };
 

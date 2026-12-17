@@ -400,7 +400,7 @@ describe('Files message input', () => {
   });
 
   it.each([
-    { name: 'sent', say: () => undefined },
+    { name: 'sent', say: () => 'stage' as const },
     {
       name: 'not sent',
       say: () => {

@@ -1,11 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { taskNeedsYou } from '../engine/task-links.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
-import { FakeFactoryApp } from './fake-factory-app.js';
+import { TaskStatusSchema } from '../tasks/task-state.js';
+import { FakeFactoryApp, taskView } from './fake-factory-app.js';
 
 function fakeApp(): FakeFactoryApp {
   return new FakeFactoryApp(new FactoryPaths('/nowhere'), []);
 }
+
+describe('taskView', () => {
+  it.each(TaskStatusSchema.options)("follows the engine's needsYou rule for %s", status => {
+    for (const waitsForCancelled of [[], ['T-002']]) {
+      const view = taskView('T-001', { status, waitsFor: waitsForCancelled, waitsForCancelled });
+
+      expect(view.needsYou).toBe(taskNeedsYou({ status, stale: false, waitsForCancelled }));
+    }
+  });
+});
 
 describe('FakeFactoryApp', () => {
   it('names an unsupplied method when it is called', () => {

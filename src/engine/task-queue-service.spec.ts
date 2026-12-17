@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskState } from '../tasks/task-state.js';
+import type { WorkflowInput } from '../testing/temp-repo.js';
 
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import { DriverHarness } from '../testing/driver-harness.js';
+import { settleDependencyWait } from './dependency-wait.js';
 import { FactoryError } from './errors.js';
 import { TaskQueueService } from './task-queue-service.js';
 
@@ -14,15 +16,19 @@ afterEach(async () => {
   await Promise.all(harnesses.splice(0).map(created => created.dispose()));
 });
 
+const BUILD_STAGE = { name: 'build', description: 'Build', persona: 'builder', gate: 'human' } as const;
+
 /** A DriverHarness with a TaskQueueService over its real store. */
 class QueueFixture {
-  readonly h = DriverHarness.create({
-    workflow: { stages: [{ name: 'build', description: 'Build', persona: 'builder', gate: 'human' }] },
-    personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
-  });
+  readonly h: DriverHarness;
   readonly service: TaskQueueService;
 
-  constructor(maxParallel = 3) {
+  constructor(maxParallel = 3, stages: WorkflowInput['stages'] = [BUILD_STAGE]) {
+    this.h = DriverHarness.create({
+      workflow: { stages },
+      personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
+    });
+
     harnesses.push(this.h);
 
     this.service = new TaskQueueService({
@@ -30,6 +36,7 @@ class QueueFixture {
       maxParallel,
       driverStarter: this.h.starter,
       viewOf: task => this.h.app.getTask(task.id),
+      workflowOf: () => this.h.app.config.workflow,
     });
   }
 
@@ -64,6 +71,103 @@ class QueueFixture {
     return task;
   }
 }
+
+describe('TaskQueueService.addDependency in a workflow with a stage that waits', () => {
+  class WaitFixture {
+    readonly first: string;
+    readonly q = new QueueFixture(3, [
+      BUILD_STAGE,
+      { name: 'land', description: 'Land', run: 'true', waitForDependencies: true },
+      { name: 'tidy', description: 'Tidy', run: 'true' },
+    ]);
+    readonly second: string;
+
+    constructor() {
+      this.first = this.q.h.newTask('First').id;
+      this.second = this.q.h.newTask('Second').id;
+    }
+
+    add(): void {
+      this.q.service.addDependency(this.second, this.first);
+    }
+
+    dependencies(): string[] {
+      return this.q.h.task(this.second).dependsOn;
+    }
+
+    place(stage: string, status: TaskState['status']): void {
+      this.q.h.store.save({ ...this.q.h.task(this.second), stage, status });
+    }
+
+    /** What the driver writes just before the stage starts. */
+    settle(): TaskState {
+      const { store, app } = this.q.h;
+
+      return store.settleDependencyWait(this.second, task =>
+        settleDependencyWait({
+          task,
+          workflow: app.config.workflow,
+          openDependencies: task.dependsOn,
+          now: this.q.h.at(),
+        })
+      );
+    }
+  }
+
+  const refusal = 'T-002 is past the stage that waits for dependencies; it can no longer wait for T-001.';
+
+  it.each([
+    ['build', 'running'],
+    ['land', 'ready'],
+    ['land', 'awaiting_tasks'],
+  ] as const)('accepts one at %s while the task is %s', (stage, status) => {
+    const tasks = new WaitFixture();
+    tasks.place(stage, status);
+
+    tasks.add();
+
+    expect(tasks.dependencies()).toEqual([tasks.first]);
+  });
+
+  it.each([
+    ['land', 'running'],
+    ['tidy', 'ready'],
+  ] as const)('refuses one at %s while the task is %s', (stage, status) => {
+    const tasks = new WaitFixture();
+    tasks.place(stage, status);
+
+    expect(() => {
+      tasks.add();
+    }).toThrow(new FactoryError(refusal));
+
+    expect(tasks.dependencies()).toEqual([]);
+  });
+
+  it('makes the task wait when it is added just before the stage starts, and refuses it just after', () => {
+    const before = new WaitFixture();
+    before.place('land', 'ready');
+    before.add();
+    expect(before.settle().status).toBe('awaiting_tasks');
+
+    const after = new WaitFixture();
+    after.place('land', 'ready');
+    expect(after.settle().status).toBe('running');
+
+    expect(() => {
+      after.add();
+    }).toThrow(refusal);
+  });
+
+  it('adds one the task already has without an error after the stage', () => {
+    const tasks = new WaitFixture();
+    tasks.add();
+    tasks.place('tidy', 'running');
+
+    tasks.add();
+
+    expect(tasks.dependencies()).toEqual([tasks.first]);
+  });
+});
 
 describe('TaskQueueService', () => {
   it('reserveBottomRank persists ranks for legacy tasks and ranks the new task last', () => {
@@ -154,6 +258,7 @@ describe('TaskQueueService', () => {
       maxParallel: 3,
       driverStarter: q.h.starter,
       viewOf: task => q.h.app.getTask(task.id),
+      workflowOf: () => q.h.app.config.workflow,
     });
 
     expect(() => {

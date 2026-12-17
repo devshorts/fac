@@ -18,6 +18,12 @@ export interface DependencyEdit {
   setDependsOn(taskId: string, dependsOn: readonly string[]): void;
 }
 
+/**
+ * Returns the next state of `task`, read from disk under the state lock, so it has every dependsOn edit. `tasks` is
+ * every readable task, sorted by id.
+ */
+export type DependencyWaitDecision = (task: TaskState, tasks: readonly TaskState[]) => TaskState;
+
 /** File-backed task persistence under .factory/tasks/<id>/. Implemented by FileTaskStore. */
 export interface TaskStore {
   /** Atomically claims the next free T-NNN by mkdir of its task folder. */
@@ -38,6 +44,11 @@ export interface TaskStore {
   save(state: TaskState): TaskState;
   /** The only way to change dependsOn after init. No state.yaml is written by anyone else while edit runs. */
   editDependencies<T>(edit: (edit: DependencyEdit) => T): T;
+  /**
+   * Runs decide and writes its result in one step that no other state write can interleave with. Returns the state on
+   * disk; writes nothing when decide returns the task it was given.
+   */
+  settleDependencyWait(taskId: string, decide: DependencyWaitDecision): TaskState;
   appendInbox(taskId: string, event: InboxEvent): void;
   /** Events from line index fromLine onward. Malformed lines are skipped but still advance the cursor. */
   readInbox(taskId: string, fromLine: number): { events: InboxEvent[]; nextCursor: number };

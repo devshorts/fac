@@ -4,7 +4,7 @@ import YAML from 'yaml';
 
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import type { DependencyEdit, DriverLock, LiveDriver, TaskStore } from './task-store.js';
+import type { DependencyEdit, DependencyWaitDecision, DriverLock, LiveDriver, TaskStore } from './task-store.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { PidLockFile, type PidProbe, probePid } from './pid-lock-file.js';
@@ -180,6 +180,15 @@ export class FileTaskStore implements TaskStore {
       const dependsOn = this.tryLoad(state.id)?.dependsOn ?? state.dependsOn;
 
       return this.writeState({ ...state, dependsOn });
+    });
+  }
+
+  settleDependencyWait(taskId: string, decide: DependencyWaitDecision): TaskState {
+    return this.stateLock.run(() => {
+      const task = this.load(taskId);
+      const next = decide(task, this.list());
+
+      return next === task ? task : this.writeState(next);
     });
   }
 

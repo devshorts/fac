@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+
+import type { TaskState, TaskStatus } from '../tasks/task-state.js';
+
+import { EngineFixtures } from '../testing/engine-fixtures.js';
+import { TaskLinkIndex, type TaskLinks, taskNeedsYou } from './task-links.js';
+
+describe('TaskLinkIndex', () => {
+  function linksOf(task: Partial<TaskState>): TaskLinks {
+    const tasks = [
+      EngineFixtures.task({ id: 'T-001', status: 'done' }),
+      EngineFixtures.task({ id: 'T-002', status: 'cancelled' }),
+      EngineFixtures.task({ id: 'T-003', status: 'running', parent: 'T-001' }),
+    ];
+
+    return new TaskLinkIndex(tasks).of(EngineFixtures.task(task));
+  }
+
+  it('lists the children of a task', () => {
+    expect(linksOf({ id: 'T-001' }).children).toEqual(['T-003']);
+    expect(linksOf({ id: 'T-003' }).children).toEqual([]);
+  });
+
+  it('lists the dependencies that are not done, and which of them are cancelled', () => {
+    const links = linksOf({ id: 'T-004', dependsOn: ['T-001', 'T-002', 'T-003', 'T-009'] });
+
+    expect(links).toMatchObject({ waitsFor: ['T-002', 'T-003', 'T-009'], waitsForCancelled: ['T-002'] });
+  });
+
+  it.each(['done', 'cancelled'] as const)('lists no dependencies for a %s task', status => {
+    const links = linksOf({ id: 'T-004', status, dependsOn: ['T-002', 'T-003'] });
+
+    expect(links).toMatchObject({ waitsFor: [], waitsForCancelled: [] });
+  });
+});
+
+describe('taskNeedsYou', () => {
+  it.each<{ status: TaskStatus; stale?: boolean; waitsForCancelled?: string[]; expected: boolean }>([
+    { status: 'ready', expected: false },
+    { status: 'running', expected: false },
+    { status: 'running', stale: true, expected: true },
+    { status: 'awaiting_gate', expected: true },
+    { status: 'awaiting_tasks', expected: false },
+    { status: 'awaiting_tasks', waitsForCancelled: ['T-002'], expected: true },
+    { status: 'running', waitsForCancelled: ['T-002'], expected: false },
+    { status: 'paused', expected: false },
+    { status: 'blocked', expected: true },
+    { status: 'failed', expected: true },
+    { status: 'done', expected: false },
+    { status: 'cancelled', expected: false },
+  ])('$status, stale $stale, cancelled $waitsForCancelled -> $expected', input => {
+    const { status, stale = false, waitsForCancelled = [], expected } = input;
+
+    expect(taskNeedsYou({ status, stale, waitsForCancelled })).toBe(expected);
+  });
+});

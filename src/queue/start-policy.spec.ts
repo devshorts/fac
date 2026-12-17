@@ -41,6 +41,55 @@ describe('occupiesSlot', () => {
   });
 });
 
+describe('tasksToStart with tasks that wait for dependencies', () => {
+  function waiting(id: string, overrides: Partial<TaskState> = {}): SlotTask {
+    const task = EngineFixtures.task({ id, status: 'awaiting_tasks', runs: [STARTED_RUN], ...overrides });
+
+    return { task, driverAlive: false, briefUpdating: false };
+  }
+
+  it.each<{ name: string; tasks: SlotTask[]; maxParallel: number; expected: string[] }>([
+    {
+      name: 'starts them before queued tasks, in id order',
+      tasks: [queued('T-001', 'a0'), waiting('T-002'), waiting('T-003')],
+      maxParallel: 3,
+      expected: ['T-002', 'T-003', 'T-001'],
+    },
+    {
+      name: 'starts only as many as there are free slots',
+      tasks: [started('T-001', 'running', true), waiting('T-002'), waiting('T-003'), queued('T-004', 'a0')],
+      maxParallel: 2,
+      expected: ['T-002'],
+    },
+    {
+      name: 'skips one with an open or cancelled dependency, which holds no slot',
+      tasks: [
+        started('T-001', 'blocked', false),
+        started('T-002', 'cancelled', false),
+        waiting('T-003', { dependsOn: ['T-001'] }),
+        waiting('T-004', { dependsOn: ['T-002'] }),
+        queued('T-005', 'a0'),
+      ],
+      maxParallel: 1,
+      expected: ['T-005'],
+    },
+    {
+      name: 'starts one whose hold dates from its time in the queue',
+      tasks: [waiting('T-001', { hold: { source: 'cli' } })],
+      maxParallel: 1,
+      expected: ['T-001'],
+    },
+    {
+      name: 'does not start one whose driver is still alive',
+      tasks: [{ ...waiting('T-001'), driverAlive: true }],
+      maxParallel: 2,
+      expected: [],
+    },
+  ])('$name', ({ tasks, maxParallel, expected }) => {
+    expect(tasksToStart({ tasks, maxParallel })).toEqual(expected);
+  });
+});
+
 describe('tasksToStart', () => {
   it.each<{ name: string; tasks: SlotTask[]; maxParallel: number; expected: string[] }>([
     {

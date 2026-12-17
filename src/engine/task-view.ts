@@ -19,7 +19,7 @@ export interface TaskView {
   stale: boolean;
   /** Most recent run, if any. */
   lastRun?: RunRecord;
-  /** Waiting on the human: awaiting_gate, blocked, failed, or stale. */
+  /** Waiting on the human: awaiting_gate, blocked, failed, stale, or awaiting_tasks with a cancelled dependency. */
   needsYou: boolean;
   gate: Gate | undefined;
   /** URL recorded by `fac artifact`; absent until recorded. */
@@ -28,6 +28,10 @@ export interface TaskView {
   boardsUnpublished: boolean;
   /** Ids of the tasks whose parent is this task, ascending; [] when there are none. */
   children: string[];
+  /** Ids of the dependencies that are not done, in any status of the task; [] once it is done or cancelled. */
+  waitsFor: string[];
+  /** The ids of waitsFor whose task is cancelled, so it will never be done. */
+  waitsForCancelled: string[];
   /** Questions in a valid gate.json of the current stage; undefined unless the task is awaiting_gate with one. */
   gateQuestionCount?: number;
   /** Absent when nobody has talked to the brief agent. */

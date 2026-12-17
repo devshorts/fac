@@ -42,6 +42,11 @@
 # `personas` in place of `persona` runs several personas in one stage, in order, each with its own
 # optional `sizes`. The stage fails when any of them fails, and goes back once with all their findings.
 #
+# `waitForDependencies: true` on a persona or run stage holds a task before that stage until every
+# task it depends on is done. The task is then `awaiting_tasks`: it uses no maxParallel slot and goes on
+# by itself. Set it on the first stage whose work cannot be undone. When no stage sets it, a task that
+# has started does not wait for its dependencies.
+#
 # Commands see: FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH,
 # FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, FAC_VAR_<NAME> for each entry in vars, and
 # FAC_CLI, the quoted command that runs this fac: eval "$FAC_CLI"' pr-body "$FAC_TASK_ID"'.
@@ -198,6 +203,7 @@ stages:
     description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request, queue the next parts of a split task, and queue a held task for any open medium review findings
     # The merge approval is the ci stage's gate above; a gate here would wait only after merging.
     # To merge automatically, set the ci stage's gate to `auto` or delete its gate line.
+    waitForDependencies: true
     onFail: build
     maxLoops: 1
     run: |

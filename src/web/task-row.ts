@@ -8,7 +8,13 @@ import type { DashboardResponse, NextCommand, TaskGate, TaskRow } from './web-ap
 import { FactoryError } from '../engine/errors.js';
 import { configForTask } from '../engine/task-workflow.js';
 import { findPullRequest } from '../views/pull-request-ref.js';
-import { answerCommandLine, approveCommandLine, openCommandLine, resumeCommandLine } from '../views/task-commands.js';
+import {
+  answerCommandLine,
+  approveCommandLine,
+  openCommandLine,
+  removeDependencyCommandLine,
+  resumeCommandLine,
+} from '../views/task-commands.js';
 import { readTaskFiles } from '../views/task-files.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';
@@ -36,6 +42,12 @@ function taskGate(app: FactoryAppApi, view: TaskView): TaskGate | undefined {
   }
 }
 
+function cancelledDependencyNote(taskId: string, dependencyId: string): string {
+  const command = removeDependencyCommandLine(taskId, dependencyId);
+
+  return `${dependencyId} is cancelled, so it will never be done. To go on without it, run \`${command}\`.`;
+}
+
 function nextCommand(view: TaskView): NextCommand | undefined {
   const { task } = view;
   if (!view.needsYou) {
@@ -46,6 +58,11 @@ function nextCommand(view: TaskView): NextCommand | undefined {
   }
   if (task.status === 'awaiting_gate') {
     return { kind: 'approve', command: approveCommandLine(task.id) };
+  }
+
+  const [cancelled] = view.waitsForCancelled;
+  if (task.status === 'awaiting_tasks' && cancelled !== undefined) {
+    return { kind: 'none', note: cancelledDependencyNote(task.id, cancelled) };
   }
 
   return { kind: 'resume', command: resumeCommandLine(task.id) };

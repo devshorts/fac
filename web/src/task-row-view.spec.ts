@@ -12,6 +12,15 @@ describe('task row pill', () => {
   });
 });
 
+describe('the pill of a task that waits for other tasks', () => {
+  it('is muted and says so', () => {
+    const view = taskView('T-001', { status: 'awaiting_tasks', waitsFor: ['T-002'] });
+
+    expect(pillLabel(view)).toBe('waiting on tasks');
+    expect(statusTone(view)).toBe('muted');
+  });
+});
+
 describe('in stage text', () => {
   it('stops the clock for a cancelled task', () => {
     const view = taskView('T-001', {

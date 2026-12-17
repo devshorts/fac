@@ -35,7 +35,7 @@ export interface TaskViewHeader {
   readonly powerline: boolean;
   /** The pill word, e.g. "blocked", "waiting on you", "running (stale)". */
   readonly status: string;
-  /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim paused/ready/cancelled. */
+  /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim awaiting_tasks/paused/ready/cancelled. */
   readonly statusTone: Tone;
   /** undefined unless the task waits for the person or has stopped. */
   readonly note: HeaderNote | undefined;
@@ -45,6 +45,7 @@ const PILL_WORDS: Record<TaskStatus, string> = {
   ready: 'ready',
   running: 'running',
   awaiting_gate: 'waiting on you',
+  awaiting_tasks: 'waiting on tasks',
   paused: 'paused',
   blocked: 'blocked',
   failed: 'failed',
@@ -56,6 +57,7 @@ const STATUS_TONES: Record<TaskStatus, Tone> = {
   ready: 'dim',
   running: 'cyan',
   awaiting_gate: 'yellow',
+  awaiting_tasks: 'dim',
   paused: 'dim',
   blocked: 'red',
   failed: 'red',
@@ -116,6 +118,7 @@ function noteAbout(view: TaskView, config: ConfiguredWorkflow): HeaderNote | und
       return { glyph: 'x', text: lastNoteLine(note) ?? 'needs you', keys: RETRY_ACTIONS };
     case 'failed':
       return { glyph: 'x', text: lastNoteLine(note) ?? 'did not pass', keys: RETRY_ACTIONS };
+    case 'awaiting_tasks':
     case 'cancelled':
     case 'done':
     case 'ready':

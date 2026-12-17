@@ -198,12 +198,23 @@ export function formatStatusTable(views: readonly TaskView[]): string {
     view.task.id,
     sizeLabel(view),
     view.task.stage,
-    statusLabel(view),
+    statusCell(view),
     gateLabel(view),
     view.task.title,
   ]);
 
   return formatTable(['ID', 'SIZE', 'STAGE', 'STATUS', 'GATE', 'TITLE'], rows);
+}
+
+/** The status, with the open dependencies of a task that waits for them, e.g. "awaiting_tasks (T-001)". */
+function statusCell(view: TaskView): string {
+  const waits = view.task.status === 'awaiting_tasks' && view.waitsFor.length > 0;
+
+  return waits ? `${statusLabel(view)} (${view.waitsFor.join(', ')})` : statusLabel(view);
+}
+
+function dependencyList(ids: readonly string[], cancelled: readonly string[]): string {
+  return idList(ids.map(id => (cancelled.includes(id) ? `${id} (cancelled)` : id)));
 }
 
 function idList(ids: readonly string[]): string {
@@ -222,7 +233,7 @@ function formatTaskDetail(view: TaskView, links: DependencyLinks): string {
     ['size', sizeDetailLabel(view)],
     ['status', statusLabel(view)],
     ['gate', gateLabel(view)],
-    ['waits for', idList(links.waitsFor)],
+    ['waits for', dependencyList(links.waitsFor, view.waitsForCancelled)],
     ['needed by', idList(links.neededBy)],
     ['needs you', view.needsYou ? 'yes' : 'no'],
     ['driver', view.driverAlive ? 'running' : 'not running'],

@@ -108,7 +108,7 @@ const GATE_WORDS: Readonly<Record<string, string>> = {
 
 /** What a needsYou task waits for, in words; undefined when the task does not need the user. */
 export function waitingLabel(
-  view: Pick<TaskView, 'needsYou' | 'stale' | 'task'>,
+  view: Pick<TaskView, 'needsYou' | 'stale' | 'task' | 'waitsForCancelled'>,
   keyFile: string | undefined
 ): string | undefined {
   if (!view.needsYou) {
@@ -116,6 +116,9 @@ export function waitingLabel(
   }
   if (view.stale) {
     return 'stale driver';
+  }
+  if (view.task.status === 'awaiting_tasks') {
+    return `${view.waitsForCancelled.join(', ')} cancelled`;
   }
   if (view.task.status !== 'awaiting_gate') {
     return view.task.status;

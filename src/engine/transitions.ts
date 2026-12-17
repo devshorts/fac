@@ -6,6 +6,7 @@ import {
   type InboxEvent,
   type StageFailure,
   type TaskState,
+  type TaskStatus,
   TERMINAL_STATUSES,
 } from '../tasks/task-state.js';
 import { remainingConflictFix, startConflictFix } from './conflict-fix.js';
@@ -206,8 +207,10 @@ function revise(task: TaskState, text: string, now: string): Transition {
   };
 }
 
+const HALTABLE_STATUSES: ReadonlySet<TaskStatus> = new Set(['ready', 'running', 'awaiting_tasks']);
+
 function halt(task: TaskState, note: string, now: string): Transition {
-  if (task.status !== 'ready' && task.status !== 'running') {
+  if (!HALTABLE_STATUSES.has(task.status)) {
     return ignored(task);
   }
 

@@ -102,6 +102,7 @@ describe('buildHeader', () => {
   it.each([
     { status: 'running', pill: 'running', tone: 'cyan' },
     { status: 'ready', pill: 'ready', tone: 'dim' },
+    { status: 'awaiting_tasks', pill: 'waiting on tasks', tone: 'dim' },
     { status: 'done', pill: 'done', tone: 'green' },
     { status: 'cancelled', pill: 'cancelled', tone: 'dim' },
   ] as const)('has no note for a task that is $status, even when the task has one', ({ status, pill, tone }) => {

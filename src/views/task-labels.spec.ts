@@ -93,6 +93,22 @@ describe('waitingLabel', () => {
     { name: 'blocked', view: taskView('T-001', { status: 'blocked' }), keyFile: undefined, expected: 'blocked' },
     { name: 'failed', view: taskView('T-001', { status: 'failed' }), keyFile: undefined, expected: 'failed' },
     {
+      name: 'waiting for a task that can still be done',
+      view: taskView('T-001', { status: 'awaiting_tasks', waitsFor: ['T-002'] }),
+      keyFile: undefined,
+      expected: undefined,
+    },
+    {
+      name: 'waiting for cancelled tasks',
+      view: taskView('T-001', {
+        status: 'awaiting_tasks',
+        waitsFor: ['T-002', 'T-003', 'T-004'],
+        waitsForCancelled: ['T-002', 'T-004'],
+      }),
+      keyFile: undefined,
+      expected: 'T-002, T-004 cancelled',
+    },
+    {
       name: 'questions',
       view: taskView('T-001', { status: 'awaiting_gate', stage: 'synthesize' }),
       keyFile: 'questions.md',

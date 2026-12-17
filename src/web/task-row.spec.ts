@@ -106,6 +106,21 @@ describe('buildTaskRow over a fake app', () => {
     });
   });
 
+  it('tells how to go on without a cancelled dependency', () => {
+    const app = new FakeFactoryApp(new FactoryPaths('/nowhere'), [
+      taskView('T-002', { status: 'awaiting_tasks', waitsFor: ['T-001', 'T-003'], waitsForCancelled: ['T-001'] }),
+    ]);
+
+    const row = buildTaskRow(app, new RunLogCaches(app), readTaskRowSource(app, app.getTask('T-002')));
+
+    expect(row.waiting).toBe('T-001 cancelled');
+
+    expect(row.next).toEqual({
+      kind: 'none',
+      note: 'T-001 is cancelled, so it will never be done. To go on without it, run `fac queue after T-002 T-001 --remove`.',
+    });
+  });
+
   it('takes the stages, persona and key file of an onboard task from the onboarding workflow', () => {
     const config = { ...tuiTestConfig(), personas: ShippedConfig.load().personas };
     const view = taskView('T-001', { status: 'running', stage: 'propose', kind: 'onboard' });

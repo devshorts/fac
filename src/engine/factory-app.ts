@@ -39,7 +39,7 @@ import { type OnboardingReview, OnboardingReviewReader } from '../onboard/onboar
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
-import { type QueueMove, requireKnownTask, tasksById } from '../queue/task-queue.js';
+import { type QueueMove, requireKnownTask, tasksById, waitsFor } from '../queue/task-queue.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
 import { createRunners } from '../runners/runner-registry.js';
 import { latestAgentSession } from '../tasks/agent-session.js';
@@ -61,7 +61,6 @@ import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
 import { readPrBodySources } from '../tasks/pr-body-sources.js';
 import { parseArtifactUrl, readTaskArtifact, TASK_ARTIFACT_FILE, type TaskArtifact } from '../tasks/task-artifact.js';
 import { briefHeading, TASK_BRIEF_FILE } from '../tasks/task-brief.js';
-import { childIdsByParent } from '../tasks/task-family.js';
 import {
   type AnsweredQuestion,
   type GateSource,
@@ -86,6 +85,7 @@ import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
 import { TaskCanceller } from './task-canceller.js';
 import { type TaskEntry, TaskEntryCache } from './task-entry-cache.js';
+import { TaskLinkIndex, type TaskLinks, taskNeedsYou } from './task-links.js';
 import { TaskPartQueuer } from './task-part-queuer.js';
 import { TaskQueueService } from './task-queue-service.js';
 import { TaskRenamer } from './task-renamer.js';
@@ -105,11 +105,17 @@ export interface FactoryAppOpenDeps {
   env?: RuntimeEnv;
 }
 
-const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
 const DELETABLE: readonly TaskStatus[] = [...TERMINAL_STATUSES];
-const STEERABLE: readonly TaskStatus[] = ['ready', 'running'];
+const STEERABLE: readonly TaskStatus[] = ['ready', 'running', 'awaiting_tasks'];
+
 /** An onboard task in one of these blocks a new one: it can still reach its gate or is waiting there. */
-const ACTIVE_ONBOARDING: ReadonlySet<TaskStatus> = new Set(['ready', 'running', 'awaiting_gate', 'paused']);
+const ACTIVE_ONBOARDING: ReadonlySet<TaskStatus> = new Set([
+  'ready',
+  'running',
+  'awaiting_gate',
+  'awaiting_tasks',
+  'paused',
+]);
 
 const ONBOARD_TITLE = 'Onboard fac to this repo';
 
@@ -154,7 +160,8 @@ export class FactoryApp implements FactoryAppApi {
       store: deps.store,
       maxParallel: deps.config.workflow.maxParallel,
       driverStarter: deps.driverStarter,
-      viewOf: (task, children) => this.view(task, children),
+      viewOf: (task, links) => this.view(task, links),
+      workflowOf: task => configForTask(this.config, task).workflow,
     });
 
     this.canceller = new TaskCanceller({ ...deps, queue: this.taskQueue });
@@ -321,9 +328,9 @@ export class FactoryApp implements FactoryAppApi {
 
   getTask(taskId: string): TaskView {
     const task = this.load(taskId);
-    const children = childIdsByParent(this.entries.list().map(entry => entry.task));
+    const links = new TaskLinkIndex(this.entries.list().map(entry => entry.task));
 
-    return this.view(task, children.get(taskId) ?? []);
+    return this.view(task, links.of(task));
   }
 
   inboxEvents(taskId: string): InboxEvent[] {
@@ -332,9 +339,9 @@ export class FactoryApp implements FactoryAppApi {
 
   listTasks(): TaskView[] {
     const entries = this.entries.list();
-    const children = childIdsByParent(entries.map(entry => entry.task));
+    const links = new TaskLinkIndex(entries.map(entry => entry.task));
 
-    return entries.map(entry => this.withLiveness(entry, children.get(entry.task.id) ?? []));
+    return entries.map(entry => this.withLiveness(entry, links.of(entry.task)));
   }
 
   moveQueued(taskId: string, move: QueueMove): string[] {
@@ -429,14 +436,22 @@ export class FactoryApp implements FactoryAppApi {
     this.appendGateReply(taskId, { text, source, answers: [] });
   }
 
-  /** Continues a paused, blocked or failed task; starts a ready task that has no driver, queued or not. */
+  /**
+   * Continues a paused, blocked or failed task; starts a ready task that has no driver, queued or not. Leaves a task in
+   * awaiting_tasks at rest while a dependency is open.
+   */
   resume(taskId: string, options: ResumeOptions = {}): void {
     if (options.from !== undefined) {
       this.resumeFrom(taskId, options.from);
 
       return;
     }
-    const task = this.requireStatus(taskId, ['ready', 'running', ...RESUMABLE_STATUSES], 'resume');
+    const task = this.requireStatus(taskId, ['ready', 'running', 'awaiting_tasks', ...RESUMABLE_STATUSES], 'resume');
+    if (task.status === 'awaiting_tasks') {
+      this.continueWaiting(task);
+
+      return;
+    }
     if (task.status === 'ready' || task.status === 'running') {
       if (this.deps.store.isDriverAlive(taskId)) {
         throw new FactoryError(`${taskId} is already running.`);
@@ -582,6 +597,12 @@ export class FactoryApp implements FactoryAppApi {
   /** Onboard tasks start from whatever was checked out, so only their recorded cut sha is a meaningful base. */
   private comparedBranch(kind: TaskKind): string | undefined {
     return kind === 'onboard' ? undefined : this.config.workflow.baseBranch;
+  }
+
+  private continueWaiting(task: TaskState): void {
+    if (waitsFor(task, tasksById(this.deps.store.list())).length === 0) {
+      this.ensureDriver(task.id);
+    }
   }
 
   private createTask(plan: NewTaskPlan, onWorktreeAdded: (branch: string) => void): TaskState {
@@ -875,12 +896,12 @@ export class FactoryApp implements FactoryAppApi {
     }
   }
 
-  private view(task: TaskState, children: string[]): TaskView {
-    return this.withLiveness(this.entry(task), children);
+  private view(task: TaskState, links: TaskLinks): TaskView {
+    return this.withLiveness(this.entry(task), links);
   }
 
   /** Checks the driver and the brief update on every call: either can die without changing a file. */
-  private withLiveness(entry: TaskEntry, children: string[]): TaskView {
+  private withLiveness(entry: TaskEntry, links: TaskLinks): TaskView {
     const { id, status } = entry.task;
     const driver = this.deps.store.liveDriver(id);
     const driverAlive = driver !== undefined;
@@ -888,11 +909,11 @@ export class FactoryApp implements FactoryAppApi {
 
     const view = {
       ...entry,
-      children,
+      ...links,
       driverAlive,
       ...(driver?.startedAt === undefined ? {} : { driverStartedAt: driver.startedAt }),
       stale,
-      needsYou: stale || NEEDS_YOU.has(status),
+      needsYou: taskNeedsYou({ status, stale, waitsForCancelled: links.waitsForCancelled }),
     };
 
     return entry.briefChat !== undefined && this.deps.store.isBriefUpdateRunning(id)

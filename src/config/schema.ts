@@ -133,6 +133,11 @@ export const FixWithSchema = z.union([
 /** Why a task was sent back: a rebase conflict, or any other failure of a stage with onFail. */
 export type FixCause = 'conflict' | 'failure';
 
+const waitFields = {
+  /** The task waits before this stage until every task it depends on is done; absent = false. */
+  waitForDependencies: z.boolean().optional(),
+};
+
 const fixFields = {
   /** Whether a send-back to this stage runs its personas on their lowEffort settings; absent = low-effort. */
   fixWith: FixWithSchema.optional(),
@@ -147,7 +152,13 @@ const personaFields = {
   writes: z.array(z.string()).optional(),
 };
 
-export const PersonaStageSchema = z.strictObject({ ...stageCommon, ...loopFields, ...fixFields, ...personaFields });
+export const PersonaStageSchema = z.strictObject({
+  ...stageCommon,
+  ...loopFields,
+  ...waitFields,
+  ...fixFields,
+  ...personaFields,
+});
 export type PersonaStage = z.infer<typeof PersonaStageSchema>;
 
 /** One persona of a stage that runs several. */
@@ -194,6 +205,7 @@ export const PersonaGroupStageSchema = z
   .strictObject({
     ...stageCommon,
     ...loopFields,
+    ...waitFields,
     ...fixFields,
     personas: z.array(PersonaEntrySchema).min(1),
   })
@@ -202,7 +214,12 @@ export const PersonaGroupStageSchema = z
 export type PersonaGroupStage = z.infer<typeof PersonaGroupStageSchema>;
 
 /** Runs `sh -c <run>` in the task worktree with the FAC_* environment (see engine/command-env.ts). */
-export const CommandStageSchema = z.strictObject({ ...stageCommon, ...loopFields, run: z.string().min(1) });
+export const CommandStageSchema = z.strictObject({
+  ...stageCommon,
+  ...loopFields,
+  ...waitFields,
+  run: z.string().min(1),
+});
 export type CommandStage = z.infer<typeof CommandStageSchema>;
 
 /** Removes the task worktree (branch is kept). Blocks if the worktree is dirty. */
@@ -278,6 +295,11 @@ export function loopTarget(stage: Stage): { onFail: string; maxLoops: number; co
   }
 
   return { onFail: stage.onFail, maxLoops: stage.maxLoops, conflictLoops: stage.conflictLoops };
+}
+
+/** Whether a task waits before the stage until every task it depends on is done. */
+export function waitsForDependencies(stage: Stage): boolean {
+  return 'waitForDependencies' in stage && stage.waitForDependencies === true;
 }
 
 /** claude --permission-mode used for personas with permissions: full. */

@@ -71,6 +71,26 @@ describe('fac resume', () => {
 
     expect(context.out).toEqual(['Started T-001.']);
   });
+
+  it('says what a task in awaiting_tasks waits for, and resumes it once nothing is open', async () => {
+    const h = builderRepo();
+    const first = h.newTask('First').id;
+    const second = h.newTask('Second').id;
+    h.app.addDependency(second, first);
+    h.store.save({ ...h.task(second), status: 'awaiting_tasks' });
+    const context = new RecordingCliContext(h.app);
+
+    await buildProgram(context).parseAsync(['resume', second], { from: 'user' });
+    h.store.save({ ...h.task(first), status: 'done' });
+    await buildProgram(context).parseAsync(['resume', second], { from: 'user' });
+
+    expect(context.out).toEqual([
+      `${second} waits at "build" for ${first}; it continues by itself when they are done.`,
+      `Resumed ${second}.`,
+    ]);
+
+    expect(h.starter.started).toEqual([second]);
+  });
 });
 
 describe('fac say', () => {

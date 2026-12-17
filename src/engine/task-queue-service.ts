@@ -1,3 +1,4 @@
+import type { Workflow } from '../config/schema.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { DriverStarter } from './detached-driver-starter.js';
 import type { QueuedTaskView, TaskView } from './engine-contracts.js';
@@ -18,16 +19,19 @@ import {
   startedError,
   tasksById,
 } from '../queue/task-queue.js';
-import { childIdsByParent } from '../tasks/task-family.js';
 import { type Hold, isOpen, isQueued, type TaskState } from '../tasks/task-state.js';
+import { isPastDependencyWait } from './dependency-wait.js';
 import { patchUnderDriverLock } from './driver-lock-patch.js';
 import { FactoryError } from './errors.js';
+import { TaskLinkIndex, type TaskLinks } from './task-links.js';
 
 export interface TaskQueueServiceDeps {
   store: TaskStore;
   maxParallel: number;
   driverStarter: DriverStarter;
-  viewOf: (task: TaskState, children: string[]) => TaskView;
+  viewOf: (task: TaskState, links: TaskLinks) => TaskView;
+  /** The workflow the task runs under; see configForTask. */
+  workflowOf: (task: Pick<TaskState, 'kind'>) => Workflow;
 }
 
 type QueuePatch = (task: TaskState) => TaskState;
@@ -51,7 +55,10 @@ function withHold(task: TaskState, hold: Hold | undefined): TaskState {
 export class TaskQueueService {
   constructor(private readonly deps: TaskQueueServiceDeps) {}
 
-  /** Allowed on every open task; one that has started keeps going. */
+  /**
+   * Allowed on every open task until the last stage that waits for dependencies begins; after that its work may have
+   * landed. Where no stage waits, a task that has started keeps going.
+   */
   addDependency(taskId: string, dependencyId: string): void {
     this.deps.store.editDependencies(edit => {
       const byId = tasksById(edit.tasks);
@@ -59,9 +66,16 @@ export class TaskQueueService {
       requireOpen(task);
       checkDependency(byId, taskId, dependencyId);
 
-      if (!task.dependsOn.includes(dependencyId)) {
-        edit.setDependsOn(taskId, [...task.dependsOn, dependencyId]);
+      if (task.dependsOn.includes(dependencyId)) {
+        return;
       }
+      if (isPastDependencyWait(this.deps.workflowOf(task), task)) {
+        throw new FactoryError(
+          `${taskId} is past the stage that waits for dependencies; it can no longer wait for ${dependencyId}.`
+        );
+      }
+
+      edit.setDependsOn(taskId, [...task.dependsOn, dependencyId]);
     });
   }
 
@@ -90,11 +104,11 @@ export class TaskQueueService {
 
   queue(): QueuedTaskView[] {
     const tasks = this.deps.store.list();
-    const children = childIdsByParent(tasks);
+    const links = new TaskLinkIndex(tasks);
 
     return queueEntries(tasks).map(({ task, ...entry }) => ({
       ...entry,
-      view: this.deps.viewOf(task, children.get(task.id) ?? []),
+      view: this.deps.viewOf(task, links.of(task)),
     }));
   }
 

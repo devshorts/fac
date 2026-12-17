@@ -6,6 +6,7 @@ import type { Gate } from './schema.js';
 
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { packageDefaultsDir } from './init.js';
+import { waitsForDependencies } from './schema.js';
 
 const SHIPPED_GATES: Record<string, Gate> = {
   intake: 'auto',
@@ -182,6 +183,13 @@ describe('shipped workflow', () => {
     expect(gates).toEqual(SHIPPED_GATES);
     expect(mergeIndex).toBe(ciIndex + 1);
     expect(rawWorkflow).toContain("To merge automatically, set the ci stage's gate to `auto`");
+  });
+
+  it('holds a task for its dependencies before merge only, and documents the setting', () => {
+    const waiting = ShippedConfig.load().workflow.stages.filter(waitsForDependencies);
+
+    expect(waiting.map(stage => stage.name)).toEqual(['merge']);
+    expect(shippedHeader()).toContain('waitForDependencies: true');
   });
 
   it('documents vars.check in the shipped factory.yaml', () => {

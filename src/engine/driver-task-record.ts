@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
-import type { TaskStore } from '../tasks/task-store.js';
+import type { DependencyWaitDecision, TaskStore } from '../tasks/task-store.js';
 
 export type NewRun = Omit<RunRecord, 'logPath' | 'runId' | 'startedAt'>;
 
@@ -78,6 +78,16 @@ export class TaskRecord {
       return this.current;
     }
     this.current = this.deps.store.save(next);
+
+    return this.current;
+  }
+
+  /** Applies the decision to the task as on disk and goes on from the state the store wrote. */
+  settleWait(store: Pick<TaskStore, 'settleDependencyWait'>, decide: DependencyWaitDecision): TaskState {
+    if (this.deps.halted()) {
+      return this.current;
+    }
+    this.current = store.settleDependencyWait(this.taskId, decide);
 
     return this.current;
   }

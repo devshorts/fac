@@ -1,4 +1,4 @@
-import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, ExampleSpec, Invocation, OptionSpec } from './command-spec.js';
 
@@ -173,11 +173,20 @@ function resumeCommand(context: CliContext): CommandSpec {
 
         return;
       }
-      const wasReady = app.getTask(id).task.status === 'ready';
+      const before = app.getTask(id);
       app.resume(id);
-      context.io.out(wasReady ? `Started ${id}.` : `Resumed ${id}.`);
+      context.io.out(resumeLine(before));
     },
   };
+}
+
+/** What a resume did to the task that looked like `before`. */
+function resumeLine({ task, waitsFor }: TaskView): string {
+  if (task.status === 'awaiting_tasks' && waitsFor.length > 0) {
+    return `${task.id} waits at "${task.stage}" for ${waitsFor.join(', ')}; it continues by itself when they are done.`;
+  }
+
+  return task.status === 'ready' ? `Started ${task.id}.` : `Resumed ${task.id}.`;
 }
 
 function cleanCommand(context: CliContext): CommandSpec {

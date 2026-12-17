@@ -7,6 +7,7 @@ import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { stringContaining } from '../testing/asymmetric-matchers.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
+import { waitsForDependencies } from './schema.js';
 
 const WORKFLOW = `
 stages:
@@ -232,6 +233,37 @@ describe('loadFactoryConfig', () => {
     const config = loadFactoryConfig(fixture.paths);
 
     expect(config.workflow.stages[0]).toMatchObject({ conflictLoops: 7 });
+  });
+
+  it('accepts waitForDependencies on persona, group and command stages', () => {
+    fixture.write(
+      'factory.yaml',
+      `
+stages:
+  - { name: plan, description: Plan it, persona: planner, waitForDependencies: true }
+  - { name: check, description: Check it, personas: [{ persona: planner }], waitForDependencies: true }
+  - { name: ship, description: Ship it, run: echo ship, waitForDependencies: true }
+  - { name: tidy, description: Tidy up, run: echo tidy }
+`
+    );
+
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const { stages } = loadFactoryConfig(fixture.paths).workflow;
+
+    expect(stages.map(waitsForDependencies)).toEqual([true, true, true, false]);
+  });
+
+  it('rejects waitForDependencies on a cleanup stage', () => {
+    const cleanup = '  - { name: tidy, description: Tidy up, action: cleanup, waitForDependencies: true }\n';
+    fixture.write('factory.yaml', WORKFLOW + cleanup);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    const [issue, ...others] = fixture.configError().issues;
+
+    expect(issue?.path).toMatch(/^stages\.2/);
+    expect(issue?.message).toContain('waitForDependencies');
+    expect(others).toEqual([]);
   });
 
   it('accepts a stage gateNote', () => {

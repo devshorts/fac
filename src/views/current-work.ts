@@ -20,7 +20,7 @@ export interface CurrentWork {
   readonly next: string | undefined;
 }
 
-type WorkView = Pick<TaskView, 'driverAlive' | 'needsYou' | 'stale' | 'task'>;
+type WorkView = Pick<TaskView, 'driverAlive' | 'needsYou' | 'stale' | 'task' | 'waitsForCancelled'>;
 
 export function currentWork({
   view,
@@ -54,6 +54,8 @@ function waitsFor(view: WorkView, config: ConfiguredWorkflow): string {
   switch (status) {
     case 'awaiting_gate':
       return `you to ${waitingLabel(view, gateKeyFile(config, stage)) ?? 'answer'}`;
+    case 'awaiting_tasks':
+      return 'the tasks it depends on';
     case 'running':
       return 'the next run to start';
     case 'ready':

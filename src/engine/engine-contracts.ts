@@ -94,10 +94,9 @@ export type InboxEffect =
  * reply(stage,text): if awaiting_gate and stage matches -> status ready, conflictFix removed, the stage's active
  *   lowEffortFixes entry becomes spent, effect revise; else ignored.
  * message(text): awaiting_gate -> same as reply for the current stage; other statuses -> effect chat.
- * pause: ready|running -> paused. stop: same as pause. resume: paused|blocked|failed -> ready, note cleared,
- *   loops[stage] and conflictLoops[stage] reset to 0, cycles reset to 0 when it was blocked, conflictFix and
- *   lowEffortFixes kept.
- *   Ignored otherwise.
+ * pause: ready|running|awaiting_tasks -> paused. stop: same as pause.
+ * resume: paused|blocked|failed -> ready, note cleared, loops[stage] and conflictLoops[stage] reset to 0, cycles reset
+ *   to 0 when it was blocked, conflictFix and lowEffortFixes kept. Ignored otherwise.
  * resume(from): paused|blocked|failed and resumeFromProblem undefined -> stage=from, ready, note/lastFailure/
  *   pendingFeedback/conflictFix removed, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage),
  *   cycles reset to 0 when it was blocked, an active lowEffortFixes[task.stage] becomes spent,
@@ -280,7 +279,8 @@ export interface FactoryAppApi {
    * Creates an onboard task titled "Onboard fac to this repo": worktree from HEAD, brief.md, a copy of .factory/
    * without tasks/ and worktrees/ in current/, state ready at the scan stage, queued like newTask: held when hold,
    * otherwise started by the start policy. Throws FactoryError when personas/onboarder.yaml is missing, when HEAD
-   * has no commit, or when another onboard task is ready, running, awaiting_gate or paused (the message names it).
+   * has no commit, or when another onboard task is ready, running, awaiting_gate, awaiting_tasks or paused (the
+   * message names it).
    */
   startOnboarding(input: { hold?: Hold }): NewTaskResult;
   approve(taskId: string, source: GateSource): void;
@@ -326,7 +326,8 @@ export interface FactoryAppApi {
   /** Records who paused the task and why; the driver writes both into the task's note. */
   pause(taskId: string, input: PauseInput): void;
   stop(taskId: string): void;
-  /** Continues a paused, blocked or failed task; starts a queued task at once, ignoring order and maxParallel. With
+  /** Continues a paused, blocked or failed task; starts a queued task at once, ignoring order and maxParallel. A task
+   * in awaiting_tasks stays at rest while a dependency is open and goes on by itself once none is. With
    * from, sends a paused, blocked or failed task with no live driver back to that stage; throws FactoryError before
    * writing when it may not. */
   resume(taskId: string, options?: ResumeOptions): void;
@@ -334,7 +335,8 @@ export interface FactoryAppApi {
   queue(): QueuedTaskView[];
   /** Queued tasks only. Like every queue write, applies the start policy at the end and returns the ids it started. */
   moveQueued(taskId: string, move: QueueMove): string[];
-  /** Any task that is not done or cancelled, also while its agent works. A started task keeps going. */
+  /** Any task that is not done or cancelled, also while its agent works. A started task keeps going up to the next
+   * stage with waitForDependencies. Throws FactoryError once the last such stage has begun. */
   addDependency(taskId: string, dependencyId: string): string[];
   /** The same tasks as addDependency; dependencyId may be cancelled or unknown. */
   removeDependency(taskId: string, dependencyId: string): string[];

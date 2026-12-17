@@ -23,7 +23,7 @@ export type NextCommand =
   | { kind: 'approve'; command: string }
   /** blocked or failed: `fac resume <id>`. */
   | { kind: 'resume'; command: string }
-  /** stale: task.note or "driver stopped"; no command. */
+  /** stale: task.note or "driver stopped". awaiting_tasks with a cancelled dependency: how to go on without it. */
   | { kind: 'none'; note: string };
 
 export interface TaskRow {

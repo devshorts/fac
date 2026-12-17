@@ -247,6 +247,50 @@ describe('fac status dependencies', () => {
   });
 });
 
+describe('fac status of a task that waits for other tasks', () => {
+  function waitingCli(): { cli: EverydayCli; first: string; second: string; waiting: string } {
+    const cli = new EverydayCli();
+    const [first = '', second = '', waiting = ''] = ['First', 'Second', 'Waiting'].map(t => cli.h.newTask(t).id);
+    cli.h.app.addDependency(waiting, first);
+    cli.h.app.addDependency(waiting, second);
+    cli.h.store.save({ ...cli.h.task(waiting), status: 'awaiting_tasks' });
+
+    return { cli, first, second, waiting };
+  }
+
+  it('lists the open dependencies in the STATUS column', async () => {
+    const { cli, first, second } = waitingCli();
+
+    expect(await cli.run('status')).toContain(`awaiting_tasks (${first}, ${second})`);
+
+    cli.h.store.save({ ...cli.h.task(first), status: 'done' });
+    expect(await cli.run('status')).toContain(`awaiting_tasks (${second})`);
+
+    cli.h.store.save({ ...cli.h.task(second), status: 'done' });
+    expect(await cli.run('status')).not.toContain('awaiting_tasks (');
+  });
+
+  it('marks a cancelled dependency in the detail view', async () => {
+    const { cli, first, second, waiting } = waitingCli();
+    cli.h.store.save({ ...cli.h.task(first), status: 'cancelled' });
+
+    const detail = await cli.run('status', waiting);
+
+    expect(detail).toContain('status     awaiting_tasks\n');
+    expect(detail).toContain(`waits for  ${first} (cancelled), ${second}\n`);
+    expect(detail).toContain('needs you  yes\n');
+  });
+
+  it('includes the ids in --json', async () => {
+    const { cli, first, second, waiting } = waitingCli();
+    cli.h.store.save({ ...cli.h.task(first), status: 'cancelled' });
+
+    const [view] = JSON.parse(await cli.run('status', waiting, '--json')) as TaskView[];
+
+    expect(view).toMatchObject({ waitsFor: [first, second], waitsForCancelled: [first] });
+  });
+});
+
 describe('fac status brief', () => {
   async function briefRow(f: BriefFixture): Promise<string | undefined> {
     const context = new RecordingCliContext(f.h.app);

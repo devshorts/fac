@@ -91,7 +91,7 @@ describe('TaskDriver conflict fix', () => {
       status: 'blocked',
       stage: 'pr',
       conflictLoops: { pr: 3 },
-      cycles: 2,
+      cycles: 0,
     });
 
     expect(blocked.note).toBe('rebase conflict persisted after 3 attempts; conflicting files: shared.txt');

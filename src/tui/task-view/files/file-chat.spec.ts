@@ -42,6 +42,7 @@ const ROUTES: Record<TaskStatus, FileChatRoute> = {
   running: 'say',
   paused: 'say',
   awaiting_gate: 'reply',
+  awaiting_tasks: 'say',
   blocked: 'say-then-resume',
   failed: 'say-then-resume',
   done: 'new-task',

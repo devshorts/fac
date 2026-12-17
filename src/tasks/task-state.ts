@@ -6,6 +6,8 @@ export const TaskStatusSchema = z.enum([
   'ready',
   'running',
   'awaiting_gate',
+  /** At a stage with waitForDependencies while a task it depends on is not done; continues by itself. */
+  'awaiting_tasks',
   'paused',
   'blocked',
   'failed',
@@ -175,7 +177,7 @@ export const TaskStateSchema = z.strictObject({
   size: TaskSizingSchema.optional(),
   /** Fractional-index key (fractional-indexing package); compared by code point. Read only while the task is queued. */
   queueRank: z.string().min(1).optional(),
-  /** Task ids that must be done before this task may start from the queue. */
+  /** Task ids that must be done before this task starts from the queue and before it enters a stage with waitForDependencies. */
   dependsOn: z.array(z.string().regex(TASK_ID)).default([]),
   /** The task this one is a part of; it may since have been deleted. Siblings share it; their order is dependsOn. */
   parent: z.string().regex(TASK_ID).optional(),
@@ -229,6 +231,7 @@ export type InboxEvent = z.infer<typeof InboxEventSchema>;
 /** Statuses where no driver needs to be running. */
 export const RESTING_STATUSES: ReadonlySet<TaskStatus> = new Set([
   'awaiting_gate',
+  'awaiting_tasks',
   'paused',
   'blocked',
   'failed',

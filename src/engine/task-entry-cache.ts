@@ -1,5 +1,6 @@
 import type { TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
+import type { TaskLinks } from './task-links.js';
 import type { TaskView } from './task-view.js';
 
 import { INBOX_FILE } from '../paths/factory-paths.js';
@@ -8,10 +9,10 @@ import { GATE_QUESTIONS_FILE } from '../tasks/gate-questions.js';
 import { TASK_ARTIFACT_FILE } from '../tasks/task-artifact.js';
 
 /**
- * The part of a TaskView read from the task's own files. `children` comes from other tasks' files; the rest depends on
- * which of its processes live.
+ * The part of a TaskView read from the task's own files. TaskLinks come from other tasks' files; the rest depends on
+ * them or on which of its processes live.
  */
-export type TaskEntry = Omit<TaskView, 'children' | 'driverAlive' | 'driverStartedAt' | 'needsYou' | 'stale'>;
+export type TaskEntry = Omit<TaskView, keyof TaskLinks | 'driverAlive' | 'driverStartedAt' | 'needsYou' | 'stale'>;
 
 /** The files besides state.yaml that a TaskEntry is read from. */
 const ENTRY_FILES = [TASK_ARTIFACT_FILE, GATE_QUESTIONS_FILE, BRIEF_CHAT_FILE, INBOX_FILE];

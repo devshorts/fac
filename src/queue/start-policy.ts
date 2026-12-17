@@ -19,8 +19,9 @@ export function occupiesSlot(entry: SlotTask): boolean {
 }
 
 /**
- * Ids to start now in queue order: skips held, waiting, unreadable and live-driver tasks and those whose brief is
- * being updated; at most maxParallel - occupied.
+ * Ids to start now, at most maxParallel - occupied: first the awaiting_tasks tasks with no open dependency left, in the
+ * order of `tasks`, then queued tasks in queue order. Skips tasks with open dependencies, unreadable and live-driver
+ * tasks, those whose brief is being updated, and held tasks in the queue; a hold does not stop a task that has started.
  */
 export function tasksToStart(input: { tasks: readonly SlotTask[]; maxParallel: number }): string[] {
   const free = input.maxParallel - input.tasks.filter(occupiesSlot).length;
@@ -31,8 +32,11 @@ export function tasksToStart(input: { tasks: readonly SlotTask[]; maxParallel: n
   const byId = tasksById(readableTasks(input.tasks));
   const idle = readableTasks(input.tasks.filter(entry => !occupiesSlot(entry) && !entry.briefUpdating));
 
-  return orderQueue(idle)
-    .filter(task => task.hold === undefined && waitsFor(task, byId).length === 0)
+  const waiting = idle.filter(task => task.status === 'awaiting_tasks');
+  const queued = orderQueue(idle).filter(task => task.hold === undefined);
+
+  return [...waiting, ...queued]
+    .filter(task => waitsFor(task, byId).length === 0)
     .slice(0, free)
     .map(task => task.id);
 }

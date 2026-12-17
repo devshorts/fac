@@ -34,14 +34,13 @@ import type {
 
 import { type FactoryConfig, PersonaSchema, type Workflow, WorkflowSchema } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
+import { taskNeedsYou } from '../engine/task-links.js';
 import { orderQueue, planMove, queueEntries, type QueueMove, withRanks } from '../queue/task-queue.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
 import { buildDecisionLog, type DecisionEntry, newestFirst } from '../tasks/decision-log.js';
 import { sampleChangeSet } from './changed-file-fixtures.js';
 import { FakeRunner } from './fake-runner.js';
 import { UnsuppliedFactoryApp } from './unsupplied-factory-app.js';
-
-const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
 
 export interface TaskViewOptions {
   status: TaskStatus;
@@ -57,6 +56,10 @@ export interface TaskViewOptions {
   gateQuestionCount?: number;
   queueRank?: string;
   dependsOn?: string[];
+  /** Defaults to []. */
+  waitsFor?: string[];
+  /** Defaults to []. */
+  waitsForCancelled?: string[];
   parent?: string;
   hold?: Hold;
   loops?: TaskState['loops'];
@@ -72,10 +75,11 @@ export interface TaskViewOptions {
 
 const CREATED_AT = '2026-01-01T00:00:00.000Z';
 
-/** A TaskView with defaults; needsYou = stale || status in {awaiting_gate, blocked, failed}, like the engine. */
+/** A TaskView with defaults; needsYou follows the engine's rule. */
 export function taskView(id: string, options: TaskViewOptions): TaskView {
   const stale = options.stale ?? false;
   const runs = options.runs ?? [];
+  const waitsForCancelled = options.waitsForCancelled ?? [];
   const driverAlive = options.driverAlive ?? (options.status === 'running' && !stale);
 
   return {
@@ -108,11 +112,13 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
     ...(driverAlive ? { driverStartedAt: options.driverStartedAt ?? CREATED_AT } : {}),
     stale,
     lastRun: runs.at(-1),
-    needsYou: stale || NEEDS_YOU.has(options.status),
+    needsYou: taskNeedsYou({ status: options.status, stale, waitsForCancelled }),
     gate: 'if-needed',
     ...(options.artifactUrl === undefined ? {} : { artifactUrl: options.artifactUrl }),
     boardsUnpublished: options.boardsUnpublished ?? false,
     children: [],
+    waitsFor: options.waitsFor ?? [],
+    waitsForCancelled,
     ...(options.gateQuestionCount === undefined ? {} : { gateQuestionCount: options.gateQuestionCount }),
     ...(options.briefChat === undefined ? {} : { briefChat: options.briefChat }),
   };

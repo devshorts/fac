@@ -287,6 +287,40 @@ describe('FileTaskStore', () => {
       expect(store.editDependencies(edit => edit.tasks)).toEqual([]);
     });
 
+    it('settleDependencyWait decides on the task as on disk among every readable task, and writes the result', () => {
+      const first = sampleState(store.allocateId());
+      const second = sampleState(store.allocateId());
+      store.init(first);
+      store.init(second);
+      fs.mkdirSync(paths.taskDir('T-009'));
+
+      store.editDependencies(edit => {
+        edit.setDependsOn(second.id, [first.id]);
+      });
+
+      const seen: unknown[] = [];
+
+      const settled = store.settleDependencyWait(second.id, (task, tasks) => {
+        seen.push(task.dependsOn, tasks);
+
+        return { ...task, status: 'awaiting_tasks' };
+      });
+
+      const waiting = { ...second, dependsOn: [first.id] };
+      expect(seen).toEqual([[first.id], [first, waiting]]);
+      expect(settled).toEqual({ ...waiting, status: 'awaiting_tasks' });
+      expect(store.load(second.id)).toEqual(settled);
+    });
+
+    it('settleDependencyWait leaves state.yaml alone when nothing changes', () => {
+      const task = sampleState(store.allocateId());
+      store.init(task);
+      const before = store.contentSignature(task.id, []);
+
+      expect(store.settleDependencyWait(task.id, same => same)).toEqual(task);
+      expect(store.contentSignature(task.id, [])).toBe(before);
+    });
+
     it('save waits for the process that holds the state lock', () => {
       const id = store.allocateId();
       store.init(sampleState(id));

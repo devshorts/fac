@@ -9,8 +9,10 @@ import type { AgentRunner } from '../runners/runner.js';
 import type { DriverLock, TaskStore } from '../tasks/task-store.js';
 import type { StageResult } from './engine-contracts.js';
 
+import { tasksById, waitsFor } from '../queue/task-queue.js';
 import { readBriefChat } from '../tasks/brief-chat.js';
 import { type InboxEvent, RESTING_STATUSES, type TaskState } from '../tasks/task-state.js';
+import { isWaitStage, settleDependencyWait } from './dependency-wait.js';
 import { BaseRefresher } from './driver-base-refresher.js';
 import { HeldLock } from './driver-held-lock.js';
 import { InboxReader, type UnreadEvent } from './driver-inbox-reader.js';
@@ -360,11 +362,32 @@ export class TaskDriver {
 
     for (;;) {
       revision = joinTexts([revision, await this.drainInbox(record, { deferred, handledCursor })]);
+      if (!this.halted) {
+        this.settleDependencies(record);
+      }
       if (this.halted || RESTING_STATUSES.has(record.state.status)) {
         return record.state;
       }
       revision = await this.advance(record, { revision, deferred });
     }
+  }
+
+  /** Holds the task before a stage that waits for its dependencies, or lets a waiting task go on. */
+  private settleDependencies(record: TaskRecord): void {
+    const { config, store } = this.deps;
+    const { workflow } = config;
+    if (!isWaitStage(workflow, record.state.stage) && record.state.status !== 'awaiting_tasks') {
+      return;
+    }
+
+    record.settleWait(store, (task, tasks) =>
+      settleDependencyWait({
+        task,
+        workflow,
+        openDependencies: waitsFor(task, tasksById(tasks)),
+        now: record.nowIso(),
+      })
+    );
   }
 
   private takeEvent(record: TaskRecord, deferred: InboxEvent[]): NextEvent | undefined {

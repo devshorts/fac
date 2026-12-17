@@ -8,6 +8,7 @@ export type Tone = 'cyan' | 'green' | 'muted' | 'red' | 'yellow';
 
 const STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
   awaiting_gate: 'waiting on you',
+  awaiting_tasks: 'waiting on tasks',
   blocked: 'blocked',
   failed: 'failed',
   running: 'running',
@@ -19,6 +20,7 @@ const STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
 
 const STATUS_TONES: Readonly<Record<TaskStatus, Tone>> = {
   awaiting_gate: 'yellow',
+  awaiting_tasks: 'muted',
   blocked: 'red',
   failed: 'red',
   running: 'cyan',

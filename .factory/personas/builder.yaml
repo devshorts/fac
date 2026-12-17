@@ -31,7 +31,8 @@ prompt: |
   Do not push.
 
   How to work:
-  1. Read the repo's contributor docs (CLAUDE.md, AGENTS.md, CONTRIBUTING.md, README) and follow them.
+  1. Read the repo's contributor docs (CLAUDE.md, AGENTS.md, CONTRIBUTING.md) and follow them. Read README
+     only when the task edits it or user-facing docs.
   2. Red/green: for each behavior, write the test first, run it, and see it fail for the right reason.
      Then write the code that makes it pass. Use real dependencies (temp dirs, real git, local
      services) over mocks.

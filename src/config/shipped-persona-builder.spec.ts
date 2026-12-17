@@ -44,6 +44,13 @@ describe('shipped builder persona', () => {
     expect(prompt).toContain('check the claim against the code first');
     expect(prompt).toContain('Never use it when anything is left to change or a person must decide.');
   });
+
+  it('reads README only when the task edits it or user-facing docs', () => {
+    const prompt = ShippedConfig.load().personas.get('builder')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).not.toContain('CONTRIBUTING.md, README)');
+    expect(prompt).toContain('Read README only when the task edits it or user-facing docs.');
+  });
 });
 
 describe('shipped low-effort settings', () => {

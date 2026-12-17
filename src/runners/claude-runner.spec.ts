@@ -41,6 +41,18 @@ function failedStartLine(reason?: string): string {
 
 const HOOK_LINE = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: 'old-session' });
 const MISSING_SESSION_LINE = requiredValue(readFixture('claude-missing-session.ndjson')[0], 'missing-session line');
+
+function errorResultLine(text: string): string {
+  return JSON.stringify({
+    type: 'result',
+    subtype: 'success',
+    is_error: true,
+    api_error_status: 429,
+    result: text,
+    session_id: SESSION,
+  });
+}
+
 const KEEP_ALIVE = JSON.stringify({ type: 'keep_alive' });
 
 function sentTexts(child: ScriptedProcess): unknown[] {
@@ -554,7 +566,7 @@ describe('ClaudeRunner exit grace', () => {
       exitCode: 0,
       turnTexts: ['done'],
       stopped: false,
-      note: exitGraceNote(60_000),
+      note: exitGraceNote(60_000, false),
     });
 
     expect(scheduler.scheduledCount).toBe(1);
@@ -610,6 +622,59 @@ describe('ClaudeRunner exit grace', () => {
     expect(launcher.spawnedAt(0).killed).toBe(false);
     expect(scheduler.pendingCount).toBe(0);
     expect(outcome).toEqual({ sessionId: SESSION, exitCode: 0, turnTexts: ['done'], stopped: false });
+  });
+
+  it('fails a run that it ends after an error result', async () => {
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(errorResultLine('usage limit reached'));
+        },
+      ]);
+    });
+
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    await graceArmed(1);
+    scheduler.advance(60_000);
+    const outcome = await running;
+
+    expect(launcher.spawnedAt(0).killed).toBe(true);
+
+    expect(outcome).toEqual({
+      sessionId: SESSION,
+      exitCode: 1,
+      turnTexts: ['usage limit reached'],
+      stopped: false,
+      note: 'claude did not exit after its last result, which was an error; fac ended it after 60s',
+    });
+
+    const lastLine = requiredValue(factory.logLines().at(-1), 'last log line');
+    expect(JSON.parse(lastLine)).toEqual({ type: 'fac_note', text: outcome.note });
+  });
+
+  it('passes a run that it ends when a later result follows an error result', async () => {
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          factory.channel.queueMessage('try again');
+          child.emit(errorResultLine('overloaded'));
+        },
+        () => {
+          child.emit(resultLine('done'));
+        },
+      ]);
+    });
+
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create({ pollMs: 60_000 }));
+    await graceArmed(1);
+    scheduler.advance(60_000);
+    const outcome = await running;
+
+    expect(outcome).toMatchObject({
+      exitCode: 0,
+      turnTexts: ['overloaded', 'done'],
+      note: 'claude did not exit after its last result; fac ended it after 60s',
+    });
   });
 
   it('honours a custom exit grace', async () => {

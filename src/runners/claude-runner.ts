@@ -32,8 +32,10 @@ export interface ClaudeRunnerOptions {
   scheduler?: TimerScheduler;
 }
 
-export function exitGraceNote(graceMs: number): string {
-  return `claude did not exit after its last result; fac ended it after ${Math.round(graceMs / 1000)}s`;
+export function exitGraceNote(graceMs: number, lastResultIsError: boolean): string {
+  const lastResult = lastResultIsError ? 'its last result, which was an error' : 'its last result';
+
+  return `claude did not exit after ${lastResult}; fac ended it after ${Math.round(graceMs / 1000)}s`;
 }
 
 interface ClaudeRunInput {
@@ -61,6 +63,7 @@ class ClaudeRun {
   private readonly exitGraceMs: number;
   private graceTimer: ScheduledTimer | undefined;
   private groupKilled: Promise<void> | undefined;
+  private lastResultIsError = false;
   private readonly log: RunLog;
   private pauseRequested = false;
   private readonly request: RunRequest;
@@ -115,13 +118,13 @@ class ClaudeRun {
 
       return {
         sessionId: this.sessionId,
-        exitCode: this.endedByGrace && !this.sessionMissing ? 0 : exitCode,
+        exitCode: this.endedByGrace && !this.sessionMissing ? this.graceExitCode() : exitCode,
         turnTexts: this.turnTexts,
         stopped: this.stopped,
         tokens: this.usage.tokens(),
         sessionCostUsd: this.usage.sessionCostUsd(),
         ...(this.sessionMissing ? { sessionMissing: true } : {}),
-        ...(this.endedByGrace ? { note: exitGraceNote(this.exitGraceMs) } : {}),
+        ...(this.endedByGrace ? { note: this.graceNote() } : {}),
       };
     } finally {
       clearInterval(timer);
@@ -169,6 +172,7 @@ class ClaudeRun {
       return;
     }
     this.awaitingResume = false;
+    this.lastResultIsError = line.isError;
     this.turnTexts.push(line.text);
     this.usage.addTokens(line.tokens);
     this.usage.reportSessionCost(line.sessionCostUsd);
@@ -185,7 +189,7 @@ class ClaudeRun {
       return;
     }
     this.endedByGrace = true;
-    this.log.appendNote(exitGraceNote(this.exitGraceMs));
+    this.log.appendNote(this.graceNote());
     this.groupKilled = this.child.kill();
   }
 
@@ -194,6 +198,15 @@ class ClaudeRun {
     if (this.stdinOpen) {
       this.closeStdin();
     }
+  }
+
+  /** The code of a killed child says nothing about the work, so the last result decides. */
+  private graceExitCode(): number {
+    return this.lastResultIsError ? 1 : 0;
+  }
+
+  private graceNote(): string {
+    return exitGraceNote(this.exitGraceMs, this.lastResultIsError);
   }
 
   private handleLine(raw: string): void {

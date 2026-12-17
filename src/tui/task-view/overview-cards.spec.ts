@@ -9,6 +9,7 @@ import { taskView } from '../../testing/fake-factory-app.js';
 import { RunTimes } from '../../testing/run-times.js';
 import { TastingWorkflow } from '../../testing/tasting-workflow.js';
 import { buildStageTimeline } from '../../views/stage-timeline.js';
+import { displayWidth } from '../text/display-width.js';
 import { lineText, type StyledLine } from '../text/styled-text.js';
 import { perCard } from './overview-card-specs.js';
 import { compactCards, overviewTextCards } from './overview-cards.js';
@@ -56,6 +57,10 @@ function cardsOf(sources: CardSources = {}) {
 
 function texts({ lines }: { readonly lines: readonly StyledLine[] }): string[] {
   return lines.map(lineText);
+}
+
+function rowsWiderThan(width: number, card: { readonly lines: readonly StyledLine[] }): string[] {
+  return texts(card).filter(text => displayWidth(text) > width);
 }
 
 function failure(context: string): StageFailure {
@@ -179,13 +184,40 @@ describe('Sent back reason', () => {
     expect(sentBack.lines[1]?.spans[0]?.tone).toBe('dim');
   });
 
+  it('keeps the words of a reason with several lines apart', () => {
+    const lastFailure = { ...failure(''), reason: 'Cannot apply:\n  bad check' };
+
+    expect(texts(cardsOf({ lastFailure }).sentBack)).toEqual(['taste: Cannot apply: bad check']);
+  });
+
   it.each([
     { status: 'blocked', stage: 'taste', subtitle: 'blocked, not sent back' },
-    { status: 'failed', stage: 'taste', subtitle: 'failed, not sent back' },
     { status: 'blocked', stage: 'cook', subtitle: undefined },
     { status: 'running', stage: 'taste', subtitle: undefined },
   ] as const)('reads "$subtitle" for a task that is $status at $stage', ({ status, stage, subtitle }) => {
     expect(cardsOf({ status, stage, lastFailure: failure('') }).sentBack.subtitle).toBe(subtitle);
+  });
+
+  it('has no subtitle when the stage sent the task back and then ended in an error', () => {
+    const { sentBack } = cardsOf({ status: 'failed', stage: 'taste', lastFailure: failure('') });
+
+    expect(texts(sentBack)).toEqual(['taste: heat verdict FAIL']);
+    expect(sentBack.subtitle).toBeUndefined();
+  });
+
+  it('expands the tabs of a finding before it wraps the line', () => {
+    const context = '## heat.md\n\n## Findings\n- Too hot:\n\tif (hot)\tstir();';
+    const { sentBack } = cardsOf({ lastFailure: failure(context), width: 20 });
+
+    expect(texts(sentBack).slice(-2)).toEqual(['    if (hot)   ', '  stir();']);
+    expect(rowsWiderThan(20, sentBack)).toEqual([]);
+  });
+
+  it('drops the escape sequences and control characters of the reason and the findings', () => {
+    const context = '## heat.md\n\n## Findings\n- The \u001B[31msauce\u001B[0m\u0007 burns';
+    const lastFailure = { ...failure(context), reason: 'heat \u001B[1mverdict\u001B[0m\u0008 FAIL' };
+
+    expect(texts(cardsOf({ lastFailure }).sentBack)).toEqual(['taste: heat verdict FAIL', '- The sauce burns']);
   });
 });
 
@@ -231,6 +263,18 @@ describe('Changes', () => {
     const { changes } = cardsOf({ changes: read({ committed }), width: 30 });
 
     expect(texts(changes)[1]).toBe('packages/a-v...  1 file  +5 -2');
+  });
+
+  it('expands the tabs and drops the escape sequences of a directory name before it aligns the counts', () => {
+    const committed = [
+      { path: 'a\tb\u001B[31mc\u001B[0m/a.ts', insertions: 5, deletions: 2 },
+      { path: 'docs/a.md', insertions: 1, deletions: 0 },
+    ];
+
+    const { changes } = cardsOf({ changes: read({ committed }), width: 22 });
+
+    expect(texts(changes).slice(1)).toEqual(['a   bc  1 file  +5 -2', 'docs    1 file  +1 -0']);
+    expect(rowsWiderThan(22, changes)).toEqual([]);
   });
 });
 

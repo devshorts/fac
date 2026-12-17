@@ -4,6 +4,7 @@ import type { WorktreeChangesRead } from '../dashboard/use-worktree-changes.js';
 import { type ChangesSummary, type DirectoryChanges, summarizeDirectories } from '../../views/change-directories.js';
 import { diffTotalsParts } from '../../views/change-size.js';
 import { span, type StyledLine } from '../text/styled-text.js';
+import { terminalText } from '../text/terminal-text.js';
 import { clipSpans, truncateText, wrapSpans } from '../text/word-wrap.js';
 
 /** Directories listed before the rest are only counted. */
@@ -48,7 +49,7 @@ function summaryLines({ totals, directories }: ChangesSummary, width: number): S
 function directoryLines(directories: readonly DirectoryChanges[], width: number): StyledLine[] {
   const counts = countColumns(directories);
   const nameWidth = Math.max(width - GAP.length - (counts[0]?.length ?? 0), 0);
-  const names = directories.map(({ directory }) => truncateText(directory, nameWidth));
+  const names = directories.map(({ directory }) => truncateText(terminalText(directory), nameWidth));
   const longest = Math.max(...names.map(name => name.length));
 
   return names.map((name, index) => ({

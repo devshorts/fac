@@ -1,3 +1,4 @@
+import type { TaskState } from '../../tasks/task-state.js';
 import type { SentBackReason } from '../../views/sent-back-reason.js';
 import type { StageTimeline } from '../../views/stage-timeline.js';
 import type { WorktreeChangesRead } from '../dashboard/use-worktree-changes.js';
@@ -5,8 +6,8 @@ import type { OverviewCard } from './overview-card-specs.js';
 import type { RowRange, StageTimelineDrawing } from './stage-timeline-view.js';
 import type { TaskViewModel } from './task-view-model.js';
 
+import { onOneLine } from '../../config/one-line.js';
 import { briefLead } from '../../tasks/pr-body-sources.js';
-import { isStopped, type TaskState } from '../../tasks/task-state.js';
 import { currentWork } from '../../views/current-work.js';
 import { formatDuration } from '../../views/duration-label.js';
 import { sentBackReason } from '../../views/sent-back-reason.js';
@@ -83,20 +84,28 @@ function sentBackCard({ view, config }: TaskViewModel['overview'], width: number
     : { lines: sentBackLines(reason, width), subtitle: stoppedLabel(view.task) };
 }
 
-/** Set when the last failure stopped the task where it was instead of sending it back. */
+/**
+ * Set when the last failure blocked the task instead of sending it back. A failed task has no label: a stage error keeps
+ * the `lastFailure` of an earlier send-back.
+ */
 function stoppedLabel({ lastFailure, stage, status }: TaskState): string | undefined {
-  return isStopped(status) && lastFailure?.stage === stage ? `${status}, not sent back` : undefined;
+  return status === 'blocked' && lastFailure?.stage === stage ? 'blocked, not sent back' : undefined;
 }
 
 function sentBackLines({ stage, reason, findings }: SentBackReason, width: number): StyledLine[] {
-  const heading = wrapSpans([span(`${stage}:`, 'text', { bold: true }), span(` ${reason}`, 'text')], {
-    width,
-    indent: 0,
-  });
+  const heading = wrapSpans(
+    [span(`${stage}:`, 'text', { bold: true }), span(` ${terminalText(onOneLine(reason))}`, 'text')],
+    {
+      width,
+      indent: 0,
+    }
+  );
 
   const excerpts = findings.flatMap(({ file, lines }) => [
-    ...(findings.length > 1 && file !== undefined ? wrapSpans([span(file, 'dim')], { width, indent: 0 }) : []),
-    ...lines.flatMap(line => wrapSpans([span(line, 'text')], { width, indent: BULLET_INDENT })),
+    ...(findings.length > 1 && file !== undefined
+      ? wrapSpans([span(terminalText(file), 'dim')], { width, indent: 0 })
+      : []),
+    ...lines.flatMap(line => wrapSpans([span(terminalText(line), 'text')], { width, indent: BULLET_INDENT })),
   ]);
 
   return [...heading, ...excerpts];

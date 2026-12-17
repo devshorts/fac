@@ -107,6 +107,36 @@ describe('TaskDriver low-effort fix of a failure', () => {
   });
 });
 
+/** Fails the first time it runs for a task. */
+const FAILS_ONCE = 'test -e "$FAC_TASK_DIR/plated" || { touch "$FAC_TASK_DIR/plated"; exit 1; }';
+
+function runsOf(task: TaskState, persona: string) {
+  return task.runs.filter(run => run.persona === persona).map(modelOf);
+}
+
+describe('TaskDriver low-effort fix of a stage with a personas list', () => {
+  it('reruns each persona on its own lowEffort block, and one without a block on its own model', async () => {
+    const { task } = await driveTasting(
+      {
+        plate: { run: FAILS_ONCE, onFail: 'taste' },
+        personas: {
+          salt: PERSONA,
+          heat: { model: 'opus', lowEffort: { model: 'haiku', effort: 'medium' } },
+          sour: { model: 'opus' },
+        },
+      },
+      ...tasteRound(),
+      ...tasteRound(),
+      serve()
+    );
+
+    expect(task).toMatchObject({ status: 'done', loops: { plate: 1 } });
+    expect(runsOf(task, 'salt')).toEqual([DEFAULT, LOW]);
+    expect(runsOf(task, 'heat')).toEqual([DEFAULT, { model: 'haiku', effort: 'medium' }]);
+    expect(runsOf(task, 'sour')).toEqual([DEFAULT, DEFAULT]);
+  });
+});
+
 /** Drives a task that conflicts at pr once, and returns the requests of its first build and of the conflict fix. */
 async function driveConflict(options: ConflictFixScenarioOptions): Promise<[first: RunRequest, fix: RunRequest]> {
   const scenario = ConflictFixScenario.create(options);

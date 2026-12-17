@@ -815,6 +815,17 @@ stages:
   });
 
   it.each([
+    { yaml: 'default', fixWith: 'default' },
+    { yaml: '{ conflict: low-effort, failure: default }', fixWith: { conflict: 'low-effort', failure: 'default' } },
+  ])('loads fixWith: $yaml on a stage with a personas list', ({ yaml, fixWith }) => {
+    const personas = `personas: [{ persona: planner }]\n    fixWith: ${yaml}\n`;
+    fixture.write('factory.yaml', WORKFLOW.replace('persona: planner\n', personas));
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    expect(loadFactoryConfig(fixture.paths).workflow.stages[0]).toMatchObject({ fixWith });
+  });
+
+  it.each([
     {
       name: 'an unknown value',
       yaml: WORKFLOW.replace('persona: planner\n', 'persona: planner\n    fixWith: cheap\n'),

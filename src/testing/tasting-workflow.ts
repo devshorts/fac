@@ -32,6 +32,8 @@ export interface TastingOptions {
   personas?: Partial<Record<Taster, Partial<PersonaInput>>>;
   /** Merged into the `taste` stage. */
   taste?: Pick<GroupStageInput, 'beforeGate' | 'gate' | 'gateNote' | 'maxLoops' | 'sizes' | 'sizeCap'>;
+  /** Merged into the `plate` stage. */
+  plate?: Partial<Pick<Extract<StageInput, { run: unknown }>, 'onFail' | 'run'>>;
   /** Merged into the `serve` stage. */
   serve?: Pick<StageInput, 'skipUnless'>;
   vars?: WorkflowInput['vars'];
@@ -165,7 +167,7 @@ export class TastingWorkflow {
   }
 
   private workflow(): WorkflowInput {
-    const { cook, entries, taste, serve, vars } = this.options;
+    const { cook, entries, taste, plate, serve, vars } = this.options;
 
     return {
       vars,
@@ -179,7 +181,7 @@ export class TastingWorkflow {
           maxLoops: 1,
           ...taste,
         },
-        { name: 'plate', description: 'Plate the dish', run: 'true' },
+        { name: 'plate', description: 'Plate the dish', run: 'true', ...plate },
         { name: 'serve', description: 'Serve the dish', persona: 'waiter', ...serve },
       ],
     };

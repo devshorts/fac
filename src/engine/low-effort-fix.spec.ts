@@ -33,6 +33,23 @@ describe('fixModelOf', () => {
     });
   });
 
+  it.each<{ fixWith: FixWith | undefined; conflict: FixModel; failure: FixModel }>([
+    { fixWith: undefined, conflict: 'low-effort', failure: 'low-effort' },
+    { fixWith: 'default', conflict: 'default', failure: 'default' },
+    { fixWith: { failure: 'default' }, conflict: 'low-effort', failure: 'default' },
+  ])('reads $fixWith on a stage with a personas list', ({ fixWith, conflict, failure }) => {
+    const workflow = EngineFixtures.workflow({
+      stages: [{ name: 'review', description: 'Review', personas: [{ persona: 'reviewer' }], fixWith }],
+    });
+
+    const review = requireStage(workflow, 'review');
+
+    expect({ conflict: fixModelOf(review, 'conflict'), failure: fixModelOf(review, 'failure') }).toEqual({
+      conflict,
+      failure,
+    });
+  });
+
   it('is default for a stage that runs no persona', () => {
     expect(fixModelOf(requireStage(workflowWith(), 'check'), 'conflict')).toBe('default');
   });

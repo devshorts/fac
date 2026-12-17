@@ -21,7 +21,7 @@ const FOLD_MARKERS: Readonly<Record<TaskFold['kind'], string>> = {
 };
 
 export interface TaskGraphColumns {
-  /** Longest tree lines with the mark after them, at most half the width. */
+  /** Longest tree lines with the mark after them, at most half the width but never less than the mark. */
   readonly tree: number;
   /** Both include the two-space gap. */
   readonly stage: number;
@@ -40,7 +40,7 @@ interface GraphLineRequest {
 /** Columns sized over every line of the graph, so they do not move while it scrolls. */
 export function taskGraphColumns(content: GraphListContent, width: number): TaskGraphColumns {
   const longest = Math.max(0, ...content.entries.map(entry => entry.node.prefix.length));
-  const tree = Math.min(longest + MARK_WIDTH, Math.floor(width / 2));
+  const tree = Math.max(MARK_WIDTH, Math.min(longest + MARK_WIDTH, Math.floor(width / 2)));
   const room = width - tree - FOLD_MARKER_WIDTH - ID_WIDTH - MIN_TITLE_WIDTH;
 
   return { tree, ...stageStatusWidths(content.rows, room) };
@@ -53,6 +53,10 @@ export function foldMarkerColumn(columns: TaskGraphColumns): number {
 
 /** Lines that do not fit lose their left part: the branch next to the task says more than the rails before it. */
 function fittedPrefix(prefix: string, width: number): string {
+  if (width <= 0) {
+    return '';
+  }
+
   return prefix.length <= width ? prefix : `${TREE_GLYPHS.cut}${prefix.slice(prefix.length - width + 1)}`;
 }
 

@@ -44,6 +44,14 @@ const BRANCHED = [
   taskView('T-003', { status: 'ready', queueRank: 'a1', dependsOn: ['T-001'] }),
 ];
 
+describe('taskGraphColumns', () => {
+  it.each([0, 1, 2, 3, 4])('keeps room for the mark in a list %i columns wide', width => {
+    const content = graphListContent(dashboardRows(BRANCHED, true), new Set(), new Set());
+
+    expect(taskGraphColumns(content, width).tree).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe('taskGraphLine', () => {
   it('puts the fold marker, id, stage, status and title after the tree, in aligned columns', () => {
     expect(graphLines(BRANCHED).map(lineText)).toEqual([
@@ -162,6 +170,18 @@ describe('taskGraphLine', () => {
     expect(lines.at(-1)?.slice(0, 30)).toBe(`\u2026${' '.repeat(25)}\u2514\u2500 \u25cb`);
     expect(lines.at(-1)?.slice(30)).toMatch(/^ {3}T-119 {2}/);
     expect(lines.filter(text => text.length > 60)).toEqual([]);
+  });
+
+  it.each([0, 1, 2, 3, 4])('draws a parent and its child within a list %i columns wide', width => {
+    const family = [
+      taskView('T-001', { status: 'running' }),
+      taskView('T-002', { status: 'ready', dependsOn: ['T-001'] }),
+    ];
+
+    const lines = graphLines(family, { width, selectedId: 'T-001' }).map(lineText);
+
+    expect(lines).toHaveLength(2);
+    expect(lines.filter(text => text.length > width)).toEqual([]);
   });
 });
 

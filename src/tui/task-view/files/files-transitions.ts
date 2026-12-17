@@ -1,7 +1,9 @@
 import type { ChangedFile } from '../../../git/change-set.js';
 
 import { clampIndex } from '../../clamp.js';
+import { toggled } from '../../toggled.js';
 import { CHANGE_LINE_CAP, DIFF_START, type ViewState } from '../task-view-state.js';
+import { type ChangeTreeRow, cursorIndex } from './change-tree.js';
 import { diffRowCount, shownHunkRows } from './diff-lines.js';
 import { type DiffWindow, hunkOnScreen, scrollToHunk, stepHunk } from './hunk-selection.js';
 
@@ -20,11 +22,38 @@ export function resolveChange(state: ViewState, files: readonly ChangedFile[]): 
   return { ...diff, change, changePath: file.path, hunk };
 }
 
-/** Selects a changed file at the top of its diff; the diff stays where it is when the file is selected already. */
-export function selectChange(state: ViewState, index: number, paths: readonly string[]): ViewState {
-  const change = clampIndex(index, paths.length);
+/**
+ * Puts the cursor on a row. A folder leaves the selected file and its diff alone; another file starts at the top of its
+ * diff.
+ */
+export function selectRow(state: ViewState, row: ChangeTreeRow): ViewState {
+  if (row.kind === 'directory') {
+    return { ...state, changeFolder: row.path };
+  }
+  const onFile = { ...state, changeFolder: undefined };
 
-  return change === state.change ? state : { ...state, ...DIFF_START, change, changePath: paths[change] };
+  return row.index === state.change
+    ? onFile
+    : { ...onFile, ...DIFF_START, change: row.index, changePath: row.file.path };
+}
+
+/** The state with the cursor on a row that shows, whatever a reload, a collapse or a search did to the rows. */
+export function resolveCursor(state: ViewState, rows: readonly ChangeTreeRow[]): ViewState {
+  const row = rows[cursorIndex(rows, state) ?? 0];
+
+  return row === undefined ? state : selectRow(state, row);
+}
+
+/** Collapses the folder, or expands it. */
+export function toggleFolder(state: ViewState, path: string): ViewState {
+  return { ...state, collapsed: toggled(state.collapsed, path) };
+}
+
+/** Filters the tree by path. Text takes the cursor off a folder, so that resolveCursor finds a match. */
+export function searchChanges(state: ViewState, text: string): ViewState {
+  const changeSearch = text.trim();
+
+  return { ...state, changeSearch, changeFolder: changeSearch === '' ? state.changeFolder : undefined };
 }
 
 /** The selection after a scroll: a message must name lines the user can see. */

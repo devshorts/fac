@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import { addedFile, changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
 import { CHANGE_LINE_CAP, INITIAL_VIEW, type ViewState } from '../task-view-state.js';
-import { moveHunk, openFileChat, resolveChange, showMoreDiff } from './files-transitions.js';
+import { changeTreeRows } from './change-tree.js';
+import {
+  moveHunk,
+  openFileChat,
+  resolveChange,
+  resolveCursor,
+  searchChanges,
+  selectRow,
+  showMoreDiff,
+  toggleFolder,
+} from './files-transitions.js';
 
 function at(overrides: Partial<ViewState>): ViewState {
   return { ...INITIAL_VIEW, tab: 'files', ...overrides };
@@ -48,6 +58,82 @@ describe('resolveChange', () => {
       });
     }
   );
+});
+
+describe('the cursor of the tree', () => {
+  const TREE = [changedFile('lib/one.ts'), changedFile('src/a/two.ts'), changedFile('src/b/three.ts')];
+  const ON_TWO = at({ change: 1, changePath: 'src/a/two.ts', scroll: 4, hunk: 1, diffLimit: 1000 });
+  const DIFF_OF_TWO = { change: 1, changePath: 'src/a/two.ts', scroll: 4, hunk: 1, diffLimit: 1000 };
+
+  function resolved(state: ViewState, files = TREE): ViewState {
+    return resolveCursor(state, changeTreeRows(files, state));
+  }
+
+  it('stays on a folder with the diff of the selected file where it was', () => {
+    const [folder] = changeTreeRows(TREE, INITIAL_VIEW);
+    expect(folder).toMatchObject({ path: 'lib/' });
+
+    const state = folder === undefined ? ON_TWO : selectRow(ON_TWO, folder);
+
+    expect(resolved(state)).toEqual({ ...ON_TWO, changeFolder: 'lib/' });
+  });
+
+  it('starts another file at the top of its diff, and returns to the selected one where it was', () => {
+    const rows = changeTreeRows(TREE, INITIAL_VIEW);
+    const onFolder = { ...ON_TWO, changeFolder: 'src/' };
+    const select = (index: number) => rows.filter(row => row.kind === 'file' && row.index === index);
+
+    expect(select(1).map(row => selectRow(onFolder, row))).toEqual([ON_TWO]);
+
+    expect(select(2).map(row => selectRow(onFolder, row))).toEqual([
+      { ...ON_TWO, change: 2, changePath: 'src/b/three.ts', scroll: 0, hunk: 0, diffLimit: CHANGE_LINE_CAP },
+    ]);
+  });
+
+  it('moves from a file to the collapsed folder that hides it, and back once it opens', () => {
+    const hidden = resolved(toggleFolder(ON_TWO, 'src/'));
+    expect(hidden).toMatchObject({ ...DIFF_OF_TWO, changeFolder: 'src/' });
+
+    const opened = resolved(toggleFolder(hidden, 'src/'));
+    expect(opened).toMatchObject({ ...DIFF_OF_TWO, changeFolder: 'src/' });
+    expect([...opened.collapsed]).toEqual([]);
+  });
+
+  it('stays on the selected file while it matches, else moves to the first match', () => {
+    expect(resolved(searchChanges(ON_TWO, ' TWO '))).toEqual({ ...ON_TWO, changeSearch: 'TWO' });
+
+    expect(resolved(searchChanges(ON_TWO, 'three'))).toMatchObject({
+      change: 2,
+      changePath: 'src/b/three.ts',
+      scroll: 0,
+    });
+  });
+
+  it('keeps the selection when nothing matches and after the search is cleared', () => {
+    const unmatched = searchChanges(ON_TWO, 'zebra');
+    expect(resolved(unmatched)).toBe(unmatched);
+
+    expect(resolved(searchChanges(unmatched, ''))).toEqual(ON_TWO);
+  });
+
+  it('leaves a folder for the matches of a search, and keeps the folder collapsed', () => {
+    const collapsed = resolved(toggleFolder(ON_TWO, 'src/'));
+
+    const searching = resolved(searchChanges(collapsed, 'two'));
+    expect(searching).toMatchObject({ ...DIFF_OF_TWO, changeFolder: undefined });
+
+    expect(resolved(searchChanges(searching, ''))).toMatchObject({ ...DIFF_OF_TWO, changeFolder: 'src/' });
+  });
+
+  it('follows a folder that a reload joins with its only child', () => {
+    const state = { ...ON_TWO, changeFolder: 'src/' };
+
+    expect(resolved(state, TREE.slice(0, 2)).changeFolder).toBe('src/a/');
+  });
+
+  it('keeps the state with no files', () => {
+    expect(resolved(ON_TWO, [])).toBe(ON_TWO);
+  });
 });
 
 describe('moveHunk', () => {

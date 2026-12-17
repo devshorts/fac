@@ -91,14 +91,14 @@ describe('Files tab', () => {
     const h = await openFiles();
 
     expect(h.frame()).toContain('2 files +31 -1, 1 uncommitted');
-    expect(h.frame()).toMatch(/^\S +src\/ /m);
+    expect(h.frame()).toMatch(/^\S {5}\u25be src\/ /m);
     expect(h.frame()).toMatch(/> \* M {3}app\.ts +\+31 -0/);
     expect(h.frame()).toContain('src/app.ts  modified, committed + uncommitted');
     expect(selectedHunkHeader(h)).toContain('alpha');
     expect(h.frame()).toContain('beta  * uncommitted');
 
     expect(h.footerRow().trimEnd()).toBe(
-      'up/down pick file  right/enter read diff  m ask  u refresh  esc back to tabs'
+      'up/down pick file  right read diff  space fold  / find  m ask  esc back to tabs  u refresh'
     );
 
     expect(h.styledFrame().styleOf('+first')?.fg).toBe(PALETTE.green);
@@ -153,32 +153,11 @@ describe('Files tab', () => {
     expect(h.frame()).toContain('src/app.ts  modified, committed + uncommitted');
   });
 
-  it('moves from file to file past the directories', async () => {
-    const h = await openFiles({
-      changes: sampleChangeSet(['lib/one.ts', 'src/a/two.ts', 'src/b/three.ts'].map(path => changedFile(path))),
-    });
-
-    expect(h.frame()).toContain('lib/one.ts  modified');
-
-    await h.press('j');
-    expect(h.frame()).toContain('src/a/two.ts  modified');
-    await h.press(KEYS.down);
-    expect(h.frame()).toContain('src/b/three.ts  modified');
-    await h.press('k');
-    expect(h.frame()).toContain('src/a/two.ts  modified');
-    await h.press(KEYS.up);
-    expect(h.frame()).toContain('lib/one.ts  modified');
-    expect(h.tabCue()).toBe('panel');
-
-    await h.press(KEYS.up);
-    expect(h.tabCue()).toBe('tabs');
-  });
-
-  it('focuses the list and keeps the file on a click on a directory', async () => {
+  it('focuses the list, selects the directory and keeps the diff on a click on a directory', async () => {
     const h = await openFiles();
     const firstFile = h.cellOf('> * M   app.ts');
     const directory = { x: firstFile.x, y: firstFile.y - 1 };
-    expect(h.frame().split('\n')[directory.y]?.slice(directory.x)).toMatch(/^ {6}src\/ /);
+    expect(h.frame().split('\n')[directory.y]?.slice(directory.x)).toMatch(/^ {4}\u25be src\/ /);
 
     await h.press('j', KEYS.right);
     expect(h.frame()).toContain('src/other.ts  modified');
@@ -187,6 +166,7 @@ describe('Files tab', () => {
     await h.click(directory);
 
     expect(h.footerRow()).toContain('pick file');
+    expect(h.frame()).toContain('>   \u25be src/');
     expect(h.frame()).toContain('src/other.ts  modified');
   });
 

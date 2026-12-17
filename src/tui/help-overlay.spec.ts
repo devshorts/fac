@@ -153,11 +153,13 @@ describe('helpLines', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const start = text.indexOf('Task view: Files');
 
-    expect(text.slice(start + 1, start + 15).map(line => line.split(/ {2,}/))).toEqual([
-      ['up/k', 'Select the previous changed file; at the top, focus the tab bar'],
-      ['down/j', 'Select the next changed file'],
-      ['right/enter/l', "Show the selected file's diff"],
-      ['esc', 'Focus the tab bar'],
+    expect(text.slice(start + 1, start + 17).map(line => line.split(/ {2,}/))).toEqual([
+      ['up/k', 'Select the previous row; at the top, focus the tab bar'],
+      ['down/j', 'Select the next file or folder'],
+      ['right/enter/l', "Show the selected file's diff; on a folder, expand or enter it"],
+      ['space', 'Collapse or expand the selected folder'],
+      ['/', 'Find changed files by path; enter keeps the search'],
+      ['esc', 'Clear the search, or focus the tab bar'],
       ['up/k', 'Scroll the diff up'],
       ['down/j', 'Scroll the diff down'],
       ['[', 'Select the previous hunk'],

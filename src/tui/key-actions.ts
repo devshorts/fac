@@ -66,6 +66,11 @@ export interface PendingAnswers extends AnsweredCount {
 
 export type PendingConfirm = PendingAnswers | PendingApproval | PendingSplit;
 
+export interface ChangeTreeControls {
+  /** Files tab: collapses the folder, or expands it. */
+  toggleFolder(path: string): void;
+}
+
 export interface TaskGraphControls {
   /** Switches the task list between the flat list and the dependency graph. */
   toggleTaskGraph(): void;
@@ -76,7 +81,7 @@ export interface TaskGraphControls {
 }
 
 /** What the key handlers may do to the screen. */
-export interface TuiControls extends TaskGraphControls {
+export interface TuiControls extends ChangeTreeControls, TaskGraphControls {
   notify(text: string): void;
   notifyError(text: string): void;
   /** Empties the status row; a cancel that is armed or being checked is aborted instead, which says so there. */
@@ -106,7 +111,7 @@ export interface TuiControls extends TaskGraphControls {
   /** Closes the prompt either of the two opened. */
   closeConfirm(): void;
   toggleAll(): void;
-  /** Opens the search input with the text of the active search. */
+  /** Opens the search input of the task list, or of the Files tab while it shows, with the text of the active search. */
   openSearch(): void;
   /** Shows every task again and keeps the selection; does nothing with no search. */
   clearSearch(): void;
@@ -185,6 +190,8 @@ export interface KeyActionDeps extends FeatureDeps<KeyAction>, TaskGraphDeps {
   readonly armedCancel: ArmedCancel | undefined;
   /** The task list shows only the tasks a search matches. */
   readonly searching: boolean;
+  /** Files tab: the folder under the cursor, and whether only the files a search matches show. */
+  readonly changeTree: { readonly folder: string | undefined; readonly searching: boolean };
   /** The Overview's selected artifact link; set only while Overview shows one. copy and open act on it. */
   readonly selectedLink: string | undefined;
   /** The selected task's valid gate, on the dashboard or in the task view, focused or not. */
@@ -365,11 +372,19 @@ function queuePosition(app: FactoryAppApi, taskId: string): { position: number; 
   return { position, length: queue.length };
 }
 
-/** " (press esc)" with the key that clears the search; empty when none does. */
-function clearSearchHint(deps: KeyActionDeps): string {
-  const key = deps.firstKey('clear-search', 'dashboard');
-
+/** " (press esc)"; empty when no key is bound. */
+function pressHint(key: string | undefined): string {
   return key === undefined ? '' : ` (press ${key})`;
+}
+
+/** Names the key that clears the search of the task list. */
+function clearSearchHint(deps: KeyActionDeps): string {
+  return pressHint(deps.firstKey('clear-search', 'dashboard'));
+}
+
+/** Why a fold key does nothing during a search. `hint` names the key that clears it. */
+function foldBlockedBySearch(hint: string): string {
+  return `Clear the search first${hint}: it shows every match.`;
 }
 
 /** A move by one place can pass a task the search hides, so the user would not see where the task went. */
@@ -422,7 +437,7 @@ function foldBlocked(deps: KeyActionDeps): string | undefined {
     return key === undefined ? 'Show the task graph first.' : `Press ${key} to show the task graph first.`;
   }
 
-  return deps.searching ? `Clear the search first${clearSearchHint(deps)}: it shows every match.` : undefined;
+  return deps.searching ? foldBlockedBySearch(clearSearchHint(deps)) : undefined;
 }
 
 function toggleFold(deps: KeyActionDeps): void {
@@ -439,6 +454,21 @@ function toggleFold(deps: KeyActionDeps): void {
     return;
   }
   deps.controls.toggleFold(task.id);
+}
+
+function toggleFolder(deps: KeyActionDeps): void {
+  const { folder, searching } = deps.changeTree;
+  if (searching) {
+    deps.controls.notify(foldBlockedBySearch(pressHint(deps.firstKey('nav-back', 'files'))));
+
+    return;
+  }
+  if (folder === undefined) {
+    deps.controls.notify('Select a folder to collapse it.');
+
+    return;
+  }
+  deps.controls.toggleFolder(folder);
 }
 
 function toggleAllFolds(deps: KeyActionDeps): void {
@@ -646,6 +676,7 @@ const CORE_CHANGES_TASKS: Record<CoreDispatchedAction, boolean> = {
   'toggle-mouse': false,
   'toggle-task-graph': false,
   'toggle-fold': false,
+  'toggle-folder': false,
   'toggle-all-folds': false,
   'toggle-edit-mode': false,
   'help-close': false,
@@ -795,6 +826,9 @@ function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActi
     },
     'toggle-fold': () => {
       toggleFold(deps);
+    },
+    'toggle-folder': () => {
+      toggleFolder(deps);
     },
     'toggle-all-folds': () => {
       toggleAllFolds(deps);

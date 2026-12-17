@@ -4,9 +4,9 @@ import type { TaskListContent } from './task-list-content.js';
 import { linkedTasks } from '../../graph/linked-tasks.js';
 import { Card } from '../card.js';
 import { useKeyBindings } from '../key-bindings-context.js';
+import { noMatchText } from '../text-search.js';
 import { plainLine, type StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
-import { truncateText } from '../text/word-wrap.js';
 import { type DashboardLayout, dividerEdge } from './dashboard-layout.js';
 import { taskGraphColumns, taskGraphLine } from './task-graph-lines.js';
 import { taskRowColumns, taskRowEntries, taskRowLine } from './task-list-lines.js';
@@ -96,10 +96,6 @@ function listTitle({ content, showAll, search }: TaskListProps): string {
   return `Tasks${showAll ? ' (all)' : ''}${search.length === 0 ? '' : ` matching "${search}"`}`;
 }
 
-function noMatchText(search: string, width: number): string {
-  return truncateText(`No task matches "${search}".`, width);
-}
-
 function noTasksText(what: 'open tasks' | 'tasks', newTaskKey: string | undefined): string {
   const create = newTaskKey === undefined ? 'Run fac new' : `Press ${newTaskKey}`;
 
@@ -108,7 +104,7 @@ function noTasksText(what: 'open tasks' | 'tasks', newTaskKey: string | undefine
 
 function emptyText({ content, search, layout }: TaskListProps, newTaskKey: string | undefined): string {
   if (search.length > 0) {
-    return noMatchText(search, layout.listWidth);
+    return noMatchText('task', { text: search, width: layout.listWidth });
   }
 
   return noTasksText(content.dependencies === undefined ? 'tasks' : 'open tasks', newTaskKey);

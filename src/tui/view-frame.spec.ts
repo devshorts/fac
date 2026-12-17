@@ -230,7 +230,8 @@ describe('buildViewFrame on the Files tab', () => {
   it('feeds the diff to the focus machine and the hit regions', () => {
     const frame = filesFrameAt({ scroll: 10 });
 
-    expect(frame.focus).toMatchObject({ changePaths: ['a.ts', 'b.ts'], hunkRows: [0, 12], lineCount: 24 });
+    expect(frame.focus).toMatchObject({ changeCount: 2, hunkRows: [0, 12], lineCount: 24 });
+    expect(frame.focus.changeRows.map(row => row.kind === 'file' && row.file.path)).toEqual(['a.ts', 'b.ts']);
     expect(panesDrawn(frame)).toEqual(['files-diff']);
     const { diff } = filesPaneOf(frame).layout.files;
 
@@ -299,6 +300,15 @@ describe('buildViewFrame on a Files tree longer than its card', () => {
     changedFile(`src/dir-${Math.floor(index / 5)}/file-${String(index).padStart(2, '0')}.ts`)
   );
 
+  /** `src/`, then each directory above its five files. */
+  const ROW_LABELS = [
+    'src/',
+    ...Array.from({ length: 8 }, (_, dir) => [
+      `dir-${dir}/`,
+      ...FILES.slice(dir * 5, dir * 5 + 5).map(file => file.path.slice(-'file-00.ts'.length)),
+    ]).flat(),
+  ];
+
   /** Each line of the tree on screen, with what a press on it hits. */
   function treeLines(size: TerminalSize, change: number) {
     const frame = buildViewFrame({
@@ -333,25 +343,30 @@ describe('buildViewFrame on a Files tree longer than its card', () => {
     FILES.forEach((file, change) => {
       const selected = treeLines(size, change).filter(line => line.text.startsWith('> '));
 
-      expect(selected.map(line => line.hit)).toEqual([{ kind: 'pane', pane: 'files-list', row: change }]);
-      expect(selected[0]?.text).toContain(file.path.slice(-'file-00.ts'.length));
+      const name = file.path.slice(-'file-00.ts'.length);
+
+      expect(selected.map(line => line.hit)).toEqual([
+        { kind: 'pane', pane: 'files-list', row: ROW_LABELS.indexOf(name) },
+      ]);
+
+      expect(selected[0]?.text).toContain(name);
     });
   });
 
   it.each([
     { columns: 120, rows: 30 },
     { columns: 80, rows: 24 },
-  ])('hits the file each line names, and no file on a directory line, at $columns x $rows', size => {
+  ])('hits the file or directory each line names, at $columns x $rows', size => {
     const lines = FILES.flatMap((_, change) => treeLines(size, change));
 
     const named = lines.map(({ text }) => {
-      const index = /file-(\d+)\.ts/.exec(text)?.[1];
+      const label = /file-\d+\.ts|dir-\d\/|src\//.exec(text)?.[0] ?? '';
 
-      return { kind: 'pane', pane: 'files-list', row: index === undefined ? undefined : Number(index) };
+      return { kind: 'pane', pane: 'files-list', row: ROW_LABELS.indexOf(label) };
     });
 
     expect(lines.map(line => line.hit)).toEqual(named);
-    expect(named.some(hit => hit.row === undefined)).toBe(true);
+    expect(new Set(named.map(hit => hit.row)).size).toBeGreaterThan(FILES.length);
   });
 });
 

@@ -406,7 +406,9 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | up/k, down/j                 | Overview: scroll the focused card, or select a link in Links when it has any; esc returns to the tab bar                                                                                                                                                          |
 | esc                          | step back one level: task file or diff, its list, tab bar, task list; clear the search and the status message or error; close overlays, any prompt, the stage picker and an input; in vim mode, the first esc in an input goes to NORMAL and the second closes it |
 | up/k, down/j, right/l, enter | Context: pick a task file, then right/l or enter reads it; esc returns to the list                                                                                                                                                                                |
-| up/k, down/j, right/l, enter | Files: pick a changed file, then right/l or enter shows its diff; esc returns to the list                                                                                                                                                                         |
+| up/k, down/j, right/l, enter | Files: pick a changed file or a folder, then right/l or enter shows the diff, or expands or enters the folder; esc clears the search, then returns to the tab bar                                                                                                 |
+| space                        | Files: collapse or expand the selected folder                                                                                                                                                                                                                     |
+| /                            | Files: find changed files by path as you type; enter keeps the search, esc clears it                                                                                                                                                                              |
 | [, ]                         | Files, in a diff: select the previous or next hunk                                                                                                                                                                                                                |
 | e                            | Files, in a diff: show more lines of a long diff                                                                                                                                                                                                                  |
 | u                            | Files and Overview: read the changes from git again                                                                                                                                                                                                               |
@@ -541,7 +543,8 @@ The tabs:
 - Brief: brief.md rendered as markdown.
 - Context: the task files each stage writes for the next ones, with a reader pane for the selected one.
 - Files: the files the task changed against its base branch, with the selected file's diff. `*` marks
-  uncommitted edits. `m` sends the agent a message about the selected lines.
+  uncommitted edits. `m` sends the agent a message about the selected lines. A folder collapsed with `space`
+  shows how many changed files it hides, and a `/` search shows its matches in collapsed folders too.
 - Log: the output of the latest run, under a title that names the model and effort of a persona run.
 
 Every screen re-lays out when the terminal is resized.

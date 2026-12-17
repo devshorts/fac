@@ -333,7 +333,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'new-task-text')).toBeUndefined();
   });
 
-  it('moves between hunks, shows more, reloads and asks from the Files tab', () => {
+  it('folds, searches, moves between hunks, shows more, reloads and asks from the Files tab', () => {
     (['files', 'diff'] as const).forEach(scope => {
       expect(DEFAULT_KEY_BINDINGS.resolve('m', inkKey(), scope)).toBe('focus-file-chat');
       expect(DEFAULT_KEY_BINDINGS.resolve('u', inkKey(), scope)).toBe('refresh-changes');
@@ -342,6 +342,9 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     });
 
     expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'files')).toBe('nav-right');
+    expect(DEFAULT_KEY_BINDINGS.resolve(' ', inkKey(), 'files')).toBe('toggle-folder');
+    expect(DEFAULT_KEY_BINDINGS.resolve('/', inkKey(), 'files')).toBe('search');
+    expect(DEFAULT_KEY_BINDINGS.resolve('/', inkKey(), 'diff')).toBeUndefined();
     expect(DEFAULT_KEY_BINDINGS.resolve('[', inkKey(), 'diff')).toBe('prev-hunk');
     expect(DEFAULT_KEY_BINDINGS.resolve(']', inkKey(), 'diff')).toBe('next-hunk');
     expect(DEFAULT_KEY_BINDINGS.resolve('e', inkKey(), 'diff')).toBe('show-more');
@@ -470,7 +473,10 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     { scope: 'text', expected: 'up/down scroll  esc back to tabs' },
     { scope: 'context', expected: 'up/down pick file  right/enter read it  esc back to tabs' },
     { scope: 'reader', expected: 'up/down scroll  esc back to context' },
-    { scope: 'files', expected: 'up/down pick file  right/enter read diff  m ask  u refresh  esc back to tabs' },
+    {
+      scope: 'files',
+      expected: 'up/down pick file  right read diff  space fold  / find  m ask  esc back to tabs  u refresh',
+    },
     { scope: 'diff', expected: 'up/down scroll  [/] hunk  e show more  m ask  esc back to files' },
     { scope: 'files-input', expected: 'enter send  esc leave input' },
     { scope: 'input', expected: 'enter send  up/down scroll  tab expand tools  esc leave input' },

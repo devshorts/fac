@@ -83,6 +83,7 @@ export type CoreAction =
   | 'toggle-all-folds'
   | 'toggle-edit-mode'
   | 'toggle-fold'
+  | 'toggle-folder'
   | 'toggle-internals'
   | 'toggle-mouse'
   | 'toggle-task-graph'
@@ -624,7 +625,7 @@ const FILES_ROWS: readonly CoreBinding[] = [
     action: 'nav-up',
     scopes: FILES,
     keys: ['up', 'k'],
-    description: 'Select the previous changed file; at the top, focus the tab bar',
+    description: 'Select the previous row; at the top, focus the tab bar',
     footer: { label: 'pick file', actions: ['nav-up', 'nav-down'] },
     helpSection: 'files',
   },
@@ -632,22 +633,38 @@ const FILES_ROWS: readonly CoreBinding[] = [
     action: 'nav-down',
     scopes: FILES,
     keys: ['down', 'j'],
-    description: 'Select the next changed file',
+    description: 'Select the next file or folder',
     helpSection: 'files',
   },
   {
     action: 'nav-right',
     scopes: FILES,
     keys: ['right', 'enter', 'l'],
-    description: "Show the selected file's diff",
-    footer: { label: 'read diff', count: 2 },
+    description: "Show the selected file's diff; on a folder, expand or enter it",
+    footer: { label: 'read diff', count: 1 },
+    helpSection: 'files',
+  },
+  {
+    action: 'toggle-folder',
+    scopes: FILES,
+    keys: ['space'],
+    description: 'Collapse or expand the selected folder',
+    footer: { label: 'fold' },
+    helpSection: 'files',
+  },
+  {
+    action: 'search',
+    scopes: FILES,
+    keys: ['/'],
+    description: 'Find changed files by path; enter keeps the search',
+    footer: { label: 'find' },
     helpSection: 'files',
   },
   {
     action: 'nav-back',
     scopes: FILES,
     keys: ['esc'],
-    description: 'Focus the tab bar',
+    description: 'Clear the search, or focus the tab bar',
     footer: { label: 'back to tabs', order: 3 },
     helpSection: 'files',
   },
@@ -682,7 +699,7 @@ const FILES_ROWS: readonly CoreBinding[] = [
     scopes: [...FILES, ...DIFF],
     keys: ['u'],
     description: 'Reload the changes from git',
-    footer: { label: 'refresh', scopes: FILES, order: 2 },
+    footer: { label: 'refresh', scopes: FILES, order: 4 },
     helpSection: 'files',
   },
   {

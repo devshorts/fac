@@ -74,7 +74,7 @@ export function overviewPane(card: OverviewCard): OverviewPaneId {
 export type HitTarget =
   /** tab: index of the tab. */
   | { readonly kind: 'tab'; readonly tab: number }
-  /** row: content index at the hit row (context-list and files-list: file index; files-diff: hunk index; dashboard-list: task index). fold: on the fold marker of that row. */
+  /** row: content index at the hit row (context-list: file index; files-list: tree row index; files-diff: hunk index; dashboard-list: task index). fold: on the fold marker of that row. */
   | { readonly kind: 'pane'; readonly pane: PaneId; readonly row: number | undefined; readonly fold?: true }
   /** linkIndex: index into ArtifactsSummary.links of a selectable link. pane: the pane it is in. */
   | {
@@ -282,8 +282,8 @@ function contextRegions(request: {
 
 /** What the Files tab shows, beside the diff's lines. */
 export interface FilesRegionsInput {
-  /** File index on each visible list line, top first; undefined for a directory row. */
-  readonly listFiles: readonly (number | undefined)[];
+  /** Tree row index of each visible list line, top first. */
+  readonly listItems: readonly number[];
   readonly hunkRows: readonly number[];
 }
 
@@ -318,14 +318,14 @@ function filesRegions(request: {
 
   return [
     paneRegion(list, 'files-list'),
-    ...lineItemRegions({ box: list, pane: 'files-list', rows: listRows, lineItems: changes.listFiles }),
+    ...lineItemRegions({ box: list, pane: 'files-list', rows: listRows, lineItems: changes.listItems }),
     paneRegion(diff, 'files-diff'),
     ...diffRowRegions(layout, panes['files-diff'], changes.hunkRows),
     ...(input === undefined ? [] : [paneRegion(input, 'files-input')]),
   ];
 }
 
-const NO_CHANGES: FilesRegionsInput = { listFiles: [], hunkRows: [] };
+const NO_CHANGES: FilesRegionsInput = { listItems: [], hunkRows: [] };
 
 /** One pane of the shown tab, from the layout and lines its component draws. */
 export type PaneRegionsInput =

@@ -6,9 +6,10 @@ import type { ChangesRead } from './changes-read.js';
 import { addedFile, changedFile, changedHunk, sampleChangeSet } from '../../../testing/changed-file-fixtures.js';
 import { lineText, span, type StyledLine } from '../../text/styled-text.js';
 import { INITIAL_VIEW, type ViewState } from '../task-view-state.js';
+import { changeTreeRows } from './change-tree.js';
 import { diffPane, filesListLines, filesStatusLines, type FilesTabData } from './files-panes.js';
 
-const LIST = { listWidth: 36, listRows: 5 };
+const LIST = { listWidth: 36, listRows: 5, tree: [] };
 const KEYS = { reload: 'u', showMore: 'e' };
 
 function at(overrides: Partial<ViewState> = {}): ViewState {
@@ -76,6 +77,31 @@ describe('the Files tab with no file to show', () => {
     },
   ])('$name', ({ changes, list, diff }) => {
     expect(stateOf(changes)).toEqual({ list, diff, heading: undefined });
+  });
+});
+
+describe('the Files tab during a search', () => {
+  const FILES = [changedFile('lib/one.ts'), changedFile('src/two.ts')];
+
+  function listOf(changeSearch: string) {
+    const state = at({ changeSearch });
+
+    return shownText(filesListLines(read(FILES), state, { ...LIST, tree: changeTreeRows(FILES, state) }));
+  }
+
+  it('counts the matches in place of the summary', () => {
+    expect(listOf('two')).toEqual([
+      ['1 of 2 files matching "two"', 'text'],
+      ['    \u25be src/', 'dim'],
+      [expect.stringContaining('two.ts'), 'ink'],
+    ]);
+  });
+
+  it('names the text that no file matches', () => {
+    expect(listOf('zebra')).toEqual([
+      ['0 of 2 files matching "zebra"', 'text'],
+      ['No file matches "zebra".', 'dim'],
+    ]);
   });
 });
 

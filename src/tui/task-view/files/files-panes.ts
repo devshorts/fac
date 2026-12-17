@@ -4,13 +4,14 @@ import type { ChangesRead } from './changes-read.js';
 
 import { commitStateLabel } from '../../../views/changed-files.js';
 import { filesDiffWidth, type FilesLayout, type FilesTabRows } from '../../screen-layout.js';
+import { noMatchText } from '../../text-search.js';
 import { plainLine, span, type Span, type StyledLine } from '../../text/styled-text.js';
 import { terminalText } from '../../text/terminal-text.js';
 import { clipSpans, cutLines, wrapSpans } from '../../text/word-wrap.js';
-import { changeTreeWindow } from './change-tree.js';
+import { type ChangeTreeRow, changeTreeRows, changeTreeWindow, cursorIndex } from './change-tree.js';
 import { diffLines } from './diff-lines.js';
-import { changeListLines, changeSummaryLine } from './file-list-lines.js';
-import { resolveChange } from './files-transitions.js';
+import { changeListLines, changeSummaryLine, searchSummaryLine } from './file-list-lines.js';
+import { resolveChange, resolveCursor } from './files-transitions.js';
 
 /** The outcome of the last message sent from the Files tab, shown under the diff in place of the position. */
 export interface FileChatStatus {
@@ -48,8 +49,8 @@ export interface DiffPane {
 /** What the Files tab draws. */
 export interface FilesFrame {
   readonly list: readonly StyledLine[];
-  /** File index on each visible list line under the summary; undefined for a directory. Empty with no files. */
-  readonly listFiles: readonly (number | undefined)[];
+  /** Index in FilesSelection.tree of each visible list line under the summary. */
+  readonly listItems: readonly number[];
   readonly diff: DiffPane;
   readonly status: readonly StyledLine[];
 }
@@ -66,10 +67,10 @@ function changedFilesOf(changes: ChangesRead): readonly ChangedFile[] {
 /** The list card's rows: the summary and the visible files, or why there are none. */
 export function filesListLines(
   changes: ChangesRead,
-  state: Pick<ViewState, 'change' | 'focus'>,
-  layout: Pick<FilesLayout, 'listRows' | 'listWidth'>
+  state: ViewState,
+  layout: Pick<FilesLayout, 'listRows' | 'listWidth'> & { readonly tree: readonly ChangeTreeRow[] }
 ): StyledLine[] {
-  const { listWidth: width, listRows: rows } = layout;
+  const { listWidth: width, listRows: rows, tree } = layout;
   if (changes.kind === 'loading') {
     return [READING_LINE];
   }
@@ -80,15 +81,19 @@ export function filesListLines(
   if (set.source.kind === 'gone') {
     return [plainLine('No changes to show.', 'dim')];
   }
-  const summary = changeSummaryLine(set, width);
   if (set.files.length === 0) {
-    return [summary, plainLine('No changes yet.', 'dim')];
+    return [changeSummaryLine(set, width), plainLine('No changes yet.', 'dim')];
   }
+  const cursor = cursorIndex(tree, state);
+  const lines = changeListLines(set.files, { tree, cursor, focused: state.focus === 'panel', width, rows });
+  const text = state.changeSearch;
+  if (text === '') {
+    return [changeSummaryLine(set, width), ...lines];
+  }
+  const matches = tree.filter(row => row.kind === 'file').length;
+  const summary = searchSummaryLine({ matches, total: set.files.length }, text, width);
 
-  return [
-    summary,
-    ...changeListLines(set.files, { selected: state.change, focused: state.focus === 'panel', width, rows }),
-  ];
+  return matches === 0 ? [summary, plainLine(noMatchText('file', { text, width }), 'dim')] : [summary, ...lines];
 }
 
 function noChangesText(source: ChangeSource): string {
@@ -204,7 +209,10 @@ export function filesStatusLines(
 export interface FilesSelection {
   /** The view state resolved against the changed files. */
   readonly shown: ViewState;
-  readonly changePaths: readonly string[];
+  /** Every row of the list, before it is cut to the rows on screen. */
+  readonly tree: readonly ChangeTreeRow[];
+  /** Changed files before any filter. */
+  readonly changeCount: number;
   readonly rows: FilesTabRows;
 }
 
@@ -214,25 +222,26 @@ export function filesSelection(
   columns: number
 ): FilesSelection {
   const files = changedFilesOf(changes);
-  const shown = resolveChange(viewState, files);
+  const tree = changeTreeRows(files, viewState);
+  const shown = resolveCursor(resolveChange(viewState, files), tree);
 
   return {
     shown,
-    changePaths: files.map(file => file.path),
+    tree,
+    changeCount: files.length,
     rows: { inputOpen: shown.focus === 'input', statusRows: statusRowCount(message, filesDiffWidth(columns)) },
   };
 }
 
 export function filesFrame(
   data: FilesTabData,
-  request: { diff: DiffPane; state: ViewState; scroll: number; layout: FilesLayout }
+  request: { tree: readonly ChangeTreeRow[]; diff: DiffPane; state: ViewState; scroll: number; layout: FilesLayout }
 ): FilesFrame {
-  const { diff, state, scroll, layout } = request;
-  const treeRows = changeTreeWindow(changedFilesOf(data.changes), state.change, layout.listRows);
+  const { tree, diff, state, scroll, layout } = request;
 
   return {
-    list: filesListLines(data.changes, state, layout),
-    listFiles: treeRows.map(row => (row.kind === 'file' ? row.index : undefined)),
+    list: filesListLines(data.changes, state, { ...layout, tree }),
+    listItems: changeTreeWindow(tree, cursorIndex(tree, state), layout.listRows).map(line => line.index),
     diff,
     status: filesStatusLines(data, {
       pane: diff,

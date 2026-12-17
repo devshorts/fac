@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { HitTarget } from '../hit-regions.js';
 import type { MouseEvent } from '../terminal/mouse-events.js';
 
+import { changedFile } from '../../testing/changed-file-fixtures.js';
 import { column, DEFAULT_TABS, pane as layoutPane, row, treeOf } from '../../testing/layout-trees.js';
 import { overviewPane } from '../hit-regions.js';
+import { changeTreeRows } from './files/change-tree.js';
 import { OVERVIEW_CARD_SPECS, type OverviewCard, perCard } from './overview-card-specs.js';
 import {
   type FocusContext,
@@ -33,11 +35,19 @@ const FOUR_PLACES = taskViewTabs(
   treeOf(['Work', row(column(layoutPane('now'), layoutPane('links')), row(layoutPane('chat'), layoutPane('log')))])
 );
 
+function rowsOf(paths: readonly string[], view: Partial<ViewState> = {}) {
+  return changeTreeRows(
+    paths.map(path => changedFile(path)),
+    { ...INITIAL_VIEW, ...view }
+  );
+}
+
 const CONTEXT: FocusContext = {
   tabs: DEFAULT_TABS,
   others: {},
   fileCount: 3,
-  changePaths: ['a.ts', 'b.ts', 'c.ts'],
+  changeRows: rowsOf(['a.ts', 'b.ts', 'c.ts']),
+  changeCount: 3,
   hunkRows: [0, 6, 20],
   linkCount: 2,
   lineCount: 40,
@@ -153,7 +163,7 @@ const FOCUS_ROWS: readonly FocusRow[] = [
     name: 'Files list with no files + right stays',
     state: at({ tab: 'files', focus: 'panel' }),
     key: 'right',
-    context: { changePaths: [] },
+    context: { changeRows: [], changeCount: 0 },
     expected: { focus: 'panel' },
   },
   {
@@ -878,12 +888,102 @@ describe('stepMouse over a pane without the keys', () => {
   });
 });
 
+describe('the rows of the Files tree', () => {
+  const PATHS = ['lib/one.ts', 'src/two.ts'];
+  /** On lib/one.ts, scrolled in its diff. Rows: lib/, one.ts, src/, two.ts. */
+  const ON_FILE = at({ tab: 'files', focus: 'panel', changePath: 'lib/one.ts', scroll: 6, hunk: 1 });
+  const ON_SRC = { ...ON_FILE, changeFolder: 'src/' };
+  const COLLAPSED = { ...ON_SRC, collapsed: new Set(['src/']) };
+  const DIFF_OF_ONE = { change: 0, changePath: 'lib/one.ts', scroll: 6, hunk: 1 };
+
+  function contextOf(state: ViewState): FocusContext {
+    return { ...CONTEXT, changeRows: rowsOf(PATHS, state), changeCount: PATHS.length };
+  }
+
+  it.each<{ name: string; state: ViewState; key: FocusKey; expected: Partial<ViewState> }>([
+    {
+      name: 'down goes from a file to the next folder, keeping the diff',
+      state: ON_FILE,
+      key: 'down',
+      expected: { ...DIFF_OF_ONE, changeFolder: 'src/' },
+    },
+    {
+      name: 'down goes from a folder to its first file',
+      state: ON_SRC,
+      key: 'down',
+      expected: { change: 1, changePath: 'src/two.ts', changeFolder: undefined, scroll: 0, hunk: 0 },
+    },
+    {
+      name: 'down stays on a collapsed folder at the end',
+      state: COLLAPSED,
+      key: 'down',
+      expected: { ...DIFF_OF_ONE, changeFolder: 'src/', focus: 'panel' },
+    },
+    {
+      name: 'up goes from a folder to the file above, where its diff was',
+      state: ON_SRC,
+      key: 'up',
+      expected: { ...DIFF_OF_ONE, changeFolder: undefined },
+    },
+    {
+      name: 'up on the first folder returns to the tab bar',
+      state: { ...ON_FILE, changeFolder: 'lib/' },
+      key: 'up',
+      expected: { focus: 'tabs', changeFolder: 'lib/' },
+    },
+    {
+      name: 'right expands a collapsed folder and stays on it',
+      state: COLLAPSED,
+      key: 'right',
+      expected: { ...DIFF_OF_ONE, changeFolder: 'src/', collapsed: new Set(), focus: 'panel' },
+    },
+    {
+      name: 'right steps into an expanded folder',
+      state: ON_SRC,
+      key: 'right',
+      expected: { change: 1, changeFolder: undefined, focus: 'panel' },
+    },
+    {
+      name: 'esc clears a search first and keeps the focus',
+      state: { ...ON_FILE, changeSearch: 'one' },
+      key: 'esc',
+      expected: { ...DIFF_OF_ONE, changeSearch: '', focus: 'panel' },
+    },
+  ])('$name', ({ state, key, expected }) => {
+    expect(stepFocus(state, key, contextOf(state))).toEqual({
+      state: expect.objectContaining(expected) as ViewState,
+      closeView: false,
+    });
+  });
+
+  it.each([
+    { name: 'the wheel moves over folders', event: wheel('down'), target: pane('files-list') },
+    { name: 'a press selects a folder and does not collapse it', event: LEFT_PRESS, target: pane('files-list', 2) },
+  ])('$name', ({ event, target }) => {
+    expect(stepMouse(ON_FILE, { event, target }, contextOf(ON_FILE)).state).toEqual(ON_SRC);
+  });
+
+  it('a press below the rows keeps the cursor', () => {
+    const step = stepMouse(ON_SRC, { event: LEFT_PRESS, target: pane('files-list') }, contextOf(ON_SRC));
+
+    expect(step.state).toEqual(ON_SRC);
+  });
+
+  it('a press on the diff gives it the keys while a search matches nothing', () => {
+    const state = { ...ON_FILE, changeSearch: 'zebra' };
+
+    expect(stepMouse(state, { event: LEFT_PRESS, target: pane('files-diff', 1) }, contextOf(state)).state.focus).toBe(
+      'reader'
+    );
+  });
+});
+
 describe('the Files tab without changed files', () => {
   it('keeps the focus on a press over the diff', () => {
     const step = stepMouse(
       at({ tab: 'files' }),
       { event: LEFT_PRESS, target: pane('files-diff') },
-      { ...CONTEXT, changePaths: [] }
+      { ...CONTEXT, changeRows: [], changeCount: 0 }
     );
 
     expect(step.state.focus).toBe('tabs');

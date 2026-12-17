@@ -67,6 +67,7 @@ class RecordingControls implements TuiControls {
   editModeToggles = 0;
   readonly errors: string[] = [];
   fileChatFocuses = 0;
+  readonly folderToggles: string[] = [];
   readonly foldToggles: string[] = [];
   formsClosed = 0;
   formsOpened = 0;
@@ -275,6 +276,10 @@ class RecordingControls implements TuiControls {
     this.foldToggles.push(taskId);
   }
 
+  toggleFolder(path: string): void {
+    this.folderToggles.push(path);
+  }
+
   toggleInternals(): void {
     this.internalsToggles += 1;
   }
@@ -312,6 +317,7 @@ async function press(
     newTaskStep: undefined,
     armedCancel: undefined,
     searching: false,
+    changeTree: { folder: undefined, searching: false },
     taskGraphShown: false,
     selectedFoldable: false,
     selectedLink: undefined,
@@ -482,6 +488,43 @@ describe('fold keys', () => {
 
     expect(controls.notices).toEqual([`No task is under ${taskId} in the graph.`]);
     expect(controls.foldToggles).toEqual([]);
+  });
+});
+
+describe('toggle-folder', () => {
+  const FOLDER = { folder: 'src/', searching: false };
+
+  it('toggles the folder under the cursor', async () => {
+    const { controls } = await press(harness(), { action: 'toggle-folder', deps: { changeTree: FOLDER } });
+
+    expect(controls.folderToggles).toEqual(['src/']);
+    expect(controls.notices).toEqual([]);
+  });
+
+  it.each<{ name: string; deps: Partial<KeyActionDeps>; notice: string }>([
+    {
+      name: 'on a file',
+      deps: { changeTree: { ...FOLDER, folder: undefined } },
+      notice: 'Select a folder to collapse it.',
+    },
+    {
+      name: 'during a search',
+      deps: { changeTree: { ...FOLDER, searching: true } },
+      notice: 'Clear the search first (press esc): it shows every match.',
+    },
+    {
+      name: 'during a search with no key to clear it',
+      deps: {
+        changeTree: { ...FOLDER, searching: true },
+        firstKey: dashboardKeys(customKeys({ files: { 'nav-back': [] } })),
+      },
+      notice: 'Clear the search first: it shows every match.',
+    },
+  ])('only says what to do $name', async ({ deps, notice }) => {
+    const { controls } = await press(harness(), { action: 'toggle-folder', deps });
+
+    expect(controls.notices).toEqual([notice]);
+    expect(controls.folderToggles).toEqual([]);
   });
 });
 

@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import type { TaskView } from '../../engine/engine-contracts.js';
 
 import { dashboardRows } from '../../views/task-order.js';
+import { toggled } from '../toggled.js';
 import { filterRows } from './task-filter.js';
 import { flatListContent, graphListContent, type TaskListContent, type TaskListMode } from './task-list-content.js';
 
@@ -28,10 +29,6 @@ function doneTaskIds(views: readonly TaskView[]): ReadonlySet<string> {
   return new Set(
     views.filter(({ task }) => task.status === 'done' || task.status === 'split').map(view => view.task.id)
   );
-}
-
-function toggled(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
-  return ids.has(id) ? new Set([...ids].filter(other => other !== id)) : new Set([...ids, id]);
 }
 
 /** The dashboard's task list, flat at first with nothing collapsed. `search` is trimmed text; empty for none. */

@@ -6,7 +6,10 @@ import type { NewTaskStep } from './new-task-form.js';
 /** Which screen App shows under any overlay. */
 export type Screen = { kind: 'list' } | { kind: 'view'; taskId: string };
 
-/** What App itself keeps on top of the screen: an overlay, a line input, the task search, a prompt to approve or to send answers, or the new-task form. */
+/** What the search input filters: the changed files of the Files tab, or the task list. */
+export type SearchTarget = 'changes' | 'tasks';
+
+/** What App itself keeps on top of the screen: an overlay, a line input, a search, a prompt to approve or to send answers, or the new-task form. */
 export type AppMode =
   | { kind: 'browse' }
   /** keyFile: undefined when the gate has none or the prompt opened over the dashboard. It may not exist. */
@@ -17,7 +20,7 @@ export type AppMode =
   | { kind: 'layout-request' }
   | { kind: 'line'; taskId: string }
   | { kind: 'new-task'; step: NewTaskStep }
-  | { kind: 'search' };
+  | { kind: 'search'; target: SearchTarget };
 
 /** What is on top of the screen: a feature's open prompt, or else App's own mode. */
 export type Mode = AppMode | FeaturePrompt;

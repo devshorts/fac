@@ -216,8 +216,8 @@ function viewPaneFrame(view: SingleView, panel: Box, request: PaneRequest): Buil
     },
   });
 
-  if (view === 'files' && files !== undefined) {
-    return filesPaneFrame(files, state, layout);
+  if (view === 'files' && files !== undefined && selection !== undefined) {
+    return filesPaneFrame(files, { tree: selection.tree, state, layout });
   }
 
   const content = {
@@ -233,7 +233,10 @@ function viewPaneFrame(view: SingleView, panel: Box, request: PaneRequest): Buil
   return { frame: { kind: 'view', view, state, layout, lines, scroll } };
 }
 
-function filesPaneFrame(files: FilesTabData, state: ViewState, layout: TaskViewLayout): BuiltPane {
+function filesPaneFrame(
+  files: FilesTabData,
+  { tree, state, layout }: Pick<FilesSelection, 'tree'> & { readonly state: ViewState; readonly layout: TaskViewLayout }
+): BuiltPane {
   const diff = diffPane(files, state, layout.files.diffWidth);
   const { lines, hunkRows } = diff;
   const window = { hunkRows, lineCount: lines.length, viewport: viewportFor('files', layout) };
@@ -244,7 +247,7 @@ function filesPaneFrame(files: FilesTabData, state: ViewState, layout: TaskViewL
 
   return {
     frame: { kind: 'view', view: 'files', state: shown, layout, lines, scroll },
-    files: filesFrame(files, { diff, state: shown, scroll, layout: layout.files }),
+    files: filesFrame(files, { tree, diff, state: shown, scroll, layout: layout.files }),
   };
 }
 
@@ -350,12 +353,13 @@ export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
       headerRows: headerHeight,
       panes: panes.map(regionsInput),
       artifactUrls: links.map(link => link.url),
-      changes: { listFiles: files?.listFiles ?? [], hunkRows },
+      changes: { listItems: files?.listItems ?? [], hunkRows },
     }),
     focus: {
       tabs,
       fileCount,
-      changePaths: selection?.changePaths ?? [],
+      changeRows: selection?.tree ?? [],
+      changeCount: selection?.changeCount ?? 0,
       hunkRows,
       linkCount: links.length,
       ...paneWindows(panes, shown),

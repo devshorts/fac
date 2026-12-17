@@ -48,6 +48,12 @@ export interface ViewState {
   readonly change: number;
   /** Files: path of the selected changed file, so it stays selected when a reload moves it; undefined before the first read. */
   readonly changePath: string | undefined;
+  /** Files: path of the folder under the cursor, ending in `/`; undefined while the cursor is on the selected file. */
+  readonly changeFolder: string | undefined;
+  /** Files: paths of the collapsed folders. */
+  readonly collapsed: ReadonlySet<string>;
+  /** Files: trimmed search text; '' for none. */
+  readonly changeSearch: string;
   /** Files: index of the selected hunk. */
   readonly hunk: number;
   /** Files: diff rows shown of the selected file. */
@@ -78,6 +84,9 @@ export const INITIAL_VIEW: ViewState = {
   file: 0,
   change: 0,
   changePath: undefined,
+  changeFolder: undefined,
+  collapsed: new Set(),
+  changeSearch: '',
   hunk: 0,
   diffLimit: CHANGE_LINE_CAP,
   toolsExpanded: false,

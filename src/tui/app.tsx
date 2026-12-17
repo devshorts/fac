@@ -3,7 +3,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
-import type { AppMode, Mode, Screen } from './app-mode.js';
+import type { AppMode, Mode, Screen, SearchTarget } from './app-mode.js';
 import type { GateBoardsControl } from './gate-boards/gate-boards-keys.js';
 import type { OptionBlock } from './gate-panel/gate-panel-lines.js';
 import type { KeyBindingSet } from './key-binding-set.js';
@@ -88,11 +88,18 @@ import {
 import { pauseKeyFooterEffect } from './pause-key.js';
 import { promptLabels, promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
 import { helpLayout, overlayTextRows, taskViewPaneBoxes } from './screen-layout.js';
+import { SearchInput } from './search-input.js';
 import { useStagePicker } from './stage-picker/use-stage-picker.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
 import { FileChatInput } from './task-view/files/file-chat-input.js';
-import { moveHunk, openFileChat, showMoreDiff } from './task-view/files/files-transitions.js';
+import {
+  moveHunk,
+  openFileChat,
+  searchChanges,
+  showMoreDiff,
+  toggleFolder,
+} from './task-view/files/files-transitions.js';
 import { useFilesTab } from './task-view/files/use-files-tab.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
@@ -170,8 +177,6 @@ interface StatusLine {
   text: string;
   error: boolean;
 }
-
-const SEARCH_HINT = '  (enter to keep, esc to clear)';
 
 const EDIT_MODE_NOTICES: Record<EditMode, string> = {
   vim: 'Edit mode: vim.',
@@ -540,6 +545,7 @@ export function App({
   const fileChatFocused =
     frame?.files !== undefined && shown.tab === 'files' && shown.focus === 'input' && mode.kind === 'browse';
 
+  const searchingChanges = shown.changeSearch !== '';
   const severalPanes = frame !== undefined && frame.panes.length > 1;
   const formTextShown = mode.kind === 'new-task' && isTextStep(mode.step);
 
@@ -702,6 +708,13 @@ export function App({
     setSelectedId(nextId);
   };
 
+  /** Filters the changed files as the search is typed; does nothing once the task view is gone. */
+  const changeFileSearch = (text: string) => {
+    if (frame !== undefined) {
+      setViewState(searchChanges(frame.shown, text));
+    }
+  };
+
   const focusGate = (target: GateTarget) => {
     if (!detailShown) {
       notify(detailHiddenNotice(dashboard.layout.rowsForDetail));
@@ -821,12 +834,17 @@ export function App({
     toggleTaskGraph: taskList.toggleMode,
     toggleFold: taskList.toggleFold,
     toggleAllFolds: taskList.toggleAllFolds,
+    toggleFolder: path => {
+      if (frame !== undefined) {
+        setViewState(toggleFolder(frame.shown, path));
+      }
+    },
     toggleAll: () => {
       setShowAll(value => !value);
     },
     openSearch: () => {
       setPromptTaskId(undefined);
-      setMode({ kind: 'search' });
+      setMode({ kind: 'search', target: frame?.files === undefined ? 'tasks' : 'changes' });
     },
     clearSearch: () => {
       if (search.length > 0) {
@@ -971,6 +989,7 @@ export function App({
       newTaskStep: mode.kind === 'new-task' ? mode.step : undefined,
       armedCancel: cancel.armed,
       searching: search.length > 0,
+      changeTree: { folder: frame?.shown.changeFolder, searching: searchingChanges },
       taskGraphShown: taskList.mode === 'graph',
       selectedFoldable: selected !== undefined && content.graph?.folds.has(selected.task.id) === true,
       firstKey: (named, at = scope) => keyBindings.firstKey(named, at),
@@ -1290,6 +1309,11 @@ export function App({
     );
   };
 
+  const searchOf = (target: SearchTarget) =>
+    target === 'changes'
+      ? { initialText: shown.changeSearch, onChange: changeFileSearch }
+      : { initialText: search, onChange: changeSearch };
+
   const statusContent = (): ReactNode => {
     if (mode.kind === 'confirm') {
       return <StyledLineText line={confirmLine(mode.pending, keyBindings, size.columns)} />;
@@ -1324,17 +1348,10 @@ export function App({
     }
     if (mode.kind === 'search') {
       return (
-        <LineInput
-          prompt="/"
-          hint={SEARCH_HINT}
-          initialText={search}
-          onChange={changeSearch}
-          onSubmit={() => {
+        <SearchInput
+          {...searchOf(mode.target)}
+          onClose={() => {
             setMode({ kind: 'browse' });
-          }}
-          onCancel={() => {
-            setMode({ kind: 'browse' });
-            changeSearch('');
           }}
           width={size.columns}
         />
@@ -1401,6 +1418,8 @@ export function App({
     );
   };
 
+  const clearsFileSearch = scope === 'files' && searchingChanges;
+
   return (
     <KeyBindingsProvider keyBindings={keyBindings}>
       <ThemeContext.Provider value={theme}>
@@ -1414,7 +1433,7 @@ export function App({
             pauseEffect={pauseKeyFooterEffect(current)}
             taskCancellable={current !== undefined && !TERMINAL_STATUSES.has(current.task.status)}
             severalPanes={severalPanes}
-            labels={promptLabels(route)}
+            labels={{ ...promptLabels(route), ...(clearsFileSearch ? { 'nav-back': 'clear search' } : {}) }}
             {...gateFooter({ mode: mode.kind, scope, target: gateTarget, tab: frame?.shown.tab, keyBindings })}
             width={size.columns}
             inserting={inserting}

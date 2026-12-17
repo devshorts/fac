@@ -13,7 +13,8 @@ import {
   type PaneId,
   viewOfPane,
 } from '../hit-regions.js';
-import { followHunk, selectChange } from './files/files-transitions.js';
+import { type ChangeTreeRow, cursorIndex } from './files/change-tree.js';
+import { followHunk, searchChanges, selectRow, toggleFolder } from './files/files-transitions.js';
 import { OVERVIEW_CARD_SPECS, type OverviewCard } from './overview-card-specs.js';
 import { activateView, ENTRY_FOCUS, paneState, withPaneState } from './task-view-panes.js';
 import { clampScroll, FOLLOW, type SingleView, type ViewState, type ViewTab } from './task-view-state.js';
@@ -45,8 +46,10 @@ export interface FocusContext extends DiffWindow {
   /** The other views on screen. */
   readonly others: Readonly<Partial<Record<SingleView, TextWindow>>>;
   readonly fileCount: number;
-  /** Paths of the changed files in list order; empty while Files is off screen. */
-  readonly changePaths: readonly string[];
+  /** Rows of the changed-file tree; empty while Files is off screen. */
+  readonly changeRows: readonly ChangeTreeRow[];
+  /** Changed files before any filter. */
+  readonly changeCount: number;
   readonly linkCount: number;
   readonly cards: Readonly<Record<OverviewCard, CardSize>>;
 }
@@ -238,14 +241,36 @@ function stepFileList(state: ViewState, key: LevelKey, context: FocusContext): V
   }
 }
 
-function stepChangeList(state: ViewState, key: LevelKey, { changePaths }: FocusContext): ViewState {
+/** Moves the cursor of the changed-file tree; it stays at the first and the last row. */
+function moveChangeCursor(state: ViewState, delta: -1 | 1, rows: readonly ChangeTreeRow[]): ViewState {
+  const row = rows[clampIndex((cursorIndex(rows, state) ?? 0) + delta, rows.length)];
+
+  return row === undefined ? state : selectRow(state, row);
+}
+
+/** Opens the diff of a file, expands a collapsed folder, or steps into an expanded one. */
+function enterChangeRow(state: ViewState, rows: readonly ChangeTreeRow[]): ViewState {
+  const row = rows[cursorIndex(rows, state) ?? 0];
+  if (row === undefined) {
+    return state;
+  }
+  if (row.kind === 'file') {
+    return { ...state, focus: 'reader' };
+  }
+
+  return row.collapsed ? toggleFolder(state, row.path) : moveChangeCursor(state, 1, rows);
+}
+
+function stepChangeList(state: ViewState, key: LevelKey, { changeRows }: FocusContext): ViewState {
   switch (key) {
     case 'up':
-      return state.change > 0 ? selectChange(state, state.change - 1, changePaths) : { ...state, focus: 'tabs' };
+      return (cursorIndex(changeRows, state) ?? 0) > 0
+        ? moveChangeCursor(state, -1, changeRows)
+        : { ...state, focus: 'tabs' };
     case 'down':
-      return selectChange(state, state.change + 1, changePaths);
+      return moveChangeCursor(state, 1, changeRows);
     case 'right':
-      return changePaths.length > 0 ? { ...state, focus: 'reader' } : state;
+      return enterChangeRow(state, changeRows);
     case 'esc':
     case 'left':
     case 'next-card':
@@ -257,7 +282,7 @@ function stepChangeList(state: ViewState, key: LevelKey, { changePaths }: FocusC
 
 function stepPanel(state: ViewState, key: LevelKey, context: FocusContext): ViewState {
   if (key === 'esc') {
-    return { ...state, focus: 'tabs' };
+    return state.tab === 'files' && state.changeSearch !== '' ? searchChanges(state, '') : { ...state, focus: 'tabs' };
   }
   switch (state.tab) {
     case 'overview':
@@ -403,7 +428,7 @@ function wheelPane(
         scroll: 0,
       };
     case 'files-list':
-      return selectChange(state, state.change + delta, context.changePaths);
+      return moveChangeCursor(state, delta, context.changeRows);
     case 'chat-input':
     case 'dashboard-detail':
     case 'dashboard-list':
@@ -439,10 +464,12 @@ function pressFilesPane(
 ): ViewState {
   const { row, context } = request;
   if (pane === 'files-list') {
-    return { ...selectChange(state, row ?? state.change, context.changePaths), focus: 'panel' };
+    const pressed = row === undefined ? undefined : context.changeRows[row];
+
+    return { ...(pressed === undefined ? state : selectRow(state, pressed)), focus: 'panel' };
   }
 
-  return context.changePaths.length === 0 ? state : { ...state, focus: 'reader', hunk: row ?? state.hunk };
+  return context.changeCount === 0 ? state : { ...state, focus: 'reader', hunk: row ?? state.hunk };
 }
 
 type PaneTarget = Extract<HitTarget, { kind: 'pane' }>;

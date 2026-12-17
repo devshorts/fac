@@ -26,6 +26,7 @@ import type {
   ResumeOptions,
   ResumeTarget,
   SayTarget,
+  ScopeCheckPlan,
   SplitReport,
   TaskView,
 } from './engine-contracts.js';
@@ -86,6 +87,7 @@ import { requireTaskTitle } from '../tasks/task-title.js';
 import { brainstormCommandLine, endBrainstormCommandLine } from './brainstorm-command-line.js';
 import { briefChatView } from './brief-chat-view.js';
 import { BriefUpdater } from './brief-updater.js';
+import { buildCommandEnv } from './command-env.js';
 import { openDependencyProblem, removeDependencyCommandLine } from './dependency-wait.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { DriverLog } from './driver-log.js';
@@ -105,6 +107,7 @@ import { TaskLinkIndex, type TaskLinks, taskNeedsYou } from './task-links.js';
 import { TaskPartQueuer } from './task-part-queuer.js';
 import { TaskQueueService } from './task-queue-service.js';
 import { TaskRenamer } from './task-renamer.js';
+import { TaskScopes } from './task-scopes.js';
 import { TaskSplitter } from './task-splitter.js';
 import { configForTask } from './task-workflow.js';
 
@@ -574,6 +577,21 @@ export class FactoryApp implements FactoryAppApi {
     this.send(taskId, { type: 'message', text: body, at: this.nowIso() });
 
     return 'stage';
+  }
+
+  async scopeChecks(taskId: string, cwd: string): Promise<ScopeCheckPlan> {
+    const { git, paths, cliArgv } = this.deps;
+    const { workflow } = this.config;
+    const task = this.load(taskId);
+    const checkout = git.checkoutRoot(cwd);
+    const { scopes, skipped } = await new TaskScopes({ ...this.deps, workflow }).touchedBy(task, checkout);
+
+    return {
+      checkout,
+      env: { ...buildCommandEnv({ task, workflow, paths, cliArgv }), FAC_WORKTREE: checkout },
+      checks: scopes.flatMap(scope => scope.checks.map(command => ({ scope: scope.folder, command }))),
+      skipped,
+    };
   }
 
   setBrainstorm(taskId: string, on: boolean): void {

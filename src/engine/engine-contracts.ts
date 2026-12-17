@@ -13,6 +13,7 @@ import type { TaskFamily } from '../tasks/task-family.js';
 import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState, TicketRef } from '../tasks/task-state.js';
 import type { ResumeTarget } from './resume-target.js';
 import type { StackLinkReport } from './stack-linker.js';
+import type { SkippedScope } from './task-scopes.js';
 import type { TaskView } from './task-view.js';
 
 export type { ResumeTarget } from './resume-target.js';
@@ -226,6 +227,8 @@ export type BuildCommandEnv = (input: {
   paths: FactoryPaths;
   /** argv prefix that runs this fac, e.g. [process.execPath, cliPath]. Non-empty. */
   cliArgv: readonly string[];
+  /** FAC_VAR_CHECK also runs `fac check-scopes <id>`, after vars.check. Absent = false. */
+  hasScopes?: boolean;
 }) => Record<string, string>;
 
 export interface NewTaskInput {
@@ -379,6 +382,16 @@ export interface PersonaChatOptions {
   readonly sessionName: string;
 }
 
+export interface ScopeCheckPlan {
+  /** Absolute; where every command runs. */
+  checkout: string;
+  /** FAC_* variables, with FAC_WORKTREE = checkout and FAC_VAR_CHECK = the root check alone. */
+  env: Record<string, string>;
+  checks: ReadonlyArray<{ scope: string; command: string }>;
+  /** Scopes left out because their file is invalid and unchanged by the task. */
+  skipped: readonly SkippedScope[];
+}
+
 export interface FactoryAppApi {
   readonly paths: FactoryPaths;
   readonly config: FactoryConfig;
@@ -454,6 +467,11 @@ export interface FactoryAppApi {
    * task makes no second one. Throws FactoryError for an unknown task and for a file that cannot become a task.
    */
   queueParts(taskId: string, files: readonly string[]): QueuedPart[];
+  /**
+   * The checks of every scope the task touches: the changes come from its worktree, the scope files from the checkout
+   * that holds cwd. Throws FactoryError for an unknown task, and FactoryConfigError for a scope the task made invalid.
+   */
+  scopeChecks(taskId: string, cwd: string): Promise<ScopeCheckPlan>;
   /** Records who paused the task and why; the driver writes both into the task's note. */
   pause(taskId: string, input: PauseInput): void;
   stop(taskId: string): void;

@@ -14,6 +14,7 @@ import {
 } from '../engine/rebase-conflict.js';
 import { BrokenGitSetup } from '../testing/broken-git-setup.js';
 import { BuiltCli } from '../testing/built-cli.js';
+import { SCOPE_FOLDERS, ScopeFixture } from '../testing/scope-fixture.js';
 import { StageScriptRepo } from '../testing/stage-script-repo.js';
 
 const BRANCH = 'factory/T-001-a';
@@ -621,6 +622,85 @@ describe('shipped merge stage check', () => {
 
     expect(output).toContain('the driver is gone; not merging');
     expect(mergeCalls()).toEqual([]);
+  });
+});
+
+describe('shipped merge stage and the checks of scopes', () => {
+  const FOLDER = SCOPE_FOLDERS.inner;
+  const CHANGE = { [`${FOLDER}/x.txt`]: 'x\n' };
+
+  function failureLine(command: string, exitCode = 1): string {
+    return `scope ${FOLDER}: check failed (exit ${exitCode}): ${command}`;
+  }
+
+  it("fails the merge when a touched scope's check fails on the merged code", async () => {
+    stage.gh.update({ prNumber: 7 });
+    const command = `[ ! -e other.txt ] || [ ! -e ${FOLDER}/x.txt ]`;
+    stage.commitOnBranch({ files: CHANGE, message: 'task change' });
+
+    stage.repo.advanceOriginMain({
+      files: { ...ScopeFixture.files(FOLDER, { checks: [command] }), 'other.txt': 'other\n' },
+      message: 'other task',
+    });
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, hasScopes: true });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(checkRuns()).toBe(2);
+    expect(result.tail.filter(line => line === failureLine(command))).toHaveLength(1);
+    expect(result.tail.join('\n')).toContain('merge check failed:');
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('blocks when the scope check fails on the base alone', async () => {
+    stage.gh.update({ prNumber: 7 });
+    stage.commitOnBranch({ files: CHANGE, message: 'task change' });
+
+    stage.repo.advanceOriginMain({ files: ScopeFixture.files(FOLDER, { checks: ['false'] }), message: 'other task' });
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, hasScopes: true });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail.filter(line => line === failureLine('false'))).toHaveLength(2);
+    expect(parseBlockedReason(result.tail)).toContain('on its own; repair it');
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('still runs a failing root check', async () => {
+    stage.gh.update({ prNumber: 7 });
+    stage.commitOnBranch({ files: CHANGE, message: 'task change' });
+    stage.repo.advanceOriginMain({ files: ScopeFixture.files(FOLDER, { checks: ['true'] }), message: 'other task' });
+
+    const result = await stage.runStage('merge', { check: `${CHECK_RUN} && [ ! -e shared.txt ]`, hasScopes: true });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(checkRuns()).toBe(2);
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('runs the scope check when CI passed on a branch that holds the tip', async () => {
+    stage.gh.update({ prNumber: 7 });
+    const files = { ...CHANGE, ...ScopeFixture.files(FOLDER, { checks: ['exit 4'] }) };
+    stage.commitOnBranch({ files, message: 'task change' });
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, hasScopes: true });
+
+    expect(result.exitCode).toBe(1);
+    expect(checkRuns()).toBe(0);
+    expect(result.tail.at(-1)).toBe(failureLine('exit 4', 4));
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('merges once the scope check passed on a branch that holds the tip', async () => {
+    stage.gh.update({ prNumber: 7 });
+    const files = { ...CHANGE, ...ScopeFixture.files(FOLDER, { checks: [CHECK_RUN] }) };
+    stage.commitOnBranch({ files, message: 'task change' });
+
+    const result = await stage.runStage('merge', { hasScopes: true });
+
+    expect(result.exitCode).toBe(0);
+    expect(checkRuns()).toBe(1);
+    expect(mergeCalls()).toEqual([mergeCall()]);
   });
 });
 

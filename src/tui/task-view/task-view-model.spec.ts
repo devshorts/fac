@@ -240,6 +240,15 @@ describe('buildTaskViewModel', () => {
     ]);
   });
 
+  it('puts every scope of the task before the size', () => {
+    const view = taskView('T-001', { status: 'running', scopes: ['a', 'a/b', 'c'] });
+
+    expect(buildTaskViewModel(sources({ view })).artifacts.facts).toEqual([
+      { label: 'scopes', value: 'a, a/b, c' },
+      { label: 'size', value: '-' },
+    ]);
+  });
+
   it('shows a dash for an unsized task and no session row before the first agent session', () => {
     expect(buildTaskViewModel(sources()).artifacts.facts).toEqual([{ label: 'size', value: '-' }]);
   });

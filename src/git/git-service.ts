@@ -74,6 +74,10 @@ export interface UnifiedDiffRequest {
 export interface GitService {
   /** Root of the MAIN checkout even when cwd is inside a linked worktree (uses --git-common-dir). */
   mainRepoRoot(cwd: string): string;
+  /** Root of the checkout that holds cwd; a linked worktree's own root. */
+  checkoutRoot(cwd: string): string;
+  /** Tracked and untracked, not ignored, files that match a git pathspec, relative to cwd, sorted, each once. */
+  listFiles(cwd: string, pathspec: string): string[];
   revParse(cwd: string, ref: string): string;
   addWorktree(request: AddWorktreeRequest): void;
   removeWorktree(request: RemoveWorktreeRequest): void;

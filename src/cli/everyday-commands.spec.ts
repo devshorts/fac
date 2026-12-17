@@ -236,6 +236,46 @@ describe('fac status size', () => {
   });
 });
 
+describe('fac status scopes', () => {
+  async function scopedCli(scopes: string[]): Promise<EverydayCli> {
+    const cli = new EverydayCli();
+    await cli.run('new', 'Scoped', '--no-start');
+    await cli.run('new', 'Plain', '--no-start');
+    cli.h.store.save({ ...cli.h.task('T-001'), scopes });
+
+    return cli;
+  }
+
+  it('shows the scopes in json, detail and table', async () => {
+    const cli = await scopedCli(['a', 'a/b', 'c']);
+
+    const [header, scoped, plain] = (await cli.run('status')).split('\n').map(line => line.split(/\s{2,}/));
+    const detail = (await cli.run('status', 'T-001')).split('\n');
+    const json = JSON.parse(await cli.run('status', '--json')) as TaskView[];
+
+    expect(header?.slice(-3)).toEqual(['GATE', 'SCOPES', 'TITLE']);
+    expect(scoped?.slice(-2)).toEqual(['a, a/b +1', 'Scoped']);
+    expect(plain?.slice(-2)).toEqual(['-', 'Plain']);
+    expect(detail[detail.findIndex(line => line.startsWith('worktree ')) + 1]).toBe('scopes     a, a/b, c');
+    expect(json.map(view => view.task.scopes)).toEqual([['a', 'a/b', 'c'], undefined]);
+  });
+
+  it('names two scopes without a count', async () => {
+    const cli = await scopedCli(['a', 'a/b']);
+
+    expect(await cli.run('status')).toMatch(/ {2}a, a\/b {2}Scoped$/m);
+  });
+
+  it('prints no scopes row or column without scopes', async () => {
+    const cli = new EverydayCli();
+    await cli.run('new', 'Plain', '--no-start');
+
+    const output = [await cli.run('status'), await cli.run('status', 'T-001'), await cli.run('status', '--json')];
+
+    expect(output.join('\n')).not.toMatch(/scopes/i);
+  });
+});
+
 describe('fac status session', () => {
   it('shows the latest session name and id in the detail view', async () => {
     const cli = new EverydayCli();

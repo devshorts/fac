@@ -287,6 +287,8 @@ export const TaskStateSchema = z.strictObject({
   runs: z.array(RunRecordSchema).default([]),
   /** Absent: unsized, every stage runs. */
   size: TaskSizingSchema.optional(),
+  /** Folders of the scopes the task touches, parents first, as of its last persona or command stage; absent = none. */
+  scopes: z.array(z.string().min(1)).min(1).optional(),
   /** Fractional-index key (fractional-indexing package); compared by code point. Read only while the task is queued. */
   queueRank: z.string().min(1).optional(),
   /**

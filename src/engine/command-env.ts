@@ -1,10 +1,13 @@
 import type { BuildCommandEnv } from './engine-contracts.js';
 
+import { CHECK_VAR, checkCommandOf } from '../config/check-command.js';
 import { type BuiltinEnvName, varEnvName } from '../config/command-env-names.js';
 import { shellQuoteWords } from '../process/shell-quote.js';
 import { baseBranchOf } from '../tasks/task-stack.js';
 
-export const buildCommandEnv: BuildCommandEnv = ({ task, workflow, paths, cliArgv }) => {
+export const buildCommandEnv: BuildCommandEnv = ({ task, workflow, paths, cliArgv, hasScopes = false }) => {
+  const cli = shellQuoteWords(cliArgv);
+
   const builtins: Record<BuiltinEnvName, string> = {
     FAC_TASK_ID: task.id,
     FAC_TASK_TITLE: task.title,
@@ -14,7 +17,7 @@ export const buildCommandEnv: BuildCommandEnv = ({ task, workflow, paths, cliArg
     FAC_BASE_REF: task.baseRef,
     FAC_WORKTREE: paths.absolute(task.worktree),
     FAC_REPO_ROOT: paths.repoRoot,
-    FAC_CLI: shellQuoteWords(cliArgv),
+    FAC_CLI: cli,
     FAC_SETUP: workflow.setup ?? '',
   };
 
@@ -22,6 +25,11 @@ export const buildCommandEnv: BuildCommandEnv = ({ task, workflow, paths, cliArg
 
   for (const [key, value] of Object.entries(workflow.vars)) {
     env[varEnvName(key)] = value;
+  }
+
+  if (hasScopes) {
+    const checks = [checkCommandOf(workflow.vars), `${cli} check-scopes ${task.id}`];
+    env[varEnvName(CHECK_VAR)] = checks.filter(check => check !== undefined).join(' && ');
   }
 
   return env;

@@ -83,8 +83,8 @@ export function loadFactoryConfig(paths: FactoryPaths): FactoryConfig {
 }
 
 function loadWorkflow(paths: FactoryPaths, issues: ConfigIssue[]): Workflow | undefined {
-  return parseFile(
-    { paths, file: paths.workflowFile, schema: WorkflowSchema, issueContext: stageIssueContext },
+  return parseYamlFile(
+    { root: paths.repoRoot, file: paths.workflowFile, schema: WorkflowSchema, issueContext: stageIssueContext },
     issues
   );
 }
@@ -94,7 +94,7 @@ function loadPersonas(paths: FactoryPaths, issues: ConfigIssue[]): Map<string, P
 
   for (const fileName of listFiles(paths.personasDir, PERSONA_FILE)) {
     const file = path.join(paths.personasDir, fileName);
-    const persona = parseFile({ paths, file, schema: PersonaSchema }, issues);
+    const persona = parseYamlFile({ root: paths.repoRoot, file, schema: PersonaSchema }, issues);
     if (persona === undefined) {
       continue;
     }
@@ -196,11 +196,12 @@ function checkReservedActions(paths: FactoryPaths, workflow: Workflow, issues: C
   });
 }
 
-function parseFile<T>(
-  input: { paths: FactoryPaths; file: string; schema: z.ZodType<T>; issueContext?: IssueContext },
+/** The validated document; undefined, with the problems added to `issues`, when it is invalid. */
+export function parseYamlFile<T>(
+  input: { root: string; file: string; schema: z.ZodType<T>; issueContext?: IssueContext },
   issues: ConfigIssue[]
 ): T | undefined {
-  const file = relativeFile(input.paths, input.file);
+  const file = path.relative(input.root, input.file);
   let raw: unknown;
   try {
     raw = parseYaml(fs.readFileSync(input.file, 'utf8'));

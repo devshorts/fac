@@ -15,6 +15,7 @@ import { allCommandSpecs, buildProgram } from './program.js';
 
 const unusedContext: CliContext = {
   io: { out: () => undefined, err: () => undefined, isTerminal: false },
+  cwd: '/not-used',
   openApp: () => Promise.reject(new Error('not used')),
   initRepo: () => {
     throw new Error('not used');
@@ -24,6 +25,7 @@ const unusedContext: CliContext = {
   userConfig: new UserConfigPaths('/not-used'),
   runInteractive: () => 0,
   runGit: () => Promise.reject(new Error('not used')),
+  runShell: () => Promise.reject(new Error('not used')),
   readFile: () => '',
   writeFile: () => '',
   sleep: () => Promise.resolve(),

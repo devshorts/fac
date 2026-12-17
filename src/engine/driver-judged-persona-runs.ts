@@ -21,6 +21,7 @@ import { type LimitHit, limitNote, limitText, taskLimitHit } from './run-limits.
 import { parseSignals } from './signals.js';
 import { flagsReadFrom } from './stage-lookup.js';
 import { TaskFileSnapshot } from './task-file-snapshot.js';
+import { needScopeChecks } from './task-scopes.js';
 import { withSizeSignal } from './task-sizing.js';
 
 export interface JudgedPersonaRunDeps {
@@ -28,8 +29,8 @@ export interface JudgedPersonaRunDeps {
   config: FactoryConfig;
   store: TaskStore;
   personaRuns: PersonaRuns;
-  /** The FAC_* variables of a task. */
-  commandEnv: (task: TaskState) => Record<string, string>;
+  /** The FAC_* variables of a task; hasScopes as for buildCommandEnv. */
+  commandEnv: (task: TaskState, hasScopes: boolean) => Record<string, string>;
 }
 
 export interface JudgedRunInput {
@@ -231,19 +232,23 @@ export class JudgedPersonaRuns {
 
   private promptFor(
     stage: JudgedRunInput['stage'],
-    input: { record: TaskRecord; persona: Persona; feedback?: string }
+    input: { persona: Persona; feedback?: string },
+    { record, touched }: StageRun
   ): BuiltPrompt {
-    const { record, persona, feedback } = input;
+    const { persona, feedback } = input;
     const task = record.state;
+    // claude lets a persona with fewer permissions run exactly vars.check, so a longer command would be denied.
+    const hasScopes = persona.permissions === 'full' && needScopeChecks(touched);
 
     return personaPrompt(this.deps, {
       persona,
       stage,
       task,
-      env: this.deps.commandEnv(task),
+      env: this.deps.commandEnv(task, hasScopes),
       gateFile: gateFileFor(stage, persona.name),
       sizeCap: sizeCapOf(stage),
       feedback,
+      scopes: touched.scopes,
     });
   }
 
@@ -260,10 +265,11 @@ export class JudgedPersonaRuns {
       feedback,
       newInput,
     }: JudgedRunInput & { persona: Persona; feedback?: string; newInput?: NewInput },
-    { record, channel }: StageRun
+    run: StageRun
   ): Promise<FinishedPersonaRun> {
+    const { record, channel } = run;
     const { personaRuns } = this.deps;
-    const prompt = this.promptFor(stage, { record, persona, feedback });
+    const prompt = this.promptFor(stage, { persona, feedback }, run);
     const input = { record, channel, stage: stage.name, persona, round, prompt, newInput };
 
     const attempt = await personaRuns.run({ ...input, resumeSessionId });

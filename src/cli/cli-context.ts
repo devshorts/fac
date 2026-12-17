@@ -21,6 +21,8 @@ export interface InitOutcome {
 /** Everything the commands touch outside their own logic, injected so commands are testable. */
 export interface CliContext {
   readonly io: CliIo;
+  /** The directory fac was started in. */
+  readonly cwd: string;
   openApp(): Promise<FactoryAppApi>;
   initRepo(force: boolean): InitOutcome;
   /** Where `fac --linear` reads tickets. */
@@ -32,6 +34,11 @@ export interface CliContext {
   runInteractive(target: ResumeTarget): number;
   /** Runs git in the cwd, showing its output as it comes. */
   runGit(args: readonly string[]): Promise<GitCommandResult>;
+  /**
+   * Runs `sh -c command` with this process's stdio and `env` added to its environment; resolves to the exit code, 1 when
+   * a signal killed it.
+   */
+  runShell(command: string, options: { cwd: string; env: Record<string, string> }): Promise<number>;
   readFile(file: string): string;
   /**
    * Resolves `file` against the cwd, creates parent dirs and writes UTF-8; returns the absolute path.

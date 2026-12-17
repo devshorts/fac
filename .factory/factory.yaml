@@ -90,6 +90,10 @@
 # `fac say`. `fac brainstorm <id> --off` lets it go on. When no stage sets it, the task holds after the first stage that
 # runs a persona. `fac brainstorm <id>` holds a started task at whatever stage it is in, after its current turn.
 #
+# `plannedFilesIn: <file>` names the task file whose paths pick a task's scopes until its branch has changes; after
+# that the changed files pick them. A scope is a folder with a .factory/scope.yaml, which adds `checks` and `context`
+# to every task that touches the folder. Absent: only the changed files pick scopes.
+#
 # `publishesBranch: true` on a run stage says that the branch is on origin with its pull request open once
 # the stage has passed. A part of a split task that waits only for that task may then start: it is built on
 # that branch, moves when the branch moves, and moves to baseBranch once the task below it is done.
@@ -127,6 +131,7 @@
 baseBranch: main
 branchPrefix: factory/
 maxParallel: 2
+plannedFilesIn: plan.md
 
 # Runs in each new worktree before the first stage, and again when fac moves the task to a newer base.
 # Must be safe to repeat.
@@ -402,7 +407,14 @@ stages:
         }
         check_combination() {
           # Passing checks on a branch that contains the tip covered this combination; without CI nothing did.
-          if git merge-base --is-ancestor "$tip" "$head" && checks_passed; then return; fi
+          if git merge-base --is-ancestor "$tip" "$head" && checks_passed; then
+            # CI does not know scope files, so their checks run here, where HEAD is $head. fac ends FAC_VAR_CHECK with
+            # this command when the task touches a scope that needs it.
+            case "${FAC_VAR_CHECK:-}" in
+              *" check-scopes $FAC_TASK_ID") eval "$FAC_CLI"' check-scopes "$FAC_TASK_ID"' >&2 || exit 1 ;;
+            esac
+            return
+          fi
           open_trial "$head"
           # The trial's commits are thrown away, so they need no signature.
           if ! rebase_trial; then fail_conflict "git rebase onto $base"; fi

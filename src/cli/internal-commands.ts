@@ -2,6 +2,7 @@ import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
 import { briefUpdateResult } from './brief-chat-text.js';
+import { checkScopesCommand } from './check-scopes-command.js';
 import { gitCommand } from './git-command.js';
 
 export function internalCommands(context: CliContext): CommandSpec[] {
@@ -12,6 +13,7 @@ export function internalCommands(context: CliContext): CommandSpec[] {
     prBodyCommand(context),
     linkStackCommand(context),
     queuePartsCommand(context),
+    checkScopesCommand(context),
   ];
 }
 

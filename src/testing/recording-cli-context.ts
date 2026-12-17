@@ -9,6 +9,7 @@ import type { TicketSource } from '../tickets/ticket-source.js';
 
 import { processEnvironment } from '../env/process.environment.js';
 import { runTeedGit } from '../git/teed-git-command.js';
+import { runAttachedShell } from '../process/attached-shell.js';
 import { RecordingWebHost } from './recording-web-host.js';
 
 /**
@@ -25,6 +26,14 @@ export class RecordingCliContext implements CliContext {
   readonly out: string[] = [];
   /** The ms of each sleep, which returns at once. */
   readonly sleeps: number[] = [];
+
+  get cwd(): string {
+    if (this.options.cwd === undefined) {
+      throw new Error('RecordingCliContext has no cwd');
+    }
+
+    return this.options.cwd;
+  }
 
   get linearTickets(): TicketSource {
     if (this.options.linearTickets === undefined) {
@@ -55,7 +64,7 @@ export class RecordingCliContext implements CliContext {
   /**
    * app may be a function, called on the first openApp, for an app that can only open after initRepo.
    * isTerminal defaults to false, like piped output; initRepo, userConfig, linearTickets and runGit throw
-   * unless given; cwd is where runGit runs the real git.
+   * unless given; cwd is where runGit runs the real git and where fac was started.
    */
   constructor(
     private readonly openFirst: (() => FactoryAppApi) | FactoryAppApi,
@@ -99,10 +108,7 @@ export class RecordingCliContext implements CliContext {
   }
 
   runGit(args: readonly string[]): Promise<GitCommandResult> {
-    const { cwd } = this.options;
-    if (cwd === undefined) {
-      throw new Error('RecordingCliContext has no cwd to run git in');
-    }
+    const { cwd } = this;
     this.gitRuns.push(args);
 
     return runTeedGit(args, {
@@ -117,6 +123,13 @@ export class RecordingCliContext implements CliContext {
     this.interactive.push(target);
 
     return 0;
+  }
+
+  /** Really runs the command; its output is dropped. */
+  runShell(command: string, options: { cwd: string; env: Record<string, string> }): Promise<number> {
+    const env = { ...processEnvironment(), ...options.env };
+
+    return runAttachedShell(command, { cwd: options.cwd, env, stdio: 'ignore' });
   }
 
   sleep(ms: number): Promise<void> {

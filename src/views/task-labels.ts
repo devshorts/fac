@@ -70,6 +70,11 @@ export function sizeDetailLabel(view: TaskView): string {
   return size === undefined ? '-' : `${size.value} (${SIZE_SOURCE_WORDS[size.source]})`;
 }
 
+/** "a, a/b"; undefined when the task touches no scope. */
+export function scopesLabel({ scopes }: Pick<TaskState, 'scopes'>): string | undefined {
+  return scopes?.join(', ');
+}
+
 /** startedAt of the earliest run in the trailing streak of runs whose stage is task.stage; undefined when none. */
 export function stageStartedAt(task: Pick<TaskState, 'runs' | 'stage'>): string | undefined {
   const lastOther = task.runs.findLastIndex(run => run.stage !== task.stage);

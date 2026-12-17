@@ -311,6 +311,39 @@ run, and the task's total, can pass a limit by that one response. Personas that 
 was left when they started, so together they can pass it by more. A `claude` run that is killed in the middle of a turn,
 by `maxMinutes` or by you, reports no cost for that turn, and the task total misses it.
 
+### Scopes
+
+In a monorepo, a folder can add its own checks and context to every task that touches it. Put a scope file in the folder:
+
+```yaml
+# services/billing/.factory/scope.yaml
+checks:
+  - make -C services/billing test
+context:
+  - docs/ledger.md
+```
+
+- **`checks`** are shell commands that must pass. They run from the root of the checkout with the `FAC_*` variables, after
+  `vars.check`: the builder runs them before its final commit, and the merge stage runs them before it merges. A failure
+  names the scope. Set `vars.check` too; without it, the builder and the merge stage run the scope checks alone.
+- **`context`** lists files in the folder, relative to it, that every persona gets. Each must be UTF-8 text of at most
+  64 KiB.
+- **Which scopes apply**: every folder with a scope file that holds a changed file. `services` and `services/billing` both
+  apply to a change in `services/billing`, and their checks and context add up, outermost first. Until the branch has
+  changes, the paths in the file that `plannedFilesIn` names (`plan.md` in the shipped workflow) pick the scopes.
+- **What a scope cannot do**: add or change personas, stages, gates, `maxParallel`, merge or deploy, or turn off a root
+  check. fac rejects other keys.
+- **An invalid scope file** fails the task that changed it. Other tasks skip that scope with a warning until the file is
+  fixed.
+- **Permissions**: a persona with `permissions` other than `full` runs `vars.check` without the scope checks. The merge
+  stage still runs them.
+- **Your own merge script**: if your `factory.yaml` holds an older copy of the merge stage, add
+  `eval "$FAC_CLI"' check-scopes "$FAC_TASK_ID"'` where it skips the checks because CI passed. CI does not know scope
+  files.
+- **Owners**: fac does not ask folder owners for approval. Use CODEOWNERS and required reviews on GitHub.
+
+`fac status`, the task view and the web page show the scopes of a task.
+
 ### Before a gate
 
 `beforeGate` on a persona stage runs a shell command after the stage passes and before the task waits for you. It does

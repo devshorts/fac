@@ -22,6 +22,7 @@ import { CliGitService } from './git/cli-git-service.js';
 import { runTeedGit } from './git/teed-git-command.js';
 import { FactoryPaths } from './paths/factory-paths.js';
 import { UserConfigPaths } from './paths/user-config-paths.js';
+import { runAttachedShell } from './process/attached-shell.js';
 import { type LinkOpener, systemLinkOpener } from './process/link-opener.js';
 import { probePid } from './tasks/pid-lock-file.js';
 import { LinearTicketSource } from './tickets/linear-ticket-source.js';
@@ -103,6 +104,7 @@ function createContext(cwd: string): CliContext {
 
   return {
     io,
+    cwd,
     openApp: () => {
       app ??= Promise.resolve(openFactoryApp(cwd, { cliArgv, environment: childEnvironment }));
 
@@ -132,6 +134,8 @@ function createContext(cwd: string): CliContext {
         stdout: process.stdout,
         stderr: process.stderr,
       }),
+    runShell: (command, options) =>
+      runAttachedShell(command, { cwd: options.cwd, env: { ...childEnvironment, ...options.env }, stdio: 'inherit' }),
     readFile,
     writeFile: (file, content) => writeFileUnder(cwd, file, content),
     sleep: ms => delay(ms),

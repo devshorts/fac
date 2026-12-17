@@ -547,6 +547,8 @@ export const WorkflowSchema = z
      * e.g. "pnpm install". Must be safe to repeat.
      */
     setup: z.string().optional(),
+    /** Task file whose paths pick a task's scopes until its branch has changes; absent = only the diff picks them. */
+    plannedFilesIn: z.string().min(1).optional(),
     /** Exported to commands and personas as FAC_VAR_<NAME_UPPER_SNAKE>. */
     vars: z.record(z.string(), z.string()).default({}),
     /**

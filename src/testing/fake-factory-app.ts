@@ -54,6 +54,7 @@ export interface TaskViewOptions {
   stale?: boolean;
   runs?: RunRecord[];
   size?: TaskSizing;
+  scopes?: string[];
   note?: string;
   gateHeldByFac?: true;
   beforeGateFailed?: true;
@@ -111,6 +112,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       inboxCursor: 0,
       runs,
       ...(options.size === undefined ? {} : { size: options.size }),
+      ...(options.scopes === undefined ? {} : { scopes: options.scopes }),
       ...(options.queueRank === undefined ? {} : { queueRank: options.queueRank }),
       dependsOn: options.dependsOn ?? [],
       ...(options.parent === undefined ? {} : { parent: options.parent }),

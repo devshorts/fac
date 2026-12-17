@@ -56,6 +56,24 @@ describe('CliGitService', () => {
     expect(git.mainRepoRoot(repo.root)).toBe(repo.root);
   });
 
+  it('finds the root of a linked worktree from a folder inside it', () => {
+    const worktreePath = path.join(repo.root, 'wt');
+    git.addWorktree({ repoRoot: repo.root, worktreePath, branch: 'b', baseRef: 'main' });
+    const inside = path.join(worktreePath, 'a', 'b');
+    fs.mkdirSync(inside, { recursive: true });
+
+    expect(git.checkoutRoot(inside)).toBe(worktreePath);
+  });
+
+  it('lists tracked and untracked files that match a pathspec, but no ignored ones', () => {
+    commitFiles({ 'b/x.yaml': 'b', 'a/x.yaml': 'a', 'a/y.yaml': 'y', '.gitignore': 'ignored/\n' });
+    repo.writeFile('new folder/x.yaml', 'new');
+    repo.writeFile('ignored/x.yaml', 'ignored');
+
+    expect(git.listFiles(repo.root, ':(glob)**/x.yaml')).toEqual(['a/x.yaml', 'b/x.yaml', 'new folder/x.yaml']);
+    expect(git.listFiles(repo.root, ':(glob)**/none.yaml')).toEqual([]);
+  });
+
   it('reports untracked files as dirty', () => {
     expect(git.isClean(repo.root)).toBe(true);
 

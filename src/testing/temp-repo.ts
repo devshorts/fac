@@ -166,7 +166,7 @@ export class TempRepo {
     }
   }
 
-  writeFile(relativePath: string, content: string): void {
+  writeFile(relativePath: string, content: Uint8Array | string): void {
     writeFileUnder(this.root, relativePath, content);
   }
 
@@ -212,7 +212,7 @@ function configureCommitter(checkout: string): void {
   fs.appendFileSync(path.join(checkout, '.git', 'config'), COMMITTER_CONFIG);
 }
 
-function writeFileUnder(root: string, relativePath: string, content: string): void {
+function writeFileUnder(root: string, relativePath: string, content: Uint8Array | string): void {
   const file = path.join(root, relativePath);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, content);

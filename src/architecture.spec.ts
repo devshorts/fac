@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { packageDefaultsDir } from './config/init.js';
+import { SCOPE_FOLDERS } from './testing/scope-fixture.js';
 import { ShippedConfig } from './testing/shipped-config.js';
 
 const ROOT = path.dirname(packageDefaultsDir());
@@ -61,6 +62,15 @@ describe('the layers', () => {
   it('keeps the gate panel free of the dashboard', () => {
     expect(sourcesOf('tui/gate-panel').length).toBeGreaterThan(0);
     expect(filesMatching('tui/gate-panel', /from '[^']*\/dashboard\//)).toEqual([]);
+  });
+});
+
+describe('scopes', () => {
+  it('names no folder that the specs use as a scope', () => {
+    const literals = new RegExp(`['"\`](?:${Object.values(SCOPE_FOLDERS).join('|')})(?:/|['"\`])`);
+
+    expect("loadScope(root, 'services')").toMatch(literals);
+    expect(filesMatching('', literals)).toEqual([]);
   });
 });
 

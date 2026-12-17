@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TimerScheduler } from '../env/timer-scheduler.js';
@@ -9,7 +10,7 @@ import type { ShellRunner, ShellRunResult } from '../process/process-launcher.js
 import type { RunKind, TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { PersonaRuns } from './driver-persona-runs.js';
-import type { StageRun } from './driver-stage-run.js';
+import type { StageRequest, StageRun } from './driver-stage-run.js';
 import type { TaskRecord } from './driver-task-record.js';
 import type { StageResult } from './engine-contracts.js';
 
@@ -24,6 +25,7 @@ import {
   isCleanupStage,
   isCommandStage,
   isPersonaGroupStage,
+  isPersonaStage,
   isTrialChecksStage,
   type PersonaEntry,
   type PersonaGroupStage,
@@ -53,6 +55,7 @@ import { sizeCapNote } from './size-cap.js';
 import { readSplitProposal } from './split-proposal-reader.js';
 import { stageFitsSize, stageSkipReason } from './stage-skip.js';
 import { StageTurn } from './stage-turn.js';
+import { needScopeChecks, NO_SCOPES, TaskScopes, type TouchedScopes } from './task-scopes.js';
 import { isWaitingPass } from './transitions.js';
 import { turnWaitNote, withoutTurnWait } from './turn-wait-note.js';
 
@@ -93,35 +96,45 @@ export class StageExecutor {
 
   private readonly noChangeCheck: NoChangeCheck;
 
+  private readonly scopes: TaskScopes;
+
   private readonly turns: StageTurn;
 
   constructor(private readonly deps: StageExecutorDeps) {
     this.gateFiles = new StageGateFiles(deps);
-    this.judgedRuns = new JudgedPersonaRuns({ ...deps, commandEnv: task => this.commandEnv(task) });
+
+    this.judgedRuns = new JudgedPersonaRuns({
+      ...deps,
+      commandEnv: (task, hasScopes) => this.commandEnv(task, hasScopes),
+    });
+
     this.noChangeCheck = new NoChangeCheck({ ...deps, baseBranch: deps.config.workflow.baseBranch });
+    this.scopes = new TaskScopes({ ...deps, workflow: deps.config.workflow });
     this.turns = new StageTurn(deps);
   }
 
-  async execute(stage: Stage, run: StageRun): Promise<StageResult> {
+  async execute(stage: Stage, request: StageRequest): Promise<StageResult> {
     try {
-      const task = run.record.state;
+      const task = request.record.state;
       // A replied stage was already chosen to run and must reach its gate again, even if its own run changed the size.
       const skipReason = task.repliedStage === stage.name ? undefined : stageSkipReason({ stage, task });
       if (skipReason !== undefined) {
-        return this.skip(stage, run.record, skipReason);
+        return this.skip(stage, request.record, skipReason);
       }
+
+      const run: StageRun = { ...request, touched: await this.refreshScopes(stage, request.record) };
       const confirmed = await this.confirmNoChanges(run.record.state, await this.runStage(stage, run));
       const capped = this.withSizeCap({ stage, taskId: run.record.taskId, result: confirmed });
       const result = await this.withBeforeGate({ stage, result: capped }, run);
 
-      return await this.withStageNote({ stage, task: run.record.state, result });
+      return await this.withStageNote({ stage, result }, run);
     } catch (error) {
       return { kind: 'error', reason: `${stage.name}: ${(error as Error).message}` };
     }
   }
 
   async setup(command: string, run: Pick<StageRun, 'channel' | 'record'>): Promise<StageResult> {
-    const shell = await this.shellRun({ command, kind: 'setup' }, run);
+    const shell = await this.shellRun({ command, kind: 'setup' }, { ...run, touched: NO_SCOPES });
     const result = shellStageResult(shell);
     if (result.kind === 'fail') {
       return (
@@ -194,12 +207,13 @@ export class StageExecutor {
     };
   }
 
-  private commandEnv(task: TaskState): Record<string, string> {
+  private commandEnv(task: TaskState, hasScopes: boolean): Record<string, string> {
     return buildCommandEnv({
       task,
       workflow: this.deps.config.workflow,
       paths: this.deps.paths,
       cliArgv: this.deps.cliArgv,
+      hasScopes,
     });
   }
 
@@ -327,6 +341,22 @@ export class StageExecutor {
     }
   }
 
+  /** Works out the scopes the task touches now and keeps their folders in its state. */
+  private async refreshScopes(stage: Stage, record: TaskRecord): Promise<TouchedScopes> {
+    const runsWork = isPersonaStage(stage) || isPersonaGroupStage(stage) || isCommandStage(stage);
+    if (!runsWork || record.state.kind !== 'change') {
+      return NO_SCOPES;
+    }
+
+    const touched = await this.scopes.touchedBy(record.state);
+    const folders = touched.scopes.map(scope => scope.folder);
+    if (!isDeepStrictEqual(folders, record.state.scopes ?? [])) {
+      record.update(task => withScopes(task, folders));
+    }
+
+    return touched;
+  }
+
   private removeWorktree(worktreePath: string): StageResult {
     if (!fs.existsSync(worktreePath)) {
       return { kind: 'pass' };
@@ -407,9 +437,9 @@ export class StageExecutor {
   /** maxMinutes: how long the command may run; absent = no limit. */
   private async shellRun(
     input: { command: string; kind: RunKind; maxMinutes?: number },
-    run: Pick<StageRun, 'channel' | 'record'>
+    run: Pick<StageRun, 'channel' | 'record' | 'touched'>
   ): Promise<RecordedShellRun> {
-    const { record, channel } = run;
+    const { record, channel, touched } = run;
     const deadline = this.deps.env.now().getTime() + (input.maxMinutes ?? Infinity) * MS_PER_MINUTE;
     const task = record.state;
     const started = record.startRun({ stage: task.stage, kind: input.kind });
@@ -417,7 +447,7 @@ export class StageExecutor {
     const result = await this.deps.shell.run({
       command: input.command,
       cwd: this.deps.paths.absolute(task.worktree),
-      env: this.commandEnv(task),
+      env: this.commandEnv(task, needScopeChecks(touched)),
       logPath: started.logPath,
       shouldStop: () => channel.control() === 'stop' || this.deps.env.now().getTime() >= deadline,
     });
@@ -461,7 +491,7 @@ export class StageExecutor {
 
       const outcome = await new CheckTrialRunner({ shell, env }).run(candidates.value, {
         cwd: paths.absolute(task.worktree),
-        env: this.commandEnv(task),
+        env: this.commandEnv(task, false),
         logPath,
         shouldStop: () => channel.control() === 'stop',
       });
@@ -553,13 +583,14 @@ export class StageExecutor {
   }
 
   /** When a passing stage will wait at its gate, renders the stage's gateNote into the result. */
-  private async withStageNote(input: { stage: Stage; task: TaskState; result: StageResult }): Promise<StageResult> {
-    const { stage, task, result } = input;
+  private async withStageNote(input: { stage: Stage; result: StageResult }, run: StageRun): Promise<StageResult> {
+    const { stage, result } = input;
     if (stage.gateNote === undefined || !isWaitingPass(stage, result)) {
       return result;
     }
 
-    const env = this.commandEnv(task);
+    const task = run.record.state;
+    const env = this.commandEnv(task, needScopeChecks(run.touched));
 
     const prNumber = usesPrNumber(stage.gateNote)
       ? await this.deps.pullRequests.numberFor({ branch: task.branch, cwd: this.deps.paths.repoRoot })
@@ -567,6 +598,10 @@ export class StageExecutor {
 
     return { ...result, stageNote: renderGateNote(stage.gateNote, { env, prNumber }) };
   }
+}
+
+function withScopes({ scopes: _before, ...task }: TaskState, folders: string[]): TaskState {
+  return folders.length === 0 ? task : { ...task, scopes: folders };
 }
 
 /** The task with `line` as its only turn-wait line, last in the note; without one when undefined. */

@@ -58,4 +58,34 @@ describe('buildCommandEnv', () => {
     expect(env.FAC_SETUP).toBe('make deps');
     expect(Object.keys(env).filter(key => key.startsWith('FAC_VAR_'))).toEqual([]);
   });
+
+  describe('FAC_VAR_CHECK of a task with scopes', () => {
+    const CHECK_SCOPES = "'/bin/node' '/opt/cli.js' check-scopes T-001";
+
+    function env(vars: Record<string, string>, hasScopes?: boolean): Record<string, string> {
+      return buildCommandEnv({
+        task: EngineFixtures.task(),
+        workflow: { ...EngineFixtures.standardWorkflow(), vars },
+        paths: new FactoryPaths('/r'),
+        cliArgv: ['/bin/node', '/opt/cli.js'],
+        hasScopes,
+      });
+    }
+
+    it('adds the scope checks after vars.check', () => {
+      expect(env({ check: 'make check' }, true).FAC_VAR_CHECK).toBe(`make check && ${CHECK_SCOPES}`);
+    });
+
+    it.each<{ vars: Record<string, string> }>([{ vars: {} }, { vars: { check: ' ' } }])(
+      'runs the scope checks alone with $vars',
+      ({ vars }) => {
+        expect(env(vars, true).FAC_VAR_CHECK).toBe(CHECK_SCOPES);
+      }
+    );
+
+    it('leaves FAC_VAR_CHECK alone without scopes', () => {
+      expect(env({ check: 'make check' }).FAC_VAR_CHECK).toBe('make check');
+      expect(env({}, false)).not.toHaveProperty('FAC_VAR_CHECK');
+    });
+  });
 });

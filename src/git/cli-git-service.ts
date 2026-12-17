@@ -89,6 +89,10 @@ export class CliGitService implements GitService {
     return this.runForStatus(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).status === 0;
   }
 
+  checkoutRoot(cwd: string): string {
+    return this.git(cwd, ['rev-parse', '--path-format=absolute', '--show-toplevel']);
+  }
+
   currentBranch(cwd: string): string | undefined {
     const branch = this.git(cwd, ['branch', '--show-current']);
 
@@ -167,6 +171,16 @@ export class CliGitService implements GitService {
 
   isClean(cwd: string): boolean {
     return this.git(cwd, ['status', '--porcelain']) === '';
+  }
+
+  listFiles(cwd: string, pathspec: string): string[] {
+    const args = ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', pathspec];
+
+    const files = this.run(cwd, args)
+      .split('\0')
+      .filter(file => file !== '');
+
+    return [...new Set(files)].toSorted();
   }
 
   mainRepoRoot(cwd: string): string {

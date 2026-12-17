@@ -63,6 +63,26 @@ describe('task detail panel', () => {
     expect(texts(panel, 'h3')).toEqual(SECTION_TITLES);
   });
 
+  it('names the scopes of the task between the stages and the note', async () => {
+    const page = await DashboardPage.open();
+    const { h } = page.fixture;
+    h.store.save({ ...h.task('T-004'), scopes: ['a', 'a/b'] });
+
+    const panel = await page.select('T-004');
+
+    const scopes = await within(panel).findByText('Scopes: a, a/b');
+    expect(scopes.previousElementSibling?.className).toContain('strip');
+    expect(scopes.nextElementSibling?.textContent).toBe(BLOCKED_NOTE);
+  });
+
+  it('has no scopes line for a task without scopes', async () => {
+    const page = await DashboardPage.open();
+
+    const panel = await page.select('T-004');
+
+    expect(panel.textContent).not.toContain('Scopes');
+  });
+
   it('says what a waiting task waits for', async () => {
     const page = await DashboardPage.open();
     const { h } = page.fixture;

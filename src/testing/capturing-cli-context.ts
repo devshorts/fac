@@ -9,6 +9,7 @@ import { writeFileUnder } from '../cli/file-writer.js';
 
 /** A CliContext over a ready app that keeps everything written to stdout and stderr and writes real files under `cwd`. */
 export class CapturingCliContext implements CliContext {
+  readonly cwd: string;
   readonly errLines: string[] = [];
   /** Every code passed to exit(), in order; exit() returns instead of ending the process. */
   readonly exitCodes: number[] = [];
@@ -45,8 +46,6 @@ export class CapturingCliContext implements CliContext {
     throw new Error('CapturingCliContext: web is not used');
   }
 
-  private readonly cwd: string;
-
   /** cwd defaults to the app's repo root. */
   constructor(
     private readonly app: FactoryAppApi,
@@ -81,6 +80,10 @@ export class CapturingCliContext implements CliContext {
 
   runInteractive(): number {
     throw new Error('CapturingCliContext: runInteractive is not used');
+  }
+
+  runShell(): Promise<number> {
+    return Promise.reject(new Error('CapturingCliContext: runShell is not used'));
   }
 
   sleep(): Promise<void> {

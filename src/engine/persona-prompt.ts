@@ -1,4 +1,5 @@
 import type { FactoryConfig } from '../config/schema.js';
+import type { Scope } from '../config/scope-file.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { BuiltPrompt, PromptInput } from './engine-contracts.js';
@@ -12,19 +13,29 @@ export interface PersonaPromptDeps {
   store: Pick<TaskStore, 'list' | 'taskFileMtime'>;
 }
 
-/** buildPrompt for a task on disk: fills in its folder, its worktree, its family and which of the persona's reads exist. */
+/**
+ * buildPrompt for a task on disk: fills in its folder, its worktree, its family, which of the persona's reads exist and
+ * the docs of its scopes.
+ */
 export function personaPrompt(
   { paths, config, store }: PersonaPromptDeps,
-  input: Pick<PromptInput, 'env' | 'feedback' | 'gateFile' | 'persona' | 'sizeCap' | 'stage' | 'task'>
+  {
+    scopes = [],
+    ...input
+  }: Pick<PromptInput, 'env' | 'feedback' | 'gateFile' | 'persona' | 'sizeCap' | 'stage' | 'task'> & {
+    /** Their docs follow the repo's own, in this order. */
+    scopes?: readonly Scope[];
+  }
 ): BuiltPrompt {
   const { persona, task } = input;
+  const contextDocs = [...config.contextDocs, ...scopes.flatMap(scope => scope.contextDocs)];
 
   return buildPrompt({
     ...input,
     taskDir: paths.taskDir(task.id),
     worktree: paths.absolute(task.worktree),
     readsPresent: new Map(persona.reads.map(name => [name, store.taskFileMtime(task.id, name) !== undefined])),
-    config,
+    config: { ...config, contextDocs },
     family: taskFamily(task, store.list()),
   });
 }

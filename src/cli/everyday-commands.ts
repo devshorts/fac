@@ -1,5 +1,5 @@
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
-import type { RunRecord, TicketRef } from '../tasks/task-state.js';
+import type { RunRecord, TaskState, TicketRef } from '../tasks/task-state.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
@@ -14,6 +14,7 @@ import {
   gateLabel,
   noteText,
   roundSessionsLabel,
+  scopesLabel,
   sizeDetailLabel,
   sizeLabel,
   statusLabel,
@@ -127,16 +128,31 @@ export function formatStatusTable(views: readonly TaskView[]): string {
     return 'No tasks yet. Create one with `fac new <title>`.';
   }
 
+  const hasScopes = views.some(view => view.task.scopes !== undefined);
+
   const rows = views.map(view => [
     view.task.id,
     sizeLabel(view),
     view.task.stage,
     statusCell(view),
     gateLabel(view),
+    ...(hasScopes ? [scopesCell(view.task)] : []),
     view.task.title,
   ]);
 
-  return formatTable(['ID', 'SIZE', 'STAGE', 'STATUS', 'GATE', 'TITLE'], rows);
+  const scopesHeader = hasScopes ? ['SCOPES'] : [];
+
+  return formatTable(['ID', 'SIZE', 'STAGE', 'STATUS', 'GATE', ...scopesHeader, 'TITLE'], rows);
+}
+
+const SCOPES_PER_CELL = 2;
+
+/** The first scopes, then how many more there are, e.g. "a, a/b +3"; '-' without scopes. */
+function scopesCell({ scopes = [] }: Pick<TaskState, 'scopes'>): string {
+  const named = listOrDash(scopes.slice(0, SCOPES_PER_CELL));
+  const rest = scopes.length - SCOPES_PER_CELL;
+
+  return rest > 0 ? `${named} +${rest}` : named;
 }
 
 /** The status, with the tasks that a waiting task waits for, e.g. "awaiting_tasks (T-001)". */
@@ -168,6 +184,7 @@ function ticketLabel(ticket: TicketRef | undefined): string {
 
 function formatTaskDetail(view: TaskView, links: DependencyLinks): string {
   const { task } = view;
+  const scopes = scopesLabel(task);
 
   const rows = [
     ['id', task.id],
@@ -185,6 +202,7 @@ function formatTaskDetail(view: TaskView, links: DependencyLinks): string {
     ['agents', listOrDash(workingPersonas(view))],
     ['branch', task.branch],
     ['worktree', task.worktree],
+    ...(scopes === undefined ? [] : [['scopes', scopes]]),
     ['note', noteText(view) ?? '-'],
     ...lastRunLabels(task.runs).map(label => ['last run', label]),
     ['session', roundSessionsLabel(task) ?? '-'],

@@ -16,7 +16,7 @@ import { type Artifact, findTaskLinks, type TaskFileLines } from '../../views/ta
 import { conversationOf, type ConversationSources } from '../../views/task-conversation.js';
 import { decisionLogLines } from '../../views/task-decisions.js';
 import { DECISIONS_FILE, linesOfTaskFile } from '../../views/task-files.js';
-import { sessionLabel, sizeDetailLabel } from '../../views/task-labels.js';
+import { scopesLabel, sessionLabel, sizeDetailLabel } from '../../views/task-labels.js';
 import { safeLinkUrl } from '../terminal/terminal-hyperlink.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { plainLine, span, type Span, type StyledLine } from '../text/styled-text.js';
@@ -34,7 +34,7 @@ export interface TaskFact {
 export interface ArtifactsSummary {
   readonly pullRequest: PullRequestRef | undefined;
   readonly branch: string;
-  /** The size with its source, then the latest agent session once one exists. */
+  /** The scopes when the task touches any, the size with its source, then the latest agent session once one exists. */
   readonly facts: readonly TaskFact[];
   /** Task files named design*.md, each with a file:// url. */
   readonly designFiles: readonly Artifact[];
@@ -197,10 +197,12 @@ export function artifactLines(summary: ArtifactsSummary, width: number): Artifac
 }
 
 function taskFacts(view: TaskView): TaskFact[] {
+  const scopes = scopesLabel(view.task);
+  const scopesFact = scopes === undefined ? [] : [{ label: 'scopes', value: scopes }];
   const session = sessionLabel(view.task);
   const sessionFact = session === undefined ? [] : [{ label: 'session', value: session }];
 
-  return [{ label: 'size', value: sizeDetailLabel(view) }, ...sessionFact];
+  return [...scopesFact, { label: 'size', value: sizeDetailLabel(view) }, ...sessionFact];
 }
 
 /** Assembles everything the task view shows except the per-width rendering. */

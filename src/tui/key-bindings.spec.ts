@@ -113,7 +113,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('>', inkKey(), 'dashboard')).toBe('split-widen');
     expect(DEFAULT_KEY_BINDINGS.resolve('=', inkKey(), 'dashboard')).toBe('split-reset');
     expect(DEFAULT_KEY_BINDINGS.resolve('>', inkKey(), 'tabs')).toBeUndefined();
-    expect(DEFAULT_KEY_BINDINGS.footer('dashboard')).toContainEqual({ key: '</>/=', label: 'list height' });
+    expect(DEFAULT_KEY_BINDINGS.footer('dashboard')).toContainEqual({ key: '</>/=', label: 'height' });
   });
 
   it('switches the task list to a graph with v from the list only', () => {
@@ -394,7 +394,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     {
       scope: 'dashboard',
       expected:
-        'up/down move  enter open  / find  J/K reorder  m message  a approve  b back to stage  ? help  v task graph  g graph  space/z fold  </>/= list height',
+        'up/down move  enter open  / find  J/K reorder  m message  a approve  b back to stage  ? help  </>/= height  v task graph  g graph  space/z fold',
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'gate', expected: 'up/down move  enter pick  a submit  esc back to list  ? help' },

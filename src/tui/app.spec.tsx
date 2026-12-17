@@ -302,6 +302,14 @@ describe('TUI App task list', () => {
     expect(h.frame()).not.toContain('A all');
   });
 
+  it('shows the whole height hint in 120 columns while a task waits at a gate', async () => {
+    const h = TuiHarness.create([taskView('T-001', { status: 'awaiting_gate' })], { size: { columns: 120 } });
+    harnesses.push(h);
+    await h.start();
+
+    expect(h.footerRow()).toContain('? help  </>/= height  v');
+  });
+
   it('esc closes the help overlay', async () => {
     const h = await started([taskView('T-001', { status: 'running' })]);
 

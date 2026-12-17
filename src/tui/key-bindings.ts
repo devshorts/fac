@@ -835,7 +835,7 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     scopes: DASHBOARD,
     keys: ['<'],
     description: 'Move the divider up for a shorter list; dragging the border works too',
-    footer: { label: 'list height', actions: ['split-narrow', 'split-widen', 'split-reset'], order: 1 },
+    footer: { label: 'height', actions: ['split-narrow', 'split-widen', 'split-reset'] },
     helpSection: 'list',
   },
   {

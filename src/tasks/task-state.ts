@@ -262,6 +262,10 @@ export const TaskStateSchema = z.strictObject({
   gateHeldByFac: z.literal(true).optional(),
   /** Awaiting a gate only: the stage's beforeGate command failed or timed out; note ends with its reason. */
   beforeGateFailed: z.literal(true).optional(),
+  /** Awaiting a gate only: changed files that need approval before the stage, which has not run, may start. */
+  pathHold: z.strictObject({ files: z.array(z.string().min(1)).min(1) }).optional(),
+  /** Files a person approved at a path hold, sorted; kept for the life of the task. Absent = none. */
+  approvedPaths: z.array(z.string().min(1)).min(1).optional(),
   /** Human feedback to deliver on the next run of the current stage (from a reply at the gate). */
   pendingFeedback: z.string().optional(),
   /** Text sent with a resume; joins pendingFeedback when the next persona stage runs, so command stages keep it. */

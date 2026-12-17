@@ -69,6 +69,7 @@ export interface TaskViewOptions {
   /** Each list defaults to []. */
   ended?: Partial<EndedDependencies>;
   stageHold?: StageHold;
+  pathHold?: { files: string[] };
   heldSince?: string;
   parent?: string;
   ticket?: TicketRef;
@@ -112,6 +113,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       inboxCursor: 0,
       runs,
       ...(options.size === undefined ? {} : { size: options.size }),
+      ...(options.pathHold === undefined ? {} : { pathHold: options.pathHold }),
       ...(options.scopes === undefined ? {} : { scopes: options.scopes }),
       ...(options.queueRank === undefined ? {} : { queueRank: options.queueRank }),
       dependsOn: options.dependsOn ?? [],

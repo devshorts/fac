@@ -197,6 +197,14 @@ export class CliGitService implements GitService {
     this.git(repoRoot, ['worktree', 'prune']);
   }
 
+  readFileAt(cwd: string, { ref, file }: { ref: string; file: string }): string | undefined {
+    if (this.run(cwd, ['ls-tree', '--full-tree', '--name-only', '-z', ref, '--', file]) === '') {
+      return undefined;
+    }
+
+    return this.run(cwd, ['cat-file', 'blob', `${ref}:${file}`]);
+  }
+
   rebaseOnto(cwd: string, { onto, upstream }: { onto: string; upstream: string }): void {
     const settings = ['-c', 'rebase.updateRefs=false', '-c', 'rebase.autoSquash=false'];
     try {

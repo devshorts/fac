@@ -85,6 +85,13 @@
 # one cap or both. A size over a cap, or a missing or unreadable one, stops the task at the gate, even after
 # `NEEDS_HUMAN: NO`, unless one of `splitFiles` has content. `fac approve` continues with the task as it is.
 #
+# `pathRules: { needs-human: [<path, directory or glob>, ...] }` lists files that need your approval, relative to the
+# repo root. `enforcesPathRules: true` on a persona or run stage checks them before that stage runs; set it on the stage
+# that merges. When the task's diff against baseBranch changes a matching file, the task waits there whatever the gates
+# say, and the note lists the files. `fac approve` accepts them and runs the stage, and `fac reply` sends the task to the
+# stage's onFail. A matching file that you have not approved yet stops the task again. The rules come from the
+# factory.yaml on baseBranch, so a task cannot lift them.
+#
 # `brainstormStop: true` on one persona stage says where a task created with `fac new --brainstorm` holds. After that
 # stage it rests as `brainstorming`, uses no maxParallel slot, and waits while you talk with the stage's agent through
 # `fac say`. `fac brainstorm <id> --off` lets it go on. When no stage sets it, the task holds after the first stage that
@@ -155,6 +162,10 @@ claudeExtensions: false
 # Draw the task view's stage row with powerline arrows; the terminal must be able to draw U+E0B0 and U+E0B1.
 tui:
   powerline: true
+
+# Tasks that change these files wait for a person before the merge; every other task merges by itself.
+pathRules:
+  needs-human: ['.github/**', '.factory/**']
 
 vars:
   # Your deploy command. Runs from a detached checkout of origin/<baseBranch> after merge.
@@ -331,9 +342,10 @@ stages:
     gateNote: 'The ci-shepherd passed (see ci.md). Approving merges PR #${FAC_PR_NUMBER}, based on ${FAC_BASE_BRANCH}, once the tasks it waits for are done, and deploys it.'
 
   - name: merge
-    description: Once you approve it at the ci gate, run vars.mergeCheck and vars.check on the branch merged with the current base branch, then squash-merge the pull request, queue the next parts of a split task, and queue a held task for any open medium review findings
+    description: Once you approve it at the ci gate (and the path rules' approval, when the pull request changes a listed path), run vars.mergeCheck and vars.check on the branch merged with the current base branch, then squash-merge the pull request, queue the next parts of a split task, and queue a held task for any open medium review findings
     waitForDependencies: true
     waitForConflicts: true
+    enforcesPathRules: true
     onFail: build
     maxLoops: 1
     exclusive: true

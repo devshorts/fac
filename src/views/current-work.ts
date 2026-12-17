@@ -88,5 +88,9 @@ function nextStage(task: TaskState, { workflow }: ConfiguredWorkflow): string | 
   const names = taskStageStrip(workflow, task);
   const index = names.indexOf(task.stage);
 
-  return TERMINAL_STATUSES.has(task.status) || index < 0 ? undefined : names[index + 1];
+  if (TERMINAL_STATUSES.has(task.status) || index < 0) {
+    return undefined;
+  }
+
+  return task.pathHold === undefined ? names[index + 1] : task.stage;
 }

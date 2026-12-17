@@ -6,10 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { stringContaining } from '../testing/asymmetric-matchers.js';
-import { FactoryConfigError, loadFactoryConfig } from './loader.js';
+import { FactoryConfigError, loadFactoryConfig, parsePathRules } from './loader.js';
 import {
   beforeGateOf,
   conflictWaitOf,
+  enforcesPathRules,
   OLLAMA_MODEL_RULE,
   runLimitsOf,
   sizeCapOf,
@@ -1121,4 +1122,79 @@ stages:
     fixture.write('factory.yaml', `layoutPersona: planner\n${WORKFLOW}`);
     expect(loadFactoryConfig(fixture.paths).workflow.layoutPersona).toBe('planner');
   });
+
+  describe('pathRules', () => {
+    function writeRules(rules: string, flag = ', enforcesPathRules: true'): void {
+      const stages = `stages:\n  - { name: ship, description: Ship it, run: 'true'${flag} }\n`;
+      fixture.write('factory.yaml', `pathRules: ${rules}\n${stages}`);
+    }
+
+    it('loads the rules and the stage that enforces them', () => {
+      writeRules("{ needs-human: ['.github/**'] }");
+
+      const { pathRules, stages } = loadFactoryConfig(fixture.paths).workflow;
+
+      expect(pathRules).toEqual({ 'needs-human': ['.github/**'] });
+      expect(stages.map(enforcesPathRules)).toEqual([true]);
+    });
+
+    it('has no rules and no enforcing stage without the keys', () => {
+      fixture.write('factory.yaml', "stages:\n  - { name: ship, description: Ship it, run: 'true' }\n");
+
+      const { pathRules, stages } = loadFactoryConfig(fixture.paths).workflow;
+
+      expect(pathRules).toBeUndefined();
+      expect(stages.map(enforcesPathRules)).toEqual([false]);
+    });
+
+    it('rejects an unknown level and names it', () => {
+      writeRules("{ blocked: ['.github/**'] }");
+
+      expect(fixture.configError().message).toMatch(/factory\.yaml pathRules: .*"blocked"/);
+    });
+
+    it('rejects a level that is not a list', () => {
+      writeRules('{ needs-human: migrations }');
+
+      expect(fixture.configError().message).toContain('factory.yaml pathRules.needs-human: ');
+    });
+
+    it('rejects rules that no stage enforces', () => {
+      writeRules('{ needs-human: [migrations] }', '');
+
+      expect(fixture.configError().issues).toMatchObject([
+        { path: 'pathRules', message: stringContaining('enforcesPathRules: true') },
+      ]);
+    });
+
+    it('accepts an empty list that no stage enforces', () => {
+      writeRules('{ needs-human: [] }', '');
+
+      expect(loadFactoryConfig(fixture.paths).workflow.pathRules).toEqual({ 'needs-human': [] });
+    });
+  });
+});
+
+describe('parsePathRules', () => {
+  const file = 'main:.factory/factory.yaml';
+
+  it('reads the rules and ignores every other key', () => {
+    const text = 'keyOfAnotherVersion: 1\npathRules: { needs-human: [migrations] }\n';
+
+    expect(parsePathRules({ file, text })).toEqual({ 'needs-human': ['migrations'] });
+  });
+
+  it('returns undefined when the file has no rules', () => {
+    expect(parsePathRules({ file, text: 'stages: []\n' })).toBeUndefined();
+  });
+
+  it.each(['pathRules: { needs-human: migrations }', 'pathRules: [', ''])(
+    'throws and names the file for "%s"',
+    text => {
+      const parse = (): unknown => parsePathRules({ file, text });
+
+      expect(parse).toThrow(FactoryConfigError);
+      expect(parse).toThrow(file);
+    }
+  );
 });

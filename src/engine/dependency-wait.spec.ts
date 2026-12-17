@@ -176,6 +176,16 @@ describe('the wait ahead of a task', () => {
     { name: 'failed after the last one ran', task: taskAt('serve', 'failed', 'command'), next: undefined },
     { name: 'the last one running', task: taskAt('serve', 'running'), next: undefined },
     { name: 'at the gate of the last one', task: taskAt('serve', 'awaiting_gate'), next: undefined },
+    {
+      name: 'held by path rules before the last one',
+      task: { ...taskAt('serve', 'awaiting_gate'), pathHold: { files: ['a.sql'] } },
+      next: 'serve',
+    },
+    {
+      name: 'held by path rules there after an earlier run of it',
+      task: { ...taskAt('serve', 'awaiting_gate', 'command'), pathHold: { files: ['a.sql'] } },
+      next: 'serve',
+    },
     { name: 'a later stage', task: taskAt('wash', 'ready'), next: undefined },
     { name: 'ready at the first one', task: taskAt('shop', 'ready'), next: 'shop' },
   ])('$name: the next wait is $next', ({ task, next }) => {

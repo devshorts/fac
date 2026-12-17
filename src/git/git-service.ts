@@ -79,6 +79,11 @@ export interface GitService {
   /** Tracked and untracked, not ignored, files that match a git pathspec, relative to cwd, sorted, each once. */
   listFiles(cwd: string, pathspec: string): string[];
   revParse(cwd: string, ref: string): string;
+  /**
+   * Content of `file`, relative to the repo root, at the commit `ref`; undefined when that commit lacks it. Throws
+   * GitError for an unknown ref.
+   */
+  readFileAt(cwd: string, at: { ref: string; file: string }): string | undefined;
   addWorktree(request: AddWorktreeRequest): void;
   removeWorktree(request: RemoveWorktreeRequest): void;
   /** Throws GitError when the branch does not exist, is checked out, or is unmerged and force is false. */

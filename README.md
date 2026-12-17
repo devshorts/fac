@@ -143,7 +143,8 @@ itself under one lock for all tasks.
   runs for, `skipUnless` skips a stage when an earlier stage reported `<SIGNAL>: NO`, and
   `skipWhen: sizeSet` skips a stage when `fac new --size` set the size), the cap on the planned size
   (`sizeCap`; see [Size cap](#size-cap)), the cost and time of a run and a task (`limits`; see
-  [Spend and time limits](#spend-and-time-limits)), where a task created with `--brainstorm` holds (`brainstormStop: true` on one
+  [Spend and time limits](#spend-and-time-limits)), the files whose changes need your approval (`pathRules`; see
+  [Path rules](#path-rules)), where a task created with `--brainstorm` holds (`brainstormStop: true` on one
   persona stage), the base
   branch, a `setup` command for new worktrees (it runs again when a task moves to a newer base, so it
   must be safe to repeat), and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the
@@ -340,9 +341,40 @@ context:
 - **Your own merge script**: if your `factory.yaml` holds an older copy of the merge stage, add
   `eval "$FAC_CLI"' check-scopes "$FAC_TASK_ID"'` where it skips the checks because CI passed. CI does not know scope
   files.
-- **Owners**: fac does not ask folder owners for approval. Use CODEOWNERS and required reviews on GitHub.
+- **Owners**: fac does not ask folder owners for approval. Use CODEOWNERS and required reviews on GitHub, or
+  [path rules](#path-rules) to approve changes to a folder yourself.
 
 `fac status`, the task view and the web page show the scopes of a task.
+
+### Path rules
+
+`pathRules` makes a task wait for you before it merges when it changes files you list, even when every gate is `auto`:
+
+```yaml
+pathRules:
+  needs-human: ['.github/**', '.factory/**', 'migrations']
+stages:
+  - name: merge
+    enforcesPathRules: true
+    # ...
+```
+
+- **`needs-human`** lists files, directories and globs relative to the repo root. `migrations` and `migrations/**` both
+  cover everything in that folder; `**/*.sql` covers the files in every folder. A rename or a deletion counts as a change.
+- **`enforcesPathRules: true`** marks the stage that fac checks before it runs. The shipped merge stage has it. If your
+  `factory.yaml` holds an older copy of the merge stage, add it there: fac rejects rules that no stage enforces.
+- **What fac checks**: the branch's real diff against the newest `baseBranch`, uncommitted files included, and not what the
+  plan or the agent says.
+- **`fac approve <id>`** accepts the files in the gate note and runs the stage. fac checks again each time the task reaches
+  it, so a matching file that a later fix adds needs another approval. A later edit to an approved file does not.
+- **`fac reply <id> "<text>"`** sends the task back to the stage's `onFail` with your text. Without `onFail` you can only
+  approve or cancel.
+- **The rules come from `factory.yaml` on the base branch**, so a task that edits its own copy is still held, and a new rule
+  applies once it is merged. If `.factory/` is not committed there, fac uses the copy in your main checkout. A task whose
+  base branch has invalid rules fails and does not merge.
+
+Path rules stop fac, not an agent that pushes or runs `gh` itself. Protect the branch on GitHub with CODEOWNERS and
+required reviews as the backstop.
 
 ### Before a gate
 

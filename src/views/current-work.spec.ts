@@ -110,6 +110,10 @@ describe('currentWork', () => {
     expect(workOf({ status, stage }).next).toBeUndefined();
   });
 
+  it('names the held stage as next at a path hold, since it has not run', () => {
+    expect(workOf({ status: 'awaiting_gate', stage: 'plate', pathHold: { files: ['a.ts'] } }).next).toBe('plate');
+  });
+
   it('has neither a next stage nor send-backs at a stage the workflow no longer has', () => {
     expect(workOf({ status: 'running', stage: 'smell' })).toMatchObject({ sendBacks: undefined, next: undefined });
   });

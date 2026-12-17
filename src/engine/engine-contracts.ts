@@ -53,6 +53,8 @@ export type StageResult =
   | { kind: 'stopped' }
   /** The stage's run, or its task, reached a limit of the workflow (engine/run-limits.ts). */
   | { kind: 'limit'; note: string }
+  /** The stage did not run: the task changes these files, and no person approved them (engine/path-rule-check.ts). */
+  | { kind: 'path-hold'; files: string[] }
   /** The stage did not run; stageSkipReason (engine/stage-skip.ts) says why. */
   | { kind: 'skipped' };
 
@@ -91,6 +93,9 @@ export type StageResult =
  *   result.stageNote, or `Approve or reply to continue past "<stage>"` without one, and gains result.gateNote on
  *   the same line, after ". ".
  * skipped -> next stage (status ready) or done when last; ignores the gate; keeps note, pendingFeedback and loops.
+ * path-hold -> awaiting_gate at the same stage, pathHold = { files }, gateHeldByFac, note `Changes files that need a human:
+ *   <files joined by ", ">. Approve to go on with "<stage>"`, plus `, or reply to send it back to "<onFail>"` when the
+ *   stage has one; every counter, lastFailure and pendingFeedback are unchanged.
  * pass or skipped that moves to the next stage -> keeps conflictFix while that stage comes before conflictFix.stage,
  *   else removes it.
  * a stage the task leaves, to the next stage, back to onFail or to done -> its active lowEffortFixes entry becomes spent.
@@ -101,7 +106,8 @@ export type StageResult =
  *   pass or no-changes, untilStop absent or the stop reached -> brainstorming at the stage that ran, everything else as
  *   those rules left it, brainstorm = { held: { next: 'gate' for awaiting_gate, else 'advance', talked: false } }.
  *   fail, conflict or error, untilStop absent -> brainstorming with held.next 'run'; stage and pendingFeedback as above.
- *   skipped never holds. The stop is reached at or past brainstormStopIndex, or when the task skips every stage up to it.
+ *   skipped and path-hold never hold. The stop is reached at or past brainstormStopIndex, or when the task skips every
+ *   stage up to it.
  * done -> brainstorm removed.
  * Always sets updatedAt=now. pass clears pendingFeedback and sets conflictLoops[stage] to 0.
  */
@@ -132,10 +138,16 @@ export type InboxEffect =
 /**
  * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).
  * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate; else ignored.
+ * approve(stage) with pathHold: if awaiting_gate and stage === task.stage -> ready at the same stage, approvedPaths gains
+ *   pathHold.files, note, pathHold and gateHeldByFac removed; the driver checks the branch again before the stage runs.
  * split(stage,tasks): if awaiting_gate and stage === task.stage -> split, note `split into <tasks joined by ", ">`,
- *   pendingFeedback, heldFeedback, gateHeldByFac, beforeGateFailed and repliedStage dropped; else ignored.
+ *   pendingFeedback, heldFeedback, gateHeldByFac, pathHold, beforeGateFailed and repliedStage dropped; else ignored.
  * reply(stage,text): if awaiting_gate and stage matches -> status ready, pendingFeedback = text, repliedStage = stage,
  *   conflictFix removed, the stage's active lowEffortFixes entry becomes spent, effect revise; else ignored.
+ * reply(stage,text) with pathHold: if awaiting_gate, stage matches and the stage has onFail -> stage=onFail, ready,
+ *   pendingFeedback = pendingFeedback, then text, loops[s]=conflictLoops[s]=0 for stagesBetween(onFail, task.stage),
+ *   cycles unchanged, note/pathHold/gateHeldByFac/conflictFix/lastFailure removed, the held stage's active
+ *   lowEffortFixes entry becomes spent, effect none; else ignored.
  * message(text): any status -> effect chat, state unchanged; a gate stays open. While brainstorming, held.talked = true.
  * pause: ready|running|awaiting_tasks -> paused, heldSince removed, repliedStage kept. stop: same as pause.
  * resume: paused|blocked|failed -> ready, note cleared, loops[stage] and conflictLoops[stage] reset to 0, cycles reset
@@ -149,9 +161,9 @@ export type InboxEffect =
  * resume(text) and resume(from,text): heldFeedback = heldFeedback, then text, also when the resume itself is ignored.
  * resume and resume(from) of a task that has reached limits.task -> costLimitBaseUsd = the cost of its runs so far.
  * cancel: any status except done|cancelled|split -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback,
- *   heldFeedback, heldSince, repliedStage and brainstorm dropped. Ignored on done, cancelled and split.
+ *   heldFeedback, heldSince, repliedStage, pathHold and brainstorm dropped. Ignored on done, cancelled and split.
  * done(source,reason): awaiting_gate|brainstorming|paused|blocked|failed -> ready with noChanges and note set and
- *   pendingFeedback/heldFeedback/gateHeldByFac/beforeGateFailed/repliedStage/conflictFix/lastFailure/brainstorm
+ *   pendingFeedback/heldFeedback/gateHeldByFac/pathHold/beforeGateFailed/repliedStage/conflictFix/lastFailure/brainstorm
  *   removed, as for a no-changes result; from awaiting_gate, or brainstorming with held.next gate or advance, at the
  *   next stage, else at the same one, which is then skipped. Ignored otherwise.
  * rename(title): any status -> title set, effect none.
@@ -416,6 +428,7 @@ export interface FactoryAppApi {
    */
   startOnboarding(input: { hold?: Hold }): NewTaskResult;
   approve(taskId: string, source: GateSource): void;
+  /** Throws FactoryError when path rules hold the task before a stage without onFail, because no stage would get the text. */
   reply(taskId: string, text: string, source: GateSource): void;
   /**
    * The split proposed at the gate the task waits on. Throws FactoryError when the task is not at the gate of a

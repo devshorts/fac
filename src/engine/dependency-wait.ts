@@ -5,7 +5,7 @@ import { conflictWaitAt, waitsAtStage, waitsForDependencies, type Workflow } fro
 import { isQueued, withoutHeldSince } from '../tasks/task-state.js';
 import { findStage, stageIndex } from './stage-lookup.js';
 
-type PlacedTask = Pick<TaskState, 'runs' | 'stage' | 'status'>;
+type PlacedTask = Pick<TaskState, 'pathHold' | 'runs' | 'stage' | 'status'>;
 
 /** Whether the stage named `name` has waitForDependencies; false for a stage the workflow no longer has. */
 function isWaitStage(workflow: Workflow, name: string): boolean {
@@ -80,9 +80,12 @@ function settle({
     : withOverdueNote(entered, overdueConflict, conflictWait.maxMinutes);
 }
 
-/** A skipped run leaves nothing behind, so only other runs count. A send-back can return a task that ran here before. */
-function hasBegunStage({ runs, stage, status }: PlacedTask): boolean {
-  if (status === 'awaiting_tasks') {
+/**
+ * A skipped run leaves nothing behind, so only other runs count. A send-back can return a task that ran here before. A
+ * path hold comes before the stage, and the task passes the wait again once it is approved.
+ */
+function hasBegunStage({ pathHold, runs, stage, status }: PlacedTask): boolean {
+  if (status === 'awaiting_tasks' || pathHold !== undefined) {
     return false;
   }
 

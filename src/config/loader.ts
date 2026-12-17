@@ -1,8 +1,7 @@
-import type { z } from 'zod';
-
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import { z } from 'zod';
 
 type ZodIssue = z.core.$ZodIssue;
 type IssueContext = (raw: unknown, path: readonly PropertyKey[]) => string | undefined;
@@ -10,6 +9,7 @@ type IssueContext = (raw: unknown, path: readonly PropertyKey[]) => string | und
 import type { FactoryPaths } from '../paths/factory-paths.js';
 
 import { FactoryError } from '../engine/errors.js';
+import { type PathRules, PathRulesSchema } from './path-rules.js';
 import {
   type FactoryConfig,
   isApplyOnboardingStage,
@@ -201,10 +201,21 @@ export function parseYamlFile<T>(
   input: { root: string; file: string; schema: z.ZodType<T>; issueContext?: IssueContext },
   issues: ConfigIssue[]
 ): T | undefined {
+  const { schema, issueContext } = input;
   const file = path.relative(input.root, input.file);
+
+  return parseYamlText({ file, read: () => fs.readFileSync(input.file, 'utf8'), schema, issueContext }, issues);
+}
+
+/** `file` names the text in the problems added to `issues`. */
+function parseYamlText<T>(
+  input: { file: string; read: () => string; schema: z.ZodType<T>; issueContext?: IssueContext },
+  issues: ConfigIssue[]
+): T | undefined {
+  const { file } = input;
   let raw: unknown;
   try {
-    raw = parseYaml(fs.readFileSync(input.file, 'utf8'));
+    raw = parseYaml(input.read());
   } catch (error) {
     issues.push({ file, path: '', message: `invalid YAML: ${(error as Error).message}` });
 
@@ -223,6 +234,20 @@ export function parseYamlFile<T>(
   }
 
   return undefined;
+}
+
+/** Loose, because the file may come from a commit written for another version of fac. */
+const PathRulesFileSchema = z.object({ pathRules: PathRulesSchema.optional() });
+
+/** pathRules of the text of a factory.yaml, whatever else it holds. Throws FactoryConfigError, which names `file`. */
+export function parsePathRules({ file, text }: { file: string; text: string }): PathRules | undefined {
+  const issues: ConfigIssue[] = [];
+  const parsed = parseYamlText({ file, read: () => text, schema: PathRulesFileSchema }, issues);
+  if (parsed === undefined) {
+    throw new FactoryConfigError(issues);
+  }
+
+  return parsed.pathRules;
 }
 
 function loadContextDocs(contextDir: string): Array<{ name: string; content: string }> {

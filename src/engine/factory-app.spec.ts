@@ -499,6 +499,20 @@ describe('FactoryApp.resume with text', () => {
   });
 });
 
+describe('FactoryApp.reply at a path hold', () => {
+  it('refuses when the held stage has no onFail, because nothing would act on the text', () => {
+    const h = harness();
+    const task = h.newTask();
+    setState(h, task.id, { status: 'awaiting_gate', pathHold: { files: ['migrations/001.sql'] } });
+
+    expect(() => {
+      h.app.reply(task.id, 'Drop the migration.', 'cli');
+    }).toThrow(/T-001: .*"build" has no onFail.*fac approve T-001/);
+
+    expect(h.app.inboxEvents(task.id)).toEqual([]);
+  });
+});
+
 describe('FactoryApp conversation reads', () => {
   it('returns every inbox event, including those the driver consumed', async () => {
     const h = harness();

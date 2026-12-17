@@ -20,6 +20,7 @@ import {
   beforeGateOf,
   type CleanupStage,
   type CommandStage,
+  enforcesPathRules,
   type FactoryConfig,
   isApplyOnboardingStage,
   isCleanupStage,
@@ -50,6 +51,7 @@ import { StageGateFiles } from './driver-stage-gate-files.js';
 import { deliverHeldFeedback } from './held-feedback.js';
 import { joinTexts } from './join-texts.js';
 import { NoChangeCheck } from './no-change-check.js';
+import { PathRuleCheck } from './path-rule-check.js';
 import { combinePersonaResults, type PersonaOutcome, type PersonaResult } from './persona-results.js';
 import { parseRebaseConflict } from './rebase-conflict.js';
 import { sizeCapNote } from './size-cap.js';
@@ -97,6 +99,8 @@ export class StageExecutor {
 
   private readonly noChangeCheck: NoChangeCheck;
 
+  private readonly pathRules: PathRuleCheck;
+
   private readonly scopes: TaskScopes;
 
   private readonly turns: StageTurn;
@@ -110,6 +114,7 @@ export class StageExecutor {
     });
 
     this.noChangeCheck = new NoChangeCheck({ ...deps, baseBranch: deps.config.workflow.baseBranch });
+    this.pathRules = new PathRuleCheck({ ...deps, workflow: deps.config.workflow });
     this.scopes = new TaskScopes({ ...deps, workflow: deps.config.workflow });
     this.turns = new StageTurn(deps);
   }
@@ -121,6 +126,10 @@ export class StageExecutor {
       const skipReason = task.repliedStage === stage.name ? undefined : stageSkipReason({ stage, task });
       if (skipReason !== undefined) {
         return this.skip(stage, request.record, skipReason);
+      }
+      const unapproved = enforcesPathRules(stage) ? await this.pathRules.unapproved(task) : [];
+      if (unapproved.length > 0) {
+        return { kind: 'path-hold', files: unapproved };
       }
       if (isPersonaStage(stage) || isPersonaGroupStage(stage)) {
         request.record.update(deliverHeldFeedback);

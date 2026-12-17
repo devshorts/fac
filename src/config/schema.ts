@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { CHECK_VAR, checkCommandOf, parseCheckCommand } from './check-command.js';
 import { unknownGateNotePlaceholders } from './gate-note.js';
+import { type PathRules, PathRulesSchema } from './path-rules.js';
 
 const NAME = /^[a-z][a-z0-9-]*$/;
 
@@ -196,6 +197,11 @@ const waitFields = {
    * queue/stage-holds.ts.
    */
   waitForConflicts: ConflictWaitSchema.optional(),
+  /**
+   * Before this stage runs, a person must approve every changed file that the base branch's pathRules name; absent =
+   * false. Set it on the stage that merges. See engine/path-rule-check.ts.
+   */
+  enforcesPathRules: z.boolean().optional(),
 };
 
 const fixFields = {
@@ -488,6 +494,11 @@ export function conflictWaitAt(workflow: Workflow, name: string): { maxMinutes: 
   return stage === undefined ? undefined : conflictWaitOf(stage);
 }
 
+/** Whether a person must approve changes to files that pathRules name before the stage runs. */
+export function enforcesPathRules(stage: Stage): boolean {
+  return 'enforcesPathRules' in stage && stage.enforcesPathRules === true;
+}
+
 /** Whether a task's branch is published once the stage has passed. */
 export function publishesBranch(stage: Stage): boolean {
   return isCommandStage(stage) && stage.publishesBranch === true;
@@ -517,6 +528,22 @@ function checkOneBrainstormStop({ stages }: { stages: readonly Stage[] }, ctx: z
         message: `brainstormStop is already set on stage "${first.name}"`,
       });
     }
+  });
+}
+
+/** Rules that no stage enforces would protect nothing. */
+function checkPathRulesEnforced(
+  { pathRules, stages }: { pathRules?: PathRules; stages: readonly Stage[] },
+  ctx: z.RefinementCtx
+): void {
+  if (pathRules === undefined || pathRules['needs-human'].length === 0 || stages.some(enforcesPathRules)) {
+    return;
+  }
+
+  ctx.addIssue({
+    code: 'custom',
+    path: ['pathRules'],
+    message: 'no stage enforces these rules; set enforcesPathRules: true on the stage that merges',
   });
 }
 
@@ -567,6 +594,8 @@ export const WorkflowSchema = z
     briefPersona: z.string().optional(),
     /** Persona that changes the TUI's layout for `fac layout ask`; absent means layout-editor. */
     layoutPersona: z.string().optional(),
+    /** Files that need a person's approval; absent = none. A task is held to the copy on the base branch. */
+    pathRules: PathRulesSchema.optional(),
     stages: z.array(StageSchema).min(1),
     tui: TuiSettingsSchema.prefault({}),
   })
@@ -636,7 +665,8 @@ export const WorkflowSchema = z
       }
     }
   })
-  .superRefine(checkOneBrainstormStop);
+  .superRefine(checkOneBrainstormStop)
+  .superRefine(checkPathRulesEnforced);
 export type Workflow = z.infer<typeof WorkflowSchema>;
 
 /** The stage's own limits, else limits.run, which also covers runs outside the workflow's stages; {} without either. */

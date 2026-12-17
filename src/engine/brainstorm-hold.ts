@@ -76,6 +76,7 @@ export function holdAfterResult(input: {
       return brainstorm.untilStop === undefined ? held(applied, 'run') : applied;
     case 'blocked':
     case 'limit':
+    case 'path-hold':
     case 'skipped':
     case 'stopped':
       return applied;

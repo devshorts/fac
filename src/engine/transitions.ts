@@ -18,6 +18,7 @@ import {
 import { BRAINSTORM_WRAP_UP, holdAfterResult, startBrainstorm, withoutBrainstorm } from './brainstorm-hold.js';
 import { remainingConflictFix, startConflictFix } from './conflict-fix.js';
 import { holdFeedback } from './held-feedback.js';
+import { joinTexts } from './join-texts.js';
 import { settleLowEffortFix, startLowEffortFix } from './low-effort-fix.js';
 import { RESUMABLE_STATUSES, resumeFromProblem, stagesBetween } from './resume-stage.js';
 import { withFreshAllowance } from './run-limits.js';
@@ -31,7 +32,13 @@ type Transition = { task: TaskState; effect: InboxEffect };
 const NO_EFFECT: InboxEffect = { kind: 'none' };
 
 function withoutGateMarkers(task: TaskState): TaskState {
-  const { gateHeldByFac: _held, beforeGateFailed: _failed, repliedStage: _replied, ...rest } = task;
+  const {
+    gateHeldByFac: _held,
+    pathHold: _pathHold,
+    beforeGateFailed: _failed,
+    repliedStage: _replied,
+    ...rest
+  } = task;
 
   return rest;
 }
@@ -290,6 +297,19 @@ function applyBlocked(task: TaskState, result: Extract<StageResult, { kind: 'blo
   };
 }
 
+/** The stage has not run, so nothing but the status, the note and the gate markers changes. */
+function holdForPaths(
+  task: TaskState,
+  workflow: Workflow,
+  { files }: Extract<StageResult, { kind: 'path-hold' }>
+): TaskState {
+  const onFail = loopTarget(requireStage(workflow, task.stage))?.onFail;
+  const reply = onFail === undefined ? '' : `, or reply to send it back to "${onFail}"`;
+  const note = `Changes files that need a human: ${files.join(', ')}. Approve to go on with "${task.stage}"${reply}`;
+
+  return { ...withoutGateMarkers(task), status: 'awaiting_gate', gateHeldByFac: true, pathHold: { files }, note };
+}
+
 function applyResult(
   task: TaskState,
   workflow: Workflow,
@@ -312,6 +332,8 @@ function applyResult(
       return { ...task, status: 'paused', note: 'stopped by user' };
     case 'limit':
       return { ...task, status: 'blocked', note: result.note };
+    case 'path-hold':
+      return holdForPaths(task, workflow, result);
     case 'skipped':
       return moveToNext(closeConflict(task, workflow), workflow);
   }
@@ -337,6 +359,42 @@ function revise(task: TaskState, text: string, now: string): Transition {
     task: { ...rest, status: 'ready', pendingFeedback: text, repliedStage: task.stage, updatedAt: now },
     effect: { kind: 'revise' },
   };
+}
+
+/** Runs of the held stage would only hold again, so the text goes to the stage that can change the files. */
+function replyToPathHold(task: TaskState, workflow: Workflow, input: { text: string; now: string }): Transition {
+  const onFail = loopTarget(requireStage(workflow, task.stage))?.onFail;
+  if (onFail === undefined) {
+    return ignored(task);
+  }
+
+  const {
+    note: _note,
+    conflictFix: _fix,
+    lastFailure: _failure,
+    ...rest
+  } = withoutGateMarkers(settleLowEffortFix(task));
+
+  const moved: TaskState = {
+    ...rest,
+    ...loopsResetFrom(task, workflow, onFail),
+    stage: onFail,
+    status: 'ready',
+    pendingFeedback: joinTexts([task.pendingFeedback, input.text]),
+    updatedAt: input.now,
+  };
+
+  return { task: moved, effect: NO_EFFECT };
+}
+
+function reply(task: TaskState, workflow: Workflow, input: { stage: string; text: string; now: string }): Transition {
+  if (!atGate(task, input.stage)) {
+    return ignored(task);
+  }
+
+  return task.pathHold === undefined
+    ? revise(task, input.text, input.now)
+    : replyToPathHold(task, workflow, { text: input.text, now: input.now });
 }
 
 const HALTABLE_STATUSES: ReadonlySet<TaskStatus> = new Set(['ready', 'running', 'awaiting_tasks']);
@@ -420,6 +478,13 @@ function resume(task: TaskState, workflow: Workflow, now: string): Transition {
   return { task: { ...rest, loops, conflictLoops, cycles, status: 'ready', updatedAt: now }, effect: NO_EFFECT };
 }
 
+/** The loop counters once the task re-enters every stage from `from` through its current one. */
+function loopsResetFrom(task: TaskState, workflow: Workflow, from: string): Pick<TaskState, 'conflictLoops' | 'loops'> {
+  const reset = Object.fromEntries(stagesBetween(workflow, { from, to: task.stage }).map(stage => [stage, 0]));
+
+  return { loops: { ...task.loops, ...reset }, conflictLoops: { ...task.conflictLoops, ...reset } };
+}
+
 /** Moves the task back to `from`, resets the loops it re-enters, and hands the current stage's failure to `from`. */
 function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; now: string }): Transition {
   const { from, now } = input;
@@ -439,7 +504,6 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
 
   const ending = from === task.stage && noChanges !== undefined ? { noChanges } : {};
   const replied = from === task.stage && repliedStage !== undefined ? { repliedStage } : {};
-  const reset = Object.fromEntries(stagesBetween(workflow, { from, to: task.stage }).map(stage => [stage, 0]));
   const feedback = lastFailure?.stage === task.stage ? { pendingFeedback: failureFeedback(lastFailure) } : {};
 
   const moved: TaskState = {
@@ -447,8 +511,7 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
     ...feedback,
     ...ending,
     ...replied,
-    loops: { ...task.loops, ...reset },
-    conflictLoops: { ...task.conflictLoops, ...reset },
+    ...loopsResetFrom(task, workflow, from),
     cycles: cyclesAfterResume(task),
     stage: from,
     status: 'ready',
@@ -458,12 +521,22 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
   return { task: moved, effect: NO_EFFECT };
 }
 
+/** The stage has not run, so the task stays there and the driver checks its files once more. */
+function approvePaths(task: TaskState, files: readonly string[]): TaskState {
+  const { note: _note, ...rest } = withoutGateMarkers(task);
+  const approvedPaths = [...new Set([...(task.approvedPaths ?? []), ...files])].toSorted();
+
+  return { ...rest, status: 'ready', approvedPaths };
+}
+
 function approve(task: TaskState, workflow: Workflow, input: { stage: string; now: string }): Transition {
   if (!atGate(task, input.stage)) {
     return ignored(task);
   }
 
-  return { task: { ...advance(task, workflow), updatedAt: input.now }, effect: NO_EFFECT };
+  const approved = task.pathHold === undefined ? advance(task, workflow) : approvePaths(task, task.pathHold.files);
+
+  return { task: { ...approved, updatedAt: input.now }, effect: NO_EFFECT };
 }
 
 function split(task: TaskState, input: { stage: string; tasks: readonly string[]; now: string }): Transition {
@@ -538,7 +611,7 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
     case 'split':
       return split(task, { stage: event.stage, tasks: event.tasks, now });
     case 'reply':
-      return atGate(task, event.stage) ? revise(task, event.text, now) : ignored(task);
+      return reply(task, workflow, { stage: event.stage, text: event.text, now });
     case 'message':
       return message(task, { text: event.text, now });
     case 'pause':

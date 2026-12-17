@@ -24,7 +24,8 @@ interface SimpleSteer {
 const SIMPLE_STEERS: readonly SimpleSteer[] = [
   {
     name: 'approve',
-    description: 'Approve the gate the task is waiting on and continue to the next stage',
+    description:
+      'Approve the gate the task is waiting on and continue to the next stage; at a path-rule hold, accept the listed files and run the held stage',
     arguments: [ID_ARGUMENT],
     options: [SOURCE_OPTION],
     examples: [
@@ -52,7 +53,8 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
   },
   {
     name: 'reply',
-    description: 'Answer a gate with feedback; the stage re-runs with your text instead of advancing',
+    description:
+      "Answer a gate with feedback; the stage re-runs with your text instead of advancing (at a path-rule hold, the task goes back to the stage's onFail)",
     arguments: [ID_ARGUMENT, TEXT_ARGUMENT],
     options: [SOURCE_OPTION],
     examples: [
@@ -62,7 +64,7 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
     apply: (app, invocation) => {
       app.reply(invocation.text(0), invocation.text(1), requestSource(invocation));
 
-      return `Replied to ${invocation.text(0)}; the stage will revise.`;
+      return `Replied to ${invocation.text(0)}.`;
     },
   },
   {

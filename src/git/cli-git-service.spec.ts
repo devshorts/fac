@@ -754,6 +754,28 @@ describe('CliGitService', () => {
     expect(git.hasAnyRemote(repo.root)).toBe(true);
   });
 
+  describe('readFileAt', () => {
+    it('reads a file as it is at the commit, from a worktree too', () => {
+      const commit = commitFile('conf/rules.yaml', 'a: 1\n\n');
+      repo.writeFile('conf/rules.yaml', 'a: 2\n');
+
+      expect(git.readFileAt(repo.root, { ref: commit, file: 'conf/rules.yaml' })).toBe('a: 1\n\n');
+      expect(git.readFileAt(path.join(repo.root, 'conf'), { ref: commit, file: 'conf/rules.yaml' })).toBe('a: 1\n\n');
+    });
+
+    it('returns undefined when the commit lacks the file', () => {
+      repo.writeFile('untracked.txt', 'new\n');
+
+      expect(git.readFileAt(repo.root, { ref: 'main', file: 'untracked.txt' })).toBeUndefined();
+    });
+
+    it('throws GitError for an unknown ref', () => {
+      expect(captureError(() => git.readFileAt(repo.root, { ref: 'nowhere', file: 'README.md' }))).toBeInstanceOf(
+        GitError
+      );
+    });
+  });
+
   it('throws GitError carrying stderr', () => {
     const failure = captureError(() => git.revParse(repo.root, 'no-such-branch'));
 

@@ -34,6 +34,7 @@ import type {
 import { requireBriefPersona } from '../config/brief-persona.js';
 import { loadFactoryConfig } from '../config/loader.js';
 import { onOneLine } from '../config/one-line.js';
+import { loopTarget } from '../config/schema.js';
 import { pollUntil } from '../env/poll-until.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { systemTimerScheduler } from '../env/timer-scheduler.js';
@@ -716,6 +717,7 @@ export class FactoryApp implements FactoryAppApi {
   ): void {
     const body = this.requireText(reply.text, 'reply');
     const task = this.requireStatus(taskId, ['awaiting_gate'], 'reply to');
+    this.requireReplyTarget(task);
     const answers = reply.answers.length === 0 ? {} : { answers: reply.answers };
 
     this.send(taskId, {
@@ -877,6 +879,19 @@ export class FactoryApp implements FactoryAppApi {
         `${waiterId} still waits for ${task.id}; run \`${removeDependencyCommandLine(waiterId, task.id)}\` first.`
       );
     }
+  }
+
+  /** A path hold comes before its stage has run, so a reply there needs an earlier stage to act on it. */
+  private requireReplyTarget(task: TaskState): void {
+    const stage = findStage(configForTask(this.config, task).workflow, task.stage);
+    if (task.pathHold === undefined || (stage !== undefined && loopTarget(stage) !== undefined)) {
+      return;
+    }
+
+    throw new FactoryError(
+      `Cannot reply to ${task.id}: path rules hold it before "${task.stage}", and "${task.stage}" has no onFail stage to ` +
+        `send your text to. Run \`fac approve ${task.id}\` or \`fac cancel ${task.id}\`.`
+    );
   }
 
   private requireStatus(taskId: string, allowed: readonly TaskStatus[], verb: string): TaskState {

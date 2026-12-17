@@ -221,6 +221,9 @@ importers:
       marked:
         specifier: ^18.4.1
         version: 18.4.1
+      minimatch:
+        specifier: ^11.0.13
+        version: 11.0.13
       parse-git-diff:
         specifier: ^0.1.0
         version: 0.1.0

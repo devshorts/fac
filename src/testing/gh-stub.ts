@@ -6,7 +6,7 @@ import type { PullRequestState } from '../github/pull-request-service.js';
 import { RECORD_CALL, RecordingProgramStub } from './recording-program-stub.js';
 
 export interface GhStubOptions {
-  /** When set, `pr view` prints "<prNumber> <prState>", or "<prState> <prHeadOid>" when asked for headRefOid, and exits 0; otherwise it reports no PR as gh does and exits 1. */
+  /** When set, `pr view` prints "<prNumber> <prState>", or "<prState> <prHeadOid>" when asked for headRefOid, or "<prState> <url>" when asked for url, and exits 0; otherwise it reports no PR as gh does and exits 1. */
   prNumber?: number;
   /** State `pr view` reports for the PR; defaults to OPEN. */
   prState?: PullRequestState;
@@ -49,7 +49,7 @@ function prViewScript(options: GhStubOptions): string {
     return 'echo "no pull requests found for branch \\"$3\\"" >&2; exit 1';
   }
 
-  return `case " $* " in *headRefOid*) echo "${prState} ${prHeadOid}" ;; *) echo "${prNumber} ${prState}" ;; esac`;
+  return `case " $* " in *headRefOid*) echo "${prState} ${prHeadOid}" ;; *state,url*) echo "${prState} https://example.invalid/pr/${prNumber}" ;; *) echo "${prNumber} ${prState}" ;; esac`;
 }
 
 function stubScript(options: GhStubOptions): string {

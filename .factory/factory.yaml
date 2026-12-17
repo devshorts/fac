@@ -171,7 +171,7 @@ stages:
     maxLoops: 1
 
   - name: pr
-    description: Rebase onto the base branch, push the branch, and open a pull request if none exists
+    description: Rebase onto the base branch, push the branch, and open a pull request if none is open
     onFail: build
     maxLoops: 1
     run: |
@@ -219,7 +219,10 @@ stages:
       # The rebase drops commits that the base branch already has.
       require_commits_since "origin/$FAC_BASE_BRANCH"
       eval "$FAC_CLI"' git -- push --force-with-lease --set-upstream origin "$FAC_BRANCH"'
-      if gh pr view "$FAC_BRANCH" --json url --jq .url; then
+      # A merged or closed pull request cannot take these commits, so only an open one counts.
+      pull_request="$(gh pr view "$FAC_BRANCH" --json state,url --jq '.state + " " + .url')" || pull_request=''
+      if [ "${pull_request%% *}" = OPEN ]; then
+        echo "${pull_request#* }"
         echo "pull request already exists"
       else
         body="$(mktemp)"
@@ -248,9 +251,9 @@ stages:
       if [ "${pull_request%% *}" = MERGED ]; then
         merged_head="${pull_request#* }"
         # GitHub serves the merged head through the pull request even after its branch is deleted.
-        git fetch origin "$merged_head" >&2 || true
+        git fetch origin "$merged_head" >&2
         if ! git merge-base --is-ancestor HEAD "$merged_head"; then
-          echo "the pull request of $FAC_BRANCH was merged at $merged_head without the later commits of $FAC_BRANCH; open a new pull request for them" >&2
+          echo "the pull request of $FAC_BRANCH was merged at $merged_head without the later commits of $FAC_BRANCH; the pr stage opens a new pull request for them" >&2
           exit 1
         fi
         echo "the pull request of $FAC_BRANCH is already merged; not merging it again" >&2

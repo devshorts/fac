@@ -92,18 +92,25 @@ export class TempRepo {
     return origin;
   }
 
-  /** Commits `files` on origin's main through a throwaway clone, as a task merged elsewhere would. */
-  advanceOriginMain(input: CommitInput): void {
+  /** Commits `files` on origin's `branch` through a throwaway clone and returns the commit, which this repo lacks. */
+  advanceOriginBranch(branch: string, input: CommitInput): string {
     const origin = this.requireOrigin();
     const clone = makeTempDir('fac-clone-');
     try {
-      runGit(clone, ['clone', '-q', '-b', 'main', origin, '.']);
+      runGit(clone, ['clone', '-q', '-b', branch, origin, '.']);
       configureCommitter(clone);
       this.commitIn(clone, input);
-      runGit(clone, ['push', '-q', 'origin', 'main']);
+      runGit(clone, ['push', '-q', 'origin', branch]);
+
+      return runGit(clone, ['rev-parse', 'HEAD']);
     } finally {
       fs.rmSync(clone, { recursive: true, force: true });
     }
+  }
+
+  /** Commits `files` on origin's main through a throwaway clone, as a task merged elsewhere would. */
+  advanceOriginMain(input: CommitInput): void {
+    this.advanceOriginBranch('main', input);
   }
 
   /** A clone of origin on main, with the committer set; remove() deletes it. */

@@ -153,7 +153,7 @@ describe('shipped pr stage', () => {
     expect(stage.head()).not.toBe(before);
     expect(descendsFromOriginMain()).toBe(true);
     expect(stage.repo.originGit('rev-parse', BRANCH)).toBe(stage.head());
-    expect(stage.gh.calls()).toContain(`pr view ${BRANCH} --json url --jq .url`);
+    expect(stage.gh.calls()).toContainEqual(expect.stringContaining(`pr view ${BRANCH} --json state,url`));
     expect(stage.gh.calls().some(call => call.startsWith(`pr create --head ${BRANCH} --base main`))).toBe(true);
   });
 
@@ -196,6 +196,33 @@ describe('shipped pr stage with nothing to push', () => {
     stage.repo.git('push', '-q', 'origin', `${BRANCH}:main`);
 
     expect(await runPr()).toEqual(BLOCKED);
+  });
+});
+
+describe('shipped pr stage pull request', () => {
+  it('keeps the open pull request', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+
+    const result = await stage.runStage('pr');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls().some(call => call.startsWith('pr create'))).toBe(false);
+    expect(result.tail).toContain('https://example.invalid/pr/7');
+    expect(result.tail).toContain('pull request already exists');
+  });
+
+  it.each(['MERGED', 'CLOSED'] as const)('opens a new pull request when the last one is %s', async prState => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, prState });
+
+    const result = await stage.runStage('pr');
+
+    expect(result.exitCode).toBe(0);
+
+    expect(stage.gh.calls()).toContainEqual(
+      expect.stringContaining(`pr create --head ${BRANCH} --base main --title Add login`)
+    );
   });
 });
 
@@ -287,32 +314,6 @@ describe('shipped merge stage', () => {
     expect(stage.repo.git('worktree', 'list', '--porcelain')).toBe(worktreesBefore);
   });
 
-  it('finishes without merging again when the pull request was merged by hand', async () => {
-    commitConflictingChanges();
-    stage.gh.update({ prNumber: 7, prState: 'MERGED', prHeadOid: stage.head() });
-    stage.writeTaskFile('followups.md', FOLLOWUPS);
-
-    const result = await stage.runStage('merge');
-
-    expect(result.exitCode).toBe(0);
-    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
-    expect(result.tail.join('\n')).toContain('is already merged');
-    expect(stage.createdTasks().map(({ task }) => task.title)).toEqual(['Follow-ups from T-001: Add login']);
-  });
-
-  it('fails when the branch has commits that the pull request merged by hand does not hold', async () => {
-    commitCleanChanges();
-    const mergedHead = stage.head();
-    stage.commitOnBranch({ files: { 'notes.md': 'fix after the merge\n' }, message: 'fix after the merge' });
-    stage.gh.update({ prNumber: 7, prState: 'MERGED', prHeadOid: mergedHead });
-
-    const result = await stage.runStage('merge');
-
-    expect(result.exitCode).not.toBe(0);
-    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
-    expect(result.tail.join('\n')).toContain('without the later commits of');
-  });
-
   it('fails with the gh error when the pull request cannot be read', async () => {
     commitCleanChanges();
 
@@ -348,6 +349,69 @@ describe('shipped merge stage', () => {
     expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
     expect(stage.head()).toBe(before);
     expect(stage.repo.git('worktree', 'list', '--porcelain')).toBe(worktreesBefore);
+  });
+});
+
+describe('shipped merge stage when the pull request was merged by hand', () => {
+  it('finishes without merging again when the pull request was merged by hand', async () => {
+    commitConflictingChanges();
+    stage.repo.git('push', '-q', 'origin', BRANCH);
+    stage.gh.update({ prNumber: 7, prState: 'MERGED', prHeadOid: stage.head() });
+    stage.writeTaskFile('followups.md', FOLLOWUPS);
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+    expect(result.tail.join('\n')).toContain('is already merged');
+    expect(stage.createdTasks().map(({ task }) => task.title)).toEqual(['Follow-ups from T-001: Add login']);
+  });
+
+  it('fails when the branch has commits that the pull request merged by hand does not hold', async () => {
+    commitCleanChanges();
+    stage.repo.git('push', '-q', 'origin', BRANCH);
+    const mergedHead = stage.head();
+    stage.commitOnBranch({ files: { 'notes.md': 'fix after the merge\n' }, message: 'fix after the merge' });
+    stage.gh.update({ prNumber: 7, prState: 'MERGED', prHeadOid: mergedHead });
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+
+    expect(result.tail.join('\n')).toContain(
+      `without the later commits of ${BRANCH}; the pr stage opens a new pull request for them`
+    );
+  });
+
+  it('finishes when the merged head is a commit that only origin has', async () => {
+    commitCleanChanges();
+    stage.repo.git('push', '-q', 'origin', BRANCH);
+
+    const mergedHead = stage.repo.advanceOriginBranch(BRANCH, {
+      files: { 'notes.md': 'edited on GitHub\n' },
+      message: 'edit on GitHub',
+    });
+
+    stage.gh.update({ prNumber: 7, prState: 'MERGED', prHeadOid: mergedHead });
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+    expect(result.tail.join('\n')).toContain('is already merged');
+  });
+
+  it("fails with git's error when the merged head cannot be fetched", async () => {
+    commitCleanChanges();
+    const missingHead = '1234567890'.repeat(4);
+    stage.gh.update({ prNumber: 7, prState: 'MERGED', prHeadOid: missingHead });
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail.join('\n')).toContain(`not our ref ${missingHead}`);
+    expect(result.tail.join('\n')).not.toContain('without the later commits of');
   });
 });
 

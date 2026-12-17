@@ -129,7 +129,8 @@ runUntilRest:
   to driver.log. Onboard tasks keep the commit they were cut from.
 - Skipped stage: before running anything, a stage whose `sizes` exclude the task's size, that a conflict fix skips, whose
   `skipWhen` holds, or whose `skipUnless` fails, appends a RunRecord of kind skipped (with skipReason, no log file) and advances to the next
-  stage without its gate. note and pendingFeedback carry over to the next stage that runs. A conflict fix
+  stage without its gate. note and pendingFeedback carry over to the next stage that runs. A reply at a gate runs
+  the stage again without this check. A conflict fix
   (task.conflictFix) skips the stages between onFail and the first command stage after it; a gate reply,
   `resume --from` or a non-conflict failure ends it.
 - Low-effort fix: a fail or conflict that goes back to onFail starts one for that stage, unless the stage's fixWith rules

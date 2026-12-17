@@ -223,6 +223,20 @@ describe('a reply at the gate of a stage with several personas', () => {
     expect(tasters(again).slice(3)).toEqual(['salt', 'heat', 'sour']);
   });
 
+  it('runs the stage again in the same sessions although the task became too small for it', async () => {
+    const h = harness({ taste: { gate: 'human', ...NOT_WHEN_SMALL } });
+    const waiting = await waitingTask(h, { salt: { signals: ['SIZE: SMALL'] } });
+
+    h.app.reply(waiting.id, 'Less of everything.', 'cli');
+    h.runner.enqueue(...tasteRound());
+    const again = await h.drive(waiting.id);
+
+    expect(waiting.size).toEqual({ value: 'small', source: 'signal' });
+    expect(again).toMatchObject({ status: 'awaiting_gate', stage: 'taste' });
+    expect(tastings(again).map(run => run.kind)).not.toContain('skipped');
+    expect(resumed(h.runner.runs.slice(4))).toEqual(sessions(tastings(waiting)));
+  });
+
   it('runs only the personas of the latest round, in the sessions of that round', async () => {
     const h = harness({ taste: { gate: 'human' }, entries: { sour: NOT_WHEN_SMALL } });
     const taskId = await secondRoundWithoutSour(h);

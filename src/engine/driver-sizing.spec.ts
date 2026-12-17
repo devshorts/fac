@@ -148,6 +148,32 @@ describe('TaskDriver sizes', { timeout: 60_000 }, () => {
     expect(skipped(done)).toEqual(['approve', 'ask']);
   });
 
+  it('a reply at the gate runs the stage again although its persona made the task too small for it', async () => {
+    const h = harness({
+      stages: [
+        { name: 'plan', description: 'Plan', persona: 'planner', gate: 'human', sizes: ['medium', 'large'] },
+        { name: 'build', description: 'Build', persona: 'builder' },
+      ],
+    });
+
+    const task = startedTask(h);
+    h.runner.enqueue({ turns: [{ text: 'A short plan.\nSIZE: SMALL' }] });
+    const waiting = await h.drive(task.id);
+
+    h.app.reply(task.id, 'Cover the error case.', 'cli');
+    h.runner.enqueue({ turns: [{ text: 'Covered.' }] });
+    const again = await h.drive(task.id);
+
+    expect(waiting).toMatchObject({ status: 'awaiting_gate', size: { value: 'small', source: 'signal' } });
+    expect(again).toMatchObject({ status: 'awaiting_gate', stage: 'plan' });
+    expect(executed(again)).toEqual(['plan', 'plan']);
+    expect(skipped(again)).toEqual([]);
+
+    const replied = h.runner.runs[1]?.request;
+    expect(replied?.resumeSessionId).toBe(waiting.runs[0]?.sessionId);
+    expect(replied?.firstMessage).toContain('Cover the error case.');
+  });
+
   it('medium runs intake, plan, build, structure, review, pr, ci, merge, deploy, cleanup', async () => {
     const h = harness();
     const task = startedTask(h, 'Add flag', 'medium');

@@ -84,7 +84,8 @@ export class StageExecutor {
 
   async execute(stage: Stage, run: StageRun): Promise<StageResult> {
     try {
-      const skipReason = stageSkipReason({ stage, task: run.record.state });
+      // A stage that waits at its gate was already chosen to run, even if its own run changed the task's size since.
+      const skipReason = run.revision === undefined ? stageSkipReason({ stage, task: run.record.state }) : undefined;
       if (skipReason !== undefined) {
         return this.skip(stage, run.record, skipReason);
       }

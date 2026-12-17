@@ -6,6 +6,7 @@ import {
   isOpen,
   isStopped,
   RESTING_STATUSES,
+  RunRecordSchema,
   TaskStatusSchema,
   TERMINAL_STATUSES,
 } from './task-state.js';
@@ -31,6 +32,21 @@ describe('isOpen', () => {
     const closed = TaskStatusSchema.options.filter(status => !isOpen({ status }));
 
     expect(closed.toSorted()).toEqual(['cancelled', 'done', 'split']);
+  });
+});
+
+describe('RunRecordSchema', () => {
+  it('parses a delivery recorded without digests', () => {
+    const run = {
+      runId: 'r1',
+      stage: 'plan',
+      kind: 'persona',
+      persona: 'planner',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      delivery: { files: ['plan.md'] },
+    };
+
+    expect(RunRecordSchema.parse(run)).toEqual(run);
   });
 });
 

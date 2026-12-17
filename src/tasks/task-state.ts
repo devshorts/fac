@@ -61,10 +61,16 @@ export type RunUsage = z.infer<typeof RunUsageSchema>;
 export const RunDeliverySchema = z.strictObject({
   /** The persona's writes, all present when the run passed. */
   files: z.array(z.string()),
+  /** File name -> SHA-256 in hex of its content when the run passed; absent in records of older versions. */
+  digests: z.record(z.string(), z.string()).optional(),
   /** SHA-256 in hex of the feedback the run had; absent when it had none. */
   feedbackDigest: z.string().optional(),
 });
 export type RunDelivery = z.infer<typeof RunDeliverySchema>;
+
+/** chat: the run is a chat. feedback: it had feedback no earlier delivery answers. message: it took one while live. */
+export const NewInputSchema = z.enum(['chat', 'feedback', 'message']);
+export type NewInput = z.infer<typeof NewInputSchema>;
 
 export const RunRecordSchema = z.strictObject({
   runId: z.string(),
@@ -91,8 +97,10 @@ export const RunRecordSchema = z.strictObject({
   size: TaskSizeSchema.optional(),
   /** YES/NO signals that later stages' skipUnless read from this stage, upper-case name -> YES. */
   flags: z.record(z.string(), z.boolean()).optional(),
-  /** Persona runs that passed only; absent for a chat. */
+  /** Persona runs only; absent for a chat and for a run that did not pass. */
   delivery: RunDeliverySchema.optional(),
+  /** Persona runs only: what the run was newly asked; absent when it only repeats or starts the stage's work. */
+  newInput: NewInputSchema.optional(),
   /** kind skipped only: why the stage did not run, e.g. 'size small is not in [large]'. */
   skipReason: z.string().optional(),
   /** Relative to the task folder, e.g. runs/<runId>.jsonl. Absent only for kind skipped. */

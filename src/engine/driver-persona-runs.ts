@@ -1,6 +1,7 @@
 import type { FactoryConfig, Persona, RunnerKind } from '../config/schema.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { AgentRunner, RunChannel, RunOutcome } from '../runners/runner.js';
+import type { NewInput } from '../tasks/task-state.js';
 import type { TaskRecord } from './driver-task-record.js';
 import type { BuiltPrompt } from './engine-contracts.js';
 
@@ -34,6 +35,8 @@ export interface PersonaRunInput {
   resumeSessionId?: string;
   /** A fac remark about why this run started: first line of the run log and start of RunRecord.note. */
   note?: string;
+  /** Start of RunRecord.newInput; a message taken during the run sets it when absent. */
+  newInput?: NewInput;
 }
 
 export interface FinishedPersonaRun {
@@ -47,12 +50,12 @@ export class PersonaRuns {
 
   /** Resumes a finished session with one user turn; the state of the task is left to the caller. */
   chat(
-    input: Omit<PersonaRunInput, 'prompt' | 'resumeSessionId'> & { text: string; sessionId: string }
+    input: Omit<PersonaRunInput, 'newInput' | 'prompt' | 'resumeSessionId'> & { text: string; sessionId: string }
   ): Promise<FinishedPersonaRun> {
     const { text, sessionId, ...run } = input;
     const prompt = { systemPrompt: input.persona.prompt, firstMessage: text };
 
-    return this.run({ ...run, prompt, resumeSessionId: sessionId });
+    return this.run({ ...run, prompt, resumeSessionId: sessionId, newInput: 'chat' });
   }
 
   /** The stage's persona with the stage's reads and writes (config/stage-persona.ts). */
@@ -88,6 +91,7 @@ export class PersonaRuns {
       effort,
       sessionId: input.resumeSessionId,
       note: input.note,
+      newInput: input.newInput,
     });
 
     try {
@@ -110,7 +114,7 @@ export class PersonaRuns {
         resumeSessionId: input.resumeSessionId,
         sessionName: agentSessionName({ taskId: record.taskId, stage: input.stage, persona: persona.name }),
         logPath: started.logPath,
-        channel: input.channel,
+        channel: this.markingChannel(input, started.runId),
         onSessionId: sessionId => {
           record.updateRun(started.runId, { sessionId });
         },
@@ -160,6 +164,21 @@ export class PersonaRuns {
     }
 
     return { runner: owner.runner, model: owner.model, effort: owner.effort };
+  }
+
+  /** The run's channel, which also records that the run took a message. */
+  private markingChannel({ record, channel, newInput }: PersonaRunInput, runId: string): RunChannel {
+    return {
+      control: () => channel.control(),
+      takeMessages: () => {
+        const messages = channel.takeMessages();
+        if (messages.length > 0 && newInput === undefined) {
+          record.updateRun(runId, { newInput: 'message' });
+        }
+
+        return messages;
+      },
+    };
   }
 
   /** The escalation step the stage has reached, else the persona's own or low-effort settings. */

@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import type { TaskState } from '../tasks/task-state.js';
+import type { ScriptedRun } from '../testing/fake-runner.js';
 
 import { CoarseFileClock } from '../testing/coarse-file-clock.js';
 import { DriverHarness } from '../testing/driver-harness.js';
@@ -121,6 +123,23 @@ function resumeIdle(h: DriverHarness, task: TaskState): Promise<TaskState> {
   return h.drive(task.id);
 }
 
+/** A run that is stopped before its only turn ends; it writes the files first. */
+function stoppedRun(h: DriverHarness, task: TaskState, files: Record<string, string> = {}): ScriptedRun {
+  const during = () => {
+    h.append(task.id, { type: 'stop', at: h.at() });
+  };
+
+  return { turns: [{ text: 'Planning.', files, during }] };
+}
+
+/** Resumes the task and drives a plan run that is stopped. */
+async function resumeAndStop(h: DriverHarness, task: TaskState, files?: Record<string, string>): Promise<void> {
+  h.app.resume(task.id);
+  h.runner.enqueue(stoppedRun(h, task, files));
+
+  expect(await h.drive(task.id)).toMatchObject({ status: 'paused', stage: 'plan' });
+}
+
 const UNWRITTEN = { status: 'blocked', note: 'planner did not write plan.md' };
 
 describe('the check that a persona wrote its outputs', () => {
@@ -227,6 +246,110 @@ describe('the output check of a run that repeats a finished one after a pause', 
 
     expect(await resumeIdle(h, task)).toMatchObject(UNWRITTEN);
   });
+
+  it.each<{ end: string; rerun: (h: DriverHarness, task: TaskState) => Promise<void> }>([
+    { end: 'was stopped', rerun: resumeAndStop },
+    {
+      end: 'exited non-zero',
+      rerun: async (h, task) => {
+        h.app.resume(task.id);
+        h.runner.enqueue({ turns: [{ text: 'Planning.' }], exitCode: 2 });
+
+        expect(await h.drive(task.id)).toMatchObject({ status: 'failed', note: 'planner exited with code 2' });
+      },
+    },
+    {
+      end: 'was interrupted',
+      rerun: async (h, task) => {
+        h.app.resume(task.id);
+        const driver = h.driver();
+        let interrupted: Promise<void> | undefined;
+        h.runner.enqueue({ turns: [{ text: 'Planning.', during: () => void (interrupted = driver.interrupt()) }] });
+
+        await h.drive(task.id, driver);
+        await interrupted;
+
+        expect(h.task(task.id)).toMatchObject({ status: 'paused', note: 'driver interrupted' });
+      },
+    },
+  ])('opens the gate after a re-run that $end', async ({ rerun }) => {
+    const h = planHarness('human');
+    const task = h.newTask();
+    await planAndPause(h, task);
+    await rerun(h, task);
+
+    expect(await resumeIdle(h, task)).toMatchObject({ status: 'awaiting_gate', stage: 'plan' });
+    expect(h.taskFile(task.id, 'plan.md')).toBe('# Plan');
+  });
+
+  it('blocks when a stopped re-run left the file half-edited', async () => {
+    const h = planHarness('human');
+    const task = h.newTask();
+    await planAndPause(h, task);
+    await resumeAndStop(h, task, { 'plan.md': '# Pl' });
+
+    const blocked = await resumeIdle(h, task);
+
+    expect(blocked).toMatchObject(UNWRITTEN);
+    const digest = createHash('sha256').update('# Plan').digest('hex');
+    expect(blocked.runs[0]?.delivery?.digests).toEqual({ 'plan.md': digest });
+  });
+
+  it('blocks when a message was sent after a stopped re-run', async () => {
+    const h = planHarness('human');
+    const task = h.newTask();
+    await planAndPause(h, task);
+    await resumeAndStop(h, task);
+    h.app.say(task.id, 'split it in two');
+    h.runner.enqueue({ turns: [{ text: 'Will do.' }] });
+    await h.drive(task.id);
+
+    const blocked = await resumeIdle(h, task);
+
+    expect(blocked).toMatchObject(UNWRITTEN);
+    expect(blocked.runs.map(run => run.newInput)).toEqual([undefined, undefined, 'chat', undefined]);
+  });
+
+  it('blocks when the stopped re-run had taken a message', async () => {
+    const h = planHarness('human');
+    const task = h.newTask();
+    await planAndPause(h, task);
+    h.app.resume(task.id);
+
+    const during = () => {
+      h.append(task.id, { type: 'message', text: 'split it in two', at: h.at() });
+    };
+
+    h.runner.enqueue({ turns: [{ text: 'Planning.', during }, ...stoppedRun(h, task).turns] });
+    await h.drive(task.id);
+
+    const blocked = await resumeIdle(h, task);
+
+    expect(blocked).toMatchObject(UNWRITTEN);
+    expect(blocked.runs.map(run => run.newInput)).toEqual([undefined, 'message', undefined]);
+  });
+
+  it('blocks when a stopped revision had the same words as the last reply', async () => {
+    const h = planHarness('human');
+    const task = h.newTask();
+
+    h.runner.enqueue(
+      { turns: [{ text: 'Planned.', files: { 'plan.md': '# Draft' } }] },
+      { turns: [{ text: 'Planned again.', files: { 'plan.md': '# Plan' } }] },
+      stoppedRun(h, task)
+    );
+
+    await h.drive(task.id);
+    h.app.reply(task.id, 'try again', 'cli');
+    await h.drive(task.id);
+    h.app.reply(task.id, 'try again', 'cli');
+    await h.drive(task.id);
+
+    const blocked = await resumeIdle(h, task);
+
+    expect(blocked).toMatchObject(UNWRITTEN);
+    expect(blocked.runs[2]).toMatchObject({ newInput: 'feedback' });
+  });
 });
 
 describe('the output check of a run that repeats no finished one', () => {
@@ -245,12 +368,7 @@ describe('the output check of a run that repeats no finished one', () => {
   it('blocks when the earlier run was stopped', async () => {
     const h = planHarness('human');
     const task = h.newTask();
-
-    const during = () => {
-      h.append(task.id, { type: 'stop', at: h.at() });
-    };
-
-    h.runner.enqueue({ turns: [{ text: 'Planning.', files: { 'plan.md': '# Pl' }, during }] });
+    h.runner.enqueue(stoppedRun(h, task, { 'plan.md': '# Pl' }));
     await h.drive(task.id);
 
     expect(await resumeIdle(h, task)).toMatchObject(UNWRITTEN);

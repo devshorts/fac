@@ -86,7 +86,7 @@
 
 baseBranch: main
 branchPrefix: factory/
-maxParallel: 5
+maxParallel: 2
 
 # Runs in each new worktree before the first stage, and again when fac moves the task to a newer base.
 # Must be safe to repeat.

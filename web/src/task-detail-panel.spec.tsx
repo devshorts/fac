@@ -1,11 +1,12 @@
-import { within } from '@testing-library/react';
+import { waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { SettableClockEnv } from '../../src/testing/settable-clock-env.js';
 import { BLOCKED_NOTE } from '../../src/testing/web-fixture.js';
 import { DashboardPage } from './testing/dashboard-page.js';
 
-const SECTION_TITLES = ['Brief', 'Artifacts', 'Decisions', 'Chat', 'Session'];
+const SECTION_TITLES = ['Stage times', 'Brief', 'Artifacts', 'Decisions', 'Chat', 'Session'];
 
 function board(): HTMLElement {
   return within(document.body).getByRole('main', { hidden: true });
@@ -60,6 +61,30 @@ describe('task detail panel', () => {
     expect(texts(panel, '.strip span')).toEqual(['synthesize', 'build']);
     expect(panel.textContent).toContain(BLOCKED_NOTE);
     expect(texts(panel, 'h3')).toEqual(SECTION_TITLES);
+  });
+
+  it("grows the running stage's time", async () => {
+    const clock = new SettableClockEnv(new Date(0));
+    const page = await DashboardPage.open({ env: clock });
+    const startedAt = page.fixture.startBuild('T-002').getTime();
+
+    clock.setNow(new Date(startedAt + 30_000));
+    const panel = await page.select('T-002');
+    const time = () => within(panel).getByRole('row', { current: 'step' }).querySelector('.stage-time')?.textContent;
+
+    expect(time()).toBe('30s');
+    expect(panel.textContent).toContain('1m30s working');
+
+    clock.setNow(new Date(startedAt + 90_000));
+
+    await waitFor(
+      () => {
+        expect(time()).toBe('1m30s');
+      },
+      { timeout: 3000 }
+    );
+
+    expect(panel.textContent).toContain('2m30s working');
   });
 
   it('moves focus to the panel heading', async () => {

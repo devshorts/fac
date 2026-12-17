@@ -340,6 +340,9 @@ The page is React with TanStack Query and Table, built by Vite into dist/web-ui.
 HTML kept as text. The API types are shared with the page, and the page's own typecheck rejects any import that
 reaches Node built-ins.
 
+A task's detail opens with its stage times: the timeline and the bar rules of the TUI's Stage times card, computed by
+the server and fetched again every second while a run is in progress.
+
 ## Testing
 
 vitest, colocated `*.spec.ts`. Use real git in temp dirs (`fs.mkdtempSync(os.tmpdir())`) and real files. A fake

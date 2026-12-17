@@ -45,6 +45,7 @@ export async function runWebSession(input: WebSessionInput): Promise<void> {
 
   const server = await startWebServer({
     app,
+    env: host.env,
     port: input.port,
     watch: input.watch ?? DEFAULT_WATCH,
     assetsDir: host.assetsDir,

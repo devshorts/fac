@@ -10,6 +10,7 @@ import { isStopped, type TaskState } from '../../tasks/task-state.js';
 import { currentWork } from '../../views/current-work.js';
 import { formatDuration } from '../../views/duration-label.js';
 import { sentBackReason } from '../../views/sent-back-reason.js';
+import { timelineSummary } from '../../views/stage-bars.js';
 import { costLabel, taskStats } from '../../views/task-stats.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { span, type Span, type StyledLine } from '../text/styled-text.js';
@@ -61,13 +62,7 @@ export function overviewTextCards({ model, timeline, changes, widths }: Overview
 }
 
 export function stageTimesCard(timeline: StageTimeline, drawing: StageTimelineDrawing): CardBody {
-  const { workingMs, waitingMs, usage } = timeline;
-
-  return {
-    lines: drawing.lines,
-    subtitle: `${formatDuration(workingMs)} working, ${formatDuration(waitingMs)} waiting, cost ${costLabel(usage.costUsd)}`,
-    keepVisible: drawing.currentRows,
-  };
+  return { lines: drawing.lines, subtitle: timelineSummary(timeline), keepVisible: drawing.currentRows };
 }
 
 /** The cards with nothing to say: one line with the title and the body, and no border. */

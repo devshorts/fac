@@ -3,8 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { configForTask } from '../engine/task-workflow.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { agentRun, FakeFactoryApp, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { RunTimes } from '../testing/run-times.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { HOSTILE_BRIEF, WebFixture } from '../testing/web-fixture.js';
 import { RunLogCaches } from './run-log-caches.js';
@@ -23,7 +25,10 @@ describe('buildTaskDetailResponse', () => {
   });
 
   function detail(taskId: string) {
-    return buildTaskDetailResponse(fixture.app, new RunLogCaches(fixture.app), fixture.app.getTask(taskId));
+    return buildTaskDetailResponse(fixture.app, new RunLogCaches(fixture.app), {
+      view: fixture.app.getTask(taskId),
+      now: RunTimes.at(0),
+    });
   }
 
   it('carries the row, brief, files, chat tail and stats of a gated task', () => {
@@ -65,13 +70,17 @@ describe('buildTaskDetailResponse over files', () => {
     fs.writeFileSync(path.join(app.paths.taskDir('T-001'), name), content);
   }
 
+  function detail(now = RunTimes.at(0)) {
+    return buildTaskDetailResponse(app, new RunLogCaches(app), { view: app.getTask('T-001'), now });
+  }
+
   it('keeps the first lines of the brief and finds artifacts and decisions', () => {
     write('brief.md', Array.from({ length: BRIEF_LINES + 5 }, (_, index) => `line ${index + 1}`).join('\n'));
     write('design.md', 'Design canvas: https://claude.ai/artifact/K8oZ\n');
     write('decisions.md', '- Tabs, not a modal (designer)\n');
     app.inbox.set('T-001', [{ type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z' }]);
 
-    const response = buildTaskDetailResponse(app, new RunLogCaches(app), app.getTask('T-001'));
+    const response = detail();
 
     expect(response.briefMarkdown.split('\n')).toHaveLength(BRIEF_LINES);
     expect(response.artifacts).toEqual([{ label: 'Design canvas', url: 'https://claude.ai/artifact/K8oZ' }]);
@@ -90,7 +99,7 @@ describe('buildTaskDetailResponse over files', () => {
     write(run.logPath, `${JSON.stringify({ text: 'Added SSO.' })}\n`);
     app.inbox.set('T-001', [{ type: 'message', text: 'Support SSO too.', at: '2026-01-01T09:00:00.000Z' }]);
 
-    const { chatTail } = buildTaskDetailResponse(app, new RunLogCaches(app), app.getTask('T-001'));
+    const { chatTail } = detail();
 
     expect(chatTail.map(entry => (entry.kind === 'agent' ? entry.item.text : entry.text))).toEqual([
       'Support SSO too.',
@@ -108,7 +117,7 @@ describe('buildTaskDetailResponse over files', () => {
       'Design canvas: https://claude.ai/artifact/K8oZ\nReview board: https://claude.ai/artifact/R2d2\n'
     );
 
-    const response = buildTaskDetailResponse(app, new RunLogCaches(app), app.getTask('T-001'));
+    const response = detail();
 
     expect(response.artifacts).toEqual([
       { label: 'design canvas', url: 'https://claude.ai/artifact/K8oZ' },
@@ -116,7 +125,7 @@ describe('buildTaskDetailResponse over files', () => {
     ]);
   });
 
-  it('orders the stats of an onboard task by the onboarding workflow', () => {
+  it('orders the stats and timeline of an onboard task by the onboarding workflow', () => {
     const config = { ...tuiTestConfig(), personas: ShippedConfig.load().personas };
 
     const runs = [
@@ -130,13 +139,48 @@ describe('buildTaskDetailResponse over files', () => {
       config
     );
 
-    const response = buildTaskDetailResponse(app, new RunLogCaches(app), app.getTask('T-001'));
+    const response = detail();
+
+    const onboarding = configForTask(app.config, app.getTask('T-001').task).workflow.stages.map(stage => stage.name);
 
     expect(response.stats.stages.map(stage => stage.stage)).toEqual(['scan', 'apply']);
+    expect(response.timeline.stages.map(stage => stage.stage)).toEqual(onboarding);
+    expect(onboarding).not.toEqual(app.config.workflow.stages.map(stage => stage.name));
+  });
+
+  describe('with an open run', () => {
+    const runs = [
+      RunTimes.run({ stage: 'plan', persona: 'planner', from: 0, to: 60 }),
+      RunTimes.run({ stage: 'synthesize', persona: 'synthesizer', from: 70 }),
+    ];
+
+    it('times each stage up to now', () => {
+      app = new FakeFactoryApp(app.paths, [taskView('T-001', { status: 'running', stage: 'synthesize', runs })]);
+
+      const { timeline } = detail(RunTimes.at(100));
+
+      expect(timeline.stages.map(({ stage, wallMs }) => [stage, wallMs])).toEqual([
+        ['plan', 60_000],
+        ['synthesize', 30_000],
+        ['design', undefined],
+      ]);
+
+      expect(timeline).toMatchObject({ workingMs: 90_000, waitingMs: 10_000 });
+    });
+
+    it('counts no time for an open run without a live driver', () => {
+      app = new FakeFactoryApp(app.paths, [
+        taskView('T-001', { status: 'running', stage: 'synthesize', stale: true, runs }),
+      ]);
+
+      const { timeline } = detail(RunTimes.at(100));
+
+      expect(timeline.stages[1]).toMatchObject({ wallMs: 0, runs: [{ state: 'stopped' }] });
+    });
   });
 
   it('gives an empty brief when brief.md is missing', () => {
-    const response = buildTaskDetailResponse(app, new RunLogCaches(app), app.getTask('T-001'));
+    const response = detail();
 
     expect(response.briefMarkdown).toBe('');
     expect(response.session).toBeUndefined();

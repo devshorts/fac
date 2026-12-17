@@ -1,10 +1,11 @@
-import type { TaskState } from '../tasks/task-state.js';
+import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import type { DriverHarness } from './driver-harness.js';
 
 import { GateFixture } from './gate-fixture.js';
 
 export const HOSTILE_BRIEF = '# Hostile\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n';
 export const BLOCKED_NOTE = 'build failed twice; see review.md';
+const SYNTHESIZE_MS = 60_000;
 
 /**
  * Four tasks over GateFixture.harness(): T-001 awaits the synthesize gate with a valid gate.json, T-002 was never
@@ -36,6 +37,45 @@ export class WebFixture {
   /** Rewrites the task's state.yaml with a new title, as a driver would. */
   retitle(taskId: string, title: string): void {
     this.h.store.save({ ...this.h.task(taskId), title });
+  }
+
+  /**
+   * Puts the task in `build` under a live driver: a finished 60 s synthesize run, then an open build run. Returns the
+   * start of the open run. This process holds the driver lock until dispose().
+   */
+  startBuild(taskId: string): Date {
+    this.h.lock(taskId);
+
+    // Read after the lock: a run that starts before its driver counts as left open by an earlier one.
+    const startedAt = this.h.env.now();
+
+    const synthesized: RunRecord = {
+      runId: 'synthesize-1',
+      stage: 'synthesize',
+      kind: 'persona',
+      persona: 'synthesizer',
+      startedAt: new Date(startedAt.getTime() - SYNTHESIZE_MS).toISOString(),
+      endedAt: startedAt.toISOString(),
+      durationMs: SYNTHESIZE_MS,
+      exitCode: 0,
+    };
+
+    const building: RunRecord = {
+      runId: 'build-1',
+      stage: 'build',
+      kind: 'persona',
+      persona: 'builder',
+      startedAt: startedAt.toISOString(),
+    };
+
+    this.h.store.save({
+      ...this.h.task(taskId),
+      stage: 'build',
+      status: 'running',
+      runs: [synthesized, building],
+    });
+
+    return startedAt;
   }
 
   task(taskId: string): TaskState {

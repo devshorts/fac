@@ -2,6 +2,8 @@ import { render, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { onTestFinished, vi } from 'vitest';
 
+import type { RuntimeEnv } from '../../../src/env/runtime-env.js';
+
 import { WebFixture } from '../../../src/testing/web-fixture.js';
 import { startWebServer } from '../../../src/web/web-server.js';
 import { App } from '../app.js';
@@ -11,6 +13,8 @@ import { FakeEventSource } from './fake-event-source.js';
 export interface DashboardPageOptions {
   /** Default true; false renders the layout below 1200px. */
   wide?: boolean;
+  /** The server's clock; defaults to the fixture's. */
+  env?: Pick<RuntimeEnv, 'now'>;
 }
 
 function stubNarrowLayout(): void {
@@ -22,9 +26,10 @@ function stubNarrowLayout(): void {
   });
 }
 
-async function startServer(fixture: WebFixture): Promise<string> {
+async function startServer(fixture: WebFixture, env: Pick<RuntimeEnv, 'now'>): Promise<string> {
   const server = await startWebServer({
     app: fixture.app,
+    env,
     port: 0,
     watch: { coalesceMs: 50, pollMs: 60_000 },
     assetsDir: fixture.app.paths.factoryDir,
@@ -45,7 +50,7 @@ export class DashboardPage {
   ) {}
 
   /** Starts a WebFixture and server for this test, renders App, and registers cleanup with onTestFinished. */
-  static async open({ wide = true }: DashboardPageOptions = {}): Promise<DashboardPage> {
+  static async open({ wide = true, env }: DashboardPageOptions = {}): Promise<DashboardPage> {
     if (!wide) {
       stubNarrowLayout();
     }
@@ -55,7 +60,7 @@ export class DashboardPage {
     // Vitest runs these callbacks last-registered first, so the server closes before its files are deleted.
     onTestFinished(() => fixture.dispose());
 
-    const serverUrl = await startServer(fixture);
+    const serverUrl = await startServer(fixture, env ?? fixture.h.env);
     const events = new FakeEventSource();
 
     const { container } = render(

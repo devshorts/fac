@@ -11,6 +11,7 @@ import { FactoryPaths } from '../paths/factory-paths.js';
 import { CapturingCliContext } from '../testing/capturing-cli-context.js';
 import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
 import { STORE_QUESTION } from '../testing/gate-fixture.js';
+import { SettableClockEnv } from '../testing/settable-clock-env.js';
 import { WebFixture } from '../testing/web-fixture.js';
 import { EventStreamReader, rawRequest } from '../testing/web-test-client.js';
 import { RunLogCaches } from './run-log-caches.js';
@@ -30,6 +31,10 @@ interface ResponseBodies {
   '/api/tasks/T-001': TaskDetailResponse;
   '/api/tasks/T-004': TaskDetailResponse;
   '/api/tasks/T-999': ApiError;
+}
+
+function fixedClock(): SettableClockEnv {
+  return new SettableClockEnv(new Date('2026-01-01T00:00:00.000Z'));
 }
 
 function makeAssetsDir(): string {
@@ -69,7 +74,7 @@ describe('startWebServer over fixture tasks', () => {
   beforeAll(async () => {
     fixture = await WebFixture.create();
     assetsDir = makeAssetsDir();
-    server = await startWebServer({ app: fixture.app, port: 0, watch: FAST_WATCH, assetsDir });
+    server = await startWebServer({ app: fixture.app, env: fixedClock(), port: 0, watch: FAST_WATCH, assetsDir });
   });
 
   afterAll(async () => {
@@ -214,7 +219,7 @@ describe('startWebServer over fixture tasks', () => {
   });
 
   it('an open page hears of a rename', async () => {
-    const polling = await startWebServer({ app: fixture.app, port: 0, watch: FAST_POLL, assetsDir });
+    const polling = await startWebServer({ app: fixture.app, env: fixedClock(), port: 0, watch: FAST_POLL, assetsDir });
     onTestFinished(() => polling.close());
     const events = await EventStreamReader.open(new URL('/api/events', polling.url).toString());
 
@@ -235,7 +240,15 @@ describe('startWebServer lifecycle', () => {
 
   it('ends open event streams when it closes', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-web-close-'));
-    const server = await startWebServer({ app: fakeApp(root), port: 0, watch: FAST_WATCH, assetsDir: root });
+
+    const server = await startWebServer({
+      app: fakeApp(root),
+      env: fixedClock(),
+      port: 0,
+      watch: FAST_WATCH,
+      assetsDir: root,
+    });
+
     const events = await EventStreamReader.open(new URL('/api/events', server.url).toString());
 
     const closed = server.close();
@@ -248,7 +261,14 @@ describe('startWebServer lifecycle', () => {
 
   it('answers 404 for an unknown task of a fake app too', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-web-fake-'));
-    const server = await startWebServer({ app: fakeApp(root), port: 0, watch: FAST_WATCH, assetsDir: root });
+
+    const server = await startWebServer({
+      app: fakeApp(root),
+      env: fixedClock(),
+      port: 0,
+      watch: FAST_WATCH,
+      assetsDir: root,
+    });
 
     const response = await fetch(new URL('/api/tasks/T-999', server.url));
 
@@ -263,7 +283,7 @@ describe('startWebServer lifecycle', () => {
     await new Promise<void>(resolve => blocker.listen(0, '127.0.0.1', resolve));
     const port = (blocker.address() as net.AddressInfo).port;
 
-    const started = startWebServer({ app: fakeApp(root), port, watch: FAST_WATCH, assetsDir: root });
+    const started = startWebServer({ app: fakeApp(root), env: fixedClock(), port, watch: FAST_WATCH, assetsDir: root });
 
     await expect(started).rejects.toThrow(PortInUseError);
 

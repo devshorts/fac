@@ -2,6 +2,7 @@ import type { TaskView } from '../engine/task-view.js';
 import type { GateQuestions } from '../tasks/gate-questions.js';
 import type { ChatEntry } from '../views/chat-model.js';
 import type { PullRequestRef } from '../views/pull-request-ref.js';
+import type { StageTimeline } from '../views/stage-timeline.js';
 import type { Artifact } from '../views/task-artifacts.js';
 import type { StagePersona } from '../views/task-labels.js';
 import type { TaskStats } from '../views/task-stats.js';
@@ -64,6 +65,8 @@ export interface TaskDetailResponse extends TaskRow {
   /** Last CHAT_TAIL_ENTRIES chat entries, oldest first. */
   chatTail: ChatEntry[];
   stats: TaskStats;
+  /** Where the time went, as of this response. */
+  timeline: StageTimeline;
   /** "<session name> (<session id>)" of the latest agent session. */
   session: string | undefined;
 }

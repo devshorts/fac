@@ -9,18 +9,12 @@ import { BRIEF_LINES, type TaskDetailResponse, type TaskRow } from '../../src/we
 import { BriefMarkdown } from './brief-markdown.js';
 import { CopyCommand } from './copy-command.js';
 import { ApiRequestError, type DashboardClient, queryKeys } from './dashboard-client.js';
+import { DetailCard } from './detail-card.js';
+import { detailPollMs } from './detail-poll.js';
 import { compactCount, shortDuration } from './durations.js';
+import { StageTimesCard } from './stage-times-card.js';
 import { StatusPill } from './status-pill.js';
 import { statusTone } from './task-row-view.js';
-
-function Card({ title, empty, children }: { title: string; empty: string | undefined; children?: ReactNode }) {
-  return (
-    <div className="box">
-      <h3>{title}</h3>
-      {empty === undefined ? children : <div className="muted">{empty}</div>}
-    </div>
-  );
-}
 
 function StageStrip({ row }: { row: TaskRow }) {
   const tone = statusTone(row.view);
@@ -66,12 +60,13 @@ function statsLine(stats: TaskStats): string {
 function DetailCards({ detail }: { detail: TaskDetailResponse }) {
   return (
     <>
+      <StageTimesCard timeline={detail.timeline} tone={statusTone(detail.view)} />
       <div className="grid2">
-        <Card title="Brief" empty={detail.briefMarkdown === '' ? 'No brief.md yet.' : undefined}>
+        <DetailCard title="Brief" empty={detail.briefMarkdown === '' ? 'No brief.md yet.' : undefined}>
           <BriefMarkdown source={detail.briefMarkdown} />
           <div className="muted footnote">First {BRIEF_LINES} lines of brief.md</div>
-        </Card>
-        <Card title="Artifacts" empty={detail.artifacts.length === 0 ? 'No links yet' : undefined}>
+        </DetailCard>
+        <DetailCard title="Artifacts" empty={detail.artifacts.length === 0 ? 'No links yet' : undefined}>
           <ul className="mono">
             {detail.artifacts.map(artifact => (
               <li key={artifact.url}>
@@ -81,27 +76,27 @@ function DetailCards({ detail }: { detail: TaskDetailResponse }) {
               </li>
             ))}
           </ul>
-        </Card>
+        </DetailCard>
       </div>
-      <Card title="Decisions" empty={detail.decisions.length === 0 ? 'No decisions yet.' : undefined}>
+      <DetailCard title="Decisions" empty={detail.decisions.length === 0 ? 'No decisions yet.' : undefined}>
         <ul>
           {detail.decisions.map((decision, index) => (
             <li key={index}>{decision}</li>
           ))}
         </ul>
-      </Card>
-      <Card title="Chat" empty={detail.chatTail.length === 0 ? 'No chat yet.' : undefined}>
+      </DetailCard>
+      <DetailCard title="Chat" empty={detail.chatTail.length === 0 ? 'No chat yet.' : undefined}>
         {detail.chatTail.map((entry, index) => (
           <div key={index} className="chat-entry">
             {chatSpeaker(entry)} {chatText(entry)}
           </div>
         ))}
-      </Card>
-      <Card title="Session" empty={detail.session === undefined ? 'No agent session yet.' : undefined}>
+      </DetailCard>
+      <DetailCard title="Session" empty={detail.session === undefined ? 'No agent session yet.' : undefined}>
         <div className="mono muted">{detail.session}</div>
         <CopyCommand command={detail.openCommand} />
         <div className="muted">{statsLine(detail.stats)}</div>
-      </Card>
+      </DetailCard>
     </>
   );
 }
@@ -125,7 +120,11 @@ function DetailBody({ taskId, query }: { taskId: string; query: ReturnType<typeo
 }
 
 function useTaskDetail(client: DashboardClient, taskId: string) {
-  return useQuery({ queryKey: queryKeys.task(taskId), queryFn: () => client.fetchTaskDetail(taskId) });
+  return useQuery({
+    queryKey: queryKeys.task(taskId),
+    queryFn: () => client.fetchTaskDetail(taskId),
+    refetchInterval: query => detailPollMs(query.state.data),
+  });
 }
 
 export interface TaskDetailPanelProps {
@@ -138,7 +137,7 @@ export interface TaskDetailPanelProps {
   onClose: () => void;
 }
 
-/** The selected task's brief, artifacts, decisions, chat and session, docked below the board or over it. */
+/** The selected task's stage times, brief, artifacts, decisions, chat and session, docked below the board or over it. */
 export function TaskDetailPanel({ client, taskId, row, overlay, onClose }: TaskDetailPanelProps) {
   const query = useTaskDetail(client, taskId);
   const heading = useRef<HTMLDivElement>(null);

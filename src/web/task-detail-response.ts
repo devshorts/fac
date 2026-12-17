@@ -5,6 +5,7 @@ import { conversationRuns, type TaskView } from '../engine/task-view.js';
 import { buildDecisionLog } from '../tasks/decision-log.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { buildChat } from '../views/chat-model.js';
+import { buildStageTimeline } from '../views/stage-timeline.js';
 import { findTaskArtifacts } from '../views/task-artifacts.js';
 import { buildDecisions } from '../views/task-decisions.js';
 import { DECISIONS_FILE, linesOfTaskFile } from '../views/task-files.js';
@@ -13,8 +14,17 @@ import { taskStats } from '../views/task-stats.js';
 import { buildTaskRow, readTaskRowSource } from './task-row.js';
 import { BRIEF_LINES, CHAT_TAIL_ENTRIES, type TaskDetailResponse } from './web-api-contracts.js';
 
-/** The task row plus the brief, artifacts, decisions, chat tail, stats and session the detail panel shows. */
-export function buildTaskDetailResponse(app: FactoryAppApi, logs: RunLogCaches, view: TaskView): TaskDetailResponse {
+export interface TaskDetailInput {
+  readonly view: TaskView;
+  readonly now: Date;
+}
+
+/** The task row plus the brief, artifacts, decisions, chat tail, stats, stage times and session the detail panel shows. */
+export function buildTaskDetailResponse(
+  app: FactoryAppApi,
+  logs: RunLogCaches,
+  { view, now }: TaskDetailInput
+): TaskDetailResponse {
   const { task } = view;
   const source = readTaskRowSource(app, view);
   const { files, taskConfig } = source;
@@ -32,6 +42,7 @@ export function buildTaskDetailResponse(app: FactoryAppApi, logs: RunLogCaches, 
       task,
       taskConfig.workflow.stages.map(stage => stage.name)
     ),
+    timeline: buildStageTimeline({ view, config: taskConfig, events, now }),
     session: sessionLabel(task),
   };
 }

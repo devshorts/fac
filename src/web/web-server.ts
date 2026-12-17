@@ -7,6 +7,7 @@ import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { fileURLToPath } from 'node:url';
 
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { ApiError } from './web-api-contracts.js';
 
 import { FactoryError } from '../engine/errors.js';
@@ -23,6 +24,8 @@ const CONTENT_SECURITY_POLICY =
 
 export interface WebServerOptions {
   app: FactoryAppApi;
+  /** The clock that open runs and waiting time are measured with. */
+  env: Pick<RuntimeEnv, 'now'>;
   /** 0 = OS-assigned. */
   port: number;
   watch: WatchOptions;
@@ -83,7 +86,7 @@ const securityHeaders: MiddlewareHandler = async (c, next) => {
 };
 
 function routes(options: WebServerOptions, streams: EventStreams, port: () => number): Hono {
-  const { app } = options;
+  const { app, env } = options;
   const logs = new RunLogCaches(app);
   const web = new Hono();
   web.use(securityHeaders, hostGuard(port), readOnly);
@@ -93,7 +96,7 @@ function routes(options: WebServerOptions, streams: EventStreams, port: () => nu
   web.get('/api/tasks/:id', c => {
     const id = c.req.param('id');
     try {
-      return c.json(buildTaskDetailResponse(app, logs, app.getTask(id)));
+      return c.json(buildTaskDetailResponse(app, logs, { view: app.getTask(id), now: env.now() }));
     } catch (error) {
       if (error instanceof FactoryError) {
         return apiError(c, 404, `no task ${id}`);

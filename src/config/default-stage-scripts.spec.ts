@@ -263,6 +263,42 @@ describe('shipped merge stage', () => {
   });
 });
 
+describe('shipped merge stage when the base branch moves', () => {
+  it('merges on a later try when the base branch moved during the merge', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.raceMerges(1);
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls().filter(call => call.startsWith('pr merge'))).toHaveLength(2);
+    expect(result.tail.join('\n')).toContain('Base branch was modified');
+  });
+
+  it('fails after three tries when the base branch keeps moving', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.raceMerges(5);
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stage.gh.calls().filter(call => call.startsWith('pr merge'))).toHaveLength(3);
+  });
+
+  it('fails at once on any other gh pr merge error', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.failMerges();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stage.gh.calls().filter(call => call.startsWith('pr merge'))).toHaveLength(1);
+  });
+});
+
 describe('shipped merge stage parts', () => {
   const PART_2 = '# Add logout\n\nUsers cannot sign out of "all" sessions for $5.\n';
   const PART_3 = '# Add session list\n\nUsers cannot see their sessions.\n';

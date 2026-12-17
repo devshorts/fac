@@ -190,21 +190,41 @@ stages:
         trial="$scratch/rebase-check"
         trap 'if [ -e "$trial" ]; then git worktree remove --force "$trial" >/dev/null 2>&1 || git worktree prune; fi; rm -rf "$scratch"' EXIT
         trap 'exit 1' HUP INT TERM
-        git worktree add --quiet --detach "$trial" HEAD >&2
-        if ! git -C "$trial" rebase "origin/$FAC_BASE_BRANCH" >&2; then
-          conflicts="$(git -C "$trial" diff --name-only --diff-filter=U)"
-          if [ -z "$conflicts" ]; then
-            echo "git rebase onto origin/$FAC_BASE_BRANCH failed without conflicts; see the output above" >&2
+        head="$(git rev-parse HEAD)"
+        git worktree add --quiet --detach "$trial" "$head" >&2
+        attempt=1
+        while :; do
+          if ! git -C "$trial" rebase "origin/$FAC_BASE_BRANCH" >&2; then
+            conflicts="$(git -C "$trial" diff --name-only --diff-filter=U)"
+            if [ -z "$conflicts" ]; then
+              echo "git rebase onto origin/$FAC_BASE_BRANCH failed without conflicts; see the output above" >&2
+              exit 1
+            fi
+            echo "resolve this rebase conflict only; change nothing else" >&2
+            echo "rebase conflict: $FAC_BRANCH does not rebase cleanly onto origin/$FAC_BASE_BRANCH; conflicting files:" >&2
+            printf '%s\n' "$conflicts" >&2
+            echo "commits on origin/$FAC_BASE_BRANCH since the merge base:" >&2
+            git log --oneline -n 20 "HEAD..origin/$FAC_BASE_BRANCH" >&2
             exit 1
           fi
-          echo "resolve this rebase conflict only; change nothing else" >&2
-          echo "rebase conflict: $FAC_BRANCH does not rebase cleanly onto origin/$FAC_BASE_BRANCH; conflicting files:" >&2
-          printf '%s\n' "$conflicts" >&2
-          echo "commits on origin/$FAC_BASE_BRANCH since the merge base:" >&2
-          git log --oneline -n 20 "HEAD..origin/$FAC_BASE_BRANCH" >&2
-          exit 1
-        fi
-        gh pr merge "$FAC_BRANCH" --squash
+          if merge_output="$(gh pr merge "$FAC_BRANCH" --squash 2>&1)"; then
+            printf '%s\n' "$merge_output" >&2
+            break
+          fi
+          printf '%s\n' "$merge_output" >&2
+          # GitHub refuses the merge when the base branch moved after it last checked; rebase onto the new tip and try again.
+          case "$merge_output" in
+            *"Base branch was modified"*) ;;
+            *) exit 1 ;;
+          esac
+          if [ "$attempt" -ge 3 ]; then
+            exit 1
+          fi
+          attempt=$((attempt + 1))
+          sleep 2
+          git fetch origin "$FAC_BASE_BRANCH" >&2
+          git -C "$trial" reset --quiet --hard "$head"
+        done
       fi
       # The pull request is merged, so nothing below may fail the stage.
       if ! eval "$FAC_CLI"' queue-parts "$FAC_TASK_ID" part-2.md part-3.md'; then

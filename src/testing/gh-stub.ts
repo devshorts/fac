@@ -25,6 +25,12 @@ export interface GhStubOptions {
 /** While this file sits next to the stub, `pr merge` exits 1. */
 const MERGE_FAILS_FILE = 'merge-fails';
 
+/** Holds how many more `pr merge` calls fail as GitHub does when the base branch moved during the merge. */
+const MERGE_RACES_FILE = 'merge-races';
+
+export const BASE_BRANCH_MODIFIED =
+  'GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)';
+
 function prViewScript(options: GhStubOptions): string {
   const { failPrView, prHeadOid = '', prNumber, prState = 'OPEN', prViewOutput } = options;
   if (failPrView !== undefined) {
@@ -61,7 +67,15 @@ done
 case "$1 $2" in
   "pr view") ${prView} ;;
   "pr create") echo "https://example.invalid/pr/1" ;;
-  "pr merge") [ ! -e "$dir/${MERGE_FAILS_FILE}" ] || exit 1 ;;
+  "pr merge")
+    [ ! -e "$dir/${MERGE_FAILS_FILE}" ] || exit 1
+    races="$(cat "$dir/${MERGE_RACES_FILE}" 2>/dev/null || echo 0)"
+    if [ "$races" -gt 0 ]; then
+      echo $((races - 1)) > "$dir/${MERGE_RACES_FILE}"
+      echo "${BASE_BRANCH_MODIFIED}" >&2
+      exit 1
+    fi
+    ;;
   "pr close") ${prClose} ;;
   "pr edit") ${prEdit} ;;
 esac
@@ -95,6 +109,11 @@ export class GhStub extends RecordingProgramStub {
   /** Makes every later `pr merge` exit 1. */
   failMerges(): void {
     fs.writeFileSync(path.join(this.binDir, MERGE_FAILS_FILE), '');
+  }
+
+  /** Makes the next `count` calls of `pr merge` fail because the base branch moved. */
+  raceMerges(count: number): void {
+    fs.writeFileSync(path.join(this.binDir, MERGE_RACES_FILE), String(count));
   }
 
   /** Rewrites the script so later calls answer per `options`; the call log is kept. */

@@ -57,6 +57,12 @@ interface GitRunOptions {
   maxBuffer?: number;
 }
 
+interface StatusResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
 /** Given several bases, merge-base treats them as one merged commit and so returns the closest shared commit. */
 function mergeBaseArgs(ref: string, bases: DiffBases): string[] {
   return ['merge-base', ref, ...bases];
@@ -130,8 +136,20 @@ export class CliGitService implements GitService {
     return this.revParse(cwd, 'FETCH_HEAD');
   }
 
+  forkPoint(cwd: string, ref: string): string | undefined {
+    const { status, stdout } = this.runForStatus(cwd, ['merge-base', '--fork-point', ref, 'HEAD']);
+
+    return status === 0 ? stdout.trim() : undefined;
+  }
+
   hasAnyRemote(cwd: string): boolean {
     return this.git(cwd, ['remote']) !== '';
+  }
+
+  hasBeenAt(cwd: string, { branch, commit }: { branch: string; commit: string }): boolean {
+    const { status, stdout } = this.runForStatus(cwd, ['rev-list', '--walk-reflogs', `refs/heads/${branch}`]);
+
+    return status === 0 && stdout.split('\n').includes(commit);
   }
 
   isAncestor(cwd: string, range: { ancestor: string; descendant: string }): boolean {
@@ -203,6 +221,10 @@ export class CliGitService implements GitService {
     return this.git(cwd, ['rev-parse', '--verify', `${ref}^{commit}`]);
   }
 
+  setTrackingBranch(cwd: string, input: { remote: string; branch: string; commit: string }): void {
+    this.git(cwd, ['update-ref', `refs/remotes/${input.remote}/${input.branch}`, input.commit]);
+  }
+
   async unifiedDiff({ cwd, from, to }: UnifiedDiffRequest): Promise<string> {
     const maxBuffer = DIFF_MAX_BYTES;
     if (to.kind === 'commit') {
@@ -264,7 +286,7 @@ export class CliGitService implements GitService {
     }
   }
 
-  private runForStatus(cwd: string, args: string[], timeoutMs?: number): { status: number | null; stderr: string } {
+  private runForStatus(cwd: string, args: string[], timeoutMs?: number): StatusResult {
     const guarded = timeoutMs === undefined ? {} : { env: this.noPromptEnv(cwd), timeout: timeoutMs };
 
     const result = spawnSync('git', args, {
@@ -279,7 +301,7 @@ export class CliGitService implements GitService {
       throw new GitError(args, result.error.message);
     }
 
-    return { status: result.status, stderr: result.stderr };
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   }
 
   /** The shell command git would run for ssh, in git's order of precedence. */

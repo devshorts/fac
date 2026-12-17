@@ -3,11 +3,14 @@ import path from 'node:path';
 
 import type { PullRequestState } from '../github/pull-request-service.js';
 
+import { shellQuoteWords } from '../process/shell-quote.js';
 import { RECORD_CALL, RecordingProgramStub } from './recording-program-stub.js';
 
 export interface GhStubOptions {
   /** When set, `pr view` prints "<prNumber> <prState>", or "<prState> <prBase> <prHeadOid>" when asked for headRefOid, or "<prState> <url>" when asked for url, and exits 0; otherwise it reports no PR as gh does and exits 1. */
   prNumber?: number;
+  /** PR number by branch, for `pr view` of either; a branch without one gets prNumber. */
+  prNumbers?: Record<string, number>;
   /** State `pr view` reports for the PR; defaults to OPEN. */
   prState?: PullRequestState;
   /** Base branch `pr view` reports when asked for headRefOid; defaults to main. */
@@ -18,10 +21,14 @@ export interface GhStubOptions {
   failPrView?: string | true;
   /** Replaces what a successful `pr view` prints. */
   prViewOutput?: string;
+  /** What `pr view --json body` prints; defaults to nothing. */
+  prBody?: string;
   /** When true, `pr close` prints an error and exits 1. */
   failPrClose?: boolean;
   /** When true, `pr edit` prints an error and exits 1. */
   failPrEdit?: boolean;
+  /** `stack link` prints this text to stderr and exits 1. */
+  failStackLink?: string;
 }
 
 /** While this file sits next to the stub, `pr merge` exits 1. */
@@ -32,6 +39,12 @@ const MERGE_RACES_FILE = 'merge-races';
 
 /** One `<state> <mergeable>` line per `pr view --json state,mergeable` answer; the last line repeats. */
 const AUTO_MERGE_STATES_FILE = 'auto-merge-states';
+
+/** One base branch per `pr view --json baseRefName` answer; the last line repeats. */
+const BASE_BRANCHES_FILE = 'base-branches';
+
+/** Holds the branch that has no pull request yet; `pr create` removes it. */
+const NOT_CREATED_FILE = 'not-created';
 
 /** What `pr checks --required` prints, and its exit code in the file beside it. */
 const REQUIRED_CHECKS_FILE = 'required-checks';
@@ -48,18 +61,33 @@ const CLEAN_STATUS = 'GraphQL: Pull request Pull request is in clean status (ena
 const BASE_BRANCH_MODIFIED = 'GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)';
 
 function prViewScript(options: GhStubOptions): string {
-  const { failPrView, prBase = 'main', prHeadOid = '', prNumber, prState = 'OPEN', prViewOutput } = options;
+  const { failPrView, prBase = 'main', prBody = '', prHeadOid = '', prState = 'OPEN', prViewOutput } = options;
   if (failPrView !== undefined) {
     return `echo "${failPrView === true ? 'could not view' : failPrView}" >&2; exit 1`;
   }
   if (prViewOutput !== undefined) {
     return `echo "${prViewOutput}"`;
   }
-  if (prNumber === undefined) {
-    return 'echo "no pull requests found for branch \\"$3\\"" >&2; exit 1';
-  }
 
-  return `case " $* " in *headRefOid*) echo "${prState} ${prBase} ${prHeadOid}" ;; *state,url*) echo "${prState} https://example.invalid/pr/${prNumber}" ;; *) echo "${prNumber} ${prState}" ;; esac`;
+  return `case "$3" in
+${prNumberCases(options)}
+  esac
+  case " $* " in *" body "*) printf '%s\\n' ${shellQuoteWords([prBody])}; exit 0 ;; *" baseRefName "*) echo "${prBase}"; exit 0 ;; esac
+  case " $* " in *headRefOid*) echo "${prState} ${prBase} ${prHeadOid}" ;; *state,url*) echo "${prState} https://example.invalid/pr/$number" ;; *) echo "$number ${prState}" ;; esac`;
+}
+
+/** Shell cases that set `number` for the branch in $3, or report that it has no pull request. */
+function prNumberCases({ prNumber, prNumbers = {} }: GhStubOptions): string {
+  const branches = Object.entries(prNumbers).map(
+    ([branch, number]) => `    ${branch} | ${number}) number=${number} ;;`
+  );
+
+  const others =
+    prNumber === undefined
+      ? 'echo "no pull requests found for branch \\"$3\\"" >&2; exit 1 ;;'
+      : `number=${prNumber} ;;`;
+
+  return [...branches, `    *) ${others}`].join('\n');
 }
 
 function stubScript(options: GhStubOptions): string {
@@ -69,31 +97,42 @@ function stubScript(options: GhStubOptions): string {
 
   const prEdit = options.failPrEdit === true ? 'echo "could not edit" >&2; exit 1' : 'exit 0';
 
+  const { failStackLink } = options;
+  const stackLink = failStackLink === undefined ? 'echo "Stack linked"' : `echo "${failStackLink}" >&2; exit 1`;
+
   return `#!/bin/sh
 dir="$(dirname "$0")"
 ${RECORD_CALL}
+answer_next() {
+  head -n 1 "$1"
+  if [ "$(wc -l < "$1")" -gt 1 ]; then
+    tail -n +2 "$1" > "$1.next" && mv "$1.next" "$1"
+  fi
+}
 previous=''
 for arg in "$@"; do
   if [ "$previous" = "--body-file" ]; then
     mkdir -p "$dir/bodies"
-    cp "$arg" "$dir/bodies/$(ls "$dir/bodies" | wc -l | tr -d ' ').md"
+    target="$dir/bodies/$(ls "$dir/bodies" | wc -l | tr -d ' ').md"
+    if [ "$arg" = "-" ]; then cat > "$target"; else cat "$arg" > "$target"; fi
   fi
   previous="$arg"
 done
 case "$1 $2" in
   "pr view")
-    states="$dir/${AUTO_MERGE_STATES_FILE}"
+    if [ "$3" = "$(cat "$dir/${NOT_CREATED_FILE}" 2>/dev/null)" ]; then
+      echo "no pull requests found for branch \\"$3\\"" >&2
+      exit 1
+    fi
     case " $* " in
-      *mergeable*)
-        if [ -e "$states" ]; then
-          head -n 1 "$states"
-          if [ "$(wc -l < "$states")" -gt 1 ]; then
-            tail -n +2 "$states" > "$states.next" && mv "$states.next" "$states"
-          fi
-          exit 0
-        fi
-        ;;
+      *mergeable*) answers="$dir/${AUTO_MERGE_STATES_FILE}" ;;
+      *" baseRefName "*) answers="$dir/${BASE_BRANCHES_FILE}" ;;
+      *) answers='' ;;
     esac
+    if [ -n "$answers" ] && [ -e "$answers" ]; then
+      answer_next "$answers"
+      exit 0
+    fi
     ${prView} ;;
   "pr checks")
     pending="$(cat "$dir/${PENDING_CHECKS_FILE}" 2>/dev/null || echo 0)"
@@ -105,7 +144,7 @@ case "$1 $2" in
     [ ! -e "$dir/${REQUIRED_CHECKS_FILE}" ] || cat "$dir/${REQUIRED_CHECKS_FILE}"
     exit "$(cat "$dir/${REQUIRED_CHECKS_EXIT_FILE}" 2>/dev/null || echo 0)"
     ;;
-  "pr create") echo "https://example.invalid/pr/1" ;;
+  "pr create") rm -f "$dir/${NOT_CREATED_FILE}"; echo "https://example.invalid/pr/1" ;;
   "pr merge")
     [ ! -e "$dir/${MERGE_FAILS_FILE}" ] || exit 1
     races="$(cat "$dir/${MERGE_RACES_FILE}" 2>/dev/null || echo 0)"
@@ -125,6 +164,7 @@ case "$1 $2" in
     ;;
   "pr close") ${prClose} ;;
   "pr edit") ${prEdit} ;;
+  "stack link") ${stackLink} ;;
 esac
 exit 0
 `;
@@ -132,7 +172,7 @@ exit 0
 
 /**
  * An executable `gh` on a temp PATH dir that records each call's argv, keeps a copy of each --body-file, and
- * answers `pr view`/`pr close`/`pr edit` per GhStubOptions.
+ * answers `pr view`, `pr close`, `pr edit` and `stack link` per GhStubOptions.
  */
 export class GhStub extends RecordingProgramStub {
   static create(options: GhStubOptions = {}): GhStub {
@@ -147,7 +187,12 @@ export class GhStub extends RecordingProgramStub {
     fs.writeFileSync(path.join(this.binDir, AUTO_MERGE_STATES_FILE), `${states.join('\n')}\n`);
   }
 
-  /** The content of each --body-file passed to gh, in call order. */
+  /** Answers successive `pr view --json baseRefName` calls with these branches; the last one repeats. */
+  baseBranches(branches: readonly string[]): void {
+    fs.writeFileSync(path.join(this.binDir, BASE_BRANCHES_FILE), `${branches.join('\n')}\n`);
+  }
+
+  /** The content of each --body-file passed to gh, or of its stdin for `-`, in call order. */
   bodies(): string[] {
     const dir = path.join(this.binDir, 'bodies');
     if (!fs.existsSync(dir)) {
@@ -161,6 +206,11 @@ export class GhStub extends RecordingProgramStub {
   /** Makes every later `pr merge` exit 1. */
   failMerges(): void {
     fs.writeFileSync(path.join(this.binDir, MERGE_FAILS_FILE), '');
+  }
+
+  /** Makes `pr view` find no pull request for `branch` until `pr create` runs. */
+  hidePullRequestUntilCreated(branch: string): void {
+    fs.writeFileSync(path.join(this.binDir, NOT_CREATED_FILE), branch);
   }
 
   /** Makes the next `count` calls of `pr checks` report a pending check, before what requiredChecks sets. */

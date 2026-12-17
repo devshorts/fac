@@ -31,6 +31,20 @@ export function siblingToBuildOn({ task, tasks, isPublished }: StackStepInput): 
   return below !== undefined && isOpen(below) && isPublished(below) ? below : undefined;
 }
 
+/**
+ * The tasks stacked with `task`, bottom to top, itself included; cancelled ones end the walk. Below: stack.taskId, or
+ * without a stack the only sibling in dependsOn when that is done. Above: the one task whose stack.taskId is this one
+ * and not landed; the walk stops when there are several.
+ */
+export function stackChain(task: TaskState, tasks: readonly TaskState[]): TaskState[] {
+  const candidates = tasks.filter(other => other.id !== task.id && other.status !== 'cancelled');
+
+  const below = walk(task, from => stackedBelow(from, candidates));
+  const above = walk(task, from => stackedAbove(from, candidates));
+
+  return [...below.reverse(), task, ...above];
+}
+
 export function stackStep(input: StackStepInput): StackStep {
   const { task, tasks } = input;
   const { stack } = task;
@@ -46,4 +60,35 @@ export function stackStep(input: StackStepInput): StackStep {
   }
 
   return below === undefined || !isOpen(below) ? { kind: 'stay' } : { kind: 'follow', below };
+}
+
+/** The tasks `next` leads to from `start`, without it. Ends at a task seen before. */
+function walk(start: TaskState, next: (from: TaskState) => TaskState | undefined): TaskState[] {
+  const found: TaskState[] = [];
+
+  for (let at = next(start); at !== undefined && !found.includes(at); at = next(at)) {
+    found.push(at);
+  }
+
+  return found;
+}
+
+function stackedBelow(task: TaskState, tasks: readonly TaskState[]): TaskState | undefined {
+  const { dependsOn, parent, stack } = task;
+  if (stack !== undefined) {
+    return tasks.find(other => other.id === stack.taskId);
+  }
+  if (parent === undefined) {
+    return undefined;
+  }
+
+  const siblings = tasks.filter(other => other.parent === parent && dependsOn.includes(other.id));
+
+  return siblings.length === 1 && siblings[0]?.status === 'done' ? siblings[0] : undefined;
+}
+
+function stackedAbove(task: TaskState, tasks: readonly TaskState[]): TaskState | undefined {
+  const above = tasks.filter(({ stack }) => stack?.taskId === task.id && !stack.landed);
+
+  return above.length === 1 ? above[0] : undefined;
 }

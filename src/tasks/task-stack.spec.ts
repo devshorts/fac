@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { TaskState } from './task-state.js';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { baseBranchOf, type StackStep, stackStep } from './task-stack.js';
+import { baseBranchOf, stackChain, type StackStep, stackStep } from './task-stack.js';
 
 const { task } = EngineFixtures;
 
@@ -86,5 +86,59 @@ describe('baseBranchOf', () => {
     { name: 'a landed stack', self: { ...above, stack: { ...stack, landed: true } }, expected: 'main' },
   ])('$name -> $expected', ({ self, expected }) => {
     expect(baseBranchOf(self, { baseBranch: 'main' })).toBe(expected);
+  });
+});
+
+describe('stackChain', () => {
+  const bottom = task({ id: 'T-002', parent: 'T-001' });
+  const middle = task({ id: 'T-003', parent: 'T-001', dependsOn: ['T-002'], stack: stackOn('T-002') });
+  const top = task({ id: 'T-004', parent: 'T-001', dependsOn: ['T-003'], stack: stackOn('T-003') });
+
+  function stackOn(taskId: string) {
+    return { taskId, branch: `factory/${taskId}`, landed: false };
+  }
+
+  function chainIds(self: TaskState, tasks: TaskState[]): string[] {
+    return stackChain(self, tasks).map(({ id }) => id);
+  }
+
+  it.each([
+    { name: 'the bottom', self: bottom },
+    { name: 'the middle', self: middle },
+    { name: 'the top', self: top },
+  ])('lists the stack bottom to top from $name', ({ self }) => {
+    expect(chainIds(self, [top, bottom, middle])).toEqual(['T-002', 'T-003', 'T-004']);
+  });
+
+  it('is the task alone without a stack', () => {
+    expect(chainIds(bottom, [bottom, task({ id: 'T-009' })])).toEqual(['T-002']);
+  });
+
+  it('keeps the done task below one that has left its branch', () => {
+    const { stack: _left, ...left } = middle;
+
+    expect(chainIds(top, [{ ...bottom, status: 'done' }, left, top])).toEqual(['T-002', 'T-003', 'T-004']);
+    expect(chainIds(top, [bottom, left, top])).toEqual(['T-003', 'T-004']);
+  });
+
+  it('stops below a fork, and follows one path from a task above it', () => {
+    const other = { ...top, id: 'T-005' };
+    const tasks = [bottom, middle, top, other];
+
+    expect(chainIds(middle, tasks)).toEqual(['T-002', 'T-003']);
+    expect(chainIds(other, tasks)).toEqual(['T-002', 'T-003', 'T-005']);
+  });
+
+  it('ends at a cancelled task', () => {
+    const cancelled: TaskState = { ...middle, status: 'cancelled' };
+
+    expect(chainIds(bottom, [bottom, cancelled, top])).toEqual(['T-002']);
+    expect(chainIds(top, [bottom, cancelled, top])).toEqual(['T-004']);
+  });
+
+  it('leaves out a task above that has landed', () => {
+    const landed = { ...middle, stack: { ...stackOn('T-002'), landed: true } };
+
+    expect(chainIds(bottom, [bottom, landed])).toEqual(['T-002']);
   });
 });

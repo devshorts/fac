@@ -10,6 +10,7 @@ export function internalCommands(context: CliContext): CommandSpec[] {
     updateBriefCommand(context),
     gitCommand(context),
     prBodyCommand(context),
+    linkStackCommand(context),
     queuePartsCommand(context),
   ];
 }
@@ -72,6 +73,41 @@ function prBodyCommand(context: CliContext): CommandSpec {
     action: async invocation => {
       const app = await context.openApp();
       context.io.out(app.prBody(invocation.text(0)));
+    },
+  };
+}
+
+function linkStackCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'link-stack',
+    description: 'Link the pull requests of a split task as a GitHub stack (the pr stage runs this)',
+    group: 'Internal',
+    arguments: [{ syntax: '<id>', description: 'Task id, e.g. T-002; any task of the stack' }],
+    examples: [
+      {
+        run: 'fac link-stack T-002',
+        explain: 'Link the stack again, e.g. after `gh extension install github/gh-stack`',
+      },
+    ],
+    action: async invocation => {
+      const app = await context.openApp();
+      const report = await app.linkStack(invocation.text(0));
+      if (report.kind === 'notStacked') {
+        return;
+      }
+
+      if (report.kind === 'linked') {
+        context.io.out(`Linked ${report.numbers.map(number => `#${number}`).join(', ')} as a stack.`);
+        if (report.output !== '') {
+          context.io.out(report.output);
+        }
+      } else {
+        context.io.err(`The stack was not linked: ${report.reason}`);
+      }
+
+      report.problems.forEach(problem => {
+        context.io.err(problem);
+      });
     },
   };
 }

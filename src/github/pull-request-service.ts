@@ -22,6 +22,15 @@ export interface PullRequestService extends PullRequestLookup {
   find(input: { branch: string; cwd: string }): Promise<PullRequest | undefined>;
   /** `gh pr close <number> --comment <comment>`; throws FactoryError on spawn failure or a non-zero exit. */
   close(input: { number: number; comment: string; cwd: string }): Promise<void>;
+  /** `gh pr view <number> --json body --jq .body`; throws FactoryError `gh pr view <number> failed: <reason>`. */
+  body(input: { number: number; cwd: string }): Promise<string>;
+  /** `gh pr edit <number> --body-file -`, the body on stdin; throws FactoryError `gh pr edit <number> failed: <reason>`. */
+  setBody(input: { number: number; body: string; cwd: string }): Promise<void>;
+  /**
+   * `gh stack link --base <base> <number>...`, bottom to top. Returns what gh printed, trimmed. Throws FactoryError
+   * `gh stack link failed: <reason>`.
+   */
+  linkStack(input: { base: string; numbers: readonly number[]; cwd: string }): Promise<string>;
   /** `gh pr edit <number> --title <title>`; throws FactoryError `gh pr edit <number> failed: <reason>`. */
   setTitle(input: { number: number; title: string; cwd: string }): Promise<void>;
 }

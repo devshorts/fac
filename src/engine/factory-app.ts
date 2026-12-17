@@ -87,6 +87,7 @@ import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from './driv
 import { errorMessage, FactoryError } from './errors.js';
 import { NoChangeCheck } from './no-change-check.js';
 import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
+import { StackLinker, type StackLinkReport } from './stack-linker.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hearsStageMessages } from './stage-session.js';
 import { TaskCanceller } from './task-canceller.js';
@@ -352,6 +353,13 @@ export class FactoryApp implements FactoryAppApi {
 
   inboxEvents(taskId: string): InboxEvent[] {
     return this.deps.store.readInbox(taskId, 0).events;
+  }
+
+  linkStack(taskId: string): Promise<StackLinkReport> {
+    const { store, pullRequests } = this.deps;
+    const { repoRoot } = this.paths;
+
+    return new StackLinker({ store, pullRequests, repoRoot, baseBranch: this.config.workflow.baseBranch }).link(taskId);
   }
 
   listTasks(): TaskView[] {

@@ -8,6 +8,11 @@ function headAbove(stacked: StackedTasks): string {
   return stacked.h.worktreeGit(stacked.above, 'rev-parse', 'HEAD');
 }
 
+/** Commits on the pushed branch above without the worktree knowing; returns the new remote head. */
+function editOnGitHub(stacked: StackedTasks, files: Record<string, string>): string {
+  return stacked.h.repo.advanceOriginBranch(stacked.above.branch, { files, message: 'edit on GitHub' });
+}
+
 function expectNoRebaseInProgress(stacked: StackedTasks): void {
   const { h, above } = stacked;
   const gitPath = (name: string) => h.worktreeGit(above, 'rev-parse', '--path-format=absolute', '--git-path', name);
@@ -236,21 +241,33 @@ describe('StackRefresher and the published branch', () => {
     expect(stacked.originHead(stacked.above)).toBe(headAbove(stacked));
   });
 
-  it('keeps a remote branch with commits this worktree has not seen', async () => {
+  it('keeps the commits of a remote branch that this worktree has not seen', async () => {
     const stacked = await StackedTasks.create();
-    const { h } = stacked;
     await stacked.buildAbove();
-    const clone = h.repo.cloneOrigin();
-    h.repo.gitIn(clone, 'checkout', '-q', stacked.above.branch);
-    h.repo.commitIn(clone, { files: { 'web.txt': 'edit\n' }, message: 'edit on GitHub' });
-    h.repo.gitIn(clone, 'push', '-q', 'origin', stacked.above.branch);
-    const unseen = stacked.originHead(stacked.above);
+    editOnGitHub(stacked, { 'web.txt': 'edit\n' });
     const merged = stacked.squashMergeBelow();
 
     const moved = await stacked.nextStage(stacked.above.id);
 
     expect(moved.baseRef).toBe(merged);
+    expect(stacked.subjectsAbove(merged)).toEqual(['edit on GitHub', 'add page']);
+    expect(stacked.originHead(stacked.above)).toBe(headAbove(stacked));
+  });
+
+  it('pushes nothing over remote commits that it cannot place', async () => {
+    const stacked = await StackedTasks.create();
+    const { h } = stacked;
+    await stacked.buildAbove();
+    const unseen = editOnGitHub(stacked, { 'web.txt': 'edit\n' });
+    h.repo.git('update-ref', '-d', `refs/remotes/origin/${stacked.above.branch}`);
+    const merged = stacked.squashMergeBelow();
+
+    const moved = await stacked.nextStage(stacked.above.id);
+
+    expect(moved.baseRef).toBe(merged);
+    expect(stacked.subjectsAbove(merged)).toEqual(['add page']);
     expect(stacked.originHead(stacked.above)).toBe(unseen);
+    expect(h.taskFile(moved.id, 'driver.log')).toContain('has commits that fac cannot place');
   });
 
   it('undoes the move when a hook rejects the push', async () => {
@@ -267,5 +284,112 @@ describe('StackRefresher and the published branch', () => {
     expect(stacked.originHead(stacked.above)).toBe(head);
     expect(stacked.h.taskFile(kept.id, 'driver.log')).toContain('no pushes today');
     expectNoRebaseInProgress(stacked);
+  });
+});
+
+describe('StackRefresher after GitHub rebased the branch', () => {
+  it('takes over the rebased branch and pushes nothing', async () => {
+    const stacked = await StackedTasks.create();
+    await stacked.buildAbove();
+    const merged = stacked.squashMergeBelow();
+    const rebased = stacked.rebaseAboveOnGitHub();
+
+    const moved = await stacked.nextStage(stacked.above.id);
+
+    expect(headAbove(stacked)).toBe(rebased);
+    expect(stacked.originHead(stacked.above)).toBe(rebased);
+    expect(moved.baseRef).toBe(merged);
+    expect(moved).not.toHaveProperty('stack');
+    expect(stacked.setupRuns(moved)).toBe(2);
+  });
+
+  it('does not move the branch again when the base branch has newer commits', async () => {
+    const stacked = await StackedTasks.create();
+    await stacked.buildAbove();
+    const merged = stacked.squashMergeBelow();
+    const rebased = stacked.rebaseAboveOnGitHub();
+    stacked.h.repo.advanceOriginMain({ files: { 'other.txt': 'other\n' }, message: 'other task' });
+
+    const moved = await stacked.nextStage(stacked.above.id);
+
+    expect(moved.baseRef).toBe(merged);
+    expect(headAbove(stacked)).toBe(rebased);
+  });
+
+  it('puts unpushed commits on top, and a later push passes the lease', async () => {
+    const stacked = await StackedTasks.create();
+    const { h } = stacked;
+    await stacked.buildAbove();
+    h.commitInWorktree(stacked.above, { files: { 'fix.txt': 'fix\n' }, message: 'not pushed' });
+    stacked.squashMergeBelow();
+    const rebased = stacked.rebaseAboveOnGitHub();
+
+    await stacked.nextStage(stacked.above.id);
+
+    expect(stacked.subjectsAbove(rebased)).toEqual(['not pushed']);
+    expect(stacked.originHead(stacked.above)).toBe(rebased);
+
+    const push = ['push', '-q', '--force-with-lease', '--force-if-includes', 'origin', stacked.above.branch];
+    h.worktreeGit(stacked.above, ...push);
+    expect(stacked.originHead(stacked.above)).toBe(headAbove(stacked));
+  });
+
+  it('leaves both branches as they were when unpushed work conflicts with the remote', async () => {
+    const stacked = await StackedTasks.create();
+    const { h } = stacked;
+    await stacked.buildAbove();
+    h.commitInWorktree(stacked.above, { files: { 'page.txt': 'local\n' }, message: 'not pushed' });
+    const head = headAbove(stacked);
+    const unseen = editOnGitHub(stacked, { 'page.txt': 'remote\n' });
+    stacked.squashMergeBelow();
+
+    const kept = await stacked.nextStage(stacked.above.id);
+
+    expect(kept.stack?.landed).toBe(true);
+    expect(headAbove(stacked)).toBe(head);
+    expect(stacked.originHead(stacked.above)).toBe(unseen);
+    expectNoRebaseInProgress(stacked);
+  });
+
+  it('keeps the remote commits it took over when the move after that conflicts', async () => {
+    const stacked = await StackedTasks.create();
+    const { h } = stacked;
+    await stacked.buildAbove({ files: { 'README.md': 'above\n' }, message: 'edit readme' });
+    const unseen = editOnGitHub(stacked, { 'web.txt': 'edit\n' });
+    h.repo.advanceOriginMain({ files: { 'README.md': 'other task\n' }, message: 'other task' });
+    const belowHead = stacked.originHead(stacked.below);
+    stacked.squashMergeBelow();
+
+    const kept = await stacked.nextStage(stacked.above.id);
+
+    expect(kept).toMatchObject({ baseRef: belowHead, stack: { landed: true } });
+    expect(headAbove(stacked)).toBe(unseen);
+    expect(stacked.setupRuns(kept)).toBe(2);
+    expectNoRebaseInProgress(stacked);
+  });
+
+  it('follows a middle task that was rebased as well, without repeating its commits', async () => {
+    const stacked = await StackedTasks.create();
+    const { h } = stacked;
+    await stacked.buildAbove();
+    const middleHead = stacked.originHead(stacked.above);
+    const topId = stacked.newPart('Add the export', { parent: stacked.above.parent ?? '', after: [stacked.above.id] });
+    await h.drive(topId);
+    h.commitInWorktree(h.task(topId), { files: { 'export.txt': 'export\n' }, message: 'add export' });
+    await stacked.nextStage(topId);
+
+    const merged = stacked.squashMergeBelow();
+    stacked.rebaseAboveOnGitHub();
+    stacked.rebaseOnGitHub(h.task(topId), { onto: stacked.above.branch, upstream: middleHead });
+    await stacked.nextStage(stacked.above.id);
+    h.worktreeGit(stacked.above, 'commit', '-q', '--amend', '-m', 'add page, reworded');
+    h.worktreeGit(stacked.above, 'push', '-q', '--force', 'origin', stacked.above.branch);
+
+    const top = await stacked.nextStage(topId);
+
+    const subjects = h.worktreeGit(top, 'log', '--format=%s', `${merged}..HEAD`).split('\n');
+    expect(subjects).toEqual(['add export', 'add page, reworded']);
+    expect(top.baseRef).toBe(stacked.originHead(stacked.above));
+    expect(stacked.originHead(top)).toBe(h.worktreeGit(top, 'rev-parse', 'HEAD'));
   });
 });

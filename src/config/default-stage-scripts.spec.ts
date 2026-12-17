@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 
 import { parseBlockedReason } from '../engine/blocked-report.js';
 import {
@@ -249,6 +249,76 @@ describe('shipped pr stage pull request', () => {
   });
 });
 
+describe('shipped pr stage of a stacked task', () => {
+  const BELOW = 'factory/T-091-below';
+
+  function stackedStage(): StageScriptRepo {
+    const stacked = StageScriptRepo.create({
+      branch: BRANCH,
+      files: { 'shared.txt': 'line one\n' },
+      cliArgv: cli.argv,
+      stackedOn: { id: 'T-091', branch: BELOW },
+    });
+
+    onTestFinished(() => {
+      stacked.remove();
+    });
+
+    stacked.commitOnBranch({ files: { 'feature.txt': 'feature\n' }, message: 'add feature' });
+
+    return stacked;
+  }
+
+  it('links a stacked pull request after it opens it', async () => {
+    const stacked = stackedStage();
+    stacked.gh.update({ prNumbers: { [BELOW]: 7, [BRANCH]: 8 }, prState: 'OPEN' });
+    stacked.gh.hidePullRequestUntilCreated(BRANCH);
+
+    const result = await stacked.runStage('pr');
+
+    expect(result.exitCode).toBe(0);
+    const writes = stacked.gh.calls().filter(call => /^(?:pr create|stack)/.test(call));
+    expect(writes).toEqual([expect.stringContaining(`--base ${BELOW}`), 'stack link --base main 7 8']);
+    expect(result.tail).toContain('Linked #7, #8 as a stack.');
+    expect(stacked.gh.bodies().at(-1)).toContain('Part of T-090: Add accounts\n\n- Below: #7 (T-091: Add sessions)');
+  });
+
+  it('keeps the base branch below and says so when the stack cannot be linked', async () => {
+    const stacked = stackedStage();
+    stacked.gh.update({ prNumbers: { [BELOW]: 7, [BRANCH]: 8 }, failStackLink: 'stacks are not enabled' });
+    stacked.gh.hidePullRequestUntilCreated(BRANCH);
+
+    const result = await stacked.runStage('pr');
+
+    expect(result.exitCode).toBe(0);
+    expect(result.tail).toContain('The stack was not linked: gh stack link failed: stacks are not enabled');
+    expect(stacked.gh.calls()).toContainEqual(expect.stringMatching(new RegExp(`^pr create .*--base ${BELOW} `)));
+  });
+
+  it('does not push over commits that a plain fetch brought in', async () => {
+    const stacked = stackedStage();
+    stacked.repo.git('push', '-q', '--set-upstream', 'origin', BRANCH);
+    const unseen = stacked.repo.advanceOriginBranch(BRANCH, { files: { 'web.txt': 'edit\n' }, message: 'edit' });
+    stacked.repo.git('fetch', '-q', 'origin');
+
+    const result = await stacked.runStage('pr');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stacked.repo.originGit('rev-parse', BRANCH)).toBe(unseen);
+  });
+});
+
+describe('shipped pr stage of a task without a stack', () => {
+  it('neither links nor edits a pull request', async () => {
+    commitCleanChanges();
+
+    const result = await stage.runStage('pr');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls().filter(call => /^(?:stack|pr edit)/.test(call))).toEqual([]);
+  });
+});
+
 describe('shipped pr stage push', () => {
   it('blocks when the push is rejected by a hook', async () => {
     commitCleanChanges();
@@ -463,14 +533,29 @@ describe('shipped merge stage and the base of the pull request', () => {
     expect(stage.gh.calls().some(call => call.startsWith('pr edit'))).toBe(false);
   });
 
+  it('waits for GitHub to change the base of a pull request in a stack', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, prBase: 'factory/T-000-below', failPrEdit: true });
+    stage.gh.baseBranches(['factory/T-000-below', 'main']);
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls().filter(call => call.startsWith('pr edit'))).toHaveLength(2);
+    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+  });
+
   it('does not merge when the base cannot be changed', async () => {
     commitCleanChanges();
     stage.gh.update({ prNumber: 7, prBase: 'factory/T-000-below', failPrEdit: true });
+    stage.gh.skipSleeps();
 
     const result = await stage.runStage('merge');
 
     expect(result.exitCode).not.toBe(0);
     expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+    expect(result.tail.join('\n')).toContain('still targets factory/T-000-below after 2 minutes');
   });
 });
 

@@ -240,7 +240,7 @@ stages:
       fi
       # The rebase drops commits that the base branch already has.
       require_commits_since "origin/$FAC_BASE_BRANCH"
-      eval "$FAC_CLI"' git -- push --force-with-lease --set-upstream origin "$FAC_BRANCH"'
+      eval "$FAC_CLI"' git -- push --force-with-lease --force-if-includes --set-upstream origin "$FAC_BRANCH"'
       # A merged or closed pull request cannot take these commits, so only an open one counts.
       pull_request="$(gh pr view "$FAC_BRANCH" --json state,url --jq '.state + " " + .url')" || pull_request=''
       if [ "${pull_request%% *}" = OPEN ]; then
@@ -251,6 +251,9 @@ stages:
         trap 'rm -f "$body"' EXIT
         eval "$FAC_CLI"' pr-body "$FAC_TASK_ID"' > "$body"
         gh pr create --head "$FAC_BRANCH" --base "$FAC_BASE_BRANCH" --title "$FAC_TASK_TITLE" --body-file "$body"
+      fi
+      if ! eval "$FAC_CLI"' link-stack "$FAC_TASK_ID"'; then
+        echo "the stack of $FAC_TASK_ID was not linked; the pull request stays on $FAC_BASE_BRANCH" >&2
       fi
 
   - name: ci
@@ -317,8 +320,19 @@ stages:
         pull_request_base="${pull_request#* }"
         recheck=''
         if [ "${pull_request_base%% *}" != "$FAC_BASE_BRANCH" ]; then
-          gh pr edit "$FAC_BRANCH" --base "$FAC_BASE_BRANCH" >&2
           recheck=true
+          polls=0
+          # GitHub refuses a new base while the pull request is in a stack, and changes it itself after the merge below.
+          until gh pr edit "$FAC_BRANCH" --base "$FAC_BASE_BRANCH" >&2; do
+            current_base="$(gh pr view "$FAC_BRANCH" --json baseRefName --jq .baseRefName)"
+            [ "$current_base" != "$FAC_BASE_BRANCH" ] || break
+            polls=$((polls + 1))
+            if [ "$polls" -ge 8 ]; then
+              echo "the pull request of $FAC_BRANCH still targets $current_base after 2 minutes" >&2
+              exit 1
+            fi
+            sleep 15
+          done
         fi
         # fac may have pushed a moved branch after the ci stage, so wait for its checks; with --auto GitHub waits.
         if [ -z "$auto_flag" ]; then

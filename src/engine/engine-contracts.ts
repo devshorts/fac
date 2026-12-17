@@ -11,6 +11,7 @@ import type { SplitProposal } from '../tasks/split-proposal.js';
 import type { TaskFamily } from '../tasks/task-family.js';
 import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 import type { ResumeTarget } from './resume-target.js';
+import type { StackLinkReport } from './stack-linker.js';
 import type { TaskView } from './task-view.js';
 
 export type { ResumeTarget } from './resume-target.js';
@@ -386,6 +387,11 @@ export interface FactoryAppApi {
   /** The pull request body the pr stage posts (buildPrBody over readPrBodySources). Throws FactoryError
    * "No task <id>" for an unknown task, and when the folder has neither pr-description.md nor brief.md. */
   prBody(taskId: string): string;
+  /**
+   * Links the open pull requests of the task's stack on GitHub, bottom to top, and names the stack in each description.
+   * A failure is part of the report. Rejects with FactoryError only for an unknown task.
+   */
+  linkStack(taskId: string): Promise<StackLinkReport>;
   /**
    * Makes one task per file of the task folder that has content, in order, at the top of the queue: the first waits for
    * the task, each later one for the one before it. The first line of a file is the title. A file that already has a

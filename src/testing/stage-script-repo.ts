@@ -21,11 +21,28 @@ import { TempRepo } from './temp-repo.js';
 export type ShippedCommandStage = 'merge' | 'pr';
 
 const TASK_ID = 'T-001';
+const PARENT_ID = 'T-090';
 const BRIEF = '# Add login\n\n## Problem\nLet users log in.\n';
+
+/** The task below a stacked one, and the branch it pushed. */
+export interface StackedOn {
+  id: string;
+  branch: string;
+}
+
+export interface StageScriptRepoInput {
+  branch: string;
+  files: Record<string, string>;
+  cliArgv: readonly string[];
+  /** Makes the task part of a split task, built on this pushed branch; FAC_BASE_REF is then its head. */
+  stackedOn?: StackedOn;
+}
 
 interface StageScriptRepoParts {
   repo: TempRepo;
   task: TaskState;
+  /** The other tasks in the store. */
+  others: readonly TaskState[];
   cliArgv: readonly string[];
 }
 
@@ -35,12 +52,13 @@ interface StageScriptRepoParts {
  * engine's FAC_* environment.
  */
 export class StageScriptRepo {
-  /** The main commit the branch was cut from; used as FAC_BASE_REF. */
+  /** The commit the branch was cut from; used as FAC_BASE_REF. */
   readonly baseRef: string;
   readonly branch: string;
   readonly gh = GhStub.create();
   readonly repo: TempRepo;
   private readonly cliArgv: readonly string[];
+  private readonly initialIds: ReadonlySet<string>;
   private readonly logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-stage-log-'));
   private readonly store: FileTaskStore;
   private readonly task: TaskState;
@@ -52,16 +70,22 @@ export class StageScriptRepo {
     this.baseRef = parts.task.baseRef;
     this.cliArgv = parts.cliArgv;
     this.store = new FileTaskStore(parts.repo.paths, new CountingIdEnv());
-    fs.mkdirSync(parts.repo.paths.taskDir(TASK_ID), { recursive: true });
-    this.store.init(parts.task);
+    const tasks = [parts.task, ...parts.others];
+    this.initialIds = new Set(tasks.map(({ id }) => id));
+
+    for (const task of tasks) {
+      fs.mkdirSync(parts.repo.paths.taskDir(task.id), { recursive: true });
+      this.store.init(task);
+    }
     this.writeTaskFile(TASK_BRIEF_FILE, BRIEF);
   }
 
   /**
-   * Creates the repo, pushes main to a bare origin with `files` committed, and checks out `branch` from main.
+   * Creates the repo, pushes main to a bare origin with `files` committed, and checks out `branch` from main, or from
+   * the stackedOn branch, which it pushes with one commit.
    * cliArgv runs fac for the stage scripts (FAC_CLI), e.g. BuiltCli.argv.
    */
-  static create(input: { branch: string; files: Record<string, string>; cliArgv: readonly string[] }): StageScriptRepo {
+  static create(input: StageScriptRepoInput): StageScriptRepo {
     const repo = TempRepo.create({
       workflow: { stages: [{ name: 'cleanup', description: 'Clean up', action: 'cleanup' }] },
       personas: [],
@@ -72,11 +96,32 @@ export class StageScriptRepo {
     }
     repo.commitAll('add shared files');
     repo.addBareOrigin();
+    const others = input.stackedOn === undefined ? [] : StageScriptRepo.pushBelow(repo, input.stackedOn);
     const baseRef = repo.git('rev-parse', 'HEAD');
     repo.git('checkout', '-q', '-b', input.branch);
-    const task = EngineFixtures.task({ id: TASK_ID, title: 'Add login', branch: input.branch, baseRef, worktree: '.' });
 
-    return new StageScriptRepo({ repo, task, cliArgv: input.cliArgv });
+    const task = EngineFixtures.task({
+      id: TASK_ID,
+      title: 'Add login',
+      branch: input.branch,
+      baseRef,
+      worktree: '.',
+      ...stackFields(input.stackedOn),
+    });
+
+    return new StageScriptRepo({ repo, task, others, cliArgv: input.cliArgv });
+  }
+
+  /** Pushes the branch below with one commit, leaves it checked out, and returns the parent and the task below. */
+  private static pushBelow(repo: TempRepo, { id, branch }: StackedOn): TaskState[] {
+    repo.git('checkout', '-q', '-b', branch);
+    repo.commitIn(repo.root, { files: { 'below.txt': 'below\n' }, message: 'add below' });
+    repo.git('push', '-q', 'origin', branch);
+
+    return [
+      EngineFixtures.task({ id: PARENT_ID, title: 'Add accounts', branch: `factory/${PARENT_ID}` }),
+      EngineFixtures.task({ id, title: 'Add sessions', branch, parent: PARENT_ID }),
+    ];
   }
 
   /** Makes every later `fac` command in the repo fail, because it cannot load its config. */
@@ -95,7 +140,7 @@ export class StageScriptRepo {
   createdTasks(): { task: TaskState; brief: string | undefined }[] {
     return this.store
       .list()
-      .filter(task => task.id !== this.task.id)
+      .filter(task => !this.initialIds.has(task.id))
       .map(task => ({ task, brief: this.store.readTaskFile(task.id, TASK_BRIEF_FILE) }));
   }
 
@@ -146,4 +191,10 @@ export class StageScriptRepo {
   writeTaskFile(name: string, content: string): void {
     this.store.writeTaskFile(this.task.id, name, content);
   }
+}
+
+function stackFields(below: StackedOn | undefined): Partial<TaskState> {
+  return below === undefined
+    ? {}
+    : { parent: PARENT_ID, dependsOn: [below.id], stack: { taskId: below.id, branch: below.branch, landed: false } };
 }

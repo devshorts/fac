@@ -192,6 +192,66 @@ describe('GhPullRequestService', () => {
     await expect(editing).rejects.toThrow('gh pr edit 23 failed: could not edit');
   });
 
+  it('reads a body as GitHub has it', async () => {
+    const body = 'We add `login`.\n\n- $HOME\n';
+    const gh = stub({ prNumber: 23, prBody: body });
+
+    expect(await service(gh.path()).body({ number: 23, cwd: os.tmpdir() })).toBe(body);
+    expect(gh.calls()).toEqual(['pr view 23 --json body --jq .body']);
+  });
+
+  it('throws a FactoryError when gh cannot read a body', async () => {
+    const gh = stub({ failPrView: true });
+
+    const reading = service(gh.path()).body({ number: 23, cwd: os.tmpdir() });
+
+    await expect(reading).rejects.toThrow(new FactoryError('gh pr view 23 failed: could not view'));
+  });
+
+  it('sends a body on stdin', async () => {
+    const gh = stub({ prNumber: 23 });
+    const body = `Long text\n${'x'.repeat(200_000)}\n`;
+
+    await service(gh.path()).setBody({ number: 23, body, cwd: os.tmpdir() });
+
+    expect(gh.calls()).toEqual(['pr edit 23 --body-file -']);
+    expect(gh.bodies()).toEqual([body]);
+  });
+
+  it('throws a FactoryError when gh does not take a body', async () => {
+    const gh = stub({ prNumber: 23, failPrEdit: true });
+
+    const editing = service(gh.path()).setBody({ number: 23, body: 'text', cwd: os.tmpdir() });
+
+    await expect(editing).rejects.toThrow(new FactoryError('gh pr edit 23 failed: could not edit'));
+  });
+
+  it('gives the reason when gh exits before it reads the body', async () => {
+    const gh = stub();
+    fs.writeFileSync(gh.program, '#!/bin/sh\necho "not logged in" >&2\nexit 4\n');
+
+    const editing = service(gh.path()).setBody({ number: 23, body: 'x'.repeat(200_000), cwd: os.tmpdir() });
+
+    await expect(editing).rejects.toThrow(new FactoryError('gh pr edit 23 failed: not logged in'));
+  });
+
+  it('links pull requests bottom to top and returns what gh prints', async () => {
+    const gh = stub();
+
+    const output = await service(gh.path()).linkStack({ base: 'main', numbers: [12, 13], cwd: os.tmpdir() });
+
+    expect(output).toBe('Stack linked');
+    expect(gh.calls()).toEqual(['stack link --base main 12 13']);
+  });
+
+  it('throws a FactoryError with the reason when gh does not link', async () => {
+    const gh = stub({ failStackLink: 'unknown command stack for gh' });
+
+    const linking = service(gh.path()).linkStack({ base: 'main', numbers: [12, 13], cwd: os.tmpdir() });
+
+    await expect(linking).rejects.toThrow(new FactoryError('gh stack link failed: unknown command stack for gh'));
+  });
+
   it('throws a FactoryError when gh is not on PATH', async () => {
     const closing = service(emptyPath()).close({ number: 23, comment: 'Cancelled', cwd: os.tmpdir() });
 

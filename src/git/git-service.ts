@@ -86,6 +86,12 @@ export interface GitService {
   fetchBranch(request: FetchBranchRequest): string;
   /** True when `ancestor` is reachable from `descendant` (equal commits included). */
   isAncestor(cwd: string, range: { ancestor: string; descendant: string }): boolean;
+  /** The newest commit `ref` has been at, by its reflog, that HEAD contains; undefined when there is none or no such ref. */
+  forkPoint(cwd: string, ref: string): string | undefined;
+  /** Whether the reflog of refs/heads/<branch> has `commit`. */
+  hasBeenAt(cwd: string, at: { branch: string; commit: string }): boolean;
+  /** Sets refs/remotes/<remote>/<branch>, so that a later --force-with-lease expects `commit`. */
+  setTrackingBranch(cwd: string, input: { remote: string; branch: string; commit: string }): void;
   /** Moves the checked-out branch forward to `commit`. Throws GitError when that is not a fast-forward. */
   fastForward(cwd: string, commit: string): void;
   /**

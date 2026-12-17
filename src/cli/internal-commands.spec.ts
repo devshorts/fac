@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { StackLinkReport } from '../engine/stack-linker.js';
+
 import { FactoryError } from '../engine/errors.js';
 import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
@@ -61,6 +63,48 @@ describe('fac pr-body', () => {
     const h = harness();
 
     await expect(prBody(h, 'T-404')).rejects.toThrow(new FactoryError('No task T-404'));
+  });
+});
+
+describe('fac link-stack', () => {
+  async function linkStack(h: DriverHarness, id: string): Promise<Pick<RecordingCliContext, 'err' | 'out'>> {
+    const context = new RecordingCliContext(h.app);
+    await buildProgram(context).parseAsync(['link-stack', id], { from: 'user' });
+
+    return { out: context.out, err: context.err };
+  }
+
+  async function outputFor(report: StackLinkReport): Promise<Pick<RecordingCliContext, 'err' | 'out'>> {
+    const h = harness();
+    vi.spyOn(h.app, 'linkStack').mockResolvedValue(report);
+
+    return linkStack(h, 'T-003');
+  }
+
+  it('prints the linked pull requests and what gh said', async () => {
+    const report = { kind: 'linked' as const, numbers: [12, 13], output: 'Stack created', problems: [] };
+
+    expect(await outputFor(report)).toEqual({ out: ['Linked #12, #13 as a stack.', 'Stack created'], err: [] });
+  });
+
+  it('prints why the stack was not linked, and each description problem, on stderr', async () => {
+    const report = { kind: 'notLinked' as const, reason: 'no gh stack', problems: ['gh pr edit 12 failed: locked'] };
+
+    expect(await outputFor(report)).toEqual({
+      out: [],
+      err: ['The stack was not linked: no gh stack', 'gh pr edit 12 failed: locked'],
+    });
+  });
+
+  it('prints nothing for a task that is not stacked', async () => {
+    const h = harness();
+    const task = h.newTask();
+
+    expect(await linkStack(h, task.id)).toEqual({ out: [], err: [] });
+  });
+
+  it('fails for an unknown task', async () => {
+    await expect(linkStack(harness(), 'T-404')).rejects.toThrow(new FactoryError('No task T-404'));
   });
 });
 

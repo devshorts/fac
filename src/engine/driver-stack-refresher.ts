@@ -4,6 +4,7 @@ import type { DiffBases } from '../git/git-service.js';
 import type { StackStep } from '../tasks/task-stack.js';
 import type { TaskStack, TaskState } from '../tasks/task-state.js';
 
+import { onOneLine } from '../config/one-line.js';
 import { TASK_REMOTE } from '../git/task-remote.js';
 import { DriverLog } from './driver-log.js';
 import { FactoryError } from './errors.js';
@@ -20,6 +21,8 @@ export type StackRefresh =
   /** The task has not started on the branch below and cannot. */
   | { kind: 'blocked'; reason: string };
 
+type Updated = Extract<StackRefresh, { kind: 'updated' }>;
+
 type MoveStep = Exclude<StackStep, { kind: 'none' | 'stay' }>;
 
 /** The remote branch a task's branch goes onto, and the task's stack once it is there. */
@@ -31,7 +34,9 @@ interface Target {
 
 /**
  * Keeps a stacked task's branch on the pushed branch of the task below, and moves it to the workflow's base branch when
- * that task is done. Only the task's own commits are replayed. A published branch is moved on the remote as well.
+ * that task is done. Only the task's own commits are replayed. A published branch is moved on the remote as well. When
+ * the remote branch has commits this worktree has never had, such as a rebase by GitHub, the local branch goes onto them
+ * first.
  */
 export class StackRefresher {
   private readonly log: DriverLog;
@@ -64,8 +69,36 @@ export class StackRefresher {
         return { kind: 'waiting' };
       }
 
-      return this.giveUp(task, target, error.message.replace(/\s+/g, ' '));
+      return this.giveUp(task, target, onOneLine(error.message));
     }
+  }
+
+  /** Puts the branch on the remote head when that has commits it has never been at; true when it did. */
+  private adoptRemote(task: TaskState): boolean {
+    const { git } = this.deps;
+    const { branch } = task;
+    const cwd = this.worktree(task);
+    const remoteHead = this.pushedHead(task);
+    if (
+      remoteHead === undefined ||
+      git.isAncestor(cwd, { ancestor: remoteHead, descendant: 'HEAD' }) ||
+      git.hasBeenAt(cwd, { branch, commit: remoteHead })
+    ) {
+      return false;
+    }
+
+    const seen = git.forkPoint(cwd, `refs/remotes/${remoteName(branch)}`);
+    if (seen === undefined) {
+      this.log.write(task.id, `${remoteName(branch)} has commits that fac cannot place; it pushes nothing over them`);
+
+      return false;
+    }
+
+    git.rebaseOnto(cwd, { onto: remoteHead, upstream: seen });
+    git.setTrackingBranch(cwd, { remote: TASK_REMOTE, branch, commit: remoteHead });
+    this.log.write(task.id, `put ${branch} on ${remoteHead}, which ${remoteName(branch)} got from elsewhere`);
+
+    return true;
   }
 
   private fetch(task: TaskState, branch: string): string {
@@ -85,28 +118,29 @@ export class StackRefresher {
   }
 
   /**
-   * The last commit under the task's own. The local branch below counts too, because a stage may have rebased onto
-   * commits of it that are newer than baseRef.
+   * The last commit under the task's own. The local branch below and where it has been count too, because a stage or
+   * GitHub may have rebased onto commits of it that are newer than baseRef, and it may have been rewritten since.
    */
   private forkPoint(task: TaskState, target: Target, tip: string): string {
     const { git } = this.deps;
     const worktree = this.worktree(task);
     const below = task.stack?.branch ?? target.branch;
     const local = git.branchExists(worktree, below) ? [`refs/heads/${below}`] : [];
-    const bases: DiffBases = [task.baseRef, tip, ...local];
+    const earlier = git.forkPoint(worktree, `refs/heads/${below}`);
+    const bases: DiffBases = [task.baseRef, tip, ...local, ...(earlier === undefined ? [] : [earlier])];
 
     return git.mergeBase(worktree, 'HEAD', bases);
   }
 
   private giveUp(task: TaskState, target: Target, reason: string): StackRefresh {
-    const failure = `could not move ${task.branch} to ${remoteName(target.branch)}`;
     if (task.stack === undefined) {
-      this.log.write(task.id, `${failure}: ${reason}`);
+      const failure = `${moveFailure(task, target)}: ${reason}`;
+      this.log.write(task.id, failure);
 
-      return { kind: 'blocked', reason: `${failure}: ${reason}` };
+      return { kind: 'blocked', reason: failure };
     }
 
-    this.log.write(task.id, `${failure}; ${continuesOnBase(task)} ${task.baseRef}: ${reason}`);
+    this.logKeptBase(task, target, reason);
 
     return target.step.kind === 'leave'
       ? { kind: 'updated', baseRef: task.baseRef, stack: { ...task.stack, landed: true }, moved: false }
@@ -128,6 +162,10 @@ export class StackRefresher {
       }
       throw error;
     }
+  }
+
+  private logKeptBase(task: TaskState, target: Target, reason: string): void {
+    this.log.write(task.id, `${moveFailure(task, target)}; ${continuesOnBase(task)} ${task.baseRef}: ${reason}`);
   }
 
   private move(task: TaskState, range: { onto: string; upstream: string }): void {
@@ -174,13 +212,42 @@ export class StackRefresher {
     }
   }
 
+  /** Like replayOnto, for a branch that just took over the remote one: its new base and files stand when it stays. */
+  private putAdoptedOn(task: TaskState & { stack: TaskStack }, target: Target, tip: string): StackRefresh {
+    const isLeaving = target.step.kind === 'leave';
+    const upstream = this.forkPoint(task, target, tip);
+    // GitHub has moved the branch off the stack; moving it again would only restart CI.
+    if (isLeaving && this.deps.git.isAncestor(this.worktree(task), { ancestor: upstream, descendant: tip })) {
+      return { kind: 'updated', baseRef: upstream, stack: undefined, moved: true };
+    }
+
+    try {
+      return { ...this.replayOnto(task, target, { tip, upstream }), moved: true };
+    } catch (error) {
+      if (!(error instanceof FactoryError)) {
+        throw error;
+      }
+      this.logKeptBase({ ...task, baseRef: upstream }, target, onOneLine(error.message));
+      const stack = isLeaving ? { ...task.stack, landed: true } : task.stack;
+
+      return { kind: 'updated', baseRef: upstream, stack, moved: true };
+    }
+  }
+
   private putOn(task: TaskState, target: Target): StackRefresh {
     const tip = this.fetch(task, target.branch);
     if (task.stack !== undefined && target.step.kind === 'follow' && tip === task.baseRef) {
       return { kind: 'kept' };
     }
 
-    const upstream = this.forkPoint(task, target, tip);
+    if (task.stack !== undefined && this.adoptRemote(task)) {
+      return this.putAdoptedOn({ ...task, stack: task.stack }, target, tip);
+    }
+
+    return this.replayOnto(task, target, { tip, upstream: this.forkPoint(task, target, tip) });
+  }
+
+  private replayOnto(task: TaskState, target: Target, { tip, upstream }: { tip: string; upstream: string }): Updated {
     const moved = upstream !== tip;
     if (moved) {
       this.move(task, { onto: tip, upstream });
@@ -215,6 +282,10 @@ export class StackRefresher {
   private worktree(task: TaskState): string {
     return this.deps.paths.absolute(task.worktree);
   }
+}
+
+function moveFailure(task: TaskState, target: Target): string {
+  return `could not move ${task.branch} to ${remoteName(target.branch)}`;
 }
 
 function remoteName(branch: string): string {

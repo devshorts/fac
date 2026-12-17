@@ -377,6 +377,56 @@ describe('CliGitService', () => {
     expect(git.isAncestor(repo.root, { ancestor: second, descendant: first })).toBe(false);
   });
 
+  describe('forkPoint', () => {
+    it('finds the commit a rewritten branch was at when HEAD left it', () => {
+      const first = repo.git('rev-parse', 'HEAD');
+      repo.git('checkout', '-q', '-b', 'below');
+      const left = commitFile('below.txt', 'one');
+      repo.git('checkout', '-q', '-b', 'above');
+      commitFile('above.txt', 'x');
+      repo.git('branch', '-f', 'below', first);
+
+      expect(git.forkPoint(repo.root, 'refs/heads/below')).toBe(left);
+    });
+
+    it('finds none when the branch was never at a commit of HEAD', () => {
+      const first = repo.git('rev-parse', 'HEAD');
+      commitFile('a.txt', 'a');
+      repo.git('branch', 'other', repo.git('commit-tree', 'HEAD^{tree}', '-p', first, '-m', 'other'));
+
+      expect(git.forkPoint(repo.root, 'refs/heads/other')).toBeUndefined();
+    });
+
+    it('finds none for a ref that does not exist', () => {
+      expect(git.forkPoint(repo.root, 'refs/remotes/origin/missing')).toBeUndefined();
+    });
+  });
+
+  it('knows every commit a branch has been at', () => {
+    const first = repo.git('rev-parse', 'HEAD');
+    const dropped = commitFile('a.txt', 'a');
+    repo.git('reset', '-q', '--hard', first);
+    const elsewhere = repo.git('commit-tree', 'HEAD^{tree}', '-p', first, '-m', 'elsewhere');
+
+    expect(git.hasBeenAt(repo.root, { branch: 'main', commit: dropped })).toBe(true);
+    expect(git.hasBeenAt(repo.root, { branch: 'main', commit: elsewhere })).toBe(false);
+    expect(git.hasBeenAt(repo.root, { branch: 'missing', commit: first })).toBe(false);
+  });
+
+  it('sets a tracking branch, so that a lease expects its commit', () => {
+    repo.addBareOrigin();
+    const remote = repo.advanceOriginBranch('main', { files: { 'web.txt': 'edit\n' }, message: 'edit' });
+    git.fetchBranch({ cwd: repo.root, remote: 'origin', branch: 'main', timeoutMs: 10_000 });
+    repo.git('reset', '-q', '--hard', remote);
+    commitFile('a.txt', 'a');
+
+    git.setTrackingBranch(repo.root, { remote: 'origin', branch: 'main', commit: remote });
+
+    expect(repo.git('rev-parse', 'refs/remotes/origin/main')).toBe(remote);
+    repo.git('push', '-q', '--force-with-lease', '--force-if-includes', 'origin', 'main');
+    expect(repo.originGit('rev-parse', 'main')).toBe(repo.git('rev-parse', 'HEAD'));
+  });
+
   describe('fastForward', () => {
     it('moves the checked-out branch and its files forward', () => {
       repo.git('branch', 'task');

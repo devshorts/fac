@@ -109,6 +109,22 @@ export class StackedTasks {
     return this.originHead(this.below);
   }
 
+  /** Rebases the branch above onto origin's main and force-pushes it, as GitHub does after the merge below. */
+  rebaseAboveOnGitHub(): string {
+    return this.rebaseOnGitHub(this.above, { onto: 'main', upstream: this.originHead(this.below) });
+  }
+
+  /** Replays the commits of the task's branch after `upstream` onto origin's `onto`, on origin only; returns its head. */
+  rebaseOnGitHub(task: TaskState, { onto, upstream }: { onto: string; upstream: string }): string {
+    const { repo } = this.h;
+    const clone = repo.cloneOrigin();
+    repo.gitIn(clone, 'checkout', '-q', task.branch);
+    repo.gitIn(clone, '-c', 'user.name=GitHub', 'rebase', '-q', '--onto', `origin/${onto}`, upstream);
+    repo.gitIn(clone, 'push', '-q', '--force', 'origin', task.branch);
+
+    return this.originHead(task);
+  }
+
   setupRuns(task: TaskState): number {
     return task.runs.filter(run => run.kind === 'setup').length;
   }

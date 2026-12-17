@@ -23,6 +23,15 @@ export interface GhPullRequestServiceDeps {
   env?: Record<string, string>;
 }
 
+interface GhCall {
+  /** Names the call in errors. */
+  command: readonly string[];
+  options: readonly string[];
+  cwd: string;
+  /** Text gh reads on stdin. */
+  stdin?: string;
+}
+
 interface GhResult {
   exitCode: number;
   stdout: string;
@@ -37,8 +46,16 @@ interface GhResult {
 export class GhPullRequestService implements PullRequestService {
   constructor(private readonly deps: GhPullRequestServiceDeps) {}
 
-  async close(input: { number: number; comment: string; cwd: string }): Promise<void> {
-    await this.ghOrThrow(['pr', 'close', String(input.number)], ['--comment', input.comment], input.cwd);
+  async body({ number, cwd }: { number: number; cwd: string }): Promise<string> {
+    const options = ['--json', 'body', '--jq', '.body'];
+    const output = await this.ghOrThrow({ command: ['pr', 'view', String(number)], options, cwd });
+
+    // gh ends what --jq prints with a newline of its own.
+    return output.replace(/\n$/, '');
+  }
+
+  async close({ number, comment, cwd }: { number: number; comment: string; cwd: string }): Promise<void> {
+    await this.ghOrThrow({ command: ['pr', 'close', String(number)], options: ['--comment', comment], cwd });
   }
 
   /** Asks git about remotes only after a failure, because a missing or logged-out gh fails before it looks at them. */
@@ -53,6 +70,13 @@ export class GhPullRequestService implements PullRequestService {
     }
   }
 
+  async linkStack(input: { base: string; numbers: readonly number[]; cwd: string }): Promise<string> {
+    const options = ['--base', input.base, ...input.numbers.map(String)];
+    const output = await this.ghOrThrow({ command: ['stack', 'link'], options, cwd: input.cwd });
+
+    return output.trim();
+  }
+
   async numberFor(input: { branch: string; cwd: string }): Promise<number | undefined> {
     try {
       return (await this.find(input))?.number;
@@ -61,40 +85,50 @@ export class GhPullRequestService implements PullRequestService {
     }
   }
 
-  async setTitle(input: { number: number; title: string; cwd: string }): Promise<void> {
-    await this.ghOrThrow(['pr', 'edit', String(input.number)], ['--title', input.title], input.cwd);
+  async setBody({ number, body, cwd }: { number: number; body: string; cwd: string }): Promise<void> {
+    const options = ['--body-file', '-'];
+    await this.ghOrThrow({ command: ['pr', 'edit', String(number)], options, cwd, stdin: body });
   }
 
-  private async gh(args: string[], cwd: string): Promise<GhResult> {
-    const child = this.deps.launcher.spawn('gh', args, { cwd, env: this.deps.env ?? {} });
-    child.stdin.end();
+  async setTitle({ number, title, cwd }: { number: number; title: string; cwd: string }): Promise<void> {
+    await this.ghOrThrow({ command: ['pr', 'edit', String(number)], options: ['--title', title], cwd });
+  }
+
+  private async gh({ command, options, cwd, stdin = '' }: GhCall): Promise<GhResult> {
+    const child = this.deps.launcher.spawn('gh', [...command, ...options], { cwd, env: this.deps.env ?? {} });
+    // A gh that exits before it reads stdin closes the pipe; its exit code and stderr say why.
+    child.stdin.on('error', () => undefined);
+    child.stdin.end(stdin);
 
     const [stdout, stderr, exitCode] = await Promise.all([readAll(child.stdout), readAll(child.stderr), child.exited]);
 
     return { exitCode, stdout, stderr };
   }
 
-  private async ghOrThrow(command: readonly string[], options: readonly string[], cwd: string): Promise<void> {
-    const result = await this.run(command, options, cwd);
+  /** Returns what gh printed. */
+  private async ghOrThrow(call: GhCall): Promise<string> {
+    const { exitCode, stdout, stderr } = await this.run(call);
 
-    if (result.exitCode !== 0) {
-      throw ghFailure(command, result.stderr.trim() || `exit code ${result.exitCode}`);
+    if (exitCode !== 0) {
+      throw ghFailure(call.command, stderr.trim() || `exit code ${exitCode}`);
     }
+
+    return stdout;
   }
 
   /** Runs `gh <command> <options>`. Throws only when gh cannot start. */
-  private async run(command: readonly string[], options: readonly string[], cwd: string): Promise<GhResult> {
+  private async run(call: GhCall): Promise<GhResult> {
     try {
-      return await this.gh([...command, ...options], cwd);
+      return await this.gh(call);
     } catch (error) {
-      throw ghFailure(command, errorMessage(error));
+      throw ghFailure(call.command, errorMessage(error));
     }
   }
 
   private async view(input: { branch: string; cwd: string }): Promise<PullRequest | undefined> {
     const command = ['pr', 'view', input.branch];
     const options = ['--json', 'number,state', '--jq', '"\\(.number) \\(.state)"'];
-    const { exitCode, stdout, stderr } = await this.run(command, options, input.cwd);
+    const { exitCode, stdout, stderr } = await this.run({ command, options, cwd: input.cwd });
 
     if (exitCode !== 0) {
       if (stderr.includes(NO_PULL_REQUEST)) {

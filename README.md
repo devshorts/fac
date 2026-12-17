@@ -537,8 +537,18 @@ the command that releases it. `fac delete <id>` refuses a cancelled task until n
 A part that waits for one other part of the same task starts as soon as that part's pull request is open, on top of
 its branch. A part that waits for two starts once all but one are done. Before each stage fac moves the branch
 onto new commits of the branch below, and onto the base branch once the part below is done; reviews and diffs show
-only the part's own work. The part still merges after the one below. The stage that opens the pull request says so
+only the part's own work. When the part's branch has new commits on GitHub, such as the rebase GitHub makes after a
+merge below, fac puts the local branch on them first and never overwrites them. The part still merges after the one
+below. The stage that opens the pull request says so
 with `publishesBranch: true` in `.factory/factory.yaml`; without it, parts wait until the one before is done.
+
+The pull request of such a part targets the branch of the part below. The pr stage then runs `fac link-stack <id>`,
+which links the open pull requests of the parts as a
+[GitHub stack](https://docs.github.com/en/pull-requests/reference/stacked-pull-requests) and adds a Stack section to
+each description with the parent task and the pull requests below and above. Text outside that section stays as it is.
+Linking needs the `gh stack` extension (`gh extension install github/gh-stack`) and a repo where GitHub allows stacks.
+Without them the pull requests still target the branch below, and the log of the pr stage says that the stack was not
+linked.
 
 Talk to a queued task to change what it will build:
 

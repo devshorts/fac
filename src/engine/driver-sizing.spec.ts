@@ -45,7 +45,7 @@ function failingStructure(n: number): ScriptedRun {
   };
 }
 
-describe('TaskDriver sizes', { timeout: 60_000 }, () => {
+describe('TaskDriver sizes', () => {
   it("takes the size from intake's SIZE line and skips to build", async () => {
     const h = harness();
     const task = startedTask(h);

@@ -8,17 +8,18 @@ import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TerminalHandoff } from '../tui/editor-launch.js';
 import type { UiLayout } from '../tui/layout/layout-schema.js';
+import type { SingleView } from '../tui/task-view/task-view-state.js';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { App, type TuiAppProps } from '../tui/app.js';
 import { DEFAULT_KEY_BINDINGS } from '../tui/key-binding-set.js';
 import { DEFAULT_LAYOUT } from '../tui/layout/default-layout.js';
 import { type TerminalSize } from '../tui/screen-layout.js';
-import { tabStripCells, type ViewTab } from '../tui/task-view/task-view-state.js';
+import { tabStripCells, type TaskViewTabs, taskViewTabs } from '../tui/task-view/task-view-tabs.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
 import { themeFor } from '../tui/text/theme.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
-import { AnsiFrame } from './ansi-frame.js';
+import { AnsiFrame, type CellStyle } from './ansi-frame.js';
 import { FakeFactoryApp, type LoggedRunRecord, tuiTestConfig } from './fake-factory-app.js';
 import { SettableClockEnv } from './settable-clock-env.js';
 
@@ -69,8 +70,8 @@ const TEXT_ENTRY_MARKERS = [
   VIM_INSERT,
 ];
 
-const TAB_LABEL = /^ (Overview|Chat|Brief|Context \(\d+\)|Files|Log) $/;
-const TAB_STRIP = /^ Overview +Chat +Brief /;
+/** The rule under the tab strip. */
+const TAB_STRIP_RULE = /^\u2500+$/;
 /** A task-list row: the border, a space, the three-column gutter or the tree lines, mark and fold marker, then the id. The list may be right of the detail. */
 const TASK_ROW = /(│ [ !\d\u251c\u2514\u2502\u2500\u2026\u25cf\u25d0\u25cb\u2713\u2717\u25be\u25b8]+?)(T-\d{3}) /g;
 
@@ -298,7 +299,8 @@ export class TuiHarness {
     if (this.appProps === undefined) {
       throw new Error('Call start() first.');
     }
-    this.rendered().rerender(<App {...this.appProps} layout={layout} />);
+    this.appProps = { ...this.appProps, layout };
+    this.rendered().rerender(<App {...this.appProps} />);
     await settle();
   }
 
@@ -339,14 +341,16 @@ export class TuiHarness {
     return AnsiFrame.parse(this.rendered().lastFrame() ?? '');
   }
 
-  /** The first cell of a tab's label in the tab strip of a task with `fileCount` files. */
-  tabCell(tab: ViewTab, fileCount: number): { x: number; y: number } {
-    const cell = tabStripCells(fileCount).find(candidate => candidate.tab === tab);
+  /** The first cell of the label of the tab with `view`, in the tab strip of a task with `fileCount` files. */
+  tabCell(view: SingleView, fileCount: number): { x: number; y: number } {
+    const tabs = this.tabs();
+    const index = tabs.findIndex(({ pane }) => pane.kind === 'view' && pane.view === view);
+    const cell = tabStripCells(tabs, fileCount)[index];
     if (cell === undefined) {
-      throw new Error(`The tab strip has no ${tab} tab.`);
+      throw new Error(`The tab strip has no ${view} tab.`);
     }
 
-    return { x: cell.start + 1, y: this.styledFrame().rows.findIndex(row => TAB_STRIP.test(row)) };
+    return { x: cell.start + 1, y: this.tabStripRow() };
   }
 
   /** 'tabs' when the selected tab is filled, 'panel' when it is underlined. */
@@ -432,23 +436,29 @@ export class TuiHarness {
 
   private selectedTabCell(): { label: string; filled: boolean } | undefined {
     const frame = this.styledFrame();
-    const stripRow = frame.rows.findIndex(text => TAB_STRIP.test(text));
+    const stripRow = this.tabStripRow();
     const row = frame.rows[stripRow] ?? '';
+    const styles = Array.from(row, (_, x) => frame.styleAt(stripRow, x));
+    const filled = styles.some(style => style.bg === this.selectionFill);
+    const isSelected = (style: CellStyle) => (filled ? style.bg === this.selectionFill : style.underline);
+    const start = styles.findIndex(isSelected);
 
-    for (const match of row.matchAll(/ [^ ][^ ]*(?: \(\d+\))? /g)) {
-      if (!TAB_LABEL.test(match[0])) {
-        continue;
-      }
-      const style = frame.styleAt(stripRow, match.index);
-      if (style.bg === this.selectionFill) {
-        return { label: match[0], filled: true };
-      }
-      if (style.underline) {
-        return { label: match[0], filled: false };
-      }
-    }
+    return start < 0 ? undefined : { label: row.slice(start, styles.findLastIndex(isSelected) + 1), filled };
+  }
 
-    return undefined;
+  /** The tabs of the layout on screen. */
+  private tabs(): TaskViewTabs {
+    return taskViewTabs(this.appProps?.layout ?? DEFAULT_LAYOUT);
+  }
+
+  /** The row that starts with the first tab's label and has the rule under it; -1 outside the task view. */
+  private tabStripRow(): number {
+    const { rows } = this.styledFrame();
+    const [first] = this.tabs();
+
+    return rows.findIndex(
+      (row, index) => row.startsWith(` ${first.label} `) && TAB_STRIP_RULE.test(rows[index + 1] ?? '')
+    );
   }
 }
 

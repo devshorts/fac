@@ -3,10 +3,9 @@ import type { DashboardLayout } from './dashboard/dashboard-layout.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
 import type { TaskListContent } from './dashboard/task-list-content.js';
 import type { LineEditorState } from './line-editor.js';
-import type { OverviewLayout } from './overview-layout.js';
-import type { OverviewWindows } from './task-view/overview-windows.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
 import type { FocusContext } from './task-view/task-view-focus.js';
+import type { TaskViewTabs } from './task-view/task-view-tabs.js';
 import type { StyledLine } from './text/styled-text.js';
 
 import { foldMarkerColumn, taskGraphColumns } from './dashboard/task-graph-lines.js';
@@ -36,11 +35,12 @@ import {
   type FilesTabData,
 } from './task-view/files/files-panes.js';
 import { type DiffWindow, hunkOnScreen, scrollToHunk } from './task-view/files/hunk-selection.js';
-import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
-import { overviewFrame, type OverviewInputs } from './task-view/overview-frame.js';
+import { OVERVIEW_CARD_SPECS, perCard } from './task-view/overview-card-specs.js';
+import { overviewFrame, type OverviewFrame, type OverviewInputs } from './task-view/overview-frame.js';
 import { headerRows } from './task-view/task-view-header.js';
 import { textTabLines } from './task-view/task-view-model.js';
 import { clampScroll, focusedCard, resolveView, type ViewState } from './task-view/task-view-state.js';
+import { shownCards } from './task-view/task-view-tabs.js';
 
 /** Everything one frame of the task view is drawn from; the hit regions read the same values. */
 export interface ViewFrame {
@@ -55,12 +55,11 @@ export interface ViewFrame {
   readonly lines: readonly StyledLine[];
   /** Clamped first visible line of `lines`. */
   readonly scroll: number;
-  readonly overview: OverviewLayout;
-  readonly windows: OverviewWindows;
+  /** Set while the shown tab holds cards. */
+  readonly overview: OverviewFrame | undefined;
+  readonly tabs: TaskViewTabs;
   /** Set on the Files tab only. */
   readonly files: FilesFrame | undefined;
-  /** Links card row of each link. */
-  readonly selectableRows: readonly number[];
   readonly regions: readonly HitRegion[];
   readonly focus: FocusContext;
 }
@@ -73,6 +72,8 @@ export interface DashboardFrame {
 export interface ViewFrameRequest extends OverviewInputs {
   readonly data: TaskViewData;
   readonly detail: TaskDetailData;
+  readonly tabs: TaskViewTabs;
+  /** On a view the tabs hold; see placeView. */
   readonly viewState: ViewState;
   readonly size: TerminalSize;
   /** Read while the Files tab shows; undefined on every other tab. */
@@ -83,12 +84,14 @@ export interface ViewFrameRequest extends OverviewInputs {
 
 /** What each pane of the shown tab draws, keyed by the pane the hit regions name. */
 export function viewPanes(
-  frame: Pick<ViewFrame, 'lines' | 'scroll' | 'shown' | 'windows'>
+  frame: Pick<ViewFrame, 'lines' | 'overview' | 'scroll' | 'shown'>
 ): Partial<Record<PaneId, PaneContent>> {
   const text = { lines: frame.lines, scroll: frame.scroll };
   switch (frame.shown.tab) {
     case 'overview':
-      return Object.fromEntries(OVERVIEW_CARD_SPECS.map(({ id }) => [overviewPane(id), frame.windows.cards[id]]));
+      return Object.fromEntries(
+        OVERVIEW_CARD_SPECS.map(({ id }) => [overviewPane(id), frame.overview?.windows.cards[id]])
+      );
     case 'chat':
       return { 'chat-history': text };
     case 'context':
@@ -101,13 +104,15 @@ export function viewPanes(
   }
 }
 
+const NO_CARDS: FocusContext['cards'] = perCard(() => ({ lineCount: 0, viewport: 0, scroll: 0 }));
+
 /** A Files input that grows takes diff rows; the hunk its message names keeps at least one on screen. */
 function scrollUnderInput({ hunk, scroll }: Pick<ViewState, 'hunk' | 'scroll'>, window: DiffWindow): number {
   return hunkOnScreen(hunk, scroll, window) === hunk ? scroll : scrollToHunk(hunk, scroll, window);
 }
 
 export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
-  const { data, detail, viewState, size, files, drafts } = request;
+  const { data, detail, tabs, viewState, size, files, drafts } = request;
   const { model } = data;
   const fileCount = detail.files.length;
   const selection = files === undefined ? undefined : filesSelection(files, viewState, size.columns);
@@ -139,23 +144,26 @@ export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
   const shown = filesInputFocused ? { ...resolved, scroll } : resolved;
 
   const { now, timelineView, changes } = request;
-  const overview = overviewFrame({ model, state: shown, layout, now, timelineView, changes });
-  const { windows } = overview;
+  const pane = shownCards(tabs, shown);
+
+  const overview =
+    pane === undefined ? undefined : overviewFrame({ model, pane, state: shown, layout, now, timelineView, changes });
 
   const changePaths = selection?.changePaths ?? [];
 
   const focus = {
+    tabs,
     fileCount,
     changePaths,
     hunkRows,
     linkCount: model.artifacts.links.length,
     lineCount: lines.length,
     viewport,
-    cards: windows.cardSizes,
+    cards: overview?.windows.cardSizes ?? NO_CARDS,
   };
 
   const artifactUrls = model.artifacts.links.map(link => link.url);
-  const panes = viewPanes({ shown, lines, scroll, windows });
+  const panes = viewPanes({ shown, lines, scroll, overview });
 
   const filesTab =
     files === undefined || diff === undefined
@@ -170,13 +178,13 @@ export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
     shown,
     lines,
     scroll,
-    overview: overview.layout,
-    windows,
+    overview,
+    tabs,
     files: filesTab,
-    selectableRows: overview.selectableRows,
     regions: taskViewRegions({
       layout,
-      overview: overview.layout,
+      tabs,
+      overview: overview?.layout,
       state: shown,
       fileCount,
       panes,
@@ -218,5 +226,7 @@ export function selectedLinkOf(frame: ViewFrame | undefined): string | undefined
 }
 
 export function selectedLinkRow(frame: ViewFrame): number | undefined {
-  return frame.selectableRows[Math.min(frame.shown.link, frame.selectableRows.length - 1)];
+  const rows = frame.overview?.selectableRows ?? [];
+
+  return rows[Math.min(frame.shown.link, rows.length - 1)];
 }

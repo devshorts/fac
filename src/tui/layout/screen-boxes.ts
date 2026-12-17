@@ -111,14 +111,29 @@ function joinBoxes(parts: readonly ScreenBoxes[]): ScreenBoxes {
   return { panes: parts.flatMap(part => part.panes), dividers: parts.flatMap(part => part.dividers) };
 }
 
+/** Outer columns of a row's children; undefined for a column, and for a row that stacks at this width. */
+export function rowColumns(
+  split: SplitNode,
+  columns: number,
+  catalog: WidgetCatalog = WIDGETS
+): readonly [number, number] | undefined {
+  if (arrangementOf(split, columns, catalog) !== 'row') {
+    return undefined;
+  }
+  const first = firstColumns(split, columns, catalog);
+
+  return [first, columns - first];
+}
+
 function childBoxes(split: SplitNode, box: Box, catalog: WidgetCatalog): readonly [Box, Box] {
   const { x, y, width, height } = box;
-  if (arrangementOf(split, width, catalog) === 'row') {
-    const left = firstColumns(split, width, catalog);
+  const sideBySide = rowColumns(split, width, catalog);
+  if (sideBySide !== undefined) {
+    const [left, right] = sideBySide;
 
     return [
       { ...box, width: left },
-      { ...box, x: x + left, width: width - left },
+      { ...box, x: x + left, width: right },
     ];
   }
   const top = firstRows(split, { columns: width, rows: height }, catalog);

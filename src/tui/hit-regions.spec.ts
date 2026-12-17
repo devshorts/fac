@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { TaskFold, TaskListEntry } from './dashboard/task-list-window.js';
 
 import { taskView } from '../testing/fake-factory-app.js';
-import { pane as layoutPane, row } from '../testing/layout-trees.js';
+import { DEFAULT_TABS, pane as layoutPane, row } from '../testing/layout-trees.js';
+import { requiredValue } from '../testing/required-value.js';
 import { dashboardLayout } from './dashboard/dashboard-layout.js';
 import {
   dashboardRegions,
@@ -18,9 +19,11 @@ import { overviewLayout, type OverviewLayout } from './overview-layout.js';
 import { taskViewLayout, type TaskViewLayout } from './screen-layout.js';
 import { type OverviewCard, perCard } from './task-view/overview-card-specs.js';
 import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
+import { shownCards } from './task-view/task-view-tabs.js';
 import { plainLine, span, type StyledLine } from './text/styled-text.js';
 
 const LIST_ON_THE_RIGHT = row(layoutPane('task-detail'), layoutPane('task-list'));
+const { node: CARDS } = requiredValue(shownCards(DEFAULT_TABS, INITIAL_VIEW), 'default cards');
 const PR_URL = 'https://github.com/acme/app/pull/6';
 
 function pane(name: Extract<HitTarget, { kind: 'pane' }>['pane'], row?: number): HitTarget {
@@ -39,7 +42,16 @@ function overviewAt(
   { columns, panelRows, headerRows }: TaskViewLayout,
   { shown = 'stageTimes', compact = [] }: { shown?: OverviewCard; compact?: readonly OverviewCard[] } = {}
 ): OverviewLayout {
-  return overviewLayout({ columns, panelRows, headerRows, notice: false, compact, wants: perCard(() => 3), shown });
+  return overviewLayout({
+    node: CARDS,
+    columns,
+    panelRows,
+    headerRows,
+    notice: false,
+    compact,
+    wants: perCard(() => 3),
+    shown,
+  });
 }
 
 function regionsFor(
@@ -66,6 +78,7 @@ function regionsFor(
 
   return taskViewRegions({
     layout,
+    tabs: DEFAULT_TABS,
     overview: overviewAt(layout, { shown: state.card, compact: options.compact }),
     state: { ...INITIAL_VIEW, ...state },
     fileCount: options.fileCount ?? 2,
@@ -120,11 +133,11 @@ describe('linkRegions', () => {
 
 describe('taskViewRegions', () => {
   it.each([
-    { point: { x: 1, y: 3 }, expected: { kind: 'tab', tab: 'overview' } },
-    { point: { x: 12, y: 3 }, expected: { kind: 'tab', tab: 'chat' } },
-    { point: { x: 30, y: 3 }, expected: { kind: 'tab', tab: 'context' } },
-    { point: { x: 40, y: 3 }, expected: { kind: 'tab', tab: 'files' } },
-    { point: { x: 48, y: 3 }, expected: { kind: 'tab', tab: 'log' } },
+    { point: { x: 1, y: 3 }, expected: { kind: 'tab', tab: 0 } },
+    { point: { x: 12, y: 3 }, expected: { kind: 'tab', tab: 1 } },
+    { point: { x: 30, y: 3 }, expected: { kind: 'tab', tab: 3 } },
+    { point: { x: 40, y: 3 }, expected: { kind: 'tab', tab: 4 } },
+    { point: { x: 48, y: 3 }, expected: { kind: 'tab', tab: 5 } },
     { point: { x: 39, y: 3 }, expected: undefined },
   ])('maps tab label cells: ($point.x, 3)', ({ point, expected }) => {
     expect(hitTest(regionsFor({}), point)).toEqual(expected);
@@ -163,7 +176,7 @@ describe('taskViewRegions', () => {
     for (const tab of ['overview', 'chat', 'context', 'files', 'log'] as const) {
       const regions = regionsFor({ tab }, { layout });
 
-      expect(hitTest(regions, { x: 1, y: 2 })).toEqual({ kind: 'tab', tab: 'overview' });
+      expect(hitTest(regions, { x: 1, y: 2 })).toEqual({ kind: 'tab', tab: 0 });
       expect(hitTest(regions, { x: 1, y: 3 })).toBeUndefined();
       expect(hitTest(regions, { x: 1, y: 4 })).toMatchObject({ kind: 'pane' });
     }
@@ -189,7 +202,8 @@ describe('taskViewRegions', () => {
 
     const regions = taskViewRegions({
       layout,
-      overview: overviewAt(layout),
+      tabs: DEFAULT_TABS,
+      overview: undefined,
       state: { ...INITIAL_VIEW, tab: 'files', focus: 'input' },
       fileCount: 0,
       panes: { 'files-diff': { lines: Array.from({ length: 40 }, () => plainLine('x')), scroll: 4 } },

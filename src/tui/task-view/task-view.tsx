@@ -2,11 +2,11 @@ import type { ReactNode } from 'react';
 
 import { Box } from 'ink';
 
-import type { OverviewLayout } from '../overview-layout.js';
 import type { StyledLine } from '../text/styled-text.js';
 import type { FilesFrame } from './files/files-panes.js';
-import type { OverviewWindows } from './overview-windows.js';
+import type { OverviewFrame } from './overview-frame.js';
 import type { TaskViewModel } from './task-view-model.js';
+import type { TaskViewTabs } from './task-view-tabs.js';
 
 import { Card } from '../card.js';
 import { panelTop, type TaskViewLayout, taskViewPaneBoxes } from '../screen-layout.js';
@@ -16,10 +16,12 @@ import { FilesTab } from './files/files-tab.js';
 import { OverviewTab } from './overview-tab.js';
 import { TaskViewHeaderView } from './task-view-header-view.js';
 import { focusedCard, type ViewState } from './task-view-state.js';
+import { shownTabIndex } from './task-view-tabs.js';
 import { ViewTabStrip } from './view-tab-strip.js';
 
 export interface TaskViewProps {
   readonly model: TaskViewModel;
+  readonly tabs: TaskViewTabs;
   /** Resolved. */
   readonly state: ViewState;
   readonly layout: TaskViewLayout;
@@ -28,8 +30,8 @@ export interface TaskViewProps {
   readonly lines: readonly StyledLine[];
   /** Clamped first visible line. */
   readonly scroll: number;
-  readonly overviewLayout: OverviewLayout;
-  readonly overviewWindows: OverviewWindows;
+  /** Set while the shown tab holds cards. */
+  readonly overview: OverviewFrame | undefined;
   readonly selectedLinkRow: number | undefined;
   /** <ChatInput>, rendered on the Chat tab only. */
   readonly chatInput: ReactNode;
@@ -46,14 +48,14 @@ function Panel(props: TaskViewProps) {
   const { panel } = taskViewPaneBoxes(layout);
   switch (state.tab) {
     case 'overview':
-      return (
+      return props.overview === undefined ? null : (
         <OverviewTab
-          layout={props.overviewLayout}
-          windows={props.overviewWindows}
+          layout={props.overview.layout}
+          windows={props.overview.windows}
           selectedRow={props.selectedLinkRow}
           focusedCard={focusedCard(state)}
           notice={model.boardsNotice}
-          columns={layout.columns}
+          panel={panel}
         />
       );
     case 'context':
@@ -109,7 +111,7 @@ function Panel(props: TaskViewProps) {
 
 /** The full-screen task view: header, tab strip, then the panel of the selected tab, exactly panelTop + panelRows rows. */
 export function TaskView(props: TaskViewProps) {
-  const { model, state, layout, fileNames } = props;
+  const { model, tabs, state, layout, fileNames } = props;
 
   return (
     <Box
@@ -119,7 +121,13 @@ export function TaskView(props: TaskViewProps) {
       flexShrink={0}
     >
       <TaskViewHeaderView header={model.header} width={layout.columns} />
-      <ViewTabStrip active={state.tab} fileCount={fileNames.length} barFocused={state.focus === 'tabs'} />
+      <ViewTabStrip
+        tabs={tabs}
+        active={shownTabIndex(tabs, state)}
+        fileCount={fileNames.length}
+        barFocused={state.focus === 'tabs'}
+        columns={layout.columns}
+      />
       <Panel {...props} />
     </Box>
   );

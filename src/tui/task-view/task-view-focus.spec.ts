@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { HitTarget } from '../hit-regions.js';
 import type { MouseEvent } from '../terminal/mouse-events.js';
 
+import { column, DEFAULT_TABS, pane as layoutPane, row } from '../../testing/layout-trees.js';
 import { overviewPane } from '../hit-regions.js';
-import { type OverviewCard, perCard } from './overview-card-specs.js';
+import { DEFAULT_LAYOUT } from '../layout/default-layout.js';
+import { OVERVIEW_CARD_SPECS, type OverviewCard, perCard } from './overview-card-specs.js';
 import {
   type FocusContext,
   type FocusKey,
@@ -13,16 +15,28 @@ import {
   viewKeyScope,
   WHEEL_LINES,
 } from './task-view-focus.js';
-import {
-  CHANGE_LINE_CAP,
-  clampScroll,
-  FOLLOW,
-  INITIAL_VIEW,
-  OVERVIEW_CARDS,
-  type ViewState,
-} from './task-view-state.js';
+import { CHANGE_LINE_CAP, clampScroll, FOLLOW, INITIAL_VIEW, type ViewState } from './task-view-state.js';
+import { taskViewTabs } from './task-view-tabs.js';
+
+const OVERVIEW_CARDS = OVERVIEW_CARD_SPECS.map(({ id }) => id);
+
+/** Chat, then three cards; no other view. */
+const CHAT_AND_CARDS = taskViewTabs({
+  ...DEFAULT_LAYOUT,
+  taskView: {
+    type: 'tabs',
+    children: [
+      { label: 'Chat', node: layoutPane('chat') },
+      {
+        label: 'Cards',
+        node: row(column(layoutPane('decisions'), layoutPane('now')), layoutPane('links')),
+      },
+    ],
+  },
+});
 
 const CONTEXT: FocusContext = {
+  tabs: DEFAULT_TABS,
   fileCount: 3,
   changePaths: ['a.ts', 'b.ts', 'c.ts'],
   hunkRows: [0, 6, 20],
@@ -436,6 +450,32 @@ describe('stepFocus between the Overview cards', () => {
   });
 });
 
+describe('stepFocus over other tabs', () => {
+  const context = { ...CONTEXT, tabs: CHAT_AND_CARDS };
+
+  it('steps to the next tab of the tree and into its first card', () => {
+    const { state } = stepFocus(at({ tab: 'chat' }), 'right', context);
+    expect(state).toMatchObject({ tab: 'overview', focus: 'tabs' });
+
+    expect(stepFocus(state, 'right', context).state).toBe(state);
+    expect(stepFocus(state, 'down', context).state).toMatchObject({ focus: 'panel', card: 'decisions' });
+  });
+
+  it.each([
+    { key: 'next-card', from: 'links', to: 'decisions' },
+    { key: 'next-card', from: 'decisions', to: 'now' },
+    { key: 'prev-card', from: 'decisions', to: 'links' },
+  ] as const)('$key goes from $from to $to', ({ key, from, to }) => {
+    expect(stepFocus(inCard(from), key, context).state.card).toBe(to);
+  });
+
+  it('keeps the view when L has no Log to show', () => {
+    const state = inCard('now');
+
+    expect(stepFocus(state, 'show-log', context).state).toBe(state);
+  });
+});
+
 describe('viewKeyScope', () => {
   it.each([
     { state: at({ tab: 'brief' }), expected: 'tabs' },
@@ -599,14 +639,14 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     name: 'left press on a tab selects it with the tab bar focused',
     state: at({ tab: 'brief', focus: 'panel', scroll: 5 }),
     event: LEFT_PRESS,
-    target: { kind: 'tab', tab: 'log' },
+    target: { kind: 'tab', tab: 5 },
     expected: { tab: 'log', focus: 'tabs', scroll: 0 },
   },
   {
     name: 'left press on the Chat tab follows the bottom',
     state: at({}),
     event: LEFT_PRESS,
-    target: { kind: 'tab', tab: 'chat' },
+    target: { kind: 'tab', tab: 1 },
     expected: { tab: 'chat', focus: 'tabs', scroll: FOLLOW },
   },
   {
@@ -672,7 +712,7 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     name: 'a release changes nothing',
     state: at({}),
     event: { kind: 'release', button: 'left', x: 5, y: 5 },
-    target: { kind: 'tab', tab: 'log' },
+    target: { kind: 'tab', tab: 5 },
     expected: { tab: 'overview' },
   },
   {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { MouseEvent } from './terminal/mouse-events.js';
 
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { DEFAULT_TABS } from '../testing/layout-trees.js';
 import { dashboardRows } from '../views/task-order.js';
 import { dashboardLayout } from './dashboard/dashboard-layout.js';
 import { flatListContent, graphListContent } from './dashboard/task-list-content.js';
@@ -72,6 +73,7 @@ function viewFrame(viewState: ViewState): ViewFrame {
   return buildViewFrame({
     data: { model, files },
     detail: { resumeCommand: undefined, files: fileNames, logTitle: 'Log', logLines: [] },
+    tabs: DEFAULT_TABS,
     viewState,
     files: undefined,
     drafts: { chat: EMPTY_EDITOR, files: EMPTY_EDITOR },

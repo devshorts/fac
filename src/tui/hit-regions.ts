@@ -1,6 +1,7 @@
 import type { DashboardLayout } from './dashboard/dashboard-layout.js';
 import type { TaskListEntry } from './dashboard/task-list-window.js';
 import type { OverviewLayout } from './overview-layout.js';
+import type { ViewState } from './task-view/task-view-state.js';
 import type { StyledLine } from './text/styled-text.js';
 
 import { FOLD_MARKER_WIDTH } from './dashboard/task-graph-lines.js';
@@ -16,7 +17,7 @@ import {
 } from './screen-layout.js';
 import { hunkAtRow } from './task-view/files/hunk-selection.js';
 import { OVERVIEW_CARD_SPECS, type OverviewCard } from './task-view/overview-card-specs.js';
-import { tabStripCells, type ViewState, type ViewTab } from './task-view/task-view-state.js';
+import { tabStripCells, type TaskViewTabs } from './task-view/task-view-tabs.js';
 
 export type PaneId =
   | 'chat-history'
@@ -47,7 +48,8 @@ export function overviewPane(card: OverviewCard): OverviewPaneId {
 }
 
 export type HitTarget =
-  | { readonly kind: 'tab'; readonly tab: ViewTab }
+  /** tab: index of the tab. */
+  | { readonly kind: 'tab'; readonly tab: number }
   /** row: content index at the hit row (context-list and files-list: file index; files-diff: hunk index; dashboard-list: task index). fold: on the fold marker of that row. */
   | { readonly kind: 'pane'; readonly pane: PaneId; readonly row: number | undefined; readonly fold?: true }
   /** linkIndex: index into ArtifactsSummary.links of a selectable link. card: the Overview card it is in. */
@@ -133,8 +135,8 @@ function paneLinks(content: PaneContent | undefined, origin: Point, height: numb
   return content === undefined ? [] : linkRegions({ lines: content.lines, scroll: content.scroll, origin, height });
 }
 
-function tabRegions(fileCount: number, stripRow: number): HitRegion[] {
-  return tabStripCells(fileCount).map(cell => ({
+function tabRegions(tabs: TaskViewTabs, fileCount: number, stripRow: number): HitRegion[] {
+  return tabStripCells(tabs, fileCount).map(cell => ({
     x: cell.start,
     y: stripRow,
     width: cell.width,
@@ -287,7 +289,7 @@ const NO_CHANGES: FilesRegionsInput = { listFiles: [], hunkRows: [] };
 
 function panelRegions(request: {
   layout: TaskViewLayout;
-  overview: OverviewLayout;
+  overview: OverviewLayout | undefined;
   state: ViewState;
   fileCount: number;
   panes: PaneContents;
@@ -296,7 +298,9 @@ function panelRegions(request: {
 }): HitRegion[] {
   switch (request.state.tab) {
     case 'overview':
-      return overviewRegions(request.overview, request.panes, request.artifactUrls);
+      return request.overview === undefined
+        ? []
+        : overviewRegions(request.overview, request.panes, request.artifactUrls);
     case 'chat':
       return chatRegions(request.layout, request.panes);
     case 'brief':
@@ -312,7 +316,9 @@ function panelRegions(request: {
 /** Regions of the task view for the current tab, from the same layout and lines the components render. */
 export function taskViewRegions(request: {
   layout: TaskViewLayout;
-  overview: OverviewLayout;
+  tabs: TaskViewTabs;
+  /** Set while the shown tab holds cards. */
+  overview: OverviewLayout | undefined;
   /** Resolved. */
   state: ViewState;
   fileCount: number;
@@ -323,7 +329,7 @@ export function taskViewRegions(request: {
   /** Files tab only. */
   changes?: FilesRegionsInput;
 }): HitRegion[] {
-  return [...tabRegions(request.fileCount, request.layout.headerRows), ...panelRegions(request)];
+  return [...tabRegions(request.tabs, request.fileCount, request.layout.headerRows), ...panelRegions(request)];
 }
 
 interface DashboardRegionsRequest {

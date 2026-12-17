@@ -98,11 +98,11 @@ import {
   clampScroll,
   FOLLOW,
   INITIAL_VIEW,
-  showFile,
   shownFile,
   type ViewState,
   withReaderFocused,
 } from './task-view/task-view-state.js';
+import { firstView, holdsView, placeView, showFile, taskViewTabs } from './task-view/task-view-tabs.js';
 import { TaskView } from './task-view/task-view.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 import { type MouseModeControl, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
@@ -144,7 +144,7 @@ export interface TuiAppProps {
   readonly dashboardUrl: () => string | undefined;
   /** Where the dashboard split ratio is loaded from and saved to; defaults to a store that keeps nothing. */
   readonly preferences?: UiPreferencesStore;
-  /** How the dashboard is arranged; defaults to DEFAULT_LAYOUT. Keep the same object between renders: a new one replaces the layout on screen. */
+  /** How the dashboard and the task view are arranged; defaults to DEFAULT_LAYOUT. Keep the same object between renders: a new one replaces the layout on screen. */
   readonly layout?: UiLayout;
   /** The clock behind time in stage; defaults to the system clock. */
   readonly env?: RuntimeEnv;
@@ -167,6 +167,7 @@ const EDIT_MODE_NOTICES: Record<EditMode, string> = {
 };
 
 const LIST_SCREEN: Screen = { kind: 'list' };
+const NO_LOG_NOTICE = 'The layout has no Log view.';
 const NO_DIVIDER_NOTICE = 'Widen the terminal to move the divider.';
 
 function detailHiddenNotice(rowsForDetail: number): string {
@@ -376,8 +377,12 @@ export function App({
     [app, chats, links, viewed, detail]
   );
 
+  const tabs = useMemo(() => taskViewTabs(layout), [layout]);
+  // Not stored, so that a view the next tree shows again is where it was.
+  const placed = placeView(viewState, tabs);
+
   const filesTab = useFilesTab(app, {
-    view: viewState.tab === 'files' ? viewed : undefined,
+    view: placed.tab === 'files' ? viewed : undefined,
     pollMs,
     refresh: changesRefresh,
     worktree: changes,
@@ -394,7 +399,8 @@ export function App({
       : buildViewFrame({
           data: viewData,
           detail,
-          viewState,
+          tabs,
+          viewState: placed,
           size,
           files: filesTab.data,
           now: env.now(),
@@ -456,7 +462,7 @@ export function App({
   const gatePanel = gateTarget === undefined ? undefined : gatePanels.of(gateTarget);
   const ownTextActive = gateFocus === 'typing' && mode.kind === 'browse';
   const scope = keyScopeOf(mode, frame, dashboardScope({ prompt: promptActive, gate: gateFocus }));
-  const shown = frame?.shown ?? viewState;
+  const shown = frame?.shown ?? placed;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
   const fileChatFocused = frame?.files !== undefined && shown.focus === 'input' && mode.kind === 'browse';
   const formTextShown = mode.kind === 'new-task' && isTextStep(mode.step);
@@ -473,7 +479,8 @@ export function App({
 
   // Remember the file shown first, so a reload that adds files before it keeps it selected.
   if (changeShown !== undefined && changeShown.changePath !== viewState.changePath) {
-    setViewState(changeShown);
+    const { change, changePath } = changeShown;
+    setViewState(placed === viewState ? changeShown : { ...viewState, change, changePath });
   }
 
   /** Undefined once the gate panel has the keys. */
@@ -547,6 +554,11 @@ export function App({
       if (approvalFileShown) {
         setViewState(scrollText(frame.shown, key === 'up' ? -1 : 1, frame.focus));
       }
+
+      return;
+    }
+    if (key === 'show-log' && !holdsView(tabs, 'log')) {
+      notify(NO_LOG_NOTICE);
 
       return;
     }
@@ -691,7 +703,7 @@ export function App({
         return;
       }
       setScreen({ kind: 'view', taskId: selected.task.id });
-      setViewState(INITIAL_VIEW);
+      setViewState(firstView(tabs));
       filesTab.clearReport();
       setFileCursor(0);
       refreshChanges();
@@ -715,7 +727,7 @@ export function App({
       const keyFile = task === undefined ? undefined : keyFileOf(task);
       setMode({ kind: 'confirm', pending, keyFile, returnTo: screen });
       setScreen({ kind: 'view', taskId: pending.taskId });
-      setViewState(showFile(frame === undefined ? INITIAL_VIEW : frame.shown, detail.files, keyFile));
+      setViewState(showFile(frame?.shown ?? firstView(tabs), tabs, { names: detail.files, name: keyFile }));
       if (frame === undefined) {
         refreshChanges();
       }
@@ -1232,13 +1244,13 @@ export function App({
       return (
         <TaskView
           model={frame.data.model}
+          tabs={frame.tabs}
           state={approvalFileShown ? withReaderFocused(frame.shown) : frame.shown}
           layout={frame.layout}
           fileNames={detail.files}
           lines={frame.lines}
           scroll={frame.scroll}
-          overviewLayout={frame.overview}
-          overviewWindows={frame.windows}
+          overview={frame.overview}
           selectedLinkRow={selectedLinkRow(frame)}
           chatInput={chatInput()}
           files={frame.files}

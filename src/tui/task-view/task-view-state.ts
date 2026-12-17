@@ -1,5 +1,7 @@
+import type { WidgetId } from '../layout/widget-catalog.js';
+
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
-import { OVERVIEW_CARD_SPECS, type OverviewCard, perCard } from './overview-card-specs.js';
+import { type OverviewCard, perCard } from './overview-card-specs.js';
 
 /** The Context list's text when the task folder holds no files; the list is at least this wide then. */
 export const NO_TASK_FILES = 'No task files yet.';
@@ -7,8 +9,12 @@ export const NO_TASK_FILES = 'No task files yet.';
 /** Scroll value that pins the viewport to the bottom, so new lines stay in view. */
 export const FOLLOW = Number.POSITIVE_INFINITY;
 
-export type ViewTab = 'brief' | 'chat' | 'context' | 'files' | 'log' | 'overview';
-export const VIEW_TABS: readonly ViewTab[] = ['overview', 'chat', 'brief', 'context', 'files', 'log'];
+/** The views that fill a tab of their own, by widget id. */
+export const SINGLE_VIEWS = ['chat', 'brief', 'context', 'files', 'log'] as const satisfies readonly WidgetId[];
+export type SingleView = (typeof SINGLE_VIEWS)[number];
+
+/** What the task view shows. The layout's tree says which tab holds it. */
+export type ViewTab = SingleView | 'overview';
 
 /** Diff rows the Files tab shows at first, and how many more each "show more" adds. */
 export const CHANGE_LINE_CAP = 500;
@@ -18,10 +24,6 @@ export const CHANGE_LINE_CAP = 500;
  * Files diff. input: the Chat input or the Files message input.
  */
 export type FocusLevel = 'input' | 'panel' | 'reader' | 'tabs';
-
-/** In the order next-card visits them; going into the tab focuses the first. */
-export const OVERVIEW_CARDS: readonly OverviewCard[] = OVERVIEW_CARD_SPECS.map(({ id }) => id);
-export const FIRST_OVERVIEW_CARD: OverviewCard = OVERVIEW_CARD_SPECS[0].id;
 
 export interface ViewState {
   readonly tab: ViewTab;
@@ -62,7 +64,7 @@ export const INITIAL_VIEW: ViewState = {
   tab: 'overview',
   focus: 'tabs',
   scroll: 0,
-  card: FIRST_OVERVIEW_CARD,
+  card: 'stageTimes',
   link: 0,
   file: 0,
   change: 0,
@@ -72,41 +74,6 @@ export const INITIAL_VIEW: ViewState = {
   toolsExpanded: false,
   cardScroll: perCard(({ follows }) => (follows ? FOLLOW : undefined)),
 };
-
-const FIXED_LABELS: Record<Exclude<ViewTab, 'context'>, string> = {
-  overview: 'Overview',
-  chat: 'Chat',
-  brief: 'Brief',
-  files: 'Files',
-  log: 'Log',
-};
-
-/** 'Overview' | 'Chat' | 'Brief' | `Context (${fileCount})` | 'Files' | 'Log'. */
-export function tabLabel(tab: ViewTab, fileCount: number): string {
-  return tab === 'context' ? `Context (${fileCount})` : FIXED_LABELS[tab];
-}
-
-/** Column span of each tab label in the tab strip row: ` <label> ` with one space between. */
-export interface TabCell {
-  readonly tab: ViewTab;
-  readonly label: string;
-  readonly start: number;
-  readonly width: number;
-}
-
-export function tabStripCells(fileCount: number): readonly TabCell[] {
-  const cells: TabCell[] = [];
-  let start = 0;
-
-  for (const tab of VIEW_TABS) {
-    const label = tabLabel(tab, fileCount);
-    const width = label.length + 2;
-    cells.push({ tab, label, start, width });
-    start += width + 1;
-  }
-
-  return cells;
-}
 
 /** The Overview card that has the focus; undefined on the tab bar and on every other tab. */
 export function focusedCard(state: Pick<ViewState, 'card' | 'focus' | 'tab'>): OverviewCard | undefined {
@@ -125,18 +92,6 @@ export function resolveView(state: ViewState, fileCount: number): ViewState {
   const focus = readerGone ? 'panel' : state.focus;
 
   return file === state.file && focus === state.focus ? state : { ...state, file, focus };
-}
-
-/** brief.md -> Brief tab; another existing file -> Context tab with that file selected, focus 'panel', scroll 0; else unchanged. */
-export function showFile(state: ViewState, files: readonly string[], file: string | undefined): ViewState {
-  if (file === undefined || !files.includes(file)) {
-    return state;
-  }
-  if (file === TASK_BRIEF_FILE) {
-    return { ...state, tab: 'brief', focus: 'panel', scroll: 0 };
-  }
-
-  return { ...state, tab: 'context', focus: 'panel', file: files.indexOf(file), scroll: 0 };
 }
 
 /** The task file on screen: the brief on the Brief tab, the selected file on Context; undefined elsewhere or when it is gone. */

@@ -5,48 +5,10 @@ import {
   FOLLOW,
   INITIAL_VIEW,
   resolveView,
-  showFile,
   shownFile,
-  tabLabel,
-  tabStripCells,
-  VIEW_TABS,
   type ViewState,
   withReaderFocused,
 } from './task-view-state.js';
-
-describe('tabLabel', () => {
-  it('names the six tabs, with the file count on Context only', () => {
-    expect(VIEW_TABS.map(tab => tabLabel(tab, 4))).toEqual([
-      'Overview',
-      'Chat',
-      'Brief',
-      'Context (4)',
-      'Files',
-      'Log',
-    ]);
-  });
-});
-
-describe('tabStripCells', () => {
-  it('pads each label with a space on both sides and separates cells by one space', () => {
-    const cells = tabStripCells(9);
-
-    expect(cells.map(({ label, start, width }) => ({ label, start, width }))).toEqual([
-      { label: 'Overview', start: 0, width: 10 },
-      { label: 'Chat', start: 11, width: 6 },
-      { label: 'Brief', start: 18, width: 7 },
-      { label: 'Context (9)', start: 26, width: 13 },
-      { label: 'Files', start: 40, width: 7 },
-      { label: 'Log', start: 48, width: 5 },
-    ]);
-  });
-
-  it('fits one line at 80 columns', () => {
-    const last = tabStripCells(99).at(-1);
-
-    expect((last?.start ?? 0) + (last?.width ?? 0)).toBeLessThanOrEqual(80);
-  });
-});
 
 describe('clampScroll', () => {
   it.each([
@@ -80,31 +42,6 @@ describe('resolveView', () => {
     const state: ViewState = { ...INITIAL_VIEW, tab: 'context', focus: 'reader', file: 1 };
 
     expect(resolveView(state, 0)).toMatchObject({ focus: 'panel', file: 0 });
-  });
-});
-
-describe('showFile', () => {
-  const files = ['brief.md', 'plan.md', 'design.md'];
-
-  it('shows brief.md on the Brief tab at the top', () => {
-    const state: ViewState = { ...INITIAL_VIEW, scroll: 7 };
-
-    expect(showFile(state, files, 'brief.md')).toEqual({ ...INITIAL_VIEW, tab: 'brief', focus: 'panel', scroll: 0 });
-  });
-
-  it('selects another file on the Context tab with the list focused', () => {
-    expect(showFile(INITIAL_VIEW, files, 'design.md')).toEqual({
-      ...INITIAL_VIEW,
-      tab: 'context',
-      focus: 'panel',
-      file: 2,
-      scroll: 0,
-    });
-  });
-
-  it('keeps the state for a missing or unknown file', () => {
-    expect(showFile(INITIAL_VIEW, files, 'review.md')).toBe(INITIAL_VIEW);
-    expect(showFile(INITIAL_VIEW, files, undefined)).toBe(INITIAL_VIEW);
   });
 });
 

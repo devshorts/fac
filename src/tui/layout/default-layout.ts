@@ -1,7 +1,8 @@
 import type { LayoutNode, UiLayout } from './layout-schema.js';
 import type { WidgetId } from './widget-catalog.js';
 
-import { OVERVIEW_TWO_COLUMNS_MIN_COLUMNS } from '../overview-layout.js';
+/** From this width the Overview cards show in two columns, when their rows fit. */
+const OVERVIEW_TWO_COLUMNS_MIN_COLUMNS = 100;
 
 /** The cards under each other, each split off the top of the rest. */
 function cardColumn(first: WidgetId, ...rest: readonly WidgetId[]): LayoutNode {

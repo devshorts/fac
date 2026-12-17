@@ -36,6 +36,8 @@ export interface WidgetSpec {
   readonly screen: ScreenId;
   /** The screen's layout must hold this widget. */
   readonly required: boolean;
+  /** May be in a tab with others like it; any other task view widget needs a tab of its own. */
+  readonly sharesTab?: boolean;
   /** The first view is the default. */
   readonly views: readonly [WidgetView, ...WidgetView[]];
 }
@@ -45,6 +47,7 @@ export type WidgetCatalog = Readonly<Record<WidgetId, WidgetSpec>>;
 const OVERVIEW_CARD: WidgetSpec = {
   screen: 'taskView',
   required: false,
+  sharesTab: true,
   views: [{ name: 'card', minColumns: 24, minRows: 4 }],
 };
 

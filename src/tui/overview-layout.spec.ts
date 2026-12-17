@@ -1,20 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
+import type { LayoutNode } from './layout/layout-schema.js';
 import type { OverviewCard } from './task-view/overview-card-specs.js';
 
+import { column, DEFAULT_TABS, pane, row } from '../testing/layout-trees.js';
+import { requiredValue } from '../testing/required-value.js';
 import { overviewCardWidths, type OverviewLayout, overviewLayout, type OverviewSpace } from './overview-layout.js';
 import { type Box, panelTop, taskViewLayout } from './screen-layout.js';
 import { perCard } from './task-view/overview-card-specs.js';
-import { OVERVIEW_CARDS } from './task-view/task-view-state.js';
+import { INITIAL_VIEW } from './task-view/task-view-state.js';
+import { shownCards } from './task-view/task-view-tabs.js';
 
 const HEADER_ROWS = 3;
 const PANEL_TOP = panelTop(HEADER_ROWS);
 const SENT_BACK_COMPACT = ['sentBack'] as const;
+const { node: DEFAULT_NODE, cards: CARDS } = requiredValue(shownCards(DEFAULT_TABS, INITIAL_VIEW), 'default cards');
 
 function spaceAt(columns: number, rows: number, options: Partial<OverviewSpace> = {}): OverviewSpace {
   const { panelRows } = taskViewLayout({ columns, rows, headerRows: HEADER_ROWS, fileNames: [] });
 
-  return { columns, panelRows, notice: false, compact: [], ...options };
+  return { node: DEFAULT_NODE, columns, panelRows, notice: false, compact: [], ...options };
 }
 
 function layoutOf(
@@ -33,6 +38,13 @@ function heights({ boxes }: OverviewLayout): Partial<Record<OverviewCard, number
   return Object.fromEntries(Object.entries(boxes).map(([card, box]) => [card, box.height]));
 }
 
+/** The cards drawn, grouped by their left edge. */
+function columnsOf({ boxes }: OverviewLayout): string[][] {
+  const lefts = [...new Set(Object.values(boxes).map(box => box.x))];
+
+  return lefts.map(left => Object.entries(boxes).flatMap(([card, box]) => (box.x === left ? [card] : [])));
+}
+
 function bottom(box: Box | undefined): number {
   return box === undefined ? 0 : box.y + box.height;
 }
@@ -49,7 +61,7 @@ describe('overviewLayout', () => {
   ])(
     'shows $arranged column(s) at $columns x $rows with the notice $notice',
     ({ columns, rows, notice = false, arranged }) => {
-      expect(layoutOf(spaceAt(columns, rows, { notice })).columns).toHaveLength(arranged);
+      expect(columnsOf(layoutOf(spaceAt(columns, rows, { notice })))).toHaveLength(arranged);
     }
   );
 
@@ -64,10 +76,10 @@ describe('overviewLayout', () => {
     );
 
     for (const space of spaces) {
-      for (const shown of OVERVIEW_CARDS) {
+      for (const shown of CARDS) {
         const layout = layoutOf(space, { shown, wants: perCard(() => 30) });
         const hintRows = layout.hidden.length > 0 ? 1 : 0;
-        const ends = layout.columns.map(cards => bottom(layout.boxes[cards.at(-1) ?? shown]));
+        const ends = columnsOf(layout).map(cards => bottom(layout.boxes[cards.at(-1) as OverviewCard]));
 
         expect(layout.boxes[shown]).toBeDefined();
         expect(new Set(ends)).toEqual(new Set([PANEL_TOP + space.panelRows - hintRows]));
@@ -76,9 +88,10 @@ describe('overviewLayout', () => {
   });
 
   it('splits the columns 3:2, each card under the one before it', () => {
-    const { boxes, columns, hidden } = layoutOf(spaceAt(100, 40));
+    const layout = layoutOf(spaceAt(100, 40));
+    const { boxes, hidden } = layout;
 
-    expect(columns).toEqual([
+    expect(columnsOf(layout)).toEqual([
       ['stageTimes', 'sentBack'],
       ['now', 'changes', 'links', 'decisions', 'brief'],
     ]);
@@ -142,7 +155,6 @@ describe('overviewLayout', () => {
   ] as const)('shows the page of $shown at 80x24 and names the rest from the next card on', expected => {
     const layout = layoutOf(spaceAt(80, 24), { shown: expected.shown });
 
-    expect(layout.columns).toEqual([expected.page]);
     expect(Object.keys(layout.boxes)).toEqual(expected.page);
     expect(layout.hidden).toEqual(expected.hidden);
   });
@@ -163,9 +175,9 @@ describe('overviewLayout', () => {
 
   it('puts the cards after a compact one on its page at 80x24 and shows every card on some page', () => {
     const space = spaceAt(80, 24, { compact: SENT_BACK_COMPACT });
-    const pages = OVERVIEW_CARDS.map(shown => layoutOf(space, { shown }).columns[0]);
+    const pages = CARDS.map(shown => Object.keys(layoutOf(space, { shown }).boxes));
 
-    expect(new Set(pages.map(page => page?.join(' ')))).toEqual(
+    expect(new Set(pages.map(page => page.join(' ')))).toEqual(
       new Set(['stageTimes sentBack now', 'changes links decisions', 'brief'])
     );
 
@@ -175,15 +187,79 @@ describe('overviewLayout', () => {
   it('shows every card on one page, with no row for a hint, when a narrow terminal is tall enough', () => {
     const layout = layoutOf(spaceAt(80, 46));
 
-    expect(layout.columns).toEqual([OVERVIEW_CARDS]);
+    expect(columnsOf(layout)).toEqual([CARDS]);
     expect(layout.hidden).toEqual([]);
     expect(bottom(layout.boxes.brief)).toBe(PANEL_TOP + 39);
   });
 
   it('gives a card the whole page when not even that card fits', () => {
-    const layout = layoutOf({ columns: 80, panelRows: 5, notice: false, compact: [] }, { shown: 'now' });
+    const layout = layoutOf({ ...spaceAt(80, 24), panelRows: 5 }, { shown: 'now' });
 
     expect(layout.boxes).toEqual({ now: { x: 0, y: PANEL_TOP, width: 80, height: 4 } });
+  });
+});
+
+describe('overviewLayout over another tree', () => {
+  const ROW_ON_TOP = column(row(pane('now'), pane('links')), pane('decisions'));
+  const UNEVEN = column(pane('now'), pane('links'), { ratio: 0.7 });
+
+  function boxesOf(node: LayoutNode, size: { columns: number; panelRows: number }): OverviewLayout['boxes'] {
+    return layoutOf({ ...size, node, notice: false, compact: [] }, { shown: 'now' }).boxes;
+  }
+
+  it('lays out nested rows and ratio columns', () => {
+    expect(boxesOf(ROW_ON_TOP, { columns: 81, panelRows: 30 })).toEqual({
+      now: { x: 0, y: PANEL_TOP, width: 41, height: 5 },
+      links: { x: 41, y: PANEL_TOP, width: 40, height: 5 },
+      decisions: { x: 0, y: PANEL_TOP + 5, width: 81, height: 25 },
+    });
+
+    expect(boxesOf(UNEVEN, { columns: 80, panelRows: 30 })).toEqual({
+      now: { x: 0, y: PANEL_TOP, width: 80, height: 21 },
+      links: { x: 0, y: PANEL_TOP + 21, width: 80, height: 9 },
+    });
+  });
+
+  it('keeps the minimum of a card in a ratio column', () => {
+    expect(boxesOf(UNEVEN, { columns: 80, panelRows: 11 })).toMatchObject({ now: { height: 6 }, links: { height: 5 } });
+  });
+
+  it('gives the rows a nested card wants to its whole row', () => {
+    const layout = layoutOf(
+      { columns: 81, panelRows: 30, node: ROW_ON_TOP, notice: false, compact: [] },
+      { shown: 'now', wants: { links: 9 } }
+    );
+
+    expect(heights(layout)).toEqual({ now: 12, links: 12, decisions: 18 });
+  });
+
+  it('fills the panel from the row that holds the card that fills', () => {
+    const node = column(row(pane('stage-times'), pane('now')), pane('links'));
+
+    expect(boxesOf(node, { columns: 80, panelRows: 30 })).toMatchObject({
+      stageTimes: { height: 25 },
+      now: { height: 25 },
+      links: { height: 5 },
+    });
+  });
+
+  it('puts a row that is too narrow in one column, in tree order', () => {
+    expect(boxesOf(ROW_ON_TOP, { columns: 47, panelRows: 15 })).toEqual({
+      now: { x: 0, y: PANEL_TOP, width: 47, height: 5 },
+      links: { x: 0, y: PANEL_TOP + 5, width: 47, height: 5 },
+      decisions: { x: 0, y: PANEL_TOP + 10, width: 47, height: 5 },
+    });
+  });
+
+  it('shows pages of one full-width column when the rows do not fit', () => {
+    const layout = layoutOf(
+      { columns: 81, panelRows: 9, node: ROW_ON_TOP, notice: false, compact: [] },
+      { shown: 'links' }
+    );
+
+    expect(layout.boxes).toEqual({ links: { x: 0, y: PANEL_TOP, width: 81, height: 8 } });
+    expect(layout.hidden).toEqual(['decisions', 'now']);
+    expect(Object.keys(boxesOf(UNEVEN, { columns: 80, panelRows: 9 }))).toEqual(['now']);
   });
 });
 
@@ -193,7 +269,7 @@ describe('overviewCardWidths', () => {
     space => {
       const widths = overviewCardWidths(space);
 
-      for (const shown of OVERVIEW_CARDS) {
+      for (const shown of CARDS) {
         expect(layoutOf(space, { shown }).boxes[shown]?.width).toBe(widths[shown] + 4);
       }
     }

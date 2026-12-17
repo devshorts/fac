@@ -7,6 +7,7 @@ import type { TaskViewData } from './task-view/task-view-data.js';
 
 import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { DEFAULT_TABS } from '../testing/layout-trees.js';
 import { requiredValue } from '../testing/required-value.js';
 import { dashboardRows } from '../views/task-order.js';
 import { dashboardLayout } from './dashboard/dashboard-layout.js';
@@ -14,10 +15,11 @@ import { flatListContent } from './dashboard/task-list-content.js';
 import { hitTest, overviewPane } from './hit-regions.js';
 import { EMPTY_EDITOR } from './line-editor.js';
 import { CARD_BODY_TOP, CARD_CHROME_ROWS, panelTop, type TerminalSize } from './screen-layout.js';
+import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { stepMouse } from './task-view/task-view-focus.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
-import { INITIAL_VIEW, OVERVIEW_CARDS, type ViewState } from './task-view/task-view-state.js';
+import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
 import { lineText, span } from './text/styled-text.js';
 import { buildDashboardFrame, buildViewFrame, selectedLinkOf, selectedLinkRow, viewPanes } from './view-frame.js';
 
@@ -64,6 +66,7 @@ function frameAt(state: Partial<ViewState>) {
     ...OVERVIEW_INPUTS,
     data: viewData(),
     detail: DETAIL,
+    tabs: DEFAULT_TABS,
     viewState: { ...INITIAL_VIEW, ...state },
     size: SIZE,
     files: undefined,
@@ -82,7 +85,7 @@ describe('buildViewFrame', () => {
   it('keeps the selected link on its row in Links, clamped to the last link', () => {
     const frame = frameAt({ tab: 'overview', focus: 'panel', link: 9 });
 
-    expect(selectedLinkRow(frame)).toBe(frame.selectableRows.at(-1));
+    expect(selectedLinkRow(frame)).toBe(frame.overview?.selectableRows.at(-1));
     expect(frame.focus.linkCount).toBe(2);
   });
 
@@ -91,6 +94,7 @@ describe('buildViewFrame', () => {
 
     expect(frame.lines.length).toBe(2);
     expect(frame.scroll).toBe(0);
+    expect(frame.overview).toBeUndefined();
 
     expect(hitTest(frame.regions, { x: 10, y: panelTop(2) + 3 })).toEqual({
       kind: 'pane',
@@ -108,14 +112,15 @@ describe('the Decisions card of buildViewFrame', () => {
       ...OVERVIEW_INPUTS,
       data: viewData([{ type: 'pause', source: 'cli', reason, at: '2026-01-01T09:30:00.000Z' }]),
       detail: DETAIL,
+      tabs: DEFAULT_TABS,
       viewState: { ...INITIAL_VIEW, focus: 'panel', card: 'decisions' },
       size: SIZE,
       files: undefined,
       drafts: NO_DRAFTS,
     });
 
-    expect(frame.windows.cards.decisions.lines).toHaveLength(3);
-    expect(frame.overview.boxes.decisions?.height).toBe(3 + CARD_CHROME_ROWS);
+    expect(frame.overview?.windows.cards.decisions.lines).toHaveLength(3);
+    expect(frame.overview?.layout.boxes.decisions?.height).toBe(3 + CARD_CHROME_ROWS);
   });
 });
 
@@ -129,6 +134,7 @@ describe('buildViewFrame on the Files tab', () => {
       ...OVERVIEW_INPUTS,
       data: viewData(),
       detail: DETAIL,
+      tabs: DEFAULT_TABS,
       viewState: { ...INITIAL_VIEW, tab: 'files', focus: 'panel', ...state },
       size: SIZE,
       files: {
@@ -217,6 +223,7 @@ describe('buildViewFrame on a Files tree longer than its card', () => {
       ...OVERVIEW_INPUTS,
       data: viewData(),
       detail: DETAIL,
+      tabs: DEFAULT_TABS,
       viewState: { ...INITIAL_VIEW, tab: 'files', focus: 'panel', change },
       size,
       files: {
@@ -270,7 +277,7 @@ describe('viewPanes', () => {
   it.each([
     {
       tab: 'overview' as const,
-      panes: OVERVIEW_CARDS.map(overviewPane),
+      panes: OVERVIEW_CARD_SPECS.map(({ id }) => overviewPane(id)),
     },
     { tab: 'chat' as const, panes: ['chat-history'] },
     { tab: 'context' as const, panes: ['context-reader'] },

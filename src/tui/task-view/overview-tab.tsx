@@ -5,12 +5,13 @@ import type { OverviewLayout } from '../overview-layout.js';
 import type { CardWindow, OverviewWindows } from './overview-windows.js';
 
 import { Card } from '../card.js';
+import { PlacedBox } from '../placed-box.js';
 import { CARD_CHROME_ROWS, innerWidth, type Box as ScreenBox } from '../screen-layout.js';
 import { StyledLineText } from '../text/styled-line.js';
 import { span, type StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
 import { clipSpans } from '../text/word-wrap.js';
-import { type OverviewCard, perCard } from './overview-card-specs.js';
+import { OVERVIEW_CARD_SPECS, type OverviewCard, perCard } from './overview-card-specs.js';
 
 export interface OverviewTabProps {
   readonly layout: OverviewLayout;
@@ -19,9 +20,10 @@ export interface OverviewTabProps {
   readonly selectedRow: number | undefined;
   /** Its border is cyan; the selected link is highlighted while its card has the focus. */
   readonly focusedCard: OverviewCard | undefined;
-  /** model.boardsNotice: one yellow row above the cards, cut to `columns`; the layout reserves it. */
+  /** model.boardsNotice: one yellow row above the cards, cut to the panel; the layout reserves it. */
   readonly notice: string | undefined;
-  readonly columns: number;
+  /** The whole panel, which the boxes of `layout` lie in. */
+  readonly panel: ScreenBox;
 }
 
 const CARD_TITLES = perCard(({ title }) => title);
@@ -79,46 +81,45 @@ function hiddenCardsText(hidden: readonly OverviewCard[]): string {
   return hidden.length === 1 ? `1 more card: ${titles}` : `${hidden.length} more cards: ${titles}`;
 }
 
-/** The boards notice, then the cards in two columns or one page of them, with the titles of the rest on the last row. */
+/** The boards notice on the first row, the cards where the layout puts them, and the titles of the rest on the last row. */
 export function OverviewTab(props: OverviewTabProps) {
-  const { layout, windows, selectedRow, focusedCard, notice, columns } = props;
+  const { layout, windows, selectedRow, focusedCard, notice, panel } = props;
+  const { width, height } = panel;
+  const lastRow = { ...panel, y: panel.y + height - 1, height: 1 };
 
-  const cardBox = (card: OverviewCard) => {
-    const box = layout.boxes[card];
-    if (box === undefined) {
-      return null;
-    }
+  const cardBox = (card: OverviewCard, box: ScreenBox) => {
     const focused = focusedCard === card;
     if (layout.compact.includes(card)) {
       const [line] = windows.cards[card].lines;
 
-      return <CompactCard key={card} title={CARD_TITLES[card]} line={line} box={box} focused={focused} />;
+      return <CompactCard title={CARD_TITLES[card]} line={line} box={box} focused={focused} />;
     }
 
     return (
-      <OverviewCardBox
-        key={card}
-        card={card}
-        window={windows.cards[card]}
-        box={box}
-        focused={focused}
-        selectedRow={selectedRow}
-      />
+      <OverviewCardBox card={card} window={windows.cards[card]} box={box} focused={focused} selectedRow={selectedRow} />
     );
   };
 
   return (
-    <Box flexDirection="column" flexShrink={0}>
-      {notice === undefined ? null : <StyledLineText line={{ spans: clipSpans([span(notice, 'yellow')], columns) }} />}
-      <Box flexShrink={0}>
-        {layout.columns.map(cards => (
-          <Box key={cards[0]} flexDirection="column" flexShrink={0}>
-            {cards.map(cardBox)}
-          </Box>
-        ))}
-      </Box>
+    <Box width={width} height={height} flexShrink={0}>
+      {notice === undefined ? null : (
+        <PlacedBox box={{ ...panel, height: 1 }} within={panel}>
+          <StyledLineText line={{ spans: clipSpans([span(notice, 'yellow')], width) }} />
+        </PlacedBox>
+      )}
+      {OVERVIEW_CARD_SPECS.map(({ id }) => {
+        const box = layout.boxes[id];
+
+        return box === undefined ? null : (
+          <PlacedBox key={id} box={box} within={panel}>
+            {cardBox(id, box)}
+          </PlacedBox>
+        );
+      })}
       {layout.hidden.length === 0 ? null : (
-        <StyledLineText line={{ spans: clipSpans([span(hiddenCardsText(layout.hidden), 'dim')], columns) }} />
+        <PlacedBox box={lastRow} within={panel}>
+          <StyledLineText line={{ spans: clipSpans([span(hiddenCardsText(layout.hidden), 'dim')], width) }} />
+        </PlacedBox>
       )}
     </Box>
   );

@@ -14,7 +14,7 @@ import {
   type TerminalSize,
 } from '../screen-layout.js';
 import { DEFAULT_LAYOUT } from './default-layout.js';
-import { screenBoxes, type ScreenBoxes } from './screen-boxes.js';
+import { rowColumns, screenBoxes, type ScreenBoxes } from './screen-boxes.js';
 
 const LIST = pane('task-list');
 const DETAIL = pane('task-detail');
@@ -260,5 +260,21 @@ describe('screenBoxes', () => {
 
     expect(boxes.panes.map(found => found.box.height)).toEqual([0, 1]);
     expect(boxes.dividers).toEqual([]);
+  });
+});
+
+describe('rowColumns', () => {
+  const CARDS = row(pane('now'), pane('links'), { ratio: 0.6, stackBelow: 100 });
+
+  it('divides the columns by the ratio', () => {
+    expect(rowColumns(CARDS, 101)).toEqual([61, 40]);
+  });
+
+  it.each([
+    { split: 'a row below its stackBelow', node: CARDS, columns: 99 },
+    { split: 'a row too narrow for its children', node: row(pane('now'), pane('links')), columns: 47 },
+    { split: 'a column', node: column(pane('now'), pane('links')), columns: 200 },
+  ])('has none for $split', ({ node, columns }) => {
+    expect(rowColumns(node, columns)).toBeUndefined();
   });
 });

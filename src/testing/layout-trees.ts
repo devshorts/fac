@@ -1,6 +1,11 @@
 import type { LayoutNode, PaneNode, SplitNode } from '../tui/layout/layout-schema.js';
 
+import { DEFAULT_LAYOUT } from '../tui/layout/default-layout.js';
 import { type WidgetCatalog, type WidgetId, WIDGETS } from '../tui/layout/widget-catalog.js';
+import { type TaskViewTabs, taskViewTabs } from '../tui/task-view/task-view-tabs.js';
+
+/** The tabs of DEFAULT_LAYOUT. */
+export const DEFAULT_TABS: TaskViewTabs = taskViewTabs(DEFAULT_LAYOUT);
 
 /** WIDGETS, but `log` has two views: `narrow`, its default, and `wide`. */
 export const TWO_VIEW_LOG_CATALOG: WidgetCatalog = {

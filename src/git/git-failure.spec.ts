@@ -38,6 +38,23 @@ function commitEmpty(setup: BrokenGitSetup): Promise<GitCommandResult> {
   return git(setup, 'commit', '--allow-empty', '-m', 'work');
 }
 
+/** Drops each connection once ssh has read the banner, which it shows by sending more than its own version line. */
+function sshServerThatDrops(drop: (socket: net.Socket) => void): net.Server {
+  const longestVersionLine = 255;
+
+  return net.createServer(socket => {
+    socket.on('error', () => undefined);
+
+    socket.on('data', () => {
+      if (socket.bytesRead > longestVersionLine) {
+        drop(socket);
+      }
+    });
+
+    socket.write('SSH-2.0-OpenSSH_9.9\r\n');
+  });
+}
+
 /** What fac makes of a failed git command. */
 function reading(result: GitCommandResult): { failed: boolean; cause: string; line: string } {
   return {
@@ -135,6 +152,18 @@ describe('classes real git failures of the network as network', () => {
 
     expect(reading(await push(`${scheme}://127.0.0.1:${port}/x`))).toEqual(failure('network', /\S/));
   });
+
+  it.each([
+    { end: 'resets', drop: (socket: net.Socket) => socket.resetAndDestroy(), line: 'Connection reset by' },
+    { end: 'closes', drop: (socket: net.Socket) => socket.end(), line: 'Connection closed by' },
+  ])('an ssh connection the remote $end after the version exchange', async ({ drop, line }) => {
+    const port = await listenOnLocalPort(sshServerThatDrops(drop));
+
+    const result = await push(`ssh://127.0.0.1:${port}/x`);
+
+    expect(result.stderr).toContain(`${line} 127.0.0.1 port ${port}`);
+    expect(reading(result)).toEqual(failure('network', /^fatal: Could not read from remote repository\.$/));
+  });
 });
 
 describe('classifyGitFailure', () => {
@@ -150,6 +179,13 @@ describe('classifyGitFailure', () => {
     'h[0: 10.0.0.1]: errno=Connection refused',
     'error: RPC failed; HTTP 502 curl 22',
     'kex_exchange_identification: read: Connection reset by peer\r',
+    'Connection reset by 127.0.0.1 port 22\r\nfatal: Could not read from remote repository.',
+    'Connection closed by 10.0.0.1 port 22\r',
+    'Connection reset by ::1 port 22',
+    'Connection timed out by 10.0.0.1 port 22',
+    'Connection timed out to 10.0.0.1 port 22',
+    // The form OpenSSH 9.9 prints when ConnectTimeout ends during the key exchange.
+    'Connection to 10.0.0.1 port 22 timed out\r',
   ])('is network for: %s', stderr => {
     expect(classifyGitFailure(`To h\n${stderr}\n`)).toBe('network');
   });
@@ -158,6 +194,11 @@ describe('classifyGitFailure', () => {
     '',
     'Connection refused',
     'remote: error: Connection refused',
+    'test failed: Connection refused',
+    'test failed: Connection reset by 1.2.3.4 port 22',
+    'test failed: Connection to 1.2.3.4 port 22 timed out',
+    'Connection reset by 1.2.3.4 port 22 in test 7',
+    'Connection closed by 1.2.3.4',
     "fatal: unable to access 'https://h/': The requested URL returned error: 403",
     "fatal: Authentication failed for 'https://h/'",
     'something nobody has seen before',

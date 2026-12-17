@@ -5,6 +5,13 @@ export type GitFailureCause = 'network' | 'other';
 /** Only lines that git, ssh or the git protocol print themselves; a hook's output may name a network error too. */
 const OWN_LINE = /^(?:fatal:|error:|ssh:|kex_exchange_identification:|\S+\[\d+: [^\]]*\]:)/i;
 
+/**
+ * The whole line ssh prints, without a prefix, when it loses a connection after the version exchange. A server that
+ * turns the client away can cause the `closed` form too.
+ */
+const SSH_CONNECTION_LOST =
+  /^Connection (?:(?:reset|closed|timed out) (?:by|to) \S+ port \d+|to \S+ port \d+ timed out)$/i;
+
 const NETWORK_ERRORS = [
   'could not resolve host',
   'unable to look up',
@@ -36,9 +43,13 @@ function filledLines(output: string): string[] {
     .filter(line => line !== '');
 }
 
+function namesNetworkFailure(line: string): boolean {
+  return SSH_CONNECTION_LOST.test(line.trim()) || (OWN_LINE.test(line) && NETWORK_ERROR.test(line));
+}
+
 /** Decides from a failed command's stderr whether the network failed. Text it does not know is `other`. */
 export function classifyGitFailure(stderr: string): GitFailureCause {
-  return outputLines(stderr).some(line => OWN_LINE.test(line) && NETWORK_ERROR.test(line)) ? 'network' : 'other';
+  return outputLines(stderr).some(namesNetworkFailure) ? 'network' : 'other';
 }
 
 /**

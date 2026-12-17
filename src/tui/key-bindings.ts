@@ -1,4 +1,9 @@
-export type KeyAction =
+import { ANY_OTHER_KEY, type HelpSection, type KeyBinding, sectionRows } from './key-binding.js';
+import { GENERAL_KEY_SCOPES, type KeyScope, TASK_KEY_SCOPES, VIEW_TASK_KEY_SCOPES } from './key-scopes.js';
+import { STAGE_PICKER_KEYS } from './stage-picker/stage-picker-keys.js';
+
+/** The actions no feature module owns yet. */
+export type CoreAction =
   | 'all'
   | 'approve'
   | 'cancel-task'
@@ -55,7 +60,6 @@ export type KeyAction =
   | 'refresh-changes'
   | 'reply'
   | 'reply-editor'
-  | 'resume-from'
   | 'search'
   | 'send-file-chat'
   | 'send-message'
@@ -65,10 +69,6 @@ export type KeyAction =
   | 'split-narrow'
   | 'split-reset'
   | 'split-widen'
-  | 'stage-cancel'
-  | 'stage-next'
-  | 'stage-prev'
-  | 'stage-resume'
   | 'stop'
   | 'talk'
   | 'toggle-all-folds'
@@ -79,6 +79,16 @@ export type KeyAction =
   | 'toggle-tools'
   | 'up';
 
+/** Every feature module. The table and the help sections below place each one's rows and headings. */
+export const KEY_FEATURES = { stagePicker: STAGE_PICKER_KEYS } as const;
+
+type KeyFeatures = typeof KEY_FEATURES;
+
+/** Mapped per feature, because keyof over a union of features keeps only the actions they all have. */
+type FeatureAction = { [Name in keyof KeyFeatures]: keyof KeyFeatures[Name]['changesTasks'] }[keyof KeyFeatures];
+
+export type KeyAction = CoreAction | FeatureAction;
+
 /** Actions a text input (Chat, the Files message input, the dashboard prompt, the form's LineInput) handles itself instead of keyActionHandlers. */
 export type InputOnlyAction = 'form-submit-text' | 'send-file-chat' | 'send-message' | 'send-prompt';
 
@@ -88,41 +98,6 @@ export type InputOnlyAction = 'form-submit-text' | 'send-file-chat' | 'send-mess
  */
 export type ViewKeyScope =
   'context' | 'diff' | 'files' | 'files-input' | 'input' | 'overview' | 'reader' | 'tabs' | 'text';
-
-/**
- * Where a key applies, and the top-level names keybindings.yml uses.
- * dashboard: the task list. prompt: the quick prompt in the dashboard detail pane. gate: the gate's questions there.
- * confirm: the "Approve <stage> for <id>?" prompt. help: the ? overlay.
- * context: the list of task folder documents in the task view. reader: the document opened from it.
- * files: the list of files the task changed. diff: the selected file's diff. files-input: the message input under it.
- * graph: the graph overlay, with its workflow and files tabs.
- * decisions: the decisions overlay, with its task filter.
- * stage-pick: the "Resume <id> from:" stage picker.
- * new-task-text / new-task-choice: the new-task form's typed steps (title, one-line brief)
- * and its pick-one steps (brief, size, start).
- */
-export const KEY_SCOPES = [
-  'dashboard',
-  'prompt',
-  'gate',
-  'tabs',
-  'overview',
-  'text',
-  'context',
-  'reader',
-  'files',
-  'diff',
-  'files-input',
-  'input',
-  'confirm',
-  'help',
-  'graph',
-  'decisions',
-  'stage-pick',
-  'new-task-text',
-  'new-task-choice',
-] as const;
-export type KeyScope = (typeof KEY_SCOPES)[number];
 
 /** Scopes of a text input: a printable key there is text, so it names an action only with ctrl or alt. */
 export type TextKeyScope = 'files-input' | 'input' | 'new-task-text' | 'prompt';
@@ -135,34 +110,7 @@ export const TEXT_SCOPE_TARGETS: Readonly<Record<TextKeyScope, string>> = {
   'new-task-text': 'the new-task form',
 };
 
-/** Task view scopes where the one-letter task keys work; not the inputs, where letters are text. */
-const VIEW_TASK_KEY_SCOPES: readonly KeyScope[] = ['tabs', 'overview', 'text', 'context', 'reader', 'files', 'diff'];
-
-/** Every scope where the one-letter task keys work. */
-export const TASK_KEY_SCOPES: readonly KeyScope[] = ['dashboard', ...VIEW_TASK_KEY_SCOPES];
-
-/** Every scope where the keys that act on no task work. */
-const GENERAL_KEY_SCOPES: readonly KeyScope[] = [...TASK_KEY_SCOPES, 'gate'];
-
-/** The ? overlay section of a row. Every row names exactly one, so sections partition the table by construction. */
-export type HelpSectionId =
-  | 'confirm'
-  | 'context'
-  | 'decisions'
-  | 'everywhere'
-  | 'files'
-  | 'gate'
-  | 'graph'
-  | 'help'
-  | 'input'
-  | 'inside-tab'
-  | 'list'
-  | 'new-task'
-  | 'prompt'
-  | 'stage-pick'
-  | 'tabs';
-
-export const HELP_SECTIONS: readonly { readonly id: HelpSectionId; readonly heading: string }[] = [
+export const HELP_SECTIONS: readonly HelpSection[] = [
   { id: 'list', heading: 'In the task list' },
   { id: 'prompt', heading: 'In the task list: prompt' },
   { id: 'gate', heading: 'In the task list: gate questions' },
@@ -174,43 +122,11 @@ export const HELP_SECTIONS: readonly { readonly id: HelpSectionId; readonly head
   { id: 'input', heading: 'Task view: Chat input' },
   { id: 'everywhere', heading: 'In the list and the task view' },
   { id: 'confirm', heading: 'In the approve prompt' },
-  { id: 'stage-pick', heading: 'In the stage picker' },
+  ...KEY_FEATURES.stagePicker.helpSections,
   { id: 'graph', heading: 'In the graph' },
   { id: 'decisions', heading: 'In the decisions log' },
   { id: 'help', heading: 'In this help' },
 ];
-
-/** The keys of a binding that takes every key the other bindings of its scope leave. */
-export const ANY_OTHER_KEY = 'any-other-key';
-
-export interface FooterEntry {
-  readonly label: string;
-  /** Shown instead of `label` while the scope's text input is empty; defaults to `label`. */
-  readonly emptyLabel?: string;
-  /** Footer scopes; defaults to all of the binding's scopes. */
-  readonly scopes?: readonly KeyScope[];
-  /** Actions whose keys the entry shows, in order; defaults to the row's own action. */
-  readonly actions?: readonly KeyAction[];
-  /** Keys shown per action; defaults to 1. */
-  readonly count?: number;
-  /** Place in the footer, lowest first; 0 by default, and equal places keep table order. */
-  readonly order?: number;
-  /** Shown only while the selected task can be cancelled. */
-  readonly needsCancellableTask?: boolean;
-}
-
-export interface KeyBinding {
-  readonly action: KeyAction;
-  /** Where the binding is active. */
-  readonly scopes: readonly KeyScope[];
-  /** Default keys as canonical key specs (see key-spec.ts). */
-  readonly keys: readonly string[] | typeof ANY_OTHER_KEY;
-  /** One line for the ? overlay; under 70 characters so the overlay does not wrap it. */
-  readonly description: string;
-  /** Present only on rows the footer shows. */
-  readonly footer?: FooterEntry;
-  readonly helpSection: HelpSectionId;
-}
 
 /**
  * Shown under the list keys in the ? overlay; the README repeats it verbatim. Each line stays under 70
@@ -226,13 +142,14 @@ export const REORDER_TERMINAL_NOTE = [
   'Cmd+arrow never reaches fac; macOS terminals keep it.',
 ].join('\n');
 
+type CoreBinding = KeyBinding<CoreAction>;
+
 const DASHBOARD: readonly KeyScope[] = ['dashboard'];
 const TABS: readonly KeyScope[] = ['tabs'];
 const CONFIRM: readonly KeyScope[] = ['confirm'];
 const HELP: readonly KeyScope[] = ['help'];
 const GRAPH: readonly KeyScope[] = ['graph'];
 const DECISIONS: readonly KeyScope[] = ['decisions'];
-const STAGE_PICK: readonly KeyScope[] = ['stage-pick'];
 const INPUT: readonly KeyScope[] = ['input'];
 const FILES: readonly KeyScope[] = ['files'];
 const DIFF: readonly KeyScope[] = ['diff'];
@@ -243,7 +160,7 @@ const DASHBOARD_AND_TABS: readonly KeyScope[] = ['dashboard', 'tabs'];
 const FORM_TEXT: readonly KeyScope[] = ['new-task-text'];
 const FORM_CHOICE: readonly KeyScope[] = ['new-task-choice'];
 
-const DASHBOARD_ROWS: readonly KeyBinding[] = [
+const DASHBOARD_ROWS: readonly CoreBinding[] = [
   {
     action: 'up',
     scopes: DASHBOARD,
@@ -351,7 +268,7 @@ const DASHBOARD_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const PROMPT_ROWS: readonly KeyBinding[] = [
+const PROMPT_ROWS: readonly CoreBinding[] = [
   {
     action: 'send-prompt',
     scopes: PROMPT,
@@ -385,7 +302,7 @@ const PROMPT_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const GATE_ROWS: readonly KeyBinding[] = [
+const GATE_ROWS: readonly CoreBinding[] = [
   {
     action: 'gate-up',
     scopes: GATE,
@@ -411,7 +328,7 @@ const GATE_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const TAB_BAR_ROWS: readonly KeyBinding[] = [
+const TAB_BAR_ROWS: readonly CoreBinding[] = [
   {
     action: 'nav-left',
     scopes: TABS,
@@ -452,7 +369,7 @@ const TAB_BAR_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const INSIDE_TAB_ROWS: readonly KeyBinding[] = [
+const INSIDE_TAB_ROWS: readonly CoreBinding[] = [
   {
     action: 'next-card',
     scopes: ['overview'],
@@ -515,7 +432,7 @@ const INSIDE_TAB_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const CONTEXT_ROWS: readonly KeyBinding[] = [
+const CONTEXT_ROWS: readonly CoreBinding[] = [
   {
     action: 'nav-up',
     scopes: ['context'],
@@ -573,7 +490,7 @@ const CONTEXT_ROWS: readonly KeyBinding[] = [
 ];
 
 /** m and u are listed after the rows of both panes they work in, so the footers order them by hand. */
-const FILES_ROWS: readonly KeyBinding[] = [
+const FILES_ROWS: readonly CoreBinding[] = [
   {
     action: 'nav-up',
     scopes: FILES,
@@ -673,7 +590,7 @@ const FILES_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const INPUT_ROWS: readonly KeyBinding[] = [
+const INPUT_ROWS: readonly CoreBinding[] = [
   {
     action: 'send-message',
     scopes: INPUT,
@@ -715,7 +632,7 @@ const INPUT_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const TASK_KEY_ROWS: readonly KeyBinding[] = [
+const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
   {
     action: 'approve',
     scopes: TASK_KEY_SCOPES,
@@ -783,14 +700,7 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     description: 'Pause after this turn; start a queued task, or resume a paused one',
     helpSection: 'everywhere',
   },
-  {
-    action: 'resume-from',
-    scopes: TASK_KEY_SCOPES,
-    keys: ['b'],
-    description: 'Resume a paused/blocked/failed task from an earlier stage',
-    footer: { label: 'back to stage', scopes: DASHBOARD_AND_TABS },
-    helpSection: 'everywhere',
-  },
+  ...sectionRows(KEY_FEATURES.stagePicker.bindings, 'everywhere'),
   {
     action: 'stop',
     scopes: TASK_KEY_SCOPES,
@@ -896,7 +806,7 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const CONFIRM_ROWS: readonly KeyBinding[] = [
+const CONFIRM_ROWS: readonly CoreBinding[] = [
   {
     action: 'confirm-yes',
     scopes: CONFIRM,
@@ -930,41 +840,7 @@ const CONFIRM_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const STAGE_PICK_ROWS: readonly KeyBinding[] = [
-  {
-    action: 'stage-prev',
-    scopes: STAGE_PICK,
-    keys: ['left', 'h'],
-    description: 'Highlight the previous stage',
-    footer: { label: 'stage', actions: ['stage-prev', 'stage-next'] },
-    helpSection: 'stage-pick',
-  },
-  {
-    action: 'stage-next',
-    scopes: STAGE_PICK,
-    keys: ['right', 'l'],
-    description: 'Highlight the next stage',
-    helpSection: 'stage-pick',
-  },
-  {
-    action: 'stage-resume',
-    scopes: STAGE_PICK,
-    keys: ['enter'],
-    description: 'Resume the task from the highlighted stage',
-    footer: { label: 'resume' },
-    helpSection: 'stage-pick',
-  },
-  {
-    action: 'stage-cancel',
-    scopes: STAGE_PICK,
-    keys: ['esc'],
-    description: 'Cancel and leave the task unchanged',
-    footer: { label: 'cancel' },
-    helpSection: 'stage-pick',
-  },
-];
-
-const NEW_TASK_ROWS: readonly KeyBinding[] = [
+const NEW_TASK_ROWS: readonly CoreBinding[] = [
   {
     action: 'form-submit-text',
     scopes: FORM_TEXT,
@@ -1006,7 +882,7 @@ const NEW_TASK_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const GRAPH_ROWS: readonly KeyBinding[] = [
+const GRAPH_ROWS: readonly CoreBinding[] = [
   {
     action: 'graph-scroll-up',
     scopes: GRAPH,
@@ -1040,7 +916,7 @@ const GRAPH_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const DECISIONS_ROWS: readonly KeyBinding[] = [
+const DECISIONS_ROWS: readonly CoreBinding[] = [
   {
     action: 'decisions-up',
     scopes: DECISIONS,
@@ -1081,7 +957,7 @@ const DECISIONS_ROWS: readonly KeyBinding[] = [
   },
 ];
 
-const HELP_ROWS: readonly KeyBinding[] = [
+const HELP_ROWS: readonly CoreBinding[] = [
   {
     action: 'nav-up',
     scopes: HELP,
@@ -1102,7 +978,7 @@ const HELP_ROWS: readonly KeyBinding[] = [
 ];
 
 /** The default keys and the only list of actions; KeyBindingSet merges the user's keys over this table. */
-export const KEY_BINDINGS: readonly KeyBinding[] = [
+export const KEY_BINDINGS: readonly KeyBinding<KeyAction>[] = [
   ...DASHBOARD_ROWS,
   ...PROMPT_ROWS,
   ...GATE_ROWS,
@@ -1113,7 +989,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   ...INPUT_ROWS,
   ...TASK_KEY_ROWS,
   ...CONFIRM_ROWS,
-  ...STAGE_PICK_ROWS,
+  ...sectionRows(KEY_FEATURES.stagePicker.bindings, 'stage-pick'),
   ...NEW_TASK_ROWS,
   ...GRAPH_ROWS,
   ...DECISIONS_ROWS,

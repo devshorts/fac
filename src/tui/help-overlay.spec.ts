@@ -163,6 +163,34 @@ describe('helpLines', () => {
     ]);
   });
 
+  it('keeps the section order and b between p and s', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS);
+
+    const headings = [
+      'In the task list',
+      'In the task list: prompt',
+      'In the task list: gate questions',
+      'In the new-task form',
+      'Task view: tab bar',
+      'Task view: inside a tab',
+      'Task view: Context',
+      'Task view: Files',
+      'Task view: Chat input',
+      'In the list and the task view',
+      'In the approve prompt',
+      'In the stage picker',
+      'In the graph',
+      'In the decisions log',
+      'In this help',
+    ];
+
+    const everywhere = text.slice(text.indexOf('In the list and the task view') + 1);
+    const keys = everywhere.map(line => line.split(/ {2,}/)[0]);
+
+    expect(text.filter(line => headings.includes(line))).toEqual(headings);
+    expect(keys.slice(keys.indexOf('p'), keys.indexOf('p') + 3)).toEqual(['p', 'b', 's']);
+  });
+
   it('lists n and the new-task form keys', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const section = text.slice(text.indexOf('In the new-task form'));

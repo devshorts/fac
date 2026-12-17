@@ -10,8 +10,10 @@
   src/engine/engine-contracts.ts. docs/PLAN.md describes the design.
 - Tests are colocated *.spec.ts, use real git and real processes in temp dirs; only the LLM CLIs are faked
   (src/testing/fake-runner.ts).
-- Every CLI command and option needs a description and an Examples block; TUI keys live in one table
-  (src/tui/key-bindings.ts) shared by the footer and the ? overlay.
+- Every CLI command and option needs a description and an Examples block. The footer and the ? overlay
+  share one TUI key table, src/tui/key-bindings.ts. A converted feature owns its keys, help and handlers in its own module
+  (see src/tui/stage-picker/) and the table joins it. Add a converted feature's keys in its module, and other keys in the
+  table.
 - Time and ids come from RuntimeEnv; never call Date.now() or new Date() elsewhere. Only
   src/env/process.environment.ts reads process.env.
 

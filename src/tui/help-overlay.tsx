@@ -1,17 +1,13 @@
 import { Box } from 'ink';
 
+import type { HelpSection, HelpSectionId } from './key-binding.js';
+import type { KeyScope } from './key-scopes.js';
 import type { helpLayout } from './screen-layout.js';
 
 import { Card } from './card.js';
 import { DEFAULT_KEY_BINDINGS, type FooterItem, type HelpRow, type KeyBindingSet } from './key-binding-set.js';
 import { useKeyBindings } from './key-bindings-context.js';
-import {
-  HELP_SECTIONS,
-  type HelpSectionId,
-  type KeyAction,
-  type KeyScope,
-  REORDER_TERMINAL_NOTE,
-} from './key-bindings.js';
+import { HELP_SECTIONS, type KeyAction, REORDER_TERMINAL_NOTE } from './key-bindings.js';
 import { StyledLineText } from './text/styled-line.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from './text/styled-text.js';
 import { TextViewport } from './text/text-viewport.js';
@@ -64,7 +60,7 @@ function showsReorderNote(id: HelpSectionId, keys: KeyBindingSet): boolean {
   return !keys.inScope('dashboard').some(({ row, source }) => source === 'user' && REORDER_ACTIONS.has(row.action));
 }
 
-function sectionLines(section: (typeof HELP_SECTIONS)[number], width: number, keys: KeyBindingSet): StyledLine[] {
+function sectionLines(section: HelpSection, width: number, keys: KeyBindingSet): StyledLine[] {
   return [
     { spans: clipSpans([span(section.heading, 'bright', { bold: true })], width) },
     ...keys.helpRows(section.id).flatMap(row => rowLines(row, width)),

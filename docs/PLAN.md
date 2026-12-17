@@ -280,9 +280,10 @@ every task, newest first, which left and right filter to one task. It reads the 
 is open. `v` switches the task list between the flat list and the dependency graph, whose lines come from the function
 behind `fac graph --deps`. In the graph, `space`, a click on the row's marker and `z` collapse and expand the tasks that
 wait only for one task; the collapsed rows are kept in memory, and the selection stays on the task the person picked,
-shown as the row that hides it. Default keys live in one table (src/tui/key-bindings.ts) whose scopes are the dashboard list, its prompt, its
-gate questions, each task view focus level, the approve prompt, the stage picker, the new-task form's typed and pick-one
-steps, the graph, the decisions and the help.
+shown as the row that hides it. Default keys live in one table (src/tui/key-bindings.ts). A feature can own its rows,
+help sections and handlers in a module of its own, with its state in a hook, and the table places them. The table's
+scopes are the dashboard list, its prompt, its gate questions, each task view focus level, the approve prompt, the stage
+picker, the new-task form's typed and pick-one steps, the graph, the decisions and the help.
 `fac` merges `~/.config/fac/keybindings.yml` over it at start and stops on an invalid file; the dispatcher, the footer, the ?
 overlay and `fac keys` read the merged set.
 Every screen sizes itself from the terminal's columns and rows through one layout module and re-lays out on

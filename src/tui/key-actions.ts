@@ -1,16 +1,15 @@
 import path from 'node:path';
 
-import type { CancelReport, FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import type { Clipboard } from './clipboard.js';
 import type { GateTarget } from './gate-panel/gate-panel-state.js';
-import type { InputOnlyAction, KeyAction, KeyScope } from './key-bindings.js';
+import type { FeatureDeps, KeyActionHandler, StatusReporter } from './key-feature.js';
+import type { StagePickerControl } from './stage-picker/use-stage-picker.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
 import { errorMessage } from '../engine/errors.js';
-import { RESUMABLE_STATUSES, resumableStages } from '../engine/resume-stage.js';
-import { missingStageMessage } from '../engine/stage-lookup.js';
-import { configForTask } from '../engine/task-workflow.js';
+import { RESUMABLE_STATUSES } from '../engine/resume-stage.js';
 import { type QueueMove, startedError } from '../queue/task-queue.js';
 import { isQueued } from '../tasks/task-state.js';
 import { sessionResumeCommandLine } from '../views/task-labels.js';
@@ -18,6 +17,8 @@ import { findQueued } from '../views/task-order.js';
 import { type ArmedCancel, cancelNotice } from './cancel-confirm.js';
 import { draftTemplate, parseDraft } from './editor-draft.js';
 import { editFile, type EditorLauncher, editText } from './editor-launch.js';
+import { type CoreAction, type InputOnlyAction, KEY_FEATURES, type KeyAction } from './key-bindings.js';
+import { assertDistinctActions, pressedKey, requireSelected } from './key-feature.js';
 import {
   briefChoiceError,
   type ChoiceStep,
@@ -34,12 +35,6 @@ export type LinePurpose = 'reply' | 'talk';
 
 /** The gate approval waiting for confirm-yes or confirm-no. */
 export interface PendingApproval {
-  readonly taskId: string;
-  readonly stage: string;
-}
-
-/** The stage highlighted in the stage picker. */
-export interface PickedStage {
   readonly taskId: string;
   readonly stage: string;
 }
@@ -96,11 +91,6 @@ export interface TuiControls extends TaskGraphControls {
   /** Decisions overlay: shows the previous (-1) or next (+1) task's decisions, or all tasks, from the first row. */
   cycleDecisionsFilter(delta: -1 | 1): void;
   closeDecisions(): void;
-  /** Opens the stage picker with the highlight on the last stage (the current one). */
-  openStagePicker(taskId: string, stages: readonly string[]): void;
-  /** Stage picker: moves the highlight one stage left (-1) or right (+1); it stops at both ends. */
-  moveStageHighlight(delta: -1 | 1): void;
-  closeStagePicker(): void;
   quit(): void;
   /** Moves the file action's cursor to the next task file. */
   advanceFile(): void;
@@ -144,23 +134,17 @@ export interface TaskGraphDeps {
   readonly selectedFoldable: boolean;
 }
 
-export interface KeyActionDeps extends TaskGraphDeps {
-  readonly app: FactoryAppApi;
-  readonly selected: TaskView | undefined;
+export interface KeyActionDeps extends FeatureDeps<KeyAction>, TaskGraphDeps {
   /** The file the next press of the file action opens. */
   readonly nextFile: string | undefined;
   /** Set while the approve prompt is open. */
   readonly pendingApproval: PendingApproval | undefined;
-  /** Set while the stage picker is open. */
-  readonly pickedStage: PickedStage | undefined;
   /** Set while the new-task form is open. */
   readonly newTaskStep: NewTaskStep | undefined;
   /** Set between the first and second cancel press. */
   readonly armedCancel: ArmedCancel | undefined;
   /** The task list shows only the tasks a search matches. */
   readonly searching: boolean;
-  /** The first key of an action in `scope`, by default where the key was pressed; undefined when it has none there. */
-  readonly firstKey: (action: KeyAction, scope?: KeyScope) => string | undefined;
   /** The Overview's selected artifact link; set only while Overview shows one. copy and open act on it. */
   readonly selectedLink: string | undefined;
   /** The selected task's valid gate on the dashboard, focused or not. */
@@ -169,26 +153,7 @@ export interface KeyActionDeps extends TaskGraphDeps {
   readonly clipboard: Clipboard;
   readonly linkOpener: LinkOpener;
   readonly controls: TuiControls;
-}
-
-export type KeyActionHandler = () => Promise<void> | void;
-
-function requireSelected(deps: KeyActionDeps): TaskView {
-  if (deps.selected === undefined) {
-    throw new Error('No task selected.');
-  }
-
-  return deps.selected;
-}
-
-/** The key that ran `action`, for status text about it. */
-function pressedKey(deps: KeyActionDeps, action: KeyAction): string {
-  const key = deps.firstKey(action);
-  if (key === undefined) {
-    throw new Error(`No key is bound to ${action}`);
-  }
-
-  return key;
+  readonly stagePicker: StagePickerControl;
 }
 
 function focusGate(deps: KeyActionDeps): void {
@@ -480,39 +445,6 @@ function cancelPending(deps: KeyActionDeps): void {
   deps.controls.notify('Approval cancelled.');
 }
 
-function openStagePicker(deps: KeyActionDeps): void {
-  const { task } = requireSelected(deps);
-  if (!RESUMABLE_STATUSES.has(task.status)) {
-    const key = pressedKey(deps, 'resume-from');
-    deps.controls.notify(`${task.id} is ${task.status}; ${key} resumes only a paused, blocked or failed task.`);
-
-    return;
-  }
-  const stages = resumableStages(configForTask(deps.app.config, task).workflow, task);
-  if (stages.length === 0) {
-    deps.controls.notify(missingStageMessage(task.stage));
-
-    return;
-  }
-  deps.controls.openStagePicker(task.id, stages);
-}
-
-/** Closes the picker before resuming so a thrown error still leaves the dashboard usable. */
-function resumeFromPicked(deps: KeyActionDeps): void {
-  const picked = deps.pickedStage;
-  if (picked === undefined) {
-    throw new Error('No stage picked.');
-  }
-  deps.controls.closeStagePicker();
-  deps.app.resume(picked.taskId, { from: picked.stage });
-  deps.controls.notify(`Resumed ${picked.taskId} from ${picked.stage}.`);
-}
-
-function cancelStagePick(deps: KeyActionDeps): void {
-  deps.controls.closeStagePicker();
-  deps.controls.notify('Cancelled.');
-}
-
 function focusPrompt(deps: KeyActionDeps): void {
   const { task } = requireSelected(deps);
   if (promptRoute(task.status) === undefined) {
@@ -565,23 +497,24 @@ function onSelected(deps: KeyActionDeps, apply: (taskId: string) => string): Key
 
 /** Every action the App dispatches; the text inputs handle the rest themselves. */
 export type DispatchedAction = Exclude<KeyAction, InputOnlyAction>;
+type CoreDispatchedAction = Exclude<CoreAction, InputOnlyAction>;
 
-const INPUT_ONLY: ReadonlySet<KeyAction> = new Set<InputOnlyAction>([
-  'send-message',
-  'send-file-chat',
-  'send-prompt',
-  'form-submit-text',
-]);
+const INPUT_ONLY: Readonly<Record<InputOnlyAction, true>> = {
+  'send-message': true,
+  'send-file-chat': true,
+  'send-prompt': true,
+  'form-submit-text': true,
+};
 
 export function isDispatchedAction(action: KeyAction): action is DispatchedAction {
-  return !INPUT_ONLY.has(action);
+  return !Object.hasOwn(INPUT_ONLY, action);
 }
 
 /**
  * Whether an action can change a task or its files, itself or through the program it opens; the App lists the tasks
  * again after those. Exhaustive so a new binding has to decide.
  */
-const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
+const CORE_CHANGES_TASKS: Record<CoreDispatchedAction, boolean> = {
   up: false,
   down: false,
   'open-view': false,
@@ -615,7 +548,6 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   copy: false,
   file: true,
   pause: true,
-  'resume-from': false,
   stop: true,
   'cancel-task': true,
   clean: true,
@@ -637,10 +569,6 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   quit: false,
   'confirm-yes': true,
   'confirm-no': false,
-  'stage-prev': false,
-  'stage-next': false,
-  'stage-resume': true,
-  'stage-cancel': false,
   'focus-prompt': false,
   'leave-prompt': false,
   'focus-gate': false,
@@ -659,12 +587,22 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   'form-cancel': false,
 };
 
+assertDistinctActions([
+  CORE_CHANGES_TASKS,
+  INPUT_ONLY,
+  ...Object.values(KEY_FEATURES).map(feature => feature.changesTasks),
+]);
+
+const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
+  ...CORE_CHANGES_TASKS,
+  ...KEY_FEATURES.stagePicker.changesTasks,
+};
+
 export function changesTasks(action: DispatchedAction): boolean {
   return CHANGES_TASKS[action];
 }
 
-/** One handler per dispatched action; exhaustive so a new binding cannot ship without behaviour. */
-export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction, KeyActionHandler> {
+function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActionHandler> {
   const { app, controls } = deps;
 
   return {
@@ -763,9 +701,6 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     pause: () => {
       togglePause(deps);
     },
-    'resume-from': () => {
-      openStagePicker(deps);
-    },
     stop: onSelected(deps, id => {
       app.stop(id);
 
@@ -833,18 +768,6 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     'confirm-no': () => {
       cancelPending(deps);
     },
-    'stage-prev': () => {
-      controls.moveStageHighlight(-1);
-    },
-    'stage-next': () => {
-      controls.moveStageHighlight(1);
-    },
-    'stage-resume': () => {
-      resumeFromPicked(deps);
-    },
-    'stage-cancel': () => {
-      cancelStagePick(deps);
-    },
     'focus-prompt': () => {
       focusPrompt(deps);
     },
@@ -895,6 +818,11 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
   };
 }
 
+/** One handler per dispatched action; exhaustive so a new binding cannot ship without behaviour. */
+export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction, KeyActionHandler> {
+  return { ...coreHandlers(deps), ...KEY_FEATURES.stagePicker.handlers(deps, deps.stagePicker) };
+}
+
 /** Sends a line typed after reply or talk. */
 export function submitLine(
   app: FactoryAppApi,
@@ -908,11 +836,6 @@ export function submitLine(
   app.say(request.taskId, request.text);
 
   return `Sent to ${request.taskId}.`;
-}
-
-export interface StatusReporter {
-  readonly notify: (text: string) => void;
-  readonly notifyError: (text: string) => void;
 }
 
 /** submitLine, reporting the outcome on the status row. True when the line was sent. */

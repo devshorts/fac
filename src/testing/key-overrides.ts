@@ -1,4 +1,5 @@
-import type { KeyAction, KeyScope } from '../tui/key-bindings.js';
+import type { KeyAction } from '../tui/key-bindings.js';
+import type { KeyScope } from '../tui/key-scopes.js';
 
 import { KeyBindingSet } from '../tui/key-binding-set.js';
 import { type KeySpec, parseKeySpec } from '../tui/key-spec.js';

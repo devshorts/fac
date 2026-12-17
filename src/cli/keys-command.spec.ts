@@ -4,7 +4,8 @@ import { FactoryConfigError } from '../config/loader.js';
 import { FactoryError } from '../engine/errors.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
-import { KEY_BINDINGS, KEY_SCOPES } from '../tui/key-bindings.js';
+import { KEY_BINDINGS } from '../tui/key-bindings.js';
+import { KEY_SCOPES } from '../tui/key-scopes.js';
 import { buildProgram } from './program.js';
 
 const fixtures: KeybindingsFileFixture[] = [];

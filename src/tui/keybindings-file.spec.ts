@@ -8,7 +8,8 @@ import { FactoryError } from '../engine/errors.js';
 import { inkKey } from '../testing/ink-key.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
-import { KEY_BINDINGS, KEY_SCOPES, TEXT_SCOPE_TARGETS, type TextKeyScope } from './key-bindings.js';
+import { KEY_BINDINGS, TEXT_SCOPE_TARGETS, type TextKeyScope } from './key-bindings.js';
+import { KEY_SCOPES } from './key-scopes.js';
 import { KEY_MODIFIERS, NAMED_KEYS } from './key-spec.js';
 import { KeybindingsFile } from './keybindings-file.js';
 

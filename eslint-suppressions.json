@@ -356,11 +356,6 @@
       "count": 1
     }
   },
-  "src/tui/app-keybindings.spec.tsx": {
-    "test-isolation/no-shared-test-state": {
-      "count": 1
-    }
-  },
   "src/tui/app-layout.spec.tsx": {
     "test-isolation/no-shared-test-state": {
       "count": 1
@@ -377,11 +372,6 @@
     }
   },
   "src/tui/app-reload.spec.tsx": {
-    "test-isolation/no-shared-test-state": {
-      "count": 1
-    }
-  },
-  "src/tui/app-resume-from.spec.tsx": {
     "test-isolation/no-shared-test-state": {
       "count": 1
     }

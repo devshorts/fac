@@ -1,24 +1,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
 
 import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
 import type { GateTarget } from './gate-panel/gate-panel-state.js';
+import type { KeyAction } from './key-bindings.js';
 import type { NewTaskStep } from './new-task-form.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
-import { anyString, stringMatching } from '../testing/asymmetric-matchers.js';
+import { stringMatching } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { customKeys } from '../testing/key-overrides.js';
+import { RecordingStagePicker } from '../testing/recording-stage-picker.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import {
   type DispatchedAction,
   type KeyActionDeps,
   keyActionHandlers,
   type PendingApproval,
-  type PickedStage,
   sendLine,
   type TuiControls,
 } from './key-actions.js';
@@ -49,7 +50,6 @@ class RecordingControls implements TuiControls {
   changeRefreshes = 0;
   clearedSearches = 0;
   closedApprovals = 0;
-  closedStagePickers = 0;
   decisionsClosed = 0;
   readonly decisionsFilterSteps: number[] = [];
   decisionsOpened = 0;
@@ -70,7 +70,6 @@ class RecordingControls implements TuiControls {
   readonly graphScrolls: number[] = [];
   graphTabSwitches = 0;
   helpCloses = 0;
-  readonly highlightMoves: number[] = [];
   readonly hunkMoves: (-1 | 1)[] = [];
   internalsToggles = 0;
   mouseToggles = 0;
@@ -83,7 +82,6 @@ class RecordingControls implements TuiControls {
   readonly splitNudges: (-1 | 1)[] = [];
 
   splitResets = 0;
-  readonly stagePickers: Array<{ taskId: string; stages: readonly string[] }> = [];
   statusClears = 0;
   taskGraphToggles = 0;
 
@@ -123,10 +121,6 @@ class RecordingControls implements TuiControls {
     this.formsClosed += 1;
   }
 
-  closeStagePicker(): void {
-    this.closedStagePickers += 1;
-  }
-
   cycleDecisionsFilter(delta: -1 | 1): void {
     this.decisionsFilterSteps.push(delta);
   }
@@ -161,10 +155,6 @@ class RecordingControls implements TuiControls {
 
   readonly moveSelection = (): void => undefined;
 
-  moveStageHighlight(delta: -1 | 1): void {
-    this.highlightMoves.push(delta);
-  }
-
   navigate(key: FocusKey): void {
     this.navigated.push(key);
   }
@@ -190,10 +180,6 @@ class RecordingControls implements TuiControls {
   }
 
   readonly openSearch = (): void => undefined;
-
-  openStagePicker(taskId: string, stages: readonly string[]): void {
-    this.stagePickers.push({ taskId, stages });
-  }
 
   readonly openView = (): void => undefined;
 
@@ -291,7 +277,6 @@ async function press(
     selected: request.taskId === undefined ? undefined : h.app.getTask(request.taskId),
     nextFile: undefined,
     pendingApproval: undefined,
-    pickedStage: undefined,
     newTaskStep: undefined,
     armedCancel: undefined,
     searching: false,
@@ -304,6 +289,7 @@ async function press(
     clipboard: { copy: text => void pressed.copied.push(text) },
     linkOpener: { open: url => void pressed.opened.push(url) },
     controls: pressed.controls,
+    stagePicker: new RecordingStagePicker(),
     ...request.deps,
   });
 
@@ -448,6 +434,14 @@ describe('fold keys', () => {
   });
 });
 
+describe('KeyActionDeps', () => {
+  it('firstKey takes only known actions', () => {
+    expectTypeOf<Parameters<KeyActionDeps['firstKey']>[0]>().toEqualTypeOf<KeyAction>();
+    expectTypeOf<'resume-from'>().toExtend<KeyAction>();
+    expectTypeOf<'resume-form'>().not.toExtend<KeyAction>();
+  });
+});
+
 describe('dashboard pane keys', () => {
   it.each<TaskStatus>(['blocked', 'failed', 'awaiting_gate', 'running'])(
     'm focuses the prompt of a %s task',
@@ -517,20 +511,13 @@ describe('status text that names a key', () => {
   it('names the first remapped key', async () => {
     const h = harness();
     const paused = taskWithStatus(h, 'paused');
-    const ready = taskWithStatus(h, 'ready');
-
-    const firstKey = dashboardKeys(
-      customKeys({ dashboard: { 'focus-prompt': ['ctrl+o', 'O'], 'resume-from': ['z'] } })
-    );
+    const firstKey = dashboardKeys(customKeys({ dashboard: { 'focus-prompt': ['ctrl+o', 'O'] } }));
 
     const message = await press(h, { taskId: paused, action: 'focus-prompt', deps: { firstKey } });
-    const resume = await press(h, { taskId: ready, action: 'resume-from', deps: { firstKey } });
 
     expect(message.controls.notices).toEqual([
       `${paused} is paused; ctrl+o messages a blocked, failed, gated or running task.`,
     ]);
-
-    expect(resume.controls.notices).toEqual([`${ready} is ready; z resumes only a paused, blocked or failed task.`]);
   });
 
   it.each([
@@ -787,77 +774,6 @@ describe('approve prompt', () => {
     expect(inboxTypes(h, taskId)).toEqual([]);
     expect(controls.closedApprovals).toBe(1);
     expect(controls.notices).toEqual(['Approval cancelled.']);
-  });
-});
-
-describe('b key', () => {
-  it('opens the stage picker for a blocked task with the stages it can go back to', async () => {
-    const h = harness();
-    const taskId = taskWithStatus(h, 'blocked');
-
-    const { controls } = await press(h, { taskId, action: 'resume-from' });
-
-    expect(controls.stagePickers).toEqual([{ taskId, stages: ['build'] }]);
-    expect(inboxTypes(h, taskId)).toEqual([]);
-  });
-
-  it('only notifies for a task that is not paused, blocked or failed', async () => {
-    const h = harness();
-    const taskId = taskWithStatus(h, 'ready');
-
-    const { controls } = await press(h, { taskId, action: 'resume-from' });
-
-    expect(controls.stagePickers).toEqual([]);
-    expect(controls.notices).toEqual([`${taskId} is ready; b resumes only a paused, blocked or failed task.`]);
-  });
-
-  it('refuses a task whose stage is not in the workflow', async () => {
-    const h = harness();
-    const taskId = taskWithStatus(h, 'blocked');
-    h.store.save({ ...h.task(taskId), stage: 'ghost' });
-
-    const { controls } = await press(h, { taskId, action: 'resume-from' });
-
-    expect(controls.stagePickers).toEqual([]);
-    expect(controls.notices).toEqual(['Stage "ghost" is not in the workflow; check .factory/factory.yaml']);
-  });
-});
-
-describe('stage picker', () => {
-  function picked(taskId: string): { pickedStage: PickedStage } {
-    return { pickedStage: { taskId, stage: 'build' } };
-  }
-
-  it('left and right move the highlight', async () => {
-    const h = harness();
-    const taskId = taskWithStatus(h, 'blocked');
-
-    const left = await press(h, { taskId, action: 'stage-prev', deps: picked(taskId) });
-    const right = await press(h, { taskId, action: 'stage-next', deps: picked(taskId) });
-
-    expect([...left.controls.highlightMoves, ...right.controls.highlightMoves]).toEqual([-1, 1]);
-  });
-
-  it('enter closes the picker and resumes from the highlighted stage', async () => {
-    const h = harness();
-    const taskId = taskWithStatus(h, 'blocked');
-
-    const { controls } = await press(h, { taskId, action: 'stage-resume', deps: picked(taskId) });
-
-    expect(controls.closedStagePickers).toBe(1);
-    expect(h.store.readInbox(taskId, 0).events).toEqual([{ type: 'resume', from: 'build', at: anyString() }]);
-    expect(controls.notices).toEqual([`Resumed ${taskId} from build.`]);
-  });
-
-  it('esc closes the picker without writing to the inbox', async () => {
-    const h = harness();
-    const taskId = taskWithStatus(h, 'blocked');
-
-    const { controls } = await press(h, { taskId, action: 'stage-cancel', deps: picked(taskId) });
-
-    expect(controls.closedStagePickers).toBe(1);
-    expect(inboxTypes(h, taskId)).toEqual([]);
-    expect(controls.notices).toEqual(['Cancelled.']);
   });
 });
 

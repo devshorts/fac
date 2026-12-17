@@ -1,14 +1,8 @@
 import type { Key } from 'ink';
 
-import {
-  ANY_OTHER_KEY,
-  type HelpSectionId,
-  KEY_BINDINGS,
-  KEY_SCOPES,
-  type KeyAction,
-  type KeyBinding,
-  type KeyScope,
-} from './key-bindings.js';
+import { ANY_OTHER_KEY, type HelpSectionId, type KeyBinding } from './key-binding.js';
+import { KEY_BINDINGS, type KeyAction } from './key-bindings.js';
+import { KEY_SCOPES, type KeyScope } from './key-scopes.js';
 import { type KeySpec, keySpecMatches, parseKeySpec } from './key-spec.js';
 
 /** Keys per (scope, action); a listed action loses its default keys in that scope, and [] unbinds it. */
@@ -17,7 +11,7 @@ export type KeyOverrides = ReadonlyMap<KeyScope, ReadonlyMap<KeyAction, readonly
 /** One action in one scope with the keys in effect. */
 export interface EffectiveBinding {
   readonly scope: KeyScope;
-  readonly row: KeyBinding;
+  readonly row: KeyBinding<KeyAction>;
   readonly keys: readonly KeySpec[] | typeof ANY_OTHER_KEY;
   readonly source: 'default' | 'user';
 }
@@ -51,7 +45,7 @@ const KEY_SEPARATOR = '/';
 const ANY_OTHER_KEY_TEXT = 'any other key';
 const FOOTER_ANY_KEY_TEXT = 'any key';
 
-function defaultKeys(row: KeyBinding): EffectiveBinding['keys'] {
+function defaultKeys(row: KeyBinding<KeyAction>): EffectiveBinding['keys'] {
   if (row.keys === ANY_OTHER_KEY) {
     return ANY_OTHER_KEY;
   }
@@ -81,7 +75,7 @@ function assertRemappable(overrides: KeyOverrides): void {
   }
 }
 
-function effectiveBinding(row: KeyBinding, scope: KeyScope, overrides: KeyOverrides): EffectiveBinding {
+function effectiveBinding(row: KeyBinding<KeyAction>, scope: KeyScope, overrides: KeyOverrides): EffectiveBinding {
   const custom = overrides.get(scope)?.get(row.action);
   if (custom === undefined) {
     return { scope, row, keys: defaultKeys(row), source: 'default' };
@@ -209,7 +203,7 @@ export class KeyBindingSet {
     return conflicts;
   }
 
-  private rowsByKeys(row: KeyBinding): HelpRow[] {
+  private rowsByKeys(row: KeyBinding<KeyAction>): HelpRow[] {
     const scopesByKey = new Map<string, KeyScope[]>();
 
     for (const scope of row.scopes) {

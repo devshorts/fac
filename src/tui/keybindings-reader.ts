@@ -3,14 +3,9 @@ import { z } from 'zod';
 import type { ConfigIssue } from '../config/loader.js';
 
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet, type KeyOverrides } from './key-binding-set.js';
-import {
-  ANY_OTHER_KEY,
-  KEY_SCOPES,
-  type KeyAction,
-  type KeyScope,
-  TEXT_SCOPE_TARGETS,
-  type TextKeyScope,
-} from './key-bindings.js';
+import { ANY_OTHER_KEY } from './key-binding.js';
+import { type KeyAction, TEXT_SCOPE_TARGETS, type TextKeyScope } from './key-bindings.js';
+import { KEY_SCOPES, type KeyScope } from './key-scopes.js';
 import { type KeySpec, parseKeySpec, typesText } from './key-spec.js';
 
 /** A context or the whole file; an empty one reads as null. */

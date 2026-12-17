@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { KeyBindingSet } from './key-binding-set.js';
@@ -12,16 +12,23 @@ import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
 import { numberedLines } from '../testing/numbered-lines.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
-const harnesses: TuiHarness[] = [];
-const fixtures: KeybindingsFileFixture[] = [];
+/** A harness that disposes itself when the test ends. */
+function harnessWith(views: TaskView[], keyBindings: KeyBindingSet): TuiHarness {
+  const h = TuiHarness.create(views, { appProps: { keyBindings } });
+
+  onTestFinished(() => {
+    h.dispose();
+  });
+
+  return h;
+}
 
 async function startedWith(
   views: TaskView[],
   keyBindings: KeyBindingSet,
   files: Record<string, string> = {}
 ): Promise<TuiHarness> {
-  const h = TuiHarness.create(views, { appProps: { keyBindings } });
-  harnesses.push(h);
+  const h = harnessWith(views, keyBindings);
 
   Object.entries(files).forEach(([name, content]) => {
     h.writeTaskFile('T-001', name, content);
@@ -38,20 +45,13 @@ function started(views: TaskView[], keys: KeysByScope): Promise<TuiHarness> {
 
 function fileWith(yaml: string): KeybindingsFileFixture {
   const fixture = KeybindingsFileFixture.with(yaml);
-  fixtures.push(fixture);
+
+  onTestFinished(() => {
+    fixture.dispose();
+  });
 
   return fixture;
 }
-
-afterEach(() => {
-  harnesses.splice(0).forEach(h => {
-    h.dispose();
-  });
-
-  fixtures.splice(0).forEach(fixture => {
-    fixture.dispose();
-  });
-});
 
 const CTRL_G = '\u0007';
 const CTRL_N = '\u000e';
@@ -180,13 +180,11 @@ describe('text that names a key', () => {
     },
     { name: 'no key', openView: [], text: "The task's Brief tab shows the whole brief" },
   ])('names $name that opens a task under the summary of its brief', async ({ openView, text }) => {
-    const h = TuiHarness.create([taskView('T-001', { status: 'ready', queueRank: 'a0' })], {
-      appProps: { keyBindings: customKeys({ dashboard: { 'open-view': openView } }) },
-    });
-
-    harnesses.push(h);
-    h.writeTaskFile('T-001', 'brief.md', '# Export\n\nOpening words.\n');
-    await h.start();
+    const h = await startedWith(
+      [taskView('T-001', { status: 'ready', queueRank: 'a0' })],
+      customKeys({ dashboard: { 'open-view': openView } }),
+      { 'brief.md': '# Export\n\nOpening words.\n' }
+    );
 
     expect(h.frame()).toContain(text);
     expect(h.frame()).not.toContain('enter: open the task');
@@ -195,8 +193,7 @@ describe('text that names a key', () => {
 
 describe('remapped keys of the gate questions', () => {
   async function atGate(keys: KeysByScope): Promise<TuiHarness> {
-    const h = TuiHarness.create(AT_PLAN, { appProps: { keyBindings: customKeys(keys) } });
-    harnesses.push(h);
+    const h = harnessWith(AT_PLAN, customKeys(keys));
     h.writeTaskFile('T-001', 'gate.json', GateFixture.validGateFile('plan'));
     await h.start();
 
@@ -312,5 +309,30 @@ describe('remapped keys in a text input', () => {
     await h.press(KEYS.enter, CTRL_G);
     expect(h.statusRow()).toContain('New task cancelled.');
     expect(h.app.newTask).not.toHaveBeenCalled();
+  });
+});
+
+describe("the stage picker's keys in keybindings.yml", () => {
+  it("remaps the stage picker's keys", async () => {
+    const file = fileWith('dashboard:\n  resume-from: [w]\nstage-pick:\n  stage-prev: [p]\n');
+    const views = [taskView('T-001', { status: 'blocked', stage: 'design' })];
+    const h = await startedWith(views, file.keybindings.load());
+    expect(h.footerRow()).toContain('w back to stage');
+
+    await h.press('b');
+    expect(h.frame()).not.toContain('Resume T-001 from:');
+
+    await h.press('w');
+    expect(h.statusRow()).toContain('Resume T-001 from:');
+    expect(h.footerRow()).toContain('p/right stage');
+
+    await h.press(KEYS.left, 'p', KEYS.enter);
+    expect(h.app.resume).toHaveBeenCalledExactlyOnceWith('T-001', { from: 'synthesize' });
+  });
+
+  it('reports a stage picker conflict', () => {
+    const file = fileWith('stage-pick:\n  stage-prev: [l]\n');
+
+    expect(() => file.keybindings.load()).toThrow('l is bound to both stage-prev and stage-next');
   });
 });

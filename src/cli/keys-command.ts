@@ -3,7 +3,8 @@ import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
 import { type KeyBindingSet, UNBOUND_TEXT } from '../tui/key-binding-set.js';
-import { KEY_BINDINGS, KEY_SCOPES, type KeyScope } from '../tui/key-bindings.js';
+import { KEY_BINDINGS } from '../tui/key-bindings.js';
+import { KEY_SCOPES, type KeyScope } from '../tui/key-scopes.js';
 import { KeybindingsFile } from '../tui/keybindings-file.js';
 
 const ACTION_COLUMN_WIDTH = Math.max(...KEY_BINDINGS.map(row => row.action.length)) + 2;

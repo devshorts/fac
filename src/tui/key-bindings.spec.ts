@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import type { KeyScope } from './key-scopes.js';
+
 import { inkKey } from '../testing/ink-key.js';
 import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
-import { HELP_SECTIONS, KEY_BINDINGS, type KeyScope, REORDER_TERMINAL_NOTE } from './key-bindings.js';
+import { HELP_SECTIONS, KEY_BINDINGS, KEY_FEATURES, REORDER_TERMINAL_NOTE } from './key-bindings.js';
 import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
 
 describe('keyText', () => {
@@ -319,6 +321,15 @@ describe('KEY_BINDINGS', () => {
     const pairs = KEY_BINDINGS.flatMap(binding => binding.scopes.map(scope => `${binding.action}@${scope}`));
 
     expect(new Set(pairs).size).toBe(pairs.length);
+  });
+
+  it('places every feature row once', () => {
+    const rows = Object.values(KEY_FEATURES).flatMap(feature => feature.bindings);
+    const placed = rows.map(row => KEY_BINDINGS.filter(binding => binding === row).length);
+    const sections = HELP_SECTIONS.map(section => section.id);
+
+    expect(placed).toEqual(rows.map(() => 1));
+    expect(sections).toEqual(expect.arrayContaining(rows.map(row => row.helpSection)));
   });
 
   it('keeps overlay descriptions under 70 characters', () => {

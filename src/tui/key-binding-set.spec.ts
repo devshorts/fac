@@ -4,7 +4,9 @@ import { objectContaining } from '../testing/asymmetric-matchers.js';
 import { inkKey } from '../testing/ink-key.js';
 import { CUSTOM_KEYS_FILE, customKeys } from '../testing/key-overrides.js';
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
-import { ANY_OTHER_KEY, KEY_BINDINGS, KEY_SCOPES, type KeyScope } from './key-bindings.js';
+import { ANY_OTHER_KEY } from './key-binding.js';
+import { KEY_BINDINGS } from './key-bindings.js';
+import { KEY_SCOPES, type KeyScope } from './key-scopes.js';
 import { parseKeySpec } from './key-spec.js';
 
 function footerText(keys: KeyBindingSet, scope: KeyScope): string {

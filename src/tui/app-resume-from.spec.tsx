@@ -1,28 +1,36 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
 
 import { taskView } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
-const harnesses: TuiHarness[] = [];
+async function started(views: TaskView[], options: { rows?: number; pollMs?: number } = {}): Promise<TuiHarness> {
+  const { rows = 40, pollMs } = options;
+  const h = TuiHarness.create(views, { size: { rows }, appProps: { pollMs } });
 
-async function started(views: TaskView[], rows = 40): Promise<TuiHarness> {
-  const h = TuiHarness.create(views, { size: { rows } });
-  harnesses.push(h);
+  onTestFinished(() => {
+    h.dispose();
+  });
+
   await h.start();
 
   return h;
 }
 
-afterEach(() => {
-  harnesses.splice(0).forEach(h => {
-    h.dispose();
-  });
-});
-
 const BLOCKED_AT_DESIGN = [taskView('T-001', { status: 'blocked', stage: 'design' })];
 const PICKER_FOOTER = 'left/right stage  enter resume  esc cancel';
+const PROMPT_FOOTER = 'esc leave prompt';
+
+/** Moves the selection onto the task, so a blocked one takes the prompt focus. */
+async function selectByKeys(h: TuiHarness, taskId: string): Promise<void> {
+  await h.press(KEYS.down);
+  if (h.selectedTaskId() !== taskId) {
+    await h.press(KEYS.up);
+  }
+
+  expect(h.selectedTaskId()).toBe(taskId);
+}
 
 describe('resuming from an earlier stage', () => {
   it('b opens the stage picker with the stages the task can go back to', async () => {
@@ -42,6 +50,15 @@ describe('resuming from an earlier stage', () => {
 
     expect(h.app.resume).toHaveBeenCalledWith('T-001', { from: 'design' });
     expect(h.frame()).toContain('Resumed T-001 from design.');
+    expect(h.frame()).not.toContain(PICKER_FOOTER);
+  });
+
+  it('b then enter in quick succession resumes from the current stage', async () => {
+    const h = await started(BLOCKED_AT_DESIGN);
+
+    await h.pressRapidly('b', KEYS.enter);
+
+    expect(h.app.resume).toHaveBeenCalledExactlyOnceWith('T-001', { from: 'design' });
     expect(h.frame()).not.toContain(PICKER_FOOTER);
   });
 
@@ -81,6 +98,50 @@ describe('resuming from an earlier stage', () => {
     expect(h.app.resume).not.toHaveBeenCalled();
   });
 
+  it('ignores the mouse while open', async () => {
+    const h = await started(['T-001', 'T-002'].map(id => taskView(id, { status: 'paused', stage: 'design' })));
+    const listed = h.frame().split('\n');
+    const y = listed.findIndex(row => row.includes('T-002'));
+    const second = { x: listed[y]?.indexOf('T-002') ?? 0, y };
+    expect(h.selectedTaskId()).toBe('T-001');
+
+    await h.press('b');
+    await h.click(second);
+    await h.wheel('down', second);
+
+    expect(h.frame()).toContain(PICKER_FOOTER);
+    expect(h.selectedTaskId()).toBe('T-001');
+
+    await h.press(KEYS.esc);
+
+    expect(h.frame()).not.toContain(PICKER_FOOTER);
+    expect(h.selectedTaskId()).toBe('T-001');
+  });
+
+  it('keeps the keys when the dashboard prompt becomes available', async () => {
+    const views = [
+      taskView('T-001', { status: 'running', stage: 'design' }),
+      taskView('T-002', { status: 'blocked', stage: 'design' }),
+    ];
+
+    const h = await started(views, { pollMs: 20 });
+    await selectByKeys(h, 'T-002');
+    expect(h.footerRow()).toContain(PROMPT_FOOTER);
+
+    h.app.replaceView(taskView('T-002', { status: 'paused', stage: 'design' }));
+    await h.waitForReload();
+    await h.press('b');
+    expect(h.footerRow()).toContain(PICKER_FOOTER);
+
+    h.app.replaceView(taskView('T-002', { status: 'blocked', stage: 'design' }));
+    await h.waitForReload();
+    expect(h.footerRow()).not.toContain(PROMPT_FOOTER);
+
+    await h.press(KEYS.left, KEYS.enter);
+
+    expect(h.app.resume).toHaveBeenCalledExactlyOnceWith('T-002', { from: 'synthesize' });
+  });
+
   it('shows the error in the status line when resume throws', async () => {
     const h = await started(BLOCKED_AT_DESIGN);
 
@@ -104,7 +165,7 @@ describe('resuming from an earlier stage', () => {
   });
 
   it('lists the picker keys in the ? overlay', async () => {
-    const h = await started(BLOCKED_AT_DESIGN, 127);
+    const h = await started(BLOCKED_AT_DESIGN, { rows: 127 });
 
     await h.press('?');
 

@@ -3,10 +3,10 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
-import type { Mode, Screen, StagePickMode } from './app-mode.js';
+import type { AppMode, Mode, Screen } from './app-mode.js';
 import type { GateTarget } from './gate-panel/gate-panel-state.js';
 import type { KeyBindingSet } from './key-binding-set.js';
-import type { KeyScope } from './key-bindings.js';
+import type { KeyScope } from './key-scopes.js';
 import type { StageTimelineView } from './task-view/stage-timeline-view.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
 
@@ -47,7 +47,6 @@ import {
   isDispatchedAction,
   keyActionHandlers,
   type PendingApproval,
-  type PickedStage,
   sendLine,
   type TuiControls,
 } from './key-actions.js';
@@ -75,6 +74,7 @@ import {
   SPLIT_STEP_ROWS,
   taskViewPaneBoxes,
 } from './screen-layout.js';
+import { useStagePicker } from './stage-picker/use-stage-picker.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
 import { FileChatInput } from './task-view/files/file-chat-input.js';
@@ -183,8 +183,8 @@ function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, dashboard: Dashboa
   if (mode.kind === 'decisions') {
     return 'decisions';
   }
-  if (mode.kind === 'stage-pick') {
-    return 'stage-pick';
+  if (mode.kind === 'feature-prompt') {
+    return mode.scope;
   }
   if (mode.kind === 'new-task') {
     return isTextStep(mode.step) ? 'new-task-text' : 'new-task-choice';
@@ -201,30 +201,12 @@ function focusesPromptOnSelect(view: TaskViewData | undefined): boolean {
   return view !== undefined && isStopped(view.task.status);
 }
 
-function pickedStage(mode: Mode): PickedStage | undefined {
-  if (mode.kind !== 'stage-pick') {
-    return undefined;
-  }
-  const stage = mode.stages[mode.index];
-
-  return stage === undefined ? undefined : { taskId: mode.taskId, stage };
-}
-
 function confirmLine(pending: PendingApproval, keys: KeyBindingSet, width: number): StyledLine {
   const choices = keys.firstKeys(['confirm-yes', 'confirm-no'], 'confirm');
   const question = `Approve ${pending.stage} for ${pending.taskId}?`;
   const text = choices === undefined ? question : `${question} ${choices}`;
 
   return { spans: clipSpans([span(text, 'yellow', { bold: true })], width) };
-}
-
-function stagePickLine(mode: StagePickMode, width: number): StyledLine {
-  const stages = mode.stages.flatMap((stage, index) => [
-    span('  ', 'text'),
-    index === mode.index ? span(stage, 'ink', { background: 'cyan' }) : span(stage, 'cyan'),
-  ]);
-
-  return { spans: clipSpans([span(`Resume ${mode.taskId} from:`, 'cyan', { bold: true }), ...stages], width) };
 }
 
 const STAGE_BARS: StageTimelineView = new StageBarsView();
@@ -264,7 +246,9 @@ export function App({
   const [knownViews, setKnownViews] = useState(views);
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [fileCursor, setFileCursor] = useState(0);
-  const [mode, setMode] = useState<Mode>({ kind: 'browse' });
+  const [appMode, setMode] = useState<AppMode>({ kind: 'browse' });
+  const stagePicker = useStagePicker();
+  const mode: Mode = stagePicker.prompt ?? appMode;
   const [screen, setScreen] = useState<Screen>(LIST_SCREEN);
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW);
   const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
@@ -682,19 +666,6 @@ export function App({
     closeDecisions: () => {
       setMode({ kind: 'browse' });
     },
-    openStagePicker: (taskId, stages) => {
-      setMode({ kind: 'stage-pick', taskId, stages, index: stages.length - 1 });
-    },
-    moveStageHighlight: delta => {
-      setMode(current =>
-        current.kind === 'stage-pick'
-          ? { ...current, index: clampIndex(current.index + delta, current.stages.length) }
-          : current
-      );
-    },
-    closeStagePicker: () => {
-      setMode({ kind: 'browse' });
-    },
     quit: () => {
       exit();
     },
@@ -770,7 +741,6 @@ export function App({
       selected: current,
       nextFile,
       pendingApproval: mode.kind === 'confirm' ? mode.pending : undefined,
-      pickedStage: pickedStage(mode),
       newTaskStep: mode.kind === 'new-task' ? mode.step : undefined,
       armedCancel: cancel.armed,
       searching: search.length > 0,
@@ -783,6 +753,7 @@ export function App({
       clipboard,
       linkOpener,
       controls,
+      stagePicker,
     });
 
     // Run the handler inside the key event: Ink gives state set there sync priority, which commits before
@@ -1036,8 +1007,8 @@ export function App({
     if (mode.kind === 'confirm') {
       return <StyledLineText line={confirmLine(mode.pending, keyBindings, size.columns)} />;
     }
-    if (mode.kind === 'stage-pick') {
-      return <StyledLineText line={stagePickLine(mode, size.columns)} />;
+    if (mode.kind === 'feature-prompt') {
+      return <StyledLineText line={mode.line(size.columns)} />;
     }
     if (mode.kind === 'new-task') {
       return newTaskContent(mode.step);

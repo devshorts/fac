@@ -4,9 +4,9 @@ import type { LineEditorState } from '../line-editor.js';
 import { Card } from '../card.js';
 import { useKeyBindings } from '../key-bindings-context.js';
 import { useLineInputKeys } from '../line-input-keys.js';
-import { lineInputSpans } from '../line-input-spans.js';
-import { CHAT_INPUT_ROWS, innerWidth } from '../screen-layout.js';
-import { StyledLineText } from '../text/styled-line.js';
+import { lineInputLines } from '../line-input-spans.js';
+import { BOX_CHROME_ROWS, innerWidth } from '../screen-layout.js';
+import { TextViewport } from '../text/text-viewport.js';
 
 export interface ChatInputProps {
   /** Takes keys only when true (focus 'input' and no other mode open). */
@@ -23,6 +23,8 @@ export interface ChatInputProps {
   readonly onKeyAction: (action: DispatchedAction) => void;
   /** Outer columns of the input box (taskViewPaneBoxes().chatInput.width). */
   readonly width: number;
+  /** Outer rows of the input box (taskViewPaneBoxes().chatInput.height). */
+  readonly height: number;
 }
 
 function idlePlaceholder(focusKey: string | undefined): string {
@@ -33,8 +35,9 @@ function focusedPlaceholder(persona: string | undefined): string {
   return persona === undefined ? 'type a message' : `type a message to ${persona}`;
 }
 
-/** The message input pinned under the Chat history: a cyan round box that never grows past three rows. */
-export function ChatInput({ focused, persona, draft, onDraftChange, onSubmit, onKeyAction, width }: ChatInputProps) {
+/** The message input pinned under the Chat history: a cyan round box that shows the end of the draft. */
+export function ChatInput(props: ChatInputProps) {
+  const { focused, persona, draft, onDraftChange, onSubmit, onKeyAction, width, height } = props;
   const keyBindings = useKeyBindings();
   const textWidth = innerWidth(width);
   const placeholder = focused ? focusedPlaceholder(persona) : idlePlaceholder(keyBindings.firstKey('nav-down', 'tabs'));
@@ -50,9 +53,12 @@ export function ChatInput({ focused, persona, draft, onDraftChange, onSubmit, on
     onKeyAction,
   });
 
+  const rows = height - BOX_CHROME_ROWS;
+  const lines = lineInputLines({ text: draft.text, placeholder, focused, width: textWidth, rows });
+
   return (
-    <Card focused width={width} height={CHAT_INPUT_ROWS}>
-      <StyledLineText line={{ spans: lineInputSpans({ text: draft.text, placeholder, focused, width: textWidth }) }} />
+    <Card focused width={width} height={height}>
+      <TextViewport lines={lines} scroll={0} height={rows} emptyText="" position={false} />
     </Card>
   );
 }

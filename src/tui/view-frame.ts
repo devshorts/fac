@@ -16,10 +16,13 @@ import {
   type PaneId,
   taskViewRegions,
 } from './hit-regions.js';
+import { lineInputRowCount } from './line-input-spans.js';
 import {
+  chatInputWidth,
   dashboardLayout,
   type DashboardLayout,
   type DashboardSplit,
+  filesDiffWidth,
   taskViewLayout,
   type TaskViewLayout,
   type TerminalSize,
@@ -32,6 +35,7 @@ import {
   filesSelection,
   type FilesTabData,
 } from './task-view/files/files-panes.js';
+import { type DiffWindow, hunkOnScreen, scrollToHunk } from './task-view/files/hunk-selection.js';
 import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
 import { overviewFrame, type OverviewInputs } from './task-view/overview-frame.js';
 import { headerRows } from './task-view/task-view-header.js';
@@ -42,7 +46,10 @@ import { clampScroll, focusedCard, resolveView, type ViewState } from './task-vi
 export interface ViewFrame {
   readonly data: TaskViewData;
   readonly layout: TaskViewLayout;
-  /** The view state resolved against the task files and, on the Files tab, the changed files. */
+  /**
+   * The view state resolved against the task files and, on the Files tab, the changed files. While the Files input has
+   * focus its `scroll` is the one drawn, so a wheel or esc moves on from the rows on screen.
+   */
   readonly shown: ViewState;
   /** textTabLines of the shown tab; on the Files tab, the diff. */
   readonly lines: readonly StyledLine[];
@@ -70,6 +77,8 @@ export interface ViewFrameRequest extends OverviewInputs {
   readonly size: TerminalSize;
   /** Read while the Files tab shows; undefined on every other tab. */
   readonly files: FilesTabData | undefined;
+  /** Draft texts of the shown task; their wrapped rows set the input heights. */
+  readonly drafts: { readonly chat: string; readonly files: string };
 }
 
 /** What each pane of the shown tab draws, keyed by the pane the hit regions name. */
@@ -92,32 +101,48 @@ export function viewPanes(
   }
 }
 
+/** A Files input that grows takes diff rows; the hunk its message names keeps at least one on screen. */
+function scrollUnderInput({ hunk, scroll }: Pick<ViewState, 'hunk' | 'scroll'>, window: DiffWindow): number {
+  return hunkOnScreen(hunk, scroll, window) === hunk ? scroll : scrollToHunk(hunk, scroll, window);
+}
+
 export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
-  const { data, detail, viewState, size, files } = request;
+  const { data, detail, viewState, size, files, drafts } = request;
   const { model } = data;
   const fileCount = detail.files.length;
   const selection = files === undefined ? undefined : filesSelection(files, viewState, size.columns);
-  const shown = selection?.shown ?? resolveView(viewState, fileCount);
+  const resolved = selection?.shown ?? resolveView(viewState, fileCount);
 
   const layout = taskViewLayout({
     ...size,
     headerRows: headerRows(model.header),
     fileNames: detail.files,
     filesTab: selection?.rows,
+    inputRows: {
+      chat: lineInputRowCount(drafts.chat, chatInputWidth(size.columns)),
+      files: lineInputRowCount(drafts.files, filesDiffWidth(size.columns)),
+    },
   });
 
-  const diff = files === undefined ? undefined : diffPane(files, shown, layout.files.diffWidth);
+  const diff = files === undefined ? undefined : diffPane(files, resolved, layout.files.diffWidth);
   const content = { chat: model.chat, files: data.files, logTitle: detail.logTitle, logLines: detail.logLines };
-  const lines = diff?.lines ?? textTabLines(shown, content, layout);
-  const viewport = viewportFor(shown.tab, layout);
-  const scroll = clampScroll(shown.scroll, lines.length, viewport);
+  const lines = diff?.lines ?? textTabLines(resolved, content, layout);
+  const viewport = viewportFor(resolved.tab, layout);
+  const hunkRows = diff?.hunkRows ?? [];
+  const clamped = clampScroll(resolved.scroll, lines.length, viewport);
+  const filesInputFocused = diff !== undefined && resolved.focus === 'input';
+
+  const scroll = filesInputFocused
+    ? scrollUnderInput({ hunk: resolved.hunk, scroll: clamped }, { hunkRows, lineCount: lines.length, viewport })
+    : clamped;
+
+  const shown = filesInputFocused ? { ...resolved, scroll } : resolved;
 
   const { now, timelineView, changes } = request;
   const overview = overviewFrame({ model, state: shown, layout, now, timelineView, changes });
   const { windows } = overview;
 
   const changePaths = selection?.changePaths ?? [];
-  const hunkRows = diff?.hunkRows ?? [];
 
   const focus = {
     fileCount,

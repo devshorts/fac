@@ -8,8 +8,9 @@ import { isQueued } from '../../tasks/task-state.js';
 import { type ChangeSize, diffTotalsLabel } from '../../views/change-size.js';
 import { compactStatusLine, sessionLabel } from '../../views/task-labels.js';
 import { gateHeadingLines } from '../gate-panel/gate-panel-lines.js';
-import { lineInputSpans } from '../line-input-spans.js';
+import { lineInputLines, lineInputRowCount } from '../line-input-spans.js';
 import { promptRoute, type PromptRoute } from '../prompt-route.js';
+import { inputTextRows } from '../screen-layout.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from '../text/styled-text.js';
 import { cutLines, indented, labelledRow, wrapSpans } from '../text/word-wrap.js';
@@ -50,13 +51,13 @@ export interface DetailPaneRequest {
   /** Markdown of the brief's lead paragraph; '' when it has none. */
   readonly briefLead: string;
   readonly width: number;
-  /** Rows the pane shows; only the brief's summary is cut to fit them. */
+  /** Rows the pane shows; the brief's summary is cut to fit them, and the prompt takes at most half. */
   readonly height: number;
 }
 
 export interface DetailPaneLines {
   readonly lines: readonly StyledLine[];
-  /** Index of the prompt's line; undefined when the pane shows no prompt. */
+  /** Index of the prompt's last row; undefined when the pane shows no prompt. */
   readonly promptIndex: number | undefined;
 }
 
@@ -132,10 +133,13 @@ function promptHint(route: PromptRoute, focusKey: string | undefined): string {
   return focusKey === undefined ? PROMPT_HINTS[route] : `${focusKey}: ${PROMPT_HINTS[route]}`;
 }
 
-function promptLine(route: PromptRoute, prompt: DetailPaneRequest['prompt'], width: number): StyledLine {
-  const placeholder = prompt.focused ? '' : promptHint(route, prompt.focusKey);
+function promptLines(route: PromptRoute, { prompt, width, height }: DetailPaneRequest): StyledLine[] {
+  const { draft, focused, focusKey } = prompt;
+  const { text } = draft;
+  const draftRows = lineInputRowCount(text, width);
+  const rows = inputTextRows({ draftRows, paneRows: height, spareRows: height });
 
-  return { spans: lineInputSpans({ text: prompt.draft.text, placeholder, focused: prompt.focused, width }) };
+  return lineInputLines({ text, placeholder: focused ? '' : promptHint(route, focusKey), focused, width, rows });
 }
 
 function changeSpans(changeSize: ChangeSize | undefined): Span[] {
@@ -312,7 +316,7 @@ function startedLines(request: DetailPaneRequest): DetailPaneLines {
   const { view, width } = request;
   const attention = attentionLines(request);
   const route = promptRoute(view.task.status);
-  const prompt = route === undefined ? [] : [promptLine(route, request.prompt, width)];
+  const prompt = route === undefined ? [] : promptLines(route, request);
 
   const lines = sections(
     [...attention, ...prompt],
@@ -320,7 +324,7 @@ function startedLines(request: DetailPaneRequest): DetailPaneLines {
     ...closingSections(request)
   );
 
-  return { lines, promptIndex: route === undefined ? undefined : attention.length };
+  return { lines, promptIndex: route === undefined ? undefined : attention.length + prompt.length - 1 };
 }
 
 /** The pane of a task that has not started says what it is; every other task's says what it needs and has changed. */

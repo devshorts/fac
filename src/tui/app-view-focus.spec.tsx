@@ -196,21 +196,6 @@ describe('Chat input', () => {
     expect(h.frame()).toContain('> xa');
     expect(h.frame()).not.toContain('> xab');
   });
-
-  it('long input scrolls sideways and the box stays three rows', async () => {
-    const h = harness([taskView('T-001', { status: 'running' })]);
-    await h.start();
-    await h.press(KEYS.enter, 'l', KEYS.down);
-
-    const text = `${'word '.repeat(28)}TAILMARK`;
-    await h.type(text);
-    const frame = rows(h);
-
-    expect(frame).toHaveLength(40);
-    expect(frame[40 - 6]).toContain('\u256d');
-    expect(frame[40 - 5]).toContain('TAILMARK');
-    expect(frame[40 - 4]).toContain('\u2570');
-  });
 });
 
 describe('Chat history', () => {

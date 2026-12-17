@@ -263,6 +263,10 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 
 In the Chat and Files inputs, letters are text, so the one-letter keys above work everywhere else.
 
+The Chat and Files inputs and the prompt in the detail pane wrap long text and grow with it, up to eight rows, or fewer
+in a short terminal. A longer draft shows its end, and `^` at its start means that earlier rows are hidden. Enter sends
+all of it.
+
 Which reorder keys reach fac depends on the terminal:
 
 ```text

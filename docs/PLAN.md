@@ -251,11 +251,11 @@ runs, loops and models; with no id, every task plus the median time to merge and
 Task list (needs-you first, then running, then rest; done hidden unless `A`; each needs-you row says what it waits
 for), and under it, at full width, a detail pane for the selected task written for the person: why it needs them (the failing stage, its
 loop count and evidence such as review findings, rebase conflicts or the last stderr lines; or the gate summary and
-every question with its options and their previews), a one-line prompt that messages the task (resuming a stopped
-one), the change size with uncommitted work shown apart, decisions, the PR and artifact links, and one status line
-with time in stage. For a task that has not started (queued, or paused with nothing built) the pane opens instead with
-the full title, why it has not started and the lead paragraph of its brief, cut to the rows left. The pane scrolls as
-one text, with the wheel or from the gate questions, and its last row counts the lines above and below when they do
+every question with its options and their previews), a prompt that messages the task and grows with its text (resuming
+a stopped one), the change size with uncommitted work shown apart, decisions, the PR and artifact links, and one status
+line with time in stage. For a task that has not started (queued, or paused with nothing built) the pane opens instead
+with the full title, why it has not started and the lead paragraph of its brief, cut to the rows left. The pane scrolls
+as one text, with the wheel or from the gate questions, and its last row counts the lines above and below when they do
 not fit. Its scroll belongs to one task and one set of questions, so a change of either starts at the top; focusing or
 typing in the prompt brings the prompt into view. A key moves from the list into the gate questions, where up and down
 highlight the options across questions and scroll past the last one; the keys return to the list when the questions

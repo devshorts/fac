@@ -72,6 +72,7 @@ function viewFrame(viewState: ViewState): ViewFrame {
     detail: { resumeCommand: undefined, files: fileNames, logTitle: 'Log', logLines: [] },
     viewState,
     files: undefined,
+    drafts: { chat: '', files: '' },
     size: SIZE,
     now: new Date('2026-01-01T12:00:00.000Z'),
     timelineView: new StageBarsView(),

@@ -63,6 +63,20 @@ describe('buildDetailPane', () => {
     expect(buildDetailPane(buildOf(GateFixture.validGate('plan'), { stored })).window.scroll).toBe(0);
   });
 
+  it('scrolls just far enough to show every row of a tall prompt', () => {
+    const { lines, window } = buildDetailPane(
+      buildOf(GATE, {
+        prompt: { draft: { text: 'a\nb\nc' }, focused: true, focusKey: undefined },
+        stored: { taskId: 'T-001', gateKey: gateKey(GATE), position: 'prompt' },
+      })
+    );
+
+    const shown = lines.slice(window.scroll, window.scroll + window.viewport).map(lineText);
+
+    expect(window.viewport).toBe(LAYOUT.detailRows - 1);
+    expect(shown.slice(-3)).toEqual(['> a', '  b', '  c ']);
+  });
+
   it('has no options without a gate', () => {
     const { blocks, extent } = buildDetailPane(buildOf(undefined));
 

@@ -4,9 +4,9 @@ import type { LineEditorState } from '../../line-editor.js';
 import { Card } from '../../card.js';
 import { useKeyBindings } from '../../key-bindings-context.js';
 import { useLineInputKeys } from '../../line-input-keys.js';
-import { lineInputSpans } from '../../line-input-spans.js';
-import { FILE_CHAT_INPUT_ROWS, innerWidth } from '../../screen-layout.js';
-import { StyledLineText } from '../../text/styled-line.js';
+import { lineInputLines } from '../../line-input-spans.js';
+import { CARD_CHROME_ROWS, innerWidth } from '../../screen-layout.js';
+import { TextViewport } from '../../text/text-viewport.js';
 import { fileChatPlaceholder, fileChatRoute, type FileChatSubject, fileChatTitle } from './file-chat.js';
 
 export interface FileChatInputProps extends FileChatSubject {
@@ -22,11 +22,13 @@ export interface FileChatInputProps extends FileChatSubject {
   readonly onKeyAction: (action: DispatchedAction) => void;
   /** Outer columns. */
   readonly width: number;
+  /** Outer rows. */
+  readonly height: number;
 }
 
 /** The message input under the diff: where the message goes and the lines it names, then the draft. */
 export function FileChatInput(props: FileChatInputProps) {
-  const { task, file, hunk, persona, focused, draft, onDraftChange, onSubmit, onKeyAction, width } = props;
+  const { task, file, hunk, persona, focused, draft, onDraftChange, onSubmit, onKeyAction, width, height } = props;
   const keyBindings = useKeyBindings();
   const textWidth = innerWidth(width);
   const title = fileChatTitle({ task, file, hunk, persona, width: textWidth });
@@ -43,9 +45,12 @@ export function FileChatInput(props: FileChatInputProps) {
     onKeyAction,
   });
 
+  const rows = height - CARD_CHROME_ROWS;
+  const lines = lineInputLines({ text: draft.text, placeholder, focused, width: textWidth, rows });
+
   return (
-    <Card title={title} headingTone="muted" focused width={width} height={FILE_CHAT_INPUT_ROWS}>
-      <StyledLineText line={{ spans: lineInputSpans({ text: draft.text, placeholder, focused, width: textWidth }) }} />
+    <Card title={title} headingTone="muted" focused width={width} height={height}>
+      <TextViewport lines={lines} scroll={0} height={rows} emptyText="" position={false} />
     </Card>
   );
 }

@@ -3,12 +3,13 @@ import { scrolledBy, type ScrollWindow, scrollWindow } from '../text/scroll-wind
 
 /** Where the pane is scrolled to. It counts only while the pane shows the same task and gate. */
 export interface DetailScroll extends GateIdentity {
-  /** The first visible line, or 'prompt': the smallest scroll that shows the prompt's line. */
+  /** The first visible line, or 'prompt': the smallest scroll that shows all of the prompt. */
   readonly position: number | 'prompt';
 }
 
 export interface DetailPaneExtent extends GateIdentity {
   readonly lineCount: number;
+  /** Index of the prompt's last row. */
   readonly promptIndex: number | undefined;
   /** Rows of the pane, the sign row included. */
   readonly rows: number;

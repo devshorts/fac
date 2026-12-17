@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  chatInputWidth,
   DASHBOARD_CHROME_ROWS,
   DASHBOARD_DETAIL_MIN_ROWS,
   DASHBOARD_LIST_MIN_ROWS,
@@ -10,6 +11,7 @@ import {
   filesDiffWidth,
   type FilesTabRows,
   helpLayout,
+  inputTextRows,
   listWindow,
   listWindowStart,
   nudgeSplit,
@@ -297,5 +299,91 @@ describe('overlayTextRows', () => {
   it('gives no rows when there is room for the heading only', () => {
     expect(overlayTextRows({ viewport: 1 }, 3)).toBe(0);
     expect(overlayTextRows({ viewport: 0 }, 0)).toBe(0);
+  });
+});
+
+describe('inputTextRows', () => {
+  it.each([
+    { name: 'one row per draft row', draftRows: 5, paneRows: 40, spareRows: 40, expected: 5 },
+    { name: 'one row for an empty draft', draftRows: 0, paneRows: 40, spareRows: 40, expected: 1 },
+    { name: 'eight rows at most', draftRows: 30, paneRows: 40, spareRows: 40, expected: 8 },
+    { name: 'at most half of the pane', draftRows: 30, paneRows: 9, spareRows: 9, expected: 4 },
+    { name: 'no row the pane needs', draftRows: 30, paneRows: 16, spareRows: 3, expected: 3 },
+    { name: 'one row when the pane has none to spare', draftRows: 30, paneRows: 1, spareRows: -2, expected: 1 },
+  ])('gives $name', ({ draftRows, paneRows, spareRows, expected }) => {
+    expect(inputTextRows({ draftRows, paneRows, spareRows })).toBe(expected);
+  });
+});
+
+describe('taskViewLayout under a tall draft', () => {
+  function tallLayout(size: { columns: number; rows: number }, draftRows: number, statusRows = 1): TaskViewLayout {
+    return taskViewLayout({
+      ...size,
+      fileNames: [],
+      headerRows: 3,
+      filesTab: { inputOpen: true, statusRows },
+      inputRows: { chat: draftRows, files: draftRows },
+    });
+  }
+
+  it.each([
+    { columns: 80, rows: 15, draftRows: 1, chat: 1, files: 1 },
+    { columns: 80, rows: 15, draftRows: 5, chat: 3, files: 1 },
+    { columns: 80, rows: 15, draftRows: 30, chat: 3, files: 1 },
+    { columns: 80, rows: 24, draftRows: 5, chat: 5, files: 4 },
+    { columns: 80, rows: 24, draftRows: 8, chat: 8, files: 4 },
+    { columns: 80, rows: 24, draftRows: 30, chat: 8, files: 4 },
+    { columns: 120, rows: 40, draftRows: 5, chat: 5, files: 5 },
+    { columns: 120, rows: 40, draftRows: 8, chat: 8, files: 8 },
+    { columns: 120, rows: 40, draftRows: 30, chat: 8, files: 8 },
+  ])('gives $draftRows rows $chat in Chat and $files in Files at $columns x $rows', expected => {
+    const { draftRows, chat, files, ...size } = expected;
+    const layout = tallLayout(size, draftRows);
+
+    expect(layout.chatInputRows).toBe(chat + 2);
+    expect(layout.files.input?.height).toBe(files + 3);
+    expect(taskViewPaneBoxes(layout).chatInput.height).toBe(layout.chatInputRows);
+  });
+
+  it.each([
+    { columns: 80, rows: 24, history: 5, diff: 1 },
+    { columns: 120, rows: 40, history: 21, diff: 18 },
+  ])('leaves $history history rows and $diff diff rows at $columns x $rows', ({ history, diff, ...size }) => {
+    const layout = tallLayout(size, 30);
+
+    expect(layout.chatViewport).toBe(history);
+    expect(layout.files.diffViewport).toBe(diff);
+    expect(layout.files.diffViewportUnderInput).toBe(diff);
+  });
+
+  it('keeps both inputs inside the panel', () => {
+    const layout = tallLayout({ columns: 80, rows: 24 }, 30);
+    const { panel, chatInput } = taskViewPaneBoxes(layout);
+    const { input } = layout.files;
+
+    expect(chatInput.y + chatInput.height).toBe(panel.y + panel.height - 1);
+    expect((input?.y ?? 0) + (input?.height ?? 0)).toBe(panel.y + panel.height);
+  });
+
+  it('takes the rows of a wrapped error from the Files input before the last diff row', () => {
+    const { files } = tallLayout({ columns: 80, rows: 24 }, 4, 3);
+
+    expect(files.input?.height).toBe(2 + 3);
+    expect(files.diffViewport).toBe(1);
+  });
+
+  it('lays one-row drafts out as no drafts', () => {
+    const size = { columns: 80, rows: 24 };
+    const input = { ...size, headerRows: 3 as const, fileNames: [] };
+
+    expect(taskViewLayout({ ...input, inputRows: { chat: 1, files: 1 } })).toEqual(taskViewLayout(input));
+  });
+});
+
+describe('chatInputWidth', () => {
+  it('is the text width of the Chat input box', () => {
+    const { chatInput } = taskViewPaneBoxes(viewLayout({ columns: 80, rows: 24 }));
+
+    expect(chatInputWidth(80)).toBe(chatInput.width - 4);
   });
 });

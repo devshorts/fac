@@ -359,6 +359,7 @@ export function App({
           now: env.now(),
           timelineView: stageTimelineView,
           changes,
+          drafts: { chat: chatDrafts.of(viewed?.task.id).text, files: filesTab.draft.text },
         });
 
   const approvalFileShown =
@@ -925,8 +926,13 @@ export function App({
     return sent;
   };
 
-  const chatInput: ReactNode =
-    frame === undefined || viewed === undefined ? null : (
+  const chatInput = (): ReactNode => {
+    if (frame === undefined || viewed === undefined) {
+      return null;
+    }
+    const box = taskViewPaneBoxes(frame.layout).chatInput;
+
+    return (
       <ChatInput
         focused={inputFocused}
         persona={stagePersona(configForTask(app.config, viewed.task), viewed.task.stage)?.persona}
@@ -936,9 +942,11 @@ export function App({
         }}
         onSubmit={sendFromChat}
         onKeyAction={runAction}
-        width={taskViewPaneBoxes(frame.layout).chatInput.width}
+        width={box.width}
+        height={box.height}
       />
     );
+  };
 
   const fileChatInput = (): ReactNode => {
     const diff = frame?.files?.diff;
@@ -964,6 +972,7 @@ export function App({
         }}
         onKeyAction={runAction}
         width={input.width}
+        height={input.height}
       />
     );
   };
@@ -1069,7 +1078,7 @@ export function App({
           overviewLayout={frame.overview}
           overviewWindows={frame.windows}
           selectedLinkRow={selectedLinkRow(frame)}
-          chatInput={chatInput}
+          chatInput={chatInput()}
           files={frame.files}
           fileChatInput={fileChatInput()}
         />

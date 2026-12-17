@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { TaskView } from '../engine/engine-contracts.js';
 
 import { type FactoryConfig, WorkflowSchema } from '../config/schema.js';
+import { changedFile, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { agentRun, commandRun, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { numberedLines } from '../testing/numbered-lines.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
@@ -183,6 +184,30 @@ describe('clicks', () => {
     expect(h.frame()).toContain('> plan.md');
     expect(h.frame()).toContain('Plan title');
     expect(h.tabCue()).toBe('panel');
+  });
+
+  it('keeps a tall Files input focused from any row', async () => {
+    const h = harness([taskView('T-001', { status: 'running' })]);
+    h.app.changeSet.mockReturnValue(sampleChangeSet([changedFile('a.ts')]));
+    await h.start();
+    await h.press(KEYS.enter, 'l', 'l', 'l', 'l', KEYS.down, 'm', 'word '.repeat(55));
+    const title = h.cellOf('To planner: a.ts');
+    const inputRows = Array.from({ length: 5 + 3 }, (_, index) => title.y - 1 + index);
+
+    expect(
+      h
+        .frame()
+        .split('\n')
+        [inputRows.at(-1) ?? 0]?.slice(title.x - 2)
+    ).toMatch(/^\u2570/);
+
+    for (const y of inputRows) {
+      await h.click({ x: title.x, y });
+      expect(h.footerRow()).toContain('esc leave input');
+    }
+    await h.click({ x: title.x, y: title.y - 2 });
+
+    expect(h.footerRow()).toContain('esc back to files');
   });
 
   it('never types a mouse report into the Chat input', async () => {

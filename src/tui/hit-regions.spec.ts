@@ -228,6 +228,30 @@ describe('taskViewRegions', () => {
     expect(hitTest(regions, { x: 10, y: 6 + 28 + 1 })).toEqual(pane('chat-input'));
   });
 
+  it('maps every row of a tall input', () => {
+    const layout = taskViewLayout({
+      columns: 120,
+      rows: 40,
+      fileNames: [],
+      headerRows: 3,
+      filesTab: { inputOpen: true, statusRows: 1 },
+      inputRows: { chat: 5, files: 5 },
+    });
+
+    const panesDown = (state: Partial<ViewState>) =>
+      Array.from({ length: 40 }, (_, y) => hitTest(regionsFor(state, { layout }), { x: 60, y })).map(target =>
+        target?.kind === 'pane' ? target.pane : undefined
+      );
+
+    const chat = panesDown({ tab: 'chat', focus: 'input' });
+    const files = panesDown({ tab: 'files', focus: 'input' });
+
+    expect(chat.filter(name => name === 'chat-input')).toHaveLength(7);
+    expect(chat[chat.indexOf('chat-input') - 1]).toBe('chat-history');
+    expect(files.filter(name => name === 'files-input')).toHaveLength(8);
+    expect(files[files.indexOf('files-input') - 1]).toBe('files-diff');
+  });
+
   it('maps Brief and Log to one text pane', () => {
     expect(hitTest(regionsFor({ tab: 'brief' }), { x: 10, y: 20 })).toEqual(pane('text'));
     expect(hitTest(regionsFor({ tab: 'log' }), { x: 10, y: 4 })).toBeUndefined();

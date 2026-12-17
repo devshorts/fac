@@ -12,6 +12,7 @@ import { dashboardRows } from '../views/task-order.js';
 import { hitTest, overviewPane } from './hit-regions.js';
 import { CARD_BODY_TOP, CARD_CHROME_ROWS, panelTop, type TerminalSize } from './screen-layout.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
+import { stepMouse } from './task-view/task-view-focus.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
 import { INITIAL_VIEW, OVERVIEW_CARDS, type ViewState } from './task-view/task-view-state.js';
 import { lineText, span } from './text/styled-text.js';
@@ -20,6 +21,7 @@ import { buildDashboardFrame, buildViewFrame, selectedLinkOf, selectedLinkRow, v
 const PR_URL = 'https://github.com/acme/app/pull/6';
 const ARTIFACT_URL = 'https://claude.ai/artifact/abc';
 const SIZE = { columns: 80, rows: 30 };
+const NO_DRAFTS = { chat: '', files: '' };
 
 /** What a frame draws the Overview from, at a fixed time and before the first read of the changes. */
 const OVERVIEW_INPUTS = {
@@ -62,6 +64,7 @@ function frameAt(state: Partial<ViewState>) {
     viewState: { ...INITIAL_VIEW, ...state },
     size: SIZE,
     files: undefined,
+    drafts: NO_DRAFTS,
   });
 }
 
@@ -105,6 +108,7 @@ describe('the Decisions card of buildViewFrame', () => {
       viewState: { ...INITIAL_VIEW, focus: 'panel', card: 'decisions' },
       size: SIZE,
       files: undefined,
+      drafts: NO_DRAFTS,
     });
 
     expect(frame.windows.cards.decisions.lines).toHaveLength(3);
@@ -117,7 +121,7 @@ describe('buildViewFrame on the Files tab', () => {
     hunks: [1, 50].map(start => changedHunk({ start, lines: Array.from({ length: 11 }, () => '+x') })),
   });
 
-  function filesFrameAt(state: Partial<ViewState>, message?: FileChatStatus) {
+  function filesFrameAt(state: Partial<ViewState>, message?: FileChatStatus, draft = '') {
     return buildViewFrame({
       ...OVERVIEW_INPUTS,
       data: viewData(),
@@ -129,6 +133,7 @@ describe('buildViewFrame on the Files tab', () => {
         message,
         keys: { reload: 'u', showMore: 'e' },
       },
+      drafts: { chat: '', files: draft },
     });
   }
 
@@ -161,6 +166,41 @@ describe('buildViewFrame on the Files tab', () => {
     expect(failed.files?.status).toHaveLength(2);
     expect(failed.focus.viewport).toBe(plain.focus.viewport - 1);
   });
+
+  /** The second hunk selected, with its header on the last diff row above a one-row input. */
+  const AT_THE_BOTTOM: Partial<ViewState> = { focus: 'input', hunk: 1, scroll: 5 };
+  const FOUR_ROWS = 'a\nb\nc\nd';
+
+  it('keeps the selected hunk on screen as the input grows', () => {
+    const before = filesFrameAt(AT_THE_BOTTOM);
+    expect(before.scroll).toBe(5);
+    expect(before.scroll + before.focus.viewport - 1).toBe(before.focus.hunkRows[1]);
+
+    const grown = filesFrameAt(AT_THE_BOTTOM, undefined, FOUR_ROWS);
+
+    expect(grown.layout.files.input?.height).toBe(4 + 3);
+    expect(grown.scroll).toBe(grown.focus.hunkRows[1]);
+    expect(grown.shown.scroll).toBe(grown.scroll);
+  });
+
+  it('scrolls from the displayed row with the wheel', () => {
+    const { shown, scroll, focus } = filesFrameAt(AT_THE_BOTTOM, undefined, FOUR_ROWS);
+
+    const { state } = stepMouse(
+      shown,
+      {
+        event: { kind: 'wheel', button: 'down', x: 5, y: 20 },
+        target: { kind: 'pane', pane: 'files-diff', row: undefined },
+      },
+      focus
+    );
+
+    expect(state.scroll).toBe(scroll + 3);
+  });
+
+  it('leaves the diff where it is while the input is closed', () => {
+    expect(filesFrameAt({ hunk: 0, scroll: 15 }, undefined, FOUR_ROWS).scroll).toBe(12);
+  });
 });
 
 describe('buildViewFrame on a Files tree longer than its card', () => {
@@ -181,6 +221,7 @@ describe('buildViewFrame on a Files tree longer than its card', () => {
         message: undefined,
         keys: { reload: 'u', showMore: 'e' },
       },
+      drafts: NO_DRAFTS,
     });
 
     const { list } = frame.layout.files;

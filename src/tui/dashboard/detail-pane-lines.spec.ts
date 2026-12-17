@@ -216,6 +216,28 @@ describe('the prompt line', () => {
     expect(detailPaneLines(state as DetailPaneRequest).promptIndex).toBeUndefined();
   });
 
+  it('wraps a long draft under the attention text and names its last row', () => {
+    const draft = { text: 'one two three four five six' };
+    const prompt = { draft, focused: true, focusKey: 'm' };
+    const running = STATES.running as DetailPaneRequest;
+
+    const { lines, promptIndex } = detailPaneLines({ ...running, prompt, width: 20 });
+
+    expect(lines.slice(0, 2).map(lineText)).toEqual(['> one two three', '  four five six ']);
+    expect(promptIndex).toBe(1);
+    expect(lineText(lineAt(lines, 2))).toBe('');
+  });
+
+  it('gives a long draft at most half of the pane and shows its end', () => {
+    const prompt = { draft: { text: 'a\nb\nc\nd\ne' }, focused: false, focusKey: 'm' };
+    const running = STATES.running as DetailPaneRequest;
+
+    const { lines, promptIndex } = detailPaneLines({ ...running, prompt, height: 9 });
+
+    expect(lines.slice(0, 4).map(lineText)).toEqual(['^ b', '  c', '  d', '  e']);
+    expect(promptIndex).toBe(3);
+  });
+
   it('follows the summary of a gate with no questions without a blank row', () => {
     const lines = texts(gateRequest({ ...GateFixture.validGate('plan'), questions: [] }));
 

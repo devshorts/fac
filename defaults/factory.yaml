@@ -81,6 +81,11 @@ vars:
   # with && only; put pipes, redirects and $ in a script. Leave empty to have the builder find the checks
   # in the repo. claude task-files personas may run exactly this command unless they set runsCheck: false.
   check: ''
+  # A quick check the merge stage runs on the branch rebased onto the latest base, right before it merges,
+  # e.g. 'pnpm install --frozen-lockfile --prefer-offline && pnpm typecheck'; it runs in a fresh checkout, so
+  # install what it needs. CI ran against an older base, so this catches two merges that break the base
+  # together. Leave empty to merge without it.
+  mergeCheck: ''
 
 stages:
   - name: intake
@@ -235,6 +240,25 @@ stages:
             echo "commits on origin/$FAC_BASE_BRANCH since the merge base:" >&2
             git log --oneline -n 20 "HEAD..origin/$FAC_BASE_BRANCH" >&2
             exit 1
+          fi
+          # CI ran against an older base; check the branch as it will land so two merges cannot break the base together.
+          if [ -n "$FAC_VAR_MERGE_CHECK" ]; then
+            checked_base="$(git rev-parse "origin/$FAC_BASE_BRANCH")"
+            if ! (cd "$trial" && sh -c "$FAC_VAR_MERGE_CHECK") >&2; then
+              echo "$FAC_BRANCH rebased onto origin/$FAC_BASE_BRANCH fails vars.mergeCheck; rebase onto it and fix what fails" >&2
+              exit 1
+            fi
+            # Another merge can land while the check runs; check the new base before merging onto it.
+            git fetch origin "$FAC_BASE_BRANCH" >&2
+            if [ "$(git rev-parse "origin/$FAC_BASE_BRANCH")" != "$checked_base" ]; then
+              if [ "$attempt" -ge 3 ]; then
+                echo "origin/$FAC_BASE_BRANCH kept moving during vars.mergeCheck; try the merge again" >&2
+                exit 1
+              fi
+              attempt=$((attempt + 1))
+              git -C "$trial" reset --quiet --hard "$head"
+              continue
+            fi
           fi
           if merge_output="$(gh pr merge "$FAC_BRANCH" --squash 2>&1)"; then
             printf '%s\n' "$merge_output" >&2

@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { ShellRunResult } from '../process/process-launcher.js';
 import type { TaskState } from '../tasks/task-state.js';
 
+import { varEnvName } from '../config/command-env-names.js';
 import { buildCommandEnv } from '../engine/command-env.js';
 import { processEnvironment } from '../env/process.environment.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
@@ -118,12 +119,13 @@ export class StageScriptRepo {
     this.store.removeTaskFile(this.task.id, name);
   }
 
-  /** Runs the stage's `run` script from defaults/factory.yaml. The run log goes to a temp dir outside the repo. */
-  runStage(stage: ShippedCommandStage): Promise<ShellRunResult> {
+  /** Runs the stage's `run` script from defaults/factory.yaml, with `vars` overriding its vars. The run log goes to a temp dir outside the repo. */
+  runStage(stage: ShippedCommandStage, vars: Record<string, string> = {}): Promise<ShellRunResult> {
     const config = ShippedConfig.load();
 
     const env = {
       ...buildCommandEnv({ task: this.task, workflow: config.workflow, paths: this.repo.paths, cliArgv: this.cliArgv }),
+      ...Object.fromEntries(Object.entries(vars).map(([key, value]) => [varEnvName(key), value])),
       PATH: `${this.gh.binDir}:${processEnvironment().PATH ?? ''}`,
     };
 

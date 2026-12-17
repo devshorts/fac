@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { parseBlockedReason } from '../engine/blocked-report.js';
@@ -351,6 +353,50 @@ describe('shipped merge stage when the base branch moves', () => {
 
     expect(result.exitCode).not.toBe(0);
     expect(stage.gh.calls().filter(call => call.startsWith('pr merge'))).toHaveLength(1);
+  });
+});
+
+describe('shipped merge stage check', () => {
+  it('runs vars.mergeCheck in the rebased copy and merges when it passes', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });
+
+    const result = await stage.runStage('merge', {
+      mergeCheck: 'grep -q "main change" shared.txt && test -f feature.txt',
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+  });
+
+  it('checks again on the new base when the base moved during the check', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    const pending = stage.repo.cloneOrigin();
+    stage.repo.commitIn(pending, { files: { 'other.txt': 'merged meanwhile\n' }, message: 'merged meanwhile' });
+    const runs = path.join(pending, 'check-runs');
+    const check = `echo run >> ${runs}; [ "$(wc -l < ${runs})" -gt 1 ] || git -C ${pending} push -q origin main`;
+
+    const result = await stage.runStage('merge', { mergeCheck: check });
+
+    expect(result.exitCode).toBe(0);
+    expect(fs.readFileSync(runs, 'utf8')).toBe('run\nrun\n');
+    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+  });
+
+  it('fails without merging when vars.mergeCheck fails on the rebased copy', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    const before = stage.head();
+
+    const result = await stage.runStage('merge', { mergeCheck: 'echo "type error in feature.txt" >&2; exit 2' });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+    expect(result.tail.join('\n')).toContain('type error in feature.txt');
+    expect(result.tail.join('\n')).toContain('fails vars.mergeCheck');
+    expect(stage.head()).toBe(before);
   });
 });
 

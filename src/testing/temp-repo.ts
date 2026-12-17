@@ -34,6 +34,7 @@ export class TempRepo {
     return this.origin;
   }
 
+  private readonly clones: string[] = [];
   private origin: string | undefined;
 
   private constructor(readonly root: string) {
@@ -105,6 +106,16 @@ export class TempRepo {
     }
   }
 
+  /** A clone of origin on main, with the committer set; remove() deletes it. */
+  cloneOrigin(): string {
+    const clone = makeTempDir('fac-clone-');
+    this.clones.push(clone);
+    runGit(clone, ['clone', '-q', '-b', 'main', this.requireOrigin(), '.']);
+    configureCommitter(clone);
+
+    return clone;
+  }
+
   commitAll(message: string): void {
     this.commitIn(this.root, { files: {}, message });
   }
@@ -136,9 +147,13 @@ export class TempRepo {
     return runGit(this.requireOrigin(), args);
   }
 
-  /** Also removes the bare origin when present. */
+  /** Also removes the bare origin and the clones of it, when present. */
   remove(): void {
     fs.rmSync(this.root, { recursive: true, force: true });
+
+    for (const clone of this.clones) {
+      fs.rmSync(clone, { recursive: true, force: true });
+    }
     if (this.origin !== undefined) {
       fs.rmSync(this.origin, { recursive: true, force: true });
     }

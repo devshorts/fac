@@ -1,5 +1,5 @@
-import type { TaskListContent } from './task-list-content.js';
-import type { TaskFold, TaskListEntry } from './task-list-window.js';
+import type { GraphListContent } from './task-list-content.js';
+import type { GraphTaskEntry, TaskFold } from './task-list-window.js';
 
 import { alsoWaitsForLabel } from '../../graph/dependency-graph.js';
 import { taskNodeMark } from '../../graph/task-node-mark.js';
@@ -28,10 +28,8 @@ export interface TaskGraphColumns {
   readonly status: number;
 }
 
-type TaskEntry = Extract<TaskListEntry, { kind: 'task' }>;
-
 interface GraphLineRequest {
-  readonly entry: TaskEntry;
+  readonly entry: GraphTaskEntry;
   readonly columns: TaskGraphColumns;
   readonly width: number;
   readonly selected: boolean;
@@ -39,13 +37,9 @@ interface GraphLineRequest {
   readonly highlighted: boolean;
 }
 
-function prefixOf(entry: TaskListEntry): string {
-  return (entry.kind === 'task' ? entry.node?.prefix : undefined) ?? '';
-}
-
 /** Columns sized over every line of the graph, so they do not move while it scrolls. */
-export function taskGraphColumns(content: TaskListContent, width: number): TaskGraphColumns {
-  const longest = Math.max(0, ...content.entries.map(entry => prefixOf(entry).length));
+export function taskGraphColumns(content: GraphListContent, width: number): TaskGraphColumns {
+  const longest = Math.max(0, ...content.entries.map(entry => entry.node.prefix.length));
   const tree = Math.min(longest + MARK_WIDTH, Math.floor(width / 2));
   const room = width - tree - FOLD_MARKER_WIDTH - ID_WIDTH - MIN_TITLE_WIDTH;
 
@@ -63,9 +57,9 @@ function fittedPrefix(prefix: string, width: number): string {
 }
 
 /** Dim lines, then the task's mark in the tone of its status, padded to the tree column. */
-function treeSpans(entry: TaskEntry, columns: TaskGraphColumns): Span[] {
+function treeSpans(entry: GraphTaskEntry, columns: TaskGraphColumns): Span[] {
   const { view } = entry.row;
-  const prefix = fittedPrefix(prefixOf(entry), columns.tree - MARK_WIDTH);
+  const prefix = fittedPrefix(entry.node.prefix, columns.tree - MARK_WIDTH);
   const padding = ' '.repeat(columns.tree - MARK_WIDTH - prefix.length);
 
   return [span(prefix, 'dim'), span(taskNodeMark(view), statusTone(view)), span(padding, 'dim')].filter(
@@ -83,10 +77,10 @@ function hiddenSpans(fold: TaskFold): Span[] {
 }
 
 /** The title and the links to other tasks within `width`; the title is cut first. */
-function titleSpans(entry: TaskEntry, request: { width: number; highlighted: boolean }): Span[] {
+function titleSpans(entry: GraphTaskEntry, request: { width: number; highlighted: boolean }): Span[] {
   const { node, row } = entry;
-  const partOf = node?.parent === undefined ? '' : ` (part of ${node.parent})`;
-  const links = [alsoWaitsForLabel(node?.alsoWaitsFor ?? []), partOf].filter(text => text !== '');
+  const partOf = node.parent === undefined ? '' : ` (part of ${node.parent})`;
+  const links = [alsoWaitsForLabel(node.alsoWaitsFor), partOf].filter(text => text !== '');
   const link = links.map(text => span(text, 'dim'));
   const title = span(row.view.task.title, request.highlighted ? 'cyan' : 'text');
   const fitted = truncateSpans([title], request.width - spansWidth(link));
@@ -94,9 +88,9 @@ function titleSpans(entry: TaskEntry, request: { width: number; highlighted: boo
   return [...fitted, ...truncateSpans(link, request.width - spansWidth(fitted))];
 }
 
-function taskSpans(entry: TaskEntry, { columns, width, highlighted }: GraphLineRequest): Span[] {
+function taskSpans(entry: GraphTaskEntry, { columns, width, highlighted }: GraphLineRequest): Span[] {
   const { view } = entry.row;
-  const fold = entry.node?.fold ?? { kind: 'none' };
+  const { fold } = entry.node;
 
   const fixed = clipSpans(
     [

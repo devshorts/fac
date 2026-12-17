@@ -7,6 +7,7 @@ import { taskView } from '../../testing/fake-factory-app.js';
 import { dashboardRows } from '../../views/task-order.js';
 import {
   flatListContent,
+  type GraphListContent,
   graphListContent,
   keptSelection,
   selectedIn,
@@ -16,14 +17,12 @@ import {
 function graphOf(
   views: readonly TaskView[],
   { doneParents = [], collapsed = [] }: { doneParents?: readonly string[]; collapsed?: readonly string[] } = {}
-): TaskListContent {
+): GraphListContent {
   return graphListContent(dashboardRows(views, true), new Set(doneParents), new Set(collapsed));
 }
 
-function foldsIn(content: TaskListContent): Record<string, TaskFold | undefined> {
-  return Object.fromEntries(
-    content.entries.flatMap(entry => (entry.kind === 'task' ? [[entry.row.view.task.id, entry.node?.fold]] : []))
-  );
+function foldsIn(content: GraphListContent): Record<string, TaskFold | undefined> {
+  return Object.fromEntries(content.entries.map(entry => [entry.row.view.task.id, entry.node.fold]));
 }
 
 function taskIds(content: TaskListContent): string[] {
@@ -44,18 +43,21 @@ describe('flatListContent', () => {
 
     const content = flatListContent(rows);
 
+    expect(content.mode).toBe('flat');
     expect(content.rows).toEqual(rows);
     expect(content.entries.map(entry => entry.kind)).toEqual(['heading', 'task', 'task', 'task', 'task']);
-    expect(content.dependencies).toBeUndefined();
-    expect(content.graph).toBeUndefined();
+    expect(content).not.toHaveProperty('dependencies');
+    expect(content).not.toHaveProperty('graph');
   });
 });
 
 describe('graphListContent', () => {
+  it('is in graph mode', () => {
+    expect(graphOf(JOINED).mode).toBe('graph');
+  });
+
   it('puts each task under the first one it waits for and keeps the others', () => {
-    const nodes = graphOf(JOINED).entries.flatMap(entry =>
-      entry.kind === 'task' ? [[entry.row.view.task.id, entry.node?.prefix, entry.node?.alsoWaitsFor]] : []
-    );
+    const nodes = graphOf(JOINED).entries.map(({ row, node }) => [row.view.task.id, node.prefix, node.alsoWaitsFor]);
 
     expect(nodes).toEqual([
       ['T-083', '', []],
@@ -71,15 +73,13 @@ describe('graphListContent', () => {
       taskView('T-002', { status: 'ready', queueRank: 'a1' }),
     ]);
 
-    const drawn = content.entries.flatMap(entry => (entry.kind === 'task' ? [entry] : []));
-
     expect(taskIds(content)).toEqual(['T-002', 'T-001']);
-    expect(drawn.map(entry => entry.row)).toEqual(content.rows);
-    expect(drawn.map(entry => entry.index)).toEqual([0, 1]);
+    expect(content.entries.map(entry => entry.row)).toEqual(content.rows);
+    expect(content.entries.map(entry => entry.index)).toEqual([0, 1]);
   });
 
   it('maps each drawn task to the tasks it waits for', () => {
-    expect(graphOf(JOINED).dependencies?.get('T-085')).toEqual(['T-084', 'T-073']);
+    expect(graphOf(JOINED).dependencies.get('T-085')).toEqual(['T-084', 'T-073']);
   });
 
   it('shows only the done tasks an open task waits for, and no cancelled task', () => {
@@ -103,11 +103,7 @@ describe('graphListContent', () => {
       { doneParents: ['T-008'] }
     );
 
-    expect(entries.map(entry => (entry.kind === 'task' ? entry.node?.parent : entry.kind))).toEqual([
-      'T-008',
-      undefined,
-      undefined,
-    ]);
+    expect(entries.map(entry => entry.node.parent)).toEqual(['T-008', undefined, undefined]);
   });
 });
 

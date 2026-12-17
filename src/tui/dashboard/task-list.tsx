@@ -1,5 +1,5 @@
 import type { TaskView } from '../../engine/engine-contracts.js';
-import type { TaskListContent } from './task-list-content.js';
+import type { FlatListContent, GraphListContent, TaskListContent } from './task-list-content.js';
 
 import { linkedTasks } from '../../graph/linked-tasks.js';
 import { Card } from '../card.js';
@@ -10,7 +10,7 @@ import { TextViewport } from '../text/text-viewport.js';
 import { type DashboardLayout, dividerEdge } from './dashboard-layout.js';
 import { taskGraphColumns, taskGraphLine } from './task-graph-lines.js';
 import { taskRowColumns, taskRowEntries, taskRowLine } from './task-list-lines.js';
-import { type TaskListEntry, taskListWindow } from './task-list-window.js';
+import { type FlatListEntry, type GraphTaskEntry, taskListWindow } from './task-list-window.js';
 
 export interface TaskListProps {
   readonly content: TaskListContent;
@@ -25,7 +25,9 @@ export interface TaskListProps {
   readonly dividerActive: boolean;
 }
 
-function flatLines(props: TaskListProps, visible: readonly TaskListEntry[]): StyledLine[] {
+type ListProps<Content extends TaskListContent> = Omit<TaskListProps, 'content'> & { readonly content: Content };
+
+function flatLines(props: ListProps<FlatListContent>, visible: readonly FlatListEntry[]): StyledLine[] {
   const { content, selectedId, waitingFor, layout } = props;
   const entries = taskRowEntries(content.rows, waitingFor);
   const columns = taskRowColumns(entries, layout.listWidth);
@@ -47,15 +49,17 @@ function flatLines(props: TaskListProps, visible: readonly TaskListEntry[]): Sty
 }
 
 function graphLines(
-  { content, selectedId, layout }: TaskListProps,
-  request: { visible: readonly TaskListEntry[]; linked: ReadonlySet<string> }
+  { content, selectedId, layout }: ListProps<GraphListContent>,
+  visible: readonly GraphTaskEntry[]
 ): StyledLine[] {
   const columns = taskGraphColumns(content, layout.listWidth);
 
-  return request.visible.map(entry => {
-    if (entry.kind === 'heading') {
-      return plainLine(entry.text, 'dim');
-    }
+  const linked =
+    selectedId === undefined
+      ? new Set<string>()
+      : linkedTasks(content.dependencies, selectedId, content.graph.hiddenUnder);
+
+  return visible.map(entry => {
     const taskId = entry.row.view.task.id;
 
     return taskGraphLine({
@@ -63,7 +67,7 @@ function graphLines(
       columns,
       width: layout.listWidth,
       selected: taskId === selectedId,
-      highlighted: request.linked.has(taskId),
+      highlighted: linked.has(taskId),
     });
   });
 }
@@ -76,20 +80,15 @@ function listLines(props: TaskListProps): StyledLine[] {
     0
   );
 
-  const visible = taskListWindow(content.entries, selected, layout.listRows);
-  const { dependencies, graph } = content;
-  if (dependencies === undefined || graph === undefined) {
-    return flatLines(props, visible);
+  if (content.mode === 'graph') {
+    return graphLines({ ...props, content }, taskListWindow(content.entries, selected, layout.listRows));
   }
 
-  const linked =
-    selectedId === undefined ? new Set<string>() : linkedTasks(dependencies, selectedId, graph.hiddenUnder);
-
-  return graphLines(props, { visible, linked });
+  return flatLines({ ...props, content }, taskListWindow(content.entries, selected, layout.listRows));
 }
 
 function listTitle({ content, showAll, search }: TaskListProps): string {
-  if (content.dependencies !== undefined) {
+  if (content.mode === 'graph') {
     return 'Tasks (graph)';
   }
 
@@ -107,7 +106,7 @@ function emptyText({ content, search, layout }: TaskListProps, newTaskKey: strin
     return noMatchText('task', { text: search, width: layout.listWidth });
   }
 
-  return noTasksText(content.dependencies === undefined ? 'tasks' : 'open tasks', newTaskKey);
+  return noTasksText(content.mode === 'graph' ? 'open tasks' : 'tasks', newTaskKey);
 }
 
 /**

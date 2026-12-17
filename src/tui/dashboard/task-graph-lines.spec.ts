@@ -24,21 +24,16 @@ function graphLines(views: readonly TaskView[], options: DrawOptions = {}): Styl
   const content = graphListContent(dashboardRows(views, true), new Set(doneParents), new Set(collapsed));
   const columns = taskGraphColumns(content, width);
 
-  return content.entries.flatMap(entry => {
-    if (entry.kind === 'heading') {
-      return [];
-    }
+  return content.entries.map(entry => {
     const taskId = entry.row.view.task.id;
 
-    return [
-      taskGraphLine({
-        entry,
-        columns,
-        width,
-        selected: taskId === selectedId,
-        highlighted: taskId === highlightedId,
-      }),
-    ];
+    return taskGraphLine({
+      entry,
+      columns,
+      width,
+      selected: taskId === selectedId,
+      highlighted: taskId === highlightedId,
+    });
   });
 }
 

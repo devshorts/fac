@@ -3,23 +3,32 @@ import type { DashboardRow } from '../../views/task-order.js';
 
 import { type CollapsibleGraph, collapsibleGraph } from '../../graph/collapsible-graph.js';
 import { drawnDependencies } from '../../graph/linked-tasks.js';
-import { type TaskFold, taskListEntries, type TaskListEntry } from './task-list-window.js';
+import { type FlatListEntry, type GraphTaskEntry, type TaskFold, taskListEntries } from './task-list-window.js';
 
-export type TaskListMode = 'flat' | 'graph';
-
-/** What the task list shows; drawing, selection, scrolling and mouse hits all read the same one. */
-export interface TaskListContent {
-  /** The tasks shown, in list order; TaskListEntry.index points into it. */
+export interface FlatListContent {
+  readonly mode: 'flat';
+  /** The tasks shown, in list order; the index of a task entry points into it. */
   readonly rows: readonly DashboardRow[];
-  readonly entries: readonly TaskListEntry[];
-  /** Drawn task id -> ids it waits for, drawn or hidden; undefined in the flat list. */
-  readonly dependencies: ReadonlyMap<string, readonly string[]> | undefined;
-  /** Undefined in the flat list. */
-  readonly graph: CollapsibleGraph | undefined;
+  readonly entries: readonly FlatListEntry[];
 }
 
-export function flatListContent(rows: readonly DashboardRow[]): TaskListContent {
-  return { rows, entries: taskListEntries(rows), dependencies: undefined, graph: undefined };
+export interface GraphListContent {
+  readonly mode: 'graph';
+  /** The tasks drawn, in list order; the index of an entry points into it. */
+  readonly rows: readonly DashboardRow[];
+  readonly entries: readonly GraphTaskEntry[];
+  /** Drawn task id -> ids it waits for, drawn or hidden. */
+  readonly dependencies: ReadonlyMap<string, readonly string[]>;
+  readonly graph: CollapsibleGraph;
+}
+
+/** What the task list shows; drawing, selection, scrolling and mouse hits all read the same one. */
+export type TaskListContent = FlatListContent | GraphListContent;
+
+export type TaskListMode = TaskListContent['mode'];
+
+export function flatListContent(rows: readonly DashboardRow[]): FlatListContent {
+  return { mode: 'flat', rows, entries: taskListEntries(rows) };
 }
 
 type RowsById = ReadonlyMap<string, DashboardRow>;
@@ -48,7 +57,7 @@ export function graphListContent(
   rows: readonly DashboardRow[],
   doneParents: ReadonlySet<string>,
   collapsed: ReadonlySet<string>
-): TaskListContent {
+): GraphListContent {
   const tasks = rows.map(row => row.view.task);
   const graph = collapsibleGraph(tasks, collapsed);
   const drawnIds = graph.rows.map(row => row.taskId);
@@ -56,7 +65,7 @@ export function graphListContent(
   const drawnRows = drawnIds.flatMap(id => rowOf.get(id) ?? []);
   const indexOf = new Map(drawnIds.map((id, index) => [id, index]));
 
-  const entries = graph.rows.flatMap(({ taskId, prefix, alsoWaitsFor }): TaskListEntry[] => {
+  const entries = graph.rows.flatMap(({ taskId, prefix, alsoWaitsFor }): GraphTaskEntry[] => {
     const row = rowOf.get(taskId);
     const index = indexOf.get(taskId);
     if (row === undefined || index === undefined) {
@@ -70,6 +79,7 @@ export function graphListContent(
   });
 
   return {
+    mode: 'graph',
     rows: drawnRows,
     entries,
     dependencies: drawnDependencies(tasks, new Set(drawnIds), graph.hiddenUnder),
@@ -77,16 +87,21 @@ export function graphListContent(
   };
 }
 
+/** Hidden task id -> the collapsed task drawn in its place; empty in the flat list. */
+export function hiddenUnderIn(content: TaskListContent): ReadonlyMap<string, string> {
+  return content.mode === 'graph' ? content.graph.hiddenUnder : new Map();
+}
+
 /** The task, else the collapsed row that hides it, else the first. */
 export function selectedIn(content: TaskListContent, taskId: string | undefined): TaskView | undefined {
-  const shownId = taskId === undefined ? undefined : (content.graph?.hiddenUnder.get(taskId) ?? taskId);
+  const shownId = taskId === undefined ? undefined : (hiddenUnderIn(content).get(taskId) ?? taskId);
 
   return (content.rows.find(row => row.view.task.id === shownId) ?? content.rows[0])?.view;
 }
 
 /** `taskId` while the content draws or hides it, else the first row's id. */
 export function keptSelection(content: TaskListContent, taskId: string | undefined): string | undefined {
-  const hidden = taskId !== undefined && content.graph?.hiddenUnder.has(taskId) === true;
+  const hidden = taskId !== undefined && hiddenUnderIn(content).has(taskId);
 
   return hidden ? taskId : selectedIn(content, taskId)?.task.id;
 }

@@ -37,7 +37,7 @@ import { buildDetailPane, buildGatePane, gateTargetOf } from './dashboard/detail
 import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
 import { raisedHiddenGate } from './dashboard/raised-gate.js';
 import { EMPTY_DETAIL, readAttention, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
-import { keptSelection, selectedIn } from './dashboard/task-list-content.js';
+import { hiddenUnderIn, keptSelection, selectedIn } from './dashboard/task-list-content.js';
 import { runningListLines } from './dashboard/task-list-window.js';
 import { useBaseBranchFailure } from './dashboard/use-base-branch-failure.js';
 import { useDashboardLayout } from './dashboard/use-dashboard-layout.js';
@@ -679,7 +679,7 @@ export function App({
     const raised = raisedHiddenGate({
       before: knownViews,
       now: views,
-      hiddenUnder: content.graph?.hiddenUnder ?? new Map<string, string>(),
+      hiddenUnder: hiddenUnderIn(content),
     });
 
     // Elsewhere the collapsed row shows that a hidden task needs a person, and the keys stay where they are.
@@ -988,7 +988,7 @@ export function App({
       searching: search.length > 0,
       changeTree: { folder: frame?.shown.changeFolder, searching: searchingChanges },
       taskGraphShown: taskList.mode === 'graph',
-      selectedFoldable: selected !== undefined && content.graph?.folds.has(selected.task.id) === true,
+      selectedFoldable: selected !== undefined && content.mode === 'graph' && content.graph.folds.has(selected.task.id),
       firstKey: (named, at = scope) => keyBindings.firstKey(named, at),
       selectedLink: selectedLinkOf(frame),
       gateTarget,

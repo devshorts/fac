@@ -11,7 +11,7 @@ import type { CardIds, CardsPane, TabPane, TaskViewTab, TaskViewTabs } from './t
 import type { StyledLine } from './text/styled-text.js';
 
 import { foldMarkerColumn, taskGraphColumns } from './dashboard/task-graph-lines.js';
-import { taskListWindow } from './dashboard/task-list-window.js';
+import { type TaskListEntry, taskListWindow } from './dashboard/task-list-window.js';
 import {
   dashboardRegions,
   type HitRegion,
@@ -379,10 +379,10 @@ export function buildDashboardFrame(request: {
     0
   );
 
-  const lineEntries = taskListWindow(content.entries, index, layout.listRows);
+  const lineEntries = taskListWindow<TaskListEntry>(content.entries, index, layout.listRows);
 
   const foldColumn =
-    content.graph === undefined ? undefined : foldMarkerColumn(taskGraphColumns(content, layout.listWidth));
+    content.mode === 'graph' ? foldMarkerColumn(taskGraphColumns(content, layout.listWidth)) : undefined;
 
   return { layout, regions: dashboardRegions({ layout, lineEntries, foldColumn }) };
 }

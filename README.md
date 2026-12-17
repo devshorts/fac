@@ -338,7 +338,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | o                            | open the latest agent session in claude/agy (pause or stop the task first); in Links on Overview, open the selected link                                                                |
 | c                            | copy the command that resumes the latest agent session; in Links on Overview, copy the selected link                                                                                    |
 | f                            | open a task file in $EDITOR; press again for the next                                                                                                                                   |
-| p                            | pause after the current turn, or a task that waits for other tasks; start a queued task, or resume a paused, blocked or failed one                                                      |
+| p                            | pause after the current turn, or a task that waits for other tasks; start a queued task, or resume a paused, blocked, failed or stale one; `ctrl+p` in the prompt                       |
 | b                            | pick the current or an earlier stage to resume a paused, blocked or failed task from; left/right move, enter resumes, esc cancels                                                       |
 | s                            | kill the running stage now; the task pauses                                                                                                                                             |
 | W                            | remove the task worktree (the branch is kept)                                                                                                                                           |
@@ -369,6 +369,10 @@ iTerm2: not yet confirmed; use K/J/T/B if a key does nothing.
 Terminal.app: not yet confirmed; use K/J/T/B if a key does nothing.
 Cmd+arrow never reaches fac; macOS terminals keep it.
 ```
+
+The footer names what the pause key does to the selected task: `pause`, `resume` or `start`. Moving onto a blocked or
+failed task puts the keys in its prompt, where letters are text, so there the footer names `ctrl+p`. It resumes the task
+without sending the draft.
 
 The list shows tasks that need you or have an agent at work first, then the queue numbered in the
 order fac will start it, then done and cancelled tasks (press `A`). Tasks that wait on you show how many questions

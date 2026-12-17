@@ -73,6 +73,7 @@ import {
   textStepRow,
   TITLE_STEP,
 } from './new-task-form.js';
+import { pauseKeyFooterEffect } from './pause-key.js';
 import { promptLabels, promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
 import {
   DASHBOARD_STACK_MIN_ROWS,
@@ -1192,6 +1193,7 @@ export function App({
           <KeyFooter
             scope={scope}
             inputEmpty={promptActive && isEmptyDraft(promptDraft)}
+            pauseEffect={pauseKeyFooterEffect(current)}
             taskCancellable={current !== undefined && !TERMINAL_STATUSES.has(current.task.status)}
             labels={promptLabels(selectedRoute)}
             {...gateFooter({ mode: mode.kind, scope, target: gateTarget, keyBindings })}

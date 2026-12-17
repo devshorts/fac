@@ -306,6 +306,14 @@ const PROMPT_ROWS: readonly CoreBinding[] = [
     footer: { label: 'leave prompt' },
     helpSection: 'prompt',
   },
+  {
+    action: 'pause',
+    scopes: PROMPT,
+    keys: ['ctrl+p'],
+    description: 'Resume the task, or pause a running one; the draft stays unsent',
+    footer: { label: 'pause', namesPauseEffect: true },
+    helpSection: 'prompt',
+  },
 ];
 
 const GATE_ROWS: readonly CoreBinding[] = [
@@ -743,7 +751,8 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     action: 'pause',
     scopes: TASK_KEY_SCOPES,
     keys: ['p'],
-    description: 'Pause after this turn; start a queued task, or resume a paused one',
+    description: 'Pause after this turn; start a queued task, or resume a stopped one',
+    footer: { label: 'pause', scopes: DASHBOARD, order: -1, namesPauseEffect: true },
     helpSection: 'everywhere',
   },
   ...sectionRows(KEY_FEATURES.stagePicker.bindings, 'everywhere'),

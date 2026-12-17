@@ -1,5 +1,7 @@
 import type { Key } from 'ink';
 
+import type { PauseKeyEffect } from './pause-key.js';
+
 import { ANY_OTHER_KEY, type FooterEntry, type HelpSectionId, type KeyBinding } from './key-binding.js';
 import { KEY_BINDINGS, type KeyAction } from './key-bindings.js';
 import { KEY_SCOPES, type KeyScope } from './key-scopes.js';
@@ -35,6 +37,8 @@ export interface FooterState {
   readonly taskCancellable?: boolean;
   /** Labels that replace the table's, for keys whose effect depends on the selected task. */
   readonly labels?: Readonly<Partial<Record<KeyAction, string>>>;
+  /** What the pause key does to the selected task; undefined leaves its item out. */
+  readonly pauseEffect?: PauseKeyEffect | undefined;
   /** The gate with the keys asks no questions. */
   readonly noQuestions?: boolean;
   /** Actions whose items are left out. */
@@ -97,9 +101,10 @@ function joinKeys(texts: readonly string[]): string | undefined {
 function footerLabel(
   action: KeyAction,
   footer: FooterEntry<KeyAction>,
-  { inputEmpty = false, noQuestions = false, labels = {} }: FooterState
+  { inputEmpty = false, noQuestions = false, labels = {}, pauseEffect }: FooterState
 ): string {
   return (
+    (footer.namesPauseEffect === true ? pauseEffect : undefined) ??
     (inputEmpty ? footer.emptyLabel : undefined) ??
     (noQuestions ? footer.noQuestionsLabel : undefined) ??
     labels[action] ??
@@ -156,16 +161,17 @@ export class KeyBindingSet {
 
   /**
    * The footer of a scope, by `order`, then table order. Unbound actions are left out, and so is an item with no
-   * bound action, a hidden one or one that needs a cancellable task when there is none.
+   * bound action, a hidden one, one that needs a cancellable task when there is none, or a pause key with no effect.
    */
   footer(scope: KeyScope, state: FooterState = {}): readonly FooterItem[] {
-    const { taskCancellable = false, hidden = [] } = state;
+    const { taskCancellable = false, hidden = [], pauseEffect } = state;
 
     const rows = this.inScope(scope)
       .flatMap(({ row: { action, scopes, footer } }) =>
         footer === undefined || !(footer.scopes ?? scopes).includes(scope) ? [] : [{ action, footer }]
       )
       .filter(({ footer }) => taskCancellable || footer.needsCancellableTask !== true)
+      .filter(({ footer }) => pauseEffect !== undefined || footer.namesPauseEffect !== true)
       .filter(({ action }) => !hidden.includes(action));
 
     const ordered = rows.toSorted((left, right) => (left.footer.order ?? 0) - (right.footer.order ?? 0));

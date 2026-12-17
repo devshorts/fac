@@ -364,11 +364,11 @@ describe('enter in the dashboard prompt', () => {
   it('names what enter does in the footer', async () => {
     const h = await started([running, blockedAtStructure('T-002')]);
     await h.press('j', 'k');
-    expect(h.footerRow().trimEnd()).toBe('enter open  up/down move  esc leave prompt');
+    expect(h.footerRow().trimEnd()).toBe('enter open  up/down move  esc leave prompt  ctrl+p resume');
 
     await h.type('smaller steps');
 
-    expect(h.footerRow().trimEnd()).toBe('enter send and resume  up/down move  esc leave prompt');
+    expect(h.footerRow().trimEnd()).toBe('enter send and resume  up/down move  esc leave prompt  ctrl+p resume');
   });
 });
 

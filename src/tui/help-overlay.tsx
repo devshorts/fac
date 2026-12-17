@@ -3,6 +3,7 @@ import { Box } from 'ink';
 import type { GateFooter } from './gate-footer.js';
 import type { HelpSection, HelpSectionId } from './key-binding.js';
 import type { KeyScope } from './key-scopes.js';
+import type { PauseKeyEffect } from './pause-key.js';
 import type { helpLayout } from './screen-layout.js';
 
 import { Card } from './card.js';
@@ -128,6 +129,8 @@ export interface KeyFooterProps extends GateFooter {
   readonly taskCancellable: boolean;
   /** Labels that replace the key table's. */
   readonly labels: FooterState['labels'];
+  /** What the pause key does to the selected task; undefined leaves its item out. */
+  readonly pauseEffect: PauseKeyEffect | undefined;
   readonly width: number;
 }
 

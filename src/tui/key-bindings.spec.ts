@@ -269,8 +269,9 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'prompt')).toBe('leave-prompt');
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ upArrow: true }), 'prompt')).toBe('up');
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ downArrow: true }), 'prompt')).toBe('down');
+    expect(DEFAULT_KEY_BINDINGS.resolve('p', inkKey({ ctrl: true }), 'prompt')).toBe('pause');
 
-    ['m', 'i', 'u', 'k', 'j', 'a', 'q', 't', '?'].forEach(letter => {
+    ['m', 'i', 'u', 'k', 'j', 'a', 'p', 'q', 't', '?'].forEach(letter => {
       expect(DEFAULT_KEY_BINDINGS.resolve(letter, inkKey(), 'prompt')).toBeUndefined();
     });
   });

@@ -9,7 +9,6 @@ import type { StagePickerControl } from './stage-picker/use-stage-picker.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
 import { errorMessage } from '../engine/errors.js';
-import { RESUMABLE_STATUSES } from '../engine/resume-stage.js';
 import { type QueueMove, startedError } from '../queue/task-queue.js';
 import { isQueued } from '../tasks/task-state.js';
 import { sessionResumeCommandLine } from '../views/task-labels.js';
@@ -36,6 +35,7 @@ import {
   pickChoice,
   stepAfterEditor,
 } from './new-task-form.js';
+import { pauseKeyEffect } from './pause-key.js';
 import { promptRoute } from './prompt-route.js';
 
 type LinePurpose = 'reply' | 'talk';
@@ -317,23 +317,18 @@ async function openTaskFile(deps: KeyActionDeps): Promise<void> {
 }
 
 function togglePause(deps: KeyActionDeps): void {
-  const { task, driverAlive, waitsFor, stageHold } = requireSelected(deps);
-  const waits = task.status === 'awaiting_tasks';
-  const mayGoOn = waits && waitsFor.length === 0 && stageHold === undefined && !driverAlive;
-  if (task.status === 'ready' && !driverAlive) {
-    deps.app.resume(task.id);
-    deps.controls.notify(`Started ${task.id}.`);
+  const view = requireSelected(deps);
+  const { id, status } = view.task;
+  const effect = pauseKeyEffect(view);
+  if (effect === 'pause') {
+    deps.app.pause(id, { source: 'tui' });
+    deps.controls.notify(status === 'awaiting_tasks' ? `Pausing ${id}.` : `Pausing ${id} after the current turn.`);
 
     return;
   }
-  if (RESUMABLE_STATUSES.has(task.status) || mayGoOn) {
-    deps.app.resume(task.id);
-    deps.controls.notify(`Resumed ${task.id}.`);
-
-    return;
-  }
-  deps.app.pause(task.id, { source: 'tui' });
-  deps.controls.notify(waits ? `Pausing ${task.id}.` : `Pausing ${task.id} after the current turn.`);
+  deps.app.resume(id);
+  deps.controls.leavePrompt();
+  deps.controls.notify(effect === 'start' ? `Started ${id}.` : `Resumed ${id}.`);
 }
 
 /** Why a move does nothing at the ends of the queue; undefined when the task can move. */

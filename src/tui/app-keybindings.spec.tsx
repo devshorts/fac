@@ -14,7 +14,7 @@ import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
 /** A harness that disposes itself when the test ends. */
 function harnessWith(views: TaskView[], keyBindings: KeyBindingSet): TuiHarness {
-  const h = TuiHarness.create(views, { appProps: { keyBindings } });
+  const h = TuiHarness.create(views, { size: { columns: 120 }, appProps: { keyBindings } });
 
   onTestFinished(() => {
     h.dispose();

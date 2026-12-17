@@ -1,6 +1,7 @@
 import { GATE_BOARDS_KEYS } from './gate-boards/gate-boards-keys.js';
 import { ANY_OTHER_KEY, type HelpSection, type KeyBinding, sectionRows } from './key-binding.js';
 import { GENERAL_KEY_SCOPES, type KeyScope, TASK_KEY_SCOPES, VIEW_TASK_KEY_SCOPES } from './key-scopes.js';
+import { LAYOUT_REQUEST_KEYS } from './layout-request/layout-request-keys.js';
 import { STAGE_PICKER_KEYS } from './stage-picker/stage-picker-keys.js';
 import { GATE_TAB_LABEL } from './task-view/task-view-state.js';
 
@@ -89,7 +90,11 @@ export type CoreAction =
   | 'up';
 
 /** Every feature module. The table and the help sections below place each one's rows and headings. */
-export const KEY_FEATURES = { gateBoards: GATE_BOARDS_KEYS, stagePicker: STAGE_PICKER_KEYS } as const;
+export const KEY_FEATURES = {
+  gateBoards: GATE_BOARDS_KEYS,
+  layoutRequest: LAYOUT_REQUEST_KEYS,
+  stagePicker: STAGE_PICKER_KEYS,
+} as const;
 
 type KeyFeatures = typeof KEY_FEATURES;
 
@@ -916,6 +921,7 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     footer: { label: 'vim', scopes: DASHBOARD, order: 1 },
     helpSection: 'everywhere',
   },
+  ...sectionRows(KEY_FEATURES.layoutRequest.bindings, 'everywhere'),
   {
     action: 'split-narrow',
     scopes: DASHBOARD,

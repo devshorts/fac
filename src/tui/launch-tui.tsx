@@ -7,6 +7,7 @@ import type { KeyBindingSet } from './key-binding-set.js';
 import type { EditMode } from './line-editor.js';
 
 import { App } from './app.js';
+import { LayoutAgent } from './layout/agent/layout-agent.js';
 import { LayoutStore } from './layout/layout-store.js';
 import { restoreMouseOnExit, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
 import { FileUiPreferences } from './ui-preferences.js';
@@ -34,6 +35,7 @@ export interface TuiOptions extends TuiLaunch {
 export async function launchTui(app: FactoryAppApi, options: TuiOptions): Promise<void> {
   const mouse = new TerminalMouseMode(sequence => process.stdout.write(sequence));
   const unregister = restoreMouseOnExit(mouse);
+  const layouts = new LayoutStore(options.userConfig);
   try {
     const instance = render(
       <App
@@ -46,7 +48,9 @@ export async function launchTui(app: FactoryAppApi, options: TuiOptions): Promis
         startedFromQueue={options.startedFromQueue}
         dashboardUrl={options.dashboardUrl}
         preferences={new FileUiPreferences(options.userConfig.uiPreferencesFile)}
-        layouts={new LayoutStore(options.userConfig)}
+        layouts={layouts}
+        layoutChanges={layouts}
+        layoutAgent={new LayoutAgent({ app, userConfig: options.userConfig })}
       />,
       { alternateScreen: true }
     );

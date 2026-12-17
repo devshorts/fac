@@ -41,7 +41,7 @@ export type NewTaskStep =
       readonly size: TaskSize | undefined;
       readonly cursor: number;
     }
-  | { readonly kind: 'title'; readonly error?: string };
+  | { readonly kind: 'title'; readonly initialText?: string; readonly error?: string };
 
 /** Steps the LineInput handles. */
 export type TextStep = Extract<NewTaskStep, { kind: 'brief-line' | 'title' }>;
@@ -53,13 +53,17 @@ export type ChoicePick =
   | { readonly kind: 'step'; readonly step: NewTaskStep }
   | { readonly kind: 'submit'; readonly input: NewTaskInput };
 
-export const TITLE_STEP: TextStep = { kind: 'title' };
 export const EMPTY_TITLE_ERROR = 'A title is required.';
 const EMPTY_EDITOR_BRIEF_ERROR = 'The editor brief was empty: pick again.';
 
 const TEXT_STEP_SCOPE: TextKeyScope = 'new-task-text';
 const TITLE_PROMPT = 'New task title:';
 const BRIEF_PROMPT = 'Brief:';
+
+/** The form's first step; `initialText` is a title to start from. */
+export function titleStep(initialText?: string): TextStep {
+  return { kind: 'title', ...(initialText === undefined ? {} : { initialText }) };
+}
 
 /** What LineInput shows around the typed text. */
 export interface TextStepRow {

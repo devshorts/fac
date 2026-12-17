@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import type { PersonaInput } from '../../../testing/temp-repo.js';
@@ -40,6 +42,9 @@ class AgentFixture {
     return this.h.runner.runs.map(run => run.request);
   }
 
+  /** The agent of the last ask, so that a test can stop it. */
+  private asked: LayoutAgent | undefined;
+
   constructor(
     readonly ui = UiConfigFixture.create(),
     personas: PersonaInput[] = [ARRANGER]
@@ -54,11 +59,22 @@ class AgentFixture {
   ask(request: string, ...replies: readonly string[]): Promise<LayoutAskOutcome> {
     this.h.runner.enqueue(...replies.map(text => ({ turns: [{ text }] })));
 
-    return new LayoutAgent({ app: this.h.app, userConfig: this.ui.paths }).ask(request);
+    this.asked = new LayoutAgent({ app: this.h.app, userConfig: this.ui.paths });
+
+    return this.asked.ask(request);
   }
 
   message(run: number): string {
     return this.requests[run]?.firstMessage ?? '';
+  }
+
+  /** Whether an answered request was recorded. */
+  recorded(): boolean {
+    return fs.existsSync(path.join(this.ui.paths.layoutAgentDir, 'requests.json'));
+  }
+
+  async stop(): Promise<void> {
+    await this.asked?.stop();
   }
 }
 
@@ -188,5 +204,32 @@ describe('LayoutAgent.ask', () => {
     await expect(f.ask('Put the list below')).rejects.toThrow('exited with code 1');
 
     expect(f.ui.contents()).toEqual({ ui: undefined, history: undefined });
+  });
+});
+
+describe('LayoutAgent.stop', () => {
+  it.each([
+    { name: 'while the agent works', hook: 'during' },
+    { name: 'just as the agent ends by itself', hook: 'after' },
+  ] as const)('saves nothing $name', async ({ hook }) => {
+    const f = new AgentFixture();
+    const stop = () => void f.stop();
+    const turn = { text: change(LIST_BELOW) };
+    f.h.runner.enqueue(hook === 'during' ? { turns: [{ ...turn, during: stop }] } : { turns: [turn], after: stop });
+
+    await expect(f.ask('Put the list below')).rejects.toThrow(FactoryError);
+
+    expect(f.requests).toHaveLength(1);
+    expect(f.ui.contents()).toEqual({ ui: undefined, history: undefined });
+    expect(f.recorded()).toBe(false);
+  });
+
+  it('does nothing without a running request', async () => {
+    const f = new AgentFixture();
+    await f.ask('Put the list below', change(LIST_BELOW));
+
+    await expect(f.stop()).resolves.toBeUndefined();
+
+    expect(f.ui.store().current().layout).toEqual(LIST_BELOW);
   });
 });

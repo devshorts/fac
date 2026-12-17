@@ -16,6 +16,7 @@ import { customKeys } from '../testing/key-overrides.js';
 import { RecordingStagePicker } from '../testing/recording-stage-picker.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import { SplitFixture } from '../testing/split-fixture.js';
+import { UiConfigFixture } from '../testing/ui-config-fixture.js';
 import { initialGatePanel } from './gate-panel/gate-panel-state.js';
 import {
   type DispatchedAction,
@@ -323,6 +324,13 @@ async function press(
     controls: pressed.controls,
     stagePicker: new RecordingStagePicker(),
     gateBoards: { links: [], highlightedBoard: undefined, open: url => void pressed.opened.push(url) },
+    layoutRequest: {
+      working: false,
+      openInput: () => undefined,
+      stop: () => undefined,
+      layouts: UiConfigFixture.create().store(),
+      refresh: () => undefined,
+    },
     ...request.deps,
   });
 

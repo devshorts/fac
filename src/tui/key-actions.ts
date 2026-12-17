@@ -6,6 +6,7 @@ import type { GateAnswers } from '../tasks/gate-questions.js';
 import type { Clipboard } from './clipboard.js';
 import type { GateBoardsControl } from './gate-boards/gate-boards-keys.js';
 import type { FeatureDeps, KeyActionHandler, StatusReporter } from './key-feature.js';
+import type { LayoutKeysControl } from './layout-request/layout-request-keys.js';
 import type { StagePickerControl } from './stage-picker/use-stage-picker.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
@@ -196,6 +197,7 @@ export interface KeyActionDeps extends FeatureDeps<KeyAction>, TaskGraphDeps {
   readonly controls: TuiControls;
   readonly stagePicker: StagePickerControl;
   readonly gateBoards: GateBoardsControl;
+  readonly layoutRequest: LayoutKeysControl;
 }
 
 function focusGate(deps: KeyActionDeps): void {
@@ -709,6 +711,7 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   ...CORE_CHANGES_TASKS,
   ...KEY_FEATURES.stagePicker.changesTasks,
   ...KEY_FEATURES.gateBoards.changesTasks,
+  ...KEY_FEATURES.layoutRequest.changesTasks,
 };
 
 export function changesTasks(action: DispatchedAction): boolean {
@@ -958,6 +961,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     ...coreHandlers(deps),
     ...KEY_FEATURES.stagePicker.handlers(deps, deps.stagePicker),
     ...KEY_FEATURES.gateBoards.handlers(deps, deps.gateBoards),
+    ...KEY_FEATURES.layoutRequest.handlers(deps, deps.layoutRequest),
   };
 }
 

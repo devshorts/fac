@@ -1,13 +1,31 @@
 import { describe, expect, it } from 'vitest';
 
 import type { KeyBinding } from './key-binding.js';
-import type { KeyAction } from './key-bindings.js';
+import type { KeyAction, TextKeyScope } from './key-bindings.js';
 import type { KeyScope } from './key-scopes.js';
 
 import { inkKey } from '../testing/ink-key.js';
 import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
-import { HELP_SECTIONS, KEY_BINDINGS, KEY_FEATURES, REORDER_TERMINAL_NOTE } from './key-bindings.js';
+import {
+  HELP_SECTIONS,
+  KEY_BINDINGS,
+  KEY_FEATURES,
+  REORDER_TERMINAL_NOTE,
+  TEXT_SCOPE_TARGETS,
+} from './key-bindings.js';
+import { GENERAL_KEY_SCOPES } from './key-scopes.js';
 import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
+
+/** What the default layout keys do in `scope`. */
+function layoutActions(scope: KeyScope): (KeyAction | undefined)[] {
+  const shift = inkKey({ shift: true });
+
+  return [
+    DEFAULT_KEY_BINDINGS.resolve('E', shift, scope),
+    DEFAULT_KEY_BINDINGS.resolve('U', shift, scope),
+    DEFAULT_KEY_BINDINGS.resolve('0', inkKey(), scope),
+  ];
+}
 
 describe('keyText', () => {
   it("returns the overlay key of the action's row", () => {
@@ -353,6 +371,14 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
 
   it.each(['prompt', 'input', 'files-input', 'new-task-text'] as const)('leaves V as text in %s', scope => {
     expect(DEFAULT_KEY_BINDINGS.resolve('V', inkKey({ shift: true }), scope)).toBeUndefined();
+  });
+
+  it.each(GENERAL_KEY_SCOPES)('asks for a layout with E, undoes it with U and resets it with 0 in %s', scope => {
+    expect(layoutActions(scope)).toEqual(['ask-layout', 'undo-layout', 'reset-layout']);
+  });
+
+  it.each(Object.keys(TEXT_SCOPE_TARGETS) as TextKeyScope[])('leaves E, U and 0 as text in %s', scope => {
+    expect(layoutActions(scope)).toEqual([undefined, undefined, undefined]);
   });
 });
 

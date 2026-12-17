@@ -14,6 +14,7 @@ export type AppMode =
   | { kind: 'decisions'; taskId: string | undefined; scroll: number }
   | { kind: 'graph'; tab: GraphTab; scroll: number }
   | { kind: 'help'; scroll: number }
+  | { kind: 'layout-request' }
   | { kind: 'line'; taskId: string }
   | { kind: 'new-task'; step: NewTaskStep }
   | { kind: 'search' };

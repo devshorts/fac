@@ -9,6 +9,7 @@ import type { OptionBlock } from './gate-panel/gate-panel-lines.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { KeyScope } from './key-scopes.js';
 import type { LayoutSource } from './layout/layout-source.js';
+import type { LayoutStore } from './layout/layout-store.js';
 import type { StageTimelineView } from './task-view/stage-timeline-view.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
 
@@ -68,6 +69,8 @@ import {
   type TuiControls,
 } from './key-actions.js';
 import { KeyBindingsProvider } from './key-bindings-context.js';
+import { workingText } from './layout-request/layout-request-text.js';
+import { type LayoutRequester, useLayoutRequest } from './layout-request/use-layout-request.js';
 import { DEFAULT_LAYOUT_SOURCE } from './layout/layout-source.js';
 import { draftForMode, type EditMode, EMPTY_EDITOR, isEmptyDraft, type LineEditorState } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
@@ -80,7 +83,7 @@ import {
   submitText,
   textStepCommand,
   textStepRow,
-  TITLE_STEP,
+  titleStep,
 } from './new-task-form.js';
 import { pauseKeyFooterEffect } from './pause-key.js';
 import { promptLabels, promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
@@ -151,6 +154,10 @@ export interface TuiAppProps {
   readonly preferences?: UiPreferencesStore;
   /** Where the layout of the dashboard and the task view comes from, read on every poll; defaults to DEFAULT_LAYOUT_SOURCE. */
   readonly layouts?: LayoutSource;
+  /** Changes the saved layout from a request in plain words. */
+  readonly layoutAgent: LayoutRequester;
+  /** Undoes a change of the saved layout and restores the default. */
+  readonly layoutChanges: Pick<LayoutStore, 'reset' | 'undo'>;
   /** The clock behind time in stage; defaults to the system clock. */
   readonly env?: RuntimeEnv;
   /** Disarms a cancel that got no second press and delays the read of the changes; defaults to real timers. */
@@ -284,6 +291,8 @@ export function App({
   dashboardUrl,
   preferences = UNSAVED_UI_PREFERENCES,
   layouts = DEFAULT_LAYOUT_SOURCE,
+  layoutAgent,
+  layoutChanges,
   env = systemEnv,
   timers = systemTimerScheduler,
   stageTimelineView = STAGE_BARS,
@@ -301,6 +310,14 @@ export function App({
   }, []);
 
   const { views, tick, refresh } = useTaskViews(app, pollMs, notifyError);
+
+  const layoutRequest = useLayoutRequest({
+    agent: layoutAgent,
+    newTaskKey: keyBindings.firstKey('new', 'dashboard'),
+    report: { notify, notifyError },
+    refresh,
+  });
+
   const baseFailure = useBaseBranchFailure(app, baseChecksPollMs);
   const [showAll, setShowAll] = useState(false);
   const [search, setSearch] = useState('');
@@ -922,7 +939,7 @@ export function App({
     openNewTask: () => {
       setPromptTaskId(undefined);
       setFormLineMode('insert');
-      setMode({ kind: 'new-task', step: TITLE_STEP });
+      setMode({ kind: 'new-task', step: titleStep(layoutRequest.takeTaskTitle()) });
     },
     setNewTaskStep: step => {
       setMode({ kind: 'new-task', step });
@@ -966,6 +983,14 @@ export function App({
       controls,
       stagePicker,
       gateBoards: gateBoards(),
+      layoutRequest: {
+        ...layoutRequest,
+        openInput: () => {
+          setMode({ kind: 'layout-request' });
+        },
+        layouts: layoutChanges,
+        refresh,
+      },
     });
 
     // Run the handler inside the key event: Ink gives state set there sync priority, which commits before
@@ -1076,7 +1101,7 @@ export function App({
     }
   };
 
-  const lineInputShown = mode.kind === 'line' || mode.kind === 'search';
+  const lineInputShown = mode.kind === 'line' || mode.kind === 'search' || mode.kind === 'layout-request';
 
   useTerminalInput(
     { onKey, onMouse },
@@ -1140,6 +1165,11 @@ export function App({
     onKeyAction: runAction,
   });
 
+  const cancelLine = () => {
+    setMode({ kind: 'browse' });
+    notify('Cancelled.');
+  };
+
   const submit = (text: string) => {
     if (mode.kind !== 'line') {
       return;
@@ -1152,6 +1182,16 @@ export function App({
     }
     sendLine(app, { purpose: 'reply', taskId: mode.taskId, text }, { notify, notifyError });
     refresh();
+  };
+
+  const submitLayoutRequest = (text: string) => {
+    setMode({ kind: 'browse' });
+    if (text.length === 0) {
+      notify('Cancelled (empty).');
+
+      return;
+    }
+    layoutRequest.send(text, keyBindings.firstKey('undo-layout', scope));
   };
 
   const sendFromChat = (text: string): boolean => {
@@ -1235,6 +1275,7 @@ export function App({
       <LineInput
         key={step.kind}
         {...textStepRow(step, keyBindings)}
+        initialText={step.kind === 'title' ? step.initialText : undefined}
         commandOf={(input, key) => textStepCommand(keyBindings, input, key)}
         onSubmit={text => {
           setMode({ kind: 'new-task', step: submitText(step, text) });
@@ -1264,10 +1305,18 @@ export function App({
         <LineInput
           prompt={`Reply to ${mode.taskId}:`}
           onSubmit={submit}
-          onCancel={() => {
-            setMode({ kind: 'browse' });
-            notify('Cancelled.');
-          }}
+          onCancel={cancelLine}
+          width={size.columns}
+          editMode={editMode}
+        />
+      );
+    }
+    if (mode.kind === 'layout-request') {
+      return (
+        <LineInput
+          prompt="Change the layout:"
+          onSubmit={submitLayoutRequest}
+          onCancel={cancelLine}
           width={size.columns}
           editMode={editMode}
         />
@@ -1290,6 +1339,11 @@ export function App({
           width={size.columns}
         />
       );
+    }
+    if (status.text === '' && layoutRequest.working) {
+      const text = workingText(keyBindings.firstKey('ask-layout', scope));
+
+      return <StatusText text={text} error={false} width={size.columns} />;
     }
 
     return <StatusText text={status.text} error={status.error} width={size.columns} />;

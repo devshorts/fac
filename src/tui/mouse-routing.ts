@@ -31,7 +31,7 @@ export type MouseCommand =
   | DividerCommand;
 
 export interface MouseRouteContext {
-  /** 'line' and 'search' ignore the mouse; 'confirm' takes only the wheel over the file the prompt opened. */
+  /** 'line', 'layout-request' and 'search' ignore the mouse; 'confirm' takes only the wheel over the file the prompt opened. */
   readonly mode: ModeKind;
   /** The task view frame; undefined on the dashboard. */
   readonly frame: Pick<ViewFrame, 'focus' | 'regions' | 'shown'> | undefined;

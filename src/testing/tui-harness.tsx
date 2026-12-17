@@ -10,10 +10,13 @@ import type { TerminalHandoff } from '../tui/editor-launch.js';
 import type { UiLayout } from '../tui/layout/layout-schema.js';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
+import { UserConfigPaths } from '../paths/user-config-paths.js';
 import { App, type TuiAppProps } from '../tui/app.js';
 import { DEFAULT_KEY_BINDINGS } from '../tui/key-binding-set.js';
+import { LayoutAgent } from '../tui/layout/agent/layout-agent.js';
 import { DEFAULT_LAYOUT } from '../tui/layout/default-layout.js';
 import { fixedLayoutSource } from '../tui/layout/layout-source.js';
+import { LayoutStore } from '../tui/layout/layout-store.js';
 import { type Box, STATUS_ROWS, type TerminalSize } from '../tui/screen-layout.js';
 import { GATE_TAB_LABEL, type SingleView } from '../tui/task-view/task-view-state.js';
 import {
@@ -325,6 +328,8 @@ export class TuiHarness {
   async start(): Promise<void> {
     const mouse = new TerminalMouseMode(sequence => void this.mouseWrites.push(sequence));
 
+    const userConfig = new UserConfigPaths(path.join(this.root, 'xdg', 'fac'));
+
     this.appProps = {
       editor: 'true',
       keyBindings: DEFAULT_KEY_BINDINGS,
@@ -339,6 +344,8 @@ export class TuiHarness {
       env: this.env,
       handoff: IDLE_HANDOFF,
       layouts: fixedLayoutSource(this.options.layout),
+      layoutChanges: new LayoutStore(userConfig),
+      layoutAgent: new LayoutAgent({ app: this.client, userConfig }),
       ...this.options.appProps,
       app: this.client,
     };

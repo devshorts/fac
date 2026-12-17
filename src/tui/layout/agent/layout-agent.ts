@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-import type { FactoryAppApi } from '../../../engine/engine-contracts.js';
+import type { FactoryAppApi, PersonaChat } from '../../../engine/engine-contracts.js';
 import type { UserConfigPaths } from '../../../paths/user-config-paths.js';
 import type { LoadedLayout } from '../layout-source.js';
 import type { LayoutIssue } from '../layout-validation.js';
@@ -32,10 +32,16 @@ export interface LayoutAgentDeps {
   readonly env?: Pick<RuntimeEnv, 'uuid'>;
 }
 
+interface RunningRequest {
+  readonly chat: PersonaChat;
+  stopped: boolean;
+}
+
 /** Changes the user's layout from a request in plain words. The agent only proposes a tree; LayoutStore checks and saves it. */
 export class LayoutAgent {
   private readonly preferences: FileUiPreferences;
   private readonly requests: LayoutRequestsFile;
+  private running: RunningRequest | undefined;
   private readonly store: LayoutStore;
 
   constructor(private readonly deps: LayoutAgentDeps) {
@@ -65,6 +71,16 @@ export class LayoutAgent {
     return outcome;
   }
 
+  /** Stops the running request, if any; its ask then rejects with FactoryError and nothing is saved. Never rejects. */
+  async stop(): Promise<void> {
+    const { running } = this;
+    if (running === undefined) {
+      return;
+    }
+    running.stopped = true;
+    await running.chat.stop();
+  }
+
   private async converse(request: string): Promise<LayoutAskOutcome> {
     const { app, userConfig } = this.deps;
     const persona = requireLayoutPersona(app.config);
@@ -75,19 +91,19 @@ export class LayoutAgent {
       sessionName: `fac layout (${persona.name})`,
     });
 
-    let message = layoutRequestPrompt({ request, current: onScreen.layout, past: this.requests.load() });
-    let issues: readonly LayoutIssue[] = [];
+    const running: RunningRequest = { chat, stopped: false };
+    this.running = running;
 
-    for (let tries = 0; tries < MAX_LAYOUT_TRIES; tries += 1) {
-      const outcome = this.settle(await chat.send(message), onScreen);
-      if (outcome.kind !== 'rejected') {
-        return outcome;
+    try {
+      const message = layoutRequestPrompt({ request, current: onScreen.layout, past: this.requests.load() });
+
+      return await this.settleReplies(running, message, onScreen);
+    } finally {
+      // A new request may have started while the stopped agent was still ending.
+      if (this.running === running) {
+        this.running = undefined;
       }
-      ({ issues } = outcome);
-      message = rejectedLayoutPrompt(issues);
     }
-
-    return { kind: 'rejected', issues };
   }
 
   /** The tree as `fac layout show` prints it: with the divider where the person left it. */
@@ -119,6 +135,32 @@ export class LayoutAgent {
     }
 
     return { kind: applied.changed ? 'changed' : 'unchanged', summary };
+  }
+
+  /** Sends `firstMessage`, then the problems of each rejected reply, for at most MAX_LAYOUT_TRIES replies. */
+  private async settleReplies(
+    running: RunningRequest,
+    firstMessage: string,
+    onScreen: LoadedLayout
+  ): Promise<LayoutAskOutcome> {
+    let message = firstMessage;
+    let issues: readonly LayoutIssue[] = [];
+
+    for (let tries = 0; tries < MAX_LAYOUT_TRIES; tries += 1) {
+      const reply = await running.chat.send(message);
+      // The agent may have ended by itself just as it was stopped.
+      if (running.stopped) {
+        throw new FactoryError('The layout request was stopped.');
+      }
+      const outcome = this.settle(reply, onScreen);
+      if (outcome.kind !== 'rejected') {
+        return outcome;
+      }
+      ({ issues } = outcome);
+      message = rejectedLayoutPrompt(issues);
+    }
+
+    return { kind: 'rejected', issues };
   }
 }
 

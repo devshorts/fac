@@ -362,6 +362,10 @@ command changes nothing, exits 1 and prints the `fac new` command that files a t
 with `.factory/`; the agent is its `layout-editor` persona, or the one that `layoutPersona` at the top level of
 `.factory/factory.yaml` names. That persona must have `permissions: none`.
 
+In the TUI, `E` asks for a change, `U` undoes the last one and `0` restores the default; see
+[Dashboard keys](#dashboard-keys). The TUI stays usable while the agent works, and `E` then stops it. When fac has no
+widget for your request, the next new-task form (`n`) opens with a title for it.
+
 To change the tree by hand, save it to a file, edit it and apply it:
 
 ```sh
@@ -411,6 +415,9 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | L                            | task view: show the Log tab at the end of the output                                                                                                                                                                                                              |
 | M                            | mouse mode on or off                                                                                                                                                                                                                                              |
 | V                            | switch text inputs between vim and plain editing for this session; `editMode` in config.yaml sets the mode fac starts in                                                                                                                                          |
+| E                            | ask an agent to change the layout; while it works, stop it. Type the change on the status row: enter sends, esc cancels                                                                                                                                           |
+| U                            | undo the last layout change or reset; repeat it to go back further                                                                                                                                                                                                |
+| 0                            | restore the default layout and divider; U takes it back                                                                                                                                                                                                           |
 | a                            | ask to approve the gate the task waits on; y approves, n or esc cancels                                                                                                                                                                                           |
 | up/k, down/j                 | approve prompt: scroll the file it opened                                                                                                                                                                                                                         |
 | S                            | create the tasks the gate proposes to split into; y confirms, n or esc cancels                                                                                                                                                                                    |

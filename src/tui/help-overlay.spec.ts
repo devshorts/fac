@@ -36,6 +36,22 @@ describe('README', () => {
   });
 });
 
+describe('the layout keys', () => {
+  it.each(['ask-layout', 'undo-layout', 'reset-layout'] as const)(
+    'has %s in the ? overlay and the README key table',
+    action => {
+      const key = DEFAULT_KEY_BINDINGS.keyText(action, 'dashboard');
+      const description = KEY_BINDINGS.find(row => row.action === action)?.description ?? '';
+
+      expect(
+        overlayText(DEFAULT_KEY_BINDINGS).some(line => line.startsWith(`${key} `) && line.endsWith(description))
+      ).toBe(true);
+
+      expect(readReadme().toLowerCase()).toMatch(new RegExp(`^\\| ${key} +\\| ${description}`.toLowerCase(), 'm'));
+    }
+  );
+});
+
 function overlayText(keys: KeyBindingSet): string[] {
   return helpLines(100, keys).map(lineText);
 }

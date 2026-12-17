@@ -22,7 +22,7 @@ import {
   submitText,
   textStepCommand,
   textStepRow,
-  TITLE_STEP,
+  titleStep,
 } from './new-task-form.js';
 import { lineText } from './text/styled-text.js';
 
@@ -52,6 +52,13 @@ function pickAt(step: ChoiceStep, moves: number): ChoicePick {
   return pickChoice(moved);
 }
 
+describe('titleStep', () => {
+  it('opens the form empty, or with a text to start from', () => {
+    expect(titleStep()).toStrictEqual({ kind: 'title' });
+    expect(titleStep('Add a clock widget')).toStrictEqual({ kind: 'title', initialText: 'Add a clock widget' });
+  });
+});
+
 const START: ChoiceStep = { kind: 'start', title: 'Add CSV', brief: 'Reports need CSV.', size: undefined, cursor: 0 };
 
 function result(started: boolean): NewTaskResult {
@@ -60,11 +67,11 @@ function result(started: boolean): NewTaskResult {
 
 describe('submitText', () => {
   it.each(['', '   '])('keeps the title step open with an error for %j', text => {
-    expect(submitText(TITLE_STEP, text)).toEqual({ kind: 'title', error: EMPTY_TITLE_ERROR });
+    expect(submitText(titleStep(), text)).toEqual({ kind: 'title', error: EMPTY_TITLE_ERROR });
   });
 
   it('moves from a title to the brief choice at the first option', () => {
-    expect(submitText(TITLE_STEP, '  Add CSV ')).toEqual({ kind: 'brief-choice', title: 'Add CSV', cursor: 0 });
+    expect(submitText(titleStep(), '  Add CSV ')).toEqual({ kind: 'brief-choice', title: 'Add CSV', cursor: 0 });
   });
 
   it('moves from a one-line brief to the size step', () => {
@@ -79,7 +86,7 @@ describe('submitText', () => {
 
 describe('moveChoice', () => {
   it('clamps the cursor to the choices', () => {
-    const brief = choiceStep(submitText(TITLE_STEP, 'Add CSV'));
+    const brief = choiceStep(submitText(titleStep(), 'Add CSV'));
 
     expect(moveChoice(brief, -1)).toMatchObject({ cursor: 0 });
     expect(moveChoice(moveChoice(moveChoice(brief, 1), 1), 1)).toMatchObject({ cursor: 2 });
@@ -87,7 +94,7 @@ describe('moveChoice', () => {
 });
 
 describe('pickChoice', () => {
-  const brief = choiceStep(submitText(TITLE_STEP, 'Add CSV'));
+  const brief = choiceStep(submitText(titleStep(), 'Add CSV'));
 
   it('opens the one-line brief, the editor, or skips the brief', () => {
     expect(pickAt(brief, 0)).toEqual({ kind: 'step', step: { kind: 'brief-line', title: 'Add CSV' } });
@@ -152,10 +159,10 @@ describe('briefChoiceError', () => {
 
 describe('textStepRow', () => {
   it('asks for the title, then for the brief using the same prompt as the brief choice row', () => {
-    const briefRow = lineText(choiceLine(choiceStep(submitText(TITLE_STEP, 'Add CSV')), 200));
+    const briefRow = lineText(choiceLine(choiceStep(submitText(titleStep(), 'Add CSV')), 200));
 
     const hint = '  (enter for next, esc to cancel)';
-    expect(textStepRow(TITLE_STEP, DEFAULT_KEY_BINDINGS)).toEqual({ prompt: 'New task title:', hint });
+    expect(textStepRow(titleStep(), DEFAULT_KEY_BINDINGS)).toEqual({ prompt: 'New task title:', hint });
 
     expect(textStepRow({ kind: 'brief-line', title: 'Add CSV' }, DEFAULT_KEY_BINDINGS)).toEqual({
       prompt: 'Brief:',
@@ -182,7 +189,7 @@ describe('textStepRow', () => {
     { name: 'only the bound key', keys: { 'form-cancel': [] }, hint: '  (enter for next)' },
     { name: 'no keys', keys: { 'form-submit-text': [], 'form-cancel': [] }, hint: '' },
   ])('names $name in the hint', ({ keys, hint }) => {
-    expect(textStepRow(TITLE_STEP, customKeys({ 'new-task-text': keys })).hint).toBe(hint);
+    expect(textStepRow(titleStep(), customKeys({ 'new-task-text': keys })).hint).toBe(hint);
   });
 });
 

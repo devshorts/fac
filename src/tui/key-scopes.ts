@@ -41,6 +41,9 @@ export const KEY_SCOPES = [
 ] as const;
 export type KeyScope = (typeof KEY_SCOPES)[number];
 
+/** The scopes of a y/n prompt. */
+export type ConfirmScope = Extract<KeyScope, 'confirm' | 'gate-confirm'>;
+
 /** Task view scopes where the one-letter task keys work; not the inputs, where letters are text. */
 export const VIEW_TASK_KEY_SCOPES: readonly KeyScope[] = [
   'tabs',

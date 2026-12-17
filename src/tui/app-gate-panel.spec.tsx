@@ -242,6 +242,38 @@ describe('the keys of the gate questions', () => {
   });
 });
 
+describe('gate keys that arrive in one read', () => {
+  it('picks the option above Other when up and enter arrive together', async () => {
+    const screen = await GateScreen.open(GateFixture.validGate('plan'));
+    await screen.h.press(KEYS.right, KEYS.down, KEYS.down);
+    expect(screen.highlighted()).toBe('Other: your own answer');
+
+    await screen.h.press(KEYS.up + KEYS.enter);
+
+    expect(screen.marked()).toEqual(['Postgres']);
+    expect(screen.h.footerRow().trim()).toBe(GATE_FOOTER);
+  });
+
+  it('keeps that pick when a letter follows', async () => {
+    const screen = await GateScreen.open(GateFixture.validGate('plan'));
+    await screen.h.press(KEYS.right, KEYS.down, KEYS.down, KEYS.up + KEYS.enter);
+
+    await screen.h.press('z');
+
+    expect(screen.marked()).toEqual(['Postgres']);
+    expect(screen.h.footerRow().trim()).toBe(GATE_FOOTER);
+  });
+
+  it('opens the own answer when down and enter arrive together', async () => {
+    const screen = await GateScreen.open(GateFixture.validGate('plan'));
+    await screen.h.press(KEYS.right, KEYS.down);
+
+    await screen.h.press(KEYS.down + KEYS.enter);
+
+    expect(screen.h.footerRow().trim()).toBe(TYPING_FOOTER);
+  });
+});
+
 describe('giving the keys back to the list', () => {
   it('gives the keys back and starts at the top when the questions change', async () => {
     const screen = await GateScreen.open(GateFixture.fourByFour('plan'), {

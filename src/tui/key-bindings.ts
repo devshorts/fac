@@ -1,6 +1,12 @@
 import { GATE_BOARDS_KEYS } from './gate-boards/gate-boards-keys.js';
-import { ANY_OTHER_KEY, type HelpSection, type KeyBinding, sectionRows } from './key-binding.js';
-import { GENERAL_KEY_SCOPES, type KeyScope, TASK_KEY_SCOPES, VIEW_TASK_KEY_SCOPES } from './key-scopes.js';
+import { ANY_OTHER_KEY, type HelpSection, type HelpSectionId, type KeyBinding, sectionRows } from './key-binding.js';
+import {
+  type ConfirmScope,
+  GENERAL_KEY_SCOPES,
+  type KeyScope,
+  TASK_KEY_SCOPES,
+  VIEW_TASK_KEY_SCOPES,
+} from './key-scopes.js';
 import { LAYOUT_REQUEST_KEYS } from './layout-request/layout-request-keys.js';
 import { STAGE_PICKER_KEYS } from './stage-picker/stage-picker-keys.js';
 import { GATE_TAB_LABEL } from './task-view/task-view-state.js';
@@ -187,12 +193,40 @@ const GATE_TAB: readonly KeyScope[] = ['gate-tab'];
 const GATE_PANELS: readonly KeyScope[] = [...GATE, ...GATE_TAB];
 const GATE_TAB_PROMPT: readonly KeyScope[] = ['gate-tab-prompt'];
 const GATE_INPUT: readonly KeyScope[] = ['gate-input'];
-const GATE_CONFIRM: readonly KeyScope[] = ['gate-confirm'];
 const DASHBOARD_AND_TABS: readonly KeyScope[] = ['dashboard', 'tabs'];
 const FORM_TEXT: readonly KeyScope[] = ['new-task-text'];
 const FORM_CHOICE: readonly KeyScope[] = ['new-task-choice'];
 /** The scopes inside a view where tab is free. Overview steps through its cards, and Chat expands its tools. */
 const PANES: readonly KeyScope[] = ['text', 'context', 'reader', ...FILES, ...DIFF];
+
+interface ConfirmRowsText {
+  readonly scope: ConfirmScope;
+  readonly helpSection: HelpSectionId;
+  readonly yes: { readonly description: string; readonly label: string };
+  readonly no: { readonly description: string };
+}
+
+/** The confirm-yes and confirm-no rows of a y/n prompt. */
+function confirmRows({ scope, helpSection, yes, no }: ConfirmRowsText): readonly CoreBinding[] {
+  return [
+    {
+      action: 'confirm-yes',
+      scopes: [scope],
+      keys: ['y'],
+      description: yes.description,
+      footer: { label: yes.label },
+      helpSection,
+    },
+    {
+      action: 'confirm-no',
+      scopes: [scope],
+      keys: ['n', 'esc'],
+      description: no.description,
+      footer: { label: 'cancel', count: 2 },
+      helpSection,
+    },
+  ];
+}
 
 const DASHBOARD_ROWS: readonly CoreBinding[] = [
   {
@@ -400,22 +434,12 @@ const GATE_ROWS: readonly CoreBinding[] = [
     footer: { label: 'done', count: 2 },
     helpSection: 'gate',
   },
-  {
-    action: 'confirm-yes',
-    scopes: GATE_CONFIRM,
-    keys: ['y'],
-    description: 'When asked: send the answers to the gate',
-    footer: { label: 'send' },
+  ...confirmRows({
+    scope: 'gate-confirm',
     helpSection: 'gate',
-  },
-  {
-    action: 'confirm-no',
-    scopes: GATE_CONFIRM,
-    keys: ['n', 'esc'],
-    description: 'When asked: send nothing; the picks stay',
-    footer: { label: 'cancel', count: 2 },
-    helpSection: 'gate',
-  },
+    yes: { description: 'When asked: send the answers to the gate', label: 'send' },
+    no: { description: 'When asked: send nothing; the picks stay' },
+  }),
   {
     action: 'focus-prompt',
     scopes: GATE_TAB,
@@ -979,22 +1003,12 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
 ];
 
 const CONFIRM_ROWS: readonly CoreBinding[] = [
-  {
-    action: 'confirm-yes',
-    scopes: CONFIRM,
-    keys: ['y'],
-    description: 'Approve the gate, or create the proposed tasks',
-    footer: { label: 'confirm' },
+  ...confirmRows({
+    scope: 'confirm',
     helpSection: 'confirm',
-  },
-  {
-    action: 'confirm-no',
-    scopes: CONFIRM,
-    keys: ['n', 'esc'],
-    description: 'Cancel and leave the task unchanged',
-    footer: { label: 'cancel', count: 2 },
-    helpSection: 'confirm',
-  },
+    yes: { description: 'Approve the gate, or create the proposed tasks', label: 'confirm' },
+    no: { description: 'Cancel and leave the task unchanged' },
+  }),
   {
     action: 'nav-up',
     scopes: CONFIRM,

@@ -7,6 +7,7 @@ import type { TaskStatus } from '../tasks/task-state.js';
 import type { GateTarget } from './gate-panel/gate-panel-state.js';
 import type { KeyAction } from './key-bindings.js';
 import type { NewTaskStep } from './new-task-form.js';
+import type { PendingApproval, PendingConfirm, PendingSplit } from './pending-confirm.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
 import { stringMatching } from '../testing/asymmetric-matchers.js';
@@ -22,9 +23,6 @@ import {
   type DispatchedAction,
   type KeyActionDeps,
   keyActionHandlers,
-  type PendingApproval,
-  type PendingConfirm,
-  type PendingSplit,
   sendLine,
   type TuiControls,
 } from './key-actions.js';
@@ -321,8 +319,7 @@ async function press(
     taskGraphShown: false,
     selectedFoldable: false,
     selectedLink: undefined,
-    gateTarget: undefined,
-    gatePanel: undefined,
+    gate: undefined,
     firstKey: dashboardKeys(DEFAULT_KEY_BINDINGS),
     launcher: { editor: 'true', handoff: { run: () => Promise.resolve(0) } },
     clipboard: { copy: text => void pressed.copied.push(text) },
@@ -589,14 +586,15 @@ describe('dashboard pane keys', () => {
   it('gives the gate the keys, moves in it and leaves it', async () => {
     const h = harness();
     const taskId = taskWithStatus(h, 'awaiting_gate');
-    const gateTarget = { taskId, gate: GateFixture.validGate() };
+    const target = { taskId, gate: GateFixture.validGate() };
+    const deps = { gate: { target, state: initialGatePanel(target.gate) } };
 
-    const focused = await press(h, { taskId, action: 'focus-gate', deps: { gateTarget } });
-    const down = await press(h, { taskId, action: 'gate-down', deps: { gateTarget } });
-    const up = await press(h, { taskId, action: 'gate-up', deps: { gateTarget } });
-    const left = await press(h, { taskId, action: 'gate-leave', deps: { gateTarget } });
+    const focused = await press(h, { taskId, action: 'focus-gate', deps });
+    const down = await press(h, { taskId, action: 'gate-down', deps });
+    const up = await press(h, { taskId, action: 'gate-up', deps });
+    const left = await press(h, { taskId, action: 'gate-leave', deps });
 
-    expect(focused.controls.gateFocuses).toEqual([gateTarget]);
+    expect(focused.controls.gateFocuses).toEqual([target]);
     expect(focused.controls.notices).toEqual([]);
     expect(down.controls.gateSteps).toEqual([1]);
     expect(up.controls.gateSteps).toEqual([-1]);
@@ -952,7 +950,7 @@ describe('the keys that answer a gate', () => {
   });
 
   it('ask to send the answers with their count', async () => {
-    const deps = { gateTarget: { taskId: 'T-001', gate }, gatePanel: picked };
+    const deps = { gate: { target: { taskId: 'T-001', gate }, state: picked } };
 
     const { controls } = await press(harness(), { action: 'gate-submit', deps });
 
@@ -962,7 +960,7 @@ describe('the keys that answer a gate', () => {
   });
 
   it('send nothing while no question is answered', async () => {
-    const deps = { gateTarget: { taskId: 'T-001', gate }, gatePanel: initialGatePanel(gate) };
+    const deps = { gate: { target: { taskId: 'T-001', gate }, state: initialGatePanel(gate) } };
 
     const { controls } = await press(harness(), { action: 'gate-submit', deps });
 
@@ -972,7 +970,7 @@ describe('the keys that answer a gate', () => {
 
   it('ask to approve a gate with no questions', async () => {
     const silent = { ...gate, questions: [] };
-    const deps = { gateTarget: { taskId: 'T-001', gate: silent }, gatePanel: initialGatePanel(silent) };
+    const deps = { gate: { target: { taskId: 'T-001', gate: silent }, state: initialGatePanel(silent) } };
 
     const { controls } = await press(harness(), { action: 'gate-submit', deps });
 

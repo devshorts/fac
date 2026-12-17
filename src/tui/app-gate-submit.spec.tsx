@@ -74,6 +74,15 @@ describe('sending the answers of a gate', () => {
     expect(h.app.answer).not.toHaveBeenCalled();
   });
 
+  it('counts a pick made in the same read', async () => {
+    const { h } = await GateScreen.open(GateFixture.validGate('plan'));
+    await h.press(KEYS.right);
+
+    await h.press(`${KEYS.enter}${KEYS.down}a`);
+
+    expect(h.statusRow().trim()).toBe('Send 1 of 2 answers for T-001? y/n');
+  });
+
   it('keeps the picks and the keys when the answers are refused', async () => {
     const screen = await twoAnswered();
     const { h } = screen;

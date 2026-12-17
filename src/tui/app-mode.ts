@@ -1,7 +1,7 @@
 import type { GraphTab } from './graph-overlay.js';
-import type { PendingConfirm } from './key-actions.js';
 import type { FeaturePrompt } from './key-feature.js';
 import type { NewTaskStep } from './new-task-form.js';
+import type { PendingConfirm } from './pending-confirm.js';
 
 /** Which screen App shows under any overlay. */
 export type Screen = { kind: 'list' } | { kind: 'view'; taskId: string };

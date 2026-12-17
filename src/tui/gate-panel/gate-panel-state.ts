@@ -52,6 +52,12 @@ export interface GatePanelState {
   readonly picks: readonly QuestionPicks[];
 }
 
+/** The gate of the task on screen and the state of its panel. */
+export interface ShownGate {
+  readonly target: GateTarget;
+  readonly state: GatePanelState;
+}
+
 /** What has the keys: an option list, the text input of "Other", or 'none' of the panel. */
 export type GatePanelFocus = 'none' | 'options' | 'typing';
 

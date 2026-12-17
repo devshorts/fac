@@ -61,6 +61,7 @@ import {
   highlightedOwnText,
   highlightsOther,
   pickHighlighted,
+  type ShownGate,
   typeOwnText,
 } from './gate-panel/gate-panel-state.js';
 import { useGatePanels } from './gate-panel/use-gate-panels.js';
@@ -71,7 +72,6 @@ import {
   type DispatchedAction,
   isDispatchedAction,
   keyActionHandlers,
-  type PendingConfirm,
   sendLine,
   type TuiControls,
 } from './key-actions.js';
@@ -93,6 +93,7 @@ import {
   titleStep,
 } from './new-task-form.js';
 import { pauseKeyFooterEffect } from './pause-key.js';
+import { confirmPrompt, type PendingConfirm } from './pending-confirm.js';
 import { promptLabels, promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
 import { helpLayout, overlayTextRows, taskViewPaneBoxes } from './screen-layout.js';
 import { SearchInput } from './search-input.js';
@@ -237,17 +238,13 @@ function dashboardScope({ prompt, promptActive, gate }: DashboardFocus): Dashboa
   return promptActive ? 'prompt' : GATE_SCOPES[gate];
 }
 
-function confirmScope(pending: PendingConfirm): Extract<KeyScope, 'confirm' | 'gate-confirm'> {
-  return pending.kind === 'answer' ? 'gate-confirm' : 'confirm';
-}
-
 function taskViewScope(frame: ViewFrame, gate: GatePanelFocus): KeyScope {
   return gate === 'typing' ? GATE_SCOPES.typing : viewKeyScope(frame.shown);
 }
 
 function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, focus: DashboardFocus): KeyScope {
   if (mode.kind === 'confirm') {
-    return confirmScope(mode.pending);
+    return confirmPrompt(mode.pending).scope;
   }
   if (mode.kind === 'help') {
     return 'help';
@@ -273,21 +270,9 @@ function focusesPromptOnSelect(view: TaskViewData | undefined): boolean {
   return view !== undefined && isStopped(view.task.status);
 }
 
-function confirmQuestion(pending: PendingConfirm): string {
-  if (pending.kind === 'answer') {
-    return `Send ${pending.answered} of ${pending.total} answers for ${pending.taskId}?`;
-  }
-
-  if (pending.kind === 'split') {
-    return `Create the tasks ${pending.stage} proposes in place of ${pending.taskId}?`;
-  }
-
-  return `Approve ${pending.stage} for ${pending.taskId}?`;
-}
-
 function confirmLine(pending: PendingConfirm, keys: KeyBindingSet, width: number): StyledLine {
-  const choices = keys.firstKeys(['confirm-yes', 'confirm-no'], confirmScope(pending));
-  const question = confirmQuestion(pending);
+  const { scope, question } = confirmPrompt(pending);
+  const choices = keys.firstKeys(['confirm-yes', 'confirm-no'], scope);
   const text = choices === undefined ? question : `${question} ${choices}`;
 
   return { spans: clipSpans([span(text, 'yellow', { bold: true })], width) };
@@ -506,7 +491,10 @@ export function App({
   const listGateFocus = detailShown ? gatePanels.focus : 'none';
   const gateFocus = viewed === undefined ? listGateFocus : gateTabFocus(placed, gatePanels.focus);
   const gateActive = gateFocus !== 'none';
-  const gatePanel = gateTarget === undefined ? undefined : gatePanels.of(gateTarget);
+
+  /** The gate after every key so far; for key handlers, never during render. */
+  const shownGate = (): ShownGate | undefined =>
+    gateTarget === undefined ? undefined : { target: gateTarget, state: gatePanels.latest(gateTarget) };
 
   // Typing ends when a click shows another tab, so that it does not go on when the gate tab returns.
   if (viewed !== undefined && !gateActive && gatePanels.focus !== 'none') {
@@ -618,7 +606,7 @@ export function App({
     setDetailScroll(pane === undefined ? undefined : detailScrollAt(pane.extent, 'prompt'));
   };
 
-  const highlightedGateBlock = () => highlightedBlock(pane?.blocks ?? [], gatePanel?.highlight);
+  const highlightedGateBlock = () => highlightedBlock(pane?.blocks ?? [], shownGate()?.state.highlight);
 
   const revealGateBlock = (block: OptionBlock | undefined) => {
     if (pane !== undefined && block !== undefined) {
@@ -752,18 +740,19 @@ export function App({
   };
 
   const stepGate = (delta: -1 | 1) => {
-    if (gateTarget === undefined || pane === undefined) {
+    const gate = shownGate();
+    if (gate === undefined || pane === undefined) {
       return;
     }
-    const { highlight } = gatePanels.of(gateTarget);
+    const { highlight } = gate.state;
     const step = stepGatePanel({ blocks: pane.blocks, highlight, window: pane.window, delta });
-    gatePanels.update(gateTarget, state => ({ ...state, highlight: step.highlight }));
+    gatePanels.update(gate.target, state => ({ ...state, highlight: step.highlight }));
     setDetailScroll(detailScrollAt(pane.extent, step.scroll));
   };
 
   const pickGateOption = () => {
     const block = highlightedGateBlock();
-    if (gateTarget === undefined || gatePanel === undefined || pane === undefined || block === undefined) {
+    if (gateTarget === undefined || pane === undefined || block === undefined) {
       return;
     }
     if (!isLabelInView(block, pane.window)) {
@@ -771,9 +760,9 @@ export function App({
 
       return;
     }
-    gatePanels.update(gateTarget, state => pickHighlighted(gateTarget.gate, state));
+    const picked = gatePanels.update(gateTarget, state => pickHighlighted(gateTarget.gate, state));
 
-    if (highlightsOther(gateTarget.gate, gatePanel)) {
+    if (highlightsOther(gateTarget.gate, picked)) {
       gatePanels.focusOn(gateTarget, 'typing');
     }
   };
@@ -994,18 +983,17 @@ export function App({
     disarmCancel: cancel.disarm,
   };
 
-  const gateBoards = (): GateBoardsControl => ({
-    links: gateTarget === undefined ? [] : boardLinks(gateTarget),
-    highlightedBoard:
-      gateActive && gateTarget !== undefined && gatePanel !== undefined
-        ? highlightedBoard(gateTarget.gate, gatePanel)
-        : undefined,
+  const gateBoards = (gate: ShownGate | undefined): GateBoardsControl => ({
+    links: gate === undefined ? [] : boardLinks(gate.target),
+    highlightedBoard: gateActive && gate !== undefined ? highlightedBoard(gate.target.gate, gate.state) : undefined,
     open: url => {
       linkOpener.open(url);
     },
   });
 
   const runAction = (action: DispatchedAction) => {
+    const gate = shownGate();
+
     const handlers = keyActionHandlers({
       app,
       selected: current,
@@ -1019,14 +1007,13 @@ export function App({
       selectedFoldable: selected !== undefined && content.mode === 'graph' && content.graph.folds.has(selected.task.id),
       firstKey: (named, at = scope) => keyBindings.firstKey(named, at),
       selectedLink: selectedLinkOf(frame),
-      gateTarget,
-      gatePanel,
+      gate,
       launcher,
       clipboard,
       linkOpener,
       controls,
       stagePicker,
-      gateBoards: gateBoards(),
+      gateBoards: gateBoards(gate),
       layoutRequest: {
         ...layoutRequest,
         openInput: () => {
@@ -1194,7 +1181,7 @@ export function App({
     keyBindings,
     scope: 'gate-input',
     active: ownTextActive,
-    draft: gatePanel === undefined ? EMPTY_EDITOR : highlightedOwnText(gatePanel),
+    draft: gateTarget === undefined ? EMPTY_EDITOR : highlightedOwnText(gatePanels.of(gateTarget)),
     onDraftChange: draft => {
       if (gateTarget === undefined) {
         return;

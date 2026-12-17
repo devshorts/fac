@@ -2,7 +2,6 @@ import path from 'node:path';
 
 import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
-import type { GateAnswers } from '../tasks/gate-questions.js';
 import type { Clipboard } from './clipboard.js';
 import type { GateBoardsControl } from './gate-boards/gate-boards-keys.js';
 import type { FeatureDeps, KeyActionHandler, StatusReporter } from './key-feature.js';
@@ -19,13 +18,7 @@ import { findQueued } from '../views/task-order.js';
 import { type ArmedCancel, cancelNotice } from './cancel-confirm.js';
 import { draftTemplate, parseDraft } from './editor-draft.js';
 import { editFile, type EditorLauncher, editText } from './editor-launch.js';
-import {
-  type AnsweredCount,
-  answeredCount,
-  gateAnswers,
-  type GatePanelState,
-  type GateTarget,
-} from './gate-panel/gate-panel-state.js';
+import { answeredCount, gateAnswers, type GateTarget, type ShownGate } from './gate-panel/gate-panel-state.js';
 import { type CoreAction, type InputOnlyAction, KEY_FEATURES, type KeyAction } from './key-bindings.js';
 import { assertDistinctActions, pressedKey, requireSelected } from './key-feature.js';
 import {
@@ -39,32 +32,10 @@ import {
   stepAfterEditor,
 } from './new-task-form.js';
 import { pauseKeyEffect } from './pause-key.js';
+import { confirmPrompt, type PendingApproval, type PendingConfirm, type PendingSplit } from './pending-confirm.js';
 import { promptRoute, sentText } from './prompt-route.js';
 
 type LinePurpose = 'reply' | 'talk';
-
-/** The gate approval waiting for confirm-yes or confirm-no. */
-export interface PendingApproval {
-  readonly kind: 'approve';
-  readonly taskId: string;
-  readonly stage: string;
-}
-
-/** The proposed split whose tasks are created on confirm-yes. */
-export interface PendingSplit {
-  readonly kind: 'split';
-  readonly taskId: string;
-  readonly stage: string;
-}
-
-/** The answers waiting for confirm-yes or confirm-no. */
-export interface PendingAnswers extends AnsweredCount {
-  readonly kind: 'answer';
-  readonly taskId: string;
-  readonly answers: GateAnswers;
-}
-
-export type PendingConfirm = PendingAnswers | PendingApproval | PendingSplit;
 
 export interface ChangeTreeControls {
   /** Files tab: collapses the folder, or expands it. */
@@ -195,9 +166,7 @@ export interface KeyActionDeps extends FeatureDeps<KeyAction>, TaskGraphDeps {
   /** The Overview's selected artifact link; set only while Overview shows one. copy and open act on it. */
   readonly selectedLink: string | undefined;
   /** The selected task's valid gate, on the dashboard or in the task view, focused or not. */
-  readonly gateTarget: GateTarget | undefined;
-  /** The state of `gateTarget`; undefined without one. */
-  readonly gatePanel: GatePanelState | undefined;
+  readonly gate: ShownGate | undefined;
   readonly launcher: EditorLauncher;
   readonly clipboard: Clipboard;
   readonly linkOpener: LinkOpener;
@@ -209,12 +178,12 @@ export interface KeyActionDeps extends FeatureDeps<KeyAction>, TaskGraphDeps {
 
 function focusGate(deps: KeyActionDeps): void {
   const { task } = requireSelected(deps);
-  if (deps.gateTarget === undefined) {
+  if (deps.gate === undefined) {
     deps.controls.notify(`${task.id} has no gate questions to show.`);
 
     return;
   }
-  deps.controls.focusGate(deps.gateTarget);
+  deps.controls.focusGate(deps.gate.target);
 }
 
 async function replyInEditor(deps: KeyActionDeps): Promise<void> {
@@ -510,23 +479,24 @@ function requestSplit(deps: KeyActionDeps): void {
 
 /** Asks to send the gate's answers, or to approve a gate that asks nothing. */
 function submitGate(deps: KeyActionDeps): void {
-  const { gateTarget, gatePanel, controls } = deps;
-  if (gateTarget === undefined || gatePanel === undefined) {
+  const { gate: shown, controls } = deps;
+  if (shown === undefined) {
     throw new Error('No gate to answer.');
   }
-  const { taskId, gate } = gateTarget;
+  const { target, state } = shown;
+  const { taskId, gate } = target;
   if (gate.questions.length === 0) {
     controls.openConfirm({ kind: 'approve', taskId, stage: gate.stage });
 
     return;
   }
-  const count = answeredCount(gate, gatePanel);
+  const count = answeredCount(gate, state);
   if (count.answered === 0) {
     controls.notify(`${taskId}: no question is answered yet.`);
 
     return;
   }
-  controls.openConfirm({ kind: 'answer', taskId, ...count, answers: gateAnswers(gate, gatePanel) });
+  controls.openConfirm({ kind: 'answer', taskId, ...count, answers: gateAnswers(gate, state) });
 }
 
 function requirePending(deps: KeyActionDeps): PendingConfirm {
@@ -537,46 +507,23 @@ function requirePending(deps: KeyActionDeps): PendingConfirm {
   return deps.pendingConfirm;
 }
 
-/** Sends what the prompt asked about; returns the status text. */
-function sendPending(app: FactoryAppApi, pending: PendingConfirm): string {
-  const { taskId } = pending;
-  if (pending.kind === 'answer') {
-    app.answer(taskId, pending.answers, 'tui');
-
-    return `Answered ${taskId}; the stage will revise.`;
-  }
-  if (pending.kind === 'split') {
-    const { created, unfinished } = app.split(taskId, 'tui');
-
-    return [`Split ${taskId} into ${created.map(task => task.taskId).join(', ')}.`, ...unfinished].join(' ');
-  }
-  app.approve(taskId, 'tui');
-
-  return `Approved ${pending.stage} for ${taskId}.`;
-}
-
 /** Closes the prompt first, so a thrown error leaves the dashboard usable with the picks kept. */
 function confirmPending(deps: KeyActionDeps): void {
   const pending = requirePending(deps);
+  const prompt = confirmPrompt(pending);
   deps.controls.closeConfirm();
-  const sent = sendPending(deps.app, pending);
-  if (pending.kind === 'split') {
+  const sent = prompt.send(deps.app);
+  if (prompt.removesWorktree) {
     deps.controls.refreshChanges();
   }
   deps.controls.closeGate(pending.taskId);
   deps.controls.notify(sent);
 }
 
-const CANCELLED_TEXT: Record<PendingConfirm['kind'], string> = {
-  answer: 'Nothing sent; your picks stay.',
-  approve: 'Approval cancelled.',
-  split: 'Split cancelled.',
-};
-
 function cancelPending(deps: KeyActionDeps): void {
-  const { kind } = requirePending(deps);
+  const { cancelled } = confirmPrompt(requirePending(deps));
   deps.controls.closeConfirm();
-  deps.controls.notify(CANCELLED_TEXT[kind]);
+  deps.controls.notify(cancelled);
 }
 
 function focusPrompt(deps: KeyActionDeps): void {

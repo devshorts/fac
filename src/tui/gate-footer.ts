@@ -1,6 +1,6 @@
 import type { ModeKind } from './app-mode.js';
 import type { GateTarget } from './gate-panel/gate-panel-state.js';
-import type { FooterItem, KeyBindingSet } from './key-binding-set.js';
+import type { FooterItem, FooterState, KeyBindingSet } from './key-binding-set.js';
 import type { KeyAction } from './key-bindings.js';
 import type { KeyScope } from './key-scopes.js';
 import type { ViewTab } from './task-view/task-view-state.js';
@@ -8,13 +8,9 @@ import type { ViewTab } from './task-view/task-view-state.js';
 import { hasBoards } from '../tasks/gate-questions.js';
 
 /** What a gate changes in the footer of the scope that has the keys. */
-export interface GateFooter {
+export interface GateFooter extends Pick<FooterState, 'hidden' | 'noQuestions'> {
   /** Drawn before the scope's own items. */
   readonly lead?: FooterItem;
-  /** Actions whose footer items are not shown. */
-  readonly hidden?: readonly KeyAction[];
-  /** The gate with the keys asks no questions. */
-  readonly noQuestions?: boolean;
 }
 
 export interface GateFooterRequest {

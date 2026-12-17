@@ -58,6 +58,15 @@ describe('the boards of a gate on the dashboard', () => {
     expect(screen.h.statusRow()).toContain('Opened direction-airy.');
   });
 
+  it('opens the board highlighted in the same read', async () => {
+    const screen = await GateScreen.open(GateFixture.boardsGate('plan'));
+    await screen.h.press(KEYS.right);
+
+    await screen.h.press(`${KEYS.down}w`);
+
+    expect(openedNames(screen)).toEqual(['design/direction-airy.dc.html']);
+  });
+
   it('opens the boards from the task view', async () => {
     const screen = await GateScreen.open(GateFixture.boardsGate('plan'));
 

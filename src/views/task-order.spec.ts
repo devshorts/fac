@@ -60,6 +60,14 @@ describe('dashboardRows', () => {
   });
 });
 
+describe('dashboardRows with a held task', () => {
+  it('lists it with the tasks that wait on the person, before running ones', () => {
+    const held = taskView('T-020', { status: 'brainstorming', runs: [RUN] });
+
+    expect(summary(dashboardRows([...VIEWS.slice(0, 1), held], false))).toEqual(['active T-020', 'active T-001']);
+  });
+});
+
 describe('rowStatusLabel', () => {
   it('names the queue status of a queued task and the task status of any other', () => {
     const labels = dashboardRows(VIEWS, true).map(row => `${row.view.task.id} ${rowStatusLabel(row)}`);
@@ -76,6 +84,22 @@ describe('rowStatusLabel', () => {
       'T-002 done',
       'T-010 cancelled',
       'T-011 cancelled',
+    ]);
+  });
+
+  it('marks a task that will hold for a talk, queued or started', () => {
+    const brainstorm = { untilStop: true as const };
+
+    const views = [
+      taskView('T-001', { status: 'running', runs: [RUN], brainstorm }),
+      taskView('T-002', { status: 'ready', queueRank: 'a0', brainstorm }),
+      taskView('T-003', { status: 'ready', queueRank: 'a1', brainstorm, hold: { source: 'cli' } }),
+    ];
+
+    expect(dashboardRows(views, false).map(rowStatusLabel)).toEqual([
+      'running (brainstorm)',
+      'queued (brainstorm)',
+      'held (brainstorm)',
     ]);
   });
 });

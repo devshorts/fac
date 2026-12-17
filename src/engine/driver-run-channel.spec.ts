@@ -16,4 +16,24 @@ describe('InboxRunChannel', () => {
     expect(channel.takeMessages()).toEqual(['Keep it small.']);
     expect(channel.leftovers()).toEqual([]);
   });
+
+  it('saves a brainstorm toggle at once while the task runs', () => {
+    const { h, task, source: channel } = new InboxChannelFixture('running');
+    h.append(task.id, { type: 'brainstorm', on: true, at: h.at() });
+
+    expect(channel.control()).toBe('continue');
+
+    expect(h.task(task.id)).toMatchObject({ status: 'running', brainstorm: {} });
+    expect(channel.leftovers()).toEqual([]);
+  });
+
+  it('leaves a brainstorm toggle to the driver while an agent answers at a gate', () => {
+    const { h, task, source: channel } = new InboxChannelFixture('awaiting_gate');
+    h.append(task.id, { type: 'brainstorm', on: true, at: h.at() });
+
+    expect(channel.control()).toBe('continue');
+
+    expect(h.task(task.id)).not.toHaveProperty('brainstorm');
+    expect(channel.leftovers()).toMatchObject([{ type: 'brainstorm', on: true }]);
+  });
 });

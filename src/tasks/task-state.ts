@@ -11,6 +11,8 @@ export const TaskStatusSchema = z.enum([
    * while a StageHold (queue/stage-holds.ts) keeps it out; continues by itself.
    */
   'awaiting_tasks',
+  /** Held at its stage while a person talks with its agent; goes on once they end the brainstorm. */
+  'brainstorming',
   'paused',
   'blocked',
   'failed',
@@ -215,6 +217,24 @@ export const TicketRefSchema = z.strictObject({
 });
 export type TicketRef = z.infer<typeof TicketRefSchema>;
 
+/** Present while brainstorm mode is on. */
+export const BrainstormSchema = z.strictObject({
+  /** Set before the task started: hold only once it has reached the workflow's stop stage. Absent: hold after the current run. */
+  untilStop: z.literal(true).optional(),
+  /** Present exactly while status is brainstorming. */
+  held: z
+    .strictObject({
+      /** What ending does when nobody talked: move past the passed stage, open its gate, or run the stage. */
+      next: z.enum(['advance', 'gate', 'run']),
+      /** A message reached the task while it was held. */
+      talked: z.boolean(),
+    })
+    .optional(),
+});
+export type Brainstorm = z.infer<typeof BrainstormSchema>;
+/** What a held task does once its brainstorm ends. */
+export type HoldNext = NonNullable<Brainstorm['held']>['next'];
+
 export const TaskStateSchema = z.strictObject({
   id: TaskIdSchema,
   title: z.string(),
@@ -282,6 +302,7 @@ export const TaskStateSchema = z.strictObject({
   ticket: TicketRefSchema.optional(),
   /** Present while the task is held in the queue; absent means eligible. */
   hold: HoldSchema.optional(),
+  brainstorm: BrainstormSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -355,6 +376,7 @@ export const InboxEventSchema = z.discriminatedUnion('type', [
   /** from: the stage to re-enter (the current one or an earlier one); absent resumes the current stage. */
   z.strictObject({ type: z.literal('resume'), from: z.string().min(1).optional(), at: z.string() }),
   z.strictObject({ type: z.literal('rename'), title: z.string().min(1), at: z.string() }),
+  z.strictObject({ type: z.literal('brainstorm'), on: z.boolean(), at: z.string() }),
 ]);
 export type InboxEvent = z.infer<typeof InboxEventSchema>;
 
@@ -362,6 +384,7 @@ export type InboxEvent = z.infer<typeof InboxEventSchema>;
 export const RESTING_STATUSES: ReadonlySet<TaskStatus> = new Set([
   'awaiting_gate',
   'awaiting_tasks',
+  'brainstorming',
   'paused',
   'blocked',
   'failed',
@@ -371,7 +394,13 @@ export const RESTING_STATUSES: ReadonlySet<TaskStatus> = new Set([
 ]);
 
 /** Statuses in which `fac done` may end a task: it has begun and rests short of its end. */
-export const ENDABLE_STATUSES: readonly TaskStatus[] = ['awaiting_gate', 'paused', 'blocked', 'failed'];
+export const ENDABLE_STATUSES: readonly TaskStatus[] = [
+  'awaiting_gate',
+  'brainstorming',
+  'paused',
+  'blocked',
+  'failed',
+];
 
 /** A stopped task: blocked or failed, waiting for the person to say what to change and resume. */
 export type StoppedStatus = Extract<TaskStatus, 'blocked' | 'failed'>;

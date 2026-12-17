@@ -106,6 +106,7 @@ describe('buildHeader', () => {
     { status: 'running', pill: 'running', tone: 'cyan' },
     { status: 'ready', pill: 'ready', tone: 'dim' },
     { status: 'awaiting_tasks', pill: 'waiting on tasks', tone: 'dim' },
+    { status: 'brainstorming', pill: 'brainstorming', tone: 'yellow' },
     { status: 'done', pill: 'done', tone: 'green' },
     { status: 'cancelled', pill: 'cancelled', tone: 'dim' },
     { status: 'split', pill: 'split', tone: 'dim' },
@@ -116,6 +117,12 @@ describe('buildHeader', () => {
     expect(built.note).toBeUndefined();
     expect(headerLines(built, 120, DEFAULT_KEY_BINDINGS)).toHaveLength(2);
     expect(headerRows(built)).toBe(2);
+  });
+
+  it('marks a task that will hold for a talk', () => {
+    const view = taskView('T-001', { status: 'running', stage: 'synthesize', brainstorm: {} });
+
+    expect(buildHeader(view, tuiTestConfig())).toMatchObject({ status: 'running (brainstorm)', statusTone: 'cyan' });
   });
 
   it('says why a done task needed no change, without its stage and without keys', () => {

@@ -52,10 +52,10 @@ class TicketCli {
   }
 
   /** The fields that the scheduling options set. */
-  scheduling(taskId: string): Pick<TaskState, 'dependsOn' | 'hold' | 'parent' | 'size'> {
-    const { hold, dependsOn, parent, size } = this.h.task(taskId);
+  scheduling(taskId: string): Pick<TaskState, 'brainstorm' | 'dependsOn' | 'hold' | 'parent' | 'size'> {
+    const { brainstorm, hold, dependsOn, parent, size } = this.h.task(taskId);
 
-    return { hold, dependsOn, parent, size };
+    return { brainstorm, hold, dependsOn, parent, size };
   }
 }
 
@@ -95,6 +95,7 @@ describe('fac --linear', () => {
     { options: ['--after', 'T-001', '--after', 'T-002'], expected: { dependsOn: ['T-001', 'T-002'] } },
     { options: ['--parent', 'T-001'], expected: { parent: 'T-001' } },
     { options: ['--size', 'small'], expected: { size: { value: 'small', source: 'given' } } },
+    { options: ['--brainstorm'], expected: { brainstorm: { untilStop: true } } },
   ])('takes $options as fac new does', async ({ options, expected }) => {
     const cli = new TicketCli();
     await cli.run('new', 'First', '--hold');

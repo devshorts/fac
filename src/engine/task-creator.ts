@@ -32,12 +32,14 @@ export interface NewTaskPlan {
   queueRank: string;
   dependsOn: string[];
   hold?: Hold;
+  /** The task holds for a talk once it has passed the workflow's brainstorm stop. */
+  brainstorm?: true;
   parent?: string;
   partFile?: string;
   ticket?: TicketRef;
 }
 
-type QueueFields = Pick<NewTaskPlan, 'dependsOn' | 'hold' | 'queueRank' | 'size'>;
+type StartFields = Pick<NewTaskPlan, 'brainstorm' | 'dependsOn' | 'hold' | 'queueRank' | 'size'>;
 
 /** What createTask made in git before it failed; undefined fields were not created. */
 interface CreatedGitObjects {
@@ -137,7 +139,7 @@ export class TaskCreator {
       TaskState,
       'baseRef' | 'branch' | 'id' | 'kind' | 'parent' | 'partFile' | 'ticket' | 'title' | 'worktree'
     >,
-    queue: QueueFields
+    start: StartFields
   ): TaskState {
     const first = configForTask(this.deps.config, input).workflow.stages[0];
     if (first === undefined) {
@@ -155,10 +157,11 @@ export class TaskCreator {
       cycles: 0,
       inboxCursor: 0,
       runs: [],
-      ...(queue.size === undefined ? {} : { size: { value: queue.size, source: 'given' as const } }),
-      queueRank: queue.queueRank,
-      dependsOn: queue.dependsOn,
-      ...(queue.hold === undefined ? {} : { hold: queue.hold }),
+      ...(start.size === undefined ? {} : { size: { value: start.size, source: 'given' as const } }),
+      queueRank: start.queueRank,
+      dependsOn: start.dependsOn,
+      ...(start.hold === undefined ? {} : { hold: start.hold }),
+      ...(start.brainstorm === undefined ? {} : { brainstorm: { untilStop: start.brainstorm } }),
       createdAt: now,
       updatedAt: now,
     };

@@ -12,7 +12,7 @@ export interface SlotTask {
 }
 
 /**
- * Only a task with an agent at work holds a slot. Gate-waiting, paused, blocked, failed, done and stale tasks
+ * Only a task with an agent at work holds a slot. Gate-waiting, brainstorming, paused, blocked, failed, done and stale tasks
  * do not, so gates may accumulate while the queue keeps moving. maxParallel caps tasks, each of which may run several
  * agents at the same time.
  */

@@ -13,7 +13,7 @@ export type DecisionEntry = { taskId: string; at: string } & (
   | { kind: 'stop' }
 );
 
-/** Pure. A reply with `answers` becomes kind 'answer'; messages and renames are skipped. Append order is time order. */
+/** Pure. A reply with `answers` becomes kind 'answer'; messages, renames and brainstorm toggles are skipped. Append order is time order. */
 export function buildDecisionLog(taskId: string, events: readonly InboxEvent[]): DecisionEntry[] {
   return events.flatMap((event): DecisionEntry[] => {
     const at = event.at;
@@ -48,6 +48,7 @@ export function buildDecisionLog(taskId: string, events: readonly InboxEvent[]):
         return [{ taskId, at, kind: 'done', source: event.source, reason: event.reason }];
       case 'resume':
         return [{ taskId, at, kind: 'resume', from: event.from }];
+      case 'brainstorm':
       case 'message':
       case 'rename':
         return [];

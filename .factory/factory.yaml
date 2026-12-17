@@ -85,6 +85,11 @@
 # one cap or both. A size over a cap, or a missing or unreadable one, stops the task at the gate, even after
 # `NEEDS_HUMAN: NO`, unless one of `splitFiles` has content. `fac approve` continues with the task as it is.
 #
+# `brainstormStop: true` on one persona stage says where a task created with `fac new --brainstorm` holds. After that
+# stage it rests as `brainstorming`, uses no maxParallel slot, and waits while you talk with the stage's agent through
+# `fac say`. `fac brainstorm <id> --off` lets it go on. When no stage sets it, the task holds after the first stage that
+# runs a persona. `fac brainstorm <id>` holds a started task at whatever stage it is in, after its current turn.
+#
 # `publishesBranch: true` on a run stage says that the branch is on origin with its pull request open once
 # the stage has passed. A part of a split task that waits only for that task may then start: it is built on
 # that branch, moves when the branch moves, and moves to baseBranch once the task below it is done.
@@ -173,6 +178,7 @@ stages:
     gate: if-needed
     sizeCap: { file: plan.md, maxLines: 600, splitFiles: [part-2.md, part-3.md] }
     proposesSplit: true
+    brainstormStop: true
     sizes: [medium, large]
 
   - name: plan-review

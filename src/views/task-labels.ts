@@ -20,11 +20,14 @@ import { type StageHold, stageHoldSubject } from '../queue/stage-holds.js';
 import { type AgentSession, latestAgentSession, roundSessions } from '../tasks/agent-session.js';
 import { latestRuns } from '../tasks/latest-round.js';
 import { NEVER_DONE_STATUSES, noChangesNote } from '../tasks/task-state.js';
+import { brainstormNote, brainstormSuffix } from './brainstorm-text.js';
 import { formatDuration } from './duration-label.js';
 import { isLiveRun } from './timed-runs.js';
 
 export function statusLabel(view: TaskView): string {
-  return view.stale ? `${view.task.status} (stale)` : view.task.status;
+  const stale = view.stale ? ' (stale)' : '';
+
+  return `${view.task.status}${stale}${brainstormSuffix(view.task)}`;
 }
 
 /** Why a done task needed no change; undefined for every other task. */
@@ -107,9 +110,9 @@ export function roundSessionsLabel(task: Pick<TaskState, 'id' | 'runs'>): string
 
 type WorkingView = Pick<TaskView, 'driverAlive' | 'driverStartedAt' | 'task'>;
 
-const WORKING_STATUSES: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'running']);
+const WORKING_STATUSES: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'brainstorming', 'running']);
 
-/** The personas at work on the stage or on an answer at its gate, in latestRuns order; [] at every other status. */
+/** The personas at work on the stage or on an answer at its gate or in a brainstorm, in latestRuns order; [] at every other status. */
 export function workingPersonas(view: WorkingView): string[] {
   if (!WORKING_STATUSES.has(view.task.status)) {
     return [];
@@ -216,6 +219,9 @@ export function waitingLabel(
   if (view.task.status === 'awaiting_tasks') {
     return endedLabel(view.ended);
   }
+  if (view.task.status === 'brainstorming') {
+    return 'end brainstorm';
+  }
   if (view.task.status !== 'awaiting_gate') {
     return view.task.status;
   }
@@ -307,9 +313,9 @@ export function dependencyWaitLabel(view: WaitView): string | undefined {
   return subject === undefined ? undefined : `waits for ${subject}`;
 }
 
-/** The hold or dependency a waiting task waits for, else task.note. */
+/** How to go on from a brainstorm, or the hold or dependency a waiting task waits for, else task.note. */
 export function noteText(view: WaitView): string | undefined {
-  return dependencyWaitLabel(view) ?? view.task.note;
+  return brainstormNote(view.task) ?? dependencyWaitLabel(view) ?? view.task.note;
 }
 
 const SAFE_SHELL_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;

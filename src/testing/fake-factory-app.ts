@@ -22,6 +22,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { StageHold } from '../queue/stage-holds.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type {
+  Brainstorm,
   GateSource,
   Hold,
   InboxEvent,
@@ -71,6 +72,7 @@ export interface TaskViewOptions {
   parent?: string;
   ticket?: TicketRef;
   hold?: Hold;
+  brainstorm?: Brainstorm;
   loops?: TaskState['loops'];
   lastFailure?: StageFailure;
   /** Defaults to its createdAt. */
@@ -114,6 +116,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       ...(options.parent === undefined ? {} : { parent: options.parent }),
       ...(options.ticket === undefined ? {} : { ticket: options.ticket }),
       ...(options.hold === undefined ? {} : { hold: options.hold }),
+      ...(options.brainstorm === undefined ? {} : { brainstorm: options.brainstorm }),
       createdAt: CREATED_AT,
       updatedAt: options.updatedAt ?? CREATED_AT,
       ...(options.note === undefined ? {} : { note: options.note }),
@@ -259,6 +262,7 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
       status: 'ready',
       ...(input.size === undefined ? {} : { size: { value: input.size, source: 'given' as const } }),
       ...(input.hold === undefined ? {} : { hold: input.hold }),
+      ...(input.brainstorm === undefined ? {} : { brainstorm: { untilStop: input.brainstorm } }),
     });
 
     const created = { ...view, task: { ...view.task, title: input.title } };
@@ -289,6 +293,7 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
 
     return 'stage';
   });
+  override readonly setBrainstorm = vi.fn<FactoryAppApi['setBrainstorm']>();
   override readonly setHold = vi.fn<(taskId: string, hold: Hold | undefined) => string[]>(() => []);
   /** Reports two new tasks, T-002 and T-003, and changes no view. */
   override readonly split = vi.fn<FactoryAppApi['split']>(taskId => ({

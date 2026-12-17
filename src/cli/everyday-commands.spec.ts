@@ -86,6 +86,41 @@ describe('fac new --size', () => {
   });
 });
 
+describe('fac new --brainstorm', () => {
+  const ON = "Brainstorm mode on for T-001. It runs up to the workflow's brainstorm stop, then holds for a talk.";
+
+  it('creates the task in the mode, also when it is held in the queue', async () => {
+    const cli = new EverydayCli();
+
+    const lines = (await cli.run('new', 'Rework billing', '--brainstorm', '--hold')).split('\n');
+
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain('Created T-001');
+    expect(lines[1]).toBe(ON);
+    expect(cli.h.task('T-001')).toMatchObject({ brainstorm: { untilStop: true }, hold: { source: 'cli' } });
+  });
+
+  it('shows the mode in fac status', async () => {
+    const cli = new EverydayCli();
+    await cli.run('new', 'Rework billing', '--brainstorm', '--hold');
+
+    const json: unknown = JSON.parse(await cli.run('status', '--json'));
+
+    expect(await cli.run('status', 'T-001')).toContain('(brainstorm)');
+    expect(json).toMatchObject([{ task: { brainstorm: { untilStop: true } } }]);
+  });
+
+  it('is in the help, with an example', async () => {
+    let text = '';
+    const program = buildProgram(new EverydayCli().context).configureOutput({ writeOut: chunk => (text += chunk) });
+
+    await program.parseAsync(['help', 'new'], { from: 'user' });
+
+    expect(text).toContain('--brainstorm');
+    expect(text).toContain('$ fac new Rework billing --brainstorm');
+  });
+});
+
 describe('fac new --parent', () => {
   it('records --parent and adds no dependency', async () => {
     const cli = new EverydayCli();

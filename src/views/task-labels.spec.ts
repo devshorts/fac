@@ -23,10 +23,12 @@ import {
   type StagePersona,
   stagePersonas,
   stageStartedAt,
+  statusLabel,
   waitingLabel,
   workingPersonas,
 } from './task-labels.js';
 
+const HELD_AT_GATE = { held: { next: 'gate' as const, talked: false } };
 const ESCALATION = { after: 1, runner: 'ollama' as const, model: 'qwen3-coder:30b' };
 
 /** Salt and sour still taste; heat is done. */
@@ -136,6 +138,15 @@ describe('noteText', () => {
   });
 });
 
+describe('noteText of a held task', () => {
+  it('tells how to go on instead of the note of its gate', () => {
+    const view = taskView('T-001', { status: 'brainstorming', note: 'Approving ships.', brainstorm: HELD_AT_GATE });
+
+    expect(noteText(view)).toContain('Go on with `fac brainstorm T-001 --off`.');
+    expect(noteText(view)).not.toContain('Approving ships.');
+  });
+});
+
 describe('stagePersonas', () => {
   it('names the persona and runner of a stage with one persona', () => {
     expect(stagePersonas(tuiTestConfig(), { stage: 'design' })).toEqual([{ persona: 'designer', runner: 'claude' }]);
@@ -217,6 +228,17 @@ describe('messageRecipients', () => {
   });
 });
 
+describe('statusLabel', () => {
+  it.each<{ options: TaskViewOptions; expected: string }>([
+    { options: { status: 'running' }, expected: 'running' },
+    { options: { status: 'running', brainstorm: {} }, expected: 'running (brainstorm)' },
+    { options: { status: 'running', stale: true, brainstorm: {} }, expected: 'running (stale) (brainstorm)' },
+    { options: { status: 'brainstorming', brainstorm: HELD_AT_GATE }, expected: 'brainstorming' },
+  ])('names $expected', ({ options, expected }) => {
+    expect(statusLabel(taskView('T-001', options))).toBe(expected);
+  });
+});
+
 describe('waitingLabel', () => {
   it.each([
     {
@@ -233,6 +255,12 @@ describe('waitingLabel', () => {
     },
     { name: 'blocked', view: taskView('T-001', { status: 'blocked' }), keyFile: undefined, expected: 'blocked' },
     { name: 'failed', view: taskView('T-001', { status: 'failed' }), keyFile: undefined, expected: 'failed' },
+    {
+      name: 'held in a brainstorm',
+      view: taskView('T-001', { status: 'brainstorming' }),
+      keyFile: 'plan.md',
+      expected: 'end brainstorm',
+    },
     {
       name: 'waiting for a task that can still be done',
       view: taskView('T-001', { status: 'awaiting_tasks', waitsFor: ['T-002'] }),

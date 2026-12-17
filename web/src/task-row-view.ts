@@ -1,6 +1,7 @@
 import type { TaskView } from '../../src/engine/task-view.js';
 
 import { type TaskStatus, TERMINAL_STATUSES } from '../../src/tasks/task-state.js';
+import { brainstormSuffix } from '../../src/views/brainstorm-text.js';
 import { taskStats } from '../../src/views/task-stats.js';
 import { shortDuration } from './durations.js';
 
@@ -9,6 +10,7 @@ export type Tone = 'cyan' | 'green' | 'muted' | 'red' | 'yellow';
 const STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
   awaiting_gate: 'waiting on you',
   awaiting_tasks: 'waiting on tasks',
+  brainstorming: 'brainstorming',
   blocked: 'blocked',
   failed: 'failed',
   running: 'running',
@@ -22,6 +24,7 @@ const STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
 const STATUS_TONES: Readonly<Record<TaskStatus, Tone>> = {
   awaiting_gate: 'yellow',
   awaiting_tasks: 'muted',
+  brainstorming: 'yellow',
   blocked: 'red',
   failed: 'red',
   running: 'cyan',
@@ -32,11 +35,11 @@ const STATUS_TONES: Readonly<Record<TaskStatus, Tone>> = {
   split: 'muted',
 };
 
-/** The pill word, e.g. "waiting on you"; a stale driver appends " (stale)". */
+/** The pill word, e.g. "waiting on you"; a stale driver appends " (stale)", a coming hold " (brainstorm)". */
 export function pillLabel(view: TaskView): string {
-  const word = STATUS_WORDS[view.task.status];
+  const stale = view.stale ? ' (stale)' : '';
 
-  return view.stale ? `${word} (stale)` : word;
+  return `${STATUS_WORDS[view.task.status]}${stale}${brainstormSuffix(view.task)}`;
 }
 
 export function statusTone(view: TaskView): Tone {

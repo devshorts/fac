@@ -295,7 +295,7 @@ export class TaskDriver {
   }
 
   /**
-   * At a gate the task is still at the stage that ran, so its leftover messages go to that stage's sessions as chats.
+   * At a gate, or in a brainstorm at the stage that ran, leftover messages go to that stage's sessions as chats.
    * Elsewhere they cannot: the session that ran has already had its chance (persona stages deliver late messages before
    * returning) and the task may have moved to a stage with no session, so they wait as feedback for the next persona
    * run. The note names the failure when a failed late delivery returned them.
@@ -304,7 +304,8 @@ export class TaskDriver {
     record: TaskRecord,
     input: { stage: string; leftovers: InboxEvent[]; deferred: InboxEvent[]; deliveryFailure?: string }
   ): void {
-    if (record.state.status === 'awaiting_gate') {
+    const { status, stage } = record.state;
+    if (status === 'awaiting_gate' || (status === 'brainstorming' && stage === input.stage)) {
       input.deferred.push(...input.leftovers);
 
       return;

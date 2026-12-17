@@ -62,6 +62,7 @@ function youEntries(events: readonly InboxEvent[], runs: readonly RunRecord[]): 
       }
       case 'message':
         return [{ kind: 'you', type: 'message', at: event.at, stage: stageAt(runs, event.at), text: event.text }];
+      case 'brainstorm':
       case 'cancel':
       case 'done':
       case 'pause':

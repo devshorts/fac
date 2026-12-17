@@ -2,6 +2,7 @@ import type { QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
 
 import { queueEntries, queueStatus, type QueueStatus } from '../queue/task-queue.js';
 import { isQueued, TERMINAL_STATUSES } from '../tasks/task-state.js';
+import { brainstormSuffix } from './brainstorm-text.js';
 import { dependencyWaitLabel, queueMarkers, statusLabel } from './task-labels.js';
 
 /** done holds done, cancelled and split tasks. */
@@ -17,9 +18,9 @@ export interface DashboardRow {
   waitMarker?: string;
 }
 
-/** The status word of a row: the queue status of a queued task, e.g. "held", or else the task's own status. */
+/** The status word of a row: the queue status of a queued task, e.g. "held (brainstorm)", or else its own status. */
 export function rowStatusLabel(row: DashboardRow): string {
-  return row.queueStatus ?? statusLabel(row.view);
+  return row.queueStatus === undefined ? statusLabel(row.view) : `${row.queueStatus}${brainstormSuffix(row.view.task)}`;
 }
 
 function groupOf(view: TaskView): DashboardGroup {

@@ -4,6 +4,7 @@ import type { TaskStore } from '../tasks/task-store.js';
 import type { TaskRecord } from './driver-task-record.js';
 
 import { latestTitle } from '../tasks/task-title.js';
+import { withBrainstormRequests } from './brainstorm-hold.js';
 import { nextControl } from './run-control.js';
 
 export interface StageRunChannel extends RunChannel {
@@ -14,7 +15,8 @@ export interface StageRunChannel extends RunChannel {
 /**
  * Feeds inbox events that arrive during a live run to the runner. Messages are handed over through takeMessages;
  * pause and stop become the control value. A cancel stops the run like stop and also stays in the leftovers, so the
- * driver applies it after the run. A rename is saved at once and goes to neither the runner nor the leftovers.
+ * driver applies it after the run. A rename is saved at once and goes to neither the runner nor the leftovers, and so is
+ * a brainstorm toggle while the task is running; during a chat on a resting task it stays in the leftovers.
  * Everything else, plus messages the run never took, is left for the driver to apply after the run.
  */
 export class InboxRunChannel implements StageRunChannel {
@@ -105,9 +107,15 @@ export class InboxRunChannel implements StageRunChannel {
     }
 
     this.cursor = nextCursor;
-    this.record.update(task => ({ ...task, title: latestTitle(task.title, events), inboxCursor: nextCursor }));
+    const running = this.record.state.status === 'running';
 
-    for (const event of events) {
+    this.record.update(task => ({
+      ...(running ? withBrainstormRequests(task, events) : task),
+      title: latestTitle(task.title, events),
+      inboxCursor: nextCursor,
+    }));
+
+    for (const event of events.filter(({ type }) => !(running && type === 'brainstorm'))) {
       this.accept(event);
     }
   }

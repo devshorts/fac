@@ -23,7 +23,7 @@ This prints an array of TaskView objects. The fields that matter:
 - `task.id`, `task.title`, `task.stage`, `task.status`, `task.branch`, `task.note`
 - `task.parent`: the id of the task this one is a part of; absent when it has none
 - `children`: the ids of the tasks that are parts of this one; empty when there are none
-- `needsYou`: true when the task waits on the user (`awaiting_gate`, `blocked`, `failed`, a
+- `needsYou`: true when the task waits on the user (`awaiting_gate`, `brainstorming`, `blocked`, `failed`, a
   crashed driver shown as `stale`, or `awaiting_tasks` with a cancelled or split dependency)
 - `waitsFor`: the ids of the tasks it depends on that are not done; empty when there are none
 - `ended`: the ids in `waitsFor` that will never be done, as two lists: `cancelled`, and `split` for those that were split
@@ -89,7 +89,8 @@ Write the brief from what the user told you: the problem, the desired behaviour,
 constraints they named. Do not invent requirements. The task joins the queue at the bottom and
 starts when a slot is free (`maxParallel` in `.factory/factory.yaml` caps how many tasks are at work at
 once). Add `--after <id>` (repeatable) when it must wait for another task to be done, or `--hold`
-to keep it from starting until it is released. Add `--parent <id>` when it is one part of an existing
+to keep it from starting until it is released. Add `--brainstorm` when the user wants to settle the approach with the
+agent before more work happens. Add `--parent <id>` when it is one part of an existing
 task: its agents then see the parent and the other parts. It does not wait for the parent; order the
 parts with `--after`.
 
@@ -267,11 +268,26 @@ stop. When the failure needs an earlier stage to run again (a pr rebase conflict
 When the note says that the base branch fails on its own, resuming at once only blocks the task again. The base
 branch needs a repair first, then `fac resume <id>` for each task it blocked.
 
+## Brainstorm with a task's agent
+
+```sh
+fac brainstorm <id>         # hold the task; a running one finishes its current turn first
+fac say <id> "<message>"    # talk with the stage's agent; the task stays held
+fac logs <id> -f            # read the answer
+fac brainstorm <id> --off   # end it; the task goes on
+```
+
+A task with the status `brainstorming` is held for the user. Go by `task.status`: `task.note` may still be the note of
+the gate it was held at. Pass the user's words to the agent as they are, and show them the answer. When the agent has
+changed a file, show what changed. Approve and reply are refused until the brainstorm ends.
+
+**End the brainstorm only when the user says they are done.** An answer that looks final is not a reason to end it.
+
 ## Watch runs
 
 ```sh
 fac logs <id>        # latest run, formatted
-fac logs <id> -f     # follow until the task rests (gate, waiting for other tasks, paused, blocked, failed, done, cancelled) or its brief update ends
+fac logs <id> -f     # follow until the task rests (gate, brainstorming, waiting for other tasks, paused, blocked, failed, done, cancelled) or its brief update ends
 ```
 
 `fac logs <id> -f` can run for a long time. Start it in the background or under the Monitor

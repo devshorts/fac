@@ -96,6 +96,23 @@ describe('LogPrinter', () => {
   });
 });
 
+describe('LogPrinter on a held task', () => {
+  it('stops and says how to talk and how to go on', async () => {
+    const app = new FakeFactoryApp(new FactoryPaths('/repo'), [
+      taskView('T-001', { status: 'brainstorming', stage: 'cook', note: 'Approving ships.' }),
+    ]);
+
+    const context = new CapturingCliContext(app);
+
+    await new LogPrinter(app, 'T-001', { io: context.io, raw: false }).follow(() => Promise.resolve());
+
+    expect(context.outLines.at(-1)).toBe(
+      '-- T-001 is brainstorming: Held at cook, where no agent has a session to talk to. Go on with ' +
+        '`fac brainstorm T-001 --off`.'
+    );
+  });
+});
+
 /** A tasting task whose runs write real log files; the test moves it on between two polls of `fac logs --follow`. */
 class FollowedTasting {
   readonly context: CapturingCliContext;

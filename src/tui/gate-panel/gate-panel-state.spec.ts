@@ -279,6 +279,12 @@ describe('lapsedPanels', () => {
       lapsed: ['T-002'],
     },
     {
+      name: 'a task held in a brainstorm',
+      tasks: [waiting('T-001'), { task: { id: 'T-002', status: 'brainstorming' as const } }],
+      gate: GATE,
+      lapsed: ['T-002'],
+    },
+    {
       name: 'the selected task when its questions change',
       tasks: both,
       gate: { ...GATE, questions: GATE.questions.slice(1) },

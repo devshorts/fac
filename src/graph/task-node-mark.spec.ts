@@ -7,6 +7,7 @@ it.each<{ options: TaskViewOptions; mark: string }>([
   { options: { status: 'running' }, mark: '\u25cf' },
   { options: { status: 'running', stale: true }, mark: '\u25d0' },
   { options: { status: 'awaiting_gate' }, mark: '\u25d0' },
+  { options: { status: 'brainstorming' }, mark: '\u25d0' },
   { options: { status: 'awaiting_tasks' }, mark: '\u25d0' },
   { options: { status: 'blocked' }, mark: '\u25d0' },
   { options: { status: 'paused' }, mark: '\u25d0' },

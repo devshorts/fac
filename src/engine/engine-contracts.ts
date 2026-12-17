@@ -95,6 +95,12 @@ export type StageResult =
  * done with noChanges set -> note as for no-changes.
  * pass, skipped and no-changes, and a fail or conflict that goes back to onFail -> repliedStage removed; error, stopped,
  *   blocked, limit and a retry of the same stage keep it.
+ * brainstorm mode on (task.brainstorm) and the rules above give ready or awaiting_gate:
+ *   pass or no-changes, untilStop absent or the stop reached -> brainstorming at the stage that ran, everything else as
+ *   those rules left it, brainstorm = { held: { next: 'gate' for awaiting_gate, else 'advance', talked: false } }.
+ *   fail, conflict or error, untilStop absent -> brainstorming with held.next 'run'; stage and pendingFeedback as above.
+ *   skipped never holds. The stop is reached at or past brainstormStopIndex, or when the task skips every stage up to it.
+ * done -> brainstorm removed.
  * Always sets updatedAt=now. pass clears pendingFeedback and sets conflictLoops[stage] to 0.
  */
 export type ApplyStageResult = (input: {
@@ -128,7 +134,7 @@ export type InboxEffect =
  *   pendingFeedback, gateHeldByFac, beforeGateFailed and repliedStage dropped; else ignored.
  * reply(stage,text): if awaiting_gate and stage matches -> status ready, pendingFeedback = text, repliedStage = stage,
  *   conflictFix removed, the stage's active lowEffortFixes entry becomes spent, effect revise; else ignored.
- * message(text): any status -> effect chat, state unchanged; a gate stays open.
+ * message(text): any status -> effect chat, state unchanged; a gate stays open. While brainstorming, held.talked = true.
  * pause: ready|running|awaiting_tasks -> paused, heldSince removed, repliedStage kept. stop: same as pause.
  * resume: paused|blocked|failed -> ready, note cleared, loops[stage] and conflictLoops[stage] reset to 0, cycles reset
  *   to 0 when it was blocked, conflictFix, openConflict, lowEffortFixes and repliedStage kept. Ignored otherwise.
@@ -140,11 +146,20 @@ export type InboxEffect =
  *   or other status: ignored.
  * resume and resume(from) of a task that has reached limits.task -> costLimitBaseUsd = the cost of its runs so far.
  * cancel: any status except done|cancelled|split -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback,
- *   heldSince and repliedStage dropped. Ignored on done, cancelled and split.
- * done(source,reason): awaiting_gate|paused|blocked|failed -> ready with noChanges and note set and
- *   pendingFeedback/gateHeldByFac/beforeGateFailed/repliedStage/conflictFix/lastFailure removed, as for a no-changes
- *   result; from awaiting_gate at the next stage, else at the same one, which is then skipped. Ignored otherwise.
+ *   heldSince, repliedStage and brainstorm dropped. Ignored on done, cancelled and split.
+ * done(source,reason): awaiting_gate|brainstorming|paused|blocked|failed -> ready with noChanges and note set and
+ *   pendingFeedback/gateHeldByFac/beforeGateFailed/repliedStage/conflictFix/lastFailure/brainstorm removed, as for a
+ *   no-changes result; from awaiting_gate, or brainstorming with held.next gate or advance, at the next stage, else at the
+ *   same one, which is then skipped. Ignored otherwise.
  * rename(title): any status -> title set, effect none.
+ * brainstorm(on): awaiting_gate -> brainstorming, held.next 'gate', note and gate markers kept; ready with runs or
+ *   awaiting_tasks -> brainstorming, held.next 'run', heldSince removed; queued -> brainstorm = { untilStop: true };
+ *   running|paused|blocked|failed -> brainstorm = {}, status kept. Ignored when the mode is on, and on done, cancelled
+ *   and split.
+ * brainstorm(off): not held -> brainstorm removed. Held, talked and the stage has a session -> brainstorm and noChanges
+ *   removed, then as a reply with pendingFeedback and BRAINSTORM_WRAP_UP, effect revise. Held otherwise -> brainstorm
+ *   removed, pendingFeedback kept, and by held.next: gate -> awaiting_gate, advance -> next stage, run -> ready. Ignored
+ *   when the mode is off.
  * Ignored events still return {task with updatedAt unchanged, effect none}.
  */
 export type ApplyInboxEvent = (input: { task: TaskState; workflow: Workflow; event: InboxEvent; now: string }) => {
@@ -218,6 +233,8 @@ export interface NewTaskInput {
   brief: string;
   /** Present: the task joins the queue held and never auto-starts until released. */
   hold?: Hold;
+  /** The task holds for a talk once it has passed the workflow's brainstorm stop. */
+  brainstorm?: true;
   /**
    * Task ids that must be done before the new task may start. The last open one may instead have published its branch when
    * both have the same parent.
@@ -377,8 +394,8 @@ export interface FactoryAppApi {
    * Creates an onboard task titled "Onboard fac to this repo": worktree from HEAD, brief.md, a copy of .factory/
    * without tasks/ and worktrees/ in current/, state ready at the scan stage, queued like newTask: held when hold,
    * otherwise started by the start policy. Throws FactoryError when personas/onboarder.yaml is missing, when HEAD
-   * has no commit, or when another onboard task is ready, running, awaiting_gate, awaiting_tasks or paused (the
-   * message names it).
+   * has no commit, or when another onboard task is ready, running, awaiting_gate, awaiting_tasks,
+   * brainstorming or paused (the message names it).
    */
   startOnboarding(input: { hold?: Hold }): NewTaskResult;
   approve(taskId: string, source: GateSource): void;
@@ -456,6 +473,12 @@ export interface FactoryAppApi {
   addDependency(taskId: string, dependencyId: string): string[];
   /** The same tasks as addDependency; dependencyId may be cancelled or unknown. */
   removeDependency(taskId: string, dependencyId: string): string[];
+  /**
+   * Turns brainstorm mode on or off; never starts a queued task. Throws FactoryError for an unknown id, a done, cancelled
+   * or split task, or `on: false` when the mode is off and no driver runs. A live driver applies it later, and ignores
+   * it when the task has been held or ended in between.
+   */
+  setBrainstorm(taskId: string, on: boolean): void;
   /** Queued tasks only; undefined releases the hold. */
   setHold(taskId: string, hold: Hold | undefined): string[];
   /** Applies the start policy, starts the drivers, returns the started ids. */
@@ -471,7 +494,7 @@ export interface FactoryAppApi {
    */
   cancel(taskId: string, input: CancelInput): Promise<CancelReport>;
   /**
-   * Ends an awaiting_gate, paused, blocked or failed task as done because it needs no change: appends a `done` event and
+   * Ends an awaiting_gate, brainstorming, paused, blocked or failed task as done because it needs no change: appends a `done` event and
    * starts a driver, which skips to cleanup. Throws FactoryError, and writes nothing, for a blank reason, a live driver,
    * another status, an open PR, commits on the branch, uncommitted changes, or a failed PR lookup.
    */

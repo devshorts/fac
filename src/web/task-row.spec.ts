@@ -107,6 +107,17 @@ describe('buildTaskRow over a fake app', () => {
     });
   });
 
+  it('tells how to go on from a brainstorm and offers no gate command', () => {
+    const view = taskView('T-001', { status: 'brainstorming', brainstorm: { held: { next: 'gate', talked: false } } });
+    const app = new FakeFactoryApp(new FactoryPaths('/repo'), [view]);
+
+    const row = buildTaskRow(app, new RunLogCaches(app), readTaskRowSource(app, view));
+
+    expect(row).toMatchObject({ waiting: 'end brainstorm', next: { kind: 'none' } });
+    expect(row.next).toHaveProperty('note', expect.stringContaining('fac brainstorm T-001 --off'));
+    expect(row.gate).toBeUndefined();
+  });
+
   it('tells how to go on without a cancelled dependency', () => {
     const app = new FakeFactoryApp(new FactoryPaths('/nowhere'), [
       taskView('T-002', { status: 'awaiting_tasks', waitsFor: ['T-001', 'T-003'], ended: { cancelled: ['T-001'] } }),

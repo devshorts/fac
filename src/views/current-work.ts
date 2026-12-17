@@ -54,6 +54,8 @@ function waitsFor(view: WorkView, config: ConfiguredWorkflow): string {
   switch (status) {
     case 'awaiting_gate':
       return `you to ${waitingLabel(view, gateKeyFile(config, stage)) ?? 'answer'}`;
+    case 'brainstorming':
+      return 'you to end the brainstorm';
     case 'awaiting_tasks':
       return awaitedSubject(view) ?? 'its turn to start';
     case 'running':

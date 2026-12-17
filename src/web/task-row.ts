@@ -10,6 +10,7 @@ import { addDependencyCommandLine, removeDependencyCommandLine } from '../engine
 import { FactoryError } from '../engine/errors.js';
 import { configForTask } from '../engine/task-workflow.js';
 import { NEVER_DONE_STATUSES } from '../tasks/task-state.js';
+import { brainstormNote } from '../views/brainstorm-text.js';
 import { boardPath, gateBoardLinks } from '../views/gate-boards.js';
 import { findPullRequest } from '../views/pull-request-ref.js';
 import { answerCommandLine, approveCommandLine, openCommandLine, resumeCommandLine } from '../views/task-commands.js';
@@ -73,6 +74,10 @@ function nextCommand(view: TaskView): NextCommand | undefined {
   }
   if (view.stale) {
     return { kind: 'none', note: task.note ?? STALE_NOTE };
+  }
+  const heldNote = brainstormNote(task);
+  if (heldNote !== undefined) {
+    return { kind: 'none', note: heldNote };
   }
   if (task.status === 'awaiting_gate') {
     return { kind: 'approve', command: approveCommandLine(task.id) };

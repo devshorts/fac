@@ -4,5 +4,9 @@ import type { TaskState } from '../tasks/task-state.js';
 export function sentMessage(task: Pick<TaskState, 'id' | 'status'>): string {
   const sent = `Sent to ${task.id}.`;
 
+  if (task.status === 'brainstorming') {
+    return `${sent} The task stays in brainstorm mode.`;
+  }
+
   return task.status === 'awaiting_gate' ? `${sent} The gate stays open.` : sent;
 }

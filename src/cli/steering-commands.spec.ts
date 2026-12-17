@@ -269,6 +269,60 @@ describe('fac say', () => {
   });
 });
 
+describe('fac brainstorm', () => {
+  it('holds a task at its gate, takes a message, and opens the gate again', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+    h.store.save({ ...h.task(task.id), status: 'awaiting_gate', runs: [sessionRun('build')] });
+    const context = new RecordingCliContext(h.app);
+
+    await runCli(context, 'brainstorm', task.id);
+    await h.drive(task.id);
+    await runCli(context, 'brainstorm', task.id);
+    await h.drive(task.id);
+    await runCli(context, 'brainstorm', task.id, '--off');
+
+    expect(context.out).toEqual([
+      'Brainstorm mode on for T-001. Its gate closes until you end the brainstorm.',
+      'T-001 is already in brainstorm mode.',
+      'Ended the brainstorm of T-001. Its gate is open again.',
+    ]);
+
+    expect((await h.drive(task.id)).status).toBe('awaiting_gate');
+  });
+
+  it('says that a message keeps a held task in the mode', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+    h.store.save({ ...h.task(task.id), status: 'brainstorming', runs: [sessionRun('build')] });
+    const context = new RecordingCliContext(h.app);
+
+    await runCli(context, 'say', task.id, 'Why?');
+
+    expect(context.out).toEqual(['Sent to T-001. The task stays in brainstorm mode.']);
+  });
+
+  it('refuses --off for a task that is not in the mode', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+
+    await expect(runCli(new RecordingCliContext(h.app), 'brainstorm', task.id, '--off')).rejects.toThrow(
+      new FactoryError('T-001 is not in brainstorm mode. Turn it on with `fac brainstorm T-001`.')
+    );
+  });
+
+  it('explains --off in the help, with an example', async () => {
+    let text = '';
+    const program = buildProgram(new RecordingCliContext(builderRepo().app));
+    program.configureOutput({ writeOut: chunk => (text += chunk) });
+
+    await program.parseAsync(['help', 'brainstorm'], { from: 'user' });
+
+    expect(text.replace(/\s+/g, ' ')).toContain('--off End the brainstorm;');
+    expect(text).toContain('$ fac brainstorm T-001 --off');
+  });
+});
+
 describe('fac open', () => {
   it('prints the session name and resumes the session under that name', async () => {
     const h = builderRepo();

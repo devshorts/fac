@@ -79,9 +79,11 @@ import {
   type RunRecord,
   type TaskState,
   type TaskStatus,
+  TaskStatusSchema,
   TERMINAL_STATUSES,
 } from '../tasks/task-state.js';
 import { requireTaskTitle } from '../tasks/task-title.js';
+import { brainstormCommandLine, endBrainstormCommandLine } from './brainstorm-command-line.js';
 import { briefChatView } from './brief-chat-view.js';
 import { BriefUpdater } from './brief-updater.js';
 import { openDependencyProblem, removeDependencyCommandLine } from './dependency-wait.js';
@@ -124,6 +126,7 @@ export interface FactoryAppOpenDeps {
 const HELD_TASK_POLL_MS = 10_000;
 
 const DELETABLE: readonly TaskStatus[] = [...TERMINAL_STATUSES];
+const UNFINISHED: readonly TaskStatus[] = TaskStatusSchema.options.filter(status => !TERMINAL_STATUSES.has(status));
 const STEERABLE: readonly TaskStatus[] = ['ready', 'running', 'awaiting_tasks'];
 
 /** An onboard task in one of these blocks a new one: it can still reach its gate or is waiting there. */
@@ -132,6 +135,7 @@ const ACTIVE_ONBOARDING: ReadonlySet<TaskStatus> = new Set([
   'running',
   'awaiting_gate',
   'awaiting_tasks',
+  'brainstorming',
   'paused',
 ]);
 
@@ -422,6 +426,7 @@ export class FactoryApp implements FactoryAppApi {
       queueRank,
       dependsOn,
       hold: input.hold,
+      brainstorm: input.brainstorm,
       parent: input.parent,
       partFile: input.partFile,
       ticket: input.ticket,
@@ -555,6 +560,12 @@ export class FactoryApp implements FactoryAppApi {
       return 'brief';
     }
     if (!hearsStageMessages(task, this.deps.store.isDriverAlive(taskId))) {
+      if (task.status === 'brainstorming') {
+        throw new FactoryError(
+          `Nothing would hear this: ${taskId} is brainstorming and no agent has a session at stage ${task.stage}. ` +
+            `Go on with \`${endBrainstormCommandLine(taskId)}\`.`
+        );
+      }
       throw new FactoryError(
         `Nothing would hear this: ${taskId} is ${task.status} with no running driver and no agent session at stage ` +
           `${task.stage}. Use \`fac reply ${taskId}\` at a gate, or \`fac resume ${taskId}\` first.`
@@ -563,6 +574,24 @@ export class FactoryApp implements FactoryAppApi {
     this.send(taskId, { type: 'message', text: body, at: this.nowIso() });
 
     return 'stage';
+  }
+
+  setBrainstorm(taskId: string, on: boolean): void {
+    const task = this.requireStatus(taskId, UNFINISHED, on ? 'brainstorm' : 'end the brainstorm of');
+    // A live driver may have yet to read the event that turned the mode on.
+    if (!on && task.brainstorm === undefined && !this.deps.store.isDriverAlive(taskId)) {
+      throw new FactoryError(
+        `${taskId} is not in brainstorm mode. Turn it on with \`${brainstormCommandLine(taskId)}\`.`
+      );
+    }
+    if (isQueued(task) && this.taskQueue.setBrainstorm(taskId, on)) {
+      return;
+    }
+
+    this.deps.store.appendInbox(taskId, { type: 'brainstorm', on, at: this.nowIso() });
+    if (!isQueued(this.load(taskId))) {
+      this.ensureDriver(taskId);
+    }
   }
 
   setHold(taskId: string, hold: Hold | undefined): string[] {

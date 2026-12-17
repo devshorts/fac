@@ -40,6 +40,7 @@ const ROOT_EXAMPLES: readonly ExampleSpec[] = [
     explain: 'Schedule and size it as fac new does',
   },
   { run: 'fac --linear ENG-123 --hold', explain: 'Queue it held until you release it; --no-start does the same' },
+  { run: 'fac --linear ENG-123 --brainstorm', explain: 'Hold it for a talk with its agent at the brainstorm stop' },
   { run: 'fac queue', explain: 'List unstarted tasks in the order fac will start them' },
   { run: 'fac help new', explain: 'Help and examples for one command' },
 ];

@@ -5,6 +5,7 @@ import { conflictWaitOf, type FixCause, type Gate, loopTarget, type Stage, type 
 import {
   type ConflictFix,
   ENDABLE_STATUSES,
+  type HoldNext,
   type InboxEvent,
   type NoChanges,
   noChangesNote,
@@ -14,11 +15,13 @@ import {
   TERMINAL_STATUSES,
   withoutHeldSince,
 } from '../tasks/task-state.js';
+import { BRAINSTORM_WRAP_UP, holdAfterResult, startBrainstorm, withoutBrainstorm } from './brainstorm-hold.js';
 import { remainingConflictFix, startConflictFix } from './conflict-fix.js';
 import { settleLowEffortFix, startLowEffortFix } from './low-effort-fix.js';
 import { RESUMABLE_STATUSES, resumeFromProblem, stagesBetween } from './resume-stage.js';
 import { withFreshAllowance } from './run-limits.js';
 import { findStage, nextStage, requireStage, stageIndex } from './stage-lookup.js';
+import { hasCurrentStageSession } from './stage-session.js';
 
 type PassResult = Extract<StageResult, { kind: 'pass' }>;
 
@@ -63,7 +66,7 @@ function closeConflict(task: TaskState, workflow: Workflow): TaskState {
 function finish(task: TaskState): TaskState {
   const note = task.noChanges === undefined ? {} : { note: noChangesNote(task.noChanges) };
 
-  return { ...task, ...note, status: 'done' };
+  return { ...withoutBrainstorm(task), ...note, status: 'done' };
 }
 
 /** Moves to the next stage, or to done; note and pendingFeedback stay for the next stage that runs. */
@@ -308,7 +311,7 @@ function applyResult(
 }
 
 export const applyStageResult: ApplyStageResult = ({ task, workflow, result, now }) => ({
-  ...applyResult(task, workflow, { result, now }),
+  ...holdAfterResult({ task, applied: applyResult(task, workflow, { result, now }), workflow, result }),
   updatedAt: now,
 });
 
@@ -358,12 +361,17 @@ function cancel(task: TaskState, event: Extract<InboxEvent, { type: 'cancel' }>,
   if (TERMINAL_STATUSES.has(task.status)) {
     return ignored(task);
   }
-  const { pendingFeedback: _feedback, ...rest } = withoutGateMarkers(withoutHeldSince(task));
+  const { pendingFeedback: _feedback, ...rest } = withoutGateMarkers(withoutHeldSince(withoutBrainstorm(task)));
 
   return {
     task: { ...rest, status: 'cancelled', note: holdNote('cancelled', event.source, event.reason), updatedAt: now },
     effect: NO_EFFECT,
   };
+}
+
+/** Whether the resting task is done with its stage: it waits at the gate, or a brainstorm holds it there. */
+function hasPassedStage({ brainstorm, status }: TaskState): boolean {
+  return status === 'awaiting_gate' || (brainstorm?.held !== undefined && brainstorm.held.next !== 'run');
 }
 
 function end(
@@ -375,10 +383,9 @@ function end(
   if (!ENDABLE_STATUSES.includes(task.status)) {
     return ignored(task);
   }
-  const ending = withNoChanges(task, { by: event.source, stage: task.stage, reason: event.reason });
-
-  const moved =
-    task.status === 'awaiting_gate' ? moveToNext(ending, workflow) : { ...ending, status: 'ready' as const };
+  const noChanges: NoChanges = { by: event.source, stage: task.stage, reason: event.reason };
+  const ending = withNoChanges(withoutBrainstorm(task), noChanges);
+  const moved = hasPassedStage(task) ? moveToNext(ending, workflow) : { ...ending, status: 'ready' as const };
 
   return { task: { ...moved, updatedAt: now }, effect: NO_EFFECT };
 }
@@ -451,7 +458,7 @@ function split(task: TaskState, input: { stage: string; tasks: readonly string[]
   if (!atGate(task, input.stage)) {
     return ignored(task);
   }
-  const { pendingFeedback: _feedback, ...rest } = withoutGateMarkers(task);
+  const { pendingFeedback: _feedback, ...rest } = withoutGateMarkers(withoutBrainstorm(task));
 
   return {
     task: { ...rest, status: 'split', note: `split into ${input.tasks.join(', ')}`, updatedAt: input.now },
@@ -459,8 +466,56 @@ function split(task: TaskState, input: { stage: string; tasks: readonly string[]
   };
 }
 
-function message(task: TaskState, text: string): Transition {
-  return { task, effect: { kind: 'chat', text } };
+function message(task: TaskState, input: { text: string; now: string }): Transition {
+  const { text, now } = input;
+  const effect: InboxEffect = { kind: 'chat', text };
+  const held = task.brainstorm?.held;
+  if (held === undefined) {
+    return { task, effect };
+  }
+
+  return { task: { ...task, brainstorm: { held: { ...held, talked: true } }, updatedAt: now }, effect };
+}
+
+function turnBrainstormOn(task: TaskState, now: string): Transition {
+  if (TERMINAL_STATUSES.has(task.status) || task.brainstorm !== undefined) {
+    return ignored(task);
+  }
+
+  return { task: { ...startBrainstorm(task), updatedAt: now }, effect: NO_EFFECT };
+}
+
+/** Ends the mode. A held task goes on as if it had not held, once its agent has taken in what the person said. */
+function turnBrainstormOff(task: TaskState, workflow: Workflow, now: string): Transition {
+  const { brainstorm } = task;
+  if (brainstorm === undefined) {
+    return ignored(task);
+  }
+  const rest = withoutBrainstorm(task);
+  const { held } = brainstorm;
+  if (held === undefined) {
+    return { task: { ...rest, updatedAt: now }, effect: NO_EFFECT };
+  }
+  if (held.talked && hasCurrentStageSession(task)) {
+    const { noChanges: _noChanges, ...open } = rest;
+
+    const feedback = task.pendingFeedback === undefined ? '' : `${task.pendingFeedback}\n\n`;
+
+    return revise(open, `${feedback}${BRAINSTORM_WRAP_UP}`, now);
+  }
+
+  return { task: { ...afterHold(rest, workflow, held.next), updatedAt: now }, effect: NO_EFFECT };
+}
+
+function afterHold(task: TaskState, workflow: Workflow, next: HoldNext): TaskState {
+  switch (next) {
+    case 'advance':
+      return moveToNext(task, workflow);
+    case 'gate':
+      return { ...task, status: 'awaiting_gate' };
+    case 'run':
+      return { ...task, status: 'ready' };
+  }
 }
 
 function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEvent; now: string }): Transition {
@@ -473,7 +528,7 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
     case 'reply':
       return atGate(task, event.stage) ? revise(task, event.text, now) : ignored(task);
     case 'message':
-      return message(task, event.text);
+      return message(task, { text: event.text, now });
     case 'pause':
       // Inbox lines written before pauses recorded a source read "paused by user".
       return halt(task, holdNote('paused', event.source ?? 'user', event.reason), now);
@@ -489,6 +544,8 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
       return end(task, workflow, { event, now });
     case 'rename':
       return { task: { ...task, title: event.title, updatedAt: now }, effect: NO_EFFECT };
+    case 'brainstorm':
+      return event.on ? turnBrainstormOn(task, now) : turnBrainstormOff(task, workflow, now);
   }
 }
 

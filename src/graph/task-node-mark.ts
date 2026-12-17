@@ -8,6 +8,7 @@ const STATUS_MARKS: Readonly<Record<TaskStatus, string>> = {
   running: TREE_GLYPHS.running,
   awaiting_gate: TREE_GLYPHS.waiting,
   awaiting_tasks: TREE_GLYPHS.waiting,
+  brainstorming: TREE_GLYPHS.waiting,
   paused: TREE_GLYPHS.waiting,
   blocked: TREE_GLYPHS.waiting,
   failed: TREE_GLYPHS.stopped,

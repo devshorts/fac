@@ -6,6 +6,7 @@ import type { CliIo } from './cli-context.js';
 import { RunLogReader } from '../logs/run-log-reader.js';
 import { latestRuns } from '../tasks/latest-round.js';
 import { isQueued, RESTING_STATUSES, type RunRecord } from '../tasks/task-state.js';
+import { brainstormNote } from '../views/brainstorm-text.js';
 import { runModelLabel } from '../views/run-model-label.js';
 import { briefUpdateResult } from './brief-chat-text.js';
 
@@ -113,7 +114,8 @@ export class LogPrinter {
       const view = this.app.getTask(this.taskId);
       const printed = this.step(latestRuns(view.task.runs));
       if (printed === 0 && isSettled(view)) {
-        this.options.io.out(`-- ${this.taskId} is ${view.task.status}${view.task.note ? `: ${view.task.note}` : ''}`);
+        const note = brainstormNote(view.task) ?? view.task.note;
+        this.options.io.out(`-- ${this.taskId} is ${view.task.status}${note ? `: ${note}` : ''}`);
 
         return;
       }

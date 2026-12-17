@@ -259,6 +259,14 @@ const limitFields = {
   limits: RunLimitsSchema.optional(),
 };
 
+const brainstormFields = {
+  /**
+   * A task created in brainstorm mode holds after this stage; absent on every stage = the first stage that runs
+   * personas. One stage at most.
+   */
+  brainstormStop: z.boolean().optional(),
+};
+
 /** Which persona runs, and its overrides for this stage. */
 const personaFields = {
   persona: z.string(),
@@ -282,6 +290,7 @@ export const PersonaStageSchema = z.strictObject({
   ...sizeCapFields,
   ...beforeGateFields,
   ...limitFields,
+  ...brainstormFields,
   ...personaFields,
   /** The persona may write split.json, which proposes separate tasks; the task then waits at the gate. Absent = false. */
   proposesSplit: z.boolean().optional(),
@@ -337,6 +346,7 @@ export const PersonaGroupStageSchema = z
     ...sizeCapFields,
     ...beforeGateFields,
     ...limitFields,
+    ...brainstormFields,
     personas: z.array(PersonaEntrySchema).min(1),
   })
   .superRefine(checkListedOnce)
@@ -483,6 +493,33 @@ export function publishesBranch(stage: Stage): boolean {
   return isCommandStage(stage) && stage.publishesBranch === true;
 }
 
+function isBrainstormStop(stage: Stage): boolean {
+  return 'brainstormStop' in stage && stage.brainstormStop === true;
+}
+
+/** Index of the stage with brainstormStop: true; else of the first persona or persona-group stage; else 0. */
+export function brainstormStopIndex({ stages }: { stages: readonly Stage[] }): number {
+  const declared = stages.findIndex(isBrainstormStop);
+  const stop = declared < 0 ? stages.findIndex(stage => personaEntries(stage).length > 0) : declared;
+
+  return Math.max(stop, 0);
+}
+
+/** A second stop would never hold a task, so it is a mistake. */
+function checkOneBrainstormStop({ stages }: { stages: readonly Stage[] }, ctx: z.RefinementCtx): void {
+  const first = stages.find(isBrainstormStop);
+
+  stages.forEach((stage, index) => {
+    if (first !== undefined && stage !== first && isBrainstormStop(stage)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['stages', index, 'brainstormStop'],
+        message: `brainstormStop is already set on stage "${first.name}"`,
+      });
+    }
+  });
+}
+
 /** claude --permission-mode used for personas with permissions: full. */
 export const ClaudeFullModeSchema = z.enum(['auto', 'bypassPermissions']);
 export type ClaudeFullMode = z.infer<typeof ClaudeFullModeSchema>;
@@ -596,7 +633,8 @@ export const WorkflowSchema = z
         ctx.addIssue({ code: 'custom', path: ['vars', CHECK_VAR], message: parsed.reason });
       }
     }
-  });
+  })
+  .superRefine(checkOneBrainstormStop);
 export type Workflow = z.infer<typeof WorkflowSchema>;
 
 /** The stage's own limits, else limits.run, which also covers runs outside the workflow's stages; {} without either. */

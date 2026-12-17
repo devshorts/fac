@@ -23,6 +23,7 @@ import {
   tasksById,
 } from '../queue/task-queue.js';
 import { type Hold, isOpen, isQueued, type TaskState } from '../tasks/task-state.js';
+import { startBrainstorm, withoutBrainstorm } from './brainstorm-hold.js';
 import { isPastDependencyWait, willWaitForDependencies } from './dependency-wait.js';
 import { patchUnderDriverLock } from './driver-lock-patch.js';
 import { FactoryError } from './errors.js';
@@ -52,7 +53,8 @@ function withHold(task: TaskState, hold: Hold | undefined): TaskState {
 }
 
 /**
- * The only writer of queue fields (queueRank, dependsOn, hold). A rank or hold write takes the task's driver lock for
+ * The only writer of queue fields (queueRank, dependsOn, hold), and of the brainstorm mode of a queued task. A rank, hold
+ * or mode write takes the task's driver lock for
  * its read-modify-write, so it never races a driver, and touches only tasks that are still queued. A dependency write
  * goes through TaskStore.editDependencies, which checks and writes under one lock for all tasks, and may touch any
  * open task.
@@ -179,6 +181,17 @@ export class TaskQueueService {
     this.applyRankChanges(repairs);
 
     return queueRanks;
+  }
+
+  /** Writes the mode of a task that is still queued; false when it has left the queue or its driver lock is held. */
+  setBrainstorm(taskId: string, on: boolean): boolean {
+    return this.patchIfQueued(taskId, task => {
+      if (!on) {
+        return withoutBrainstorm(task);
+      }
+
+      return task.brainstorm === undefined ? startBrainstorm(task) : task;
+    });
   }
 
   setHold(taskId: string, hold: Hold | undefined): void {

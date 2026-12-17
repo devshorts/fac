@@ -273,6 +273,23 @@ stages:
     expect(others).toEqual([]);
   });
 
+  it('rejects a second brainstormStop and names the first', () => {
+    fixture.write(
+      'factory.yaml',
+      `
+stages:
+  - { name: plan, description: Plan it, persona: planner, brainstormStop: true }
+  - { name: check, description: Check it, personas: [{ persona: planner }], brainstormStop: true }
+`
+    );
+
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    expect(fixture.configError().issues).toMatchObject([
+      { path: 'stages.1.brainstormStop', message: 'brainstormStop is already set on stage "plan" (stage "check")' },
+    ]);
+  });
+
   describe('waitForConflicts', () => {
     function writeShip(fields: string): void {
       fixture.write('factory.yaml', `${WORKFLOW}${fields}`);

@@ -1,6 +1,6 @@
 import { onTestFinished } from 'vitest';
 
-import type { TaskState } from '../tasks/task-state.js';
+import type { TaskState, TaskStatus } from '../tasks/task-state.js';
 
 import { InboxRunChannel } from '../engine/driver-run-channel.js';
 import { TaskRecord } from '../engine/driver-task-record.js';
@@ -12,7 +12,8 @@ export class InboxChannelFixture {
   readonly source: InboxRunChannel;
   readonly task: TaskState;
 
-  constructor() {
+  /** `status` is the status the driver finds; defaults to that of a new task. */
+  constructor(status: TaskStatus = 'ready') {
     this.h = DriverHarness.create({
       workflow: { stages: [{ name: 'ship', description: 'Ship', run: 'true' }] },
       personas: [],
@@ -21,7 +22,8 @@ export class InboxChannelFixture {
     onTestFinished(() => this.h.dispose());
 
     const { store, repo, env } = this.h;
-    this.task = this.h.newTask();
+    store.save({ ...this.h.newTask(), status });
+    this.task = this.h.task('T-001');
     const record = new TaskRecord({ store, paths: repo.paths, env, halted: () => false }, this.task);
     this.source = new InboxRunChannel(store, record);
   }

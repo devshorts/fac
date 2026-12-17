@@ -4,9 +4,10 @@ import type { CommandSpec, Invocation, OptionSpec } from './command-spec.js';
 
 import { type TaskSize, TaskSizeSchema } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
+import { untilStopMessage } from '../views/brainstorm-text.js';
 import { newTaskNextLine } from './new-task-next-line.js';
 
-/** The options that decide when a new task starts, what it belongs to and which stages it runs. */
+/** The options that decide when a new task starts and holds, what it belongs to and which stages it runs. */
 export const SCHEDULING_OPTIONS: readonly OptionSpec[] = [
   {
     flags: '--size <size>',
@@ -19,6 +20,10 @@ export const SCHEDULING_OPTIONS: readonly OptionSpec[] = [
   },
   { flags: '--hold', description: 'Same as --no-start' },
   { flags: '--no-start', description: 'Queue the task held; start it with fac queue release or fac resume' },
+  {
+    flags: '--brainstorm',
+    description: "Hold the task for a talk with its agent once it reaches the workflow's brainstorm stop",
+  },
 ];
 
 export function newCommand(context: CliContext): CommandSpec {
@@ -50,6 +55,10 @@ export function newCommand(context: CliContext): CommandSpec {
       },
       { run: 'fac new Spike --hold', explain: 'Queue the task held until you release it' },
       { run: 'fac new Spike: search index --no-start', explain: 'Same as --hold' },
+      {
+        run: 'fac new Rework billing --brainstorm',
+        explain: 'Settle the approach with the agent before any more work happens',
+      },
     ],
     action: invocation =>
       createTaskFromCli(context, invocation, () => ({
@@ -70,6 +79,7 @@ export async function createTaskFromCli(
   const size = readSize(invocation);
   const app = await context.openApp();
   const held = invocation.flag('hold') || !invocation.flag('start');
+  const brainstorm = invocation.flag('brainstorm');
   const parent = invocation.optionText('parent');
 
   const result = app.newTask({
@@ -77,12 +87,16 @@ export async function createTaskFromCli(
     after: invocation.optionList('after'),
     size,
     ...(held ? { hold: { source: 'cli' as const } } : {}),
+    ...(brainstorm ? { brainstorm } : {}),
     ...(parent === undefined ? {} : { parent }),
   });
 
   const { task } = result;
   const sized = size === undefined ? '' : `, size ${size}`;
   context.io.out(`Created ${task.id} on ${task.branch} at stage ${task.stage}${sized}.`);
+  if (brainstorm) {
+    context.io.out(untilStopMessage(task.id));
+  }
   context.io.out(newTaskNextLine(app, result));
 }
 

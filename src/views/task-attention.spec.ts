@@ -253,6 +253,12 @@ describe('buildAttention', () => {
     });
   });
 
+  it('needs nothing from a held task, whose status says it', () => {
+    const view = taskView('T-001', { status: 'brainstorming', stage: 'plan' });
+
+    expect(buildAttention(sources({ view }))).toEqual({ kind: 'none' });
+  });
+
   it('marks a stale driver and needs nothing from a running or done task', () => {
     expect(buildAttention(sources({ view: taskView('T-001', { status: 'running', stale: true }) }))).toEqual({
       kind: 'stale',

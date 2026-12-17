@@ -6,6 +6,7 @@ import type { KeyAction } from '../key-bindings.js';
 import type { HeaderRows } from '../screen-layout.js';
 import type { Tone } from '../text/theme.js';
 
+import { brainstormSuffix } from '../../views/brainstorm-text.js';
 import { lastNoteLine } from '../../views/last-note-line.js';
 import {
   dependencyWaitLabel,
@@ -41,9 +42,9 @@ export interface TaskViewHeader {
   readonly stages: readonly StageProgress[];
   /** Join the stages with powerline arrows instead of plain dividers. */
   readonly powerline: boolean;
-  /** The pill word, e.g. "blocked", "waiting on you", "running (stale)". */
+  /** The pill word, e.g. "blocked", "waiting on you", "running (stale)", "running (brainstorm)". */
   readonly status: string;
-  /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim awaiting_tasks/paused/ready/cancelled/split. */
+  /** red blocked/failed, yellow awaiting_gate/brainstorming, cyan running, green done, dim awaiting_tasks/paused/ready/cancelled/split. */
   readonly statusTone: Tone;
   /**
    * undefined unless the task waits for the person or for other tasks, has stopped, ended because it needed no
@@ -57,6 +58,7 @@ const PILL_WORDS: Record<TaskStatus, string> = {
   running: 'running',
   awaiting_gate: 'waiting on you',
   awaiting_tasks: 'waiting on tasks',
+  brainstorming: 'brainstorming',
   paused: 'paused',
   blocked: 'blocked',
   failed: 'failed',
@@ -70,6 +72,7 @@ const STATUS_TONES: Record<TaskStatus, Tone> = {
   running: 'cyan',
   awaiting_gate: 'yellow',
   awaiting_tasks: 'dim',
+  brainstorming: 'yellow',
   paused: 'dim',
   blocked: 'red',
   failed: 'red',
@@ -140,6 +143,7 @@ function noteAbout(view: TaskView, config: ConfiguredWorkflow): HeaderNote | und
     }
     case 'running':
       return groupNote(view, config);
+    case 'brainstorming':
     case 'cancelled':
     case 'done':
     case 'ready':
@@ -158,6 +162,10 @@ function headerNote(view: TaskView, config: ConfiguredWorkflow): HeaderNote | un
   return note === undefined ? undefined : { ...note, text: `${view.task.stage}: ${note.text}` };
 }
 
+function pillText({ stale, task }: TaskView): string {
+  return `${PILL_WORDS[task.status]}${stale ? ' (stale)' : ''}${brainstormSuffix(task)}`;
+}
+
 export function buildHeader(view: TaskView, config: ConfiguredWorkflow): TaskViewHeader {
   const { task } = view;
 
@@ -169,7 +177,7 @@ export function buildHeader(view: TaskView, config: ConfiguredWorkflow): TaskVie
       task
     ),
     powerline: config.workflow.tui.powerline,
-    status: view.stale ? `${PILL_WORDS[task.status]} (stale)` : PILL_WORDS[task.status],
+    status: pillText(view),
     statusTone: STATUS_TONES[task.status],
     note: headerNote(view, config),
   };

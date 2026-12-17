@@ -84,6 +84,11 @@ When the plan proposes separate tasks, `fac split <id>` (or `S`, confirmed with 
 place in the queue, each linked to it and to the tasks it waits for; the task itself ends as `split`. `fac approve`
 builds it whole instead. The shipped planner proposes tasks only when the brief or a reply asks for them.
 
+To settle an approach with the agent before more work happens, create the task with `fac new "..." --brainstorm`, or run
+`fac brainstorm <id>` on any open task. The task holds at its stage and uses no slot. Talk with `fac say <id> "..."`: the
+agent answers and changes the stage's files when you ask. `fac brainstorm <id> --off` ends it: if you talked, the stage
+runs once more to take in what you agreed, and then the task goes on, through the stage's gate if it has one.
+
 `fac decisions <id>` lists what was decided for a task: answers with the options picked, replies,
 approvals, splits, pauses, stops, cancels, resumes and tasks ended as done, each with who sent it. Without an id it lists
 every task's decisions, newest first. A Claude session passes `--source skill` to `fac approve`, `fac split`, `fac reply`,
@@ -138,7 +143,8 @@ itself under one lock for all tasks.
   runs for, `skipUnless` skips a stage when an earlier stage reported `<SIGNAL>: NO`, and
   `skipWhen: sizeSet` skips a stage when `fac new --size` set the size), the cap on the planned size
   (`sizeCap`; see [Size cap](#size-cap)), the cost and time of a run and a task (`limits`; see
-  [Spend and time limits](#spend-and-time-limits)), the base
+  [Spend and time limits](#spend-and-time-limits)), where a task created with `--brainstorm` holds (`brainstormStop: true` on one
+  persona stage), the base
   branch, a `setup` command for new worktrees (it runs again when a task moves to a newer base, so it
   must be safe to repeat), and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the
   deploy stage can pass, or remove the stage. Set `vars.check` to your check command, such as
@@ -146,7 +152,8 @@ itself under one lock for all tasks.
   run it, so have CI run the same checks on the pull request. The merge stage runs `setup`, `vars.mergeCheck` (a quick check, optional) and `vars.check`
   again on the branch merged with the current base branch, unless the base has not moved and CI passed. Leave
   both vars empty and nothing checks that combination. `exclusive: true` on a command stage lets one task
-  at a time run it. Claude
+  at a time run it. A stage that waits for its `exclusive` turn counts as running, so brainstorm mode takes effect
+  after it; `fac pause` stops it sooner. Claude
   agents start without your skills, MCP servers and subagents, which saves tokens on every run; set
   `claudeExtensions: true` to load them. The file's header comment documents every field.
 - `.factory/personas/<name>.yaml`: who runs each persona stage. Runner, model, low-effort settings, permissions
@@ -615,7 +622,7 @@ tui:
 
 `fac new` puts a task at the bottom of the queue. fac starts the highest queued task that is not held
 and whose dependencies are done whenever fewer than `maxParallel` tasks are at work (top level of
-`.factory/factory.yaml`, default 3). Tasks waiting at a gate do not count. Each driver starts the next
+`.factory/factory.yaml`, default 3). Tasks waiting at a gate do not count. Neither do tasks held in a brainstorm. Each driver starts the next
 tasks when its own task rests; `fac` and every queue command do the same.
 
 ```sh
@@ -632,10 +639,10 @@ fac pause T-001 --reason "waits for T-011" # the note records who paused and why
 ```
 
 `fac --linear <ticket>` makes the ticket's title the task's title and its description the brief, then queues the task as
-`fac new` does. It takes `--hold`, `--no-start`, `--after`, `--parent` and `--size`. The ticket link shows with the task's
-other links in the TUI and `fac web`, and as `ticket` in `fac status <id>`. Put a Linear personal API key in
-`LINEAR_API_KEY`. fac removes that variable from its own environment at the start, so agents, stage commands and the
-editor do not receive it; an agent that needs a Linear key must get it another way.
+`fac new` does. It takes `--hold`, `--no-start`, `--after`, `--parent`, `--size` and `--brainstorm`. The ticket link
+shows with the task's other links in the TUI and `fac web`, and as `ticket` in `fac status <id>`. Put a Linear personal
+API key in `LINEAR_API_KEY`. fac removes that variable from its own environment at the start, so agents, stage commands
+and the editor do not receive it; an agent that needs a Linear key must get it another way.
 
 `fac queue after` works on every task that is not done, cancelled or split. A task that has already started goes on
 up to its next stage with `waitForDependencies: true`, the merge stage in the shipped workflow. There it waits in the

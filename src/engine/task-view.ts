@@ -25,7 +25,7 @@ export interface TaskView {
   stale: boolean;
   /** Most recent run, if any. */
   lastRun?: RunRecord;
-  /** Waiting on the human: awaiting_gate, blocked, failed, stale, or awaiting_tasks with a cancelled or split dependency. */
+  /** Waiting on the human: awaiting_gate, brainstorming, blocked, failed, stale, or awaiting_tasks with a cancelled or split dependency. */
   needsYou: boolean;
   gate: Gate | undefined;
   /** URL recorded by `fac artifact`; absent until recorded. */

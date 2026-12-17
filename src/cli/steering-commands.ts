@@ -3,6 +3,7 @@ import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, ExampleSpec, Invocation, OptionSpec } from './command-spec.js';
 
 import { FactoryError } from '../engine/errors.js';
+import { brainstormMessage } from '../views/brainstorm-text.js';
 import { sentMessage } from '../views/sent-message.js';
 import { answerCommand, artifactCommand } from './gate-commands.js';
 import { requestSource, SOURCE_OPTION } from './request-source.js';
@@ -86,6 +87,35 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
       return target === 'brief'
         ? `Sent to ${id}; an agent is updating its brief.\nRead the reply: fac logs ${id} -f`
         : sentMessage(task);
+    },
+  },
+  {
+    name: 'brainstorm',
+    description:
+      'Hold a task at its stage while you talk with its agent through `fac say`; a running task finishes its current ' +
+      "turn first, and one that has not started holds at the workflow's brainstorm stop. A held task uses no slot. " +
+      'With --off the task goes on',
+    arguments: [ID_ARGUMENT],
+    options: [
+      {
+        flags: '--off',
+        description: 'End the brainstorm; the stage runs once more if you talked, then the task goes on',
+      },
+    ],
+    examples: [
+      { run: 'fac brainstorm T-001', explain: 'Hold the task once the current turn is over' },
+      {
+        run: 'fac say T-001 What would it take to drop the new table?',
+        explain: 'Talk with its agent; the task stays held',
+      },
+      { run: 'fac brainstorm T-001 --off', explain: 'Go on with what you agreed' },
+    ],
+    apply: (app, invocation) => {
+      const { task } = app.getTask(invocation.text(0));
+      const on = !invocation.flag('off');
+      app.setBrainstorm(task.id, on);
+
+      return brainstormMessage(task, on);
     },
   },
   {

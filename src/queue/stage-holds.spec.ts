@@ -90,7 +90,7 @@ describe('StageHolds', () => {
       tasks: [fixing('T-001', { status: 'awaiting_gate' }), waiting('T-002')],
       expected: heldByConflict,
     },
-    ...(['blocked', 'failed', 'paused', 'cancelled', 'done'] as const).map(status => ({
+    ...(['brainstorming', 'blocked', 'failed', 'paused', 'cancelled', 'done'] as const).map(status => ({
       name: `a conflicted task that is ${status}`,
       tasks: [fixing('T-001', { status }), waiting('T-002')],
       expected: {},

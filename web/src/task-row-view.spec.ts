@@ -21,6 +21,22 @@ describe('the pill of a task that waits for other tasks', () => {
   });
 });
 
+describe('the pill of a task in brainstorm mode', () => {
+  it('is yellow while the task is held', () => {
+    const view = taskView('T-001', { status: 'brainstorming', brainstorm: { held: { next: 'gate', talked: false } } });
+
+    expect(pillLabel(view)).toBe('brainstorming');
+    expect(statusTone(view)).toBe('yellow');
+  });
+
+  it('keeps its status and color until then', () => {
+    const view = taskView('T-001', { status: 'running', brainstorm: {} });
+
+    expect(pillLabel(view)).toBe('running (brainstorm)');
+    expect(statusTone(view)).toBe('cyan');
+  });
+});
+
 describe('in stage text', () => {
   it('stops the clock for a cancelled task', () => {
     const view = taskView('T-001', {

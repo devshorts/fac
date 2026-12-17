@@ -57,8 +57,8 @@ const PROMPT_FOOTER = 'esc leave prompt';
 const TEXT_ENTRY_MARKERS = [LINE_INPUT_HINT, SEARCH_HINT, NEW_TASK_TEXT_FOOTER, CHAT_INPUT_FOOTER, PROMPT_FOOTER];
 const TAB_LABEL = /^ (Overview|Chat|Brief|Context \(\d+\)|Files|Log) $/;
 const TAB_STRIP = /^ Overview +Chat +Brief /;
-/** A task-list row: the border, a space, the three-column gutter or the graph lines, then the id. */
-const TASK_ROW = /^(│ [ !\do|/\\.-]+?)(T-\d{3}) /;
+/** A task-list row: the border, a space, the three-column gutter or the graph lines and fold marker, then the id. */
+const TASK_ROW = /^(│ [ !\do|/\\.[\]+-]+?)(T-\d{3}) /;
 
 export interface TuiHarnessOptions {
   readonly size?: Partial<TerminalSize>;

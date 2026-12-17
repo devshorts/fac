@@ -1,6 +1,8 @@
+import type { TaskListEntry } from './dashboard/task-list-window.js';
 import type { OverviewLayout } from './overview-layout.js';
 import type { StyledLine } from './text/styled-text.js';
 
+import { FOLD_MARKER_WIDTH } from './dashboard/task-graph-lines.js';
 import {
   type Box,
   BOX_BODY_LEFT,
@@ -47,8 +49,8 @@ export function overviewPane(card: OverviewCard): OverviewPaneId {
 
 export type HitTarget =
   | { readonly kind: 'tab'; readonly tab: ViewTab }
-  /** row: content index at the hit row (context-list and files-list: file index; files-diff: hunk index; dashboard-list: task index). */
-  | { readonly kind: 'pane'; readonly pane: PaneId; readonly row: number | undefined }
+  /** row: content index at the hit row (context-list and files-list: file index; files-diff: hunk index; dashboard-list: task index). fold: on the fold marker of that row. */
+  | { readonly kind: 'pane'; readonly pane: PaneId; readonly row: number | undefined; readonly fold?: true }
   /** linkIndex: index into ArtifactsSummary.links of a selectable link. card: the Overview card it is in. */
   | {
       readonly kind: 'link';
@@ -325,19 +327,45 @@ export function taskViewRegions(request: {
   return [...tabRegions(request.fileCount, request.layout.headerRows), ...panelRegions(request)];
 }
 
-/** Regions of the dashboard: one row target per visible task line, the detail pane, and the divider last so it wins. */
-export function dashboardRegions(request: {
+interface DashboardRegionsRequest {
   layout: DashboardLayout;
-  /** Task index shown on each visible list line, top first; undefined for a group heading. */
-  lineTasks: readonly (number | undefined)[];
-}): HitRegion[] {
-  const { layout, lineTasks } = request;
+  /** The visible list lines, top first. */
+  lineEntries: readonly (TaskListEntry | undefined)[];
+  /** Text column of the fold marker; undefined in the flat list. */
+  foldColumn: number | undefined;
+}
+
+/** One region per fold marker on a visible list line. */
+function foldMarkerRegions({ layout, lineEntries, foldColumn }: DashboardRegionsRequest): HitRegion[] {
+  if (foldColumn === undefined) {
+    return [];
+  }
+  const origin = cardBodyOrigin(layout.list);
+
+  return lineEntries.slice(0, Math.max(layout.listRows, 0)).flatMap((entry, line): HitRegion[] => {
+    if (entry?.kind !== 'task' || entry.node === undefined || entry.node.fold.kind === 'none') {
+      return [];
+    }
+    const target: HitTarget = { kind: 'pane', pane: 'dashboard-list', row: entry.index, fold: true };
+
+    return [{ x: origin.x + foldColumn, y: origin.y + line, width: FOLD_MARKER_WIDTH, height: 1, target }];
+  });
+}
+
+/**
+ * Regions of the dashboard: one row target per visible task line with its fold marker after it, the detail pane, and
+ * the divider last so it wins.
+ */
+export function dashboardRegions(request: DashboardRegionsRequest): HitRegion[] {
+  const { layout, lineEntries } = request;
+  const lineItems = lineEntries.map(entry => (entry?.kind === 'task' ? entry.index : undefined));
   const divider = dashboardDivider(layout);
   const dividerRegions: HitRegion[] = divider === undefined ? [] : [{ ...divider, target: { kind: 'divider' } }];
 
   return [
     paneRegion(layout.list, 'dashboard-list'),
-    ...lineItemRegions({ box: layout.list, pane: 'dashboard-list', rows: layout.listRows, lineItems: lineTasks }),
+    ...lineItemRegions({ box: layout.list, pane: 'dashboard-list', rows: layout.listRows, lineItems }),
+    ...foldMarkerRegions(request),
     paneRegion(layout.detail, 'dashboard-detail'),
     ...dividerRegions,
   ];

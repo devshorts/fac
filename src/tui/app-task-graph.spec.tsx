@@ -1,12 +1,15 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { TaskStatus } from '../tasks/task-state.js';
 
 import { taskView, type TaskViewOptions } from '../testing/fake-factory-app.js';
 import { customKeys } from '../testing/key-overrides.js';
 import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
 
+/** The fold marker of a row and the space on each side of it. */
+const MARKER_CELL = / (?:\[[-+]\]| {3}) (?=T-\d{3}$)/;
 const GRAPH_TITLE = 'Tasks (graph)';
 
 /** The dashboard over `views`, switched to the graph. */
@@ -28,14 +31,14 @@ class GraphScreen {
 
   /** Foreground of a task's id in the list. */
   idColor(taskId: string): string | undefined {
-    const { x, y } = this.h.cellOf(`  ${taskId}  `);
+    const { x, y } = this.h.cellOf(` ${taskId}  `);
 
-    return this.h.styledFrame().styleAt(y, x + 2).fg;
+    return this.h.styledFrame().styleAt(y, x + 1).fg;
   }
 
-  /** Each line of the list up to the task id: the lanes, then the id of a task row. */
+  /** Each line of the list up to the task id: the lanes, then two spaces and the id of a task row. */
   lanes(): string[] {
-    return this.listLines().map(line => /^.*?T-\d{3}/.exec(line)?.[0] ?? line);
+    return this.listLines().map(line => (/^.*?T-\d{3}/.exec(line)?.[0] ?? line).replace(MARKER_CELL, '  '));
   }
 
   /** The lines inside the list card, under its title. */
@@ -48,6 +51,13 @@ class GraphScreen {
       .slice(top, bottom)
       .map(row => row.slice(2, -1).trimEnd())
       .filter(row => row !== '');
+  }
+
+  /** The middle cell of the fold marker of a task's row. */
+  marker(taskId: string): { x: number; y: number } {
+    const { x, y } = this.h.cellOf(` ${taskId}  `);
+
+    return { x: x - 2, y };
   }
 }
 
@@ -79,8 +89,8 @@ describe('TUI task graph: drawing', () => {
   it('switches to the graph and back with v', async () => {
     const { h } = await GraphScreen.open(chain());
     expect(h.frame()).toContain(GRAPH_TITLE);
-    expect(h.frame()).toMatch(/^│ o {2}T-001 {2}plan {2}queued {3}Task T-001 /m);
-    expect(h.frame()).toMatch(/^│ o {2}T-002 {2}plan {2}waiting {2}Task T-002 /m);
+    expect(h.frame()).toMatch(/^│ o \[-\] T-001 {2}plan {2}queued {3}Task T-001 /m);
+    expect(h.frame()).toMatch(/^│ o \[-\] T-002 {2}plan {2}waiting {2}Task T-002 /m);
 
     await h.press('v');
 
@@ -268,5 +278,237 @@ describe('TUI task graph: search and done tasks', () => {
 
     expect(screen.lanes()).toEqual(['o  T-002']);
     expect(screen.h.statusRow()).toContain('The graph shows done tasks only while an open task waits for them.');
+  });
+});
+
+/** A chain whose third task is at `status`. */
+function chainWithThird(status: TaskStatus): TaskView[] {
+  const [first, second, , fourth] = chain();
+  const third = taskView('T-003', { status, dependsOn: ['T-002'] });
+
+  return [first, second, third, fourth].filter(view => view !== undefined);
+}
+
+describe('TUI task graph: folding', () => {
+  it('hides the same rows with space and with a click on the marker, and shows them again', async () => {
+    const screen = await GraphScreen.open(chain());
+    const { h } = screen;
+    const open = screen.listLines();
+
+    await h.press(' ');
+    const byKey = screen.listLines();
+    expect(byKey).toEqual([expect.stringMatching(/^o \[\+\] T-001 {2}plan {2}queued {2}3 hidden Task T-001$/)]);
+
+    await h.press(' ');
+    expect(screen.listLines()).toEqual(open);
+
+    await h.click(screen.marker('T-001'));
+    expect(screen.listLines()).toEqual(byKey);
+
+    await h.click(screen.marker('T-001'));
+    expect(screen.listLines()).toEqual(open);
+  });
+
+  it('collapses everything with z and restores the rows with a second z', async () => {
+    const screen = await GraphScreen.open([
+      ...chain(),
+      queued('T-005', 4),
+      queued('T-006', 5, { dependsOn: ['T-005'] }),
+    ]);
+
+    const open = screen.listLines();
+
+    await screen.h.press('z');
+    expect(screen.lanes()).toEqual(['o    T-001', '  o  T-005']);
+
+    await screen.h.press('z');
+    expect(screen.listLines()).toEqual(open);
+  });
+
+  it('keeps a nested task collapsed when the row above it expands, and z then expands it', async () => {
+    const screen = await GraphScreen.open(chain());
+
+    await screen.h.press('z', ' ');
+    expect(screen.lanes()).toEqual(['o  T-001', 'o  T-002']);
+
+    await screen.h.press('z');
+    expect(screen.lanes()).toHaveLength(4);
+  });
+
+  it('moves the selection when the wheel turns over a marker', async () => {
+    const screen = await GraphScreen.open(chain());
+
+    await screen.h.wheel('down', screen.marker('T-001'));
+
+    expect(screen.h.selectedTaskId()).toBe('T-002');
+    expect(screen.lanes()).toHaveLength(4);
+  });
+
+  it('leaves the selection alone when a marker click hides other tasks', async () => {
+    const screen = await GraphScreen.open(chain());
+
+    await screen.h.click(screen.marker('T-003'));
+
+    expect(screen.h.selectedTaskId()).toBe('T-001');
+    expect(screen.lanes()).toEqual(['o  T-001', 'o  T-002', 'o  T-003']);
+  });
+
+  it('shows ! when a hidden task needs a person', async () => {
+    const screen = await GraphScreen.open(chainWithThird('blocked'));
+
+    await screen.h.press('z');
+
+    expect(screen.listLines()).toEqual([expect.stringMatching(/ 3 hidden ! Task T-001$/)]);
+  });
+
+  it('does not highlight a task that waits for a hidden task and a visible one', async () => {
+    const screen = await GraphScreen.open([
+      queued('T-001', 0),
+      queued('T-002', 1, { dependsOn: ['T-001'] }),
+      queued('T-003', 2),
+      queued('T-004', 3, { dependsOn: ['T-002', 'T-003'] }),
+    ]);
+
+    await screen.h.press(' ');
+    expect(screen.lanes()).toEqual(['o    T-001', '| o  T-003', '|/', 'o    T-004']);
+    expect(screen.idColor('T-004')).toBe(PALETTE.bright);
+
+    await screen.h.press(KEYS.down, KEYS.down);
+    expect(screen.h.selectedTaskId()).toBe('T-004');
+    expect(['T-001', 'T-003'].map(id => screen.idColor(id))).toEqual([PALETTE.cyan, PALETTE.cyan]);
+  });
+
+  it('says why a fold key does nothing', async () => {
+    const { h } = await GraphScreen.open(chain());
+
+    await h.press(KEYS.down, KEYS.down, KEYS.down, ' ');
+    expect(h.statusRow()).toContain('No task waits only for T-004.');
+
+    await h.press('/', ...'task'.split(''), KEYS.enter, 'z');
+    expect(h.statusRow()).toContain('Clear the search first (press esc): it shows every match.');
+
+    await h.press(KEYS.esc, 'v', ' ');
+    expect(h.statusRow()).toContain('Press v to show the task graph first.');
+  });
+});
+
+describe('TUI task graph: folds that stay', () => {
+  it('keeps a task collapsed through a reload that adds a task under it, and through opening it', async () => {
+    const screen = await GraphScreen.open([...chain(), queued('T-005', 4)], { appProps: { pollMs: 20 } });
+    const { h } = screen;
+    await h.press(' ');
+    expect(screen.lanes()).toEqual(['o    T-001', '  o  T-005']);
+
+    h.app.replaceView(queued('T-005', 4, { dependsOn: ['T-004'] }));
+    await h.waitForReload();
+    expect(screen.listLines()).toEqual([expect.stringContaining(' 4 hidden Task T-001')]);
+
+    await h.press(KEYS.enter);
+    expect(h.activeTab()).toBe('Overview');
+    await h.press(KEYS.esc);
+    expect(screen.listLines()).toEqual([expect.stringContaining(' 4 hidden Task T-001')]);
+  });
+
+  it('keeps folds while the flat list is browsed', async () => {
+    const screen = await GraphScreen.open(chain());
+
+    await screen.h.press(' ', 'v', KEYS.down, KEYS.down, 'v');
+
+    expect(screen.lanes()).toEqual(['o  T-001']);
+    expect(screen.h.selectedTaskId()).toBe('T-001');
+  });
+
+  it('shows the collapsed row selected for a task it hides, and the task again once expanded', async () => {
+    const screen = await GraphScreen.open(chain());
+    const { h } = screen;
+    await h.press(KEYS.down, KEYS.down);
+    expect(h.selectedTaskId()).toBe('T-003');
+
+    await h.click(screen.marker('T-001'));
+    expect(h.selectedTaskId()).toBe('T-001');
+
+    await h.press('/', ...'task'.split(''), KEYS.enter);
+    expect(h.selectedTaskId()).toBe('T-003');
+    await h.press(KEYS.esc);
+    expect(h.selectedTaskId()).toBe('T-001');
+
+    await h.press(' ');
+    expect(h.selectedTaskId()).toBe('T-003');
+  });
+
+  it('selects the collapsed row when a reload moves the selected task under it', async () => {
+    const screen = await GraphScreen.open([...chain(), queued('T-005', 4)], { appProps: { pollMs: 20 } });
+    const { h } = screen;
+    await h.press(' ', KEYS.down);
+    expect(h.selectedTaskId()).toBe('T-005');
+
+    h.app.replaceView(queued('T-005', 4, { dependsOn: ['T-004'] }));
+    await h.waitForReload();
+    expect(h.selectedTaskId()).toBe('T-001');
+
+    await h.press(' ');
+    expect(h.selectedTaskId()).toBe('T-005');
+  });
+
+  it('expands to a match that is clicked during a search', async () => {
+    const screen = await GraphScreen.open(chain());
+    const { h } = screen;
+
+    await h.press('z', '/', ...'task'.split(''), KEYS.enter);
+    await h.click(h.cellOf('T-003'));
+    await h.press(KEYS.esc);
+
+    expect(h.selectedTaskId()).toBe('T-003');
+    expect(screen.lanes()).toEqual(['o  T-001', 'o  T-002', 'o  T-003']);
+  });
+});
+
+describe('TUI task graph: a gate raised on a hidden task', () => {
+  it('expands every row that hides the task and selects it', async () => {
+    const screen = await GraphScreen.open(chain(), { appProps: { pollMs: 20 } });
+    await screen.h.press('z');
+    expect(screen.lanes()).toEqual(['o  T-001']);
+
+    screen.h.app.replaceView(taskView('T-003', { status: 'awaiting_gate', dependsOn: ['T-002'] }));
+    await screen.h.waitForReload();
+
+    expect(screen.h.selectedTaskId()).toBe('T-003');
+    expect(screen.lanes()).toEqual(['o  T-001', 'o  T-002', 'o  T-003']);
+  });
+
+  it('only shows ! while the prompt has the keys', async () => {
+    const [, ...waiting] = chain();
+
+    const screen = await GraphScreen.open([taskView('T-001', { status: 'running' }), ...waiting], {
+      appProps: { pollMs: 20 },
+    });
+
+    const { h } = screen;
+    await h.press(' ', 'm');
+    await h.type('hold on');
+
+    h.app.replaceView(taskView('T-003', { status: 'awaiting_gate', dependsOn: ['T-002'] }));
+    await h.waitForReload();
+
+    expect(screen.listLines()).toEqual([expect.stringContaining(' 3 hidden ! Task T-001')]);
+    expect(h.frame()).toContain('hold on');
+    expect(h.footerRow()).toContain('esc leave prompt');
+  });
+});
+
+describe('TUI task graph: the prompt of a task that gets hidden', () => {
+  it('loses the keys, and does not take them back when the task shows again', async () => {
+    const screen = await GraphScreen.open(chainWithThird('blocked'));
+    const { h } = screen;
+    await h.press(KEYS.down, KEYS.down);
+    expect(h.footerRow()).toContain('esc leave prompt');
+
+    await h.click(screen.marker('T-001'));
+    expect(h.selectedTaskId()).toBe('T-001');
+    expect(h.footerRow()).not.toContain('esc leave prompt');
+
+    await h.press(' ');
+    expect(h.selectedTaskId()).toBe('T-003');
+    expect(h.footerRow()).not.toContain('esc leave prompt');
   });
 });

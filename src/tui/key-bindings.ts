@@ -71,6 +71,8 @@ export type KeyAction =
   | 'stage-resume'
   | 'stop'
   | 'talk'
+  | 'toggle-all-folds'
+  | 'toggle-fold'
   | 'toggle-internals'
   | 'toggle-mouse'
   | 'toggle-task-graph'
@@ -831,6 +833,21 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     keys: ['g'],
     description: 'Show the workflow graph',
     footer: { label: 'graph', order: 1 },
+    helpSection: 'list',
+  },
+  {
+    action: 'toggle-fold',
+    scopes: DASHBOARD,
+    keys: ['space'],
+    description: 'Collapse or expand the tasks that wait only for the selected one',
+    footer: { label: 'fold', actions: ['toggle-fold', 'toggle-all-folds'], order: 1 },
+    helpSection: 'list',
+  },
+  {
+    action: 'toggle-all-folds',
+    scopes: DASHBOARD,
+    keys: ['z'],
+    description: 'Collapse or expand every task in the graph',
     helpSection: 'list',
   },
   {

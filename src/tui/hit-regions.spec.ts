@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import type { TaskFold, TaskListEntry } from './dashboard/task-list-window.js';
+
+import { taskView } from '../testing/fake-factory-app.js';
 import {
   dashboardRegions,
   type HitRegion,
@@ -258,8 +261,15 @@ describe('taskViewRegions', () => {
   });
 });
 
+/** A list line of the task at `index`, with `fold` in the graph. */
+function taskLine(index: number, fold?: TaskFold): TaskListEntry {
+  const row = { view: taskView(`T-${index}`, { status: 'ready' }), group: 'queued' as const };
+
+  return { kind: 'task', row, index, ...(fold === undefined ? {} : { node: { lanes: 'o', fold } }) };
+}
+
 describe('dashboardRegions', () => {
-  const window = Array.from({ length: 26 }, (_, index) => index + 4);
+  const window = Array.from({ length: 26 }, (_, index) => taskLine(index + 4));
 
   it.each([
     { columns: 120, rows: 40, rowPoint: { x: 3, y: 3 }, detailPoint: { x: 100, y: 20 } },
@@ -267,7 +277,11 @@ describe('dashboardRegions', () => {
   ])(
     'maps each list line to its task and the detail at $columns x $rows',
     ({ columns, rows, rowPoint, detailPoint }) => {
-      const regions = dashboardRegions({ layout: dashboardLayout({ columns, rows }), lineTasks: window });
+      const regions = dashboardRegions({
+        layout: dashboardLayout({ columns, rows }),
+        lineEntries: window,
+        foldColumn: undefined,
+      });
 
       expect(hitTest(regions, rowPoint)).toEqual(pane('dashboard-list', 5));
       expect(hitTest(regions, detailPoint)).toEqual(pane('dashboard-detail'));
@@ -275,7 +289,11 @@ describe('dashboardRegions', () => {
   );
 
   it('maps no row past the last task', () => {
-    const regions = dashboardRegions({ layout: dashboardLayout({ columns: 120, rows: 40 }), lineTasks: [0, 1] });
+    const regions = dashboardRegions({
+      layout: dashboardLayout({ columns: 120, rows: 40 }),
+      lineEntries: [taskLine(0), taskLine(1)],
+      foldColumn: undefined,
+    });
 
     expect(hitTest(regions, { x: 3, y: 3 })).toEqual(pane('dashboard-list', 1));
     expect(hitTest(regions, { x: 3, y: 4 })).toEqual(pane('dashboard-list'));
@@ -284,7 +302,8 @@ describe('dashboardRegions', () => {
   it('maps a group heading line to the list pane without a row', () => {
     const regions = dashboardRegions({
       layout: dashboardLayout({ columns: 120, rows: 40 }),
-      lineTasks: [0, undefined, 1],
+      lineEntries: [taskLine(0), { kind: 'heading', text: 'Queue' }, taskLine(1)],
+      foldColumn: undefined,
     });
 
     expect(hitTest(regions, { x: 3, y: 3 })).toEqual(pane('dashboard-list'));
@@ -292,7 +311,11 @@ describe('dashboardRegions', () => {
   });
 
   it('maps the two border rows where the list meets the detail to the divider', () => {
-    const regions = dashboardRegions({ layout: dashboardLayout({ columns: 120, rows: 40 }), lineTasks: window });
+    const regions = dashboardRegions({
+      layout: dashboardLayout({ columns: 120, rows: 40 }),
+      lineEntries: window,
+      foldColumn: undefined,
+    });
 
     expect(hitTest(regions, { x: 0, y: 14 })).toEqual({ kind: 'divider' });
     expect(hitTest(regions, { x: 119, y: 15 })).toEqual({ kind: 'divider' });
@@ -301,8 +324,55 @@ describe('dashboardRegions', () => {
   });
 
   it('has no divider when only the list shows', () => {
-    const regions = dashboardRegions({ layout: dashboardLayout({ columns: 80, rows: 23 }), lineTasks: [0, 1] });
+    const regions = dashboardRegions({
+      layout: dashboardLayout({ columns: 80, rows: 23 }),
+      lineEntries: [taskLine(0), taskLine(1)],
+      foldColumn: undefined,
+    });
 
     expect(regions.some(region => region.target.kind === 'divider')).toBe(false);
+  });
+
+  describe('fold markers', () => {
+    const layout = dashboardLayout({ columns: 120, rows: 40 });
+    const marker = (row: number): HitTarget => ({ kind: 'pane', pane: 'dashboard-list', row, fold: true });
+
+    const lineEntries: TaskListEntry[] = [
+      taskLine(0, { kind: 'expanded' }),
+      { kind: 'link', lanes: '|\\' },
+      taskLine(1, { kind: 'collapsed', hiddenCount: 2, needsYou: false }),
+      taskLine(2, { kind: 'none' }),
+    ];
+
+    it('maps the three cells of a marker to the fold of its task', () => {
+      const regions = dashboardRegions({ layout, lineEntries, foldColumn: 4 });
+
+      expect([5, 6, 8, 9].map(x => hitTest(regions, { x, y: 2 }))).toEqual([
+        pane('dashboard-list', 0),
+        marker(0),
+        marker(0),
+        pane('dashboard-list', 0),
+      ]);
+
+      expect(hitTest(regions, { x: 6, y: 4 })).toEqual(marker(1));
+    });
+
+    it('has no marker on a link line or a task that hides nothing', () => {
+      const regions = dashboardRegions({ layout, lineEntries, foldColumn: 4 });
+
+      expect(hitTest(regions, { x: 6, y: 3 })).toEqual(pane('dashboard-list'));
+      expect(hitTest(regions, { x: 6, y: 5 })).toEqual(pane('dashboard-list', 2));
+    });
+
+    it('has no marker under the list rows or without a fold column', () => {
+      const tall = Array.from({ length: 60 }, (_, index) => taskLine(index, { kind: 'expanded' }));
+      const isMarker = ({ target }: HitRegion) => target.kind === 'pane' && target.fold === true;
+
+      expect(dashboardRegions({ layout, lineEntries: tall, foldColumn: 4 }).filter(isMarker)).toHaveLength(
+        layout.listRows
+      );
+
+      expect(dashboardRegions({ layout, lineEntries: tall, foldColumn: undefined }).filter(isMarker)).toEqual([]);
+    });
   });
 });

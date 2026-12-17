@@ -258,6 +258,8 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | A                            | show or hide done and cancelled tasks                                                                                                                                             |
 | v                            | switch the task list between the flat list and a graph of which task waits for which                                                                                              |
 | g                            | show the workflow graph; up/down scroll it, left/right switch between the workflow and files tabs                                                                                 |
+| space                        | in the graph, collapse or expand the tasks that wait only for the selected one                                                                                                    |
+| z                            | in the graph, collapse everything, or expand everything while a task is hidden                                                                                                    |
 | D                            | show the decisions on every task, newest first; up/down scroll them, left/right show one task or all tasks                                                                        |
 | ?                            | show help                                                                                                                                                                         |
 | q                            | quit (tasks keep running)                                                                                                                                                         |
@@ -291,6 +293,13 @@ works, yellow when the task needs you, dim when it is done. The tasks linked to 
 direction, show in cyan. `(part of T-008)` after a title names the task it was split from, once that task is done. A
 done task shows only while an open task waits for it. While a search is active the list is flat. fac starts with the
 flat list.
+
+A row marked `[-]` has tasks that wait only for it, directly or through each other. Press `space` on it, or click the
+marker, to hide them. The row then shows `[+]` and how many tasks it hides, such as `3 hidden`, or `3 hidden !` when one
+of them needs you. A task that also waits for a visible task stays. `z` collapses every row, or expands them all again.
+If the selected task gets hidden, the row that hides it shows as selected until you expand it. When a hidden task
+reaches a gate while you are in the list, fac expands the row and selects the task. Collapsed rows stay collapsed until
+fac closes.
 
 The selected task's detail shows under the list. The list takes two fifths of the rows, or more when the running tasks
 need them, and the detail keeps at least 10. A terminal shorter than 24 rows shows only the list, and enter opens the
@@ -331,7 +340,7 @@ The six tabs:
 Every screen re-lays out when the terminal is resized.
 
 Mouse mode is on by default: the wheel scrolls the pane under the pointer, and a click selects a tab,
-focuses a pane or opens a link. Dragging the border between the task list and the detail moves it up or down.
+focuses a pane, folds a graph row at its marker or opens a link. Dragging the border between the task list and the detail moves it up or down.
 While the approve prompt is open, the wheel scrolls the file it opened and clicks do nothing.
 While mouse mode is on, Option-drag selects text in iTerm2; `M` turns it off for the session, and
 `tui: { mouse: false }` in `.factory/factory.yaml` starts with it off. fac keeps the split in `ui.yml`

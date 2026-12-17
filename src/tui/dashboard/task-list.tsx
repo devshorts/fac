@@ -77,10 +77,13 @@ function listLines(props: TaskListProps): StyledLine[] {
   );
 
   const visible = taskListWindow(content.entries, selected, layout.listRows);
-  if (content.dependencies === undefined) {
+  const { dependencies, graph } = content;
+  if (dependencies === undefined || graph === undefined) {
     return flatLines(props, visible);
   }
-  const linked = selectedId === undefined ? new Set<string>() : linkedTasks(content.dependencies, selectedId);
+
+  const linked =
+    selectedId === undefined ? new Set<string>() : linkedTasks(dependencies, selectedId, graph.hiddenUnder);
 
   return graphLines(props, { visible, linked });
 }

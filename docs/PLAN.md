@@ -277,7 +277,9 @@ styled lines. Approving takes two keys: `a` opens a y/n prompt that shows the ga
 of the stages a paused, blocked or failed task can go back to. `D` in the list opens an overlay with the decisions of
 every task, newest first, which left and right filter to one task. It reads the inboxes on each poll, and only while it
 is open. `v` switches the task list between the flat list and the dependency graph, whose lines come from the function
-behind `fac graph --deps`. Default keys live in one table (src/tui/key-bindings.ts) whose scopes are the dashboard list, its prompt, its
+behind `fac graph --deps`. In the graph, `space`, a click on the row's marker and `z` collapse and expand the tasks that
+wait only for one task; the collapsed rows are kept in memory, and the selection stays on the task the person picked,
+shown as the row that hides it. Default keys live in one table (src/tui/key-bindings.ts) whose scopes are the dashboard list, its prompt, its
 gate questions, each task view focus level, the approve prompt, the stage picker, the new-task form's typed and pick-one
 steps, the graph, the decisions and the help.
 `fac` merges `~/.config/fac/keybindings.yml` over it at start and stops on an invalid file; the dispatcher, the footer, the ?

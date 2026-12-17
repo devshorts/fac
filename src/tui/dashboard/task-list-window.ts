@@ -2,6 +2,17 @@ import type { DashboardGroup, DashboardRow } from '../../views/task-order.js';
 
 import { listWindow } from '../screen-layout.js';
 
+/** Whether the task of a graph row can hide others, and what it hides while collapsed. */
+export type TaskFold =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'expanded' }
+  | {
+      readonly kind: 'collapsed';
+      readonly hiddenCount: number;
+      /** A hidden task needs a person. */
+      readonly needsYou: boolean;
+    };
+
 /** One line of the task list. A link line holds only graph lines, between the tasks they connect. */
 export type TaskListEntry =
   | { readonly kind: 'heading'; readonly text: string }
@@ -16,6 +27,7 @@ export type TaskListEntry =
         readonly lanes: string;
         /** Id of the task this one is a part of; set when that task is done. */
         readonly parent?: string;
+        readonly fold: TaskFold;
       };
     };
 

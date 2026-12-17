@@ -42,6 +42,7 @@ afterEach(async () => {
 });
 
 class RecordingControls implements TuiControls {
+  allFoldToggles = 0;
   allToggles = 0;
   readonly approvals: PendingApproval[] = [];
   readonly armed: { taskId: string; notice: string }[] = [];
@@ -57,6 +58,7 @@ class RecordingControls implements TuiControls {
   disarms = 0;
   readonly errors: string[] = [];
   fileChatFocuses = 0;
+  readonly foldToggles: string[] = [];
   formsClosed = 0;
   formsOpened = 0;
   readonly formSteps: NewTaskStep[] = [];
@@ -247,6 +249,14 @@ class RecordingControls implements TuiControls {
     this.allToggles += 1;
   }
 
+  toggleAllFolds(): void {
+    this.allFoldToggles += 1;
+  }
+
+  toggleFold(taskId: string): void {
+    this.foldToggles.push(taskId);
+  }
+
   toggleInternals(): void {
     this.internalsToggles += 1;
   }
@@ -286,6 +296,7 @@ async function press(
     armedCancel: undefined,
     searching: false,
     taskGraphShown: false,
+    selectedFoldable: false,
     selectedLink: undefined,
     gateTarget: undefined,
     firstKey: dashboardKeys(DEFAULT_KEY_BINDINGS),
@@ -368,6 +379,72 @@ describe('task graph keys', () => {
 
     expect(controls.allToggles).toBe(1);
     expect(controls.notices).toEqual([]);
+  });
+});
+
+describe('fold keys', () => {
+  const noKey = (action: 'clear-search' | 'toggle-task-graph') =>
+    dashboardKeys(customKeys({ dashboard: { [action]: [] } }));
+
+  it('space folds at the selected task and z folds every task', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'ready');
+    const deps = { taskGraphShown: true, selectedFoldable: true };
+
+    const one = await press(h, { taskId, action: 'toggle-fold', deps });
+    const all = await press(h, { taskId, action: 'toggle-all-folds', deps });
+
+    expect(one.controls.foldToggles).toEqual([taskId]);
+    expect(all.controls.allFoldToggles).toBe(1);
+    expect([...one.controls.notices, ...all.controls.notices]).toEqual([]);
+  });
+
+  describe.each(['toggle-fold', 'toggle-all-folds'] as const)('%s', action => {
+    it.each([
+      { name: 'in the flat list', deps: {}, notice: 'Press v to show the task graph first.' },
+      {
+        name: 'in the flat list during a search',
+        deps: { searching: true },
+        notice: 'Press v to show the task graph first.',
+      },
+      {
+        name: 'in the flat list with no key for the graph',
+        deps: { firstKey: noKey('toggle-task-graph') },
+        notice: 'Show the task graph first.',
+      },
+      {
+        name: 'during a search',
+        deps: { taskGraphShown: true, searching: true },
+        notice: 'Clear the search first (press esc): it shows every match.',
+      },
+      {
+        name: 'during a search with no key to clear it',
+        deps: { taskGraphShown: true, searching: true, firstKey: noKey('clear-search') },
+        notice: 'Clear the search first: it shows every match.',
+      },
+    ])('only says what to do first $name', async ({ deps, notice }) => {
+      const h = harness();
+
+      const { controls } = await press(h, {
+        taskId: taskWithStatus(h, 'ready'),
+        action,
+        deps: { selectedFoldable: true, ...deps },
+      });
+
+      expect(controls.notices).toEqual([notice]);
+      expect(controls.foldToggles).toEqual([]);
+      expect(controls.allFoldToggles).toBe(0);
+    });
+  });
+
+  it('space says when no task waits only for the selected one', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'ready');
+
+    const { controls } = await press(h, { taskId, action: 'toggle-fold', deps: { taskGraphShown: true } });
+
+    expect(controls.notices).toEqual([`No task waits only for ${taskId}.`]);
+    expect(controls.foldToggles).toEqual([]);
   });
 });
 

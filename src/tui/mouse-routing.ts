@@ -18,6 +18,8 @@ export type MouseCommand =
   /** The wheel turned over the detail pane; delta in lines. */
   | { readonly kind: 'scroll-detail'; readonly delta: number }
   | { readonly kind: 'select-task'; readonly taskId: string }
+  /** A left press on the fold marker of a task's row. */
+  | { readonly kind: 'toggle-fold'; readonly taskId: string }
   | { readonly kind: 'view'; readonly state: ViewState; readonly openUrl: string | undefined }
   /** A left press on the dashboard divider at row y. */
   | { readonly kind: 'divider-grab'; readonly y: number }
@@ -87,7 +89,7 @@ function routeDashboard(event: MouseEvent, context: MouseRouteContext): MouseCom
   }
   const clicked = target.row === undefined ? undefined : context.visible[target.row];
   if (event.kind === 'press' && event.button === 'left' && clicked !== undefined) {
-    return { kind: 'select-task', taskId: clicked.task.id };
+    return { kind: target.fold === true ? 'toggle-fold' : 'select-task', taskId: clicked.task.id };
   }
 
   return NONE;

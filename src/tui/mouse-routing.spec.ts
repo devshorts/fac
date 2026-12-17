@@ -4,7 +4,7 @@ import type { MouseEvent } from './terminal/mouse-events.js';
 
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { dashboardRows } from '../views/task-order.js';
-import { flatListContent } from './dashboard/task-list-content.js';
+import { flatListContent, graphListContent } from './dashboard/task-list-content.js';
 import { type MouseRouteContext, routeMouse } from './mouse-routing.js';
 import { taskViewPaneBoxes } from './screen-layout.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
@@ -106,6 +106,24 @@ describe('routeMouse', () => {
   it('ignores the mouse while a line prompt or the approve prompt is open', () => {
     expect(routeMouse(leftPress(3, 3), dashboardContext({ mode: 'line' }))).toEqual({ kind: 'none' });
     expect(routeMouse(leftPress(3, 3), dashboardContext({ mode: 'confirm' }))).toEqual({ kind: 'none' });
+  });
+
+  it('folds on a press on the marker, selects beside it and moves the selection with the wheel over it', () => {
+    const views = [FIRST_VIEW, taskView('T-002', { status: 'paused', dependsOn: ['T-001'] })];
+
+    const graph = buildDashboardFrame({
+      size: SIZE,
+      content: graphListContent(dashboardRows(views, true), new Set(), new Set()),
+      selected: FIRST_VIEW,
+      split: { ratio: undefined, runningLines: 0 },
+    });
+
+    const context = dashboardContext({ dashboard: graph, visible: views });
+
+    expect(routeMouse(leftPress(5, 2), context)).toEqual({ kind: 'toggle-fold', taskId: 'T-001' });
+    expect(routeMouse(leftPress(8, 2), context)).toEqual({ kind: 'select-task', taskId: 'T-001' });
+    expect(routeMouse(wheel('down', 5, 2), context)).toEqual({ kind: 'move-selection', delta: 1 });
+    expect(routeMouse({ kind: 'press', button: 'right', x: 5, y: 2 }, context)).toEqual({ kind: 'none' });
   });
 
   it('moves the dashboard selection with the wheel and selects the clicked task row', () => {

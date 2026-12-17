@@ -23,13 +23,15 @@ import { summarizeChanges } from '../views/change-size.js';
 import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
-import { type DashboardRow, dashboardRows } from '../views/task-order.js';
+import { dashboardRows } from '../views/task-order.js';
 import { clampIndex } from './clamp.js';
 import { type Clipboard, pbcopyClipboard } from './clipboard.js';
 import { Dashboard } from './dashboard/dashboard.js';
 import { buildDetailPane, gateTargetOf } from './dashboard/detail-pane.js';
 import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
+import { raisedHiddenGate } from './dashboard/raised-gate.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
+import { keptSelection, selectedIn } from './dashboard/task-list-content.js';
 import { runningListLines } from './dashboard/task-list-window.js';
 import { useTaskList } from './dashboard/use-task-list.js';
 import { useWorktreeChanges } from './dashboard/use-worktree-changes.js';
@@ -142,11 +144,6 @@ interface StatusLine {
 const SEARCH_HINT = '  (enter to keep, esc to clear)';
 const LIST_SCREEN: Screen = { kind: 'list' };
 const DETAIL_HIDDEN_NOTICE = `Make the terminal at least ${DASHBOARD_STACK_MIN_ROWS} rows tall to show the detail pane.`;
-
-/** The task with the id, else the first one. */
-function selectedIn(rows: readonly DashboardRow[], taskId: string | undefined): TaskViewData | undefined {
-  return (rows.find(row => row.view.task.id === taskId) ?? rows[0])?.view;
-}
 
 function selectionAfterMove(visible: readonly TaskViewData[], selected: TaskViewData | undefined, delta: number) {
   const index = selected === undefined ? 0 : visible.indexOf(selected);
@@ -264,6 +261,7 @@ export function App({
   const { views, tick, refresh } = useTaskViews(app, pollMs, notifyError);
   const [showAll, setShowAll] = useState(false);
   const [search, setSearch] = useState('');
+  const [knownViews, setKnownViews] = useState(views);
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [fileCursor, setFileCursor] = useState(0);
   const [mode, setMode] = useState<Mode>({ kind: 'browse' });
@@ -273,7 +271,8 @@ export function App({
   const theme = useMemo(() => themeFor(app.config.workflow.tui.palette), [app]);
   const chatDrafts = useTaskDrafts();
   const splitStore = useMemo(() => splitRatioStore(preferences, 'dashboardStackedSplit'), [preferences]);
-  const [promptFocused, setPromptFocused] = useState(false);
+  /** The task whose prompt has the keys, so that typed text never goes to another task's draft. */
+  const [promptTaskId, setPromptTaskId] = useState<string | undefined>();
   const promptDrafts = useTaskDrafts();
   const [showInternals, setShowInternals] = useState(false);
   const [detailScroll, setDetailScroll] = useState<DetailScroll | undefined>();
@@ -324,7 +323,7 @@ export function App({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads the inboxes
   const allDecisions = useMemo(() => (decisionsOpen ? app.allDecisions() : []), [app, decisionsOpen, tick]);
   const decisions = decisionsView(allDecisions, mode.kind === 'decisions' ? mode.taskId : undefined);
-  const selected = selectedIn(content.rows, selectedId);
+  const selected = selectedIn(content, selectedId);
   const viewed = screen.kind === 'view' ? views.find(view => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
   const changes = useWorktreeChanges({ app, view: current, refresh: changesRefresh, timers, onError: notifyError });
@@ -387,8 +386,14 @@ export function App({
 
   const selectedRoute = selected === undefined ? undefined : promptRoute(selected.task.status);
 
+  // Forget the prompt of a task that left the screen, so it does not take the keys when the task returns.
+  if (onList && promptTaskId !== undefined && promptTaskId !== selected?.task.id) {
+    setPromptTaskId(undefined);
+  }
+
   const promptActive =
-    promptFocused &&
+    promptTaskId !== undefined &&
+    promptTaskId === selected?.task.id &&
     detailShown &&
     onList &&
     frame === undefined &&
@@ -498,11 +503,13 @@ export function App({
   };
 
   const selectTask = (taskId: string | undefined) => {
+    if (taskId !== undefined) {
+      taskList.reveal(taskId);
+    }
     setSelectedId(taskId);
     setFileCursor(0);
-    const next = visible.find(view => view.task.id === taskId);
-    const focusesPrompt = focusesPromptOnSelect(next);
-    setPromptFocused(focusesPrompt);
+    const focusesPrompt = focusesPromptOnSelect(views.find(view => view.task.id === taskId));
+    setPromptTaskId(focusesPrompt ? taskId : undefined);
     gatePanels.leave();
 
     setDetailScroll(
@@ -510,19 +517,36 @@ export function App({
     );
   };
 
+  if (views !== knownViews) {
+    setKnownViews(views);
+
+    const raised = raisedHiddenGate({
+      before: knownViews,
+      now: views,
+      hiddenUnder: content.graph?.hiddenUnder ?? new Map<string, string>(),
+    });
+
+    // Elsewhere the collapsed row shows that a hidden task needs a person, and the keys stay where they are.
+    if (raised !== undefined && onList && mode.kind === 'browse' && scope === 'dashboard') {
+      selectTask(raised);
+    }
+  }
+
   /** Filters the list as the search is typed. The keys stay in the input, whatever task becomes selected. */
   const changeSearch = (text: string) => {
     const next = text.trim();
-    const match = selectedIn(taskList.contentFor(next).rows, selected?.task.id ?? selectedId);
+    const nextContent = taskList.contentFor(next);
+    const nextId = keptSelection(nextContent, keptSelection(content, selectedId) ?? selectedId);
     setSearch(next);
 
-    if (match !== undefined && match.task.id !== selected?.task.id) {
+    if (nextId === undefined) {
+      return;
+    }
+    if (selectedIn(nextContent, nextId)?.task.id !== selected?.task.id) {
       setFileCursor(0);
       setDetailScroll(undefined);
     }
-    if (match !== undefined) {
-      setSelectedId(match.task.id);
-    }
+    setSelectedId(nextId);
   };
 
   const focusGate = (target: GateTarget) => {
@@ -531,8 +555,9 @@ export function App({
 
       return;
     }
+    taskList.reveal(target.taskId);
     setSelectedId(target.taskId);
-    setPromptFocused(false);
+    setPromptTaskId(undefined);
     gatePanels.focus(target);
     const block = highlightedBlock(pane?.blocks ?? [], gatePanels.of(target).highlight);
 
@@ -620,11 +645,13 @@ export function App({
       setMode({ kind: 'browse' });
     },
     toggleTaskGraph: taskList.toggleMode,
+    toggleFold: taskList.toggleFold,
+    toggleAllFolds: taskList.toggleAllFolds,
     toggleAll: () => {
       setShowAll(value => !value);
     },
     openSearch: () => {
-      setPromptFocused(false);
+      setPromptTaskId(undefined);
       setMode({ kind: 'search' });
     },
     clearSearch: () => {
@@ -689,11 +716,11 @@ export function App({
 
         return;
       }
-      setPromptFocused(true);
+      setPromptTaskId(selected?.task.id);
       keepPromptInView();
     },
     leavePrompt: () => {
-      setPromptFocused(false);
+      setPromptTaskId(undefined);
     },
     focusGate,
     leaveGate: () => {
@@ -724,7 +751,7 @@ export function App({
       setViewState(openFileChat(frame.shown, { ...frame.focus, viewport: frame.layout.files.diffViewportUnderInput }));
     },
     openNewTask: () => {
-      setPromptFocused(false);
+      setPromptTaskId(undefined);
       setMode({ kind: 'new-task', step: TITLE_STEP });
     },
     setNewTaskStep: step => {
@@ -748,6 +775,7 @@ export function App({
       armedCancel: cancel.armed,
       searching: search.length > 0,
       taskGraphShown: taskList.mode === 'graph',
+      selectedFoldable: selected !== undefined && content.graph?.folds.has(selected.task.id) === true,
       firstKey: (named, at = scope) => keyBindings.firstKey(named, at),
       selectedLink: selectedLinkOf(frame),
       gateTarget,
@@ -823,6 +851,10 @@ export function App({
         selectTask(command.taskId);
 
         return;
+      case 'toggle-fold':
+        taskList.toggleFold(command.taskId);
+
+        return;
       case 'view':
         setViewState(command.state);
         if (command.openUrl !== undefined) {
@@ -877,7 +909,7 @@ export function App({
     }
     try {
       notify(sendPrompt(app, { taskId: selected.task.id, route: selectedRoute, text }));
-      setPromptFocused(false);
+      setPromptTaskId(undefined);
 
       return true;
     } catch (error) {

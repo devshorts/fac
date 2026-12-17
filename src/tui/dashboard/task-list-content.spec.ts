@@ -1,15 +1,30 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
-import type { TaskListEntry } from './task-list-window.js';
+import type { TaskFold, TaskListEntry } from './task-list-window.js';
 
 import { dependencyGraphRows } from '../../graph/dependency-graph.js';
 import { taskView } from '../../testing/fake-factory-app.js';
 import { dashboardRows } from '../../views/task-order.js';
-import { flatListContent, graphListContent, type TaskListContent } from './task-list-content.js';
+import {
+  flatListContent,
+  graphListContent,
+  keptSelection,
+  selectedIn,
+  type TaskListContent,
+} from './task-list-content.js';
 
-function graphOf(views: readonly TaskView[], doneParents: readonly string[] = []): TaskListContent {
-  return graphListContent(dashboardRows(views, true), new Set(doneParents));
+function graphOf(
+  views: readonly TaskView[],
+  { doneParents = [], collapsed = [] }: { doneParents?: readonly string[]; collapsed?: readonly string[] } = {}
+): TaskListContent {
+  return graphListContent(dashboardRows(views, true), new Set(doneParents), new Set(collapsed));
+}
+
+function foldsIn(content: TaskListContent): Record<string, TaskFold | undefined> {
+  return Object.fromEntries(
+    content.entries.flatMap(entry => (entry.kind === 'task' ? [[entry.row.view.task.id, entry.node?.fold]] : []))
+  );
 }
 
 function taskIds(content: TaskListContent): string[] {
@@ -44,6 +59,7 @@ describe('flatListContent', () => {
     expect(content.rows).toEqual(rows);
     expect(content.entries.map(entry => entry.kind)).toEqual(['heading', 'task', 'task', 'task', 'task']);
     expect(content.dependencies).toBeUndefined();
+    expect(content.graph).toBeUndefined();
   });
 });
 
@@ -90,7 +106,7 @@ describe('graphListContent', () => {
         taskView('T-002', { status: 'ready', parent: 'T-009' }),
         taskView('T-003', { status: 'ready' }),
       ],
-      ['T-008']
+      { doneParents: ['T-008'] }
     );
 
     expect(entries.map(entry => (entry.kind === 'task' ? entry.node?.parent : entry.kind))).toEqual([
@@ -98,5 +114,65 @@ describe('graphListContent', () => {
       undefined,
       undefined,
     ]);
+  });
+});
+
+/** T-001 is waited for by T-002, which the blocked T-003 waits for; T-004 waits for nothing. */
+const FOLDABLE = [
+  taskView('T-001', { status: 'ready', queueRank: 'a0' }),
+  taskView('T-002', { status: 'ready', queueRank: 'a1', dependsOn: ['T-001'] }),
+  taskView('T-003', { status: 'blocked', dependsOn: ['T-002'] }),
+  taskView('T-004', { status: 'ready', queueRank: 'a2' }),
+];
+
+describe('graphListContent with folds', () => {
+  it('marks the tasks that can hide others', () => {
+    expect(foldsIn(graphOf(FOLDABLE))).toEqual({
+      'T-001': { kind: 'expanded' },
+      'T-002': { kind: 'expanded' },
+      'T-003': { kind: 'none' },
+      'T-004': { kind: 'none' },
+    });
+  });
+
+  it('leaves the hidden tasks out of the rows and counts them, with whether one needs a person', () => {
+    const content = graphOf(FOLDABLE, { collapsed: ['T-001'] });
+
+    expect(taskIds(content).toSorted()).toEqual(['T-001', 'T-004']);
+    expect(foldsIn(content)['T-001']).toEqual({ kind: 'collapsed', hiddenCount: 2, needsYou: true });
+  });
+
+  it('does not ask for a person when only the collapsed task itself needs one', () => {
+    const content = graphOf(
+      [taskView('T-001', { status: 'blocked' }), taskView('T-002', { status: 'ready', dependsOn: ['T-001'] })],
+      { collapsed: ['T-001'] }
+    );
+
+    expect(foldsIn(content)['T-001']).toEqual({ kind: 'collapsed', hiddenCount: 1, needsYou: false });
+  });
+});
+
+describe('the selection in a graph with T-001 collapsed', () => {
+  const content = graphOf(FOLDABLE, { collapsed: ['T-001'] });
+  const first = content.rows[0]?.view.task.id;
+
+  it.each([
+    { name: 'the task itself', taskId: 'T-004', shown: 'T-004', kept: 'T-004' },
+    {
+      name: 'the collapsed row of a hidden task, which stays selected',
+      taskId: 'T-003',
+      shown: 'T-001',
+      kept: 'T-003',
+    },
+    { name: 'the first row for a task that is gone', taskId: 'T-404', shown: first, kept: first },
+    { name: 'the first row for none', taskId: undefined, shown: first, kept: first },
+  ])('shows $name', ({ taskId, shown, kept }) => {
+    expect(selectedIn(content, taskId)?.task.id).toBe(shown);
+    expect(keptSelection(content, taskId)).toBe(kept);
+  });
+
+  it('is empty in an empty list', () => {
+    expect(selectedIn(flatListContent([]), 'T-001')).toBeUndefined();
+    expect(keptSelection(flatListContent([]), 'T-001')).toBeUndefined();
   });
 });

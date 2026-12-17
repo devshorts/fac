@@ -7,20 +7,21 @@ import { taskView } from '../../testing/fake-factory-app.js';
 import { tonesOf } from '../../testing/span-tones.js';
 import { dashboardRows } from '../../views/task-order.js';
 import { lineText } from '../text/styled-text.js';
-import { taskGraphColumns, taskGraphLine } from './task-graph-lines.js';
+import { foldMarkerColumn, taskGraphColumns, taskGraphLine } from './task-graph-lines.js';
 import { graphListContent } from './task-list-content.js';
 
 interface DrawOptions {
   readonly width?: number;
   readonly doneParents?: readonly string[];
+  readonly collapsed?: readonly string[];
   readonly selectedId?: string;
   readonly highlightedId?: string;
 }
 
 /** Every line of the graph of `views`. */
 function graphLines(views: readonly TaskView[], options: DrawOptions = {}): StyledLine[] {
-  const { width = 100, doneParents = [], selectedId, highlightedId } = options;
-  const content = graphListContent(dashboardRows(views, true), new Set(doneParents));
+  const { width = 100, doneParents = [], collapsed = [], selectedId, highlightedId } = options;
+  const content = graphListContent(dashboardRows(views, true), new Set(doneParents), new Set(collapsed));
   const columns = taskGraphColumns(content, width);
 
   return content.entries.flatMap(entry => {
@@ -49,12 +50,12 @@ const BRANCHED = [
 ];
 
 describe('taskGraphLine', () => {
-  it('puts id, stage, status and title after the lanes, in aligned columns', () => {
+  it('puts the fold marker, id, stage, status and title after the lanes, in aligned columns', () => {
     expect(graphLines(BRANCHED).map(lineText)).toEqual([
-      'o    T-001  implement  running  Task T-001',
+      'o   [-] T-001  implement  running  Task T-001',
       '|\\',
-      'o |  T-002  plan       waiting  Task T-002',
-      '  o  T-003  plan       waiting  Task T-003',
+      'o |     T-002  plan       waiting  Task T-002',
+      '  o     T-003  plan       waiting  Task T-003',
     ]);
   });
 
@@ -121,7 +122,7 @@ describe('taskGraphLine', () => {
     const [line] = graphLines([titled], { width: 60, doneParents: ['T-059'] });
 
     const text = lineText(line ?? { spans: [] });
-    expect(text).toMatch(/^o {2}T-060 {2}plan {2}queued {2}Show .*\.\.\. \(part of T-059\)$/);
+    expect(text).toMatch(/^o {5}T-060 {2}plan {2}queued {2}Show .*\.\.\. \(part of T-059\)$/);
     expect(text).toHaveLength(60);
     expect(tonesOf(line).at(-1)).toEqual([' (part of T-059)', 'dim']);
   });
@@ -148,7 +149,46 @@ describe('taskGraphLine', () => {
 
     const last = lines.find(text => text.includes('T-119')) ?? '';
     expect(last.slice(0, 30)).toBe(`${'| '.repeat(13)}|...`);
-    expect(last.slice(30)).toMatch(/^ {2}T-119 {2}/);
+    expect(last.slice(30)).toMatch(/^ (?:\[-\]| {3}) T-119 {2}/);
     expect(lines.filter(text => text.length > 60)).toEqual([]);
+  });
+});
+
+describe('taskGraphLine of a collapsed task', () => {
+  const [root, ...waiting] = BRANCHED;
+
+  it('shows [+] and how many tasks it hides', () => {
+    const [line] = graphLines(BRANCHED, { collapsed: ['T-001'] });
+
+    expect(lineText(line ?? { spans: [] })).toBe('o [+] T-001  implement  running  2 hidden Task T-001');
+    expect(tonesOf(line)).toContainEqual(['2 hidden ', 'dim']);
+  });
+
+  it('adds a yellow ! when a hidden task needs a person', () => {
+    const blocked = taskView('T-004', { status: 'blocked', dependsOn: ['T-002'] });
+
+    const [line] = graphLines([...BRANCHED, blocked], { collapsed: ['T-001'] });
+
+    expect(lineText(line ?? { spans: [] })).toContain('  3 hidden ! Task T-001');
+    expect(line?.spans).toContainEqual({ text: '! ', tone: 'yellow', bold: true });
+  });
+
+  it('cuts the title before the count', () => {
+    const titled =
+      root === undefined ? [] : [{ ...root, task: { ...root.task, title: 'A title longer than the room' } }];
+
+    const [line] = graphLines([...titled, ...waiting], { collapsed: ['T-001'], width: 60 });
+
+    const text = lineText(line ?? { spans: [] });
+    expect(text).toMatch(/ 2 hidden A title .*\.\.\.$/);
+    expect(text).toHaveLength(60);
+  });
+
+  it('draws the marker at foldMarkerColumn', () => {
+    const content = graphListContent(dashboardRows(BRANCHED, true), new Set(), new Set());
+
+    const column = foldMarkerColumn(taskGraphColumns(content, 100));
+
+    expect(lineText(graphLines(BRANCHED)[0] ?? { spans: [] }).slice(column, column + 3)).toBe('[-]');
   });
 });

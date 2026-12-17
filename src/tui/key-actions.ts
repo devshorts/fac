@@ -47,6 +47,10 @@ export interface PickedStage {
 export interface TaskGraphControls {
   /** Switches the task list between the flat list and the dependency graph. */
   toggleTaskGraph(): void;
+  /** Graph: hides the tasks that wait only for this one, or shows them again. */
+  toggleFold(taskId: string): void;
+  /** Graph: expands everything while a task is hidden, else collapses everything. */
+  toggleAllFolds(): void;
 }
 
 /** What the key handlers may do to the screen. */
@@ -136,6 +140,8 @@ export interface TuiControls extends TaskGraphControls {
 export interface TaskGraphDeps {
   /** The task list is in graph mode, also while a search shows it flat. */
   readonly taskGraphShown: boolean;
+  /** Some task of the graph waits only for the selected one. */
+  readonly selectedFoldable: boolean;
 }
 
 export interface KeyActionDeps extends TaskGraphDeps {
@@ -402,6 +408,43 @@ function toggleTaskGraph(deps: KeyActionDeps): void {
   deps.controls.notify(`${next} once the search is cleared${clearSearchHint(deps)}.`);
 }
 
+/** Why the fold keys do nothing while the list is flat; undefined while the graph is on screen. */
+function foldBlocked(deps: KeyActionDeps): string | undefined {
+  if (!deps.taskGraphShown) {
+    const key = deps.firstKey('toggle-task-graph', 'dashboard');
+
+    return key === undefined ? 'Show the task graph first.' : `Press ${key} to show the task graph first.`;
+  }
+
+  return deps.searching ? `Clear the search first${clearSearchHint(deps)}: it shows every match.` : undefined;
+}
+
+function toggleFold(deps: KeyActionDeps): void {
+  const blocked = foldBlocked(deps);
+  if (blocked !== undefined) {
+    deps.controls.notify(blocked);
+
+    return;
+  }
+  const { task } = requireSelected(deps);
+  if (!deps.selectedFoldable) {
+    deps.controls.notify(`No task waits only for ${task.id}.`);
+
+    return;
+  }
+  deps.controls.toggleFold(task.id);
+}
+
+function toggleAllFolds(deps: KeyActionDeps): void {
+  const blocked = foldBlocked(deps);
+  if (blocked !== undefined) {
+    deps.controls.notify(blocked);
+
+    return;
+  }
+  deps.controls.toggleAllFolds();
+}
+
 function toggleAll(deps: KeyActionDeps): void {
   if (deps.taskGraphShown && !deps.searching) {
     deps.controls.notify('The graph shows done tasks only while an open task waits for them.');
@@ -560,6 +603,8 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   'show-log': false,
   'toggle-mouse': false,
   'toggle-task-graph': false,
+  'toggle-fold': false,
+  'toggle-all-folds': false,
   'help-close': false,
   approve: false,
   reply: false,
@@ -687,6 +732,12 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     },
     'toggle-task-graph': () => {
       toggleTaskGraph(deps);
+    },
+    'toggle-fold': () => {
+      toggleFold(deps);
+    },
+    'toggle-all-folds': () => {
+      toggleAllFolds(deps);
     },
     'help-close': () => {
       controls.closeHelp();

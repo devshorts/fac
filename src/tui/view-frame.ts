@@ -7,6 +7,7 @@ import type { TaskViewData } from './task-view/task-view-data.js';
 import type { FocusContext } from './task-view/task-view-focus.js';
 import type { StyledLine } from './text/styled-text.js';
 
+import { foldMarkerColumn, taskGraphColumns } from './dashboard/task-graph-lines.js';
 import { taskListWindow } from './dashboard/task-list-window.js';
 import {
   dashboardRegions,
@@ -201,11 +202,12 @@ export function buildDashboardFrame(request: {
     0
   );
 
-  const lineTasks = taskListWindow(content.entries, index, layout.listRows).map(entry =>
-    entry.kind === 'task' ? entry.index : undefined
-  );
+  const lineEntries = taskListWindow(content.entries, index, layout.listRows);
 
-  return { layout, regions: dashboardRegions({ layout, lineTasks }) };
+  const foldColumn =
+    content.graph === undefined ? undefined : foldMarkerColumn(taskGraphColumns(content, layout.listWidth));
+
+  return { layout, regions: dashboardRegions({ layout, lineEntries, foldColumn }) };
 }
 
 /** The url of the selected link while the Links card has focus. */

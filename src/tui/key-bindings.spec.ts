@@ -107,6 +107,21 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     });
   });
 
+  it('folds the graph with space and z from the list only', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve(' ', inkKey(), 'dashboard')).toBe('toggle-fold');
+    expect(DEFAULT_KEY_BINDINGS.resolve('z', inkKey(), 'dashboard')).toBe('toggle-all-folds');
+    expect(DEFAULT_KEY_BINDINGS.resolve(' ', inkKey(), 'tabs')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.resolve(' ', inkKey(), 'prompt')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.resolve('z', inkKey(), 'tabs')).toBeUndefined();
+
+    expect(DEFAULT_KEY_BINDINGS.helpRows('list')).toEqual(
+      expect.arrayContaining([
+        { key: 'space', description: 'Collapse or expand the tasks that wait only for the selected one' },
+        { key: 'z', description: 'Collapse or expand every task in the graph' },
+      ])
+    );
+  });
+
   it('opens the graph with g from the list only, and scrolls or closes it inside', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('g', inkKey(), 'dashboard')).toBe('graph');
     expect(DEFAULT_KEY_BINDINGS.resolve('g', inkKey(), 'tabs')).toBeUndefined();
@@ -346,7 +361,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     {
       scope: 'dashboard',
       expected:
-        'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help  v task graph  g graph  </>/= list height',
+        'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help  v task graph  g graph  space/z fold  </>/= list height',
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'gate', expected: 'up/down move  esc back to list  ? help' },

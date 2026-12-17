@@ -5,6 +5,9 @@ import {
   buildClaudeArgs,
   checkCommandRules,
   type ClaudeArgsInput,
+  claudeRunEnv,
+  CORE_BUILTIN_TOOLS,
+  coreBuiltinTools,
   parseClaudeLine,
   RESUME_TARGET_NOT_FOUND,
   TASK_FILES_TOOLS,
@@ -12,7 +15,16 @@ import {
 } from './claude-protocol.js';
 import { readFixture } from './testing/run-request-factory.js';
 
-const STREAM = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
+const STREAM = [
+  '-p',
+  '--input-format',
+  'stream-json',
+  '--output-format',
+  'stream-json',
+  '--verbose',
+  '--exclude-dynamic-system-prompt-sections',
+];
+
 const NAME = ['--name', 'fac T-001 plan (planner)'];
 
 function input(overrides: Partial<ClaudeArgsInput> = {}): ClaudeArgsInput {
@@ -127,17 +139,38 @@ describe('buildClaudeArgs', () => {
   it.each([
     { kind: 'new', id: 'sid-6' },
     { kind: 'resume', id: 'sid-6' },
-  ] as const)('starts a $kind session without skills, MCP servers and subagents when extensions are off', session => {
-    const args = buildClaudeArgs(input({ claudeExtensions: false }), session);
+  ] as const)(
+    'starts a $kind session without skills, MCP servers, subagents or extra built-in tools when extensions are off',
+    session => {
+      const args = buildClaudeArgs(
+        input({ claudeExtensions: false, allowedTools: ['WebFetch', 'Bash(pnpm test:*)', 'mcp__docs__read'] }),
+        session
+      );
 
-    expect(args.slice(STREAM.length + 2, STREAM.length + 6)).toEqual([
+      expect(args.slice(STREAM.length + 2, STREAM.length + 8)).toEqual([
+        '--disable-slash-commands',
+        '--strict-mcp-config',
+        '--disallowedTools',
+        'Agent',
+        '--tools',
+        [...CORE_BUILTIN_TOOLS, 'WebFetch'].join(','),
+      ]);
+
+      expect(args).not.toContain('--setting-sources');
+    }
+  );
+
+  it('strips extra built-in tools on full permissions too when extensions are off', () => {
+    const args = buildClaudeArgs(input({ permissions: 'full', claudeExtensions: false }), { kind: 'new', id: 'sid-6' });
+
+    expect(args.slice(STREAM.length + 2, STREAM.length + 8)).toEqual([
       '--disable-slash-commands',
       '--strict-mcp-config',
       '--disallowedTools',
       'Agent',
+      '--tools',
+      CORE_BUILTIN_TOOLS.join(','),
     ]);
-
-    expect(args).not.toContain('--setting-sources');
   });
 
   it('lets a task-files session write only inside its extra dirs', () => {
@@ -240,6 +273,29 @@ describe('buildClaudeArgs', () => {
 
     expect(args).toEqual(buildClaudeArgs(input({ permissions: 'full', allowedTools: ['WebFetch'] }), session));
     expect(args).not.toContain('Bash(pnpm check)');
+  });
+});
+
+describe('coreBuiltinTools', () => {
+  it('keeps the core coding tools plus extra non-MCP built-in tool names from allowedTools', () => {
+    expect(coreBuiltinTools(['Bash(pnpm test:*)', 'WebFetch', 'WebSearch(docs)', 'mcp__x__y', 'WebFetch'])).toEqual([
+      ...CORE_BUILTIN_TOOLS,
+      'WebFetch',
+      'WebSearch',
+    ]);
+  });
+});
+
+describe('claudeRunEnv', () => {
+  it('forces 5-minute prompt caching always and disables auto-memory when extensions are off', () => {
+    expect(claudeRunEnv({ claudeExtensions: false })).toEqual({
+      FORCE_PROMPT_CACHING_5M: '1',
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    });
+
+    expect(claudeRunEnv({ claudeExtensions: true })).toEqual({
+      FORCE_PROMPT_CACHING_5M: '1',
+    });
   });
 });
 

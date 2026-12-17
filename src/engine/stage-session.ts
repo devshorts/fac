@@ -2,11 +2,30 @@ import type { RunRecord, TaskState } from '../tasks/task-state.js';
 
 import { latestRound } from '../tasks/latest-round.js';
 
+/** Prompt cache TTL for claude runs (FORCE_PROMPT_CACHING_5M=1); older sessions cost more to re-cache than restart. */
+export const WARM_SESSION_MAX_AGE_MS = 5 * 60_000;
+
 export interface StageSession {
   persona: string;
   sessionId: string;
   /** The round of the run; absent unless the stage has several personas. */
   round?: number;
+  /** ISO timestamp when the session's latest run ended; absent if still running or unknown. */
+  endedAt?: string;
+}
+
+/** Whether a session's prompt cache is still warm as of `now`. */
+export function isSessionWarm(
+  endedAt: string | undefined,
+  now: Date,
+  maxAgeMs: number = WARM_SESSION_MAX_AGE_MS
+): boolean {
+  if (endedAt === undefined) {
+    return false;
+  }
+  const endedMs = Date.parse(endedAt);
+
+  return Number.isFinite(endedMs) && now.getTime() - endedMs <= maxAgeMs;
 }
 
 /** Session of the most recent persona run of this stage that has one. */
@@ -23,7 +42,12 @@ export function lastStageSession(runs: readonly RunRecord[], stage: string): Sta
     return undefined;
   }
 
-  return { persona: run.persona, sessionId: run.sessionId, round: run.round };
+  return {
+    persona: run.persona,
+    sessionId: run.sessionId,
+    round: run.round,
+    ...(run.endedAt === undefined ? {} : { endedAt: run.endedAt }),
+  };
 }
 
 /**
@@ -31,8 +55,10 @@ export function lastStageSession(runs: readonly RunRecord[], stage: string): Sta
  * falls back to its most recent run that has a session.
  */
 export function stageSessions(runs: readonly RunRecord[], stage: string): StageSession[] {
-  const current = latestRound(runs, stage).flatMap(({ persona, sessionId, round }) =>
-    persona === undefined || sessionId === undefined ? [] : [{ persona, sessionId, round }]
+  const current = latestRound(runs, stage).flatMap(({ persona, sessionId, round, endedAt }) =>
+    persona === undefined || sessionId === undefined
+      ? []
+      : [{ persona, sessionId, round, ...(endedAt === undefined ? {} : { endedAt }) }]
   );
 
   if (current.length > 0) {

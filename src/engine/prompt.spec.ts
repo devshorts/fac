@@ -5,7 +5,8 @@ import type { TaskFamily } from '../tasks/task-family.js';
 import type { PromptInput } from './engine-contracts.js';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { buildPrompt } from './prompt.js';
+import { feedbackOfPrompt } from './prompt-feedback.js';
+import { buildPrompt, buildResumeMessage } from './prompt.js';
 
 const TASK_DIR = '/repo/.factory/tasks/T-001';
 const WORKTREE = '/repo/.factory/worktrees/T-001';
@@ -309,6 +310,21 @@ Directly after this task: none
     expect(firstMessage).not.toContain('gate.json');
   });
 
+  it('places the static context docs before the per-task sections for prefix caching', () => {
+    const { firstMessage } = buildPrompt(
+      promptInput({
+        config: {
+          contextDocs: [{ name: 'repo.md', content: 'Repo facts.' }],
+          localNotes: new Map(),
+        },
+        env: { FAC_TASK_ID: 'T-001' },
+      })
+    );
+
+    expect(firstMessage.indexOf('## Context')).toBe(0);
+    expect(firstMessage.indexOf('## Context')).toBeLessThan(firstMessage.indexOf('## Task'));
+  });
+
   it('places the gate questions right after the signals', () => {
     const { firstMessage } = buildPrompt(
       promptInput({ stage: stage({ gate: 'if-needed' }), env: { FAC_TASK_ID: 'T-001' } })
@@ -349,5 +365,47 @@ Directly after this task: none
 
     expect(firstMessage).toMatch(/^\p{ASCII}*$/u);
     expect(firstMessage.trimEnd().endsWith('Do better.')).toBe(true);
+  });
+});
+
+describe('buildResumeMessage', () => {
+  it('sends only feedback on an auto stage without repeating static context or task metadata', () => {
+    const message = buildResumeMessage({
+      stage: stage({ gate: 'auto' }),
+      taskDir: TASK_DIR,
+      gateFile: 'gate.json',
+      feedback: 'Trim section 2.',
+    });
+
+    expect(feedbackOfPrompt(message)).toBe('Trim section 2.');
+    expect(message).not.toContain('## Context');
+    expect(message).not.toContain('## Task');
+    expect(message).not.toContain('gate.json');
+    expect(message).not.toContain('split.json');
+  });
+
+  it('reminds a gated or splitting stage to rewrite deleted gate and split files', () => {
+    const message = buildResumeMessage({
+      stage: { ...stage({ gate: 'if-needed' }), proposesSplit: true },
+      taskDir: TASK_DIR,
+      gateFile: 'gate.salt.json',
+      feedback: 'Use two tasks.',
+    });
+
+    expect(message).toContain(`${TASK_DIR}/gate.salt.json`);
+    expect(message).toContain('NEEDS_HUMAN: YES');
+    expect(message).toContain(`${TASK_DIR}/split.json`);
+    expect(feedbackOfPrompt(message)).toBe('Use two tasks.');
+  });
+
+  it('falls back to a short revision line when feedback is blank', () => {
+    const message = buildResumeMessage({
+      stage: stage({ gate: 'auto' }),
+      taskDir: TASK_DIR,
+      gateFile: 'gate.json',
+      feedback: '   ',
+    });
+
+    expect(message).toContain('Revise your previous output');
   });
 });

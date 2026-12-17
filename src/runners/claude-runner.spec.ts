@@ -756,4 +756,33 @@ describe('ClaudeRunner exit grace', () => {
     expect(launcher.spawnedAt(0).killed).toBe(true);
     expect(outcome.note).toBe('claude did not exit after its last result; fac ended it after 5s');
   });
+
+  it('passes 5-minute prompt caching and disables auto-memory when extensions are off, while letting processEnv override', async () => {
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(initLine());
+          child.emit(resultLine('done'));
+        },
+      ]);
+
+      exitOnStdinEnd(child);
+    });
+
+    await new ClaudeRunner({ launcher, env }).run(factory.create({ claudeExtensions: false }));
+
+    expect(launcher.spawnedAt(0).env).toEqual({
+      FORCE_PROMPT_CACHING_5M: '1',
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    });
+
+    await new ClaudeRunner({ launcher, env, processEnv: { FORCE_PROMPT_CACHING_5M: '0', EXTRA: 'yes' } }).run(
+      factory.create({ claudeExtensions: true })
+    );
+
+    expect(launcher.spawnedAt(1).env).toEqual({
+      FORCE_PROMPT_CACHING_5M: '0',
+      EXTRA: 'yes',
+    });
+  });
 });

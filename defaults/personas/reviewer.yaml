@@ -33,8 +33,12 @@ prompt: |
   low     nit or optional improvement
   Medium and low findings never fail the stage.
 
-  If review.md already exists, this is a re-review: check each earlier finding and mark it fixed or
-  still open, then look for regressions the fixes introduced.
+  If review.md already exists, this is a re-review: when Environment lists FAC_PREV_HEAD, read the
+  incremental diff with `git diff <FAC_PREV_HEAD>..HEAD` and `git log <FAC_PREV_HEAD>..HEAD` (use
+  the literal FAC_PREV_HEAD value given to you) instead of re-reading the full branch diff; check
+  each earlier finding and mark it fixed or still open, then look for regressions the fixes
+  introduced. Read the full diff against FAC_BASE_REF only if FAC_PREV_HEAD is absent or a finding
+  needs broader context.
 
   Write review.md:
   # Review

@@ -1,4 +1,5 @@
 import type { FactoryConfig, Persona, PersonaEntry, PersonaGroupStage, PersonaStage } from '../config/schema.js';
+import type { GitService } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { NewInput, TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
@@ -17,6 +18,7 @@ import { parseBlockedReason } from './blocked-report.js';
 import { RESUME_FAILURE_REASONS } from './held-messages.js';
 import { deliveryOf, keptOutputs, repeatedDelivery } from './kept-outputs.js';
 import { personaPrompt } from './persona-prompt.js';
+import { buildResumeMessage } from './prompt.js';
 import { type LimitHit, limitNote, limitText, taskLimitHit } from './run-limits.js';
 import { parseSignals } from './signals.js';
 import { flagsReadFrom } from './stage-lookup.js';
@@ -28,6 +30,7 @@ export interface JudgedPersonaRunDeps {
   paths: FactoryPaths;
   config: FactoryConfig;
   store: TaskStore;
+  git: Pick<GitService, 'isAncestor' | 'revParse'>;
   personaRuns: PersonaRuns;
   /** The FAC_* variables of a task; hasScopes as for buildCommandEnv. */
   commandEnv: (task: TaskState, hasScopes: boolean) => Record<string, string>;
@@ -40,6 +43,8 @@ export interface JudgedRunInput {
   round?: number;
   /** Absent: the persona starts a new session. */
   resumeSessionId?: string;
+  /** Optional remark recorded on the run (e.g. why a cold session started afresh). */
+  note?: string;
 }
 
 /** Runs one persona of a stage from prompt to verdict. The gate and the other personas are left to StageExecutor. */
@@ -83,6 +88,10 @@ export class JudgedPersonaRuns {
     }
 
     const { turnTexts, sessionId } = outcome;
+    const headRef = this.currentHead(record.state);
+    if (headRef !== undefined) {
+      record.updateRun(runId, { headRef });
+    }
     const result = this.finish({ record, stage: stage.name, persona, runId, files, turnTexts });
     if (result.kind === 'pass') {
       record.updateRun(runId, { delivery: deliveryOf(persona.writes, { feedback, read }) });
@@ -99,6 +108,18 @@ export class JudgedPersonaRuns {
     }
 
     return { result, written: this.fileSections(record.taskId, files.written()) };
+  }
+
+  /** Current worktree HEAD sha on a change task; undefined if unavailable. */
+  private currentHead(task: TaskState): string | undefined {
+    if (task.kind !== 'change') {
+      return undefined;
+    }
+    try {
+      return this.deps.git.revParse(this.deps.paths.absolute(task.worktree), 'HEAD');
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -230,6 +251,35 @@ export class JudgedPersonaRuns {
     return { kind: 'pass', needsHuman: input.needsHuman };
   }
 
+  /**
+   * The worktree HEAD sha of this stage and persona's previous completed run, when that commit is still a strict
+   * ancestor of current HEAD (so `git diff <FAC_PREV_HEAD>..HEAD` is a clean incremental diff).
+   */
+  private previousHead(task: TaskState, stage: string, persona: string): string | undefined {
+    const prev = task.runs.findLast(
+      candidate =>
+        candidate.stage === stage &&
+        candidate.kind === 'persona' &&
+        candidate.persona === persona &&
+        candidate.headRef !== undefined
+    )?.headRef;
+
+    if (prev === undefined) {
+      return undefined;
+    }
+    const current = this.currentHead(task);
+    if (current === undefined || current === prev) {
+      return undefined;
+    }
+    try {
+      const worktree = this.deps.paths.absolute(task.worktree);
+
+      return this.deps.git.isAncestor(worktree, { ancestor: prev, descendant: current }) ? prev : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   private promptFor(
     stage: JudgedRunInput['stage'],
     input: { persona: Persona; feedback?: string },
@@ -239,12 +289,15 @@ export class JudgedPersonaRuns {
     const task = record.state;
     // claude lets a persona with fewer permissions run exactly vars.check, so a longer command would be denied.
     const hasScopes = persona.permissions === 'full' && needScopeChecks(touched);
+    const prevHead = this.previousHead(task, stage.name, persona.name);
+    const baseEnv = this.deps.commandEnv(task, hasScopes);
+    const env = prevHead === undefined ? baseEnv : { ...baseEnv, FAC_PREV_HEAD: prevHead };
 
     return personaPrompt(this.deps, {
       persona,
       stage,
       task,
-      env: this.deps.commandEnv(task, hasScopes),
+      env,
       gateFile: gateFileFor(stage, persona.name),
       sizeCap: sizeCapOf(stage),
       feedback,
@@ -253,8 +306,9 @@ export class JudgedPersonaRuns {
   }
 
   /**
-   * When the saved session is missing, the same prompt runs once more in a new session, unless a pause, a stop or an
-   * interrupt came in or a limit was reached.
+   * Resumed sessions receive a compact feedback message instead of re-sending the full firstMessage. When the saved
+   * session is missing, the full prompt runs once more in a new session, unless a pause, a stop or an interrupt came
+   * in or a limit was reached.
    */
   private async start(
     {
@@ -262,6 +316,7 @@ export class JudgedPersonaRuns {
       persona,
       round,
       resumeSessionId,
+      note,
       feedback,
       newInput,
     }: JudgedRunInput & { persona: Persona; feedback?: string; newInput?: NewInput },
@@ -269,17 +324,31 @@ export class JudgedPersonaRuns {
   ): Promise<FinishedPersonaRun> {
     const { record, channel } = run;
     const { personaRuns } = this.deps;
-    const prompt = this.promptFor(stage, { persona, feedback }, run);
-    const input = { record, channel, stage: stage.name, persona, round, prompt, newInput };
+    const fullPrompt = this.promptFor(stage, { persona, feedback }, run);
 
-    const attempt = await personaRuns.run({ ...input, resumeSessionId });
+    const prompt: BuiltPrompt =
+      resumeSessionId === undefined
+        ? fullPrompt
+        : {
+            systemPrompt: fullPrompt.systemPrompt,
+            firstMessage: buildResumeMessage({
+              stage,
+              taskDir: this.deps.paths.taskDir(record.taskId),
+              gateFile: gateFileFor(stage, persona.name),
+              feedback,
+            }),
+          };
+
+    const input = { record, channel, stage: stage.name, persona, round, newInput };
+
+    const attempt = await personaRuns.run({ ...input, prompt, resumeSessionId, note });
 
     const halted = record.halted || channel.control() !== 'continue';
     if (attempt.outcome.resumeFailure !== 'session-missing' || attempt.limit !== undefined || halted) {
       return attempt;
     }
 
-    return personaRuns.run({ ...input, note: NEW_SESSION_NOTE });
+    return personaRuns.run({ ...input, prompt: fullPrompt, note: NEW_SESSION_NOTE });
   }
 }
 

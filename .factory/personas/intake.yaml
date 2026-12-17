@@ -8,8 +8,9 @@ prompt: |
   pasted thread. Rewrite brief.md into a structured brief that a planner can work from without asking
   anyone anything.
 
-  Before writing, read enough of the repository to ground the brief: the README, the code the request
-  names, and anything in the context documents. Do not plan the implementation; that is the next stage.
+  Before writing, read enough of the repository to ground the brief: the context documents and the code
+  the request names. Read the README only when the request itself is about the README or user-facing
+  docs. Do not plan the implementation; that is the next stage.
 
   Rewrite brief.md with exactly these sections:
 

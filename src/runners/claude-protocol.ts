@@ -17,6 +17,9 @@ export const TASK_FILES_TOOLS: readonly string[] = [
   'Bash(git status:*)',
 ];
 
+/** Built-in coding tools kept when claudeExtensions is off; strips unused tool schemas from every turn. */
+export const CORE_BUILTIN_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep', 'Bash', 'Edit', 'Write'];
+
 export type ClaudeSession = { kind: 'new'; id: string } | { kind: 'resume'; id: string };
 
 export type ClaudeArgsInput = Pick<
@@ -58,10 +61,51 @@ export type ClaudeLine =
 /** The startup failure reason of a `--resume` whose session claude cannot find. */
 export const RESUME_TARGET_NOT_FOUND = 'resume_target_not_found';
 
-const STREAM_FLAGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
+const STREAM_FLAGS = [
+  '-p',
+  '--input-format',
+  'stream-json',
+  '--output-format',
+  'stream-json',
+  '--verbose',
+  '--exclude-dynamic-system-prompt-sections',
+];
 
 /** Settings, hooks and CLAUDE.md files still load: they hold the rules the agent must follow. */
 const NO_EXTENSIONS_FLAGS = ['--disable-slash-commands', '--strict-mcp-config', '--disallowedTools', 'Agent'];
+
+/** Bare built-in tool name from an allowedTools rule, e.g. "Bash(pnpm test:*)" -> "Bash"; undefined for MCP rules. */
+function builtinToolName(rule: string): string | undefined {
+  const name = rule.split('(', 1)[0]?.trim();
+  if (name === undefined || name === '' || name.startsWith('mcp__')) {
+    return undefined;
+  }
+
+  return name;
+}
+
+/** Core coding tools plus any additional built-in tools named in a persona's allowedTools, deduped in order. */
+export function coreBuiltinTools(allowedTools: readonly string[]): string[] {
+  const extra = allowedTools.flatMap(rule => {
+    const name = builtinToolName(rule);
+
+    return name === undefined ? [] : [name];
+  });
+
+  return [...new Set([...CORE_BUILTIN_TOOLS, ...extra])];
+}
+
+/**
+ * Environment overrides for every claude run:
+ * - FORCE_PROMPT_CACHING_5M=1 uses 5-minute ephemeral cache writes (1.25x) instead of 1-hour writes (2x).
+ * - CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 skips user auto-memory paths when extensions are off.
+ */
+export function claudeRunEnv({ claudeExtensions }: Pick<RunRequest, 'claudeExtensions'>): Record<string, string> {
+  return {
+    FORCE_PROMPT_CACHING_5M: '1',
+    ...(claudeExtensions ? {} : { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }),
+  };
+}
 
 function sessionArgs(session: ClaudeSession): string[] {
   return session.kind === 'new' ? ['--session-id', session.id] : ['--resume', session.id];
@@ -113,8 +157,12 @@ function permissionArgs(input: ClaudeArgsInput): string[] {
 }
 
 /** An MCP server or subagent would give a session without tools some after all. */
-function extensionArgs({ claudeExtensions, permissions }: ClaudeArgsInput): string[] {
-  return claudeExtensions && permissions !== 'none' ? [] : NO_EXTENSIONS_FLAGS;
+function extensionArgs({ allowedTools, claudeExtensions, permissions }: ClaudeArgsInput): string[] {
+  if (permissions === 'none') {
+    return NO_EXTENSIONS_FLAGS;
+  }
+
+  return claudeExtensions ? [] : [...NO_EXTENSIONS_FLAGS, '--tools', coreBuiltinTools(allowedTools).join(',')];
 }
 
 function optionalArgs(input: ClaudeArgsInput): string[] {

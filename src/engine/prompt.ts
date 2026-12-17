@@ -219,7 +219,7 @@ function contextSection(input: PromptInput): string | undefined {
   return `## Context\n\n${bodies.join('\n\n')}`;
 }
 
-function feedbackSection(input: PromptInput): string | undefined {
+function feedbackSection(input: Pick<PromptInput, 'feedback'>): string | undefined {
   const feedback = input.feedback?.trim();
   if (feedback === undefined || feedback === '') {
     return undefined;
@@ -230,6 +230,7 @@ function feedbackSection(input: PromptInput): string | undefined {
 
 function firstMessage(input: PromptInput): string {
   const sections = [
+    contextSection(input),
     taskSection(input),
     familySection(input),
     inputsSection(input),
@@ -240,7 +241,6 @@ function firstMessage(input: PromptInput): string {
     gateQuestionsSection(input),
     proposedSplitSection(input),
     factsSection(input),
-    contextSection(input),
     feedbackSection(input),
   ];
 
@@ -251,3 +251,35 @@ export const buildPrompt: BuildPrompt = input => ({
   systemPrompt: systemPrompt(input),
   firstMessage: firstMessage(input),
 });
+
+/**
+ * Compact user message for a resumed stage session: avoids re-sending static context, contracts and environment that
+ * the session already saw, while reminding the agent of gate/split files deleted before this run.
+ */
+export function buildResumeMessage(input: Pick<PromptInput, 'feedback' | 'gateFile' | 'stage' | 'taskDir'>): string {
+  const reminders: string[] = [];
+  if (input.stage.gate !== 'auto') {
+    const gatePath = path.join(input.taskDir, input.gateFile);
+
+    reminders.push(
+      input.stage.gate === 'human'
+        ? `Any earlier ${input.gateFile} was deleted before this run; write ${gatePath} again before you finish.`
+        : `Any earlier ${input.gateFile} was deleted before this run; write ${gatePath} again whenever you end with \`NEEDS_HUMAN: YES\`.`
+    );
+  }
+  if (input.stage.proposesSplit === true) {
+    reminders.push(
+      `Any earlier ${SPLIT_FILE} was deleted before this run; write ${path.join(input.taskDir, SPLIT_FILE)} again if you still propose a split.`
+    );
+  }
+
+  const parts = [reminders.length === 0 ? undefined : reminders.join('\n'), feedbackSection(input)].filter(
+    part => part !== undefined
+  );
+
+  if (parts.length === 0) {
+    return 'Revise your previous output and write the updated files.\n';
+  }
+
+  return `${parts.join('\n\n')}\n`;
+}

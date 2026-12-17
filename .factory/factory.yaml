@@ -157,8 +157,9 @@ limits:
   run: { maxCostUsd: 10, maxMinutes: 60 }
   task: { maxCostUsd: 50 }
 
-# true lets claude agents load the skills, MCP servers and subagents of this machine and repo. Each adds
-# to the tokens every run starts with. Settings, hooks and CLAUDE.md files load either way.
+# true lets claude agents load the skills, MCP servers, subagents, auto-memory and extra built-in tools
+# of this machine and repo. Each adds to the tokens every run starts with. Settings, hooks and CLAUDE.md
+# files load either way.
 claudeExtensions: false
 
 # Draw the task view's stage row with powerline arrows; the terminal must be able to draw U+E0B0 and U+E0B1.

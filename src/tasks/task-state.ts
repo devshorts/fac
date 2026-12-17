@@ -111,6 +111,8 @@ export const RunRecordSchema = z.strictObject({
   logPath: z.string().optional(),
   /** Persona runs only: why the driver started a new session, then RunOutcome.note, e.g. why fac ended the process. */
   note: z.string().optional(),
+  /** Persona runs on change tasks only: worktree HEAD sha when the run finished, for incremental re-reviews. */
+  headRef: z.string().optional(),
 });
 export type RunRecord = z.infer<typeof RunRecordSchema>;
 

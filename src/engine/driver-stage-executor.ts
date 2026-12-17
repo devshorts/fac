@@ -42,6 +42,7 @@ import { CandidatesSchema, ONBOARDING_FILES, parseOnboardingFile } from '../onbo
 import { appendShellLogLine } from '../process/shell-output-log.js';
 import { commandLogText } from '../runners/log-format.js';
 import { latestRound, nextRound } from '../tasks/latest-round.js';
+import { COLD_SESSION_NOTE } from '../tasks/new-session-note.js';
 import { SPLIT_FILE, splitGateNote } from '../tasks/split-proposal.js';
 import { parseBlockedReason } from './blocked-report.js';
 import { buildCommandEnv } from './command-env.js';
@@ -56,6 +57,7 @@ import { combinePersonaResults, type PersonaOutcome, type PersonaResult } from '
 import { parseRebaseConflict } from './rebase-conflict.js';
 import { sizeCapNote } from './size-cap.js';
 import { readSplitProposal } from './split-proposal-reader.js';
+import { isSessionWarm } from './stage-session.js';
 import { stageFitsSize, stageSkipReason } from './stage-skip.js';
 import { StageTurn } from './stage-turn.js';
 import { needScopeChecks, NO_SCOPES, TaskScopes, type TouchedScopes } from './task-scopes.js';
@@ -85,7 +87,7 @@ interface RecordedShellRun extends ShellRunResult {
 }
 
 /** A persona of a round and the session it continues, if any. */
-type RoundEntry = Pick<JudgedRunInput, 'entry' | 'resumeSessionId'>;
+type RoundEntry = Pick<JudgedRunInput, 'entry' | 'note' | 'resumeSessionId'>;
 
 interface FinishedEntry extends PersonaResult {
   entry: PersonaEntry;
@@ -292,9 +294,9 @@ export class StageExecutor {
     const finished = await RunChannelFan.runAll(
       channel,
       this.roundEntries(stage, run),
-      async ({ entry, resumeSessionId }, branch): Promise<FinishedEntry> => {
+      async ({ entry, resumeSessionId, note }, branch): Promise<FinishedEntry> => {
         const outcome = await this.personaRunOrError(
-          { stage, entry, round, resumeSessionId },
+          { stage, entry, round, resumeSessionId, note },
           { ...run, channel: branch }
         );
 
@@ -316,7 +318,10 @@ export class StageExecutor {
     }
 
     const session = revising ? this.deps.personaRuns.lastSession(record, stage.name) : undefined;
-    const { result } = await this.judgedRuns.run({ stage, entry: stage, resumeSessionId: session?.sessionId }, run);
+    const warm = session !== undefined && isSessionWarm(session.endedAt, this.deps.env.now());
+    const resumeSessionId = warm ? session.sessionId : undefined;
+    const note = session !== undefined && !warm ? COLD_SESSION_NOTE : undefined;
+    const { result } = await this.judgedRuns.run({ stage, entry: stage, resumeSessionId, note }, run);
 
     return result;
   }
@@ -414,12 +419,24 @@ export class StageExecutor {
    */
   private roundEntries(stage: PersonaGroupStage, { record, revising }: StageRun): RoundEntry[] {
     const { state } = record;
+    const now = this.deps.env.now();
     const replied = state.repliedStage === stage.name ? latestRound(state.runs, stage.name) : [];
 
     const repliedEntries = stage.personas.flatMap(entry => {
-      const last = replied.find(candidate => candidate.persona === entry.persona);
+      const last = replied.findLast(candidate => candidate.persona === entry.persona);
+      if (last === undefined) {
+        return [];
+      }
+      const hasSession = revising && last.sessionId !== undefined;
+      const warm = hasSession && isSessionWarm(last.endedAt, now);
 
-      return last === undefined ? [] : [{ entry, resumeSessionId: revising ? last.sessionId : undefined }];
+      return [
+        {
+          entry,
+          resumeSessionId: warm ? last.sessionId : undefined,
+          note: hasSession && !warm ? COLD_SESSION_NOTE : undefined,
+        },
+      ];
     });
 
     return repliedEntries.length > 0

@@ -95,4 +95,11 @@ describe('shipped reviewer persona', () => {
     expect(prompt).toContain('when the branch has no commits');
     expect(prompt).toContain('Never use it when anything is left to change or a person must decide.');
   });
+
+  it('reviews the incremental diff against FAC_PREV_HEAD on a re-review', () => {
+    const prompt = ShippedConfig.load().personas.get('reviewer')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain('git diff <FAC_PREV_HEAD>..HEAD');
+    expect(prompt).not.toContain('$FAC_PREV_HEAD');
+  });
 });

@@ -8,6 +8,7 @@ import { ClaudeChatParser } from './chat-parsers.js';
 import {
   buildClaudeArgs,
   type ClaudeLine,
+  claudeRunEnv,
   type ClaudeSession,
   claudeUserLine,
   parseClaudeLine,
@@ -321,7 +322,7 @@ export class ClaudeRunner implements AgentRunner {
 
     const child = this.launcher.spawn(this.claudePath, buildClaudeArgs(request, session), {
       cwd: request.cwd,
-      env: this.processEnv,
+      env: { ...claudeRunEnv(request), ...this.processEnv },
     });
 
     return new ClaudeRun({

@@ -76,4 +76,11 @@ describe('shipped structure-reviewer persona', () => {
   it('runs on sonnet', () => {
     expect(ShippedConfig.load().personas.get('structure-reviewer')?.model).toBe('sonnet');
   });
+
+  it('reviews the incremental diff against FAC_PREV_HEAD on a re-run', () => {
+    const prompt = ShippedConfig.load().personas.get('structure-reviewer')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain('git diff <FAC_PREV_HEAD>..HEAD');
+    expect(prompt).not.toContain('$FAC_PREV_HEAD');
+  });
 });

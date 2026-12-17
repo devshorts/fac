@@ -28,4 +28,11 @@ describe('shipped intake persona', () => {
   it('runs on sonnet', () => {
     expect(ShippedConfig.load().personas.get('intake')?.model).toBe('sonnet');
   });
+
+  it('reads the README only when the request is about docs', () => {
+    const prompt = ShippedConfig.load().personas.get('intake')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).not.toContain('ground the brief: the README');
+    expect(prompt).toContain('Read the README only when the request itself is about the README or user-facing docs.');
+  });
 });

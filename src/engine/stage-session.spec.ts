@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { RunRecord } from '../tasks/task-state.js';
 
-import { hasCurrentStageSession, stageSessions } from './stage-session.js';
+import { hasCurrentStageSession, isSessionWarm, stageSessions, WARM_SESSION_MAX_AGE_MS } from './stage-session.js';
 
 function run(patch: Partial<RunRecord>): RunRecord {
   return {
@@ -47,5 +47,25 @@ describe('stageSessions', () => {
 
   it('gives none for a stage that never ran', () => {
     expect(stageSessions([run({ sessionId: 'salt' })], 'cook')).toEqual([]);
+  });
+});
+
+describe('isSessionWarm', () => {
+  const NOW = '2026-01-01T00:10:00.000Z';
+
+  it('is true when the run ended within the prompt cache TTL', () => {
+    const now = new Date(NOW);
+
+    expect(isSessionWarm('2026-01-01T00:05:00.000Z', now)).toBe(true);
+    expect(isSessionWarm('2026-01-01T00:09:30.000Z', now)).toBe(true);
+  });
+
+  it('is false when the run ended past the prompt cache TTL, or has no valid endedAt', () => {
+    const now = new Date(NOW);
+    const expired = new Date(now.getTime() - WARM_SESSION_MAX_AGE_MS - 1).toISOString();
+
+    expect(isSessionWarm(expired, now)).toBe(false);
+    expect(isSessionWarm(undefined, now)).toBe(false);
+    expect(isSessionWarm('not-a-date', now)).toBe(false);
   });
 });

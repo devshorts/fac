@@ -26,7 +26,8 @@ export class ScriptedProcess implements GroupProcess {
   constructor(
     readonly command: string,
     readonly args: readonly string[],
-    readonly cwd: string
+    readonly cwd: string,
+    readonly env?: Record<string, string>
   ) {
     this.exited = new Promise(resolve => {
       this.resolveExit = resolve;
@@ -108,7 +109,7 @@ export class ScriptedProcessLauncher implements ProcessLauncher {
   }
 
   spawn(command: string, args: string[], options: SpawnOptions): ScriptedProcess {
-    const child = new ScriptedProcess(command, args, options.cwd);
+    const child = new ScriptedProcess(command, args, options.cwd, options.env);
     this.spawned.push(child);
     this.script(child, this.spawned.length - 1);
 

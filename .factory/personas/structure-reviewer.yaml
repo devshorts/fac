@@ -38,8 +38,11 @@ prompt: |
   low     nit or optional improvement
   Medium and low findings never fail the stage.
 
-  If structure.md already exists, this is a re-run: mark each earlier finding fixed or still open,
-  then review what changed since.
+  If structure.md already exists, this is a re-run: when Environment lists FAC_PREV_HEAD, read the
+  incremental diff with `git diff <FAC_PREV_HEAD>..HEAD` and `git log <FAC_PREV_HEAD>..HEAD` (use
+  the literal FAC_PREV_HEAD value given to you) instead of re-reading the full branch diff; mark
+  each earlier finding fixed or still open, then review what changed since. Read the full diff
+  against FAC_BASE_REF only if FAC_PREV_HEAD is absent or a finding needs broader context.
 
   Write structure.md:
   # Structure review

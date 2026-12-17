@@ -145,7 +145,7 @@ export type StageFailure = z.infer<typeof StageFailureSchema>;
 export const ConflictFixSchema = z.strictObject({
   /** Stage that hit the conflict, e.g. 'merge'. */
   stage: z.string(),
-  /** Stages between onFail and the first command stage after it, in workflow order. */
+  /** The persona stages between onFail and the conflicting stage, in workflow order. */
   skips: z.array(z.string()).min(1),
 });
 export type ConflictFix = z.infer<typeof ConflictFixSchema>;

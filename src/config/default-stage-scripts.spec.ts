@@ -357,6 +357,64 @@ describe('shipped merge stage when the base branch moves', () => {
   });
 });
 
+describe('shipped merge stage with autoMerge', () => {
+  const AUTO = { autoMerge: 'true' };
+
+  it('queues the merge with --auto and waits until GitHub has merged it', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.autoMergeStates(['OPEN UNKNOWN', 'OPEN MERGEABLE', 'MERGED UNKNOWN']);
+    stage.gh.requiredChecks({ output: 'All required checks\tpending\t0\t', exitCode: 8 });
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge', AUTO);
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls().filter(call => call.startsWith('pr merge'))).toEqual([expect.stringContaining('--auto')]);
+    expect(stage.gh.calls().filter(call => call.includes('mergeable'))).toHaveLength(3);
+  });
+
+  it('fails with the failing check when a required check fails while it waits', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.autoMergeStates(['OPEN MERGEABLE']);
+    stage.gh.requiredChecks({ output: 'All required checks\tfail\t3m\thttps://example.invalid/run/1', exitCode: 1 });
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge', AUTO);
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail.join('\n')).toContain('a required check of');
+    expect(result.tail.join('\n')).toContain('All required checks');
+    expect(stage.gh.calls().at(-1)).toContain('--disable-auto');
+  });
+
+  it('fails when the pull request is closed while it waits', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.autoMergeStates(['CLOSED MERGEABLE']);
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge', AUTO);
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.tail.join('\n')).toContain('was closed without merging');
+  });
+
+  it('merges at once without autoMerge', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+
+    expect(stage.gh.calls().filter(call => call.startsWith('pr merge'))).toEqual([
+      expect.not.stringContaining('--auto'),
+    ]);
+  });
+});
+
 describe('shipped merge stage check', () => {
   it('runs vars.mergeCheck in the rebased copy and merges when it passes', async () => {
     commitCleanChanges();

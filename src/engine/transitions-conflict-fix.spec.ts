@@ -58,8 +58,11 @@ function conflictAt(stage: string, over: Workflow = shipped): TaskState {
 }
 
 describe('conflict fix on the shipped workflow', () => {
-  it.each(['pr', 'merge'])('a conflict at %s records the stages to skip', stage => {
-    expect(conflictAt(stage)).toMatchObject({ stage: 'build', conflictFix: { stage, skips: ['review'] } });
+  it.each([
+    { stage: 'pr', skips: ['review'] },
+    { stage: 'merge', skips: ['review'] },
+  ])('a conflict at $stage skips every persona stage before it', ({ stage, skips }) => {
+    expect(conflictAt(stage)).toMatchObject({ stage: 'build', conflictFix: { stage, skips } });
   });
 
   it('a conflict beyond conflictLoops records no fix', () => {
@@ -69,16 +72,18 @@ describe('conflict fix on the shipped workflow', () => {
     expect(blocked).not.toHaveProperty('conflictFix');
   });
 
-  it('keeps the fix through the skipped stage and drops it on entering pr', () => {
+  it('keeps the fix through pr and drops it on entering merge', () => {
     const atReview = apply(conflictAt('merge'), { kind: 'pass' });
     const atPr = apply(atReview, { kind: 'skipped' });
+    const atCi = apply(atPr, { kind: 'pass' });
+    const atMerge = apply(atCi, { kind: 'skipped' });
 
-    expect([atReview, atPr].map(task => [task.stage, task.conflictFix?.stage])).toEqual([
+    expect([atReview, atPr, atCi, atMerge].map(task => [task.stage, task.conflictFix?.stage])).toEqual([
       ['review', 'merge'],
-      ['pr', undefined],
+      ['pr', 'merge'],
+      ['ci', 'merge'],
+      ['merge', undefined],
     ]);
-
-    expect(atPr).not.toHaveProperty('conflictFix');
   });
 
   it.each(['pr', 'merge'])('a later fail at %s loops back with a new review', stage => {

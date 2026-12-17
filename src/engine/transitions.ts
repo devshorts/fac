@@ -32,7 +32,7 @@ function moveToNext(task: TaskState, workflow: Workflow): TaskState {
   if (next === undefined) {
     return { ...settled, status: 'done' };
   }
-  const fix = remainingConflictFix(task.conflictFix, next.name);
+  const fix = remainingConflictFix(task.conflictFix, next.name, workflow);
 
   return { ...withConflictFix(settled, fix), stage: next.name, status: 'ready' };
 }

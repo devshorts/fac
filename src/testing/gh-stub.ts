@@ -28,8 +28,14 @@ const MERGE_FAILS_FILE = 'merge-fails';
 /** Holds how many more `pr merge` calls fail as GitHub does when the base branch moved during the merge. */
 const MERGE_RACES_FILE = 'merge-races';
 
-export const BASE_BRANCH_MODIFIED =
-  'GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)';
+/** One `<state> <mergeable>` line per `pr view --json state,mergeable` answer; the last line repeats. */
+const AUTO_MERGE_STATES_FILE = 'auto-merge-states';
+
+/** What `pr checks --required` prints, and its exit code in the file beside it. */
+const REQUIRED_CHECKS_FILE = 'required-checks';
+const REQUIRED_CHECKS_EXIT_FILE = 'required-checks-exit';
+
+const BASE_BRANCH_MODIFIED = 'GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)';
 
 function prViewScript(options: GhStubOptions): string {
   const { failPrView, prHeadOid = '', prNumber, prState = 'OPEN', prViewOutput } = options;
@@ -65,7 +71,24 @@ for arg in "$@"; do
   previous="$arg"
 done
 case "$1 $2" in
-  "pr view") ${prView} ;;
+  "pr view")
+    states="$dir/${AUTO_MERGE_STATES_FILE}"
+    case " $* " in
+      *mergeable*)
+        if [ -e "$states" ]; then
+          head -n 1 "$states"
+          if [ "$(wc -l < "$states")" -gt 1 ]; then
+            tail -n +2 "$states" > "$states.next" && mv "$states.next" "$states"
+          fi
+          exit 0
+        fi
+        ;;
+    esac
+    ${prView} ;;
+  "pr checks")
+    [ ! -e "$dir/${REQUIRED_CHECKS_FILE}" ] || cat "$dir/${REQUIRED_CHECKS_FILE}"
+    exit "$(cat "$dir/${REQUIRED_CHECKS_EXIT_FILE}" 2>/dev/null || echo 0)"
+    ;;
   "pr create") echo "https://example.invalid/pr/1" ;;
   "pr merge")
     [ ! -e "$dir/${MERGE_FAILS_FILE}" ] || exit 1
@@ -95,6 +118,11 @@ export class GhStub extends RecordingProgramStub {
     return stub;
   }
 
+  /** Answers successive `pr view --json state,mergeable` calls with these lines; the last one repeats. */
+  autoMergeStates(states: readonly string[]): void {
+    fs.writeFileSync(path.join(this.binDir, AUTO_MERGE_STATES_FILE), `${states.join('\n')}\n`);
+  }
+
   /** The content of each --body-file passed to gh, in call order. */
   bodies(): string[] {
     const dir = path.join(this.binDir, 'bodies');
@@ -114,6 +142,19 @@ export class GhStub extends RecordingProgramStub {
   /** Makes the next `count` calls of `pr merge` fail because the base branch moved. */
   raceMerges(count: number): void {
     fs.writeFileSync(path.join(this.binDir, MERGE_RACES_FILE), String(count));
+  }
+
+  /** Makes `pr checks` print `output` and exit with `exitCode`, as gh does: 0 passed, 1 failed, 8 pending. */
+  requiredChecks(input: { output: string; exitCode: number }): void {
+    fs.writeFileSync(path.join(this.binDir, REQUIRED_CHECKS_FILE), `${input.output}\n`);
+    fs.writeFileSync(path.join(this.binDir, REQUIRED_CHECKS_EXIT_FILE), String(input.exitCode));
+  }
+
+  /** Puts a `sleep` that returns at once ahead of the real one on the stub's PATH. */
+  skipSleeps(): void {
+    const sleep = path.join(this.binDir, 'sleep');
+    fs.writeFileSync(sleep, '#!/bin/sh\nexit 0\n');
+    fs.chmodSync(sleep, 0o755);
   }
 
   /** Rewrites the script so later calls answer per `options`; the call log is kept. */

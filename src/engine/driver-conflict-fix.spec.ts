@@ -62,7 +62,7 @@ describe('TaskDriver conflict fix', () => {
     expect(done.conflictFix).toBeUndefined();
   });
 
-  it('returns through pr and ci after a merge conflict', async () => {
+  it('returns through pr and ci after a merge conflict, as the shipped ci stage runs after a conflict fix', async () => {
     scenario.script(
       scenario.build(),
       ...scenario.passing('structure', 'review'),

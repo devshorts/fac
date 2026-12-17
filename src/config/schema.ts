@@ -137,6 +137,11 @@ const stageCommon = {
   skipUnless: SkipUnlessSchema.optional(),
   /** Skip when this holds for the task; absent = never. */
   skipWhen: SkipWhenSchema.optional(),
+  /**
+   * Run this persona stage again after a rebase conflict fix. Absent, a conflict fix skips every persona stage without
+   * a human gate on its way back to the stage that conflicted, because only the fix is new.
+   */
+  runsAfterConflict: z.boolean().optional(),
   /** Task note while the task waits at this stage's gate. ${FAC_*} placeholders; see config/gate-note.ts. */
   gateNote: z
     .string()

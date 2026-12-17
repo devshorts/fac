@@ -4,8 +4,10 @@ import { isCommandStage, type Workflow } from '../config/schema.js';
 import { stageIndex } from './stage-lookup.js';
 
 /**
- * The fix a conflict at `conflictStage` starts: skips lists the stages after onFail and before conflictStage, cut at
- * the first command stage. Undefined when there are none.
+ * The fix a conflict at `conflictStage` starts: skips lists every persona stage without a human gate after onFail and
+ * before conflictStage,
+ * so the fixed branch goes straight back through the command stages, such as the push, to the stage that conflicted.
+ * Undefined when there are none.
  */
 export function startConflictFix(
   workflow: Workflow,
@@ -13,20 +15,31 @@ export function startConflictFix(
 ): ConflictFix | undefined {
   const { onFail, conflictStage } = input;
   const between = workflow.stages.slice(stageIndex(workflow, onFail) + 1, stageIndex(workflow, conflictStage));
-  const firstCommand = between.findIndex(isCommandStage);
-  const skipped = firstCommand < 0 ? between : between.slice(0, firstCommand);
+
+  // A stage a person approves at still runs: skipping it would skip the person.
+  const skipped = between.filter(
+    stage => !isCommandStage(stage) && stage.gate !== 'human' && stage.runsAfterConflict !== true
+  );
 
   return skipped.length === 0 ? undefined : { stage: conflictStage, skips: skipped.map(stage => stage.name) };
 }
 
-/** The fix while `nextStage` is one of its skips; undefined once the task enters any other stage. */
-export function remainingConflictFix(fix: ConflictFix | undefined, nextStage: string): ConflictFix | undefined {
-  return fix?.skips.includes(nextStage) === true ? fix : undefined;
+/** The fix while `nextStage` comes before the stage that conflicted; undefined once the task reaches that stage. */
+export function remainingConflictFix(
+  fix: ConflictFix | undefined,
+  nextStage: string,
+  workflow: Workflow
+): ConflictFix | undefined {
+  if (fix === undefined) {
+    return undefined;
+  }
+
+  return stageIndex(workflow, nextStage) < stageIndex(workflow, fix.stage) ? fix : undefined;
 }
 
 /** Why a conflict fix skips `stage`; undefined when the fix does not list it. */
 export function conflictSkipReason(fix: ConflictFix | undefined, stage: string): string | undefined {
-  const remaining = remainingConflictFix(fix, stage);
-
-  return remaining === undefined ? undefined : `rebase conflict at "${remaining.stage}": only the conflict fix is new`;
+  return fix?.skips.includes(stage) === true
+    ? `rebase conflict at "${fix.stage}": only the conflict fix is new`
+    : undefined;
 }

@@ -30,16 +30,16 @@ describe('startConflictFix', () => {
     });
   });
 
-  it('stops at the first command stage, so a review after it still runs', () => {
+  it('skips every persona stage up to the conflict stage and runs the command stages between', () => {
     expect(startConflictFix(workflow, { onFail: 'build', conflictStage: 'merge' })).toEqual({
       stage: 'merge',
-      skips: ['structure', 'review'],
+      skips: ['structure', 'review', 'audit'],
     });
   });
 
   it.each([
     { name: 'onFail comes directly before the conflict stage', onFail: 'audit', conflictStage: 'pr' },
-    { name: 'a command stage directly follows onFail', onFail: 'review', conflictStage: 'pr' },
+    { name: 'only command stages lie between', onFail: 'audit', conflictStage: 'merge' },
   ])('is undefined when $name', ({ onFail, conflictStage }) => {
     expect(startConflictFix(workflow, { onFail, conflictStage })).toBeUndefined();
   });
@@ -50,10 +50,49 @@ describe('remainingConflictFix', () => {
 
   it.each([
     { name: 'keeps the fix on a listed stage', current: fix, nextStage: 'review', expected: fix },
-    { name: 'ends the fix on any other stage', current: fix, nextStage: 'pr', expected: undefined },
+    { name: 'ends the fix on the conflict stage', current: fix, nextStage: 'pr', expected: undefined },
     { name: 'is undefined without a fix', current: undefined, nextStage: 'review', expected: undefined },
   ])('$name', ({ current, nextStage, expected }) => {
-    expect(remainingConflictFix(current, nextStage)).toEqual(expected);
+    expect(remainingConflictFix(current, nextStage, workflow)).toEqual(expected);
+  });
+});
+
+describe('startConflictFix with a human gate', () => {
+  it('keeps a stage a person approves at', () => {
+    const gated = EngineFixtures.workflow({
+      stages: [persona('build'), persona('review'), { ...persona('ci'), gate: 'human' as const }, command('merge')],
+    });
+
+    expect(startConflictFix(gated, { onFail: 'build', conflictStage: 'merge' })).toEqual({
+      stage: 'merge',
+      skips: ['review'],
+    });
+  });
+});
+
+describe('startConflictFix with runsAfterConflict', () => {
+  it('keeps a stage that asks to run after a conflict fix', () => {
+    const rerun = EngineFixtures.workflow({
+      stages: [persona('build'), persona('review'), { ...persona('ci'), runsAfterConflict: true }, command('merge')],
+    });
+
+    expect(startConflictFix(rerun, { onFail: 'build', conflictStage: 'merge' })).toEqual({
+      stage: 'merge',
+      skips: ['review'],
+    });
+  });
+});
+
+describe('remainingConflictFix through command stages', () => {
+  const fix = { stage: 'merge', skips: ['structure', 'review', 'audit'] };
+
+  it.each([
+    { name: 'keeps the fix through a command stage before the conflict stage', nextStage: 'pr', expected: fix },
+    { name: 'keeps the fix on a later skipped stage', nextStage: 'audit', expected: fix },
+    { name: 'ends the fix on the conflict stage', nextStage: 'merge', expected: undefined },
+    { name: 'ends the fix on a stage after the conflict stage', nextStage: 'merge', expected: undefined },
+  ])('$name', ({ nextStage, expected }) => {
+    expect(remainingConflictFix(fix, nextStage, workflow)).toEqual(expected);
   });
 });
 

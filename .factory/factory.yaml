@@ -108,6 +108,9 @@ vars:
   # The merge stage runs this on the branch rebased onto the latest main, right before it merges.
   mergeCheck: 'pnpm install --frozen-lockfile --prefer-offline --silent && pnpm verify'
   # Commit unsigned when 1Password stops signing, so tasks keep moving overnight.
+  # Queue merges with `gh pr merge --auto`: GitHub merges once the required checks pass, so a conflict fix
+  # goes from build straight to pr and merge.
+  autoMerge: 'true'
   allowUnsignedCommits: 'true'
 
 stages:
@@ -239,7 +242,11 @@ stages:
       else
         scratch="$(mktemp -d)"
         trial="$scratch/rebase-check"
-        trap 'if [ -e "$trial" ]; then git worktree remove --force "$trial" >/dev/null 2>&1 || git worktree prune; fi; rm -rf "$scratch"' EXIT
+        auto_flag=''
+        if [ "$FAC_VAR_AUTO_MERGE" = true ]; then auto_flag=--auto; fi
+        # A stage that fails must not leave GitHub free to merge the pull request behind fac's back.
+        armed=''
+        trap 'if [ -n "$armed" ]; then gh pr merge "$FAC_BRANCH" --disable-auto >/dev/null 2>&1 || true; fi; if [ -e "$trial" ]; then git worktree remove --force "$trial" >/dev/null 2>&1 || git worktree prune; fi; rm -rf "$scratch"' EXIT
         trap 'exit 1' HUP INT TERM
         head="$(git rev-parse HEAD)"
         git worktree add --quiet --detach "$trial" "$head" >&2
@@ -283,9 +290,53 @@ stages:
               continue
             fi
           fi
-          if merge_output="$(gh pr merge "$FAC_BRANCH" --squash 2>&1)"; then
+          if merge_output="$(gh pr merge "$FAC_BRANCH" --squash $auto_flag 2>&1)"; then
             printf '%s\n' "$merge_output" >&2
-            break
+            [ -n "$auto_flag" ] || break
+            armed=true
+            # --auto returns once GitHub queues the merge; the steps below need it merged, so wait for it.
+            polls=0
+            while :; do
+              state="$(gh pr view "$FAC_BRANCH" --json state,mergeable --jq '.state + " " + .mergeable')"
+              case "$state" in
+                MERGED* | CLOSED* | *CONFLICTING) break ;;
+              esac
+              checks_status=0
+              checks="$(gh pr checks "$FAC_BRANCH" --required 2>&1)" || checks_status=$?
+              if [ "$checks_status" -eq 1 ] && printf '%s\n' "$checks" | grep -q "$(printf '\tfail\t')"; then
+                printf '%s\n' "$checks" >&2
+                echo "a required check of $FAC_BRANCH failed; fix what it reports" >&2
+                exit 1
+              fi
+              polls=$((polls + 1))
+              if [ "$polls" -ge 240 ]; then
+                echo "$FAC_BRANCH waited 60 minutes for GitHub to merge it; see gh pr checks $FAC_BRANCH" >&2
+                exit 1
+              fi
+              sleep 15
+            done
+            case "$state" in
+              MERGED*)
+                armed=''
+                break
+                ;;
+              CLOSED*)
+                echo "the pull request of $FAC_BRANCH was closed without merging" >&2
+                exit 1
+                ;;
+            esac
+            # The base branch moved and the pull request conflicts now; rebase onto it so the conflict is reported.
+            if gh pr merge "$FAC_BRANCH" --disable-auto >&2; then
+              armed=''
+            fi
+            if [ "$attempt" -ge 3 ]; then
+              echo "$FAC_BRANCH conflicts with origin/$FAC_BASE_BRANCH on GitHub but rebases cleanly here" >&2
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+            git fetch origin "$FAC_BASE_BRANCH" >&2
+            git -C "$trial" reset --quiet --hard "$head"
+            continue
           fi
           printf '%s\n' "$merge_output" >&2
           # GitHub refuses the merge when the base branch moved after it last checked; rebase onto the new tip and try again.

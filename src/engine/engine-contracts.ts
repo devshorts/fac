@@ -51,8 +51,8 @@ export type StageResult =
  *   instead, note `<reason> (already sent back <n> times, the maxCycles limit)`. A conflict leaves cycles unchanged.
  * conflict + onFail -> conflictLoops[stage]+1, loops unchanged; if > conflictLoops -> blocked, note
  *   `rebase conflict persisted after <n> attempts; conflicting files: <files joined by ", ">`, else stage=onFail,
- *   status ready, pendingFeedback = failureContext, and conflictFix = { stage, skips: the stages after onFail and
- *   before this one, up to the first command stage }, absent when skips is empty.
+ *   status ready, pendingFeedback = failureContext, and conflictFix = { stage, skips: the persona stages without a
+ *   human gate after onFail and before this one }, absent when skips is empty.
  * fail or conflict that goes back to onFail -> lowEffortFixes[onFail] = active when it had no entry and its fixWith
  *   selects low-effort for the cause, spent when it had one.
  * conflict without onFail -> blocked (note=reason).
@@ -65,7 +65,8 @@ export type StageResult =
  *   result.stageNote, or `Approve or reply to continue past "<stage>"` without one, and gains result.gateNote on
  *   the same line, after ". ".
  * skipped -> next stage (status ready) or done when last; ignores the gate; keeps note, pendingFeedback and loops.
- * pass or skipped that moves to the next stage -> keeps conflictFix when its skips list that stage, else removes it.
+ * pass or skipped that moves to the next stage -> keeps conflictFix while that stage comes before conflictFix.stage,
+ *   else removes it.
  * a stage the task leaves, to the next stage, back to onFail or to done -> its active lowEffortFixes entry becomes spent.
  * Always sets updatedAt=now. pass clears pendingFeedback and sets conflictLoops[stage] to 0.
  */

@@ -17,20 +17,37 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+      - run: pnpm build
+
+  # The suite takes about ten minutes on one 4-CPU runner; four shards run side by side.
+  test:
+    name: test (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       # Tests create real commits in temp repos.
       - run: |
           git config --global user.name "fac ci"
           git config --global user.email "ci@example.invalid"
           git config --global init.defaultBranch main
-      - run: pnpm verify
-      - run: pnpm test
-      - run: pnpm build
+      - run: pnpm test --shard=${{ matrix.shard }}/4
 
   # Branch protection requires only this job. Add a job to `needs` to make it required.
   all-required:
     name: All required checks
     if: always()
-    needs: [check]
+    needs: [check, test]
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}" = true

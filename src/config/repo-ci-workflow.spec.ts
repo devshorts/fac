@@ -8,7 +8,10 @@ import { packageDefaultsDir } from './init.js';
 interface CiWorkflow {
   on: Record<string, unknown>;
   concurrency?: unknown;
-  jobs: Record<string, { 'runs-on': string; name?: string; needs?: string[] }>;
+  jobs: Record<
+    string,
+    { 'runs-on': string; name?: string; needs?: string[]; strategy?: { matrix: { shard: number[] } } }
+  >;
 }
 
 const AGGREGATE_JOB = 'all-required';
@@ -25,7 +28,13 @@ describe("this repo's ci workflow", () => {
   });
 
   it('runs on ubuntu only', () => {
-    expect(ciWorkflow().jobs.check?.['runs-on']).toBe('ubuntu-latest');
+    for (const job of Object.values(ciWorkflow().jobs)) {
+      expect(job['runs-on']).toBe('ubuntu-latest');
+    }
+  });
+
+  it('splits the tests into four shards', () => {
+    expect(ciWorkflow().jobs.test?.strategy?.matrix.shard).toEqual([1, 2, 3, 4]);
   });
 
   it('runs every commit to the end', () => {

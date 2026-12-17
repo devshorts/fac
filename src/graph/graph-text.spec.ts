@@ -17,32 +17,32 @@ describe('formatGraphText', () => {
 
     await expect(text).toMatchFileSnapshot('./__snapshots__/graph-text.sized.txt');
     expect(text.split('\n')[0]).toBe('workflow: 13 stages, lanes small | medium | large');
-    expect(text).toContain('\n+-- small\n');
-    expect(text).toContain('\n+-- medium\n');
-    expect(text).toContain('\n`-- large\n');
+    expect(text).toContain('\n\u251c\u2500\u2500 small\n');
+    expect(text).toContain('\n\u251c\u2500\u2500 medium\n');
+    expect(text).toContain('\n\u2514\u2500\u2500 large\n');
 
-    expect(lineOf(text, '+-- plan ')).toMatch(
+    expect(lineOf(text, '\u251c\u2500\u2500 plan ')).toMatch(
       /planner \(claude\)\s+gate if-needed\s+skipped: size small is not in \[medium, large\]$/
     );
 
     expect(text).toMatch(/synthesize\s+synthesizer \(claude\)\s+gate if-needed\s+if plan-review FINDINGS/);
-    expect(text).toContain('`-- review --FAIL--> build (max 2)');
-    expect(text).toContain('`-- structure --FAIL--> build (max 1)');
+    expect(text).toContain('\u2514\u2500\u2500 review \u2500\u2500FAIL\u2500\u2500\u25ba build (max 2)');
+    expect(text).toContain('\u2514\u2500\u2500 structure \u2500\u2500FAIL\u2500\u2500\u25ba build (max 1)');
   });
 
   it('prints loop lines only where the source stage runs', () => {
     const small = formatGraphText(buildWorkflowGraph({ ...sized(), size: 'small' }));
 
-    expect(small).not.toContain('structure --FAIL-->');
-    expect(small).toContain('review --FAIL--> build (max 2)');
-    expect(small.split('\n').slice(0, 2)).toEqual(['workflow: 13 stages, lanes small', '`-- small']);
+    expect(small).not.toContain('structure \u2500\u2500FAIL\u2500\u2500\u25ba');
+    expect(small).toContain('review \u2500\u2500FAIL\u2500\u2500\u25ba build (max 2)');
+    expect(small.split('\n').slice(0, 2)).toEqual(['workflow: 13 stages, lanes small', '\u2514\u2500\u2500 small']);
   });
 
   it('prints the skipWhen and skipUnless conditions of a stage', () => {
     const text = formatGraphText(buildWorkflowGraph({ ...GraphFixtures.sizeSetIntake(), size: 'large' }));
 
-    expect(lineOf(text, '-- intake')).toMatch(/gate auto\s+unless sizeSet$/);
-    expect(lineOf(text, '-- plan')).toMatch(/gate auto\s+unless sizeSet {2}if intake UNCLEAR$/);
+    expect(lineOf(text, '\u2500\u2500 intake')).toMatch(/gate auto\s+unless sizeSet$/);
+    expect(lineOf(text, '\u2500\u2500 plan')).toMatch(/gate auto\s+unless sizeSet {2}if intake UNCLEAR$/);
   });
 
   it('draws an unsized workflow as a single path', async () => {
@@ -50,9 +50,9 @@ describe('formatGraphText', () => {
 
     await expect(text).toMatchFileSnapshot('./__snapshots__/graph-text.unsized.txt');
     expect(text.split('\n')[0]).toBe('workflow: 3 stages');
-    expect(text).toMatch(/^\+-- plan\s+planner \(agy gemini-pro\)\s+gate human$/m);
-    expect(text).toContain('|   `-- build --FAIL--> plan (max 3)');
-    expect(text).toMatch(/^`-- cleanup\s+cleanup\s+gate auto$/m);
+    expect(text).toMatch(/^\u251c\u2500\u2500 plan\s+planner \(agy gemini-pro\)\s+gate human$/m);
+    expect(text).toContain('\u2502   \u2514\u2500\u2500 build \u2500\u2500FAIL\u2500\u2500\u25ba plan (max 3)');
+    expect(text).toMatch(/^\u2514\u2500\u2500 cleanup\s+cleanup\s+gate auto$/m);
   });
 
   it('overlays a sized task on its own lane', async () => {
@@ -60,10 +60,10 @@ describe('formatGraphText', () => {
 
     await expect(text).toMatchFileSnapshot('./__snapshots__/graph-text.task.txt');
     expect(text.split('\n')[0]).toBe('T-001 (large, review, running)');
-    expect(text).not.toContain('-- small');
+    expect(text).not.toContain('\u2500\u2500 small');
     expect(text).toContain('review x2 <- current');
     expect(text).toMatch(/build x2\s/);
-    expect(lineOf(text, '-- synthesize')).toMatch(/if plan-review FINDINGS\s+skipped$/);
+    expect(lineOf(text, '\u2500\u2500 synthesize')).toMatch(/if plan-review FINDINGS\s+skipped$/);
   });
 
   it('overlays an unsized task without a size in the header', async () => {
@@ -85,11 +85,11 @@ describe('formatGraphText with several personas in a stage', () => {
 
     const text = formatGraphText(buildWorkflowGraph(tasting.config()));
 
-    expect(lineOf(text, '+-- taste')).toMatch(
-      /^\+-- taste {2}salt \(claude\) \[medium, large\] \+ heat \(claude\) \+ sour \(claude opus\)\s+gate auto$/
+    expect(lineOf(text, '\u251c\u2500\u2500 taste')).toMatch(
+      /^\u251c\u2500\u2500 taste {2}salt \(claude\) \[medium, large\] \+ heat \(claude\) \+ sour \(claude opus\)\s+gate auto$/
     );
 
-    expect(text).toContain('|   `-- taste --FAIL--> cook (max 1)');
+    expect(text).toContain('\u2502   \u2514\u2500\u2500 taste \u2500\u2500FAIL\u2500\u2500\u25ba cook (max 1)');
   });
 });
 
@@ -98,15 +98,15 @@ describe('graphTextLines', () => {
     const lines = graphTextLines(buildWorkflowGraph({ ...sized(), task: largeTask() }));
 
     const toneOf = (fragment: string) => lines.find(line => line.text.includes(fragment))?.tone;
-    expect(toneOf('-- synthesize')).toBe('dim');
-    expect(toneOf('-- review')).toBe('highlight');
-    expect(toneOf('-- build')).toBe('normal');
+    expect(toneOf('\u2500\u2500 synthesize')).toBe('dim');
+    expect(toneOf('\u2500\u2500 review')).toBe('highlight');
+    expect(toneOf('\u2500\u2500 build')).toBe('normal');
   });
 
   it('dims lane-skipped stages', () => {
     const lines = graphTextLines(buildWorkflowGraph({ ...sized(), size: 'small' }));
 
-    expect(lines.find(line => line.text.includes('-- plan '))?.tone).toBe('dim');
-    expect(lines.find(line => line.text.includes('-- intake'))?.tone).toBe('normal');
+    expect(lines.find(line => line.text.includes('\u2500\u2500 plan '))?.tone).toBe('dim');
+    expect(lines.find(line => line.text.includes('\u2500\u2500 intake'))?.tone).toBe('normal');
   });
 });

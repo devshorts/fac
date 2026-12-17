@@ -1,17 +1,17 @@
 T-001 (large, review, running)
-`-- large
-    +-- intake x1             intake (claude)              gate auto
-    +-- plan x1               planner (claude)             gate if-needed
-    +-- plan-review x1        plan-critic (claude)         gate auto
-    +-- synthesize            synthesizer (claude)         gate if-needed  if plan-review FINDINGS  skipped
-    +-- design x1             designer (claude)            gate if-needed
-    +-- build x2              builder (claude)             gate auto
-    +-- structure x2          structure-reviewer (claude)  gate auto
-    |   `-- structure --FAIL--> build (max 1)
-    +-- review x2 <- current  reviewer (claude)            gate auto
-    |   `-- review --FAIL--> build (max 2)
-    +-- pr                    command                      gate auto
-    +-- ci                    ci-shepherd (claude)         gate auto
-    +-- merge                 command                      gate auto
-    +-- deploy                command                      gate auto
-    `-- cleanup               cleanup                      gate auto
+└── large
+    ├── intake x1             intake (claude)              gate auto
+    ├── plan x1               planner (claude)             gate if-needed
+    ├── plan-review x1        plan-critic (claude)         gate auto
+    ├── synthesize            synthesizer (claude)         gate if-needed  if plan-review FINDINGS  skipped
+    ├── design x1             designer (claude)            gate if-needed
+    ├── build x2              builder (claude)             gate auto
+    ├── structure x2          structure-reviewer (claude)  gate auto
+    │   └── structure ──FAIL──► build (max 1)
+    ├── review x2 <- current  reviewer (claude)            gate auto
+    │   └── review ──FAIL──► build (max 2)
+    ├── pr                    command                      gate auto
+    ├── ci                    ci-shepherd (claude)         gate auto
+    ├── merge                 command                      gate auto
+    ├── deploy                command                      gate auto
+    └── cleanup               cleanup                      gate auto

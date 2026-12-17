@@ -138,14 +138,14 @@ describe("this repo's workflow graph", () => {
 
     expect(text.split('\n')[0]).toBe('workflow: 12 stages, lanes small | medium | large');
 
-    for (const branch of ['+-- small', '+-- medium', '`-- large']) {
+    for (const branch of ['\u251c\u2500\u2500 small', '\u251c\u2500\u2500 medium', '\u2514\u2500\u2500 large']) {
       expect(text.split('\n')).toContain(branch);
     }
 
     for (const loop of [
-      'review --FAIL--> build (max 1)',
-      'pr --FAIL--> build (max 1)',
-      'merge --FAIL--> build (max 1)',
+      'review \u2500\u2500FAIL\u2500\u2500\u25ba build (max 1)',
+      'pr \u2500\u2500FAIL\u2500\u2500\u25ba build (max 1)',
+      'merge \u2500\u2500FAIL\u2500\u2500\u25ba build (max 1)',
     ]) {
       expect(text).toContain(loop);
     }

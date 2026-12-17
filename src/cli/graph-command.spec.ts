@@ -121,24 +121,24 @@ describe('fac graph', () => {
     const { output } = await run(shipped(), []);
 
     expect(output.split('\n')[0]).toBe('workflow: 12 stages, lanes small | medium | large');
-    expect(output).toContain('\n+-- small\n');
-    expect(output).toContain('\n+-- medium\n');
-    expect(output).toContain('\n`-- large\n');
+    expect(output).toContain('\n\u251c\u2500\u2500 small\n');
+    expect(output).toContain('\n\u251c\u2500\u2500 medium\n');
+    expect(output).toContain('\n\u2514\u2500\u2500 large\n');
 
-    expect(lineOf(output, '+-- plan ')).toMatch(
+    expect(lineOf(output, '\u251c\u2500\u2500 plan ')).toMatch(
       /planner \(claude[^)]*\)\s+gate if-needed\s+skipped: size small is not in \[medium, large\]/
     );
 
     expect(output).toContain('if plan-review FINDINGS');
-    expect(lineOf(output, '+-- ci ')).toContain('gate human');
+    expect(lineOf(output, '\u251c\u2500\u2500 ci ')).toContain('gate human');
   });
 
   it('prints loop-backs', async () => {
     const { output } = await run(shipped(), []);
 
-    expect(output).toContain('review --FAIL--> build (max 1)');
-    expect(output).toContain('pr --FAIL--> build (max 1)');
-    expect(output).toContain('merge --FAIL--> build (max 1)');
+    expect(output).toContain('review \u2500\u2500FAIL\u2500\u2500\u25ba build (max 1)');
+    expect(output).toContain('pr \u2500\u2500FAIL\u2500\u2500\u25ba build (max 1)');
+    expect(output).toContain('merge \u2500\u2500FAIL\u2500\u2500\u25ba build (max 1)');
   });
 
   it('prints a single path without sizes', async () => {
@@ -146,18 +146,18 @@ describe('fac graph', () => {
 
     expect(output.split('\n')).toEqual([
       'workflow: 2 stages',
-      '+-- plan   planner (claude)  gate auto',
-      '`-- build  command           gate auto',
-      '    `-- build --FAIL--> plan (max 2)',
+      '\u251c\u2500\u2500 plan   planner (claude)  gate auto',
+      '\u2514\u2500\u2500 build  command           gate auto',
+      '    \u2514\u2500\u2500 build \u2500\u2500FAIL\u2500\u2500\u25ba plan (max 2)',
     ]);
   });
 
   it('--size small prints only the small branch', async () => {
     const { output } = await run(shipped(), ['--size', 'small']);
 
-    expect(output.split('\n').slice(0, 2)).toEqual(['workflow: 12 stages, lanes small', '`-- small']);
-    expect(output).not.toContain('-- medium');
-    expect(output).not.toContain('-- large');
+    expect(output.split('\n').slice(0, 2)).toEqual(['workflow: 12 stages, lanes small', '\u2514\u2500\u2500 small']);
+    expect(output).not.toContain('\u2500\u2500 medium');
+    expect(output).not.toContain('\u2500\u2500 large');
   });
 
   it('--size huge rejects with the valid sizes', async () => {
@@ -224,7 +224,7 @@ describe('fac graph', () => {
 
     expect(text.split('\n')[0]).toBe(`${id} (large, review, running)`);
     expect(text).toContain('review x2 <- current');
-    expect(lineOf(text, '-- synthesize')).toMatch(/skipped$/);
+    expect(lineOf(text, '\u2500\u2500 synthesize')).toMatch(/skipped$/);
     expect(svg).toMatch(/<title>review:[^<]*<\/title><rect class="box"[^>]*stroke-width="3"/);
     expect(json.task).toEqual({ id, stage: 'review', status: 'running' });
     expect(json.nodes.find(node => node.id === 'build')?.overlay).toEqual({ state: 'ran', runs: 2 });

@@ -1,4 +1,5 @@
 import { conditionLabel, graphHeading, loopLabel, runnerLabel, skipWhenLabel } from './graph-labels.js';
+import { TREE_GLYPHS } from './tree-glyphs.js';
 import {
   type GraphLane,
   type GraphNode,
@@ -16,10 +17,6 @@ export interface GraphTextLine {
 }
 
 const COLUMN_GAP = '  ';
-const BRANCH = '+-- ';
-const LAST_BRANCH = '`-- ';
-const RAIL = '|   ';
-const BLANK = '    ';
 
 /** A stage line before its columns are padded. */
 interface StageRow {
@@ -93,7 +90,7 @@ function laneRows(graph: WorkflowGraph, lane: GraphLane, indent: string): Row[] 
 
     const stage: StageRow = {
       kind: 'stage',
-      prefix: `${indent}${last ? LAST_BRANCH : BRANCH}`,
+      prefix: `${indent}${last ? TREE_GLYPHS.lastBranch : TREE_GLYPHS.branch}`,
       cells: [nameCell(node), runnerLabel(node.runner), `gate ${node.gate}`, noteCell(node, laneStage)],
       tone: toneOf(node, laneStage),
     };
@@ -101,8 +98,11 @@ function laneRows(graph: WorkflowGraph, lane: GraphLane, indent: string): Row[] 
     if (laneStage.status === 'skipped') {
       return [stage];
     }
-    const childIndent = `${indent}${last ? BLANK : RAIL}${LAST_BRANCH}`;
-    const loopRows = loops.filter(edge => edge.from === node.id).map(edge => plain(`${childIndent}${loopLabel(edge)}`));
+    const childIndent = `${indent}${last ? TREE_GLYPHS.blank : TREE_GLYPHS.rail}${TREE_GLYPHS.lastBranch}`;
+
+    const loopRows = loops
+      .filter(edge => edge.from === node.id)
+      .map(edge => plain(`${childIndent}${loopLabel(edge, TREE_GLYPHS.failArrow)}`));
 
     return [stage, ...loopRows];
   });
@@ -119,7 +119,11 @@ function graphRows(graph: WorkflowGraph): Row[] {
       return;
     }
     const last = index === graph.lanes.length - 1;
-    rows.push(plain(`${last ? LAST_BRANCH : BRANCH}${lane.size ?? ''}`), ...laneRows(graph, lane, last ? BLANK : RAIL));
+
+    rows.push(
+      plain(`${last ? TREE_GLYPHS.lastBranch : TREE_GLYPHS.branch}${lane.size ?? ''}`),
+      ...laneRows(graph, lane, last ? TREE_GLYPHS.blank : TREE_GLYPHS.rail)
+    );
   });
 
   return rows;
@@ -140,7 +144,7 @@ function renderRow(row: Row, widths: readonly number[]): GraphTextLine {
   return { text: `${row.prefix}${padded.join(COLUMN_GAP)}`.trimEnd(), tone: row.tone };
 }
 
-/** The npm-ls style tree, one tone-tagged line each, so the CLI prints the text and the TUI colours it. */
+/** The box-drawing tree, one tone-tagged line each, so the CLI prints the text and the TUI colours it. */
 export function graphTextLines(graph: WorkflowGraph): GraphTextLine[] {
   const rows = graphRows(graph);
   const widths = columnWidths(rows);

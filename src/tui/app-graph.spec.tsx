@@ -29,7 +29,7 @@ describe('TUI graph overlay', () => {
     await h.press('g');
 
     expect(h.frame()).toContain('workflow: 3 stages');
-    expect(h.frame()).toMatch(/\+-- plan\s+planner \(claude\)\s+gate auto/);
+    expect(h.frame()).toMatch(/\u251c\u2500\u2500 plan\s+planner \(claude\)\s+gate auto/);
     expect(h.frame()).toContain(GRAPH_FOOTER);
     expect(h.frame()).not.toContain('lines 1-');
 

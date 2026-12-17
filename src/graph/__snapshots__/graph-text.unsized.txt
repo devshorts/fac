@@ -1,5 +1,5 @@
 workflow: 3 stages
-+-- plan     planner (agy gemini-pro)  gate human
-+-- build    command                   gate auto
-|   `-- build --FAIL--> plan (max 3)
-`-- cleanup  cleanup                   gate auto
+├── plan     planner (agy gemini-pro)  gate human
+├── build    command                   gate auto
+│   └── build ──FAIL──► plan (max 3)
+└── cleanup  cleanup                   gate auto

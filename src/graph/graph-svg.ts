@@ -234,7 +234,7 @@ function laneGroup(frame: Frame, row: RowLayout): string {
 }
 
 function description(graph: WorkflowGraph): string {
-  const loops = loopEdges(graph.edges).map(loopLabel);
+  const loops = loopEdges(graph.edges).map(edge => loopLabel(edge, '--FAIL-->'));
 
   return loops.length === 0 ? 'No loop-backs.' : `Loop-backs: ${loops.join('; ')}.`;
 }

@@ -36,9 +36,9 @@ export function skipWhenLabel(condition: SkipWhen): string {
   return `unless ${condition}`;
 }
 
-/** `review --FAIL--> build (max 2)`. */
-export function loopLabel(edge: LoopEdge): string {
-  return `${edge.from} --FAIL--> ${edge.to} (max ${edge.maxLoops})`;
+/** `review <arrow> build (max 2)`. */
+export function loopLabel(edge: LoopEdge, arrow: string): string {
+  return `${edge.from} ${arrow} ${edge.to} (max ${edge.maxLoops})`;
 }
 
 /** `T-001 (large, review, running)`, or `T-001 (review, running)` for an unsized task. */

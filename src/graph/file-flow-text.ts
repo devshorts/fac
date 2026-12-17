@@ -3,11 +3,7 @@ import type { GraphTextLine, LineTone } from './graph-text.js';
 import { findingLabel } from './file-flow-labels.js';
 import { type FileEntry, type FileFinding, type FileFlow, type StageFiles, writersOf } from './file-flow.js';
 import { runnerLabel } from './graph-labels.js';
-
-const BRANCH = '\u251c\u2500\u2500 ';
-const LAST_BRANCH = '\u2514\u2500\u2500 ';
-const RAIL = '\u2502   ';
-const BLANK = '    ';
+import { TREE_GLYPHS } from './tree-glyphs.js';
 
 interface TreeNode {
   text: string;
@@ -63,9 +59,13 @@ function fileNode(entry: FileEntry, findings: readonly FileFinding[]): TreeNode 
 function treeLines(nodes: readonly TreeNode[], indent: string): GraphTextLine[] {
   return nodes.flatMap((node, index) => {
     const last = index === nodes.length - 1;
-    const line = { text: `${indent}${last ? LAST_BRANCH : BRANCH}${node.text}`, tone: node.tone };
 
-    return [line, ...treeLines(node.children, `${indent}${last ? BLANK : RAIL}`)];
+    const line = {
+      text: `${indent}${last ? TREE_GLYPHS.lastBranch : TREE_GLYPHS.branch}${node.text}`,
+      tone: node.tone,
+    };
+
+    return [line, ...treeLines(node.children, `${indent}${last ? TREE_GLYPHS.blank : TREE_GLYPHS.rail}`)];
   });
 }
 

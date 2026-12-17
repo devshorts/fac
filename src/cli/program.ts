@@ -4,6 +4,7 @@ import type { CliContext } from './cli-context.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { KeybindingsFile } from '../tui/keybindings-file.js';
+import { UserConfigFile } from '../tui/user-config-file.js';
 import { type CommandSpec, type ExampleSpec, formatExamples, registerCommand } from './command-spec.js';
 import { everydayCommands } from './everyday-commands.js';
 import { helpCommand } from './help-command.js';
@@ -52,8 +53,9 @@ export function buildProgram(context: CliContext): Command {
       throw new FactoryError(`Unknown command "${unknown}". Run \`fac help\` for the list of commands.`);
     }
     const keyBindings = new KeybindingsFile(context.userConfig.keybindingsFile).load();
+    const { editMode } = new UserConfigFile(context.userConfig.configFile).load();
     const app = await context.openApp();
-    await context.launchTui(app, { startedFromQueue: app.startQueued(), keyBindings });
+    await context.launchTui(app, { startedFromQueue: app.startQueued(), keyBindings, editMode });
   });
 
   program.addHelpText('after', `${HOW_IT_WORKS}${formatExamples(ROOT_EXAMPLES)}`);

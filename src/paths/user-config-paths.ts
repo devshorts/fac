@@ -8,6 +8,11 @@ export interface UserConfigEnv {
 
 /** fac's per-user files, outside any repo. */
 export class UserConfigPaths {
+  /** The settings the user writes for every repo. */
+  get configFile(): string {
+    return path.join(this.dir, 'config.yaml');
+  }
+
   /** The user's TUI key overrides. */
   get keybindingsFile(): string {
     return path.join(this.dir, 'keybindings.yml');

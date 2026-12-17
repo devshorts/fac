@@ -5,6 +5,17 @@ export interface CliEnvironment {
   readonly childEnvironment: NodeJS.ProcessEnv;
 }
 
+/** The values that name the user's editor. */
+interface EditorVariables {
+  readonly VISUAL?: string | undefined;
+  readonly EDITOR?: string | undefined;
+}
+
+/** VISUAL, then EDITOR, then 'vi'; an empty or whitespace-only value counts as unset. */
+export function resolveEditor({ VISUAL, EDITOR }: EditorVariables): string {
+  return [VISUAL, EDITOR].find(value => value !== undefined && value.trim() !== '') ?? 'vi';
+}
+
 export function processEnvironment(): NodeJS.ProcessEnv {
   return process.env;
 }
@@ -13,7 +24,7 @@ export function cliEnvironment(): CliEnvironment {
   const source = processEnvironment();
 
   return {
-    editor: source.VISUAL ?? source.EDITOR ?? 'vi',
+    editor: resolveEditor(source),
     xdgConfigHome: source.XDG_CONFIG_HOME,
     childEnvironment: source,
   };

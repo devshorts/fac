@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
 
 import type { KeyBindingSet } from './key-binding-set.js';
-import type { InputOnlyAction, TextKeyScope } from './key-bindings.js';
+import type { InputOnlyAction, KeyAction, TextKeyScope } from './key-bindings.js';
 
 import { type DispatchedAction, isDispatchedAction } from './key-actions.js';
-import { editLine, EMPTY_EDITOR, isEmptyDraft, type LineEditorState } from './line-editor.js';
+import { editLine, isEmptyDraft, isVimLine, type LineEditorState, restartDraft } from './line-editor.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 
 interface LineInputBase {
@@ -16,7 +16,7 @@ interface LineInputBase {
   readonly active: boolean;
   /** Owned by the caller so it outlives the input. */
   readonly draft: LineEditorState;
-  /** Called with each new draft, including EMPTY_EDITOR after a send. */
+  /** Called with each new draft, including the empty one after a send. */
   readonly onDraftChange: (draft: LineEditorState) => void;
   /** `emptySendAction`, and every other action `scope` resolves. */
   readonly onKeyAction: (action: DispatchedAction) => void;
@@ -38,7 +38,12 @@ interface EditOnlyInput {
 
 export type LineInputKeys = LineInputBase & (EditOnlyInput | SendingInput);
 
-/** Keys of a one-line input: the send action submits, other actions in the scope dispatch, the rest edit the draft. */
+const LEAVE_ACTIONS: ReadonlySet<KeyAction> = new Set<KeyAction>(['leave-prompt', 'nav-back']);
+
+/**
+ * Keys of a one-line input: the send action submits, other actions in the scope dispatch, the rest edit the draft. esc
+ * goes to the draft first, so a vim line in INSERT takes it before the key table does.
+ */
 export function useLineInputKeys(request: LineInputKeys): void {
   const { keyBindings, scope, active, draft, onDraftChange, onKeyAction } = request;
   // Ink splits one stdin read into several key events that all run before the next render, so each
@@ -63,13 +68,19 @@ export function useLineInputKeys(request: LineInputKeys): void {
       return;
     }
     if (onSubmit(latest.current.text.trim())) {
-      changeDraft(EMPTY_EDITOR);
+      changeDraft(restartDraft(latest.current, ''));
     }
   };
 
   useTerminalInput(
     {
       onKey: (input, key) => {
+        const edit = editLine(latest.current, input, key);
+        if (key.escape && edit.kind === 'edit') {
+          changeDraft(edit.state);
+
+          return;
+        }
         const action = keyBindings.resolve(input, key, scope);
         if (request.sendAction !== undefined && action === request.sendAction) {
           send(request);
@@ -77,13 +88,15 @@ export function useLineInputKeys(request: LineInputKeys): void {
           return;
         }
         if (action !== undefined && isDispatchedAction(action)) {
+          if (LEAVE_ACTIONS.has(action) && isVimLine(latest.current)) {
+            changeDraft(restartDraft(latest.current, latest.current.text));
+          }
           onKeyAction(action);
 
           return;
         }
-        const result = editLine(latest.current, input, key);
-        if (result.kind === 'edit') {
-          changeDraft(result.state);
+        if (edit.kind === 'edit') {
+          changeDraft(edit.state);
         }
       },
     },

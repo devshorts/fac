@@ -3,6 +3,7 @@ import { render } from 'ink';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import type { KeyBindingSet } from './key-binding-set.js';
+import type { EditMode } from './line-editor.js';
 
 import { App } from './app.js';
 import { restoreMouseOnExit, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
@@ -14,6 +15,8 @@ export interface TuiLaunch {
   readonly startedFromQueue: readonly string[];
   /** The keys in effect. */
   readonly keyBindings: KeyBindingSet;
+  /** The edit mode the text inputs start in. */
+  readonly editMode: EditMode;
 }
 
 export interface TuiOptions extends TuiLaunch {
@@ -36,6 +39,7 @@ export async function launchTui(app: FactoryAppApi, options: TuiOptions): Promis
         editor={options.editor}
         linkOpener={options.linkOpener}
         keyBindings={options.keyBindings}
+        editMode={options.editMode}
         mouse={mouse}
         startedFromQueue={options.startedFromQueue}
         dashboardUrl={options.dashboardUrl}

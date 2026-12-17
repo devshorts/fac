@@ -2,6 +2,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import type { DashboardLayout } from './dashboard/dashboard-layout.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
 import type { TaskListContent } from './dashboard/task-list-content.js';
+import type { LineEditorState } from './line-editor.js';
 import type { OverviewLayout } from './overview-layout.js';
 import type { OverviewWindows } from './task-view/overview-windows.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
@@ -76,8 +77,8 @@ export interface ViewFrameRequest extends OverviewInputs {
   readonly size: TerminalSize;
   /** Read while the Files tab shows; undefined on every other tab. */
   readonly files: FilesTabData | undefined;
-  /** Draft texts of the shown task; their wrapped rows set the input heights. */
-  readonly drafts: { readonly chat: string; readonly files: string };
+  /** Drafts of the shown task; their wrapped rows set the input heights. */
+  readonly drafts: { readonly chat: LineEditorState; readonly files: LineEditorState };
 }
 
 /** What each pane of the shown tab draws, keyed by the pane the hit regions name. */

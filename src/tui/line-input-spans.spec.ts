@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { lineInputLines, type LineInputLinesRequest, lineInputRowCount } from './line-input-spans.js';
-import { lineText } from './text/styled-text.js';
+import { lineText, type StyledLine } from './text/styled-text.js';
+import { startVimLine, type VimLine } from './vim-line.js';
 
 const CURSOR = { text: ' ', tone: 'ink', background: 'cyan' };
 
-function texts(request: Partial<LineInputLinesRequest>): string[] {
+type RowOptions = Partial<Pick<LineInputLinesRequest, 'focused' | 'placeholder' | 'rows' | 'width'>>;
+
+function texts(request: RowOptions & { readonly text?: string }): string[] {
   return lineInputLines({ text: '', placeholder: '', focused: false, width: 12, rows: 8, ...request }).map(lineText);
 }
 
@@ -68,10 +71,90 @@ describe('lineInputLines', () => {
   it.each(['', 'hello', 'abcd efgh', 'abcd efgh ', 'one two three', 'a\n\nb'])(
     'takes the counted rows with and without focus for %j',
     text => {
-      const count = lineInputRowCount(text, 12);
+      const count = lineInputRowCount({ text }, 12);
 
       expect(texts({ text, focused: true, rows: 99 })).toHaveLength(count);
       expect(texts({ text, focused: false, rows: 99 })).toHaveLength(count);
     }
   );
+});
+
+describe('lineInputLines with a vim line', () => {
+  function vimLines(draft: VimLine, request: RowOptions = {}): StyledLine[] {
+    return lineInputLines({ placeholder: '', focused: true, width: 30, rows: 8, ...request, ...draft });
+  }
+
+  function normalAt(text: string, cursor: number): VimLine {
+    return { mode: 'normal', text, cursor, undo: [], pending: undefined };
+  }
+
+  /** The text under the cursor cell, with the row it is on. */
+  function cursorCells(lines: readonly StyledLine[]): { row: number; text: string }[] {
+    return lines.flatMap(({ spans }, row) =>
+      spans.filter(({ background }) => background === 'cyan').map(({ text }) => ({ row, text }))
+    );
+  }
+
+  it('shows the mode at the right end of the row', () => {
+    const lines = vimLines(startVimLine('hello'));
+
+    expect(lines.map(lineText)).toEqual(['> hello           -- INSERT --']);
+    expect(lines[0]?.spans.at(-1)).toMatchObject({ tone: 'green', bold: true });
+  });
+
+  it('draws the cursor on its character', () => {
+    const lines = vimLines(normalAt('hello', 1));
+
+    expect(lines.map(lineText)).toEqual(['> hello           -- NORMAL --']);
+    expect(lines[0]?.spans[2]).toEqual({ text: 'e', tone: 'ink', background: 'cyan' });
+  });
+
+  it('keeps the placeholder of an empty line', () => {
+    const lines = vimLines(startVimLine(''), { placeholder: 'type a message', width: 24 });
+
+    expect(lines.map(lineText)).toEqual(['>  type a   -- INSERT --']);
+  });
+
+  it('wraps a long draft in the columns the mode leaves, with the mode on the first row', () => {
+    const lines = vimLines(startVimLine('one two three four'), { width: 26 });
+
+    expect(lines.map(lineText)).toEqual(['> one two     -- INSERT --', '  three', '  four ']);
+  });
+
+  it.each([
+    { name: 'the first row', cursor: 0, expected: { row: 0, text: 'o' } },
+    { name: 'the space a row breaks at', cursor: 7, expected: { row: 0, text: ' ' } },
+    { name: 'the start of a wrapped row', cursor: 8, expected: { row: 1, text: 't' } },
+    { name: 'a line break', cursor: 13, expected: { row: 1, text: ' ' } },
+    { name: 'the line after a break', cursor: 14, expected: { row: 2, text: 'a' } },
+    { name: 'a tab', cursor: 15, expected: { row: 2, text: ' ' } },
+    { name: 'the character after a tab', cursor: 16, expected: { row: 2, text: '\u{1F600}' } },
+  ])('draws one cursor on $name', ({ cursor, expected }) => {
+    const lines = vimLines(normalAt('one two three\na\t\u{1F600}', cursor), { width: 26 });
+
+    expect(cursorCells(lines)).toEqual([expected]);
+  });
+
+  it('keeps the cursor in the rows shown', () => {
+    const rowsAt = (cursor: number) =>
+      vimLines(normalAt('a\nb\nc\nd', cursor), { rows: 2 }).map(line => lineText(line).slice(0, 3));
+
+    expect(rowsAt(0)).toEqual(['> a', '  b']);
+    expect(rowsAt(2)).toEqual(['^ b', '  c']);
+    expect(rowsAt(6)).toEqual(['^ c', '  d']);
+  });
+
+  it('shows no mode and no cursor without the focus', () => {
+    expect(vimLines(normalAt('hello', 1), { focused: false }).map(lineText)).toEqual(['> hello']);
+  });
+
+  it('takes the counted rows with and without focus, inside its width', () => {
+    const draft = normalAt(`${'abcd efgh '.repeat(5)}${'x'.repeat(45)}`, 12);
+    const count = lineInputRowCount(draft, 30);
+    const focused = vimLines(draft, { rows: 99 });
+
+    expect(focused).toHaveLength(count);
+    expect(vimLines(draft, { rows: 99, focused: false })).toHaveLength(count);
+    expect(Math.max(...focused.map(line => lineText(line).length))).toBe(30);
+  });
 });

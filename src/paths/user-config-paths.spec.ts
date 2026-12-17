@@ -21,6 +21,7 @@ describe('UserConfigPaths', () => {
 
     expect(paths.keybindingsFile).toBe(path.join(root, 'fac', 'keybindings.yml'));
     expect(paths.uiPreferencesFile).toBe(path.join(root, 'fac', 'ui.yml'));
+    expect(paths.configFile).toBe(path.join(root, 'fac', 'config.yaml'));
   });
 
   it.each([undefined, ''])('falls back to ~/.config when XDG_CONFIG_HOME is %j', xdgConfigHome => {
@@ -28,5 +29,6 @@ describe('UserConfigPaths', () => {
 
     expect(paths.keybindingsFile).toBe(path.join(root, '.config', 'fac', 'keybindings.yml'));
     expect(paths.uiPreferencesFile).toBe(path.join(root, '.config', 'fac', 'ui.yml'));
+    expect(paths.configFile).toBe(path.join(root, '.config', 'fac', 'config.yaml'));
   });
 });

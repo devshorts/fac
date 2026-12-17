@@ -56,6 +56,7 @@ const NEW_TASK_TEXT_FOOTER = 'enter next  esc cancel';
 const CHAT_INPUT_FOOTER = 'esc leave input';
 const PROMPT_FOOTER = 'esc leave prompt';
 const OWN_ANSWER_FOOTER = 'enter/esc done';
+const VIM_INSERT = '-- INSERT --';
 
 /** One of these is on screen whenever typed text goes to an input. */
 const TEXT_ENTRY_MARKERS = [
@@ -65,6 +66,7 @@ const TEXT_ENTRY_MARKERS = [
   CHAT_INPUT_FOOTER,
   PROMPT_FOOTER,
   OWN_ANSWER_FOOTER,
+  VIM_INSERT,
 ];
 
 const TAB_LABEL = /^ (Overview|Chat|Brief|Context \(\d+\)|Files|Log) $/;
@@ -307,6 +309,7 @@ export class TuiHarness {
     this.appProps = {
       editor: 'true',
       keyBindings: DEFAULT_KEY_BINDINGS,
+      editMode: 'emacs',
       pollMs: NO_POLL_MS,
       clipboard: { copy: text => void this.copied.push(text) },
       linkOpener: { open: url => void this.opened.push(url) },

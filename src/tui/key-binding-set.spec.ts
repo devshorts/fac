@@ -114,7 +114,7 @@ describe('KeyBindingSet.keyText and firstKey', () => {
 describe('KeyBindingSet.footer', () => {
   it('shows the keys in effect', () => {
     expect(footerText(customKeys({ dashboard: { approve: ['g'], graph: ['G'] } }), 'dashboard')).toBe(
-      'up/down move  enter open  / find  J/K reorder  m message  g approve  b back to stage  ? help  </>/= height  v task graph  G graph  space/z fold'
+      'up/down move  enter open  / find  J/K reorder  m message  g approve  b back to stage  ? help  </>/= height  v task graph  G graph  space/z fold  V vim'
     );
   });
 

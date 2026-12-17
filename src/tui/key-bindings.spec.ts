@@ -320,6 +320,14 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('M', inkKey({ shift: true }), 'dashboard')).toBe('toggle-mouse');
     expect(DEFAULT_KEY_BINDINGS.resolve('M', inkKey({ shift: true }), 'overview')).toBe('toggle-mouse');
   });
+
+  it.each(['dashboard', 'gate', 'overview', 'diff'] as const)('switches the edit mode with V in %s', scope => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('V', inkKey({ shift: true }), scope)).toBe('toggle-edit-mode');
+  });
+
+  it.each(['prompt', 'input', 'files-input', 'new-task-text'] as const)('leaves V as text in %s', scope => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('V', inkKey({ shift: true }), scope)).toBeUndefined();
+  });
 });
 
 describe('the search key', () => {
@@ -394,7 +402,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     {
       scope: 'dashboard',
       expected:
-        'up/down move  enter open  / find  J/K reorder  m message  a approve  b back to stage  ? help  </>/= height  v task graph  g graph  space/z fold',
+        'up/down move  enter open  / find  J/K reorder  m message  a approve  b back to stage  ? help  </>/= height  v task graph  g graph  space/z fold  V vim',
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'gate', expected: 'up/down move  enter pick  a submit  esc back to list  ? help' },

@@ -61,6 +61,7 @@ class RecordingControls implements TuiControls {
   readonly decisionsScrolls: number[] = [];
   diffExtensions = 0;
   disarms = 0;
+  editModeToggles = 0;
   readonly errors: string[] = [];
   fileChatFocuses = 0;
   readonly foldToggles: string[] = [];
@@ -261,6 +262,10 @@ class RecordingControls implements TuiControls {
 
   toggleAllFolds(): void {
     this.allFoldToggles += 1;
+  }
+
+  toggleEditMode(): void {
+    this.editModeToggles += 1;
   }
 
   toggleFold(taskId: string): void {
@@ -1067,6 +1072,15 @@ describe('navigation keys', () => {
     const { controls } = await press(h, { taskId, action });
 
     expect(controls.statusClears).toBe(1);
+  });
+
+  it('V toggles the edit mode', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'running');
+
+    const { controls } = await press(h, { taskId, action: 'toggle-edit-mode' });
+
+    expect(controls.editModeToggles).toBe(1);
   });
 
   it('M toggles mouse mode and any key closes the help', async () => {

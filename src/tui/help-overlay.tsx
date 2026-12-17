@@ -132,11 +132,14 @@ export interface KeyFooterProps extends GateFooter {
   /** What the pause key does to the selected task; undefined leaves its item out. */
   readonly pauseEffect: PauseKeyEffect | undefined;
   readonly width: number;
+  /** Whether the focused input is a vim line in INSERT, which takes esc before the key table does. */
+  readonly inserting: boolean;
 }
 
 /** The keys of the focused level on one row: key cyan, label dim, cut to the width. */
-export function KeyFooter({ scope, lead, width, ...state }: KeyFooterProps) {
-  const own = useKeyBindings().footer(scope, state);
+export function KeyFooter({ scope, lead, width, inserting, ...state }: KeyFooterProps) {
+  const bound = useKeyBindings().footer(scope, state);
+  const own = inserting ? bound.map(item => (item.key === 'esc' ? { ...item, label: 'normal mode' } : item)) : bound;
   const items = lead === undefined ? own : [lead, ...own];
 
   return (

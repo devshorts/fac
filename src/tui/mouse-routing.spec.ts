@@ -6,6 +6,7 @@ import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { dashboardRows } from '../views/task-order.js';
 import { dashboardLayout } from './dashboard/dashboard-layout.js';
 import { flatListContent, graphListContent } from './dashboard/task-list-content.js';
+import { EMPTY_EDITOR } from './line-editor.js';
 import { type MouseRouteContext, routeMouse } from './mouse-routing.js';
 import { taskViewPaneBoxes } from './screen-layout.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
@@ -73,7 +74,7 @@ function viewFrame(viewState: ViewState): ViewFrame {
     detail: { resumeCommand: undefined, files: fileNames, logTitle: 'Log', logLines: [] },
     viewState,
     files: undefined,
-    drafts: { chat: '', files: '' },
+    drafts: { chat: EMPTY_EDITOR, files: EMPTY_EDITOR },
     size: SIZE,
     now: new Date('2026-01-01T12:00:00.000Z'),
     timelineView: new StageBarsView(),

@@ -3,3 +3,4 @@ coverage
 pnpm-lock.yaml
 .factory/tasks
 .factory/worktrees
+.factory/design-canvas.json

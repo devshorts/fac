@@ -63,7 +63,7 @@ import {
 } from './key-actions.js';
 import { KeyBindingsProvider } from './key-bindings-context.js';
 import { DEFAULT_LAYOUT } from './layout/default-layout.js';
-import { EMPTY_EDITOR, isEmptyDraft } from './line-editor.js';
+import { draftForMode, type EditMode, EMPTY_EDITOR, isEmptyDraft, type LineEditorState } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
@@ -119,6 +119,8 @@ export interface TuiAppProps {
   readonly editor: string;
   /** The keys in effect: the defaults with the user's file merged in. */
   readonly keyBindings: KeyBindingSet;
+  /** How text inputs take keys when the session starts. */
+  readonly editMode: EditMode;
   readonly pollMs?: number;
   readonly clipboard?: Clipboard;
   readonly linkOpener: LinkOpener;
@@ -148,6 +150,12 @@ interface StatusLine {
 }
 
 const SEARCH_HINT = '  (enter to keep, esc to clear)';
+
+const EDIT_MODE_NOTICES: Record<EditMode, string> = {
+  vim: 'Edit mode: vim.',
+  emacs: 'Edit mode: emacs (plain typing).',
+};
+
 const LIST_SCREEN: Screen = { kind: 'list' };
 const NO_DIVIDER_NOTICE = 'Widen the terminal to move the divider.';
 
@@ -240,6 +248,7 @@ export function App({
   app,
   editor,
   keyBindings,
+  editMode: initialEditMode,
   pollMs = POLL_MS,
   clipboard = pbcopyClipboard,
   linkOpener,
@@ -278,6 +287,9 @@ export function App({
   const [viewState, setViewState] = useState<ViewState>(INITIAL_VIEW);
   const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
   const theme = useMemo(() => themeFor(app.config.workflow.tui.palette), [app]);
+  const [editMode, setEditMode] = useState(initialEditMode);
+  /** The vim mode of the new-task form's line, which holds its own draft. */
+  const [formLineMode, setFormLineMode] = useState<LineEditorState['mode']>('insert');
   const chatDrafts = useTaskDrafts();
   /** The task whose prompt has the keys, so that typed text never goes to another task's draft. */
   const [promptTaskId, setPromptTaskId] = useState<string | undefined>();
@@ -348,6 +360,9 @@ export function App({
     onError: notifyError,
   });
 
+  const chatDraft = draftForMode(editMode, chatDrafts.of(viewed?.task.id));
+  const fileChatDraft = draftForMode(editMode, filesTab.draft);
+
   const frame =
     viewData === undefined
       ? undefined
@@ -360,7 +375,7 @@ export function App({
           now: env.now(),
           timelineView: stageTimelineView,
           changes,
-          drafts: { chat: chatDrafts.of(viewed?.task.id).text, files: filesTab.draft.text },
+          drafts: { chat: chatDraft, files: fileChatDraft },
         });
 
   const approvalFileShown =
@@ -401,7 +416,7 @@ export function App({
     mode.kind === 'browse' &&
     selectedRoute !== undefined;
 
-  const promptDraft = promptDrafts.of(selected?.task.id);
+  const promptDraft = draftForMode(editMode, promptDrafts.of(selected?.task.id));
 
   const gateTarget =
     selected === undefined || paneSources === undefined
@@ -418,6 +433,13 @@ export function App({
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
   const fileChatFocused = frame?.files !== undefined && shown.focus === 'input' && mode.kind === 'browse';
   const formTextShown = mode.kind === 'new-task' && isTextStep(mode.step);
+
+  const inserting =
+    (inputFocused && chatDraft.mode === 'insert') ||
+    (fileChatFocused && fileChatDraft.mode === 'insert') ||
+    (promptActive && promptDraft.mode === 'insert') ||
+    (formTextShown && editMode === 'vim' && formLineMode === 'insert');
+
   const launcher = { handoff: handoff ?? suspendingHandoff(suspendTerminal, mouse), editor };
 
   const changeShown = frame?.files === undefined ? undefined : frame.shown;
@@ -649,6 +671,11 @@ export function App({
       arranged.drop();
       notify(mouseOn ? 'Mouse off: drag to select text.' : 'Mouse on.');
     },
+    toggleEditMode: () => {
+      const next = editMode === 'vim' ? 'emacs' : 'vim';
+      setEditMode(next);
+      notify(EDIT_MODE_NOTICES[next]);
+    },
     closeHelp: () => {
       setMode({ kind: 'browse' });
     },
@@ -781,6 +808,7 @@ export function App({
     },
     openNewTask: () => {
       setPromptTaskId(undefined);
+      setFormLineMode('insert');
       setMode({ kind: 'new-task', step: TITLE_STEP });
     },
     setNewTaskStep: step => {
@@ -1016,7 +1044,7 @@ export function App({
       <ChatInput
         focused={inputFocused}
         persona={stagePersona(configForTask(app.config, viewed.task), viewed.task.stage)?.persona}
-        draft={chatDrafts.of(viewed.task.id)}
+        draft={chatDraft}
         onDraftChange={draft => {
           chatDrafts.set(viewed.task.id, draft);
         }}
@@ -1042,7 +1070,7 @@ export function App({
         {...about}
         focused={fileChatFocused}
         persona={stagePersona(configForTask(app.config, viewed.task), viewed.task.stage)?.persona}
-        draft={filesTab.draft}
+        draft={fileChatDraft}
         onDraftChange={filesTab.setDraft}
         onSubmit={text => {
           const sent = filesTab.send(about, text);
@@ -1074,6 +1102,8 @@ export function App({
           runAction('form-cancel');
         }}
         width={size.columns}
+        editMode={editMode}
+        onModeChange={setFormLineMode}
       />
     );
   };
@@ -1098,6 +1128,7 @@ export function App({
             notify('Cancelled.');
           }}
           width={size.columns}
+          editMode={editMode}
         />
       );
     }
@@ -1196,6 +1227,7 @@ export function App({
             labels={promptLabels(selectedRoute)}
             {...gateFooter({ mode: mode.kind, scope, target: gateTarget, keyBindings })}
             width={size.columns}
+            inserting={inserting}
           />
         </Box>
       </ThemeContext.Provider>

@@ -15,7 +15,7 @@ export interface ChatInputProps {
   readonly persona: string | undefined;
   /** The draft, owned by the caller so it outlives this component when the tab changes or ? opens. */
   readonly draft: LineEditorState;
-  /** Called with each new draft, including EMPTY_EDITOR after a send. */
+  /** Called with each new draft, including the empty one after a send. */
   readonly onDraftChange: (draft: LineEditorState) => void;
   /** Called on enter with the trimmed text. Returns true when sent, so the input clears; false keeps the text. */
   readonly onSubmit: (text: string) => boolean;
@@ -54,7 +54,7 @@ export function ChatInput(props: ChatInputProps) {
   });
 
   const rows = height - BOX_CHROME_ROWS;
-  const lines = lineInputLines({ text: draft.text, placeholder, focused, width: textWidth, rows });
+  const lines = lineInputLines({ ...draft, placeholder, focused, width: textWidth, rows });
 
   return (
     <Card focused width={width} height={height}>

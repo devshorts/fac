@@ -75,6 +75,7 @@ export type CoreAction =
   | 'stop'
   | 'talk'
   | 'toggle-all-folds'
+  | 'toggle-edit-mode'
   | 'toggle-fold'
   | 'toggle-internals'
   | 'toggle-mouse'
@@ -828,6 +829,14 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     keys: ['?'],
     description: 'Show this help',
     footer: { label: 'help', scopes: [...DASHBOARD_AND_TABS, ...GATE] },
+    helpSection: 'everywhere',
+  },
+  {
+    action: 'toggle-edit-mode',
+    scopes: GENERAL_KEY_SCOPES,
+    keys: ['V'],
+    description: 'Switch text inputs between vim and plain editing (this session)',
+    footer: { label: 'vim', scopes: DASHBOARD, order: 1 },
     helpSection: 'everywhere',
   },
   {

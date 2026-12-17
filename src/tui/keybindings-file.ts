@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { parse as parseYaml } from 'yaml';
 
-import { type ConfigIssue, FactoryConfigError } from '../config/loader.js';
+import { FactoryConfigError } from '../config/loader.js';
+import { readOptionalYaml } from '../config/optional-yaml-file.js';
 import { errorMessage, FactoryError } from '../engine/errors.js';
 import { DEFAULT_KEY_BINDINGS, type EffectiveBinding, KeyBindingSet } from './key-binding-set.js';
 import { ANY_OTHER_KEY } from './key-binding.js';
@@ -14,6 +14,7 @@ import { wrapLines } from './text/word-wrap.js';
 
 const TEMPLATE_COLUMNS = 80;
 const COMMENT_PREFIX = '# ';
+const HEADING = 'Invalid keybindings';
 
 const TEMPLATE_GRAMMAR = [
   'fac keybindings. Uncomment an action to change its keys, and keep the quotes.',
@@ -63,15 +64,15 @@ export class KeybindingsFile {
   /** The keys in effect; the defaults when the file is missing. Throws FactoryConfigError listing every problem. */
   load(): KeyBindingSet {
     const reader = new KeybindingsReader(this.file);
-    const yaml = this.readText();
-    if (yaml === undefined) {
+    const document = readOptionalYaml(this.file, HEADING);
+    if (document === undefined) {
       return DEFAULT_KEY_BINDINGS;
     }
 
-    const keys = KeyBindingSet.withOverrides(reader.overrides(this.parse(yaml)), this.file);
+    const keys = KeyBindingSet.withOverrides(reader.overrides(document), this.file);
     reader.reportConflicts(keys);
     if (reader.issues.length > 0) {
-      throw this.invalid(reader.issues);
+      throw new FactoryConfigError(reader.issues, HEADING);
     }
 
     return keys;
@@ -88,32 +89,5 @@ export class KeybindingsFile {
       }
       throw new FactoryError(`Could not write ${this.file}: ${errorMessage(error)}`);
     }
-  }
-
-  private invalid(issues: readonly ConfigIssue[]): FactoryConfigError {
-    return new FactoryConfigError(issues, 'Invalid keybindings');
-  }
-
-  private parse(yaml: string): unknown {
-    try {
-      return parseYaml(yaml);
-    } catch (error) {
-      throw this.invalid([this.wholeFileIssue(`invalid YAML: ${errorMessage(error)}`)]);
-    }
-  }
-
-  private readText(): string | undefined {
-    try {
-      return fs.readFileSync(this.file, 'utf8');
-    } catch (error) {
-      if (hasCode(error, 'ENOENT')) {
-        return undefined;
-      }
-      throw this.invalid([this.wholeFileIssue(`could not read the file: ${errorMessage(error)}`)]);
-    }
-  }
-
-  private wholeFileIssue(message: string): ConfigIssue {
-    return { file: this.file, path: '', message };
   }
 }

@@ -46,7 +46,7 @@ export function FileChatInput(props: FileChatInputProps) {
   });
 
   const rows = height - CARD_CHROME_ROWS;
-  const lines = lineInputLines({ text: draft.text, placeholder, focused, width: textWidth, rows });
+  const lines = lineInputLines({ ...draft, placeholder, focused, width: textWidth, rows });
 
   return (
     <Card title={title} headingTone="muted" focused width={width} height={height}>

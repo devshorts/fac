@@ -12,6 +12,7 @@ import { dashboardRows } from '../views/task-order.js';
 import { dashboardLayout } from './dashboard/dashboard-layout.js';
 import { flatListContent } from './dashboard/task-list-content.js';
 import { hitTest, overviewPane } from './hit-regions.js';
+import { EMPTY_EDITOR } from './line-editor.js';
 import { CARD_BODY_TOP, CARD_CHROME_ROWS, panelTop, type TerminalSize } from './screen-layout.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { stepMouse } from './task-view/task-view-focus.js';
@@ -23,7 +24,7 @@ import { buildDashboardFrame, buildViewFrame, selectedLinkOf, selectedLinkRow, v
 const PR_URL = 'https://github.com/acme/app/pull/6';
 const ARTIFACT_URL = 'https://claude.ai/artifact/abc';
 const SIZE = { columns: 80, rows: 30 };
-const NO_DRAFTS = { chat: '', files: '' };
+const NO_DRAFTS = { chat: EMPTY_EDITOR, files: EMPTY_EDITOR };
 
 /** What a frame draws the Overview from, at a fixed time and before the first read of the changes. */
 const OVERVIEW_INPUTS = {
@@ -135,7 +136,7 @@ describe('buildViewFrame on the Files tab', () => {
         message,
         keys: { reload: 'u', showMore: 'e' },
       },
-      drafts: { chat: '', files: draft },
+      drafts: { chat: EMPTY_EDITOR, files: { text: draft } },
     });
   }
 

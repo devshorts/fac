@@ -70,7 +70,7 @@ describe('fac keys', () => {
 
     expect(lines).toContain('  focus-gate         right/l/tab');
 
-    expect(lines.slice(start + 1, start + 9)).toEqual([
+    expect(lines.slice(start + 1, start + 10)).toEqual([
       '  gate-up            up/k',
       '  gate-down          down/j',
       '  gate-pick          enter/space',
@@ -78,6 +78,7 @@ describe('fac keys', () => {
       '  gate-leave         esc/left/h',
       '  toggle-mouse       M',
       '  help               ?',
+      '  toggle-edit-mode   V',
       '  quit               q',
     ]);
   });

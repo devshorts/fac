@@ -140,11 +140,10 @@ function promptHint(route: PromptRoute, focusKey: string | undefined): string {
 
 function promptLines(route: PromptRoute, { prompt, width, height }: DetailPaneRequest): StyledLine[] {
   const { draft, focused, focusKey } = prompt;
-  const { text } = draft;
-  const draftRows = lineInputRowCount(text, width);
+  const draftRows = lineInputRowCount(draft, width);
   const rows = inputTextRows({ draftRows, paneRows: height, spareRows: height });
 
-  return lineInputLines({ text, placeholder: focused ? '' : promptHint(route, focusKey), focused, width, rows });
+  return lineInputLines({ ...draft, placeholder: focused ? '' : promptHint(route, focusKey), focused, width, rows });
 }
 
 function changeSpans(changeSize: ChangeSize | undefined): Span[] {

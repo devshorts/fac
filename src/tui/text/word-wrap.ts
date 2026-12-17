@@ -60,11 +60,16 @@ function sliceSpans(spans: readonly Span[], range: Range): Span[] {
   return pieces;
 }
 
-/** Word-wraps each plain line to `width` columns; words longer than the width hard-break. Never adds "...". */
-export function wrapLines(lines: readonly string[], width: number): string[] {
+/** The offsets of each row of one plain line word-wrapped to `width` columns; a space a row breaks at is in no row. */
+export function wrapLine(line: string, width: number): Range[] {
   const columns = Math.max(width, 1);
 
-  return lines.flatMap(line => wrapRanges(line, columns, columns).map(range => line.slice(range.start, range.end)));
+  return wrapRanges(line, columns, columns);
+}
+
+/** Word-wraps each plain line to `width` columns; words longer than the width hard-break. Never adds "...". */
+export function wrapLines(lines: readonly string[], width: number): string[] {
+  return lines.flatMap(line => wrapLine(line, width).map(range => line.slice(range.start, range.end)));
 }
 
 /**

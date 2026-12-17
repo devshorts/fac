@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { TuiLaunch } from '../tui/launch-tui.js';
 import type { CliContext } from './cli-context.js';
 
 import { FactoryError } from '../engine/errors.js';
@@ -206,8 +207,9 @@ describe('fac with no command', () => {
     keybindings.dispose();
   });
 
-  /** Runs `fac` over one queued task, adding what it starts and launches to `calls`. */
-  async function runFac(calls: string[]): Promise<void> {
+  /** Runs `fac` over one queued task, adding what it starts and launches to `calls`. Resolves to what it launched. */
+  async function runFac(calls: string[]): Promise<TuiLaunch> {
+    let launched: TuiLaunch | undefined;
     const app = new FakeFactoryApp(new FactoryPaths('/repo'), [taskView('T-001', { status: 'ready' })]);
 
     app.startQueued.mockImplementation(() => {
@@ -220,7 +222,9 @@ describe('fac with no command', () => {
       ...unusedContext,
       userConfig: keybindings.paths,
       openApp: () => Promise.resolve(app),
-      launchTui: (_opened, { startedFromQueue, keyBindings }) => {
+      launchTui: (_opened, launch) => {
+        launched = launch;
+        const { startedFromQueue, keyBindings } = launch;
         calls.push(`launchTui ${startedFromQueue.join(',')}`, `approve ${keyBindings.keyText('approve', 'dashboard')}`);
 
         return Promise.resolve();
@@ -228,6 +232,11 @@ describe('fac with no command', () => {
     };
 
     await buildProgram(context).parseAsync([], { from: 'user' });
+    if (launched === undefined) {
+      throw new Error('fac launched nothing');
+    }
+
+    return launched;
   }
 
   it('starts eligible queued tasks before it opens the dashboard', async () => {
@@ -252,6 +261,24 @@ describe('fac with no command', () => {
     const calls: string[] = [];
 
     await expect(runFac(calls)).rejects.toThrow('dashboard.approve[0]: unknown key "foo"');
+    expect(calls).toEqual([]);
+  });
+
+  it("opens the dashboard with the user's edit mode", async () => {
+    keybindings.writeConfig('editMode: vim');
+
+    expect(await runFac([])).toMatchObject({ editMode: 'vim' });
+  });
+
+  it('opens the dashboard with plain typing when there is no config.yaml', async () => {
+    expect(await runFac([])).toMatchObject({ editMode: 'emacs' });
+  });
+
+  it('starts no queued task and opens nothing when config.yaml is invalid', async () => {
+    keybindings.writeConfig('editMode: vi');
+    const calls: string[] = [];
+
+    await expect(runFac(calls)).rejects.toThrow(`${keybindings.paths.configFile} editMode: Invalid option`);
     expect(calls).toEqual([]);
   });
 });

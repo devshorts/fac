@@ -85,6 +85,8 @@ export interface TuiControls extends TaskGraphControls {
   navigate(key: FocusKey): void;
   /** Turns SGR mouse reporting on or off and says which in the status row. */
   toggleMouse(): void;
+  /** Switches the text inputs between vim and plain typing for this session and says which in the status row. */
+  toggleEditMode(): void;
   /** Closes the ? overlay. */
   closeHelp(): void;
   /** Opens the approve prompt and shows the gate's key file. */
@@ -606,6 +608,7 @@ const CORE_CHANGES_TASKS: Record<CoreDispatchedAction, boolean> = {
   'toggle-task-graph': false,
   'toggle-fold': false,
   'toggle-all-folds': false,
+  'toggle-edit-mode': false,
   'help-close': false,
   approve: false,
   reply: false,
@@ -747,6 +750,9 @@ function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActi
     },
     'toggle-all-folds': () => {
       toggleAllFolds(deps);
+    },
+    'toggle-edit-mode': () => {
+      controls.toggleEditMode();
     },
     'help-close': () => {
       controls.closeHelp();

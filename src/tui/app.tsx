@@ -535,8 +535,7 @@ export function App({
   const baseWarning = showsDashboard ? baseFailure : undefined;
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
-  const graphHeight = overlayTextRows(help, graphLines.length);
-  const decisionsHeight = overlayTextRows(help, decisions.entries.length);
+  const overlayLineCounts = { graph: graphLines.length, decisions: decisions.entries.length };
   const ownTextActive = gateFocus === 'typing' && mode.kind === 'browse';
   const scope = keyScopeOf(mode, frame, { prompt: promptActive, gate: gateFocus });
   const shown = frame?.shown ?? placed;
@@ -611,18 +610,13 @@ export function App({
     );
   };
 
-  const scrollGraph = (delta: number) => {
-    setMode(value =>
-      value.kind === 'graph'
-        ? { ...value, scroll: clampScroll(value.scroll + delta, graphLines.length, graphHeight) }
-        : value
-    );
-  };
+  const clampOverlayScroll = (scroll: number, lineCount: number) =>
+    clampScroll(scroll, lineCount, overlayTextRows(help, lineCount));
 
-  const scrollDecisions = (delta: number) => {
+  const scrollOverlay = (delta: number) => {
     setMode(value =>
-      value.kind === 'decisions'
-        ? { ...value, scroll: clampScroll(value.scroll + delta, decisions.entries.length, decisionsHeight) }
+      value.kind === 'graph' || value.kind === 'decisions'
+        ? { ...value, scroll: clampOverlayScroll(value.scroll + delta, overlayLineCounts[value.kind]) }
         : value
     );
   };
@@ -857,7 +851,7 @@ export function App({
     showGraph: () => {
       setMode({ kind: 'graph', tab: 'workflow', scroll: 0 });
     },
-    scrollGraph,
+    scrollGraph: scrollOverlay,
     switchGraphTab: () => {
       setMode(value => (value.kind === 'graph' ? { kind: 'graph', tab: nextGraphTab(value.tab), scroll: 0 } : value));
     },
@@ -867,7 +861,7 @@ export function App({
     showDecisions: () => {
       setMode({ kind: 'decisions', taskId: undefined, scroll: 0 });
     },
-    scrollDecisions,
+    scrollDecisions: scrollOverlay,
     cycleDecisionsFilter: delta => {
       setMode({ kind: 'decisions', taskId: nextDecisionsFilter(decisions, delta), scroll: 0 });
     },
@@ -1056,12 +1050,8 @@ export function App({
         setMode({ kind: 'browse' });
 
         return;
-      case 'scroll-graph':
-        scrollGraph(command.delta);
-
-        return;
-      case 'scroll-decisions':
-        scrollDecisions(command.delta);
+      case 'scroll-overlay':
+        scrollOverlay(command.delta);
 
         return;
       case 'move-selection':
@@ -1376,7 +1366,7 @@ export function App({
           tab={mode.tab}
           lines={graphLines}
           layout={help}
-          scroll={clampScroll(mode.scroll, graphLines.length, graphHeight)}
+          scroll={clampOverlayScroll(mode.scroll, overlayLineCounts.graph)}
         />
       );
     }
@@ -1385,7 +1375,7 @@ export function App({
         <DecisionsOverlay
           view={decisions}
           layout={help}
-          scroll={clampScroll(mode.scroll, decisions.entries.length, decisionsHeight)}
+          scroll={clampOverlayScroll(mode.scroll, overlayLineCounts.decisions)}
         />
       );
     }

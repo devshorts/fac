@@ -330,6 +330,20 @@ describe('detailPaneLines', () => {
     expect(lines).toContain('+ Approved intake (TUI)');
   });
 
+  it('drops the escape sequences of a decision', () => {
+    const decisions = ['\u001B[31mred\u001B[0m'];
+
+    expect(texts(request({ view: viewAt('running', 'build'), attention: { kind: 'none' }, decisions }))).toContain(
+      '+ red'
+    );
+  });
+
+  it('shows no Decisions heading without decisions', () => {
+    const lines = texts(request({ view: viewAt('running', 'build'), attention: { kind: 'none' }, decisions: [] }));
+
+    expect(lines).not.toContain('Decisions');
+  });
+
   it('shows a running task as its status line, with no needs-you section', () => {
     const lines = texts(STATES.running as DetailPaneRequest);
 

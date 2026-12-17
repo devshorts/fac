@@ -19,8 +19,8 @@ export type MouseCommand =
   | { readonly kind: 'none' }
   | { readonly kind: 'scroll-help'; readonly delta: number }
   | { readonly kind: 'close-help' }
-  | { readonly kind: 'scroll-graph'; readonly delta: number }
-  | { readonly kind: 'scroll-decisions'; readonly delta: number }
+  /** The wheel turned over the open graph or decisions overlay; delta in lines. */
+  | { readonly kind: 'scroll-overlay'; readonly delta: number }
   | { readonly kind: 'move-selection'; readonly delta: -1 | 1 }
   /** The wheel turned over the detail pane or the gate tab's panel; delta in lines. */
   | { readonly kind: 'scroll-detail'; readonly delta: number }
@@ -139,11 +139,8 @@ export function routeMouse(event: MouseEvent, context: MouseRouteContext): Mouse
   if (context.mode === 'help') {
     return routeHelp(event);
   }
-  if (context.mode === 'graph') {
-    return event.kind === 'wheel' ? { kind: 'scroll-graph', delta: wheelDelta(event) * WHEEL_LINES } : NONE;
-  }
-  if (context.mode === 'decisions') {
-    return event.kind === 'wheel' ? { kind: 'scroll-decisions', delta: wheelDelta(event) * WHEEL_LINES } : NONE;
+  if (context.mode === 'graph' || context.mode === 'decisions') {
+    return event.kind === 'wheel' ? { kind: 'scroll-overlay', delta: wheelDelta(event) * WHEEL_LINES } : NONE;
   }
   if (context.mode === 'confirm') {
     return routeApproval(event, context);

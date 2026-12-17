@@ -105,16 +105,11 @@ describe('routeMouse', () => {
     expect(routeMouse(event, dashboardContext({ mode: 'help' }))).toEqual(expected);
   });
 
-  it('scrolls the graph with the wheel and ignores presses on it', () => {
-    expect(routeMouse(wheel('down'), dashboardContext({ mode: 'graph' }))).toEqual({ kind: 'scroll-graph', delta: 3 });
-    expect(routeMouse(leftPress(5, 5), dashboardContext({ mode: 'graph' }))).toEqual({ kind: 'none' });
-  });
+  it.each(['graph', 'decisions'] as const)('scrolls the %s overlay with the wheel and ignores presses on it', mode => {
+    const context = dashboardContext({ mode });
 
-  it('scrolls the decisions with the wheel and ignores presses on them', () => {
-    const context = dashboardContext({ mode: 'decisions' });
-
-    expect(routeMouse(wheel('down'), context)).toEqual({ kind: 'scroll-decisions', delta: 3 });
-    expect(routeMouse(wheel('up'), context)).toEqual({ kind: 'scroll-decisions', delta: -3 });
+    expect(routeMouse(wheel('down'), context)).toEqual({ kind: 'scroll-overlay', delta: 3 });
+    expect(routeMouse(wheel('up'), context)).toEqual({ kind: 'scroll-overlay', delta: -3 });
     expect(routeMouse(leftPress(5, 5), context)).toEqual({ kind: 'none' });
   });
 

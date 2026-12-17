@@ -176,9 +176,12 @@ describe('TUI decisions overlay: filter', () => {
 });
 
 describe('TUI decisions overlay: scrolling', () => {
+  const EIGHT = {
+    'T-001': ['09:00', '09:10', '09:20', '09:30', '09:40', '09:50', '10:00', '10:10'].map(stopAt),
+  };
+
   it('scrolls with the keys and the wheel and keeps the selected task', async () => {
-    const times = ['09:00', '09:10', '09:20', '09:30', '09:40', '09:50', '10:00', '10:10'];
-    const screen = await DecisionsScreen.open({ 'T-001': times.map(stopAt) }, { size: SHORT });
+    const screen = await DecisionsScreen.open(EIGHT, { size: SHORT });
     await screen.h.press(KEYS.down);
     expect(screen.h.selectedTaskId()).toBe('T-002');
 
@@ -196,6 +199,19 @@ describe('TUI decisions overlay: scrolling', () => {
 
     await screen.h.press(KEYS.esc);
     expect(screen.h.selectedTaskId()).toBe('T-002');
+  });
+
+  it('stops the wheel at both ends', async () => {
+    const screen = await DecisionsScreen.open(EIGHT, { size: SHORT });
+    await screen.h.press('D');
+
+    await screen.h.wheel('down', INSIDE);
+    await screen.h.wheel('down', INSIDE);
+    expect(screen.rows().at(-1)).toBe('lines 5-8 of 8');
+
+    await screen.h.wheel('up', INSIDE);
+    await screen.h.wheel('up', INSIDE);
+    expect(screen.rows().at(-1)).toBe('lines 1-4 of 8');
   });
 });
 

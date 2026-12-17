@@ -156,14 +156,17 @@ function linksCard({ artifacts, overview }: TaskViewModel, width: number): CardB
   return { ...artifactLines(artifacts, width), subtitle: `cost ${costLabel(costUsd)}` };
 }
 
+/** `text` after a green plus, without its terminal escape sequences. */
+export function settledLines(text: string, width: number): StyledLine[] {
+  return wrapSpans([span('+', 'green'), span(` ${terminalText(text)}`, 'text')], { width, indent: BULLET_INDENT });
+}
+
 function decisionLines(decisions: readonly string[], width: number): StyledLine[] {
   if (decisions.length === 0) {
     return emptyLines('None yet.', width);
   }
 
-  return decisions.flatMap(decision =>
-    wrapSpans([span('+', 'green'), span(` ${terminalText(decision)}`, 'text')], { width, indent: BULLET_INDENT })
-  );
+  return decisions.flatMap(decision => settledLines(decision, width));
 }
 
 /** The lead paragraph, or the whole brief when it has none. */

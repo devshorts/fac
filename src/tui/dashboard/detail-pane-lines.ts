@@ -21,6 +21,7 @@ import { gateHeadingLines } from '../gate-panel/gate-panel-lines.js';
 import { lineInputLines, lineInputRowCount } from '../line-input-spans.js';
 import { BRIEF_PROMPT_HINT, promptRoute, type PromptRoute } from '../prompt-route.js';
 import { inputTextRows } from '../screen-layout.js';
+import { settledLines } from '../task-view/overview-cards.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from '../text/styled-text.js';
 import { terminalText } from '../text/terminal-text.js';
@@ -210,11 +211,6 @@ function changeSpans(changeSize: ChangeSize | undefined): Span[] {
   }
 
   return [committedSpan, span(` (* ${diffTotalsLabel(uncommitted)} uncommitted)`, 'yellow')];
-}
-
-/** `text` after a green plus. */
-function settledLines(text: string, width: number): StyledLine[] {
-  return wrapped([span('+', 'green'), span(` ${text}`, 'text')], width, 2);
 }
 
 function endingLines(task: TaskView['task'], width: number): StyledLine[] {

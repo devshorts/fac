@@ -1,11 +1,12 @@
 import type { DecisionEntry } from '../tasks/decision-log.js';
+import type { PerDecisionCell } from '../views/decision-text.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
 import { decisionCells } from '../views/decision-text.js';
 import { formatTable } from './text-table.js';
 
-const HEADERS = ['WHEN (UTC)', 'TASK', 'STAGE', 'ACTION', 'BY', 'DETAIL'] as const;
+const HEADERS: PerDecisionCell<string> = ['WHEN (UTC)', 'TASK', 'STAGE', 'ACTION', 'BY', 'DETAIL'];
 
 export function decisionsCommand(context: CliContext): CommandSpec {
   return {

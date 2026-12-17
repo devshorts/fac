@@ -1,4 +1,5 @@
 import type { DecisionEntry } from '../tasks/decision-log.js';
+import type { PerDecisionCell } from '../views/decision-text.js';
 import type { Tone } from './text/theme.js';
 
 import { decisionCells } from '../views/decision-text.js';
@@ -10,7 +11,7 @@ import { TextViewport } from './text/text-viewport.js';
 import { clipSpans } from './text/word-wrap.js';
 
 /** The tone of each decisionCells column: when, task, stage, action, who, detail. */
-const COLUMN_TONES: readonly Tone[] = ['dim', 'bright', 'text', 'cyan', 'dim', 'text'];
+const COLUMN_TONES: PerDecisionCell<Tone> = ['dim', 'bright', 'text', 'cyan', 'dim', 'text'];
 const COLUMN_GAP = 2;
 
 export interface DecisionsView {

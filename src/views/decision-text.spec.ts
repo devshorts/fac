@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { AnsweredQuestion } from '../tasks/task-state.js';
@@ -78,6 +78,12 @@ describe('decisionCells', () => {
     },
   ])('prints $name', ({ entry, cells }) => {
     expect(decisionCells(entry)).toEqual(['2026-12-14 21:49', 'T-020', ...cells]);
+  });
+
+  it('has six labelled columns', () => {
+    expectTypeOf(decisionCells).returns.toEqualTypeOf<
+      readonly [when: string, task: string, stage: string, action: string, who: string, detail: string]
+    >();
   });
 });
 

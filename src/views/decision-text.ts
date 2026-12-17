@@ -6,6 +6,14 @@ import { firstLine } from './first-line.js';
 
 const ABSENT = '-';
 
+type DecisionCells = readonly [when: string, task: string, stage: string, action: string, who: string, detail: string];
+
+/** Generic over the tuple: TypeScript maps a tuple to a tuple only through a type parameter. */
+type SameLength<Cells extends readonly unknown[], Value> = { readonly [Column in keyof Cells]: Value };
+
+/** One `Value` for each decisionCells column, in the same order. */
+export type PerDecisionCell<Value> = SameLength<DecisionCells, Value>;
+
 const SOURCE_LABELS: Record<HoldSource, string> = {
   tui: 'TUI',
   skill: 'Claude session',
@@ -25,7 +33,7 @@ export function formatAnswers(answers: readonly AnsweredQuestion[]): string {
 }
 
 /** The table cells of an entry: when (UTC, to the minute), task, stage, action, who, detail; '-' when absent. */
-export function decisionCells(entry: DecisionEntry): string[] {
+export function decisionCells(entry: DecisionEntry): DecisionCells {
   const when = entry.at.slice(0, 16).replace('T', ' ');
 
   return [when, entry.taskId, stageCell(entry), entry.kind, whoCell(entry), detailCell(entry)];

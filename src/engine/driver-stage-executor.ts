@@ -16,6 +16,7 @@ import type { StageResult } from './engine-contracts.js';
 import { renderGateNote, usesPrNumber } from '../config/gate-note.js';
 import {
   type ApplyOnboardingStage,
+  beforeGateOf,
   type CleanupStage,
   type CommandStage,
   type FactoryConfig,
@@ -54,6 +55,8 @@ import { stageFitsSize, stageSkipReason } from './stage-skip.js';
 import { StageTurn } from './stage-turn.js';
 import { isWaitingPass } from './transitions.js';
 import { turnWaitNote, withoutTurnWait } from './turn-wait-note.js';
+
+const MS_PER_MINUTE = 60_000;
 
 export interface StageExecutorDeps {
   paths: FactoryPaths;
@@ -107,7 +110,8 @@ export class StageExecutor {
         return this.skip(stage, run.record, skipReason);
       }
       const confirmed = await this.confirmNoChanges(run.record.state, await this.runStage(stage, run));
-      const result = this.withSizeCap({ stage, taskId: run.record.taskId, result: confirmed });
+      const capped = this.withSizeCap({ stage, taskId: run.record.taskId, result: confirmed });
+      const result = await this.withBeforeGate({ stage, result: capped }, run);
 
       return await this.withStageNote({ stage, task: run.record.state, result });
     } catch (error) {
@@ -398,8 +402,13 @@ export class StageExecutor {
     return await this.persona(stage, run);
   }
 
-  private async shellRun(input: { command: string; kind: RunKind }, run: StageRun): Promise<RecordedShellRun> {
+  /** maxMinutes: how long the command may run; absent = no limit. */
+  private async shellRun(
+    input: { command: string; kind: RunKind; maxMinutes?: number },
+    run: StageRun
+  ): Promise<RecordedShellRun> {
     const { record, channel } = run;
+    const deadline = this.deps.env.now().getTime() + (input.maxMinutes ?? Infinity) * MS_PER_MINUTE;
     const task = record.state;
     const started = record.startRun({ stage: task.stage, kind: input.kind });
 
@@ -408,7 +417,7 @@ export class StageExecutor {
       cwd: this.deps.paths.absolute(task.worktree),
       env: this.commandEnv(task),
       logPath: started.logPath,
-      shouldStop: () => channel.control() === 'stop',
+      shouldStop: () => channel.control() === 'stop' || this.deps.env.now().getTime() >= deadline,
     });
 
     record.endRun(started.runId, { exitCode: result.exitCode });
@@ -462,6 +471,32 @@ export class StageExecutor {
 
       return { kind: 'pass' };
     });
+  }
+
+  /**
+   * Runs the stage's beforeGate command when the task will wait. A failure or a timeout keeps the gate and adds its
+   * reason to the gate note; only a person's stop ends the stage.
+   */
+  private async withBeforeGate(input: { stage: Stage; result: StageResult }, run: StageRun): Promise<StageResult> {
+    const { stage, result } = input;
+    const beforeGate = beforeGateOf(stage);
+    if (beforeGate === undefined || !isWaitingPass(stage, result)) {
+      return result;
+    }
+
+    const { maxMinutes } = beforeGate;
+    const shell = await this.shellRun({ command: beforeGate.run, kind: 'before-gate', maxMinutes }, run);
+    if (shell.stopped && run.channel.control() === 'stop') {
+      return { kind: 'stopped' };
+    }
+    if (!shell.stopped && shell.exitCode === 0) {
+      return result;
+    }
+
+    const reason = beforeGateProblem(shell, maxMinutes);
+    const gateNote = [result.gateNote, reason].filter(part => part !== undefined).join(' ');
+
+    return { ...result, gateNote, beforeGateFailed: true };
   }
 
   /**
@@ -544,6 +579,15 @@ function blockedResult(shell: RecordedShellRun): StageResult | undefined {
   const reason = parseBlockedReason(shellLogLines(shell.logPath));
 
   return reason === undefined ? undefined : { kind: 'blocked', reason, failureContext: shell.tail.join('\n') };
+}
+
+function beforeGateProblem(shell: ShellRunResult, maxMinutes: number): string {
+  if (shell.stopped) {
+    return `the beforeGate command stopped after ${maxMinutes} minutes`;
+  }
+  const lastLine = shell.tail.findLast(line => line.trim() !== '')?.trim();
+
+  return lastLine ?? `the beforeGate command exited with code ${shell.exitCode}`;
 }
 
 function shellStageResult(result: ShellRunResult): StageResult {

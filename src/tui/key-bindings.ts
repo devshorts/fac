@@ -1,3 +1,4 @@
+import { GATE_BOARDS_KEYS } from './gate-boards/gate-boards-keys.js';
 import { ANY_OTHER_KEY, type HelpSection, type KeyBinding, sectionRows } from './key-binding.js';
 import { GENERAL_KEY_SCOPES, type KeyScope, TASK_KEY_SCOPES, VIEW_TASK_KEY_SCOPES } from './key-scopes.js';
 import { STAGE_PICKER_KEYS } from './stage-picker/stage-picker-keys.js';
@@ -85,7 +86,7 @@ export type CoreAction =
   | 'up';
 
 /** Every feature module. The table and the help sections below place each one's rows and headings. */
-export const KEY_FEATURES = { stagePicker: STAGE_PICKER_KEYS } as const;
+export const KEY_FEATURES = { gateBoards: GATE_BOARDS_KEYS, stagePicker: STAGE_PICKER_KEYS } as const;
 
 type KeyFeatures = typeof KEY_FEATURES;
 
@@ -772,6 +773,7 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     description: 'Kill the running stage now; the task pauses',
     helpSection: 'everywhere',
   },
+  ...sectionRows(KEY_FEATURES.gateBoards.bindings, 'everywhere'),
   {
     action: 'clean',
     scopes: TASK_KEY_SCOPES,

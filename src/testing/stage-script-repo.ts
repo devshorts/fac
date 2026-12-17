@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import type { ShellRunResult } from '../process/process-launcher.js';
+import type { GateQuestions } from '../tasks/gate-questions.js';
 import type { TaskState } from '../tasks/task-state.js';
 
 import { buildCommandEnv } from '../engine/command-env.js';
@@ -11,6 +12,7 @@ import { processEnvironment } from '../env/process.environment.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
+import { GATE_QUESTIONS_FILE } from '../tasks/gate-questions.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { CountingIdEnv } from './counting-id-env.js';
 import { EngineFixtures } from './engine-fixtures.js';
@@ -78,6 +80,7 @@ export class StageScriptRepo {
   readonly gh = GhStub.create();
   readonly repo: TempRepo;
   private readonly cliArgv: readonly string[];
+  private readonly config = ShippedConfig.load();
   private readonly initialIds: ReadonlySet<string>;
   private readonly logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-stage-log-'));
   private readonly store: FileTaskStore;
@@ -174,6 +177,13 @@ export class StageScriptRepo {
     );
   }
 
+  /** A JSON file of the task folder; undefined when it does not exist. */
+  readTaskJson(name: string): unknown {
+    const raw = this.store.readTaskFile(this.task.id, name);
+
+    return raw === undefined ? undefined : JSON.parse(raw);
+  }
+
   remove(): void {
     this.repo.remove();
     this.gh.remove();
@@ -184,22 +194,28 @@ export class StageScriptRepo {
     this.store.removeTaskFile(this.task.id, name);
   }
 
+  /** Runs the stage's `beforeGate` script from defaults/factory.yaml, which finds programs on `searchPath`. */
+  runBeforeGate(stage: string, searchPath: string): Promise<ShellRunResult> {
+    const { workflow } = this.config;
+    const { task, cliArgv } = this;
+
+    const command: StageCommand = {
+      command: ShippedConfig.beforeGate(this.config, stage).run,
+      cwd: this.repo.root,
+      env: { ...buildCommandEnv({ task, workflow, paths: this.repo.paths, cliArgv }), PATH: searchPath },
+    };
+
+    return this.runLogged(command, `${stage}-before-gate`);
+  }
+
   /** Runs the stage's `run` script from defaults/factory.yaml. The run log goes to a temp dir outside the repo. */
   runStage(stage: ShippedCommandStage, values: StageScriptValues = {}): Promise<ShellRunResult> {
-    const shell = new LoggedShellRunner(
-      new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 })
-    );
-
-    return shell.run({
-      ...this.stageCommand(stage, values),
-      logPath: path.join(this.logDir, `${stage}.jsonl`),
-      shouldStop: () => false,
-    });
+    return this.runLogged(this.stageCommand(stage, values), stage);
   }
 
   /** The stage's `run` script from defaults/factory.yaml with the engine's FAC_* environment and gh stubbed on PATH. */
   stageCommand(stage: ShippedCommandStage, values: StageScriptValues = {}): StageCommand {
-    const { workflow, ...config } = ShippedConfig.load();
+    const { workflow, ...config } = this.config;
 
     const {
       setup = workflow.setup,
@@ -239,9 +255,27 @@ export class StageScriptRepo {
     return path.join(this.repo.paths.taskDir(this.task.id), name);
   }
 
+  /** Puts the task at the stage of `gate`, whose questions its persona has just written. */
+  waitAtGate(gate: GateQuestions): void {
+    this.store.save({ ...this.task, stage: gate.stage, status: 'running' });
+    this.writeTaskFile(GATE_QUESTIONS_FILE, JSON.stringify(gate));
+  }
+
   /** Writes a file into the task folder, e.g. plan.md or pr-description.md. */
   writeTaskFile(name: string, content: string): void {
     this.store.writeTaskFile(this.task.id, name, content);
+  }
+
+  private runLogged(command: StageCommand, logName: string): Promise<ShellRunResult> {
+    const shell = new LoggedShellRunner(
+      new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 })
+    );
+
+    return shell.run({
+      ...command,
+      logPath: path.join(this.logDir, `${logName}.jsonl`),
+      shouldStop: () => false,
+    });
   }
 }
 

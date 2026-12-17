@@ -649,12 +649,12 @@ function cancelCases(): InboxCase[] {
   };
 
   const heldByFac: InboxCase = {
-    name: 'cancel at a gate fac holds drops the marker',
-    task: { stage: 'build', status: 'awaiting_gate', gateHeldByFac: true },
+    name: 'cancel at a gate drops the markers that show its note',
+    task: { stage: 'build', status: 'awaiting_gate', gateHeldByFac: true, beforeGateFailed: true },
     event: { type: 'cancel', at: AT, source: 'cli' },
     expected: { status: 'cancelled', updatedAt: FIXTURE_NOW },
     effect: NONE,
-    absent: ['gateHeldByFac'],
+    absent: ['gateHeldByFac', 'beforeGateFailed'],
   };
 
   return [...applied, ...ignoredCases, recorded, heldByFac];
@@ -730,11 +730,12 @@ describe('applyInboxEvent', () => {
         note: 'waiting',
         pendingFeedback: 'fix it',
         gateHeldByFac: true,
+        beforeGateFailed: true,
       },
       event: { type: 'split', stage: 'review', tasks: ['T-070', 'T-071'], at: AT, source: 'cli' },
       expected: { stage: 'review', status: 'split', note: 'split into T-070, T-071', updatedAt: FIXTURE_NOW },
       effect: NONE,
-      absent: ['gateHeldByFac', 'pendingFeedback'],
+      absent: ['gateHeldByFac', 'beforeGateFailed', 'pendingFeedback'],
     },
     {
       name: 'split for another stage is ignored',

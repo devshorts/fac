@@ -1,6 +1,12 @@
+import type { BoardLink } from '../../src/views/gate-boards.js';
 import type { TaskGate, TaskRow } from '../../src/web/web-api-contracts.js';
 
-import { type GateQuestion, RECOMMENDED_SUFFIX, withoutRecommended } from '../../src/tasks/gate-questions.js';
+import {
+  classifyPreview,
+  type GateQuestion,
+  RECOMMENDED_SUFFIX,
+  withoutRecommended,
+} from '../../src/tasks/gate-questions.js';
 import { CopyCommand } from './copy-command.js';
 import { StatusPill } from './status-pill.js';
 
@@ -8,6 +14,43 @@ import { StatusPill } from './status-pill.js';
 function orderedOptions(question: GateQuestion) {
   return question.options.toSorted(
     (a, b) => Number(b.label.endsWith(RECOMMENDED_SUFFIX)) - Number(a.label.endsWith(RECOMMENDED_SUFFIX))
+  );
+}
+
+function NewTabLink({ url, text }: { url: string; text: string }) {
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer">
+      {text}
+    </a>
+  );
+}
+
+function Preview({ preview }: { preview: string }) {
+  const classified = classifyPreview(preview);
+  if (classified.kind === 'url') {
+    return (
+      <div>
+        <NewTabLink url={classified.url} text={classified.url} />
+      </div>
+    );
+  }
+
+  return <pre>{classified.lines.join('\n')}</pre>;
+}
+
+/** The published canvas, or each board on this server. */
+function BoardLinks({ links }: { links: readonly BoardLink[] }) {
+  if (links.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="boards">
+      {links[0]?.kind === 'board' && <span className="muted">Boards</span>}
+      {links.map(link => (
+        <NewTabLink key={link.url} url={link.url} text={link.kind === 'canvas' ? 'Design canvas' : link.name} />
+      ))}
+    </div>
   );
 }
 
@@ -23,6 +66,7 @@ function QuestionBlock({ question, number }: { question: GateQuestion; number: n
             {withoutRecommended(option.label)}
             {option.label.endsWith(RECOMMENDED_SUFFIX) && <span className="recommended">recommended</span>}{' '}
             <span className="muted">{option.description}</span>
+            {option.preview !== undefined && <Preview preview={option.preview} />}
           </li>
         ))}
       </ol>
@@ -47,6 +91,7 @@ function GateContent({ gate, keyFile }: { gate: TaskGate | undefined; keyFile: s
   return (
     <>
       <div className="muted">{gate.questions.summary}</div>
+      <BoardLinks links={gate.boards} />
       {questions.map((question, index) => (
         <QuestionBlock key={question.id} question={question} number={index + 1} />
       ))}

@@ -79,7 +79,7 @@ describe('approve remapped to g in keybindings.yml', () => {
     await h.press('?');
     const frames = [h.frame()];
 
-    for (let press = 0; press < 122 && !frames.at(-1)?.includes('Custom keys from'); press += 1) {
+    for (let press = 0; press < 123 && !frames.at(-1)?.includes('Custom keys from'); press += 1) {
       await h.press('j');
       frames.push(h.frame());
     }
@@ -345,16 +345,16 @@ describe('remapped keys in a text input', () => {
 
 describe("the stage picker's keys in keybindings.yml", () => {
   it("remaps the stage picker's keys", async () => {
-    const file = fileWith('dashboard:\n  resume-from: [w]\nstage-pick:\n  stage-prev: [p]\n');
+    const file = fileWith('dashboard:\n  resume-from: [y]\nstage-pick:\n  stage-prev: [p]\n');
     const views = [taskView('T-001', { status: 'blocked', stage: 'design' })];
     const h = await startedWith(views, file.keybindings.load());
     await h.resize({ columns: 120, rows: 40 });
-    expect(h.footerRow()).toContain('w back to stage');
+    expect(h.footerRow()).toContain('y back to stage');
 
     await h.press('b');
     expect(h.frame()).not.toContain('Resume T-001 from:');
 
-    await h.press('w');
+    await h.press('y');
     expect(h.statusRow()).toContain('Resume T-001 from:');
     expect(h.footerRow()).toContain('p/right stage');
 

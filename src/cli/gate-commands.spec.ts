@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { SizeCap } from '../config/schema.js';
@@ -285,7 +286,12 @@ describe('formatGateQuestions', () => {
   it('names the files to read when there are no questions', () => {
     const gate: GateQuestions = { stage: 'design', summary: 'Review the layout.', questions: [] };
 
-    const text = formatGateQuestions(gate, { taskId: 'T-001', taskDir: '.factory/tasks/T-001', files: ['design.md'] });
+    const text = formatGateQuestions(gate, {
+      taskId: 'T-001',
+      taskDir: '.factory/tasks/T-001',
+      boards: [],
+      files: ['design.md'],
+    });
 
     expect(text).toBe(
       [
@@ -305,7 +311,7 @@ describe('formatGateQuestions', () => {
     }
     first.options[0] = { label: "Bob's store (Recommended)", description: 'A store.' };
 
-    const text = formatGateQuestions(gate, { taskId: 'T-001', taskDir: '.factory/tasks/T-001', files: [] });
+    const text = formatGateQuestions(gate, { taskId: 'T-001', taskDir: '.factory/tasks/T-001', boards: [], files: [] });
 
     expect(text).toContain('--json \'{"answers":{"store":"Bob\'\\\'\'s store"}}\'');
   });
@@ -454,6 +460,25 @@ describe('fac artifact', () => {
     const lines = (await outputOf(cli, 'questions', task.id)).split('\n');
 
     expect(lines[1]).toBe(BOARDS_NOT_PUBLISHED);
+  });
+
+  it('prints a link to every board, then only the canvas once it is published', async () => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': JSON.stringify(GateFixture.boardsGate()) });
+    const file = pathToFileURL(cli.h.repo.paths.taskDir(task.id)).href;
+
+    const local = (await outputOf(cli, 'questions', task.id)).split('\n');
+    await cli.run('artifact', task.id, '--url', URL);
+    const published = (await outputOf(cli, 'questions', task.id)).split('\n');
+
+    expect(local.slice(2, 6)).toEqual([
+      `Board direction-dense: ${file}/design/direction-dense.dc.html`,
+      `Board direction-airy: ${file}/design/direction-airy.dc.html`,
+      `Board states: ${file}/design/states.dc.html`,
+      '',
+    ]);
+
+    expect(published.slice(1, 3)).toEqual([`Design canvas: ${URL}`, '']);
   });
 
   it('leaves a gate without artifact alone', async () => {

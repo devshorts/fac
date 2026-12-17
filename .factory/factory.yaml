@@ -89,6 +89,12 @@
 # the stage has passed. A part of a split task that waits only for that task may then start: it is built on
 # that branch, moves when the branch moves, and moves to baseBranch once the task below it is done.
 #
+# `beforeGate: { run, maxMinutes }` on a persona stage with a gate runs a command after the stage passes and before
+# the task waits for you, only when it will wait. It runs in the worktree with the variables below. When it fails, or
+# runs longer than maxMinutes (default 10), the task still waits and the note ends with the command's last output line.
+# On the design stage it puts the boards on a private claude.ai canvas under your login and records the link. Delete
+# it there to keep them on this machine: the gate then links the local boards.
+#
 # Commands see: FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH,
 # FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, FAC_SETUP (the setup command, or empty),
 # FAC_VAR_<NAME> for each entry in vars, and FAC_CLI, the quoted command that runs this fac:
@@ -171,6 +177,42 @@ stages:
     persona: designer
     gate: if-needed
     sizes: [large]
+    beforeGate:
+      maxMinutes: 10
+      run: |
+        set -eu
+        fail() {
+          echo "Boards not published: $1"
+          exit 1
+        }
+        grep -q '"artifact"' "$FAC_TASK_DIR/gate.json" 2>/dev/null || exit 0
+        command -v claude >/dev/null || fail 'claude is not installed'
+
+        prompt='Publish the design boards of this folder as one private artifact that is a canvas of all of them.
+        gate.json lists the board names in artifact.boards; each board is the file design/<name>.dc.html, and
+        design/canvas.json gives its title and position. When artifact.json exists, update the artifact at its url
+        instead of creating another one. Change no board and do not share the artifact with anyone. End with exactly
+        one line: CANVAS: <url> with the https://claude.ai/ url of the artifact, or FAILED: <reason> in one short
+        sentence when you cannot publish it.'
+
+        code=0
+        output=$(
+          cd "$FAC_TASK_DIR"
+          CLAUDE_CODE_ARTIFACT=1 CLAUDE_CODE_ARTIFACT_AUTO_OPEN=0 claude -p "$prompt" --model sonnet \
+            --permission-mode dontAsk --allowedTools "Read,Glob,Artifact,mcp__claude-artifacts" </dev/null
+        ) || code=$?
+        printf '%s\n' "$output"
+        last=$(printf '%s\n' "$output" | sed -e 's/[[:space:]]*$//' -e '/^$/d' | tail -n 1)
+
+        case "$last" in
+          'FAILED: '*) fail "${last#FAILED: }" ;;
+        esac
+        [ "$code" -eq 0 ] || fail "${last:-claude exited with code $code}"
+        case "$last" in
+          'CANVAS: https://claude.ai/'*) url=${last#CANVAS: } ;;
+          *) fail 'claude gave no canvas link' ;;
+        esac
+        eval "$FAC_CLI"' artifact "$FAC_TASK_ID" --url "$url"' || fail 'fac could not record the canvas link'
 
   - name: build
     description: Implement the plan with red/green tests, run the repo's checks, and commit

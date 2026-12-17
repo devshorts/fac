@@ -43,6 +43,17 @@ describe('shipped factory skill', () => {
     expect(text.slice(gate)).toContain('Publish design boards');
   });
 
+  it('publishes boards from a session only when fac could not', () => {
+    const text = skillText().replace(/\s+/g, ' ');
+
+    expect(text).toContain('fac publishes the boards itself before the task waits');
+    expect(text).toContain('publish the boards only when that failed');
+
+    expect(text).toContain(
+      'fac did not try, because this repo may keep its boards local: ask the user before you publish'
+    );
+  });
+
   it('shows task.note at a gate', () => {
     const skill = skillText();
     const start = skill.indexOf(GATE_HEADING);

@@ -4,6 +4,7 @@ import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js'
 import type { LinkOpener } from '../process/link-opener.js';
 import type { GateAnswers } from '../tasks/gate-questions.js';
 import type { Clipboard } from './clipboard.js';
+import type { GateBoardsControl } from './gate-boards/gate-boards-keys.js';
 import type { FeatureDeps, KeyActionHandler, StatusReporter } from './key-feature.js';
 import type { StagePickerControl } from './stage-picker/use-stage-picker.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
@@ -194,6 +195,7 @@ export interface KeyActionDeps extends FeatureDeps<KeyAction>, TaskGraphDeps {
   readonly linkOpener: LinkOpener;
   readonly controls: TuiControls;
   readonly stagePicker: StagePickerControl;
+  readonly gateBoards: GateBoardsControl;
 }
 
 function focusGate(deps: KeyActionDeps): void {
@@ -701,6 +703,7 @@ assertDistinctActions([
 const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   ...CORE_CHANGES_TASKS,
   ...KEY_FEATURES.stagePicker.changesTasks,
+  ...KEY_FEATURES.gateBoards.changesTasks,
 };
 
 export function changesTasks(action: DispatchedAction): boolean {
@@ -940,7 +943,11 @@ function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActi
 
 /** One handler per dispatched action; exhaustive so a new binding cannot ship without behaviour. */
 export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction, KeyActionHandler> {
-  return { ...coreHandlers(deps), ...KEY_FEATURES.stagePicker.handlers(deps, deps.stagePicker) };
+  return {
+    ...coreHandlers(deps),
+    ...KEY_FEATURES.stagePicker.handlers(deps, deps.stagePicker),
+    ...KEY_FEATURES.gateBoards.handlers(deps, deps.gateBoards),
+  };
 }
 
 /** Sends a line typed after reply or in the Chat input. */

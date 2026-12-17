@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import type { AppMode, Mode, Screen } from './app-mode.js';
+import type { GateBoardsControl } from './gate-boards/gate-boards-keys.js';
 import type { OptionBlock } from './gate-panel/gate-panel-lines.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { KeyScope } from './key-scopes.js';
@@ -21,6 +22,8 @@ import { type GraphTextLine, graphTextLines } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
 import { isStopped, type TaskState, TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { summarizeChanges } from '../views/change-size.js';
+import { gateBoardLinks } from '../views/gate-boards.js';
+import { localBoardUrl } from '../views/local-board-url.js';
 import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
 import { gateKeyFile, messageRecipients, waitingLabel } from '../views/task-labels.js';
@@ -32,7 +35,7 @@ import { Dashboard } from './dashboard/dashboard.js';
 import { buildDetailPane, gateTargetOf } from './dashboard/detail-pane.js';
 import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
 import { raisedHiddenGate } from './dashboard/raised-gate.js';
-import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
+import { EMPTY_DETAIL, readAttention, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { keptSelection, selectedIn } from './dashboard/task-list-content.js';
 import { runningListLines } from './dashboard/task-list-window.js';
 import { useBaseBranchFailure } from './dashboard/use-base-branch-failure.js';
@@ -46,6 +49,7 @@ import { highlightedBlock, isLabelInView, revealOption, stepGatePanel } from './
 import {
   type GatePanelFocus,
   type GateTarget,
+  highlightedBoard,
   highlightedOwnText,
   highlightsOther,
   pickHighlighted,
@@ -475,6 +479,9 @@ export function App({
   /** Undefined once the gate panel has the keys. */
   const promptFocusKey = gateActive ? undefined : keyBindings.firstKey('focus-prompt', 'dashboard');
 
+  const boardLinks = ({ taskId, gate }: GateTarget) =>
+    gateBoardLinks(gate, name => localBoardUrl({ taskId, taskDir: app.paths.taskDir(taskId), name }, webUrl));
+
   const pane =
     selected === undefined || paneSources === undefined
       ? undefined
@@ -483,6 +490,7 @@ export function App({
           ...paneSources,
           gateState: target => gatePanels.of(target),
           gateFocus,
+          boardLinks,
           prompt: { draft: promptDraft, focused: promptActive, focusKey: promptFocusKey },
           changeSize: changes?.kind === 'read' ? summarizeChanges(changes.changes) : undefined,
           now: env.now(),
@@ -844,6 +852,25 @@ export function App({
     disarmCancel: cancel.disarm,
   };
 
+  /** The gate of the task the keys act on, on the dashboard or in the task view. */
+  const currentGate = () =>
+    viewed?.task.status === 'awaiting_gate' ? gateTargetOf(viewed.task.id, readAttention(app, viewed, [])) : gateTarget;
+
+  const gateBoards = (): GateBoardsControl => {
+    const target = currentGate();
+
+    return {
+      links: target === undefined ? [] : boardLinks(target),
+      highlightedBoard:
+        gateActive && gateTarget !== undefined && gatePanel !== undefined
+          ? highlightedBoard(gateTarget.gate, gatePanel)
+          : undefined,
+      open: url => {
+        linkOpener.open(url);
+      },
+    };
+  };
+
   const runAction = (action: DispatchedAction) => {
     const handlers = keyActionHandlers({
       app,
@@ -864,6 +891,7 @@ export function App({
       linkOpener,
       controls,
       stagePicker,
+      gateBoards: gateBoards(),
     });
 
     // Run the handler inside the key event: Ink gives state set there sync priority, which commits before

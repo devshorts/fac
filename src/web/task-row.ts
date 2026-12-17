@@ -10,6 +10,7 @@ import { addDependencyCommandLine, removeDependencyCommandLine } from '../engine
 import { FactoryError } from '../engine/errors.js';
 import { configForTask } from '../engine/task-workflow.js';
 import { NEVER_DONE_STATUSES } from '../tasks/task-state.js';
+import { boardPath, gateBoardLinks } from '../views/gate-boards.js';
 import { findPullRequest } from '../views/pull-request-ref.js';
 import { answerCommandLine, approveCommandLine, openCommandLine, resumeCommandLine } from '../views/task-commands.js';
 import { readTaskFiles } from '../views/task-files.js';
@@ -30,7 +31,9 @@ function taskGate(app: FactoryAppApi, view: TaskView): TaskGate | undefined {
       questions.questions.map(question => [question.id, answerCommandLine(view.task.id, question)])
     );
 
-    return { kind: 'questions', questions, answerCommands };
+    const boards = gateBoardLinks(questions, name => boardPath(view.task.id, name));
+
+    return { kind: 'questions', questions, answerCommands, boards };
   } catch (error) {
     if (error instanceof FactoryError) {
       return { kind: 'problem', message: error.message };

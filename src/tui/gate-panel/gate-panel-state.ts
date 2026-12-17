@@ -1,6 +1,6 @@
-import type { GateAnswers, GateQuestion, GateQuestions } from '../../tasks/gate-questions.js';
 import type { TaskState } from '../../tasks/task-state.js';
 
+import { type GateAnswers, type GateQuestion, type GateQuestions, optionBoard } from '../../tasks/gate-questions.js';
 import { EMPTY_EDITOR, isEmptyDraft, type LineEditorState } from '../line-editor.js';
 
 export interface HighlightedOption {
@@ -78,6 +78,13 @@ export function initialGatePanel(gate: GateQuestions): GatePanelState {
 
 export function highlightsOther(gate: GateQuestions, { highlight }: GatePanelState): boolean {
   return highlight !== undefined && highlight.option === gate.questions[highlight.question]?.options.length;
+}
+
+/** The board the highlighted option names; undefined on "Other" and on an option without one. */
+export function highlightedBoard(gate: GateQuestions, { highlight }: GatePanelState): string | undefined {
+  const option = highlight === undefined ? undefined : gate.questions[highlight.question]?.options[highlight.option];
+
+  return option === undefined ? undefined : optionBoard(option, gate.artifact?.boards ?? []);
 }
 
 /** The highlighted question's own text; EMPTY_EDITOR without a highlight. */

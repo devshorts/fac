@@ -10,7 +10,7 @@ import { parseRebaseConflict } from '../engine/rebase-conflict.js';
 import { sectionTokens } from '../markdown/section-tokens.js';
 import { commandLogStderr } from '../runners/log-format.js';
 import { describeGateProblem, type GateQuestions, readGateQuestions } from '../tasks/gate-questions.js';
-import { isStopped, type StoppedStatus } from '../tasks/task-state.js';
+import { hasFacGateNote, isStopped, type StoppedStatus } from '../tasks/task-state.js';
 import { awaitedOf } from './task-labels.js';
 
 export const FINDINGS_LINES = 5;
@@ -55,7 +55,7 @@ export type Attention =
       readonly kind: 'gate';
       readonly stage: string;
       readonly gate: GateQuestions;
-      /** task.note when fac holds the gate, for example for a size cap. */
+      /** task.note when hasFacGateNote, for example for a size cap. */
       readonly note?: string;
     }
   | {
@@ -126,7 +126,7 @@ function gateAttention(sources: AttentionSources): Attention {
   const { task } = sources.view;
   const read = readGateQuestions(sources.gateJson, task.stage);
   if (read.kind === 'ok') {
-    const note = task.gateHeldByFac === true ? { note: task.note } : {};
+    const note = hasFacGateNote(task) ? { note: task.note } : {};
 
     return { kind: 'gate', stage: task.stage, gate: read.gate, ...note };
   }

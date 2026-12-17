@@ -1,12 +1,14 @@
-import type { SizeCap } from '../config/schema.js';
 import type { GateOption, GateQuestion, GateQuestions } from '../tasks/gate-questions.js';
 import type { TaskState } from '../tasks/task-state.js';
 import type { ScriptedRun } from './fake-runner.js';
+import type { WorkflowInput } from './temp-repo.js';
 
 import { DriverHarness } from './driver-harness.js';
 
 export const STORE_QUESTION = 'Which session store should we use?';
 export const FORMATS_QUESTION = 'Which export formats should we ship?';
+
+type PersonaStageInput = Extract<WorkflowInput['stages'][number], { persona: unknown }>;
 
 const CHOICES = [1, 2, 3, 4];
 
@@ -39,6 +41,38 @@ function numberedQuestion(question: number): GateQuestion {
 
 /** A synthesize(if-needed) -> build workflow whose fake synthesizer writes questions.md and, optionally, gate.json. */
 export const GateFixture = {
+  /** A gate that asks which of two boards to build; a third board belongs to no option. */
+  boardsGate(stage = 'synthesize', published?: string): GateQuestions {
+    return {
+      stage,
+      summary: 'Pick the direction to build.',
+      questions: [
+        {
+          id: 'direction',
+          header: 'Direction',
+          question: 'Which direction should we build?',
+          multiSelect: false,
+          options: [
+            {
+              label: 'Dense (Recommended)',
+              description: 'Fits more rows. (board: direction-dense)',
+              preview: 'T-001 | T-002\nT-003 | T-004',
+            },
+            {
+              label: 'Airy',
+              description: 'Easier to scan. (board: direction-airy)',
+              preview: 'https://example.com/airy',
+            },
+          ],
+        },
+      ],
+      artifact: {
+        boards: ['direction-dense', 'direction-airy', 'states'],
+        ...(published === undefined ? {} : { published }),
+      },
+    };
+  },
+
   /** Drives a new task until it waits at the synthesize gate after a run that wrote extraFiles. */
   async awaitingTask(h: DriverHarness, extraFiles: Record<string, string>): Promise<TaskState> {
     const task = h.newTask();
@@ -56,7 +90,7 @@ export const GateFixture = {
     return { stage, summary: 'Answer four questions of four choices.', questions: CHOICES.map(numberedQuestion) };
   },
 
-  harness(options: { gateNote?: string; sizeCap?: SizeCap } = {}): DriverHarness {
+  harness(options: Pick<PersonaStageInput, 'beforeGate' | 'gateNote' | 'sizeCap'> = {}): DriverHarness {
     return DriverHarness.create({
       workflow: {
         stages: [

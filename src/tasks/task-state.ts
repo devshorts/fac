@@ -27,7 +27,7 @@ export type TaskKind = z.infer<typeof TaskKindSchema>;
 
 /**
  * skipped: the stage did not run (the task needs no change, its sizes exclude the task's size, or a conflict fix, its
- * skipWhen or its skipUnless skips it).
+ * skipWhen or its skipUnless skips it). before-gate: the stage's beforeGate command, after its personas passed.
  */
 export const RunKindSchema = z.enum([
   'setup',
@@ -36,6 +36,7 @@ export const RunKindSchema = z.enum([
   'cleanup',
   'apply-onboarding',
   'trial-checks',
+  'before-gate',
   'skipped',
 ]);
 export type RunKind = z.infer<typeof RunKindSchema>;
@@ -219,6 +220,8 @@ export const TaskStateSchema = z.strictObject({
   note: z.string().optional(),
   /** Awaiting a gate only: fac, not the stage's persona, holds the task there (for example a size cap or a proposed split); note says why. */
   gateHeldByFac: z.literal(true).optional(),
+  /** Awaiting a gate only: the stage's beforeGate command failed or timed out; note ends with its reason. */
+  beforeGateFailed: z.literal(true).optional(),
   /** Human feedback to deliver on the next run of the current stage (from a reply at the gate). */
   pendingFeedback: z.string().optional(),
   /** Latest fail result of a stage that has not passed since; cleared when that stage passes or on resume --from. */
@@ -264,6 +267,11 @@ export function withoutHeldSince(task: TaskState): TaskState {
   const { heldSince: _since, ...rest } = task;
 
   return rest;
+}
+
+/** Whether task.note says why fac holds the gate or what went wrong before it, which the gate's questions do not. */
+export function hasFacGateNote(task: Pick<TaskState, 'beforeGateFailed' | 'gateHeldByFac'>): boolean {
+  return task.gateHeldByFac === true || task.beforeGateFailed === true;
 }
 
 /**

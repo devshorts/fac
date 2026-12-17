@@ -18,6 +18,7 @@ import {
   hasUnpublishedBoards,
   markdownOnlyMessage,
   mergeGateQuestions,
+  optionBoard,
   readGateQuestions,
   stageMarkdownFiles,
 } from './gate-questions.js';
@@ -241,7 +242,16 @@ describe('GateQuestionsSchema artifact', () => {
   });
 
   it('words the notice for a human', () => {
-    expect(BOARDS_NOT_PUBLISHED).toBe('boards not published yet: open this task from Claude to publish them');
+    expect(BOARDS_NOT_PUBLISHED).toBe('boards not published to claude.ai: open the local boards');
+  });
+
+  it.each([
+    ['the board its description ends with', 'Fits more. (board: dense)', 'dense'],
+    ['nothing for a board the gate does not list', 'Fits more. (board: airy)', undefined],
+    ['nothing when the board is not last', 'Like (board: dense) but wider.', undefined],
+    ['nothing without a board', 'Fits more.', undefined],
+  ])('optionBoard is %s', (_name, description, expected) => {
+    expect(optionBoard({ label: 'Dense', description }, ['dense', 'overview'])).toBe(expected);
   });
 });
 

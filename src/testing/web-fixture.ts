@@ -1,3 +1,4 @@
+import type { GateQuestions } from '../tasks/gate-questions.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import type { DriverHarness } from './driver-harness.js';
 
@@ -18,9 +19,10 @@ export class WebFixture {
 
   private constructor(readonly h: DriverHarness) {}
 
-  static async create(): Promise<WebFixture> {
+  /** `gate` is T-001's; defaults to GateFixture.validGate(). */
+  static async create(gate: GateQuestions = GateFixture.validGate()): Promise<WebFixture> {
     const h = GateFixture.harness();
-    await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+    await GateFixture.awaitingTask(h, { 'gate.json': JSON.stringify(gate) });
     h.newTask('Idle task');
     const hostile = h.newTask('Hostile brief');
     h.store.writeTaskFile(hostile.id, 'brief.md', HOSTILE_BRIEF);

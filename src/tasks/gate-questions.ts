@@ -31,6 +31,11 @@ export function withoutRecommended(label: string): string {
 
 export const KEBAB_CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/** The task-folder file of a board. */
+export function boardFile(name: string): string {
+  return `design/${name}.dc.html`;
+}
+
 export const GateOptionSchema = z.strictObject({
   label: z.string().trim().min(1),
   description: z.string().trim().min(1),
@@ -89,9 +94,9 @@ export const GateQuestionSchema = z
 export type GateQuestion = z.infer<typeof GateQuestionSchema>;
 
 export const GateArtifactSchema = z.strictObject({
-  /** Kebab-case board names; each board is the task-folder file design/<name>.dc.html. */
+  /** Kebab-case board names; see boardFile. */
   boards: z.array(z.string().regex(KEBAB_CASE, 'board names must be kebab-case, e.g. "overview"')),
-  /** Set only by `fac artifact` once a Claude session has published the boards. */
+  /** Set only by `fac artifact` once the boards are on a canvas. */
   published: HttpsUrlSchema.optional(),
 });
 
@@ -127,13 +132,24 @@ export const GateQuestionsSchema = z
   });
 export type GateQuestions = z.infer<typeof GateQuestionsSchema>;
 
-export const BOARDS_NOT_PUBLISHED = 'boards not published yet: open this task from Claude to publish them';
+export const BOARDS_NOT_PUBLISHED = 'boards not published to claude.ai: open the local boards';
+
+export function hasBoards(gate: GateQuestions): boolean {
+  return gate.artifact !== undefined && gate.artifact.boards.length > 0;
+}
 
 /** True when the gate lists at least one board and has no published URL. */
 export function hasUnpublishedBoards(gate: GateQuestions): boolean {
-  const artifact = gate.artifact;
+  return hasBoards(gate) && gate.artifact?.published === undefined;
+}
 
-  return artifact !== undefined && artifact.boards.length > 0 && artifact.published === undefined;
+const OPTION_BOARD = /\(board: ([^()]+)\)$/;
+
+/** The listed board an option's description ends with, "(board: <name>)". */
+export function optionBoard(option: GateOption, boards: readonly string[]): string | undefined {
+  const name = OPTION_BOARD.exec(option.description)?.[1];
+
+  return boards.find(board => board === name);
 }
 
 /** Outcome of reading gate.json for a stage. */
@@ -289,7 +305,7 @@ export const GATE_QUESTIONS_CONTRACT = `interface GateQuestions {
   }>;
   artifact?: {              // only when you wrote design boards
     boards: string[];       // kebab-case names of the boards you wrote: design/<name>.dc.html
-    published?: string;     // never set this; fac records it after a Claude session publishes
+    published?: string;     // never set this; fac records it once the boards are published
   };
 }`;
 

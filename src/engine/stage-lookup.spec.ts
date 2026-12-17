@@ -118,6 +118,17 @@ describe('declaredGateNote', () => {
     expect(declaredGateNote(noted, task)).toBe('Approve. Over the cap.');
   });
 
+  it('returns the task note at a stage without gateNote when the beforeGate command failed', () => {
+    const task = EngineFixtures.task({
+      stage: 'merge',
+      status: 'awaiting_gate',
+      note: 'Approve. No login.',
+      beforeGateFailed: true,
+    });
+
+    expect(declaredGateNote(noted, task)).toBe('Approve. No login.');
+  });
+
   it.each([
     ['a stage without gateNote', EngineFixtures.task({ stage: 'merge', status: 'awaiting_gate', note: 'Approve' })],
     ['a task that is not at its gate', EngineFixtures.task({ stage: 'ci', status: 'blocked', note: 'failed' })],

@@ -7,6 +7,7 @@ import { DEFAULT_KEY_BINDINGS } from './key-binding-set.js';
 
 const GATE = GateFixture.validGate('weigh-options');
 const ASKS = { taskId: 'T-001', gate: GATE };
+const SHOWS_BOARDS = { taskId: 'T-001', gate: GateFixture.boardsGate() };
 const ASKS_NOTHING = { taskId: 'T-001', gate: { ...GATE, questions: [] } };
 
 function footerOf(request: Partial<GateFooterRequest>) {
@@ -35,7 +36,7 @@ describe('gateFooter', () => {
     { name: 'no gate', request: { target: undefined } },
     { name: 'a line input open', request: { mode: 'line' } },
     { name: 'the keys in the prompt', request: { scope: 'prompt' } },
-    { name: 'the keys in the questions', request: { scope: 'gate' } },
+    { name: 'the keys in questions with boards', request: { scope: 'gate', target: SHOWS_BOARDS } },
     { name: 'the keys in an own answer', request: { scope: 'gate-input' } },
     { name: 'no key bound', request: { keyBindings: customKeys({ dashboard: { 'focus-gate': [] } }) } },
   ])('changes nothing with $name', ({ request }) => {
@@ -43,7 +44,14 @@ describe('gateFooter', () => {
   });
 
   it('leaves picking out of a gate with no questions', () => {
-    expect(footerOf({ scope: 'gate', target: ASKS_NOTHING })).toEqual({ noQuestions: true, hidden: ['gate-pick'] });
+    expect(footerOf({ scope: 'gate', target: ASKS_NOTHING })).toEqual({
+      noQuestions: true,
+      hidden: ['gate-pick', 'open-boards'],
+    });
+  });
+
+  it('leaves the boards out of a gate without any', () => {
+    expect(footerOf({ scope: 'gate' })).toEqual({ hidden: ['open-boards'] });
   });
 
   it('leaves scrolling out of an approval over the dashboard', () => {

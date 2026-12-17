@@ -31,7 +31,7 @@ export interface TastingOptions {
   /** Merged into each taster's persona file. */
   personas?: Partial<Record<Taster, Partial<PersonaInput>>>;
   /** Merged into the `taste` stage. */
-  taste?: Pick<GroupStageInput, 'gate' | 'gateNote' | 'maxLoops' | 'sizes' | 'sizeCap'>;
+  taste?: Pick<GroupStageInput, 'beforeGate' | 'gate' | 'gateNote' | 'maxLoops' | 'sizes' | 'sizeCap'>;
   /** Merged into the `serve` stage. */
   serve?: Pick<StageInput, 'skipUnless'>;
   vars?: WorkflowInput['vars'];

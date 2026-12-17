@@ -7,7 +7,7 @@ import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { stringContaining } from '../testing/asymmetric-matchers.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
-import { conflictWaitOf, sizeCapOf, waitsForDependencies } from './schema.js';
+import { beforeGateOf, conflictWaitOf, sizeCapOf, waitsForDependencies } from './schema.js';
 
 const WORKFLOW = `
 stages:
@@ -426,6 +426,42 @@ stages:
     expect(fixture.configError().message).toContain(
       'stages.0.proposesSplit: proposesSplit needs gate: human or if-needed'
     );
+  });
+
+  describe('beforeGate', () => {
+    function writeStage(fields: string): void {
+      fixture.write('factory.yaml', `stages:\n  - { name: plan, description: Plan it, ${fields} }\n`);
+      fixture.write('personas/planner.yaml', PLANNER);
+    }
+
+    it.each([
+      { stage: 'a persona stage', runs: 'persona: planner' },
+      { stage: 'a group stage', runs: 'personas: [{ persona: planner }]' },
+    ])('loads it on $stage and gives it 10 minutes', ({ runs }) => {
+      writeStage(`${runs}, gate: if-needed, beforeGate: { run: echo hi }`);
+
+      expect(loadFactoryConfig(fixture.paths).workflow.stages.map(beforeGateOf)).toEqual([
+        { run: 'echo hi', maxMinutes: 10 },
+      ]);
+    });
+
+    it('rejects it with gate: auto', () => {
+      writeStage('persona: planner, beforeGate: { run: echo hi }');
+
+      expect(fixture.configError().issues).toEqual([
+        {
+          file: '.factory/factory.yaml',
+          path: 'stages.0.beforeGate',
+          message: 'beforeGate needs gate: human or if-needed (stage "plan")',
+        },
+      ]);
+    });
+
+    it('rejects it on a command stage', () => {
+      writeStage('run: echo ship, gate: human, beforeGate: { run: echo hi }');
+
+      expect(fixture.configError().issues[0]?.message).toContain('beforeGate');
+    });
   });
 
   it('accepts a stage gateNote', () => {

@@ -84,9 +84,15 @@ describe('a done event', () => {
   });
 
   it('drops the mark of a gate that fac held', () => {
-    const held = EngineFixtures.task({ stage: 'review', status: 'awaiting_gate', gateHeldByFac: true });
+    const held = EngineFixtures.task({
+      stage: 'review',
+      status: 'awaiting_gate',
+      gateHeldByFac: true,
+      beforeGateFailed: true,
+    });
 
     expect(inbox(held, DONE)).not.toHaveProperty('gateHeldByFac');
+    expect(inbox(held, DONE)).not.toHaveProperty('beforeGateFailed');
   });
 
   it('keeps the stage of a stopped task, so that the stage is skipped', () => {

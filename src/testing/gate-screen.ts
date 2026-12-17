@@ -11,7 +11,7 @@ import { gatePanelLines } from '../tui/gate-panel/gate-panel-lines.js';
 import { initialGatePanel } from '../tui/gate-panel/gate-panel-state.js';
 import { lineText } from '../tui/text/styled-text.js';
 import { PALETTE } from '../views/palette.js';
-import { taskView, tuiTestConfig } from './fake-factory-app.js';
+import { taskView, type TaskViewOptions, tuiTestConfig } from './fake-factory-app.js';
 import { TuiHarness, type TuiHarnessOptions } from './tui-harness.js';
 
 export const SHORT: TerminalSize = { columns: 80, rows: 24 };
@@ -30,8 +30,13 @@ export function configWithStage(name: string): FactoryConfig {
 }
 
 /** A task that waits at `gate`. */
-export function atGate(id: string, gate: GateQuestions): TaskView {
-  return taskView(id, { status: 'awaiting_gate', stage: gate.stage, gateQuestionCount: gate.questions.length });
+export function atGate(id: string, gate: GateQuestions, task: Partial<TaskViewOptions> = {}): TaskView {
+  return taskView(id, {
+    status: 'awaiting_gate',
+    stage: gate.stage,
+    gateQuestionCount: gate.questions.length,
+    ...task,
+  });
 }
 
 /** The dashboard with T-001 at a gate and selected; closed when the test ends. */
@@ -43,10 +48,14 @@ export class GateScreen {
 
   static async open(
     gate: GateQuestions,
-    options: TuiHarnessOptions & { others?: readonly TaskView[]; size?: TerminalSize } = {}
+    options: TuiHarnessOptions & {
+      others?: readonly TaskView[];
+      size?: TerminalSize;
+      task?: Partial<TaskViewOptions>;
+    } = {}
   ): Promise<GateScreen> {
-    const { others = [], size = WIDE, ...harnessOptions } = options;
-    const h = TuiHarness.create([atGate('T-001', gate), ...others], { ...harnessOptions, size });
+    const { others = [], size = WIDE, task, ...harnessOptions } = options;
+    const h = TuiHarness.create([atGate('T-001', gate, task), ...others], { ...harnessOptions, size });
 
     onTestFinished(() => {
       h.dispose();

@@ -98,7 +98,8 @@ function stageCommandLog(app: FactoryAppApi, view: TaskView): string[] {
   return new RunLogReader(path.join(app.paths.taskDir(task.id), run.logPath)).tail(RAW_LINES_SCANNED);
 }
 
-function readAttention(app: FactoryAppApi, view: TaskView, texts: readonly ArtifactSource[]): Attention {
+/** Why the task needs the person; `texts` are the task files its failure is explained from. */
+export function readAttention(app: FactoryAppApi, view: TaskView, texts: readonly ArtifactSource[]): Attention {
   const { task } = view;
   const taskDir = app.paths.taskDir(task.id);
   const stopped = isStopped(task.status);

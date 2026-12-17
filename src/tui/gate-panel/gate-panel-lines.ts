@@ -6,6 +6,7 @@ import {
   RECOMMENDED_SUFFIX,
   withoutRecommended,
 } from '../../tasks/gate-questions.js';
+import { type BoardLink, boardLinkLabel } from '../../views/gate-boards.js';
 import { isEmptyDraft } from '../line-editor.js';
 import { lineInputLines } from '../line-input-spans.js';
 import { safeLinkUrl } from '../terminal/terminal-hyperlink.js';
@@ -29,11 +30,12 @@ const HIGHLIGHT_MARKER = ' > ';
 /** The highlight, the mark and a space; descriptions and previews start under the label. */
 const OPTION_INDENT = 7;
 const COUNT_GAP = '  ';
+const BOARD_GAP = '  ';
 const OWN_TEXT_PLACEHOLDER = 'your own answer';
 
 /**
  * The lines one option owns, in file order. Blocks are contiguous: the first starts at line 0 and owns the heading,
- * note and summary, and the first option of each question owns the question's text.
+ * note, summary and board links, and the first option of each question owns the question's text.
  */
 export interface OptionBlock extends HighlightedOption {
   /** First line, inclusive. */
@@ -54,6 +56,8 @@ export interface GatePanelRequest {
   readonly gate: GateQuestions;
   /** Why fac holds the gate, shown under the heading. */
   readonly note?: string | undefined;
+  /** Where the gate's design boards can be seen, shown under the summary. */
+  readonly boards?: readonly BoardLink[];
   /** Its highlight shows unless `focus` is 'none'. */
   readonly state: GatePanelState;
   readonly focus: GatePanelFocus;
@@ -114,6 +118,14 @@ function previewLines(preview: string, width: number): StyledLine[] {
   return url === undefined
     ? previewLine(terminalText(classified.url), width)
     : indented([span(url, 'code', { underline: true, url })], { indent: OPTION_INDENT, width });
+}
+
+function boardLine(link: BoardLink, width: number): StyledLine[] {
+  const url = safeLinkUrl(link.url);
+
+  const target = url === undefined ? span(terminalText(link.url), 'code') : span(url, 'code', { underline: true, url });
+
+  return wrapSpans([span(`${boardLinkLabel(link)}${BOARD_GAP}`, 'dim'), target], { width, indent: 0 });
 }
 
 function optionLabel(label: string): Span[] {
@@ -214,9 +226,9 @@ function questionLines(
   ];
 }
 
-/** The heading, the note, the summary and every question with all its options. */
+/** The heading, the note, the summary, the links to the boards and every question with all its options. */
 export function gatePanelLines(request: GatePanelRequest): GatePanelLines {
-  const { gate, note, state, focus, width } = request;
+  const { gate, note, boards = [], state, focus, width } = request;
   const highlight = focus === 'none' ? undefined : state.highlight;
 
   const lines: StyledLine[] = [
@@ -224,6 +236,7 @@ export function gatePanelLines(request: GatePanelRequest): GatePanelLines {
     ...[...(note === undefined ? [] : textRows(note)), ...textRows(gate.summary)].flatMap(row =>
       wrapSpans([span(row, 'text')], { width, indent: 0 })
     ),
+    ...boards.flatMap(link => boardLine(link, width)),
   ];
 
   const blocks: OptionBlock[] = [];

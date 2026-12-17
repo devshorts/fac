@@ -211,6 +211,20 @@ const sizeCapFields = {
   sizeCap: SizeCapSchema.optional(),
 };
 
+/** A command that runs once the stage has passed and its task is about to wait; its failure only adds to the gate note. */
+export const BeforeGateSchema = z.strictObject({
+  /** Shell command, run in the worktree with the FAC_* environment. */
+  run: z.string().trim().min(1),
+  /** Minutes before fac stops it. */
+  maxMinutes: z.number().positive().default(10),
+});
+export type BeforeGate = z.infer<typeof BeforeGateSchema>;
+
+const beforeGateFields = {
+  /** Absent = the task waits at once. */
+  beforeGate: BeforeGateSchema.optional(),
+};
+
 /** Which persona runs, and its overrides for this stage. */
 const personaFields = {
   persona: z.string(),
@@ -232,6 +246,7 @@ export const PersonaStageSchema = z.strictObject({
   ...waitFields,
   ...fixFields,
   ...sizeCapFields,
+  ...beforeGateFields,
   ...personaFields,
   /** The persona may write split.json, which proposes separate tasks; the task then waits at the gate. Absent = false. */
   proposesSplit: z.boolean().optional(),
@@ -285,6 +300,7 @@ export const PersonaGroupStageSchema = z
     ...waitFields,
     ...fixFields,
     ...sizeCapFields,
+    ...beforeGateFields,
     personas: z.array(PersonaEntrySchema).min(1),
   })
   .superRefine(checkListedOnce)
@@ -365,6 +381,11 @@ export function fixModelOf(stage: Stage, cause: FixCause): FixModel {
 /** undefined for a stage without the key and for stages that run no persona. */
 export function sizeCapOf(stage: Stage): SizeCap | undefined {
   return 'sizeCap' in stage ? stage.sizeCap : undefined;
+}
+
+/** undefined for a stage without the key and for stages that run no persona. */
+export function beforeGateOf(stage: Stage): BeforeGate | undefined {
+  return 'beforeGate' in stage ? stage.beforeGate : undefined;
 }
 
 export function isCommandStage(stage: Stage): stage is CommandStage {
@@ -508,6 +529,14 @@ export const WorkflowSchema = z
           code: 'custom',
           path: ['stages', index, 'sizeCap'],
           message: 'sizeCap needs gate: human or if-needed',
+        });
+      }
+
+      if (beforeGateOf(stage) !== undefined && stage.gate === 'auto') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['stages', index, 'beforeGate'],
+          message: 'beforeGate needs gate: human or if-needed',
         });
       }
 

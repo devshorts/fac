@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { KeyBinding } from './key-binding.js';
+import type { KeyAction } from './key-bindings.js';
 import type { KeyScope } from './key-scopes.js';
 
 import { inkKey } from '../testing/ink-key.js';
@@ -352,7 +354,7 @@ describe('KEY_BINDINGS', () => {
   });
 
   it('places every feature row once', () => {
-    const rows = Object.values(KEY_FEATURES).flatMap(feature => feature.bindings);
+    const rows = Object.values(KEY_FEATURES).flatMap((feature): readonly KeyBinding<KeyAction>[] => feature.bindings);
     const placed = rows.map(row => KEY_BINDINGS.filter(binding => binding === row).length);
     const sections = HELP_SECTIONS.map(section => section.id);
 
@@ -405,7 +407,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
         'up/down move  enter open  / find  J/K reorder  m message  a approve  b back to stage  ? help  </>/= height  v task graph  g graph  space/z fold  V vim',
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
-    { scope: 'gate', expected: 'up/down move  enter pick  a submit  esc back to list  ? help' },
+    { scope: 'gate', expected: 'up/down move  enter pick  a submit  esc back to list  w boards  ? help' },
     { scope: 'gate-input', expected: 'enter/esc done' },
     { scope: 'gate-confirm', expected: 'y send  n/esc cancel' },
     { scope: 'tabs', expected: 'left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help' },

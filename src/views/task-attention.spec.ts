@@ -193,12 +193,15 @@ describe('buildAttention', () => {
     });
   });
 
-  it('carries the note of an awaiting task whose gate fac holds', () => {
+  it.each([
+    { why: 'whose gate fac holds', flag: { gateHeldByFac: true as const } },
+    { why: 'whose beforeGate command failed', flag: { beforeGateFailed: true as const } },
+  ])('carries the note of an awaiting task $why', ({ flag }) => {
     const view = taskView('T-001', {
       status: 'awaiting_gate',
       stage: 'plan',
       note: 'Approve. Over the cap.',
-      gateHeldByFac: true,
+      ...flag,
     });
 
     expect(buildAttention(sources({ view, gateJson: GateFixture.validGateFile('plan') }))).toMatchObject({

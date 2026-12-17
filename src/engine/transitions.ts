@@ -19,9 +19,17 @@ import { settleLowEffortFix, startLowEffortFix } from './low-effort-fix.js';
 import { RESUMABLE_STATUSES, resumeFromProblem, stagesBetween } from './resume-stage.js';
 import { findStage, nextStage, requireStage, stageIndex } from './stage-lookup.js';
 
+type PassResult = Extract<StageResult, { kind: 'pass' }>;
+
 type Transition = { task: TaskState; effect: InboxEffect };
 
 const NO_EFFECT: InboxEffect = { kind: 'none' };
+
+function withoutGateMarkers(task: TaskState): TaskState {
+  const { gateHeldByFac: _held, beforeGateFailed: _failed, ...rest } = task;
+
+  return rest;
+}
 
 function withConflictFix(task: TaskState, fix: ConflictFix | undefined): TaskState {
   const { conflictFix: _fix, ...rest } = task;
@@ -70,14 +78,14 @@ function moveToNext(task: TaskState, workflow: Workflow): TaskState {
 }
 
 function advance(task: TaskState, workflow: Workflow): TaskState {
-  const { note: _note, gateHeldByFac: _held, pendingFeedback: _feedback, ...rest } = task;
+  const { note: _note, pendingFeedback: _feedback, ...rest } = withoutGateMarkers(task);
 
   return moveToNext(rest, workflow);
 }
 
 /** From here on stageSkipReason skips every stage but cleanup. */
 function withNoChanges(task: TaskState, noChanges: NoChanges): TaskState {
-  const { pendingFeedback: _feedback, gateHeldByFac: _held, conflictFix: _fix, lastFailure: _failure, ...rest } = task;
+  const { pendingFeedback: _feedback, conflictFix: _fix, lastFailure: _failure, ...rest } = withoutGateMarkers(task);
 
   return { ...rest, noChanges, note: noChangesNote(noChanges) };
 }
@@ -90,8 +98,8 @@ function applyNoChanges(
   return moveToNext(withNoChanges(task, { by: persona, stage: task.stage, reason }), workflow);
 }
 
-function awaitGate(task: TaskState, notes: { stageNote?: string; gateNote?: string; gateHeldByFac?: true }): TaskState {
-  const { pendingFeedback: _feedback, gateHeldByFac: _held, ...rest } = task;
+function awaitGate(task: TaskState, notes: Omit<PassResult, 'kind' | 'needsHuman'>): TaskState {
+  const { pendingFeedback: _feedback, ...rest } = withoutGateMarkers(task);
   const note = notes.stageNote ?? `Approve or reply to continue past "${task.stage}"`;
   const withGateNote = notes.gateNote === undefined ? note : `${note}. ${notes.gateNote}`;
 
@@ -100,6 +108,7 @@ function awaitGate(task: TaskState, notes: { stageNote?: string; gateNote?: stri
     status: 'awaiting_gate',
     note: withGateNote,
     ...(notes.gateHeldByFac === undefined ? {} : { gateHeldByFac: notes.gateHeldByFac }),
+    ...(notes.beforeGateFailed === undefined ? {} : { beforeGateFailed: notes.beforeGateFailed }),
   };
 }
 
@@ -109,7 +118,7 @@ export function waitsAtGate(gate: Gate, needsHuman: boolean | undefined): boolea
 }
 
 /** Whether the stage passed and its task will wait at the gate. */
-export function isWaitingPass(stage: Stage, result: StageResult): result is Extract<StageResult, { kind: 'pass' }> {
+export function isWaitingPass(stage: Stage, result: StageResult): result is PassResult {
   return result.kind === 'pass' && waitsAtGate(stage.gate, result.needsHuman);
 }
 
@@ -123,7 +132,7 @@ function clearPassedFailure(task: TaskState): TaskState {
   return rest;
 }
 
-function applyPass(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'pass' }>): TaskState {
+function applyPass(task: TaskState, workflow: Workflow, result: PassResult): TaskState {
   const gate = requireStage(workflow, task.stage).gate;
   const cleared = closeConflict(clearPassedFailure(task), workflow);
   const passed = { ...cleared, conflictLoops: { ...task.conflictLoops, [task.stage]: 0 } };
@@ -309,7 +318,7 @@ function atGate(task: TaskState, stage: string): boolean {
 }
 
 function revise(task: TaskState, text: string, now: string): Transition {
-  const { note: _note, gateHeldByFac: _held, conflictFix: _fix, ...rest } = settleLowEffortFix(task);
+  const { note: _note, conflictFix: _fix, ...rest } = withoutGateMarkers(settleLowEffortFix(task));
 
   return {
     task: { ...rest, status: 'ready', pendingFeedback: text, updatedAt: now },
@@ -346,7 +355,7 @@ function cancel(task: TaskState, event: Extract<InboxEvent, { type: 'cancel' }>,
   if (TERMINAL_STATUSES.has(task.status)) {
     return ignored(task);
   }
-  const { pendingFeedback: _feedback, gateHeldByFac: _held, ...rest } = withoutHeldSince(task);
+  const { pendingFeedback: _feedback, ...rest } = withoutGateMarkers(withoutHeldSince(task));
 
   return {
     task: { ...rest, status: 'cancelled', note: holdNote('cancelled', event.source, event.reason), updatedAt: now },
@@ -436,7 +445,7 @@ function split(task: TaskState, input: { stage: string; tasks: readonly string[]
   if (!atGate(task, input.stage)) {
     return ignored(task);
   }
-  const { pendingFeedback: _feedback, gateHeldByFac: _held, ...rest } = task;
+  const { pendingFeedback: _feedback, ...rest } = withoutGateMarkers(task);
 
   return {
     task: { ...rest, status: 'split', note: `split into ${input.tasks.join(', ')}`, updatedAt: input.now },

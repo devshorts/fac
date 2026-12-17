@@ -54,6 +54,7 @@ export interface TaskViewOptions {
   size?: TaskSizing;
   note?: string;
   gateHeldByFac?: true;
+  beforeGateFailed?: true;
   artifactUrl?: string;
   /** Defaults to false. */
   boardsUnpublished?: boolean;
@@ -115,6 +116,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       ...(options.note === undefined ? {} : { note: options.note }),
       ...(options.heldSince === undefined ? {} : { heldSince: options.heldSince }),
       ...(options.gateHeldByFac === undefined ? {} : { gateHeldByFac: options.gateHeldByFac }),
+      ...(options.beforeGateFailed === undefined ? {} : { beforeGateFailed: options.beforeGateFailed }),
       ...(options.lastFailure === undefined ? {} : { lastFailure: options.lastFailure }),
     },
     driverAlive,

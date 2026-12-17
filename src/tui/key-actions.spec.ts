@@ -322,6 +322,7 @@ async function press(
     linkOpener: { open: url => void pressed.opened.push(url) },
     controls: pressed.controls,
     stagePicker: new RecordingStagePicker(),
+    gateBoards: { links: [], highlightedBoard: undefined, open: url => void pressed.opened.push(url) },
     ...request.deps,
   });
 

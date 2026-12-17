@@ -1,3 +1,4 @@
+import type { BoardLink } from '../../views/gate-boards.js';
 import type { Attention } from '../../views/task-attention.js';
 import type { ScrollWindow } from '../text/scroll-window.js';
 import type { StyledLine } from '../text/styled-text.js';
@@ -19,6 +20,7 @@ export interface DetailPaneBuild extends Omit<DetailPaneRequest, 'gatePanel' | '
   /** The highlight, picks and text of the pane's own valid gate. */
   readonly gateState: (target: GateTarget) => GatePanelState;
   readonly gateFocus: GatePanelFocus;
+  readonly boardLinks: (target: GateTarget) => readonly BoardLink[];
   readonly layout: Pick<DashboardLayout, 'detailRows' | 'detailWidth'>;
   readonly stored: DetailScroll | undefined;
 }
@@ -37,7 +39,14 @@ export function gateTargetOf(taskId: string, attention: Attention): GateTarget |
   return attention.kind === 'gate' ? { taskId, gate: attention.gate } : undefined;
 }
 
-export function buildDetailPane({ gateState, gateFocus, layout, stored, ...request }: DetailPaneBuild): DetailPane {
+export function buildDetailPane({
+  gateState,
+  gateFocus,
+  boardLinks,
+  layout,
+  stored,
+  ...request
+}: DetailPaneBuild): DetailPane {
   const { detailWidth: width, detailRows: rows } = layout;
   const taskId = request.view.task.id;
   const { attention } = request;
@@ -46,7 +55,14 @@ export function buildDetailPane({ gateState, gateFocus, layout, stored, ...reque
   const panel =
     target === undefined || attention.kind !== 'gate'
       ? NO_GATE_PANEL
-      : gatePanelLines({ gate: target.gate, note: attention.note, state: gateState(target), focus: gateFocus, width });
+      : gatePanelLines({
+          gate: target.gate,
+          note: attention.note,
+          boards: boardLinks(target),
+          state: gateState(target),
+          focus: gateFocus,
+          width,
+        });
 
   const { lines, promptIndex } = detailPaneLines({ ...request, gatePanel: panel.lines, width, height: rows });
   const extent = { ...gateIdentity({ taskId, gate: target?.gate }), lineCount: lines.length, promptIndex, rows };

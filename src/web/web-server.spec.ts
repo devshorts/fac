@@ -10,7 +10,7 @@ import { buildProgram } from '../cli/program.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { CapturingCliContext } from '../testing/capturing-cli-context.js';
 import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
-import { STORE_QUESTION } from '../testing/gate-fixture.js';
+import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
 import { SettableClockEnv } from '../testing/settable-clock-env.js';
 import { WebFixture } from '../testing/web-fixture.js';
 import { EventStreamReader, rawRequest } from '../testing/web-test-client.js';
@@ -230,6 +230,67 @@ describe('startWebServer over fixture tasks', () => {
     expect(text).toContain('event: tasks');
     expect(body.tasks.map(row => row.view.task).find(task => task.id === 'T-004')?.title).toBe('New title');
     await events.cancel();
+  });
+});
+
+describe('GET /tasks/:id/boards/:name', () => {
+  const BOARD = '<!doctype html><p>Dense</p>';
+
+  /** A server over a task whose design/ holds the board `dense`. */
+  async function openBoards(): Promise<{ taskDir: string; get: (pathname: string) => Promise<Response> }> {
+    const fixture = await WebFixture.create(GateFixture.boardsGate());
+    onTestFinished(() => fixture.dispose());
+    const taskDir = fixture.app.paths.taskDir('T-001');
+    fs.mkdirSync(path.join(taskDir, 'design'));
+    fs.writeFileSync(path.join(taskDir, 'design', 'dense.dc.html'), BOARD);
+
+    const server = await startWebServer({
+      app: fixture.app,
+      env: fixedClock(),
+      port: 0,
+      watch: FAST_WATCH,
+      assetsDir: taskDir,
+    });
+
+    onTestFinished(() => server.close());
+
+    return { taskDir, get: pathname => fetch(new URL(pathname, server.url)) };
+  }
+
+  it('serves a board as a page that can run no script and load nothing', async () => {
+    const { get } = await openBoards();
+
+    const response = await get('/tasks/T-001/boards/dense');
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(BOARD);
+    expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+
+    expect(response.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox"
+    );
+  });
+
+  it.each([
+    { name: 'an unknown board', pathname: '/tasks/T-001/boards/airy', error: 'no board airy' },
+    { name: 'a path', pathname: '/tasks/T-001/boards/..%2Fbrief', error: 'no board ../brief' },
+    { name: 'an unknown task', pathname: '/tasks/T-999/boards/dense', error: 'no task T-999' },
+  ])('answers 404 for $name', async ({ pathname, error }) => {
+    const { get } = await openBoards();
+
+    const response = await get(pathname);
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error });
+  });
+
+  it('does not follow a link out of design/', async () => {
+    const { taskDir, get } = await openBoards();
+    fs.symlinkSync(path.join(taskDir, 'brief.md'), path.join(taskDir, 'design', 'brief.dc.html'));
+
+    expect((await get('/tasks/T-001/boards/brief')).status).toBe(404);
   });
 });
 

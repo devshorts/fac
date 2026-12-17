@@ -14,6 +14,7 @@ function tasting(persona: string, round: number, overrides: Partial<RunRecord> =
 }
 
 const setup = run('setup', { kind: 'setup' });
+const beforeGate = run('before-gate', { kind: 'before-gate' });
 const skipped = run('skipped', { kind: 'skipped', logPath: undefined });
 
 describe('latestRound', () => {
@@ -36,6 +37,11 @@ describe('latestRound', () => {
       expected: ['salt-1', 'heat-1'],
     },
     {
+      name: 'a before-gate run after the round, which does not count',
+      runs: [tasting('salt', 1), tasting('heat', 1), beforeGate],
+      expected: ['salt-1', 'heat-1'],
+    },
+    {
       name: 'a second run of one persona, which takes the place of its first',
       runs: [tasting('salt', 1), tasting('salt', 1, { runId: 'salt-late' }), tasting('heat', 1)],
       expected: ['salt-late', 'heat-1'],
@@ -53,6 +59,11 @@ describe('latestRuns', () => {
     { name: 'a command after a round', runs: [tasting('salt', 1), tasting('heat', 1), plated], expected: ['plate'] },
     { name: 'a skipped stage after a round', runs: [tasting('salt', 1), skipped], expected: ['skipped'] },
     { name: 'a setup run after a round', runs: [tasting('salt', 1), setup], expected: ['setup'] },
+    {
+      name: 'a before-gate run after a round, which does not count',
+      runs: [tasting('salt', 1), tasting('heat', 1), beforeGate],
+      expected: ['salt-1', 'heat-1'],
+    },
     {
       name: 'a round of several personas',
       runs: [tasting('salt', 1), tasting('salt', 2), tasting('heat', 2), tasting('sour', 2)],

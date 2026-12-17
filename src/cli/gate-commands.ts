@@ -15,6 +15,8 @@ import {
   stageMarkdownFiles,
 } from '../tasks/gate-questions.js';
 import { parseGateAnswers } from '../tasks/gate-reply.js';
+import { type BoardLink, boardLinkLabel, gateBoardLinks } from '../views/gate-boards.js';
+import { localBoardUrl } from '../views/local-board-url.js';
 import { answerCommandLine } from '../views/task-commands.js';
 import { formatOnboardingReview } from './onboarding-review-text.js';
 import { requestSource, SOURCE_OPTION } from './request-source.js';
@@ -48,8 +50,11 @@ export function questionsCommand(context: CliContext): CommandSpec {
       const onboarding = app.onboardingReview(taskId, { color: context.io.isTerminal });
       const review = onboarding === undefined ? undefined : formatOnboardingReview(onboarding);
 
+      const taskDir = app.paths.taskDir(taskId);
+      const boards = gateBoardLinks(gate, name => localBoardUrl({ taskId, taskDir, name }, undefined));
+
       context.io.out(
-        formatGateQuestions(gate, { taskId, taskDir: app.paths.relativeTaskDir(taskId), files, note, review })
+        formatGateQuestions(gate, { taskId, taskDir: app.paths.relativeTaskDir(taskId), files, boards, note, review })
       );
     },
   };
@@ -137,6 +142,8 @@ export interface GateQuestionsTarget {
   taskDir: string;
   /** Markdown files the stage writes for humans. */
   files: readonly string[];
+  /** The canvas or the boards, printed under the heading. */
+  boards: readonly BoardLink[];
   /** Printed on the line after the heading when defined. */
   note?: string;
   /** Printed after the questions and before the answer hints when defined (fac onboard's review). */
@@ -147,7 +154,8 @@ export interface GateQuestionsTarget {
 export function formatGateQuestions(gate: GateQuestions, target: GateQuestionsTarget): string {
   const title = `${target.taskId} waits at "${gate.stage}": ${gate.summary}`;
   const notes = [target.note, hasUnpublishedBoards(gate) ? BOARDS_NOT_PUBLISHED : undefined];
-  const heading = [title, ...notes.filter(line => line !== undefined)].join('\n');
+  const links = target.boards.map(link => `${boardLinkLabel(link)}: ${link.url}`);
+  const heading = [title, ...notes.filter(line => line !== undefined), ...links].join('\n');
   const [first] = gate.questions;
   if (first === undefined) {
     const files = describeMarkdownFiles(target.files);

@@ -6,11 +6,12 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { fileURLToPath } from 'node:url';
 
-import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { ApiError } from './web-api-contracts.js';
 
 import { FactoryError } from '../engine/errors.js';
+import { BOARD_CONTENT_SECURITY_POLICY, readBoard } from './board-page.js';
 import { EventStreams } from './event-streams.js';
 import { RunLogCaches } from './run-log-caches.js';
 import { TaskChangeWatcher, type WatchOptions } from './task-change-watcher.js';
@@ -79,11 +80,40 @@ const readOnly: MiddlewareHandler = async (c, next) => {
 const securityHeaders: MiddlewareHandler = async (c, next) => {
   await next();
   c.header('X-Content-Type-Options', 'nosniff');
-  c.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+  if (c.res.headers.get('Content-Security-Policy') === null) {
+    c.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+  }
   if (c.req.path.startsWith('/api/')) {
     c.header('Cache-Control', 'no-store');
   }
 };
+
+/** Runs `respond` with the task; 404 when no task has the id. */
+function withTask(c: Context, app: FactoryAppApi, respond: (view: TaskView) => Response): Response {
+  const id = c.req.param('id') ?? '';
+  try {
+    return respond(app.getTask(id));
+  } catch (error) {
+    if (error instanceof FactoryError) {
+      return apiError(c, 404, `no task ${id}`);
+    }
+    throw error;
+  }
+}
+
+function boardResponse(c: Context, taskDir: string): Response {
+  const name = c.req.param('name') ?? '';
+  const board = readBoard(taskDir, name);
+  if (board === undefined) {
+    return apiError(c, 404, `no board ${name}`);
+  }
+
+  return c.body(board, 200, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Security-Policy': BOARD_CONTENT_SECURITY_POLICY,
+  });
+}
 
 function routes(options: WebServerOptions, streams: EventStreams, port: () => number): Hono {
   const { app, env } = options;
@@ -93,17 +123,11 @@ function routes(options: WebServerOptions, streams: EventStreams, port: () => nu
   web.get('/api/tasks', c => c.json(app.listTasks()));
   web.get('/api/dashboard', c => c.json(buildDashboardResponse(app, logs)));
 
-  web.get('/api/tasks/:id', c => {
-    const id = c.req.param('id');
-    try {
-      return c.json(buildTaskDetailResponse(app, logs, { view: app.getTask(id), now: env.now() }));
-    } catch (error) {
-      if (error instanceof FactoryError) {
-        return apiError(c, 404, `no task ${id}`);
-      }
-      throw error;
-    }
-  });
+  web.get('/api/tasks/:id', c =>
+    withTask(c, app, view => c.json(buildTaskDetailResponse(app, logs, { view, now: env.now() })))
+  );
+
+  web.get('/tasks/:id/boards/:name', c => withTask(c, app, view => boardResponse(c, app.paths.taskDir(view.task.id))));
 
   web.get('/api/events', c => streams.respond(c));
   web.get('/', serveStatic({ root: options.assetsDir, path: 'index.html' }));

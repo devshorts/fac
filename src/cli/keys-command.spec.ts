@@ -70,12 +70,13 @@ describe('fac keys', () => {
 
     expect(lines).toContain('  focus-gate         right/l/tab');
 
-    expect(lines.slice(start + 1, start + 10)).toEqual([
+    expect(lines.slice(start + 1, start + 11)).toEqual([
       '  gate-up            up/k',
       '  gate-down          down/j',
       '  gate-pick          enter/space',
       '  gate-submit        a',
       '  gate-leave         esc/left/h',
+      '  open-boards        w',
       '  toggle-mouse       M',
       '  help               ?',
       '  toggle-edit-mode   V',

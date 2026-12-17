@@ -29,6 +29,8 @@ export type StageResult =
       gateNote?: string;
       /** fac, not the stage's persona, holds the task at its gate (a size cap or a proposed split); gateNote says why. */
       gateHeldByFac?: true;
+      /** The stage's beforeGate command failed or timed out; gateNote ends with its reason. */
+      beforeGateFailed?: true;
     }
   | { kind: 'fail'; reason: string; failureContext: string }
   /** A command printed a `rebase conflict:` line (engine/rebase-conflict.ts) and exited non-zero. */
@@ -117,7 +119,7 @@ export type InboxEffect =
  * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).
  * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate; else ignored.
  * split(stage,tasks): if awaiting_gate and stage === task.stage -> split, note `split into <tasks joined by ", ">`,
- *   pendingFeedback and gateHeldByFac dropped; else ignored.
+ *   pendingFeedback, gateHeldByFac and beforeGateFailed dropped; else ignored.
  * reply(stage,text): if awaiting_gate and stage matches -> status ready, conflictFix removed, the stage's active
  *   lowEffortFixes entry becomes spent, effect revise; else ignored.
  * message(text): any status -> effect chat, state unchanged; a gate stays open.
@@ -132,8 +134,8 @@ export type InboxEffect =
  * cancel: any status except done|cancelled|split -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback
  *   and heldSince dropped. Ignored on done, cancelled and split.
  * done(source,reason): awaiting_gate|paused|blocked|failed -> ready with noChanges and note set and
- *   pendingFeedback/gateHeldByFac/conflictFix/lastFailure removed, as for a no-changes result; from awaiting_gate at
- *   the next stage, else at the same one, which is then skipped. Ignored otherwise.
+ *   pendingFeedback/gateHeldByFac/beforeGateFailed/conflictFix/lastFailure removed, as for a no-changes result; from
+ *   awaiting_gate at the next stage, else at the same one, which is then skipped. Ignored otherwise.
  * rename(title): any status -> title set, effect none.
  * Ignored events still return {task with updatedAt unchanged, effect none}.
  */

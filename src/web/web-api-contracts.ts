@@ -1,6 +1,7 @@
 import type { TaskView } from '../engine/task-view.js';
 import type { GateQuestions } from '../tasks/gate-questions.js';
 import type { ChatEntry } from '../views/chat-model.js';
+import type { BoardLink } from '../views/gate-boards.js';
 import type { PullRequestRef } from '../views/pull-request-ref.js';
 import type { StageTimeline } from '../views/stage-timeline.js';
 import type { Artifact } from '../views/task-artifacts.js';
@@ -13,8 +14,14 @@ import type { TaskStats } from '../views/task-stats.js';
  */
 
 export type TaskGate =
-  /** answerCommands: question id -> `fac answer` command line. */
-  | { kind: 'questions'; questions: GateQuestions; answerCommands: Record<string, string> }
+  | {
+      kind: 'questions';
+      questions: GateQuestions;
+      /** Question id -> `fac answer` command line. */
+      answerCommands: Record<string, string>;
+      /** Board urls are paths on this server. */
+      boards: readonly BoardLink[];
+    }
   /** The FactoryError message of app.gateQuestions. */
   | { kind: 'problem'; message: string };
 

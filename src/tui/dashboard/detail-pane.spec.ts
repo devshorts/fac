@@ -19,6 +19,7 @@ function buildOf(gate: GateQuestions | undefined, overrides: Partial<DetailPaneB
     attention: gate === undefined ? { kind: 'none' } : { kind: 'gate', stage: gate.stage, gate },
     gateState: target => initialGatePanel(target.gate),
     gateFocus: 'none',
+    boardLinks: () => [],
     prompt: { draft: EMPTY_EDITOR, focused: false, focusKey: 'm' },
     changeSize: undefined,
     decisions: [],

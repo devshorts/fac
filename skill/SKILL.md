@@ -33,7 +33,7 @@ This prints an array of TaskView objects. The fields that matter:
 - `gate`: the gate of the current stage (`auto`, `human`, `if-needed`)
 - `driverAlive`: a driver process is working on it now
 - `artifactUrl`: the published design canvas of the task, once recorded
-- `boardsUnpublished`: the current gate has design boards that nobody has published yet
+- `boardsUnpublished`: the current gate has design boards that are not on claude.ai; `task.note` gives the reason when publishing failed
 
 A task in `awaiting_tasks` has started and waits before its next stage until the tasks in `waitsFor` are done. It goes
 on by itself, so it needs the user only when a list in `ended` is not empty: ask whether to drop that dependency with
@@ -125,9 +125,11 @@ Claude session did it, and give the reason.
 
 ## Publish design boards
 
-Before presenting a gate whose `fac questions <id> --json` has `artifact.boards` and no
-`artifact.published`, publish the boards. The designer drafts them but cannot publish them;
-you can. The boards are `.factory/tasks/<id>/design/<name>.dc.html`, one per name in
+In the shipped workflow fac publishes the boards itself before the task waits, on a private canvas
+of the task. So publish the boards only when that failed: `fac questions <id> --json` has
+`artifact.boards` and no `artifact.published`, and `task.note` gives the reason. When `task.note`
+gives no reason, fac did not try, because this repo may keep its boards local: ask the user before
+you publish. The boards are `.factory/tasks/<id>/design/<name>.dc.html`, one per name in
 `artifact.boards`, and `.factory/tasks/<id>/design/canvas.json` gives each board's title and
 position.
 
@@ -149,7 +151,7 @@ position.
    `preview` of its own and whose description ends with `(board: <name>)`, use the AskUserQuestion
    `preview` of that option when it helps the user compare.
 
-If you cannot publish, say so and present the gate anyway; the user can read `design.md`.
+If you cannot publish, say so and present the gate anyway. `fac questions <id>` prints a link to each local board.
 
 ## Present a gate
 
@@ -197,13 +199,13 @@ fac reply <id> "<answer>" --source skill   # change the split or the plan; the s
 **It exits 1** (no usable gate.json, or a command stage). Read the files the message names in
 the task folder, `.factory/tasks/<id>/`:
 
-| stage            | read                                                                                                                          |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| plan, synthesize | `plan.md`, then `questions.md` if present                                                                                     |
-| design           | `design.md`: show the published canvas link first (publish the boards first when they are unpublished), then the Open choices |
-| ci               | `ci.md` and the pull request (`gh pr view <task.branch>`); this is the merge gate, and approving merges the PR                |
-| review           | `review.md`                                                                                                                   |
-| any              | `brief.md` for the original request, `task.note` for why it stopped                                                           |
+| stage            | read                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| plan, synthesize | `plan.md`, then `questions.md` if present                                                                                 |
+| design           | `design.md`: show the published canvas link first (the boards are in `design/` when there is none), then the Open choices |
+| ci               | `ci.md` and the pull request (`gh pr view <task.branch>`); this is the merge gate, and approving merges the PR            |
+| review           | `review.md`                                                                                                               |
+| any              | `brief.md` for the original request, `task.note` for why it stopped                                                       |
 
 Show the user the parts they must decide on: open questions word for word, the plan's
 approach and contracts in short form, the design choices, or the review findings. Quote

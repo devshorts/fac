@@ -1,8 +1,15 @@
-import type { RunRecord } from './task-state.js';
+import type { RunKind, RunRecord } from './task-state.js';
 
-/** The stage's own runs; a setup run is recorded at the stage it ran before. */
+const AROUND_STAGE: ReadonlySet<RunKind> = new Set(['before-gate', 'setup']);
+
+/** False for setup and beforeGate commands, which are recorded at the stage they ran before or after. */
+export function isStageWork(run: Pick<RunRecord, 'kind'>): boolean {
+  return !AROUND_STAGE.has(run.kind);
+}
+
+/** The stage's own runs. */
 export function stageRuns(runs: readonly RunRecord[], stage: string): RunRecord[] {
-  return runs.filter(run => run.stage === stage && run.kind !== 'setup');
+  return runs.filter(run => run.stage === stage && isStageWork(run));
 }
 
 /**
@@ -25,9 +32,12 @@ export function latestRound(runs: readonly RunRecord[], stage: string): RunRecor
   return [...newest.values()];
 }
 
-/** The runs that say where the task stands: the latest round when the last run is a persona's, else the last run alone. */
+/**
+ * The runs that say where the task stands: the latest round when the last run is a persona's, else the last run alone.
+ * A before-gate run says nothing, because it changes no result.
+ */
 export function latestRuns(runs: readonly RunRecord[]): RunRecord[] {
-  const last = runs.at(-1);
+  const last = runs.findLast(run => run.kind !== 'before-gate');
   if (last === undefined) {
     return [];
   }

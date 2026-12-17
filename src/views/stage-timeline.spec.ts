@@ -67,23 +67,25 @@ describe('buildStageTimeline stages', () => {
     expect(timeline).toMatchObject({ workingMs: 0, waitingMs: 0 });
   });
 
-  it('counts setup in the time but not in the run count, and leaves skipped runs out', () => {
+  it('counts setup and before-gate runs in the time but not in the run count, and leaves skipped runs out', () => {
     const timeline = timelineOf({
       stage: 'cook',
       runs: [
         run({ stage: 'cook', kind: 'setup', from: 0, to: 10 }),
         run({ stage: 'cook', kind: 'skipped', from: 10, to: 10 }),
         run({ stage: 'cook', persona: 'chef', from: 10, to: 40 }),
+        run({ stage: 'cook', kind: 'before-gate', from: 40, to: 45 }),
       ],
     });
 
     const cook = stageOf(timeline, 'cook');
 
-    expect(cook).toMatchObject({ wallMs: 40_000, runCount: 1 });
+    expect(cook).toMatchObject({ wallMs: 45_000, runCount: 1 });
 
     expect(cook.runs.map(({ kind, durationMs }) => ({ kind, durationMs }))).toEqual([
       { kind: 'setup', durationMs: 10_000 },
       { kind: 'persona', durationMs: 30_000 },
+      { kind: 'before-gate', durationMs: 5000 },
     ]);
   });
 });

@@ -2,7 +2,7 @@ import type { InboxEvent, RunKind, RunUsage } from '../tasks/task-state.js';
 
 import { personaEntries, type Stage } from '../config/schema.js';
 import { stageFitsSize } from '../engine/stage-skip.js';
-import { latestRound } from '../tasks/latest-round.js';
+import { isStageWork, latestRound } from '../tasks/latest-round.js';
 import { TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { taskVisits, type Visits } from './send-backs.js';
 import { type StageState, stageStates, taskStageStrip } from './task-stages.js';
@@ -11,7 +11,7 @@ import { type StageRunState, type TimedRun, timedRuns, type TimedRunsInput } fro
 
 export interface StageRunTiming {
   readonly runId: string;
-  /** 'setup' is kept, 'skipped' is dropped. */
+  /** 'setup' and 'before-gate' are kept, 'skipped' is dropped. */
   readonly kind: RunKind;
   readonly persona: string | undefined;
   /** ISO. */
@@ -36,9 +36,9 @@ export interface StageAgentTiming {
 export interface StageTiming {
   readonly stage: string;
   readonly state: StageState;
-  /** Clock time at least one run covers, setup included; undefined: never ran. */
+  /** Clock time at least one run covers, setup and before-gate included; undefined: never ran. */
   readonly wallMs: number | undefined;
-  /** Without setup and skipped runs. */
+  /** Without setup, before-gate and skipped runs. */
   readonly runCount: number;
   /** Times this stage sent the task back to an earlier one. */
   readonly sendBacks: number;
@@ -146,7 +146,7 @@ function stageTiming(progress: { name: string; state: StageState }, context: Tim
     stage: name,
     state,
     wallMs: wallMsOf(runs, context.endMs),
-    runCount: runs.filter(({ run }) => run.kind !== 'setup').length,
+    runCount: runs.filter(({ run }) => isStageWork(run)).length,
     sendBacks: context.visits.sendBacks.get(name) ?? 0,
     usage: stats?.usage ?? {},
     models: stats?.models ?? [],

@@ -4,6 +4,8 @@ import type { FooterItem, KeyBindingSet } from './key-binding-set.js';
 import type { KeyAction } from './key-bindings.js';
 import type { KeyScope } from './key-scopes.js';
 
+import { hasBoards } from '../tasks/gate-questions.js';
+
 /** What a gate changes in the footer of the scope that has the keys. */
 export interface GateFooter {
   /** Drawn before the scope's own items. */
@@ -27,7 +29,7 @@ const HIDDEN_BESIDE_HINT: readonly KeyAction[] = ['search', 'queue-up'];
 
 /**
  * While the list has the keys, the footer starts with the key that moves into the gate. A gate with no questions has
- * nothing to pick, and a prompt over the dashboard has no file to scroll.
+ * nothing to pick, one without boards has none to open, and a prompt over the dashboard has no file to scroll.
  */
 export function gateFooter({ mode, scope, target, keyBindings }: GateFooterRequest): GateFooter {
   if (target === undefined) {
@@ -35,7 +37,12 @@ export function gateFooter({ mode, scope, target, keyBindings }: GateFooterReque
   }
   const noQuestions = target.gate.questions.length === 0;
   if (scope === 'gate') {
-    return noQuestions ? { noQuestions, hidden: ['gate-pick'] } : {};
+    const hidden: readonly KeyAction[] = [
+      ...(noQuestions ? (['gate-pick'] as const) : []),
+      ...(hasBoards(target.gate) ? [] : (['open-boards'] as const)),
+    ];
+
+    return { ...(noQuestions ? { noQuestions } : {}), ...(hidden.length === 0 ? {} : { hidden }) };
   }
   if (scope === 'confirm') {
     return { hidden: ['nav-up'] };

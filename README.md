@@ -263,6 +263,28 @@ any runner, so a stage can start on a local model and end on a frontier one.
 
 Small tasks skip the plan stage, so fac does not check them. It does not compare the finished change with the cap.
 
+### Before a gate
+
+`beforeGate` on a persona stage runs a shell command after the stage passes and before the task waits for you. It does
+not run when the task goes on without waiting. The shipped workflow sets it on the design stage, to publish the boards:
+
+```yaml
+- name: design
+  persona: designer
+  gate: if-needed
+  beforeGate:
+    maxMinutes: 10
+    run: |
+      ...
+```
+
+- **`run`** runs in the worktree with the same `FAC_*` variables as a command stage.
+- **`maxMinutes`** is how long it may take before fac stops it; the default is 10.
+- **When it fails or runs too long, the task still waits.** The gate note ends with the last line it printed.
+
+The shipped command asks a headless `claude` to put the boards on a private claude.ai canvas under your login. It needs
+`claude` logged in to claude.ai. Delete `beforeGate` from the design stage to keep the boards on your machine.
+
 ### Keybindings
 
 Change any dashboard key in `~/.config/fac/keybindings.yml`, or `$XDG_CONFIG_HOME/fac/keybindings.yml` when
@@ -364,6 +386,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | o                            | open the latest agent session in claude/agy (pause or stop the task first); in Links on Overview, open the selected link                                                                                                                                          |
 | c                            | copy the command that resumes the latest agent session; in Links on Overview, copy the selected link                                                                                                                                                              |
 | f                            | open a task file in $EDITOR; press again for the next                                                                                                                                                                                                             |
+| w                            | open the design canvas of the gate, else the board of the highlighted option, else the first board, in the browser                                                                                                                                                |
 | p                            | pause after the current turn, or a task that waits for other tasks; start a queued task, or resume a paused, blocked, failed or stale one; `ctrl+p` in the prompt                                                                                                 |
 | b                            | pick the current or an earlier stage to resume a paused, blocked or failed task from; left/right move, enter resumes, esc cancels                                                                                                                                 |
 | s                            | kill the running stage now; the task pauses                                                                                                                                                                                                                       |
@@ -462,9 +485,9 @@ The six tabs:
   decisions made so far; and the first paragraph of the brief. Decisions lists every entry that `fac decisions <id>`
   prints, oldest first: its UTC time, stage, action, sender (the TUI, a Claude session, the CLI or the queue) and
   detail. After them come the `- <decision> (<who>)` lines from an optional `decisions.md` in the task folder.
-  The designer drafts mockup boards in the task folder but cannot publish them;
-  until a Claude session running the factory skill publishes them and runs `fac artifact <id> --url <url>`, Overview
-  and `fac questions` say the boards are not published yet. The recorded link then leads the Links card and shows as
+  The designer drafts mockup boards in the task folder, and fac publishes them before the design gate (see
+  [Before a gate](#before-a-gate)). The gate, `fac questions` and `fac web` link the canvas, or each local board when
+  publishing failed; `w` opens it. The canvas link also leads the Links card and shows as
   `canvas` in `fac status <id>`. Decisions follows new lines while it is at the bottom.
 - Chat: the whole conversation, oldest first, with a divider at each stage and runs of tool calls folded into
   one line, and a message input at the bottom.

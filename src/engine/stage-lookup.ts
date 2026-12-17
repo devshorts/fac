@@ -1,6 +1,6 @@
 import type { Stage, Workflow } from '../config/schema.js';
-import type { TaskState } from '../tasks/task-state.js';
 
+import { hasFacGateNote, type TaskState } from '../tasks/task-state.js';
 import { FactoryError } from './errors.js';
 
 export function findStage(workflow: Workflow, name: string): Stage | undefined {
@@ -44,12 +44,12 @@ export function flagsReadFrom(workflow: Workflow, stageName: string): string[] {
   return [...new Set(names)];
 }
 
-/** task.note when the task is awaiting_gate at a stage that declares gateNote or whose gate fac holds; else undefined. */
+/** task.note when the task is awaiting_gate at a stage that declares gateNote, or when hasFacGateNote; else undefined. */
 export function declaredGateNote(workflow: Workflow, task: TaskState): string | undefined {
   if (task.status !== 'awaiting_gate') {
     return undefined;
   }
   const declares = findStage(workflow, task.stage)?.gateNote !== undefined;
 
-  return declares || task.gateHeldByFac === true ? task.note : undefined;
+  return declares || hasFacGateNote(task) ? task.note : undefined;
 }

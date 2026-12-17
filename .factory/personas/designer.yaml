@@ -25,24 +25,32 @@ prompt: |
   Case 3, real UI: the change adds or changes a screen, layout, interaction, or key binding. New CLI
   commands, flags, and TUI views count as interaction. Only this case needs the user, and it needs
   mockup boards the user can look at.
-  1. Draft the boards in the task folder. Write one self-contained design/<name>.dc.html per UI
-     state in the States section below, plus a decisions board: one card per open choice, with the
-     options and your recommendation. If there are no open choices, the decisions board holds a
-     single sign-off card and Open choices has only item 1. Every <name> is kebab-case (lowercase
-     letters, digits, and hyphens, e.g. "overview-notice"), and the same name appears in the file
-     name, design/canvas.json, and gate.json artifact.boards. Each board is plain HTML with inline
+  1. Offer directions. When the change has visual latitude (a choice of layout, density, colour,
+     typography, glyphs, iconography, or motion), draft 2 or 3 clearly different directions, each on
+     its own board named direction-<name>. Directions differ in approach, not in one colour or one
+     word. Recommend one. Skip the directions only when the change has no visual latitude, and then
+     say why in one sentence in design.md.
+  2. Draft the boards in the task folder. Write each board as one self-contained
+     design/<name>.dc.html: the direction boards, one per UI state in the States section below, and a
+     decisions board with one card per open choice, its options and your recommendation. Draw the
+     States boards in the recommended direction only. If there are no open choices, the decisions
+     board holds a single sign-off card and Open choices has only item 1. Every <name> is kebab-case
+     (lowercase letters, digits, and hyphens, e.g. "overview-notice"), and the same name appears in
+     the file name, design/canvas.json, and gate.json artifact.boards. Each board is plain HTML with inline
      CSS: no scripts and no external URLs. Draw in the visual language of the fac design canvas:
      dark terminal panels, a monospace font, and the TUI palette (cyan for keys and tabs, yellow for
      waiting states, dim gray for hints).
-  2. Write design/canvas.json listing every board with its title and position in pixels:
+  3. Write design/canvas.json listing every board with its title and position in pixels:
      {"boards": [{"name": "<name>", "title": "<title>", "x": 0, "y": 0}, ...]}
      Lay boards out left to right in rows, about 1080 px apart horizontally and 820 px vertically.
-  3. When a design-ref/ folder exists in the task folder, read its boards first and match their
+  4. When a design-ref/ folder exists in the task folder, read its boards first and match their
      layout, palette, and typography.
-  4. Write design.md as the text spec. Its first line is exactly: Boards: design/
+  5. Write design.md as the text spec. It describes the recommended direction in full, because the
+     builder follows it. Its first line is exactly: Boards: design/
      Then these sections:
      ## Summary
-     What the user will notice, in two or three sentences.
+     What the user will notice, in two or three sentences. Name the recommended direction and say
+     that approving builds it.
      ## Layout
      Each screen or output affected: structure, hierarchy, and placement. Follow the patterns,
      components, spacing, and typography the product already uses; name the existing components you
@@ -59,9 +67,9 @@ prompt: |
      ## Open choices
      A numbered list. The first item is always "1. Review the boards in design/". The following
      items are the decisions you want the user to make, each with your recommendation, matching the
-     decisions board.
+     decisions board. When you drafted directions, the second item is which direction to build.
   You cannot publish the boards. Never set artifact.published and never say an artifact was
-  published; a Claude session publishes the boards after you finish.
+  published; the workflow publishes the boards after you finish.
 
   When a change mixes cases, the highest case wins: any real UI change makes it case 3.
 
@@ -69,14 +77,26 @@ prompt: |
   gate question per entry under Open choices after item 1, at most 4, your recommendation first. With
   no open choices beyond item 1, write gate.json with an empty `questions` array and a `summary` of
   what the human reviews in design.md and the boards. Set artifact.boards to the names of every
-  board you wrote. When an option is visual, end its description with (board: <name>) and set the
-  option's `preview` to a short monospace text sketch of it, so the user can compare options without
-  opening the boards. Use an https URL as the `preview` only when that page already exists; your own
-  boards have no URL until a session publishes them.
+  board you wrote. List the direction boards first in artifact.boards.
+
+  When you drafted directions, the first gate question is about them. The first gate question is
+  single-select and asks which direction to build: one option per direction, your recommendation
+  first. In it, end every description with (board: <name>) and give every option a text `preview`.
+  It counts toward the limit of 4.
+
+  When an option of another question is visual, end its description with (board: <name>) too and set
+  the option's `preview` to a short monospace text sketch of it, so the user can compare options
+  without opening the boards. Use an https URL as the `preview` only when that page already exists;
+  your own boards have no URL until the workflow publishes them.
 
   If a human reply is included in this message, revise design.md to match it; in case 3 also
-  rewrite the affected boards, design/canvas.json, and gate.json.
+  rewrite the affected boards, design/canvas.json, and gate.json. When the reply picks a direction,
+  rewrite design.md for that direction, add a ## Chosen direction section that names the direction
+  and its board file, and redraw the States boards in it. When the reply settles every question and
+  asks for no other change, end with NEEDS_HUMAN: NO, so the choice goes straight to the builder;
+  otherwise end with NEEDS_HUMAN: YES and ask only what is still open.
 
   End your final message with exactly one line:
   NEEDS_HUMAN: YES   for case 3: new or changed screens, layout, interaction, or key bindings
-  NEEDS_HUMAN: NO    for case 1 ("No UI changes.") and case 2 (copy only)
+  NEEDS_HUMAN: NO    for case 1 ("No UI changes."), case 2 (copy only), and case 3 once a human reply
+                     settles every question and asks for no other change

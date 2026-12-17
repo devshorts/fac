@@ -10,6 +10,7 @@ import { GateFixture } from '../../testing/gate-fixture.js';
 import { lineAt } from '../../testing/line-at.js';
 import { dashboardRows } from '../../views/task-order.js';
 import { gatePanelLines } from '../gate-panel/gate-panel-lines.js';
+import { initialGatePanel } from '../gate-panel/gate-panel-state.js';
 import { EMPTY_EDITOR } from '../line-editor.js';
 import { lineText } from '../text/styled-text.js';
 import { detailPaneLines, type DetailPaneRequest, type PaneInternals } from './detail-pane-lines.js';
@@ -104,7 +105,7 @@ function pausedRequest(overrides: Partial<DetailPaneRequest> = {}): DetailPaneRe
 
 /** The request App builds for a task at a gate whose gate.json is valid. */
 function gateRequest(gate: GateQuestions, overrides: Partial<DetailPaneRequest> = {}): DetailPaneRequest {
-  const panel = gatePanelLines({ gate, highlight: undefined, focusKey: undefined, width: 80 });
+  const panel = gatePanelLines({ gate, state: initialGatePanel(gate), focus: 'none', width: 80 });
 
   return request({
     view: viewAt('awaiting_gate', gate.stage),
@@ -176,10 +177,12 @@ const STATES: Record<string, DetailPaneRequest> = {
   'paused with nothing built': pausedRequest({ briefLead: LONG_LEAD, height: 20 }),
 };
 
+const NARROW_GATE = GateFixture.validGate('plan');
+
 const NARROW_PANEL = gatePanelLines({
-  gate: GateFixture.validGate('plan'),
-  highlight: undefined,
-  focusKey: undefined,
+  gate: NARROW_GATE,
+  state: initialGatePanel(NARROW_GATE),
+  focus: 'none',
   width: 40,
 }).lines;
 

@@ -205,24 +205,55 @@ describe('remapped keys of the gate questions', () => {
 
     await h.press(KEYS.right, 'n');
 
-    expect(h.frame()).toContain(' > Postgres');
+    expect(h.frame()).toContain(' > ( ) Postgres');
     expect(h.footerRow()).toContain('up/n move');
   });
 
   it('names the remapped key that focuses them', async () => {
     const h = await atGate({ dashboard: { 'focus-gate': ['ctrl+g'] } });
-    expect(h.frame()).toContain('ctrl+g: focus the gate');
+    expect(h.footerRow()).toMatch(/^ctrl\+g answer questions {2}/);
 
     await h.press(CTRL_G);
 
-    expect(h.frame()).toContain(' > Redis');
+    expect(h.frame()).toContain(' > ( ) Redis');
   });
 
   it('names no key when none focuses them', async () => {
     const h = await atGate({ dashboard: { 'focus-gate': [] } });
 
     expect(h.frame()).toContain('Waiting at the plan gate');
-    expect(h.frame()).not.toContain('focus the gate');
+    expect(h.footerRow()).not.toContain('answer questions');
+    expect(h.footerRow()).toContain('/ find');
+  });
+
+  it('picks, types, sends and cancels with remapped keys only', async () => {
+    const h = await atGate({
+      gate: { 'gate-pick': ['ctrl+g'], 'gate-submit': ['s'] },
+      'gate-input': { 'gate-text-done': ['ctrl+n'] },
+      'gate-confirm': { 'confirm-yes': ['Y'], 'confirm-no': ['N'] },
+    });
+
+    await h.press(KEYS.right);
+    expect(h.footerRow()).toContain('ctrl+g pick  s submit');
+
+    await h.press(KEYS.enter, 'a');
+    expect(h.frame()).toContain('0 of 2 answered');
+
+    await h.press(KEYS.down, KEYS.down, CTRL_G);
+    expect(h.footerRow().trim()).toBe('ctrl+n done');
+
+    await h.press('z', KEYS.enter, CTRL_N);
+    expect(h.frame()).toContain(' > (x) Other: z');
+
+    await h.press('s');
+    expect(h.statusRow()).toContain('Send 1 of 2 answers for T-001? Y/N');
+    expect(h.footerRow().trim()).toBe('Y send  N cancel');
+
+    await h.press('y', 'N');
+    expect(h.app.answer).not.toHaveBeenCalled();
+
+    await h.press('s', 'Y');
+    expect(h.app.answer).toHaveBeenCalledTimes(1);
   });
 });
 

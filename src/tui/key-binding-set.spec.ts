@@ -146,6 +146,19 @@ describe('KeyBindingSet.footer', () => {
   it.each(['input', 'files-input'] as const)('keeps the send label of an empty %s', scope => {
     expect(DEFAULT_KEY_BINDINGS.footer(scope, { inputEmpty: true })).toEqual(DEFAULT_KEY_BINDINGS.footer(scope));
   });
+
+  it('leaves out the items of hidden actions', () => {
+    const shown = DEFAULT_KEY_BINDINGS.footer('dashboard', { hidden: ['search', 'queue-up'] });
+
+    expect(shown).toEqual(
+      DEFAULT_KEY_BINDINGS.footer('dashboard').filter(({ label }) => label !== 'find' && label !== 'reorder')
+    );
+  });
+
+  it('names what the submit key does in a gate with no questions', () => {
+    expect(DEFAULT_KEY_BINDINGS.footer('gate')).toContainEqual({ key: 'a', label: 'submit' });
+    expect(DEFAULT_KEY_BINDINGS.footer('gate', { noQuestions: true })).toContainEqual({ key: 'a', label: 'approve' });
+  });
 });
 
 describe('KeyBindingSet.helpRows', () => {

@@ -37,6 +37,11 @@ export function revealOption(block: OptionBlock, window: ScrollWindow): number {
   return Math.max(clamp(scroll, lowest, highest), 0);
 }
 
+/** Whether the option's label line is on screen. */
+export function isLabelInView({ labelLine }: OptionBlock, { scroll, viewport }: ScrollWindow): boolean {
+  return labelLine >= scroll && labelLine < scroll + viewport;
+}
+
 function inView(block: OptionBlock, { scroll, viewport }: ScrollWindow): boolean {
   return block.end > scroll && block.start < scroll + viewport;
 }

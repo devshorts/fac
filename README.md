@@ -74,8 +74,10 @@ fac                                        # watch and steer; queued tasks start
 
 Approve the onboarding gate (`fac questions <id>`, then `fac approve <id>`), then commit `.factory/`.
 
-When a task waits on you, press enter in the dashboard to open it and read its files, then press `a`
-(approve, confirmed with `y`) or `r` (reply), or run `fac approve <id>` / `fac reply <id> "..."`.
+When a task waits on you with questions, press `right` in the dashboard (the footer names the key), pick an
+option for each with `enter`, then press `a` and `y` to send the answers. To read the task's files first, press
+`enter` in the list to open it, then `a` (approve, confirmed with `y`) or `r` (reply). From a shell, run
+`fac answer <id>`, `fac approve <id>` or `fac reply <id> "..."`.
 
 `fac decisions <id>` lists what was decided for a task: answers with the options picked, replies,
 approvals, pauses, stops, cancels and resumes, each with who sent it. Without an id it lists every task's decisions,
@@ -188,12 +190,14 @@ tabs:
 ```
 
 - **Contexts** are where a key applies: `dashboard` (the task list), `prompt` (the prompt in its detail pane), `gate`
-  (the gate questions there), `tabs`, `overview`, `text` (Brief and Log), `context` (the list of task folder
+  (the gate questions there), `gate-input` (your own answer to one), `gate-confirm` (the prompt before the answers
+  are sent), `tabs`, `overview`, `text` (Brief and Log), `context` (the list of task folder
   documents), `reader` (the document you opened from it), `files` (the list of files the task changed), `diff` (the
   diff of the selected one), `files-input` (the message input under the diff) and `input` (the Chat input) in the
   task view, `confirm` (the approve prompt), `help`, `graph`, `decisions`, `stage-pick`, `new-task-text` (the typed
   steps of the new-task form) and `new-task-choice` (its pick-one steps). A key changes only in the context you name,
-  so moving `approve` everywhere takes an entry in each context that has it.
+  so moving `approve` everywhere takes an entry in each context that has it. If you remap `confirm`, remap
+  `gate-confirm` too.
 - **A listed action replaces its default keys**; `[]` unbinds it. Actions you leave out keep their defaults.
 - **A key** is optional modifiers (`ctrl`, `alt`, `shift`, `meta`; `meta` is the same as `alt`) joined with `+`,
   then one printable character or one of `up`, `down`, `left`, `right`, `enter`, `esc`, `tab`, `space`,
@@ -201,8 +205,8 @@ tabs:
   character as itself: `K`, `?`. Modifiers must match exactly: `up` does not match shift+up.
 - **Quote the keys.** YAML reads some characters, such as `?`, `>` and `#`, as syntax.
 - **One key, one action** per context. The same key may do different things in different contexts.
-- **In `prompt`, `files-input`, `input` and `new-task-text`, letters are text**, so a character or `space` there needs
-  `ctrl` or `alt`.
+- **In `prompt`, `gate-input`, `files-input`, `input` and `new-task-text`, letters are text**, so a character or
+  `space` there needs `ctrl` or `alt`.
 - `help-close` is any key the help does not use, so you cannot remap it.
 
 An invalid file stops `fac` before the dashboard opens and lists every problem.
@@ -217,54 +221,56 @@ with punctuation such as `/`, so bind `ctrl` with a letter instead. `ctrl+c` alw
 
 Run `fac` and press `?` for this list. These are the defaults; see [Keybindings](#keybindings) to change them.
 
-| key                          | action                                                                                                                                                                            |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| up/k, down/j                 | select a task in the list                                                                                                                                                         |
-| enter                        | open the selected task in the task view; with text in the prompt, send the text                                                                                                   |
-| right/l/tab                  | focus the gate questions in the detail pane; up/k and down/j move through the options, and esc, left or h returns to the list                                                     |
-| /                            | find tasks by id or title as you type; enter keeps the search, esc clears it, and the reorder keys wait until it is cleared                                                       |
-| K/shift+up, J/shift+down     | move the selected queued task up or down one place (option+up/down too)                                                                                                           |
-| T/shift+home, B/shift+end    | move the selected queued task to the top or bottom of the queue                                                                                                                   |
-| x                            | cancel (task view too): press twice; removes worktree, branch and PR. The first press names them; any other key, or a 3 s wait, aborts                                            |
-| <, >, =                      | move the divider between the task list and the detail up or down, or restore the default split                                                                                    |
-| left/h, right/l              | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Context, Files, Log                                                                                        |
-| down/j, enter                | task view, tab bar: focus the tab; on Chat, focus the message input                                                                                                               |
-| up/k, down/j                 | Brief and Log: scroll; up at the top returns to the tab bar                                                                                                                       |
-| tab, shift+tab               | Overview: focus the next or previous card: Stage times, Sent back reason, Now, Changes, Links, Decisions, Brief                                                                   |
-| up/k, down/j                 | Overview: scroll the focused card, or select a link in Links when it has any; esc returns to the tab bar                                                                          |
-| esc                          | step back one level: task file or diff, its list, tab bar, task list; clear the search and the status message or error; close overlays, any prompt, the stage picker and an input |
-| up/k, down/j, right/l, enter | Context: pick a task file, then right/l or enter reads it; esc returns to the list                                                                                                |
-| up/k, down/j, right/l, enter | Files: pick a changed file, then right/l or enter shows its diff; esc returns to the list                                                                                         |
-| [, ]                         | Files, in a diff: select the previous or next hunk                                                                                                                                |
-| e                            | Files, in a diff: show more lines of a long diff                                                                                                                                  |
-| u                            | Files and Overview: read the changes from git again                                                                                                                               |
-| m                            | Files: ask the agent about the selected lines; enter sends, esc closes the input (the draft stays)                                                                                |
-| enter, up/down, tab, esc     | Chat input: enter sends like `fac say`, up/down scroll the history, tab expands folded tool runs, esc leaves the input (the draft stays)                                          |
-| L                            | task view: show the Log tab at the end of the output                                                                                                                              |
-| M                            | mouse mode on or off                                                                                                                                                              |
-| a                            | ask to approve the gate the task waits on; y approves, n or esc cancels                                                                                                           |
-| up/k, down/j                 | approve prompt: scroll the file it opened                                                                                                                                         |
-| r                            | reply to the gate with a one-line answer                                                                                                                                          |
-| R                            | reply to the gate with a longer answer written in $EDITOR                                                                                                                         |
-| t                            | send a message to the agent without changing the task state; in the task view, focus the Chat input                                                                               |
-| n                            | new task: title, brief, size and start, one step at a time                                                                                                                        |
-| o                            | open the latest agent session in claude/agy (pause or stop the task first); in Links on Overview, open the selected link                                                          |
-| c                            | copy the command that resumes the latest agent session; in Links on Overview, copy the selected link                                                                              |
-| f                            | open a task file in $EDITOR; press again for the next                                                                                                                             |
-| p                            | pause after the current turn, or a task that waits for other tasks; start a queued task, or resume a paused, blocked or failed one                                                |
-| b                            | pick the current or an earlier stage to resume a paused, blocked or failed task from; left/right move, enter resumes, esc cancels                                                 |
-| s                            | kill the running stage now; the task pauses                                                                                                                                       |
-| W                            | remove the task worktree (the branch is kept)                                                                                                                                     |
-| A                            | show or hide done and cancelled tasks                                                                                                                                             |
-| v                            | switch the task list between the flat list and a graph of which task waits for which                                                                                              |
-| g                            | show the workflow graph; up/down scroll it, left/right switch between the workflow and files tabs                                                                                 |
-| space                        | in the graph, collapse or expand the tasks that wait only for the selected one                                                                                                    |
-| z                            | in the graph, collapse everything, or expand everything while a task is hidden                                                                                                    |
-| D                            | show the decisions on every task, newest first; up/down scroll them, left/right show one task or all tasks                                                                        |
-| ?                            | show help                                                                                                                                                                         |
-| q                            | quit (tasks keep running)                                                                                                                                                         |
+| key                          | action                                                                                                                                                                                  |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| up/k, down/j                 | select a task in the list                                                                                                                                                               |
+| enter                        | open the selected task in the task view; with text in the prompt, send the text                                                                                                         |
+| right/l/tab                  | answer the gate questions in the detail pane; up/k and down/j move through the options, and esc, left or h returns to the list                                                          |
+| enter/space, a               | gate questions: enter or space picks or clears an option, or types your own answer on Other (enter or esc ends typing); a asks to send the answers, or to approve a gate that asks none |
+| /                            | find tasks by id or title as you type; enter keeps the search, esc clears it, and the reorder keys wait until it is cleared                                                             |
+| K/shift+up, J/shift+down     | move the selected queued task up or down one place (option+up/down too)                                                                                                                 |
+| T/shift+home, B/shift+end    | move the selected queued task to the top or bottom of the queue                                                                                                                         |
+| x                            | cancel (task view too): press twice; removes worktree, branch and PR. The first press names them; any other key, or a 3 s wait, aborts                                                  |
+| <, >, =                      | move the divider between the task list and the detail up or down, or restore the default split                                                                                          |
+| left/h, right/l              | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Context, Files, Log                                                                                              |
+| down/j, enter                | task view, tab bar: focus the tab; on Chat, focus the message input                                                                                                                     |
+| up/k, down/j                 | Brief and Log: scroll; up at the top returns to the tab bar                                                                                                                             |
+| tab, shift+tab               | Overview: focus the next or previous card: Stage times, Sent back reason, Now, Changes, Links, Decisions, Brief                                                                         |
+| up/k, down/j                 | Overview: scroll the focused card, or select a link in Links when it has any; esc returns to the tab bar                                                                                |
+| esc                          | step back one level: task file or diff, its list, tab bar, task list; clear the search and the status message or error; close overlays, any prompt, the stage picker and an input       |
+| up/k, down/j, right/l, enter | Context: pick a task file, then right/l or enter reads it; esc returns to the list                                                                                                      |
+| up/k, down/j, right/l, enter | Files: pick a changed file, then right/l or enter shows its diff; esc returns to the list                                                                                               |
+| [, ]                         | Files, in a diff: select the previous or next hunk                                                                                                                                      |
+| e                            | Files, in a diff: show more lines of a long diff                                                                                                                                        |
+| u                            | Files and Overview: read the changes from git again                                                                                                                                     |
+| m                            | Files: ask the agent about the selected lines; enter sends, esc closes the input (the draft stays)                                                                                      |
+| enter, up/down, tab, esc     | Chat input: enter sends like `fac say`, up/down scroll the history, tab expands folded tool runs, esc leaves the input (the draft stays)                                                |
+| L                            | task view: show the Log tab at the end of the output                                                                                                                                    |
+| M                            | mouse mode on or off                                                                                                                                                                    |
+| a                            | ask to approve the gate the task waits on; y approves, n or esc cancels                                                                                                                 |
+| up/k, down/j                 | approve prompt: scroll the file it opened                                                                                                                                               |
+| r                            | reply to the gate with a one-line answer                                                                                                                                                |
+| R                            | reply to the gate with a longer answer written in $EDITOR                                                                                                                               |
+| t                            | send a message to the agent without changing the task state; in the task view, focus the Chat input                                                                                     |
+| n                            | new task: title, brief, size and start, one step at a time                                                                                                                              |
+| o                            | open the latest agent session in claude/agy (pause or stop the task first); in Links on Overview, open the selected link                                                                |
+| c                            | copy the command that resumes the latest agent session; in Links on Overview, copy the selected link                                                                                    |
+| f                            | open a task file in $EDITOR; press again for the next                                                                                                                                   |
+| p                            | pause after the current turn, or a task that waits for other tasks; start a queued task, or resume a paused, blocked or failed one                                                      |
+| b                            | pick the current or an earlier stage to resume a paused, blocked or failed task from; left/right move, enter resumes, esc cancels                                                       |
+| s                            | kill the running stage now; the task pauses                                                                                                                                             |
+| W                            | remove the task worktree (the branch is kept)                                                                                                                                           |
+| A                            | show or hide done and cancelled tasks                                                                                                                                                   |
+| v                            | switch the task list between the flat list and a graph of which task waits for which                                                                                                    |
+| g                            | show the workflow graph; up/down scroll it, left/right switch between the workflow and files tabs                                                                                       |
+| space                        | in the graph, collapse or expand the tasks that wait only for the selected one                                                                                                          |
+| z                            | in the graph, collapse everything, or expand everything while a task is hidden                                                                                                          |
+| D                            | show the decisions on every task, newest first; up/down scroll them, left/right show one task or all tasks                                                                              |
+| ?                            | show help                                                                                                                                                                               |
+| q                            | quit (tasks keep running)                                                                                                                                                               |
 
-In the Chat and Files inputs, letters are text, so the one-letter keys above work everywhere else.
+In the Chat and Files inputs, and in your own answer to a gate question, letters are text, so the one-letter keys above
+work everywhere else.
 
 The Chat and Files inputs and the prompt in the detail pane wrap long text and grow with it, up to eight rows, or fewer
 in a short terminal. A longer draft shows its end, and `^` at its start means that earlier rows are hidden. Enter sends

@@ -4,7 +4,7 @@ import type { GateQuestions } from '../../tasks/gate-questions.js';
 
 import { taskView } from '../../testing/fake-factory-app.js';
 import { GateFixture } from '../../testing/gate-fixture.js';
-import { gateKey } from '../gate-panel/gate-panel-state.js';
+import { gateKey, initialGatePanel } from '../gate-panel/gate-panel-state.js';
 import { EMPTY_EDITOR } from '../line-editor.js';
 import { lineText } from '../text/styled-text.js';
 import { buildDetailPane, type DetailPaneBuild } from './detail-pane.js';
@@ -16,8 +16,8 @@ function buildOf(gate: GateQuestions | undefined, overrides: Partial<DetailPaneB
   return {
     view: taskView('T-001', { status: gate === undefined ? 'running' : 'awaiting_gate', stage: 'plan' }),
     attention: gate === undefined ? { kind: 'none' } : { kind: 'gate', stage: gate.stage, gate },
-    highlight: undefined,
-    gateFocusKey: undefined,
+    gateState: target => initialGatePanel(target.gate),
+    gateFocus: 'none',
     prompt: { draft: EMPTY_EDITOR, focused: false, focusKey: 'm' },
     changeSize: undefined,
     decisions: [],
@@ -35,18 +35,23 @@ function buildOf(gate: GateQuestions | undefined, overrides: Partial<DetailPaneB
 
 describe('buildDetailPane', () => {
   it('puts the gate panel first, so its block lines index the pane', () => {
-    const { lines, blocks } = buildDetailPane(buildOf(GATE, { gateFocusKey: 'right' }));
+    const { lines, blocks } = buildDetailPane(buildOf(GATE));
     const last = blocks.at(-1);
 
-    expect(lines.slice(0, 1).map(lineText)).toEqual(['Waiting at the plan gate  right: focus the gate']);
+    expect(lines.slice(0, 1).map(lineText)).toEqual(['Waiting at the plan gate  0 of 4 answered']);
     expect(blocks).toHaveLength(20);
-    expect(lines.slice(last?.labelLine, last?.end).map(lineText)).toEqual(['   Other: your own answer']);
+    expect(lines.slice(last?.labelLine, last?.end).map(lineText)).toEqual(['   [ ] Other: your own answer']);
   });
 
-  it('marks the highlighted option', () => {
-    const { lines, blocks } = buildDetailPane(buildOf(GATE, { highlight: { question: 0, option: 1 } }));
+  it("draws the gate's highlight and picks while it has the keys", () => {
+    const gateState: DetailPaneBuild['gateState'] = ({ gate }) => ({
+      highlight: { question: 0, option: 1 },
+      picks: gate.questions.map(() => ({ options: [1], other: EMPTY_EDITOR })),
+    });
 
-    expect(lines.slice(blocks[1]?.labelLine).map(lineText)[0]).toBe(' > Choice 1.2');
+    const { lines, blocks } = buildDetailPane(buildOf(GATE, { gateState, gateFocus: 'options' }));
+
+    expect(lines.slice(blocks[1]?.labelLine).map(lineText)[0]).toBe(' > (x) Choice 1.2');
   });
 
   it('measures the pane its scroll is kept within', () => {

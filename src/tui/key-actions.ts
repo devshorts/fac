@@ -2,8 +2,8 @@ import path from 'node:path';
 
 import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
+import type { GateAnswers } from '../tasks/gate-questions.js';
 import type { Clipboard } from './clipboard.js';
-import type { GateTarget } from './gate-panel/gate-panel-state.js';
 import type { FeatureDeps, KeyActionHandler, StatusReporter } from './key-feature.js';
 import type { StagePickerControl } from './stage-picker/use-stage-picker.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
@@ -17,6 +17,13 @@ import { findQueued } from '../views/task-order.js';
 import { type ArmedCancel, cancelNotice } from './cancel-confirm.js';
 import { draftTemplate, parseDraft } from './editor-draft.js';
 import { editFile, type EditorLauncher, editText } from './editor-launch.js';
+import {
+  type AnsweredCount,
+  answeredCount,
+  gateAnswers,
+  type GatePanelState,
+  type GateTarget,
+} from './gate-panel/gate-panel-state.js';
 import { type CoreAction, type InputOnlyAction, KEY_FEATURES, type KeyAction } from './key-bindings.js';
 import { assertDistinctActions, pressedKey, requireSelected } from './key-feature.js';
 import {
@@ -35,9 +42,19 @@ export type LinePurpose = 'reply' | 'talk';
 
 /** The gate approval waiting for confirm-yes or confirm-no. */
 export interface PendingApproval {
+  readonly kind: 'approve';
   readonly taskId: string;
   readonly stage: string;
 }
+
+/** The answers waiting for confirm-yes or confirm-no. */
+export interface PendingAnswers extends AnsweredCount {
+  readonly kind: 'answer';
+  readonly taskId: string;
+  readonly answers: GateAnswers;
+}
+
+export type PendingConfirm = PendingAnswers | PendingApproval;
 
 export interface TaskGraphControls {
   /** Switches the task list between the flat list and the dependency graph. */
@@ -69,8 +86,10 @@ export interface TuiControls extends TaskGraphControls {
   closeHelp(): void;
   /** Opens the approve prompt and shows the gate's key file. */
   openApproval(pending: PendingApproval): void;
-  /** Closes the approve prompt. */
-  closeApproval(): void;
+  /** Asks on the status row and leaves the screen as it is. */
+  openConfirm(pending: PendingConfirm): void;
+  /** Closes the prompt either of the two opened. */
+  closeConfirm(): void;
   toggleAll(): void;
   /** Opens the search input with the text of the active search. */
   openSearch(): void;
@@ -108,6 +127,12 @@ export interface TuiControls extends TaskGraphControls {
   leaveGate(): void;
   /** Gate panel: highlights the option above (-1) or below (+1), or scrolls one line. */
   stepGate(delta: -1 | 1): void;
+  /** Picks the highlighted option or opens its text input; only reveals an option whose label is out of view. */
+  pickGateOption(): void;
+  /** Ends typing, keeps the text and returns the keys to the options. */
+  finishGateText(): void;
+  /** After the gate was answered or approved: forgets its picks and returns the keys to the list. */
+  closeGate(taskId: string): void;
   /** Shows or hides branch, worktree, session and resume in the detail pane. */
   toggleInternals(): void;
   /** Re-reads the selected task's changes: the detail pane's change size, and the Files tab's diff. */
@@ -137,8 +162,8 @@ export interface TaskGraphDeps {
 export interface KeyActionDeps extends FeatureDeps<KeyAction>, TaskGraphDeps {
   /** The file the next press of the file action opens. */
   readonly nextFile: string | undefined;
-  /** Set while the approve prompt is open. */
-  readonly pendingApproval: PendingApproval | undefined;
+  /** Set while the approve prompt or the prompt before the answers are sent is open. */
+  readonly pendingConfirm: PendingConfirm | undefined;
   /** Set while the new-task form is open. */
   readonly newTaskStep: NewTaskStep | undefined;
   /** Set between the first and second cancel press. */
@@ -149,6 +174,8 @@ export interface KeyActionDeps extends FeatureDeps<KeyAction>, TaskGraphDeps {
   readonly selectedLink: string | undefined;
   /** The selected task's valid gate on the dashboard, focused or not. */
   readonly gateTarget: GateTarget | undefined;
+  /** The state of `gateTarget`; undefined without one. */
+  readonly gatePanel: GatePanelState | undefined;
   readonly launcher: EditorLauncher;
   readonly clipboard: Clipboard;
   readonly linkOpener: LinkOpener;
@@ -427,23 +454,64 @@ function requestApproval(deps: KeyActionDeps): void {
 
     return;
   }
-  deps.controls.openApproval({ taskId: task.id, stage: task.stage });
+  deps.controls.openApproval({ kind: 'approve', taskId: task.id, stage: task.stage });
 }
 
-/** Closes the prompt before approving so a thrown error still leaves the dashboard usable. */
-function approvePending(deps: KeyActionDeps): void {
-  const pending = deps.pendingApproval;
-  if (pending === undefined) {
-    throw new Error('No approval pending.');
+/** Asks to send the gate's answers, or to approve a gate that asks nothing. */
+function submitGate(deps: KeyActionDeps): void {
+  const { gateTarget, gatePanel, controls } = deps;
+  if (gateTarget === undefined || gatePanel === undefined) {
+    throw new Error('No gate to answer.');
   }
-  deps.controls.closeApproval();
-  deps.app.approve(pending.taskId, 'tui');
-  deps.controls.notify(`Approved ${pending.stage} for ${pending.taskId}.`);
+  const { taskId, gate } = gateTarget;
+  if (gate.questions.length === 0) {
+    controls.openConfirm({ kind: 'approve', taskId, stage: gate.stage });
+
+    return;
+  }
+  const count = answeredCount(gate, gatePanel);
+  if (count.answered === 0) {
+    controls.notify(`${taskId}: no question is answered yet.`);
+
+    return;
+  }
+  controls.openConfirm({ kind: 'answer', taskId, ...count, answers: gateAnswers(gate, gatePanel) });
+}
+
+function requirePending(deps: KeyActionDeps): PendingConfirm {
+  if (deps.pendingConfirm === undefined) {
+    throw new Error('Nothing to confirm.');
+  }
+
+  return deps.pendingConfirm;
+}
+
+/** Sends what the prompt asked about; returns the status text. */
+function sendPending(app: FactoryAppApi, pending: PendingConfirm): string {
+  const { taskId } = pending;
+  if (pending.kind === 'answer') {
+    app.answer(taskId, pending.answers, 'tui');
+
+    return `Answered ${taskId}; the stage will revise.`;
+  }
+  app.approve(taskId, 'tui');
+
+  return `Approved ${pending.stage} for ${taskId}.`;
+}
+
+/** Closes the prompt first, so a thrown error leaves the dashboard usable with the picks kept. */
+function confirmPending(deps: KeyActionDeps): void {
+  const pending = requirePending(deps);
+  deps.controls.closeConfirm();
+  const sent = sendPending(deps.app, pending);
+  deps.controls.closeGate(pending.taskId);
+  deps.controls.notify(sent);
 }
 
 function cancelPending(deps: KeyActionDeps): void {
-  deps.controls.closeApproval();
-  deps.controls.notify('Approval cancelled.');
+  const { kind } = requirePending(deps);
+  deps.controls.closeConfirm();
+  deps.controls.notify(kind === 'answer' ? 'Nothing sent; your picks stay.' : 'Approval cancelled.');
 }
 
 function focusPrompt(deps: KeyActionDeps): void {
@@ -576,6 +644,9 @@ const CORE_CHANGES_TASKS: Record<CoreDispatchedAction, boolean> = {
   'gate-up': false,
   'gate-down': false,
   'gate-leave': false,
+  'gate-pick': false,
+  'gate-submit': false,
+  'gate-text-done': false,
   'toggle-internals': false,
   'refresh-changes': false,
   'show-more': false,
@@ -764,7 +835,7 @@ function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActi
       controls.quit();
     },
     'confirm-yes': () => {
-      approvePending(deps);
+      confirmPending(deps);
     },
     'confirm-no': () => {
       cancelPending(deps);
@@ -787,6 +858,15 @@ function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActi
     },
     'gate-leave': () => {
       controls.leaveGate();
+    },
+    'gate-pick': () => {
+      controls.pickGateOption();
+    },
+    'gate-submit': () => {
+      submitGate(deps);
+    },
+    'gate-text-done': () => {
+      controls.finishGateText();
     },
     'toggle-internals': () => {
       controls.toggleInternals();

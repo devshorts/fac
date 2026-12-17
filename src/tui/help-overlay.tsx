@@ -1,5 +1,6 @@
 import { Box } from 'ink';
 
+import type { GateFooter } from './gate-footer.js';
 import type { HelpSection, HelpSectionId } from './key-binding.js';
 import type { KeyScope } from './key-scopes.js';
 import type { helpLayout } from './screen-layout.js';
@@ -113,7 +114,7 @@ function footerSpans(items: readonly FooterItem[]): Span[] {
   ]);
 }
 
-export interface KeyFooterProps {
+export interface KeyFooterProps extends GateFooter {
   readonly scope: KeyScope;
   /** The text input of the scope holds nothing to send. */
   readonly inputEmpty: boolean;
@@ -123,8 +124,9 @@ export interface KeyFooterProps {
 }
 
 /** The keys of the focused level on one row: key cyan, label dim, cut to the width. */
-export function KeyFooter({ scope, inputEmpty, taskCancellable, width }: KeyFooterProps) {
-  const items = useKeyBindings().footer(scope, { inputEmpty, taskCancellable });
+export function KeyFooter({ scope, lead, width, ...state }: KeyFooterProps) {
+  const own = useKeyBindings().footer(scope, state);
+  const items = lead === undefined ? own : [lead, ...own];
 
   return (
     <Box height={1} overflow="hidden" flexShrink={0}>

@@ -213,6 +213,7 @@ export const EMPTY_CHANGE_SET: ChangeSet = sampleChangeSet([]);
 /** FactoryAppApi fake: vi.fn for mutating calls, fixed views, real FactoryPaths over a temp repo root. */
 export class FakeFactoryApp extends UnsuppliedFactoryApp {
   override readonly addDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
+  override readonly answer = vi.fn<FactoryAppApi['answer']>();
   override readonly approve = vi.fn<(taskId: string, source: GateSource) => void>();
   override readonly cancel = vi.fn<(taskId: string, input: CancelInput) => Promise<CancelReport>>(taskId =>
     Promise.resolve({ taskId, steps: [], failed: false })

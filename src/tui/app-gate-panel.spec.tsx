@@ -1,112 +1,17 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 
-import type { FactoryConfig } from '../config/schema.js';
-import type { TaskView } from '../engine/engine-contracts.js';
 import type { GateQuestions } from '../tasks/gate-questions.js';
-import type { TerminalSize } from './screen-layout.js';
 
-import { WorkflowSchema } from '../config/schema.js';
-import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { taskView } from '../testing/fake-factory-app.js';
 import { FORMATS_QUESTION, GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
-import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
-import { PALETTE } from '../views/palette.js';
-import { gatePanelLines } from './gate-panel/gate-panel-lines.js';
-import { dashboardLayout } from './screen-layout.js';
-import { lineText } from './text/styled-text.js';
+import { atGate, BELOW, configWithStage, GateScreen, SHORT, WIDE } from '../testing/gate-screen.js';
+import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
-const SHORT: TerminalSize = { columns: 80, rows: 24 };
-const WIDE: TerminalSize = { columns: 120, rows: 60 };
-const BELOW = /v \d+ more below/;
 const ABOVE = /\^ \d+ more above/;
 const LIST_FOOTER = 'enter open';
-const GATE_FOOTER = 'up/down move  esc back to list  ? help';
+const GATE_FOOTER = 'up/down move  enter pick  a submit  esc back to list  ? help';
+const TYPING_FOOTER = 'enter/esc done';
 const POLL_MS = 20;
-
-function configWithStage(name: string): FactoryConfig {
-  const config = tuiTestConfig();
-  const stage = { name, description: 'Weigh them', persona: 'planner', gate: 'human' };
-
-  return { ...config, workflow: WorkflowSchema.parse({ stages: [stage] }) };
-}
-
-function atGate(id: string, gate: GateQuestions): TaskView {
-  return taskView(id, { status: 'awaiting_gate', stage: gate.stage, gateQuestionCount: gate.questions.length });
-}
-
-/** The dashboard with T-001 at a gate and selected; closed when the test ends. */
-class GateScreen {
-  private constructor(
-    readonly h: TuiHarness,
-    private readonly size: TerminalSize
-  ) {}
-
-  static async open(
-    gate: GateQuestions,
-    options: TuiHarnessOptions & { others?: readonly TaskView[]; size?: TerminalSize } = {}
-  ): Promise<GateScreen> {
-    const { others = [], size = WIDE, ...harnessOptions } = options;
-    const h = TuiHarness.create([atGate('T-001', gate), ...others], { ...harnessOptions, size });
-
-    onTestFinished(() => {
-      h.dispose();
-    });
-
-    h.writeTaskFile('T-001', 'gate.json', JSON.stringify(gate));
-    await h.start();
-
-    return new GateScreen(h, size);
-  }
-
-  /** Whether the detail pane's border is drawn in the colour of the pane with the keys. */
-  detailFocused(): boolean {
-    const { x, y } = dashboardLayout(this.size).detail;
-
-    return this.h.styledFrame().styleAt(y, x).fg === PALETTE.cyan;
-  }
-
-  /** The text rows of the detail pane, without its border. */
-  detailRows(): string[] {
-    const { x, y, height } = dashboardLayout(this.size).detail;
-
-    return this.h
-      .frame()
-      .split('\n')
-      .slice(y + 1, y + height - 1)
-      .map(row => row.slice(x + 2, -2).trimEnd());
-  }
-
-  /** Calls `move` until the sign for lines below is gone; returns each frame's pane rows. */
-  async framesToTheEnd(move: () => Promise<void>): Promise<string[][]> {
-    const frames = [this.detailRows()];
-
-    for (let moves = 0; moves < 120 && BELOW.test(this.detailRows().at(-1) ?? ''); moves += 1) {
-      await move();
-      frames.push(this.detailRows());
-    }
-
-    return frames;
-  }
-
-  /** The label after the highlight's marker; undefined when none is in view. */
-  highlighted(): string | undefined {
-    return this.detailRows()
-      .find(row => row.startsWith(' > '))
-      ?.slice(3);
-  }
-
-  /** The gate panel's lines at the pane's width, each once. */
-  panelTexts(gate: GateQuestions, focusKey?: string): string[] {
-    const { detailWidth } = dashboardLayout(this.size);
-    const { lines } = gatePanelLines({ gate, highlight: undefined, focusKey, width: detailWidth });
-
-    return [...new Set(lines.map(line => lineText(line).trimEnd()))];
-  }
-
-  async wheelOverDetail(direction: 'down' | 'up'): Promise<void> {
-    const { x, y } = dashboardLayout(this.size).detail;
-    await this.h.wheel(direction, { x: x + 3, y: y + 2 });
-  }
-}
 
 describe('gate questions on the dashboard', () => {
   it('shows every question without opening the task', async () => {
@@ -119,22 +24,22 @@ describe('gate questions on the dashboard', () => {
 
     expect(rows).toEqual(
       expect.arrayContaining([
-        '   pick one',
-        '   pick any',
-        '     Already runs in staging.',
-        '   Postgres',
-        '     One store for everything.',
-        '     Opens in spreadsheets.',
-        '   JSON',
-        '     Keeps nested fields.',
+        '   pick one, not answered',
+        '   pick any, not answered',
+        '       Already runs in staging.',
+        '   ( ) Postgres',
+        '       One store for everything.',
+        '       Opens in spreadsheets.',
+        '   [ ] JSON',
+        '       Keeps nested fields.',
       ])
     );
 
-    expect(rows.filter(row => row === '   Other: your own answer')).toHaveLength(2);
+    expect(rows.filter(row => row.endsWith('Other: your own answer'))).toHaveLength(2);
 
     expect(rows.filter(row => row.includes('(Recommended)'))).toEqual([
-      '   Redis (Recommended)',
-      '   CSV (Recommended)',
+      '   ( ) Redis (Recommended)',
+      '   [ ] CSV (Recommended)',
     ]);
   });
 
@@ -161,7 +66,7 @@ describe('scrolling the gate questions', () => {
     const frames = await screen.framesToTheEnd(() => screen.wheelOverDetail('down'));
 
     const seen = new Set(frames.flat());
-    expect(screen.panelTexts(gate, 'right').filter(text => !seen.has(text))).toEqual([]);
+    expect(screen.panelTexts(gate).filter(text => !seen.has(text))).toEqual([]);
     expect(frames[0]?.at(-1)).toMatch(/^v \d+ more below$/);
     expect(frames.at(-1)?.at(-1)).toMatch(/^\^ \d+ more above$/);
     expect(frames.length).toBeGreaterThan(1);
@@ -174,7 +79,7 @@ describe('scrolling the gate questions', () => {
 
     const frames = await screen.framesToTheEnd(() => screen.h.press(KEYS.down));
 
-    const seen = new Set(frames.flat().map(row => row.replace(/^ > (?=Choice|Other)/, '   ')));
+    const seen = new Set(frames.flat().map(row => row.replace(/^ > (?=[([])/, '   ')));
     expect(screen.panelTexts(gate).filter(text => !seen.has(text))).toEqual([]);
     expect(frames[0]?.at(-1)).toMatch(/^v \d+ more below$/);
     expect(frames.at(-1)?.at(-1)).toMatch(/^\^ \d+ more above$/);
@@ -228,13 +133,12 @@ describe('the keys of the gate questions', () => {
     const gate = GateFixture.validGate('plan');
     const screen = await GateScreen.open(gate, { others: [taskView('T-002', { status: 'paused' })] });
     const { h } = screen;
-    expect(screen.detailRows()[0]).toBe('Waiting at the plan gate  right: focus the gate');
+    expect(screen.detailRows()[0]).toBe('Waiting at the plan gate  0 of 2 answered');
     expect(screen.detailFocused()).toBe(false);
 
     await h.press(KEYS.right);
     expect(screen.detailFocused()).toBe(true);
     expect(h.footerRow().trim()).toBe(GATE_FOOTER);
-    expect(screen.detailRows()[0]).toBe('Waiting at the plan gate');
     expect(screen.detailRows()).toContain('> reply to the gate');
     expect(screen.highlighted()).toBe('Redis (Recommended)');
 
@@ -393,5 +297,265 @@ describe('giving the keys back to the list', () => {
 
     expect(screen.h.selectedTaskId()).toBe(clicked);
     expect(screen.h.footerRow()).toContain(LIST_FOOTER);
+  });
+});
+
+describe('the hint that names how to answer', () => {
+  const LONG_STAGE = 'weigh-every-option-before-the-team-commits';
+  const HINT = 'right answer questions';
+
+  it.each([SHORT, WIDE])('names the key that answers at $columns x $rows', async size => {
+    const screen = await GateScreen.open(GateFixture.fourByFour(LONG_STAGE), {
+      size,
+      config: configWithStage(LONG_STAGE),
+      others: [taskView('T-002', { status: 'paused', stage: LONG_STAGE })],
+    });
+
+    const { h } = screen;
+    expect(h.footerRow()).toMatch(new RegExp(`^${HINT}  x cancel  up/down move  enter open  m say  a approve`));
+    expect(screen.detailRows().some(row => row.includes('0 of 4 answered'))).toBe(true);
+
+    await screen.framesToTheEnd(() => screen.wheelOverDetail('down'));
+    expect(h.footerRow()).toMatch(new RegExp(`^${HINT}  .*a approve`));
+
+    await h.press('r');
+    expect(h.footerRow()).not.toContain(HINT);
+
+    await h.press(KEYS.esc, KEYS.right);
+    expect(h.footerRow().trim()).toBe(GATE_FOOTER);
+
+    await h.press(KEYS.esc, KEYS.down);
+    expect(h.selectedTaskId()).toBe('T-002');
+    expect(h.footerRow()).not.toContain(HINT);
+    expect(h.footerRow()).toContain('/ find');
+  });
+
+  it('keeps ? help in view at 120 columns', async () => {
+    const screen = await GateScreen.open(GateFixture.validGate('plan'), { size: WIDE });
+
+    expect(screen.h.footerRow()).toContain('? help');
+  });
+
+  it('names the key that opens a gate with no questions', async () => {
+    const screen = await GateScreen.open({ ...GateFixture.validGate('plan'), questions: [] }, { size: SHORT });
+
+    expect(screen.h.footerRow()).toMatch(/^right open the gate {2}/);
+    expect(screen.h.frame()).not.toContain('answered');
+
+    await screen.h.press(KEYS.right);
+
+    expect(screen.h.footerRow().trim()).toBe('up/down move  a approve  esc back to list  ? help');
+  });
+});
+
+describe('picking', () => {
+  it('picks with enter and space at any stage', async () => {
+    const gate = GateFixture.validGate('weigh-options');
+    const screen = await GateScreen.open(gate, { config: configWithStage('weigh-options') });
+
+    await screen.h.press(KEYS.right, KEYS.enter);
+    expect(screen.marked()).toEqual(['Redis (Recommended)']);
+    expect(screen.detailRows()[0]).toBe('Waiting at the weigh-options gate  1 of 2 answered');
+
+    await screen.h.press(KEYS.down, ' ');
+    expect(screen.marked()).toEqual(['Postgres']);
+    expect(screen.highlighted()).toBe('Postgres');
+
+    await screen.h.press(KEYS.down, KEYS.down, ' ', KEYS.down, KEYS.enter);
+    expect(screen.marked()).toEqual(['Postgres', 'CSV (Recommended)', 'JSON']);
+
+    await screen.h.press(' ');
+    expect(screen.marked()).toEqual(['Postgres', 'CSV (Recommended)']);
+    expect(screen.detailRows()).toContain('   pick any, answered');
+  });
+
+  it('reveals before it picks', async () => {
+    const screen = await GateScreen.open(GateFixture.fourByFour('plan'), { size: SHORT });
+    await screen.h.press(KEYS.right);
+    await screen.framesToTheEnd(() => screen.wheelOverDetail('down'));
+    expect(screen.highlighted()).toBeUndefined();
+
+    await screen.h.press(KEYS.enter);
+    expect(screen.highlighted()).toBe('Choice 1.1 (Recommended)');
+    expect(screen.marked()).toEqual([]);
+
+    await screen.h.press(KEYS.enter);
+    expect(screen.marked()).toEqual(['Choice 1.1 (Recommended)']);
+  });
+
+  it('picks nothing in a gate with no questions', async () => {
+    const screen = await GateScreen.open({ ...GateFixture.validGate('plan'), questions: [] });
+
+    await screen.h.press(KEYS.right, KEYS.enter, ' ');
+
+    expect(screen.h.footerRow()).toContain('esc back to list');
+    expect(screen.h.selectedTaskId()).toBe('T-001');
+  });
+});
+
+describe('typing an own answer', () => {
+  it.each([
+    { name: 'enter', key: KEYS.enter },
+    { name: 'esc', key: KEYS.esc },
+  ])('takes every letter as text until $name', async ({ key }) => {
+    const screen = await GateScreen.open(GateFixture.validGate('plan'));
+    const { h } = screen;
+    await h.press(KEYS.right, KEYS.down, KEYS.down, KEYS.enter);
+    expect(h.footerRow().trim()).toBe(TYPING_FOOTER);
+    expect(screen.detailFocused()).toBe(true);
+
+    await h.press('a', 'q', 'j', '?', ' ', 'k');
+    expect(screen.detailRows().some(row => row.startsWith(' > (x) > aqj? k'))).toBe(true);
+    expect(h.footerRow().trim()).toBe(TYPING_FOOTER);
+
+    await h.press(key);
+    expect(h.footerRow().trim()).toBe(GATE_FOOTER);
+    expect(screen.highlighted()).toBe('Other: aqj? k');
+    expect(screen.marked()).toEqual(['Other: aqj? k']);
+
+    await h.press(KEYS.down);
+    expect(screen.highlighted()).toBe('CSV (Recommended)');
+  });
+
+  it('keeps every letter of one burst', async () => {
+    const screen = await GateScreen.open(GateFixture.validGate('plan'));
+    await screen.h.press(KEYS.right, KEYS.down, KEYS.down, KEYS.enter);
+
+    await screen.h.pressRapidly('S', 'Q', 'L', 'i', 't', 'e');
+
+    expect(screen.detailRows().some(row => row.startsWith(' > (x) > SQLite'))).toBe(true);
+  });
+
+  it('scrolls the input into view', async () => {
+    const screen = await GateScreen.open(GateFixture.fourByFour('plan'), { size: SHORT });
+    await screen.h.press(KEYS.right, ...Array.from({ length: 12 }, () => KEYS.down));
+
+    for (let moves = 0; moves < 20 && screen.highlighted() !== 'Other: your own answer'; moves += 1) {
+      await screen.h.press(KEYS.down);
+    }
+    await screen.h.press(KEYS.enter);
+
+    for (let turn = 0; turn < 10; turn += 1) {
+      await screen.wheelOverDetail('down');
+    }
+    expect(screen.detailRows().some(row => row.startsWith(' > '))).toBe(false);
+
+    await screen.h.press('z');
+
+    expect(screen.detailRows().some(row => row.startsWith(' > (x) > z'))).toBe(true);
+  });
+
+  it('ends with the keys in the list when another task is clicked, and keeps the text', async () => {
+    const gate = GateFixture.validGate('plan');
+    const screen = await GateScreen.open(gate, { others: [taskView('T-002', { status: 'paused' })] });
+    await screen.h.press(KEYS.right, KEYS.down, KEYS.down, KEYS.enter, 'z');
+
+    await screen.h.click(screen.h.cellOf('T-002'));
+    expect(screen.h.footerRow()).toContain(LIST_FOOTER);
+
+    await screen.h.click(screen.h.cellOf('T-001'));
+    expect(screen.marked()).toEqual(['Other: z']);
+  });
+});
+
+const PICKS_AND_TEXT = ['Postgres', 'Other: XML'];
+
+/** validGate with Postgres picked and XML typed as the second question's own answer; the list has the keys. */
+async function answeredScreen(options: Parameters<typeof GateScreen.open>[1] = {}): Promise<GateScreen> {
+  const screen = await GateScreen.open(GateFixture.validGate('plan'), { appProps: { pollMs: POLL_MS }, ...options });
+  await screen.h.press(KEYS.right, KEYS.down, ' ', KEYS.down, KEYS.down, KEYS.down, KEYS.down, KEYS.enter);
+  await screen.h.press('X', 'M', 'L', KEYS.enter, KEYS.esc);
+  expect(screen.marked()).toEqual(PICKS_AND_TEXT);
+
+  return screen;
+}
+
+describe('keeping picks and text', () => {
+  const others = [taskView('T-002', { status: 'paused' })];
+
+  it.each<{ name: string; visit: (screen: GateScreen) => Promise<void> }>([
+    { name: 'another task was selected', visit: ({ h }) => h.press('j', 'k') },
+    { name: 'the task was opened and closed', visit: ({ h }) => h.press(KEYS.enter, KEYS.esc) },
+    { name: 'the help was opened and closed', visit: ({ h }) => h.press('?', KEYS.esc) },
+    {
+      name: 'the summary changed',
+      visit: async ({ h }) => {
+        const gate: GateQuestions = { ...GateFixture.validGate('plan'), summary: 'Boards are published.' };
+        h.writeTaskFile('T-001', 'gate.json', JSON.stringify(gate));
+        await h.waitFor(frame => frame.includes('Boards are published.'));
+      },
+    },
+    {
+      name: 'the boards were published',
+      visit: async ({ h }) => {
+        const artifact = { boards: ['overview'], published: 'https://example.com/canvas' };
+        h.writeTaskFile('T-001', 'gate.json', JSON.stringify({ ...GateFixture.validGate('plan'), artifact }));
+        await h.waitForReload();
+      },
+    },
+    {
+      name: 'gate.json could not be read for a moment',
+      visit: async ({ h }) => {
+        h.writeTaskFile('T-001', 'gate.json', '{');
+        await h.waitFor(frame => !frame.includes(STORE_QUESTION));
+        h.writeTaskFile('T-001', 'gate.json', GateFixture.validGateFile('plan'));
+        await h.waitFor(frame => frame.includes(STORE_QUESTION));
+      },
+    },
+  ])('keeps picks and text after $name', async ({ visit }) => {
+    const screen = await answeredScreen({ others });
+
+    await visit(screen);
+
+    expect(screen.h.selectedTaskId()).toBe('T-001');
+    expect(screen.marked()).toEqual(PICKS_AND_TEXT);
+  });
+});
+
+describe('forgetting picks and text', () => {
+  const gate = GateFixture.validGate('plan');
+  const paused = taskView('T-002', { status: 'paused' });
+
+  it('forgets them when the questions change, even when the old ones return', async () => {
+    const screen = await answeredScreen();
+
+    screen.h.writeTaskFile('T-001', 'gate.json', JSON.stringify(GateFixture.fourByFour('plan')));
+    await screen.h.waitFor(frame => frame.includes('0 of 4 answered'));
+    screen.h.writeTaskFile('T-001', 'gate.json', JSON.stringify(gate));
+    await screen.h.waitFor(frame => frame.includes('of 2 answered'));
+
+    expect(screen.marked()).toEqual([]);
+    expect(screen.h.frame()).not.toContain('XML');
+  });
+
+  it('forgets them when the stage changes', async () => {
+    const screen = await answeredScreen();
+
+    const later = GateFixture.validGate('design');
+    screen.h.writeTaskFile('T-001', 'gate.json', JSON.stringify(later));
+    screen.h.app.replaceView(atGate('T-001', later));
+    await screen.h.waitFor(frame => frame.includes('Waiting at the design gate'));
+
+    expect(screen.marked()).toEqual([]);
+    expect(screen.h.frame()).not.toContain('XML');
+  });
+
+  it.each([
+    { name: 'while selected', away: [] as string[], back: [] as string[] },
+    { name: 'while another task is selected', away: ['j'], back: ['k'] },
+  ])('forgets them when the task leaves the gate $name and returns', async ({ away, back }) => {
+    const screen = await answeredScreen({ others: [paused] });
+    const { h } = screen;
+
+    await h.press(...away);
+    h.app.replaceView(taskView('T-001', { status: 'running', stage: 'plan' }));
+    await h.waitForReload();
+    h.app.replaceView(atGate('T-001', gate));
+    await h.waitForReload();
+    await h.press(...back);
+    await h.waitFor(frame => frame.includes('of 2 answered'));
+
+    expect(h.frame()).toContain('0 of 2 answered');
+    expect(screen.marked()).toEqual([]);
   });
 });

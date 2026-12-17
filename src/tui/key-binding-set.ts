@@ -1,6 +1,6 @@
 import type { Key } from 'ink';
 
-import { ANY_OTHER_KEY, type HelpSectionId, type KeyBinding } from './key-binding.js';
+import { ANY_OTHER_KEY, type FooterEntry, type HelpSectionId, type KeyBinding } from './key-binding.js';
 import { KEY_BINDINGS, type KeyAction } from './key-bindings.js';
 import { KEY_SCOPES, type KeyScope } from './key-scopes.js';
 import { type KeySpec, keySpecMatches, parseKeySpec } from './key-spec.js';
@@ -33,6 +33,10 @@ export interface FooterState {
   readonly inputEmpty?: boolean;
   /** A task is selected and is neither done nor cancelled. */
   readonly taskCancellable?: boolean;
+  /** The gate with the keys asks no questions. */
+  readonly noQuestions?: boolean;
+  /** Actions whose items are left out. */
+  readonly hidden?: readonly KeyAction[];
 }
 
 export interface HelpRow {
@@ -88,6 +92,12 @@ function joinKeys(texts: readonly string[]): string | undefined {
   return texts.length === 0 ? undefined : texts.join(KEY_SEPARATOR);
 }
 
+function footerLabel(footer: FooterEntry<KeyAction>, { inputEmpty = false, noQuestions = false }: FooterState): string {
+  return (
+    (inputEmpty ? footer.emptyLabel : undefined) ?? (noQuestions ? footer.noQuestionsLabel : undefined) ?? footer.label
+  );
+}
+
 function keyTexts(binding: EffectiveBinding, anyOtherKey: string): readonly string[] {
   return binding.keys === ANY_OTHER_KEY ? [anyOtherKey] : binding.keys.map(spec => spec.text);
 }
@@ -137,14 +147,17 @@ export class KeyBindingSet {
 
   /**
    * The footer of a scope, by `order`, then table order. Unbound actions are left out, and so is an item with no
-   * bound action or one that needs a cancellable task when there is none.
+   * bound action, a hidden one or one that needs a cancellable task when there is none.
    */
-  footer(scope: KeyScope, { inputEmpty = false, taskCancellable = false }: FooterState = {}): readonly FooterItem[] {
+  footer(scope: KeyScope, state: FooterState = {}): readonly FooterItem[] {
+    const { taskCancellable = false, hidden = [] } = state;
+
     const rows = this.inScope(scope)
       .flatMap(({ row: { action, scopes, footer } }) =>
         footer === undefined || !(footer.scopes ?? scopes).includes(scope) ? [] : [{ action, footer }]
       )
-      .filter(({ footer }) => taskCancellable || footer.needsCancellableTask !== true);
+      .filter(({ footer }) => taskCancellable || footer.needsCancellableTask !== true)
+      .filter(({ action }) => !hidden.includes(action));
 
     const ordered = rows.toSorted((left, right) => (left.footer.order ?? 0) - (right.footer.order ?? 0));
 
@@ -155,7 +168,7 @@ export class KeyBindingSet {
         )
       );
 
-      return key === undefined ? [] : [{ key, label: inputEmpty ? (footer.emptyLabel ?? footer.label) : footer.label }];
+      return key === undefined ? [] : [{ key, label: footerLabel(footer, state) }];
     });
   }
 

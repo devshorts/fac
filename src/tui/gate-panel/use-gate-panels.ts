@@ -1,12 +1,17 @@
 import { useState } from 'react';
 
+import type { TaskView } from '../../engine/engine-contracts.js';
+
 import {
   type GateIdentity,
   gateIdentity,
   gateKey,
+  type GatePanelFocus,
   type GatePanelState,
   type GateTarget,
   initialGatePanel,
+  type KeptPanel,
+  lapsedPanels,
   sameGate,
 } from './gate-panel-state.js';
 
@@ -14,22 +19,42 @@ import {
 export interface GatePanels {
   /** The kept state while the gate asks the same questions, else its initial state. */
   of(target: GateTarget): GatePanelState;
-  set(target: GateTarget, state: GatePanelState): void;
-  /** `selected` is the gate that took the focus. */
-  readonly focused: boolean;
-  focus(target: GateTarget): void;
+  /** `change` gets the latest state, so several keys of one stdin read add up. */
+  update(target: GateTarget, change: (state: GatePanelState) => GatePanelState): void;
+  /** Forgets the task's picks, text and highlight. */
+  drop(taskId: string): void;
+  /** What has the keys in the selected gate; 'none' unless it took them. */
+  readonly focus: GatePanelFocus;
+  focusOn(target: GateTarget, focus: 'options' | 'typing'): void;
   leave(): void;
 }
 
-interface KeptPanel {
-  readonly gateKey: string;
-  readonly state: GatePanelState;
+export interface GatePanelsRequest {
+  /** The selected task's valid gate on the dashboard. */
+  readonly selected: GateTarget | undefined;
+  /** Every listed task, not only the visible rows. */
+  readonly tasks: readonly TaskView[];
 }
 
-/** `selected`: the selected task's valid gate on the dashboard. */
-export function useGatePanels(selected: GateTarget | undefined): GatePanels {
-  const [panels, setPanels] = useState<ReadonlyMap<string, KeptPanel>>(new Map());
-  const [holder, setHolder] = useState<GateIdentity | undefined>();
+type Panels = ReadonlyMap<string, KeptPanel>;
+
+interface Holder extends GateIdentity {
+  readonly focus: 'options' | 'typing';
+}
+
+function stateOf(panels: Panels, { taskId, gate }: GateTarget): GatePanelState {
+  const kept = panels.get(taskId);
+
+  return kept?.gateKey === gateKey(gate) ? kept.state : initialGatePanel(gate);
+}
+
+function without(panels: Panels, taskIds: readonly string[]): Panels {
+  return new Map([...panels].filter(([taskId]) => !taskIds.includes(taskId)));
+}
+
+export function useGatePanels({ selected, tasks }: GatePanelsRequest): GatePanels {
+  const [panels, setPanels] = useState<Panels>(new Map());
+  const [holder, setHolder] = useState<Holder | undefined>();
 
   const focused = sameGate(holder, selected === undefined ? undefined : gateIdentity(selected));
 
@@ -38,18 +63,28 @@ export function useGatePanels(selected: GateTarget | undefined): GatePanels {
     setHolder(undefined);
   }
 
-  return {
-    of: target => {
-      const kept = panels.get(target.taskId);
+  const lapsed = lapsedPanels(panels, { tasks, selected });
 
-      return kept?.gateKey === gateKey(target.gate) ? kept.state : initialGatePanel(target.gate);
+  if (lapsed.length > 0) {
+    setPanels(without(panels, lapsed));
+  }
+
+  return {
+    of: target => stateOf(panels, target),
+    update: (target, change) => {
+      setPanels(current =>
+        new Map(current).set(target.taskId, {
+          gateKey: gateKey(target.gate),
+          state: change(stateOf(current, target)),
+        })
+      );
     },
-    set: (target, state) => {
-      setPanels(current => new Map(current).set(target.taskId, { gateKey: gateKey(target.gate), state }));
+    drop: taskId => {
+      setPanels(current => without(current, [taskId]));
     },
-    focused,
-    focus: target => {
-      setHolder(gateIdentity(target));
+    focus: holder !== undefined && focused ? holder.focus : 'none',
+    focusOn: (target, focus) => {
+      setHolder({ ...gateIdentity(target), focus });
     },
     leave: () => {
       setHolder(undefined);

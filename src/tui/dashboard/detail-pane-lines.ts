@@ -118,7 +118,7 @@ function attentionLines({ attention, gatePanel, width }: DetailPaneRequest): rea
       return attention.gate.questions.length === 0 ? gatePanel : [...gatePanel, EMPTY_LINE];
     case 'gate-unread':
       return [
-        ...gateHeadingLines({ stage: attention.stage, focusKey: undefined, width }),
+        ...gateHeadingLines({ stage: attention.stage, width }),
         ...(attention.note === undefined ? [] : wrapped([span(attention.note, 'text')], width)),
         ...wrapped([span(attention.problem, 'dim')], width),
       ];

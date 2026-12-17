@@ -84,10 +84,28 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'gate')).toBe('gate-leave');
   });
 
-  it.each(['a', 'm', 'r', 'R', 't', ' ', '\r'])('gives %j no meaning in the gate questions', input => {
-    const key = inkKey({ return: input === '\r', shift: input === 'R' });
+  it.each(['m', 'r', 'R', 't'])('gives %j no meaning in the gate questions', input => {
+    const key = inkKey({ shift: input === 'R' });
 
     expect(DEFAULT_KEY_BINDINGS.resolve(input, key, 'gate')).toBeUndefined();
+  });
+
+  it('picks with enter or space, sends with a, and confirms with y or n', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'gate')).toBe('gate-pick');
+    expect(DEFAULT_KEY_BINDINGS.resolve(' ', inkKey(), 'gate')).toBe('gate-pick');
+    expect(DEFAULT_KEY_BINDINGS.resolve('a', inkKey(), 'gate')).toBe('gate-submit');
+    expect(DEFAULT_KEY_BINDINGS.resolve('y', inkKey(), 'gate-confirm')).toBe('confirm-yes');
+    expect(DEFAULT_KEY_BINDINGS.resolve('n', inkKey(), 'gate-confirm')).toBe('confirm-no');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'gate-confirm')).toBe('confirm-no');
+  });
+
+  it('leaves every key but enter and esc to the own answer', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'gate-input')).toBe('gate-text-done');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'gate-input')).toBe('gate-text-done');
+
+    expect(['a', 'q', 'j', '?', ' '].map(text => DEFAULT_KEY_BINDINGS.resolve(text, inkKey(), 'gate-input'))).toEqual(
+      Array.from({ length: 5 }, () => undefined)
+    );
   });
 
   it('moves the dashboard divider with < and > and resets it with = in the list only', () => {
@@ -375,7 +393,9 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
         'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help  v task graph  g graph  space/z fold  </>/= list height',
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
-    { scope: 'gate', expected: 'up/down move  esc back to list  ? help' },
+    { scope: 'gate', expected: 'up/down move  enter pick  a submit  esc back to list  ? help' },
+    { scope: 'gate-input', expected: 'enter/esc done' },
+    { scope: 'gate-confirm', expected: 'y send  n/esc cancel' },
     { scope: 'tabs', expected: 'left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help' },
     { scope: 'overview', expected: 'tab/shift+tab card  up/down scroll  esc back to tabs  c copy  o open' },
     { scope: 'text', expected: 'up/down scroll  esc back to tabs' },

@@ -77,12 +77,17 @@ describe('helpLines', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const start = text.indexOf('In the task list: gate questions');
 
-    expect(text.join('\n')).toMatch(/^right\/l\/tab +Focus the gate questions in the detail pane$/m);
+    expect(text.join('\n')).toMatch(/^right\/l\/tab +Answer the gate questions in the detail pane$/m);
 
-    expect(text.slice(start + 1, start + 4).map(line => line.split(/ {2,}/))).toEqual([
+    expect(text.slice(start + 1, start + 9).map(line => line.split(/ {2,}/))).toEqual([
       ['up/k', 'Highlight the previous option, or scroll up'],
       ['down/j', 'Highlight the next option, or scroll down'],
+      ['enter/space', 'Pick or clear the option; on Other, type your own answer'],
+      ['a', 'Send the answers, or approve if none are asked (asks first)'],
       ['esc/left/h', 'Return to the task list'],
+      ['enter/esc', 'While typing: stop; the text stays'],
+      ['y', 'When asked: send the answers to the gate'],
+      ['n/esc', 'When asked: send nothing; the picks stay'],
     ]);
 
     expect(start).toBeGreaterThan(text.indexOf('In the task list: prompt'));

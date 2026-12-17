@@ -30,6 +30,9 @@ export type CoreAction =
   | 'form-submit-text'
   | 'gate-down'
   | 'gate-leave'
+  | 'gate-pick'
+  | 'gate-submit'
+  | 'gate-text-done'
   | 'gate-up'
   | 'graph'
   | 'graph-close'
@@ -100,11 +103,12 @@ export type ViewKeyScope =
   'context' | 'diff' | 'files' | 'files-input' | 'input' | 'overview' | 'reader' | 'tabs' | 'text';
 
 /** Scopes of a text input: a printable key there is text, so it names an action only with ctrl or alt. */
-export type TextKeyScope = 'files-input' | 'input' | 'new-task-text' | 'prompt';
+export type TextKeyScope = 'files-input' | 'gate-input' | 'input' | 'new-task-text' | 'prompt';
 
 /** What the text typed in each text scope goes into. */
 export const TEXT_SCOPE_TARGETS: Readonly<Record<TextKeyScope, string>> = {
   prompt: 'the dashboard prompt',
+  'gate-input': 'your own answer',
   'files-input': 'the Files message input',
   input: 'the message input',
   'new-task-text': 'the new-task form',
@@ -156,6 +160,8 @@ const DIFF: readonly KeyScope[] = ['diff'];
 const FILES_INPUT: readonly KeyScope[] = ['files-input'];
 const PROMPT: readonly KeyScope[] = ['prompt'];
 const GATE: readonly KeyScope[] = ['gate'];
+const GATE_INPUT: readonly KeyScope[] = ['gate-input'];
+const GATE_CONFIRM: readonly KeyScope[] = ['gate-confirm'];
 const DASHBOARD_AND_TABS: readonly KeyScope[] = ['dashboard', 'tabs'];
 const FORM_TEXT: readonly KeyScope[] = ['new-task-text'];
 const FORM_CHOICE: readonly KeyScope[] = ['new-task-choice'];
@@ -249,7 +255,7 @@ const DASHBOARD_ROWS: readonly CoreBinding[] = [
     action: 'focus-gate',
     scopes: DASHBOARD,
     keys: ['right', 'l', 'tab'],
-    description: 'Focus the gate questions in the detail pane',
+    description: 'Answer the gate questions in the detail pane',
     helpSection: 'list',
   },
   {
@@ -319,11 +325,51 @@ const GATE_ROWS: readonly CoreBinding[] = [
     helpSection: 'gate',
   },
   {
+    action: 'gate-pick',
+    scopes: GATE,
+    keys: ['enter', 'space'],
+    description: 'Pick or clear the option; on Other, type your own answer',
+    footer: { label: 'pick' },
+    helpSection: 'gate',
+  },
+  {
+    action: 'gate-submit',
+    scopes: GATE,
+    keys: ['a'],
+    description: 'Send the answers, or approve if none are asked (asks first)',
+    footer: { label: 'submit', noQuestionsLabel: 'approve' },
+    helpSection: 'gate',
+  },
+  {
     action: 'gate-leave',
     scopes: GATE,
     keys: ['esc', 'left', 'h'],
     description: 'Return to the task list',
     footer: { label: 'back to list' },
+    helpSection: 'gate',
+  },
+  {
+    action: 'gate-text-done',
+    scopes: GATE_INPUT,
+    keys: ['enter', 'esc'],
+    description: 'While typing: stop; the text stays',
+    footer: { label: 'done', count: 2 },
+    helpSection: 'gate',
+  },
+  {
+    action: 'confirm-yes',
+    scopes: GATE_CONFIRM,
+    keys: ['y'],
+    description: 'When asked: send the answers to the gate',
+    footer: { label: 'send' },
+    helpSection: 'gate',
+  },
+  {
+    action: 'confirm-no',
+    scopes: GATE_CONFIRM,
+    keys: ['n', 'esc'],
+    description: 'When asked: send nothing; the picks stay',
+    footer: { label: 'cancel', count: 2 },
     helpSection: 'gate',
   },
 ];

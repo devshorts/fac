@@ -15,15 +15,18 @@ import { GateFixture } from '../testing/gate-fixture.js';
 import { customKeys } from '../testing/key-overrides.js';
 import { RecordingStagePicker } from '../testing/recording-stage-picker.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
+import { initialGatePanel } from './gate-panel/gate-panel-state.js';
 import {
   type DispatchedAction,
   type KeyActionDeps,
   keyActionHandlers,
   type PendingApproval,
+  type PendingConfirm,
   sendLine,
   type TuiControls,
 } from './key-actions.js';
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
+import { EMPTY_EDITOR } from './line-editor.js';
 
 const harnesses: DriverHarness[] = [];
 
@@ -49,7 +52,9 @@ class RecordingControls implements TuiControls {
   readonly armed: { taskId: string; notice: string }[] = [];
   changeRefreshes = 0;
   clearedSearches = 0;
-  closedApprovals = 0;
+  closedConfirms = 0;
+  readonly closedGates: string[] = [];
+  readonly confirms: PendingConfirm[] = [];
   decisionsClosed = 0;
   readonly decisionsFilterSteps: number[] = [];
   decisionsOpened = 0;
@@ -64,7 +69,9 @@ class RecordingControls implements TuiControls {
   readonly formSteps: NewTaskStep[] = [];
   readonly gateFocuses: GateTarget[] = [];
   gateLeaves = 0;
+  gatePicks = 0;
   readonly gateSteps: (-1 | 1)[] = [];
+  gateTextsFinished = 0;
   graphClosed = 0;
   graphOpened = 0;
   readonly graphScrolls: number[] = [];
@@ -101,12 +108,16 @@ class RecordingControls implements TuiControls {
     this.statusClears += 1;
   }
 
-  closeApproval(): void {
-    this.closedApprovals += 1;
+  closeConfirm(): void {
+    this.closedConfirms += 1;
   }
 
   closeDecisions(): void {
     this.decisionsClosed += 1;
+  }
+
+  closeGate(taskId: string): void {
+    this.closedGates.push(taskId);
   }
 
   closeGraph(): void {
@@ -127,6 +138,10 @@ class RecordingControls implements TuiControls {
 
   disarmCancel(): void {
     this.disarms += 1;
+  }
+
+  finishGateText(): void {
+    this.gateTextsFinished += 1;
   }
 
   focusFileChat(): void {
@@ -175,6 +190,10 @@ class RecordingControls implements TuiControls {
     this.approvals.push(pending);
   }
 
+  openConfirm(pending: PendingConfirm): void {
+    this.confirms.push(pending);
+  }
+
   openNewTask(): void {
     this.formsOpened += 1;
   }
@@ -182,6 +201,10 @@ class RecordingControls implements TuiControls {
   readonly openSearch = (): void => undefined;
 
   readonly openView = (): void => undefined;
+
+  pickGateOption(): void {
+    this.gatePicks += 1;
+  }
 
   readonly quit = (): void => undefined;
 
@@ -276,7 +299,7 @@ async function press(
     app: h.app,
     selected: request.taskId === undefined ? undefined : h.app.getTask(request.taskId),
     nextFile: undefined,
-    pendingApproval: undefined,
+    pendingConfirm: undefined,
     newTaskStep: undefined,
     armedCancel: undefined,
     searching: false,
@@ -284,6 +307,7 @@ async function press(
     selectedFoldable: false,
     selectedLink: undefined,
     gateTarget: undefined,
+    gatePanel: undefined,
     firstKey: dashboardKeys(DEFAULT_KEY_BINDINGS),
     launcher: { editor: 'true', handoff: { run: () => Promise.resolve(0) } },
     clipboard: { copy: text => void pressed.copied.push(text) },
@@ -647,7 +671,7 @@ describe('a key', () => {
 
     const { controls } = await press(h, { taskId, action: 'approve' });
 
-    expect(controls.approvals).toEqual([{ taskId, stage: 'build' }]);
+    expect(controls.approvals).toEqual([{ kind: 'approve', taskId, stage: 'build' }]);
     expect(inboxTypes(h, taskId)).toEqual([]);
   });
 
@@ -804,11 +828,12 @@ describe('approve prompt', () => {
     const { controls } = await press(h, {
       taskId,
       action: 'confirm-yes',
-      deps: { pendingApproval: { taskId, stage: 'build' } },
+      deps: { pendingConfirm: { kind: 'approve', taskId, stage: 'build' } },
     });
 
     expect(inboxTypes(h, taskId)).toEqual(['approve']);
-    expect(controls.closedApprovals).toBe(1);
+    expect(controls.closedConfirms).toBe(1);
+    expect(controls.closedGates).toEqual([taskId]);
     expect(controls.notices).toEqual([`Approved build for ${taskId}.`]);
   });
 
@@ -819,12 +844,74 @@ describe('approve prompt', () => {
     const { controls } = await press(h, {
       taskId,
       action: 'confirm-no',
-      deps: { pendingApproval: { taskId, stage: 'build' } },
+      deps: { pendingConfirm: { kind: 'approve', taskId, stage: 'build' } },
     });
 
     expect(inboxTypes(h, taskId)).toEqual([]);
-    expect(controls.closedApprovals).toBe(1);
+    expect(controls.closedConfirms).toBe(1);
     expect(controls.notices).toEqual(['Approval cancelled.']);
+  });
+});
+
+describe('the keys that answer a gate', () => {
+  const gate = GateFixture.validGate();
+  const picked = { highlight: undefined, picks: [{ options: [1], other: EMPTY_EDITOR }] };
+
+  it('pick an option and end typing', async () => {
+    const h = harness();
+
+    const pick = await press(h, { action: 'gate-pick' });
+    const done = await press(h, { action: 'gate-text-done' });
+
+    expect(pick.controls.gatePicks).toBe(1);
+    expect(done.controls.gateTextsFinished).toBe(1);
+  });
+
+  it('ask to send the answers with their count', async () => {
+    const deps = { gateTarget: { taskId: 'T-001', gate }, gatePanel: picked };
+
+    const { controls } = await press(harness(), { action: 'gate-submit', deps });
+
+    expect(controls.confirms).toEqual([
+      { kind: 'answer', taskId: 'T-001', answered: 1, total: 2, answers: { answers: { store: 'Postgres' } } },
+    ]);
+  });
+
+  it('send nothing while no question is answered', async () => {
+    const deps = { gateTarget: { taskId: 'T-001', gate }, gatePanel: initialGatePanel(gate) };
+
+    const { controls } = await press(harness(), { action: 'gate-submit', deps });
+
+    expect(controls.confirms).toEqual([]);
+    expect(controls.notices).toEqual(['T-001: no question is answered yet.']);
+  });
+
+  it('ask to approve a gate with no questions', async () => {
+    const silent = { ...gate, questions: [] };
+    const deps = { gateTarget: { taskId: 'T-001', gate: silent }, gatePanel: initialGatePanel(silent) };
+
+    const { controls } = await press(harness(), { action: 'gate-submit', deps });
+
+    expect(controls.confirms).toEqual([{ kind: 'approve', taskId: 'T-001', stage: gate.stage }]);
+  });
+
+  it('keep the picks when the task is not at a gate any more', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'running');
+    const controls = new RecordingControls();
+    const answers = { answers: { store: 'Postgres' } };
+
+    await expect(
+      press(h, {
+        taskId,
+        action: 'confirm-yes',
+        deps: { controls, pendingConfirm: { kind: 'answer', taskId, answered: 1, total: 2, answers } },
+      })
+    ).rejects.toThrow();
+
+    expect(controls.closedConfirms).toBe(1);
+    expect(controls.closedGates).toEqual([]);
+    expect(inboxTypes(h, taskId)).toEqual([]);
   });
 });
 

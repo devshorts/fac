@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { OptionBlock } from './gate-panel-lines.js';
 
 import { scrollWindow } from '../text/scroll-window.js';
-import { revealOption, stepGatePanel } from './gate-panel-scroll.js';
+import { isLabelInView, revealOption, stepGatePanel } from './gate-panel-scroll.js';
 
 /** Rows of the pane: five lines of text and the sign row. */
 const ROWS = 6;
@@ -190,5 +190,16 @@ describe('revealOption', () => {
     { name: 'shows the label of a tall option from below it', block: TALL, scroll: 12, expected: 2 },
   ])('$name', ({ block, scroll, expected }) => {
     expect(revealOption(block, windowAt(scroll))).toBe(expected);
+  });
+});
+
+describe('isLabelInView', () => {
+  it.each([
+    { name: 'on the first row', scroll: 7, expected: true },
+    { name: 'on the last row', scroll: 3, expected: true },
+    { name: 'just above the window', scroll: 8, expected: false },
+    { name: 'just below the window', scroll: 2, expected: false },
+  ])('finds a label $name: $expected', ({ scroll, expected }) => {
+    expect(isLabelInView(THIRD, windowAt(scroll))).toBe(expected);
   });
 });

@@ -4,7 +4,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 import type { FactoryAppApi, TaskView as TaskViewData } from '../engine/engine-contracts.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import type { AppMode, Mode, Screen } from './app-mode.js';
-import type { GateTarget } from './gate-panel/gate-panel-state.js';
+import type { OptionBlock } from './gate-panel/gate-panel-lines.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { KeyScope } from './key-scopes.js';
 import type { StageTimelineView } from './task-view/stage-timeline-view.js';
@@ -37,7 +37,16 @@ import { useTaskList } from './dashboard/use-task-list.js';
 import { useWorktreeChanges } from './dashboard/use-worktree-changes.js';
 import { DecisionsOverlay, decisionsView, nextDecisionsFilter } from './decisions-overlay.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
-import { highlightedBlock, revealOption, stepGatePanel } from './gate-panel/gate-panel-scroll.js';
+import { gateFooter } from './gate-footer.js';
+import { highlightedBlock, isLabelInView, revealOption, stepGatePanel } from './gate-panel/gate-panel-scroll.js';
+import {
+  type GatePanelFocus,
+  type GateTarget,
+  highlightedOwnText,
+  highlightsOther,
+  pickHighlighted,
+  typeOwnText,
+} from './gate-panel/gate-panel-state.js';
 import { useGatePanels } from './gate-panel/use-gate-panels.js';
 import { GraphOverlay, type GraphTab, nextGraphTab } from './graph-overlay.js';
 import { helpLines, HelpOverlay, KeyFooter } from './help-overlay.js';
@@ -46,12 +55,12 @@ import {
   type DispatchedAction,
   isDispatchedAction,
   keyActionHandlers,
-  type PendingApproval,
+  type PendingConfirm,
   sendLine,
   type TuiControls,
 } from './key-actions.js';
 import { KeyBindingsProvider } from './key-bindings-context.js';
-import { isEmptyDraft } from './line-editor.js';
+import { EMPTY_EDITOR, isEmptyDraft } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
@@ -160,19 +169,25 @@ function launchStatus(startedFromQueue: readonly string[]): string {
 }
 
 /** What has the keys while the dashboard shows. */
-type DashboardScope = Extract<KeyScope, 'dashboard' | 'gate' | 'prompt'>;
+type DashboardScope = Extract<KeyScope, 'dashboard' | 'gate' | 'gate-input' | 'prompt'>;
 
-function dashboardScope(focus: { prompt: boolean; gate: boolean }): DashboardScope {
-  if (focus.prompt) {
-    return 'prompt';
-  }
+const GATE_SCOPES: Readonly<Record<GatePanelFocus, DashboardScope>> = {
+  none: 'dashboard',
+  options: 'gate',
+  typing: 'gate-input',
+};
 
-  return focus.gate ? 'gate' : 'dashboard';
+function dashboardScope(focus: { prompt: boolean; gate: GatePanelFocus }): DashboardScope {
+  return focus.prompt ? 'prompt' : GATE_SCOPES[focus.gate];
+}
+
+function confirmScope(pending: PendingConfirm): Extract<KeyScope, 'confirm' | 'gate-confirm'> {
+  return pending.kind === 'answer' ? 'gate-confirm' : 'confirm';
 }
 
 function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, dashboard: DashboardScope): KeyScope {
   if (mode.kind === 'confirm') {
-    return 'confirm';
+    return confirmScope(mode.pending);
   }
   if (mode.kind === 'help') {
     return 'help';
@@ -201,9 +216,17 @@ function focusesPromptOnSelect(view: TaskViewData | undefined): boolean {
   return view !== undefined && isStopped(view.task.status);
 }
 
-function confirmLine(pending: PendingApproval, keys: KeyBindingSet, width: number): StyledLine {
-  const choices = keys.firstKeys(['confirm-yes', 'confirm-no'], 'confirm');
-  const question = `Approve ${pending.stage} for ${pending.taskId}?`;
+function confirmQuestion(pending: PendingConfirm): string {
+  if (pending.kind === 'answer') {
+    return `Send ${pending.answered} of ${pending.total} answers for ${pending.taskId}?`;
+  }
+
+  return `Approve ${pending.stage} for ${pending.taskId}?`;
+}
+
+function confirmLine(pending: PendingConfirm, keys: KeyBindingSet, width: number): StyledLine {
+  const choices = keys.firstKeys(['confirm-yes', 'confirm-no'], confirmScope(pending));
+  const question = confirmQuestion(pending);
   const text = choices === undefined ? question : `${question} ${choices}`;
 
   return { spans: clipSpans([span(text, 'yellow', { bold: true })], width) };
@@ -391,9 +414,12 @@ export function App({
       ? undefined
       : gateTargetOf(selected.task.id, paneSources.attention);
 
-  const gatePanels = useGatePanels(gateTarget);
-  const gateActive = gatePanels.focused && detailShown;
-  const scope = keyScopeOf(mode, frame, dashboardScope({ prompt: promptActive, gate: gateActive }));
+  const gatePanels = useGatePanels({ selected: gateTarget, tasks: views });
+  const gateFocus = detailShown ? gatePanels.focus : 'none';
+  const gateActive = gateFocus !== 'none';
+  const gatePanel = gateTarget === undefined ? undefined : gatePanels.of(gateTarget);
+  const ownTextActive = gateFocus === 'typing' && mode.kind === 'browse';
+  const scope = keyScopeOf(mode, frame, dashboardScope({ prompt: promptActive, gate: gateFocus }));
   const shown = frame?.shown ?? viewState;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
   const fileChatFocused = frame?.files !== undefined && shown.focus === 'input' && mode.kind === 'browse';
@@ -407,9 +433,8 @@ export function App({
     setViewState(changeShown);
   }
 
-  /** The key that moves from the list into part of the detail pane; undefined once the gate panel has the keys. */
-  const paneFocusKey = (action: 'focus-gate' | 'focus-prompt') =>
-    gatePanels.focused ? undefined : keyBindings.firstKey(action, 'dashboard');
+  /** Undefined once the gate panel has the keys. */
+  const promptFocusKey = gateActive ? undefined : keyBindings.firstKey('focus-prompt', 'dashboard');
 
   const pane =
     selected === undefined || paneSources === undefined
@@ -417,9 +442,9 @@ export function App({
       : buildDetailPane({
           view: selected,
           ...paneSources,
-          highlight: gatePanels.focused && gateTarget !== undefined ? gatePanels.of(gateTarget).highlight : undefined,
-          gateFocusKey: paneFocusKey('focus-gate'),
-          prompt: { draft: promptDraft, focused: promptActive, focusKey: paneFocusKey('focus-prompt') },
+          gateState: target => gatePanels.of(target),
+          gateFocus,
+          prompt: { draft: promptDraft, focused: promptActive, focusKey: promptFocusKey },
           changeSize: changes?.kind === 'read' ? summarizeChanges(changes.changes) : undefined,
           now: env.now(),
           internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
@@ -533,6 +558,14 @@ export function App({
     setSelectedId(nextId);
   };
 
+  const highlightedGateBlock = () => highlightedBlock(pane?.blocks ?? [], gatePanel?.highlight);
+
+  const revealGateBlock = (block: OptionBlock | undefined) => {
+    if (pane !== undefined && block !== undefined) {
+      setDetailScroll(detailScrollAt(pane.extent, revealOption(block, pane.window)));
+    }
+  };
+
   const focusGate = (target: GateTarget) => {
     if (!detailShown) {
       notify(DETAIL_HIDDEN_NOTICE);
@@ -542,12 +575,8 @@ export function App({
     taskList.reveal(target.taskId);
     setSelectedId(target.taskId);
     setPromptTaskId(undefined);
-    gatePanels.focus(target);
-    const block = highlightedBlock(pane?.blocks ?? [], gatePanels.of(target).highlight);
-
-    if (pane !== undefined && block !== undefined) {
-      setDetailScroll(detailScrollAt(pane.extent, revealOption(block, pane.window)));
-    }
+    gatePanels.focusOn(target, 'options');
+    revealGateBlock(highlightedGateBlock());
   };
 
   const stepGate = (delta: -1 | 1) => {
@@ -556,8 +585,25 @@ export function App({
     }
     const { highlight } = gatePanels.of(gateTarget);
     const step = stepGatePanel({ blocks: pane.blocks, highlight, window: pane.window, delta });
-    gatePanels.set(gateTarget, { highlight: step.highlight });
+    gatePanels.update(gateTarget, state => ({ ...state, highlight: step.highlight }));
     setDetailScroll(detailScrollAt(pane.extent, step.scroll));
+  };
+
+  const pickGateOption = () => {
+    const block = highlightedGateBlock();
+    if (gateTarget === undefined || gatePanel === undefined || pane === undefined || block === undefined) {
+      return;
+    }
+    if (!isLabelInView(block, pane.window)) {
+      revealGateBlock(block);
+
+      return;
+    }
+    gatePanels.update(gateTarget, state => pickHighlighted(gateTarget.gate, state));
+
+    if (highlightsOther(gateTarget.gate, gatePanel)) {
+      gatePanels.focusOn(gateTarget, 'typing');
+    }
   };
 
   const refreshChanges = () => {
@@ -622,7 +668,10 @@ export function App({
         refreshChanges();
       }
     },
-    closeApproval: () => {
+    openConfirm: pending => {
+      setMode({ kind: 'confirm', pending, keyFile: undefined, returnTo: screen });
+    },
+    closeConfirm: () => {
       if (mode.kind === 'confirm') {
         setScreen(mode.returnTo);
       }
@@ -698,6 +747,16 @@ export function App({
       gatePanels.leave();
     },
     stepGate,
+    pickGateOption,
+    finishGateText: () => {
+      if (gateTarget !== undefined) {
+        gatePanels.focusOn(gateTarget, 'options');
+      }
+    },
+    closeGate: taskId => {
+      gatePanels.drop(taskId);
+      gatePanels.leave();
+    },
     toggleInternals: () => {
       setShowInternals(value => !value);
     },
@@ -740,7 +799,7 @@ export function App({
       app,
       selected: current,
       nextFile,
-      pendingApproval: mode.kind === 'confirm' ? mode.pending : undefined,
+      pendingConfirm: mode.kind === 'confirm' ? mode.pending : undefined,
       newTaskStep: mode.kind === 'new-task' ? mode.step : undefined,
       armedCancel: cancel.armed,
       searching: search.length > 0,
@@ -749,6 +808,7 @@ export function App({
       firstKey: (named, at = scope) => keyBindings.firstKey(named, at),
       selectedLink: selectedLinkOf(frame),
       gateTarget,
+      gatePanel,
       launcher,
       clipboard,
       linkOpener,
@@ -869,7 +929,8 @@ export function App({
   useTerminalInput(
     { onKey, onMouse },
     {
-      isActive: !lineInputShown && !inputFocused && !fileChatFocused && !promptActive && !formTextShown,
+      isActive:
+        !lineInputShown && !inputFocused && !fileChatFocused && !promptActive && !ownTextActive && !formTextShown,
       mouseActive: !lineInputShown && mode.kind !== 'new-task' && mouseOn,
     }
   );
@@ -904,6 +965,21 @@ export function App({
       keepPromptInView();
     },
     onSubmit: sendFromPrompt,
+    onKeyAction: runAction,
+  });
+
+  useLineInputKeys({
+    keyBindings,
+    scope: 'gate-input',
+    active: ownTextActive,
+    draft: gatePanel === undefined ? EMPTY_EDITOR : highlightedOwnText(gatePanel),
+    onDraftChange: draft => {
+      if (gateTarget === undefined) {
+        return;
+      }
+      gatePanels.update(gateTarget, state => typeOwnText(gateTarget.gate, state, draft));
+      revealGateBlock(highlightedGateBlock());
+    },
     onKeyAction: runAction,
   });
 
@@ -1117,6 +1193,7 @@ export function App({
             scope={scope}
             inputEmpty={promptActive && isEmptyDraft(promptDraft)}
             taskCancellable={current !== undefined && !TERMINAL_STATUSES.has(current.task.status)}
+            {...gateFooter({ mode: mode.kind, scope, target: gateTarget, keyBindings })}
             width={size.columns}
           />
         </Box>

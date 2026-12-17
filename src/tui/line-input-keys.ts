@@ -7,39 +7,40 @@ import { type DispatchedAction, isDispatchedAction } from './key-actions.js';
 import { editLine, EMPTY_EDITOR, isEmptyDraft, type LineEditorState } from './line-editor.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 
-export interface LineInputKeys {
+interface LineInputBase {
   /** The keys in effect. */
   readonly keyBindings: KeyBindingSet;
   /** The key table scope the input resolves keys in. */
   readonly scope: TextKeyScope;
-  /** The action in `scope` that sends the draft. */
-  readonly sendAction: InputOnlyAction;
-  /** Dispatched instead when the send key is pressed on an empty draft; without it, that press does nothing. */
-  readonly emptySendAction?: DispatchedAction;
   /** Takes keys only when true. */
   readonly active: boolean;
   /** Owned by the caller so it outlives the input. */
   readonly draft: LineEditorState;
   /** Called with each new draft, including EMPTY_EDITOR after a send. */
   readonly onDraftChange: (draft: LineEditorState) => void;
-  /** Called on the send action with the trimmed text. Returns true when sent, so the draft clears. */
-  readonly onSubmit: (text: string) => boolean;
   /** `emptySendAction`, and every other action `scope` resolves. */
   readonly onKeyAction: (action: DispatchedAction) => void;
 }
 
+interface SendingInput {
+  /** The action in `scope` that sends the draft. */
+  readonly sendAction: InputOnlyAction;
+  /** Dispatched instead when the send key is pressed on an empty draft; without it, that press does nothing. */
+  readonly emptySendAction?: DispatchedAction;
+  /** Called on the send action with the trimmed text. Returns true when sent, so the draft clears. */
+  readonly onSubmit: (text: string) => boolean;
+}
+
+/** An input whose text is read from its draft; no key of it sends. */
+interface EditOnlyInput {
+  readonly sendAction?: undefined;
+}
+
+export type LineInputKeys = LineInputBase & (EditOnlyInput | SendingInput);
+
 /** Keys of a one-line input: the send action submits, other actions in the scope dispatch, the rest edit the draft. */
-export function useLineInputKeys({
-  keyBindings,
-  scope,
-  sendAction,
-  emptySendAction,
-  active,
-  draft,
-  onDraftChange,
-  onSubmit,
-  onKeyAction,
-}: LineInputKeys): void {
+export function useLineInputKeys(request: LineInputKeys): void {
+  const { keyBindings, scope, active, draft, onDraftChange, onKeyAction } = request;
   // Ink splits one stdin read into several key events that all run before the next render, so each
   // edit must build on the previous event's result, not on the draft this render received.
   const latest = useRef(draft);
@@ -53,7 +54,7 @@ export function useLineInputKeys({
     onDraftChange(next);
   };
 
-  const send = () => {
+  const send = ({ emptySendAction, onSubmit }: SendingInput) => {
     if (isEmptyDraft(latest.current)) {
       if (emptySendAction !== undefined) {
         onKeyAction(emptySendAction);
@@ -70,8 +71,8 @@ export function useLineInputKeys({
     {
       onKey: (input, key) => {
         const action = keyBindings.resolve(input, key, scope);
-        if (action === sendAction) {
-          send();
+        if (request.sendAction !== undefined && action === request.sendAction) {
+          send(request);
 
           return;
         }

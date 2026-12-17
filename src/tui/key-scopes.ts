@@ -1,6 +1,7 @@
 /**
  * Where a key applies, and the top-level names keybindings.yml uses.
  * dashboard: the task list. prompt: the quick prompt in the dashboard detail pane. gate: the gate's questions there.
+ * gate-input: your own answer to one. gate-confirm: the "Send <n> of <m> answers for <id>?" prompt.
  * confirm: the "Approve <stage> for <id>?" prompt. help: the ? overlay.
  * context: the list of task folder documents in the task view. reader: the document opened from it.
  * files: the list of files the task changed. diff: the selected file's diff. files-input: the message input under it.
@@ -14,6 +15,8 @@ export const KEY_SCOPES = [
   'dashboard',
   'prompt',
   'gate',
+  'gate-input',
+  'gate-confirm',
   'tabs',
   'overview',
   'text',

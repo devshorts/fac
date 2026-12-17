@@ -1,0 +1,118 @@
+import { onTestFinished } from 'vitest';
+
+import type { FactoryConfig } from '../config/schema.js';
+import type { TaskView } from '../engine/engine-contracts.js';
+import type { GateQuestions } from '../tasks/gate-questions.js';
+
+import { WorkflowSchema } from '../config/schema.js';
+import { gatePanelLines } from '../tui/gate-panel/gate-panel-lines.js';
+import { initialGatePanel } from '../tui/gate-panel/gate-panel-state.js';
+import { dashboardLayout, type TerminalSize } from '../tui/screen-layout.js';
+import { lineText } from '../tui/text/styled-text.js';
+import { PALETTE } from '../views/palette.js';
+import { taskView, tuiTestConfig } from './fake-factory-app.js';
+import { TuiHarness, type TuiHarnessOptions } from './tui-harness.js';
+
+export const SHORT: TerminalSize = { columns: 80, rows: 24 };
+export const WIDE: TerminalSize = { columns: 120, rows: 60 };
+export const BELOW = /v \d+ more below/;
+/** The highlight and the mark before an option's label. */
+const HIGHLIGHT = /^ > [([][ x][)\]] /;
+const OPTION = /^(?: {3}| > )([([][ x][)\]]) (.*)$/;
+
+/** The test config with one stage, which waits for a person. */
+export function configWithStage(name: string): FactoryConfig {
+  const config = tuiTestConfig();
+  const stage = { name, description: 'Weigh them', persona: 'planner', gate: 'human' };
+
+  return { ...config, workflow: WorkflowSchema.parse({ stages: [stage] }) };
+}
+
+/** A task that waits at `gate`. */
+export function atGate(id: string, gate: GateQuestions): TaskView {
+  return taskView(id, { status: 'awaiting_gate', stage: gate.stage, gateQuestionCount: gate.questions.length });
+}
+
+/** The dashboard with T-001 at a gate and selected; closed when the test ends. */
+export class GateScreen {
+  private constructor(
+    readonly h: TuiHarness,
+    private readonly size: TerminalSize
+  ) {}
+
+  static async open(
+    gate: GateQuestions,
+    options: TuiHarnessOptions & { others?: readonly TaskView[]; size?: TerminalSize } = {}
+  ): Promise<GateScreen> {
+    const { others = [], size = WIDE, ...harnessOptions } = options;
+    const h = TuiHarness.create([atGate('T-001', gate), ...others], { ...harnessOptions, size });
+
+    onTestFinished(() => {
+      h.dispose();
+    });
+
+    h.writeTaskFile('T-001', 'gate.json', JSON.stringify(gate));
+    await h.start();
+
+    return new GateScreen(h, size);
+  }
+
+  /** Whether the detail pane's border is drawn in the colour of the pane with the keys. */
+  detailFocused(): boolean {
+    const { x, y } = dashboardLayout(this.size).detail;
+
+    return this.h.styledFrame().styleAt(y, x).fg === PALETTE.cyan;
+  }
+
+  /** The text rows of the detail pane, without its border. */
+  detailRows(): string[] {
+    const { x, y, height } = dashboardLayout(this.size).detail;
+
+    return this.h
+      .frame()
+      .split('\n')
+      .slice(y + 1, y + height - 1)
+      .map(row => row.slice(x + 2, -2).trimEnd());
+  }
+
+  /** Calls `move` until the sign for lines below is gone; returns each frame's pane rows. */
+  async framesToTheEnd(move: () => Promise<void>): Promise<string[][]> {
+    const frames = [this.detailRows()];
+
+    for (let moves = 0; moves < 120 && BELOW.test(this.detailRows().at(-1) ?? ''); moves += 1) {
+      await move();
+      frames.push(this.detailRows());
+    }
+
+    return frames;
+  }
+
+  /** The highlighted option's label; undefined when none is in view. */
+  highlighted(): string | undefined {
+    return this.detailRows()
+      .find(row => HIGHLIGHT.test(row))
+      ?.replace(HIGHLIGHT, '');
+  }
+
+  /** The labels of the marked options in view, in order. */
+  marked(): string[] {
+    return this.detailRows().flatMap(row => {
+      const [, mark = '', label = ''] = OPTION.exec(row) ?? [];
+
+      return mark.includes('x') ? [label] : [];
+    });
+  }
+
+  /** The gate panel's lines at the pane's width with nothing picked, each once. */
+  panelTexts(gate: GateQuestions): string[] {
+    const { detailWidth } = dashboardLayout(this.size);
+    const { lines } = gatePanelLines({ gate, state: initialGatePanel(gate), focus: 'none', width: detailWidth });
+
+    return [...new Set(lines.map(line => lineText(line).trimEnd()))];
+  }
+
+  async wheelOverDetail(direction: 'down' | 'up'): Promise<void> {
+    const { x, y } = dashboardLayout(this.size).detail;
+    await this.h.wheel(direction, { x: x + 3, y: y + 2 });
+  }
+}

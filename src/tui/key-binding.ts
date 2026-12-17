@@ -30,6 +30,8 @@ export interface FooterEntry<A extends string> {
   readonly label: string;
   /** Shown instead of `label` while the scope's text input is empty; defaults to `label`. */
   readonly emptyLabel?: string;
+  /** Shown instead of `label` while the gate with the keys asks no questions; defaults to `label`. */
+  readonly noQuestionsLabel?: string;
   /** Footer scopes; defaults to all of the binding's scopes. */
   readonly scopes?: readonly KeyScope[];
   /** Actions whose keys the entry shows, in order; defaults to the row's own action. */

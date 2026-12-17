@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import type { FactoryConfig } from '../config/schema.js';
-import type { TaskView } from '../engine/engine-contracts.js';
+import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TerminalHandoff } from '../tui/editor-launch.js';
 
@@ -53,8 +53,18 @@ const SEARCH_HINT = 'esc to clear)';
 const NEW_TASK_TEXT_FOOTER = 'enter next  esc cancel';
 const CHAT_INPUT_FOOTER = 'esc leave input';
 const PROMPT_FOOTER = 'esc leave prompt';
+const OWN_ANSWER_FOOTER = 'enter/esc done';
+
 /** One of these is on screen whenever typed text goes to an input. */
-const TEXT_ENTRY_MARKERS = [LINE_INPUT_HINT, SEARCH_HINT, NEW_TASK_TEXT_FOOTER, CHAT_INPUT_FOOTER, PROMPT_FOOTER];
+const TEXT_ENTRY_MARKERS = [
+  LINE_INPUT_HINT,
+  SEARCH_HINT,
+  NEW_TASK_TEXT_FOOTER,
+  CHAT_INPUT_FOOTER,
+  PROMPT_FOOTER,
+  OWN_ANSWER_FOOTER,
+];
+
 const TAB_LABEL = /^ (Overview|Chat|Brief|Context \(\d+\)|Files|Log) $/;
 const TAB_STRIP = /^ Overview +Chat +Brief /;
 /** A task-list row: the border, a space, the three-column gutter or the graph lines and fold marker, then the id. */
@@ -83,7 +93,7 @@ function withoutUndefined(props: AppProps): AppProps {
   return Object.fromEntries(Object.entries<unknown>(props).filter(([, value]) => value !== undefined));
 }
 
-/** Renders <App> over a temp repo root with a FakeFactoryApp; owns the temp dir. */
+/** Renders <App> over a FakeFactoryApp in a temp repo root, or over a given app; owns its temp dir. */
 export class TuiHarness {
   readonly copied: string[] = [];
   /** What App's dashboardUrl returns; undefined means no live fac web server. */
@@ -91,6 +101,15 @@ export class TuiHarness {
   /** Sequences App wrote through its MouseModeControl. */
   readonly mouseWrites: string[] = [];
   readonly opened: string[] = [];
+  /** The fake App runs over; throws when `over` was given another app. */
+  get app(): FakeFactoryApp {
+    if (!(this.client instanceof FakeFactoryApp)) {
+      throw new Error('This harness runs over an app that is not a FakeFactoryApp.');
+    }
+
+    return this.client;
+  }
+
   get uiPreferencesFile(): string {
     return this.options.uiPreferencesFile;
   }
@@ -99,31 +118,41 @@ export class TuiHarness {
 
   /** Background of the selected task row and the filled tab under the app's palette. */
   private get selectionFill(): string | undefined {
-    return themeFor(this.app.config.workflow.tui.palette).text('ink', 'cyan').backgroundColor;
+    return themeFor(this.client.config.workflow.tui.palette).text('ink', 'cyan').backgroundColor;
   }
 
   private constructor(
     private readonly root: string,
-    readonly app: FakeFactoryApp,
+    private readonly client: FactoryAppApi,
     private size: TerminalSize,
     private readonly options: Required<Pick<TuiHarnessOptions, 'appProps' | 'uiPreferencesFile'>>,
     private readonly env: RuntimeEnv
   ) {}
 
   static create(views: TaskView[], options: TuiHarnessOptions = {}): TuiHarness {
+    return TuiHarness.build(
+      root => new FakeFactoryApp(new FactoryPaths(root), views, options.config ?? tuiTestConfig()),
+      options
+    );
+  }
+
+  /** App over `app`, whose repo the caller owns; `options.config` does not apply. */
+  static over(app: FactoryAppApi, options: Omit<TuiHarnessOptions, 'config'> = {}): TuiHarness {
+    return TuiHarness.build(() => app, options);
+  }
+
+  private static build(appIn: (root: string) => FactoryAppApi, options: TuiHarnessOptions): TuiHarness {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-tui-'));
-    const app = new FakeFactoryApp(new FactoryPaths(root), views, options.config ?? tuiTestConfig());
-    const env = new SettableClockEnv(options.now ?? DEFAULT_NOW);
 
     return new TuiHarness(
       root,
-      app,
+      appIn(root),
       { ...DEFAULT_SIZE, ...options.size },
       {
         uiPreferencesFile: options.uiPreferencesFile ?? path.join(root, 'xdg', 'fac', 'ui.yml'),
         appProps: withoutUndefined(options.appProps ?? {}),
       },
-      env
+      new SettableClockEnv(options.now ?? DEFAULT_NOW)
     );
   }
 
@@ -187,7 +216,9 @@ export class TuiHarness {
   isCardFocused(title: string): boolean {
     const { x, y } = this.cardHeading(title);
 
-    return this.styledFrame().styleAt(y, x - 2).fg === themeFor(this.app.config.workflow.tui.palette).focusBorder.color;
+    return (
+      this.styledFrame().styleAt(y, x - 2).fg === themeFor(this.client.config.workflow.tui.palette).focusBorder.color
+    );
   }
 
   /** Writes an SGR left press at 0-based (x, y) with no release. */
@@ -270,7 +301,7 @@ export class TuiHarness {
         env={this.env}
         handoff={IDLE_HANDOFF}
         {...this.options.appProps}
-        app={this.app}
+        app={this.client}
       />
     );
 
@@ -343,7 +374,7 @@ export class TuiHarness {
 
   /** Appends raw JSONL lines to a run's log (command runs). */
   writeRawRunLog(taskId: string, run: LoggedRunRecord, lines: readonly string[]): void {
-    const file = path.join(this.app.paths.taskDir(taskId), run.logPath);
+    const file = path.join(this.client.paths.taskDir(taskId), run.logPath);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.appendFileSync(file, lines.map(line => `${line}\n`).join(''));
   }
@@ -358,7 +389,7 @@ export class TuiHarness {
   }
 
   writeTaskFile(taskId: string, name: string, content: string): void {
-    const file = path.join(this.app.paths.taskDir(taskId), name);
+    const file = path.join(this.client.paths.taskDir(taskId), name);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, content);
   }

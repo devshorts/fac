@@ -70,13 +70,27 @@ describe('fac keys', () => {
 
     expect(lines).toContain('  focus-gate         right/l/tab');
 
-    expect(lines.slice(start + 1, start + 7)).toEqual([
+    expect(lines.slice(start + 1, start + 9)).toEqual([
       '  gate-up            up/k',
       '  gate-down          down/j',
+      '  gate-pick          enter/space',
+      '  gate-submit        a',
       '  gate-leave         esc/left/h',
       '  toggle-mouse       M',
       '  help               ?',
       '  quit               q',
+    ]);
+  });
+
+  it('lists the keys of an own answer and of the prompt before the answers are sent', async () => {
+    const lines = (await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n');
+    const start = lines.indexOf('gate-input');
+
+    expect(lines.slice(start + 1, lines.indexOf('tabs')).filter(line => line !== '')).toEqual([
+      '  gate-text-done     enter/esc',
+      'gate-confirm',
+      '  confirm-yes        y',
+      '  confirm-no         n/esc',
     ]);
   });
 

@@ -29,6 +29,7 @@ const SMALL: TaskSizing = { value: 'small', source: 'given' };
 const LARGE: TaskSizing = { value: 'large', source: 'signal' };
 const SKIP_WHEN: Pick<Stage, 'skipWhen'> = { skipWhen: 'sizeSet' };
 const SIZE_SET_REASON = 'skipWhen sizeSet: size small was set by --size';
+const NO_CHANGES = { by: 'planner', stage: 'critique', reason: 'works as designed' };
 const CONFLICT_REASON = 'rebase conflict at "pr": only the conflict fix is new';
 
 describe('stageSkipReason', () => {
@@ -184,5 +185,25 @@ describe('stageSkipReason', () => {
     const task = { size: SMALL, runs: [], conflictFix: { stage: 'pr', skips: ['critique'] } };
 
     expect(stageSkipReason({ stage: stage({}), task })).toBeUndefined();
+  });
+
+  it.each([
+    { name: 'a stage that fits', stage: stage({}) },
+    { name: 'a stage its size skips', stage: stage({ sizes: ['large'] }) },
+    { name: 'a stage a signal would run', stage: stage(SKIP_UNLESS) },
+  ])('a task that needs no change skips $name', ({ stage: subject }) => {
+    expect(stageSkipReason({ stage: subject, task: { size: SMALL, runs: [], noChanges: NO_CHANGES } })).toBe(
+      'no change is needed'
+    );
+  });
+
+  it('a task that needs no change runs cleanup whatever its size', () => {
+    const workflow = EngineFixtures.workflow({
+      stages: [{ name: 'cleanup', description: 'Clean up', action: 'cleanup', sizes: ['large'] }],
+    });
+
+    const task = { size: SMALL, runs: [], noChanges: NO_CHANGES };
+
+    expect(stageSkipReason({ stage: requireStage(workflow, 'cleanup'), task })).toBeUndefined();
   });
 });

@@ -9,11 +9,17 @@ import { personaForStage } from '../config/stage-persona.js';
 import { type StageHold, stageHoldSubject } from '../queue/stage-holds.js';
 import { type AgentSession, latestAgentSession, roundSessions } from '../tasks/agent-session.js';
 import { latestRuns } from '../tasks/latest-round.js';
+import { noChangesNote } from '../tasks/task-state.js';
 import { formatDuration } from './duration-label.js';
 import { isLiveRun } from './timed-runs.js';
 
 export function statusLabel(view: TaskView): string {
   return view.stale ? `${view.task.status} (stale)` : view.task.status;
+}
+
+/** Why a done task needed no change; undefined for every other task. */
+export function noChangeEnding(task: Pick<TaskState, 'noChanges' | 'status'>): string | undefined {
+  return task.status === 'done' && task.noChanges !== undefined ? noChangesNote(task.noChanges) : undefined;
 }
 
 export function gateLabel(view: TaskView): string {

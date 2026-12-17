@@ -37,6 +37,14 @@ describe('buildDecisions', () => {
     expect(decisions).toEqual(['Approved plan (Claude session)', 'Replied at design (CLI): Use tabs.']);
   });
 
+  it('says who ended a task as done and why', () => {
+    const decisions = cardLines([
+      { type: 'done', at: '2026-01-01T11:00:00.000Z', source: 'skill', reason: 'works as designed' },
+    ]);
+
+    expect(decisions).toEqual(['Ended as done (Claude session): works as designed']);
+  });
+
   it('renders answers on one line', () => {
     const answers = [{ id: 'store', question: 'Which store?', choices: ['Redis'] }];
 

@@ -80,9 +80,9 @@ option for each with `enter`, then press `a` and `y` to send the answers. To rea
 `fac answer <id>`, `fac approve <id>` or `fac reply <id> "..."`.
 
 `fac decisions <id>` lists what was decided for a task: answers with the options picked, replies,
-approvals, pauses, stops, cancels and resumes, each with who sent it. Without an id it lists every task's decisions,
-newest first. A Claude session passes `--source skill` to `fac approve`, `fac reply` and `fac answer`; from your
-terminal they record `cli`, and the dashboard records `tui`.
+approvals, pauses, stops, cancels, resumes and tasks ended as done, each with who sent it. Without an id it lists every
+task's decisions, newest first. A Claude session passes `--source skill` to `fac approve`, `fac reply`, `fac answer` and
+`fac done`; from your terminal they record `cli`, and the dashboard records `tui`.
 
 `fac web` opens a live, read-only dashboard of every task in the browser. While it runs, the terminal dashboard links to
 its URL on the line under the panes; otherwise that line names the command.
@@ -105,6 +105,13 @@ design. One review stage checks the branch: the structure-reviewer persona (medi
 looks for duplication, leaking abstractions and poor organization while the reviewer persona (every
 task) checks correctness and tests. When either fails, the task goes back to build with the findings
 of both, at most once (onFail build, maxLoops 1) before the task blocks.
+
+A task that turns out to need no change ends early. An agent ends it with a line `NO_CHANGES: YES <reason>` in its final
+message, in any repo and at any persona stage; you end it with `fac done <id> --reason "<why>"` while it waits at
+a gate, is paused, or has blocked or failed. fac then skips the remaining stages, gates included, does not wait for
+dependencies, pushes nothing, removes the worktree and the branch, and marks the task done with a note that says who
+ended it, at which stage and why. A task with an open pull request, commits or uncommitted changes is refused: merge the
+work, or run `fac cancel <id>`.
 
 Everything is files. Task state, the inbox of your messages, run logs and the documents the
 personas write (`plan.md`, `questions.md`, `design.md`, `structure.md`, `review.md`) live in
@@ -519,6 +526,9 @@ pull request may still have the old one; run the same command again.
   network failure 3 times before it blocks. Fix the cause, then run `fac resume <id>` to run the stage again.
   A repo set up by an older `fac init` needs `fac git` in its own `pr` script, and the stop rule in its own personas;
   copy both from this repo's `defaults/`.
+- **The pr stage blocks with "nothing to push"**: the branch has no commits. When no change is needed, run
+  `fac done <id> --reason "<why>"`; otherwise run `fac resume <id> --from build`. A repo set up by an older `fac init`
+  fails twice instead; copy the `pr` script from this repo's `defaults/factory.yaml`.
 - **A stage fails at once**: `fac logs <id>` shows the last run. A missing `claude`, `agy` or
   `gh` on PATH shows up there.
 - **An ollama stage fails at once or after several minutes of retries**: the server is not running, or it lacks the

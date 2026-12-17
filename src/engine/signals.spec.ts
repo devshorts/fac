@@ -78,3 +78,56 @@ describe('parseSignals flags', () => {
     expect(parseSignals(['FINDINGS: NO'])).toEqual({});
   });
 });
+
+describe('parseSignals NO_CHANGES', () => {
+  it.each([
+    { name: 'reason on the line', turns: ['NO_CHANGES: YES works as designed'], reason: 'works as designed' },
+    { name: 'lower case', turns: ['no_changes: yes works as designed'], reason: 'works as designed' },
+    {
+      name: 'separator before the reason',
+      turns: ['NO_CHANGES: YES - works as designed'],
+      reason: 'works as designed',
+    },
+    { name: 'bold signal', turns: ['**NO_CHANGES: YES** works as designed'], reason: 'works as designed' },
+    { name: 'bold line', turns: ['**NO_CHANGES: YES works as designed**'], reason: 'works as designed' },
+    { name: 'bold name', turns: ['**NO_CHANGES:** YES works as designed'], reason: 'works as designed' },
+    { name: 'code line', turns: ['`NO_CHANGES: YES works as designed`'], reason: 'works as designed' },
+    {
+      name: 'reason on the line before',
+      turns: ['Works as designed.\n\nNO_CHANGES: YES'],
+      reason: 'Works as designed.',
+    },
+    { name: 'reason on the line after', turns: ['NO_CHANGES: YES\nWorks as designed.'], reason: 'Works as designed.' },
+    {
+      name: 'other signals are not the reason',
+      turns: ['Works as designed.\nVERDICT: PASS\nNEEDS_HUMAN: NO\nNO_CHANGES: YES'],
+      reason: 'Works as designed.',
+    },
+    {
+      name: 'code at the start of the reason stays whole',
+      turns: ['NO_CHANGES: YES `--force` already does this'],
+      reason: '`--force` already does this',
+    },
+    {
+      name: 'code at the end of a bold signal line stays whole',
+      turns: ['**NO_CHANGES: YES** see `--force`'],
+      reason: 'see `--force`',
+    },
+    { name: 'fenced signal', turns: ['Works as designed.\n```\nNO_CHANGES: YES\n```'], reason: 'Works as designed.' },
+    { name: 'no reason', turns: ['NO_CHANGES: YES'], reason: 'no reason given' },
+    { name: 'last line wins', turns: ['NO_CHANGES: NO\nNO_CHANGES: YES fixed already'], reason: 'fixed already' },
+  ])('ends the task: $name', ({ turns, reason }) => {
+    expect(parseSignals(turns).noChanges).toEqual({ reason });
+  });
+
+  it.each([
+    { name: 'NO', turns: ['NO_CHANGES: NO'] },
+    { name: 'a later NO', turns: ['NO_CHANGES: YES fixed already\nNO_CHANGES: NO'] },
+    { name: 'quoted in a sentence', turns: ['I could end with NO_CHANGES: YES but the bug is real.'] },
+    { name: 'only in an earlier turn', turns: ['NO_CHANGES: YES fixed already', 'I found the bug after all.'] },
+    { name: 'a longer word than YES', turns: ['NO_CHANGES: YESTERDAY'] },
+    { name: 'no turn', turns: [] },
+  ])('is absent: $name', ({ turns }) => {
+    expect(parseSignals(turns)).not.toHaveProperty('noChanges');
+  });
+});

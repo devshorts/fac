@@ -87,4 +87,12 @@ describe('shipped reviewer persona', () => {
 
     expect(persona.model).toBeUndefined();
   });
+
+  it('ends a task that needs no change with NO_CHANGES', () => {
+    const prompt = ShippedConfig.load().personas.get('reviewer')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain('NO_CHANGES: YES <one-line reason>');
+    expect(prompt).toContain('when the branch has no commits');
+    expect(prompt).toContain('Never use it when anything is left to change or a person must decide.');
+  });
 });

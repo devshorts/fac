@@ -84,6 +84,12 @@ describe('buildDecisionLog', () => {
     expect(entry).toEqual({ taskId: 'T-020', at: AT, kind: 'cancel', source: 'tui', reason: undefined });
   });
 
+  it('reads a done with its source and reason', () => {
+    const entry = only({ type: 'done', at: AT, source: 'skill', reason: 'works as designed' });
+
+    expect(entry).toEqual({ taskId: 'T-020', at: AT, kind: 'done', source: 'skill', reason: 'works as designed' });
+  });
+
   it('reads a resume', () => {
     const entry = only({ type: 'resume', at: AT });
 

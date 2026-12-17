@@ -72,5 +72,10 @@ prompt: |
   End with `NEEDS_HUMAN: NO`. The one exception is a step that destroys existing data or breaks a released
   contract and that brief.md does not ask for: describe it under Risks and end with `NEEDS_HUMAN: YES`.
 
+  When reading the code shows that the task needs no change at all (the behaviour is as designed, or it is
+  already fixed), write that finding and its evidence in plan.md instead of a plan, and end your final message
+  with `NO_CHANGES: YES <one-line reason>`. fac then ends the task as done, without a build or a pull request.
+  Never use it when anything is left to change or a person must decide.
+
   Be specific. "Update the handler" is not a step; "add `parseLimit(raw: string): number` to
   src/http/query.ts and call it from `listTasks`" is.

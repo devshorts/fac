@@ -2,7 +2,7 @@ import type { FactoryConfig, RunnerKind } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TimerScheduler } from '../env/timer-scheduler.js';
 import type { GitService } from '../git/git-service.js';
-import type { PullRequestLookup } from '../github/pull-request-lookup.js';
+import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher, ShellRunner } from '../process/process-launcher.js';
 import type { AgentRunner } from '../runners/runner.js';
@@ -36,8 +36,8 @@ export interface DriverDeps {
   shell: ShellRunner;
   runners: Record<RunnerKind, AgentRunner>;
   launcher: ProcessLauncher;
-  /** Fills ${FAC_PR_NUMBER} in stage gate notes. */
-  pullRequests: PullRequestLookup;
+  /** Fills ${FAC_PR_NUMBER} in stage gate notes, and finds the open PR of a task that says it needs no change. */
+  pullRequests: Pick<PullRequestService, 'find' | 'numberFor'>;
   env: RuntimeEnv;
   /** Paces every wait for a driver or a brief update. */
   timers: TimerScheduler;
@@ -117,10 +117,13 @@ export class TaskDriver {
     input: { revision?: string; deferred: InboxEvent[] }
   ): Promise<string | undefined> {
     const setup = this.deps.config.workflow.setup;
+    const ending = record.state.noChanges !== undefined;
     record.update(task => ({ ...task, status: 'running' }));
-    this.refreshBase(record);
+    if (!ending) {
+      this.refreshBase(record);
+    }
 
-    if (!record.state.setupDone && setup !== undefined) {
+    if (!ending && !record.state.setupDone && setup !== undefined) {
       await this.runStep(record, {
         deferred: input.deferred,
         execute: channel => this.stages.setup(setup, { record, channel }),

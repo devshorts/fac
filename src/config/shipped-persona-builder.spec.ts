@@ -36,6 +36,14 @@ describe('shipped builder persona', () => {
 
     expect(persona.model).toBeUndefined();
   });
+
+  it('ends a task that needs no change with NO_CHANGES', () => {
+    const prompt = ShippedConfig.load().personas.get('builder')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain('NO_CHANGES: YES <one-line reason>');
+    expect(prompt).toContain('check the claim against the code first');
+    expect(prompt).toContain('Never use it when anything is left to change or a person must decide.');
+  });
 });
 
 describe('shipped low-effort settings', () => {

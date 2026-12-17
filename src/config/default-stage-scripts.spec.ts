@@ -169,6 +169,36 @@ describe('shipped pr stage', () => {
   });
 });
 
+describe('shipped pr stage with nothing to push', () => {
+  const NOTHING =
+    `nothing to push: ${BRANCH} has no commits ahead of main; run fac done T-001 --reason "<why>" ` +
+    'if no change is needed, or fac cancel T-001';
+
+  const BLOCKED = { exitCode: 1, reason: NOTHING, pushed: '', ghCalls: [] };
+
+  async function runPr() {
+    const { exitCode, tail } = await stage.runStage('pr');
+
+    return {
+      exitCode,
+      reason: parseBlockedReason(tail),
+      pushed: stage.repo.originGit('branch', '--list', BRANCH),
+      ghCalls: stage.gh.calls(),
+    };
+  }
+
+  it('blocks on a branch without commits', async () => {
+    expect(await runPr()).toEqual(BLOCKED);
+  });
+
+  it('blocks when origin main already has every commit of the branch', async () => {
+    commitCleanChanges();
+    stage.repo.git('push', '-q', 'origin', `${BRANCH}:main`);
+
+    expect(await runPr()).toEqual(BLOCKED);
+  });
+});
+
 describe('shipped pr stage push', () => {
   it('blocks when the push is rejected by a hook', async () => {
     commitCleanChanges();

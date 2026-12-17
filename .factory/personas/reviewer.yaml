@@ -60,3 +60,8 @@ prompt: |
   End your final message with exactly one line:
   VERDICT: FAIL   when any high finding is open
   VERDICT: PASS   otherwise
+
+  The one exception: when the branch has no commits and you confirm that brief.md needs no change, write both
+  files and end with this line instead of a verdict; fac then ends the task as done, without a pull request.
+  Never use it when anything is left to change or a person must decide.
+  NO_CHANGES: YES <one-line reason>

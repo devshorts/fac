@@ -30,11 +30,22 @@ export type StageResult =
   | { kind: 'fail'; reason: string; failureContext: string }
   /** A command printed a `rebase conflict:` line (engine/rebase-conflict.ts) and exited non-zero. */
   | { kind: 'conflict'; reason: string; files: string[]; failureContext: string }
-  /** A failing command or an agent's final message gave a `BLOCKED:` line (engine/blocked-report.ts). */
-  | { kind: 'blocked'; reason: string; failureContext: string }
+  /**
+   * A failing command or an agent's final message gave a `BLOCKED:` line (engine/blocked-report.ts), or the driver
+   * refused a persona's NO_CHANGES (engine/no-change-check.ts).
+   */
+  | {
+      kind: 'blocked';
+      reason: string;
+      failureContext: string;
+      /** Replaces the note `<reason>; fix it, then fac resume <id>` when the reason already says what to do. */
+      note?: string;
+    }
+  /** A persona's final message gave a `NO_CHANGES: YES` line (engine/no-changes-line.ts). */
+  | { kind: 'no-changes'; persona: string; reason: string }
   | { kind: 'error'; reason: string }
   | { kind: 'stopped' }
-  /** The stage did not run: its sizes exclude the task's size, or a conflict fix, its skipWhen or its skipUnless skips it. */
+  /** The stage did not run; stageSkipReason (engine/stage-skip.ts) says why. */
   | { kind: 'skipped' };
 
 /**
@@ -58,8 +69,10 @@ export type StageResult =
  * conflict without onFail -> blocked (note=reason).
  * conflict (every branch) -> openConflict = { stage, since: now } when it has none and this stage or a later one has
  *   waitForConflicts; pass or skipped at a stage with waitForConflicts removes it.
- * blocked -> blocked whatever onFail says, note `<reason>; fix it, then fac resume <id>`; loops, conflictLoops, cycles,
- *   pendingFeedback and conflictFix are unchanged.
+ * blocked -> blocked whatever onFail says, note result.note or `<reason>; fix it, then fac resume <id>`; loops,
+ *   conflictLoops, cycles, pendingFeedback and conflictFix are unchanged.
+ * no-changes -> noChanges = { by: persona, stage, reason }, note `no change needed (<by> at <stage>): <reason>`,
+ *   pendingFeedback/conflictFix/lastFailure removed, then next stage (status ready) or done when last; ignores the gate.
  * fail, conflict and blocked (every branch) -> lastFailure = { stage, reason, context: failureContext }.
  * pass -> clears lastFailure when lastFailure.stage === stage.
  * pass -> gate auto: next stage (status ready) or done when last; gate human: awaiting_gate;
@@ -70,6 +83,7 @@ export type StageResult =
  * pass or skipped that moves to the next stage -> keeps conflictFix while that stage comes before conflictFix.stage,
  *   else removes it.
  * a stage the task leaves, to the next stage, back to onFail or to done -> its active lowEffortFixes entry becomes spent.
+ * done with noChanges set -> note as for no-changes.
  * Always sets updatedAt=now. pass clears pendingFeedback and sets conflictLoops[stage] to 0.
  */
 export type ApplyStageResult = (input: {
@@ -109,9 +123,12 @@ export type InboxEffect =
  *   pendingFeedback/conflictFix removed, openConflict kept, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage),
  *   cycles reset to 0 when it was blocked, an active lowEffortFixes[task.stage] becomes spent,
  *   pendingFeedback = `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the
- *   stage before the move back to from). Invalid from or other status: ignored.
+ *   stage before the move back to from). noChanges is removed unless from === task.stage. Invalid from or other status: ignored.
  * cancel: any status except done|cancelled -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback
  *   and heldSince dropped. Ignored on done and cancelled.
+ * done(source,reason): awaiting_gate|paused|blocked|failed -> ready with noChanges and note set and
+ *   pendingFeedback/gateHeldByFac/conflictFix/lastFailure removed, as for a no-changes result; from awaiting_gate at
+ *   the next stage, else at the same one, which is then skipped. Ignored otherwise.
  * rename(title): any status -> title set, effect none.
  * Ignored events still return {task with updatedAt unchanged, effect none}.
  */
@@ -158,11 +175,14 @@ export interface ParsedSignals {
   size?: TaskSize;
   /** Last `<NAME>: YES|NO` for each requested name; present only when at least one was found. */
   flags?: Record<string, boolean>;
+  /** Present only when the last turn's last line that starts with `NO_CHANGES:` says YES. */
+  noChanges?: { reason: string };
 }
 
 /**
  * signals.ts: pure. Last `VERDICT: PASS|FAIL`, `NEEDS_HUMAN: YES|NO`, `SIZE: SMALL|MEDIUM|LARGE` and
- * `<NAME>: YES|NO` for each of flagNames, across all turns (case-insensitive).
+ * `<NAME>: YES|NO` for each of flagNames, across all turns (case-insensitive). `NO_CHANGES: YES` counts only at the start
+ * of a line of the last turn, because it ends the task and an agent may quote it.
  */
 export type ParseSignals = (turnTexts: readonly string[], flagNames?: readonly string[]) => ParsedSignals;
 
@@ -233,6 +253,12 @@ export interface ResumeOptions {
 export interface CancelInput {
   source: HoldSource;
   reason?: string;
+}
+
+export interface DoneInput {
+  source: HoldSource;
+  /** Recorded trimmed and on one line; a blank one throws FactoryError. */
+  reason: string;
 }
 
 /** The steps of a cancel, in the order it runs them. */
@@ -368,6 +394,12 @@ export interface FactoryAppApi {
    * Throws FactoryError for done tasks, or when the driver does not exit within CANCEL_DRIVER_WAIT_MS.
    */
   cancel(taskId: string, input: CancelInput): Promise<CancelReport>;
+  /**
+   * Ends an awaiting_gate, paused, blocked or failed task as done because it needs no change: appends a `done` event and
+   * starts a driver, which skips to cleanup. Throws FactoryError, and writes nothing, for a blank reason, a live driver,
+   * another status, an open PR, commits on the branch, uncommitted changes, or a failed PR lookup.
+   */
+  done(taskId: string, input: DoneInput): Promise<void>;
   /** What cancel would remove; throws the same FactoryError as cancel for done tasks. */
   previewCancel(taskId: string): Promise<CancelPreview>;
   /**

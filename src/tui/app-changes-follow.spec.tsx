@@ -14,11 +14,16 @@ const RUN = agentRun('001-build', { stage: 'build', persona: 'builder', startedA
 const TO_FILES = ['l', 'l', 'l', 'l'];
 /** The fixture's commit, read with renames off: a.txt, b.txt, c.txt, d.txt and new.txt. */
 const COMMITTED = '5 files';
+/** Real git reads take seconds, not the default one, while other specs spawn processes. */
+const GIT_READ_TIMEOUT_MS = 10_000;
 
 async function waitForTimer(timers: ManualTimerScheduler): Promise<void> {
-  await vi.waitFor(() => {
-    expect(timers.pendingCount).toBe(1);
-  });
+  await vi.waitFor(
+    () => {
+      expect(timers.pendingCount).toBe(1);
+    },
+    { timeout: GIT_READ_TIMEOUT_MS }
+  );
 }
 
 /** T-001 runs an agent in a real worktree, which the dashboard, the card and the Files tab read with git. */

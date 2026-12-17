@@ -71,6 +71,15 @@ describe('settleDependencyWait', () => {
 
     expect(settle(task, ['T-002'])).toBe(task);
   });
+
+  it('never holds a task that needs no change', () => {
+    const noChanges = { by: 'planner', stage: 'cook', reason: 'works as designed' };
+    const ready = { ...taskAt('serve', 'ready'), noChanges };
+    const waiting = { ...taskAt('serve', 'awaiting_tasks'), noChanges };
+
+    expect(settle(ready, ['T-002'])).toBe(ready);
+    expect(settle(waiting, ['T-002'])).toEqual({ ...waiting, status: 'ready', updatedAt: FIXTURE_NOW });
+  });
 });
 
 describe('settleDependencyWait at a stage with waitForConflicts', () => {
@@ -128,6 +137,16 @@ describe('settleDependencyWait at a stage with waitForConflicts', () => {
     expect(settled.status).toBe('running');
     expect(settled).not.toHaveProperty('heldSince');
     expect(settled).not.toHaveProperty('note');
+  });
+
+  it('lets a task that needs no change past a hold', () => {
+    const noChanges = { by: 'cli', stage: 'cook', reason: 'works as designed' };
+    const held = { ...taskAt('serve', 'awaiting_tasks'), heldSince: EARLIER, noChanges };
+
+    const settled = settle(held, { hold: HOLD });
+
+    expect(settled.status).toBe('ready');
+    expect(settled).not.toHaveProperty('heldSince');
   });
 
   it('adds the reason to the note when the task goes ahead of a conflict', () => {

@@ -1,8 +1,8 @@
 import type { DiffBases, GitService, UnifiedDiffRequest } from './git-service.js';
 
-import { FactoryError } from '../engine/errors.js';
 import { buildChangeSet, type ChangeSet, changeSetOf } from './change-set.js';
-import { TASK_REMOTE } from './task-remote.js';
+import { remoteBaseRef } from './remote-base-ref.js';
+import { resolveRef } from './resolve-ref.js';
 import { type DiffFile, parseUnifiedDiff } from './unified-diff.js';
 
 const SHORT_SHA = 8;
@@ -32,7 +32,7 @@ export class ChangedFilesReader {
    * branch, the merge base is the tip itself and would hide the task's work, so the cut commit stands in.
    */
   private branchBase(tip: string, { repoRoot, baseRef, baseBranch }: ChangedFilesRequest): string {
-    const upstream = this.upstreamOf(repoRoot, baseBranch);
+    const upstream = remoteBaseRef(this.git, repoRoot, baseBranch);
     const base = this.git.mergeBase(repoRoot, tip, basesOf(upstream, baseRef));
 
     return base === tip ? baseRef : base;
@@ -44,7 +44,7 @@ export class ChangedFilesReader {
 
   private async readBranch(request: ChangedFilesRequest): Promise<ChangeSet> {
     const { repoRoot, branch } = request;
-    const tip = this.resolve(repoRoot, branch);
+    const tip = resolveRef(this.git, repoRoot, branch);
     if (tip === undefined) {
       return changeSetOf({ kind: 'gone' }, []);
     }
@@ -59,7 +59,7 @@ export class ChangedFilesReader {
   }
 
   private async readWorktree(worktree: string, request: ChangedFilesRequest): Promise<ChangeSet> {
-    const upstream = this.upstreamOf(worktree, request.baseBranch);
+    const upstream = remoteBaseRef(this.git, worktree, request.baseBranch);
     const from = this.git.mergeBase(worktree, 'HEAD', basesOf(upstream, request.baseRef));
     const base = upstream ?? request.baseRef.slice(0, SHORT_SHA);
 
@@ -72,27 +72,6 @@ export class ChangedFilesReader {
         uncommitted: await this.diff({ cwd: worktree, from: 'HEAD', to: { kind: 'worktree' } }),
       }
     );
-  }
-
-  private resolve(cwd: string, ref: string): string | undefined {
-    try {
-      return this.git.revParse(cwd, ref);
-    } catch (error) {
-      if (error instanceof FactoryError) {
-        return undefined;
-      }
-      throw error;
-    }
-  }
-
-  /** The remote-tracking ref of the base branch when it exists. */
-  private upstreamOf(cwd: string, baseBranch: string | undefined): string | undefined {
-    if (baseBranch === undefined) {
-      return undefined;
-    }
-    const upstream = `${TASK_REMOTE}/${baseBranch}`;
-
-    return this.resolve(cwd, upstream) === undefined ? undefined : upstream;
   }
 }
 

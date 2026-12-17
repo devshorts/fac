@@ -27,6 +27,7 @@ function powerlineHeader(...[status, options]: Parameters<typeof viewAt>): TaskV
 const SOLID_ARROW = '\ue0b0';
 const THIN_ARROW = '\ue0b1';
 const DIVIDER = '\u2502';
+const NO_CHANGE_NOTE = 'no change needed (planner at plan): works as designed';
 const PRIVATE_USE = /[\ue000-\uf8ff]/;
 const STATUSES = TaskStatusSchema.options;
 
@@ -112,6 +113,18 @@ describe('buildHeader', () => {
     expect(built.note).toBeUndefined();
     expect(headerLines(built, 120, DEFAULT_KEY_BINDINGS)).toHaveLength(2);
     expect(headerRows(built)).toBe(2);
+  });
+
+  it('says why a done task needed no change, without its stage and without keys', () => {
+    const view = viewAt('done', { stage: 'cleanup', note: NO_CHANGE_NOTE });
+    const noChanges = { by: 'planner', stage: 'plan', reason: 'works as designed' };
+
+    const built = buildHeader({ ...view, task: { ...view.task, noChanges } }, tuiTestConfig());
+
+    expect(built.note).toEqual({ glyph: '+', text: NO_CHANGE_NOTE, keys: [] });
+    expect(headerRows(built)).toBe(3);
+    expect(noteRow(built, 80)).toBe(`+ ${NO_CHANGE_NOTE}`);
+    expect(noteRow(built, 20)?.length).toBeLessThanOrEqual(20);
   });
 
   it('lists every stage in order: earlier done, the task stage current, later future', () => {

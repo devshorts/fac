@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import type { ChangeSet } from '../git/change-set.js';
-import type { DiffBases, WorktreeChanges } from '../git/git-service.js';
+import type { WorktreeChanges } from '../git/git-service.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type {
@@ -11,6 +11,7 @@ import type {
   CancelPreview,
   CancelReport,
   DeleteReport,
+  DoneInput,
   DriveOutcome,
   FactoryAppApi,
   NewTaskInput,
@@ -27,6 +28,7 @@ import type {
 
 import { requireBriefPersona } from '../config/brief-persona.js';
 import { loadFactoryConfig } from '../config/loader.js';
+import { onOneLine } from '../config/one-line.js';
 import { pollUntil } from '../env/poll-until.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { systemTimerScheduler } from '../env/timer-scheduler.js';
@@ -65,6 +67,7 @@ import { parseArtifactUrl, readTaskArtifact, TASK_ARTIFACT_FILE, type TaskArtifa
 import { briefHeading, TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import {
   type AnsweredQuestion,
+  ENDABLE_STATUSES,
   type GateSource,
   type Hold,
   holdOf,
@@ -83,10 +86,12 @@ import { openDependencyProblem } from './dependency-wait.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from './driver.js';
 import { FactoryError } from './errors.js';
+import { NoChangeCheck } from './no-change-check.js';
 import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
 import { TaskCanceller } from './task-canceller.js';
+import { comparedBranch, taskDiffBases } from './task-diff-bases.js';
 import { type TaskEntry, TaskEntryCache } from './task-entry-cache.js';
 import { TaskLinkIndex, type TaskLinks, taskNeedsYou } from './task-links.js';
 import { TaskPartQueuer } from './task-part-queuer.js';
@@ -155,6 +160,7 @@ export class FactoryApp implements FactoryAppApi {
   readonly paths: FactoryAppDeps['paths'];
   private readonly canceller: TaskCanceller;
   private readonly entries: TaskEntryCache;
+  private readonly noChangeCheck: NoChangeCheck;
   private readonly renamer: TaskRenamer;
   private readonly taskQueue: TaskQueueService;
 
@@ -181,6 +187,7 @@ export class FactoryApp implements FactoryAppApi {
     });
 
     this.entries = new TaskEntryCache(deps.store, task => this.entry(task));
+    this.noChangeCheck = new NoChangeCheck({ ...deps, baseBranch: deps.config.workflow.baseBranch });
   }
 
   static open(cwd: string, deps: FactoryAppOpenDeps): FactoryApp {
@@ -248,7 +255,7 @@ export class FactoryApp implements FactoryAppApi {
       repoRoot: this.paths.repoRoot,
       branch: task.branch,
       baseRef: task.baseRef,
-      baseBranch: this.comparedBranch(task.kind),
+      baseBranch: comparedBranch(task.kind, this.config.workflow.baseBranch),
     });
   }
 
@@ -258,11 +265,7 @@ export class FactoryApp implements FactoryAppApi {
 
   clean(taskId: string, options: { force: boolean }): void {
     const task = this.load(taskId);
-    if (this.deps.store.isDriverAlive(taskId)) {
-      throw new FactoryError(
-        `${taskId} has a running driver; run \`fac pause ${taskId}\` or \`fac stop ${taskId}\` first`
-      );
-    }
+    this.requireNoDriver(taskId);
     if (this.deps.store.isBriefUpdateRunning(taskId)) {
       throw new FactoryError(`An agent is updating the brief of ${taskId}; wait for it to finish.`);
     }
@@ -296,6 +299,20 @@ export class FactoryApp implements FactoryAppApi {
     this.startQueued();
 
     return { keptBranch };
+  }
+
+  async done(taskId: string, input: DoneInput): Promise<void> {
+    const reason = onOneLine(input.reason.trim());
+    if (reason === '') {
+      throw new FactoryError(`Give a reason, e.g. fac done ${taskId} --reason "works as designed"`);
+    }
+    const task = this.requireEndable(taskId);
+    const problem = await this.noChangeCheck.problem(task, 'run the same command again to retry');
+    if (problem !== undefined) {
+      throw new FactoryError(problem);
+    }
+
+    this.send(taskId, { type: 'done', at: this.nowIso(), source: input.source, reason });
   }
 
   async drive(taskId: string, driver: TaskDriver = this.driverFor(taskId)): Promise<DriveOutcome> {
@@ -592,7 +609,9 @@ export class FactoryApp implements FactoryAppApi {
     const task = this.load(taskId);
     const worktree = this.worktreeOf(task);
 
-    return worktree === undefined ? undefined : this.deps.git.worktreeChanges(worktree, this.diffBases(task));
+    return worktree === undefined
+      ? undefined
+      : this.deps.git.worktreeChanges(worktree, taskDiffBases(task, this.config.workflow.baseBranch));
   }
 
   worktreeHead(taskId: string): string | undefined {
@@ -622,11 +641,6 @@ export class FactoryApp implements FactoryAppApi {
   /** Onboarding proposes baseBranch, so an onboard task starts from whatever is checked out. */
   private baseRefName(kind: TaskKind): string {
     return kind === 'onboard' ? 'HEAD' : this.config.workflow.baseBranch;
-  }
-
-  /** Onboard tasks start from whatever was checked out, so only their recorded cut sha is a meaningful base. */
-  private comparedBranch(kind: TaskKind): string | undefined {
-    return kind === 'onboard' ? undefined : this.config.workflow.baseBranch;
   }
 
   private createTask(plan: NewTaskPlan, onWorktreeAdded: (branch: string) => void): TaskState {
@@ -694,13 +708,6 @@ export class FactoryApp implements FactoryAppApi {
 
   private decisionsOf(task: TaskState): DecisionEntry[] {
     return buildDecisionLog(task.id, this.inboxEvents(task.id));
-  }
-
-  /** A change task's branch can be ahead of the local base branch, because the driver moves it to origin's. */
-  private diffBases(task: Pick<TaskState, 'baseRef' | 'kind'>): DiffBases {
-    const branch = this.comparedBranch(task.kind);
-
-    return branch === undefined ? [task.baseRef] : [branch, task.baseRef];
   }
 
   /** Best effort: the original failure is what the user needs to see, so cleanup errors are not rethrown. */
@@ -819,6 +826,21 @@ export class FactoryApp implements FactoryAppApi {
     return readGateQuestions(this.deps.store.readTaskFile(task.id, GATE_QUESTIONS_FILE), task.stage);
   }
 
+  private requireEndable(taskId: string): TaskState {
+    const task = this.load(taskId);
+    this.requireNoDriver(taskId);
+    if (STEERABLE.includes(task.status)) {
+      throw new FactoryError(
+        `Cannot end ${taskId}: it is ${task.status}; run \`fac pause ${taskId}\` or \`fac stop ${taskId}\` first`
+      );
+    }
+    if (!ENDABLE_STATUSES.includes(task.status)) {
+      throw new FactoryError(`Cannot end ${taskId}: it is ${task.status}.`);
+    }
+
+    return task;
+  }
+
   private requireHeadCommit(): void {
     try {
       this.deps.git.revParse(this.paths.repoRoot, 'HEAD');
@@ -841,6 +863,14 @@ export class FactoryApp implements FactoryAppApi {
     const problem = openDependencyProblem({ task, openDependencies, ignoreDependencies });
     if (problem !== undefined) {
       throw new FactoryError(problem);
+    }
+  }
+
+  private requireNoDriver(taskId: string): void {
+    if (this.deps.store.isDriverAlive(taskId)) {
+      throw new FactoryError(
+        `${taskId} has a running driver; run \`fac pause ${taskId}\` or \`fac stop ${taskId}\` first`
+      );
     }
   }
 

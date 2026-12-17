@@ -4,7 +4,10 @@ import { lastEscalation } from '../config/escalation.js';
 import { conflictWaitOf, type FixCause, type Gate, loopTarget, type Stage, type Workflow } from '../config/schema.js';
 import {
   type ConflictFix,
+  ENDABLE_STATUSES,
   type InboxEvent,
+  type NoChanges,
+  noChangesNote,
   type StageFailure,
   type TaskState,
   type TaskStatus,
@@ -47,12 +50,19 @@ function closeConflict(task: TaskState, workflow: Workflow): TaskState {
   return rest;
 }
 
+/** A task that needed no change ends with the reason, also when its cleanup blocked on the way and lost the note. */
+function finish(task: TaskState): TaskState {
+  const note = task.noChanges === undefined ? {} : { note: noChangesNote(task.noChanges) };
+
+  return { ...task, ...note, status: 'done' };
+}
+
 /** Moves to the next stage, or to done; note and pendingFeedback stay for the next stage that runs. */
 function moveToNext(task: TaskState, workflow: Workflow): TaskState {
   const settled = settleLowEffortFix(task);
   const next = nextStage(workflow, task.stage);
   if (next === undefined) {
-    return { ...settled, status: 'done' };
+    return finish(settled);
   }
   const fix = remainingConflictFix(task.conflictFix, next.name, workflow);
 
@@ -63,6 +73,21 @@ function advance(task: TaskState, workflow: Workflow): TaskState {
   const { note: _note, gateHeldByFac: _held, pendingFeedback: _feedback, ...rest } = task;
 
   return moveToNext(rest, workflow);
+}
+
+/** From here on stageSkipReason skips every stage but cleanup. */
+function withNoChanges(task: TaskState, noChanges: NoChanges): TaskState {
+  const { pendingFeedback: _feedback, gateHeldByFac: _held, conflictFix: _fix, lastFailure: _failure, ...rest } = task;
+
+  return { ...rest, noChanges, note: noChangesNote(noChanges) };
+}
+
+function applyNoChanges(
+  task: TaskState,
+  workflow: Workflow,
+  { persona, reason }: Extract<StageResult, { kind: 'no-changes' }>
+): TaskState {
+  return moveToNext(withNoChanges(task, { by: persona, stage: task.stage, reason }), workflow);
 }
 
 function awaitGate(task: TaskState, notes: { stageNote?: string; gateNote?: string; gateHeldByFac?: true }): TaskState {
@@ -240,7 +265,7 @@ function applyBlocked(task: TaskState, result: Extract<StageResult, { kind: 'blo
   return {
     ...task,
     status: 'blocked',
-    note: `${result.reason}; fix it, then fac resume ${task.id}`,
+    note: result.note ?? `${result.reason}; fix it, then fac resume ${task.id}`,
     lastFailure: { stage: task.stage, reason: result.reason, context: result.failureContext },
   };
 }
@@ -259,6 +284,8 @@ function applyResult(
       return applyConflict(task, workflow, { result, now });
     case 'blocked':
       return applyBlocked(task, result);
+    case 'no-changes':
+      return applyNoChanges(task, workflow, result);
     case 'error':
       return applyError(task, workflow, result);
     case 'stopped':
@@ -327,6 +354,23 @@ function cancel(task: TaskState, event: Extract<InboxEvent, { type: 'cancel' }>,
   };
 }
 
+function end(
+  task: TaskState,
+  workflow: Workflow,
+  input: { event: Extract<InboxEvent, { type: 'done' }>; now: string }
+): Transition {
+  const { event, now } = input;
+  if (!ENDABLE_STATUSES.includes(task.status)) {
+    return ignored(task);
+  }
+  const ending = withNoChanges(task, { by: event.source, stage: task.stage, reason: event.reason });
+
+  const moved =
+    task.status === 'awaiting_gate' ? moveToNext(ending, workflow) : { ...ending, status: 'ready' as const };
+
+  return { task: { ...moved, updatedAt: now }, effect: NO_EFFECT };
+}
+
 /** A person who resumes a blocked task allows it maxCycles more. */
 function cyclesAfterResume(task: TaskState): number {
   return task.status === 'blocked' ? 0 : task.cycles;
@@ -351,13 +395,24 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
   if (!isResumable(task) || resumeFromProblem({ workflow, task, from }) !== undefined) {
     return ignored(task);
   }
-  const { note: _note, lastFailure, pendingFeedback: _feedback, conflictFix: _fix, ...rest } = settleLowEffortFix(task);
+
+  const {
+    note: _note,
+    lastFailure,
+    pendingFeedback: _feedback,
+    conflictFix: _fix,
+    noChanges,
+    ...rest
+  } = settleLowEffortFix(task);
+
+  const ending = from === task.stage && noChanges !== undefined ? { noChanges } : {};
   const reset = Object.fromEntries(stagesBetween(workflow, { from, to: task.stage }).map(stage => [stage, 0]));
   const feedback = lastFailure?.stage === task.stage ? { pendingFeedback: failureFeedback(lastFailure) } : {};
 
   const moved: TaskState = {
     ...rest,
     ...feedback,
+    ...ending,
     loops: { ...task.loops, ...reset },
     conflictLoops: { ...task.conflictLoops, ...reset },
     cycles: cyclesAfterResume(task),
@@ -403,6 +458,8 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
       return event.from === undefined ? resume(task, now) : resumeFrom(task, workflow, { from: event.from, now });
     case 'cancel':
       return cancel(task, event, now);
+    case 'done':
+      return end(task, workflow, { event, now });
     case 'rename':
       return { task: { ...task, title: event.title, updatedAt: now }, effect: NO_EFFECT };
   }

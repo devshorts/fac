@@ -12,7 +12,7 @@ export function decisionsCommand(context: CliContext): CommandSpec {
     name: 'decisions',
     description:
       'List what was decided for a task, oldest first, or for every task, newest first: answers, replies, approvals, ' +
-      'pauses, stops, cancels and resumes, with who sent each',
+      'pauses, stops, cancels, resumes and tasks ended as done, with who sent each',
     group: 'Inspect',
     arguments: [{ syntax: '[id]', description: 'Task id, e.g. T-001; omit for every task' }],
     options: [{ flags: '--json', description: 'Print the decisions as JSON for scripts' }],

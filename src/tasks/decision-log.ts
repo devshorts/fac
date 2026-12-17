@@ -5,6 +5,7 @@ export type DecisionEntry = { taskId: string; at: string } & (
   | { kind: 'answer'; stage: string; source: GateSource | undefined; answers: AnsweredQuestion[]; text: string }
   | { kind: 'approve'; stage: string; source: GateSource | undefined }
   | { kind: 'cancel'; source: HoldSource; reason: string | undefined }
+  | { kind: 'done'; source: HoldSource; reason: string }
   | { kind: 'pause'; source: HoldSource | undefined; reason: string | undefined }
   | { kind: 'reply'; stage: string; source: GateSource | undefined; text: string }
   | { kind: 'resume'; from: string | undefined }
@@ -40,6 +41,8 @@ export function buildDecisionLog(taskId: string, events: readonly InboxEvent[]):
         return [{ taskId, at, kind: 'stop' }];
       case 'cancel':
         return [{ taskId, at, kind: 'cancel', source: event.source, reason: event.reason }];
+      case 'done':
+        return [{ taskId, at, kind: 'done', source: event.source, reason: event.reason }];
       case 'resume':
         return [{ taskId, at, kind: 'resume', from: event.from }];
       case 'message':

@@ -212,8 +212,8 @@ describe('split persistence', () => {
 
     await h.press('>');
 
+    await h.waitFor(frame => /ENOTDIR|EEXIST/.test(frame));
     expect(listBorder(h)).toBe(DEFAULT_BORDER + SPLIT_STEP_ROWS);
-    expect(h.frame()).toMatch(/ENOTDIR|EEXIST/);
   });
 });
 

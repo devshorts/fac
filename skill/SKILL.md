@@ -223,11 +223,16 @@ fac resume <id> --ignore-dependencies   # start a queued task before its depende
 fac resume <id> --from <stage>   # send a paused, blocked or failed task back to this or an earlier stage
 fac rename <id> <new title>   # change the title in any status, also while the agent works; never starts a queued task
 fac cancel <id> --source skill --reason "<why>"   # end a task for good: removes worktree, branch, PR and remote branch
+fac done <id> --source skill --reason "<why>"   # end a task that needs no change as done: removes worktree and branch
 fac delete <id>            # remove the folder of a cancelled or done task; its worktree must be gone
 ```
 
 Cancel discards the task's uncommitted and unmerged work, so run it only when the user asks to cancel that task.
 Rerun `fac cancel` when a step failed (it exits 1 and names the step); it repeats only what did not finish.
+
+Run `fac done` only when the user asks to end that task. Pause or stop a running task first. It refuses a task with an
+open PR, commits or uncommitted changes, and says what to do. A note that starts with "no change needed" means the task
+ended this way, through `fac done` or because an agent found nothing to change; tell the user the reason.
 
 Rename also changes the title of the open PR and the `brief.md` heading that still holds the old title. The branch,
 worktree and task folder keep their names. When `fac rename` exits 1 with a `gh` error, run the same command again.

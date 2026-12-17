@@ -2,7 +2,7 @@ import fs from 'node:fs';
 
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GitService } from '../git/git-service.js';
-import type { PullRequestLookup } from '../github/pull-request-lookup.js';
+import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ShellRunner, ShellRunResult } from '../process/process-launcher.js';
 import type { RunKind, TaskState } from '../tasks/task-state.js';
@@ -42,6 +42,7 @@ import { buildCommandEnv } from './command-env.js';
 import { JudgedPersonaRuns, type JudgedRunInput } from './driver-judged-persona-runs.js';
 import { RunChannelFan } from './driver-run-channel.js';
 import { StageGateFiles } from './driver-stage-gate-files.js';
+import { NoChangeCheck } from './no-change-check.js';
 import { combinePersonaResults, type PersonaOutcome, type PersonaResult } from './persona-results.js';
 import { parseRebaseConflict } from './rebase-conflict.js';
 import { sizeCapNote } from './size-cap.js';
@@ -55,7 +56,7 @@ export interface StageExecutorDeps {
   git: GitService;
   shell: ShellRunner;
   personaRuns: PersonaRuns;
-  pullRequests: PullRequestLookup;
+  pullRequests: Pick<PullRequestService, 'find' | 'numberFor'>;
   env: RuntimeEnv;
   /** argv prefix that runs this fac; commands see it as FAC_CLI. */
   cliArgv: readonly string[];
@@ -79,9 +80,12 @@ export class StageExecutor {
 
   private readonly judgedRuns: JudgedPersonaRuns;
 
+  private readonly noChangeCheck: NoChangeCheck;
+
   constructor(private readonly deps: StageExecutorDeps) {
     this.gateFiles = new StageGateFiles(deps);
     this.judgedRuns = new JudgedPersonaRuns({ ...deps, commandEnv: task => this.commandEnv(task) });
+    this.noChangeCheck = new NoChangeCheck({ ...deps, baseBranch: deps.config.workflow.baseBranch });
   }
 
   async execute(stage: Stage, run: StageRun): Promise<StageResult> {
@@ -91,7 +95,8 @@ export class StageExecutor {
       if (skipReason !== undefined) {
         return this.skip(stage, run.record, skipReason);
       }
-      const result = this.withSizeCap({ stage, taskId: run.record.taskId, result: await this.runStage(stage, run) });
+      const confirmed = await this.confirmNoChanges(run.record.state, await this.runStage(stage, run));
+      const result = this.withSizeCap({ stage, taskId: run.record.taskId, result: confirmed });
 
       return await this.withStageNote({ stage, task: run.record.state, result });
     } catch (error) {
@@ -133,11 +138,13 @@ export class StageExecutor {
     });
   }
 
-  private cleanup(stage: CleanupStage, run: StageRun): Promise<StageResult> {
-    const worktreePath = this.deps.paths.absolute(run.record.state.worktree);
+  private cleanup(stage: CleanupStage, { record }: StageRun): Promise<StageResult> {
+    const task = record.state;
 
-    return this.recordedRun({ stage: stage.name, kind: 'cleanup', record: run.record }, () =>
-      this.removeWorktree(worktreePath)
+    return this.recordedRun({ stage: stage.name, kind: 'cleanup', record }, () =>
+      task.noChanges === undefined
+        ? this.removeWorktree(this.deps.paths.absolute(task.worktree))
+        : this.removeWorktreeAndBranch(task)
     );
   }
 
@@ -178,6 +185,20 @@ export class StageExecutor {
       paths: this.deps.paths,
       cliArgv: this.deps.cliArgv,
     });
+  }
+
+  /** Blocks a task that holds work instead of ending it, because its cleanup would delete that work. */
+  private async confirmNoChanges(task: TaskState, result: StageResult): Promise<StageResult> {
+    if (result.kind !== 'no-changes') {
+      return result;
+    }
+    const problem = await this.noChangeCheck.problem(task, 'resume the task to try again');
+    if (problem === undefined) {
+      return result;
+    }
+    const reason = `${result.persona} reported NO_CHANGES, but ${problem}`;
+
+    return { kind: 'blocked', reason, failureContext: reason, note: reason };
   }
 
   private async persona(stage: PersonaStage, run: StageRun): Promise<StageResult> {
@@ -261,6 +282,29 @@ export class StageExecutor {
       return { kind: 'fail', reason, failureContext: reason };
     }
     this.deps.git.removeWorktree({ repoRoot: this.deps.paths.repoRoot, worktreePath, force: false });
+
+    return { kind: 'pass' };
+  }
+
+  /** Looks for commits again, because a person may have made one since the task began to end. */
+  private removeWorktreeAndBranch(task: TaskState): StageResult {
+    const { git, paths } = this.deps;
+    const { repoRoot } = paths;
+    const reason = this.noChangeCheck.commitProblem(task);
+    if (reason !== undefined) {
+      return { kind: 'fail', reason, failureContext: reason };
+    }
+
+    const removed = this.removeWorktree(paths.absolute(task.worktree));
+    if (removed.kind !== 'pass') {
+      return removed;
+    }
+
+    git.pruneWorktrees(repoRoot);
+    if (git.branchExists(repoRoot, task.branch)) {
+      // Without force git refuses a branch that local main is behind, though origin has every commit of it.
+      git.deleteBranch({ repoRoot, branch: task.branch, force: true });
+    }
 
     return { kind: 'pass' };
   }

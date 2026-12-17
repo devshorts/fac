@@ -4,6 +4,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import type { StageHold } from '../queue/stage-holds.js';
 import type { ArtifactSource } from './task-artifacts.js';
 
+import { BLOCKED_PREFIX } from '../engine/blocked-report.js';
 import { parseRebaseConflict } from '../engine/rebase-conflict.js';
 import { sectionTokens } from '../markdown/section-tokens.js';
 import { commandLogStderr } from '../runners/log-format.js';
@@ -96,7 +97,10 @@ function stageFindings(stageMarkdown: readonly ArtifactSource[]): FailureEvidenc
   return undefined;
 }
 
-/** Evidence priority: findings, then the files of a rebase conflict reported on stderr, then the last STDERR_LINES stderr lines. */
+/**
+ * Evidence priority: findings, then the files of a rebase conflict reported on stderr, then the last STDERR_LINES stderr
+ * lines, without a BLOCKED: line, which is the reason itself.
+ */
 export function failureEvidence(sources: Pick<AttentionSources, 'commandLog' | 'stageMarkdown'>): FailureEvidence {
   const findings = stageFindings(sources.stageMarkdown);
   if (findings !== undefined) {
@@ -109,7 +113,9 @@ export function failureEvidence(sources: Pick<AttentionSources, 'commandLog' | '
     return { kind: 'conflicts', files: conflict.files };
   }
 
-  return stderr.length === 0 ? { kind: 'none' } : { kind: 'stderr', lines: stderr.slice(-STDERR_LINES) };
+  const unexplained = stderr.filter(line => !line.startsWith(BLOCKED_PREFIX));
+
+  return unexplained.length === 0 ? { kind: 'none' } : { kind: 'stderr', lines: unexplained.slice(-STDERR_LINES) };
 }
 
 function gateAttention(sources: AttentionSources): Attention {

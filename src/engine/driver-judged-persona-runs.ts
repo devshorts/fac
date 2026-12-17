@@ -158,6 +158,9 @@ export class JudgedPersonaRuns {
     if (blockedReason !== undefined) {
       return { kind: 'blocked', reason: blockedReason, failureContext: lastTurn };
     }
+    if (signals.noChanges !== undefined && verdict !== 'fail') {
+      return { kind: 'no-changes', persona: persona.name, reason: signals.noChanges.reason };
+    }
 
     return this.judge({
       record,

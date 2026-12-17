@@ -119,6 +119,7 @@ export function steeringCommands(context: CliContext): CommandSpec[] {
     renameCommand(context),
     cleanCommand(context),
     cancelCommand(context),
+    doneCommand(context),
     deleteCommand(context),
     openCommand(context),
   ];
@@ -251,6 +252,42 @@ function cancelCommand(context: CliContext): CommandSpec {
       if (report.failed) {
         context.exit(1);
       }
+    },
+  };
+}
+
+function doneCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'done',
+    description:
+      'End a task as done because it needs no change: skip its remaining stages, then remove the worktree and branch; ' +
+      'nothing is pushed. Refuses while a driver runs, and when the task has an open PR, commits or uncommitted changes',
+    group: 'Steering',
+    arguments: [ID_ARGUMENT],
+    options: [
+      {
+        flags: '--reason <text>',
+        description: 'Why no change is needed (required), recorded in its note and the decisions log',
+      },
+      SOURCE_OPTION,
+    ],
+    examples: [
+      {
+        run: 'fac done T-001 --reason "works as designed"',
+        explain: 'End a task that turned out to need no change; pause or stop it first',
+      },
+      {
+        run: 'fac done T-001 --reason "already fixed by T-010" --source skill',
+        explain: 'End it from a Claude session and say why',
+      },
+    ],
+    action: async invocation => {
+      const app = await context.openApp();
+      const id = invocation.text(0);
+
+      await app.done(id, { source: requestSource(invocation), reason: invocation.optionText('reason') ?? '' });
+
+      context.io.out(`Ending ${id} as done; its driver removes the worktree and branch.`);
     },
   };
 }

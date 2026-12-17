@@ -24,8 +24,8 @@ function withOverdueNote(task: TaskState, conflictId: string, maxMinutes: number
 /**
  * Whether a ready or waiting task goes on, decided just before its stage starts: awaiting_tasks while the stage waits
  * for dependencies and one is open, or while a hold keeps the task out; running once it may enter a stage that waits,
- * ready at a stage that does not. A task in any other status, or already in the right one, comes back as the same
- * object.
+ * ready at a stage that does not. A task that needs no change never waits. A task in any other status, or already in the
+ * right one, comes back as the same object.
  */
 export function settleDependencyWait(input: {
   task: TaskState;
@@ -59,6 +59,9 @@ function settle({
   const stage = findStage(workflow, task.stage);
   const conflictWait = conflictWaitAt(workflow, task.stage);
 
+  if (task.noChanges !== undefined) {
+    return { ...withoutHeldSince(task), status: 'ready' };
+  }
   if (isWaitStage(workflow, task.stage) && openDependencies.length > 0) {
     return { ...withoutHeldSince(task), status: 'awaiting_tasks' };
   }

@@ -308,6 +308,24 @@ describe('detailPaneLines', () => {
     expect(spans.find(piece => piece.text === '#6')?.url).toBe(PR_URL);
   });
 
+  it('opens a task that needed no change with the whole note', () => {
+    const view = viewAt('done', 'cleanup');
+    const noChanges = { by: 'planner', stage: 'plan', reason: 'the export already writes UTC' };
+    const note = 'no change needed (planner at plan): the export already writes UTC';
+    const done = { ...view, task: { ...view.task, note, noChanges } };
+
+    const { lines } = detailPaneLines(request({ view: done, attention: { kind: 'none' }, width: 44 }));
+
+    expect(lines[0]?.spans[0]).toMatchObject({ text: '+', tone: 'green' });
+
+    expect(lines.slice(0, 4).map(lineText)).toEqual([
+      '+ no change needed (planner at plan): the',
+      '  export already writes UTC',
+      '',
+      expect.stringMatching(/^changes/),
+    ]);
+  });
+
   it('shows committed and uncommitted changes apart, the uncommitted part in yellow', () => {
     const { lines } = detailPaneLines(STATES['prompt focused'] as DetailPaneRequest);
     const changes = lines.find(line => lineText(line).startsWith('changes'));

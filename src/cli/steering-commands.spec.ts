@@ -412,6 +412,74 @@ describe('fac cancel', () => {
   });
 });
 
+describe('fac done', () => {
+  function pausedTask(): { h: DriverHarness; taskId: string } {
+    const h = builderRepo();
+    const task = h.newTask();
+    h.store.save({ ...task, status: 'paused' });
+
+    return { h, taskId: task.id };
+  }
+
+  function runDone(h: DriverHarness, args: string[]): Promise<RecordingCliContext> {
+    const context = new RecordingCliContext(h.app);
+
+    return buildProgram(context)
+      .parseAsync(['done', ...args], { from: 'user' })
+      .then(() => context);
+  }
+
+  it.each([
+    { args: [], source: 'cli', who: 'CLI' },
+    { args: ['--source', 'skill'], source: 'skill', who: 'Claude session' },
+  ])('asks the driver to end the task for $source', async ({ args, source, who }) => {
+    const { h, taskId } = pausedTask();
+
+    const context = await runDone(h, [taskId, '--reason', 'works as designed', ...args]);
+
+    expect(context.out).toEqual(['Ending T-001 as done; its driver removes the worktree and branch.']);
+
+    expect(h.app.inboxEvents(taskId)).toEqual([
+      expect.objectContaining({ type: 'done', source, reason: 'works as designed' }),
+    ]);
+
+    const decisions = new RecordingCliContext(h.app);
+    await buildProgram(decisions).parseAsync(['decisions', taskId], { from: 'user' });
+    expect(decisions.out.join('\n')).toMatch(new RegExp(`- +done +${who} +works as designed`));
+  });
+
+  it('leaves a done task whose note fac status prints', async () => {
+    const { h, taskId } = pausedTask();
+    await runDone(h, [taskId, '--reason', 'works as designed']);
+    await h.drive(taskId);
+    const context = new RecordingCliContext(h.app);
+
+    await buildProgram(context).parseAsync(['status', taskId], { from: 'user' });
+
+    expect(context.out.join('\n')).toContain('note       no change needed (cli at build): works as designed');
+  });
+
+  it.each([
+    { name: 'no reason', args: [], message: 'Give a reason, e.g. fac done T-001 --reason "works as designed"' },
+    {
+      name: 'a blank reason',
+      args: ['--reason', ' '],
+      message: 'Give a reason, e.g. fac done T-001 --reason "works as designed"',
+    },
+    {
+      name: 'an unknown source',
+      args: ['--reason', 'x', '--source', 'tui'],
+      message: '--source must be cli or skill, not "tui".',
+    },
+  ])('refuses $name', async ({ args, message }) => {
+    const { h, taskId } = pausedTask();
+
+    await expect(runDone(h, [taskId, ...args])).rejects.toThrow(new FactoryError(message));
+
+    expect(h.app.inboxEvents(taskId)).toEqual([]);
+  });
+});
+
 describe('fac rename', () => {
   it('renames a task from an unquoted title', async () => {
     const repo = new StubbedGhRepo();

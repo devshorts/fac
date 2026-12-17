@@ -57,6 +57,7 @@ function detailCell(entry: DecisionEntry): string {
       return ABSENT;
     case 'pause':
     case 'cancel':
+    case 'done':
       return entry.reason === undefined ? ABSENT : onOneLine(entry.reason.trim());
     case 'resume':
       return entry.from === undefined ? ABSENT : `from ${entry.from}`;

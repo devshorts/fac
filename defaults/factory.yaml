@@ -4,7 +4,7 @@
 # Stage kinds:
 #   persona: <name>     run an agent persona from .factory/personas/<name>.yaml
 #   run: <shell>        run `sh -c <shell>` in the task worktree with FAC_* variables set
-#   action: cleanup     remove the task worktree (the branch is kept)
+#   action: cleanup     remove the task worktree (the branch is kept, unless the task needed no change)
 #
 # Gates apply after a stage passes:
 #   auto       continue to the next stage
@@ -42,6 +42,11 @@
 # verdict. Such a stage runs again until its last step has failed too. A run error, such as a model the runner
 # cannot serve, counts and moves the stage to its next step; a rebase conflict never counts. The last step
 # reached stays in force, ahead of lowEffort. A step without `runner` keeps the persona's.
+#
+# Any persona ends the task as done with a line `NO_CHANGES: YES <reason>` in its final message when the work
+# needs no change: the stages before cleanup are skipped, gates included, and cleanup also deletes the
+# branch. The task is blocked instead when it has an open pull request, commits or uncommitted changes.
+# `fac done <id> --reason "<why>"` ends a task the same way.
 #
 # Each task has a size: small, medium or large. `fac new --size` sets it; otherwise intake picks
 # it with a `SIZE: SMALL|MEDIUM|LARGE` line. `sizes` lists the sizes a stage runs for (absent = all);
@@ -177,15 +182,18 @@ stages:
     maxLoops: 1
     run: |
       set -eu
+      require_commits_since() {
+        if [ "$(git rev-list --count "$1..HEAD")" -eq 0 ]; then
+          echo "BLOCKED: nothing to push: $FAC_BRANCH has no commits ahead of $FAC_BASE_BRANCH; run fac done $FAC_TASK_ID --reason \"<why>\" if no change is needed, or fac cancel $FAC_TASK_ID" >&2
+          exit 1
+        fi
+      }
       if [ -n "$(git status --porcelain)" ]; then
         echo "worktree has uncommitted changes; commit or discard them first" >&2
         git status --short >&2
         exit 1
       fi
-      if [ "$(git rev-list --count "$FAC_BASE_REF..HEAD")" -eq 0 ]; then
-        echo "branch $FAC_BRANCH has no commits beyond $FAC_BASE_REF" >&2
-        exit 1
-      fi
+      require_commits_since "$FAC_BASE_REF"
       git fetch origin "$FAC_BASE_BRANCH" >&2
       rebase_onto_base() {
         git rebase "origin/$FAC_BASE_BRANCH" >&2 && return 0
@@ -214,6 +222,8 @@ stages:
         git log --oneline -n 20 "HEAD..origin/$FAC_BASE_BRANCH" >&2
         exit 1
       fi
+      # The rebase drops commits that the base branch already has.
+      require_commits_since "origin/$FAC_BASE_BRANCH"
       eval "$FAC_CLI"' git -- push --force-with-lease --set-upstream origin "$FAC_BRANCH"'
       if gh pr view "$FAC_BRANCH" --json url --jq .url; then
         echo "pull request already exists"
@@ -397,5 +407,5 @@ stages:
       sh -c "$FAC_VAR_DEPLOY"
 
   - name: cleanup
-    description: Remove the task worktree; the branch is kept
+    description: Remove the task worktree; the branch is kept, unless the task needed no change
     action: cleanup

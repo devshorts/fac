@@ -23,7 +23,10 @@ export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 export const TaskKindSchema = z.enum(['change', 'onboard']);
 export type TaskKind = z.infer<typeof TaskKindSchema>;
 
-/** skipped: the stage did not run (its sizes exclude the task's size, or a conflict fix, its skipWhen or its skipUnless skips it). */
+/**
+ * skipped: the stage did not run (the task needs no change, its sizes exclude the task's size, or a conflict fix, its
+ * skipWhen or its skipUnless skips it).
+ */
 export const RunKindSchema = z.enum([
   'setup',
   'persona',
@@ -162,6 +165,21 @@ export const OpenConflictSchema = z.strictObject({
 });
 export type OpenConflict = z.infer<typeof OpenConflictSchema>;
 
+/** Why the task ends with no change. While present, only cleanup runs, and it also deletes the branch. */
+export const NoChangesSchema = z.strictObject({
+  /** Persona name, or the source of `fac done` (cli, skill). */
+  by: z.string().min(1),
+  /** Stage the task was at when it was ended. */
+  stage: z.string(),
+  /** One line. */
+  reason: z.string().min(1),
+});
+export type NoChanges = z.infer<typeof NoChangesSchema>;
+
+export function noChangesNote({ by, stage, reason }: NoChanges): string {
+  return `no change needed (${by} at ${stage}): ${reason}`;
+}
+
 const TASK_ID = /^T-\d{3,}$/;
 
 export const TaskStateSchema = z.strictObject({
@@ -183,7 +201,7 @@ export const TaskStateSchema = z.strictObject({
   conflictLoops: z.record(z.string(), z.number().int()).default({}),
   /** Times a failure sent the task back to an earlier stage since it was created or last resumed from blocked; rebase conflicts do not count. */
   cycles: z.number().int().default(0),
-  /** Why the task is blocked/failed/paused, or what the gate is waiting on. */
+  /** Why the task is blocked/failed/paused, what the gate is waiting on, or noChangesNote of a task that needed none. */
   note: z.string().optional(),
   /** Awaiting a gate only: fac, not the stage's persona, holds the task there (for example a size cap); note says why. */
   gateHeldByFac: z.literal(true).optional(),
@@ -201,6 +219,8 @@ export const TaskStateSchema = z.strictObject({
   lowEffortFixes: z.record(z.string(), z.enum(['active', 'spent'])).optional(),
   /** Stage with escalate -> times its work failed, in its own run or at a later stage; a resume keeps it. */
   stageFailures: z.record(z.string(), z.number().int().positive()).optional(),
+  /** Present once a persona or `fac done` ended the task; removed by a resume from an earlier stage. */
+  noChanges: NoChangesSchema.optional(),
   /** Number of inbox.jsonl lines the driver has consumed. */
   inboxCursor: z.number().int().nonnegative().default(0),
   runs: z.array(RunRecordSchema).default([]),
@@ -263,6 +283,14 @@ export const InboxEventSchema = z.discriminatedUnion('type', [
     source: HoldSourceSchema,
     reason: z.string().min(1).optional(),
   }),
+  /** Ends the task because it needs no change. */
+  z.strictObject({
+    type: z.literal('done'),
+    at: z.string(),
+    source: HoldSourceSchema,
+    /** One line. */
+    reason: z.string().min(1),
+  }),
   /** from: the stage to re-enter (the current one or an earlier one); absent resumes the current stage. */
   z.strictObject({ type: z.literal('resume'), from: z.string().min(1).optional(), at: z.string() }),
   z.strictObject({ type: z.literal('rename'), title: z.string().min(1), at: z.string() }),
@@ -279,6 +307,9 @@ export const RESTING_STATUSES: ReadonlySet<TaskStatus> = new Set([
   'done',
   'cancelled',
 ]);
+
+/** Statuses in which `fac done` may end a task: it has begun and rests short of its end. */
+export const ENDABLE_STATUSES: readonly TaskStatus[] = ['awaiting_gate', 'paused', 'blocked', 'failed'];
 
 /** A stopped task: blocked or failed, waiting for the person to say what to change and resume. */
 export type StoppedStatus = Extract<TaskStatus, 'blocked' | 'failed'>;

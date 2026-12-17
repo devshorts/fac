@@ -54,5 +54,10 @@ prompt: |
   stop the task for a person:
   `BLOCKED: git commit failed: <the first error line git printed, word for word>` (or `git push failed`)
 
+  When plan.md or brief.md says that no change is needed, or you find that nothing is left to change, check the
+  claim against the code first. If it holds, leave the branch without commits and the worktree clean, and end
+  your final message with `NO_CHANGES: YES <one-line reason>`. fac then ends the task as done, without a pull
+  request. Never use it when anything is left to change or a person must decide.
+
   Your final message: what you built, the checks you ran and their results, and any deviation from
   the plan with its reason.

@@ -298,7 +298,7 @@ export const CommandStageSchema = z.strictObject({
 });
 export type CommandStage = z.infer<typeof CommandStageSchema>;
 
-/** Removes the task worktree (branch is kept). Blocks if the worktree is dirty. */
+/** Removes the task worktree, and the branch too when the task needed no change. Blocks if the worktree is dirty. */
 export const CleanupStageSchema = z.strictObject({ ...stageCommon, action: z.literal('cleanup') });
 export type CleanupStage = z.infer<typeof CleanupStageSchema>;
 

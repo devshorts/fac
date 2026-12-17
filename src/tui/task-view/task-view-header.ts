@@ -6,13 +6,13 @@ import type { KeyAction } from '../key-bindings.js';
 import type { HeaderRows } from '../screen-layout.js';
 import type { Tone } from '../text/theme.js';
 
-import { dependencyWaitLabel, gateKeyFile, waitingLabel } from '../../views/task-labels.js';
+import { dependencyWaitLabel, gateKeyFile, noChangeEnding, waitingLabel } from '../../views/task-labels.js';
 import { type StageProgress, stageStates } from '../../views/task-stages.js';
 import { span, type Span, spansWidth, type StyledLine } from '../text/styled-text.js';
 import { clipSpans } from '../text/word-wrap.js';
 
 /** ASCII only. */
-export type StatusGlyph = '...' | 'x';
+export type StatusGlyph = '...' | '+' | 'x';
 
 export interface NoteKey {
   readonly action: KeyAction;
@@ -21,7 +21,7 @@ export interface NoteKey {
 
 export interface HeaderNote {
   readonly glyph: StatusGlyph;
-  /** `<stage>: <text>`, one line; never repeats the status word. */
+  /** One line: `<stage>: <text>`, or why a done task needed no change; never repeats the status word. */
   readonly text: string;
   readonly keys: readonly NoteKey[];
 }
@@ -37,7 +37,10 @@ export interface TaskViewHeader {
   readonly status: string;
   /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim awaiting_tasks/paused/ready/cancelled. */
   readonly statusTone: Tone;
-  /** undefined unless the task waits for the person or for other tasks, or has stopped. */
+  /**
+   * undefined unless the task waits for the person or for other tasks, has stopped, or ended because it needed no
+   * change.
+   */
   readonly note: HeaderNote | undefined;
 }
 
@@ -132,6 +135,10 @@ function noteAbout(view: TaskView, config: ConfiguredWorkflow): HeaderNote | und
 }
 
 function headerNote(view: TaskView, config: ConfiguredWorkflow): HeaderNote | undefined {
+  const ending = noChangeEnding(view.task);
+  if (ending !== undefined) {
+    return { glyph: '+', text: ending, keys: [] };
+  }
   const note = noteAbout(view, config);
 
   return note === undefined ? undefined : { ...note, text: `${view.task.stage}: ${note.text}` };

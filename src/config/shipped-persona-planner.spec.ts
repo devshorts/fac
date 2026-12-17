@@ -53,4 +53,12 @@ describe('shipped planner persona', () => {
   it('runs on opus', () => {
     expect(ShippedConfig.load().personas.get('planner')?.model).toBe('opus');
   });
+
+  it('ends a task that needs no change with NO_CHANGES', () => {
+    const prompt = ShippedConfig.load().personas.get('planner')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain('NO_CHANGES: YES <one-line reason>');
+    expect(prompt).toContain('write that finding and its evidence in plan.md');
+    expect(prompt).toContain('Never use it when anything is left to change or a person must decide.');
+  });
 });

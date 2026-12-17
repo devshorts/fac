@@ -117,6 +117,17 @@ describe('failureEvidence', () => {
     expect(STDERR_LINES).toBe(5);
   });
 
+  it('leaves out the BLOCKED line, which the reason already shows', () => {
+    const blocked = stderr('BLOCKED: nothing to push: factory/T-001 has no commits ahead of main');
+
+    expect(failureEvidence({ stageMarkdown: [], commandLog: [blocked] })).toEqual({ kind: 'none' });
+
+    expect(failureEvidence({ stageMarkdown: [], commandLog: [stderr('hook failed'), blocked] })).toEqual({
+      kind: 'stderr',
+      lines: ['hook failed'],
+    });
+  });
+
   it('has no evidence without findings or stderr', () => {
     expect(failureEvidence({ stageMarkdown: [], commandLog: [stdout('fine')] })).toEqual({ kind: 'none' });
   });

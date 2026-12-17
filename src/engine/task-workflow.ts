@@ -43,7 +43,11 @@ export function onboardWorkflow(base: Workflow): Workflow {
         description: 'Copy the approved drafts into .factory/ and update factory.yaml, keeping its comments',
         action: 'apply-onboarding',
       },
-      { name: 'cleanup', description: 'Remove the task worktree; the branch is kept', action: 'cleanup' },
+      {
+        name: 'cleanup',
+        description: 'Remove the task worktree; the branch is kept, unless the task needed no change',
+        action: 'cleanup',
+      },
     ],
   });
 }

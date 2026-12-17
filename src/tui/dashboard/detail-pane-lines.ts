@@ -7,7 +7,7 @@ import type { LineEditorState } from '../line-editor.js';
 import { stageHoldSubject } from '../../queue/stage-holds.js';
 import { isQueued } from '../../tasks/task-state.js';
 import { type ChangeSize, diffTotalsLabel } from '../../views/change-size.js';
-import { compactStatusLine, dependencyIdsLabel, sessionLabel } from '../../views/task-labels.js';
+import { compactStatusLine, dependencyIdsLabel, noChangeEnding, sessionLabel } from '../../views/task-labels.js';
 import { gateHeadingLines } from '../gate-panel/gate-panel-lines.js';
 import { lineInputLines, lineInputRowCount } from '../line-input-spans.js';
 import { promptRoute, type PromptRoute } from '../prompt-route.js';
@@ -166,6 +166,17 @@ function changeSpans(changeSize: ChangeSize | undefined): Span[] {
   return [committedSpan, span(` (* ${diffTotalsLabel(uncommitted)} uncommitted)`, 'yellow')];
 }
 
+/** `text` after a green plus. */
+function settledLines(text: string, width: number): StyledLine[] {
+  return wrapped([span('+', 'green'), span(` ${text}`, 'text')], width, 2);
+}
+
+function endingLines(task: TaskView['task'], width: number): StyledLine[] {
+  const ending = noChangeEnding(task);
+
+  return ending === undefined ? [] : settledLines(ending, width);
+}
+
 function decisionLines(decisions: readonly string[], width: number): StyledLine[] {
   if (decisions.length === 0) {
     return [];
@@ -173,7 +184,7 @@ function decisionLines(decisions: readonly string[], width: number): StyledLine[
 
   return [
     ...wrapped([span('Decisions', 'dim')], width),
-    ...decisions.flatMap(decision => wrapped([span('+', 'green'), span(` ${decision}`, 'text')], width, 2)),
+    ...decisions.flatMap(decision => settledLines(decision, width)),
   ];
 }
 
@@ -316,7 +327,7 @@ function notStartedLines(request: DetailPaneRequest): StyledLine[] {
   return sections(title, [...cutLines(summaryLines(briefLead, width), { rows, width }), ...hint], ...closing);
 }
 
-/** Why it needs you and the prompt, changes, then the closing sections. */
+/** Why it needed no change, or why it needs you and the prompt; changes, then the closing sections. */
 function startedLines(request: DetailPaneRequest): DetailPaneLines {
   const { view, width } = request;
   const attention = attentionLines(request);
@@ -324,6 +335,7 @@ function startedLines(request: DetailPaneRequest): DetailPaneLines {
   const prompt = route === undefined ? [] : promptLines(route, request);
 
   const lines = sections(
+    endingLines(view.task, width),
     [...attention, ...prompt],
     labelledRow('changes', changeSpans(request.changeSize), { labelWidth: LABEL_WIDTH, width }),
     ...closingSections(request)

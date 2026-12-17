@@ -60,6 +60,11 @@ describe('decisionCells', () => {
       entry: { ...TASK_AT, kind: 'cancel', source: 'tui', reason: undefined },
       cells: ['-', 'cancel', 'TUI', '-'],
     },
+    {
+      name: 'the reason of a done',
+      entry: { ...TASK_AT, kind: 'done', source: 'cli', reason: 'works as designed' },
+      cells: ['-', 'done', 'CLI', 'works as designed'],
+    },
     { name: 'a resume', entry: { ...TASK_AT, kind: 'resume', from: undefined }, cells: ['-', 'resume', '-', '-'] },
     {
       name: 'a resume from an earlier stage',

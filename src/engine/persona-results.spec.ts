@@ -7,6 +7,7 @@ const ERROR: PersonaOutcome = { kind: 'error', reason: 'salt exited with code 2'
 const FAIL: PersonaOutcome = { kind: 'fail', reason: 'heat verdict FAIL', failureContext: 'too hot' };
 const BLOCKED: PersonaOutcome = { kind: 'blocked', reason: 'git commit failed', failureContext: 'hook output' };
 const PASS: PersonaOutcome = { kind: 'pass' };
+const NO_CHANGES: PersonaOutcome = { kind: 'no-changes', persona: 'sour', reason: 'works as designed' };
 
 function results(...outcomes: PersonaOutcome[]): PersonaResult[] {
   return outcomes.map(result => ({ result, written: undefined }));
@@ -20,6 +21,11 @@ describe('combinePersonaResults', () => {
     { kinds: 'a failure before a block', outcomes: [FAIL, BLOCKED], expected: 'blocked' },
     { kinds: 'an error before a block', outcomes: [ERROR, BLOCKED], expected: 'error' },
     { kinds: 'an error before a stop', outcomes: [FAIL, ERROR, STOPPED], expected: 'stopped' },
+    { kinds: 'no changes among passes', outcomes: [PASS, NO_CHANGES, PASS], expected: 'no-changes' },
+    { kinds: 'no changes before a failure', outcomes: [NO_CHANGES, FAIL], expected: 'fail' },
+    { kinds: 'no changes before a block', outcomes: [NO_CHANGES, BLOCKED], expected: 'blocked' },
+    { kinds: 'no changes before an error', outcomes: [NO_CHANGES, ERROR], expected: 'error' },
+    { kinds: 'no changes before a stop', outcomes: [NO_CHANGES, STOPPED], expected: 'stopped' },
   ])('turns $kinds into $expected', ({ outcomes, expected }) => {
     expect(combinePersonaResults(results(...outcomes)).kind).toBe(expected);
   });
@@ -70,6 +76,12 @@ describe('combinePersonaResults', () => {
         'no access',
       ].join('\n\n'),
     });
+  });
+
+  it('keeps the first of several no-changes results', () => {
+    const second: PersonaOutcome = { kind: 'no-changes', persona: 'heat', reason: 'fixed already' };
+
+    expect(combinePersonaResults(results(PASS, NO_CHANGES, second))).toEqual(NO_CHANGES);
   });
 
   it('gives a reason that is also the failure context once', () => {

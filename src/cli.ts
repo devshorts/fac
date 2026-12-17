@@ -119,7 +119,7 @@ function createContext(cwd: string): CliContext {
         linkOpener,
         ...launch,
         dashboardUrl: () => new WebRecordFile(opened.paths.webRecordFile, probePid).readLive()?.url,
-        uiPreferencesFile: userConfig.uiPreferencesFile,
+        userConfig,
       }),
     runInteractive,
     // LANGUAGE keeps git's messages in English for classifyGitFailure; LC_ALL would also change what hooks see.

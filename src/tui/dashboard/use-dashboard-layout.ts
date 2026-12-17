@@ -5,7 +5,7 @@ import type { DividerBox } from '../layout/screen-boxes.js';
 import type { UiPreferencesStore } from '../ui-preferences.js';
 
 import { errorMessage } from '../../engine/errors.js';
-import { saveDashboardRatio, withDashboardRatio, withSavedRatio } from '../layout/dashboard-ratio.js';
+import { dashboardRatio, saveDashboardRatio, withDashboardRatio, withSavedRatio } from '../layout/dashboard-ratio.js';
 import { ratioForFirst, SPLIT_STEP_COLUMNS, SPLIT_STEP_ROWS, type TerminalSize } from '../screen-layout.js';
 import { type DashboardLayout, dashboardLayout } from './dashboard-layout.js';
 
@@ -26,7 +26,7 @@ export interface DashboardLayoutControl {
   readonly drop: () => void;
   /** Moves the divider one step left or up (-1), or right or down (1). */
   readonly nudge: (direction: -1 | 1) => void;
-  /** Restores the built-in default, also when the tree came with a ratio. */
+  /** Returns to the ratio of the tree, or the built-in default when it has none. */
   readonly reset: () => void;
 }
 
@@ -48,12 +48,15 @@ function cellAlong({ direction }: DividerBox, { x, y }: Point): number {
  * with the last moves would otherwise save the ratio from before them. */
 function useSavedDashboardRatio({
   moved,
+  source,
   initial,
   dragging,
   preferences,
   onError,
 }: {
   readonly moved: UiLayout | undefined;
+  /** The tree without the saved ratio. */
+  readonly source: UiLayout;
   readonly initial: UiLayout;
   readonly dragging: boolean;
   readonly preferences: UiPreferencesStore;
@@ -66,12 +69,12 @@ function useSavedDashboardRatio({
       return;
     }
     try {
-      saveDashboardRatio(moved, preferences);
+      saveDashboardRatio(moved, source, preferences);
       saved.current = moved;
     } catch (error) {
       onError(errorMessage(error));
     }
-  }, [preferences, dragging, moved, initial, onError]);
+  }, [preferences, dragging, moved, source, initial, onError]);
 }
 
 /** The divider grab, held in a ref because a press and the motion after it can arrive in one stdin chunk. */
@@ -123,7 +126,7 @@ export function useDashboardLayout({
   const layout = dashboardLayout(size, { layout: tree, runningLines });
   const { divider } = layout;
 
-  useSavedDashboardRatio({ moved, initial, dragging, preferences, onError });
+  useSavedDashboardRatio({ moved, source, initial, dragging, preferences, onError });
 
   const drop = useCallback(() => {
     grab.release();
@@ -158,7 +161,7 @@ export function useDashboardLayout({
       }
     },
     reset: () => {
-      setMoved(withDashboardRatio(tree, undefined));
+      setMoved(withDashboardRatio(tree, dashboardRatio(source)));
     },
   };
 }

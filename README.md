@@ -344,6 +344,26 @@ editMode: vim # vim or emacs; the default is emacs
 
 Longer texts open in your editor: `$VISUAL`, then `$EDITOR`, then `vi`. An empty variable counts as unset.
 
+### Layout
+
+`fac layout` prints how the TUI arranges its widgets: a tree of panes, splits and tabs. To change it, save the tree to a
+file, edit it and apply it:
+
+```sh
+fac layout show > layout.json
+fac layout apply --file layout.json # JSON or YAML
+fac layout undo                     # the layout before; repeat to go back further
+fac layout reset                    # the default
+```
+
+`fac layout schema` prints the JSON Schema, with what each widget shows and its minimum size. fac checks the whole tree
+before it saves it: an invalid one changes nothing, and the error lists each problem with its path. A running TUI shows
+a new layout within a second.
+
+The layout is yours, for every repo, and lives under `layout` in `ui.yml`, beside `keybindings.yml`. If you edit that
+file and the layout becomes invalid, the TUI shows the last valid layout, or the default, and says so.
+`fac layout undo` restores the last valid one. If the file is no longer valid YAML, fix it or move it aside first.
+
 ## Dashboard keys
 
 Run `fac` and press `?` for this list. These are the defaults; see [Keybindings](#keybindings) to change them.
@@ -358,7 +378,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | K/shift+up, J/shift+down     | move the selected queued task up or down one place (option+up/down too)                                                                                                                                                                                           |
 | T/shift+home, B/shift+end    | move the selected queued task to the top or bottom of the queue                                                                                                                                                                                                   |
 | x                            | cancel (task view too): press twice; removes worktree, branch and PR. The first press names them; any other key, or a 3 s wait, aborts                                                                                                                            |
-| <, >, =                      | move the divider between the task list and the detail up or down, or restore the default split                                                                                                                                                                    |
+| <, >, =                      | move the divider between the task list and the detail, or return it to where the layout puts it                                                                                                                                                                   |
 | left/h, right/l              | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Context, Files, Log                                                                                                                                                                        |
 | down/j, enter                | task view, tab bar: focus the tab; on Chat, focus the message input                                                                                                                                                                                               |
 | up/k, down/j                 | Brief and Log: scroll; up at the top returns to the tab bar                                                                                                                                                                                                       |
@@ -500,10 +520,10 @@ The six tabs:
 Every screen re-lays out when the terminal is resized.
 
 Mouse mode is on by default: the wheel scrolls the pane under the pointer, and a click selects a tab,
-focuses a pane, folds a graph row at its marker or opens a link. Dragging the border between the task list and the detail moves it up or down.
+focuses a pane, folds a graph row at its marker or opens a link. Dragging the border between the task list and the detail moves it.
 While the approve prompt is open, the wheel scrolls the file it opened and clicks do nothing.
 While mouse mode is on, Option-drag selects text in iTerm2; `M` turns it off for the session, and
-`tui: { mouse: false }` in `.factory/factory.yaml` starts with it off. fac keeps the split in `ui.yml`
+`tui: { mouse: false }` in `.factory/factory.yaml` starts with it off. fac keeps the split and the [layout](#layout) in `ui.yml`
 under `$XDG_CONFIG_HOME/fac/` (default `~/.config/fac/`). Links are also terminal hyperlinks, so
 cmd-click opens them in terminals that support them.
 

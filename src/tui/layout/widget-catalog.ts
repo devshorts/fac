@@ -34,6 +34,8 @@ export interface WidgetView {
 
 export interface WidgetSpec {
   readonly screen: ScreenId;
+  /** What the widget shows, as one sentence. */
+  readonly shows: string;
   /** The screen's layout must hold this widget. */
   readonly required: boolean;
   /** May be in a tab with others like it; any other task view widget needs a tab of its own. */
@@ -44,27 +46,30 @@ export interface WidgetSpec {
 
 export type WidgetCatalog = Readonly<Record<WidgetId, WidgetSpec>>;
 
-const OVERVIEW_CARD: WidgetSpec = {
-  screen: 'taskView',
-  required: false,
-  sharesTab: true,
-  views: [{ name: 'card', minColumns: 24, minRows: 4 }],
-};
+function overviewCard(shows: string): WidgetSpec {
+  return {
+    screen: 'taskView',
+    shows,
+    required: false,
+    sharesTab: true,
+    views: [{ name: 'card', minColumns: 24, minRows: 4 }],
+  };
+}
 
-const TEXT_TAB: WidgetSpec = {
-  screen: 'taskView',
-  required: false,
-  views: [{ name: 'text', minColumns: 30, minRows: 4 }],
-};
+function textTab(shows: string): WidgetSpec {
+  return { screen: 'taskView', shows, required: false, views: [{ name: 'text', minColumns: 30, minRows: 4 }] };
+}
 
 export const WIDGETS: WidgetCatalog = {
   'task-list': {
     screen: 'dashboard',
+    shows: 'The tasks that need you or run, then the queue, then done tasks, as a flat list or a graph.',
     required: true,
     views: [{ name: 'list', minColumns: 30, minRows: DASHBOARD_LIST_MIN_ROWS, defaultRows: defaultListRows }],
   },
   'task-detail': {
     screen: 'dashboard',
+    shows: 'The state of the selected task, its gate questions and the prompt to message its agent.',
     required: true,
     views: [
       {
@@ -75,30 +80,35 @@ export const WIDGETS: WidgetCatalog = {
       },
     ],
   },
-  'stage-times': OVERVIEW_CARD,
-  'sent-back': OVERVIEW_CARD,
-  now: OVERVIEW_CARD,
-  changes: OVERVIEW_CARD,
-  links: OVERVIEW_CARD,
-  decisions: OVERVIEW_CARD,
-  'brief-card': OVERVIEW_CARD,
+  'stage-times': overviewCard('How long each stage took and what it cost, with a bar split by run.'),
+  'sent-back': overviewCard('Why the task last went back to an earlier stage.'),
+  now: overviewCard('What runs now, with the run count and tokens of the current stage.'),
+  changes: overviewCard('The files the task changed so far, with their added and removed lines.'),
+  links: overviewCard(
+    'The pull request, branch, design files and other links, then the task size, agent session and cost.'
+  ),
+  decisions: overviewCard('The decisions made on the task so far, oldest first.'),
+  'brief-card': overviewCard('The first paragraph of the brief.'),
   chat: {
     screen: 'taskView',
+    shows: 'The whole conversation with the agents, oldest first, and the message input.',
     required: true,
     views: [{ name: 'conversation', minColumns: 30, minRows: 6 }],
   },
-  brief: TEXT_TAB,
+  brief: textTab('The whole brief, rendered as markdown.'),
   context: {
     screen: 'taskView',
+    shows: 'The task files each stage writes for the next ones, with a reader for the selected one.',
     required: false,
     views: [{ name: 'reader', minColumns: 40, minRows: 5 }],
   },
   files: {
     screen: 'taskView',
+    shows: 'The files the task changed against its base branch, with the diff of the selected one.',
     required: false,
     views: [{ name: 'diff', minColumns: 40, minRows: 9 }],
   },
-  log: TEXT_TAB,
+  log: textTab('The output of the latest run.'),
 };
 
 /** The view the pane names, else the widget's default. */

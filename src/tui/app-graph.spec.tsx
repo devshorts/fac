@@ -91,7 +91,7 @@ describe('TUI graph overlay', () => {
     const h = await started([taskView('T-001', { status: 'ready' })]);
     await h.resize({ columns: 150, rows: 146 });
 
-    expect(h.frame()).toContain('b back to stage  ? help  </>/= height  v task graph  g graph');
+    expect(h.frame()).toContain('b back to stage  ? help  </>/= split  v task graph  g graph');
 
     await h.press('?');
 

@@ -18,6 +18,11 @@ export class UserConfigPaths {
     return path.join(this.dir, 'keybindings.yml');
   }
 
+  /** The earlier TUI layouts, for undo. */
+  get layoutHistoryFile(): string {
+    return path.join(this.dir, 'layout-history.json');
+  }
+
   /** The TUI settings fac saves across sessions. */
   get uiPreferencesFile(): string {
     return path.join(this.dir, 'ui.yml');

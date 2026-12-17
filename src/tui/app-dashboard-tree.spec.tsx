@@ -206,6 +206,24 @@ describe('the saved ratio of a side-by-side tree', () => {
     expect(secondPaneLeft(next)).toBe(64);
   });
 
+  it('keeps a drag on a tree with its own ratio, and = returns to that ratio', async () => {
+    const uiPreferencesFile = preferencesFile();
+    const tree = row(LIST, DETAIL, { ratio: 0.6 });
+    const h = await started(tree, { uiPreferencesFile });
+    expect(secondPaneLeft(h)).toBe(96);
+
+    await h.mouseDown({ x: 96, y: MIDDLE_ROW });
+    await h.drag({ x: 64, y: MIDDLE_ROW });
+    await h.release({ x: 64, y: MIDDLE_ROW });
+
+    const next = await started(tree, { uiPreferencesFile });
+    expect(secondPaneLeft(next)).toBe(64);
+
+    await next.press('=');
+    expect(secondPaneLeft(next)).toBe(96);
+    expect(new FileUiPreferences(uiPreferencesFile).load()).toEqual({});
+  });
+
   it('writes nothing when = leaves the default as it is', async () => {
     const h = await started(row(LIST, DETAIL));
 

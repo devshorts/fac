@@ -74,22 +74,28 @@ describe('the saved ratio', () => {
     const layout = dashboardOf(dashboard);
     expect(ratioOf(withSavedRatio(layout, preferences))).toBe(loaded);
 
-    saveDashboardRatio(withDashboardRatio(layout, 0.625), preferences);
+    saveDashboardRatio(withDashboardRatio(layout, 0.625), layout, preferences);
 
     expect(parseYaml(fs.readFileSync(file, 'utf8'))).toEqual({ ...SAVED, [key]: share });
     expect(ratioOf(withSavedRatio(layout, preferences))).toBe(0.625);
 
-    saveDashboardRatio(layout, preferences);
+    saveDashboardRatio(layout, layout, preferences);
 
     const { [key as keyof typeof SAVED]: _removed, ...others } = SAVED;
     expect(parseYaml(fs.readFileSync(file, 'utf8'))).toEqual(others);
     expect(withSavedRatio(layout, preferences)).toBe(layout);
   });
 
-  it('gives way to a ratio in the tree', () => {
-    const { preferences } = savedPreferences();
+  it('wins over a ratio in the tree, until the divider is back at it', () => {
+    const { file, preferences } = savedPreferences();
     const layout = dashboardOf(column(LIST, DETAIL, { ratio: 0.6 }));
 
+    const loaded = withSavedRatio(layout, preferences);
+    expect(ratioOf(loaded)).toBe(0.75);
+
+    saveDashboardRatio(withDashboardRatio(loaded, 0.6), layout, preferences);
+
+    expect(parseYaml(fs.readFileSync(file, 'utf8'))).toEqual({ dashboardSplit: 0.25, theme: 'mine' });
     expect(withSavedRatio(layout, preferences)).toBe(layout);
   });
 
@@ -97,7 +103,7 @@ describe('the saved ratio', () => {
     const { preferences } = savedPreferences();
     const layout = dashboardOf(LIST);
 
-    saveDashboardRatio(layout, preferences);
+    saveDashboardRatio(layout, layout, preferences);
 
     expect(withSavedRatio(layout, preferences)).toBe(layout);
     expect(preferences.load()).toEqual({ dashboardSplit: 0.25, dashboardStackedSplit: 0.75 });

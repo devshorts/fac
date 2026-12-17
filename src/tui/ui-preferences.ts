@@ -1,9 +1,8 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { z } from 'zod';
 
-import { isJsonObject, type JsonObject } from '../json/json-object.js';
+import type { JsonObject } from '../json/json-object.js';
+
+import { UiFile } from './ui-file.js';
 
 /** TUI settings kept across sessions; load strips unknown keys and save keeps them, so other tools may share the file. */
 export const UiPreferencesSchema = z.object({
@@ -22,33 +21,34 @@ export interface UiPreferencesStore {
   save(preferences: UiPreferences): void;
 }
 
+/** Sets every preference to undefined, which UiFile.update removes. */
+export const NO_UI_PREFERENCES: Readonly<Record<string, undefined>> = Object.fromEntries(
+  Object.keys(UiPreferencesSchema.shape).map(key => [key, undefined])
+);
+
+/** The preferences among the values of ui.yml; {} when one of them is invalid. */
+export function uiPreferencesIn(values: JsonObject): UiPreferences {
+  const parsed = UiPreferencesSchema.safeParse(values);
+
+  return parsed.success ? parsed.data : {};
+}
+
 /** A YAML file outside the repo, created with its directory on the first save. */
 export class FileUiPreferences implements UiPreferencesStore {
-  constructor(private readonly file: string) {}
+  private readonly uiFile: UiFile;
+
+  constructor(file: string) {
+    this.uiFile = new UiFile(file);
+  }
 
   load(): UiPreferences {
-    const parsed = UiPreferencesSchema.safeParse(this.loadRaw());
+    const content = this.uiFile.read();
 
-    return parsed.success ? parsed.data : {};
+    return content.ok ? uiPreferencesIn(content.values) : {};
   }
 
   save(preferences: UiPreferences): void {
-    const cleared = Object.fromEntries(Object.keys(UiPreferencesSchema.shape).map(key => [key, undefined]));
-    // stringifyYaml drops undefined values, which removes the preferences that are not set.
-    const merged = { ...this.loadRaw(), ...cleared, ...preferences };
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, stringifyYaml(merged));
-  }
-
-  /** The file's top-level mapping, or {} when it is missing, malformed or not a mapping. */
-  private loadRaw(): JsonObject {
-    try {
-      const raw: unknown = parseYaml(fs.readFileSync(this.file, 'utf8'));
-
-      return isJsonObject(raw) ? raw : {};
-    } catch {
-      return {};
-    }
+    this.uiFile.update({ ...NO_UI_PREFERENCES, ...preferences });
   }
 }
 

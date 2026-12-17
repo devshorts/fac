@@ -114,7 +114,7 @@ describe('KeyBindingSet.keyText and firstKey', () => {
 describe('KeyBindingSet.footer', () => {
   it('shows the keys in effect', () => {
     expect(footerText(customKeys({ dashboard: { approve: ['g'], graph: ['G'] } }), 'dashboard')).toBe(
-      'up/down move  enter open  / find  J/K reorder  m message  g approve  b back to stage  ? help  </>/= height  v task graph  G graph  space/z fold  V vim'
+      'up/down move  enter open  / find  J/K reorder  m message  g approve  b back to stage  ? help  </>/= split  v task graph  G graph  space/z fold  V vim'
     );
   });
 
@@ -127,7 +127,7 @@ describe('KeyBindingSet.footer', () => {
 
   it('keeps the rest of a three-action item', () => {
     expect(footerText(customKeys({ dashboard: { 'split-widen': [] } }), 'dashboard')).toMatch(
-      / {2}<\/= height {2}v task graph/
+      / {2}<\/= split {2}v task graph/
     );
   });
 

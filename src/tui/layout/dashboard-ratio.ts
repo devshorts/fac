@@ -26,22 +26,32 @@ export function withDashboardRatio(layout: UiLayout, ratio: SplitRatio): UiLayou
   return { ...layout, dashboard: ratio === undefined ? split : { ...split, ratio } };
 }
 
-/** The tree with the saved ratio for its direction, unless the split has its own. */
-export function withSavedRatio(layout: UiLayout, preferences: UiPreferencesStore): UiLayout {
-  const { dashboard } = layout;
-  if (dashboard.type === 'pane' || dashboard.ratio !== undefined) {
-    return layout;
-  }
-
-  return withDashboardRatio(layout, listShareOf(dashboard, preferences.load()[PREFERENCE_OF[dashboard.direction]]));
+/** The ratio of the dashboard split; undefined when it has none or the root is a pane. */
+export function dashboardRatio({ dashboard }: UiLayout): SplitRatio {
+  return dashboard.type === 'split' ? dashboard.ratio : undefined;
 }
 
-/** Writes the split's ratio to the key of its direction and keeps the other keys. Throws when it cannot write. */
-export function saveDashboardRatio({ dashboard }: UiLayout, preferences: UiPreferencesStore): void {
+/** The tree with the saved ratio for its direction, which replaces the split's own. */
+export function withSavedRatio(layout: UiLayout, preferences: UiPreferencesStore): UiLayout {
+  const { dashboard } = layout;
+  if (dashboard.type === 'pane') {
+    return layout;
+  }
+  const share = preferences.load()[PREFERENCE_OF[dashboard.direction]];
+
+  return share === undefined ? layout : withDashboardRatio(layout, listShareOf(dashboard, share));
+}
+
+/**
+ * Writes the ratio of `moved` to the key of its direction and keeps the other keys; clears the key when `source`, the
+ * tree without a saved ratio, has the same ratio. Throws when it cannot write.
+ */
+export function saveDashboardRatio(moved: UiLayout, source: UiLayout, preferences: UiPreferencesStore): void {
+  const { dashboard } = moved;
   if (dashboard.type === 'pane') {
     return;
   }
-  const share = listShareOf(dashboard, dashboard.ratio);
+  const ratio = dashboard.ratio === dashboardRatio(source) ? undefined : dashboard.ratio;
 
-  preferences.save({ ...preferences.load(), [PREFERENCE_OF[dashboard.direction]]: share });
+  preferences.save({ ...preferences.load(), [PREFERENCE_OF[dashboard.direction]]: listShareOf(dashboard, ratio) });
 }

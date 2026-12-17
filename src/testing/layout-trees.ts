@@ -11,8 +11,7 @@ export const DEFAULT_TABS: TaskViewTabs = taskViewTabs(DEFAULT_LAYOUT);
 export const TWO_VIEW_LOG_CATALOG: WidgetCatalog = {
   ...WIDGETS,
   log: {
-    screen: 'taskView',
-    required: false,
+    ...WIDGETS.log,
     views: [
       { name: 'narrow', minColumns: 30, minRows: 4 },
       { name: 'wide', minColumns: 90, minRows: 4 },

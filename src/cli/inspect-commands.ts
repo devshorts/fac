@@ -21,6 +21,7 @@ import { decisionsCommand } from './decisions-command.js';
 import { questionsCommand } from './gate-commands.js';
 import { graphCommand } from './graph-command.js';
 import { keysCommand } from './keys-command.js';
+import { layoutCommand } from './layout-command.js';
 import { LogPrinter } from './log-printer.js';
 import { statsCommand } from './stats-command.js';
 import { formatTable } from './text-table.js';
@@ -35,6 +36,7 @@ export function inspectCommands(context: CliContext): CommandSpec[] {
     personasCommand(context),
     questionsCommand(context),
     keysCommand(context),
+    layoutCommand(context),
   ];
 }
 

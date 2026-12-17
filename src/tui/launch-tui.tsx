@@ -1,11 +1,13 @@
 import { render } from 'ink';
 
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import type { UserConfigPaths } from '../paths/user-config-paths.js';
 import type { LinkOpener } from '../process/link-opener.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { EditMode } from './line-editor.js';
 
 import { App } from './app.js';
+import { LayoutStore } from './layout/layout-store.js';
 import { restoreMouseOnExit, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
 import { FileUiPreferences } from './ui-preferences.js';
 
@@ -25,8 +27,8 @@ export interface TuiOptions extends TuiLaunch {
   readonly linkOpener: LinkOpener;
   /** URL of the live `fac web` server, read on every poll. */
   readonly dashboardUrl: () => string | undefined;
-  /** ui.yml outside the repo, from UserConfigPaths. */
-  readonly uiPreferencesFile: string;
+  /** Where the layout and the divider are saved, outside any repo. */
+  readonly userConfig: UserConfigPaths;
 }
 
 export async function launchTui(app: FactoryAppApi, options: TuiOptions): Promise<void> {
@@ -43,7 +45,8 @@ export async function launchTui(app: FactoryAppApi, options: TuiOptions): Promis
         mouse={mouse}
         startedFromQueue={options.startedFromQueue}
         dashboardUrl={options.dashboardUrl}
-        preferences={new FileUiPreferences(options.uiPreferencesFile)}
+        preferences={new FileUiPreferences(options.userConfig.uiPreferencesFile)}
+        layouts={new LayoutStore(options.userConfig)}
       />,
       { alternateScreen: true }
     );

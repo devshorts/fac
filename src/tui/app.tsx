@@ -8,7 +8,7 @@ import type { GateBoardsControl } from './gate-boards/gate-boards-keys.js';
 import type { OptionBlock } from './gate-panel/gate-panel-lines.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { KeyScope } from './key-scopes.js';
-import type { UiLayout } from './layout/layout-schema.js';
+import type { LayoutSource } from './layout/layout-source.js';
 import type { StageTimelineView } from './task-view/stage-timeline-view.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
 
@@ -68,7 +68,7 @@ import {
   type TuiControls,
 } from './key-actions.js';
 import { KeyBindingsProvider } from './key-bindings-context.js';
-import { DEFAULT_LAYOUT } from './layout/default-layout.js';
+import { DEFAULT_LAYOUT_SOURCE } from './layout/layout-source.js';
 import { draftForMode, type EditMode, EMPTY_EDITOR, isEmptyDraft, type LineEditorState } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
@@ -113,6 +113,7 @@ import { ThemeContext, themeFor } from './text/theme.js';
 import { clipSpans } from './text/word-wrap.js';
 import { type UiPreferencesStore, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
 import { useArmedCancel } from './use-armed-cancel.js';
+import { useSavedLayout } from './use-saved-layout.js';
 import { useTaskDrafts } from './use-task-drafts.js';
 import { useTaskViews } from './use-task-views.js';
 import { buildDashboardFrame, buildViewFrame, selectedLinkOf, selectedLinkRow, type ViewFrame } from './view-frame.js';
@@ -144,8 +145,8 @@ export interface TuiAppProps {
   readonly dashboardUrl: () => string | undefined;
   /** Where the dashboard split ratio is loaded from and saved to; defaults to a store that keeps nothing. */
   readonly preferences?: UiPreferencesStore;
-  /** How the dashboard and the task view are arranged; defaults to DEFAULT_LAYOUT. Keep the same object between renders: a new one replaces the layout on screen. */
-  readonly layout?: UiLayout;
+  /** Where the layout of the dashboard and the task view comes from, read on every poll; defaults to DEFAULT_LAYOUT_SOURCE. */
+  readonly layouts?: LayoutSource;
   /** The clock behind time in stage; defaults to the system clock. */
   readonly env?: RuntimeEnv;
   /** Disarms a cancel that got no second press and delays the read of the changes; defaults to real timers. */
@@ -273,7 +274,7 @@ export function App({
   startedFromQueue = [],
   dashboardUrl,
   preferences = UNSAVED_UI_PREFERENCES,
-  layout = DEFAULT_LAYOUT,
+  layouts = DEFAULT_LAYOUT_SOURCE,
   env = systemEnv,
   timers = systemTimerScheduler,
   stageTimelineView = STAGE_BARS,
@@ -329,6 +330,7 @@ export function App({
   // Every row of the flat list, so that neither a search nor the graph moves the divider.
   const runningLines = useMemo(() => runningListLines(allRows), [allRows]);
 
+  const layout = useSavedLayout({ layouts, tick, onProblem: notifyError });
   const dashboardSize = baseFailure === undefined ? size : { ...size, rows: size.rows - 1 };
 
   const arranged = useDashboardLayout({

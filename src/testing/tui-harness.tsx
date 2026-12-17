@@ -14,6 +14,7 @@ import { FactoryPaths } from '../paths/factory-paths.js';
 import { App, type TuiAppProps } from '../tui/app.js';
 import { DEFAULT_KEY_BINDINGS } from '../tui/key-binding-set.js';
 import { DEFAULT_LAYOUT } from '../tui/layout/default-layout.js';
+import { fixedLayoutSource } from '../tui/layout/layout-source.js';
 import { type TerminalSize } from '../tui/screen-layout.js';
 import { tabStripCells, type TaskViewTabs, taskViewTabs } from '../tui/task-view/task-view-tabs.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
@@ -299,7 +300,7 @@ export class TuiHarness {
     if (this.appProps === undefined) {
       throw new Error('Call start() first.');
     }
-    this.appProps = { ...this.appProps, layout };
+    this.appProps = { ...this.appProps, layouts: fixedLayoutSource(layout) };
     this.rendered().rerender(<App {...this.appProps} />);
     await settle();
   }
@@ -321,7 +322,7 @@ export class TuiHarness {
       preferences: new FileUiPreferences(this.options.uiPreferencesFile),
       env: this.env,
       handoff: IDLE_HANDOFF,
-      layout: this.options.layout,
+      layouts: fixedLayoutSource(this.options.layout),
       ...this.options.appProps,
       app: this.client,
     };
@@ -448,7 +449,7 @@ export class TuiHarness {
 
   /** The tabs of the layout on screen. */
   private tabs(): TaskViewTabs {
-    return taskViewTabs(this.appProps?.layout ?? DEFAULT_LAYOUT);
+    return taskViewTabs(this.appProps?.layouts?.current().layout ?? DEFAULT_LAYOUT);
   }
 
   /** The row that starts with the first tab's label and has the rule under it; -1 outside the task view. */

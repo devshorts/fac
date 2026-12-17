@@ -6,18 +6,12 @@ import type { TaskFileLines } from '../views/task-artifacts.js';
 import type { RunLogCaches } from './run-log-caches.js';
 import type { DashboardResponse, NextCommand, TaskGate, TaskRow } from './web-api-contracts.js';
 
+import { addDependencyCommandLine, removeDependencyCommandLine } from '../engine/dependency-wait.js';
 import { FactoryError } from '../engine/errors.js';
 import { configForTask } from '../engine/task-workflow.js';
 import { NEVER_DONE_STATUSES } from '../tasks/task-state.js';
 import { findPullRequest } from '../views/pull-request-ref.js';
-import {
-  addDependencyCommandLine,
-  answerCommandLine,
-  approveCommandLine,
-  openCommandLine,
-  removeDependencyCommandLine,
-  resumeCommandLine,
-} from '../views/task-commands.js';
+import { answerCommandLine, approveCommandLine, openCommandLine, resumeCommandLine } from '../views/task-commands.js';
 import { readTaskFiles } from '../views/task-files.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';

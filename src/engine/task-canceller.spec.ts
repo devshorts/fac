@@ -39,6 +39,29 @@ class CancelFixture extends GhDriverHarness {
   }
 }
 
+/** A CancelFixture whose tasks build with an agent, then land once their dependencies are done. */
+class WaitingCancelFixture extends CancelFixture {
+  constructor() {
+    super({
+      workflow: {
+        stages: [
+          { name: 'build', description: 'Build', persona: 'builder' },
+          { name: 'land', description: 'Land', run: 'true', waitForDependencies: true },
+        ],
+      },
+    });
+  }
+
+  /** The id of a new task that has built and waits at land for `after`. */
+  async waiter(title: string, after: string): Promise<string> {
+    const { id } = this.newTask(title, [after]);
+    this.h.runner.enqueue({ turns: [{ text: 'Built.' }] });
+    await this.h.drive(id);
+
+    return id;
+  }
+}
+
 function outcomes(report: CancelReport): Record<CancelStep, string> {
   return Object.fromEntries(report.steps.map(step => [step.step, step.outcome])) as Record<CancelStep, string>;
 }
@@ -131,6 +154,41 @@ describe('FactoryApp.cancel', () => {
     expect(queue.map(entry => entry.view.task.id)).toEqual([second.id]);
     expect(f.h.task(second.id).dependsOn).toEqual([]);
     expect(queue[0]?.waitsFor).toEqual([]);
+  });
+
+  it('names the started task that still waits and keeps its dependency', async () => {
+    const f = new WaitingCancelFixture();
+    const first = f.newTask('First').id;
+    const second = await f.waiter('Second', first);
+
+    const report = await f.h.app.cancel(first, { source: 'cli' });
+
+    expect(report.steps.find(step => step.step === 'queue')).toEqual({
+      step: 'queue',
+      outcome: 'done',
+      detail:
+        'no queued task waits for it; ' +
+        'T-002 still waits for it; run `fac queue after T-002 T-001 --remove` to let it continue',
+    });
+
+    expect(f.h.task(second)).toMatchObject({ status: 'awaiting_tasks', dependsOn: [first] });
+    expect(f.h.app.getTask(second).needsYou).toBe(true);
+  });
+
+  it('names queued and started dependents in one detail', async () => {
+    const f = new WaitingCancelFixture();
+    const first = f.newTask('First').id;
+    await f.waiter('Second', first);
+    f.newTask('Third', [first]);
+    await f.waiter('Fourth', first);
+
+    const report = await f.h.app.cancel(first, { source: 'cli' });
+
+    expect(report.steps.find(step => step.step === 'queue')?.detail).toBe(
+      'removed from the dependencies of T-003; ' +
+        'T-002 still waits for it; run `fac queue after T-002 T-001 --remove` to let it continue; ' +
+        'T-004 still waits for it; run `fac queue after T-004 T-001 --remove` to let it continue'
+    );
   });
 
   it('closes the open PR with a comment and deletes the remote branch', async () => {
@@ -350,6 +408,25 @@ describe('FactoryApp.deleteTask', () => {
     expect(fs.existsSync(f.h.repo.paths.taskDir(first.id))).toBe(true);
     expect(f.h.worktreeExists(first)).toBe(true);
     expect(f.h.task(second.id).dependsOn).toEqual([first.id]);
+  });
+
+  it('refuses a cancelled task until no started task waits for it', async () => {
+    const f = new WaitingCancelFixture();
+    const first = f.newTask('First').id;
+    const second = await f.waiter('Second', first);
+    await f.h.app.cancel(first, { source: 'cli' });
+
+    expect(() => f.h.app.deleteTask(first)).toThrow(
+      new FactoryError('T-002 still waits for T-001; run `fac queue after T-002 T-001 --remove` first.')
+    );
+
+    expect(fs.existsSync(f.h.repo.paths.taskDir(first))).toBe(true);
+    expect(f.h.task(second).dependsOn).toEqual([first]);
+
+    f.h.app.removeDependency(second, first);
+    f.h.app.deleteTask(first);
+
+    expect(fs.existsSync(f.h.repo.paths.taskDir(first))).toBe(false);
   });
 
   it('frees the id for a new task once the named command removed the worktree', async () => {

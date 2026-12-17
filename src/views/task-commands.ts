@@ -13,14 +13,6 @@ export function openCommandLine(taskId: string): string {
   return `fac open ${taskId}`;
 }
 
-export function addDependencyCommandLine(taskId: string, dependencyId: string): string {
-  return `fac queue after ${taskId} ${dependencyId}`;
-}
-
-export function removeDependencyCommandLine(taskId: string, dependencyId: string): string {
-  return `${addDependencyCommandLine(taskId, dependencyId)} --remove`;
-}
-
 /** `fac answer <id> --json '<answers>'` picking the question's first option; a list for multiSelect questions. */
 export function answerCommandLine(taskId: string, question: GateQuestion): string {
   const choice = withoutRecommended(question.options[0]?.label ?? '');

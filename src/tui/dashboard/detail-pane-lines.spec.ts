@@ -175,6 +175,10 @@ const STATES: Record<string, DetailPaneRequest> = {
     { briefLead: LONG_LEAD, height: 20 }
   ),
   'paused with nothing built': pausedRequest({ briefLead: LONG_LEAD, height: 20 }),
+  'waiting for a cancelled task': request({
+    view: viewAt('awaiting_tasks', 'merge'),
+    attention: { kind: 'dependencies', waitsFor: ['T-002', 'T-003'], ended: { cancelled: ['T-003'], split: [] } },
+  }),
 };
 
 const NARROW_GATE = GateFixture.validGate('plan');
@@ -587,6 +591,30 @@ describe('detailPaneLines of a started task', () => {
     });
 
     expect(texts(base)[0]).toBe('Waits for T-001, T-002 (cancelled)');
+  });
+
+  it('shows how to drop each cancelled dependency', () => {
+    const view = viewAt('awaiting_tasks', 'merge');
+    const waitsFor = ['T-002', 'T-003', 'T-004'];
+
+    const some = texts(
+      request({
+        view,
+        attention: { kind: 'dependencies', waitsFor, ended: { cancelled: ['T-003', 'T-004'], split: [] } },
+      })
+    );
+
+    const none = texts(
+      request({ view, attention: { kind: 'dependencies', waitsFor, ended: { cancelled: [], split: [] } } })
+    );
+
+    expect(some.slice(1, 4)).toEqual([
+      'To go on without T-003, T-004, run',
+      `  fac queue after ${view.task.id} T-003 --remove`,
+      `  fac queue after ${view.task.id} T-004 --remove`,
+    ]);
+
+    expect(none.filter(line => line.includes('--remove'))).toEqual([]);
   });
 
   it('opens a held task with what holds it', () => {

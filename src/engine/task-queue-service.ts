@@ -23,7 +23,7 @@ import {
   tasksById,
 } from '../queue/task-queue.js';
 import { type Hold, isOpen, isQueued, type TaskState } from '../tasks/task-state.js';
-import { isPastDependencyWait } from './dependency-wait.js';
+import { isPastDependencyWait, willWaitForDependencies } from './dependency-wait.js';
 import { patchUnderDriverLock } from './driver-lock-patch.js';
 import { FactoryError } from './errors.js';
 import { hasPublishedBranch } from './published-branch.js';
@@ -190,6 +190,20 @@ export class TaskQueueService {
     const { store, workflowOf, env } = this.deps;
 
     return StageHolds.forStore({ tasks, store, workflowOf, env });
+  }
+
+  /** Ids of the started open tasks that depend on taskId and have a stage ahead that waits for it, in id order. */
+  startedWaiters(taskId: string): string[] {
+    return this.deps.store
+      .list()
+      .filter(
+        task =>
+          task.dependsOn.includes(taskId) &&
+          isOpen(task) &&
+          !this.isWaitingInQueue(task) &&
+          willWaitForDependencies(this.deps.workflowOf(task), task)
+      )
+      .map(task => task.id);
   }
 
   startEligible(): string[] {

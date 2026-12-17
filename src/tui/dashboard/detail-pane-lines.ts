@@ -4,6 +4,7 @@ import type { Attention, FailureEvidence } from '../../views/task-attention.js';
 import type { DashboardRow } from '../../views/task-order.js';
 import type { LineEditorState } from '../line-editor.js';
 
+import { removeDependencyCommandLine } from '../../engine/dependency-wait.js';
 import { stageHoldSubject } from '../../queue/stage-holds.js';
 import { isQueued } from '../../tasks/task-state.js';
 import { type ChangeSize, diffTotalsLabel } from '../../views/change-size.js';
@@ -98,12 +99,24 @@ function loopsText(loops: number): string {
   return ` after ${loops} ${loops === 1 ? 'loop' : 'loops'}`;
 }
 
-function attentionLines({ attention, gatePanel, width }: DetailPaneRequest): readonly StyledLine[] {
+function dropCancelledLines(taskId: string, cancelled: readonly string[], width: number): StyledLine[] {
+  if (cancelled.length === 0) {
+    return [];
+  }
+  const commands = cancelled.map(id => removeDependencyCommandLine(taskId, id));
+
+  return indentedLines(`To go on without ${cancelled.join(', ')}, run`, commands, width);
+}
+
+function attentionLines({ view, attention, gatePanel, width }: DetailPaneRequest): readonly StyledLine[] {
   switch (attention.kind) {
     case 'none':
       return [];
     case 'dependencies':
-      return heading(`Waits for ${dependencyIdsLabel(attention.waitsFor, attention.ended)}`, width);
+      return [
+        ...heading(`Waits for ${dependencyIdsLabel(attention.waitsFor, attention.ended)}`, width),
+        ...dropCancelledLines(view.task.id, attention.ended.cancelled, width),
+      ];
     case 'held':
       return heading(`Waits for ${stageHoldSubject(attention.hold, attention.stage)}`, width);
     case 'stale':

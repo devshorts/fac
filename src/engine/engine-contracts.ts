@@ -418,8 +418,9 @@ export interface FactoryAppApi {
   /** Removes the worktree (branch kept). Refuses while a driver is alive or a brief update runs. */
   clean(taskId: string, options: { force: boolean }): void;
   /**
-   * Stops a live driver (through the inbox, like stop), marks the task cancelled, drops it from its dependents,
-   * force-removes the worktree and local branch, closes the open PR and deletes the remote branch. Steps after the
+   * Stops a live driver (through the inbox, like stop), marks the task cancelled, drops it from its queued
+   * dependents, force-removes the worktree and local branch, closes the open PR and deletes the remote branch. The
+   * queue step names the started tasks that still wait for it and the command that releases each. Steps after the
    * status report failures instead of throwing; a rerun on a cancelled task repeats only unfinished steps.
    * Throws FactoryError for done and split tasks, or when the driver does not exit within CANCEL_DRIVER_WAIT_MS.
    */
@@ -440,7 +441,8 @@ export interface FactoryAppApi {
   rename(taskId: string, title: string): Promise<RenameReport>;
   /**
    * Removes .factory/tasks/<id>/. Allowed when cancelled, done or split, no driver is alive and the worktree is gone; else
-   * FactoryError. The local branch stays, and a new task that takes the freed id and the same title cannot reuse it.
+   * FactoryError. Also refuses a cancelled task that a started task still waits for. The local branch stays, and a new
+   * task that takes the freed id and the same title cannot reuse it.
    */
   deleteTask(taskId: string): DeleteReport;
   /** Spawns `fac drive <id>` detached unless a live driver holds the lock. */

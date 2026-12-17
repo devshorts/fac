@@ -242,6 +242,9 @@ fac delete <id>            # remove the folder of a cancelled, done or split tas
 
 Cancel discards the task's uncommitted and unmerged work, so run it only when the user asks to cancel that task.
 Rerun `fac cancel` when a step failed (it exits 1 and names the step); it repeats only what did not finish.
+Its `queue` line names each started task that still waits for the cancelled one and the `fac queue after ... --remove`
+command that releases it; tell the user, and run it only when they agree. `fac delete` refuses the
+cancelled task until then.
 
 Run `fac done` only when the user asks to end that task. Pause or stop a running task first. It refuses a task with an
 open PR, commits or uncommitted changes, and says what to do. A note that starts with "no change needed" means the task

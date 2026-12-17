@@ -364,7 +364,7 @@ function deleteCommand(context: CliContext): CommandSpec {
   return {
     name: 'delete',
     description:
-      'Remove the folder of a cancelled, done or split task (.factory/tasks/<id>/); its history goes with it',
+      'Remove the folder of a cancelled, done or split task (.factory/tasks/<id>/); its history goes with it. Refuses a cancelled task that a started task still waits for',
     group: 'Steering',
     arguments: [ID_ARGUMENT],
     examples: [

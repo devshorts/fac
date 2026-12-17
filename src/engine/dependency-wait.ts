@@ -117,6 +117,14 @@ export function willWaitForDependencies(workflow: Workflow, task: PlacedTask): b
   return nextDependencyWait(workflow, task) !== undefined;
 }
 
+export function addDependencyCommandLine(taskId: string, dependencyId: string): string {
+  return `fac queue after ${taskId} ${dependencyId}`;
+}
+
+export function removeDependencyCommandLine(taskId: string, dependencyId: string): string {
+  return `${addDependencyCommandLine(taskId, dependencyId)} --remove`;
+}
+
 /** Why a plain resume may not start the task now; undefined when it may. */
 export function openDependencyProblem(input: {
   task: Pick<TaskState, 'id' | 'runs' | 'stage' | 'status'>;
@@ -133,7 +141,7 @@ export function openDependencyProblem(input: {
   if (task.status === 'awaiting_tasks') {
     return (
       `${task.id} waits at "${task.stage}" for ${ids}; it goes on by itself when they are done. ` +
-      `\`fac queue after ${task.id} <dep> --remove\` drops a dependency.`
+      `\`${removeDependencyCommandLine(task.id, '<dep>')}\` drops a dependency.`
     );
   }
   if (isQueued(task) && !ignoreDependencies) {

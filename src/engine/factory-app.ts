@@ -80,7 +80,7 @@ import {
 import { requireTaskTitle } from '../tasks/task-title.js';
 import { briefChatView } from './brief-chat-view.js';
 import { BriefUpdater } from './brief-updater.js';
-import { openDependencyProblem } from './dependency-wait.js';
+import { openDependencyProblem, removeDependencyCommandLine } from './dependency-wait.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { DriverLog } from './driver-log.js';
 import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from './driver.js';
@@ -275,6 +275,7 @@ export class FactoryApp implements FactoryAppApi {
       throw new FactoryError(`${taskId} has a running driver; wait for it to exit.`);
     }
     this.requireWorktreeGone(task);
+    this.requireNoStartedWaiters(task);
     const keptBranch = this.deps.git.branchExists(this.paths.repoRoot, task.branch) ? task.branch : undefined;
 
     // The folder goes first, so that a dependency on this task added in between fails as unknown.
@@ -769,6 +770,19 @@ export class FactoryApp implements FactoryAppApi {
     const hold = this.taskQueue.stageHoldsAmong(this.deps.store.list()).holdOf(task);
     if (hold !== undefined) {
       throw new FactoryError(`${task.id} waits for ${stageHoldSubject(hold, task.stage)}; it goes on by itself.`);
+    }
+  }
+
+  /** Deleting drops the dependency, which would release a started task before the user decides that it goes on. */
+  private requireNoStartedWaiters(task: TaskState): void {
+    if (task.status !== 'cancelled') {
+      return;
+    }
+    const [waiterId] = this.taskQueue.startedWaiters(task.id);
+    if (waiterId !== undefined) {
+      throw new FactoryError(
+        `${waiterId} still waits for ${task.id}; run \`${removeDependencyCommandLine(waiterId, task.id)}\` first.`
+      );
     }
   }
 

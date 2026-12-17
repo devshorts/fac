@@ -18,6 +18,12 @@ afterEach(async () => {
 
 const BUILD_STAGE = { name: 'build', description: 'Build', persona: 'builder', gate: 'human' } as const;
 
+const WAIT_STAGES: WorkflowInput['stages'] = [
+  BUILD_STAGE,
+  { name: 'land', description: 'Land', run: 'true', waitForDependencies: true },
+  { name: 'tidy', description: 'Tidy', run: 'true' },
+];
+
 /** A DriverHarness with a TaskQueueService over its real store. */
 class QueueFixture {
   readonly h: DriverHarness;
@@ -82,11 +88,7 @@ class QueueFixture {
 describe('TaskQueueService.addDependency in a workflow with a stage that waits', () => {
   class WaitFixture {
     readonly first: string;
-    readonly q = new QueueFixture(3, [
-      BUILD_STAGE,
-      { name: 'land', description: 'Land', run: 'true', waitForDependencies: true },
-      { name: 'tidy', description: 'Tidy', run: 'true' },
-    ]);
+    readonly q = new QueueFixture(3, WAIT_STAGES);
     readonly second: string;
 
     constructor() {
@@ -175,6 +177,53 @@ describe('TaskQueueService.addDependency in a workflow with a stage that waits',
     tasks.add();
 
     expect(tasks.dependencies()).toEqual([tasks.first]);
+  });
+});
+
+describe('TaskQueueService.startedWaiters', () => {
+  /** T-002, at the stage and status, depends on T-001. */
+  function dependentAt(
+    stage: string,
+    status: TaskState['status'],
+    stages: WorkflowInput['stages'] = WAIT_STAGES
+  ): QueueFixture {
+    const q = new QueueFixture(3, stages);
+    const first = q.h.newTask('First').id;
+    const second = q.h.newTask('Second').id;
+    q.service.addDependency(second, first);
+    q.h.store.save({ ...q.h.task(second), stage, status });
+
+    return q;
+  }
+
+  it.each([
+    ['build', 'running', ['T-002']],
+    ['build', 'paused', ['T-002']],
+    ['land', 'awaiting_tasks', ['T-002']],
+    ['build', 'ready', []],
+    ['land', 'running', []],
+    ['tidy', 'paused', []],
+    ['build', 'cancelled', []],
+  ] as const)('reads a dependent at %s that is %s', (stage, status, expected) => {
+    const q = dependentAt(stage, status);
+
+    expect(q.service.startedWaiters('T-001')).toEqual(expected);
+  });
+
+  it('includes a queued task whose driver is alive', () => {
+    const q = dependentAt('build', 'ready');
+    const lock = q.h.store.acquireLock('T-002');
+
+    const waiters = q.service.startedWaiters('T-001');
+    lock?.release();
+
+    expect(waiters).toEqual(['T-002']);
+  });
+
+  it('is empty when no stage waits', () => {
+    const q = dependentAt('build', 'paused', [BUILD_STAGE]);
+
+    expect(q.service.startedWaiters('T-001')).toEqual([]);
   });
 });
 

@@ -528,6 +528,9 @@ dependencies are not done and names them; `fac resume <id> --ignore-dependencies
 still waits before a stage with `waitForDependencies`, and the flag does not end that wait: to finish a task without a
 dependency, remove it with `fac queue after <id> <dep> --remove`.
 
+`fac cancel <id>` drops the task from its queued dependents and names each started task that still waits for it, with
+the command that releases it. `fac delete <id>` refuses a cancelled task until no started task waits for it.
+
 `--parent` records the task a new one is a part of: agents on the part see the parent and its other parts, and
 `fac status <id>` shows the link. The part does not wait for its parent; order parts with `--after`.
 

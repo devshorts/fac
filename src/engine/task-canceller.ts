@@ -12,6 +12,7 @@ import type { TaskQueueService } from './task-queue-service.js';
 
 import { TASK_REMOTE } from '../git/task-remote.js';
 import { holdOf, type InboxEvent, type TaskState } from '../tasks/task-state.js';
+import { removeDependencyCommandLine } from './dependency-wait.js';
 import { waitForDriver } from './driver-wait.js';
 import { errorMessage, FactoryError } from './errors.js';
 import { configForTask } from './task-workflow.js';
@@ -31,7 +32,7 @@ export interface TaskCancellerDeps {
   pullRequests: PullRequestService;
   env: RuntimeEnv;
   timers: TimerScheduler;
-  queue: Pick<TaskQueueService, 'dropDependency' | 'startEligible'>;
+  queue: Pick<TaskQueueService, 'dropDependency' | 'startedWaiters' | 'startEligible'>;
 }
 
 function done(step: CancelStep, detail: string): CancelStepResult {
@@ -40,6 +41,10 @@ function done(step: CancelStep, detail: string): CancelStepResult {
 
 function skipped(step: CancelStep, detail: string): CancelStepResult {
   return { step, outcome: 'skipped', detail };
+}
+
+function stillWaitsText(waiterId: string, taskId: string): string {
+  return `${waiterId} still waits for it; run \`${removeDependencyCommandLine(waiterId, taskId)}\` to let it continue`;
 }
 
 /**
@@ -156,13 +161,16 @@ export class TaskCanceller {
 
   private dropFromQueue(taskId: string): CancelStepResult {
     const patched = this.deps.queue.dropDependency(taskId, 'queued');
+    const waiters = this.deps.queue.startedWaiters(taskId);
     const started = this.deps.queue.startEligible();
-    const startedText = started.length === 0 ? '' : `; started ${started.join(', ')}`;
-    if (patched.length === 0) {
-      return skipped('queue', `no queued task waits for it${startedText}`);
-    }
 
-    return done('queue', `removed from the dependencies of ${patched.join(', ')}${startedText}`);
+    const detail = [
+      patched.length === 0 ? 'no queued task waits for it' : `removed from the dependencies of ${patched.join(', ')}`,
+      ...(started.length === 0 ? [] : [`started ${started.join(', ')}`]),
+      ...waiters.map(waiterId => stillWaitsText(waiterId, taskId)),
+    ].join('; ');
+
+    return patched.length === 0 && waiters.length === 0 ? skipped('queue', detail) : done('queue', detail);
   }
 
   private findPullRequest(task: TaskState): Promise<PullRequest | undefined> {

@@ -282,7 +282,7 @@ export function requireCanFinish(byId: ReadonlyMap<string, TaskState>, taskId: s
   }
 }
 
-/** The dependency path from `from` to `to`, both included; undefined when `to` is unreachable. */
+/** The path from `from` to `to` through tasks that are not done, both included; undefined when there is none. */
 function dependencyPath(byId: ReadonlyMap<string, TaskState>, from: string, to: string): string[] | undefined {
   const seen = new Set<string>();
 
@@ -295,7 +295,10 @@ function dependencyPath(byId: ReadonlyMap<string, TaskState>, from: string, to: 
     }
     seen.add(id);
 
-    for (const next of byId.get(id)?.dependsOn ?? []) {
+    const task = byId.get(id);
+    const dependencies = task === undefined || task.status === 'done' ? [] : task.dependsOn;
+
+    for (const next of dependencies) {
       const rest = walk(next);
       if (rest !== undefined) {
         return [id, ...rest];

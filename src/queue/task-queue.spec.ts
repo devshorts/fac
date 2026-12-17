@@ -324,6 +324,18 @@ describe('checkDependency', () => {
     }).not.toThrow();
   });
 
+  it('accepts a dependency whose only path back runs through a done task', () => {
+    const throughDone = [
+      queued('T-001', 'a0'),
+      EngineFixtures.task({ id: 'T-002', status: 'done', dependsOn: ['T-001'] }),
+      queued('T-003', 'a1', { dependsOn: ['T-002'] }),
+    ];
+
+    expect(() => {
+      checkDependency(tasksById(throughDone), 'T-001', 'T-003');
+    }).not.toThrow();
+  });
+
   it.each([
     { name: 'an unknown id', taskId: 'T-002', dependencyId: 'T-009', message: 'T-009 does not exist.' },
     { name: 'a self-dependency', taskId: 'T-002', dependencyId: 'T-002', message: 'T-002 cannot wait for itself.' },

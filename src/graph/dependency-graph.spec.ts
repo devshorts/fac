@@ -77,6 +77,12 @@ describe('dependencyGraphRows', () => {
     expect(drawing(tasks)).toEqual(['A', '\u2514\u2500 E']);
   });
 
+  it('draws a done task above the task that waits for it, not under the one it once waited for', () => {
+    const tasks = [task('T-001', ['T-003']), task('T-002', ['T-001'], 'done'), task('T-003', ['T-002'])];
+
+    expect(drawing(tasks)).toEqual(['T-002', '\u2514\u2500 T-003', '   \u2514\u2500 T-001']);
+  });
+
   it('skips a dependency with no task', () => {
     expect(drawing([task('A', ['T-404'])])).toEqual(['A']);
   });

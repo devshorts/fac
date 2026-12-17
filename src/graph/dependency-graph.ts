@@ -25,12 +25,14 @@ interface TaskTree {
 /** Task id -> id of the task it is drawn under; tasks at the left edge are absent. */
 type ParentIds = ReadonlyMap<string, string>;
 
-/** Open tasks, and done tasks that an open task waits on. */
+/** Open tasks, and done tasks that an open task waits on. A done task waits for nothing, so it has no dependencies here. */
 function shownTasks(tasks: readonly DependencyGraphTask[]): DependencyGraphTask[] {
   const open = tasks.filter(isOpen);
   const waitedOn = new Set(open.flatMap(task => task.dependsOn));
 
-  return tasks.filter(task => isOpen(task) || (task.status === 'done' && waitedOn.has(task.id)));
+  return tasks
+    .filter(task => isOpen(task) || (task.status === 'done' && waitedOn.has(task.id)))
+    .map(task => (task.status === 'done' ? { ...task, dependsOn: [] } : task));
 }
 
 /** Tasks linked to each other, directly or through others; groups and their tasks keep the input order. */

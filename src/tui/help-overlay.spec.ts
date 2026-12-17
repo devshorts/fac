@@ -71,11 +71,11 @@ describe('helpLines', () => {
 
   it('names the key that focuses the gate questions and the keys that work there', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
-    const start = text.indexOf('In the task list: gate questions');
+    const start = text.indexOf('Gate questions: task list and Input tab');
 
     expect(text.join('\n')).toMatch(/^right\/l\/tab +Answer the gate questions in the detail pane$/m);
 
-    expect(text.slice(start + 1, start + 9).map(line => line.split(/ {2,}/))).toEqual([
+    expect(text.slice(start + 1, start + 13).map(line => line.split(/ {2,}/))).toEqual([
       ['up/k', 'Highlight the previous option, or scroll up'],
       ['down/j', 'Highlight the next option, or scroll down'],
       ['enter/space', 'Pick or clear the option; on Other, type your own answer'],
@@ -84,6 +84,10 @@ describe('helpLines', () => {
       ['enter/esc', 'While typing: stop; the text stays'],
       ['y', 'When asked: send the answers to the gate'],
       ['n/esc', 'When asked: send nothing; the picks stay'],
+      ['m', 'In the Input tab: type a message to the task'],
+      ['esc/left/h', 'In the Input tab: focus the tab bar'],
+      ['enter', "In the Input tab's message: send it"],
+      ['esc', "In the Input tab's message: leave it; the draft stays"],
     ]);
 
     expect(start).toBeGreaterThan(text.indexOf('In the task list: prompt'));
@@ -172,7 +176,7 @@ describe('helpLines', () => {
     const headings = [
       'In the task list',
       'In the task list: prompt',
-      'In the task list: gate questions',
+      'Gate questions: task list and Input tab',
       'In the new-task form',
       'Task view: tab bar',
       'Task view: inside a tab',

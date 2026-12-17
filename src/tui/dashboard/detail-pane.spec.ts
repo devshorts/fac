@@ -4,10 +4,11 @@ import type { GateQuestions } from '../../tasks/gate-questions.js';
 
 import { taskView } from '../../testing/fake-factory-app.js';
 import { GateFixture } from '../../testing/gate-fixture.js';
+import { gatePaneBuild } from '../../testing/gate-pane-fixture.js';
 import { gateKey, initialGatePanel } from '../gate-panel/gate-panel-state.js';
 import { EMPTY_EDITOR } from '../line-editor.js';
 import { lineText } from '../text/styled-text.js';
-import { buildDetailPane, type DetailPaneBuild } from './detail-pane.js';
+import { buildDetailPane, buildGatePane, type DetailPaneBuild } from './detail-pane.js';
 
 const LAYOUT = { detailWidth: 80, detailRows: 10 };
 const GATE = GateFixture.fourByFour('plan');
@@ -116,5 +117,25 @@ describe('buildDetailPane', () => {
 
     expect(blocks).toEqual([]);
     expect(extent.gateKey).toBeUndefined();
+  });
+});
+
+describe('buildGatePane', () => {
+  it('draws the gate panel and the prompt, and none of the other sections', () => {
+    const { lines, blocks, extent } = buildGatePane(gatePaneBuild(GATE));
+    const texts = lines.map(lineText);
+
+    expect(texts[0]).toBe('Waiting at the plan gate  0 of 4 answered');
+    expect(blocks).toHaveLength(20);
+    expect(texts.at(-1)).toContain('reply to the gate');
+    expect(extent.promptIndex).toBe(lines.length - 1);
+    expect(texts.some(text => text.startsWith('changes'))).toBe(false);
+  });
+
+  it('keeps the scroll of the same gate on the dashboard', () => {
+    const { extent } = buildDetailPane(buildOf(GATE));
+    const stored = { taskId: extent.taskId, gateKey: extent.gateKey, position: 5 };
+
+    expect(buildGatePane(gatePaneBuild(GATE, { stored })).window.scroll).toBe(5);
   });
 });

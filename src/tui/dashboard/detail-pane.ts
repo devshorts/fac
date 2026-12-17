@@ -11,7 +11,12 @@ import {
   type GatePanelState,
   type GateTarget,
 } from '../gate-panel/gate-panel-state.js';
-import { detailPaneLines, type DetailPaneRequest } from './detail-pane-lines.js';
+import {
+  attentionAndPromptLines,
+  type DetailPaneLines,
+  detailPaneLines,
+  type DetailPaneRequest,
+} from './detail-pane-lines.js';
 import { type DetailPaneExtent, type DetailScroll, detailWindow } from './detail-scroll.js';
 
 const NO_GATE_PANEL: GatePanelLines = { lines: [], blocks: [] };
@@ -25,7 +30,12 @@ export interface DetailPaneBuild extends Omit<DetailPaneRequest, 'gatePanel' | '
   readonly stored: DetailScroll | undefined;
 }
 
-/** The selected task's detail pane: what it draws, and the size its scroll is kept within. */
+export type GatePaneBuild = Pick<
+  DetailPaneBuild,
+  'attention' | 'boardLinks' | 'gateFocus' | 'gateState' | 'layout' | 'prompt' | 'stored' | 'view'
+>;
+
+/** A pane with the task's gate panel: what it draws, and the size its scroll is kept within. */
 export interface DetailPane {
   readonly lines: readonly StyledLine[];
   /** The gate's options, by their lines in the pane; [] without a gate that asks questions. */
@@ -39,17 +49,14 @@ export function gateTargetOf(taskId: string, attention: Attention): GateTarget |
   return attention.kind === 'gate' ? { taskId, gate: attention.gate } : undefined;
 }
 
-export function buildDetailPane({
-  gateState,
-  gateFocus,
-  boardLinks,
-  layout,
-  stored,
-  ...request
-}: DetailPaneBuild): DetailPane {
-  const { detailWidth: width, detailRows: rows } = layout;
-  const taskId = request.view.task.id;
-  const { attention } = request;
+/** Draws the pane around its gate panel: `linesOf` gets the panel and the size of the pane. */
+function paneOf(
+  build: GatePaneBuild,
+  linesOf: (drawn: Pick<DetailPaneRequest, 'gatePanel' | 'height' | 'width'>) => DetailPaneLines
+): DetailPane {
+  const { attention, gateState, gateFocus, boardLinks, stored } = build;
+  const { detailWidth: width, detailRows: rows } = build.layout;
+  const taskId = build.view.task.id;
   const target = gateTargetOf(taskId, attention);
 
   const panel =
@@ -64,8 +71,17 @@ export function buildDetailPane({
           width,
         });
 
-  const { lines, promptIndex } = detailPaneLines({ ...request, gatePanel: panel.lines, width, height: rows });
+  const { lines, promptIndex } = linesOf({ gatePanel: panel.lines, width, height: rows });
   const extent = { ...gateIdentity({ taskId, gate: target?.gate }), lineCount: lines.length, promptIndex, rows };
 
   return { lines, blocks: panel.blocks, extent, window: detailWindow(stored, extent) };
+}
+
+export function buildDetailPane(build: DetailPaneBuild): DetailPane {
+  return paneOf(build, drawn => detailPaneLines({ ...build, ...drawn }));
+}
+
+/** The gate panel and the prompt alone. */
+export function buildGatePane(build: GatePaneBuild): DetailPane {
+  return paneOf(build, drawn => attentionAndPromptLines({ ...build, ...drawn }));
 }

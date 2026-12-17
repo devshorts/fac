@@ -8,15 +8,21 @@ import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TerminalHandoff } from '../tui/editor-launch.js';
 import type { UiLayout } from '../tui/layout/layout-schema.js';
-import type { SingleView } from '../tui/task-view/task-view-state.js';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { App, type TuiAppProps } from '../tui/app.js';
 import { DEFAULT_KEY_BINDINGS } from '../tui/key-binding-set.js';
 import { DEFAULT_LAYOUT } from '../tui/layout/default-layout.js';
 import { fixedLayoutSource } from '../tui/layout/layout-source.js';
-import { type TerminalSize } from '../tui/screen-layout.js';
-import { tabHoldsView, tabStripCells, type TaskViewTabs, taskViewTabs } from '../tui/task-view/task-view-tabs.js';
+import { type Box, STATUS_ROWS, type TerminalSize } from '../tui/screen-layout.js';
+import { GATE_TAB_LABEL, type SingleView } from '../tui/task-view/task-view-state.js';
+import {
+  tabHoldsView,
+  tabStripCells,
+  type TaskViewTabs,
+  taskViewTabs,
+  withGateTab,
+} from '../tui/task-view/task-view-tabs.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
 import { themeFor } from '../tui/text/theme.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
@@ -374,8 +380,19 @@ export class TuiHarness {
     return cell.filled ? 'tabs' : 'panel';
   }
 
+  /** The box under the tab strip; undefined outside the task view. */
+  taskPanel(): Box | undefined {
+    const stripRow = this.tabStripRow();
+    if (stripRow < 0) {
+      return undefined;
+    }
+    const y = stripRow + 2;
+
+    return { x: 0, y, width: this.size.columns, height: this.size.rows - y - STATUS_ROWS };
+  }
+
   /**
-   * Types into an open LineInput, the focused Chat input or the dashboard prompt: waits until the input is on screen,
+   * Types into an open LineInput, the focused Chat input or the prompt of the detail pane or the gate tab: waits until the input is on screen,
    * writes the text and waits until it echoes back, so a slow render cannot drop keys.
    */
   async type(text: string): Promise<void> {
@@ -437,6 +454,10 @@ export class TuiHarness {
     stdout.emit('resize');
   }
 
+  private layoutTabs(): TaskViewTabs {
+    return taskViewTabs(this.appProps?.layouts?.current().layout ?? DEFAULT_LAYOUT);
+  }
+
   private rendered(): ReturnType<typeof render> {
     if (this.instance === undefined) {
       throw new Error('Call start() first.');
@@ -457,19 +478,24 @@ export class TuiHarness {
     return start < 0 ? undefined : { label: row.slice(start, styles.findLastIndex(isSelected) + 1), filled };
   }
 
-  /** The tabs of the layout on screen. */
+  private stripRowOf(firstLabel: string): number {
+    const { rows } = this.styledFrame();
+
+    return rows.findIndex(
+      (row, index) => row.startsWith(` ${firstLabel} `) && TAB_STRIP_RULE.test(rows[index + 1] ?? '')
+    );
+  }
+
+  /** The tabs on screen: the layout's, after the gate's tab while the strip shows one. */
   private tabs(): TaskViewTabs {
-    return taskViewTabs(this.appProps?.layouts?.current().layout ?? DEFAULT_LAYOUT);
+    const tabs = this.layoutTabs();
+
+    return this.stripRowOf(GATE_TAB_LABEL) < 0 ? tabs : withGateTab(tabs);
   }
 
   /** The row that starts with the first tab's label and has the rule under it; -1 outside the task view. */
   private tabStripRow(): number {
-    const { rows } = this.styledFrame();
-    const [first] = this.tabs();
-
-    return rows.findIndex(
-      (row, index) => row.startsWith(` ${first.label} `) && TAB_STRIP_RULE.test(rows[index + 1] ?? '')
-    );
+    return this.stripRowOf(this.tabs()[0].label);
   }
 }
 

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { MouseEvent } from './terminal/mouse-events.js';
 
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { GateFixture } from '../testing/gate-fixture.js';
+import { gatePaneOf } from '../testing/gate-pane-fixture.js';
 import { DEFAULT_TABS, pane as layoutPane, row, treeOf } from '../testing/layout-trees.js';
 import { requiredValue } from '../testing/required-value.js';
 import { dashboardRows } from '../views/task-order.js';
@@ -14,7 +16,7 @@ import { type TaskViewPaneBoxes, taskViewPaneBoxes } from './screen-layout.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
 import { FOLLOW, INITIAL_VIEW, type SingleView, type ViewState } from './task-view/task-view-state.js';
-import { type TaskViewTabs, taskViewTabs } from './task-view/task-view-tabs.js';
+import { type TaskViewTabs, taskViewTabs, withGateTab } from './task-view/task-view-tabs.js';
 import { buildDashboardFrame, buildViewFrame, type ViewFrame, viewPane } from './view-frame.js';
 
 const SIZE = { columns: 80, rows: 30 };
@@ -82,7 +84,7 @@ function viewFrame(viewState: ViewState, tabs: TaskViewTabs = DEFAULT_TABS): Vie
   return buildViewFrame({
     data: { model, files },
     detail: { resumeCommand: undefined, files: fileNames, logTitle: 'Log', logLines: [] },
-    tabs,
+    tabs: viewState.tab === 'gate' ? withGateTab(tabs) : tabs,
     viewState,
     files: undefined,
     drafts: { chat: EMPTY_EDITOR, files: EMPTY_EDITOR },
@@ -90,6 +92,7 @@ function viewFrame(viewState: ViewState, tabs: TaskViewTabs = DEFAULT_TABS): Vie
     now: new Date('2026-01-01T12:00:00.000Z'),
     timelineView: new StageBarsView(),
     changes: undefined,
+    gatePane: gatePaneOf(GateFixture.fourByFour('plan')),
   });
 }
 
@@ -157,6 +160,38 @@ describe('routeMouse', () => {
     });
 
     expect(routeMouse(leftPress(detail.x + 2, detail.y + 1), dashboardContext())).toEqual({ kind: 'none' });
+  });
+
+  it('scrolls the gate tab with the wheel over its panel, links included, and leaves it elsewhere', () => {
+    const viewState: ViewState = { ...INITIAL_VIEW, tab: 'gate' };
+    const frame = viewFrame(viewState);
+    const { panel } = frame;
+
+    const link = {
+      x: 5,
+      y: 8,
+      width: 4,
+      height: 1,
+      target: { kind: 'link', url: 'https://x.y', linkIndex: undefined, pane: 'gate-panel' },
+    } as const;
+
+    const linked = { ...frame, regions: [...frame.regions, link] };
+
+    expect(routeMouse(wheel('down', 5, panel.y + 1), dashboardContext({ frame }))).toEqual({
+      kind: 'scroll-detail',
+      delta: 3,
+    });
+
+    expect(routeMouse(wheel('up', link.x, link.y), dashboardContext({ frame: linked }))).toEqual({
+      kind: 'scroll-detail',
+      delta: -3,
+    });
+
+    expect(routeMouse(wheel('down', 2, panel.y - 2), dashboardContext({ frame }))).toEqual({
+      kind: 'view',
+      state: viewState,
+      openUrl: undefined,
+    });
   });
 
   it('grabs the divider on a left press over it', () => {

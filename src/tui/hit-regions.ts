@@ -15,6 +15,7 @@ import {
   PANEL_BODY_TOP,
   type TaskViewLayout,
   taskViewPaneBoxes,
+  viewportFor,
 } from './screen-layout.js';
 import { hunkAtRow } from './task-view/files/hunk-selection.js';
 import { OVERVIEW_CARD_SPECS, type OverviewCard } from './task-view/overview-card-specs.js';
@@ -31,6 +32,7 @@ export type PaneId =
   | 'files-diff'
   | 'files-input'
   | 'files-list'
+  | 'gate-panel'
   | 'log-text'
   | OverviewPaneId;
 
@@ -45,7 +47,7 @@ export function isOverviewPane(pane: PaneId): pane is OverviewPaneId {
   return CARD_OF_PANE[pane] !== undefined;
 }
 
-const VIEW_OF_PANE: Readonly<Record<Exclude<PaneId, OverviewPaneId>, SingleView | undefined>> = {
+const VIEW_OF_PANE: Readonly<Record<Exclude<PaneId, OverviewPaneId>, Exclude<ViewTab, 'overview'> | undefined>> = {
   'brief-text': 'brief',
   'chat-history': 'chat',
   'chat-input': 'chat',
@@ -56,6 +58,7 @@ const VIEW_OF_PANE: Readonly<Record<Exclude<PaneId, OverviewPaneId>, SingleView 
   'files-diff': 'files',
   'files-input': 'files',
   'files-list': 'files',
+  'gate-panel': 'gate',
   'log-text': 'log',
 };
 
@@ -215,6 +218,13 @@ function textRegions(
   return [paneRegion(panel, pane), ...paneLinks(panes, pane, { origin: panelBodyOrigin(panel), height: textViewport })];
 }
 
+function gateRegions(layout: TaskViewLayout, panes: PaneContents): HitRegion[] {
+  const { panel } = taskViewPaneBoxes(layout);
+  const body = { origin: panelBodyOrigin(panel), height: viewportFor('gate', layout) };
+
+  return [paneRegion(panel, 'gate-panel'), ...paneLinks(panes, 'gate-panel', body)];
+}
+
 /** One region per line that has an item, under the card's first inner row; row = the item's index. */
 function lineItemRegions(request: {
   box: Box;
@@ -325,6 +335,7 @@ export type PaneRegionsInput =
       readonly overview: OverviewLayout;
       readonly contents: PaneContents;
     }
+  | { readonly kind: 'gate'; readonly layout: TaskViewLayout; readonly contents: PaneContents }
   | {
       readonly kind: 'view';
       readonly view: SingleView;
@@ -380,8 +391,9 @@ function paneRegions(pane: PaneRegionsInput, request: TaskViewRegionsRequest): H
       clipRegion(region, pane.panel)
     );
   }
+  const regions = pane.kind === 'gate' ? gateRegions(pane.layout, pane.contents) : viewRegions(pane, request);
 
-  return viewRegions(pane, request).flatMap(region => clipRegion(region, pane.layout.panel));
+  return regions.flatMap(region => clipRegion(region, pane.layout.panel));
 }
 
 /** Regions of the tab strip and of each pane of the shown tab, none outside its pane. */

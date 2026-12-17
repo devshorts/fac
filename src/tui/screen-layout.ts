@@ -337,7 +337,7 @@ export function taskViewPaneBoxes(layout: TaskViewLayout): TaskViewPaneBoxes {
   };
 }
 
-/** Visible lines of the tab's scrollable text: chat -> chatViewport, brief/log -> textViewport, context -> readerViewport, files -> diffViewport, overview -> 0. */
+/** Visible lines of the tab's scrollable text: chat -> chatViewport, brief/log -> textViewport, context -> readerViewport, files -> diffViewport, gate -> every row in its border, overview -> 0. */
 export function viewportFor(tab: ViewTab, layout: TaskViewLayout): number {
   switch (tab) {
     case 'chat':
@@ -349,6 +349,8 @@ export function viewportFor(tab: ViewTab, layout: TaskViewLayout): number {
       return layout.context.readerViewport;
     case 'files':
       return layout.files.diffViewport;
+    case 'gate':
+      return layout.panel.height - BOX_CHROME_ROWS;
     case 'overview':
       return 0;
   }

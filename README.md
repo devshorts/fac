@@ -76,7 +76,8 @@ Approve the onboarding gate (`fac questions <id>`, then `fac approve <id>`), the
 
 When a task waits on you with questions, press `right` in the dashboard (the footer names the key), pick an
 option for each with `enter`, then press `a` and `y` to send the answers. To read the task's files first, press
-`enter` in the list to open it, then `a` (approve, confirmed with `y`) or `r` (reply). From a shell, run
+`enter` in the list to open it. The task opens on its Input tab, which holds the same questions: press `down`, then
+pick and send as in the dashboard. On the tab bar, `a` approves (confirmed with `y`) and `r` replies. From a shell, run
 `fac answer <id>`, `fac approve <id>` or `fac reply <id> "..."`.
 
 When the plan proposes separate tasks, `fac split <id>` (or `S`, confirmed with `y`) creates them in the task's
@@ -301,14 +302,14 @@ tabs:
 ```
 
 - **Contexts** are where a key applies: `dashboard` (the task list), `prompt` (the prompt in its detail pane), `gate`
-  (the gate questions there), `gate-input` (your own answer to one), `gate-confirm` (the prompt before the answers
-  are sent), `tabs`, `overview`, `text` (Brief and Log), `context` (the list of task folder
-  documents), `reader` (the document you opened from it), `files` (the list of files the task changed), `diff` (the
+  (the gate questions there), `gate-tab` (the gate questions in the task view), `gate-tab-prompt` (the prompt under
+  them), `gate-input` (your own answer to one), `gate-confirm` (the prompt before the answers are sent), `tabs`,
+  `overview`, `text` (Brief and Log), `context` (the list of task folder documents), `reader` (the document you opened from it), `files` (the list of files the task changed), `diff` (the
   diff of the selected one), `files-input` (the message input under the diff) and `input` (the Chat input) in the
   task view, `confirm` (the approve prompt), `help`, `graph`, `decisions`, `stage-pick`, `new-task-text` (the typed
   steps of the new-task form) and `new-task-choice` (its pick-one steps). A key changes only in the context you name,
   so moving `approve` everywhere takes an entry in each context that has it. If you remap `confirm`, remap
-  `gate-confirm` too.
+  `gate-confirm` too, and if you remap `gate`, remap `gate-tab` too.
 - **A listed action replaces its default keys**; `[]` unbinds it. Actions you leave out keep their defaults.
 - **A key** is optional modifiers (`ctrl`, `alt`, `shift`, `meta`; `meta` is the same as `alt`) joined with `+`,
   then one printable character or one of `up`, `down`, `left`, `right`, `enter`, `esc`, `tab`, `space`,
@@ -316,8 +317,8 @@ tabs:
   character as itself: `K`, `?`. Modifiers must match exactly: `up` does not match shift+up.
 - **Quote the keys.** YAML reads some characters, such as `?`, `>` and `#`, as syntax.
 - **One key, one action** per context. The same key may do different things in different contexts.
-- **In `prompt`, `gate-input`, `files-input`, `input` and `new-task-text`, letters are text**, so a character or
-  `space` there needs `ctrl` or `alt`.
+- **In `prompt`, `gate-tab-prompt`, `gate-input`, `files-input`, `input` and `new-task-text`, letters are text**,
+  so a character or `space` there needs `ctrl` or `alt`.
 - `help-close` is any key the help does not use, so you cannot remap it.
 
 An invalid file stops `fac` before the dashboard opens and lists every problem.
@@ -372,14 +373,14 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | up/k, down/j                 | select a task in the list                                                                                                                                                                                                                                         |
 | enter                        | open the selected task in the task view; with text in the prompt, send the text                                                                                                                                                                                   |
-| right/l/tab                  | answer the gate questions in the detail pane; up/k and down/j move through the options, and esc, left or h returns to the list                                                                                                                                    |
+| right/l/tab                  | answer the gate questions in the detail pane; up/k and down/j move through the options, and esc, left or h returns to the list, or to the tab bar in the Input tab                                                                                                |
 | enter/space, a               | gate questions: enter or space picks or clears an option, or types your own answer on Other (enter or esc ends typing); a asks to send the answers, or to approve a gate that asks none                                                                           |
 | /                            | find tasks by id or title as you type; enter keeps the search, esc clears it, and the reorder keys wait until it is cleared                                                                                                                                       |
 | K/shift+up, J/shift+down     | move the selected queued task up or down one place (option+up/down too)                                                                                                                                                                                           |
 | T/shift+home, B/shift+end    | move the selected queued task to the top or bottom of the queue                                                                                                                                                                                                   |
 | x                            | cancel (task view too): press twice; removes worktree, branch and PR. The first press names them; any other key, or a 3 s wait, aborts                                                                                                                            |
 | <, >, =                      | move the divider between the task list and the detail, or return it to where the layout puts it                                                                                                                                                                   |
-| left/h, right/l              | task view, tab bar: show the previous/next tab: Overview, Chat, Brief, Context, Files, Log                                                                                                                                                                        |
+| left/h, right/l              | task view, tab bar: show the previous/next tab: Input (at a gate), Overview, Chat, Brief, Context, Files, Log                                                                                                                                                     |
 | down/j, enter                | task view, tab bar: focus the tab; on Chat, focus the message input                                                                                                                                                                                               |
 | up/k, down/j                 | Brief and Log: scroll; up at the top returns to the tab bar                                                                                                                                                                                                       |
 | tab, shift+tab               | Overview: focus the next or previous card: Stage times, Sent back reason, Now, Changes, Links, Decisions, Brief                                                                                                                                                   |
@@ -424,8 +425,8 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 In the Chat and Files inputs, and in your own answer to a gate question, letters are text, so the one-letter keys above
 work everywhere else.
 
-The Chat and Files inputs and the prompt in the detail pane wrap long text and grow with it, up to eight rows, or fewer
-in a short terminal. A longer draft shows its end, or in vim mode the rows from the cursor, and `^` at its start means that
+The Chat and Files inputs and the prompt in the detail pane and the Input tab wrap long text and grow with it, up to
+eight rows, or fewer in a short terminal. A longer draft shows its end, or in vim mode the rows from the cursor, and `^` at its start means that
 earlier rows are hidden. Enter sends all of it.
 
 ### Vim keys
@@ -436,7 +437,7 @@ In vim mode an input opens in INSERT and shows `-- INSERT --` or `-- NORMAL --`.
 - NORMAL, move: `h`, `l`, `0`, `$`, `w`, `b`, `e`.
 - NORMAL, edit: `x`, `dw`, `cw`, `dd`, `cc`, `D`, `C`; `u` undoes.
 - NORMAL, back to INSERT: `i`, `a`, `I`, `A`, `o`. An input has one line, so `o` acts as `A`.
-- NORMAL, esc: close the input. Chat, Files and the dashboard prompt keep the draft.
+- NORMAL, esc: close the input. Chat, Files and the prompt keep the draft.
 
 Counts, visual mode, registers, `.`, redo and search are not supported.
 
@@ -496,8 +497,11 @@ built-in powerline glyphs setting. A change applies the next time fac starts.
 Focus starts on the tab bar, where the selected tab is filled; inside a tab the selected tab is underlined and the
 focused pane has a cyan border. On Overview that pane is one of its seven cards: going in focuses Stage times, and tab,
 shift+tab or a click moves the focus. A small terminal shows the cards in pages, and tab moves on to the next page.
-The six tabs:
+The tabs:
 
+- Input: the gate questions with their options and the prompt, the same as in the dashboard's detail pane, with the same
+  picks and text. It comes first and exists only while the task waits at a gate, so a waiting task opens on it. `down`
+  goes in, and the footer names the keys.
 - Overview: how long each stage took and what it cost, as in `fac stats <id>` (a `+` marks a stage whose run in progress
   adds its cost when it ends), with a bar split by run, how often it sent the task back, and the run count and tokens
   of the current stage, with the models of a stage that ran on more than one; why the task last went back; what runs now; the files changed so far; links (the pull request

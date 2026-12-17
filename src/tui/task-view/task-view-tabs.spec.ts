@@ -18,6 +18,7 @@ import {
   tabStripCells,
   type TaskViewTabs,
   taskViewTabs,
+  withGateTab,
 } from './task-view-tabs.js';
 
 function layoutOf(taskView: UiLayout['taskView']): UiLayout {
@@ -144,6 +145,33 @@ describe('showTab', () => {
   it('opens a task on the first tab', () => {
     expect(firstView(DEFAULT_TABS)).toBe(INITIAL_VIEW);
     expect(firstView(tabs)).toEqual({ ...INITIAL_VIEW, tab: 'log' });
+  });
+});
+
+describe('withGateTab', () => {
+  const tabs = withGateTab(tabsOf(CHAT, CARDS));
+  const onGate: ViewState = { ...INITIAL_VIEW, tab: 'gate', focus: 'panel' };
+
+  it('puts the gate before the tabs of the tree, so a task opens on it', () => {
+    expect(tabs.map(tab => tab.label)).toEqual(['Input', 'Chat', 'Cards']);
+    expect(firstView(tabs)).toEqual({ ...INITIAL_VIEW, tab: 'gate' });
+    expect(shownTabIndex(tabs, onGate)).toBe(0);
+    expect(shownCards(tabs, onGate)).toBeUndefined();
+  });
+
+  it('shows the gate from another tab, and keeps the state on the gate', () => {
+    expect(showTab({ ...INITIAL_VIEW, tab: 'chat', scroll: FOLLOW }, tabs, 0)).toMatchObject({
+      tab: 'gate',
+      scroll: 0,
+    });
+
+    expect(showTab(onGate, tabs, 0)).toBe(onGate);
+  });
+
+  it('gives way to the first tab of the tree once the gate is gone', () => {
+    expect(placeView(onGate, tabs)).toBe(onGate);
+    expect(placeView(onGate, DEFAULT_TABS)).toMatchObject({ tab: 'overview', card: 'stageTimes', focus: 'tabs' });
+    expect(placeView(onGate, tabsOf(CHAT, CARDS))).toMatchObject({ tab: 'chat', scroll: FOLLOW, focus: 'tabs' });
   });
 });
 

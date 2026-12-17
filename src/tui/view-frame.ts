@@ -1,7 +1,9 @@
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { DashboardLayout } from './dashboard/dashboard-layout.js';
+import type { DetailPane, GatePaneBuild } from './dashboard/detail-pane.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
 import type { TaskListContent } from './dashboard/task-list-content.js';
+import type { LayoutNode } from './layout/layout-schema.js';
 import type { LineEditorState } from './line-editor.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
 import type { FocusContext, TextWindow } from './task-view/task-view-focus.js';
@@ -68,7 +70,14 @@ export interface ViewPaneFrame {
   readonly scroll: number;
 }
 
-export type PaneFrame = CardsPaneFrame | ViewPaneFrame;
+export interface GatePaneFrame {
+  readonly kind: 'gate';
+  /** layout.panel is the box of the pane. */
+  readonly layout: TaskViewLayout;
+  readonly gate: DetailPane;
+}
+
+export type PaneFrame = CardsPaneFrame | GatePaneFrame | ViewPaneFrame;
 
 /** Everything one frame of the task view is drawn from; the hit regions read the same values. */
 export interface ViewFrame {
@@ -85,6 +94,8 @@ export interface ViewFrame {
   readonly tabs: TaskViewTabs;
   /** Set while Files is on screen. */
   readonly files: FilesFrame | undefined;
+  /** Set on the gate tab only. */
+  readonly gate: DetailPane | undefined;
   readonly regions: readonly HitRegion[];
   readonly focus: FocusContext;
 }
@@ -105,6 +116,13 @@ export interface ViewFrameRequest extends OverviewInputs {
   readonly files: FilesTabData | undefined;
   /** Drafts of the shown task; their wrapped rows set the input heights. */
   readonly drafts: { readonly chat: LineEditorState; readonly files: LineEditorState };
+  /** Called while the gate tab shows, with the text size of its panel. */
+  readonly gatePane: (layout: GatePaneBuild['layout']) => DetailPane;
+}
+
+/** The lines above the pane's sign row, so that no link under it can be clicked. */
+function gatePaneContent({ lines, window }: DetailPane): PaneContent {
+  return { lines: lines.slice(0, window.scroll + window.viewport), scroll: window.scroll };
 }
 
 export function viewPane(frame: Pick<ViewFrame, 'panes'>, view: SingleView): ViewPaneFrame | undefined {
@@ -115,6 +133,9 @@ export function viewPane(frame: Pick<ViewFrame, 'panes'>, view: SingleView): Vie
 export function viewPanes(pane: PaneFrame): Partial<Record<PaneId, PaneContent>> {
   if (pane.kind === 'cards') {
     return Object.fromEntries(pane.cards.map(card => [overviewPane(card), pane.overview.windows.cards[card]]));
+  }
+  if (pane.kind === 'gate') {
+    return { 'gate-panel': gatePaneContent(pane.gate) };
   }
   const text = { lines: pane.lines, scroll: pane.scroll };
   switch (pane.view) {
@@ -145,7 +166,10 @@ interface PlacedPane {
 }
 
 function placedPanes({ node, panes }: TaskViewTab, box: Box): PlacedPane[] {
-  const paneAt = (leaf: TaskViewTab['node']) => panes.find(pane => pane.node === leaf);
+  if (node === undefined) {
+    return panes.map(pane => ({ pane, box }));
+  }
+  const paneAt = (leaf: LayoutNode) => panes.find(pane => pane.kind !== 'gate' && pane.node === leaf);
 
   return leafBoxes({ node, box }, leaf => paneAt(leaf) !== undefined).flatMap(leaf => {
     const pane = paneAt(leaf.node);
@@ -231,6 +255,13 @@ function cardsPaneFrame(pane: CardsPane, panel: Box, request: PaneRequest & { no
   return { frame: { kind: 'cards', cards: pane.cards, panel, overview } };
 }
 
+function gatePaneFrame(panel: Box, { detail, gatePane }: PaneRequest): BuiltPane {
+  const layout = taskViewLayout({ panel, fileNames: detail.files });
+  const gate = gatePane({ detailWidth: layout.textWidth, detailRows: viewportFor('gate', layout) });
+
+  return { frame: { kind: 'gate', layout, gate } };
+}
+
 /** The panes in order; the first with cards says that boards are not published. */
 function builtPanes(placed: readonly PlacedPane[], request: PaneRequest): BuiltPane[] {
   const firstCards = placed.find(({ pane }) => pane.kind === 'cards')?.pane;
@@ -238,6 +269,9 @@ function builtPanes(placed: readonly PlacedPane[], request: PaneRequest): BuiltP
   return placed.map(({ pane, box }) => {
     if (pane.kind === 'view') {
       return viewPaneFrame(pane.view, box, request);
+    }
+    if (pane.kind === 'gate') {
+      return gatePaneFrame(box, request);
     }
     const notice = pane === firstCards ? request.data.model.boardsNotice : undefined;
 
@@ -274,9 +308,14 @@ function paneWindows(
 function regionsInput(pane: PaneFrame): PaneRegionsInput {
   const contents = viewPanes(pane);
 
-  return pane.kind === 'cards'
-    ? { kind: 'cards', panel: pane.panel, overview: pane.overview.layout, contents }
-    : { kind: 'view', view: pane.view, layout: pane.layout, state: pane.state, contents };
+  switch (pane.kind) {
+    case 'cards':
+      return { kind: 'cards', panel: pane.panel, overview: pane.overview.layout, contents };
+    case 'gate':
+      return { kind: 'gate', layout: pane.layout, contents };
+    case 'view':
+      return { kind: 'view', view: pane.view, layout: pane.layout, state: pane.state, contents };
+  }
 }
 
 export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
@@ -291,7 +330,7 @@ export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
   const panes = built.map(pane => pane.frame);
   const files = built.find(pane => pane.files !== undefined)?.files;
 
-  const withKeys = resolved.tab === 'overview' ? undefined : viewPane({ panes }, resolved.tab);
+  const withKeys = panes.find((pane): pane is ViewPaneFrame => pane.kind === 'view' && pane.view === resolved.tab);
   const shown = withKeys?.state ?? resolved;
   const { links } = data.model.artifacts;
   const hunkRows = files?.diff.hunkRows ?? [];
@@ -304,6 +343,7 @@ export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
     panes,
     tabs,
     files,
+    gate: panes.find(pane => pane.kind === 'gate')?.gate,
     regions: taskViewRegions({
       tabs,
       fileCount,

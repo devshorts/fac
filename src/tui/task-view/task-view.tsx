@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 
 import { Box } from 'ink';
 
-import type { CardsPaneFrame, PaneFrame, ViewFrame, ViewPaneFrame } from '../view-frame.js';
+import type { CardsPaneFrame, GatePaneFrame, PaneFrame, ViewFrame, ViewPaneFrame } from '../view-frame.js';
 
 import { Card } from '../card.js';
 import { PlacedBox } from '../placed-box.js';
 import { taskViewPaneBoxes } from '../screen-layout.js';
+import { ScrolledText } from '../text/scrolled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
 import { selectedLinkRow } from '../view-frame.js';
 import { ContextTab } from './context-tab.js';
@@ -42,6 +43,16 @@ function CardsPanel({ pane, frame }: { readonly pane: CardsPaneFrame; readonly f
       notice={notice}
       panel={pane.panel}
     />
+  );
+}
+
+function GatePanel({ pane, focused }: { readonly pane: GatePaneFrame; readonly focused: boolean }) {
+  const { panel } = pane.layout;
+
+  return (
+    <Card focused={focused} width={panel.width} height={panel.height}>
+      <ScrolledText lines={pane.gate.lines} window={pane.gate.window} />
+    </Card>
   );
 }
 
@@ -103,7 +114,26 @@ function ViewPanel(props: TaskViewProps & { readonly pane: ViewPaneFrame }) {
 }
 
 function paneKey(pane: PaneFrame): string {
-  return pane.kind === 'cards' ? pane.cards[0] : `view-${pane.view}`;
+  switch (pane.kind) {
+    case 'cards':
+      return pane.cards[0];
+    case 'gate':
+      return 'gate';
+    case 'view':
+      return `view-${pane.view}`;
+  }
+}
+
+function PanePanel(props: TaskViewProps & { readonly pane: PaneFrame }) {
+  const { pane, frame } = props;
+  switch (pane.kind) {
+    case 'cards':
+      return <CardsPanel pane={pane} frame={frame} />;
+    case 'gate':
+      return <GatePanel pane={pane} focused={frame.shown.focus !== 'tabs'} />;
+    case 'view':
+      return <ViewPanel {...props} pane={pane} />;
+  }
 }
 
 /** The full-screen task view: header, tab strip, then each pane of the selected tab in its box. */
@@ -124,7 +154,7 @@ export function TaskView(props: TaskViewProps) {
       <Box width={panel.width} height={panel.height} flexShrink={0}>
         {panes.map(pane => (
           <PlacedBox key={paneKey(pane)} box={pane.kind === 'cards' ? pane.panel : pane.layout.panel} within={panel}>
-            {pane.kind === 'cards' ? <CardsPanel pane={pane} frame={frame} /> : <ViewPanel {...props} pane={pane} />}
+            <PanePanel {...props} pane={pane} />
           </PlacedBox>
         ))}
       </Box>

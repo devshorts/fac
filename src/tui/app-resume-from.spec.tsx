@@ -165,7 +165,7 @@ describe('resuming from an earlier stage', () => {
   });
 
   it('lists the picker keys in the ? overlay', async () => {
-    const h = await started(BLOCKED_AT_DESIGN, { rows: 138 });
+    const h = await started(BLOCKED_AT_DESIGN, { rows: 142 });
 
     await h.press('?');
 

@@ -2,6 +2,7 @@ import { GATE_BOARDS_KEYS } from './gate-boards/gate-boards-keys.js';
 import { ANY_OTHER_KEY, type HelpSection, type KeyBinding, sectionRows } from './key-binding.js';
 import { GENERAL_KEY_SCOPES, type KeyScope, TASK_KEY_SCOPES, VIEW_TASK_KEY_SCOPES } from './key-scopes.js';
 import { STAGE_PICKER_KEYS } from './stage-picker/stage-picker-keys.js';
+import { GATE_TAB_LABEL } from './task-view/task-view-state.js';
 
 /** The actions no feature module owns yet. */
 export type CoreAction =
@@ -97,23 +98,34 @@ type FeatureAction = { [Name in keyof KeyFeatures]: keyof KeyFeatures[Name]['cha
 
 export type KeyAction = CoreAction | FeatureAction;
 
-/** Actions a text input (Chat, the Files message input, the dashboard prompt, the form's LineInput) handles itself instead of keyActionHandlers. */
+/** Actions a text input (Chat, the Files message input, the prompt of the dashboard and the gate tab, the form's LineInput) handles itself instead of keyActionHandlers. */
 export type InputOnlyAction = 'form-submit-text' | 'send-file-chat' | 'send-message' | 'send-prompt';
 
 /**
  * The task view's focus levels: tab bar, inside Overview, inside Brief/Log, Context list, Context reader, Files list,
- * Files diff, Files message input, Chat input.
+ * Files diff, Files message input, Chat input, the gate's options, the prompt under them.
  */
 export type ViewKeyScope =
-  'context' | 'diff' | 'files' | 'files-input' | 'input' | 'overview' | 'reader' | 'tabs' | 'text';
+  | 'context'
+  | 'diff'
+  | 'files'
+  | 'files-input'
+  | 'gate-tab'
+  | 'gate-tab-prompt'
+  | 'input'
+  | 'overview'
+  | 'reader'
+  | 'tabs'
+  | 'text';
 
 /** Scopes of a text input: a printable key there is text, so it names an action only with ctrl or alt. */
-export type TextKeyScope = 'files-input' | 'gate-input' | 'input' | 'new-task-text' | 'prompt';
+export type TextKeyScope = 'files-input' | 'gate-input' | 'gate-tab-prompt' | 'input' | 'new-task-text' | 'prompt';
 
 /** What the text typed in each text scope goes into. */
 export const TEXT_SCOPE_TARGETS: Readonly<Record<TextKeyScope, string>> = {
   prompt: 'the dashboard prompt',
   'gate-input': 'your own answer',
+  'gate-tab-prompt': 'the prompt under the gate questions',
   'files-input': 'the Files message input',
   input: 'the message input',
   'new-task-text': 'the new-task form',
@@ -122,7 +134,7 @@ export const TEXT_SCOPE_TARGETS: Readonly<Record<TextKeyScope, string>> = {
 export const HELP_SECTIONS: readonly HelpSection[] = [
   { id: 'list', heading: 'In the task list' },
   { id: 'prompt', heading: 'In the task list: prompt' },
-  { id: 'gate', heading: 'In the task list: gate questions' },
+  { id: 'gate', heading: `Gate questions: task list and ${GATE_TAB_LABEL} tab` },
   { id: 'new-task', heading: 'In the new-task form' },
   { id: 'tabs', heading: 'Task view: tab bar' },
   { id: 'inside-tab', heading: 'Task view: inside a tab' },
@@ -165,6 +177,9 @@ const DIFF: readonly KeyScope[] = ['diff'];
 const FILES_INPUT: readonly KeyScope[] = ['files-input'];
 const PROMPT: readonly KeyScope[] = ['prompt'];
 const GATE: readonly KeyScope[] = ['gate'];
+const GATE_TAB: readonly KeyScope[] = ['gate-tab'];
+const GATE_PANELS: readonly KeyScope[] = [...GATE, ...GATE_TAB];
+const GATE_TAB_PROMPT: readonly KeyScope[] = ['gate-tab-prompt'];
 const GATE_INPUT: readonly KeyScope[] = ['gate-input'];
 const GATE_CONFIRM: readonly KeyScope[] = ['gate-confirm'];
 const DASHBOARD_AND_TABS: readonly KeyScope[] = ['dashboard', 'tabs'];
@@ -326,7 +341,7 @@ const PROMPT_ROWS: readonly CoreBinding[] = [
 const GATE_ROWS: readonly CoreBinding[] = [
   {
     action: 'gate-up',
-    scopes: GATE,
+    scopes: GATE_PANELS,
     keys: ['up', 'k'],
     description: 'Highlight the previous option, or scroll up',
     footer: { label: 'move', actions: ['gate-up', 'gate-down'] },
@@ -334,14 +349,14 @@ const GATE_ROWS: readonly CoreBinding[] = [
   },
   {
     action: 'gate-down',
-    scopes: GATE,
+    scopes: GATE_PANELS,
     keys: ['down', 'j'],
     description: 'Highlight the next option, or scroll down',
     helpSection: 'gate',
   },
   {
     action: 'gate-pick',
-    scopes: GATE,
+    scopes: GATE_PANELS,
     keys: ['enter', 'space'],
     description: 'Pick or clear the option; on Other, type your own answer',
     footer: { label: 'pick' },
@@ -349,7 +364,7 @@ const GATE_ROWS: readonly CoreBinding[] = [
   },
   {
     action: 'gate-submit',
-    scopes: GATE,
+    scopes: GATE_PANELS,
     keys: ['a'],
     description: 'Send the answers, or approve if none are asked (asks first)',
     footer: { label: 'submit', noQuestionsLabel: 'approve' },
@@ -385,6 +400,38 @@ const GATE_ROWS: readonly CoreBinding[] = [
     keys: ['n', 'esc'],
     description: 'When asked: send nothing; the picks stay',
     footer: { label: 'cancel', count: 2 },
+    helpSection: 'gate',
+  },
+  {
+    action: 'focus-prompt',
+    scopes: GATE_TAB,
+    keys: ['m'],
+    description: `In the ${GATE_TAB_LABEL} tab: type a message to the task`,
+    footer: { label: 'message' },
+    helpSection: 'gate',
+  },
+  {
+    action: 'nav-back',
+    scopes: GATE_TAB,
+    keys: ['esc', 'left', 'h'],
+    description: `In the ${GATE_TAB_LABEL} tab: focus the tab bar`,
+    footer: { label: 'back to tabs' },
+    helpSection: 'gate',
+  },
+  {
+    action: 'send-prompt',
+    scopes: GATE_TAB_PROMPT,
+    keys: ['enter'],
+    description: `In the ${GATE_TAB_LABEL} tab's message: send it`,
+    footer: { label: 'send' },
+    helpSection: 'gate',
+  },
+  {
+    action: 'nav-back',
+    scopes: GATE_TAB_PROMPT,
+    keys: ['esc'],
+    description: `In the ${GATE_TAB_LABEL} tab's message: leave it; the draft stays`,
+    footer: { label: 'leave prompt' },
     helpSection: 'gate',
   },
 ];
@@ -858,7 +905,7 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     scopes: GENERAL_KEY_SCOPES,
     keys: ['?'],
     description: 'Show this help',
-    footer: { label: 'help', scopes: [...DASHBOARD_AND_TABS, ...GATE] },
+    footer: { label: 'help', scopes: [...DASHBOARD_AND_TABS, ...GATE_PANELS] },
     helpSection: 'everywhere',
   },
   {

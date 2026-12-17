@@ -13,15 +13,21 @@ export const FOLLOW = Number.POSITIVE_INFINITY;
 export const SINGLE_VIEWS = ['chat', 'brief', 'context', 'files', 'log'] as const satisfies readonly WidgetId[];
 export type SingleView = (typeof SINGLE_VIEWS)[number];
 
-/** The view that has the keys. The layout's tree says which tab holds it. */
-export type ViewTab = SingleView | 'overview';
+/** The label of the tab that holds the gate questions. */
+export const GATE_TAB_LABEL = 'Input';
+
+/**
+ * The view that has the keys. The layout's tree says which tab holds it, but for 'gate', whose tab exists only while
+ * the task has a valid gate.
+ */
+export type ViewTab = SingleView | 'gate' | 'overview';
 
 /** Diff rows the Files tab shows at first, and how many more each "show more" adds. */
 export const CHANGE_LINE_CAP = 500;
 
 /**
- * tabs: the tab bar. panel: inside Overview/Brief/Log, or the Context or Files list. reader: the Context reader or the
- * Files diff. input: the Chat input or the Files message input.
+ * tabs: the tab bar. panel: inside Overview/Brief/Log, the Context or Files list, or the gate's options. reader: the
+ * Context reader or the Files diff. input: the Chat input, the Files message input or the prompt under the gate questions.
  */
 export type FocusLevel = 'input' | 'panel' | 'reader' | 'tabs';
 

@@ -79,7 +79,7 @@ describe('approve remapped to g in keybindings.yml', () => {
     await h.press('?');
     const frames = [h.frame()];
 
-    for (let press = 0; press < 125 && !frames.at(-1)?.includes('Custom keys from'); press += 1) {
+    for (let press = 0; press < 129 && !frames.at(-1)?.includes('Custom keys from'); press += 1) {
       await h.press('j');
       frames.push(h.frame());
     }

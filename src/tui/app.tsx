@@ -32,7 +32,7 @@ import { clampIndex } from './clamp.js';
 import { type Clipboard, pbcopyClipboard } from './clipboard.js';
 import { BaseBranchWarning } from './dashboard/base-branch-warning.js';
 import { Dashboard } from './dashboard/dashboard.js';
-import { buildDetailPane, gateTargetOf } from './dashboard/detail-pane.js';
+import { buildDetailPane, buildGatePane, gateTargetOf } from './dashboard/detail-pane.js';
 import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
 import { raisedHiddenGate } from './dashboard/raised-gate.js';
 import { EMPTY_DETAIL, readAttention, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
@@ -93,7 +93,7 @@ import { moveHunk, openFileChat, showMoreDiff } from './task-view/files/files-tr
 import { useFilesTab } from './task-view/files/use-files-tab.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
-import { type FocusKey, scrollText, stepFocus, viewKeyScope } from './task-view/task-view-focus.js';
+import { type FocusKey, gateTabFocus, scrollText, stepFocus, viewKeyScope } from './task-view/task-view-focus.js';
 import { clampScroll, FOLLOW, INITIAL_VIEW, shownFile, type ViewState } from './task-view/task-view-state.js';
 import {
   firstView,
@@ -104,6 +104,7 @@ import {
   showView,
   tabHoldsView,
   taskViewTabs,
+  withGateTab,
 } from './task-view/task-view-tabs.js';
 import { TaskView } from './task-view/task-view.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
@@ -209,7 +210,15 @@ function confirmScope(pending: PendingConfirm): Extract<KeyScope, 'confirm' | 'g
   return pending.kind === 'answer' ? 'gate-confirm' : 'confirm';
 }
 
-function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, dashboard: DashboardScope): KeyScope {
+function taskViewScope(frame: ViewFrame, gate: GatePanelFocus): KeyScope {
+  return gate === 'typing' ? GATE_SCOPES.typing : viewKeyScope(frame.shown);
+}
+
+function keyScopeOf(
+  mode: Mode,
+  frame: ViewFrame | undefined,
+  focus: { prompt: boolean; gate: GatePanelFocus }
+): KeyScope {
   if (mode.kind === 'confirm') {
     return confirmScope(mode.pending);
   }
@@ -228,11 +237,8 @@ function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, dashboard: Dashboa
   if (mode.kind === 'new-task') {
     return isTextStep(mode.step) ? 'new-task-text' : 'new-task-choice';
   }
-  if (frame !== undefined) {
-    return viewKeyScope(frame.shown);
-  }
 
-  return dashboard;
+  return frame === undefined ? dashboardScope(focus) : taskViewScope(frame, focus.gate);
 }
 
 /** The prompt takes the keys when the selection moves onto a task that is stopped and waits for words. */
@@ -378,12 +384,42 @@ export function App({
   const webUrl = useMemo(() => dashboardUrl(), [dashboardUrl, tick]);
   const nextFile = detail.files[fileCursor % Math.max(detail.files.length, 1)];
 
-  const viewData = useMemo(
-    () => (viewed ? readTaskViewData({ app, chats, links, view: viewed, files: detail.files }) : undefined),
+  const viewSources = useMemo(
+    () =>
+      viewed === undefined
+        ? undefined
+        : {
+            data: readTaskViewData({ app, chats, links, view: viewed, files: detail.files }),
+            attention: readAttention(app, viewed, []),
+          },
     [app, chats, links, viewed, detail]
   );
 
-  const tabs = useMemo(() => taskViewTabs(layout), [layout]);
+  const onList = screen.kind === 'list';
+
+  const paneSources = useMemo(
+    () =>
+      onList && selected !== undefined
+        ? readDetailPane(app, { view: selected, files: detail.files, chats, links })
+        : undefined,
+    [app, onList, selected, detail, chats, links]
+  );
+
+  /** Why the task on screen needs the person. */
+  const attention = viewSources?.attention ?? paneSources?.attention;
+
+  /** The valid gate of the task the keys act on, on the dashboard or in the task view. */
+  const gateTarget =
+    current === undefined || attention === undefined ? undefined : gateTargetOf(current.task.id, attention);
+
+  const atGate = gateTarget !== undefined;
+
+  const tabs = useMemo(() => {
+    const layoutTabs = taskViewTabs(layout);
+
+    return atGate ? withGateTab(layoutTabs) : layoutTabs;
+  }, [layout, atGate]);
+
   // Not stored, so that a view the next tree shows again is where it was.
   const placed = placeView(viewState, tabs);
   const placedTab = shownTab(tabs, placed);
@@ -400,11 +436,60 @@ export function App({
   const chatDraft = draftForMode(editMode, chatDrafts.of(viewed?.task.id));
   const fileChatDraft = draftForMode(editMode, filesTab.draft);
 
+  const dashboard = buildDashboardFrame({ layout: arranged.layout, content, selected });
+  const detailShown = dashboard.layout.arrangement !== 'list-only';
+
+  // Forget the prompt of a task that left the screen, so it does not take the keys when the task returns.
+  if (onList && promptTaskId !== undefined && promptTaskId !== selected?.task.id) {
+    setPromptTaskId(undefined);
+  }
+
+  const route = current === undefined ? undefined : promptRoute(current.task);
+
+  const dashboardPromptFocused =
+    onList && detailShown && promptTaskId !== undefined && promptTaskId === current?.task.id;
+
+  const tabPromptFocused = viewed !== undefined && placed.tab === 'gate' && placed.focus === 'input';
+  const promptActive = (dashboardPromptFocused || tabPromptFocused) && mode.kind === 'browse' && route !== undefined;
+  const promptDraft = draftForMode(editMode, promptDrafts.of(current?.task.id));
+
+  const gatePanels = useGatePanels({ selected: gateTarget, tasks: views });
+  const listGateFocus = detailShown ? gatePanels.focus : 'none';
+  const gateFocus = viewed === undefined ? listGateFocus : gateTabFocus(placed, gatePanels.focus);
+  const gateActive = gateFocus !== 'none';
+  const gatePanel = gateTarget === undefined ? undefined : gatePanels.of(gateTarget);
+
+  // Typing ends when a click shows another tab, so that it does not go on when the gate tab returns.
+  if (viewed !== undefined && !gateActive && gatePanels.focus !== 'none') {
+    gatePanels.leave();
+  }
+
+  const boardLinks = ({ taskId, gate }: GateTarget) =>
+    gateBoardLinks(gate, name => localBoardUrl({ taskId, taskDir: app.paths.taskDir(taskId), name }, webUrl));
+
+  /** Undefined while the gate panel has the keys, but for the gate tab's options, where the key works. */
+  const promptFocusKey = (): string | undefined => {
+    if (viewed === undefined) {
+      return gateActive ? undefined : keyBindings.firstKey('focus-prompt', 'dashboard');
+    }
+
+    return gateFocus === 'options' ? keyBindings.firstKey('focus-prompt', 'gate-tab') : undefined;
+  };
+
+  /** What the detail pane and the gate tab share, so that both show one state. */
+  const gatePaneInputs = {
+    gateState: (target: GateTarget) => gatePanels.of(target),
+    gateFocus,
+    boardLinks,
+    prompt: { draft: promptDraft, focused: promptActive, focusKey: promptFocusKey() },
+    stored: detailScroll,
+  };
+
   const frame =
-    viewData === undefined
+    viewed === undefined || viewSources === undefined
       ? undefined
       : buildViewFrame({
-          data: viewData,
+          data: viewSources.data,
           detail,
           tabs,
           viewState: placed,
@@ -414,6 +499,8 @@ export function App({
           timelineView: stageTimelineView,
           changes,
           drafts: { chat: chatDraft, files: fileChatDraft },
+          gatePane: paneLayout =>
+            buildGatePane({ ...gatePaneInputs, view: viewed, attention: viewSources.attention, layout: paneLayout }),
         });
 
   const approvalFileShown =
@@ -424,51 +511,12 @@ export function App({
 
   const showsDashboard = frame === undefined && mode.kind !== 'help' && mode.kind !== 'graph';
   const baseWarning = showsDashboard ? baseFailure : undefined;
-  const dashboard = buildDashboardFrame({ layout: arranged.layout, content, selected });
-  const detailShown = dashboard.layout.arrangement !== 'list-only';
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
   const graphHeight = overlayTextRows(help, graphLines.length);
   const decisionsHeight = overlayTextRows(help, decisions.entries.length);
-  const onList = screen.kind === 'list';
-
-  const paneSources = useMemo(
-    () =>
-      onList && selected !== undefined
-        ? readDetailPane(app, { view: selected, files: detail.files, chats, links })
-        : undefined,
-    [app, onList, selected, detail, chats, links]
-  );
-
-  const selectedRoute = selected === undefined ? undefined : promptRoute(selected.task);
-
-  // Forget the prompt of a task that left the screen, so it does not take the keys when the task returns.
-  if (onList && promptTaskId !== undefined && promptTaskId !== selected?.task.id) {
-    setPromptTaskId(undefined);
-  }
-
-  const promptActive =
-    promptTaskId !== undefined &&
-    promptTaskId === selected?.task.id &&
-    detailShown &&
-    onList &&
-    frame === undefined &&
-    mode.kind === 'browse' &&
-    selectedRoute !== undefined;
-
-  const promptDraft = draftForMode(editMode, promptDrafts.of(selected?.task.id));
-
-  const gateTarget =
-    selected === undefined || paneSources === undefined
-      ? undefined
-      : gateTargetOf(selected.task.id, paneSources.attention);
-
-  const gatePanels = useGatePanels({ selected: gateTarget, tasks: views });
-  const gateFocus = detailShown ? gatePanels.focus : 'none';
-  const gateActive = gateFocus !== 'none';
-  const gatePanel = gateTarget === undefined ? undefined : gatePanels.of(gateTarget);
   const ownTextActive = gateFocus === 'typing' && mode.kind === 'browse';
-  const scope = keyScopeOf(mode, frame, dashboardScope({ prompt: promptActive, gate: gateFocus }));
+  const scope = keyScopeOf(mode, frame, { prompt: promptActive, gate: gateFocus });
   const shown = frame?.shown ?? placed;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
 
@@ -488,39 +536,43 @@ export function App({
 
   const changeShown = frame?.files === undefined ? undefined : frame.shown;
 
-  // Remember the file shown first, so a reload that adds files before it keeps it selected.
-  if (changeShown !== undefined && changeShown.changePath !== viewState.changePath) {
+  if (viewed !== undefined && viewState.tab === 'gate' && viewed.task.status !== 'awaiting_gate') {
+    // Stored once the gate closed, so that a later gate does not pull the person back to its tab.
+    setViewState(placed);
+  } else if (changeShown !== undefined && changeShown.changePath !== viewState.changePath) {
+    // Remember the file shown first, so a reload that adds files before it keeps it selected.
     const { change, changePath } = changeShown;
     setViewState(placed === viewState ? changeShown : { ...viewState, change, changePath });
   }
 
-  /** Undefined once the gate panel has the keys. */
-  const promptFocusKey = gateActive ? undefined : keyBindings.firstKey('focus-prompt', 'dashboard');
-
-  const boardLinks = ({ taskId, gate }: GateTarget) =>
-    gateBoardLinks(gate, name => localBoardUrl({ taskId, taskDir: app.paths.taskDir(taskId), name }, webUrl));
-
-  const pane =
+  const detailPane =
     selected === undefined || paneSources === undefined
       ? undefined
       : buildDetailPane({
           view: selected,
           ...paneSources,
-          gateState: target => gatePanels.of(target),
-          gateFocus,
-          boardLinks,
-          prompt: { draft: promptDraft, focused: promptActive, focusKey: promptFocusKey },
+          ...gatePaneInputs,
           changeSize: changes?.kind === 'read' ? summarizeChanges(changes.changes) : undefined,
           now: env.now(),
           internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
           queue: content.rows.find(row => row.view === selected) ?? {},
           openKey: keyBindings.firstKey('open-view', 'dashboard'),
           layout: dashboard.layout,
-          stored: detailScroll,
         });
+
+  /** The pane with the gate questions on screen. */
+  const pane = frame === undefined ? detailPane : frame.gate;
 
   const keepPromptInView = () => {
     setDetailScroll(pane === undefined ? undefined : detailScrollAt(pane.extent, 'prompt'));
+  };
+
+  const highlightedGateBlock = () => highlightedBlock(pane?.blocks ?? [], gatePanel?.highlight);
+
+  const revealGateBlock = (block: OptionBlock | undefined) => {
+    if (pane !== undefined && block !== undefined) {
+      setDetailScroll(detailScrollAt(pane.extent, revealOption(block, pane.window)));
+    }
   };
 
   const keyFileOf = (task: Pick<TaskState, 'kind' | 'stage'>) =>
@@ -576,8 +628,13 @@ export function App({
     const step = stepFocus(frame.shown, key, frame.focus);
     if (step.closeView) {
       setScreen(LIST_SCREEN);
-    } else {
-      setViewState(step.state);
+
+      return;
+    }
+    setViewState(step.state);
+
+    if (gateTabFocus(step.state, 'none') === 'options' && !gateActive) {
+      revealGateBlock(highlightedGateBlock());
     }
   };
 
@@ -626,14 +683,6 @@ export function App({
       setDetailScroll(undefined);
     }
     setSelectedId(nextId);
-  };
-
-  const highlightedGateBlock = () => highlightedBlock(pane?.blocks ?? [], gatePanel?.highlight);
-
-  const revealGateBlock = (block: OptionBlock | undefined) => {
-    if (pane !== undefined && block !== undefined) {
-      setDetailScroll(detailScrollAt(pane.extent, revealOption(block, pane.window)));
-    }
   };
 
   const focusGate = (target: GateTarget) => {
@@ -811,6 +860,12 @@ export function App({
     },
     resetSplit: arranged.reset,
     focusPrompt: () => {
+      if (frame !== undefined) {
+        setViewState({ ...frame.shown, focus: 'input' });
+        keepPromptInView();
+
+        return;
+      }
       if (!detailShown) {
         notify(detailHiddenNotice(dashboard.layout.rowsForDetail));
 
@@ -836,6 +891,7 @@ export function App({
     closeGate: taskId => {
       gatePanels.drop(taskId);
       gatePanels.leave();
+      setViewState(state => (state.tab === 'gate' ? { ...state, focus: 'tabs' } : state));
     },
     toggleInternals: () => {
       setShowInternals(value => !value);
@@ -878,24 +934,16 @@ export function App({
     disarmCancel: cancel.disarm,
   };
 
-  /** The gate of the task the keys act on, on the dashboard or in the task view. */
-  const currentGate = () =>
-    viewed?.task.status === 'awaiting_gate' ? gateTargetOf(viewed.task.id, readAttention(app, viewed, [])) : gateTarget;
-
-  const gateBoards = (): GateBoardsControl => {
-    const target = currentGate();
-
-    return {
-      links: target === undefined ? [] : boardLinks(target),
-      highlightedBoard:
-        gateActive && gateTarget !== undefined && gatePanel !== undefined
-          ? highlightedBoard(gateTarget.gate, gatePanel)
-          : undefined,
-      open: url => {
-        linkOpener.open(url);
-      },
-    };
-  };
+  const gateBoards = (): GateBoardsControl => ({
+    links: gateTarget === undefined ? [] : boardLinks(gateTarget),
+    highlightedBoard:
+      gateActive && gateTarget !== undefined && gatePanel !== undefined
+        ? highlightedBoard(gateTarget.gate, gatePanel)
+        : undefined,
+    open: url => {
+      linkOpener.open(url);
+    },
+  });
 
   const runAction = (action: DispatchedAction) => {
     const handlers = keyActionHandlers({
@@ -1040,13 +1088,17 @@ export function App({
   );
 
   const sendFromPrompt = (text: string): boolean => {
-    if (selected === undefined || selectedRoute === undefined) {
+    if (current === undefined || route === undefined) {
       return false;
     }
     try {
-      notify(sendPrompt(app, { taskId: selected.task.id, route: selectedRoute, text }));
+      notify(sendPrompt(app, { taskId: current.task.id, route, text }));
       setPromptTaskId(undefined);
-      briefSends.remember(selected.task, { input: 'prompt', text });
+      briefSends.remember(current.task, { input: 'prompt', text });
+
+      if (frame !== undefined) {
+        setViewState({ ...frame.shown, focus: 'panel' });
+      }
 
       return true;
     } catch (error) {
@@ -1060,13 +1112,13 @@ export function App({
 
   useLineInputKeys({
     keyBindings,
-    scope: 'prompt',
+    scope: frame === undefined ? 'prompt' : 'gate-tab-prompt',
     sendAction: 'send-prompt',
-    emptySendAction: 'open-view',
+    ...(frame === undefined ? { emptySendAction: 'open-view' as const } : {}),
     active: promptActive,
     draft: promptDraft,
     onDraftChange: draft => {
-      promptDrafts.set(selected?.task.id, draft);
+      promptDrafts.set(current?.task.id, draft);
       keepPromptInView();
     },
     onSubmit: sendFromPrompt,
@@ -1308,8 +1360,8 @@ export function App({
             pauseEffect={pauseKeyFooterEffect(current)}
             taskCancellable={current !== undefined && !TERMINAL_STATUSES.has(current.task.status)}
             severalPanes={severalPanes}
-            labels={promptLabels(selectedRoute)}
-            {...gateFooter({ mode: mode.kind, scope, target: gateTarget, keyBindings })}
+            labels={promptLabels(route)}
+            {...gateFooter({ mode: mode.kind, scope, target: gateTarget, tab: frame?.shown.tab, keyBindings })}
             width={size.columns}
             inserting={inserting}
           />

@@ -172,6 +172,7 @@ describe('viewportFor', () => {
     { tab: 'brief', expected: 30 },
     { tab: 'log', expected: 30 },
     { tab: 'context', expected: 29 },
+    { tab: 'gate', expected: 31 },
     { tab: 'overview', expected: 0 },
   ] as const)('$tab shows $expected lines', ({ tab, expected }) => {
     expect(viewportFor(tab, viewLayout({ columns: 100, rows: 40 }))).toBe(expected);

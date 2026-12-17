@@ -9,13 +9,14 @@ import { OVERVIEW_CARD_SPECS, type OverviewCard, perCard } from './overview-card
 import {
   type FocusContext,
   type FocusKey,
+  gateTabFocus,
   stepFocus,
   stepMouse,
   viewKeyScope,
   WHEEL_LINES,
 } from './task-view-focus.js';
 import { CHANGE_LINE_CAP, clampScroll, FOLLOW, INITIAL_VIEW, type ViewState } from './task-view-state.js';
-import { taskViewTabs } from './task-view-tabs.js';
+import { taskViewTabs, withGateTab } from './task-view-tabs.js';
 
 const OVERVIEW_CARDS = OVERVIEW_CARD_SPECS.map(({ id }) => id);
 
@@ -410,6 +411,43 @@ describe('stepFocus', () => {
   });
 });
 
+describe('stepFocus on the gate tab', () => {
+  function stepFrom(focus: ViewState['focus'], key: FocusKey) {
+    const state = at({ tab: 'gate', focus });
+
+    return stepFocus(state, key, contextOf(state, { tabs: withGateTab(DEFAULT_TABS) }));
+  }
+
+  it('enters the options from the tab bar, and esc closes the view there', () => {
+    expect(stepFrom('tabs', 'down').state).toMatchObject({ tab: 'gate', focus: 'panel' });
+    expect(stepFrom('tabs', 'right').state).toMatchObject({ tab: 'overview', focus: 'tabs' });
+    expect(stepFrom('tabs', 'esc').closeView).toBe(true);
+  });
+
+  it('goes back one level at a time with esc', () => {
+    expect(stepFrom('input', 'esc').state).toMatchObject({ tab: 'gate', focus: 'panel' });
+    expect(stepFrom('panel', 'esc')).toMatchObject({ state: { tab: 'gate', focus: 'tabs' }, closeView: false });
+  });
+
+  it.each(['panel', 'input'] as const)('leaves up and down in the %s to the pane', focus => {
+    expect(stepFrom(focus, 'up').state).toEqual(at({ tab: 'gate', focus }));
+    expect(stepFrom(focus, 'down').state).toEqual(at({ tab: 'gate', focus }));
+  });
+});
+
+describe('gateTabFocus', () => {
+  it.each([
+    { tab: 'gate', focus: 'panel', held: 'none', expected: 'options' },
+    { tab: 'gate', focus: 'panel', held: 'options', expected: 'options' },
+    { tab: 'gate', focus: 'panel', held: 'typing', expected: 'typing' },
+    { tab: 'gate', focus: 'tabs', held: 'typing', expected: 'none' },
+    { tab: 'gate', focus: 'input', held: 'options', expected: 'none' },
+    { tab: 'brief', focus: 'panel', held: 'typing', expected: 'none' },
+  ] as const)('$tab/$focus with $held held -> $expected', ({ tab, focus, held, expected }) => {
+    expect(gateTabFocus({ tab, focus }, held)).toBe(expected);
+  });
+});
+
 describe('stepFocus between the Overview cards', () => {
   it.each([
     { key: 'next-card', visited: ['sentBack', 'now', 'changes', 'links', 'decisions', 'brief', 'stageTimes'] },
@@ -539,6 +577,9 @@ describe('viewKeyScope', () => {
     { state: at({ tab: 'files', focus: 'panel' }), expected: 'files' },
     { state: at({ tab: 'files', focus: 'reader' }), expected: 'diff' },
     { state: at({ tab: 'files', focus: 'input' }), expected: 'files-input' },
+    { state: at({ tab: 'gate' }), expected: 'tabs' },
+    { state: at({ tab: 'gate', focus: 'panel' }), expected: 'gate-tab' },
+    { state: at({ tab: 'gate', focus: 'input' }), expected: 'gate-tab-prompt' },
   ])('$state.tab/$state.focus -> $expected', ({ state, expected }) => {
     expect(viewKeyScope(state)).toBe(expected);
   });
@@ -565,6 +606,13 @@ interface MouseRow {
 }
 
 const MOUSE_ROWS: readonly MouseRow[] = [
+  {
+    name: 'press on the gate panel gives its options the keys',
+    state: at({ tab: 'gate' }),
+    event: LEFT_PRESS,
+    target: pane('gate-panel'),
+    expected: { tab: 'gate', focus: 'panel' },
+  },
   {
     name: 'wheel down over a text pane scrolls it without moving focus',
     state: at({ tab: 'brief' }),

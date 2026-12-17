@@ -83,16 +83,26 @@ function regionsFor(
   const { tab, ...view } = { ...INITIAL_VIEW, ...state };
   const overview = overviewAt(layout, { shown: state.card, compact: options.compact });
 
-  const shown: PaneRegionsInput =
-    tab === 'overview'
-      ? { kind: 'cards', panel: layout.panel, overview, contents }
-      : { kind: 'view', view: tab, layout, state: view, contents };
+  const paneInput = (): PaneRegionsInput => {
+    switch (tab) {
+      case 'overview':
+        return { kind: 'cards', panel: layout.panel, overview, contents };
+      case 'gate':
+        return { kind: 'gate', layout, contents };
+      case 'brief':
+      case 'chat':
+      case 'context':
+      case 'files':
+      case 'log':
+        return { kind: 'view', view: tab, layout, state: view, contents };
+    }
+  };
 
   return taskViewRegions({
     tabs: DEFAULT_TABS,
     headerRows: options.headerRows ?? 3,
     fileCount: options.fileCount ?? 2,
-    panes: [shown],
+    panes: [paneInput()],
     artifactUrls: [PR_URL],
   });
 }

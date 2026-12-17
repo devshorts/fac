@@ -70,6 +70,12 @@ export interface DetailPaneRequest {
   readonly height: number;
 }
 
+/** What the gate and its prompt are drawn from. */
+export type GatePaneLinesRequest = Pick<
+  DetailPaneRequest,
+  'attention' | 'gatePanel' | 'height' | 'prompt' | 'view' | 'width'
+>;
+
 export interface DetailPaneLines {
   readonly lines: readonly StyledLine[];
   /** Index of the prompt's last row; undefined when the pane shows no prompt. */
@@ -128,7 +134,7 @@ function runningNoteLines({ task }: TaskView, width: number): StyledLine[] {
   return note === undefined ? [] : wrapped([span(note, 'yellow')], width);
 }
 
-function attentionLines({ view, attention, gatePanel, width }: DetailPaneRequest): readonly StyledLine[] {
+function attentionLines({ view, attention, gatePanel, width }: GatePaneLinesRequest): readonly StyledLine[] {
   switch (attention.kind) {
     case 'none':
       return runningNoteLines(view, width);
@@ -177,7 +183,7 @@ function focusedHint(route: PromptRoute): string {
   return route === 'brief' ? PROMPT_HINTS.brief : '';
 }
 
-function promptLines(route: PromptRoute, { prompt, width, height }: DetailPaneRequest): StyledLine[] {
+function promptLines(route: PromptRoute, { prompt, width, height }: GatePaneLinesRequest): StyledLine[] {
   const { draft, focused, focusKey } = prompt;
   const draftRows = lineInputRowCount(draft, width);
   const rows = inputTextRows({ draftRows, paneRows: height, spareRows: height });
@@ -403,21 +409,31 @@ function notStartedLines(request: DetailPaneRequest): DetailPaneLines {
   };
 }
 
+/** Why the task needs you, then the prompt. */
+export function attentionAndPromptLines(request: GatePaneLinesRequest): DetailPaneLines {
+  const attention = attentionLines(request);
+  const route = promptRoute(request.view.task);
+  if (route === undefined) {
+    return { lines: attention, promptIndex: undefined };
+  }
+  const lines = [...attention, ...promptLines(route, request)];
+
+  return { lines, promptIndex: lines.length - 1 };
+}
+
 /** Why it needed no change, or why it needs you and the prompt; changes, then the closing sections. */
 function startedLines(request: DetailPaneRequest): DetailPaneLines {
   const { view, width } = request;
-  const attention = attentionLines(request);
-  const route = promptRoute(view.task);
-  const prompt = route === undefined ? [] : promptLines(route, request);
+  const needs = attentionAndPromptLines(request);
 
   const lines = sections(
     endingLines(view.task, width),
-    [...attention, ...prompt],
+    [...needs.lines],
     labelledRow('changes', changeSpans(request.changeSize), { labelWidth: LABEL_WIDTH, width }),
     ...closingSections(request)
   );
 
-  return { lines, promptIndex: route === undefined ? undefined : attention.length + prompt.length - 1 };
+  return { lines, promptIndex: needs.promptIndex };
 }
 
 /** The pane of a task that has not started says what it is; every other task's says what it needs and has changed. */

@@ -84,11 +84,21 @@ describe('fac keys', () => {
     ]);
   });
 
+  it('lists the keys of the gate tab and of the prompt in it', async () => {
+    const lines = (await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n');
+    const gateTab = lines.slice(lines.indexOf('gate-tab') + 1, lines.indexOf('gate-tab-prompt'));
+    const prompt = lines.slice(lines.indexOf('gate-tab-prompt') + 1, lines.indexOf('tabs'));
+
+    expect(gateTab).toContain('  focus-prompt       m');
+    expect(gateTab).toContain('  nav-back           esc/left/h');
+    expect(prompt.filter(line => line !== '')).toEqual(['  send-prompt        enter', '  nav-back           esc']);
+  });
+
   it('lists the keys of an own answer and of the prompt before the answers are sent', async () => {
     const lines = (await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n');
     const start = lines.indexOf('gate-input');
 
-    expect(lines.slice(start + 1, lines.indexOf('tabs')).filter(line => line !== '')).toEqual([
+    expect(lines.slice(start + 1, lines.indexOf('gate-tab')).filter(line => line !== '')).toEqual([
       '  gate-text-done     enter/esc',
       'gate-confirm',
       '  confirm-yes        y',

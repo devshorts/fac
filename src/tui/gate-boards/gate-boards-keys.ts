@@ -35,7 +35,7 @@ export const GATE_BOARDS_KEYS: KeyFeature<GateBoardsAction, GateBoardsControl> =
       scopes: GENERAL_KEY_SCOPES,
       keys: ['w'],
       description: 'Open the design boards of the gate in the browser',
-      footer: { label: 'boards', scopes: ['gate'] },
+      footer: { label: 'boards', scopes: ['gate', 'gate-tab'] },
       helpSection: 'everywhere',
     },
   ],

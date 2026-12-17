@@ -7,6 +7,7 @@ export const ENTRY_FOCUS: Readonly<Record<ViewTab, FocusLevel>> = {
   brief: 'panel',
   context: 'panel',
   files: 'panel',
+  gate: 'panel',
   log: 'panel',
 };
 
@@ -15,9 +16,11 @@ function parkedScroll({ parked }: ViewState, view: SingleView): number {
   return parked[view] ?? (view === 'chat' ? FOLLOW : 0);
 }
 
-/** The parked scrolls with that of the view that has the keys; the Overview cards keep theirs in cardScroll. */
+/** The parked scrolls with that of the view that has the keys; the Overview cards and the gate keep theirs elsewhere. */
 function parkScroll(state: ViewState): ViewState['parked'] {
-  return state.tab === 'overview' ? state.parked : { ...state.parked, [state.tab]: state.scroll };
+  return state.tab === 'overview' || state.tab === 'gate'
+    ? state.parked
+    : { ...state.parked, [state.tab]: state.scroll };
 }
 
 /** The state `view` is drawn from and stepped on: the state itself when it has the keys, else it without the focus. */
@@ -40,7 +43,7 @@ export function activateView(state: ViewState, view: ViewTab): ViewState {
   if (state.tab === view) {
     return state;
   }
-  const scroll = view === 'overview' ? 0 : parkedScroll(state, view);
+  const scroll = view === 'overview' || view === 'gate' ? 0 : parkedScroll(state, view);
 
   return { ...state, tab: view, focus: ENTRY_FOCUS[view], scroll, parked: parkScroll(state) };
 }

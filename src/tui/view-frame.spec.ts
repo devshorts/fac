@@ -7,12 +7,15 @@ import type { TaskViewData } from './task-view/task-view-data.js';
 
 import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
+import { GateFixture } from '../testing/gate-fixture.js';
+import { gatePaneBuild, gatePaneOf } from '../testing/gate-pane-fixture.js';
 import { column, DEFAULT_TABS, pane, row, treeOf } from '../testing/layout-trees.js';
 import { requiredValue } from '../testing/required-value.js';
 import { dashboardRows } from '../views/task-order.js';
 import { dashboardLayout } from './dashboard/dashboard-layout.js';
+import { buildGatePane } from './dashboard/detail-pane.js';
 import { flatListContent } from './dashboard/task-list-content.js';
-import { hitTest, overviewPane } from './hit-regions.js';
+import { type HitRegion, hitTest, overviewPane } from './hit-regions.js';
 import { EMPTY_EDITOR } from './line-editor.js';
 import { CARD_BODY_TOP, CARD_CHROME_ROWS, panelTop, type TerminalSize } from './screen-layout.js';
 import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
@@ -21,7 +24,7 @@ import { StageBarsView } from './task-view/stage-bars-view.js';
 import { stepMouse } from './task-view/task-view-focus.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
 import { FOLLOW, INITIAL_VIEW, type SingleView, type ViewState } from './task-view/task-view-state.js';
-import { taskViewTabs } from './task-view/task-view-tabs.js';
+import { taskViewTabs, withGateTab } from './task-view/task-view-tabs.js';
 import { lineText, span } from './text/styled-text.js';
 import {
   buildDashboardFrame,
@@ -39,11 +42,17 @@ const ARTIFACT_URL = 'https://claude.ai/artifact/abc';
 const SIZE = { columns: 80, rows: 30 };
 const NO_DRAFTS = { chat: EMPTY_EDITOR, files: EMPTY_EDITOR };
 
-/** What a frame draws the Overview from, at a fixed time and before the first read of the changes. */
+const PREVIEW_URL = 'https://example.com/boards/choice-3-1';
+
+/** A gate longer than the panel, whose third question links a preview. */
+const LINKING_GATE = GateFixture.fourByFour('plan');
+
+/** What a frame draws the Overview and the gate from, at a fixed time and before the first read of the changes. */
 const OVERVIEW_INPUTS = {
   now: new Date('2026-01-01T12:00:00.000Z'),
   timelineView: new StageBarsView(),
   changes: undefined,
+  gatePane: gatePaneOf(LINKING_GATE),
 };
 
 function viewData(events: InboxEvent[] = []): TaskViewData {
@@ -127,6 +136,51 @@ describe('buildViewFrame', () => {
       pane: 'log-text',
       row: undefined,
     });
+  });
+});
+
+describe('the gate tab of buildViewFrame', () => {
+  const isPreview = ({ target }: HitRegion) => target.kind === 'link' && target.url === PREVIEW_URL;
+
+  /** The frame with the gate scrolled so that the line before its preview link is the first one shown, less `above`. */
+  function scrolledFrame(above: number) {
+    return buildViewFrame({
+      ...OVERVIEW_INPUTS,
+      data: viewData(),
+      detail: DETAIL,
+      tabs: withGateTab(DEFAULT_TABS),
+      viewState: { ...INITIAL_VIEW, tab: 'gate' },
+      size: SIZE,
+      files: undefined,
+      drafts: NO_DRAFTS,
+      gatePane: layout => {
+        const { lines, extent } = buildGatePane(gatePaneBuild(LINKING_GATE, { layout }));
+        const link = lines.findIndex(line => line.spans.some(piece => piece.url === PREVIEW_URL));
+        const stored = { taskId: extent.taskId, gateKey: extent.gateKey, position: link - above };
+
+        return buildGatePane(gatePaneBuild(LINKING_GATE, { layout, stored }));
+      },
+    });
+  }
+
+  it('fills the panel inside its border and puts a link where it is drawn', () => {
+    const frame = scrolledFrame(2);
+    const region = requiredValue(frame.regions.find(isPreview), 'preview link');
+
+    expect(frame.gate?.window.rows).toBe(frame.panel.height - 2);
+    expect(region.y).toBe(panelTop(2) + 1 + 2);
+    expect(hitTest(frame.regions, { x: 1, y: region.y })).toEqual({ kind: 'pane', pane: 'gate-panel', row: undefined });
+  });
+
+  it('has no link under the sign row', () => {
+    const viewport = requiredValue(scrolledFrame(0).gate, 'gate pane').window.viewport;
+
+    expect(scrolledFrame(viewport - 1).regions.some(isPreview)).toBe(true);
+    expect(scrolledFrame(viewport).regions.some(isPreview)).toBe(false);
+  });
+
+  it('builds no gate pane on another tab', () => {
+    expect(frameAt({ tab: 'log' }).gate).toBeUndefined();
   });
 });
 

@@ -6,7 +6,16 @@ import { displayWidth } from '../text/display-width.js';
 import { terminalText } from '../text/terminal-text.js';
 import { OVERVIEW_CARD_SPECS, type OverviewCard } from './overview-card-specs.js';
 import { activateView, ENTRY_FOCUS } from './task-view-panes.js';
-import { DIFF_START, FOLLOW, INITIAL_VIEW, SINGLE_VIEWS, type SingleView, type ViewState } from './task-view-state.js';
+import {
+  DIFF_START,
+  FOLLOW,
+  GATE_TAB_LABEL,
+  INITIAL_VIEW,
+  SINGLE_VIEWS,
+  type SingleView,
+  type ViewState,
+  type ViewTab,
+} from './task-view-state.js';
 
 export type CardIds = readonly [OverviewCard, ...OverviewCard[]];
 
@@ -23,12 +32,18 @@ export interface ViewPane {
   readonly view: SingleView;
 }
 
-export type TabPane = CardsPane | ViewPane;
+/** The only pane of the gate's tab. */
+export interface GatePane {
+  readonly kind: 'gate';
+}
+
+export type TabPane = CardsPane | GatePane | ViewPane;
 
 export interface TaskViewTab {
   /** Safe to write to the terminal. */
   readonly label: string;
-  readonly node: LayoutNode;
+  /** undefined for the gate's tab, which is not in the layout. */
+  readonly node: LayoutNode | undefined;
   /** In tree order, which is the focus order. A largest subtree of cards only is one pane. */
   readonly panes: readonly [TabPane, ...TabPane[]];
 }
@@ -95,8 +110,24 @@ export function taskViewTabs({ taskView }: UiLayout): TaskViewTabs {
   return tabs;
 }
 
+/** The tabs with the gate's tab before them. */
+export function withGateTab(tabs: TaskViewTabs): TaskViewTabs {
+  return [{ label: GATE_TAB_LABEL, node: undefined, panes: [{ kind: 'gate' }] }, ...tabs];
+}
+
+function viewOfTabPane(pane: TabPane): ViewTab {
+  switch (pane.kind) {
+    case 'cards':
+      return 'overview';
+    case 'gate':
+      return 'gate';
+    case 'view':
+      return pane.view;
+  }
+}
+
 function hasKeys(pane: TabPane, { tab, card }: ShownView): boolean {
-  return pane.kind === 'cards' ? tab === 'overview' && pane.cards.includes(card) : pane.view === tab;
+  return viewOfTabPane(pane) === tab && (pane.kind !== 'cards' || pane.cards.includes(card));
 }
 
 export function tabHoldsView({ panes }: TaskViewTab, view: SingleView): boolean {
@@ -133,7 +164,7 @@ export function showTab(state: ViewState, tabs: TaskViewTabs, index: number): Vi
   }
   const [first] = tab.panes;
   const card = tab.panes.find(pane => pane.kind === 'cards')?.cards[0] ?? state.card;
-  const view = first.kind === 'cards' ? 'overview' : first.view;
+  const view = viewOfTabPane(first);
 
   return { ...state, ...DIFF_START, tab: view, card, parked: {}, scroll: view === 'chat' ? FOLLOW : DIFF_START.scroll };
 }
@@ -146,8 +177,8 @@ export function stepPane(state: ViewState, delta: -1 | 1, tabs: TaskViewTabs): V
   if (next === undefined) {
     return state;
   }
-  if (next.kind === 'view') {
-    return activateView(state, next.view);
+  if (next.kind !== 'cards') {
+    return activateView(state, viewOfTabPane(next));
   }
 
   return { ...activateView(state, 'overview'), card: (delta === 1 ? next.cards[0] : next.cards.at(-1)) ?? state.card };
@@ -174,7 +205,7 @@ export function firstView(tabs: TaskViewTabs): ViewState {
 }
 
 /**
- * The state itself while the tree shows its view. Else, with the focus on the tab bar, a view that was beside it, where
+ * The state itself while a tab shows its view. Else, with the focus on the tab bar, a view that was beside it, where
  * it was scrolled to; or the first tab, or the first one with cards when the tree hides the card.
  */
 export function placeView(state: ViewState, tabs: TaskViewTabs): ViewState {

@@ -3,12 +3,13 @@ import { onTestFinished } from 'vitest';
 import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { GateQuestions } from '../tasks/gate-questions.js';
-import type { TerminalSize } from '../tui/screen-layout.js';
+import type { Box, TerminalSize } from '../tui/screen-layout.js';
 
-import { WorkflowSchema } from '../config/schema.js';
+import { PersonaSchema, WorkflowSchema } from '../config/schema.js';
 import { dashboardLayout } from '../tui/dashboard/dashboard-layout.js';
 import { gatePanelLines } from '../tui/gate-panel/gate-panel-lines.js';
 import { initialGatePanel } from '../tui/gate-panel/gate-panel-state.js';
+import { innerWidth } from '../tui/screen-layout.js';
 import { lineText } from '../tui/text/styled-text.js';
 import { PALETTE } from '../views/palette.js';
 import { taskView, type TaskViewOptions, tuiTestConfig } from './fake-factory-app.js';
@@ -21,12 +22,17 @@ export const BELOW = /v \d+ more below/;
 const HIGHLIGHT = /^ > [([][ x][)\]] /;
 const OPTION = /^(?: {3}| > )([([][ x][)\]]) (.*)$/;
 
-/** The test config with one stage, which waits for a person. */
-export function configWithStage(name: string): FactoryConfig {
+/** The test config with one stage, which `persona` runs and which waits for a person. */
+export function configWithStage(name: string, persona = 'planner'): FactoryConfig {
   const config = tuiTestConfig();
-  const stage = { name, description: 'Weigh them', persona: 'planner', gate: 'human' };
+  const stage = { name, description: 'Weigh them', persona, gate: 'human' };
+  const added = PersonaSchema.parse({ name: persona, description: 'Weighs', prompt: 'Weigh.' });
 
-  return { ...config, workflow: WorkflowSchema.parse({ stages: [stage] }) };
+  return {
+    ...config,
+    workflow: WorkflowSchema.parse({ stages: [stage] }),
+    personas: new Map([[persona, added], ...config.personas]),
+  };
 }
 
 /** A task that waits at `gate`. */
@@ -39,7 +45,7 @@ export function atGate(id: string, gate: GateQuestions, task: Partial<TaskViewOp
   });
 }
 
-/** The dashboard with T-001 at a gate and selected; closed when the test ends. */
+/** The dashboard with T-001 at a gate and selected; closed when the test ends. Pane methods read the task view's panel while it is open. */
 export class GateScreen {
   private constructor(
     readonly h: TuiHarness,
@@ -69,14 +75,14 @@ export class GateScreen {
 
   /** Whether the detail pane's border is drawn in the colour of the pane with the keys. */
   detailFocused(): boolean {
-    const { x, y } = dashboardLayout(this.size).detail;
+    const { x, y } = this.pane();
 
     return this.h.styledFrame().styleAt(y, x).fg === PALETTE.cyan;
   }
 
-  /** The text rows of the detail pane, without its border. */
+  /** The text rows of the pane with the gate questions, without its border. */
   detailRows(): string[] {
-    const { x, y, height } = dashboardLayout(this.size).detail;
+    const { x, y, height } = this.pane();
 
     return this.h
       .frame()
@@ -115,14 +121,18 @@ export class GateScreen {
 
   /** The gate panel's lines at the pane's width with nothing picked, each once. */
   panelTexts(gate: GateQuestions): string[] {
-    const { detailWidth } = dashboardLayout(this.size);
-    const { lines } = gatePanelLines({ gate, state: initialGatePanel(gate), focus: 'none', width: detailWidth });
+    const width = innerWidth(this.pane().width);
+    const { lines } = gatePanelLines({ gate, state: initialGatePanel(gate), focus: 'none', width });
 
     return [...new Set(lines.map(line => lineText(line).trimEnd()))];
   }
 
   async wheelOverDetail(direction: 'down' | 'up'): Promise<void> {
-    const { x, y } = dashboardLayout(this.size).detail;
+    const { x, y } = this.pane();
     await this.h.wheel(direction, { x: x + 3, y: y + 2 });
+  }
+
+  private pane(): Box {
+    return this.h.taskPanel() ?? dashboardLayout(this.size).detail;
   }
 }

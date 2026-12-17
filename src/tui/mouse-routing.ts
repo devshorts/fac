@@ -22,7 +22,7 @@ export type MouseCommand =
   | { readonly kind: 'scroll-graph'; readonly delta: number }
   | { readonly kind: 'scroll-decisions'; readonly delta: number }
   | { readonly kind: 'move-selection'; readonly delta: -1 | 1 }
-  /** The wheel turned over the detail pane; delta in lines. */
+  /** The wheel turned over the detail pane or the gate tab's panel; delta in lines. */
   | { readonly kind: 'scroll-detail'; readonly delta: number }
   | { readonly kind: 'select-task'; readonly taskId: string }
   /** A left press on the fold marker of a task's row. */
@@ -107,6 +107,11 @@ function isApprovalText(target: HitTarget | undefined, { tab }: ViewState): bool
   return viewOfPane(target.pane) === tab;
 }
 
+/** On the pane under the tab strip or a link in it. */
+function isInPanel(target: HitTarget | undefined): boolean {
+  return target?.kind === 'pane' || target?.kind === 'link';
+}
+
 function routeApproval(event: MouseEvent, { frame, approvalFileShown }: MouseRouteContext): MouseCommand {
   if (!approvalFileShown || frame === undefined || event.kind !== 'wheel') {
     return NONE;
@@ -117,6 +122,16 @@ function routeApproval(event: MouseEvent, { frame, approvalFileShown }: MouseRou
   }
 
   return { kind: 'view', state: stepMouse(frame.shown, { event, target }, frame.focus).state, openUrl: undefined };
+}
+
+function routeView(event: MouseEvent, frame: NonNullable<MouseRouteContext['frame']>): MouseCommand {
+  const target = hitTest(frame.regions, event);
+  if (event.kind === 'wheel' && frame.shown.tab === 'gate' && isInPanel(target)) {
+    return { kind: 'scroll-detail', delta: wheelDelta(event) * WHEEL_LINES };
+  }
+  const step = stepMouse(frame.shown, { event, target }, frame.focus);
+
+  return { kind: 'view', state: step.state, openUrl: step.openUrl };
 }
 
 /** Pure: maps a mouse event to the command for the current mode and screen. */
@@ -136,11 +151,6 @@ export function routeMouse(event: MouseEvent, context: MouseRouteContext): Mouse
   if (context.mode !== 'browse') {
     return NONE;
   }
-  const { frame } = context;
-  if (frame === undefined) {
-    return routeDashboard(event, context);
-  }
-  const step = stepMouse(frame.shown, { event, target: hitTest(frame.regions, event) }, frame.focus);
 
-  return { kind: 'view', state: step.state, openUrl: step.openUrl };
+  return context.frame === undefined ? routeDashboard(event, context) : routeView(event, context.frame);
 }

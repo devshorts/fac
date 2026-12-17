@@ -131,7 +131,7 @@ export interface TuiControls extends TaskGraphControls {
   nudgeSplit(direction: -1 | 1): void;
   /** Restores the default dashboard split and saves that. */
   resetSplit(): void;
-  /** Focuses the dashboard prompt of the selected task. */
+  /** Focuses the prompt of the selected task, in the detail pane or the gate tab. */
   focusPrompt(): void;
   /** Returns keys to the task list; the draft stays. */
   leavePrompt(): void;
@@ -145,7 +145,7 @@ export interface TuiControls extends TaskGraphControls {
   pickGateOption(): void;
   /** Ends typing, keeps the text and returns the keys to the options. */
   finishGateText(): void;
-  /** After the gate was answered or approved: forgets its picks and returns the keys to the list. */
+  /** After the gate was answered or approved: forgets its picks and returns the keys to the list or the tab bar. */
   closeGate(taskId: string): void;
   /** Shows or hides branch, worktree, session and resume in the detail pane. */
   toggleInternals(): void;
@@ -186,7 +186,7 @@ export interface KeyActionDeps extends FeatureDeps<KeyAction>, TaskGraphDeps {
   readonly searching: boolean;
   /** The Overview's selected artifact link; set only while Overview shows one. copy and open act on it. */
   readonly selectedLink: string | undefined;
-  /** The selected task's valid gate on the dashboard, focused or not. */
+  /** The selected task's valid gate, on the dashboard or in the task view, focused or not. */
   readonly gateTarget: GateTarget | undefined;
   /** The state of `gateTarget`; undefined without one. */
   readonly gatePanel: GatePanelState | undefined;

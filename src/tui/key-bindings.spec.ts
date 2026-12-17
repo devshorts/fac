@@ -47,6 +47,8 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
       'diff',
       'input',
       'files-input',
+      'gate-tab',
+      'gate-tab-prompt',
     ];
 
     expect(scopes.map(scope => DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), scope))).toEqual(
@@ -84,6 +86,23 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'gate')).toBe('gate-leave');
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ leftArrow: true }), 'gate')).toBe('gate-leave');
     expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'gate')).toBe('gate-leave');
+  });
+
+  it('moves, picks and submits in the gate tab as on the dashboard', () => {
+    const keys = [
+      ['', inkKey({ upArrow: true })],
+      ['j', inkKey()],
+      ['\r', inkKey({ return: true })],
+      [' ', inkKey()],
+      ['a', inkKey()],
+    ] as const;
+
+    const actionsIn = (scope: KeyScope) => keys.map(([input, key]) => DEFAULT_KEY_BINDINGS.resolve(input, key, scope));
+
+    expect(actionsIn('gate-tab')).toEqual(['gate-up', 'gate-down', 'gate-pick', 'gate-pick', 'gate-submit']);
+    expect(actionsIn('gate-tab')).toEqual(actionsIn('gate'));
+    expect(DEFAULT_KEY_BINDINGS.resolve('m', inkKey(), 'gate-tab')).toBe('focus-prompt');
+    expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'gate-tab')).toBe('nav-back');
   });
 
   it.each(['m', 'r', 'R', 't'])('gives %j no meaning in the gate questions', input => {
@@ -413,6 +432,11 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'gate', expected: 'up/down move  enter pick  a submit  esc back to list  w boards  ? help' },
+    {
+      scope: 'gate-tab',
+      expected: 'up/down move  enter pick  a submit  m message  esc back to tabs  w boards  ? help',
+    },
+    { scope: 'gate-tab-prompt', expected: 'enter send  esc leave prompt' },
     { scope: 'gate-input', expected: 'enter/esc done' },
     { scope: 'gate-confirm', expected: 'y send  n/esc cancel' },
     { scope: 'tabs', expected: 'left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help' },

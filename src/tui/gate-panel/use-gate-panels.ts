@@ -30,7 +30,7 @@ export interface GatePanels {
 }
 
 export interface GatePanelsRequest {
-  /** The selected task's valid gate on the dashboard. */
+  /** The valid gate of the task on screen: the one selected on the dashboard, or open in the task view. */
   readonly selected: GateTarget | undefined;
   /** Every listed task, not only the visible rows. */
   readonly tasks: readonly TaskView[];

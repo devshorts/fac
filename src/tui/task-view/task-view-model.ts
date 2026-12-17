@@ -252,7 +252,7 @@ function shownFileLines(state: Pick<ViewState, 'file' | 'tab'>, files: readonly 
   return shown === undefined ? [] : linesOfTaskFile(files, shown);
 }
 
-/** Lines of the scrollable text of `state.tab`; [] for Overview and for a log with no output. */
+/** Lines of the scrollable text of `state.tab`; [] for Overview, Files, the gate and a log with no output. */
 export function textTabLines(
   state: Pick<ViewState, 'file' | 'tab' | 'toolsExpanded'>,
   content: TextTabContent,
@@ -261,6 +261,7 @@ export function textTabLines(
   switch (state.tab) {
     case 'overview':
     case 'files':
+    case 'gate':
       return [];
     case 'chat':
       return chatLines(content.chat, { width: layout.textWidth, expandTools: state.toolsExpanded });

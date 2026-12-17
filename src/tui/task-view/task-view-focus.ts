@@ -1,3 +1,4 @@
+import type { GatePanelFocus } from '../gate-panel/gate-panel-state.js';
 import type { ViewKeyScope } from '../key-bindings.js';
 import type { MouseEvent } from '../terminal/mouse-events.js';
 import type { DiffWindow } from './files/hunk-selection.js';
@@ -122,6 +123,7 @@ function enterPanel(state: ViewState, tabs: TaskViewTabs): ViewState {
     case 'brief':
     case 'context':
     case 'files':
+    case 'gate':
     case 'log':
       return { ...state, focus: ENTRY_FOCUS[state.tab] };
   }
@@ -264,6 +266,8 @@ function stepPanel(state: ViewState, key: LevelKey, context: FocusContext): View
       return stepFileList(state, key, context);
     case 'files':
       return stepChangeList(state, key, context);
+    case 'gate':
+      return state;
     case 'brief':
     case 'chat':
     case 'log':
@@ -286,7 +290,7 @@ function stepReader(state: ViewState, key: LevelKey, context: FocusContext): Vie
 }
 
 function stepInput(state: ViewState, key: LevelKey, context: FocusContext): ViewState {
-  if (state.tab === 'files') {
+  if (state.tab === 'files' || state.tab === 'gate') {
     return key === 'esc' ? { ...state, focus: 'panel' } : state;
   }
   switch (key) {
@@ -336,8 +340,11 @@ const PANEL_SCOPES: Readonly<Record<ViewTab, ViewKeyScope>> = {
   brief: 'text',
   context: 'context',
   files: 'files',
+  gate: 'gate-tab',
   log: 'text',
 };
+
+const INPUT_SCOPES: Partial<Record<ViewTab, ViewKeyScope>> = { files: 'files-input', gate: 'gate-tab-prompt' };
 
 /** The key scope of the focused level. */
 export function viewKeyScope(state: Pick<ViewState, 'focus' | 'tab'>): ViewKeyScope {
@@ -347,10 +354,19 @@ export function viewKeyScope(state: Pick<ViewState, 'focus' | 'tab'>): ViewKeySc
     case 'reader':
       return state.tab === 'files' ? 'diff' : 'reader';
     case 'input':
-      return state.tab === 'files' ? 'files-input' : 'input';
+      return INPUT_SCOPES[state.tab] ?? 'input';
     case 'panel':
       return PANEL_SCOPES[state.tab];
   }
+}
+
+/** What has the keys in the gate tab. `held` is GatePanels.focus; only its 'typing' counts here. */
+export function gateTabFocus({ focus, tab }: Pick<ViewState, 'focus' | 'tab'>, held: GatePanelFocus): GatePanelFocus {
+  if (tab !== 'gate' || focus !== 'panel') {
+    return 'none';
+  }
+
+  return held === 'typing' ? 'typing' : 'options';
 }
 
 const PANE_FOCUS: Partial<Record<PaneId, ViewState['focus']>> = {
@@ -360,6 +376,7 @@ const PANE_FOCUS: Partial<Record<PaneId, ViewState['focus']>> = {
   'chat-history': 'input',
   'chat-input': 'input',
   'files-input': 'input',
+  'gate-panel': 'panel',
 };
 
 interface WheelRequest {
@@ -391,6 +408,7 @@ function wheelPane(
     case 'dashboard-detail':
     case 'dashboard-list':
     case 'files-input':
+    case 'gate-panel':
       return state;
   }
 }
@@ -406,7 +424,7 @@ function wheel(state: ViewState, target: HitTarget, { delta, context }: WheelReq
     return moveInCard(state, card, { delta, context, lines: WHEEL_LINES });
   }
   const view = viewOfPane(pane);
-  if (view === undefined || view === 'overview' || isOverviewPane(pane)) {
+  if (view === undefined || view === 'gate' || view === 'overview' || isOverviewPane(pane)) {
     return state;
   }
   const window = { ...context, ...context.others[view] };

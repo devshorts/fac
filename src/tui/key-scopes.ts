@@ -1,6 +1,7 @@
 /**
  * Where a key applies, and the top-level names keybindings.yml uses.
  * dashboard: the task list. prompt: the quick prompt in the dashboard detail pane. gate: the gate's questions there.
+ * gate-tab: the gate's questions in the task view. gate-tab-prompt: the prompt under them.
  * gate-input: your own answer to one. gate-confirm: the "Send <n> of <m> answers for <id>?" prompt.
  * confirm: the "Approve <stage> for <id>?" prompt. help: the ? overlay.
  * context: the list of task folder documents in the task view. reader: the document opened from it.
@@ -17,6 +18,8 @@ export const KEY_SCOPES = [
   'gate',
   'gate-input',
   'gate-confirm',
+  'gate-tab',
+  'gate-tab-prompt',
   'tabs',
   'overview',
   'text',
@@ -51,4 +54,4 @@ export const VIEW_TASK_KEY_SCOPES: readonly KeyScope[] = [
 export const TASK_KEY_SCOPES: readonly KeyScope[] = ['dashboard', ...VIEW_TASK_KEY_SCOPES];
 
 /** Every scope where the keys that act on no task work. */
-export const GENERAL_KEY_SCOPES: readonly KeyScope[] = [...TASK_KEY_SCOPES, 'gate'];
+export const GENERAL_KEY_SCOPES: readonly KeyScope[] = [...TASK_KEY_SCOPES, 'gate', 'gate-tab'];

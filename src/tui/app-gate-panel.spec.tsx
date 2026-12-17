@@ -197,7 +197,7 @@ describe('the keys of the gate questions', () => {
     const screen = await GateScreen.open(GateFixture.validGate('plan'));
 
     await screen.h.press(KEYS.right, KEYS.down, '?');
-    expect(screen.h.frame()).toContain('In the task list: gate questions');
+    expect(screen.h.frame()).toContain('Gate questions: task list and Input tab');
 
     await screen.h.press(KEYS.esc);
     expect(screen.h.footerRow().trim()).toBe(GATE_FOOTER);

@@ -36,9 +36,38 @@ describe('failures a stage escalates on', () => {
   it.each([
     { name: 'a rebase conflict', stage: 'ship', result: CONFLICT },
     { name: 'a failure sent to a stage without escalate', stage: 'check', result: FAIL },
-    { name: 'a crash', stage: 'build', result: { kind: 'error', reason: 'exit 1' } },
   ] as const)('$name does not count', ({ stage, result }) => {
     expect(apply(EngineFixtures.task({ stage }), result as StageResult)).not.toHaveProperty('stageFailures');
+  });
+
+  it('a run error on a stage that escalates runs the stage again on its next step, then fails', () => {
+    const error: StageResult = { kind: 'error', reason: 'intake exited with code 1' };
+
+    const once = apply(EngineFixtures.task({ stage: 'build' }), error);
+    const spent = apply(once, error);
+
+    expect(once).toMatchObject({
+      stage: 'build',
+      status: 'ready',
+      stageFailures: { build: 1 },
+      cycles: 0,
+      note: 'intake exited with code 1; running it again on the next step',
+    });
+
+    expect(spent).toMatchObject({ stage: 'build', status: 'failed', stageFailures: { build: 1 }, note: error.reason });
+  });
+
+  it('a run error on a stage that left the workflow fails the task', () => {
+    const after = apply(EngineFixtures.task({ stage: 'gone' }), { kind: 'error', reason: 'unknown stage "gone"' });
+
+    expect(after).toMatchObject({ status: 'failed', note: 'unknown stage "gone"' });
+  });
+
+  it('a run error on a stage without escalate fails the task at once', () => {
+    const after = apply(EngineFixtures.task({ stage: 'lint' }), { kind: 'error', reason: 'exit 1' });
+
+    expect(after).toMatchObject({ status: 'failed', note: 'exit 1' });
+    expect(after).not.toHaveProperty('stageFailures');
   });
 
   it('a stage without onFail runs again until its last step has failed too', () => {

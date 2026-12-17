@@ -13,7 +13,7 @@ import {
 import { remainingConflictFix, startConflictFix } from './conflict-fix.js';
 import { settleLowEffortFix, startLowEffortFix } from './low-effort-fix.js';
 import { RESUMABLE_STATUSES, resumeFromProblem, stagesBetween } from './resume-stage.js';
-import { nextStage, requireStage } from './stage-lookup.js';
+import { findStage, nextStage, requireStage } from './stage-lookup.js';
 
 type Transition = { task: TaskState; effect: InboxEffect };
 
@@ -103,14 +103,33 @@ function countStageFailure(task: TaskState, stage: Stage): TaskState {
   return { ...task, stageFailures: { ...task.stageFailures, [stage.name]: failures } };
 }
 
-/** A failed stage without onFail: runs again until its last escalation step has failed too, then waits for a person. */
-function retryOrBlock(task: TaskState, stage: Stage, lastFailure: StageFailure): TaskState {
+/** The task, counted and ready to run the stage on its next escalation step; undefined once the last step has failed. */
+function escalated(task: TaskState, stage: Stage): TaskState | undefined {
   if ((task.stageFailures?.[stage.name] ?? 0) >= lastEscalation(stage)) {
-    return { ...task, lastFailure, status: 'blocked', note: lastFailure.reason };
+    return undefined;
   }
   const { note: _note, ...rest } = countStageFailure(task, stage);
 
-  return { ...rest, lastFailure, status: 'ready', pendingFeedback: lastFailure.context };
+  return { ...rest, status: 'ready' };
+}
+
+/** A failed stage without onFail: runs again until its last escalation step has failed too, then waits for a person. */
+function retryOrBlock(task: TaskState, stage: Stage, lastFailure: StageFailure): TaskState {
+  const next = escalated(task, stage);
+
+  return next === undefined
+    ? { ...task, lastFailure, status: 'blocked', note: lastFailure.reason }
+    : { ...next, lastFailure, pendingFeedback: lastFailure.context };
+}
+
+/** A run error, such as a model the runner cannot serve, moves an escalating stage to its next step; otherwise the task fails. */
+function applyError(task: TaskState, workflow: Workflow, result: Extract<StageResult, { kind: 'error' }>): TaskState {
+  const failed: TaskState = { ...task, status: 'failed', note: result.reason };
+  // The driver reports a stage that left the workflow as an error too; that task can only fail.
+  const stage = findStage(workflow, task.stage);
+  const next = stage === undefined ? undefined : escalated(task, stage);
+
+  return next === undefined ? failed : { ...next, note: `${result.reason}; running it again on the next step` };
 }
 
 function loopBack(
@@ -207,7 +226,7 @@ function applyResult(task: TaskState, workflow: Workflow, result: StageResult): 
     case 'blocked':
       return applyBlocked(task, result);
     case 'error':
-      return { ...task, status: 'failed', note: result.reason };
+      return applyError(task, workflow, result);
     case 'stopped':
       return { ...task, status: 'paused', note: 'stopped by user' };
     case 'skipped':

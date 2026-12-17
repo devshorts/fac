@@ -207,7 +207,8 @@ const personaFields = {
   writes: z.array(z.string()).optional(),
   /**
    * The runner and model to move to as the stage's work fails. A failure of a later stage whose onFail names this stage
-   * counts, and so does this stage's own failure when it has no onFail. Crashes and rebase conflicts do not.
+   * counts, and so does this stage's own failure when it has no onFail. A run error of this stage always counts.
+   * Rebase conflicts do not.
    */
   escalate: EscalationSchema.optional(),
 };

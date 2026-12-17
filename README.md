@@ -217,7 +217,7 @@ any runner, so a stage can start on a local model and end on a frontier one.
 - **What counts**: a later stage that fails and names this stage in `onFail`, such as a review that rejects the build.
   For a stage without `onFail`, its own failure counts too, such as a persona that did not write its file; the stage then
   runs again until its last step has failed, and only then blocks.
-- **What does not count**: a crash, such as a stopped Ollama server, and a rebase conflict.
+- **A run error counts too**: a stopped Ollama server or a model it does not have fails the run at once, and the stage moves to its next step. A rebase conflict never counts.
 - **The count lasts for the whole task.** The last step reached stays in force, ahead of `lowEffort`, also after a resume.
 - **Loop limits still apply**: `maxLoops` and `maxCycles` (default 2) can block the task before a later step is reached.
 - **A step** sets `runner`, `model`, `effort` or several of them. Without `runner` it keeps the persona's; a step that

@@ -39,8 +39,9 @@
 #     - { after: 2, model: opus, effort: high }
 # `after` counts failures over the whole task: each time a later stage fails and its onFail names this stage,
 # and, for a stage without onFail, each time the stage itself fails, e.g. its persona wrote no file or gave no
-# verdict. Such a stage runs again until its last step has failed too. Crashes and rebase conflicts do not
-# count. The last step reached stays in force, ahead of lowEffort. A step without `runner` keeps the persona's.
+# verdict. Such a stage runs again until its last step has failed too. A run error, such as a model the runner
+# cannot serve, counts and moves the stage to its next step; a rebase conflict never counts. The last step
+# reached stays in force, ahead of lowEffort. A step without `runner` keeps the persona's.
 #
 # Each task has a size: small, medium or large. `fac new --size` sets it; otherwise intake picks
 # it with a `SIZE: SMALL|MEDIUM|LARGE` line. `sizes` lists the sizes a stage runs for (absent = all);

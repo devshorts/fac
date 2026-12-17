@@ -39,7 +39,8 @@ export type StageResult =
 
 /**
  * transitions.ts: pure. Rules:
- * error -> failed (note=reason).
+ * error -> failed (note=reason), unless the stage escalates and stageFailures[stage] is below its last step: then
+ *   stageFailures[stage]+1, same stage, status ready.
  * stopped -> paused (note "stopped by user").
  * fail + onFail -> loops[stage]+1; if > maxLoops -> blocked, else stage=onFail, status ready,
  *   pendingFeedback = failureContext, conflictFix removed.

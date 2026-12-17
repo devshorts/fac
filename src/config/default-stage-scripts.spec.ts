@@ -933,6 +933,21 @@ describe('shipped merge stage vars.mergeCheck', () => {
     expect(mergeCalls()).toEqual([mergeCall()]);
   });
 
+  it('runs the checks with the git config of the repo when signing fails', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });
+    new BrokenGitSetup(stage.repo).failSigning();
+
+    const result = await stage.runStage('merge', {
+      allowUnsignedCommits: 'true',
+      mergeCheck: 'test "$(git config commit.gpgsign)" = true',
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(mergeCalls()).toEqual([mergeCall()]);
+  });
+
   it('checks again on the new base when the base moved during the check', async () => {
     commitCleanChanges();
     stage.gh.update({ prNumber: 7, checks: 'none' });

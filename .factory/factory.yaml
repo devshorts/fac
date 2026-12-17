@@ -234,9 +234,9 @@ stages:
     maxLoops: 1
     run: |
       set -eu
-      # Commit signing fails while the signing agent is locked; with vars.allowUnsignedCommits on, rebase unsigned instead.
+      # Commit signing fails while the signing agent is locked; with vars.allowUnsignedCommits on, this script's own git commits unsigned.
       if [ "${FAC_VAR_ALLOW_UNSIGNED_COMMITS:-}" = true ] && ! git commit-tree -S -m probe "$(git hash-object -t tree /dev/null)" >/dev/null 2>&1; then
-        export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=false
+        git() { command git -c commit.gpgsign=false "$@"; }
       fi
       require_commits_since() {
         if [ "$(git rev-list --count "$1..HEAD")" -eq 0 ]; then
@@ -312,10 +312,6 @@ stages:
     exclusive: true
     run: |
       set -eu
-      # Commit signing fails while the signing agent is locked; with vars.allowUnsignedCommits on, rebase unsigned instead.
-      if [ "${FAC_VAR_ALLOW_UNSIGNED_COMMITS:-}" = true ] && ! git commit-tree -S -m probe "$(git hash-object -t tree /dev/null)" >/dev/null 2>&1; then
-        export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=false
-      fi
       git fetch origin "$FAC_BASE_BRANCH" >&2
       pull_request="$(gh pr view "$FAC_BRANCH" --json state,baseRefName,headRefOid --jq '.state + " " + .baseRefName + " " + .headRefOid')"
       if [ "${pull_request%% *}" = MERGED ]; then

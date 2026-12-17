@@ -42,6 +42,7 @@ afterEach(async () => {
 });
 
 class RecordingControls implements TuiControls {
+  allToggles = 0;
   readonly approvals: PendingApproval[] = [];
   readonly armed: { taskId: string; notice: string }[] = [];
   changeRefreshes = 0;
@@ -82,6 +83,7 @@ class RecordingControls implements TuiControls {
   splitResets = 0;
   readonly stagePickers: Array<{ taskId: string; stages: readonly string[] }> = [];
   statusClears = 0;
+  taskGraphToggles = 0;
 
   readonly advanceFile = (): void => undefined;
 
@@ -241,7 +243,9 @@ class RecordingControls implements TuiControls {
     this.graphTabSwitches += 1;
   }
 
-  readonly toggleAll = (): void => undefined;
+  toggleAll(): void {
+    this.allToggles += 1;
+  }
 
   toggleInternals(): void {
     this.internalsToggles += 1;
@@ -249,6 +253,10 @@ class RecordingControls implements TuiControls {
 
   toggleMouse(): void {
     this.mouseToggles += 1;
+  }
+
+  toggleTaskGraph(): void {
+    this.taskGraphToggles += 1;
   }
 }
 
@@ -277,6 +285,7 @@ async function press(
     newTaskStep: undefined,
     armedCancel: undefined,
     searching: false,
+    taskGraphShown: false,
     selectedLink: undefined,
     gateTarget: undefined,
     firstKey: dashboardKeys(DEFAULT_KEY_BINDINGS),
@@ -320,6 +329,46 @@ describe('reorder keys during a search', () => {
       expect(controls.selected).toEqual([]);
     }
   );
+});
+
+describe('task graph keys', () => {
+  it.each([
+    { name: 'says nothing without a search', deps: {}, notices: [] },
+    {
+      name: 'says when the graph shows',
+      deps: { searching: true },
+      notices: ['The graph shows once the search is cleared (press esc).'],
+    },
+    {
+      name: 'says that the flat list stays',
+      deps: { searching: true, taskGraphShown: true },
+      notices: ['The flat list stays once the search is cleared (press esc).'],
+    },
+    {
+      name: 'names no key when none clears the search',
+      deps: { searching: true, firstKey: dashboardKeys(customKeys({ dashboard: { 'clear-search': [] } })) },
+      notices: ['The graph shows once the search is cleared.'],
+    },
+  ])('v switches the list and $name', async ({ deps, notices }) => {
+    const { controls } = await press(harness(), { action: 'toggle-task-graph', deps });
+
+    expect(controls.taskGraphToggles).toBe(1);
+    expect(controls.notices).toEqual(notices);
+  });
+
+  it('A leaves the done tasks to the graph and says which ones it shows', async () => {
+    const { controls } = await press(harness(), { action: 'all', deps: { taskGraphShown: true } });
+
+    expect(controls.allToggles).toBe(0);
+    expect(controls.notices).toEqual(['The graph shows done tasks only while an open task waits for them.']);
+  });
+
+  it.each([{}, { taskGraphShown: true, searching: true }])('A shows or hides done tasks with %j', async deps => {
+    const { controls } = await press(harness(), { action: 'all', deps });
+
+    expect(controls.allToggles).toBe(1);
+    expect(controls.notices).toEqual([]);
+  });
 });
 
 describe('dashboard pane keys', () => {

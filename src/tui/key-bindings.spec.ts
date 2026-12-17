@@ -96,6 +96,17 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.footer('dashboard')).toContainEqual({ key: '</>/=', label: 'list height' });
   });
 
+  it('switches the task list to a graph with v from the list only', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('v', inkKey(), 'dashboard')).toBe('toggle-task-graph');
+    expect(DEFAULT_KEY_BINDINGS.resolve('v', inkKey(), 'tabs')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.footer('dashboard')).toContainEqual({ key: 'v', label: 'task graph' });
+
+    expect(DEFAULT_KEY_BINDINGS.helpRows('list')).toContainEqual({
+      key: 'v',
+      description: 'Show the tasks as a dependency graph, or as a flat list again',
+    });
+  });
+
   it('opens the graph with g from the list only, and scrolls or closes it inside', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('g', inkKey(), 'dashboard')).toBe('graph');
     expect(DEFAULT_KEY_BINDINGS.resolve('g', inkKey(), 'tabs')).toBeUndefined();
@@ -335,7 +346,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     {
       scope: 'dashboard',
       expected:
-        'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help  g graph  </>/= list height',
+        'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help  v task graph  g graph  </>/= list height',
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'gate', expected: 'up/down move  esc back to list  ? help' },

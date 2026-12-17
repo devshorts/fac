@@ -2,10 +2,22 @@ import type { DashboardGroup, DashboardRow } from '../../views/task-order.js';
 
 import { listWindow } from '../screen-layout.js';
 
-/** One line of the task list: a group heading, or a task with its index in the dashboard rows. */
+/** One line of the task list. A link line holds only graph lines, between the tasks they connect. */
 export type TaskListEntry =
   | { readonly kind: 'heading'; readonly text: string }
-  | { readonly kind: 'task'; readonly row: DashboardRow; readonly index: number };
+  | { readonly kind: 'link'; readonly lanes: string }
+  | {
+      readonly kind: 'task';
+      readonly row: DashboardRow;
+      /** Place of the task among the tasks of the list. */
+      readonly index: number;
+      /** Set in the graph only. */
+      readonly node?: {
+        readonly lanes: string;
+        /** Id of the task this one is a part of; set when that task is done. */
+        readonly parent?: string;
+      };
+    };
 
 /** The active group sits under the card title, so only the queue and done groups get a heading. */
 const GROUP_HEADINGS: Readonly<Record<DashboardGroup, string | undefined>> = {
@@ -30,8 +42,12 @@ export function taskListEntries(rows: readonly DashboardRow[]): TaskListEntry[] 
 }
 
 /** The entries that fit in `height` lines, scrolled so the task at `selectedIndex` stays in view. */
-export function taskListWindow(rows: readonly DashboardRow[], selectedIndex: number, height: number): TaskListEntry[] {
-  return listWindow(taskListEntries(rows), entry => entry.kind === 'task' && entry.index === selectedIndex, height);
+export function taskListWindow(
+  entries: readonly TaskListEntry[],
+  selectedIndex: number,
+  height: number
+): TaskListEntry[] {
+  return listWindow(entries, entry => entry.kind === 'task' && entry.index === selectedIndex, height);
 }
 
 /**

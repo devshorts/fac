@@ -1,6 +1,6 @@
 import type { TaskView } from '../engine/engine-contracts.js';
-import type { DashboardRow } from '../views/task-order.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
+import type { TaskListContent } from './dashboard/task-list-content.js';
 import type { OverviewLayout } from './overview-layout.js';
 import type { OverviewWindows } from './task-view/overview-windows.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
@@ -189,19 +189,19 @@ export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
 
 export function buildDashboardFrame(request: {
   size: TerminalSize;
-  rows: readonly DashboardRow[];
+  content: TaskListContent;
   selected: TaskView | undefined;
   split: DashboardSplit;
 }): DashboardFrame {
-  const { size, rows, selected, split } = request;
+  const { size, content, selected, split } = request;
   const layout = dashboardLayout(size, split);
 
   const index = Math.max(
-    rows.findIndex(row => row.view === selected),
+    content.rows.findIndex(row => row.view === selected),
     0
   );
 
-  const lineTasks = taskListWindow(rows, index, layout.listRows).map(entry =>
+  const lineTasks = taskListWindow(content.entries, index, layout.listRows).map(entry =>
     entry.kind === 'task' ? entry.index : undefined
   );
 

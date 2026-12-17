@@ -57,6 +57,7 @@ export interface TaskViewOptions {
   gateQuestionCount?: number;
   queueRank?: string;
   dependsOn?: string[];
+  parent?: string;
   hold?: Hold;
   loops?: TaskState['loops'];
   lastFailure?: StageFailure;
@@ -96,6 +97,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       ...(options.size === undefined ? {} : { size: options.size }),
       ...(options.queueRank === undefined ? {} : { queueRank: options.queueRank }),
       dependsOn: options.dependsOn ?? [],
+      ...(options.parent === undefined ? {} : { parent: options.parent }),
       ...(options.hold === undefined ? {} : { hold: options.hold }),
       createdAt: CREATED_AT,
       updatedAt: options.updatedAt ?? CREATED_AT,

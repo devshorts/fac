@@ -256,6 +256,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | s                            | kill the running stage now; the task pauses                                                                                                                                       |
 | W                            | remove the task worktree (the branch is kept)                                                                                                                                     |
 | A                            | show or hide done and cancelled tasks                                                                                                                                             |
+| v                            | switch the task list between the flat list and a graph of which task waits for which                                                                                              |
 | g                            | show the workflow graph; up/down scroll it, left/right switch between the workflow and files tabs                                                                                 |
 | D                            | show the decisions on every task, newest first; up/down scroll them, left/right show one task or all tasks                                                                        |
 | ?                            | show help                                                                                                                                                                         |
@@ -283,6 +284,13 @@ The list shows tasks that need you or have an agent at work first, then the queu
 order fac will start it, then done and cancelled tasks (press `A`). Tasks that wait on you show how many questions
 they ask, such as `2 questions`, or what they wait for, such as `approve plan`. In a narrow list, the size column
 hides while a question count shows.
+
+Press `v` to show the list as a graph, in the style of tig. Each task sits below the tasks it waits for, with a line
+from a task down to the tasks that wait for it. The `o` of a row has the color of its status: green while an agent
+works, yellow when the task needs you, dim when it is done. The tasks linked to the selected one, in either
+direction, show in cyan. `(part of T-008)` after a title names the task it was split from, once that task is done. A
+done task shows only while an open task waits for it. While a search is active the list is flat. fac starts with the
+flat list.
 
 The selected task's detail shows under the list. The list takes two fifths of the rows, or more when the running tasks
 need them, and the detail keeps at least 10. A terminal shorter than 24 rows shows only the list, and enter opens the

@@ -44,8 +44,13 @@ export interface PickedStage {
   readonly stage: string;
 }
 
+export interface TaskGraphControls {
+  /** Switches the task list between the flat list and the dependency graph. */
+  toggleTaskGraph(): void;
+}
+
 /** What the key handlers may do to the screen. */
-export interface TuiControls {
+export interface TuiControls extends TaskGraphControls {
   notify(text: string): void;
   notifyError(text: string): void;
   /** Empties the status row; a cancel that is armed or being checked is aborted instead, which says so there. */
@@ -128,7 +133,12 @@ export interface TuiControls {
   disarmCancel(): void;
 }
 
-export interface KeyActionDeps {
+export interface TaskGraphDeps {
+  /** The task list is in graph mode, also while a search shows it flat. */
+  readonly taskGraphShown: boolean;
+}
+
+export interface KeyActionDeps extends TaskGraphDeps {
   readonly app: FactoryAppApi;
   readonly selected: TaskView | undefined;
   /** The file the next press of the file action opens. */
@@ -343,17 +353,22 @@ function queuePosition(app: FactoryAppApi, taskId: string): { position: number; 
   return { position, length: queue.length };
 }
 
-/** A move by one place can pass a task the search hides, so the user would not see where the task went. */
-function reorderBlockedBySearch(clearKey: string | undefined): string {
-  const press = clearKey === undefined ? '' : ` (press ${clearKey})`;
+/** " (press esc)" with the key that clears the search; empty when none does. */
+function clearSearchHint(deps: KeyActionDeps): string {
+  const key = deps.firstKey('clear-search', 'dashboard');
 
-  return `Clear the search first${press}: it may hide queued tasks.`;
+  return key === undefined ? '' : ` (press ${key})`;
+}
+
+/** A move by one place can pass a task the search hides, so the user would not see where the task went. */
+function reorderBlockedBySearch(deps: KeyActionDeps): string {
+  return `Clear the search first${clearSearchHint(deps)}: it may hide queued tasks.`;
 }
 
 /** Moves the selected queued task; the selection follows it. Does nothing during a search. */
 function moveSelectedQueued(deps: KeyActionDeps, move: QueueMove): void {
   if (deps.searching) {
-    deps.controls.notify(reorderBlockedBySearch(deps.firstKey('clear-search', 'dashboard')));
+    deps.controls.notify(reorderBlockedBySearch(deps));
 
     return;
   }
@@ -374,6 +389,26 @@ function moveSelectedQueued(deps: KeyActionDeps, move: QueueMove): void {
   deps.controls.select(task.id);
   const after = queuePosition(deps.app, task.id);
   deps.controls.notify(`Moved ${task.id} to ${after.position} of ${after.length}.`);
+}
+
+/** During a search the list stays flat, so the status row says what the key changed. */
+function toggleTaskGraph(deps: KeyActionDeps): void {
+  deps.controls.toggleTaskGraph();
+  if (!deps.searching) {
+    return;
+  }
+  const next = deps.taskGraphShown ? 'The flat list stays' : 'The graph shows';
+
+  deps.controls.notify(`${next} once the search is cleared${clearSearchHint(deps)}.`);
+}
+
+function toggleAll(deps: KeyActionDeps): void {
+  if (deps.taskGraphShown && !deps.searching) {
+    deps.controls.notify('The graph shows done tasks only while an open task waits for them.');
+
+    return;
+  }
+  deps.controls.toggleAll();
 }
 
 function requestApproval(deps: KeyActionDeps): void {
@@ -524,6 +559,7 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   'prev-card': false,
   'show-log': false,
   'toggle-mouse': false,
+  'toggle-task-graph': false,
   'help-close': false,
   approve: false,
   reply: false,
@@ -649,6 +685,9 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     'toggle-mouse': () => {
       controls.toggleMouse();
     },
+    'toggle-task-graph': () => {
+      toggleTaskGraph(deps);
+    },
     'help-close': () => {
       controls.closeHelp();
     },
@@ -689,7 +728,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
       return `Removed the worktree of ${id}.`;
     }),
     all: () => {
-      controls.toggleAll();
+      toggleAll(deps);
     },
     search: () => {
       controls.openSearch();

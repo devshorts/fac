@@ -57,9 +57,8 @@ const PROMPT_FOOTER = 'esc leave prompt';
 const TEXT_ENTRY_MARKERS = [LINE_INPUT_HINT, SEARCH_HINT, NEW_TASK_TEXT_FOOTER, CHAT_INPUT_FOOTER, PROMPT_FOOTER];
 const TAB_LABEL = /^ (Overview|Chat|Brief|Context \(\d+\)|Files|Log) $/;
 const TAB_STRIP = /^ Overview +Chat +Brief /;
-/** A task-list row: the border, a space, the three-column gutter, then the id. */
-const SELECTED_ROW = /^│ [ !\d]{3}(T-\d{3}) /;
-const TASK_ID_COLUMN = 5;
+/** A task-list row: the border, a space, the three-column gutter or the graph lines, then the id. */
+const TASK_ROW = /^(│ [ !\do|/\\.-]+?)(T-\d{3}) /;
 
 export interface TuiHarnessOptions {
   readonly size?: Partial<TerminalSize>;
@@ -243,11 +242,14 @@ export class TuiHarness {
   selectedTaskId(): string | undefined {
     const frame = this.styledFrame();
 
-    const row = frame.rows.findIndex(
-      (text, index) => SELECTED_ROW.test(text) && frame.styleAt(index, TASK_ID_COLUMN).bg === this.selectionFill
-    );
+    for (const [index, text] of frame.rows.entries()) {
+      const [, beforeId = '', taskId] = TASK_ROW.exec(text) ?? [];
+      if (taskId !== undefined && frame.styleAt(index, beforeId.length).bg === this.selectionFill) {
+        return taskId;
+      }
+    }
 
-    return SELECTED_ROW.exec(frame.rows[row] ?? '')?.[1];
+    return undefined;
   }
 
   /** Renders App at the harness size; call after writing files so the first frame sees them. */

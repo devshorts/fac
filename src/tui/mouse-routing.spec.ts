@@ -4,6 +4,7 @@ import type { MouseEvent } from './terminal/mouse-events.js';
 
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { dashboardRows } from '../views/task-order.js';
+import { flatListContent } from './dashboard/task-list-content.js';
 import { type MouseRouteContext, routeMouse } from './mouse-routing.js';
 import { taskViewPaneBoxes } from './screen-layout.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
@@ -17,7 +18,7 @@ const VIEWS = [FIRST_VIEW, taskView('T-002', { status: 'paused' })];
 
 const DASHBOARD = buildDashboardFrame({
   size: SIZE,
-  rows: dashboardRows(VIEWS, false),
+  content: flatListContent(dashboardRows(VIEWS, false)),
   selected: VIEWS[0],
   split: { ratio: undefined, runningLines: 0 },
 });

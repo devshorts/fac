@@ -23,15 +23,15 @@ import { summarizeChanges } from '../views/change-size.js';
 import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
 import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
-import { dashboardRows } from '../views/task-order.js';
+import { type DashboardRow, dashboardRows } from '../views/task-order.js';
 import { clampIndex } from './clamp.js';
 import { type Clipboard, pbcopyClipboard } from './clipboard.js';
 import { Dashboard } from './dashboard/dashboard.js';
 import { buildDetailPane, gateTargetOf } from './dashboard/detail-pane.js';
 import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
-import { filterRows } from './dashboard/task-filter.js';
 import { runningListLines } from './dashboard/task-list-window.js';
+import { useTaskList } from './dashboard/use-task-list.js';
 import { useWorktreeChanges } from './dashboard/use-worktree-changes.js';
 import { DecisionsOverlay, decisionsView, nextDecisionsFilter } from './decisions-overlay.js';
 import { suspendingHandoff, type TerminalHandoff } from './editor-launch.js';
@@ -144,8 +144,8 @@ const LIST_SCREEN: Screen = { kind: 'list' };
 const DETAIL_HIDDEN_NOTICE = `Make the terminal at least ${DASHBOARD_STACK_MIN_ROWS} rows tall to show the detail pane.`;
 
 /** The task with the id, else the first one. */
-function selectedIn(visible: readonly TaskViewData[], taskId: string | undefined): TaskViewData | undefined {
-  return visible.find(view => view.task.id === taskId) ?? visible[0];
+function selectedIn(rows: readonly DashboardRow[], taskId: string | undefined): TaskViewData | undefined {
+  return (rows.find(row => row.view.task.id === taskId) ?? rows[0])?.view;
 }
 
 function selectionAfterMove(visible: readonly TaskViewData[], selected: TaskViewData | undefined, delta: number) {
@@ -287,9 +287,10 @@ export function App({
   }, [mouse, mouseOn]);
 
   const allRows = useMemo(() => dashboardRows(views, showAll), [views, showAll]);
-  const rows = useMemo(() => filterRows(allRows, search), [allRows, search]);
-  const visible = useMemo(() => rows.map(row => row.view), [rows]);
-  // Every row, so that typing a search does not move the divider.
+  const taskList = useTaskList(views, { showAll, search });
+  const { content } = taskList;
+  const visible = useMemo(() => content.rows.map(row => row.view), [content]);
+  // Every row of the flat list, so that neither a search nor the graph moves the divider.
   const runningLines = useMemo(() => runningListLines(allRows), [allRows]);
   const bodyRows = dashboardBodyRows(size.rows);
 
@@ -323,7 +324,7 @@ export function App({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads the inboxes
   const allDecisions = useMemo(() => (decisionsOpen ? app.allDecisions() : []), [app, decisionsOpen, tick]);
   const decisions = decisionsView(allDecisions, mode.kind === 'decisions' ? mode.taskId : undefined);
-  const selected = selectedIn(visible, selectedId);
+  const selected = selectedIn(content.rows, selectedId);
   const viewed = screen.kind === 'view' ? views.find(view => view.task.id === screen.taskId) : undefined;
   const current = viewed ?? selected;
   const changes = useWorktreeChanges({ app, view: current, refresh: changesRefresh, timers, onError: notifyError });
@@ -368,7 +369,7 @@ export function App({
     frame !== undefined &&
     shownFile(frame.shown, detail.files) === mode.keyFile;
 
-  const dashboard = buildDashboardFrame({ size, rows, selected, split: { ratio: split.ratio, runningLines } });
+  const dashboard = buildDashboardFrame({ size, content, selected, split: { ratio: split.ratio, runningLines } });
   const detailShown = dashboard.layout.arrangement === 'stacked';
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
@@ -433,7 +434,7 @@ export function App({
           changeSize: changes?.kind === 'read' ? summarizeChanges(changes.changes) : undefined,
           now: env.now(),
           internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
-          queue: rows.find(row => row.view === selected) ?? {},
+          queue: content.rows.find(row => row.view === selected) ?? {},
           openKey: keyBindings.firstKey('open-view', 'dashboard'),
           layout: dashboard.layout,
           stored: detailScroll,
@@ -512,8 +513,7 @@ export function App({
   /** Filters the list as the search is typed. The keys stay in the input, whatever task becomes selected. */
   const changeSearch = (text: string) => {
     const next = text.trim();
-    const matches = filterRows(allRows, next).map(row => row.view);
-    const match = selectedIn(matches, selected?.task.id ?? selectedId);
+    const match = selectedIn(taskList.contentFor(next).rows, selected?.task.id ?? selectedId);
     setSearch(next);
 
     if (match !== undefined && match.task.id !== selected?.task.id) {
@@ -619,6 +619,7 @@ export function App({
       }
       setMode({ kind: 'browse' });
     },
+    toggleTaskGraph: taskList.toggleMode,
     toggleAll: () => {
       setShowAll(value => !value);
     },
@@ -746,6 +747,7 @@ export function App({
       newTaskStep: mode.kind === 'new-task' ? mode.step : undefined,
       armedCancel: cancel.armed,
       searching: search.length > 0,
+      taskGraphShown: taskList.mode === 'graph',
       firstKey: (named, at = scope) => keyBindings.firstKey(named, at),
       selectedLink: selectedLinkOf(frame),
       gateTarget,
@@ -1087,7 +1089,7 @@ export function App({
 
     return (
       <Dashboard
-        rows={rows}
+        content={content}
         selected={selected}
         showAll={showAll}
         search={search}

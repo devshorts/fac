@@ -11,6 +11,7 @@ import { DEFAULT_KEY_BINDINGS } from '../key-binding-set.js';
 import { KeyBindingsProvider } from '../key-bindings-context.js';
 import { dashboardLayout } from '../screen-layout.js';
 import { ThemeContext, themeFor } from '../text/theme.js';
+import { flatListContent } from './task-list-content.js';
 import { TaskList } from './task-list.js';
 
 const TITLE = 'Export sessions as a nightly archive';
@@ -29,7 +30,7 @@ function listRows(views: readonly TaskView[], size: TerminalSize): { rows: strin
     <KeyBindingsProvider keyBindings={DEFAULT_KEY_BINDINGS}>
       <ThemeContext.Provider value={themeFor('truecolor')}>
         <TaskList
-          rows={dashboardRows(views, false)}
+          content={flatListContent(dashboardRows(views, false))}
           selectedId={views[0]?.task.id}
           showAll={false}
           search=""

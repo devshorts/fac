@@ -73,6 +73,7 @@ export type KeyAction =
   | 'talk'
   | 'toggle-internals'
   | 'toggle-mouse'
+  | 'toggle-task-graph'
   | 'toggle-tools'
   | 'up';
 
@@ -815,6 +816,14 @@ const TASK_KEY_ROWS: readonly KeyBinding[] = [
     keys: ['M'],
     description: 'Mouse on/off; while on, Option-drag selects text in iTerm2',
     helpSection: 'everywhere',
+  },
+  {
+    action: 'toggle-task-graph',
+    scopes: DASHBOARD,
+    keys: ['v'],
+    description: 'Show the tasks as a dependency graph, or as a flat list again',
+    footer: { label: 'task graph', order: 1 },
+    helpSection: 'list',
   },
   {
     action: 'graph',

@@ -9,9 +9,9 @@ import { clipSpans, truncateSpans, truncateText } from '../text/word-wrap.js';
 
 /** The longest size, medium, plus two spaces. */
 const SIZE_WIDTH = 8;
-const ID_WIDTH = 7;
+export const ID_WIDTH = 7;
 const GUTTER_WIDTH = 3;
-const COLUMN_GAP = 2;
+export const COLUMN_GAP = 2;
 /** Longest status, stage or waiting text shown before it is cut with an ellipsis. */
 const COLUMN_TEXT_CAP = 16;
 /**
@@ -19,7 +19,7 @@ const COLUMN_TEXT_CAP = 16;
  * count keeps its full width.
  */
 const MIN_COLUMN_WIDTH = 8;
-const MIN_TITLE_WIDTH = 20;
+export const MIN_TITLE_WIDTH = 20;
 
 /** A task list row and its waiting text, built by `taskRowEntries`. */
 export interface TaskRowEntry {
@@ -87,6 +87,24 @@ function shrinkToRoom(fitted: SizedWidths, narrowest: SizedWidths, room: number)
   return shrunk;
 }
 
+function fittedStageStatus(rows: readonly DashboardRow[]): Pick<SizedWidths, 'stage' | 'status'> {
+  return {
+    status: fittedWidth(rows.map(rowStatusLabel)),
+    stage: fittedWidth(rows.map(row => row.view.task.stage)),
+  };
+}
+
+/** Widths of the stage and status columns, sized as `taskRowColumns` does, when no other column shares `room`. */
+export function stageStatusWidths(
+  rows: readonly DashboardRow[],
+  room: number
+): Pick<TaskRowColumns, 'stage' | 'status'> {
+  const fitted: SizedWidths = { ...fittedStageStatus(rows), waiting: 0 };
+  const { stage, status } = shrinkToRoom(fitted, narrowestWidths(fitted, 0), room);
+
+  return { stage, status };
+}
+
 /**
  * Column widths shared by every row of the list: status, stage and waiting fit their longest text (capped at 16),
  * then the widest shrinks a column at a time until the title gets 20 columns or every column is at its minimum.
@@ -94,8 +112,7 @@ function shrinkToRoom(fitted: SizedWidths, narrowest: SizedWidths, room: number)
  */
 export function taskRowColumns(entries: readonly TaskRowEntry[], width: number): TaskRowColumns {
   const fitted: SizedWidths = {
-    status: fittedWidth(entries.map(({ row }) => rowStatusLabel(row))),
-    stage: fittedWidth(entries.map(({ row }) => row.view.task.stage)),
+    ...fittedStageStatus(entries.map(({ row }) => row)),
     waiting: fittedWidth(entries.flatMap(({ waiting }) => (waiting === undefined ? [] : [waiting]))),
   };
 
@@ -108,7 +125,7 @@ export function taskRowColumns(entries: readonly TaskRowEntry[], width: number):
 }
 
 /** `text` padded to `width` columns, cut with an ellipsis so the two-space gap survives. */
-function cell(text: string, width: number): string {
+export function cell(text: string, width: number): string {
   if (width === 0) {
     return '';
   }
@@ -116,7 +133,7 @@ function cell(text: string, width: number): string {
   return truncateText(text, width - COLUMN_GAP).padEnd(width);
 }
 
-function statusTone(view: TaskView): Tone {
+export function statusTone(view: TaskView): Tone {
   if (view.needsYou) {
     return 'yellow';
   }
@@ -166,6 +183,13 @@ function rowSpans(entry: TaskRowEntry, request: { columns: TaskRowColumns; width
   return [...columns, ...truncateSpans(titleSpans(entry.row), request.width - spansWidth(columns))];
 }
 
+/** The selected row: filled cyan over the full `width`. */
+export function filledLine(spans: readonly Span[], width: number): StyledLine {
+  const filled = [...spans, span(' '.repeat(Math.max(width - spansWidth(spans), 0)), 'ink')];
+
+  return { spans: filled.map(piece => ({ ...piece, tone: 'ink', background: 'cyan' })) };
+}
+
 /**
  * One task list row within `width`, its columns sized by `taskRowColumns` over every row of the list; the title is
  * the flexible last column. The selected row is filled cyan.
@@ -174,10 +198,6 @@ export function taskRowLine(
   request: TaskRowEntry & { selected: boolean; width: number; columns: TaskRowColumns }
 ): StyledLine {
   const spans = rowSpans(request, { columns: request.columns, width: request.width });
-  if (!request.selected) {
-    return { spans };
-  }
-  const filled = [...spans, span(' '.repeat(Math.max(request.width - spansWidth(spans), 0)), 'ink')];
 
-  return { spans: filled.map(piece => ({ ...piece, tone: 'ink', background: 'cyan' })) };
+  return request.selected ? filledLine(spans, request.width) : { spans };
 }

@@ -5,7 +5,14 @@ import { type DashboardRow, dashboardRows } from '../../views/task-order.js';
 import { runningListLines, taskListEntries, type TaskListEntry, taskListWindow } from './task-list-window.js';
 
 function entryText(entry: TaskListEntry): string {
-  return entry.kind === 'heading' ? `# ${entry.text}` : entry.row.view.task.id;
+  switch (entry.kind) {
+    case 'heading':
+      return `# ${entry.text}`;
+    case 'link':
+      return entry.lanes;
+    case 'task':
+      return entry.row.view.task.id;
+  }
 }
 
 /** Running T-001, queued T-002 and T-003, done T-004. */
@@ -42,7 +49,7 @@ describe('taskListEntries', () => {
 
 describe('taskListWindow', () => {
   it('shows every entry when they fit', () => {
-    expect(taskListWindow(groupedRows(), 0, 10).map(entryText)).toEqual([
+    expect(taskListWindow(taskListEntries(groupedRows()), 0, 10).map(entryText)).toEqual([
       'T-001',
       '# Queue',
       'T-002',
@@ -53,15 +60,15 @@ describe('taskListWindow', () => {
   });
 
   it('scrolls so the selected task is the last line when it would fall below the window', () => {
-    expect(taskListWindow(groupedRows(), 3, 3).map(entryText)).toEqual(['T-003', '# Done', 'T-004']);
+    expect(taskListWindow(taskListEntries(groupedRows()), 3, 3).map(entryText)).toEqual(['T-003', '# Done', 'T-004']);
   });
 
   it('keeps the window at the top while the selected task fits', () => {
-    expect(taskListWindow(groupedRows(), 1, 3).map(entryText)).toEqual(['T-001', '# Queue', 'T-002']);
+    expect(taskListWindow(taskListEntries(groupedRows()), 1, 3).map(entryText)).toEqual(['T-001', '# Queue', 'T-002']);
   });
 
   it('shows nothing in a window with no lines', () => {
-    expect(taskListWindow(groupedRows(), 0, 0)).toEqual([]);
+    expect(taskListWindow(taskListEntries(groupedRows()), 0, 0)).toEqual([]);
   });
 });
 

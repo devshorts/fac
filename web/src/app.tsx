@@ -54,16 +54,15 @@ function bannerText(
   return error === null ? undefined : `Could not load tasks: ${error.message}`;
 }
 
-/** The task's table row; its waiting card carries the same data-task-id. */
-function taskTableRow(taskId: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`tr[data-task-id="${taskId}"]`);
+function rowButton(taskId: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-row-button="${taskId}"]`);
 }
 
 /** Keeps the selected row in view above the docked panel: on open, on a new selection, and when the window widens. */
 function useSelectedRowInView(selectedId: string | undefined, docked: boolean): void {
   useEffect(() => {
     if (docked && selectedId !== undefined) {
-      taskTableRow(selectedId)?.scrollIntoView({ block: 'nearest' });
+      rowButton(selectedId)?.closest('tr')?.scrollIntoView({ block: 'nearest' });
     }
   }, [selectedId, docked]);
 }
@@ -95,7 +94,7 @@ function Dashboard({ client, openEvents, clock }: AppProps) {
     });
 
     if (closing !== undefined) {
-      document.querySelector<HTMLElement>(`[data-row-button="${closing}"]`)?.focus();
+      rowButton(closing)?.focus();
     }
   }, [selectedId]);
 

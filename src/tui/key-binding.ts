@@ -8,6 +8,7 @@ export type HelpSectionId =
   | 'everywhere'
   | 'files'
   | 'gate'
+  | 'gate-talk'
   | 'graph'
   | 'help'
   | 'input'
@@ -45,6 +46,8 @@ export interface FooterEntry<A extends string> {
   readonly order?: number;
   /** The label is what the pause key does to the selected task; left out when the footer names no effect. */
   readonly namesPauseEffect?: boolean;
+  /** Shown only while the talk pane shows. */
+  readonly needsGateTalk?: boolean;
 }
 
 export interface KeyBinding<A extends string> {

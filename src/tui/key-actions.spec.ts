@@ -14,6 +14,7 @@ import { stringMatching } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { customKeys } from '../testing/key-overrides.js';
+import { RecordingGateTalk } from '../testing/recording-gate-talk.js';
 import { RecordingStagePicker } from '../testing/recording-stage-picker.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import { SplitFixture } from '../testing/split-fixture.js';
@@ -326,6 +327,7 @@ async function press(
     linkOpener: { open: url => void pressed.opened.push(url) },
     controls: pressed.controls,
     stagePicker: new RecordingStagePicker(),
+    gateTalk: new RecordingGateTalk(),
     gateBoards: { links: [], highlightedBoard: undefined, open: url => void pressed.opened.push(url) },
     layoutRequest: {
       working: false,
@@ -380,6 +382,59 @@ describe('reorder keys during a search', () => {
       expect(controls.selected).toEqual([]);
     }
   );
+});
+
+describe('the keys of the talk pane', () => {
+  it('t gives the input the keys at a gate', async () => {
+    const h = harness();
+    const gateTalk = new RecordingGateTalk();
+
+    const { controls } = await press(h, {
+      taskId: taskWithStatus(h, 'awaiting_gate'),
+      action: 'gate-talk-focus',
+      deps: { gateTalk },
+    });
+
+    expect(gateTalk.focuses).toBe(1);
+    expect(controls.notices).toEqual([]);
+  });
+
+  it('t says at a gate that no agent hears a message', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'awaiting_gate');
+    const gateTalk = new RecordingGateTalk(true);
+
+    const { controls } = await press(h, { taskId, action: 'gate-talk-focus', deps: { gateTalk } });
+
+    expect(gateTalk.focuses).toBe(0);
+    expect(controls.notices).toEqual([`${taskId} has no agent to talk to; reply or approve instead.`]);
+  });
+
+  it.each([false, true])('t does nothing away from a gate, with noAgent %s', async noAgent => {
+    const h = harness();
+    const gateTalk = new RecordingGateTalk(noAgent);
+
+    const { controls } = await press(h, {
+      taskId: taskWithStatus(h, 'running'),
+      action: 'gate-talk-focus',
+      deps: { gateTalk },
+    });
+
+    expect(gateTalk.focuses).toBe(0);
+    expect(controls.notices).toEqual([]);
+  });
+
+  it('up and down scroll the conversation and esc leaves the input', async () => {
+    const h = harness();
+    const gateTalk = new RecordingGateTalk();
+
+    for (const action of ['gate-talk-up', 'gate-talk-down', 'gate-talk-leave'] as const) {
+      await press(h, { action, deps: { gateTalk } });
+    }
+
+    expect(gateTalk.scrolls).toEqual([-1, 1]);
+    expect(gateTalk.leaves).toBe(1);
+  });
 });
 
 describe('task graph keys', () => {

@@ -148,6 +148,27 @@ describe('KeyBindingSet.footer', () => {
     );
   });
 
+  it('names the key that talks to the agent only while the talk pane shows', () => {
+    const talk = { key: 't', label: 'talk' };
+
+    expect(DEFAULT_KEY_BINDINGS.footer('dashboard')).not.toContainEqual(talk);
+
+    expect(DEFAULT_KEY_BINDINGS.footer('dashboard', { gateTalk: true }).map(({ key }) => key)).toEqual([
+      'enter',
+      'm',
+      't',
+      'a',
+      '?',
+    ]);
+
+    expect(DEFAULT_KEY_BINDINGS.footer('gate')).not.toContainEqual(talk);
+
+    expect(DEFAULT_KEY_BINDINGS.footer('gate', { gateTalk: true }).slice(-2)).toEqual([
+      talk,
+      { key: '?', label: 'help' },
+    ]);
+  });
+
   it('names what the submit key does in a gate with no questions', () => {
     expect(DEFAULT_KEY_BINDINGS.footer('gate')).toContainEqual({ key: 'a', label: 'submit' });
     expect(DEFAULT_KEY_BINDINGS.footer('gate', { noQuestions: true })).toContainEqual({ key: 'a', label: 'approve' });

@@ -123,7 +123,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'gate-tab')).toBe('nav-back');
   });
 
-  it.each(['m', 'r', 'R', 't'])('gives %j no meaning in the gate questions', input => {
+  it.each(['m', 'r', 'R'])('gives %j no meaning in the gate questions', input => {
     const key = inkKey({ shift: input === 'R' });
 
     expect(DEFAULT_KEY_BINDINGS.resolve(input, key, 'gate')).toBeUndefined();
@@ -216,7 +216,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('T', inkKey({ shift: true }), 'dashboard')).toBe('queue-top');
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ end: true, shift: true }), 'dashboard')).toBe('queue-bottom');
     expect(DEFAULT_KEY_BINDINGS.resolve('B', inkKey({ shift: true }), 'dashboard')).toBe('queue-bottom');
-    expect(DEFAULT_KEY_BINDINGS.resolve('t', inkKey(), 'dashboard')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.resolve('t', inkKey(), 'dashboard')).toBe('gate-talk-focus');
     expect(DEFAULT_KEY_BINDINGS.resolve('t', inkKey(), 'tabs')).toBe('talk');
     expect(DEFAULT_KEY_BINDINGS.resolve('K', inkKey({ shift: true }), 'tabs')).toBeUndefined();
   });
@@ -472,6 +472,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'prompt-lost', expected: 'esc use the list keys' },
     { scope: 'gate', expected: 'enter pick  a submit  esc back to list  ? help' },
+    { scope: 'gate-talk', expected: 'enter send  up/down scroll  esc leave input' },
     { scope: 'gate-tab', expected: 'enter pick  a submit  esc back to tabs  ? help' },
     { scope: 'gate-tab-prompt', expected: 'enter send  esc leave prompt' },
     { scope: 'gate-input', expected: 'enter/esc done' },

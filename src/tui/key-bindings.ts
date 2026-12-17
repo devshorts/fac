@@ -1,4 +1,5 @@
 import { GATE_BOARDS_KEYS } from './gate-boards/gate-boards-keys.js';
+import { GATE_TALK_KEYS, GATE_TALK_ROWS } from './gate-talk/gate-talk-keys.js';
 import { ANY_OTHER_KEY, type HelpSection, type HelpSectionId, type KeyBinding, sectionRows } from './key-binding.js';
 import {
   type ConfirmScope,
@@ -99,6 +100,7 @@ export type CoreAction =
 /** Every feature module. The table and the help sections below place each one's rows and headings. */
 export const KEY_FEATURES = {
   gateBoards: GATE_BOARDS_KEYS,
+  gateTalk: GATE_TALK_KEYS,
   layoutRequest: LAYOUT_REQUEST_KEYS,
   stagePicker: STAGE_PICKER_KEYS,
 } as const;
@@ -110,7 +112,7 @@ type FeatureAction = { [Name in keyof KeyFeatures]: keyof KeyFeatures[Name]['cha
 
 export type KeyAction = CoreAction | FeatureAction;
 
-/** Actions a text input (Chat, the Files message input, the prompt of the dashboard and the gate tab, the form's LineInput) handles itself instead of keyActionHandlers. */
+/** Actions a text input (Chat, the message input at a gate, the Files message input, the prompt of the dashboard and the gate tab, the form's LineInput) handles itself instead of keyActionHandlers. */
 export type InputOnlyAction = 'form-submit-text' | 'send-file-chat' | 'send-message' | 'send-prompt';
 
 /**
@@ -131,13 +133,15 @@ export type ViewKeyScope =
   | 'text';
 
 /** Scopes of a text input: a printable key there is text, so it names an action only with ctrl or alt. */
-export type TextKeyScope = 'files-input' | 'gate-input' | 'gate-tab-prompt' | 'input' | 'new-task-text' | 'prompt';
+export type TextKeyScope =
+  'files-input' | 'gate-input' | 'gate-tab-prompt' | 'gate-talk' | 'input' | 'new-task-text' | 'prompt';
 
 /** What the text typed in each text scope goes into. */
 export const TEXT_SCOPE_TARGETS: Readonly<Record<TextKeyScope, string>> = {
   prompt: 'the dashboard prompt',
   'gate-input': 'your own answer',
   'gate-tab-prompt': 'the prompt under the gate questions',
+  'gate-talk': 'the message input at a gate',
   'files-input': 'the Files message input',
   input: 'the message input',
   'new-task-text': 'the new-task form',
@@ -151,6 +155,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
   { id: 'everywhere', heading: 'In the list and the task view' },
   { id: 'prompt', heading: 'In the task list: prompt' },
   { id: 'gate', heading: `Gate questions: task list and ${GATE_TAB_LABEL} tab` },
+  ...KEY_FEATURES.gateTalk.helpSections,
   { id: 'new-task', heading: 'In the new-task form' },
   { id: 'tabs', heading: 'Task view: tab bar' },
   { id: 'inside-tab', heading: 'Task view: inside a tab' },
@@ -1146,6 +1151,7 @@ export const KEY_BINDINGS: readonly KeyBinding<KeyAction>[] = [
   ...DASHBOARD_ROWS,
   ...PROMPT_ROWS,
   ...GATE_ROWS,
+  ...GATE_TALK_ROWS,
   ...TAB_BAR_ROWS,
   ...INSIDE_TAB_ROWS,
   ...CONTEXT_ROWS,

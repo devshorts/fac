@@ -79,7 +79,7 @@ describe('approve remapped to g in keybindings.yml', () => {
     await h.press('?');
     const frames = [h.frame()];
 
-    for (let press = 0; press < 143 && !frames.at(-1)?.includes('Custom keys from'); press += 1) {
+    for (let press = 0; press < 151 && !frames.at(-1)?.includes('Custom keys from'); press += 1) {
       await h.press('j');
       frames.push(h.frame());
     }
@@ -169,7 +169,7 @@ describe('text that names a key', () => {
   it('names the remapped prompt key in the detail pane', async () => {
     const h = await started(AT_PLAN, { dashboard: { 'focus-prompt': ['ctrl+o'] } });
 
-    expect(h.frame()).toContain('> ctrl+o: reply to the gate');
+    expect(h.frame()).toContain('> ctrl+o: reply to the gate and move the task on');
   });
 
   it.each([

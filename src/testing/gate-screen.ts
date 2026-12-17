@@ -9,7 +9,7 @@ import { PersonaSchema, WorkflowSchema } from '../config/schema.js';
 import { dashboardLayout } from '../tui/dashboard/dashboard-layout.js';
 import { gatePanelLines } from '../tui/gate-panel/gate-panel-lines.js';
 import { initialGatePanel } from '../tui/gate-panel/gate-panel-state.js';
-import { innerWidth } from '../tui/screen-layout.js';
+import { innerWidth, PANEL_BODY_TOP } from '../tui/screen-layout.js';
 import { lineText } from '../tui/text/styled-text.js';
 import { PALETTE } from '../views/palette.js';
 import { taskView, type TaskViewOptions, tuiTestConfig } from './fake-factory-app.js';
@@ -20,6 +20,8 @@ export const WIDE: TerminalSize = { columns: 120, rows: 60 };
 export const BELOW = /v \d+ more below/;
 /** The highlight and the mark before an option's label. */
 const HIGHLIGHT = /^ > [([][ x][)\]] /;
+/** How the first row under the gate questions starts in a pane with a message input. */
+const TALK_TEXT_START = 'Talking keeps the gate open';
 const OPTION = /^(?: {3}| > )([([][ x][)\]]) (.*)$/;
 
 /** The test config with one stage, which `persona` runs and which waits for a person. */
@@ -80,15 +82,9 @@ export class GateScreen {
     return this.h.styledFrame().styleAt(y, x).fg === PALETTE.cyan;
   }
 
-  /** The text rows of the pane with the gate questions, without its border. */
+  /** The text rows with the gate questions, without the pane's border and what `talkRows` returns. */
   detailRows(): string[] {
-    const { x, y, height } = this.pane();
-
-    return this.h
-      .frame()
-      .split('\n')
-      .slice(y + 1, y + height - 1)
-      .map(row => row.slice(x + 2, -2).trimEnd());
+    return this.paneRows().slice(0, this.questionRowCount());
   }
 
   /** Calls `move` until the sign for lines below is gone; returns each frame's pane rows. */
@@ -127,12 +123,40 @@ export class GateScreen {
     return [...new Set(lines.map(line => lineText(line).trimEnd()))];
   }
 
+  /** The rows under the gate questions: what talking does, the conversation and the message input. */
+  talkRows(): string[] {
+    return this.paneRows().slice(this.questionRowCount());
+  }
+
   async wheelOverDetail(direction: 'down' | 'up'): Promise<void> {
     const { x, y } = this.pane();
     await this.h.wheel(direction, { x: x + 3, y: y + 2 });
   }
 
+  /** Turns the wheel over the first row under the gate questions. */
+  async wheelOverTalk(direction: 'down' | 'up'): Promise<void> {
+    const { x, y } = this.pane();
+    await this.h.wheel(direction, { x: x + 3, y: y + PANEL_BODY_TOP + this.questionRowCount() });
+  }
+
   private pane(): Box {
     return this.h.taskPanel() ?? dashboardLayout(this.size).detail;
+  }
+
+  private paneRows(): string[] {
+    const { x, y, height } = this.pane();
+
+    return this.h
+      .frame()
+      .split('\n')
+      .slice(y + 1, y + height - 1)
+      .map(row => row.slice(x + 2, -2).trimEnd());
+  }
+
+  private questionRowCount(): number {
+    const rows = this.paneRows();
+    const talkStart = rows.findIndex(row => row.startsWith(TALK_TEXT_START));
+
+    return talkStart < 0 ? rows.length : talkStart;
   }
 }

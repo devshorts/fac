@@ -88,7 +88,7 @@ describe('buildDetailPane', () => {
     const { lines, extent } = buildDetailPane(buildOf(GATE));
 
     expect(extent).toMatchObject({ taskId: 'T-001', gateKey: gateKey(GATE), lineCount: lines.length, rows: 10 });
-    expect(lines.slice(extent.promptIndex).map(lineText)[0]).toContain('reply to the gate');
+    expect(lines.slice(extent.promptIndex).map(lineText)[0]).toContain('reply to the gate and move the task on');
   });
 
   it('opens at the stored scroll of the same task and gate', () => {
@@ -127,7 +127,7 @@ describe('buildGatePane', () => {
 
     expect(texts[0]).toBe('Waiting at the plan gate  0 of 4 answered');
     expect(blocks).toHaveLength(20);
-    expect(texts.at(-1)).toContain('reply to the gate');
+    expect(texts.at(-1)).toContain('reply to the gate and move the task on');
     expect(extent.promptIndex).toBe(lines.length - 1);
     expect(texts.some(text => text.startsWith('changes'))).toBe(false);
   });

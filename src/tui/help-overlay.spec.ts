@@ -107,6 +107,7 @@ describe('helpLines', () => {
     ]);
 
     expect(start).toBeGreaterThan(text.indexOf('In the task list: prompt'));
+    expect(text.indexOf('In the task list: talking at a gate')).toBe(start + 14);
     expect(start).toBeLessThan(text.indexOf('In the new-task form'));
   });
 

@@ -221,13 +221,17 @@ describe('the prompt line', () => {
       state: STATES['blocked by structure review'],
       hint: '> m: say what to change, then resume',
     },
-    { name: 'a gate with questions', state: STATES['awaiting a gate with questions'], hint: '> m: reply to the gate' },
+    {
+      name: 'a gate with questions',
+      state: STATES['awaiting a gate with questions'],
+      hint: '> m: reply to the gate and move the task on',
+    },
     {
       name: 'a gate with no questions',
       state: gateRequest({ ...GateFixture.validGate('plan'), questions: [] }),
-      hint: '> m: reply to the gate',
+      hint: '> m: reply to the gate and move the task on',
     },
-    { name: 'a gate without gate.json', state: unread, hint: '> m: reply to the gate' },
+    { name: 'a gate without gate.json', state: unread, hint: '> m: reply to the gate and move the task on' },
     { name: 'a running task', state: STATES.running, hint: '> m: message the running agent' },
     { name: 'a queued task', state: STATES['waiting and held in the queue'], hint: PROMPT },
   ])('says which line holds the prompt of $name', ({ state, hint }) => {
@@ -242,6 +246,16 @@ describe('the prompt line', () => {
     ['done', STATES['done with a merged PR']],
   ])('is nowhere for a %s task', (_name, state) => {
     expect(detailPaneLines(state as DetailPaneRequest).promptIndex).toBeUndefined();
+  });
+
+  it.each([
+    { name: 'a gate', state: unread, hint: '>  reply to the gate and move the task on' },
+    { name: 'a running task', state: STATES.running, hint: '>  ' },
+  ])('says what a message to $name does while the focused prompt is empty', ({ state, hint }) => {
+    const prompt = { draft: EMPTY_EDITOR, focused: true, focusKey: 'm' };
+    const { lines, promptIndex } = detailPaneLines({ ...(state as DetailPaneRequest), prompt });
+
+    expect(lineText(lineAt(lines, promptIndex ?? -1))).toBe(hint);
   });
 
   it('wraps a long draft under the attention text and names its last row', () => {
@@ -269,7 +283,10 @@ describe('the prompt line', () => {
   it('follows the summary of a gate with no questions without a blank row', () => {
     const lines = texts(gateRequest({ ...GateFixture.validGate('plan'), questions: [] }));
 
-    expect(lines.slice(1, 3)).toEqual(['Pick the session store and the export formats.', '> m: reply to the gate']);
+    expect(lines.slice(1, 3)).toEqual([
+      'Pick the session store and the export formats.',
+      '> m: reply to the gate and move the task on',
+    ]);
   });
 });
 
@@ -325,7 +342,7 @@ describe('detailPaneLines', () => {
 
     const lines = texts(state);
 
-    expect(lines.slice(0, panel.length + 2)).toEqual([...panel, '', '> m: reply to the gate']);
+    expect(lines.slice(0, panel.length + 2)).toEqual([...panel, '', '> m: reply to the gate and move the task on']);
     expect(lines).toContain('Decisions');
     expect(lines).toContain('+ Approved intake (TUI)');
   });
@@ -438,13 +455,13 @@ describe('detailPaneLines', () => {
     const done = texts(STATES['done with a merged PR'] as DetailPaneRequest);
 
     expect(focused).toContain('> push to the fork instead ');
-    expect(idle).toContain('> m: reply to the gate');
+    expect(idle).toContain('> m: reply to the gate and move the task on');
     expect(done.some(line => line.startsWith('> '))).toBe(false);
   });
 
   it.each([
     { status: 'blocked' as const, focusKey: 'ctrl+o', hint: '> ctrl+o: say what to change, then resume' },
-    { status: 'awaiting_gate' as const, focusKey: undefined, hint: '> reply to the gate' },
+    { status: 'awaiting_gate' as const, focusKey: undefined, hint: '> reply to the gate and move the task on' },
     { status: 'running' as const, focusKey: undefined, hint: '> message the running agent' },
   ])('hints "$hint" at a $status task', ({ status, focusKey, hint }) => {
     const prompt = { draft: EMPTY_EDITOR, focused: false, focusKey };

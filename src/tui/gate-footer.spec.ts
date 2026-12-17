@@ -15,6 +15,7 @@ function footerOf(request: Partial<GateFooterRequest>) {
     scope: 'dashboard',
     target: ASKS,
     tab: undefined,
+    talkShown: false,
     keyBindings: DEFAULT_KEY_BINDINGS,
     ...request,
   });
@@ -41,6 +42,20 @@ describe('gateFooter', () => {
 
   it('leaves picking out of a gate with no questions', () => {
     expect(footerOf({ scope: 'gate', target: ASKS_NOTHING })).toEqual({
+      noQuestions: true,
+      hidden: ['gate-pick'],
+    });
+  });
+
+  it.each([ASKS, undefined])('names the talk key in place of the reply key in the list, with target %j', target => {
+    expect(footerOf({ target, talkShown: true })).toEqual({ gateTalk: true, hidden: ['focus-prompt'] });
+  });
+
+  it('names the talk key in the questions', () => {
+    expect(footerOf({ scope: 'gate', talkShown: true })).toEqual({ gateTalk: true });
+
+    expect(footerOf({ scope: 'gate', target: ASKS_NOTHING, talkShown: true })).toEqual({
+      gateTalk: true,
       noQuestions: true,
       hidden: ['gate-pick'],
     });

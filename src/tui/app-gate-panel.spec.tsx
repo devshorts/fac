@@ -139,7 +139,7 @@ describe('the keys of the gate questions', () => {
     await h.press(KEYS.right);
     expect(screen.detailFocused()).toBe(true);
     expect(h.footerRow().trim()).toBe(GATE_FOOTER);
-    expect(screen.detailRows()).toContain('> reply to the gate');
+    expect(screen.detailRows()).toContain('> reply to the gate and move the task on');
     expect(screen.highlighted()).toBe('Redis (Recommended)');
 
     await h.press(KEYS.down);

@@ -171,7 +171,7 @@ function attentionLines({ view, attention, gatePanel, width }: GatePaneLinesRequ
 const PROMPT_HINTS: Readonly<Record<PromptRoute, string>> = {
   'say-then-resume': 'say what to change, then resume',
   brief: BRIEF_PROMPT_HINT,
-  reply: 'reply to the gate',
+  reply: 'reply to the gate and move the task on',
   say: 'message the running agent',
 };
 
@@ -179,9 +179,9 @@ function promptHint(route: PromptRoute, focusKey: string | undefined): string {
   return focusKey === undefined ? PROMPT_HINTS[route] : `${focusKey}: ${PROMPT_HINTS[route]}`;
 }
 
-/** Only a message for the brief keeps its hint in the focused prompt: it says that sending does not start the task. */
+/** The focused prompt keeps a hint that says what sending does to the task. */
 function focusedHint(route: PromptRoute): string {
-  return route === 'brief' ? PROMPT_HINTS.brief : '';
+  return route === 'brief' || route === 'reply' ? PROMPT_HINTS[route] : '';
 }
 
 function promptLines(route: PromptRoute, { prompt, width, height }: GatePaneLinesRequest): StyledLine[] {

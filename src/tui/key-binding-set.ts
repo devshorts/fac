@@ -39,6 +39,8 @@ export interface FooterState {
   readonly pauseEffect?: PauseKeyEffect | undefined;
   /** The gate with the keys asks no questions. */
   readonly noQuestions?: boolean;
+  /** The talk pane shows; defaults to false. */
+  readonly gateTalk?: boolean;
   /** Actions whose items are left out. */
   readonly hidden?: readonly KeyAction[];
 }
@@ -159,16 +161,17 @@ export class KeyBindingSet {
 
   /**
    * The footer of a scope, by `order`, then table order. Unbound actions are left out, and so is an item with no
-   * bound action, a hidden one, or a pause key with no effect.
+   * bound action, a hidden one, a pause key with no effect, or a talk key with no talk pane.
    */
   footer(scope: KeyScope, state: FooterState = {}): readonly FooterItem[] {
-    const { hidden = [], pauseEffect } = state;
+    const { hidden = [], pauseEffect, gateTalk = false } = state;
 
     const rows = this.inScope(scope)
       .flatMap(({ row: { action, scopes, footer } }) =>
         footer === undefined || !(footer.scopes ?? scopes).includes(scope) ? [] : [{ action, footer }]
       )
       .filter(({ footer }) => pauseEffect !== undefined || footer.namesPauseEffect !== true)
+      .filter(({ footer }) => gateTalk || footer.needsGateTalk !== true)
       .filter(({ action }) => !hidden.includes(action));
 
     const ordered = rows.toSorted((left, right) => (left.footer.order ?? 0) - (right.footer.order ?? 0));

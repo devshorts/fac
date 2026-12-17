@@ -141,20 +141,44 @@ describe('routeMouse', () => {
     expect(routeMouse(leftPress(3, 6), dashboardContext())).toEqual({ kind: 'none' });
   });
 
-  it('scrolls the detail pane with the wheel', () => {
+  it('scrolls the detail pane with the wheel and names the text row under the pointer', () => {
     const { detail } = DASHBOARD.layout;
+    const first = detail.y + 1;
 
-    expect(routeMouse(wheel('down', detail.x + 2, detail.y + 1), dashboardContext())).toEqual({
+    expect(routeMouse(wheel('down', detail.x + 2, first), dashboardContext())).toEqual({
       kind: 'scroll-detail',
       delta: 3,
+      row: 0,
     });
 
-    expect(routeMouse(wheel('up', detail.x + 2, detail.y + 1), dashboardContext())).toEqual({
+    expect(routeMouse(wheel('up', detail.x + 2, first + 4), dashboardContext())).toEqual({
       kind: 'scroll-detail',
       delta: -3,
+      row: 4,
     });
 
-    expect(routeMouse(leftPress(detail.x + 2, detail.y + 1), dashboardContext())).toEqual({ kind: 'none' });
+    expect(routeMouse(leftPress(detail.x + 2, first), dashboardContext())).toEqual({ kind: 'none' });
+  });
+
+  it('names the same row of the detail pane after the divider moved', () => {
+    const rowUnder = (runningLines: number) => {
+      const moved = buildDashboardFrame({
+        layout: dashboardLayout(SIZE, { runningLines }),
+        content: flatListContent(dashboardRows(VIEWS, false)),
+        selected: FIRST_VIEW,
+      });
+
+      const { x, y } = moved.layout.detail;
+
+      return { y, command: routeMouse(wheel('down', x + 2, y + 5), dashboardContext({ dashboard: moved })) };
+    };
+
+    const before = rowUnder(0);
+    const after = rowUnder(12);
+
+    expect(after.y).not.toBe(before.y);
+    expect(after.command).toEqual(before.command);
+    expect(after.command).toMatchObject({ row: 4 });
   });
 
   it('scrolls the gate tab with the wheel over its panel, links included, and leaves it elsewhere', () => {
@@ -175,11 +199,13 @@ describe('routeMouse', () => {
     expect(routeMouse(wheel('down', 5, panel.y + 1), dashboardContext({ frame }))).toEqual({
       kind: 'scroll-detail',
       delta: 3,
+      row: 0,
     });
 
     expect(routeMouse(wheel('up', link.x, link.y), dashboardContext({ frame: linked }))).toEqual({
       kind: 'scroll-detail',
       delta: -3,
+      row: link.y - panel.y - 1,
     });
 
     expect(routeMouse(wheel('down', 2, panel.y - 2), dashboardContext({ frame }))).toEqual({

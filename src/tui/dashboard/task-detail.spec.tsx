@@ -39,6 +39,7 @@ function frameOf(branch: string): string {
       <TaskDetail
         lines={lines}
         window={scrollWindow({ lineCount: lines.length, rows: LAYOUT.detailRows, scroll: 0 })}
+        talk={null}
         focused={false}
         layout={LAYOUT}
         dividerActive={false}

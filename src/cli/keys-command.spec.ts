@@ -70,12 +70,13 @@ describe('fac keys', () => {
 
     expect(lines).toContain('  focus-gate         right/l/tab');
 
-    expect(lines.slice(start + 1, start + 14)).toEqual([
+    expect(lines.slice(start + 1, start + 15)).toEqual([
       '  gate-up            up/k',
       '  gate-down          down/j',
       '  gate-pick          enter/space',
       '  gate-submit        a',
       '  gate-leave         esc/left/h',
+      '  gate-talk-focus    t',
       '  open-boards        w',
       '  toggle-mouse       M',
       '  help               ?',
@@ -97,7 +98,7 @@ describe('fac keys', () => {
     expect(prompt.filter(line => line !== '')).toEqual(['  send-prompt        enter', '  nav-back           esc']);
   });
 
-  it('lists the keys of an own answer and of the prompt before the answers are sent', async () => {
+  it('lists the keys of an own answer, of the prompt before the answers are sent and of the message input', async () => {
     const lines = (await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n');
     const start = lines.indexOf('gate-input');
 
@@ -106,6 +107,11 @@ describe('fac keys', () => {
       'gate-confirm',
       '  confirm-yes        y',
       '  confirm-no         n/esc',
+      'gate-talk',
+      '  send-message       enter',
+      '  gate-talk-up       up',
+      '  gate-talk-down     down',
+      '  gate-talk-leave    esc',
     ]);
   });
 

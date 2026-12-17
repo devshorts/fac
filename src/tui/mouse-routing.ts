@@ -5,6 +5,7 @@ import type { MouseEvent } from './terminal/mouse-events.js';
 import type { DashboardFrame, ViewFrame } from './view-frame.js';
 
 import { type HitTarget, hitTest, viewOfPane } from './hit-regions.js';
+import { type Box, PANEL_BODY_TOP } from './screen-layout.js';
 import { stepMouse, WHEEL_LINES } from './task-view/task-view-focus.js';
 
 type DividerCommand =
@@ -22,8 +23,8 @@ export type MouseCommand =
   /** The wheel turned over the open graph or decisions overlay; delta in lines. */
   | { readonly kind: 'scroll-overlay'; readonly delta: number }
   | { readonly kind: 'move-selection'; readonly delta: -1 | 1 }
-  /** The wheel turned over the detail pane or the gate tab's panel; delta in lines. */
-  | { readonly kind: 'scroll-detail'; readonly delta: number }
+  /** The wheel turned over the detail pane or the gate tab's panel; delta in lines. row: 0 is the pane's first text row. */
+  | { readonly kind: 'scroll-detail'; readonly delta: number; readonly row: number }
   | { readonly kind: 'select-task'; readonly taskId: string }
   /** A left press on the fold marker of a task's row. */
   | { readonly kind: 'toggle-fold'; readonly taskId: string }
@@ -34,8 +35,8 @@ export interface MouseRouteContext {
   /** 'line', 'layout-request' and 'search' ignore the mouse; 'confirm' takes only the wheel over the file the prompt opened. */
   readonly mode: ModeKind;
   /** The task view frame; undefined on the dashboard. */
-  readonly frame: Pick<ViewFrame, 'focus' | 'regions' | 'shown'> | undefined;
-  readonly dashboard: Pick<DashboardFrame, 'regions'>;
+  readonly frame: Pick<ViewFrame, 'focus' | 'panel' | 'regions' | 'shown'> | undefined;
+  readonly dashboard: Pick<DashboardFrame, 'layout' | 'regions'>;
   /** Dashboard tasks in list order. */
   readonly visible: readonly TaskView[];
   /** The dashboard divider is grabbed. */
@@ -48,6 +49,10 @@ const NONE: MouseCommand = { kind: 'none' };
 
 function wheelDelta(event: Extract<MouseEvent, { kind: 'wheel' }>): -1 | 1 {
   return event.button === 'up' ? -1 : 1;
+}
+
+function scrollDetail(event: Extract<MouseEvent, { kind: 'wheel' }>, pane: Box): MouseCommand {
+  return { kind: 'scroll-detail', delta: wheelDelta(event) * WHEEL_LINES, row: event.y - pane.y - PANEL_BODY_TOP };
 }
 
 function routeHelp(event: MouseEvent): MouseCommand {
@@ -82,7 +87,7 @@ function routeDashboard(event: MouseEvent, context: MouseRouteContext): MouseCom
     return { kind: 'divider-grab', x: event.x, y: event.y };
   }
   if (target?.kind === 'pane' && target.pane === 'dashboard-detail' && event.kind === 'wheel') {
-    return { kind: 'scroll-detail', delta: wheelDelta(event) * WHEEL_LINES };
+    return scrollDetail(event, context.dashboard.layout.detail);
   }
   if (target?.kind !== 'pane' || target.pane !== 'dashboard-list') {
     return NONE;
@@ -127,7 +132,7 @@ function routeApproval(event: MouseEvent, { frame, approvalFileShown }: MouseRou
 function routeView(event: MouseEvent, frame: NonNullable<MouseRouteContext['frame']>): MouseCommand {
   const target = hitTest(frame.regions, event);
   if (event.kind === 'wheel' && frame.shown.tab === 'gate' && isInPanel(target)) {
-    return { kind: 'scroll-detail', delta: wheelDelta(event) * WHEEL_LINES };
+    return scrollDetail(event, frame.panel);
   }
   const step = stepMouse(frame.shown, { event, target }, frame.focus);
 

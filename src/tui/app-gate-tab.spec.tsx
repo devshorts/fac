@@ -49,7 +49,7 @@ describe('opening a task that waits at a gate', () => {
 
     const seen = new Set(frames.flat().map(row => row.replace(/^ > (?=[([])/, '   ')));
     expect(screen.panelTexts(gate).filter(text => !seen.has(text))).toEqual([]);
-    expect([...seen]).toContain('> m: reply to the gate');
+    expect([...seen]).toContain('> m: reply to the gate and move the task on');
   });
 
   it.each([SHORT, WIDE])('brings every question into view with the wheel at $columns x $rows', async size => {
@@ -60,7 +60,7 @@ describe('opening a task that waits at a gate', () => {
 
     const seen = new Set(frames.flat());
     expect(screen.panelTexts(gate).filter(text => !seen.has(text))).toEqual([]);
-    expect([...seen]).toContain('> reply to the gate');
+    expect([...seen]).toContain('> reply to the gate and move the task on');
     expect(screen.h.tabCue()).toBe('tabs');
   });
 
@@ -181,7 +181,7 @@ describe('one state on the dashboard and in the gate tab', () => {
     expect(screen.h.app.reply.mock.calls).toEqual([['T-001', 'Use SQLite', 'tui']]);
     expect(screen.h.statusRow().trim()).toBe('Replied to T-001.');
     expect(screen.h.footerRow().trim()).toBe(PANEL_FOOTER);
-    expect(screen.detailRows()).toContain('> m: reply to the gate');
+    expect(screen.detailRows()).toContain('> m: reply to the gate and move the task on');
   });
 
   it('shows the prompt below long questions when m is pressed', async () => {

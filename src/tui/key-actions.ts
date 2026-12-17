@@ -4,6 +4,7 @@ import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js'
 import type { LinkOpener } from '../process/link-opener.js';
 import type { Clipboard } from './clipboard.js';
 import type { GateBoardsControl } from './gate-boards/gate-boards-keys.js';
+import type { GateTalkControl } from './gate-talk/gate-talk-keys.js';
 import type { FeatureDeps, KeyActionHandler, StatusReporter } from './key-feature.js';
 import type { LayoutKeysControl } from './layout-request/layout-request-keys.js';
 import type { StagePickerControl } from './stage-picker/use-stage-picker.js';
@@ -173,6 +174,7 @@ export interface KeyActionDeps extends FeatureDeps<KeyAction>, TaskGraphDeps {
   readonly controls: TuiControls;
   readonly stagePicker: StagePickerControl;
   readonly gateBoards: GateBoardsControl;
+  readonly gateTalk: GateTalkControl;
   readonly layoutRequest: LayoutKeysControl;
 }
 
@@ -689,6 +691,7 @@ const CHANGES_TASKS: Record<DispatchedAction, boolean> = {
   ...CORE_CHANGES_TASKS,
   ...KEY_FEATURES.stagePicker.changesTasks,
   ...KEY_FEATURES.gateBoards.changesTasks,
+  ...KEY_FEATURES.gateTalk.changesTasks,
   ...KEY_FEATURES.layoutRequest.changesTasks,
 };
 
@@ -942,11 +945,12 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     ...coreHandlers(deps),
     ...KEY_FEATURES.stagePicker.handlers(deps, deps.stagePicker),
     ...KEY_FEATURES.gateBoards.handlers(deps, deps.gateBoards),
+    ...KEY_FEATURES.gateTalk.handlers(deps, deps.gateTalk),
     ...KEY_FEATURES.layoutRequest.handlers(deps, deps.layoutRequest),
   };
 }
 
-/** Sends a line typed after reply or in the Chat input. */
+/** Sends a line typed after reply, in the Chat input or in the message input at a gate. */
 export function submitLine(
   app: FactoryAppApi,
   request: { purpose: LinePurpose; taskId: string; text: string }

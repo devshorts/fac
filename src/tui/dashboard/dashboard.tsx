@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { Box } from 'ink';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
@@ -21,7 +23,9 @@ export interface DashboardProps {
   /** The detail pane of the selected task. */
   readonly detailLines: readonly StyledLine[];
   readonly detailWindow: ScrollWindow;
-  /** The detail pane's prompt or gate questions have the keys. */
+  /** The talk pane under the detail lines; null when it does not show. */
+  readonly detailTalk: ReactNode;
+  /** The detail pane's prompt, gate questions or message input have the keys. */
   readonly detailFocused: boolean;
   readonly layout: DashboardLayout;
   /** The divider is grabbed; the borders that meet there show highlighted. */
@@ -32,7 +36,9 @@ export interface DashboardProps {
 
 /** The task list and the detail of the selected task where the layout puts them, then the web dashboard line. */
 export function Dashboard(props: DashboardProps) {
-  const { content, selected, showAll, search, waitingFor, detailLines, detailWindow, detailFocused } = props;
+  const { content, selected, showAll, search, waitingFor, detailLines, detailWindow, detailTalk, detailFocused } =
+    props;
+
   const { layout, dividerActive, webUrl } = props;
 
   const list = (
@@ -53,6 +59,7 @@ export function Dashboard(props: DashboardProps) {
       key="detail"
       lines={detailLines}
       window={detailWindow}
+      talk={detailTalk}
       focused={detailFocused}
       layout={layout}
       dividerActive={dividerActive}

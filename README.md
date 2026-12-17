@@ -384,7 +384,8 @@ tabs:
 - **Contexts** are where a key applies: `dashboard` (the task list), `prompt` (the prompt in its detail pane),
   `prompt-lost` (the task list after a reload took the task of the prompt off it), `gate` (the gate questions in the
   detail pane), `gate-tab` (the gate questions in the task view), `gate-tab-prompt` (the prompt under
-  them), `gate-input` (your own answer to one), `gate-confirm` (the prompt before the answers are sent), `tabs`,
+  them), `gate-input` (your own answer to one), `gate-confirm` (the prompt before the answers are sent),
+  `gate-talk` (the message input under the gate questions), `tabs`,
   `overview`, `text` (Brief and Log), `context` (the list of task folder documents), `reader` (the document you opened from it), `files` (the list of files the task changed), `diff` (the
   diff of the selected one), `files-input` (the message input under the diff) and `input` (the Chat input) in the
   task view, `confirm` (the approve prompt), `help`, `graph`, `decisions`, `stage-pick`, `new-task-text` (the typed
@@ -398,8 +399,8 @@ tabs:
   character as itself: `K`, `?`. Modifiers must match exactly: `up` does not match shift+up.
 - **Quote the keys.** YAML reads some characters, such as `?`, `>` and `#`, as syntax.
 - **One key, one action** per context. The same key may do different things in different contexts.
-- **In `prompt`, `gate-tab-prompt`, `gate-input`, `files-input`, `input` and `new-task-text`, letters are text**,
-  so a character or `space` there needs `ctrl` or `alt`.
+- **In `prompt`, `gate-tab-prompt`, `gate-input`, `gate-talk`, `files-input`, `input` and `new-task-text`, letters are
+  text**, so a character or `space` there needs `ctrl` or `alt`.
 - `help-close` is any key the help does not use, so you cannot remap it.
 
 An invalid file stops `fac` before the dashboard opens and lists every problem.
@@ -506,7 +507,8 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | r                            | reply to the gate with a one-line answer                                                                                                                                                                                                                          |
 | R                            | reply to the gate with a longer answer written in $EDITOR                                                                                                                                                                                                         |
 | m                            | dashboard: type a message in the detail pane; the footer then says what enter does: reply, send, send and resume, or update the brief of a queued task                                                                                                            |
-| t                            | in the task view, focus the Chat input to message the agent without changing the task state                                                                                                                                                                       |
+| t                            | at a gate, type a message to the agent under the questions; the gate stays open. In the task view, focus the Chat input to message the agent without changing the task state                                                                                      |
+| enter, up/down, esc          | talking at a gate: enter sends like `fac say` and the gate stays open, up/down scroll the conversation, esc leaves the input (the draft stays)                                                                                                                    |
 | n                            | new task: title, brief, size and start, one step at a time                                                                                                                                                                                                        |
 | o                            | open the latest agent session in claude/agy (pause or stop the task first); in Links on Overview, open the selected link                                                                                                                                          |
 | c                            | copy the command that resumes the latest agent session; in Links on Overview, copy the selected link                                                                                                                                                              |
@@ -525,11 +527,11 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | ?                            | show help                                                                                                                                                                                                                                                         |
 | q                            | quit (tasks keep running)                                                                                                                                                                                                                                         |
 
-In the Chat and Files inputs, and in your own answer to a gate question, letters are text, so the one-letter keys above
-work everywhere else.
+In the Chat and Files inputs, in the message input at a gate, and in your own answer to a gate question, letters are
+text, so the one-letter keys above work everywhere else.
 
-The Chat and Files inputs and the prompt in the detail pane and the Input tab wrap long text and grow with it, up to
-eight rows, or fewer in a short terminal. A longer draft shows its end, or in vim mode the rows from the cursor, and `^` at its start means that
+The Chat and Files inputs, the message input at a gate, and the prompt in the detail pane and the Input tab wrap long
+text and grow with it, up to eight rows, or fewer in a short terminal. A longer draft shows its end, or in vim mode the rows from the cursor, and `^` at its start means that
 earlier rows are hidden. Enter sends all of it.
 
 ### Vim keys
@@ -540,7 +542,7 @@ In vim mode an input opens in INSERT and shows `-- INSERT --` or `-- NORMAL --`.
 - NORMAL, move: `h`, `l`, `0`, `$`, `w`, `b`, `e`.
 - NORMAL, edit: `x`, `dw`, `cw`, `dd`, `cc`, `D`, `C`; `u` undoes.
 - NORMAL, back to INSERT: `i`, `a`, `I`, `A`, `o`. An input has one line, so `o` acts as `A`.
-- NORMAL, esc: close the input. Chat, Files and the prompt keep the draft.
+- NORMAL, esc: close the input. Chat, Files, the message input at a gate and the prompt keep the draft.
 
 Counts, visual mode, registers, `.`, redo and search are not supported.
 

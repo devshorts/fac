@@ -1,4 +1,5 @@
 import type { DispatchedAction } from '../key-actions.js';
+import type { TextKeyScope } from '../key-bindings.js';
 import type { LineEditorState } from '../line-editor.js';
 
 import { Card } from '../card.js';
@@ -10,7 +11,9 @@ import { BOX_CHROME_ROWS, innerWidth } from '../screen-layout.js';
 import { TextViewport } from '../text/text-viewport.js';
 
 export interface ChatInputProps {
-  /** Takes keys only when true (focus 'input' and no other mode open). */
+  /** Where it resolves its keys: the Chat tab, or under the gate questions on the dashboard. */
+  readonly scope: Extract<TextKeyScope, 'gate-talk' | 'input'>;
+  /** Takes keys only when true. */
   readonly focused: boolean;
   /** Cyan border. */
   readonly accent: boolean;
@@ -26,11 +29,11 @@ export interface ChatInputProps {
   readonly onDraftChange: (draft: LineEditorState) => void;
   /** Called on enter with the trimmed text. Returns true when sent, so the input clears; false keeps the text. */
   readonly onSubmit: (text: string) => boolean;
-  /** nav-up, nav-down, nav-back, toggle-tools resolved in scope 'input'. */
+  /** Every action but the send that `scope` resolves. */
   readonly onKeyAction: (action: DispatchedAction) => void;
-  /** Outer columns of the input box (taskViewPaneBoxes().chatInput.width). */
+  /** Outer columns of the input box. */
   readonly width: number;
-  /** Outer rows of the input box (taskViewPaneBoxes().chatInput.height). */
+  /** Outer rows of the input box. */
   readonly height: number;
 }
 
@@ -50,9 +53,9 @@ function focusedPlaceholder({ persona, updatesBrief }: Destination): string {
   return persona === undefined ? 'type a message' : `type a message to ${persona}`;
 }
 
-/** The message input pinned under the Chat history: a round box that shows the end of the draft. */
+/** The message input pinned under a conversation: a round box that shows the end of the draft. */
 export function ChatInput(props: ChatInputProps) {
-  const { focused, accent, focusKey, draft, onDraftChange, onSubmit, onKeyAction, width, height } = props;
+  const { scope, focused, accent, focusKey, draft, onDraftChange, onSubmit, onKeyAction, width, height } = props;
   const keyBindings = useKeyBindings();
   const textWidth = innerWidth(width);
 
@@ -60,7 +63,7 @@ export function ChatInput(props: ChatInputProps) {
 
   useLineInputKeys({
     keyBindings,
-    scope: 'input',
+    scope,
     sendAction: 'send-message',
     active: focused,
     draft,

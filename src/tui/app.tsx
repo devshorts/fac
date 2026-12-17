@@ -6,6 +6,7 @@ import type { LinkOpener } from '../process/link-opener.js';
 import type { AppMode, Mode, Screen, SearchTarget } from './app-mode.js';
 import type { GateBoardsControl } from './gate-boards/gate-boards-keys.js';
 import type { OptionBlock } from './gate-panel/gate-panel-lines.js';
+import type { GateTalkControl } from './gate-talk/gate-talk-keys.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { KeyScope } from './key-scopes.js';
 import type { LayoutSource } from './layout/layout-source.js';
@@ -27,6 +28,7 @@ import { gateBoardLinks } from '../views/gate-boards.js';
 import { localBoardUrl } from '../views/local-board-url.js';
 import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
+import { conversationOf, readConversation } from '../views/task-conversation.js';
 import { gateKeyFile, messageRecipients, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';
 import { clampIndex } from './clamp.js';
@@ -65,6 +67,9 @@ import {
   typeOwnText,
 } from './gate-panel/gate-panel-state.js';
 import { useGatePanels } from './gate-panel/use-gate-panels.js';
+import { buildGateTalkPane, conversationScroll } from './gate-talk/gate-talk-layout.js';
+import { GateTalkPane } from './gate-talk/gate-talk-pane.js';
+import { useGateTalk } from './gate-talk/use-gate-talk.js';
 import { GraphOverlay, type GraphTab, nextGraphTab } from './graph-overlay.js';
 import { helpLines, HelpOverlay, KeyFooter } from './help-overlay.js';
 import {
@@ -99,7 +104,7 @@ import { helpLayout, overlayTextRows, taskViewPaneBoxes } from './screen-layout.
 import { SearchInput } from './search-input.js';
 import { useStagePicker } from './stage-picker/use-stage-picker.js';
 import { StatusRow, StatusText } from './status-row.js';
-import { ChatInput } from './task-view/chat-input.js';
+import { ChatInput, type ChatInputProps } from './task-view/chat-input.js';
 import { FileChatInput } from './task-view/files/file-chat-input.js';
 import {
   moveHunk,
@@ -214,14 +219,22 @@ function launchStatus(startedFromQueue: readonly string[]): string {
   return `Started ${startedFromQueue.join(', ')} from the queue.`;
 }
 
+/** What differs between the message input of the Chat tab and the one under the gate questions. */
+type MessageInputPlace = Pick<
+  ChatInputProps,
+  'accent' | 'focused' | 'focusKey' | 'height' | 'onSubmit' | 'scope' | 'width'
+>;
+
 /** What has the keys while the dashboard shows. */
-type DashboardScope = Extract<KeyScope, 'dashboard' | 'gate' | 'gate-input' | 'prompt' | 'prompt-lost'>;
+type DashboardScope = Extract<KeyScope, 'dashboard' | 'gate' | 'gate-input' | 'gate-talk' | 'prompt' | 'prompt-lost'>;
 
 interface DashboardFocus {
   readonly prompt: PromptFocus['kind'];
   /** The prompt takes text now. */
   readonly promptActive: boolean;
   readonly gate: GatePanelFocus;
+  /** The message input under the gate questions has the keys. */
+  readonly talkActive: boolean;
 }
 
 const GATE_SCOPES: Readonly<Record<GatePanelFocus, DashboardScope>> = {
@@ -230,9 +243,12 @@ const GATE_SCOPES: Readonly<Record<GatePanelFocus, DashboardScope>> = {
   typing: 'gate-input',
 };
 
-function dashboardScope({ prompt, promptActive, gate }: DashboardFocus): DashboardScope {
+function dashboardScope({ prompt, promptActive, gate, talkActive }: DashboardFocus): DashboardScope {
   if (prompt === 'lost') {
     return 'prompt-lost';
+  }
+  if (talkActive) {
+    return 'gate-talk';
   }
 
   return promptActive ? 'prompt' : GATE_SCOPES[gate];
@@ -455,11 +471,39 @@ export function App({
     onError: notifyError,
   });
 
-  const chatDraft = draftForMode(editMode, chatDrafts.of(viewed?.task.id));
   const fileChatDraft = draftForMode(editMode, filesTab.draft);
 
   const dashboard = buildDashboardFrame({ layout: arranged.layout, content, selected });
   const detailShown = dashboard.layout.arrangement !== 'list-only';
+
+  const gateTalk = useGateTalk(
+    onList && detailShown && selected?.task.status === 'awaiting_gate'
+      ? { taskId: selected.task.id, canTalk: selected.canTalk }
+      : undefined
+  );
+
+  const talkShown = gateTalk.taskId !== undefined;
+  const chatDraft = draftForMode(editMode, chatDrafts.of(viewed?.task.id ?? gateTalk.taskId));
+
+  const conversation = useMemo(
+    () =>
+      talkShown && selected !== undefined
+        ? conversationOf(selected, readConversation(app, { view: selected, chats })).blocks
+        : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each poll re-reads the inbox and the run logs
+    [app, chats, selected, talkShown, tick]
+  );
+
+  const talkModel =
+    conversation === undefined
+      ? undefined
+      : buildGateTalkPane({
+          blocks: conversation,
+          draft: chatDraft,
+          scroll: gateTalk.scroll,
+          detailRows: dashboard.layout.detailRows,
+          width: dashboard.layout.detailWidth,
+        });
 
   // Settled before the rest of this render, so that a gate raised by the same reload does not take the keys.
   const promptFocus = onList
@@ -488,7 +532,7 @@ export function App({
   const promptDraft = draftForMode(editMode, promptDrafts.of(current?.task.id));
 
   const gatePanels = useGatePanels({ selected: gateTarget, tasks: views });
-  const listGateFocus = detailShown ? gatePanels.focus : 'none';
+  const listGateFocus = detailShown && !gateTalk.active ? gatePanels.focus : 'none';
   const gateFocus = viewed === undefined ? listGateFocus : gateTabFocus(placed, gatePanels.focus);
   const gateActive = gateFocus !== 'none';
 
@@ -504,10 +548,10 @@ export function App({
   const boardLinks = ({ taskId, gate }: GateTarget) =>
     gateBoardLinks(gate, name => localBoardUrl({ taskId, taskDir: app.paths.taskDir(taskId), name }, webUrl));
 
-  /** Undefined while the gate panel has the keys, but for the gate tab's options, where the key works. */
+  /** Undefined while the gate panel or the message input has the keys, but for the gate tab's options, where the key works. */
   const promptFocusKey = (): string | undefined => {
     if (viewed === undefined) {
-      return gateActive ? undefined : keyBindings.firstKey('focus-prompt', 'dashboard');
+      return gateActive || gateTalk.active ? undefined : keyBindings.firstKey('focus-prompt', 'dashboard');
     }
 
     return gateFocus === 'options' ? keyBindings.firstKey('focus-prompt', 'gate-tab') : undefined;
@@ -552,7 +596,15 @@ export function App({
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
   const overlayLineCounts = { graph: graphLines.length, decisions: decisions.entries.length };
   const ownTextActive = gateFocus === 'typing' && mode.kind === 'browse';
-  const scope = keyScopeOf(mode, frame, { prompt: promptFocus.kind, promptActive, gate: gateFocus });
+  const talkFocused = gateTalk.active && mode.kind === 'browse';
+
+  const scope = keyScopeOf(mode, frame, {
+    prompt: promptFocus.kind,
+    promptActive,
+    gate: gateFocus,
+    talkActive: gateTalk.active,
+  });
+
   const shown = frame?.shown ?? placed;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
 
@@ -564,7 +616,7 @@ export function App({
   const formTextShown = mode.kind === 'new-task' && isTextStep(mode.step);
 
   const inserting =
-    (inputFocused && chatDraft.mode === 'insert') ||
+    ((inputFocused || talkFocused) && chatDraft.mode === 'insert') ||
     (fileChatFocused && fileChatDraft.mode === 'insert') ||
     (promptActive && promptDraft.mode === 'insert') ||
     (formTextShown && editMode === 'vim' && formLineMode === 'insert');
@@ -596,7 +648,10 @@ export function App({
           internals: showInternals ? { resumeCommand: detail.resumeCommand, files: detail.files, nextFile } : undefined,
           queue: content.rows.find(row => row.view === selected) ?? {},
           openKey: keyBindings.firstKey('open-view', 'dashboard'),
-          layout: dashboard.layout,
+          layout:
+            talkModel === undefined
+              ? dashboard.layout
+              : { detailWidth: dashboard.layout.detailWidth, detailRows: talkModel.layout.questionRows },
         });
 
   /** The pane with the gate questions on screen. */
@@ -681,6 +736,7 @@ export function App({
     const focusesPrompt = focusesPromptOnSelect(views.find(view => view.task.id === taskId));
     setPromptFocus(focusesPrompt ? typingInto(taskId) : NO_PROMPT);
     gatePanels.leave();
+    gateTalk.leave();
 
     setDetailScroll(
       focusesPrompt && taskId !== undefined ? detailScrollAt({ taskId, gateKey: undefined }, 'prompt') : undefined
@@ -991,6 +1047,35 @@ export function App({
     },
   });
 
+  const scrollConversation = (delta: number) => {
+    if (talkModel !== undefined) {
+      gateTalk.scrollTo(conversationScroll(talkModel.window, delta));
+    }
+  };
+
+  const gateTalkControl: GateTalkControl = {
+    noAgent: detailShown && !talkShown,
+    focus: () => {
+      if (!detailShown) {
+        notify(detailHiddenNotice(dashboard.layout.rowsForDetail));
+
+        return;
+      }
+      if (selected === undefined) {
+        return;
+      }
+      const { id } = selected.task;
+      taskList.reveal(id);
+      setSelectedId(id);
+      setPromptFocus(NO_PROMPT);
+      gateTalk.focus(id);
+    },
+    scrollBy: scrollConversation,
+    leave: () => {
+      gateTalk.leave();
+    },
+  };
+
   const runAction = (action: DispatchedAction) => {
     const gate = shownGate();
 
@@ -1014,6 +1099,7 @@ export function App({
       controls,
       stagePicker,
       gateBoards: gateBoards(gate),
+      gateTalk: gateTalkControl,
       layoutRequest: {
         ...layoutRequest,
         openInput: () => {
@@ -1077,7 +1163,9 @@ export function App({
 
         return;
       case 'scroll-detail':
-        if (pane !== undefined) {
+        if (talkModel !== undefined && talkModel.lines.length > 0 && command.row >= talkModel.layout.questionRows) {
+          scrollConversation(command.delta);
+        } else if (pane !== undefined) {
           setDetailScroll(stored => scrollDetailBy(stored, pane.extent, command.delta));
         }
 
@@ -1134,7 +1222,13 @@ export function App({
     { onKey, onMouse },
     {
       isActive:
-        !lineInputShown && !inputFocused && !fileChatFocused && !promptActive && !ownTextActive && !formTextShown,
+        !lineInputShown &&
+        !inputFocused &&
+        !talkFocused &&
+        !fileChatFocused &&
+        !promptActive &&
+        !ownTextActive &&
+        !formTextShown,
       mouseActive: !lineInputShown && mode.kind !== 'new-task' && mouseOn,
     }
   );
@@ -1221,18 +1315,29 @@ export function App({
     layoutRequest.send(text, keyBindings.firstKey('undo-layout', scope));
   };
 
-  const sendFromChat = (text: string): boolean => {
-    if (viewed === undefined) {
-      return false;
-    }
-    const sent = sendLine(app, { purpose: 'talk', taskId: viewed.task.id, text }, { notify, notifyError });
+  const sendFromChat = (task: TaskState, text: string): boolean => {
+    const sent = sendLine(app, { purpose: 'talk', taskId: task.id, text }, { notify, notifyError });
     if (sent) {
-      briefSends.remember(viewed.task, { input: 'chat', text });
+      briefSends.remember(task, { input: 'chat', text });
     }
     refresh();
 
     return sent;
   };
+
+  /** The input for messages to the agent of `view`, on its Chat tab or under its gate questions. */
+  const messageInput = (view: TaskViewData, place: MessageInputPlace): ReactNode => (
+    <ChatInput
+      {...place}
+      persona={messageRecipients(configForTask(app.config, view.task), view)}
+      updatesBrief={promptRoute(view.task) === 'brief'}
+      draft={chatDraft}
+      onDraftChange={draft => {
+        chatDrafts.set(view.task.id, draft);
+      }}
+      onKeyAction={runAction}
+    />
+  );
 
   const chatInput = (): ReactNode => {
     const chat = frame && viewPane(frame, 'chat');
@@ -1245,23 +1350,41 @@ export function App({
       ? keyBindings.firstKey('talk', viewKeyScope(frame.shown))
       : keyBindings.firstKey('nav-down', 'tabs');
 
-    return (
-      <ChatInput
-        focused={inputFocused}
-        accent={!severalPanes || chat.state.focus === 'input'}
-        focusKey={focusKey}
-        persona={messageRecipients(configForTask(app.config, viewed.task), viewed)}
-        updatesBrief={promptRoute(viewed.task) === 'brief'}
-        draft={chatDraft}
-        onDraftChange={draft => {
-          chatDrafts.set(viewed.task.id, draft);
-        }}
-        onSubmit={sendFromChat}
-        onKeyAction={runAction}
-        width={box.width}
-        height={box.height}
-      />
-    );
+    return messageInput(viewed, {
+      scope: 'input',
+      focused: inputFocused,
+      accent: !severalPanes || chat.state.focus === 'input',
+      focusKey,
+      onSubmit: text => sendFromChat(viewed.task, text),
+      width: box.width,
+      height: box.height,
+    });
+  };
+
+  const detailTalk = (): ReactNode => {
+    if (talkModel === undefined || selected === undefined) {
+      return null;
+    }
+    const width = dashboard.layout.detailWidth;
+
+    const input = messageInput(selected, {
+      scope: 'gate-talk',
+      focused: talkFocused,
+      accent: gateTalk.active,
+      focusKey: keyBindings.firstKey('gate-talk-focus', scope),
+      onSubmit: text => {
+        const sent = sendFromChat(selected.task, text);
+        if (sent) {
+          gateTalk.scrollTo(FOLLOW);
+        }
+
+        return sent;
+      },
+      width,
+      height: talkModel.layout.inputRows,
+    });
+
+    return <GateTalkPane model={talkModel} width={width} input={input} />;
   };
 
   const fileChatInput = (): ReactNode => {
@@ -1418,7 +1541,8 @@ export function App({
         waitingFor={waitingFor}
         detailLines={pane?.lines ?? []}
         detailWindow={pane?.window ?? scrollWindow({ lineCount: 0, rows: dashboard.layout.detailRows, scroll: 0 })}
-        detailFocused={promptActive || gateActive}
+        detailTalk={detailTalk()}
+        detailFocused={promptActive || gateActive || gateTalk.active}
         layout={dashboard.layout}
         dividerActive={arranged.dragging}
         webUrl={webUrl}
@@ -1440,7 +1564,14 @@ export function App({
             inputEmpty={promptActive && isEmptyDraft(promptDraft)}
             pauseEffect={pauseKeyFooterEffect(current)}
             labels={{ ...promptLabels(route), ...(clearsFileSearch ? { 'nav-back': 'clear search' } : {}) }}
-            {...gateFooter({ mode: mode.kind, scope, target: gateTarget, tab: frame?.shown.tab, keyBindings })}
+            {...gateFooter({
+              mode: mode.kind,
+              scope,
+              target: gateTarget,
+              tab: frame?.shown.tab,
+              talkShown,
+              keyBindings,
+            })}
             width={size.columns}
             inserting={inserting}
           />

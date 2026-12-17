@@ -108,7 +108,7 @@ describe('TUI graph overlay', () => {
 
   it('lists g and the graph keys in the ? overlay', async () => {
     const h = await started([taskView('T-001', { status: 'ready' })]);
-    await h.resize({ columns: 160, rows: 166 });
+    await h.resize({ columns: 160, rows: 174 });
 
     await h.press('?');
 

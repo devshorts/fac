@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import type { ScrollWindow } from '../text/scroll-window.js';
 import type { StyledLine } from '../text/styled-text.js';
 
@@ -10,14 +12,16 @@ export interface TaskDetailProps {
   readonly lines: readonly StyledLine[];
   /** detailWindow of the lines. */
   readonly window: ScrollWindow;
-  /** Cyan border while the pane's prompt or gate questions have the keys. */
+  /** The talk pane, drawn under the lines; null when it does not show. */
+  readonly talk: ReactNode;
+  /** Cyan border while the pane's prompt, gate questions or message input have the keys. */
   readonly focused: boolean;
   readonly layout: DashboardLayout;
   /** Highlight the border on the divider, which is grabbed. */
   readonly dividerActive: boolean;
 }
 
-export function TaskDetail({ lines, window, focused, layout, dividerActive }: TaskDetailProps) {
+export function TaskDetail({ lines, window, talk, focused, layout, dividerActive }: TaskDetailProps) {
   return (
     <Card
       focused={focused}
@@ -26,6 +30,7 @@ export function TaskDetail({ lines, window, focused, layout, dividerActive }: Ta
       highlightEdge={dividerActive ? dividerEdge(layout, 'detail') : undefined}
     >
       <ScrolledText lines={lines} window={window} />
+      {talk}
     </Card>
   );
 }

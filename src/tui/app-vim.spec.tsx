@@ -18,13 +18,20 @@ const FILES_INPUT = [KEYS.enter, 'l', 'l', 'l', 'l', KEYS.down, 'm'];
 
 interface Opening {
   readonly status?: TaskStatus;
+  readonly driverAlive?: boolean;
   readonly editMode?: 'emacs' | 'vim';
   readonly keys?: KeysByScope;
 }
 
+/** A gate whose agent hears messages typed under its questions. */
+const TALK_GATE: Opening = { status: 'awaiting_gate', driverAlive: true };
+
 /** The dashboard with T-001 selected, in vim mode unless the test says otherwise. */
-async function started({ status = 'running', editMode = 'vim', keys }: Opening = {}): Promise<TuiHarness> {
-  const h = TuiHarness.create([taskView('T-001', { status, stage: 'plan' })], {
+async function started(opening: Opening = {}): Promise<TuiHarness> {
+  const { status = 'running', driverAlive, editMode = 'vim', keys } = opening;
+  const view = taskView('T-001', { status, stage: 'plan', ...(driverAlive === undefined ? {} : { driverAlive }) });
+
+  const h = TuiHarness.create([view], {
     appProps: { editMode, keyBindings: keys === undefined ? DEFAULT_KEY_BINDINGS : customKeys(keys) },
   });
 
@@ -45,8 +52,9 @@ describe('text inputs in vim mode', () => {
     { name: 'the dashboard prompt', keys: ['m'] },
     { name: 'Chat', keys: CHAT },
     { name: 'the Files message', keys: FILES_INPUT },
-  ])('opens $name in INSERT', async ({ keys }) => {
-    const h = await started();
+    { name: 'the message at a gate', keys: ['t'], opening: TALK_GATE },
+  ])('opens $name in INSERT', async ({ keys, opening }) => {
+    const h = await started(opening);
 
     await h.press(...keys);
     await h.type('abc');
@@ -67,9 +75,12 @@ describe('text inputs in vim mode', () => {
     expect(h.app.reply).not.toHaveBeenCalled();
   });
 
-  it('leaves Chat on the second esc and keeps the draft, in INSERT', async () => {
-    const h = await started();
-    await h.press(...CHAT);
+  it.each([
+    { name: 'Chat', keys: CHAT },
+    { name: 'the message at a gate', keys: ['t'], opening: TALK_GATE },
+  ])('leaves $name on the second esc and keeps the draft, in INSERT', async ({ keys, opening }) => {
+    const h = await started(opening);
+    await h.press(...keys);
     await h.type('abc');
 
     await h.press(KEYS.esc);
@@ -158,8 +169,9 @@ describe('the footer of a vim input', () => {
     { name: 'the Files message', keys: FILES_INPUT, leave: 'esc leave input' },
     { name: 'the dashboard prompt', keys: ['m'], leave: 'esc leave prompt' },
     { name: 'the new-task form', keys: ['n'], leave: 'esc cancel' },
-  ])('says what esc does in $name', async ({ keys, leave }) => {
-    const h = await started();
+    { name: 'the message at a gate', keys: ['t'], leave: 'esc leave input', opening: TALK_GATE },
+  ])('says what esc does in $name', async ({ keys, leave, opening }) => {
+    const h = await started(opening);
 
     await h.press(...keys);
     expect(h.footerRow()).toContain('esc normal mode');

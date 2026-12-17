@@ -38,7 +38,7 @@ interface EditOnlyInput {
 
 export type LineInputKeys = LineInputBase & (EditOnlyInput | SendingInput);
 
-const LEAVE_ACTIONS: ReadonlySet<KeyAction> = new Set<KeyAction>(['leave-prompt', 'nav-back']);
+const LEAVE_ACTIONS: ReadonlySet<KeyAction> = new Set<KeyAction>(['gate-talk-leave', 'leave-prompt', 'nav-back']);
 
 /**
  * Keys of a one-line input: the send action submits, other actions in the scope dispatch, the rest edit the draft. esc

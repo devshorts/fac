@@ -13,6 +13,7 @@ import { personaOutputs } from '../config/schema.js';
 import { gateFileFor } from '../tasks/gate-questions.js';
 import { failsOwedVerdict } from '../tasks/owed-verdict.js';
 import { parseBlockedReason } from './blocked-report.js';
+import { deliveryOf, keptOutputs } from './kept-outputs.js';
 import { personaPrompt } from './persona-prompt.js';
 import { parseSignals } from './signals.js';
 import { flagsReadFrom } from './stage-lookup.js';
@@ -47,9 +48,17 @@ export class JudgedPersonaRuns {
     const { stage, round } = input;
     const { record, channel } = run;
     const persona = this.deps.personaRuns.forStage(input.entry);
-    const files = TaskFileSnapshot.take(this.deps.store, record.taskId, personaOutputs(persona));
+    const feedback = run.revision ?? record.state.pendingFeedback;
 
-    const { runId, outcome } = await this.start({ ...input, persona }, run);
+    // A reply asks for a change, even one with the same words as the last.
+    const kept =
+      run.revision === undefined
+        ? keptOutputs(record.state.runs, { stage: stage.name, persona: persona.name, feedback })
+        : [];
+
+    const files = TaskFileSnapshot.take(this.deps.store, record.taskId, { names: personaOutputs(persona), kept });
+
+    const { runId, outcome } = await this.start({ ...input, persona, feedback }, run);
     if (outcome.stopped) {
       return { result: { kind: 'stopped' }, written: undefined };
     }
@@ -61,6 +70,9 @@ export class JudgedPersonaRuns {
 
     const { turnTexts, sessionId } = outcome;
     const result = this.finish({ record, stage: stage.name, persona, runId, files, turnTexts });
+    if (result.kind === 'pass') {
+      record.updateRun(runId, { delivery: deliveryOf(persona.writes, feedback) });
+    }
     if (sessionId !== undefined) {
       await this.deliverLateMessages({ record, channel, stage: stage.name, persona, round, sessionId });
     }
@@ -208,11 +220,11 @@ export class JudgedPersonaRuns {
    * interrupt came in.
    */
   private async start(
-    { stage, persona, round, resumeSessionId }: JudgedRunInput & { persona: Persona },
-    { record, channel, revision }: StageRun
+    { stage, persona, round, resumeSessionId, feedback }: JudgedRunInput & { persona: Persona; feedback?: string },
+    { record, channel }: StageRun
   ): Promise<FinishedPersonaRun> {
     const { personaRuns } = this.deps;
-    const prompt = this.promptFor(stage, { record, persona, feedback: revision ?? record.state.pendingFeedback });
+    const prompt = this.promptFor(stage, { record, persona, feedback });
     const input = { record, channel, stage: stage.name, persona, round, prompt };
 
     const attempt = await personaRuns.run({ ...input, resumeSessionId });

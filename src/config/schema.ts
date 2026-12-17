@@ -39,8 +39,8 @@ export const PersonaSchema = z.strictObject({
   /** Task-folder file names given to the persona as inputs. Missing files are listed as not yet written. */
   reads: z.array(z.string()).default([]),
   /**
-   * Task-folder file names the persona must write during the run; a file left unchanged by an earlier run does not
-   * count, a rewrite with the same content does.
+   * Task-folder file names the persona must write during the run; a rewrite with the same content counts. A file left
+   * as an earlier run wrote it counts only when the run repeats that one, e.g. after a pause, with nothing new to act on.
    */
   writes: z.array(z.string()).default([]),
   /** When set, the driver writes the persona's final turn text into this task-folder file. */

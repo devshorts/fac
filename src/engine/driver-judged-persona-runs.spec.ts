@@ -78,9 +78,9 @@ describe('the prompt of a task with a parent', () => {
 });
 
 /** A harness over a repo whose only stage has a planner write plan.md, disposed when the test ends. */
-function planHarness(): DriverHarness {
+function planHarness(gate: 'auto' | 'human' = 'auto'): DriverHarness {
   const h = DriverHarness.create({
-    workflow: { stages: [{ name: 'plan', description: 'Plan it', persona: 'planner' }] },
+    workflow: { stages: [{ name: 'plan', description: 'Plan it', persona: 'planner', gate }] },
     personas: [{ name: 'planner', description: 'Plans', prompt: 'You plan.', writes: ['plan.md'] }],
   });
 
@@ -93,22 +93,35 @@ function planFile(h: DriverHarness, task: TaskState): string {
   return path.join(h.repo.paths.taskDir(task.id), 'plan.md');
 }
 
-/** A task resumed after a run that wrote `# Plan` on the clock and was then paused, so the plan stage runs again. */
-async function resumedTask(h: DriverHarness, clock: CoarseFileClock): Promise<TaskState> {
-  const task = h.newTask();
-
+/** Drives a run that writes `# Plan` on the clock and gets the messages, then a pause, before its turn ends. */
+async function planAndPause(
+  h: DriverHarness,
+  task: TaskState,
+  { clock = new CoarseFileClock(), messages = [] }: { clock?: CoarseFileClock; messages?: string[] } = {}
+): Promise<void> {
   const during = () => {
     clock.write(planFile(h, task), '# Plan');
+
+    for (const text of messages) {
+      h.append(task.id, { type: 'message', text, at: h.at() });
+    }
     h.append(task.id, { type: 'pause', at: h.at() });
   };
 
   h.runner.enqueue({ turns: [{ text: 'Planned.', during }] });
   const paused = await h.drive(task.id);
   expect(paused).toMatchObject({ status: 'paused', stage: 'plan' });
-  h.app.resume(task.id);
-
-  return task;
 }
+
+/** Resumes the task and drives a plan run that writes nothing. */
+function resumeIdle(h: DriverHarness, task: TaskState): Promise<TaskState> {
+  h.app.resume(task.id);
+  h.runner.enqueue({ turns: [{ text: 'Nothing to change.' }] });
+
+  return h.drive(task.id);
+}
+
+const UNWRITTEN = { status: 'blocked', note: 'planner did not write plan.md' };
 
 describe('the check that a persona wrote its outputs', () => {
   it.each([
@@ -117,7 +130,9 @@ describe('the check that a persona wrote its outputs', () => {
   ])('accepts $rewrite in the same file clock tick as the previous write', async ({ content }) => {
     const h = planHarness();
     const clock = new CoarseFileClock();
-    const task = await resumedTask(h, clock);
+    const task = h.newTask();
+    await planAndPause(h, task, { clock, messages: ['split it in two'] });
+    h.app.resume(task.id);
 
     const during = () => {
       clock.write(planFile(h, task), content);
@@ -144,15 +159,100 @@ describe('the check that a persona wrote its outputs', () => {
 
     expect(done.status).toBe('done');
   });
+});
 
-  it('blocks a run that leaves the file of an earlier run as it was', async () => {
-    const h = planHarness();
-    const task = await resumedTask(h, new CoarseFileClock());
+describe('the output check of a run that repeats a finished one after a pause', () => {
+  it('opens the gate when the run leaves the file as it was', async () => {
+    const h = planHarness('human');
+    const task = h.newTask();
+    await planAndPause(h, task);
 
-    h.runner.enqueue({ turns: [{ text: 'Nothing to change.' }] });
-    const blocked = await h.drive(task.id);
+    const gated = await resumeIdle(h, task);
 
-    expect(blocked).toMatchObject({ status: 'blocked', note: 'planner did not write plan.md' });
+    expect(gated).toMatchObject({ status: 'awaiting_gate', stage: 'plan' });
     expect(h.taskFile(task.id, 'plan.md')).toBe('# Plan');
+  });
+
+  it('still accepts the file after a second pause', async () => {
+    const h = planHarness('human');
+    const task = h.newTask();
+    await planAndPause(h, task);
+    h.app.resume(task.id);
+
+    const during = () => {
+      h.append(task.id, { type: 'pause', at: h.at() });
+    };
+
+    h.runner.enqueue({ turns: [{ text: 'Nothing to change.', during }] });
+    await h.drive(task.id);
+
+    expect(await resumeIdle(h, task)).toMatchObject({ status: 'awaiting_gate', stage: 'plan' });
+  });
+
+  it('opens the gate when the finished run had already acted on the reply', async () => {
+    const h = planHarness('human');
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'Planned.', files: { 'plan.md': '# Draft' } }] });
+    await h.drive(task.id);
+    h.app.reply(task.id, 'split it in two', 'cli');
+    await planAndPause(h, task);
+
+    expect(await resumeIdle(h, task)).toMatchObject({ status: 'awaiting_gate', stage: 'plan' });
+  });
+
+  it('blocks when the file is gone', async () => {
+    const h = planHarness('human');
+    const task = h.newTask();
+    await planAndPause(h, task);
+    h.store.removeTaskFile(task.id, 'plan.md');
+
+    expect(await resumeIdle(h, task)).toMatchObject(UNWRITTEN);
+  });
+
+  it('blocks when a message waits for the run', async () => {
+    const h = planHarness('human');
+    const task = h.newTask();
+    await planAndPause(h, task, { messages: ['split it in two'] });
+
+    expect(await resumeIdle(h, task)).toMatchObject(UNWRITTEN);
+  });
+
+  it('blocks when a message was sent to the paused task', async () => {
+    const h = planHarness('human');
+    const task = h.newTask();
+    await planAndPause(h, task);
+    h.app.say(task.id, 'split it in two');
+    h.runner.enqueue({ turns: [{ text: 'Will do.' }] });
+    await h.drive(task.id);
+
+    expect(await resumeIdle(h, task)).toMatchObject(UNWRITTEN);
+  });
+});
+
+describe('the output check of a run that repeats no finished one', () => {
+  it('blocks a revision that leaves the file as it was', async () => {
+    const h = planHarness('human');
+    const task = h.newTask();
+    h.runner.enqueue({ turns: [{ text: 'Planned.', files: { 'plan.md': '# Plan' } }] });
+    await h.drive(task.id);
+
+    h.app.reply(task.id, 'split it in two', 'cli');
+    h.runner.enqueue({ turns: [{ text: 'Nothing to change.' }] });
+
+    expect(await h.drive(task.id)).toMatchObject(UNWRITTEN);
+  });
+
+  it('blocks when the earlier run was stopped', async () => {
+    const h = planHarness('human');
+    const task = h.newTask();
+
+    const during = () => {
+      h.append(task.id, { type: 'stop', at: h.at() });
+    };
+
+    h.runner.enqueue({ turns: [{ text: 'Planning.', files: { 'plan.md': '# Pl' }, during }] });
+    await h.drive(task.id);
+
+    expect(await resumeIdle(h, task)).toMatchObject(UNWRITTEN);
   });
 });

@@ -148,8 +148,10 @@ runUntilRest:
   status when the run starts, and which come directly before and after it.
   Before the run: set the mtime of each existing output back by one to two seconds and record it, so that any write
   changes it even when the file clock is coarse. After the run: write captureTo from the last turn text; check each
-  `writes` file exists with an mtime other than the recorded one (else fail "did not write X"); verdict persona with
-  missing/FAIL verdict -> fail with failureContext = review file contents (writes) or last turn. needsHuman from
+  `writes` file exists with an mtime other than the recorded one (else fail "did not write X"). An unchanged file also
+  counts when the run repeats one that passed, e.g. after a pause: RunRecord.delivery of the persona's last run names
+  the file, no other stage ran since, and there is no new reply, message or feedback. A verdict persona with
+  missing/FAIL verdict fails with failureContext = review file contents (writes) or last turn. needsHuman from
   signals. Non-zero exit -> error. stopped -> stopped. A `BLOCKED: <reason>` line in the last turn -> blocked, before
   the output and verdict checks; in a stage with several personas the others
   still finish, since all start at the same time.

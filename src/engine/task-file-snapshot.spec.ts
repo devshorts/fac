@@ -14,7 +14,10 @@ describe('TaskFileSnapshot', () => {
     clock.write(path.join(taskDir, 'kept.md'), 'old');
     clock.write(path.join(taskDir, 'rewritten.md'), 'old');
 
-    const snapshot = TaskFileSnapshot.take(h.store, id, ['kept.md', 'rewritten.md', 'created.md', 'missing.md']);
+    const snapshot = TaskFileSnapshot.take(h.store, id, {
+      names: ['kept.md', 'rewritten.md', 'created.md', 'missing.md'],
+    });
+
     clock.write(path.join(taskDir, 'rewritten.md'), 'new');
     h.store.writeTaskFile(id, 'created.md', 'new');
     h.store.writeTaskFile(id, 'unlisted.md', 'new');
@@ -27,10 +30,21 @@ describe('TaskFileSnapshot', () => {
     const { id } = h.newTask();
     h.store.writeTaskFile(id, 'notes.md', 'old');
 
-    TaskFileSnapshot.take(h.store, id, ['notes.md']);
-    const second = TaskFileSnapshot.take(h.store, id, ['notes.md']);
+    TaskFileSnapshot.take(h.store, id, { names: ['notes.md'] });
+    const second = TaskFileSnapshot.take(h.store, id, { names: ['notes.md'] });
 
     expect(second.written()).toEqual([]);
+  });
+
+  it('lists a kept file that nobody wrote, but only while it exists', () => {
+    const h = TastingWorkflow.harness();
+    const { id } = h.newTask();
+    h.store.writeTaskFile(id, 'notes.md', 'old');
+
+    const names = ['notes.md', 'missing.md'];
+    const snapshot = TaskFileSnapshot.take(h.store, id, { names, kept: names });
+
+    expect(snapshot.written()).toEqual(['notes.md']);
   });
 
   it('does not list a file that was deleted since', () => {
@@ -38,7 +52,7 @@ describe('TaskFileSnapshot', () => {
     const { id } = h.newTask();
     h.store.writeTaskFile(id, 'notes.md', 'old');
 
-    const snapshot = TaskFileSnapshot.take(h.store, id, ['notes.md']);
+    const snapshot = TaskFileSnapshot.take(h.store, id, { names: ['notes.md'] });
     h.store.removeTaskFile(id, 'notes.md');
 
     expect(snapshot.written()).toEqual([]);

@@ -96,7 +96,7 @@ describe('KeyBindingSet.firstKeys', () => {
 });
 
 describe('KeyBindingSet.keyText and firstKey', () => {
-  const keys = customKeys({ dashboard: { approve: ['g', 'ctrl+a'], talk: [] } });
+  const keys = customKeys({ dashboard: { approve: ['g', 'ctrl+a'], 'reply-editor': [] } });
 
   it('joins every key, or gives only the first', () => {
     expect(keys.keyText('approve', 'dashboard')).toBe('g/ctrl+a');
@@ -105,8 +105,8 @@ describe('KeyBindingSet.keyText and firstKey', () => {
   });
 
   it('has no text for an unbound action or one the scope lacks', () => {
-    expect(keys.keyText('talk', 'dashboard')).toBeUndefined();
-    expect(keys.firstKey('talk', 'dashboard')).toBeUndefined();
+    expect(keys.keyText('reply-editor', 'dashboard')).toBeUndefined();
+    expect(keys.firstKey('reply-editor', 'dashboard')).toBeUndefined();
     expect(keys.keyText('approve', 'confirm')).toBeUndefined();
   });
 });
@@ -114,7 +114,7 @@ describe('KeyBindingSet.keyText and firstKey', () => {
 describe('KeyBindingSet.footer', () => {
   it('shows the keys in effect', () => {
     expect(footerText(customKeys({ dashboard: { approve: ['g'], graph: ['G'] } }), 'dashboard')).toBe(
-      'up/down move  enter open  / find  J/K reorder  m say  g approve  t talk  b back to stage  ? help  v task graph  G graph  space/z fold  </>/= list height'
+      'up/down move  enter open  / find  J/K reorder  m message  g approve  b back to stage  ? help  v task graph  G graph  space/z fold  </>/= list height'
     );
   });
 
@@ -175,7 +175,7 @@ describe('KeyBindingSet.helpRows', () => {
   });
 
   it('splits a row whose contexts have different keys and marks unbound ones', () => {
-    const rows = customKeys({ dashboard: { approve: ['g'], graph: ['G'], talk: [] } }).helpRows('everywhere');
+    const rows = customKeys({ dashboard: { approve: ['g'], graph: ['G'], 'reply-editor': [] } }).helpRows('everywhere');
 
     expect(rows.slice(0, 2)).toEqual([
       { key: 'g', description: 'Approve the gate the task waits on (asks first) (in dashboard)' },
@@ -188,7 +188,7 @@ describe('KeyBindingSet.helpRows', () => {
 
     expect(rows).toContainEqual({
       key: '(none)',
-      description: 'Send a message to the agent; in the task view, focus the Chat input (in dashboard)',
+      description: 'Reply to the gate with a longer answer written in $EDITOR (in dashboard)',
     });
   });
 

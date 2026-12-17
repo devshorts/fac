@@ -1,4 +1,5 @@
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import type { KeyAction } from './key-bindings.js';
 
 import { errorMessage, FactoryError } from '../engine/errors.js';
 import { isStopped, type TaskStatus } from '../tasks/task-state.js';
@@ -10,6 +11,22 @@ const ROUTES: Readonly<Partial<Record<TaskStatus, PromptRoute>>> = {
   awaiting_gate: 'reply',
   running: 'say',
 };
+
+const ROUTE_LABELS: Readonly<Record<PromptRoute, string>> = {
+  'say-then-resume': 'send and resume',
+  reply: 'reply',
+  say: 'send',
+};
+
+/** Footer labels that say what sending does: the key that opens the prompt and the key that sends both show it. */
+export function promptLabels(route: PromptRoute | undefined): Partial<Record<KeyAction, string>> {
+  if (route === undefined) {
+    return {};
+  }
+  const label = ROUTE_LABELS[route];
+
+  return { 'focus-prompt': label, 'send-prompt': label };
+}
 
 /** The route for a task in `status`; undefined when no run or gate takes the message now. */
 export function promptRoute(status: TaskStatus): PromptRoute | undefined {

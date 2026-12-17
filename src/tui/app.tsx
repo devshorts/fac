@@ -73,7 +73,7 @@ import {
   textStepRow,
   TITLE_STEP,
 } from './new-task-form.js';
-import { promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
+import { promptLabels, promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
 import {
   DASHBOARD_STACK_MIN_ROWS,
   dashboardBodyRows,
@@ -618,13 +618,13 @@ export function App({
         notify('');
       }
     },
-    askLine: (purpose, taskId) => {
-      if (purpose === 'talk' && frame !== undefined) {
+    askReply: taskId => {
+      setMode({ kind: 'line', taskId });
+    },
+    focusChat: () => {
+      if (frame !== undefined) {
         setViewState({ ...frame.shown, tab: 'chat', focus: 'input', scroll: FOLLOW });
-
-        return;
       }
-      setMode({ kind: 'line', purpose, taskId });
     },
     moveSelection: delta => {
       const nextId = selectionAfterMove(visible, selected, delta);
@@ -993,7 +993,7 @@ export function App({
 
       return;
     }
-    sendLine(app, { purpose: mode.purpose, taskId: mode.taskId, text }, { notify, notifyError });
+    sendLine(app, { purpose: 'reply', taskId: mode.taskId, text }, { notify, notifyError });
     refresh();
   };
 
@@ -1092,7 +1092,7 @@ export function App({
     if (mode.kind === 'line') {
       return (
         <LineInput
-          prompt={`${mode.purpose === 'reply' ? 'Reply to' : 'Say to'} ${mode.taskId}:`}
+          prompt={`Reply to ${mode.taskId}:`}
           onSubmit={submit}
           onCancel={() => {
             setMode({ kind: 'browse' });
@@ -1193,6 +1193,7 @@ export function App({
             scope={scope}
             inputEmpty={promptActive && isEmptyDraft(promptDraft)}
             taskCancellable={current !== undefined && !TERMINAL_STATUSES.has(current.task.status)}
+            labels={promptLabels(selectedRoute)}
             {...gateFooter({ mode: mode.kind, scope, target: gateTarget, keyBindings })}
             width={size.columns}
           />

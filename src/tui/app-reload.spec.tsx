@@ -254,7 +254,6 @@ interface SendCase {
 
 const SENDS: readonly SendCase[] = [
   { name: 'a reply typed after r', status: 'awaiting_gate', open: ['r'], call: 'reply', back: [] },
-  { name: 'a message typed after t', status: 'running', open: ['t'], call: 'say', back: [] },
   { name: 'a message from the dashboard prompt', status: 'running', open: ['m'], call: 'say', back: [] },
   {
     name: 'a message from the Chat tab',

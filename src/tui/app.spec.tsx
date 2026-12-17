@@ -296,7 +296,7 @@ describe('TUI App task list', () => {
     await h.start();
 
     expect(h.frame()).toContain(
-      'x cancel  up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help'
+      'x cancel  up/down move  enter open  / find  J/K reorder  m send  a approve  b back to stage  ? help'
     );
 
     expect(h.frame()).not.toContain('A all');

@@ -6,7 +6,13 @@ import type { KeyScope } from './key-scopes.js';
 import type { helpLayout } from './screen-layout.js';
 
 import { Card } from './card.js';
-import { DEFAULT_KEY_BINDINGS, type FooterItem, type HelpRow, type KeyBindingSet } from './key-binding-set.js';
+import {
+  DEFAULT_KEY_BINDINGS,
+  type FooterItem,
+  type FooterState,
+  type HelpRow,
+  type KeyBindingSet,
+} from './key-binding-set.js';
 import { useKeyBindings } from './key-bindings-context.js';
 import { HELP_SECTIONS, type KeyAction, REORDER_TERMINAL_NOTE } from './key-bindings.js';
 import { StyledLineText } from './text/styled-line.js';
@@ -120,6 +126,8 @@ export interface KeyFooterProps extends GateFooter {
   readonly inputEmpty: boolean;
   /** A task is selected and is neither done nor cancelled. */
   readonly taskCancellable: boolean;
+  /** Labels that replace the key table's. */
+  readonly labels: FooterState['labels'];
   readonly width: number;
 }
 

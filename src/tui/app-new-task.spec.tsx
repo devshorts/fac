@@ -127,7 +127,7 @@ describe('TUI new-task form', () => {
     expect(h.footerRow()).toContain('esc leave prompt');
     h.app.replaceView(taskView('T-001', { status: 'paused' }));
     await h.waitForReload();
-    expect(h.footerRow()).toContain('m say');
+    expect(h.footerRow()).toContain('m message');
 
     await enterTitle(h, 'Add CSV export');
     await h.press(KEYS.right, KEYS.right, KEYS.enter);
@@ -136,7 +136,7 @@ describe('TUI new-task form', () => {
     h.app.replaceView(taskView('T-003', { status: 'running' }));
 
     await h.waitFor(frame => /T-003 .*running/.test(frame));
-    expect(h.footerRow()).toContain('m say');
+    expect(h.footerRow()).toContain('m send');
   });
 
   it.each([

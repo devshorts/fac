@@ -348,6 +348,7 @@ describe("the stage picker's keys in keybindings.yml", () => {
     const file = fileWith('dashboard:\n  resume-from: [w]\nstage-pick:\n  stage-prev: [p]\n');
     const views = [taskView('T-001', { status: 'blocked', stage: 'design' })];
     const h = await startedWith(views, file.keybindings.load());
+    await h.resize({ columns: 120, rows: 40 });
     expect(h.footerRow()).toContain('w back to stage');
 
     await h.press('b');

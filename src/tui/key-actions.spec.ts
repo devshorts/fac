@@ -98,8 +98,7 @@ class RecordingControls implements TuiControls {
     this.armed.push({ taskId: armed.taskId, notice: await readNotice() });
   }
 
-  readonly askLine = (): void => undefined;
-
+  readonly askReply = (): void => undefined;
   clearSearch(): void {
     this.clearedSearches += 1;
   }
@@ -143,6 +142,8 @@ class RecordingControls implements TuiControls {
   finishGateText(): void {
     this.gateTextsFinished += 1;
   }
+
+  readonly focusChat = (): void => undefined;
 
   focusFileChat(): void {
     this.fileChatFocuses += 1;

@@ -130,7 +130,7 @@ describe('cancelling a task with x', () => {
     await h.press(KEYS.esc);
 
     expect(h.statusRow()).toContain('Cancel of T-001 aborted.');
-    expect(h.footerRow()).toContain('m say');
+    expect(h.footerRow()).toContain('m send');
     await h.press('x');
     expect(h.app.cancel).not.toHaveBeenCalled();
   });

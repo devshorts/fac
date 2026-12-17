@@ -38,7 +38,7 @@ import {
 } from './new-task-form.js';
 import { promptRoute } from './prompt-route.js';
 
-export type LinePurpose = 'reply' | 'talk';
+type LinePurpose = 'reply' | 'talk';
 
 /** The gate approval waiting for confirm-yes or confirm-no. */
 export interface PendingApproval {
@@ -71,7 +71,10 @@ export interface TuiControls extends TaskGraphControls {
   notifyError(text: string): void;
   /** Empties the status row; a cancel that is armed or being checked is aborted instead, which says so there. */
   clearStatus(): void;
-  askLine(purpose: LinePurpose, taskId: string): void;
+  /** Opens the one-line gate reply. */
+  askReply(taskId: string): void;
+  /** Task view: shows the Chat tab with its input focused. */
+  focusChat(): void;
   /** Moves the task list selection. */
   moveSelection(delta: -1 | 1): void;
   /** Selects a task in the list by id, e.g. to follow a task the queue keys moved. */
@@ -757,11 +760,11 @@ function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActi
       requestApproval(deps);
     },
     reply: () => {
-      controls.askLine('reply', requireSelected(deps).task.id);
+      controls.askReply(requireSelected(deps).task.id);
     },
     'reply-editor': () => replyInEditor(deps),
     talk: () => {
-      controls.askLine('talk', requireSelected(deps).task.id);
+      controls.focusChat();
     },
     new: () => {
       controls.openNewTask();
@@ -905,7 +908,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
   return { ...coreHandlers(deps), ...KEY_FEATURES.stagePicker.handlers(deps, deps.stagePicker) };
 }
 
-/** Sends a line typed after reply or talk. */
+/** Sends a line typed after reply or in the Chat input. */
 export function submitLine(
   app: FactoryAppApi,
   request: { purpose: LinePurpose; taskId: string; text: string }

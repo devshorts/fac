@@ -179,7 +179,8 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('T', inkKey({ shift: true }), 'dashboard')).toBe('queue-top');
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ end: true, shift: true }), 'dashboard')).toBe('queue-bottom');
     expect(DEFAULT_KEY_BINDINGS.resolve('B', inkKey({ shift: true }), 'dashboard')).toBe('queue-bottom');
-    expect(DEFAULT_KEY_BINDINGS.resolve('t', inkKey(), 'dashboard')).toBe('talk');
+    expect(DEFAULT_KEY_BINDINGS.resolve('t', inkKey(), 'dashboard')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.resolve('t', inkKey(), 'tabs')).toBe('talk');
     expect(DEFAULT_KEY_BINDINGS.resolve('K', inkKey({ shift: true }), 'tabs')).toBeUndefined();
   });
 
@@ -362,10 +363,12 @@ describe('KEY_BINDINGS', () => {
   });
 
   it('names talk and stop in the footer or the ? overlay, for a running task whose header has no note', () => {
-    const overlay = DEFAULT_KEY_BINDINGS.helpRows('everywhere').map(row => row.key);
+    const everywhere = DEFAULT_KEY_BINDINGS.helpRows('everywhere').map(row => row.key);
+    const tabs = DEFAULT_KEY_BINDINGS.helpRows('tabs').map(row => row.key);
 
     expect(DEFAULT_KEY_BINDINGS.footer('tabs')).toContainEqual({ key: 't', label: 'talk' });
-    expect(overlay).toEqual(expect.arrayContaining(['t', 's']));
+    expect(everywhere).toContain('s');
+    expect(tabs).toContain('t');
   });
 
   it('reads the changes again with u on Overview', () => {
@@ -390,7 +393,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     {
       scope: 'dashboard',
       expected:
-        'up/down move  enter open  / find  J/K reorder  m say  a approve  t talk  b back to stage  ? help  v task graph  g graph  space/z fold  </>/= list height',
+        'up/down move  enter open  / find  J/K reorder  m message  a approve  b back to stage  ? help  v task graph  g graph  space/z fold  </>/= list height',
     },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'gate', expected: 'up/down move  enter pick  a submit  esc back to list  ? help' },

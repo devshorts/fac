@@ -33,6 +33,8 @@ export interface FooterState {
   readonly inputEmpty?: boolean;
   /** A task is selected and is neither done nor cancelled. */
   readonly taskCancellable?: boolean;
+  /** Labels that replace the table's, for keys whose effect depends on the selected task. */
+  readonly labels?: Readonly<Partial<Record<KeyAction, string>>>;
   /** The gate with the keys asks no questions. */
   readonly noQuestions?: boolean;
   /** Actions whose items are left out. */
@@ -92,9 +94,16 @@ function joinKeys(texts: readonly string[]): string | undefined {
   return texts.length === 0 ? undefined : texts.join(KEY_SEPARATOR);
 }
 
-function footerLabel(footer: FooterEntry<KeyAction>, { inputEmpty = false, noQuestions = false }: FooterState): string {
+function footerLabel(
+  action: KeyAction,
+  footer: FooterEntry<KeyAction>,
+  { inputEmpty = false, noQuestions = false, labels = {} }: FooterState
+): string {
   return (
-    (inputEmpty ? footer.emptyLabel : undefined) ?? (noQuestions ? footer.noQuestionsLabel : undefined) ?? footer.label
+    (inputEmpty ? footer.emptyLabel : undefined) ??
+    (noQuestions ? footer.noQuestionsLabel : undefined) ??
+    labels[action] ??
+    footer.label
   );
 }
 
@@ -168,7 +177,7 @@ export class KeyBindingSet {
         )
       );
 
-      return key === undefined ? [] : [{ key, label: footerLabel(footer, state) }];
+      return key === undefined ? [] : [{ key, label: footerLabel(action, footer, state) }];
     });
   }
 

@@ -312,7 +312,7 @@ describe('the hint that names how to answer', () => {
     });
 
     const { h } = screen;
-    expect(h.footerRow()).toMatch(new RegExp(`^${HINT}  x cancel  up/down move  enter open  m say  a approve`));
+    expect(h.footerRow()).toMatch(new RegExp(`^${HINT}  x cancel  up/down move  enter open  m reply  a approve`));
     expect(screen.detailRows().some(row => row.includes('0 of 4 answered'))).toBe(true);
 
     await screen.framesToTheEnd(() => screen.wheelOverDetail('down'));

@@ -258,7 +258,7 @@ Change any dashboard key in `~/.config/fac/keybindings.yml`, or `$XDG_CONFIG_HOM
 dashboard:
   approve: ['g'] # g replaces a
   graph: ['G'] # g is taken now, so move the graph
-  talk: [] # no key
+  reply: [] # no key
 tabs:
   approve: ['g', 'ctrl+a']
 ```
@@ -325,7 +325,8 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | up/k, down/j                 | approve prompt: scroll the file it opened                                                                                                                                               |
 | r                            | reply to the gate with a one-line answer                                                                                                                                                |
 | R                            | reply to the gate with a longer answer written in $EDITOR                                                                                                                               |
-| t                            | send a message to the agent without changing the task state; in the task view, focus the Chat input                                                                                     |
+| m                            | dashboard: type a message in the detail pane; the key says what enter does: reply, send, or send and resume                                                                             |
+| t                            | in the task view, focus the Chat input to message the agent without changing the task state                                                                                             |
 | n                            | new task: title, brief, size and start, one step at a time                                                                                                                              |
 | o                            | open the latest agent session in claude/agy (pause or stop the task first); in Links on Overview, open the selected link                                                                |
 | c                            | copy the command that resumes the latest agent session; in Links on Overview, copy the selected link                                                                                    |

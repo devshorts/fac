@@ -4,7 +4,7 @@ import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import type { GateSource, TaskStatus } from '../tasks/task-state.js';
 
 import { FactoryError } from '../engine/errors.js';
-import { promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
+import { promptLabels, promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
 
 class RecordingApp {
   readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
@@ -24,6 +24,20 @@ describe('promptRoute', () => {
     ['cancelled', undefined],
   ] as const)('routes a %s task to %s', (status: TaskStatus, route) => {
     expect(promptRoute(status)).toBe(route);
+  });
+});
+
+describe('promptLabels', () => {
+  it.each([
+    ['reply', 'reply'],
+    ['say', 'send'],
+    ['say-then-resume', 'send and resume'],
+  ] as const)('names a %s route "%s" on the key that opens the prompt and the key that sends', (route, label) => {
+    expect(promptLabels(route)).toEqual({ 'focus-prompt': label, 'send-prompt': label });
+  });
+
+  it('keeps the table labels without a route', () => {
+    expect(promptLabels(undefined)).toEqual({});
   });
 });
 

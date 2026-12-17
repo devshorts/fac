@@ -1,5 +1,5 @@
 import type { GraphTab } from './graph-overlay.js';
-import type { LinePurpose, PendingConfirm } from './key-actions.js';
+import type { PendingConfirm } from './key-actions.js';
 import type { FeaturePrompt } from './key-feature.js';
 import type { NewTaskStep } from './new-task-form.js';
 
@@ -14,7 +14,7 @@ export type AppMode =
   | { kind: 'decisions'; taskId: string | undefined; scroll: number }
   | { kind: 'graph'; tab: GraphTab; scroll: number }
   | { kind: 'help'; scroll: number }
-  | { kind: 'line'; purpose: LinePurpose; taskId: string }
+  | { kind: 'line'; taskId: string }
   | { kind: 'new-task'; step: NewTaskStep }
   | { kind: 'search' };
 

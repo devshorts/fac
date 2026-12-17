@@ -248,7 +248,7 @@ const DASHBOARD_ROWS: readonly CoreBinding[] = [
     scopes: DASHBOARD,
     keys: ['m'],
     description: 'Type a message to the selected task in the detail pane',
-    footer: { label: 'say' },
+    footer: { label: 'message' },
     helpSection: 'list',
   },
   {
@@ -279,7 +279,7 @@ const PROMPT_ROWS: readonly CoreBinding[] = [
     action: 'send-prompt',
     scopes: PROMPT,
     keys: ['enter'],
-    description: 'Send: resume, reply at a gate, or say; with no text, open the task',
+    description: 'Send (a stopped task resumes); with no text, open the task',
     footer: { label: 'send', emptyLabel: 'open' },
     helpSection: 'prompt',
   },
@@ -703,11 +703,11 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
   },
   {
     action: 'talk',
-    scopes: TASK_KEY_SCOPES,
+    scopes: VIEW_TASK_KEY_SCOPES,
     keys: ['t'],
-    description: 'Send a message to the agent; in the task view, focus the Chat input',
-    footer: { label: 'talk', scopes: DASHBOARD_AND_TABS },
-    helpSection: 'everywhere',
+    description: 'Focus the Chat input to message the agent',
+    footer: { label: 'talk', scopes: TABS },
+    helpSection: 'tabs',
   },
   {
     action: 'new',

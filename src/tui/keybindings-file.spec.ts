@@ -72,12 +72,12 @@ function problemsOf(yaml: string): string[] {
 
 describe('KeybindingsFile.load', () => {
   it('merges the file over the defaults', () => {
-    const keys = withYaml('dashboard:\n  approve: [g, ctrl+g]\n  graph: [G]\n  talk: []\n').keybindings.load();
+    const keys = withYaml('dashboard:\n  approve: [g, ctrl+g]\n  graph: [G]\n  reply-editor: []\n').keybindings.load();
 
     expect(keys.resolve('g', inkKey(), 'dashboard')).toBe('approve');
     expect(keys.resolve('g', inkKey({ ctrl: true }), 'dashboard')).toBe('approve');
     expect(keys.resolve('a', inkKey(), 'dashboard')).toBeUndefined();
-    expect(keys.resolve('t', inkKey(), 'dashboard')).toBeUndefined();
+    expect(keys.resolve('R', inkKey({ shift: true }), 'dashboard')).toBeUndefined();
     expect(keys.resolve('a', inkKey(), 'tabs')).toBe('approve');
     expect(keys.resolve('r', inkKey(), 'dashboard')).toBe('reply');
   });

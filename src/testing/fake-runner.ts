@@ -85,8 +85,15 @@ export class FakeRunner implements AgentRunner {
     return raw;
   }
 
-  interactiveArgv(sessionId: string, sessionName: string): string[] {
-    return ['fake-agent', '--resume', sessionId, '--name', sessionName];
+  interactiveArgv(sessionId: string, sessionName: string, model?: string): string[] {
+    return [
+      'fake-agent',
+      '--resume',
+      sessionId,
+      '--name',
+      sessionName,
+      ...(model === undefined ? [] : ['--model', model]),
+    ];
   }
 
   async run(request: RunRequest): Promise<RunOutcome> {

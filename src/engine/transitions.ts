@@ -1,5 +1,6 @@
 import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from './engine-contracts.js';
 
+import { lastEscalation } from '../config/escalation.js';
 import { type FixCause, type Gate, loopTarget, type Stage, type Workflow } from '../config/schema.js';
 import {
   type ConflictFix,
@@ -86,15 +87,36 @@ interface LoopBudget {
   blockedNote: (count: number) => string;
 }
 
+/** Counts a failure of the stage's work, unless the stage never escalates. */
+function countStageFailure(task: TaskState, stage: Stage): TaskState {
+  if (lastEscalation(stage) === 0) {
+    return task;
+  }
+  const failures = (task.stageFailures?.[stage.name] ?? 0) + 1;
+
+  return { ...task, stageFailures: { ...task.stageFailures, [stage.name]: failures } };
+}
+
+/** A failed stage without onFail: runs again until its last escalation step has failed too, then waits for a person. */
+function retryOrBlock(task: TaskState, stage: Stage, lastFailure: StageFailure): TaskState {
+  if ((task.stageFailures?.[stage.name] ?? 0) >= lastEscalation(stage)) {
+    return { ...task, lastFailure, status: 'blocked', note: lastFailure.reason };
+  }
+  const { note: _note, ...rest } = countStageFailure(task, stage);
+
+  return { ...rest, lastFailure, status: 'ready', pendingFeedback: lastFailure.context };
+}
+
 function loopBack(
   task: TaskState,
   workflow: Workflow,
   input: { budget: LoopBudget; reason: string; failureContext: string }
 ): TaskState {
   const lastFailure: StageFailure = { stage: task.stage, reason: input.reason, context: input.failureContext };
-  const target = loopTarget(requireStage(workflow, task.stage));
+  const stage = requireStage(workflow, task.stage);
+  const target = loopTarget(stage);
   if (target === undefined) {
-    return { ...task, lastFailure, status: 'blocked', note: input.reason };
+    return retryOrBlock(task, stage, lastFailure);
   }
 
   const { cause, counter, cap, blockedNote } = input.budget;
@@ -111,7 +133,9 @@ function loopBack(
     return { ...task, ...spent, lastFailure, status: 'blocked', note };
   }
 
-  const { note: _note, conflictFix: _fix, ...rest } = settleLowEffortFix(task);
+  const settled = settleLowEffortFix(task);
+  const counted = cause === 'failure' ? countStageFailure(settled, requireStage(workflow, target.onFail)) : settled;
+  const { note: _note, conflictFix: _fix, ...rest } = counted;
 
   return {
     ...startLowEffortFix(rest, workflow, { target: target.onFail, cause }),

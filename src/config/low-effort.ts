@@ -1,4 +1,4 @@
-import type { Persona, RunnerKind } from './schema.js';
+import type { EscalationStep, Persona, RunnerKind } from './schema.js';
 
 /** What a run passes to the runner; absent fields leave the choice to the runner. */
 export interface LaunchModel {
@@ -6,7 +6,12 @@ export interface LaunchModel {
   effort?: string;
 }
 
-const HAS_EFFORT_FLAG: Readonly<Record<RunnerKind, boolean>> = { claude: true, agy: false };
+/** The runner of a run and what it gets. */
+export interface LaunchSettings extends LaunchModel {
+  runner: RunnerKind;
+}
+
+const HAS_EFFORT_FLAG: Readonly<Record<RunnerKind, boolean>> = { claude: true, agy: false, ollama: false };
 
 /** effort is set only for low effort on a runner with an effort flag. */
 export function launchModel(persona: Pick<Persona, 'lowEffort' | 'model' | 'runner'>, lowEffort: boolean): LaunchModel {
@@ -15,6 +20,18 @@ export function launchModel(persona: Pick<Persona, 'lowEffort' | 'model' | 'runn
   const effort = HAS_EFFORT_FLAG[persona.runner] ? chosen?.effort : undefined;
 
   return { ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
+}
+
+export function hasEffortFlag(runner: RunnerKind): boolean {
+  return HAS_EFFORT_FLAG[runner];
+}
+
+/** The persona's settings with the step's over them. A model belongs to its runner, so a new runner drops the persona's. */
+export function escalatedLaunch(persona: Pick<Persona, 'model' | 'runner'>, step: EscalationStep): LaunchSettings {
+  const { runner = persona.runner, effort } = step;
+  const model = step.model ?? (runner === persona.runner ? persona.model : undefined);
+
+  return { runner, ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
 }
 
 /** One line per persona that sets lowEffort.effort on a runner without an effort flag. */

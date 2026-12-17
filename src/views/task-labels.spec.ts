@@ -104,6 +104,28 @@ describe('stagePersona', () => {
   });
 });
 
+describe('stagePersona with escalation', () => {
+  it('reports the runner and model the next run uses once a step takes effect', () => {
+    const config = tuiTestConfig();
+
+    const stages = config.workflow.stages.map(stage =>
+      stage.name === 'design'
+        ? { ...stage, escalate: [{ after: 1, runner: 'ollama' as const, model: 'qwen3-coder:30b' }] }
+        : stage
+    );
+
+    const escalating = { ...config, workflow: { ...config.workflow, stages } };
+
+    expect(stagePersona(escalating, 'design', {})).toEqual({ persona: 'designer', runner: 'claude' });
+
+    expect(stagePersona(escalating, 'design', { design: 1 })).toEqual({
+      persona: 'designer',
+      runner: 'ollama',
+      model: 'qwen3-coder:30b',
+    });
+  });
+});
+
 describe('waitingLabel', () => {
   it.each([
     {

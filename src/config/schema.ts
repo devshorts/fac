@@ -5,7 +5,8 @@ import { unknownGateNotePlaceholders } from './gate-note.js';
 
 const NAME = /^[a-z][a-z0-9-]*$/;
 
-export const RunnerKindSchema = z.enum(['claude', 'agy']);
+/** ollama: the claude CLI against the workflow's ollamaUrl (see runners/ollama-runner.ts). */
+export const RunnerKindSchema = z.enum(['claude', 'agy', 'ollama']);
 export type RunnerKind = z.infer<typeof RunnerKindSchema>;
 
 /**
@@ -26,7 +27,32 @@ export const LowEffortSchema = z
   })
   .refine(value => value.model !== undefined || value.effort !== undefined, 'set model, effort or both');
 
-export const PersonaSchema = z.strictObject({
+/** One rung of a persona's escalation: what its runs use once the stage's work has failed `after` times. */
+export const EscalationStepSchema = z
+  .strictObject({
+    after: z.number().int().positive(),
+    /** Absent: the persona's runner. */
+    runner: RunnerKindSchema.optional(),
+    /** Absent: the persona's model, or the default of `runner` when the step sets one. */
+    model: z.string().min(1).optional(),
+    /** Passed to the runner as is, e.g. claude --effort <level>. */
+    effort: z.string().min(1).optional(),
+  })
+  .refine(
+    ({ runner, model, effort }) => runner !== undefined || model !== undefined || effort !== undefined,
+    'set runner, model or effort'
+  );
+export type EscalationStep = z.infer<typeof EscalationStepSchema>;
+
+export const EscalationSchema = z
+  .array(EscalationStepSchema)
+  .min(1)
+  .refine(
+    steps => steps.every(({ after }, index) => after > (steps[index - 1]?.after ?? 0)),
+    'each step must have a higher `after` than the one before it'
+  );
+
+const PersonaFieldsSchema = z.strictObject({
   name: z.string().regex(NAME),
   description: z.string().min(1),
   runner: RunnerKindSchema.default('claude'),
@@ -51,6 +77,14 @@ export const PersonaSchema = z.strictObject({
   runsCheck: z.boolean().default(true),
   prompt: z.string().min(1),
 });
+
+/** The rule a runner ollama persona or escalation step breaks when it names no model. */
+export const OLLAMA_MODEL_RULE = 'runner ollama needs a model: any tag from "ollama list", such as qwen3-coder:30b';
+
+export const PersonaSchema = PersonaFieldsSchema.refine(
+  ({ runner, model }) => runner !== 'ollama' || model !== undefined,
+  { path: ['model'], error: OLLAMA_MODEL_RULE }
+);
 export type Persona = z.infer<typeof PersonaSchema>;
 
 /** Every task file a run of the persona produces: writes, then captureTo, deduped. */
@@ -150,6 +184,11 @@ const personaFields = {
   reads: z.array(z.string()).optional(),
   /** Replaces persona.writes for this stage; see config/stage-persona.ts. */
   writes: z.array(z.string()).optional(),
+  /**
+   * The runner and model to move to as the stage's work fails. A failure of a later stage whose onFail names this stage
+   * counts, and so does this stage's own failure when it has no onFail. Crashes and rebase conflicts do not.
+   */
+  escalate: EscalationSchema.optional(),
 };
 
 export const PersonaStageSchema = z.strictObject({
@@ -339,6 +378,8 @@ export const WorkflowSchema = z
     claudeFullMode: ClaudeFullModeSchema.default('auto'),
     /** Whether claude agents load skills, MCP servers and subagents; each adds to the tokens every run starts with. */
     claudeExtensions: z.boolean().default(false),
+    /** The Ollama server that personas with runner ollama use. */
+    ollamaUrl: z.url({ protocol: /^https?$/ }).default('http://localhost:11434'),
     /** Persona that updates the brief of a task that has not started; absent means brief-editor. */
     briefPersona: z.string().optional(),
     stages: z.array(StageSchema).min(1),

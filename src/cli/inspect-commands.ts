@@ -1,6 +1,7 @@
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
+import { escalationLabel } from '../config/escalation.js';
 import { launchModel } from '../config/low-effort.js';
 import {
   type FactoryConfig,
@@ -11,6 +12,7 @@ import {
   isTrialChecksStage,
   loopTarget,
   type Persona,
+  personaEntries,
   type Stage,
 } from '../config/schema.js';
 import { entrySizesLabel } from '../graph/graph-labels.js';
@@ -73,7 +75,8 @@ function logsCommand(context: CliContext): CommandSpec {
 function workflowCommand(context: CliContext): CommandSpec {
   return {
     name: 'workflow',
-    description: 'List the workflow stages in order with what runs them, their gate, on-fail loop and description',
+    description:
+      'List the workflow stages in order with what runs them, their gate, on-fail loop, escalation and description',
     group: 'Inspect',
     examples: [{ run: 'fac workflow', explain: 'See the stages from .factory/factory.yaml' }],
     action: async () => {
@@ -123,16 +126,31 @@ function onFailCell(stage: Stage): string {
   return target === undefined ? '-' : `${target.onFail} (max ${target.maxLoops})`;
 }
 
+/** `escalationLabel` of the stage's persona, or of each persona that escalates, after its name; "-" when none does. */
+function escalationCell(stage: Stage): string {
+  const labels = personaEntries(stage).flatMap(({ persona, escalate }) => {
+    if (escalate === undefined) {
+      return [];
+    }
+    const label = escalationLabel(escalate);
+
+    return [isPersonaGroupStage(stage) ? `${persona} ${label}` : label];
+  });
+
+  return labels.length === 0 ? '-' : labels.join('; ');
+}
+
 export function formatWorkflow(config: FactoryConfig): string {
   const rows = config.workflow.stages.map(stage => [
     stage.name,
     stageRunner(stage),
     stage.gate,
     onFailCell(stage),
+    escalationCell(stage),
     stage.description,
   ]);
 
-  return formatTable(['STAGE', 'RUNS', 'GATE', 'ON FAIL', 'DESCRIPTION'], rows);
+  return formatTable(['STAGE', 'RUNS', 'GATE', 'ON FAIL', 'ESCALATE', 'DESCRIPTION'], rows);
 }
 
 /** The model and effort the persona's low-effort fix runs launch with; "-" without a lowEffort block. */

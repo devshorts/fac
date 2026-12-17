@@ -23,9 +23,9 @@ const TASTERS: readonly Taster[] = ['salt', 'heat', 'sour'];
 
 export interface TastingOptions {
   /** Merged into the chef's persona file. */
-  chef?: Pick<PersonaInput, 'lowEffort' | 'model'>;
+  chef?: Pick<PersonaInput, 'lowEffort' | 'model' | 'runner' | 'writes'>;
   /** Merged into the `cook` stage. */
-  cook?: Pick<Extract<StageInput, { persona: unknown }>, 'fixWith'>;
+  cook?: Pick<Extract<StageInput, { persona: unknown }>, 'escalate' | 'fixWith'>;
   /** Merged into each taster's entry of the `taste` stage. */
   entries?: Partial<Record<Taster, Partial<EntryInput>>>;
   /** Merged into each taster's persona file. */

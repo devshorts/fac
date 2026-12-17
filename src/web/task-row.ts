@@ -97,7 +97,7 @@ export function buildTaskRow(app: FactoryAppApi, logs: RunLogCaches, source: Tas
   return {
     view,
     stages: taskStageStrip(taskConfig.workflow, task),
-    persona: stagePersona(taskConfig, task.stage),
+    persona: stagePersona(taskConfig, task.stage, task.stageFailures),
     pullRequest: findPullRequest(pullRequestTexts(logs, source)),
     waiting: waitingLabel(view, keyFile),
     keyFile,

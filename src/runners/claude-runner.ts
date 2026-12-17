@@ -25,6 +25,8 @@ export interface ClaudeRunnerOptions {
   launcher: ProcessLauncher;
   env: RuntimeEnv;
   claudePath?: string;
+  /** Merged over the launcher's environment for every run. */
+  processEnv?: Record<string, string>;
   /** ms after the last non-keep_alive line, once stdin is closed and a result arrived. Default DEFAULT_EXIT_GRACE_MS. */
   exitGraceMs?: number;
   scheduler?: TimerScheduler;
@@ -258,11 +260,13 @@ export class ClaudeRunner implements AgentRunner {
   private readonly env: RuntimeEnv;
   private readonly exitGraceMs: number;
   private readonly launcher: ProcessLauncher;
+  private readonly processEnv: Record<string, string> | undefined;
   private readonly scheduler: TimerScheduler;
 
   constructor(options: ClaudeRunnerOptions) {
     this.launcher = options.launcher;
     this.env = options.env;
+    this.processEnv = options.processEnv;
     this.claudePath = options.claudePath ?? 'claude';
     this.exitGraceMs = options.exitGraceMs ?? DEFAULT_EXIT_GRACE_MS;
     this.scheduler = options.scheduler ?? systemTimerScheduler;
@@ -283,7 +287,11 @@ export class ClaudeRunner implements AgentRunner {
   async run(request: RunRequest): Promise<RunOutcome> {
     const session = this.sessionFor(request);
     request.onSessionId(session.id);
-    const child = this.launcher.spawn(this.claudePath, buildClaudeArgs(request, session), { cwd: request.cwd });
+
+    const child = this.launcher.spawn(this.claudePath, buildClaudeArgs(request, session), {
+      cwd: request.cwd,
+      env: this.processEnv,
+    });
 
     return new ClaudeRun({
       request,

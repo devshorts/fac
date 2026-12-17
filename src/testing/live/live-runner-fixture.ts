@@ -9,10 +9,12 @@ import { type RuntimeEnv, systemEnv } from '../../env/runtime-env.js';
 import { NodeProcessLauncher } from '../../process/node-process-launcher.js';
 import { createRunners } from '../../runners/runner-registry.js';
 import { RunRequestFactory } from '../../runners/testing/run-request-factory.js';
-import { LIVE_MODELS } from './live-cli.js';
+import { LIVE_MODELS, type LiveRunnerKind } from './live-cli.js';
 import { RecordingProcessLauncher } from './recording-process-launcher.js';
 
 const LIVE_SYSTEM_PROMPT = 'You are a test agent. Follow the instructions exactly and keep replies short.';
+/** No live suite runs ollama; an unreachable host makes an accidental use fail loudly. */
+export const UNUSED_OLLAMA_URL = 'http://ollama.invalid';
 const LIVE_POLL_MS = 200;
 const LIVE_KILL_GRACE_MS = 2000;
 
@@ -57,6 +59,7 @@ export class LiveRunnerFixture {
       launcher: this.launcher,
       env: systemEnv,
       pathEnv: processEnvironment().PATH,
+      ollamaUrl: UNUSED_OLLAMA_URL,
       claudePath: paths.claude,
       agyPath: paths.agy,
     });
@@ -76,7 +79,7 @@ export class LiveRunnerFixture {
     return path.join(this.requests.dir, 'runs', logName);
   }
 
-  request(kind: RunnerKind, input: LiveRunInput): RunRequest {
+  request(kind: LiveRunnerKind, input: LiveRunInput): RunRequest {
     return this.requests.create({
       cwd: this.cwd,
       addDirs: [this.taskDir],
@@ -91,7 +94,7 @@ export class LiveRunnerFixture {
     });
   }
 
-  runner(kind: RunnerKind): AgentRunner {
+  runner(kind: LiveRunnerKind): AgentRunner {
     if (this.paths[kind] === undefined) {
       throw new Error(`LiveRunnerFixture: created without a ${kind} path`);
     }

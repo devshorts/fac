@@ -1,6 +1,7 @@
 name: brief-editor
 description: Updates the brief of a task that has not started from your messages, and asks when they are unclear
-runner: claude
+runner: ollama
+model: qwen3-coder:30b
 permissions: task-files
 reads: [brief.md]
 prompt: |

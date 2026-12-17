@@ -192,7 +192,7 @@ export class FactoryApp implements FactoryAppApi {
       launcher,
       store: new FileTaskStore(paths, env),
       shell: new LoggedShellRunner(launcher),
-      runners: createRunners({ launcher, env, pathEnv: deps.environment.PATH }),
+      runners: createRunners({ launcher, env, pathEnv: deps.environment.PATH, ollamaUrl: config.workflow.ollamaUrl }),
       pullRequests: new GhPullRequestService({ launcher, git }),
       cliArgv: deps.cliArgv,
       driverStarter: new DetachedDriverStarter(paths, { driverArgv: deps.cliArgv, environment: deps.environment }),
@@ -477,7 +477,7 @@ export class FactoryApp implements FactoryAppApi {
     const worktree = this.paths.absolute(task.worktree);
 
     return {
-      argv: this.deps.runners[session.runner].interactiveArgv(session.id, session.name),
+      argv: this.deps.runners[session.runner].interactiveArgv(session.id, session.name, session.model),
       cwd: fs.existsSync(worktree) ? worktree : this.paths.repoRoot,
       sessionName: session.name,
     };

@@ -29,7 +29,7 @@ export class DriverHarness extends RepoDriverHarness {
       repo,
       env: new CountingIdEnv(),
       launcher: new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 }),
-      runners: { claude: runner, agy: runner },
+      runners: { claude: runner, agy: runner, ollama: runner },
       store: input.store,
       pullRequests: input.pullRequests,
       cliArgv: input.cliArgv,

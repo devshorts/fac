@@ -73,7 +73,7 @@ export class ClaudeStubHarness extends RepoDriverHarness {
     const env = new CountingIdEnv();
     const launcher = new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 });
     const runner = new ClaudeRunner({ launcher, env, claudePath: claude.program });
-    super({ repo, env, launcher, runners: { claude: runner, agy: runner } });
+    super({ repo, env, launcher, runners: { claude: runner, agy: runner, ollama: runner } });
   }
 
   static create(input: TempRepoInput): ClaudeStubHarness {

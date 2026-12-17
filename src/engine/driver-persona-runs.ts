@@ -5,13 +5,16 @@ import type { TaskRecord } from './driver-task-record.js';
 import type { BuiltPrompt } from './engine-contracts.js';
 
 import { checkCommandOf } from '../config/check-command.js';
-import { launchModel } from '../config/low-effort.js';
+import { escalationStep } from '../config/escalation.js';
+import { escalatedLaunch, launchModel, type LaunchSettings } from '../config/low-effort.js';
+import { personaEntries } from '../config/schema.js';
 import { personaForStage, type PersonaOverrides } from '../config/stage-persona.js';
 import { RunLog } from '../runners/run-log.js';
 import { agentSessionName } from '../tasks/agent-session.js';
 import { FactoryError } from './errors.js';
 import { fixesOnLowEffort } from './low-effort-fix.js';
 import { runCostUsd } from './run-cost.js';
+import { findStage } from './stage-lookup.js';
 import { lastStageSession, type StageSession, stageSessions } from './stage-session.js';
 
 export interface PersonaRunDeps {
@@ -73,14 +76,14 @@ export class PersonaRuns {
 
   async run(input: PersonaRunInput): Promise<FinishedPersonaRun> {
     const { record, persona } = input;
-    const { model, effort } = launchModel(persona, fixesOnLowEffort(record.state, input.stage));
+    const { runner, model, effort } = this.launchSettings(input);
 
     const started = record.startRun({
       stage: input.stage,
       kind: 'persona',
       persona: persona.name,
       round: input.round,
-      runner: persona.runner,
+      runner,
       model,
       effort,
       sessionId: input.resumeSessionId,
@@ -92,7 +95,7 @@ export class PersonaRuns {
         new RunLog(started.logPath).appendNote(input.note);
       }
 
-      const outcome = await this.deps.runners[persona.runner].run({
+      const outcome = await this.deps.runners[runner].run({
         cwd: this.deps.paths.absolute(record.state.worktree),
         systemPrompt: input.prompt.systemPrompt,
         firstMessage: input.prompt.firstMessage,
@@ -141,5 +144,33 @@ export class PersonaRuns {
   /** The sessions of the stage's latest round (stage-session.ts). */
   sessions(record: TaskRecord, stage: string): StageSession[] {
     return stageSessions(record.state.runs, stage);
+  }
+
+  /** A session lives in the runner that started it, so resuming one after the runner changed keeps that run's settings. */
+  private launchSettings(input: PersonaRunInput): LaunchSettings {
+    const { record, persona, resumeSessionId } = input;
+    const settings = this.stageSettings(record, input.stage, persona);
+
+    const owner = record.state.runs.findLast(
+      run => resumeSessionId !== undefined && run.sessionId === resumeSessionId && run.runner !== undefined
+    );
+
+    if (owner?.runner === undefined || owner.runner === settings.runner) {
+      return settings;
+    }
+
+    return { runner: owner.runner, model: owner.model, effort: owner.effort };
+  }
+
+  /** The escalation step the stage has reached, else the persona's own or low-effort settings. */
+  private stageSettings(record: TaskRecord, stageName: string, persona: Persona): LaunchSettings {
+    const stage = findStage(this.deps.config.workflow, stageName);
+    const entry = stage && personaEntries(stage).find(candidate => candidate.persona === persona.name);
+    const step = escalationStep(entry?.escalate, record.state.stageFailures?.[stageName] ?? 0);
+    if (step !== undefined) {
+      return escalatedLaunch(persona, step);
+    }
+
+    return { runner: persona.runner, ...launchModel(persona, fixesOnLowEffort(record.state, stageName)) };
   }
 }

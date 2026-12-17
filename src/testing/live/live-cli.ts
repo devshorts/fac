@@ -7,9 +7,12 @@ import { findOnPath, isExecutableFile } from '../../process/executable-lookup.js
 import { resolveAgyPath } from '../../runners/agy-protocol.js';
 import { isLiveGateOpen, LIVE_GATE_ENV } from './live-gate.js';
 
+/** The runners with a live suite. ollama has none: it needs a server with a pulled model, not only a CLI. */
+export type LiveRunnerKind = Exclude<RunnerKind, 'ollama'>;
+
 /** Models the live suite runs. agy accepted the agy id in this task's plan-review run (init.model echoed it, exit 0). */
 export const LIVE_MODELS = { claude: 'haiku', agy: 'gemini-4-hydrogen-high' } as const satisfies Record<
-  RunnerKind,
+  LiveRunnerKind,
   string
 >;
 
@@ -26,12 +29,12 @@ type LiveCliStatus = { kind: 'gate-closed' } | { kind: 'missing' } | { kind: 're
 
 const OPT_IN_REASON = 'live tests call real models; run pnpm test:live';
 
-const MISSING_REASONS: Record<RunnerKind, string> = {
+const MISSING_REASONS: Record<LiveRunnerKind, string> = {
   claude: 'claude not found on PATH',
   agy: 'agy not found on PATH or at ~/.local/bin/agy',
 };
 
-function locate(kind: RunnerKind, input: LiveCliLookupInput): string | undefined {
+function locate(kind: LiveRunnerKind, input: LiveCliLookupInput): string | undefined {
   if (kind === 'claude') {
     return findOnPath('claude', input.pathEnv);
   }
@@ -53,11 +56,11 @@ export class LiveCli {
   }
 
   private constructor(
-    readonly kind: RunnerKind,
+    readonly kind: LiveRunnerKind,
     private readonly status: LiveCliStatus
   ) {}
 
-  static detect(kind: RunnerKind, input: LiveCliLookupInput): LiveCli {
+  static detect(kind: LiveRunnerKind, input: LiveCliLookupInput): LiveCli {
     if (!isLiveGateOpen(input.liveFlag)) {
       return new LiveCli(kind, { kind: 'gate-closed' });
     }

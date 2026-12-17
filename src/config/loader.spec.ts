@@ -633,6 +633,58 @@ stages:
     expect(fixture.configError().message).toContain('fixWith');
   });
 
+  it('loads an ollama persona and escalate steps, with the default server', () => {
+    fixture.write(
+      'factory.yaml',
+      WORKFLOW.replace(
+        'persona: planner\n',
+        'persona: planner\n    escalate: [{ after: 1, runner: claude, model: sonnet }]\n'
+      )
+    );
+
+    fixture.write('personas/planner.yaml', `${PLANNER}runner: ollama\nmodel: qwen3-coder:30b\n`);
+
+    const { personas, workflow } = loadFactoryConfig(fixture.paths);
+
+    expect(personas.get('planner')).toMatchObject({ runner: 'ollama', model: 'qwen3-coder:30b' });
+    expect(workflow.stages[0]).toMatchObject({ escalate: [{ after: 1, runner: 'claude', model: 'sonnet' }] });
+    expect(workflow.ollamaUrl).toBe('http://localhost:11434');
+  });
+
+  it('rejects an ollama persona without a model', () => {
+    fixture.write('factory.yaml', WORKFLOW);
+    fixture.write('personas/planner.yaml', `${PLANNER}runner: ollama\n`);
+
+    expect(fixture.configError().issues).toContainEqual(
+      expect.objectContaining({ file: '.factory/personas/planner.yaml', path: 'model' })
+    );
+  });
+
+  it.each([
+    { name: 'ollama without a model', step: '{ after: 1, runner: ollama }', path: 'stages.0.escalate.0.model' },
+    {
+      name: 'an effort for a runner without the flag',
+      step: '{ after: 1, runner: agy, effort: low }',
+      path: 'stages.0.escalate.0.effort',
+    },
+  ])('rejects an escalate step with $name', ({ step, path: issue }) => {
+    fixture.write(
+      'factory.yaml',
+      WORKFLOW.replace('persona: planner\n', `persona: planner\n    escalate: [${step}]\n`)
+    );
+
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    expect(fixture.configError().issues.map(problem => problem.path)).toEqual([issue]);
+  });
+
+  it('rejects an ollamaUrl that is not http', () => {
+    fixture.write('factory.yaml', `${WORKFLOW}ollamaUrl: localhost:11434\n`);
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    expect(fixture.configError().issues.map(problem => problem.path)).toEqual(['ollamaUrl']);
+  });
+
   it('rejects a skipUnless signal that is not upper snake case', () => {
     fixture.write(
       'factory.yaml',

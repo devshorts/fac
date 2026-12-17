@@ -41,7 +41,9 @@ export type StageResult =
  * stopped -> paused (note "stopped by user").
  * fail + onFail -> loops[stage]+1; if > maxLoops -> blocked, else stage=onFail, status ready,
  *   pendingFeedback = failureContext, conflictFix removed.
- * fail without onFail -> blocked (note=reason).
+ * fail without onFail -> blocked (note=reason), unless the stage escalates and stageFailures[stage] is below its last
+ *   step: then stageFailures[stage]+1, same stage, status ready, pendingFeedback = failureContext, cycles unchanged.
+ * fail that goes back to onFail -> stageFailures[onFail]+1 when that stage escalates; a conflict never counts.
  * fail that would go back to onFail -> cycles+1; when cycles already equals workflow.maxCycles -> blocked
  *   instead, note `<reason> (already sent back <n> times, the maxCycles limit)`. A conflict leaves cycles unchanged.
  * conflict + onFail -> conflictLoops[stage]+1, loops unchanged; if > conflictLoops -> blocked, note

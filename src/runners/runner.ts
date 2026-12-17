@@ -81,8 +81,11 @@ export interface ChatLogParser {
 export interface AgentRunner {
   readonly kind: RunnerKind;
   run(request: RunRequest): Promise<RunOutcome>;
-  /** argv to resume the session interactively in a terminal, e.g. ['claude', '--resume', id, '--name', name]. */
-  interactiveArgv(sessionId: string, sessionName: string): string[];
+  /**
+   * argv to resume the session interactively in a terminal, e.g. ['claude', '--resume', id, '--name', name]. model is the
+   * one the session ran on; ollama requires it.
+   */
+  interactiveArgv(sessionId: string, sessionName: string, model?: string): string[];
   /** One human-readable line for a raw log line, or undefined to hide it. */
   formatLogLine(raw: string): string | undefined;
   /** A fresh parser for the raw log of one run of this runner. */

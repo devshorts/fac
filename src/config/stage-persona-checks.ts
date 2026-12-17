@@ -1,7 +1,9 @@
 import path from 'node:path';
 
+import { escalatedLaunch, hasEffortFlag } from './low-effort.js';
 import {
   isPersonaGroupStage,
+  OLLAMA_MODEL_RULE,
   type Persona,
   personaEntries,
   type PersonaGroupStage,
@@ -24,12 +26,38 @@ export interface LoadedPersonas {
 
 /** What is wrong with the personas a stage names, as far as the schema cannot tell without the persona files. */
 export function stagePersonaProblems(stage: Stage, loaded: LoadedPersonas): StageProblem[] {
-  const unknown = unknownPersonaProblems(stage, loaded);
+  const problems = [...unknownPersonaProblems(stage, loaded), ...escalationProblems(stage, loaded.personas)];
   if (!isPersonaGroupStage(stage)) {
-    return unknown;
+    return problems;
   }
 
-  return [...unknown, ...fullPermissionProblems(stage, loaded.personas), ...sharedFileProblems(stage, loaded.personas)];
+  return [
+    ...problems,
+    ...fullPermissionProblems(stage, loaded.personas),
+    ...sharedFileProblems(stage, loaded.personas),
+  ];
+}
+
+function escalationProblems(stage: Stage, personas: ReadonlyMap<string, Persona>): StageProblem[] {
+  return personaEntries(stage).flatMap(({ persona: name, escalate = [] }, entryIndex) => {
+    const persona = personas.get(name);
+    if (persona === undefined) {
+      return [];
+    }
+    const prefix = isPersonaGroupStage(stage) ? `personas.${entryIndex}.escalate` : 'escalate';
+
+    return escalate.flatMap((step, index): StageProblem[] => {
+      const { runner, model, effort } = escalatedLaunch(persona, step);
+      const path = `${prefix}.${index}`;
+      const missingModel = runner === 'ollama' && model === undefined;
+      const unusedEffort = effort !== undefined && !hasEffortFlag(runner);
+
+      return [
+        ...(missingModel ? [{ path: `${path}.model`, message: OLLAMA_MODEL_RULE }] : []),
+        ...(unusedEffort ? [{ path: `${path}.effort`, message: `${runner} has no effort flag` }] : []),
+      ];
+    });
+  });
 }
 
 function unknownPersonaProblems(stage: Stage, { personas, personasDir }: LoadedPersonas): StageProblem[] {

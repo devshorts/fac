@@ -20,7 +20,7 @@ describe('latestAgentSession', () => {
   it('returns the latest run with a session, skipping later command and skipped runs', () => {
     const runs = [
       run({ runId: 'r1', stage: 'plan', persona: 'planner', runner: 'claude', sessionId: 's-1' }),
-      run({ runId: 'r2', stage: 'build', persona: 'builder', runner: 'agy', sessionId: 's-2' }),
+      run({ runId: 'r2', stage: 'build', persona: 'builder', runner: 'agy', model: 'm-2', sessionId: 's-2' }),
       run({ runId: 'r3', stage: 'check', kind: 'command' }),
       run({ runId: 'r4', stage: 'review', kind: 'skipped', skipReason: 'size small is not in [large]' }),
     ];
@@ -29,6 +29,7 @@ describe('latestAgentSession', () => {
       id: 's-2',
       name: 'fac T-007 build (builder)',
       runner: 'agy',
+      model: 'm-2',
     });
   });
 

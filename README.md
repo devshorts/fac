@@ -48,7 +48,7 @@ changes while you're in meetings sounds like a good trade, read on.
 ## Install
 
 Requires Node 24+, pnpm, git, and the `claude` CLI (the `agy` CLI too if you keep the
-second-model reviewers). `gh` is used by the pr, ci and merge stages.
+second-model reviewers, and Ollama 0.14 or later for personas with `runner: ollama`). `gh` is used by the pr, ci and merge stages.
 
 ```sh
 pnpm install
@@ -95,7 +95,7 @@ Each task gets a branch and a git worktree under `.factory/worktrees/<id>`, so t
 parallel without touching your checkout. A background driver runs the workflow stages in
 order. Before each stage, a task whose branch has no commits and whose worktree is clean moves to
 the newest base branch on origin, so a task that waited starts from current code. A stage is an
-agent persona (claude or agy), a shell command, or cleanup. After a stage passes, its gate decides
+agent persona (claude, agy or a local Ollama model), a shell command, or cleanup. After a stage passes, its gate decides
 whether to continue or wait for you. Failed reviews and checks loop back to an earlier stage a
 bounded number of times before the task blocks: each stage has its own limit, and `maxCycles` (default 2)
 limits the total for the task. Rebase conflicts count only against their stage's `conflictLoops`, never `maxCycles`. Each task has a size, small, medium or large, that intake picks or
@@ -119,7 +119,8 @@ itself under one lock for all tasks.
 - `.factory/factory.yaml`: the workflow. Stages, gates (`auto`, `human`, `if-needed`) and gate
   notes (`gateNote`), loops (`onFail`, `maxLoops`, and
   `maxCycles` for the whole task), the model of fix runs (`fixWith`; see
-  [Low-effort fix runs](#low-effort-fix-runs)), stage sizes (`sizes` lists the task sizes a stage
+  [Low-effort fix runs](#low-effort-fix-runs)), moves to a stronger model after failures (`escalate`; see
+  [Escalation](#escalation)), stage sizes (`sizes` lists the task sizes a stage
   runs for, `skipUnless` skips a stage when an earlier stage reported `<SIGNAL>: NO`, and
   `skipWhen: sizeSet` skips a stage when `fac new --size` set the size), the base
   branch, a `setup` command for new worktrees (it runs again when a task moves to a newer base, so it
@@ -169,10 +170,60 @@ lowEffort:
   with `maxLoops: 1` a second failure of the same stage blocks the task before that second fix.
 - **Your own reruns use the persona's model**: a reply at a gate and `fac resume --from` are not send-backs. A plain
   `fac resume` of an interrupted fix run keeps low effort.
-- **`effort`** goes to `claude --effort` as you write it. agy has no effort flag, so fac ignores `effort` for an agy
-  persona and prints a warning on stderr; `model` still applies.
+- **`effort`** goes to `claude --effort` as you write it. agy and ollama take no effort flag, so fac ignores `effort` for
+  their personas and prints a warning on stderr; `model` still applies.
 
 `fac personas` shows each persona's low-effort settings, and `fac stats <id>` lists the models each stage ran on.
+
+### Local models with Ollama
+
+A persona with `runner: ollama` runs on a local model. fac sends its requests to the Ollama API at `ollamaUrl`; the
+`claude` CLI only supplies the agent loop and tools, and the persona's runs use no Claude model. It keeps the same
+tools, permissions, sessions and logs, and costs nothing per token, so `fac stats` shows $0.00 for it.
+
+```yaml
+# .factory/personas/intake.yaml
+runner: ollama
+model: qwen3-coder:30b # required; any tag from `ollama list` that supports tools, this is one example
+```
+
+```sh
+ollama pull qwen3-coder:30b
+OLLAMA_CONTEXT_LENGTH=64000 OLLAMA_KEEP_ALIVE=-1 OLLAMA_NUM_PARALLEL=2 ollama serve
+```
+
+- **Context length**: Ollama recommends at least 64,000 tokens for coding agents, and its default is lower on machines
+  with less than 48 GiB of VRAM. A model that does not fit in VRAM runs slowly.
+- **`OLLAMA_KEEP_ALIVE=-1`** keeps the model loaded between tasks. **`OLLAMA_NUM_PARALLEL`** sets how many agents it
+  serves at once; more of them need more memory.
+- **`ollamaUrl`** in `factory.yaml` names another server; the default is `http://localhost:11434`.
+- **Pick simple work**: this repo runs intake and brief updates locally (`.factory/personas/`) and keeps planning,
+  building and review on claude.
+
+### Escalation
+
+`escalate` on a stage in `factory.yaml` lists the runner and model to move to as the stage's work fails. It works for
+any runner, so a stage can start on a local model and end on a frontier one.
+
+```yaml
+- name: build
+  persona: builder # runner: ollama, model: qwen3-coder:30b
+  escalate:
+    - { after: 1, runner: claude, model: sonnet }
+    - { after: 2, runner: claude, model: opus }
+```
+
+- **What counts**: a later stage that fails and names this stage in `onFail`, such as a review that rejects the build.
+  For a stage without `onFail`, its own failure counts too, such as a persona that did not write its file; the stage then
+  runs again until its last step has failed, and only then blocks.
+- **What does not count**: a crash, such as a stopped Ollama server, and a rebase conflict.
+- **The count lasts for the whole task.** The last step reached stays in force, ahead of `lowEffort`, also after a resume.
+- **Loop limits still apply**: `maxLoops` and `maxCycles` (default 2) can block the task before a later step is reached.
+- **A step** sets `runner`, `model`, `effort` or several of them. Without `runner` it keeps the persona's; a step that
+  changes the runner and sets no `model` uses that runner's default. In a stage with several personas, set `escalate` on
+  an entry of `personas`.
+
+`fac workflow` lists the steps of every stage.
 
 ### Keybindings
 
@@ -439,6 +490,9 @@ pull request may still have the old one; run the same command again.
   copy both from this repo's `defaults/`.
 - **A stage fails at once**: `fac logs <id>` shows the last run. A missing `claude`, `agy` or
   `gh` on PATH shows up there.
+- **An ollama stage fails at once or after several minutes of retries**: the server is not running, or it lacks the
+  model. Check `ollama --version` (0.14 or later), start `ollama serve` and run `ollama pull <model>`, then
+  `fac resume <id>`.
 - **`fac open` refuses**: a driver is running. `fac pause <id>` (finish the turn) or
   `fac stop <id>` (kill it) first.
 - **Deploy fails with "Set vars.deploy"**: set `vars.deploy` in `.factory/factory.yaml`.

@@ -39,12 +39,16 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
   if (ci !== undefined) {
     delete ci.gate;
   }
+  const intake = parsed.stages.find(stage => stage.name === 'intake');
+  if (intake !== undefined) {
+    delete intake.escalate;
+  }
 
   return parsed;
 }
 
 describe("this repo's .factory against the shipped defaults", () => {
-  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, maxParallel, tui, vars.deploy, vars.check, vars.mergeCheck, vars.allowUnsignedCommits and the ci gate', () => {
+  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, maxParallel, tui, vars.deploy, vars.check, vars.mergeCheck, vars.allowUnsignedCommits, the ci gate and intake.escalate', () => {
     expect(sharedWorkflow(repoFactoryDir)).toEqual(sharedWorkflow(defaultsDir));
   });
 
@@ -55,19 +59,12 @@ describe("this repo's .factory against the shipped defaults", () => {
     expect(ShippedConfig.load().workflow.tui.powerline).toBe(false);
   });
 
-  it.each([
-    'intake',
-    'planner',
-    'synthesizer',
-    'designer',
-    'ci-shepherd',
-    'structure-reviewer',
-    'reviewer',
-    'onboarder',
-    'brief-editor',
-  ])('keeps .factory/personas/%s.yaml identical to the shipped one', name => {
-    expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
-  });
+  it.each(['planner', 'synthesizer', 'designer', 'ci-shepherd', 'structure-reviewer', 'reviewer', 'onboarder'])(
+    'keeps .factory/personas/%s.yaml identical to the shipped one',
+    name => {
+      expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
+    }
+  );
 
   it('keeps .factory/personas/builder.yaml equal to the shipped one apart from its lowEffort block', () => {
     const repoBuilder = YAML.parse(read(repoFactoryDir, 'personas/builder.yaml')) as Record<string, unknown>;
@@ -77,19 +74,22 @@ describe("this repo's .factory against the shipped defaults", () => {
     expect(shared).toEqual(YAML.parse(read(defaultsDir, 'personas/builder.yaml')));
   });
 
-  it('keeps .factory/personas/plan-critic.yaml equal to the shipped one apart from its runner and model', () => {
-    const withoutRunner = (persona: Persona | undefined): Partial<Persona> => ({
-      ...persona,
-      runner: undefined,
-      model: undefined,
-    });
+  it.each(['intake', 'brief-editor', 'plan-critic'])(
+    'keeps .factory/personas/%s.yaml equal to the shipped one apart from its runner and model',
+    name => {
+      const withoutRunner = (persona: Persona | undefined): Partial<Persona> => ({
+        ...persona,
+        runner: undefined,
+        model: undefined,
+      });
 
-    const local = loadFactoryConfig(new FactoryPaths(path.dirname(defaultsDir))).personas.get('plan-critic');
-    const shipped = ShippedConfig.load().personas.get('plan-critic');
+      const local = loadFactoryConfig(new FactoryPaths(path.dirname(defaultsDir))).personas.get(name);
+      const shipped = ShippedConfig.load().personas.get(name);
 
-    expect(local).toBeDefined();
-    expect(withoutRunner(local)).toEqual(withoutRunner(shipped));
-  });
+      expect(local).toBeDefined();
+      expect(withoutRunner(local)).toEqual(withoutRunner(shipped));
+    }
+  );
 });
 
 describe.each([

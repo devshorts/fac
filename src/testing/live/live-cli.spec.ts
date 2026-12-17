@@ -3,12 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { RunnerKind } from '../../config/schema.js';
-
-import { LiveCli, type LiveCliLookupInput } from './live-cli.js';
+import { LiveCli, type LiveCliLookupInput, type LiveRunnerKind } from './live-cli.js';
 
 const OPT_IN_SUFFIX = '[skipped: live tests call real models; run pnpm test:live]';
-const KINDS: readonly RunnerKind[] = ['claude', 'agy'];
+const KINDS: readonly LiveRunnerKind[] = ['claude', 'agy'];
 
 class LookupDirs {
   private readonly dirs: string[] = [];

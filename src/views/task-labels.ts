@@ -2,6 +2,8 @@ import type { ResumeTarget } from '../engine/resume-target.js';
 import type { BriefChatView, TaskView } from '../engine/task-view.js';
 import type { Hold, SizeSource, TaskState } from '../tasks/task-state.js';
 
+import { escalationStep } from '../config/escalation.js';
+import { escalatedLaunch } from '../config/low-effort.js';
 import { type ConfiguredWorkflow, isPersonaStage, type RunnerKind } from '../config/schema.js';
 import { personaForStage } from '../config/stage-persona.js';
 import { type AgentSession, latestAgentSession, roundSessions } from '../tasks/agent-session.js';
@@ -104,14 +106,26 @@ function personaOf(config: ConfiguredWorkflow, stageName: string) {
 }
 
 /** The persona and runner a stage runs; undefined for unknown, command and cleanup stages. */
-export function stagePersona(config: ConfiguredWorkflow, stageName: string): StagePersona | undefined {
+export function stagePersona(
+  config: ConfiguredWorkflow,
+  stageName: string,
+  stageFailures: Readonly<Record<string, number>> = {}
+): StagePersona | undefined {
   const persona = personaOf(config, stageName);
   if (persona === undefined) {
     return undefined;
   }
-  const base = { persona: persona.name, runner: persona.runner };
+  const stage = config.workflow.stages.find(candidate => candidate.name === stageName);
 
-  return persona.model === undefined ? base : { ...base, model: persona.model };
+  const step = escalationStep(
+    stage && isPersonaStage(stage) ? stage.escalate : undefined,
+    stageFailures[stageName] ?? 0
+  );
+
+  const { runner, model } = step === undefined ? persona : escalatedLaunch(persona, step);
+  const base = { persona: persona.name, runner };
+
+  return model === undefined ? base : { ...base, model };
 }
 
 /**

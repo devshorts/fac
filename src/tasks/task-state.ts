@@ -181,6 +181,8 @@ export const TaskStateSchema = z.strictObject({
   conflictFix: ConflictFixSchema.optional(),
   /** Stage -> active: its runs now fix a send-back on low effort; spent: it had its one low-effort fix. */
   lowEffortFixes: z.record(z.string(), z.enum(['active', 'spent'])).optional(),
+  /** Stage with escalate -> times its work failed, in its own run or at a later stage; a resume keeps it. */
+  stageFailures: z.record(z.string(), z.number().int().positive()).optional(),
   /** Number of inbox.jsonl lines the driver has consumed. */
   inboxCursor: z.number().int().nonnegative().default(0),
   runs: z.array(RunRecordSchema).default([]),

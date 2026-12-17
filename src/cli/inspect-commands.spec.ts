@@ -46,10 +46,26 @@ describe('formatWorkflow with several personas in a stage', () => {
       'personas salt [medium, large], heat, sour',
       'auto',
       'cook (max 1)',
+      '-',
       'Taste the dish',
     ]);
 
     expect(rows[1]?.[1]).toBe('persona chef');
+  });
+});
+
+describe('formatWorkflow with escalation', () => {
+  it('lists the steps of a stage, and names the persona in a stage with several', () => {
+    const tasting = new TastingWorkflow({
+      cook: { escalate: [{ after: 1, runner: 'claude', model: 'sonnet' }] },
+      entries: { heat: { escalate: [{ after: 2, model: 'opus' }] } },
+    });
+
+    const rows = formatWorkflow(tasting.config())
+      .split('\n')
+      .map(line => line.split(/\s{2,}/));
+
+    expect(rows.slice(0, 3).map(row => row[4])).toEqual(['ESCALATE', '1: claude sonnet', 'heat 2: opus']);
   });
 });
 

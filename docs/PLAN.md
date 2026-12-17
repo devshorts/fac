@@ -8,7 +8,7 @@ contract is wrong, implement against it anyway and report the problem in your fi
 ## What fac is
 
 A per-repo software factory. `fac init` copies default personas + workflow into `<repo>/.factory/`. A task moves
-through workflow stages; each stage is a persona run (claude or agy CLI), a shell command, or cleanup. One git
+through workflow stages; each stage is a persona run (claude or agy CLI, or claude against Ollama), a shell command, or cleanup. One git
 worktree + branch per task under `.factory/worktrees/T-NNN`. A detached `fac drive T-NNN` process runs stages until
 the task rests (gate, waiting for other tasks, paused, blocked, failed, done). The user watches and steers from the `fac` TUI or the
 `/factory` Claude skill. All IPC is files: the TUI/CLI append to `inbox.jsonl` and start a driver; only the driver
@@ -96,6 +96,11 @@ agy (`~/.local/bin/agy`; resolve via PATH first, fallback `$HOME/.local/bin/agy`
   honoring control()). pause -> stop after current turn; stop -> kill.
 - interactive: `[agyPath, '--conversation', id]`.
 
+ollama (runners/ollama-runner.ts): the claude CLI and flags above, with `ANTHROPIC_BASE_URL=<workflow.ollamaUrl>`,
+`ANTHROPIC_AUTH_TOKEN=ollama`, an empty `ANTHROPIC_API_KEY`, and every claude model alias set to the persona's model.
+claude prices unknown models as its own, so the runner reports a session cost of 0. interactive: `env <those> claude
+--resume <id> --name <name> --model <model>`.
+
 ## Driver (engine/driver.ts, class TaskDriver)
 
 ```
@@ -142,6 +147,10 @@ runUntilRest:
   the cause out or the stage already had one in this task (task.lowEffortFixes). While it is active, every run of the
   stage uses the persona's lowEffort model and effort. It ends when the task leaves the stage, or on a gate reply or
   `resume --from`; pauses, errors and a plain resume keep it. loops, conflictLoops and cycles count as for any send-back; a conflict does not count toward cycles.
+- Escalation: a fail that goes back to onFail, or a fail of a stage without onFail, adds one to
+  task.stageFailures of the stage whose work failed, when that stage sets `escalate`. Its runs use the last step whose
+  `after` is reached, ahead of lowEffort. A failing stage without onFail runs again while its count is below its last
+  step, which spends no loop or cycle. Errors and conflicts do not count. A resumed session keeps the runner that owns it.
 - Persona stage: fresh session unless revising. When the session to revise is missing, the same prompt runs once more in
   a fresh session, and that run's log and note say so; a pause or stop during the failed attempt prevents the second
   run. feedback = task.pendingFeedback. The prompt of a task with a parent names the parent, the siblings with their

@@ -283,6 +283,23 @@ describe('FactoryApp steering', () => {
       sessionName: 'fac T-001 build (builder)',
     });
   });
+
+  it('opens a session on the model its persona runs on', async () => {
+    const created = DriverHarness.create({
+      workflow: {
+        branchPrefix: 'fac/',
+        stages: [{ name: 'build', description: 'Build', persona: 'builder', gate: 'human' }],
+      },
+      personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.', model: 'qwen3-coder:30b' }],
+    });
+
+    harnesses.push(created);
+    const task = created.newTask();
+    created.runner.enqueue({ turns: [{ text: 'Built.' }] });
+    await created.drive(task.id);
+
+    expect(created.app.resumeTarget(task.id)?.argv).toEqual(expect.arrayContaining(['--model', 'qwen3-coder:30b']));
+  });
 });
 
 describe('FactoryApp.resume --from', () => {

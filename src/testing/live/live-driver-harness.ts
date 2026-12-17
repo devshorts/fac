@@ -4,6 +4,7 @@ import { NodeProcessLauncher } from '../../process/node-process-launcher.js';
 import { createRunners } from '../../runners/runner-registry.js';
 import { RepoDriverHarness } from '../repo-driver-harness.js';
 import { TempRepo, type TempRepoInput } from '../temp-repo.js';
+import { UNUSED_OLLAMA_URL } from './live-runner-fixture.js';
 
 const LIVE_KILL_GRACE_MS = 2000;
 
@@ -29,6 +30,7 @@ export class LiveDriverHarness extends RepoDriverHarness {
         launcher,
         env: systemEnv,
         pathEnv: processEnvironment().PATH,
+        ollamaUrl: UNUSED_OLLAMA_URL,
         claudePath: input.claudePath,
         agyPath: input.agyPath,
       }),

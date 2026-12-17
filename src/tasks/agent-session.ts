@@ -19,6 +19,8 @@ export interface AgentSession {
   id: string;
   name: string;
   runner: RunnerKind;
+  /** Absent when the run used the runner's default. */
+  model?: string;
 }
 
 function sessionOf(taskId: string, run: RunRecord): AgentSession | undefined {
@@ -30,6 +32,7 @@ function sessionOf(taskId: string, run: RunRecord): AgentSession | undefined {
     id: run.sessionId,
     name: agentSessionName({ taskId, stage: run.stage, persona: run.persona }),
     runner: run.runner,
+    ...(run.model === undefined ? {} : { model: run.model }),
   };
 }
 

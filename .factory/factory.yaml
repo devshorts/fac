@@ -32,6 +32,16 @@
 # one per cause, e.g. `fixWith: { conflict: low-effort, failure: default }`. A stage gets one
 # low-effort fix per task; a later send-back to it runs on the persona's own model.
 #
+# `escalate` on a persona stage, or on an entry of `personas`, moves the persona to another runner and model as
+# the stage's work fails:
+#   escalate:
+#     - { after: 1, runner: claude, model: sonnet }
+#     - { after: 2, model: opus, effort: high }
+# `after` counts failures over the whole task: each time a later stage fails and its onFail names this stage,
+# and, for a stage without onFail, each time the stage itself fails, e.g. its persona wrote no file or gave no
+# verdict. Such a stage runs again until its last step has failed too. Crashes and rebase conflicts do not
+# count. The last step reached stays in force, ahead of lowEffort. A step without `runner` keeps the persona's.
+#
 # Each task has a size: small, medium or large. `fac new --size` sets it; otherwise intake picks
 # it with a `SIZE: SMALL|MEDIUM|LARGE` line. `sizes` lists the sizes a stage runs for (absent = all);
 # a task without a size runs every stage. `skipUnless: { stage, signal }` runs a stage only when the
@@ -54,6 +64,8 @@
 #
 # maxParallel: how many tasks may be at work at once, each with one or more agents; fac starts queued tasks
 # up to this cap (default 3).
+#
+# ollamaUrl (default http://localhost:11434): the Ollama server of personas with `runner: ollama`.
 #
 # briefPersona (optional) names the persona that updates the brief of a task that has not started when
 # you run `fac say` on it (default brief-editor). It does not count against maxParallel.
@@ -97,6 +109,9 @@ stages:
     persona: intake
     # A task created with --size goes straight to the next stage with its brief as written.
     skipWhen: sizeSet
+    # Intake runs on a local model; when that leaves the brief unwritten, claude takes over.
+    escalate:
+      - { after: 1, runner: claude, model: sonnet }
 
   - name: plan
     description: Write plan.md with contracts first, files to touch, and a test plan; splits a large change into at most 3 ordered parts

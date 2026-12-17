@@ -76,7 +76,7 @@ export function overviewFrame(request: OverviewFrameRequest): OverviewFrame {
 
   return {
     layout,
-    windows: overviewWindows(withTimeline(rows.stageTimes), { rows, state }),
+    windows: overviewWindows(withTimeline(rows.stageTimes), { rows, widths, state }),
     selectableRows: textCards.links.selectableRows ?? [],
     notice,
   };

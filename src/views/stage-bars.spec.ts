@@ -7,6 +7,7 @@ import {
   currentStageDetail,
   isStillCounting,
   runSegments,
+  shorterTimelineSummaries,
   stageRemark,
   timelineSummary,
 } from './stage-bars.js';
@@ -127,5 +128,13 @@ describe('timelineSummary', () => {
 
     expect(timelineSummary(timeline)).toBe('1m10s working, 30s waiting, cost $1.20');
     expect(timelineSummary({ ...timeline, usage: {} })).toBe('1m10s working, 30s waiting, cost -');
+  });
+});
+
+describe('shorterTimelineSummaries', () => {
+  it('drops the cost, then the waiting time, then the working time', () => {
+    const timeline = { stages: [], workingMs: 70_000, waitingMs: 30_000, usage: { costUsd: 1.2 } };
+
+    expect(shorterTimelineSummaries(timeline)).toEqual(['1m10s working, 30s waiting', '1m10s working', '']);
   });
 });

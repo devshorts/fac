@@ -35,7 +35,7 @@ function stage(name: string, runs: readonly StageRunTiming[], timing: Partial<St
     stage: name,
     state: 'done',
     wallMs: runs.length === 0 ? undefined : runs.reduce((sum, { addedMs }) => sum + addedMs, 0),
-    runCount: runs.filter(({ kind }) => kind !== 'setup').length,
+    runCount: runs.length,
     sendBacks: 0,
     usage: {},
     models: ['default'],
@@ -117,7 +117,10 @@ describe('StageBarsView stage rows', () => {
       { columns: 40 }
     );
 
-    expect(text.slice(0, 2)).toEqual(['  cook    2m00s  -  DDDDDDGGGGGG  2 runs', '  taste   2m00s  -+ DDDDDDCCCCCC']);
+    expect(text.slice(0, 2)).toEqual([
+      '  cook    2m00s  -  DDDDDDGGGGGG  4 runs',
+      '  taste   2m00s  -+ DDDDDDCCCCCC  2 runs',
+    ]);
   });
 
   it('keeps a cell for a run that added no time, and the latest runs when there are more runs than cells', () => {

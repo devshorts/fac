@@ -89,7 +89,22 @@ export function currentStageDetail(stage: StageTiming): string | undefined {
     : `${runCountLabel(stage)}, ${tokensLabel(stage.usage)}`;
 }
 
+function timelineFacts({ workingMs, waitingMs, usage }: StageTimeline): string[] {
+  return [
+    `${formatDuration(workingMs)} working`,
+    `${formatDuration(waitingMs)} waiting`,
+    `cost ${costLabel(usage.costUsd)}`,
+  ];
+}
+
 /** "1m10s working, 30s waiting, cost $1.20". */
-export function timelineSummary({ workingMs, waitingMs, usage }: StageTimeline): string {
-  return `${formatDuration(workingMs)} working, ${formatDuration(waitingMs)} waiting, cost ${costLabel(usage.costUsd)}`;
+export function timelineSummary(timeline: StageTimeline): string {
+  return timelineFacts(timeline).join(', ');
+}
+
+/** timelineSummary without its cost, then without its waiting time, then empty: for a heading with less room. */
+export function shorterTimelineSummaries(timeline: StageTimeline): readonly string[] {
+  const facts = timelineFacts(timeline);
+
+  return [2, 1, 0].map(count => facts.slice(0, count).join(', '));
 }

@@ -88,15 +88,33 @@ class StageTimesScreen {
 
 const COOKED = RunTimes.run({ stage: 'cook', persona: 'chef', from: 0, to: 60 });
 
-/** What `fac stats <id>` prints in the COST column, by the STAGE column. */
-function statsCosts(task: TaskState, config: FactoryConfig): Partial<Record<string, string>> {
+/** What `fac stats <id>` prints in the column headed `header`, by the STAGE column. */
+function statsColumn(task: TaskState, config: FactoryConfig, header: 'COST' | 'RUNS'): Partial<Record<string, string>> {
   const stageOrder = config.workflow.stages.map(({ name }) => name);
   const rows = formatTaskStats(task, stageOrder).split('\n').slice(2);
   const cells = rows.map(row => row.trim().split(/ {2,}/));
-  const costColumn = cells[0]?.indexOf('COST') ?? -1;
+  const column = cells[0]?.indexOf(header) ?? -1;
 
-  return Object.fromEntries(cells.slice(1).map(row => [row[0] ?? '', row[costColumn] ?? '']));
+  return Object.fromEntries(cells.slice(1).map(row => [row[0] ?? '', row[column] ?? '']));
 }
+
+/** A workflow of `count` stages: step-01, step-02 and so on. */
+function numberedStages(count: number): FactoryConfig {
+  const stages = Array.from({ length: count }, (_, index) => ({
+    name: `step-${String(index + 1).padStart(2, '0')}`,
+    description: 'Step',
+    run: 'true',
+  }));
+
+  return { ...tuiTestConfig(), workflow: WorkflowSchema.parse({ stages }) };
+}
+
+/** Waits at step-02 since step-01 ended; at 8400 s its summary and a count of hidden rows do not both fit. */
+const LONG_SUMMARY_TASK: TaskViewOptions = {
+  status: 'awaiting_gate',
+  stage: 'step-02',
+  runs: [RunTimes.run({ stage: 'step-01', from: 0, to: 5700, costUsd: 11.73 })],
+};
 
 describe('Stage times', () => {
   it('grows while a run is in progress', async () => {
@@ -171,7 +189,7 @@ describe('Stage times', () => {
     ];
 
     const task = { status: 'running', stage: 'serve', runs } as const;
-    const costs = statsCosts(taskView('T-001', task).task, config);
+    const costs = statsColumn(taskView('T-001', task).task, config, 'COST');
     const screen = await StageTimesScreen.open(task, { at: 5700, config, size });
 
     expect(costs).toEqual({ cook: '$11.23', plate: '-', serve: '$0.50', TOTAL: '$11.73' });
@@ -191,18 +209,53 @@ describe('Stage times', () => {
     ).toEqual([]);
   });
 
+  it('shows the run counts of fac stats when setup ran', async () => {
+    const config = new TastingWorkflow().config();
+
+    const runs = [
+      RunTimes.run({ stage: 'cook', kind: 'setup', from: 0, to: 10 }),
+      RunTimes.run({ stage: 'cook', persona: 'chef', from: 10, to: 60 }),
+      RunTimes.run({ stage: 'plate', kind: 'setup', from: 60, to: 70 }),
+      RunTimes.run({ stage: 'plate', from: 70, to: 90 }),
+    ];
+
+    const task = { status: 'awaiting_gate', stage: 'plate', runs } as const;
+    const counts = statsColumn(taskView('T-001', task).task, config, 'RUNS');
+    const screen = await StageTimesScreen.open(task, { at: 100, config });
+
+    expect(counts).toMatchObject({ cook: '2', plate: '2' });
+    expect(screen.row('cook')).toBe(`cook 1m00s - ${counts.cook} runs`);
+    expect(screen.body().map(row => row.trim())).toContain(`${counts.plate} runs, - in, - out, - cache read`);
+  });
+
+  it.each([{ columns: 100 }, { columns: 120 }])(
+    'keeps the count of hidden rows in the heading at $columns x 40',
+    async ({ columns }) => {
+      const screen = await StageTimesScreen.open(LONG_SUMMARY_TASK, {
+        at: 8400,
+        config: numberedStages(40),
+        size: { columns, rows: 40 },
+      });
+
+      expect(screen.heading()).toMatch(/^1h35m working.* {2}\d+ more lines$/);
+      expect(screen.heading()).not.toContain('cost');
+    }
+  );
+
+  it('shows the full summary when no row is hidden', async () => {
+    const screen = await StageTimesScreen.open(LONG_SUMMARY_TASK, {
+      at: 8400,
+      config: numberedStages(3),
+      size: { columns: 100, rows: 40 },
+    });
+
+    expect(screen.heading()).toBe('1h35m working, 45m00s waiting, cost $11.73');
+  });
+
   it('keeps the current stage in view until the card scrolls', async () => {
-    const stages = Array.from({ length: 13 }, (_, index) => ({
-      name: `step-${String(index + 1).padStart(2, '0')}`,
-      description: 'Step',
-      run: 'true',
-    }));
-
-    const config = { ...tuiTestConfig(), workflow: WorkflowSchema.parse({ stages }) };
-
     const screen = await StageTimesScreen.open(
       { status: 'running', stage: 'step-11' },
-      { at: 0, config, size: { columns: 80, rows: 24 } }
+      { at: 0, config: numberedStages(13), size: { columns: 80, rows: 24 } }
     );
 
     expect(screen.body()).toHaveLength(8);

@@ -3,7 +3,8 @@ import type { CardBody, OverviewCards } from './overview-cards.js';
 import type { FocusContext } from './task-view-focus.js';
 
 import { clampIndex } from '../clamp.js';
-import { listWindowStart } from '../screen-layout.js';
+import { CARD_HEADING_GAP, listWindowStart } from '../screen-layout.js';
+import { displayWidth } from '../text/display-width.js';
 import { type OverviewCard, perCard } from './overview-card-specs.js';
 import { clampScroll, type ViewState } from './task-view-state.js';
 
@@ -44,12 +45,27 @@ function linesBelowLabel(count: number): string[] {
   return [count === 1 ? '1 more line' : `${count} more lines`];
 }
 
-function cardWindow(body: CardBody, window: { scroll: number; rows: number }): CardWindow {
-  const { lines, subtitle } = body;
-  const below = linesBelowLabel(lines.length - window.scroll - window.rows);
-  const heading = [...(subtitle === undefined ? [] : [subtitle]), ...below];
+/** The longest form of the subtitle that leaves room for `below`, then `below`; undefined when both are empty. */
+function headingAfterTitle(
+  { subtitle = '', shorterSubtitles = [] }: Pick<CardBody, 'shorterSubtitles' | 'subtitle'>,
+  { below, columns }: { below: readonly string[]; columns: number }
+): string | undefined {
+  const headings = [subtitle, ...shorterSubtitles].map(form =>
+    [form, ...below].filter(part => part !== '').join(CARD_HEADING_GAP)
+  );
 
-  return { lines, scroll: window.scroll, subtitle: heading.length === 0 ? undefined : heading.join('  ') };
+  const heading = headings.find(text => displayWidth(text) <= columns) ?? headings.at(-1);
+
+  return heading === '' ? undefined : heading;
+}
+
+/** `columns`: what the heading has after the title and its gap. */
+function cardWindow(body: CardBody, window: { scroll: number; rows: number; columns: number }): CardWindow {
+  const { lines } = body;
+  const { scroll, rows, columns } = window;
+  const below = linesBelowLabel(lines.length - scroll - rows);
+
+  return { lines, scroll, subtitle: headingAfterTitle(body, { below, columns }) };
 }
 
 /** Where each card's window starts and what its heading says. `rows`: body rows of each card; 0 while it is not drawn. */
@@ -57,17 +73,25 @@ export function overviewWindows(
   cards: OverviewCards,
   request: {
     readonly rows: Readonly<Record<OverviewCard, number>>;
+    /** Text columns of each card. */
+    readonly widths: Readonly<Record<OverviewCard, number>>;
     readonly state: Pick<ViewState, 'cardScroll' | 'link'>;
   }
 ): OverviewWindows {
-  const { rows, state } = request;
+  const { rows, widths, state } = request;
 
   const scrolls = perCard(({ id }) =>
     firstLineShown(cards[id], { cardScroll: state.cardScroll[id], link: state.link, rows: rows[id] })
   );
 
   return {
-    cards: perCard(({ id }) => cardWindow(cards[id], { scroll: scrolls[id], rows: rows[id] })),
+    cards: perCard(({ id, title }) =>
+      cardWindow(cards[id], {
+        scroll: scrolls[id],
+        rows: rows[id],
+        columns: widths[id] - displayWidth(title) - CARD_HEADING_GAP.length,
+      })
+    ),
     cardSizes: perCard(({ id }) => ({
       lineCount: cards[id].lines.length,
       viewport: rows[id],

@@ -3,7 +3,7 @@ import type { RunKind, RunRecord } from './task-state.js';
 const AROUND_STAGE: ReadonlySet<RunKind> = new Set(['before-gate', 'setup']);
 
 /** False for setup and beforeGate commands, which are recorded at the stage they ran before or after. */
-export function isStageWork(run: Pick<RunRecord, 'kind'>): boolean {
+function isStageWork(run: Pick<RunRecord, 'kind'>): boolean {
   return !AROUND_STAGE.has(run.kind);
 }
 

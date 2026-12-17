@@ -23,6 +23,8 @@ export const DASHBOARD_CHROME_ROWS = STATUS_ROWS + 1;
 export const BOX_CHROME_COLUMNS = 4;
 /** Top border, heading row, bottom border. */
 export const CARD_CHROME_ROWS = 3;
+/** Between the title, the subtitle and the count of hidden lines in a card heading. */
+export const CARD_HEADING_GAP = '  ';
 /** Top and bottom border of a box with no heading. */
 export const BOX_CHROME_ROWS = 2;
 /** Rows from a card's top edge to its body: border and heading. */

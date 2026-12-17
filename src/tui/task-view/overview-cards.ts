@@ -11,7 +11,7 @@ import { briefLead } from '../../tasks/pr-body-sources.js';
 import { currentWork } from '../../views/current-work.js';
 import { formatDuration } from '../../views/duration-label.js';
 import { sentBackReason } from '../../views/sent-back-reason.js';
-import { timelineSummary } from '../../views/stage-bars.js';
+import { shorterTimelineSummaries, timelineSummary } from '../../views/stage-bars.js';
 import { costLabel, taskStats } from '../../views/task-stats.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { span, type Span, type StyledLine } from '../text/styled-text.js';
@@ -25,6 +25,8 @@ export interface CardBody {
   readonly lines: readonly StyledLine[];
   /** Dim, after the title. */
   readonly subtitle?: string | undefined;
+  /** Longest first. The first that fits replaces a subtitle too long for the heading; the last when none fits. */
+  readonly shorterSubtitles?: readonly string[];
   /** The row of each selectable link. */
   readonly selectableRows?: readonly number[];
   /** Rows to keep in view until the user scrolls the card. */
@@ -63,7 +65,12 @@ export function overviewTextCards({ model, timeline, changes, widths }: Overview
 }
 
 export function stageTimesCard(timeline: StageTimeline, drawing: StageTimelineDrawing): CardBody {
-  return { lines: drawing.lines, subtitle: timelineSummary(timeline), keepVisible: drawing.currentRows };
+  return {
+    lines: drawing.lines,
+    subtitle: timelineSummary(timeline),
+    shorterSubtitles: shorterTimelineSummaries(timeline),
+    keepVisible: drawing.currentRows,
+  };
 }
 
 /** The cards with nothing to say: one line with the title and the body, and no border. */

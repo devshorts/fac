@@ -16,13 +16,14 @@ function numbered(count: number) {
 
 function windowsOf(
   bodies: Partial<OverviewCards>,
-  state: { link?: number; cardScroll?: Partial<ViewState['cardScroll']> } = {}
+  view: { columns?: number; link?: number; cardScroll?: Partial<ViewState['cardScroll']> } = {}
 ) {
   return overviewWindows(
     { ...perCard(() => ({ lines: numbered(1) })), ...bodies },
     {
       rows: perCard(() => ROWS),
-      state: { link: state.link ?? 0, cardScroll: { ...INITIAL_VIEW.cardScroll, ...state.cardScroll } },
+      widths: perCard(() => view.columns ?? 60),
+      state: { link: view.link ?? 0, cardScroll: { ...INITIAL_VIEW.cardScroll, ...view.cardScroll } },
     }
   );
 }
@@ -48,6 +49,24 @@ describe('overviewWindows', () => {
 
     expect(plainCard({ brief }, { cardScroll: { brief: 1 } }).subtitle).toBe('cost -  1 more line');
     expect(plainCard({ brief }, { cardScroll: { brief: FOLLOW } })).toMatchObject({ scroll: 2, subtitle: 'cost -' });
+  });
+
+  it.each([
+    { columns: 30, subtitle: 'aaaa, bbbb  1 more line' },
+    { columns: 29, subtitle: 'aaaa  1 more line' },
+    { columns: 24, subtitle: 'aaaa  1 more line' },
+    { columns: 23, subtitle: '1 more line' },
+    { columns: 18, subtitle: '1 more line' },
+  ])('shortens the subtitle before the count of hidden lines at $columns columns', ({ columns, subtitle }) => {
+    const brief = { lines: numbered(5), subtitle: 'aaaa, bbbb', shorterSubtitles: ['aaaa', ''] };
+
+    expect(plainCard({ brief }, { columns }).subtitle).toBe(subtitle);
+  });
+
+  it('keeps a subtitle that has no shorter form', () => {
+    const brief = { lines: numbered(5), subtitle: 'cost -' };
+
+    expect(plainCard({ brief }, { columns: 18 }).subtitle).toBe('cost -  1 more line');
   });
 
   it('starts every card that follows new lines at its end, and the others at the top', () => {

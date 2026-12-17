@@ -34,7 +34,8 @@ prompt: |
 
   ## Estimate
   Before you finish the plan, estimate the lines of production code the task adds, and write the number
-  here. Production code is every changed file except specs and test fixtures.
+  here, as the Planned size section of your first message shows. Production code is every changed file
+  except specs and test fixtures. Count the whole task, also when you split it.
 
   ## Steps
   Ordered, small, each one leaving the repo compiling. Reference the contracts; do not restate them.

@@ -9,6 +9,7 @@ import { buildPrompt } from './prompt.js';
 
 const TASK_DIR = '/repo/.factory/tasks/T-001';
 const WORKTREE = '/repo/.factory/worktrees/T-001';
+const SIZE_CAP = { file: 'plan.md', maxLines: 600, splitFiles: ['rest.md'] };
 
 function stage(overrides: Partial<PersonaStage> = {}): PersonaStage {
   return {
@@ -116,6 +117,35 @@ describe('buildPrompt firstMessage', () => {
       name: 'captureTo note',
       input: promptInput({ persona: { captureTo: 'plan-review.md' } }),
       contains: [`${TASK_DIR}/plan-review.md`],
+    },
+    {
+      name: 'planned size for the persona that writes the capped file',
+      input: promptInput({ persona: { writes: ['plan.md'] }, sizeCap: SIZE_CAP }),
+      contains: [
+        '## Planned size',
+        `State the planned size in ${TASK_DIR}/plan.md`,
+        '`PLANNED_LINES: <n>`',
+        'The cap is 600 production lines',
+        'writing rest.md',
+      ],
+      excludes: ['PLANNED_FILES'],
+    },
+    {
+      name: 'planned size for the persona whose final message becomes the capped file',
+      input: promptInput({ persona: { captureTo: 'plan.md' }, sizeCap: SIZE_CAP }),
+      contains: ['## Planned size'],
+    },
+    {
+      name: 'no planned size for a persona that does not write the capped file',
+      input: promptInput({ persona: { writes: ['notes.md'] }, sizeCap: SIZE_CAP }),
+      contains: [],
+      excludes: ['## Planned size', 'PLANNED_LINES'],
+    },
+    {
+      name: 'no planned size without a cap',
+      input: promptInput({ persona: { writes: ['plan.md'] } }),
+      contains: [],
+      excludes: ['## Planned size'],
     },
     {
       name: 'verdict instruction',

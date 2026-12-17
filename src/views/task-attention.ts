@@ -38,7 +38,13 @@ export type Attention =
       readonly reason: string;
       readonly evidence: FailureEvidence;
     }
-  | { readonly kind: 'gate'; readonly stage: string; readonly gate: GateQuestions }
+  | {
+      readonly kind: 'gate';
+      readonly stage: string;
+      readonly gate: GateQuestions;
+      /** task.note when fac holds the gate, for example for a size cap. */
+      readonly note?: string;
+    }
   | {
       readonly kind: 'gate-unread';
       readonly stage: string;
@@ -106,7 +112,9 @@ function gateAttention(sources: AttentionSources): Attention {
   const { task } = sources.view;
   const read = readGateQuestions(sources.gateJson, task.stage);
   if (read.kind === 'ok') {
-    return { kind: 'gate', stage: task.stage, gate: read.gate };
+    const note = task.gateHeldByFac === true ? { note: task.note } : {};
+
+    return { kind: 'gate', stage: task.stage, gate: read.gate, ...note };
   }
 
   return { kind: 'gate-unread', stage: task.stage, problem: describeGateProblem(read), note: task.note };

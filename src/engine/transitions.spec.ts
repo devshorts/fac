@@ -648,7 +648,16 @@ function cancelCases(): InboxCase[] {
     effect: NONE,
   };
 
-  return [...applied, ...ignoredCases, recorded];
+  const heldByFac: InboxCase = {
+    name: 'cancel at a gate fac holds drops the marker',
+    task: { stage: 'build', status: 'awaiting_gate', gateHeldByFac: true },
+    event: { type: 'cancel', at: AT, source: 'cli' },
+    expected: { status: 'cancelled', updatedAt: FIXTURE_NOW },
+    effect: NONE,
+    absent: ['gateHeldByFac'],
+  };
+
+  return [...applied, ...ignoredCases, recorded, heldByFac];
 }
 
 describe('applyInboxEvent', () => {

@@ -171,6 +171,20 @@ describe('buildAttention', () => {
     });
   });
 
+  it('carries the note of an awaiting task whose gate fac holds', () => {
+    const view = taskView('T-001', {
+      status: 'awaiting_gate',
+      stage: 'plan',
+      note: 'Approve. Over the cap.',
+      gateHeldByFac: true,
+    });
+
+    expect(buildAttention(sources({ view, gateJson: GateFixture.validGateFile('plan') }))).toMatchObject({
+      kind: 'gate',
+      note: 'Approve. Over the cap.',
+    });
+  });
+
   it('describes why the gate could not be read, keeping the note', () => {
     const view = taskView('T-001', {
       status: 'awaiting_gate',

@@ -122,7 +122,8 @@ itself under one lock for all tasks.
   [Low-effort fix runs](#low-effort-fix-runs)), moves to a stronger model after failures (`escalate`; see
   [Escalation](#escalation)), stage sizes (`sizes` lists the task sizes a stage
   runs for, `skipUnless` skips a stage when an earlier stage reported `<SIGNAL>: NO`, and
-  `skipWhen: sizeSet` skips a stage when `fac new --size` set the size), the base
+  `skipWhen: sizeSet` skips a stage when `fac new --size` set the size), the cap on the planned size
+  (`sizeCap`; see [Size cap](#size-cap)), the base
   branch, a `setup` command for new worktrees (it runs again when a task moves to a newer base, so it
   must be safe to repeat), and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the
   deploy stage can pass, or remove the stage. Set `vars.check` to your check command, such as
@@ -224,6 +225,28 @@ any runner, so a stage can start on a local model and end on a frontier one.
   an entry of `personas`.
 
 `fac workflow` lists the steps of every stage.
+
+### Size cap
+
+`sizeCap` on a persona stage stops a task whose plan is too large. The shipped workflow sets it on the plan stage:
+
+```yaml
+- name: plan
+  persona: planner
+  gate: if-needed
+  sizeCap: { file: plan.md, maxLines: 600, splitFiles: [part-2.md, part-3.md] }
+```
+
+- **`file`** is the task file that states the size, one line per cap: `PLANNED_LINES: 240`, `PLANNED_FILES: 8`. fac
+  tells the persona that writes it the format and the cap. A missing or unreadable number counts as over the cap.
+- **`maxLines`** caps the production lines a change adds, **`maxFiles`** the production files it touches, both without
+  specs. Set one or both.
+- **`splitFiles`** lists the task files that hold a proposed split. When one has content, the task goes on.
+- **Over the cap, the task waits at the stage's gate**, even when the persona reported `NEEDS_HUMAN: NO`, so the stage
+  needs `gate: human` or `gate: if-needed`. The note gives the planned size and the cap. `fac approve` continues with
+  the task as it is; `fac reply` asks for a split or a smaller plan, which fac checks again.
+
+Small tasks skip the plan stage, so fac does not check them. It does not compare the finished change with the cap.
 
 ### Keybindings
 

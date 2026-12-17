@@ -1,4 +1,4 @@
-import type { FactoryConfig, Persona, Stage, TaskSize, Workflow } from '../config/schema.js';
+import type { FactoryConfig, Persona, SizeCap, Stage, TaskSize, Workflow } from '../config/schema.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { OnboardingReview } from '../onboard/onboarding-review.js';
@@ -24,6 +24,8 @@ export type StageResult =
       stageNote?: string;
       /** Extra sentence appended to the gate note when the task waits at its gate; ignored when it advances. */
       gateNote?: string;
+      /** fac, not the stage's persona, holds the task at its gate (a size cap); gateNote says why. */
+      gateHeldByFac?: true;
     }
   | { kind: 'fail'; reason: string; failureContext: string }
   /** A command printed a `rebase conflict:` line (engine/rebase-conflict.ts) and exited non-zero. */
@@ -130,6 +132,8 @@ export interface PromptInput {
   env: Readonly<Record<string, string>>;
   /** Task-folder file the persona writes its gate questions to. */
   gateFile: string;
+  /** Present when the stage caps the planned size; shown only to a persona that writes sizeCap.file. */
+  sizeCap?: SizeCap;
   /** Human feedback or failure context to act on in this run. */
   feedback?: string;
   /** Absent for a task without a parent. */

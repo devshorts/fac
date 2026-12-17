@@ -177,6 +177,27 @@ const fixFields = {
   fixWith: FixWithSchema.optional(),
 };
 
+/** Over a cap without a proposed split, or without a readable size, the task waits at the stage's gate. */
+export const SizeCapSchema = z
+  .strictObject({
+    /** Task-folder file that states the planned size; a persona of the stage must write it. */
+    file: z.string().min(1),
+    /** Most production files a change may touch; absent = not checked. */
+    maxFiles: z.number().int().positive().optional(),
+    /** Most production lines a change may add; absent = not checked. */
+    maxLines: z.number().int().positive().optional(),
+    /** Task-folder files; content in any of them counts as a proposed split. Absent = no split lifts the cap. */
+    splitFiles: z.array(z.string().min(1)).min(1).optional(),
+  })
+  .refine(cap => cap.maxFiles !== undefined || cap.maxLines !== undefined, 'set maxFiles, maxLines or both')
+  .refine(cap => !(cap.splitFiles ?? []).includes(cap.file), 'splitFiles must not list file');
+export type SizeCap = z.infer<typeof SizeCapSchema>;
+
+const sizeCapFields = {
+  /** Checked after the stage passes; see engine/size-cap.ts. Absent = no check. */
+  sizeCap: SizeCapSchema.optional(),
+};
+
 /** Which persona runs, and its overrides for this stage. */
 const personaFields = {
   persona: z.string(),
@@ -196,6 +217,7 @@ export const PersonaStageSchema = z.strictObject({
   ...loopFields,
   ...waitFields,
   ...fixFields,
+  ...sizeCapFields,
   ...personaFields,
 });
 export type PersonaStage = z.infer<typeof PersonaStageSchema>;
@@ -246,6 +268,7 @@ export const PersonaGroupStageSchema = z
     ...loopFields,
     ...waitFields,
     ...fixFields,
+    ...sizeCapFields,
     personas: z.array(PersonaEntrySchema).min(1),
   })
   .superRefine(checkListedOnce)
@@ -309,6 +332,11 @@ export function fixModelOf(stage: Stage, cause: FixCause): FixModel {
   const model = typeof fixWith === 'object' ? fixWith[cause] : fixWith;
 
   return model ?? 'low-effort';
+}
+
+/** undefined for a stage without the key and for stages that run no persona. */
+export function sizeCapOf(stage: Stage): SizeCap | undefined {
+  return 'sizeCap' in stage ? stage.sizeCap : undefined;
 }
 
 export function isCommandStage(stage: Stage): stage is CommandStage {
@@ -410,6 +438,14 @@ export const WorkflowSchema = z
         });
       }
       seen.set(stage.name, stage);
+
+      if (sizeCapOf(stage) !== undefined && stage.gate === 'auto') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['stages', index, 'sizeCap'],
+          message: 'sizeCap needs gate: human or if-needed',
+        });
+      }
 
       for (const name of unknownGateNotePlaceholders(stage.gateNote ?? '', workflow.vars)) {
         ctx.addIssue({

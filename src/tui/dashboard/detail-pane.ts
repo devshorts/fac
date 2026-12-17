@@ -40,12 +40,13 @@ export function gateTargetOf(taskId: string, attention: Attention): GateTarget |
 export function buildDetailPane({ gateState, gateFocus, layout, stored, ...request }: DetailPaneBuild): DetailPane {
   const { detailWidth: width, detailRows: rows } = layout;
   const taskId = request.view.task.id;
-  const target = gateTargetOf(taskId, request.attention);
+  const { attention } = request;
+  const target = gateTargetOf(taskId, attention);
 
   const panel =
-    target === undefined
+    target === undefined || attention.kind !== 'gate'
       ? NO_GATE_PANEL
-      : gatePanelLines({ gate: target.gate, state: gateState(target), focus: gateFocus, width });
+      : gatePanelLines({ gate: target.gate, note: attention.note, state: gateState(target), focus: gateFocus, width });
 
   const { lines, promptIndex } = detailPaneLines({ ...request, gatePanel: panel.lines, width, height: rows });
   const extent = { ...gateIdentity({ taskId, gate: target?.gate }), lineCount: lines.length, promptIndex, rows };

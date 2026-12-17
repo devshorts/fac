@@ -1,3 +1,4 @@
+import type { SizeCap } from '../config/schema.js';
 import type { GateOption, GateQuestion, GateQuestions } from '../tasks/gate-questions.js';
 import type { TaskState } from '../tasks/task-state.js';
 import type { ScriptedRun } from './fake-runner.js';
@@ -55,7 +56,7 @@ export const GateFixture = {
     return { stage, summary: 'Answer four questions of four choices.', questions: CHOICES.map(numberedQuestion) };
   },
 
-  harness(options: { gateNote?: string } = {}): DriverHarness {
+  harness(options: { gateNote?: string; sizeCap?: SizeCap } = {}): DriverHarness {
     return DriverHarness.create({
       workflow: {
         stages: [

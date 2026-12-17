@@ -4,7 +4,9 @@ import type { SiblingTask } from '../tasks/task-family.js';
 import type { TaskSizing } from '../tasks/task-state.js';
 import type { BuildPrompt, PromptInput } from './engine-contracts.js';
 
+import { personaOutputs } from '../config/schema.js';
 import { GATE_QUESTIONS_CONTRACT, GATE_QUESTIONS_EXAMPLE } from '../tasks/gate-questions.js';
+import { plannedSizeLines } from './size-cap.js';
 
 function systemPrompt(input: PromptInput): string {
   const note = input.config.localNotes.get(input.persona.name);
@@ -103,6 +105,14 @@ function captureSection(input: PromptInput): string | undefined {
   return section('Final answer', [`Your final message is saved to ${file}; make it complete and self-contained.`]);
 }
 
+function plannedSizeSection({ persona, sizeCap, taskDir }: PromptInput): string | undefined {
+  if (sizeCap === undefined || !personaOutputs(persona).includes(sizeCap.file)) {
+    return undefined;
+  }
+
+  return section('Planned size', plannedSizeLines(sizeCap, path.join(taskDir, sizeCap.file)));
+}
+
 function signalLines(input: PromptInput): string[] {
   const lines: string[] = [];
   if (input.persona.verdict) {
@@ -199,6 +209,7 @@ function firstMessage(input: PromptInput): string {
     inputsSection(input),
     outputsSection(input),
     captureSection(input),
+    plannedSizeSection(input),
     signalsSection(input),
     gateQuestionsSection(input),
     factsSection(input),

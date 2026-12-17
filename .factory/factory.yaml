@@ -58,6 +58,12 @@
 # by itself. Set it on the first stage whose work cannot be undone. When no stage sets it, a task that
 # has started does not wait for its dependencies.
 #
+# `sizeCap: { file, maxFiles, maxLines, splitFiles }` on a persona stage with a gate checks the planned size
+# after the stage passes. `file` is a task file the persona writes, with the lines `PLANNED_FILES: <n>` and
+# `PLANNED_LINES: <n>` for production files and added production lines; fac tells the persona the format. Set
+# one cap or both. A size over a cap, or a missing or unreadable one, stops the task at the gate, even after
+# `NEEDS_HUMAN: NO`, unless one of `splitFiles` has content. `fac approve` continues with the task as it is.
+#
 # Commands see: FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH,
 # FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, FAC_VAR_<NAME> for each entry in vars, and
 # FAC_CLI, the quoted command that runs this fac: eval "$FAC_CLI"' pr-body "$FAC_TASK_ID"'.
@@ -117,6 +123,7 @@ stages:
     description: Write plan.md with contracts first, files to touch, and a test plan; splits a large change into at most 3 ordered parts
     persona: planner
     gate: if-needed
+    sizeCap: { file: plan.md, maxLines: 600, splitFiles: [part-2.md, part-3.md] }
     sizes: [medium, large]
 
   - name: plan-review

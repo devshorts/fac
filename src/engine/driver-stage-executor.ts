@@ -26,6 +26,7 @@ import {
   type PersonaEntry,
   type PersonaGroupStage,
   type PersonaStage,
+  sizeCapOf,
   type Stage,
   type TrialChecksStage,
 } from '../config/schema.js';
@@ -43,6 +44,7 @@ import { RunChannelFan } from './driver-run-channel.js';
 import { StageGateFiles } from './driver-stage-gate-files.js';
 import { combinePersonaResults, type PersonaOutcome, type PersonaResult } from './persona-results.js';
 import { parseRebaseConflict } from './rebase-conflict.js';
+import { sizeCapNote } from './size-cap.js';
 import { stageFitsSize, stageSkipReason } from './stage-skip.js';
 import { isWaitingPass } from './transitions.js';
 
@@ -89,7 +91,7 @@ export class StageExecutor {
       if (skipReason !== undefined) {
         return this.skip(stage, run.record, skipReason);
       }
-      const result = await this.runStage(stage, run);
+      const result = this.withSizeCap({ stage, taskId: run.record.taskId, result: await this.runStage(stage, run) });
 
       return await this.withStageNote({ stage, task: run.record.state, result });
     } catch (error) {
@@ -366,6 +368,23 @@ export class StageExecutor {
 
       return { kind: 'pass' };
     });
+  }
+
+  /** A pass whose planned size is over the stage's cap waits at the gate, also when the persona needs no human. */
+  private withSizeCap(input: { stage: Stage; taskId: string; result: StageResult }): StageResult {
+    const { stage, taskId, result } = input;
+    const cap = sizeCapOf(stage);
+    if (cap === undefined || result.kind !== 'pass') {
+      return result;
+    }
+
+    const note = sizeCapNote({ cap, readFile: name => this.deps.store.readTaskFile(taskId, name) });
+    if (note === undefined) {
+      return result;
+    }
+    const gateNote = [note, result.gateNote].filter(part => part !== undefined).join(' ');
+
+    return { ...result, needsHuman: true, gateNote, gateHeldByFac: true };
   }
 
   /** When a passing stage will wait at its gate, renders the stage's gateNote into the result. */

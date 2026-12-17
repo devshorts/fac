@@ -7,7 +7,7 @@ import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { stringContaining } from '../testing/asymmetric-matchers.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
-import { waitsForDependencies } from './schema.js';
+import { sizeCapOf, waitsForDependencies } from './schema.js';
 
 const WORKFLOW = `
 stages:
@@ -264,6 +264,106 @@ stages:
     expect(issue?.path).toMatch(/^stages\.2/);
     expect(issue?.message).toContain('waitForDependencies');
     expect(others).toEqual([]);
+  });
+
+  describe('sizeCap', () => {
+    const FILE = '.factory/factory.yaml';
+    const GATED_PLAN = 'name: plan, description: Plan it, gate: if-needed';
+
+    function writeStage(fields: string, planner = `${PLANNER}writes: [plan.md]\n`): void {
+      fixture.write('factory.yaml', `stages:\n  - { ${fields} }\n`);
+      fixture.write('personas/planner.yaml', planner);
+    }
+
+    it('loads it on a persona stage and on a group stage', () => {
+      fixture.write(
+        'factory.yaml',
+        `
+stages:
+  - name: plan
+    description: Plan it
+    persona: planner
+    gate: if-needed
+    sizeCap: { file: plan.md, maxFiles: 10, maxLines: 400, splitFiles: [rest.md] }
+  - name: check
+    description: Check it
+    personas: [{ persona: planner }]
+    gate: human
+    sizeCap: { file: plan.md, maxLines: 400 }
+  - { name: ship, description: Ship it, run: echo ship }
+`
+      );
+
+      fixture.write('personas/planner.yaml', `${PLANNER}writes: [plan.md]\n`);
+
+      expect(loadFactoryConfig(fixture.paths).workflow.stages.map(sizeCapOf)).toEqual([
+        { file: 'plan.md', maxFiles: 10, maxLines: 400, splitFiles: ['rest.md'] },
+        { file: 'plan.md', maxLines: 400 },
+        undefined,
+      ]);
+    });
+
+    it('accepts a file the persona captures its final message to', () => {
+      writeStage(
+        `${GATED_PLAN}, persona: planner, sizeCap: { file: plan.md, maxLines: 400 }`,
+        `${PLANNER}captureTo: plan.md\n`
+      );
+
+      expect(() => loadFactoryConfig(fixture.paths)).not.toThrow();
+    });
+
+    it.each([
+      {
+        problem: 'with a split file that is the size file',
+        fields: `${GATED_PLAN}, persona: planner, sizeCap: { file: plan.md, maxLines: 400, splitFiles: [plan.md] }`,
+        path: 'stages.0.sizeCap',
+        message: 'splitFiles must not list file (stage "plan")',
+      },
+      {
+        problem: 'without a cap',
+        fields: `${GATED_PLAN}, persona: planner, sizeCap: { file: plan.md }`,
+        path: 'stages.0.sizeCap',
+        message: 'set maxFiles, maxLines or both (stage "plan")',
+      },
+      {
+        problem: 'with gate: auto',
+        fields: 'name: plan, description: Plan it, persona: planner, sizeCap: { file: plan.md, maxLines: 400 }',
+        path: 'stages.0.sizeCap',
+        message: 'sizeCap needs gate: human or if-needed (stage "plan")',
+      },
+      {
+        problem: 'with a file no persona of the stage writes',
+        fields: `${GATED_PLAN}, persona: planner, sizeCap: { file: size.md, maxLines: 400 }`,
+        path: 'stages.0.sizeCap',
+        message: 'no persona of this stage writes size.md',
+      },
+      {
+        problem: 'with a file no persona of the group writes',
+        fields: `${GATED_PLAN}, personas: [{ persona: planner }], sizeCap: { file: size.md, maxLines: 400 }`,
+        path: 'stages.0.sizeCap',
+        message: 'no persona of this stage writes size.md',
+      },
+      {
+        problem: 'only for the unknown persona when the stage names one',
+        fields: `${GATED_PLAN}, persona: drafter, sizeCap: { file: size.md, maxLines: 400 }`,
+        path: 'stages.0.persona',
+        message: 'unknown persona "drafter" (no .factory/personas/drafter.yaml)',
+      },
+    ])('rejects it $problem', ({ fields, path: issuePath, message }) => {
+      writeStage(fields);
+
+      expect(fixture.configError().issues).toEqual([{ file: FILE, path: issuePath, message }]);
+    });
+
+    it('rejects it on a command stage', () => {
+      writeStage('name: ship, description: Ship it, run: echo ship, sizeCap: { file: plan.md, maxLines: 400 }');
+
+      const [issue, ...others] = fixture.configError().issues;
+
+      expect(issue?.path).toMatch(/^stages\.0/);
+      expect(issue?.message).toContain('sizeCap');
+      expect(others).toEqual([]);
+    });
   });
 
   it('accepts a stage gateNote', () => {

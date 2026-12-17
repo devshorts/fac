@@ -8,6 +8,7 @@ import {
   personaEntries,
   type PersonaGroupStage,
   personaOutputs,
+  sizeCapOf,
   type Stage,
 } from './schema.js';
 import { personaForStage } from './stage-persona.js';
@@ -26,7 +27,12 @@ export interface LoadedPersonas {
 
 /** What is wrong with the personas a stage names, as far as the schema cannot tell without the persona files. */
 export function stagePersonaProblems(stage: Stage, loaded: LoadedPersonas): StageProblem[] {
-  const problems = [...unknownPersonaProblems(stage, loaded), ...escalationProblems(stage, loaded.personas)];
+  const problems = [
+    ...unknownPersonaProblems(stage, loaded),
+    ...escalationProblems(stage, loaded.personas),
+    ...sizeCapFileProblems(stage, loaded.personas),
+  ];
+
   if (!isPersonaGroupStage(stage)) {
     return problems;
   }
@@ -73,6 +79,18 @@ function unknownPersonaProblems(stage: Stage, { personas, personasDir }: LoadedP
       },
     ];
   });
+}
+
+/** Reports nothing when a persona is unknown, since that persona might write the file. */
+function sizeCapFileProblems(stage: Stage, personas: ReadonlyMap<string, Persona>): StageProblem[] {
+  const cap = sizeCapOf(stage);
+  if (cap === undefined) {
+    return [];
+  }
+  const loaded = personaEntries(stage).map(entry => personaForStage(personas, entry));
+  const mayWrite = loaded.some(persona => persona === undefined || personaOutputs(persona).includes(cap.file));
+
+  return mayWrite ? [] : [{ path: 'sizeCap', message: `no persona of this stage writes ${cap.file}` }];
 }
 
 function fullPermissionProblems(stage: PersonaGroupStage, personas: ReadonlyMap<string, Persona>): StageProblem[] {

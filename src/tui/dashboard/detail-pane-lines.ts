@@ -115,7 +115,7 @@ function attentionLines({ attention, gatePanel, width }: DetailPaneRequest): rea
       ];
     }
     case 'gate':
-      return attention.gate.questions.length === 0 ? gatePanel : [...gatePanel, EMPTY_LINE];
+      return [...gatePanel, ...(attention.gate.questions.length === 0 ? [] : [EMPTY_LINE])];
     case 'gate-unread':
       return [
         ...gateHeadingLines({ stage: attention.stage, width }),

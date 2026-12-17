@@ -38,16 +38,22 @@ function moveToNext(task: TaskState, workflow: Workflow): TaskState {
 }
 
 function advance(task: TaskState, workflow: Workflow): TaskState {
-  const { note: _note, pendingFeedback: _feedback, ...rest } = task;
+  const { note: _note, gateHeldByFac: _held, pendingFeedback: _feedback, ...rest } = task;
 
   return moveToNext(rest, workflow);
 }
 
-function awaitGate(task: TaskState, notes: { stageNote?: string; gateNote?: string }): TaskState {
-  const { pendingFeedback: _feedback, ...rest } = task;
+function awaitGate(task: TaskState, notes: { stageNote?: string; gateNote?: string; gateHeldByFac?: true }): TaskState {
+  const { pendingFeedback: _feedback, gateHeldByFac: _held, ...rest } = task;
   const note = notes.stageNote ?? `Approve or reply to continue past "${task.stage}"`;
+  const withGateNote = notes.gateNote === undefined ? note : `${note}. ${notes.gateNote}`;
 
-  return { ...rest, status: 'awaiting_gate', note: notes.gateNote === undefined ? note : `${note}. ${notes.gateNote}` };
+  return {
+    ...rest,
+    status: 'awaiting_gate',
+    note: withGateNote,
+    ...(notes.gateHeldByFac === undefined ? {} : { gateHeldByFac: notes.gateHeldByFac }),
+  };
 }
 
 /** Whether a passing stage stops at its gate: human always, if-needed unless the persona said NEEDS_HUMAN: NO. */
@@ -223,7 +229,7 @@ function atGate(task: TaskState, stage: string): boolean {
 }
 
 function revise(task: TaskState, text: string, now: string): Transition {
-  const { note: _note, conflictFix: _fix, ...rest } = settleLowEffortFix(task);
+  const { note: _note, gateHeldByFac: _held, conflictFix: _fix, ...rest } = settleLowEffortFix(task);
 
   return {
     task: { ...rest, status: 'ready', pendingFeedback: text, updatedAt: now },
@@ -260,7 +266,7 @@ function cancel(task: TaskState, event: Extract<InboxEvent, { type: 'cancel' }>,
   if (TERMINAL_STATUSES.has(task.status)) {
     return ignored(task);
   }
-  const { pendingFeedback: _feedback, ...rest } = task;
+  const { pendingFeedback: _feedback, gateHeldByFac: _held, ...rest } = task;
 
   return {
     task: { ...rest, status: 'cancelled', note: holdNote('cancelled', event.source, event.reason), updatedAt: now },

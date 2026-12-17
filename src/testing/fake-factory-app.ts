@@ -50,6 +50,7 @@ export interface TaskViewOptions {
   runs?: RunRecord[];
   size?: TaskSizing;
   note?: string;
+  gateHeldByFac?: true;
   artifactUrl?: string;
   /** Defaults to false. */
   boardsUnpublished?: boolean;
@@ -106,6 +107,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       createdAt: CREATED_AT,
       updatedAt: options.updatedAt ?? CREATED_AT,
       ...(options.note === undefined ? {} : { note: options.note }),
+      ...(options.gateHeldByFac === undefined ? {} : { gateHeldByFac: options.gateHeldByFac }),
       ...(options.lastFailure === undefined ? {} : { lastFailure: options.lastFailure }),
     },
     driverAlive,

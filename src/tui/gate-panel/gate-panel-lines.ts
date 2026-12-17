@@ -32,8 +32,8 @@ const COUNT_GAP = '  ';
 const OWN_TEXT_PLACEHOLDER = 'your own answer';
 
 /**
- * The lines one option owns, in file order. Blocks are contiguous: the first starts at line 0 and owns the heading
- * and summary, and the first option of each question owns the question's text.
+ * The lines one option owns, in file order. Blocks are contiguous: the first starts at line 0 and owns the heading,
+ * note and summary, and the first option of each question owns the question's text.
  */
 export interface OptionBlock extends HighlightedOption {
   /** First line, inclusive. */
@@ -52,6 +52,8 @@ export interface GatePanelLines {
 
 export interface GatePanelRequest {
   readonly gate: GateQuestions;
+  /** Why fac holds the gate, shown under the heading. */
+  readonly note?: string | undefined;
   /** Its highlight shows unless `focus` is 'none'. */
   readonly state: GatePanelState;
   readonly focus: GatePanelFocus;
@@ -212,14 +214,16 @@ function questionLines(
   ];
 }
 
-/** The heading, the summary and every question with all its options. */
+/** The heading, the note, the summary and every question with all its options. */
 export function gatePanelLines(request: GatePanelRequest): GatePanelLines {
-  const { gate, state, focus, width } = request;
+  const { gate, note, state, focus, width } = request;
   const highlight = focus === 'none' ? undefined : state.highlight;
 
   const lines: StyledLine[] = [
     ...gateHeadingLines({ stage: gate.stage, count: answeredCount(gate, state), width }),
-    ...textRows(gate.summary).flatMap(row => wrapSpans([span(row, 'text')], { width, indent: 0 })),
+    ...[...(note === undefined ? [] : textRows(note)), ...textRows(gate.summary)].flatMap(row =>
+      wrapSpans([span(row, 'text')], { width, indent: 0 })
+    ),
   ];
 
   const blocks: OptionBlock[] = [];

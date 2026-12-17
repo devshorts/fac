@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ShippedConfig } from '../testing/shipped-config.js';
+import { sizeCapOf } from './schema.js';
 
 const PLANNER_SPLIT_PHRASES = [
   'Before you finish the plan, estimate',
@@ -31,6 +32,22 @@ describe('shipped planner persona', () => {
     for (const phrase of PLANNER_SPLIT_PHRASES) {
       expect(prompt).toContain(phrase);
     }
+  });
+
+  it('names the same limit as the sizeCap of the plan stage', () => {
+    const { workflow, personas } = ShippedConfig.load();
+    const prompt = personas.get('planner')?.prompt.replace(/\s+/g, ' ');
+    const caps = workflow.stages.flatMap(stage => sizeCapOf(stage)?.maxLines ?? []);
+
+    expect(caps).toHaveLength(1);
+    expect(prompt).toContain(`about ${caps[0]} lines of production code`);
+  });
+
+  it('states the size of the whole task in the form fac reads', () => {
+    const prompt = ShippedConfig.load().personas.get('planner')?.prompt.replace(/\s+/g, ' ');
+
+    expect(prompt).toContain('Count the whole task, also when you split it');
+    expect(prompt).toContain('as the Planned size section');
   });
 
   it('runs on opus', () => {

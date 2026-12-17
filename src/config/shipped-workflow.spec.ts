@@ -6,7 +6,7 @@ import type { Gate } from './schema.js';
 
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { packageDefaultsDir } from './init.js';
-import { waitsForDependencies } from './schema.js';
+import { sizeCapOf, waitsForDependencies } from './schema.js';
 
 const SHIPPED_GATES: Record<string, Gate> = {
   intake: 'auto',
@@ -190,6 +190,16 @@ describe('shipped workflow', () => {
 
     expect(waiting.map(stage => stage.name)).toEqual(['merge']);
     expect(shippedHeader()).toContain('waitForDependencies: true');
+  });
+
+  it('caps the planned size on the plan stage only, and documents the setting', () => {
+    const capped = ShippedConfig.load().workflow.stages.filter(stage => sizeCapOf(stage) !== undefined);
+
+    expect(capped.map(stage => [stage.name, sizeCapOf(stage)])).toEqual([
+      ['plan', { file: 'plan.md', maxLines: 600, splitFiles: ['part-2.md', 'part-3.md'] }],
+    ]);
+
+    expect(shippedHeader()).toContain('sizeCap');
   });
 
   it('documents vars.check in the shipped factory.yaml', () => {

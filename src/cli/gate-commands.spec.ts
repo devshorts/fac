@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { SizeCap } from '../config/schema.js';
 import type { DriverHarness } from '../testing/driver-harness.js';
 
 import { FactoryError } from '../engine/errors.js';
@@ -25,7 +26,7 @@ class GateCli {
   readonly context: RecordingCliContext;
   readonly h: DriverHarness;
 
-  constructor(options: { gateNote?: string } = {}) {
+  constructor(options: { gateNote?: string; sizeCap?: SizeCap } = {}) {
     this.h = GateFixture.harness(options);
     this.context = new RecordingCliContext(this.h.app);
     harnesses.push(this.h);
@@ -241,6 +242,35 @@ describe('fac questions', () => {
 
     expect(error.message).not.toContain('\n');
     expect(error.message).toContain(`Approving ships ${task.id}.`);
+  });
+
+  describe('at a gate that fac held for a size cap', () => {
+    const sizeCap = { file: 'questions.md', maxLines: 100 };
+    const OVER = 'The planned size is 150 production lines; the cap is 100 production lines.';
+
+    async function oversizedTask(cli: GateCli, extraFiles: Record<string, string>): Promise<string> {
+      const task = await GateFixture.awaitingTask(cli.h, { ...extraFiles, 'questions.md': 'PLANNED_LINES: 150\n' });
+
+      return task.id;
+    }
+
+    it('prints the size note under the heading', async () => {
+      const cli = new GateCli({ sizeCap });
+      const taskId = await oversizedTask(cli, { 'gate.json': GateFixture.validGateFile() });
+
+      await cli.run('questions', taskId);
+
+      expect(cli.output().split('\n')[1]).toContain(OVER);
+    });
+
+    it('includes the size note when gate.json is missing', async () => {
+      const cli = new GateCli({ sizeCap });
+      const taskId = await oversizedTask(cli, {});
+
+      const error = await rejection(cli.run('questions', taskId));
+
+      expect(error.message).toContain(OVER);
+    });
   });
 
   it('shows the help with examples', async () => {

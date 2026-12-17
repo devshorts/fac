@@ -173,6 +173,8 @@ export const TaskStateSchema = z.strictObject({
   cycles: z.number().int().default(0),
   /** Why the task is blocked/failed/paused, or what the gate is waiting on. */
   note: z.string().optional(),
+  /** Awaiting a gate only: fac, not the stage's persona, holds the task there (for example a size cap); note says why. */
+  gateHeldByFac: z.literal(true).optional(),
   /** Human feedback to deliver on the next run of the current stage (from a reply at the gate). */
   pendingFeedback: z.string().optional(),
   /** Latest fail result of a stage that has not passed since; cleared when that stage passes or on resume --from. */

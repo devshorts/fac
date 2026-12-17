@@ -44,11 +44,12 @@ export function flagsReadFrom(workflow: Workflow, stageName: string): string[] {
   return [...new Set(names)];
 }
 
-/** task.note when the task is awaiting_gate at a stage that declares gateNote; else undefined. */
+/** task.note when the task is awaiting_gate at a stage that declares gateNote or whose gate fac holds; else undefined. */
 export function declaredGateNote(workflow: Workflow, task: TaskState): string | undefined {
-  if (task.status !== 'awaiting_gate' || findStage(workflow, task.stage)?.gateNote === undefined) {
+  if (task.status !== 'awaiting_gate') {
     return undefined;
   }
+  const declares = findStage(workflow, task.stage)?.gateNote !== undefined;
 
-  return task.note;
+  return declares || task.gateHeldByFac === true ? task.note : undefined;
 }

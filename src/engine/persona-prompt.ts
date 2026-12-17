@@ -15,7 +15,7 @@ export interface PersonaPromptDeps {
 /** buildPrompt for a task on disk: fills in its folder, its worktree, its family and which of the persona's reads exist. */
 export function personaPrompt(
   { paths, config, store }: PersonaPromptDeps,
-  input: Pick<PromptInput, 'env' | 'feedback' | 'gateFile' | 'persona' | 'stage' | 'task'>
+  input: Pick<PromptInput, 'env' | 'feedback' | 'gateFile' | 'persona' | 'sizeCap' | 'stage' | 'task'>
 ): BuiltPrompt {
   const { persona, task } = input;
 

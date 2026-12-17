@@ -9,7 +9,7 @@ import type { TaskRecord } from './driver-task-record.js';
 import type { BuiltPrompt } from './engine-contracts.js';
 import type { PersonaOutcome, PersonaResult } from './persona-results.js';
 
-import { personaOutputs } from '../config/schema.js';
+import { personaOutputs, sizeCapOf } from '../config/schema.js';
 import { gateFileFor } from '../tasks/gate-questions.js';
 import { failsOwedVerdict } from '../tasks/owed-verdict.js';
 import { parseBlockedReason } from './blocked-report.js';
@@ -211,6 +211,7 @@ export class JudgedPersonaRuns {
       task,
       env: this.deps.commandEnv(task),
       gateFile: gateFileFor(stage, persona.name),
+      sizeCap: sizeCapOf(stage),
       feedback,
     });
   }

@@ -6,7 +6,13 @@ import type { UiPreferencesStore } from '../ui-preferences.js';
 
 import { errorMessage } from '../../engine/errors.js';
 import { dashboardRatio, saveDashboardRatio, withDashboardRatio, withSavedRatio } from '../layout/dashboard-ratio.js';
-import { ratioForFirst, SPLIT_STEP_COLUMNS, SPLIT_STEP_ROWS, type TerminalSize } from '../screen-layout.js';
+import {
+  ratioForFirst,
+  SPLIT_STEP_COLUMNS,
+  SPLIT_STEP_ROWS,
+  type SplitRatio,
+  type TerminalSize,
+} from '../screen-layout.js';
 import { type DashboardLayout, dashboardLayout } from './dashboard-layout.js';
 
 interface Point {
@@ -96,24 +102,19 @@ function useDividerGrab(source: UiLayout) {
   };
 }
 
-/** Owns the tree the dashboard is drawn from and its divider drag, and saves the ratio whenever it settles off a drag. */
-export function useDashboardLayout({
-  layout: source,
+/** The tree the dashboard is drawn from: the saved ratio, then every move since, until the source tree is replaced. */
+function useDashboardTree({
+  source,
   preferences,
-  size,
-  runningLines,
   onError,
 }: {
-  readonly layout: UiLayout;
+  readonly source: UiLayout;
   readonly preferences: UiPreferencesStore;
-  readonly size: TerminalSize;
-  readonly runningLines: number;
   readonly onError: (message: string) => void;
-}): DashboardLayoutControl {
+}) {
   const [knownSource, setKnownSource] = useState(source);
   const [moved, setMoved] = useState<UiLayout | undefined>();
   const [dragging, setDragging] = useState(false);
-  const grab = useDividerGrab(source);
 
   if (source !== knownSource) {
     setKnownSource(source);
@@ -123,23 +124,39 @@ export function useDashboardLayout({
 
   const initial = useMemo(() => withSavedRatio(source, preferences), [source, preferences]);
   const tree = moved ?? initial;
-  const layout = dashboardLayout(size, { layout: tree, runningLines });
-  const { divider } = layout;
 
   useSavedDashboardRatio({ moved, source, initial, dragging, preferences, onError });
+
+  return {
+    tree,
+    dragging,
+    setDragging,
+    setRatio: (ratio: SplitRatio) => {
+      setMoved(withDashboardRatio(tree, ratio));
+    },
+  };
+}
+
+/** The pointer's side of the control: a grab keeps the divider under the pointer until it is dropped. */
+function useDividerDrag({
+  source,
+  divider,
+  setDragging,
+  moveFirstTo,
+}: {
+  readonly source: UiLayout;
+  readonly divider: DividerBox | undefined;
+  readonly setDragging: (dragging: boolean) => void;
+  readonly moveFirstTo: (divider: DividerBox, first: number) => void;
+}): Pick<DashboardLayoutControl, 'isGrabbed' | 'grab' | 'moveTo' | 'drop'> {
+  const grab = useDividerGrab(source);
 
   const drop = useCallback(() => {
     grab.release();
     setDragging(false);
-  }, [grab]);
-
-  const moveFirstTo = ({ range }: DividerBox, first: number) => {
-    setMoved(withDashboardRatio(tree, ratioForFirst(range.total, first, range)));
-  };
+  }, [grab, setDragging]);
 
   return {
-    layout,
-    dragging,
     isGrabbed: () => grab.current() !== undefined,
     grab: at => {
       if (divider === undefined) {
@@ -155,13 +172,44 @@ export function useDashboardLayout({
       }
     },
     drop,
+  };
+}
+
+/** Lays the dashboard out from its tree, and moves its divider by drag, by step and back to the tree's own ratio. */
+export function useDashboardLayout({
+  layout: source,
+  preferences,
+  size,
+  runningLines,
+  onError,
+}: {
+  readonly layout: UiLayout;
+  readonly preferences: UiPreferencesStore;
+  readonly size: TerminalSize;
+  readonly runningLines: number;
+  readonly onError: (message: string) => void;
+}): DashboardLayoutControl {
+  const { tree, dragging, setDragging, setRatio } = useDashboardTree({ source, preferences, onError });
+  const layout = dashboardLayout(size, { layout: tree, runningLines });
+  const { divider } = layout;
+
+  const moveFirstTo = ({ range }: DividerBox, first: number) => {
+    setRatio(ratioForFirst(range.total, first, range));
+  };
+
+  const drag = useDividerDrag({ source, divider, setDragging, moveFirstTo });
+
+  return {
+    layout,
+    dragging,
+    ...drag,
     nudge: direction => {
       if (divider !== undefined) {
         moveFirstTo(divider, divider.range.first + direction * STEP_CELLS[divider.direction]);
       }
     },
     reset: () => {
-      setMoved(withDashboardRatio(tree, dashboardRatio(source)));
+      setRatio(dashboardRatio(source));
     },
   };
 }

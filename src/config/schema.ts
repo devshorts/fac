@@ -172,9 +172,17 @@ export const FixWithSchema = z.union([
 /** Why a task was sent back: a rebase conflict, or any other failure of a stage with onFail. */
 export type FixCause = 'conflict' | 'failure';
 
+/** true waits up to DEFAULT_CONFLICT_WAIT_MINUTES; maxMinutes sets another limit. */
+export const ConflictWaitSchema = z.union([z.boolean(), z.strictObject({ maxMinutes: z.number().int().positive() })]);
+
 const waitFields = {
   /** The task waits before this stage until every task it depends on is done; absent = false. */
   waitForDependencies: z.boolean().optional(),
+  /**
+   * One task at a time enters this stage, and none while another task has an open conflict fix; absent = false. See
+   * queue/stage-holds.ts.
+   */
+  waitForConflicts: ConflictWaitSchema.optional(),
 };
 
 const fixFields = {
@@ -373,6 +381,30 @@ export function loopTarget(stage: Stage): { onFail: string; maxLoops: number; co
 /** Whether a task waits before the stage until every task it depends on is done. */
 export function waitsForDependencies(stage: Stage): boolean {
   return 'waitForDependencies' in stage && stage.waitForDependencies === true;
+}
+
+export const DEFAULT_CONFLICT_WAIT_MINUTES = 60;
+
+/** Undefined when the stage does not wait for conflicts. */
+export function conflictWaitOf(stage: Stage): { maxMinutes: number } | undefined {
+  const wait = 'waitForConflicts' in stage ? stage.waitForConflicts : undefined;
+  if (wait === undefined || wait === false) {
+    return undefined;
+  }
+
+  return wait === true ? { maxMinutes: DEFAULT_CONFLICT_WAIT_MINUTES } : wait;
+}
+
+/** Whether a task waits before this stage, for its dependencies or for conflicts. */
+export function waitsAtStage(stage: Stage): boolean {
+  return waitsForDependencies(stage) || conflictWaitOf(stage) !== undefined;
+}
+
+/** The conflict wait of the stage named `name`; undefined when it has none or the workflow no longer has the stage. */
+export function conflictWaitAt(workflow: Workflow, name: string): { maxMinutes: number } | undefined {
+  const stage = workflow.stages.find(candidate => candidate.name === name);
+
+  return stage === undefined ? undefined : conflictWaitOf(stage);
 }
 
 /** claude --permission-mode used for personas with permissions: full. */

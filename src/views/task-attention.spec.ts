@@ -218,6 +218,16 @@ describe('buildAttention', () => {
     });
   });
 
+  it('says what holds a waiting task', () => {
+    const view = taskView('T-130', { status: 'awaiting_tasks', stageHold: { taskId: 'T-126', reason: 'conflict' } });
+
+    expect(buildAttention(sources({ view }))).toEqual({
+      kind: 'held',
+      hold: { taskId: 'T-126', reason: 'conflict' },
+      stage: 'plan',
+    });
+  });
+
   it('marks a stale driver and needs nothing from a running or done task', () => {
     expect(buildAttention(sources({ view: taskView('T-001', { status: 'running', stale: true }) }))).toEqual({
       kind: 'stale',

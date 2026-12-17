@@ -1,4 +1,5 @@
 import type { Gate } from '../config/schema.js';
+import type { StageHold } from '../queue/stage-holds.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 
 /**
@@ -32,6 +33,8 @@ export interface TaskView {
   waitsFor: string[];
   /** The ids of waitsFor whose task is cancelled, so it will never be done. */
   waitsForCancelled: string[];
+  /** The task that keeps this one out of its stage; only while awaiting_tasks. */
+  stageHold?: StageHold;
   /** Questions in a valid gate.json of the current stage; undefined unless the task is awaiting_gate with one. */
   gateQuestionCount?: number;
   /** Absent when nobody has talked to the brief agent. */

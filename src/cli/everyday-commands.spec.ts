@@ -566,3 +566,26 @@ describe('fac init', () => {
     expect(text).toContain('$ fac init --onboard');
   });
 });
+
+describe('fac status of a held task', () => {
+  it('names the holder in the STATUS column and says what the task waits for in the note', async () => {
+    const h = DriverHarness.create({
+      workflow: { stages: [{ name: 'land', description: 'Land', run: 'true', waitForConflicts: true }] },
+      personas: [],
+    });
+
+    harnesses.push(h);
+    const conflicted = h.newTask('Conflicted');
+    h.store.save({ ...conflicted, openConflict: { stage: 'land', since: h.at() } });
+    const held = h.newTask('Held');
+    h.store.save({ ...held, status: 'awaiting_tasks', heldSince: h.at() });
+    const context = new RecordingCliContext(h.app);
+
+    await buildProgram(context).parseAsync(['status'], { from: 'user' });
+    await buildProgram(context).parseAsync(['status', held.id], { from: 'user' });
+
+    const [table, detail] = context.out;
+    expect(table).toContain(`awaiting_tasks (${conflicted.id})`);
+    expect(detail).toContain(`note       waits for ${conflicted.id} to merge its conflict fix\n`);
+  });
+});

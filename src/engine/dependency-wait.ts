@@ -1,47 +1,80 @@
-import type { TaskState, TaskStatus } from '../tasks/task-state.js';
+import type { StageHold } from '../queue/stage-holds.js';
+import type { TaskState } from '../tasks/task-state.js';
 
-import { waitsForDependencies, type Workflow } from '../config/schema.js';
-import { isQueued } from '../tasks/task-state.js';
+import { conflictWaitAt, waitsAtStage, waitsForDependencies, type Workflow } from '../config/schema.js';
+import { isQueued, withoutHeldSince } from '../tasks/task-state.js';
 import { findStage, stageIndex } from './stage-lookup.js';
 
 type PlacedTask = Pick<TaskState, 'runs' | 'stage' | 'status'>;
 
 /** Whether the stage named `name` has waitForDependencies; false for a stage the workflow no longer has. */
-export function isWaitStage(workflow: Workflow, name: string): boolean {
+function isWaitStage(workflow: Workflow, name: string): boolean {
   const stage = findStage(workflow, name);
 
   return stage !== undefined && waitsForDependencies(stage);
 }
 
-function settledStatus(waits: boolean, openDependencies: readonly string[]): TaskStatus {
-  if (!waits) {
-    return 'ready';
-  }
+/** Adds why the task goes on although another one still has an open conflict. */
+function withOverdueNote(task: TaskState, conflictId: string, maxMinutes: number): TaskState {
+  const line = `went ahead after ${maxMinutes} minutes: ${conflictId} has not merged its conflict fix`;
 
-  // running, not ready: a dependency added from here on finds that the stage began, and is refused.
-  return openDependencies.length > 0 ? 'awaiting_tasks' : 'running';
+  return { ...task, note: task.note === undefined ? line : `${task.note}\n${line}` };
 }
 
 /**
  * Whether a ready or waiting task goes on, decided just before its stage starts: awaiting_tasks while the stage waits
- * and a dependency is open, running once none is, ready at a stage that does not wait. A task in any other status, or
- * already in the right one, comes back as the same object.
+ * for dependencies and one is open, or while a hold keeps the task out; running once it may enter a stage that waits,
+ * ready at a stage that does not. A task in any other status, or already in the right one, comes back as the same
+ * object.
  */
 export function settleDependencyWait(input: {
   task: TaskState;
   workflow: Workflow;
   /** Dependency ids that are not done. */
   openDependencies: readonly string[];
+  /** What keeps the task out of its stage, if anything. */
+  hold: StageHold | undefined;
+  /** The task whose conflict this one no longer waits for. */
+  overdueConflict: string | undefined;
   now: string;
 }): TaskState {
-  const { task, workflow, openDependencies, now } = input;
+  const { task, now } = input;
   if (task.status !== 'ready' && task.status !== 'awaiting_tasks') {
     return task;
   }
 
-  const status = settledStatus(isWaitStage(workflow, task.stage), openDependencies);
+  const settled = settle(input);
 
-  return status === task.status ? task : { ...task, status, updatedAt: now };
+  return settled.status === task.status && settled.heldSince === task.heldSince ? task : { ...settled, updatedAt: now };
+}
+
+function settle({
+  task,
+  workflow,
+  openDependencies,
+  hold,
+  overdueConflict,
+  now,
+}: Parameters<typeof settleDependencyWait>[0]): TaskState {
+  const stage = findStage(workflow, task.stage);
+  const conflictWait = conflictWaitAt(workflow, task.stage);
+
+  if (isWaitStage(workflow, task.stage) && openDependencies.length > 0) {
+    return { ...withoutHeldSince(task), status: 'awaiting_tasks' };
+  }
+  if (hold !== undefined) {
+    return { ...task, status: 'awaiting_tasks', heldSince: task.heldSince ?? now };
+  }
+  if (stage === undefined || !waitsAtStage(stage)) {
+    return { ...withoutHeldSince(task), status: 'ready' };
+  }
+
+  // running, not ready: a dependency added from here on finds that the stage began, and is refused.
+  const entered: TaskState = { ...withoutHeldSince(task), status: 'running' };
+
+  return conflictWait === undefined || overdueConflict === undefined
+    ? entered
+    : withOverdueNote(entered, overdueConflict, conflictWait.maxMinutes);
 }
 
 /** A skipped run leaves nothing behind, so only other runs count. A send-back can return a task that ran here before. */

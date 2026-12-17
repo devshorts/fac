@@ -59,6 +59,13 @@
 # by itself. Set it on the first stage whose work cannot be undone. When no stage sets it, a task that
 # has started does not wait for its dependencies.
 #
+# `waitForConflicts: true` on a persona or run stage lets one task at a time into that stage. While a task
+# fixes a rebase conflict, no other task enters, so the base branch does not move under the fix; tasks go on to
+# every stage before it. The conflicted task holds the others until it passes the stage, is cancelled or stops
+# for you (blocked, failed or paused). A held task is `awaiting_tasks`, uses no maxParallel slot, says which task
+# it waits for, and goes on by itself in id order. After 60 minutes it stops waiting for the conflict and says so
+# in its note; `waitForConflicts: { maxMinutes: <n> }` sets another limit.
+#
 # `sizeCap: { file, maxFiles, maxLines, splitFiles }` on a persona stage with a gate checks the planned size
 # after the stage passes. `file` is a task file the persona writes, with the lines `PLANNED_FILES: <n>` and
 # `PLANNED_LINES: <n>` for production files and added production lines; fac tells the persona the format. Set
@@ -235,6 +242,7 @@ stages:
     # The merge approval is the ci stage's gate above; a gate here would wait only after merging.
     # To merge automatically, set the ci stage's gate to `auto` or delete its gate line.
     waitForDependencies: true
+    waitForConflicts: true
     onFail: build
     maxLoops: 1
     run: |

@@ -7,7 +7,7 @@ import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { stringContaining } from '../testing/asymmetric-matchers.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
-import { sizeCapOf, waitsForDependencies } from './schema.js';
+import { conflictWaitOf, sizeCapOf, waitsForDependencies } from './schema.js';
 
 const WORKFLOW = `
 stages:
@@ -264,6 +264,36 @@ stages:
     expect(issue?.path).toMatch(/^stages\.2/);
     expect(issue?.message).toContain('waitForDependencies');
     expect(others).toEqual([]);
+  });
+
+  describe('waitForConflicts', () => {
+    function writeShip(fields: string): void {
+      fixture.write('factory.yaml', `${WORKFLOW}${fields}`);
+      fixture.write('personas/planner.yaml', PLANNER);
+    }
+
+    it.each([
+      { value: 'true', expected: { maxMinutes: 60 } },
+      { value: '{ maxMinutes: 5 }', expected: { maxMinutes: 5 } },
+      { value: 'false', expected: undefined },
+    ])('reads $value as $expected', ({ value, expected }) => {
+      writeShip(`    waitForConflicts: ${value}\n`);
+
+      const [plan, ship] = loadFactoryConfig(fixture.paths).workflow.stages.map(conflictWaitOf);
+
+      expect(plan).toBeUndefined();
+      expect(ship).toEqual(expected);
+    });
+
+    it('rejects a limit of 0 and a cleanup stage', () => {
+      writeShip('    waitForConflicts: { maxMinutes: 0 }\n');
+      expect(fixture.configError().issues.map(issue => issue.path)).toEqual([stringContaining('stages.1')]);
+
+      writeShip('  - { name: tidy, description: Tidy up, action: cleanup, waitForConflicts: true }\n');
+      const { issues } = fixture.configError();
+      expect(issues.map(issue => issue.path)).toEqual([stringContaining('stages.2')]);
+      expect(issues[0]?.message).toContain('waitForConflicts');
+    });
   });
 
   describe('sizeCap', () => {

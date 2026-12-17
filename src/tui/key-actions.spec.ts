@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
 
-import type { CancelReport, FactoryAppApi } from '../engine/engine-contracts.js';
+import type { CancelReport, FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
 import type { GateTarget } from './gate-panel/gate-panel-state.js';
 import type { KeyAction } from './key-bindings.js';
@@ -652,6 +652,17 @@ describe('the keys of a task in awaiting_tasks', () => {
     expect(h.starter.started).toEqual([second]);
     expect(inboxTypes(h, second)).toEqual([]);
     expect(notices).toEqual([`Resumed ${second}.`]);
+  });
+
+  it('p pauses it while another task holds it', async () => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'awaiting_tasks');
+    const selected: TaskView = { ...h.app.getTask(taskId), stageHold: { taskId: 'T-126', reason: 'conflict' } };
+
+    const { controls } = await press(h, { taskId, action: 'pause', deps: { selected } });
+
+    expect(inboxTypes(h, taskId)).toEqual(['pause']);
+    expect(controls.notices).toEqual([`Pausing ${taskId}.`]);
   });
 
   it('x pressed twice cancels it', async () => {

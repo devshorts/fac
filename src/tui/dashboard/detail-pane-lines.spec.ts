@@ -571,6 +571,15 @@ describe('detailPaneLines of a started task', () => {
     expect(texts(base)[0]).toBe('Waits for T-001, T-002 (cancelled)');
   });
 
+  it('opens a held task with what holds it', () => {
+    const base = request({
+      view: viewAt('awaiting_tasks', 'merge'),
+      attention: { kind: 'held', hold: { taskId: 'T-126', reason: 'conflict' }, stage: 'merge' },
+    });
+
+    expect(texts(base)[0]).toBe('Waits for T-126 to merge its conflict fix');
+  });
+
   it('ignores the brief of a ready task between stages', () => {
     const base = request({ view: viewAt('ready', 'build'), attention: { kind: 'none' }, briefLead: LEAD });
 

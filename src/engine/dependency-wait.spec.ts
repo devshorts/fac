@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { StageHold } from '../queue/stage-holds.js';
 import type { RunKind, TaskState, TaskStatus } from '../tasks/task-state.js';
 
 import { EngineFixtures, FIXTURE_CREATED_AT, FIXTURE_NOW } from '../testing/engine-fixtures.js';
@@ -33,7 +34,14 @@ function taskAt(stage: string, status: TaskStatus, ...runKinds: RunKind[]): Task
 
 describe('settleDependencyWait', () => {
   function settle(task: TaskState, openDependencies: string[]): TaskState {
-    return settleDependencyWait({ task, workflow: kitchen, openDependencies, now: FIXTURE_NOW });
+    return settleDependencyWait({
+      task,
+      workflow: kitchen,
+      openDependencies,
+      hold: undefined,
+      overdueConflict: undefined,
+      now: FIXTURE_NOW,
+    });
   }
 
   it.each<{ stage: string; status: TaskStatus; open: string[]; expected: TaskStatus }>([
@@ -62,6 +70,72 @@ describe('settleDependencyWait', () => {
     const task = taskAt(stage, status);
 
     expect(settle(task, ['T-002'])).toBe(task);
+  });
+});
+
+describe('settleDependencyWait at a stage with waitForConflicts', () => {
+  const HOLD: StageHold = { taskId: 'T-009', reason: 'conflict' };
+  const EARLIER = '2026-01-01T12:00:00.000Z';
+
+  const cautious = EngineFixtures.workflow({
+    stages: [
+      { name: 'cook', ...PLAIN, waitForConflicts: true },
+      { name: 'serve', ...WAITS, waitForConflicts: { maxMinutes: 5 } },
+    ],
+  });
+
+  function settle(
+    task: TaskState,
+    waits: { openDependencies?: string[]; hold?: StageHold; overdueConflict?: string }
+  ): TaskState {
+    const { openDependencies = [], hold, overdueConflict } = waits;
+
+    return settleDependencyWait({
+      task,
+      workflow: cautious,
+      openDependencies,
+      hold,
+      overdueConflict,
+      now: FIXTURE_NOW,
+    });
+  }
+
+  it('records when a hold began, and keeps that time', () => {
+    const held = settle(taskAt('serve', 'ready'), { hold: HOLD });
+
+    expect(held).toMatchObject({ status: 'awaiting_tasks', heldSince: FIXTURE_NOW });
+
+    const waiting = { ...held, heldSince: EARLIER };
+    expect(settle(waiting, { hold: HOLD })).toBe(waiting);
+  });
+
+  it('waits for an open dependency before a hold, without heldSince', () => {
+    const held = { ...taskAt('serve', 'awaiting_tasks'), heldSince: EARLIER };
+
+    const settled = settle(held, { openDependencies: ['T-002'], hold: HOLD });
+
+    expect(settled.status).toBe('awaiting_tasks');
+    expect(settled).not.toHaveProperty('heldSince');
+  });
+
+  it('ignores an open dependency at a stage that waits only for conflicts', () => {
+    expect(settle(taskAt('cook', 'ready'), { openDependencies: ['T-002'] }).status).toBe('running');
+  });
+
+  it('goes on without heldSince or a note once nothing holds the task', () => {
+    const settled = settle({ ...taskAt('serve', 'awaiting_tasks'), heldSince: EARLIER }, {});
+
+    expect(settled.status).toBe('running');
+    expect(settled).not.toHaveProperty('heldSince');
+    expect(settled).not.toHaveProperty('note');
+  });
+
+  it('adds the reason to the note when the task goes ahead of a conflict', () => {
+    const held = { ...taskAt('serve', 'awaiting_tasks'), heldSince: EARLIER, note: 'An earlier line' };
+
+    expect(settle(held, { overdueConflict: 'T-009' }).note).toBe(
+      'An earlier line\nwent ahead after 5 minutes: T-009 has not merged its conflict fix'
+    );
   });
 });
 

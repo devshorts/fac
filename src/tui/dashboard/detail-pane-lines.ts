@@ -4,6 +4,7 @@ import type { Attention, FailureEvidence } from '../../views/task-attention.js';
 import type { DashboardRow } from '../../views/task-order.js';
 import type { LineEditorState } from '../line-editor.js';
 
+import { stageHoldSubject } from '../../queue/stage-holds.js';
 import { isQueued } from '../../tasks/task-state.js';
 import { type ChangeSize, diffTotalsLabel } from '../../views/change-size.js';
 import { compactStatusLine, dependencyIdsLabel, sessionLabel } from '../../views/task-labels.js';
@@ -103,6 +104,8 @@ function attentionLines({ attention, gatePanel, width }: DetailPaneRequest): rea
       return [];
     case 'dependencies':
       return heading(`Waits for ${dependencyIdsLabel(attention.waitsFor, attention.cancelled)}`, width);
+    case 'held':
+      return heading(`Waits for ${stageHoldSubject(attention.hold, attention.stage)}`, width);
     case 'stale':
       return heading('Stale: no driver is running this task', width);
     case 'stopped': {

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import type { RunnerKind, TaskSize } from '../config/schema.js';
 import type { DriveOutcome } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
+import type { TimerScheduler } from '../env/timer-scheduler.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher } from '../process/process-launcher.js';
@@ -31,6 +32,8 @@ export interface RepoDriverHarnessDeps {
   pullRequests?: (deps: Pick<GhPullRequestServiceDeps, 'git' | 'launcher'>) => PullRequestService;
   /** argv prefix that commands see as FAC_CLI; defaults to `fac`. */
   cliArgv?: readonly string[];
+  /** Paces the waits of the app; defaults to the system timers. */
+  timers?: TimerScheduler;
 }
 
 interface TrackedDrive {
@@ -76,7 +79,7 @@ export class RepoDriverHarness {
       env: this.env,
       cliArgv: this.cliArgv,
       driverStarter: this.starter,
-      timers: systemTimerScheduler,
+      timers: deps.timers ?? systemTimerScheduler,
     });
   }
 

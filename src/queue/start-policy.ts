@@ -1,4 +1,5 @@
 import type { TaskState } from '../tasks/task-state.js';
+import type { StageHold } from './stage-holds.js';
 
 import { orderQueue, tasksById, waitsFor } from './task-queue.js';
 
@@ -20,11 +21,17 @@ export function occupiesSlot(entry: SlotTask): boolean {
 }
 
 /**
- * Ids to start now, at most maxParallel - occupied: first the awaiting_tasks tasks with no open dependency left, in the
- * order of `tasks`, then queued tasks in queue order. Skips tasks with open dependencies, unreadable and live-driver
- * tasks, those whose brief is being updated, and held tasks in the queue; a hold does not stop a task that has started.
+ * Ids to start now, at most maxParallel - occupied: first the awaiting_tasks tasks that may go on, in the order of
+ * `tasks`, then queued tasks in queue order. Skips tasks with open dependencies, unreadable and live-driver tasks,
+ * those whose brief is being updated, and held tasks in the queue; a hold in the queue does not stop a task that has
+ * started. A task with heldSince starts once no StageHold keeps it out of its stage, and its driver checks the
+ * dependencies; one without heldSince starts even with a StageHold, so that its driver records the time.
  */
-export function tasksToStart(input: { tasks: readonly SlotTask[]; maxParallel: number }): string[] {
+export function tasksToStart(input: {
+  tasks: readonly SlotTask[];
+  maxParallel: number;
+  holdOf: (task: TaskState) => StageHold | undefined;
+}): string[] {
   const free = input.maxParallel - input.tasks.filter(occupiesSlot).length;
   if (free <= 0) {
     return [];
@@ -33,13 +40,16 @@ export function tasksToStart(input: { tasks: readonly SlotTask[]; maxParallel: n
   const byId = tasksById(readableTasks(input.tasks));
   const idle = readableTasks(input.tasks.filter(entry => !occupiesSlot(entry) && !entry.briefUpdating));
 
-  const waiting = idle.filter(task => task.status === 'awaiting_tasks');
-  const queued = orderQueue(idle).filter(task => task.hold === undefined);
+  const hasOpenDependency = (task: TaskState): boolean => waitsFor(task, byId).length > 0;
 
-  return [...waiting, ...queued]
-    .filter(task => waitsFor(task, byId).length === 0)
-    .slice(0, free)
-    .map(task => task.id);
+  const mayStartWaiting = (task: TaskState): boolean =>
+    task.heldSince === undefined ? !hasOpenDependency(task) : input.holdOf(task) === undefined;
+
+  const waiting = idle.filter(task => task.status === 'awaiting_tasks').filter(mayStartWaiting);
+
+  const queued = orderQueue(idle).filter(task => task.hold === undefined && !hasOpenDependency(task));
+
+  return [...waiting, ...queued].slice(0, free).map(task => task.id);
 }
 
 function readableTasks(entries: readonly SlotTask[]): TaskState[] {

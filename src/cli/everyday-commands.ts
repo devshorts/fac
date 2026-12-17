@@ -8,9 +8,11 @@ import { FactoryError } from '../engine/errors.js';
 import { dependencyLinks, type DependencyLinks } from '../queue/task-queue.js';
 import { latestRuns } from '../tasks/latest-round.js';
 import {
+  awaitedIds,
   briefChatLabel,
   dependencyIdsLabel,
   gateLabel,
+  noteText,
   roundSessionsLabel,
   sizeDetailLabel,
   sizeLabel,
@@ -210,11 +212,11 @@ export function formatStatusTable(views: readonly TaskView[]): string {
   return formatTable(['ID', 'SIZE', 'STAGE', 'STATUS', 'GATE', 'TITLE'], rows);
 }
 
-/** The status, with the open dependencies of a task that waits for them, e.g. "awaiting_tasks (T-001)". */
+/** The status, with the tasks that a waiting task waits for, e.g. "awaiting_tasks (T-001)". */
 function statusCell(view: TaskView): string {
-  const waits = view.task.status === 'awaiting_tasks' && view.waitsFor.length > 0;
+  const ids = awaitedIds(view);
 
-  return waits ? `${statusLabel(view)} (${view.waitsFor.join(', ')})` : statusLabel(view);
+  return ids.length > 0 ? `${statusLabel(view)} (${ids.join(', ')})` : statusLabel(view);
 }
 
 function dependencyList(ids: readonly string[], cancelled: readonly string[]): string {
@@ -256,7 +258,7 @@ function formatTaskDetail(view: TaskView, links: DependencyLinks): string {
     ['agents', listOrDash(workingPersonas(view))],
     ['branch', task.branch],
     ['worktree', task.worktree],
-    ['note', task.note ?? '-'],
+    ['note', noteText(view) ?? '-'],
     ...lastRunLabels(task.runs).map(label => ['last run', label]),
     ['session', roundSessionsLabel(task) ?? '-'],
     ['brief', briefChatLabel(view.briefChat)],

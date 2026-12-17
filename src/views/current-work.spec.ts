@@ -81,6 +81,10 @@ describe('currentWork', () => {
       options: { status: 'awaiting_tasks', waitsFor: ['T-002', 'T-003'], waitsForCancelled: ['T-003'] },
       waitsFor: 'T-002, T-003 (cancelled)',
     },
+    {
+      options: { status: 'awaiting_tasks', stageHold: { taskId: 'T-126', reason: 'conflict' } },
+      waitsFor: 'T-126 to merge its conflict fix',
+    },
     { options: { status: 'awaiting_tasks' }, waitsFor: 'its turn to start' },
     { options: { status: 'paused' }, waitsFor: 'you to resume it' },
     { options: { status: 'blocked' }, waitsFor: 'you to say what to change' },

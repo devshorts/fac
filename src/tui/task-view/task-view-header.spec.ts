@@ -157,6 +157,18 @@ describe('buildHeader', () => {
     );
   });
 
+  it('says what holds a waiting task', () => {
+    const view = taskView('T-130', {
+      status: 'awaiting_tasks',
+      stage: 'synthesize',
+      stageHold: { taskId: 'T-126', reason: 'conflict' },
+    });
+
+    expect(noteRow(buildHeader(view, tuiTestConfig()), 120)).toBe(
+      '... synthesize: waits for T-126 to merge its conflict fix   -> p pause'
+    );
+  });
+
   it('names what the gate waits for instead of the engine gate note', () => {
     expect(
       header('awaiting_gate', { stage: 'design', note: 'Approve or reply to continue past design' }).note?.text

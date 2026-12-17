@@ -5,7 +5,7 @@ import type { StageTiming } from './stage-timeline.js';
 
 import { loopTarget } from '../config/schema.js';
 import { TERMINAL_STATUSES } from '../tasks/task-state.js';
-import { dependencyIdsLabel, gateKeyFile, waitingLabel } from './task-labels.js';
+import { awaitedSubject, gateKeyFile, waitingLabel } from './task-labels.js';
 import { taskStageStrip } from './task-stages.js';
 
 /** What a task does now and what comes after it. */
@@ -20,7 +20,10 @@ export interface CurrentWork {
   readonly next: string | undefined;
 }
 
-type WorkView = Pick<TaskView, 'driverAlive' | 'needsYou' | 'stale' | 'task' | 'waitsFor' | 'waitsForCancelled'>;
+type WorkView = Pick<
+  TaskView,
+  'driverAlive' | 'needsYou' | 'stageHold' | 'stale' | 'task' | 'waitsFor' | 'waitsForCancelled'
+>;
 
 export function currentWork({
   view,
@@ -55,7 +58,7 @@ function waitsFor(view: WorkView, config: ConfiguredWorkflow): string {
     case 'awaiting_gate':
       return `you to ${waitingLabel(view, gateKeyFile(config, stage)) ?? 'answer'}`;
     case 'awaiting_tasks':
-      return dependencyIdsLabel(view.waitsFor, view.waitsForCancelled) || 'its turn to start';
+      return awaitedSubject(view) ?? 'its turn to start';
     case 'running':
       return 'the next run to start';
     case 'ready':

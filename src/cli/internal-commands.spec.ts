@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FactoryError } from '../engine/errors.js';
 import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
+import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
 import { buildProgram } from './program.js';
 
@@ -132,5 +133,38 @@ describe('fac update-brief', () => {
 
     expect(await updateBrief(f, task.id)).toEqual(['T-001: no agent has read the message yet']);
     expect(f.h.runner.runs).toEqual([]);
+  });
+});
+
+describe('fac drive', () => {
+  it('prints its result, then starts a held task once nothing holds it', async () => {
+    const timers = new ManualTimerScheduler();
+
+    const h = DriverHarness.create({
+      workflow: { stages: [{ name: 'land', description: 'Land', run: 'true', waitForConflicts: true }] },
+      personas: [],
+      timers,
+    });
+
+    harnesses.push(h);
+    const conflicted = h.newTask('Conflicted');
+    h.store.save({ ...conflicted, openConflict: { stage: 'land', since: h.at() } });
+    const held = h.newTask('Held').id;
+    const context = new RecordingCliContext(h.app);
+
+    const driving = buildProgram(context).parseAsync(['drive', held], { from: 'user' });
+
+    await vi.waitFor(() => {
+      expect(timers.pendingCount).toBe(1);
+    });
+
+    expect(context.out).toEqual([`${held} is awaiting_tasks`]);
+    expect(h.starter.started).toEqual([]);
+
+    h.setStatus(conflicted.id, 'paused');
+    timers.advance(10_000);
+    await driving;
+
+    expect(h.starter.started).toEqual([held]);
   });
 });

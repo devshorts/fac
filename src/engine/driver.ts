@@ -10,10 +10,12 @@ import type { DriverLock, TaskStore } from '../tasks/task-store.js';
 import type { StageResult } from './engine-contracts.js';
 import type { StageSession } from './stage-session.js';
 
+import { waitsAtStage } from '../config/schema.js';
+import { StageHolds } from '../queue/stage-holds.js';
 import { tasksById, waitsFor } from '../queue/task-queue.js';
 import { readBriefChat } from '../tasks/brief-chat.js';
 import { type InboxEvent, RESTING_STATUSES, type TaskState } from '../tasks/task-state.js';
-import { isWaitStage, settleDependencyWait } from './dependency-wait.js';
+import { settleDependencyWait } from './dependency-wait.js';
 import { BaseRefresher } from './driver-base-refresher.js';
 import { HeldLock } from './driver-held-lock.js';
 import { InboxReader, type UnreadEvent } from './driver-inbox-reader.js';
@@ -389,22 +391,33 @@ export class TaskDriver {
     }
   }
 
-  /** Holds the task before a stage that waits for its dependencies, or lets a waiting task go on. */
+  /** Holds the task before a stage that waits for dependencies or conflicts, or lets a waiting task go on. */
   private settleDependencies(record: TaskRecord): void {
-    const { config, store } = this.deps;
+    const { config, store, env } = this.deps;
     const { workflow } = config;
-    if (!isWaitStage(workflow, record.state.stage) && record.state.status !== 'awaiting_tasks') {
+    const stage = findStage(workflow, record.state.stage);
+    const waits = stage !== undefined && waitsAtStage(stage);
+    if (!waits && record.state.status !== 'awaiting_tasks') {
       return;
     }
 
-    record.settleWait(store, (task, tasks) =>
-      settleDependencyWait({
+    record.settleWait(store, (task, tasks) => {
+      const holds = StageHolds.forStore({
+        tasks,
+        store,
+        workflowOf: other => configForTask(config, other).workflow,
+        env,
+      });
+
+      return settleDependencyWait({
         task,
         workflow,
         openDependencies: waitsFor(task, tasksById(tasks)),
+        hold: holds.holdOf(task),
+        overdueConflict: holds.overdueConflictOf(task),
         now: record.nowIso(),
-      })
-    );
+      });
+    });
   }
 
   private takeEvent(record: TaskRecord, deferred: InboxEvent[]): NextEvent | undefined {

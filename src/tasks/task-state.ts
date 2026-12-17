@@ -6,7 +6,10 @@ export const TaskStatusSchema = z.enum([
   'ready',
   'running',
   'awaiting_gate',
-  /** At a stage with waitForDependencies while a task it depends on is not done; continues by itself. */
+  /**
+   * Before a stage with waitForDependencies while a task it depends on is not done, or before one with waitForConflicts
+   * while a StageHold (queue/stage-holds.ts) keeps it out; continues by itself.
+   */
   'awaiting_tasks',
   'paused',
   'blocked',
@@ -150,6 +153,15 @@ export const ConflictFixSchema = z.strictObject({
 });
 export type ConflictFix = z.infer<typeof ConflictFixSchema>;
 
+/** A rebase conflict whose fix has not landed yet; it keeps other tasks out of the stages with waitForConflicts. */
+export const OpenConflictSchema = z.strictObject({
+  /** Stage that first hit the conflict. */
+  stage: z.string(),
+  /** ISO time of the first conflict; a later one keeps it. */
+  since: z.string(),
+});
+export type OpenConflict = z.infer<typeof OpenConflictSchema>;
+
 const TASK_ID = /^T-\d{3,}$/;
 
 export const TaskStateSchema = z.strictObject({
@@ -181,6 +193,10 @@ export const TaskStateSchema = z.strictObject({
   lastFailure: StageFailureSchema.optional(),
   /** Present from a rebase conflict until the task enters a stage it does not list, or a reply or resume --from. */
   conflictFix: ConflictFixSchema.optional(),
+  /** Present from a rebase conflict until the task passes a stage with waitForConflicts. */
+  openConflict: OpenConflictSchema.optional(),
+  /** ISO time a StageHold first kept the task in awaiting_tasks at its stage; present only while one does. */
+  heldSince: z.string().optional(),
   /** Stage -> active: its runs now fix a send-back on low effort; spent: it had its one low-effort fix. */
   lowEffortFixes: z.record(z.string(), z.enum(['active', 'spent'])).optional(),
   /** Stage with escalate -> times its work failed, in its own run or at a later stage; a resume keeps it. */
@@ -202,6 +218,16 @@ export const TaskStateSchema = z.strictObject({
   updatedAt: z.string(),
 });
 export type TaskState = z.infer<typeof TaskStateSchema>;
+
+/** The task without heldSince: no StageHold keeps it out of a stage any more. */
+export function withoutHeldSince(task: TaskState): TaskState {
+  if (task.heldSince === undefined) {
+    return task;
+  }
+  const { heldSince: _since, ...rest } = task;
+
+  return rest;
+}
 
 /**
  * inbox.jsonl: the only channel from the TUI/CLI/skill to a driver. Append-only.

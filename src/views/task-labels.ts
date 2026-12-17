@@ -6,6 +6,7 @@ import { escalationStep } from '../config/escalation.js';
 import { escalatedLaunch } from '../config/low-effort.js';
 import { type ConfiguredWorkflow, isPersonaStage, type RunnerKind } from '../config/schema.js';
 import { personaForStage } from '../config/stage-persona.js';
+import { type StageHold, stageHoldSubject } from '../queue/stage-holds.js';
 import { type AgentSession, latestAgentSession, roundSessions } from '../tasks/agent-session.js';
 import { latestRuns } from '../tasks/latest-round.js';
 import { formatDuration } from './duration-label.js';
@@ -193,17 +194,60 @@ export function dependencyIdsLabel(ids: readonly string[], cancelled: readonly s
   return ids.map(id => (cancelled.includes(id) ? `${id} (cancelled)` : id)).join(', ');
 }
 
-/** "waits for T-001, T-002 (cancelled)"; undefined unless the task is awaiting_tasks with an open dependency. */
-export function dependencyWaitLabel({
-  task,
-  waitsFor,
-  waitsForCancelled,
-}: Pick<TaskView, 'task' | 'waitsFor' | 'waitsForCancelled'>): string | undefined {
-  if (task.status !== 'awaiting_tasks' || waitsFor.length === 0) {
+type WaitView = Pick<TaskView, 'stageHold' | 'task' | 'waitsFor' | 'waitsForCancelled'>;
+
+/** What an awaiting_tasks task waits for. */
+export type Awaited =
+  | { readonly kind: 'dependencies'; readonly ids: readonly string[]; readonly cancelled: readonly string[] }
+  | { readonly kind: 'hold'; readonly hold: StageHold };
+
+/**
+ * The hold when the driver recorded heldSince, because it does that only for a hold; else the open dependencies; else
+ * a hold the driver has not seen yet. Undefined unless the task is awaiting_tasks for one of them.
+ */
+export function awaitedOf({ task, waitsFor, waitsForCancelled, stageHold }: WaitView): Awaited | undefined {
+  if (task.status !== 'awaiting_tasks') {
+    return undefined;
+  }
+  if (stageHold !== undefined && (task.heldSince !== undefined || waitsFor.length === 0)) {
+    return { kind: 'hold', hold: stageHold };
+  }
+
+  return waitsFor.length > 0 ? { kind: 'dependencies', ids: waitsFor, cancelled: waitsForCancelled } : undefined;
+}
+
+/** The ids of the tasks that a waiting task waits for. */
+export function awaitedIds(view: WaitView): readonly string[] {
+  const awaited = awaitedOf(view);
+  if (awaited === undefined) {
+    return [];
+  }
+
+  return awaited.kind === 'hold' ? [awaited.hold.taskId] : awaited.ids;
+}
+
+/** "T-001, T-002 (cancelled)" or "T-126 to merge its conflict fix"; follows "waits for". */
+export function awaitedSubject(view: WaitView): string | undefined {
+  const awaited = awaitedOf(view);
+  if (awaited === undefined) {
     return undefined;
   }
 
-  return `waits for ${dependencyIdsLabel(waitsFor, waitsForCancelled)}`;
+  return awaited.kind === 'hold'
+    ? stageHoldSubject(awaited.hold, view.task.stage)
+    : dependencyIdsLabel(awaited.ids, awaited.cancelled);
+}
+
+/** "waits for T-001, T-002 (cancelled)"; undefined unless the task is awaiting_tasks for a task. */
+export function dependencyWaitLabel(view: WaitView): string | undefined {
+  const subject = awaitedSubject(view);
+
+  return subject === undefined ? undefined : `waits for ${subject}`;
+}
+
+/** The hold or dependency a waiting task waits for, else task.note. */
+export function noteText(view: WaitView): string | undefined {
+  return dependencyWaitLabel(view) ?? view.task.note;
 }
 
 const SAFE_SHELL_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;

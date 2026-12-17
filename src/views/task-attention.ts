@@ -1,6 +1,7 @@
 import { Lexer, type Token } from 'marked';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { StageHold } from '../queue/stage-holds.js';
 import type { ArtifactSource } from './task-artifacts.js';
 
 import { parseRebaseConflict } from '../engine/rebase-conflict.js';
@@ -8,6 +9,7 @@ import { sectionTokens } from '../markdown/section-tokens.js';
 import { commandLogStderr } from '../runners/log-format.js';
 import { describeGateProblem, type GateQuestions, readGateQuestions } from '../tasks/gate-questions.js';
 import { isStopped, type StoppedStatus } from '../tasks/task-state.js';
+import { awaitedOf } from './task-labels.js';
 
 export const FINDINGS_LINES = 5;
 export const STDERR_LINES = 5;
@@ -23,10 +25,12 @@ export type FailureEvidence =
 
 /** Why a task needs the person or waits for other tasks, if it does. */
 export type Attention =
-  /** ready, running, paused, done or cancelled, or awaiting_tasks with no open dependency. */
+  /** ready, running, paused, done or cancelled, or awaiting_tasks with no open dependency and no hold. */
   | { readonly kind: 'none' }
   /** awaiting_tasks with an open dependency. cancelled lists the ones in waitsFor that will never be done. */
   | { readonly kind: 'dependencies'; readonly waitsFor: readonly string[]; readonly cancelled: readonly string[] }
+  /** awaiting_tasks because another task keeps it out of `stage`. */
+  | { readonly kind: 'held'; readonly hold: StageHold; readonly stage: string }
   /** Status running, but no live driver holds the lock. */
   | { readonly kind: 'stale' }
   | {
@@ -130,8 +134,12 @@ export function buildAttention(sources: AttentionSources): Attention {
   if (task.status === 'awaiting_gate') {
     return gateAttention(sources);
   }
-  if (task.status === 'awaiting_tasks' && view.waitsFor.length > 0) {
-    return { kind: 'dependencies', waitsFor: view.waitsFor, cancelled: view.waitsForCancelled };
+  const awaited = awaitedOf(view);
+  if (awaited?.kind === 'dependencies') {
+    return { kind: 'dependencies', waitsFor: awaited.ids, cancelled: awaited.cancelled };
+  }
+  if (awaited?.kind === 'hold') {
+    return { kind: 'held', hold: awaited.hold, stage: task.stage };
   }
   if (!isStopped(task.status)) {
     return { kind: 'none' };

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
+import type { StageHold } from '../queue/stage-holds.js';
 import type { TaskState, TaskStatus } from '../tasks/task-state.js';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { TaskLinkIndex, type TaskLinks, taskNeedsYou } from './task-links.js';
 
 describe('TaskLinkIndex', () => {
+  const HOLD: StageHold = { taskId: 'T-003', reason: 'conflict' };
+
   function linksOf(task: Partial<TaskState>): TaskLinks {
     const tasks = [
       EngineFixtures.task({ id: 'T-001', status: 'done' }),
@@ -13,12 +16,17 @@ describe('TaskLinkIndex', () => {
       EngineFixtures.task({ id: 'T-003', status: 'running', parent: 'T-001' }),
     ];
 
-    return new TaskLinkIndex(tasks).of(EngineFixtures.task(task));
+    return new TaskLinkIndex(tasks, () => HOLD).of(EngineFixtures.task(task));
   }
 
   it('lists the children of a task', () => {
     expect(linksOf({ id: 'T-001' }).children).toEqual(['T-003']);
     expect(linksOf({ id: 'T-003' }).children).toEqual([]);
+  });
+
+  it('names what holds a task only while it is awaiting_tasks', () => {
+    expect(linksOf({ id: 'T-004', status: 'awaiting_tasks' }).stageHold).toEqual(HOLD);
+    expect(linksOf({ id: 'T-004', status: 'running' })).not.toHaveProperty('stageHold');
   });
 
   it('lists the dependencies that are not done, and which of them are cancelled', () => {

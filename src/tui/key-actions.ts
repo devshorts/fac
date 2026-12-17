@@ -314,15 +314,16 @@ async function openTaskFile(deps: KeyActionDeps): Promise<void> {
 }
 
 function togglePause(deps: KeyActionDeps): void {
-  const { task, driverAlive, waitsFor } = requireSelected(deps);
+  const { task, driverAlive, waitsFor, stageHold } = requireSelected(deps);
   const waits = task.status === 'awaiting_tasks';
+  const mayGoOn = waits && waitsFor.length === 0 && stageHold === undefined && !driverAlive;
   if (task.status === 'ready' && !driverAlive) {
     deps.app.resume(task.id);
     deps.controls.notify(`Started ${task.id}.`);
 
     return;
   }
-  if (RESUMABLE_STATUSES.has(task.status) || (waits && waitsFor.length === 0 && !driverAlive)) {
+  if (RESUMABLE_STATUSES.has(task.status) || mayGoOn) {
     deps.app.resume(task.id);
     deps.controls.notify(`Resumed ${task.id}.`);
 

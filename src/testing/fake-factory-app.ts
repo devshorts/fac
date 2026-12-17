@@ -19,6 +19,7 @@ import type { BriefChatView } from '../engine/task-view.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
+import type { StageHold } from '../queue/stage-holds.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type {
   GateSource,
@@ -61,6 +62,8 @@ export interface TaskViewOptions {
   waitsFor?: string[];
   /** Defaults to []. */
   waitsForCancelled?: string[];
+  stageHold?: StageHold;
+  heldSince?: string;
   parent?: string;
   hold?: Hold;
   loops?: TaskState['loops'];
@@ -107,6 +110,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       createdAt: CREATED_AT,
       updatedAt: options.updatedAt ?? CREATED_AT,
       ...(options.note === undefined ? {} : { note: options.note }),
+      ...(options.heldSince === undefined ? {} : { heldSince: options.heldSince }),
       ...(options.gateHeldByFac === undefined ? {} : { gateHeldByFac: options.gateHeldByFac }),
       ...(options.lastFailure === undefined ? {} : { lastFailure: options.lastFailure }),
     },
@@ -121,6 +125,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
     children: [],
     waitsFor: options.waitsFor ?? [],
     waitsForCancelled,
+    ...(options.stageHold === undefined ? {} : { stageHold: options.stageHold }),
     ...(options.gateQuestionCount === undefined ? {} : { gateQuestionCount: options.gateQuestionCount }),
     ...(options.briefChat === undefined ? {} : { briefChat: options.briefChat }),
   };
@@ -273,6 +278,8 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
   });
   override readonly setHold = vi.fn<(taskId: string, hold: Hold | undefined) => string[]>(() => []);
   override readonly startQueued = vi.fn<() => string[]>(() => []);
+  /** Reports every task as released at once. */
+  override readonly startWhenReleased = vi.fn<(taskId: string) => Promise<void>>(() => Promise.resolve());
   override readonly stop = vi.fn<(taskId: string) => void>();
   /** Defaults to no worktree. */
   override readonly worktreeChanges = vi.fn<(taskId: string) => Promise<WorktreeChanges | undefined>>(() =>

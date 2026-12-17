@@ -4,11 +4,13 @@ import { WorkflowSchema } from '../config/schema.js';
 import { agentRun, commandRun, taskView, type TaskViewOptions, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { RunTimes } from '../testing/run-times.js';
 import {
+  awaitedIds,
   briefChatLabel,
   compactStatusLine,
   dependencyIdsLabel,
   dependencyWaitLabel,
   gateKeyFile,
+  noteText,
   questionCountLabel,
   queueMarkers,
   sessionResumeCommandLine,
@@ -76,9 +78,42 @@ describe('dependencyWaitLabel', () => {
     expect(dependencyWaitLabel(view)).toBe('waits for T-001, T-002 (cancelled)');
   });
 
+  it('names the task that holds a waiting one, unless a dependency is open', () => {
+    const view = taskView('T-130', { status: 'awaiting_tasks', stageHold: { taskId: 'T-126', reason: 'conflict' } });
+
+    expect(dependencyWaitLabel(view)).toBe('waits for T-126 to merge its conflict fix');
+    expect(dependencyWaitLabel({ ...view, waitsFor: ['T-001'] })).toBe('waits for T-001');
+  });
+
+  it('names the holding task when heldSince shows the hold is why it waits, even with an open dependency', () => {
+    const view = taskView('T-130', {
+      status: 'awaiting_tasks',
+      heldSince: '2026-01-01T00:00:00.000Z',
+      waitsFor: ['T-001'],
+      stageHold: { taskId: 'T-126', reason: 'conflict' },
+    });
+
+    expect(dependencyWaitLabel(view)).toBe('waits for T-126 to merge its conflict fix');
+    expect(awaitedIds(view)).toEqual(['T-126']);
+  });
+
   it('is undefined with no open dependency and in any other status', () => {
     expect(dependencyWaitLabel(taskView('T-003', { status: 'awaiting_tasks' }))).toBeUndefined();
     expect(dependencyWaitLabel(taskView('T-003', { status: 'running', waitsFor: ['T-001'] }))).toBeUndefined();
+  });
+});
+
+describe('noteText', () => {
+  it('says what a waiting task waits for, else shows its note', () => {
+    const held = taskView('T-130', {
+      status: 'awaiting_tasks',
+      note: 'old',
+      stageHold: { taskId: 'T-126', reason: 'conflict' },
+    });
+
+    expect(noteText(held)).toBe('waits for T-126 to merge its conflict fix');
+    expect(noteText(taskView('T-130', { status: 'blocked', note: 'needs a key' }))).toBe('needs a key');
+    expect(noteText(taskView('T-130', { status: 'running' }))).toBeUndefined();
   });
 });
 

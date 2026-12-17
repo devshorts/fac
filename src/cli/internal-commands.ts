@@ -32,6 +32,7 @@ function driveCommand(context: CliContext): CommandSpec {
       if (startFailure !== undefined) {
         context.io.err(`Could not start the next queued task: ${startFailure}`);
       }
+      await app.startWhenReleased(id);
     },
   };
 }

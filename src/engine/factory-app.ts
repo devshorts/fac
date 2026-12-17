@@ -27,6 +27,7 @@ import type {
 
 import { requireBriefPersona } from '../config/brief-persona.js';
 import { loadFactoryConfig } from '../config/loader.js';
+import { pollUntil } from '../env/poll-until.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { systemTimerScheduler } from '../env/timer-scheduler.js';
 import { ChangedFilesReader } from '../git/changed-files-reader.js';
@@ -39,6 +40,7 @@ import { type OnboardingReview, OnboardingReviewReader } from '../onboard/onboar
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
+import { stageHoldSubject } from '../queue/stage-holds.js';
 import { type QueueMove, requireKnownTask, tasksById, waitsFor } from '../queue/task-queue.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
 import { createRunners } from '../runners/runner-registry.js';
@@ -106,6 +108,9 @@ export interface FactoryAppOpenDeps {
   env?: RuntimeEnv;
 }
 
+/** ms between looks at a held task; each look reads every task. */
+const HELD_TASK_POLL_MS = 10_000;
+
 const DELETABLE: readonly TaskStatus[] = [...TERMINAL_STATUSES];
 const STEERABLE: readonly TaskStatus[] = ['ready', 'running', 'awaiting_tasks'];
 
@@ -160,6 +165,7 @@ export class FactoryApp implements FactoryAppApi {
     this.taskQueue = new TaskQueueService({
       store: deps.store,
       maxParallel: deps.config.workflow.maxParallel,
+      env: deps.env,
       driverStarter: deps.driverStarter,
       viewsAmong: tasks => this.viewsAmong(tasks),
       workflowOf: task => configForTask(this.config, task).workflow,
@@ -464,6 +470,7 @@ export class FactoryApp implements FactoryAppApi {
       throw new FactoryError(`${taskId} is already running.`);
     }
     this.requireNoDependencyProblem(task, options.ignoreDependencies ?? false);
+    this.requireNoStageHold(task);
     this.ensureDriver(taskId);
   }
 
@@ -539,6 +546,25 @@ export class FactoryApp implements FactoryAppApi {
 
   startQueued(): string[] {
     return this.taskQueue.startEligible();
+  }
+
+  async startWhenReleased(taskId: string): Promise<void> {
+    const isHeld = (): boolean => this.taskQueue.isHeldAtStage(taskId);
+    if (!isHeld()) {
+      return;
+    }
+
+    // Every look applies the start policy, so a held task whose own watcher died still starts and releases the ones
+    // behind it.
+    await pollUntil(this.deps, {
+      until: () => {
+        this.startQueued();
+
+        return !isHeld();
+      },
+      everyMs: HELD_TASK_POLL_MS,
+      timeoutMs: Number.POSITIVE_INFINITY,
+    });
   }
 
   stop(taskId: string): void {
@@ -717,7 +743,8 @@ export class FactoryApp implements FactoryAppApi {
 
   /** The only place that builds a TaskLinkIndex. */
   private entryViewsAmong(tasks: readonly TaskState[]): (entry: TaskEntry) => TaskView {
-    const links = new TaskLinkIndex(tasks);
+    const holds = this.taskQueue.stageHoldsAmong(tasks);
+    const links = new TaskLinkIndex(tasks, task => holds.holdOf(task));
 
     return entry => this.withLiveness(entry, links.of(entry.task));
   }
@@ -814,6 +841,16 @@ export class FactoryApp implements FactoryAppApi {
     const problem = openDependencyProblem({ task, openDependencies, ignoreDependencies });
     if (problem !== undefined) {
       throw new FactoryError(problem);
+    }
+  }
+
+  private requireNoStageHold(task: TaskState): void {
+    if (task.status !== 'awaiting_tasks') {
+      return;
+    }
+    const hold = this.taskQueue.stageHoldsAmong(this.deps.store.list()).holdOf(task);
+    if (hold !== undefined) {
+      throw new FactoryError(`${task.id} waits for ${stageHoldSubject(hold, task.stage)}; it goes on by itself.`);
     }
   }
 

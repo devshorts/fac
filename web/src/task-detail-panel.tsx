@@ -4,6 +4,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import type { ChatEntry } from '../../src/views/chat-model.js';
 import type { TaskStats } from '../../src/views/task-stats.js';
 
+import { noteText } from '../../src/views/task-labels.js';
 import { stageStates } from '../../src/views/task-stages.js';
 import { BRIEF_LINES, type TaskDetailResponse, type TaskRow } from '../../src/web/web-api-contracts.js';
 import { BriefMarkdown } from './brief-markdown.js';
@@ -142,6 +143,7 @@ export function TaskDetailPanel({ client, taskId, row, overlay, onClose }: TaskD
   const query = useTaskDetail(client, taskId);
   const heading = useRef<HTMLDivElement>(null);
   const shown = query.data ?? row;
+  const note = shown === undefined ? undefined : noteText(shown.view);
 
   useEffect(() => {
     heading.current?.focus();
@@ -172,7 +174,7 @@ export function TaskDetailPanel({ client, taskId, row, overlay, onClose }: TaskD
         </button>
       </div>
       {shown !== undefined && <StageStrip row={shown} />}
-      {shown?.view.task.note !== undefined && <div>{shown.view.task.note}</div>}
+      {note !== undefined && <div>{note}</div>}
       <DetailBody taskId={taskId} query={query} />
     </aside>
   );

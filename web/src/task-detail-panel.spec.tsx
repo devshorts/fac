@@ -63,6 +63,19 @@ describe('task detail panel', () => {
     expect(texts(panel, 'h3')).toEqual(SECTION_TITLES);
   });
 
+  it('says what a waiting task waits for', async () => {
+    const page = await DashboardPage.open();
+    const { h } = page.fixture;
+    h.app.addDependency('T-002', 'T-003');
+    h.store.save({ ...h.task('T-002'), status: 'awaiting_tasks' });
+
+    const panel = await page.select('T-002');
+
+    await waitFor(() => {
+      expect(panel.textContent).toContain('waits for T-003');
+    });
+  });
+
   it("grows the running stage's time", async () => {
     const clock = new SettableClockEnv(new Date(0));
     const page = await DashboardPage.open({ env: clock });

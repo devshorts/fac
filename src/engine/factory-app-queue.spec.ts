@@ -5,6 +5,7 @@ import type { TaskState } from '../tasks/task-state.js';
 import { objectContaining } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
+import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
 import { FactoryError } from './errors.js';
 
 const harnesses: DriverHarness[] = [];
@@ -235,5 +236,94 @@ describe('FactoryApp queue', () => {
     ]);
 
     expect(rested.note).toBe('paused by skill: waits for T-011');
+  });
+});
+
+describe('FactoryApp.startWhenReleased', () => {
+  const POLL_MS = 10_000;
+  const LAND = { name: 'land', description: 'Land', run: 'true', waitForConflicts: true };
+
+  /** A repo where `conflicted` has an open conflict and `held` waits for it. */
+  class HeldFixture {
+    readonly timers = new ManualTimerScheduler();
+    readonly h = DriverHarness.create({ workflow: { stages: [LAND] }, personas: [], timers: this.timers });
+    readonly conflicted = this.h.newTask('Conflicted').id;
+    readonly held = this.h.newTask('Held').id;
+
+    constructor() {
+      harnesses.push(this.h);
+      const since = this.h.at();
+      this.h.store.save({ ...this.h.task(this.conflicted), openConflict: { stage: 'land', since } });
+      this.h.store.save({ ...this.h.task(this.held), status: 'awaiting_tasks', heldSince: since });
+    }
+  }
+
+  it('starts a held task once it is released', async () => {
+    const f = new HeldFixture();
+    const watching = f.h.app.startWhenReleased(f.held);
+
+    f.timers.advance(POLL_MS);
+
+    await vi.waitFor(() => {
+      expect(f.timers.scheduledCount).toBe(2);
+    });
+
+    expect(f.h.starter.started).toEqual([]);
+
+    f.h.setStatus(f.conflicted, 'paused');
+    f.timers.advance(POLL_MS);
+    await watching;
+
+    expect(f.h.starter.started).toEqual([f.held]);
+    expect(f.timers.pendingCount).toBe(0);
+  });
+
+  it('starts an earlier held task whose own watcher is gone', async () => {
+    const f = new HeldFixture();
+    const later = f.h.newTask('Later').id;
+    f.h.store.save({ ...f.h.task(later), status: 'awaiting_tasks', heldSince: f.h.at() });
+    const watching = f.h.app.startWhenReleased(later);
+
+    f.h.setStatus(f.conflicted, 'paused');
+    f.timers.advance(POLL_MS);
+
+    await vi.waitFor(() => {
+      expect(f.h.starter.started).toEqual([f.held]);
+    });
+
+    f.h.setStatus(f.held, 'done');
+    f.timers.advance(POLL_MS);
+    await watching;
+
+    expect(f.h.starter.started).toEqual([f.held, later]);
+  });
+
+  it('returns at once and starts nothing for a task that is not held', async () => {
+    const f = new HeldFixture();
+
+    await f.h.app.startWhenReleased(f.conflicted);
+
+    expect(f.timers.scheduledCount).toBe(0);
+    expect(f.h.starter.started).toEqual([]);
+  });
+
+  it('stops watching a deleted task and one whose driver is alive', async () => {
+    const f = new HeldFixture();
+    f.h.lock(f.held);
+
+    await f.h.app.startWhenReleased(f.held);
+    await f.h.app.startWhenReleased('T-404');
+
+    expect(f.timers.scheduledCount).toBe(0);
+  });
+
+  it('refuses to resume a held task', () => {
+    const f = new HeldFixture();
+
+    expect(() => {
+      f.h.app.resume(f.held);
+    }).toThrow(`${f.held} waits for ${f.conflicted} to merge its conflict fix; it goes on by itself.`);
+
+    expect(f.h.starter.started).toEqual([]);
   });
 });

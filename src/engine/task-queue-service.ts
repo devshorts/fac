@@ -1,8 +1,10 @@
 import type { Workflow } from '../config/schema.js';
+import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { DriverStarter } from './detached-driver-starter.js';
 import type { QueuedTaskView, TaskView } from './engine-contracts.js';
 
+import { StageHolds } from '../queue/stage-holds.js';
 import { type SlotTask, tasksToStart } from '../queue/start-policy.js';
 import {
   bottomRank,
@@ -27,6 +29,7 @@ import { FactoryError } from './errors.js';
 export interface TaskQueueServiceDeps {
   store: TaskStore;
   maxParallel: number;
+  env: RuntimeEnv;
   driverStarter: DriverStarter;
   /** Builds the views of tasks whose links are looked up among `tasks`. */
   viewsAmong: (tasks: readonly TaskState[]) => (task: TaskState) => TaskView;
@@ -97,6 +100,22 @@ export class TaskQueueService {
     });
   }
 
+  /**
+   * Whether a StageHold keeps the resting task out of its stage. False for a deleted task, one with a live driver and
+   * one that may start.
+   */
+  isHeldAtStage(taskId: string): boolean {
+    const tasks = this.deps.store.list();
+    const task = tasksById(tasks).get(taskId);
+
+    return (
+      task?.status === 'awaiting_tasks' &&
+      task.heldSince !== undefined &&
+      !this.deps.store.isDriverAlive(taskId) &&
+      this.stageHoldsAmong(tasks).holdOf(task) !== undefined
+    );
+  }
+
   move(taskId: string, move: QueueMove): void {
     const tasks = this.knownTasks(taskId);
     this.applyRankChanges(planMove(orderQueue(tasks), taskId, move), taskId);
@@ -145,9 +164,17 @@ export class TaskQueueService {
     this.lockedPatch(taskId, task => withHold(task, hold));
   }
 
+  stageHoldsAmong(tasks: readonly TaskState[]): StageHolds {
+    const { store, workflowOf, env } = this.deps;
+
+    return StageHolds.forStore({ tasks, store, workflowOf, env });
+  }
+
   startEligible(): string[] {
     const { maxParallel, driverStarter } = this.deps;
-    const ids = tasksToStart({ tasks: this.slotTasks(), maxParallel });
+    const tasks = this.slotTasks();
+    const holds = this.stageHoldsAmong(tasks.flatMap(({ task }) => task ?? []));
+    const ids = tasksToStart({ tasks, maxParallel, holdOf: task => holds.holdOf(task) });
 
     ids.forEach(id => {
       driverStarter.start(id);

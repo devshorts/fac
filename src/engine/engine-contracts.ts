@@ -56,6 +56,8 @@ export type StageResult =
  * fail or conflict that goes back to onFail -> lowEffortFixes[onFail] = active when it had no entry and its fixWith
  *   selects low-effort for the cause, spent when it had one.
  * conflict without onFail -> blocked (note=reason).
+ * conflict (every branch) -> openConflict = { stage, since: now } when it has none and this stage or a later one has
+ *   waitForConflicts; pass or skipped at a stage with waitForConflicts removes it.
  * blocked -> blocked whatever onFail says, note `<reason>; fix it, then fac resume <id>`; loops, conflictLoops, cycles,
  *   pendingFeedback and conflictFix are unchanged.
  * fail, conflict and blocked (every branch) -> lastFailure = { stage, reason, context: failureContext }.
@@ -100,16 +102,16 @@ export type InboxEffect =
  * reply(stage,text): if awaiting_gate and stage matches -> status ready, conflictFix removed, the stage's active
  *   lowEffortFixes entry becomes spent, effect revise; else ignored.
  * message(text): awaiting_gate -> same as reply for the current stage; other statuses -> effect chat.
- * pause: ready|running|awaiting_tasks -> paused. stop: same as pause.
+ * pause: ready|running|awaiting_tasks -> paused, heldSince removed. stop: same as pause.
  * resume: paused|blocked|failed -> ready, note cleared, loops[stage] and conflictLoops[stage] reset to 0, cycles reset
- *   to 0 when it was blocked, conflictFix and lowEffortFixes kept. Ignored otherwise.
+ *   to 0 when it was blocked, conflictFix, openConflict and lowEffortFixes kept. Ignored otherwise.
  * resume(from): paused|blocked|failed and resumeFromProblem undefined -> stage=from, ready, note/lastFailure/
- *   pendingFeedback/conflictFix removed, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage),
+ *   pendingFeedback/conflictFix removed, openConflict kept, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage),
  *   cycles reset to 0 when it was blocked, an active lowEffortFixes[task.stage] becomes spent,
  *   pendingFeedback = `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the
  *   stage before the move back to from). Invalid from or other status: ignored.
  * cancel: any status except done|cancelled -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback
- *   dropped. Ignored on done and cancelled.
+ *   and heldSince dropped. Ignored on done and cancelled.
  * rename(title): any status -> title set, effect none.
  * Ignored events still return {task with updatedAt unchanged, effect none}.
  */
@@ -339,8 +341,9 @@ export interface FactoryAppApi {
   stop(taskId: string): void;
   /** Continues a paused, blocked or failed task; starts a queued task at once, ignoring order and maxParallel. While a
    * dependency is open, throws FactoryError for a queued task without ignoreDependencies, and for a task in
-   * awaiting_tasks always: that one goes on by itself once none is open. With from, sends a paused, blocked or failed task with no live driver back to that stage; throws FactoryError before
-   * writing when it may not. */
+   * awaiting_tasks always: that one goes on by itself once none is open. It also throws for a task that a StageHold
+   * keeps in awaiting_tasks. With from, sends a paused, blocked or failed task with no live driver back to that stage;
+   * throws FactoryError before writing when it may not. */
   resume(taskId: string, options?: ResumeOptions): void;
   /** Queued tasks in the order fac will start them. */
   queue(): QueuedTaskView[];
@@ -407,4 +410,9 @@ export interface FactoryAppApi {
   chatParser(run: RunRecord): ChatLogParser | undefined;
   /** Runs the driver loop in this process until the task rests, then applies the start policy unless a signal interrupted it. */
   drive(taskId: string): Promise<DriveOutcome>;
+  /**
+   * Returns at once unless a StageHold keeps the resting task out of its stage. Else applies the start policy every 10 s,
+   * so that any held task that may start does, until none keeps this one out or another driver took it.
+   */
+  startWhenReleased(taskId: string): Promise<void>;
 }

@@ -467,6 +467,13 @@ status `awaiting_tasks` until every task it depends on is done, uses no slot, an
 A workflow without such a stage never holds a started task. `fac status <id>` lists what a task waits for and which tasks wait for it.
 `fac graph --deps` draws all open tasks, with a line from each task down to the tasks that wait for it.
 
+A stage with `waitForConflicts: true`, also the merge stage in the shipped workflow, takes one task at a time, in id
+order. While a task fixes a rebase conflict, the others wait before that stage in `awaiting_tasks`, so the fix does not
+conflict again with their merges. They go on once the conflicted task has merged, is cancelled or stops for you (blocked,
+failed or paused). When two tasks conflict, the one that conflicted first goes first. `fac status <id>`, the TUI and
+`fac web` show what a task waits for, such as `waits for T-126 to merge its conflict fix`. After 60 minutes a held task
+goes ahead and says so in its note; `waitForConflicts: { maxMinutes: 30 }` sets another limit.
+
 `fac resume <id>` starts a queued task at once, ignoring its place and `maxParallel`. It refuses a task whose
 dependencies are not done and names them; `fac resume <id> --ignore-dependencies` starts a queued one anyway. That task
 still waits before a stage with `waitForDependencies`, and the flag does not end that wait: to finish a task without a

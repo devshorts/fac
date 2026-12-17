@@ -6,7 +6,7 @@ import type { Gate } from './schema.js';
 
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { packageDefaultsDir } from './init.js';
-import { sizeCapOf, waitsForDependencies } from './schema.js';
+import { conflictWaitOf, sizeCapOf, waitsForDependencies } from './schema.js';
 
 const SHIPPED_GATES: Record<string, Gate> = {
   intake: 'auto',
@@ -190,6 +190,13 @@ describe('shipped workflow', () => {
 
     expect(waiting.map(stage => stage.name)).toEqual(['merge']);
     expect(shippedHeader()).toContain('waitForDependencies: true');
+  });
+
+  it('lets one task at a time into merge, after open conflict fixes, and documents the setting', () => {
+    const waits = ShippedConfig.load().workflow.stages.filter(stage => conflictWaitOf(stage) !== undefined);
+
+    expect(waits.map(stage => [stage.name, conflictWaitOf(stage)])).toEqual([['merge', { maxMinutes: 60 }]]);
+    expect(shippedHeader()).toContain('waitForConflicts: true');
   });
 
   it('caps the planned size on the plan stage only, and documents the setting', () => {

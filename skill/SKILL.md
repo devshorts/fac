@@ -27,6 +27,8 @@ This prints an array of TaskView objects. The fields that matter:
   crashed driver shown as `stale`, or `awaiting_tasks` with a cancelled dependency)
 - `waitsFor`: the ids of the tasks it depends on that are not done; empty when there are none
 - `waitsForCancelled`: the ids in `waitsFor` that are cancelled, so they will never be done
+- `stageHold`: the task that keeps this one out of its stage, as `taskId` and `reason`: `conflict` while that task fixes
+  a rebase conflict, `turn` while it is at the stage or goes first; absent when nothing does
 - `gate`: the gate of the current stage (`auto`, `human`, `if-needed`)
 - `driverAlive`: a driver process is working on it now
 - `artifactUrl`: the published design canvas of the task, once recorded
@@ -35,6 +37,9 @@ This prints an array of TaskView objects. The fields that matter:
 A task in `awaiting_tasks` has started and waits before its next stage until the tasks in `waitsFor` are done. It goes
 on by itself, so it needs the user only when `waitsForCancelled` is not empty: ask whether to drop that dependency with
 `fac queue after <id> <dep> --remove` or to cancel the task.
+
+A task with `stageHold` waits before a stage with `waitForConflicts`, such as merge. It goes on by itself when the other
+task has passed the stage or stopped, or after the stage's time limit (60 minutes by default), so do not resume it.
 
 Lead with the tasks where `needsYou` is true. Summarize each in one line: id, title, stage,
 status and the note.

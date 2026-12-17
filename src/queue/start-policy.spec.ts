@@ -86,7 +86,35 @@ describe('tasksToStart with tasks that wait for dependencies', () => {
       expected: [],
     },
   ])('$name', ({ tasks, maxParallel, expected }) => {
-    expect(tasksToStart({ tasks, maxParallel })).toEqual(expected);
+    expect(tasksToStart({ tasks, maxParallel, holdOf: () => undefined })).toEqual(expected);
+  });
+});
+
+describe('tasksToStart with tasks that another one holds', () => {
+  const HELD_SINCE = '2026-01-01T00:00:00.000Z';
+
+  /** What tasksToStart starts of one waiting task and one queued task when a hold keeps `heldId` out of its stage. */
+  function startedWith(overrides: Partial<TaskState>, heldId?: string): string[] {
+    const task = EngineFixtures.task({ id: 'T-001', status: 'awaiting_tasks', runs: [STARTED_RUN], ...overrides });
+
+    return tasksToStart({
+      tasks: [{ task, driverAlive: false, briefUpdating: false }, queued('T-002', 'a0')],
+      maxParallel: 1,
+      holdOf: ({ id }) => (id === heldId ? { taskId: 'T-009', reason: 'conflict' } : undefined),
+    });
+  }
+
+  it('skips a held task and starts it once nothing holds it', () => {
+    expect(startedWith({ heldSince: HELD_SINCE }, 'T-001')).toEqual(['T-002']);
+    expect(startedWith({ heldSince: HELD_SINCE })).toEqual(['T-001']);
+  });
+
+  it('starts a held task without heldSince, so that its driver records the time', () => {
+    expect(startedWith({}, 'T-001')).toEqual(['T-001']);
+  });
+
+  it('starts a released task with an open dependency, so that its driver decides whether the stage waits for it', () => {
+    expect(startedWith({ heldSince: HELD_SINCE, dependsOn: ['T-002'] })).toEqual(['T-001']);
   });
 });
 
@@ -179,6 +207,6 @@ describe('tasksToStart', () => {
       expected: ['T-004'],
     },
   ])('$name', ({ tasks, maxParallel, expected }) => {
-    expect(tasksToStart({ tasks, maxParallel })).toEqual(expected);
+    expect(tasksToStart({ tasks, maxParallel, holdOf: () => undefined })).toEqual(expected);
   });
 });

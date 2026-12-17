@@ -36,6 +36,7 @@ class QueueFixture {
     this.service = new TaskQueueService({
       store: this.h.store,
       maxParallel,
+      env: this.h.env,
       driverStarter: this.h.starter,
       viewsAmong: tasks => {
         this.viewedAmong.push(tasks.map(({ id }) => id));
@@ -114,6 +115,8 @@ describe('TaskQueueService.addDependency in a workflow with a stage that waits',
           task,
           workflow: app.config.workflow,
           openDependencies: task.dependsOn,
+          hold: undefined,
+          overdueConflict: undefined,
           now: this.q.h.at(),
         })
       );
@@ -274,6 +277,7 @@ describe('TaskQueueService', () => {
     const service = new TaskQueueService({
       store: new FileTaskStore(paths, q.h.env, { isPidAlive: () => true, wait: otherProcessAddsTheReverse }),
       maxParallel: 3,
+      env: q.h.env,
       driverStarter: q.h.starter,
       viewsAmong: () => task => q.h.app.getTask(task.id),
       workflowOf: () => q.h.app.config.workflow,

@@ -144,3 +144,64 @@ describe('conflict fix on the shipped workflow', () => {
     expect(resumed).not.toHaveProperty('conflictFix');
   });
 });
+
+describe('the open conflict', () => {
+  const LATER = '2026-01-03T00:00:00.000Z';
+  const openAtPr = { stage: 'pr', since: FIXTURE_NOW };
+
+  it.each(['pr', 'merge'])('a conflict at %s opens one', stage => {
+    expect(conflictAt(stage).openConflict).toEqual({ stage, since: FIXTURE_NOW });
+  });
+
+  it('a later conflict keeps the first one', () => {
+    const second = applyStageResult({
+      task: walkTo('merge', conflictAt('pr')),
+      workflow: shipped,
+      result: CONFLICT,
+      now: LATER,
+    });
+
+    expect(second).toMatchObject({ stage: 'build', openConflict: openAtPr });
+  });
+
+  it('opens none when no stage from there on waits for conflicts', () => {
+    const stages = shipped.stages.map(stage => ({ ...stage, waitForConflicts: undefined }));
+    const careless = EngineFixtures.workflow({ ...shipped, stages: JSON.parse(JSON.stringify(stages)) as unknown });
+
+    expect(conflictAt('pr', careless)).not.toHaveProperty('openConflict');
+  });
+
+  it('stays with a task that blocks, resumes or resumes from an earlier stage', () => {
+    const blocked = apply(EngineFixtures.task({ stage: 'pr', conflictLoops: { pr: 2 } }), CONFLICT);
+    const resumed = send(blocked, { type: 'resume', at: AT });
+    const restarted = send(blocked, { type: 'resume', from: 'build', at: AT });
+
+    expect(blocked.status).toBe('blocked');
+    expect([blocked, resumed, restarted].map(task => task.openConflict)).toEqual([openAtPr, openAtPr, openAtPr]);
+  });
+
+  it('stays after a reply at a gate', () => {
+    const gated = apply(conflictAt('pr', buildGated), { kind: 'pass' }, buildGated);
+
+    expect(send(gated, { type: 'reply', stage: 'build', text: 'rename it', at: AT }, buildGated).openConflict).toEqual(
+      openAtPr
+    );
+  });
+
+  it.each(['pass', 'skipped'] as const)('closes on a %s of the stage that waits for conflicts', kind => {
+    const landing = walkTo('merge', conflictAt('pr'));
+
+    expect(landing.openConflict).toEqual(openAtPr);
+    expect(apply(landing, { kind })).not.toHaveProperty('openConflict');
+  });
+
+  it.each<InboxEvent>([
+    { type: 'pause', at: AT },
+    { type: 'stop', at: AT },
+    { type: 'cancel', at: AT, source: 'cli' },
+  ])('a $type drops heldSince', event => {
+    const held = EngineFixtures.task({ stage: 'merge', status: 'awaiting_tasks', heldSince: FIXTURE_NOW });
+
+    expect(send(held, event)).not.toHaveProperty('heldSince');
+  });
+});

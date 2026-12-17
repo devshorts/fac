@@ -11,6 +11,8 @@ import { clipSpans } from './text/word-wrap.js';
 /** 'accent': cyan bold (task view panes); 'muted': dim (dashboard list). */
 export type CardHeadingTone = 'accent' | 'muted';
 
+export type CardEdge = 'bottom' | 'left' | 'right' | 'top';
+
 export interface CardProps {
   /** The heading row; no heading row when undefined. */
   readonly title?: string;
@@ -24,7 +26,7 @@ export interface CardProps {
   /** Outer rows; the body gets height - 3 with a heading, height - 2 without. */
   readonly height: number;
   /** This border side is drawn in the theme's dividerActive colors: the side on a grabbed divider. */
-  readonly highlightEdge?: 'bottom' | 'top';
+  readonly highlightEdge?: CardEdge;
   readonly children: ReactNode;
 }
 
@@ -47,8 +49,11 @@ export function Card({
 }: CardProps) {
   const theme = useTheme();
   const border = focused ? theme.focusBorder : theme.border;
-  const top = highlightEdge === 'top' ? theme.dividerActive : border;
-  const bottom = highlightEdge === 'bottom' ? theme.dividerActive : border;
+  const edgeColors = (edge: CardEdge) => (highlightEdge === edge ? theme.dividerActive : border);
+  const top = edgeColors('top');
+  const bottom = edgeColors('bottom');
+  const left = edgeColors('left');
+  const right = edgeColors('right');
 
   return (
     <Box
@@ -58,10 +63,10 @@ export function Card({
       borderTopDimColor={top.dimColor}
       borderBottomColor={bottom.color}
       borderBottomDimColor={bottom.dimColor}
-      borderLeftColor={border.color}
-      borderLeftDimColor={border.dimColor}
-      borderRightColor={border.color}
-      borderRightDimColor={border.dimColor}
+      borderLeftColor={left.color}
+      borderLeftDimColor={left.dimColor}
+      borderRightColor={right.color}
+      borderRightDimColor={right.dimColor}
       paddingX={1}
       width={width}
       height={height}

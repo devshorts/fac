@@ -1,4 +1,5 @@
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { DashboardLayout } from './dashboard/dashboard-layout.js';
 import type { TaskDetailData } from './dashboard/task-detail-data.js';
 import type { TaskListContent } from './dashboard/task-list-content.js';
 import type { OverviewLayout } from './overview-layout.js';
@@ -20,9 +21,6 @@ import {
 import { lineInputRowCount } from './line-input-spans.js';
 import {
   chatInputWidth,
-  dashboardLayout,
-  type DashboardLayout,
-  type DashboardSplit,
   filesDiffWidth,
   taskViewLayout,
   type TaskViewLayout,
@@ -189,13 +187,11 @@ export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
 }
 
 export function buildDashboardFrame(request: {
-  size: TerminalSize;
+  layout: DashboardLayout;
   content: TaskListContent;
   selected: TaskView | undefined;
-  split: DashboardSplit;
 }): DashboardFrame {
-  const { size, content, selected, split } = request;
-  const layout = dashboardLayout(size, split);
+  const { layout, content, selected } = request;
 
   const index = Math.max(
     content.rows.findIndex(row => row.view === selected),

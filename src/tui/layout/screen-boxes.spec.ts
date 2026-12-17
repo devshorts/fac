@@ -7,10 +7,7 @@ import { column, pane, row, TWO_VIEW_LOG_CATALOG } from '../../testing/layout-tr
 import {
   type Box,
   dashboardBodyRows,
-  dashboardDivider,
-  dashboardLayout,
   panelTop,
-  type SplitRatio,
   taskPanelRows,
   taskViewLayout,
   taskViewPaneBoxes,
@@ -33,10 +30,6 @@ function withDashboard(dashboard: LayoutNode): UiLayout {
   return { ...DEFAULT_LAYOUT, dashboard };
 }
 
-function defaultDashboard(ratio?: SplitRatio): UiLayout {
-  return withDashboard(column(LIST, DETAIL, { ratio }));
-}
-
 function dashboardBoxes(layout: UiLayout, size: TerminalSize): ScreenBoxes {
   return screenBoxes({ layout, screen: 'dashboard', size });
 }
@@ -52,20 +45,6 @@ function taskViewBoxes(taskView: UiLayout['taskView'], columns: number, catalog?
 
 function boxOf(boxes: ScreenBoxes, widget: WidgetId): Box | undefined {
   return boxes.panes.find(found => found.widget === widget)?.box;
-}
-
-/** What T-067 will draw: the list, the detail and the divider between them. */
-function dashboardParts(layout: UiLayout, size: TerminalSize): (Box | undefined)[] {
-  const boxes = dashboardBoxes(layout, size);
-
-  return [boxOf(boxes, 'task-list'), boxOf(boxes, 'task-detail'), ...boxes.dividers.map(divider => divider.box)];
-}
-
-function todaysDashboardParts(size: TerminalSize, ratio?: SplitRatio): (Box | undefined)[] {
-  const layout = dashboardLayout(size, { ratio, runningLines: 0 });
-  const divider = dashboardDivider(layout);
-
-  return [layout.list, layout.detail, ...(divider === undefined ? [] : [divider])];
 }
 
 /** As many cells as the area and every cell of the area: so no overlap, and nothing outside it. */
@@ -84,32 +63,26 @@ function cellsOf({ x, y, width, height }: Box): string[] {
 }
 
 describe('the default dashboard', () => {
-  it("matches today's dashboard at every size", () => {
-    const columns = Array.from({ length: 181 }, (_, index) => 80 + index);
-    const rows = Array.from({ length: 37 }, (_, index) => 24 + index);
-    const sizes = columns.flatMap(width => rows.map(height => ({ columns: width, rows: height })));
-
-    const different = sizes.filter(
-      size => JSON.stringify(dashboardParts(DEFAULT_LAYOUT, size)) !== JSON.stringify(todaysDashboardParts(size))
-    );
-
-    expect(different).toEqual([]);
-  });
-
   it.each([80, 119, 120, 200])('names its divider at %i columns', columns => {
     const boxes = dashboardBoxes(DEFAULT_LAYOUT, { columns, rows: 40 });
 
     expect(boxes.dividers.map(divider => divider.split)).toEqual(['dashboard']);
   });
 
-  it.each([0.1, 0.3, 0.5, 0.95].flatMap(ratio => [80, 120, 160, 200].map(columns => ({ ratio, columns }))))(
-    "matches today's dashboard with a ratio of $ratio at $columns columns",
-    ({ ratio, columns }) => {
-      const size = { columns, rows: 40 };
+  it.each([
+    { ratio: undefined, rows: 24, list: 8 },
+    { ratio: undefined, rows: 40, list: 15 },
+    { ratio: undefined, rows: 60, list: 23 },
+    { ratio: 0.1, rows: 40, list: 4 },
+    { ratio: 0.3, rows: 40, list: 11 },
+    { ratio: 0.5, rows: 40, list: 19 },
+    { ratio: 0.95, rows: 40, list: 27 },
+  ])('gives the list $list rows of $rows with a ratio of $ratio', ({ ratio, rows, list }) => {
+    const boxes = dashboardBoxes(withDashboard(column(LIST, DETAIL, { ratio })), { columns: 120, rows });
 
-      expect(dashboardParts(defaultDashboard(ratio), size)).toEqual(todaysDashboardParts(size, ratio));
-    }
-  );
+    expect(boxOf(boxes, 'task-list')).toEqual({ x: 0, y: 0, width: 120, height: list });
+    expect(boxOf(boxes, 'task-detail')).toEqual({ x: 0, y: list, width: 120, height: rows - 3 - list });
+  });
 });
 
 describe('a split', () => {
@@ -258,7 +231,27 @@ describe('screenBoxes', () => {
     const boxes = dashboardBoxes(withDashboard(column(LIST, DETAIL, { ratio: 0.5 })), { columns: 80, rows: 40 });
 
     expect(boxes.dividers).toEqual([
-      { split: 'dashboard', direction: 'column', tab: undefined, box: { x: 0, y: 18, width: 80, height: 2 } },
+      {
+        split: 'dashboard',
+        direction: 'column',
+        tab: undefined,
+        box: { x: 0, y: 18, width: 80, height: 2 },
+        range: { total: 37, first: 19, minFirst: 4, minSecond: 10 },
+      },
+    ]);
+  });
+
+  it('gives the divider of a row its range in columns, first child first', () => {
+    const boxes = dashboardBoxes(withDashboard(row(DETAIL, LIST, { ratio: 0.5 })), { columns: 160, rows: 40 });
+
+    expect(boxes.dividers).toEqual([
+      {
+        split: 'dashboard',
+        direction: 'row',
+        tab: undefined,
+        box: { x: 79, y: 0, width: 2, height: 37 },
+        range: { total: 160, first: 80, minFirst: 40, minSecond: 30 },
+      },
     ]);
   });
 

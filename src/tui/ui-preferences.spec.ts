@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { FileUiPreferences, splitRatioStore, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
+import { FileUiPreferences, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
 
 describe('FileUiPreferences', () => {
   let dir: string;
@@ -73,35 +73,5 @@ describe('UNSAVED_UI_PREFERENCES', () => {
     UNSAVED_UI_PREFERENCES.save({ dashboardSplit: 0.5 });
 
     expect(UNSAVED_UI_PREFERENCES.load()).toEqual({});
-  });
-});
-
-describe('splitRatioStore', () => {
-  const BOTH = { dashboardSplit: 0.3, dashboardStackedSplit: 0.6 };
-  let dir: string;
-  let preferences: FileUiPreferences;
-
-  beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-split-ratio-'));
-    preferences = new FileUiPreferences(path.join(dir, 'ui.yml'));
-  });
-
-  afterEach(() => {
-    fs.rmSync(dir, { recursive: true, force: true });
-  });
-
-  it.each(['dashboardSplit', 'dashboardStackedSplit'] as const)('saves and resets %s and no other key', key => {
-    preferences.save(BOTH);
-    const split = splitRatioStore(preferences, key);
-
-    split.save(0.4);
-
-    expect(preferences.load()).toEqual({ ...BOTH, [key]: 0.4 });
-    expect(split.load()).toBe(0.4);
-
-    split.save(undefined);
-
-    expect(preferences.load()).toEqual({ ...BOTH, [key]: undefined });
-    expect(split.load()).toBeUndefined();
   });
 });

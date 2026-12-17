@@ -3,22 +3,17 @@ import path from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { z } from 'zod';
 
-import type { SplitRatio } from './screen-layout.js';
-
 import { isJsonObject, type JsonObject } from '../json/json-object.js';
 
 /** TUI settings kept across sessions; load strips unknown keys and save keeps them, so other tools may share the file. */
 export const UiPreferencesSchema = z.object({
-  /** The list's share of the columns side by side. No screen reads it; it keeps its value in the file. */
+  /** The list's share of the columns beside the detail. */
   dashboardSplit: z.number().gt(0).lt(1).optional(),
-  /** The list's share of the rows above the detail. */
+  /** The list's share of the rows above or below the detail. */
   dashboardStackedSplit: z.number().gt(0).lt(1).optional(),
 });
 
 export type UiPreferences = z.infer<typeof UiPreferencesSchema>;
-
-/** The preferences that hold a split's ratio, one per orientation. */
-export type SplitPreference = 'dashboardSplit' | 'dashboardStackedSplit';
 
 export interface UiPreferencesStore {
   /** Missing or unreadable preferences load as {}. */
@@ -62,20 +57,3 @@ export const UNSAVED_UI_PREFERENCES: UiPreferencesStore = {
   load: () => ({}),
   save: () => undefined,
 };
-
-/** One split's saved ratio; undefined means the split's default. */
-export interface SplitRatioStore {
-  load(): SplitRatio;
-  /** Throws when the ratio cannot be written. */
-  save(ratio: SplitRatio): void;
-}
-
-/** One split's ratio, kept as `key` beside the store's other preferences. */
-export function splitRatioStore(store: UiPreferencesStore, key: SplitPreference): SplitRatioStore {
-  return {
-    load: () => store.load()[key],
-    save: ratio => {
-      store.save({ ...store.load(), [key]: ratio });
-    },
-  };
-}

@@ -116,7 +116,7 @@ export interface TuiControls extends TaskGraphControls {
   quit(): void;
   /** Moves the file action's cursor to the next task file. */
   advanceFile(): void;
-  /** Moves the dashboard divider SPLIT_STEP_ROWS up (-1) or down (+1) and saves the ratio. */
+  /** Moves the dashboard divider one step up or left (-1), or down or right (+1), and saves the ratio. */
   nudgeSplit(direction: -1 | 1): void;
   /** Restores the default dashboard split and saves that. */
   resetSplit(): void;

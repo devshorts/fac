@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import { taskView } from '../../testing/fake-factory-app.js';
 import { EMPTY_EDITOR } from '../line-editor.js';
-import { dashboardLayout } from '../screen-layout.js';
 import { scrollWindow } from '../text/scroll-window.js';
 import { ThemeContext, themeFor } from '../text/theme.js';
+import { dashboardLayout } from './dashboard-layout.js';
 import { detailPaneLines } from './detail-pane-lines.js';
 import { TaskDetail } from './task-detail.js';
 

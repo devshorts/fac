@@ -7,10 +7,12 @@ import type { FactoryConfig } from '../config/schema.js';
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TerminalHandoff } from '../tui/editor-launch.js';
+import type { UiLayout } from '../tui/layout/layout-schema.js';
 
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { App, type TuiAppProps } from '../tui/app.js';
 import { DEFAULT_KEY_BINDINGS } from '../tui/key-binding-set.js';
+import { DEFAULT_LAYOUT } from '../tui/layout/default-layout.js';
 import { type TerminalSize } from '../tui/screen-layout.js';
 import { tabStripCells, type ViewTab } from '../tui/task-view/task-view-state.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
@@ -67,14 +69,16 @@ const TEXT_ENTRY_MARKERS = [
 
 const TAB_LABEL = /^ (Overview|Chat|Brief|Context \(\d+\)|Files|Log) $/;
 const TAB_STRIP = /^ Overview +Chat +Brief /;
-/** A task-list row: the border, a space, the three-column gutter or the graph lines and fold marker, then the id. */
-const TASK_ROW = /^(│ [ !\do|/\\.[\]+-]+?)(T-\d{3}) /;
+/** A task-list row: the border, a space, the three-column gutter or the graph lines and fold marker, then the id. The list may be right of the detail. */
+const TASK_ROW = /(│ [ !\do|/\\.[\]+-]+?)(T-\d{3}) /g;
 
 export interface TuiHarnessOptions {
   readonly size?: Partial<TerminalSize>;
   readonly config?: FactoryConfig;
   /** The ui.yml App loads and saves; defaults to <temp root>/xdg/fac/ui.yml. */
   readonly uiPreferencesFile?: string;
+  /** The layout tree App draws first; defaults to DEFAULT_LAYOUT. */
+  readonly layout?: UiLayout;
   /** The clock App reads; defaults to 2026-01-01T12:00:00Z. */
   readonly now?: Date;
   /** Props for <App> that replace the harness defaults; undefined keeps the default. The harness owns `app`. */
@@ -114,6 +118,7 @@ export class TuiHarness {
     return this.options.uiPreferencesFile;
   }
 
+  private appProps: TuiAppProps | undefined;
   private instance: ReturnType<typeof render> | undefined;
 
   /** Background of the selected task row and the filled tab under the app's palette. */
@@ -125,7 +130,7 @@ export class TuiHarness {
     private readonly root: string,
     private readonly client: FactoryAppApi,
     private size: TerminalSize,
-    private readonly options: Required<Pick<TuiHarnessOptions, 'appProps' | 'uiPreferencesFile'>>,
+    private readonly options: Required<Pick<TuiHarnessOptions, 'appProps' | 'layout' | 'uiPreferencesFile'>>,
     private readonly env: RuntimeEnv
   ) {}
 
@@ -151,6 +156,7 @@ export class TuiHarness {
       {
         uiPreferencesFile: options.uiPreferencesFile ?? path.join(root, 'xdg', 'fac', 'ui.yml'),
         appProps: withoutUndefined(options.appProps ?? {}),
+        layout: options.layout ?? DEFAULT_LAYOUT,
       },
       new SettableClockEnv(options.now ?? DEFAULT_NOW)
     );
@@ -274,36 +280,48 @@ export class TuiHarness {
     const frame = this.styledFrame();
 
     for (const [index, text] of frame.rows.entries()) {
-      const [, beforeId = '', taskId] = TASK_ROW.exec(text) ?? [];
-      if (taskId !== undefined && frame.styleAt(index, beforeId.length).bg === this.selectionFill) {
-        return taskId;
+      for (const match of text.matchAll(TASK_ROW)) {
+        const [, beforeId = '', taskId] = match;
+        if (frame.styleAt(index, match.index + beforeId.length).bg === this.selectionFill) {
+          return taskId;
+        }
       }
     }
 
     return undefined;
   }
 
+  /** Gives the running App another layout tree. */
+  async setLayout(layout: UiLayout): Promise<void> {
+    if (this.appProps === undefined) {
+      throw new Error('Call start() first.');
+    }
+    this.rendered().rerender(<App {...this.appProps} layout={layout} />);
+    await settle();
+  }
+
   /** Renders App at the harness size; call after writing files so the first frame sees them. */
   async start(): Promise<void> {
     const mouse = new TerminalMouseMode(sequence => void this.mouseWrites.push(sequence));
 
-    this.instance = render(
-      <App
-        editor="true"
-        keyBindings={DEFAULT_KEY_BINDINGS}
-        pollMs={NO_POLL_MS}
-        clipboard={{ copy: text => void this.copied.push(text) }}
-        linkOpener={{ open: url => void this.opened.push(url) }}
-        mouse={mouse}
-        startedFromQueue={[]}
-        dashboardUrl={() => this.dashboardUrl}
-        preferences={new FileUiPreferences(this.options.uiPreferencesFile)}
-        env={this.env}
-        handoff={IDLE_HANDOFF}
-        {...this.options.appProps}
-        app={this.client}
-      />
-    );
+    this.appProps = {
+      editor: 'true',
+      keyBindings: DEFAULT_KEY_BINDINGS,
+      pollMs: NO_POLL_MS,
+      clipboard: { copy: text => void this.copied.push(text) },
+      linkOpener: { open: url => void this.opened.push(url) },
+      mouse,
+      startedFromQueue: [],
+      dashboardUrl: () => this.dashboardUrl,
+      preferences: new FileUiPreferences(this.options.uiPreferencesFile),
+      env: this.env,
+      handoff: IDLE_HANDOFF,
+      layout: this.options.layout,
+      ...this.options.appProps,
+      app: this.client,
+    };
+
+    this.instance = render(<App {...this.appProps} />);
 
     this.applySize();
     await settle();

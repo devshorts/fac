@@ -3,11 +3,12 @@ import { onTestFinished } from 'vitest';
 import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 import type { GateQuestions } from '../tasks/gate-questions.js';
+import type { TerminalSize } from '../tui/screen-layout.js';
 
 import { WorkflowSchema } from '../config/schema.js';
+import { dashboardLayout } from '../tui/dashboard/dashboard-layout.js';
 import { gatePanelLines } from '../tui/gate-panel/gate-panel-lines.js';
 import { initialGatePanel } from '../tui/gate-panel/gate-panel-state.js';
-import { dashboardLayout, type TerminalSize } from '../tui/screen-layout.js';
 import { lineText } from '../tui/text/styled-text.js';
 import { PALETTE } from '../views/palette.js';
 import { taskView, tuiTestConfig } from './fake-factory-app.js';

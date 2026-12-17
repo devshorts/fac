@@ -421,7 +421,7 @@
   },
   "src/tui/ui-preferences.spec.ts": {
     "test-isolation/no-shared-test-state": {
-      "count": 8
+      "count": 4
     }
   },
   "src/views/run-chat-cache.spec.ts": {

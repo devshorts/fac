@@ -1,5 +1,4 @@
 import type { TaskView } from '../../engine/engine-contracts.js';
-import type { DashboardLayout } from '../screen-layout.js';
 import type { TaskListContent } from './task-list-content.js';
 
 import { linkedTasks } from '../../graph/linked-tasks.js';
@@ -8,6 +7,7 @@ import { useKeyBindings } from '../key-bindings-context.js';
 import { plainLine, type StyledLine } from '../text/styled-text.js';
 import { TextViewport } from '../text/text-viewport.js';
 import { truncateText } from '../text/word-wrap.js';
+import { type DashboardLayout, dividerEdge } from './dashboard-layout.js';
 import { taskGraphColumns, taskGraphLine } from './task-graph-lines.js';
 import { taskRowColumns, taskRowEntries, taskRowLine } from './task-list-lines.js';
 import { type TaskListEntry, taskListWindow } from './task-list-window.js';
@@ -21,7 +21,7 @@ export interface TaskListProps {
   /** Waiting text of a row with no question count; undefined leaves the column blank. */
   readonly waitingFor: (view: TaskView) => string | undefined;
   readonly layout: DashboardLayout;
-  /** Highlight the bottom border: the divider is grabbed. */
+  /** Highlight the border on the divider, which is grabbed. */
   readonly dividerActive: boolean;
 }
 
@@ -129,7 +129,7 @@ export function TaskList(props: TaskListProps) {
       focused={false}
       width={layout.list.width}
       height={layout.list.height}
-      highlightEdge={dividerActive ? 'bottom' : undefined}
+      highlightEdge={dividerActive ? dividerEdge(layout, 'list') : undefined}
     >
       <TextViewport
         lines={listLines(props)}

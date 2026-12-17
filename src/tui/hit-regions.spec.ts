@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { TaskFold, TaskListEntry } from './dashboard/task-list-window.js';
 
 import { taskView } from '../testing/fake-factory-app.js';
+import { pane as layoutPane, row } from '../testing/layout-trees.js';
+import { dashboardLayout } from './dashboard/dashboard-layout.js';
 import {
   dashboardRegions,
   type HitRegion,
@@ -11,12 +13,14 @@ import {
   linkRegions,
   taskViewRegions,
 } from './hit-regions.js';
+import { DEFAULT_LAYOUT } from './layout/default-layout.js';
 import { overviewLayout, type OverviewLayout } from './overview-layout.js';
-import { dashboardLayout, taskViewLayout, type TaskViewLayout } from './screen-layout.js';
+import { taskViewLayout, type TaskViewLayout } from './screen-layout.js';
 import { type OverviewCard, perCard } from './task-view/overview-card-specs.js';
 import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
 import { plainLine, span, type StyledLine } from './text/styled-text.js';
 
+const LIST_ON_THE_RIGHT = row(layoutPane('task-detail'), layoutPane('task-list'));
 const PR_URL = 'https://github.com/acme/app/pull/6';
 
 function pane(name: Extract<HitTarget, { kind: 'pane' }>['pane'], row?: number): HitTarget {
@@ -321,6 +325,22 @@ describe('dashboardRegions', () => {
     expect(hitTest(regions, { x: 119, y: 15 })).toEqual({ kind: 'divider' });
     expect(hitTest(regions, { x: 3, y: 13 })).toEqual(pane('dashboard-list', 15));
     expect(hitTest(regions, { x: 3, y: 16 })).toEqual(pane('dashboard-detail'));
+  });
+
+  it('maps the two border columns of panes side by side to the divider', () => {
+    const layout = dashboardLayout(
+      { columns: 160, rows: 40 },
+      { layout: { ...DEFAULT_LAYOUT, dashboard: LIST_ON_THE_RIGHT } }
+    );
+
+    const regions = dashboardRegions({ layout, lineEntries: window, foldColumn: undefined });
+
+    expect([86, 87, 88, 89].map(x => hitTest(regions, { x, y: 4 }))).toEqual([
+      pane('dashboard-detail'),
+      { kind: 'divider' },
+      { kind: 'divider' },
+      pane('dashboard-list', 6),
+    ]);
   });
 
   it('has no divider when only the list shows', () => {

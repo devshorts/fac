@@ -1,3 +1,4 @@
+import type { DashboardLayout } from './dashboard/dashboard-layout.js';
 import type { TaskListEntry } from './dashboard/task-list-window.js';
 import type { OverviewLayout } from './overview-layout.js';
 import type { StyledLine } from './text/styled-text.js';
@@ -8,8 +9,6 @@ import {
   BOX_BODY_LEFT,
   CARD_BODY_TOP,
   CARD_CHROME_ROWS,
-  dashboardDivider,
-  type DashboardLayout,
   listWindowStart,
   PANEL_BODY_TOP,
   type TaskViewLayout,
@@ -58,7 +57,7 @@ export type HitTarget =
       readonly linkIndex: number | undefined;
       readonly card: OverviewCard | undefined;
     }
-  /** The border rows between the dashboard list and detail; a left press there starts a resize drag. */
+  /** The borders between the dashboard list and detail; a left press there starts a resize drag. */
   | { readonly kind: 'divider' };
 
 export interface HitRegion extends Box {
@@ -359,8 +358,8 @@ function foldMarkerRegions({ layout, lineEntries, foldColumn }: DashboardRegions
 export function dashboardRegions(request: DashboardRegionsRequest): HitRegion[] {
   const { layout, lineEntries } = request;
   const lineItems = lineEntries.map(entry => (entry?.kind === 'task' ? entry.index : undefined));
-  const divider = dashboardDivider(layout);
-  const dividerRegions: HitRegion[] = divider === undefined ? [] : [{ ...divider, target: { kind: 'divider' } }];
+  const { divider } = layout;
+  const dividerRegions: HitRegion[] = divider === undefined ? [] : [{ ...divider.box, target: { kind: 'divider' } }];
 
   return [
     paneRegion(layout.list, 'dashboard-list'),

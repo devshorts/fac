@@ -7,6 +7,13 @@ import type { DashboardFrame, ViewFrame } from './view-frame.js';
 import { hitTest } from './hit-regions.js';
 import { stepMouse, WHEEL_LINES } from './task-view/task-view-focus.js';
 
+type DividerCommand =
+  /** A left press on the dashboard divider. */
+  | { readonly kind: 'divider-grab'; readonly x: number; readonly y: number }
+  /** The pointer moved with the divider grabbed. */
+  | { readonly kind: 'divider-move'; readonly x: number; readonly y: number }
+  | { readonly kind: 'divider-drop' };
+
 /** What App does with one mouse event. */
 export type MouseCommand =
   | { readonly kind: 'none' }
@@ -21,11 +28,7 @@ export type MouseCommand =
   /** A left press on the fold marker of a task's row. */
   | { readonly kind: 'toggle-fold'; readonly taskId: string }
   | { readonly kind: 'view'; readonly state: ViewState; readonly openUrl: string | undefined }
-  /** A left press on the dashboard divider at row y. */
-  | { readonly kind: 'divider-grab'; readonly y: number }
-  /** The pointer moved to row y with the divider grabbed. */
-  | { readonly kind: 'divider-move'; readonly y: number }
-  | { readonly kind: 'divider-drop' };
+  | DividerCommand;
 
 export interface MouseRouteContext {
   /** 'line' and 'search' ignore the mouse; 'confirm' takes only the wheel over the file the prompt opened. */
@@ -61,7 +64,7 @@ function routeHelp(event: MouseEvent): MouseCommand {
  */
 function routeDrag(event: MouseEvent): MouseCommand {
   if (event.kind === 'drag' && event.button === 'left') {
-    return { kind: 'divider-move', y: event.y };
+    return { kind: 'divider-move', x: event.x, y: event.y };
   }
   if (event.kind === 'release' || event.kind === 'press') {
     return { kind: 'divider-drop' };
@@ -76,7 +79,7 @@ function routeDashboard(event: MouseEvent, context: MouseRouteContext): MouseCom
   }
   const target = hitTest(context.dashboard.regions, event);
   if (target?.kind === 'divider' && event.kind === 'press' && event.button === 'left') {
-    return { kind: 'divider-grab', y: event.y };
+    return { kind: 'divider-grab', x: event.x, y: event.y };
   }
   if (target?.kind === 'pane' && target.pane === 'dashboard-detail' && event.kind === 'wheel') {
     return { kind: 'scroll-detail', delta: wheelDelta(event) * WHEEL_LINES };

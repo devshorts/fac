@@ -9,6 +9,7 @@ import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-fi
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { requiredValue } from '../testing/required-value.js';
 import { dashboardRows } from '../views/task-order.js';
+import { dashboardLayout } from './dashboard/dashboard-layout.js';
 import { flatListContent } from './dashboard/task-list-content.js';
 import { hitTest, overviewPane } from './hit-regions.js';
 import { CARD_BODY_TOP, CARD_CHROME_ROWS, panelTop, type TerminalSize } from './screen-layout.js';
@@ -287,10 +288,9 @@ describe('buildDashboardFrame', () => {
     );
 
     const frame = buildDashboardFrame({
-      size: SIZE,
+      layout: dashboardLayout(SIZE),
       content: flatListContent(dashboardRows(views, false)),
       selected: views[39],
-      split: { ratio: undefined, runningLines: 0 },
     });
 
     const rows = frame.regions.flatMap(region =>
@@ -301,19 +301,6 @@ describe('buildDashboardFrame', () => {
     expect(rows).toHaveLength(frame.layout.listRows);
   });
 
-  it('lays the panes out at the ratio', () => {
-    const views = [taskView('T-001', { status: 'ready' })];
-
-    const frame = buildDashboardFrame({
-      size: { columns: 160, rows: 40 },
-      content: flatListContent(dashboardRows(views, false)),
-      selected: views[0],
-      split: { ratio: 0.5, runningLines: 0 },
-    });
-
-    expect(frame.layout.list.height).toBe(19);
-  });
-
   it('gives the queue heading line no row, so the rows below it still hit their tasks', () => {
     const views = [
       taskView('T-001', { status: 'running', runs: [] }),
@@ -321,10 +308,9 @@ describe('buildDashboardFrame', () => {
     ];
 
     const frame = buildDashboardFrame({
-      size: SIZE,
+      layout: dashboardLayout(SIZE),
       content: flatListContent(dashboardRows(views, false)),
       selected: views[0],
-      split: { ratio: undefined, runningLines: 0 },
     });
 
     const top = frame.layout.list.y + CARD_BODY_TOP;

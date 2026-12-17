@@ -7,6 +7,7 @@ import type { AppMode, Mode, Screen } from './app-mode.js';
 import type { OptionBlock } from './gate-panel/gate-panel-lines.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 import type { KeyScope } from './key-scopes.js';
+import type { UiLayout } from './layout/layout-schema.js';
 import type { StageTimelineView } from './task-view/stage-timeline-view.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
 
@@ -33,6 +34,7 @@ import { raisedHiddenGate } from './dashboard/raised-gate.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { keptSelection, selectedIn } from './dashboard/task-list-content.js';
 import { runningListLines } from './dashboard/task-list-window.js';
+import { useDashboardLayout } from './dashboard/use-dashboard-layout.js';
 import { useTaskList } from './dashboard/use-task-list.js';
 import { useWorktreeChanges } from './dashboard/use-worktree-changes.js';
 import { DecisionsOverlay, decisionsView, nextDecisionsFilter } from './decisions-overlay.js';
@@ -60,6 +62,7 @@ import {
   type TuiControls,
 } from './key-actions.js';
 import { KeyBindingsProvider } from './key-bindings-context.js';
+import { DEFAULT_LAYOUT } from './layout/default-layout.js';
 import { EMPTY_EDITOR, isEmptyDraft } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
 import { LineInput } from './line-input.js';
@@ -75,15 +78,7 @@ import {
 } from './new-task-form.js';
 import { pauseKeyFooterEffect } from './pause-key.js';
 import { promptLabels, promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
-import {
-  DASHBOARD_STACK_MIN_ROWS,
-  dashboardBodyRows,
-  dashboardSplitSpec,
-  helpLayout,
-  overlayTextRows,
-  SPLIT_STEP_ROWS,
-  taskViewPaneBoxes,
-} from './screen-layout.js';
+import { helpLayout, overlayTextRows, taskViewPaneBoxes } from './screen-layout.js';
 import { useStagePicker } from './stage-picker/use-stage-picker.js';
 import { StatusRow, StatusText } from './status-row.js';
 import { ChatInput } from './task-view/chat-input.js';
@@ -110,9 +105,8 @@ import { StyledLineText } from './text/styled-line.js';
 import { span, type StyledLine } from './text/styled-text.js';
 import { ThemeContext, themeFor } from './text/theme.js';
 import { clipSpans } from './text/word-wrap.js';
-import { splitRatioStore, type UiPreferencesStore, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
+import { type UiPreferencesStore, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
 import { useArmedCancel } from './use-armed-cancel.js';
-import { useSplitRatio } from './use-split-ratio.js';
 import { useTaskDrafts } from './use-task-drafts.js';
 import { useTaskViews } from './use-task-views.js';
 import { buildDashboardFrame, buildViewFrame, selectedLinkOf, selectedLinkRow, type ViewFrame } from './view-frame.js';
@@ -138,6 +132,8 @@ export interface TuiAppProps {
   readonly dashboardUrl: () => string | undefined;
   /** Where the dashboard split ratio is loaded from and saved to; defaults to a store that keeps nothing. */
   readonly preferences?: UiPreferencesStore;
+  /** How the dashboard is arranged; defaults to DEFAULT_LAYOUT. Keep the same object between renders: a new one replaces the layout on screen. */
+  readonly layout?: UiLayout;
   /** The clock behind time in stage; defaults to the system clock. */
   readonly env?: RuntimeEnv;
   /** Disarms a cancel that got no second press and delays the read of the changes; defaults to real timers. */
@@ -153,7 +149,11 @@ interface StatusLine {
 
 const SEARCH_HINT = '  (enter to keep, esc to clear)';
 const LIST_SCREEN: Screen = { kind: 'list' };
-const DETAIL_HIDDEN_NOTICE = `Make the terminal at least ${DASHBOARD_STACK_MIN_ROWS} rows tall to show the detail pane.`;
+const NO_DIVIDER_NOTICE = 'Widen the terminal to move the divider.';
+
+function detailHiddenNotice(rowsForDetail: number): string {
+  return `Make the terminal at least ${rowsForDetail} rows tall to show the detail pane.`;
+}
 
 function selectionAfterMove(visible: readonly TaskViewData[], selected: TaskViewData | undefined, delta: number) {
   const index = selected === undefined ? 0 : visible.indexOf(selected);
@@ -248,6 +248,7 @@ export function App({
   startedFromQueue = [],
   dashboardUrl,
   preferences = UNSAVED_UI_PREFERENCES,
+  layout = DEFAULT_LAYOUT,
   env = systemEnv,
   timers = systemTimerScheduler,
   stageTimelineView = STAGE_BARS,
@@ -278,7 +279,6 @@ export function App({
   const [mouseOn, setMouseOn] = useState(app.config.workflow.tui.mouse);
   const theme = useMemo(() => themeFor(app.config.workflow.tui.palette), [app]);
   const chatDrafts = useTaskDrafts();
-  const splitStore = useMemo(() => splitRatioStore(preferences, 'dashboardStackedSplit'), [preferences]);
   /** The task whose prompt has the keys, so that typed text never goes to another task's draft. */
   const [promptTaskId, setPromptTaskId] = useState<string | undefined>();
   const promptDrafts = useTaskDrafts();
@@ -299,17 +299,10 @@ export function App({
   const visible = useMemo(() => content.rows.map(row => row.view), [content]);
   // Every row of the flat list, so that neither a search nor the graph moves the divider.
   const runningLines = useMemo(() => runningListLines(allRows), [allRows]);
-  const bodyRows = dashboardBodyRows(size.rows);
 
-  const split = useSplitRatio({
-    store: splitStore,
-    spec: dashboardSplitSpec(bodyRows, runningLines),
-    total: bodyRows,
-    onError: notifyError,
-  });
-
-  const dividerShown = screen.kind === 'list' && mode.kind === 'browse' && size.rows >= DASHBOARD_STACK_MIN_ROWS;
-  const dropDivider = split.drop;
+  const arranged = useDashboardLayout({ layout, preferences, size, runningLines, onError: notifyError });
+  const dividerShown = screen.kind === 'list' && mode.kind === 'browse' && arranged.layout.divider !== undefined;
+  const dropDivider = arranged.drop;
 
   useEffect(() => {
     if (!dividerShown) {
@@ -376,8 +369,8 @@ export function App({
     frame !== undefined &&
     shownFile(frame.shown, detail.files) === mode.keyFile;
 
-  const dashboard = buildDashboardFrame({ size, content, selected, split: { ratio: split.ratio, runningLines } });
-  const detailShown = dashboard.layout.arrangement === 'stacked';
+  const dashboard = buildDashboardFrame({ layout: arranged.layout, content, selected });
+  const detailShown = dashboard.layout.arrangement !== 'list-only';
   const help = helpLayout(size);
   const helpBottom = clampScroll(FOLLOW, helpLines(help.width, keyBindings).length, help.viewport);
   const graphHeight = overlayTextRows(help, graphLines.length);
@@ -569,7 +562,7 @@ export function App({
 
   const focusGate = (target: GateTarget) => {
     if (!detailShown) {
-      notify(DETAIL_HIDDEN_NOTICE);
+      notify(detailHiddenNotice(dashboard.layout.rowsForDetail));
 
       return;
     }
@@ -653,7 +646,7 @@ export function App({
     navigate,
     toggleMouse: () => {
       setMouseOn(!mouseOn);
-      split.drop();
+      arranged.drop();
       notify(mouseOn ? 'Mouse off: drag to select text.' : 'Mouse on.');
     },
     closeHelp: () => {
@@ -724,16 +717,21 @@ export function App({
     },
     nudgeSplit: direction => {
       if (!detailShown) {
-        notify(DETAIL_HIDDEN_NOTICE);
+        notify(detailHiddenNotice(dashboard.layout.rowsForDetail));
 
         return;
       }
-      split.nudge(direction * SPLIT_STEP_ROWS);
+      if (dashboard.layout.divider === undefined) {
+        notify(NO_DIVIDER_NOTICE);
+
+        return;
+      }
+      arranged.nudge(direction);
     },
-    resetSplit: split.reset,
+    resetSplit: arranged.reset,
     focusPrompt: () => {
       if (!detailShown) {
-        notify(DETAIL_HIDDEN_NOTICE);
+        notify(detailHiddenNotice(dashboard.layout.rowsForDetail));
 
         return;
       }
@@ -848,7 +846,7 @@ export function App({
       frame,
       dashboard,
       visible,
-      dragging: split.isGrabbed(),
+      dragging: arranged.isGrabbed(),
       approvalFileShown,
     });
 
@@ -895,15 +893,15 @@ export function App({
 
         return;
       case 'divider-grab':
-        split.grab(command.y, dashboard.layout.list.height);
+        arranged.grab(command);
 
         return;
       case 'divider-move':
-        split.moveTo(command.y);
+        arranged.moveTo(command);
 
         return;
       case 'divider-drop':
-        split.drop();
+        arranged.drop();
 
         return;
       case 'none':
@@ -1178,7 +1176,7 @@ export function App({
         detailWindow={pane?.window ?? scrollWindow({ lineCount: 0, rows: dashboard.layout.detailRows, scroll: 0 })}
         detailFocused={promptActive || gateActive}
         layout={dashboard.layout}
-        dividerActive={split.dragging}
+        dividerActive={arranged.dragging}
         webUrl={webUrl}
       />
     );

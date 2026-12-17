@@ -2,20 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   chatInputWidth,
-  DASHBOARD_CHROME_ROWS,
-  DASHBOARD_DETAIL_MIN_ROWS,
-  DASHBOARD_LIST_MIN_ROWS,
-  DASHBOARD_STACK_MIN_ROWS,
   dashboardBodyRows,
-  dashboardDivider,
-  dashboardLayout,
   filesDiffWidth,
   type FilesTabRows,
   helpLayout,
   inputTextRows,
   listWindow,
   listWindowStart,
-  nudgeSplit,
   overlayTextRows,
   panelTop,
   ratioForFirst,
@@ -56,55 +49,6 @@ describe('taskPanelRows', () => {
   });
 });
 
-describe('dashboardLayout', () => {
-  it.each([
-    { columns: 80, rows: 24 },
-    { columns: 120, rows: 40 },
-    { columns: 200, rows: 60 },
-  ])('stacks the list above the detail at full width at $columns x $rows', ({ columns, rows }) => {
-    const layout = dashboardLayout({ columns, rows });
-
-    expect(layout.arrangement).toBe('stacked');
-    expect(layout.list).toMatchObject({ x: 0, y: 0, width: columns });
-    expect(layout.detail).toMatchObject({ x: 0, y: layout.list.height, width: columns });
-    expect(layout.list.height + layout.detail.height).toBe(rows - DASHBOARD_CHROME_ROWS);
-    expect(layout.listRows).toBe(layout.list.height - 3);
-    expect(layout.listWidth).toBe(columns - 4);
-    expect(layout.detailWidth).toBe(columns - 4);
-    expect(layout.detailRows).toBe(layout.detail.height - 2);
-  });
-
-  it.each([
-    { name: 'two fifths of the body', runningLines: 0, list: 15 },
-    { name: 'the running tasks when they need more', runningLines: 18, list: 21 },
-    { name: 'no row of the detail minimum', runningLines: 50, list: 37 - DASHBOARD_DETAIL_MIN_ROWS },
-  ])('gives the list $name', ({ runningLines, list }) => {
-    const layout = dashboardLayout({ columns: 120, rows: 40 }, { ratio: undefined, runningLines });
-
-    expect(layout.list.height).toBe(list);
-    expect(layout.detail.height).toBe(37 - list);
-  });
-
-  it.each([
-    { name: 'follows the ratio', ratio: 0.5, runningLines: 0, list: 19 },
-    { name: 'keeps the list minimum', ratio: 0.01, runningLines: 0, list: DASHBOARD_LIST_MIN_ROWS },
-    { name: 'keeps the running tasks in the list', ratio: 0.01, runningLines: 6, list: 9 },
-    { name: 'keeps the detail minimum', ratio: 0.95, runningLines: 0, list: 37 - DASHBOARD_DETAIL_MIN_ROWS },
-  ])('$name at a ratio of $ratio', ({ ratio, runningLines, list }) => {
-    expect(dashboardLayout({ columns: 120, rows: 40 }, { ratio, runningLines }).list.height).toBe(list);
-  });
-
-  it.each([0, 3, 8, DASHBOARD_STACK_MIN_ROWS - 1])('shows only the list at %i rows', rows => {
-    const layout = dashboardLayout({ columns: 120, rows }, { ratio: 0.5, runningLines: 2 });
-    const height = Math.max(rows - DASHBOARD_CHROME_ROWS, 0);
-
-    expect(layout.arrangement).toBe('list-only');
-    expect(layout.list).toEqual({ x: 0, y: 0, width: 120, height });
-    expect(layout.detail).toEqual({ x: 0, y: height, width: 120, height: 0 });
-    expect(layout.detailRows).toBe(0);
-  });
-});
-
 describe('splitSizes', () => {
   const spec: SplitSpec = { minFirst: 30, minSecond: 40, defaultFirst: total => Math.round(total / 4) };
 
@@ -131,26 +75,6 @@ describe('splitSizes', () => {
     expect(ratioForFirst(160, 80, spec)).toBe(0.5);
     expect(ratioForFirst(160, 10, spec)).toBe(30 / 160);
     expect(ratioForFirst(160, 150, spec)).toBe(120 / 160);
-  });
-
-  it('nudges the divider by a delta from the current sizes', () => {
-    expect(splitSizes(160, nudgeSplit({ total: 160, ratio: undefined, delta: 4 }, spec), spec).first).toBe(44);
-
-    expect(splitSizes(160, nudgeSplit({ total: 160, ratio: 0.5, delta: -4 }, spec), spec).first).toBe(76);
-
-    expect(nudgeSplit({ total: 160, ratio: 30 / 160, delta: -4 }, spec)).toBe(30 / 160);
-  });
-});
-
-describe('dashboardDivider', () => {
-  it('is the two border rows where the list meets the detail', () => {
-    const layout = dashboardLayout({ columns: 120, rows: 40 });
-
-    expect(dashboardDivider(layout)).toEqual({ x: 0, y: 14, width: 120, height: 2 });
-  });
-
-  it('is undefined when only the list shows', () => {
-    expect(dashboardDivider(dashboardLayout({ columns: 120, rows: 23 }))).toBeUndefined();
   });
 });
 

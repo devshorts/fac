@@ -1,9 +1,9 @@
 import { Box } from 'ink';
 
 import type { TaskView } from '../../engine/engine-contracts.js';
-import type { DashboardLayout } from '../screen-layout.js';
 import type { ScrollWindow } from '../text/scroll-window.js';
 import type { StyledLine } from '../text/styled-text.js';
+import type { DashboardLayout } from './dashboard-layout.js';
 import type { TaskListContent } from './task-list-content.js';
 
 import { StyledLineText } from '../text/styled-line.js';
@@ -24,39 +24,48 @@ export interface DashboardProps {
   /** The detail pane's prompt or gate questions have the keys. */
   readonly detailFocused: boolean;
   readonly layout: DashboardLayout;
-  /** The divider is grabbed; its border rows show highlighted. */
+  /** The divider is grabbed; the borders that meet there show highlighted. */
   readonly dividerActive: boolean;
   /** URL of the live `fac web` server; undefined when none runs. */
   readonly webUrl: string | undefined;
 }
 
-/** The task list above the detail of the selected task, or alone in a short terminal; then the web dashboard line. */
+/** The task list and the detail of the selected task where the layout puts them, then the web dashboard line. */
 export function Dashboard(props: DashboardProps) {
   const { content, selected, showAll, search, waitingFor, detailLines, detailWindow, detailFocused } = props;
   const { layout, dividerActive, webUrl } = props;
 
+  const list = (
+    <TaskList
+      key="list"
+      content={content}
+      selectedId={selected?.task.id}
+      showAll={showAll}
+      search={search}
+      waitingFor={waitingFor}
+      layout={layout}
+      dividerActive={dividerActive}
+    />
+  );
+
+  const detail = layout.arrangement !== 'list-only' && (
+    <TaskDetail
+      key="detail"
+      lines={detailLines}
+      window={detailWindow}
+      focused={detailFocused}
+      layout={layout}
+      dividerActive={dividerActive}
+    />
+  );
+
   return (
     <Box flexDirection="column" flexShrink={0}>
-      <TaskList
-        content={content}
-        selectedId={selected?.task.id}
-        showAll={showAll}
-        search={search}
-        waitingFor={waitingFor}
-        layout={layout}
-        dividerActive={dividerActive}
-      />
-      {layout.arrangement === 'stacked' && (
-        <TaskDetail
-          lines={detailLines}
-          window={detailWindow}
-          focused={detailFocused}
-          layout={layout}
-          dividerActive={dividerActive}
-        />
-      )}
-      <Box height={1} width={layout.list.width} overflow="hidden" flexShrink={0}>
-        <StyledLineText line={webDashboardLine(webUrl, layout.list.width)} />
+      <Box flexDirection={layout.arrangement === 'row' ? 'row' : 'column'} flexShrink={0}>
+        {layout.listFirst ? [list, detail] : [detail, list]}
+      </Box>
+      <Box height={1} width={layout.columns} overflow="hidden" flexShrink={0}>
+        <StyledLineText line={webDashboardLine(webUrl, layout.columns)} />
       </Box>
     </Box>
   );

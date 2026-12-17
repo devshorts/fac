@@ -9,8 +9,8 @@ import { taskView, type TaskViewOptions } from '../../testing/fake-factory-app.j
 import { dashboardRows } from '../../views/task-order.js';
 import { DEFAULT_KEY_BINDINGS } from '../key-binding-set.js';
 import { KeyBindingsProvider } from '../key-bindings-context.js';
-import { dashboardLayout } from '../screen-layout.js';
 import { ThemeContext, themeFor } from '../text/theme.js';
+import { dashboardLayout } from './dashboard-layout.js';
 import { flatListContent } from './task-list-content.js';
 import { TaskList } from './task-list.js';
 

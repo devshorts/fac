@@ -4,6 +4,7 @@ import type { MouseEvent } from './terminal/mouse-events.js';
 
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { dashboardRows } from '../views/task-order.js';
+import { dashboardLayout } from './dashboard/dashboard-layout.js';
 import { flatListContent, graphListContent } from './dashboard/task-list-content.js';
 import { type MouseRouteContext, routeMouse } from './mouse-routing.js';
 import { taskViewPaneBoxes } from './screen-layout.js';
@@ -17,10 +18,9 @@ const FIRST_VIEW = taskView('T-001', { status: 'paused' });
 const VIEWS = [FIRST_VIEW, taskView('T-002', { status: 'paused' })];
 
 const DASHBOARD = buildDashboardFrame({
-  size: SIZE,
+  layout: dashboardLayout(SIZE),
   content: flatListContent(dashboardRows(VIEWS, false)),
   selected: VIEWS[0],
-  split: { ratio: undefined, runningLines: 0 },
 });
 
 const DIVIDER_Y = DASHBOARD.layout.list.height - 1;
@@ -112,10 +112,9 @@ describe('routeMouse', () => {
     const views = [FIRST_VIEW, taskView('T-002', { status: 'paused', dependsOn: ['T-001'] })];
 
     const graph = buildDashboardFrame({
-      size: SIZE,
+      layout: dashboardLayout(SIZE),
       content: graphListContent(dashboardRows(views, true), new Set(), new Set()),
       selected: FIRST_VIEW,
-      split: { ratio: undefined, runningLines: 0 },
     });
 
     const context = dashboardContext({ dashboard: graph, visible: views });
@@ -149,7 +148,11 @@ describe('routeMouse', () => {
   });
 
   it('grabs the divider on a left press over it', () => {
-    expect(routeMouse(leftPress(10, DIVIDER_Y), dashboardContext())).toEqual({ kind: 'divider-grab', y: DIVIDER_Y });
+    expect(routeMouse(leftPress(10, DIVIDER_Y), dashboardContext())).toEqual({
+      kind: 'divider-grab',
+      x: 10,
+      y: DIVIDER_Y,
+    });
 
     expect(routeMouse({ kind: 'press', button: 'right', x: 10, y: DIVIDER_Y }, dashboardContext())).toEqual({
       kind: 'none',
@@ -161,8 +164,18 @@ describe('routeMouse', () => {
   });
 
   it('moves the divider while dragging and drops it on release or the next press', () => {
-    expect(routeMouse(leftDrag(40, 10), dashboardContext({ dragging: true }))).toEqual({ kind: 'divider-move', y: 10 });
-    expect(routeMouse(leftDrag(70, 25), dashboardContext({ dragging: true }))).toEqual({ kind: 'divider-move', y: 25 });
+    expect(routeMouse(leftDrag(40, 10), dashboardContext({ dragging: true }))).toEqual({
+      kind: 'divider-move',
+      x: 40,
+      y: 10,
+    });
+
+    expect(routeMouse(leftDrag(70, 25), dashboardContext({ dragging: true }))).toEqual({
+      kind: 'divider-move',
+      x: 70,
+      y: 25,
+    });
+
     expect(routeMouse(leftRelease(40, 10), dashboardContext({ dragging: true }))).toEqual({ kind: 'divider-drop' });
     expect(routeMouse(leftPress(3, 3), dashboardContext({ dragging: true }))).toEqual({ kind: 'divider-drop' });
     expect(routeMouse(wheel('down'), dashboardContext({ dragging: true }))).toEqual({ kind: 'none' });

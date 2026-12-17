@@ -1,7 +1,7 @@
 import type { Attention } from '../../views/task-attention.js';
-import type { DashboardLayout } from '../screen-layout.js';
 import type { ScrollWindow } from '../text/scroll-window.js';
 import type { StyledLine } from '../text/styled-text.js';
+import type { DashboardLayout } from './dashboard-layout.js';
 
 import { type GatePanelLines, gatePanelLines, type OptionBlock } from '../gate-panel/gate-panel-lines.js';
 import {

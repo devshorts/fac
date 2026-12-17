@@ -6,6 +6,7 @@ import {
   dashboardBodyRows,
   type HeaderRows,
   panelTop,
+  type SplitMinimums,
   type SplitRatio,
   splitSizes,
   taskPanelRows,
@@ -25,6 +26,13 @@ export interface PaneBox {
   readonly box: Box;
 }
 
+/** Outer cells along the axis the split divides. */
+export interface DividerRange extends SplitMinimums {
+  readonly total: number;
+  /** Cells of the first child. */
+  readonly first: number;
+}
+
 /** The two border columns, or border rows, where the children of a split meet. */
 export interface DividerBox {
   /** Path of the split it belongs to. */
@@ -32,6 +40,7 @@ export interface DividerBox {
   readonly direction: SplitDirection;
   readonly tab: number | undefined;
   readonly box: Box;
+  readonly range: DividerRange;
 }
 
 /** Every tab has boxes, all in the same area: which tab shows is not part of the layout. */
@@ -130,7 +139,28 @@ function splitDividers(split: SplitNode, { path, tab, box }: Place, catalog: Wid
   }
   const divider = direction === 'row' ? { ...box, x: second.x - 1, width: 2 } : { ...box, y: second.y - 1, height: 2 };
 
-  return [{ split: path, direction, tab, box: divider }];
+  return [{ split: path, direction, tab, box: divider, range: dividerRange(split, box, catalog) }];
+}
+
+function dividerRange(split: SplitNode, box: Box, catalog: WidgetCatalog): DividerRange {
+  const { width, height } = box;
+  const [first, second] = split.children;
+  const [firstBox] = childBoxes(split, box, catalog);
+  if (split.direction === 'row') {
+    return {
+      total: width,
+      first: firstBox.width,
+      minFirst: minColumns(first, catalog),
+      minSecond: minColumns(second, catalog),
+    };
+  }
+
+  return {
+    total: height,
+    first: firstBox.height,
+    minFirst: minRows(first, width, catalog),
+    minSecond: minRows(second, width, catalog),
+  };
 }
 
 /** stacked: a row too narrow for its children, drawn as a column that ignores the row's ratio. */

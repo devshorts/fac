@@ -188,7 +188,7 @@ export class TuiHarness {
   isCardFocused(title: string): boolean {
     const { x, y } = this.cardHeading(title);
 
-    return this.styledFrame().styleAt(y, x - 2).fg === PALETTE.cyan;
+    return this.styledFrame().styleAt(y, x - 2).fg === themeFor(this.app.config.workflow.tui.palette).focusBorder.color;
   }
 
   /** Writes an SGR left press at 0-based (x, y) with no release. */

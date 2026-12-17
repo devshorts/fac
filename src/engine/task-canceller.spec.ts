@@ -12,7 +12,7 @@ import { FactoryError } from './errors.js';
 class CancelFixture extends GhDriverHarness {
   /** Sets a finished status and removes the worktree, as the cleanup stage or cancel would. */
   finish(taskId: string, status: 'cancelled' | 'done'): void {
-    this.setStatus(taskId, status);
+    this.h.setStatus(taskId, status);
     this.h.app.clean(taskId, { force: false });
   }
 
@@ -36,10 +36,6 @@ class CancelFixture extends GhDriverHarness {
 
   remoteBranch(task: TaskState): string {
     return this.h.repo.originGit('branch', '--list', task.branch);
-  }
-
-  setStatus(taskId: string, status: TaskState['status']): void {
-    this.h.store.save({ ...this.h.task(taskId), status });
   }
 }
 
@@ -202,7 +198,7 @@ describe('FactoryApp.cancel', () => {
   it('refuses a done task and changes nothing', async () => {
     const f = new CancelFixture();
     const task = f.newTask();
-    f.setStatus(task.id, 'done');
+    f.h.setStatus(task.id, 'done');
 
     const cancelling = f.h.app.cancel(task.id, { source: 'cli' });
 
@@ -270,7 +266,7 @@ describe('FactoryApp.previewCancel', () => {
   it('refuses a done task', async () => {
     const f = new CancelFixture();
     const task = f.newTask();
-    f.setStatus(task.id, 'done');
+    f.h.setStatus(task.id, 'done');
 
     await expect(f.h.app.previewCancel(task.id)).rejects.toThrow(`Cannot cancel ${task.id}: it is done.`);
   });
@@ -322,7 +318,7 @@ describe('FactoryApp.deleteTask', () => {
     const queued = f.newTask('Queued', [first]).id;
     const paused = f.newTask('Paused', [first]).id;
     const driven = f.newTask('Driven', [first]).id;
-    f.setStatus(paused, 'paused');
+    f.h.setStatus(paused, 'paused');
     f.finish(first, 'done');
     const lock = f.h.store.acquireLock(driven);
 
@@ -339,7 +335,7 @@ describe('FactoryApp.deleteTask', () => {
     const f = new CancelFixture();
     const first = f.newTask('First');
     const second = f.newTask('Second', [first.id]);
-    f.setStatus(first.id, status);
+    f.h.setStatus(first.id, status);
 
     const deleting = () => f.h.app.deleteTask(first.id);
 
@@ -357,7 +353,7 @@ describe('FactoryApp.deleteTask', () => {
   it('frees the id for a new task once the named command removed the worktree', async () => {
     const f = new CancelFixture();
     const task = f.newTask();
-    f.setStatus(task.id, 'cancelled');
+    f.h.setStatus(task.id, 'cancelled');
     await f.h.app.cancel(task.id, { source: 'cli' });
 
     f.h.app.deleteTask(task.id);
@@ -370,7 +366,7 @@ describe('FactoryApp.deleteTask', () => {
   it('refuses a paused task and keeps its folder', () => {
     const f = new CancelFixture();
     const task = f.newTask();
-    f.setStatus(task.id, 'paused');
+    f.h.setStatus(task.id, 'paused');
 
     expect(() => f.h.app.deleteTask(task.id)).toThrow(FactoryError);
     expect(() => f.h.app.deleteTask(task.id)).toThrow(`Cannot delete ${task.id}: it is paused`);

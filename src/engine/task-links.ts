@@ -2,7 +2,7 @@ import type { TaskState, TaskStatus } from '../tasks/task-state.js';
 import type { TaskView } from './task-view.js';
 
 import { tasksById, waitsFor } from '../queue/task-queue.js';
-import { childIdsByParent } from '../tasks/task-family.js';
+import { childIdLookup } from '../tasks/task-family.js';
 import { isOpen } from '../tasks/task-state.js';
 
 /** The TaskView fields that come from other tasks. */
@@ -11,18 +11,18 @@ export type TaskLinks = Pick<TaskView, 'children' | 'waitsFor' | 'waitsForCancel
 /** Looks up the links of any task among `tasks`. */
 export class TaskLinkIndex {
   private readonly byId: ReadonlyMap<string, TaskState>;
-  private readonly children: ReadonlyMap<string, string[]>;
+  private readonly childIdsOf: (taskId: string) => string[];
 
   constructor(tasks: readonly TaskState[]) {
     this.byId = tasksById(tasks);
-    this.children = childIdsByParent(tasks);
+    this.childIdsOf = childIdLookup(tasks);
   }
 
   of(task: TaskState): TaskLinks {
     const open = isOpen(task) ? waitsFor(task, this.byId) : [];
 
     return {
-      children: this.children.get(task.id) ?? [],
+      children: this.childIdsOf(task.id),
       waitsFor: open,
       waitsForCancelled: open.filter(id => this.byId.get(id)?.status === 'cancelled'),
     };

@@ -7,7 +7,7 @@ import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher } from '../process/process-launcher.js';
 import type { AgentRunner } from '../runners/runner.js';
-import type { InboxEvent, TaskState } from '../tasks/task-state.js';
+import type { InboxEvent, TaskState, TaskStatus } from '../tasks/task-state.js';
 import type { DriverLock, TaskStore } from '../tasks/task-store.js';
 import type { CommitInput, TempRepo } from './temp-repo.js';
 
@@ -97,6 +97,13 @@ export class RepoDriverHarness {
     this.repo.commitIn(this.worktreePath(task), input);
   }
 
+  /** Saves the task as done, removes its clean worktree, then deletes the task. */
+  deleteFinished(taskId: string): void {
+    this.setStatus(taskId, 'done');
+    this.app.clean(taskId, { force: false });
+    this.app.deleteTask(taskId);
+  }
+
   /** Stops every drive this harness started, then deletes the repository. */
   async dispose(): Promise<void> {
     this.disposed = true;
@@ -153,9 +160,18 @@ export class RepoDriverHarness {
     return lock;
   }
 
+  /** A held task with an empty brief whose parent is `parentId`. */
+  newPart(parentId: string, title: string, after: readonly string[] = []): TaskState {
+    return this.app.newTask({ title, brief: '', after, parent: parentId, hold: { source: 'cli' } }).task;
+  }
+
   /** A held task, so the queue never auto-starts it. */
   newTask(title = 'Add login', size?: TaskSize): TaskState {
     return this.app.newTask({ title, brief: 'Let users log in.', hold: { source: 'cli' }, after: [], size }).task;
+  }
+
+  setStatus(taskId: string, status: TaskStatus): void {
+    this.store.save({ ...this.task(taskId), status });
   }
 
   task(taskId: string): TaskState {

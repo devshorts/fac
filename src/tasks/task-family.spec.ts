@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { childIdsByParent, taskFamily } from './task-family.js';
+import { childIdLookup, taskFamily } from './task-family.js';
 
 const { task } = EngineFixtures;
 
@@ -71,20 +71,21 @@ describe('taskFamily', () => {
   });
 });
 
-describe('childIdsByParent', () => {
-  it('groups child ids by parent in the order of the tasks', () => {
-    const tasks = [
-      task({ id: 'T-001' }),
-      task({ id: 'T-002', parent: 'T-001' }),
-      task({ id: 'T-003', parent: 'T-002' }),
-      task({ id: 'T-004', parent: 'T-001' }),
-    ];
+describe('childIdLookup', () => {
+  const childIdsOf = childIdLookup([
+    task({ id: 'T-001' }),
+    task({ id: 'T-002', parent: 'T-001' }),
+    task({ id: 'T-003', parent: 'T-002' }),
+    task({ id: 'T-004', parent: 'T-001' }),
+  ]);
 
-    expect(childIdsByParent(tasks)).toEqual(
-      new Map([
-        ['T-001', ['T-002', 'T-004']],
-        ['T-002', ['T-003']],
-      ])
-    );
+  it('lists child ids in the order of the tasks', () => {
+    expect(childIdsOf('T-001')).toEqual(['T-002', 'T-004']);
+    expect(childIdsOf('T-002')).toEqual(['T-003']);
+  });
+
+  it('is [] for an id with no children', () => {
+    expect(childIdsOf('T-004')).toEqual([]);
+    expect(childIdsOf('T-009')).toEqual([]);
   });
 });

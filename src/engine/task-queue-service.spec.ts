@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TaskState } from '../tasks/task-state.js';
 import type { WorkflowInput } from '../testing/temp-repo.js';
@@ -22,6 +22,8 @@ const BUILD_STAGE = { name: 'build', description: 'Build', persona: 'builder', g
 class QueueFixture {
   readonly h: DriverHarness;
   readonly service: TaskQueueService;
+  /** The task ids of each viewsAmong call. */
+  readonly viewedAmong: string[][] = [];
 
   constructor(maxParallel = 3, stages: WorkflowInput['stages'] = [BUILD_STAGE]) {
     this.h = DriverHarness.create({
@@ -35,7 +37,11 @@ class QueueFixture {
       store: this.h.store,
       maxParallel,
       driverStarter: this.h.starter,
-      viewOf: task => this.h.app.getTask(task.id),
+      viewsAmong: tasks => {
+        this.viewedAmong.push(tasks.map(({ id }) => id));
+
+        return task => this.h.app.getTask(task.id);
+      },
       workflowOf: () => this.h.app.config.workflow,
     });
   }
@@ -186,6 +192,18 @@ describe('TaskQueueService', () => {
     expect(secondRank < rank).toBe(true);
   });
 
+  it('queue reads the store once and derives every view from that list', () => {
+    const q = new QueueFixture();
+    const ids = ['First', 'Second'].map(title => q.h.newTask(title).id);
+    const list = vi.spyOn(q.h.store, 'list');
+
+    const order = q.order();
+
+    expect(list).toHaveBeenCalledOnce();
+    expect(q.viewedAmong).toEqual([ids]);
+    expect(order).toEqual(ids);
+  });
+
   it('move persists the moved rank and every repair', () => {
     const q = new QueueFixture();
     q.legacyTasks('First', 'Second', 'Third');
@@ -257,7 +275,7 @@ describe('TaskQueueService', () => {
       store: new FileTaskStore(paths, q.h.env, { isPidAlive: () => true, wait: otherProcessAddsTheReverse }),
       maxParallel: 3,
       driverStarter: q.h.starter,
-      viewOf: task => q.h.app.getTask(task.id),
+      viewsAmong: () => task => q.h.app.getTask(task.id),
       workflowOf: () => q.h.app.config.workflow,
     });
 

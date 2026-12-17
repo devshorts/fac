@@ -141,9 +141,7 @@ describe('fac status parent and children', () => {
 
   it('still shows the id of a deleted parent', async () => {
     const cli = await splitTask();
-    cli.h.store.save({ ...cli.h.task('T-001'), status: 'done' });
-    cli.h.app.clean('T-001', { force: false });
-    cli.h.app.deleteTask('T-001');
+    cli.h.deleteFinished('T-001');
 
     expect(await cli.run('status')).toMatch(/^T-002\s/m);
     expect(await cli.run('status', 'T-002')).toMatch(/^parent {5}T-001$/m);

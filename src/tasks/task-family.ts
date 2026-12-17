@@ -30,15 +30,22 @@ export function taskFamily(task: TaskState, tasks: readonly TaskState[]): TaskFa
   };
 }
 
-/** Parent id -> child ids, in the order of `tasks`. Parents without children have no entry. */
-export function childIdsByParent(tasks: readonly TaskState[]): Map<string, string[]> {
-  const children = new Map<string, string[]>();
+/** Looks up the ids of a task's children, in the order of `tasks`; [] when it has none. */
+export function childIdLookup(tasks: readonly TaskState[]): (taskId: string) => string[] {
+  const idsByParent = new Map<string, string[]>();
 
   for (const { id, parent } of tasks) {
-    if (parent !== undefined) {
-      children.set(parent, [...(children.get(parent) ?? []), id]);
+    if (parent === undefined) {
+      continue;
+    }
+
+    const siblings = idsByParent.get(parent);
+    if (siblings === undefined) {
+      idsByParent.set(parent, [id]);
+    } else {
+      siblings.push(id);
     }
   }
 
-  return children;
+  return taskId => idsByParent.get(taskId) ?? [];
 }

@@ -23,22 +23,12 @@ class SplitFixture {
   readonly parent = this.h.newTask('Add billing');
 
   addPart(title: string, after: string[] = []): TaskState {
-    return this.h.app.newTask({ title, brief: '', after, parent: this.parent.id, hold: { source: 'cli' } }).task;
-  }
-
-  deleteParent(): void {
-    this.setStatus(this.parent.id, 'done');
-    this.h.app.clean(this.parent.id, { force: false });
-    this.h.app.deleteTask(this.parent.id);
+    return this.h.newPart(this.parent.id, title, after);
   }
 
   /** The first message of each run so far. */
   prompts(): string[] {
     return this.h.runner.runs.map(run => run.request.firstMessage);
-  }
-
-  setStatus(taskId: string, status: TaskState['status']): void {
-    this.h.store.save({ ...this.h.task(taskId), status });
   }
 }
 
@@ -58,7 +48,7 @@ describe('the prompt of a task with a parent', () => {
     const sibling = tasks.addPart('Add export', [task.id]);
 
     const during = () => {
-      tasks.setStatus(sibling.id, 'done');
+      tasks.h.setStatus(sibling.id, 'done');
     };
 
     tasks.h.runner.enqueue({ turns: [{ text: 'Planned.', during }] }, { turns: [{ text: 'Built.' }] });
@@ -76,7 +66,7 @@ describe('the prompt of a task with a parent', () => {
     const tasks = split();
     const task = tasks.addPart('Add invoices');
     tasks.addPart('Add export');
-    tasks.deleteParent();
+    tasks.h.deleteFinished(tasks.parent.id);
     tasks.h.runner.enqueue({ turns: [{ text: 'Planned.' }] }, { turns: [{ text: 'Built.' }] });
 
     await tasks.h.drive(task.id);

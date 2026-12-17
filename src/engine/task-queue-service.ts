@@ -23,13 +23,13 @@ import { type Hold, isOpen, isQueued, type TaskState } from '../tasks/task-state
 import { isPastDependencyWait } from './dependency-wait.js';
 import { patchUnderDriverLock } from './driver-lock-patch.js';
 import { FactoryError } from './errors.js';
-import { TaskLinkIndex, type TaskLinks } from './task-links.js';
 
 export interface TaskQueueServiceDeps {
   store: TaskStore;
   maxParallel: number;
   driverStarter: DriverStarter;
-  viewOf: (task: TaskState, links: TaskLinks) => TaskView;
+  /** Builds the views of tasks whose links are looked up among `tasks`. */
+  viewsAmong: (tasks: readonly TaskState[]) => (task: TaskState) => TaskView;
   /** The workflow the task runs under; see configForTask. */
   workflowOf: (task: Pick<TaskState, 'kind'>) => Workflow;
 }
@@ -104,12 +104,9 @@ export class TaskQueueService {
 
   queue(): QueuedTaskView[] {
     const tasks = this.deps.store.list();
-    const links = new TaskLinkIndex(tasks);
+    const viewOf = this.deps.viewsAmong(tasks);
 
-    return queueEntries(tasks).map(({ task, ...entry }) => ({
-      ...entry,
-      view: this.deps.viewOf(task, links.of(task)),
-    }));
+    return queueEntries(tasks).map(({ task, ...entry }) => ({ ...entry, view: viewOf(task) }));
   }
 
   /** Allowed on every open task. dependencyId may name a cancelled task or none at all. */

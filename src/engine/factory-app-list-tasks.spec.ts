@@ -249,7 +249,7 @@ describe('FactoryApp.listTasks', () => {
     const tasks = listing();
     expect(tasks.list().views.map(view => view.children)).toEqual([[], []]);
 
-    tasks.h.app.newTask({ title: 'Part', brief: '', after: [], parent: 'T-001', hold: { source: 'cli' } });
+    tasks.h.newPart('T-001', 'Part');
     const next = tasks.list();
 
     expect(next.views.map(view => view.children)).toEqual([['T-003'], [], []]);

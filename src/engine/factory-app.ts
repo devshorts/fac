@@ -161,7 +161,7 @@ export class FactoryApp implements FactoryAppApi {
       store: deps.store,
       maxParallel: deps.config.workflow.maxParallel,
       driverStarter: deps.driverStarter,
-      viewOf: (task, links) => this.view(task, links),
+      viewsAmong: tasks => this.viewsAmong(tasks),
       workflowOf: task => configForTask(this.config, task).workflow,
     });
 
@@ -329,9 +329,9 @@ export class FactoryApp implements FactoryAppApi {
 
   getTask(taskId: string): TaskView {
     const task = this.load(taskId);
-    const links = new TaskLinkIndex(this.entries.list().map(entry => entry.task));
+    const tasks = this.entries.list().map(entry => entry.task);
 
-    return this.view(task, links.of(task));
+    return this.viewsAmong(tasks)(task);
   }
 
   inboxEvents(taskId: string): InboxEvent[] {
@@ -340,9 +340,9 @@ export class FactoryApp implements FactoryAppApi {
 
   listTasks(): TaskView[] {
     const entries = this.entries.list();
-    const links = new TaskLinkIndex(entries.map(entry => entry.task));
+    const viewOf = this.entryViewsAmong(entries.map(entry => entry.task));
 
-    return entries.map(entry => this.withLiveness(entry, links.of(entry.task)));
+    return entries.map(entry => viewOf(entry));
   }
 
   moveQueued(taskId: string, move: QueueMove): string[] {
@@ -711,6 +711,13 @@ export class FactoryApp implements FactoryAppApi {
     };
   }
 
+  /** The only place that builds a TaskLinkIndex. */
+  private entryViewsAmong(tasks: readonly TaskState[]): (entry: TaskEntry) => TaskView {
+    const links = new TaskLinkIndex(tasks);
+
+    return entry => this.withLiveness(entry, links.of(entry.task));
+  }
+
   private hasListener(task: TaskState): boolean {
     return task.status === 'awaiting_gate' || this.deps.store.isDriverAlive(task.id) || hasCurrentStageSession(task);
   }
@@ -898,8 +905,10 @@ export class FactoryApp implements FactoryAppApi {
     }
   }
 
-  private view(task: TaskState, links: TaskLinks): TaskView {
-    return this.withLiveness(this.entry(task), links);
+  private viewsAmong(tasks: readonly TaskState[]): (task: TaskState) => TaskView {
+    const viewOf = this.entryViewsAmong(tasks);
+
+    return task => viewOf(this.entry(task));
   }
 
   /** Checks the driver and the brief update on every call: either can die without changing a file. */

@@ -142,8 +142,7 @@ describe('FactoryApp queue', () => {
   it('gives queued views their children', () => {
     const h = harness(3);
     const parent = h.newTask('Parent');
-    const part = { title: 'Part', brief: '', after: [], parent: parent.id, hold: { source: 'cli' as const } };
-    const child = h.app.newTask(part).task;
+    const child = h.newPart(parent.id, 'Part');
 
     expect(h.app.queue().map(({ view }) => [view.task.id, view.children])).toEqual([
       [parent.id, [child.id]],

@@ -5,6 +5,7 @@ import { Card } from '../card.js';
 import { useKeyBindings } from '../key-bindings-context.js';
 import { useLineInputKeys } from '../line-input-keys.js';
 import { lineInputLines } from '../line-input-spans.js';
+import { BRIEF_PROMPT_HINT } from '../prompt-route.js';
 import { BOX_CHROME_ROWS, innerWidth } from '../screen-layout.js';
 import { TextViewport } from '../text/text-viewport.js';
 
@@ -13,6 +14,8 @@ export interface ChatInputProps {
   readonly focused: boolean;
   /** messageRecipients, named in the placeholder; undefined for a stage without personas. */
   readonly persona: string | undefined;
+  /** The text goes to the brief agent, so the placeholder is BRIEF_PROMPT_HINT. */
+  readonly updatesBrief: boolean;
   /** The draft, owned by the caller so it outlives this component when the tab changes or ? opens. */
   readonly draft: LineEditorState;
   /** Called with each new draft, including the empty one after a send. */
@@ -27,20 +30,31 @@ export interface ChatInputProps {
   readonly height: number;
 }
 
-function idlePlaceholder(focusKey: string | undefined): string {
-  return focusKey === undefined ? 'type a message' : `${focusKey} to type a message`;
+type Destination = Pick<ChatInputProps, 'persona' | 'updatesBrief'>;
+
+function idlePlaceholder({ updatesBrief }: Destination, focusKey: string | undefined): string {
+  const hint = updatesBrief ? BRIEF_PROMPT_HINT : 'type a message';
+
+  return focusKey === undefined ? hint : `${focusKey} to ${hint}`;
 }
 
-function focusedPlaceholder(persona: string | undefined): string {
+function focusedPlaceholder({ persona, updatesBrief }: Destination): string {
+  if (updatesBrief) {
+    return BRIEF_PROMPT_HINT;
+  }
+
   return persona === undefined ? 'type a message' : `type a message to ${persona}`;
 }
 
 /** The message input pinned under the Chat history: a cyan round box that shows the end of the draft. */
 export function ChatInput(props: ChatInputProps) {
-  const { focused, persona, draft, onDraftChange, onSubmit, onKeyAction, width, height } = props;
+  const { focused, draft, onDraftChange, onSubmit, onKeyAction, width, height } = props;
   const keyBindings = useKeyBindings();
   const textWidth = innerWidth(width);
-  const placeholder = focused ? focusedPlaceholder(persona) : idlePlaceholder(keyBindings.firstKey('nav-down', 'tabs'));
+
+  const placeholder = focused
+    ? focusedPlaceholder(props)
+    : idlePlaceholder(props, keyBindings.firstKey('nav-down', 'tabs'));
 
   useLineInputKeys({
     keyBindings,

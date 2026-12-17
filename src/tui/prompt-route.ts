@@ -1,11 +1,15 @@
-import type { FactoryAppApi } from '../engine/engine-contracts.js';
+import type { FactoryAppApi, SayTarget } from '../engine/engine-contracts.js';
 import type { KeyAction } from './key-bindings.js';
 
 import { errorMessage, FactoryError } from '../engine/errors.js';
-import { isStopped, type TaskStatus } from '../tasks/task-state.js';
+import { hearsBriefMessages } from '../tasks/brief-chat.js';
+import { isStopped, type TaskState, type TaskStatus } from '../tasks/task-state.js';
 
-/** How a message to a task is delivered. */
-export type PromptRoute = 'reply' | 'say' | 'say-then-resume';
+/** How a message to a task is delivered; 'brief' goes to the agent that updates the brief of a queued task. */
+export type PromptRoute = 'brief' | 'reply' | 'say' | 'say-then-resume';
+
+/** Placeholder of every input whose text goes to the brief agent. */
+export const BRIEF_PROMPT_HINT = 'update the brief; does not start the task';
 
 const ROUTES: Readonly<Partial<Record<TaskStatus, PromptRoute>>> = {
   awaiting_gate: 'reply',
@@ -14,6 +18,7 @@ const ROUTES: Readonly<Partial<Record<TaskStatus, PromptRoute>>> = {
 
 const ROUTE_LABELS: Readonly<Record<PromptRoute, string>> = {
   'say-then-resume': 'send and resume',
+  brief: 'update brief',
   reply: 'reply',
   say: 'send',
 };
@@ -28,9 +33,19 @@ export function promptLabels(route: PromptRoute | undefined): Partial<Record<Key
   return { 'focus-prompt': label, 'send-prompt': label };
 }
 
-/** The route for a task in `status`; undefined when no run or gate takes the message now. */
-export function promptRoute(status: TaskStatus): PromptRoute | undefined {
+/** The route of a message to the task; undefined when no agent or gate takes one now. */
+export function promptRoute(task: Pick<TaskState, 'kind' | 'runs' | 'status'>): PromptRoute | undefined {
+  if (hearsBriefMessages(task)) {
+    return 'brief';
+  }
+  const { status } = task;
+
   return isStopped(status) ? 'say-then-resume' : ROUTES[status];
+}
+
+/** The status-row text for a message that say delivered to `target`. */
+export function sentText(taskId: string, target: SayTarget): string {
+  return target === 'brief' ? `Sent to ${taskId}; an agent updates its brief.` : `Sent to ${taskId}.`;
 }
 
 /** The message is queued and only the resume failed, so sending it again would queue it twice. */
@@ -59,10 +74,9 @@ export function sendPrompt(
       app.reply(taskId, text, 'tui');
 
       return `Replied to ${taskId}.`;
+    case 'brief':
     case 'say':
-      app.say(taskId, text);
-
-      return `Sent to ${taskId}.`;
+      return sentText(taskId, app.say(taskId, text));
   }
 }
 

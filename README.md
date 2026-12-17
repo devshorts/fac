@@ -400,7 +400,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | S                            | create the tasks the gate proposes to split into; y confirms, n or esc cancels                                                                                                                                                                                    |
 | r                            | reply to the gate with a one-line answer                                                                                                                                                                                                                          |
 | R                            | reply to the gate with a longer answer written in $EDITOR                                                                                                                                                                                                         |
-| m                            | dashboard: type a message in the detail pane; the key says what enter does: reply, send, or send and resume                                                                                                                                                       |
+| m                            | dashboard: type a message in the detail pane; the key says what enter does: reply, send, send and resume, or update the brief of a queued task                                                                                                                    |
 | t                            | in the task view, focus the Chat input to message the agent without changing the task state                                                                                                                                                                       |
 | n                            | new task: title, brief, size and start, one step at a time                                                                                                                                                                                                        |
 | o                            | open the latest agent session in claude/agy (pause or stop the task first); in Links on Overview, open the selected link                                                                                                                                          |
@@ -510,7 +510,8 @@ The six tabs:
   publishing failed; `w` opens it. The canvas link also leads the Links card and shows as
   `canvas` in `fac status <id>`. Decisions follows new lines while it is at the bottom.
 - Chat: the whole conversation, oldest first, with a divider at each stage and runs of tool calls folded into
-  one line, and a message input at the bottom.
+  one line, and a message input at the bottom. For a queued task, the input updates the brief and does not start the
+  task.
 - Brief: brief.md rendered as markdown.
 - Context: the task files each stage writes for the next ones, with a reader pane for the selected one.
 - Files: the files the task changed against its base branch, with the selected file's diff. `*` marks
@@ -610,6 +611,11 @@ fac logs T-014 -f               # read its reply; exits when the update ends
 The task keeps its place, uses no `maxParallel` slot, and starts only after the update ends. When the
 update fails, `fac status T-014` shows why; send another message to try again. The agent is the
 `brief-editor` persona; set `briefPersona` at the top level of `.factory/factory.yaml` to use another.
+
+In the TUI, press `m` on the queued task, or type in its Chat tab. The detail pane says when the agent is at work, then
+shows its reply above the prompt and the new summary of the brief. Chat shows the whole conversation. When the update
+fails, the error shows in both places and the last message you sent returns to its input, unless you have typed
+something new there.
 
 `fac rename T-001 New title` changes a task's title in any status, also while its agent works, without
 starting a queued task. It also changes the title of an open pull request, and the heading of `brief.md`

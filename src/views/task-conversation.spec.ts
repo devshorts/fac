@@ -1,5 +1,8 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 
+import type { RunRecord } from '../tasks/task-state.js';
+
+import { agentRun, taskView } from '../testing/fake-factory-app.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { RunChatCache } from './run-chat-cache.js';
 import { type Conversation, conversationOf, readConversation } from './task-conversation.js';
@@ -42,5 +45,22 @@ describe('the conversation of a task at a gate', () => {
     expect(answered.blocks.filter(block => block.kind === 'divider')).toHaveLength(1);
     expect(answered.blocks.at(-1)?.kind).toBe('message');
     expect(answered.entries).toHaveLength(3);
+  });
+});
+
+describe('the conversation of a queued task', () => {
+  const run = agentRun('b1', { stage: 'brief', persona: 'editor', startedAt: '2026-01-01T09:00:00.000Z' });
+
+  it.each<{ status: 'idle' | 'updating' | 'waiting'; runs: RunRecord[]; thinking: string[] }>([
+    { status: 'updating', runs: [run], thinking: ['editor'] },
+    { status: 'updating', runs: [], thinking: ['brief'] },
+    { status: 'waiting', runs: [run], thinking: [] },
+    { status: 'idle', runs: [run], thinking: [] },
+  ])('names $thinking at work on the brief while $status with $runs.length runs', ({ status, runs, thinking }) => {
+    const view = taskView('T-001', { status: 'ready', briefChat: { status, runs } });
+
+    expect(conversationOf(view, { events: [], runChats: [] }).blocks).toEqual(
+      thinking.map(name => ({ kind: 'thinking', name }))
+    );
   });
 });

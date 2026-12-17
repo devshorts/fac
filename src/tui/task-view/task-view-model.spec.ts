@@ -243,6 +243,16 @@ describe('buildTaskViewModel', () => {
     expect(buildTaskViewModel(sources()).artifacts.facts).toEqual([{ label: 'size', value: '-' }]);
   });
 
+  it('ends the chat with the failure of the brief update', () => {
+    const briefChat = { status: 'failed' as const, runs: [], error: 'exit 2' };
+    const view = taskView('T-001', { status: 'ready', briefChat });
+
+    expect(buildTaskViewModel({ ...sources(), view }).chat.at(-1)).toEqual({
+      kind: 'failure',
+      text: 'The brief update failed: exit 2',
+    });
+  });
+
   it('folds the chat into blocks', () => {
     const kinds = buildTaskViewModel(sources()).chat.map(block => block.kind);
 

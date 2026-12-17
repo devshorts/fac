@@ -6,9 +6,11 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import type { RunRecord } from '../../tasks/task-state.js';
 
 import { FactoryPaths } from '../../paths/factory-paths.js';
+import { BriefFixture } from '../../testing/brief-fixture.js';
 import { EngineFixtures } from '../../testing/engine-fixtures.js';
 import { FakeFactoryApp, taskView } from '../../testing/fake-factory-app.js';
 import { TastingWorkflow } from '../../testing/tasting-workflow.js';
+import { RunChatCache } from '../../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
 import { readDetailPane, readTaskDetail } from './task-detail-data.js';
 
@@ -19,11 +21,52 @@ describe('the detail pane of a task at a stage with several personas', () => {
     const view = h.app.getTask(task.id);
 
     const detail = readTaskDetail(h.app, view);
-    const pane = readDetailPane(h.app, { view, files: detail.files, links: new RunLogLinkScanner(h.app) });
+
+    const pane = readDetailPane(h.app, {
+      view,
+      files: detail.files,
+      chats: new RunChatCache(h.app),
+      links: new RunLogLinkScanner(h.app),
+    });
 
     expect(detail.files).toEqual(expect.arrayContaining(['salt.md', 'heat.md', 'sour.md']));
     expect(detail.logLines.join('\n')).toContain('sour notes');
     expect(pane.attention).toMatchObject({ kind: 'stopped', stage: 'taste', reason: 'salt exited with code 2' });
+    expect(pane.briefReply).toBeUndefined();
+  });
+});
+
+describe('the reply of the agent that updates the brief', () => {
+  function briefReply(f: BriefFixture, taskId: string) {
+    const { app } = f.h;
+    const sources = { files: [], chats: new RunChatCache(app), links: new RunLogLinkScanner(app) };
+
+    return readDetailPane(app, { view: app.getTask(taskId), ...sources }).briefReply;
+  }
+
+  it('is what the last run said, once no message waits', async () => {
+    const f = new BriefFixture();
+    const { id } = f.queued();
+    expect(briefReply(f, id)).toBeUndefined();
+
+    f.h.runner.enqueue(BriefFixture.answer('One.'), BriefFixture.answer('Two.'));
+    await f.talk(id, 'First.');
+    await f.talk(id, 'Second.');
+    expect(briefReply(f, id)).toEqual({ persona: 'brief-editor', text: 'Two.' });
+
+    f.h.app.say(id, 'Third.');
+    expect(briefReply(f, id)).toBeUndefined();
+  });
+
+  it('is gone once the task has started', async () => {
+    const f = new BriefFixture();
+    const { id } = f.queued();
+    f.h.runner.enqueue(BriefFixture.answer('One.'));
+    await f.talk(id, 'First.');
+
+    f.save(id, { status: 'running' });
+
+    expect(briefReply(f, id)).toBeUndefined();
   });
 
   it('reads the findings of every persona', async () => {
@@ -37,7 +80,13 @@ describe('the detail pane of a task at a stage with several personas', () => {
     const view = h.app.getTask(task.id);
 
     const { files } = readTaskDetail(h.app, view);
-    const pane = readDetailPane(h.app, { view, files, links: new RunLogLinkScanner(h.app) });
+
+    const pane = readDetailPane(h.app, {
+      view,
+      files,
+      chats: new RunChatCache(h.app),
+      links: new RunLogLinkScanner(h.app),
+    });
 
     expect(pane.attention).toMatchObject({
       evidence: {

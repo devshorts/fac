@@ -3,6 +3,7 @@ import type { Tone } from '../text/theme.js';
 import { type ChatBlock, toolRunSummary } from '../../views/chat-model.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { span, type Span, type StyledLine } from '../text/styled-text.js';
+import { terminalText } from '../text/terminal-text.js';
 import { clipSpans, wrapSpans } from '../text/word-wrap.js';
 
 export interface ChatLinesOptions {
@@ -85,6 +86,8 @@ function blockLines(block: ChatBlock, options: ChatLinesOptions): StyledLine[] {
       return toolLines(block, options);
     case 'thinking':
       return [thinkingLine(block, options.width)];
+    case 'failure':
+      return wrapSpans([span(terminalText(block.text), 'red')], { width: options.width, indent: 0 });
   }
 }
 

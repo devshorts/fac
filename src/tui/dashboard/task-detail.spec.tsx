@@ -29,6 +29,7 @@ function frameOf(branch: string): string {
     queue: {},
     openKey: 'enter',
     briefLead: '',
+    briefReply: undefined,
     width: LAYOUT.detailWidth,
     height: LAYOUT.detailRows,
   });

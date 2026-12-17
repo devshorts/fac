@@ -38,7 +38,7 @@ import {
   stepAfterEditor,
 } from './new-task-form.js';
 import { pauseKeyEffect } from './pause-key.js';
-import { promptRoute } from './prompt-route.js';
+import { promptRoute, sentText } from './prompt-route.js';
 
 type LinePurpose = 'reply' | 'talk';
 
@@ -549,9 +549,12 @@ function cancelPending(deps: KeyActionDeps): void {
 
 function focusPrompt(deps: KeyActionDeps): void {
   const { task } = requireSelected(deps);
-  if (promptRoute(task.status) === undefined) {
+  if (promptRoute(task) === undefined) {
     const key = pressedKey(deps, 'focus-prompt');
-    deps.controls.notify(`${task.id} is ${task.status}; ${key} messages a blocked, failed, gated or running task.`);
+
+    deps.controls.notify(
+      `${task.id} is ${task.status}; ${key} messages a queued, blocked, failed, gated or running task.`
+    );
 
     return;
   }
@@ -961,9 +964,9 @@ export function submitLine(
     return `Replied to ${request.taskId}.`;
   }
   const { task } = app.getTask(request.taskId);
-  app.say(request.taskId, request.text);
+  const target = app.say(request.taskId, request.text);
 
-  return sentMessage(task);
+  return target === 'brief' ? sentText(task.id, target) : sentMessage(task);
 }
 
 /** submitLine, reporting the outcome on the status row. True when the line was sent. */

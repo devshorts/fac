@@ -53,6 +53,7 @@ function request(
     queue: {},
     openKey: 'enter',
     briefLead: '',
+    briefReply: undefined,
     width: 80,
     height: 40,
     ...overrides,
@@ -74,6 +75,7 @@ const LONG_TITLE =
 const LEAD = 'Selecting a task that has not started leaves the pane empty.';
 const LONG_LEAD = Array.from({ length: 120 }, (_, index) => `word${index}`).join(' ');
 const HINT = 'enter: open the task; its Brief tab shows the whole brief';
+const PROMPT = '> m: update the brief; does not start the task';
 
 function titled(view: TaskView, title: string): TaskView {
   return { ...view, task: { ...view.task, title } };
@@ -81,7 +83,7 @@ function titled(view: TaskView, title: string): TaskView {
 
 /** The request App builds for a task third in the queue, behind T-001 and T-002. */
 function queuedRequest(
-  options: Pick<TaskViewOptions, 'dependsOn' | 'hold'> = {},
+  options: Pick<TaskViewOptions, 'briefChat' | 'dependsOn' | 'hold' | 'kind'> = {},
   overrides: Partial<DetailPaneRequest> = {}
 ): DetailPaneRequest {
   const view = titled(taskView('T-003', { status: 'ready', stage: 'intake', queueRank: 'a2', ...options }), LONG_TITLE);
@@ -227,6 +229,7 @@ describe('the prompt line', () => {
     },
     { name: 'a gate without gate.json', state: unread, hint: '> m: reply to the gate' },
     { name: 'a running task', state: STATES.running, hint: '> m: message the running agent' },
+    { name: 'a queued task', state: STATES['waiting and held in the queue'], hint: PROMPT },
   ])('says which line holds the prompt of $name', ({ state, hint }) => {
     const { lines, promptIndex } = detailPaneLines(state as DetailPaneRequest);
 
@@ -234,7 +237,8 @@ describe('the prompt line', () => {
   });
 
   it.each([
-    ['queued', STATES['waiting and held in the queue']],
+    ['queued onboard', queuedRequest({ kind: 'onboard' })],
+    ['paused', STATES['paused with nothing built']],
     ['done', STATES['done with a merged PR']],
   ])('is nowhere for a %s task', (_name, state) => {
     expect(detailPaneLines(state as DetailPaneRequest).promptIndex).toBeUndefined();
@@ -488,6 +492,8 @@ describe('detailPaneLines of a task that has not started', () => {
       LEAD,
       HINT,
       '',
+      PROMPT,
+      '',
       'intake  -  ready  - in stage',
     ]);
   });
@@ -544,7 +550,7 @@ describe('detailPaneLines of a task that has not started', () => {
     expect(summary?.spans.find(piece => piece.text === 'fac new')?.tone).toBe('code');
   });
 
-  it.each([12, 9, 8])('cuts a long summary so the pane fits %i rows with everything else visible', height => {
+  it.each([14, 11, 10])('cuts a long summary so the pane fits %i rows with everything else visible', height => {
     const lines = texts(queuedRequest({}, { briefLead: LONG_LEAD, height }));
     const hintAt = lines.indexOf(HINT);
 
@@ -555,10 +561,10 @@ describe('detailPaneLines of a task that has not started', () => {
   });
 
   it('keeps the hint and the status line when no row is left for the summary', () => {
-    const lines = texts(queuedRequest({}, { briefLead: LONG_LEAD, height: 7 }));
+    const lines = texts(queuedRequest({}, { briefLead: LONG_LEAD, height: 9 }));
 
-    expect(lines).toHaveLength(7);
-    expect(lines.slice(4)).toEqual([HINT, '', 'intake  -  ready  - in stage']);
+    expect(lines).toHaveLength(9);
+    expect(lines.slice(4)).toEqual([HINT, '', PROMPT, '', 'intake  -  ready  - in stage']);
   });
 
   it('gives the summary the rows the decisions and internals leave', () => {
@@ -588,6 +594,72 @@ describe('detailPaneLines of a task that has not started', () => {
     ['paused', pausedRequest()],
   ])('leaves the changes row out for a %s task', (_name, paneRequest) => {
     expect(texts(paneRequest).some(line => line.startsWith('changes'))).toBe(false);
+  });
+});
+
+describe('the brief section of a queued task', () => {
+  type BriefChat = NonNullable<TaskViewOptions['briefChat']>;
+
+  /** The rows between the summary's hint and the status line. */
+  function briefSection(briefChat: BriefChat, overrides: Partial<DetailPaneRequest> = {}): string[] {
+    const lines = texts(queuedRequest({ briefChat }, overrides));
+
+    return lines.slice(lines.indexOf(HINT) + 2, -2);
+  }
+
+  it.each<{ briefChat: BriefChat; tone: string; expected: string[] }>([
+    {
+      briefChat: { status: 'waiting', runs: [] },
+      tone: 'yellow',
+      expected: ['Your message waits for the agent that updates the brief.'],
+    },
+    { briefChat: { status: 'updating', runs: [] }, tone: 'yellow', expected: ['An agent is updating the brief...'] },
+    {
+      briefChat: { status: 'failed', runs: [], error: '\u001B[2Jexit 2' },
+      tone: 'red',
+      expected: ['The brief update failed: exit 2', 'Send a message to try again.'],
+    },
+  ])('says that the update is $briefChat.status in $tone', ({ briefChat, tone, expected }) => {
+    const { lines } = detailPaneLines(queuedRequest({ briefChat }));
+    const first = lines.find(line => lineText(line) === expected[0]);
+
+    expect(briefSection(briefChat)).toEqual([...expected, PROMPT]);
+    expect(first?.spans.every(piece => piece.tone === tone)).toBe(true);
+  });
+
+  it('shows the reply of an idle agent as markdown', () => {
+    const briefReply = { persona: 'editor', text: 'Added **SSO**.\nAnything else?' };
+
+    expect(briefSection({ status: 'idle', runs: [] }, { briefReply })).toEqual([
+      'editor replied:',
+      'Added SSO.',
+      'Anything else?',
+      PROMPT,
+    ]);
+  });
+
+  it('shows only the prompt when the agent said nothing', () => {
+    expect(briefSection({ status: 'idle', runs: [] })).toEqual([PROMPT]);
+  });
+
+  it('cuts a long reply to six rows, and the summary to the rows that leaves', () => {
+    const text = Array.from({ length: 9 }, (_, index) => `- point ${index + 1}`).join('\n');
+    const reply = { briefReply: { persona: 'editor', text } };
+    const idle: BriefChat = { status: 'idle', runs: [] };
+
+    const section = briefSection(idle, reply);
+    const pane = detailPaneLines(queuedRequest({ briefChat: idle }, { ...reply, briefLead: LONG_LEAD, height: 20 }));
+
+    expect(section).toHaveLength(8);
+    expect(section[6]).toMatch(/point 6\.\.\.$/);
+    expect(pane.lines).toHaveLength(20);
+    expect(lineText(lineAt(pane.lines, pane.promptIndex ?? -1))).toBe(PROMPT);
+  });
+
+  it('keeps the label without its key while the prompt is focused', () => {
+    const prompt = { draft: EMPTY_EDITOR, focused: true, focusKey: 'm' };
+
+    expect(texts(queuedRequest({}, { prompt }))).toContain('>  update the brief; does not start the task');
   });
 });
 

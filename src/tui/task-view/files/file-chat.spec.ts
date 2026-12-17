@@ -5,7 +5,7 @@ import type { GateSource, TaskStatus } from '../../../tasks/task-state.js';
 
 import { FactoryError } from '../../../engine/errors.js';
 import { changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
-import { taskView } from '../../../testing/fake-factory-app.js';
+import { agentRun, taskView } from '../../../testing/fake-factory-app.js';
 import { requiredValue } from '../../../testing/required-value.js';
 import {
   fileChatPlaceholder,
@@ -29,8 +29,17 @@ function fakeApp(options: { started?: boolean } = {}) {
   };
 }
 
+const RUN = agentRun('r1', { stage: 'review', persona: 'reviewer', startedAt: '2026-01-01T10:00:00.000Z' });
+
+/** A task that has run, unless `runs` says otherwise. */
+function taskIn(status: TaskStatus, runs = [RUN]) {
+  return taskView('T-012', { status, stage: 'review', runs }).task;
+}
+
+const QUEUED = taskIn('ready', []);
+
 function request(status: TaskStatus, text = 'why?') {
-  return { task: { id: 'T-012', status, stage: 'review' }, file: FILE, hunk: HUNK, text };
+  return { task: taskIn(status), file: FILE, hunk: HUNK, text };
 }
 
 function words(spans: readonly { text: string }[]): string {
@@ -52,7 +61,11 @@ const ROUTES: Record<TaskStatus, FileChatRoute> = {
 
 describe('fileChatRoute', () => {
   it.each(Object.entries(ROUTES) as [TaskStatus, FileChatRoute][])('%s -> %s', (status, route) => {
-    expect(fileChatRoute(status)).toBe(route);
+    expect(fileChatRoute(taskIn(status))).toBe(route);
+  });
+
+  it('sends a message about a queued task to the brief agent', () => {
+    expect(fileChatRoute(QUEUED)).toBe('brief');
   });
 });
 
@@ -66,6 +79,15 @@ describe('sendFileChat', () => {
     expect(app.resume).not.toHaveBeenCalled();
     expect(words(result)).toBe('Sent. The answer appears in Chat.  "why?"');
     expect(result.map(piece => piece.tone)).toEqual(['green', 'text', 'dim']);
+  });
+
+  it('says that a message to a queued task updates the brief', () => {
+    const app = fakeApp();
+
+    const result = sendFileChat(app, { ...request('ready'), task: QUEUED });
+
+    expect(app.say).toHaveBeenCalledExactlyOnceWith('T-012', `${CONTEXT}: why?`);
+    expect(words(result)).toBe('Sent to update the brief. The answer appears in Chat.  "why?"');
   });
 
   it('replies at a gate', () => {
@@ -140,6 +162,12 @@ describe('fileChatTitle', () => {
     expect(fileChatTitle({ ...request(status), persona, width: 120 })).toBe(expected);
   });
 
+  it('names the brief for a queued task', () => {
+    expect(fileChatTitle({ ...request('ready'), task: QUEUED, persona: 'reviewer', width: 120 })).toBe(
+      `Update the brief: ${CONTEXT}`
+    );
+  });
+
   it('cuts the start of the path, so the state and the lines stay', () => {
     expect(fileChatTitle({ ...request('running'), persona: 'builder', width: 50 })).toBe(
       'To builder: ..-overlay.tsx (committed) lines 40-42'
@@ -150,6 +178,7 @@ describe('fileChatTitle', () => {
 describe('fileChatPlaceholder', () => {
   it.each([
     { route: 'say', expected: 'type a question about these lines' },
+    { route: 'brief', expected: 'update the brief; does not start the task' },
     { route: 'reply', expected: 'type a reply; the stage runs again with it' },
     { route: 'say-then-resume', expected: 'type a message; the task resumes with it' },
     { route: 'new-task', expected: 'describe the follow-up task' },

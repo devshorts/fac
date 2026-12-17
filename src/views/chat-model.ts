@@ -7,6 +7,12 @@ export interface RunChat {
   readonly items: readonly AgentChatItem[];
 }
 
+/** What an agent said last. */
+export interface AgentReply {
+  readonly persona: string;
+  readonly text: string;
+}
+
 export type YouEventType = 'approve' | 'message' | 'reply' | 'split';
 
 export type ChatEntry =
@@ -25,6 +31,18 @@ export type ChatEntry =
       readonly stage: string | undefined;
       readonly text: string | undefined;
     };
+
+function speakerOf(run: RunRecord): string {
+  return run.persona ?? run.stage;
+}
+
+/** The last text item of the last run; undefined when that run said nothing. */
+export function lastReply(runChats: readonly RunChat[]): AgentReply | undefined {
+  const last = runChats.at(-1);
+  const said = last?.items.findLast(item => item.kind === 'text');
+
+  return last === undefined || said === undefined ? undefined : { persona: speakerOf(last.run), text: said.text };
+}
 
 function stageAt(runs: readonly RunRecord[], at: string): string | undefined {
   return runs.filter(run => run.startedAt <= at).at(-1)?.stage;
@@ -63,7 +81,7 @@ function agentEntries(runChat: RunChat): ChatEntry[] {
     runId: run.runId,
     at: run.startedAt,
     stage: run.stage,
-    persona: run.persona ?? run.stage,
+    persona: speakerOf(run),
     item,
   }));
 }
@@ -90,7 +108,9 @@ export type ChatBlock =
     }
   /** One or more consecutive tool calls of one run; `calls` are AgentChatItem texts like "Bash pnpm test". */
   | { readonly kind: 'tools'; readonly at: string; readonly calls: readonly string[] }
-  | { readonly kind: 'thinking'; readonly name: string };
+  | { readonly kind: 'thinking'; readonly name: string }
+  /** Why an agent did not finish what your last message asked for. */
+  | { readonly kind: 'failure'; readonly text: string };
 
 function messageBlock(entry: ChatEntry): ChatBlock {
   if (entry.kind === 'agent') {

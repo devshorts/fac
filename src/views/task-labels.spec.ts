@@ -7,6 +7,7 @@ import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import {
   awaitedIds,
   briefChatLabel,
+  briefFailure,
   compactStatusLine,
   dependencyIdsLabel,
   dependencyWaitLabel,
@@ -410,6 +411,20 @@ describe('briefChatLabel', () => {
     expect(briefChatLabel(undefined)).toBe('-');
     expect(briefChatLabel({ status: 'updating', runs: [] })).toBe('updating');
     expect(briefChatLabel({ status: 'failed', runs: [], error: 'exit 2' })).toBe('failed: exit 2');
+  });
+});
+
+describe('briefFailure', () => {
+  it('puts the error of a failed update on one line', () => {
+    expect(briefFailure({ status: 'failed', runs: [], error: 'git failed:\n  no ref' })).toBe(
+      'The brief update failed: git failed: no ref'
+    );
+  });
+
+  it('is undefined for every other state', () => {
+    expect(briefFailure(undefined)).toBeUndefined();
+    expect(briefFailure({ status: 'idle', runs: [] })).toBeUndefined();
+    expect(briefFailure({ status: 'updating', runs: [] })).toBeUndefined();
   });
 });
 

@@ -32,7 +32,7 @@ export function FileChatInput(props: FileChatInputProps) {
   const keyBindings = useKeyBindings();
   const textWidth = innerWidth(width);
   const title = fileChatTitle({ task, file, hunk, persona, width: textWidth });
-  const placeholder = fileChatPlaceholder(fileChatRoute(task.status), hunk);
+  const placeholder = fileChatPlaceholder(fileChatRoute(task), hunk);
 
   useLineInputKeys({
     keyBindings,

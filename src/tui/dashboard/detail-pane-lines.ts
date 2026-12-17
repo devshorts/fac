@@ -1,4 +1,5 @@
 import type { TaskView } from '../../engine/engine-contracts.js';
+import type { AgentReply } from '../../views/chat-model.js';
 import type { TaskArtifacts } from '../../views/task-artifacts.js';
 import type { Attention, FailureEvidence } from '../../views/task-attention.js';
 import type { DashboardRow } from '../../views/task-order.js';
@@ -9,17 +10,26 @@ import { stageHoldSubject } from '../../queue/stage-holds.js';
 import { isQueued } from '../../tasks/task-state.js';
 import { type ChangeSize, diffTotalsLabel } from '../../views/change-size.js';
 import { lastNoteLine } from '../../views/last-note-line.js';
-import { compactStatusLine, dependencyIdsLabel, noChangeEnding, sessionLabel } from '../../views/task-labels.js';
+import {
+  briefFailure,
+  compactStatusLine,
+  dependencyIdsLabel,
+  noChangeEnding,
+  sessionLabel,
+} from '../../views/task-labels.js';
 import { gateHeadingLines } from '../gate-panel/gate-panel-lines.js';
 import { lineInputLines, lineInputRowCount } from '../line-input-spans.js';
-import { promptRoute, type PromptRoute } from '../prompt-route.js';
+import { BRIEF_PROMPT_HINT, promptRoute, type PromptRoute } from '../prompt-route.js';
 import { inputTextRows } from '../screen-layout.js';
 import { renderMarkdown } from '../text/markdown-lines.js';
 import { EMPTY_LINE, span, type Span, type StyledLine } from '../text/styled-text.js';
+import { terminalText } from '../text/terminal-text.js';
 import { cutLines, indented, labelledRow, wrapSpans } from '../text/word-wrap.js';
 
 const LABEL_WIDTH = 10;
 const EVIDENCE_INDENT = 2;
+/** Rows of the brief agent's reply; Chat shows all of it. */
+const REPLY_ROWS = 6;
 
 /** The driver facts toggle-internals shows. */
 export interface PaneInternals {
@@ -53,6 +63,8 @@ export interface DetailPaneRequest {
   readonly openKey: string | undefined;
   /** Markdown of the brief's lead paragraph; '' when it has none. */
   readonly briefLead: string;
+  /** What the brief agent said last; set only for a queued task whose briefChat is idle. */
+  readonly briefReply: AgentReply | undefined;
   readonly width: number;
   /** Rows the pane shows; the brief's summary is cut to fit them, and the prompt takes at most half. */
   readonly height: number;
@@ -151,6 +163,7 @@ function attentionLines({ view, attention, gatePanel, width }: DetailPaneRequest
 
 const PROMPT_HINTS: Readonly<Record<PromptRoute, string>> = {
   'say-then-resume': 'say what to change, then resume',
+  brief: BRIEF_PROMPT_HINT,
   reply: 'reply to the gate',
   say: 'message the running agent',
 };
@@ -159,12 +172,19 @@ function promptHint(route: PromptRoute, focusKey: string | undefined): string {
   return focusKey === undefined ? PROMPT_HINTS[route] : `${focusKey}: ${PROMPT_HINTS[route]}`;
 }
 
+/** Only a message for the brief keeps its hint in the focused prompt: it says that sending does not start the task. */
+function focusedHint(route: PromptRoute): string {
+  return route === 'brief' ? PROMPT_HINTS.brief : '';
+}
+
 function promptLines(route: PromptRoute, { prompt, width, height }: DetailPaneRequest): StyledLine[] {
   const { draft, focused, focusKey } = prompt;
   const draftRows = lineInputRowCount(draft, width);
   const rows = inputTextRows({ draftRows, paneRows: height, spareRows: height });
 
-  return lineInputLines({ ...draft, placeholder: focused ? '' : promptHint(route, focusKey), focused, width, rows });
+  const placeholder = focused ? focusedHint(route) : promptHint(route, focusKey);
+
+  return lineInputLines({ ...draft, placeholder, focused, width, rows });
 }
 
 function changeSpans(changeSize: ChangeSize | undefined): Span[] {
@@ -332,26 +352,62 @@ function closingSections(request: DetailPaneRequest): StyledLine[][] {
   ];
 }
 
-/** Title and reason, the brief's summary cut to the rows the other sections leave, then the closing sections. */
-function notStartedLines(request: DetailPaneRequest): StyledLine[] {
-  const { briefLead, openKey, width, height } = request;
-  const title = titleLines(request);
-  const closing = closingSections(request);
-  if (briefLead === '') {
-    return sections(title, ...closing);
+function replyLines({ persona, text }: AgentReply, width: number): StyledLine[] {
+  return [
+    ...wrapped([span(`${persona} replied:`, 'dim')], width),
+    ...cutLines(renderMarkdown(text.split('\n'), width), { rows: REPLY_ROWS, width }),
+  ];
+}
+
+/** How the update of the brief goes, or what its agent said last. */
+function briefChatLines({ view: { briefChat }, briefReply, width }: DetailPaneRequest): StyledLine[] {
+  switch (briefChat?.status) {
+    case 'waiting':
+      return wrapped([span('Your message waits for the agent that updates the brief.', 'yellow')], width);
+    case 'updating':
+      return wrapped([span('An agent is updating the brief...', 'yellow')], width);
+    case 'failed':
+      return [
+        ...wrapped([span(terminalText(briefFailure(briefChat) ?? ''), 'red')], width),
+        ...wrapped([span('Send a message to try again.', 'dim')], width),
+      ];
+    case 'idle':
+    case undefined:
+      return briefReply === undefined ? [] : replyLines(briefReply, width);
   }
+}
 
+/** The brief's summary cut to `rows`, then where to read all of it; [] for a brief with no paragraph. */
+function briefSummary({ briefLead, width }: DetailPaneRequest, hint: StyledLine[], rows: number): StyledLine[] {
+  return briefLead === '' ? [] : [...cutLines(summaryLines(briefLead, width), { rows, width }), ...hint];
+}
+
+/**
+ * Title and reason, the brief's summary cut to the rows the other sections leave, the conversation about the brief with
+ * its prompt when the task takes messages for it, then the closing sections.
+ */
+function notStartedLines(request: DetailPaneRequest): DetailPaneLines {
+  const { view, openKey, width, height } = request;
+  const takesMessages = promptRoute(view.task) === 'brief';
+  const title = titleLines(request);
   const hint = wrapped([span(briefHint(openKey), 'dim')], width);
-  const rows = height - sections(title, hint, ...closing).length;
+  const chat = takesMessages ? [...briefChatLines(request), ...promptLines('brief', request)] : [];
+  const closing = closingSections(request);
 
-  return sections(title, [...cutLines(summaryLines(briefLead, width), { rows, width }), ...hint], ...closing);
+  const rows = height - sections(title, hint, chat, ...closing).length;
+  const untilPrompt = sections(title, briefSummary(request, hint, rows), chat);
+
+  return {
+    lines: sections(untilPrompt, ...closing),
+    promptIndex: takesMessages ? untilPrompt.length - 1 : undefined,
+  };
 }
 
 /** Why it needed no change, or why it needs you and the prompt; changes, then the closing sections. */
 function startedLines(request: DetailPaneRequest): DetailPaneLines {
   const { view, width } = request;
   const attention = attentionLines(request);
-  const route = promptRoute(view.task.status);
+  const route = promptRoute(view.task);
   const prompt = route === undefined ? [] : promptLines(route, request);
 
   const lines = sections(
@@ -366,5 +422,5 @@ function startedLines(request: DetailPaneRequest): DetailPaneLines {
 
 /** The pane of a task that has not started says what it is; every other task's says what it needs and has changed. */
 export function detailPaneLines(request: DetailPaneRequest): DetailPaneLines {
-  return isNotStarted(request) ? { lines: notStartedLines(request), promptIndex: undefined } : startedLines(request);
+  return isNotStarted(request) ? notStartedLines(request) : startedLines(request);
 }

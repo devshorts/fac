@@ -29,6 +29,7 @@ function buildOf(gate: GateQuestions | undefined, overrides: Partial<DetailPaneB
     queue: {},
     openKey: 'enter',
     briefLead: '',
+    briefReply: undefined,
     layout: LAYOUT,
     stored: undefined,
     ...overrides,

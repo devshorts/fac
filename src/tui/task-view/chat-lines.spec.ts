@@ -84,6 +84,13 @@ describe('chatLines', () => {
     expect(line?.spans.find(piece => piece.text === 'thinking')).toMatchObject({ tone: 'dim' });
   });
 
+  it('wraps a failure in red without its escape sequences', () => {
+    const lines = chatLines([{ kind: 'failure', text: 'The update failed: \u001B[2Jexit 2' }], { ...WIDE, width: 20 });
+
+    expect(texts(lines)).toEqual(['The update failed:', 'exit 2']);
+    expect(lines.flatMap(line => line.spans).every(piece => piece.tone === 'red')).toBe(true);
+  });
+
   it('renders the body as markdown and keeps links', () => {
     const lines = chatLines([message('agent', 'planner', 'See `x` at https://example.com/x')], WIDE);
 
@@ -102,6 +109,7 @@ describe('chatLines', () => {
     { name: 'a long tool call', block: { kind: 'tools', at: AT, calls: ['Bash ' + 'x'.repeat(80)] }, width: 40 },
     { name: 'a divider', block: { kind: 'divider', stage: 'a-long-stage-name-here', at: AT }, width: 30 },
     { name: 'thinking', block: { kind: 'thinking', name: 'a-very-long-persona-name' }, width: 15 },
+    { name: 'a failure', block: { kind: 'failure', text: 'it failed '.repeat(9) }, width: 15 },
     { name: 'a long message', block: message('you', 'you', 'word '.repeat(60)), width: 26 },
   ];
 

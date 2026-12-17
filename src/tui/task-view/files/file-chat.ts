@@ -4,9 +4,15 @@ import type { FileChatStatus } from './files-panes.js';
 
 import { onOneLine } from '../../../config/one-line.js';
 import { errorMessage } from '../../../engine/errors.js';
-import { type TaskState, type TaskStatus, TERMINAL_STATUSES } from '../../../tasks/task-state.js';
+import { type TaskState, TERMINAL_STATUSES } from '../../../tasks/task-state.js';
 import { contextDetail, fileContextPrefix } from '../../../views/changed-files.js';
-import { promptRoute, type PromptRoute, ResumeAfterSayError, sendPrompt } from '../../prompt-route.js';
+import {
+  BRIEF_PROMPT_HINT,
+  promptRoute,
+  type PromptRoute,
+  ResumeAfterSayError,
+  sendPrompt,
+} from '../../prompt-route.js';
 import { span, type Span } from '../../text/styled-text.js';
 import { terminalText } from '../../text/terminal-text.js';
 import { truncateStart } from '../../text/word-wrap.js';
@@ -15,16 +21,16 @@ import { truncateStart } from '../../text/word-wrap.js';
 export type FileChatRoute = 'new-task' | PromptRoute;
 
 /**
- * A ready or paused task keeps the message for its next run; a done, cancelled or split one has none, so the message starts a
- * new task.
+ * A paused task, or a ready one that has run, keeps the message for its next run; a done, cancelled or split one has
+ * none, so the message starts a new task.
  */
-export function fileChatRoute(status: TaskStatus): FileChatRoute {
-  return promptRoute(status) ?? (TERMINAL_STATUSES.has(status) ? 'new-task' : 'say');
+export function fileChatRoute(task: Pick<TaskState, 'kind' | 'runs' | 'status'>): FileChatRoute {
+  return promptRoute(task) ?? (TERMINAL_STATUSES.has(task.status) ? 'new-task' : 'say');
 }
 
 /** What a message is about. hunk: undefined for a file without hunks, such as a binary one. */
 export interface FileChatSubject {
-  readonly task: Pick<TaskState, 'id' | 'stage' | 'status'>;
+  readonly task: Pick<TaskState, 'id' | 'kind' | 'runs' | 'stage' | 'status'>;
   readonly file: ChangedFile;
   readonly hunk: ChangedHunk | undefined;
 }
@@ -35,7 +41,7 @@ export function sendFileChat(
   request: FileChatSubject & { readonly text: string }
 ): Span[] {
   const { task, file, hunk, text } = request;
-  const route = fileChatRoute(task.status);
+  const route = fileChatRoute(task);
   const context = fileContextPrefix(file, hunk);
   if (route === 'new-task') {
     const title = `Follow up on ${file.path} (${task.id})`;
@@ -52,6 +58,7 @@ export function sendFileChat(
 }
 
 const SENT_WORDS: Readonly<Record<PromptRoute, (task: FileChatSubject['task']) => string>> = {
+  brief: () => 'Sent to update the brief.',
   say: () => 'Sent.',
   reply: task => `Replied to the ${task.stage} gate.`,
   'say-then-resume': task => `Sent and resumed ${task.id}.`,
@@ -71,13 +78,15 @@ export function sendFailureStatus(error: unknown): FileChatStatus {
   return { spans: [span(text, 'red')], error: true };
 }
 
-function destination({ status, stage }: FileChatSubject['task'], persona: string | undefined): string {
+function destination(task: FileChatSubject['task'], persona: string | undefined): string {
   const agent = `To ${persona ?? 'the agent'}`;
-  switch (fileChatRoute(status)) {
+  switch (fileChatRoute(task)) {
+    case 'brief':
+      return 'Update the brief';
     case 'say':
       return agent;
     case 'reply':
-      return `Reply to the ${stage} gate`;
+      return `Reply to the ${task.stage} gate`;
     case 'say-then-resume':
       return `${agent}, then resume`;
     case 'new-task':
@@ -98,6 +107,8 @@ export function fileChatTitle(
 
 export function fileChatPlaceholder(route: FileChatRoute, hunk: ChangedHunk | undefined): string {
   switch (route) {
+    case 'brief':
+      return BRIEF_PROMPT_HINT;
     case 'say':
       return `type a question about ${hunk === undefined ? 'this file' : 'these lines'}`;
     case 'reply':

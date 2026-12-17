@@ -4,6 +4,7 @@ import type { Hold, SizeSource, TaskState, TaskStatus } from '../tasks/task-stat
 
 import { escalationStep } from '../config/escalation.js';
 import { escalatedLaunch } from '../config/low-effort.js';
+import { onOneLine } from '../config/one-line.js';
 import {
   type ConfiguredWorkflow,
   type EscalationStep,
@@ -42,6 +43,11 @@ export function briefChatLabel(briefChat: BriefChatView | undefined): string {
   }
 
   return briefChat.status === 'failed' ? `failed: ${briefChat.error}` : briefChat.status;
+}
+
+/** Why the last update of the brief failed, on one line; undefined unless it did. */
+export function briefFailure(briefChat: BriefChatView | undefined): string | undefined {
+  return briefChat?.status === 'failed' ? `The brief update failed: ${onOneLine(briefChat.error)}` : undefined;
 }
 
 /** The task's size, or '-' when unsized. Tables and lists. */

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { InboxEvent } from '../tasks/task-state.js';
 
 import { agentRun } from '../testing/fake-factory-app.js';
-import { buildChat, type ChatEntry, foldChat, toolRunSummary } from './chat-model.js';
+import { buildChat, type ChatEntry, foldChat, lastReply, toolRunSummary } from './chat-model.js';
 
 const PLAN_RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });
 const DESIGN_RUN = agentRun('r2', { stage: 'design', persona: 'designer', startedAt: '2026-01-01T12:00:00.000Z' });
@@ -142,6 +142,8 @@ describe('foldChat', () => {
             return `message ${block.name} ${block.text}`;
           case 'thinking':
             return `thinking ${block.name}`;
+          case 'failure':
+            return `failure ${block.text}`;
         }
       })
     ).toEqual(expected);
@@ -173,5 +175,26 @@ describe('toolRunSummary', () => {
     { calls: ['Edit a', 'Read b', 'Read c', 'Edit d'], expected: 'ran 4 tools (Edit x2, Read x2)' },
   ])('$expected', ({ calls, expected }) => {
     expect(toolRunSummary(calls)).toBe(expected);
+  });
+});
+
+describe('lastReply', () => {
+  const said = (text: string) => ({ kind: 'text' as const, text });
+  const called = (text: string) => ({ kind: 'tool' as const, text });
+
+  it('is the last text of the last run', () => {
+    const chats = [
+      { run: PLAN_RUN, items: [said('Planned.')] },
+      { run: DESIGN_RUN, items: [said('Looking.'), said('Design ready.'), called('Bash ls')] },
+    ];
+
+    expect(lastReply(chats)).toEqual({ persona: 'designer', text: 'Design ready.' });
+  });
+
+  it('is undefined when the last run said nothing, or none ran', () => {
+    const silent = { run: DESIGN_RUN, items: [called('Bash ls')] };
+
+    expect(lastReply([{ run: PLAN_RUN, items: [said('Planned.')] }, silent])).toBeUndefined();
+    expect(lastReply([])).toBeUndefined();
   });
 });

@@ -3,8 +3,9 @@ import type { InboxEvent } from '../tasks/task-state.js';
 import type { RunChatCache } from './run-chat-cache.js';
 
 import { conversationRuns } from '../engine/task-view.js';
+import { BRIEF_CHAT_STAGE } from '../tasks/brief-chat.js';
 import { buildChat, type ChatBlock, type ChatEntry, foldChat, type RunChat } from './chat-model.js';
-import { workingPersonas } from './task-labels.js';
+import { briefFailure, workingPersonas } from './task-labels.js';
 
 /** What a task's conversation is built from. */
 export interface ConversationSources {
@@ -14,7 +15,10 @@ export interface ConversationSources {
 
 export interface Conversation {
   readonly entries: readonly ChatEntry[];
-  /** The entries folded for display, then a thinking block for each persona at work. */
+  /**
+   * The entries folded for display, then a thinking block for each persona at work, or why the last update of the brief
+   * failed.
+   */
   readonly blocks: readonly ChatBlock[];
 }
 
@@ -28,8 +32,20 @@ export function readConversation(
   return { events: app.inboxEvents(taskId), runChats: chats.read(taskId, conversationRuns(view)) };
 }
 
+/** The agent that updates the brief, else the personas at work on the stage. */
+function thinkingPersonas(view: TaskView): string[] {
+  if (view.briefChat?.status === 'updating') {
+    return [view.briefChat.runs.at(-1)?.persona ?? BRIEF_CHAT_STAGE];
+  }
+
+  return workingPersonas(view);
+}
+
 export function conversationOf(view: TaskView, { events, runChats }: ConversationSources): Conversation {
   const entries = buildChat(events, runChats);
 
-  return { entries, blocks: foldChat(entries, workingPersonas(view)) };
+  const blocks = foldChat(entries, thinkingPersonas(view));
+  const failure = briefFailure(view.briefChat);
+
+  return { entries, blocks: failure === undefined ? blocks : [...blocks, { kind: 'failure', text: failure }] };
 }

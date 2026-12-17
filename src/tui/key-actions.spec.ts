@@ -499,6 +499,16 @@ describe('dashboard pane keys', () => {
     }
   );
 
+  it('m focuses the prompt of a queued task', async () => {
+    const h = harness();
+    const { id: taskId } = h.newTask('A queued task');
+
+    const { controls } = await press(h, { taskId, action: 'focus-prompt' });
+
+    expect(controls.promptFocuses).toBe(1);
+    expect(controls.notices).toEqual([]);
+  });
+
   it('m says why there is nothing to message on a paused task', async () => {
     const h = harness();
     const taskId = taskWithStatus(h, 'paused');
@@ -506,7 +516,10 @@ describe('dashboard pane keys', () => {
     const { controls } = await press(h, { taskId, action: 'focus-prompt' });
 
     expect(controls.promptFocuses).toBe(0);
-    expect(controls.notices).toEqual([`${taskId} is paused; m messages a blocked, failed, gated or running task.`]);
+
+    expect(controls.notices).toEqual([
+      `${taskId} is paused; m messages a queued, blocked, failed, gated or running task.`,
+    ]);
   });
 
   it('esc leaves the prompt, i toggles internals and u refreshes the change size', async () => {
@@ -559,7 +572,7 @@ describe('status text that names a key', () => {
     const message = await press(h, { taskId: paused, action: 'focus-prompt', deps: { firstKey } });
 
     expect(message.controls.notices).toEqual([
-      `${paused} is paused; ctrl+o messages a blocked, failed, gated or running task.`,
+      `${paused} is paused; ctrl+o messages a queued, blocked, failed, gated or running task.`,
     ]);
   });
 

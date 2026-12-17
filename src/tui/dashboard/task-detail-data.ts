@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
+import type { RunChatCache } from '../../views/run-chat-cache.js';
 import type { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
 
 import { configForTask } from '../../engine/task-workflow.js';
@@ -10,6 +11,7 @@ import { GATE_QUESTIONS_FILE, stageMarkdownFiles } from '../../tasks/gate-questi
 import { briefLead } from '../../tasks/pr-body-sources.js';
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 import { isStopped, type RunRecord } from '../../tasks/task-state.js';
+import { type AgentReply, lastReply } from '../../views/chat-model.js';
 import { runModelLabel } from '../../views/run-model-label.js';
 import { type ArtifactSource, findTaskLinks, type TaskArtifacts, taskTextSources } from '../../views/task-artifacts.js';
 import { type Attention, buildAttention } from '../../views/task-attention.js';
@@ -22,6 +24,7 @@ import {
   readTaskFileLines,
 } from '../../views/task-files.js';
 import { sessionResumeCommandLine } from '../../views/task-labels.js';
+import { promptRoute } from '../prompt-route.js';
 
 export const LOG_TAIL_LINES = 15;
 const RAW_LINES_SCANNED = 400;
@@ -85,6 +88,8 @@ export interface DetailPaneSources {
   readonly artifacts: TaskArtifacts;
   /** briefLead of brief.md; '' when the file is missing or has no paragraph. */
   readonly briefLead: string;
+  /** What the brief agent said last; set only for a queued task whose briefChat is idle. */
+  readonly briefReply: AgentReply | undefined;
 }
 
 /** Raw lines of the latest command run of the current stage; [] when the stage has none. */
@@ -113,10 +118,18 @@ export function readAttention(app: FactoryAppApi, view: TaskView, texts: readonl
   });
 }
 
-/** Reads the task files, inbox, gate.json and command logs the detail pane shows. */
+function readBriefReply({ task, briefChat }: TaskView, chats: RunChatCache): AgentReply | undefined {
+  if (promptRoute(task) !== 'brief' || briefChat?.status !== 'idle') {
+    return undefined;
+  }
+
+  return lastReply(chats.read(task.id, briefChat.runs.slice(-1)));
+}
+
+/** Reads the task files, inbox, gate.json and run logs the detail pane shows. */
 export function readDetailPane(
   app: FactoryAppApi,
-  request: { view: TaskView; files: readonly string[]; links: RunLogLinkScanner }
+  request: { view: TaskView; files: readonly string[]; chats: RunChatCache; links: RunLogLinkScanner }
 ): DetailPaneSources {
   const { task } = request.view;
   const taskDir = app.paths.taskDir(task.id);
@@ -135,5 +148,6 @@ export function readDetailPane(
       runLogLinks: request.links.read(task.id, task.runs),
     }),
     briefLead: briefLead(linesOfTaskFile(files, TASK_BRIEF_FILE).join('\n')),
+    briefReply: readBriefReply(request.view, request.chats),
   };
 }

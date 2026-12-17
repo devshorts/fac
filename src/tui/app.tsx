@@ -113,6 +113,7 @@ import { ThemeContext, themeFor } from './text/theme.js';
 import { clipSpans } from './text/word-wrap.js';
 import { type UiPreferencesStore, UNSAVED_UI_PREFERENCES } from './ui-preferences.js';
 import { useArmedCancel } from './use-armed-cancel.js';
+import { useBriefSends } from './use-brief-sends.js';
 import { useSavedLayout } from './use-saved-layout.js';
 import { useTaskDrafts } from './use-task-drafts.js';
 import { useTaskViews } from './use-task-views.js';
@@ -312,6 +313,7 @@ export function App({
   /** The task whose prompt has the keys, so that typed text never goes to another task's draft. */
   const [promptTaskId, setPromptTaskId] = useState<string | undefined>();
   const promptDrafts = useTaskDrafts();
+  const briefSends = useBriefSends(views, { chat: chatDrafts, prompt: promptDrafts });
   const [showInternals, setShowInternals] = useState(false);
   const [detailScroll, setDetailScroll] = useState<DetailScroll | undefined>();
   const [changesRefresh, setChangesRefresh] = useState(0);
@@ -430,12 +432,12 @@ export function App({
   const paneSources = useMemo(
     () =>
       onList && selected !== undefined
-        ? readDetailPane(app, { view: selected, files: detail.files, links })
+        ? readDetailPane(app, { view: selected, files: detail.files, chats, links })
         : undefined,
-    [app, onList, selected, detail, links]
+    [app, onList, selected, detail, chats, links]
   );
 
-  const selectedRoute = selected === undefined ? undefined : promptRoute(selected.task.status);
+  const selectedRoute = selected === undefined ? undefined : promptRoute(selected.task);
 
   // Forget the prompt of a task that left the screen, so it does not take the keys when the task returns.
   if (onList && promptTaskId !== undefined && promptTaskId !== selected?.task.id) {
@@ -1034,6 +1036,7 @@ export function App({
     try {
       notify(sendPrompt(app, { taskId: selected.task.id, route: selectedRoute, text }));
       setPromptTaskId(undefined);
+      briefSends.remember(selected.task, { input: 'prompt', text });
 
       return true;
     } catch (error) {
@@ -1094,6 +1097,9 @@ export function App({
       return false;
     }
     const sent = sendLine(app, { purpose: 'talk', taskId: viewed.task.id, text }, { notify, notifyError });
+    if (sent) {
+      briefSends.remember(viewed.task, { input: 'chat', text });
+    }
     refresh();
 
     return sent;
@@ -1109,6 +1115,7 @@ export function App({
       <ChatInput
         focused={inputFocused}
         persona={messageRecipients(configForTask(app.config, viewed.task), viewed)}
+        updatesBrief={promptRoute(viewed.task) === 'brief'}
         draft={chatDraft}
         onDraftChange={draft => {
           chatDrafts.set(viewed.task.id, draft);

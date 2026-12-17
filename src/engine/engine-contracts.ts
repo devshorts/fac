@@ -1,4 +1,4 @@
-import type { FactoryConfig, Persona, SizeCap, Stage, TaskSize, Workflow } from '../config/schema.js';
+import type { FactoryConfig, Persona, PersonaStage, SizeCap, Stage, TaskSize, Workflow } from '../config/schema.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { OnboardingReview } from '../onboard/onboarding-review.js';
@@ -7,6 +7,7 @@ import type { QueueMove } from '../queue/task-queue.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
+import type { SplitProposal } from '../tasks/split-proposal.js';
 import type { TaskFamily } from '../tasks/task-family.js';
 import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
 import type { ResumeTarget } from './resume-target.js';
@@ -24,7 +25,7 @@ export type StageResult =
       stageNote?: string;
       /** Extra sentence appended to the gate note when the task waits at its gate; ignored when it advances. */
       gateNote?: string;
-      /** fac, not the stage's persona, holds the task at its gate (a size cap); gateNote says why. */
+      /** fac, not the stage's persona, holds the task at its gate (a size cap or a proposed split); gateNote says why. */
       gateHeldByFac?: true;
     }
   | { kind: 'fail'; reason: string; failureContext: string }
@@ -113,6 +114,8 @@ export type InboxEffect =
 /**
  * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).
  * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate; else ignored.
+ * split(stage,tasks): if awaiting_gate and stage === task.stage -> split, note `split into <tasks joined by ", ">`,
+ *   pendingFeedback and gateHeldByFac dropped; else ignored.
  * reply(stage,text): if awaiting_gate and stage matches -> status ready, conflictFix removed, the stage's active
  *   lowEffortFixes entry becomes spent, effect revise; else ignored.
  * message(text): awaiting_gate -> same as reply for the current stage; other statuses -> effect chat.
@@ -124,8 +127,8 @@ export type InboxEffect =
  *   cycles reset to 0 when it was blocked, an active lowEffortFixes[task.stage] becomes spent,
  *   pendingFeedback = `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the
  *   stage before the move back to from). noChanges is removed unless from === task.stage. Invalid from or other status: ignored.
- * cancel: any status except done|cancelled -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback
- *   and heldSince dropped. Ignored on done and cancelled.
+ * cancel: any status except done|cancelled|split -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback
+ *   and heldSince dropped. Ignored on done, cancelled and split.
  * done(source,reason): awaiting_gate|paused|blocked|failed -> ready with noChanges and note set and
  *   pendingFeedback/gateHeldByFac/conflictFix/lastFailure removed, as for a no-changes result; from awaiting_gate at
  *   the next stage, else at the same one, which is then skipped. Ignored otherwise.
@@ -140,7 +143,7 @@ export type ApplyInboxEvent = (input: { task: TaskState; workflow: Workflow; eve
 /** prompt.ts: pure. Builds the persona prompt for one run. */
 export interface PromptInput {
   persona: Persona;
-  stage: Pick<Stage, 'description' | 'gate' | 'name'>;
+  stage: Pick<Stage, 'description' | 'gate' | 'name'> & Pick<PersonaStage, 'proposesSplit'>;
   task: TaskState;
   /** Absolute task folder. */
   taskDir: string;
@@ -217,6 +220,18 @@ export interface NewTaskResult {
   task: TaskState;
   /** True when the start policy started the new task at once. */
   started: boolean;
+}
+
+export interface SplitReport {
+  taskId: string;
+  /** In queue order. */
+  created: { key: string; taskId: string; title: string; dependsOn: string[] }[];
+  /** Ids of the tasks the start policy started, new or not. */
+  started: string[];
+  /** One message per step that failed after the split was recorded, each with how to finish it; [] when none did. */
+  unfinished: string[];
+  /** Why the worktree of the split task was not removed; absent when it is gone. */
+  worktreeKept?: string;
 }
 
 export interface QueuedPart {
@@ -328,6 +343,17 @@ export interface FactoryAppApi {
   startOnboarding(input: { hold?: Hold }): NewTaskResult;
   approve(taskId: string, source: GateSource): void;
   reply(taskId: string, text: string, source: GateSource): void;
+  /**
+   * The split proposed at the gate the task waits on. Throws FactoryError when the task is not at the gate of a
+   * proposesSplit stage, has an unread inbox event or has no valid split.
+   */
+  proposedSplit(taskId: string): SplitProposal;
+  /**
+   * Accepts the split proposed at the gate: creates its tasks in the task's place in the queue, makes the tasks that
+   * wait for the task wait for them instead, ends the task as split and applies the start policy. Throws FactoryError,
+   * with nothing created, when proposedSplit does, when the task has a live driver or when one task cannot be created.
+   */
+  split(taskId: string, source: GateSource): SplitReport;
   /** The gate.json of the gate the task waits on. Throws a one-line FactoryError when the task is not awaiting_gate
    * or gate.json is missing, invalid or for another stage; the message names the stage's markdown files. */
   gateQuestions(taskId: string): GateQuestions;
@@ -379,7 +405,7 @@ export interface FactoryAppApi {
   queue(): QueuedTaskView[];
   /** Queued tasks only. Like every queue write, applies the start policy at the end and returns the ids it started. */
   moveQueued(taskId: string, move: QueueMove): string[];
-  /** Any task that is not done or cancelled, also while its agent works. A started task goes on up to the next
+  /** Any task that is not done, cancelled or split, also while its agent works. A started task goes on up to the next
    * stage with waitForDependencies that it has not begun, and waits there in awaiting_tasks; a workflow with no such
    * stage never holds it. Throws FactoryError once the last such stage has begun. */
   addDependency(taskId: string, dependencyId: string): string[];
@@ -395,7 +421,7 @@ export interface FactoryAppApi {
    * Stops a live driver (through the inbox, like stop), marks the task cancelled, drops it from its dependents,
    * force-removes the worktree and local branch, closes the open PR and deletes the remote branch. Steps after the
    * status report failures instead of throwing; a rerun on a cancelled task repeats only unfinished steps.
-   * Throws FactoryError for done tasks, or when the driver does not exit within CANCEL_DRIVER_WAIT_MS.
+   * Throws FactoryError for done and split tasks, or when the driver does not exit within CANCEL_DRIVER_WAIT_MS.
    */
   cancel(taskId: string, input: CancelInput): Promise<CancelReport>;
   /**
@@ -404,7 +430,7 @@ export interface FactoryAppApi {
    * another status, an open PR, commits on the branch, uncommitted changes, or a failed PR lookup.
    */
   done(taskId: string, input: DoneInput): Promise<void>;
-  /** What cancel would remove; throws the same FactoryError as cancel for done tasks. */
+  /** What cancel would remove; throws the same FactoryError as cancel for done and split tasks. */
   previewCancel(taskId: string): Promise<CancelPreview>;
   /**
    * Any status; never starts a queued task. Resolves once state.yaml holds the title. Throws FactoryError for a blank
@@ -413,7 +439,7 @@ export interface FactoryAppApi {
    */
   rename(taskId: string, title: string): Promise<RenameReport>;
   /**
-   * Removes .factory/tasks/<id>/. Allowed when cancelled or done, no driver is alive and the worktree is gone; else
+   * Removes .factory/tasks/<id>/. Allowed when cancelled, done or split, no driver is alive and the worktree is gone; else
    * FactoryError. The local branch stays, and a new task that takes the freed id and the same title cannot reuse it.
    */
   deleteTask(taskId: string): DeleteReport;

@@ -23,8 +23,11 @@ export interface TaskListControl extends FoldControl {
   readonly toggleMode: () => void;
 }
 
+/** Tasks whose parts carry on, so a part says where it came from. */
 function doneTaskIds(views: readonly TaskView[]): ReadonlySet<string> {
-  return new Set(views.filter(view => view.task.status === 'done').map(view => view.task.id));
+  return new Set(
+    views.filter(({ task }) => task.status === 'done' || task.status === 'split').map(view => view.task.id)
+  );
 }
 
 function toggled(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {

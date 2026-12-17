@@ -16,6 +16,7 @@ const STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
   paused: 'paused',
   ready: 'ready',
   cancelled: 'cancelled',
+  split: 'split',
 };
 
 const STATUS_TONES: Readonly<Record<TaskStatus, Tone>> = {
@@ -28,6 +29,7 @@ const STATUS_TONES: Readonly<Record<TaskStatus, Tone>> = {
   paused: 'muted',
   ready: 'muted',
   cancelled: 'muted',
+  split: 'muted',
 };
 
 /** The pill word, e.g. "waiting on you"; a stale driver appends " (stale)". */
@@ -56,7 +58,7 @@ function stageStartedAt(view: TaskView): string | undefined {
   return startedAt;
 }
 
-/** "In stage": time in the current stage, or a done or cancelled task's total wall time; "-" when unknown. */
+/** "In stage": time in the current stage, or a finished task's total wall time; "-" when unknown. */
 export function inStageText(view: TaskView, stages: readonly string[], now: Date): string {
   if (TERMINAL_STATUSES.has(view.task.status)) {
     return shortDuration(taskStats(view.task, stages).total.wallMs);

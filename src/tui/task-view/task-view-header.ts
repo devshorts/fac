@@ -29,13 +29,13 @@ export interface HeaderNote {
 export interface TaskViewHeader {
   readonly id: string;
   readonly title: string;
-  /** Every workflow stage in config order; all 'done' when status is done, none 'current' when cancelled. */
+  /** Every workflow stage in config order; all 'done' when status is done, none 'current' when cancelled or split. */
   readonly stages: readonly StageProgress[];
   /** Join the stages with powerline arrows instead of plain dividers. */
   readonly powerline: boolean;
   /** The pill word, e.g. "blocked", "waiting on you", "running (stale)". */
   readonly status: string;
-  /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim awaiting_tasks/paused/ready/cancelled. */
+  /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim awaiting_tasks/paused/ready/cancelled/split. */
   readonly statusTone: Tone;
   /**
    * undefined unless the task waits for the person or for other tasks, has stopped, or ended because it needed no
@@ -54,6 +54,7 @@ const PILL_WORDS: Record<TaskStatus, string> = {
   failed: 'failed',
   done: 'done',
   cancelled: 'cancelled',
+  split: 'split',
 };
 
 const STATUS_TONES: Record<TaskStatus, Tone> = {
@@ -66,6 +67,7 @@ const STATUS_TONES: Record<TaskStatus, Tone> = {
   failed: 'red',
   done: 'green',
   cancelled: 'dim',
+  split: 'dim',
 };
 
 const RETRY_ACTIONS: readonly NoteKey[] = [
@@ -130,6 +132,7 @@ function noteAbout(view: TaskView, config: ConfiguredWorkflow): HeaderNote | und
     case 'done':
     case 'ready':
     case 'running':
+    case 'split':
       return undefined;
   }
 }

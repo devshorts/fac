@@ -106,6 +106,7 @@ describe('buildHeader', () => {
     { status: 'awaiting_tasks', pill: 'waiting on tasks', tone: 'dim' },
     { status: 'done', pill: 'done', tone: 'green' },
     { status: 'cancelled', pill: 'cancelled', tone: 'dim' },
+    { status: 'split', pill: 'split', tone: 'dim' },
   ] as const)('has no note for a task that is $status, even when the task has one', ({ status, pill, tone }) => {
     const built = header(status, { note: 'working on it' });
 
@@ -162,7 +163,7 @@ describe('buildHeader', () => {
       status: 'awaiting_tasks',
       stage: 'synthesize',
       waitsFor: ['T-001', 'T-002'],
-      waitsForCancelled: ['T-002'],
+      ended: { cancelled: ['T-002'] },
     });
 
     expect(noteRow(buildHeader(view, tuiTestConfig()), 120)).toBe(

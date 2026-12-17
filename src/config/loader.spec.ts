@@ -413,6 +413,21 @@ stages:
     ).toContain('publishesBranch');
   });
 
+  it('accepts proposesSplit on a persona stage with a gate and rejects it with gate auto', () => {
+    const withSplit = (gate: string): string =>
+      WORKFLOW.replace('    persona: planner', `    persona: planner\n    proposesSplit: true\n    gate: ${gate}`);
+
+    fixture.write('personas/planner.yaml', PLANNER);
+    fixture.write('factory.yaml', withSplit('if-needed'));
+    expect(loadFactoryConfig(fixture.paths).workflow.stages[0]).toMatchObject({ proposesSplit: true });
+
+    fixture.write('factory.yaml', withSplit('auto'));
+
+    expect(fixture.configError().message).toContain(
+      'stages.0.proposesSplit: proposesSplit needs gate: human or if-needed'
+    );
+  });
+
   it('accepts a stage gateNote', () => {
     fixture.write(
       'factory.yaml',

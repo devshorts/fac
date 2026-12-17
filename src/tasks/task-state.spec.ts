@@ -27,10 +27,10 @@ describe('isStopped', () => {
 });
 
 describe('isOpen', () => {
-  it('holds for every status but done and cancelled', () => {
+  it('holds for every status but done, cancelled and split', () => {
     const closed = TaskStatusSchema.options.filter(status => !isOpen({ status }));
 
-    expect(closed.toSorted()).toEqual(['cancelled', 'done']);
+    expect(closed.toSorted()).toEqual(['cancelled', 'done', 'split']);
   });
 });
 
@@ -41,6 +41,7 @@ describe('InboxEventSchema', () => {
   it.each([
     ['an old approve line', { type: 'approve', stage: 'plan', at }],
     ['an old reply line', { type: 'reply', stage: 'plan', text: 'Use Redis.', at }],
+    ['a split', { type: 'split', stage: 'plan', tasks: ['T-070', 'T-071'], at, source: 'cli' }],
     ['an approve with a source', { type: 'approve', stage: 'plan', at, source: 'skill' }],
     [
       'a reply with a source and answers',
@@ -56,16 +57,18 @@ describe('InboxEventSchema', () => {
       'an answer without choices',
       { type: 'reply', stage: 'plan', text: 'x', at, answers: [{ ...answered, choices: [] }] },
     ],
+    ['a split into no tasks', { type: 'split', stage: 'plan', tasks: [], at }],
+    ['a split into something else than task ids', { type: 'split', stage: 'plan', tasks: ['store'], at }],
     ['the queue as a gate source', { type: 'approve', stage: 'plan', at, source: 'queue' }],
   ])('rejects %s', (_name, line) => {
     expect(InboxEventSchema.safeParse(line).success).toBe(false);
   });
 });
 
-describe('cancelled', () => {
-  it('accepts cancelled and treats it as resting and terminal', () => {
-    expect(TaskStatusSchema.parse('cancelled')).toBe('cancelled');
-    expect(RESTING_STATUSES.has('cancelled')).toBe(true);
-    expect([...TERMINAL_STATUSES].toSorted()).toEqual(['cancelled', 'done']);
+describe('cancelled and split', () => {
+  it.each(['cancelled', 'split'] as const)('accepts %s and treats it as resting and terminal', status => {
+    expect(TaskStatusSchema.parse(status)).toBe(status);
+    expect(RESTING_STATUSES.has(status)).toBe(true);
+    expect(TERMINAL_STATUSES.has(status)).toBe(true);
   });
 });

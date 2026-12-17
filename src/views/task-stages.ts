@@ -18,12 +18,15 @@ export interface StageProgress {
   readonly state: StageState;
 }
 
-/** Where each stage stands relative to the task's stage: all 'done' when the task is done, none 'current' when cancelled. */
+/**
+ * Where each stage stands relative to the task's stage: all 'done' when the task is done, none 'current' when it is
+ * cancelled or split; the stage that split it is 'done'.
+ */
 export function stageStates(names: readonly string[], task: Pick<TaskState, 'stage' | 'status'>): StageProgress[] {
   const current = names.indexOf(task.stage);
 
   return names.map((name, index) => {
-    if (task.status === 'done' || index < current) {
+    if (task.status === 'done' || index < current || (index === current && task.status === 'split')) {
       return { name, state: 'done' };
     }
 

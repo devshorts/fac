@@ -47,6 +47,7 @@ const ROUTES: Record<TaskStatus, FileChatRoute> = {
   failed: 'say-then-resume',
   done: 'new-task',
   cancelled: 'new-task',
+  split: 'new-task',
 };
 
 describe('fileChatRoute', () => {

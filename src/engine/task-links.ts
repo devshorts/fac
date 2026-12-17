@@ -1,13 +1,13 @@
 import type { StageHold } from '../queue/stage-holds.js';
 import type { TaskState, TaskStatus } from '../tasks/task-state.js';
-import type { TaskView } from './task-view.js';
+import type { EndedDependencies, TaskView } from './task-view.js';
 
 import { tasksById, waitsFor } from '../queue/task-queue.js';
 import { childIdLookup } from '../tasks/task-family.js';
-import { isOpen } from '../tasks/task-state.js';
+import { isOpen, NEVER_DONE_STATUSES } from '../tasks/task-state.js';
 
 /** The TaskView fields that come from other tasks. */
-export type TaskLinks = Pick<TaskView, 'children' | 'stageHold' | 'waitsFor' | 'waitsForCancelled'>;
+export type TaskLinks = Pick<TaskView, 'children' | 'ended' | 'stageHold' | 'waitsFor'>;
 
 /** Looks up the links of any task among `tasks`. */
 export class TaskLinkIndex {
@@ -24,12 +24,13 @@ export class TaskLinkIndex {
 
   of(task: TaskState): TaskLinks {
     const open = isOpen(task) ? waitsFor(task, this.byId) : [];
+    const openIn = (status: TaskStatus): string[] => open.filter(id => this.byId.get(id)?.status === status);
     const stageHold = task.status === 'awaiting_tasks' ? this.holdOf(task) : undefined;
 
     return {
       children: this.childIdsOf(task.id),
       waitsFor: open,
-      waitsForCancelled: open.filter(id => this.byId.get(id)?.status === 'cancelled'),
+      ended: { cancelled: openIn('cancelled'), split: openIn('split') },
       ...(stageHold === undefined ? {} : { stageHold }),
     };
   }
@@ -38,12 +39,9 @@ export class TaskLinkIndex {
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'blocked', 'failed']);
 
 /** Whether the task waits on the person: at a gate, stopped, stale, or waiting for a task that will never be done. */
-export function taskNeedsYou(input: {
-  status: TaskStatus;
-  stale: boolean;
-  waitsForCancelled: readonly string[];
-}): boolean {
-  const { status, stale, waitsForCancelled } = input;
+export function taskNeedsYou(input: { status: TaskStatus; stale: boolean; ended: EndedDependencies }): boolean {
+  const { status, stale, ended } = input;
+  const waitsForever = status === 'awaiting_tasks' && NEVER_DONE_STATUSES.some(ending => ended[ending].length > 0);
 
-  return stale || NEEDS_YOU.has(status) || (status === 'awaiting_tasks' && waitsForCancelled.length > 0);
+  return stale || NEEDS_YOU.has(status) || waitsForever;
 }

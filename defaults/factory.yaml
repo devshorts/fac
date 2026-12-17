@@ -59,6 +59,11 @@
 # optional `sizes`. The stage fails when any of them fails, and goes back once with all their findings.
 # They share the task's worktree, also when they edit it.
 #
+# `proposesSplit: true` on a persona stage with a human or if-needed gate lets the persona write split.json,
+# which proposes separate tasks in place of this one. fac checks the file and always stops at the gate when it
+# is there: `fac split <id>` creates the tasks and ends this one, `fac approve <id>` builds it whole, and
+# `fac reply <id>` asks for changes.
+#
 # `waitForDependencies: true` on a persona or run stage holds a task before that stage until every
 # task it depends on is done. The task is then `awaiting_tasks`: it uses no maxParallel slot and goes on
 # by itself. Set it on the first stage whose work cannot be undone. When no stage sets it, a task that
@@ -148,6 +153,7 @@ stages:
     persona: planner
     gate: if-needed
     sizeCap: { file: plan.md, maxLines: 600, splitFiles: [part-2.md, part-3.md] }
+    proposesSplit: true
     sizes: [medium, large]
 
   - name: plan-review
@@ -292,6 +298,17 @@ stages:
         if [ "$FAC_VAR_AUTO_MERGE" = true ]; then auto_flag=--auto; fi
         # A stage that fails must not leave GitHub free to merge the pull request behind fac's back.
         armed=''
+        # GitHub refuses to queue a pull request that can merge at once, so merge that one directly.
+        merge_pull_request() {
+          queued="$auto_flag"
+          if merge_output="$(gh pr merge "$FAC_BRANCH" --squash $auto_flag 2>&1)"; then return 0; fi
+          case "$merge_output" in
+            *"is in clean status"*) ;;
+            *) return 1 ;;
+          esac
+          queued=''
+          merge_output="$(gh pr merge "$FAC_BRANCH" --squash 2>&1)"
+        }
         trap 'if [ -n "$armed" ]; then gh pr merge "$FAC_BRANCH" --disable-auto >/dev/null 2>&1 || true; fi; if [ -e "$trial" ]; then git worktree remove --force "$trial" >/dev/null 2>&1 || git worktree prune; fi; rm -rf "$scratch"' EXIT
         trap 'exit 1' HUP INT TERM
         head="$(git rev-parse HEAD)"
@@ -368,9 +385,9 @@ stages:
               continue
             fi
           fi
-          if merge_output="$(gh pr merge "$FAC_BRANCH" --squash $auto_flag 2>&1)"; then
+          if merge_pull_request; then
             printf '%s\n' "$merge_output" >&2
-            [ -n "$auto_flag" ] || break
+            [ -n "$queued" ] || break
             armed=true
             # --auto returns once GitHub queues the merge; the steps below need it merged, so wait for it.
             polls=0

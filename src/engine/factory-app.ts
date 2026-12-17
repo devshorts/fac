@@ -1,11 +1,11 @@
 import fs from 'node:fs';
-import path from 'node:path';
 
-import type { FactoryConfig, TaskSize } from '../config/schema.js';
+import type { FactoryConfig } from '../config/schema.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
 import type { ChatLogParser } from '../runners/runner.js';
+import type { SplitProposal } from '../tasks/split-proposal.js';
 import type {
   CancelInput,
   CancelPreview,
@@ -23,6 +23,7 @@ import type {
   ResumeOptions,
   ResumeTarget,
   SayTarget,
+  SplitReport,
   TaskView,
 } from './engine-contracts.js';
 
@@ -36,8 +37,7 @@ import { ChangedFilesReader } from '../git/changed-files-reader.js';
 import { CliGitService } from '../git/cli-git-service.js';
 import { GhPullRequestService } from '../github/gh-pull-request-service.js';
 import { buildPrBody } from '../github/pr-body.js';
-import { snapshotFactoryDir } from '../onboard/factory-snapshot.js';
-import { ONBOARDER_PERSONA, ONBOARDING_FILES } from '../onboard/onboarding-files.js';
+import { ONBOARDER_PERSONA } from '../onboard/onboarding-files.js';
 import { type OnboardingReview, OnboardingReviewReader } from '../onboard/onboarding-review.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
@@ -64,7 +64,6 @@ import {
 import { formatGateReply, resolveGateAnswers } from '../tasks/gate-reply.js';
 import { readPrBodySources } from '../tasks/pr-body-sources.js';
 import { parseArtifactUrl, readTaskArtifact, TASK_ARTIFACT_FILE, type TaskArtifact } from '../tasks/task-artifact.js';
-import { briefHeading, TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import {
   type AnsweredQuestion,
   ENDABLE_STATUSES,
@@ -74,7 +73,6 @@ import {
   type InboxEvent,
   isQueued,
   type RunRecord,
-  type TaskKind,
   type TaskState,
   type TaskStatus,
   TERMINAL_STATUSES,
@@ -92,13 +90,14 @@ import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
 import { TaskCanceller } from './task-canceller.js';
+import { TaskCreator } from './task-creator.js';
 import { comparedBranch, taskDiffBases } from './task-diff-bases.js';
 import { type TaskEntry, TaskEntryCache } from './task-entry-cache.js';
 import { TaskLinkIndex, type TaskLinks, taskNeedsYou } from './task-links.js';
 import { TaskPartQueuer } from './task-part-queuer.js';
 import { TaskQueueService } from './task-queue-service.js';
 import { TaskRenamer } from './task-renamer.js';
-import { taskSlug } from './task-slug.js';
+import { TaskSplitter } from './task-splitter.js';
 import { configForTask } from './task-workflow.js';
 
 export interface FactoryAppDeps extends DriverDeps {
@@ -135,34 +134,16 @@ const ONBOARD_BRIEF =
   'Read this repo and draft what fac needs to work in it: context docs, notes for the shipped personas, and the ' +
   'setup, check and deploy values for factory.yaml. Nothing in .factory/ changes until the human approves.';
 
-interface NewTaskPlan {
-  id: string;
-  title: string;
-  brief: string;
-  kind: TaskKind;
-  size: TaskSize | undefined;
-  queueRank: string;
-  dependsOn: string[];
-  hold?: Hold;
-  parent?: string;
-}
-
-type QueueFields = Pick<NewTaskPlan, 'dependsOn' | 'hold' | 'queueRank' | 'size'>;
-
-/** What createTask made in git before it failed; undefined fields were not created. */
-interface CreatedGitObjects {
-  /** Set once `git worktree add -b <branch>` succeeded, i.e. this call created the branch. */
-  branch?: string;
-}
-
 /** The facade the CLI, TUI and skill use. Mutations go through the inbox; a driver applies them. */
 export class FactoryApp implements FactoryAppApi {
   readonly config: FactoryConfig;
   readonly paths: FactoryAppDeps['paths'];
   private readonly canceller: TaskCanceller;
+  private readonly creator: TaskCreator;
   private readonly entries: TaskEntryCache;
   private readonly noChangeCheck: NoChangeCheck;
   private readonly renamer: TaskRenamer;
+  private readonly splitter: TaskSplitter;
   private readonly taskQueue: TaskQueueService;
 
   constructor(private readonly deps: FactoryAppDeps) {
@@ -179,6 +160,8 @@ export class FactoryApp implements FactoryAppApi {
     });
 
     this.canceller = new TaskCanceller({ ...deps, queue: this.taskQueue });
+    this.creator = new TaskCreator(deps);
+    this.splitter = new TaskSplitter({ ...deps, queue: this.taskQueue, creator: this.creator });
 
     this.renamer = new TaskRenamer({
       ...deps,
@@ -394,7 +377,7 @@ export class FactoryApp implements FactoryAppApi {
     const queueRank = this.taskQueue.reserveBottomRank();
     const id = this.deps.store.allocateId();
 
-    const task = this.createTaskOrDiscard({
+    const task = this.creator.create({
       id,
       title,
       brief: input.brief,
@@ -436,6 +419,10 @@ export class FactoryApp implements FactoryAppApi {
 
   previewCancel(taskId: string): Promise<CancelPreview> {
     return this.canceller.preview(taskId);
+  }
+
+  proposedSplit(taskId: string): SplitProposal {
+    return this.splitter.proposedSplit(taskId);
   }
 
   queue(): QueuedTaskView[] {
@@ -515,8 +502,8 @@ export class FactoryApp implements FactoryAppApi {
   say(taskId: string, text: string): SayTarget {
     const body = this.requireText(text, 'say');
     const task = this.load(taskId);
-    if (task.status === 'cancelled') {
-      throw new FactoryError(`Nothing would hear this: ${taskId} is cancelled.`);
+    if (task.status === 'cancelled' || task.status === 'split') {
+      throw new FactoryError(`Nothing would hear this: ${taskId} is ${task.status}.`);
     }
     if (hearsBriefMessages(task)) {
       this.sendToBriefAgent(taskId, body);
@@ -540,6 +527,10 @@ export class FactoryApp implements FactoryAppApi {
     return this.startQueued();
   }
 
+  split(taskId: string, source: GateSource): SplitReport {
+    return this.splitter.split(taskId, source);
+  }
+
   startOnboarding(input: { hold?: Hold }): NewTaskResult {
     if (!this.config.personas.has(ONBOARDER_PERSONA)) {
       throw new FactoryError(
@@ -552,7 +543,7 @@ export class FactoryApp implements FactoryAppApi {
     const queueRank = this.taskQueue.reserveBottomRank();
     const id = this.deps.store.allocateId();
 
-    const task = this.createTaskOrDiscard({
+    const task = this.creator.create({
       id,
       title: ONBOARD_TITLE,
       brief: ONBOARD_BRIEF,
@@ -643,58 +634,6 @@ export class FactoryApp implements FactoryAppApi {
     });
   }
 
-  /** Onboarding proposes baseBranch, so an onboard task starts from whatever is checked out. */
-  private baseRefName(kind: TaskKind): string {
-    return kind === 'onboard' ? 'HEAD' : this.config.workflow.baseBranch;
-  }
-
-  private createTask(plan: NewTaskPlan, onWorktreeAdded: (branch: string) => void): TaskState {
-    const { store, git, paths, config } = this.deps;
-    const slug = taskSlug(plan.title);
-    const branch = `${config.workflow.branchPrefix}${plan.id}${slug === '' ? '' : `-${slug}`}`;
-    const baseRef = git.revParse(paths.repoRoot, this.baseRefName(plan.kind));
-    const worktree = paths.relativeWorktree(plan.id);
-    git.addWorktree({ repoRoot: paths.repoRoot, worktreePath: paths.absolute(worktree), branch, baseRef });
-    onWorktreeAdded(branch);
-    store.writeTaskFile(plan.id, TASK_BRIEF_FILE, `${briefHeading(plan.title)}\n\n${plan.brief}`);
-    if (plan.kind === 'onboard') {
-      snapshotFactoryDir({
-        factoryDir: paths.factoryDir,
-        target: path.join(paths.taskDir(plan.id), ONBOARDING_FILES.current),
-      });
-    }
-
-    const state = this.initialState(
-      {
-        id: plan.id,
-        title: plan.title,
-        kind: plan.kind,
-        branch,
-        worktree,
-        baseRef,
-        ...(plan.parent === undefined ? {} : { parent: plan.parent }),
-      },
-      plan
-    );
-
-    store.init(state);
-
-    return state;
-  }
-
-  private createTaskOrDiscard(plan: NewTaskPlan): TaskState {
-    const created: CreatedGitObjects = {};
-    try {
-      return this.createTask(plan, branch => {
-        created.branch = branch;
-      });
-    } catch (error) {
-      this.discardTask(plan.id, created);
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new FactoryError(`Could not create ${plan.id}: ${reason}`);
-    }
-  }
-
   private currentGate(task: TaskState): GateQuestions {
     const read = this.readStageGate(task);
     if (read.kind === 'ok') {
@@ -713,29 +652,6 @@ export class FactoryApp implements FactoryAppApi {
 
   private decisionsOf(task: TaskState): DecisionEntry[] {
     return buildDecisionLog(task.id, this.inboxEvents(task.id));
-  }
-
-  /** Best effort: the original failure is what the user needs to see, so cleanup errors are not rethrown. */
-  private discardTask(taskId: string, created: CreatedGitObjects): void {
-    const { paths, git } = this.deps;
-    if (created.branch !== undefined) {
-      try {
-        git.removeWorktree({
-          repoRoot: paths.repoRoot,
-          worktreePath: paths.absolute(paths.relativeWorktree(taskId)),
-          force: true,
-        });
-      } catch {
-        // The task folder below is still removed; a leftover worktree shows in `git worktree list`.
-      }
-
-      try {
-        git.deleteBranch({ repoRoot: paths.repoRoot, branch: created.branch, force: true });
-      } catch {
-        // Git refuses while the worktree above still exists; a leftover branch shows in `git branch`.
-      }
-    }
-    fs.rmSync(paths.taskDir(taskId), { recursive: true, force: true });
   }
 
   private entry(task: TaskState): TaskEntry {
@@ -769,35 +685,6 @@ export class FactoryApp implements FactoryAppApi {
     const { inboxCursor } = this.load(taskId);
 
     return this.deps.store.readInbox(taskId, inboxCursor).events.some(event => event.type === 'cancel');
-  }
-
-  private initialState(
-    input: Pick<TaskState, 'baseRef' | 'branch' | 'id' | 'kind' | 'parent' | 'title' | 'worktree'>,
-    queue: QueueFields
-  ): TaskState {
-    const first = configForTask(this.config, input).workflow.stages[0];
-    if (first === undefined) {
-      throw new FactoryError('The workflow has no stages; add one to .factory/factory.yaml');
-    }
-    const now = this.nowIso();
-
-    return {
-      ...input,
-      stage: first.name,
-      status: 'ready',
-      setupDone: false,
-      loops: {},
-      conflictLoops: {},
-      cycles: 0,
-      inboxCursor: 0,
-      runs: [],
-      ...(queue.size === undefined ? {} : { size: { value: queue.size, source: 'given' as const } }),
-      queueRank: queue.queueRank,
-      dependsOn: queue.dependsOn,
-      ...(queue.hold === undefined ? {} : { hold: queue.hold }),
-      createdAt: now,
-      updatedAt: now,
-    };
   }
 
   private load(taskId: string): TaskState {
@@ -1009,7 +896,7 @@ export class FactoryApp implements FactoryAppApi {
       driverAlive,
       ...(driver?.startedAt === undefined ? {} : { driverStartedAt: driver.startedAt }),
       stale,
-      needsYou: taskNeedsYou({ status, stale, waitsForCancelled: links.waitsForCancelled }),
+      needsYou: taskNeedsYou({ ...links, status, stale }),
     };
 
     return entry.briefChat !== undefined && this.deps.store.isBriefUpdateRunning(id)

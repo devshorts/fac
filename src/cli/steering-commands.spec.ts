@@ -10,6 +10,7 @@ import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { GhDriverHarness, type GhDriverHarnessOptions } from '../testing/gh-driver-harness.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
+import { SplitFixture } from '../testing/split-fixture.js';
 import { buildProgram } from './program.js';
 
 const harnesses: DriverHarness[] = [];
@@ -162,6 +163,50 @@ describe('fac resume with an open dependency', () => {
 
     expect(context.out).toEqual(['Resumed T-002.']);
     expect(h.app.inboxEvents('T-002')).toEqual([{ type: 'resume', at: anyString() }]);
+  });
+});
+
+describe('fac split', () => {
+  it('prints each new task with what it waits for, and a worktree it keeps', async () => {
+    const f = new SplitFixture();
+    const parent = await f.propose(f.h.newTask(), { key: 'store' }, { key: 'page', dependsOn: ['store'] });
+    f.h.repo.writeFile(`${parent.worktree}/notes.txt`, 'mine');
+    const context = new RecordingCliContext(f.h.app);
+
+    await buildProgram(context).parseAsync(['split', parent.id, '--source', 'skill'], { from: 'user' });
+
+    expect(context.out).toEqual([
+      [
+        'Split T-001 into 2 tasks:',
+        'T-002 Add store',
+        'T-003 Add page (waits for T-002)',
+        'Kept the worktree of T-001: it has uncommitted changes. Remove it with `fac clean T-001`; ' +
+          'commit its changes first, or add --force to discard them.',
+      ].join('\n'),
+    ]);
+
+    expect(f.h.app.decisionLog(parent.id)).toMatchObject([{ kind: 'split', source: 'skill' }]);
+  });
+
+  it('prints what stays unfinished', async () => {
+    const f = new SplitFixture();
+    const parent = await f.propose(f.h.newTask(), { key: 'store' }, { key: 'page' });
+    f.h.starter.failWith = new Error('spawn failed');
+    const context = new RecordingCliContext(f.h.app);
+
+    await buildProgram(context).parseAsync(['split', parent.id], { from: 'user' });
+
+    expect(context.out.join('\n')).toContain('\nCould not start the new tasks: spawn failed.');
+  });
+
+  it('fails for a task without a proposed split', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+    const context = new RecordingCliContext(h.app);
+
+    await expect(buildProgram(context).parseAsync(['split', task.id], { from: 'user' })).rejects.toThrow(
+      'Cannot split T-001: it is ready'
+    );
   });
 });
 

@@ -1,4 +1,4 @@
-import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
+import type { FactoryAppApi, SplitReport, TaskView } from '../engine/engine-contracts.js';
 import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, ExampleSpec, Invocation, OptionSpec } from './command-spec.js';
 
@@ -34,6 +34,19 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
 
       return `Approved ${invocation.text(0)}.`;
     },
+  },
+  {
+    name: 'split',
+    description:
+      'Accept the split a task proposes at its gate: create one task per part in its place in the queue, and end the ' +
+      'task; `fac approve` builds it whole instead',
+    arguments: [ID_ARGUMENT],
+    options: [SOURCE_OPTION],
+    examples: [
+      { run: 'fac split T-001', explain: 'Create the tasks the plan proposes; none is created when one fails' },
+      { run: 'fac split T-001 --source skill', explain: 'Accept the split from a Claude session' },
+    ],
+    apply: (app, invocation) => splitText(app.split(invocation.text(0), requestSource(invocation))),
   },
   {
     name: 'reply',
@@ -104,6 +117,24 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
     },
   },
 ];
+
+function splitText({ taskId, created, unfinished, worktreeKept }: SplitReport): string {
+  const tasks = created.map(({ taskId: id, title, dependsOn }) => {
+    const waits = dependsOn.length === 0 ? '' : ` (waits for ${dependsOn.join(', ')})`;
+
+    return `${id} ${title}${waits}`;
+  });
+
+  const kept =
+    worktreeKept === undefined
+      ? []
+      : [
+          `Kept the worktree of ${taskId}: ${worktreeKept}. Remove it with \`fac clean ${taskId}\`; ` +
+            'commit its changes first, or add --force to discard them.',
+        ];
+
+  return [`Split ${taskId} into ${created.length} tasks:`, ...tasks, ...unfinished, ...kept].join('\n');
+}
 
 export function steeringCommands(context: CliContext): CommandSpec[] {
   const steers = SIMPLE_STEERS.flatMap(steer => {
@@ -326,7 +357,8 @@ function renameCommand(context: CliContext): CommandSpec {
 function deleteCommand(context: CliContext): CommandSpec {
   return {
     name: 'delete',
-    description: 'Remove the folder of a cancelled or done task (.factory/tasks/<id>/); its history goes with it',
+    description:
+      'Remove the folder of a cancelled, done or split task (.factory/tasks/<id>/); its history goes with it',
     group: 'Steering',
     arguments: [ID_ARGUMENT],
     examples: [

@@ -78,7 +78,7 @@ describe('currentWork', () => {
     { options: { status: 'ready' }, waitsFor: 'its turn to start' },
     { options: { status: 'ready', queueRank: 'a0' }, waitsFor: 'its turn to start' },
     {
-      options: { status: 'awaiting_tasks', waitsFor: ['T-002', 'T-003'], waitsForCancelled: ['T-003'] },
+      options: { status: 'awaiting_tasks', waitsFor: ['T-002', 'T-003'], ended: { cancelled: ['T-003'] } },
       waitsFor: 'T-002, T-003 (cancelled)',
     },
     {
@@ -91,6 +91,7 @@ describe('currentWork', () => {
     { options: { status: 'failed' }, waitsFor: 'you to say what to change' },
     { options: { status: 'done' }, waitsFor: 'nothing: the task is done' },
     { options: { status: 'cancelled' }, waitsFor: 'nothing: the task is cancelled' },
+    { options: { status: 'split' }, waitsFor: 'nothing: the task is split' },
   ])('waits for $waitsFor', ({ options, waitsFor }) => {
     expect(workOf({ stage: 'cook', ...options })).toMatchObject({ running: [], waitsFor });
   });
@@ -102,6 +103,7 @@ describe('currentWork', () => {
   it.each([
     { status: 'done', stage: 'serve' },
     { status: 'cancelled', stage: 'cook' },
+    { status: 'split', stage: 'cook' },
     { status: 'running', stage: 'serve' },
   ] as const)('has no next stage when the task is $status at $stage', ({ status, stage }) => {
     expect(workOf({ status, stage }).next).toBeUndefined();

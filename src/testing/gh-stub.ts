@@ -40,6 +40,11 @@ const REQUIRED_CHECKS_EXIT_FILE = 'required-checks-exit';
 /** Holds how many more `pr checks` calls report a pending check. */
 const PENDING_CHECKS_FILE = 'pending-checks';
 
+/** While this file sits next to the stub, `pr merge --auto` fails as GitHub does when the PR can merge at once. */
+const CLEAN_STATUS_FILE = 'clean-status';
+
+const CLEAN_STATUS = 'GraphQL: Pull request Pull request is in clean status (enablePullRequestAutoMerge)';
+
 const BASE_BRANCH_MODIFIED = 'GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)';
 
 function prViewScript(options: GhStubOptions): string {
@@ -109,6 +114,14 @@ case "$1 $2" in
       echo "${BASE_BRANCH_MODIFIED}" >&2
       exit 1
     fi
+    case " $* " in
+      *" --auto "*)
+        if [ -e "$dir/${CLEAN_STATUS_FILE}" ]; then
+          echo "${CLEAN_STATUS}" >&2
+          exit 1
+        fi
+        ;;
+    esac
     ;;
   "pr close") ${prClose} ;;
   "pr edit") ${prEdit} ;;
@@ -158,6 +171,11 @@ export class GhStub extends RecordingProgramStub {
   /** Makes the next `count` calls of `pr merge` fail because the base branch moved. */
   raceMerges(count: number): void {
     fs.writeFileSync(path.join(this.binDir, MERGE_RACES_FILE), String(count));
+  }
+
+  /** Makes every later `pr merge --auto` fail because the PR can merge at once. */
+  refuseAutoMerge(): void {
+    fs.writeFileSync(path.join(this.binDir, CLEAN_STATUS_FILE), '');
   }
 
   /** Makes `pr checks` print `output` and exit with `exitCode`, as gh does: 0 passed, 1 failed, 8 pending. */

@@ -68,6 +68,15 @@ prompt: |
     criteria and the contracts it takes from the earlier parts. It must make sense on its own.
   If a part file exists from an earlier run and the plan no longer needs it, rewrite it to empty content.
 
+  Only when brief.md or a human reply asks for separate tasks, propose them instead of writing parts, unless
+  the reply turns the split down. The size of the change alone is no reason.
+  - In the task folder, write split.json and the brief file of each task, as the Proposed split section of
+    this prompt describes. Put in dependsOn every entry or task whose work the new task needs.
+  - Then write no part files and no `## Parts` section, and keep plan.md a plan for the whole task: a person
+    may still choose to build it whole.
+  - Add a `## Proposed split` section after Risks that says why the work divides this way. fac reads only
+    split.json, so the two must agree.
+
   Settle every open point yourself: take the option you would recommend and record it under Assumptions.
   End with `NEEDS_HUMAN: NO`. The one exception is a step that destroys existing data or breaks a released
   contract and that brief.md does not ask for: describe it under Risks and end with `NEEDS_HUMAN: YES`.

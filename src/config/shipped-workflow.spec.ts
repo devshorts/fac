@@ -6,7 +6,7 @@ import type { Gate } from './schema.js';
 
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { packageDefaultsDir } from './init.js';
-import { conflictWaitOf, publishesBranch, sizeCapOf, waitsForDependencies } from './schema.js';
+import { canProposeSplit, conflictWaitOf, publishesBranch, sizeCapOf, waitsForDependencies } from './schema.js';
 
 const SHIPPED_GATES: Record<string, Gate> = {
   intake: 'auto',
@@ -234,6 +234,14 @@ describe('shipped workflow', () => {
 
     expect(header).toContain('gateNote');
     expect(header).toContain('FAC_PR_NUMBER');
+  });
+
+  it('lets only the plan stage propose a split, and documents the setting', () => {
+    const { stages } = ShippedConfig.load().workflow;
+
+    expect(stages.filter(canProposeSplit).map(stage => stage.name)).toEqual(['plan']);
+    expect(shippedHeader()).toContain('proposesSplit: true');
+    expect(shippedHeader()).toContain('fac split <id>');
   });
 
   it('documents briefPersona in the shipped factory.yaml', () => {

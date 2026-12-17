@@ -8,7 +8,7 @@ export interface RunChat {
   readonly items: readonly AgentChatItem[];
 }
 
-export type YouEventType = 'approve' | 'message' | 'reply';
+export type YouEventType = 'approve' | 'message' | 'reply' | 'split';
 
 export type ChatEntry =
   | {
@@ -38,6 +38,11 @@ function youEntries(events: readonly InboxEvent[], runs: readonly RunRecord[]): 
         return [{ kind: 'you', type: 'approve', at: event.at, stage: event.stage, text: undefined }];
       case 'reply':
         return [{ kind: 'you', type: 'reply', at: event.at, stage: event.stage, text: event.text }];
+      case 'split': {
+        const text = `split into ${event.tasks.join(', ')}`;
+
+        return [{ kind: 'you', type: 'split', at: event.at, stage: event.stage, text }];
+      }
       case 'message':
         return [{ kind: 'you', type: 'message', at: event.at, stage: stageAt(runs, event.at), text: event.text }];
       case 'cancel':
@@ -65,7 +70,7 @@ function agentEntries(runChat: RunChat): ChatEntry[] {
 }
 
 /**
- * Your messages, replies and approvals plus every agent turn, oldest first. Agent items carry their run's
+ * Your messages, replies, approvals and splits plus every agent turn, oldest first. Agent items carry their run's
  * start time, so a message sent during a run sorts after that run's items.
  */
 export function buildChat(events: readonly InboxEvent[], runChats: readonly RunChat[]): ChatEntry[] {

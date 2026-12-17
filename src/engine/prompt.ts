@@ -6,6 +6,7 @@ import type { BuildPrompt, PromptInput } from './engine-contracts.js';
 
 import { personaOutputs } from '../config/schema.js';
 import { GATE_QUESTIONS_CONTRACT, GATE_QUESTIONS_EXAMPLE } from '../tasks/gate-questions.js';
+import { SPLIT_CONTRACT, SPLIT_EXAMPLE, SPLIT_FILE } from '../tasks/split-proposal.js';
 import { plannedSizeLines } from './size-cap.js';
 
 function systemPrompt(input: PromptInput): string {
@@ -171,6 +172,30 @@ function gateQuestionsSection(input: PromptInput): string | undefined {
   ]);
 }
 
+function proposedSplitSection(input: PromptInput): string | undefined {
+  if (input.stage.proposesSplit !== true) {
+    return undefined;
+  }
+
+  return section('Proposed split', [
+    `To propose that separate tasks do this work in place of this one, write ${path.join(input.taskDir, SPLIT_FILE)}`,
+    'and the brief file of each task. When you propose no split, do not write it.',
+    `Any earlier ${SPLIT_FILE} is deleted before this run, so write it again every time.`,
+    'fac checks the file and creates the tasks only when a person accepts it. fac stops the task for approval itself;',
+    'use `NEEDS_HUMAN: YES` only for other questions.',
+    '',
+    '```ts',
+    SPLIT_CONTRACT,
+    '```',
+    '',
+    'Example:',
+    '',
+    '```json',
+    JSON.stringify(SPLIT_EXAMPLE, null, 2),
+    '```',
+  ]);
+}
+
 function factsSection(input: PromptInput): string | undefined {
   const entries = Object.entries(input.env).sort(([a], [b]) => a.localeCompare(b));
   if (entries.length === 0) {
@@ -212,6 +237,7 @@ function firstMessage(input: PromptInput): string {
     plannedSizeSection(input),
     signalsSection(input),
     gateQuestionsSection(input),
+    proposedSplitSection(input),
     factsSection(input),
     contextSection(input),
     feedbackSection(input),

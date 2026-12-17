@@ -50,6 +50,20 @@ describe('shipped planner persona', () => {
     expect(prompt).toContain('as the Planned size section');
   });
 
+  it('proposes separate tasks only when the brief or a reply asks for them', () => {
+    const prompt = ShippedConfig.load().personas.get('planner')?.prompt.replace(/\s+/g, ' ');
+
+    for (const phrase of [
+      'Only when brief.md or a human reply asks for separate tasks',
+      'write split.json and the brief file of each task',
+      'write no part files',
+      'keep plan.md a plan for the whole task',
+      '## Proposed split',
+    ]) {
+      expect(prompt).toContain(phrase);
+    }
+  });
+
   it('runs on opus', () => {
     expect(ShippedConfig.load().personas.get('planner')?.model).toBe('opus');
   });

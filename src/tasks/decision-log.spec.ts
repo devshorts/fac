@@ -54,6 +54,19 @@ describe('buildDecisionLog', () => {
     expect(entry).toEqual({ taskId: 'T-020', at: AT, kind: 'approve', stage: 'plan', source: 'skill' });
   });
 
+  it('reads a split with the tasks it made', () => {
+    const entry = only({ type: 'split', stage: 'plan', tasks: ['T-021', 'T-022'], at: AT, source: 'cli' });
+
+    expect(entry).toEqual({
+      taskId: 'T-020',
+      at: AT,
+      kind: 'split',
+      stage: 'plan',
+      source: 'cli',
+      tasks: ['T-021', 'T-022'],
+    });
+  });
+
   it('reads a pause with its reason', () => {
     const entry = only({ type: 'pause', at: AT, source: 'queue', reason: 'waits for T-012' });
 

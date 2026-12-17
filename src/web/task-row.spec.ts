@@ -108,7 +108,7 @@ describe('buildTaskRow over a fake app', () => {
 
   it('tells how to go on without a cancelled dependency', () => {
     const app = new FakeFactoryApp(new FactoryPaths('/nowhere'), [
-      taskView('T-002', { status: 'awaiting_tasks', waitsFor: ['T-001', 'T-003'], waitsForCancelled: ['T-001'] }),
+      taskView('T-002', { status: 'awaiting_tasks', waitsFor: ['T-001', 'T-003'], ended: { cancelled: ['T-001'] } }),
     ]);
 
     const row = buildTaskRow(app, new RunLogCaches(app), readTaskRowSource(app, app.getTask('T-002')));
@@ -118,6 +118,23 @@ describe('buildTaskRow over a fake app', () => {
     expect(row.next).toEqual({
       kind: 'none',
       note: 'T-001 is cancelled, so it will never be done. To go on without it, run `fac queue after T-002 T-001 --remove`.',
+    });
+  });
+
+  it('tells how to go on without a dependency that was split', () => {
+    const app = new FakeFactoryApp(new FactoryPaths('/nowhere'), [
+      taskView('T-002', { status: 'awaiting_tasks', waitsFor: ['T-001'], ended: { split: ['T-001'] } }),
+    ]);
+
+    const row = buildTaskRow(app, new RunLogCaches(app), readTaskRowSource(app, app.getTask('T-002')));
+
+    expect(row.waiting).toBe('T-001 split');
+
+    expect(row.next).toEqual({
+      kind: 'none',
+      note:
+        'T-001 was split, so it will never be done. Run `fac queue after T-002 <part>` for each part to wait for. ' +
+        'To go on without it, run `fac queue after T-002 T-001 --remove`.',
     });
   });
 

@@ -15,7 +15,7 @@ import type {
   TaskView,
 } from '../engine/engine-contracts.js';
 import type { ResumeTarget } from '../engine/resume-target.js';
-import type { BriefChatView } from '../engine/task-view.js';
+import type { BriefChatView, EndedDependencies } from '../engine/task-view.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
@@ -39,6 +39,7 @@ import { taskNeedsYou } from '../engine/task-links.js';
 import { orderQueue, planMove, queueEntries, type QueueMove, withRanks } from '../queue/task-queue.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
 import { buildDecisionLog, type DecisionEntry, newestFirst } from '../tasks/decision-log.js';
+import { SPLIT_EXAMPLE } from '../tasks/split-proposal.js';
 import { sampleChangeSet } from './changed-file-fixtures.js';
 import { FakeRunner } from './fake-runner.js';
 import { UnsuppliedFactoryApp } from './unsupplied-factory-app.js';
@@ -60,8 +61,8 @@ export interface TaskViewOptions {
   dependsOn?: string[];
   /** Defaults to []. */
   waitsFor?: string[];
-  /** Defaults to []. */
-  waitsForCancelled?: string[];
+  /** Each list defaults to []. */
+  ended?: Partial<EndedDependencies>;
   stageHold?: StageHold;
   heldSince?: string;
   parent?: string;
@@ -83,7 +84,7 @@ const CREATED_AT = '2026-01-01T00:00:00.000Z';
 export function taskView(id: string, options: TaskViewOptions): TaskView {
   const stale = options.stale ?? false;
   const runs = options.runs ?? [];
-  const waitsForCancelled = options.waitsForCancelled ?? [];
+  const ended = { cancelled: [], split: [], ...options.ended };
   const driverAlive = options.driverAlive ?? (options.status === 'running' && !stale);
 
   return {
@@ -118,13 +119,13 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
     ...(driverAlive ? { driverStartedAt: options.driverStartedAt ?? CREATED_AT } : {}),
     stale,
     lastRun: runs.at(-1),
-    needsYou: taskNeedsYou({ status: options.status, stale, waitsForCancelled }),
+    needsYou: taskNeedsYou({ status: options.status, stale, ended }),
     gate: 'if-needed',
     ...(options.artifactUrl === undefined ? {} : { artifactUrl: options.artifactUrl }),
     boardsUnpublished: options.boardsUnpublished ?? false,
     children: [],
     waitsFor: options.waitsFor ?? [],
-    waitsForCancelled,
+    ended,
     ...(options.stageHold === undefined ? {} : { stageHold: options.stageHold }),
     ...(options.gateQuestionCount === undefined ? {} : { gateQuestionCount: options.gateQuestionCount }),
     ...(options.briefChat === undefined ? {} : { briefChat: options.briefChat }),
@@ -260,6 +261,8 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
   override readonly previewCancel = vi.fn<(taskId: string) => Promise<CancelPreview>>(taskId =>
     Promise.resolve({ taskId, worktree: true, branch: true })
   );
+  /** Proposes SPLIT_EXAMPLE for any task. */
+  override readonly proposedSplit = vi.fn<FactoryAppApi['proposedSplit']>(() => SPLIT_EXAMPLE);
   override readonly recordArtifact = vi.fn<(taskId: string, url: string) => string | undefined>();
   override readonly removeDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
   /** Reports success and changes no view. */
@@ -277,6 +280,16 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
     return 'stage';
   });
   override readonly setHold = vi.fn<(taskId: string, hold: Hold | undefined) => string[]>(() => []);
+  /** Reports two new tasks, T-002 and T-003, and changes no view. */
+  override readonly split = vi.fn<FactoryAppApi['split']>(taskId => ({
+    taskId,
+    created: [
+      { key: 'store', taskId: 'T-002', title: 'Add store', dependsOn: [] },
+      { key: 'page', taskId: 'T-003', title: 'Add page', dependsOn: ['T-002'] },
+    ],
+    started: [],
+    unfinished: [],
+  }));
   override readonly startQueued = vi.fn<() => string[]>(() => []);
   /** Reports every task as released at once. */
   override readonly startWhenReleased = vi.fn<(taskId: string) => Promise<void>>(() => Promise.resolve());

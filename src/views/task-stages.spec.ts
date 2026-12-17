@@ -33,6 +33,7 @@ describe('stageStates', () => {
     ['blocked', ['done', 'current', 'future']],
     ['done', ['done', 'done', 'done']],
     ['cancelled', ['done', 'future', 'future']],
+    ['split', ['done', 'done', 'future']],
   ])('places the stages of a %s task', (status, states) => {
     const stages = stageStates(['plan', 'build', 'pr'], { status, stage: 'build' });
 

@@ -11,10 +11,11 @@ function fakeApp(): FakeFactoryApp {
 
 describe('taskView', () => {
   it.each(TaskStatusSchema.options)("follows the engine's needsYou rule for %s", status => {
-    for (const waitsForCancelled of [[], ['T-002']]) {
-      const view = taskView('T-001', { status, waitsFor: waitsForCancelled, waitsForCancelled });
+    for (const cancelled of [[], ['T-002']]) {
+      const ended = { cancelled, split: [] };
+      const view = taskView('T-001', { status, waitsFor: cancelled, ended });
 
-      expect(view.needsYou).toBe(taskNeedsYou({ status, stale: false, waitsForCancelled }));
+      expect(view.needsYou).toBe(taskNeedsYou({ status, stale: false, ended }));
     }
   });
 });

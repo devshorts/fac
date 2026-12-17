@@ -15,11 +15,11 @@ function emptyText(all: readonly TaskRow[] | undefined, visible: readonly TaskRo
   }
 
   return visible?.length === 0
-    ? 'Every task is done or cancelled. Check Show done and cancelled to list them.'
+    ? 'Every task is done, cancelled or split. Check Show done, cancelled and split to list them.'
     : undefined;
 }
 
-/** The task table; done and cancelled tasks stay hidden until the toggle is checked. */
+/** The task table; done, cancelled and split tasks stay hidden until the toggle is checked. */
 export function TasksSection(props: {
   stages: readonly string[];
   rows: readonly TaskRow[] | undefined;
@@ -47,7 +47,7 @@ export function TasksSection(props: {
               setShowFinished(event.target.checked);
             }}
           />{' '}
-          Show done and cancelled ({finishedCount})
+          Show done, cancelled and split ({finishedCount})
         </label>
       </div>
       {visible === undefined && <div className="muted">Loading tasks...</div>}

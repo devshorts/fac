@@ -632,7 +632,7 @@ function cancelCases(): InboxCase[] {
     absent: ['pendingFeedback' as const],
   }));
 
-  const ignoredCases = (['done', 'cancelled'] as const).map(status => ({
+  const ignoredCases = (['done', 'cancelled', 'split'] as const).map(status => ({
     name: `cancel while ${status} is ignored`,
     task: { stage: 'build', status },
     event: { type: 'cancel' as const, at: AT, source: 'tui' as const },
@@ -729,6 +729,34 @@ describe('applyInboxEvent', () => {
     ...haltCases(),
     ...resumeCases(),
     ...resumeFromCases(),
+    {
+      name: 'split at the matching gate ends the task and names its parts',
+      task: {
+        stage: 'review',
+        status: 'awaiting_gate',
+        note: 'waiting',
+        pendingFeedback: 'fix it',
+        gateHeldByFac: true,
+      },
+      event: { type: 'split', stage: 'review', tasks: ['T-070', 'T-071'], at: AT, source: 'cli' },
+      expected: { stage: 'review', status: 'split', note: 'split into T-070, T-071', updatedAt: FIXTURE_NOW },
+      effect: NONE,
+      absent: ['gateHeldByFac', 'pendingFeedback'],
+    },
+    {
+      name: 'split for another stage is ignored',
+      task: { stage: 'review', status: 'awaiting_gate' },
+      event: { type: 'split', stage: 'synth', tasks: ['T-070'], at: AT },
+      expected: { stage: 'review', status: 'awaiting_gate', updatedAt: FIXTURE_CREATED_AT },
+      effect: NONE,
+    },
+    {
+      name: 'split away from a gate is ignored',
+      task: { stage: 'review', status: 'running' },
+      event: { type: 'split', stage: 'review', tasks: ['T-070'], at: AT },
+      expected: { stage: 'review', status: 'running', updatedAt: FIXTURE_CREATED_AT },
+      effect: NONE,
+    },
     ...cancelCases(),
   ];
 

@@ -161,7 +161,7 @@ describe('helpLines', () => {
     const start = text.indexOf('In the approve prompt');
 
     expect(text.slice(start + 1, start + 5).map(line => line.split(/ {2,}/))).toEqual([
-      ['y', 'Approve the gate'],
+      ['y', 'Approve the gate, or create the proposed tasks'],
       ['n/esc', 'Cancel and leave the task unchanged'],
       ['up/k', 'Scroll the file up'],
       ['down/j', 'Scroll the file down'],

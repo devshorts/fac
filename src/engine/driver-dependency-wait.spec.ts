@@ -224,7 +224,7 @@ describe('TaskDriver at a stage with waitForDependencies', () => {
 
     expect(kitchen.h.app.getTask(second)).toMatchObject({
       waitsFor: [first],
-      waitsForCancelled: [first],
+      ended: { cancelled: [first] },
       needsYou: true,
     });
 

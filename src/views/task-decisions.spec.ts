@@ -15,6 +15,7 @@ describe('buildDecisions', () => {
       [
         { type: 'approve', stage: 'plan', at: '2026-01-01T11:00:00.000Z' },
         { type: 'pause', at: '2026-01-01T11:30:00.000Z' },
+        { type: 'split', stage: 'plan', tasks: ['T-002', 'T-003'], at: '2026-01-01T12:00:00.000Z', source: 'cli' },
         { type: 'message', text: 'Keep it small.', at: '2026-01-01T12:30:00.000Z' },
         { type: 'reply', stage: 'design', text: 'Use tabs.\nNot a modal.', at: '2026-01-01T13:00:00.000Z' },
       ],
@@ -23,6 +24,7 @@ describe('buildDecisions', () => {
 
     expect(decisions).toEqual([
       'Approved plan (unknown)',
+      'Split at plan (CLI): into T-002, T-003',
       'Replied at design (unknown): Use tabs.',
       'Tabs, not a modal (designer)',
     ]);

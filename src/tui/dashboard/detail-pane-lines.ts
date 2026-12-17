@@ -103,7 +103,7 @@ function attentionLines({ attention, gatePanel, width }: DetailPaneRequest): rea
     case 'none':
       return [];
     case 'dependencies':
-      return heading(`Waits for ${dependencyIdsLabel(attention.waitsFor, attention.cancelled)}`, width);
+      return heading(`Waits for ${dependencyIdsLabel(attention.waitsFor, attention.ended)}`, width);
     case 'held':
       return heading(`Waits for ${stageHoldSubject(attention.hold, attention.stage)}`, width);
     case 'stale':

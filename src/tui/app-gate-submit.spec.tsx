@@ -144,7 +144,7 @@ describe('a gate with no questions', () => {
 
     await h.press(KEYS.right, 'a');
     expect(h.statusRow().trim()).toBe('Approve plan for T-001? y/n');
-    expect(h.footerRow().trim()).toBe('y approve  n/esc cancel');
+    expect(h.footerRow().trim()).toBe('y confirm  n/esc cancel');
     expect(h.selectedTaskId()).toBe('T-001');
     expect(h.app.approve).not.toHaveBeenCalled();
 

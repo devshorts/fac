@@ -148,10 +148,6 @@ export class TaskCanceller {
     return done('remote-branch', `deleted ${TASK_REMOTE}/${task.branch}`);
   }
 
-  private doneError(taskId: string): FactoryError {
-    return new FactoryError(`Cannot cancel ${taskId}: it is done.`);
-  }
-
   private driverTimeoutError(taskId: string): FactoryError {
     return new FactoryError(
       `The driver of ${taskId} did not exit within ${CANCEL_DRIVER_WAIT_MS / 1000} s; run \`fac cancel ${taskId}\` again.`
@@ -187,9 +183,7 @@ export class TaskCanceller {
     }
     try {
       const task = store.load(taskId);
-      if (task.status === 'done') {
-        throw this.doneError(taskId);
-      }
+      this.requireCanCancel(task);
       const cancelled = event === undefined ? task : this.applyCancel(task, event);
       const inboxCursor = store.readInbox(taskId, cancelled.inboxCursor).nextCursor;
       store.save({ ...cancelled, inboxCursor });
@@ -215,11 +209,15 @@ export class TaskCanceller {
     return done('worktree', `removed ${task.worktree}`);
   }
 
+  private requireCanCancel({ id, status }: TaskState): void {
+    if (status === 'done' || status === 'split') {
+      throw new FactoryError(`Cannot cancel ${id}: it is ${status}.`);
+    }
+  }
+
   private requireCancellable(taskId: string): TaskState {
     const task = this.deps.store.load(taskId);
-    if (task.status === 'done') {
-      throw this.doneError(taskId);
-    }
+    this.requireCanCancel(task);
 
     return task;
   }

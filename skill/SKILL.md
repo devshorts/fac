@@ -24,9 +24,10 @@ This prints an array of TaskView objects. The fields that matter:
 - `task.parent`: the id of the task this one is a part of; absent when it has none
 - `children`: the ids of the tasks that are parts of this one; empty when there are none
 - `needsYou`: true when the task waits on the user (`awaiting_gate`, `blocked`, `failed`, a
-  crashed driver shown as `stale`, or `awaiting_tasks` with a cancelled dependency)
+  crashed driver shown as `stale`, or `awaiting_tasks` with a cancelled or split dependency)
 - `waitsFor`: the ids of the tasks it depends on that are not done; empty when there are none
-- `waitsForCancelled`: the ids in `waitsFor` that are cancelled, so they will never be done
+- `ended`: the ids in `waitsFor` that will never be done, as two lists: `cancelled`, and `split` for those that were split
+  into other tasks
 - `stageHold`: the task that keeps this one out of its stage, as `taskId` and `reason`: `conflict` while that task fixes
   a rebase conflict, `turn` while it is at the stage or goes first; absent when nothing does
 - `gate`: the gate of the current stage (`auto`, `human`, `if-needed`)
@@ -35,8 +36,9 @@ This prints an array of TaskView objects. The fields that matter:
 - `boardsUnpublished`: the current gate has design boards that nobody has published yet
 
 A task in `awaiting_tasks` has started and waits before its next stage until the tasks in `waitsFor` are done. It goes
-on by itself, so it needs the user only when `waitsForCancelled` is not empty: ask whether to drop that dependency with
-`fac queue after <id> <dep> --remove` or to cancel the task.
+on by itself, so it needs the user only when a list in `ended` is not empty: ask whether to drop that dependency with
+`fac queue after <id> <dep> --remove`, to wait for the tasks it was split into (its `children`) instead, or to cancel
+the task.
 
 A task with `stageHold` waits before a stage with `waitForConflicts`, such as merge. It goes on by itself when the other
 task has passed the stage or stopped, or after the stage's time limit (60 minutes by default), so do not resume it.
@@ -158,7 +160,7 @@ It prints a GateQuestions object: `stage`, `summary`, `questions`, each with `id
 `header`, `question`, `multiSelect` and `options` (`label`, `description`, sometimes `preview`; the
 recommended option comes first), and an optional `artifact`. When `artifact.boards` is not empty and
 `artifact.published` is absent, follow Publish design boards above first. Then follow the
-first case that fits.
+first case that fits, whether or not the command failed.
 
 **It has questions.** Call AskUserQuestion with them verbatim: one entry per question, with
 its `header`, `question`, `multiSelect`, and `options` (`label` and `description`) in file
@@ -175,6 +177,16 @@ Key `answers` by question `id`. The value is the chosen label, a list of labels 
 `multiSelect` question, or the user's own words when they chose "Other". Leave out questions
 the user skipped; put any other remarks in `notes`. For long or awkward JSON, write it to a
 file and pass `--file <path>`.
+
+**`task.note` proposes tasks** (`Proposes 3 tasks: ...`). Show the `## Proposed split` section of `plan.md`
+and, from `split.json` in the task folder, each title with what it waits for. Then ask: "Create these tasks,
+build it whole, or change it?" Relay the answer with exactly one of:
+
+```sh
+fac split <id> --source skill              # create the proposed tasks; this one ends as split
+fac approve <id> --source skill            # build it whole; creates no tasks
+fac reply <id> "<answer>" --source skill   # change the split or the plan; the stage re-runs
+```
 
 **It has no questions.** Show the `summary` and the stage's key file (table below), then ask:
 "Approve, or tell me what to change?"
@@ -201,7 +213,7 @@ fac approve <id> --source skill            # the user accepts as is
 fac reply <id> "<answer>" --source skill   # the user wants changes or answered questions; the stage re-runs
 ```
 
-Always pass `--source skill` to approve, reply and answer, so the decisions log shows that the choice
+Always pass `--source skill` to approve, split, reply and answer, so the decisions log shows that the choice
 came through a Claude session. `fac decisions <id>` lists what was decided for a task and who sent
 it; `fac decisions` lists every task's decisions, newest first.
 
@@ -209,7 +221,7 @@ Pass the user's words through. When they answer several questions from `question
 its question numbers so the persona can match them.
 
 **Never approve on the user's behalf, and never answer a question for the user.** Pick an option only after the
-user picks it, and approve only after the user says so in this conversation, for that task
+user picks it, and approve or split only after the user says so in this conversation, for that task
 and that gate. "Looks fine" about a different task, an earlier gate, or a general "keep
 going" is not approval. When unsure, ask.
 
@@ -225,7 +237,7 @@ fac resume <id> --from <stage>   # send a paused, blocked or failed task back to
 fac rename <id> <new title>   # change the title in any status, also while the agent works; never starts a queued task
 fac cancel <id> --source skill --reason "<why>"   # end a task for good: removes worktree, branch, PR and remote branch
 fac done <id> --source skill --reason "<why>"   # end a task that needs no change as done: removes worktree and branch
-fac delete <id>            # remove the folder of a cancelled or done task; its worktree must be gone
+fac delete <id>            # remove the folder of a cancelled, done or split task; its worktree must be gone
 ```
 
 Cancel discards the task's uncommitted and unmerged work, so run it only when the user asks to cancel that task.

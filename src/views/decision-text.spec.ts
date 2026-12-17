@@ -35,6 +35,11 @@ describe('decisionCells', () => {
       cells: ['plan', 'approve', 'Claude session', '-'],
     },
     {
+      name: 'a split with the tasks it made',
+      entry: { ...TASK_AT, kind: 'split', stage: 'plan', source: 'tui', tasks: ['T-021', 'T-022'] },
+      cells: ['plan', 'split', 'TUI', 'into T-021, T-022'],
+    },
+    {
       name: 'a pause with its reason',
       entry: { ...TASK_AT, kind: 'pause', source: 'queue', reason: 'waits for T-012' },
       cells: ['-', 'pause', 'queue', 'waits for T-012'],

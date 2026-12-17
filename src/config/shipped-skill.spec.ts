@@ -52,6 +52,14 @@ describe('shipped factory skill', () => {
     expect(leadIn).toContain('task.note');
   });
 
+  it('asks whether to create the tasks a gate proposes', () => {
+    const text = skillText();
+    const gate = text.slice(text.indexOf(GATE_HEADING)).replace(/\s+/g, ' ');
+
+    expect(gate).toContain('Create these tasks, build it whole, or change it?');
+    expect(gate).toContain('fac split <id> --source skill');
+  });
+
   it('starts onboarding when asked to set up fac', () => {
     const skill = skillText();
     const start = skill.indexOf('## Set up fac in a repo');

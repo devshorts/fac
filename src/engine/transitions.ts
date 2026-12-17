@@ -432,6 +432,18 @@ function approve(task: TaskState, workflow: Workflow, input: { stage: string; no
   return { task: { ...advance(task, workflow), updatedAt: input.now }, effect: NO_EFFECT };
 }
 
+function split(task: TaskState, input: { stage: string; tasks: readonly string[]; now: string }): Transition {
+  if (!atGate(task, input.stage)) {
+    return ignored(task);
+  }
+  const { pendingFeedback: _feedback, gateHeldByFac: _held, ...rest } = task;
+
+  return {
+    task: { ...rest, status: 'split', note: `split into ${input.tasks.join(', ')}`, updatedAt: input.now },
+    effect: NO_EFFECT,
+  };
+}
+
 function message(task: TaskState, text: string, now: string): Transition {
   if (task.status === 'awaiting_gate') {
     return revise(task, text, now);
@@ -445,6 +457,8 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
   switch (event.type) {
     case 'approve':
       return approve(task, workflow, { stage: event.stage, now });
+    case 'split':
+      return split(task, { stage: event.stage, tasks: event.tasks, now });
     case 'reply':
       return atGate(task, event.stage) ? revise(task, event.text, now) : ignored(task);
     case 'message':

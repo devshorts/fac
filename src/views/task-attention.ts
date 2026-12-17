@@ -1,6 +1,7 @@
 import { Lexer, type Token } from 'marked';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { EndedDependencies } from '../engine/task-view.js';
 import type { StageHold } from '../queue/stage-holds.js';
 import type { ArtifactSource } from './task-artifacts.js';
 
@@ -26,10 +27,10 @@ export type FailureEvidence =
 
 /** Why a task needs the person or waits for other tasks, if it does. */
 export type Attention =
-  /** ready, running, paused, done or cancelled, or awaiting_tasks with no open dependency and no hold. */
+  /** ready, running, paused, done, cancelled or split, or awaiting_tasks with no open dependency and no hold. */
   | { readonly kind: 'none' }
-  /** awaiting_tasks with an open dependency. cancelled lists the ones in waitsFor that will never be done. */
-  | { readonly kind: 'dependencies'; readonly waitsFor: readonly string[]; readonly cancelled: readonly string[] }
+  /** awaiting_tasks with an open dependency. ended lists the ones in waitsFor that will never be done. */
+  | { readonly kind: 'dependencies'; readonly waitsFor: readonly string[]; readonly ended: EndedDependencies }
   /** awaiting_tasks because another task keeps it out of `stage`. */
   | { readonly kind: 'held'; readonly hold: StageHold; readonly stage: string }
   /** Status running, but no live driver holds the lock. */
@@ -142,7 +143,7 @@ export function buildAttention(sources: AttentionSources): Attention {
   }
   const awaited = awaitedOf(view);
   if (awaited?.kind === 'dependencies') {
-    return { kind: 'dependencies', waitsFor: awaited.ids, cancelled: awaited.cancelled };
+    return { kind: 'dependencies', waitsFor: awaited.ids, ended: awaited.ended };
   }
   if (awaited?.kind === 'hold') {
     return { kind: 'held', hold: awaited.hold, stage: task.stage };

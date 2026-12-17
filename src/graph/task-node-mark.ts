@@ -12,6 +12,7 @@ const STATUS_MARKS: Readonly<Record<TaskStatus, string>> = {
   blocked: TREE_GLYPHS.waiting,
   failed: TREE_GLYPHS.stopped,
   done: TREE_GLYPHS.done,
+  split: TREE_GLYPHS.done,
   cancelled: TREE_GLYPHS.stopped,
 };
 

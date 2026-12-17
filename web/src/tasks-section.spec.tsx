@@ -50,21 +50,21 @@ function labels(taskId: string): (string | null)[] {
 const SKIPPED = ['segment segment-skipped', null, null];
 
 describe('tasks section', () => {
-  const rows = [row('T-001', 'ready'), row('T-002', 'cancelled'), row('T-003', 'done')];
+  const rows = [row('T-001', 'ready'), row('T-002', 'cancelled'), row('T-003', 'done'), row('T-004', 'split')];
 
-  it('hides done and cancelled tasks until the toggle is checked', async () => {
+  it('hides done, cancelled and split tasks until the toggle is checked', async () => {
     render(
       <TasksSection stages={STAGES} rows={rows} selectedId={undefined} onSelect={() => undefined} now={new Date(0)} />
     );
 
     expect(listedIds()).toEqual(['T-001']);
 
-    await userEvent.click(screen.getByRole('checkbox', { name: /Show done and cancelled \(2\)/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Show done, cancelled and split \(3\)/ }));
 
-    expect(listedIds().toSorted()).toEqual(['T-001', 'T-002', 'T-003']);
+    expect(listedIds().toSorted()).toEqual(['T-001', 'T-002', 'T-003', 'T-004']);
   });
 
-  it('says every task is finished when only done and cancelled tasks exist', () => {
+  it('says every task is finished when only done, cancelled and split tasks exist', () => {
     const { container } = render(
       <TasksSection
         stages={STAGES}
@@ -76,7 +76,9 @@ describe('tasks section', () => {
     );
 
     expect(
-      within(container).getByText('Every task is done or cancelled. Check Show done and cancelled to list them.')
+      within(container).getByText(
+        'Every task is done, cancelled or split. Check Show done, cancelled and split to list them.'
+      )
     ).toBeTruthy();
   });
 });
@@ -109,7 +111,7 @@ describe('stage positions', () => {
   it('leaves the position of a skipped stage blank when the task is done', async () => {
     renderRows(row('T-001', 'done', { stages: ['plan', 'build', 'pr'], stage: 'pr' }));
 
-    await userEvent.click(screen.getByRole('checkbox', { name: /Show done and cancelled/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Show done, cancelled and split/ }));
 
     expect(positions('T-001')).toEqual([
       ['segment segment-done', 'plan: done', 'plan: done'],
@@ -136,7 +138,7 @@ describe('stage positions', () => {
 
     expect(labels('T-001')).toHaveLength(STAGES.length);
 
-    await userEvent.click(screen.getByRole('checkbox', { name: /Show done and cancelled/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Show done, cancelled and split/ }));
 
     expect(labels('T-001')).toHaveLength(STAGES.length + 1);
     expect(labels('T-002')).toHaveLength(STAGES.length + 1);

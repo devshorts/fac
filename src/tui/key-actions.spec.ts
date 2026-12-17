@@ -15,6 +15,7 @@ import { GateFixture } from '../testing/gate-fixture.js';
 import { customKeys } from '../testing/key-overrides.js';
 import { RecordingStagePicker } from '../testing/recording-stage-picker.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
+import { SplitFixture } from '../testing/split-fixture.js';
 import { initialGatePanel } from './gate-panel/gate-panel-state.js';
 import {
   type DispatchedAction,
@@ -22,6 +23,7 @@ import {
   keyActionHandlers,
   type PendingApproval,
   type PendingConfirm,
+  type PendingSplit,
   sendLine,
   type TuiControls,
 } from './key-actions.js';
@@ -48,7 +50,7 @@ afterEach(async () => {
 class RecordingControls implements TuiControls {
   allFoldToggles = 0;
   allToggles = 0;
-  readonly approvals: PendingApproval[] = [];
+  readonly approvals: (PendingApproval | PendingSplit)[] = [];
   readonly armed: { taskId: string; notice: string }[] = [];
   changeRefreshes = 0;
   clearedSearches = 0;
@@ -188,7 +190,7 @@ class RecordingControls implements TuiControls {
     this.splitNudges.push(direction);
   }
 
-  openApproval(pending: PendingApproval): void {
+  openApproval(pending: PendingApproval | PendingSplit): void {
     this.approvals.push(pending);
   }
 
@@ -929,6 +931,84 @@ describe('the keys that answer a gate', () => {
     expect(controls.closedConfirms).toBe(1);
     expect(controls.closedGates).toEqual([]);
     expect(inboxTypes(h, taskId)).toEqual([]);
+  });
+});
+
+describe('S key', () => {
+  async function proposed(): Promise<{ f: SplitFixture; taskId: string }> {
+    const f = new SplitFixture();
+    const { id } = await f.propose(f.h.newTask(), { key: 'store' }, { key: 'page', dependsOn: ['store'] });
+
+    return { f, taskId: id };
+  }
+
+  it('asks before it creates the proposed tasks', async () => {
+    const { f, taskId } = await proposed();
+
+    const { controls } = await press(f.h, { taskId, action: 'accept-split' });
+
+    expect(controls.approvals).toEqual([{ kind: 'split', taskId, stage: 'sketch' }]);
+    expect(f.ids()).toEqual([taskId]);
+  });
+
+  it('y creates them and closes the prompt', async () => {
+    const { f, taskId } = await proposed();
+
+    const { controls } = await press(f.h, {
+      taskId,
+      action: 'confirm-yes',
+      deps: { pendingConfirm: { kind: 'split', taskId, stage: 'sketch' } },
+    });
+
+    expect(f.h.app.decisionLog(taskId)).toMatchObject([{ kind: 'split', source: 'tui', tasks: ['T-002', 'T-003'] }]);
+    expect(controls.closedConfirms).toBe(1);
+    expect(controls.changeRefreshes).toBe(1);
+    expect(controls.notices).toEqual([`Split ${taskId} into T-002, T-003.`]);
+  });
+
+  it('y says what stays unfinished', async () => {
+    const { f, taskId } = await proposed();
+    f.h.starter.failWith = new Error('spawn failed');
+
+    const { controls } = await press(f.h, {
+      taskId,
+      action: 'confirm-yes',
+      deps: { pendingConfirm: { kind: 'split', taskId, stage: 'sketch' } },
+    });
+
+    expect(controls.notices).toEqual([
+      `Split ${taskId} into T-002, T-003. Could not start the new tasks: spawn failed. Start one with \`fac resume\`.`,
+    ]);
+  });
+
+  it('n creates nothing', async () => {
+    const { f, taskId } = await proposed();
+
+    const { controls } = await press(f.h, {
+      taskId,
+      action: 'confirm-no',
+      deps: { pendingConfirm: { kind: 'split', taskId, stage: 'sketch' } },
+    });
+
+    expect(f.ids()).toEqual([taskId]);
+    expect(controls.notices).toEqual(['Split cancelled.']);
+  });
+
+  it.each([
+    { status: 'ready', problem: 'Cannot split T-001: it is ready' },
+    { status: 'awaiting_gate', problem: 'T-001 waits at "build", which proposes no split.' },
+  ] as const)('fails for a $status task that has no split to accept', async ({ status, problem }) => {
+    const h = harness();
+    const taskId = taskWithStatus(h, status);
+
+    await expect(press(h, { taskId, action: 'accept-split' })).rejects.toThrow(problem);
+  });
+
+  it('fails without asking when the stage proposed no split', async () => {
+    const { f, taskId } = await proposed();
+    f.h.store.removeTaskFile(taskId, 'split.json');
+
+    await expect(press(f.h, { taskId, action: 'accept-split' })).rejects.toThrow('T-001 has no proposed split');
   });
 });
 

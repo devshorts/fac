@@ -47,6 +47,13 @@ export interface PendingApproval {
   readonly stage: string;
 }
 
+/** The proposed split whose tasks are created on confirm-yes. */
+export interface PendingSplit {
+  readonly kind: 'split';
+  readonly taskId: string;
+  readonly stage: string;
+}
+
 /** The answers waiting for confirm-yes or confirm-no. */
 export interface PendingAnswers extends AnsweredCount {
   readonly kind: 'answer';
@@ -54,7 +61,7 @@ export interface PendingAnswers extends AnsweredCount {
   readonly answers: GateAnswers;
 }
 
-export type PendingConfirm = PendingAnswers | PendingApproval;
+export type PendingConfirm = PendingAnswers | PendingApproval | PendingSplit;
 
 export interface TaskGraphControls {
   /** Switches the task list between the flat list and the dependency graph. */
@@ -90,7 +97,7 @@ export interface TuiControls extends TaskGraphControls {
   /** Closes the ? overlay. */
   closeHelp(): void;
   /** Opens the approve prompt and shows the gate's key file. */
-  openApproval(pending: PendingApproval): void;
+  openApproval(pending: PendingApproval | PendingSplit): void;
   /** Asks on the status row and leaves the screen as it is. */
   openConfirm(pending: PendingConfirm): void;
   /** Closes the prompt either of the two opened. */
@@ -458,6 +465,14 @@ function requestApproval(deps: KeyActionDeps): void {
   deps.controls.openApproval({ kind: 'approve', taskId: task.id, stage: task.stage });
 }
 
+/** Asks before splitting; throws the reason when there is no valid split to accept. */
+function requestSplit(deps: KeyActionDeps): void {
+  const { task } = requireSelected(deps);
+  deps.app.proposedSplit(task.id);
+
+  deps.controls.openApproval({ kind: 'split', taskId: task.id, stage: task.stage });
+}
+
 /** Asks to send the gate's answers, or to approve a gate that asks nothing. */
 function submitGate(deps: KeyActionDeps): void {
   const { gateTarget, gatePanel, controls } = deps;
@@ -495,6 +510,11 @@ function sendPending(app: FactoryAppApi, pending: PendingConfirm): string {
 
     return `Answered ${taskId}; the stage will revise.`;
   }
+  if (pending.kind === 'split') {
+    const { created, unfinished } = app.split(taskId, 'tui');
+
+    return [`Split ${taskId} into ${created.map(task => task.taskId).join(', ')}.`, ...unfinished].join(' ');
+  }
   app.approve(taskId, 'tui');
 
   return `Approved ${pending.stage} for ${taskId}.`;
@@ -505,14 +525,23 @@ function confirmPending(deps: KeyActionDeps): void {
   const pending = requirePending(deps);
   deps.controls.closeConfirm();
   const sent = sendPending(deps.app, pending);
+  if (pending.kind === 'split') {
+    deps.controls.refreshChanges();
+  }
   deps.controls.closeGate(pending.taskId);
   deps.controls.notify(sent);
 }
 
+const CANCELLED_TEXT: Record<PendingConfirm['kind'], string> = {
+  answer: 'Nothing sent; your picks stay.',
+  approve: 'Approval cancelled.',
+  split: 'Split cancelled.',
+};
+
 function cancelPending(deps: KeyActionDeps): void {
   const { kind } = requirePending(deps);
   deps.controls.closeConfirm();
-  deps.controls.notify(kind === 'answer' ? 'Nothing sent; your picks stay.' : 'Approval cancelled.');
+  deps.controls.notify(CANCELLED_TEXT[kind]);
 }
 
 function focusPrompt(deps: KeyActionDeps): void {
@@ -611,6 +640,7 @@ const CORE_CHANGES_TASKS: Record<CoreDispatchedAction, boolean> = {
   'toggle-edit-mode': false,
   'help-close': false,
   approve: false,
+  'accept-split': false,
   reply: false,
   'reply-editor': true,
   talk: false,
@@ -759,6 +789,9 @@ function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActi
     },
     approve: () => {
       requestApproval(deps);
+    },
+    'accept-split': () => {
+      requestSplit(deps);
     },
     reply: () => {
       controls.askReply(requireSelected(deps).task.id);

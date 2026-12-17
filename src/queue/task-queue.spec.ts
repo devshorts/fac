@@ -14,6 +14,7 @@ import {
   queueEntries,
   type QueueMove,
   queueStatus,
+  ranksAt,
   repairRanks,
   requireOpen,
   tasksById,
@@ -205,6 +206,34 @@ describe('planMove', () => {
   });
 });
 
+describe('ranksAt', () => {
+  function orderWith(tasks: readonly TaskState[], rank: string | undefined): string[] {
+    const ordered = orderQueue(tasks);
+    const { repairs, queueRanks } = ranksAt(ordered, { rank, count: 2 });
+    const added = queueRanks.map((queueRank, index) => queued(`T-10${index}`, queueRank));
+
+    return ids(orderQueue([...withRanks(ordered, repairs), ...added]));
+  }
+
+  it.each([
+    { name: 'between two tasks', rank: 'a1V', expected: ['T-001', 'T-002', 'T-100', 'T-101', 'T-003'] },
+    { name: 'after a task with the same rank', rank: 'a1', expected: ['T-001', 'T-002', 'T-100', 'T-101', 'T-003'] },
+    { name: 'above every task', rank: 'Zz', expected: ['T-100', 'T-101', 'T-001', 'T-002', 'T-003'] },
+    { name: 'below every task', rank: 'a9', expected: ['T-001', 'T-002', 'T-003', 'T-100', 'T-101'] },
+    { name: 'at the top without a rank', rank: undefined, expected: ['T-100', 'T-101', 'T-001', 'T-002', 'T-003'] },
+  ])('places new tasks $name, in order', ({ rank, expected }) => {
+    expect(orderWith(fiveQueued().slice(0, 3), rank)).toEqual(expected);
+  });
+
+  it('ranks tasks for an empty queue', () => {
+    expect(ranksAt([], { rank: 'a3', count: 2 })).toEqual({ repairs: [], queueRanks: ['a0', 'a1'] });
+  });
+
+  it('repairs unranked tasks so the new ones land above them', () => {
+    expect(orderWith([queued('T-001', 'a0'), queued('T-002')], 'a0')).toEqual(['T-001', 'T-100', 'T-101', 'T-002']);
+  });
+});
+
 describe('bottomRank', () => {
   it('ranks a new task after every queued task', () => {
     const { repairs, queueRank } = bottomRank(orderQueue(fiveQueued()));
@@ -286,6 +315,7 @@ describe('checkDependency', () => {
     queued('T-002', 'a1', { dependsOn: ['T-001'] }),
     queued('T-003', 'a2', { dependsOn: ['T-002'] }),
     EngineFixtures.task({ id: 'T-004', status: 'cancelled' }),
+    EngineFixtures.task({ id: 'T-005', status: 'split' }),
   ];
 
   it('accepts a dependency that forms no cycle', () => {
@@ -302,6 +332,12 @@ describe('checkDependency', () => {
       taskId: 'T-002',
       dependencyId: 'T-004',
       message: 'T-004 is cancelled; nothing can wait for it.',
+    },
+    {
+      name: 'a split task',
+      taskId: 'T-002',
+      dependencyId: 'T-005',
+      message: 'T-005 was split; wait for its parts instead.',
     },
     {
       name: 'a direct cycle',

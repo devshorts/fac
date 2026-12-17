@@ -79,10 +79,14 @@ option for each with `enter`, then press `a` and `y` to send the answers. To rea
 `enter` in the list to open it, then `a` (approve, confirmed with `y`) or `r` (reply). From a shell, run
 `fac answer <id>`, `fac approve <id>` or `fac reply <id> "..."`.
 
+When the plan proposes separate tasks, `fac split <id>` (or `S`, confirmed with `y`) creates them in the task's
+place in the queue, each linked to it and to the tasks it waits for; the task itself ends as `split`. `fac approve`
+builds it whole instead. The shipped planner proposes tasks only when the brief or a reply asks for them.
+
 `fac decisions <id>` lists what was decided for a task: answers with the options picked, replies,
-approvals, pauses, stops, cancels, resumes and tasks ended as done, each with who sent it. Without an id it lists every
-task's decisions, newest first. A Claude session passes `--source skill` to `fac approve`, `fac reply`, `fac answer` and
-`fac done`; from your terminal they record `cli`, and the dashboard records `tui`.
+approvals, splits, pauses, stops, cancels, resumes and tasks ended as done, each with who sent it. Without an id it lists
+every task's decisions, newest first. A Claude session passes `--source skill` to `fac approve`, `fac split`, `fac reply`,
+`fac answer` and `fac done`; from your terminal they record `cli`, and the dashboard records `tui`.
 
 `fac web` opens a live, read-only dashboard of every task in the browser. While it runs, the terminal dashboard links to
 its URL on the line under the panes; otherwise that line names the command.
@@ -348,6 +352,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | V                            | switch text inputs between vim and plain editing for this session; `editMode` in config.yaml sets the mode fac starts in                                                                                                                                          |
 | a                            | ask to approve the gate the task waits on; y approves, n or esc cancels                                                                                                                                                                                           |
 | up/k, down/j                 | approve prompt: scroll the file it opened                                                                                                                                                                                                                         |
+| S                            | create the tasks the gate proposes to split into; y confirms, n or esc cancels                                                                                                                                                                                    |
 | r                            | reply to the gate with a one-line answer                                                                                                                                                                                                                          |
 | R                            | reply to the gate with a longer answer written in $EDITOR                                                                                                                                                                                                         |
 | m                            | dashboard: type a message in the detail pane; the key says what enter does: reply, send, or send and resume                                                                                                                                                       |
@@ -360,7 +365,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | b                            | pick the current or an earlier stage to resume a paused, blocked or failed task from; left/right move, enter resumes, esc cancels                                                                                                                                 |
 | s                            | kill the running stage now; the task pauses                                                                                                                                                                                                                       |
 | W                            | remove the task worktree (the branch is kept)                                                                                                                                                                                                                     |
-| A                            | show or hide done and cancelled tasks                                                                                                                                                                                                                             |
+| A                            | show or hide done, cancelled and split tasks                                                                                                                                                                                                                      |
 | v                            | switch the task list between the flat list and a graph of which task waits for which                                                                                                                                                                              |
 | g                            | show the workflow graph; up/down scroll it, left/right switch between the workflow and files tabs                                                                                                                                                                 |
 | space                        | in the graph, collapse or expand the tasks under the selected one                                                                                                                                                                                                 |
@@ -405,7 +410,7 @@ failed task puts the keys in its prompt, where letters are text, so there the fo
 without sending the draft.
 
 The list shows tasks that need you or have an agent at work first, then the queue numbered in the
-order fac will start it, then done and cancelled tasks (press `A`). Tasks that wait on you show how many questions
+order fac will start it, then done, cancelled and split tasks (press `A`). Tasks that wait on you show how many questions
 they ask, such as `2 questions`, or what they wait for, such as `approve plan`. A task that
 waits for other tasks names them after its title, such as `(waits for T-001)`, whether it is queued or has started. In a
 narrow list, the size column hides while a question count shows.
@@ -413,10 +418,10 @@ narrow list, the size column hides while a question count shows.
 Press `v` to show the list as a tree. The tasks that wait for a task sit indented beneath it, and a task that waits for
 nothing starts at the left edge. A task that waits for several sits under the first and names the others after its
 title, such as `(also waits for T-040)`. The mark of a row shows its state: `●` running, `◐` waiting at a gate, for
-other tasks, paused, blocked or stale, `○` queued, `✓` done, `✗` failed. It has the color of the status: green while an
-agent works, yellow when the task needs you, dim when it is done. The tasks linked to the selected one, in either
-direction, show in cyan. `(part of T-008)` after a title names the task it was split from, once that task is done. A
-done task shows only while an open task waits for it. While a search is active the list is flat. fac starts with the
+other tasks, paused, blocked or stale, `○` queued, `✓` done or split, `✗` failed. It has the color of the status: green
+while an agent works, yellow when the task needs you, dim when it is done. The tasks linked to the selected one, in
+either direction, show in cyan. `(part of T-008)` after a title names the task it was split from, once that task is done
+or split. A done task shows only while an open task waits for it. While a search is active the list is flat. fac starts with the
 flat list.
 
 A row marked `▾` has tasks beneath it. Press `space` on it, or click the marker, to hide them all, also those that wait
@@ -505,7 +510,7 @@ fac new "Add export API" --parent T-008    # queue a part of T-008
 fac pause T-001 --reason "waits for T-011" # the note records who paused and why
 ```
 
-`fac queue after` works on every task that is not done or cancelled. A task that has already started goes on
+`fac queue after` works on every task that is not done, cancelled or split. A task that has already started goes on
 up to its next stage with `waitForDependencies: true`, the merge stage in the shipped workflow. There it waits in the
 status `awaiting_tasks` until every task it depends on is done, uses no slot, and goes on by itself once a slot is free.
 A workflow without such a stage never holds a started task. `fac status <id>` lists what a task waits for and which tasks wait for it.

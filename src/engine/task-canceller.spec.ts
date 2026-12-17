@@ -263,12 +263,14 @@ describe('FactoryApp.previewCancel', () => {
     expect(await f.h.app.previewCancel(task.id)).toStrictEqual({ taskId: task.id, worktree: true, branch: true });
   });
 
-  it('refuses a done task', async () => {
+  it.each(['done', 'split'] as const)('refuses a %s task, as cancel does', async status => {
     const f = new CancelFixture();
     const task = f.newTask();
-    f.h.setStatus(task.id, 'done');
+    f.h.setStatus(task.id, status);
+    const refusal = `Cannot cancel ${task.id}: it is ${status}.`;
 
-    await expect(f.h.app.previewCancel(task.id)).rejects.toThrow(`Cannot cancel ${task.id}: it is done.`);
+    await expect(f.h.app.previewCancel(task.id)).rejects.toThrow(refusal);
+    await expect(f.h.app.cancel(task.id, { source: 'cli' })).rejects.toThrow(refusal);
   });
 });
 

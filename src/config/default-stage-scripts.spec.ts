@@ -611,6 +611,21 @@ describe('shipped merge stage with autoMerge', () => {
     expect(result.tail.join('\n')).toContain('was closed without merging');
   });
 
+  it('merges directly when GitHub refuses to queue a pull request that can merge at once', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.refuseAutoMerge();
+
+    const result = await stage.runStage('merge', AUTO);
+
+    expect(result.exitCode).toBe(0);
+
+    expect(stage.gh.calls().filter(call => call.startsWith('pr merge'))).toEqual([
+      `pr merge ${BRANCH} --squash --auto`,
+      `pr merge ${BRANCH} --squash`,
+    ]);
+  });
+
   it('merges at once without autoMerge', async () => {
     commitCleanChanges();
     stage.gh.update({ prNumber: 7 });

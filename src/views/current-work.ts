@@ -16,14 +16,11 @@ export interface CurrentWork {
   readonly waitsFor: string | undefined;
   /** Of the current stage; undefined when it cannot send the task back. */
   readonly sendBacks: { readonly used: number; readonly max: number } | undefined;
-  /** The next stage in workflow order; undefined after the last one and once the task is done or cancelled. */
+  /** The next stage in workflow order; undefined after the last one and once the task is done, cancelled or split. */
   readonly next: string | undefined;
 }
 
-type WorkView = Pick<
-  TaskView,
-  'driverAlive' | 'needsYou' | 'stageHold' | 'stale' | 'task' | 'waitsFor' | 'waitsForCancelled'
->;
+type WorkView = Pick<TaskView, 'driverAlive' | 'ended' | 'needsYou' | 'stageHold' | 'stale' | 'task' | 'waitsFor'>;
 
 export function currentWork({
   view,
@@ -70,6 +67,7 @@ function waitsFor(view: WorkView, config: ConfiguredWorkflow): string {
       return 'you to say what to change';
     case 'cancelled':
     case 'done':
+    case 'split':
       return `nothing: the task is ${status}`;
   }
 }

@@ -16,6 +16,8 @@ export const TaskStatusSchema = z.enum([
   'failed',
   'done',
   'cancelled',
+  /** Its work goes on in the tasks made from its proposed split; those name it as their parent. */
+  'split',
 ]);
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 
@@ -180,11 +182,11 @@ export function noChangesNote({ by, stage, reason }: NoChanges): string {
   return `no change needed (${by} at ${stage}): ${reason}`;
 }
 
-const TASK_ID = /^T-\d{3,}$/;
+export const TaskIdSchema = z.string().regex(/^T-\d{3,}$/);
 
 export const TaskStackSchema = z.strictObject({
   /** The task below. */
-  taskId: z.string().regex(TASK_ID),
+  taskId: TaskIdSchema,
   /** Its branch; baseRef is a commit of it. */
   branch: z.string(),
   /** true: the task below is done or no longer a dependency, but this branch has not moved off it yet. */
@@ -193,7 +195,7 @@ export const TaskStackSchema = z.strictObject({
 export type TaskStack = z.infer<typeof TaskStackSchema>;
 
 export const TaskStateSchema = z.strictObject({
-  id: z.string().regex(TASK_ID),
+  id: TaskIdSchema,
   title: z.string(),
   kind: TaskKindSchema.default('change'),
   branch: z.string(),
@@ -215,7 +217,7 @@ export const TaskStateSchema = z.strictObject({
   cycles: z.number().int().default(0),
   /** Why the task is blocked/failed/paused, what the gate is waiting on, or noChangesNote of a task that needed none. */
   note: z.string().optional(),
-  /** Awaiting a gate only: fac, not the stage's persona, holds the task there (for example a size cap); note says why. */
+  /** Awaiting a gate only: fac, not the stage's persona, holds the task there (for example a size cap or a proposed split); note says why. */
   gateHeldByFac: z.literal(true).optional(),
   /** Human feedback to deliver on the next run of the current stage (from a reply at the gate). */
   pendingFeedback: z.string().optional(),
@@ -244,9 +246,9 @@ export const TaskStateSchema = z.strictObject({
    * Task ids that must be done before this task starts from the queue and before it enters a stage with
    * waitForDependencies. A queued task may start earlier on the published branch of a sibling; see startBlockers.
    */
-  dependsOn: z.array(z.string().regex(TASK_ID)).default([]),
+  dependsOn: z.array(TaskIdSchema).default([]),
   /** The task this one is a part of; it may since have been deleted. Siblings share it; their order is dependsOn. */
-  parent: z.string().regex(TASK_ID).optional(),
+  parent: TaskIdSchema.optional(),
   /** Present while the task is held in the queue; absent means eligible. */
   hold: HoldSchema.optional(),
   createdAt: z.string(),
@@ -285,6 +287,14 @@ export const InboxEventSchema = z.discriminatedUnion('type', [
     source: GateSourceSchema.optional(),
     answers: z.array(AnsweredQuestionSchema).min(1).optional(),
   }),
+  /** tasks: the tasks made from the split the stage proposed, in queue order. Only TaskSplitter writes it. */
+  z.strictObject({
+    type: z.literal('split'),
+    stage: z.string(),
+    tasks: z.array(TaskIdSchema).min(1),
+    at: z.string(),
+    source: GateSourceSchema.optional(),
+  }),
   z.strictObject({
     type: z.literal('pause'),
     at: z.string(),
@@ -321,6 +331,7 @@ export const RESTING_STATUSES: ReadonlySet<TaskStatus> = new Set([
   'failed',
   'done',
   'cancelled',
+  'split',
 ]);
 
 /** Statuses in which `fac done` may end a task: it has begun and rests short of its end. */
@@ -334,9 +345,13 @@ export function isStopped(status: TaskStatus): status is StoppedStatus {
 }
 
 /** No further stage will run; the task never returns to the queue or a driver. */
-export const TERMINAL_STATUSES: ReadonlySet<TaskStatus> = new Set(['done', 'cancelled']);
+export const TERMINAL_STATUSES: ReadonlySet<TaskStatus> = new Set(['done', 'cancelled', 'split']);
 
-/** Open: neither done nor cancelled, whether it has started or not. */
+/** How a task ends without being done; a task that depends on one waits forever. */
+export const NEVER_DONE_STATUSES = ['cancelled', 'split'] as const satisfies readonly TaskStatus[];
+export type NeverDoneStatus = (typeof NEVER_DONE_STATUSES)[number];
+
+/** Open: neither done, cancelled nor split, whether it has started or not. */
 export function isOpen(task: Pick<TaskState, 'status'>): boolean {
   return !TERMINAL_STATUSES.has(task.status);
 }

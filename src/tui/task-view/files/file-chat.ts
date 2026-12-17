@@ -15,7 +15,7 @@ import { truncateStart } from '../../text/word-wrap.js';
 export type FileChatRoute = 'new-task' | PromptRoute;
 
 /**
- * A ready or paused task keeps the message for its next run; a done or cancelled one has none, so the message starts a
+ * A ready or paused task keeps the message for its next run; a done, cancelled or split one has none, so the message starts a
  * new task.
  */
 export function fileChatRoute(status: TaskStatus): FileChatRoute {

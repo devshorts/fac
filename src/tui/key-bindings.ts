@@ -4,6 +4,7 @@ import { STAGE_PICKER_KEYS } from './stage-picker/stage-picker-keys.js';
 
 /** The actions no feature module owns yet. */
 export type CoreAction =
+  | 'accept-split'
   | 'all'
   | 'approve'
   | 'cancel-task'
@@ -697,6 +698,13 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     helpSection: 'everywhere',
   },
   {
+    action: 'accept-split',
+    scopes: TASK_KEY_SCOPES,
+    keys: ['S'],
+    description: 'Create the tasks the gate proposes to split into (asks first)',
+    helpSection: 'everywhere',
+  },
+  {
     action: 'reply',
     scopes: TASK_KEY_SCOPES,
     keys: ['r'],
@@ -775,7 +783,7 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     action: 'all',
     scopes: DASHBOARD,
     keys: ['A'],
-    description: 'Show or hide done and cancelled tasks',
+    description: 'Show or hide done, cancelled and split tasks',
     helpSection: 'list',
   },
   {
@@ -875,8 +883,8 @@ const CONFIRM_ROWS: readonly CoreBinding[] = [
     action: 'confirm-yes',
     scopes: CONFIRM,
     keys: ['y'],
-    description: 'Approve the gate',
-    footer: { label: 'approve' },
+    description: 'Approve the gate, or create the proposed tasks',
+    footer: { label: 'confirm' },
     helpSection: 'confirm',
   },
   {

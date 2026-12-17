@@ -1,14 +1,17 @@
 import type { FactoryConfig } from '../config/schema.js';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
-import type { TaskView } from '../engine/task-view.js';
+import type { EndedDependencies, TaskView } from '../engine/task-view.js';
+import type { NeverDoneStatus } from '../tasks/task-state.js';
 import type { TaskFileLines } from '../views/task-artifacts.js';
 import type { RunLogCaches } from './run-log-caches.js';
 import type { DashboardResponse, NextCommand, TaskGate, TaskRow } from './web-api-contracts.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { configForTask } from '../engine/task-workflow.js';
+import { NEVER_DONE_STATUSES } from '../tasks/task-state.js';
 import { findPullRequest } from '../views/pull-request-ref.js';
 import {
+  addDependencyCommandLine,
   answerCommandLine,
   approveCommandLine,
   openCommandLine,
@@ -42,10 +45,28 @@ function taskGate(app: FactoryAppApi, view: TaskView): TaskGate | undefined {
   }
 }
 
-function cancelledDependencyNote(taskId: string, dependencyId: string): string {
-  const command = removeDependencyCommandLine(taskId, dependencyId);
+/** How a dependency ended, and what the person can do besides dropping it. */
+const ENDINGS: Readonly<Record<NeverDoneStatus, { verb: string; advice: (taskId: string) => string[] }>> = {
+  cancelled: { verb: 'is cancelled', advice: () => [] },
+  split: {
+    verb: 'was split',
+    advice: taskId => [`Run \`${addDependencyCommandLine(taskId, '<part>')}\` for each part to wait for.`],
+  },
+};
 
-  return `${dependencyId} is cancelled, so it will never be done. To go on without it, run \`${command}\`.`;
+/** What to do about the first dependency that will never be done; undefined when there is none. */
+function endedDependencyNote(taskId: string, ended: EndedDependencies): string | undefined {
+  const [first] = NEVER_DONE_STATUSES.flatMap(ending => ended[ending].map(id => ({ id, ...ENDINGS[ending] })));
+  if (first === undefined) {
+    return undefined;
+  }
+  const { id, verb, advice } = first;
+
+  return [
+    `${id} ${verb}, so it will never be done.`,
+    ...advice(taskId),
+    `To go on without it, run \`${removeDependencyCommandLine(taskId, id)}\`.`,
+  ].join(' ');
 }
 
 function nextCommand(view: TaskView): NextCommand | undefined {
@@ -60,9 +81,9 @@ function nextCommand(view: TaskView): NextCommand | undefined {
     return { kind: 'approve', command: approveCommandLine(task.id) };
   }
 
-  const [cancelled] = view.waitsForCancelled;
-  if (task.status === 'awaiting_tasks' && cancelled !== undefined) {
-    return { kind: 'none', note: cancelledDependencyNote(task.id, cancelled) };
+  const endedNote = task.status === 'awaiting_tasks' ? endedDependencyNote(task.id, view.ended) : undefined;
+  if (endedNote !== undefined) {
+    return { kind: 'none', note: endedNote };
   }
 
   return { kind: 'resume', command: resumeCommandLine(task.id) };

@@ -1,6 +1,6 @@
 import type { Gate } from '../config/schema.js';
 import type { StageHold } from '../queue/stage-holds.js';
-import type { RunRecord, TaskState } from '../tasks/task-state.js';
+import type { NeverDoneStatus, RunRecord, TaskState } from '../tasks/task-state.js';
 
 /**
  * The conversation with the agent that updates the brief of a task before it starts. waiting: a message no agent has
@@ -11,6 +11,9 @@ export type BriefChatView =
   | { status: 'failed'; runs: RunRecord[]; error: string }
   | { status: 'idle' | 'updating' | 'waiting'; runs: RunRecord[] };
 
+/** The dependencies that will never be done, by how they ended. */
+export type EndedDependencies = Readonly<Record<NeverDoneStatus, readonly string[]>>;
+
 export interface TaskView {
   task: TaskState;
   driverAlive: boolean;
@@ -20,7 +23,7 @@ export interface TaskView {
   stale: boolean;
   /** Most recent run, if any. */
   lastRun?: RunRecord;
-  /** Waiting on the human: awaiting_gate, blocked, failed, stale, or awaiting_tasks with a cancelled dependency. */
+  /** Waiting on the human: awaiting_gate, blocked, failed, stale, or awaiting_tasks with a cancelled or split dependency. */
   needsYou: boolean;
   gate: Gate | undefined;
   /** URL recorded by `fac artifact`; absent until recorded. */
@@ -29,10 +32,10 @@ export interface TaskView {
   boardsUnpublished: boolean;
   /** Ids of the tasks whose parent is this task, ascending; [] when there are none. */
   children: string[];
-  /** Ids of the dependencies that are not done, in any status of the task; [] once it is done or cancelled. */
+  /** Ids of the dependencies that are not done, in any status of the task; [] once it is done, cancelled or split. */
   waitsFor: string[];
-  /** The ids of waitsFor whose task is cancelled, so it will never be done. */
-  waitsForCancelled: string[];
+  /** The ids of waitsFor whose task will never be done. */
+  ended: EndedDependencies;
   /** The task that keeps this one out of its stage; only while awaiting_tasks. */
   stageHold?: StageHold;
   /** Questions in a valid gate.json of the current stage; undefined unless the task is awaiting_gate with one. */

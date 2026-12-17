@@ -29,7 +29,7 @@ export function withoutRecommended(label: string): string {
   return label.endsWith(RECOMMENDED_SUFFIX) ? label.slice(0, -RECOMMENDED_SUFFIX.length) : label;
 }
 
-const KEBAB_CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const KEBAB_CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export const GateOptionSchema = z.strictObject({
   label: z.string().trim().min(1),

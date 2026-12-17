@@ -318,6 +318,25 @@ Directly after this task: none
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
+  it('tells only a stage with proposesSplit how to propose a split', () => {
+    const { firstMessage } = buildPrompt(
+      promptInput({ stage: { ...stage({ gate: 'if-needed' }), proposesSplit: true } })
+    );
+
+    for (const text of [
+      '## Proposed split',
+      `${TASK_DIR}/split.json`,
+      'interface SplitProposal',
+      '"briefFile": "split-session-store.md"',
+      'deleted before this run',
+      'fac stops the task for approval itself',
+    ]) {
+      expect(firstMessage).toContain(text);
+    }
+    expect(firstMessage).toMatch(/^\p{ASCII}*$/u);
+    expect(buildPrompt(promptInput({ stage: stage({ gate: 'if-needed' }) })).firstMessage).not.toContain('split.json');
+  });
+
   it('is ASCII markdown with the feedback last', () => {
     const input = promptInput({
       stage: stage({ gate: 'if-needed' }),

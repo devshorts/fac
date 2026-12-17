@@ -215,16 +215,16 @@ describe('buildAttention', () => {
     const view = taskView('T-003', {
       status: 'awaiting_tasks',
       waitsFor: ['T-001', 'T-002'],
-      waitsForCancelled: ['T-002'],
+      ended: { cancelled: ['T-002'] },
     });
 
     expect(buildAttention(sources({ view }))).toEqual({
       kind: 'dependencies',
       waitsFor: ['T-001', 'T-002'],
-      cancelled: ['T-002'],
+      ended: { cancelled: ['T-002'], split: [] },
     });
 
-    expect(buildAttention(sources({ view: { ...view, waitsFor: [], waitsForCancelled: [] } }))).toEqual({
+    expect(buildAttention(sources({ view: { ...view, waitsFor: [], ended: { cancelled: [], split: [] } } }))).toEqual({
       kind: 'none',
     });
   });

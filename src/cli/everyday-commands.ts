@@ -219,10 +219,6 @@ function statusCell(view: TaskView): string {
   return ids.length > 0 ? `${statusLabel(view)} (${ids.join(', ')})` : statusLabel(view);
 }
 
-function dependencyList(ids: readonly string[], cancelled: readonly string[]): string {
-  return dependencyIdsLabel(ids, cancelled) || '-';
-}
-
 function listOrDash(items: readonly string[]): string {
   return items.length === 0 ? '-' : items.join(', ');
 }
@@ -251,7 +247,7 @@ function formatTaskDetail(view: TaskView, links: DependencyLinks): string {
     ['size', sizeDetailLabel(view)],
     ['status', statusLabel(view)],
     ['gate', gateLabel(view)],
-    ['waits for', dependencyList(links.waitsFor, view.waitsForCancelled)],
+    ['waits for', dependencyIdsLabel(links.waitsFor, view.ended) || '-'],
     ['needed by', listOrDash(links.neededBy)],
     ['needs you', view.needsYou ? 'yes' : 'no'],
     ['driver', view.driverAlive ? 'running' : 'not running'],

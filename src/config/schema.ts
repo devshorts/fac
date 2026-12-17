@@ -233,6 +233,8 @@ export const PersonaStageSchema = z.strictObject({
   ...fixFields,
   ...sizeCapFields,
   ...personaFields,
+  /** The persona may write split.json, which proposes separate tasks; the task then waits at the gate. Absent = false. */
+  proposesSplit: z.boolean().optional(),
 });
 export type PersonaStage = z.infer<typeof PersonaStageSchema>;
 
@@ -327,6 +329,11 @@ export type Stage = z.infer<typeof StageSchema>;
 
 export function isPersonaStage(stage: Stage): stage is PersonaStage {
   return 'persona' in stage;
+}
+
+/** Whether the stage may propose to split its task. */
+export function canProposeSplit(stage: Stage | undefined): boolean {
+  return stage !== undefined && isPersonaStage(stage) && stage.proposesSplit === true;
 }
 
 export function isPersonaGroupStage(stage: Stage): stage is PersonaGroupStage {
@@ -483,6 +490,13 @@ export const WorkflowSchema = z
           code: 'custom',
           path: ['stages', index, 'skipUnless', 'stage'],
           message: `skipUnless.stage "${ref}" must name an earlier persona stage`,
+        });
+      }
+      if (canProposeSplit(stage) && stage.gate === 'auto') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['stages', index, 'proposesSplit'],
+          message: 'proposesSplit needs gate: human or if-needed',
         });
       }
       seen.set(stage.name, stage);

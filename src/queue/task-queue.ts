@@ -1,4 +1,4 @@
-import { generateKeyBetween } from 'fractional-indexing';
+import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 
 import { FactoryError } from '../engine/errors.js';
 import { siblingToBuildOn } from '../tasks/task-stack.js';
@@ -177,6 +177,21 @@ export function bottomRank(ordered: readonly TaskState[]): { repairs: RankChange
   return { repairs, queueRank: generateKeyBetween(last, null) };
 }
 
+/** Ranks for `count` new tasks right after the last task ranked `rank` or higher in the queue; undefined = the top. */
+export function ranksAt(
+  ordered: readonly TaskState[],
+  { rank, count }: { rank: string | undefined; count: number }
+): { repairs: RankChange[]; queueRanks: string[] } {
+  const repairs = repairRanks(ordered);
+  const ranks = rankedEntries(ordered, repairs).map(entry => entry.queueRank);
+  const above = rank === undefined ? [] : ranks.filter(other => other <= rank);
+
+  return {
+    repairs,
+    queueRanks: generateNKeysBetween(above.at(-1) ?? null, ranks[above.length] ?? null, count),
+  };
+}
+
 /** Dependency ids whose task is not `done`; unknown ids count as not done. */
 export function waitsFor(task: TaskState, byId: ReadonlyMap<string, TaskState>): string[] {
   return task.dependsOn.filter(id => byId.get(id)?.status !== 'done');
@@ -249,17 +264,21 @@ export function requireKnownTask(byId: ReadonlyMap<string, TaskState>, taskId: s
   return task;
 }
 
-/** Throws a one-line FactoryError when the task is done or cancelled, so its dependencies no longer matter. */
+/** Throws a one-line FactoryError when the task is done, cancelled or split, so its dependencies no longer matter. */
 export function requireOpen(task: TaskState): void {
   if (!isOpen(task)) {
     throw new FactoryError(`${task.id} is ${task.status}; what it waits for can no longer change.`);
   }
 }
 
-/** Throws a one-line FactoryError when the id names a cancelled task, which can never satisfy a dependency. */
-export function requireNotCancelled(byId: ReadonlyMap<string, TaskState>, taskId: string): void {
-  if (byId.get(taskId)?.status === 'cancelled') {
+/** Throws a one-line FactoryError when the id names a cancelled or split task, which can never satisfy a dependency. */
+export function requireCanFinish(byId: ReadonlyMap<string, TaskState>, taskId: string): void {
+  const status = byId.get(taskId)?.status;
+  if (status === 'cancelled') {
     throw new FactoryError(`${taskId} is cancelled; nothing can wait for it.`);
+  }
+  if (status === 'split') {
+    throw new FactoryError(`${taskId} was split; wait for its parts instead.`);
   }
 }
 
@@ -289,10 +308,10 @@ function dependencyPath(byId: ReadonlyMap<string, TaskState>, from: string, to: 
   return walk(from);
 }
 
-/** Throws a one-line FactoryError: unknown or cancelled id, self-dependency, or a cycle ("T-001 -> T-002 -> T-001"). */
+/** Throws a one-line FactoryError: unknown, cancelled or split id, self-dependency, or a cycle ("T-001 -> T-002 -> T-001"). */
 export function checkDependency(byId: ReadonlyMap<string, TaskState>, taskId: string, dependencyId: string): void {
   requireKnownTask(byId, dependencyId);
-  requireNotCancelled(byId, dependencyId);
+  requireCanFinish(byId, dependencyId);
   if (dependencyId === taskId) {
     throw new FactoryError(`${taskId} cannot wait for itself.`);
   }

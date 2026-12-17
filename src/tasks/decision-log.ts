@@ -9,6 +9,7 @@ export type DecisionEntry = { taskId: string; at: string } & (
   | { kind: 'pause'; source: HoldSource | undefined; reason: string | undefined }
   | { kind: 'reply'; stage: string; source: GateSource | undefined; text: string }
   | { kind: 'resume'; from: string | undefined }
+  | { kind: 'split'; stage: string; source: GateSource | undefined; tasks: string[] }
   | { kind: 'stop' }
 );
 
@@ -35,6 +36,8 @@ export function buildDecisionLog(taskId: string, events: readonly InboxEvent[]):
         return [{ taskId, at, kind: 'reply', stage: event.stage, source: event.source, text: event.text }];
       case 'approve':
         return [{ taskId, at, kind: 'approve', stage: event.stage, source: event.source }];
+      case 'split':
+        return [{ taskId, at, kind: 'split', stage: event.stage, source: event.source, tasks: event.tasks }];
       case 'pause':
         return [{ taskId, at, kind: 'pause', source: event.source, reason: event.reason }];
       case 'stop':

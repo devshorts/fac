@@ -1,5 +1,5 @@
 import type { ResumeTarget } from '../engine/resume-target.js';
-import type { BriefChatView, TaskView } from '../engine/task-view.js';
+import type { BriefChatView, EndedDependencies, TaskView } from '../engine/task-view.js';
 import type { Hold, SizeSource, TaskState } from '../tasks/task-state.js';
 
 import { escalationStep } from '../config/escalation.js';
@@ -9,7 +9,7 @@ import { personaForStage } from '../config/stage-persona.js';
 import { type StageHold, stageHoldSubject } from '../queue/stage-holds.js';
 import { type AgentSession, latestAgentSession, roundSessions } from '../tasks/agent-session.js';
 import { latestRuns } from '../tasks/latest-round.js';
-import { noChangesNote } from '../tasks/task-state.js';
+import { NEVER_DONE_STATUSES, noChangesNote } from '../tasks/task-state.js';
 import { formatDuration } from './duration-label.js';
 import { isLiveRun } from './timed-runs.js';
 
@@ -151,9 +151,16 @@ const GATE_WORDS: Readonly<Record<string, string>> = {
   'onboarding.md': 'review onboarding',
 };
 
+/** "T-002, T-004 cancelled, T-003 split"; '' when no dependency ended. */
+function endedLabel(ended: EndedDependencies): string {
+  return NEVER_DONE_STATUSES.filter(ending => ended[ending].length > 0)
+    .map(ending => `${ended[ending].join(', ')} ${ending}`)
+    .join(', ');
+}
+
 /** What a needsYou task waits for, in words; undefined when the task does not need the user. */
 export function waitingLabel(
-  view: Pick<TaskView, 'needsYou' | 'stale' | 'task' | 'waitsForCancelled'>,
+  view: Pick<TaskView, 'ended' | 'needsYou' | 'stale' | 'task'>,
   keyFile: string | undefined
 ): string | undefined {
   if (!view.needsYou) {
@@ -163,7 +170,7 @@ export function waitingLabel(
     return 'stale driver';
   }
   if (view.task.status === 'awaiting_tasks') {
-    return `${view.waitsForCancelled.join(', ')} cancelled`;
+    return endedLabel(view.ended);
   }
   if (view.task.status !== 'awaiting_gate') {
     return view.task.status;
@@ -195,23 +202,28 @@ export function queueMarkers(entry: { readonly waitsFor: readonly string[]; read
   return entry.hold === undefined ? waits : [...waits, holdLabel(entry.hold)];
 }
 
-/** "T-001, T-002 (cancelled)"; '' for no ids. */
-export function dependencyIdsLabel(ids: readonly string[], cancelled: readonly string[]): string {
-  return ids.map(id => (cancelled.includes(id) ? `${id} (cancelled)` : id)).join(', ');
+/** "T-001, T-002 (cancelled), T-003 (split)"; '' for no ids. */
+export function dependencyIdsLabel(ids: readonly string[], ended: EndedDependencies): string {
+  const labels = new Map(
+    NEVER_DONE_STATUSES.flatMap(ending => ended[ending].map(id => [id, `${id} (${ending})`] as const))
+  );
+
+  return ids.map(id => labels.get(id) ?? id).join(', ');
 }
 
-type WaitView = Pick<TaskView, 'stageHold' | 'task' | 'waitsFor' | 'waitsForCancelled'>;
+type WaitView = Pick<TaskView, 'ended' | 'stageHold' | 'task' | 'waitsFor'>;
 
 /** What an awaiting_tasks task waits for. */
 export type Awaited =
-  | { readonly kind: 'dependencies'; readonly ids: readonly string[]; readonly cancelled: readonly string[] }
+  | { readonly kind: 'dependencies'; readonly ids: readonly string[]; readonly ended: EndedDependencies }
   | { readonly kind: 'hold'; readonly hold: StageHold };
 
 /**
  * The hold when the driver recorded heldSince, because it does that only for a hold; else the open dependencies; else
  * a hold the driver has not seen yet. Undefined unless the task is awaiting_tasks for one of them.
  */
-export function awaitedOf({ task, waitsFor, waitsForCancelled, stageHold }: WaitView): Awaited | undefined {
+export function awaitedOf(view: WaitView): Awaited | undefined {
+  const { task, waitsFor, ended, stageHold } = view;
   if (task.status !== 'awaiting_tasks') {
     return undefined;
   }
@@ -219,7 +231,7 @@ export function awaitedOf({ task, waitsFor, waitsForCancelled, stageHold }: Wait
     return { kind: 'hold', hold: stageHold };
   }
 
-  return waitsFor.length > 0 ? { kind: 'dependencies', ids: waitsFor, cancelled: waitsForCancelled } : undefined;
+  return waitsFor.length > 0 ? { kind: 'dependencies', ids: waitsFor, ended } : undefined;
 }
 
 /** The ids of the tasks that a waiting task waits for. */
@@ -241,7 +253,7 @@ export function awaitedSubject(view: WaitView): string | undefined {
 
   return awaited.kind === 'hold'
     ? stageHoldSubject(awaited.hold, view.task.stage)
-    : dependencyIdsLabel(awaited.ids, awaited.cancelled);
+    : dependencyIdsLabel(awaited.ids, awaited.ended);
 }
 
 /** "waits for T-001, T-002 (cancelled)"; undefined unless the task is awaiting_tasks for a task. */

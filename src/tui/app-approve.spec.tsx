@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { FactoryConfig } from '../config/schema.js';
 import type { TaskView } from '../engine/engine-contracts.js';
 
-import { taskView } from '../testing/fake-factory-app.js';
+import { WorkflowSchema } from '../config/schema.js';
+import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
 const harnesses: TuiHarness[] = [];
@@ -29,6 +31,17 @@ afterEach(() => {
 const AT_DESIGN = [taskView('T-001', { status: 'awaiting_gate', stage: 'design' })];
 const DESIGN_FILES = { 'brief.md': 'brief', 'design.md': 'DESIGN BODY' };
 const PROMPT = 'Approve design for T-001? y/n';
+
+/** The usual test workflow with a design stage that may propose a split. */
+function splittingConfig(): FactoryConfig {
+  const config = tuiTestConfig();
+
+  const stages = config.workflow.stages.map(stage =>
+    stage.name === 'design' ? { ...stage, proposesSplit: true } : stage
+  );
+
+  return { ...config, workflow: WorkflowSchema.parse({ ...config.workflow, stages }) };
+}
 
 function rowOf(frame: string, id: string): string {
   return frame.split('\n').find(line => line.includes(id)) ?? '';
@@ -98,7 +111,7 @@ describe('approving a gate', () => {
     expect(h.app.approve).not.toHaveBeenCalled();
     expect(h.app.clean).not.toHaveBeenCalled();
     expect(h.frame()).toContain(PROMPT);
-    expect(h.frame()).toContain('y approve  n/esc cancel');
+    expect(h.frame()).toContain('y confirm  n/esc cancel');
   });
 
   it('a in the task view asks first and stays in the view after y', async () => {
@@ -126,6 +139,23 @@ describe('approving a gate', () => {
     expect(h.frame()).not.toContain('? y/n');
     expect(h.app.approve).not.toHaveBeenCalled();
     expect(h.frame()).toContain('T-001 has no gate to approve (running).');
+  });
+});
+
+describe('accepting a proposed split', () => {
+  it('asks first, then creates the tasks and returns to the list', async () => {
+    const h = TuiHarness.create(AT_DESIGN, { config: splittingConfig() });
+    harnesses.push(h);
+    await h.start();
+
+    await h.press('S');
+    expect(h.frame()).toContain('Create the tasks design proposes in place of T-001? y/n');
+    expect(h.app.split).not.toHaveBeenCalled();
+
+    await h.press('y');
+    expect(h.app.split).toHaveBeenCalledExactlyOnceWith('T-001', 'tui');
+    expect(h.app.approve).not.toHaveBeenCalled();
+    expect(h.frame()).toContain('Split T-001 into T-002, T-003.');
   });
 });
 

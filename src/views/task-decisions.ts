@@ -20,8 +20,8 @@ export function decisionLogLines(log: readonly DecisionEntry[], decisionsLines: 
 }
 
 /**
- * The log's gate answers, replies, approvals and early ends, oldest first and without their times, then the decisions.md
- * lines.
+ * The log's gate answers, replies, approvals, splits and early ends, oldest first and without their times, then the
+ * decisions.md lines.
  */
 export function buildDecisions(log: readonly DecisionEntry[], decisionsLines: readonly string[]): string[] {
   const fromLog = log.flatMap(entry => {
@@ -34,6 +34,8 @@ export function buildDecisions(log: readonly DecisionEntry[], decisionsLines: re
         return [`Answered ${entry.stage} (${sourceLabel(entry.source)}): ${formatAnswers(entry.answers)}`];
       case 'done':
         return [`Ended as done (${sourceLabel(entry.source)}): ${firstLine(entry.reason)}`];
+      case 'split':
+        return [`Split at ${entry.stage} (${sourceLabel(entry.source)}): into ${entry.tasks.join(', ')}`];
       case 'cancel':
       case 'pause':
       case 'resume':

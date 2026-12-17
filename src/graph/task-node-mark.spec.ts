@@ -12,6 +12,7 @@ it.each<{ options: TaskViewOptions; mark: string }>([
   { options: { status: 'paused' }, mark: '\u25d0' },
   { options: { status: 'ready' }, mark: '\u25cb' },
   { options: { status: 'done' }, mark: '\u2713' },
+  { options: { status: 'split' }, mark: '\u2713' },
   { options: { status: 'failed' }, mark: '\u2717' },
   { options: { status: 'cancelled' }, mark: '\u2717' },
 ])('marks a task with $options as $mark', ({ options, mark }) => {

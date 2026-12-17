@@ -37,15 +37,18 @@ import { CandidatesSchema, ONBOARDING_FILES, parseOnboardingFile } from '../onbo
 import { appendShellLogLine } from '../process/shell-output-log.js';
 import { commandLogText } from '../runners/log-format.js';
 import { latestRound, nextRound } from '../tasks/latest-round.js';
+import { SPLIT_FILE, splitGateNote } from '../tasks/split-proposal.js';
 import { parseBlockedReason } from './blocked-report.js';
 import { buildCommandEnv } from './command-env.js';
 import { JudgedPersonaRuns, type JudgedRunInput } from './driver-judged-persona-runs.js';
 import { RunChannelFan } from './driver-run-channel.js';
 import { StageGateFiles } from './driver-stage-gate-files.js';
+import { joinTexts } from './join-texts.js';
 import { NoChangeCheck } from './no-change-check.js';
 import { combinePersonaResults, type PersonaOutcome, type PersonaResult } from './persona-results.js';
 import { parseRebaseConflict } from './rebase-conflict.js';
 import { sizeCapNote } from './size-cap.js';
+import { readSplitProposal } from './split-proposal-reader.js';
 import { stageFitsSize, stageSkipReason } from './stage-skip.js';
 import { isWaitingPass } from './transitions.js';
 
@@ -202,13 +205,11 @@ export class StageExecutor {
   }
 
   private async persona(stage: PersonaStage, run: StageRun): Promise<StageResult> {
-    const { record, revision } = run;
-    this.gateFiles.clear(stage, record.taskId);
+    const result = await this.personaRun(stage, run);
 
-    const session = revision === undefined ? undefined : this.deps.personaRuns.lastSession(record, stage.name);
-    const { result } = await this.judgedRuns.run({ stage, entry: stage, resumeSessionId: session?.sessionId }, run);
-
-    return this.gateFiles.withPersonaGate({ stage, taskId: record.taskId, result });
+    return stage.proposesSplit === true && result.kind === 'pass'
+      ? this.withProposedSplit(stage, run, result)
+      : this.gateFiles.withPersonaGate({ stage, taskId: run.record.taskId, result });
   }
 
   /**
@@ -237,6 +238,20 @@ export class StageExecutor {
     const result = combinePersonaResults(finished);
 
     return this.gateFiles.withMergedGate({ stage, taskId: record.taskId, finished, result });
+  }
+
+  /** One run of the stage's persona, after the files an earlier run left for the gate are gone. */
+  private async personaRun(stage: PersonaStage, run: StageRun): Promise<PersonaOutcome> {
+    const { record, revision } = run;
+    this.gateFiles.clear(stage, record.taskId);
+    if (stage.proposesSplit === true) {
+      this.deps.store.removeTaskFile(record.taskId, SPLIT_FILE);
+    }
+
+    const session = revision === undefined ? undefined : this.deps.personaRuns.lastSession(record, stage.name);
+    const { result } = await this.judgedRuns.run({ stage, entry: stage, resumeSessionId: session?.sessionId }, run);
+
+    return result;
   }
 
   /** A persona fac cannot run counts as an error of that persona, so the results of the others still count. */
@@ -412,6 +427,35 @@ export class StageExecutor {
 
       return { kind: 'pass' };
     });
+  }
+
+  /**
+   * A valid split makes the task wait at its gate whatever the persona signalled. An invalid one goes back to the
+   * persona's session once; the stage fails when it is still invalid, so no person is asked to accept it.
+   */
+  private async withProposedSplit(stage: PersonaStage, run: StageRun, passed: PersonaOutcome): Promise<StageResult> {
+    const { record, channel } = run;
+    const { store } = this.deps;
+    const { taskId } = record;
+
+    let result = passed;
+    let read = readSplitProposal(store, taskId);
+    if (read.kind === 'invalid' && !record.halted && channel.control() === 'continue') {
+      result = await this.personaRun(stage, { ...run, revision: joinTexts([run.revision, read.reason]) });
+      read = readSplitProposal(store, taskId);
+    }
+
+    if (result.kind === 'pass' && read.kind === 'invalid') {
+      return { kind: 'fail', reason: read.reason, failureContext: read.reason };
+    }
+
+    const gated = this.gateFiles.withPersonaGate({ stage, taskId, result });
+    if (gated.kind !== 'pass' || read.kind !== 'ok') {
+      return gated;
+    }
+    const notes = [gated.gateNote, splitGateNote(taskId, read.split)].filter(note => note !== undefined);
+
+    return { ...gated, needsHuman: true, gateNote: notes.join(' '), gateHeldByFac: true };
   }
 
   /** A pass whose planned size is over the stage's cap waits at the gate, also when the persona needs no human. */

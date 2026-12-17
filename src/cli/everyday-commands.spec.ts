@@ -286,7 +286,7 @@ describe('fac status of a task that waits for other tasks', () => {
 
     const [view] = JSON.parse(await cli.run('status', waiting, '--json')) as TaskView[];
 
-    expect(view).toMatchObject({ waitsFor: [first, second], waitsForCancelled: [first] });
+    expect(view).toMatchObject({ waitsFor: [first, second], ended: { cancelled: [first], split: [] } });
   });
 });
 

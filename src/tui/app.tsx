@@ -230,6 +230,10 @@ function confirmQuestion(pending: PendingConfirm): string {
     return `Send ${pending.answered} of ${pending.total} answers for ${pending.taskId}?`;
   }
 
+  if (pending.kind === 'split') {
+    return `Create the tasks ${pending.stage} proposes in place of ${pending.taskId}?`;
+  }
+
   return `Approve ${pending.stage} for ${pending.taskId}?`;
 }
 

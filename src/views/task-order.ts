@@ -4,7 +4,7 @@ import { queueEntries, queueStatus, type QueueStatus } from '../queue/task-queue
 import { isQueued, TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { dependencyWaitLabel, queueMarkers, statusLabel } from './task-labels.js';
 
-/** done holds both done and cancelled tasks. */
+/** done holds done, cancelled and split tasks. */
 export type DashboardGroup = 'active' | 'done' | 'queued';
 
 export interface DashboardRow {
@@ -81,7 +81,7 @@ export function findQueued(queue: readonly QueuedTaskView[], taskId: string): Qu
 
 /**
  * The dashboard list: active tasks (needs-you, then running, then the rest, each by id), then queued tasks in
- * queue order numbered 1..n, then done and cancelled tasks by id when showDone. Every view lands in exactly one group.
+ * queue order numbered 1..n, then done, cancelled and split tasks by id when showDone. Every view lands in exactly one group.
  */
 export function dashboardRows(views: readonly TaskView[], showDone: boolean): DashboardRow[] {
   const inGroup = (group: DashboardGroup) => views.filter(view => groupOf(view) === group);

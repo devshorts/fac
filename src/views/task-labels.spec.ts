@@ -61,9 +61,11 @@ describe('gateKeyFile', () => {
 });
 
 describe('dependencyIdsLabel', () => {
-  it('lists the ids and marks the cancelled ones', () => {
-    expect(dependencyIdsLabel(['T-001', 'T-002'], ['T-002'])).toBe('T-001, T-002 (cancelled)');
-    expect(dependencyIdsLabel([], [])).toBe('');
+  it('lists the ids and marks the cancelled and split ones', () => {
+    const ended = { cancelled: ['T-002'], split: ['T-003'] };
+
+    expect(dependencyIdsLabel(['T-001', 'T-002', 'T-003'], ended)).toBe('T-001, T-002 (cancelled), T-003 (split)');
+    expect(dependencyIdsLabel([], ended)).toBe('');
   });
 });
 
@@ -72,7 +74,7 @@ describe('dependencyWaitLabel', () => {
     const view = taskView('T-003', {
       status: 'awaiting_tasks',
       waitsFor: ['T-001', 'T-002'],
-      waitsForCancelled: ['T-002'],
+      ended: { cancelled: ['T-002'] },
     });
 
     expect(dependencyWaitLabel(view)).toBe('waits for T-001, T-002 (cancelled)');
@@ -188,10 +190,20 @@ describe('waitingLabel', () => {
       view: taskView('T-001', {
         status: 'awaiting_tasks',
         waitsFor: ['T-002', 'T-003', 'T-004'],
-        waitsForCancelled: ['T-002', 'T-004'],
+        ended: { cancelled: ['T-002', 'T-004'] },
       }),
       keyFile: undefined,
       expected: 'T-002, T-004 cancelled',
+    },
+    {
+      name: 'waiting for a cancelled and a split task',
+      view: taskView('T-001', {
+        status: 'awaiting_tasks',
+        waitsFor: ['T-002', 'T-003'],
+        ended: { cancelled: ['T-002'], split: ['T-003'] },
+      }),
+      keyFile: undefined,
+      expected: 'T-002 cancelled, T-003 split',
     },
     {
       name: 'questions',

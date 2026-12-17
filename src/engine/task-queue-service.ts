@@ -15,8 +15,9 @@ import {
   queueEntries,
   type QueueMove,
   type RankChange,
+  ranksAt,
+  requireCanFinish,
   requireKnownTask,
-  requireNotCancelled,
   requireOpen,
   startedError,
   tasksById,
@@ -85,7 +86,7 @@ export class TaskQueueService {
 
   /**
    * Removes taskId from dependsOn of its dependents and returns the ids it patched. open: every dependent that is not
-   * done or cancelled; queued: only queued dependents without a live driver.
+   * done, cancelled or split; queued: only queued dependents without a live driver.
    */
   dropDependency(taskId: string, dependents: 'open' | 'queued'): string[] {
     const isTarget = (task: TaskState): boolean => (dependents === 'open' ? isOpen(task) : this.isWaitingInQueue(task));
@@ -142,13 +143,25 @@ export class TaskQueueService {
     });
   }
 
-  /** Throws a one-line FactoryError for the first id that names no task or a cancelled one. */
+  /** Puts the replacements in the place of taskId in dependsOn of every open dependent. */
+  replaceDependency(taskId: string, replacements: readonly string[]): void {
+    this.deps.store.editDependencies(edit => {
+      const dependents = edit.tasks.filter(task => isOpen(task) && task.dependsOn.includes(taskId));
+
+      dependents.forEach(task => {
+        const dependsOn = task.dependsOn.flatMap(id => (id === taskId ? replacements : [id]));
+        edit.setDependsOn(task.id, [...new Set(dependsOn)]);
+      });
+    });
+  }
+
+  /** Throws a one-line FactoryError for the first id that names no task, or a cancelled or split one. */
   requireDependencies(ids: readonly string[]): void {
     const byId = tasksById(this.deps.store.list());
 
     ids.forEach(id => {
       requireKnownTask(byId, id);
-      requireNotCancelled(byId, id);
+      requireCanFinish(byId, id);
     });
   }
 
@@ -158,6 +171,14 @@ export class TaskQueueService {
     this.applyRankChanges(repairs);
 
     return queueRank;
+  }
+
+  /** Persists ranksAt().repairs and returns the ranks of the new tasks, highest place first. */
+  reserveRanksAt(place: { rank: string | undefined; count: number }): string[] {
+    const { repairs, queueRanks } = ranksAt(orderQueue(this.deps.store.list()), place);
+    this.applyRankChanges(repairs);
+
+    return queueRanks;
   }
 
   setHold(taskId: string, hold: Hold | undefined): void {

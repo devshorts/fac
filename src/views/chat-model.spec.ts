@@ -28,6 +28,14 @@ const RUN_CHATS = [
 ];
 
 describe('buildChat', () => {
+  it('shows a split and the tasks it made', () => {
+    const at = '2026-01-01T11:00:00.000Z';
+
+    expect(buildChat([{ type: 'split', stage: 'plan', tasks: ['T-002', 'T-003'], at }], [])).toEqual([
+      { kind: 'you', type: 'split', at, stage: 'plan', text: 'split into T-002, T-003' },
+    ]);
+  });
+
   it('merges your events and agent turns oldest first, leaving out pause/stop/resume/rename', () => {
     const chat = buildChat(EVENTS, RUN_CHATS);
 

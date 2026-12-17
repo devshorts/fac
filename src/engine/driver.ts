@@ -26,6 +26,7 @@ import { type StackRefresh, StackRefresher } from './driver-stack-refresher.js';
 import { StageExecutor } from './driver-stage-executor.js';
 import { TaskRecord } from './driver-task-record.js';
 import { waitWithoutTimeout } from './driver-wait.js';
+import { joinTexts } from './join-texts.js';
 import { hasPublishedBranch } from './published-branch.js';
 import { findStage } from './stage-lookup.js';
 import { configForTask } from './task-workflow.js';
@@ -517,13 +518,6 @@ export function heldMessagesNote(input: { stage: string; deliveryFailure?: strin
 
 export function missingSessionNote(stage: string): string {
   return `Messages sent during "${stage}" are held for the next agent run because the saved session no longer exists`;
-}
-
-/** The present texts as paragraphs; undefined when there are none. */
-function joinTexts(texts: readonly (string | undefined)[]): string | undefined {
-  const present = texts.filter(text => text !== undefined);
-
-  return present.length === 0 ? undefined : present.join('\n\n');
 }
 
 function withNote(note: string | undefined, line: string): string {

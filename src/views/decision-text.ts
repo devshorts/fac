@@ -52,6 +52,8 @@ function detailCell(entry: DecisionEntry): string {
       return formatAnswers(entry.answers);
     case 'reply':
       return firstLine(entry.text) || ABSENT;
+    case 'split':
+      return `into ${entry.tasks.join(', ')}`;
     case 'approve':
     case 'stop':
       return ABSENT;

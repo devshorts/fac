@@ -157,6 +157,29 @@ describe('shipped pr stage', () => {
     expect(stage.gh.calls().some(call => call.startsWith(`pr create --head ${BRANCH} --base main`))).toBe(true);
   });
 
+  it('rebases unsigned when signing fails and unsigned commits are allowed', async () => {
+    commitCleanChanges();
+    stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });
+    new BrokenGitSetup(stage.repo).failSigning();
+
+    const result = await stage.runStage('pr', { allowUnsignedCommits: 'true' });
+
+    expect(result.exitCode).toBe(0);
+    expect(descendsFromOriginMain()).toBe(true);
+    expect(stage.repo.originGit('rev-parse', BRANCH)).toBe(stage.head());
+  });
+
+  it('fails when signing fails and unsigned commits are not allowed', async () => {
+    commitCleanChanges();
+    stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });
+    new BrokenGitSetup(stage.repo).failSigning();
+
+    const result = await stage.runStage('pr');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(stage.repo.originGit('branch', '--list', BRANCH)).toBe('');
+  });
+
   it('pushes a branch that origin has never seen', async () => {
     commitCleanChanges();
     stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });

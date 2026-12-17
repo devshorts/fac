@@ -229,6 +229,19 @@ describe('remapped keys of the gate questions', () => {
   });
 });
 
+describe('clear-search remapped in the task list', () => {
+  it('clears the status message with a remapped key, not with esc', async () => {
+    const h = await started([taskView('T-001', { status: 'running' })], { dashboard: { 'clear-search': ['ctrl+g'] } });
+    h.app.resumeTarget.mockReturnValue({ argv: ['agent'], cwd: '.', sessionName: 's' });
+
+    await h.press('c', KEYS.esc);
+    expect(h.statusRow()).toContain('Copied: ');
+
+    await h.press(CTRL_G);
+    expect(h.statusRow().trim()).toBe('');
+  });
+});
+
 describe('keys the Files tab names', () => {
   const TO_FILES = [KEYS.enter, 'l', 'l', 'l', 'l', KEYS.down];
 

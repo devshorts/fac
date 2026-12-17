@@ -10,11 +10,19 @@ import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
 import { KEY_BINDINGS, REORDER_TERMINAL_NOTE } from './key-bindings.js';
 import { lineText } from './text/styled-text.js';
 
+function readReadme(): string {
+  return fs.readFileSync(path.join(path.dirname(packageDefaultsDir()), 'README.md'), 'utf8');
+}
+
 describe('README', () => {
   it('repeats the reorder terminal note from the ? overlay verbatim', () => {
-    const readme = fs.readFileSync(path.join(path.dirname(packageDefaultsDir()), 'README.md'), 'utf8');
+    expect(readReadme()).toContain(REORDER_TERMINAL_NOTE);
+  });
 
-    expect(readme).toContain(REORDER_TERMINAL_NOTE);
+  it('says that esc clears the status message and the search', () => {
+    expect(readReadme()).toMatch(
+      /^\| esc +\| step back one level: .*clear the search and the status message or error/m
+    );
   });
 
   it('describes the cancel key after the queue keys, in the words of the key table', () => {
@@ -79,6 +87,12 @@ describe('helpLines', () => {
 
     expect(start).toBeGreaterThan(text.indexOf('In the task list: prompt'));
     expect(start).toBeLessThan(text.indexOf('In the new-task form'));
+  });
+
+  it('lists the key that clears the search and the status message', () => {
+    const text = overlayText(DEFAULT_KEY_BINDINGS).join('\n');
+
+    expect(text).toMatch(/^esc +Clear the search and the status message or error/m);
   });
 
   it('names the keys of the Overview cards and of Brief and Log inside a tab', () => {

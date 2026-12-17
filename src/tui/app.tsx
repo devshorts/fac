@@ -556,6 +556,11 @@ export function App({
   const controls: TuiControls = {
     notify,
     notifyError,
+    clearStatus: () => {
+      if (!cancel.abort()) {
+        notify('');
+      }
+    },
     askLine: (purpose, taskId) => {
       if (purpose === 'talk' && frame !== undefined) {
         setViewState({ ...frame.shown, tab: 'chat', focus: 'input', scroll: FOLLOW });

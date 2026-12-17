@@ -294,7 +294,7 @@ font has.
 `tui.palette` picks the colors: `truecolor` (default) is the palette the web dashboard shares, and `terminal` draws
 with the terminal's ANSI colors and default foreground, so the TUI follows the user's theme.
 Spawning $EDITOR or an interactive agent: unmount Ink, setRawMode(false), spawnSync with stdio inherit, remount.
-Status line shows the last action result or error. The dashboard keeps one line above it for the web
+Status line shows the last action result or error until the next one or esc. The dashboard keeps one line above it for the web
 dashboard: the URL of a live `fac web` server as a hyperlink, or the command that starts one.
 
 ## Web dashboard (src/web/, web/)

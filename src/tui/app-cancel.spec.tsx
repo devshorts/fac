@@ -105,6 +105,36 @@ describe('cancelling a task with x', () => {
     expect(h.app.cancel).not.toHaveBeenCalled();
   });
 
+  it('a second esc clears the aborted text', async () => {
+    const { h } = await started();
+
+    await h.press('x', KEYS.esc);
+    expect(h.statusRow()).toContain('Cancel of T-001 aborted.');
+    await h.press(KEYS.esc);
+
+    expect(h.statusRow().trim()).toBe('');
+  });
+
+  it('esc in a prompt focused by a click aborts the armed cancel', async () => {
+    const h = TuiHarness.create([taskView('T-001', { status: 'blocked' }), taskView('T-002', { status: 'blocked' })]);
+    harnesses.push(h);
+    h.app.previewCancel.mockResolvedValue(PREVIEW);
+    await h.start();
+
+    const row = h.styledFrame().rowOf('T-002');
+
+    await h.press('x');
+    await h.click({ x: 5, y: row });
+    expect(h.statusRow()).toContain(NOTICE);
+    expect(h.footerRow()).toContain('esc leave prompt');
+    await h.press(KEYS.esc);
+
+    expect(h.statusRow()).toContain('Cancel of T-001 aborted.');
+    expect(h.footerRow()).toContain('m say');
+    await h.press('x');
+    expect(h.app.cancel).not.toHaveBeenCalled();
+  });
+
   it('a second x before the notice still only arms the cancel', async () => {
     const { h } = await started();
     const finishPreview = holdPreview(h);

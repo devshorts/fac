@@ -81,6 +81,8 @@ class RecordingControls implements TuiControls {
 
   splitResets = 0;
   readonly stagePickers: Array<{ taskId: string; stages: readonly string[] }> = [];
+  statusClears = 0;
+
   readonly advanceFile = (): void => undefined;
 
   async armCancel(armed: { taskId: string }, readNotice: () => Promise<string>): Promise<void> {
@@ -91,6 +93,10 @@ class RecordingControls implements TuiControls {
 
   clearSearch(): void {
     this.clearedSearches += 1;
+  }
+
+  clearStatus(): void {
+    this.statusClears += 1;
   }
 
   closeApproval(): void {
@@ -860,6 +866,15 @@ describe('navigation keys', () => {
     const { controls } = await press(h, { taskId, action });
 
     expect(controls.navigated).toEqual([expected]);
+  });
+
+  it.each(['clear-search', 'nav-back', 'leave-prompt'] as const)('$0 clears the status', async action => {
+    const h = harness();
+    const taskId = taskWithStatus(h, 'running');
+
+    const { controls } = await press(h, { taskId, action });
+
+    expect(controls.statusClears).toBe(1);
   });
 
   it('M toggles mouse mode and any key closes the help', async () => {

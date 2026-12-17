@@ -48,6 +48,8 @@ export interface PickedStage {
 export interface TuiControls {
   notify(text: string): void;
   notifyError(text: string): void;
+  /** Empties the status row; a cancel that is armed or being checked is aborted instead, which says so there. */
+  clearStatus(): void;
   askLine(purpose: LinePurpose, taskId: string): void;
   /** Moves the task list selection. */
   moveSelection(delta: -1 | 1): void;
@@ -629,6 +631,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
       controls.navigate('right');
     },
     'nav-back': () => {
+      controls.clearStatus();
       controls.navigate('esc');
     },
     'toggle-tools': () => {
@@ -692,6 +695,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
       controls.openSearch();
     },
     'clear-search': () => {
+      controls.clearStatus();
       controls.clearSearch();
     },
     graph: () => {
@@ -755,6 +759,7 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
       focusPrompt(deps);
     },
     'leave-prompt': () => {
+      controls.clearStatus();
       controls.leavePrompt();
     },
     'focus-gate': () => {

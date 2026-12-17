@@ -87,6 +87,13 @@ describe('fac keys', () => {
     expect(confirm).toContain('  nav-down           down/j');
   });
 
+  it('lists the key that clears the search and the status message', async () => {
+    const lines = (await facKeys(owned(KeybindingsFileFixture.missing()))).split('\n');
+    const dashboard = lines.slice(lines.indexOf('dashboard') + 1, lines.indexOf('prompt'));
+
+    expect(dashboard).toContain('  clear-search       esc');
+  });
+
   it("marks the user's keys and shows unbound actions", async () => {
     const fixture = owned(KeybindingsFileFixture.with('dashboard: {approve: [g, ctrl+a], graph: [G], down: []}'));
 

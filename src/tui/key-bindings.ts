@@ -276,7 +276,7 @@ const DASHBOARD_ROWS: readonly KeyBinding[] = [
     action: 'clear-search',
     scopes: DASHBOARD,
     keys: ['esc'],
-    description: 'Clear the search and show every task',
+    description: 'Clear the search and the status message or error',
     helpSection: 'list',
   },
   {

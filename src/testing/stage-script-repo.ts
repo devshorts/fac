@@ -35,6 +35,8 @@ export interface StageScriptValues {
   allowUnsignedCommits?: string;
   /** The task touches a scope with checks, so FAC_VAR_CHECK also runs them. */
   hasScopes?: boolean;
+  /** The task's branchMoved, seen as FAC_BRANCH_MOVED. */
+  branchMoved?: boolean;
 }
 
 /** What the engine starts for a command stage. */
@@ -226,11 +228,13 @@ export class StageScriptRepo {
       autoMerge = workflow.vars.autoMerge ?? '',
       allowUnsignedCommits = workflow.vars.allowUnsignedCommits ?? '',
       hasScopes = false,
+      branchMoved = false,
     } = values;
 
     const vars = { ...workflow.vars, check, mergeCheck, autoMerge, allowUnsignedCommits };
     const configured = { ...workflow, setup, vars };
-    const { task, cliArgv } = this;
+    const { cliArgv } = this;
+    const task: TaskState = branchMoved ? { ...this.task, branchMoved } : this.task;
 
     return {
       command: ShippedConfig.commandStage({ ...config, workflow }, stage).run,

@@ -15,6 +15,7 @@ export const buildCommandEnv: BuildCommandEnv = ({ task, workflow, paths, cliArg
     FAC_BRANCH: task.branch,
     FAC_BASE_BRANCH: baseBranchOf(task, workflow),
     FAC_BASE_REF: task.baseRef,
+    FAC_BRANCH_MOVED: task.branchMoved === true ? 'true' : '',
     FAC_WORKTREE: paths.absolute(task.worktree),
     FAC_REPO_ROOT: paths.repoRoot,
     FAC_CLI: cli,

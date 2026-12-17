@@ -179,6 +179,7 @@ describe('StackRefresher once the task below is done', () => {
 
     expect(moved.baseRef).toBe(merged);
     expect(moved).not.toHaveProperty('stack');
+    expect(moved.branchMoved).toBe(true);
     expect(stacked.subjectsAbove(merged)).toEqual(['edit api']);
     expect(stacked.lastBase(moved)).toEqual({ head: headAbove(stacked), baseRef: merged, baseBranch: 'main' });
   });
@@ -223,6 +224,7 @@ describe('StackRefresher once the task below is done', () => {
     const kept = await stacked.nextStage(before.id);
 
     expect(kept).toMatchObject({ baseRef: before.baseRef, stack: { landed: true } });
+    expect(kept.branchMoved).toBe(true);
     expect(stacked.lastBase(kept)).toEqual({ head, baseRef: before.baseRef, baseBranch: 'main' });
     expect(stacked.setupRuns(kept)).toBe(1);
     expect(h.taskFile(before.id, 'driver.log')).toContain(`could not move ${before.branch} to origin/main`);
@@ -280,6 +282,7 @@ describe('StackRefresher and the published branch', () => {
     const kept = await stacked.nextStage(stacked.above.id);
 
     expect(kept.stack?.landed).toBe(true);
+    expect(kept.branchMoved).toBe(true);
     expect(headAbove(stacked)).toBe(head);
     expect(stacked.originHead(stacked.above)).toBe(head);
     expect(stacked.h.taskFile(kept.id, 'driver.log')).toContain('no pushes today');
@@ -300,6 +303,7 @@ describe('StackRefresher after GitHub rebased the branch', () => {
     expect(stacked.originHead(stacked.above)).toBe(rebased);
     expect(moved.baseRef).toBe(merged);
     expect(moved).not.toHaveProperty('stack');
+    expect(moved.branchMoved).toBe(true);
     expect(stacked.setupRuns(moved)).toBe(2);
   });
 

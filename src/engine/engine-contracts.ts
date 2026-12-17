@@ -232,7 +232,7 @@ export interface ParsedSignals {
 export type ParseSignals = (turnTexts: readonly string[], flagNames?: readonly string[]) => ParsedSignals;
 
 /** command-env.ts: pure. FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH (the branch below while
- * the task is stacked, else workflow.baseBranch), FAC_BASE_REF,
+ * the task is stacked, else workflow.baseBranch), FAC_BASE_REF, FAC_BRANCH_MOVED ('true' while task.branchMoved, or ''),
  * FAC_WORKTREE, FAC_REPO_ROOT, FAC_CLI (cliArgv sh-quoted), FAC_SETUP (workflow.setup, or ''), plus
  * FAC_VAR_<UPPER_SNAKE> for each workflow var. All paths absolute. */
 export type BuildCommandEnv = (input: {

@@ -70,6 +70,7 @@ export class StackedTasks {
     await this.h.drive(this.aboveId);
     this.h.commitInWorktree(this.above, work);
     await this.nextStage(this.aboveId);
+    this.forgetAboveMoved();
   }
 
   /** The base the task's last recording stage saw. */
@@ -144,5 +145,11 @@ export class StackedTasks {
   /** Subjects of the commits of the task above since `base`, newest first. */
   subjectsAbove(base: string): string[] {
     return this.h.worktreeGit(this.above, 'log', '--format=%s', `${base}..HEAD`).split('\n');
+  }
+
+  /** Drops branchMoved from the task above, as a pass of a stage with an agent does; WORKFLOW has no such stage. */
+  private forgetAboveMoved(): void {
+    const { branchMoved: _moved, ...task } = this.above;
+    this.h.store.save(task);
   }
 }

@@ -1,7 +1,15 @@
 import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from './engine-contracts.js';
 
 import { lastEscalation } from '../config/escalation.js';
-import { conflictWaitOf, type FixCause, type Gate, loopTarget, type Stage, type Workflow } from '../config/schema.js';
+import {
+  conflictWaitOf,
+  type FixCause,
+  type Gate,
+  loopTarget,
+  personaEntries,
+  type Stage,
+  type Workflow,
+} from '../config/schema.js';
 import {
   type ConflictFix,
   ENDABLE_STATUSES,
@@ -150,9 +158,19 @@ function clearPassedFailure(task: TaskState): TaskState {
   return rest;
 }
 
+/** Drops branchMoved when the stage that just passed has an agent, which saw the moved branch. */
+function clearBranchMoved(task: TaskState, workflow: Workflow): TaskState {
+  if (personaEntries(requireStage(workflow, task.stage)).length === 0) {
+    return task;
+  }
+  const { branchMoved: _moved, ...rest } = task;
+
+  return rest;
+}
+
 function applyPass(task: TaskState, workflow: Workflow, result: PassResult): TaskState {
   const gate = requireStage(workflow, task.stage).gate;
-  const cleared = closeConflict(clearPassedFailure(task), workflow);
+  const cleared = clearBranchMoved(closeConflict(clearPassedFailure(task), workflow), workflow);
   const passed = { ...cleared, conflictLoops: { ...task.conflictLoops, [task.stage]: 0 } };
 
   return waitsAtGate(gate, result.needsHuman) ? awaitGate(passed, result) : advance(passed, workflow);

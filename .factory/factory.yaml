@@ -116,6 +116,8 @@
 # FAC_VAR_<NAME> for each entry in vars, and FAC_CLI, the quoted command that runs this fac:
 # eval "$FAC_CLI"' pr-body "$FAC_TASK_ID"'.
 # FAC_BASE_BRANCH is baseBranch, or the branch below for a task that is built on another task's branch.
+# FAC_BRANCH_MOVED is true when fac moved the branch to another base after the last stage with an agent passed, so
+# that stage has not seen the checks of the new head; otherwise it is empty.
 #
 # limits (optional) stops a run or a task that costs too much or takes too long. `limits.run: { maxCostUsd, maxMinutes }`
 # caps each agent run, and `limits` with the same keys on a persona stage replaces it as a whole for that stage.
@@ -460,9 +462,56 @@ stages:
         }
         trap 'if [ -n "$armed" ]; then gh pr merge "$FAC_BRANCH" --disable-auto >/dev/null 2>&1 || true; fi; remove_trial; rm -rf "$scratch"' EXIT
         trap 'exit 1' HUP INT TERM
+        lists_checks() { printf '%s\n' "$1" | grep -q "$(printf '\t')"; }
+        # Sets checks, checks_status and required, and is their only writer. As in the ci stage, only required checks count
+        # when there are any; any other answer without checks, an API error for one, is polled again.
+        read_checks() {
+          polls_failed=0
+          while :; do
+            required=true
+            checks_status=0
+            checks="$(gh pr checks "$FAC_BRANCH" --required 2>&1)" || checks_status=$?
+            if lists_checks "$checks"; then return; fi
+            case "$checks" in
+              *"no required checks reported"* | *"no checks reported"*) break ;;
+            esac
+            [ "$checks_status" -ne 8 ] || return
+            polls_failed=$((polls_failed + 1))
+            if [ "$polls_failed" -ge 8 ]; then
+              printf '%s\n' "$checks" >&2
+              echo "gh pr checks failed for $FAC_BRANCH eight times in a row" >&2
+              exit 1
+            fi
+            sleep 15
+          done
+          required=''
+          checks_status=0
+          checks="$(gh pr checks "$FAC_BRANCH" 2>&1)" || checks_status=$?
+        }
+        # Waits for the checks of a head that fac moved: GitHub lists none for some seconds, and none at all when the
+        # head conflicts with its base, which check_combination reports.
+        wait_for_moved_head_checks() {
+          empty_polls=0
+          while :; do
+            read_checks
+            if [ "$checks_status" -eq 8 ] || lists_checks "$checks"; then return; fi
+            if ! git merge-tree --write-tree "$base" "$head" >/dev/null; then
+              tip="$(git rev-parse "$base")"
+              short="$(git rev-parse --short "$tip")"
+              check_combination
+            fi
+            empty_polls=$((empty_polls + 1))
+            if [ "$empty_polls" -ge 20 ]; then
+              printf '%s\n' "$checks" >&2
+              echo "BLOCKED: no checks appeared for the moved head of $FAC_BRANCH after 5 minutes; close and reopen its pull request to start them, or run fac resume $FAC_TASK_ID --from ci to go on without them" >&2
+              exit 1
+            fi
+            sleep 15
+          done
+        }
         # A pull request opened on the branch of the task below would merge into that branch.
         pull_request_base="${pull_request#* }"
-        recheck=''
+        recheck="${FAC_BRANCH_MOVED:-}"
         if [ "${pull_request_base%% *}" != "$FAC_BASE_BRANCH" ]; then
           recheck=true
           polls=0
@@ -480,14 +529,13 @@ stages:
         fi
         # fac may have pushed a moved branch after the ci stage, so wait for its checks; with --auto GitHub waits.
         if [ -z "$auto_flag" ]; then
+          moved="$recheck"
           # GitHub lists the checks of a new head only after some seconds.
-          [ -z "$recheck" ] || sleep 15
+          [ -z "$moved" ] || sleep 15
           polls=0
-          while :; do
-            checks_status=0
-            checks="$(gh pr checks "$FAC_BRANCH" 2>&1)" || checks_status=$?
-            # gh exits 8 while a check is pending.
-            [ "$checks_status" -eq 8 ] || break
+          if [ -n "$moved" ]; then wait_for_moved_head_checks; else read_checks; fi
+          # gh exits 8 while a check is pending.
+          while [ "$checks_status" -eq 8 ]; do
             recheck=true
             polls=$((polls + 1))
             if [ "$polls" -ge 240 ]; then
@@ -495,9 +543,10 @@ stages:
               exit 1
             fi
             sleep 15
+            read_checks
           done
-          # A check that had failed before was judged by the ci stage.
-          if [ -n "$recheck" ] && [ "$checks_status" -eq 1 ] && printf '%s\n' "$checks" | grep -q "$(printf '\tfail\t')"; then
+          # The ci stage judged a check that is not required and had failed before.
+          if [ -n "$recheck$required" ] && [ "$checks_status" -eq 1 ] && printf '%s\n' "$checks" | grep -q "$(printf '\tfail\t')"; then
             printf '%s\n' "$checks" >&2
             echo "a check of $FAC_BRANCH failed; fix what it reports" >&2
             exit 1

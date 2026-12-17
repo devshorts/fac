@@ -238,6 +238,10 @@ describe('shipped workflow', () => {
     expect(shippedHeader()).toContain('publishesBranch: true');
   });
 
+  it('documents FAC_BRANCH_MOVED in the shipped factory.yaml', () => {
+    expect(shippedHeader()).toContain('FAC_BRANCH_MOVED');
+  });
+
   it('documents vars.check in the shipped factory.yaml', () => {
     const text = shippedFactoryYaml();
 

@@ -246,6 +246,8 @@ export const TaskStateSchema = z.strictObject({
   baseRef: z.string(),
   /** The branch below this one that baseRef is on. Absent: baseRef is on the workflow's base branch. */
   stack: TaskStackSchema.optional(),
+  /** fac moved the branch or took it off its stack since a stage with an agent last passed, so no agent has seen its checks. */
+  branchMoved: z.literal(true).optional(),
   stage: z.string(),
   status: TaskStatusSchema,
   /** false again after the branch moves to a newer base, so setup runs once more. */

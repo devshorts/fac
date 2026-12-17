@@ -402,11 +402,16 @@ export class TaskDriver {
     if (refresh.kind === 'updated') {
       const { baseRef, stack, moved } = refresh;
 
+      const leftStack = stack === undefined;
+      const landedNow = stack?.landed === true && record.state.stack?.landed !== true;
+      const branchMoved = moved || leftStack || landedNow;
+
       record.update(({ stack: _previous, ...task }) => ({
         ...task,
         baseRef,
         ...(stack === undefined ? {} : { stack }),
         ...(moved ? { setupDone: false } : {}),
+        ...(branchMoved ? { branchMoved: true as const } : {}),
       }));
     }
 

@@ -32,6 +32,8 @@ const CONFLICT: Record<keyof RebaseConflict, unknown> = {
   ],
 };
 
+const ALL_CHECKS_CALL = `pr checks ${BRANCH}`;
+const REQUIRED_CHECKS_CALL = `${ALL_CHECKS_CALL} --required`;
 const CHECK_RUN = 'echo run >> "$FAC_TASK_DIR/checks.log"';
 const PUSH_EMPTY_COMMIT = 'git push -q origin "$(git commit-tree origin/main^{tree} -p origin/main -m moved):main"';
 const CLOSING = 'Task T-001: the full plan lives in the task folder, .factory/tasks/T-001/.';
@@ -104,6 +106,11 @@ function mergeCall(): string {
 
 function mergeCalls(): string[] {
   return stage.gh.calls().filter(call => call.startsWith('pr merge'));
+}
+
+/** How often the merge stage asked for every check, required or not. */
+function allChecksCalls(): number {
+  return stage.gh.calls().filter(call => call === ALL_CHECKS_CALL).length;
 }
 
 /** How often the check ran; each check in these tests starts with CHECK_RUN. */
@@ -465,7 +472,12 @@ describe('shipped merge stage check', () => {
 
     expect(result.exitCode).toBe(0);
     expect(checkRuns()).toBe(0);
-    expect(stage.gh.calls().filter(call => !call.startsWith('pr view'))).toEqual([`pr checks ${BRANCH}`, mergeCall()]);
+
+    expect(stage.gh.calls().filter(call => !call.startsWith('pr view'))).toEqual([
+      REQUIRED_CHECKS_CALL,
+      ALL_CHECKS_CALL,
+      mergeCall(),
+    ]);
   });
 
   it('checks once when the branch holds the base tip but no checks are reported', async () => {
@@ -830,9 +842,10 @@ describe('shipped merge stage when checks run on a moved branch', () => {
     expect(result.exitCode).toBe(0);
 
     expect(stage.gh.calls().filter(call => /^pr (?:checks|merge)/.test(call))).toEqual([
-      `pr checks ${BRANCH}`,
-      `pr checks ${BRANCH}`,
-      `pr checks ${BRANCH}`,
+      REQUIRED_CHECKS_CALL,
+      REQUIRED_CHECKS_CALL,
+      REQUIRED_CHECKS_CALL,
+      ALL_CHECKS_CALL,
       mergeCall(),
     ]);
   });
@@ -869,6 +882,123 @@ describe('shipped merge stage when checks run on a moved branch', () => {
 
     expect(result.exitCode).toBe(0);
     expect(stage.gh.calls()).toContain(mergeCall());
+  });
+});
+
+describe('shipped merge stage when the moved head may have no checks', () => {
+  it('does not merge a moved head for which no checks appear', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, checks: 'none' });
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge', { branchMoved: true });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(parseBlockedReason(result.tail)).toContain('no checks appeared for the moved head');
+    expect(allChecksCalls()).toBe(20);
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('does not merge a retargeted pull request without checks', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, checks: 'none', prBase: 'factory/T-000-below' });
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(parseBlockedReason(result.tail)).toContain('no checks appeared for the moved head');
+    expect(stage.gh.calls()).toContain(`pr edit ${BRANCH} --base main`);
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('merges once the checks of a moved head appear and pass', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.skipSleeps();
+    stage.gh.noChecks(3);
+
+    const result = await stage.runStage('merge', { branchMoved: true });
+
+    expect(result.exitCode).toBe(0);
+    expect(allChecksCalls()).toBe(4);
+    expect(mergeCalls()).toEqual([mergeCall()]);
+  });
+
+  it('waits before it asks for the checks of a head moved to the base branch', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.onSleep('echo sleep >> "$(dirname "$0")/calls.log"');
+
+    const result = await stage.runStage('merge', { branchMoved: true });
+
+    expect(result.exitCode).toBe(0);
+
+    expect(stage.gh.calls().filter(call => /^(?:sleep|pr (?:checks|edit|merge))/.test(call))).toEqual([
+      'sleep',
+      REQUIRED_CHECKS_CALL,
+      ALL_CHECKS_CALL,
+      mergeCall(),
+    ]);
+  });
+
+  it('reports a conflict of a moved head without waiting for checks', async () => {
+    commitConflictingChanges();
+    stage.gh.update({ prNumber: 7, checks: 'none' });
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge', { branchMoved: true });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(parseRebaseConflict(result.tail)).toEqual(CONFLICT);
+    expect(allChecksCalls()).toBe(1);
+    expect(mergeCalls()).toEqual([]);
+  });
+});
+
+describe('shipped merge stage and required checks', () => {
+  it('merges past a failed optional check when the required checks passed', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, checks: 'fail' });
+    stage.gh.requiredChecks({ output: 'lint\tpass\t3m\thttps://example.invalid/run/1', exitCode: 0 });
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge', { branchMoved: true });
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls()).toContain(REQUIRED_CHECKS_CALL);
+    expect(allChecksCalls()).toBe(0);
+    expect(mergeCalls()).toEqual([mergeCall()]);
+  });
+
+  it.each([{ branchMoved: true }, { branchMoved: false }])(
+    'does not merge when a required check failed with branchMoved $branchMoved',
+    async values => {
+      commitCleanChanges();
+      stage.gh.update({ prNumber: 7 });
+      stage.gh.requiredChecks({ output: 'lint\tfail\t3m\thttps://example.invalid/run/1', exitCode: 1 });
+      stage.gh.skipSleeps();
+
+      const result = await stage.runStage('merge', values);
+
+      expect(result.exitCode).not.toBe(0);
+      expect(result.tail.join('\n')).toContain('lint\tfail');
+      expect(result.tail.join('\n')).toContain(`a check of ${BRANCH} failed`);
+      expect(mergeCalls()).toEqual([]);
+    }
+  );
+
+  it('does not take an API error for no required checks', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, checks: 'fail' });
+    stage.gh.requiredChecks({ output: 'HTTP 502: Bad Gateway', exitCode: 1 });
+    stage.gh.skipSleeps();
+
+    const result = await stage.runStage('merge', { branchMoved: true });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(allChecksCalls()).toBe(0);
+    expect(mergeCalls()).toEqual([]);
   });
 });
 

@@ -63,6 +63,9 @@ const REQUIRED_CHECKS_EXIT_FILE = 'required-checks-exit';
 /** Holds how many more `pr checks` calls report a pending check. */
 const PENDING_CHECKS_FILE = 'pending-checks';
 
+/** Holds how many more `pr checks` calls without --required report no checks. */
+const NO_CHECKS_FILE = 'no-checks';
+
 /** While this file sits next to the stub, `pr merge --auto` fails as GitHub does when the PR can merge at once. */
 const CLEAN_STATUS_FILE = 'clean-status';
 
@@ -111,7 +114,7 @@ const SQUASH_MERGE = `
 const PR_CHECKS = {
   fail: "printf 'unit\\tfail\\t3m\\thttps://example.invalid/run/1\\n'; exit 1",
   none: 'echo "no checks reported on the \'$3\' branch" >&2; exit 1',
-  pass: 'echo "ci pass"',
+  pass: "printf 'ci\\tpass\\t3m\\thttps://example.invalid/run/1\\n'",
 };
 
 function stubScript(options: GhStubOptions): string {
@@ -168,10 +171,19 @@ case "$1 $2" in
     fi
     case " $* " in
       *" --required "*)
-        [ ! -e "$dir/${REQUIRED_CHECKS_FILE}" ] || cat "$dir/${REQUIRED_CHECKS_FILE}"
-        exit "$(cat "$dir/${REQUIRED_CHECKS_EXIT_FILE}" 2>/dev/null || echo 0)"
+        if [ ! -e "$dir/${REQUIRED_CHECKS_FILE}" ]; then
+          echo "no required checks reported on the '$3' branch" >&2
+          exit 1
+        fi
+        cat "$dir/${REQUIRED_CHECKS_FILE}"
+        exit "$(cat "$dir/${REQUIRED_CHECKS_EXIT_FILE}")"
         ;;
     esac
+    empty="$(cat "$dir/${NO_CHECKS_FILE}" 2>/dev/null || echo 0)"
+    if [ "$empty" -gt 0 ]; then
+      echo $((empty - 1)) > "$dir/${NO_CHECKS_FILE}"
+      ${PR_CHECKS.none}
+    fi
     ${prChecks} ;;
   "pr create") rm -f "$dir/${NOT_CREATED_FILE}"; echo "https://example.invalid/pr/1" ;;
   "pr merge")
@@ -241,6 +253,11 @@ export class GhStub extends RecordingProgramStub {
   /** Makes `pr view` find no pull request for `branch` until `pr create` runs. */
   hidePullRequestUntilCreated(branch: string): void {
     fs.writeFileSync(path.join(this.binDir, NOT_CREATED_FILE), branch);
+  }
+
+  /** Makes the next `count` calls of `pr checks` without --required report no checks, before their usual answer. */
+  noChecks(count: number): void {
+    fs.writeFileSync(path.join(this.binDir, NO_CHECKS_FILE), String(count));
   }
 
   /** Puts a `sleep` that runs `command` and does not wait ahead of the real one on the stub's PATH. */

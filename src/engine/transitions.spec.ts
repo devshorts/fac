@@ -245,6 +245,22 @@ describe('applyStageResult', () => {
     expect(after.note).toBeUndefined();
   });
 
+  it('a pass of a stage with an agent drops branchMoved', () => {
+    const before = EngineFixtures.task({ stage: 'review', branchMoved: true });
+
+    expect(stageResult(before, { kind: 'pass' })).not.toHaveProperty('branchMoved');
+  });
+
+  it.each<{ name: string; stage: string; result: StageResult }>([
+    { name: 'a pass of a command stage', stage: 'pr', result: { kind: 'pass' } },
+    { name: 'a skipped stage with an agent', stage: 'review', result: { kind: 'skipped' } },
+    { name: 'a fail of a stage with an agent', stage: 'review', result: FAIL },
+  ])('$name keeps branchMoved', ({ stage, result }) => {
+    const before = EngineFixtures.task({ stage, branchMoved: true });
+
+    expect(stageResult(before, result).branchMoved).toBe(true);
+  });
+
   it.each([
     ['auto', undefined, false],
     ['human', false, true],

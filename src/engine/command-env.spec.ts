@@ -19,6 +19,7 @@ describe('buildCommandEnv', () => {
       FAC_BRANCH: 'factory/T-001-add-login',
       FAC_BASE_BRANCH: 'main',
       FAC_BASE_REF: 'abc123',
+      FAC_BRANCH_MOVED: '',
       FAC_WORKTREE: '/repo/.factory/worktrees/T-001',
       FAC_REPO_ROOT: '/repo',
       FAC_CLI: "'/usr/bin/node' '/opt/fac/dist/cli.js'",
@@ -38,6 +39,17 @@ describe('buildCommandEnv', () => {
 
     expect(open.FAC_BASE_BRANCH).toBe('factory/T-002-api');
     expect(landed.FAC_BASE_BRANCH).toBe('main');
+  });
+
+  it('says when fac moved the branch', () => {
+    const env = buildCommandEnv({
+      task: EngineFixtures.task({ branchMoved: true }),
+      workflow: EngineFixtures.standardWorkflow(),
+      paths: new FactoryPaths('/r'),
+      cliArgv: ['fac'],
+    });
+
+    expect(env.FAC_BRANCH_MOVED).toBe('true');
   });
 
   it('uses the workflow base branch and setup command', () => {

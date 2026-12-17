@@ -4,6 +4,8 @@ import type { JsonObject } from '../json/json-object.js';
 import type { RunTokens } from '../tasks/task-state.js';
 import type { RunRequest } from './runner.js';
 
+import { NO_TOOLS_RUNNER_RULE } from '../config/schema.js';
+import { FactoryError } from '../engine/errors.js';
 import { findOnPath } from '../process/executable-lookup.js';
 import { numberField, objectField, parseJsonObject, stringField } from './json-line.js';
 import { readTokenCounts, type TokenFieldMap } from './token-fields.js';
@@ -36,6 +38,10 @@ export interface AgyArgsInput {
 }
 
 function permissionArgs(permissions: RunRequest['permissions']): string[] {
+  if (permissions === 'none') {
+    throw new FactoryError(NO_TOOLS_RUNNER_RULE);
+  }
+
   return permissions === 'task-files'
     ? ['--mode', 'auto', '--sandbox']
     : ['--mode', 'auto', '--dangerously-skip-permissions'];

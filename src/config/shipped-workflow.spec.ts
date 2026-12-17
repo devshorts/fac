@@ -60,6 +60,7 @@ describe('shipped workflow', () => {
       'copy-pass',
       'designer',
       'intake',
+      'layout-editor',
       'onboarder',
       'plan-critic',
       'planner',
@@ -250,6 +251,11 @@ describe('shipped workflow', () => {
 
     expect(header).toContain('briefPersona');
     expect(header).toContain('brief-editor');
+  });
+
+  it('documents layoutPersona in the shipped factory.yaml', () => {
+    expect(shippedHeader()).toContain('layoutPersona');
+    expect(shippedHeader()).toContain('layout-editor');
   });
 
   it('documents maxParallel in the shipped factory.yaml', () => {

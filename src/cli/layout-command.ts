@@ -1,18 +1,22 @@
 import { parse as parseYaml } from 'yaml';
 
 import type { LayoutProblem } from '../tui/layout/layout-source.js';
+import type { LayoutIssue } from '../tui/layout/layout-validation.js';
 import type { CliContext } from './cli-context.js';
 import type { CommandSpec } from './command-spec.js';
 
 import { FactoryConfigError } from '../config/loader.js';
 import { errorMessage, FactoryError } from '../engine/errors.js';
+import { LayoutAgent } from '../tui/layout/agent/layout-agent.js';
 import { withSavedRatio } from '../tui/layout/dashboard-ratio.js';
 import { layoutJsonSchema } from '../tui/layout/layout-json-schema.js';
 import { shownLayout } from '../tui/layout/layout-problem-text.js';
 import { LayoutStore } from '../tui/layout/layout-store.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
+import { shellQuote } from '../views/task-labels.js';
 
 const INVALID_LAYOUT = 'Invalid layout';
+const ALREADY_LIKE_THAT = 'The layout is already like that.';
 
 export function layoutCommand(context: CliContext): CommandSpec {
   return {
@@ -21,6 +25,7 @@ export function layoutCommand(context: CliContext): CommandSpec {
     group: 'Inspect',
     examples: [
       { run: 'fac layout', explain: 'Print the layout in effect as JSON, like fac layout show' },
+      { run: 'fac layout ask put the task list on the bottom', explain: 'Let an agent change it from your words' },
       { run: 'fac layout undo', explain: 'Go back to the layout before, also when the TUI is hard to use' },
     ],
     action: () => {
@@ -29,6 +34,7 @@ export function layoutCommand(context: CliContext): CommandSpec {
     subcommands: [
       showCommand(context),
       applyCommand(context),
+      askCommand(context),
       undoCommand(context),
       resetCommand(context),
       schemaCommand(context),
@@ -66,6 +72,25 @@ function applyCommand(context: CliContext): CommandSpec {
         throw new FactoryError('Name the file with the layout: fac layout apply --file <path>.');
       }
       apply(context, file);
+    },
+  };
+}
+
+function askCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'ask',
+    description: 'Change the layout from a request in plain words; an agent works out the tree and fac checks it',
+    group: 'Inspect',
+    arguments: [{ syntax: '<request...>', description: 'What to change; quotes are optional' }],
+    examples: [
+      {
+        run: 'fac layout ask put the task list on the bottom and make the detail wider',
+        explain: 'Save the new layout; a running TUI shows it within a second',
+      },
+      { run: 'fac layout ask a bit wider still', explain: 'Build on the last request' },
+    ],
+    action: async invocation => {
+      await ask(context, invocation.text(0));
     },
   };
 }
@@ -128,10 +153,7 @@ function show(context: CliContext): void {
 }
 
 function problemText(problem: LayoutProblem): string {
-  const { message } = new FactoryConfigError(
-    problem.issues.map(issue => ({ ...issue, file: problem.file })),
-    INVALID_LAYOUT
-  );
+  const { message } = invalidLayoutError(problem.issues, problem.file);
 
   return `${message}\nShowing ${shownLayout(problem)}.`;
 }
@@ -139,14 +161,43 @@ function problemText(problem: LayoutProblem): string {
 function apply(context: CliContext, file: string): void {
   const result = storeOf(context).apply(parseLayoutFile(file, context.readFile(file)));
   if (!result.ok) {
-    throw new FactoryConfigError(
-      result.issues.map(issue => ({ ...issue, file })),
-      INVALID_LAYOUT
-    );
+    throw invalidLayoutError(result.issues, file);
   }
 
-  context.io.out(
-    result.changed ? 'Applied the layout. fac layout undo restores the one before.' : 'The layout is already like that.'
+  context.io.out(result.changed ? 'Applied the layout. fac layout undo restores the one before.' : ALREADY_LIKE_THAT);
+}
+
+async function ask(context: CliContext, request: string): Promise<void> {
+  context.io.err('Asking the agent for a new layout...');
+  const agent = new LayoutAgent({ app: await context.openApp(), userConfig: context.userConfig });
+
+  const outcome = await agent.ask(request);
+
+  switch (outcome.kind) {
+    case 'changed':
+      context.io.out(`${outcome.summary}\nfac layout undo restores the layout before.`);
+      break;
+    case 'unchanged':
+      context.io.out(ALREADY_LIKE_THAT);
+      break;
+    case 'declined':
+      throw new FactoryError(declinedText(outcome));
+    case 'rejected':
+      throw invalidLayoutError(outcome.issues, "the agent's reply");
+  }
+}
+
+function declinedText({ reason, taskTitle }: { readonly reason: string; readonly taskTitle?: string }): string {
+  const unchanged = `${reason} Nothing changed.`;
+
+  return taskTitle === undefined ? unchanged : `${unchanged}\nTo file a task for it: fac new ${shellQuote(taskTitle)}`;
+}
+
+/** `source` names where the layout came from. */
+function invalidLayoutError(issues: readonly LayoutIssue[], source: string): FactoryConfigError {
+  return new FactoryConfigError(
+    issues.map(issue => ({ ...issue, file: source })),
+    INVALID_LAYOUT
   );
 }
 

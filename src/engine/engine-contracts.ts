@@ -333,6 +333,23 @@ export interface BaseBranchFailure {
   lastMerged: { kind: 'task'; taskId: string; title: string } | { kind: 'commit'; commit: string };
 }
 
+/** A conversation with a persona outside any task. One send at a time. */
+export interface PersonaChat {
+  /**
+   * The agent's final text. The first call starts a session, later ones resume it. Throws FactoryError when the run
+   * fails, is stopped, or ends without a session or text; the message of a failed run names the log.
+   */
+  send(text: string): Promise<string>;
+  /** Kills the running agent, if any, and resolves once send has settled. */
+  stop(): Promise<void>;
+}
+
+export interface PersonaChatOptions {
+  /** Absolute; the agent's cwd, created when missing. Holds log.jsonl, replaced by each new chat. */
+  readonly dir: string;
+  readonly sessionName: string;
+}
+
 export interface FactoryAppApi {
   readonly paths: FactoryPaths;
   readonly config: FactoryConfig;
@@ -497,4 +514,6 @@ export interface FactoryAppApi {
    * so that any held task that may start does, until none keeps this one out or another driver took it.
    */
   startWhenReleased(taskId: string): Promise<void>;
+  /** Starts no agent until the first send. The persona gets its own prompt only: no context docs and no local notes. */
+  openPersonaChat(persona: Persona, options: PersonaChatOptions): PersonaChat;
 }

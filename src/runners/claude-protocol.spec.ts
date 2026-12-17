@@ -149,6 +149,33 @@ describe('buildClaudeArgs', () => {
     expect(args.filter(arg => arg.startsWith('Edit'))).toEqual([]);
   });
 
+  it.each([true, false])(
+    'starts a session without any tools or extensions when claudeExtensions is %s',
+    claudeExtensions => {
+      const args = buildClaudeArgs(input({ permissions: 'none', checkCommand: 'make check', claudeExtensions }), {
+        kind: 'new',
+        id: 'sid-10',
+      });
+
+      expect(args).toEqual([
+        ...STREAM,
+        '--session-id',
+        'sid-10',
+        '--disable-slash-commands',
+        '--strict-mcp-config',
+        '--disallowedTools',
+        'Agent',
+        ...NAME,
+        '--permission-mode',
+        'dontAsk',
+        '--tools',
+        '',
+        '--append-system-prompt',
+        'Be brief.',
+      ]);
+    }
+  );
+
   it('appends check rules after the task-files tools and before persona tools', () => {
     const args = buildClaudeArgs(
       input({ checkCommand: 'pnpm check && pnpm build', allowedTools: ['Bash(pnpm test:*)'] }),

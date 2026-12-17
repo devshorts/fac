@@ -18,6 +18,11 @@ export class UserConfigPaths {
     return path.join(this.dir, 'keybindings.yml');
   }
 
+  /** The folder of the agent that changes the TUI layout: its log and its latest requests. */
+  get layoutAgentDir(): string {
+    return path.join(this.dir, 'layout-agent');
+  }
+
   /** The earlier TUI layouts, for undo. */
   get layoutHistoryFile(): string {
     return path.join(this.dir, 'layout-history.json');

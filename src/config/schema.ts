@@ -10,11 +10,12 @@ export const RunnerKindSchema = z.enum(['claude', 'agy', 'ollama']);
 export type RunnerKind = z.infer<typeof RunnerKindSchema>;
 
 /**
+ * none: no tools at all; the agent sees only its prompt. claude and ollama only.
  * task-files: may read the repo and write only inside the task folder. Shell is limited to read-only git
  * and, under claude, the workflow's vars.check command (see runners/claude-protocol.ts checkCommandRules).
  * full: may edit the worktree and run commands.
  */
-export const PermissionLevelSchema = z.enum(['task-files', 'full']);
+export const PermissionLevelSchema = z.enum(['none', 'task-files', 'full']);
 export type PermissionLevel = z.infer<typeof PermissionLevelSchema>;
 
 /** What a run that fixes a send-back uses instead of the persona's model. */
@@ -81,10 +82,22 @@ const PersonaFieldsSchema = z.strictObject({
 /** The rule a runner ollama persona or escalation step breaks when it names no model. */
 export const OLLAMA_MODEL_RULE = 'runner ollama needs a model: any tag from "ollama list", such as qwen3-coder:30b';
 
+/** The rule an agy run without tools breaks; agy has no switch that turns its tools off. */
+export const NO_TOOLS_RUNNER_RULE = 'permissions: none needs runner claude or ollama';
+
 export const PersonaSchema = PersonaFieldsSchema.refine(
   ({ runner, model }) => runner !== 'ollama' || model !== undefined,
   { path: ['model'], error: OLLAMA_MODEL_RULE }
-);
+)
+  .refine(({ permissions, runner }) => permissions !== 'none' || runner !== 'agy', {
+    path: ['runner'],
+    error: NO_TOOLS_RUNNER_RULE,
+  })
+  .refine(
+    ({ permissions, writes, allowedTools }) =>
+      permissions !== 'none' || (writes.length === 0 && allowedTools.length === 0),
+    { path: ['permissions'], error: 'permissions: none allows no writes or allowedTools' }
+  );
 export type Persona = z.infer<typeof PersonaSchema>;
 
 /** Every task file a run of the persona produces: writes, then captureTo, deduped. */
@@ -488,6 +501,8 @@ export const WorkflowSchema = z
     ollamaUrl: z.url({ protocol: /^https?$/ }).default('http://localhost:11434'),
     /** Persona that updates the brief of a task that has not started; absent means brief-editor. */
     briefPersona: z.string().optional(),
+    /** Persona that changes the TUI's layout for `fac layout ask`; absent means layout-editor. */
+    layoutPersona: z.string().optional(),
     stages: z.array(StageSchema).min(1),
     tui: TuiSettingsSchema.prefault({}),
   })

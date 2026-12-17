@@ -876,6 +876,31 @@ stages:
     expect(fixture.configError().issues.map(problem => problem.path)).toEqual([issue]);
   });
 
+  it.each([
+    { runner: 'claude', model: 'sonnet' },
+    { runner: 'ollama', model: 'qwen3-coder:30b' },
+  ])('loads a $runner persona without tools', ({ runner, model }) => {
+    fixture.write('factory.yaml', WORKFLOW);
+    fixture.write('personas/planner.yaml', `${PLANNER}permissions: none\nrunner: ${runner}\nmodel: ${model}\n`);
+
+    expect(loadFactoryConfig(fixture.paths).personas.get('planner')).toMatchObject({ permissions: 'none', runner });
+  });
+
+  it.each([
+    { name: 'on agy', extra: 'runner: agy', path: 'runner' },
+    { name: 'that must write a file', extra: 'writes: [plan.md]', path: 'permissions' },
+    { name: 'with allowed tools', extra: 'allowedTools: [WebFetch]', path: 'permissions' },
+  ])('rejects permissions: none for a persona $name', ({ extra, path: issue }) => {
+    fixture.write('factory.yaml', WORKFLOW);
+    fixture.write('personas/planner.yaml', `${PLANNER}permissions: none\n${extra}\n`);
+
+    expect(fixture.configError().issues).toContainEqual({
+      file: '.factory/personas/planner.yaml',
+      path: issue,
+      message: stringContaining('permissions: none'),
+    });
+  });
+
   it('rejects an ollamaUrl that is not http', () => {
     fixture.write('factory.yaml', `${WORKFLOW}ollamaUrl: localhost:11434\n`);
     fixture.write('personas/planner.yaml', PLANNER);
@@ -979,5 +1004,14 @@ stages:
 
     fixture.write('factory.yaml', `briefPersona: planner\n${WORKFLOW}`);
     expect(loadFactoryConfig(fixture.paths).workflow.briefPersona).toBe('planner');
+  });
+
+  it('reads layoutPersona, which is absent by default', () => {
+    fixture.write('factory.yaml', WORKFLOW);
+    fixture.write('personas/planner.yaml', PLANNER);
+    expect(loadFactoryConfig(fixture.paths).workflow.layoutPersona).toBeUndefined();
+
+    fixture.write('factory.yaml', `layoutPersona: planner\n${WORKFLOW}`);
+    expect(loadFactoryConfig(fixture.paths).workflow.layoutPersona).toBe('planner');
   });
 });

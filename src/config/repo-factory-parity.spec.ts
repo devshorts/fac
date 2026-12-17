@@ -61,12 +61,18 @@ describe("this repo's .factory against the shipped defaults", () => {
     expect(ShippedConfig.load().workflow.tui.powerline).toBe(false);
   });
 
-  it.each(['planner', 'synthesizer', 'designer', 'ci-shepherd', 'structure-reviewer', 'reviewer', 'onboarder'])(
-    'keeps .factory/personas/%s.yaml identical to the shipped one',
-    name => {
-      expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
-    }
-  );
+  it.each([
+    'planner',
+    'synthesizer',
+    'designer',
+    'ci-shepherd',
+    'structure-reviewer',
+    'reviewer',
+    'onboarder',
+    'layout-editor',
+  ])('keeps .factory/personas/%s.yaml identical to the shipped one', name => {
+    expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
+  });
 
   it('keeps .factory/personas/builder.yaml equal to the shipped one apart from its lowEffort block', () => {
     const repoBuilder = YAML.parse(read(repoFactoryDir, 'personas/builder.yaml')) as Record<string, unknown>;

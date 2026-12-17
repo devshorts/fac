@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 
-import type { FactoryConfig } from '../config/schema.js';
+import type { FactoryConfig, Persona } from '../config/schema.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
@@ -18,6 +18,8 @@ import type {
   NewTaskInput,
   NewTaskResult,
   PauseInput,
+  PersonaChat,
+  PersonaChatOptions,
   QueuedPart,
   QueuedTaskView,
   RenameReport,
@@ -88,6 +90,7 @@ import { DriverLog } from './driver-log.js';
 import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from './driver.js';
 import { errorMessage, FactoryError } from './errors.js';
 import { NoChangeCheck } from './no-change-check.js';
+import { RunnerPersonaChat } from './persona-chat.js';
 import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
 import { StackLinker, type StackLinkReport } from './stack-linker.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
@@ -435,6 +438,12 @@ export class FactoryApp implements FactoryAppApi {
       taskId,
       options
     );
+  }
+
+  openPersonaChat(persona: Persona, options: PersonaChatOptions): PersonaChat {
+    const { runners, config } = this.deps;
+
+    return new RunnerPersonaChat({ runners, claudeFullMode: config.workflow.claudeFullMode }, persona, options);
   }
 
   pause(taskId: string, input: PauseInput): void {

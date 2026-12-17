@@ -88,6 +88,9 @@ export function taskFolderRules(addDirs: readonly string[]): string[] {
 }
 
 function permissionArgs(input: ClaudeArgsInput): string[] {
+  if (input.permissions === 'none') {
+    return ['--permission-mode', 'dontAsk', '--tools', ''];
+  }
   if (input.permissions === 'task-files') {
     const checkRules = input.checkCommand === undefined ? [] : checkCommandRules(input.checkCommand);
 
@@ -106,6 +109,11 @@ function permissionArgs(input: ClaudeArgsInput): string[] {
   return ['--permission-mode', input.claudeFullMode, ...allowed];
 }
 
+/** An MCP server or subagent would give a session without tools some after all. */
+function extensionArgs({ claudeExtensions, permissions }: ClaudeArgsInput): string[] {
+  return claudeExtensions && permissions !== 'none' ? [] : NO_EXTENSIONS_FLAGS;
+}
+
 function optionalArgs(input: ClaudeArgsInput): string[] {
   const systemPrompt = input.systemPrompt.length > 0 ? ['--append-system-prompt', input.systemPrompt] : [];
   const model = input.model === undefined ? [] : ['--model', input.model];
@@ -119,7 +127,7 @@ export function buildClaudeArgs(input: ClaudeArgsInput, session: ClaudeSession):
   return [
     ...STREAM_FLAGS,
     ...sessionArgs(session),
-    ...(input.claudeExtensions ? [] : NO_EXTENSIONS_FLAGS),
+    ...extensionArgs(input),
     '--name',
     input.sessionName,
     ...permissionArgs(input),

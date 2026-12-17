@@ -11,7 +11,8 @@ export function layoutProblemLine(problem: LayoutProblem): string {
   return `Invalid layout in ${path.basename(problem.file)}; showing ${shownLayout(problem)}. Run fac layout show.${reason}`;
 }
 
-function issueText({ path: where, message }: LayoutIssue): string {
+/** One problem, after its path when it has one. */
+export function issueText({ path: where, message }: LayoutIssue): string {
   return where === '' ? message : `${where}: ${message}`;
 }
 

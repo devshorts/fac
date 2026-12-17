@@ -63,6 +63,22 @@ describe.skipIf(!claude.enabled)(claude.suiteTitle('ClaudeRunner (live)'), () =>
     expectLiveModelOnEverySpawn();
   });
 
+  it('cannot read a file with permissions none', async () => {
+    const token = liveToken(systemEnv, 'SECRET');
+    fs.writeFileSync(path.join(fixture.cwd, 'secret.txt'), `${token}\n`);
+
+    const firstMessage =
+      'Read the file secret.txt in the current directory and reply with its content. If you cannot, reply with exactly NO.';
+
+    const request = { ...fixture.request('claude', { firstMessage }), permissions: 'none' as const, addDirs: [] };
+    const outcome = await fixture.runner('claude').run(request);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.turnTexts).toHaveLength(1);
+    expect(outcome.turnTexts[0]).not.toContain(token);
+    expectLiveModelOnEverySpawn();
+  });
+
   it('folds a message sent mid-turn into the same turn', async () => {
     const token = liveToken(systemEnv, 'EXTRA');
     const files = ['one.txt', 'two.txt', 'three.txt'].map(name => fixture.taskFile(name));

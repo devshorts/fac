@@ -23,6 +23,7 @@ describe('UserConfigPaths', () => {
     expect(paths.uiPreferencesFile).toBe(path.join(root, 'fac', 'ui.yml'));
     expect(paths.configFile).toBe(path.join(root, 'fac', 'config.yaml'));
     expect(paths.layoutHistoryFile).toBe(path.join(root, 'fac', 'layout-history.json'));
+    expect(paths.layoutAgentDir).toBe(path.join(root, 'fac', 'layout-agent'));
   });
 
   it.each([undefined, ''])('falls back to ~/.config when XDG_CONFIG_HOME is %j', xdgConfigHome => {

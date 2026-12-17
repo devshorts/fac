@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { FactoryError } from '../engine/errors.js';
 import { AgyTurnText, buildAgyArgs, parseAgyLine, resolveAgyPath } from './agy-protocol.js';
 import { readFixture } from './testing/run-request-factory.js';
 
@@ -53,6 +54,17 @@ describe('buildAgyArgs', () => {
       '--conversation',
       'conv-1',
     ]);
+  });
+
+  it('refuses a turn without tools, which agy cannot promise', () => {
+    const build = () =>
+      buildAgyArgs({
+        message: 'hello',
+        request: { permissions: 'none', addDirs: [] },
+        conversationId: undefined,
+      });
+
+    expect(build).toThrow(FactoryError);
   });
 });
 

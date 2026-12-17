@@ -108,6 +108,9 @@
 #
 # briefPersona (optional) names the persona that updates the brief of a task that has not started when
 # you run `fac say` on it (default brief-editor). It does not count against maxParallel.
+#
+# layoutPersona (optional) names the persona that changes the layout of the TUI when you run
+# `fac layout ask` (default layout-editor). It must have `permissions: none`: no tools, only its prompt.
 
 baseBranch: main
 branchPrefix: factory/

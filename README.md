@@ -148,7 +148,8 @@ itself under one lock for all tasks.
   agents start without your skills, MCP servers and subagents, which saves tokens on every run; set
   `claudeExtensions: true` to load them. The file's header comment documents every field.
 - `.factory/personas/<name>.yaml`: who runs each persona stage. Runner, model, low-effort settings, permissions
-  (`task-files` or `full`), the files it reads and must write, and its prompt. Put
+  (`none`, `task-files` or `full`), the files it reads and must write, and its prompt. `none` gives the agent no tools, so
+  it sees only its prompt; it needs runner `claude` or `ollama`. Put
   repo-specific notes for one persona in `<name>.local.md` next to it.
 - `.factory/context/*.md`: facts every persona gets on every run: architecture, conventions,
   commands, product voice. Keep them short.
@@ -347,8 +348,21 @@ Longer texts open in your editor: `$VISUAL`, then `$EDITOR`, then `vi`. An empty
 
 ### Layout
 
-`fac layout` prints how the TUI arranges its widgets: a tree of panes, splits and tabs. To change it, save the tree to a
-file, edit it and apply it:
+`fac layout` prints how the TUI arranges its widgets: a tree of panes, splits and tabs. To change it, say what you want:
+
+```sh
+fac layout ask put the task list on the bottom and make the detail wider
+fac layout ask a bit wider still    # builds on the last request
+```
+
+An agent answers with a new tree, and fac prints what changed. The agent has no tools: it sees your request, your last
+5 requests, the tree on screen, the default and the schema. fac sends an invalid tree back to it with the problems, for
+at most 3 tries in total, and changes nothing until one is valid. When you ask for a widget that fac does not have, the
+command changes nothing, exits 1 and prints the `fac new` command that files a task for it. `fac layout ask` needs a repo
+with `.factory/`; the agent is its `layout-editor` persona, or the one that `layoutPersona` at the top level of
+`.factory/factory.yaml` names. That persona must have `permissions: none`.
+
+To change the tree by hand, save it to a file, edit it and apply it:
 
 ```sh
 fac layout show > layout.json
@@ -635,7 +649,7 @@ pull request may still have the old one; run the same command again.
 - **A task shows `running (stale)`**: its driver died. `fac resume <id>` starts a new driver,
   which re-runs the current stage; `.factory/tasks/<id>/driver.log` shows the crash.
 - **`fac say` fails with "brief-editor.yaml is missing"**: the repo was set up before fac shipped that persona.
-  `fac init` adds it and keeps your other files.
+  `fac init` adds it and keeps your other files. The same goes for `fac layout ask` and "layout-editor.yaml is missing".
 - **A task stays on an old base**: `.factory/tasks/<id>/driver.log` says why when the fetch failed or
   origin does not contain the task's base commit. A task with commits or uncommitted changes is never
   moved, and neither is one whose `setup` leaves changed or untracked files.

@@ -9,7 +9,7 @@ import { stageSkipReason } from './stage-skip.js';
 
 const AT = '2026-01-01T00:00:00.000Z';
 
-function stage(fields: Partial<Pick<Stage, 'sizes' | 'skipUnless'>>): Stage {
+function stage(fields: Partial<Pick<Stage, 'sizes' | 'skipUnless' | 'skipWhen'>>): Stage {
   const workflow = EngineFixtures.workflow({
     stages: [
       { name: 'critique', description: 'Critique', persona: 'critic' },
@@ -27,6 +27,8 @@ function critique(overrides: Partial<RunRecord> = {}): RunRecord {
 const SKIP_UNLESS = { skipUnless: { stage: 'critique', signal: 'FINDINGS' } };
 const SMALL: TaskSizing = { value: 'small', source: 'given' };
 const LARGE: TaskSizing = { value: 'large', source: 'signal' };
+const SKIP_WHEN: Pick<Stage, 'skipWhen'> = { skipWhen: 'sizeSet' };
+const SIZE_SET_REASON = 'skipWhen sizeSet: size small was set by --size';
 const CONFLICT_REASON = 'rebase conflict at "pr": only the conflict fix is new';
 
 describe('stageSkipReason', () => {
@@ -124,6 +126,41 @@ describe('stageSkipReason', () => {
       runs: [],
       expected: 'size small is not in [large]',
     },
+    {
+      name: 'skipWhen sizeSet skips a given size',
+      stage: stage(SKIP_WHEN),
+      size: SMALL,
+      runs: [],
+      expected: SIZE_SET_REASON,
+    },
+    {
+      name: 'skipWhen sizeSet runs for a size from a signal',
+      stage: stage(SKIP_WHEN),
+      size: LARGE,
+      runs: [],
+      expected: undefined,
+    },
+    {
+      name: 'skipWhen sizeSet runs for an unsized task',
+      stage: stage(SKIP_WHEN),
+      size: undefined,
+      runs: [],
+      expected: undefined,
+    },
+    {
+      name: 'size takes precedence over skipWhen',
+      stage: stage({ sizes: ['large'], ...SKIP_WHEN }),
+      size: SMALL,
+      runs: [],
+      expected: 'size small is not in [large]',
+    },
+    {
+      name: 'skipWhen takes precedence over skipUnless',
+      stage: stage({ ...SKIP_WHEN, ...SKIP_UNLESS }),
+      size: SMALL,
+      runs: [critique({ flags: { FINDINGS: false } })],
+      expected: SIZE_SET_REASON,
+    },
   ])('$name', ({ stage: subject, size, runs, expected }) => {
     expect(stageSkipReason({ stage: subject, task: { size, runs } })).toBe(expected);
   });
@@ -131,6 +168,7 @@ describe('stageSkipReason', () => {
   it.each([
     { name: 'a conflict fix skips a listed stage', stage: stage({}), expected: CONFLICT_REASON },
     { name: 'a conflict fix takes precedence over skipUnless', stage: stage(SKIP_UNLESS), expected: CONFLICT_REASON },
+    { name: 'a conflict fix takes precedence over skipWhen', stage: stage(SKIP_WHEN), expected: CONFLICT_REASON },
     {
       name: 'size takes precedence over a conflict fix',
       stage: stage({ sizes: ['large'] }),

@@ -323,6 +323,20 @@ describe('loadFactoryConfig', () => {
     expect(error.message).toContain('(stage "plan")');
   });
 
+  it('accepts skipWhen: sizeSet', () => {
+    fixture.write('factory.yaml', WORKFLOW.replace('persona: planner', 'persona: planner\n    skipWhen: sizeSet'));
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    expect(loadFactoryConfig(fixture.paths).workflow.stages[0]?.skipWhen).toBe('sizeSet');
+  });
+
+  it('rejects an unknown skipWhen', () => {
+    fixture.write('factory.yaml', WORKFLOW.replace('persona: planner', 'persona: planner\n    skipWhen: always'));
+    fixture.write('personas/planner.yaml', PLANNER);
+
+    expect(fixture.configError().issues.map(issue => issue.path)).toEqual(['stages.0.skipWhen']);
+  });
+
   it.each([
     ['a missing stage', 'ghost'],
     ['a later stage', 'review'],

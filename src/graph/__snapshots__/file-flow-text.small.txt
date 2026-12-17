@@ -12,7 +12,7 @@ By stage
 │       ├── questions.md
 │       ├── review.md   <- loop-back: review.md -> build
 │       └── structure.md   <- loop-back: structure.md -> build
-├── review  reviewer (claude)
+├── review  structure-reviewer (claude sonnet) [medium, large] + reviewer (claude)
 │   ├── reads
 │   │   ├── brief.md
 │   │   ├── plan.md

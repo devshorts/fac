@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { requiredValue } from '../testing/required-value.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
+import { personaEntries } from './schema.js';
 
 describe('shipped reviewer persona', () => {
   it('ships the settings the default workflow depends on', () => {
@@ -11,25 +12,21 @@ describe('shipped reviewer persona', () => {
     });
   });
 
-  it('runs vars.check and fails on a failing or refused check', () => {
-    const prompt = ShippedConfig.load().personas.get('reviewer')?.prompt.replace(/\s+/g, ' ');
+  it('leaves the check to the builder and CI', () => {
+    const reviewer = ShippedConfig.load().personas.get('reviewer');
+    const prompt = reviewer?.prompt.replace(/\s+/g, ' ');
 
-    expect(prompt).toContain('run the literal FAC_VAR_CHECK value in the worktree');
-    expect(prompt).toContain('record a high finding that names the failing command and quotes the failing output');
-    expect(prompt).toContain('end with `VERDICT: FAIL`');
-
-    expect(prompt).toContain(
-      'If the tool permissions refuse the command, record a high finding that says the check could not run'
-    );
-
-    expect(prompt).toContain('When FAC_VAR_CHECK is empty or absent, judge the checks from the diff');
+    expect(reviewer?.runsCheck).toBe(false);
+    expect(prompt).not.toContain('FAC_VAR_CHECK');
+    expect(prompt).toContain("Do not run the repo's checks");
+    expect(prompt).toContain('CI runs the check');
   });
 
   it('fails only on high findings', () => {
     const prompt = ShippedConfig.load().personas.get('reviewer')?.prompt.replace(/\s+/g, ' ');
 
     expect(prompt).toContain(
-      'high wrong behavior, data loss, a security hole, an unmet acceptance criterion, or checks that fail or could not run; ' +
+      'high wrong behavior, data loss, a security hole, or an unmet acceptance criterion; ' +
         'an acceptance criterion without a test is unmet'
     );
 
@@ -45,7 +42,10 @@ describe('shipped reviewer persona', () => {
   it('ships no text that says a medium finding fails the stage', () => {
     const { personas, workflow } = ShippedConfig.load();
     const persona = personas.get('reviewer');
-    const stage = workflow.stages.find(candidate => 'persona' in candidate && candidate.persona === 'reviewer');
+
+    const stage = workflow.stages.find(candidate =>
+      personaEntries(candidate).some(entry => entry.persona === 'reviewer')
+    );
 
     for (const text of [persona?.prompt, persona?.description, stage?.description]) {
       expect(text).toContain('high finding');

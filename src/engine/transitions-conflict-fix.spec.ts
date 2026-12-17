@@ -59,7 +59,7 @@ function conflictAt(stage: string, over: Workflow = shipped): TaskState {
 
 describe('conflict fix on the shipped workflow', () => {
   it.each(['pr', 'merge'])('a conflict at %s records the stages to skip', stage => {
-    expect(conflictAt(stage)).toMatchObject({ stage: 'build', conflictFix: { stage, skips: ['structure', 'review'] } });
+    expect(conflictAt(stage)).toMatchObject({ stage: 'build', conflictFix: { stage, skips: ['review'] } });
   });
 
   it('a conflict beyond conflictLoops records no fix', () => {
@@ -69,13 +69,11 @@ describe('conflict fix on the shipped workflow', () => {
     expect(blocked).not.toHaveProperty('conflictFix');
   });
 
-  it('keeps the fix through the skipped stages and drops it on entering pr', () => {
-    const atStructure = apply(conflictAt('merge'), { kind: 'pass' });
-    const atReview = apply(atStructure, { kind: 'skipped' });
+  it('keeps the fix through the skipped stage and drops it on entering pr', () => {
+    const atReview = apply(conflictAt('merge'), { kind: 'pass' });
     const atPr = apply(atReview, { kind: 'skipped' });
 
-    expect([atStructure, atReview, atPr].map(task => [task.stage, task.conflictFix?.stage])).toEqual([
-      ['structure', 'merge'],
+    expect([atReview, atPr].map(task => [task.stage, task.conflictFix?.stage])).toEqual([
       ['review', 'merge'],
       ['pr', undefined],
     ]);
@@ -83,13 +81,12 @@ describe('conflict fix on the shipped workflow', () => {
     expect(atPr).not.toHaveProperty('conflictFix');
   });
 
-  it.each(['pr', 'merge'])('a later fail at %s loops back with both reviews', stage => {
+  it.each(['pr', 'merge'])('a later fail at %s loops back with a new review', stage => {
     const failed = apply(walkTo(stage, conflictAt(stage)), FAIL);
 
     expect(failed).toMatchObject({ stage: 'build', status: 'ready', loops: { [stage]: 1 } });
     expect(failed).not.toHaveProperty('conflictFix');
     const built = apply(failed, { kind: 'pass' });
-    expect(skipReason(built, 'structure')).toBeUndefined();
     expect(skipReason(built, 'review')).toBeUndefined();
   });
 
@@ -98,7 +95,7 @@ describe('conflict fix on the shipped workflow', () => {
     const approved = send(gated, { type: 'approve', stage: 'build', at: AT }, buildGated);
 
     expect(gated).toMatchObject({ status: 'awaiting_gate', conflictFix: { stage: 'pr' } });
-    expect(approved).toMatchObject({ stage: 'structure', conflictFix: { stage: 'pr' } });
+    expect(approved).toMatchObject({ stage: 'review', conflictFix: { stage: 'pr' } });
   });
 
   it.each<InboxEvent>([

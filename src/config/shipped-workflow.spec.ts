@@ -14,7 +14,6 @@ const SHIPPED_GATES: Record<string, Gate> = {
   synthesize: 'if-needed',
   design: 'if-needed',
   build: 'auto',
-  structure: 'auto',
   review: 'auto',
   pr: 'auto',
   ci: 'human',
@@ -25,6 +24,13 @@ const SHIPPED_GATES: Record<string, Gate> = {
 
 function shippedFactoryYaml(): string {
   return fs.readFileSync(path.join(packageDefaultsDir(), 'factory.yaml'), 'utf8');
+}
+
+/** The comment above the first key. */
+function shippedHeader(): string {
+  const text = shippedFactoryYaml();
+
+  return text.slice(0, text.search(/^[^#\s]/m));
 }
 
 describe('shipped workflow', () => {
@@ -38,7 +44,6 @@ describe('shipped workflow', () => {
       'synthesize',
       'design',
       'build',
-      'structure',
       'review',
       'pr',
       'ci',
@@ -90,7 +95,6 @@ describe('shipped workflow', () => {
       synthesize: ['large'],
       design: ['large'],
       build: undefined,
-      structure: ['medium', 'large'],
       review: undefined,
       pr: undefined,
       ci: undefined,
@@ -107,14 +111,22 @@ describe('shipped workflow', () => {
     });
   });
 
-  it('ships structure and review stages after build that each fail back to build once', () => {
+  it('ships one review stage after build whose personas share one send-back', () => {
     const { stages } = ShippedConfig.load().workflow;
-    const indexOf = (name: string) => stages.findIndex(stage => stage.name === name);
+    const buildIndex = stages.findIndex(stage => stage.name === 'build');
 
-    expect(indexOf('structure')).toBe(indexOf('build') + 1);
-    expect(indexOf('structure')).toBe(indexOf('review') - 1);
-    expect(stages[indexOf('structure')]).toMatchObject({ persona: 'structure-reviewer', onFail: 'build', maxLoops: 1 });
-    expect(stages[indexOf('review')]).toMatchObject({ persona: 'reviewer', onFail: 'build', maxLoops: 1 });
+    expect(stages[buildIndex + 1]).toMatchObject({
+      name: 'review',
+      personas: [{ persona: 'structure-reviewer', sizes: ['medium', 'large'] }, { persona: 'reviewer' }],
+      onFail: 'build',
+      maxLoops: 1,
+    });
+  });
+
+  it('ships an intake stage that skips when the size is set', () => {
+    const intake = ShippedConfig.load().workflow.stages.find(stage => stage.name === 'intake');
+
+    expect(intake?.skipWhen).toBe('sizeSet');
   });
 
   it('ships maxCycles 2 and claude agents without extensions', () => {
@@ -174,12 +186,18 @@ describe('shipped workflow', () => {
   it('documents vars.check in the shipped factory.yaml', () => {
     const text = shippedFactoryYaml();
 
-    expect(text).toMatch(/#[^\n]*check command[^\n]*\n(\s*#[^\n]*\n)*\s*check: ''/);
+    const comment = /#[^\n]*check command[^\n]*\n(?:\s*#[^\n]*\n)*\s*check: ''/.exec(text)?.[0];
+
+    expect(comment).toContain('builder');
+    expect(comment).toContain('once before its final commit');
+  });
+
+  it('documents skipWhen in the shipped factory.yaml', () => {
+    expect(shippedHeader()).toContain('skipWhen: sizeSet');
   });
 
   it('documents gateNote in the shipped factory.yaml', () => {
-    const text = shippedFactoryYaml();
-    const header = text.slice(0, text.search(/^[^#\s]/m));
+    const header = shippedHeader();
 
     expect(header).toContain('gateNote');
     expect(header).toContain('FAC_PR_NUMBER');

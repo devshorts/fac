@@ -120,7 +120,7 @@ describe('fac graph', () => {
   it('prints one branch per size with runner and gate', async () => {
     const { output } = await run(shipped(), []);
 
-    expect(output.split('\n')[0]).toBe('workflow: 13 stages, lanes small | medium | large');
+    expect(output.split('\n')[0]).toBe('workflow: 12 stages, lanes small | medium | large');
     expect(output).toContain('\n+-- small\n');
     expect(output).toContain('\n+-- medium\n');
     expect(output).toContain('\n`-- large\n');
@@ -137,7 +137,6 @@ describe('fac graph', () => {
     const { output } = await run(shipped(), []);
 
     expect(output).toContain('review --FAIL--> build (max 1)');
-    expect(output).toContain('structure --FAIL--> build (max 1)');
     expect(output).toContain('pr --FAIL--> build (max 1)');
     expect(output).toContain('merge --FAIL--> build (max 1)');
   });
@@ -156,7 +155,7 @@ describe('fac graph', () => {
   it('--size small prints only the small branch', async () => {
     const { output } = await run(shipped(), ['--size', 'small']);
 
-    expect(output.split('\n').slice(0, 2)).toEqual(['workflow: 13 stages, lanes small', '`-- small']);
+    expect(output.split('\n').slice(0, 2)).toEqual(['workflow: 12 stages, lanes small', '`-- small']);
     expect(output).not.toContain('-- medium');
     expect(output).not.toContain('-- large');
   });
@@ -210,8 +209,8 @@ describe('fac graph', () => {
     const { output } = await run(shipped(), ['--json']);
 
     const graph = JSON.parse(output) as WorkflowGraph;
-    expect(graph.nodes).toHaveLength(13);
-    expect(graph.edges.filter(edge => edge.kind === 'loop')).toHaveLength(4);
+    expect(graph.nodes).toHaveLength(12);
+    expect(graph.edges.filter(edge => edge.kind === 'loop')).toHaveLength(3);
     expect(graph.lanes.map(lane => lane.size)).toEqual(['small', 'medium', 'large']);
   });
 

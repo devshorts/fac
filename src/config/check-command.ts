@@ -66,7 +66,7 @@ export function parseCheckCommand(command: string): CheckCommandParse {
 /**
  * vars.check trimmed, or undefined when the key is absent or the value is blank.
  * FAC_VAR_CHECK keeps the raw value; the two differ only in outer whitespace, which is not part of
- * any `&&` subcommand, so the reviewer may run the raw value.
+ * any `&&` subcommand, so a persona may run the raw value.
  */
 export function checkCommandOf(vars: Readonly<Record<string, string>>): string | undefined {
   const value = vars[CHECK_VAR]?.trim();

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { GraphFixtures } from '../testing/graph-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { blockingFindings, buildFileFlow, FAC_WRITER, type FileFlow, type StageFiles, writersOf } from './file-flow.js';
 
 function shippedFlow(size?: 'large' | 'medium' | 'small'): FileFlow {
@@ -36,7 +37,6 @@ describe('buildFileFlow on the shipped workflow', () => {
       'synthesize',
       'design',
       'build',
-      'structure',
       'review',
       'pr',
       'ci',
@@ -64,9 +64,9 @@ describe('buildFileFlow on the shipped workflow', () => {
     },
     {
       stage: 'review',
-      runner: 'persona',
-      reads: ['brief.md', 'plan.md', 'design.md', 'structure.md', 'review.md', 'pr-description.md'],
-      writes: ['review.md', 'pr-description.md'],
+      runner: 'personas',
+      reads: ['brief.md', 'plan.md', 'structure.md', 'design.md', 'review.md', 'pr-description.md'],
+      writes: ['structure.md', 'review.md', 'pr-description.md'],
     },
     { stage: 'ci', runner: 'persona', reads: ['plan.md', 'review.md'], writes: ['ci.md'] },
     { stage: 'pr', runner: 'command', reads: [], writes: [] },
@@ -94,7 +94,7 @@ describe('buildFileFlow on the shipped workflow', () => {
       file: 'plan.md',
       writtenByFac: false,
       writtenBy: ['plan', 'synthesize'],
-      readBy: ['plan-review', 'synthesize', 'design', 'build', 'structure', 'review', 'ci'],
+      readBy: ['plan-review', 'synthesize', 'design', 'build', 'review', 'ci'],
     });
 
     expect(brief?.writtenByFac).toBe(true);
@@ -113,7 +113,7 @@ describe('buildFileFlow on the shipped workflow', () => {
   it('reports the review.md and structure.md loop-backs into build, and no self-reads', () => {
     expect(flow.findings.filter(finding => finding.kind === 'loop-back')).toEqual([
       { kind: 'loop-back', file: 'review.md', reader: 'build', from: 'review' },
-      { kind: 'loop-back', file: 'structure.md', reader: 'build', from: 'structure' },
+      { kind: 'loop-back', file: 'structure.md', reader: 'build', from: 'review' },
     ]);
   });
 
@@ -202,6 +202,27 @@ describe('buildFileFlow on synthetic workflows', () => {
       { kind: 'read-before-write', file: 'x.md', reader: 'b' },
       { kind: 'unread', file: 'y.md', writers: ['a'] },
     ]);
+  });
+
+  it('unions the files of every persona of a stage', () => {
+    const config = new TastingWorkflow({
+      personas: { salt: { reads: ['brief.md', 'salt.md'] }, heat: { reads: ['salt.md', 'brief.md', 'heat.md'] } },
+    }).config();
+
+    const taste = stageOf(buildFileFlow(config), 'taste');
+
+    expect(taste.reads).toEqual(['brief.md', 'salt.md', 'heat.md']);
+    expect(taste.writes).toEqual(['salt.md', 'heat.md', 'sour.md']);
+  });
+
+  it('leaves out personas the size excludes', () => {
+    const config = new TastingWorkflow({ entries: { salt: { sizes: ['medium', 'large'] } } }).config();
+
+    const small = buildFileFlow({ ...config, size: 'small' });
+
+    expect(stageOf(small, 'taste').writes).toEqual(['heat.md', 'sour.md']);
+    expect(small.files.map(entry => entry.file)).not.toContain('salt.md');
+    expect(small.findings).toEqual(buildFileFlow(config).findings);
   });
 
   it('throws on a stage whose persona is not loaded', () => {

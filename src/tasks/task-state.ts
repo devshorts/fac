@@ -18,7 +18,7 @@ export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 export const TaskKindSchema = z.enum(['change', 'onboard']);
 export type TaskKind = z.infer<typeof TaskKindSchema>;
 
-/** skipped: the stage did not run (its sizes exclude the task's size, a conflict fix skips it, or its skipUnless said so). */
+/** skipped: the stage did not run (its sizes exclude the task's size, or a conflict fix, its skipWhen or its skipUnless skips it). */
 export const RunKindSchema = z.enum([
   'setup',
   'persona',

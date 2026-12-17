@@ -38,22 +38,16 @@ By stage
 │       ├── questions.md
 │       ├── review.md   <- loop-back: review.md -> build
 │       └── structure.md   <- loop-back: structure.md -> build
-├── structure  structure-reviewer (claude sonnet)
+├── review  structure-reviewer (claude sonnet) [medium, large] + reviewer (claude)
 │   ├── reads
 │   │   ├── brief.md
 │   │   ├── plan.md
-│   │   └── structure.md
-│   └── writes
-│       └── structure.md
-├── review  reviewer (claude)
-│   ├── reads
-│   │   ├── brief.md
-│   │   ├── plan.md
-│   │   ├── design.md
 │   │   ├── structure.md
+│   │   ├── design.md
 │   │   ├── review.md
 │   │   └── pr-description.md
 │   └── writes
+│       ├── structure.md
 │       ├── review.md
 │       └── pr-description.md
 ├── pr  command
@@ -70,10 +64,10 @@ By stage
 By file
 ├── brief.md
 │   ├── written by: fac, intake
-│   └── read by: intake, plan, plan-review, synthesize, design, build, structure, review
+│   └── read by: intake, plan, plan-review, synthesize, design, build, review
 ├── plan.md
 │   ├── written by: plan, synthesize
-│   └── read by: plan-review, synthesize, design, build, structure, review, ci
+│   └── read by: plan-review, synthesize, design, build, review, ci
 ├── plan-review.md
 │   ├── written by: plan-review
 │   └── read by: synthesize
@@ -87,8 +81,8 @@ By file
 │   ├── written by: review
 │   └── read by: build, review, ci
 ├── structure.md
-│   ├── written by: structure
-│   └── read by: build, structure, review
+│   ├── written by: review
+│   └── read by: build, review
 ├── pr-description.md
 │   ├── written by: review
 │   └── read by: review

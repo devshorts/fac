@@ -129,19 +129,18 @@ describe.each([
 });
 
 describe("this repo's workflow graph", () => {
-  it('prints the repo workflow with one branch per size and its four loop-backs', () => {
+  it('prints the repo workflow with one branch per size and its three loop-backs', () => {
     const config = loadFactoryConfig(new FactoryPaths(path.dirname(defaultsDir)));
 
     const text = formatGraphText(buildWorkflowGraph({ workflow: config.workflow, personas: config.personas }));
 
-    expect(text.split('\n')[0]).toBe('workflow: 13 stages, lanes small | medium | large');
+    expect(text.split('\n')[0]).toBe('workflow: 12 stages, lanes small | medium | large');
 
     for (const branch of ['+-- small', '+-- medium', '`-- large']) {
       expect(text.split('\n')).toContain(branch);
     }
 
     for (const loop of [
-      'structure --FAIL--> build (max 1)',
       'review --FAIL--> build (max 1)',
       'pr --FAIL--> build (max 1)',
       'merge --FAIL--> build (max 1)',
@@ -169,7 +168,7 @@ describe('shipped builder prompt', () => {
       'git rebase origin/<FAC_BASE_BRANCH>',
       'literal FAC_BASE_BRANCH value given to you',
       'git rebase --continue',
-      'full checks',
+      'full check once (step 5)',
       'Do not push',
       'read review.md, structure.md and the feedback first',
       "both this task's change and the change already on the base branch survive",

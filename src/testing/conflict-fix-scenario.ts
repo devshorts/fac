@@ -12,7 +12,7 @@ import { GhStub } from './gh-stub.js';
 import { ShippedConfig } from './shipped-config.js';
 import { type SizedPersonaStage, SizedWorkflow } from './sized-workflow.js';
 
-const STAGES: ReadonlySet<string> = new Set(['build', 'structure', 'review', 'pr', 'ci', 'merge']);
+const STAGES: ReadonlySet<string> = new Set(['build', 'review', 'pr', 'ci', 'merge']);
 const SHARED_FILE = 'shared.txt';
 
 /** Stands in for FAC_CLI: `fac git -- <args>` runs plain git, and every other fac command fails. */
@@ -39,7 +39,7 @@ function unattended(stage: Stage, gh: GhStub): Stage {
 }
 
 /**
- * The shipped build, structure, review, pr, ci and merge stages over a real bare origin, with one task whose builder
+ * The shipped build, review, pr, ci and merge stages over a real bare origin, with one task whose builder
  * edits the same files as other tasks merged to main.
  */
 export class ConflictFixScenario {

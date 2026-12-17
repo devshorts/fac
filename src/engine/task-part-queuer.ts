@@ -5,13 +5,13 @@ import type { FactoryAppApi, QueuedPart } from './engine-contracts.js';
 import { errorMessage, FactoryError } from './errors.js';
 
 export interface TaskPartQueuerDeps {
-  store: Pick<TaskStore, 'load' | 'readTaskFile' | 'writeTaskFile'>;
+  store: Pick<TaskStore, 'list' | 'load' | 'readTaskFile'>;
   app: Pick<FactoryAppApi, 'moveQueued' | 'newTask' | 'queue'>;
 }
 
 /**
- * Turns part files of a task folder into tasks that run one after another, the first after the task itself. The id of
- * the task made from <name>.md is kept in <name>.id, so a second call makes no second task.
+ * Turns part files of a task folder into tasks that run one after another, the first after the task itself. Each
+ * task is saved with its parent and part file, so a second call finds it and makes no second task.
  */
 export class TaskPartQueuer {
   constructor(private readonly deps: TaskPartQueuerDeps) {}
@@ -35,9 +35,10 @@ export class TaskPartQueuer {
     try {
       const { task, started } = this.deps.app.newTask({
         title: headingOf(brief),
-        brief,
+        brief: textBelowHeading(brief),
         after: [after],
         parent: taskId,
+        partFile: file,
       });
 
       return { taskId: task.id, started };
@@ -62,15 +63,15 @@ export class TaskPartQueuer {
   }
 
   private queuePart(part: PartFile): QueuedPart {
-    const { store } = this.deps;
-    const idFile = part.file.replace(/(\.[^./]*)?$/, '.id');
-    const recorded = store.readTaskFile(part.taskId, idFile)?.trim() ?? '';
-    if (recorded !== '') {
-      return { file: part.file, taskId: recorded, after: part.after, created: false };
+    const existing = this.deps.store
+      .list()
+      .find(({ parent, partFile }) => parent === part.taskId && partFile === part.file);
+
+    if (existing !== undefined) {
+      return { file: part.file, taskId: existing.id, after: part.after, created: false };
     }
 
     const { taskId, started } = this.create(part);
-    store.writeTaskFile(part.taskId, idFile, `${taskId}\n`);
     const moveFailure = started ? undefined : this.moveUp(taskId, part.after);
 
     return {
@@ -97,4 +98,12 @@ function headingOf(markdown: string): string {
   const [firstLine = ''] = markdown.split('\n');
 
   return firstLine.replace(/^#+/, '').trim();
+}
+
+/** Everything after the first line and the blank lines that follow it. */
+function textBelowHeading(markdown: string): string {
+  const [, ...lines] = markdown.split('\n');
+  const start = lines.findIndex(line => line.trim() !== '');
+
+  return start === -1 ? '' : lines.slice(start).join('\n');
 }

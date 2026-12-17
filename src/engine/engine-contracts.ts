@@ -218,6 +218,8 @@ export interface NewTaskInput {
   size?: TaskSize;
   /** Id of an existing task, in any status, that the new task is a part of. Adds no dependency. */
   parent?: string;
+  /** File in the parent's task folder that the new task is made from. */
+  partFile?: string;
 }
 
 export interface NewTaskResult {

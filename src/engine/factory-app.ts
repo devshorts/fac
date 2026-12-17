@@ -423,6 +423,7 @@ export class FactoryApp implements FactoryAppApi {
       dependsOn,
       hold: input.hold,
       parent: input.parent,
+      partFile: input.partFile,
     });
 
     return { task, started: this.startQueued().includes(id) };

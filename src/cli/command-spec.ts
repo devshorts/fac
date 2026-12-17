@@ -68,9 +68,7 @@ export class Invocation {
 
   /** Values of a repeatable option, in the order given; [] when absent. */
   optionList(name: string): string[] {
-    const value = this.options[name];
-
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+    return stringsOf(this.options[name]);
   }
 
   optionText(name: string): string | undefined {
@@ -90,9 +88,7 @@ export class Invocation {
 
   /** Values of a variadic argument, in the order given; [] when absent. */
   textList(index: number): string[] {
-    const value = this.args[index];
-
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+    return stringsOf(this.args[index]);
   }
 }
 
@@ -127,6 +123,11 @@ export function registerCommand(program: Command, spec: CommandSpec): Command {
   }
 
   return command;
+}
+
+/** The strings of a list, in order; [] for a value that is not a list. */
+function stringsOf(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
 
 function collect(value: string, previous: string[]): string[] {

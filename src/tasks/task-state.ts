@@ -252,6 +252,8 @@ export const TaskStateSchema = z.strictObject({
   dependsOn: z.array(TaskIdSchema).default([]),
   /** The task this one is a part of; it may since have been deleted. Siblings share it; their order is dependsOn. */
   parent: TaskIdSchema.optional(),
+  /** File in the parent's task folder that `fac queue-parts` made this task from, e.g. part-2.md. */
+  partFile: z.string().min(1).optional(),
   /** Present while the task is held in the queue; absent means eligible. */
   hold: HoldSchema.optional(),
   createdAt: z.string(),

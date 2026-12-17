@@ -25,3 +25,16 @@ describe('Invocation.isGiven', () => {
     expect(['json', 'svg', 'size', 'after'].filter(option => invocation.isGiven(option))).toEqual(given);
   });
 });
+
+describe('Invocation lists', () => {
+  it.each([
+    { name: 'in the order given', values: ['b', 'a'], expected: ['b', 'a'] },
+    { name: 'without what is not text', values: ['a', 1, undefined], expected: ['a'] },
+    { name: 'empty when absent', values: undefined, expected: [] },
+  ])('reads a variadic argument and a repeatable option alike: $name', ({ values, expected }) => {
+    const invocation = new Invocation([values], { after: values });
+
+    expect(invocation.textList(0)).toEqual(expected);
+    expect(invocation.optionList('after')).toEqual(expected);
+  });
+});

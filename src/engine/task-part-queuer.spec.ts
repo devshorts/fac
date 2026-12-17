@@ -59,6 +59,47 @@ describe('TaskPartQueuer', () => {
     expect(h.store.taskIds()).toEqual(['T-001', 'T-002', 'T-003']);
   });
 
+  it('keeps the task of a file when starting a queued task fails, and makes no second one', () => {
+    const h = harness();
+    const task = h.newTask('Split');
+    const waiting = h.newTask('Waiting');
+    h.store.save({ ...h.task(waiting.id), hold: undefined });
+    h.store.writeTaskFile(task.id, 'part-2.md', '# Add logout\n');
+    h.starter.failWith = new Error('spawn EAGAIN');
+    expect(() => h.app.queueParts(task.id, FILES)).toThrow(/spawn EAGAIN/);
+    h.starter.failWith = undefined;
+
+    const parts = h.app.queueParts(task.id, FILES);
+
+    expect(parts).toEqual([{ file: 'part-2.md', taskId: 'T-003', after: task.id, created: false }]);
+    expect(h.store.taskIds()).toEqual([task.id, waiting.id, 'T-003']);
+  });
+
+  it('makes a task for a file name that a part of another task has', () => {
+    const h = harness();
+    const [first, second] = [h.newTask('First'), h.newTask('Second')];
+
+    [first, second].forEach(({ id }) => {
+      h.store.writeTaskFile(id, 'part-2.md', '# Add logout\n');
+    });
+
+    h.app.queueParts(first.id, FILES);
+
+    expect(h.app.queueParts(second.id, FILES)).toEqual([
+      { file: 'part-2.md', taskId: 'T-004', after: second.id, created: true },
+    ]);
+  });
+
+  it('writes the heading of a part once, without the marks of the file', () => {
+    const h = harness();
+    const task = h.newTask('Split');
+    h.store.writeTaskFile(task.id, 'part-2.md', '## Add logout\n\n    fac logout\n\nUsers cannot sign out.\n');
+
+    h.app.queueParts(task.id, FILES);
+
+    expect(h.taskFile('T-002', 'brief.md')).toBe('# Add logout\n\n    fac logout\n\nUsers cannot sign out.\n');
+  });
+
   it('skips files that are missing or blank', () => {
     const h = harness();
     const task = h.newTask('Split');
@@ -93,7 +134,7 @@ describe('TaskPartQueuer', () => {
     h.store.writeTaskFile(task.id, 'part-3.md', '\nNo heading on the first line.\n');
 
     expect(() => h.app.queueParts(task.id, FILES)).toThrow(/^part-3\.md of T-001 was not queued: A task needs a title/);
-    expect(h.store.readTaskFile(task.id, 'part-2.id')).toBe('T-002\n');
+    expect(h.task('T-002')).toMatchObject({ title: 'Add logout', parent: task.id, partFile: 'part-2.md' });
   });
 
   it('fails for an unknown task', () => {

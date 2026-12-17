@@ -33,6 +33,7 @@ export interface NewTaskPlan {
   dependsOn: string[];
   hold?: Hold;
   parent?: string;
+  partFile?: string;
 }
 
 type QueueFields = Pick<NewTaskPlan, 'dependsOn' | 'hold' | 'queueRank' | 'size'>;
@@ -96,6 +97,7 @@ export class TaskCreator {
         worktree,
         baseRef,
         ...(plan.parent === undefined ? {} : { parent: plan.parent }),
+        ...(plan.partFile === undefined ? {} : { partFile: plan.partFile }),
       },
       plan
     );
@@ -129,7 +131,7 @@ export class TaskCreator {
   }
 
   private initialState(
-    input: Pick<TaskState, 'baseRef' | 'branch' | 'id' | 'kind' | 'parent' | 'title' | 'worktree'>,
+    input: Pick<TaskState, 'baseRef' | 'branch' | 'id' | 'kind' | 'parent' | 'partFile' | 'title' | 'worktree'>,
     queue: QueueFields
   ): TaskState {
     const first = configForTask(this.deps.config, input).workflow.stages[0];

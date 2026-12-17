@@ -10,7 +10,8 @@ const SYNTHESIZE_MS = 60_000;
 
 /**
  * Four tasks over GateFixture.harness(): T-001 awaits the synthesize gate with a valid gate.json, T-002 was never
- * started, T-003's brief holds raw HTML, and T-004 is blocked with a note.
+ * started, T-003's brief holds raw HTML, and T-004 is blocked with a note. Small tasks skip synthesize; all four are
+ * unsized, so they run it.
  */
 export class WebFixture {
   get app() {
@@ -21,7 +22,7 @@ export class WebFixture {
 
   /** `gate` is T-001's; defaults to GateFixture.validGate(). */
   static async create(gate: GateQuestions = GateFixture.validGate()): Promise<WebFixture> {
-    const h = GateFixture.harness();
+    const h = GateFixture.harness({ sizes: ['medium', 'large'] });
     await GateFixture.awaitingTask(h, { 'gate.json': JSON.stringify(gate) });
     h.newTask('Idle task');
     const hostile = h.newTask('Hostile brief');
@@ -30,6 +31,16 @@ export class WebFixture {
     h.store.save({ ...blocked, status: 'blocked', note: BLOCKED_NOTE });
 
     return new WebFixture(h);
+  }
+
+  /** Blocks the task in `build` as a small task, whose stages leave out synthesize. */
+  blockSmallBuild(taskId: string): void {
+    this.h.store.save({
+      ...this.h.task(taskId),
+      stage: 'build',
+      status: 'blocked',
+      size: { value: 'small', source: 'given' },
+    });
   }
 
   dispose(): Promise<void> {

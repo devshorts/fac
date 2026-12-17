@@ -90,7 +90,7 @@ export const GateFixture = {
     return { stage, summary: 'Answer four questions of four choices.', questions: CHOICES.map(numberedQuestion) };
   },
 
-  harness(options: Pick<PersonaStageInput, 'beforeGate' | 'gateNote' | 'sizeCap'> = {}): DriverHarness {
+  harness(options: Pick<PersonaStageInput, 'beforeGate' | 'gateNote' | 'sizeCap' | 'sizes'> = {}): DriverHarness {
     return DriverHarness.create({
       workflow: {
         stages: [

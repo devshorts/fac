@@ -4,7 +4,7 @@ import type { RunRecord, TaskState } from '../tasks/task-state.js';
 
 import { type TastingOptions, TastingWorkflow } from '../testing/tasting-workflow.js';
 
-const { cook, serve, tasteRound } = TastingWorkflow;
+const { cook, PLATE_FAILS_ONCE, serve, tasteRound } = TastingWorkflow;
 
 const LOCAL = { runner: 'ollama', model: 'qwen3-coder:30b' } as const;
 const FAILED_TASTE = { salt: { verdict: 'FAIL' } } as const;
@@ -18,6 +18,12 @@ function cooks(task: TaskState) {
   return task.runs
     .filter(run => run.stage === 'cook')
     .map(({ runner, model }: Pick<RunRecord, 'model' | 'runner'>) => ({ runner, model }));
+}
+
+function tastes(task: TaskState) {
+  return task.runs
+    .filter(run => run.stage === 'taste')
+    .map(({ persona, runner, model }) => ({ persona, runner, model }));
 }
 
 describe('TaskDriver escalation', () => {
@@ -39,6 +45,29 @@ describe('TaskDriver escalation', () => {
 
     expect(task).toMatchObject({ status: 'done', cycles: 0 });
     expect(cooks(task)).toEqual([LOCAL, { runner: 'claude', model: 'opus' }]);
+  });
+
+  it('moves only the persona whose entry escalates when a later stage fails back to a stage with several', async () => {
+    const h = TastingWorkflow.harness({
+      personas: { salt: LOCAL, heat: LOCAL, sour: LOCAL },
+      entries: { heat: { escalate: [{ after: 1, runner: 'claude', model: 'opus' }] } },
+      plate: { run: PLATE_FAILS_ONCE, onFail: 'taste' },
+    });
+
+    h.runner.enqueue(cook(), ...tasteRound(), ...tasteRound(), serve());
+
+    const task = await h.drive(h.newTask().id);
+
+    expect(task).toMatchObject({ status: 'done', stageFailures: { taste: 1 } });
+
+    expect(tastes(task)).toEqual([
+      { persona: 'salt', ...LOCAL },
+      { persona: 'heat', ...LOCAL },
+      { persona: 'sour', ...LOCAL },
+      { persona: 'salt', ...LOCAL },
+      { persona: 'heat', runner: 'claude', model: 'opus' },
+      { persona: 'sour', ...LOCAL },
+    ]);
   });
 
   it('answers a message in the runner that owns the session, not the escalated one', async () => {

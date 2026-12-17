@@ -56,6 +56,9 @@ export interface TasteOptions extends Omit<ScriptedRun, 'turns'> {
  * verdict; onFail cook, maxLoops 1) -> plate (command) -> serve (waiter).
  */
 export class TastingWorkflow {
+  /** A `plate` command that fails the first time a task runs it and passes after that. */
+  static readonly PLATE_FAILS_ONCE = 'test -e "$FAC_TASK_DIR/plated" || { touch "$FAC_TASK_DIR/plated"; exit 1; }';
+
   constructor(private readonly options: TastingOptions = {}) {}
 
   static cook(turn: Partial<ScriptedTurn> = {}): ScriptedRun {

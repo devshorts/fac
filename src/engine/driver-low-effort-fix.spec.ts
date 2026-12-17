@@ -9,7 +9,7 @@ import { ConflictFixScenario, type ConflictFixScenarioOptions } from '../testing
 import { requiredValue } from '../testing/required-value.js';
 import { type TastingOptions, TastingWorkflow } from '../testing/tasting-workflow.js';
 
-const { cook, serve, tasteRound } = TastingWorkflow;
+const { cook, PLATE_FAILS_ONCE, serve, tasteRound } = TastingWorkflow;
 
 const DEFAULT = { model: 'opus', effort: undefined };
 const LOW = { model: 'sonnet', effort: 'low' };
@@ -107,9 +107,6 @@ describe('TaskDriver low-effort fix of a failure', () => {
   });
 });
 
-/** Fails the first time it runs for a task. */
-const FAILS_ONCE = 'test -e "$FAC_TASK_DIR/plated" || { touch "$FAC_TASK_DIR/plated"; exit 1; }';
-
 function runsOf(task: TaskState, persona: string) {
   return task.runs.filter(run => run.persona === persona).map(modelOf);
 }
@@ -118,7 +115,7 @@ describe('TaskDriver low-effort fix of a stage with a personas list', () => {
   it('reruns each persona on its own lowEffort block, and one without a block on its own model', async () => {
     const { task } = await driveTasting(
       {
-        plate: { run: FAILS_ONCE, onFail: 'taste' },
+        plate: { run: PLATE_FAILS_ONCE, onFail: 'taste' },
         personas: {
           salt: PERSONA,
           heat: { model: 'opus', lowEffort: { model: 'haiku', effort: 'medium' } },

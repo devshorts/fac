@@ -7,7 +7,7 @@ import { FactoryError } from '../engine/errors.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { stringContaining } from '../testing/asymmetric-matchers.js';
 import { FactoryConfigError, loadFactoryConfig } from './loader.js';
-import { beforeGateOf, conflictWaitOf, sizeCapOf, waitsForDependencies } from './schema.js';
+import { beforeGateOf, conflictWaitOf, OLLAMA_MODEL_RULE, sizeCapOf, waitsForDependencies } from './schema.js';
 
 const WORKFLOW = `
 stages:
@@ -695,6 +695,12 @@ stages:
         entries: ['{ persona: salt, sizes: [medium] }', '{ persona: heat, sizes: [large] }'],
         path: 'stages.0.personas',
         message: 'no persona runs for size small (stage "taste")',
+      },
+      {
+        problem: 'an ollama escalate step without a model on one entry',
+        entries: ['{ persona: salt }', '{ persona: heat, escalate: [{ after: 1, runner: ollama }] }'],
+        path: 'stages.0.personas.1.escalate.0.model',
+        message: OLLAMA_MODEL_RULE,
       },
     ])('rejects $problem', ({ personas, entries, path: issuePath, message }) => {
       writeTasters(personas);

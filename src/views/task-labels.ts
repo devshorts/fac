@@ -1,6 +1,6 @@
 import type { ResumeTarget } from '../engine/resume-target.js';
 import type { BriefChatView, EndedDependencies, TaskView } from '../engine/task-view.js';
-import type { Hold, SizeSource, TaskState } from '../tasks/task-state.js';
+import type { Hold, SizeSource, TaskState, TaskStatus } from '../tasks/task-state.js';
 
 import { escalationStep } from '../config/escalation.js';
 import { escalatedLaunch } from '../config/low-effort.js';
@@ -85,9 +85,11 @@ export function roundSessionsLabel(task: Pick<TaskState, 'id' | 'runs'>): string
   return sessions.length === 0 ? undefined : sessions.map(sessionText).join(', ');
 }
 
-/** The personas at work, in latestRuns order; [] unless the status is running. */
+const WORKING_STATUSES: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'running']);
+
+/** The personas at work on the stage or on an answer at its gate, in latestRuns order; [] at every other status. */
 export function workingPersonas(view: Pick<TaskView, 'driverAlive' | 'driverStartedAt' | 'task'>): string[] {
-  if (view.task.status !== 'running') {
+  if (!WORKING_STATUSES.has(view.task.status)) {
     return [];
   }
 

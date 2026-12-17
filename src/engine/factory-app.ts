@@ -88,7 +88,7 @@ import { errorMessage, FactoryError } from './errors.js';
 import { NoChangeCheck } from './no-change-check.js';
 import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
-import { hasCurrentStageSession } from './stage-session.js';
+import { hearsStageMessages } from './stage-session.js';
 import { TaskCanceller } from './task-canceller.js';
 import { TaskCreator } from './task-creator.js';
 import { comparedBranch, taskDiffBases } from './task-diff-bases.js';
@@ -510,7 +510,7 @@ export class FactoryApp implements FactoryAppApi {
 
       return 'brief';
     }
-    if (!this.hasListener(task)) {
+    if (!hearsStageMessages(task, this.deps.store.isDriverAlive(taskId))) {
       throw new FactoryError(
         `Nothing would hear this: ${taskId} is ${task.status} with no running driver and no agent session at stage ` +
           `${task.stage}. Use \`fac reply ${taskId}\` at a gate, or \`fac resume ${taskId}\` first.`
@@ -675,10 +675,6 @@ export class FactoryApp implements FactoryAppApi {
     const links = new TaskLinkIndex(tasks, task => holds.holdOf(task));
 
     return entry => this.withLiveness(entry, links.of(entry.task));
-  }
-
-  private hasListener(task: TaskState): boolean {
-    return task.status === 'awaiting_gate' || this.deps.store.isDriverAlive(task.id) || hasCurrentStageSession(task);
   }
 
   private hasUnreadCancel(taskId: string): boolean {
@@ -894,6 +890,7 @@ export class FactoryApp implements FactoryAppApi {
       ...entry,
       ...links,
       driverAlive,
+      canTalk: hearsStageMessages(entry.task, driverAlive),
       ...(driver?.startedAt === undefined ? {} : { driverStartedAt: driver.startedAt }),
       stale,
       needsYou: taskNeedsYou({ ...links, status, stale }),

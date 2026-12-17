@@ -3,7 +3,7 @@ import type { RunChatCache } from '../../views/run-chat-cache.js';
 import type { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
 import type { TaskFileLines } from '../../views/task-artifacts.js';
 
-import { conversationRuns } from '../../engine/task-view.js';
+import { readConversation } from '../../views/task-conversation.js';
 import { readTaskFileLines } from '../../views/task-files.js';
 import { buildTaskViewModel, type TaskViewModel } from './task-view-model.js';
 
@@ -31,8 +31,7 @@ export function readTaskViewData({ app, chats, links, view, files }: TaskViewDat
     view,
     config: app.config,
     files: fileTexts,
-    events: app.inboxEvents(taskId),
-    runChats: chats.read(taskId, conversationRuns(view)),
+    ...readConversation(app, { view, chats }),
     runLogLinks: links.read(taskId, view.task.runs),
     taskDir,
   });

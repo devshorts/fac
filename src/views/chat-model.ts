@@ -2,6 +2,8 @@ import type { TaskView } from '../engine/task-view.js';
 import type { AgentChatItem } from '../runners/runner.js';
 import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
 
+import { workingPersonas } from './task-labels.js';
+
 /** What the agent said during one run, parsed from its log. */
 export interface RunChat {
   readonly run: RunRecord;
@@ -152,15 +154,7 @@ export function toolRunSummary(calls: readonly string[]): string {
   return `ran ${calls.length} tools (${ranked.map(([name, count]) => `${name} x${count}`).join(', ')})`;
 }
 
-/** Persona of the last run while it runs: driver alive, status running, last run a persona run with no endedAt. */
+/** The last of the personas at work; undefined when none is. */
 export function thinkingPersona(view: TaskView): string | undefined {
-  const run = view.lastRun;
-  if (!view.driverAlive || view.task.status !== 'running' || run === undefined) {
-    return undefined;
-  }
-  if (run.kind !== 'persona' || run.endedAt !== undefined) {
-    return undefined;
-  }
-
-  return run.persona ?? run.stage;
+  return workingPersonas(view).at(-1);
 }

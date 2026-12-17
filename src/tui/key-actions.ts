@@ -11,6 +11,7 @@ import type { FocusKey } from './task-view/task-view-focus.js';
 import { errorMessage } from '../engine/errors.js';
 import { type QueueMove, startedError } from '../queue/task-queue.js';
 import { isQueued } from '../tasks/task-state.js';
+import { sentMessage } from '../views/sent-message.js';
 import { sessionResumeCommandLine } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
 import { type ArmedCancel, cancelNotice } from './cancel-confirm.js';
@@ -952,9 +953,10 @@ export function submitLine(
 
     return `Replied to ${request.taskId}.`;
   }
+  const { task } = app.getTask(request.taskId);
   app.say(request.taskId, request.text);
 
-  return `Sent to ${request.taskId}.`;
+  return sentMessage(task);
 }
 
 /** submitLine, reporting the outcome on the status row. True when the line was sent. */

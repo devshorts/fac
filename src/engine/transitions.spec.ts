@@ -422,7 +422,7 @@ describe('applyStageResult lastFailure', () => {
 });
 
 function messageChatCases(): InboxCase[] {
-  return (['ready', 'paused', 'blocked', 'failed', 'done'] as const).map(status => ({
+  return (['ready', 'awaiting_gate', 'paused', 'blocked', 'failed', 'done'] as const).map(status => ({
     name: `message while ${status} chats without changing state`,
     task: { stage: 'build', status },
     event: { type: 'message', text: 'how is it going?', at: AT },
@@ -717,13 +717,6 @@ describe('applyInboxEvent', () => {
       event: { type: 'reply', stage: 'synth', text: 'late', at: AT },
       expected: { stage: 'synth', status: 'paused', updatedAt: FIXTURE_CREATED_AT },
       effect: NONE,
-    },
-    {
-      name: 'message at a gate revises the current stage',
-      task: { stage: 'review', status: 'awaiting_gate' },
-      event: { type: 'message', text: 'tighten tests', at: AT },
-      expected: { stage: 'review', status: 'ready', pendingFeedback: 'tighten tests', updatedAt: FIXTURE_NOW },
-      effect: { kind: 'revise', text: 'tighten tests' },
     },
     ...messageChatCases(),
     ...haltCases(),

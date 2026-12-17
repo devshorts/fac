@@ -1,13 +1,14 @@
 import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { TaskStatus } from '../tasks/task-state.js';
+import type { RunRecord, TaskStatus } from '../tasks/task-state.js';
 import type { GhStubOptions } from '../testing/gh-stub.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { anyString } from '../testing/asymmetric-matchers.js';
 import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
+import { agentRun } from '../testing/fake-factory-app.js';
 import { GhDriverHarness, type GhDriverHarnessOptions } from '../testing/gh-driver-harness.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
 import { SplitFixture } from '../testing/split-fixture.js';
@@ -28,6 +29,14 @@ function builderRepo(): DriverHarness {
   harnesses.push(h);
 
   return h;
+}
+
+/** A finished run whose session a message resumes. */
+function sessionRun(stage: string): RunRecord {
+  return {
+    ...agentRun('r1', { stage, persona: 'builder', startedAt: '2026-01-01T09:00:00.000Z' }),
+    sessionId: 'session-1',
+  };
 }
 
 function blockedAtPr(): { h: DriverHarness; taskId: string } {
@@ -225,13 +234,25 @@ describe('fac say', () => {
   it('says only that it sent a message to a task that has started', async () => {
     const f = new BriefFixture();
     const task = f.queued();
-    f.save(task.id, { status: 'awaiting_gate' });
+    f.save(task.id, { status: 'blocked', runs: [sessionRun('sketch')] });
     const context = new RecordingCliContext(f.h.app);
 
     await buildProgram(context).parseAsync(['say', task.id, 'Support SSO too'], { from: 'user' });
 
     expect(context.out).toEqual(['Sent to T-001.']);
     expect(f.h.starter).toMatchObject({ started: [task.id], briefUpdates: [] });
+  });
+
+  it('says that the gate stays open', async () => {
+    const h = builderRepo();
+    const task = h.newTask();
+    h.store.save({ ...h.task(task.id), status: 'awaiting_gate', runs: [sessionRun('build')] });
+    const context = new RecordingCliContext(h.app);
+
+    await buildProgram(context).parseAsync(['say', task.id, 'What if I pick the second?'], { from: 'user' });
+
+    expect(context.out).toEqual(['Sent to T-001. The gate stays open.']);
+    expect(h.app.inboxEvents(task.id).map(event => event.type)).toEqual(['message']);
   });
 
   it('fails and sends nothing when the persona that updates briefs is missing', async () => {

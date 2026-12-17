@@ -103,16 +103,21 @@ describe('conflict fix on the shipped workflow', () => {
     expect(approved).toMatchObject({ stage: 'review', conflictFix: { stage: 'pr' } });
   });
 
-  it.each<InboxEvent>([
-    { type: 'reply', stage: 'build', text: 'also rename it', at: AT },
-    { type: 'message', text: 'also rename it', at: AT },
-  ])('a $type at the gate clears the fix', event => {
+  it('a reply at the gate clears the fix', () => {
     const gated = apply(conflictAt('pr', buildGated), { kind: 'pass' }, buildGated);
 
-    const revised = send(gated, event, buildGated);
+    const revised = send(gated, { type: 'reply', stage: 'build', text: 'also rename it', at: AT }, buildGated);
 
     expect(revised.status).toBe('ready');
     expect(revised).not.toHaveProperty('conflictFix');
+  });
+
+  it('a message at the gate keeps the fix', () => {
+    const gated = apply(conflictAt('pr', buildGated), { kind: 'pass' }, buildGated);
+
+    const asked = send(gated, { type: 'message', text: 'why rename it?', at: AT }, buildGated);
+
+    expect(asked).toEqual(gated);
   });
 
   it.each<{ name: string; interrupt: (task: TaskState) => TaskState }>([

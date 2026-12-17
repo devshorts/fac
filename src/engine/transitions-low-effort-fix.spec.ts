@@ -63,13 +63,20 @@ describe('low-effort fixes across transitions', () => {
     expect(apply(last, { kind: 'pass' })).toMatchObject({ status: 'done', lowEffortFixes: { ship: 'spent' } });
   });
 
-  it.each<InboxEvent>([
-    { type: 'reply', stage: 'build', text: 'rename it', at: AT },
-    { type: 'message', text: 'rename it', at: AT },
-  ])('a $type at the gate settles the fix', event => {
-    const revised = send(apply(sentBack(), { kind: 'pass' }), event);
+  it('a reply at the gate settles the fix', () => {
+    const gated = apply(sentBack(), { kind: 'pass' });
+
+    const revised = send(gated, { type: 'reply', stage: 'build', text: 'rename it', at: AT });
 
     expect(revised).toMatchObject({ stage: 'build', status: 'ready', lowEffortFixes: { build: 'spent' } });
+  });
+
+  it('a message at the gate keeps the fix', () => {
+    const gated = apply(sentBack(), { kind: 'pass' });
+
+    const asked = send(gated, { type: 'message', text: 'why rename it?', at: AT });
+
+    expect(asked).toEqual(gated);
   });
 
   it.each(['build', 'plan'])('resume --from %s settles the fix', from => {

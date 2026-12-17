@@ -3,6 +3,7 @@ import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, ExampleSpec, Invocation, OptionSpec } from './command-spec.js';
 
 import { FactoryError } from '../engine/errors.js';
+import { sentMessage } from '../views/sent-message.js';
 import { answerCommand, artifactCommand } from './gate-commands.js';
 import { requestSource, SOURCE_OPTION } from './request-source.js';
 
@@ -71,15 +72,20 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
     arguments: [ID_ARGUMENT, TEXT_ARGUMENT],
     examples: [
       { run: 'fac say T-001 Also cover the empty-list case', explain: 'Steer the agent mid-run' },
+      {
+        run: 'fac say T-001 What changes if I pick the second option?',
+        explain: 'Ask about a gate; the gate stays open',
+      },
       { run: 'fac say T-002 Support SSO too', explain: 'Update the brief of a queued task; it keeps its place' },
     ],
     apply: (app, invocation) => {
       const id = invocation.text(0);
+      const { task } = app.getTask(id);
       const target = app.say(id, invocation.text(1));
 
       return target === 'brief'
         ? `Sent to ${id}; an agent is updating its brief.\nRead the reply: fac logs ${id} -f`
-        : `Sent to ${id}.`;
+        : sentMessage(task);
     },
   },
   {

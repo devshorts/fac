@@ -272,10 +272,10 @@ export class TaskDriver {
   }
 
   /**
-   * Leftover messages cannot become chats: the session that ran has already had its chance (persona stages deliver
-   * late messages before returning) and the task may have moved to a stage with no session. At a gate they are
-   * replies; otherwise they wait as feedback for the next persona run. Messages a failed late delivery returned are
-   * handled the same way, and the note names the failure.
+   * At a gate the task is still at the stage that ran, so its leftover messages go to that stage's sessions as chats.
+   * Elsewhere they cannot: the session that ran has already had its chance (persona stages deliver late messages before
+   * returning) and the task may have moved to a stage with no session, so they wait as feedback for the next persona
+   * run. The note names the failure when a failed late delivery returned them.
    */
   private handOver(
     record: TaskRecord,

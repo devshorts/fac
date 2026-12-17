@@ -227,6 +227,28 @@ describe('task view', () => {
     expect(frame.indexOf('Added SSO.')).toBeLessThan(frame.indexOf('Plan written.'));
   });
 
+  it('sends from the Chat input at a gate without replying and says that the gate stays open', async () => {
+    const h = harness([taskView('T-001', { status: 'awaiting_gate', runs: [PLAN_RUN] })]);
+    await h.start();
+    await h.press(KEYS.enter, 't');
+
+    await h.type('what if I pick the second?');
+    await h.press(KEYS.enter);
+
+    expect(h.app.say).toHaveBeenCalledWith('T-001', 'what if I pick the second?');
+    expect(h.app.reply).not.toHaveBeenCalled();
+    expect(h.frame()).toContain('Sent to T-001. The gate stays open.');
+  });
+
+  it('shows in the Chat tab that the agent works on an answer at a gate', async () => {
+    const h = harness([taskView('T-001', { status: 'awaiting_gate', driverAlive: true, runs: [PLAN_RUN] })]);
+    await h.start();
+
+    await h.press(KEYS.enter, 'l');
+
+    expect(h.frame()).toMatch(/planner +\.\.\. thinking/);
+  });
+
   it('t focuses the pinned Chat input; enter sends and esc leaves without cancelling', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     await h.start();

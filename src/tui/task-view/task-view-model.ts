@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import type { ConfiguredWorkflow } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { InboxEvent } from '../../tasks/task-state.js';
+import type { ChatBlock, ChatEntry } from '../../views/chat-model.js';
 import type { PullRequestRef } from '../../views/pull-request-ref.js';
 import type { TaskViewLayout } from '../screen-layout.js';
 
@@ -11,15 +12,8 @@ import { configForTask } from '../../engine/task-workflow.js';
 import { buildDecisionLog } from '../../tasks/decision-log.js';
 import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
-import {
-  buildChat,
-  type ChatBlock,
-  type ChatEntry,
-  foldChat,
-  type RunChat,
-  thinkingPersona,
-} from '../../views/chat-model.js';
 import { type Artifact, findTaskLinks, type TaskFileLines } from '../../views/task-artifacts.js';
+import { conversationOf, type ConversationSources } from '../../views/task-conversation.js';
 import { decisionLogLines } from '../../views/task-decisions.js';
 import { DECISIONS_FILE, linesOfTaskFile } from '../../views/task-files.js';
 import { sessionLabel, sizeDetailLabel } from '../../views/task-labels.js';
@@ -58,12 +52,10 @@ export interface ArtifactLines {
 }
 
 /** Everything the task view is built from; read by the caller, so this module stays pure. */
-export interface TaskViewSources {
+export interface TaskViewSources extends ConversationSources {
   readonly view: TaskView;
   readonly config: ConfiguredWorkflow;
   readonly files: readonly TaskFileLines[];
-  readonly events: readonly InboxEvent[];
-  readonly runChats: readonly RunChat[];
   /** From RunLogLinkScanner.read. */
   readonly runLogLinks: readonly string[];
   /** The task folder, for design file urls. */
@@ -211,7 +203,7 @@ function taskFacts(view: TaskView): TaskFact[] {
 
 /** Assembles everything the task view shows except the per-width rendering. */
 export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
-  const entries = buildChat(sources.events, sources.runChats);
+  const { entries, blocks } = conversationOf(sources.view, sources);
   const config = configForTask(sources.config, sources.view.task);
 
   return {
@@ -231,7 +223,7 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
       buildDecisionLog(sources.view.task.id, sources.events),
       linesOfTaskFile(sources.files, DECISIONS_FILE)
     ),
-    chat: foldChat(entries, thinkingPersona(sources.view)),
+    chat: blocks,
     overview: { view: sources.view, config, events: sources.events },
   };
 }

@@ -363,6 +363,16 @@ describe('workingPersonas', () => {
 
   it.each<{ name: string; options: Partial<TaskViewOptions>; expected: string[] }>([
     { name: 'the personas whose run is open', options: {}, expected: ['salt', 'sour'] },
+    {
+      name: 'the personas that answer a message at a gate',
+      options: { status: 'awaiting_gate', driverAlive: true },
+      expected: ['salt', 'sour'],
+    },
+    {
+      name: 'nobody at a gate whose driver is dead',
+      options: { status: 'awaiting_gate', driverAlive: false },
+      expected: [],
+    },
     { name: 'nobody when the driver is dead', options: { driverAlive: false }, expected: [] },
     { name: 'nobody when the task is paused', options: { status: 'paused', driverAlive: true }, expected: [] },
     {

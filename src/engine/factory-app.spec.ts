@@ -206,10 +206,56 @@ describe('FactoryApp steering', () => {
     expect(h.starter.started).toEqual([]);
   });
 
+  it('refuses say at a gate with no session and no driver, and keeps the gate open', () => {
+    const h = harness();
+    const task = h.newTask();
+    setState(h, task.id, { status: 'awaiting_gate' });
+
+    expect(() => {
+      h.app.say(task.id, 'hello');
+    }).toThrow(/Nothing would hear this: T-001 is awaiting_gate .*fac reply T-001/);
+
+    expect(h.task(task.id).status).toBe('awaiting_gate');
+    expect(inboxTypes(h, task.id)).toEqual([]);
+    expect(h.starter.started).toEqual([]);
+  });
+
+  it.each<{ name: string; state: Partial<TaskState>; driver: boolean; expected: boolean }>([
+    {
+      name: 'a gate whose stage has a session',
+      state: { status: 'awaiting_gate', runs: [builderRun('build')] },
+      driver: false,
+      expected: true,
+    },
+    { name: 'a live driver and no session', state: { status: 'awaiting_gate' }, driver: true, expected: true },
+    { name: 'a gate with neither', state: { status: 'awaiting_gate' }, driver: false, expected: false },
+    {
+      name: 'a cancelled task whose stage has a session',
+      state: { status: 'cancelled', runs: [builderRun('build')] },
+      driver: false,
+      expected: false,
+    },
+    {
+      name: 'a split task whose stage has a session',
+      state: { status: 'split', runs: [builderRun('build')] },
+      driver: false,
+      expected: false,
+    },
+  ])('canTalk is $expected for $name', ({ state, driver, expected }) => {
+    const h = harness();
+    const task = h.newTask();
+    setState(h, task.id, state);
+    if (driver) {
+      h.lock(task.id);
+    }
+
+    expect(h.app.getTask(task.id).canTalk).toBe(expected);
+  });
+
   it('accepts say at a gate, with a stage session, or with a live driver', () => {
     const h = harness();
     const atGate = h.newTask('At gate');
-    setState(h, atGate.id, { status: 'awaiting_gate' });
+    setState(h, atGate.id, { status: 'awaiting_gate', runs: [builderRun('build')] });
     const withSession = h.newTask('With session');
     setState(h, withSession.id, { status: 'blocked', runs: [builderRun('build')] });
     const withDriver = h.newTask('With driver');

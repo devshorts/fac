@@ -444,11 +444,7 @@ function split(task: TaskState, input: { stage: string; tasks: readonly string[]
   };
 }
 
-function message(task: TaskState, text: string, now: string): Transition {
-  if (task.status === 'awaiting_gate') {
-    return revise(task, text, now);
-  }
-
+function message(task: TaskState, text: string): Transition {
   return { task, effect: { kind: 'chat', text } };
 }
 
@@ -462,7 +458,7 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
     case 'reply':
       return atGate(task, event.stage) ? revise(task, event.text, now) : ignored(task);
     case 'message':
-      return message(task, event.text, now);
+      return message(task, event.text);
     case 'pause':
       // Inbox lines written before pauses recorded a source read "paused by user".
       return halt(task, holdNote('paused', event.source ?? 'user', event.reason), now);

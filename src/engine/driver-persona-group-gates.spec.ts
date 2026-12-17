@@ -175,16 +175,12 @@ describe('the gate files of a stage with several personas', () => {
 });
 
 describe('a reply at the gate of a stage with several personas', () => {
-  it.each(['reply', 'say'] as const)('resumes each persona in its own session through fac %s', async command => {
+  it('resumes each persona in its own session', async () => {
     const h = harness({ taste: { gate: 'human' } });
     const waiting = await waitingTask(h);
     const first = sessions(tastings(waiting));
 
-    if (command === 'reply') {
-      h.app.reply(waiting.id, 'Less of everything.', 'cli');
-    } else {
-      h.app.say(waiting.id, 'Less of everything.');
-    }
+    h.app.reply(waiting.id, 'Less of everything.', 'cli');
     h.runner.enqueue(...tasteRound());
     const again = await h.drive(waiting.id);
 
@@ -263,6 +259,22 @@ describe('a reply at the gate of a stage with several personas', () => {
     await h.drive(waiting.id);
 
     expect(resumed(h.runner.runs.slice(7))).toEqual(first);
+  });
+});
+
+describe('a message at the gate of a stage with several personas', () => {
+  it('reaches each persona in its own session and leaves the gate open', async () => {
+    const h = harness({ taste: { gate: 'human' } });
+    const waiting = await waitingTask(h, { salt: { gate: gateFile('salt', ['amount']) } });
+    const questions = h.app.gateQuestions(waiting.id);
+
+    h.app.say(waiting.id, 'What if we use less?');
+    h.runner.enqueue(NOTED, NOTED, NOTED);
+    const asked = await h.drive(waiting.id);
+
+    expect(asked).toMatchObject({ status: 'awaiting_gate', stage: 'taste', note: waiting.note });
+    expect(h.app.gateQuestions(waiting.id)).toEqual(questions);
+    expect(new Set(resumed(h.runner.runs.slice(4)))).toEqual(new Set(sessions(tastings(waiting))));
   });
 });
 

@@ -46,3 +46,15 @@ export function stageSessions(runs: readonly RunRecord[], stage: string): StageS
 export function hasCurrentStageSession(task: Pick<TaskState, 'runs' | 'stage'>): boolean {
   return stageSessions(task.runs, task.stage).length > 0;
 }
+
+/**
+ * Whether an agent of the current stage would hear a message now: through the live driver, or by resuming the stage's
+ * session. Nothing hears one once the task is cancelled or split.
+ */
+export function hearsStageMessages(task: Pick<TaskState, 'runs' | 'stage' | 'status'>, driverAlive: boolean): boolean {
+  if (task.status === 'cancelled' || task.status === 'split') {
+    return false;
+  }
+
+  return driverAlive || hasCurrentStageSession(task);
+}

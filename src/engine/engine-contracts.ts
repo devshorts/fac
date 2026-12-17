@@ -118,7 +118,7 @@ export type InboxEffect =
  *   pendingFeedback and gateHeldByFac dropped; else ignored.
  * reply(stage,text): if awaiting_gate and stage matches -> status ready, conflictFix removed, the stage's active
  *   lowEffortFixes entry becomes spent, effect revise; else ignored.
- * message(text): awaiting_gate -> same as reply for the current stage; other statuses -> effect chat.
+ * message(text): any status -> effect chat, state unchanged; a gate stays open.
  * pause: ready|running|awaiting_tasks -> paused, heldSince removed. stop: same as pause.
  * resume: paused|blocked|failed -> ready, note cleared, loops[stage] and conflictLoops[stage] reset to 0, cycles reset
  *   to 0 when it was blocked, conflictFix, openConflict and lowEffortFixes kept. Ignored otherwise.

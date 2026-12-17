@@ -184,4 +184,22 @@ describe('thinkingPersona', () => {
   ])('$name', ({ status, stale, run, expected }) => {
     expect(thinkingPersona(taskView('T-001', { status, stale, runs: [run] }))).toBe(expected);
   });
+
+  it.each([
+    { name: 'an open run', run: open, driverAlive: true, expected: 'planner' },
+    { name: 'an ended run', run: ended, driverAlive: true, expected: undefined },
+    { name: 'a dead driver', run: open, driverAlive: false, expected: undefined },
+  ])('is $expected at a gate with $name', ({ run, driverAlive, expected }) => {
+    expect(thinkingPersona(taskView('T-001', { status: 'awaiting_gate', driverAlive, runs: [run] }))).toBe(expected);
+  });
+
+  it('is the last persona that still works when several answer', () => {
+    const runs = ['salt', 'heat', 'sour'].map((persona, index) => ({
+      ...agentRun(`r${index}`, { stage: 'taste', persona, startedAt: '2026-01-01T10:00:00.000Z' }),
+      round: 1,
+      ...(persona === 'sour' ? { endedAt: '2026-01-01T10:30:00.000Z' } : {}),
+    }));
+
+    expect(thinkingPersona(taskView('T-001', { status: 'awaiting_gate', driverAlive: true, runs }))).toBe('heat');
+  });
 });

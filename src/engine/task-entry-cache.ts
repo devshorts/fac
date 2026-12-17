@@ -12,7 +12,10 @@ import { TASK_ARTIFACT_FILE } from '../tasks/task-artifact.js';
  * The part of a TaskView read from the task's own files. TaskLinks come from other tasks' files; the rest depends on
  * them or on which of its processes live.
  */
-export type TaskEntry = Omit<TaskView, keyof TaskLinks | 'driverAlive' | 'driverStartedAt' | 'needsYou' | 'stale'>;
+export type TaskEntry = Omit<
+  TaskView,
+  keyof TaskLinks | 'canTalk' | 'driverAlive' | 'driverStartedAt' | 'needsYou' | 'stale'
+>;
 
 /** The files besides state.yaml that a TaskEntry is read from. */
 const ENTRY_FILES = [TASK_ARTIFACT_FILE, GATE_QUESTIONS_FILE, BRIEF_CHAT_FILE, INBOX_FILE];

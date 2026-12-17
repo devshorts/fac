@@ -35,6 +35,7 @@ import type {
 
 import { type FactoryConfig, PersonaSchema, type Workflow, WorkflowSchema } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
+import { hearsStageMessages } from '../engine/stage-session.js';
 import { taskNeedsYou } from '../engine/task-links.js';
 import { orderQueue, planMove, queueEntries, type QueueMove, withRanks } from '../queue/task-queue.js';
 import { formatCommandLogLine } from '../runners/log-format.js';
@@ -83,6 +84,7 @@ const CREATED_AT = '2026-01-01T00:00:00.000Z';
 /** A TaskView with defaults; needsYou follows the engine's rule. */
 export function taskView(id: string, options: TaskViewOptions): TaskView {
   const stale = options.stale ?? false;
+  const stage = options.stage ?? 'plan';
   const runs = options.runs ?? [];
   const ended = { cancelled: [], split: [], ...options.ended };
   const driverAlive = options.driverAlive ?? (options.status === 'running' && !stale);
@@ -95,7 +97,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       branch: `factory/${id}`,
       worktree: `.factory/worktrees/${id}`,
       baseRef: 'abc123',
-      stage: options.stage ?? 'plan',
+      stage,
       status: options.status,
       setupDone: true,
       loops: options.loops ?? {},
@@ -116,6 +118,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       ...(options.lastFailure === undefined ? {} : { lastFailure: options.lastFailure }),
     },
     driverAlive,
+    canTalk: hearsStageMessages({ stage, runs, status: options.status }, driverAlive),
     ...(driverAlive ? { driverStartedAt: options.driverStartedAt ?? CREATED_AT } : {}),
     stale,
     lastRun: runs.at(-1),

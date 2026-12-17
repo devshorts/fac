@@ -19,6 +19,8 @@ export interface TaskView {
   driverAlive: boolean;
   /** ISO start time in driver.lock; set only while driverAlive. */
   driverStartedAt?: string;
+  /** hearsStageMessages: an agent of the current stage would hear a message now. */
+  canTalk: boolean;
   /** status is running but no live driver holds the lock (crashed). */
   stale: boolean;
   /** Most recent run, if any. */

@@ -4,8 +4,8 @@ import type { ResumeFailure } from '../runners/runner.js';
 import type { TaskState } from '../tasks/task-state.js';
 import type { ScriptedRun } from '../testing/fake-runner.js';
 
+import { NEW_SESSION_NOTE } from '../tasks/new-session-note.js';
 import { DriverHarness } from '../testing/driver-harness.js';
-import { NEW_SESSION_NOTE } from './driver-judged-persona-runs.js';
 import { heldMessagesNote, RESUME_FAILURE_REASONS } from './held-messages.js';
 
 const REPLY = 'split the plan into two phases';

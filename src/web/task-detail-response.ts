@@ -5,6 +5,7 @@ import { conversationRuns, type TaskView } from '../engine/task-view.js';
 import { buildDecisionLog } from '../tasks/decision-log.js';
 import { TASK_BRIEF_FILE } from '../tasks/task-brief.js';
 import { buildChat } from '../views/chat-model.js';
+import { explainRuns } from '../views/run-explanations.js';
 import { buildStageTimeline } from '../views/stage-timeline.js';
 import { findTaskArtifacts } from '../views/task-artifacts.js';
 import { buildDecisions } from '../views/task-decisions.js';
@@ -43,6 +44,7 @@ export function buildTaskDetailResponse(
       taskConfig.workflow.stages.map(stage => stage.name)
     ),
     timeline: buildStageTimeline({ view, config: taskConfig, events, now }),
+    runs: explainRuns({ view, config: taskConfig, events, now, logs: logs.evidence.forTask(task.id) }),
     session: sessionLabel(task),
   };
 }

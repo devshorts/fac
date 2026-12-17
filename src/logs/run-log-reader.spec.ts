@@ -38,6 +38,20 @@ describe('RunLogReader', () => {
     expect(reader.readFrom(second.nextOffset).lines).toEqual([]);
   });
 
+  it('reads the first complete lines, however long', () => {
+    const reader = new RunLogReader(file);
+    const long = 'x'.repeat(200_000);
+
+    expect(reader.head(2)).toEqual([]);
+
+    fs.writeFileSync(file, long);
+    expect(reader.head(2)).toEqual([]);
+
+    fs.appendFileSync(file, '\nsecond\nthird\n');
+    expect(reader.head(1)).toEqual([long]);
+    expect(reader.head(2)).toEqual([long, 'second']);
+  });
+
   it('tails the last lines and drops a line cut by the byte window', () => {
     fs.writeFileSync(file, 'alpha\nbravo\ncharlie\n');
 

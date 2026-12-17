@@ -9,6 +9,8 @@ export interface LaunchModel {
 /** The runner of a run and what it gets. */
 export interface LaunchSettings extends LaunchModel {
   runner: RunnerKind;
+  /** The `after` of the escalation step these settings come from. */
+  escalatedAfter?: number;
 }
 
 const HAS_EFFORT_FLAG: Readonly<Record<RunnerKind, boolean>> = { claude: true, agy: false, ollama: false };

@@ -6,6 +6,7 @@ import {
   formatAgyLogLine,
   formatClaudeLogLine,
   formatCommandLogLine,
+  loggedUserText,
   shortText,
 } from './log-format.js';
 import { readFixture } from './testing/run-request-factory.js';
@@ -100,5 +101,24 @@ describe('commandLogStderr', () => {
 describe('shortText', () => {
   it('keeps the first non-blank line and truncates to the limit', () => {
     expect(shortText(`\n  ${'a'.repeat(300)}\nsecond`)).toBe(`${'a'.repeat(197)}...`);
+  });
+});
+
+describe('loggedUserText', () => {
+  it('gives the whole message of a claude and an agy log', () => {
+    const sent = JSON.stringify({ type: 'user', message: { role: 'user', content: 'use postgres\nplease' } });
+
+    expect(loggedUserText(sent)).toBe('use postgres\nplease');
+
+    expect(formatAll(readFixture('agy-turn.ndjson'), loggedUserText)).toEqual([
+      'Review plan.md and rank the problems.',
+    ]);
+  });
+
+  it('ignores what the agent said and tool results', () => {
+    const result = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: 'ok' }] } };
+
+    expect(loggedUserText(JSON.stringify(result))).toBeUndefined();
+    expect(formatAll(readFixture('claude-turn.ndjson'), loggedUserText)).toEqual([]);
   });
 });

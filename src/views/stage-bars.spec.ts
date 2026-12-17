@@ -53,19 +53,19 @@ describe('runSegments', () => {
     ]);
 
     expect(segments).toEqual([
-      { ms: 10_000, tone: 'greenDark' },
-      { ms: 20_000, tone: 'green' },
-      { ms: 30_000, tone: 'yellow' },
-      { ms: 40_000, tone: 'cyan' },
+      { ms: 10_000, tone: 'greenDark', runId: 'r' },
+      { ms: 20_000, tone: 'green', runId: 'r' },
+      { ms: 30_000, tone: 'yellow', runId: 'r' },
+      { ms: 40_000, tone: 'cyan', runId: 'r' },
     ]);
   });
 
   it('joins setup to the run after it, and shows it alone until that run starts', () => {
-    const setup = runFor(5, { kind: 'setup' });
+    const setup = runFor(5, { kind: 'setup', runId: 'setup' });
 
     expect(runSegments([setup, runFor(10), setup])).toEqual([
-      { ms: 15_000, tone: 'greenDark' },
-      { ms: 5000, tone: 'green' },
+      { ms: 15_000, tone: 'greenDark', runId: 'r' },
+      { ms: 5000, tone: 'green', runId: 'setup' },
     ]);
   });
 });

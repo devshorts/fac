@@ -6,10 +6,24 @@ export interface LogChunk {
 }
 
 const DEFAULT_TAIL_BYTES = 256 * 1024;
+const FIRST_HEAD_BYTES = 64 * 1024;
 
 /** Reads a JSONL run log incrementally (for following) or from the end (for tails). Missing files read as empty. */
 export class RunLogReader {
   constructor(private readonly file: string) {}
+
+  /** Up to count first complete lines that are not empty. */
+  head(count: number): string[] {
+    const size = this.size();
+
+    for (let length = FIRST_HEAD_BYTES; ; length *= 2) {
+      const complete = this.readRange(0, Math.min(length, size)).split('\n').slice(0, -1);
+      const lines = complete.filter(line => line.length > 0);
+      if (lines.length >= count || length >= size) {
+        return lines.slice(0, count);
+      }
+    }
+  }
 
   /** Complete lines written at or after byte offset; a trailing partial line waits for the next call. */
   readFrom(offset: number): LogChunk {

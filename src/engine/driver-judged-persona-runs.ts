@@ -11,6 +11,7 @@ import type { PersonaOutcome, PersonaResult } from './persona-results.js';
 
 import { personaOutputs, sizeCapOf } from '../config/schema.js';
 import { gateFileFor } from '../tasks/gate-questions.js';
+import { NEW_SESSION_NOTE } from '../tasks/new-session-note.js';
 import { failsOwedVerdict } from '../tasks/owed-verdict.js';
 import { parseBlockedReason } from './blocked-report.js';
 import { RESUME_FAILURE_REASONS } from './held-messages.js';
@@ -20,8 +21,6 @@ import { parseSignals } from './signals.js';
 import { flagsReadFrom } from './stage-lookup.js';
 import { TaskFileSnapshot } from './task-file-snapshot.js';
 import { withSizeSignal } from './task-sizing.js';
-
-export const NEW_SESSION_NOTE = 'Started a new session because the saved one no longer exists';
 
 export interface JudgedPersonaRunDeps {
   paths: FactoryPaths;

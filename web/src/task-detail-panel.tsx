@@ -61,7 +61,12 @@ function statsLine(stats: TaskStats): string {
 function DetailCards({ detail }: { detail: TaskDetailResponse }) {
   return (
     <>
-      <StageTimesCard timeline={detail.timeline} tone={statusTone(detail.view)} />
+      <StageTimesCard
+        timeline={detail.timeline}
+        runs={detail.view.task.runs}
+        explanations={detail.runs}
+        tone={statusTone(detail.view)}
+      />
       <div className="grid2">
         <DetailCard title="Brief" empty={detail.briefMarkdown === '' ? 'No brief.md yet.' : undefined}>
           <BriefMarkdown source={detail.briefMarkdown} />

@@ -1,11 +1,15 @@
-import { render, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { format } from 'date-fns';
+import { describe, expect, it, vi } from 'vitest';
 
-import type { RunRecord } from '../../src/tasks/task-state.js';
+import type { InboxEvent, RunRecord } from '../../src/tasks/task-state.js';
+import type { CommandFailure } from '../../src/views/run-explanations.js';
 
 import { taskView, type TaskViewOptions } from '../../src/testing/fake-factory-app.js';
 import { RunTimes } from '../../src/testing/run-times.js';
 import { TastingWorkflow } from '../../src/testing/tasting-workflow.js';
+import { explainRuns } from '../../src/views/run-explanations.js';
 import { buildStageTimeline } from '../../src/views/stage-timeline.js';
 import { StageTimesCard } from './stage-times-card.js';
 
@@ -15,19 +19,32 @@ function tasted(persona: string, [from, to]: readonly [number, number], record: 
   return run({ stage: 'taste', persona, round: 1, verdict: 'pass', from, to, ...record });
 }
 
+interface Scene extends TaskViewOptions {
+  readonly events?: readonly InboxEvent[];
+  /** What the log of every failed command says. */
+  readonly failure?: CommandFailure;
+}
+
 /** The card of a task in the cook, taste, plate, serve workflow. */
 class TimesCard {
   private constructor(readonly root: HTMLElement) {}
 
-  static render(task: TaskViewOptions, now: number): TimesCard {
-    const timeline = buildStageTimeline({
-      view: taskView('T-001', task),
-      config: new TastingWorkflow().config(),
-      events: [],
-      now: RunTimes.at(now),
-    });
+  static render({ events = [], failure = {}, ...task }: Scene, now: number): TimesCard {
+    const view = taskView('T-001', task);
+    const input = { view, config: new TastingWorkflow().config(), events, now: RunTimes.at(now) };
 
-    return new TimesCard(render(<StageTimesCard timeline={timeline} tone="cyan" />).container);
+    const logs = { commandFailure: () => failure, feedback: () => undefined, blockedReason: () => undefined };
+
+    const card = (
+      <StageTimesCard
+        timeline={buildStageTimeline(input)}
+        runs={view.task.runs}
+        explanations={explainRuns({ ...input, logs })}
+        tone="cyan"
+      />
+    );
+
+    return new TimesCard(render(card).container);
   }
 
   bar(name: string): HTMLElement | null {
@@ -60,6 +77,14 @@ class TimesCard {
 
   table(): HTMLElement {
     return within(this.root).getByRole('table', { name: 'Stage times' });
+  }
+
+  /** Points at the button and reads the lines of the tooltip it opens. */
+  async tooltipOf(name: string): Promise<(string | null)[]> {
+    await userEvent.hover(within(this.root).getByRole('button', { name }));
+    const tooltip = await screen.findByRole('tooltip');
+
+    return [...tooltip.children].map(line => line.textContent);
   }
 }
 
@@ -138,9 +163,9 @@ describe('StageTimesCard rows', () => {
       'serve',
     ]);
 
-    expect(card.cells('salt')).toEqual(['salt', '10s', '', 'passed']);
-    expect(card.cells('heat')).toEqual(['heat', '20s', '', 'running']);
-    expect(card.cells('sour')).toEqual(['sour', '-', '', 'waiting']);
+    expect(card.cells('salt')).toEqual(['salt', '10s', '', '', 'passed']);
+    expect(card.cells('heat')).toEqual(['heat', '20s', '', '', 'running']);
+    expect(card.cells('sour')).toEqual(['sour', '-', '', '', 'waiting']);
     expect(card.fills('heat')).toEqual(['fill-cyan']);
     expect(card.row('salt').querySelector('.agent-state-passed')).not.toBeNull();
     expect(card.row('heat').querySelector('.agent-state-running')).not.toBeNull();
@@ -174,13 +199,123 @@ describe('StageTimesCard rows', () => {
     const card = TimesCard.render({ status: 'ready', stage: 'cook' }, 0);
 
     expect(['cook', 'taste', 'plate', 'serve'].map(name => card.cells(name))).toEqual([
-      ['cook', '-', '-', ''],
-      ['taste', '-', '-', ''],
-      ['plate', '-', '-', ''],
-      ['serve', '-', '-', ''],
+      ['cook', '-', '-', '', ''],
+      ['taste', '-', '-', '', ''],
+      ['plate', '-', '-', '', ''],
+      ['serve', '-', '-', '', ''],
     ]);
 
     expect(card.root.querySelectorAll('.stage-bar, .stage-legend')).toHaveLength(0);
     expect(card.root.textContent).toContain('0s working, 0s waiting, cost -');
+  });
+});
+
+function clock(seconds: number): string {
+  return format(RunTimes.at(seconds), 'HH:mm:ss');
+}
+
+function dayAndClock(seconds: number): string {
+  return format(RunTimes.at(seconds), 'MMM d, HH:mm:ss');
+}
+
+describe('StageTimesCard tooltips', () => {
+  it('tells what a run was, what it used and why it ran', async () => {
+    const chef = {
+      runner: 'claude',
+      model: 'opus',
+      effort: 'low',
+      costUsd: 1.2,
+      inputTokens: 1200,
+      outputTokens: 300,
+      note: 'Started a new session',
+    } as const;
+
+    const card = TimesCard.render(
+      {
+        status: 'running',
+        stage: 'taste',
+        runs: [
+          run({ stage: 'cook', persona: 'chef', from: 0, to: 60 }),
+          tasted('heat', [60, 70], { verdict: 'fail' }),
+          run({ stage: 'cook', persona: 'chef', from: 70, to: 135, ...chef }),
+        ],
+      },
+      180
+    );
+
+    expect(await card.tooltipOf('cook run 2, passed')).toEqual([
+      'cook run 2, passed',
+      `${dayAndClock(70)} to ${clock(135)}, 1m05s`,
+      'chef, claude, opus, low effort',
+      '$1.20, 1.2K in, 300 out',
+      'Why it ran: sent back by taste: heat verdict FAIL',
+      'Note: Started a new session',
+    ]);
+  });
+
+  it('leaves out what is not recorded', async () => {
+    const card = TimesCard.render({ status: 'running', stage: 'plate', runs: [run({ stage: 'plate', from: 0 })] }, 30);
+
+    expect(await card.tooltipOf('plate run 1, still running')).toEqual([
+      'plate run 1, still running',
+      `${dayAndClock(0)}, 30s so far`,
+      'Why it ran: first run',
+    ]);
+  });
+
+  it('names the conflicting files of a run and of the fix that followed', async () => {
+    const scene: Scene = {
+      status: 'running',
+      stage: 'cook',
+      runs: [
+        run({ stage: 'cook', persona: 'chef', from: 0, to: 60 }),
+        run({ stage: 'plate', from: 60, to: 70, exitCode: 1 }),
+        run({ stage: 'cook', persona: 'chef', from: 70, to: 80 }),
+      ],
+      failure: { conflictFiles: ['a.ts', 'b.ts'] },
+    };
+
+    const card = TimesCard.render(scene, 90);
+
+    expect((await card.tooltipOf('plate run 1, rebase conflict')).at(-1)).toBe(
+      'Why it failed: conflicting files: a.ts, b.ts'
+    );
+
+    await userEvent.unhover(within(card.root).getByRole('button', { name: 'plate run 1, rebase conflict' }));
+
+    expect((await card.tooltipOf('cook run 2, passed')).at(-1)).toBe(
+      'Why it ran: conflict fix, sent back by plate: a.ts, b.ts'
+    );
+  });
+
+  it('says why a stage without a bar was skipped', async () => {
+    const skipped = run({
+      stage: 'plate',
+      kind: 'skipped',
+      from: 60,
+      to: 60,
+      skipReason: 'size small is not in [large]',
+    });
+
+    const card = TimesCard.render({ status: 'running', stage: 'serve', runs: [skipped] }, 90);
+
+    expect(card.bar('plate')).toBeNull();
+    expect(await card.tooltipOf('-')).toEqual(['plate, skipped', `${dayAndClock(60)}: size small is not in [large]`]);
+  });
+
+  it('opens on keyboard focus, and Escape closes it alone', async () => {
+    const onKeyDown = vi.fn();
+    const card = TimesCard.render(SENT_BACK, 180);
+    card.root.addEventListener('keydown', onKeyDown);
+
+    await userEvent.tab();
+    expect((await screen.findByRole('tooltip')).textContent).toContain('cook run 1, passed');
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(onKeyDown).not.toHaveBeenCalled();
+
+    await userEvent.tab();
+    expect((await screen.findByRole('tooltip')).textContent).toContain('cook run 2, passed');
   });
 });

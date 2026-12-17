@@ -181,3 +181,15 @@ export function commandLogStderr(raw: string): string | undefined {
 
   return record?.stream === 'stderr' ? record.text : undefined;
 }
+
+/** The full text a claude or agy log line records as sent to the agent; undefined for every other line. */
+export function loggedUserText(raw: string): string | undefined {
+  const record = parseJsonObject(raw);
+  const message = record === undefined ? undefined : objectField(record, 'message');
+  if (record !== undefined && message !== undefined && stringField(record, 'type') === 'user') {
+    return nonEmpty(userText(message));
+  }
+  const line = parseAgyLine(raw);
+
+  return line.kind === 'step' && line.step.type === 'user_input' ? nonEmpty(line.step.textDelta) : undefined;
+}

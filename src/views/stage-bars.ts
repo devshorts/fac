@@ -11,6 +11,8 @@ export type BarTone = Extract<PaletteColor, 'cyan' | 'green' | 'greenDark' | 're
 export interface BarSegment {
   readonly ms: number;
   readonly tone: BarTone;
+  /** The run it stands for; absent when it stands for every run of an agent. */
+  readonly runId?: string;
 }
 
 /** Follows the cost of a stage while one of its runs is in progress: a run reports its cost when it ends. */
@@ -25,7 +27,7 @@ export function runSegments(runs: readonly StageRunTiming[]): BarSegment[] {
     const ms = setupMs + run.addedMs;
     const joinsNext = run.kind === 'setup' && index < runs.length - 1;
     if (!joinsNext) {
-      segments.push({ ms, tone: runTone(run, segments.length) });
+      segments.push({ ms, tone: runTone(run, segments.length), runId: run.runId });
     }
     setupMs = joinsNext ? ms : 0;
   }

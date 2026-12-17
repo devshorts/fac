@@ -101,6 +101,8 @@ export const RunRecordSchema = z.strictObject({
   delivery: RunDeliverySchema.optional(),
   /** Persona runs only: what the run was newly asked; absent when it only repeats or starts the stage's work. */
   newInput: NewInputSchema.optional(),
+  /** Persona runs only: the failure count that starts the escalation step the run launched on; absent when none applied. */
+  escalatedAfter: z.number().int().positive().optional(),
   /** kind skipped only: why the stage did not run, e.g. 'size small is not in [large]'. */
   skipReason: z.string().optional(),
   /** Relative to the task folder, e.g. runs/<runId>.jsonl. Absent only for kind skipped. */

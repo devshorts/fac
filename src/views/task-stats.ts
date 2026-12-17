@@ -98,6 +98,17 @@ export function tokensLabel({ inputTokens, outputTokens, cacheReadTokens }: RunU
   return `${compactCount(inputTokens)} in, ${compactCount(outputTokens)} out, ${compactCount(cacheReadTokens)} cache read`;
 }
 
+/** '1.2M in, 950 cache read': only the counts a run reported; undefined when it reported none. */
+export function reportedTokensLabel({ inputTokens, outputTokens, cacheReadTokens }: RunUsage): string | undefined {
+  const counts = [
+    { count: inputTokens, unit: 'in' },
+    { count: outputTokens, unit: 'out' },
+    { count: cacheReadTokens, unit: 'cache read' },
+  ].filter(({ count }) => count !== undefined);
+
+  return counts.length === 0 ? undefined : counts.map(({ count, unit }) => `${compactCount(count)} ${unit}`).join(', ');
+}
+
 /** From task.createdAt to the endedAt of the last finished exit-0 run of MERGE_STAGE, clamped at 0. */
 export function timeToMergeMs(task: TaskState): number | undefined {
   const merged = task.runs

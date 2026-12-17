@@ -148,6 +148,21 @@ describe('buildTaskDetailResponse over files', () => {
     expect(onboarding).not.toEqual(app.config.workflow.stages.map(stage => stage.name));
   });
 
+  it('explains each run', () => {
+    const runs = [
+      RunTimes.run({ stage: 'plan', persona: 'planner', from: 0, to: 60 }),
+      RunTimes.run({ stage: 'plan', persona: 'planner', from: 70, to: 80 }),
+    ];
+
+    app = new FakeFactoryApp(app.paths, [taskView('T-001', { status: 'running', stage: 'plan', runs })]);
+    app.inbox.set('T-001', [{ type: 'reply', stage: 'plan', text: 'Use tabs.', at: RunTimes.iso(65) }]);
+
+    expect(detail().runs).toEqual({
+      'plan-planner-0': { outcome: 'passed', cause: { kind: 'first' } },
+      'plan-planner-70': { outcome: 'passed', cause: { kind: 'reply', text: 'Use tabs.' } },
+    });
+  });
+
   describe('with an open run', () => {
     const runs = [
       RunTimes.run({ stage: 'plan', persona: 'planner', from: 0, to: 60 }),

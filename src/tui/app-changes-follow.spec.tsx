@@ -146,6 +146,7 @@ describe('the open diff while an agent works', () => {
   it('reads no diffs again when a poll finds no change', async () => {
     const fixture = await started();
     await fixture.h.press(KEYS.enter, ...TO_FILES);
+    await fixture.waitForFrame('hunk 1 of');
     fixture.repo.editLine('a.txt', 2, 'draft one');
     await fixture.pollPasses();
     await fixture.waitForFrame('draft one');

@@ -7,6 +7,7 @@ import type { BuildPrompt, PromptInput } from './engine-contracts.js';
 import { personaOutputs } from '../config/schema.js';
 import { GATE_QUESTIONS_CONTRACT, GATE_QUESTIONS_EXAMPLE } from '../tasks/gate-questions.js';
 import { SPLIT_CONTRACT, SPLIT_EXAMPLE, SPLIT_FILE } from '../tasks/split-proposal.js';
+import { FEEDBACK_OPENING } from './prompt-feedback.js';
 import { plannedSizeLines } from './size-cap.js';
 
 function systemPrompt(input: PromptInput): string {
@@ -224,7 +225,7 @@ function feedbackSection(input: PromptInput): string | undefined {
     return undefined;
   }
 
-  return section('Feedback to act on', ['Address this feedback in this run:', '', feedback]);
+  return `${FEEDBACK_OPENING}${feedback}`;
 }
 
 function firstMessage(input: PromptInput): string {

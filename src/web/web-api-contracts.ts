@@ -3,6 +3,7 @@ import type { GateQuestions } from '../tasks/gate-questions.js';
 import type { ChatEntry } from '../views/chat-model.js';
 import type { BoardLink } from '../views/gate-boards.js';
 import type { PullRequestRef } from '../views/pull-request-ref.js';
+import type { RunExplanations } from '../views/run-explanations.js';
 import type { StageTimeline } from '../views/stage-timeline.js';
 import type { Artifact } from '../views/task-artifacts.js';
 import type { StagePersona } from '../views/task-labels.js';
@@ -74,6 +75,8 @@ export interface TaskDetailResponse extends TaskRow {
   stats: TaskStats;
   /** Where the time went, as of this response. */
   timeline: StageTimeline;
+  /** What each run of view.task.runs did and why it started. */
+  runs: RunExplanations;
   /** "<session name> (<session id>)" of the latest agent session. */
   session: string | undefined;
 }

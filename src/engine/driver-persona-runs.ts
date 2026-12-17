@@ -79,7 +79,7 @@ export class PersonaRuns {
 
   async run(input: PersonaRunInput): Promise<FinishedPersonaRun> {
     const { record, persona } = input;
-    const { runner, model, effort } = this.launchSettings(input);
+    const { runner, model, effort, escalatedAfter } = this.launchSettings(input);
 
     const started = record.startRun({
       stage: input.stage,
@@ -89,6 +89,7 @@ export class PersonaRuns {
       runner,
       model,
       effort,
+      escalatedAfter,
       sessionId: input.resumeSessionId,
       note: input.note,
       newInput: input.newInput,
@@ -187,7 +188,7 @@ export class PersonaRuns {
     const entry = stage && personaEntries(stage).find(candidate => candidate.persona === persona.name);
     const step = escalationStep(entry?.escalate, record.state.stageFailures?.[stageName] ?? 0);
     if (step !== undefined) {
-      return escalatedLaunch(persona, step);
+      return { ...escalatedLaunch(persona, step), escalatedAfter: step.after };
     }
 
     return { runner: persona.runner, ...launchModel(persona, fixesOnLowEffort(record.state, stageName)) };

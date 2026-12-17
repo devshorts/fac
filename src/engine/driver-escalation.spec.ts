@@ -35,6 +35,7 @@ describe('TaskDriver escalation', () => {
 
     expect(task.status).toBe('done');
     expect(cooks(task)).toEqual([LOCAL, { runner: 'claude', model: 'opus' }]);
+    expect(task.runs.filter(run => run.stage === 'cook').map(run => run.escalatedAfter)).toEqual([undefined, 1]);
   });
 
   it('runs a stage again on the escalated model when it does not write its file', async () => {

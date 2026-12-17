@@ -90,7 +90,8 @@ every task's decisions, newest first. A Claude session passes `--source skill` t
 `fac answer` and `fac done`; from your terminal they record `cli`, and the dashboard records `tui`.
 
 `fac web` opens a live, read-only dashboard of every task in the browser. While it runs, the terminal dashboard links to
-its URL on the line under the panes; otherwise that line names the command.
+its URL on the line under the panes; otherwise that line names the command. In a task's stage times, hover or focus a
+segment to read what that run did and why it ran, or a dotted time to read why the stage was skipped.
 
 `fac help` lists every command; `fac help <command>` shows its options and examples.
 

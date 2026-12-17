@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vit
 
 import type { RunRecord } from '../tasks/task-state.js';
 
-import { NEW_SESSION_NOTE } from '../engine/driver-judged-persona-runs.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
+import { NEW_SESSION_NOTE } from '../tasks/new-session-note.js';
 import { BriefFixture } from '../testing/brief-fixture.js';
 import { CapturingCliContext } from '../testing/capturing-cli-context.js';
 import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';

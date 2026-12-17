@@ -6,7 +6,7 @@ import type { KeyAction } from '../key-bindings.js';
 import type { HeaderRows } from '../screen-layout.js';
 import type { Tone } from '../text/theme.js';
 
-import { gateKeyFile, waitingLabel } from '../../views/task-labels.js';
+import { dependencyWaitLabel, gateKeyFile, waitingLabel } from '../../views/task-labels.js';
 import { type StageProgress, stageStates } from '../../views/task-stages.js';
 import { span, type Span, spansWidth, type StyledLine } from '../text/styled-text.js';
 import { clipSpans } from '../text/word-wrap.js';
@@ -37,7 +37,7 @@ export interface TaskViewHeader {
   readonly status: string;
   /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim awaiting_tasks/paused/ready/cancelled. */
   readonly statusTone: Tone;
-  /** undefined unless the task waits for the person or has stopped. */
+  /** undefined unless the task waits for the person or for other tasks, or has stopped. */
   readonly note: HeaderNote | undefined;
 }
 
@@ -118,7 +118,11 @@ function noteAbout(view: TaskView, config: ConfiguredWorkflow): HeaderNote | und
       return { glyph: 'x', text: lastNoteLine(note) ?? 'needs you', keys: RETRY_ACTIONS };
     case 'failed':
       return { glyph: 'x', text: lastNoteLine(note) ?? 'did not pass', keys: RETRY_ACTIONS };
-    case 'awaiting_tasks':
+    case 'awaiting_tasks': {
+      const text = dependencyWaitLabel(view);
+
+      return text === undefined ? undefined : { glyph: '...', text, keys: [{ action: 'pause', label: 'pause' }] };
+    }
     case 'cancelled':
     case 'done':
     case 'ready':

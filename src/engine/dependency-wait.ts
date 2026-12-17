@@ -1,6 +1,7 @@
 import type { TaskState, TaskStatus } from '../tasks/task-state.js';
 
 import { waitsForDependencies, type Workflow } from '../config/schema.js';
+import { isQueued } from '../tasks/task-state.js';
 import { findStage, stageIndex } from './stage-lookup.js';
 
 type PlacedTask = Pick<TaskState, 'runs' | 'stage' | 'status'>;
@@ -67,7 +68,41 @@ export function isPastDependencyWait(workflow: Workflow, task: PlacedTask): bool
   return current > lastWait || hasBegunStage(task);
 }
 
+/** The first stage with waitForDependencies that the task has not begun; undefined when none is left. */
+export function nextDependencyWait(workflow: Workflow, task: PlacedTask): string | undefined {
+  const current = stageIndex(workflow, task.stage);
+  const firstAhead = hasBegunStage(task) ? current + 1 : current;
+
+  return workflow.stages.find((stage, index) => index >= firstAhead && waitsForDependencies(stage))?.name;
+}
+
 /** Whether the task still has a stage ahead that waits for its dependencies. */
 export function willWaitForDependencies(workflow: Workflow, task: PlacedTask): boolean {
-  return workflow.stages.some(waitsForDependencies) && !isPastDependencyWait(workflow, task);
+  return nextDependencyWait(workflow, task) !== undefined;
+}
+
+/** Why a plain resume may not start the task now; undefined when it may. */
+export function openDependencyProblem(input: {
+  task: Pick<TaskState, 'id' | 'runs' | 'stage' | 'status'>;
+  /** Dependency ids that are not done. */
+  openDependencies: readonly string[];
+  ignoreDependencies: boolean;
+}): string | undefined {
+  const { task, openDependencies, ignoreDependencies } = input;
+  if (openDependencies.length === 0) {
+    return undefined;
+  }
+
+  const ids = openDependencies.join(', ');
+  if (task.status === 'awaiting_tasks') {
+    return (
+      `${task.id} waits at "${task.stage}" for ${ids}; it goes on by itself when they are done. ` +
+      `\`fac queue after ${task.id} <dep> --remove\` drops a dependency.`
+    );
+  }
+  if (isQueued(task) && !ignoreDependencies) {
+    return `${task.id} waits for ${ids}; run \`fac resume ${task.id} --ignore-dependencies\` to start it anyway.`;
+  }
+
+  return undefined;
 }

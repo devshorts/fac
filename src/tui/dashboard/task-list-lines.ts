@@ -172,7 +172,7 @@ function columnSpans(entry: TaskRowEntry, columns: TaskRowColumns): Span[] {
 function titleSpans(row: DashboardRow): Span[] {
   return [
     span(row.view.task.title, 'text'),
-    ...(row.queueMarker === undefined ? [] : [span(` (${row.queueMarker})`, 'dim')]),
+    ...(row.waitMarker === undefined ? [] : [span(` (${row.waitMarker})`, 'dim')]),
   ];
 }
 

@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { RunKind, TaskState, TaskStatus } from '../tasks/task-state.js';
 
 import { EngineFixtures, FIXTURE_CREATED_AT, FIXTURE_NOW } from '../testing/engine-fixtures.js';
-import { isPastDependencyWait, settleDependencyWait, willWaitForDependencies } from './dependency-wait.js';
+import {
+  isPastDependencyWait,
+  nextDependencyWait,
+  openDependencyProblem,
+  settleDependencyWait,
+  willWaitForDependencies,
+} from './dependency-wait.js';
 
 const PLAIN = { description: 'Does its part', run: 'true' };
 const WAITS = { ...PLAIN, waitForDependencies: true };
@@ -59,30 +65,71 @@ describe('settleDependencyWait', () => {
   });
 });
 
-describe('isPastDependencyWait and willWaitForDependencies', () => {
-  it.each<{ name: string; task: TaskState; past: boolean }>([
-    { name: 'an earlier stage that waits', task: taskAt('shop', 'running', 'command'), past: false },
-    { name: 'between the stages that wait', task: taskAt('cook', 'running', 'command'), past: false },
-    { name: 'ready at the last one', task: taskAt('serve', 'ready'), past: false },
-    { name: 'waiting at the last one', task: taskAt('serve', 'awaiting_tasks'), past: false },
-    { name: 'waiting there again after a send-back', task: taskAt('serve', 'awaiting_tasks', 'command'), past: false },
-    { name: 'paused before the last one ran', task: taskAt('serve', 'paused'), past: false },
-    { name: 'failed with no run of the last one', task: taskAt('serve', 'failed'), past: false },
-    { name: 'the last one only skipped', task: taskAt('serve', 'paused', 'skipped'), past: false },
-    { name: 'a stage the workflow no longer has', task: taskAt('gone', 'running', 'command'), past: false },
-    { name: 'failed after the last one ran', task: taskAt('serve', 'failed', 'command'), past: true },
-    { name: 'the last one running', task: taskAt('serve', 'running'), past: true },
-    { name: 'at the gate of the last one', task: taskAt('serve', 'awaiting_gate'), past: true },
-    { name: 'a later stage', task: taskAt('wash', 'ready'), past: true },
-  ])('$name: past is $past', ({ task, past }) => {
-    expect(isPastDependencyWait(kitchen, task)).toBe(past);
-    expect(willWaitForDependencies(kitchen, task)).toBe(!past);
+describe('the wait ahead of a task', () => {
+  it.each<{ name: string; task: TaskState; next: string | undefined }>([
+    { name: 'an earlier stage that waits', task: taskAt('shop', 'running', 'command'), next: 'serve' },
+    { name: 'between the stages that wait', task: taskAt('cook', 'running', 'command'), next: 'serve' },
+    { name: 'ready at the last one', task: taskAt('serve', 'ready'), next: 'serve' },
+    { name: 'waiting at the last one', task: taskAt('serve', 'awaiting_tasks'), next: 'serve' },
+    {
+      name: 'waiting there again after a send-back',
+      task: taskAt('serve', 'awaiting_tasks', 'command'),
+      next: 'serve',
+    },
+    { name: 'paused before the last one ran', task: taskAt('serve', 'paused'), next: 'serve' },
+    { name: 'failed with no run of the last one', task: taskAt('serve', 'failed'), next: 'serve' },
+    { name: 'the last one only skipped', task: taskAt('serve', 'paused', 'skipped'), next: 'serve' },
+    { name: 'a stage the workflow no longer has', task: taskAt('gone', 'running', 'command'), next: 'shop' },
+    { name: 'failed after the last one ran', task: taskAt('serve', 'failed', 'command'), next: undefined },
+    { name: 'the last one running', task: taskAt('serve', 'running'), next: undefined },
+    { name: 'at the gate of the last one', task: taskAt('serve', 'awaiting_gate'), next: undefined },
+    { name: 'a later stage', task: taskAt('wash', 'ready'), next: undefined },
+    { name: 'ready at the first one', task: taskAt('shop', 'ready'), next: 'shop' },
+  ])('$name: the next wait is $next', ({ task, next }) => {
+    expect(nextDependencyWait(kitchen, task)).toBe(next);
+    expect(willWaitForDependencies(kitchen, task)).toBe(next !== undefined);
+    expect(isPastDependencyWait(kitchen, task)).toBe(next === undefined);
   });
 
-  it('are both false when no stage waits', () => {
+  it('is absent, and not past either, when no stage waits', () => {
     const task = taskAt('serve', 'running', 'command');
 
+    expect(nextDependencyWait(carefree, task)).toBeUndefined();
     expect(isPastDependencyWait(carefree, task)).toBe(false);
     expect(willWaitForDependencies(carefree, task)).toBe(false);
+  });
+});
+
+describe('openDependencyProblem', () => {
+  const queuedMessage =
+    'T-001 waits for T-002, T-003; run `fac resume T-001 --ignore-dependencies` to start it anyway.';
+
+  const waitingMessage =
+    'T-001 waits at "serve" for T-002, T-003; it goes on by itself when they are done. ' +
+    '`fac queue after T-001 <dep> --remove` drops a dependency.';
+
+  function problem(task: TaskState, openDependencies: string[], ignoreDependencies: boolean): string | undefined {
+    return openDependencyProblem({ task: { ...task, id: 'T-001' }, openDependencies, ignoreDependencies });
+  }
+
+  it.each<{ name: string; task: TaskState; ignore: boolean; expected: string | undefined }>([
+    { name: 'a queued task', task: taskAt('serve', 'ready'), ignore: false, expected: queuedMessage },
+    { name: 'a queued task, ignored', task: taskAt('serve', 'ready'), ignore: true, expected: undefined },
+    { name: 'a waiting task', task: taskAt('serve', 'awaiting_tasks'), ignore: false, expected: waitingMessage },
+    {
+      name: 'a waiting task, ignored',
+      task: taskAt('serve', 'awaiting_tasks'),
+      ignore: true,
+      expected: waitingMessage,
+    },
+    { name: 'a ready task that ran', task: taskAt('serve', 'ready', 'command'), ignore: false, expected: undefined },
+    { name: 'a stale task', task: taskAt('serve', 'running'), ignore: false, expected: undefined },
+    { name: 'a paused task with no runs', task: taskAt('serve', 'paused'), ignore: false, expected: undefined },
+  ])('for $name with open dependencies is $expected', ({ task, ignore, expected }) => {
+    expect(problem(task, ['T-002', 'T-003'], ignore)).toBe(expected);
+  });
+
+  it.each<TaskStatus>(['ready', 'awaiting_tasks'])('is absent for a %s task with none open', status => {
+    expect(problem(taskAt('serve', status), [], false)).toBeUndefined();
   });
 });

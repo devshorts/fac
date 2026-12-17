@@ -6,6 +6,8 @@ import { RunTimes } from '../testing/run-times.js';
 import {
   briefChatLabel,
   compactStatusLine,
+  dependencyIdsLabel,
+  dependencyWaitLabel,
   gateKeyFile,
   questionCountLabel,
   queueMarkers,
@@ -53,6 +55,30 @@ describe('gateKeyFile', () => {
 
     expect(gateKeyFile(config, 'nope')).toBeUndefined();
     expect(gateKeyFile(withCommand, 'ci')).toBeUndefined();
+  });
+});
+
+describe('dependencyIdsLabel', () => {
+  it('lists the ids and marks the cancelled ones', () => {
+    expect(dependencyIdsLabel(['T-001', 'T-002'], ['T-002'])).toBe('T-001, T-002 (cancelled)');
+    expect(dependencyIdsLabel([], [])).toBe('');
+  });
+});
+
+describe('dependencyWaitLabel', () => {
+  it('names the open dependencies of a waiting task', () => {
+    const view = taskView('T-003', {
+      status: 'awaiting_tasks',
+      waitsFor: ['T-001', 'T-002'],
+      waitsForCancelled: ['T-002'],
+    });
+
+    expect(dependencyWaitLabel(view)).toBe('waits for T-001, T-002 (cancelled)');
+  });
+
+  it('is undefined with no open dependency and in any other status', () => {
+    expect(dependencyWaitLabel(taskView('T-003', { status: 'awaiting_tasks' }))).toBeUndefined();
+    expect(dependencyWaitLabel(taskView('T-003', { status: 'running', waitsFor: ['T-001'] }))).toBeUndefined();
   });
 });
 

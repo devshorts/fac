@@ -144,6 +144,19 @@ describe('buildHeader', () => {
     expect(headerRows(built)).toBe(3);
   });
 
+  it('names the tasks that a waiting task waits for', () => {
+    const view = taskView('T-003', {
+      status: 'awaiting_tasks',
+      stage: 'synthesize',
+      waitsFor: ['T-001', 'T-002'],
+      waitsForCancelled: ['T-002'],
+    });
+
+    expect(noteRow(buildHeader(view, tuiTestConfig()), 120)).toBe(
+      '... synthesize: waits for T-001, T-002 (cancelled)   -> p pause'
+    );
+  });
+
   it('names what the gate waits for instead of the engine gate note', () => {
     expect(
       header('awaiting_gate', { stage: 'design', note: 'Approve or reply to continue past design' }).note?.text

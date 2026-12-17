@@ -1,12 +1,14 @@
-import type { FactoryAppApi, QueuedTaskView } from '../engine/engine-contracts.js';
+import type { FactoryAppApi, QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
 import type { QueueMove } from '../queue/task-queue.js';
 import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, Invocation } from './command-spec.js';
 
+import { nextDependencyWait } from '../engine/dependency-wait.js';
 import { FactoryError } from '../engine/errors.js';
+import { configForTask } from '../engine/task-workflow.js';
 import { isWaitingInQueue } from '../queue/task-queue.js';
 import { holdOf } from '../tasks/task-state.js';
-import { queueMarkers } from '../views/task-labels.js';
+import { dependencyWaitLabel, queueMarkers } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
 import { requestSource, SOURCE_OPTION } from './request-source.js';
 
@@ -15,10 +17,13 @@ const ID_ARGUMENT: ArgumentSpec = { syntax: '<id>', description: 'Queued task id
 export function queueCommand(context: CliContext): CommandSpec {
   return {
     name: 'queue',
-    description: 'List unstarted tasks in the order fac will start them',
+    description: 'List unstarted tasks in the order fac will start them, then started tasks that wait for other tasks',
     group: 'Steering',
     examples: [
-      { run: 'fac queue', explain: 'Show the queue, numbered, with what each task waits for' },
+      {
+        run: 'fac queue',
+        explain: 'Show the queue, numbered, with what each task waits for, then the started tasks that wait',
+      },
       { run: 'fac help queue move', explain: 'Help for one queue subcommand' },
     ],
     action: async () => {
@@ -33,14 +38,28 @@ export function queueCommand(context: CliContext): CommandSpec {
 }
 
 function formatQueue(app: FactoryAppApi): string[] {
-  const atWork = app.listTasks().filter(view => view.driverAlive).length;
+  const views = app.listTasks();
+  const atWork = views.filter(view => view.driverAlive).length;
   const summary = `${atWork} of ${app.config.workflow.maxParallel} tasks at work.`;
   const queue = app.queue();
-  if (queue.length === 0) {
-    return [summary, 'Queue is empty.'];
-  }
+  const rows = queue.length === 0 ? ['Queue is empty.'] : queue.map(formatQueueRow);
 
-  return [summary, ...queue.map(formatQueueRow)];
+  return [summary, ...rows, ...waitingSection(views)];
+}
+
+/** The tasks in awaiting_tasks under their heading; [] when there are none. */
+function waitingSection(views: readonly TaskView[]): string[] {
+  const waiting = views.filter(view => view.task.status === 'awaiting_tasks');
+
+  return waiting.length === 0 ? [] : ['Started, waiting for other tasks:', ...waiting.map(formatWaitingRow)];
+}
+
+function formatWaitingRow(view: TaskView): string {
+  const { id, stage, title } = view.task;
+  const label = dependencyWaitLabel(view);
+  const wait = label === undefined ? '' : `; ${label}`;
+
+  return `${id}  ${title}  [at ${stage}${wait}]`;
 }
 
 function formatQueueRow(entry: QueuedTaskView): string {
@@ -128,9 +147,17 @@ function addDependency(app: FactoryAppApi, { id, dependencyId }: DependencyChang
   const entry = findQueued(app.queue(), id);
   const isWaiting = entry !== undefined && isWaitingInQueue(entry.view);
   const started = app.addDependency(id, dependencyId);
-  const suffix = isWaiting ? '.' : '; it has already started, so it keeps going.';
+  const suffix = isWaiting ? '' : `; it has already started, so it ${startedTaskPlan(app, id)}`;
 
-  return { message: `${id} now waits for ${dependencyId}${suffix}`, started };
+  return { message: `${id} now waits for ${dependencyId}${suffix}.`, started };
+}
+
+/** What a started task does about its dependencies: 'waits before "land"', or 'keeps going' when no stage waits. */
+function startedTaskPlan(app: FactoryAppApi, id: string): string {
+  const { task } = app.getTask(id);
+  const stage = nextDependencyWait(configForTask(app.config, task).workflow, task);
+
+  return stage === undefined ? 'keeps going' : `waits before "${stage}"`;
 }
 
 function removeDependency(app: FactoryAppApi, { id, dependencyId }: DependencyChange): QueueWriteResult {
@@ -150,7 +177,12 @@ function afterCommand(context: CliContext): CommandSpec {
     ],
     options: [{ flags: '--remove', description: 'Remove this dependency instead of adding it' }],
     examples: [
-      { run: 'fac queue after T-012 T-008', explain: 'T-012 starts only once T-008 is done (merged)' },
+      {
+        run: 'fac queue after T-012 T-008',
+        explain:
+          'T-012 starts only once T-008 is done (merged); ' +
+          'if it has started, it waits before its next stage with waitForDependencies',
+      },
       { run: 'fac queue after T-012 T-008 --remove', explain: 'T-012 no longer waits for T-008' },
     ],
     action: invocation =>

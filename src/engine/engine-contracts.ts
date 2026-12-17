@@ -215,6 +215,9 @@ export interface PauseInput {
 export interface ResumeOptions {
   /** Stage to re-enter: the current stage or an earlier one the task's size runs. Absent: resume the current stage. */
   from?: string;
+  /** Start a queued task although a task it depends on is not done. It still waits at a stage with
+   * waitForDependencies. Default false; not allowed together with from. */
+  ignoreDependencies?: boolean;
 }
 
 export interface CancelInput {
@@ -326,17 +329,18 @@ export interface FactoryAppApi {
   /** Records who paused the task and why; the driver writes both into the task's note. */
   pause(taskId: string, input: PauseInput): void;
   stop(taskId: string): void;
-  /** Continues a paused, blocked or failed task; starts a queued task at once, ignoring order and maxParallel. A task
-   * in awaiting_tasks stays at rest while a dependency is open and goes on by itself once none is. With
-   * from, sends a paused, blocked or failed task with no live driver back to that stage; throws FactoryError before
+  /** Continues a paused, blocked or failed task; starts a queued task at once, ignoring order and maxParallel. While a
+   * dependency is open, throws FactoryError for a queued task without ignoreDependencies, and for a task in
+   * awaiting_tasks always: that one goes on by itself once none is open. With from, sends a paused, blocked or failed task with no live driver back to that stage; throws FactoryError before
    * writing when it may not. */
   resume(taskId: string, options?: ResumeOptions): void;
   /** Queued tasks in the order fac will start them. */
   queue(): QueuedTaskView[];
   /** Queued tasks only. Like every queue write, applies the start policy at the end and returns the ids it started. */
   moveQueued(taskId: string, move: QueueMove): string[];
-  /** Any task that is not done or cancelled, also while its agent works. A started task keeps going up to the next
-   * stage with waitForDependencies. Throws FactoryError once the last such stage has begun. */
+  /** Any task that is not done or cancelled, also while its agent works. A started task goes on up to the next
+   * stage with waitForDependencies that it has not begun, and waits there in awaiting_tasks; a workflow with no such
+   * stage never holds it. Throws FactoryError once the last such stage has begun. */
   addDependency(taskId: string, dependencyId: string): string[];
   /** The same tasks as addDependency; dependencyId may be cancelled or unknown. */
   removeDependency(taskId: string, dependencyId: string): string[];

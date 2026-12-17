@@ -23,12 +23,18 @@ This prints an array of TaskView objects. The fields that matter:
 - `task.id`, `task.title`, `task.stage`, `task.status`, `task.branch`, `task.note`
 - `task.parent`: the id of the task this one is a part of; absent when it has none
 - `children`: the ids of the tasks that are parts of this one; empty when there are none
-- `needsYou`: true when the task waits on the user (`awaiting_gate`, `blocked`, `failed`, or a
-  crashed driver shown as `stale`)
+- `needsYou`: true when the task waits on the user (`awaiting_gate`, `blocked`, `failed`, a
+  crashed driver shown as `stale`, or `awaiting_tasks` with a cancelled dependency)
+- `waitsFor`: the ids of the tasks it depends on that are not done; empty when there are none
+- `waitsForCancelled`: the ids in `waitsFor` that are cancelled, so they will never be done
 - `gate`: the gate of the current stage (`auto`, `human`, `if-needed`)
 - `driverAlive`: a driver process is working on it now
 - `artifactUrl`: the published design canvas of the task, once recorded
 - `boardsUnpublished`: the current gate has design boards that nobody has published yet
+
+A task in `awaiting_tasks` has started and waits before its next stage until the tasks in `waitsFor` are done. It goes
+on by itself, so it needs the user only when `waitsForCancelled` is not empty: ask whether to drop that dependency with
+`fac queue after <id> <dep> --remove` or to cancel the task.
 
 Lead with the tasks where `needsYou` is true. Summarize each in one line: id, title, stage,
 status and the note.
@@ -82,7 +88,7 @@ Unstarted tasks form a queue. fac starts the highest one that is not held and wh
 are done whenever a slot frees.
 
 ```sh
-fac queue                                  # the queue in order, with "waits for" and "held" markers
+fac queue                                  # the queue in order with "waits for" and "held" markers, then started tasks that wait
 fac queue move <id> --top                  # or --up, --down, --bottom, --before <id>, --after <id>
 fac queue after <id> <dep>                 # <id> starts only once <dep> is done
 fac queue after <id> <dep> --remove        # <id> no longer waits for <dep>
@@ -97,7 +103,12 @@ another `fac say` answers it. In `fac status <id> --json`, `briefChat.status` is
 or `failed` (with `briefChat.error`).
 
 Use `fac queue after` instead of a pause when a task must wait for another one. It works on every open
-task; a task that has already started keeps going.
+task. A task that has already started goes on up to its next stage with `waitForDependencies` and waits there; the
+command prints which stage that is, or that the task keeps going when no stage waits.
+
+`fac resume <id>` refuses a task whose dependencies are not done. Add `--ignore-dependencies` only when the user asks to
+start a queued task out of order; it still waits before a stage with `waitForDependencies`.
+
 Pass `--source skill` whenever you hold or pause a task, so the queue and the note show that a
 Claude session did it, and give the reason.
 
@@ -203,6 +214,7 @@ fac say <id> "<message>"   # talk to the agent; the task state does not change (
 fac pause <id> --source skill --reason "<why>"   # stop after the current turn; the stage re-runs on resume
 fac stop <id>              # kill the run now; the task pauses
 fac resume <id>            # start a queued task now, restart a stale one, or continue a paused, blocked or failed task
+fac resume <id> --ignore-dependencies   # start a queued task before its dependencies are done; only when the user asks
 fac resume <id> --from <stage>   # send a paused, blocked or failed task back to this or an earlier stage
 fac rename <id> <new title>   # change the title in any status, also while the agent works; never starts a queued task
 fac cancel <id> --source skill --reason "<why>"   # end a task for good: removes worktree, branch, PR and remote branch
@@ -224,7 +236,7 @@ stop. When the failure needs an earlier stage to run again (a pr rebase conflict
 
 ```sh
 fac logs <id>        # latest run, formatted
-fac logs <id> -f     # follow until the task rests (gate, paused, blocked, failed, done, cancelled) or its brief update ends
+fac logs <id> -f     # follow until the task rests (gate, waiting for other tasks, paused, blocked, failed, done, cancelled) or its brief update ends
 ```
 
 `fac logs <id> -f` can run for a long time. Start it in the background or under the Monitor

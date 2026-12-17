@@ -559,6 +559,15 @@ describe('detailPaneLines of a started task', () => {
     }
   );
 
+  it('opens a task that waits for other tasks with their ids', () => {
+    const base = request({
+      view: viewAt('awaiting_tasks', 'merge'),
+      attention: { kind: 'dependencies', waitsFor: ['T-001', 'T-002'], cancelled: ['T-002'] },
+    });
+
+    expect(texts(base)[0]).toBe('Waits for T-001, T-002 (cancelled)');
+  });
+
   it('ignores the brief of a ready task between stages', () => {
     const base = request({ view: viewAt('ready', 'build'), attention: { kind: 'none' }, briefLead: LEAD });
 

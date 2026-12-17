@@ -174,6 +174,24 @@ export function queueMarkers(entry: { readonly waitsFor: readonly string[]; read
   return entry.hold === undefined ? waits : [...waits, holdLabel(entry.hold)];
 }
 
+/** "T-001, T-002 (cancelled)"; '' for no ids. */
+export function dependencyIdsLabel(ids: readonly string[], cancelled: readonly string[]): string {
+  return ids.map(id => (cancelled.includes(id) ? `${id} (cancelled)` : id)).join(', ');
+}
+
+/** "waits for T-001, T-002 (cancelled)"; undefined unless the task is awaiting_tasks with an open dependency. */
+export function dependencyWaitLabel({
+  task,
+  waitsFor,
+  waitsForCancelled,
+}: Pick<TaskView, 'task' | 'waitsFor' | 'waitsForCancelled'>): string | undefined {
+  if (task.status !== 'awaiting_tasks' || waitsFor.length === 0) {
+    return undefined;
+  }
+
+  return `waits for ${dependencyIdsLabel(waitsFor, waitsForCancelled)}`;
+}
+
 const SAFE_SHELL_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;
 
 export function shellQuote(word: string): string {

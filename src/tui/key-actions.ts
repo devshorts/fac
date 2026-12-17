@@ -287,21 +287,22 @@ async function openTaskFile(deps: KeyActionDeps): Promise<void> {
 }
 
 function togglePause(deps: KeyActionDeps): void {
-  const { task, driverAlive } = requireSelected(deps);
+  const { task, driverAlive, waitsFor } = requireSelected(deps);
+  const waits = task.status === 'awaiting_tasks';
   if (task.status === 'ready' && !driverAlive) {
     deps.app.resume(task.id);
     deps.controls.notify(`Started ${task.id}.`);
 
     return;
   }
-  if (RESUMABLE_STATUSES.has(task.status)) {
+  if (RESUMABLE_STATUSES.has(task.status) || (waits && waitsFor.length === 0 && !driverAlive)) {
     deps.app.resume(task.id);
     deps.controls.notify(`Resumed ${task.id}.`);
 
     return;
   }
   deps.app.pause(task.id, { source: 'tui' });
-  deps.controls.notify(`Pausing ${task.id} after the current turn.`);
+  deps.controls.notify(waits ? `Pausing ${task.id}.` : `Pausing ${task.id} after the current turn.`);
 }
 
 /** Why a move does nothing at the ends of the queue; undefined when the task can move. */

@@ -251,7 +251,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | o                            | open the latest agent session in claude/agy (pause or stop the task first); in Links on Overview, open the selected link                                                          |
 | c                            | copy the command that resumes the latest agent session; in Links on Overview, copy the selected link                                                                              |
 | f                            | open a task file in $EDITOR; press again for the next                                                                                                                             |
-| p                            | pause after the current turn; start a queued task, or resume a paused, blocked or failed one                                                                                      |
+| p                            | pause after the current turn, or a task that waits for other tasks; start a queued task, or resume a paused, blocked or failed one                                                |
 | b                            | pick the current or an earlier stage to resume a paused, blocked or failed task from; left/right move, enter resumes, esc cancels                                                 |
 | s                            | kill the running stage now; the task pauses                                                                                                                                       |
 | W                            | remove the task worktree (the branch is kept)                                                                                                                                     |
@@ -284,8 +284,9 @@ Cmd+arrow never reaches fac; macOS terminals keep it.
 
 The list shows tasks that need you or have an agent at work first, then the queue numbered in the
 order fac will start it, then done and cancelled tasks (press `A`). Tasks that wait on you show how many questions
-they ask, such as `2 questions`, or what they wait for, such as `approve plan`. In a narrow list, the size column
-hides while a question count shows.
+they ask, such as `2 questions`, or what they wait for, such as `approve plan`. A task that
+waits for other tasks names them after its title, such as `(waits for T-001)`, whether it is queued or has started. In a
+narrow list, the size column hides while a question count shows.
 
 Press `v` to show the list as a graph, in the style of tig. Each task sits below the tasks it waits for, with a line
 from a task down to the tasks that wait for it. The `o` of a row has the color of its status: green while an agent
@@ -307,7 +308,7 @@ selected task.
 
 The task view fills the terminal. Its header shows the task id and title, every workflow stage with the
 status pill. A task that waits for you or has stopped (a gate, blocked, failed, paused or stale) also gets a note line
-that says what happened and which keys come next. `tui: { powerline: true }` in
+that says what happened and which keys come next, and so does a started task that waits for other tasks. `tui: { powerline: true }` in
 `.factory/factory.yaml` joins the stages with powerline arrows (U+E0B0 and U+E0B1). It is off by default, because
 only powerline and Nerd Fonts have those characters; iTerm2 can also draw them itself with any font, through its
 built-in powerline glyphs setting. A change applies the next time fac starts.
@@ -369,7 +370,7 @@ and whose dependencies are done whenever fewer than `maxParallel` tasks are at w
 tasks when its own task rests; `fac` and every queue command do the same.
 
 ```sh
-fac queue                                  # list the queue
+fac queue                                  # list the queue, then started tasks that wait for other tasks
 fac queue move T-005 --top                 # or --up, --down, --bottom, --before <id>, --after <id>
 fac queue after T-012 T-008                # T-012 starts only once T-008 is done
 fac queue after T-012 T-008 --remove       # T-012 no longer waits for T-008
@@ -380,11 +381,16 @@ fac new "Add export API" --parent T-008    # queue a part of T-008
 fac pause T-001 --reason "waits for T-011" # the note records who paused and why
 ```
 
-`fac queue after` works on every task that is not done or cancelled. A task that has already started keeps
-going; the dependency only shows. `fac status <id>` lists what a task waits for and which tasks wait for it.
+`fac queue after` works on every task that is not done or cancelled. A task that has already started goes on
+up to its next stage with `waitForDependencies: true`, the merge stage in the shipped workflow. There it waits in the
+status `awaiting_tasks` until every task it depends on is done, uses no slot, and goes on by itself once a slot is free.
+A workflow without such a stage never holds a started task. `fac status <id>` lists what a task waits for and which tasks wait for it.
 `fac graph --deps` draws all open tasks, with a line from each task down to the tasks that wait for it.
 
-`fac resume <id>` starts a queued task at once, ignoring its place and `maxParallel`.
+`fac resume <id>` starts a queued task at once, ignoring its place and `maxParallel`. It refuses a task whose
+dependencies are not done and names them; `fac resume <id> --ignore-dependencies` starts a queued one anyway. That task
+still waits before a stage with `waitForDependencies`, and the flag does not end that wait: to finish a task without a
+dependency, remove it with `fac queue after <id> <dep> --remove`.
 
 `--parent` records the task a new one is a part of: agents on the part see the parent and its other parts, and
 `fac status <id>` shows the link. The part does not wait for its parent; order parts with `--after`.

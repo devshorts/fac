@@ -22,7 +22,7 @@ const VIEWS = [
 
 function summary(rows: readonly DashboardRow[]): string[] {
   return rows.map(row =>
-    [row.group, row.view.task.id, row.queuePosition, row.queueStatus, row.queueMarker].filter(Boolean).join(' ')
+    [row.group, row.view.task.id, row.queuePosition, row.queueStatus, row.waitMarker].filter(Boolean).join(' ')
   );
 }
 
@@ -42,6 +42,15 @@ describe('dashboardRows', () => {
 
   it('shows done and cancelled tasks last when asked', () => {
     expect(summary(dashboardRows(VIEWS, true)).slice(-3)).toEqual(['done T-002', 'done T-010', 'done T-011']);
+  });
+
+  it('marks an active task that waits for other tasks, and not one that waits for a free slot', () => {
+    const views = [
+      taskView('T-012', { status: 'awaiting_tasks', runs: [RUN], waitsFor: ['T-001'] }),
+      taskView('T-013', { status: 'awaiting_tasks', runs: [RUN] }),
+    ];
+
+    expect(summary(dashboardRows(views, false))).toEqual(['active T-012 waits for T-001', 'active T-013']);
   });
 
   it('puts every view in exactly one group', () => {

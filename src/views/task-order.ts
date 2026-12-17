@@ -2,7 +2,7 @@ import type { QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
 
 import { queueEntries, queueStatus, type QueueStatus } from '../queue/task-queue.js';
 import { isQueued, TERMINAL_STATUSES } from '../tasks/task-state.js';
-import { queueMarkers, statusLabel } from './task-labels.js';
+import { dependencyWaitLabel, queueMarkers, statusLabel } from './task-labels.js';
 
 /** done holds both done and cancelled tasks. */
 export type DashboardGroup = 'active' | 'done' | 'queued';
@@ -13,8 +13,8 @@ export interface DashboardRow {
   /** 1-based place in the queue; set on queued rows only. */
   queuePosition?: number;
   queueStatus?: QueueStatus;
-  /** Why a queued task does not start, e.g. "waits for T-008; held by cli"; absent when it is eligible. */
-  queueMarker?: string;
+  /** Why a queued or waiting task does not go on, e.g. "waits for T-008; held by cli"; absent when nothing holds it. */
+  waitMarker?: string;
 }
 
 /** The status word of a row: the queue status of a queued task, e.g. "held", or else the task's own status. */
@@ -43,7 +43,13 @@ function byId(a: TaskView, b: TaskView): number {
 }
 
 function activeRows(views: readonly TaskView[]): DashboardRow[] {
-  return views.toSorted((a, b) => activeRank(a) - activeRank(b) || byId(a, b)).map(view => ({ view, group: 'active' }));
+  return views.toSorted((a, b) => activeRank(a) - activeRank(b) || byId(a, b)).map(activeRow);
+}
+
+function activeRow(view: TaskView): DashboardRow {
+  const waitMarker = dependencyWaitLabel(view);
+
+  return { view, group: 'active', ...(waitMarker === undefined ? {} : { waitMarker }) };
 }
 
 function queuedRows(views: readonly TaskView[]): DashboardRow[] {
@@ -62,7 +68,7 @@ function queuedRows(views: readonly TaskView[]): DashboardRow[] {
         group: 'queued' as const,
         queuePosition: entry.position,
         queueStatus: queueStatus(entry),
-        ...(markers.length === 0 ? {} : { queueMarker: markers.join('; ') }),
+        ...(markers.length === 0 ? {} : { waitMarker: markers.join('; ') }),
       },
     ];
   });

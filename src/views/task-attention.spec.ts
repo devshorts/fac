@@ -186,6 +186,24 @@ describe('buildAttention', () => {
     });
   });
 
+  it('names the open dependencies of a waiting task, and nothing once none is open', () => {
+    const view = taskView('T-003', {
+      status: 'awaiting_tasks',
+      waitsFor: ['T-001', 'T-002'],
+      waitsForCancelled: ['T-002'],
+    });
+
+    expect(buildAttention(sources({ view }))).toEqual({
+      kind: 'dependencies',
+      waitsFor: ['T-001', 'T-002'],
+      cancelled: ['T-002'],
+    });
+
+    expect(buildAttention(sources({ view: { ...view, waitsFor: [], waitsForCancelled: [] } }))).toEqual({
+      kind: 'none',
+    });
+  });
+
   it('marks a stale driver and needs nothing from a running or done task', () => {
     expect(buildAttention(sources({ view: taskView('T-001', { status: 'running', stale: true }) }))).toEqual({
       kind: 'stale',

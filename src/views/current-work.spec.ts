@@ -77,7 +77,11 @@ describe('currentWork', () => {
     { options: { status: 'ready', driverAlive: true }, waitsFor: 'the next run to start' },
     { options: { status: 'ready' }, waitsFor: 'its turn to start' },
     { options: { status: 'ready', queueRank: 'a0' }, waitsFor: 'its turn to start' },
-    { options: { status: 'awaiting_tasks', waitsFor: ['T-002'] }, waitsFor: 'the tasks it depends on' },
+    {
+      options: { status: 'awaiting_tasks', waitsFor: ['T-002', 'T-003'], waitsForCancelled: ['T-003'] },
+      waitsFor: 'T-002, T-003 (cancelled)',
+    },
+    { options: { status: 'awaiting_tasks' }, waitsFor: 'its turn to start' },
     { options: { status: 'paused' }, waitsFor: 'you to resume it' },
     { options: { status: 'blocked' }, waitsFor: 'you to say what to change' },
     { options: { status: 'failed' }, waitsFor: 'you to say what to change' },

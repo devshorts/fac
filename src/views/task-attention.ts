@@ -21,10 +21,12 @@ export type FailureEvidence =
   | { readonly kind: 'none' }
   | { readonly kind: 'stderr'; readonly lines: readonly string[] };
 
-/** Why a task needs the person, if it does. */
+/** Why a task needs the person or waits for other tasks, if it does. */
 export type Attention =
-  /** ready, running, awaiting_tasks, paused, done or cancelled. */
+  /** ready, running, paused, done or cancelled, or awaiting_tasks with no open dependency. */
   | { readonly kind: 'none' }
+  /** awaiting_tasks with an open dependency. cancelled lists the ones in waitsFor that will never be done. */
+  | { readonly kind: 'dependencies'; readonly waitsFor: readonly string[]; readonly cancelled: readonly string[] }
   /** Status running, but no live driver holds the lock. */
   | { readonly kind: 'stale' }
   | {
@@ -110,7 +112,7 @@ function gateAttention(sources: AttentionSources): Attention {
   return { kind: 'gate-unread', stage: task.stage, problem: describeGateProblem(read), note: task.note };
 }
 
-/** Why the task needs the person, built only from what fac already wrote to disk. */
+/** Why the task needs the person or waits for other tasks, built only from what fac already wrote to disk. */
 export function buildAttention(sources: AttentionSources): Attention {
   const { view } = sources;
   const { task } = view;
@@ -119,6 +121,9 @@ export function buildAttention(sources: AttentionSources): Attention {
   }
   if (task.status === 'awaiting_gate') {
     return gateAttention(sources);
+  }
+  if (task.status === 'awaiting_tasks' && view.waitsFor.length > 0) {
+    return { kind: 'dependencies', waitsFor: view.waitsFor, cancelled: view.waitsForCancelled };
   }
   if (!isStopped(task.status)) {
     return { kind: 'none' };

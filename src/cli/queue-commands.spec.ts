@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { WorkflowInput } from '../testing/temp-repo.js';
+
 import { FactoryError } from '../engine/errors.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
@@ -13,15 +15,21 @@ afterEach(async () => {
   await Promise.all(harnesses.splice(0).map(created => created.dispose()));
 });
 
+const BUILD = { name: 'build', description: 'Build', persona: 'builder', gate: 'human' as const };
+const LAND = { name: 'land', description: 'Land', run: 'true', waitForDependencies: true };
+
 /** A DriverHarness plus a CLI context over its app. */
 class QueueCli {
-  readonly h = DriverHarness.create({
-    workflow: { maxParallel: 3, stages: [{ name: 'build', description: 'Build', persona: 'builder', gate: 'human' }] },
-    personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
-  });
-  readonly context = new RecordingCliContext(this.h.app);
+  readonly context: RecordingCliContext;
+  readonly h: DriverHarness;
 
-  constructor() {
+  constructor(stages: WorkflowInput['stages'] = [BUILD]) {
+    this.h = DriverHarness.create({
+      workflow: { maxParallel: 3, stages },
+      personas: [{ name: 'builder', description: 'Builds', prompt: 'You build.' }],
+    });
+
+    this.context = new RecordingCliContext(this.h.app);
     harnesses.push(this.h);
   }
 
@@ -89,6 +97,31 @@ describe('fac queue', () => {
     const cli = new QueueCli();
 
     expect(await cli.run('queue')).toBe('0 of 3 tasks at work.\nQueue is empty.');
+  });
+
+  it('lists started tasks that wait after the queue, also when it is empty', async () => {
+    const cli = new QueueCli();
+    cli.held('First', 'Second');
+    cli.h.app.addDependency('T-002', 'T-001');
+    cli.h.store.save({ ...cli.h.task('T-002'), status: 'awaiting_tasks' });
+    const waiting = ['Started, waiting for other tasks:', 'T-002  Second  [at build; waits for T-001]'];
+
+    expect((await cli.run('queue')).split('\n')).toEqual([
+      '0 of 3 tasks at work.',
+      '1. T-001  First  [held by cli]',
+      ...waiting,
+    ]);
+
+    cli.h.store.save({ ...cli.h.task('T-001'), status: 'paused' });
+    expect((await cli.run('queue')).split('\n')).toEqual(['0 of 3 tasks at work.', 'Queue is empty.', ...waiting]);
+  });
+
+  it('lists a started task whose dependencies are done and that waits for a slot', async () => {
+    const cli = new QueueCli();
+    cli.held('First');
+    cli.h.store.save({ ...cli.h.task('T-001'), status: 'awaiting_tasks' });
+
+    expect(await cli.run('queue')).toContain('\nStarted, waiting for other tasks:\nT-001  First  [at build]');
   });
 });
 
@@ -170,6 +203,16 @@ describe('fac queue after on a started task', () => {
 
     expect(await cli.run('queue', 'after', 'T-002', 'T-001', '--remove')).toBe('T-002 no longer waits for T-001.');
     expect(cli.h.task('T-002').dependsOn).toEqual([]);
+  });
+
+  it('says where the task will wait', async () => {
+    const cli = new QueueCli([BUILD, LAND]);
+    cli.held('First', 'Second');
+    start(cli, 'T-002');
+
+    expect(await cli.run('queue', 'after', 'T-002', 'T-001')).toBe(
+      'T-002 now waits for T-001; it has already started, so it waits before "land".'
+    );
   });
 
   it('says so for a queued task that a driver just took', async () => {

@@ -149,7 +149,7 @@ describe('taskRowLine', () => {
       group: 'queued',
       queuePosition: 12,
       queueStatus: 'held',
-      queueMarker: 'held by cli',
+      waitMarker: 'held by cli',
     };
 
     const line = taskRowLine({
@@ -162,5 +162,24 @@ describe('taskRowLine', () => {
 
     expect(lineText(line)).toMatch(/^12 T-005 +- +held .*Task T-005 \(held by cli\)$/);
     expect(line.spans.at(-1)).toMatchObject({ text: ' (held by cli)', tone: 'dim' });
+  });
+
+  it('shows what a started task waits for after its title', () => {
+    const row: DashboardRow = {
+      view: taskView('T-002', { status: 'awaiting_tasks', waitsFor: ['T-001'] }),
+      group: 'active',
+      waitMarker: 'waits for T-001',
+    };
+
+    const line = taskRowLine({
+      row,
+      waiting: undefined,
+      selected: false,
+      width: 120,
+      columns: taskRowColumns([{ row, waiting: undefined }], 120),
+    });
+
+    expect(lineText(line)).toMatch(/Task T-002 \(waits for T-001\)$/);
+    expect(line.spans.at(-1)).toMatchObject({ tone: 'dim' });
   });
 });

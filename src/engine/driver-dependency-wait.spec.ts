@@ -77,10 +77,23 @@ describe('TaskDriver at a stage with waitForDependencies', () => {
     const [first = '', second = ''] = kitchen.tasks('First', 'Second');
     kitchen.dependOn(second, first);
 
+    expect(() => {
+      kitchen.h.app.resume(second);
+    }).toThrow(`${second} waits for ${first}`);
+
+    kitchen.h.app.resume(second, { ignoreDependencies: true });
+    expect(kitchen.takeStarted()).toEqual([second]);
+
     const waiting = await kitchen.cook(second);
 
     expect(waiting).toMatchObject({ stage: 'serve', status: 'awaiting_tasks' });
     expect(waiting.runs.map(run => run.stage)).toEqual(['cook']);
+
+    expect(() => {
+      kitchen.h.app.resume(second, { ignoreDependencies: true });
+    }).toThrow(`${second} waits at "serve" for ${first}`);
+
+    expect(kitchen.takeStarted()).toEqual([]);
 
     expect((await kitchen.cook(first)).status).toBe('done');
     expect((await kitchen.h.drive(second)).status).toBe('done');
@@ -221,14 +234,17 @@ describe('TaskDriver at a stage with waitForDependencies', () => {
     expect((await kitchen.h.drive(second)).status).toBe('done');
   });
 
-  it('leaves a waiting task at rest when a person resumes it', async ({ openKitchen }) => {
+  it('refuses to resume a waiting task until its dependency is done', async ({ openKitchen }) => {
     const kitchen = openKitchen();
     const [first = '', second = ''] = kitchen.tasks('First', 'Second');
     kitchen.dependOn(second, first);
     await kitchen.cook(second);
     kitchen.takeStarted();
 
-    kitchen.h.app.resume(second);
+    expect(() => {
+      kitchen.h.app.resume(second);
+    }).toThrow(`${second} waits at "serve" for ${first}`);
+
     expect(kitchen.takeStarted()).toEqual([]);
 
     await kitchen.cook(first);

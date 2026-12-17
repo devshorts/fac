@@ -6,7 +6,7 @@ import type { LineEditorState } from '../line-editor.js';
 
 import { isQueued } from '../../tasks/task-state.js';
 import { type ChangeSize, diffTotalsLabel } from '../../views/change-size.js';
-import { compactStatusLine, sessionLabel } from '../../views/task-labels.js';
+import { compactStatusLine, dependencyIdsLabel, sessionLabel } from '../../views/task-labels.js';
 import { gateHeadingLines } from '../gate-panel/gate-panel-lines.js';
 import { lineInputLines, lineInputRowCount } from '../line-input-spans.js';
 import { promptRoute, type PromptRoute } from '../prompt-route.js';
@@ -45,7 +45,7 @@ export interface DetailPaneRequest {
   /** undefined: hidden. */
   readonly internals: PaneInternals | undefined;
   /** The task's place in the queue and why it waits there; empty for a task that is not queued. */
-  readonly queue: Pick<DashboardRow, 'queueMarker' | 'queuePosition'>;
+  readonly queue: Pick<DashboardRow, 'waitMarker' | 'queuePosition'>;
   /** The key that opens the task, named in the hint under the brief's summary; undefined when none does. */
   readonly openKey: string | undefined;
   /** Markdown of the brief's lead paragraph; '' when it has none. */
@@ -101,6 +101,8 @@ function attentionLines({ attention, gatePanel, width }: DetailPaneRequest): rea
   switch (attention.kind) {
     case 'none':
       return [];
+    case 'dependencies':
+      return heading(`Waits for ${dependencyIdsLabel(attention.waitsFor, attention.cancelled)}`, width);
     case 'stale':
       return heading('Stale: no driver is running this task', width);
     case 'stopped': {
@@ -260,7 +262,7 @@ function notStartedReason({ view, queue }: DetailPaneRequest): string {
   }
   const place = `number ${queue.queuePosition} in the queue`;
 
-  return queue.queueMarker === undefined ? place : `${place}; ${queue.queueMarker}`;
+  return queue.waitMarker === undefined ? place : `${place}; ${queue.waitMarker}`;
 }
 
 function titleLines(request: DetailPaneRequest): StyledLine[] {

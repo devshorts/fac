@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { TaskStatus } from '../tasks/task-state.js';
 import type { GhStubOptions } from '../testing/gh-stub.js';
 
 import { FactoryError } from '../engine/errors.js';
@@ -46,6 +47,10 @@ function blockedAtPr(): { h: DriverHarness; taskId: string } {
   return { h, taskId: task.id };
 }
 
+async function runCli(context: RecordingCliContext, ...args: string[]): Promise<void> {
+  await buildProgram(context).parseAsync(args, { from: 'user' });
+}
+
 describe('fac resume', () => {
   it('fac resume --from sends a blocked task back', async () => {
     const { h, taskId } = blockedAtPr();
@@ -72,24 +77,91 @@ describe('fac resume', () => {
     expect(context.out).toEqual(['Started T-001.']);
   });
 
-  it('says what a task in awaiting_tasks waits for, and resumes it once nothing is open', async () => {
+  it('rejects --from with --ignore-dependencies', async () => {
+    const { h, taskId } = blockedAtPr();
+
+    await expect(
+      runCli(new RecordingCliContext(h.app), 'resume', taskId, '--from', 'build', '--ignore-dependencies')
+    ).rejects.toThrow(new FactoryError('Use either --from or --ignore-dependencies, not both.'));
+
+    expect(h.app.inboxEvents(taskId)).toEqual([]);
+  });
+
+  it('describes --ignore-dependencies in the help, with an example', async () => {
+    let text = '';
+    const context = new RecordingCliContext(builderRepo().app);
+    const program = buildProgram(context).configureOutput({ writeOut: chunk => (text += chunk) });
+
+    await program.parseAsync(['help', 'resume'], { from: 'user' });
+
+    expect(text.replace(/\s+/g, ' ')).toContain(
+      '--ignore-dependencies Start a queued task although a task it depends on is not done; ' +
+        'it still waits before a stage with waitForDependencies'
+    );
+
+    expect(text).toContain(
+      '$ fac resume T-002 --ignore-dependencies\n      Start a queued task before the tasks it waits for are done'
+    );
+  });
+});
+
+describe('fac resume with an open dependency', () => {
+  /** T-002 depends on T-001, which is not done. */
+  function dependentRepo(status: TaskStatus) {
     const h = builderRepo();
     const first = h.newTask('First').id;
     const second = h.newTask('Second').id;
     h.app.addDependency(second, first);
-    h.store.save({ ...h.task(second), status: 'awaiting_tasks' });
-    const context = new RecordingCliContext(h.app);
+    h.store.save({ ...h.task(second), status });
 
-    await buildProgram(context).parseAsync(['resume', second], { from: 'user' });
+    return { h, first, context: new RecordingCliContext(h.app) };
+  }
+
+  it('refuses a queued task and names the dependency', async () => {
+    const { h, context } = dependentRepo('ready');
+
+    await expect(runCli(context, 'resume', 'T-002')).rejects.toThrow(
+      new FactoryError('T-002 waits for T-001; run `fac resume T-002 --ignore-dependencies` to start it anyway.')
+    );
+
+    expect(h.starter.started).toEqual([]);
+  });
+
+  it('starts a queued task with --ignore-dependencies', async () => {
+    const { h, context } = dependentRepo('ready');
+
+    await runCli(context, 'resume', 'T-002', '--ignore-dependencies');
+
+    expect(context.out).toEqual(['Started T-002.']);
+    expect(h.starter.started).toEqual(['T-002']);
+  });
+
+  it('refuses a task in awaiting_tasks, also with the flag, until the dependency is done', async () => {
+    const { h, first, context } = dependentRepo('awaiting_tasks');
+
+    const refusal = new FactoryError(
+      'T-002 waits at "build" for T-001; it goes on by itself when they are done. ' +
+        '`fac queue after T-002 <dep> --remove` drops a dependency.'
+    );
+
+    await expect(runCli(context, 'resume', 'T-002')).rejects.toThrow(refusal);
+    await expect(runCli(context, 'resume', 'T-002', '--ignore-dependencies')).rejects.toThrow(refusal);
+    expect(h.starter.started).toEqual([]);
+
     h.store.save({ ...h.task(first), status: 'done' });
-    await buildProgram(context).parseAsync(['resume', second], { from: 'user' });
+    await runCli(context, 'resume', 'T-002');
 
-    expect(context.out).toEqual([
-      `${second} waits at "build" for ${first}; it continues by itself when they are done.`,
-      `Resumed ${second}.`,
-    ]);
+    expect(context.out).toEqual(['Resumed T-002.']);
+    expect(h.starter.started).toEqual(['T-002']);
+  });
 
-    expect(h.starter.started).toEqual([second]);
+  it('resumes a paused task with no runs', async () => {
+    const { h, context } = dependentRepo('paused');
+
+    await runCli(context, 'resume', 'T-002');
+
+    expect(context.out).toEqual(['Resumed T-002.']);
+    expect(h.app.inboxEvents('T-002')).toEqual([{ type: 'resume', at: anyString() }]);
   });
 });
 

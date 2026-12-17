@@ -309,6 +309,16 @@ function taskWithStatus(h: DriverHarness, status: TaskStatus): string {
   return task.id;
 }
 
+/** Two tasks: the second has the given status and depends on the first, which is not done. */
+function dependentTasks(h: DriverHarness, status: TaskStatus): { first: string; second: string } {
+  const first = h.newTask('First').id;
+  const second = taskWithStatus(h, 'ready');
+  h.app.addDependency(second, first);
+  h.store.save({ ...h.task(second), status });
+
+  return { first, second };
+}
+
 function inboxTypes(h: DriverHarness, taskId: string): string[] {
   return h.store.readInbox(taskId, 0).events.map(event => event.type);
 }
@@ -586,6 +596,47 @@ describe('p key', () => {
 
     expect(inboxTypes(h, taskId)).toEqual(['pause']);
     expect(notices).toEqual([`Pausing ${taskId} after the current turn.`]);
+  });
+
+  it('starts nothing for a queued task with an open dependency', async () => {
+    const h = harness();
+    const { first, second } = dependentTasks(h, 'ready');
+
+    await expect(pressPause(h, second)).rejects.toThrow(`${second} waits for ${first}`);
+    expect(h.starter.started).toEqual([]);
+  });
+});
+
+describe('the keys of a task in awaiting_tasks', () => {
+  it('p pauses it while a dependency is open', async () => {
+    const h = harness();
+    const { second } = dependentTasks(h, 'awaiting_tasks');
+
+    const notices = await pressPause(h, second);
+
+    expect(inboxTypes(h, second)).toEqual(['pause']);
+    expect(notices).toEqual([`Pausing ${second}.`]);
+  });
+
+  it('p resumes it once no dependency is open', async () => {
+    const h = harness();
+    const { first, second } = dependentTasks(h, 'awaiting_tasks');
+    h.store.save({ ...h.task(first), status: 'done' });
+
+    const notices = await pressPause(h, second);
+
+    expect(h.starter.started).toEqual([second]);
+    expect(inboxTypes(h, second)).toEqual([]);
+    expect(notices).toEqual([`Resumed ${second}.`]);
+  });
+
+  it('x pressed twice cancels it', async () => {
+    const h = harness();
+    const { second } = dependentTasks(h, 'awaiting_tasks');
+
+    await press(h, { taskId: second, action: 'cancel-task', deps: { armedCancel: { taskId: second } } });
+
+    expect(h.task(second).status).toBe('cancelled');
   });
 });
 

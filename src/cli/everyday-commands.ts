@@ -9,6 +9,7 @@ import { dependencyLinks, type DependencyLinks } from '../queue/task-queue.js';
 import { latestRuns } from '../tasks/latest-round.js';
 import {
   briefChatLabel,
+  dependencyIdsLabel,
   gateLabel,
   roundSessionsLabel,
   sizeDetailLabel,
@@ -217,7 +218,7 @@ function statusCell(view: TaskView): string {
 }
 
 function dependencyList(ids: readonly string[], cancelled: readonly string[]): string {
-  return listOrDash(ids.map(id => (cancelled.includes(id) ? `${id} (cancelled)` : id)));
+  return dependencyIdsLabel(ids, cancelled) || '-';
 }
 
 function listOrDash(items: readonly string[]): string {

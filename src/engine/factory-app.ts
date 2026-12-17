@@ -77,6 +77,7 @@ import {
 import { requireTaskTitle } from '../tasks/task-title.js';
 import { briefChatView } from './brief-chat-view.js';
 import { BriefUpdater } from './brief-updater.js';
+import { openDependencyProblem } from './dependency-wait.js';
 import { DetachedDriverStarter, type DriverStarter } from './detached-driver-starter.js';
 import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from './driver.js';
 import { FactoryError } from './errors.js';
@@ -437,30 +438,29 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   /**
-   * Continues a paused, blocked or failed task; starts a ready task that has no driver, queued or not. Leaves a task in
-   * awaiting_tasks at rest while a dependency is open.
+   * Continues a paused, blocked or failed task; starts a ready or waiting task that has no driver, queued or not, unless
+   * openDependencyProblem refuses it.
    */
   resume(taskId: string, options: ResumeOptions = {}): void {
+    if (options.from !== undefined && options.ignoreDependencies === true) {
+      throw new FactoryError('Use either --from or --ignore-dependencies, not both.');
+    }
     if (options.from !== undefined) {
       this.resumeFrom(taskId, options.from);
 
       return;
     }
     const task = this.requireStatus(taskId, ['ready', 'running', 'awaiting_tasks', ...RESUMABLE_STATUSES], 'resume');
-    if (task.status === 'awaiting_tasks') {
-      this.continueWaiting(task);
+    if (RESUMABLE_STATUSES.has(task.status)) {
+      this.send(taskId, { type: 'resume', at: this.nowIso() });
 
       return;
     }
-    if (task.status === 'ready' || task.status === 'running') {
-      if (this.deps.store.isDriverAlive(taskId)) {
-        throw new FactoryError(`${taskId} is already running.`);
-      }
-      this.ensureDriver(taskId);
-
-      return;
+    if (task.status !== 'awaiting_tasks' && this.deps.store.isDriverAlive(taskId)) {
+      throw new FactoryError(`${taskId} is already running.`);
     }
-    this.send(taskId, { type: 'resume', at: this.nowIso() });
+    this.requireNoDependencyProblem(task, options.ignoreDependencies ?? false);
+    this.ensureDriver(taskId);
   }
 
   resumeTarget(taskId: string): ResumeTarget | undefined {
@@ -597,12 +597,6 @@ export class FactoryApp implements FactoryAppApi {
   /** Onboard tasks start from whatever was checked out, so only their recorded cut sha is a meaningful base. */
   private comparedBranch(kind: TaskKind): string | undefined {
     return kind === 'onboard' ? undefined : this.config.workflow.baseBranch;
-  }
-
-  private continueWaiting(task: TaskState): void {
-    if (waitsFor(task, tasksById(this.deps.store.list())).length === 0) {
-      this.ensureDriver(task.id);
-    }
   }
 
   private createTask(plan: NewTaskPlan, onWorktreeAdded: (branch: string) => void): TaskState {
@@ -801,6 +795,14 @@ export class FactoryApp implements FactoryAppApi {
       throw new FactoryError(
         `${active.id} is already onboarding this repo (${active.status}). Continue that task instead.`
       );
+    }
+  }
+
+  private requireNoDependencyProblem(task: TaskState, ignoreDependencies: boolean): void {
+    const openDependencies = waitsFor(task, tasksById(this.deps.store.list()));
+    const problem = openDependencyProblem({ task, openDependencies, ignoreDependencies });
+    if (problem !== undefined) {
+      throw new FactoryError(problem);
     }
   }
 

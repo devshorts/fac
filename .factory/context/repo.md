@@ -7,7 +7,10 @@
   `pnpm exec eslint . --prune-suppressions`.
 - Contracts live in src/config/schema.ts, src/tasks/task-state.ts, src/tasks/task-store.ts,
   src/git/git-service.ts, src/process/process-launcher.ts, src/runners/runner.ts and
-  src/engine/engine-contracts.ts. docs/PLAN.md describes the design.
+  src/engine/engine-contracts.ts.
+- docs/PLAN.md is frozen: do not edit it, and do not ask for it to be updated in a review. Every task
+  editing it made it the most conflicted file in the repo. The code, its contracts and the README are the
+  current description.
 - Tests are colocated *.spec.ts, use real git and real processes in temp dirs; only the LLM CLIs are faked
   (src/testing/fake-runner.ts).
 - Every CLI command and option needs a description and an Examples block. The footer and the ? overlay

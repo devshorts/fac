@@ -7,7 +7,7 @@ import type { TaskViewData } from './task-view/task-view-data.js';
 
 import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
-import { DEFAULT_TABS } from '../testing/layout-trees.js';
+import { column, DEFAULT_TABS, pane, row, treeOf } from '../testing/layout-trees.js';
 import { requiredValue } from '../testing/required-value.js';
 import { dashboardRows } from '../views/task-order.js';
 import { dashboardLayout } from './dashboard/dashboard-layout.js';
@@ -16,12 +16,23 @@ import { hitTest, overviewPane } from './hit-regions.js';
 import { EMPTY_EDITOR } from './line-editor.js';
 import { CARD_BODY_TOP, CARD_CHROME_ROWS, panelTop, type TerminalSize } from './screen-layout.js';
 import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
+import { type OverviewFrame } from './task-view/overview-frame.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { stepMouse } from './task-view/task-view-focus.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
-import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
+import { FOLLOW, INITIAL_VIEW, type SingleView, type ViewState } from './task-view/task-view-state.js';
+import { taskViewTabs } from './task-view/task-view-tabs.js';
 import { lineText, span } from './text/styled-text.js';
-import { buildDashboardFrame, buildViewFrame, selectedLinkOf, selectedLinkRow, viewPanes } from './view-frame.js';
+import {
+  buildDashboardFrame,
+  buildViewFrame,
+  selectedLinkOf,
+  selectedLinkRow,
+  type ViewFrame,
+  viewPane,
+  type ViewPaneFrame,
+  viewPanes,
+} from './view-frame.js';
 
 const PR_URL = 'https://github.com/acme/app/pull/6';
 const ARTIFACT_URL = 'https://claude.ai/artifact/abc';
@@ -61,6 +72,21 @@ const DETAIL: TaskDetailData = {
   logLines: ['started'],
 };
 
+/** The Overview of the first pane with cards. */
+function overviewOf(frame: ViewFrame): OverviewFrame {
+  const cards = frame.panes.find(pane => pane.kind === 'cards');
+
+  return requiredValue(cards?.kind === 'cards' ? cards.overview : undefined, 'cards pane');
+}
+
+function filesPaneOf(frame: ViewFrame): ViewPaneFrame {
+  return requiredValue(viewPane(frame, 'files'), 'files pane');
+}
+
+function panesDrawn(frame: ViewFrame): string[] {
+  return frame.panes.flatMap(pane => Object.keys(viewPanes(pane)));
+}
+
 function frameAt(state: Partial<ViewState>) {
   return buildViewFrame({
     ...OVERVIEW_INPUTS,
@@ -85,20 +111,20 @@ describe('buildViewFrame', () => {
   it('keeps the selected link on its row in Links, clamped to the last link', () => {
     const frame = frameAt({ tab: 'overview', focus: 'panel', link: 9 });
 
-    expect(selectedLinkRow(frame)).toBe(frame.overview?.selectableRows.at(-1));
+    const overview = overviewOf(frame);
+    expect(selectedLinkRow(overview, frame.shown.link)).toBe(overview.selectableRows.at(-1));
     expect(frame.focus.linkCount).toBe(2);
   });
 
   it('clamps the scroll of the shown tab to its lines and builds the regions of that tab', () => {
     const frame = frameAt({ tab: 'log', focus: 'panel', scroll: 50 });
 
-    expect(frame.lines.length).toBe(2);
-    expect(frame.scroll).toBe(0);
-    expect(frame.overview).toBeUndefined();
+    expect(frame.panes).toHaveLength(1);
+    expect(viewPane(frame, 'log')).toMatchObject({ lines: { length: 2 }, scroll: 0 });
 
     expect(hitTest(frame.regions, { x: 10, y: panelTop(2) + 3 })).toEqual({
       kind: 'pane',
-      pane: 'text',
+      pane: 'log-text',
       row: undefined,
     });
   });
@@ -119,8 +145,9 @@ describe('the Decisions card of buildViewFrame', () => {
       drafts: NO_DRAFTS,
     });
 
-    expect(frame.overview?.windows.cards.decisions.lines).toHaveLength(3);
-    expect(frame.overview?.layout.boxes.decisions?.height).toBe(3 + CARD_CHROME_ROWS);
+    const overview = overviewOf(frame);
+    expect(overview.windows.cards.decisions.lines).toHaveLength(3);
+    expect(overview.layout.boxes.decisions?.height).toBe(3 + CARD_CHROME_ROWS);
   });
 });
 
@@ -150,8 +177,8 @@ describe('buildViewFrame on the Files tab', () => {
     const frame = filesFrameAt({ scroll: 10 });
 
     expect(frame.focus).toMatchObject({ changePaths: ['a.ts', 'b.ts'], hunkRows: [0, 12], lineCount: 24 });
-    expect(Object.keys(viewPanes(frame))).toEqual(['files-diff']);
-    const { diff } = frame.layout.files;
+    expect(panesDrawn(frame)).toEqual(['files-diff']);
+    const { diff } = filesPaneOf(frame).layout.files;
 
     expect(hitTest(frame.regions, { x: 5, y: diff.y + CARD_BODY_TOP + 1 })).toEqual({
       kind: 'pane',
@@ -182,18 +209,19 @@ describe('buildViewFrame on the Files tab', () => {
 
   it('keeps the selected hunk on screen as the input grows', () => {
     const before = filesFrameAt(AT_THE_BOTTOM);
-    expect(before.scroll).toBe(5);
-    expect(before.scroll + before.focus.viewport - 1).toBe(before.focus.hunkRows[1]);
+    expect(filesPaneOf(before).scroll).toBe(5);
+    expect(filesPaneOf(before).scroll + before.focus.viewport - 1).toBe(before.focus.hunkRows[1]);
 
     const grown = filesFrameAt(AT_THE_BOTTOM, undefined, FOUR_ROWS);
 
-    expect(grown.layout.files.input?.height).toBe(4 + 3);
-    expect(grown.scroll).toBe(grown.focus.hunkRows[1]);
-    expect(grown.shown.scroll).toBe(grown.scroll);
+    expect(filesPaneOf(grown).layout.files.input?.height).toBe(4 + 3);
+    expect(filesPaneOf(grown).scroll).toBe(grown.focus.hunkRows[1]);
+    expect(grown.shown.scroll).toBe(filesPaneOf(grown).scroll);
   });
 
   it('scrolls from the displayed row with the wheel', () => {
-    const { shown, scroll, focus } = filesFrameAt(AT_THE_BOTTOM, undefined, FOUR_ROWS);
+    const frame = filesFrameAt(AT_THE_BOTTOM, undefined, FOUR_ROWS);
+    const { shown, focus } = frame;
 
     const { state } = stepMouse(
       shown,
@@ -204,11 +232,11 @@ describe('buildViewFrame on the Files tab', () => {
       focus
     );
 
-    expect(state.scroll).toBe(scroll + 3);
+    expect(state.scroll).toBe(filesPaneOf(frame).scroll + 3);
   });
 
   it('leaves the diff where it is while the input is closed', () => {
-    expect(filesFrameAt({ hunk: 0, scroll: 15 }, undefined, FOUR_ROWS).scroll).toBe(12);
+    expect(filesPaneOf(filesFrameAt({ hunk: 0, scroll: 15 }, undefined, FOUR_ROWS)).scroll).toBe(12);
   });
 });
 
@@ -234,7 +262,7 @@ describe('buildViewFrame on a Files tree longer than its card', () => {
       drafts: NO_DRAFTS,
     });
 
-    const { list } = frame.layout.files;
+    const { list } = filesPaneOf(frame).layout.files;
 
     return requiredValue(frame.files, 'files frame')
       .list.slice(1)
@@ -273,6 +301,83 @@ describe('buildViewFrame on a Files tree longer than its card', () => {
   });
 });
 
+describe('buildViewFrame on a tab with several panes', () => {
+  const FILES = {
+    changes: {
+      kind: 'read' as const,
+      set: sampleChangeSet([changedFile('a.ts', { hunks: [changedHunk({ start: 1, lines: ['+x', '+y'] })] })]),
+    },
+    message: undefined,
+    keys: { reload: 'u', showMore: 'e' },
+  };
+
+  function besideChat(view: SingleView, columns: number, state: Partial<ViewState> = {}): ViewFrame {
+    return buildViewFrame({
+      ...OVERVIEW_INPUTS,
+      data: viewData(),
+      detail: DETAIL,
+      tabs: taskViewTabs(treeOf(['Work', row(pane(view), pane('chat'))])),
+      viewState: { ...INITIAL_VIEW, tab: 'chat', ...state },
+      size: { columns, rows: 40 },
+      files: view === 'files' ? FILES : undefined,
+      drafts: NO_DRAFTS,
+    });
+  }
+
+  it.each((['brief', 'context', 'files'] as const).flatMap(view => [120, 220].map(columns => ({ view, columns }))))(
+    'lays out $view in half a screen of $columns columns',
+    ({ view, columns }) => {
+      const frame = besideChat(view, columns);
+      const { layout, lines } = requiredValue(viewPane(frame, view), view);
+
+      expect(layout.panel).toEqual({ ...frame.panel, width: columns / 2 });
+      expect(viewPane(frame, 'chat')?.layout.panel).toEqual({ ...frame.panel, x: columns / 2, width: columns / 2 });
+      const longest = Math.max(...lines.map(line => lineText(line).length));
+      expect(longest).toBeGreaterThan(0);
+      expect(longest).toBeLessThanOrEqual(columns / 2 - 4);
+    }
+  );
+
+  it.each([
+    { columns: 120, arrangement: 'stacked' },
+    { columns: 220, arrangement: 'side-by-side' },
+  ])('draws Files $arrangement in half of $columns columns', ({ columns, arrangement }) => {
+    expect(filesPaneOf(besideChat('files', columns)).layout.files.arrangement).toBe(arrangement);
+  });
+
+  it('shows the boards notice on the first pane with cards only', () => {
+    const data = viewData();
+    const tree = row(pane('chat'), column(row(pane('now'), pane('links')), row(pane('log'), pane('decisions'))));
+
+    const frame = buildViewFrame({
+      ...OVERVIEW_INPUTS,
+      data: { ...data, model: { ...data.model, boardsNotice: 'Boards not published' } },
+      detail: DETAIL,
+      tabs: taskViewTabs(treeOf(['Work', tree])),
+      viewState: { ...INITIAL_VIEW, tab: 'chat', focus: 'input', card: 'links' },
+      size: { columns: 120, rows: 20 },
+      files: undefined,
+      drafts: NO_DRAFTS,
+    });
+
+    const cards = frame.panes.filter(shown => shown.kind === 'cards');
+    expect(cards.map(({ overview }) => overview.notice)).toEqual(['Boards not published', undefined]);
+    expect(cards.map(({ overview }) => Object.keys(overview.layout.boxes))).toEqual([['now', 'links'], ['decisions']]);
+  });
+
+  it('resolves the changed files and gives their windows while Chat has the keys', () => {
+    const frame = besideChat('files', 120, { focus: 'input', scroll: FOLLOW });
+
+    expect(frame.shown).toMatchObject({ tab: 'chat', focus: 'input', scroll: FOLLOW, changePath: 'a.ts' });
+    expect(filesPaneOf(frame).state.focus).toBe('tabs');
+    expect(filesPaneOf(frame).layout.files.input).toBeUndefined();
+
+    expect(frame.focus.others).toEqual({
+      files: { lineCount: filesPaneOf(frame).lines.length, viewport: filesPaneOf(frame).layout.files.diffViewport },
+    });
+  });
+});
+
 describe('viewPanes', () => {
   it.each([
     {
@@ -281,11 +386,11 @@ describe('viewPanes', () => {
     },
     { tab: 'chat' as const, panes: ['chat-history'] },
     { tab: 'context' as const, panes: ['context-reader'] },
-    { tab: 'brief' as const, panes: ['text'] },
+    { tab: 'brief' as const, panes: ['brief-text'] },
   ])('$tab', ({ tab, panes }) => {
     const frame = frameAt({ tab });
 
-    expect(Object.keys(viewPanes(frame))).toEqual(panes);
+    expect(panesDrawn(frame)).toEqual(panes);
   });
 });
 

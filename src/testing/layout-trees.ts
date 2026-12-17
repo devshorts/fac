@@ -1,4 +1,4 @@
-import type { LayoutNode, PaneNode, SplitNode } from '../tui/layout/layout-schema.js';
+import type { LayoutNode, PaneNode, SplitNode, UiLayout } from '../tui/layout/layout-schema.js';
 
 import { DEFAULT_LAYOUT } from '../tui/layout/default-layout.js';
 import { type WidgetCatalog, type WidgetId, WIDGETS } from '../tui/layout/widget-catalog.js';
@@ -31,4 +31,15 @@ export function row(first: LayoutNode, second: LayoutNode, options: SplitOptions
 
 export function column(first: LayoutNode, second: LayoutNode, options: SplitOptions = {}): SplitNode {
   return { type: 'split', direction: 'column', ...options, children: [first, second] };
+}
+
+/** A tab's label and its tree. */
+export type LabelledNode = readonly [string, LayoutNode];
+
+/** The default layout with these tabs as its task view. */
+export function treeOf(...tabs: readonly LabelledNode[]): UiLayout {
+  return {
+    ...DEFAULT_LAYOUT,
+    taskView: { type: 'tabs', children: tabs.map(([label, node]) => ({ label, node })) },
+  };
 }

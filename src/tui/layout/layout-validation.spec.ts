@@ -48,6 +48,11 @@ describe('validateLayout', () => {
       raw: withSecondTab(column(row(pane('now'), pane('links')), pane('brief-card'))),
     },
     { layout: 'a pane as the task view', raw: withTaskView(pane('chat')) },
+    { layout: 'two views that share a tab', raw: withTaskView(row(pane('chat'), pane('log'))) },
+    {
+      layout: 'a card and two views that share a tab',
+      raw: withSecondTab(column(pane('now'), row(pane('log'), pane('files')))),
+    },
   ])('accepts $layout', ({ raw }) => {
     expect(validateLayout(raw)).toEqual({ ok: true, layout: raw });
   });
@@ -116,20 +121,6 @@ describe('validateLayout', () => {
   it('rejects a task view without chat', () => {
     expect(issuesOf(withTaskView(pane('log')))).toEqual([
       { path: 'taskView', message: 'taskView needs the widget "chat"' },
-    ]);
-  });
-
-  it.each([
-    { tree: 'two views without tabs', raw: withTaskView(row(pane('chat'), pane('log'))), path: 'taskView', id: 'chat' },
-    {
-      tree: 'a card and two views in a tab',
-      raw: withSecondTab(column(pane('now'), row(pane('log'), pane('files')))),
-      path: 'taskView.children.1.node',
-      id: 'log',
-    },
-  ])('rejects a view that shares a tab: $tree', ({ raw, path, id }) => {
-    expect(issuesOf(raw)).toEqual([
-      { path, message: `"${id}" needs a tab of its own; only Overview cards share a tab` },
     ]);
   });
 

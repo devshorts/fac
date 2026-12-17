@@ -1,7 +1,7 @@
 import { issuePath } from '../../config/zod-issues.js';
 import { isJsonObject } from '../../json/json-object.js';
 import { type UiLayout, UiLayoutSchema } from './layout-schema.js';
-import { childPath, nodeFieldPath, tabNodePath } from './node-path.js';
+import { childPath, nodeFieldPath } from './node-path.js';
 import { type ScreenId, WIDGET_IDS, type WidgetCatalog, type WidgetId, WIDGETS } from './widget-catalog.js';
 
 export interface LayoutIssue {
@@ -64,7 +64,6 @@ function widgetIssues(raw: unknown, catalog: WidgetCatalog): LayoutIssue[] {
       ...placed.flatMap((pane, index) => placementIssues(pane, { screen, earlier: placed.slice(0, index), catalog })),
       ...placed.flatMap(pane => viewIssues(pane, catalog)),
       ...missingWidgetIssues(screen, placed, catalog),
-      ...(screen === 'taskView' ? sharedTabIssues(raw[screen], screen, catalog) : []),
     ];
   });
 }
@@ -113,31 +112,6 @@ function viewIssues({ path, widget, view }: PlacedWidget, catalog: WidgetCatalog
   }
 
   return [{ path: `${path}.view`, message: `"${widget}" has no view "${view}"; its views: ${names.join(', ')}` }];
-}
-
-/** The root node of each tab; a root without tabs is one tab. */
-function tabRoots(root: unknown, screen: ScreenId): { readonly path: string; readonly node: unknown }[] {
-  if (!isJsonObject(root) || root.type !== 'tabs') {
-    return [{ path: screen, node: root }];
-  }
-  const tabs = Array.isArray(root.children) ? (root.children as unknown[]) : [];
-
-  return tabs.map((tab, index) => ({
-    path: tabNodePath(screen, index),
-    node: isJsonObject(tab) ? tab.node : undefined,
-  }));
-}
-
-/** At most one issue for each tab. */
-function sharedTabIssues(root: unknown, screen: ScreenId, catalog: WidgetCatalog): LayoutIssue[] {
-  return tabRoots(root, screen).flatMap(({ path, node }) => {
-    const widgets = placedWidgets(node, path).map(pane => pane.widget);
-    const view = widgets.find(widget => catalog[widget].screen === screen && catalog[widget].sharesTab !== true);
-
-    return view === undefined || widgets.length === 1
-      ? []
-      : [{ path, message: `"${view}" needs a tab of its own; only Overview cards share a tab` }];
-  });
 }
 
 function missingWidgetIssues(screen: ScreenId, placed: readonly PlacedWidget[], catalog: WidgetCatalog): LayoutIssue[] {

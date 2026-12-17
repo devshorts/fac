@@ -12,7 +12,7 @@ export interface PlacedBoxProps {
   readonly children: ReactNode;
 }
 
-/** Draws its children at `box`, whatever else the element around it holds. */
+/** Draws its children at `box`, whatever else the element around it holds, and cuts them at its edges. */
 export function PlacedBox({ box, within, children }: PlacedBoxProps) {
   return (
     <Box
@@ -21,6 +21,7 @@ export function PlacedBox({ box, within, children }: PlacedBoxProps) {
       top={box.y - within.y}
       width={box.width}
       height={box.height}
+      overflow="hidden"
       flexShrink={0}
     >
       {children}

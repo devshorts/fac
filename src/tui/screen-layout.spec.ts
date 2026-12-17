@@ -14,6 +14,7 @@ import {
   ratioForFirst,
   splitSizes,
   type SplitSpec,
+  taskPanelBox,
   taskPanelRows,
   taskViewLayout,
   type TaskViewLayout,
@@ -24,7 +25,7 @@ import {
 const PANEL_TOP = panelTop(3);
 
 function viewLayout(size: { columns: number; rows: number }): TaskViewLayout {
-  return taskViewLayout({ ...size, headerRows: 3, fileNames: ['brief.md', 'plan.md'] });
+  return taskViewLayout({ panel: taskPanelBox(size, 3), fileNames: ['brief.md', 'plan.md'] });
 }
 
 describe('dashboardBodyRows', () => {
@@ -82,25 +83,53 @@ describe('taskViewLayout', () => {
   it('sizes text panes and the chat history from the panel', () => {
     const layout = viewLayout({ columns: 100, rows: 40 });
 
-    expect(layout).toMatchObject({ columns: 100, panelRows: 33, textWidth: 96, textViewport: 30, chatViewport: 28 });
-    expect(viewLayout({ columns: 100, rows: 8 }).panelRows).toBe(5);
+    expect(layout).toMatchObject({ textWidth: 96, textViewport: 30, chatViewport: 28 });
+    expect(viewLayout({ columns: 100, rows: 8 }).panel.height).toBe(5);
   });
 
   it('gives the row of an absent note to the panel', () => {
-    const layout = taskViewLayout({ columns: 100, rows: 40, headerRows: 2, fileNames: [] });
+    const layout = taskViewLayout({ panel: taskPanelBox({ columns: 100, rows: 40 }, 2), fileNames: [] });
 
-    expect(layout.panelRows).toBe(34);
     expect(taskViewPaneBoxes(layout).panel).toEqual({ x: 0, y: 4, width: 100, height: 34 });
     expect(layout.files.list).toMatchObject({ y: 4, height: 34 });
   });
 
   it('fits the Context list to the longest name within 16 columns and a third of the width', () => {
     const context = (fileNames: string[], columns: number) =>
-      taskViewLayout({ rows: 40, columns, headerRows: 3, fileNames }).context;
+      taskViewLayout({ panel: taskPanelBox({ rows: 40, columns }, 3), fileNames }).context;
 
     expect(context(['a.md'], 100)).toEqual({ listOuter: 16, listRows: 30, readerWidth: 80, readerViewport: 29 });
     expect(context(['a-rather-long-file-name.md'], 120).listOuter).toBe(32);
     expect(context(['a-very-very-very-long-file-name.md'], 90).listOuter).toBe(30);
+  });
+});
+
+describe('taskViewLayout in a part of the panel', () => {
+  const RIGHT_HALF = { x: 60, y: 22, width: 60, height: 16 };
+
+  it('keeps every box inside its own panel', () => {
+    const layout = taskViewLayout({ panel: RIGHT_HALF, fileNames: ['brief.md'] });
+    const boxes = taskViewPaneBoxes(layout);
+
+    expect(boxes.chatInput).toEqual({ x: 62, y: 34, width: 56, height: 3 });
+    expect(boxes.contextList).toEqual({ ...RIGHT_HALF, width: 16 });
+    expect(boxes.contextReader).toEqual({ ...RIGHT_HALF, x: 76, width: 44 });
+    expect(layout.files.list).toEqual({ ...RIGHT_HALF, height: 5 });
+    expect(layout.files.diff).toEqual({ ...RIGHT_HALF, y: 27, height: 11 });
+  });
+
+  it('puts the diff beside the list by the width of its own panel', () => {
+    const { files } = taskViewLayout({ panel: { x: 50, y: 5, width: 100, height: 20 }, fileNames: [] });
+
+    expect(files.list).toEqual({ x: 50, y: 5, width: 33, height: 20 });
+    expect(files.diff).toEqual({ x: 83, y: 5, width: 67, height: 20 });
+  });
+
+  it('has no text rows in a panel shorter than the borders', () => {
+    expect(taskViewLayout({ panel: { ...RIGHT_HALF, height: 2 }, fileNames: [] })).toMatchObject({
+      textViewport: 0,
+      chatViewport: 0,
+    });
   });
 });
 
@@ -110,21 +139,21 @@ describe('taskViewPaneBoxes', () => {
 
     const boxes = taskViewPaneBoxes(layout);
 
-    expect(boxes.panel).toEqual({ x: 0, y: PANEL_TOP, width: 100, height: layout.panelRows });
+    expect(boxes.panel).toEqual({ x: 0, y: PANEL_TOP, width: 100, height: layout.panel.height });
     expect(boxes.chatInput).toEqual({ x: 2, y: PANEL_TOP + 1 + layout.chatViewport, width: 96, height: 3 });
 
     expect(boxes.contextList).toEqual({
       x: 0,
       y: PANEL_TOP,
       width: layout.context.listOuter,
-      height: layout.panelRows,
+      height: layout.panel.height,
     });
 
     expect(boxes.contextReader).toEqual({
       x: layout.context.listOuter,
       y: PANEL_TOP,
       width: 100 - layout.context.listOuter,
-      height: layout.panelRows,
+      height: layout.panel.height,
     });
   });
 
@@ -194,8 +223,7 @@ describe('helpLayout', () => {
 describe('the Files tab', () => {
   function filesAt(size: { columns: number; rows: number }, filesTab?: FilesTabRows) {
     const layout = taskViewLayout({
-      ...size,
-      headerRows: 3,
+      panel: taskPanelBox(size, 3),
       fileNames: [],
       filesTab,
     });
@@ -266,9 +294,8 @@ describe('inputTextRows', () => {
 describe('taskViewLayout under a tall draft', () => {
   function tallLayout(size: { columns: number; rows: number }, draftRows: number, statusRows = 1): TaskViewLayout {
     return taskViewLayout({
-      ...size,
+      panel: taskPanelBox(size, 3),
       fileNames: [],
-      headerRows: 3,
       filesTab: { inputOpen: true, statusRows },
       inputRows: { chat: draftRows, files: draftRows },
     });
@@ -321,8 +348,7 @@ describe('taskViewLayout under a tall draft', () => {
   });
 
   it('lays one-row drafts out as no drafts', () => {
-    const size = { columns: 80, rows: 24 };
-    const input = { ...size, headerRows: 3 as const, fileNames: [] };
+    const input = { panel: taskPanelBox({ columns: 80, rows: 24 }, 3), fileNames: [] };
 
     expect(taskViewLayout({ ...input, inputRows: { chat: 1, files: 1 } })).toEqual(taskViewLayout(input));
   });

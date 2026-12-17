@@ -4,14 +4,26 @@ import type { DiffWindow } from './files/hunk-selection.js';
 import type { CardIds, TaskViewTabs } from './task-view-tabs.js';
 
 import { clampIndex } from '../clamp.js';
-import { CARD_OF_PANE, type HitTarget, isOverviewPane, type OverviewPaneId, type PaneId } from '../hit-regions.js';
+import {
+  CARD_OF_PANE,
+  type HitTarget,
+  isOverviewPane,
+  type OverviewPaneId,
+  type PaneId,
+  viewOfPane,
+} from '../hit-regions.js';
 import { followHunk, selectChange } from './files/files-transitions.js';
 import { OVERVIEW_CARD_SPECS, type OverviewCard } from './overview-card-specs.js';
-import { clampScroll, FOLLOW, type ViewState, type ViewTab } from './task-view-state.js';
-import { holdsView, shownCards, shownTabIndex, showTab } from './task-view-tabs.js';
+import { activateView, ENTRY_FOCUS, paneState, withPaneState } from './task-view-panes.js';
+import { clampScroll, FOLLOW, type SingleView, type ViewState, type ViewTab } from './task-view-state.js';
+import { shownCards, shownTab, shownTabIndex, showTab, showView, stepPane, tabHoldsView } from './task-view-tabs.js';
 
-/** show-log opens the Log view at the end of the output. */
-export type FocusKey = 'down' | 'esc' | 'left' | 'next-card' | 'prev-card' | 'right' | 'show-log' | 'tab' | 'up';
+/** show-log opens the Log view at the end of the output. next-pane and prev-pane do nothing on a tab with one pane. */
+export type FocusKey =
+  'down' | 'esc' | 'left' | 'next-card' | 'next-pane' | 'prev-card' | 'prev-pane' | 'right' | 'show-log' | 'tab' | 'up';
+
+/** The keys whose effect depends on the focus level. */
+type LevelKey = Exclude<FocusKey, 'next-pane' | 'prev-pane' | 'show-log'>;
 
 /** Lines and visible rows of an Overview card, and the first line it shows. */
 export interface CardSize {
@@ -20,11 +32,19 @@ export interface CardSize {
   readonly scroll: number;
 }
 
-/** lineCount: lines of the scrollable text of the current tab. viewport: its visible lines (viewportFor(tab, layout)). */
+/** Lines of a view's scrollable text, and its visible lines (viewportFor(view, layout)). */
+export interface TextWindow {
+  readonly lineCount: number;
+  readonly viewport: number;
+}
+
+/** lineCount and viewport are those of the view with the keys. */
 export interface FocusContext extends DiffWindow {
   readonly tabs: TaskViewTabs;
+  /** The other views on screen. */
+  readonly others: Readonly<Partial<Record<SingleView, TextWindow>>>;
   readonly fileCount: number;
-  /** Paths of the changed files in list order; empty on every tab but Files. */
+  /** Paths of the changed files in list order; empty while Files is off screen. */
   readonly changePaths: readonly string[];
   readonly linkCount: number;
   readonly cards: Readonly<Record<OverviewCard, CardSize>>;
@@ -61,7 +81,7 @@ function scrolled(offset: number, request: ScrollRequest): number {
   return request.follow && next === bottom ? FOLLOW : next;
 }
 
-/** Scrolls the current tab's text by `delta` lines; the focus stays where it is. */
+/** Scrolls the text of the view with the keys by `delta` lines; the focus stays where it is. */
 export function scrollText(state: ViewState, delta: number, context: FocusContext): ViewState {
   const follow = state.tab === 'chat';
   const scroll = scrolled(state.scroll, { delta, follow, lineCount: context.lineCount, viewport: context.viewport });
@@ -76,11 +96,21 @@ function stepTab(state: ViewState, delta: -1 | 1, tabs: TaskViewTabs): ViewState
 }
 
 function toggleTools(state: ViewState): ViewState {
-  return state.tab === 'chat' ? { ...state, toolsExpanded: !state.toolsExpanded } : state;
+  return { ...state, toolsExpanded: !state.toolsExpanded };
 }
 
 function focusCard(state: ViewState, card: OverviewCard): ViewState {
-  return { ...state, focus: 'panel', card };
+  return { ...activateView(state, 'overview'), focus: 'panel', card };
+}
+
+function hasSeveralPanes(state: ViewState, tabs: TaskViewTabs): boolean {
+  return (shownTab(tabs, state)?.panes.length ?? 0) > 1;
+}
+
+function showsChat(state: ViewState, tabs: TaskViewTabs): boolean {
+  const tab = shownTab(tabs, state);
+
+  return tab !== undefined && tabHoldsView(tab, 'chat');
 }
 
 function enterPanel(state: ViewState, tabs: TaskViewTabs): ViewState {
@@ -88,16 +118,16 @@ function enterPanel(state: ViewState, tabs: TaskViewTabs): ViewState {
     case 'overview':
       return focusCard(state, shownCards(tabs, state)?.cards[0] ?? state.card);
     case 'chat':
-      return { ...state, focus: 'input', scroll: FOLLOW };
+      return { ...state, focus: ENTRY_FOCUS.chat, scroll: FOLLOW };
     case 'brief':
     case 'context':
     case 'files':
     case 'log':
-      return { ...state, focus: 'panel' };
+      return { ...state, focus: ENTRY_FOCUS[state.tab] };
   }
 }
 
-function stepTabBar(state: ViewState, key: FocusKey, tabs: TaskViewTabs): FocusStep {
+function stepTabBar(state: ViewState, key: LevelKey, tabs: TaskViewTabs): FocusStep {
   const keep = (next: ViewState): FocusStep => ({ state: next, closeView: false });
   switch (key) {
     case 'left':
@@ -109,10 +139,9 @@ function stepTabBar(state: ViewState, key: FocusKey, tabs: TaskViewTabs): FocusS
     case 'esc':
       return { state, closeView: true };
     case 'tab':
-      return keep(toggleTools(state));
+      return keep(showsChat(state, tabs) ? toggleTools(state) : state);
     case 'next-card':
     case 'prev-card':
-    case 'show-log':
     case 'up':
       return keep(state);
   }
@@ -143,13 +172,22 @@ function moveInCard(
   return { ...state, cardScroll: { ...state.cardScroll, [card]: offset } };
 }
 
-function stepCard(state: ViewState, delta: -1 | 1, cards: CardIds): ViewState {
-  const index = (cards.indexOf(state.card) + delta + cards.length) % cards.length;
+/** Past the first or last card the keys go to the pane beside the cards; in a tab of cards only they wrap. */
+function stepCard(
+  state: ViewState,
+  delta: -1 | 1,
+  { cards, tabs }: { readonly cards: CardIds; readonly tabs: TaskViewTabs }
+): ViewState {
+  const index = cards.indexOf(state.card) + delta;
+  const isPastEnd = index < 0 || index >= cards.length;
+  if (isPastEnd && hasSeveralPanes(state, tabs)) {
+    return stepPane(state, delta, tabs);
+  }
 
-  return { ...state, card: cards[index] ?? state.card };
+  return { ...state, card: cards.at(index % cards.length) ?? state.card };
 }
 
-function stepOverview(state: ViewState, key: FocusKey, context: FocusContext): ViewState {
+function stepOverview(state: ViewState, key: LevelKey, context: FocusContext): ViewState {
   const { cards } = shownCards(context.tabs, state) ?? { cards: [state.card] };
   switch (key) {
     case 'up':
@@ -157,19 +195,18 @@ function stepOverview(state: ViewState, key: FocusKey, context: FocusContext): V
     case 'down':
       return moveInCard(state, state.card, { delta: 1, lines: 1, context });
     case 'next-card':
-      return stepCard(state, 1, cards);
+      return stepCard(state, 1, { cards, tabs: context.tabs });
     case 'prev-card':
-      return stepCard(state, -1, cards);
+      return stepCard(state, -1, { cards, tabs: context.tabs });
     case 'esc':
     case 'left':
     case 'right':
-    case 'show-log':
     case 'tab':
       return state;
   }
 }
 
-function stepTextPanel(state: ViewState, key: FocusKey, context: FocusContext): ViewState {
+function stepTextPanel(state: ViewState, key: LevelKey, context: FocusContext): ViewState {
   const current = clampScroll(state.scroll, context.lineCount, context.viewport);
   if (key === 'up') {
     return current > 0 ? { ...state, scroll: current - 1 } : { ...state, scroll: 0, focus: 'tabs' };
@@ -181,7 +218,7 @@ function stepTextPanel(state: ViewState, key: FocusKey, context: FocusContext): 
   return state;
 }
 
-function stepFileList(state: ViewState, key: FocusKey, context: FocusContext): ViewState {
+function stepFileList(state: ViewState, key: LevelKey, context: FocusContext): ViewState {
   const file = clampIndex(state.file, context.fileCount);
   switch (key) {
     case 'up':
@@ -194,13 +231,12 @@ function stepFileList(state: ViewState, key: FocusKey, context: FocusContext): V
     case 'left':
     case 'next-card':
     case 'prev-card':
-    case 'show-log':
     case 'tab':
       return state;
   }
 }
 
-function stepChangeList(state: ViewState, key: FocusKey, { changePaths }: FocusContext): ViewState {
+function stepChangeList(state: ViewState, key: LevelKey, { changePaths }: FocusContext): ViewState {
   switch (key) {
     case 'up':
       return state.change > 0 ? selectChange(state, state.change - 1, changePaths) : { ...state, focus: 'tabs' };
@@ -212,13 +248,12 @@ function stepChangeList(state: ViewState, key: FocusKey, { changePaths }: FocusC
     case 'left':
     case 'next-card':
     case 'prev-card':
-    case 'show-log':
     case 'tab':
       return state;
   }
 }
 
-function stepPanel(state: ViewState, key: FocusKey, context: FocusContext): ViewState {
+function stepPanel(state: ViewState, key: LevelKey, context: FocusContext): ViewState {
   if (key === 'esc') {
     return { ...state, focus: 'tabs' };
   }
@@ -236,7 +271,7 @@ function stepPanel(state: ViewState, key: FocusKey, context: FocusContext): View
   }
 }
 
-function stepReader(state: ViewState, key: FocusKey, context: FocusContext): ViewState {
+function stepReader(state: ViewState, key: LevelKey, context: FocusContext): ViewState {
   if (key === 'esc') {
     return { ...state, focus: 'panel' };
   }
@@ -250,7 +285,7 @@ function stepReader(state: ViewState, key: FocusKey, context: FocusContext): Vie
   return state;
 }
 
-function stepInput(state: ViewState, key: FocusKey, context: FocusContext): ViewState {
+function stepInput(state: ViewState, key: LevelKey, context: FocusContext): ViewState {
   if (state.tab === 'files') {
     return key === 'esc' ? { ...state, focus: 'panel' } : state;
   }
@@ -267,21 +302,21 @@ function stepInput(state: ViewState, key: FocusKey, context: FocusContext): View
     case 'next-card':
     case 'prev-card':
     case 'right':
-    case 'show-log':
       return state;
   }
 }
 
 function showLog(state: ViewState, tabs: TaskViewTabs): ViewState {
-  return state.focus === 'input' || !holdsView(tabs, 'log')
-    ? state
-    : { ...state, tab: 'log', focus: 'panel', scroll: FOLLOW };
+  return state.focus === 'input' ? state : showView(state, tabs, { view: 'log', scroll: FOLLOW });
 }
 
 /** Pure; see the transition table in plan.md. Unlisted (level, key) pairs return the state unchanged. */
 export function stepFocus(state: ViewState, key: FocusKey, context: FocusContext): FocusStep {
   if (key === 'show-log') {
     return { state: showLog(state, context.tabs), closeView: false };
+  }
+  if (key === 'next-pane' || key === 'prev-pane') {
+    return { state: stepPane(state, key === 'next-pane' ? 1 : -1, context.tabs), closeView: false };
   }
   switch (state.focus) {
     case 'tabs':
@@ -319,7 +354,8 @@ export function viewKeyScope(state: Pick<ViewState, 'focus' | 'tab'>): ViewKeySc
 }
 
 const PANE_FOCUS: Partial<Record<PaneId, ViewState['focus']>> = {
-  text: 'panel',
+  'brief-text': 'panel',
+  'log-text': 'panel',
   'context-reader': 'reader',
   'chat-history': 'input',
   'chat-input': 'input',
@@ -337,7 +373,8 @@ function wheelPane(
   { delta, context }: WheelRequest
 ): ViewState {
   switch (pane) {
-    case 'text':
+    case 'brief-text':
+    case 'log-text':
     case 'chat-history':
     case 'context-reader':
     case 'files-diff':
@@ -358,22 +395,23 @@ function wheelPane(
   }
 }
 
-/** The Overview card under the pointer. */
-function cardOf(target: HitTarget): OverviewCard | undefined {
-  if (target.kind === 'link') {
-    return target.card;
+/** Scrolls the pane under the pointer; the keys stay where they are. */
+function wheel(state: ViewState, target: HitTarget, { delta, context }: WheelRequest): ViewState {
+  if (target.kind !== 'link' && target.kind !== 'pane') {
+    return state;
   }
-
-  return target.kind === 'pane' ? CARD_OF_PANE[target.pane] : undefined;
-}
-
-function wheel(state: ViewState, target: HitTarget, request: WheelRequest): ViewState {
-  const card = cardOf(target);
+  const { pane } = target;
+  const card = CARD_OF_PANE[pane];
   if (card !== undefined) {
-    return moveInCard(state, card, { ...request, lines: WHEEL_LINES });
+    return moveInCard(state, card, { delta, context, lines: WHEEL_LINES });
   }
+  const view = viewOfPane(pane);
+  if (view === undefined || view === 'overview' || isOverviewPane(pane)) {
+    return state;
+  }
+  const window = { ...context, ...context.others[view] };
 
-  return target.kind === 'pane' && !isOverviewPane(target.pane) ? wheelPane(state, target.pane, request) : state;
+  return withPaneState(state, view, wheelPane(paneState(state, view), pane, { delta, context: window }));
 }
 
 function pressFilesPane(
@@ -389,7 +427,9 @@ function pressFilesPane(
   return context.changePaths.length === 0 ? state : { ...state, focus: 'reader', hunk: row ?? state.hunk };
 }
 
-function pressPane(state: ViewState, target: Extract<HitTarget, { kind: 'pane' }>, context: FocusContext): ViewState {
+type PaneTarget = Extract<HitTarget, { kind: 'pane' }>;
+
+function pressPane(state: ViewState, target: PaneTarget, context: FocusContext): ViewState {
   if (target.pane === 'files-list' || target.pane === 'files-diff') {
     return pressFilesPane(state, target.pane, { row: target.row, context });
   }
@@ -403,16 +443,33 @@ function pressPane(state: ViewState, target: Extract<HitTarget, { kind: 'pane' }
   return focus === undefined ? state : { ...state, focus };
 }
 
+/** The state with the keys on the pane, or the card, under the pointer. */
+function focusPane(state: ViewState, target: PaneTarget, context: FocusContext): ViewState {
+  const card = CARD_OF_PANE[target.pane];
+  if (card !== undefined) {
+    return focusCard(state, card);
+  }
+  const view = viewOfPane(target.pane);
+
+  return view === undefined ? state : pressPane(activateView(state, view), target, context);
+}
+
+/** A link in a view that has its tab to itself leaves the focus alone. */
+function pressLink(state: ViewState, target: Extract<HitTarget, { kind: 'link' }>, context: FocusContext): ViewState {
+  const { pane, linkIndex = state.link } = target;
+  const movesFocus = isOverviewPane(pane) || hasSeveralPanes(state, context.tabs);
+
+  return movesFocus ? { ...focusPane(state, { kind: 'pane', pane, row: undefined }, context), link: linkIndex } : state;
+}
+
 function press(state: ViewState, target: HitTarget, context: FocusContext): MouseStep {
-  const card = cardOf(target);
-  const focused = card === undefined ? state : focusCard(state, card);
   switch (target.kind) {
     case 'tab':
       return { state: { ...showTab(state, context.tabs, target.tab), focus: 'tabs' }, openUrl: undefined };
     case 'pane':
-      return { state: pressPane(focused, target, context), openUrl: undefined };
+      return { state: focusPane(state, target, context), openUrl: undefined };
     case 'link':
-      return { state: { ...focused, link: target.linkIndex ?? state.link }, openUrl: target.url };
+      return { state: pressLink(state, target, context), openUrl: target.url };
     case 'divider':
       return { state, openUrl: undefined };
   }

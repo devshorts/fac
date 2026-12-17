@@ -12,11 +12,13 @@ import {
   type HitTarget,
   hitTest,
   linkRegions,
+  type PaneRegionsInput,
   taskViewRegions,
+  viewOfPane,
 } from './hit-regions.js';
 import { DEFAULT_LAYOUT } from './layout/default-layout.js';
 import { overviewLayout, type OverviewLayout } from './overview-layout.js';
-import { taskViewLayout, type TaskViewLayout } from './screen-layout.js';
+import { type Box, type HeaderRows, taskPanelBox, taskViewLayout, type TaskViewLayout } from './screen-layout.js';
 import { type OverviewCard, perCard } from './task-view/overview-card-specs.js';
 import { INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
 import { shownCards } from './task-view/task-view-tabs.js';
@@ -35,18 +37,16 @@ function layoutAt(
   rows: number,
   fileNames: readonly string[] = ['brief.md', 'plan.md']
 ): TaskViewLayout {
-  return taskViewLayout({ columns, rows, headerRows: 3, fileNames });
+  return taskViewLayout({ panel: taskPanelBox({ columns, rows }, 3), fileNames });
 }
 
 function overviewAt(
-  { columns, panelRows, headerRows }: TaskViewLayout,
+  { panel }: TaskViewLayout,
   { shown = 'stageTimes', compact = [] }: { shown?: OverviewCard; compact?: readonly OverviewCard[] } = {}
 ): OverviewLayout {
   return overviewLayout({
     node: CARDS,
-    columns,
-    panelRows,
-    headerRows,
+    panel,
     notice: false,
     compact,
     wants: perCard(() => 3),
@@ -56,9 +56,14 @@ function overviewAt(
 
 function regionsFor(
   state: Partial<ViewState>,
-  options: { layout?: TaskViewLayout; fileCount?: number; compact?: readonly OverviewCard[] } = {}
+  options: {
+    layout?: TaskViewLayout;
+    headerRows?: HeaderRows;
+    fileCount?: number;
+    compact?: readonly OverviewCard[];
+  } = {}
 ) {
-  const panes = {
+  const contents = {
     'overview-links': {
       lines: [
         { spans: [span('PR      ', 'dim'), span('#6', 'cyan', { url: PR_URL })] },
@@ -75,34 +80,39 @@ function regionsFor(
   };
 
   const layout = options.layout ?? layoutAt(100, 40);
+  const { tab, ...view } = { ...INITIAL_VIEW, ...state };
+  const overview = overviewAt(layout, { shown: state.card, compact: options.compact });
+
+  const shown: PaneRegionsInput =
+    tab === 'overview'
+      ? { kind: 'cards', panel: layout.panel, overview, contents }
+      : { kind: 'view', view: tab, layout, state: view, contents };
 
   return taskViewRegions({
-    layout,
     tabs: DEFAULT_TABS,
-    overview: overviewAt(layout, { shown: state.card, compact: options.compact }),
-    state: { ...INITIAL_VIEW, ...state },
+    headerRows: options.headerRows ?? 3,
     fileCount: options.fileCount ?? 2,
-    panes,
+    panes: [shown],
     artifactUrls: [PR_URL],
   });
 }
 
 describe('hitTest', () => {
   const regions: HitRegion[] = [
-    { x: 0, y: 0, width: 10, height: 10, target: pane('text') },
+    { x: 0, y: 0, width: 10, height: 10, target: pane('log-text') },
     {
       x: 2,
       y: 2,
       width: 3,
       height: 1,
-      target: { kind: 'link', url: 'https://a.b', linkIndex: undefined, card: undefined },
+      target: { kind: 'link', url: 'https://a.b', linkIndex: undefined, pane: 'log-text' },
     },
   ];
 
   it.each([
-    { point: { x: 3, y: 2 }, expected: { kind: 'link', url: 'https://a.b', linkIndex: undefined, card: undefined } },
-    { point: { x: 5, y: 2 }, expected: pane('text') },
-    { point: { x: 9, y: 9 }, expected: pane('text') },
+    { point: { x: 3, y: 2 }, expected: { kind: 'link', url: 'https://a.b', linkIndex: undefined, pane: 'log-text' } },
+    { point: { x: 5, y: 2 }, expected: pane('log-text') },
+    { point: { x: 9, y: 9 }, expected: pane('log-text') },
     { point: { x: 10, y: 0 }, expected: undefined },
   ])('($point.x, $point.y) hits the last region containing it', ({ point, expected }) => {
     expect(hitTest(regions, point)).toEqual(expected);
@@ -117,7 +127,7 @@ describe('linkRegions', () => {
       { spans: [span('three', 'code', { url: 'https://three' })] },
     ];
 
-    const regions = linkRegions({ lines, scroll: 1, origin: { x: 2, y: 6 }, height: 1 });
+    const regions = linkRegions({ pane: 'log-text', lines, scroll: 1, origin: { x: 2, y: 6 }, height: 1 });
 
     expect(regions).toEqual([
       {
@@ -125,7 +135,7 @@ describe('linkRegions', () => {
         y: 6,
         width: 3,
         height: 1,
-        target: { kind: 'link', url: 'https://two', linkIndex: undefined, card: undefined },
+        target: { kind: 'link', url: 'https://two', linkIndex: undefined, pane: 'log-text' },
       },
     ]);
   });
@@ -148,15 +158,18 @@ describe('taskViewRegions', () => {
     { point: { x: 70, y: 6 }, expected: pane('overview-now') },
     { point: { x: 70, y: 12 }, expected: pane('overview-changes') },
     { point: { x: 65, y: 19 }, expected: pane('overview-links') },
-    { point: { x: 71, y: 19 }, expected: { kind: 'link', url: PR_URL, linkIndex: 0, card: 'links' } },
-    { point: { x: 71, y: 20 }, expected: { kind: 'link', url: PR_URL, linkIndex: 0, card: 'links' } },
+    { point: { x: 71, y: 19 }, expected: { kind: 'link', url: PR_URL, linkIndex: 0, pane: 'overview-links' } },
+    { point: { x: 71, y: 20 }, expected: { kind: 'link', url: PR_URL, linkIndex: 0, pane: 'overview-links' } },
     {
       point: { x: 71, y: 21 },
-      expected: { kind: 'link', url: 'file:///t/design.md', linkIndex: undefined, card: 'links' },
+      expected: { kind: 'link', url: 'file:///t/design.md', linkIndex: undefined, pane: 'overview-links' },
     },
     { point: { x: 70, y: 24 }, expected: pane('overview-decisions') },
     { point: { x: 70, y: 36 }, expected: pane('overview-brief') },
-    { point: { x: 3, y: 34 }, expected: { kind: 'link', url: 'https://x.y', linkIndex: undefined, card: 'sentBack' } },
+    {
+      point: { x: 3, y: 34 },
+      expected: { kind: 'link', url: 'https://x.y', linkIndex: undefined, pane: 'overview-sentBack' },
+    },
     { point: { x: 5, y: 35 }, expected: pane('overview-sentBack') },
   ])('maps the two columns of Overview cards at 100x40: ($point.x, $point.y)', ({ point, expected }) => {
     expect(hitTest(regionsFor({ tab: 'overview' }), point)).toEqual(expected);
@@ -171,10 +184,10 @@ describe('taskViewRegions', () => {
   });
 
   it('moves the tabs and the panel up one row when the header has no note', () => {
-    const layout = taskViewLayout({ columns: 100, rows: 40, headerRows: 2, fileNames: [] });
+    const layout = taskViewLayout({ panel: taskPanelBox({ columns: 100, rows: 40 }, 2), fileNames: [] });
 
     for (const tab of ['overview', 'chat', 'context', 'files', 'log'] as const) {
-      const regions = regionsFor({ tab }, { layout });
+      const regions = regionsFor({ tab }, { layout, headerRows: 2 });
 
       expect(hitTest(regions, { x: 1, y: 2 })).toEqual({ kind: 'tab', tab: 0 });
       expect(hitTest(regions, { x: 1, y: 3 })).toBeUndefined();
@@ -193,20 +206,24 @@ describe('taskViewRegions', () => {
 
   it('maps the Files list lines to files but not directories, the diff rows to hunks and the rest of each card to its pane', () => {
     const layout = taskViewLayout({
-      columns: 120,
-      rows: 40,
-      headerRows: 3,
+      panel: taskPanelBox({ columns: 120, rows: 40 }, 3),
       fileNames: [],
       filesTab: { inputOpen: true, statusRows: 1 },
     });
 
     const regions = taskViewRegions({
-      layout,
       tabs: DEFAULT_TABS,
-      overview: undefined,
-      state: { ...INITIAL_VIEW, tab: 'files', focus: 'input' },
+      headerRows: 3,
       fileCount: 0,
-      panes: { 'files-diff': { lines: Array.from({ length: 40 }, () => plainLine('x')), scroll: 4 } },
+      panes: [
+        {
+          kind: 'view',
+          view: 'files',
+          layout,
+          state: INITIAL_VIEW,
+          contents: { 'files-diff': { lines: Array.from({ length: 40 }, () => plainLine('x')), scroll: 4 } },
+        },
+      ],
       artifactUrls: [],
       changes: { listFiles: [undefined, 0, 1], hunkRows: [0, 6, 20] },
     });
@@ -243,7 +260,7 @@ describe('taskViewRegions', () => {
       kind: 'link',
       url: 'https://x.y',
       linkIndex: undefined,
-      card: undefined,
+      pane: 'chat-history',
     });
 
     expect(hitTest(regions, { x: 10, y: 6 + 28 + 1 })).toEqual(pane('chat-input'));
@@ -251,10 +268,8 @@ describe('taskViewRegions', () => {
 
   it('maps every row of a tall input', () => {
     const layout = taskViewLayout({
-      columns: 120,
-      rows: 40,
+      panel: taskPanelBox({ columns: 120, rows: 40 }, 3),
       fileNames: [],
-      headerRows: 3,
       filesTab: { inputOpen: true, statusRows: 1 },
       inputRows: { chat: 5, files: 5 },
     });
@@ -273,9 +288,46 @@ describe('taskViewRegions', () => {
     expect(files[files.indexOf('files-input') - 1]).toBe('files-diff');
   });
 
-  it('maps Brief and Log to one text pane', () => {
-    expect(hitTest(regionsFor({ tab: 'brief' }), { x: 10, y: 20 })).toEqual(pane('text'));
+  it('maps Brief and Log to a text pane each', () => {
+    expect(hitTest(regionsFor({ tab: 'brief' }), { x: 10, y: 20 })).toEqual(pane('brief-text'));
+    expect(hitTest(regionsFor({ tab: 'log' }), { x: 10, y: 20 })).toEqual(pane('log-text'));
     expect(hitTest(regionsFor({ tab: 'log' }), { x: 10, y: 4 })).toBeUndefined();
+  });
+});
+
+describe('taskViewRegions of several panes', () => {
+  const FILES_BOX = { x: 0, y: 5, width: 60, height: 6 };
+  const CHAT_BOX = { ...FILES_BOX, y: 11 };
+
+  function view(name: 'chat' | 'files', panel: Box): PaneRegionsInput {
+    const layout = taskViewLayout({ panel, fileNames: [] });
+    const text = { lines: Array.from({ length: 30 }, () => plainLine('x')), scroll: 0 };
+
+    return { kind: 'view', view: name, layout, state: INITIAL_VIEW, contents: { 'files-diff': text } };
+  }
+
+  it('keeps every region inside its pane', () => {
+    const regions = taskViewRegions({
+      tabs: DEFAULT_TABS,
+      headerRows: 3,
+      fileCount: 0,
+      panes: [view('files', FILES_BOX), view('chat', CHAT_BOX)],
+      artifactUrls: [],
+      changes: { listFiles: [0, 1], hunkRows: [0] },
+    });
+
+    const outside = regions.filter(({ target, y, height, x, width }) => {
+      const box = target.kind === 'pane' && viewOfPane(target.pane) === 'chat' ? CHAT_BOX : FILES_BOX;
+
+      return (
+        target.kind === 'pane' &&
+        (y < box.y || y + height > box.y + box.height || x < box.x || x + width > box.x + box.width)
+      );
+    });
+
+    expect(outside).toEqual([]);
+    expect(hitTest(regions, { x: 3, y: 10 })).toEqual(pane('files-diff'));
+    expect(hitTest(regions, { x: 3, y: 11 })).toEqual(pane('chat-history'));
   });
 });
 

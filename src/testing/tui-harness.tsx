@@ -16,7 +16,7 @@ import { DEFAULT_KEY_BINDINGS } from '../tui/key-binding-set.js';
 import { DEFAULT_LAYOUT } from '../tui/layout/default-layout.js';
 import { fixedLayoutSource } from '../tui/layout/layout-source.js';
 import { type TerminalSize } from '../tui/screen-layout.js';
-import { tabStripCells, type TaskViewTabs, taskViewTabs } from '../tui/task-view/task-view-tabs.js';
+import { tabHoldsView, tabStripCells, type TaskViewTabs, taskViewTabs } from '../tui/task-view/task-view-tabs.js';
 import { TerminalMouseMode } from '../tui/terminal/terminal-mouse-mode.js';
 import { themeFor } from '../tui/text/theme.js';
 import { FileUiPreferences } from '../tui/ui-preferences.js';
@@ -209,6 +209,16 @@ export class TuiHarness {
     await this.press(sgrReport(32, point, 'M'));
   }
 
+  /** The top left corners of the boxes with the cyan focus border, from the top down. */
+  focusedCorners(): { x: number; y: number }[] {
+    const frame = this.styledFrame();
+    const { color } = themeFor(this.client.config.workflow.tui.palette).focusBorder;
+
+    return frame.rows.flatMap((row, y) =>
+      Array.from(row).flatMap((cell, x) => (cell === '╭' && frame.styleAt(y, x).fg === color ? [{ x, y }] : []))
+    );
+  }
+
   footerRow(): string {
     return this.frame().split('\n').at(-1) ?? '';
   }
@@ -345,7 +355,7 @@ export class TuiHarness {
   /** The first cell of the label of the tab with `view`, in the tab strip of a task with `fileCount` files. */
   tabCell(view: SingleView, fileCount: number): { x: number; y: number } {
     const tabs = this.tabs();
-    const index = tabs.findIndex(({ pane }) => pane.kind === 'view' && pane.view === view);
+    const index = tabs.findIndex(tab => tabHoldsView(tab, view));
     const cell = tabStripCells(tabs, fileCount)[index];
     if (cell === undefined) {
       throw new Error(`The tab strip has no ${view} tab.`);

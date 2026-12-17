@@ -101,17 +101,15 @@ export interface DraftRows {
 }
 
 export interface TaskViewLayout {
-  readonly columns: number;
-  readonly headerRows: HeaderRows;
-  /** taskPanelRows of the terminal; every panel box gets exactly this height. */
-  readonly panelRows: number;
-  /** columns - 4: Brief, Log, Chat. */
+  /** The cells of the view this lays out: all of its tab, or its part of a tab with several panes. */
+  readonly panel: Box;
+  /** panel.width - 4: Brief, Log, Chat. */
   readonly textWidth: number;
-  /** panelRows - 3 (borders, position line). */
+  /** panel.height - 3 (borders, position line). */
   readonly textViewport: number;
   /** Outer rows of the Chat input box. */
   readonly chatInputRows: number;
-  /** panelRows - 2 (borders) - chatInputRows. */
+  /** panel.height - 2 (borders) - chatInputRows. */
   readonly chatViewport: number;
   readonly context: ContextLayout;
   readonly files: FilesLayout;
@@ -198,25 +196,30 @@ export function taskPanelRows(rows: number, headerRows: HeaderRows): number {
   return Math.max(rows - viewChromeRows(headerRows), MIN_PANEL_ROWS);
 }
 
+/** The cells under the tab strip: everything but the rows that the task view always draws itself. */
+export function taskPanelBox({ columns, rows }: TerminalSize, headerRows: HeaderRows): Box {
+  return { x: 0, y: panelTop(headerRows), width: columns, height: taskPanelRows(rows, headerRows) };
+}
+
 /** The list's outer rows when the divider has not been moved. */
 export function defaultListRows(bodyRows: number): number {
   return Math.round(bodyRows * 0.4);
 }
 
-function contextLayout(input: { columns: number; panelRows: number; fileNames: readonly string[] }): ContextLayout {
-  const rows = input.fileNames.length === 0 ? [NO_TASK_FILES] : input.fileNames;
+function contextLayout({ width, height }: Box, fileNames: readonly string[]): ContextLayout {
+  const rows = fileNames.length === 0 ? [NO_TASK_FILES] : fileNames;
   const longest = Math.max(...rows.map(row => row.length));
-  const listOuter = Math.min(Math.max(longest + 6, 16), Math.floor(input.columns / 3));
+  const listOuter = Math.min(Math.max(longest + 6, 16), Math.floor(width / 3));
 
   return {
     listOuter,
-    listRows: Math.max(input.panelRows - CARD_CHROME_ROWS, 0),
-    readerWidth: Math.max(input.columns - listOuter - BOX_CHROME_COLUMNS, 1),
-    readerViewport: Math.max(input.panelRows - CARD_CHROME_ROWS - 1, 0),
+    listRows: Math.max(height - CARD_CHROME_ROWS, 0),
+    readerWidth: Math.max(width - listOuter - BOX_CHROME_COLUMNS, 1),
+    readerViewport: Math.max(height - CARD_CHROME_ROWS - 1, 0),
   };
 }
 
-/** Outer columns of the Files list and diff: a third of the screen for the list, within 24-48 columns. */
+/** Outer columns of the Files list and diff: a third of the panel for the list, within 24-48 columns. */
 function filesOuterWidths(columns: number): { list: number; diff: number } {
   if (columns < FILES_SIDE_BY_SIDE_MIN_COLUMNS) {
     return { list: columns, diff: columns };
@@ -247,18 +250,15 @@ function chatInputOuterRows(panelRows: number, draftRows: number): number {
   return inputTextRows({ draftRows, paneRows: panelRows, spareRows }) + BOX_CHROME_ROWS;
 }
 
-function filesLayout(input: {
-  columns: number;
-  top: number;
-  panelRows: number;
-  tab: FilesTabRows;
-  draftRows: number;
-}): FilesLayout {
-  const { columns, top, panelRows, tab, draftRows } = input;
+function filesLayout(
+  panel: Box,
+  { tab, draftRows }: { readonly tab: FilesTabRows; readonly draftRows: number }
+): FilesLayout {
+  const { x, y: top, width: columns, height: panelRows } = panel;
   const sideBySide = columns >= FILES_SIDE_BY_SIDE_MIN_COLUMNS;
   const outer = filesOuterWidths(columns);
   const listHeight = sideBySide ? panelRows : clamp(Math.floor(panelRows / 3), 5, 9);
-  const list = { x: 0, y: top, width: outer.list, height: listHeight };
+  const list = { x, y: top, width: outer.list, height: listHeight };
   const diffTop = sideBySide ? top : top + listHeight;
   const diffRoom = sideBySide ? panelRows : panelRows - listHeight;
 
@@ -273,7 +273,7 @@ function filesLayout(input: {
   const openRows = inputHeight(tab.statusRows);
 
   const diff = {
-    x: sideBySide ? outer.list : 0,
+    x: sideBySide ? x + outer.list : x,
     y: diffTop,
     width: outer.diff,
     height: diffHeight(tab.inputOpen ? openRows : 0),
@@ -296,48 +296,36 @@ const CLOSED_FILES_TAB: FilesTabRows = { inputOpen: false, statusRows: 1 };
 const ONE_ROW_DRAFTS: DraftRows = { chat: 1, files: 1 };
 
 export function taskViewLayout(input: {
-  rows: number;
-  columns: number;
-  headerRows: HeaderRows;
+  /** The cells the view gets. */
+  panel: Box;
   fileNames: readonly string[];
   /** Absent: the input is closed and the status takes one row. */
   filesTab?: FilesTabRows | undefined;
   /** Absent: one row each. */
   inputRows?: DraftRows;
 }): TaskViewLayout {
-  const { columns, headerRows } = input;
-  const panelRows = taskPanelRows(input.rows, headerRows);
+  const { panel } = input;
   const draftRows = input.inputRows ?? ONE_ROW_DRAFTS;
-  const chatInputRows = chatInputOuterRows(panelRows, draftRows.chat);
+  const chatInputRows = chatInputOuterRows(panel.height, draftRows.chat);
 
   return {
-    columns,
-    headerRows,
-    panelRows,
-    textWidth: innerWidth(columns),
-    textViewport: panelRows - BOX_CHROME_ROWS - 1,
+    panel,
+    textWidth: innerWidth(panel.width),
+    textViewport: Math.max(panel.height - BOX_CHROME_ROWS - 1, 0),
     chatInputRows,
-    chatViewport: panelRows - BOX_CHROME_ROWS - chatInputRows,
-    context: contextLayout({ columns, panelRows, fileNames: input.fileNames }),
-    files: filesLayout({
-      columns,
-      top: panelTop(headerRows),
-      panelRows,
-      tab: input.filesTab ?? CLOSED_FILES_TAB,
-      draftRows: draftRows.files,
-    }),
+    chatViewport: Math.max(panel.height - BOX_CHROME_ROWS - chatInputRows, 0),
+    context: contextLayout(panel, input.fileNames),
+    files: filesLayout(panel, { tab: input.filesTab ?? CLOSED_FILES_TAB, draftRows: draftRows.files }),
   };
 }
 
 export function taskViewPaneBoxes(layout: TaskViewLayout): TaskViewPaneBoxes {
-  const { columns, headerRows, panelRows, context } = layout;
-  const top = panelTop(headerRows);
-  const panel = { x: 0, y: top, width: columns, height: panelRows };
+  const { panel, context } = layout;
 
   const chatInput = {
-    x: BOX_BODY_LEFT,
-    y: top + 1 + layout.chatViewport,
-    width: chatInputBoxWidth(columns),
+    x: panel.x + BOX_BODY_LEFT,
+    y: panel.y + PANEL_BODY_TOP + layout.chatViewport,
+    width: chatInputBoxWidth(panel.width),
     height: layout.chatInputRows,
   };
 
@@ -345,7 +333,7 @@ export function taskViewPaneBoxes(layout: TaskViewLayout): TaskViewPaneBoxes {
     panel,
     chatInput,
     contextList: { ...panel, width: context.listOuter },
-    contextReader: { ...panel, x: context.listOuter, width: columns - context.listOuter },
+    contextReader: { ...panel, x: panel.x + context.listOuter, width: panel.width - context.listOuter },
   };
 }
 

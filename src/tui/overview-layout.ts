@@ -2,7 +2,7 @@ import type { LayoutNode, SplitNode } from './layout/layout-schema.js';
 import type { OverviewCard } from './task-view/overview-card-specs.js';
 
 import { rowColumns } from './layout/screen-boxes.js';
-import { type Box, CARD_CHROME_ROWS, type HeaderRows, innerWidth, panelTop, splitSizes } from './screen-layout.js';
+import { type Box, CARD_CHROME_ROWS, innerWidth, splitSizes } from './screen-layout.js';
 import { perCard } from './task-view/overview-card-specs.js';
 import { cardOfWidget } from './task-view/task-view-tabs.js';
 
@@ -15,8 +15,8 @@ const HINT_ROWS = 1;
 export interface OverviewSpace {
   /** The cards and how the tree arranges them. */
   readonly node: LayoutNode;
-  readonly columns: number;
-  readonly panelRows: number;
+  /** The cells the cards fill. */
+  readonly panel: Box;
   /** The boards notice takes the first row. */
   readonly notice: boolean;
   /** Cards drawn as one line with no border. */
@@ -164,12 +164,12 @@ function stackOf(node: LayoutNode, place: StackPlace): CardStack {
   return { x: place.x, width: place.width, blocks: blocksOf(node, place) };
 }
 
-function treeStack({ node, columns, compact }: OverviewSpace): CardStack {
-  return stackOf(node, { x: 0, width: columns, compact });
+function treeStack({ node, panel, compact }: OverviewSpace): CardStack {
+  return stackOf(node, { x: panel.x, width: panel.width, compact });
 }
 
 function fitsPanel(stack: CardStack, space: OverviewSpace): boolean {
-  return stackMinRows(stack) <= space.panelRows - noticeRows(space);
+  return stackMinRows(stack) <= space.panel.height - noticeRows(space);
 }
 
 /** The cards in tree order, as many on each page as their minimums allow, and at least one. */
@@ -200,7 +200,7 @@ export function overviewCardWidths(space: OverviewSpace): CardRows {
   const stack = treeStack(space);
   const widths = new Map(fitsPanel(stack, space) ? stackWidths(stack) : []);
 
-  return perCard(({ id }) => innerWidth(widths.get(id) ?? space.columns));
+  return perCard(({ id }) => innerWidth(widths.get(id) ?? space.panel.width));
 }
 
 /** Rows handed out one at a time, block after block, up to what each block still wants. */
@@ -236,7 +236,6 @@ function shareRows(
 }
 
 interface OverviewLayoutRequest extends OverviewSpace {
-  readonly headerRows: HeaderRows;
   /** Body rows. */
   readonly wants: CardRows;
   /** The focused card, else the first; its page shows. */
@@ -297,11 +296,11 @@ function shownPage(
   return { cards: page, hidden: rest.filter(card => !page.includes(card)).map(({ id }) => id) };
 }
 
-/** Where each Overview card goes: as the tree says, or in pages of one column in a terminal that cannot hold that. */
+/** Where each Overview card goes: as the tree says, or in pages of one column in a panel that cannot hold that. */
 export function overviewLayout(request: OverviewLayoutRequest): OverviewLayout {
-  const { columns, compact, headerRows, panelRows, shown, wants } = request;
-  const y = panelTop(headerRows) + noticeRows(request);
-  const rows = panelRows - noticeRows(request);
+  const { compact, panel, shown, wants } = request;
+  const y = panel.y + noticeRows(request);
+  const rows = panel.height - noticeRows(request);
   const stack = treeStack(request);
   const base = { noticeRows: noticeRows(request), compact };
   if (fitsPanel(stack, request)) {
@@ -309,7 +308,7 @@ export function overviewLayout(request: OverviewLayoutRequest): OverviewLayout {
   }
   const cardRows = rows - HINT_ROWS;
   const { cards, hidden } = shownPage(stackCards(stack), { rows: cardRows, shown });
-  const page = { x: 0, width: columns, blocks: cards };
+  const page = { x: panel.x, width: panel.width, blocks: cards };
 
   return { ...base, boxes: Object.fromEntries(stackBoxes(page, { y, rows: cardRows }, wants)), hidden };
 }

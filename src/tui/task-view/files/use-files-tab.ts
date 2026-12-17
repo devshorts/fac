@@ -19,7 +19,7 @@ import {
 import { type FileChatSubject, sendFailureStatus, sendFileChat } from './file-chat.js';
 
 export interface FilesTabSource {
-  /** The task whose Files tab shows; undefined while any other screen or tab shows. */
+  /** The task whose changed files are on screen, with or without the keys; undefined while Files is off screen. */
   readonly view: TaskView | undefined;
   /** How often HEAD is read, so a commit made during a run is noticed. */
   readonly pollMs: number;
@@ -34,7 +34,7 @@ export interface FilesTabSource {
 }
 
 export interface FilesTab {
-  /** undefined while the tab does not show. */
+  /** undefined while Files is off screen. */
   readonly data: FilesTabData | undefined;
   /** The task's unsent message. */
   readonly draft: LineEditorState;

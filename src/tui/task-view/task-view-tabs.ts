@@ -5,6 +5,7 @@ import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
 import { displayWidth } from '../text/display-width.js';
 import { terminalText } from '../text/terminal-text.js';
 import { OVERVIEW_CARD_SPECS, type OverviewCard } from './overview-card-specs.js';
+import { activateView, ENTRY_FOCUS } from './task-view-panes.js';
 import { DIFF_START, FOLLOW, INITIAL_VIEW, SINGLE_VIEWS, type SingleView, type ViewState } from './task-view-state.js';
 
 export type CardIds = readonly [OverviewCard, ...OverviewCard[]];
@@ -16,17 +17,25 @@ export interface CardsPane {
   readonly cards: CardIds;
 }
 
-export type TabPane = CardsPane | { readonly kind: 'view'; readonly view: SingleView };
+export interface ViewPane {
+  readonly kind: 'view';
+  readonly node: LayoutNode;
+  readonly view: SingleView;
+}
+
+export type TabPane = CardsPane | ViewPane;
 
 export interface TaskViewTab {
   /** Safe to write to the terminal. */
   readonly label: string;
-  readonly pane: TabPane;
+  readonly node: LayoutNode;
+  /** In tree order, which is the focus order. A largest subtree of cards only is one pane. */
+  readonly panes: readonly [TabPane, ...TabPane[]];
 }
 
 export type TaskViewTabs = readonly [TaskViewTab, ...TaskViewTab[]];
 
-/** The view on screen, with the card that has or last had the focus. */
+/** The view with the keys, with the card that has or last had the focus. */
 type ShownView = Pick<ViewState, 'card' | 'tab'>;
 
 /** The label of a task view without tabs, so that the strip still shows where the focus is. */
@@ -46,24 +55,35 @@ function widgetsIn(node: LayoutNode): WidgetId[] {
   return node.type === 'pane' ? [node.widget] : node.children.flatMap(widgetsIn);
 }
 
-function tabPane(node: LayoutNode): TabPane {
-  if (node.type === 'pane' && isSingleView(node.widget)) {
-    return { kind: 'view', view: node.widget };
-  }
-
+function panesOf(node: LayoutNode): TabPane[] {
   const widgets = widgetsIn(node);
   const [first, ...others] = widgets.flatMap(widget => cardOfWidget(widget) ?? []);
-  if (first === undefined || others.length + 1 < widgets.length) {
-    throw new Error(`A tab of the task view layout cannot hold ${widgets.join(', ')}.`);
+  if (first !== undefined && others.length + 1 === widgets.length) {
+    return [{ kind: 'cards', node, cards: [first, ...others] }];
+  }
+  if (node.type === 'split') {
+    return node.children.flatMap(panesOf);
+  }
+  if (!isSingleView(node.widget)) {
+    throw new Error(`A tab of the task view layout cannot hold ${node.widget}.`);
   }
 
-  return { kind: 'cards', node, cards: [first, ...others] };
+  return [{ kind: 'view', node, view: node.widget }];
+}
+
+function taskViewTab(label: string, node: LayoutNode): TaskViewTab {
+  const [first, ...others] = panesOf(node);
+  if (first === undefined) {
+    throw new Error(`The tab ${label} of the task view layout has no panes.`);
+  }
+
+  return { label: terminalText(label), node, panes: [first, ...others] };
 }
 
 /** The tabs of the layout's task view; throws on a tree that validateLayout rejects. */
 export function taskViewTabs({ taskView }: UiLayout): TaskViewTabs {
   const children = taskView.type === 'tabs' ? taskView.children : [{ label: ONLY_TAB_LABEL, node: taskView }];
-  const [first, ...others] = children.map(({ label, node }) => ({ label: terminalText(label), pane: tabPane(node) }));
+  const [first, ...others] = children.map(({ label, node }) => taskViewTab(label, node));
   if (first === undefined) {
     throw new Error('The task view layout has no tabs.');
   }
@@ -75,39 +95,77 @@ export function taskViewTabs({ taskView }: UiLayout): TaskViewTabs {
   return tabs;
 }
 
-function isShowing({ pane }: TaskViewTab, { tab, card }: ShownView): boolean {
+function hasKeys(pane: TabPane, { tab, card }: ShownView): boolean {
   return pane.kind === 'cards' ? tab === 'overview' && pane.cards.includes(card) : pane.view === tab;
 }
 
+export function tabHoldsView({ panes }: TaskViewTab, view: SingleView): boolean {
+  return panes.some(pane => pane.kind === 'view' && pane.view === view);
+}
+
 export function holdsView(tabs: TaskViewTabs, view: SingleView): boolean {
-  return tabs.some(({ pane }) => pane.kind === 'view' && pane.view === view);
+  return tabs.some(tab => tabHoldsView(tab, view));
 }
 
 /** Index of the tab that holds the state's view, on Overview its card; undefined when the tree hides it. */
 export function shownTabIndex(tabs: TaskViewTabs, state: ShownView): number | undefined {
-  const index = tabs.findIndex(tab => isShowing(tab, state));
+  const index = tabs.findIndex(({ panes }) => panes.some(pane => hasKeys(pane, state)));
 
   return index < 0 ? undefined : index;
 }
 
-/** The cards of the shown tab; undefined on a tab without cards. */
+export function shownTab(tabs: TaskViewTabs, state: ShownView): TaskViewTab | undefined {
+  return tabs.find(({ panes }) => panes.some(pane => hasKeys(pane, state)));
+}
+
+/** The cards beside the one with the keys; undefined while another view has them. */
 export function shownCards(tabs: TaskViewTabs, state: ShownView): CardsPane | undefined {
-  const pane = tabs.find(tab => isShowing(tab, state))?.pane;
+  const pane = shownTab(tabs, state)?.panes.find(candidate => hasKeys(candidate, state));
 
   return pane?.kind === 'cards' ? pane : undefined;
 }
 
-/** The same tab returns the state; another starts at its top, Chat at its end, and Overview at its first card. */
+/** The same tab returns the state; another shows its first pane, each view at its top, Chat at its end and the first cards. */
 export function showTab(state: ViewState, tabs: TaskViewTabs, index: number): ViewState {
-  const pane = tabs[index]?.pane;
-  if (pane === undefined || index === shownTabIndex(tabs, state)) {
+  const tab = tabs[index];
+  if (tab === undefined || index === shownTabIndex(tabs, state)) {
     return state;
   }
-  if (pane.kind === 'cards') {
-    return { ...state, ...DIFF_START, tab: 'overview', card: pane.cards[0] };
+  const [first] = tab.panes;
+  const card = tab.panes.find(pane => pane.kind === 'cards')?.cards[0] ?? state.card;
+  const view = first.kind === 'cards' ? 'overview' : first.view;
+
+  return { ...state, ...DIFF_START, tab: view, card, parked: {}, scroll: view === 'chat' ? FOLLOW : DIFF_START.scroll };
+}
+
+/** The pane `delta` places on in the shown tab, wrapping, with the keys; the state itself on a tab with one pane. */
+export function stepPane(state: ViewState, delta: -1 | 1, tabs: TaskViewTabs): ViewState {
+  const panes = shownTab(tabs, state)?.panes ?? [];
+  const index = panes.findIndex(pane => hasKeys(pane, state));
+  const next = panes.length > 1 ? panes.at((index + delta) % panes.length) : undefined;
+  if (next === undefined) {
+    return state;
+  }
+  if (next.kind === 'view') {
+    return activateView(state, next.view);
   }
 
-  return { ...state, ...DIFF_START, tab: pane.view, scroll: pane.view === 'chat' ? FOLLOW : DIFF_START.scroll };
+  return { ...activateView(state, 'overview'), card: (delta === 1 ? next.cards[0] : next.cards.at(-1)) ?? state.card };
+}
+
+/** Gives `view` the keys at `scroll`, beside the other panes when its tab shows; the state itself when the tree hides it. */
+export function showView(
+  state: ViewState,
+  tabs: TaskViewTabs,
+  { view, scroll }: { readonly view: SingleView; readonly scroll: number }
+): ViewState {
+  if (!holdsView(tabs, view)) {
+    return state;
+  }
+  const tab = shownTab(tabs, state);
+  const parked = tab !== undefined && tabHoldsView(tab, view) ? activateView(state, view).parked : {};
+
+  return { ...state, tab: view, focus: ENTRY_FOCUS[view], scroll, parked };
 }
 
 /** What a task shows when it opens. */
@@ -116,14 +174,20 @@ export function firstView(tabs: TaskViewTabs): ViewState {
 }
 
 /**
- * The state itself while the tree shows its view. Else the first tab, or the first one with cards when the tree hides
- * the card, with the focus on the tab bar.
+ * The state itself while the tree shows its view. Else, with the focus on the tab bar, a view that was beside it, where
+ * it was scrolled to; or the first tab, or the first one with cards when the tree hides the card.
  */
 export function placeView(state: ViewState, tabs: TaskViewTabs): ViewState {
   if (shownTabIndex(tabs, state) !== undefined) {
     return state;
   }
-  const withCards = state.tab === 'overview' ? tabs.findIndex(({ pane }) => pane.kind === 'cards') : -1;
+  const neighbour = SINGLE_VIEWS.find(view => state.parked[view] !== undefined && holdsView(tabs, view));
+  if (neighbour !== undefined) {
+    return { ...activateView(state, neighbour), focus: 'tabs' };
+  }
+
+  const withCards =
+    state.tab === 'overview' ? tabs.findIndex(({ panes }) => panes.some(pane => pane.kind === 'cards')) : -1;
 
   return { ...showTab(state, tabs, Math.max(withCards, 0)), focus: 'tabs' };
 }
@@ -141,11 +205,11 @@ export function showFile(
     return state;
   }
   if (name === TASK_BRIEF_FILE && holdsView(tabs, 'brief')) {
-    return { ...state, tab: 'brief', focus: 'panel', scroll: 0 };
+    return showView(state, tabs, { view: 'brief', scroll: 0 });
   }
 
   return holdsView(tabs, 'context')
-    ? { ...state, tab: 'context', focus: 'panel', file: names.indexOf(name), scroll: 0 }
+    ? { ...showView(state, tabs, { view: 'context', scroll: 0 }), file: names.indexOf(name) }
     : state;
 }
 
@@ -163,8 +227,9 @@ export function tabStripCells(tabs: TaskViewTabs, fileCount: number): readonly T
   const cells: TabCell[] = [];
   let start = 0;
 
-  for (const [tab, { label: name, pane }] of tabs.entries()) {
-    const label = pane.kind === 'view' && pane.view === 'context' ? `${name} (${fileCount})` : name;
+  for (const [tab, shown] of tabs.entries()) {
+    const { label: name } = shown;
+    const label = tabHoldsView(shown, 'context') ? `${name} (${fileCount})` : name;
     const width = displayWidth(label) + 2;
     cells.push({ tab, label, start, width });
     start += width + 1;

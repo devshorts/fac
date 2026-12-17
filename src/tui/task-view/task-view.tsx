@@ -2,62 +2,55 @@ import type { ReactNode } from 'react';
 
 import { Box } from 'ink';
 
-import type { StyledLine } from '../text/styled-text.js';
-import type { FilesFrame } from './files/files-panes.js';
-import type { OverviewFrame } from './overview-frame.js';
-import type { TaskViewModel } from './task-view-model.js';
-import type { TaskViewTabs } from './task-view-tabs.js';
+import type { CardsPaneFrame, PaneFrame, ViewFrame, ViewPaneFrame } from '../view-frame.js';
 
 import { Card } from '../card.js';
-import { panelTop, type TaskViewLayout, taskViewPaneBoxes } from '../screen-layout.js';
+import { PlacedBox } from '../placed-box.js';
+import { taskViewPaneBoxes } from '../screen-layout.js';
 import { TextViewport } from '../text/text-viewport.js';
+import { selectedLinkRow } from '../view-frame.js';
 import { ContextTab } from './context-tab.js';
 import { FilesTab } from './files/files-tab.js';
 import { OverviewTab } from './overview-tab.js';
 import { TaskViewHeaderView } from './task-view-header-view.js';
-import { focusedCard, type ViewState } from './task-view-state.js';
+import { focusedCard, withReaderFocused } from './task-view-state.js';
 import { shownTabIndex } from './task-view-tabs.js';
 import { ViewTabStrip } from './view-tab-strip.js';
 
 export interface TaskViewProps {
-  readonly model: TaskViewModel;
-  readonly tabs: TaskViewTabs;
-  /** Resolved. */
-  readonly state: ViewState;
-  readonly layout: TaskViewLayout;
+  readonly frame: ViewFrame;
   readonly fileNames: readonly string[];
-  /** textTabLines for the current tab. */
-  readonly lines: readonly StyledLine[];
-  /** Clamped first visible line. */
-  readonly scroll: number;
-  /** Set while the shown tab holds cards. */
-  readonly overview: OverviewFrame | undefined;
-  readonly selectedLinkRow: number | undefined;
-  /** <ChatInput>, rendered on the Chat tab only. */
+  /** The approve prompt scrolls the file of the pane with the keys. */
+  readonly readerFocused: boolean;
+  /** <ChatInput>, rendered while Chat is on screen. */
   readonly chatInput: ReactNode;
-  /** Set on the Files tab only. */
-  readonly files: FilesFrame | undefined;
-  /** <FileChatInput>, rendered on the Files tab while it is open. */
+  /** <FileChatInput>, rendered on Files while it is open. */
   readonly fileChatInput: ReactNode;
 }
 
 const EMPTY_TEXT = { chat: 'Nothing said yet.', brief: 'No brief.md yet.', log: 'No output yet.' } as const;
 
-function Panel(props: TaskViewProps) {
-  const { model, state, layout, fileNames, lines, scroll } = props;
-  const { panel } = taskViewPaneBoxes(layout);
-  switch (state.tab) {
-    case 'overview':
-      return props.overview === undefined ? null : (
-        <OverviewTab
-          layout={props.overview.layout}
-          windows={props.overview.windows}
-          selectedRow={props.selectedLinkRow}
-          focusedCard={focusedCard(state)}
-          notice={model.boardsNotice}
-          panel={panel}
-        />
-      );
+function CardsPanel({ pane, frame }: { readonly pane: CardsPaneFrame; readonly frame: ViewFrame }) {
+  const { layout, windows, notice } = pane.overview;
+
+  return (
+    <OverviewTab
+      layout={layout}
+      windows={windows}
+      selectedRow={selectedLinkRow(pane.overview, frame.shown.link)}
+      focusedCard={focusedCard(frame.shown)}
+      notice={notice}
+      panel={pane.panel}
+    />
+  );
+}
+
+function ViewPanel(props: TaskViewProps & { readonly pane: ViewPaneFrame }) {
+  const { pane, frame, fileNames, readerFocused } = props;
+  const { view, layout, lines, scroll } = pane;
+  const { panel } = layout;
+  const state = readerFocused && view === frame.shown.tab ? withReaderFocused(pane.state) : pane.state;
+  switch (view) {
     case 'context':
       return (
         <ContextTab
@@ -71,9 +64,9 @@ function Panel(props: TaskViewProps) {
         />
       );
     case 'files':
-      return props.files === undefined ? null : (
+      return frame.files === undefined ? null : (
         <FilesTab
-          files={props.files}
+          files={frame.files}
           focus={state.focus}
           layout={layout.files}
           scroll={scroll}
@@ -101,7 +94,7 @@ function Panel(props: TaskViewProps) {
             lines={lines}
             scroll={scroll}
             height={layout.textViewport}
-            emptyText={EMPTY_TEXT[state.tab]}
+            emptyText={EMPTY_TEXT[view]}
             position
           />
         </Card>
@@ -109,26 +102,32 @@ function Panel(props: TaskViewProps) {
   }
 }
 
-/** The full-screen task view: header, tab strip, then the panel of the selected tab, exactly panelTop + panelRows rows. */
+function paneKey(pane: PaneFrame): string {
+  return pane.kind === 'cards' ? pane.cards[0] : `view-${pane.view}`;
+}
+
+/** The full-screen task view: header, tab strip, then each pane of the selected tab in its box. */
 export function TaskView(props: TaskViewProps) {
-  const { model, tabs, state, layout, fileNames } = props;
+  const { frame, fileNames } = props;
+  const { data, panel, panes, shown, tabs } = frame;
 
   return (
-    <Box
-      flexDirection="column"
-      height={panelTop(layout.headerRows) + layout.panelRows}
-      overflow="hidden"
-      flexShrink={0}
-    >
-      <TaskViewHeaderView header={model.header} width={layout.columns} />
+    <Box flexDirection="column" height={panel.y + panel.height} overflow="hidden" flexShrink={0}>
+      <TaskViewHeaderView header={data.model.header} width={panel.width} />
       <ViewTabStrip
         tabs={tabs}
-        active={shownTabIndex(tabs, state)}
+        active={shownTabIndex(tabs, shown)}
         fileCount={fileNames.length}
-        barFocused={state.focus === 'tabs'}
-        columns={layout.columns}
+        barFocused={shown.focus === 'tabs'}
+        columns={panel.width}
       />
-      <Panel {...props} />
+      <Box width={panel.width} height={panel.height} flexShrink={0}>
+        {panes.map(pane => (
+          <PlacedBox key={paneKey(pane)} box={pane.kind === 'cards' ? pane.panel : pane.layout.panel} within={panel}>
+            {pane.kind === 'cards' ? <CardsPanel pane={pane} frame={frame} /> : <ViewPanel {...props} pane={pane} />}
+          </PlacedBox>
+        ))}
+      </Box>
     </Box>
   );
 }

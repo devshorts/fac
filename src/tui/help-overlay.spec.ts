@@ -96,11 +96,13 @@ describe('helpLines', () => {
     expect(text).toMatch(/^esc +Clear the search and the status message or error/m);
   });
 
-  it('names the keys of the Overview cards and of Brief and Log inside a tab', () => {
+  it('names the keys of the panes, of the Overview cards and of Brief and Log inside a tab', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const start = text.indexOf('Task view: inside a tab');
 
-    expect(text.slice(start + 1, start + 9).map(line => line.split(/ {2,}/))).toEqual([
+    expect(text.slice(start + 1, start + 11).map(line => line.split(/ {2,}/))).toEqual([
+      ['tab', 'On a tab with several panes, focus the next pane'],
+      ['shift+tab', 'On a tab with several panes, focus the previous pane'],
       ['tab', 'Overview: next card (Stage times, Sent back reason, Now, Changes)'],
       ['shift+tab', 'Overview: previous card (Brief, Decisions, Links)'],
       ['up/k', 'On Overview, scroll the card up or select the previous link'],

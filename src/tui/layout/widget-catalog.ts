@@ -38,8 +38,6 @@ export interface WidgetSpec {
   readonly shows: string;
   /** The screen's layout must hold this widget. */
   readonly required: boolean;
-  /** May be in a tab with others like it; any other task view widget needs a tab of its own. */
-  readonly sharesTab?: boolean;
   /** The first view is the default. */
   readonly views: readonly [WidgetView, ...WidgetView[]];
 }
@@ -51,7 +49,6 @@ function overviewCard(shows: string): WidgetSpec {
     screen: 'taskView',
     shows,
     required: false,
-    sharesTab: true,
     views: [{ name: 'card', minColumns: 24, minRows: 4 }],
   };
 }

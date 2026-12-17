@@ -9,11 +9,11 @@ export const NO_TASK_FILES = 'No task files yet.';
 /** Scroll value that pins the viewport to the bottom, so new lines stay in view. */
 export const FOLLOW = Number.POSITIVE_INFINITY;
 
-/** The views that fill a tab of their own, by widget id. */
+/** The views that each fill a pane of a tab, by widget id. */
 export const SINGLE_VIEWS = ['chat', 'brief', 'context', 'files', 'log'] as const satisfies readonly WidgetId[];
 export type SingleView = (typeof SINGLE_VIEWS)[number];
 
-/** What the task view shows. The layout's tree says which tab holds it. */
+/** The view that has the keys. The layout's tree says which tab holds it. */
 export type ViewTab = SingleView | 'overview';
 
 /** Diff rows the Files tab shows at first, and how many more each "show more" adds. */
@@ -28,8 +28,10 @@ export type FocusLevel = 'input' | 'panel' | 'reader' | 'tabs';
 export interface ViewState {
   readonly tab: ViewTab;
   readonly focus: FocusLevel;
-  /** First line shown of the current tab's scrollable text (Brief, Log, Chat history, Context reader, Files diff); 0 = top, FOLLOW = bottom. */
+  /** First line shown of the scrollable text of `tab` (Brief, Log, Chat history, Context reader, Files diff); 0 = top, FOLLOW = bottom. */
   readonly scroll: number;
+  /** `scroll` of the other views of the shown tab, kept while they do not have the keys; the entry for `tab` is ignored. */
+  readonly parked: Readonly<Partial<Record<SingleView, number>>>;
   /** Overview: the card the panel focus is on; see focusedCard. */
   readonly card: OverviewCard;
   /** Selected Overview link index. */
@@ -64,6 +66,7 @@ export const INITIAL_VIEW: ViewState = {
   tab: 'overview',
   focus: 'tabs',
   scroll: 0,
+  parked: {},
   card: 'stageTimes',
   link: 0,
   file: 0,

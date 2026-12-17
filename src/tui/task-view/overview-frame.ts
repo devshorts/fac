@@ -1,15 +1,15 @@
 import type { WorktreeChangesRead } from '../dashboard/use-worktree-changes.js';
-import type { TaskViewLayout } from '../screen-layout.js';
+import type { Box } from '../screen-layout.js';
 import type { StageTimelineView } from './stage-timeline-view.js';
 import type { TaskViewModel } from './task-view-model.js';
 import type { CardsPane } from './task-view-tabs.js';
 
 import { buildStageTimeline } from '../../views/stage-timeline.js';
 import { cardBodyRows, overviewCardWidths, overviewLayout, type OverviewLayout } from '../overview-layout.js';
-import { perCard } from './overview-card-specs.js';
+import { type OverviewCard, perCard } from './overview-card-specs.js';
 import { compactCards, type OverviewCards, overviewTextCards, stageTimesCard } from './overview-cards.js';
 import { overviewWindows, type OverviewWindows } from './overview-windows.js';
-import { focusedCard, type ViewState } from './task-view-state.js';
+import { type ViewState } from './task-view-state.js';
 
 /** What the Overview draws besides the model: read on every render. */
 export interface OverviewInputs {
@@ -24,27 +24,34 @@ export interface OverviewFrame {
   readonly windows: OverviewWindows;
   /** Links card row of each link. */
   readonly selectableRows: readonly number[];
+  /** The boards notice; set on the first cards pane of a tab only. */
+  readonly notice: string | undefined;
 }
 
 interface OverviewFrameRequest extends OverviewInputs {
   readonly model: TaskViewModel;
-  /** The cards of the shown tab. */
+  /** A cards pane of the shown tab. */
   readonly pane: CardsPane;
   /** Resolved. */
   readonly state: ViewState;
-  readonly layout: Pick<TaskViewLayout, 'columns' | 'headerRows' | 'panelRows'>;
+  /** The cells of `pane`. */
+  readonly panel: Box;
+  readonly notice: string | undefined;
+}
+
+/** The card whose page shows: the first on the tab bar, else the one that has or last had the focus. */
+function shownCard({ cards }: CardsPane, { card, focus }: ViewState): OverviewCard {
+  return focus !== 'tabs' && cards.includes(card) ? card : cards[0];
 }
 
 /** Sizes the cards from their text, then draws the timeline in the rows its card got. */
 export function overviewFrame(request: OverviewFrameRequest): OverviewFrame {
-  const { model, pane, state, now, timelineView, changes } = request;
-  const { columns, headerRows, panelRows } = request.layout;
+  const { model, pane, panel, notice, state, now, timelineView, changes } = request;
 
   const space = {
     node: pane.node,
-    columns,
-    panelRows,
-    notice: model.boardsNotice !== undefined,
+    panel,
+    notice: notice !== undefined,
     compact: compactCards(model),
   };
 
@@ -57,13 +64,12 @@ export function overviewFrame(request: OverviewFrameRequest): OverviewFrame {
     stageTimes: stageTimesCard(timeline, timelineView.draw(timeline, { columns: widths.stageTimes, rows })),
   });
 
-  const tallest = withTimeline(panelRows);
+  const tallest = withTimeline(panel.height);
 
   const layout = overviewLayout({
     ...space,
-    headerRows,
     wants: perCard(({ id }) => tallest[id].lines.length),
-    shown: focusedCard(state) ?? pane.cards[0],
+    shown: shownCard(pane, state),
   });
 
   const rows = perCard(({ id }) => cardBodyRows(layout, id));
@@ -72,5 +78,6 @@ export function overviewFrame(request: OverviewFrameRequest): OverviewFrame {
     layout,
     windows: overviewWindows(withTimeline(rows.stageTimes), { rows, state }),
     selectableRows: textCards.links.selectableRows ?? [],
+    notice,
   };
 }

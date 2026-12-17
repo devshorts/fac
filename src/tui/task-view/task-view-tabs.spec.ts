@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { LayoutNode, UiLayout } from '../layout/layout-schema.js';
+import type { UiLayout } from '../layout/layout-schema.js';
 
-import { column, DEFAULT_TABS, pane, row } from '../../testing/layout-trees.js';
+import { column, DEFAULT_TABS, type LabelledNode, pane, row, treeOf } from '../../testing/layout-trees.js';
 import { DEFAULT_LAYOUT } from '../layout/default-layout.js';
-import { WIDGET_IDS, WIDGETS } from '../layout/widget-catalog.js';
 import { FOLLOW, INITIAL_VIEW, type ViewState } from './task-view-state.js';
 import {
   cardOfWidget,
@@ -15,6 +14,7 @@ import {
   shownCards,
   shownTabIndex,
   showTab,
+  showView,
   tabStripCells,
   type TaskViewTabs,
   taskViewTabs,
@@ -24,8 +24,8 @@ function layoutOf(taskView: UiLayout['taskView']): UiLayout {
   return { ...DEFAULT_LAYOUT, taskView };
 }
 
-function tabsOf(...children: readonly (readonly [string, LayoutNode])[]): TaskViewTabs {
-  return taskViewTabs(layoutOf({ type: 'tabs', children: children.map(([label, node]) => ({ label, node })) }));
+function tabsOf(...tabs: readonly LabelledNode[]): TaskViewTabs {
+  return taskViewTabs(treeOf(...tabs));
 }
 
 const CHAT = ['Chat', pane('chat')] as const;
@@ -36,8 +36,10 @@ describe('taskViewTabs', () => {
   it('reads the default tabs, with the Overview cards in tree order', () => {
     expect(DEFAULT_TABS.map(tab => tab.label)).toEqual(['Overview', 'Chat', 'Brief', 'Context', 'Files', 'Log']);
 
-    expect(DEFAULT_TABS.slice(1).map(tab => tab.pane)).toEqual(
-      ['chat', 'brief', 'context', 'files', 'log'].map(view => ({ kind: 'view', view }))
+    expect(DEFAULT_TABS.slice(1).map(tab => tab.panes)).toEqual(
+      ['chat', 'brief', 'context', 'files', 'log'].map(view => [
+        { kind: 'view', view, node: { type: 'pane', widget: view } },
+      ])
     );
 
     expect(shownCards(DEFAULT_TABS, INITIAL_VIEW)?.cards).toEqual([
@@ -52,7 +54,22 @@ describe('taskViewTabs', () => {
   });
 
   it('labels a task view without tabs Task', () => {
-    expect(taskViewTabs(layoutOf(pane('chat')))).toEqual([{ label: 'Task', pane: { kind: 'view', view: 'chat' } }]);
+    expect(taskViewTabs(layoutOf(pane('chat')))).toMatchObject([
+      { label: 'Task', panes: [{ kind: 'view', view: 'chat' }] },
+    ]);
+  });
+
+  it('lists the panes of a tab in tree order, each largest subtree of cards as one', () => {
+    const cards = row(column(pane('decisions'), pane('now')), pane('links'));
+
+    const [tab] = tabsOf(['Work', row(column(cards, pane('chat')), column(pane('log'), pane('changes')))]);
+
+    expect(tab.panes).toEqual([
+      { kind: 'cards', node: cards, cards: ['decisions', 'now', 'links'] },
+      { kind: 'view', node: pane('chat'), view: 'chat' },
+      { kind: 'view', node: pane('log'), view: 'log' },
+      { kind: 'cards', node: pane('changes'), cards: ['changes'] },
+    ]);
   });
 
   it('keeps control sequences in a label out of the terminal', () => {
@@ -60,8 +77,7 @@ describe('taskViewTabs', () => {
   });
 
   it.each([
-    { tree: 'a view beside another', taskView: row(pane('chat'), pane('log')) },
-    { tree: 'a view beside a card', taskView: column(pane('now'), pane('chat')) },
+    { tree: 'a widget of the dashboard', taskView: row(pane('chat'), pane('task-list')) },
     { tree: 'no chat', taskView: pane('log') },
     { tree: 'no tabs', taskView: { type: 'tabs' as const, children: [] } },
   ])('throws on $tree', ({ taskView }) => {
@@ -73,12 +89,6 @@ describe('cardOfWidget', () => {
   it('names the card of a card widget only', () => {
     expect(cardOfWidget('brief-card')).toBe('brief');
     expect(cardOfWidget('brief')).toBeUndefined();
-  });
-
-  it('knows every widget that may share a tab, and no other', () => {
-    const sharing = WIDGET_IDS.filter(id => WIDGETS[id].sharesTab);
-
-    expect(WIDGET_IDS.filter(id => cardOfWidget(id) !== undefined)).toEqual(sharing);
   });
 });
 
@@ -116,6 +126,17 @@ describe('showTab', () => {
     expect(showTab(onLog, tabs, 2)).toMatchObject({ tab: 'overview', card: 'decisions', scroll: 0, hunk: 0 });
   });
 
+  it('starts a tab with several panes on its first one, with the other views and the cards at their start', () => {
+    const several = tabsOf(LOG, ['Work', row(pane('chat'), CARDS[1])]);
+
+    expect(showTab({ ...onLog, card: 'links', parked: { chat: 4 } }, several, 1)).toMatchObject({
+      tab: 'chat',
+      scroll: FOLLOW,
+      card: 'decisions',
+      parked: {},
+    });
+  });
+
   it('returns the state for a tab that does not exist', () => {
     expect(showTab(onLog, tabs, 3)).toBe(onLog);
   });
@@ -144,6 +165,45 @@ describe('placeView', () => {
 
     expect(placeView(state, tabsOf(CHAT, CARDS))).toMatchObject({ tab: 'overview', card: 'decisions', focus: 'tabs' });
     expect(placeView(state, tabsOf(CHAT))).toMatchObject({ tab: 'chat', focus: 'tabs' });
+  });
+});
+
+describe('placeView beside a view that is hidden', () => {
+  it('moves to a view that was on screen with it, where it was scrolled to', () => {
+    const state: ViewState = { ...INITIAL_VIEW, tab: 'log', focus: 'panel', scroll: 7, parked: { brief: 3 } };
+
+    expect(placeView(state, tabsOf(CHAT, ['Brief', pane('brief')]))).toEqual({
+      ...state,
+      tab: 'brief',
+      focus: 'tabs',
+      scroll: 3,
+      parked: { brief: 3, log: 7 },
+    });
+  });
+});
+
+describe('showView', () => {
+  const tabs = tabsOf(['Work', row(pane('chat'), pane('log'))], ['Brief', pane('brief')]);
+  const onLog: ViewState = { ...INITIAL_VIEW, tab: 'log', focus: 'panel', scroll: 7 };
+
+  it('gives a view of the shown tab the keys and parks the other', () => {
+    expect(showView(onLog, tabs, { view: 'chat', scroll: FOLLOW })).toEqual({
+      ...onLog,
+      tab: 'chat',
+      focus: 'input',
+      scroll: FOLLOW,
+      parked: { log: 7 },
+    });
+  });
+
+  it('parks nothing in another tab', () => {
+    const state = { ...onLog, parked: { chat: 2 } };
+
+    expect(showView(state, tabs, { view: 'brief', scroll: 0 })).toMatchObject({ tab: 'brief', scroll: 0, parked: {} });
+  });
+
+  it('returns the state when the tree hides the view', () => {
+    expect(showView(onLog, tabs, { view: 'files', scroll: 0 })).toBe(onLog);
   });
 });
 

@@ -127,6 +127,8 @@ export interface KeyFooterProps extends GateFooter {
   readonly inputEmpty: boolean;
   /** A task is selected and is neither done nor cancelled. */
   readonly taskCancellable: boolean;
+  /** The tab on screen has several panes. */
+  readonly severalPanes: boolean;
   /** Labels that replace the key table's. */
   readonly labels: FooterState['labels'];
   /** What the pause key does to the selected task; undefined leaves its item out. */

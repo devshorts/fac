@@ -249,7 +249,7 @@ describe('TUI App task list', () => {
     await h.press('?');
     const seen = [h.frame()];
 
-    for (let press = 0; press < 120 && !seen.at(-1)?.includes(lastLine); press += 1) {
+    for (let press = 0; press < 122 && !seen.at(-1)?.includes(lastLine); press += 1) {
       await h.press('j');
       seen.push(h.frame());
     }

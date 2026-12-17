@@ -52,11 +52,13 @@ export type CoreAction =
   | 'new'
   | 'next-card'
   | 'next-hunk'
+  | 'next-pane'
   | 'open'
   | 'open-view'
   | 'pause'
   | 'prev-card'
   | 'prev-hunk'
+  | 'prev-pane'
   | 'queue-bottom'
   | 'queue-down'
   | 'queue-top'
@@ -168,6 +170,8 @@ const GATE_CONFIRM: readonly KeyScope[] = ['gate-confirm'];
 const DASHBOARD_AND_TABS: readonly KeyScope[] = ['dashboard', 'tabs'];
 const FORM_TEXT: readonly KeyScope[] = ['new-task-text'];
 const FORM_CHOICE: readonly KeyScope[] = ['new-task-choice'];
+/** The scopes inside a view where tab is free. Overview steps through its cards, and Chat expands its tools. */
+const PANES: readonly KeyScope[] = ['text', 'context', 'reader', ...FILES, ...DIFF];
 
 const DASHBOARD_ROWS: readonly CoreBinding[] = [
   {
@@ -427,6 +431,22 @@ const TAB_BAR_ROWS: readonly CoreBinding[] = [
 ];
 
 const INSIDE_TAB_ROWS: readonly CoreBinding[] = [
+  {
+    action: 'next-pane',
+    scopes: PANES,
+    keys: ['tab'],
+    description: 'On a tab with several panes, focus the next pane',
+    footer: { label: 'pane', actions: ['next-pane', 'prev-pane'], needsSeveralPanes: true },
+    helpSection: 'inside-tab',
+  },
+  {
+    action: 'prev-pane',
+    scopes: [...PANES, ...INPUT],
+    keys: ['shift+tab'],
+    description: 'On a tab with several panes, focus the previous pane',
+    footer: { label: 'pane', scopes: INPUT, needsSeveralPanes: true },
+    helpSection: 'inside-tab',
+  },
   {
     action: 'next-card',
     scopes: ['overview'],

@@ -3,17 +3,19 @@ import { describe, expect, it } from 'vitest';
 import type { MouseEvent } from './terminal/mouse-events.js';
 
 import { taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
-import { DEFAULT_TABS } from '../testing/layout-trees.js';
+import { DEFAULT_TABS, pane as layoutPane, row, treeOf } from '../testing/layout-trees.js';
+import { requiredValue } from '../testing/required-value.js';
 import { dashboardRows } from '../views/task-order.js';
 import { dashboardLayout } from './dashboard/dashboard-layout.js';
 import { flatListContent, graphListContent } from './dashboard/task-list-content.js';
 import { EMPTY_EDITOR } from './line-editor.js';
 import { type MouseRouteContext, routeMouse } from './mouse-routing.js';
-import { taskViewPaneBoxes } from './screen-layout.js';
+import { type TaskViewPaneBoxes, taskViewPaneBoxes } from './screen-layout.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { buildTaskViewModel } from './task-view/task-view-model.js';
-import { FOLLOW, INITIAL_VIEW, type ViewState } from './task-view/task-view-state.js';
-import { buildDashboardFrame, buildViewFrame, type ViewFrame } from './view-frame.js';
+import { FOLLOW, INITIAL_VIEW, type SingleView, type ViewState } from './task-view/task-view-state.js';
+import { type TaskViewTabs, taskViewTabs } from './task-view/task-view-tabs.js';
+import { buildDashboardFrame, buildViewFrame, type ViewFrame, viewPane } from './view-frame.js';
 
 const SIZE = { columns: 80, rows: 30 };
 const FIRST_VIEW = taskView('T-001', { status: 'paused' });
@@ -55,8 +57,15 @@ function dashboardContext(overrides: Partial<MouseRouteContext> = {}): MouseRout
   };
 }
 
+/** The frame's header has a note. */
+const TAB_STRIP_ROW = 3;
+
+function paneBoxes(frame: ViewFrame, view: SingleView): TaskViewPaneBoxes {
+  return taskViewPaneBoxes(requiredValue(viewPane(frame, view), view).layout);
+}
+
 /** A frame of the task view over one task file of 60 lines. */
-function viewFrame(viewState: ViewState): ViewFrame {
+function viewFrame(viewState: ViewState, tabs: TaskViewTabs = DEFAULT_TABS): ViewFrame {
   const files = [{ name: 'brief.md', lines: Array.from({ length: 60 }, (_, index) => `- line ${index}`) }];
   const fileNames = files.map(file => file.name);
 
@@ -73,7 +82,7 @@ function viewFrame(viewState: ViewState): ViewFrame {
   return buildViewFrame({
     data: { model, files },
     detail: { resumeCommand: undefined, files: fileNames, logTitle: 'Log', logLines: [] },
-    tabs: DEFAULT_TABS,
+    tabs,
     viewState,
     files: undefined,
     drafts: { chat: EMPTY_EDITOR, files: EMPTY_EDITOR },
@@ -187,7 +196,7 @@ describe('routeMouse', () => {
   it('steps the task view state from the hit target', () => {
     const frame = viewFrame(INITIAL_VIEW);
 
-    const command = routeMouse(leftPress(12, frame.layout.headerRows), dashboardContext({ frame }));
+    const command = routeMouse(leftPress(12, TAB_STRIP_ROW), dashboardContext({ frame }));
 
     expect(command).toEqual({
       kind: 'view',
@@ -202,11 +211,11 @@ describe('routeMouse while the approve prompt is open', () => {
   const ON_CONTEXT: ViewState = { ...INITIAL_VIEW, tab: 'context', focus: 'panel' };
 
   it.each([
-    { pane: 'panel', viewState: ON_BRIEF },
-    { pane: 'contextReader', viewState: ON_CONTEXT },
-  ] as const)('scrolls the file with the wheel over $pane and ignores a press there', ({ pane, viewState }) => {
+    { pane: 'panel', view: 'brief', viewState: ON_BRIEF },
+    { pane: 'contextReader', view: 'context', viewState: ON_CONTEXT },
+  ] as const)('scrolls the file with the wheel over $pane and ignores a press there', ({ pane, view, viewState }) => {
     const frame = viewFrame(viewState);
-    const { x, y } = taskViewPaneBoxes(frame.layout)[pane];
+    const { x, y } = paneBoxes(frame, view)[pane];
     const context = dashboardContext({ mode: 'confirm', frame, approvalFileShown: true });
 
     expect(routeMouse(wheel('down', x + 1, y + 1), context)).toEqual({
@@ -220,17 +229,31 @@ describe('routeMouse while the approve prompt is open', () => {
 
   it('ignores the wheel over the Context list, the header and the tab bar', () => {
     const frame = viewFrame(ON_CONTEXT);
-    const list = taskViewPaneBoxes(frame.layout).contextList;
+    const list = paneBoxes(frame, 'context').contextList;
     const context = dashboardContext({ mode: 'confirm', frame, approvalFileShown: true });
 
     expect(routeMouse(wheel('down', list.x + 1, list.y + 1), context)).toEqual({ kind: 'none' });
     expect(routeMouse(wheel('down', 3, 0), context)).toEqual({ kind: 'none' });
-    expect(routeMouse(wheel('down', 3, frame.layout.headerRows), context)).toEqual({ kind: 'none' });
+    expect(routeMouse(wheel('down', 3, TAB_STRIP_ROW), context)).toEqual({ kind: 'none' });
+  });
+
+  it('ignores the wheel over the file of the pane without the keys', () => {
+    const tabs = taskViewTabs(
+      treeOf(['Work', row(layoutPane('brief'), layoutPane('context'))], ['Chat', layoutPane('chat')])
+    );
+
+    const frame = viewFrame(ON_BRIEF, tabs);
+    const context = dashboardContext({ mode: 'confirm', frame, approvalFileShown: true });
+    const reader = paneBoxes(frame, 'context').contextReader;
+    const brief = paneBoxes(frame, 'brief').panel;
+
+    expect(routeMouse(wheel('down', reader.x + 1, reader.y + 1), context)).toEqual({ kind: 'none' });
+    expect(routeMouse(wheel('down', brief.x + 1, brief.y + 1), context)).toMatchObject({ kind: 'view' });
   });
 
   it('ignores the wheel while another file is on screen', () => {
     const frame = viewFrame(ON_BRIEF);
-    const { x, y } = taskViewPaneBoxes(frame.layout).panel;
+    const { x, y } = paneBoxes(frame, 'brief').panel;
     const context = dashboardContext({ mode: 'confirm', frame, approvalFileShown: false });
 
     expect(routeMouse(wheel('down', x + 1, y + 1), context)).toEqual({ kind: 'none' });

@@ -5,11 +5,10 @@ import {
   type Box,
   dashboardBodyRows,
   type HeaderRows,
-  panelTop,
   type SplitMinimums,
   type SplitRatio,
   splitSizes,
-  taskPanelRows,
+  taskPanelBox,
   type TerminalSize,
 } from '../screen-layout.js';
 import { childPath, tabNodePath } from './node-path.js';
@@ -60,7 +59,7 @@ export function screenBoxes(request: {
 }): ScreenBoxes {
   const { layout, screen, size, headerRows = 3, catalog = WIDGETS } = request;
   const root = layout[screen];
-  const box = screen === 'dashboard' ? dashboardArea(size) : taskViewArea(size, headerRows);
+  const box = screen === 'dashboard' ? dashboardArea(size) : taskPanelBox(size, headerRows);
 
   if (root.type !== 'tabs') {
     return nodeBoxes(root, { path: screen, tab: undefined, box }, catalog);
@@ -74,16 +73,6 @@ export function screenBoxes(request: {
 /** The cells the dashboard layout fills: everything but the rows that the screen always draws itself. */
 function dashboardArea({ columns, rows }: TerminalSize): Box {
   return { x: 0, y: 0, width: columns, height: dashboardBodyRows(rows) };
-}
-
-/** The cells the task view layout fills: everything but the rows that the screen always draws itself. */
-function taskViewArea({ columns, rows }: TerminalSize, headerRows: HeaderRows): Box {
-  return {
-    x: 0,
-    y: panelTop(headerRows),
-    width: columns,
-    height: taskPanelRows(rows, headerRows),
-  };
 }
 
 interface Place {
@@ -105,6 +94,49 @@ function nodeBoxes(node: LayoutNode, place: Place, catalog: WidgetCatalog): Scre
     nodeBoxes(first, { path: childPath(path, 0), tab, box: firstBox }, catalog),
     nodeBoxes(second, { path: childPath(path, 1), tab, box: secondBox }, catalog),
   ]);
+}
+
+export interface LeafBox {
+  readonly node: LayoutNode;
+  readonly box: Box;
+}
+
+/** A box for each topmost node `isLeaf` accepts, and for each other pane, in tree order. */
+export function leafBoxes(
+  { node, box }: LeafBox,
+  isLeaf: (node: LayoutNode) => boolean,
+  catalog: WidgetCatalog = WIDGETS
+): readonly LeafBox[] {
+  if (node.type === 'pane' || isLeaf(node)) {
+    return [{ node, box }];
+  }
+  const isShort = box.height < minRows(node, box.width, catalog);
+  const [firstBox, secondBox] = childBoxes(isShort ? withSmallestLeaves(node, isLeaf) : node, box, catalog);
+  const [first, second] = node.children;
+
+  return [
+    ...leafBoxes({ node: first, box: firstBox }, isLeaf, catalog),
+    ...leafBoxes({ node: second, box: secondBox }, isLeaf, catalog),
+  ];
+}
+
+/** The split with one pane in place of each split that `isLeaf` accepts: such a leaf can show its panes in pages. */
+function withSmallestLeaves(split: SplitNode, isLeaf: (node: LayoutNode) => boolean): SplitNode {
+  const smallest = (node: LayoutNode): LayoutNode => {
+    if (node.type === 'pane') {
+      return node;
+    }
+
+    return isLeaf(node) ? firstPane(node) : withSmallestLeaves(node, isLeaf);
+  };
+
+  const [first, second] = split.children;
+
+  return { ...split, children: [smallest(first), smallest(second)] };
+}
+
+function firstPane(node: LayoutNode): LayoutNode {
+  return node.type === 'pane' ? node : firstPane(node.children[0]);
 }
 
 function joinBoxes(parts: readonly ScreenBoxes[]): ScreenBoxes {

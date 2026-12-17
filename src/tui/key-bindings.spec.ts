@@ -241,14 +241,19 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ upArrow: true }), 'input')).toBe('nav-up');
   });
 
-  it('moves between the Overview cards with tab and shift+tab, which keep their meaning on Chat', () => {
+  it('moves between the Overview cards with tab and shift+tab, and leaves the Chat input with shift+tab', () => {
     const tab = inkKey({ tab: true });
     const shiftTab = inkKey({ tab: true, shift: true });
 
     expect(DEFAULT_KEY_BINDINGS.resolve('', tab, 'overview')).toBe('next-card');
     expect(DEFAULT_KEY_BINDINGS.resolve('', shiftTab, 'overview')).toBe('prev-card');
     expect(DEFAULT_KEY_BINDINGS.resolve('', tab, 'tabs')).toBe('toggle-tools');
-    expect(DEFAULT_KEY_BINDINGS.resolve('', shiftTab, 'input')).toBeUndefined();
+    expect(DEFAULT_KEY_BINDINGS.resolve('', shiftTab, 'input')).toBe('prev-pane');
+  });
+
+  it.each(['text', 'context', 'reader', 'files', 'diff'] as const)('moves between panes in %s', scope => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ tab: true }), scope)).toBe('next-pane');
+    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ tab: true, shift: true }), scope)).toBe('prev-pane');
   });
 
   it('scrolls the help with up/down and closes it on any other key', () => {
@@ -432,5 +437,24 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
         .map(entry => `${entry.key} ${entry.label}`)
         .join('  ')
     ).toBe(expected);
+  });
+
+  it.each([
+    { scope: 'tabs', added: '' },
+    { scope: 'overview', added: '' },
+    { scope: 'text', added: 'tab/shift+tab pane  ' },
+    { scope: 'context', added: 'tab/shift+tab pane  ' },
+    { scope: 'reader', added: 'tab/shift+tab pane  ' },
+    { scope: 'files', added: 'tab/shift+tab pane  ' },
+    { scope: 'diff', added: 'tab/shift+tab pane  ' },
+    { scope: 'files-input', added: '' },
+    { scope: 'input', added: 'shift+tab pane  ' },
+  ] as const)('adds "$added" to the footer of $scope on a tab with several panes', ({ scope, added }) => {
+    const textOf = (severalPanes: boolean) =>
+      DEFAULT_KEY_BINDINGS.footer(scope, { severalPanes })
+        .map(entry => `${entry.key} ${entry.label}`)
+        .join('  ');
+
+    expect(textOf(true)).toBe(`${added}${textOf(false)}`);
   });
 });

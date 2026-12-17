@@ -638,6 +638,8 @@ const CORE_CHANGES_TASKS: Record<CoreDispatchedAction, boolean> = {
   'toggle-tools': false,
   'next-card': false,
   'prev-card': false,
+  'next-pane': false,
+  'prev-pane': false,
   'show-log': false,
   'toggle-mouse': false,
   'toggle-task-graph': false,
@@ -772,6 +774,12 @@ function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActi
     },
     'prev-card': () => {
       controls.navigate('prev-card');
+    },
+    'next-pane': () => {
+      controls.navigate('next-pane');
+    },
+    'prev-pane': () => {
+      controls.navigate('prev-pane');
     },
     'show-log': () => {
       controls.navigate('show-log');

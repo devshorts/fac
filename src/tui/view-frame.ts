@@ -4,8 +4,8 @@ import type { TaskDetailData } from './dashboard/task-detail-data.js';
 import type { TaskListContent } from './dashboard/task-list-content.js';
 import type { LineEditorState } from './line-editor.js';
 import type { TaskViewData } from './task-view/task-view-data.js';
-import type { FocusContext } from './task-view/task-view-focus.js';
-import type { TaskViewTabs } from './task-view/task-view-tabs.js';
+import type { FocusContext, TextWindow } from './task-view/task-view-focus.js';
+import type { CardIds, CardsPane, TabPane, TaskViewTab, TaskViewTabs } from './task-view/task-view-tabs.js';
 import type { StyledLine } from './text/styled-text.js';
 
 import { foldMarkerColumn, taskGraphColumns } from './dashboard/task-graph-lines.js';
@@ -16,12 +16,16 @@ import {
   overviewPane,
   type PaneContent,
   type PaneId,
+  type PaneRegionsInput,
   taskViewRegions,
 } from './hit-regions.js';
+import { leafBoxes } from './layout/screen-boxes.js';
 import { lineInputRowCount } from './line-input-spans.js';
 import {
+  type Box,
   chatInputWidth,
   filesDiffWidth,
+  taskPanelBox,
   taskViewLayout,
   type TaskViewLayout,
   type TerminalSize,
@@ -31,34 +35,55 @@ import {
   diffPane,
   filesFrame,
   type FilesFrame,
+  type FilesSelection,
   filesSelection,
   type FilesTabData,
 } from './task-view/files/files-panes.js';
 import { type DiffWindow, hunkOnScreen, scrollToHunk } from './task-view/files/hunk-selection.js';
-import { OVERVIEW_CARD_SPECS, perCard } from './task-view/overview-card-specs.js';
+import { perCard } from './task-view/overview-card-specs.js';
 import { overviewFrame, type OverviewFrame, type OverviewInputs } from './task-view/overview-frame.js';
 import { headerRows } from './task-view/task-view-header.js';
 import { textTabLines } from './task-view/task-view-model.js';
-import { clampScroll, focusedCard, resolveView, type ViewState } from './task-view/task-view-state.js';
-import { shownCards } from './task-view/task-view-tabs.js';
+import { paneState, withPaneState } from './task-view/task-view-panes.js';
+import { clampScroll, focusedCard, resolveView, type SingleView, type ViewState } from './task-view/task-view-state.js';
+import { shownTab } from './task-view/task-view-tabs.js';
+
+export interface CardsPaneFrame {
+  readonly kind: 'cards';
+  readonly cards: CardIds;
+  readonly panel: Box;
+  readonly overview: OverviewFrame;
+}
+
+export interface ViewPaneFrame {
+  readonly kind: 'view';
+  readonly view: SingleView;
+  /** The frame's `shown` as this view sees it; see paneState. */
+  readonly state: ViewState;
+  /** layout.panel is the box of the pane. */
+  readonly layout: TaskViewLayout;
+  /** textTabLines of the view; on Files, the diff. */
+  readonly lines: readonly StyledLine[];
+  /** Clamped first visible line of `lines`. */
+  readonly scroll: number;
+}
+
+export type PaneFrame = CardsPaneFrame | ViewPaneFrame;
 
 /** Everything one frame of the task view is drawn from; the hit regions read the same values. */
 export interface ViewFrame {
   readonly data: TaskViewData;
-  readonly layout: TaskViewLayout;
+  /** The cells of all panes together. */
+  readonly panel: Box;
   /**
-   * The view state resolved against the task files and, on the Files tab, the changed files. While the Files input has
-   * focus its `scroll` is the one drawn, so a wheel or esc moves on from the rows on screen.
+   * The view state resolved against the task files and, while Files is on screen, the changed files. While the Files
+   * input has focus its `scroll` is the one drawn, so a wheel or esc moves on from the rows on screen.
    */
   readonly shown: ViewState;
-  /** textTabLines of the shown tab; on the Files tab, the diff. */
-  readonly lines: readonly StyledLine[];
-  /** Clamped first visible line of `lines`. */
-  readonly scroll: number;
-  /** Set while the shown tab holds cards. */
-  readonly overview: OverviewFrame | undefined;
+  /** The panes of the shown tab, in tree order. */
+  readonly panes: readonly PaneFrame[];
   readonly tabs: TaskViewTabs;
-  /** Set on the Files tab only. */
+  /** Set while Files is on screen. */
   readonly files: FilesFrame | undefined;
   readonly regions: readonly HitRegion[];
   readonly focus: FocusContext;
@@ -76,22 +101,23 @@ export interface ViewFrameRequest extends OverviewInputs {
   /** On a view the tabs hold; see placeView. */
   readonly viewState: ViewState;
   readonly size: TerminalSize;
-  /** Read while the Files tab shows; undefined on every other tab. */
+  /** Read while Files is on screen; undefined otherwise. */
   readonly files: FilesTabData | undefined;
   /** Drafts of the shown task; their wrapped rows set the input heights. */
   readonly drafts: { readonly chat: LineEditorState; readonly files: LineEditorState };
 }
 
-/** What each pane of the shown tab draws, keyed by the pane the hit regions name. */
-export function viewPanes(
-  frame: Pick<ViewFrame, 'lines' | 'overview' | 'scroll' | 'shown'>
-): Partial<Record<PaneId, PaneContent>> {
-  const text = { lines: frame.lines, scroll: frame.scroll };
-  switch (frame.shown.tab) {
-    case 'overview':
-      return Object.fromEntries(
-        OVERVIEW_CARD_SPECS.map(({ id }) => [overviewPane(id), frame.overview?.windows.cards[id]])
-      );
+export function viewPane(frame: Pick<ViewFrame, 'panes'>, view: SingleView): ViewPaneFrame | undefined {
+  return frame.panes.find((pane): pane is ViewPaneFrame => pane.kind === 'view' && pane.view === view);
+}
+
+/** What a pane draws, keyed by the pane the hit regions name. */
+export function viewPanes(pane: PaneFrame): Partial<Record<PaneId, PaneContent>> {
+  if (pane.kind === 'cards') {
+    return Object.fromEntries(pane.cards.map(card => [overviewPane(card), pane.overview.windows.cards[card]]));
+  }
+  const text = { lines: pane.lines, scroll: pane.scroll };
+  switch (pane.view) {
     case 'chat':
       return { 'chat-history': text };
     case 'context':
@@ -99,99 +125,201 @@ export function viewPanes(
     case 'files':
       return { 'files-diff': text };
     case 'brief':
+      return { 'brief-text': text };
     case 'log':
-      return { text };
+      return { 'log-text': text };
   }
 }
 
-const NO_CARDS: FocusContext['cards'] = perCard(() => ({ lineCount: 0, viewport: 0, scroll: 0 }));
+const NO_TEXT: TextWindow = { lineCount: 0, viewport: 0 };
+const NO_CARD = { ...NO_TEXT, scroll: 0 };
 
 /** A Files input that grows takes diff rows; the hunk its message names keeps at least one on screen. */
 function scrollUnderInput({ hunk, scroll }: Pick<ViewState, 'hunk' | 'scroll'>, window: DiffWindow): number {
   return hunkOnScreen(hunk, scroll, window) === hunk ? scroll : scrollToHunk(hunk, scroll, window);
 }
 
-export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
-  const { data, detail, tabs, viewState, size, files, drafts } = request;
-  const { model } = data;
-  const fileCount = detail.files.length;
-  const selection = files === undefined ? undefined : filesSelection(files, viewState, size.columns);
-  const resolved = selection?.shown ?? resolveView(viewState, fileCount);
+interface PlacedPane {
+  readonly pane: TabPane;
+  readonly box: Box;
+}
+
+function placedPanes({ node, panes }: TaskViewTab, box: Box): PlacedPane[] {
+  const paneAt = (leaf: TaskViewTab['node']) => panes.find(pane => pane.node === leaf);
+
+  return leafBoxes({ node, box }, leaf => paneAt(leaf) !== undefined).flatMap(leaf => {
+    const pane = paneAt(leaf.node);
+
+    return pane === undefined ? [] : [{ pane, box: leaf.box }];
+  });
+}
+
+/** The request with the view state resolved. */
+interface PaneRequest extends Omit<ViewFrameRequest, 'viewState'> {
+  readonly resolved: ViewState;
+  readonly selection: FilesSelection | undefined;
+}
+
+function resolvedRequest({ viewState, ...request }: ViewFrameRequest, placed: readonly PlacedPane[]): PaneRequest {
+  const { files, detail } = request;
+  const resolved = resolveView(viewState, detail.files.length);
+  const filesBox = placed.find(({ pane }) => pane.kind === 'view' && pane.view === 'files')?.box;
+  if (files === undefined || filesBox === undefined) {
+    return { ...request, resolved, selection: undefined };
+  }
+  const selection = filesSelection(files, paneState(resolved, 'files'), filesBox.width);
+
+  return { ...request, resolved: withPaneState(resolved, 'files', selection.shown), selection };
+}
+
+interface BuiltPane {
+  readonly frame: PaneFrame;
+  /** Set for Files. */
+  readonly files?: FilesFrame;
+}
+
+function viewPaneFrame(view: SingleView, panel: Box, request: PaneRequest): BuiltPane {
+  const { data, detail, files, drafts, resolved, selection } = request;
+  const state = paneState(resolved, view);
 
   const layout = taskViewLayout({
-    ...size,
-    headerRows: headerRows(model.header),
+    panel,
     fileNames: detail.files,
     filesTab: selection?.rows,
     inputRows: {
-      chat: lineInputRowCount(drafts.chat, chatInputWidth(size.columns)),
-      files: lineInputRowCount(drafts.files, filesDiffWidth(size.columns)),
+      chat: lineInputRowCount(drafts.chat, chatInputWidth(panel.width)),
+      files: lineInputRowCount(drafts.files, filesDiffWidth(panel.width)),
     },
   });
 
-  const diff = files === undefined ? undefined : diffPane(files, resolved, layout.files.diffWidth);
-  const content = { chat: model.chat, files: data.files, logTitle: detail.logTitle, logLines: detail.logLines };
-  const lines = diff?.lines ?? textTabLines(resolved, content, layout);
-  const viewport = viewportFor(resolved.tab, layout);
-  const hunkRows = diff?.hunkRows ?? [];
-  const clamped = clampScroll(resolved.scroll, lines.length, viewport);
-  const filesInputFocused = diff !== undefined && resolved.focus === 'input';
+  if (view === 'files' && files !== undefined) {
+    return filesPaneFrame(files, state, layout);
+  }
 
-  const scroll = filesInputFocused
-    ? scrollUnderInput({ hunk: resolved.hunk, scroll: clamped }, { hunkRows, lineCount: lines.length, viewport })
-    : clamped;
-
-  const shown = filesInputFocused ? { ...resolved, scroll } : resolved;
-
-  const { now, timelineView, changes } = request;
-  const pane = shownCards(tabs, shown);
-
-  const overview =
-    pane === undefined ? undefined : overviewFrame({ model, pane, state: shown, layout, now, timelineView, changes });
-
-  const changePaths = selection?.changePaths ?? [];
-
-  const focus = {
-    tabs,
-    fileCount,
-    changePaths,
-    hunkRows,
-    linkCount: model.artifacts.links.length,
-    lineCount: lines.length,
-    viewport,
-    cards: overview?.windows.cardSizes ?? NO_CARDS,
+  const content = {
+    chat: data.model.chat,
+    files: data.files,
+    logTitle: detail.logTitle,
+    logLines: detail.logLines,
   };
 
-  const artifactUrls = model.artifacts.links.map(link => link.url);
-  const panes = viewPanes({ shown, lines, scroll, overview });
+  const lines = textTabLines(state, content, layout);
+  const scroll = clampScroll(state.scroll, lines.length, viewportFor(view, layout));
 
-  const filesTab =
-    files === undefined || diff === undefined
-      ? undefined
-      : filesFrame(files, { diff, state: shown, scroll, layout: layout.files });
+  return { frame: { kind: 'view', view, state, layout, lines, scroll } };
+}
 
-  const filesRegions = { listFiles: filesTab?.listFiles ?? [], hunkRows };
+function filesPaneFrame(files: FilesTabData, state: ViewState, layout: TaskViewLayout): BuiltPane {
+  const diff = diffPane(files, state, layout.files.diffWidth);
+  const { lines, hunkRows } = diff;
+  const window = { hunkRows, lineCount: lines.length, viewport: viewportFor('files', layout) };
+  const clamped = clampScroll(state.scroll, window.lineCount, window.viewport);
+  const inputFocused = state.focus === 'input';
+  const scroll = inputFocused ? scrollUnderInput({ hunk: state.hunk, scroll: clamped }, window) : clamped;
+  const shown = inputFocused ? { ...state, scroll } : state;
+
+  return {
+    frame: { kind: 'view', view: 'files', state: shown, layout, lines, scroll },
+    files: filesFrame(files, { diff, state: shown, scroll, layout: layout.files }),
+  };
+}
+
+function cardsPaneFrame(pane: CardsPane, panel: Box, request: PaneRequest & { notice: string | undefined }): BuiltPane {
+  const { data, resolved: state, now, timelineView, changes, notice } = request;
+  const overview = overviewFrame({ model: data.model, pane, panel, notice, state, now, timelineView, changes });
+
+  return { frame: { kind: 'cards', cards: pane.cards, panel, overview } };
+}
+
+/** The panes in order; the first with cards says that boards are not published. */
+function builtPanes(placed: readonly PlacedPane[], request: PaneRequest): BuiltPane[] {
+  const firstCards = placed.find(({ pane }) => pane.kind === 'cards')?.pane;
+
+  return placed.map(({ pane, box }) => {
+    if (pane.kind === 'view') {
+      return viewPaneFrame(pane.view, box, request);
+    }
+    const notice = pane === firstCards ? request.data.model.boardsNotice : undefined;
+
+    return cardsPaneFrame(pane, box, { ...request, notice });
+  });
+}
+
+function textWindow({ view, layout, lines }: ViewPaneFrame): TextWindow {
+  return { lineCount: lines.length, viewport: viewportFor(view, layout) };
+}
+
+/** Lines and rows of every pane on screen, for the keys and the wheel. */
+function paneWindows(
+  panes: readonly PaneFrame[],
+  shown: ViewState
+): Pick<FocusContext, 'cards' | 'lineCount' | 'others' | 'viewport'> {
+  const views = panes.filter(pane => pane.kind === 'view');
+  const withKeys = views.find(({ view }) => view === shown.tab);
+  const others = views.filter(pane => pane !== withKeys).map(pane => [pane.view, textWindow(pane)]);
+
+  const cards = perCard(({ id }) => {
+    const holder = panes.find(pane => pane.kind === 'cards' && pane.cards.includes(id));
+
+    return holder?.kind === 'cards' ? holder.overview.windows.cardSizes[id] : NO_CARD;
+  });
+
+  return {
+    ...(withKeys === undefined ? NO_TEXT : textWindow(withKeys)),
+    others: Object.fromEntries(others) as FocusContext['others'],
+    cards,
+  };
+}
+
+function regionsInput(pane: PaneFrame): PaneRegionsInput {
+  const contents = viewPanes(pane);
+
+  return pane.kind === 'cards'
+    ? { kind: 'cards', panel: pane.panel, overview: pane.overview.layout, contents }
+    : { kind: 'view', view: pane.view, layout: pane.layout, state: pane.state, contents };
+}
+
+export function buildViewFrame(request: ViewFrameRequest): ViewFrame {
+  const { data, detail, tabs, viewState, size } = request;
+  const headerHeight = headerRows(data.model.header);
+  const panel = taskPanelBox(size, headerHeight);
+  const tab = shownTab(tabs, viewState);
+  const placed = tab === undefined ? [] : placedPanes(tab, panel);
+  const paneRequest = resolvedRequest(request, placed);
+  const { resolved, selection } = paneRequest;
+  const built = builtPanes(placed, paneRequest);
+  const panes = built.map(pane => pane.frame);
+  const files = built.find(pane => pane.files !== undefined)?.files;
+
+  const withKeys = resolved.tab === 'overview' ? undefined : viewPane({ panes }, resolved.tab);
+  const shown = withKeys?.state ?? resolved;
+  const { links } = data.model.artifacts;
+  const hunkRows = files?.diff.hunkRows ?? [];
+  const fileCount = detail.files.length;
 
   return {
     data,
-    layout,
+    panel,
     shown,
-    lines,
-    scroll,
-    overview,
+    panes,
     tabs,
-    files: filesTab,
+    files,
     regions: taskViewRegions({
-      layout,
       tabs,
-      overview: overview?.layout,
-      state: shown,
       fileCount,
-      panes,
-      artifactUrls,
-      changes: filesRegions,
+      headerRows: headerHeight,
+      panes: panes.map(regionsInput),
+      artifactUrls: links.map(link => link.url),
+      changes: { listFiles: files?.listFiles ?? [], hunkRows },
     }),
-    focus,
+    focus: {
+      tabs,
+      fileCount,
+      changePaths: selection?.changePaths ?? [],
+      hunkRows,
+      linkCount: links.length,
+      ...paneWindows(panes, shown),
+    },
   };
 }
 
@@ -225,8 +353,7 @@ export function selectedLinkOf(frame: ViewFrame | undefined): string | undefined
   return links[Math.min(frame.shown.link, links.length - 1)]?.url;
 }
 
-export function selectedLinkRow(frame: ViewFrame): number | undefined {
-  const rows = frame.overview?.selectableRows ?? [];
-
-  return rows[Math.min(frame.shown.link, rows.length - 1)];
+/** The row of the Links card that the link is on; the last link's when there are fewer. */
+export function selectedLinkRow({ selectableRows }: OverviewFrame, link: number): number | undefined {
+  return selectableRows[Math.min(link, selectableRows.length - 1)];
 }

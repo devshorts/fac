@@ -42,6 +42,8 @@ export interface FooterEntry<A extends string> {
   readonly order?: number;
   /** Shown only while the selected task can be cancelled. */
   readonly needsCancellableTask?: boolean;
+  /** Shown only while the tab on screen has several panes. */
+  readonly needsSeveralPanes?: boolean;
   /** The label is what the pause key does to the selected task; left out when the footer names no effect. */
   readonly namesPauseEffect?: boolean;
 }

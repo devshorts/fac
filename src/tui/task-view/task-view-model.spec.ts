@@ -9,7 +9,7 @@ import { lineAt } from '../../testing/line-at.js';
 import { RunTimes } from '../../testing/run-times.js';
 import { ShippedConfig } from '../../testing/shipped-config.js';
 import { TastingWorkflow } from '../../testing/tasting-workflow.js';
-import { taskViewLayout } from '../screen-layout.js';
+import { taskPanelBox, taskViewLayout } from '../screen-layout.js';
 import { lineText } from '../text/styled-text.js';
 import {
   artifactLines,
@@ -343,9 +343,7 @@ describe('buildTaskViewModel', () => {
 
 describe('textTabLines', () => {
   const layout = taskViewLayout({
-    rows: 40,
-    columns: 84,
-    headerRows: 3,
+    panel: taskPanelBox({ rows: 40, columns: 84 }, 3),
     fileNames: ['brief.md', 'plan.md'],
   });
 

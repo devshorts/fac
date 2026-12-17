@@ -3,9 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { HitTarget } from '../hit-regions.js';
 import type { MouseEvent } from '../terminal/mouse-events.js';
 
-import { column, DEFAULT_TABS, pane as layoutPane, row } from '../../testing/layout-trees.js';
+import { column, DEFAULT_TABS, pane as layoutPane, row, treeOf } from '../../testing/layout-trees.js';
 import { overviewPane } from '../hit-regions.js';
-import { DEFAULT_LAYOUT } from '../layout/default-layout.js';
 import { OVERVIEW_CARD_SPECS, type OverviewCard, perCard } from './overview-card-specs.js';
 import {
   type FocusContext,
@@ -21,22 +20,21 @@ import { taskViewTabs } from './task-view-tabs.js';
 const OVERVIEW_CARDS = OVERVIEW_CARD_SPECS.map(({ id }) => id);
 
 /** Chat, then three cards; no other view. */
-const CHAT_AND_CARDS = taskViewTabs({
-  ...DEFAULT_LAYOUT,
-  taskView: {
-    type: 'tabs',
-    children: [
-      { label: 'Chat', node: layoutPane('chat') },
-      {
-        label: 'Cards',
-        node: row(column(layoutPane('decisions'), layoutPane('now')), layoutPane('links')),
-      },
-    ],
-  },
-});
+const CHAT_AND_CARDS = taskViewTabs(
+  treeOf(
+    ['Chat', layoutPane('chat')],
+    ['Cards', row(column(layoutPane('decisions'), layoutPane('now')), layoutPane('links'))]
+  )
+);
+
+/** One tab: two cards, then Chat and Log. */
+const FOUR_PLACES = taskViewTabs(
+  treeOf(['Work', row(column(layoutPane('now'), layoutPane('links')), row(layoutPane('chat'), layoutPane('log')))])
+);
 
 const CONTEXT: FocusContext = {
   tabs: DEFAULT_TABS,
+  others: {},
   fileCount: 3,
   changePaths: ['a.ts', 'b.ts', 'c.ts'],
   hunkRows: [0, 6, 20],
@@ -476,6 +474,59 @@ describe('stepFocus over other tabs', () => {
   });
 });
 
+describe('stepFocus between panes', () => {
+  const context: FocusContext = {
+    ...CONTEXT,
+    tabs: FOUR_PLACES,
+    others: { log: { lineCount: 100, viewport: 5 } },
+  };
+
+  const place = ({ tab, card, focus }: ViewState) => `${tab === 'overview' ? card : tab}/${focus}`;
+  const forward = (state: ViewState): FocusKey => (state.tab === 'overview' ? 'next-card' : 'next-pane');
+  const back = (state: ViewState): FocusKey => (state.tab === 'overview' ? 'prev-card' : 'prev-pane');
+
+  it.each([
+    { way: 'forward', keyOf: forward, order: ['links/panel', 'chat/input', 'log/panel', 'now/panel'] },
+    { way: 'back', keyOf: back, order: ['log/panel', 'chat/input', 'links/panel', 'now/panel'] },
+  ])('visits the panes and cards in tree order going $way, each at its scroll', ({ keyOf, order }) => {
+    let state: ViewState = { ...inCard('now'), parked: { chat: 4, log: 9 } };
+    const scrolls: Partial<Record<string, number>> = {};
+
+    const visited = order.map(() => {
+      ({ state } = stepFocus(state, keyOf(state), context));
+      scrolls[state.tab] = state.scroll;
+
+      return place(state);
+    });
+
+    expect(visited).toEqual(order);
+    expect(scrolls).toMatchObject({ chat: 4, log: 9 });
+  });
+
+  it.each(['next-pane', 'prev-pane'] as const)('%s returns the state on a tab with one pane', key => {
+    const state = at({ tab: 'brief', focus: 'panel', scroll: 3 });
+
+    expect(stepFocus(state, key, CONTEXT).state).toBe(state);
+  });
+
+  it('expands the tools from the tab bar while Chat is on screen', () => {
+    const onLog = at({ tab: 'log' });
+
+    expect(stepFocus(onLog, 'tab', context).state.toolsExpanded).toBe(true);
+    expect(stepFocus(onLog, 'tab', CONTEXT).state).toBe(onLog);
+  });
+
+  it('goes back into the pane that last had the keys', () => {
+    expect(place(stepFocus(at({ tab: 'log' }), 'down', context).state)).toBe('log/panel');
+  });
+
+  it('shows the Log beside Chat with L, and keeps where Chat was', () => {
+    const { state } = stepFocus(at({ tab: 'chat', scroll: 4 }), 'show-log', context);
+
+    expect(state).toMatchObject({ tab: 'log', focus: 'panel', scroll: FOLLOW, parked: { chat: 4 } });
+  });
+});
+
 describe('viewKeyScope', () => {
   it.each([
     { state: at({ tab: 'brief' }), expected: 'tabs' },
@@ -518,7 +569,7 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     name: 'wheel down over a text pane scrolls it without moving focus',
     state: at({ tab: 'brief' }),
     event: wheel('down'),
-    target: pane('text'),
+    target: pane('brief-text'),
     expected: { scroll: WHEEL_LINES, focus: 'tabs' },
   },
   {
@@ -575,7 +626,7 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     name: 'wheel over a link scrolls the card the link is in',
     state: at({}),
     event: wheel('up'),
-    target: { kind: 'link', url: 'https://a.b', linkIndex: undefined, card: 'decisions' },
+    target: { kind: 'link', url: 'https://a.b', linkIndex: undefined, pane: 'overview-decisions' },
     expected: { focus: 'tabs', cardScroll: { ...INITIAL_VIEW.cardScroll, decisions: 5 } },
   },
   {
@@ -653,7 +704,7 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     name: 'left press on a text pane focuses it',
     state: at({ tab: 'brief' }),
     event: LEFT_PRESS,
-    target: pane('text'),
+    target: pane('brief-text'),
     expected: { focus: 'panel' },
   },
   {
@@ -688,7 +739,7 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     name: 'left press on a link in Links selects and opens it, and focuses Links',
     state: inCard('now'),
     event: LEFT_PRESS,
-    target: { kind: 'link', url: 'https://a.b/pull/6', linkIndex: 1, card: 'links' },
+    target: { kind: 'link', url: 'https://a.b/pull/6', linkIndex: 1, pane: 'overview-links' },
     expected: { link: 1, focus: 'panel', card: 'links' },
     openUrl: 'https://a.b/pull/6',
   },
@@ -696,7 +747,7 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     name: 'left press on a link in Sent back reason opens it and focuses that card',
     state: at({ link: 1 }),
     event: LEFT_PRESS,
-    target: { kind: 'link', url: 'https://example.com/x', linkIndex: undefined, card: 'sentBack' },
+    target: { kind: 'link', url: 'https://example.com/x', linkIndex: undefined, pane: 'overview-sentBack' },
     expected: { link: 1, focus: 'panel', card: 'sentBack' },
     openUrl: 'https://example.com/x',
   },
@@ -704,7 +755,7 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     name: 'left press on a link in Chat opens it and keeps focus',
     state: at({ tab: 'chat' }),
     event: LEFT_PRESS,
-    target: { kind: 'link', url: 'https://example.com/x', linkIndex: undefined, card: undefined },
+    target: { kind: 'link', url: 'https://example.com/x', linkIndex: undefined, pane: 'chat-history' },
     expected: { focus: 'tabs', link: 0 },
     openUrl: 'https://example.com/x',
   },
@@ -738,6 +789,44 @@ describe('stepMouse', () => {
 
       expect(step.state).toEqual({ ...state, focus: 'panel', card });
     });
+  });
+});
+
+describe('stepMouse over a pane without the keys', () => {
+  const context: FocusContext = {
+    ...CONTEXT,
+    tabs: FOUR_PLACES,
+    others: { log: { lineCount: 100, viewport: 5 } },
+  };
+
+  const inChat = at({ tab: 'chat', focus: 'input', scroll: 4, parked: { log: 94 } });
+  const step = (event: MouseEvent, target: HitTarget) => stepMouse(inChat, { event, target }, context);
+
+  it('scrolls it by its own lines and leaves the focus and the other scroll', () => {
+    expect(step(wheel('down'), pane('log-text')).state).toEqual({ ...inChat, parked: { log: 95 } });
+  });
+
+  it('focuses it on a press', () => {
+    expect(step(LEFT_PRESS, pane('log-text')).state).toMatchObject({ tab: 'log', focus: 'panel', scroll: 94 });
+    expect(step(LEFT_PRESS, pane('overview-links')).state).toMatchObject({ tab: 'overview', card: 'links' });
+  });
+
+  it('focuses it and opens the link on a press on a link', () => {
+    const { state, openUrl } = step(LEFT_PRESS, {
+      kind: 'link',
+      url: 'https://a.b',
+      linkIndex: undefined,
+      pane: 'log-text',
+    });
+
+    expect(state).toMatchObject({ tab: 'log', focus: 'panel', scroll: 94, parked: { chat: 4 } });
+    expect(openUrl).toBe('https://a.b');
+  });
+
+  it('scrolls the view a link is in', () => {
+    const target: HitTarget = { kind: 'link', url: 'https://a.b', linkIndex: undefined, pane: 'log-text' };
+
+    expect(step(wheel('up'), target).state).toEqual({ ...inChat, parked: { log: 91 } });
   });
 });
 

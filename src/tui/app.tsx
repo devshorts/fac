@@ -94,15 +94,17 @@ import { useFilesTab } from './task-view/files/use-files-tab.js';
 import { StageBarsView } from './task-view/stage-bars-view.js';
 import { readTaskViewData } from './task-view/task-view-data.js';
 import { type FocusKey, scrollText, stepFocus, viewKeyScope } from './task-view/task-view-focus.js';
+import { clampScroll, FOLLOW, INITIAL_VIEW, shownFile, type ViewState } from './task-view/task-view-state.js';
 import {
-  clampScroll,
-  FOLLOW,
-  INITIAL_VIEW,
-  shownFile,
-  type ViewState,
-  withReaderFocused,
-} from './task-view/task-view-state.js';
-import { firstView, holdsView, placeView, showFile, taskViewTabs } from './task-view/task-view-tabs.js';
+  firstView,
+  holdsView,
+  placeView,
+  showFile,
+  shownTab,
+  showView,
+  tabHoldsView,
+  taskViewTabs,
+} from './task-view/task-view-tabs.js';
 import { TaskView } from './task-view/task-view.js';
 import { useTerminalInput } from './terminal/terminal-input.js';
 import { type MouseModeControl, TerminalMouseMode } from './terminal/terminal-mouse-mode.js';
@@ -117,7 +119,7 @@ import { useBriefSends } from './use-brief-sends.js';
 import { useSavedLayout } from './use-saved-layout.js';
 import { useTaskDrafts } from './use-task-drafts.js';
 import { useTaskViews } from './use-task-views.js';
-import { buildDashboardFrame, buildViewFrame, selectedLinkOf, selectedLinkRow, type ViewFrame } from './view-frame.js';
+import { buildDashboardFrame, buildViewFrame, selectedLinkOf, type ViewFrame, viewPane } from './view-frame.js';
 
 export const POLL_MS = 1000;
 /** Each read of the base branch's checks asks GitHub. */
@@ -384,9 +386,10 @@ export function App({
   const tabs = useMemo(() => taskViewTabs(layout), [layout]);
   // Not stored, so that a view the next tree shows again is where it was.
   const placed = placeView(viewState, tabs);
+  const placedTab = shownTab(tabs, placed);
 
   const filesTab = useFilesTab(app, {
-    view: placed.tab === 'files' ? viewed : undefined,
+    view: placedTab !== undefined && tabHoldsView(placedTab, 'files') ? viewed : undefined,
     pollMs,
     refresh: changesRefresh,
     worktree: changes,
@@ -468,7 +471,11 @@ export function App({
   const scope = keyScopeOf(mode, frame, dashboardScope({ prompt: promptActive, gate: gateFocus }));
   const shown = frame?.shown ?? placed;
   const inputFocused = frame !== undefined && shown.tab === 'chat' && shown.focus === 'input' && mode.kind === 'browse';
-  const fileChatFocused = frame?.files !== undefined && shown.focus === 'input' && mode.kind === 'browse';
+
+  const fileChatFocused =
+    frame?.files !== undefined && shown.tab === 'files' && shown.focus === 'input' && mode.kind === 'browse';
+
+  const severalPanes = frame !== undefined && frame.panes.length > 1;
   const formTextShown = mode.kind === 'new-task' && isTextStep(mode.step);
 
   const inserting =
@@ -686,7 +693,7 @@ export function App({
     },
     focusChat: () => {
       if (frame !== undefined) {
-        setViewState({ ...frame.shown, tab: 'chat', focus: 'input', scroll: FOLLOW });
+        setViewState(showView(frame.shown, tabs, { view: 'chat', scroll: FOLLOW }));
       }
     },
     moveSelection: delta => {
@@ -841,17 +848,20 @@ export function App({
     },
     showMoreDiff: () => {
       const file = frame?.files?.diff.file;
-      if (frame !== undefined && file !== undefined) {
-        setViewState(showMoreDiff({ ...frame.shown, scroll: frame.scroll }, file));
+      const diff = frame && viewPane(frame, 'files');
+      if (frame !== undefined && diff !== undefined && file !== undefined) {
+        setViewState(showMoreDiff({ ...frame.shown, scroll: diff.scroll }, file));
       }
     },
     focusFileChat: () => {
-      if (frame?.files?.diff.file === undefined) {
+      const diff = frame && viewPane(frame, 'files');
+      if (frame?.files?.diff.file === undefined || diff === undefined) {
         notify('No file selected.');
 
         return;
       }
-      setViewState(openFileChat(frame.shown, { ...frame.focus, viewport: frame.layout.files.diffViewportUnderInput }));
+      const viewport = diff.layout.files.diffViewportUnderInput;
+      setViewState(openFileChat(frame.shown, { ...frame.focus, viewport }));
     },
     openNewTask: () => {
       setPromptTaskId(undefined);
@@ -1106,14 +1116,21 @@ export function App({
   };
 
   const chatInput = (): ReactNode => {
-    if (frame === undefined || viewed === undefined) {
+    const chat = frame && viewPane(frame, 'chat');
+    if (frame === undefined || chat === undefined || viewed === undefined) {
       return null;
     }
-    const box = taskViewPaneBoxes(frame.layout).chatInput;
+    const box = taskViewPaneBoxes(chat.layout).chatInput;
+
+    const focusKey = severalPanes
+      ? keyBindings.firstKey('talk', viewKeyScope(frame.shown))
+      : keyBindings.firstKey('nav-down', 'tabs');
 
     return (
       <ChatInput
         focused={inputFocused}
+        accent={!severalPanes || chat.state.focus === 'input'}
+        focusKey={focusKey}
         persona={messageRecipients(configForTask(app.config, viewed.task), viewed)}
         updatesBrief={promptRoute(viewed.task) === 'brief'}
         draft={chatDraft}
@@ -1130,7 +1147,7 @@ export function App({
 
   const fileChatInput = (): ReactNode => {
     const diff = frame?.files?.diff;
-    const input = frame?.layout.files.input;
+    const input = frame && viewPane(frame, 'files')?.layout.files.input;
     if (viewed === undefined || diff?.file === undefined || input === undefined) {
       return null;
     }
@@ -1252,17 +1269,10 @@ export function App({
     if (frame !== undefined) {
       return (
         <TaskView
-          model={frame.data.model}
-          tabs={frame.tabs}
-          state={approvalFileShown ? withReaderFocused(frame.shown) : frame.shown}
-          layout={frame.layout}
+          frame={frame}
           fileNames={detail.files}
-          lines={frame.lines}
-          scroll={frame.scroll}
-          overview={frame.overview}
-          selectedLinkRow={selectedLinkRow(frame)}
+          readerFocused={approvalFileShown}
           chatInput={chatInput()}
-          files={frame.files}
           fileChatInput={fileChatInput()}
         />
       );
@@ -1297,6 +1307,7 @@ export function App({
             inputEmpty={promptActive && isEmptyDraft(promptDraft)}
             pauseEffect={pauseKeyFooterEffect(current)}
             taskCancellable={current !== undefined && !TERMINAL_STATUSES.has(current.task.status)}
+            severalPanes={severalPanes}
             labels={promptLabels(selectedRoute)}
             {...gateFooter({ mode: mode.kind, scope, target: gateTarget, keyBindings })}
             width={size.columns}

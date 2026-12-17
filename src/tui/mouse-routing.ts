@@ -4,7 +4,7 @@ import type { ViewState } from './task-view/task-view-state.js';
 import type { MouseEvent } from './terminal/mouse-events.js';
 import type { DashboardFrame, ViewFrame } from './view-frame.js';
 
-import { hitTest } from './hit-regions.js';
+import { type HitTarget, hitTest, viewOfPane } from './hit-regions.js';
 import { stepMouse, WHEEL_LINES } from './task-view/task-view-focus.js';
 
 type DividerCommand =
@@ -98,12 +98,21 @@ function routeDashboard(event: MouseEvent, context: MouseRouteContext): MouseCom
   return NONE;
 }
 
+/** The pane whose text the approve prompt scrolls: the Brief text or the Context reader, whichever view has the keys. */
+function isApprovalText(target: HitTarget | undefined, { tab }: ViewState): boolean {
+  if (target?.kind !== 'pane' || (target.pane !== 'brief-text' && target.pane !== 'context-reader')) {
+    return false;
+  }
+
+  return viewOfPane(target.pane) === tab;
+}
+
 function routeApproval(event: MouseEvent, { frame, approvalFileShown }: MouseRouteContext): MouseCommand {
   if (!approvalFileShown || frame === undefined || event.kind !== 'wheel') {
     return NONE;
   }
   const target = hitTest(frame.regions, event);
-  if (target?.kind !== 'pane' || (target.pane !== 'text' && target.pane !== 'context-reader')) {
+  if (!isApprovalText(target, frame.shown)) {
     return NONE;
   }
 

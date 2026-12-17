@@ -20,9 +20,9 @@ export interface OverviewTabProps {
   readonly selectedRow: number | undefined;
   /** Its border is cyan; the selected link is highlighted while its card has the focus. */
   readonly focusedCard: OverviewCard | undefined;
-  /** model.boardsNotice: one yellow row above the cards, cut to the panel; the layout reserves it. */
+  /** One yellow row above the cards, cut to the panel; the layout reserves it. */
   readonly notice: string | undefined;
-  /** The whole panel, which the boxes of `layout` lie in. */
+  /** The cells of the pane, which the boxes of `layout` lie in. */
   readonly panel: ScreenBox;
 }
 

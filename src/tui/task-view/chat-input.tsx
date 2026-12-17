@@ -12,6 +12,10 @@ import { TextViewport } from '../text/text-viewport.js';
 export interface ChatInputProps {
   /** Takes keys only when true (focus 'input' and no other mode open). */
   readonly focused: boolean;
+  /** Cyan border. */
+  readonly accent: boolean;
+  /** The key that gives the input the keys, named in the idle placeholder; undefined when none does. */
+  readonly focusKey: string | undefined;
   /** messageRecipients, named in the placeholder; undefined for a stage without personas. */
   readonly persona: string | undefined;
   /** The text goes to the brief agent, so the placeholder is BRIEF_PROMPT_HINT. */
@@ -46,15 +50,13 @@ function focusedPlaceholder({ persona, updatesBrief }: Destination): string {
   return persona === undefined ? 'type a message' : `type a message to ${persona}`;
 }
 
-/** The message input pinned under the Chat history: a cyan round box that shows the end of the draft. */
+/** The message input pinned under the Chat history: a round box that shows the end of the draft. */
 export function ChatInput(props: ChatInputProps) {
-  const { focused, draft, onDraftChange, onSubmit, onKeyAction, width, height } = props;
+  const { focused, accent, focusKey, draft, onDraftChange, onSubmit, onKeyAction, width, height } = props;
   const keyBindings = useKeyBindings();
   const textWidth = innerWidth(width);
 
-  const placeholder = focused
-    ? focusedPlaceholder(props)
-    : idlePlaceholder(props, keyBindings.firstKey('nav-down', 'tabs'));
+  const placeholder = focused ? focusedPlaceholder(props) : idlePlaceholder(props, focusKey);
 
   useLineInputKeys({
     keyBindings,
@@ -71,7 +73,7 @@ export function ChatInput(props: ChatInputProps) {
   const lines = lineInputLines({ ...draft, placeholder, focused, width: textWidth, rows });
 
   return (
-    <Card focused width={width} height={height}>
+    <Card focused={accent} width={width} height={height}>
       <TextViewport lines={lines} scroll={0} height={rows} emptyText="" position={false} />
     </Card>
   );

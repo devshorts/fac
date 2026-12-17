@@ -3,18 +3,20 @@ import { describe, expect, it } from 'vitest';
 import type { LayoutNode, UiLayout } from './layout-schema.js';
 import type { WidgetCatalog, WidgetId } from './widget-catalog.js';
 
-import { column, pane, row, TWO_VIEW_LOG_CATALOG } from '../../testing/layout-trees.js';
+import { column, DEFAULT_TABS, pane, row, TWO_VIEW_LOG_CATALOG } from '../../testing/layout-trees.js';
+import { requiredValue } from '../../testing/required-value.js';
 import {
   type Box,
   dashboardBodyRows,
   panelTop,
+  taskPanelBox,
   taskPanelRows,
-  taskViewLayout,
-  taskViewPaneBoxes,
   type TerminalSize,
 } from '../screen-layout.js';
+import { INITIAL_VIEW } from '../task-view/task-view-state.js';
+import { shownCards } from '../task-view/task-view-tabs.js';
 import { DEFAULT_LAYOUT } from './default-layout.js';
-import { rowColumns, screenBoxes, type ScreenBoxes } from './screen-boxes.js';
+import { leafBoxes, rowColumns, screenBoxes, type ScreenBoxes } from './screen-boxes.js';
 
 const LIST = pane('task-list');
 const DETAIL = pane('task-detail');
@@ -187,15 +189,14 @@ describe('screenBoxes', () => {
   });
 
   it.each([8, 12, 24, 40, 60].flatMap(rows => ([2, 3] as const).map(headerRows => ({ rows, headerRows }))))(
-    "gives the task view the area of today's panel at $rows rows, header $headerRows",
+    'gives the task view the area under its tab strip at $rows rows, header $headerRows',
     ({ rows, headerRows }) => {
       const size = { columns: 100, rows };
       const layout = { ...DEFAULT_LAYOUT, taskView: pane('chat') };
 
       const boxes = screenBoxes({ layout, screen: 'taskView', size, headerRows });
 
-      const today = taskViewPaneBoxes(taskViewLayout({ ...size, headerRows, fileNames: [] }));
-      expect(boxOf(boxes, 'chat')).toEqual(today.panel);
+      expect(boxOf(boxes, 'chat')).toEqual(taskPanelBox(size, headerRows));
     }
   );
 
@@ -260,6 +261,53 @@ describe('screenBoxes', () => {
 
     expect(boxes.panes.map(found => found.box.height)).toEqual([0, 1]);
     expect(boxes.dividers).toEqual([]);
+  });
+});
+
+describe('leafBoxes', () => {
+  const CARDS = requiredValue(shownCards(DEFAULT_TABS, INITIAL_VIEW), 'default cards').node;
+  const isCards = (node: LayoutNode) => node === CARDS;
+
+  const trees = [
+    { name: 'views in a row', node: row(pane('chat'), pane('log')) },
+    { name: 'a column beside a view', node: row(column(pane('brief'), pane('log')), pane('chat')) },
+    { name: 'cards beside two views', node: row(CARDS, column(pane('files'), pane('chat'))) },
+    { name: 'cards over a view', node: column(CARDS, pane('chat'), { ratio: 0.3 }) },
+  ];
+
+  it.each(trees.flatMap(tree => SIZES.map(size => ({ ...tree, ...size }))))(
+    'fills the area with the leaves at $columns x $rows: $name',
+    ({ node, columns, rows }) => {
+      const area = taskPanelBox({ columns, rows }, 3);
+
+      const leaves = leafBoxes({ node, box: area }, isCards);
+
+      expect(
+        fillsExactly(
+          leaves.map(leaf => leaf.box),
+          area
+        )
+      ).toBe(true);
+    }
+  );
+
+  it('names the leaves in tree order, an accepted split as one', () => {
+    const [chat, log] = [pane('chat'), pane('log')];
+
+    const leaves = leafBoxes(
+      { node: row(chat, column(CARDS, log)), box: { x: 0, y: 5, width: 160, height: 50 } },
+      isCards
+    );
+
+    expect(leaves.map(leaf => leaf.node)).toEqual([chat, CARDS, log]);
+  });
+
+  it('leaves Chat its rows under cards that page', () => {
+    const area = taskPanelBox({ columns: 80, rows: 24 }, 3);
+
+    const [, chat] = leafBoxes({ node: column(CARDS, pane('chat')), box: area }, isCards);
+
+    expect(chat?.box.height).toBeGreaterThanOrEqual(6);
   });
 });
 

@@ -34,6 +34,7 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
   delete parsed.vars?.deploy;
   delete parsed.vars?.check;
   delete parsed.vars?.mergeCheck;
+  delete parsed.vars?.allowUnsignedCommits;
   const ci = parsed.stages.find(stage => stage.name === 'ci');
   if (ci !== undefined) {
     delete ci.gate;
@@ -43,7 +44,7 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
 }
 
 describe("this repo's .factory against the shipped defaults", () => {
-  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, maxParallel, tui, vars.deploy, vars.check, vars.mergeCheck and the ci gate', () => {
+  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, maxParallel, tui, vars.deploy, vars.check, vars.mergeCheck, vars.allowUnsignedCommits and the ci gate', () => {
     expect(sharedWorkflow(repoFactoryDir)).toEqual(sharedWorkflow(defaultsDir));
   });
 

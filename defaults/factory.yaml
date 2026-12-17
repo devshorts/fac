@@ -93,6 +93,9 @@ vars:
   # install what it needs. CI ran against an older base, so this catches two merges that break the base
   # together. Leave empty to merge without it.
   mergeCheck: ''
+  # 'true' lets the builder and ci-shepherd commit unsigned when commit signing fails, instead of
+  # stopping the task. Leave empty to stop on any signing failure.
+  allowUnsignedCommits: ''
 
 stages:
   - name: intake

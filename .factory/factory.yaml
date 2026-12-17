@@ -88,6 +88,8 @@ vars:
   check: 'pnpm check && pnpm build'
   # The merge stage runs this on the branch rebased onto the latest main, right before it merges.
   mergeCheck: 'pnpm install --frozen-lockfile --prefer-offline --silent && pnpm typecheck'
+  # Commit unsigned when 1Password stops signing, so tasks keep moving overnight.
+  allowUnsignedCommits: 'true'
 
 stages:
   - name: intake

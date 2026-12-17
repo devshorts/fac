@@ -44,8 +44,10 @@ prompt: |
      pushed, except for the rebase onto `origin/<FAC_BASE_BRANCH>` described above.
 
   If `git commit` or `git push` fails for any reason but the network, stop at that first failure. Do not
-  retry, wait or work around it: no `--no-verify` or other option that skips a check or signing, and no
-  git config change. A network failure is a name that does not resolve, a refused or reset connection, a
+  retry, wait or work around it: no `--no-verify` or other option that skips a check, and no git config
+  change. One exception: when `$FAC_VAR_ALLOW_UNSIGNED_COMMITS` is `true` and `git commit` fails while
+  signing (git prints `failed to write commit object` after an error from the signing program), commit again once with
+  `git -c commit.gpgsign=false commit ...` and say in your final message that the commit is unsigned. A network failure is a name that does not resolve, a refused or reset connection, a
   timeout, or a 5xx answer from the remote: try again at most twice, a few seconds apart, then stop the
   same way. To stop, leave your work in place and end your final message with this line, which makes fac
   stop the task for a person:

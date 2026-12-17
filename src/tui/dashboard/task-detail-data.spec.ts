@@ -100,6 +100,23 @@ describe('the reply of the agent that updates the brief', () => {
   });
 });
 
+describe('the links of a task made from a ticket', () => {
+  it('include the ticket', () => {
+    const { h } = new BriefFixture();
+    const ticket = { source: 'Linear', id: 'ENG-123', url: 'https://linear.app/acme/issue/ENG-123' };
+    const { task } = h.app.newTask({ title: 'Fix login', brief: '', after: [], hold: { source: 'cli' }, ticket });
+
+    const pane = readDetailPane(h.app, {
+      view: h.app.getTask(task.id),
+      files: [],
+      chats: new RunChatCache(h.app),
+      links: new RunLogLinkScanner(h.app),
+    });
+
+    expect(pane.artifacts.links).toEqual([{ label: 'Linear ENG-123', url: ticket.url }]);
+  });
+});
+
 describe('the log title', () => {
   function logTitle(run: Partial<RunRecord>): string {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-log-title-'));

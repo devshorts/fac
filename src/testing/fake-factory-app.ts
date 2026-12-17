@@ -31,6 +31,7 @@ import type {
   TaskSizing,
   TaskState,
   TaskStatus,
+  TicketRef,
 } from '../tasks/task-state.js';
 
 import { type FactoryConfig, PersonaSchema, type Workflow, WorkflowSchema } from '../config/schema.js';
@@ -68,6 +69,7 @@ export interface TaskViewOptions {
   stageHold?: StageHold;
   heldSince?: string;
   parent?: string;
+  ticket?: TicketRef;
   hold?: Hold;
   loops?: TaskState['loops'];
   lastFailure?: StageFailure;
@@ -110,6 +112,7 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
       ...(options.queueRank === undefined ? {} : { queueRank: options.queueRank }),
       dependsOn: options.dependsOn ?? [],
       ...(options.parent === undefined ? {} : { parent: options.parent }),
+      ...(options.ticket === undefined ? {} : { ticket: options.ticket }),
       ...(options.hold === undefined ? {} : { hold: options.hold }),
       createdAt: CREATED_AT,
       updatedAt: options.updatedAt ?? CREATED_AT,

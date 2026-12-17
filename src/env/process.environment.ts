@@ -1,7 +1,8 @@
 export interface CliEnvironment {
   readonly editor: string;
   readonly xdgConfigHome: string | undefined;
-  /** Everything fac was started with. */
+  readonly linearApiKey: string | undefined;
+  /** Everything fac was started with but LINEAR_API_KEY. */
   readonly childEnvironment: NodeJS.ProcessEnv;
 }
 
@@ -20,12 +21,23 @@ export function processEnvironment(): NodeJS.ProcessEnv {
   return process.env;
 }
 
+/** Removes LINEAR_API_KEY from `environment` and returns it trimmed; undefined when unset or blank. */
+export function takeLinearApiKey(environment: NodeJS.ProcessEnv): string | undefined {
+  const key = environment.LINEAR_API_KEY?.trim();
+  delete environment.LINEAR_API_KEY;
+
+  return key === '' ? undefined : key;
+}
+
+/** Takes LINEAR_API_KEY out of process.env, so no child process inherits it. */
 export function cliEnvironment(): CliEnvironment {
   const source = processEnvironment();
+  const linearApiKey = takeLinearApiKey(source);
 
   return {
     editor: resolveEditor(source),
     xdgConfigHome: source.XDG_CONFIG_HOME,
+    linearApiKey,
     childEnvironment: source,
   };
 }

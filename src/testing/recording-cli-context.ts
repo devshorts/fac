@@ -5,6 +5,7 @@ import type { CliContext, CliIo, InitOutcome } from '../cli/cli-context.js';
 import type { FactoryAppApi, ResumeTarget } from '../engine/engine-contracts.js';
 import type { GitCommandResult } from '../git/teed-git-command.js';
 import type { UserConfigPaths } from '../paths/user-config-paths.js';
+import type { TicketSource } from '../tickets/ticket-source.js';
 
 import { processEnvironment } from '../env/process.environment.js';
 import { runTeedGit } from '../git/teed-git-command.js';
@@ -24,6 +25,15 @@ export class RecordingCliContext implements CliContext {
   readonly out: string[] = [];
   /** The ms of each sleep, which returns at once. */
   readonly sleeps: number[] = [];
+
+  get linearTickets(): TicketSource {
+    if (this.options.linearTickets === undefined) {
+      throw new Error('RecordingCliContext has no Linear tickets');
+    }
+
+    return this.options.linearTickets;
+  }
+
   get userConfig(): UserConfigPaths {
     if (this.options.userConfig === undefined) {
       throw new Error('RecordingCliContext has no user config');
@@ -44,7 +54,7 @@ export class RecordingCliContext implements CliContext {
 
   /**
    * app may be a function, called on the first openApp, for an app that can only open after initRepo.
-   * isTerminal defaults to false, like piped output; initRepo, userConfig and runGit throw
+   * isTerminal defaults to false, like piped output; initRepo, userConfig, linearTickets and runGit throw
    * unless given; cwd is where runGit runs the real git.
    */
   constructor(
@@ -53,6 +63,7 @@ export class RecordingCliContext implements CliContext {
       isTerminal?: boolean;
       initRepo?: (force: boolean) => InitOutcome;
       userConfig?: UserConfigPaths;
+      linearTickets?: TicketSource;
       cwd?: string;
     } = {}
   ) {

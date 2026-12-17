@@ -2,6 +2,7 @@ import type { CliContext, InitOutcome } from '../cli/cli-context.js';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import type { GitCommandResult } from '../git/teed-git-command.js';
 import type { UserConfigPaths } from '../paths/user-config-paths.js';
+import type { TicketSource } from '../tickets/ticket-source.js';
 import type { WebHost } from '../web/web-host.js';
 
 import { writeFileUnder } from '../cli/file-writer.js';
@@ -21,6 +22,10 @@ export class CapturingCliContext implements CliContext {
     isTerminal: false,
   };
   readonly outLines: string[] = [];
+
+  get linearTickets(): TicketSource {
+    throw new Error('CapturingCliContext: linearTickets is not used');
+  }
 
   /** Everything printed to stdout, joined by newlines. */
   get output(): string {

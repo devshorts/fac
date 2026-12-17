@@ -5,7 +5,7 @@ import type { FactoryConfig, TaskSize } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { GitService } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
-import type { Hold, TaskKind, TaskState } from '../tasks/task-state.js';
+import type { Hold, TaskKind, TaskState, TicketRef } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 
 import { snapshotFactoryDir } from '../onboard/factory-snapshot.js';
@@ -34,6 +34,7 @@ export interface NewTaskPlan {
   hold?: Hold;
   parent?: string;
   partFile?: string;
+  ticket?: TicketRef;
 }
 
 type QueueFields = Pick<NewTaskPlan, 'dependsOn' | 'hold' | 'queueRank' | 'size'>;
@@ -98,6 +99,7 @@ export class TaskCreator {
         baseRef,
         ...(plan.parent === undefined ? {} : { parent: plan.parent }),
         ...(plan.partFile === undefined ? {} : { partFile: plan.partFile }),
+        ...(plan.ticket === undefined ? {} : { ticket: plan.ticket }),
       },
       plan
     );
@@ -131,7 +133,10 @@ export class TaskCreator {
   }
 
   private initialState(
-    input: Pick<TaskState, 'baseRef' | 'branch' | 'id' | 'kind' | 'parent' | 'partFile' | 'title' | 'worktree'>,
+    input: Pick<
+      TaskState,
+      'baseRef' | 'branch' | 'id' | 'kind' | 'parent' | 'partFile' | 'ticket' | 'title' | 'worktree'
+    >,
     queue: QueueFields
   ): TaskState {
     const first = configForTask(this.deps.config, input).workflow.stages[0];

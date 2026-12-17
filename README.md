@@ -627,8 +627,15 @@ fac queue hold T-014 --reason "waits for design"
 fac queue release T-014
 fac new "Add export" --after T-008 --hold  # queue a task that waits and is held
 fac new "Add export API" --parent T-008    # queue a part of T-008
+fac --linear ENG-123                       # queue a task from a Linear ticket
 fac pause T-001 --reason "waits for T-011" # the note records who paused and why
 ```
+
+`fac --linear <ticket>` makes the ticket's title the task's title and its description the brief, then queues the task as
+`fac new` does. It takes `--hold`, `--no-start`, `--after`, `--parent` and `--size`. The ticket link shows with the task's
+other links in the TUI and `fac web`, and as `ticket` in `fac status <id>`. Put a Linear personal API key in
+`LINEAR_API_KEY`. fac removes that variable from its own environment at the start, so agents, stage commands and the
+editor do not receive it; an agent that needs a Linear key must get it another way.
 
 `fac queue after` works on every task that is not done, cancelled or split. A task that has already started goes on
 up to its next stage with `waitForDependencies: true`, the merge stage in the shipped workflow. There it waits in the

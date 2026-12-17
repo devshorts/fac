@@ -1,4 +1,4 @@
-import type { Command } from 'commander';
+import { type Command, Option } from 'commander';
 
 import { FactoryError } from '../engine/errors.js';
 
@@ -17,6 +17,8 @@ export interface OptionSpec {
   readonly description: string;
   /** The option may repeat; its values collect into a string[] read with Invocation.optionList. */
   readonly repeatable?: true;
+  /** Accepted but left out of help. */
+  readonly hidden?: true;
 }
 
 export interface ExampleSpec {
@@ -98,6 +100,16 @@ export function formatExamples(examples: readonly ExampleSpec[]): string {
   return `\nExamples:\n${body}\n`;
 }
 
+export function addOptions(command: Command, options: readonly OptionSpec[]): void {
+  for (const spec of options) {
+    const option = new Option(spec.flags, spec.description).hideHelp(spec.hidden === true);
+    if (spec.repeatable === true) {
+      option.default([]).argParser(collect);
+    }
+    command.addOption(option);
+  }
+}
+
 export function registerCommand(program: Command, spec: CommandSpec): Command {
   const command = program.command(spec.name).description(spec.description).helpGroup(`${spec.group}:`);
 
@@ -105,13 +117,7 @@ export function registerCommand(program: Command, spec: CommandSpec): Command {
     command.argument(argument.syntax, argument.description);
   }
 
-  for (const option of spec.options ?? []) {
-    if (option.repeatable === true) {
-      command.option(option.flags, option.description, collect, []);
-    } else {
-      command.option(option.flags, option.description);
-    }
-  }
+  addOptions(command, spec.options ?? []);
   command.addHelpText('after', formatExamples(spec.examples));
 
   command.action(async () => {

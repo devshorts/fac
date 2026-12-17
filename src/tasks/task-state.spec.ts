@@ -9,6 +9,7 @@ import {
   RunRecordSchema,
   TaskStatusSchema,
   TERMINAL_STATUSES,
+  TicketRefSchema,
 } from './task-state.js';
 
 describe('holdOf', () => {
@@ -48,6 +49,15 @@ describe('RunRecordSchema', () => {
 
     expect(RunRecordSchema.parse(run)).toEqual(run);
   });
+});
+
+describe('TicketRefSchema', () => {
+  it.each(['javascript:alert(1)', 'file:///etc/passwd', 'https://linear.app/a b', ''])(
+    'rejects a ticket url that is not http(s): "%s"',
+    url => {
+      expect(TicketRefSchema.safeParse({ source: 'Linear', id: 'ENG-123', url }).success).toBe(false);
+    }
+  );
 });
 
 describe('InboxEventSchema', () => {

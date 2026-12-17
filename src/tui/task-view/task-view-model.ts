@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 
 import type { ConfiguredWorkflow } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
-import type { InboxEvent } from '../../tasks/task-state.js';
+import type { InboxEvent, TicketRef } from '../../tasks/task-state.js';
 import type { ChatBlock, ChatEntry } from '../../views/chat-model.js';
 import type { PullRequestRef } from '../../views/pull-request-ref.js';
 import type { TaskViewLayout } from '../screen-layout.js';
@@ -99,6 +99,7 @@ export function buildArtifactsSummary(request: {
   facts: readonly TaskFact[];
   /** The canvas link recorded by `fac artifact`. */
   canvasUrl: string | undefined;
+  ticket: TicketRef | undefined;
   /** Absolute task folder, for design file urls. */
   taskDir: string;
   files: readonly TaskFileLines[];
@@ -107,6 +108,7 @@ export function buildArtifactsSummary(request: {
 }): ArtifactsSummary {
   const found = findTaskLinks({
     artifactUrl: request.canvasUrl,
+    ticket: request.ticket,
     files: request.files,
     chat: request.chat,
     runLogLinks: request.runLogLinks,
@@ -213,6 +215,7 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
       branch: sources.view.task.branch,
       facts: taskFacts(sources.view),
       canvasUrl: sources.view.artifactUrl,
+      ticket: sources.view.task.ticket,
       taskDir: sources.taskDir,
       files: sources.files,
       chat: entries,

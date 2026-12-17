@@ -82,6 +82,7 @@ describes. Approving copies the drafts into `.factory/`; after that, suggest the
 fac new "<title>" --brief "<what and why>"
 fac new "<title>" --brief-file <path>
 fac new "<title>" --size small|medium|large
+fac --linear <ticket>                      # title and brief from a Linear ticket, e.g. ENG-123; needs LINEAR_API_KEY
 ```
 
 Write the brief from what the user told you: the problem, the desired behaviour, and any

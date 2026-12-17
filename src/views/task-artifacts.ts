@@ -1,4 +1,5 @@
 import type { TaskView } from '../engine/task-view.js';
+import type { TicketRef } from '../tasks/task-state.js';
 import type { ChatEntry } from './chat-model.js';
 
 import { findPullRequest, type PullRequestRef } from './pull-request-ref.js';
@@ -60,9 +61,14 @@ function recordedArtifacts(artifactUrl: string | undefined): Artifact[] {
   return artifactUrl === undefined ? [] : [{ label: 'design canvas', url: artifactUrl }];
 }
 
-/** Where a task's artifacts come from: the recorded canvas link, the task files and the chat. */
+function ticketArtifacts(ticket: TicketRef | undefined): Artifact[] {
+  return ticket === undefined ? [] : [{ label: `${ticket.source} ${ticket.id}`, url: ticket.url }];
+}
+
+/** Where a task's artifacts come from: the recorded canvas link, its ticket, the task files and the chat. */
 export interface TaskArtifactSources {
   readonly artifactUrl: TaskView['artifactUrl'];
+  readonly ticket: TicketRef | undefined;
   readonly files: readonly TaskFileLines[];
   readonly chat: readonly ChatEntry[];
 }
@@ -80,9 +86,13 @@ export function taskTextSources(files: readonly TaskFileLines[], chat: readonly 
   return [...fromFiles, ...fromAgents];
 }
 
-/** The recorded canvas link, then artifacts in the task files, then in the agents' replies; first mention wins. */
-export function findTaskArtifacts({ artifactUrl, files, chat }: TaskArtifactSources): Artifact[] {
-  return dedupeArtifacts([...recordedArtifacts(artifactUrl), ...findArtifacts(taskTextSources(files, chat))]);
+/** The recorded canvas link, the ticket, then artifacts in the task files and the agents' replies; first mention wins. */
+export function findTaskArtifacts({ artifactUrl, ticket, files, chat }: TaskArtifactSources): Artifact[] {
+  return dedupeArtifacts([
+    ...recordedArtifacts(artifactUrl),
+    ...ticketArtifacts(ticket),
+    ...findArtifacts(taskTextSources(files, chat)),
+  ]);
 }
 
 /** A task's pull request and its links. */

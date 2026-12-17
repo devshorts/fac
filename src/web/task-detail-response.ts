@@ -36,7 +36,7 @@ export function buildTaskDetailResponse(
     ...buildTaskRow(app, logs, source),
     briefMarkdown: linesOfTaskFile(files, TASK_BRIEF_FILE).slice(0, BRIEF_LINES).join('\n'),
     files: files.map(file => file.name),
-    artifacts: findTaskArtifacts({ artifactUrl: view.artifactUrl, files, chat }),
+    artifacts: findTaskArtifacts({ artifactUrl: view.artifactUrl, ticket: task.ticket, files, chat }),
     decisions: buildDecisions(buildDecisionLog(task.id, events), linesOfTaskFile(files, DECISIONS_FILE)),
     chatTail: chat.slice(-CHAT_TAIL_ENTRIES),
     stats: taskStats(

@@ -5,11 +5,19 @@ import type { CliContext } from './cli-context.js';
 import { FactoryError } from '../engine/errors.js';
 import { KeybindingsFile } from '../tui/keybindings-file.js';
 import { UserConfigFile } from '../tui/user-config-file.js';
-import { type CommandSpec, type ExampleSpec, formatExamples, registerCommand } from './command-spec.js';
+import {
+  addOptions,
+  type CommandSpec,
+  type ExampleSpec,
+  formatExamples,
+  Invocation,
+  registerCommand,
+} from './command-spec.js';
 import { everydayCommands } from './everyday-commands.js';
 import { helpCommand } from './help-command.js';
 import { inspectCommands } from './inspect-commands.js';
 import { internalCommands } from './internal-commands.js';
+import { createTaskFromLinear, LINEAR_OPTIONS, rejectBeforeCommand, requireLinear } from './linear-option.js';
 import { queueCommand } from './queue-commands.js';
 import { steeringCommands } from './steering-commands.js';
 
@@ -26,6 +34,12 @@ const ROOT_EXAMPLES: readonly ExampleSpec[] = [
   { run: 'fac', explain: 'Open the dashboard (press ? inside for keys)' },
   { run: 'fac init', explain: 'Set up .factory/ in this repo' },
   { run: 'fac new Add CSV export to reports', explain: 'Queue a task; it starts when a slot is free' },
+  { run: 'fac --linear ENG-123', explain: 'Queue a task from a Linear ticket; needs LINEAR_API_KEY' },
+  {
+    run: 'fac --linear ENG-123 --size small --after T-008 --parent T-007',
+    explain: 'Schedule and size it as fac new does',
+  },
+  { run: 'fac --linear ENG-123 --hold', explain: 'Queue it held until you release it; --no-start does the same' },
   { run: 'fac queue', explain: 'List unstarted tasks in the order fac will start them' },
   { run: 'fac help new', explain: 'Help and examples for one command' },
 ];
@@ -40,6 +54,13 @@ export function allCommandSpecs(context: CliContext): CommandSpec[] {
   ];
 }
 
+async function openDashboard(context: CliContext): Promise<void> {
+  const keyBindings = new KeybindingsFile(context.userConfig.keybindingsFile).load();
+  const { editMode } = new UserConfigFile(context.userConfig.configFile).load();
+  const app = await context.openApp();
+  await context.launchTui(app, { startedFromQueue: app.startQueued(), keyBindings, editMode });
+}
+
 export function buildProgram(context: CliContext): Command {
   const program = new Command('fac')
     .description('A per-repo software factory: agents take a task from idea to merged PR while you steer.')
@@ -47,15 +68,25 @@ export function buildProgram(context: CliContext): Command {
     .helpCommand(false)
     .showHelpAfterError('(run `fac help` for usage)');
 
+  addOptions(program, LINEAR_OPTIONS);
+
+  program.hook('preSubcommand', (_program, command) => {
+    rejectBeforeCommand(Invocation.of(program), command.name());
+  });
+
   program.allowExcessArguments(true).action(async () => {
     const [unknown] = program.args;
     if (unknown !== undefined) {
       throw new FactoryError(`Unknown command "${unknown}". Run \`fac help\` for the list of commands.`);
     }
-    const keyBindings = new KeybindingsFile(context.userConfig.keybindingsFile).load();
-    const { editMode } = new UserConfigFile(context.userConfig.configFile).load();
-    const app = await context.openApp();
-    await context.launchTui(app, { startedFromQueue: app.startQueued(), keyBindings, editMode });
+    const invocation = Invocation.of(program);
+    if (invocation.isGiven('linear')) {
+      await createTaskFromLinear(context, invocation);
+
+      return;
+    }
+    requireLinear(invocation);
+    await openDashboard(context);
   });
 
   program.addHelpText('after', `${HOW_IT_WORKS}${formatExamples(ROOT_EXAMPLES)}`);
@@ -63,6 +94,10 @@ export function buildProgram(context: CliContext): Command {
   for (const spec of [...allCommandSpecs(context), helpCommand(program)]) {
     registerCommand(program, spec);
   }
+
+  // Options after a command name are the command's own, as in `fac new X --hold`. Set once the commands exist, because
+  // they would inherit it.
+  program.enablePositionalOptions();
 
   return program;
 }

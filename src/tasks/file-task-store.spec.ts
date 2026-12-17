@@ -236,6 +236,16 @@ describe('FileTaskStore', () => {
       expect(store.load(id).stack).toEqual(stack);
     });
 
+    it('round-trips a ticket', () => {
+      const id = store.allocateId();
+      const ticket = { source: 'Linear', id: 'ENG-123', url: 'https://linear.app/acme/issue/ENG-123/fix-login' };
+      const state: TaskState = { ...sampleState(id), ticket };
+
+      store.init(state);
+
+      expect(store.load(id)).toEqual(state);
+    });
+
     it('round-trips a parent', () => {
       const id = store.allocateId();
       const state: TaskState = { ...sampleState(id), parent: 'T-008' };

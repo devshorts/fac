@@ -10,7 +10,7 @@ import type { DecisionEntry } from '../tasks/decision-log.js';
 import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { SplitProposal } from '../tasks/split-proposal.js';
 import type { TaskFamily } from '../tasks/task-family.js';
-import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState } from '../tasks/task-state.js';
+import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState, TicketRef } from '../tasks/task-state.js';
 import type { ResumeTarget } from './resume-target.js';
 import type { StackLinkReport } from './stack-linker.js';
 import type { TaskView } from './task-view.js';
@@ -228,6 +228,8 @@ export interface NewTaskInput {
   parent?: string;
   /** File in the parent's task folder that the new task is made from. */
   partFile?: string;
+  /** The ticket the new task is made from. */
+  ticket?: TicketRef;
 }
 
 export interface NewTaskResult {

@@ -47,6 +47,7 @@ describe('buildArtifactsSummary', () => {
     branch: 'factory/T-001',
     facts: [],
     canvasUrl: undefined,
+    ticket: undefined,
     taskDir: '/repo/.factory/tasks/T-001',
     files: [],
     chat: [],
@@ -296,6 +297,15 @@ describe('buildTaskViewModel', () => {
 
     expect(buildTaskViewModel(sources({ view, runChats: [] })).artifacts.links).toEqual([
       { label: 'design canvas', url: 'https://claude.ai/artifact/abc' },
+    ]);
+  });
+
+  it('lists the ticket the task was made from', () => {
+    const ticket = { source: 'Linear', id: 'ENG-123', url: 'https://linear.app/acme/issue/ENG-123' };
+    const view = taskView('T-001', { status: 'ready', ticket });
+
+    expect(buildTaskViewModel(sources({ view, files: [], runChats: [] })).artifacts.links).toEqual([
+      { label: 'Linear ENG-123', url: ticket.url },
     ]);
   });
 

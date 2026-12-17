@@ -125,6 +125,13 @@ describe('buildTaskDetailResponse over files', () => {
     ]);
   });
 
+  it('lists the ticket the task was made from', () => {
+    const ticket = { source: 'Linear', id: 'ENG-123', url: 'https://linear.app/acme/issue/ENG-123' };
+    app = new FakeFactoryApp(app.paths, [taskView('T-001', { status: 'ready', ticket })]);
+
+    expect(detail().artifacts).toEqual([{ label: 'Linear ENG-123', url: ticket.url }]);
+  });
+
   it('orders the stats and timeline of an onboard task by the onboarding workflow', () => {
     const config = { ...tuiTestConfig(), personas: ShippedConfig.load().personas };
 

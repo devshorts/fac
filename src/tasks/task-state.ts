@@ -205,6 +205,16 @@ export const TaskStackSchema = z.strictObject({
 });
 export type TaskStack = z.infer<typeof TaskStackSchema>;
 
+/** A ticket in another system, such as an issue tracker. */
+export const TicketRefSchema = z.strictObject({
+  /** Name of the ticket source, shown before the id, e.g. "Linear". */
+  source: z.string().min(1),
+  /** The ticket's own id, e.g. "ENG-123". */
+  id: z.string().min(1),
+  url: z.string().regex(/^https?:\/\/[\x21-\x7E]+$/),
+});
+export type TicketRef = z.infer<typeof TicketRefSchema>;
+
 export const TaskStateSchema = z.strictObject({
   id: TaskIdSchema,
   title: z.string(),
@@ -268,6 +278,8 @@ export const TaskStateSchema = z.strictObject({
   parent: TaskIdSchema.optional(),
   /** File in the parent's task folder that `fac queue-parts` made this task from, e.g. part-2.md. */
   partFile: z.string().min(1).optional(),
+  /** The ticket the task was made from. */
+  ticket: TicketRefSchema.optional(),
   /** Present while the task is held in the queue; absent means eligible. */
   hold: HoldSchema.optional(),
   createdAt: z.string(),

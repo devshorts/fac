@@ -1,6 +1,7 @@
 import type { FactoryAppApi, ResumeTarget } from '../engine/engine-contracts.js';
 import type { GitCommandResult } from '../git/teed-git-command.js';
 import type { UserConfigPaths } from '../paths/user-config-paths.js';
+import type { TicketSource } from '../tickets/ticket-source.js';
 import type { TuiLaunch } from '../tui/launch-tui.js';
 import type { WebHost } from '../web/web-host.js';
 
@@ -22,6 +23,8 @@ export interface CliContext {
   readonly io: CliIo;
   openApp(): Promise<FactoryAppApi>;
   initRepo(force: boolean): InitOutcome;
+  /** Where `fac --linear` reads tickets. */
+  readonly linearTickets: TicketSource;
   launchTui(app: FactoryAppApi, launch: TuiLaunch): Promise<void>;
   /** The user's config files, outside any repo. */
   readonly userConfig: UserConfigPaths;

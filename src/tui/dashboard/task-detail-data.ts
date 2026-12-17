@@ -143,6 +143,7 @@ export function readDetailPane(
     ),
     artifacts: findTaskLinks({
       artifactUrl: request.view.artifactUrl,
+      ticket: task.ticket,
       files,
       chat: [],
       runLogLinks: request.links.read(task.id, task.runs),

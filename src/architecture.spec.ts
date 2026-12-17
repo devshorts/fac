@@ -44,6 +44,12 @@ describe('reading diffs', () => {
   });
 });
 
+describe('ticket sources', () => {
+  it('names the Linear SDK in one module', () => {
+    expect(filesMatching('', /'@linear\/sdk'/)).toEqual(['src/tickets/linear-ticket-source.ts']);
+  });
+});
+
 describe('the layers', () => {
   it('keeps the engine and git below the views', () => {
     expect([

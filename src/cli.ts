@@ -24,6 +24,7 @@ import { FactoryPaths } from './paths/factory-paths.js';
 import { UserConfigPaths } from './paths/user-config-paths.js';
 import { type LinkOpener, systemLinkOpener } from './process/link-opener.js';
 import { probePid } from './tasks/pid-lock-file.js';
+import { LinearTicketSource } from './tickets/linear-ticket-source.js';
 import { launchTui } from './tui/launch-tui.js';
 import { WebRecordFile } from './web/web-record-file.js';
 import { webUiDir } from './web/web-server.js';
@@ -96,7 +97,7 @@ function openFactoryApp(...args: Parameters<typeof FactoryApp.open>): FactoryApp
 function createContext(cwd: string): CliContext {
   let app: Promise<FactoryAppApi> | undefined;
   const cliArgv = [process.execPath, fileURLToPath(import.meta.url)];
-  const { childEnvironment, editor, xdgConfigHome } = cliEnvironment();
+  const { childEnvironment, editor, linearApiKey, xdgConfigHome } = cliEnvironment();
   const linkOpener = systemLinkOpener(process.platform, childEnvironment);
   const userConfig = UserConfigPaths.resolve({ xdgConfigHome, home: os.homedir() });
 
@@ -112,6 +113,7 @@ function createContext(cwd: string): CliContext {
 
       return { repoRoot, ...initFactory(new FactoryPaths(repoRoot), { force }) };
     },
+    linearTickets: new LinearTicketSource({ apiKey: linearApiKey }),
     userConfig,
     launchTui: (opened, launch) =>
       launchTui(opened, {

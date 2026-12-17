@@ -19,6 +19,7 @@ const unusedContext: CliContext = {
   initRepo: () => {
     throw new Error('not used');
   },
+  linearTickets: { read: () => Promise.reject(new Error('not used')) },
   launchTui: () => Promise.reject(new Error('not used')),
   userConfig: new UserConfigPaths('/not-used'),
   runInteractive: () => 0,
@@ -162,7 +163,7 @@ describe('fac help', () => {
     await expect(helpProgram.parseAsync(['help', 'bogus'], { from: 'user' })).rejects.toThrow(FactoryError);
   });
 
-  it.each(descendants(program).map(command => [pathOf(command), command] as const))(
+  it.each([program, ...descendants(program)].map(command => [pathOf(command), command] as const))(
     '%s has a description, described arguments and options, and examples that use every option',
     (_name, command) => {
       const help = helpOf(command);
@@ -174,7 +175,7 @@ describe('fac help', () => {
         expect(argument.description.length, `${argument.name()} has no description`).toBeGreaterThan(0);
       }
 
-      for (const option of command.options) {
+      for (const option of command.options.filter(({ hidden }) => !hidden)) {
         expect(option.description.length, `${option.flags} has no description`).toBeGreaterThan(0);
 
         expect(examplesBlock(help), `no example uses ${option.flags}`).toContain(
@@ -183,6 +184,14 @@ describe('fac help', () => {
       }
     }
   );
+
+  it('shows --linear and its options in the root help, but not the refused brief options', () => {
+    const help = helpOf(program);
+
+    expect(help).toMatch(/--linear <ticket>\s+Create a task from a Linear ticket/);
+    expect(help).toMatch(/--hold\s+With --linear:/);
+    expect(help).not.toContain('--brief');
+  });
 
   it('groups top-level help and explains how fac works', () => {
     const help = helpOf(program);

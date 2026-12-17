@@ -1,0 +1,113 @@
+import type { NewTaskInput } from '../engine/engine-contracts.js';
+import type { CliContext } from './cli-context.js';
+import type { CommandSpec, Invocation, OptionSpec } from './command-spec.js';
+
+import { type TaskSize, TaskSizeSchema } from '../config/schema.js';
+import { FactoryError } from '../engine/errors.js';
+import { newTaskNextLine } from './new-task-next-line.js';
+
+/** The options that decide when a new task starts, what it belongs to and which stages it runs. */
+export const SCHEDULING_OPTIONS: readonly OptionSpec[] = [
+  {
+    flags: '--size <size>',
+    description: 'small, medium or large; decides which stages run and overrides the size intake picks',
+  },
+  { flags: '--after <id>', description: 'Start only after this task is done; repeat for more', repeatable: true },
+  {
+    flags: '--parent <id>',
+    description: 'Record the task this one is a part of; it does not wait for that task',
+  },
+  { flags: '--hold', description: 'Same as --no-start' },
+  { flags: '--no-start', description: 'Queue the task held; start it with fac queue release or fac resume' },
+];
+
+export function newCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'new',
+    description: 'Create a task (branch + worktree) and queue it; it starts when a slot is free',
+    group: 'Everyday',
+    arguments: [{ syntax: '<title...>', description: 'Task title; quotes are optional' }],
+    options: [
+      { flags: '--brief <text>', description: 'Longer description of the work, saved as brief.md' },
+      { flags: '--brief-file <path>', description: 'Read the brief from a file instead' },
+      ...SCHEDULING_OPTIONS,
+    ],
+    examples: [
+      {
+        run: 'fac new Add dark mode toggle',
+        explain: 'Create a task with only a title; it starts when a slot is free',
+      },
+      {
+        run: 'fac new "Fix login timeout" --brief "Sessions expire after 5 min; should be 30"',
+        explain: 'Give the intake persona more to work with',
+      },
+      { run: 'fac new Rework billing --brief-file notes/billing.md', explain: 'Use a written brief' },
+      { run: 'fac new Fix typo in README --size small', explain: 'Skip planning and design for a tiny change' },
+      { run: 'fac new Add export --after T-008 --after T-009', explain: 'Start only once T-008 and T-009 are done' },
+      {
+        run: 'fac new Add export API --parent T-008 --after T-009',
+        explain: 'Create a part of T-008 that starts once T-009 is done',
+      },
+      { run: 'fac new Spike --hold', explain: 'Queue the task held until you release it' },
+      { run: 'fac new Spike: search index --no-start', explain: 'Same as --hold' },
+    ],
+    action: invocation =>
+      createTaskFromCli(context, invocation, () => ({
+        title: invocation.text(0),
+        brief: readBrief(context, invocation),
+      })),
+  };
+}
+
+type TaskContent = Pick<NewTaskInput, 'brief' | 'ticket' | 'title'>;
+
+/** Queues a task with the SCHEDULING_OPTIONS of `invocation` and prints where it stands. */
+export async function createTaskFromCli(
+  context: CliContext,
+  invocation: Invocation,
+  readContent: () => Promise<TaskContent> | TaskContent
+): Promise<void> {
+  const size = readSize(invocation);
+  const app = await context.openApp();
+  const held = invocation.flag('hold') || !invocation.flag('start');
+  const parent = invocation.optionText('parent');
+
+  const result = app.newTask({
+    ...(await readContent()),
+    after: invocation.optionList('after'),
+    size,
+    ...(held ? { hold: { source: 'cli' as const } } : {}),
+    ...(parent === undefined ? {} : { parent }),
+  });
+
+  const { task } = result;
+  const sized = size === undefined ? '' : `, size ${size}`;
+  context.io.out(`Created ${task.id} on ${task.branch} at stage ${task.stage}${sized}.`);
+  context.io.out(newTaskNextLine(app, result));
+}
+
+function readSize(invocation: Invocation): TaskSize | undefined {
+  const raw = invocation.optionText('size');
+  if (raw === undefined) {
+    return undefined;
+  }
+  const parsed = TaskSizeSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new FactoryError(`--size must be small, medium or large, not "${raw}"`);
+  }
+
+  return parsed.data;
+}
+
+function readBrief(context: CliContext, invocation: Invocation): string {
+  const text = invocation.optionText('brief');
+  const file = invocation.optionText('briefFile');
+  if (text !== undefined && file !== undefined) {
+    throw new FactoryError('Use either --brief or --brief-file, not both.');
+  }
+  if (file !== undefined) {
+    return context.readFile(file);
+  }
+
+  return text ?? '';
+}

@@ -1,5 +1,6 @@
 import type { GitService } from '../git/git-service.js';
 
+import { onOneLine } from '../config/one-line.js';
 import { errorMessage, FactoryError } from '../engine/errors.js';
 import { GhCli, type GhCliDeps, type GhResult } from './gh-cli.js';
 import {
@@ -116,7 +117,7 @@ export class GhPullRequestService implements PullRequestService {
       if (stderr.includes(NO_PULL_REQUEST)) {
         return undefined;
       }
-      throw ghFailure(command, stderr.trim().replace(/\s+/g, ' ') || `exit code ${exitCode}`);
+      throw ghFailure(command, onOneLine(stderr.trim()) || `exit code ${exitCode}`);
     }
 
     const pullRequest = parsePullRequest(stdout.trim());

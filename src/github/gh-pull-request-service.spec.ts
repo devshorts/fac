@@ -130,8 +130,16 @@ describe('GhPullRequestService', () => {
     const finding = service(gh.path()).find({ branch: BRANCH, cwd: rootWithRemote() });
 
     await expect(finding).rejects.toThrow(
-      `gh pr view ${BRANCH} failed: To get started, please run: gh auth login Alternatively, set GH_TOKEN.`
+      `gh pr view ${BRANCH} failed: To get started, please run:  gh auth login Alternatively, set GH_TOKEN.`
     );
+  });
+
+  it('gives the exit code when a failed lookup prints no reason', async () => {
+    const gh = stub({ failPrView: '' });
+
+    const finding = service(gh.path()).find({ branch: BRANCH, cwd: rootWithRemote() });
+
+    await expect(finding).rejects.toThrow(`gh pr view ${BRANCH} failed: exit code 1`);
   });
 
   it('throws a FactoryError when the lookup cannot start gh', async () => {

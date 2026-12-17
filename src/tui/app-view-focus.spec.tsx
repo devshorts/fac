@@ -301,13 +301,13 @@ describe('footer', () => {
     await h.press(KEYS.enter);
     const last = rows(h).length - 1;
     const text = h.footerRow();
-    expect(text).toBe('left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help');
+    expect(text).toBe('down enter tab  a approve  t talk  ? help');
     const styled = h.styledFrame();
     expect(styled.styleAt(last, 0).fg).toBe(PALETTE.cyan);
-    expect(styled.styleAt(last, text.indexOf(' tab') + 1).fg).toBe(PALETTE.dim);
+    expect(styled.styleAt(last, text.indexOf(' enter tab') + 1).fg).toBe(PALETTE.dim);
 
     await h.press('l', 'l', KEYS.down);
-    expect(h.footerRow()).toBe('up/down scroll  esc back to tabs');
+    expect(h.footerRow()).toBe('up/down scroll  esc back to tabs  ? help');
   });
 });
 

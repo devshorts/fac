@@ -20,10 +20,7 @@ export function pauseKeyEffect(view: PausableView): PauseKeyEffect {
   return RESUMABLE_STATUSES.has(task.status) || stale || waitIsOver ? 'resume' : 'pause';
 }
 
-/**
- * The effect the footer names; undefined without a task or for a finished one. A gate is undefined too, because the
- * approve key needs the room at 80 columns.
- */
+/** The effect the prompt's footer names; undefined without a task, or for one that is finished or waits at a gate. */
 export function pauseKeyFooterEffect(view: PausableView | undefined): PauseKeyEffect | undefined {
   if (view === undefined || view.task.status === 'awaiting_gate' || TERMINAL_STATUSES.has(view.task.status)) {
     return undefined;

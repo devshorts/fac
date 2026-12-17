@@ -74,7 +74,7 @@ fac                                        # watch and steer; queued tasks start
 
 Approve the onboarding gate (`fac questions <id>`, then `fac approve <id>`), then commit `.factory/`.
 
-When a task waits on you with questions, press `right` in the dashboard (the footer names the key), pick an
+When a task waits on you with questions, press `right` in the dashboard, pick an
 option for each with `enter`, then press `a` and `y` to send the answers. To read the task's files first, press
 `enter` in the list to open it. The task opens on its Input tab, which holds the same questions: press `down`, then
 pick and send as in the dashboard. On the tab bar, `a` approves (confirmed with `y`) and `r` replies. From a shell, run
@@ -426,7 +426,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | S                            | create the tasks the gate proposes to split into; y confirms, n or esc cancels                                                                                                                                                                                    |
 | r                            | reply to the gate with a one-line answer                                                                                                                                                                                                                          |
 | R                            | reply to the gate with a longer answer written in $EDITOR                                                                                                                                                                                                         |
-| m                            | dashboard: type a message in the detail pane; the key says what enter does: reply, send, send and resume, or update the brief of a queued task                                                                                                                    |
+| m                            | dashboard: type a message in the detail pane; the footer then says what enter does: reply, send, send and resume, or update the brief of a queued task                                                                                                            |
 | t                            | in the task view, focus the Chat input to message the agent without changing the task state                                                                                                                                                                       |
 | n                            | new task: title, brief, size and start, one step at a time                                                                                                                                                                                                        |
 | o                            | open the latest agent session in claude/agy (pause or stop the task first); in Links on Overview, open the selected link                                                                                                                                          |
@@ -477,9 +477,9 @@ Terminal.app: not yet confirmed; use K/J/T/B if a key does nothing.
 Cmd+arrow never reaches fac; macOS terminals keep it.
 ```
 
-The footer names what the pause key does to the selected task: `pause`, `resume` or `start`. Moving onto a blocked or
-failed task puts the keys in its prompt, where letters are text, so there the footer names `ctrl+p`. It resumes the task
-without sending the draft.
+The footer shows at most four keys; `?` lists the rest. Moving onto a blocked or failed task puts the keys in its
+prompt, where letters are text, so there `ctrl+p` does what `p` does in the list, and the footer says whether that is
+`pause`, `resume` or `start`. It resumes the task without sending the draft.
 
 The list shows tasks that need you or have an agent at work first, then the queue numbered in the
 order fac will start it, then done, cancelled and split tasks (press `A`). Tasks that wait on you show how many questions
@@ -525,7 +525,7 @@ The tabs:
 
 - Input: the gate questions with their options and the prompt, the same as in the dashboard's detail pane, with the same
   picks and text. It comes first and exists only while the task waits at a gate, so a waiting task opens on it. `down`
-  goes in, and the footer names the keys.
+  goes in, and the footer names the main keys.
 - Overview: how long each stage took and what it cost, as in `fac stats <id>` (a `+` marks a stage whose run in progress
   adds its cost when it ends), with a bar split by run, how often it sent the task back, and the run count and tokens
   of the current stage, with the models of a stage that ran on more than one; why the task last went back; what runs now; the files changed so far; links (the pull request

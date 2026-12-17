@@ -65,7 +65,7 @@ function dimLines(text: string, width: number): StyledLine[] {
 
 /** The note names the default reorder keys, so it goes once the user sets any of them. */
 function showsReorderNote(id: HelpSectionId, keys: KeyBindingSet): boolean {
-  if (id !== 'list') {
+  if (id !== 'queue') {
     return false;
   }
 
@@ -129,10 +129,6 @@ export interface KeyFooterProps extends GateFooter {
   readonly scope: KeyScope;
   /** The text input of the scope holds nothing to send. */
   readonly inputEmpty: boolean;
-  /** A task is selected and is neither done nor cancelled. */
-  readonly taskCancellable: boolean;
-  /** The tab on screen has several panes. */
-  readonly severalPanes: boolean;
   /** Labels that replace the key table's. */
   readonly labels: FooterState['labels'];
   /** What the pause key does to the selected task; undefined leaves its item out. */

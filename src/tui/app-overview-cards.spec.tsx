@@ -160,7 +160,7 @@ describe('Overview card focus', () => {
 
     await screen.h.press(KEYS.down);
 
-    expect(screen.h.footerRow()).toBe('tab/shift+tab card  up/down scroll  esc back to tabs  c copy  o open');
+    expect(screen.h.footerRow()).toBe('tab/shift+tab card  up/down scroll  esc back to tabs  ? help');
   });
 
   it('moves with the keys keybindings.yml sets under overview', async () => {

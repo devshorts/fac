@@ -249,7 +249,7 @@ describe('TUI App task list', () => {
     await h.press('?');
     const seen = [h.frame()];
 
-    for (let press = 0; press < 133 && !seen.at(-1)?.includes(lastLine); press += 1) {
+    for (let press = 0; press < 140 && !seen.at(-1)?.includes(lastLine); press += 1) {
       await h.press('j');
       seen.push(h.frame());
     }
@@ -290,24 +290,12 @@ describe('TUI App task list', () => {
     expect(h.frame()).toContain('T-002');
   });
 
-  it('shows the short list footer', async () => {
-    const h = TuiHarness.create([taskView('T-001', { status: 'running' })], { size: { columns: 120 } });
+  it.each([40, 120])('shows four keys in the list footer at %i columns', async columns => {
+    const h = TuiHarness.create([taskView('T-001', { status: 'running' })], { size: { columns } });
     harnesses.push(h);
     await h.start();
 
-    expect(h.frame()).toContain(
-      'x cancel  p pause  up/down move  enter open  / find  J/K reorder  m send  a approve  b back to stage  ? help'
-    );
-
-    expect(h.frame()).not.toContain('A all');
-  });
-
-  it('shows the whole divider hint in 120 columns while a task waits at a gate', async () => {
-    const h = TuiHarness.create([taskView('T-001', { status: 'awaiting_gate' })], { size: { columns: 120 } });
-    harnesses.push(h);
-    await h.start();
-
-    expect(h.footerRow()).toContain('? help  </>/= split  v');
+    expect(h.footerRow().trimEnd()).toBe('enter open  m say  a approve  ? help');
   });
 
   it('esc closes the help overlay', async () => {

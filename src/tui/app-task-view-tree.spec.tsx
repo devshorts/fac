@@ -326,7 +326,6 @@ describe('a tab with several panes', () => {
 
     await h.press(KEYS.down);
     expect(focusedPanes()).toEqual(['chat']);
-    expect(h.footerRow()).toContain('shift+tab pane');
     expect(h.frame()).toContain('ran 2 tools');
 
     await h.press(KEYS.tab);
@@ -335,7 +334,6 @@ describe('a tab with several panes', () => {
 
     await h.press(KEYS.shiftTab);
     expect(focusedPanes()).toEqual(['log']);
-    expect(h.footerRow()).toContain('tab/shift+tab pane');
     expect(h.frame()).toContain('t to type a message');
 
     await h.press(KEYS.tab);

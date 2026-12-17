@@ -9,7 +9,7 @@ import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
 const ABOVE = /\^ \d+ more above/;
 const LIST_FOOTER = 'enter open';
-const GATE_FOOTER = 'up/down move  enter pick  a submit  esc back to list  ? help';
+const GATE_FOOTER = 'enter pick  a submit  esc back to list  ? help';
 const TYPING_FOOTER = 'enter/esc done';
 const POLL_MS = 20;
 
@@ -197,7 +197,7 @@ describe('the keys of the gate questions', () => {
     const screen = await GateScreen.open(GateFixture.validGate('plan'));
 
     await screen.h.press(KEYS.right, KEYS.down, '?');
-    expect(screen.h.frame()).toContain('Gate questions: task list and Input tab');
+    expect(screen.h.frame()).toContain('In the task list: navigation');
 
     await screen.h.press(KEYS.esc);
     expect(screen.h.footerRow().trim()).toBe(GATE_FOOTER);
@@ -332,51 +332,20 @@ describe('giving the keys back to the list', () => {
   });
 });
 
-describe('the hint that names how to answer', () => {
-  const LONG_STAGE = 'weigh-every-option-before-the-team-commits';
-  const HINT = 'right answer questions';
+describe('the footer of a task that waits at a gate', () => {
+  it.each([SHORT, WIDE])('shows the four keys of the list at $columns x $rows', async size => {
+    const { h } = await GateScreen.open(GateFixture.fourByFour('plan'), { size });
 
-  it.each([SHORT, WIDE])('names the key that answers at $columns x $rows', async size => {
-    const screen = await GateScreen.open(GateFixture.fourByFour(LONG_STAGE), {
-      size,
-      config: configWithStage(LONG_STAGE),
-      others: [taskView('T-002', { status: 'paused', stage: LONG_STAGE })],
-    });
-
-    const { h } = screen;
-    expect(h.footerRow()).toMatch(new RegExp(`^${HINT}  x cancel  up/down move  enter open  m reply  a approve`));
-    expect(screen.detailRows().some(row => row.includes('0 of 4 answered'))).toBe(true);
-
-    await screen.framesToTheEnd(() => screen.wheelOverDetail('down'));
-    expect(h.footerRow()).toMatch(new RegExp(`^${HINT}  .*a approve`));
-
-    await h.press('r');
-    expect(h.footerRow()).not.toContain(HINT);
-
-    await h.press(KEYS.esc, KEYS.right);
-    expect(h.footerRow().trim()).toBe(GATE_FOOTER);
-
-    await h.press(KEYS.esc, KEYS.down);
-    expect(h.selectedTaskId()).toBe('T-002');
-    expect(h.footerRow()).not.toContain(HINT);
-    expect(h.footerRow()).toContain('/ find');
+    expect(h.footerRow().trim()).toBe('enter open  m say  a approve  ? help');
   });
 
-  it('keeps ? help in view at 120 columns', async () => {
-    const screen = await GateScreen.open(GateFixture.validGate('plan'), { size: WIDE });
+  it('names how to approve a gate with no questions', async () => {
+    const { h } = await GateScreen.open({ ...GateFixture.validGate('plan'), questions: [] }, { size: SHORT });
+    expect(h.frame()).not.toContain('answered');
 
-    expect(screen.h.footerRow()).toContain('? help');
-  });
+    await h.press(KEYS.right);
 
-  it('names the key that opens a gate with no questions', async () => {
-    const screen = await GateScreen.open({ ...GateFixture.validGate('plan'), questions: [] }, { size: SHORT });
-
-    expect(screen.h.footerRow()).toMatch(/^right open the gate {2}/);
-    expect(screen.h.frame()).not.toContain('answered');
-
-    await screen.h.press(KEYS.right);
-
-    expect(screen.h.footerRow().trim()).toBe('up/down move  a approve  esc back to list  ? help');
+    expect(h.footerRow().trim()).toBe('a approve  esc back to list  ? help');
   });
 });
 

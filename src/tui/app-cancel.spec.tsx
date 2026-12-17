@@ -3,10 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { CancelPreview } from '../engine/engine-contracts.js';
 
-import { taskView, type TaskViewOptions } from '../testing/fake-factory-app.js';
-import { customKeys } from '../testing/key-overrides.js';
+import { taskView } from '../testing/fake-factory-app.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
-import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
+import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { CANCEL_ARM_MS } from './cancel-confirm.js';
 
 const harnesses: TuiHarness[] = [];
@@ -130,7 +129,7 @@ describe('cancelling a task with x', () => {
     await h.press(KEYS.esc);
 
     expect(h.statusRow()).toContain('Cancel of T-001 aborted.');
-    expect(h.footerRow()).toContain('m send');
+    expect(h.footerRow()).toContain('m say');
     await h.press('x');
     expect(h.app.cancel).not.toHaveBeenCalled();
   });
@@ -189,70 +188,5 @@ describe('cancelling a task with x', () => {
 
     await h.press(KEYS.esc, 'x', 'x');
     expect(h.app.cancel).toHaveBeenCalledWith('T-001', { source: 'tui' });
-  });
-});
-
-describe('the cancel key in the dashboard footer', () => {
-  async function dashboardWith(task: TaskViewOptions, options: TuiHarnessOptions = {}): Promise<TuiHarness> {
-    const h = TuiHarness.create([taskView('T-001', task)], options);
-    harnesses.push(h);
-    await h.start();
-
-    return h;
-  }
-
-  it.each<{ name: string; task: TaskViewOptions }>([
-    { name: 'queued', task: { status: 'ready' } },
-    { name: 'held', task: { status: 'ready', hold: { source: 'cli' } } },
-    { name: 'running', task: { status: 'running' } },
-    { name: 'waiting', task: { status: 'awaiting_gate' } },
-    { name: 'paused', task: { status: 'paused' } },
-    { name: 'blocked', task: { status: 'blocked' } },
-    { name: 'failed', task: { status: 'failed' } },
-  ])('shows for a $name task', async ({ task }) => {
-    const h = await dashboardWith(task);
-
-    expect(h.footerRow()).toContain('x cancel');
-  });
-
-  it.each(['done', 'cancelled'] as const)('is absent for a %s task', async status => {
-    const h = await dashboardWith({ status });
-
-    await h.press('A');
-
-    expect(h.selectedTaskId()).toBe('T-001');
-    expect(h.footerRow()).toContain('enter open');
-    expect(h.footerRow()).not.toContain('x cancel');
-  });
-
-  it('is absent with no task', async () => {
-    const h = TuiHarness.create([]);
-    harnesses.push(h);
-    await h.start();
-
-    expect(h.footerRow()).not.toContain('x cancel');
-  });
-
-  it('stays in a narrow footer that cuts other keys', async () => {
-    const h = await dashboardWith({ status: 'ready' }, { size: { columns: 30 } });
-
-    expect(h.footerRow()).toContain('x cancel');
-    expect(h.footerRow()).not.toContain('find');
-  });
-
-  it('shows the remapped key', async () => {
-    const keyBindings = customKeys({ dashboard: { 'cancel-task': ['ctrl+x'] } });
-    const h = await dashboardWith({ status: 'ready' }, { appProps: { keyBindings } });
-
-    expect(h.footerRow()).toContain('ctrl+x cancel');
-  });
-
-  it('is absent from the task view', async () => {
-    const h = await dashboardWith({ status: 'ready' });
-
-    await h.press(KEYS.enter);
-
-    expect(h.footerRow()).toContain('esc back');
-    expect(h.footerRow()).not.toContain('x cancel');
   });
 });

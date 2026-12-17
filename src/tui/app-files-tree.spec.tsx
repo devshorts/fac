@@ -106,7 +106,7 @@ describe('folders of the Files tree', () => {
     await h.press(KEYS.enter);
 
     expect(tree(h)).toContain('> \u25be   a/');
-    expect(h.footerRow()).toContain('pick file');
+    expect(h.footerRow()).toContain('read diff');
   });
 
   it('says why space does nothing on a file and during a search', async () => {
@@ -214,9 +214,9 @@ describe('search of the Files tree', () => {
 });
 
 describe('keys of the Files tree', () => {
-  it('names every key but the last in the footer at 80 columns', async () => {
+  it('names four keys in the footer at 80 columns', async () => {
     const h = await openFiles({ size: { columns: 80, rows: 24 } });
 
-    expect(h.footerRow()).toContain('up/down pick file  right read diff  space fold  / find  m ask  esc back to tabs');
+    expect(h.footerRow().trimEnd()).toBe('right read diff  m ask  esc back to tabs  ? help');
   });
 });

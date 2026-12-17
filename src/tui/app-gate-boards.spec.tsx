@@ -6,7 +6,6 @@ import { KEYS } from '../testing/tui-harness.js';
 
 const CANVAS = 'https://claude.ai/artifact/x';
 const WEB_URL = 'http://127.0.0.1:4100/';
-const BOARDS_FOOTER = 'w boards';
 
 /** The panel rows that start with `label`, without their URLs. */
 function linkRows(screen: GateScreen, label: string): string[] {
@@ -51,7 +50,6 @@ describe('the boards of a gate on the dashboard', () => {
 
     await screen.h.press('w', KEYS.right, KEYS.down);
     expect(screen.highlighted()).toBe('Airy');
-    expect(screen.h.footerRow()).toContain(BOARDS_FOOTER);
     await screen.h.press('w');
 
     expect(openedNames(screen)).toEqual(['design/direction-dense.dc.html', 'design/direction-airy.dc.html']);
@@ -89,7 +87,6 @@ describe('the boards of a gate on the dashboard', () => {
     const screen = await GateScreen.open(GateFixture.validGate('plan'));
 
     await screen.h.press(KEYS.right);
-    expect(screen.h.footerRow()).not.toContain(BOARDS_FOOTER);
     await screen.h.press('w');
 
     expect(screen.h.opened).toEqual([]);

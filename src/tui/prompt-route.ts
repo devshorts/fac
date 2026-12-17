@@ -23,14 +23,13 @@ const ROUTE_LABELS: Readonly<Record<PromptRoute, string>> = {
   say: 'send',
 };
 
-/** Footer labels that say what sending does: the key that opens the prompt and the key that sends both show it. */
+/** The footer label of the key that sends, which says what sending does. */
 export function promptLabels(route: PromptRoute | undefined): Partial<Record<KeyAction, string>> {
   if (route === undefined) {
     return {};
   }
-  const label = ROUTE_LABELS[route];
 
-  return { 'focus-prompt': label, 'send-prompt': label };
+  return { 'send-prompt': ROUTE_LABELS[route] };
 }
 
 /** The route of a message to the task; undefined when no agent or gate takes one now. */

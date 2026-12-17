@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { KeyBinding } from './key-binding.js';
+import type { HelpSectionId, KeyBinding } from './key-binding.js';
 import type { KeyAction, TextKeyScope } from './key-bindings.js';
 import type { KeyScope } from './key-scopes.js';
 
@@ -13,7 +13,7 @@ import {
   REORDER_TERMINAL_NOTE,
   TEXT_SCOPE_TARGETS,
 } from './key-bindings.js';
-import { GENERAL_KEY_SCOPES } from './key-scopes.js';
+import { GENERAL_KEY_SCOPES, KEY_SCOPES } from './key-scopes.js';
 import { OVERVIEW_CARD_SPECS } from './task-view/overview-card-specs.js';
 
 /** What the default layout keys do in `scope`. */
@@ -152,15 +152,13 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('>', inkKey(), 'dashboard')).toBe('split-widen');
     expect(DEFAULT_KEY_BINDINGS.resolve('=', inkKey(), 'dashboard')).toBe('split-reset');
     expect(DEFAULT_KEY_BINDINGS.resolve('>', inkKey(), 'tabs')).toBeUndefined();
-    expect(DEFAULT_KEY_BINDINGS.footer('dashboard')).toContainEqual({ key: '</>/=', label: 'split' });
   });
 
   it('switches the task list to a graph with v from the list only', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('v', inkKey(), 'dashboard')).toBe('toggle-task-graph');
     expect(DEFAULT_KEY_BINDINGS.resolve('v', inkKey(), 'tabs')).toBeUndefined();
-    expect(DEFAULT_KEY_BINDINGS.footer('dashboard')).toContainEqual({ key: 'v', label: 'task graph' });
 
-    expect(DEFAULT_KEY_BINDINGS.helpRows('list')).toContainEqual({
+    expect(DEFAULT_KEY_BINDINGS.helpRows('views')).toContainEqual({
       key: 'v',
       description: 'Show the tasks as a dependency graph, or as a flat list again',
     });
@@ -443,11 +441,11 @@ describe('KEY_BINDINGS', () => {
   });
 
   it('names talk and stop in the footer or the ? overlay, for a running task whose header has no note', () => {
-    const everywhere = DEFAULT_KEY_BINDINGS.helpRows('everywhere').map(row => row.key);
+    const taskActions = DEFAULT_KEY_BINDINGS.helpRows('task-actions').map(row => row.key);
     const tabs = DEFAULT_KEY_BINDINGS.helpRows('tabs').map(row => row.key);
 
     expect(DEFAULT_KEY_BINDINGS.footer('tabs')).toContainEqual({ key: 't', label: 'talk' });
-    expect(everywhere).toContain('s');
+    expect(taskActions).toContain('s');
     expect(tabs).toContain('t');
   });
 
@@ -470,31 +468,21 @@ describe('KEY_BINDINGS', () => {
 
 describe('DEFAULT_KEY_BINDINGS.footer', () => {
   it.each([
-    {
-      scope: 'dashboard',
-      expected:
-        'up/down move  enter open  / find  J/K reorder  m message  a approve  b back to stage  ? help  </>/= split  v task graph  g graph  space/z fold  V vim',
-    },
+    { scope: 'dashboard', expected: 'enter open  m say  a approve  ? help' },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'prompt-lost', expected: 'esc use the list keys' },
-    { scope: 'gate', expected: 'up/down move  enter pick  a submit  esc back to list  w boards  ? help' },
-    {
-      scope: 'gate-tab',
-      expected: 'up/down move  enter pick  a submit  m message  esc back to tabs  w boards  ? help',
-    },
+    { scope: 'gate', expected: 'enter pick  a submit  esc back to list  ? help' },
+    { scope: 'gate-tab', expected: 'enter pick  a submit  esc back to tabs  ? help' },
     { scope: 'gate-tab-prompt', expected: 'enter send  esc leave prompt' },
     { scope: 'gate-input', expected: 'enter/esc done' },
     { scope: 'gate-confirm', expected: 'y send  n/esc cancel' },
-    { scope: 'tabs', expected: 'left/right tab  down enter tab  esc back  a approve  t talk  b back to stage  ? help' },
-    { scope: 'overview', expected: 'tab/shift+tab card  up/down scroll  esc back to tabs  c copy  o open' },
-    { scope: 'text', expected: 'up/down scroll  esc back to tabs' },
-    { scope: 'context', expected: 'up/down pick file  right/enter read it  esc back to tabs' },
-    { scope: 'reader', expected: 'up/down scroll  esc back to context' },
-    {
-      scope: 'files',
-      expected: 'up/down pick file  right read diff  space fold  / find  m ask  esc back to tabs  u refresh',
-    },
-    { scope: 'diff', expected: 'up/down scroll  [/] hunk  e show more  m ask  esc back to files' },
+    { scope: 'tabs', expected: 'down enter tab  a approve  t talk  ? help' },
+    { scope: 'overview', expected: 'tab/shift+tab card  up/down scroll  esc back to tabs  ? help' },
+    { scope: 'text', expected: 'up/down scroll  esc back to tabs  ? help' },
+    { scope: 'context', expected: 'up/down pick file  right/enter read it  esc back to tabs  ? help' },
+    { scope: 'reader', expected: 'up/down scroll  esc back to context  ? help' },
+    { scope: 'files', expected: 'right read diff  m ask  esc back to tabs  ? help' },
+    { scope: 'diff', expected: '[/] hunk  m ask  esc back to files  ? help' },
     { scope: 'files-input', expected: 'enter send  esc leave input' },
     { scope: 'input', expected: 'enter send  up/down scroll  tab expand tools  esc leave input' },
     { scope: 'confirm', expected: 'y confirm  n/esc cancel  up/down scroll' },
@@ -512,22 +500,37 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     ).toBe(expected);
   });
 
-  it.each([
-    { scope: 'tabs', added: '' },
-    { scope: 'overview', added: '' },
-    { scope: 'text', added: 'tab/shift+tab pane  ' },
-    { scope: 'context', added: 'tab/shift+tab pane  ' },
-    { scope: 'reader', added: 'tab/shift+tab pane  ' },
-    { scope: 'files', added: 'tab/shift+tab pane  ' },
-    { scope: 'diff', added: 'tab/shift+tab pane  ' },
-    { scope: 'files-input', added: '' },
-    { scope: 'input', added: 'shift+tab pane  ' },
-  ] as const)('adds "$added" to the footer of $scope on a tab with several panes', ({ scope, added }) => {
-    const textOf = (severalPanes: boolean) =>
-      DEFAULT_KEY_BINDINGS.footer(scope, { severalPanes })
-        .map(entry => `${entry.key} ${entry.label}`)
-        .join('  ');
+  it.each(KEY_SCOPES)('shows at most four hints in %s, whatever the selected task', scope => {
+    expect(DEFAULT_KEY_BINDINGS.footer(scope, { pauseEffect: 'pause' }).length).toBeLessThanOrEqual(4);
+  });
 
-    expect(textOf(true)).toBe(`${added}${textOf(false)}`);
+  it.each(GENERAL_KEY_SCOPES)('names the help key last in %s, where it opens the rest', scope => {
+    expect(DEFAULT_KEY_BINDINGS.footer(scope).at(-1)).toEqual({ key: '?', label: 'help' });
+  });
+});
+
+describe('the help sections of the task list', () => {
+  const actionsIn = (section: HelpSectionId) =>
+    KEY_BINDINGS.filter(row => row.helpSection === section).map(row => row.action);
+
+  it('groups the keys by navigation, queue, task actions and views', () => {
+    expect(actionsIn('list')).toEqual(expect.arrayContaining(['up', 'down', 'open-view', 'search', 'focus-gate']));
+    expect(actionsIn('queue')).toEqual(['queue-up', 'queue-down', 'queue-top', 'queue-bottom', 'new']);
+
+    expect(actionsIn('task-actions')).toEqual(
+      expect.arrayContaining(['cancel-task', 'approve', 'pause', 'resume-from'])
+    );
+
+    expect(actionsIn('views')).toEqual(
+      expect.arrayContaining(['toggle-task-graph', 'graph', 'decisions', 'split-reset'])
+    );
+  });
+
+  it.each(KEY_SCOPES)('lists every key of %s', scope => {
+    const listed = HELP_SECTIONS.flatMap(section => actionsIn(section.id));
+
+    expect(listed).toEqual(
+      expect.arrayContaining(DEFAULT_KEY_BINDINGS.inScope(scope).map(binding => binding.row.action))
+    );
   });
 });

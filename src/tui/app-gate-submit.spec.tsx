@@ -7,8 +7,8 @@ import { GateScreen, WIDE } from '../testing/gate-screen.js';
 import { RecordingCliContext } from '../testing/recording-cli-context.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
-const GATE_FOOTER = 'up/down move  enter pick  a submit  esc back to list  ? help';
-const NO_QUESTIONS_FOOTER = 'up/down move  a approve  esc back to list  ? help';
+const GATE_FOOTER = 'enter pick  a submit  esc back to list  ? help';
+const NO_QUESTIONS_FOOTER = 'a approve  esc back to list  ? help';
 const LIST_FOOTER = 'enter open';
 
 /** Question 1 answered twice, so its second option stays, and question 2 once. */
@@ -57,7 +57,6 @@ describe('sending the answers of a gate', () => {
     expect(h.statusRow().trim()).toBe('Answered T-001; the stage will revise.');
     expect(h.selectedTaskId()).toBe('T-001');
     expect(h.footerRow()).toContain(LIST_FOOTER);
-    expect(h.footerRow()).toContain('right answer questions');
     expect(screen.marked()).toEqual([]);
     expect(screen.detailRows()[0]).toContain('0 of 4 answered');
   });

@@ -125,7 +125,7 @@ describe('TUI task search: typing', () => {
     expect(h.frame().split('\n')).toHaveLength(rows);
     expect(h.statusRow()).toMatch(/^\/ .*end.*esc to clear\)$/);
     expect(h.statusRow().length).toBeLessThanOrEqual(80);
-    expect(h.footerRow()).toContain('/ find');
+    expect(h.footerRow()).toContain('enter open');
   });
 
   it('ignores the mouse while the input is open and selects filtered rows after enter', async () => {

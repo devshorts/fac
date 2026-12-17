@@ -137,7 +137,7 @@ describe('esc in the task view', () => {
 
     await screen.h.press(KEYS.esc);
 
-    expect(screen.h.footerRow()).toContain('pick file');
+    expect(screen.h.footerRow()).toContain('back to tabs');
     expect(screen.text()).toBe('');
   });
 });

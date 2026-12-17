@@ -15,8 +15,8 @@ const GATE = GateFixture.validGate('plan');
 const ASKS_NOTHING: GateQuestions = { ...GATE, questions: [] };
 const RUNNING = taskView('T-001', { status: 'running', stage: 'plan' });
 
-const TAB_BAR_FOOTER = /^down answer questions {2}left\/right tab {2}esc back {2}a approve {2}t talk/;
-const PANEL_FOOTER = 'up/down move  enter pick  a submit  m reply  esc back to tabs  ? help';
+const TAB_BAR_FOOTER = /^down answer questions {2}a approve {2}t talk {2}\? help/;
+const PANEL_FOOTER = 'enter pick  a submit  esc back to tabs  ? help';
 const TYPING_FOOTER = 'enter/esc done';
 const PROMPT_FOOTER = 'enter reply  esc leave prompt';
 
@@ -44,7 +44,6 @@ describe('opening a task that waits at a gate', () => {
     const screen = await openedTask(gate, { size });
     await screen.h.press(KEYS.down);
     expect(screen.h.footerRow()).toContain('a submit');
-    expect(screen.h.footerRow()).toContain('m reply');
 
     const frames = await screen.framesToTheEnd(() => screen.h.press(KEYS.down));
 
@@ -80,7 +79,6 @@ describe('opening a task that waits at a gate', () => {
     const screen = await openedTask(GateFixture.boardsGate('plan'));
 
     await screen.h.press(KEYS.down, KEYS.down);
-    expect(screen.h.footerRow()).toContain('w boards');
     await screen.h.press('w');
 
     expect(screen.h.opened).toHaveLength(1);
@@ -286,7 +284,7 @@ describe('the keys of the gate tab', () => {
     expect(h.footerRow()).toMatch(/^down open the gate {2}/);
 
     await h.press(KEYS.down);
-    expect(h.footerRow().trim()).toBe('up/down move  a approve  m reply  esc back to tabs  ? help');
+    expect(h.footerRow().trim()).toBe('a approve  esc back to tabs  ? help');
 
     await h.press('a');
     expect(h.footerRow().trim()).toBe('y confirm  n/esc cancel');

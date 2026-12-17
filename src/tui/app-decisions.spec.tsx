@@ -278,7 +278,7 @@ describe('reading the decisions', () => {
 
 describe('the ? overlay', () => {
   it('lists D and the decisions keys', async () => {
-    const screen = await DecisionsScreen.open({}, { size: { rows: 166 } });
+    const screen = await DecisionsScreen.open({}, { size: { rows: 173 } });
 
     await screen.h.press('?');
 

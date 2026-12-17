@@ -35,17 +35,16 @@ async function movedOnto(task: TaskViewOptions, options: TuiHarnessOptions = SMA
   return h;
 }
 
-const RESUMABLE: readonly { name: string; task: TaskViewOptions; key: string; keyName: string }[] = [
-  { name: 'paused', task: { status: 'paused' }, key: 'p', keyName: 'p' },
-  { name: 'stale', task: { status: 'running', stale: true }, key: 'p', keyName: 'p' },
-  { name: 'blocked', task: { status: 'blocked' }, key: CTRL_P, keyName: 'ctrl+p' },
-  { name: 'failed', task: { status: 'failed' }, key: CTRL_P, keyName: 'ctrl+p' },
+const RESUMABLE: readonly { name: string; task: TaskViewOptions; key: string }[] = [
+  { name: 'paused', task: { status: 'paused' }, key: 'p' },
+  { name: 'stale', task: { status: 'running', stale: true }, key: 'p' },
+  { name: 'blocked', task: { status: 'blocked' }, key: CTRL_P },
+  { name: 'failed', task: { status: 'failed' }, key: CTRL_P },
 ];
 
 describe('resuming the selected task from the list', () => {
-  it.each(RESUMABLE)('names the key and resumes a $name task reached with the arrows', async entry => {
+  it.each(RESUMABLE)('resumes a $name task reached with the arrows', async entry => {
     const h = await movedOnto(entry.task);
-    expect(h.footerRow()).toContain(`${entry.keyName} resume`);
 
     await h.press(entry.key);
 
@@ -57,7 +56,6 @@ describe('resuming the selected task from the list', () => {
 
   it.each(['paused', 'blocked', 'failed'] as const)('resumes a %s task selected at launch with p', async status => {
     const h = await started([taskView('T-001', { status })]);
-    expect(h.footerRow()).toContain('p resume');
 
     await h.press('p');
 
@@ -91,45 +89,30 @@ describe('resuming the selected task from the list', () => {
   });
 });
 
-describe('the pause key in the dashboard footer', () => {
-  it.each<{ name: string; task: TaskViewOptions; label: string }>([
-    { name: 'running', task: { status: 'running' }, label: 'p pause' },
-    { name: 'queued', task: { status: 'ready' }, label: 'p start' },
-    { name: 'held', task: { status: 'ready', hold: { source: 'cli' } }, label: 'p start' },
-    { name: 'starting', task: { status: 'ready', driverAlive: true }, label: 'p pause' },
-    { name: 'waiting', task: { status: 'awaiting_tasks', waitsFor: ['T-009'] }, label: 'p pause' },
-    { name: 'no longer waiting', task: { status: 'awaiting_tasks' }, label: 'p resume' },
-  ])('says "$label" for a $name task', async ({ task, label }) => {
-    const h = await started([taskView('T-001', task)]);
+describe('the pause key in the footer of the prompt', () => {
+  it('says what it does to the selected task', async () => {
+    const h = await started([taskView('T-001', { status: 'running' })]);
 
-    expect(h.footerRow()).toContain(label);
+    await h.press('m');
+
+    expect(h.footerRow()).toContain('ctrl+p pause');
   });
 
-  it.each(['awaiting_gate', 'done', 'cancelled'] as const)('is absent for a %s task', async status => {
-    const h = await started([taskView('T-001', { status })]);
+  it('is absent for a task that waits at a gate', async () => {
+    const h = await started([taskView('T-001', { status: 'awaiting_gate' })]);
 
-    await h.press('A');
+    await h.press('m');
 
-    expect(h.selectedTaskId()).toBe('T-001');
-    expect(h.footerRow()).toContain('enter open');
+    expect(h.footerRow()).toContain('leave prompt');
     expect(h.footerRow()).not.toMatch(/pause|resume|start/);
   });
 
-  it('is absent with no task', async () => {
-    const h = await started([]);
-
-    expect(h.footerRow()).not.toMatch(/pause|resume|start/);
-  });
-
-  it('shows the remapped key in the list and in the prompt', async () => {
-    const keyBindings = customKeys({ dashboard: { pause: ['ctrl+o'] }, prompt: { pause: ['ctrl+r'] } });
+  it('shows the remapped key', async () => {
+    const keyBindings = customKeys({ prompt: { pause: ['ctrl+r'] } });
     const h = await movedOnto({ status: 'blocked' }, { ...SMALL, appProps: { keyBindings } });
     expect(h.footerRow()).toContain('ctrl+r resume');
 
-    await h.press(KEYS.esc);
-    expect(h.footerRow()).toContain('ctrl+o resume');
-
-    await h.press('m', CTRL_R);
+    await h.press(CTRL_R);
     expect(h.app.resume).toHaveBeenCalledExactlyOnceWith('T-002');
   });
 });

@@ -79,7 +79,7 @@ describe('approve remapped to g in keybindings.yml', () => {
     await h.press('?');
     const frames = [h.frame()];
 
-    for (let press = 0; press < 136 && !frames.at(-1)?.includes('Custom keys from'); press += 1) {
+    for (let press = 0; press < 143 && !frames.at(-1)?.includes('Custom keys from'); press += 1) {
       await h.press('j');
       frames.push(h.frame());
     }
@@ -200,30 +200,20 @@ describe('remapped keys of the gate questions', () => {
     return h;
   }
 
-  it('moves the highlight with n and names it in the footer', async () => {
+  it('moves the highlight with n', async () => {
     const h = await atGate({ gate: { 'gate-down': ['n'] } });
 
     await h.press(KEYS.right, 'n');
 
     expect(h.frame()).toContain(' > ( ) Postgres');
-    expect(h.footerRow()).toContain('up/n move');
   });
 
-  it('names the remapped key that focuses them', async () => {
+  it('focuses them with the remapped key', async () => {
     const h = await atGate({ dashboard: { 'focus-gate': ['ctrl+g'] } });
-    expect(h.footerRow()).toMatch(/^ctrl\+g answer questions {2}/);
 
     await h.press(CTRL_G);
 
     expect(h.frame()).toContain(' > ( ) Redis');
-  });
-
-  it('names no key when none focuses them', async () => {
-    const h = await atGate({ dashboard: { 'focus-gate': [] } });
-
-    expect(h.frame()).toContain('Waiting at the plan gate');
-    expect(h.footerRow()).not.toContain('answer questions');
-    expect(h.footerRow()).toContain('/ find');
   });
 
   it('picks, types, sends and cancels with remapped keys only', async () => {
@@ -349,7 +339,6 @@ describe("the stage picker's keys in keybindings.yml", () => {
     const views = [taskView('T-001', { status: 'blocked', stage: 'design' })];
     const h = await startedWith(views, file.keybindings.load());
     await h.resize({ columns: 120, rows: 40 });
-    expect(h.footerRow()).toContain('y back to stage');
 
     await h.press('b');
     expect(h.frame()).not.toContain('Resume T-001 from:');

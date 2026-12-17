@@ -97,9 +97,7 @@ describe('Files tab', () => {
     expect(selectedHunkHeader(h)).toContain('alpha');
     expect(h.frame()).toContain('beta  * uncommitted');
 
-    expect(h.footerRow().trimEnd()).toBe(
-      'up/down pick file  right read diff  space fold  / find  m ask  esc back to tabs  u refresh'
-    );
+    expect(h.footerRow().trimEnd()).toBe('right read diff  m ask  esc back to tabs  ? help');
 
     expect(h.styledFrame().styleOf('+first')?.fg).toBe(PALETTE.green);
   });
@@ -165,7 +163,7 @@ describe('Files tab', () => {
 
     await h.click(directory);
 
-    expect(h.footerRow()).toContain('pick file');
+    expect(h.footerRow()).toContain('read diff');
     expect(h.frame()).toContain('>   \u25be src/');
     expect(h.frame()).toContain('src/other.ts  modified');
   });
@@ -176,7 +174,7 @@ describe('Files tab', () => {
     await h.press('j');
     expect(h.frame()).toContain('src/other.ts  modified, committed');
     await h.press('k', KEYS.enter);
-    expect(h.footerRow().trimEnd()).toBe('up/down scroll  [/] hunk  e show more  m ask  esc back to files');
+    expect(h.footerRow().trimEnd()).toBe('[/] hunk  m ask  esc back to files  ? help');
 
     await h.press(']');
     expect(selectedHunkHeader(h)).toContain('beta');
@@ -269,7 +267,7 @@ describe('Files tab', () => {
 
     await h.click(h.cellOf('other.ts'));
     expect(h.frame()).toContain('src/other.ts  modified, committed');
-    expect(h.footerRow()).toContain('pick file');
+    expect(h.footerRow()).toContain('read diff');
   });
 
   it('keeps one terminal row per diff row when a line holds wide characters', async () => {
@@ -546,7 +544,7 @@ describe('Files message input', () => {
     await h.press('m');
 
     expect(h.statusRow()).toContain('No file selected.');
-    expect(h.footerRow()).toContain('pick file');
+    expect(h.footerRow()).toContain('read diff');
   });
 
   it('a click on the list closes the input and keeps the draft', async () => {

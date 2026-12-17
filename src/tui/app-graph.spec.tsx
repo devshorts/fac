@@ -106,11 +106,9 @@ describe('TUI graph overlay', () => {
     expect(h.frame()).toContain('lines 1-2 of 4');
   });
 
-  it('lists g and the graph keys in the ? overlay and g in the list footer', async () => {
+  it('lists g and the graph keys in the ? overlay', async () => {
     const h = await started([taskView('T-001', { status: 'ready' })]);
-    await h.resize({ columns: 160, rows: 159 });
-
-    expect(h.frame()).toContain('b back to stage  ? help  </>/= split  v task graph  g graph');
+    await h.resize({ columns: 160, rows: 166 });
 
     await h.press('?');
 

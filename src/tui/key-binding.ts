@@ -15,8 +15,11 @@ export type HelpSectionId =
   | 'list'
   | 'new-task'
   | 'prompt'
+  | 'queue'
   | 'stage-pick'
-  | 'tabs';
+  | 'tabs'
+  | 'task-actions'
+  | 'views';
 
 export interface HelpSection {
   readonly id: HelpSectionId;
@@ -40,10 +43,6 @@ export interface FooterEntry<A extends string> {
   readonly count?: number;
   /** Place in the footer, lowest first; 0 by default, and equal places keep table order. */
   readonly order?: number;
-  /** Shown only while the selected task can be cancelled. */
-  readonly needsCancellableTask?: boolean;
-  /** Shown only while the tab on screen has several panes. */
-  readonly needsSeveralPanes?: boolean;
   /** The label is what the pause key does to the selected task; left out when the footer names no effect. */
   readonly namesPauseEffect?: boolean;
 }
@@ -56,7 +55,7 @@ export interface KeyBinding<A extends string> {
   readonly keys: readonly string[] | typeof ANY_OTHER_KEY;
   /** One line for the ? overlay; under 70 characters so the overlay does not wrap it. */
   readonly description: string;
-  /** Present only on rows the footer shows. */
+  /** Present only on rows the footer shows: at most four per scope. The ? overlay lists every row. */
   readonly footer?: FooterEntry<A>;
   readonly helpSection: HelpSectionId;
 }

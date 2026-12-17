@@ -21,7 +21,7 @@ import { fileFlowTextLines } from '../graph/file-flow-text.js';
 import { buildFileFlow } from '../graph/file-flow.js';
 import { type GraphTextLine, graphTextLines } from '../graph/graph-text.js';
 import { buildWorkflowGraph } from '../graph/workflow-graph.js';
-import { isStopped, type TaskState, TERMINAL_STATUSES } from '../tasks/task-state.js';
+import { isStopped, type TaskState } from '../tasks/task-state.js';
 import { summarizeChanges } from '../views/change-size.js';
 import { gateBoardLinks } from '../views/gate-boards.js';
 import { localBoardUrl } from '../views/local-board-url.js';
@@ -1439,8 +1439,6 @@ export function App({
             scope={scope}
             inputEmpty={promptActive && isEmptyDraft(promptDraft)}
             pauseEffect={pauseKeyFooterEffect(current)}
-            taskCancellable={current !== undefined && !TERMINAL_STATUSES.has(current.task.status)}
-            severalPanes={severalPanes}
             labels={{ ...promptLabels(route), ...(clearsFileSearch ? { 'nav-back': 'clear search' } : {}) }}
             {...gateFooter({ mode: mode.kind, scope, target: gateTarget, tab: frame?.shown.tab, keyBindings })}
             width={size.columns}

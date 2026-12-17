@@ -208,14 +208,14 @@ describe('dashboard prompt', () => {
   it('focuses when the selection moves onto a blocked task; esc returns keys to the list', async () => {
     const h = await started([running, blockedAtStructure('T-002')]);
 
-    expect(h.frame()).toContain('m send');
+    expect(h.frame()).toContain('m say');
     await h.press('j', 'k');
     expect(h.frame()).toContain('esc leave prompt');
     await h.press(KEYS.esc);
-    expect(h.frame()).toContain('m send');
+    expect(h.frame()).toContain('m say');
     await h.press('j');
     expect(h.frame()).toContain('> m: message the running agent');
-    expect(h.frame()).toContain('m send');
+    expect(h.frame()).toContain('m say');
   });
 
   it('shows typed text under five findings in a short stacked terminal', async () => {
@@ -342,14 +342,10 @@ describe('enter in the dashboard prompt', () => {
     expect(h.tabCue()).toBeUndefined();
   });
 
-  it.each([
-    { status: 'running', label: 'm send' },
-    { status: 'awaiting_gate', label: 'm reply' },
-    { status: 'done', label: 'm message' },
-  ] as const)('labels m "$label" for a $status task', async ({ status, label }) => {
+  it.each(['running', 'awaiting_gate', 'done'] as const)('shows the same four keys for a %s task', async status => {
     const h = await started([taskView('T-001', { status, stage: 'structure' })]);
 
-    expect(h.footerRow()).toContain(label);
+    expect(h.footerRow().trimEnd()).toBe('enter open  m say  a approve  ? help');
   });
 
   it('ignores t in the list', async () => {

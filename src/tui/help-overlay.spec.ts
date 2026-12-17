@@ -67,11 +67,11 @@ describe('helpLines', () => {
     expect(text.some(line => line.startsWith('=') && line.includes('where the layout puts it'))).toBe(true);
   });
 
-  it('lists the cancel key right after the queue keys', () => {
+  it('lists the cancel key first in the task actions', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
-    const queueBottom = text.findIndex(line => line.startsWith('B/shift+end '));
+    const taskActions = text.indexOf('Task actions: in the list and the task view');
 
-    expect(text[queueBottom + 1]).toMatch(/^x +Cancel /);
+    expect(text[taskActions + 1]).toMatch(/^x +Cancel /);
     expect(text.filter(line => line.startsWith('x '))).toHaveLength(1);
   });
 
@@ -192,7 +192,11 @@ describe('helpLines', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
 
     const headings = [
-      'In the task list',
+      'In the task list: navigation',
+      'In the task list: queue',
+      'Task actions: in the list and the task view',
+      'In the task list: views',
+      'In the list and the task view',
       'In the task list: prompt',
       'Gate questions: task list and Input tab',
       'In the new-task form',
@@ -201,7 +205,6 @@ describe('helpLines', () => {
       'Task view: Context',
       'Task view: Files',
       'Task view: Chat input',
-      'In the list and the task view',
       'In the approve prompt',
       'In the stage picker',
       'In the graph',
@@ -209,8 +212,8 @@ describe('helpLines', () => {
       'In this help',
     ];
 
-    const everywhere = text.slice(text.indexOf('In the list and the task view') + 1);
-    const keys = everywhere.map(line => line.split(/ {2,}/)[0]);
+    const taskActions = text.slice(text.indexOf('Task actions: in the list and the task view') + 1);
+    const keys = taskActions.map(line => line.split(/ {2,}/)[0]);
 
     expect(text.filter(line => headings.includes(line))).toEqual(headings);
     expect(keys.slice(keys.indexOf('p'), keys.indexOf('p') + 3)).toEqual(['p', 'b', 's']);

@@ -54,8 +54,7 @@ export const STAGE_PICKER_KEYS: KeyFeature<StagePickerAction, StagePickerControl
       scopes: TASK_KEY_SCOPES,
       keys: ['b'],
       description: 'Resume a paused/blocked/failed task from an earlier stage',
-      footer: { label: 'back to stage', scopes: ['dashboard', 'tabs'] },
-      helpSection: 'everywhere',
+      helpSection: 'task-actions',
     },
     {
       action: 'stage-prev',

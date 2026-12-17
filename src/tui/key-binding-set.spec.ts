@@ -114,21 +114,19 @@ describe('KeyBindingSet.keyText and firstKey', () => {
 describe('KeyBindingSet.footer', () => {
   it('shows the keys in effect', () => {
     expect(footerText(customKeys({ dashboard: { approve: ['g'], graph: ['G'] } }), 'dashboard')).toBe(
-      'up/down move  enter open  / find  J/K reorder  m message  g approve  b back to stage  ? help  </>/= split  v task graph  G graph  space/z fold  V vim'
+      'enter open  m say  g approve  ? help'
     );
   });
 
   it.each([
-    { name: 'one action of a pair', overrides: { down: [] }, expected: 'up move  enter open' },
-    { name: 'both actions of a pair', overrides: { up: [], down: [] }, expected: 'enter open  / find' },
-  ])('drops $name when unbound', ({ overrides: dashboard, expected }) => {
-    expect(footerText(customKeys({ dashboard }), 'dashboard').startsWith(expected)).toBe(true);
-  });
-
-  it('keeps the rest of a three-action item', () => {
-    expect(footerText(customKeys({ dashboard: { 'split-widen': [] } }), 'dashboard')).toMatch(
-      / {2}<\/= split {2}v task graph/
-    );
+    { name: 'one action of a pair', overrides: { 'nav-down': [] }, expected: 'tab/shift+tab card  up scroll  esc' },
+    {
+      name: 'both actions of a pair',
+      overrides: { 'nav-up': [], 'nav-down': [] },
+      expected: 'tab/shift+tab card  esc',
+    },
+  ])('drops $name when unbound', ({ overrides: overview, expected }) => {
+    expect(footerText(customKeys({ overview }), 'overview').startsWith(expected)).toBe(true);
   });
 
   it('labels the send key of the dashboard prompt by whether the prompt is empty', () => {
@@ -138,22 +136,15 @@ describe('KeyBindingSet.footer', () => {
     expect(keys.footer('prompt', { inputEmpty: false })).toContainEqual({ key: 'ctrl+n', label: 'send' });
   });
 
-  it('puts the cancel key first in the dashboard footer while the task can be cancelled', () => {
-    const [first, ...rest] = DEFAULT_KEY_BINDINGS.footer('dashboard', { taskCancellable: true });
-
-    expect(first).toEqual({ key: 'x', label: 'cancel' });
-    expect(rest).toEqual(DEFAULT_KEY_BINDINGS.footer('dashboard', { taskCancellable: false }));
-  });
-
   it.each(['input', 'files-input'] as const)('keeps the send label of an empty %s', scope => {
     expect(DEFAULT_KEY_BINDINGS.footer(scope, { inputEmpty: true })).toEqual(DEFAULT_KEY_BINDINGS.footer(scope));
   });
 
   it('leaves out the items of hidden actions', () => {
-    const shown = DEFAULT_KEY_BINDINGS.footer('dashboard', { hidden: ['search', 'queue-up'] });
+    const shown = DEFAULT_KEY_BINDINGS.footer('dashboard', { hidden: ['focus-prompt', 'approve'] });
 
     expect(shown).toEqual(
-      DEFAULT_KEY_BINDINGS.footer('dashboard').filter(({ label }) => label !== 'find' && label !== 'reorder')
+      DEFAULT_KEY_BINDINGS.footer('dashboard').filter(({ label }) => label !== 'say' && label !== 'approve')
     );
   });
 
@@ -165,10 +156,12 @@ describe('KeyBindingSet.footer', () => {
 
 describe('KeyBindingSet.helpRows', () => {
   it('lists every key of a row', () => {
-    const rows = DEFAULT_KEY_BINDINGS.helpRows('list');
+    expect(DEFAULT_KEY_BINDINGS.helpRows('list')[0]).toEqual({ key: 'up/k', description: 'Select the previous task' });
 
-    expect(rows[0]).toEqual({ key: 'up/k', description: 'Select the previous task' });
-    expect(rows).toContainEqual({ key: 'K/shift+up/alt+up', description: 'Move the queued task up one place' });
+    expect(DEFAULT_KEY_BINDINGS.helpRows('queue')).toContainEqual({
+      key: 'K/shift+up/alt+up',
+      description: 'Move the queued task up one place',
+    });
 
     expect(DEFAULT_KEY_BINDINGS.helpRows('help')).toContainEqual({
       key: 'any other key',
@@ -177,9 +170,10 @@ describe('KeyBindingSet.helpRows', () => {
   });
 
   it('splits a row whose contexts have different keys and marks unbound ones', () => {
-    const rows = customKeys({ dashboard: { approve: ['g'], graph: ['G'], 'reply-editor': [] } }).helpRows('everywhere');
+    const keys = customKeys({ dashboard: { approve: ['g'], graph: ['G'], 'reply-editor': [] } });
+    const rows = keys.helpRows('task-actions');
 
-    expect(rows.slice(0, 2)).toEqual([
+    expect(rows.slice(1, 3)).toEqual([
       { key: 'g', description: 'Approve the gate the task waits on (asks first) (in dashboard)' },
       {
         key: 'a',

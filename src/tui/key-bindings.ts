@@ -144,7 +144,11 @@ export const TEXT_SCOPE_TARGETS: Readonly<Record<TextKeyScope, string>> = {
 };
 
 export const HELP_SECTIONS: readonly HelpSection[] = [
-  { id: 'list', heading: 'In the task list' },
+  { id: 'list', heading: 'In the task list: navigation' },
+  { id: 'queue', heading: 'In the task list: queue' },
+  { id: 'task-actions', heading: 'Task actions: in the list and the task view' },
+  { id: 'views', heading: 'In the task list: views' },
+  { id: 'everywhere', heading: 'In the list and the task view' },
   { id: 'prompt', heading: 'In the task list: prompt' },
   { id: 'gate', heading: `Gate questions: task list and ${GATE_TAB_LABEL} tab` },
   { id: 'new-task', heading: 'In the new-task form' },
@@ -153,7 +157,6 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
   { id: 'context', heading: 'Task view: Context' },
   { id: 'files', heading: 'Task view: Files' },
   { id: 'input', heading: 'Task view: Chat input' },
-  { id: 'everywhere', heading: 'In the list and the task view' },
   { id: 'confirm', heading: 'In the approve prompt' },
   ...KEY_FEATURES.stagePicker.helpSections,
   { id: 'graph', heading: 'In the graph' },
@@ -162,7 +165,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
 ];
 
 /**
- * Shown under the list keys in the ? overlay; the README repeats it verbatim. Each line stays under 70
+ * Shown under the queue keys in the ? overlay; the README repeats it verbatim. Each line stays under 70
  * characters so the overlay does not wrap it.
  */
 export const REORDER_TERMINAL_NOTE = [
@@ -234,7 +237,6 @@ const DASHBOARD_ROWS: readonly CoreBinding[] = [
     scopes: DASHBOARD,
     keys: ['up', 'k'],
     description: 'Select the previous task',
-    footer: { label: 'move', actions: ['up', 'down'] },
     helpSection: 'list',
   },
   {
@@ -257,7 +259,6 @@ const DASHBOARD_ROWS: readonly CoreBinding[] = [
     scopes: DASHBOARD,
     keys: ['/'],
     description: 'Find tasks by id or title; enter keeps the search',
-    footer: { label: 'find' },
     helpSection: 'list',
   },
   {
@@ -272,45 +273,42 @@ const DASHBOARD_ROWS: readonly CoreBinding[] = [
     scopes: DASHBOARD,
     keys: ['K', 'shift+up', 'alt+up'],
     description: 'Move the queued task up one place',
-    footer: { label: 'reorder', actions: ['queue-down', 'queue-up'] },
-    helpSection: 'list',
+    helpSection: 'queue',
   },
   {
     action: 'queue-down',
     scopes: DASHBOARD,
     keys: ['J', 'shift+down', 'alt+down'],
     description: 'Move the queued task down one place',
-    helpSection: 'list',
+    helpSection: 'queue',
   },
   {
     action: 'queue-top',
     scopes: DASHBOARD,
     keys: ['T', 'shift+home'],
     description: 'Move the queued task to the top of the queue',
-    helpSection: 'list',
+    helpSection: 'queue',
   },
   {
     action: 'queue-bottom',
     scopes: DASHBOARD,
     keys: ['B', 'shift+end'],
     description: 'Move the queued task to the bottom of the queue',
-    helpSection: 'list',
+    helpSection: 'queue',
   },
   {
     action: 'cancel-task',
     scopes: TASK_KEY_SCOPES,
     keys: ['x'],
     description: 'Cancel (task view too): press twice; removes worktree, branch and PR',
-    // A narrow footer is cut from the right, so the first entry is the last one lost.
-    footer: { label: 'cancel', scopes: DASHBOARD, order: -1, needsCancellableTask: true },
-    helpSection: 'list',
+    helpSection: 'task-actions',
   },
   {
     action: 'focus-prompt',
     scopes: DASHBOARD,
     keys: ['m'],
     description: 'Type a message to the selected task in the detail pane',
-    footer: { label: 'message' },
+    footer: { label: 'say' },
     helpSection: 'list',
   },
   {
@@ -325,14 +323,14 @@ const DASHBOARD_ROWS: readonly CoreBinding[] = [
     scopes: DASHBOARD,
     keys: ['i'],
     description: 'Show or hide branch, worktree, session and resume in the pane',
-    helpSection: 'list',
+    helpSection: 'views',
   },
   {
     action: 'refresh-changes',
     scopes: DASHBOARD,
     keys: ['u'],
     description: 'Count the changed files and lines of the selected task again',
-    helpSection: 'list',
+    helpSection: 'views',
   },
 ];
 
@@ -392,7 +390,6 @@ const GATE_ROWS: readonly CoreBinding[] = [
     scopes: GATE_PANELS,
     keys: ['up', 'k'],
     description: 'Highlight the previous option, or scroll up',
-    footer: { label: 'move', actions: ['gate-up', 'gate-down'] },
     helpSection: 'gate',
   },
   {
@@ -445,7 +442,6 @@ const GATE_ROWS: readonly CoreBinding[] = [
     scopes: GATE_TAB,
     keys: ['m'],
     description: `In the ${GATE_TAB_LABEL} tab: type a message to the task`,
-    footer: { label: 'message' },
     helpSection: 'gate',
   },
   {
@@ -480,7 +476,6 @@ const TAB_BAR_ROWS: readonly CoreBinding[] = [
     scopes: TABS,
     keys: ['left', 'h'],
     description: 'Show the previous tab',
-    footer: { label: 'tab', actions: ['nav-left', 'nav-right'] },
     helpSection: 'tabs',
   },
   {
@@ -503,7 +498,6 @@ const TAB_BAR_ROWS: readonly CoreBinding[] = [
     scopes: TABS,
     keys: ['esc'],
     description: 'Close the task view and return to the task list',
-    footer: { label: 'back' },
     helpSection: 'tabs',
   },
   {
@@ -521,7 +515,6 @@ const INSIDE_TAB_ROWS: readonly CoreBinding[] = [
     scopes: PANES,
     keys: ['tab'],
     description: 'On a tab with several panes, focus the next pane',
-    footer: { label: 'pane', actions: ['next-pane', 'prev-pane'], needsSeveralPanes: true },
     helpSection: 'inside-tab',
   },
   {
@@ -529,7 +522,6 @@ const INSIDE_TAB_ROWS: readonly CoreBinding[] = [
     scopes: [...PANES, ...INPUT],
     keys: ['shift+tab'],
     description: 'On a tab with several panes, focus the previous pane',
-    footer: { label: 'pane', scopes: INPUT, needsSeveralPanes: true },
     helpSection: 'inside-tab',
   },
   {
@@ -651,14 +643,13 @@ const CONTEXT_ROWS: readonly CoreBinding[] = [
   },
 ];
 
-/** m and u are listed after the rows of both panes they work in, so the footers order them by hand. */
+/** m is listed after the rows of both panes it works in, so the Files footer orders esc after it by hand. */
 const FILES_ROWS: readonly CoreBinding[] = [
   {
     action: 'nav-up',
     scopes: FILES,
     keys: ['up', 'k'],
     description: 'Select the previous row; at the top, focus the tab bar',
-    footer: { label: 'pick file', actions: ['nav-up', 'nav-down'] },
     helpSection: 'files',
   },
   {
@@ -681,7 +672,6 @@ const FILES_ROWS: readonly CoreBinding[] = [
     scopes: FILES,
     keys: ['space'],
     description: 'Collapse or expand the selected folder',
-    footer: { label: 'fold' },
     helpSection: 'files',
   },
   {
@@ -689,7 +679,6 @@ const FILES_ROWS: readonly CoreBinding[] = [
     scopes: FILES,
     keys: ['/'],
     description: 'Find changed files by path; enter keeps the search',
-    footer: { label: 'find' },
     helpSection: 'files',
   },
   {
@@ -697,7 +686,7 @@ const FILES_ROWS: readonly CoreBinding[] = [
     scopes: FILES,
     keys: ['esc'],
     description: 'Clear the search, or focus the tab bar',
-    footer: { label: 'back to tabs', order: 3 },
+    footer: { label: 'back to tabs', order: 1 },
     helpSection: 'files',
   },
   {
@@ -705,7 +694,6 @@ const FILES_ROWS: readonly CoreBinding[] = [
     scopes: DIFF,
     keys: ['up', 'k'],
     description: 'Scroll the diff up',
-    footer: { label: 'scroll', actions: ['nav-up', 'nav-down'] },
     helpSection: 'files',
   },
   { action: 'nav-down', scopes: DIFF, keys: ['down', 'j'], description: 'Scroll the diff down', helpSection: 'files' },
@@ -723,7 +711,6 @@ const FILES_ROWS: readonly CoreBinding[] = [
     scopes: DIFF,
     keys: ['e'],
     description: 'Show more lines of a long diff',
-    footer: { label: 'show more' },
     helpSection: 'files',
   },
   {
@@ -731,7 +718,6 @@ const FILES_ROWS: readonly CoreBinding[] = [
     scopes: [...FILES, ...DIFF],
     keys: ['u'],
     description: 'Reload the changes from git',
-    footer: { label: 'refresh', scopes: FILES, order: 4 },
     helpSection: 'files',
   },
   {
@@ -739,7 +725,7 @@ const FILES_ROWS: readonly CoreBinding[] = [
     scopes: [...FILES, ...DIFF],
     keys: ['m'],
     description: 'Ask the agent about the selected lines',
-    footer: { label: 'ask', order: 1 },
+    footer: { label: 'ask' },
     helpSection: 'files',
   },
   {
@@ -747,7 +733,7 @@ const FILES_ROWS: readonly CoreBinding[] = [
     scopes: DIFF,
     keys: ['esc'],
     description: 'Return to the changed files',
-    footer: { label: 'back to files', order: 3 },
+    footer: { label: 'back to files' },
     helpSection: 'files',
   },
   {
@@ -817,28 +803,28 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     keys: ['a'],
     description: 'Approve the gate the task waits on (asks first)',
     footer: { label: 'approve', scopes: DASHBOARD_AND_TABS },
-    helpSection: 'everywhere',
+    helpSection: 'task-actions',
   },
   {
     action: 'accept-split',
     scopes: TASK_KEY_SCOPES,
     keys: ['S'],
     description: 'Create the tasks the gate proposes to split into (asks first)',
-    helpSection: 'everywhere',
+    helpSection: 'task-actions',
   },
   {
     action: 'reply',
     scopes: TASK_KEY_SCOPES,
     keys: ['r'],
     description: 'Reply to the gate with a one-line answer',
-    helpSection: 'everywhere',
+    helpSection: 'task-actions',
   },
   {
     action: 'reply-editor',
     scopes: TASK_KEY_SCOPES,
     keys: ['R'],
     description: 'Reply to the gate with a longer answer written in $EDITOR',
-    helpSection: 'everywhere',
+    helpSection: 'task-actions',
   },
   {
     action: 'talk',
@@ -853,61 +839,58 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     scopes: DASHBOARD,
     keys: ['n'],
     description: 'New task: title, brief, size and start, one step at a time',
-    helpSection: 'list',
+    helpSection: 'queue',
   },
   {
     action: 'copy',
     scopes: TASK_KEY_SCOPES,
     keys: ['c'],
     description: 'Copy the session resume command; in Links, copy the link',
-    footer: { label: 'copy', scopes: ['overview'] },
-    helpSection: 'everywhere',
+    helpSection: 'task-actions',
   },
   {
     action: 'open',
     scopes: TASK_KEY_SCOPES,
     keys: ['o'],
     description: 'Open the agent session (pause first); in Links, open the link',
-    footer: { label: 'open', scopes: ['overview'] },
-    helpSection: 'everywhere',
+    helpSection: 'task-actions',
   },
   {
     action: 'file',
     scopes: TASK_KEY_SCOPES,
     keys: ['f'],
     description: 'Open a task file in $EDITOR; press again for the next',
-    helpSection: 'everywhere',
+    helpSection: 'task-actions',
   },
   {
     action: 'pause',
     scopes: TASK_KEY_SCOPES,
     keys: ['p'],
     description: 'Pause after this turn; start a queued task, or resume a stopped one',
-    footer: { label: 'pause', scopes: DASHBOARD, order: -1, namesPauseEffect: true },
-    helpSection: 'everywhere',
+    helpSection: 'task-actions',
   },
-  ...sectionRows(KEY_FEATURES.stagePicker.bindings, 'everywhere'),
+  ...sectionRows(KEY_FEATURES.stagePicker.bindings, 'task-actions'),
   {
     action: 'stop',
     scopes: TASK_KEY_SCOPES,
     keys: ['s'],
     description: 'Kill the running stage now; the task pauses',
-    helpSection: 'everywhere',
+    helpSection: 'task-actions',
   },
-  ...sectionRows(KEY_FEATURES.gateBoards.bindings, 'everywhere'),
+  ...sectionRows(KEY_FEATURES.gateBoards.bindings, 'task-actions'),
   {
     action: 'clean',
     scopes: TASK_KEY_SCOPES,
     keys: ['W'],
     description: 'Remove the task worktree (the branch is kept)',
-    helpSection: 'everywhere',
+    helpSection: 'task-actions',
   },
   {
     action: 'all',
     scopes: DASHBOARD,
     keys: ['A'],
     description: 'Show or hide done, cancelled and split tasks',
-    helpSection: 'list',
+    helpSection: 'views',
   },
   {
     action: 'toggle-mouse',
@@ -921,23 +904,20 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     scopes: DASHBOARD,
     keys: ['v'],
     description: 'Show the tasks as a dependency graph, or as a flat list again',
-    footer: { label: 'task graph', order: 1 },
-    helpSection: 'list',
+    helpSection: 'views',
   },
   {
     action: 'graph',
     scopes: DASHBOARD,
     keys: ['g'],
     description: 'Show the workflow graph',
-    footer: { label: 'graph', order: 1 },
-    helpSection: 'list',
+    helpSection: 'views',
   },
   {
     action: 'toggle-fold',
     scopes: DASHBOARD,
     keys: ['space'],
     description: 'Collapse or expand the tasks under the selected one',
-    footer: { label: 'fold', actions: ['toggle-fold', 'toggle-all-folds'], order: 1 },
     helpSection: 'list',
   },
   {
@@ -952,14 +932,14 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     scopes: DASHBOARD,
     keys: ['D'],
     description: 'Show the decisions on every task, newest first',
-    helpSection: 'list',
+    helpSection: 'views',
   },
   {
     action: 'help',
     scopes: GENERAL_KEY_SCOPES,
     keys: ['?'],
     description: 'Show this help',
-    footer: { label: 'help', scopes: [...DASHBOARD_AND_TABS, ...GATE_PANELS] },
+    footer: { label: 'help', order: 1 },
     helpSection: 'everywhere',
   },
   {
@@ -967,7 +947,6 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     scopes: GENERAL_KEY_SCOPES,
     keys: ['V'],
     description: 'Switch text inputs between vim and plain editing (this session)',
-    footer: { label: 'vim', scopes: DASHBOARD, order: 1 },
     helpSection: 'everywhere',
   },
   ...sectionRows(KEY_FEATURES.layoutRequest.bindings, 'everywhere'),
@@ -976,22 +955,21 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     scopes: DASHBOARD,
     keys: ['<'],
     description: 'Move the divider up or left; dragging the border works too',
-    footer: { label: 'split', actions: ['split-narrow', 'split-widen', 'split-reset'] },
-    helpSection: 'list',
+    helpSection: 'views',
   },
   {
     action: 'split-widen',
     scopes: DASHBOARD,
     keys: ['>'],
     description: 'Move the divider down or right',
-    helpSection: 'list',
+    helpSection: 'views',
   },
   {
     action: 'split-reset',
     scopes: DASHBOARD,
     keys: ['='],
     description: 'Return the divider to where the layout puts it',
-    helpSection: 'list',
+    helpSection: 'views',
   },
   {
     action: 'quit',

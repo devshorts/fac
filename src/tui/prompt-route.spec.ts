@@ -39,8 +39,8 @@ describe('promptLabels', () => {
     ['say', 'send'],
     ['brief', 'update brief'],
     ['say-then-resume', 'send and resume'],
-  ] as const)('names a %s route "%s" on the key that opens the prompt and the key that sends', (route, label) => {
-    expect(promptLabels(route)).toEqual({ 'focus-prompt': label, 'send-prompt': label });
+  ] as const)('names a %s route "%s" on the key that sends', (route, label) => {
+    expect(promptLabels(route)).toEqual({ 'send-prompt': label });
   });
 
   it('keeps the table labels without a route', () => {

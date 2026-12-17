@@ -33,10 +33,6 @@ export interface FooterItem {
 export interface FooterState {
   /** The text input of the scope holds nothing to send. */
   readonly inputEmpty?: boolean;
-  /** A task is selected and is neither done nor cancelled. */
-  readonly taskCancellable?: boolean;
-  /** The tab on screen has several panes. */
-  readonly severalPanes?: boolean;
   /** Labels that replace the table's, for keys whose effect depends on the selected task. */
   readonly labels?: Readonly<Partial<Record<KeyAction, string>>>;
   /** What the pause key does to the selected task; undefined leaves its item out. */
@@ -163,17 +159,15 @@ export class KeyBindingSet {
 
   /**
    * The footer of a scope, by `order`, then table order. Unbound actions are left out, and so is an item with no
-   * bound action, a hidden one, one that needs a cancellable task or several panes when there are none, or a pause key with no effect.
+   * bound action, a hidden one, or a pause key with no effect.
    */
   footer(scope: KeyScope, state: FooterState = {}): readonly FooterItem[] {
-    const { taskCancellable = false, severalPanes = false, hidden = [], pauseEffect } = state;
+    const { hidden = [], pauseEffect } = state;
 
     const rows = this.inScope(scope)
       .flatMap(({ row: { action, scopes, footer } }) =>
         footer === undefined || !(footer.scopes ?? scopes).includes(scope) ? [] : [{ action, footer }]
       )
-      .filter(({ footer }) => taskCancellable || footer.needsCancellableTask !== true)
-      .filter(({ footer }) => severalPanes || footer.needsSeveralPanes !== true)
       .filter(({ footer }) => pauseEffect !== undefined || footer.namesPauseEffect !== true)
       .filter(({ action }) => !hidden.includes(action));
 

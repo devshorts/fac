@@ -278,18 +278,17 @@ describe('mouse mode', () => {
   });
 });
 
-/** The list section heading, not the prompt section's "In the task list: prompt". */
-const LIST_HEADING = /In the task list +│/;
+const FIRST_HEADING = 'In the task list: navigation';
 
 describe('help overlay', () => {
   it('scrolls with the wheel and closes on a click', async () => {
     const h = harness([taskView('T-001', { status: 'running' })]);
     await h.start();
     await h.press('?');
-    expect(h.frame()).toMatch(LIST_HEADING);
+    expect(h.frame()).toContain(FIRST_HEADING);
 
     await h.wheel('down', { x: 4, y: 4 });
-    expect(h.frame()).not.toMatch(LIST_HEADING);
+    expect(h.frame()).not.toContain(FIRST_HEADING);
 
     await h.click({ x: 4, y: 4 });
     expect(h.frame()).not.toContain('Task view: tab bar');

@@ -72,7 +72,7 @@ describe('the dashboard prompt of a queued task', () => {
     const { f, taskId, tui } = screen;
 
     expect(tui.frame()).toContain(`> m: ${LABEL}`);
-    expect(tui.footerRow()).toContain('m update brief');
+    expect(tui.footerRow()).toContain('m say');
 
     await screen.sendFromPrompt('Support SSO too.');
 

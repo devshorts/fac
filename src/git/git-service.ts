@@ -108,9 +108,10 @@ export interface GitService {
   mergeBase(cwd: string, ref: string, bases: DiffBases): string;
   /**
    * `git diff` text with a/ and b/ prefixes, three context lines and renames detected, whatever the user's git config
-   * says; '' when the sides are equal. Leaves the real index alone. Throws GitError.
+   * says; '' when the sides are equal. Leaves the real index alone. Never blocks the event loop on git. Rejects with
+   * GitError.
    */
-  unifiedDiff(request: UnifiedDiffRequest): string;
+  unifiedDiff(request: UnifiedDiffRequest): Promise<string>;
 }
 
 /** One file of a numstat diff. Binary files count 0 insertions and 0 deletions. */

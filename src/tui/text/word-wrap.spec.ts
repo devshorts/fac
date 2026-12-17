@@ -1,3 +1,4 @@
+import stringWidth from 'string-width';
 import { describe, expect, it } from 'vitest';
 
 import { lineText, span, type Span } from './styled-text.js';
@@ -184,5 +185,96 @@ describe('indented', () => {
     const rows = indented([span('one two three', 'text')], { indent: 4, width: 11 });
 
     expect(rows.map(lineText)).toEqual(['    one two', '    three']);
+  });
+});
+
+describe('wide and joined characters', () => {
+  const HAN = '\u6f22';
+  const JI = '\u5b57';
+  const FAMILY = '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}';
+
+  const TEXTS = [
+    '\u6f22\u5b57\u304b\u306a\u6df7\u3058\u308a\u6587',
+    '\u{1F600}\u{1F680}\u{1F389}\u{1F600}\u{1F680}',
+    `a${FAMILY}b${FAMILY} c${FAMILY}`,
+    '\u{1F1EF}\u{1F1F5}\u{1F1E9}\u{1F1EA}\u{1F1EF}\u{1F1F5}',
+    'e\u0301e\u0301e\u0301e\u0301 e\u0301e\u0301e\u0301',
+    `ab ${HAN}${JI} cd\u{1F600} \u0301e\u0301f \u6587x\u{1F1EF}\u{1F1F5} gh ${FAMILY}`,
+  ];
+
+  const WIDTHS = Array.from({ length: 11 }, (_, index) => index + 2);
+
+  function graphemesOf(text: string): string[] {
+    return Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment);
+  }
+
+  /** The text in two styles, with the change inside a character when one covers offset 3. */
+  function twoStyles(text: string): Span[] {
+    return [span(text.slice(0, 3), 'text'), span(text.slice(3), 'dim')];
+  }
+
+  it.each<{ name: string; fit: (text: string, width: number) => string[] }>([
+    { name: 'wrapLines', fit: (text, width) => wrapLines([text], width) },
+    { name: 'wrapSpans', fit: (text, width) => wrapSpans(twoStyles(text), { width, indent: 0 }).map(lineText) },
+    {
+      name: 'wrapSpans with an indent',
+      fit: (text, width) => wrapSpans(twoStyles(text), { width, indent: 2 }).map(lineText),
+    },
+    { name: 'clipSpans', fit: (text, width) => [lineText({ spans: clipSpans(twoStyles(text), width) })] },
+    { name: 'truncateSpans', fit: (text, width) => [lineText({ spans: truncateSpans(twoStyles(text), width) })] },
+    { name: 'truncateText', fit: (text, width) => [truncateText(text, width)] },
+    { name: 'truncateStart', fit: (text, width) => [truncateStart(text, width)] },
+  ])('$name keeps every row within the width and every character whole', ({ fit }) => {
+    const misfits = TEXTS.flatMap(text => {
+      const whole = new Set([...graphemesOf(text), ' ', '.']);
+
+      return WIDTHS.flatMap(width =>
+        fit(text, width)
+          .filter(row => stringWidth(row) > width || graphemesOf(row).some(grapheme => !whole.has(grapheme)))
+          .map(row => ({ text, width, row }))
+      );
+    });
+
+    expect(misfits).toEqual([]);
+  });
+
+  it('leaves out a wide character that does not fit in the last column', () => {
+    expect(clipSpans([span(`${HAN}${JI}`, 'text')], 3)).toEqual([span(HAN, 'text')]);
+    expect(truncateText(`${HAN}${JI}${HAN}${JI}`, 6)).toBe(`${HAN}${ELLIPSIS}`);
+    expect(truncateStart(`${HAN}${JI}${HAN}${JI}`, 5)).toBe(`..${JI}`);
+  });
+
+  it.each([1, 2, 5])('wraps to %i columns without losing a character', width => {
+    const withoutSpaces = (text: string) => text.replaceAll(/ (?!\u0301)/g, '');
+
+    const joined = TEXTS.map(text => withoutSpaces(wrapLines([text], width).join('')));
+
+    expect(joined).toEqual(TEXTS.map(withoutSpaces));
+  });
+
+  it('gives each wide character its own row when the width is 1', () => {
+    expect(wrapLines([`${HAN}${JI}`, `\u{1F600}${HAN}`], 1)).toEqual([HAN, JI, '\u{1F600}', HAN]);
+  });
+
+  it('wraps label and value together when the value has room for half a wide character', () => {
+    const rows = labelledRow('name', [span(`${HAN}${JI}`, 'text')], { labelWidth: 6, width: 7 }).map(lineText);
+
+    expect(rows.filter(row => stringWidth(row) > 7)).toEqual([]);
+    expect(rows.join('')).toContain(`${HAN}${JI}`);
+  });
+
+  it('pads a wide label by columns', () => {
+    const rows = labelledRow(HAN, [span('one two', 'text')], { labelWidth: 4, width: 8 }).map(lineText);
+
+    expect(rows).toEqual([`${HAN}  one`, '    two']);
+  });
+
+  it('keeps a row with tabs within the width once its tabs are drawn', () => {
+    const drawn = (row: string) =>
+      row.split('\t').reduce((line, piece) => `${line}${' '.repeat(8 - (line.length % 8))}${piece}`);
+
+    const rows = wrapLines(['a\tbb\tccc\tdddd\teeeee\tffffff\tg'], 20);
+
+    expect(rows.map(drawn).filter(row => row.length > 20)).toEqual([]);
   });
 });

@@ -1,3 +1,4 @@
+import stringWidth from 'string-width';
 import { describe, expect, it } from 'vitest';
 
 import { addedFile, changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
@@ -49,6 +50,20 @@ describe('diffLines', () => {
 
     expect(lineText(lineAt(lines, 4))).toBe('           @@ -120,0 +120  * uncommitted');
     expect(lines.every(line => lineText(line).length <= 40)).toBe(true);
+  });
+
+  it('clips a long line of wide characters to one row', () => {
+    const wide = '\u6F22'.repeat(200);
+
+    const file = changedFile('a.txt', {
+      hunks: [changedHunk({ start: 1, lines: [`+${wide}`, '+after'], context: wide })],
+    });
+
+    const { lines } = diffLines(file, { width: 40, limit: 500, selectedHunk: 0, moreKey: 'e' });
+
+    expect(lines).toHaveLength(3);
+    expect(lines.filter(line => stringWidth(lineText(line)) > 40)).toEqual([]);
+    expect(lineText(lineAt(lines, 1))).toContain('+\u6F22');
   });
 
   it('reports the first row of each hunk', () => {

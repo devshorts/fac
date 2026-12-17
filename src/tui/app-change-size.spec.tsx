@@ -5,6 +5,7 @@ import type { WorktreeChanges } from '../git/git-service.js';
 
 import { GitError } from '../git/git-error.js';
 import { agentRun, taskView } from '../testing/fake-factory-app.js';
+import { HeldReads } from '../testing/held-reads.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
 import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
 import { CHANGES_REST_MS } from './dashboard/use-worktree-changes.js';
@@ -13,39 +14,7 @@ const LIST_CELL = { x: 10, y: 5 };
 const RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T11:00:00.000Z' });
 const ENDED_RUN = { ...RUN, endedAt: '2026-01-01T11:10:00.000Z' };
 
-interface HeldRead {
-  readonly taskId: string;
-  readonly resolve: (changes: WorktreeChanges | undefined) => void;
-  readonly reject: (error: Error) => void;
-}
-
-/** Change-size reads that settle only when a test says so. */
-class HeldReads {
-  get taskIds(): string[] {
-    return this.reads.map(read => read.taskId);
-  }
-
-  private readonly reads: HeldRead[] = [];
-
-  fail(index: number, error: Error): void {
-    this.reads[index]?.reject(error);
-  }
-
-  /** Finishes the read at `index` (0 is the first one started). */
-  finish(index: number, changes: WorktreeChanges | undefined): void {
-    this.reads[index]?.resolve(changes);
-  }
-
-  start(taskId: string): Promise<WorktreeChanges | undefined> {
-    return new Promise((resolve, reject) => this.reads.push({ taskId, resolve, reject }));
-  }
-}
-
-async function waitForReads(reads: HeldReads, taskIds: readonly string[]): Promise<void> {
-  await vi.waitFor(() => {
-    expect(reads.taskIds).toEqual(taskIds);
-  });
-}
+type SizeReads = HeldReads<WorktreeChanges | undefined>;
 
 async function waitForRestTimer(timers: ManualTimerScheduler): Promise<void> {
   await vi.waitFor(() => {
@@ -56,7 +25,7 @@ async function waitForRestTimer(timers: ManualTimerScheduler): Promise<void> {
 /** The dashboard with held reads and a virtual clock for the rest delay. */
 class ChangeSizeFixture {
   readonly h: TuiHarness;
-  readonly reads = new HeldReads();
+  readonly reads: SizeReads = new HeldReads();
   readonly timers = new ManualTimerScheduler();
 
   constructor(views: TaskView[], appProps: TuiHarnessOptions['appProps']) {
@@ -217,11 +186,11 @@ describe('change size of the selected task', () => {
     expect(fixture.reads.taskIds).toEqual(['T-001']);
 
     await fixture.h.press('u');
-    await waitForReads(fixture.reads, ['T-001', 'T-001']);
+    await fixture.reads.waitForStarted(['T-001', 'T-001']);
     expect(fixture.changesRow()).toBe('1 file +5 -0');
 
     fixture.h.app.replaceView(taskView('T-001', { status: 'running', runs: [ENDED_RUN] }));
-    await waitForReads(fixture.reads, ['T-001', 'T-001', 'T-001']);
+    await fixture.reads.waitForStarted(['T-001', 'T-001', 'T-001']);
     expect(fixture.changesRow()).toBe('1 file +5 -0');
   });
 
@@ -244,7 +213,7 @@ describe('change size of the selected task', () => {
     const fixture = await started();
     await fixture.rest();
     await fixture.h.press('u');
-    await waitForReads(fixture.reads, ['T-001', 'T-001']);
+    await fixture.reads.waitForStarted(['T-001', 'T-001']);
 
     fixture.reads.finish(1, insertions(6));
     await fixture.waitForChanges('1 file +6 -0');
@@ -257,20 +226,20 @@ describe('change size of the selected task', () => {
   it.each([
     [
       'a failed git read',
-      (reads: HeldReads) => {
+      (reads: SizeReads) => {
         reads.fail(1, new GitError(['diff'], 'bad'));
       },
     ],
     [
       'a missing worktree',
-      (reads: HeldReads) => {
+      (reads: SizeReads) => {
         reads.finish(1, undefined);
       },
     ],
   ])('shows - after %s and retries only when asked', async (_name, settle) => {
     const fixture = await startedWithSize();
     await fixture.h.press('u');
-    await waitForReads(fixture.reads, ['T-001', 'T-001']);
+    await fixture.reads.waitForStarted(['T-001', 'T-001']);
 
     settle(fixture.reads);
     await fixture.waitForChanges('-');
@@ -279,7 +248,7 @@ describe('change size of the selected task', () => {
     expect(fixture.reads.taskIds).toEqual(['T-001', 'T-001']);
 
     await fixture.h.press('u');
-    await waitForReads(fixture.reads, ['T-001', 'T-001', 'T-001']);
+    await fixture.reads.waitForStarted(['T-001', 'T-001', 'T-001']);
   });
 
   it('shows an error that is not a factory error on the status line', async () => {

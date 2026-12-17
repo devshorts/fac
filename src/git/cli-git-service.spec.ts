@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { setImmediate } from 'node:timers/promises';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { UnifiedDiffRequest } from './git-service.js';
 
@@ -171,21 +171,21 @@ describe('CliGitService', () => {
   });
 
   describe('unifiedDiff', () => {
-    function filesOf(request: Omit<UnifiedDiffRequest, 'cwd'>): string[] {
-      return parseUnifiedDiff(git.unifiedDiff({ cwd: repo.root, ...request })).map(file =>
+    async function filesOf(request: Omit<UnifiedDiffRequest, 'cwd'>): Promise<string[]> {
+      return parseUnifiedDiff(await git.unifiedDiff({ cwd: repo.root, ...request })).map(file =>
         [file.status, ...(file.oldPath === undefined ? [] : [file.oldPath]), file.path].join(' ')
       );
     }
 
-    it('diffs a ref against a commit, without what the worktree adds', () => {
+    it('diffs a ref against a commit, without what the worktree adds', async () => {
       repo.git('checkout', '-q', '-b', 'task');
       commitFiles({ 'task.txt': 'task\n' });
       repo.writeFile('wip.txt', 'wip\n');
 
-      expect(filesOf({ from: 'main', to: { kind: 'commit', ref: 'HEAD' } })).toEqual(['added task.txt']);
+      expect(await filesOf({ from: 'main', to: { kind: 'commit', ref: 'HEAD' } })).toEqual(['added task.txt']);
     });
 
-    it('diffs a ref against the worktree with untracked files, leaving the real index alone', () => {
+    it('diffs a ref against the worktree with untracked files, leaving the real index alone', async () => {
       const body = Array.from({ length: 10 }, (_, index) => `line ${index}\n`).join('');
       commitFiles({ 'old.txt': body, 'gone.txt': 'gone\n', '.gitignore': 'ignored.txt\n' });
       repo.writeFile('README.md', 'changed\n');
@@ -196,7 +196,7 @@ describe('CliGitService', () => {
       fs.renameSync(path.join(repo.root, 'old.txt'), path.join(repo.root, 'new.txt'));
       const statusBefore = repo.git('status', '--porcelain');
 
-      expect(filesOf({ from: 'HEAD', to: { kind: 'worktree' } }).sort()).toEqual([
+      expect((await filesOf({ from: 'HEAD', to: { kind: 'worktree' } })).sort()).toEqual([
         'added empty file',
         'added my notes.txt',
         'deleted gone.txt',
@@ -208,8 +208,8 @@ describe('CliGitService', () => {
       expect(repo.git('diff', '--cached')).toBe('');
     });
 
-    it('returns an empty string when nothing changed', () => {
-      expect(git.unifiedDiff({ cwd: repo.root, from: 'HEAD', to: { kind: 'worktree' } })).toBe('');
+    it('returns an empty string when nothing changed', async () => {
+      expect(await git.unifiedDiff({ cwd: repo.root, from: 'HEAD', to: { kind: 'worktree' } })).toBe('');
     });
 
     it.each([
@@ -220,33 +220,48 @@ describe('CliGitService', () => {
       ['diff.interHunkContext', '20'],
       ['diff.renames', 'false'],
       ['color.ui', 'always'],
-    ])('ignores %s=%s in the git config', (key, value) => {
+    ])('ignores %s=%s in the git config', async (key, value) => {
       commitFiles({ 'a.txt': 'one\ntwo\n\n' });
       repo.writeFile('a.txt', 'ONE\ntwo\n\n');
       repo.git('config', key, value);
 
-      const output = git.unifiedDiff({ cwd: repo.root, from: 'HEAD', to: { kind: 'worktree' } });
+      const output = await git.unifiedDiff({ cwd: repo.root, from: 'HEAD', to: { kind: 'worktree' } });
 
       expect(output).toContain('\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n-one\n+ONE\n two\n \n');
     });
 
-    it('keeps names with non-ASCII letters readable', () => {
+    it('keeps names with non-ASCII letters readable', async () => {
       repo.writeFile('na\u00efve.txt', 'x\n');
 
-      expect(filesOf({ from: 'HEAD', to: { kind: 'worktree' } })).toEqual(['added na\u00efve.txt']);
+      expect(await filesOf({ from: 'HEAD', to: { kind: 'worktree' } })).toEqual(['added na\u00efve.txt']);
     });
 
-    it('reads a diff larger than the default output buffer', () => {
+    it('reads a diff larger than the default output buffer', async () => {
       repo.writeFile('big.txt', `${'x'.repeat(99)}\n`.repeat(20_000));
 
-      expect(git.unifiedDiff({ cwd: repo.root, from: 'HEAD', to: { kind: 'worktree' } }).length).toBeGreaterThan(
-        2_000_000
-      );
+      const output = await git.unifiedDiff({ cwd: repo.root, from: 'HEAD', to: { kind: 'worktree' } });
+
+      expect(output.length).toBeGreaterThan(2_000_000);
     });
 
-    it('throws GitError for an unknown ref', () => {
-      expect(() => git.unifiedDiff({ cwd: repo.root, from: 'nope', to: { kind: 'worktree' } })).toThrow(GitError);
+    it('rejects with GitError for an unknown ref', async () => {
+      const reading = git.unifiedDiff({ cwd: repo.root, from: 'nope', to: { kind: 'worktree' } });
+
+      await expect(reading).rejects.toThrow(GitError);
     });
+
+    it.each<UnifiedDiffRequest['to']>([{ kind: 'commit', ref: 'HEAD' }, { kind: 'worktree' }])(
+      'lets the event loop turn while it reads a unified diff against a $kind',
+      async to => {
+        let settled = false;
+
+        const reading = git.unifiedDiff({ cwd: repo.root, from: 'HEAD', to }).finally(() => (settled = true));
+        await setImmediate();
+
+        expect(settled).toBe(false);
+        await reading;
+      }
+    );
   });
 
   it('splits worktree changes into committed and uncommitted, untracked files included', async () => {
@@ -278,6 +293,25 @@ describe('CliGitService', () => {
 
     expect(readIndex().equals(indexBefore)).toBe(true);
     expect(repo.git('status', '--porcelain')).toBe(statusBefore);
+  });
+
+  it('removes the temporary index after a read, whether or not it failed', async () => {
+    const tmp = path.join(repo.root, '.git', 'tmp');
+    fs.mkdirSync(tmp);
+    vi.stubEnv('TMPDIR', tmp);
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const worktree = { cwd: repo.root, to: { kind: 'worktree' } } as const;
+
+    await git.unifiedDiff({ ...worktree, from: 'HEAD' });
+    await git.worktreeChanges(repo.root, ['main']);
+    expect(fs.readdirSync(tmp)).toEqual([]);
+
+    await expect(git.unifiedDiff({ ...worktree, from: 'nope' })).rejects.toThrow(GitError);
+    expect(fs.readdirSync(tmp)).toEqual([]);
+
+    repo.git('checkout', '-q', '--orphan', 'empty');
+    await expect(git.unifiedDiff({ ...worktree, from: 'main' })).rejects.toThrow(GitError);
+    expect(fs.readdirSync(tmp)).toEqual([]);
   });
 
   it('lets the event loop turn while it reads worktree changes', async () => {

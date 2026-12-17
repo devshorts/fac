@@ -34,6 +34,12 @@ function stateOf(changes: ChangesRead) {
 describe('the Files tab with no file to show', () => {
   it.each<{ name: string; changes: ChangesRead; list: [string, string][]; diff: [string, string][] }>([
     {
+      name: 'the changes still being read',
+      changes: { kind: 'loading' },
+      list: [['Reading the changes...', 'dim']],
+      diff: [['Reading the changes...', 'dim']],
+    },
+    {
       name: 'no changes yet',
       changes: read([]),
       list: [
@@ -56,7 +62,11 @@ describe('the Files tab with no file to show', () => {
     },
     {
       name: 'git failed',
-      changes: { kind: 'failed', message: 'fatal: bad object 4cca6425b8d6c72b088e4f7683fbf8cd9313d20f' },
+      changes: {
+        kind: 'failed',
+        message: 'fatal: bad object 4cca6425b8d6c72b088e4f7683fbf8cd9313d20f',
+        unexpected: false,
+      },
       list: [['Could not read the changes.', 'red']],
       diff: [
         ['fatal: bad object', 'red'],

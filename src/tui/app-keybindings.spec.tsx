@@ -4,7 +4,7 @@ import type { TaskView } from '../engine/engine-contracts.js';
 import type { KeyBindingSet } from './key-binding-set.js';
 
 import { GitError } from '../git/git-error.js';
-import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
+import { longChangedFile, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { customKeys, type KeysByScope } from '../testing/key-overrides.js';
@@ -245,14 +245,6 @@ describe('clear-search remapped in the task list', () => {
 describe('keys the Files tab names', () => {
   const TO_FILES = [KEYS.enter, 'l', 'l', 'l', 'l', KEYS.down];
 
-  /** 1241 rows; the second hunk starts on row 487, so one jump reaches the 500-row cap. */
-  const LONG = changedFile('long.txt', {
-    hunks: [
-      changedHunk({ start: 1, lines: Array.from({ length: 485 }, (_, index) => `+head ${index}`) }),
-      changedHunk({ start: 900, lines: Array.from({ length: 754 }, (_, index) => `+tail ${index}`) }),
-    ],
-  });
-
   it.each([
     {
       name: 'the remapped key',
@@ -262,7 +254,7 @@ describe('keys the Files tab names', () => {
     { name: 'no key', keys: { diff: { 'show-more': [] } }, text: 'Showing 500 of 1241 lines.' },
   ])('names $name that shows more of a long diff', async ({ keys, text }) => {
     const h = await started([taskView('T-001', { status: 'running' })], keys);
-    h.app.changeSet.mockReturnValue(sampleChangeSet([LONG]));
+    h.app.changeSet.mockResolvedValue(sampleChangeSet([longChangedFile()]));
     await h.press(...TO_FILES, KEYS.right, ']');
 
     const row = h
@@ -275,10 +267,7 @@ describe('keys the Files tab names', () => {
 
   it('names the remapped key that reads the changes again after a failure', async () => {
     const h = await started([taskView('T-001', { status: 'running' })], { files: { 'refresh-changes': ['ctrl+n'] } });
-
-    h.app.changeSet.mockImplementation(() => {
-      throw new GitError(['diff'], 'fatal: bad object');
-    });
+    h.app.changeSet.mockRejectedValue(new GitError(['diff'], 'fatal: bad object'));
 
     await h.press(...TO_FILES);
 
@@ -287,10 +276,7 @@ describe('keys the Files tab names', () => {
 
   it('leaves the retry row out when no key reads the changes again', async () => {
     const h = await started([taskView('T-001', { status: 'running' })], { files: { 'refresh-changes': [] } });
-
-    h.app.changeSet.mockImplementation(() => {
-      throw new GitError(['diff'], 'fatal: bad object');
-    });
+    h.app.changeSet.mockRejectedValue(new GitError(['diff'], 'fatal: bad object'));
 
     await h.press(...TO_FILES);
 

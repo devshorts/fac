@@ -13,7 +13,8 @@ function expandTabs(text: string): string {
 
 /**
  * Text from a repository file as one terminal row: escape sequences and control characters removed, so a file cannot
- * drive the terminal, and tabs expanded, so its length is the columns it takes.
+ * drive the terminal, and tabs replaced by spaces. The tab stops count characters; `displayWidth` gives the columns the
+ * text takes.
  */
 export function terminalText(text: string): string {
   return expandTabs(stripVTControlCharacters(text).replace(CONTROL_CHARACTERS, ''));

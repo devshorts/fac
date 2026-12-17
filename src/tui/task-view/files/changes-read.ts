@@ -2,15 +2,17 @@ import type { FactoryAppApi, TaskView } from '../../../engine/engine-contracts.j
 import type { ChangeSet } from '../../../git/change-set.js';
 import type { WorktreeChangesRead } from '../../dashboard/use-worktree-changes.js';
 
-import { FactoryError } from '../../../engine/errors.js';
+import { errorMessage, FactoryError } from '../../../engine/errors.js';
 import { GitError } from '../../../git/git-error.js';
 import { changeSizeKey } from '../../../views/change-size.js';
 
-/** What the Files tab got when it asked for the changes. */
-export type ChangesRead =
+/** How a read ended. message may span lines. unexpected: the error was not a FactoryError (GitError is one). */
+export type ChangesResult =
   | { readonly kind: 'read'; readonly set: ChangeSet }
-  /** message may span lines. */
-  | { readonly kind: 'failed'; readonly message: string };
+  | { readonly kind: 'failed'; readonly message: string; readonly unexpected: boolean };
+
+/** What the Files tab knows of the changes. loading: nothing has been read yet for the shown task. */
+export type ChangesRead = { readonly kind: 'loading' } | ChangesResult;
 
 export interface ChangesRequest {
   readonly view: TaskView;
@@ -30,14 +32,14 @@ export function changesKey({ view, head, refresh, worktree }: ChangesRequest): s
   return `${changeSizeKey(view)}:${head}:${refresh}:${JSON.stringify(worktree)}`;
 }
 
-export function readChangeSet(app: Pick<FactoryAppApi, 'changeSet'>, taskId: string): ChangesRead {
+/** Never rejects. */
+export async function readChangeSet(app: Pick<FactoryAppApi, 'changeSet'>, taskId: string): Promise<ChangesResult> {
   try {
-    return { kind: 'read', set: app.changeSet(taskId) };
+    return { kind: 'read', set: await app.changeSet(taskId) };
   } catch (error) {
-    if (error instanceof FactoryError) {
-      return { kind: 'failed', message: failureMessage(error) };
-    }
-    throw error;
+    return error instanceof FactoryError
+      ? { kind: 'failed', message: failureMessage(error), unexpected: false }
+      : { kind: 'failed', message: errorMessage(error), unexpected: true };
   }
 }
 

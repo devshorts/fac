@@ -57,6 +57,8 @@ export interface FilesFrame {
 const MAX_STATUS_ROWS = 3;
 const NO_DIFF = { heading: undefined, file: undefined, hunk: undefined, hunkRows: [], shown: 0, total: 0 };
 
+const READING_LINE = plainLine('Reading the changes...', 'dim');
+
 function changedFilesOf(changes: ChangesRead): readonly ChangedFile[] {
   return changes.kind === 'read' ? changes.set.files : [];
 }
@@ -68,6 +70,9 @@ export function filesListLines(
   layout: Pick<FilesLayout, 'listRows' | 'listWidth'>
 ): StyledLine[] {
   const { listWidth: width, listRows: rows } = layout;
+  if (changes.kind === 'loading') {
+    return [READING_LINE];
+  }
   if (changes.kind === 'failed') {
     return [plainLine('Could not read the changes.', 'red')];
   }
@@ -124,6 +129,9 @@ export function diffPane(
   state: Pick<ViewState, 'change' | 'diffLimit' | 'hunk'>,
   width: number
 ): DiffPane {
+  if (changes.kind === 'loading') {
+    return { ...NO_DIFF, lines: [READING_LINE] };
+  }
   if (changes.kind === 'failed') {
     return { ...NO_DIFF, lines: failureLines(changes.message, keys.reload, width) };
   }

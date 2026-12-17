@@ -19,7 +19,7 @@ describe('ChangedFilesReader', () => {
     repo.dispose();
   });
 
-  function read(overrides: Partial<ChangedFilesRequest> = {}): ChangeSet {
+  function read(overrides: Partial<ChangedFilesRequest> = {}): Promise<ChangeSet> {
     return new ChangedFilesReader(new CliGitService(processEnvironment())).read({
       worktree: repo.worktree,
       repoRoot: repo.root,
@@ -41,8 +41,8 @@ describe('ChangedFilesReader', () => {
       .map(line => line.split('\t').slice(0, 2).join(' '));
   }
 
-  it('lists added, modified, deleted and renamed files with the counts git numstat gives', () => {
-    const set = read();
+  it('lists added, modified, deleted and renamed files with the counts git numstat gives', async () => {
+    const set = await read();
 
     expect(statesOf(set)).toEqual([
       'a.txt modified committed',
@@ -58,11 +58,11 @@ describe('ChangedFilesReader', () => {
     expect(set.source).toEqual({ kind: 'worktree', base: 'origin/main' });
   });
 
-  it('marks uncommitted edits and untracked files, and the hunk that holds the edit', () => {
+  it('marks uncommitted edits and untracked files, and the hunk that holds the edit', async () => {
     repo.editLine('a.txt', 18, 'a uncommitted');
     repo.write('e.txt', 'e1\n');
 
-    const set = read();
+    const set = await read();
 
     expect(statesOf(set)).toEqual([
       'a.txt modified both',
@@ -78,18 +78,18 @@ describe('ChangedFilesReader', () => {
     expect(set.uncommittedFiles).toBe(2);
   });
 
-  it('marks a file edited in a commit and then renamed as both', () => {
+  it('marks a file edited in a commit and then renamed as both', async () => {
     repo.editLine('d.txt', 4, 'c edited');
     repo.commit('edit d');
     repo.rename('d.txt', 'f.txt');
 
-    expect(statesOf(read())).toContain('f.txt renamed both');
+    expect(statesOf(await read())).toContain('f.txt renamed both');
   });
 
-  it('lists a file replaced by a symlink once, with the counts git numstat gives', () => {
+  it('lists a file replaced by a symlink once, with the counts git numstat gives', async () => {
     repo.replaceWithSymlink('a.txt', 'new.txt');
 
-    const set = read();
+    const set = await read();
 
     expect(statesOf(set)).toEqual([
       'a.txt modified both',
@@ -103,43 +103,46 @@ describe('ChangedFilesReader', () => {
     expect(set.uncommittedFiles).toBe(1);
   });
 
-  it('diffs against the merge base after a rebase, so base commits do not show', () => {
+  it('diffs against the merge base after a rebase, so base commits do not show', async () => {
     repo.rebaseOntoNewMain({ 'from-main.txt': 'main\n' });
 
-    expect(read().files.map(file => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
+    expect((await read()).files.map(file => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
   });
 
-  it('leaves out base commits that origin/main does not have yet', () => {
+  it('leaves out base commits that origin/main does not have yet', async () => {
     const baseRef = repo.rebaseOntoUntrackedMain({ 'from-main.txt': 'main\n' });
 
-    const set = read({ baseRef });
+    const set = await read({ baseRef });
 
     expect(set.files.map(file => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
     expect(set.source).toEqual({ kind: 'worktree', base: 'origin/main' });
   });
 
-  it('falls back to the commit the branch was cut from without an origin base', () => {
+  it('falls back to the commit the branch was cut from without an origin base', async () => {
     repo.mainGit('update-ref', '-d', 'refs/remotes/origin/main');
 
-    const set = read();
+    const set = await read();
 
     expect(set.files).toHaveLength(4);
     expect(set.source).toEqual({ kind: 'worktree', base: repo.baseRef.slice(0, 8) });
   });
 
-  it('diffs against the cut commit when the task has no base branch', () => {
-    expect(read({ baseBranch: undefined }).source).toEqual({ kind: 'worktree', base: repo.baseRef.slice(0, 8) });
+  it('diffs against the cut commit when the task has no base branch', async () => {
+    expect((await read({ baseBranch: undefined })).source).toEqual({
+      kind: 'worktree',
+      base: repo.baseRef.slice(0, 8),
+    });
   });
 
   describe('without a worktree', () => {
-    function readBranch(overrides: Partial<ChangedFilesRequest> = {}): ChangeSet {
+    function readBranch(overrides: Partial<ChangedFilesRequest> = {}): Promise<ChangeSet> {
       repo.removeWorktree();
 
       return read({ ...overrides, worktree: undefined });
     }
 
-    it('shows the kept branch with every file committed', () => {
-      const set = readBranch();
+    it('shows the kept branch with every file committed', async () => {
+      const set = await readBranch();
 
       expect(statesOf(set)).toEqual([
         'a.txt modified committed',
@@ -152,35 +155,44 @@ describe('ChangedFilesReader', () => {
       expect(set.source).toEqual({ kind: 'branch', branch: repo.branch });
     });
 
-    it('leaves out base commits the branch was rebased onto', () => {
+    it('leaves out base commits the branch was rebased onto', async () => {
       repo.rebaseOntoNewMain({ 'from-main.txt': 'main\n' });
 
-      expect(readBranch().files.map(file => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
+      expect((await readBranch()).files.map(file => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
     });
 
-    it('leaves out base commits that origin/main does not have yet', () => {
+    it('leaves out base commits that origin/main does not have yet', async () => {
       const baseRef = repo.rebaseOntoUntrackedMain({ 'from-main.txt': 'main\n' });
 
-      expect(readBranch({ baseRef }).files.map(file => file.path)).toEqual(['a.txt', 'b.txt', 'd.txt', 'new.txt']);
+      expect((await readBranch({ baseRef })).files.map(file => file.path)).toEqual([
+        'a.txt',
+        'b.txt',
+        'd.txt',
+        'new.txt',
+      ]);
     });
 
-    it('still shows the work of a branch the base branch contains', () => {
+    it('still shows the work of a branch the base branch contains', async () => {
       repo.mainGit('update-ref', 'refs/remotes/origin/main', repo.branch);
 
-      expect(readBranch().files).toHaveLength(4);
+      expect((await readBranch()).files).toHaveLength(4);
     });
 
-    it('reads gone once the branch is deleted too', () => {
+    it('reads gone once the branch is deleted too', async () => {
       repo.removeWorktree();
       repo.mainGit('branch', '-D', repo.branch);
 
-      expect(read({ worktree: undefined })).toMatchObject({ source: { kind: 'gone' }, files: [], uncommittedFiles: 0 });
+      expect(await read({ worktree: undefined })).toMatchObject({
+        source: { kind: 'gone' },
+        files: [],
+        uncommittedFiles: 0,
+      });
     });
   });
 
-  it('passes on a git failure', () => {
+  it('rejects with a git failure', async () => {
     repo.mainGit('update-ref', '-d', 'refs/remotes/origin/main');
 
-    expect(() => read({ baseRef: 'f'.repeat(40) })).toThrow(GitError);
+    await expect(read({ baseRef: 'f'.repeat(40) })).rejects.toThrow(GitError);
   });
 });

@@ -226,7 +226,7 @@ export class FactoryApp implements FactoryAppApi {
     return this.canceller.cancel(taskId, input);
   }
 
-  changeSet(taskId: string): ChangeSet {
+  async changeSet(taskId: string): Promise<ChangeSet> {
     const task = this.load(taskId);
 
     return new ChangedFilesReader(this.deps.git).read({

@@ -7,10 +7,15 @@ import type { LineEditorState } from '../../line-editor.js';
 import type { FileChatStatus, FilesTabData } from './files-panes.js';
 
 import { FactoryError } from '../../../engine/errors.js';
-import { KeyedMemo } from '../../keyed-memo.js';
 import { ResumeAfterSayError } from '../../prompt-route.js';
 import { useTaskDrafts } from '../../use-task-drafts.js';
-import { changesKey, type ChangesRead, readChangeSet } from './changes-read.js';
+import {
+  changesKey,
+  type ChangesRead,
+  type ChangesRequest,
+  type ChangesResult,
+  readChangeSet,
+} from './changes-read.js';
 import { type FileChatSubject, sendFailureStatus, sendFileChat } from './file-chat.js';
 
 export interface FilesTabSource {
@@ -24,6 +29,8 @@ export interface FilesTabSource {
   readonly worktree: WorktreeChangesRead | undefined;
   /** The keys in effect. */
   readonly keyBindings: KeyBindingSet;
+  /** Receives the message of an unexpected failure, unless the read is out of date. Must be stable between renders. */
+  readonly onError: (message: string) => void;
 }
 
 export interface FilesTab {
@@ -40,24 +47,17 @@ export interface FilesTab {
   clearReport(): void;
 }
 
+const LOADING: ChangesRead = { kind: 'loading' };
+
 /** The Files tab's state outside ViewState: the changes read from git, each task's draft and the last send's outcome. */
-export function useFilesTab(
-  app: FactoryAppApi,
-  { view, pollMs, refresh, worktree, keyBindings }: FilesTabSource
-): FilesTab {
-  const changes = useMemo(() => new KeyedMemo<ChangesRead>(), []);
+export function useFilesTab(app: FactoryAppApi, source: FilesTabSource): FilesTab {
+  const { view, pollMs, refresh, worktree, keyBindings, onError } = source;
   const drafts = useTaskDrafts();
   const [sent, setSent] = useState<{ readonly taskId: string; readonly status: FileChatStatus } | undefined>();
   const taskId = view?.task.id;
   const head = useWorktreeHead(app, taskId, pollMs);
-
-  if (view === undefined) {
-    changes.forget();
-  }
+  const changes = useChangesRead(app, view && { view, head, refresh, worktree }, onError);
   const message = sent !== undefined && sent.taskId === taskId ? sent.status : undefined;
-
-  const read = (shown: TaskView) =>
-    changes.read(changesKey({ view: shown, head, refresh, worktree }), () => readChangeSet(app, shown.task.id));
 
   const keys = {
     reload: keyBindings.firstKey('refresh-changes', 'files'),
@@ -65,7 +65,7 @@ export function useFilesTab(
   };
 
   return {
-    data: view === undefined ? undefined : { changes: read(view), message, keys },
+    data: view === undefined ? undefined : { changes, message, keys },
     draft: drafts.of(taskId),
     setDraft: draft => {
       drafts.set(taskId, draft);
@@ -89,6 +89,48 @@ export function useFilesTab(
       setSent(undefined);
     },
   };
+}
+
+/**
+ * The changes of the shown task, read in the background each time `changesKey` changes. The last result stays until the
+ * next one for the same task arrives; a read that a newer one, another task or a closed tab overtook changes nothing.
+ */
+function useChangesRead(
+  app: Pick<FactoryAppApi, 'changeSet'>,
+  request: ChangesRequest | undefined,
+  onError: (message: string) => void
+): ChangesRead {
+  const [shown, setShown] = useState<{ readonly taskId: string; readonly result: ChangesResult } | undefined>();
+  const taskId = request?.view.task.id;
+  const key = request && changesKey(request);
+
+  if (shown !== undefined && shown.taskId !== taskId) {
+    setShown(undefined);
+  }
+
+  useEffect(() => {
+    if (taskId === undefined) {
+      return undefined;
+    }
+
+    let current = true;
+
+    void readChangeSet(app, taskId).then(result => {
+      if (!current) {
+        return;
+      }
+      setShown({ taskId, result });
+      if (result.kind === 'failed' && result.unexpected) {
+        onError(result.message);
+      }
+    });
+
+    return () => {
+      current = false;
+    };
+  }, [app, taskId, key, onError]);
+
+  return shown !== undefined && shown.taskId === taskId ? shown.result : LOADING;
 }
 
 /** The task worktree's HEAD, read on its own poll and not on every render: scrolling must not wait on git. */

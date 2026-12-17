@@ -374,9 +374,9 @@ export interface FactoryAppApi {
   worktreeChanges(taskId: string): Promise<WorktreeChanges | undefined>;
   /**
    * The files the task changed with their diffs, committed and uncommitted. Reads the kept branch when the worktree
-   * is gone. Throws FactoryError for an unknown task; GitError propagates.
+   * is gone. Rejects with FactoryError for an unknown task, and with GitError.
    */
-  changeSet(taskId: string): ChangeSet;
+  changeSet(taskId: string): Promise<ChangeSet>;
   /** The commit checked out in the task worktree. undefined when the worktree is gone. */
   worktreeHead(taskId: string): string | undefined;
   /** Interactive resume for the latest run with a session id. Undefined when none. */

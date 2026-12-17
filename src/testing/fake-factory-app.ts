@@ -209,7 +209,7 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
   override readonly cancel = vi.fn<(taskId: string, input: CancelInput) => Promise<CancelReport>>(taskId =>
     Promise.resolve({ taskId, steps: [], failed: false })
   );
-  override readonly changeSet = vi.fn<FactoryAppApi['changeSet']>(() => EMPTY_CHANGE_SET);
+  override readonly changeSet = vi.fn<FactoryAppApi['changeSet']>(() => Promise.resolve(EMPTY_CHANGE_SET));
   override readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
   override readonly deleteTask = vi.fn<(taskId: string) => DeleteReport>(() => ({ keptBranch: undefined }));
   override readonly ensureDriver = vi.fn<(taskId: string) => void>();

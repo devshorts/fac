@@ -68,6 +68,16 @@ export function addedFile(path: string, lineCount: number): ChangedFile {
   return changedFile(path, { status: 'added', hunks: [hunk] });
 }
 
+/** 1241 rows; the second hunk starts on row 487, so one jump reaches CHANGE_LINE_CAP (500). */
+export function longChangedFile(): ChangedFile {
+  return changedFile('long.txt', {
+    hunks: [
+      changedHunk({ start: 1, lines: Array.from({ length: 485 }, (_, index) => `+head ${index}`) }),
+      changedHunk({ start: 900, lines: Array.from({ length: 754 }, (_, index) => `+tail ${index}`) }),
+    ],
+  });
+}
+
 /** The files of a task worktree compared with origin/main, unless `source` says otherwise. */
 export function sampleChangeSet(
   files: readonly ChangedFile[],

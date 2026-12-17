@@ -44,18 +44,13 @@ describe('changesKey', () => {
 
 describe('readChangeSet', () => {
   function failingWith(error: Error) {
-    return {
-      changeSet: () => {
-        throw error;
-      },
-    };
+    return { changeSet: () => Promise.reject(error) };
   }
 
-  it('returns the change set', () => {
-    expect(readChangeSet({ changeSet: () => EMPTY_CHANGE_SET }, 'T-001')).toEqual({
-      kind: 'read',
-      set: EMPTY_CHANGE_SET,
-    });
+  it('returns the change set', async () => {
+    const app = { changeSet: () => Promise.resolve(EMPTY_CHANGE_SET) };
+
+    expect(await readChangeSet(app, 'T-001')).toEqual({ kind: 'read', set: EMPTY_CHANGE_SET });
   });
 
   it.each([
@@ -70,11 +65,15 @@ describe('readChangeSet', () => {
       message: 'git diff abc failed: no output',
     },
     { name: "fac's message", error: new FactoryError('No task T-001'), message: 'No task T-001' },
-  ])('reports a failure with $name', ({ error, message }) => {
-    expect(readChangeSet(failingWith(error), 'T-001')).toEqual({ kind: 'failed', message });
+  ])('reports a failure with $name', async ({ error, message }) => {
+    expect(await readChangeSet(failingWith(error), 'T-001')).toEqual({ kind: 'failed', message, unexpected: false });
   });
 
-  it('passes on any other error', () => {
-    expect(() => readChangeSet(failingWith(new TypeError('bug')), 'T-001')).toThrow(TypeError);
+  it('marks any other error as unexpected', async () => {
+    expect(await readChangeSet(failingWith(new Error('no space left')), 'T-001')).toEqual({
+      kind: 'failed',
+      message: 'no space left',
+      unexpected: true,
+    });
   });
 });

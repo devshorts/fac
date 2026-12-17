@@ -1,6 +1,5 @@
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import fs from 'node:fs';
-import fsPromises from 'node:fs/promises';
+import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -59,10 +58,6 @@ interface GitRunOptions {
 /** Given several bases, merge-base treats them as one merged commit and so returns the closest shared commit. */
 function mergeBaseArgs(ref: string, bases: DiffBases): string[] {
   return ['merge-base', ref, ...bases];
-}
-
-function indexDirPrefix(): string {
-  return path.join(os.tmpdir(), 'fac-index-');
 }
 
 export class CliGitService implements GitService {
@@ -184,23 +179,13 @@ export class CliGitService implements GitService {
     return this.git(cwd, ['rev-parse', '--verify', `${ref}^{commit}`]);
   }
 
-  unifiedDiff({ cwd, from, to }: UnifiedDiffRequest): string {
+  async unifiedDiff({ cwd, from, to }: UnifiedDiffRequest): Promise<string> {
     const maxBuffer = DIFF_MAX_BYTES;
     if (to.kind === 'commit') {
-      return this.run(cwd, [...UNIFIED_DIFF, from, to.ref, '--'], { maxBuffer });
+      return this.runAsync(cwd, [...UNIFIED_DIFF, from, to.ref, '--'], { maxBuffer });
     }
 
-    const dir = fs.mkdtempSync(indexDirPrefix());
-    const env = this.indexEnv(dir);
-    try {
-      for (const args of FILL_INTENT_TO_ADD_INDEX) {
-        this.run(cwd, args, { env });
-      }
-
-      return this.run(cwd, [...UNIFIED_DIFF, from, '--'], { env, maxBuffer });
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+    return this.withIntentToAddIndex(cwd, env => this.runAsync(cwd, [...UNIFIED_DIFF, from, '--'], { env, maxBuffer }));
   }
 
   async worktreeChanges(cwd: string, bases: DiffBases): Promise<WorktreeChanges> {
@@ -212,6 +197,10 @@ export class CliGitService implements GitService {
     };
   }
 
+  private execOptions(cwd: string, { timeoutMs, ...options }: GitRunOptions) {
+    return { env: this.env, ...options, cwd, timeout: timeoutMs, encoding: 'utf8' as const };
+  }
+
   private git(cwd: string, args: string[]): string {
     return this.run(cwd, args).trim();
   }
@@ -220,18 +209,10 @@ export class CliGitService implements GitService {
     return this.git(repoRoot, ['remote']).split('\n').includes(remote);
   }
 
-  private indexEnv(dir: string): NodeJS.ProcessEnv {
-    return { ...this.env, GIT_INDEX_FILE: path.join(dir, 'index') };
-  }
-
-  private run(cwd: string, args: string[], { timeoutMs, ...options }: GitRunOptions = {}): string {
+  private run(cwd: string, args: string[], options: GitRunOptions = {}): string {
     try {
       return execFileSync('git', args, {
-        env: this.env,
-        ...options,
-        cwd,
-        timeout: timeoutMs,
-        encoding: 'utf8',
+        ...this.execOptions(cwd, options),
         stdio: ['ignore', 'pipe', 'pipe'],
       });
     } catch (error) {
@@ -239,9 +220,9 @@ export class CliGitService implements GitService {
     }
   }
 
-  private async runAsync(cwd: string, args: string[], env = this.env): Promise<string> {
+  private async runAsync(cwd: string, args: string[], options: GitRunOptions = {}): Promise<string> {
     try {
-      const { stdout } = await execFileAsync('git', args, { cwd, env, encoding: 'utf8' });
+      const { stdout } = await execFileAsync('git', args, this.execOptions(cwd, options));
 
       return stdout;
     } catch (error) {
@@ -270,16 +251,23 @@ export class CliGitService implements GitService {
   }
 
   private async uncommittedChanges(cwd: string): Promise<FileChange[]> {
-    const dir = await fsPromises.mkdtemp(indexDirPrefix());
-    const env = this.indexEnv(dir);
+    const output = await this.withIntentToAddIndex(cwd, env => this.runAsync(cwd, [...NUMSTAT, 'HEAD'], { env }));
+
+    return parseNumStat(output);
+  }
+
+  /** Runs `read` with a throwaway index of HEAD plus intent-to-add entries; removes the index directory afterwards. */
+  private async withIntentToAddIndex<T>(cwd: string, read: (env: NodeJS.ProcessEnv) => Promise<T>): Promise<T> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'fac-index-'));
+    const env = { ...this.env, GIT_INDEX_FILE: path.join(dir, 'index') };
     try {
       for (const args of FILL_INTENT_TO_ADD_INDEX) {
-        await this.runAsync(cwd, args, env);
+        await this.runAsync(cwd, args, { env });
       }
 
-      return parseNumStat(await this.runAsync(cwd, [...NUMSTAT, 'HEAD'], env));
+      return await read(env);
     } finally {
-      await fsPromises.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true });
     }
   }
 }

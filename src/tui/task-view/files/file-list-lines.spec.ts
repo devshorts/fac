@@ -1,3 +1,4 @@
+import stringWidth from 'string-width';
 import { describe, expect, it } from 'vitest';
 
 import { changedFile, sampleChangeSet } from '../../../testing/changed-file-fixtures.js';
@@ -120,6 +121,23 @@ describe('changeListLines', () => {
     expect(lines[0]).toBe('      ..der-than-the-list/');
     expect(lines[1]).toBe('    M   ..he-list.ts +1 -1');
     expect(lines.at(-1)).toBe('    M       ..ame.ts +1 -1');
+  });
+
+  it('starts the counts of a wide name in the column of the others', () => {
+    const files = [changedFile('\u6F22\u5B57.ts'), changedFile('plain.ts')];
+
+    const lines = changeListLines(files, { selected: 9, focused: false, width: 40, rows: 10 }).map(lineText);
+
+    const countColumn = (line: string) => stringWidth(line.slice(0, line.indexOf('+1')));
+    expect(lines.map(countColumn)).toEqual([35, 35]);
+  });
+
+  it('shows only the new name of a rename that is too wide in columns', () => {
+    const files = [changedFile(`${'\u5B57'.repeat(8)}.ts`, { status: 'renamed', oldPath: `${'\u6F22'.repeat(8)}.ts` })];
+
+    const lines = changeListLines(files, { selected: 9, focused: false, width: 40, rows: 10 }).map(lineText);
+
+    expect(lines).toEqual([expect.stringMatching(/^ {4}R \u5B57{8}\.ts +\+1 -1$/)]);
   });
 
   it('windows the rows so the selected file stays in view', () => {

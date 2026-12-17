@@ -3,6 +3,7 @@ import type { DiffFileStatus } from '../../../git/unified-diff.js';
 import type { Tone } from '../../text/theme.js';
 
 import { changeSummaryParts } from '../../../views/changed-files.js';
+import { displayWidth, padToWidth } from '../../text/display-width.js';
 import { span, type Span, type StyledLine } from '../../text/styled-text.js';
 import { terminalText } from '../../text/terminal-text.js';
 import { clipSpans, truncateStart } from '../../text/word-wrap.js';
@@ -61,7 +62,7 @@ function nameLabel(file: ChangedFile, width: number): string {
   const old = file.oldPath.startsWith(directory) ? file.oldPath.slice(directory.length) : file.oldPath;
   const renamed = `${terminalText(old)} -> ${name}`;
 
-  return truncateStart(renamed.length <= width ? renamed : name, width);
+  return truncateStart(displayWidth(renamed) <= width ? renamed : name, width);
 }
 
 function directoryRow(label: string, indent: number, width: number): StyledLine {
@@ -90,7 +91,7 @@ function fileRow(
     span(selected ? '> ' : '  ', 'text'),
     span(file.commit === 'committed' ? '  ' : '* ', 'yellow'),
     span(`${status.letter} `, status.tone),
-    span(`${name.padEnd(nameWidth)} `, 'text'),
+    span(`${padToWidth(name, nameWidth)} `, 'text'),
     ...countSpans(file, columns),
   ];
 

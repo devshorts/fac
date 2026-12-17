@@ -344,6 +344,7 @@ export function App({
     refresh: changesRefresh,
     worktree: changes,
     keyBindings,
+    onError: notifyError,
   });
 
   const frame =

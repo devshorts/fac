@@ -49,7 +49,7 @@ async function started({ status = 'running', alone = false }: Opening = {}): Pro
     h.dispose();
   });
 
-  h.app.changeSet.mockReturnValue(CHANGES);
+  h.app.changeSet.mockResolvedValue(CHANGES);
   h.writeTaskFile('T-001', 'brief.md', BRIEF);
   h.writeTaskFile('T-001', 'review.md', 'PR https://github.com/acme/app/pull/7');
   h.writeTaskFile('T-001', 'decisions.md', '- Keep it small (planner)\n');

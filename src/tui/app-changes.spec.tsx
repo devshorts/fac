@@ -6,8 +6,9 @@ import type { TerminalSize } from './screen-layout.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { GitError } from '../git/git-error.js';
-import { changedFile, changedHunk, sampleChangeSet } from '../testing/changed-file-fixtures.js';
+import { changedFile, changedHunk, longChangedFile, sampleChangeSet } from '../testing/changed-file-fixtures.js';
 import { taskView } from '../testing/fake-factory-app.js';
+import { HeldReads } from '../testing/held-reads.js';
 import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
 
@@ -32,14 +33,6 @@ const TWO_HUNKS = changedFile('src/app.ts', {
 const OTHER = changedFile('src/other.ts', { hunks: [changedHunk({ start: 7, lines: ['-gone'] })] });
 const CHANGES = sampleChangeSet([TWO_HUNKS, OTHER]);
 
-/** 1241 rows; the second hunk starts on row 487, so one jump reaches the 500-row cap. */
-const LONG = changedFile('long.txt', {
-  hunks: [
-    changedHunk({ start: 1, lines: Array.from({ length: 485 }, (_, index) => `+head ${index}`) }),
-    changedHunk({ start: 900, lines: Array.from({ length: 754 }, (_, index) => `+tail ${index}`) }),
-  ],
-});
-
 const harnesses: TuiHarness[] = [];
 
 afterEach(() => {
@@ -50,6 +43,8 @@ afterEach(() => {
 
 interface Opening {
   readonly changes?: ChangeSet;
+  /** Takes every read of the changes in place of `changes`. */
+  readonly reads?: HeldReads<ChangeSet>;
   readonly status?: TaskStatus;
   readonly size?: TerminalSize;
   readonly pollMs?: number;
@@ -58,6 +53,7 @@ interface Opening {
 /** The Files tab of T-001 with its list focused. */
 async function openFiles({
   changes = CHANGES,
+  reads,
   status = 'running',
   size = WIDE,
   pollMs,
@@ -68,12 +64,18 @@ async function openFiles({
   });
 
   harnesses.push(h);
-  h.app.changeSet.mockReturnValue(changes);
+  h.app.changeSet.mockImplementation(taskId => reads?.start(taskId) ?? Promise.resolve(changes));
   await h.start();
   await h.press(KEYS.enter, ...TO_FILES, KEYS.down);
   expect(h.activeTab()).toBe('Files');
 
   return h;
+}
+
+/** Leaves the focused file list of T-001 and opens the one of T-002. */
+async function openFilesOfNextTask(h: TuiHarness): Promise<void> {
+  await h.press(KEYS.esc, KEYS.esc, KEYS.down, KEYS.enter, ...TO_FILES, KEYS.down);
+  expect(h.activeTab()).toBe('Files');
 }
 
 /** The text of the hunk header whose rows carry the selection bar. */
@@ -119,7 +121,7 @@ describe('Files tab', () => {
 
   it('runs git again when a poll finds that HEAD moved', async () => {
     const h = await openFiles({ pollMs: 20 });
-    h.app.changeSet.mockReturnValue(sampleChangeSet([OTHER]));
+    h.app.changeSet.mockResolvedValue(sampleChangeSet([OTHER]));
     expect(h.app.changeSet).toHaveBeenCalledTimes(1);
 
     h.app.worktreeHead.mockReturnValue('def456');
@@ -139,7 +141,7 @@ describe('Files tab', () => {
   it('keeps the file selected when a reload adds a file and a directory before it', async () => {
     const h = await openFiles();
 
-    h.app.changeSet.mockReturnValue(
+    h.app.changeSet.mockResolvedValue(
       sampleChangeSet([changedFile('lib/new.ts'), changedFile('src/aaa.ts'), TWO_HUNKS, OTHER])
     );
 
@@ -207,7 +209,7 @@ describe('Files tab', () => {
   });
 
   it('shows 500 more lines of a long diff with e, keeping the scroll', async () => {
-    const h = await openFiles({ changes: sampleChangeSet([LONG]) });
+    const h = await openFiles({ changes: sampleChangeSet([longChangedFile()]) });
     await h.press(KEYS.right, ']');
     const firstRow = /lines (\d+)-/.exec(h.frame())?.[1];
     expect(h.frame()).toContain('Showing 500 of 1241 lines. e shows 500 more.');
@@ -265,9 +267,7 @@ describe('Files tab', () => {
   it('shows a git failure and retries with u', async () => {
     const h = await openFiles();
 
-    h.app.changeSet.mockImplementationOnce(() => {
-      throw new GitError(['diff'], 'fatal: bad object abc\n');
-    });
+    h.app.changeSet.mockRejectedValueOnce(new GitError(['diff'], 'fatal: bad object abc\n'));
 
     await h.press('u');
     expect(h.frame()).toContain('Could not read the changes.');
@@ -292,6 +292,23 @@ describe('Files tab', () => {
     expect(h.footerRow()).toContain('pick file');
   });
 
+  it('keeps one terminal row per diff row when a line holds wide characters', async () => {
+    const file = changedFile('src/wide.ts', {
+      hunks: [
+        changedHunk({ start: 1, lines: [`+${'\u6F22'.repeat(200)}`, '+after'], context: 'alpha' }),
+        changedHunk({ start: 40, lines: ['+second'], context: 'beta' }),
+      ],
+    });
+
+    const h = await openFiles({ changes: sampleChangeSet([file]) });
+    expect(h.frame().split('\n')).toHaveLength(WIDE.rows);
+    expect(h.cellOf('+after').y).toBe(h.cellOf('+\u6F22').y + 1);
+
+    await h.click(h.cellOf('+second'));
+
+    expect(selectedHunkHeader(h)).toContain('beta');
+  });
+
   it('keeps the task keys working in the list and the diff', async () => {
     const h = await openFiles();
 
@@ -301,12 +318,116 @@ describe('Files tab', () => {
   });
 
   it('does not list the tasks for keys that only change the screen', async () => {
-    const h = await openFiles({ changes: sampleChangeSet([LONG]) });
+    const h = await openFiles({ changes: sampleChangeSet([longChangedFile()]) });
     h.app.listTasks.mockClear();
 
     await h.press(KEYS.right, ']', 'e', '[', KEYS.down, 'u', 'm', KEYS.esc);
 
     expect(h.app.listTasks).not.toHaveBeenCalled();
+  });
+});
+
+describe('reading the changes in the background', () => {
+  const READING = 'Reading the changes...';
+
+  it('says in both cards that it reads the changes, and takes keys meanwhile', async () => {
+    const h = await openFiles({ reads: new HeldReads() });
+    expect(h.frame().split(READING)).toHaveLength(3);
+    expect(h.styledFrame().styleOf(READING)?.fg).toBe(PALETTE.dim);
+    expect(h.tabCue()).toBe('panel');
+
+    await h.press(KEYS.esc);
+
+    expect(h.tabCue()).toBe('tabs');
+  });
+
+  it('keeps the diff, the selection and the draft on screen while it reads the same task again', async () => {
+    const reads = new HeldReads<ChangeSet>();
+    const h = await openFiles({ reads, pollMs: 20 });
+    reads.finish(0, CHANGES);
+    await h.waitFor(frame => frame.includes('2 files'));
+    await h.press(KEYS.right, ']', 'm');
+    await h.type('why so many betas?');
+    const position = /hunk 2 of 2 {3}lines \d+-\d+/.exec(h.frame())?.[0];
+    expect(position).toBeDefined();
+
+    h.app.worktreeHead.mockReturnValue('def456');
+    await reads.waitForStarted(['T-001', 'T-001']);
+    await h.waitForReload();
+    expect(h.frame()).toContain('> why so many betas?');
+    expect(h.frame()).toContain(position);
+    expect(h.frame()).not.toContain(READING);
+
+    reads.finish(1, sampleChangeSet([TWO_HUNKS, OTHER, changedFile('src/third.ts')]));
+    await h.waitFor(frame => frame.includes('3 files'));
+    expect(h.frame()).toContain('> why so many betas?');
+    expect(h.frame()).toContain(position);
+    expect(selectedHunkHeader(h)).toContain('beta');
+  });
+
+  it('keeps the newer changes when an older read of the same task finishes last', async () => {
+    const reads = new HeldReads<ChangeSet>();
+    const h = await openFiles({ reads });
+    await h.press('u');
+    expect(reads.taskIds).toEqual(['T-001', 'T-001']);
+
+    reads.finish(1, sampleChangeSet([OTHER]));
+    await h.waitFor(frame => frame.includes('1 file +0 -1'));
+    reads.finish(0, CHANGES);
+    await h.press(KEYS.down);
+
+    expect(h.frame()).toContain('1 file +0 -1');
+  });
+
+  it.each([
+    {
+      name: 'finishes',
+      settle: (reads: HeldReads<ChangeSet>) => {
+        reads.finish(0, CHANGES);
+      },
+    },
+    {
+      name: 'fails',
+      settle: (reads: HeldReads<ChangeSet>) => {
+        reads.fail(0, new Error('no space left'));
+      },
+    },
+  ])("keeps the shown task's changes when a read of the task left behind $name", async ({ settle }) => {
+    const reads = new HeldReads<ChangeSet>();
+    const h = await openFiles({ reads });
+    await openFilesOfNextTask(h);
+    expect(reads.taskIds).toEqual(['T-001', 'T-002']);
+
+    reads.finish(1, sampleChangeSet([OTHER]));
+    await h.waitFor(frame => frame.includes('1 file +0 -1'));
+    const status = h.statusRow();
+    settle(reads);
+    await h.press(KEYS.down);
+
+    expect(h.frame()).toContain('1 file +0 -1');
+    expect(h.statusRow()).toBe(status);
+  });
+
+  it("never shows one task's changes under another while they are read", async () => {
+    const reads = new HeldReads<ChangeSet>();
+    const h = await openFiles({ reads });
+    reads.finish(0, CHANGES);
+    await h.waitFor(frame => frame.includes('2 files'));
+
+    await openFilesOfNextTask(h);
+
+    expect(h.frame()).toContain(READING);
+    expect(h.frame()).not.toContain('app.ts');
+  });
+
+  it('shows an error that is not from git or fac on the status line', async () => {
+    const reads = new HeldReads<ChangeSet>();
+    const h = await openFiles({ reads });
+
+    reads.fail(0, new Error('no space left'));
+
+    await h.waitFor(frame => frame.includes('Could not read the changes.'));
+    expect(h.statusRow()).toContain('no space left');
   });
 });
 
@@ -422,7 +543,7 @@ describe('Files message input', () => {
   it('creates a follow-up task from a done task', async () => {
     const h = TuiHarness.create([taskView('T-001', { status: 'done' })], { size: WIDE });
     harnesses.push(h);
-    h.app.changeSet.mockReturnValue(sampleChangeSet([OTHER], { kind: 'branch', branch: 'factory/T-001' }));
+    h.app.changeSet.mockResolvedValue(sampleChangeSet([OTHER], { kind: 'branch', branch: 'factory/T-001' }));
     await h.start();
     await h.press('A', KEYS.enter, ...TO_FILES, KEYS.down, 'm');
     expect(h.frame()).toContain('New follow-up task: src/other.ts (committed) lines 7-7');

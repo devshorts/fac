@@ -1,4 +1,4 @@
-import type { DiffBases, GitService } from './git-service.js';
+import type { DiffBases, GitService, UnifiedDiffRequest } from './git-service.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { buildChangeSet, type ChangeSet, changeSetOf } from './change-set.js';
@@ -19,11 +19,11 @@ export interface ChangedFilesRequest {
   readonly baseBranch: string | undefined;
 }
 
-/** Runs the git diffs behind a ChangeSet. Throws GitError when git fails. */
+/** Runs the git diffs behind a ChangeSet. Rejects with GitError when git fails. */
 export class ChangedFilesReader {
   constructor(private readonly git: Pick<GitService, 'mergeBase' | 'revParse' | 'unifiedDiff'>) {}
 
-  read(request: ChangedFilesRequest): ChangeSet {
+  async read(request: ChangedFilesRequest): Promise<ChangeSet> {
     return request.worktree === undefined ? this.readBranch(request) : this.readWorktree(request.worktree, request);
   }
 
@@ -38,33 +38,38 @@ export class ChangedFilesReader {
     return base === tip ? baseRef : base;
   }
 
-  private commitDiff(cwd: string, from: string, ref: string): DiffFile[] {
-    return parseUnifiedDiff(this.git.unifiedDiff({ cwd, from, to: { kind: 'commit', ref } }));
+  private async diff(request: UnifiedDiffRequest): Promise<DiffFile[]> {
+    return parseUnifiedDiff(await this.git.unifiedDiff(request));
   }
 
-  private readBranch(request: ChangedFilesRequest): ChangeSet {
+  private async readBranch(request: ChangedFilesRequest): Promise<ChangeSet> {
     const { repoRoot, branch } = request;
     const tip = this.resolve(repoRoot, branch);
     if (tip === undefined) {
       return changeSetOf({ kind: 'gone' }, []);
     }
 
-    const committed = this.commitDiff(repoRoot, this.branchBase(tip, request), tip);
+    const committed = await this.diff({
+      cwd: repoRoot,
+      from: this.branchBase(tip, request),
+      to: { kind: 'commit', ref: tip },
+    });
 
     return buildChangeSet({ kind: 'branch', branch }, { full: committed, committed, uncommitted: [] });
   }
 
-  private readWorktree(worktree: string, request: ChangedFilesRequest): ChangeSet {
+  private async readWorktree(worktree: string, request: ChangedFilesRequest): Promise<ChangeSet> {
     const upstream = this.upstreamOf(worktree, request.baseBranch);
     const from = this.git.mergeBase(worktree, 'HEAD', basesOf(upstream, request.baseRef));
     const base = upstream ?? request.baseRef.slice(0, SHORT_SHA);
 
+    // One after another: in parallel, a failed diff would reject while the others still read the worktree.
     return buildChangeSet(
       { kind: 'worktree', base },
       {
-        full: parseUnifiedDiff(this.git.unifiedDiff({ cwd: worktree, from, to: { kind: 'worktree' } })),
-        committed: this.commitDiff(worktree, from, 'HEAD'),
-        uncommitted: parseUnifiedDiff(this.git.unifiedDiff({ cwd: worktree, from: 'HEAD', to: { kind: 'worktree' } })),
+        full: await this.diff({ cwd: worktree, from, to: { kind: 'worktree' } }),
+        committed: await this.diff({ cwd: worktree, from, to: { kind: 'commit', ref: 'HEAD' } }),
+        uncommitted: await this.diff({ cwd: worktree, from: 'HEAD', to: { kind: 'worktree' } }),
       }
     );
   }

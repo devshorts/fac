@@ -1,5 +1,7 @@
 import type { Tone } from './theme.js';
 
+import { displayWidth } from './display-width.js';
+
 export interface Span {
   readonly text: string;
   readonly tone: Tone;
@@ -32,9 +34,9 @@ export function lineText(line: StyledLine): string {
   return line.spans.map(piece => piece.text).join('');
 }
 
-/** Visible columns of the spans. */
+/** Visible columns of the spans. Measured as one text, because a character can cross two spans. */
 export function spansWidth(spans: readonly Span[]): number {
-  return spans.reduce((total, piece) => total + piece.text.length, 0);
+  return displayWidth(lineText({ spans }));
 }
 
 export const EMPTY_LINE: StyledLine = { spans: [] };

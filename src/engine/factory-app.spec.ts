@@ -555,15 +555,15 @@ describe('FactoryApp.worktreeChanges', () => {
 });
 
 describe('FactoryApp.changeSet', () => {
-  it('lists the changed files of the worktree, then of the kept branch once the worktree is cleaned', () => {
+  it('lists the changed files of the worktree, then of the kept branch once the worktree is cleaned', async () => {
     const h = harness();
     const task = h.newTask();
     h.commitInWorktree(task, { files: { 'done.txt': 'one\ntwo\n' }, message: 'work' });
     fs.writeFileSync(path.join(h.worktreePath(task), 'wip.txt'), 'wip\n');
 
-    const before = h.app.changeSet(task.id);
+    const before = await h.app.changeSet(task.id);
     h.app.clean(task.id, { force: true });
-    const after = h.app.changeSet(task.id);
+    const after = await h.app.changeSet(task.id);
 
     expect(before.source.kind).toBe('worktree');
 
@@ -587,24 +587,24 @@ describe('FactoryApp.changeSet', () => {
     const gated = await h.drive(task.id);
 
     expect(gated.baseRef).not.toBe(h.repo.git('rev-parse', 'origin/main'));
-    expect(h.app.changeSet(task.id).files).toEqual([]);
+    expect((await h.app.changeSet(task.id)).files).toEqual([]);
 
     h.commitInWorktree(task, { files: { 'done.txt': 'one\n' }, message: 'work' });
 
-    expect(h.app.changeSet(task.id).files.map(file => file.path)).toEqual(['done.txt']);
+    expect((await h.app.changeSet(task.id)).files.map(file => file.path)).toEqual(['done.txt']);
   });
 
-  it('compares an onboard task with the commit it was cut from', () => {
+  it('compares an onboard task with the commit it was cut from', async () => {
     const h = harness();
     const task = h.newTask();
     h.repo.git('update-ref', 'refs/remotes/origin/main', 'main');
     setState(h, task.id, { kind: 'onboard' });
 
-    expect(h.app.changeSet(task.id).source).toEqual({ kind: 'worktree', base: task.baseRef.slice(0, 8) });
+    expect((await h.app.changeSet(task.id)).source).toEqual({ kind: 'worktree', base: task.baseRef.slice(0, 8) });
   });
 
-  it('rejects an unknown task', () => {
-    expect(() => harness().app.changeSet('T-999')).toThrow(/No task T-999/);
+  it('rejects an unknown task', async () => {
+    await expect(harness().app.changeSet('T-999')).rejects.toThrow(/No task T-999/);
   });
 });
 

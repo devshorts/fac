@@ -7,7 +7,14 @@ import type { HeaderRows } from '../screen-layout.js';
 import type { Tone } from '../text/theme.js';
 
 import { lastNoteLine } from '../../views/last-note-line.js';
-import { dependencyWaitLabel, gateKeyFile, noChangeEnding, waitingLabel } from '../../views/task-labels.js';
+import {
+  dependencyWaitLabel,
+  gateKeyFile,
+  noChangeEnding,
+  stagePersonas,
+  waitingLabel,
+  workingLabel,
+} from '../../views/task-labels.js';
 import { type StageProgress, stageStates } from '../../views/task-stages.js';
 import { span, type Span, spansWidth, type StyledLine } from '../text/styled-text.js';
 import { clipSpans } from '../text/word-wrap.js';
@@ -39,8 +46,8 @@ export interface TaskViewHeader {
   /** red blocked/failed, yellow awaiting_gate, cyan running, green done, dim awaiting_tasks/paused/ready/cancelled/split. */
   readonly statusTone: Tone;
   /**
-   * undefined unless the task waits for the person or for other tasks, has stopped, or ended because it needed no
-   * change.
+   * undefined unless the task waits for the person or for other tasks, has stopped, ended because it needed no
+   * change, or runs a stage of several personas.
    */
   readonly note: HeaderNote | undefined;
 }
@@ -97,6 +104,16 @@ const THIN_ARROW = '\ue0b1';
 
 const PLAIN_DIVIDER = '\u2502';
 
+/** Who still works, at a stage with several personas for the task's size. */
+function groupNote(view: TaskView, config: ConfiguredWorkflow): HeaderNote | undefined {
+  const text = workingLabel(view);
+  if (text === undefined || stagePersonas(config, view.task).length < 2) {
+    return undefined;
+  }
+
+  return { glyph: '...', text, keys: [] };
+}
+
 /** What the note says about the stage; undefined when the task has nothing to say. */
 function noteAbout(view: TaskView, config: ConfiguredWorkflow): HeaderNote | undefined {
   const { status, stage, note } = view.task;
@@ -121,10 +138,11 @@ function noteAbout(view: TaskView, config: ConfiguredWorkflow): HeaderNote | und
 
       return text === undefined ? undefined : { glyph: '...', text, keys: [{ action: 'pause', label: 'pause' }] };
     }
+    case 'running':
+      return groupNote(view, config);
     case 'cancelled':
     case 'done':
     case 'ready':
-    case 'running':
     case 'split':
       return undefined;
   }

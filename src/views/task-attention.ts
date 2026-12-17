@@ -18,10 +18,17 @@ export const STDERR_LINES = 5;
 
 const FINDINGS_HEADING = 'findings';
 
+export interface FileFindings {
+  readonly file: string;
+  /** At most FINDINGS_LINES, never empty. */
+  readonly lines: readonly string[];
+}
+
 /** What the failing stage left behind that explains the failure. */
 export type FailureEvidence =
   | { readonly kind: 'conflicts'; readonly files: readonly string[] }
-  | { readonly kind: 'findings'; readonly file: string; readonly lines: readonly string[] }
+  /** Never empty; in stageMarkdown order. */
+  | { readonly kind: 'findings'; readonly files: readonly FileFindings[] }
   | { readonly kind: 'none' }
   | { readonly kind: 'stderr'; readonly lines: readonly string[] };
 
@@ -87,15 +94,11 @@ function stderrLines(commandLog: readonly string[]): string[] {
   return commandLog.flatMap(raw => commandLogStderr(raw)?.split('\n') ?? []).filter(line => line.trim().length > 0);
 }
 
-function stageFindings(stageMarkdown: readonly ArtifactSource[]): FailureEvidence | undefined {
-  for (const { source, text } of stageMarkdown) {
-    const lines = findingsLines(text, FINDINGS_LINES);
-    if (lines !== undefined && lines.length > 0) {
-      return { kind: 'findings', file: source, lines };
-    }
-  }
-
-  return undefined;
+/** The stage files that have findings, in order. */
+function stageFindings(stageMarkdown: readonly ArtifactSource[]): FileFindings[] {
+  return stageMarkdown
+    .map(({ source, text }) => ({ file: source, lines: findingsLines(text, FINDINGS_LINES) ?? [] }))
+    .filter(({ lines }) => lines.length > 0);
 }
 
 /**
@@ -103,9 +106,9 @@ function stageFindings(stageMarkdown: readonly ArtifactSource[]): FailureEvidenc
  * lines, without a BLOCKED: line, which is the reason itself.
  */
 export function failureEvidence(sources: Pick<AttentionSources, 'commandLog' | 'stageMarkdown'>): FailureEvidence {
-  const findings = stageFindings(sources.stageMarkdown);
-  if (findings !== undefined) {
-    return findings;
+  const files = stageFindings(sources.stageMarkdown);
+  if (files.length > 0) {
+    return { kind: 'findings', files };
   }
 
   const stderr = stderrLines(sources.commandLog);

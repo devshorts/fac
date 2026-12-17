@@ -23,6 +23,8 @@ const FINDINGS = [
   'done',
 ];
 
+const FIRST_FINDINGS = ['1. finding 1', '2. finding 2', '3. finding 3', '4. finding 4', '5. finding 5'];
+
 function stderr(text: string): string {
   return JSON.stringify({ stream: 'stderr', text });
 }
@@ -51,13 +53,7 @@ describe('findingsLines', () => {
   });
 
   it('stops at max lines and skips headings with other names', () => {
-    expect(findingsLines(FINDINGS.join('\n'), 5)).toEqual([
-      '1. finding 1',
-      '2. finding 2',
-      '3. finding 3',
-      '4. finding 4',
-      '5. finding 5',
-    ]);
+    expect(findingsLines(FINDINGS.join('\n'), 5)).toEqual(FIRST_FINDINGS);
   });
 
   it('keeps deeper headings inside the section and reads undefined without one', () => {
@@ -67,7 +63,7 @@ describe('findingsLines', () => {
 });
 
 describe('failureEvidence', () => {
-  it('prefers the findings of the first stage file that has them', () => {
+  it('prefers the findings of the stage file that has them', () => {
     const evidence = failureEvidence({
       stageMarkdown: [
         { source: 'notes.md', text: 'no findings here' },
@@ -76,10 +72,25 @@ describe('failureEvidence', () => {
       commandLog: [stderr('ignored')],
     });
 
+    expect(evidence).toEqual({ kind: 'findings', files: [{ file: 'structure.md', lines: FIRST_FINDINGS }] });
+  });
+
+  it('lists every stage file that has findings, each with its own line limit', () => {
+    const evidence = failureEvidence({
+      stageMarkdown: [
+        { source: 'salt.md', text: FINDINGS.join('\n') },
+        { source: 'sour.md', text: '# Sour\n\n## Findings\n' },
+        { source: 'heat.md', text: '## Findings\n1. too hot' },
+      ],
+      commandLog: [],
+    });
+
     expect(evidence).toEqual({
       kind: 'findings',
-      file: 'structure.md',
-      lines: ['1. finding 1', '2. finding 2', '3. finding 3', '4. finding 4', '5. finding 5'],
+      files: [
+        { file: 'salt.md', lines: FIRST_FINDINGS },
+        { file: 'heat.md', lines: ['1. too hot'] },
+      ],
     });
   });
 

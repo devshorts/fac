@@ -31,7 +31,7 @@ export interface TaskRow {
   view: TaskView;
   /** Workflow stage names the task runs through, after size skips. */
   stages: string[];
-  /** The current stage's persona, runner and model; undefined for command stages. */
+  /** The current stage's persona, runner and model; undefined unless the stage lists exactly one. */
   persona: StagePersona | undefined;
   pullRequest: PullRequestRef | undefined;
   /** waitingLabel: what a needsYou task waits for, in words. */

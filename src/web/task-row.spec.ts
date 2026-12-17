@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { personaEntries } from '../config/schema.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
 import { FakeFactoryApp, taskView, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { GateFixture, STORE_QUESTION } from '../testing/gate-fixture.js';
@@ -183,5 +184,24 @@ describe('buildTaskRow at a stage with several personas', () => {
     expect(row.stages).toEqual(['cook', 'taste', 'plate', 'serve']);
     expect(row.persona).toBeUndefined();
     expect(row.next).toEqual({ kind: 'resume', command: 'fac resume T-001' });
+  });
+});
+
+describe('buildTaskRow over the shipped workflow', () => {
+  const config = ShippedConfig.load();
+
+  const cases = config.workflow.stages
+    .map(stage => ({ stage: stage.name, listed: personaEntries(stage).map(entry => entry.persona) }))
+    .filter(({ listed }) => listed.length > 0)
+    .flatMap(stage => (['small', 'large'] as const).map(size => ({ ...stage, size })));
+
+  it.each(cases)('names the persona of $stage at size $size only when the stage lists one', row => {
+    const { stage, size, listed } = row;
+    const view = taskView('T-001', { status: 'running', stage, size: { value: size, source: 'given' } });
+    const app = new FakeFactoryApp(new FactoryPaths('/nowhere'), [view], config);
+
+    const { persona } = buildTaskRow(app, new RunLogCaches(app), readTaskRowSource(app, view));
+
+    expect(persona?.persona).toBe(listed.length === 1 ? listed[0] : undefined);
   });
 });

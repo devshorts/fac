@@ -82,7 +82,7 @@ function indentedLines(title: string, lines: readonly string[], width: number): 
 function evidenceLines(evidence: FailureEvidence, width: number): StyledLine[] {
   switch (evidence.kind) {
     case 'findings':
-      return indentedLines(`Findings in ${evidence.file}`, evidence.lines, width);
+      return evidence.files.flatMap(({ file, lines }) => indentedLines(`Findings in ${file}`, lines, width));
     case 'conflicts':
       return indentedLines('Conflicting files', evidence.files, width);
     case 'stderr':

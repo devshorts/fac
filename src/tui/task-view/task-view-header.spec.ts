@@ -6,6 +6,8 @@ import type { Tone } from '../text/theme.js';
 import { type TaskStatus, TaskStatusSchema } from '../../tasks/task-state.js';
 import { taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
 import { customKeys } from '../../testing/key-overrides.js';
+import { RunTimes } from '../../testing/run-times.js';
+import { TastingWorkflow } from '../../testing/tasting-workflow.js';
 import { DEFAULT_KEY_BINDINGS } from '../key-binding-set.js';
 import { lineText, type StyledLine } from '../text/styled-text.js';
 import { buildHeader, headerLines, headerRows, type TaskViewHeader } from './task-view-header.js';
@@ -181,6 +183,49 @@ describe('buildHeader', () => {
     expect(noteRow(buildHeader(view, tuiTestConfig()), 120)).toBe(
       '... synthesize: waits for T-126 to merge its conflict fix   -> p pause'
     );
+  });
+
+  it('names every working persona of a stage with several', () => {
+    const tasting = (heat: { to?: number }): TaskViewHeader => {
+      const runs = [
+        RunTimes.run({ stage: 'taste', persona: 'salt', round: 1, from: 10 }),
+        RunTimes.run({ stage: 'taste', persona: 'heat', round: 1, from: 10, ...heat }),
+        RunTimes.run({ stage: 'taste', persona: 'sour', round: 1, from: 10 }),
+      ];
+
+      return buildHeader(
+        taskView('T-001', { status: 'running', stage: 'taste', runs }),
+        new TastingWorkflow().config()
+      );
+    };
+
+    const all = tasting({});
+    const heatDone = tasting({ to: 20 });
+
+    expect(noteRow(all, 120)).toBe('... taste: salt, heat, sour working');
+    expect(headerRows(all)).toBe(3);
+    expect(noteRow(heatDone, 120)).toBe('... taste: salt, sour working');
+  });
+
+  it.each([
+    { name: 'a stage with one persona', stage: 'cook', persona: 'chef' },
+    { name: 'a stage whose other personas do not run for the size', stage: 'taste', persona: 'sour' },
+  ])('has no note while the lone persona of $name works', ({ stage, persona }) => {
+    const config = new TastingWorkflow({
+      entries: { salt: { sizes: ['medium'] }, heat: { sizes: ['medium'] } },
+    }).config();
+
+    const view = taskView('T-001', {
+      status: 'running',
+      stage,
+      size: { value: 'small', source: 'given' },
+      runs: [RunTimes.run({ stage, persona, round: 1, from: 10 })],
+    });
+
+    const built = buildHeader(view, config);
+
+    expect(built.note).toBeUndefined();
+    expect(headerRows(built)).toBe(2);
   });
 
   it('names what the gate waits for instead of the engine gate note', () => {

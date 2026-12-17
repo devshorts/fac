@@ -4,8 +4,17 @@ import type { Hold, SizeSource, TaskState, TaskStatus } from '../tasks/task-stat
 
 import { escalationStep } from '../config/escalation.js';
 import { escalatedLaunch } from '../config/low-effort.js';
-import { type ConfiguredWorkflow, isPersonaStage, type RunnerKind } from '../config/schema.js';
+import {
+  type ConfiguredWorkflow,
+  type EscalationStep,
+  isPersonaStage,
+  type Persona,
+  personaEntries,
+  type RunnerKind,
+} from '../config/schema.js';
 import { personaForStage } from '../config/stage-persona.js';
+import { findStage } from '../engine/stage-lookup.js';
+import { stageFitsSize } from '../engine/stage-skip.js';
 import { type StageHold, stageHoldSubject } from '../queue/stage-holds.js';
 import { type AgentSession, latestAgentSession, roundSessions } from '../tasks/agent-session.js';
 import { latestRuns } from '../tasks/latest-round.js';
@@ -59,12 +68,17 @@ export function stageStartedAt(task: Pick<TaskState, 'runs' | 'stage'>): string 
   return task.runs[lastOther + 1]?.startedAt;
 }
 
-/** `<stage>  <size>  <status>  <duration> in stage`; the duration is '-' before the stage has a run. */
+/**
+ * `<stage>  <size>  <status>  <duration> in stage`, then `  <personas> working` while any works; the duration is '-'
+ * before the stage has a run.
+ */
 export function compactStatusLine(view: TaskView, now: Date): string {
   const started = stageStartedAt(view.task);
   const inStage = started === undefined ? '-' : formatDuration(now.getTime() - Date.parse(started));
 
-  return [view.task.stage, sizeLabel(view), statusLabel(view), `${inStage} in stage`].join('  ');
+  const parts = [view.task.stage, sizeLabel(view), statusLabel(view), `${inStage} in stage`, workingLabel(view)];
+
+  return parts.filter(part => part !== undefined).join('  ');
 }
 
 function sessionText(session: AgentSession): string {
@@ -85,10 +99,12 @@ export function roundSessionsLabel(task: Pick<TaskState, 'id' | 'runs'>): string
   return sessions.length === 0 ? undefined : sessions.map(sessionText).join(', ');
 }
 
+type WorkingView = Pick<TaskView, 'driverAlive' | 'driverStartedAt' | 'task'>;
+
 const WORKING_STATUSES: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'running']);
 
 /** The personas at work on the stage or on an answer at its gate, in latestRuns order; [] at every other status. */
-export function workingPersonas(view: Pick<TaskView, 'driverAlive' | 'driverStartedAt' | 'task'>): string[] {
+export function workingPersonas(view: WorkingView): string[] {
   if (!WORKING_STATUSES.has(view.task.status)) {
     return [];
   }
@@ -98,6 +114,13 @@ export function workingPersonas(view: Pick<TaskView, 'driverAlive' | 'driverStar
     .flatMap(run => run.persona ?? []);
 }
 
+/** "salt, heat working"; undefined when nobody works. */
+export function workingLabel(view: WorkingView): string | undefined {
+  const working = workingPersonas(view);
+
+  return working.length === 0 ? undefined : `${working.join(', ')} working`;
+}
+
 export interface StagePersona {
   readonly persona: string;
   readonly runner: RunnerKind;
@@ -105,8 +128,15 @@ export interface StagePersona {
   readonly model?: string;
 }
 
+function nextLaunch(persona: Persona, step: EscalationStep | undefined): StagePersona {
+  const { runner, model } = step === undefined ? persona : escalatedLaunch(persona, step);
+  const base = { persona: persona.name, runner };
+
+  return model === undefined ? base : { ...base, model };
+}
+
 function personaOf(config: ConfiguredWorkflow, stageName: string) {
-  const stage = config.workflow.stages.find(candidate => candidate.name === stageName);
+  const stage = findStage(config.workflow, stageName);
   if (stage === undefined || !isPersonaStage(stage)) {
     return undefined;
   }
@@ -114,27 +144,33 @@ function personaOf(config: ConfiguredWorkflow, stageName: string) {
   return personaForStage(config.personas, stage);
 }
 
-/** The persona and runner a stage runs; undefined for unknown, command and cleanup stages. */
-export function stagePersona(
+/**
+ * The personas the stage runs, in config order, each on the runner and model its next run uses; without a size, all it
+ * lists. [] for unknown stages and stages without personas; a persona that is not loaded is left out.
+ */
+export function stagePersonas(
   config: ConfiguredWorkflow,
-  stageName: string,
-  stageFailures: Readonly<Record<string, number>> = {}
-): StagePersona | undefined {
-  const persona = personaOf(config, stageName);
-  if (persona === undefined) {
-    return undefined;
-  }
-  const stage = config.workflow.stages.find(candidate => candidate.name === stageName);
+  task: Pick<TaskState, 'size' | 'stage' | 'stageFailures'>
+): StagePersona[] {
+  const stage = findStage(config.workflow, task.stage);
+  const entries = stage === undefined ? [] : personaEntries(stage);
+  const failures = task.stageFailures?.[task.stage] ?? 0;
 
-  const step = escalationStep(
-    stage && isPersonaStage(stage) ? stage.escalate : undefined,
-    stageFailures[stageName] ?? 0
-  );
+  return entries
+    .filter(entry => stageFitsSize(entry, task))
+    .flatMap(entry => {
+      const persona = personaForStage(config.personas, entry);
 
-  const { runner, model } = step === undefined ? persona : escalatedLaunch(persona, step);
-  const base = { persona: persona.name, runner };
+      return persona === undefined ? [] : [nextLaunch(persona, escalationStep(entry.escalate, failures))];
+    });
+}
 
-  return model === undefined ? base : { ...base, model };
+/** Who a message goes to: the working personas, else the stage's, joined with ", "; undefined for a stage without any. */
+export function messageRecipients(config: ConfiguredWorkflow, view: WorkingView): string | undefined {
+  const working = workingPersonas(view);
+  const names = working.length > 0 ? working : stagePersonas(config, view.task).map(({ persona }) => persona);
+
+  return names.length === 0 ? undefined : names.join(', ');
 }
 
 /**

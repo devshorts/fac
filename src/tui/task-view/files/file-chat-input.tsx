@@ -12,7 +12,7 @@ import { fileChatPlaceholder, fileChatRoute, type FileChatSubject, fileChatTitle
 export interface FileChatInputProps extends FileChatSubject {
   /** Takes keys only when true: it stays on screen under an open prompt. */
   readonly focused: boolean;
-  /** The persona of the current stage; undefined at a command stage. */
+  /** messageRecipients; undefined for a stage without personas. */
   readonly persona: string | undefined;
   /** Owned by the caller so it outlives this component. */
   readonly draft: LineEditorState;

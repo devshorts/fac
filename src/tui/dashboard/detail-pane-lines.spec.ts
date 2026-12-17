@@ -124,7 +124,24 @@ const STATES: Record<string, DetailPaneRequest> = {
       stage: 'structure',
       loops: 3,
       reason: 'structure failed (failed 3 times)',
-      evidence: { kind: 'findings', file: 'structure.md', lines: FINDINGS },
+      evidence: { kind: 'findings', files: [{ file: 'structure.md', lines: FINDINGS }] },
+    },
+  }),
+  'blocked with findings in two files': request({
+    view: viewAt('blocked', 'taste'),
+    attention: {
+      kind: 'stopped',
+      status: 'blocked',
+      stage: 'taste',
+      loops: 1,
+      reason: 'taste failed (failed 2 times)',
+      evidence: {
+        kind: 'findings',
+        files: [
+          { file: 'salt.md', lines: ['1. high, soup: far too much salt in the first spoonful'] },
+          { file: 'heat.md', lines: ['1. low, soup: lukewarm', '2. low, bread: cold'] },
+        ],
+      },
     },
   }),
   'blocked by rebase conflict': request({
@@ -261,6 +278,18 @@ describe('detailPaneLines', () => {
     expect(lines.slice(2, 8)).toEqual(['Findings in structure.md', ...FINDINGS.map(line => `  ${line}`)]);
   });
 
+  it('shows the findings of each file under its own heading', () => {
+    const lines = texts(STATES['blocked with findings in two files'] as DetailPaneRequest);
+
+    expect(lines.slice(2, 7)).toEqual([
+      'Findings in salt.md',
+      '  1. high, soup: far too much salt in the first spoonful',
+      'Findings in heat.md',
+      '  1. low, soup: lukewarm',
+      '  2. low, bread: cold',
+    ]);
+  });
+
   it('lists the conflicting files of a rebase conflict', () => {
     const lines = texts(request({ ...(STATES['blocked by rebase conflict'] as DetailPaneRequest) }));
 
@@ -300,7 +329,7 @@ describe('detailPaneLines', () => {
   it('shows a running task as its status line, with no needs-you section', () => {
     const lines = texts(STATES.running as DetailPaneRequest);
 
-    expect(lines).toContain('build  medium  running  27m00s in stage');
+    expect(lines).toContain('build  medium  running  27m00s in stage  agent working');
     expect(lines.some(line => /Blocked|Failed|Waiting/.test(line))).toBe(false);
   });
 

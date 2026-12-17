@@ -3,7 +3,8 @@ import type { InboxEvent } from '../tasks/task-state.js';
 import type { RunChatCache } from './run-chat-cache.js';
 
 import { conversationRuns } from '../engine/task-view.js';
-import { buildChat, type ChatBlock, type ChatEntry, foldChat, type RunChat, thinkingPersona } from './chat-model.js';
+import { buildChat, type ChatBlock, type ChatEntry, foldChat, type RunChat } from './chat-model.js';
+import { workingPersonas } from './task-labels.js';
 
 /** What a task's conversation is built from. */
 export interface ConversationSources {
@@ -13,7 +14,7 @@ export interface ConversationSources {
 
 export interface Conversation {
   readonly entries: readonly ChatEntry[];
-  /** The entries folded for display, then a thinking block while an agent works. */
+  /** The entries folded for display, then a thinking block for each persona at work. */
   readonly blocks: readonly ChatBlock[];
 }
 
@@ -30,5 +31,5 @@ export function readConversation(
 export function conversationOf(view: TaskView, { events, runChats }: ConversationSources): Conversation {
   const entries = buildChat(events, runChats);
 
-  return { entries, blocks: foldChat(entries, thinkingPersona(view)) };
+  return { entries, blocks: foldChat(entries, workingPersonas(view)) };
 }

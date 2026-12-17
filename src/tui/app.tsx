@@ -23,7 +23,7 @@ import { isStopped, type TaskState, TERMINAL_STATUSES } from '../tasks/task-stat
 import { summarizeChanges } from '../views/change-size.js';
 import { RunChatCache } from '../views/run-chat-cache.js';
 import { RunLogLinkScanner } from '../views/run-log-link-scanner.js';
-import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
+import { gateKeyFile, messageRecipients, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';
 import { clampIndex } from './clamp.js';
 import { type Clipboard, pbcopyClipboard } from './clipboard.js';
@@ -1066,7 +1066,7 @@ export function App({
     return (
       <ChatInput
         focused={inputFocused}
-        persona={stagePersona(configForTask(app.config, viewed.task), viewed.task.stage)?.persona}
+        persona={messageRecipients(configForTask(app.config, viewed.task), viewed)}
         draft={chatDraft}
         onDraftChange={draft => {
           chatDrafts.set(viewed.task.id, draft);
@@ -1092,7 +1092,7 @@ export function App({
         task={viewed.task}
         {...about}
         focused={fileChatFocused}
-        persona={stagePersona(configForTask(app.config, viewed.task), viewed.task.stage)?.persona}
+        persona={messageRecipients(configForTask(app.config, viewed.task), viewed)}
         draft={fileChatDraft}
         onDraftChange={filesTab.setDraft}
         onSubmit={text => {

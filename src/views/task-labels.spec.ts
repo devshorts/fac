@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { WorkflowSchema } from '../config/schema.js';
 import { agentRun, commandRun, taskView, type TaskViewOptions, tuiTestConfig } from '../testing/fake-factory-app.js';
 import { RunTimes } from '../testing/run-times.js';
+import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import {
   awaitedIds,
   briefChatLabel,
@@ -10,6 +11,7 @@ import {
   dependencyIdsLabel,
   dependencyWaitLabel,
   gateKeyFile,
+  messageRecipients,
   noteText,
   questionCountLabel,
   queueMarkers,
@@ -17,11 +19,25 @@ import {
   shellQuote,
   sizeDetailLabel,
   sizeLabel,
-  stagePersona,
+  type StagePersona,
+  stagePersonas,
   stageStartedAt,
   waitingLabel,
   workingPersonas,
 } from './task-labels.js';
+
+const ESCALATION = { after: 1, runner: 'ollama' as const, model: 'qwen3-coder:30b' };
+
+/** Salt and sour still taste; heat is done. */
+const TASTE_RUNS = [
+  RunTimes.run({ stage: 'taste', persona: 'salt', round: 1, from: 10 }),
+  RunTimes.run({ stage: 'taste', persona: 'heat', round: 1, from: 10, to: 20 }),
+  RunTimes.run({ stage: 'taste', persona: 'sour', round: 1, from: 10 }),
+];
+
+function names(personas: readonly StagePersona[]): string[] {
+  return personas.map(({ persona }) => persona);
+}
 
 describe('sessionResumeCommandLine', () => {
   it('quotes only the words that need it', () => {
@@ -119,47 +135,84 @@ describe('noteText', () => {
   });
 });
 
-describe('stagePersona', () => {
-  it('names the persona and runner of a persona stage', () => {
-    expect(stagePersona(tuiTestConfig(), 'design')).toEqual({ persona: 'designer', runner: 'claude' });
-    expect(stagePersona(tuiTestConfig(), 'nope')).toBeUndefined();
+describe('stagePersonas', () => {
+  it('names the persona and runner of a stage with one persona', () => {
+    expect(stagePersonas(tuiTestConfig(), { stage: 'design' })).toEqual([{ persona: 'designer', runner: 'claude' }]);
   });
 
   it('carries the persona model when it sets one', () => {
-    const config = tuiTestConfig();
-    const designer = config.personas.get('designer');
-    if (designer === undefined) {
-      throw new Error('fixture has a designer');
-    }
+    const config = new TastingWorkflow({ chef: { model: 'opus' } }).config();
 
-    const withModel = {
-      ...config,
-      personas: new Map([...config.personas, ['designer', { ...designer, model: 'opus' }]]),
-    };
+    expect(stagePersonas(config, { stage: 'cook' })).toEqual([{ persona: 'chef', runner: 'claude', model: 'opus' }]);
+  });
 
-    expect(stagePersona(withModel, 'design')).toEqual({ persona: 'designer', runner: 'claude', model: 'opus' });
+  it('lists every persona of a stage with several, in config order', () => {
+    expect(names(stagePersonas(new TastingWorkflow().config(), { stage: 'taste' }))).toEqual(['salt', 'heat', 'sour']);
+  });
+
+  it('leaves out the personas that do not run for the size, and lists all without one', () => {
+    const config = new TastingWorkflow({
+      entries: { salt: { sizes: ['medium'] }, heat: { sizes: ['medium'] } },
+    }).config();
+
+    expect(names(stagePersonas(config, { stage: 'taste', size: { value: 'small', source: 'given' } }))).toEqual([
+      'sour',
+    ]);
+
+    expect(names(stagePersonas(config, { stage: 'taste' }))).toEqual(['salt', 'heat', 'sour']);
+  });
+
+  it('leaves out a persona that is not loaded', () => {
+    const config = new TastingWorkflow().config();
+    const personas = new Map([...config.personas].filter(([name]) => name !== 'heat'));
+
+    expect(names(stagePersonas({ ...config, personas }, { stage: 'taste' }))).toEqual(['salt', 'sour']);
+  });
+
+  it.each(['plate', 'nope'])('is empty for "%s", a command or unknown stage', stage => {
+    expect(stagePersonas(new TastingWorkflow().config(), { stage })).toEqual([]);
+  });
+
+  it('reports the runner and model the next run uses once a step takes effect', () => {
+    const config = new TastingWorkflow({ cook: { escalate: [ESCALATION] } }).config();
+
+    expect(stagePersonas(config, { stage: 'cook', stageFailures: {} })).toEqual([
+      { persona: 'chef', runner: 'claude' },
+    ]);
+
+    expect(stagePersonas(config, { stage: 'cook', stageFailures: { cook: 1 } })).toEqual([
+      { persona: 'chef', runner: 'ollama', model: 'qwen3-coder:30b' },
+    ]);
+  });
+
+  it('escalates only the persona whose entry has the step', () => {
+    const config = new TastingWorkflow({ entries: { heat: { escalate: [ESCALATION] } } }).config();
+
+    expect(stagePersonas(config, { stage: 'taste', stageFailures: { taste: 1 } })).toEqual([
+      { persona: 'salt', runner: 'claude' },
+      { persona: 'heat', runner: 'ollama', model: 'qwen3-coder:30b' },
+      { persona: 'sour', runner: 'claude' },
+    ]);
   });
 });
 
-describe('stagePersona with escalation', () => {
-  it('reports the runner and model the next run uses once a step takes effect', () => {
-    const config = tuiTestConfig();
+describe('messageRecipients', () => {
+  const config = new TastingWorkflow().config();
 
-    const stages = config.workflow.stages.map(stage =>
-      stage.name === 'design'
-        ? { ...stage, escalate: [{ after: 1, runner: 'ollama' as const, model: 'qwen3-coder:30b' }] }
-        : stage
-    );
+  it('names the working personas only', () => {
+    const view = taskView('T-001', { status: 'running', stage: 'taste', runs: TASTE_RUNS });
 
-    const escalating = { ...config, workflow: { ...config.workflow, stages } };
+    expect(messageRecipients(config, view)).toBe('salt, sour');
+  });
 
-    expect(stagePersona(escalating, 'design', {})).toEqual({ persona: 'designer', runner: 'claude' });
+  it('names every persona of the stage when nobody works', () => {
+    const view = taskView('T-001', { status: 'blocked', stage: 'taste', runs: TASTE_RUNS });
 
-    expect(stagePersona(escalating, 'design', { design: 1 })).toEqual({
-      persona: 'designer',
-      runner: 'ollama',
-      model: 'qwen3-coder:30b',
-    });
+    expect(messageRecipients(config, view)).toBe('salt, heat, sour');
+  });
+
+  it('is undefined for a stage without personas', () => {
+    expect(messageRecipients(config, taskView('T-001', { status: 'running', stage: 'plate' }))).toBeUndefined();
   });
 });
 
@@ -322,7 +375,7 @@ describe('compactStatusLine', () => {
     agentRun('r3', { stage: 'structure', persona: 'critic', startedAt: '2026-01-01T10:20:00.000Z' }),
   ];
 
-  it('shows the stage, size, status and time in stage from the given clock', () => {
+  it('shows the stage, size, status, time in stage from the given clock and who works', () => {
     const view = taskView('T-001', {
       status: 'running',
       stage: 'structure',
@@ -331,8 +384,14 @@ describe('compactStatusLine', () => {
     });
 
     expect(compactStatusLine(view, new Date('2026-01-01T10:32:00.000Z'))).toBe(
-      'structure  medium  running  27m00s in stage'
+      'structure  medium  running  27m00s in stage  critic working'
     );
+  });
+
+  it('names every working persona of a stage with several', () => {
+    const view = taskView('T-001', { status: 'running', stage: 'taste', runs: TASTE_RUNS });
+
+    expect(compactStatusLine(view, RunTimes.at(70))).toBe('taste  -  running  1m00s in stage  salt, sour working');
   });
 
   it('shows a dash for the size and the time before the stage runs', () => {
@@ -355,12 +414,6 @@ describe('briefChatLabel', () => {
 });
 
 describe('workingPersonas', () => {
-  const runs = [
-    RunTimes.run({ stage: 'taste', persona: 'salt', round: 1, from: 10 }),
-    RunTimes.run({ stage: 'taste', persona: 'heat', round: 1, from: 10, to: 20 }),
-    RunTimes.run({ stage: 'taste', persona: 'sour', round: 1, from: 10 }),
-  ];
-
   it.each<{ name: string; options: Partial<TaskViewOptions>; expected: string[] }>([
     { name: 'the personas whose run is open', options: {}, expected: ['salt', 'sour'] },
     {
@@ -386,7 +439,12 @@ describe('workingPersonas', () => {
       expected: [],
     },
   ])('names $name', ({ options, expected }) => {
-    const view = taskView('T-001', { status: 'running', driverStartedAt: RunTimes.iso(0), runs, ...options });
+    const view = taskView('T-001', {
+      status: 'running',
+      driverStartedAt: RunTimes.iso(0),
+      runs: TASTE_RUNS,
+      ...options,
+    });
 
     expect(workingPersonas(view)).toEqual(expected);
   });

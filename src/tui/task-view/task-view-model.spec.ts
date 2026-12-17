@@ -4,9 +4,11 @@ import type { InboxEvent } from '../../tasks/task-state.js';
 import type { PullRequestRef } from '../../views/pull-request-ref.js';
 
 import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
-import { agentRun, taskView, tuiTestConfig } from '../../testing/fake-factory-app.js';
+import { agentRun, taskView, type TaskViewOptions, tuiTestConfig } from '../../testing/fake-factory-app.js';
 import { lineAt } from '../../testing/line-at.js';
+import { RunTimes } from '../../testing/run-times.js';
 import { ShippedConfig } from '../../testing/shipped-config.js';
+import { TastingWorkflow } from '../../testing/tasting-workflow.js';
 import { taskViewLayout } from '../screen-layout.js';
 import { lineText } from '../text/styled-text.js';
 import {
@@ -246,6 +248,33 @@ describe('buildTaskViewModel', () => {
 
     expect(kinds[0]).toBe('divider');
     expect(kinds).toContain('tools');
+  });
+
+  it.each<{ name: string; options: Partial<TaskViewOptions>; expected: string[] }>([
+    { name: 'each persona whose run is open', options: {}, expected: ['salt', 'sour'] },
+    {
+      name: 'each persona that answers at a gate',
+      options: { status: 'awaiting_gate', driverAlive: true },
+      expected: ['salt', 'sour'],
+    },
+    { name: 'nobody when the driver is stale', options: { stale: true }, expected: [] },
+    {
+      name: 'nobody during a command',
+      options: { stage: 'plate', runs: [RunTimes.run({ stage: 'plate', from: 10 })] },
+      expected: [],
+    },
+  ])('shows as thinking $name', ({ options, expected }) => {
+    const runs = [
+      RunTimes.run({ stage: 'taste', persona: 'salt', round: 1, from: 10 }),
+      RunTimes.run({ stage: 'taste', persona: 'heat', round: 1, from: 10, to: 20 }),
+      RunTimes.run({ stage: 'taste', persona: 'sour', round: 1, from: 10 }),
+    ];
+
+    const view = taskView('T-001', { status: 'running', stage: 'taste', runs, ...options });
+
+    const { chat } = buildTaskViewModel(sources({ view, config: new TastingWorkflow().config() }));
+
+    expect(chat.flatMap(block => (block.kind === 'thinking' ? [block.name] : []))).toEqual(expected);
   });
 
   it('lists the recorded canvas first and once', () => {

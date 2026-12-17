@@ -25,6 +25,30 @@ describe('the detail pane of a task at a stage with several personas', () => {
     expect(detail.logLines.join('\n')).toContain('sour notes');
     expect(pane.attention).toMatchObject({ kind: 'stopped', stage: 'taste', reason: 'salt exited with code 2' });
   });
+
+  it('reads the findings of every persona', async () => {
+    const h = TastingWorkflow.harness();
+
+    const task = await TastingWorkflow.failedTask(h, {
+      salt: { exitCode: 2, notes: '## Findings\n1. too salty' },
+      heat: { notes: '## Findings\n1. too hot' },
+    });
+
+    const view = h.app.getTask(task.id);
+
+    const { files } = readTaskDetail(h.app, view);
+    const pane = readDetailPane(h.app, { view, files, links: new RunLogLinkScanner(h.app) });
+
+    expect(pane.attention).toMatchObject({
+      evidence: {
+        kind: 'findings',
+        files: [
+          { file: 'salt.md', lines: ['1. too salty'] },
+          { file: 'heat.md', lines: ['1. too hot'] },
+        ],
+      },
+    });
+  });
 });
 
 describe('the log title', () => {

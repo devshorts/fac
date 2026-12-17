@@ -11,7 +11,7 @@ import { TextViewport } from '../text/text-viewport.js';
 export interface ChatInputProps {
   /** Takes keys only when true (focus 'input' and no other mode open). */
   readonly focused: boolean;
-  /** The persona of the current stage, named in the placeholder; undefined for command stages. */
+  /** messageRecipients, named in the placeholder; undefined for a stage without personas. */
   readonly persona: string | undefined;
   /** The draft, owned by the caller so it outlives this component when the tab changes or ? opens. */
   readonly draft: LineEditorState;

@@ -1,7 +1,7 @@
-import type { FactoryConfig } from '../config/schema.js';
+import type { ConfiguredWorkflow, FactoryConfig } from '../config/schema.js';
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
 import type { EndedDependencies, TaskView } from '../engine/task-view.js';
-import type { NeverDoneStatus } from '../tasks/task-state.js';
+import type { NeverDoneStatus, TaskState } from '../tasks/task-state.js';
 import type { TaskFileLines } from '../views/task-artifacts.js';
 import type { RunLogCaches } from './run-log-caches.js';
 import type { DashboardResponse, NextCommand, TaskGate, TaskRow } from './web-api-contracts.js';
@@ -13,7 +13,7 @@ import { NEVER_DONE_STATUSES } from '../tasks/task-state.js';
 import { findPullRequest } from '../views/pull-request-ref.js';
 import { answerCommandLine, approveCommandLine, openCommandLine, resumeCommandLine } from '../views/task-commands.js';
 import { readTaskFiles } from '../views/task-files.js';
-import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js';
+import { gateKeyFile, type StagePersona, stagePersonas, waitingLabel } from '../views/task-labels.js';
 import { dashboardRows } from '../views/task-order.js';
 import { taskStageStrip } from '../views/task-stages.js';
 
@@ -103,6 +103,16 @@ function pullRequestTexts(logs: RunLogCaches, { view, files }: TaskRowSource): s
   return [...files.map(file => file.lines.join('\n')), ...logs.links.read(view.task.id, view.task.runs)];
 }
 
+/** The persona of a stage that lists exactly one, whatever the task's size. */
+function solePersona(
+  config: ConfiguredWorkflow,
+  { stage, stageFailures }: Pick<TaskState, 'stage' | 'stageFailures'>
+): StagePersona | undefined {
+  const [persona, ...others] = stagePersonas(config, { stage, stageFailures });
+
+  return others.length === 0 ? persona : undefined;
+}
+
 /** Everything the dashboard table and the "Waiting on you" cards show for one task. */
 export function buildTaskRow(app: FactoryAppApi, logs: RunLogCaches, source: TaskRowSource): TaskRow {
   const { view, taskConfig } = source;
@@ -112,7 +122,7 @@ export function buildTaskRow(app: FactoryAppApi, logs: RunLogCaches, source: Tas
   return {
     view,
     stages: taskStageStrip(taskConfig.workflow, task),
-    persona: stagePersona(taskConfig, task.stage, task.stageFailures),
+    persona: solePersona(taskConfig, task),
     pullRequest: findPullRequest(pullRequestTexts(logs, source)),
     waiting: waitingLabel(view, keyFile),
     keyFile,

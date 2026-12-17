@@ -1,8 +1,5 @@
-import type { TaskView } from '../engine/task-view.js';
 import type { AgentChatItem } from '../runners/runner.js';
 import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
-
-import { workingPersonas } from './task-labels.js';
 
 /** What the agent said during one run, parsed from its log. */
 export interface RunChat {
@@ -118,9 +115,9 @@ function continuesToolRun(
 /**
  * Folds entries into blocks: a divider before the first entry and whenever an entry's stage differs from
  * the last divider's (entries with no stage never start one); consecutive tool items of one run become one
- * 'tools' block; `thinking` (persona name) appends a final thinking block.
+ * 'tools' block; `thinking` (persona names) appends one thinking block per name, in order.
  */
-export function foldChat(entries: readonly ChatEntry[], thinking: string | undefined): ChatBlock[] {
+export function foldChat(entries: readonly ChatEntry[], thinking: readonly string[]): ChatBlock[] {
   const blocks: ChatBlock[] = [];
   let dividerStage: string | undefined;
 
@@ -138,7 +135,7 @@ export function foldChat(entries: readonly ChatEntry[], thinking: string | undef
     blocks.push(isTool(entry) ? { kind: 'tools', at: entry.at, calls: [entry.item.text] } : messageBlock(entry));
   });
 
-  return thinking === undefined ? blocks : [...blocks, { kind: 'thinking', name: thinking }];
+  return [...blocks, ...thinking.map(name => ({ kind: 'thinking' as const, name }))];
 }
 
 function toolName(call: string): string {
@@ -152,9 +149,4 @@ export function toolRunSummary(calls: readonly string[]): string {
   const ranked = [...counts.entries()].toSorted((a, b) => b[1] - a[1]);
 
   return `ran ${calls.length} tools (${ranked.map(([name, count]) => `${name} x${count}`).join(', ')})`;
-}
-
-/** The last of the personas at work; undefined when none is. */
-export function thinkingPersona(view: TaskView): string | undefined {
-  return workingPersonas(view).at(-1);
 }

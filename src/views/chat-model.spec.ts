@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { InboxEvent, RunRecord } from '../tasks/task-state.js';
+import type { InboxEvent } from '../tasks/task-state.js';
 
-import { agentRun, taskView } from '../testing/fake-factory-app.js';
-import { buildChat, type ChatEntry, foldChat, thinkingPersona, toolRunSummary } from './chat-model.js';
+import { agentRun } from '../testing/fake-factory-app.js';
+import { buildChat, type ChatEntry, foldChat, toolRunSummary } from './chat-model.js';
 
 const PLAN_RUN = agentRun('r1', { stage: 'plan', persona: 'planner', startedAt: '2026-01-01T10:00:00.000Z' });
 const DESIGN_RUN = agentRun('r2', { stage: 'design', persona: 'designer', startedAt: '2026-01-01T12:00:00.000Z' });
@@ -89,38 +89,44 @@ describe('foldChat', () => {
     {
       name: 'two tools then text fold into one tools block',
       entries: [tool('r1', 'plan', 'Bash ls'), tool('r1', 'plan', 'Edit a.ts'), said('r1', 'plan', 'Done.')],
-      thinking: undefined,
+      thinking: [],
       expected: ['divider plan', 'tools 2', 'message planner Done.'],
     },
     {
       name: 'one tool stays a one-call tools block',
       entries: [tool('r1', 'plan', 'Bash ls'), said('r1', 'plan', 'Done.')],
-      thinking: undefined,
+      thinking: [],
       expected: ['divider plan', 'tools 1', 'message planner Done.'],
     },
     {
       name: 'tools from two runs stay separate',
       entries: [tool('r1', 'plan', 'Bash ls'), tool('r2', 'plan', 'Bash pwd')],
-      thinking: undefined,
+      thinking: [],
       expected: ['divider plan', 'tools 1', 'tools 1'],
     },
     {
       name: 'a stage change adds a divider',
       entries: [said('r1', 'plan', 'Planned.'), said('r2', 'build', 'Built.')],
-      thinking: undefined,
+      thinking: [],
       expected: ['divider plan', 'message planner Planned.', 'divider build', 'message planner Built.'],
     },
     {
       name: 'a message with no stage adds no divider',
       entries: [said('r1', 'plan', 'Planned.'), you(undefined, 'Hi.')],
-      thinking: undefined,
+      thinking: [],
       expected: ['divider plan', 'message planner Planned.', 'message you Hi.'],
     },
     {
-      name: 'thinking adds a final thinking block',
+      name: 'one working persona adds a final thinking block',
       entries: [said('r1', 'plan', 'Planned.')],
-      thinking: 'planner',
+      thinking: ['planner'],
       expected: ['divider plan', 'message planner Planned.', 'thinking planner'],
+    },
+    {
+      name: 'several working personas add a thinking block each, in order',
+      entries: [said('r1', 'plan', 'Planned.')],
+      thinking: ['salt', 'heat', 'sour'],
+      expected: ['divider plan', 'message planner Planned.', 'thinking salt', 'thinking heat', 'thinking sour'],
     },
   ])('$name', ({ entries, thinking, expected }) => {
     const blocks = foldChat(entries, thinking);
@@ -150,7 +156,7 @@ describe('foldChat', () => {
       text: undefined,
     };
 
-    expect(foldChat([entry], undefined).at(-1)).toEqual({
+    expect(foldChat([entry], []).at(-1)).toEqual({
       kind: 'message',
       speaker: 'you',
       name: 'you',
@@ -167,39 +173,5 @@ describe('toolRunSummary', () => {
     { calls: ['Edit a', 'Read b', 'Read c', 'Edit d'], expected: 'ran 4 tools (Edit x2, Read x2)' },
   ])('$expected', ({ calls, expected }) => {
     expect(toolRunSummary(calls)).toBe(expected);
-  });
-});
-
-describe('thinkingPersona', () => {
-  const open: RunRecord = PLAN_RUN;
-  const ended: RunRecord = { ...PLAN_RUN, endedAt: '2026-01-01T10:30:00.000Z' };
-  const command: RunRecord = { ...PLAN_RUN, kind: 'command', persona: undefined, runner: undefined };
-
-  it.each([
-    { name: 'running persona run', status: 'running' as const, stale: false, run: open, expected: 'planner' },
-    { name: 'ended run', status: 'running' as const, stale: false, run: ended, expected: undefined },
-    { name: 'command run', status: 'running' as const, stale: false, run: command, expected: undefined },
-    { name: 'stale driver', status: 'running' as const, stale: true, run: open, expected: undefined },
-    { name: 'paused task', status: 'paused' as const, stale: false, run: open, expected: undefined },
-  ])('$name', ({ status, stale, run, expected }) => {
-    expect(thinkingPersona(taskView('T-001', { status, stale, runs: [run] }))).toBe(expected);
-  });
-
-  it.each([
-    { name: 'an open run', run: open, driverAlive: true, expected: 'planner' },
-    { name: 'an ended run', run: ended, driverAlive: true, expected: undefined },
-    { name: 'a dead driver', run: open, driverAlive: false, expected: undefined },
-  ])('is $expected at a gate with $name', ({ run, driverAlive, expected }) => {
-    expect(thinkingPersona(taskView('T-001', { status: 'awaiting_gate', driverAlive, runs: [run] }))).toBe(expected);
-  });
-
-  it('is the last persona that still works when several answer', () => {
-    const runs = ['salt', 'heat', 'sour'].map((persona, index) => ({
-      ...agentRun(`r${index}`, { stage: 'taste', persona, startedAt: '2026-01-01T10:00:00.000Z' }),
-      round: 1,
-      ...(persona === 'sour' ? { endedAt: '2026-01-01T10:30:00.000Z' } : {}),
-    }));
-
-    expect(thinkingPersona(taskView('T-001', { status: 'awaiting_gate', driverAlive: true, runs }))).toBe('heat');
   });
 });

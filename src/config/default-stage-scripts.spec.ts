@@ -68,6 +68,17 @@ function commitCleanChanges(): void {
   stage.commitOnBranch({ files: { 'feature.txt': 'feature\n' }, message: 'add feature' });
 }
 
+function commitChangesThatConflictOnlyOneByOne(): void {
+  stage.commitOnBranch({ files: { 'shared.txt': 'task change\n' }, message: 'task change' });
+  stage.commitOnBranch({ files: { 'shared.txt': 'main change\n', 'feature.txt': 'feature\n' }, message: 'match main' });
+
+  stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });
+}
+
+function commitsSinceOriginMain(): number {
+  return Number(stage.repo.git('rev-list', '--count', `${stage.repo.originGit('rev-parse', 'main')}..HEAD`));
+}
+
 function descendsFromOriginMain(): boolean {
   const originMain = stage.repo.originGit('rev-parse', 'main');
   try {
@@ -93,6 +104,38 @@ describe('shipped pr stage', () => {
     expect(stage.head()).toBe(before);
     expect(stage.gh.calls()).toEqual([]);
     expect(stage.repo.originGit('branch', '--list', BRANCH)).toBe('');
+  });
+
+  it('rebases a branch whose commits conflict one by one but not together', async () => {
+    commitChangesThatConflictOnlyOneByOne();
+
+    const result = await stage.runStage('pr');
+
+    expect(result.exitCode).toBe(0);
+    expect(descendsFromOriginMain()).toBe(true);
+    expect(commitsSinceOriginMain()).toBe(1);
+    expect(stage.repo.originGit('rev-parse', BRANCH)).toBe(stage.head());
+  });
+
+  it('squashes a branch of several commits into one before it reports a conflict', async () => {
+    stage.commitOnBranch({ files: { 'shared.txt': 'task change\n' }, message: 'task change' });
+    stage.commitOnBranch({ files: { 'notes.md': 'task note\n' }, message: 'task note' });
+
+    stage.repo.advanceOriginMain({
+      files: { 'shared.txt': 'main change\n', 'notes.md': 'main note\n' },
+      message: 'other task',
+    });
+
+    const treeBefore = stage.repo.git('rev-parse', 'HEAD^{tree}');
+
+    const result = await stage.runStage('pr');
+
+    expect(result.exitCode).not.toBe(0);
+    expect(parseRebaseConflict(result.tail)).toEqual(CONFLICT);
+    expect(stage.isRebaseInProgress()).toBe(false);
+    expect(stage.repo.git('rev-parse', 'HEAD^{tree}')).toBe(treeBefore);
+    expect(stage.repo.git('rev-list', '--count', 'HEAD^..HEAD')).toBe('1');
+    expect(stage.repo.git('merge-base', 'HEAD', 'main')).toBe(stage.repo.git('rev-parse', 'HEAD^'));
   });
 
   it('rebases onto the new main tip and force-pushes over an older push', async () => {
@@ -245,6 +288,18 @@ describe('shipped merge stage', () => {
     expect(result.exitCode).not.toBe(0);
     expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
     expect(result.tail.join('\n')).toContain('no pull requests found');
+  });
+
+  it('merges a branch whose commits conflict one by one but not together, without changing it', async () => {
+    commitChangesThatConflictOnlyOneByOne();
+    stage.gh.update({ prNumber: 7 });
+    const before = stage.head();
+
+    const result = await stage.runStage('merge');
+
+    expect(result.exitCode).toBe(0);
+    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+    expect(stage.head()).toBe(before);
   });
 
   it('merges a branch that rebases cleanly without rebasing it', async () => {

@@ -43,6 +43,12 @@ const CONFLICT: Extract<StageResult, { kind: 'conflict' }> = {
   failureContext: 'rebase conflict: x; conflicting files:\na.ts\nb.ts',
 };
 
+const FAIL: Extract<StageResult, { kind: 'fail' }> = {
+  kind: 'fail',
+  reason: 'verdict FAIL',
+  failureContext: 'fix the bug',
+};
+
 describe('applyStageResult', () => {
   const cases: StageCase[] = [
     {
@@ -249,25 +255,25 @@ describe('applyStageResult', () => {
     expect(waitsAtGate(gate, needsHuman)).toBe(expected);
   });
 
-  it.each([{ kind: 'fail', reason: 'verdict FAIL', failureContext: 'fix the bug' }, CONFLICT] as const)(
-    'a $kind that sends the task back counts one cycle',
-    result => {
-      const after = stageResult(EngineFixtures.task({ stage: 'pr', cycles: 1 }), result);
+  it('a fail that sends the task back counts one cycle', () => {
+    const after = stageResult(EngineFixtures.task({ stage: 'pr', cycles: 1 }), FAIL);
 
-      expect(after).toMatchObject({ stage: 'build', status: 'ready', cycles: 2 });
-    }
-  );
+    expect(after).toMatchObject({ stage: 'build', status: 'ready', cycles: 2 });
+  });
 
-  it.each([{ kind: 'fail', reason: 'verdict FAIL', failureContext: 'fix the bug' }, CONFLICT] as const)(
-    'a $kind at maxCycles blocks although its own stage has loops left',
-    result => {
-      const after = stageResult(EngineFixtures.task({ stage: 'pr', cycles: 2 }), result);
+  it('a fail at maxCycles blocks although its own stage has loops left', () => {
+    const after = stageResult(EngineFixtures.task({ stage: 'pr', cycles: 2 }), FAIL);
 
-      expect(after).toMatchObject({ stage: 'pr', status: 'blocked', cycles: 2 });
-      expect(after.note).toBe(`${result.reason} (already sent back 2 times, the maxCycles limit)`);
-      expect(after.lastFailure?.context).toBe(result.failureContext);
-    }
-  );
+    expect(after).toMatchObject({ stage: 'pr', status: 'blocked', cycles: 2 });
+    expect(after.note).toBe(`${FAIL.reason} (already sent back 2 times, the maxCycles limit)`);
+    expect(after.lastFailure?.context).toBe(FAIL.failureContext);
+  });
+
+  it('a conflict sends the task back at maxCycles without counting a cycle', () => {
+    const after = stageResult(EngineFixtures.task({ stage: 'pr', cycles: 2 }), CONFLICT);
+
+    expect(after).toMatchObject({ stage: 'build', status: 'ready', cycles: 2 });
+  });
 
   it('a pass keeps the cycles', () => {
     const after = stageResult(EngineFixtures.task({ stage: 'build', cycles: 2 }), { kind: 'pass' });

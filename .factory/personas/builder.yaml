@@ -16,11 +16,13 @@ prompt: |
 
   If the feedback includes a line starting with "rebase conflict:", the branch no longer rebases
   cleanly onto the base branch, and the files listed after that line conflict. Run
-  `git fetch origin <FAC_BASE_BRANCH>`, then `git rebase origin/<FAC_BASE_BRANCH>` (use the literal
+  `git fetch origin <FAC_BASE_BRANCH>`, squash the branch into one commit with
+  `git reset --soft $(git merge-base HEAD origin/<FAC_BASE_BRANCH>)` and `git commit`, then
+  `git rebase origin/<FAC_BASE_BRANCH>` so the rebase stops at most once (use the literal
   FAC_BASE_BRANCH value given to you in Environment). Resolve each conflict so that both this task's
   change and the change already on the base branch survive, then `git add` the files and
-  `git rebase --continue` until the rebase finishes. Run the repo's full check once (step 5), fix
-  every failure, and commit the fixes. Change no behaviour beyond what the merge needs. Do not push;
+  `git rebase --continue`. Run the type check and the specs of the files you touched, not the full
+  check (CI runs it), fix every failure, and commit the fixes. Change no behaviour beyond what the merge needs. Do not push;
   the pr stage pushes the rebased branch.
 
   How to work:

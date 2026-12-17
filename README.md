@@ -96,7 +96,7 @@ the newest base branch on origin, so a task that waited starts from current code
 agent persona (claude or agy), a shell command, or cleanup. After a stage passes, its gate decides
 whether to continue or wait for you. Failed reviews and checks loop back to an earlier stage a
 bounded number of times before the task blocks: each stage has its own limit, and `maxCycles` (default 2)
-limits the total for the task. Each task has a size, small, medium or large, that intake picks or
+limits the total for the task. Rebase conflicts count only against their stage's `conflictLoops`, never `maxCycles`. Each task has a size, small, medium or large, that intake picks or
 `fac new --size` sets. A task created with `--size` skips intake, so its brief goes to the next stage
 as you wrote it. Small tasks skip planning and design, and medium tasks skip the plan critique and
 design. One review stage checks the branch: the structure-reviewer persona (medium and large tasks)
@@ -163,7 +163,7 @@ lowEffort:
 - **`fixWith`** picks which fix runs use `lowEffort`: `low-effort` (the default) or `default`, the persona's own model,
   for every fix run, or one value for `conflict` and one for `failure`. A cause you leave out is `low-effort`.
 - **A stage gets one low-effort fix per task.** When the task is sent back to it again, for either cause, the fix runs
-  on the persona's own model. Each send-back counts against `maxLoops` (or `conflictLoops`) and `maxCycles` as before, so
+  on the persona's own model. Each send-back counts against `maxLoops` (or `conflictLoops`) as before, so
   with `maxLoops: 1` a second failure of the same stage blocks the task before that second fix.
 - **Your own reruns use the persona's model**: a reply at a gate and `fac resume --from` are not send-backs. A plain
   `fac resume` of an interrupted fix run keeps low effort.

@@ -102,7 +102,9 @@ function loopBack(
   if (count > cap(target)) {
     return { ...task, ...spent, lastFailure, status: 'blocked', note: blockedNote(count) };
   }
-  if (task.cycles >= workflow.maxCycles) {
+  // A rebase conflict comes from other merges, not from this task's work, so only conflictLoops caps it.
+  const countsCycle = cause !== 'conflict';
+  if (countsCycle && task.cycles >= workflow.maxCycles) {
     const note = `${input.reason} (already sent back ${task.cycles} times, the maxCycles limit)`;
 
     return { ...task, ...spent, lastFailure, status: 'blocked', note };
@@ -113,7 +115,7 @@ function loopBack(
   return {
     ...startLowEffortFix(rest, workflow, { target: target.onFail, cause }),
     ...spent,
-    cycles: task.cycles + 1,
+    cycles: countsCycle ? task.cycles + 1 : task.cycles,
     lastFailure,
     stage: target.onFail,
     status: 'ready',

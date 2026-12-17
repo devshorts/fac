@@ -42,8 +42,8 @@ export type StageResult =
  * fail + onFail -> loops[stage]+1; if > maxLoops -> blocked, else stage=onFail, status ready,
  *   pendingFeedback = failureContext, conflictFix removed.
  * fail without onFail -> blocked (note=reason).
- * fail or conflict that would go back to onFail -> cycles+1; when cycles already equals workflow.maxCycles -> blocked
- *   instead, note `<reason> (already sent back <n> times, the maxCycles limit)`.
+ * fail that would go back to onFail -> cycles+1; when cycles already equals workflow.maxCycles -> blocked
+ *   instead, note `<reason> (already sent back <n> times, the maxCycles limit)`. A conflict leaves cycles unchanged.
  * conflict + onFail -> conflictLoops[stage]+1, loops unchanged; if > conflictLoops -> blocked, note
  *   `rebase conflict persisted after <n> attempts; conflicting files: <files joined by ", ">`, else stage=onFail,
  *   status ready, pendingFeedback = failureContext, and conflictFix = { stage, skips: the stages after onFail and

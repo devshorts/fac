@@ -17,8 +17,8 @@
 # onFail, with the conflicting files and the base-branch commits as feedback, but counts
 # against conflictLoops (default 2, per stage visit) instead of maxLoops. Once onFail passes,
 # the stages before the next `run` stage are skipped, each with a skipped run, so a conflict
-# fix gets no new review. maxCycles caps how many times a task may go back in total, over all
-# its stages, failures and conflicts together; the task is then blocked until you resume it.
+# fix gets no new review. maxCycles caps how many times failures may send a task back in total,
+# over all its stages; the task is then blocked until you resume it. Conflicts do not count.
 #
 # A command, or the final message of a persona, stops the task for you with a line `BLOCKED: <reason>`:
 # the task is blocked at once, whatever onFail says, until you fix the cause and run `fac resume <id>`.
@@ -140,16 +140,27 @@ stages:
         exit 1
       fi
       git fetch origin "$FAC_BASE_BRANCH" >&2
-      if ! git rebase "origin/$FAC_BASE_BRANCH" >&2; then
+      rebase_onto_base() {
+        git rebase "origin/$FAC_BASE_BRANCH" >&2 && return 0
         conflicts="$(git diff --name-only --diff-filter=U)"
         if [ -d "$(git rev-parse --git-path rebase-merge)" ] || [ -d "$(git rev-parse --git-path rebase-apply)" ]; then
           git rebase --abort >&2
         fi
+        return 1
+      }
+      # Replaying commit by commit can stop on hunks a later commit undoes. The pull request is squash-merged, so squash
+      # the branch and try once more; a conflict that remains is then resolved in one pass.
+      squash_branch() {
+        base="$(git merge-base HEAD "origin/$FAC_BASE_BRANCH")"
+        [ "$(git rev-list --count "$base..HEAD")" -gt 1 ] || return 1
+        git reset --quiet --soft "$(git commit-tree "HEAD^{tree}" -p "$base" -m "$FAC_TASK_TITLE")"
+      }
+      if ! rebase_onto_base && ! { squash_branch && rebase_onto_base; }; then
         if [ -z "$conflicts" ]; then
           echo "git rebase onto origin/$FAC_BASE_BRANCH failed without conflicts; see the output above" >&2
           exit 1
         fi
-        echo "resolve this rebase conflict only; change nothing else" >&2
+        echo "resolve this rebase conflict only; change nothing else; run the type check and the specs of the files you touched, not the full check" >&2
         echo "rebase conflict: $FAC_BRANCH does not rebase cleanly onto origin/$FAC_BASE_BRANCH; conflicting files:" >&2
         printf '%s\n' "$conflicts" >&2
         echo "commits on origin/$FAC_BASE_BRANCH since the merge base:" >&2
@@ -199,13 +210,19 @@ stages:
         git worktree add --quiet --detach "$trial" "$head" >&2
         attempt=1
         while :; do
-          if ! git -C "$trial" rebase "origin/$FAC_BASE_BRANCH" >&2; then
+          # As in the pr stage: a squashed copy of the branch can rebase cleanly when its commits do not one by one.
+          if ! git -C "$trial" rebase "origin/$FAC_BASE_BRANCH" >&2 && ! {
+            git -C "$trial" rebase --abort >&2
+            base="$(git merge-base "$head" "origin/$FAC_BASE_BRANCH")"
+            git -C "$trial" reset --quiet --hard "$(git commit-tree "$head^{tree}" -p "$base" -m squashed)"
+            git -C "$trial" rebase "origin/$FAC_BASE_BRANCH" >&2
+          }; then
             conflicts="$(git -C "$trial" diff --name-only --diff-filter=U)"
             if [ -z "$conflicts" ]; then
               echo "git rebase onto origin/$FAC_BASE_BRANCH failed without conflicts; see the output above" >&2
               exit 1
             fi
-            echo "resolve this rebase conflict only; change nothing else" >&2
+            echo "resolve this rebase conflict only; change nothing else; run the type check and the specs of the files you touched, not the full check" >&2
             echo "rebase conflict: $FAC_BRANCH does not rebase cleanly onto origin/$FAC_BASE_BRANCH; conflicting files:" >&2
             printf '%s\n' "$conflicts" >&2
             echo "commits on origin/$FAC_BASE_BRANCH since the merge base:" >&2

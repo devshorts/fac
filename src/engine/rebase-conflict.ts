@@ -1,7 +1,8 @@
 /** Starts the line the pr and merge scripts print when the branch does not rebase cleanly; the conflicting files follow. */
 export const REBASE_CONFLICT_PREFIX = 'rebase conflict:';
 /** Line the scripts print directly before the REBASE_CONFLICT_PREFIX line; it tells the builder what to fix. */
-export const CONFLICT_INSTRUCTION = 'resolve this rebase conflict only; change nothing else';
+export const CONFLICT_INSTRUCTION =
+  'resolve this rebase conflict only; change nothing else; run the type check and the specs of the files you touched, not the full check';
 /** Line the scripts print after the conflicting files, before the base-branch commits since the merge base. */
 export const BASE_COMMITS_PREFIX = 'commits on origin/';
 

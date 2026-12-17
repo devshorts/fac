@@ -653,18 +653,18 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   async startWhenReleased(taskId: string): Promise<void> {
-    const isHeld = (): boolean => this.taskQueue.isHeldAtStage(taskId);
-    if (!isHeld()) {
+    if (!this.taskQueue.isRestingAtHold(taskId)) {
       return;
     }
 
     // Every look applies the start policy, so a held task whose own watcher died still starts and releases the ones
-    // behind it.
+    // behind it. It reads the hold first: one that ends after that read gets another look, which starts the task.
     await pollUntil(this.deps, {
       until: () => {
+        const held = this.taskQueue.isHeldAtStage(taskId);
         this.startQueued();
 
-        return !isHeld();
+        return !held;
       },
       everyMs: HELD_TASK_POLL_MS,
       timeoutMs: Number.POSITIVE_INFINITY,

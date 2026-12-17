@@ -299,6 +299,35 @@ describe('FactoryApp.startWhenReleased', () => {
     expect(f.h.starter.started).toEqual([f.held, later]);
   });
 
+  it('starts a held task whose hold ends while the start policy runs', async () => {
+    const f = new HeldFixture();
+    const startQueued = f.h.app.startQueued.bind(f.h.app);
+
+    vi.spyOn(f.h.app, 'startQueued').mockImplementationOnce(() => {
+      const started = startQueued();
+      f.h.setStatus(f.conflicted, 'paused');
+
+      return started;
+    });
+
+    const watching = f.h.app.startWhenReleased(f.held);
+    f.timers.advance(POLL_MS);
+    await watching;
+
+    expect(f.h.starter.started).toEqual([f.held]);
+    expect(f.timers.pendingCount).toBe(0);
+  });
+
+  it('starts a held task whose hold ended before the first look', async () => {
+    const f = new HeldFixture();
+    f.h.setStatus(f.conflicted, 'paused');
+
+    await f.h.app.startWhenReleased(f.held);
+
+    expect(f.h.starter.started).toEqual([f.held]);
+    expect(f.timers.scheduledCount).toBe(0);
+  });
+
   it('returns at once and starts nothing for a task that is not held', async () => {
     const f = new HeldFixture();
 

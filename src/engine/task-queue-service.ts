@@ -112,12 +112,14 @@ export class TaskQueueService {
     const tasks = this.deps.store.list();
     const task = tasksById(tasks).get(taskId);
 
-    return (
-      task?.status === 'awaiting_tasks' &&
-      task.heldSince !== undefined &&
-      !this.deps.store.isDriverAlive(taskId) &&
-      this.stageHoldsAmong(tasks).holdOf(task) !== undefined
-    );
+    return task !== undefined && this.restsAtHold(task) && this.stageHoldsAmong(tasks).holdOf(task) !== undefined;
+  }
+
+  /** Whether a StageHold made the task rest and no driver has taken it since, even when that hold has ended. */
+  isRestingAtHold(taskId: string): boolean {
+    const task = tasksById(this.deps.store.list()).get(taskId);
+
+    return task !== undefined && this.restsAtHold(task);
   }
 
   move(taskId: string, move: QueueMove): void {
@@ -270,6 +272,10 @@ export class TaskQueueService {
   /** False when a driver holds the lock or the task is no longer queued. */
   private patchIfQueued(taskId: string, patch: QueuePatch): boolean {
     return patchUnderDriverLock(this.deps.store, taskId, task => (isQueued(task) ? patch(task) : undefined));
+  }
+
+  private restsAtHold(task: TaskState): boolean {
+    return task.status === 'awaiting_tasks' && task.heldSince !== undefined && !this.deps.store.isDriverAlive(task.id);
   }
 
   /** One entry per task folder, because a driver on a newer build can save a state.yaml that list() skips. */

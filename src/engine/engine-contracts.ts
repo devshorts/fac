@@ -563,8 +563,8 @@ export interface FactoryAppApi {
   /** Runs the driver loop in this process until the task rests, then applies the start policy unless a signal interrupted it. */
   drive(taskId: string): Promise<DriveOutcome>;
   /**
-   * Returns at once unless a StageHold keeps the resting task out of its stage. Else applies the start policy every 10 s,
-   * so that any held task that may start does, until none keeps this one out or another driver took it.
+   * Returns at once unless the task rests because of a StageHold. Else applies the start policy now and every 10 s, so
+   * that any held task that may start does, until no StageHold keeps this one out or another driver took it.
    */
   startWhenReleased(taskId: string): Promise<void>;
   /** Starts no agent until the first send. The persona gets its own prompt only: no context docs and no local notes. */

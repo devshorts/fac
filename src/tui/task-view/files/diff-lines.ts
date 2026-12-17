@@ -79,6 +79,14 @@ export function shownHunkRows(file: ChangedFile, limit: number): number[] {
   return allHunkRows(file).filter(row => row < limit);
 }
 
+/** `limit`, raised in steps of CHANGE_LINE_CAP until the hunk's header row shows. */
+export function limitShowingHunk(file: ChangedFile, hunk: number, limit: number): number {
+  const header = allHunkRows(file)[hunk] ?? 0;
+  const missing = Math.max(header + 1 - limit, 0);
+
+  return limit + Math.ceil(missing / CHANGE_LINE_CAP) * CHANGE_LINE_CAP;
+}
+
 /** Diff rows of the whole file, hunk headers included. */
 export function diffRowCount(file: ChangedFile): number {
   return file.hunks.reduce((sum, hunk) => sum + hunk.lines.length + 1, 0);

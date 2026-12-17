@@ -295,6 +295,44 @@ describe('CliGitService', () => {
     expect(repo.git('status', '--porcelain')).toBe(statusBefore);
   });
 
+  describe('the fingerprint of uncommitted content', () => {
+    async function fingerprint(): Promise<string | undefined> {
+      return (await git.worktreeChanges(repo.root, ['main'])).uncommittedFingerprint;
+    }
+
+    it.each([
+      { name: 'a tracked file', file: 'README.md', before: 'draft one\n', after: 'draft two\n' },
+      { name: 'an untracked file', file: 'new.txt', before: 'draft one\n', after: 'draft two\n' },
+      { name: 'a tracked binary file', file: 'logo.bin', before: 'a\0one', after: 'a\0two' },
+      { name: 'an untracked binary file', file: 'new.bin', before: 'a\0one', after: 'a\0two' },
+    ])('changes when a rewrite of $name keeps its line counts', async ({ file, before, after }) => {
+      commitFile('logo.bin', 'a\0base');
+      repo.writeFile(file, before);
+      const first = await git.worktreeChanges(repo.root, ['main']);
+
+      repo.writeFile(file, after);
+      const second = await git.worktreeChanges(repo.root, ['main']);
+
+      expect(second.uncommitted).toEqual(first.uncommitted);
+      expect(second.uncommittedFingerprint).toMatch(/^[0-9a-f]{64}$/);
+      expect(second.uncommittedFingerprint).not.toBe(first.uncommittedFingerprint);
+    });
+
+    it('stays the same for the same content, also after a touch', async () => {
+      repo.writeFile('README.md', 'draft\n');
+      const first = await fingerprint();
+      expect(await fingerprint()).toBe(first);
+
+      fs.utimesSync(path.join(repo.root, 'README.md'), 1, 1);
+
+      expect(await fingerprint()).toBe(first);
+    });
+
+    it('is absent when nothing is uncommitted', async () => {
+      expect(await git.worktreeChanges(repo.root, ['main'])).not.toHaveProperty('uncommittedFingerprint');
+    });
+  });
+
   it('removes the temporary index after a read, whether or not it failed', async () => {
     const tmp = path.join(repo.root, '.git', 'tmp');
     fs.mkdirSync(tmp);

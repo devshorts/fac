@@ -96,6 +96,7 @@ import { FileChatInput } from './task-view/files/file-chat-input.js';
 import {
   moveHunk,
   openFileChat,
+  rememberChange,
   searchChanges,
   showMoreDiff,
   toggleFolder,
@@ -561,10 +562,12 @@ export function App({
   if (viewed !== undefined && viewState.tab === 'gate' && viewed.task.status !== 'awaiting_gate') {
     // Stored once the gate closed, so that a later gate does not pull the person back to its tab.
     setViewState(placed);
-  } else if (changeShown !== undefined && changeShown.changePath !== viewState.changePath) {
-    // Remember the file shown first, so a reload that adds files before it keeps it selected.
-    const { change, changePath } = changeShown;
-    setViewState(placed === viewState ? changeShown : { ...viewState, change, changePath });
+  } else if (changeShown !== undefined) {
+    // Remember the file and the hunk shown, so a reload that adds others before them keeps them selected.
+    const remembered = rememberChange(viewState, { placed, shown: changeShown });
+    if (remembered !== viewState) {
+      setViewState(remembered);
+    }
   }
 
   const detailPane =

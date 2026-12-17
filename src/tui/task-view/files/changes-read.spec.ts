@@ -11,7 +11,7 @@ const REQUEST: ChangesRequest = {
   view: taskView('T-001', { status: 'running', runs: [RUN] }),
   head: 'abc',
   refresh: 0,
-  worktree: { kind: 'read', changes: { committed: [], uncommitted: [] } },
+  worktree: { kind: 'read', changes: { committed: [], uncommitted: [], uncommittedFingerprint: 'f1' } },
 };
 
 describe('changesKey', () => {
@@ -29,6 +29,10 @@ describe('changesKey', () => {
           changes: { committed: [], uncommitted: [{ path: 'a.ts', insertions: 1, deletions: 0 }] },
         },
       },
+    },
+    {
+      name: 'only the content of uncommitted files changes',
+      next: { worktree: { kind: 'read', changes: { committed: [], uncommitted: [], uncommittedFingerprint: 'f2' } } },
     },
     { name: 'HEAD moves', next: { head: 'def' } },
     { name: 'the worktree goes away', next: { head: undefined } },

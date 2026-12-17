@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ChangedHunk } from '../../../git/change-set.js';
+
 import { addedFile, changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
 import { CHANGE_LINE_CAP, INITIAL_VIEW, type ViewState } from '../task-view-state.js';
 import { changeTreeRows } from './change-tree.js';
 import {
   moveHunk,
   openFileChat,
+  rememberChange,
   resolveChange,
   resolveCursor,
   searchChanges,
+  selectHunk,
   selectRow,
   showMoreDiff,
   toggleFolder,
@@ -58,6 +62,96 @@ describe('resolveChange', () => {
       });
     }
   );
+});
+
+describe('the selected hunk across a reload', () => {
+  const edit = (start: number, text: string) => changedHunk({ start, lines: [' before', '-old', `+${text}`] });
+  const fileOf = (...hunks: ChangedHunk[]) => changedFile('a.ts', { hunks });
+  const before = fileOf(edit(10, 'first'), edit(40, 'second'));
+  const onSecond = resolveChange(at({ changePath: 'a.ts', hunk: 1 }), [before]);
+
+  it('stays on its lines when a hunk above adds lines', () => {
+    const second = { ...edit(40, 'second'), newStart: 45 };
+
+    const resolved = resolveChange(onSecond, [fileOf(edit(1, 'above'), edit(10, 'first'), second)]);
+
+    expect(resolved).toMatchObject({ hunk: 2, diffLimit: CHANGE_LINE_CAP });
+    expect(resolved.pinnedHunk).toBe(second);
+  });
+
+  it('shows more of the diff when the hunk moved past the cut', () => {
+    const long = changedHunk({ start: 1, lines: Array.from({ length: 600 }, (_, index) => `+line ${index}`) });
+
+    expect(resolveChange(onSecond, [fileOf(long, edit(40, 'second'))])).toMatchObject({ hunk: 1, diffLimit: 1000 });
+  });
+
+  it('falls back to the last hunk when its lines are gone', () => {
+    const left = edit(10, 'first');
+
+    const resolved = resolveChange(onSecond, [fileOf(left)]);
+
+    expect(resolved.hunk).toBe(0);
+    expect(resolved.pinnedHunk).toBe(left);
+  });
+
+  it('pins nothing in a file left without hunks', () => {
+    expect(resolveChange(onSecond, [fileOf()])).toMatchObject({ hunk: 0, pinnedHunk: undefined });
+  });
+
+  it('survives a read that shows no files', () => {
+    expect(resolveChange(onSecond, []).pinnedHunk).toBe(onSecond.pinnedHunk);
+  });
+
+  it('resolves to the same index and pin a second time', () => {
+    const files = [fileOf(edit(1, 'above'), edit(40, 'second'), edit(80, 'second'))];
+    const once = resolveChange(onSecond, files);
+
+    const twice = resolveChange(once, files);
+
+    expect(twice).toEqual(once);
+    expect(twice.pinnedHunk).toBe(once.pinnedHunk);
+  });
+
+  it('gives way to the hunk the user moves to', () => {
+    const moved = moveHunk(onSecond, -1, { hunkRows: [0, 4], lineCount: 8, viewport: 4 });
+
+    expect(resolveChange(moved, [before])).toMatchObject({ hunk: 0, pinnedHunk: before.hunks[0] });
+  });
+
+  it('keeps the state when the selected hunk is selected again', () => {
+    expect(selectHunk(onSecond, 1)).toBe(onSecond);
+    expect(selectHunk(onSecond, 0)).toEqual({ ...onSecond, hunk: 0, pinnedHunk: undefined });
+  });
+});
+
+describe('rememberChange', () => {
+  const stored = resolveChange(at({}), FILES);
+  const elsewhere: ViewState = { ...stored, tab: 'overview' };
+
+  it('keeps the stored state when nothing differs', () => {
+    expect(rememberChange(stored, { placed: stored, shown: { ...stored } })).toBe(stored);
+    expect(rememberChange(stored, { placed: elsewhere, shown: { ...elsewhere } })).toBe(stored);
+  });
+
+  it.each<{ name: string; change: Partial<ViewState> }>([
+    { name: 'another file', change: { change: 1, changePath: 'b.ts' } },
+    { name: 'a hunk read again', change: { pinnedHunk: changedHunk({ start: 1, lines: ['+a'] }) } },
+  ])('stores the shown state with $name', ({ change }) => {
+    const shown = { ...stored, ...change };
+
+    expect(rememberChange(stored, { placed: stored, shown })).toBe(shown);
+  });
+
+  it('stores only the file when the stored view is not the one on screen', () => {
+    const shown = { ...elsewhere, change: 1, changePath: 'b.ts', scroll: 9 };
+
+    expect(rememberChange(stored, { placed: elsewhere, shown })).toEqual({
+      ...stored,
+      change: 1,
+      changePath: 'b.ts',
+      pinnedHunk: undefined,
+    });
+  });
 });
 
 describe('the cursor of the tree', () => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { HitTarget } from '../hit-regions.js';
 import type { MouseEvent } from '../terminal/mouse-events.js';
 
-import { changedFile } from '../../testing/changed-file-fixtures.js';
+import { changedFile, changedHunk } from '../../testing/changed-file-fixtures.js';
 import { column, DEFAULT_TABS, pane as layoutPane, row, treeOf } from '../../testing/layout-trees.js';
 import { overviewPane } from '../hit-regions.js';
 import { changeTreeRows } from './files/change-tree.js';
@@ -731,11 +731,11 @@ const MOUSE_ROWS: readonly MouseRow[] = [
     expected: { focus: 'panel', change: 2, changePath: 'c.ts', scroll: 0 },
   },
   {
-    name: 'left press on a diff row selects its hunk and closes the input',
-    state: at({ tab: 'files', focus: 'input', scroll: 3 }),
+    name: 'left press on a diff row selects its hunk in place of the pinned one and closes the input',
+    state: at({ tab: 'files', focus: 'input', scroll: 3, pinnedHunk: changedHunk({ start: 1, lines: ['+a'] }) }),
     event: LEFT_PRESS,
     target: pane('files-diff', 1),
-    expected: { focus: 'reader', hunk: 1, scroll: 3 },
+    expected: { focus: 'reader', hunk: 1, pinnedHunk: undefined, scroll: 3 },
   },
   {
     name: 'left press on the Files input keeps it focused',

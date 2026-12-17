@@ -52,6 +52,11 @@ class RunningTaskFixture {
     this.repo.dispose();
   }
 
+  /** Waits for the read in flight to end, which starts the timer of the next poll. */
+  async pollEnds(): Promise<void> {
+    await waitForTimer(this.timers);
+  }
+
   /** Passes the poll interval, once the read before it has ended. */
   async pollPasses(): Promise<void> {
     await waitForTimer(this.timers);
@@ -63,6 +68,10 @@ class RunningTaskFixture {
     await waitForTimer(this.timers);
     this.timers.advance(CHANGES_REST_MS);
     await waitForTimer(this.timers);
+  }
+
+  async waitForFrame(text: string): Promise<void> {
+    await this.h.waitFor(frame => frame.includes(text));
   }
 }
 
@@ -116,5 +125,54 @@ describe('a file written while an agent works', () => {
     await fixture.h.press('h', 'h', 'h', 'h');
     expect(fixture.h.activeTab()).toBe('Overview');
     expect(fixture.h.frame()).toContain('6 files');
+  });
+});
+
+describe('the open diff while an agent works', () => {
+  it('shows a rewrite that keeps the line counts', async () => {
+    const fixture = await started();
+    await fixture.h.press(KEYS.enter, ...TO_FILES);
+    fixture.repo.editLine('a.txt', 2, 'draft one');
+    await fixture.pollPasses();
+    await fixture.waitForFrame('draft one');
+
+    fixture.repo.editLine('a.txt', 2, 'draft two');
+    await fixture.pollPasses();
+
+    await fixture.waitForFrame('draft two');
+    expect(fixture.h.frame()).not.toContain('draft one');
+  });
+
+  it('reads no diffs again when a poll finds no change', async () => {
+    const fixture = await started();
+    await fixture.h.press(KEYS.enter, ...TO_FILES);
+    fixture.repo.editLine('a.txt', 2, 'draft one');
+    await fixture.pollPasses();
+    await fixture.waitForFrame('draft one');
+    const { worktreeChanges, changeSet } = fixture.h.app;
+    const polls = worktreeChanges.mock.calls.length;
+    const reads = changeSet.mock.calls.length;
+
+    await fixture.pollPasses();
+    await fixture.pollEnds();
+
+    expect(worktreeChanges).toHaveBeenCalledTimes(polls + 1);
+    expect(changeSet).toHaveBeenCalledTimes(reads);
+  });
+
+  it('names the original lines when a hunk is added above while a message is typed', async () => {
+    const fixture = await started();
+    fixture.repo.editLine('a.txt', 18, 'the lines asked about');
+    await fixture.h.press(KEYS.enter, ...TO_FILES);
+    await fixture.waitForFrame('hunk 1 of 2');
+    await fixture.h.press(KEYS.down, KEYS.right, ']', 'm', 'why this');
+    expect(fixture.h.frame()).toContain('lines 15-20');
+
+    fixture.repo.editLine('a.txt', 10, 'added above');
+    await fixture.pollPasses();
+    await fixture.waitForFrame('hunk 3 of 3');
+    await fixture.h.press(KEYS.enter);
+
+    expect(fixture.h.app.say.mock.calls).toEqual([['T-001', 'a.txt (committed + uncommitted) lines 15-20: why this']]);
   });
 });

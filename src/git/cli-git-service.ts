@@ -21,6 +21,7 @@ import type {
 } from './git-service.js';
 
 import { GitError } from './git-error.js';
+import { hashGitOutput } from './git-output-hash.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -31,6 +32,12 @@ const UNIFIED_DIFF = [
   ...['-c', 'core.quotePath=false', '-c', 'diff.suppressBlankEmpty=false'],
   ...['diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/'],
   ...['--find-renames', '--submodule=short', '-U3', '--inter-hunk-context=0'],
+];
+
+/** The full blob ids stand for the content of binary files, whose diff git does not print. */
+const CONTENT_DIFF = [
+  ...['diff', '--full-index', '-U0', '--no-color', '--no-ext-diff', '--no-textconv'],
+  ...['--no-renames', '--submodule=short'],
 ];
 
 const DIFF_MAX_BYTES = 64 * 1024 * 1024;
@@ -56,6 +63,8 @@ interface GitRunOptions {
   /** Bytes of output to accept; git fails past it. Defaults to Node's 1 MiB. */
   maxBuffer?: number;
 }
+
+type UncommittedChanges = Pick<WorktreeChanges, 'uncommitted' | 'uncommittedFingerprint'>;
 
 interface StatusResult {
   status: number | null;
@@ -239,7 +248,7 @@ export class CliGitService implements GitService {
 
     return {
       committed: parseNumStat(await this.runAsync(cwd, [...NUMSTAT, sharedCommit, 'HEAD'])),
-      uncommitted: await this.uncommittedChanges(cwd),
+      ...(await this.uncommittedChanges(cwd)),
     };
   }
 
@@ -315,10 +324,18 @@ export class CliGitService implements GitService {
     return GIT_SSH ? '"$GIT_SSH"' : 'ssh';
   }
 
-  private async uncommittedChanges(cwd: string): Promise<FileChange[]> {
-    const output = await this.withIntentToAddIndex(cwd, env => this.runAsync(cwd, [...NUMSTAT, 'HEAD'], { env }));
+  private uncommittedChanges(cwd: string): Promise<UncommittedChanges> {
+    return this.withIntentToAddIndex(cwd, async env => {
+      const uncommitted = parseNumStat(await this.runAsync(cwd, [...NUMSTAT, 'HEAD'], { env }));
+      if (uncommitted.length === 0) {
+        return { uncommitted };
+      }
 
-    return parseNumStat(output);
+      return {
+        uncommitted,
+        uncommittedFingerprint: await hashGitOutput([...CONTENT_DIFF, 'HEAD', '--'], { cwd, env }),
+      };
+    });
   }
 
   /** Runs `read` with a throwaway index of HEAD plus intent-to-add entries; removes the index directory afterwards. */

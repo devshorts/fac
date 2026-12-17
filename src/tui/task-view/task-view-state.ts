@@ -1,3 +1,4 @@
+import type { ChangedHunk } from '../../git/change-set.js';
 import type { WidgetId } from '../layout/widget-catalog.js';
 
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
@@ -56,6 +57,8 @@ export interface ViewState {
   readonly changeSearch: string;
   /** Files: index of the selected hunk. */
   readonly hunk: number;
+  /** Files: the selected hunk as last shown, so a reload finds it again; undefined until a frame resolves `hunk`. */
+  readonly pinnedHunk: ChangedHunk | undefined;
   /** Files: diff rows shown of the selected file. */
   readonly diffLimit: number;
   /** Chat: tool runs expanded. */
@@ -68,9 +71,10 @@ export interface ViewState {
 }
 
 /** The diff at its top: first row, first hunk, the line cap back in place. */
-export const DIFF_START: Pick<ViewState, 'diffLimit' | 'hunk' | 'scroll'> = {
+export const DIFF_START: Pick<ViewState, 'diffLimit' | 'hunk' | 'pinnedHunk' | 'scroll'> = {
   scroll: 0,
   hunk: 0,
+  pinnedHunk: undefined,
   diffLimit: CHANGE_LINE_CAP,
 };
 
@@ -88,6 +92,7 @@ export const INITIAL_VIEW: ViewState = {
   collapsed: new Set(),
   changeSearch: '',
   hunk: 0,
+  pinnedHunk: undefined,
   diffLimit: CHANGE_LINE_CAP,
   toolsExpanded: false,
   cardScroll: perCard(({ follows }) => (follows ? FOLLOW : undefined)),

@@ -1,11 +1,11 @@
 import stringWidth from 'string-width';
 import { describe, expect, it } from 'vitest';
 
-import { addedFile, changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
+import { addedFile, changedFile, changedHunk, longChangedFile } from '../../../testing/changed-file-fixtures.js';
 import { lineAt } from '../../../testing/line-at.js';
 import { tonesOf } from '../../../testing/span-tones.js';
 import { lineText } from '../../text/styled-text.js';
-import { diffLines } from './diff-lines.js';
+import { diffLines, limitShowingHunk } from './diff-lines.js';
 
 const TWO_HUNKS = changedFile('src/a.ts', {
   commit: 'both',
@@ -112,5 +112,21 @@ describe('diffLines', () => {
     const { lines } = diffLines(file, { width: 60, limit: 500, selectedHunk: 0, moreKey: 'e' });
 
     expect(lineText(lineAt(lines, 1))).toBe('|    1 +x   y');
+  });
+});
+
+describe('limitShowingHunk', () => {
+  it.each([
+    { name: 'keeps a limit that shows the header', limit: 487, expected: 487 },
+    { name: 'raises a limit that cuts the header off', limit: 486, expected: 986 },
+  ])('$name', ({ limit, expected }) => {
+    expect(limitShowingHunk(longChangedFile(), 1, limit)).toBe(expected);
+  });
+
+  it('raises the limit by as many steps as it takes', () => {
+    const [first] = addedFile('a.txt', 1240).hunks;
+    const file = changedFile('a.txt', { hunks: [first, first].filter(hunk => hunk !== undefined) });
+
+    expect(limitShowingHunk(file, 1, 500)).toBe(1500);
   });
 });

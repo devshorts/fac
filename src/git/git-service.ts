@@ -150,4 +150,9 @@ export interface WorktreeChanges {
   readonly committed: readonly FileChange[];
   /** Files changed between HEAD and the working tree, untracked files included (ignored files excluded). */
   readonly uncommitted: readonly FileChange[];
+  /**
+   * sha256 (hex) that changes with the content of the uncommitted files, also when their line counts stay equal. Absent
+   * when there are none.
+   */
+  readonly uncommittedFingerprint?: string;
 }

@@ -25,8 +25,8 @@ export interface ChangesRequest {
 }
 
 /**
- * Changes when HEAD moves, a run ends, the user refreshes, the task changes or the Changes card shows other changes:
- * the moments worth three git diffs.
+ * Changes when HEAD moves, a run ends, the user refreshes, the task changes, or the list or the content of the
+ * uncommitted files changes: the moments worth three git diffs.
  */
 export function changesKey({ view, head, refresh, worktree }: ChangesRequest): string {
   return `${changeSizeKey(view)}:${head}:${refresh}:${JSON.stringify(worktree)}`;

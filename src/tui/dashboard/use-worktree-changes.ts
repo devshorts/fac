@@ -34,7 +34,8 @@ export interface WorktreeChangesOptions {
 /**
  * The last read of the task's changed files; undefined before the first one. Reads in the background: once the selection
  * rests on a task, at once when one of its runs ends, it starts or stops running or `refresh` changes, and every
- * CHANGES_POLL_MS while it runs. A read that finds no difference returns the same object as the one before.
+ * CHANGES_POLL_MS while it runs. A read that finds no difference, the content of uncommitted files included, returns the
+ * same object as the one before.
  */
 export function useWorktreeChanges({
   app,

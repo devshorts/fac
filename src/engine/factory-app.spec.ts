@@ -584,7 +584,7 @@ describe('FactoryApp.worktreeChanges', () => {
     h.commitInWorktree(task, { files: { 'done.txt': 'one\ntwo\n' }, message: 'work' });
     fs.writeFileSync(path.join(h.worktreePath(task), 'wip.txt'), 'wip\n');
 
-    expect(await h.app.worktreeChanges(task.id)).toEqual({
+    expect(await h.app.worktreeChanges(task.id)).toMatchObject({
       committed: [{ path: 'done.txt', insertions: 2, deletions: 0 }],
       uncommitted: [{ path: 'wip.txt', insertions: 1, deletions: 0 }],
     });

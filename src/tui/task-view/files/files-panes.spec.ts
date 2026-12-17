@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ChangeSet } from '../../../git/change-set.js';
 import type { ChangesRead } from './changes-read.js';
 
+import { buildChangeSet, type ChangeSet } from '../../../git/change-set.js';
+import { parseUnifiedDiff } from '../../../git/unified-diff.js';
 import { addedFile, changedFile, changedHunk, sampleChangeSet } from '../../../testing/changed-file-fixtures.js';
 import { lineText, span, type StyledLine } from '../../text/styled-text.js';
 import { INITIAL_VIEW, type ViewState } from '../task-view-state.js';
@@ -129,6 +130,23 @@ describe('diffPane', () => {
 
     expect(shownText(pane.lines)).toEqual([[text, 'dim']]);
     expect(pane.hunk).toBeUndefined();
+  });
+
+  it('shows the same note for a binary file whatever its content, so a reload has nothing to update', () => {
+    const paneOf = (blob: string) => {
+      const full = parseUnifiedDiff(
+        `diff --git a/a.png b/a.png\nindex 1111111..${blob} 100644\nBinary files a/a.png and b/a.png differ\n`
+      );
+
+      const set = buildChangeSet({ kind: 'worktree', base: 'origin/main' }, { full, committed: [], uncommitted: full });
+
+      return diffPane({ changes: { kind: 'read', set }, keys: KEYS }, at(), 60);
+    };
+
+    const before = paneOf('2222222');
+
+    expect(shownText(before.lines)).toEqual([['Binary file changed.', 'dim']]);
+    expect(paneOf('3333333')).toEqual(before);
   });
 });
 

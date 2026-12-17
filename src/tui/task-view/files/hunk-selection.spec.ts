@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { type DiffWindow, hunkAtRow, hunkOnScreen, scrollToHunk } from './hunk-selection.js';
+import { changedHunk } from '../../../testing/changed-file-fixtures.js';
+import { type DiffWindow, findPinnedHunk, hunkAtRow, hunkOnScreen, scrollToHunk } from './hunk-selection.js';
 
 /** Hunks at rows 0-5, 6-19 and 20-29, ten rows on screen. */
 const WINDOW: DiffWindow = { hunkRows: [0, 6, 20], lineCount: 30, viewport: 10 };
@@ -43,5 +44,48 @@ describe('scrollToHunk', () => {
 
   it('goes as near to the top row as the end of the diff allows', () => {
     expect(scrollToHunk(2, 0, { hunkRows: [0, 6, 28], lineCount: 30, viewport: 10 })).toBe(20);
+  });
+});
+
+describe('findPinnedHunk', () => {
+  const edit = (start: number, text = 'new') =>
+    changedHunk({ start, lines: [' before', '-old', `+${text}`, ' after'] });
+
+  it('finds the same object first', () => {
+    const pinned = edit(20);
+
+    expect(findPinnedHunk([edit(20), pinned], pinned)).toBe(1);
+  });
+
+  it('finds the hunk with the same lines after hunks and line numbers moved', () => {
+    expect(findPinnedHunk([edit(20, 'other'), edit(60)], edit(20))).toBe(1);
+  });
+
+  it('takes the nearest of several hunks with the same lines', () => {
+    expect(findPinnedHunk([edit(1), edit(30), edit(90)], edit(40))).toBe(1);
+  });
+
+  it('finds an edited hunk by the base lines it covers', () => {
+    const joined = changedHunk({ start: 14, lines: [' a', '-b', ' c', ' d', ' e', ' f', ' before', '-old', '+newer'] });
+
+    expect(findPinnedHunk([edit(1, 'above'), joined, edit(40, 'below')], edit(20))).toBe(1);
+  });
+
+  it('takes the hunk that covers most of the base lines', () => {
+    const touching = changedHunk({ start: 18, lines: ['-a', '-b', '-c'] });
+    const covering = changedHunk({ start: 21, lines: ['-old', '-after', '-more'] });
+
+    expect(findPinnedHunk([touching, covering], edit(20))).toBe(1);
+  });
+
+  it('counts a hunk without base lines as one line', () => {
+    const added = (text: string) => ({ ...changedHunk({ start: 1, lines: [`+${text}`] }), oldStart: 0 });
+
+    expect(findPinnedHunk([added('two')], added('one'))).toBe(0);
+  });
+
+  it('finds nothing when no hunk has the lines', () => {
+    expect(findPinnedHunk([edit(1, 'other')], edit(20))).toBeUndefined();
+    expect(findPinnedHunk([], edit(20))).toBeUndefined();
   });
 });

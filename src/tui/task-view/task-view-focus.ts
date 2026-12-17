@@ -14,7 +14,7 @@ import {
   viewOfPane,
 } from '../hit-regions.js';
 import { type ChangeTreeRow, cursorIndex } from './files/change-tree.js';
-import { followHunk, searchChanges, selectRow, toggleFolder } from './files/files-transitions.js';
+import { followHunk, searchChanges, selectHunk, selectRow, toggleFolder } from './files/files-transitions.js';
 import { OVERVIEW_CARD_SPECS, type OverviewCard } from './overview-card-specs.js';
 import { activateView, ENTRY_FOCUS, paneState, withPaneState } from './task-view-panes.js';
 import { clampScroll, FOLLOW, type SingleView, type ViewState, type ViewTab } from './task-view-state.js';
@@ -469,7 +469,7 @@ function pressFilesPane(
     return { ...(pressed === undefined ? state : selectRow(state, pressed)), focus: 'panel' };
   }
 
-  return context.changeCount === 0 ? state : { ...state, focus: 'reader', hunk: row ?? state.hunk };
+  return context.changeCount === 0 ? state : { ...selectHunk(state, row ?? state.hunk), focus: 'reader' };
 }
 
 type PaneTarget = Extract<HitTarget, { kind: 'pane' }>;

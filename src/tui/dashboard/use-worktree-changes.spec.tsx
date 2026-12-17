@@ -16,8 +16,8 @@ import {
   type WorktreeChangesRead,
 } from './use-worktree-changes.js';
 
-function insertions(count: number): WorktreeChanges {
-  return { committed: [], uncommitted: [{ path: 'a.ts', insertions: count, deletions: 0 }] };
+function insertions(count: number, uncommittedFingerprint = 'f1'): WorktreeChanges {
+  return { committed: [], uncommitted: [{ path: 'a.ts', insertions: count, deletions: 0 }], uncommittedFingerprint };
 }
 
 /** The hook in a component of its own, with a virtual clock. */
@@ -112,6 +112,15 @@ describe('useWorktreeChanges', () => {
     expect(fixture.read).toHaveBeenCalledTimes(2);
     expect(before).toEqual({ kind: 'read', changes: insertions(1) });
     expect(fixture.values.at(-1)).toBe(before);
+  });
+
+  it('returns a new object when only the content of uncommitted files differs', async () => {
+    const fixture = await firstRead();
+    fixture.read.mockResolvedValue(insertions(1, 'f2'));
+
+    await fixture.pass(CHANGES_POLL_MS);
+
+    expect(fixture.values.at(-1)).toEqual({ kind: 'read', changes: insertions(1, 'f2') });
   });
 
   it('renders nothing for repeated reads without a difference', async () => {

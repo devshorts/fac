@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import type { LayoutNode, UiLayout } from './layout-schema.js';
+import type { WidgetCatalog, WidgetId } from './widget-catalog.js';
 
-import { column, pane, row } from '../../testing/layout-trees.js';
+import { column, pane, row, TWO_VIEW_LOG_CATALOG } from '../../testing/layout-trees.js';
 import {
   type Box,
   dashboardBodyRows,
@@ -10,12 +11,13 @@ import {
   dashboardLayout,
   panelTop,
   type SplitRatio,
+  taskPanelRows,
+  taskViewLayout,
+  taskViewPaneBoxes,
   type TerminalSize,
-  viewChromeRows,
 } from '../screen-layout.js';
 import { DEFAULT_LAYOUT } from './default-layout.js';
 import { screenBoxes, type ScreenBoxes } from './screen-boxes.js';
-import { type WidgetCatalog, type WidgetId, WIDGETS } from './widget-catalog.js';
 
 const LIST = pane('task-list');
 const DETAIL = pane('task-detail');
@@ -158,20 +160,8 @@ describe('a split', () => {
   });
 
   it('sizes a pane by its view', () => {
-    const catalog: WidgetCatalog = {
-      ...WIDGETS,
-      log: {
-        screen: 'taskView',
-        required: false,
-        views: [
-          { name: 'narrow', minColumns: 30, minRows: 4 },
-          { name: 'wide', minColumns: 90, minRows: 4 },
-        ],
-      },
-    };
-
-    const narrow = taskViewBoxes(row(pane('chat'), pane('log')), 100, catalog);
-    const wide = taskViewBoxes(row(pane('chat'), pane('log', 'wide')), 100, catalog);
+    const narrow = taskViewBoxes(row(pane('chat'), pane('log')), 100, TWO_VIEW_LOG_CATALOG);
+    const wide = taskViewBoxes(row(pane('chat'), pane('log', 'wide')), 100, TWO_VIEW_LOG_CATALOG);
 
     expect(narrow.panes.map(found => [found.view, found.box.width])).toEqual([
       ['conversation', 50],
@@ -212,7 +202,7 @@ describe('screenBoxes', () => {
   it.each(SIZES)('fills every default tab at $columns x $rows without overlap', size => {
     const { panes } = screenBoxes({ layout: DEFAULT_LAYOUT, screen: 'taskView', size });
 
-    const area = { x: 0, y: panelTop(3), width: size.columns, height: size.rows - viewChromeRows(3) };
+    const area = { x: 0, y: panelTop(3), width: size.columns, height: taskPanelRows(size.rows, 3) };
 
     const tabsNotFilled = [0, 1, 2, 3, 4, 5].filter(tab => {
       const boxes = panes.filter(found => found.tab === tab).map(found => found.box);
@@ -222,6 +212,19 @@ describe('screenBoxes', () => {
 
     expect(tabsNotFilled).toEqual([]);
   });
+
+  it.each([8, 12, 24, 40, 60].flatMap(rows => ([2, 3] as const).map(headerRows => ({ rows, headerRows }))))(
+    "gives the task view the area of today's panel at $rows rows, header $headerRows",
+    ({ rows, headerRows }) => {
+      const size = { columns: 100, rows };
+      const layout = { ...DEFAULT_LAYOUT, taskView: pane('chat') };
+
+      const boxes = screenBoxes({ layout, screen: 'taskView', size, headerRows });
+
+      const today = taskViewPaneBoxes(taskViewLayout({ ...size, headerRows, fileNames: [] }));
+      expect(boxOf(boxes, 'chat')).toEqual(today.panel);
+    }
+  );
 
   it('gives every pane a box and names the split of each divider', () => {
     const boxes = screenBoxes({ layout: DEFAULT_LAYOUT, screen: 'taskView', size: { columns: 120, rows: 40 } });

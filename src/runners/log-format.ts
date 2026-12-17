@@ -1,5 +1,7 @@
+import type { JsonObject } from '../json/json-object.js';
+
 import { parseAgyLine } from './agy-protocol.js';
-import { type JsonObject, objectArrayField, objectField, parseJsonObject, stringField } from './json-line.js';
+import { objectArrayField, objectField, parseJsonObject, stringField } from './json-line.js';
 
 const TEXT_LIMIT = 200;
 const INPUT_LIMIT = 80;

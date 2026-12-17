@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { pane, row } from '../../testing/layout-trees.js';
+import { column, pane, row, TWO_VIEW_LOG_CATALOG } from '../../testing/layout-trees.js';
 import { DEFAULT_LAYOUT } from './default-layout.js';
 import { type LayoutIssue, validateLayout } from './layout-validation.js';
 
@@ -21,6 +21,11 @@ function withDashboard(node: unknown): unknown {
   return { ...DEFAULT_LAYOUT, dashboard: node };
 }
 
+/** The default layout with `node` as its whole task view. */
+function withTaskView(node: unknown): unknown {
+  return { ...DEFAULT_LAYOUT, taskView: node };
+}
+
 /** The default layout with a task view of two tabs: Chat, then `node`. */
 function withSecondTab(node: unknown): unknown {
   const children = [
@@ -32,6 +37,25 @@ function withSecondTab(node: unknown): unknown {
 }
 
 describe('validateLayout', () => {
+  it.each([
+    { layout: 'a pane that names its view', raw: withDashboard(row(pane('task-list', 'list'), pane('task-detail'))) },
+    {
+      layout: 'the dashboard with its panes swapped',
+      raw: withDashboard(column(pane('task-detail'), pane('task-list'))),
+    },
+    { layout: 'a split as the task view', raw: withTaskView(row(pane('chat'), pane('log'))) },
+    { layout: 'a pane as the task view', raw: withTaskView(pane('chat')) },
+  ])('accepts $layout', ({ raw }) => {
+    expect(validateLayout(raw)).toEqual({ ok: true, layout: raw });
+  });
+
+  it('checks a view against the given catalog', () => {
+    const raw = withSecondTab(pane('log', 'wide'));
+
+    expect(validateLayout(raw, TWO_VIEW_LOG_CATALOG)).toEqual({ ok: true, layout: raw });
+    expect(pathsOf(raw)).toEqual(['taskView.children.1.node.view']);
+  });
+
   it.each([
     {
       problem: 'an unknown widget',

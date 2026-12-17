@@ -5,13 +5,13 @@ import {
   type Box,
   dashboardBodyRows,
   type HeaderRows,
-  MIN_PANEL_ROWS,
   panelTop,
   type SplitRatio,
   splitSizes,
+  taskPanelRows,
   type TerminalSize,
-  viewChromeRows,
 } from '../screen-layout.js';
+import { childPath, tabNodePath } from './node-path.js';
 import { paneView, type ScreenId, type WidgetCatalog, type WidgetId, WIDGETS } from './widget-catalog.js';
 
 export interface PaneBox {
@@ -58,7 +58,7 @@ export function screenBoxes(request: {
   }
 
   return joinBoxes(
-    root.children.map(({ node }, tab) => nodeBoxes(node, { path: `${screen}.children.${tab}.node`, tab, box }, catalog))
+    root.children.map(({ node }, tab) => nodeBoxes(node, { path: tabNodePath(screen, tab), tab, box }, catalog))
   );
 }
 
@@ -73,7 +73,7 @@ function taskViewArea({ columns, rows }: TerminalSize, headerRows: HeaderRows): 
     x: 0,
     y: panelTop(headerRows),
     width: columns,
-    height: Math.max(rows - viewChromeRows(headerRows), MIN_PANEL_ROWS),
+    height: taskPanelRows(rows, headerRows),
   };
 }
 
@@ -93,8 +93,8 @@ function nodeBoxes(node: LayoutNode, place: Place, catalog: WidgetCatalog): Scre
 
   return joinBoxes([
     { panes: [], dividers: splitDividers(node, place, catalog) },
-    nodeBoxes(first, { path: `${path}.children.0`, tab, box: firstBox }, catalog),
-    nodeBoxes(second, { path: `${path}.children.1`, tab, box: secondBox }, catalog),
+    nodeBoxes(first, { path: childPath(path, 0), tab, box: firstBox }, catalog),
+    nodeBoxes(second, { path: childPath(path, 1), tab, box: secondBox }, catalog),
   ]);
 }
 

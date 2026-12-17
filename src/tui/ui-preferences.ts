@@ -5,6 +5,8 @@ import { z } from 'zod';
 
 import type { SplitRatio } from './screen-layout.js';
 
+import { isJsonObject, type JsonObject } from '../json/json-object.js';
+
 /** TUI settings kept across sessions; load strips unknown keys and save keeps them, so other tools may share the file. */
 export const UiPreferencesSchema = z.object({
   /** The list's share of the columns side by side. No screen reads it; it keeps its value in the file. */
@@ -44,11 +46,11 @@ export class FileUiPreferences implements UiPreferencesStore {
   }
 
   /** The file's top-level mapping, or {} when it is missing, malformed or not a mapping. */
-  private loadRaw(): Record<string, unknown> {
+  private loadRaw(): JsonObject {
     try {
       const raw: unknown = parseYaml(fs.readFileSync(this.file, 'utf8'));
 
-      return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+      return isJsonObject(raw) ? raw : {};
     } catch {
       return {};
     }

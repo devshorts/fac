@@ -6,6 +6,7 @@ import {
   DASHBOARD_DETAIL_MIN_ROWS,
   DASHBOARD_LIST_MIN_ROWS,
   DASHBOARD_STACK_MIN_ROWS,
+  dashboardBodyRows,
   dashboardDivider,
   dashboardLayout,
   filesDiffWidth,
@@ -20,6 +21,7 @@ import {
   ratioForFirst,
   splitSizes,
   type SplitSpec,
+  taskPanelRows,
   taskViewLayout,
   type TaskViewLayout,
   taskViewPaneBoxes,
@@ -31,6 +33,28 @@ const PANEL_TOP = panelTop(3);
 function viewLayout(size: { columns: number; rows: number }): TaskViewLayout {
   return taskViewLayout({ ...size, headerRows: 3, fileNames: ['brief.md', 'plan.md'] });
 }
+
+describe('dashboardBodyRows', () => {
+  it.each([
+    { rows: 40, expected: 37 },
+    { rows: 3, expected: 0 },
+    { rows: 0, expected: 0 },
+  ])('is $expected in a terminal of $rows rows', ({ rows, expected }) => {
+    expect(dashboardBodyRows(rows)).toBe(expected);
+  });
+});
+
+describe('taskPanelRows', () => {
+  it.each([
+    { rows: 40, headerRows: 3, expected: 33 },
+    { rows: 40, headerRows: 2, expected: 34 },
+    { rows: 12, headerRows: 3, expected: 5 },
+    { rows: 11, headerRows: 3, expected: 5 },
+    { rows: 0, headerRows: 3, expected: 5 },
+  ] as const)('is $expected in a terminal of $rows rows, header $headerRows', ({ rows, headerRows, expected }) => {
+    expect(taskPanelRows(rows, headerRows)).toBe(expected);
+  });
+});
 
 describe('dashboardLayout', () => {
   it.each([

@@ -1,8 +1,4 @@
-export type JsonObject = Record<string, unknown>;
-
-function isJsonObject(value: unknown): value is JsonObject {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+import { isJsonObject, type JsonObject } from '../json/json-object.js';
 
 export function parseJsonObject(raw: string): JsonObject | undefined {
   try {

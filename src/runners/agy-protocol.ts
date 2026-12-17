@@ -1,10 +1,11 @@
 import path from 'node:path';
 
+import type { JsonObject } from '../json/json-object.js';
 import type { RunTokens } from '../tasks/task-state.js';
 import type { RunRequest } from './runner.js';
 
 import { findOnPath } from '../process/executable-lookup.js';
-import { type JsonObject, numberField, objectField, parseJsonObject, stringField } from './json-line.js';
+import { numberField, objectField, parseJsonObject, stringField } from './json-line.js';
 import { readTokenCounts, type TokenFieldMap } from './token-fields.js';
 
 export interface AgyStep {

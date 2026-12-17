@@ -1,9 +1,10 @@
+import type { JsonObject } from '../json/json-object.js';
 import type { RunTokens } from '../tasks/task-state.js';
 import type { RunRequest } from './runner.js';
 
 import { parseCheckCommand } from '../config/check-command.js';
 import { FactoryError } from '../engine/errors.js';
-import { type JsonObject, nonNegativeNumberField, objectField, parseJsonObject, stringField } from './json-line.js';
+import { nonNegativeNumberField, objectField, parseJsonObject, stringField } from './json-line.js';
 import { readTokenCounts, type TokenFieldMap } from './token-fields.js';
 
 export const TASK_FILES_TOOLS: readonly string[] = [

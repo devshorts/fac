@@ -36,7 +36,7 @@ const OVERLAY_HEADING_ROWS = 1;
 /** Text rows a message input grows to at most. */
 const MAX_INPUT_TEXT_ROWS = 8;
 /** The task view panel keeps at least this many rows, even when the terminal is shorter. */
-export const MIN_PANEL_ROWS = 5;
+const MIN_PANEL_ROWS = 5;
 const MIN_DIFF_ROWS = 4;
 
 /** Frame row where the task view panel starts, under the header and the tab strip. */
@@ -45,7 +45,7 @@ export function panelTop(headerRows: HeaderRows): number {
 }
 
 /** Rows outside the task view panel: header, tab strip, status row and footer. */
-export function viewChromeRows(headerRows: HeaderRows): number {
+function viewChromeRows(headerRows: HeaderRows): number {
   return panelTop(headerRows) + STATUS_ROWS;
 }
 
@@ -117,7 +117,7 @@ export interface DraftRows {
 export interface TaskViewLayout {
   readonly columns: number;
   readonly headerRows: HeaderRows;
-  /** max(rows - viewChromeRows(headerRows), 5); every panel box gets exactly this height. */
+  /** taskPanelRows of the terminal; every panel box gets exactly this height. */
   readonly panelRows: number;
   /** columns - 4: Brief, Log, Chat. */
   readonly textWidth: number;
@@ -207,6 +207,11 @@ export function nudgeSplit(request: { total: number; ratio: SplitRatio; delta: n
 /** Rows the dashboard's panes share in a terminal of `rows` rows. */
 export function dashboardBodyRows(rows: number): number {
   return Math.max(rows - DASHBOARD_CHROME_ROWS, 0);
+}
+
+/** Rows of the task view panel in a terminal of `rows` rows; at least MIN_PANEL_ROWS. */
+export function taskPanelRows(rows: number, headerRows: HeaderRows): number {
+  return Math.max(rows - viewChromeRows(headerRows), MIN_PANEL_ROWS);
 }
 
 /** The list's outer rows when the divider has not been moved. */
@@ -365,7 +370,7 @@ export function taskViewLayout(input: {
   inputRows?: DraftRows;
 }): TaskViewLayout {
   const { columns, headerRows } = input;
-  const panelRows = Math.max(input.rows - viewChromeRows(headerRows), MIN_PANEL_ROWS);
+  const panelRows = taskPanelRows(input.rows, headerRows);
   const draftRows = input.inputRows ?? ONE_ROW_DRAFTS;
   const chatInputRows = chatInputOuterRows(panelRows, draftRows.chat);
 

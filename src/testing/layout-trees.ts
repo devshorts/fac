@@ -1,5 +1,19 @@
 import type { LayoutNode, PaneNode, SplitNode } from '../tui/layout/layout-schema.js';
-import type { WidgetId } from '../tui/layout/widget-catalog.js';
+
+import { type WidgetCatalog, type WidgetId, WIDGETS } from '../tui/layout/widget-catalog.js';
+
+/** WIDGETS, but `log` has two views: `narrow`, its default, and `wide`. */
+export const TWO_VIEW_LOG_CATALOG: WidgetCatalog = {
+  ...WIDGETS,
+  log: {
+    screen: 'taskView',
+    required: false,
+    views: [
+      { name: 'narrow', minColumns: 30, minRows: 4 },
+      { name: 'wide', minColumns: 90, minRows: 4 },
+    ],
+  },
+};
 
 type SplitOptions = Pick<SplitNode, 'ratio' | 'stackBelow'>;
 

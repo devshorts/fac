@@ -1,6 +1,7 @@
+import type { JsonObject } from '../json/json-object.js';
 import type { RunTokens } from '../tasks/task-state.js';
 
-import { countField, type JsonObject } from './json-line.js';
+import { countField } from './json-line.js';
 
 /** Maps a RunTokens key to the field name one CLI uses for it in its usage object. */
 export type TokenFieldMap = ReadonlyArray<readonly [keyof RunTokens, string]>;

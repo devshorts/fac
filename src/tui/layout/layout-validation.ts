@@ -1,5 +1,7 @@
 import { issuePath } from '../../config/zod-issues.js';
+import { isJsonObject } from '../../json/json-object.js';
 import { type UiLayout, UiLayoutSchema } from './layout-schema.js';
+import { childPath, nodeFieldPath } from './node-path.js';
 import { type ScreenId, WIDGET_IDS, type WidgetCatalog, type WidgetId, WIDGETS } from './widget-catalog.js';
 
 export interface LayoutIssue {
@@ -44,10 +46,6 @@ function isObject(value: unknown): value is object {
   return typeof value === 'object' && value !== null;
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return isObject(value) && !Array.isArray(value);
-}
-
 interface PlacedWidget {
   readonly path: string;
   readonly widget: WidgetId;
@@ -55,11 +53,11 @@ interface PlacedWidget {
 }
 
 function widgetIssues(raw: unknown, catalog: WidgetCatalog): LayoutIssue[] {
-  if (!isRecord(raw)) {
+  if (!isJsonObject(raw)) {
     return [];
   }
 
-  return SCREENS.filter(screen => isRecord(raw[screen])).flatMap(screen => {
+  return SCREENS.filter(screen => isJsonObject(raw[screen])).flatMap(screen => {
     const placed = placedWidgets(raw[screen], screen);
 
     return [
@@ -72,7 +70,7 @@ function widgetIssues(raw: unknown, catalog: WidgetCatalog): LayoutIssue[] {
 
 /** Every known widget at or below `node`, found by field name so that a wrong `type` hides none. */
 function placedWidgets(node: unknown, path: string): PlacedWidget[] {
-  if (!isRecord(node)) {
+  if (!isJsonObject(node)) {
     return [];
   }
   const { widget, view } = node;
@@ -80,8 +78,8 @@ function placedWidgets(node: unknown, path: string): PlacedWidget[] {
 
   return [
     ...(isWidgetId(widget) ? [{ path, widget, view }] : []),
-    ...placedWidgets(node.node, `${path}.node`),
-    ...children.flatMap((child, index) => placedWidgets(child, `${path}.children.${index}`)),
+    ...placedWidgets(node.node, nodeFieldPath(path)),
+    ...children.flatMap((child, index) => placedWidgets(child, childPath(path, index))),
   ];
 }
 

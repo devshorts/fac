@@ -1,7 +1,8 @@
+import type { JsonObject } from '../json/json-object.js';
 import type { AgentChatItem, ChatLogParser } from './runner.js';
 
 import { type AgyStep, parseAgyLine } from './agy-protocol.js';
-import { type JsonObject, objectArrayField, objectField, parseJsonObject, stringField } from './json-line.js';
+import { objectArrayField, objectField, parseJsonObject, stringField } from './json-line.js';
 import { claudeToolSummary } from './log-format.js';
 
 function claudeBlockItem(block: JsonObject): AgentChatItem | undefined {

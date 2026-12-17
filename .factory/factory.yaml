@@ -32,6 +32,9 @@
 # one per cause, e.g. `fixWith: { conflict: low-effort, failure: default }`. A stage gets one
 # low-effort fix per task; a later send-back to it runs on the persona's own model.
 #
+# `exclusive: true` on a run stage lets one task at a time run it. The others wait for their
+# turn and keep their maxParallel slot.
+#
 # `escalate` on a persona stage, or on an entry of `personas`, moves the persona to another runner and model as
 # the stage's work fails:
 #   escalate:
@@ -87,8 +90,9 @@
 # that branch, moves when the branch moves, and moves to baseBranch once the task below it is done.
 #
 # Commands see: FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH,
-# FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, FAC_VAR_<NAME> for each entry in vars, and
-# FAC_CLI, the quoted command that runs this fac: eval "$FAC_CLI"' pr-body "$FAC_TASK_ID"'.
+# FAC_BASE_REF, FAC_WORKTREE, FAC_REPO_ROOT, FAC_SETUP (the setup command, or empty),
+# FAC_VAR_<NAME> for each entry in vars, and FAC_CLI, the quoted command that runs this fac:
+# eval "$FAC_CLI"' pr-body "$FAC_TASK_ID"'.
 # FAC_BASE_BRANCH is baseBranch, or the branch below for a task that is built on another task's branch.
 #
 # maxParallel: how many tasks may be at work at once, each with one or more agents; fac starts queued tasks
@@ -127,7 +131,7 @@ vars:
   deploy: 'git -C "$FAC_REPO_ROOT" pull --ff-only origin main && pnpm --dir "$FAC_REPO_ROOT" install --frozen-lockfile && pnpm --dir "$FAC_REPO_ROOT" build'
   # The builder runs this once before its final commit (see defaults/factory.yaml); CI runs the same checks.
   check: 'pnpm check && pnpm build'
-  # The merge stage runs this on the branch rebased onto the latest main, right before it merges.
+  # The merge stage runs this before `check` on the branch merged with the latest main, so a lint or type error fails fast.
   mergeCheck: 'pnpm install --frozen-lockfile --prefer-offline --silent && pnpm verify'
   # Commit unsigned when 1Password stops signing, so tasks keep moving overnight.
   # Queue merges with `gh pr merge --auto`: GitHub merges once the required checks pass, so a conflict fix
@@ -258,11 +262,12 @@ stages:
     gateNote: 'The ci-shepherd passed (see ci.md). Approving merges PR #${FAC_PR_NUMBER}, based on ${FAC_BASE_BRANCH}, once the tasks it waits for are done, and deploys it.'
 
   - name: merge
-    description: Once you approve it at the ci gate, check the branch still rebases cleanly onto the base branch, then squash-merge the pull request, queue the next parts of a split task, and queue a held task for any open medium review findings
+    description: Once you approve it at the ci gate, run vars.mergeCheck and vars.check on the branch merged with the current base branch, then squash-merge the pull request, queue the next parts of a split task, and queue a held task for any open medium review findings
     waitForDependencies: true
     waitForConflicts: true
     onFail: build
     maxLoops: 1
+    exclusive: true
     run: |
       set -eu
       # Commit signing fails while the signing agent is locked; with vars.allowUnsignedCommits on, rebase unsigned instead.
@@ -281,8 +286,79 @@ stages:
         fi
         echo "the pull request of $FAC_BRANCH is already merged; not merging it again" >&2
       else
+        head="$(git rev-parse HEAD)"
+        base="origin/$FAC_BASE_BRANCH"
+        # Two steps, so a failed mktemp ends the script: cd "" stays here, and the exit trap deletes $scratch.
         scratch="$(mktemp -d)"
-        trial="$scratch/rebase-check"
+        scratch="$(cd "$scratch" && pwd -P)"
+        trial="$scratch/merge-check"
+        remove_trial() {
+          if [ -e "$trial" ]; then git worktree remove --force "$trial" >/dev/null 2>&1 || git worktree prune; fi
+        }
+        open_trial() {
+          remove_trial
+          git worktree add --quiet --detach "$trial" "$1" >&2
+        }
+        check_trial() {
+          (cd "$trial" && export FAC_WORKTREE="$trial" && sh -c "$FAC_SETUP" && sh -c "${FAC_VAR_MERGE_CHECK:-}" && sh -c "${FAC_VAR_CHECK:-}") 2>&1
+        }
+        fail_conflict() {
+          conflicts="$(git -C "$trial" diff --name-only --diff-filter=U)"
+          if [ -z "$conflicts" ]; then
+            echo "$1 failed without conflicts; see the output above" >&2
+            exit 1
+          fi
+          echo "resolve this rebase conflict only; change nothing else; run the lint and type checks and the specs of the files you touched, not the full test suite" >&2
+          echo "rebase conflict: $FAC_BRANCH does not rebase cleanly onto $base; conflicting files:" >&2
+          printf '%s\n' "$conflicts" >&2
+          echo "commits on $base since the merge base:" >&2
+          git log --oneline -n 20 "$head..$tip" >&2
+          exit 1
+        }
+        fail_check() {
+          echo "the check failed; checking $base ($short) on its own" >&2
+          open_trial "$tip"
+          # Kept out of the log when it passes, so the output of the failed check stays in the tail the builder gets.
+          if check_trial >"$scratch/base-check.log"; then
+            echo "merge check failed: $FAC_BRANCH merged with $base ($short) fails setup, vars.mergeCheck or vars.check; commits on $base since the merge base:" >&2
+            git log --oneline -n 5 "$head..$tip" >&2
+            exit 1
+          fi
+          cat "$scratch/base-check.log" >&2
+          echo "BLOCKED: $base ($short) fails setup, vars.mergeCheck or vars.check on its own; repair it" >&2
+          exit 1
+        }
+        # As in the pr stage: a squashed copy of the branch can rebase cleanly when its commits do not one by one.
+        rebase_trial() {
+          git -C "$trial" rebase --no-gpg-sign "$tip" >&2 && return 0
+          git -C "$trial" rebase --abort >&2
+          merge_base="$(git merge-base "$head" "$tip")"
+          git -C "$trial" reset --quiet --hard "$(git commit-tree "$head^{tree}" -p "$merge_base" -m squashed)"
+          git -C "$trial" rebase --no-gpg-sign "$tip" >&2
+        }
+        checks_passed() {
+          # Without --auto the wait below has read the final checks of this head.
+          if [ -z "$auto_flag" ]; then [ "$checks_status" -eq 0 ]; else gh pr checks "$FAC_BRANCH" >&2; fi
+        }
+        check_combination() {
+          # Passing checks on a branch that contains the tip covered this combination; without CI nothing did.
+          if git merge-base --is-ancestor "$tip" "$head" && checks_passed; then return; fi
+          open_trial "$head"
+          # The trial's commits are thrown away, so they need no signature.
+          if ! rebase_trial; then fail_conflict "git rebase onto $base"; fi
+          # GitHub squashes the merge of both sides, so check that tree and not the rebased one.
+          git -C "$trial" checkout --quiet --detach "$tip" >&2
+          if ! git -C "$trial" merge --no-ff --quiet --no-edit --no-verify --no-gpg-sign "$head" >&2; then
+            fail_conflict "git merge with $base"
+          fi
+          case "${FAC_VAR_MERGE_CHECK:-}${FAC_VAR_CHECK:-}" in
+            *[![:space:]]*)
+              echo "checking $FAC_BRANCH merged with $base ($short)" >&2
+              if ! check_trial >&2; then fail_check; fi
+              ;;
+            *) echo "vars.mergeCheck and vars.check are empty, so nothing checked $FAC_BRANCH together with $base" >&2 ;;
+          esac
+        }
         auto_flag=''
         if [ "$FAC_VAR_AUTO_MERGE" = true ]; then auto_flag=--auto; fi
         # A stage that fails must not leave GitHub free to merge the pull request behind fac's back.
@@ -290,18 +366,16 @@ stages:
         # GitHub refuses to queue a pull request that can merge at once, so merge that one directly.
         merge_pull_request() {
           queued="$auto_flag"
-          if merge_output="$(gh pr merge "$FAC_BRANCH" --squash $auto_flag 2>&1)"; then return 0; fi
+          if merge_output="$(gh pr merge "$FAC_BRANCH" --squash --match-head-commit "$head" $auto_flag 2>&1)"; then return 0; fi
           case "$merge_output" in
             *"is in clean status"*) ;;
             *) return 1 ;;
           esac
           queued=''
-          merge_output="$(gh pr merge "$FAC_BRANCH" --squash 2>&1)"
+          merge_output="$(gh pr merge "$FAC_BRANCH" --squash --match-head-commit "$head" 2>&1)"
         }
-        trap 'if [ -n "$armed" ]; then gh pr merge "$FAC_BRANCH" --disable-auto >/dev/null 2>&1 || true; fi; if [ -e "$trial" ]; then git worktree remove --force "$trial" >/dev/null 2>&1 || git worktree prune; fi; rm -rf "$scratch"' EXIT
+        trap 'if [ -n "$armed" ]; then gh pr merge "$FAC_BRANCH" --disable-auto >/dev/null 2>&1 || true; fi; remove_trial; rm -rf "$scratch"' EXIT
         trap 'exit 1' HUP INT TERM
-        head="$(git rev-parse HEAD)"
-        git worktree add --quiet --detach "$trial" "$head" >&2
         # A pull request opened on the branch of the task below would merge into that branch.
         pull_request_base="${pull_request#* }"
         recheck=''
@@ -345,46 +419,19 @@ stages:
             exit 1
           fi
         fi
+        checked=""
         attempt=1
         while :; do
-          # As in the pr stage: a squashed copy of the branch can rebase cleanly when its commits do not one by one.
-          if ! git -C "$trial" rebase "origin/$FAC_BASE_BRANCH" >&2 && ! {
-            git -C "$trial" rebase --abort >&2
-            base="$(git merge-base "$head" "origin/$FAC_BASE_BRANCH")"
-            git -C "$trial" reset --quiet --hard "$(git commit-tree "$head^{tree}" -p "$base" -m squashed)"
-            git -C "$trial" rebase "origin/$FAC_BASE_BRANCH" >&2
-          }; then
-            conflicts="$(git -C "$trial" diff --name-only --diff-filter=U)"
-            if [ -z "$conflicts" ]; then
-              echo "git rebase onto origin/$FAC_BASE_BRANCH failed without conflicts; see the output above" >&2
-              exit 1
-            fi
-            echo "resolve this rebase conflict only; change nothing else; run the lint and type checks and the specs of the files you touched, not the full test suite" >&2
-            echo "rebase conflict: $FAC_BRANCH does not rebase cleanly onto origin/$FAC_BASE_BRANCH; conflicting files:" >&2
-            printf '%s\n' "$conflicts" >&2
-            echo "commits on origin/$FAC_BASE_BRANCH since the merge base:" >&2
-            git log --oneline -n 20 "HEAD..origin/$FAC_BASE_BRANCH" >&2
-            exit 1
+          git fetch origin "$FAC_BASE_BRANCH" >&2
+          tip="$(git rev-parse "$base")"
+          short="$(git rev-parse --short "$tip")"
+          if [ "$tip" != "$checked" ]; then
+            check_combination
+            checked="$tip"
+            continue
           fi
-          # CI ran against an older base; check the branch as it will land so two merges cannot break the base together.
-          if [ -n "$FAC_VAR_MERGE_CHECK" ]; then
-            checked_base="$(git rev-parse "origin/$FAC_BASE_BRANCH")"
-            if ! (cd "$trial" && sh -c "$FAC_VAR_MERGE_CHECK") >&2; then
-              echo "$FAC_BRANCH rebased onto origin/$FAC_BASE_BRANCH fails vars.mergeCheck; rebase onto it and fix what fails" >&2
-              exit 1
-            fi
-            # Another merge can land while the check runs; check the new base before merging onto it.
-            git fetch origin "$FAC_BASE_BRANCH" >&2
-            if [ "$(git rev-parse "origin/$FAC_BASE_BRANCH")" != "$checked_base" ]; then
-              if [ "$attempt" -ge 3 ]; then
-                echo "origin/$FAC_BASE_BRANCH kept moving during vars.mergeCheck; try the merge again" >&2
-                exit 1
-              fi
-              attempt=$((attempt + 1))
-              git -C "$trial" reset --quiet --hard "$head"
-              continue
-            fi
-          fi
+          # The turn ends with the driver, so a script that outlives it must not merge.
+          kill -0 "$PPID" 2>/dev/null || { echo "the driver is gone; not merging" >&2; exit 1; }
           if merge_pull_request; then
             printf '%s\n' "$merge_output" >&2
             [ -n "$queued" ] || break
@@ -392,10 +439,13 @@ stages:
             # --auto returns once GitHub queues the merge; the steps below need it merged, so wait for it.
             polls=0
             while :; do
+              # Fetch before reading the state: a tip that moved while the pull request is still open is not its own merge.
+              git fetch origin "$FAC_BASE_BRANCH" >&2
               state="$(gh pr view "$FAC_BRANCH" --json state,mergeable --jq '.state + " " + .mergeable')"
               case "$state" in
                 MERGED* | CLOSED* | *CONFLICTING) break ;;
               esac
+              if [ "$(git rev-parse "$base")" != "$checked" ]; then break; fi
               checks_status=0
               checks="$(gh pr checks "$FAC_BRANCH" --required 2>&1)" || checks_status=$?
               if [ "$checks_status" -eq 1 ] && printf '%s\n' "$checks" | grep -q "$(printf '\tfail\t')"; then
@@ -420,32 +470,31 @@ stages:
                 exit 1
                 ;;
             esac
-            # The base branch moved and the pull request conflicts now; rebase onto it so the conflict is reported.
+            # The base branch moved, so what was checked is out of date; check the new tip, which also reports a conflict.
             if gh pr merge "$FAC_BRANCH" --disable-auto >&2; then
               armed=''
             fi
+            if [ "$(git rev-parse "$base")" != "$checked" ]; then continue; fi
             if [ "$attempt" -ge 3 ]; then
               echo "$FAC_BRANCH conflicts with origin/$FAC_BASE_BRANCH on GitHub but rebases cleanly here" >&2
               exit 1
             fi
             attempt=$((attempt + 1))
-            git fetch origin "$FAC_BASE_BRANCH" >&2
-            git -C "$trial" reset --quiet --hard "$head"
             continue
           fi
           printf '%s\n' "$merge_output" >&2
-          # GitHub refuses the merge when the base branch moved after it last checked; rebase onto the new tip and try again.
+          # GitHub refuses the merge when the base branch moved after it last checked; check the new tip and try again.
           case "$merge_output" in
             *"Base branch was modified"*) ;;
             *) exit 1 ;;
           esac
           if [ "$attempt" -ge 3 ]; then
+            # The branch has nothing to fix, so stop here instead of going back to build.
+            echo "BLOCKED: $base kept moving during the merge of $FAC_BRANCH" >&2
             exit 1
           fi
           attempt=$((attempt + 1))
           sleep 2
-          git fetch origin "$FAC_BASE_BRANCH" >&2
-          git -C "$trial" reset --quiet --hard "$head"
         done
       fi
       # The pull request is merged, so nothing below may fail the stage.

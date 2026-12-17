@@ -1,3 +1,4 @@
+import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -5,7 +6,6 @@ import path from 'node:path';
 import type { ShellRunResult } from '../process/process-launcher.js';
 import type { TaskState } from '../tasks/task-state.js';
 
-import { varEnvName } from '../config/command-env-names.js';
 import { buildCommandEnv } from '../engine/command-env.js';
 import { processEnvironment } from '../env/process.environment.js';
 import { LoggedShellRunner } from '../process/logged-shell-runner.js';
@@ -19,6 +19,26 @@ import { ShippedConfig } from './shipped-config.js';
 import { TempRepo } from './temp-repo.js';
 
 export type ShippedCommandStage = 'merge' | 'pr';
+
+/** Values the shipped workflow leaves empty. */
+export interface StageScriptValues {
+  setup?: string;
+  /** vars.check */
+  check?: string;
+  /** vars.mergeCheck */
+  mergeCheck?: string;
+  /** vars.autoMerge */
+  autoMerge?: string;
+  /** vars.allowUnsignedCommits */
+  allowUnsignedCommits?: string;
+}
+
+/** What the engine starts for a command stage. */
+export interface StageCommand {
+  command: string;
+  cwd: string;
+  env: Record<string, string>;
+}
 
 const TASK_ID = 'T-001';
 const PARENT_ID = 'T-090';
@@ -164,27 +184,59 @@ export class StageScriptRepo {
     this.store.removeTaskFile(this.task.id, name);
   }
 
-  /** Runs the stage's `run` script from defaults/factory.yaml, with `vars` overriding its vars. The run log goes to a temp dir outside the repo. */
-  runStage(stage: ShippedCommandStage, vars: Record<string, string> = {}): Promise<ShellRunResult> {
-    const config = ShippedConfig.load();
-
-    const env = {
-      ...buildCommandEnv({ task: this.task, workflow: config.workflow, paths: this.repo.paths, cliArgv: this.cliArgv }),
-      ...Object.fromEntries(Object.entries(vars).map(([key, value]) => [varEnvName(key), value])),
-      PATH: `${this.gh.binDir}:${processEnvironment().PATH ?? ''}`,
-    };
-
+  /** Runs the stage's `run` script from defaults/factory.yaml. The run log goes to a temp dir outside the repo. */
+  runStage(stage: ShippedCommandStage, values: StageScriptValues = {}): Promise<ShellRunResult> {
     const shell = new LoggedShellRunner(
       new NodeProcessLauncher({ environment: processEnvironment(), killGraceMs: 200 })
     );
 
     return shell.run({
-      command: ShippedConfig.commandStage(config, stage).run,
-      cwd: this.repo.root,
-      env,
+      ...this.stageCommand(stage, values),
       logPath: path.join(this.logDir, `${stage}.jsonl`),
       shouldStop: () => false,
     });
+  }
+
+  /** The stage's `run` script from defaults/factory.yaml with the engine's FAC_* environment and gh stubbed on PATH. */
+  stageCommand(stage: ShippedCommandStage, values: StageScriptValues = {}): StageCommand {
+    const { workflow, ...config } = ShippedConfig.load();
+
+    const {
+      setup = workflow.setup,
+      check = workflow.vars.check ?? '',
+      mergeCheck = workflow.vars.mergeCheck ?? '',
+      autoMerge = workflow.vars.autoMerge ?? '',
+      allowUnsignedCommits = workflow.vars.allowUnsignedCommits ?? '',
+    } = values;
+
+    const vars = { ...workflow.vars, check, mergeCheck, autoMerge, allowUnsignedCommits };
+    const configured = { ...workflow, setup, vars };
+    const { task, cliArgv } = this;
+
+    return {
+      command: ShippedConfig.commandStage({ ...config, workflow }, stage).run,
+      cwd: this.repo.root,
+      env: {
+        ...buildCommandEnv({ task, workflow: configured, paths: this.repo.paths, cliArgv }),
+        PATH: this.gh.path(),
+      },
+    };
+  }
+
+  /** Starts the stage as the child of a process that stands in for the driver, so a test can kill that process alone. */
+  startUnderDriver(stage: ShippedCommandStage, values: StageScriptValues): ChildProcess {
+    const { command, cwd, env } = this.stageCommand(stage, values);
+
+    return spawn('sh', ['-c', 'sh -c "$STAGE_COMMAND"; exit "$?"'], {
+      cwd,
+      env: { ...processEnvironment(), ...env, STAGE_COMMAND: command },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+  }
+
+  /** The path of a file in the task folder. */
+  taskFile(name: string): string {
+    return path.join(this.repo.paths.taskDir(this.task.id), name);
   }
 
   /** Writes a file into the task folder, e.g. plan.md or pr-description.md. */

@@ -1,9 +1,7 @@
-import type { Readable } from 'node:stream';
-
 import type { GitService } from '../git/git-service.js';
-import type { ProcessLauncher } from '../process/process-launcher.js';
 
 import { errorMessage, FactoryError } from '../engine/errors.js';
+import { GhCli, type GhCliDeps, type GhResult } from './gh-cli.js';
 import {
   isPullRequestState,
   PULL_REQUEST_STATES,
@@ -16,11 +14,8 @@ const PR_NUMBER_AND_STATE = new RegExp(`^(\\d+) (${PULL_REQUEST_STATES.join('|')
 /** gh 2.100 prints this, followed by the quoted branch, and exits 1 when the branch has no pull request. */
 const NO_PULL_REQUEST = 'no pull requests found for branch';
 
-export interface GhPullRequestServiceDeps {
-  launcher: ProcessLauncher;
+export interface GhPullRequestServiceDeps extends GhCliDeps {
   git: Pick<GitService, 'hasAnyRemote'>;
-  /** Merged over the launcher's environment. */
-  env?: Record<string, string>;
 }
 
 interface GhCall {
@@ -32,19 +27,17 @@ interface GhCall {
   stdin?: string;
 }
 
-interface GhResult {
-  exitCode: number;
-  stdout: string;
-  stderr: string;
-}
-
 /**
  * Talks to GitHub through the gh CLI. Every method but numberFor throws a FactoryError naming the gh command when gh
  * cannot start, exits non-zero or prints something unexpected. find asks `gh pr view <branch>`; numberFor reads the
  * number from it and turns a failure into undefined.
  */
 export class GhPullRequestService implements PullRequestService {
-  constructor(private readonly deps: GhPullRequestServiceDeps) {}
+  private readonly gh: GhCli;
+
+  constructor(private readonly deps: GhPullRequestServiceDeps) {
+    this.gh = new GhCli(deps);
+  }
 
   async body({ number, cwd }: { number: number; cwd: string }): Promise<string> {
     const options = ['--json', 'body', '--jq', '.body'];
@@ -94,17 +87,6 @@ export class GhPullRequestService implements PullRequestService {
     await this.ghOrThrow({ command: ['pr', 'edit', String(number)], options: ['--title', title], cwd });
   }
 
-  private async gh({ command, options, cwd, stdin = '' }: GhCall): Promise<GhResult> {
-    const child = this.deps.launcher.spawn('gh', [...command, ...options], { cwd, env: this.deps.env ?? {} });
-    // A gh that exits before it reads stdin closes the pipe; its exit code and stderr say why.
-    child.stdin.on('error', () => undefined);
-    child.stdin.end(stdin);
-
-    const [stdout, stderr, exitCode] = await Promise.all([readAll(child.stdout), readAll(child.stderr), child.exited]);
-
-    return { exitCode, stdout, stderr };
-  }
-
   /** Returns what gh printed. */
   private async ghOrThrow(call: GhCall): Promise<string> {
     const { exitCode, stdout, stderr } = await this.run(call);
@@ -119,7 +101,7 @@ export class GhPullRequestService implements PullRequestService {
   /** Runs `gh <command> <options>`. Throws only when gh cannot start. */
   private async run(call: GhCall): Promise<GhResult> {
     try {
-      return await this.gh(call);
+      return await this.gh.run([...call.command, ...call.options], { cwd: call.cwd, stdin: call.stdin });
     } catch (error) {
       throw ghFailure(call.command, errorMessage(error));
     }
@@ -157,14 +139,4 @@ function parsePullRequest(output: string): PullRequest | undefined {
 /** Names the command and leaves out its options. */
 function ghFailure(command: readonly string[], reason: string): FactoryError {
   return new FactoryError(`gh ${command.join(' ')} failed: ${reason}`);
-}
-
-async function readAll(stream: Readable): Promise<string> {
-  let text = '';
-
-  for await (const chunk of stream) {
-    text += String(chunk);
-  }
-
-  return text;
 }

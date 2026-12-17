@@ -43,6 +43,9 @@ the task.
 A task with `stageHold` waits before a stage with `waitForConflicts`, such as merge. It goes on by itself when the other
 task has passed the stage or stopped, or after the stage's time limit (60 minutes by default), so do not resume it.
 
+A failing base branch is not in the JSON. Run `fac status` without `--json` to see the warning, and tell the
+user when it shows.
+
 Lead with the tasks where `needsYou` is true. Summarize each in one line: id, title, stage,
 status and the note.
 
@@ -257,6 +260,9 @@ For `blocked` or `failed` tasks, read `task.note`, the last log (below) and the 
 files, explain the cause, and let the user choose: resume, resume from an earlier stage, reply with guidance, or
 stop. When the failure needs an earlier stage to run again (a pr rebase conflict needs build), offer
 `fac resume <id> --from <stage>`.
+
+When the note says that the base branch fails on its own, resuming at once only blocks the task again. The base
+branch needs a repair first, then `fac resume <id>` for each task it blocked.
 
 ## Watch runs
 

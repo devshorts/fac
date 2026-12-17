@@ -15,6 +15,7 @@ export const buildCommandEnv: BuildCommandEnv = ({ task, workflow, paths, cliArg
     FAC_WORKTREE: paths.absolute(task.worktree),
     FAC_REPO_ROOT: paths.repoRoot,
     FAC_CLI: shellQuoteWords(cliArgv),
+    FAC_SETUP: workflow.setup ?? '',
   };
 
   const env: Record<string, string> = { ...builtins };

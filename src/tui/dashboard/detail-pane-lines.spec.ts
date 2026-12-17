@@ -304,6 +304,32 @@ describe('detailPaneLines', () => {
     expect(lines.some(line => /Blocked|Failed|Waiting/.test(line))).toBe(false);
   });
 
+  it('opens a running task with the last line of its note in yellow, above the prompt', () => {
+    const view = taskView('T-001', {
+      status: 'running',
+      note: 'chat failed: x\nwaits for its turn; T-012 runs this stage',
+    });
+
+    const { lines, promptIndex } = detailPaneLines(request({ view, attention: { kind: 'none' } }));
+
+    expect(lines.slice(0, 2).map(lineText)).toEqual([
+      'waits for its turn; T-012 runs this stage',
+      '> m: message the running agent',
+    ]);
+
+    expect(lines[0]?.spans[0]?.tone).toBe('yellow');
+    expect(promptIndex).toBe(1);
+  });
+
+  it.each([
+    { name: 'a running task without a note', view: taskView('T-001', { status: 'running' }) },
+    { name: 'a paused task with commits', view: viewAt('paused', 'build') },
+  ])('opens $name with the prompt or its changes', ({ view }) => {
+    const { lines } = detailPaneLines(request({ view, attention: { kind: 'none' } }));
+
+    expect(lineText(lineAt(lines, 0))).toMatch(/^(> m: message the running agent|changes)/);
+  });
+
   it('links the PR of a done task', () => {
     const { lines } = detailPaneLines(STATES['done with a merged PR'] as DetailPaneRequest);
     const spans = lines.flatMap(line => line.spans);

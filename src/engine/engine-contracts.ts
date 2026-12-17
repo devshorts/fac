@@ -1,6 +1,7 @@
 import type { FactoryConfig, Persona, PersonaStage, SizeCap, Stage, TaskSize, Workflow } from '../config/schema.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
+import type { FailedCheckRun } from '../github/branch-checks.js';
 import type { OnboardingReview } from '../onboard/onboarding-review.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { QueueMove } from '../queue/task-queue.js';
@@ -192,8 +193,8 @@ export type ParseSignals = (turnTexts: readonly string[], flagNames?: readonly s
 
 /** command-env.ts: pure. FAC_TASK_ID, FAC_TASK_TITLE, FAC_TASK_DIR, FAC_BRANCH, FAC_BASE_BRANCH (the branch below while
  * the task is stacked, else workflow.baseBranch), FAC_BASE_REF,
- * FAC_WORKTREE, FAC_REPO_ROOT, FAC_CLI (cliArgv sh-quoted), plus FAC_VAR_<UPPER_SNAKE> for each workflow var.
- * All paths absolute. */
+ * FAC_WORKTREE, FAC_REPO_ROOT, FAC_CLI (cliArgv sh-quoted), FAC_SETUP (workflow.setup, or ''), plus
+ * FAC_VAR_<UPPER_SNAKE> for each workflow var. All paths absolute. */
 export type BuildCommandEnv = (input: {
   task: TaskState;
   workflow: Workflow;
@@ -323,6 +324,13 @@ export interface CancelPreview {
 
 /** factory-app.ts: the facade the CLI, TUI and skill use. Every mutating call appends to the inbox and then
  * ensures a driver is running. Throws FactoryError (engine/errors.ts) with a human-readable message. */
+export interface BaseBranchFailure {
+  branch: string;
+  run: FailedCheckRun;
+  /** Behind the newest commit on the branch; it may not be the cause. */
+  lastMerged: { kind: 'task'; taskId: string; title: string } | { kind: 'commit'; commit: string };
+}
+
 export interface FactoryAppApi {
   readonly paths: FactoryPaths;
   readonly config: FactoryConfig;
@@ -466,6 +474,8 @@ export interface FactoryAppApi {
   changeSet(taskId: string): Promise<ChangeSet>;
   /** The commit checked out in the task worktree. undefined when the worktree is gone. */
   worktreeHead(taskId: string): string | undefined;
+  /** The base branch's newest failed check run and what merged last; undefined when it passes or gh cannot say. */
+  baseBranchFailure(): Promise<BaseBranchFailure | undefined>;
   /** Interactive resume for the latest run with a session id. Undefined when none. */
   resumeTarget(taskId: string): ResumeTarget | undefined;
   /** Human-readable line for a raw run log line of the given run. */

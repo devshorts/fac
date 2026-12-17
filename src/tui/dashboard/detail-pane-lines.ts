@@ -8,6 +8,7 @@ import { removeDependencyCommandLine } from '../../engine/dependency-wait.js';
 import { stageHoldSubject } from '../../queue/stage-holds.js';
 import { isQueued } from '../../tasks/task-state.js';
 import { type ChangeSize, diffTotalsLabel } from '../../views/change-size.js';
+import { lastNoteLine } from '../../views/last-note-line.js';
 import { compactStatusLine, dependencyIdsLabel, noChangeEnding, sessionLabel } from '../../views/task-labels.js';
 import { gateHeadingLines } from '../gate-panel/gate-panel-lines.js';
 import { lineInputLines, lineInputRowCount } from '../line-input-spans.js';
@@ -108,10 +109,17 @@ function dropCancelledLines(taskId: string, cancelled: readonly string[], width:
   return indentedLines(`To go on without ${cancelled.join(', ')}, run`, commands, width);
 }
 
+/** What a running task says about itself, such as what it waits for. */
+function runningNoteLines({ task }: TaskView, width: number): StyledLine[] {
+  const note = task.status === 'running' ? lastNoteLine(task.note) : undefined;
+
+  return note === undefined ? [] : wrapped([span(note, 'yellow')], width);
+}
+
 function attentionLines({ view, attention, gatePanel, width }: DetailPaneRequest): readonly StyledLine[] {
   switch (attention.kind) {
     case 'none':
-      return [];
+      return runningNoteLines(view, width);
     case 'dependencies':
       return [
         ...heading(`Waits for ${dependencyIdsLabel(attention.waitsFor, attention.ended)}`, width),

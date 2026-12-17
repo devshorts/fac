@@ -29,6 +29,16 @@ export interface GhStubOptions {
   failPrEdit?: boolean;
   /** `stack link` prints this text to stderr and exits 1. */
   failStackLink?: string;
+  /**
+   * What `pr checks` without --required reports: 'pass' exits 0, 'fail' exits 1 with a failed check, and
+   * 'none' exits 1 as gh does when the PR has no checks. Defaults to 'pass'.
+   */
+  checks?: 'fail' | 'none' | 'pass';
+  /**
+   * When true, `pr merge` squashes --match-head-commit into origin's main, and exits 1 when that commit is not the head
+   * of the branch on origin. Otherwise it only records the call.
+   */
+  squashMerges?: boolean;
 }
 
 /** While this file sits next to the stub, `pr merge` exits 1. */
@@ -90,6 +100,20 @@ function prNumberCases({ prNumber, prNumbers = {} }: GhStubOptions): string {
   return [...branches, `    *) ${others}`].join('\n');
 }
 
+/** Runs in the caller's checkout as `pr merge <branch> --squash --match-head-commit <sha>`. */
+const SQUASH_MERGE = `
+    git fetch -q origin || exit 1
+    if [ "$6" != "$(git rev-parse "origin/$3")" ]; then echo "head commit does not match" >&2; exit 1; fi
+    tree="$(git merge-tree --write-tree origin/main "$6")" || exit 1
+    commit="$(git commit-tree "$tree" -p origin/main -m "merge $3")" || exit 1
+    git push -q origin "$commit:refs/heads/main" || exit 1`;
+
+const PR_CHECKS = {
+  fail: "printf 'unit\\tfail\\t3m\\thttps://example.invalid/run/1\\n'; exit 1",
+  none: 'echo "no checks reported on the \'$3\' branch" >&2; exit 1',
+  pass: 'echo "ci pass"',
+};
+
 function stubScript(options: GhStubOptions): string {
   const prView = prViewScript(options);
 
@@ -99,6 +123,7 @@ function stubScript(options: GhStubOptions): string {
 
   const { failStackLink } = options;
   const stackLink = failStackLink === undefined ? 'echo "Stack linked"' : `echo "${failStackLink}" >&2; exit 1`;
+  const prChecks = PR_CHECKS[options.checks ?? 'pass'];
 
   return `#!/bin/sh
 dir="$(dirname "$0")"
@@ -141,9 +166,13 @@ case "$1 $2" in
       printf 'unit\\tpending\\t0\\t\\n'
       exit 8
     fi
-    [ ! -e "$dir/${REQUIRED_CHECKS_FILE}" ] || cat "$dir/${REQUIRED_CHECKS_FILE}"
-    exit "$(cat "$dir/${REQUIRED_CHECKS_EXIT_FILE}" 2>/dev/null || echo 0)"
-    ;;
+    case " $* " in
+      *" --required "*)
+        [ ! -e "$dir/${REQUIRED_CHECKS_FILE}" ] || cat "$dir/${REQUIRED_CHECKS_FILE}"
+        exit "$(cat "$dir/${REQUIRED_CHECKS_EXIT_FILE}" 2>/dev/null || echo 0)"
+        ;;
+    esac
+    ${prChecks} ;;
   "pr create") rm -f "$dir/${NOT_CREATED_FILE}"; echo "https://example.invalid/pr/1" ;;
   "pr merge")
     [ ! -e "$dir/${MERGE_FAILS_FILE}" ] || exit 1
@@ -161,6 +190,7 @@ case "$1 $2" in
         fi
         ;;
     esac
+    ${options.squashMerges === true ? SQUASH_MERGE : ''}
     ;;
   "pr close") ${prClose} ;;
   "pr edit") ${prEdit} ;;
@@ -172,7 +202,7 @@ exit 0
 
 /**
  * An executable `gh` on a temp PATH dir that records each call's argv, keeps a copy of each --body-file, and
- * answers `pr view`, `pr close`, `pr edit` and `stack link` per GhStubOptions.
+ * answers `pr view`, `pr checks`, `pr merge`, `pr close`, `pr edit` and `stack link` per GhStubOptions.
  */
 export class GhStub extends RecordingProgramStub {
   static create(options: GhStubOptions = {}): GhStub {
@@ -213,7 +243,14 @@ export class GhStub extends RecordingProgramStub {
     fs.writeFileSync(path.join(this.binDir, NOT_CREATED_FILE), branch);
   }
 
-  /** Makes the next `count` calls of `pr checks` report a pending check, before what requiredChecks sets. */
+  /** Puts a `sleep` that runs `command` and does not wait ahead of the real one on the stub's PATH. */
+  onSleep(command: string): void {
+    const sleep = path.join(this.binDir, 'sleep');
+    fs.writeFileSync(sleep, `#!/bin/sh\n${command}\n`);
+    fs.chmodSync(sleep, 0o755);
+  }
+
+  /** Makes the next `count` calls of `pr checks` report a pending check, before their usual answer. */
   pendingChecks(count: number): void {
     fs.writeFileSync(path.join(this.binDir, PENDING_CHECKS_FILE), String(count));
   }
@@ -228,7 +265,7 @@ export class GhStub extends RecordingProgramStub {
     fs.writeFileSync(path.join(this.binDir, CLEAN_STATUS_FILE), '');
   }
 
-  /** Makes `pr checks` print `output` and exit with `exitCode`, as gh does: 0 passed, 1 failed, 8 pending. */
+  /** Makes `pr checks --required` print `output` and exit with `exitCode`, as gh does: 0 passed, 1 failed, 8 pending. */
   requiredChecks(input: { output: string; exitCode: number }): void {
     fs.writeFileSync(path.join(this.binDir, REQUIRED_CHECKS_FILE), `${input.output}\n`);
     fs.writeFileSync(path.join(this.binDir, REQUIRED_CHECKS_EXIT_FILE), String(input.exitCode));
@@ -236,9 +273,7 @@ export class GhStub extends RecordingProgramStub {
 
   /** Puts a `sleep` that returns at once ahead of the real one on the stub's PATH. */
   skipSleeps(): void {
-    const sleep = path.join(this.binDir, 'sleep');
-    fs.writeFileSync(sleep, '#!/bin/sh\nexit 0\n');
-    fs.chmodSync(sleep, 0o755);
+    this.onSleep('exit 0');
   }
 
   /** Rewrites the script so later calls answer per `options`; the call log is kept. */

@@ -4,6 +4,7 @@ import type { RunnerKind, TaskSize } from '../config/schema.js';
 import type { DriveOutcome } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TimerScheduler } from '../env/timer-scheduler.js';
+import type { BranchChecks } from '../github/branch-checks.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher } from '../process/process-launcher.js';
@@ -30,11 +31,15 @@ export interface RepoDriverHarnessDeps {
   store?: (paths: FactoryPaths, env: RuntimeEnv) => TaskStore;
   /** Defaults to GhPullRequestService on the harness launcher and git. */
   pullRequests?: (deps: Pick<GhPullRequestServiceDeps, 'git' | 'launcher'>) => PullRequestService;
+  /** Defaults to one that never finds a failure, so no spec calls the developer's gh. */
+  branchChecks?: BranchChecks;
   /** argv prefix that commands see as FAC_CLI; defaults to `fac`. */
   cliArgv?: readonly string[];
   /** Paces the waits of the app; defaults to the system timers. */
   timers?: TimerScheduler;
 }
+
+const PASSING_CHECKS: BranchChecks = { latestFailure: () => Promise.resolve(undefined) };
 
 interface TrackedDrive {
   settled: Promise<unknown>;
@@ -76,6 +81,7 @@ export class RepoDriverHarness {
       runners: this.runners,
       launcher: this.launcher,
       pullRequests: this.pullRequests,
+      branchChecks: deps.branchChecks ?? PASSING_CHECKS,
       env: this.env,
       cliArgv: this.cliArgv,
       driverStarter: this.starter,

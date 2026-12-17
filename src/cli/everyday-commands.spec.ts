@@ -3,9 +3,13 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskView } from '../engine/engine-contracts.js';
+import type { BranchChecks } from '../github/branch-checks.js';
 
 import { initFactory } from '../config/init.js';
 import { missingSessionNote } from '../engine/driver.js';
+import { processEnvironment } from '../env/process.environment.js';
+import { GhBranchChecks } from '../github/branch-checks.js';
+import { NodeProcessLauncher } from '../process/node-process-launcher.js';
 import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
@@ -587,5 +591,98 @@ describe('fac status of a held task', () => {
     const [table, detail] = context.out;
     expect(table).toContain(`awaiting_tasks (${conflicted.id})`);
     expect(detail).toContain(`note       waits for ${conflicted.id} to merge its conflict fix\n`);
+  });
+});
+
+describe('fac status base branch', () => {
+  const RUN_URL = 'https://github.com/acme/app/actions/runs/1';
+  const WARNING = 'main fails its checks. Newest commit 2222222: no task found. Failed run: ci on 1111111.';
+
+  const FAILURE = {
+    run: { workflow: 'ci', commit: '1'.repeat(40), url: RUN_URL },
+    newest: { commit: '2'.repeat(40), headBranches: [] },
+  };
+
+  function harness(branchChecks: BranchChecks): DriverHarness {
+    const h = DriverHarness.create({
+      workflow: { stages: [{ name: 'build', description: 'Build', run: 'true' }] },
+      personas: [],
+      branchChecks,
+    });
+
+    harnesses.push(h);
+
+    return h;
+  }
+
+  async function status(h: DriverHarness, ...args: string[]): Promise<string> {
+    const context = new RecordingCliContext(h.app);
+    await buildProgram(context).parseAsync(['status', ...args], { from: 'user' });
+
+    return context.out.join('\n');
+  }
+
+  it('prints the warning and the run after the table', async () => {
+    const h = harness({ latestFailure: () => Promise.resolve(FAILURE) });
+    h.newTask('Add login');
+
+    const lines = (await status(h)).split('\n');
+
+    expect(lines.slice(-4)).toEqual([expect.stringMatching(/^T-001 .*Add login$/), '', WARNING, RUN_URL]);
+  });
+
+  it('prints the warning when there are no tasks', async () => {
+    const h = harness({ latestFailure: () => Promise.resolve(FAILURE) });
+
+    expect(await status(h)).toBe(`No tasks yet. Create one with \`fac new <title>\`.\n\n${WARNING}\n${RUN_URL}`);
+  });
+
+  it('prints the table before it reads the checks', async () => {
+    let outAtRead: string[] = [];
+
+    const h = harness({
+      latestFailure: () => {
+        outAtRead = [...context.out];
+
+        return Promise.resolve(undefined);
+      },
+    });
+
+    const context = new RecordingCliContext(h.app);
+    h.newTask('Add login');
+
+    await buildProgram(context).parseAsync(['status'], { from: 'user' });
+
+    expect(outAtRead.join('\n')).toContain('Add login');
+    expect(context.out).toEqual(outAtRead);
+  });
+
+  it('does not read the checks for one task or for JSON', async () => {
+    let reads = 0;
+
+    const h = harness({
+      latestFailure: () => {
+        reads += 1;
+
+        return Promise.resolve(FAILURE);
+      },
+    });
+
+    h.newTask('Add login');
+
+    const detail = await status(h, 'T-001');
+    const json: unknown = JSON.parse(await status(h, '--json'));
+
+    expect(detail).not.toContain(WARNING);
+    expect(json).toEqual([expect.objectContaining({ task: expect.objectContaining({ id: 'T-001' }) as unknown })]);
+    expect(reads).toBe(0);
+  });
+
+  it('prints the table when gh is not on PATH', async () => {
+    const launcher = new NodeProcessLauncher({ environment: processEnvironment() });
+    const h = harness(new GhBranchChecks({ launcher, env: { PATH: '' } }));
+    h.newTask('Add login');
+
+    expect(await status(h)).toMatch(/Add login$/);
   });
 });

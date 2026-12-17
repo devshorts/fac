@@ -7,6 +7,7 @@ import type { PullRequestService } from '../github/pull-request-service.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { SplitProposal } from '../tasks/split-proposal.js';
 import type {
+  BaseBranchFailure,
   CancelInput,
   CancelPreview,
   CancelReport,
@@ -35,6 +36,7 @@ import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { systemTimerScheduler } from '../env/timer-scheduler.js';
 import { ChangedFilesReader } from '../git/changed-files-reader.js';
 import { CliGitService } from '../git/cli-git-service.js';
+import { type BranchChecks, GhBranchChecks } from '../github/branch-checks.js';
 import { GhPullRequestService } from '../github/gh-pull-request-service.js';
 import { buildPrBody } from '../github/pr-body.js';
 import { ONBOARDER_PERSONA } from '../onboard/onboarding-files.js';
@@ -104,6 +106,7 @@ import { configForTask } from './task-workflow.js';
 export interface FactoryAppDeps extends DriverDeps {
   driverStarter: DriverStarter;
   pullRequests: PullRequestService;
+  branchChecks: BranchChecks;
 }
 
 export interface FactoryAppOpenDeps {
@@ -192,6 +195,7 @@ export class FactoryApp implements FactoryAppApi {
       shell: new LoggedShellRunner(launcher),
       runners: createRunners({ launcher, env, pathEnv: deps.environment.PATH, ollamaUrl: config.workflow.ollamaUrl }),
       pullRequests: new GhPullRequestService({ launcher, git }),
+      branchChecks: new GhBranchChecks({ launcher }),
       cliArgv: deps.cliArgv,
       driverStarter: new DetachedDriverStarter(paths, { driverArgv: deps.cliArgv, environment: deps.environment }),
       timers: systemTimerScheduler,
@@ -226,6 +230,26 @@ export class FactoryApp implements FactoryAppApi {
   approve(taskId: string, source: GateSource): void {
     const task = this.requireStatus(taskId, ['awaiting_gate'], 'approve');
     this.send(taskId, { type: 'approve', stage: task.stage, at: this.nowIso(), source });
+  }
+
+  async baseBranchFailure(): Promise<BaseBranchFailure | undefined> {
+    const branch = this.config.workflow.baseBranch;
+    const failure = await this.deps.branchChecks.latestFailure({ branch, cwd: this.paths.repoRoot });
+    if (failure === undefined) {
+      return undefined;
+    }
+
+    const { run, newest } = failure;
+    const task = this.deps.store.list().find(candidate => newest.headBranches.includes(candidate.branch));
+
+    return {
+      branch,
+      run,
+      lastMerged:
+        task === undefined
+          ? { kind: 'commit', commit: newest.commit }
+          : { kind: 'task', taskId: task.id, title: task.title },
+    };
   }
 
   cancel(taskId: string, input: CancelInput): Promise<CancelReport> {

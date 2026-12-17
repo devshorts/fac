@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { parseBlockedReason } from '../engine/blocked-report.js';
 import {
@@ -30,6 +31,8 @@ const CONFLICT: Record<keyof RebaseConflict, unknown> = {
   ],
 };
 
+const CHECK_RUN = 'echo run >> "$FAC_TASK_DIR/checks.log"';
+const PUSH_EMPTY_COMMIT = 'git push -q origin "$(git commit-tree origin/main^{tree} -p origin/main -m moved):main"';
 const CLOSING = 'Task T-001: the full plan lives in the task folder, .factory/tasks/T-001/.';
 const STRUCTURE_FOLLOWUPS = '1. src/token.ts:8: repeats parseToken. Reuse it.\n';
 const FOLLOWUPS = '1. src/login.ts:12: the "retry" loop never backs off. Fix: wait $DELAY between tries.\n';
@@ -91,6 +94,22 @@ function descendsFromOriginMain(): boolean {
   } catch {
     return false;
   }
+}
+
+/** The one way the merge stage may merge: only the commit it checked. */
+function mergeCall(): string {
+  return `pr merge ${BRANCH} --squash --match-head-commit ${stage.head()}`;
+}
+
+function mergeCalls(): string[] {
+  return stage.gh.calls().filter(call => call.startsWith('pr merge'));
+}
+
+/** How often the check ran; each check in these tests starts with CHECK_RUN. */
+function checkRuns(): number {
+  const log = stage.taskFile('checks.log');
+
+  return fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').length : 0;
 }
 
 describe('shipped pr stage', () => {
@@ -400,7 +419,7 @@ describe('shipped merge stage', () => {
 
     expect(result.exitCode).not.toBe(0);
     expect(parseRebaseConflict(result.tail)).toEqual(CONFLICT);
-    expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
+    expect(mergeCalls()).toEqual([]);
     expect(stage.head()).toBe(before);
     expect(stage.repo.git('status', '--porcelain')).toBe('');
     expect(stage.isRebaseInProgress()).toBe(false);
@@ -425,23 +444,183 @@ describe('shipped merge stage', () => {
     const result = await stage.runStage('merge');
 
     expect(result.exitCode).toBe(0);
-    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+    expect(mergeCalls()).toEqual([mergeCall()]);
     expect(stage.head()).toBe(before);
   });
+});
 
-  it('merges a branch that rebases cleanly without rebasing it', async () => {
-    commitCleanChanges();
+describe('shipped merge stage check', () => {
+  const OTHER_TASK = { files: { 'other.txt': 'other\n' }, message: 'other task' };
+
+  function baseLabel(): string {
+    return `origin/main (${stage.repo.git('rev-parse', '--short', 'origin/main')})`;
+  }
+
+  it('merges without a check when the base has not moved and CI passed', async () => {
     stage.gh.update({ prNumber: 7 });
-    stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });
+    commitCleanChanges();
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN });
+
+    expect(result.exitCode).toBe(0);
+    expect(checkRuns()).toBe(0);
+    expect(stage.gh.calls().filter(call => !call.startsWith('pr view'))).toEqual([`pr checks ${BRANCH}`, mergeCall()]);
+  });
+
+  it('checks once when the branch holds the base tip but no checks are reported', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, checks: 'none' });
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN });
+
+    expect(result.exitCode).toBe(0);
+    expect(checkRuns()).toBe(1);
+    expect(mergeCalls()).toEqual([mergeCall()]);
+  });
+
+  it('checks the combination in a prepared worktree before it merges a branch behind the base', async () => {
+    stage.gh.update({ prNumber: 7 });
+    commitCleanChanges();
+    stage.repo.advanceOriginMain(OTHER_TASK);
     const before = stage.head();
     const worktreesBefore = stage.repo.git('worktree', 'list', '--porcelain');
 
-    const result = await stage.runStage('merge');
+    const result = await stage.runStage('merge', {
+      setup: 'touch "$FAC_WORKTREE/installed"',
+      check: `${CHECK_RUN} && ls feature.txt other.txt installed && ! grep -s "pr merge" "${stage.gh.binDir}/calls.log"`,
+    });
 
     expect(result.exitCode).toBe(0);
-    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+    expect(result.tail).toContain(`checking ${BRANCH} merged with ${baseLabel()}`);
+    expect(checkRuns()).toBe(1);
+    expect(mergeCalls()).toEqual([mergeCall()]);
     expect(stage.head()).toBe(before);
+    expect(stage.repo.git('status', '--porcelain')).toBe('');
     expect(stage.repo.git('worktree', 'list', '--porcelain')).toBe(worktreesBefore);
+  });
+
+  it('checks again when the base moves during the check', async () => {
+    stage.gh.update({ prNumber: 7 });
+    commitCleanChanges();
+    stage.repo.advanceOriginMain(OTHER_TASK);
+
+    const result = await stage.runStage('merge', {
+      check: `${CHECK_RUN}; [ "$(wc -l < "$FAC_TASK_DIR/checks.log")" -gt 1 ] || ${PUSH_EMPTY_COMMIT}`,
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(checkRuns()).toBe(2);
+    expect(mergeCalls()).toEqual([mergeCall()]);
+  });
+
+  it('reports a combination that fails although the base passes', async () => {
+    stage.gh.update({ prNumber: 7 });
+    commitCleanChanges();
+    stage.repo.advanceOriginMain(OTHER_TASK);
+
+    const result = await stage.runStage('merge', {
+      check: `${CHECK_RUN}; if [ -e feature.txt ] && [ -e other.txt ]; then echo "they clash"; exit 1; fi; echo "base passes"`,
+    });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(checkRuns()).toBe(2);
+    expect(mergeCalls()).toEqual([]);
+
+    expect(result.tail.slice(result.tail.indexOf('they clash'))).toEqual([
+      'they clash',
+      `the check failed; checking ${baseLabel()} on its own`,
+      `merge check failed: ${BRANCH} merged with ${baseLabel()} fails setup, vars.mergeCheck or vars.check; commits on origin/main since the merge base:`,
+      expect.stringMatching(/^[0-9a-f]{7,} other task$/),
+    ]);
+
+    expect(parseBlockedReason(result.tail)).toBeUndefined();
+    expect(parseRebaseConflict(result.tail)).toBeUndefined();
+  });
+
+  it('blocks the task when the base fails on its own', async () => {
+    stage.gh.update({ prNumber: 7 });
+    commitCleanChanges();
+    stage.repo.advanceOriginMain({ files: { 'broken.txt': 'broken\n' }, message: 'other task' });
+
+    const result = await stage.runStage('merge', {
+      check: 'if [ -e broken.txt ]; then echo "main is broken"; exit 1; fi',
+    });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(mergeCalls()).toEqual([]);
+
+    expect(parseBlockedReason(result.tail)).toBe(
+      `${baseLabel()} fails setup, vars.mergeCheck or vars.check on its own; repair it`
+    );
+
+    expect(result.tail.filter(line => line === 'main is broken')).toHaveLength(2);
+    expect(result.tail.join('\n')).not.toContain('merge check failed:');
+  });
+
+  it('reports a conflict that only the merge finds', async () => {
+    stage.gh.update({ prNumber: 7 });
+    stage.commitOnBranch({ files: { 'shared.txt': 'line two\n' }, message: 'same as main' });
+    stage.commitOnBranch({ files: { 'shared.txt': 'line three\n' }, message: 'task change' });
+    stage.repo.advanceOriginMain({ files: { 'shared.txt': 'line two\n' }, message: 'other task' });
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(parseRebaseConflict(result.tail)?.files).toEqual(['shared.txt']);
+    expect(checkRuns()).toBe(0);
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it.each([
+    { name: 'empty', check: '' },
+    { name: 'only spaces', check: '  ' },
+  ])('merges and says that nothing checked the combination when vars.check is $name', async ({ check }) => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, checks: 'none' });
+    stage.repo.advanceOriginMain(OTHER_TASK);
+
+    const result = await stage.runStage('merge', { check });
+
+    expect(result.exitCode).toBe(0);
+
+    expect(result.tail).toContain(
+      `vars.mergeCheck and vars.check are empty, so nothing checked ${BRANCH} together with origin/main`
+    );
+
+    expect(mergeCalls()).toEqual([mergeCall()]);
+  });
+
+  it('leaves the checkout alone and does not merge when it gets no temp directory', async () => {
+    stage.gh.update({ prNumber: 7 });
+    commitCleanChanges();
+    fs.writeFileSync(`${stage.gh.binDir}/mktemp`, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(fs.existsSync(`${stage.repo.root}/feature.txt`)).toBe(true);
+    expect(mergeCalls()).toEqual([]);
+  });
+
+  it('does not merge once its driver is gone', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, checks: 'none' });
+
+    const driver = stage.startUnderDriver('merge', {
+      check: `${CHECK_RUN}; while [ -d "$FAC_TASK_DIR" ] && [ ! -e "$FAC_TASK_DIR/finish" ]; do sleep 0.05; done`,
+    });
+
+    let output = '';
+    driver.stderr?.on('data', chunk => (output += String(chunk)));
+    await vi.waitUntil(() => checkRuns() === 1, { timeout: 15_000 });
+
+    const closed = once(driver, 'close');
+    driver.kill('SIGKILL');
+    stage.writeTaskFile('finish', '');
+    await closed;
+
+    expect(output).toContain('the driver is gone; not merging');
+    expect(mergeCalls()).toEqual([]);
   });
 });
 
@@ -520,7 +699,7 @@ describe('shipped merge stage and the base of the pull request', () => {
 
     expect(stage.gh.calls().filter(call => /^pr (?:edit|merge)/.test(call))).toEqual([
       `pr edit ${BRANCH} --base main`,
-      `pr merge ${BRANCH} --squash`,
+      mergeCall(),
     ]);
   });
 
@@ -543,7 +722,7 @@ describe('shipped merge stage and the base of the pull request', () => {
 
     expect(result.exitCode).toBe(0);
     expect(stage.gh.calls().filter(call => call.startsWith('pr edit'))).toHaveLength(2);
-    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+    expect(stage.gh.calls()).toContain(mergeCall());
   });
 
   it('does not merge when the base cannot be changed', async () => {
@@ -574,16 +753,15 @@ describe('shipped merge stage when checks run on a moved branch', () => {
       `pr checks ${BRANCH}`,
       `pr checks ${BRANCH}`,
       `pr checks ${BRANCH}`,
-      `pr merge ${BRANCH} --squash`,
+      mergeCall(),
     ]);
   });
 
   it('does not merge when a pending check fails', async () => {
     commitCleanChanges();
-    stage.gh.update({ prNumber: 7 });
+    stage.gh.update({ prNumber: 7, checks: 'fail' });
     stage.gh.skipSleeps();
     stage.gh.pendingChecks(1);
-    stage.gh.requiredChecks({ output: 'unit\tfail\t3m\thttps://example.invalid/run/1', exitCode: 1 });
 
     const result = await stage.runStage('merge');
 
@@ -594,9 +772,8 @@ describe('shipped merge stage when checks run on a moved branch', () => {
 
   it('does not merge a retargeted pull request with a failed check', async () => {
     commitCleanChanges();
-    stage.gh.update({ prNumber: 7, prBase: 'factory/T-000-below' });
+    stage.gh.update({ prNumber: 7, checks: 'fail', prBase: 'factory/T-000-below' });
     stage.gh.skipSleeps();
-    stage.gh.requiredChecks({ output: 'unit\tfail\t3m\thttps://example.invalid/run/1', exitCode: 1 });
 
     const result = await stage.runStage('merge');
 
@@ -606,13 +783,12 @@ describe('shipped merge stage when checks run on a moved branch', () => {
 
   it('merges past a failed check that the ci stage already passed', async () => {
     commitCleanChanges();
-    stage.gh.update({ prNumber: 7 });
-    stage.gh.requiredChecks({ output: 'lint\tfail\t3m\thttps://example.invalid/run/1', exitCode: 1 });
+    stage.gh.update({ prNumber: 7, checks: 'fail' });
 
     const result = await stage.runStage('merge');
 
     expect(result.exitCode).toBe(0);
-    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+    expect(stage.gh.calls()).toContain(mergeCall());
   });
 });
 
@@ -629,7 +805,7 @@ describe('shipped merge stage when the base branch moves', () => {
     expect(result.tail.join('\n')).toContain('Base branch was modified');
   });
 
-  it('fails after three tries when the base branch keeps moving', async () => {
+  it('blocks after three tries when the base branch keeps moving', async () => {
     commitCleanChanges();
     stage.gh.update({ prNumber: 7 });
     stage.gh.raceMerges(5);
@@ -637,6 +813,7 @@ describe('shipped merge stage when the base branch moves', () => {
     const result = await stage.runStage('merge');
 
     expect(result.exitCode).not.toBe(0);
+    expect(parseBlockedReason(result.tail)).toMatch(/^origin\/main kept moving during the merge of factory\//);
     expect(stage.gh.calls().filter(call => call.startsWith('pr merge'))).toHaveLength(3);
   });
 
@@ -667,6 +844,25 @@ describe('shipped merge stage with autoMerge', () => {
     expect(result.exitCode).toBe(0);
     expect(stage.gh.calls().filter(call => call.startsWith('pr merge'))).toEqual([expect.stringContaining('--auto')]);
     expect(stage.gh.calls().filter(call => call.includes('mergeable'))).toHaveLength(3);
+  });
+
+  it('checks the new base before it queues the merge again when the base moves while it waits', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.gh.autoMergeStates(['OPEN MERGEABLE', 'OPEN MERGEABLE', 'MERGED UNKNOWN']);
+    stage.gh.requiredChecks({ output: 'All required checks\tpending\t0\t', exitCode: 8 });
+    stage.gh.onSleep(PUSH_EMPTY_COMMIT);
+
+    const result = await stage.runStage('merge', { ...AUTO, check: CHECK_RUN });
+
+    expect(result.exitCode).toBe(0);
+    expect(checkRuns()).toBe(1);
+
+    expect(mergeCalls()).toEqual([
+      `${mergeCall()} --auto`,
+      `pr merge ${BRANCH} --disable-auto`,
+      `${mergeCall()} --auto`,
+    ]);
   });
 
   it('fails with the failing check when a required check fails while it waits', async () => {
@@ -705,10 +901,7 @@ describe('shipped merge stage with autoMerge', () => {
 
     expect(result.exitCode).toBe(0);
 
-    expect(stage.gh.calls().filter(call => call.startsWith('pr merge'))).toEqual([
-      `pr merge ${BRANCH} --squash --auto`,
-      `pr merge ${BRANCH} --squash`,
-    ]);
+    expect(mergeCalls()).toEqual([`${mergeCall()} --auto`, mergeCall()]);
   });
 
   it('merges at once without autoMerge', async () => {
@@ -725,23 +918,24 @@ describe('shipped merge stage with autoMerge', () => {
   });
 });
 
-describe('shipped merge stage check', () => {
-  it('runs vars.mergeCheck in the rebased copy and merges when it passes', async () => {
+describe('shipped merge stage vars.mergeCheck', () => {
+  it('runs vars.mergeCheck before vars.check on the merged code and merges when both pass', async () => {
     commitCleanChanges();
     stage.gh.update({ prNumber: 7 });
     stage.repo.advanceOriginMain({ files: { 'shared.txt': 'main change\n' }, message: 'other task' });
 
     const result = await stage.runStage('merge', {
-      mergeCheck: 'grep -q "main change" shared.txt && test -f feature.txt',
+      mergeCheck: 'grep -q "main change" shared.txt && test -f feature.txt && touch merge-checked',
+      check: 'test -f merge-checked',
     });
 
     expect(result.exitCode).toBe(0);
-    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+    expect(mergeCalls()).toEqual([mergeCall()]);
   });
 
   it('checks again on the new base when the base moved during the check', async () => {
     commitCleanChanges();
-    stage.gh.update({ prNumber: 7 });
+    stage.gh.update({ prNumber: 7, checks: 'none' });
     const pending = stage.repo.cloneOrigin();
     stage.repo.commitIn(pending, { files: { 'other.txt': 'merged meanwhile\n' }, message: 'merged meanwhile' });
     const runs = path.join(pending, 'check-runs');
@@ -751,20 +945,22 @@ describe('shipped merge stage check', () => {
 
     expect(result.exitCode).toBe(0);
     expect(fs.readFileSync(runs, 'utf8')).toBe('run\nrun\n');
-    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+    expect(mergeCalls()).toEqual([mergeCall()]);
   });
 
-  it('fails without merging when vars.mergeCheck fails on the rebased copy', async () => {
+  it('fails without merging when vars.mergeCheck fails on the merged code', async () => {
     commitCleanChanges();
-    stage.gh.update({ prNumber: 7 });
+    stage.gh.update({ prNumber: 7, checks: 'none' });
     const before = stage.head();
 
-    const result = await stage.runStage('merge', { mergeCheck: 'echo "type error in feature.txt" >&2; exit 2' });
+    const result = await stage.runStage('merge', {
+      mergeCheck: 'if [ -e feature.txt ]; then echo "type error in feature.txt" >&2; exit 2; fi',
+    });
 
     expect(result.exitCode).not.toBe(0);
     expect(stage.gh.calls().some(call => call.startsWith('pr merge'))).toBe(false);
     expect(result.tail.join('\n')).toContain('type error in feature.txt');
-    expect(result.tail.join('\n')).toContain('fails vars.mergeCheck');
+    expect(result.tail.join('\n')).toContain('merge check failed:');
     expect(stage.head()).toBe(before);
   });
 });
@@ -864,7 +1060,7 @@ describe('shipped merge stage follow-ups', () => {
     const result = await stage.runStage('merge');
 
     expect(result.exitCode).toBe(0);
-    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+    expect(mergeCalls()).toEqual([mergeCall()]);
     const created = stage.createdTasks();
     expect(created).toHaveLength(1);
 
@@ -934,7 +1130,7 @@ describe('shipped merge stage follow-ups', () => {
     const result = await stage.runStage('merge');
 
     expect(result.exitCode).toBe(0);
-    expect(stage.gh.calls()).toContain(`pr merge ${BRANCH} --squash`);
+    expect(mergeCalls()).toEqual([mergeCall()]);
     expect(stage.createdTasks()).toEqual([]);
     expect(result.tail.join('\n')).toContain('follow-up task was not created');
   });

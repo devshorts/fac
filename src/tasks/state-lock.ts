@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { FactoryError } from '../engine/errors.js';
-import { type HeldPidLock, PidLockFile, type PidProbe } from './pid-lock-file.js';
+import { type HeldPidLock, type LockContent, LockContentSchema, PidLockFile, type PidProbe } from './pid-lock-file.js';
 
 const FIRST_WAIT_MS = 5;
 const LONGEST_WAIT_MS = 100;
@@ -24,7 +24,7 @@ function blockThread(ms: number): void {
 
 /** One lock file for every task's state.yaml. Each hold is synchronous and lasts for one read and write. */
 export class StateLock {
-  private readonly file: PidLockFile;
+  private readonly file: PidLockFile<LockContent>;
   private running = false;
   private readonly wait: (ms: number) => void;
 
@@ -33,10 +33,11 @@ export class StateLock {
 
     this.file = new PidLockFile({
       path: options.path,
+      schema: LockContentSchema,
       uniqueSuffix: options.uniqueSuffix,
       now: options.now,
       // A hold never outlives its synchronous run, so a lock with our own pid is a leftover of a dead process.
-      isPidAlive: pid => pid !== options.pid && options.isPidAlive(pid),
+      isOwnerAlive: owner => owner.pid !== options.pid && options.isPidAlive(owner.pid),
     });
   }
 

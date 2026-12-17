@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { PidLockFile } from './pid-lock-file.js';
+import { type LockContent, LockContentSchema, PidLockFile } from './pid-lock-file.js';
 
 const OWNER = { pid: 100, startedAt: '2026-01-01T00:00:00.000Z' };
 const OTHER = { pid: 200, startedAt: '2026-01-01T00:00:01.000Z' };
@@ -29,8 +29,14 @@ class LockFixture {
     return fs.readdirSync(this.dir);
   }
 
-  lockFile(isPidAlive: (pid: number) => boolean, uniqueSuffix = () => 'x'): PidLockFile {
-    return new PidLockFile({ path: this.path, isPidAlive, uniqueSuffix, now: () => this.now });
+  lockFile(isPidAlive: (pid: number) => boolean, uniqueSuffix = () => 'x'): PidLockFile<LockContent> {
+    return new PidLockFile({
+      path: this.path,
+      schema: LockContentSchema,
+      isOwnerAlive: owner => isPidAlive(owner.pid),
+      uniqueSuffix,
+      now: () => this.now,
+    });
   }
 
   write(owner: typeof OWNER): void {
@@ -158,5 +164,17 @@ describe('PidLockFile', () => {
 
     expect(f.lockFile(() => true).acquire(OWNER)).toBeUndefined();
     expect(f.content()).toEqual(OTHER);
+  });
+
+  it('reads the owner, and undefined when the lock is missing or unreadable', () => {
+    const f = new LockFixture();
+    const lock = f.lockFile(() => true);
+    expect(lock.owner()).toBeUndefined();
+
+    lock.acquire(OWNER);
+    expect(lock.owner()).toEqual(OWNER);
+
+    fs.writeFileSync(f.path, 'not json');
+    expect(lock.owner()).toBeUndefined();
   });
 });

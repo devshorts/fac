@@ -6,6 +6,7 @@ import type { KeyAction } from '../key-bindings.js';
 import type { HeaderRows } from '../screen-layout.js';
 import type { Tone } from '../text/theme.js';
 
+import { lastNoteLine } from '../../views/last-note-line.js';
 import { dependencyWaitLabel, gateKeyFile, noChangeEnding, waitingLabel } from '../../views/task-labels.js';
 import { type StageProgress, stageStates } from '../../views/task-stages.js';
 import { span, type Span, spansWidth, type StyledLine } from '../text/styled-text.js';
@@ -95,14 +96,6 @@ const SOLID_ARROW = '\ue0b0';
 const THIN_ARROW = '\ue0b1';
 
 const PLAIN_DIVIDER = '\u2502';
-
-function lastNoteLine(note: string | undefined): string | undefined {
-  return note
-    ?.split('\n')
-    .map(line => line.trim())
-    .filter(line => line.length > 0)
-    .at(-1);
-}
 
 /** What the note says about the stage; undefined when the task has nothing to say. */
 function noteAbout(view: TaskView, config: ConfiguredWorkflow): HeaderNote | undefined {

@@ -7,6 +7,7 @@ import { type TaskSize, TaskSizeSchema } from '../config/schema.js';
 import { FactoryError } from '../engine/errors.js';
 import { dependencyLinks, type DependencyLinks } from '../queue/task-queue.js';
 import { latestRuns } from '../tasks/latest-round.js';
+import { baseBranchFailureLabel } from '../views/base-branch-label.js';
 import {
   awaitedIds,
   briefChatLabel,
@@ -170,15 +171,31 @@ function statusCommand(context: CliContext): CommandSpec {
     arguments: [{ syntax: '[id]', description: 'Task id, e.g. T-001; omit for all tasks' }],
     options: [{ flags: '--json', description: 'Print TaskView JSON (always an array) for scripts and the skill' }],
     examples: [
-      { run: 'fac status', explain: 'Table of every task' },
+      { run: 'fac status', explain: 'Table of every task, and a warning when the base branch fails its checks' },
       { run: 'fac status T-001', explain: 'Details for one task' },
       { run: 'fac status --json', explain: 'Machine-readable list of all tasks' },
     ],
     action: async invocation => {
       const app = await context.openApp();
-      context.io.out(renderStatus(app, { id: invocation.optionalText(0), json: invocation.flag('json') }));
+      const id = invocation.optionalText(0);
+      const json = invocation.flag('json');
+      context.io.out(renderStatus(app, { id, json }));
+
+      if (id === undefined && !json) {
+        await printBaseBranchFailure(context, app);
+      }
     },
   };
+}
+
+async function printBaseBranchFailure(context: CliContext, app: FactoryAppApi): Promise<void> {
+  const failure = await app.baseBranchFailure();
+  if (failure === undefined) {
+    return;
+  }
+
+  const { lead, detail, runUrl } = baseBranchFailureLabel(failure);
+  context.io.out(`\n${lead} ${detail}\n${runUrl}`);
 }
 
 function renderStatus(app: FactoryAppApi, request: { id: string | undefined; json: boolean }): string {

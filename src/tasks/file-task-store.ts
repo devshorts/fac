@@ -7,7 +7,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { DependencyEdit, DependencyWaitDecision, DriverLock, LiveDriver, TaskStore } from './task-store.js';
 
 import { FactoryError } from '../engine/errors.js';
-import { PidLockFile, type PidProbe, probePid } from './pid-lock-file.js';
+import { type LockContent, LockContentSchema, PidLockFile, type PidProbe, probePid } from './pid-lock-file.js';
 import { StateLock } from './state-lock.js';
 import { type InboxEvent, InboxEventSchema, type TaskState, TaskStateSchema } from './task-state.js';
 
@@ -231,10 +231,11 @@ export class FileTaskStore implements TaskStore {
     return this.taskIds().reduce((highest, id) => Math.max(highest, taskNumber(id)), 0);
   }
 
-  private lockFile(lockPath: string): PidLockFile {
+  private lockFile(lockPath: string): PidLockFile<LockContent> {
     return new PidLockFile({
       path: lockPath,
-      isPidAlive: this.isPidAlive,
+      schema: LockContentSchema,
+      isOwnerAlive: owner => this.isPidAlive(owner.pid),
       uniqueSuffix: () => this.env.uuid(),
       now: () => this.env.now(),
     });

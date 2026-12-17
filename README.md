@@ -140,7 +140,10 @@ itself under one lock for all tasks.
   must be safe to repeat), and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the
   deploy stage can pass, or remove the stage. Set `vars.check` to your check command, such as
   `pnpm check && pnpm build`: the builder runs it once before its final commit. The reviewer does not
-  run it, so have CI run the same checks on the pull request. Claude
+  run it, so have CI run the same checks on the pull request. The merge stage runs `setup`, `vars.mergeCheck` (a quick check, optional) and `vars.check`
+  again on the branch merged with the current base branch, unless the base has not moved and CI passed. Leave
+  both vars empty and nothing checks that combination. `exclusive: true` on a command stage lets one task
+  at a time run it. Claude
   agents start without your skills, MCP servers and subagents, which saves tokens on every run; set
   `claudeExtensions: true` to load them. The file's header comment documents every field.
 - `.factory/personas/<name>.yaml`: who runs each persona stage. Runner, model, low-effort settings, permissions
@@ -435,6 +438,10 @@ The selected task's detail shows under the list. The list takes two fifths of th
 need them, and the detail keeps at least 10. A terminal shorter than 24 rows shows only the list, and enter opens the
 selected task.
 
+When the newest finished GitHub Actions run on the base branch failed, a red row under the panes says so and
+names the task that merged last, which may not be the cause. `fac status` prints the same warning after its
+table. Both read the runs with `gh`, so no warning does not prove that the base branch passes.
+
 The task view fills the terminal. Its header shows the task id and title, every workflow stage with the
 status pill. A task that waits for you or has stopped (a gate, blocked, failed, paused or stale) also gets a note line
 that says what happened and which keys come next, and so does a started task that waits for other tasks. `tui: { powerline: true }` in
@@ -589,6 +596,8 @@ pull request may still have the old one; run the same command again.
 - **The pr stage blocks with "nothing to push"**: the branch has no commits. When no change is needed, run
   `fac done <id> --reason "<why>"`; otherwise run `fac resume <id> --from build`. A repo set up by an older `fac init`
   fails twice instead; copy the `pr` script from this repo's `defaults/factory.yaml`.
+- **A task waits for its turn and nothing moves**: the note names the task that runs the stage. If its check
+  hangs, `fac stop <id>` frees the turn.
 - **A stage fails at once**: `fac logs <id>` shows the last run. A missing `claude`, `agy` or
   `gh` on PATH shows up there.
 - **An ollama stage fails at once or after several minutes of retries**: the server is not running, or it lacks the

@@ -22,6 +22,7 @@ describe('buildCommandEnv', () => {
       FAC_WORKTREE: '/repo/.factory/worktrees/T-001',
       FAC_REPO_ROOT: '/repo',
       FAC_CLI: "'/usr/bin/node' '/opt/fac/dist/cli.js'",
+      FAC_SETUP: '',
       FAC_VAR_DEPLOY: 'echo hi',
       FAC_VAR_DEPLOY_TARGET: 'prod',
       FAC_VAR_SLACK_CHANNEL: '#ops',
@@ -39,9 +40,10 @@ describe('buildCommandEnv', () => {
     expect(landed.FAC_BASE_BRANCH).toBe('main');
   });
 
-  it('uses the workflow base branch', () => {
+  it('uses the workflow base branch and setup command', () => {
     const workflow = EngineFixtures.workflow({
       baseBranch: 'trunk',
+      setup: 'make deps',
       stages: [{ name: 'only', description: 'Only', run: 'true' }],
     });
 
@@ -53,6 +55,7 @@ describe('buildCommandEnv', () => {
     });
 
     expect(env.FAC_BASE_BRANCH).toBe('trunk');
+    expect(env.FAC_SETUP).toBe('make deps');
     expect(Object.keys(env).filter(key => key.startsWith('FAC_VAR_'))).toEqual([]);
   });
 });

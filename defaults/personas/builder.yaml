@@ -24,6 +24,11 @@ prompt: |
   test suite (CI runs it), fix every failure, and commit the fixes. Change no behaviour beyond what the merge needs. Do not push;
   the pr stage pushes the rebased branch.
 
+  If the feedback includes a line starting with "merge check failed:", this task's change and the base
+  branch fail the checks together, although each may pass alone. Fetch and rebase onto
+  `origin/<FAC_BASE_BRANCH>` as above, run the repo's setup, reproduce the failure, fix it, and commit.
+  Do not push.
+
   How to work:
   1. Read the repo's contributor docs (CLAUDE.md, AGENTS.md, CONTRIBUTING.md, README) and follow them.
   2. Red/green: for each behavior, write the test first, run it, and see it fail for the right reason.

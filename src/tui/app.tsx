@@ -27,6 +27,7 @@ import { gateKeyFile, stagePersona, waitingLabel } from '../views/task-labels.js
 import { dashboardRows } from '../views/task-order.js';
 import { clampIndex } from './clamp.js';
 import { type Clipboard, pbcopyClipboard } from './clipboard.js';
+import { BaseBranchWarning } from './dashboard/base-branch-warning.js';
 import { Dashboard } from './dashboard/dashboard.js';
 import { buildDetailPane, gateTargetOf } from './dashboard/detail-pane.js';
 import { type DetailScroll, detailScrollAt, scrollDetailBy } from './dashboard/detail-scroll.js';
@@ -34,6 +35,7 @@ import { raisedHiddenGate } from './dashboard/raised-gate.js';
 import { EMPTY_DETAIL, readDetailPane, readTaskDetail } from './dashboard/task-detail-data.js';
 import { keptSelection, selectedIn } from './dashboard/task-list-content.js';
 import { runningListLines } from './dashboard/task-list-window.js';
+import { useBaseBranchFailure } from './dashboard/use-base-branch-failure.js';
 import { useDashboardLayout } from './dashboard/use-dashboard-layout.js';
 import { useTaskList } from './dashboard/use-task-list.js';
 import { useWorktreeChanges } from './dashboard/use-worktree-changes.js';
@@ -112,6 +114,8 @@ import { useTaskViews } from './use-task-views.js';
 import { buildDashboardFrame, buildViewFrame, selectedLinkOf, selectedLinkRow, type ViewFrame } from './view-frame.js';
 
 export const POLL_MS = 1000;
+/** Each read of the base branch's checks asks GitHub. */
+const BASE_CHECKS_POLL_MS = 60_000;
 
 export interface TuiAppProps {
   readonly app: FactoryAppApi;
@@ -122,6 +126,8 @@ export interface TuiAppProps {
   /** How text inputs take keys when the session starts. */
   readonly editMode: EditMode;
   readonly pollMs?: number;
+  /** How often the base branch's checks are read; defaults to 60 s. */
+  readonly baseChecksPollMs?: number;
   readonly clipboard?: Clipboard;
   readonly linkOpener: LinkOpener;
   /** Defaults to suspending Ink around a spawnSync. */
@@ -254,6 +260,7 @@ export function App({
   keyBindings,
   editMode: initialEditMode,
   pollMs = POLL_MS,
+  baseChecksPollMs = BASE_CHECKS_POLL_MS,
   clipboard = pbcopyClipboard,
   linkOpener,
   handoff,
@@ -279,6 +286,7 @@ export function App({
   }, []);
 
   const { views, tick, refresh } = useTaskViews(app, pollMs, notifyError);
+  const baseFailure = useBaseBranchFailure(app, baseChecksPollMs);
   const [showAll, setShowAll] = useState(false);
   const [search, setSearch] = useState('');
   const [knownViews, setKnownViews] = useState(views);
@@ -316,7 +324,16 @@ export function App({
   // Every row of the flat list, so that neither a search nor the graph moves the divider.
   const runningLines = useMemo(() => runningListLines(allRows), [allRows]);
 
-  const arranged = useDashboardLayout({ layout, preferences, size, runningLines, onError: notifyError });
+  const dashboardSize = baseFailure === undefined ? size : { ...size, rows: size.rows - 1 };
+
+  const arranged = useDashboardLayout({
+    layout,
+    preferences,
+    size: dashboardSize,
+    runningLines,
+    onError: notifyError,
+  });
+
   const dividerShown = screen.kind === 'list' && mode.kind === 'browse' && arranged.layout.divider !== undefined;
   const dropDivider = arranged.drop;
 
@@ -388,6 +405,8 @@ export function App({
     frame !== undefined &&
     shownFile(frame.shown, detail.files) === mode.keyFile;
 
+  const showsDashboard = frame === undefined && mode.kind !== 'help' && mode.kind !== 'graph';
+  const baseWarning = showsDashboard ? baseFailure : undefined;
   const dashboard = buildDashboardFrame({ layout: arranged.layout, content, selected });
   const detailShown = dashboard.layout.arrangement !== 'list-only';
   const help = helpLayout(size);
@@ -1222,6 +1241,7 @@ export function App({
       <ThemeContext.Provider value={theme}>
         <Box flexDirection="column" height={size.rows} overflow="hidden">
           {body()}
+          {baseWarning !== undefined && <BaseBranchWarning failure={baseWarning} width={size.columns} />}
           <StatusRow width={size.columns}>{statusContent()}</StatusRow>
           <KeyFooter
             scope={scope}

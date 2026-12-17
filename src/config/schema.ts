@@ -302,6 +302,8 @@ export const CommandStageSchema = z.strictObject({
    * start on top of the branch; absent = false.
    */
   publishesBranch: z.boolean().optional(),
+  /** Only one task in the repo runs this stage at a time; the others wait for their turn and keep their maxParallel slot. */
+  exclusive: z.boolean().default(false),
 });
 export type CommandStage = z.infer<typeof CommandStageSchema>;
 

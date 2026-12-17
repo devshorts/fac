@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 
 import type { RuntimeEnv } from '../env/runtime-env.js';
+import type { TimerScheduler } from '../env/timer-scheduler.js';
 import type { GitService } from '../git/git-service.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
@@ -50,7 +51,9 @@ import { parseRebaseConflict } from './rebase-conflict.js';
 import { sizeCapNote } from './size-cap.js';
 import { readSplitProposal } from './split-proposal-reader.js';
 import { stageFitsSize, stageSkipReason } from './stage-skip.js';
+import { StageTurn } from './stage-turn.js';
 import { isWaitingPass } from './transitions.js';
+import { turnWaitNote, withoutTurnWait } from './turn-wait-note.js';
 
 export interface StageExecutorDeps {
   paths: FactoryPaths;
@@ -61,6 +64,8 @@ export interface StageExecutorDeps {
   personaRuns: PersonaRuns;
   pullRequests: Pick<PullRequestService, 'find' | 'numberFor'>;
   env: RuntimeEnv;
+  /** Paces the wait for a turn at an exclusive stage. */
+  timers: TimerScheduler;
   /** argv prefix that runs this fac; commands see it as FAC_CLI. */
   cliArgv: readonly string[];
 }
@@ -85,10 +90,13 @@ export class StageExecutor {
 
   private readonly noChangeCheck: NoChangeCheck;
 
+  private readonly turns: StageTurn;
+
   constructor(private readonly deps: StageExecutorDeps) {
     this.gateFiles = new StageGateFiles(deps);
     this.judgedRuns = new JudgedPersonaRuns({ ...deps, commandEnv: task => this.commandEnv(task) });
     this.noChangeCheck = new NoChangeCheck({ ...deps, baseBranch: deps.config.workflow.baseBranch });
+    this.turns = new StageTurn(deps);
   }
 
   async execute(stage: Stage, run: StageRun): Promise<StageResult> {
@@ -188,6 +196,33 @@ export class StageExecutor {
       paths: this.deps.paths,
       cliArgv: this.deps.cliArgv,
     });
+  }
+
+  /** Waits until no other task runs the stage. A pause, a stop or an interrupt ends the wait, and no run is recorded. */
+  private async commandInTurn(stage: CommandStage, run: StageRun): Promise<StageResult> {
+    const { record, channel } = run;
+
+    const turn = await this.turns.take(
+      { stage: stage.name, taskId: record.taskId },
+      {
+        giveUp: () => record.halted || channel.control() !== 'continue',
+        onWait: holder => {
+          record.update(task => withWaitLine(task, turnWaitNote({ holder })));
+        },
+      }
+    );
+
+    if (turn === undefined) {
+      return { kind: 'stopped' };
+    }
+    try {
+      // A driver killed while it waited leaves its wait line in the saved note.
+      record.update(task => withWaitLine(task, undefined));
+
+      return await this.command(stage, run);
+    } finally {
+      turn.release();
+    }
   }
 
   /** Blocks a task that holds work instead of ending it, because its cleanup would delete that work. */
@@ -354,7 +389,7 @@ export class StageExecutor {
       return await this.trialChecks(stage, run);
     }
     if (isCommandStage(stage)) {
-      return await this.command(stage, run);
+      return stage.exclusive ? await this.commandInTurn(stage, run) : await this.command(stage, run);
     }
     if (isPersonaGroupStage(stage)) {
       return await this.personaGroup(stage, run);
@@ -490,6 +525,14 @@ export class StageExecutor {
 
     return { ...result, stageNote: renderGateNote(stage.gateNote, { env, prNumber }) };
   }
+}
+
+/** The task with `line` as its only turn-wait line, last in the note; without one when undefined. */
+function withWaitLine(task: TaskState, line: string | undefined): TaskState {
+  const { note, ...rest } = task;
+  const lines = [withoutTurnWait(note), line].filter(part => part !== undefined);
+
+  return lines.length === 0 ? rest : { ...rest, note: lines.join('\n') };
 }
 
 function shellLogLines(logPath: string): string[] {

@@ -226,6 +226,8 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
   override readonly addDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
   override readonly answer = vi.fn<FactoryAppApi['answer']>();
   override readonly approve = vi.fn<(taskId: string, source: GateSource) => void>();
+  /** Defaults to a base branch that passes its checks. */
+  override readonly baseBranchFailure = vi.fn<FactoryAppApi['baseBranchFailure']>(() => Promise.resolve(undefined));
   override readonly cancel = vi.fn<(taskId: string, input: CancelInput) => Promise<CancelReport>>(taskId =>
     Promise.resolve({ taskId, steps: [], failed: false })
   );

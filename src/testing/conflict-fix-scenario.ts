@@ -1,22 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { PersonaStage } from '../config/schema.js';
 import type { RunRequest } from '../runners/runner.js';
 import type { RunRecord, TaskState } from '../tasks/task-state.js';
 import type { ScriptedRun } from './fake-runner.js';
 import type { PersonaInput } from './temp-repo.js';
 
-import { isCommandStage, type PersonaStage, type Stage } from '../config/schema.js';
 import { DriverHarness } from './driver-harness.js';
 import { GhStub } from './gh-stub.js';
-import { ShippedConfig } from './shipped-config.js';
+import { ShippedDelivery } from './shipped-delivery.js';
 import { type SizedPersonaStage, SizedWorkflow } from './sized-workflow.js';
 
-const STAGES: ReadonlySet<string> = new Set(['build', 'review', 'pr', 'ci', 'merge']);
 const SHARED_FILE = 'shared.txt';
-
-/** Stands in for FAC_CLI: `fac git -- <args>` runs plain git, and every other fac command fails. */
-const GIT_ONLY_CLI = ['sh', '-c', '[ "$1" = git ] || exit 1; shift 2; exec git "$@"', 'fac'];
 
 export interface ConflictFixScenarioOptions {
   /** Files that both the task and other tasks edit; default one, shared.txt. */
@@ -27,15 +23,6 @@ export interface ConflictFixScenarioOptions {
   builder?: Partial<PersonaInput>;
   /** Merged into the build stage. */
   build?: Pick<PersonaStage, 'fixWith'>;
-}
-
-/** The shipped stage with gh stubbed on PATH, and without a gate so a drive runs to the end. */
-function unattended(stage: Stage, gh: GhStub): Stage {
-  if (isCommandStage(stage)) {
-    return { ...stage, run: `export PATH="${gh.path()}"\n${stage.run}` };
-  }
-
-  return stage.name === 'ci' ? { ...stage, gate: 'auto' } : stage;
 }
 
 /**
@@ -53,11 +40,11 @@ export class ConflictFixScenario {
   static create(options: ConflictFixScenarioOptions = {}): ConflictFixScenario {
     const { sharedFiles = [SHARED_FILE], prConflictLoops, builder, build } = options;
     const gh = GhStub.create({ prNumber: 7 });
-    const { workflow } = ShippedConfig.load();
+    const workflow = ShippedDelivery.workflow(gh);
 
     const stages = workflow.stages
-      .filter(stage => STAGES.has(stage.name))
-      .map(stage => unattended(stage, gh))
+      // Without the gate a drive runs to the end.
+      .map(stage => (stage.name === 'ci' ? { ...stage, gate: 'auto' as const } : stage))
       .map(stage =>
         stage.name === 'pr' && prConflictLoops !== undefined ? { ...stage, conflictLoops: prConflictLoops } : stage
       )
@@ -70,7 +57,7 @@ export class ConflictFixScenario {
     const harness = DriverHarness.create({
       workflow: { ...workflow, stages },
       personas,
-      cliArgv: GIT_ONLY_CLI,
+      cliArgv: ShippedDelivery.CLI_ARGV,
     });
 
     sharedFiles.forEach(file => {

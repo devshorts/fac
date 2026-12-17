@@ -93,4 +93,9 @@ export class FactoryPaths {
   taskDir(taskId: string): string {
     return path.join(this.tasksDir, taskId);
   }
+
+  /** Names the task that runs an exclusive stage; shared by every task of the repo. */
+  turnLockFile(stage: string): string {
+    return path.join(this.tasksDir, `${stage}.turn.lock`);
+  }
 }

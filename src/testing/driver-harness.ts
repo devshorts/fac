@@ -1,5 +1,6 @@
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TimerScheduler } from '../env/timer-scheduler.js';
+import type { BranchChecks } from '../github/branch-checks.js';
 import type { GhPullRequestServiceDeps } from '../github/gh-pull-request-service.js';
 import type { PullRequestService } from '../github/pull-request-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
@@ -15,6 +16,7 @@ import { TempRepo, type TempRepoInput } from './temp-repo.js';
 export interface DriverHarnessInput extends TempRepoInput {
   store?: (paths: FactoryPaths, env: RuntimeEnv) => TaskStore;
   pullRequests?: (deps: Pick<GhPullRequestServiceDeps, 'git' | 'launcher'>) => PullRequestService;
+  branchChecks?: BranchChecks;
   /** argv prefix that commands see as FAC_CLI, e.g. BuiltCli.argv; defaults to `fac`. */
   cliArgv?: readonly string[];
   /** Paces the waits of the app; defaults to the system timers. */
@@ -25,7 +27,7 @@ export interface DriverHarnessInput extends TempRepoInput {
 export class DriverHarness extends RepoDriverHarness {
   private constructor(
     repo: TempRepo,
-    input: Pick<DriverHarnessInput, 'cliArgv' | 'pullRequests' | 'store' | 'timers'>,
+    input: Pick<DriverHarnessInput, 'branchChecks' | 'cliArgv' | 'pullRequests' | 'store' | 'timers'>,
     readonly runner: FakeRunner
   ) {
     super({
@@ -37,6 +39,7 @@ export class DriverHarness extends RepoDriverHarness {
       pullRequests: input.pullRequests,
       cliArgv: input.cliArgv,
       timers: input.timers,
+      branchChecks: input.branchChecks,
     });
   }
 

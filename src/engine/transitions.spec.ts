@@ -653,6 +653,52 @@ describe('applyInboxEvent resume --from', () => {
   });
 });
 
+describe('applyInboxEvent resume with text', () => {
+  const stopped: Partial<TaskState> = { stage: 'pr', status: 'blocked', pendingFeedback: 'the report' };
+
+  it('holds the text for the next agent run and keeps the pending feedback', () => {
+    const after = inbox(EngineFixtures.task(stopped), { type: 'resume', text: 'Use Redis.', at: AT }).task;
+
+    expect(after).toMatchObject({ status: 'ready', pendingFeedback: 'the report', heldFeedback: 'Use Redis.' });
+  });
+
+  it('holds the text of a resume from an earlier stage', () => {
+    const event: InboxEvent = { type: 'resume', from: 'build', text: 'Use Redis.', at: AT };
+
+    expect(inbox(EngineFixtures.task(stopped), event).task).toMatchObject({
+      stage: 'build',
+      status: 'ready',
+      heldFeedback: 'Use Redis.',
+    });
+  });
+
+  it('adds the text to the text held before', () => {
+    const before = EngineFixtures.task({ ...stopped, heldFeedback: 'Use Redis.' });
+
+    expect(inbox(before, { type: 'resume', text: 'And a TTL.', at: AT }).task.heldFeedback).toBe(
+      'Use Redis.\n\nAnd a TTL.'
+    );
+
+    expect(inbox(before, { type: 'resume', at: AT }).task.heldFeedback).toBe('Use Redis.');
+  });
+
+  it('keeps the text when the task can no longer resume', () => {
+    const after = inbox(EngineFixtures.task({ status: 'ready' }), { type: 'resume', text: 'Use Redis.', at: AT }).task;
+
+    expect(after).toMatchObject({ status: 'ready', heldFeedback: 'Use Redis.', updatedAt: FIXTURE_CREATED_AT });
+  });
+
+  it.each<{ status: TaskState['status']; event: InboxEvent }>([
+    { status: 'paused', event: { type: 'cancel', source: 'cli', at: AT } },
+    { status: 'awaiting_gate', event: { type: 'split', stage: 'review', tasks: ['T-002'], at: AT } },
+    { status: 'paused', event: { type: 'done', source: 'cli', reason: 'Not needed.', at: AT } },
+  ])('drops the text on $event.type', ({ status, event }) => {
+    const before = EngineFixtures.task({ stage: 'review', status, heldFeedback: 'Use Redis.' });
+
+    expect(inbox(before, event).task.heldFeedback).toBeUndefined();
+  });
+});
+
 function cancelCases(): InboxCase[] {
   const applied = (['ready', 'running', 'awaiting_gate', 'paused', 'blocked', 'failed'] as const).map(status => ({
     name: `cancel while ${status} cancels and drops pending feedback`,

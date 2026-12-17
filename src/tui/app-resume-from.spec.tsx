@@ -118,18 +118,14 @@ describe('resuming from an earlier stage', () => {
     expect(h.selectedTaskId()).toBe('T-001');
   });
 
-  it('keeps the keys when the dashboard prompt becomes available', async () => {
+  it('keeps the keys when the task blocks while the picker is open', async () => {
     const views = [
       taskView('T-001', { status: 'running', stage: 'design' }),
-      taskView('T-002', { status: 'blocked', stage: 'design' }),
+      taskView('T-002', { status: 'paused', stage: 'design' }),
     ];
 
     const h = await started(views, { pollMs: 20 });
     await selectByKeys(h, 'T-002');
-    expect(h.footerRow()).toContain(PROMPT_FOOTER);
-
-    h.app.replaceView(taskView('T-002', { status: 'paused', stage: 'design' }));
-    await h.waitForReload();
     await h.press('b');
     expect(h.footerRow()).toContain(PICKER_FOOTER);
 

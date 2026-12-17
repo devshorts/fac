@@ -295,7 +295,7 @@ describe('TUI App task list', () => {
     harnesses.push(h);
     await h.start();
 
-    expect(h.footerRow().trimEnd()).toBe('enter open  m say  a approve  ? help');
+    expect(h.footerRow().trimEnd()).toBe('enter open  m message  a approve  ? help');
   });
 
   it('esc closes the help overlay', async () => {

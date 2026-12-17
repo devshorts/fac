@@ -76,6 +76,7 @@ const LEAD = 'Selecting a task that has not started leaves the pane empty.';
 const LONG_LEAD = Array.from({ length: 120 }, (_, index) => `word${index}`).join(' ');
 const HINT = 'enter: open the task; its Brief tab shows the whole brief';
 const PROMPT = '> m: update the brief; does not start the task';
+const RESUME_PROMPT = '> m: say what to change, then resume';
 
 function titled(view: TaskView, title: string): TaskView {
   return { ...view, task: { ...view.task, title } };
@@ -234,6 +235,7 @@ describe('the prompt line', () => {
     { name: 'a gate without gate.json', state: unread, hint: '> m: reply to the gate and move the task on' },
     { name: 'a running task', state: STATES.running, hint: '> m: message the running agent' },
     { name: 'a queued task', state: STATES['waiting and held in the queue'], hint: PROMPT },
+    { name: 'a paused task with nothing built', state: STATES['paused with nothing built'], hint: RESUME_PROMPT },
   ])('says which line holds the prompt of $name', ({ state, hint }) => {
     const { lines, promptIndex } = detailPaneLines(state as DetailPaneRequest);
 
@@ -242,7 +244,6 @@ describe('the prompt line', () => {
 
   it.each([
     ['queued onboard', queuedRequest({ kind: 'onboard' })],
-    ['paused', STATES['paused with nothing built']],
     ['done', STATES['done with a merged PR']],
   ])('is nowhere for a %s task', (_name, state) => {
     expect(detailPaneLines(state as DetailPaneRequest).promptIndex).toBeUndefined();
@@ -388,10 +389,10 @@ describe('detailPaneLines', () => {
   it.each([
     { name: 'a running task without a note', view: taskView('T-001', { status: 'running' }) },
     { name: 'a paused task with commits', view: viewAt('paused', 'build') },
-  ])('opens $name with the prompt or its changes', ({ view }) => {
+  ])('opens $name with the prompt', ({ view }) => {
     const { lines } = detailPaneLines(request({ view, attention: { kind: 'none' } }));
 
-    expect(lineText(lineAt(lines, 0))).toMatch(/^(> m: message the running agent|changes)/);
+    expect(lineText(lineAt(lines, 0))).toMatch(/^> m: (message the running agent|say what to change, then resume)$/);
   });
 
   it('links the PR of a done task', () => {
@@ -552,6 +553,8 @@ describe('detailPaneLines of a task that has not started', () => {
       LEAD,
       HINT,
       '',
+      RESUME_PROMPT,
+      '',
       'plan  -  paused  27m00s in stage',
     ]);
   });
@@ -615,6 +618,8 @@ describe('detailPaneLines of a task that has not started', () => {
     expect(texts(pausedRequest({ briefLead: '' }))).toEqual([
       'Task T-010',
       'paused by user',
+      '',
+      RESUME_PROMPT,
       '',
       'plan  -  paused  27m00s in stage',
     ]);
@@ -705,19 +710,25 @@ describe('detailPaneLines of a paused task that may have work', () => {
   ] as [string, ChangeSize, string][])(
     'renders one with %s changes as a started task',
     (_name, changeSize, changes) => {
-      expect(texts(pausedRequest({ changeSize }))).toEqual([changes, '', 'plan  -  paused  27m00s in stage']);
+      expect(texts(pausedRequest({ changeSize }))).toEqual([
+        RESUME_PROMPT,
+        '',
+        changes,
+        '',
+        'plan  -  paused  27m00s in stage',
+      ]);
     }
   );
 
   it('renders one whose change size is unknown as a started task once its worktree was set up', () => {
-    expect(texts(pausedRequest({ changeSize: undefined }))[0]).toBe('changes   -');
+    expect(texts(pausedRequest({ changeSize: undefined }))).toContain('changes   -');
   });
 
   it('renders one whose change size is unknown as a started task when a stage ran without a setup command', () => {
     const { view } = pausedRequest();
     const noSetup = { ...view, task: { ...view.task, setupDone: false } };
 
-    expect(texts(pausedRequest({ view: noSetup, changeSize: undefined }))[0]).toBe('changes   -');
+    expect(texts(pausedRequest({ view: noSetup, changeSize: undefined }))).toContain('changes   -');
   });
 
   it('renders one paused before its worktree was set up as not started, even with an unknown change size', () => {

@@ -17,8 +17,9 @@ describe('GATE_TALK_KEYS', () => {
     expect(Object.values(GATE_TALK_KEYS.changesTasks)).toEqual([false, false, false, false]);
   });
 
-  it.each(['dashboard', 'gate'] as const)('focuses the input with t in %s', scope => {
-    expect(DEFAULT_KEY_BINDINGS.resolve('t', inkKey(), scope)).toBe('gate-talk-focus');
+  it('focuses the input with t in the gate questions and leaves t unbound in the list', () => {
+    expect(DEFAULT_KEY_BINDINGS.resolve('t', inkKey(), 'gate')).toBe('gate-talk-focus');
+    expect(DEFAULT_KEY_BINDINGS.resolve('t', inkKey(), 'dashboard')).toBeUndefined();
   });
 
   it('sends with enter, scrolls with up and down, leaves with esc and takes letters as text', () => {
@@ -36,7 +37,7 @@ describe('GATE_TALK_KEYS', () => {
 
   it('lists its keys in a help section of its own', () => {
     expect(DEFAULT_KEY_BINDINGS.helpRows('gate-talk')).toEqual([
-      { key: 't', description: 'Talk to the agent; the gate stays open' },
+      { key: 't', description: 'In the gate questions: talk to the agent; the gate stays open' },
       { key: 'enter', description: 'Send the message; the gate stays open' },
       { key: 'up', description: 'Scroll the conversation up' },
       { key: 'down', description: 'Scroll the conversation down' },

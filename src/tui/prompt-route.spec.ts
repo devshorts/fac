@@ -5,11 +5,19 @@ import type { GateSource } from '../tasks/task-state.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { agentRun, taskView, type TaskViewOptions } from '../testing/fake-factory-app.js';
-import { promptLabels, promptRoute, ResumeAfterSayError, sendPrompt, sentText } from './prompt-route.js';
+import {
+  promptLabels,
+  promptRoute,
+  replyToGate,
+  reportSent,
+  sayToAgent,
+  sendPrompt,
+  sentText,
+} from './prompt-route.js';
 
 class RecordingApp {
   readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
-  readonly resume = vi.fn<(taskId: string) => void>();
+  readonly resume = vi.fn<FactoryAppApi['resume']>();
   readonly say = vi.fn<FactoryAppApi['say']>(() => 'stage');
 }
 
@@ -25,7 +33,7 @@ describe('promptRoute', () => {
     { name: 'held', task: { status: 'ready', hold: { source: 'cli' } }, route: 'brief' },
     { name: 'queued onboard', task: { status: 'ready', kind: 'onboard' }, route: undefined },
     { name: 'ready task between stages', task: { status: 'ready', runs }, route: undefined },
-    { name: 'paused', task: { status: 'paused' }, route: undefined },
+    { name: 'paused', task: { status: 'paused' }, route: 'say-then-resume' },
     { name: 'done', task: { status: 'done', runs }, route: undefined },
     { name: 'cancelled', task: { status: 'cancelled' }, route: undefined },
   ])('routes a $name task to $route', ({ task, route }) => {
@@ -56,29 +64,15 @@ describe('sentText', () => {
 });
 
 describe('sendPrompt', () => {
-  it('says the text, then resumes a blocked or failed task', () => {
+  it('resumes a stopped task once, with the text', () => {
     const app = new RecordingApp();
 
     const status = sendPrompt(app, { taskId: 'T-001', route: 'say-then-resume', text: 'Use the old API.' });
 
-    expect(app.say).toHaveBeenCalledWith('T-001', 'Use the old API.');
-    expect(app.resume).toHaveBeenCalledWith('T-001');
-    expect(app.say.mock.invocationCallOrder[0]).toBeLessThan(app.resume.mock.invocationCallOrder[0] ?? 0);
+    expect(app.resume).toHaveBeenCalledExactlyOnceWith('T-001', { text: 'Use the old API.' });
+    expect(app.say).not.toHaveBeenCalled();
     expect(app.reply).not.toHaveBeenCalled();
     expect(status).toBe('Sent to T-001 and resumed it.');
-  });
-
-  it('tells a queued message apart from an unsent one when the resume fails', () => {
-    const app = new RecordingApp();
-
-    app.resume.mockImplementation(() => {
-      throw new FactoryError('T-001 is done');
-    });
-
-    const send = () => sendPrompt(app, { taskId: 'T-001', route: 'say-then-resume', text: 'Use the old API.' });
-
-    expect(send).toThrow(ResumeAfterSayError);
-    expect(send).toThrow('Sent to T-001, but it did not resume: T-001 is done');
   });
 
   it('replies at a gate as the TUI', () => {
@@ -107,5 +101,54 @@ describe('sendPrompt', () => {
     expect(sendPrompt(app, { taskId: 'T-001', route: 'say', text: 'Smaller, please.' })).toBe('Sent to T-001.');
     expect(app.say).toHaveBeenCalledWith('T-001', 'Smaller, please.');
     expect(app.resume).not.toHaveBeenCalled();
+  });
+});
+
+describe('replyToGate', () => {
+  it('replies as the TUI and says so', () => {
+    const app = new RecordingApp();
+
+    expect(replyToGate(app, { taskId: 'T-001', text: 'Keep it small.' })).toBe('Replied to T-001.');
+    expect(app.reply).toHaveBeenCalledExactlyOnceWith('T-001', 'Keep it small.', 'tui');
+  });
+});
+
+describe('sayToAgent', () => {
+  it.each([
+    { target: 'stage', status: 'awaiting_gate', expected: 'Sent to T-001. The gate stays open.' },
+    { target: 'stage', status: 'running', expected: 'Sent to T-001.' },
+    { target: 'brief', status: 'ready', expected: 'Sent to T-001; an agent updates its brief.' },
+  ] as const)('says to a $status task and reports "$expected"', ({ target, status, expected }) => {
+    const say = vi.fn<FactoryAppApi['say']>(() => target);
+    const app = { getTask: () => taskView('T-001', { status }), say };
+
+    expect(sayToAgent(app, { taskId: 'T-001', text: 'Why Redis?' })).toBe(expected);
+    expect(say).toHaveBeenCalledExactlyOnceWith('T-001', 'Why Redis?');
+  });
+});
+
+describe('reportSent', () => {
+  function recordingStatus() {
+    return { notify: vi.fn<(text: string) => void>(), notifyError: vi.fn<(text: string) => void>() };
+  }
+
+  it('reports what was sent and returns true', () => {
+    const status = recordingStatus();
+
+    expect(reportSent(status, () => 'Sent to T-001.')).toBe(true);
+    expect(status.notify).toHaveBeenCalledExactlyOnceWith('Sent to T-001.');
+    expect(status.notifyError).not.toHaveBeenCalled();
+  });
+
+  it('reports the error and returns false when the send fails', () => {
+    const status = recordingStatus();
+
+    const failing = () => {
+      throw new FactoryError('Nothing would hear this');
+    };
+
+    expect(reportSent(status, failing)).toBe(false);
+    expect(status.notifyError).toHaveBeenCalledExactlyOnceWith('Nothing would hear this');
+    expect(status.notify).not.toHaveBeenCalled();
   });
 });

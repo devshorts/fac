@@ -47,8 +47,8 @@ describe('gateFooter', () => {
     });
   });
 
-  it.each([ASKS, undefined])('names the talk key in place of the reply key in the list, with target %j', target => {
-    expect(footerOf({ target, talkShown: true })).toEqual({ gateTalk: true, hidden: ['focus-prompt'] });
+  it.each([ASKS, undefined])('changes nothing in the list while the talk pane shows, with target %j', target => {
+    expect(footerOf({ target, talkShown: true })).toEqual({});
   });
 
   it('names the talk key in the questions', () => {

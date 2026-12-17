@@ -51,6 +51,22 @@ describe('buildChat', () => {
     ]);
   });
 
+  it('shows the text of a resume as your message, and nothing for a resume without text', () => {
+    const at = '2026-01-01T12:30:00.000Z';
+
+    const chat = buildChat(
+      [
+        { type: 'resume', at },
+        { type: 'resume', text: 'Use Redis.', at },
+      ],
+      RUN_CHATS
+    );
+
+    expect(chat.filter(entry => entry.kind === 'you')).toEqual([
+      { kind: 'you', type: 'message', at, stage: 'design', text: 'Use Redis.' },
+    ]);
+  });
+
   it('gives a message the stage of the run that was current when it was sent', () => {
     const message = buildChat(EVENTS, RUN_CHATS).find(entry => entry.kind === 'you' && entry.type === 'message');
 

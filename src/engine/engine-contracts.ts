@@ -82,7 +82,8 @@ export type StageResult =
  * limit -> blocked whatever onFail and escalate say (note=result.note); every counter, lastFailure, pendingFeedback and
  *   conflictFix are unchanged.
  * no-changes -> noChanges = { by: persona, stage, reason }, note `no change needed (<by> at <stage>): <reason>`,
- *   pendingFeedback/conflictFix/lastFailure removed, then next stage (status ready) or done when last; ignores the gate.
+ *   pendingFeedback/heldFeedback/conflictFix/lastFailure removed, then next stage (status ready) or done when last;
+ *   ignores the gate.
  * fail, conflict and blocked (every branch) -> lastFailure = { stage, reason, context: failureContext }.
  * pass -> clears lastFailure when lastFailure.stage === stage.
  * pass -> gate auto: next stage (status ready) or done when last; gate human: awaiting_gate;
@@ -132,7 +133,7 @@ export type InboxEffect =
  * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).
  * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate; else ignored.
  * split(stage,tasks): if awaiting_gate and stage === task.stage -> split, note `split into <tasks joined by ", ">`,
- *   pendingFeedback, gateHeldByFac, beforeGateFailed and repliedStage dropped; else ignored.
+ *   pendingFeedback, heldFeedback, gateHeldByFac, beforeGateFailed and repliedStage dropped; else ignored.
  * reply(stage,text): if awaiting_gate and stage matches -> status ready, pendingFeedback = text, repliedStage = stage,
  *   conflictFix removed, the stage's active lowEffortFixes entry becomes spent, effect revise; else ignored.
  * message(text): any status -> effect chat, state unchanged; a gate stays open. While brainstorming, held.talked = true.
@@ -145,13 +146,14 @@ export type InboxEffect =
  *   pendingFeedback = `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the
  *   stage before the move back to from). noChanges and repliedStage are removed unless from === task.stage. Invalid from
  *   or other status: ignored.
+ * resume(text) and resume(from,text): heldFeedback = heldFeedback, then text, also when the resume itself is ignored.
  * resume and resume(from) of a task that has reached limits.task -> costLimitBaseUsd = the cost of its runs so far.
  * cancel: any status except done|cancelled|split -> cancelled, note `cancelled by <source>[: <reason>]`, pendingFeedback,
- *   heldSince, repliedStage and brainstorm dropped. Ignored on done, cancelled and split.
+ *   heldFeedback, heldSince, repliedStage and brainstorm dropped. Ignored on done, cancelled and split.
  * done(source,reason): awaiting_gate|brainstorming|paused|blocked|failed -> ready with noChanges and note set and
- *   pendingFeedback/gateHeldByFac/beforeGateFailed/repliedStage/conflictFix/lastFailure/brainstorm removed, as for a
- *   no-changes result; from awaiting_gate, or brainstorming with held.next gate or advance, at the next stage, else at the
- *   same one, which is then skipped. Ignored otherwise.
+ *   pendingFeedback/heldFeedback/gateHeldByFac/beforeGateFailed/repliedStage/conflictFix/lastFailure/brainstorm
+ *   removed, as for a no-changes result; from awaiting_gate, or brainstorming with held.next gate or advance, at the
+ *   next stage, else at the same one, which is then skipped. Ignored otherwise.
  * rename(title): any status -> title set, effect none.
  * brainstorm(on): awaiting_gate -> brainstorming, held.next 'gate', note and gate markers kept; ready with runs or
  *   awaiting_tasks -> brainstorming, held.next 'run', heldSince removed; queued -> brainstorm = { untilStop: true };
@@ -303,6 +305,8 @@ export interface ResumeOptions {
   /** Start a queued task although a task it depends on is not done. It still waits at a stage with
    * waitForDependencies. Default false; not allowed together with from. */
   ignoreDependencies?: boolean;
+  /** For the next agent run. Throws FactoryError when blank, or when the task is not paused, blocked or failed. */
+  text?: string;
 }
 
 export interface CancelInput {

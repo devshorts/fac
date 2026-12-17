@@ -52,7 +52,7 @@ describe('text inputs in vim mode', () => {
     { name: 'the dashboard prompt', keys: ['m'] },
     { name: 'Chat', keys: CHAT },
     { name: 'the Files message', keys: FILES_INPUT },
-    { name: 'the message at a gate', keys: ['t'], opening: TALK_GATE },
+    { name: 'the message at a gate', keys: ['m'], opening: TALK_GATE },
   ])('opens $name in INSERT', async ({ keys, opening }) => {
     const h = await started(opening);
 
@@ -77,7 +77,7 @@ describe('text inputs in vim mode', () => {
 
   it.each([
     { name: 'Chat', keys: CHAT },
-    { name: 'the message at a gate', keys: ['t'], opening: TALK_GATE },
+    { name: 'the message at a gate', keys: ['m'], opening: TALK_GATE },
   ])('leaves $name on the second esc and keeps the draft, in INSERT', async ({ keys, opening }) => {
     const h = await started(opening);
     await h.press(...keys);
@@ -90,7 +90,7 @@ describe('text inputs in vim mode', () => {
     expect(h.frame()).not.toContain(NORMAL);
     expect(h.frame()).not.toContain('Cancelled.');
 
-    await h.press('t');
+    await h.press(...keys.slice(-1));
     expect(h.frame()).toMatch(/> abc +-- INSERT --/);
   });
 
@@ -169,7 +169,7 @@ describe('the footer of a vim input', () => {
     { name: 'the Files message', keys: FILES_INPUT, leave: 'esc leave input' },
     { name: 'the dashboard prompt', keys: ['m'], leave: 'esc leave prompt' },
     { name: 'the new-task form', keys: ['n'], leave: 'esc cancel' },
-    { name: 'the message at a gate', keys: ['t'], leave: 'esc leave input', opening: TALK_GATE },
+    { name: 'the message at a gate', keys: ['m'], leave: 'esc leave input', opening: TALK_GATE },
   ])('says what esc does in $name', async ({ keys, leave, opening }) => {
     const h = await started(opening);
 

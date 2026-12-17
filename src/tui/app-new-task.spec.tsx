@@ -125,9 +125,9 @@ describe('TUI new-task form', () => {
     const h = await started(undefined, { appProps: { pollMs: 20 } });
     await h.press('m');
     expect(h.footerRow()).toContain('esc leave prompt');
-    h.app.replaceView(taskView('T-001', { status: 'paused' }));
+    h.app.replaceView(taskView('T-001', { status: 'awaiting_tasks' }));
     await h.waitForReload();
-    expect(h.footerRow()).toContain('m say');
+    expect(h.footerRow()).toContain('m message');
 
     await enterTitle(h, 'Add CSV export');
     await h.press(KEYS.right, KEYS.right, KEYS.enter);
@@ -136,7 +136,7 @@ describe('TUI new-task form', () => {
     h.app.replaceView(taskView('T-003', { status: 'running' }));
 
     await h.waitFor(frame => /T-003 .*running/.test(frame));
-    expect(h.footerRow()).toContain('m say');
+    expect(h.footerRow()).toContain('m message');
   });
 
   it.each([

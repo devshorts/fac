@@ -7,7 +7,6 @@ import type { LineEditorState } from '../../line-editor.js';
 import type { FileChatStatus, FilesTabData } from './files-panes.js';
 
 import { FactoryError } from '../../../engine/errors.js';
-import { ResumeAfterSayError } from '../../prompt-route.js';
 import { useTaskDrafts } from '../../use-task-drafts.js';
 import {
   changesKey,
@@ -39,10 +38,7 @@ export interface FilesTab {
   /** The task's unsent message. */
   readonly draft: LineEditorState;
   readonly setDraft: (draft: LineEditorState) => void;
-  /**
-   * Sends a message about the file or hunk and shows the outcome under the diff. Returns true when delivered, even if
-   * the task then failed to resume.
-   */
+  /** Sends a message about the file or hunk and shows the outcome under the diff. Returns true when delivered. */
   send(about: Pick<FileChatSubject, 'file' | 'hunk'>, text: string): boolean;
   clearReport(): void;
 }
@@ -82,7 +78,7 @@ export function useFilesTab(app: FactoryAppApi, source: FilesTabSource): FilesTa
       } catch (error) {
         setSent({ taskId: task.id, status: sendFailureStatus(error) });
 
-        return error instanceof ResumeAfterSayError;
+        return false;
       }
     },
     clearReport: () => {

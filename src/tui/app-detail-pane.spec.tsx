@@ -208,14 +208,14 @@ describe('dashboard prompt', () => {
   it('focuses when the selection moves onto a blocked task; esc returns keys to the list', async () => {
     const h = await started([running, blockedAtStructure('T-002')]);
 
-    expect(h.frame()).toContain('m say');
+    expect(h.frame()).toContain('m message');
     await h.press('j', 'k');
     expect(h.frame()).toContain('esc leave prompt');
     await h.press(KEYS.esc);
-    expect(h.frame()).toContain('m say');
+    expect(h.frame()).toContain('m message');
     await h.press('j');
     expect(h.frame()).toContain('> m: message the running agent');
-    expect(h.frame()).toContain('m say');
+    expect(h.frame()).toContain('m message');
   });
 
   it('shows typed text under five findings in a short stacked terminal', async () => {
@@ -236,20 +236,19 @@ describe('dashboard prompt', () => {
     expect(h.frame()).toContain('> keep the module whole');
   });
 
-  it('says the text, then resumes a blocked task on enter', async () => {
+  it('resumes a blocked task with the text on enter', async () => {
     const h = await started([running, blockedAtStructure('T-002')]);
 
     await h.press('j', 'k');
     await h.type('keep the module whole');
     await h.press(KEYS.enter);
 
-    expect(h.app.say).toHaveBeenCalledWith('T-002', 'keep the module whole');
-    expect(h.app.resume).toHaveBeenCalledWith('T-002');
-    expect(h.app.say.mock.invocationCallOrder[0]).toBeLessThan(h.app.resume.mock.invocationCallOrder[0] ?? 0);
+    expect(h.app.resume).toHaveBeenCalledExactlyOnceWith('T-002', { text: 'keep the module whole' });
+    expect(h.app.say).not.toHaveBeenCalled();
     expect(h.frame()).toContain('Sent to T-002 and resumed it.');
   });
 
-  it('clears a queued message when the task does not resume, so it cannot be sent twice', async () => {
+  it('keeps the draft when the resume fails', async () => {
     const h = await started([running, blockedAtStructure('T-002')]);
 
     h.app.resume.mockImplementation(() => {
@@ -260,8 +259,20 @@ describe('dashboard prompt', () => {
     await h.type('keep the module whole');
     await h.press(KEYS.enter);
 
-    expect(h.statusRow()).toContain('Sent to T-002, but it did not resume: the driver did not start');
-    expect(h.frame()).not.toContain('> keep the module whole');
+    expect(h.statusRow().trim()).toBe('the driver did not start');
+    expect(h.frame()).toContain('> keep the module whole');
+  });
+
+  it('resumes a paused task with the text after m', async () => {
+    const h = await started([taskView('T-001', { status: 'paused', stage: 'plan' })]);
+    expect(h.frame()).toContain('> m: say what to change, then resume');
+
+    await h.press('m');
+    await h.type('smaller steps');
+    await h.press(KEYS.enter);
+
+    expect(h.app.resume).toHaveBeenCalledExactlyOnceWith('T-001', { text: 'smaller steps' });
+    expect(h.app.say).not.toHaveBeenCalled();
   });
 
   it('replies to a gate after m', async () => {
@@ -337,15 +348,14 @@ describe('enter in the dashboard prompt', () => {
 
     await h.press(KEYS.enter);
 
-    expect(h.app.say).toHaveBeenCalledWith('T-002', 'keep the module whole');
-    expect(h.app.resume).toHaveBeenCalledWith('T-002');
+    expect(h.app.resume).toHaveBeenCalledExactlyOnceWith('T-002', { text: 'keep the module whole' });
     expect(h.tabCue()).toBeUndefined();
   });
 
   it.each(['running', 'awaiting_gate', 'done'] as const)('shows the same four keys for a %s task', async status => {
     const h = await started([taskView('T-001', { status, stage: 'structure' })]);
 
-    expect(h.footerRow().trimEnd()).toBe('enter open  m say  a approve  ? help');
+    expect(h.footerRow().trimEnd()).toBe('enter open  m message  a approve  ? help');
   });
 
   it('ignores t in the list', async () => {

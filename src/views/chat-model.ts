@@ -48,6 +48,10 @@ function stageAt(runs: readonly RunRecord[], at: string): string | undefined {
   return runs.filter(run => run.startedAt <= at).at(-1)?.stage;
 }
 
+function messageEntry({ at }: InboxEvent, text: string, runs: readonly RunRecord[]): ChatEntry {
+  return { kind: 'you', type: 'message', at, stage: stageAt(runs, at), text };
+}
+
 function youEntries(events: readonly InboxEvent[], runs: readonly RunRecord[]): ChatEntry[] {
   return events.flatMap((event): ChatEntry[] => {
     switch (event.type) {
@@ -61,13 +65,14 @@ function youEntries(events: readonly InboxEvent[], runs: readonly RunRecord[]): 
         return [{ kind: 'you', type: 'split', at: event.at, stage: event.stage, text }];
       }
       case 'message':
-        return [{ kind: 'you', type: 'message', at: event.at, stage: stageAt(runs, event.at), text: event.text }];
+        return [messageEntry(event, event.text, runs)];
+      case 'resume':
+        return event.text === undefined ? [] : [messageEntry(event, event.text, runs)];
       case 'brainstorm':
       case 'cancel':
       case 'done':
       case 'pause':
       case 'rename':
-      case 'resume':
       case 'stop':
         return [];
     }

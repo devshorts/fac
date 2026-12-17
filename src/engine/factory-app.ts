@@ -516,14 +516,17 @@ export class FactoryApp implements FactoryAppApi {
     if (options.from !== undefined && options.ignoreDependencies === true) {
       throw new FactoryError('Use either --from or --ignore-dependencies, not both.');
     }
+    const text = options.text === undefined ? undefined : this.requireText(options.text, 'say');
     if (options.from !== undefined) {
-      this.resumeFrom(taskId, options.from);
+      this.resumeFrom(taskId, options.from, text);
 
       return;
     }
-    const task = this.requireStatus(taskId, ['ready', 'running', 'awaiting_tasks', ...RESUMABLE_STATUSES], 'resume');
+    // Only a resume event carries text, and no event starts a task that is ready, running or waiting.
+    const startable = text === undefined ? (['ready', 'running', 'awaiting_tasks'] as const) : [];
+    const task = this.requireStatus(taskId, [...startable, ...RESUMABLE_STATUSES], 'resume');
     if (RESUMABLE_STATUSES.has(task.status)) {
-      this.send(taskId, { type: 'resume', at: this.nowIso() });
+      this.send(taskId, { type: 'resume', text, at: this.nowIso() });
 
       return;
     }
@@ -917,7 +920,7 @@ export class FactoryApp implements FactoryAppApi {
     );
   }
 
-  private resumeFrom(taskId: string, from: string): void {
+  private resumeFrom(taskId: string, from: string, text: string | undefined): void {
     const task = this.requireStatus(taskId, [...RESUMABLE_STATUSES], 'resume');
     if (this.deps.store.isDriverAlive(taskId)) {
       throw new FactoryError(
@@ -929,7 +932,7 @@ export class FactoryApp implements FactoryAppApi {
       throw new FactoryError(problem);
     }
 
-    this.send(taskId, { type: 'resume', from, at: this.nowIso() });
+    this.send(taskId, { type: 'resume', from, text, at: this.nowIso() });
   }
 
   private send(taskId: string, event: InboxEvent): void {

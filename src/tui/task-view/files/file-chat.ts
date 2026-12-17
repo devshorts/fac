@@ -6,13 +6,7 @@ import { onOneLine } from '../../../config/one-line.js';
 import { errorMessage } from '../../../engine/errors.js';
 import { type TaskState, TERMINAL_STATUSES } from '../../../tasks/task-state.js';
 import { contextDetail, fileContextPrefix } from '../../../views/changed-files.js';
-import {
-  BRIEF_PROMPT_HINT,
-  promptRoute,
-  type PromptRoute,
-  ResumeAfterSayError,
-  sendPrompt,
-} from '../../prompt-route.js';
+import { BRIEF_PROMPT_HINT, promptRoute, type PromptRoute, sendPrompt } from '../../prompt-route.js';
 import { span, type Span } from '../../text/styled-text.js';
 import { terminalText } from '../../text/terminal-text.js';
 import { truncateStart } from '../../text/word-wrap.js';
@@ -21,10 +15,14 @@ import { truncateStart } from '../../text/word-wrap.js';
 export type FileChatRoute = 'new-task' | PromptRoute;
 
 /**
- * A paused task, or a ready one that has run, keeps the message for its next run; a done, cancelled or split one has
- * none, so the message starts a new task.
+ * A question about a file does not resume a task that a person paused. A ready task that has run keeps the message for
+ * its next run; a done, cancelled or split one has none, so the message starts a new task.
  */
 export function fileChatRoute(task: Pick<TaskState, 'kind' | 'runs' | 'status'>): FileChatRoute {
+  if (task.status === 'paused') {
+    return 'say';
+  }
+
   return promptRoute(task) ?? (TERMINAL_STATUSES.has(task.status) ? 'new-task' : 'say');
 }
 
@@ -73,9 +71,8 @@ function createdSpans({ task, started }: NewTaskResult, title: string): Span[] {
 /** The engine's own message; it may hold line breaks, which a status row cannot. */
 export function sendFailureStatus(error: unknown): FileChatStatus {
   const message = terminalText(onOneLine(errorMessage(error)));
-  const text = error instanceof ResumeAfterSayError ? message : `Not sent: ${message}`;
 
-  return { spans: [span(text, 'red')], error: true };
+  return { spans: [span(`Not sent: ${message}`, 'red')], error: true };
 }
 
 function destination(task: FileChatSubject['task'], persona: string | undefined): string {

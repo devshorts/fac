@@ -66,6 +66,8 @@ describe('InboxEventSchema', () => {
 
   it.each([
     ['an old approve line', { type: 'approve', stage: 'plan', at }],
+    ['a resume line without text', { type: 'resume', at }],
+    ['a resume line with text', { type: 'resume', from: 'plan', text: 'Use Redis.', at }],
     ['an old reply line', { type: 'reply', stage: 'plan', text: 'Use Redis.', at }],
     ['a split', { type: 'split', stage: 'plan', tasks: ['T-070', 'T-071'], at, source: 'cli' }],
     ['an approve with a source', { type: 'approve', stage: 'plan', at, source: 'skill' }],

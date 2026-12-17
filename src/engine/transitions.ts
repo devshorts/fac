@@ -17,6 +17,7 @@ import {
 } from '../tasks/task-state.js';
 import { BRAINSTORM_WRAP_UP, holdAfterResult, startBrainstorm, withoutBrainstorm } from './brainstorm-hold.js';
 import { remainingConflictFix, startConflictFix } from './conflict-fix.js';
+import { holdFeedback } from './held-feedback.js';
 import { settleLowEffortFix, startLowEffortFix } from './low-effort-fix.js';
 import { RESUMABLE_STATUSES, resumeFromProblem, stagesBetween } from './resume-stage.js';
 import { withFreshAllowance } from './run-limits.js';
@@ -89,7 +90,13 @@ function advance(task: TaskState, workflow: Workflow): TaskState {
 
 /** From here on stageSkipReason skips every stage but cleanup. */
 function withNoChanges(task: TaskState, noChanges: NoChanges): TaskState {
-  const { pendingFeedback: _feedback, conflictFix: _fix, lastFailure: _failure, ...rest } = withoutGateMarkers(task);
+  const {
+    pendingFeedback: _feedback,
+    heldFeedback: _held,
+    conflictFix: _fix,
+    lastFailure: _failure,
+    ...rest
+  } = withoutGateMarkers(task);
 
   return { ...rest, noChanges, note: noChangesNote(noChanges) };
 }
@@ -361,7 +368,12 @@ function cancel(task: TaskState, event: Extract<InboxEvent, { type: 'cancel' }>,
   if (TERMINAL_STATUSES.has(task.status)) {
     return ignored(task);
   }
-  const { pendingFeedback: _feedback, ...rest } = withoutGateMarkers(withoutHeldSince(withoutBrainstorm(task)));
+
+  const {
+    pendingFeedback: _feedback,
+    heldFeedback: _held,
+    ...rest
+  } = withoutGateMarkers(withoutHeldSince(withoutBrainstorm(task)));
 
   return {
     task: { ...rest, status: 'cancelled', note: holdNote('cancelled', event.source, event.reason), updatedAt: now },
@@ -458,7 +470,7 @@ function split(task: TaskState, input: { stage: string; tasks: readonly string[]
   if (!atGate(task, input.stage)) {
     return ignored(task);
   }
-  const { pendingFeedback: _feedback, ...rest } = withoutGateMarkers(withoutBrainstorm(task));
+  const { pendingFeedback: _feedback, heldFeedback: _held, ...rest } = withoutGateMarkers(withoutBrainstorm(task));
 
   return {
     task: { ...rest, status: 'split', note: `split into ${input.tasks.join(', ')}`, updatedAt: input.now },
@@ -534,10 +546,13 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
       return halt(task, holdNote('paused', event.source ?? 'user', event.reason), now);
     case 'stop':
       return halt(task, 'stopped by user', now);
-    case 'resume':
+    case 'resume': {
+      const holding = holdFeedback(task, event.text);
+
       return event.from === undefined
-        ? resume(task, workflow, now)
-        : resumeFrom(task, workflow, { from: event.from, now });
+        ? resume(holding, workflow, now)
+        : resumeFrom(holding, workflow, { from: event.from, now });
+    }
     case 'cancel':
       return cancel(task, event, now);
     case 'done':

@@ -7,6 +7,8 @@ import { requireSelected } from '../key-feature.js';
 export type GateTalkAction = 'gate-talk-down' | 'gate-talk-focus' | 'gate-talk-leave' | 'gate-talk-up';
 
 export interface GateTalkControl {
+  /** The talk pane shows under the gate questions of the task list. */
+  readonly shown: boolean;
   /** The detail pane shows without a message input, because no agent would hear a message. */
   readonly noAgent: boolean;
   /** Gives the input the keys, or says that the pane is hidden. */
@@ -19,9 +21,9 @@ const GATE_TALK: readonly KeyScope[] = ['gate-talk'];
 
 const FOCUS_ROW: KeyBinding<GateTalkAction> = {
   action: 'gate-talk-focus',
-  scopes: ['dashboard', 'gate'],
+  scopes: ['gate'],
   keys: ['t'],
-  description: 'Talk to the agent; the gate stays open',
+  description: 'In the gate questions: talk to the agent; the gate stays open',
   footer: { label: 'talk', needsGateTalk: true },
   helpSection: 'gate-talk',
 };
@@ -70,11 +72,8 @@ export const GATE_TALK_ROWS: readonly KeyBinding<'send-message' | GateTalkAction
 ];
 
 function focusInput(deps: FeatureDeps<GateTalkAction>, talk: GateTalkControl): void {
-  const { task } = requireSelected(deps);
-  if (task.status !== 'awaiting_gate') {
-    return;
-  }
   if (talk.noAgent) {
+    const { task } = requireSelected(deps);
     deps.controls.notify(`${task.id} has no agent to talk to; reply or approve instead.`);
 
     return;

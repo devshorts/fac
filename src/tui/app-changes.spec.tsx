@@ -460,11 +460,11 @@ describe('Files message input', () => {
   });
 
   it('keeps the draft and shows why when nothing heard the message', async () => {
-    const h = await openFiles({ status: 'blocked' });
+    const h = await openFiles({ status: 'paused' });
 
     h.app.say.mockImplementation(() => {
       throw new FactoryError(
-        'Nothing would hear this: T-001 is blocked with no running driver and no agent session at stage merge. Use `fac resume T-001` first.'
+        'Nothing would hear this: T-001 is paused with no running driver and no agent session at stage merge. Use `fac resume T-001` first.'
       );
     });
 
@@ -472,7 +472,7 @@ describe('Files message input', () => {
     await h.type('is rank ever undefined?');
     await h.press(KEYS.enter);
 
-    expect(h.frame()).toContain('Not sent: Nothing would hear this: T-001 is blocked');
+    expect(h.frame()).toContain('Not sent: Nothing would hear this: T-001 is paused');
     expect(h.frame()).toContain('fac resume T-001');
     expect(h.styledFrame().styleOf('Not sent:')?.fg).toBe(PALETTE.red);
     expect(h.frame()).toContain('> is rank ever undefined?');
@@ -480,7 +480,7 @@ describe('Files message input', () => {
     expect(h.frame().split('\n')).toHaveLength(WIDE.rows);
   });
 
-  it('clears the draft of a queued message when the task does not resume', async () => {
+  it('keeps the draft when the task does not resume', async () => {
     const h = await openFiles({ status: 'blocked' });
 
     h.app.resume.mockImplementation(() => {
@@ -491,11 +491,10 @@ describe('Files message input', () => {
     await h.type('is rank ever undefined?');
     await h.press(KEYS.enter);
 
-    expect(h.app.say).toHaveBeenCalledTimes(1);
-    expect(h.frame()).toContain('Sent to T-001, but it did not resume: the driver did not start');
-    expect(h.styledFrame().styleOf('Sent to T-001')?.fg).toBe(PALETTE.red);
-    expect(h.frame()).not.toContain('Not sent');
-    expect(h.frame()).not.toContain('> is rank ever undefined?');
+    expect(h.app.resume).toHaveBeenCalledTimes(1);
+    expect(h.app.say).not.toHaveBeenCalled();
+    expect(h.frame()).toContain('Not sent: the driver did not start');
+    expect(h.frame()).toContain('> is rank ever undefined?');
   });
 
   it.each([

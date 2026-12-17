@@ -5,7 +5,7 @@ import type { LinkOpener } from '../process/link-opener.js';
 import type { Clipboard } from './clipboard.js';
 import type { GateBoardsControl } from './gate-boards/gate-boards-keys.js';
 import type { GateTalkControl } from './gate-talk/gate-talk-keys.js';
-import type { FeatureDeps, KeyActionHandler, StatusReporter } from './key-feature.js';
+import type { FeatureDeps, KeyActionHandler } from './key-feature.js';
 import type { LayoutKeysControl } from './layout-request/layout-request-keys.js';
 import type { StagePickerControl } from './stage-picker/use-stage-picker.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
@@ -13,7 +13,6 @@ import type { FocusKey } from './task-view/task-view-focus.js';
 import { errorMessage } from '../engine/errors.js';
 import { type QueueMove, startedError } from '../queue/task-queue.js';
 import { isQueued } from '../tasks/task-state.js';
-import { sentMessage } from '../views/sent-message.js';
 import { sessionResumeCommandLine } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
 import { type ArmedCancel, cancelNotice } from './cancel-confirm.js';
@@ -34,9 +33,7 @@ import {
 } from './new-task-form.js';
 import { pauseKeyEffect } from './pause-key.js';
 import { confirmPrompt, type PendingApproval, type PendingConfirm, type PendingSplit } from './pending-confirm.js';
-import { promptRoute, sentText } from './prompt-route.js';
-
-type LinePurpose = 'reply' | 'talk';
+import { promptRoute, replyToGate } from './prompt-route.js';
 
 export interface ChangeTreeControls {
   /** Files tab: collapses the folder, or expands it. */
@@ -197,8 +194,7 @@ async function replyInEditor(deps: KeyActionDeps): Promise<void> {
 
     return;
   }
-  deps.app.reply(task.id, text, 'tui');
-  deps.controls.notify(`Replied to ${task.id}.`);
+  deps.controls.notify(replyToGate(deps.app, { taskId: task.id, text }));
 }
 
 function requireChoiceStep(deps: KeyActionDeps): ChoiceStep {
@@ -528,13 +524,19 @@ function cancelPending(deps: KeyActionDeps): void {
   deps.controls.notify(cancelled);
 }
 
+/** At a gate whose talk pane shows, a message is talk, which leaves the gate open; elsewhere it goes to the prompt. */
 function focusPrompt(deps: KeyActionDeps): void {
+  if (deps.gateTalk.shown) {
+    deps.gateTalk.focus();
+
+    return;
+  }
   const { task } = requireSelected(deps);
   if (promptRoute(task) === undefined) {
     const key = pressedKey(deps, 'focus-prompt');
 
     deps.controls.notify(
-      `${task.id} is ${task.status}; ${key} messages a queued, blocked, failed, gated or running task.`
+      `${task.id} is ${task.status}; ${key} messages a queued, paused, blocked, failed, gated or running task.`
     );
 
     return;
@@ -948,37 +950,4 @@ export function keyActionHandlers(deps: KeyActionDeps): Record<DispatchedAction,
     ...KEY_FEATURES.gateTalk.handlers(deps, deps.gateTalk),
     ...KEY_FEATURES.layoutRequest.handlers(deps, deps.layoutRequest),
   };
-}
-
-/** Sends a line typed after reply, in the Chat input or in the message input at a gate. */
-export function submitLine(
-  app: FactoryAppApi,
-  request: { purpose: LinePurpose; taskId: string; text: string }
-): string {
-  if (request.purpose === 'reply') {
-    app.reply(request.taskId, request.text, 'tui');
-
-    return `Replied to ${request.taskId}.`;
-  }
-  const { task } = app.getTask(request.taskId);
-  const target = app.say(request.taskId, request.text);
-
-  return target === 'brief' ? sentText(task.id, target) : sentMessage(task);
-}
-
-/** submitLine, reporting the outcome on the status row. True when the line was sent. */
-export function sendLine(
-  app: FactoryAppApi,
-  request: { purpose: LinePurpose; taskId: string; text: string },
-  status: StatusReporter
-): boolean {
-  try {
-    status.notify(submitLine(app, request));
-
-    return true;
-  } catch (error) {
-    status.notifyError(errorMessage(error));
-
-    return false;
-  }
 }

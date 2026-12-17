@@ -114,7 +114,7 @@ describe('KeyBindingSet.keyText and firstKey', () => {
 describe('KeyBindingSet.footer', () => {
   it('shows the keys in effect', () => {
     expect(footerText(customKeys({ dashboard: { approve: ['g'], graph: ['G'] } }), 'dashboard')).toBe(
-      'enter open  m say  g approve  ? help'
+      'enter open  m message  g approve  ? help'
     );
   });
 
@@ -144,22 +144,16 @@ describe('KeyBindingSet.footer', () => {
     const shown = DEFAULT_KEY_BINDINGS.footer('dashboard', { hidden: ['focus-prompt', 'approve'] });
 
     expect(shown).toEqual(
-      DEFAULT_KEY_BINDINGS.footer('dashboard').filter(({ label }) => label !== 'say' && label !== 'approve')
+      DEFAULT_KEY_BINDINGS.footer('dashboard').filter(({ label }) => label !== 'message' && label !== 'approve')
     );
   });
 
-  it('names the key that talks to the agent only while the talk pane shows', () => {
+  it('names the key that talks to the agent in the questions, only while the talk pane shows', () => {
     const talk = { key: 't', label: 'talk' };
 
-    expect(DEFAULT_KEY_BINDINGS.footer('dashboard')).not.toContainEqual(talk);
-
-    expect(DEFAULT_KEY_BINDINGS.footer('dashboard', { gateTalk: true }).map(({ key }) => key)).toEqual([
-      'enter',
-      'm',
-      't',
-      'a',
-      '?',
-    ]);
+    expect(DEFAULT_KEY_BINDINGS.footer('dashboard', { gateTalk: true })).toEqual(
+      DEFAULT_KEY_BINDINGS.footer('dashboard')
+    );
 
     expect(DEFAULT_KEY_BINDINGS.footer('gate')).not.toContainEqual(talk);
 

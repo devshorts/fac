@@ -313,7 +313,7 @@ const DASHBOARD_ROWS: readonly CoreBinding[] = [
     scopes: DASHBOARD,
     keys: ['m'],
     description: 'Type a message to the selected task in the detail pane',
-    footer: { label: 'say' },
+    footer: { label: 'message' },
     helpSection: 'list',
   },
   {

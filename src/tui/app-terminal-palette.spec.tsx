@@ -137,7 +137,7 @@ describe('tui.palette: terminal', () => {
     expect(frame.styleOf('T-002')).toMatchObject({ fg: undefined, dim: false, bold: true });
     expect(frame.styleOf('Task T-002')).toMatchObject({ fg: undefined, dim: false, bold: false });
 
-    expect(frame.styleAt(frame.rows.length - 1, h.footerRow().indexOf(' say') + 1)).toMatchObject({
+    expect(frame.styleAt(frame.rows.length - 1, h.footerRow().indexOf(' message') + 1)).toMatchObject({
       fg: undefined,
       dim: true,
     });

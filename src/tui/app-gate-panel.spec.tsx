@@ -336,7 +336,7 @@ describe('the footer of a task that waits at a gate', () => {
   it.each([SHORT, WIDE])('shows the four keys of the list at $columns x $rows', async size => {
     const { h } = await GateScreen.open(GateFixture.fourByFour('plan'), { size });
 
-    expect(h.footerRow().trim()).toBe('enter open  m say  a approve  ? help');
+    expect(h.footerRow().trim()).toBe('enter open  m message  a approve  ? help');
   });
 
   it('names how to approve a gate with no questions', async () => {

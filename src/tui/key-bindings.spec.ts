@@ -216,7 +216,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('T', inkKey({ shift: true }), 'dashboard')).toBe('queue-top');
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ end: true, shift: true }), 'dashboard')).toBe('queue-bottom');
     expect(DEFAULT_KEY_BINDINGS.resolve('B', inkKey({ shift: true }), 'dashboard')).toBe('queue-bottom');
-    expect(DEFAULT_KEY_BINDINGS.resolve('t', inkKey(), 'dashboard')).toBe('gate-talk-focus');
+    expect(DEFAULT_KEY_BINDINGS.resolve('t', inkKey(), 'dashboard')).toBeUndefined();
     expect(DEFAULT_KEY_BINDINGS.resolve('t', inkKey(), 'tabs')).toBe('talk');
     expect(DEFAULT_KEY_BINDINGS.resolve('K', inkKey({ shift: true }), 'tabs')).toBeUndefined();
   });
@@ -468,7 +468,7 @@ describe('KEY_BINDINGS', () => {
 
 describe('DEFAULT_KEY_BINDINGS.footer', () => {
   it.each([
-    { scope: 'dashboard', expected: 'enter open  m say  a approve  ? help' },
+    { scope: 'dashboard', expected: 'enter open  m message  a approve  ? help' },
     { scope: 'prompt', expected: 'enter send  up/down move  esc leave prompt' },
     { scope: 'prompt-lost', expected: 'esc use the list keys' },
     { scope: 'gate', expected: 'enter pick  a submit  esc back to list  ? help' },

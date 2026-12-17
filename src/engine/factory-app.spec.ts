@@ -456,6 +456,49 @@ describe('FactoryApp.resume --from', () => {
   });
 });
 
+describe('FactoryApp.resume with text', () => {
+  function stoppedTask(status: TaskState['status']): { h: DriverHarness; id: string } {
+    const h = harness();
+    const { id } = h.newTask();
+    setState(h, id, { status });
+
+    return { h, id };
+  }
+
+  it.each(['paused', 'blocked', 'failed'] as const)('sends the trimmed text with the resume of a %s task', status => {
+    const { h, id } = stoppedTask(status);
+
+    h.app.resume(id, { text: '  Use Redis.\n' });
+
+    expect(h.store.readInbox(id, 0).events).toEqual([{ type: 'resume', text: 'Use Redis.', at: anyString() }]);
+    expect(h.starter.started).toEqual([id]);
+  });
+
+  it('sends the text with a resume from a stage', () => {
+    const { h, id } = stoppedTask('blocked');
+    const from = h.task(id).stage;
+
+    h.app.resume(id, { from, text: 'Use Redis.' });
+
+    expect(h.store.readInbox(id, 0).events).toEqual([{ type: 'resume', from, text: 'Use Redis.', at: anyString() }]);
+  });
+
+  it.each([
+    { name: 'blank text', status: 'paused', text: ' \n', error: /Nothing to say/ },
+    { name: 'text for a running task', status: 'running', text: 'Use Redis.', error: /Cannot resume/ },
+    { name: 'text for a ready task', status: 'ready', text: 'Use Redis.', error: /Cannot resume/ },
+  ] as const)('refuses $name and writes nothing', ({ status, text, error }) => {
+    const { h, id } = stoppedTask(status);
+
+    expect(() => {
+      h.app.resume(id, { text });
+    }).toThrow(error);
+
+    expect(inboxTypes(h, id)).toEqual([]);
+    expect(h.starter.started).toEqual([]);
+  });
+});
+
 describe('FactoryApp conversation reads', () => {
   it('returns every inbox event, including those the driver consumed', async () => {
     const h = harness();

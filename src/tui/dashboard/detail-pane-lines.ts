@@ -48,7 +48,7 @@ export interface DetailPaneRequest {
   readonly prompt: {
     readonly draft: LineEditorState;
     readonly focused: boolean;
-    /** The key that focuses the prompt, named in its hint; undefined when none does. */
+    /** The key that does what the prompt's hint says, named in that hint; undefined when none does. */
     readonly focusKey: string | undefined;
   };
   /** undefined: unknown (no worktree, or git failed). */
@@ -385,15 +385,16 @@ function briefSummary({ briefLead, width }: DetailPaneRequest, hint: StyledLine[
 }
 
 /**
- * Title and reason, the brief's summary cut to the rows the other sections leave, the conversation about the brief with
- * its prompt when the task takes messages for it, then the closing sections.
+ * Title and reason, the brief's summary cut to the rows the other sections leave, the conversation about the brief when
+ * the task takes messages for it, the prompt, then the closing sections.
  */
 function notStartedLines(request: DetailPaneRequest): DetailPaneLines {
   const { view, openKey, width, height } = request;
-  const takesMessages = promptRoute(view.task) === 'brief';
+  const route = promptRoute(view.task);
   const title = titleLines(request);
   const hint = wrapped([span(briefHint(openKey), 'dim')], width);
-  const chat = takesMessages ? [...briefChatLines(request), ...promptLines('brief', request)] : [];
+  const prompt = route === undefined ? [] : promptLines(route, request);
+  const chat = route === 'brief' ? [...briefChatLines(request), ...prompt] : prompt;
   const closing = closingSections(request);
 
   const rows = height - sections(title, hint, chat, ...closing).length;
@@ -401,7 +402,7 @@ function notStartedLines(request: DetailPaneRequest): DetailPaneLines {
 
   return {
     lines: sections(untilPrompt, ...closing),
-    promptIndex: takesMessages ? untilPrompt.length - 1 : undefined,
+    promptIndex: route === undefined ? undefined : untilPrompt.length - 1,
   };
 }
 

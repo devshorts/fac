@@ -264,6 +264,8 @@ export const TaskStateSchema = z.strictObject({
   beforeGateFailed: z.literal(true).optional(),
   /** Human feedback to deliver on the next run of the current stage (from a reply at the gate). */
   pendingFeedback: z.string().optional(),
+  /** Text sent with a resume; joins pendingFeedback when the next persona stage runs, so command stages keep it. */
+  heldFeedback: z.string().optional(),
   /** Stage whose gate got a reply, until the task waits at a gate again or leaves the stage; its skip rules do not apply. */
   repliedStage: z.string().optional(),
   /** Latest fail result of a stage that has not passed since; cleared when that stage passes or on resume --from. */
@@ -376,7 +378,13 @@ export const InboxEventSchema = z.discriminatedUnion('type', [
     reason: z.string().min(1),
   }),
   /** from: the stage to re-enter (the current one or an earlier one); absent resumes the current stage. */
-  z.strictObject({ type: z.literal('resume'), from: z.string().min(1).optional(), at: z.string() }),
+  z.strictObject({
+    type: z.literal('resume'),
+    from: z.string().min(1).optional(),
+    /** What the person said with the resume, for the next agent run. */
+    text: z.string().min(1).optional(),
+    at: z.string(),
+  }),
   z.strictObject({ type: z.literal('rename'), title: z.string().min(1), at: z.string() }),
   z.strictObject({ type: z.literal('brainstorm'), on: z.boolean(), at: z.string() }),
 ]);

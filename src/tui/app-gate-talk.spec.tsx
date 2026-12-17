@@ -9,14 +9,14 @@ import { KEYS, TuiHarness } from '../testing/tui-harness.js';
 
 const TALK_TEXT = 'Talking keeps the gate open; submitting or replying moves the task on';
 const TALK_TEXT_START = 'Talking keeps the gate open;';
-const LIST_FOOTER = 'enter open  t talk  a approve  ? help';
+const LIST_FOOTER = 'enter open  m message  a approve  ? help';
 const OPTIONS_FOOTER = 'enter pick  a submit  esc back to list  t talk  ? help';
 const NO_QUESTIONS_FOOTER = 'a approve  esc back to list  t talk  ? help';
-const SILENT_LIST_FOOTER = 'enter open  m say  a approve  ? help';
 const SILENT_OPTIONS_FOOTER = 'enter pick  a submit  esc back to list  ? help';
 const TALK_FOOTER = 'enter send  up/down scroll  esc leave input';
 const NO_AGENT = 'T-001 has no agent to talk to; reply or approve instead.';
-const IDLE_INPUT = '> t to type a message';
+const IDLE_INPUT = '> m to type a message';
+const REPLY_HINT = '> r: reply to the gate and move the task on';
 const POLL_MS = 20;
 const MESSAGE_COUNT = 30;
 
@@ -125,7 +125,7 @@ describe('the message input under the gate questions', () => {
     ).toBe(TALK_TEXT);
   });
 
-  it('names talk in the footer of the list and of the options at 80 columns', async () => {
+  it('names the message key in the footer of the list and of the options at 80 columns', async () => {
     const { h } = await openTalk(undefined, { size: SHORT });
     expect(h.footerRow().trim()).toBe(LIST_FOOTER);
 
@@ -144,17 +144,18 @@ describe('the message input under the gate questions', () => {
 });
 
 describe('a gate whose agent hears nothing', () => {
-  it('shows no input, and t says why', async () => {
-    const screen = await GateScreen.open(GateFixture.validGate('plan'), { size: SHORT });
-    const { h } = screen;
+  it('shows no input, and m types a reply', async () => {
+    const { h } = await GateScreen.open(GateFixture.validGate('plan'), { size: SHORT });
     expect(h.frame()).not.toContain(TALK_TEXT_START);
     expect(h.frame()).not.toContain(IDLE_INPUT);
-    expect(h.footerRow().trim()).toBe(SILENT_LIST_FOOTER);
+    expect(h.footerRow().trim()).toBe(LIST_FOOTER);
 
-    await h.press('t');
+    await h.press('m');
+    await h.type('pick redis');
+    await h.press(KEYS.enter);
 
-    expect(h.statusRow().trim()).toBe(NO_AGENT);
-    expect(h.footerRow().trim()).toBe(SILENT_LIST_FOOTER);
+    expect(h.app.reply).toHaveBeenCalledExactlyOnceWith('T-001', 'pick redis', 'tui');
+    expect(h.app.say).not.toHaveBeenCalled();
   });
 
   it('keeps the keys in the options on t', async () => {
@@ -167,15 +168,15 @@ describe('a gate whose agent hears nothing', () => {
   });
 });
 
-describe('t at a gate', () => {
+describe('the message keys at a gate', () => {
   it.each([
-    { from: 'the list', keys: [], back: LIST_FOOTER },
-    { from: 'the options', keys: [KEYS.right], back: OPTIONS_FOOTER },
+    { from: 'the list', keys: ['m'], back: LIST_FOOTER },
+    { from: 'the options', keys: [KEYS.right, 't'], back: OPTIONS_FOOTER },
   ])('gives the input the keys from $from, and esc returns there with the draft kept', async ({ keys, back }) => {
     const screen = await openTalk(undefined, { size: SHORT });
     const { h } = screen;
 
-    await h.press(...keys, 't');
+    await h.press(...keys);
     expect(h.footerRow().trim()).toBe(TALK_FOOTER);
     expect(screen.detailFocused()).toBe(true);
     await h.type('why aq');
@@ -187,10 +188,20 @@ describe('t at a gate', () => {
     expect(h.app.approve).not.toHaveBeenCalled();
   });
 
+  it('does nothing on t in the list, where the reply hint names the key that replies', async () => {
+    const { h } = await openTalk();
+    expect(h.frame()).toContain(REPLY_HINT);
+    const before = h.frame();
+
+    await h.press('t');
+
+    expect(h.frame()).toBe(before);
+  });
+
   it('says how tall the terminal must be while the pane is hidden', async () => {
     const { h } = await openTalk(undefined, { size: { columns: 80, rows: 23 } });
 
-    await h.press('t');
+    await h.press('m');
 
     expect(h.statusRow().trim()).toBe('Make the terminal at least 24 rows tall to show the detail pane.');
     expect(h.footerRow()).toContain('enter open');
@@ -198,7 +209,7 @@ describe('t at a gate', () => {
 
   it('keeps the Chat tab and the gate on one draft', async () => {
     const { h } = await openTalk();
-    await h.press('t');
+    await h.press('m');
     await h.type('a shared draft');
 
     await h.press(KEYS.esc, KEYS.enter, 't');
@@ -241,7 +252,7 @@ describe('sending at a gate', () => {
   it('shows the new message after the conversation was scrolled up', async () => {
     const screen = await openLongTalk();
     const { h } = screen;
-    await h.press('t', KEYS.up, KEYS.up, KEYS.up);
+    await h.press('m', KEYS.up, KEYS.up, KEYS.up);
     expect(stripped(screen.talkRows())).not.toContain('message 30');
 
     await h.type('the newest');
@@ -261,7 +272,7 @@ describe('sending at a gate', () => {
     });
 
     await h.start();
-    await h.press('t');
+    await h.press('m');
     driver.store.save({ ...task, runs: [] });
     await h.type('anyone there?');
     await h.press(KEYS.enter);
@@ -274,7 +285,7 @@ describe('sending at a gate', () => {
     await h.press(KEYS.esc);
     expect(h.frame()).not.toContain(TALK_TEXT_START);
 
-    await h.press('t');
+    await h.press(KEYS.right, 't');
     expect(h.statusRow()).toContain(`${task.id} has no agent to talk to`);
   });
 });
@@ -320,7 +331,7 @@ describe('the conversation at a gate', () => {
     const atEnd = screen.talkRows();
     expect(stripped(atEnd)).toContain('message 30');
 
-    await h.press('t', KEYS.up);
+    await h.press('m', KEYS.up);
     expect(stripped(screen.talkRows())).not.toContain('message 30');
     expect(screen.detailRows()).toEqual(questions);
 
@@ -331,10 +342,11 @@ describe('the conversation at a gate', () => {
   it('stays where it is while the options scroll', async () => {
     const screen = await openLongTalk();
     const { h } = screen;
+    await h.press(KEYS.right);
     const questions = screen.detailRows();
     const talk = screen.talkRows();
 
-    await h.press(KEYS.right, KEYS.down, KEYS.down, KEYS.down);
+    await h.press(KEYS.down, KEYS.down, KEYS.down);
 
     expect(screen.detailRows()).not.toEqual(questions);
     expect(screen.talkRows()).toEqual(talk);
@@ -362,7 +374,7 @@ describe('the conversation at a gate', () => {
 
   it('scrolls from what is on screen right after the divider moved', async () => {
     const { h } = await openLongTalk({ size: { columns: 80, rows: 40 } });
-    await h.press('>', '>', 't');
+    await h.press('>', '>', 'm');
     expect(stripped(splitPane(h).talk)).toContain('message 30');
 
     await h.press(KEYS.up);
@@ -384,7 +396,7 @@ describe('the conversation at a gate', () => {
   it('follows the wheel by region when the input outlives the agent', async () => {
     const screen = await openLongTalk();
     const { h } = screen;
-    await h.press('t');
+    await h.press('m');
 
     h.app.replaceView(atGate('T-001', gateOf(4)));
     await h.waitForReload();
@@ -401,7 +413,7 @@ describe('leaving the message input', () => {
   it('ends with the gate', async () => {
     const screen = await openTalk(undefined, { appProps: { pollMs: POLL_MS } });
     const { h } = screen;
-    await h.press('t');
+    await h.press('m');
     await h.type('half a thought');
 
     h.app.replaceView(taskView('T-001', { status: 'running' }));
@@ -415,12 +427,12 @@ describe('leaving the message input', () => {
     const gate = GateFixture.validGate('plan');
     const { h } = await openTalk(gate, { others: [atGate('T-002', gate, CAN_TALK)] });
 
-    await h.press('t');
+    await h.press('m');
     await h.click(h.cellOf('T-001'));
     expect(h.footerRow().trim()).toBe(LIST_FOOTER);
     expect(h.selectedTaskId()).toBe('T-001');
 
-    await h.press('t');
+    await h.press('m');
     await h.type('for the first');
     await h.click(h.cellOf('T-002'));
 

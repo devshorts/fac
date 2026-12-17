@@ -77,7 +77,6 @@ import {
   type DispatchedAction,
   isDispatchedAction,
   keyActionHandlers,
-  sendLine,
   type TuiControls,
 } from './key-actions.js';
 import { KeyBindingsProvider } from './key-bindings-context.js';
@@ -99,7 +98,7 @@ import {
 } from './new-task-form.js';
 import { pauseKeyFooterEffect } from './pause-key.js';
 import { confirmPrompt, type PendingConfirm } from './pending-confirm.js';
-import { promptLabels, promptRoute, ResumeAfterSayError, sendPrompt } from './prompt-route.js';
+import { promptLabels, promptRoute, replyToGate, reportSent, sayToAgent, sendPrompt } from './prompt-route.js';
 import { helpLayout, overlayTextRows, taskViewPaneBoxes } from './screen-layout.js';
 import { SearchInput } from './search-input.js';
 import { useStagePicker } from './stage-picker/use-stage-picker.js';
@@ -548,10 +547,15 @@ export function App({
   const boardLinks = ({ taskId, gate }: GateTarget) =>
     gateBoardLinks(gate, name => localBoardUrl({ taskId, taskDir: app.paths.taskDir(taskId), name }, webUrl));
 
-  /** Undefined while the gate panel or the message input has the keys, but for the gate tab's options, where the key works. */
+  /**
+   * Undefined while the gate panel or the message input has the keys, but for the gate tab's options, where the key
+   * works. While the talk pane takes the message key, the key that replies does what the prompt's hint says.
+   */
   const promptFocusKey = (): string | undefined => {
     if (viewed === undefined) {
-      return gateActive || gateTalk.active ? undefined : keyBindings.firstKey('focus-prompt', 'dashboard');
+      const listKey = keyBindings.firstKey(talkShown ? 'reply' : 'focus-prompt', 'dashboard');
+
+      return gateActive || gateTalk.active ? undefined : listKey;
     }
 
     return gateFocus === 'options' ? keyBindings.firstKey('focus-prompt', 'gate-tab') : undefined;
@@ -1054,6 +1058,7 @@ export function App({
   };
 
   const gateTalkControl: GateTalkControl = {
+    shown: talkShown,
     noAgent: detailShown && !talkShown,
     focus: () => {
       if (!detailShown) {
@@ -1250,7 +1255,7 @@ export function App({
     } catch (error) {
       notifyError(errorMessage(error));
 
-      return error instanceof ResumeAfterSayError;
+      return false;
     } finally {
       refresh();
     }
@@ -1301,7 +1306,7 @@ export function App({
 
       return;
     }
-    sendLine(app, { purpose: 'reply', taskId: mode.taskId, text }, { notify, notifyError });
+    reportSent({ notify, notifyError }, () => replyToGate(app, { taskId: mode.taskId, text }));
     refresh();
   };
 
@@ -1316,7 +1321,7 @@ export function App({
   };
 
   const sendFromChat = (task: TaskState, text: string): boolean => {
-    const sent = sendLine(app, { purpose: 'talk', taskId: task.id, text }, { notify, notifyError });
+    const sent = reportSent({ notify, notifyError }, () => sayToAgent(app, { taskId: task.id, text }));
     if (sent) {
       briefSends.remember(task, { input: 'chat', text });
     }
@@ -1371,7 +1376,7 @@ export function App({
       scope: 'gate-talk',
       focused: talkFocused,
       accent: gateTalk.active,
-      focusKey: keyBindings.firstKey('gate-talk-focus', scope),
+      focusKey: keyBindings.firstKey('focus-prompt', scope) ?? keyBindings.firstKey('gate-talk-focus', scope),
       onSubmit: text => {
         const sent = sendFromChat(selected.task, text);
         if (sent) {

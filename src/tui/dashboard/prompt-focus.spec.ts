@@ -39,7 +39,7 @@ describe('settledPromptFocus', () => {
   it.each([
     { name: 'no reload took the task away', now: { ...afterReload(), beforeReload: undefined } },
     { name: 'the detail pane was hidden', now: { ...afterReload(), detailShown: false } },
-    { name: 'the task took no messages before the reload', now: afterReload('paused') },
+    { name: 'the task took no messages before the reload', now: afterReload('done') },
     { name: 'the task was not listed before the reload', now: { ...afterReload(), beforeReload: [] } },
   ])('is no prompt when $name', ({ now }) => {
     expect(settledPromptFocus(TYPING, now)).toBe(NO_PROMPT);

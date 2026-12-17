@@ -389,7 +389,7 @@ describe('a prompt left by the user', () => {
       return Promise.resolve({ taskId, steps: [], failed: false });
     });
 
-    await h.press('\u0010', 'x', 'x');
+    await h.press('\u0010', KEYS.esc, 'x', 'x');
     expect(h.app.cancel).toHaveBeenCalledOnce();
     expect(h.selectedTaskId()).toBe('T-002');
     expect(h.statusRow()).not.toContain('left the list');

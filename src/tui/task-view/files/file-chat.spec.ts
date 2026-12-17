@@ -6,7 +6,6 @@ import type { GateSource, TaskStatus } from '../../../tasks/task-state.js';
 import { FactoryError } from '../../../engine/errors.js';
 import { changedFile, changedHunk } from '../../../testing/changed-file-fixtures.js';
 import { agentRun, taskView } from '../../../testing/fake-factory-app.js';
-import { requiredValue } from '../../../testing/required-value.js';
 import {
   fileChatPlaceholder,
   fileChatRoute,
@@ -24,7 +23,7 @@ function fakeApp(options: { started?: boolean } = {}) {
   return {
     say: vi.fn<FactoryAppApi['say']>(() => 'stage'),
     reply: vi.fn<(taskId: string, text: string, source: GateSource) => void>(),
-    resume: vi.fn<(taskId: string) => void>(),
+    resume: vi.fn<FactoryAppApi['resume']>(),
     newTask: vi.fn(() => ({ task: taskView('T-041', { status: 'ready' }).task, started: options.started ?? false })),
   };
 }
@@ -100,25 +99,14 @@ describe('sendFileChat', () => {
     expect(words(result)).toBe('Replied to the review gate. The answer appears in Chat.  "why?"');
   });
 
-  it.each(['blocked', 'failed'] as const)('says, then resumes a %s task', status => {
+  it.each(['blocked', 'failed'] as const)('resumes a %s task once, with the message', status => {
     const app = fakeApp();
 
     const result = sendFileChat(app, request(status));
 
-    const resumeOrder = requiredValue(app.resume.mock.invocationCallOrder[0], 'call to resume');
-    expect(app.say.mock.invocationCallOrder[0]).toBeLessThan(resumeOrder);
+    expect(app.resume).toHaveBeenCalledExactlyOnceWith('T-012', { text: `${CONTEXT}: why?` });
+    expect(app.say).not.toHaveBeenCalled();
     expect(words(result)).toBe('Sent and resumed T-012. The answer appears in Chat.  "why?"');
-  });
-
-  it('does not resume a task that nothing would hear', () => {
-    const app = fakeApp();
-
-    app.say.mockImplementation(() => {
-      throw new FactoryError('Nothing would hear this');
-    });
-
-    expect(() => sendFileChat(app, request('blocked'))).toThrow('Nothing would hear this');
-    expect(app.resume).not.toHaveBeenCalled();
   });
 
   it('creates a follow-up task for a done task and says whether it started', () => {

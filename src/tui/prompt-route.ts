@@ -1,9 +1,12 @@
 import type { FactoryAppApi, SayTarget } from '../engine/engine-contracts.js';
+import type { TaskState, TaskStatus } from '../tasks/task-state.js';
 import type { KeyAction } from './key-bindings.js';
+import type { StatusReporter } from './key-feature.js';
 
-import { errorMessage, FactoryError } from '../engine/errors.js';
+import { errorMessage } from '../engine/errors.js';
+import { RESUMABLE_STATUSES } from '../engine/resume-stage.js';
 import { hearsBriefMessages } from '../tasks/brief-chat.js';
-import { isStopped, type TaskState, type TaskStatus } from '../tasks/task-state.js';
+import { sentMessage } from '../views/sent-message.js';
 
 /** How a message to a task is delivered; 'brief' goes to the agent that updates the brief of a queued task. */
 export type PromptRoute = 'brief' | 'reply' | 'say' | 'say-then-resume';
@@ -39,7 +42,7 @@ export function promptRoute(task: Pick<TaskState, 'kind' | 'runs' | 'status'>): 
   }
   const { status } = task;
 
-  return isStopped(status) ? 'say-then-resume' : ROUTES[status];
+  return RESUMABLE_STATUSES.has(status) ? 'say-then-resume' : ROUTES[status];
 }
 
 /** The status-row text for a message that say delivered to `target`. */
@@ -47,42 +50,58 @@ export function sentText(taskId: string, target: SayTarget): string {
   return target === 'brief' ? `Sent to ${taskId}; an agent updates its brief.` : `Sent to ${taskId}.`;
 }
 
-/** The message is queued and only the resume failed, so sending it again would queue it twice. */
-export class ResumeAfterSayError extends FactoryError {
-  constructor(taskId: string, cause: unknown) {
-    super(`Sent to ${taskId}, but it did not resume: ${errorMessage(cause)}`, { cause });
+/** A message a person typed to a task. */
+export interface TaskMessage {
+  readonly taskId: string;
+  readonly text: string;
+}
+
+/** Answers the task's gate with the text, which moves the task on; returns the status-row text. */
+export function replyToGate(app: Pick<FactoryAppApi, 'reply'>, { taskId, text }: TaskMessage): string {
+  app.reply(taskId, text, 'tui');
+
+  return `Replied to ${taskId}.`;
+}
+
+/** Sends the text to the task's agent and leaves a gate open; returns the status-row text. */
+export function sayToAgent(app: Pick<FactoryAppApi, 'getTask' | 'say'>, { taskId, text }: TaskMessage): string {
+  const { task } = app.getTask(taskId);
+  const target = app.say(taskId, text);
+
+  return target === 'brief' ? sentText(taskId, target) : sentMessage(task);
+}
+
+/** Runs `send` and puts its text or its error on the status row. True when it was sent. */
+export function reportSent(status: StatusReporter, send: () => string): boolean {
+  try {
+    status.notify(send());
+
+    return true;
+  } catch (error) {
+    status.notifyError(errorMessage(error));
+
+    return false;
   }
 }
 
 /**
- * Sends the text per route and returns the status-row text. A blocked or failed task gets the text with say first,
- * so the resumed run carries it. Throws FactoryError from app, and ResumeAfterSayError when only the resume failed.
+ * Sends the text per route and returns the status-row text. A paused, blocked or failed task resumes with the text,
+ * which its next agent run gets. Throws FactoryError from app; nothing was sent then.
  */
 export function sendPrompt(
   app: Pick<FactoryAppApi, 'reply' | 'resume' | 'say'>,
-  request: { taskId: string; route: PromptRoute; text: string }
+  request: TaskMessage & { readonly route: PromptRoute }
 ): string {
   const { taskId, text } = request;
   switch (request.route) {
     case 'say-then-resume':
-      app.say(taskId, text);
-      resumeAfterSay(app, taskId);
+      app.resume(taskId, { text });
 
       return `Sent to ${taskId} and resumed it.`;
     case 'reply':
-      app.reply(taskId, text, 'tui');
-
-      return `Replied to ${taskId}.`;
+      return replyToGate(app, request);
     case 'brief':
     case 'say':
       return sentText(taskId, app.say(taskId, text));
-  }
-}
-
-function resumeAfterSay(app: Pick<FactoryAppApi, 'resume'>, taskId: string): void {
-  try {
-    app.resume(taskId);
-  } catch (error) {
-    throw new ResumeAfterSayError(taskId, error);
   }
 }

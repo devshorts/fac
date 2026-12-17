@@ -35,7 +35,7 @@ describe('TuiHarness', () => {
 
     expect(setInterval.mock.calls.map(([, delay]) => delay)).toContain(60_000);
     expect(h.statusRow().trim()).toBe('');
-    expect(h.footerRow()).toContain('m say');
+    expect(h.footerRow()).toContain('m message');
 
     await h.press('o');
     expect(h.statusRow()).toContain('Session closed (exit 0).');
@@ -44,7 +44,7 @@ describe('TuiHarness', () => {
   it('keeps a default when the prop is undefined', async () => {
     const h = await started({ appProps: { keyBindings: undefined, handoff: undefined } });
 
-    expect(h.footerRow()).toContain('m say');
+    expect(h.footerRow()).toContain('m message');
 
     await h.press('o');
     expect(h.statusRow()).toContain('Session closed (exit 0).');

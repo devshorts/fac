@@ -20,13 +20,7 @@ import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import { SplitFixture } from '../testing/split-fixture.js';
 import { UiConfigFixture } from '../testing/ui-config-fixture.js';
 import { initialGatePanel } from './gate-panel/gate-panel-state.js';
-import {
-  type DispatchedAction,
-  type KeyActionDeps,
-  keyActionHandlers,
-  sendLine,
-  type TuiControls,
-} from './key-actions.js';
+import { type DispatchedAction, type KeyActionDeps, keyActionHandlers, type TuiControls } from './key-actions.js';
 import { DEFAULT_KEY_BINDINGS, type KeyBindingSet } from './key-binding-set.js';
 import { EMPTY_EDITOR } from './line-editor.js';
 
@@ -402,7 +396,7 @@ describe('the keys of the talk pane', () => {
   it('t says at a gate that no agent hears a message', async () => {
     const h = harness();
     const taskId = taskWithStatus(h, 'awaiting_gate');
-    const gateTalk = new RecordingGateTalk(true);
+    const gateTalk = new RecordingGateTalk({ noAgent: true });
 
     const { controls } = await press(h, { taskId, action: 'gate-talk-focus', deps: { gateTalk } });
 
@@ -410,17 +404,18 @@ describe('the keys of the talk pane', () => {
     expect(controls.notices).toEqual([`${taskId} has no agent to talk to; reply or approve instead.`]);
   });
 
-  it.each([false, true])('t does nothing away from a gate, with noAgent %s', async noAgent => {
+  it('m gives the input the keys while the talk pane shows', async () => {
     const h = harness();
-    const gateTalk = new RecordingGateTalk(noAgent);
+    const gateTalk = new RecordingGateTalk({ shown: true });
 
     const { controls } = await press(h, {
-      taskId: taskWithStatus(h, 'running'),
-      action: 'gate-talk-focus',
+      taskId: taskWithStatus(h, 'awaiting_gate'),
+      action: 'focus-prompt',
       deps: { gateTalk },
     });
 
-    expect(gateTalk.focuses).toBe(0);
+    expect(gateTalk.focuses).toBe(1);
+    expect(controls.promptFocuses).toBe(0);
     expect(controls.notices).toEqual([]);
   });
 
@@ -589,7 +584,7 @@ describe('KeyActionDeps', () => {
 });
 
 describe('dashboard pane keys', () => {
-  it.each<TaskStatus>(['blocked', 'failed', 'awaiting_gate', 'running'])(
+  it.each<TaskStatus>(['paused', 'blocked', 'failed', 'awaiting_gate', 'running'])(
     'm focuses the prompt of a %s task',
     async status => {
       const h = harness();
@@ -612,16 +607,16 @@ describe('dashboard pane keys', () => {
     expect(controls.notices).toEqual([]);
   });
 
-  it('m says why there is nothing to message on a paused task', async () => {
+  it('m says why there is nothing to message on a done task', async () => {
     const h = harness();
-    const taskId = taskWithStatus(h, 'paused');
+    const taskId = taskWithStatus(h, 'done');
 
     const { controls } = await press(h, { taskId, action: 'focus-prompt' });
 
     expect(controls.promptFocuses).toBe(0);
 
     expect(controls.notices).toEqual([
-      `${taskId} is paused; m messages a queued, blocked, failed, gated or running task.`,
+      `${taskId} is done; m messages a queued, paused, blocked, failed, gated or running task.`,
     ]);
   });
 
@@ -670,13 +665,13 @@ describe('dashboard pane keys', () => {
 describe('status text that names a key', () => {
   it('names the first remapped key', async () => {
     const h = harness();
-    const paused = taskWithStatus(h, 'paused');
+    const done = taskWithStatus(h, 'done');
     const firstKey = dashboardKeys(customKeys({ dashboard: { 'focus-prompt': ['ctrl+o', 'O'] } }));
 
-    const message = await press(h, { taskId: paused, action: 'focus-prompt', deps: { firstKey } });
+    const message = await press(h, { taskId: done, action: 'focus-prompt', deps: { firstKey } });
 
     expect(message.controls.notices).toEqual([
-      `${paused} is paused; ctrl+o messages a queued, blocked, failed, gated or running task.`,
+      `${done} is done; ctrl+o messages a queued, paused, blocked, failed, gated or running task.`,
     ]);
   });
 
@@ -1305,42 +1300,5 @@ describe('split keys', () => {
     expect(narrow.controls.splitNudges).toEqual([-1]);
     expect(widen.controls.splitNudges).toEqual([1]);
     expect(reset.controls.splitResets).toBe(1);
-  });
-});
-
-describe('sendLine', () => {
-  function recorder() {
-    const notices: string[] = [];
-    const errors: string[] = [];
-
-    return {
-      notices,
-      errors,
-      status: { notify: (text: string) => notices.push(text), notifyError: (text: string) => errors.push(text) },
-    };
-  }
-
-  it('sends the line, reports it and returns true', () => {
-    const h = harness();
-    const taskId = taskWithStatus(h, 'awaiting_gate');
-    const { notices, errors, status } = recorder();
-
-    const sent = sendLine(h.app, { purpose: 'reply', taskId, text: 'Keep it small.' }, status);
-
-    expect(sent).toBe(true);
-    expect(notices).toEqual([`Replied to ${taskId}.`]);
-    expect(errors).toEqual([]);
-    expect(inboxTypes(h, taskId)).toContain('reply');
-  });
-
-  it('reports the error and returns false when the send fails', () => {
-    const h = harness();
-    const { notices, errors, status } = recorder();
-
-    const sent = sendLine(h.app, { purpose: 'talk', taskId: 'T-999', text: 'hello' }, status);
-
-    expect(sent).toBe(false);
-    expect(notices).toEqual([]);
-    expect(errors).toHaveLength(1);
   });
 });

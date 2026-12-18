@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { TaskState } from './task-state.js';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { baseBranchOf, stackChain, type StackStep, stackStep } from './task-stack.js';
+import { baseBranchOf, type BelowRule, siblingBelow, stackChain, type StackStep, stackStep } from './task-stack.js';
 
 const { task } = EngineFixtures;
 
@@ -140,5 +140,31 @@ describe('stackChain', () => {
     const landed = { ...middle, stack: { ...stackOn('T-002'), landed: true } };
 
     expect(chainIds(bottom, [bottom, landed])).toEqual(['T-002']);
+  });
+});
+
+describe('siblingBelow', () => {
+  const unfinished: BelowRule = { among: sibling => sibling.status !== 'done', accepts: () => true };
+  const self = task({ id: 'T-004', parent: 'T-001', dependsOn: ['T-002', 'T-003', 'T-009'] });
+  const first = task({ id: 'T-002', parent: 'T-001' });
+  const second = task({ id: 'T-003', parent: 'T-001' });
+  const stranger = task({ id: 'T-009' });
+
+  it('is the one sibling that is not done', () => {
+    expect(siblingBelow(self, [{ ...first, status: 'done' }, second, stranger, self], unfinished)?.id).toBe('T-003');
+  });
+
+  it('is undefined while two siblings are not done, and once all are', () => {
+    expect(siblingBelow(self, [first, second, stranger, self], unfinished)).toBeUndefined();
+
+    const done = [first, second].map(sibling => ({ ...sibling, status: 'done' as const }));
+    expect(siblingBelow(self, [...done, stranger, self], unfinished)).toBeUndefined();
+  });
+
+  it('is undefined for a dependency outside the family', () => {
+    const { parent: _parent, ...orphan } = self;
+
+    expect(siblingBelow({ ...self, dependsOn: ['T-009'] }, [stranger, self], unfinished)).toBeUndefined();
+    expect(siblingBelow({ ...orphan, dependsOn: ['T-009'] }, [stranger, orphan], unfinished)).toBeUndefined();
   });
 });

@@ -1,6 +1,5 @@
 import type { Workflow } from '../config/schema.js';
 
-import { siblingBelow } from './task-family.js';
 import { isOpen, type TaskState } from './task-state.js';
 
 /** Where a task's branch belongs before its next stage. */
@@ -12,6 +11,13 @@ export type StackStep =
   | { kind: 'follow'; below: Pick<TaskState, 'branch' | 'id'> }
   /** Off the branch below, onto the workflow's base branch. */
   | { kind: 'leave' };
+
+export interface BelowRule {
+  /** Which sibling dependencies count; the task below is the only one counted. */
+  among: (sibling: TaskState) => boolean;
+  /** What the only counted sibling must satisfy to sit below. */
+  accepts: (sibling: TaskState) => boolean;
+}
 
 export interface StackStepInput {
   task: TaskState;
@@ -26,9 +32,23 @@ export function baseBranchOf(task: Pick<TaskState, 'stack'>, workflow: Pick<Work
 
 /** The one unfinished sibling dependency, when it is open and its branch is published, so a task can build on it. */
 export function siblingToBuildOn({ task, tasks, isPublished }: StackStepInput): TaskState | undefined {
-  const below = siblingBelow(task, tasks);
+  return siblingBelow(task, tasks, {
+    among: sibling => sibling.status !== 'done',
+    accepts: sibling => isOpen(sibling) && isPublished(sibling),
+  });
+}
 
-  return below !== undefined && isOpen(below) && isPublished(below) ? below : undefined;
+/** The only sibling in task.dependsOn that rule.among keeps, when rule.accepts holds; undefined without a parent. */
+export function siblingBelow(task: TaskState, tasks: readonly TaskState[], rule: BelowRule): TaskState | undefined {
+  const { parent, dependsOn } = task;
+  if (parent === undefined) {
+    return undefined;
+  }
+
+  const counted = tasks.filter(other => other.parent === parent && dependsOn.includes(other.id) && rule.among(other));
+  const below = counted.length === 1 ? counted[0] : undefined;
+
+  return below !== undefined && rule.accepts(below) ? below : undefined;
 }
 
 /**
@@ -74,17 +94,12 @@ function walk(start: TaskState, next: (from: TaskState) => TaskState | undefined
 }
 
 function stackedBelow(task: TaskState, tasks: readonly TaskState[]): TaskState | undefined {
-  const { dependsOn, parent, stack } = task;
+  const { stack } = task;
   if (stack !== undefined) {
     return tasks.find(other => other.id === stack.taskId);
   }
-  if (parent === undefined) {
-    return undefined;
-  }
 
-  const siblings = tasks.filter(other => other.parent === parent && dependsOn.includes(other.id));
-
-  return siblings.length === 1 && siblings[0]?.status === 'done' ? siblings[0] : undefined;
+  return siblingBelow(task, tasks, { among: () => true, accepts: sibling => sibling.status === 'done' });
 }
 
 function stackedAbove(task: TaskState, tasks: readonly TaskState[]): TaskState | undefined {

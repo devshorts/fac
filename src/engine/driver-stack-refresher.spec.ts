@@ -135,10 +135,13 @@ describe('StackRefresher when the branch below changes', () => {
   it('does not run setup again when nothing changed', async () => {
     const stacked = await StackedTasks.create();
     await stacked.buildAbove();
+    const head = headAbove(stacked);
 
     const landed = await stacked.nextStage(stacked.above.id);
 
     expect(stacked.setupRuns(landed)).toBe(1);
+    expect(headAbove(stacked)).toBe(head);
+    expect(stacked.h.taskFile(landed.id, 'driver.log')).not.toContain(`put ${landed.branch} on`);
   });
 
   it('follows a force-push that rewrites the branch', async () => {
@@ -165,6 +168,43 @@ describe('StackRefresher when the branch below changes', () => {
 
     expect(moved.baseRef).toBe(first);
     expect(stacked.subjectsAbove('main')).toEqual(['add page', 'add api']);
+  });
+});
+
+describe('StackRefresher while the branch below stands still', () => {
+  it('takes over an edit on GitHub and a later push passes', async () => {
+    const stacked = await StackedTasks.create();
+    const { h, below } = stacked;
+    await stacked.buildAbove();
+    const unseen = editOnGitHub(stacked, { 'web.txt': 'edit\n' });
+
+    const moved = await stacked.nextStage(stacked.above.id);
+
+    expect(headAbove(stacked)).toBe(unseen);
+    expect(stacked.originHead(moved)).toBe(headAbove(stacked));
+    expect(moved).toMatchObject({ baseRef: stacked.originHead(below), stack: { landed: false } });
+    expect(stacked.setupRuns(moved)).toBe(2);
+    expect(() => h.worktreeGit(moved, 'push', '-q', 'origin', moved.branch)).not.toThrow();
+  });
+
+  it('stays on main after GitHub rebased it before the task below is done', async () => {
+    const stacked = await StackedTasks.create();
+    const { h } = stacked;
+    await stacked.buildAbove();
+    const merged = stacked.mergeBelowOnGitHub();
+    const rebased = stacked.rebaseAboveOnGitHub();
+
+    const moved = await stacked.nextStage(stacked.above.id);
+
+    expect(headAbove(stacked)).toBe(rebased);
+    expect(stacked.originHead(moved)).toBe(rebased);
+    expect(moved.baseRef).toBe(merged);
+    expect(moved).not.toHaveProperty('stack');
+    expect(moved.branchMoved).toBe(true);
+    expect(stacked.subjectsAbove(merged)).toEqual(['add page']);
+
+    const push = ['push', '-q', '--force-with-lease', '--force-if-includes', 'origin', moved.branch];
+    expect(() => h.worktreeGit(moved, ...push)).not.toThrow();
   });
 });
 

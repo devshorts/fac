@@ -220,6 +220,10 @@ export class StackRefresher {
     if (isLeaving && this.deps.git.isAncestor(this.worktree(task), { ancestor: upstream, descendant: tip })) {
       return { kind: 'updated', baseRef: upstream, stack: undefined, moved: true };
     }
+    const onBase = isLeaving ? undefined : this.rebasedOntoBase(task, tip);
+    if (onBase !== undefined) {
+      return { kind: 'updated', baseRef: onBase, stack: undefined, moved: true };
+    }
 
     try {
       return { ...this.replayOnto(task, target, { tip, upstream }), moved: true };
@@ -236,15 +240,30 @@ export class StackRefresher {
 
   private putOn(task: TaskState, target: Target): StackRefresh {
     const tip = this.fetch(task, target.branch);
-    if (task.stack !== undefined && target.step.kind === 'follow' && tip === task.baseRef) {
-      return { kind: 'kept' };
-    }
-
-    if (task.stack !== undefined && this.adoptRemote(task)) {
-      return this.putAdoptedOn({ ...task, stack: task.stack }, target, tip);
+    if (task.stack !== undefined) {
+      if (this.adoptRemote(task)) {
+        return this.putAdoptedOn({ ...task, stack: task.stack }, target, tip);
+      }
+      if (target.step.kind === 'follow' && tip === task.baseRef) {
+        return { kind: 'kept' };
+      }
     }
 
     return this.replayOnto(task, target, { tip, upstream: this.forkPoint(task, target, tip) });
+  }
+
+  /** The commit HEAD shares with the base branch when GitHub rebased HEAD off the branch below onto it; else undefined. */
+  private rebasedOntoBase(task: TaskState, tip: string): string | undefined {
+    const { git, config } = this.deps;
+    const cwd = this.worktree(task);
+    if (git.isAncestor(cwd, { ancestor: tip, descendant: 'HEAD' })) {
+      return undefined;
+    }
+
+    const baseHead = this.fetch(task, config.workflow.baseBranch);
+    const onBase = git.mergeBase(cwd, 'HEAD', [baseHead]);
+
+    return git.isAncestor(cwd, { ancestor: onBase, descendant: tip }) ? undefined : onBase;
   }
 
   private replayOnto(task: TaskState, target: Target, { tip, upstream }: { tip: string; upstream: string }): Updated {

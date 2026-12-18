@@ -81,6 +81,17 @@ export class StackedTasks {
     return { head, baseRef, baseBranch };
   }
 
+  /** Squash-merges the branch below into origin's main and leaves its task open; returns the merge commit. */
+  mergeBelowOnGitHub(): string {
+    const { repo } = this.h;
+    const clone = repo.cloneOrigin();
+    repo.gitIn(clone, 'merge', '-q', '--squash', `origin/${this.below.branch}`);
+    repo.gitIn(clone, 'commit', '-q', '-m', 'add api (#1)');
+    repo.gitIn(clone, 'push', '-q', 'origin', 'main');
+
+    return repo.originGit('rev-parse', 'main');
+  }
+
   newPart(title: string, { parent, after }: { parent: string; after: string[] }): string {
     return this.h.app.newTask({ title, brief: 'A part.', hold: { source: 'cli' }, after, parent }).task.id;
   }
@@ -132,14 +143,10 @@ export class StackedTasks {
 
   /** Squash-merges the branch below into origin's main and finishes its task; returns the merge commit. */
   squashMergeBelow(): string {
-    const { repo, store } = this.h;
-    const clone = repo.cloneOrigin();
-    repo.gitIn(clone, 'merge', '-q', '--squash', `origin/${this.below.branch}`);
-    repo.gitIn(clone, 'commit', '-q', '-m', 'add api (#1)');
-    repo.gitIn(clone, 'push', '-q', 'origin', 'main');
-    store.save({ ...this.below, status: 'done' });
+    const merged = this.mergeBelowOnGitHub();
+    this.h.store.save({ ...this.below, status: 'done' });
 
-    return repo.originGit('rev-parse', 'main');
+    return merged;
   }
 
   /** Subjects of the commits of the task above since `base`, newest first. */

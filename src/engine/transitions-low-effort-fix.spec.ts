@@ -62,6 +62,7 @@ describe('low-effort fixes across transitions', () => {
       status: 'ready',
       lowEffortFixes: { build: 'active' },
     });
+
     expect(secondConflict).toMatchObject({ stage: 'build', status: 'ready', lowEffortFixes: { build: 'active' } });
   });
 

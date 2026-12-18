@@ -72,6 +72,7 @@ describe('low-effort fixes of a task', () => {
     const afterFailure = settleLowEffortFix(
       startLowEffortFix(EngineFixtures.task({ stage: 'build' }), workflowWith(), FIX)
     );
+
     const firstConflict = startLowEffortFix(afterFailure, workflowWith(), CONFLICT_FIX);
     const afterFirstConflict = settleLowEffortFix(firstConflict);
     const secondConflict = startLowEffortFix(afterFirstConflict, workflowWith(), CONFLICT_FIX);

@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+import type { RunnerKind } from '../config/schema.js';
+
 /** Task-folder file that carries events to the task's driver and its brief agent. */
 export const INBOX_FILE = 'inbox.jsonl';
 
@@ -102,5 +104,9 @@ export class FactoryPaths {
   /** Names the task that runs an exclusive stage; shared by every task of the repo. */
   turnLockFile(stage: string): string {
     return path.join(this.tasksDir, `${stage}.turn.lock`);
+  }
+
+  usageResetFile(runner: RunnerKind): string {
+    return path.join(this.tasksDir, `usage-${runner}.reset`);
   }
 }

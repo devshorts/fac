@@ -279,6 +279,13 @@ any runner, so a stage can start on a local model and end on a frontier one.
 
 Small tasks skip the plan stage, so fac does not check them. It does not compare the finished change with the cap.
 
+### Provider usage limits
+
+When Claude rejects a run and reports a reset time, fac records that time for the repo. Persona runs
+using the same runner wait until the reset and retry automatically. The run log shows the retry time.
+A waiting driver keeps its task slot and responds to pause and stop. The wait does not count toward
+the next attempt's time limit. Without a reset time, fac reports the failure as usual.
+
 ### Spend and time limits
 
 `limits` stops an agent run, or a whole task, that costs too much or takes too long. Every key is optional, and the
@@ -944,7 +951,9 @@ model ids. Pin the ids, or Claude Code picks older models.
 ## Tests
 
 `pnpm test` runs one suite at a time across the worktrees of this repo: a second run waits until the first ends, or
-starts anyway after 7 minutes. `pnpm exec vitest run <file>` does not wait.
+starts anyway after 7 minutes. A waiting suite prints the holder's process ID when available, then the
+wait in milliseconds and whether it acquired the lock. `pnpm test:changed` selects specs against
+`origin/main`. Changing the checkout's own `.factory` files triggers the full suite. `pnpm exec vitest run <file>` does not wait.
 
 ## Live tests
 

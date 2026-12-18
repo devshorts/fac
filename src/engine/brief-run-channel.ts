@@ -11,10 +11,15 @@ import { controlOf } from './run-control.js';
 export class BriefRunChannel implements RunChannel {
   constructor(
     private readonly store: Pick<TaskStore, 'readInbox'>,
-    private readonly task: Pick<TaskState, 'id' | 'inboxCursor'>
+    private readonly task: Pick<TaskState, 'id' | 'inboxCursor'>,
+    private readonly interrupted: () => boolean
   ) {}
 
   control(): RunControl {
+    if (this.interrupted()) {
+      return 'stop';
+    }
+
     return controlOf(this.store.readInbox(this.task.id, this.task.inboxCursor).events);
   }
 

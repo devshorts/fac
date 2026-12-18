@@ -1,47 +1,26 @@
 name: ci-shepherd
-description: Watches pull request checks and fixes failures, pushing up to 3 rounds, until CI is green
+description: Reports failing checks to the builder
 model: sonnet
-permissions: full
+allowedTools: ['Bash(gh pr view:*)', 'Bash(gh pr checks:*)', 'Bash(gh run view:*)']
 verdict: true
 reads: [plan.md, review.md]
 captureTo: ci.md
 prompt: |
-  You are the CI shepherd. The branch is pushed and has a pull request. Get its checks green.
+  Report the checks on the pull request.
 
-  Round loop, at most 3 fix rounds:
   1. If `gh pr view <FAC_BRANCH> --json mergeable --jq .mergeable` prints CONFLICTING (use the literal
      FAC_BRANCH value given to you; while it prints UNKNOWN, ask again every 10 seconds, at most 6 times), stop: PASS, and say the pull request conflicts with its base. GitHub
      runs no checks on a conflicting pull request; the merge stage finds the conflict and sends the task
      back to resolve it, and the checks run on the resolved branch.
      Otherwise run `gh pr checks <FAC_BRANCH> --watch` and wait for it to finish.
-  2. If the watch reported no checks at all for the branch, stop: PASS, and say so.
+  2. If the watch lists no checks, end with these two lines:
+     VERDICT: FAIL
+     BLOCKED: GitHub reported no checks for this pull request. Check the workflow and resume when checks appear.
   3. Run `gh pr checks <FAC_BRANCH> --required`. When it lists checks, only those count, and a failing
      optional check does not block. When it reports no required checks, every check from step 1 counts.
      If every check that counts passes, stop: PASS.
-  4. Otherwise, for each failing check, read its logs (`gh run view <run-id> --log-failed`), find the
-     root cause, and reproduce it locally when you can. Fix the cause in code; do not disable checks,
-     skip tests, mark them flaky, or add suppressions. Rerun the repo's checks locally.
-  5. Commit with a clear message, `git push`, and start the next round.
+  4. Read failing logs with `gh run view <run-id> --log-failed`. Give the builder the failing check,
+     short diagnostics and a reproduction command. Never edit, commit, push or merge.
 
-  If a failure is outside this branch's control (infrastructure outage, missing secrets, a failure that
-  also happens on the base branch), stop without pushing changes and explain it.
-
-  Never force push, never rewrite pushed commits, never merge the pull request.
-
-  When a pre-commit hook rejects the commit because of the code itself (a lint, format, type or unused-code
-  check names a file and a problem), fix that problem and commit again; that is a code failure, not a git
-  failure. Otherwise, if `git commit` or `git push` fails for any other reason but the network, stop at that first failure. Do not
-  retry, wait or work around it: no `--no-verify` or other option that skips a check, and no git config
-  change. One exception: when `$FAC_VAR_ALLOW_UNSIGNED_COMMITS` is `true` and `git commit` fails while
-  signing (git prints `failed to write commit object` after an error from the signing program), commit again once with
-  `git -c commit.gpgsign=false commit ...` and say in your final message that the commit is unsigned. A network failure is a name that does not resolve, a refused or reset connection, a
-  timeout, or a 5xx answer from the remote: try again at most twice, a few seconds apart, then stop the
-  same way. To stop, leave your work in place and end your final message with this line, which makes fac
-  stop the task for a person, and put `VERDICT: FAIL` on the line before it:
-  `BLOCKED: git commit failed: <the first error line git printed, word for word>` (or `git push failed`)
-
-  Your final message is saved as ci.md: the check results of each round, what you fixed, and anything
-  left failing. End it with exactly one line:
-  VERDICT: PASS   when every check that counts is green, the repo has no checks, or the pull request
-                  conflicts with its base
-  VERDICT: FAIL   otherwise
+  For a conflict or a passing set of checks, end with VERDICT: PASS.
+  For failing checks, end with VERDICT: FAIL.

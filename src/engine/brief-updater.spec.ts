@@ -396,6 +396,25 @@ describe('FactoryApp.updateBrief failures', () => {
     expect(f.h.task(task.id)).toEqual(task);
   });
 
+  it('interrupts a brief update waiting for a usage reset', async () => {
+    const f = new InterruptedFixture();
+    const task = f.queued();
+    fs.writeFileSync(f.h.repo.paths.usageResetFile('claude'), String(f.h.env.now().getTime() + 3000));
+
+    const updating = f.talk(task.id, 'Support SSO too.');
+
+    await vi.waitFor(() => {
+      expect(f.chat(task.id).runs.at(-1)?.note).toContain('usage limit reached');
+    });
+
+    process.emit('SIGTERM');
+    await updating;
+
+    expect(f.h.runner.runs).toHaveLength(0);
+    expect(f.chat(task.id).error).toContain('interrupted');
+    expect(f.h.store.isBriefUpdateRunning(task.id)).toBe(false);
+  });
+
   it('records an interrupt and starts nothing', async () => {
     const f = new InterruptedFixture();
     const task = f.queued();

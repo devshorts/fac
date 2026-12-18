@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { InboxEvent } from '../tasks/task-state.js';
 import type { ScriptedRun } from '../testing/fake-runner.js';
@@ -132,6 +133,50 @@ describe('TaskDriver messages after the last poll', () => {
 
     expect(done.runs[0]?.costUsd).toBe(0.53);
     expect(done.runs[1]?.costUsd).toBeCloseTo(0.18);
+  });
+
+  it('keeps the late message when interrupted during delivery', async () => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    const driver = h.driver();
+
+    h.runner.enqueue(doneBeforeEvent(h, task.id, { type: 'message', text: 'also do X' }), {
+      turns: [{ text: '', during: () => driver.interrupt() }],
+    });
+
+    await h.drive(task.id, driver);
+
+    expect(h.task(task.id)).toMatchObject({ status: 'paused', pendingFeedback: 'also do X' });
+  });
+
+  it.each(['pause', 'stop', 'interrupt'] as const)('keeps a late message on %s during a usage wait', async action => {
+    const h = harness({ stages: [buildStage] });
+    const task = h.newTask();
+    const driver = h.driver();
+
+    h.runner.enqueue({
+      ...doneRun,
+      after: () => {
+        fs.writeFileSync(h.repo.paths.usageResetFile('claude'), String(h.env.now().getTime() + 10000));
+        h.append(task.id, { type: 'message', text: 'also do X', at: h.at() });
+      },
+    });
+
+    const driving = h.drive(task.id, driver);
+
+    await vi.waitFor(() => {
+      expect(h.task(task.id).runs.at(-1)?.note).toContain('usage limit reached');
+    });
+
+    if (action === 'interrupt') {
+      await driver.interrupt();
+    } else {
+      h.append(task.id, { type: action, at: h.at() });
+    }
+    await driving;
+
+    expect(h.task(task.id)).toMatchObject({ status: 'paused', pendingFeedback: 'also do X' });
+    expect(h.runner.runs).toHaveLength(1);
   });
 
   it('keeps a late message as feedback with a note when its delivery fails', async () => {

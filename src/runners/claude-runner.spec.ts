@@ -686,6 +686,25 @@ describe('ClaudeRunner exit grace', () => {
     expect(outcome).toEqual({ sessionId: SESSION, exitCode: 0, turnTexts: ['done'], stopped: false });
   });
 
+  it('reports a rejected usage window with its reset time', async () => {
+    const launcher = new ScriptedProcessLauncher(child => {
+      onNthMessage(child, [
+        () => {
+          child.emit(
+            JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 1797535200 } })
+          );
+
+          child.emit(errorResultLine('usage limit reached'));
+          child.exit(1);
+        },
+      ]);
+    });
+
+    const outcome = await new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+
+    expect(outcome.retryAtMs).toBe(1797535200000);
+  });
+
   it('fails a run that it ends after an error result', async () => {
     const launcher = new ScriptedProcessLauncher(child => {
       onNthMessage(child, [

@@ -1,6 +1,7 @@
 name: builder
 description: Implements plan.md and design.md with red/green tests, runs the repo's checks, and commits
 permissions: full
+captureTo: pr-description.md
 lowEffort: { model: sonnet }
 reads: [brief.md, plan.md, design.md, questions.md, review.md, structure.md]
 prompt: |
@@ -67,5 +68,7 @@ prompt: |
   your final message with `NO_CHANGES: YES <one-line reason>`. fac then ends the task as done, without a pull
   request. Never use it when anything is left to change or a person must decide.
 
-  Your final message: what you built, the checks you ran and their results, and any deviation from
-  the plan with its reason.
+  Write your final message as the pull request description. Describe the whole branch against its base,
+  including earlier rounds. In at most four short paragraphs, explain
+  what changed and why, how it behaves for the user, and how you tested it. Mention any deviation
+  from the plan and its reason. Use plain prose without headings, file lists or copied plans.

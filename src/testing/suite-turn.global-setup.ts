@@ -17,8 +17,13 @@ export default async function holdSuiteTurn(): Promise<() => void> {
     isPidAlive: probePid,
     env: systemEnv,
     timers: systemTimerScheduler,
-    onWait: lockPath => {
-      process.stdout.write(`Another test run of this repo holds ${lockPath}; waiting for it to end.\n`);
+    onWait: (lockPath, ownerPid) => {
+      process.stdout.write(`Test process ${ownerPid ?? 'unknown'} holds ${lockPath}; waiting for it to end.\n`);
+    },
+    onWaitEnd: ({ waitMs, acquired }) => {
+      process.stdout.write(
+        `Test lock wait ${waitMs}ms. ${acquired ? 'Acquired lock.' : 'Timed out, running without lock.'}\n`
+      );
     },
   }).take();
 

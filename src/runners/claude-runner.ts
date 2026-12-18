@@ -69,6 +69,7 @@ class ClaudeRun {
   private readonly log: RunLog;
   private pauseRequested = false;
   private readonly request: RunRequest;
+  private resetMs: number | undefined;
   private resumeFailure: ResumeFailure | undefined;
   private readonly scheduler: TimerScheduler;
   private readonly seenResults = new Set<string>();
@@ -120,6 +121,7 @@ class ClaudeRun {
       const resumeFailure = this.failedResume();
 
       return {
+        ...(this.lastResultIsError && this.resetMs !== undefined ? { retryAtMs: this.resetMs } : {}),
         sessionId: this.sessionId,
         exitCode: this.finalExitCode(exitCode),
         turnTexts: this.turnTexts,
@@ -231,6 +233,11 @@ class ClaudeRun {
   private handleLine(raw: string): void {
     this.log.append(raw);
     const line = parseClaudeLine(raw);
+    if (line.kind === 'usage-window') {
+      this.resetMs = line.resetMs;
+
+      return;
+    }
     if (line.kind === 'keep_alive') {
       return;
     }

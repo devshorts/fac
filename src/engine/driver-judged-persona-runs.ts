@@ -150,7 +150,13 @@ export class JudgedPersonaRuns {
       }
 
       try {
-        const { outcome, limit } = await this.deps.personaRuns.chat({ ...input, text: messages.join('\n\n') });
+        const text = messages.join('\n\n');
+        const { outcome, limit } = await this.deps.personaRuns.chat({ ...input, text, late: true });
+        if (outcome.stopped) {
+          channel.returnUndelivered({ texts: messages });
+
+          return limit;
+        }
         if (outcome.resumeFailure !== undefined) {
           channel.returnUndelivered({ texts: messages, reason: RESUME_FAILURE_REASONS[outcome.resumeFailure] });
 

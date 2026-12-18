@@ -16,6 +16,7 @@ class TurnQueue {
   readonly lockPath: string;
 
   readonly onWait = vi.fn();
+  readonly onWaitEnd = vi.fn();
   get failedTries(): number {
     return this.timers.scheduledCount;
   }
@@ -48,6 +49,7 @@ class TurnQueue {
       pollMs: POLL_MS,
       maxWaitMs: MAX_WAIT_MS,
       onWait: this.onWait,
+      onWaitEnd: this.onWaitEnd,
     });
   }
 }
@@ -98,6 +100,7 @@ describe('SuiteTurn', () => {
     queue.retry();
 
     await expect(second).resolves.toBeUndefined();
+    expect(queue.onWaitEnd).toHaveBeenCalledExactlyOnceWith({ waitMs: 1000, acquired: false });
     expect(JSON.parse(fs.readFileSync(queue.lockPath, 'utf8'))).toMatchObject({ pid: 1 });
   });
 
@@ -124,6 +127,7 @@ describe('SuiteTurn', () => {
     queue.retry();
     await second;
 
-    expect(queue.onWait).toHaveBeenCalledExactlyOnceWith(queue.lockPath);
+    expect(queue.onWait).toHaveBeenCalledExactlyOnceWith(queue.lockPath, 1);
+    expect(queue.onWaitEnd).toHaveBeenCalledExactlyOnceWith({ waitMs: 1000, acquired: true });
   });
 });

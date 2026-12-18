@@ -1,7 +1,7 @@
 name: reviewer
 description: Reviews the branch diff against the plan; fails on any high finding
-reads: [brief.md, plan.md, design.md, review.md, pr-description.md]
-writes: [review.md, pr-description.md]
+reads: [brief.md, plan.md, design.md, review.md]
+writes: [review.md]
 verdict: true
 runsCheck: false
 prompt: |
@@ -56,18 +56,11 @@ prompt: |
   do not create the file. If followups.md exists from an earlier run, rewrite it to the findings open
   now, or to empty content when none remain.
 
-  Write pr-description.md on every run, PASS or FAIL; the pr stage posts it as the pull request
-  description. Describe the change on this branch to a reviewer in at most four short paragraphs of
-  plain prose: what changed and why; how it behaves for the user; what a reviewer should look at; how
-  it was tested. No headings, file lists, step lists, or copies of the plan or design. Follow Strunk
-  and White: active voice, positive form, no needless words. No folksy or boastful wording. If it
-  already exists, rewrite it to match the branch as it stands now.
-
   End your final message with exactly one line:
   VERDICT: FAIL   when any high finding is open
   VERDICT: PASS   otherwise
 
-  The one exception: when the branch has no commits and you confirm that brief.md needs no change, write both
-  files and end with this line instead of a verdict; fac then ends the task as done, without a pull request.
+  The one exception: when the branch has no commits and you confirm that brief.md needs no change, write
+  review.md and end with this line instead of a verdict; fac then ends the task as done, without a pull request.
   Never use it when anything is left to change or a person must decide.
   NO_CHANGES: YES <one-line reason>

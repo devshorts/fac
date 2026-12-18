@@ -22,7 +22,8 @@ export interface SuiteTurnOptions {
   /** ms; default 420_000. */
   maxWaitMs?: number;
   /** Called once, when the first try fails. */
-  onWait: (lockPath: string) => void;
+  onWait: (lockPath: string, ownerPid: number | undefined) => void;
+  onWaitEnd: (result: { waitMs: number; acquired: boolean }) => void;
 }
 
 /** Lets one test run at a time start its suite. Waiting runs have no order. */
@@ -49,21 +50,26 @@ export class SuiteTurn {
   /** Undefined when maxWaitMs passed; the caller then runs without a turn. */
   async take(): Promise<DriverLock | undefined> {
     const { env, lockPath, onWait, pid, timers } = this.options;
-    const owner = { pid, startedAt: env.now().toISOString() };
+    const started = env.now();
+    const owner = { pid, startedAt: started.toISOString() };
     let turn: DriverLock | undefined;
-    let announced = false;
+    const wait = { announced: false };
 
     const takeLock = (): boolean => {
       turn = this.lock.acquire(owner);
-      if (turn === undefined && !announced) {
-        announced = true;
-        onWait(lockPath);
+      if (turn === undefined && !wait.announced) {
+        wait.announced = true;
+        onWait(lockPath, this.lock.owner()?.pid);
       }
 
       return turn !== undefined;
     };
 
     await pollUntil({ env, timers }, { until: takeLock, everyMs: this.pollMs, timeoutMs: this.maxWaitMs });
+
+    if (wait.announced) {
+      this.options.onWaitEnd({ waitMs: env.now().getTime() - started.getTime(), acquired: turn !== undefined });
+    }
 
     return turn;
   }

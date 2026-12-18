@@ -31,6 +31,7 @@ export interface ScriptedRun {
   /** Called after the runner's last poll of the channel, just before the run returns. */
   after?: () => void;
   exitCode?: number;
+  retryAtMs?: number;
   /** Returned as RunOutcome.tokens. */
   tokens?: RunTokens;
   /** Returned as RunOutcome.sessionCostUsd. */
@@ -176,6 +177,7 @@ export class FakeRunner implements AgentRunner {
       stopped,
       tokens: scripted.tokens,
       sessionCostUsd: scripted.sessionCostUsd,
+      retryAtMs: scripted.retryAtMs,
       ...(scripted.budgetReached === undefined ? {} : { budgetReached: scripted.budgetReached }),
       ...(scripted.note === undefined ? {} : { note: scripted.note }),
     });

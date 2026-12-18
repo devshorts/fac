@@ -12,6 +12,25 @@ import { personaEntries, runLimitsOf, type TaskSize } from './schema.js';
 const REPO_ROOT = path.dirname(packageDefaultsDir());
 
 describe("this repo's own .factory/factory.yaml", () => {
+  it('publishes before review so checks run during review and repairs return to build', () => {
+    const { workflow, personas } = loadFactoryConfig(new FactoryPaths(REPO_ROOT));
+
+    const names = workflow.stages.map(stage => stage.name);
+
+    expect(names.slice(names.indexOf('build'), names.indexOf('merge') + 1)).toEqual([
+      'build',
+      'pr',
+      'review',
+      'ci',
+      'merge',
+    ]);
+
+    expect(workflow.stages.find(stage => stage.name === 'ci')).toMatchObject({ onFail: 'build' });
+    expect(personas.get('reviewer')?.writes).toEqual(['review.md']);
+    expect(personas.get('ci-shepherd')?.permissions).toBe('task-files');
+    expect(personas.get('intake')?.prompt).toContain('localized fix');
+  });
+
   it('sets vars.check to the changed-only check and the build', () => {
     const config = loadFactoryConfig(new FactoryPaths(REPO_ROOT));
 

@@ -120,7 +120,14 @@ export class BriefUpdater {
     };
 
     const record = new TaskRecord({ store: { save }, paths, env, halted: () => false }, { ...task, runs });
-    const run = { record, channel: new BriefRunChannel(store, task), stage: BRIEF_CHAT_STAGE, persona };
+
+    const run = {
+      record,
+      channel: new BriefRunChannel(store, task, () => this.halted),
+      stage: BRIEF_CHAT_STAGE,
+      persona,
+    };
+
     const sessionId = runs.findLast(past => past.persona === persona.name && past.exitCode === 0)?.sessionId;
 
     if (sessionId !== undefined) {

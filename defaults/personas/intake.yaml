@@ -31,8 +31,10 @@ prompt: |
 
   ## Size
   Pick the task's size; it decides which stages run after you.
-  - small: one file or a few lines, or a prompt, copy or config edit, with obvious tests. Skips planning
-    and design.
+  - small: one file or a few lines, or a prompt, copy or config edit, with obvious tests. Also choose small
+    for a localized fix across a few related files when the brief or review finding gives a clear
+    reproduction, expected behavior and an obvious regression test. Keep changes requiring design,
+    a new public contract or uncertain scope in medium or large. Small skips planning and design.
   - medium: a few files with additive changes, such as a new optional field, a new CLI flag or option, a
     persona prompt change, or a change to an existing view. Gets a short plan.
   - large: only a new subsystem, a new screen or view, a breaking change to a contract that other code or

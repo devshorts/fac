@@ -1,5 +1,6 @@
 import type { FactoryConfig, Persona, RunnerKind } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
+import type { TimerScheduler } from '../env/timer-scheduler.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { AgentRunner, RunChannel, RunOutcome } from '../runners/runner.js';
 import type { NewInput } from '../tasks/task-state.js';
@@ -19,12 +20,14 @@ import { runCostUsd } from './run-cost.js';
 import { costLimitHit, type LimitHit, limitText, runBudgetUsd, RunClock } from './run-limits.js';
 import { findStage } from './stage-lookup.js';
 import { lastStageSession, type StageSession, stageSessions } from './stage-session.js';
+import { UsageWindow } from './usage-window.js';
 
 export interface PersonaRunDeps {
   paths: FactoryPaths;
   config: FactoryConfig;
   runners: Record<RunnerKind, AgentRunner>;
   env: RuntimeEnv;
+  timers: TimerScheduler;
 }
 
 export interface PersonaRunInput {
@@ -59,16 +62,46 @@ interface LiveRun {
 
 /** Starts one persona run, keeping its RunRecord in task.runs current from start to end. */
 export class PersonaRuns {
+  get undeliveredMessages(): readonly string[] {
+    return [...new Set(this.pendingDeliveries.values())];
+  }
+
+  private readonly pendingDeliveries = new Map<string, string>();
+
   constructor(private readonly deps: PersonaRunDeps) {}
 
   /** Resumes a finished session with one user turn; the state of the task is left to the caller. */
-  chat(
-    input: Omit<PersonaRunInput, 'newInput' | 'prompt' | 'resumeSessionId'> & { text: string; sessionId: string }
+  async chat(
+    input: Omit<PersonaRunInput, 'newInput' | 'prompt' | 'resumeSessionId'> & {
+      text: string;
+      sessionId: string;
+      late?: boolean;
+    }
   ): Promise<FinishedPersonaRun> {
-    const { text, sessionId, ...run } = input;
+    const { text, sessionId, late, ...run } = input;
+    if (late) {
+      this.pendingDeliveries.set(sessionId, text);
+    }
+
     const prompt = { systemPrompt: input.persona.prompt, firstMessage: text };
 
-    return this.run({ ...run, prompt, resumeSessionId: sessionId, newInput: 'chat' });
+    const finished = await this.run({ ...run, prompt, resumeSessionId: sessionId, newInput: 'chat' });
+    const { outcome, limit } = finished;
+    if (
+      late &&
+      !outcome.stopped &&
+      outcome.resumeFailure === undefined &&
+      limit === undefined &&
+      outcome.exitCode === 0
+    ) {
+      this.pendingDeliveries.delete(sessionId);
+    }
+
+    return finished;
+  }
+
+  clearDeliveries(): void {
+    this.pendingDeliveries.clear();
   }
 
   /** The stage's persona with the stage's reads and writes (config/stage-persona.ts). */
@@ -91,9 +124,63 @@ export class PersonaRuns {
   }
 
   async run(input: PersonaRunInput): Promise<FinishedPersonaRun> {
+    const settings = this.launchSettings(input);
+    const window = new UsageWindow(this.deps, settings.runner);
+
+    const channel: RunChannel = {
+      control: () => (input.record.halted ? 'stop' : input.channel.control()),
+      takeMessages: () => input.channel.takeMessages(),
+    };
+
+    const original = { ...input, channel };
+    let attemptInput = original;
+
+    for (;;) {
+      const finished = await this.attempt(attemptInput, window, settings);
+      const { outcome, limit } = finished;
+      if (outcome.stopped || outcome.exitCode === 0) {
+        return finished;
+      }
+
+      const scheduled = outcome.retryAtMs !== undefined && window.recordReset(outcome.retryAtMs);
+      if (limit !== undefined || channel.control() !== 'continue') {
+        return finished;
+      }
+
+      if (outcome.resumeFailure === 'session-missing' && attemptInput.resumeSessionId !== original.resumeSessionId) {
+        attemptInput = original;
+        continue;
+      }
+      if (!scheduled) {
+        return finished;
+      }
+
+      if (outcome.sessionId !== undefined && outcome.resumeFailure === undefined) {
+        attemptInput = {
+          ...original,
+          resumeSessionId: outcome.sessionId,
+          prompt: {
+            ...original.prompt,
+            firstMessage: 'Continue the task. Check existing work before repeating actions.',
+          },
+        };
+      }
+    }
+  }
+
+  /** The sessions of the stage's latest round (stage-session.ts). */
+  sessions(record: TaskRecord, stage: string): StageSession[] {
+    return stageSessions(record.state.runs, stage);
+  }
+
+  private async attempt(
+    input: PersonaRunInput,
+    window: UsageWindow,
+    settings: LaunchSettings
+  ): Promise<FinishedPersonaRun> {
     const { record, persona } = input;
     const { workflow } = this.deps.config;
-    const { runner, model, effort, escalatedAfter } = this.launchSettings(input);
+    const { runner, model, effort, escalatedAfter } = settings;
 
     const started = record.startRun({
       stage: input.stage,
@@ -114,11 +201,30 @@ export class PersonaRuns {
         new RunLog(started.logPath).appendNote(input.note);
       }
 
+      let runNote = input.note;
+
+      const available = await window.wait(input.channel, note => {
+        runNote = runNote === undefined ? note : [runNote, note].join('\n');
+        record.updateRun(started.runId, { note: runNote });
+        new RunLog(started.logPath).appendNote(note);
+      });
+
       const live: LiveRun = {
         runId: started.runId,
         clock: new RunClock(this.deps.env, runLimitsOf(workflow, input.stage).maxMinutes),
         budgetUsd: runBudgetUsd(record.state, workflow, input.stage),
       };
+
+      if (!available) {
+        return this.finish({ ...input, note: runNote }, live, {
+          sessionId: undefined,
+          exitCode: 143,
+          turnTexts: [],
+          stopped: true,
+          tokens: undefined,
+          sessionCostUsd: undefined,
+        });
+      }
 
       const outcome = await this.deps.runners[runner].run({
         cwd: this.deps.paths.absolute(record.state.worktree),
@@ -142,16 +248,11 @@ export class PersonaRuns {
         },
       });
 
-      return this.finish(input, live, outcome);
+      return this.finish({ ...input, note: runNote }, live, outcome);
     } catch (error) {
       record.endRun(started.runId, { exitCode: null });
       throw error;
     }
-  }
-
-  /** The sessions of the stage's latest round (stage-session.ts). */
-  sessions(record: TaskRecord, stage: string): StageSession[] {
-    return stageSessions(record.state.runs, stage);
   }
 
   /** Ends the run's record, then compares what the run took with the limits, since the task's cost includes it. */

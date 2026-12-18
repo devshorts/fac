@@ -247,15 +247,6 @@ stages:
     persona: builder
     limits: { maxCostUsd: 20, maxMinutes: 120 } # replaces limits.run for this stage
 
-  - name: review
-    description: Review the branch for structure, correctness and tests; any high finding sends the task back to build
-    personas:
-      - persona: structure-reviewer
-        sizes: [medium, large]
-      - persona: reviewer
-    onFail: build
-    maxLoops: 1
-
   - name: pr
     description: Rebase onto the base branch, push the branch, and open a pull request if none is open
     publishesBranch: true
@@ -325,9 +316,21 @@ stages:
         echo "the stack of $FAC_TASK_ID was not linked; the pull request stays on $FAC_BASE_BRANCH" >&2
       fi
 
+  - name: review
+    runsAfterConflict: true
+    description: Review the branch for structure, correctness and tests; any high finding sends the task back to build
+    personas:
+      - persona: structure-reviewer
+        sizes: [medium, large]
+      - persona: reviewer
+    onFail: build
+    maxLoops: 1
+
   - name: ci
-    description: Watch CI checks on the pull request and fix failures, up to 3 rounds, then wait for you to approve the merge unless its risk tier lets it through
+    description: Check the reviewed revision and send CI failures back through build and review
     persona: ci-shepherd
+    onFail: build
+    maxLoops: 1
     # This repo merges without a person; the shipped default is `gate: human`.
     gate: auto
     gateNote: 'The ci-shepherd passed (see ci.md). Approving merges PR #${FAC_PR_NUMBER}, based on ${FAC_BASE_BRANCH}, once the tasks it waits for are done, and deploys it.'

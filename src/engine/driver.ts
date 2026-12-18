@@ -383,7 +383,15 @@ export class TaskDriver {
     const { store, env } = this.deps;
     const task = store.load(taskId);
     if (task.status === 'ready' || task.status === 'running') {
-      store.save({ ...task, status: 'paused', note: INTERRUPTED_NOTE, updatedAt: env.now().toISOString() });
+      const pendingFeedback = joinTexts([task.pendingFeedback, ...this.personaRuns.undeliveredMessages]);
+
+      store.save({
+        ...task,
+        pendingFeedback,
+        status: 'paused',
+        note: INTERRUPTED_NOTE,
+        updatedAt: env.now().toISOString(),
+      });
     }
   }
 
@@ -456,6 +464,7 @@ export class TaskDriver {
       this.applyResult(record, result);
     }
     this.handOver(record, { stage, leftovers, deferred: step.deferred, deliveryFailure: channel.deliveryFailure });
+    this.personaRuns.clearDeliveries();
 
     return result;
   }

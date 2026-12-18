@@ -1,5 +1,6 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 
+import { rootedFactoryTrigger } from './src/testing/factory-trigger.js';
 import base from './vitest.config.js';
 
 // Spread rather than mergeConfig: mergeConfig concatenates the projects array.
@@ -12,7 +13,7 @@ export default defineConfig({
     // CI runs every spec, which also covers src/architecture.spec.ts reading every source file.
     forceRerunTriggers: [
       ...configDefaults.forceRerunTriggers,
-      '**/.factory/**',
+      rootedFactoryTrigger(import.meta.dirname),
       '**/defaults/**',
       '**/fixtures/**',
       '**/README.md',

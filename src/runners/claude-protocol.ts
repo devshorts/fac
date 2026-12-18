@@ -4,7 +4,7 @@ import type { RunRequest } from './runner.js';
 
 import { parseCheckCommand } from '../config/check-command.js';
 import { FactoryError } from '../engine/errors.js';
-import { nonNegativeNumberField, objectField, parseJsonObject, stringField } from './json-line.js';
+import { countField, nonNegativeNumberField, objectField, parseJsonObject, stringField } from './json-line.js';
 import { readTokenCounts, type TokenFieldMap } from './token-fields.js';
 
 export const TASK_FILES_TOOLS: readonly string[] = [
@@ -40,6 +40,7 @@ export type ClaudeArgsInput = Pick<
 export type ClaudeLine =
   | { kind: 'init'; sessionId: string }
   | { kind: 'keep_alive' }
+  | { kind: 'usage-window'; resetMs: number | undefined }
   | { kind: 'other'; sessionId: string | undefined }
   | {
       kind: 'result';
@@ -211,6 +212,15 @@ export function parseClaudeLine(raw: string): ClaudeLine {
   const type = stringField(record, 'type');
   if (type === 'system' && stringField(record, 'subtype') === 'init' && sessionId !== undefined) {
     return { kind: 'init', sessionId };
+  }
+  if (type === 'rate_limit_event') {
+    const info = objectField(record, 'rate_limit_info');
+    if (info !== undefined) {
+      const seconds = countField(info, 'resetsAt');
+      const rejected = stringField(info, 'status') === 'rejected';
+
+      return { kind: 'usage-window', resetMs: rejected && seconds !== undefined ? seconds * 1000 : undefined };
+    }
   }
   if (type === 'result') {
     return {

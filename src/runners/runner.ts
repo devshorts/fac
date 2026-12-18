@@ -54,6 +54,8 @@ export interface RunRequest {
 }
 
 export interface RunOutcome {
+  /** Provider usage window reset, in Unix milliseconds. */
+  retryAtMs?: number;
   /** undefined when the run ended before the CLI reported a session (e.g. agy exited before its init event). */
   sessionId: string | undefined;
   exitCode: number;

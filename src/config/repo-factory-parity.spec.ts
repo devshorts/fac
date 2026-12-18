@@ -43,9 +43,23 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
   delete parsed.vars?.autoMerge;
   const ci = parsed.stages.find(stage => stage.name === 'ci');
   if (ci !== undefined) {
+    delete ci.description;
+    delete ci.onFail;
+    delete ci.maxLoops;
     delete ci.gate;
     delete ci.gateByRisk;
     delete ci.runsAfterConflict;
+  }
+  const review = parsed.stages.find(stage => stage.name === 'review');
+  if (review !== undefined) {
+    delete review.runsAfterConflict;
+    parsed.stages.splice(parsed.stages.indexOf(review), 1);
+
+    parsed.stages.splice(
+      parsed.stages.findIndex(stage => stage.name === 'pr'),
+      0,
+      review
+    );
   }
   const build = parsed.stages.find(stage => stage.name === 'build');
   if (build !== undefined) {
@@ -80,25 +94,65 @@ describe("this repo's .factory against the shipped defaults", () => {
     expect(shipped.stages.find(stage => stage.name === 'ci')).toMatchObject({ gate: 'human', gateByRisk: true });
   });
 
-  it.each([
-    'planner',
-    'synthesizer',
-    'designer',
-    'ci-shepherd',
-    'structure-reviewer',
-    'reviewer',
-    'onboarder',
-    'layout-editor',
-  ])('keeps .factory/personas/%s.yaml identical to the shipped one', name => {
-    expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
+  it.each(['planner', 'synthesizer', 'designer', 'structure-reviewer', 'onboarder', 'layout-editor'])(
+    'keeps .factory/personas/%s.yaml identical to the shipped one',
+    name => {
+      expect(read(repoFactoryDir, `personas/${name}.yaml`)).toBe(read(defaultsDir, `personas/${name}.yaml`));
+    }
+  );
+
+  it('keeps the reviewer contract except for the description that the builder supplies', () => {
+    const local = loadFactoryConfig(new FactoryPaths(path.dirname(defaultsDir))).personas.get('reviewer');
+    const shipped = ShippedConfig.load().personas.get('reviewer');
+
+    expect(local?.prompt).toContain('VERDICT: FAIL');
+
+    expect(local).toEqual({
+      ...shipped,
+      prompt: local?.prompt,
+      reads: shipped?.reads.filter(file => file !== 'pr-description.md'),
+      writes: shipped?.writes.filter(file => file !== 'pr-description.md'),
+    });
+
+    expect(local?.prompt).not.toContain('pr-description.md');
   });
 
-  it('keeps .factory/personas/builder.yaml equal to the shipped one apart from its lowEffort block', () => {
-    const repoBuilder = YAML.parse(read(repoFactoryDir, 'personas/builder.yaml')) as Record<string, unknown>;
-    const { lowEffort, ...shared } = repoBuilder;
+  it('keeps the CI inputs and verdict while restricting the repo agent to reporting checks', () => {
+    const local = loadFactoryConfig(new FactoryPaths(path.dirname(defaultsDir))).personas.get('ci-shepherd');
+    const shipped = ShippedConfig.load().personas.get('ci-shepherd');
 
+    expect(shipped?.permissions).toBe('full');
+    expect(local?.prompt).toContain('BLOCKED: GitHub reported no checks');
+
+    expect(local?.prompt).toContain('Never edit, commit, push or merge.');
+
+    expect(local).toEqual({
+      ...shipped,
+      permissions: 'task-files',
+      allowedTools: ['Bash(gh pr view:*)', 'Bash(gh pr checks:*)', 'Bash(gh run view:*)'],
+      description: 'Reports failing checks to the builder',
+      prompt: local?.prompt,
+    });
+  });
+
+  it('keeps .factory/personas/builder.yaml equal to the shipped one apart from lowEffort and PR description capture', () => {
+    const repoBuilder = YAML.parse(read(repoFactoryDir, 'personas/builder.yaml')) as Record<string, unknown>;
+    const { lowEffort, captureTo, prompt, ...shared } = repoBuilder;
+
+    const { prompt: defaultPrompt, ...defaults } = YAML.parse(read(defaultsDir, 'personas/builder.yaml')) as Record<
+      string,
+      unknown
+    >;
+
+    expect(captureTo).toBe('pr-description.md');
     expect(lowEffort).toEqual({ model: 'sonnet' });
-    expect(shared).toEqual(YAML.parse(read(defaultsDir, 'personas/builder.yaml')));
+
+    expect(String(prompt).split('Write your final message')[0]).toBe(
+      String(defaultPrompt).split('Your final message:')[0]
+    );
+
+    expect(prompt).toContain('pull request description');
+    expect(shared).toEqual(defaults);
   });
 
   it.each(['intake', 'brief-editor', 'plan-critic'])(
@@ -131,7 +185,7 @@ describe.each([
   it('every persona with full permissions carries the stop rule', () => {
     const agents = personas.filter(persona => persona.permissions === 'full');
 
-    expect(agents.map(persona => persona.name)).toEqual(expect.arrayContaining(['builder', 'ci-shepherd']));
+    expect(agents.map(persona => persona.name)).toContain('builder');
 
     const rule = [
       'if `git commit` or `git push` fails for any other reason but the network, stop at that first failure',
@@ -160,7 +214,7 @@ describe.each([
 });
 
 describe("this repo's workflow graph", () => {
-  it('prints the repo workflow with one branch per size and its three loop-backs', () => {
+  it('prints the repo workflow with one branch per size and its four loop-backs', () => {
     const config = loadFactoryConfig(new FactoryPaths(path.dirname(defaultsDir)));
 
     const text = formatGraphText(buildWorkflowGraph({ workflow: config.workflow, personas: config.personas }));
@@ -174,6 +228,7 @@ describe("this repo's workflow graph", () => {
     for (const loop of [
       'review \u2500\u2500FAIL\u2500\u2500\u25ba build (max 1)',
       'pr \u2500\u2500FAIL\u2500\u2500\u25ba build (max 1)',
+      'ci \u2500\u2500FAIL\u2500\u2500\u25ba build (max 1)',
       'merge \u2500\u2500FAIL\u2500\u2500\u25ba build (max 1)',
     ]) {
       expect(text).toContain(loop);

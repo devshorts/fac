@@ -38,6 +38,7 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
   delete parsed.vars?.deploy;
   delete parsed.vars?.check;
   delete parsed.vars?.mergeCheck;
+  delete parsed.vars?.skipMergeChecks;
   delete parsed.vars?.allowUnsignedCommits;
   delete parsed.vars?.autoMerge;
   const ci = parsed.stages.find(stage => stage.name === 'ci');
@@ -59,7 +60,7 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
 }
 
 describe("this repo's .factory against the shipped defaults", () => {
-  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, maxParallel, pruneAfterDays, tui, limits, pathRules, riskPolicy, vars.deploy, vars.check, vars.mergeCheck, vars.allowUnsignedCommits, vars.autoMerge, the ci gate, gateByRisk and runsAfterConflict, build.limits, and intake.escalate', () => {
+  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, maxParallel, pruneAfterDays, tui, limits, pathRules, riskPolicy, vars.deploy, vars.check, vars.mergeCheck, vars.skipMergeChecks, vars.allowUnsignedCommits, vars.autoMerge, the ci gate, gateByRisk and runsAfterConflict, build.limits, and intake.escalate', () => {
     expect(sharedWorkflow(repoFactoryDir)).toEqual(sharedWorkflow(defaultsDir));
   });
 

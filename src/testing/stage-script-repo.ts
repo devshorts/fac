@@ -31,6 +31,8 @@ export interface StageScriptValues {
   mergeCheck?: string;
   /** vars.autoMerge */
   autoMerge?: string;
+  /** vars.skipMergeChecks */
+  skipMergeChecks?: string;
   /** vars.allowUnsignedCommits */
   allowUnsignedCommits?: string;
   /** The task touches a scope with checks, so FAC_VAR_CHECK also runs them. */
@@ -226,12 +228,13 @@ export class StageScriptRepo {
       check = workflow.vars.check ?? '',
       mergeCheck = workflow.vars.mergeCheck ?? '',
       autoMerge = workflow.vars.autoMerge ?? '',
+      skipMergeChecks = workflow.vars.skipMergeChecks ?? '',
       allowUnsignedCommits = workflow.vars.allowUnsignedCommits ?? '',
       hasScopes = false,
       branchMoved = false,
     } = values;
 
-    const vars = { ...workflow.vars, check, mergeCheck, autoMerge, allowUnsignedCommits };
+    const vars = { ...workflow.vars, check, mergeCheck, autoMerge, skipMergeChecks, allowUnsignedCommits };
     const configured = { ...workflow, setup, vars };
     const { cliArgv } = this;
     const task: TaskState = branchMoved ? { ...this.task, branchMoved } : this.task;

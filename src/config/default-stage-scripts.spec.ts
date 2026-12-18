@@ -434,6 +434,17 @@ describe('shipped merge stage', () => {
     expect(stage.repo.git('worktree', 'list', '--porcelain')).toBe(worktreesBefore);
   });
 
+  it('still fails on conflict when vars.skipMergeChecks is true', async () => {
+    commitConflictingChanges();
+    stage.gh.update({ prNumber: 7 });
+
+    const result = await stage.runStage('merge', { skipMergeChecks: 'true' });
+
+    expect(result.exitCode).not.toBe(0);
+    expect(parseRebaseConflict(result.tail)).toEqual(CONFLICT);
+    expect(mergeCalls()).toEqual([]);
+  });
+
   it('fails with the gh error when the pull request cannot be read', async () => {
     commitCleanChanges();
 
@@ -600,6 +611,35 @@ describe('shipped merge stage check', () => {
       `vars.mergeCheck and vars.check are empty, so nothing checked ${BRANCH} together with origin/main`
     );
 
+    expect(mergeCalls()).toEqual([mergeCall()]);
+  });
+
+  it('merges without running the checks when vars.skipMergeChecks is true, CI passed and the base moved', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7 });
+    stage.repo.advanceOriginMain(OTHER_TASK);
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, skipMergeChecks: 'true' });
+
+    expect(result.exitCode).toBe(0);
+    expect(checkRuns()).toBe(0);
+
+    expect(result.tail).toContain(
+      `vars.skipMergeChecks is true and CI passed, so nothing checked ${BRANCH} together with origin/main beyond conflicts`
+    );
+
+    expect(mergeCalls()).toEqual([mergeCall()]);
+  });
+
+  it('still checks the combination when vars.skipMergeChecks is true but no CI checks are reported', async () => {
+    commitCleanChanges();
+    stage.gh.update({ prNumber: 7, checks: 'none' });
+    stage.repo.advanceOriginMain(OTHER_TASK);
+
+    const result = await stage.runStage('merge', { check: CHECK_RUN, skipMergeChecks: 'true' });
+
+    expect(result.exitCode).toBe(0);
+    expect(checkRuns()).toBe(1);
     expect(mergeCalls()).toEqual([mergeCall()]);
   });
 

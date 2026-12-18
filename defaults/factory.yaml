@@ -194,6 +194,9 @@ vars:
   # checkout, so install what it needs if setup does not. CI ran against an older base, so this catches two
   # merges that break the base together. Leave empty to run `check` alone.
   mergeCheck: ''
+  # 'true' makes the merge stage skip mergeCheck and check when CI passed and the base moved after it; it still stops
+  # on a conflict and runs the checks of scopes. Leave empty to check the branch merged with the moved base.
+  skipMergeChecks: ''
   # 'true' makes the merge stage queue the merge with `gh pr merge --auto` and wait until GitHub merges
   # it, so a pull request merges as soon as its required checks pass. Leave empty to merge at once.
   autoMerge: ''
@@ -449,14 +452,17 @@ stages:
           # Without --auto the wait below has read the final checks of this head.
           if [ -z "$auto_flag" ]; then [ "$checks_status" -eq 0 ]; else gh pr checks "$FAC_BRANCH" >&2; fi
         }
+        # CI does not know scope files, so their checks run here, where HEAD is $head. fac ends FAC_VAR_CHECK with
+        # this command when the task touches a scope that needs it.
+        check_scopes() {
+          case "${FAC_VAR_CHECK:-}" in
+            *" check-scopes $FAC_TASK_ID") eval "$FAC_CLI"' check-scopes "$FAC_TASK_ID"' >&2 || exit 1 ;;
+          esac
+        }
         check_combination() {
           # Passing checks on a branch that contains the tip covered this combination; without CI nothing did.
           if git merge-base --is-ancestor "$tip" "$head" && checks_passed; then
-            # CI does not know scope files, so their checks run here, where HEAD is $head. fac ends FAC_VAR_CHECK with
-            # this command when the task touches a scope that needs it.
-            case "${FAC_VAR_CHECK:-}" in
-              *" check-scopes $FAC_TASK_ID") eval "$FAC_CLI"' check-scopes "$FAC_TASK_ID"' >&2 || exit 1 ;;
-            esac
+            check_scopes
             return
           fi
           open_trial "$head"
@@ -466,6 +472,11 @@ stages:
           git -C "$trial" checkout --quiet --detach "$tip" >&2
           if ! git -C "$trial" merge --no-ff --quiet --no-edit --no-verify --no-gpg-sign "$head" >&2; then
             fail_conflict "git merge with $base"
+          fi
+          if [ "${FAC_VAR_SKIP_MERGE_CHECKS:-}" = true ] && checks_passed; then
+            echo "vars.skipMergeChecks is true and CI passed, so nothing checked $FAC_BRANCH together with $base beyond conflicts" >&2
+            check_scopes
+            return
           fi
           case "${FAC_VAR_MERGE_CHECK:-}${FAC_VAR_CHECK:-}" in
             *[![:space:]]*)

@@ -50,6 +50,7 @@ describe('taskNeedsYou', () => {
   it.each<{
     status: TaskStatus;
     stale?: boolean;
+    waitsForSlot?: boolean;
     cancelled?: string[];
     split?: string[];
     expected: boolean;
@@ -58,6 +59,8 @@ describe('taskNeedsYou', () => {
     { status: 'running', expected: false },
     { status: 'running', stale: true, expected: true },
     { status: 'awaiting_gate', expected: true },
+    { status: 'awaiting_gate', waitsForSlot: true, expected: false },
+    { status: 'failed', waitsForSlot: true, expected: false },
     { status: 'awaiting_tasks', expected: false },
     { status: 'awaiting_tasks', cancelled: ['T-002'], expected: true },
     { status: 'awaiting_tasks', split: ['T-005'], expected: true },
@@ -68,9 +71,12 @@ describe('taskNeedsYou', () => {
     { status: 'done', expected: false },
     { status: 'cancelled', expected: false },
     { status: 'split', expected: false },
-  ])('$status, stale $stale, cancelled $cancelled, split $split -> $expected', input => {
-    const { status, stale = false, cancelled = [], split = [], expected } = input;
+  ])(
+    '$status, stale $stale, waits for a slot $waitsForSlot, cancelled $cancelled, split $split -> $expected',
+    input => {
+      const { status, stale = false, waitsForSlot = false, cancelled = [], split = [], expected } = input;
 
-    expect(taskNeedsYou({ status, stale, ended: { cancelled, split } })).toBe(expected);
-  });
+      expect(taskNeedsYou({ status, stale, waitsForSlot, ended: { cancelled, split } })).toBe(expected);
+    }
+  );
 });

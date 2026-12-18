@@ -881,14 +881,18 @@ describe('FactoryApp gate questions', () => {
 
   it('records the source of approvals and replies', async () => {
     const h = gateHarness();
-    const task = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
-    const before = h.store.readInbox(task.id, 0).nextCursor;
+    const replied = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+    const approved = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+    const before = h.store.readInbox(replied.id, 0).nextCursor;
 
-    h.app.reply(task.id, 'Use the cache.', 'skill');
-    h.app.approve(task.id, 'tui');
+    h.app.reply(replied.id, 'Use the cache.', 'skill');
+    h.app.approve(approved.id, 'tui');
 
-    expect(h.store.readInbox(task.id, before).events).toEqual([
+    expect(h.store.readInbox(replied.id, before).events).toEqual([
       { type: 'reply', stage: 'synthesize', text: 'Use the cache.', at: anyString(), source: 'skill' },
+    ]);
+
+    expect(h.store.readInbox(approved.id, before).events).toEqual([
       { type: 'approve', stage: 'synthesize', at: anyString(), source: 'tui' },
     ]);
   });
@@ -899,6 +903,8 @@ describe('FactoryApp gate questions', () => {
     const approved = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
 
     h.app.answer(answered.id, { answers: { store: 'Redis' } }, 'tui');
+    h.runner.enqueue(GateFixture.synthRun({ 'gate.json': GateFixture.validGateFile() }));
+    await h.drive(answered.id);
     h.app.approve(answered.id, 'cli');
     h.app.approve(approved.id, 'skill');
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { TaskView } from '../engine/engine-contracts.js';
+import type { StartOutcome, TaskView } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
 
 import { agentRun, type FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
@@ -139,15 +139,28 @@ interface ChangeCase {
   readonly onCall: (app: FakeFactoryApp, effect: () => void) => void;
 }
 
+function startedAfter(effect: () => void): () => StartOutcome {
+  return () => {
+    effect();
+
+    return 'started';
+  };
+}
+
 const CHANGES: readonly ChangeCase[] = [
   {
     name: 'approve',
     status: 'awaiting_gate',
     keys: ['a', 'y'],
-    onCall: (app, effect) => app.approve.mockImplementation(effect),
+    onCall: (app, effect) => app.approve.mockImplementation(startedAfter(effect)),
   },
   { name: 'pause', status: 'running', keys: ['p'], onCall: (app, effect) => app.pause.mockImplementation(effect) },
-  { name: 'start', status: 'ready', keys: ['p'], onCall: (app, effect) => app.resume.mockImplementation(effect) },
+  {
+    name: 'start',
+    status: 'ready',
+    keys: ['p'],
+    onCall: (app, effect) => app.resume.mockImplementation(startedAfter(effect)),
+  },
   { name: 'stop', status: 'running', keys: ['s'], onCall: (app, effect) => app.stop.mockImplementation(effect) },
   {
     name: 'cancel',
@@ -166,7 +179,7 @@ const CHANGES: readonly ChangeCase[] = [
     name: 'resume from a stage',
     status: 'paused',
     keys: ['b', KEYS.enter],
-    onCall: (app, effect) => app.resume.mockImplementation(effect),
+    onCall: (app, effect) => app.resume.mockImplementation(startedAfter(effect)),
   },
   {
     name: 'remove the worktree',
@@ -268,8 +281,14 @@ describe('sending text', () => {
   it.each(SENDS)('$name shows the new state at once', async ({ status, open, call, back }) => {
     const h = await started([taskView('T-001', { status })]);
 
-    h.app[call].mockImplementation(() => {
+    const show = () => {
       h.app.replaceView(changedView(status));
+    };
+
+    h.app.reply.mockImplementation(startedAfter(show));
+
+    h.app.say.mockImplementation(() => {
+      show();
 
       return 'stage';
     });
@@ -278,6 +297,7 @@ describe('sending text', () => {
     await h.type('use the cache');
     await h.press(KEYS.enter, ...back);
 
+    expect(h.app[call]).toHaveBeenCalled();
     expect(h.frame()).toContain(CHANGED_TITLE);
   });
 

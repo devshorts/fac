@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 
 import type { RunnerKind, TaskSize } from '../config/schema.js';
+import type { StartMode } from '../engine/detached-driver-starter.js';
 import type { DriveOutcome } from '../engine/engine-contracts.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
 import type { TimerScheduler } from '../env/timer-scheduler.js';
@@ -132,12 +133,12 @@ export class RepoDriverHarness {
   }
 
   /** FactoryApp.drive; dispose() interrupts its driver, as for drive(). Rejects after dispose(). */
-  async driveApp(taskId: string): Promise<DriveOutcome> {
+  async driveApp(taskId: string, mode?: StartMode): Promise<DriveOutcome> {
     this.requireRepo();
 
     const driver = this.app.driverFor(taskId);
 
-    return this.track(this.app.drive(taskId, driver), () => driver.interrupt());
+    return this.track(this.app.drive(taskId, { driver, mode }), () => driver.interrupt());
   }
 
   /** A driver for the task's workflow; a change task when no task is given. */

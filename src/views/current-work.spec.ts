@@ -74,6 +74,8 @@ describe('currentWork', () => {
     { options: { status: 'awaiting_gate', stage: 'cook' }, waitsFor: 'you to approve cook' },
     { options: { status: 'brainstorming', stage: 'cook' }, waitsFor: 'you to end the brainstorm' },
     { options: { status: 'running', stale: true }, waitsFor: 'a driver: the last one stopped' },
+    { options: { status: 'awaiting_gate', stage: 'cook', waitsForSlot: true }, waitsFor: 'a free slot' },
+    { options: { status: 'failed', waitsForSlot: true }, waitsFor: 'a free slot' },
     { options: { status: 'running' }, waitsFor: 'the next run to start' },
     { options: { status: 'ready', driverAlive: true }, waitsFor: 'the next run to start' },
     { options: { status: 'ready' }, waitsFor: 'its turn to start' },

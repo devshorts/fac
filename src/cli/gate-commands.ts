@@ -17,6 +17,7 @@ import {
 import { parseGateAnswers } from '../tasks/gate-reply.js';
 import { type BoardLink, boardLinkLabel, gateBoardLinks } from '../views/gate-boards.js';
 import { localBoardUrl } from '../views/local-board-url.js';
+import { withStartOutcome } from '../views/start-outcome.js';
 import { answerCommandLine } from '../views/task-commands.js';
 import { formatOnboardingReview } from './onboarding-review-text.js';
 import { requestSource, SOURCE_OPTION } from './request-source.js';
@@ -91,8 +92,8 @@ export function answerCommand(context: CliContext): CommandSpec {
       const answers = parseGateAnswers(answersText(context, invocation));
       const source = requestSource(invocation);
       const app = await context.openApp();
-      app.answer(taskId, answers, source);
-      context.io.out(`Answered ${taskId}; the stage will revise.`);
+      const outcome = app.answer(taskId, answers, source);
+      context.io.out(withStartOutcome(`Answered ${taskId}; the stage will revise.`, outcome));
     },
   };
 }

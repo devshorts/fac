@@ -4,6 +4,7 @@ import type { TaskStore } from '../tasks/task-store.js';
 import type { DriverStarter } from './detached-driver-starter.js';
 import type { QueuedTaskView, TaskView } from './engine-contracts.js';
 
+import { waitsForSlot } from '../queue/slot-wait.js';
 import { StageHolds } from '../queue/stage-holds.js';
 import { type SlotTask, tasksToStart } from '../queue/start-policy.js';
 import {
@@ -234,10 +235,15 @@ export class TaskQueueService {
     });
 
     ids.forEach(id => {
-      driverStarter.start(id);
+      driverStarter.start(id, 'if-slot-free');
     });
 
     return ids;
+  }
+
+  /** waitsForSlot of the task's unread events. */
+  waitsForSlot(task: TaskState): boolean {
+    return isOpen(task) && waitsForSlot(task, this.deps.store.readInbox(task.id, task.inboxCursor).events);
   }
 
   /** Locks in ascending id order. A repair target that started or is locked has left the queue, so it is skipped. */
@@ -283,10 +289,15 @@ export class TaskQueueService {
     const { store } = this.deps;
     const readable = tasksById(store.list());
 
-    return store.taskIds().map(id => ({
-      task: readable.get(id),
-      driverAlive: store.isDriverAlive(id),
-      briefUpdating: store.isBriefUpdateRunning(id),
-    }));
+    return store.taskIds().map(id => {
+      const task = readable.get(id);
+
+      return {
+        task,
+        driverAlive: store.isDriverAlive(id),
+        briefUpdating: store.isBriefUpdateRunning(id),
+        waitsForSlot: task !== undefined && this.waitsForSlot(task),
+      };
+    });
   }
 }

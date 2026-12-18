@@ -1,10 +1,11 @@
-import type { FactoryAppApi, SplitReport, TaskView } from '../engine/engine-contracts.js';
+import type { FactoryAppApi, SplitReport } from '../engine/engine-contracts.js';
 import type { CliContext } from './cli-context.js';
 import type { ArgumentSpec, CommandSpec, ExampleSpec, Invocation, OptionSpec } from './command-spec.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { brainstormMessage } from '../views/brainstorm-text.js';
 import { sentMessage } from '../views/sent-message.js';
+import { resumedText, withStartOutcome } from '../views/start-outcome.js';
 import { answerCommand, artifactCommand } from './gate-commands.js';
 import { requestSource, SOURCE_OPTION } from './request-source.js';
 
@@ -33,9 +34,9 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
       { run: 'fac approve T-001 --source skill', explain: 'Approve from a Claude session' },
     ],
     apply: (app, invocation) => {
-      app.approve(invocation.text(0), requestSource(invocation));
+      const outcome = app.approve(invocation.text(0), requestSource(invocation));
 
-      return `Approved ${invocation.text(0)}.`;
+      return withStartOutcome(`Approved ${invocation.text(0)}.`, outcome);
     },
   },
   {
@@ -62,9 +63,9 @@ const SIMPLE_STEERS: readonly SimpleSteer[] = [
       { run: 'fac reply T-001 "Use Redis." --source skill', explain: 'Reply from a Claude session' },
     ],
     apply: (app, invocation) => {
-      app.reply(invocation.text(0), invocation.text(1), requestSource(invocation));
+      const outcome = app.reply(invocation.text(0), invocation.text(1), requestSource(invocation));
 
-      return `Replied to ${invocation.text(0)}.`;
+      return withStartOutcome(`Replied to ${invocation.text(0)}.`, outcome);
     },
   },
   {
@@ -184,6 +185,7 @@ export function steeringCommands(context: CliContext): CommandSpec[] {
   return [
     ...steers,
     resumeCommand(context),
+    forceRunCommand(context),
     artifactCommand(context),
     renameCommand(context),
     cleanCommand(context),
@@ -213,8 +215,8 @@ function resumeCommand(context: CliContext): CommandSpec {
   return {
     name: 'resume',
     description:
-      'Start a queued task now (ignores order and maxParallel), restart one whose driver died, or continue a paused, ' +
-      'blocked or failed task from its current stage, or from an earlier stage with --from',
+      'Continue a paused, blocked or failed task from its current stage, or from an earlier stage with --from, restart ' +
+      'one whose driver died, or release the hold of a queued one. The task starts once a slot is free and its turn comes',
     group: 'Steering',
     arguments: [ID_ARGUMENT],
     options: [
@@ -224,19 +226,12 @@ function resumeCommand(context: CliContext): CommandSpec {
           'Send a paused, blocked or failed task back to this stage (the current one or an earlier one); ' +
           'the last failure goes into its first prompt',
       },
-      {
-        flags: '--ignore-dependencies',
-        description:
-          'Start a queued task although a task it depends on is not done; ' +
-          'it still waits before a stage with waitForDependencies',
-      },
     ],
     examples: [
-      { run: 'fac resume T-001', explain: 'Pick up where the task left off' },
-      { run: 'fac resume T-002', explain: 'Start a queued or held task at once' },
+      { run: 'fac resume T-001', explain: 'Pick up where the task left off, once a slot is free' },
       {
-        run: 'fac resume T-002 --ignore-dependencies',
-        explain: 'Start a queued task before the tasks it waits for are done',
+        run: 'fac resume T-002',
+        explain: 'Let a held task start when its turn comes; it keeps its place in the queue',
       },
       {
         run: 'fac resume T-003 --from build',
@@ -247,22 +242,47 @@ function resumeCommand(context: CliContext): CommandSpec {
       const app = await context.openApp();
       const id = invocation.text(0);
       const from = invocation.optionText('from');
-      const ignoreDependencies = invocation.flag('ignoreDependencies');
-      const before = app.getTask(id);
+      const { task } = app.getTask(id);
+      const outcome = app.resume(id, from === undefined ? {} : { from });
 
-      app.resume(id, { ignoreDependencies, ...(from === undefined ? {} : { from }) });
-      context.io.out(resumeLine(before, from));
+      context.io.out(
+        from === undefined ? resumedText(task, outcome) : withStartOutcome(`Resumed ${id} from ${from}.`, outcome)
+      );
     },
   };
 }
 
-/** What a resume did to the task that looked like `before`. */
-function resumeLine({ task }: TaskView, from: string | undefined): string {
-  if (from !== undefined) {
-    return `Resumed ${task.id} from ${from}.`;
-  }
-
-  return task.status === 'ready' ? `Started ${task.id}.` : `Resumed ${task.id}.`;
+function forceRunCommand(context: CliContext): CommandSpec {
+  return {
+    name: 'force-run',
+    description:
+      'Start a task at once although maxParallel tasks are at work or other tasks are ahead of it: a queued or held ' +
+      'one, one that waits for a slot, a paused, blocked or failed one, or one whose driver died. No other command ' +
+      'does; fac resume waits its turn',
+    group: 'Steering',
+    arguments: [ID_ARGUMENT],
+    options: [
+      {
+        flags: '--ignore-dependencies',
+        description:
+          'Start a queued task although a task it depends on is not done; ' +
+          'it still waits before a stage with waitForDependencies',
+      },
+    ],
+    examples: [
+      { run: 'fac force-run T-002', explain: 'Start an urgent task now, ahead of the queue' },
+      {
+        run: 'fac force-run T-002 --ignore-dependencies',
+        explain: 'Start a queued task before the tasks it waits for are done',
+      },
+    ],
+    action: async invocation => {
+      const app = await context.openApp();
+      const id = invocation.text(0);
+      app.forceRun(id, { ignoreDependencies: invocation.flag('ignoreDependencies') });
+      context.io.out(`Started ${id}, ignoring maxParallel and the queue order.`);
+    },
+  };
 }
 
 function cleanCommand(context: CliContext): CommandSpec {

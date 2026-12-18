@@ -81,7 +81,7 @@ describe('TaskDriver at a stage with waitForDependencies', () => {
       kitchen.h.app.resume(second);
     }).toThrow(`${second} waits for ${first}`);
 
-    kitchen.h.app.resume(second, { ignoreDependencies: true });
+    kitchen.h.app.forceRun(second, { ignoreDependencies: true });
     expect(kitchen.takeStarted()).toEqual([second]);
 
     const waiting = await kitchen.cook(second);
@@ -90,7 +90,7 @@ describe('TaskDriver at a stage with waitForDependencies', () => {
     expect(waiting.runs.map(run => run.stage)).toEqual(['cook']);
 
     expect(() => {
-      kitchen.h.app.resume(second, { ignoreDependencies: true });
+      kitchen.h.app.forceRun(second, { ignoreDependencies: true });
     }).toThrow(`${second} waits at "serve" for ${first}`);
 
     expect(kitchen.takeStarted()).toEqual([]);

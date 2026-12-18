@@ -15,7 +15,7 @@ describe('taskView', () => {
       const ended = { cancelled, split: [] };
       const view = taskView('T-001', { status, waitsFor: cancelled, ended });
 
-      expect(view.needsYou).toBe(taskNeedsYou({ status, stale: false, ended }));
+      expect(view.needsYou).toBe(taskNeedsYou({ status, stale: false, waitsForSlot: false, ended }));
     }
   });
 });

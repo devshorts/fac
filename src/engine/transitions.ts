@@ -17,6 +17,7 @@ import {
   type InboxEvent,
   type NoChanges,
   noChangesNote,
+  RESUMABLE_STATUSES,
   type StageFailure,
   type TaskState,
   type TaskStatus,
@@ -28,7 +29,7 @@ import { remainingConflictFix, startConflictFix } from './conflict-fix.js';
 import { holdFeedback } from './held-feedback.js';
 import { joinTexts } from './join-texts.js';
 import { settleLowEffortFix, startLowEffortFix } from './low-effort-fix.js';
-import { RESUMABLE_STATUSES, resumeFromProblem, stagesBetween } from './resume-stage.js';
+import { resumeFromProblem, stagesBetween } from './resume-stage.js';
 import { withFreshAllowance } from './run-limits.js';
 import { findStage, nextStage, requireStage, stageIndex } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';

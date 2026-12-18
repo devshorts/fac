@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { TaskState } from '../tasks/task-state.js';
+import type { TaskState, TaskStatus } from '../tasks/task-state.js';
+import type { StartOutcome } from './engine-contracts.js';
 
 import { objectContaining } from '../testing/asymmetric-matchers.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
+import { GateFixture } from '../testing/gate-fixture.js';
 import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
 import { StackedTasks } from '../testing/stacked-tasks.js';
 import { FactoryError } from './errors.js';
@@ -195,16 +197,41 @@ describe('FactoryApp queue', () => {
     expect(h.store.list()).toEqual([]);
   });
 
-  it('resume starts a held queued task at once, ignoring maxParallel', () => {
+  it('resume releases a held queued task that keeps its place while every slot is taken', () => {
     const h = harness(1);
     const running = h.newTask('Running');
     const runningLock = h.lock(running.id);
     const held = h.newTask('Held');
 
-    h.app.resume(held.id);
+    const outcome = h.app.resume(held.id);
+
+    expect(outcome).toBe('waits');
+    expect(h.task(held.id).hold).toBeUndefined();
+    expect(h.starter.started).toEqual([]);
+
     runningLock.release();
 
-    expect(h.starter.started).toEqual([held.id]);
+    expect(h.app.startQueued()).toEqual([held.id]);
+  });
+
+  it('resume of a queued task waits for the tasks ahead of it', () => {
+    const h = harness(1);
+    const ahead = h.newTask('Ahead');
+    const behind = h.newTask('Behind');
+    h.app.setHold(ahead.id, undefined);
+    h.starter.started.splice(0);
+
+    const waits = h.app.resume(behind.id);
+
+    expect(waits).toBe('waits');
+    expect(h.starter.started).toEqual([ahead.id]);
+
+    h.setStatus(ahead.id, 'done');
+
+    const started = h.app.resume(behind.id);
+
+    expect(started).toBe('started');
+    expect(h.starter.started).toEqual([ahead.id, behind.id]);
   });
 
   it('applies the start policy after a move', () => {
@@ -412,5 +439,266 @@ describe('FactoryApp queue with a sibling below', () => {
     const stacked = await StackedTasks.create();
 
     expect(stacked.h.app.setHold(stacked.above.id, undefined)).toEqual([stacked.above.id]);
+  });
+});
+
+type GateAction = (h: DriverHarness, taskId: string) => StartOutcome;
+
+const GATE_ACTIONS: readonly { name: string; act: GateAction }[] = [
+  { name: 'answer', act: (h, id) => h.app.answer(id, { answers: { store: 'Redis' } }, 'cli') },
+  { name: 'approve', act: (h, id) => h.app.approve(id, 'cli') },
+  { name: 'reply', act: (h, id) => h.app.reply(id, 'Use the cache.', 'cli') },
+];
+
+describe('FactoryApp gate answers and resumes under maxParallel', () => {
+  function gateHarness(maxParallel: number): DriverHarness {
+    const created = GateFixture.harness({}, { maxParallel });
+    harnesses.push(created);
+
+    return created;
+  }
+
+  async function gatedTask(h: DriverHarness): Promise<TaskState> {
+    return GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+  }
+
+  /** A task at a gate and a second task whose live driver fills the only slot. */
+  async function fullSlots(): Promise<{ h: DriverHarness; gated: TaskState; release: () => void }> {
+    const h = gateHarness(1);
+    const gated = await gatedTask(h);
+    const lock = h.lock(h.newTask('Running').id);
+    h.starter.started.splice(0);
+
+    return {
+      h,
+      gated,
+      release: () => {
+        lock.release();
+      },
+    };
+  }
+
+  it.each(GATE_ACTIONS)('$name at a gate starts nothing while every slot is taken', async ({ act }) => {
+    const { h, gated } = await fullSlots();
+    const cursor = h.task(gated.id).inboxCursor;
+
+    const outcome = act(h, gated.id);
+
+    expect(outcome).toBe('waits');
+    expect(h.starter.started).toEqual([]);
+    expect(h.store.readInbox(gated.id, cursor).events).toHaveLength(1);
+    expect(h.app.getTask(gated.id)).toMatchObject({ waitsForSlot: true, needsYou: false, stale: false });
+  });
+
+  it.each(GATE_ACTIONS)('$name starts the driver at once with a free slot', async ({ act }) => {
+    const h = gateHarness(1);
+    const gated = await gatedTask(h);
+    h.starter.started.splice(0);
+
+    const outcome = act(h, gated.id);
+
+    expect(outcome).toBe('started');
+    expect(h.starter.started).toEqual([gated.id]);
+    expect(h.starter.modes).toEqual(['if-slot-free']);
+  });
+
+  it('goes on with the answer once the running task rests', async () => {
+    const { h, gated, release } = await fullSlots();
+    h.app.reply(gated.id, 'Use the cache.', 'cli');
+    release();
+
+    const started = h.app.startQueued();
+    h.runner.enqueue(GateFixture.synthRun({ 'gate.json': GateFixture.validGateFile() }));
+    await h.driveApp(gated.id, 'if-slot-free');
+
+    expect(started).toEqual([gated.id]);
+    expect(h.app.getTask(gated.id).waitsForSlot).toBe(false);
+    expect(h.runner.runs.at(-1)?.request.firstMessage).toContain('Use the cache.');
+  });
+
+  it('never runs more than maxParallel answered tasks', async () => {
+    const h = gateHarness(2);
+    const gated = [await gatedTask(h), await gatedTask(h), await gatedTask(h)];
+    let mostAlive = 0;
+
+    const countAlive = (): void => {
+      mostAlive = Math.max(mostAlive, h.store.taskIds().filter(id => h.store.isDriverAlive(id)).length);
+    };
+
+    const runsBefore = h.runner.runs.length;
+    gated.forEach(task => h.app.approve(task.id, 'cli'));
+
+    gated.forEach(() => {
+      h.runner.enqueue({ turns: [{ text: 'Built.', during: countAlive }] });
+    });
+
+    await Promise.all(gated.map(task => h.driveApp(task.id, 'if-slot-free')));
+
+    expect(mostAlive).toBe(2);
+    expect(h.runner.runs).toHaveLength(runsBefore + 2);
+    expect(gated.filter(task => h.app.getTask(task.id).waitsForSlot)).toHaveLength(1);
+  });
+
+  it.each<TaskStatus>(['paused', 'blocked', 'failed', 'running'])(
+    'resume of a %s task waits for a free slot',
+    async status => {
+      const { h, gated, release } = await fullSlots();
+      h.setStatus(gated.id, status);
+
+      const outcome = h.app.resume(gated.id);
+
+      expect(outcome).toBe('waits');
+      expect(h.starter.started).toEqual([]);
+      expect(h.app.getTask(gated.id).waitsForSlot).toBe(true);
+
+      release();
+
+      expect(h.app.startQueued()).toEqual([gated.id]);
+    }
+  );
+
+  it.each<{ name: string; options: { from?: string; text?: string } }>([
+    { name: 'from a stage', options: { from: 'synthesize' } },
+    { name: 'with text', options: { text: 'Try the cache.' } },
+  ])('resume $name waits for a free slot', async ({ options }) => {
+    const { h, gated } = await fullSlots();
+    h.setStatus(gated.id, 'failed');
+
+    const outcome = h.app.resume(gated.id, options);
+
+    expect(outcome).toBe('waits');
+    expect(h.starter.started).toEqual([]);
+  });
+
+  /** Approves the gate, or fails the task and resumes it, so that it waits for a slot. */
+  function makeWait(h: DriverHarness, taskId: string, by: 'approve' | 'resume'): void {
+    if (by === 'approve') {
+      h.app.approve(taskId, 'cli');
+    } else {
+      h.setStatus(taskId, 'failed');
+      h.app.resume(taskId);
+    }
+  }
+
+  it.each<{ name: string; by: 'approve' | 'resume'; act: (h: DriverHarness, taskId: string) => unknown }>([
+    { name: 'approve', by: 'approve', act: (h, id) => h.app.approve(id, 'cli') },
+    { name: 'reply', by: 'approve', act: (h, id) => h.app.reply(id, 'Use Redis.', 'cli') },
+    { name: 'done', by: 'approve', act: (h, id) => h.app.done(id, { source: 'cli', reason: 'Not needed.' }) },
+    { name: 'resume with text', by: 'resume', act: (h, id) => h.app.resume(id, { text: 'Hurry.' }) },
+    { name: 'resume from a stage', by: 'resume', act: (h, id) => h.app.resume(id, { from: 'synthesize' }) },
+  ])('$name on a task that waits for a slot throws and writes nothing', async ({ by, act }) => {
+    const { h, gated } = await fullSlots();
+    makeWait(h, gated.id, by);
+    const before = h.store.readInbox(gated.id, 0).nextCursor;
+
+    await expect(Promise.resolve().then(() => act(h, gated.id))).rejects.toThrow(
+      `${gated.id} was already answered or resumed and waits for a free slot`
+    );
+
+    expect(h.store.readInbox(gated.id, 0).nextCursor).toBe(before);
+  });
+
+  it('a plain resume of a task that waits for a slot writes nothing', async () => {
+    const { h, gated } = await fullSlots();
+    makeWait(h, gated.id, 'resume');
+    const before = h.store.readInbox(gated.id, 0).nextCursor;
+
+    const outcome = h.app.resume(gated.id);
+
+    expect(outcome).toBe('waits');
+    expect(h.store.readInbox(gated.id, 0).nextCursor).toBe(before);
+  });
+
+  it.each<{ name: string; act: (h: DriverHarness, taskId: string) => unknown }>([
+    { name: 'say', act: (h, id) => h.app.say(id, 'Why Redis?') },
+    {
+      name: 'brainstorm on',
+      act: (h, id) => {
+        h.app.setBrainstorm(id, true);
+      },
+    },
+  ])('$name does not start a task that waits for a slot', async ({ act }) => {
+    const { h, gated } = await fullSlots();
+    h.app.approve(gated.id, 'cli');
+
+    act(h, gated.id);
+
+    expect(h.starter.started).toEqual([]);
+  });
+});
+
+describe('FactoryApp.forceRun', () => {
+  function fullHarness(): DriverHarness {
+    const h = harness(1);
+    h.lock(h.newTask('Running').id);
+
+    return h;
+  }
+
+  it('starts a held queued task at once while every slot is taken', () => {
+    const h = fullHarness();
+    const held = h.newTask('Held');
+
+    h.app.forceRun(held.id);
+
+    expect(h.starter.started).toEqual([held.id]);
+    expect(h.starter.modes).toEqual(['at-once']);
+  });
+
+  it('resumes and starts a failed task at once', () => {
+    const h = fullHarness();
+    const failed = h.newTask('Failed');
+    h.setStatus(failed.id, 'failed');
+
+    h.app.forceRun(failed.id);
+
+    expect(h.starter.started).toEqual([failed.id]);
+    expect(h.store.readInbox(failed.id, h.task(failed.id).inboxCursor).events).toMatchObject([{ type: 'resume' }]);
+  });
+
+  it('starts a task that waits for a slot without a second resume', () => {
+    const h = fullHarness();
+    const failed = h.newTask('Failed');
+    h.setStatus(failed.id, 'failed');
+    h.app.resume(failed.id);
+
+    h.app.forceRun(failed.id);
+
+    expect(h.starter.started).toEqual([failed.id]);
+    expect(h.store.readInbox(failed.id, h.task(failed.id).inboxCursor).events).toHaveLength(1);
+  });
+
+  it('refuses a gate nobody answered and a live driver', async () => {
+    const h = GateFixture.harness({}, { maxParallel: 1 });
+    harnesses.push(h);
+    const gated = await GateFixture.awaitingTask(h, { 'gate.json': GateFixture.validGateFile() });
+    const running = h.newTask('Running');
+    h.lock(running.id);
+
+    expect(() => {
+      h.app.forceRun(gated.id);
+    }).toThrow(
+      new FactoryError(
+        `${gated.id} waits at the "synthesize" gate for you; run \`fac approve ${gated.id}\` or \`fac reply ${gated.id}\` first.`
+      )
+    );
+
+    expect(() => {
+      h.app.forceRun(running.id);
+    }).toThrow(new FactoryError(`${running.id} is already running.`));
+  });
+
+  it('refuses a queued task with an open dependency unless told to ignore it', () => {
+    const h = fullHarness();
+    const dependency = h.newTask('Dependency');
+    const dependent = h.app.newTask({ title: 'Dependent', brief: '', after: [dependency.id] }).task;
+
+    expect(() => {
+      h.app.forceRun(dependent.id);
+    }).toThrow(`run \`fac force-run ${dependent.id} --ignore-dependencies\``);
+
+    h.app.forceRun(dependent.id, { ignoreDependencies: true });
+
+    expect(h.starter.started).toEqual([dependent.id]);
   });
 });

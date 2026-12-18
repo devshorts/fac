@@ -61,6 +61,18 @@ async function runCli(context: RecordingCliContext, ...args: string[]): Promise<
   await buildProgram(context).parseAsync(args, { from: 'user' });
 }
 
+async function helpText(command: string): Promise<string> {
+  let text = '';
+
+  const program = buildProgram(new RecordingCliContext(builderRepo().app)).configureOutput({
+    writeOut: chunk => (text += chunk),
+  });
+
+  await program.parseAsync(['help', command], { from: 'user' });
+
+  return text;
+}
+
 describe('fac resume', () => {
   it('fac resume --from sends a blocked task back', async () => {
     const { h, taskId } = blockedAtPr();
@@ -87,31 +99,50 @@ describe('fac resume', () => {
     expect(context.out).toEqual(['Started T-001.']);
   });
 
-  it('rejects --from with --ignore-dependencies', async () => {
-    const { h, taskId } = blockedAtPr();
+  it('describes the wait for a slot in the help, without --ignore-dependencies', async () => {
+    const text = await helpText('resume');
 
-    await expect(
-      runCli(new RecordingCliContext(h.app), 'resume', taskId, '--from', 'build', '--ignore-dependencies')
-    ).rejects.toThrow(new FactoryError('Use either --from or --ignore-dependencies, not both.'));
-
-    expect(h.app.inboxEvents(taskId)).toEqual([]);
+    expect(text.replace(/\s+/g, ' ')).toContain('The task starts once a slot is free and its turn comes');
+    expect(text).not.toContain('--ignore-dependencies');
   });
 
-  it('describes --ignore-dependencies in the help, with an example', async () => {
-    let text = '';
-    const context = new RecordingCliContext(builderRepo().app);
-    const program = buildProgram(context).configureOutput({ writeOut: chunk => (text += chunk) });
+  it('says that a resumed task waits for a free slot', async () => {
+    const { h, taskId } = blockedAtPr();
+    const context = new RecordingCliContext(h.app);
+    ['Running', 'Running 2', 'Running 3'].forEach(title => h.lock(h.newTask(title).id));
 
-    await program.parseAsync(['help', 'resume'], { from: 'user' });
+    await runCli(context, 'resume', taskId);
+
+    expect(context.out).toEqual([`Resumed ${taskId}. It goes on once a slot is free and its turn comes.`]);
+    expect(h.starter.started).toEqual([]);
+  });
+});
+
+describe('fac force-run', () => {
+  it('describes the command and --ignore-dependencies in the help, with examples', async () => {
+    const text = await helpText('force-run');
 
     expect(text.replace(/\s+/g, ' ')).toContain(
       '--ignore-dependencies Start a queued task although a task it depends on is not done; ' +
         'it still waits before a stage with waitForDependencies'
     );
 
+    expect(text.replace(/\s+/g, ' ')).toContain('No other command does; fac resume waits its turn');
+
     expect(text).toContain(
-      '$ fac resume T-002 --ignore-dependencies\n      Start a queued task before the tasks it waits for are done'
+      '$ fac force-run T-002 --ignore-dependencies\n      Start a queued task before the tasks it waits for are done'
     );
+  });
+
+  it('starts a task at once although every slot is taken', async () => {
+    const { h, taskId } = blockedAtPr();
+    const context = new RecordingCliContext(h.app);
+    ['Running', 'Running 2', 'Running 3'].forEach(title => h.lock(h.newTask(title).id));
+
+    await runCli(context, 'force-run', taskId);
+
+    expect(context.out).toEqual([`Started ${taskId}, ignoring maxParallel and the queue order.`]);
+    expect(h.starter.started).toEqual([taskId]);
   });
 });
 
@@ -131,22 +162,22 @@ describe('fac resume with an open dependency', () => {
     const { h, context } = dependentRepo('ready');
 
     await expect(runCli(context, 'resume', 'T-002')).rejects.toThrow(
-      new FactoryError('T-002 waits for T-001; run `fac resume T-002 --ignore-dependencies` to start it anyway.')
+      new FactoryError('T-002 waits for T-001; run `fac force-run T-002 --ignore-dependencies` to start it anyway.')
     );
 
     expect(h.starter.started).toEqual([]);
   });
 
-  it('starts a queued task with --ignore-dependencies', async () => {
+  it('starts a queued task with force-run --ignore-dependencies', async () => {
     const { h, context } = dependentRepo('ready');
 
-    await runCli(context, 'resume', 'T-002', '--ignore-dependencies');
+    await runCli(context, 'force-run', 'T-002', '--ignore-dependencies');
 
-    expect(context.out).toEqual(['Started T-002.']);
+    expect(context.out).toEqual(['Started T-002, ignoring maxParallel and the queue order.']);
     expect(h.starter.started).toEqual(['T-002']);
   });
 
-  it('refuses a task in awaiting_tasks, also with the flag, until the dependency is done', async () => {
+  it('refuses a task in awaiting_tasks, also by force, until the dependency is done', async () => {
     const { h, first, context } = dependentRepo('awaiting_tasks');
 
     const refusal = new FactoryError(
@@ -155,7 +186,7 @@ describe('fac resume with an open dependency', () => {
     );
 
     await expect(runCli(context, 'resume', 'T-002')).rejects.toThrow(refusal);
-    await expect(runCli(context, 'resume', 'T-002', '--ignore-dependencies')).rejects.toThrow(refusal);
+    await expect(runCli(context, 'force-run', 'T-002', '--ignore-dependencies')).rejects.toThrow(refusal);
     expect(h.starter.started).toEqual([]);
 
     h.store.save({ ...h.task(first), status: 'done' });

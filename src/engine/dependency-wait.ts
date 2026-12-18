@@ -128,7 +128,7 @@ export function removeDependencyCommandLine(taskId: string, dependencyId: string
   return `${addDependencyCommandLine(taskId, dependencyId)} --remove`;
 }
 
-/** Why a plain resume may not start the task now; undefined when it may. */
+/** Why a resume or a force run may not start the task now; undefined when it may. */
 export function openDependencyProblem(input: {
   task: Pick<TaskState, 'id' | 'runs' | 'stage' | 'status'>;
   /** Dependency ids that are not done. */
@@ -148,7 +148,7 @@ export function openDependencyProblem(input: {
     );
   }
   if (isQueued(task) && !ignoreDependencies) {
-    return `${task.id} waits for ${ids}; run \`fac resume ${task.id} --ignore-dependencies\` to start it anyway.`;
+    return `${task.id} waits for ${ids}; run \`fac force-run ${task.id} --ignore-dependencies\` to start it anyway.`;
   }
 
   return undefined;

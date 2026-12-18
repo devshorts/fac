@@ -90,9 +90,13 @@ export const GateFixture = {
     return { stage, summary: 'Answer four questions of four choices.', questions: CHOICES.map(numberedQuestion) };
   },
 
-  harness(options: Pick<PersonaStageInput, 'beforeGate' | 'gateNote' | 'sizeCap' | 'sizes'> = {}): DriverHarness {
+  harness(
+    options: Pick<PersonaStageInput, 'beforeGate' | 'gateNote' | 'sizeCap' | 'sizes'> = {},
+    workflow: Pick<WorkflowInput, 'maxParallel'> = {}
+  ): DriverHarness {
     return DriverHarness.create({
       workflow: {
+        ...workflow,
         stages: [
           { name: 'synthesize', description: 'Synthesize', persona: 'synthesizer', gate: 'if-needed', ...options },
           { name: 'build', description: 'Build', persona: 'builder' },

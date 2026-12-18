@@ -32,7 +32,7 @@ export type FailureEvidence =
   | { readonly kind: 'none' }
   | { readonly kind: 'stderr'; readonly lines: readonly string[] };
 
-/** Why a task needs the person or waits for other tasks, if it does. */
+/** Why a task needs the person, or waits for other tasks or a slot, if it does. */
 export type Attention =
   /** ready, running, paused, done, cancelled or split, or awaiting_tasks with no open dependency and no hold. */
   | { readonly kind: 'none' }
@@ -40,6 +40,8 @@ export type Attention =
   | { readonly kind: 'dependencies'; readonly waitsFor: readonly string[]; readonly ended: EndedDependencies }
   /** awaiting_tasks because another task keeps it out of `stage`. */
   | { readonly kind: 'held'; readonly hold: StageHold; readonly stage: string }
+  /** Answered or resumed, and goes on once a slot is free. */
+  | { readonly kind: 'slot' }
   /** Status running, but no live driver holds the lock. */
   | { readonly kind: 'stale' }
   | {
@@ -140,6 +142,9 @@ export function buildAttention(sources: AttentionSources): Attention {
   const { task } = view;
   if (view.stale) {
     return { kind: 'stale' };
+  }
+  if (view.waitsForSlot) {
+    return { kind: 'slot' };
   }
   if (task.status === 'awaiting_gate') {
     return gateAttention(sources);

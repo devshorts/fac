@@ -420,6 +420,9 @@ export const ENDABLE_STATUSES: readonly TaskStatus[] = [
   'failed',
 ];
 
+/** Statuses a task may resume from, with or without --from. */
+export const RESUMABLE_STATUSES: ReadonlySet<TaskStatus> = new Set(['paused', 'blocked', 'failed']);
+
 /** A stopped task: blocked or failed, waiting for the person to say what to change and resume. */
 export type StoppedStatus = Extract<TaskStatus, 'blocked' | 'failed'>;
 

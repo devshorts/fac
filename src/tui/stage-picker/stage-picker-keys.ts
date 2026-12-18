@@ -1,9 +1,11 @@
 import type { FeatureDeps, KeyFeature } from '../key-feature.js';
 import type { StagePickerControl } from './use-stage-picker.js';
 
-import { RESUMABLE_STATUSES, resumableStages } from '../../engine/resume-stage.js';
+import { resumableStages } from '../../engine/resume-stage.js';
 import { missingStageMessage } from '../../engine/stage-lookup.js';
 import { configForTask } from '../../engine/task-workflow.js';
+import { RESUMABLE_STATUSES } from '../../tasks/task-state.js';
+import { withStartOutcome } from '../../views/start-outcome.js';
 import { pressedKey, requireSelected } from '../key-feature.js';
 import { type KeyScope, TASK_KEY_SCOPES } from '../key-scopes.js';
 
@@ -37,8 +39,8 @@ function resumeFromPicked(deps: Deps, picker: StagePickerControl): void {
     throw new Error('No stage picked.');
   }
   picker.close();
-  deps.app.resume(picked.taskId, { from: picked.stage });
-  deps.controls.notify(`Resumed ${picked.taskId} from ${picked.stage}.`);
+  const outcome = deps.app.resume(picked.taskId, { from: picked.stage });
+  deps.controls.notify(withStartOutcome(`Resumed ${picked.taskId} from ${picked.stage}.`, outcome));
 }
 
 function cancelPick(deps: Deps, picker: StagePickerControl): void {

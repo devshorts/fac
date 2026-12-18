@@ -11,6 +11,7 @@ import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { SplitProposal } from '../tasks/split-proposal.js';
 import type { TaskFamily } from '../tasks/task-family.js';
 import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState, TicketRef } from '../tasks/task-state.js';
+import type { StartMode } from './detached-driver-starter.js';
 import type { ResumeTarget } from './resume-target.js';
 import type { StackLinkReport } from './stack-linker.js';
 import type { SkippedScope } from './task-scopes.js';
@@ -153,7 +154,8 @@ export type InboxEffect =
  * message(text): any status -> effect chat, state unchanged; a gate stays open. While brainstorming, held.talked = true.
  * pause: ready|running|awaiting_tasks -> paused, heldSince removed, repliedStage kept. stop: same as pause.
  * resume: paused|blocked|failed -> ready, note cleared, loops[stage] and conflictLoops[stage] reset to 0, cycles reset
- *   to 0 when it was blocked, conflictFix, openConflict, lowEffortFixes and repliedStage kept. Ignored otherwise.
+ *   to 0 when it was blocked, conflictFix, openConflict, lowEffortFixes and repliedStage kept. Ignored otherwise; on
+ *   ready or running it only asks for a driver (queue/slot-wait.ts).
  * resume(from): paused|blocked|failed and resumeFromProblem undefined -> stage=from, ready, note/lastFailure/
  *   pendingFeedback/conflictFix removed, openConflict kept, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage),
  *   cycles reset to 0 when it was blocked, an active lowEffortFixes[task.stage] becomes spent,
@@ -316,12 +318,25 @@ export interface PauseInput {
 export interface ResumeOptions {
   /** Stage to re-enter: the current stage or an earlier one the task's size runs. Absent: resume the current stage. */
   from?: string;
-  /** Start a queued task although a task it depends on is not done. It still waits at a stage with
-   * waitForDependencies. Default false; not allowed together with from. */
-  ignoreDependencies?: boolean;
   /** For the next agent run. Throws FactoryError when blank, or when the task is not paused, blocked or failed. */
   text?: string;
 }
+
+export interface ForceRunOptions {
+  /**
+   * Start a queued task although a task it depends on is not done. It still waits at a stage with waitForDependencies.
+   * Default false.
+   */
+  ignoreDependencies?: boolean;
+}
+
+export interface DriveOptions {
+  /** Default 'at-once'. */
+  mode?: StartMode;
+}
+
+/** started: a driver was started or is alive. waits: the task goes on once a slot is free and its turn comes. */
+export type StartOutcome = 'started' | 'waits';
 
 export interface CancelInput {
   source: HoldSource;
@@ -375,7 +390,7 @@ export interface CancelPreview {
 }
 
 /** factory-app.ts: the facade the CLI, TUI and skill use. Every mutating call appends to the inbox and then
- * ensures a driver is running. Throws FactoryError (engine/errors.ts) with a human-readable message. */
+ * starts a driver; a task that was answered or resumed gets one only once a slot is free. Throws FactoryError (engine/errors.ts) with a human-readable message. */
 export interface BaseBranchFailure {
   branch: string;
   run: FailedCheckRun;
@@ -429,9 +444,13 @@ export interface FactoryAppApi {
    * brainstorming or paused (the message names it).
    */
   startOnboarding(input: { hold?: Hold }): NewTaskResult;
-  approve(taskId: string, source: GateSource): void;
+  /**
+   * Like reply and answer, records the event and applies the start policy, so the task goes on only once a slot is free.
+   * All three throw FactoryError for a task that was answered already and waits for one.
+   */
+  approve(taskId: string, source: GateSource): StartOutcome;
   /** Throws FactoryError when path rules hold the task before a stage without onFail, because no stage would get the text. */
-  reply(taskId: string, text: string, source: GateSource): void;
+  reply(taskId: string, text: string, source: GateSource): StartOutcome;
   /**
    * The split proposed at the gate the task waits on. Throws FactoryError when the task is not at the gate of a
    * proposesSplit stage, has an unread inbox event or has no valid split.
@@ -455,7 +474,7 @@ export interface FactoryAppApi {
    * Resolves answers against gateQuestions(taskId) and sends them as a reply with the same text `fac reply` would
    * get. The reply event carries the resolved answers when at least one question was answered.
    */
-  answer(taskId: string, answers: GateAnswers, source: GateSource): void;
+  answer(taskId: string, answers: GateAnswers, source: GateSource): StartOutcome;
   /**
    * Sends a message: to the agent that updates the brief while a change task is queued, else to the agent of the
    * current stage. Throws FactoryError when nothing would hear it, or when the brief agent's persona is missing.
@@ -494,12 +513,22 @@ export interface FactoryAppApi {
   /** Records who paused the task and why; the driver writes both into the task's note. */
   pause(taskId: string, input: PauseInput): void;
   stop(taskId: string): void;
-  /** Continues a paused, blocked or failed task; starts a queued task at once, ignoring order and maxParallel. While a
-   * dependency is open, throws FactoryError for a queued task without ignoreDependencies, and for a task in
-   * awaiting_tasks always: that one goes on by itself once none is open. It also throws for a task that a StageHold
-   * keeps in awaiting_tasks. With from, sends a paused, blocked or failed task with no live driver back to that stage;
-   * throws FactoryError before writing when it may not. */
-  resume(taskId: string, options?: ResumeOptions): void;
+  /**
+   * Puts a task back in line and applies the start policy: continues a paused, blocked or failed task, or a started one
+   * whose driver died, once a slot is free, and releases the hold of a queued one, which keeps its place. Throws
+   * FactoryError for a queued or awaiting_tasks task with an open dependency, and for one that a StageHold keeps in
+   * awaiting_tasks. With from, sends a paused, blocked or failed task with no live driver back to that stage; throws
+   * FactoryError before writing when it may not. On a task that already waits for a slot, from and text throw
+   * FactoryError, and a plain resume writes nothing.
+   */
+  resume(taskId: string, options?: ResumeOptions): StartOutcome;
+  /**
+   * Starts a driver at once, ignoring maxParallel, the queue order and a hold: for a queued task, a started one without
+   * a driver, one that waits for a slot, and a paused, blocked or failed one, which it resumes. Throws FactoryError for
+   * a live driver, an unanswered gate, any other status, a StageHold, and an open dependency as resume does, unless
+   * ignoreDependencies is set for a queued task.
+   */
+  forceRun(taskId: string, options?: ForceRunOptions): void;
   /** Queued tasks in the order fac will start them. */
   queue(): QueuedTaskView[];
   /** Queued tasks only. Like every queue write, applies the start policy at the end and returns the ids it started. */
@@ -533,7 +562,7 @@ export interface FactoryAppApi {
   /**
    * Ends an awaiting_gate, brainstorming, paused, blocked or failed task as done because it needs no change: appends a `done` event and
    * starts a driver, which skips to cleanup. Throws FactoryError, and writes nothing, for a blank reason, a live driver,
-   * another status, an open PR, commits on the branch, uncommitted changes, or a failed PR lookup.
+   * another status, a task that waits for a slot, an open PR, commits on the branch, uncommitted changes, or a failed PR lookup.
    */
   done(taskId: string, input: DoneInput): Promise<void>;
   /** What cancel would remove; throws the same FactoryError as cancel for done and split tasks. */
@@ -556,7 +585,7 @@ export interface FactoryAppApi {
    * be removed. Does not start the queue: call startQueued next.
    */
   pruneDoneTasks(): string[];
-  /** Spawns `fac drive <id>` detached unless a live driver holds the lock. */
+  /** Spawns `fac drive <id>` detached unless a live driver holds the lock; ignores maxParallel. */
   ensureDriver(taskId: string): void;
   /**
    * The task worktree's changes: committed since the closest commit shared with the base branch or task.baseRef
@@ -586,7 +615,7 @@ export interface FactoryAppApi {
   /** A fresh chat parser for the raw log of an agent run; undefined for runs without a runner (commands, setup). */
   chatParser(run: RunRecord): ChatLogParser | undefined;
   /** Runs the driver loop in this process until the task rests, then applies the start policy unless a signal interrupted it. */
-  drive(taskId: string): Promise<DriveOutcome>;
+  drive(taskId: string, options?: DriveOptions): Promise<DriveOutcome>;
   /**
    * Returns at once unless the task rests because of a StageHold. Else applies the start policy now and every 10 s, so
    * that any held task that may start does, until no StageHold keeps this one out or another driver took it.

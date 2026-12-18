@@ -116,6 +116,15 @@ describe('fac queue', () => {
     expect((await cli.run('queue')).split('\n')).toEqual(['0 of 3 tasks at work.', 'Queue is empty.', ...waiting]);
   });
 
+  it('lists answered and resumed tasks that wait for a free slot', async () => {
+    const cli = new QueueCli();
+    cli.held('First');
+    cli.h.store.save({ ...cli.h.task('T-001'), status: 'failed' });
+    cli.h.store.appendInbox('T-001', { type: 'resume', at: '2026-01-01T00:00:00.000Z' });
+
+    expect(await cli.run('queue')).toContain('\nStarted, waiting for a free slot:\nT-001  First  [at build]');
+  });
+
   it('lists a started task whose dependencies are done and that waits for a slot', async () => {
     const cli = new QueueCli();
     cli.held('First');

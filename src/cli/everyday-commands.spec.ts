@@ -325,6 +325,17 @@ describe('fac status dependencies', () => {
   });
 });
 
+describe('fac status of a task that waits for a free slot', () => {
+  it('says so in the STATUS column', async () => {
+    const cli = new EverydayCli();
+    const id = cli.h.newTask('Resumed').id;
+    cli.h.store.save({ ...cli.h.task(id), status: 'failed' });
+    cli.h.store.appendInbox(id, { type: 'resume', at: '2026-01-01T00:00:00.000Z' });
+
+    expect(await cli.run('status')).toContain('failed (waits for a free slot)');
+  });
+});
+
 describe('fac status of a task that waits for other tasks', () => {
   function waitingCli(): { cli: EverydayCli; first: string; second: string; waiting: string } {
     const cli = new EverydayCli();

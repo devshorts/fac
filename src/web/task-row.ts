@@ -22,7 +22,7 @@ import { taskStageStrip } from '../views/task-stages.js';
 const STALE_NOTE = 'driver stopped';
 
 function taskGate(app: FactoryAppApi, view: TaskView): TaskGate | undefined {
-  if (view.task.status !== 'awaiting_gate') {
+  if (view.task.status !== 'awaiting_gate' || view.waitsForSlot) {
     return undefined;
   }
   try {

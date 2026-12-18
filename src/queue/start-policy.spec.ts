@@ -8,15 +8,25 @@ import { occupiesSlot, type SlotTask, tasksToStart } from './start-policy.js';
 const STARTED_RUN = EngineFixtures.run({ stage: 'plan', startedAt: '2026-01-01T00:00:00.000Z' });
 
 function queued(id: string, queueRank: string, overrides: Partial<TaskState> = {}): SlotTask {
-  return { task: EngineFixtures.queuedTask(id, queueRank, overrides), driverAlive: false, briefUpdating: false };
+  return {
+    task: EngineFixtures.queuedTask(id, queueRank, overrides),
+    driverAlive: false,
+    briefUpdating: false,
+    waitsForSlot: false,
+  };
 }
 
 function started(id: string, status: TaskStatus, driverAlive: boolean): SlotTask {
-  return { task: EngineFixtures.task({ id, status, runs: [STARTED_RUN] }), driverAlive, briefUpdating: false };
+  return {
+    task: EngineFixtures.task({ id, status, runs: [STARTED_RUN] }),
+    driverAlive,
+    briefUpdating: false,
+    waitsForSlot: false,
+  };
 }
 
 function unreadable(driverAlive: boolean): SlotTask {
-  return { task: undefined, driverAlive, briefUpdating: false };
+  return { task: undefined, driverAlive, briefUpdating: false, waitsForSlot: false };
 }
 
 describe('occupiesSlot', () => {
@@ -45,7 +55,7 @@ describe('tasksToStart with tasks that wait for dependencies', () => {
   function waiting(id: string, overrides: Partial<TaskState> = {}): SlotTask {
     const task = EngineFixtures.task({ id, status: 'awaiting_tasks', runs: [STARTED_RUN], ...overrides });
 
-    return { task, driverAlive: false, briefUpdating: false };
+    return { task, driverAlive: false, briefUpdating: false, waitsForSlot: false };
   }
 
   it.each<{ name: string; tasks: SlotTask[]; maxParallel: number; expected: string[] }>([
@@ -90,6 +100,58 @@ describe('tasksToStart with tasks that wait for dependencies', () => {
   });
 });
 
+describe('tasksToStart with tasks that wait for a slot', () => {
+  function answered(id: string, status: TaskStatus): SlotTask {
+    return { ...started(id, status, false), waitsForSlot: true };
+  }
+
+  it.each<{ name: string; tasks: SlotTask[]; maxParallel: number; expected: string[] }>([
+    {
+      name: 'starts an answered task in a free slot',
+      tasks: [answered('T-001', 'awaiting_gate')],
+      maxParallel: 1,
+      expected: ['T-001'],
+    },
+    {
+      name: 'starts no answered task while every slot is taken',
+      tasks: [started('T-001', 'running', true), answered('T-002', 'awaiting_gate')],
+      maxParallel: 1,
+      expected: [],
+    },
+    {
+      name: 'never starts a task whose gate nobody answered',
+      tasks: [started('T-001', 'awaiting_gate', false)],
+      maxParallel: 3,
+      expected: [],
+    },
+    {
+      name: 'starts them before queued tasks, in id order with the ones that waited for other tasks',
+      tasks: [
+        queued('T-001', 'a0'),
+        answered('T-002', 'failed'),
+        started('T-003', 'awaiting_tasks', false),
+        answered('T-004', 'awaiting_gate'),
+      ],
+      maxParallel: 4,
+      expected: ['T-002', 'T-003', 'T-004', 'T-001'],
+    },
+    {
+      name: 'gives the only free slot to an answered task before a queued one',
+      tasks: [queued('T-001', 'a0'), answered('T-002', 'awaiting_gate')],
+      maxParallel: 1,
+      expected: ['T-002'],
+    },
+    {
+      name: 'skips one whose driver is alive',
+      tasks: [{ ...answered('T-001', 'awaiting_gate'), driverAlive: true }],
+      maxParallel: 2,
+      expected: [],
+    },
+  ])('$name', ({ tasks, maxParallel, expected }) => {
+    expect(tasksToStart({ tasks, maxParallel, holdOf: () => undefined, isPublished: () => false })).toEqual(expected);
+  });
+});
+
 describe('tasksToStart with tasks that another one holds', () => {
   const HELD_SINCE = '2026-01-01T00:00:00.000Z';
 
@@ -98,7 +160,7 @@ describe('tasksToStart with tasks that another one holds', () => {
     const task = EngineFixtures.task({ id: 'T-001', status: 'awaiting_tasks', runs: [STARTED_RUN], ...overrides });
 
     return tasksToStart({
-      tasks: [{ task, driverAlive: false, briefUpdating: false }, queued('T-002', 'a0')],
+      tasks: [{ task, driverAlive: false, briefUpdating: false, waitsForSlot: false }, queued('T-002', 'a0')],
       maxParallel: 1,
       holdOf: ({ id }) => (id === heldId ? { taskId: 'T-009', reason: 'conflict' } : undefined),
       isPublished: () => false,
@@ -224,7 +286,7 @@ describe('tasksToStart with a sibling below', () => {
       ...overrides,
     });
 
-    return { task, driverAlive: false, briefUpdating: false };
+    return { task, driverAlive: false, briefUpdating: false, waitsForSlot: false };
   }
 
   function published(id: string, overrides: Partial<TaskState> = {}): SlotTask {

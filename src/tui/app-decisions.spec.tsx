@@ -223,6 +223,8 @@ describe('a decision made while the TUI runs', () => {
 
     screen.h.app.approve.mockImplementation((taskId, source) => {
       screen.append(taskId, { type: 'approve', stage: 'plan', source, at: AT });
+
+      return 'started';
     });
 
     await screen.h.press(KEYS.enter, 'a', 'y');
@@ -237,6 +239,8 @@ describe('a decision made while the TUI runs', () => {
 
     screen.h.app.reply.mockImplementation((taskId, text, source) => {
       screen.append(taskId, { type: 'reply', stage: 'plan', text, source, at: AT });
+
+      return 'started';
     });
 
     await screen.h.press(KEYS.enter, 'r');

@@ -13,8 +13,10 @@ import type {
   CancelReport,
   DeleteReport,
   DoneInput,
+  DriveOptions,
   DriveOutcome,
   FactoryAppApi,
+  ForceRunOptions,
   NewTaskInput,
   NewTaskResult,
   PauseInput,
@@ -28,6 +30,7 @@ import type {
   SayTarget,
   ScopeCheckPlan,
   SplitReport,
+  StartOutcome,
   TaskView,
 } from './engine-contracts.js';
 
@@ -79,6 +82,7 @@ import {
   holdOf,
   type InboxEvent,
   isQueued,
+  RESUMABLE_STATUSES,
   type RunRecord,
   type TaskState,
   type TaskStatus,
@@ -97,7 +101,7 @@ import { type DriverDeps, installDriverSignalHandlers, TaskDriver } from './driv
 import { errorMessage, FactoryError } from './errors.js';
 import { NoChangeCheck } from './no-change-check.js';
 import { RunnerPersonaChat } from './persona-chat.js';
-import { RESUMABLE_STATUSES, resumeFromProblem } from './resume-stage.js';
+import { resumeFromProblem } from './resume-stage.js';
 import { StackLinker, type StackLinkReport } from './stack-linker.js';
 import { declaredGateNote, findStage } from './stage-lookup.js';
 import { hearsStageMessages } from './stage-session.js';
@@ -132,6 +136,8 @@ const HELD_TASK_POLL_MS = 10_000;
 
 const DELETABLE: readonly TaskStatus[] = [...TERMINAL_STATUSES];
 const UNFINISHED: readonly TaskStatus[] = TaskStatusSchema.options.filter(status => !TERMINAL_STATUSES.has(status));
+/** Every status short of the end but brainstorming, which its own command ends. */
+const FORCE_RUNNABLE: readonly TaskStatus[] = UNFINISHED.filter(status => status !== 'brainstorming');
 const STEERABLE: readonly TaskStatus[] = ['ready', 'running', 'awaiting_tasks'];
 
 /** An onboard task in one of these blocks a new one: it can still reach its gate or is waiting there. */
@@ -182,7 +188,7 @@ export class FactoryApp implements FactoryAppApi {
     this.renamer = new TaskRenamer({
       ...deps,
       ensureDriver: id => {
-        this.ensureDriver(id);
+        this.startDriverFor(id);
       },
     });
 
@@ -232,16 +238,19 @@ export class FactoryApp implements FactoryAppApi {
     return newestFirst(this.deps.store.list().map(task => this.decisionsOf(task)));
   }
 
-  answer(taskId: string, answers: GateAnswers, source: GateSource): void {
+  answer(taskId: string, answers: GateAnswers, source: GateSource): StartOutcome {
     const gate = this.currentGate(this.requireStatus(taskId, ['awaiting_gate'], 'answer'));
     const answered = resolveGateAnswers(gate, answers);
     const text = formatGateReply({ answered, notes: answers.notes });
-    this.appendGateReply(taskId, { text, source, answers: answered });
+
+    return this.appendGateReply(taskId, { text, source, answers: answered });
   }
 
-  approve(taskId: string, source: GateSource): void {
+  approve(taskId: string, source: GateSource): StartOutcome {
     const task = this.requireStatus(taskId, ['awaiting_gate'], 'approve');
-    this.send(taskId, { type: 'approve', stage: task.stage, at: this.nowIso(), source });
+    this.requireNotWaiting(task);
+
+    return this.sendInTurn(taskId, { type: 'approve', stage: task.stage, at: this.nowIso(), source });
   }
 
   async baseBranchFailure(): Promise<BaseBranchFailure | undefined> {
@@ -332,11 +341,12 @@ export class FactoryApp implements FactoryAppApi {
     this.send(taskId, { type: 'done', at: this.nowIso(), source: input.source, reason });
   }
 
-  async drive(taskId: string, driver: TaskDriver = this.driverFor(taskId)): Promise<DriveOutcome> {
+  async drive(taskId: string, options: DriveOptions & { driver?: TaskDriver } = {}): Promise<DriveOutcome> {
+    const { driver = this.driverFor(taskId), mode } = options;
     const uninstall = installDriverSignalHandlers(driver);
     let rested: TaskState;
     try {
-      rested = await driver.drive(taskId);
+      rested = await driver.drive(taskId, mode);
     } finally {
       uninstall();
     }
@@ -360,8 +370,28 @@ export class FactoryApp implements FactoryAppApi {
 
   ensureDriver(taskId: string): void {
     if (!this.deps.store.isDriverAlive(taskId)) {
-      this.deps.driverStarter.start(taskId);
+      this.deps.driverStarter.start(taskId, 'at-once');
     }
+  }
+
+  forceRun(taskId: string, options: ForceRunOptions = {}): void {
+    const task = this.requireStatus(taskId, FORCE_RUNNABLE, 'force-run');
+    if (this.deps.store.isDriverAlive(taskId)) {
+      throw new FactoryError(`${taskId} is already running.`);
+    }
+    const waitsForSlot = this.taskQueue.waitsForSlot(task);
+    if (task.status === 'awaiting_gate' && !waitsForSlot) {
+      throw new FactoryError(
+        `${taskId} waits at the "${task.stage}" gate for you; run \`fac approve ${taskId}\` or \`fac reply ${taskId}\` first.`
+      );
+    }
+    this.requireNoDependencyProblem(task, options.ignoreDependencies ?? false);
+    this.requireNoStageHold(task);
+
+    if (RESUMABLE_STATUSES.has(task.status) && !waitsForSlot) {
+      this.deps.store.appendInbox(taskId, { type: 'resume', at: this.nowIso() });
+    }
+    this.ensureDriver(taskId);
   }
 
   formatLogLine(run: RunRecord, raw: string): string | undefined {
@@ -523,38 +553,35 @@ export class FactoryApp implements FactoryAppApi {
     return this.renamer.rename(taskId, title);
   }
 
-  reply(taskId: string, text: string, source: GateSource): void {
-    this.appendGateReply(taskId, { text, source, answers: [] });
+  reply(taskId: string, text: string, source: GateSource): StartOutcome {
+    return this.appendGateReply(taskId, { text, source, answers: [] });
   }
 
-  /**
-   * Continues a paused, blocked or failed task; starts a ready or waiting task that has no driver, queued or not, unless
-   * openDependencyProblem refuses it.
-   */
-  resume(taskId: string, options: ResumeOptions = {}): void {
-    if (options.from !== undefined && options.ignoreDependencies === true) {
-      throw new FactoryError('Use either --from or --ignore-dependencies, not both.');
-    }
+  resume(taskId: string, options: ResumeOptions = {}): StartOutcome {
     const text = options.text === undefined ? undefined : this.requireText(options.text, 'say');
     if (options.from !== undefined) {
-      this.resumeFrom(taskId, options.from, text);
-
-      return;
+      return this.resumeFrom(taskId, options.from, text);
     }
-    // Only a resume event carries text, and no event starts a task that is ready, running or waiting.
+    // The driver ignores a resume of a task that is ready, running or waiting, and would lose its text.
     const startable = text === undefined ? (['ready', 'running', 'awaiting_tasks'] as const) : [];
     const task = this.requireStatus(taskId, [...startable, ...RESUMABLE_STATUSES], 'resume');
+    if (text !== undefined) {
+      this.requireNotWaiting(task);
+    }
     if (RESUMABLE_STATUSES.has(task.status)) {
-      this.send(taskId, { type: 'resume', text, at: this.nowIso() });
-
-      return;
+      return this.resumeInTurn(task, text);
     }
     if (task.status !== 'awaiting_tasks' && this.deps.store.isDriverAlive(taskId)) {
       throw new FactoryError(`${taskId} is already running.`);
     }
-    this.requireNoDependencyProblem(task, options.ignoreDependencies ?? false);
+    this.requireNoDependencyProblem(task, false);
     this.requireNoStageHold(task);
-    this.ensureDriver(taskId);
+
+    if (isQueued(task)) {
+      return this.releaseInTurn(task);
+    }
+
+    return task.status === 'awaiting_tasks' ? this.startInTurn(taskId) : this.resumeInTurn(task);
   }
 
   resumeTarget(taskId: string): ResumeTarget | undefined {
@@ -630,7 +657,7 @@ export class FactoryApp implements FactoryAppApi {
 
     this.deps.store.appendInbox(taskId, { type: 'brainstorm', on, at: this.nowIso() });
     if (!isQueued(this.load(taskId))) {
-      this.ensureDriver(taskId);
+      this.startDriverFor(taskId);
     }
   }
 
@@ -732,13 +759,14 @@ export class FactoryApp implements FactoryAppApi {
   private appendGateReply(
     taskId: string,
     reply: { text: string; source: GateSource; answers: AnsweredQuestion[] }
-  ): void {
+  ): StartOutcome {
     const body = this.requireText(reply.text, 'reply');
     const task = this.requireStatus(taskId, ['awaiting_gate'], 'reply to');
     this.requireReplyTarget(task);
+    this.requireNotWaiting(task);
     const answers = reply.answers.length === 0 ? {} : { answers: reply.answers };
 
-    this.send(taskId, {
+    return this.sendInTurn(taskId, {
       type: 'reply',
       stage: task.stage,
       text: body,
@@ -779,6 +807,7 @@ export class FactoryApp implements FactoryAppApi {
       artifactUrl: readTaskArtifact(this.deps.store.readTaskFile(task.id, TASK_ARTIFACT_FILE))?.url,
       boardsUnpublished: gate !== undefined && hasUnpublishedBoards(gate),
       gateQuestionCount: task.status === 'awaiting_gate' ? gate?.questions.length : undefined,
+      waitsForSlot: this.taskQueue.waitsForSlot(task),
       ...(briefChat === undefined ? {} : { briefChat }),
     };
   }
@@ -849,6 +878,15 @@ export class FactoryApp implements FactoryAppApi {
     return readGateQuestions(this.deps.store.readTaskFile(task.id, GATE_QUESTIONS_FILE), task.stage);
   }
 
+  /** Releases the hold of a queued task, which keeps its place. */
+  private releaseInTurn({ id, hold }: TaskState): StartOutcome {
+    if (hold !== undefined) {
+      this.taskQueue.setHold(id, undefined);
+    }
+
+    return this.startInTurn(id);
+  }
+
   /** The checks of deleteTask. */
   private requireDeletable(taskId: string): TaskState {
     const task = this.requireStatus(taskId, DELETABLE, 'delete');
@@ -872,6 +910,7 @@ export class FactoryApp implements FactoryAppApi {
     if (!ENDABLE_STATUSES.includes(task.status)) {
       throw new FactoryError(`Cannot end ${taskId}: it is ${task.status}.`);
     }
+    this.requireNotWaiting(task);
 
     return task;
   }
@@ -932,6 +971,16 @@ export class FactoryApp implements FactoryAppApi {
     }
   }
 
+  /** The driver applies the event the task waits with, and then ignores a second one and its text. */
+  private requireNotWaiting(task: TaskState): void {
+    if (this.taskQueue.waitsForSlot(task)) {
+      throw new FactoryError(
+        `${task.id} was already answered or resumed and waits for a free slot; it goes on by itself. ` +
+          `Run \`fac force-run ${task.id}\` to start it now.`
+      );
+    }
+  }
+
   /** A path hold comes before its stage has run, so a reply there needs an earlier stage to act on it. */
   private requireReplyTarget(task: TaskState): void {
     const stage = findStage(configForTask(this.config, task).workflow, task.stage);
@@ -986,24 +1035,39 @@ export class FactoryApp implements FactoryAppApi {
     );
   }
 
-  private resumeFrom(taskId: string, from: string, text: string | undefined): void {
+  private resumeFrom(taskId: string, from: string, text: string | undefined): StartOutcome {
     const task = this.requireStatus(taskId, [...RESUMABLE_STATUSES], 'resume');
     if (this.deps.store.isDriverAlive(taskId)) {
       throw new FactoryError(
         `${taskId} has a running driver; wait for it to rest or run \`fac stop ${taskId}\` first.`
       );
     }
+    this.requireNotWaiting(task);
     const problem = resumeFromProblem({ workflow: configForTask(this.config, task).workflow, task, from });
     if (problem !== undefined) {
       throw new FactoryError(problem);
     }
 
-    this.send(taskId, { type: 'resume', from, text, at: this.nowIso() });
+    return this.sendInTurn(taskId, { type: 'resume', from, text, at: this.nowIso() });
+  }
+
+  /** Marks the task as waiting for a slot, unless it waits already. */
+  private resumeInTurn(task: TaskState, text?: string): StartOutcome {
+    return this.taskQueue.waitsForSlot(task)
+      ? this.startInTurn(task.id)
+      : this.sendInTurn(task.id, { type: 'resume', text, at: this.nowIso() });
   }
 
   private send(taskId: string, event: InboxEvent): void {
     this.deps.store.appendInbox(taskId, event);
-    this.ensureDriver(taskId);
+    this.startDriverFor(taskId);
+  }
+
+  /** Sends an event that lets a resting task go on, once a slot is free. */
+  private sendInTurn(taskId: string, event: InboxEvent): StartOutcome {
+    this.deps.store.appendInbox(taskId, event);
+
+    return this.startInTurn(taskId);
   }
 
   /** A running update looks for new messages again after it releases its lock, so it needs no second process. */
@@ -1015,6 +1079,15 @@ export class FactoryApp implements FactoryAppApi {
     }
   }
 
+  /** Starts a driver that reads the task's events. One that waits for a slot starts only in its turn. */
+  private startDriverFor(taskId: string): void {
+    if (this.taskQueue.waitsForSlot(this.load(taskId))) {
+      this.startQueued();
+    } else {
+      this.ensureDriver(taskId);
+    }
+  }
+
   /**
    * The message's update was still waiting when the task left the queue, so no driver was started for it. While the
    * task is queued, every event but a message has had its driver started when it was sent.
@@ -1023,8 +1096,12 @@ export class FactoryApp implements FactoryAppApi {
     const task = this.load(taskId);
     const unread = this.deps.store.readInbox(taskId, task.inboxCursor).events;
     if (!isQueued(task) && hasEventsForDriver(task, unread)) {
-      this.ensureDriver(taskId);
+      this.startDriverFor(taskId);
     }
+  }
+
+  private startInTurn(taskId: string): StartOutcome {
+    return this.startQueued().includes(taskId) || this.deps.store.isDriverAlive(taskId) ? 'started' : 'waits';
   }
 
   private startQueuedAfterRest(rested: TaskState): DriveOutcome {
@@ -1069,7 +1146,8 @@ export class FactoryApp implements FactoryAppApi {
     const { id, status } = entry.task;
     const driver = this.deps.store.liveDriver(id);
     const driverAlive = driver !== undefined;
-    const stale = status === 'running' && !driverAlive;
+    const waitsForSlot = entry.waitsForSlot && !driverAlive;
+    const stale = status === 'running' && !driverAlive && !waitsForSlot;
 
     const view = {
       ...entry,
@@ -1078,7 +1156,8 @@ export class FactoryApp implements FactoryAppApi {
       canTalk: hearsStageMessages(entry.task, driverAlive),
       ...(driver?.startedAt === undefined ? {} : { driverStartedAt: driver.startedAt }),
       stale,
-      needsYou: taskNeedsYou({ ...links, status, stale }),
+      waitsForSlot,
+      needsYou: taskNeedsYou({ ...links, status, stale, waitsForSlot }),
     };
 
     return entry.briefChat !== undefined && this.deps.store.isBriefUpdateRunning(id)

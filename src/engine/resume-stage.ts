@@ -1,13 +1,10 @@
 import type { Workflow } from '../config/schema.js';
-import type { TaskState, TaskStatus } from '../tasks/task-state.js';
+import type { TaskState } from '../tasks/task-state.js';
 
 import { findStage, missingStageMessage, stageIndex } from './stage-lookup.js';
 import { sizeSkipReason } from './stage-skip.js';
 
 type ResumingTask = Pick<TaskState, 'size' | 'stage'>;
-
-/** Statuses a task may resume from, with or without --from. */
-export const RESUMABLE_STATUSES: ReadonlySet<TaskStatus> = new Set(['paused', 'blocked', 'failed']);
 
 /** Stages at or before task.stage, in workflow order, that the task's size does not skip. */
 export function resumableStages(workflow: Workflow, task: ResumingTask): string[] {

@@ -549,6 +549,37 @@ describe('FileTaskStore', () => {
     });
   });
 
+  describe('acquireLockInFreeSlot', () => {
+    it.each([
+      { others: 0, expected: true },
+      { others: 1, expected: true },
+      { others: 2, expected: false },
+    ])('with $others other live drivers and 2 slots -> $expected', ({ others, expected }) => {
+      Array.from({ length: others }, () => store.acquireLock(store.allocateId()));
+      const id = store.allocateId();
+
+      const lock = store.acquireLockInFreeSlot(id, 2);
+
+      expect(lock !== undefined).toBe(expected);
+      expect(store.isDriverAlive(id)).toBe(expected);
+    });
+
+    it('counts no driver whose process is gone', () => {
+      const dead = store.allocateId();
+      fs.writeFileSync(paths.lockFile(dead), JSON.stringify({ pid: deadPid(), startedAt: NOW }));
+      const id = store.allocateId();
+
+      expect(store.acquireLockInFreeSlot(id, 1)).toBeDefined();
+    });
+
+    it('returns undefined while the task holds its own lock', () => {
+      const id = store.allocateId();
+      store.acquireLock(id);
+
+      expect(store.acquireLockInFreeSlot(id, 2)).toBeUndefined();
+    });
+  });
+
   describe('brief lock', () => {
     it('is exclusive, frees on release and leaves the driver lock alone', () => {
       const id = store.allocateId();

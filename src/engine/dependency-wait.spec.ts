@@ -205,7 +205,7 @@ describe('the wait ahead of a task', () => {
 
 describe('openDependencyProblem', () => {
   const queuedMessage =
-    'T-001 waits for T-002, T-003; run `fac resume T-001 --ignore-dependencies` to start it anyway.';
+    'T-001 waits for T-002, T-003; run `fac force-run T-001 --ignore-dependencies` to start it anyway.';
 
   const waitingMessage =
     'T-001 waits at "serve" for T-002, T-003; it goes on by itself when they are done. ' +

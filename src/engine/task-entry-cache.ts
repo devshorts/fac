@@ -10,7 +10,7 @@ import { TASK_ARTIFACT_FILE } from '../tasks/task-artifact.js';
 
 /**
  * The part of a TaskView read from the task's own files. TaskLinks come from other tasks' files; the rest depends on
- * them or on which of its processes live.
+ * them or on which of its processes live. waitsForSlot is what the files say, whether or not a driver lives.
  */
 export type TaskEntry = Omit<
   TaskView,

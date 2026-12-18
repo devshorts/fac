@@ -54,6 +54,11 @@ export interface TaskStore {
   readInbox(taskId: string, fromLine: number): { events: InboxEvent[]; nextCursor: number };
   /** Returns undefined when another live process holds the lock. Steals a lock whose pid is dead. */
   acquireLock(taskId: string): DriverLock | undefined;
+  /**
+   * Like acquireLock, and undefined as well while `slots` or more other tasks have a live driver. Processes that call
+   * it at the same time never fill more than `slots` between them.
+   */
+  acquireLockInFreeSlot(taskId: string, slots: number): DriverLock | undefined;
   /** liveDriver(taskId) !== undefined. */
   isDriverAlive(taskId: string): boolean;
   /** The live process that holds the task's lock; undefined when none does. */

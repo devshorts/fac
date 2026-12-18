@@ -20,7 +20,10 @@ export interface CurrentWork {
   readonly next: string | undefined;
 }
 
-type WorkView = Pick<TaskView, 'driverAlive' | 'ended' | 'needsYou' | 'stageHold' | 'stale' | 'task' | 'waitsFor'>;
+type WorkView = Pick<
+  TaskView,
+  'driverAlive' | 'ended' | 'needsYou' | 'stageHold' | 'stale' | 'task' | 'waitsFor' | 'waitsForSlot'
+>;
 
 export function currentWork({
   view,
@@ -49,6 +52,9 @@ export function currentWork({
 function waitsFor(view: WorkView, config: ConfiguredWorkflow): string {
   if (view.stale) {
     return 'a driver: the last one stopped';
+  }
+  if (view.waitsForSlot) {
+    return 'a free slot';
   }
   const { stage, status } = view.task;
   switch (status) {

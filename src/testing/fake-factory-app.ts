@@ -11,7 +11,6 @@ import type {
   PauseInput,
   QueuedTaskView,
   RenameReport,
-  ResumeOptions,
   TaskView,
 } from '../engine/engine-contracts.js';
 import type { ResumeTarget } from '../engine/resume-target.js';
@@ -23,7 +22,6 @@ import type { StageHold } from '../queue/stage-holds.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type {
   Brainstorm,
-  GateSource,
   Hold,
   InboxEvent,
   RunRecord,
@@ -52,6 +50,8 @@ export interface TaskViewOptions {
   kind?: TaskKind;
   stage?: string;
   stale?: boolean;
+  /** Defaults to false. */
+  waitsForSlot?: boolean;
   runs?: RunRecord[];
   size?: TaskSizing;
   scopes?: string[];
@@ -91,10 +91,11 @@ const CREATED_AT = '2026-01-01T00:00:00.000Z';
 /** A TaskView with defaults; needsYou follows the engine's rule. */
 export function taskView(id: string, options: TaskViewOptions): TaskView {
   const stale = options.stale ?? false;
+  const waitsForSlot = options.waitsForSlot ?? false;
   const stage = options.stage ?? 'plan';
   const runs = options.runs ?? [];
   const ended = { cancelled: [], split: [], ...options.ended };
-  const driverAlive = options.driverAlive ?? (options.status === 'running' && !stale);
+  const driverAlive = options.driverAlive ?? (options.status === 'running' && !stale && !waitsForSlot);
 
   return {
     task: {
@@ -133,8 +134,9 @@ export function taskView(id: string, options: TaskViewOptions): TaskView {
     canTalk: hearsStageMessages({ stage, runs, status: options.status }, driverAlive),
     ...(driverAlive ? { driverStartedAt: options.driverStartedAt ?? CREATED_AT } : {}),
     stale,
+    waitsForSlot,
     lastRun: runs.at(-1),
-    needsYou: taskNeedsYou({ status: options.status, stale, ended }),
+    needsYou: taskNeedsYou({ status: options.status, stale, waitsForSlot, ended }),
     gate: 'if-needed',
     ...(options.artifactUrl === undefined ? {} : { artifactUrl: options.artifactUrl }),
     boardsUnpublished: options.boardsUnpublished ?? false,
@@ -236,8 +238,8 @@ export const EMPTY_CHANGE_SET: ChangeSet = sampleChangeSet([]);
 /** FactoryAppApi fake: vi.fn for mutating calls, fixed views, real FactoryPaths over a temp repo root. */
 export class FakeFactoryApp extends UnsuppliedFactoryApp {
   override readonly addDependency = vi.fn<(taskId: string, dependencyId: string) => string[]>(() => []);
-  override readonly answer = vi.fn<FactoryAppApi['answer']>();
-  override readonly approve = vi.fn<(taskId: string, source: GateSource) => void>();
+  override readonly answer = vi.fn<FactoryAppApi['answer']>(() => 'started');
+  override readonly approve = vi.fn<FactoryAppApi['approve']>(() => 'started');
   /** Defaults to a base branch that passes its checks. */
   override readonly baseBranchFailure = vi.fn<FactoryAppApi['baseBranchFailure']>(() => Promise.resolve(undefined));
   override readonly cancel = vi.fn<(taskId: string, input: CancelInput) => Promise<CancelReport>>(taskId =>
@@ -247,6 +249,7 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
   override readonly clean = vi.fn<(taskId: string, options: { force: boolean }) => void>();
   override readonly deleteTask = vi.fn<(taskId: string) => DeleteReport>(() => ({ keptBranch: undefined }));
   override readonly ensureDriver = vi.fn<(taskId: string) => void>();
+  override readonly forceRun = vi.fn<FactoryAppApi['forceRun']>();
   /** Inbox events per task id. */
   readonly inbox = new Map<string, InboxEvent[]>();
   override readonly listTasks = vi.fn<() => TaskView[]>(() => this.views);
@@ -288,8 +291,8 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
   override readonly rename = vi.fn<(taskId: string, title: string) => Promise<RenameReport>>((taskId, title) =>
     Promise.resolve({ taskId, title })
   );
-  override readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
-  override readonly resume = vi.fn<(taskId: string, options?: ResumeOptions) => void>();
+  override readonly reply = vi.fn<FactoryAppApi['reply']>(() => 'started');
+  override readonly resume = vi.fn<FactoryAppApi['resume']>(() => 'started');
   /** Defaults to no agent session. */
   override readonly resumeTarget = vi.fn<(taskId: string) => ResumeTarget | undefined>(() => undefined);
   /** Reports that the current stage's agent hears the message. */

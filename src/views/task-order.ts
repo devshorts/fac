@@ -3,7 +3,7 @@ import type { QueuedTaskView, TaskView } from '../engine/engine-contracts.js';
 import { queueEntries, queueStatus, type QueueStatus } from '../queue/task-queue.js';
 import { isQueued, TERMINAL_STATUSES } from '../tasks/task-state.js';
 import { brainstormSuffix } from './brainstorm-text.js';
-import { dependencyWaitLabel, queueMarkers, statusLabel } from './task-labels.js';
+import { queueMarkers, statusLabel, waitReasonLabel } from './task-labels.js';
 
 /** done holds done, cancelled and split tasks. */
 export type DashboardGroup = 'active' | 'done' | 'queued';
@@ -48,7 +48,7 @@ function activeRows(views: readonly TaskView[]): DashboardRow[] {
 }
 
 function activeRow(view: TaskView): DashboardRow {
-  const waitMarker = dependencyWaitLabel(view);
+  const waitMarker = waitReasonLabel(view);
 
   return { view, group: 'active', ...(waitMarker === undefined ? {} : { waitMarker }) };
 }

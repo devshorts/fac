@@ -7,11 +7,13 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { ProcessLauncher, ShellRunner } from '../process/process-launcher.js';
 import type { AgentRunner, ResumeFailure } from '../runners/runner.js';
 import type { DriverLock, TaskStore } from '../tasks/task-store.js';
+import type { StartMode } from './detached-driver-starter.js';
 import type { TaskRecord } from './driver-task-record.js';
 import type { StageResult } from './engine-contracts.js';
 import type { StageSession } from './stage-session.js';
 
 import { publishesBranch, waitsAtStage } from '../config/schema.js';
+import { waitsForSlot } from '../queue/slot-wait.js';
 import { StageHolds } from '../queue/stage-holds.js';
 import { tasksById, waitsFor } from '../queue/task-queue.js';
 import { readBriefChat } from '../tasks/brief-chat.js';
@@ -96,17 +98,22 @@ export class TaskDriver {
     return new TaskDriver({ ...deps, config: configForTask(deps.config, task) });
   }
 
-  async drive(taskId: string): Promise<TaskState> {
+  async drive(taskId: string, mode: StartMode = 'at-once'): Promise<TaskState> {
+    let next = mode;
+
     for (;;) {
-      const lock = await this.lockOnceBriefIsIdle(taskId);
+      const lock = await this.lockOnceBriefIsIdle(taskId, next);
       if (lock === undefined) {
         return this.deps.store.load(taskId);
       }
 
       const rested = await this.runLocked(new HeldLock(taskId, lock));
-      if (this.halted || !this.hasUnreadEvents(rested)) {
+      const unread = this.unreadEvents(rested);
+      if (this.halted || unread.length === 0) {
         return rested;
       }
+      // The start policy starts a task that waits for a slot again, but no task with other events.
+      next = waitsForSlot(rested, unread) ? 'if-slot-free' : 'at-once';
     }
   }
 
@@ -329,10 +336,6 @@ export class TaskDriver {
     });
   }
 
-  private hasUnreadEvents(task: TaskState): boolean {
-    return this.deps.store.readInbox(task.id, task.inboxCursor).events.length > 0;
-  }
-
   private holdForNextRun(record: TaskRecord, input: { texts: readonly string[]; note: string }): void {
     record.update(task => ({
       ...task,
@@ -343,15 +346,18 @@ export class TaskDriver {
 
   /**
    * The driver lock, taken once no update of the task's brief runs; undefined when another driver holds it or this one
-   * is interrupted. The driver lock is written before the brief lock is read, and an update does the reverse, so a
+   * is interrupted, or when no slot is free in if-slot-free mode. The driver lock is written before the brief lock is read, and an update does the reverse, so a
    * stage and an update never run together. A waiting driver holds no lock, so queue writes still work.
    */
-  private async lockOnceBriefIsIdle(taskId: string): Promise<DriverLock | undefined> {
-    const { store } = this.deps;
+  private async lockOnceBriefIsIdle(taskId: string, mode: StartMode): Promise<DriverLock | undefined> {
+    const { store, config } = this.deps;
+
+    const acquire = (): DriverLock | undefined =>
+      mode === 'at-once' ? store.acquireLock(taskId) : store.acquireLockInFreeSlot(taskId, config.workflow.maxParallel);
 
     while (!this.halted) {
       if (!store.isBriefUpdateRunning(taskId)) {
-        const lock = store.acquireLock(taskId);
+        const lock = acquire();
         if (lock === undefined || !store.isBriefUpdateRunning(taskId)) {
           return lock;
         }
@@ -532,6 +538,10 @@ export class TaskDriver {
     }
 
     return undefined;
+  }
+
+  private unreadEvents(task: TaskState): InboxEvent[] {
+    return this.deps.store.readInbox(task.id, task.inboxCursor).events;
   }
 }
 

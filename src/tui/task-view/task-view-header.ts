@@ -9,11 +9,11 @@ import type { Tone } from '../text/theme.js';
 import { brainstormSuffix } from '../../views/brainstorm-text.js';
 import { lastNoteLine } from '../../views/last-note-line.js';
 import {
-  dependencyWaitLabel,
   gateKeyFile,
   noChangeEnding,
   stagePersonas,
   waitingLabel,
+  waitReasonLabel,
   workingLabel,
 } from '../../views/task-labels.js';
 import { type StageProgress, stageStates } from '../../views/task-stages.js';
@@ -42,12 +42,12 @@ export interface TaskViewHeader {
   readonly stages: readonly StageProgress[];
   /** Join the stages with powerline arrows instead of plain dividers. */
   readonly powerline: boolean;
-  /** The pill word, e.g. "blocked", "waiting on you", "running (stale)", "running (brainstorm)". */
+  /** The pill word, e.g. "blocked", "waiting on you", "waiting for a slot", "running (stale)", "running (brainstorm)". */
   readonly status: string;
-  /** red blocked/failed, yellow awaiting_gate/brainstorming, cyan running, green done, dim awaiting_tasks/paused/ready/cancelled/split. */
+  /** red blocked/failed, yellow awaiting_gate/brainstorming, cyan running, green done, dim awaiting_tasks/paused/ready/cancelled/split and waiting for a slot. */
   readonly statusTone: Tone;
   /**
-   * undefined unless the task waits for the person or for other tasks, has stopped, ended because it needed no
+   * undefined unless the task waits for the person, for other tasks or for a slot, has stopped, ended because it needed no
    * change, or runs a stage of several personas.
    */
   readonly note: HeaderNote | undefined;
@@ -92,6 +92,8 @@ const GATE_ACTIONS: readonly NoteKey[] = [
   { action: 'reply', label: 'reply' },
 ];
 
+const SLOT_WAIT_PILL = 'waiting for a slot';
+
 const STALE_ACTIONS: readonly NoteKey[] = [
   { action: 'talk', label: 'talk' },
   { action: 'stop', label: 'stop' },
@@ -123,6 +125,10 @@ function noteAbout(view: TaskView, config: ConfiguredWorkflow): HeaderNote | und
   if (view.stale) {
     return { glyph: '...', text: 'driver stopped', keys: STALE_ACTIONS };
   }
+  const waitReason = waitReasonLabel(view);
+  if (view.waitsForSlot && waitReason !== undefined) {
+    return { glyph: '...', text: waitReason, keys: [] };
+  }
 
   switch (status) {
     case 'awaiting_gate': {
@@ -136,11 +142,10 @@ function noteAbout(view: TaskView, config: ConfiguredWorkflow): HeaderNote | und
       return { glyph: 'x', text: lastNoteLine(note) ?? 'needs you', keys: RETRY_ACTIONS };
     case 'failed':
       return { glyph: 'x', text: lastNoteLine(note) ?? 'did not pass', keys: RETRY_ACTIONS };
-    case 'awaiting_tasks': {
-      const text = dependencyWaitLabel(view);
-
-      return text === undefined ? undefined : { glyph: '...', text, keys: [{ action: 'pause', label: 'pause' }] };
-    }
+    case 'awaiting_tasks':
+      return waitReason === undefined
+        ? undefined
+        : { glyph: '...', text: waitReason, keys: [{ action: 'pause', label: 'pause' }] };
     case 'running':
       return groupNote(view, config);
     case 'brainstorming':
@@ -162,8 +167,10 @@ function headerNote(view: TaskView, config: ConfiguredWorkflow): HeaderNote | un
   return note === undefined ? undefined : { ...note, text: `${view.task.stage}: ${note.text}` };
 }
 
-function pillText({ stale, task }: TaskView): string {
-  return `${PILL_WORDS[task.status]}${stale ? ' (stale)' : ''}${brainstormSuffix(task)}`;
+function pillText({ stale, task, waitsForSlot }: TaskView): string {
+  const word = waitsForSlot ? SLOT_WAIT_PILL : PILL_WORDS[task.status];
+
+  return `${word}${stale ? ' (stale)' : ''}${brainstormSuffix(task)}`;
 }
 
 export function buildHeader(view: TaskView, config: ConfiguredWorkflow): TaskViewHeader {
@@ -178,7 +185,7 @@ export function buildHeader(view: TaskView, config: ConfiguredWorkflow): TaskVie
     ),
     powerline: config.workflow.tui.powerline,
     status: pillText(view),
-    statusTone: STATUS_TONES[task.status],
+    statusTone: view.waitsForSlot ? 'dim' : STATUS_TONES[task.status],
     note: headerNote(view, config),
   };
 }

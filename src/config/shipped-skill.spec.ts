@@ -23,6 +23,7 @@ describe('shipped factory skill', () => {
     'fac decisions <id>',
     'fac done <id> --source skill --reason "<why>"',
     'Run `fac done` only when the user asks to end that task',
+    'Run `fac force-run <id>` only when the user asks',
   ])('names %s', text => {
     expect(skillText()).toContain(text);
   });

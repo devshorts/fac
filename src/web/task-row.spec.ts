@@ -107,6 +107,16 @@ describe('buildTaskRow over a fake app', () => {
     });
   });
 
+  it('offers no gate to a task whose gate was answered', () => {
+    const app = new FakeFactoryApp(new FactoryPaths('/nowhere'), [
+      taskView('T-001', { status: 'awaiting_gate', waitsForSlot: true }),
+    ]);
+
+    const built = buildTaskRow(app, new RunLogCaches(app), readTaskRowSource(app, app.getTask('T-001')));
+
+    expect(built.gate).toBeUndefined();
+  });
+
   it('tells how to go on from a brainstorm and offers no gate command', () => {
     const view = taskView('T-001', { status: 'brainstorming', brainstorm: { held: { next: 'gate', talked: false } } });
     const app = new FakeFactoryApp(new FactoryPaths('/repo'), [view]);

@@ -4,9 +4,10 @@ import type { KeyAction } from './key-bindings.js';
 import type { StatusReporter } from './key-feature.js';
 
 import { errorMessage } from '../engine/errors.js';
-import { RESUMABLE_STATUSES } from '../engine/resume-stage.js';
 import { hearsBriefMessages } from '../tasks/brief-chat.js';
+import { RESUMABLE_STATUSES } from '../tasks/task-state.js';
 import { sentMessage } from '../views/sent-message.js';
+import { withStartOutcome } from '../views/start-outcome.js';
 
 /** How a message to a task is delivered; 'brief' goes to the agent that updates the brief of a queued task. */
 export type PromptRoute = 'brief' | 'reply' | 'say' | 'say-then-resume';
@@ -58,9 +59,7 @@ export interface TaskMessage {
 
 /** Answers the task's gate with the text, which moves the task on; returns the status-row text. */
 export function replyToGate(app: Pick<FactoryAppApi, 'reply'>, { taskId, text }: TaskMessage): string {
-  app.reply(taskId, text, 'tui');
-
-  return `Replied to ${taskId}.`;
+  return withStartOutcome(`Replied to ${taskId}.`, app.reply(taskId, text, 'tui'));
 }
 
 /** Sends the text to the task's agent and leaves a gate open; returns the status-row text. */
@@ -95,9 +94,7 @@ export function sendPrompt(
   const { taskId, text } = request;
   switch (request.route) {
     case 'say-then-resume':
-      app.resume(taskId, { text });
-
-      return `Sent to ${taskId} and resumed it.`;
+      return withStartOutcome(`Sent to ${taskId} and resumed it.`, app.resume(taskId, { text }));
     case 'reply':
       return replyToGate(app, request);
     case 'brief':

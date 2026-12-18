@@ -1,0 +1,14 @@
+import type { StartOutcome } from '../engine/engine-contracts.js';
+import type { TaskState } from '../tasks/task-state.js';
+
+/** `text`, then that the task still waits when it did not start. */
+export function withStartOutcome(text: string, outcome: StartOutcome): string {
+  return outcome === 'started' ? text : `${text} It goes on once a slot is free and its turn comes.`;
+}
+
+/** What a plain resume did; `task` is the task before it. */
+export function resumedText(task: Pick<TaskState, 'id' | 'status'>, outcome: StartOutcome): string {
+  const verb = task.status === 'ready' && outcome === 'started' ? 'Started' : 'Resumed';
+
+  return withStartOutcome(`${verb} ${task.id}.`, outcome);
+}

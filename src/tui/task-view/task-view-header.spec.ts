@@ -159,6 +159,16 @@ describe('buildHeader', () => {
     );
   });
 
+  it('says that an answered task waits for a slot, in dim and without keys', () => {
+    const view = taskView('T-001', { status: 'awaiting_gate', stage: 'synthesize', waitsForSlot: true });
+
+    const built = buildHeader(view, tuiTestConfig());
+
+    expect(built.status).toBe('waiting for a slot');
+    expect(built.statusTone).toBe('dim');
+    expect(built.note).toMatchObject({ text: 'synthesize: waits for a free slot', keys: [] });
+  });
+
   it('says the driver stopped and keeps the stale mark in the pill', () => {
     const built = header('running', { stale: true, note: 'working on it' });
 

@@ -18,6 +18,7 @@ import {
   sizeDetailLabel,
   sizeLabel,
   statusLabel,
+  waitReasonLabel,
   workingPersonas,
 } from '../views/task-labels.js';
 import { runWebSession } from '../web/web-session.js';
@@ -155,8 +156,11 @@ function scopesCell({ scopes = [] }: Pick<TaskState, 'scopes'>): string {
   return rest > 0 ? `${named} +${rest}` : named;
 }
 
-/** The status, with the tasks that a waiting task waits for, e.g. "awaiting_tasks (T-001)". */
+/** The status, with what a waiting task waits for, e.g. "awaiting_tasks (T-001)" or "failed (waits for a free slot)". */
 function statusCell(view: TaskView): string {
+  if (view.waitsForSlot) {
+    return `${statusLabel(view)} (${waitReasonLabel(view)})`;
+  }
   const ids = awaitedIds(view);
 
   return ids.length > 0 ? `${statusLabel(view)} (${ids.join(', ')})` : statusLabel(view);

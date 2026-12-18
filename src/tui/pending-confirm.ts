@@ -3,6 +3,8 @@ import type { GateAnswers } from '../tasks/gate-questions.js';
 import type { AnsweredCount } from './gate-panel/gate-panel-state.js';
 import type { ConfirmScope } from './key-scopes.js';
 
+import { withStartOutcome } from '../views/start-outcome.js';
+
 /** The gate approval waiting for confirm-yes or confirm-no. */
 export interface PendingApproval {
   readonly kind: 'approve';
@@ -50,22 +52,14 @@ const CONFIRM_PROMPTS: { readonly [Kind in PendingKind]: (pending: PendingByKind
   answer: ({ taskId, answered, total, answers }) => ({
     scope: 'gate-confirm',
     question: `Send ${answered} of ${total} answers for ${taskId}?`,
-    send: app => {
-      app.answer(taskId, answers, 'tui');
-
-      return `Answered ${taskId}; the stage will revise.`;
-    },
+    send: app => withStartOutcome(`Answered ${taskId}; the stage will revise.`, app.answer(taskId, answers, 'tui')),
     cancelled: 'Nothing sent; your picks stay.',
     removesWorktree: false,
   }),
   approve: ({ taskId, stage }) => ({
     scope: 'confirm',
     question: `Approve ${stage} for ${taskId}?`,
-    send: app => {
-      app.approve(taskId, 'tui');
-
-      return `Approved ${stage} for ${taskId}.`;
-    },
+    send: app => withStartOutcome(`Approved ${stage} for ${taskId}.`, app.approve(taskId, 'tui')),
     cancelled: 'Approval cancelled.',
     removesWorktree: false,
   }),

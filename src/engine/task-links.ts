@@ -38,9 +38,20 @@ export class TaskLinkIndex {
 
 const NEEDS_YOU: ReadonlySet<TaskStatus> = new Set(['awaiting_gate', 'brainstorming', 'blocked', 'failed']);
 
-/** Whether the task waits on the person: at a gate, in a brainstorm, stopped, stale, or waiting for a task that will never be done. */
-export function taskNeedsYou(input: { status: TaskStatus; stale: boolean; ended: EndedDependencies }): boolean {
-  const { status, stale, ended } = input;
+/**
+ * Whether the task waits on the person: at a gate, in a brainstorm, stopped, stale, or waiting for a task that will never
+ * be done. One that waits for a slot does not: the person has answered or resumed it.
+ */
+export function taskNeedsYou(input: {
+  status: TaskStatus;
+  stale: boolean;
+  waitsForSlot: boolean;
+  ended: EndedDependencies;
+}): boolean {
+  const { status, stale, waitsForSlot, ended } = input;
+  if (waitsForSlot) {
+    return false;
+  }
   const waitsForever = status === 'awaiting_tasks' && NEVER_DONE_STATUSES.some(ending => ended[ending].length > 0);
 
   return stale || NEEDS_YOU.has(status) || waitsForever;

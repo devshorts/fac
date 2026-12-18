@@ -234,9 +234,12 @@ export function waitingLabel(
   return (keyFile === undefined ? undefined : GATE_WORDS[keyFile]) ?? `approve ${view.task.stage}`;
 }
 
-/** '1 question', '2 questions'; undefined for 0 or no count. */
-export function questionCountLabel({ gateQuestionCount }: Pick<TaskView, 'gateQuestionCount'>): string | undefined {
-  if (gateQuestionCount === undefined || gateQuestionCount === 0) {
+/** '1 question', '2 questions'; undefined for 0 or no count, and once the gate was answered. */
+export function questionCountLabel({
+  gateQuestionCount,
+  waitsForSlot,
+}: Pick<TaskView, 'gateQuestionCount' | 'waitsForSlot'>): string | undefined {
+  if (gateQuestionCount === undefined || gateQuestionCount === 0 || waitsForSlot) {
     return undefined;
   }
 
@@ -318,9 +321,16 @@ export function dependencyWaitLabel(view: WaitView): string | undefined {
   return subject === undefined ? undefined : `waits for ${subject}`;
 }
 
-/** How to go on from a brainstorm, or the hold or dependency a waiting task waits for, else task.note. */
-export function noteText(view: WaitView): string | undefined {
-  return brainstormNote(view.task) ?? dependencyWaitLabel(view) ?? view.task.note;
+const SLOT_WAIT_LABEL = 'waits for a free slot';
+
+/** Why a started task that needs nobody rests: "waits for a free slot", else dependencyWaitLabel. */
+export function waitReasonLabel(view: Pick<TaskView, 'waitsForSlot'> & WaitView): string | undefined {
+  return view.waitsForSlot ? SLOT_WAIT_LABEL : dependencyWaitLabel(view);
+}
+
+/** How to go on from a brainstorm, or what a waiting task waits for, else task.note. */
+export function noteText(view: Pick<TaskView, 'waitsForSlot'> & WaitView): string | undefined {
+  return brainstormNote(view.task) ?? waitReasonLabel(view) ?? view.task.note;
 }
 
 const SAFE_SHELL_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;

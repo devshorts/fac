@@ -9,6 +9,8 @@ export interface SlotTask {
   readonly driverAlive: boolean;
   /** An agent is updating the brief of this queued task: it holds no slot, and the task waits for it to end. */
   readonly briefUpdating: boolean;
+  /** waitsForSlot of the task's unread events; false for an unreadable task. */
+  readonly waitsForSlot: boolean;
 }
 
 /**
@@ -21,8 +23,8 @@ export function occupiesSlot(entry: SlotTask): boolean {
 }
 
 /**
- * Ids to start now, at most maxParallel - occupied: first the awaiting_tasks tasks that may go on, in the order of
- * `tasks`, then queued tasks in queue order; a queued task may also start on the published branch of a sibling (see
+ * Ids to start now, at most maxParallel - occupied: first the started tasks that may go on, in the order of `tasks`:
+ * those that wait for a slot and the awaiting_tasks ones; then queued tasks in queue order; a queued task may also start on the published branch of a sibling (see
  * startBlockers). Skips tasks with open dependencies, unreadable and live-driver tasks, those whose brief is being
  * updated, and held tasks in the queue; a hold in the queue does not stop a task that has started. A task with
  * heldSince starts once no StageHold keeps it out of its stage, and its driver checks the dependencies; one without
@@ -41,18 +43,20 @@ export function tasksToStart(input: {
   }
 
   const byId = tasksById(readableTasks(input.tasks));
-  const idle = readableTasks(input.tasks.filter(entry => !occupiesSlot(entry) && !entry.briefUpdating));
+  const idle = input.tasks.filter(entry => !occupiesSlot(entry) && !entry.briefUpdating);
 
   const mayStartWaiting = (task: TaskState): boolean =>
     task.heldSince === undefined ? waitsFor(task, byId).length === 0 : input.holdOf(task) === undefined;
 
-  const waiting = idle.filter(task => task.status === 'awaiting_tasks').filter(mayStartWaiting);
+  const started = idle.flatMap(({ task, waitsForSlot }) =>
+    task !== undefined && (waitsForSlot || (task.status === 'awaiting_tasks' && mayStartWaiting(task))) ? [task] : []
+  );
 
-  const queued = orderQueue(idle).filter(
+  const queued = orderQueue(readableTasks(idle)).filter(
     task => task.hold === undefined && startBlockers(task, { byId, isPublished: input.isPublished }).length === 0
   );
 
-  return [...waiting, ...queued].slice(0, free).map(task => task.id);
+  return [...started, ...queued].slice(0, free).map(task => task.id);
 }
 
 function readableTasks(entries: readonly SlotTask[]): TaskState[] {

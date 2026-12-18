@@ -52,6 +52,14 @@ export class FileTaskStore implements TaskStore {
     return this.acquire(this.paths.lockFile(taskId));
   }
 
+  acquireLockInFreeSlot(taskId: string, slots: number): DriverLock | undefined {
+    return this.stateLock.run(() => {
+      const others = this.taskIds().filter(id => id !== taskId && this.isDriverAlive(id));
+
+      return others.length < slots ? this.acquireLock(taskId) : undefined;
+    });
+  }
+
   allocateId(): string {
     fs.mkdirSync(this.paths.tasksDir, { recursive: true });
 

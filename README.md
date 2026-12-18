@@ -692,8 +692,12 @@ and whose dependencies are done whenever fewer than `maxParallel` tasks are at w
 `.factory/factory.yaml`, default 3). Tasks waiting at a gate do not count. Neither do tasks held in a brainstorm. Each driver starts the next
 tasks when its own task rests; `fac` and every queue command do the same.
 
+Answering, approving or replying to a gate, and `fac resume`, never push the number of tasks at work past
+`maxParallel`. Without a free slot the task waits: `fac status`, the TUI and `fac web` show `waits for a free slot`, and
+it goes on once a slot frees. Started tasks that wait go first, in id order, ahead of the queue.
+
 ```sh
-fac queue                                  # list the queue, then started tasks that wait for other tasks
+fac queue                                  # list the queue, then started tasks that wait for a slot or other tasks
 fac queue move T-005 --top                 # or --up, --down, --bottom, --before <id>, --after <id>
 fac queue after T-012 T-008                # T-012 starts only once T-008 is done
 fac queue after T-012 T-008 --remove       # T-012 no longer waits for T-008
@@ -724,10 +728,12 @@ failed or paused). When two tasks conflict, the one that conflicted first goes f
 `fac web` show what a task waits for, such as `waits for T-126 to merge its conflict fix`. After 60 minutes a held task
 goes ahead and says so in its note; `waitForConflicts: { maxMinutes: 30 }` sets another limit.
 
-`fac resume <id>` starts a queued task at once, ignoring its place and `maxParallel`. It refuses a task whose
-dependencies are not done and names them; `fac resume <id> --ignore-dependencies` starts a queued one anyway. That task
-still waits before a stage with `waitForDependencies`, and the flag does not end that wait: to finish a task without a
-dependency, remove it with `fac queue after <id> <dep> --remove`.
+`fac resume <id>` releases the hold of a queued task, which keeps its place and starts in its turn. It refuses a task
+whose dependencies are not done and names them. `fac force-run <id>` is the only command that starts a task at once,
+ignoring `maxParallel` and the queue order: a queued or held task, one that waits for a slot, a paused, blocked or failed
+one, or one whose driver died. `fac force-run <id> --ignore-dependencies` starts a queued task whose dependencies are not
+done. That task still waits before a stage with `waitForDependencies`, and the flag does not end that wait: to finish a
+task without a dependency, remove it with `fac queue after <id> <dep> --remove`.
 
 `fac cancel <id>` drops the task from its queued dependents and names each started task that still waits for it, with
 the command that releases it. `fac delete <id>` refuses a cancelled task until no started task waits for it.
@@ -787,7 +793,7 @@ pull request may still have the old one; run the same command again.
 
 - **"No .factory/factory.yaml here; run `fac init`"**: run fac inside a repo where `fac init` has run.
   Worktrees work too; fac finds the main checkout.
-- **A task shows `running (stale)`**: its driver died. `fac resume <id>` starts a new driver,
+- **A task shows `running (stale)`**: its driver died. `fac resume <id>` starts a new driver once a slot is free,
   which re-runs the current stage; `.factory/tasks/<id>/driver.log` shows the crash.
 - **`fac say` fails with "brief-editor.yaml is missing"**: the repo was set up before fac shipped that persona.
   `fac init` adds it and keeps your other files. The same goes for `fac layout ask` and "layout-editor.yaml is missing".

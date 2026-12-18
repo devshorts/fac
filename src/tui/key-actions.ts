@@ -13,6 +13,7 @@ import type { FocusKey } from './task-view/task-view-focus.js';
 import { errorMessage } from '../engine/errors.js';
 import { type QueueMove, startedError } from '../queue/task-queue.js';
 import { isQueued } from '../tasks/task-state.js';
+import { resumedText } from '../views/start-outcome.js';
 import { sessionResumeCommandLine } from '../views/task-labels.js';
 import { findQueued } from '../views/task-order.js';
 import { type ArmedCancel, cancelNotice } from './cancel-confirm.js';
@@ -314,9 +315,9 @@ function togglePause(deps: KeyActionDeps): void {
 
     return;
   }
-  deps.app.resume(id);
+  const outcome = deps.app.resume(id);
   deps.controls.leavePrompt();
-  deps.controls.notify(effect === 'start' ? `Started ${id}.` : `Resumed ${id}.`);
+  deps.controls.notify(resumedText(view.task, outcome));
 }
 
 /** Why a move does nothing at the ends of the queue; undefined when the task can move. */

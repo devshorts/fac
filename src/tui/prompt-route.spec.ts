@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { FactoryAppApi } from '../engine/engine-contracts.js';
-import type { GateSource } from '../tasks/task-state.js';
 
 import { FactoryError } from '../engine/errors.js';
 import { agentRun, taskView, type TaskViewOptions } from '../testing/fake-factory-app.js';
@@ -16,8 +15,8 @@ import {
 } from './prompt-route.js';
 
 class RecordingApp {
-  readonly reply = vi.fn<(taskId: string, text: string, source: GateSource) => void>();
-  readonly resume = vi.fn<FactoryAppApi['resume']>();
+  readonly reply = vi.fn<FactoryAppApi['reply']>(() => 'started');
+  readonly resume = vi.fn<FactoryAppApi['resume']>(() => 'started');
   readonly say = vi.fn<FactoryAppApi['say']>(() => 'stage');
 }
 

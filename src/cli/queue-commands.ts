@@ -17,7 +17,8 @@ const ID_ARGUMENT: ArgumentSpec = { syntax: '<id>', description: 'Queued task id
 export function queueCommand(context: CliContext): CommandSpec {
   return {
     name: 'queue',
-    description: 'List unstarted tasks in the order fac will start them, then started tasks that wait for other tasks',
+    description:
+      'List unstarted tasks in the order fac will start them, then started tasks that wait for a free slot or for other tasks',
     group: 'Steering',
     examples: [
       {
@@ -44,14 +45,23 @@ function formatQueue(app: FactoryAppApi): string[] {
   const queue = app.queue();
   const rows = queue.length === 0 ? ['Queue is empty.'] : queue.map(formatQueueRow);
 
-  return [summary, ...rows, ...waitingSection(views)];
+  return [
+    summary,
+    ...rows,
+    ...waitingSection(
+      'Started, waiting for a free slot:',
+      views.filter(view => view.waitsForSlot)
+    ),
+    ...waitingSection(
+      'Started, waiting for other tasks:',
+      views.filter(view => view.task.status === 'awaiting_tasks')
+    ),
+  ];
 }
 
-/** The tasks in awaiting_tasks under their heading; [] when there are none. */
-function waitingSection(views: readonly TaskView[]): string[] {
-  const waiting = views.filter(view => view.task.status === 'awaiting_tasks');
-
-  return waiting.length === 0 ? [] : ['Started, waiting for other tasks:', ...waiting.map(formatWaitingRow)];
+/** The tasks under their heading; [] when there are none. */
+function waitingSection(heading: string, waiting: readonly TaskView[]): string[] {
+  return waiting.length === 0 ? [] : [heading, ...waiting.map(formatWaitingRow)];
 }
 
 function formatWaitingRow(view: TaskView): string {

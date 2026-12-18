@@ -268,6 +268,18 @@ describe('FactoryApp.listTasks', () => {
     expect(tasks.list().ids).toEqual(['T-001', 'T-002']);
   });
 
+  it('shows a resumed task as waiting for a slot until its driver lives', () => {
+    const tasks = listing();
+    tasks.h.store.save({ ...tasks.h.task('T-001'), status: 'running' });
+    tasks.h.store.appendInbox('T-001', { type: 'resume', at: tasks.h.at() });
+
+    expect(tasks.view('T-001')).toMatchObject({ waitsForSlot: true, stale: false, needsYou: false });
+
+    tasks.h.lock('T-001');
+
+    expect(tasks.view('T-001')).toMatchObject({ waitsForSlot: false, stale: false, needsYou: false });
+  });
+
   it('shows a running task as stale once its driver died without touching a file', async () => {
     const tasks = listing();
     const driver = liveProcess();

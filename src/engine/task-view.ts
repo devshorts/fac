@@ -23,6 +23,11 @@ export interface TaskView {
   canTalk: boolean;
   /** status is running but no live driver holds the lock (crashed). */
   stale: boolean;
+  /**
+   * Answered or resumed, and no driver has read it: the task goes on once a slot is free. needsYou and stale are then
+   * false.
+   */
+  waitsForSlot: boolean;
   /** Most recent run, if any. */
   lastRun?: RunRecord;
   /** Waiting on the human: awaiting_gate, brainstorming, blocked, failed, stale, or awaiting_tasks with a cancelled or split dependency. */

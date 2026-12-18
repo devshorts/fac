@@ -146,6 +146,8 @@ function attentionLines({ view, attention, gatePanel, width }: GatePaneLinesRequ
       ];
     case 'held':
       return heading(`Waits for ${stageHoldSubject(attention.hold, attention.stage)}`, width);
+    case 'slot':
+      return heading('Waits for a free slot', width);
     case 'stale':
       return heading('Stale: no driver is running this task', width);
     case 'stopped': {

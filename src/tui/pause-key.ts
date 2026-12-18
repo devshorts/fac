@@ -1,7 +1,6 @@
 import type { TaskView } from '../engine/engine-contracts.js';
 
-import { RESUMABLE_STATUSES } from '../engine/resume-stage.js';
-import { TERMINAL_STATUSES } from '../tasks/task-state.js';
+import { RESUMABLE_STATUSES, TERMINAL_STATUSES } from '../tasks/task-state.js';
 
 /** What the pause key does to a task. */
 export type PauseKeyEffect = 'pause' | 'resume' | 'start';

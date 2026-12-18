@@ -259,6 +259,12 @@ describe('buildAttention', () => {
     expect(buildAttention(sources({ view }))).toEqual({ kind: 'none' });
   });
 
+  it('marks an answered task that waits for a free slot', () => {
+    const view = taskView('T-001', { status: 'awaiting_gate', waitsForSlot: true });
+
+    expect(buildAttention(sources({ view }))).toEqual({ kind: 'slot' });
+  });
+
   it('marks a stale driver and needs nothing from a running or done task', () => {
     expect(buildAttention(sources({ view: taskView('T-001', { status: 'running', stale: true }) }))).toEqual({
       kind: 'stale',

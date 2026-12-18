@@ -189,7 +189,7 @@ export class TaskSplitter {
 
     return attempt(
       () => {
-        this.deps.driverStarter.start(taskId);
+        this.deps.driverStarter.start(taskId, 'at-once');
       },
       reason => `Could not start that driver: ${reason}. Run \`fac drive ${taskId}\`.`
     );

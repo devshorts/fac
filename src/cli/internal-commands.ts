@@ -23,14 +23,23 @@ function driveCommand(context: CliContext): CommandSpec {
     description: 'Run stages for a task in this process until it rests (fac starts this for you in the background)',
     group: 'Internal',
     arguments: [{ syntax: '<id>', description: 'Task id, e.g. T-001' }],
+    options: [
+      {
+        flags: '--if-slot-free',
+        description:
+          'Leave without running when maxParallel other tasks are at work; fac passes this in the background',
+      },
+    ],
     examples: [
       { run: 'fac drive T-001', explain: 'Drive in the foreground to debug a stage; Ctrl-C kills the run and pauses' },
       { run: 'fac drive T-002', explain: 'Start a task that was created with `fac new ... --no-start`' },
+      { run: 'fac drive T-003 --if-slot-free', explain: 'Run only when fewer than maxParallel tasks are at work' },
     ],
     action: async invocation => {
       const app = await context.openApp();
       const id = invocation.text(0);
-      const { task, startFailure } = await app.drive(id);
+      const mode = invocation.flag('ifSlotFree') ? 'if-slot-free' : 'at-once';
+      const { task, startFailure } = await app.drive(id, { mode });
       context.io.out(`${id} is ${task.status}${task.note ? `: ${task.note}` : ''}`);
       if (startFailure !== undefined) {
         context.io.err(`Could not start the next queued task: ${startFailure}`);

@@ -136,6 +136,12 @@ describe('noteText', () => {
     expect(noteText(taskView('T-130', { status: 'blocked', note: 'needs a key' }))).toBe('needs a key');
     expect(noteText(taskView('T-130', { status: 'running' }))).toBeUndefined();
   });
+
+  it('says that an answered or resumed task waits for a free slot', () => {
+    const view = taskView('T-130', { status: 'failed', note: 'did not pass', waitsForSlot: true });
+
+    expect(noteText(view)).toBe('waits for a free slot');
+  });
 });
 
 describe('noteText of a held task', () => {

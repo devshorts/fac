@@ -35,15 +35,19 @@ const STATUS_TONES: Readonly<Record<TaskStatus, Tone>> = {
   split: 'muted',
 };
 
-/** The pill word, e.g. "waiting on you"; a stale driver appends " (stale)", a coming hold " (brainstorm)". */
+const SLOT_WAIT_WORDS = 'waiting for a slot';
+
+/** The pill word, e.g. "waiting on you" or "waiting for a slot"; a stale driver appends " (stale)", a coming hold " (brainstorm)". */
 export function pillLabel(view: TaskView): string {
   const stale = view.stale ? ' (stale)' : '';
 
-  return `${STATUS_WORDS[view.task.status]}${stale}${brainstormSuffix(view.task)}`;
+  const word = view.waitsForSlot ? SLOT_WAIT_WORDS : STATUS_WORDS[view.task.status];
+
+  return `${word}${stale}${brainstormSuffix(view.task)}`;
 }
 
 export function statusTone(view: TaskView): Tone {
-  return view.stale ? 'muted' : STATUS_TONES[view.task.status];
+  return view.stale || view.waitsForSlot ? 'muted' : STATUS_TONES[view.task.status];
 }
 
 /** Start of the current stage's latest unbroken run of attempts; undefined before it ran. */

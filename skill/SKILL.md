@@ -119,8 +119,10 @@ Use `fac queue after` instead of a pause when a task must wait for another one. 
 task. A task that has already started goes on up to its next stage with `waitForDependencies` and waits there; the
 command prints which stage that is, or that the task keeps going when no stage waits.
 
-`fac resume <id>` refuses a task whose dependencies are not done. Add `--ignore-dependencies` only when the user asks to
-start a queued task out of order; it still waits before a stage with `waitForDependencies`.
+`fac resume <id>` refuses a task whose dependencies are not done. Like a gate answer, it never starts a task out of turn:
+without a free `maxParallel` slot the task waits and goes on by itself. Run `fac force-run <id>` only when the user asks
+to start a task now, ahead of the queue; add `--ignore-dependencies` only when the user also asks to start a queued task
+before its dependencies are done. It still waits before a stage with `waitForDependencies`.
 
 Pass `--source skill` whenever you hold or pause a task, so the queue and the note show that a
 Claude session did it, and give the reason.
@@ -238,8 +240,9 @@ going" is not approval. When unsure, ask.
 fac say <id> "<message>"   # talk to the agent; the task state does not change (before the start: updates the brief)
 fac pause <id> --source skill --reason "<why>"   # stop after the current turn; the stage re-runs on resume
 fac stop <id>              # kill the run now; the task pauses
-fac resume <id>            # start a queued task now, restart a stale one, or continue a paused, blocked or failed task
-fac resume <id> --ignore-dependencies   # start a queued task before its dependencies are done; only when the user asks
+fac resume <id>            # continue a paused, blocked, failed or stale task, or release a held one, in its turn
+fac force-run <id>         # start a task now, ignoring maxParallel and the queue; only when the user asks
+fac force-run <id> --ignore-dependencies   # also before its dependencies are done; only when the user asks
 fac resume <id> --from <stage>   # send a paused, blocked or failed task back to this or an earlier stage
 fac rename <id> <new title>   # change the title in any status, also while the agent works; never starts a queued task
 fac cancel <id> --source skill --reason "<why>"   # end a task for good: removes worktree, branch, PR and remote branch

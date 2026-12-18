@@ -129,6 +129,21 @@ describe('fac queue-parts', () => {
       'part-3.md is already T-003.',
     ]);
   });
+
+  it('prints a failed start on stderr and still says that the part is queued', async () => {
+    const h = harness();
+    const task = h.newTask();
+    const waiting = h.newTask('Waiting');
+    h.store.save({ ...h.task(waiting.id), hold: undefined });
+    h.store.writeTaskFile(task.id, 'part-2.md', '# Add logout\n');
+    h.starter.failWith = new Error('spawn EAGAIN');
+    const context = new RecordingCliContext(h.app);
+
+    await buildProgram(context).parseAsync(['queue-parts', task.id, 'part-2.md'], { from: 'user' });
+
+    expect(context.out).toEqual(['Queued part-2.md as T-003, after T-001.']);
+    expect(context.err).toEqual(['T-003 is queued, but starting queued tasks failed: spawn EAGAIN']);
+  });
 });
 
 describe('fac update-brief', () => {

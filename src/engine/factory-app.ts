@@ -566,7 +566,7 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   queueParts(taskId: string, files: readonly string[]): QueuedPart[] {
-    return new TaskPartQueuer({ store: this.deps.store, app: this }).queue(taskId, files);
+    return new TaskPartQueuer({ store: this.deps.store, app: this, queue: this.taskQueue }).queue(taskId, files);
   }
 
   recordArtifact(taskId: string, url: string): string | undefined {

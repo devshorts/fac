@@ -1,12 +1,15 @@
 import type { QueueMove } from '../queue/task-queue.js';
+import type { TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 import type { FactoryAppApi, QueuedPart } from './engine-contracts.js';
+import type { TaskQueueService } from './task-queue-service.js';
 
 import { errorMessage, FactoryError } from './errors.js';
 
 export interface TaskPartQueuerDeps {
   store: Pick<TaskStore, 'list' | 'load' | 'readTaskFile'>;
-  app: Pick<FactoryAppApi, 'moveQueued' | 'newTask' | 'queue'>;
+  app: Pick<FactoryAppApi, 'newTask'>;
+  queue: Pick<TaskQueueService, 'move' | 'queue'>;
 }
 
 /**
@@ -30,7 +33,7 @@ export class TaskPartQueuer {
     return parts;
   }
 
-  private create(part: PartFile): { taskId: string; started: boolean } {
+  private create(part: PartFile): CreatedPart {
     const { taskId, file, brief, after } = part;
     try {
       const { task, started } = this.deps.app.newTask({
@@ -43,18 +46,27 @@ export class TaskPartQueuer {
 
       return { taskId: task.id, started };
     } catch (error) {
-      throw new FactoryError(`${file} of ${taskId} was not queued: ${errorMessage(error)}`);
+      const saved = this.findTask(part);
+      if (saved === undefined) {
+        throw new FactoryError(`${file} of ${taskId} was not queued: ${errorMessage(error)}`);
+      }
+
+      return { taskId: saved.id, started: false, startFailure: errorMessage(error) };
     }
+  }
+
+  private findTask(part: PartFile): TaskState | undefined {
+    return this.deps.store.list().find(({ parent, partFile }) => parent === part.taskId && partFile === part.file);
   }
 
   /** The order of the parts comes from their dependencies, so a failed move leaves them correct, only lower down. */
   private moveUp(taskId: string, after: string): string | undefined {
-    const { app } = this.deps;
-    const isAfterQueued = app.queue().some(({ view }) => view.task.id === after);
+    const { queue } = this.deps;
+    const isAfterQueued = queue.queue().some(({ view }) => view.task.id === after);
     const move: QueueMove = isAfterQueued ? { kind: 'after', targetId: after } : { kind: 'top' };
 
     try {
-      app.moveQueued(taskId, move);
+      queue.move(taskId, move);
 
       return undefined;
     } catch (error) {
@@ -63,15 +75,13 @@ export class TaskPartQueuer {
   }
 
   private queuePart(part: PartFile): QueuedPart {
-    const existing = this.deps.store
-      .list()
-      .find(({ parent, partFile }) => parent === part.taskId && partFile === part.file);
+    const existing = this.findTask(part);
 
     if (existing !== undefined) {
       return { file: part.file, taskId: existing.id, after: part.after, created: false };
     }
 
-    const { taskId, started } = this.create(part);
+    const { taskId, started, startFailure } = this.create(part);
     const moveFailure = started ? undefined : this.moveUp(taskId, part.after);
 
     return {
@@ -79,9 +89,17 @@ export class TaskPartQueuer {
       taskId,
       after: part.after,
       created: true,
+      ...(startFailure === undefined ? {} : { startFailure }),
       ...(moveFailure === undefined ? {} : { moveFailure }),
     };
   }
+}
+
+interface CreatedPart {
+  taskId: string;
+  /** True when the start policy started the new task at once. */
+  started: boolean;
+  startFailure?: string;
 }
 
 interface PartFile {

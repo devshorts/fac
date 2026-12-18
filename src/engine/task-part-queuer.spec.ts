@@ -1,5 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import type { TaskState } from '../tasks/task-state.js';
+
 import { DriverHarness } from '../testing/driver-harness.js';
 import { FactoryError } from './errors.js';
 
@@ -18,6 +20,14 @@ function harness(): DriverHarness {
 
 function queueOrder(h: DriverHarness): string[] {
   return h.app.queue().map(({ view }) => view.task.title);
+}
+
+/** A queued task without a hold, so each new task makes the app try to start it. */
+function waitingTask(h: DriverHarness): TaskState {
+  const waiting = h.newTask('Waiting');
+  h.store.save({ ...h.task(waiting.id), hold: undefined });
+
+  return waiting;
 }
 
 describe('TaskPartQueuer', () => {
@@ -62,17 +72,66 @@ describe('TaskPartQueuer', () => {
   it('keeps the task of a file when starting a queued task fails, and makes no second one', () => {
     const h = harness();
     const task = h.newTask('Split');
-    const waiting = h.newTask('Waiting');
-    h.store.save({ ...h.task(waiting.id), hold: undefined });
+    const waiting = waitingTask(h);
     h.store.writeTaskFile(task.id, 'part-2.md', '# Add logout\n');
     h.starter.failWith = new Error('spawn EAGAIN');
-    expect(() => h.app.queueParts(task.id, FILES)).toThrow(/spawn EAGAIN/);
+
+    expect(h.app.queueParts(task.id, FILES)).toEqual([
+      { file: 'part-2.md', taskId: 'T-003', after: task.id, created: true, startFailure: 'spawn EAGAIN' },
+    ]);
+
     h.starter.failWith = undefined;
 
     const parts = h.app.queueParts(task.id, FILES);
 
     expect(parts).toEqual([{ file: 'part-2.md', taskId: 'T-003', after: task.id, created: false }]);
     expect(h.store.taskIds()).toEqual([task.id, waiting.id, 'T-003']);
+  });
+
+  it('queues every part above the tasks already queued when starting a queued task fails', () => {
+    const h = harness();
+    const task = h.newTask('Split');
+    h.setStatus(task.id, 'running');
+    waitingTask(h);
+    h.store.writeTaskFile(task.id, 'part-2.md', '# Add logout\n');
+    h.store.writeTaskFile(task.id, 'part-3.md', '# Add session list\n');
+    h.starter.failWith = new Error('spawn EAGAIN');
+
+    const parts = h.app.queueParts(task.id, FILES);
+
+    expect(parts).toEqual([
+      { file: 'part-2.md', taskId: 'T-003', after: task.id, created: true, startFailure: 'spawn EAGAIN' },
+      { file: 'part-3.md', taskId: 'T-004', after: 'T-003', created: true, startFailure: 'spawn EAGAIN' },
+    ]);
+
+    expect(h.store.load('T-003')).toMatchObject({ parent: task.id, partFile: 'part-2.md', dependsOn: [task.id] });
+    expect(h.store.load('T-004')).toMatchObject({ parent: task.id, partFile: 'part-3.md', dependsOn: ['T-003'] });
+    expect(queueOrder(h)).toEqual(['Add logout', 'Add session list', 'Waiting']);
+  });
+
+  it('reports a failed move and a failed start of the same part', () => {
+    const h = harness();
+    const task = h.newTask('Split');
+    waitingTask(h);
+    h.store.writeTaskFile(task.id, 'part-2.md', '# Add logout\n');
+
+    vi.spyOn(h.starter, 'start').mockImplementation(() => {
+      h.lock('T-003');
+      throw new Error('spawn EAGAIN');
+    });
+
+    const parts = h.app.queueParts(task.id, FILES);
+
+    expect(parts).toEqual([
+      {
+        file: 'part-2.md',
+        taskId: 'T-003',
+        after: task.id,
+        created: true,
+        startFailure: 'spawn EAGAIN',
+        moveFailure: 'T-003 has started; only queued tasks can change.',
+      },
+    ]);
   });
 
   it('makes a task for a file name that a part of another task has', () => {
@@ -117,14 +176,20 @@ describe('TaskPartQueuer', () => {
       h.store.writeTaskFile(task.id, file, `# ${file}\n`);
     });
 
-    vi.spyOn(h.app, 'moveQueued').mockImplementationOnce(() => {
-      throw new FactoryError('T-002 has started');
+    waitingTask(h);
+
+    vi.spyOn(h.starter, 'start').mockImplementationOnce(() => {
+      h.lock('T-003');
     });
 
     const parts = h.app.queueParts(task.id, FILES);
 
-    expect(parts.map(part => part.moveFailure)).toEqual(['T-002 has started', undefined]);
-    expect(h.store.load('T-003').dependsOn).toEqual(['T-002']);
+    expect(parts.map(part => part.moveFailure)).toEqual([
+      'T-003 has started; only queued tasks can change.',
+      undefined,
+    ]);
+
+    expect(h.store.load('T-004').dependsOn).toEqual(['T-003']);
   });
 
   it('names the file that has no title and keeps the part before it', () => {

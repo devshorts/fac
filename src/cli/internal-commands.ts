@@ -145,8 +145,11 @@ function queuePartsCommand(context: CliContext): CommandSpec {
 
       app
         .queueParts(invocation.text(0), invocation.textList(1))
-        .forEach(({ file, taskId, after, created, moveFailure }) => {
+        .forEach(({ file, taskId, after, created, moveFailure, startFailure }) => {
           context.io.out(created ? `Queued ${file} as ${taskId}, after ${after}.` : `${file} is already ${taskId}.`);
+          if (startFailure !== undefined) {
+            context.io.err(`${taskId} is queued, but starting queued tasks failed: ${startFailure}`);
+          }
           if (moveFailure !== undefined) {
             context.io.err(`${taskId} stays at the bottom of the queue: ${moveFailure}`);
           }

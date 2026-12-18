@@ -322,6 +322,8 @@ export interface QueuedPart {
   created: boolean;
   /** Why the new task stayed at the bottom of the queue. */
   moveFailure?: string;
+  /** Why starting queued tasks failed after the new task was saved; the task itself is queued. */
+  startFailure?: string;
 }
 
 export interface QueuedTaskView {

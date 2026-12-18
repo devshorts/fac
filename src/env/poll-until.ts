@@ -1,5 +1,6 @@
 import type { RuntimeEnv } from './runtime-env.js';
-import type { TimerScheduler } from './timer-scheduler.js';
+
+import { type TimerScheduler, waitFor } from './timer-scheduler.js';
 
 export interface PollDeps {
   env: RuntimeEnv;
@@ -23,7 +24,7 @@ export async function pollUntil({ env, timers }: PollDeps, { until, everyMs, tim
     if (env.now().getTime() >= deadline) {
       return false;
     }
-    await new Promise<void>(resolve => timers.schedule(everyMs, resolve));
+    await waitFor(timers, everyMs);
   }
 
   return true;

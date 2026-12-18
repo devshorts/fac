@@ -35,7 +35,7 @@ describe('fac git', () => {
     const context = await facGit(BrokenGitSetup.create(), 'push', remote, 'main');
 
     expect(context.gitRuns).toHaveLength(3);
-    expect(context.sleeps).toEqual([3000, 3000]);
+    expect(context.timers.delays).toEqual([3000, 3000]);
 
     expect(context.err.slice(0, 2)).toEqual([
       'git push failed on the network (attempt 1 of 3); trying again in 3 s',
@@ -53,7 +53,7 @@ describe('fac git', () => {
     const context = await facGit(setup, 'commit', '--allow-empty', '-m', 'work');
 
     expect(setup.attempts()).toBe(1);
-    expect(context.sleeps).toEqual([]);
+    expect(context.timers.delays).toEqual([]);
     expect(context.err).toEqual(['BLOCKED: git commit failed: lint found 2 problems']);
     expect(context.exitCodes).toEqual([1]);
   });

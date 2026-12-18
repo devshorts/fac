@@ -4,6 +4,16 @@ const readsTheClock = 'Inject RuntimeEnv instead of reading the clock.';
 
 /** @type {Array<{ selector: string; message: string }>} */
 export const syntaxRestrictions = [
+  {
+    selector:
+      'CallExpression:matches([callee.name="sleep"], [callee.computed=false][callee.property.name="sleep"], [callee.computed=true][callee.property.value="sleep"])',
+    message: 'Wait for a completion event instead of calling sleep.',
+  },
+  {
+    selector:
+      'ImportDeclaration:matches([source.value="node:timers/promises"], [source.value="timers/promises"]) > :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier, ImportSpecifier[imported.name="setTimeout"], ImportSpecifier[imported.name="setInterval"])',
+    message: 'Wait for a completion event. Use TimerScheduler for deadlines and retry backoff.',
+  },
   { selector: 'LabeledStatement', message: 'Labels make control flow hard to follow.' },
   { selector: 'FunctionDeclaration[params.length>3]', message: tooManyParameters },
   { selector: 'ArrowFunctionExpression[params.length>3]', message: tooManyParameters },

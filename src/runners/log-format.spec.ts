@@ -33,6 +33,19 @@ describe('formatClaudeLogLine', () => {
     expect(formatClaudeLogLine(sent)).toBe('you: use postgres');
   });
 
+  it.each(['completed', 'failed', 'stopped'])('shows the command notification for status %s', status => {
+    const raw = JSON.stringify({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: 'b123',
+      status,
+      summary: 'Run tests',
+      output_file: '/tmp/task.output',
+    });
+
+    expect(formatClaudeLogLine(raw)).toBe(`task b123 (${status}): Run tests`);
+  });
+
   it('marks error results', () => {
     const raw = JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true });
 

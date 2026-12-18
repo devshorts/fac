@@ -88,7 +88,7 @@ describe('LogPrinter', () => {
         views[0] = taskView('T-001', { status: 'done', runs: [SKIPPED_RUN] });
       }
 
-      return Promise.resolve();
+      return Promise.resolve('rescan' as const);
     });
 
     expect(polls).toBe(2);
@@ -104,7 +104,7 @@ describe('LogPrinter on a held task', () => {
 
     const context = new CapturingCliContext(app);
 
-    await new LogPrinter(app, 'T-001', { io: context.io, raw: false }).follow(() => Promise.resolve());
+    await new LogPrinter(app, 'T-001', { io: context.io, raw: false }).follow(() => Promise.resolve('rescan' as const));
 
     expect(context.outLines.at(-1)).toBe(
       '-- T-001 is brainstorming: Held at cook, where no agent has a session to talk to. Go on with ' +
@@ -150,7 +150,7 @@ class FollowedTasting {
         step();
       }
 
-      return Promise.resolve();
+      return Promise.resolve('rescan' as const);
     });
 
     return this.context.outLines;
@@ -314,7 +314,13 @@ describe('LogPrinter on the brief update of a queued task', () => {
     f.h.runner.enqueue(BriefFixture.answer('Added SSO.', { during: () => f.laterInstant() }));
 
     const updating = f.talk(task.id, 'Support SSO too.');
-    await logs.follow(() => f.laterInstant());
+
+    await logs.follow(async () => {
+      await f.laterInstant();
+
+      return 'changed';
+    });
+
     await updating;
 
     expect(context.outLines).toEqual([...reply(f), '-- T-001: the brief update ended']);
@@ -327,7 +333,7 @@ describe('LogPrinter on the brief update of a queued task', () => {
     f.h.runner.enqueue({ turns: [{ text: 'Added SSO.' }], exitCode: 2 });
     await f.talk(task.id, 'Support SSO too.');
 
-    await logs.follow(() => Promise.resolve());
+    await logs.follow(() => Promise.resolve('rescan' as const));
 
     expect(context.outLines).toEqual([
       ...reply(f),
@@ -345,10 +351,10 @@ describe('LogPrinter on the brief update of a queued task', () => {
     await logs.follow(() => {
       polls += 1;
 
-      return Promise.resolve();
+      return Promise.resolve(polls <= 12 ? 'changed' : 'rescan');
     });
 
-    expect(polls).toBe(10);
+    expect(polls).toBe(22);
 
     expect(context.outLines).toEqual([
       '-- T-001: no agent has read the message yet; see .factory/tasks/T-001/driver.log',
@@ -368,7 +374,7 @@ describe('LogPrinter on the brief update of a queued task', () => {
     await new LogPrinter(app, 'T-001', { io: context.io, raw: false }).follow(() => {
       app.replaceView(taskView('T-001', { status: 'running', briefChat: { status: 'idle', runs: [] } }));
 
-      return Promise.resolve();
+      return Promise.resolve('rescan' as const);
     });
 
     expect(context.outLines).toEqual(['-- T-001: the brief update ended']);

@@ -63,6 +63,17 @@ describe('RunChannelFan', () => {
     expect(inbox.leftovers()).toEqual([]);
   });
 
+  it('returns a queued message when a pause reaches the second branch before delivery', async () => {
+    const { inbox, first, second, endAll } = fanOfTwo();
+    inbox.say('one');
+    expect(first.takeMessages()).toEqual(['one']);
+    inbox.h.append(inbox.task.id, { type: 'pause', at: inbox.h.at() });
+
+    expect(second.takeMessages()).toEqual([]);
+    await endAll();
+    expect(inbox.leftovers()).toEqual(['one']);
+  });
+
   it('shows every branch the stop of the source', async () => {
     const { inbox, first, second, endAll } = fanOfTwo();
     inbox.h.append(inbox.task.id, { type: 'stop', at: inbox.h.at() });

@@ -64,6 +64,13 @@ interface NextEvent {
   cursor?: number;
 }
 
+interface RunLeftovers {
+  stage: string;
+  leftovers: InboxEvent[];
+  deferred: InboxEvent[];
+  deliveryFailure?: string;
+}
+
 /** How one persona took a chat. */
 type ChatOutcome =
   | { kind: 'delivered' }
@@ -238,15 +245,20 @@ export class TaskDriver {
       record.update(task => ({ ...task, note: withNote(task.note, `chat failed for ${persona}: ${reason}`) }));
     }
     const failures = new Set(outcomes.flatMap(outcome => (outcome.kind === 'notResumed' ? [outcome.failure] : [])));
-    if (failures.size > 0) {
-      const deliveryFailure = [...failures].map(failure => RESUME_FAILURE_REASONS[failure]).join('; ');
+    const leftovers = source.leftoversWithControl();
+    if (failures.size === 0 && source.haltRequested === undefined) {
+      input.deferred.push(...leftovers);
 
-      this.holdForNextRun(record, {
-        texts: [text, ...source.takeMessages()],
-        note: heldMessagesNote({ stage, deliveryFailure }),
-      });
+      return;
     }
-    input.deferred.push(...source.leftoversWithControl());
+    const deliveryFailure = [...failures].map(failure => RESUME_FAILURE_REASONS[failure]).join('; ');
+
+    this.holdMessages(record, {
+      stage,
+      leftovers,
+      deferred: input.deferred,
+      ...(failures.size > 0 ? { firstMessage: text, deliveryFailure } : {}),
+    });
   }
 
   private async chatWith(
@@ -307,17 +319,26 @@ export class TaskDriver {
    * returning) and the task may have moved to a stage with no session, so they wait as feedback for the next persona
    * run. The note names the failure when a failed late delivery returned them.
    */
-  private handOver(
-    record: TaskRecord,
-    input: { stage: string; leftovers: InboxEvent[]; deferred: InboxEvent[]; deliveryFailure?: string }
-  ): void {
+  private handOver(record: TaskRecord, input: RunLeftovers): void {
     const { status, stage } = record.state;
     if (status === 'awaiting_gate' || (status === 'brainstorming' && stage === input.stage)) {
       input.deferred.push(...input.leftovers);
 
       return;
     }
-    const texts: string[] = [];
+    this.holdMessages(record, input);
+  }
+
+  private holdForNextRun(record: TaskRecord, input: { texts: readonly string[]; note: string }): void {
+    record.update(task => ({
+      ...task,
+      pendingFeedback: joinTexts([task.pendingFeedback, ...input.texts]),
+      note: withNote(task.note, input.note),
+    }));
+  }
+
+  private holdMessages(record: TaskRecord, input: RunLeftovers & { firstMessage?: string }): void {
+    const texts = input.firstMessage === undefined ? [] : [input.firstMessage];
 
     for (const event of input.leftovers) {
       if (event.type === 'message') {
@@ -334,14 +355,6 @@ export class TaskDriver {
       texts,
       note: heldMessagesNote({ stage: input.stage, deliveryFailure: input.deliveryFailure }),
     });
-  }
-
-  private holdForNextRun(record: TaskRecord, input: { texts: readonly string[]; note: string }): void {
-    record.update(task => ({
-      ...task,
-      pendingFeedback: joinTexts([task.pendingFeedback, ...input.texts]),
-      note: withNote(task.note, input.note),
-    }));
   }
 
   /**

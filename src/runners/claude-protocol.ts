@@ -4,7 +4,14 @@ import type { RunRequest } from './runner.js';
 
 import { parseCheckCommand } from '../config/check-command.js';
 import { FactoryError } from '../engine/errors.js';
-import { countField, nonNegativeNumberField, objectField, parseJsonObject, stringField } from './json-line.js';
+import {
+  countField,
+  nonNegativeNumberField,
+  objectArrayField,
+  objectField,
+  parseJsonObject,
+  stringField,
+} from './json-line.js';
 import { readTokenCounts, type TokenFieldMap } from './token-fields.js';
 
 export const TASK_FILES_TOOLS: readonly string[] = [
@@ -40,6 +47,8 @@ export type ClaudeArgsInput = Pick<
 export type ClaudeLine =
   | { kind: 'init'; sessionId: string }
   | { kind: 'keep_alive' }
+  | { kind: 'background-commands'; running: boolean; sessionId: string | undefined }
+  | { kind: 'turn-activity'; sessionId: string | undefined }
   | { kind: 'usage-window'; resetMs: number | undefined }
   | { kind: 'other'; sessionId: string | undefined }
   | {
@@ -73,7 +82,15 @@ const STREAM_FLAGS = [
 ];
 
 /** Settings, hooks and CLAUDE.md files still load: they hold the rules the agent must follow. */
-const NO_EXTENSIONS_FLAGS = ['--disable-slash-commands', '--strict-mcp-config', '--disallowedTools', 'Agent'];
+const NO_EXTENSIONS_FLAGS = ['--disable-slash-commands', '--strict-mcp-config'];
+
+export const COMMAND_WAIT = 'WAITING_FOR_COMMANDS';
+
+const COMMAND_INSTRUCTIONS =
+  'Run commands in the foreground unless you have independent work. Never sleep or poll for completion. ' +
+  'If only finite background commands remain, reply with exactly ' +
+  COMMAND_WAIT +
+  '. Resume on each completion notification, check its status and read the output before continuing.';
 
 /** Bare built-in tool name from an allowedTools rule, e.g. "Bash(pnpm test:*)" -> "Bash"; undefined for MCP rules. */
 function builtinToolName(rule: string): string | undefined {
@@ -160,14 +177,23 @@ function permissionArgs(input: ClaudeArgsInput): string[] {
 /** An MCP server or subagent would give a session without tools some after all. */
 function extensionArgs({ allowedTools, claudeExtensions, permissions }: ClaudeArgsInput): string[] {
   if (permissions === 'none') {
-    return NO_EXTENSIONS_FLAGS;
+    return [...NO_EXTENSIONS_FLAGS, '--disallowedTools', 'Agent'];
   }
+  const blocked = [...(permissions === 'full' ? ['Bash(sleep:*)'] : []), ...(claudeExtensions ? [] : ['Agent'])];
 
-  return claudeExtensions ? [] : [...NO_EXTENSIONS_FLAGS, '--tools', coreBuiltinTools(allowedTools).join(',')];
+  return [
+    ...(claudeExtensions ? [] : NO_EXTENSIONS_FLAGS),
+    ...(blocked.length === 0 ? [] : ['--disallowedTools', ...blocked]),
+    ...(claudeExtensions ? [] : ['--tools', coreBuiltinTools(allowedTools).join(',')]),
+  ];
 }
 
 function optionalArgs(input: ClaudeArgsInput): string[] {
-  const systemPrompt = input.systemPrompt.length > 0 ? ['--append-system-prompt', input.systemPrompt] : [];
+  const prompt = [input.systemPrompt, input.permissions === 'full' ? COMMAND_INSTRUCTIONS : '']
+    .filter(Boolean)
+    .join('\n\n');
+
+  const systemPrompt = prompt.length > 0 ? ['--append-system-prompt', prompt] : [];
   const model = input.model === undefined ? [] : ['--model', input.model];
   const effort = input.effort === undefined ? [] : ['--effort', input.effort];
   const budget = input.maxCostUsd === undefined ? [] : ['--max-budget-usd', String(input.maxCostUsd)];
@@ -212,6 +238,14 @@ export function parseClaudeLine(raw: string): ClaudeLine {
   const type = stringField(record, 'type');
   if (type === 'system' && stringField(record, 'subtype') === 'init' && sessionId !== undefined) {
     return { kind: 'init', sessionId };
+  }
+  if (type === 'system' && stringField(record, 'subtype') === 'background_tasks_changed') {
+    const running = objectArrayField(record, 'tasks').some(task => stringField(task, 'task_type') === 'local_bash');
+
+    return { kind: 'background-commands', running, sessionId };
+  }
+  if (type === 'assistant' || (type === 'system' && stringField(record, 'subtype') === 'task_notification')) {
+    return { kind: 'turn-activity', sessionId };
   }
   if (type === 'rate_limit_event') {
     const info = objectField(record, 'rate_limit_info');

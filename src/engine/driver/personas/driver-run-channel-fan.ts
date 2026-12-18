@@ -48,6 +48,9 @@ class MessageBranch implements StageRunChannel {
       return [];
     }
     this.hub.pull();
+    if (this.queue.length > 0 && this.control() !== 'continue') {
+      return [];
+    }
     const messages = this.queue.splice(0);
     this.taken.push(...messages);
 

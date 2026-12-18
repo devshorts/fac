@@ -3,7 +3,7 @@ import type { AgentChatItem, ChatLogParser } from './runner.js';
 
 import { type AgyStep, parseAgyLine } from './agy-protocol.js';
 import { objectArrayField, objectField, parseJsonObject, stringField } from './json-line.js';
-import { claudeToolSummary } from './log-format.js';
+import { claudeTaskNotification, claudeToolSummary } from './log-format.js';
 
 function claudeBlockItem(block: JsonObject): AgentChatItem | undefined {
   const type = stringField(block, 'type');
@@ -24,7 +24,14 @@ export class ClaudeChatParser implements ChatLogParser {
 
   add(raw: string): void {
     const record = parseJsonObject(raw);
-    if (record === undefined || stringField(record, 'type') !== 'assistant') {
+    if (record === undefined) {
+      return;
+    }
+    const notification = claudeTaskNotification(record);
+    if (notification !== undefined) {
+      this.collected.push({ kind: 'tool', text: notification });
+    }
+    if (stringField(record, 'type') !== 'assistant') {
       return;
     }
     const message = objectField(record, 'message');

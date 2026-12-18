@@ -23,6 +23,7 @@ import { questionsCommand } from './gate-commands.js';
 import { graphCommand } from './graph-command.js';
 import { keysCommand } from './keys-command.js';
 import { layoutCommand } from './layout-command.js';
+import { LogChanges } from './log-changes.js';
 import { LogPrinter } from './log-printer.js';
 import { statsCommand } from './stats-command.js';
 import { formatTable } from './text-table.js';
@@ -66,7 +67,13 @@ function logsCommand(context: CliContext): CommandSpec {
       const app = await context.openApp();
       const printer = new LogPrinter(app, invocation.text(0), { io: context.io, raw: invocation.flag('raw') });
       if (invocation.flag('follow')) {
-        await printer.follow(context.sleep);
+        const changes = new LogChanges(context.timers);
+
+        try {
+          await printer.follow(files => changes.next(files));
+        } finally {
+          changes.close();
+        }
 
         return;
       }

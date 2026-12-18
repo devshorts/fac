@@ -10,6 +10,7 @@ import { FactoryPaths } from '../paths/factory-paths.js';
 import { UserConfigPaths } from '../paths/user-config-paths.js';
 import { FakeFactoryApp, taskView } from '../testing/fake-factory-app.js';
 import { KeybindingsFileFixture } from '../testing/keybindings-file-fixture.js';
+import { ManualTimerScheduler } from '../testing/manual-timer-scheduler.js';
 import { HELP_GROUPS } from './command-spec.js';
 import { allCommandSpecs, buildProgram } from './program.js';
 
@@ -28,7 +29,7 @@ const unusedContext: CliContext = {
   runShell: () => Promise.reject(new Error('not used')),
   readFile: () => '',
   writeFile: () => '',
-  sleep: () => Promise.resolve(),
+  timers: new ManualTimerScheduler(),
   exit: () => undefined,
   web: {
     pid: 0,

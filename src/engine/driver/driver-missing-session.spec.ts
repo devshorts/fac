@@ -221,6 +221,23 @@ describe.each(RESUME_FAILURES)('TaskDriver chat with a failed resume: %s', resum
     expect(after.runs).toHaveLength(2);
   });
 
+  it.each(['pause', 'stop'] as const)('holds later messages when a %s arrives during the failed chat', async type => {
+    const s = MissingSessionScenario.create();
+    await s.resting('failed');
+    s.h.app.say(s.taskId, CHAT);
+
+    const after = await s.drive(
+      failedResume(resumeFailure, () => {
+        s.halt(type);
+        s.message('and Y');
+      }),
+      CHAT_ANSWER
+    );
+
+    expect(after.pendingFeedback).toBe(`earlier\n\n${CHAT}\n\nand Y`);
+    expect(after.runs).toHaveLength(2);
+  });
+
   it('delivers the held message to the new session that resume starts', async () => {
     const s = MissingSessionScenario.create();
     await s.resting('failed');
@@ -237,6 +254,22 @@ describe.each(RESUME_FAILURES)('TaskDriver chat with a failed resume: %s', resum
 });
 
 describe('TaskDriver chat with a saved session', () => {
+  it('holds only the later message when a pause arrives during a successful chat', async () => {
+    const s = MissingSessionScenario.create();
+    await s.resting('failed');
+    s.h.app.say(s.taskId, CHAT);
+
+    const pause = () => {
+      s.halt('pause');
+      s.message('and Y');
+    };
+
+    const after = await s.drive({ turns: [{ text: 'Done.', during: pause }] }, CHAT_ANSWER);
+
+    expect(after.pendingFeedback).toBe('earlier\n\nand Y');
+    expect(after.runs).toHaveLength(2);
+  });
+
   it('records no note for a chat whose session exists', async () => {
     const s = MissingSessionScenario.create();
     const before = await s.resting('failed');

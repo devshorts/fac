@@ -19,3 +19,9 @@ export const systemTimerScheduler: TimerScheduler = {
     };
   },
 };
+
+export function waitFor(timers: TimerScheduler, ms: number): Promise<void> {
+  return new Promise(resolve => {
+    timers.schedule(ms, resolve);
+  });
+}

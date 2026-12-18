@@ -35,7 +35,7 @@ async function runGitForStage(context: CliContext, args: readonly string[]): Pro
 
   const result = await runGitWithRetry(args, {
     run: gitArgs => context.runGit(gitArgs),
-    sleep: ms => context.sleep(ms),
+    timers: context.timers,
     onRetry: attempt => {
       const progress = `attempt ${attempt} of ${GIT_NETWORK_ATTEMPTS}`;
       const wait = `${GIT_RETRY_WAIT_MS / 1000} s`;

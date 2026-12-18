@@ -42,6 +42,14 @@ function input(overrides: Partial<ClaudeArgsInput> = {}): ClaudeArgsInput {
 }
 
 describe('buildClaudeArgs', () => {
+  it.each([true, false])('blocks Bash sleep commands when claudeExtensions is %s', claudeExtensions => {
+    const args = buildClaudeArgs(input({ permissions: 'full', claudeExtensions }), { kind: 'new', id: 'sid' });
+
+    expect(args.filter(arg => arg === '--disallowedTools')).toHaveLength(1);
+    expect(args[args.indexOf('--disallowedTools') + 1]).toBe('Bash(sleep:*)');
+    expect(args[args.indexOf('--append-system-prompt') + 1]).toContain('completion notification');
+  });
+
   it('starts a new task-files session with read-only git tools plus persona tools', () => {
     const args = buildClaudeArgs(input({ allowedTools: ['Bash(pnpm test:*)'] }), { kind: 'new', id: 'sid-1' });
 
@@ -70,11 +78,13 @@ describe('buildClaudeArgs', () => {
       ...STREAM,
       '--resume',
       'sid-2',
+      '--disallowedTools',
+      'Bash(sleep:*)',
       ...NAME,
       '--permission-mode',
       'bypassPermissions',
       '--append-system-prompt',
-      'Be brief.',
+      expect.stringContaining('Be brief.'),
       '--model',
       'opus',
       '--add-dir',
@@ -105,7 +115,7 @@ describe('buildClaudeArgs', () => {
     expect(buildClaudeArgs(input(), { kind: 'new', id: 'sid-5' })).not.toContain('--max-budget-usd');
   });
 
-  it('passes persona tools for full permissions and drops an empty system prompt', () => {
+  it('gives full sessions wait instructions even without a persona prompt', () => {
     const args = buildClaudeArgs(input({ permissions: 'full', allowedTools: ['WebFetch'], systemPrompt: '' }), {
       kind: 'new',
       id: 'sid-3',
@@ -114,11 +124,15 @@ describe('buildClaudeArgs', () => {
     expect(args.slice(STREAM.length)).toEqual([
       '--session-id',
       'sid-3',
+      '--disallowedTools',
+      'Bash(sleep:*)',
       ...NAME,
       '--permission-mode',
       'auto',
       '--allowedTools',
       'WebFetch',
+      '--append-system-prompt',
+      expect.stringContaining('completion notification'),
     ]);
   });
 
@@ -163,10 +177,11 @@ describe('buildClaudeArgs', () => {
   it('strips extra built-in tools on full permissions too when extensions are off', () => {
     const args = buildClaudeArgs(input({ permissions: 'full', claudeExtensions: false }), { kind: 'new', id: 'sid-6' });
 
-    expect(args.slice(STREAM.length + 2, STREAM.length + 8)).toEqual([
+    expect(args.slice(STREAM.length + 2, STREAM.length + 9)).toEqual([
       '--disable-slash-commands',
       '--strict-mcp-config',
       '--disallowedTools',
+      'Bash(sleep:*)',
       'Agent',
       '--tools',
       CORE_BUILTIN_TOOLS.join(','),

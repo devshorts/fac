@@ -2,7 +2,6 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
-import { setTimeout as delay } from 'node:timers/promises';
 import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 
@@ -18,6 +17,7 @@ import { FactoryApp } from './engine/app/factory-app.js';
 import { FactoryError } from './engine/errors.js';
 import { cliEnvironment } from './env/process.environment.js';
 import { systemEnv } from './env/runtime-env.js';
+import { systemTimerScheduler } from './env/timer-scheduler.js';
 import { CliGitService } from './git/cli-git-service.js';
 import { runTeedGit } from './git/teed-git-command.js';
 import { FactoryPaths } from './paths/factory-paths.js';
@@ -138,7 +138,7 @@ function createContext(cwd: string): CliContext {
       runAttachedShell(command, { cwd: options.cwd, env: { ...childEnvironment, ...options.env }, stdio: 'inherit' }),
     readFile,
     writeFile: (file, content) => writeFileUnder(cwd, file, content),
-    sleep: ms => delay(ms),
+    timers: systemTimerScheduler,
     exit: code => process.exit(code),
     web: webHost(linkOpener),
   };

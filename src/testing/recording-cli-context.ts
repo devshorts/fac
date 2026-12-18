@@ -10,12 +10,10 @@ import type { TicketSource } from '../tickets/ticket-source.js';
 import { processEnvironment } from '../env/process.environment.js';
 import { runTeedGit } from '../git/teed-git-command.js';
 import { runAttachedShell } from '../process/attached-shell.js';
+import { ImmediateTimerScheduler } from './immediate-timer-scheduler.js';
 import { RecordingWebHost } from './recording-web-host.js';
 
-/**
- * A CliContext over a given app that records printed lines, git runs, sleeps, interactive launches, exit codes and opened
- * URLs, and reads real files.
- */
+/** Records CLI output and git commands while reading real files. */
 export class RecordingCliContext implements CliContext {
   readonly err: string[] = [];
   readonly exitCodes: number[] = [];
@@ -24,8 +22,7 @@ export class RecordingCliContext implements CliContext {
   readonly interactive: ResumeTarget[] = [];
   readonly io: CliIo;
   readonly out: string[] = [];
-  /** The ms of each sleep, which returns at once. */
-  readonly sleeps: number[] = [];
+  readonly timers = new ImmediateTimerScheduler();
 
   get cwd(): string {
     if (this.options.cwd === undefined) {
@@ -130,12 +127,6 @@ export class RecordingCliContext implements CliContext {
     const env = { ...processEnvironment(), ...options.env };
 
     return runAttachedShell(command, { cwd: options.cwd, env, stdio: 'ignore' });
-  }
-
-  sleep(ms: number): Promise<void> {
-    this.sleeps.push(ms);
-
-    return Promise.resolve();
   }
 
   writeFile(): string {

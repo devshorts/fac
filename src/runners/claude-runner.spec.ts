@@ -595,6 +595,213 @@ describe('ClaudeRunner exit grace', () => {
     });
   }
 
+  function checks(...ids: string[]): string {
+    return JSON.stringify({
+      type: 'system',
+      subtype: 'background_tasks_changed',
+      tasks: ids.map(id => ({ task_id: id, task_type: 'local_bash' })),
+    });
+  }
+
+  it('keeps the exit timer on a budget error even with a background check', async () => {
+    const launcher = new ScriptedProcessLauncher(() => undefined);
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    const child = launcher.spawnedAt(0);
+    child.emit(checks('a'));
+    child.emit(BUDGET_RESULT_LINE);
+
+    await graceArmed(1);
+    scheduler.advance(60_000);
+
+    expect(await running).toMatchObject({ budgetReached: true, exitCode: 1 });
+  });
+
+  it('does not wait for an unrelated server after a final answer', async () => {
+    const launcher = new ScriptedProcessLauncher(() => undefined);
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    const child = launcher.spawnedAt(0);
+    child.emit(checks('server'));
+    child.emit(resultLine('Done'));
+
+    await graceArmed(1);
+    scheduler.advance(60_000);
+
+    expect(await running).toMatchObject({ exitCode: 0 });
+  });
+
+  it('fails if Claude exits with only an interim wait message', async () => {
+    const launcher = new ScriptedProcessLauncher(() => undefined);
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    const child = launcher.spawnedAt(0);
+    child.emit(checks('a'));
+    child.emit(resultLine('WAITING_FOR_COMMANDS'));
+    child.exit(0);
+
+    const outcome = await running;
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.note).toContain('without a final answer');
+    expect(factory.logLines().at(-1)).toContain(outcome.note);
+  });
+
+  it('explains why a wait without any background commands failed', async () => {
+    const launcher = new ScriptedProcessLauncher(() => undefined);
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    const child = launcher.spawnedAt(0);
+    child.emit(resultLine('WAITING_FOR_COMMANDS'));
+    await graceArmed(1);
+
+    scheduler.advance(60_000);
+
+    const outcome = await running;
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.note).toContain('WAITING_FOR_COMMANDS without a final answer');
+    expect(factory.logLines().at(-1)).toContain(outcome.note);
+  });
+
+  it('accepts steering during a command wait and closes input after the final reply', async () => {
+    const launcher = new ScriptedProcessLauncher(exitOnStdinEnd);
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    const child = launcher.spawnedAt(0);
+    child.emit(checks('a'));
+    child.emit(resultLine('WAITING_FOR_COMMANDS'));
+    await graceArmed(1);
+
+    expect(child.stdinEnded).toBe(false);
+    factory.channel.queueMessage('also check lint');
+
+    await vi.waitFor(() => {
+      expect(sentTexts(child)).toContain('also check lint');
+    });
+
+    child.emit(checks());
+    child.emit(resultLine('Checks passed'));
+
+    expect(await running).toMatchObject({ exitCode: 0, stopped: false });
+    expect(child.stdinEnded).toBe(true);
+  });
+
+  it.each(['before', 'after'])('parks the task when paused %s the command wait begins', async when => {
+    const launcher = new ScriptedProcessLauncher(exitOnStdinEnd);
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    const child = launcher.spawnedAt(0);
+    child.emit(checks('a'));
+    if (when === 'before') {
+      factory.channel.queueControl('pause');
+      await vi.waitUntil(() => factory.channel.polls > 0);
+    }
+
+    child.emit(resultLine('WAITING_FOR_COMMANDS'));
+    if (when === 'after') {
+      await graceArmed(1);
+      factory.channel.queueControl('pause');
+    }
+
+    expect(await running).toMatchObject({ stopped: true });
+    expect(scheduler.pendingCount).toBe(0);
+  });
+
+  it.each(['task notification', 'steering'])('lets a turn resumed by %s finish on pause', async event => {
+    const launcher = new ScriptedProcessLauncher(exitOnStdinEnd);
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    const child = launcher.spawnedAt(0);
+    child.emit(checks('a'));
+    child.emit(resultLine('WAITING_FOR_COMMANDS'));
+    await graceArmed(1);
+    child.emit(checks());
+    await graceArmed(2);
+    scheduler.advance(59_000);
+
+    if (event === 'steering') {
+      factory.channel.queueMessage('also check lint');
+      await vi.waitUntil(() => sentTexts(child).includes('also check lint'));
+    } else {
+      child.emit(JSON.stringify({ type: 'system', subtype: 'task_notification', task_id: 'a', status: 'completed' }));
+      await logged(5);
+    }
+    const polls = factory.channel.polls;
+    factory.channel.queueControl('pause');
+    await vi.waitUntil(() => factory.channel.polls > polls);
+    scheduler.advance(1_000);
+    child.emit(resultLine('Checks passed'));
+
+    expect(await running).toMatchObject({ exitCode: 0, stopped: false });
+    expect(child.killed).toBe(false);
+  });
+
+  it('checks for a pause before sending queued steering at the wait result', async () => {
+    const launcher = new ScriptedProcessLauncher(() => undefined);
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    const child = launcher.spawnedAt(0);
+    factory.channel.queueControl('pause');
+    factory.channel.queueMessage('later');
+
+    child.emit(checks('a'));
+    child.emit(resultLine('WAITING_FOR_COMMANDS'));
+    await vi.waitUntil(() => factory.logLines().length >= 3);
+    scheduler.advance(30 * 60_000);
+
+    expect(await running).toMatchObject({ stopped: true });
+    expect(factory.channel.messages).toEqual(['later']);
+  });
+
+  it('honors a pending pause even if stdin failed before the wait result', async () => {
+    const launcher = new ScriptedProcessLauncher(() => undefined);
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    const child = launcher.spawnedAt(0);
+    factory.channel.queueControl('pause');
+    await vi.waitUntil(() => factory.channel.polls > 0);
+
+    child.stdin.emit('error', new Error('broken pipe'));
+    child.emit(checks('a'));
+    child.emit(resultLine('WAITING_FOR_COMMANDS'));
+    await logged(3);
+    scheduler.advance(30 * 60_000);
+
+    expect(await running).toMatchObject({ stopped: true });
+    expect(scheduler.pendingCount).toBe(0);
+  });
+
+  it('limits a background command even when it sends progress events', async () => {
+    const launcher = new ScriptedProcessLauncher(() => undefined);
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    const child = launcher.spawnedAt(0);
+    child.emit(checks('server'));
+    child.emit(resultLine('WAITING_FOR_COMMANDS'));
+    await logged(3);
+
+    scheduler.advance(29 * 60_000);
+    expect(child.killed).toBe(false);
+    child.emit(JSON.stringify({ type: 'tool_progress' }));
+    await logged(4);
+    scheduler.advance(60_000);
+
+    expect(child.killed).toBe(true);
+    const outcome = await running;
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.note).toContain('30 minutes');
+  });
+
+  it('waits through quiet background checks and restores the exit timer when the last one finishes', async () => {
+    const launcher = new ScriptedProcessLauncher(() => undefined);
+    const running = new ClaudeRunner({ launcher, env, scheduler }).run(factory.create());
+    const child = launcher.spawnedAt(0);
+
+    child.emit(checks('a', 'b'));
+    child.emit(resultLine('WAITING_FOR_COMMANDS'));
+    child.emit(checks('b'));
+    await logged(4);
+    scheduler.advance(240_000);
+    expect(child.killed).toBe(false);
+
+    child.emit(checks());
+    await graceArmed(2);
+    child.emit(resultLine('Checks passed'));
+    await graceArmed(3);
+    child.exit(0);
+
+    expect((await running).turnTexts).toEqual(['WAITING_FOR_COMMANDS', 'Checks passed']);
+  });
+
   it('ends a child that only sends keep_alive after its last result', async () => {
     const launcher = new ScriptedProcessLauncher(child => {
       onNthMessage(child, [

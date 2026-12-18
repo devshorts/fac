@@ -1,4 +1,5 @@
 import type { FactoryAppApi, ResumeTarget } from '../engine/engine-contracts.js';
+import type { TimerScheduler } from '../env/timer-scheduler.js';
 import type { GitCommandResult } from '../git/teed-git-command.js';
 import type { UserConfigPaths } from '../paths/user-config-paths.js';
 import type { TicketSource } from '../tickets/ticket-source.js';
@@ -45,7 +46,7 @@ export interface CliContext {
    * Throws FactoryError(`Could not write <file>: <reason>`) on any filesystem error.
    */
   writeFile(file: string, content: string): string;
-  readonly sleep: (ms: number) => Promise<void>;
+  readonly timers: TimerScheduler;
   exit(code: number): void;
   /** The process `fac web` runs in. */
   readonly web: WebHost;

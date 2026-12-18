@@ -168,6 +168,10 @@ itself under one lock for all tasks.
 - `.factory/context/*.md`: facts every persona gets on every run: architecture, conventions,
   commands, product voice. Keep them short.
 
+For Claude personas with `full` permissions, fac blocks direct `sleep` commands in Bash. Claude runs checks in the foreground or does independent work while a background check runs. When Claude replies `WAITING_FOR_COMMANDS`, fac waits up to 30 minutes for the background commands to finish. The stage still needs a final answer.
+
+Completion notifications appear in `fac logs` and task chat. `fac logs -f` watches the selected task's state, inbox and active run logs. It also checks once a second in case the filesystem misses an event.
+
 `fac workflow` and `fac personas` show what fac loaded. `fac graph` draws the workflow as a tree with one
 branch per task size; `fac graph --svg` writes it to `.factory/workflow.svg`. `fac graph --files` shows which
 stage reads and writes each task file, and `fac graph --files --check` exits 1 when a stage reads a file no stage

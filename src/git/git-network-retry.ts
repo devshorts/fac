@@ -1,5 +1,6 @@
 import type { GitCommandResult } from './teed-git-command.js';
 
+import { type TimerScheduler, waitFor } from '../env/timer-scheduler.js';
 import { classifyGitFailure } from './git-failure.js';
 
 export const GIT_NETWORK_ATTEMPTS = 3;
@@ -7,7 +8,7 @@ export const GIT_RETRY_WAIT_MS = 3_000;
 
 export interface GitRetryDeps {
   run: (args: readonly string[]) => Promise<GitCommandResult>;
-  sleep: (ms: number) => Promise<void>;
+  timers: TimerScheduler;
   /** Called before each wait; attempt is the 1-based attempt that failed. */
   onRetry: (attempt: number) => void;
 }
@@ -22,6 +23,6 @@ export async function runGitWithRetry(args: readonly string[], deps: GitRetryDep
     }
 
     deps.onRetry(attempt);
-    await deps.sleep(GIT_RETRY_WAIT_MS);
+    await waitFor(deps.timers, GIT_RETRY_WAIT_MS);
   }
 }

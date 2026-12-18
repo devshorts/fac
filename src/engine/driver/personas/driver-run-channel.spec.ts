@@ -17,6 +17,17 @@ describe('InboxRunChannel', () => {
     expect(channel.leftovers()).toEqual([]);
   });
 
+  it('keeps messages for the driver when the same inbox read finds a pause', () => {
+    const inbox = new InboxChannelFixture('running');
+    expect(inbox.source.control()).toBe('continue');
+    inbox.h.append(inbox.task.id, { type: 'pause', at: inbox.h.at() });
+    inbox.say('later');
+
+    expect(inbox.source.takeMessages()).toEqual([]);
+    expect(inbox.source.control()).toBe('pause');
+    expect(inbox.leftovers()).toEqual(['later']);
+  });
+
   it('saves a brainstorm toggle at once while the task runs', () => {
     const { h, task, source: channel } = new InboxChannelFixture('running');
     h.append(task.id, { type: 'brainstorm', on: true, at: h.at() });

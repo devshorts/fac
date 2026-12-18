@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { GitCommandResult } from './teed-git-command.js';
 
+import { ImmediateTimerScheduler } from '../testing/immediate-timer-scheduler.js';
 import { GIT_NETWORK_ATTEMPTS, GIT_RETRY_WAIT_MS, runGitWithRetry } from './git-network-retry.js';
 
 const PASSED: GitCommandResult = { exitCode: 0, stdout: '', stderr: '' };
@@ -23,7 +24,7 @@ interface ScriptedPush {
 /** Runs a push whose attempts give `results` in order. */
 async function push(...results: GitCommandResult[]): Promise<ScriptedPush> {
   const runs: (readonly string[])[] = [];
-  const waits: number[] = [];
+  const timers = new ImmediateTimerScheduler();
   const retries: number[] = [];
 
   const result = await runGitWithRetry(['push'], {
@@ -33,15 +34,11 @@ async function push(...results: GitCommandResult[]): Promise<ScriptedPush> {
 
       return next === undefined ? Promise.reject(new Error('no scripted result left')) : Promise.resolve(next);
     },
-    sleep: ms => {
-      waits.push(ms);
-
-      return Promise.resolve();
-    },
+    timers,
     onRetry: attempt => retries.push(attempt),
   });
 
-  return { result, runs, waits, retries };
+  return { result, runs, waits: timers.delays, retries };
 }
 
 describe('runGitWithRetry', () => {

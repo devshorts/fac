@@ -24,6 +24,21 @@ describe('ClaudeChatParser', () => {
     ]);
   });
 
+  it('shows the completion event in the task chat without the output path', () => {
+    const event = JSON.stringify({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: 'b123',
+      status: 'completed',
+      summary: 'Tests passed',
+      output_file: '/tmp/tests',
+    });
+
+    expect(parse(new ClaudeChatParser(), [event])).toEqual([
+      { kind: 'tool', text: 'task b123 (completed): Tests passed' },
+    ]);
+  });
+
   it('ignores lines that are not JSON', () => {
     expect(parse(new ClaudeChatParser(), ['not json', ''])).toEqual([]);
   });

@@ -86,6 +86,9 @@ export class InboxRunChannel implements StageRunChannel {
 
   takeMessages(): string[] {
     this.poll();
+    if (this.requested !== 'continue') {
+      return [];
+    }
     const texts: string[] = [];
 
     this.pending = this.pending.filter(event => {

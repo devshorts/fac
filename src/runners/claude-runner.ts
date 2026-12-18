@@ -11,6 +11,7 @@ import {
   claudeRunEnv,
   type ClaudeSession,
   claudeUserLine,
+  COMMAND_WAIT,
   parseClaudeLine,
   RESUME_TARGET_NOT_FOUND,
 } from './claude-protocol.js';
@@ -20,6 +21,8 @@ import { RunLog } from './run-log.js';
 import { DEFAULT_POLL_MS } from './run-timing.js';
 import { UsageMeter } from './usage-meter.js';
 
+const COMMAND_WAIT_MINUTES = 30;
+
 export const DEFAULT_EXIT_GRACE_MS = 60_000;
 
 export interface ClaudeRunnerOptions {
@@ -28,7 +31,7 @@ export interface ClaudeRunnerOptions {
   claudePath?: string;
   /** Merged over the launcher's environment for every run. */
   processEnv?: Record<string, string>;
-  /** ms after the last non-keep_alive line, once stdin is closed and a result arrived. Default DEFAULT_EXIT_GRACE_MS. */
+  /** ms of inactivity after a result when no command wait is active. Default DEFAULT_EXIT_GRACE_MS. */
   exitGraceMs?: number;
   scheduler?: TimerScheduler;
 }
@@ -39,6 +42,10 @@ export function exitGraceNote(graceMs: number, lastResultIsError: boolean): stri
   return `claude did not exit after ${lastResult}; fac ended it after ${Math.round(graceMs / 1000)}s`;
 }
 
+function missingAnswerNote(graceMs: number): string {
+  return `Claude replied ${COMMAND_WAIT} without a final answer. fac ended the run after ${Math.round(graceMs / 1000)}s of inactivity.`;
+}
+
 interface ClaudeRunInput {
   request: RunRequest;
   child: GroupProcess;
@@ -47,23 +54,29 @@ interface ClaudeRunInput {
   scheduler: TimerScheduler;
 }
 
+type ExitDeadline = {
+  kind: 'commands' | 'grace' | 'missing-answer';
+  delayMs: number;
+  note: string;
+  exitCode: 0 | 1;
+};
+
 type ClaudeResultLine = Extract<ClaudeLine, { kind: 'result' }>;
 
 /**
- * One claude process per run, fed over stream-json stdin. Messages written mid-turn fold into the current turn,
- * so stdin stays open until a result arrives with nothing new to send. Claude can stay alive after its last result
- * (writing only keep_alive lines), so once stdin is closed an exit grace timer ends a child that goes quiet.
- * A resume can fail because claude no longer has the session, so messages stay in the channel until claude reports it.
+ * Keep stdin open during command waits so Claude can receive steering messages.
+ * Claude may keep sending keep_alive lines after its final result.
  */
 class ClaudeRun {
   /** True until claude shows that the session to resume exists, with its init line or a result. */
   private awaitingResume: boolean;
+  private backgroundCommands = false;
   private budgetReached = false;
   private readonly child: GroupProcess;
-  private endedByGrace = false;
+  private commandWait: 'waiting' | 'resumed' | undefined;
   private exited = false;
   private readonly exitGraceMs: number;
-  private graceTimer: ScheduledTimer | undefined;
+  private exitWait: { kind: ExitDeadline['kind']; timer: ScheduledTimer } | undefined;
   private groupKilled: Promise<void> | undefined;
   private lastResultIsError = false;
   private readonly log: RunLog;
@@ -76,6 +89,7 @@ class ClaudeRun {
   private sessionId: string;
   private stdinOpen = true;
   private stopped = false;
+  private termination: { note: string; exitCode: number } | undefined;
   private readonly turnTexts: string[] = [];
   private readonly usage = new UsageMeter();
 
@@ -104,7 +118,7 @@ class ClaudeRun {
 
     const exited = this.child.exited.then(exitCode => {
       this.exited = true;
-      this.graceTimer?.cancel();
+      this.exitWait?.timer.cancel();
 
       return exitCode;
     });
@@ -119,6 +133,12 @@ class ClaudeRun {
 
       await this.groupKilled;
       const resumeFailure = this.failedResume();
+      if (this.commandWait !== undefined && !this.stopped && this.termination === undefined) {
+        this.recordTermination(
+          'Claude exited while waiting for background commands without a final answer',
+          exitCode || 1
+        );
+      }
 
       return {
         ...(this.lastResultIsError && this.resetMs !== undefined ? { retryAtMs: this.resetMs } : {}),
@@ -130,33 +150,47 @@ class ClaudeRun {
         sessionCostUsd: this.usage.sessionCostUsd(),
         ...(resumeFailure === undefined ? {} : { resumeFailure }),
         ...(this.budgetReached ? { budgetReached: true } : {}),
-        ...(this.endedByGrace ? { note: this.graceNote() } : {}),
+        ...(this.termination === undefined ? {} : { note: this.termination.note }),
       };
     } finally {
       clearInterval(timer);
-      this.graceTimer?.cancel();
+      this.exitWait?.timer.cancel();
     }
   }
 
   private afterResult(): void {
-    if (!this.stdinOpen) {
+    this.readControl();
+    if (this.stopped) {
       return;
     }
-    if (this.pauseRequested || !this.send(this.request.channel.takeMessages())) {
+    if (this.pauseRequested) {
+      this.endInput();
+
+      return;
+    }
+    if (this.stdinOpen && !this.sendSteering() && this.commandWait === undefined) {
       this.closeStdin();
     }
   }
 
   private armExitGrace(): void {
-    this.graceTimer?.cancel();
-    this.graceTimer = undefined;
-    if (this.stdinOpen || this.seenResults.size === 0 || this.groupKilled !== undefined || this.exited) {
+    const deadline = this.exitDeadline();
+    if (deadline?.kind === 'commands' && this.exitWait?.kind === 'commands') {
       return;
     }
 
-    this.graceTimer = this.scheduler.schedule(this.exitGraceMs, () => {
-      this.endAfterGrace();
+    this.exitWait?.timer.cancel();
+    if (deadline === undefined) {
+      this.exitWait = undefined;
+
+      return;
+    }
+
+    const timer = this.scheduler.schedule(deadline.delayMs, () => {
+      this.endAfterGrace(deadline.note, deadline.exitCode);
     });
+
+    this.exitWait = { kind: deadline.kind, timer };
   }
 
   private closeStdin(): void {
@@ -179,6 +213,10 @@ class ClaudeRun {
     }
     this.awaitingResume = false;
     this.lastResultIsError = line.isError;
+
+    this.commandWait =
+      !line.isError && !line.budgetReached && line.text.trim() === COMMAND_WAIT ? 'waiting' : undefined;
+
     this.turnTexts.push(line.text);
     this.usage.addTokens(line.tokens);
     this.usage.reportSessionCost(line.sessionCostUsd);
@@ -191,12 +229,11 @@ class ClaudeRun {
     this.afterResult();
   }
 
-  private endAfterGrace(): void {
+  private endAfterGrace(note: string, exitCode: number): void {
     if (this.exited || this.groupKilled !== undefined) {
       return;
     }
-    this.endedByGrace = true;
-    this.log.appendNote(this.graceNote());
+    this.recordTermination(note, exitCode);
     this.groupKilled = this.child.kill();
   }
 
@@ -207,27 +244,49 @@ class ClaudeRun {
     }
   }
 
+  private exitDeadline(): ExitDeadline | undefined {
+    if (this.seenResults.size === 0 || this.groupKilled !== undefined || this.exited) {
+      return undefined;
+    }
+    if (this.commandWait !== undefined && this.backgroundCommands) {
+      return {
+        kind: 'commands',
+        delayMs: COMMAND_WAIT_MINUTES * 60_000,
+        note: `Claude waited ${COMMAND_WAIT_MINUTES} minutes for background commands`,
+        exitCode: 1,
+      };
+    }
+    if (this.commandWait !== undefined) {
+      return {
+        kind: 'missing-answer',
+        delayMs: this.exitGraceMs,
+        note: missingAnswerNote(this.exitGraceMs),
+        exitCode: 1,
+      };
+    }
+    if (this.stdinOpen) {
+      return undefined;
+    }
+
+    return {
+      kind: 'grace',
+      delayMs: this.exitGraceMs,
+      note: exitGraceNote(this.exitGraceMs, this.lastResultIsError),
+      exitCode: this.lastResultIsError ? 1 : 0,
+    };
+  }
+
   /** Why the session to resume never started, once the process has exited; undefined when it did or the session is new. */
   private failedResume(): ResumeFailure | undefined {
     return this.resumeFailure ?? (this.awaitingResume ? 'not-started' : undefined);
   }
 
-  /** A failed resume never counts as a success, even when claude exits with 0. */
   private finalExitCode(childExitCode: number): number {
     if (this.failedResume() !== undefined) {
       return childExitCode === 0 ? 1 : childExitCode;
     }
 
-    return this.endedByGrace ? this.graceExitCode() : childExitCode;
-  }
-
-  /** The code of a killed child says nothing about the work, so the last result decides. */
-  private graceExitCode(): number {
-    return this.lastResultIsError ? 1 : 0;
-  }
-
-  private graceNote(): string {
-    return exitGraceNote(this.exitGraceMs, this.lastResultIsError);
+    return this.termination?.exitCode ?? childExitCode;
   }
 
   private handleLine(raw: string): void {
@@ -245,6 +304,12 @@ class ClaudeRun {
       this.sessionId = line.sessionId;
       this.request.onSessionId(line.sessionId);
     }
+    if (line.kind === 'background-commands') {
+      this.backgroundCommands = line.running;
+    }
+    if (line.kind === 'turn-activity') {
+      this.markResumed();
+    }
     if (line.kind === 'init') {
       this.awaitingResume = false;
     }
@@ -254,36 +319,58 @@ class ClaudeRun {
     this.armExitGrace();
   }
 
+  private markResumed(): void {
+    if (this.commandWait !== undefined) {
+      this.commandWait = 'resumed';
+    }
+  }
+
   private poll(): void {
+    this.readControl();
+    if (this.stopped || !this.stdinOpen || this.pauseRequested || this.awaitingResume) {
+      return;
+    }
+    if (this.sendSteering() && this.commandWait !== undefined) {
+      this.armExitGrace();
+    }
+  }
+
+  private readControl(): void {
     if (this.stopped) {
       return;
     }
     const control = this.request.channel.control();
-    if (control === 'stop') {
-      this.stop();
-
-      return;
-    }
     if (control === 'pause') {
       this.pauseRequested = true;
     }
-    if (this.stdinOpen && !this.pauseRequested && !this.awaitingResume) {
-      this.send(this.request.channel.takeMessages());
+    if (control === 'stop' || (this.pauseRequested && this.commandWait === 'waiting')) {
+      this.stop();
     }
   }
 
-  private send(texts: readonly string[]): boolean {
-    if (!this.stdinOpen) {
-      return false;
-    }
+  private recordTermination(note: string, exitCode: number): void {
+    this.termination = { note, exitCode };
+    this.log.appendNote(note);
+  }
 
+  private send(texts: readonly string[]): void {
     for (const text of texts) {
       const line = claudeUserLine(text);
       this.log.append(line);
       this.child.stdin.write(`${line}\n`);
     }
+  }
 
-    return texts.length > 0;
+  private sendSteering(): boolean {
+    const messages = this.request.channel.takeMessages();
+    if (messages.length === 0) {
+      return false;
+    }
+
+    this.send(messages);
+    this.markResumed();
+
+    return true;
   }
 
   private stop(): void {

@@ -99,6 +99,17 @@ function formatClaudeResult(record: JsonObject): string {
   return `${label}: ${shortText(stringField(record, 'result') ?? stringField(record, 'subtype') ?? '')}`;
 }
 
+export function claudeTaskNotification(record: JsonObject): string | undefined {
+  if (stringField(record, 'type') !== 'system' || stringField(record, 'subtype') !== 'task_notification') {
+    return undefined;
+  }
+  const id = stringField(record, 'task_id');
+  const status = stringField(record, 'status');
+  const summary = stringField(record, 'summary');
+
+  return id && status && summary ? shortText(`task ${id} (${status}): ${summary}`) : undefined;
+}
+
 /** Shows assistant text, tool calls, user messages, results and fac notes; hides init, rate limits, thinking, tool output. */
 export function formatClaudeLogLine(raw: string): string | undefined {
   const record = parseJsonObject(raw);
@@ -116,7 +127,7 @@ export function formatClaudeLogLine(raw: string): string | undefined {
     return formatClaudeResult(record);
   }
 
-  return facNoteText(record);
+  return claudeTaskNotification(record) ?? facNoteText(record);
 }
 
 /** Shows response text, tool starts, user input and fac notes; hides init, thinking and step completions. */

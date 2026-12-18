@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import type { FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { CliIo } from './cli-context.js';
+import type { LogWake } from './log-changes.js';
 
 import { RunLogReader } from '../logs/run-log-reader.js';
 import { latestRuns } from '../tasks/latest-round.js';
@@ -23,14 +24,14 @@ interface FollowedRun {
   offset: number;
 }
 
-const FOLLOW_POLL_MS = 1000;
-/** Polls in a row that find a message waiting and no agent at work before follow gives up. */
-const MAX_WAITING_POLLS = 10;
+/** Stop following if a message stays queued without an agent for this many consecutive rescans. */
+const MAX_WAITING_RESCANS = 10;
 
-type Sleep = (ms: number) => Promise<void>;
+type NextChange = (files: readonly string[]) => Promise<LogWake>;
 
 /**
- * Prints the logs of a task's latest runs, once or by polling until the task, or the brief update of a queued one, ends.
+ * Prints the latest runs once or follows them until the task stops running.
+ * For queued tasks, follow stops when the brief update ends.
  * A header names the run whenever the output switches to another one.
  */
 export class LogPrinter {
@@ -48,10 +49,10 @@ export class LogPrinter {
     private readonly options: LogPrinterOptions
   ) {}
 
-  follow(sleep: Sleep): Promise<void> {
+  follow(nextChange: NextChange): Promise<void> {
     const { task, briefChat } = this.app.getTask(this.taskId);
 
-    return isQueued(task) && briefChat !== undefined ? this.followBriefUpdate(sleep) : this.followTask(sleep);
+    return isQueued(task) && briefChat !== undefined ? this.followBriefUpdate(nextChange) : this.followTask(nextChange);
   }
 
   printLatest(): void {
@@ -87,10 +88,10 @@ export class LogPrinter {
   }
 
   /** Ends with the update even when the task starts right after it, so the reply is the last thing printed. */
-  private async followBriefUpdate(sleep: Sleep): Promise<void> {
-    let waitingPolls = 0;
+  private async followBriefUpdate(nextChange: NextChange): Promise<void> {
+    let waitingRescans = 0;
 
-    while (waitingPolls < MAX_WAITING_POLLS) {
+    while (waitingRescans < MAX_WAITING_RESCANS) {
       const view = this.app.getTask(this.taskId);
       const { briefChat } = view;
       const printed = this.step(lastBriefRun(view));
@@ -100,8 +101,12 @@ export class LogPrinter {
 
         return;
       }
-      waitingPolls = status === 'waiting' ? waitingPolls + 1 : 0;
-      await sleep(FOLLOW_POLL_MS);
+      const reason = await nextChange(this.watchPaths(lastBriefRun(view)));
+      if (status !== 'waiting') {
+        waitingRescans = 0;
+      } else if (reason === 'rescan') {
+        waitingRescans += 1;
+      }
     }
 
     const { paths } = this.app;
@@ -109,7 +114,7 @@ export class LogPrinter {
     this.options.io.out(`-- ${this.taskId}: no agent has read the message yet; see ${log}`);
   }
 
-  private async followTask(sleep: Sleep): Promise<void> {
+  private async followTask(nextChange: NextChange): Promise<void> {
     for (;;) {
       const view = this.app.getTask(this.taskId);
       const printed = this.step(latestRuns(view.task.runs));
@@ -119,7 +124,7 @@ export class LogPrinter {
 
         return;
       }
-      await sleep(FOLLOW_POLL_MS);
+      await nextChange(this.watchPaths(latestRuns(view.task.runs)));
     }
   }
 
@@ -138,11 +143,13 @@ export class LogPrinter {
     return this.options.raw ? raw : this.app.formatLogLine(run, raw);
   }
 
+  private runLogFile(run: RunRecord): string | undefined {
+    return run.logPath === undefined ? undefined : path.join(this.app.paths.taskDir(this.taskId), run.logPath);
+  }
+
   private startFollowing(run: RunRecord): FollowedRun {
-    const reader =
-      run.logPath === undefined
-        ? undefined
-        : new RunLogReader(path.join(this.app.paths.taskDir(this.taskId), run.logPath));
+    const file = this.runLogFile(run);
+    const reader = file === undefined ? undefined : new RunLogReader(file);
 
     const followed = { run, reader, offset: 0 };
     this.followed.set(run.runId, followed);
@@ -164,6 +171,16 @@ export class LogPrinter {
     }
 
     return read;
+  }
+
+  private watchPaths(runs: readonly RunRecord[]): string[] {
+    const { paths } = this.app;
+
+    return [
+      paths.stateFile(this.taskId),
+      paths.inboxFile(this.taskId),
+      ...runs.flatMap(run => this.runLogFile(run) ?? []),
+    ];
   }
 }
 

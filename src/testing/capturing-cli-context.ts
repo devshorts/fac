@@ -6,6 +6,7 @@ import type { TicketSource } from '../tickets/ticket-source.js';
 import type { WebHost } from '../web/web-host.js';
 
 import { writeFileUnder } from '../cli/file-writer.js';
+import { ManualTimerScheduler } from './manual-timer-scheduler.js';
 
 /** A CliContext over a ready app that keeps everything written to stdout and stderr and writes real files under `cwd`. */
 export class CapturingCliContext implements CliContext {
@@ -23,6 +24,7 @@ export class CapturingCliContext implements CliContext {
     isTerminal: false,
   };
   readonly outLines: string[] = [];
+  readonly timers = new ManualTimerScheduler();
 
   get linearTickets(): TicketSource {
     throw new Error('CapturingCliContext: linearTickets is not used');
@@ -84,10 +86,6 @@ export class CapturingCliContext implements CliContext {
 
   runShell(): Promise<number> {
     return Promise.reject(new Error('CapturingCliContext: runShell is not used'));
-  }
-
-  sleep(): Promise<void> {
-    return Promise.resolve();
   }
 
   writeFile(file: string, content: string): string {

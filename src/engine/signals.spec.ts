@@ -40,6 +40,10 @@ describe('parseSignals', () => {
     { name: 'last size wins', turns: ['SIZE: LARGE', 'SIZE: MEDIUM'], expected: { size: 'medium' } },
     { name: 'size inside a longer name is not a size', turns: ['FONT_SIZE: LARGE'], expected: {} },
     { name: 'unknown size is ignored', turns: ['SIZE: HUGE'], expected: {} },
+    { name: 'last risk wins', turns: ['RISK: HIGH', 'RISK: **low**'], expected: { risk: 'low' } },
+    { name: 'risk beside size', turns: ['SIZE: SMALL\nRISK: MEDIUM'], expected: { size: 'small', risk: 'medium' } },
+    { name: 'risk inside a longer name is not a risk', turns: ['CREDIT_RISK: LOW'], expected: {} },
+    { name: 'unknown risk is ignored', turns: ['RISK: EXTREME'], expected: {} },
   ];
 
   it.each(cases)('$name', ({ turns, expected }) => {
@@ -112,6 +116,11 @@ describe('parseSignals NO_CHANGES', () => {
       name: 'code at the end of a bold signal line stays whole',
       turns: ['**NO_CHANGES: YES** see `--force`'],
       reason: 'see `--force`',
+    },
+    {
+      name: 'a RISK line is not the reason, other prose that ends in a risk word is',
+      turns: ['Works as designed.\nPriority: High\nRISK: LOW\nNO_CHANGES: YES'],
+      reason: 'Priority: High',
     },
     { name: 'fenced signal', turns: ['Works as designed.\n```\nNO_CHANGES: YES\n```'], reason: 'Works as designed.' },
     { name: 'no reason', turns: ['NO_CHANGES: YES'], reason: 'no reason given' },

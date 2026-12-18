@@ -17,6 +17,8 @@ function stage(overrides: Partial<PersonaStage> = {}): PersonaStage {
     name: 'plan',
     description: 'Write the plan',
     gate: 'auto',
+    gateByRisk: false,
+    scoresRisk: false,
     persona: 'planner',
     maxLoops: 2,
     conflictLoops: 2,

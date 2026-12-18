@@ -93,6 +93,13 @@
 # stage's onFail. A matching file that you have not approved yet stops the task again. The rules come from the
 # factory.yaml on baseBranch, so a task cannot lift them.
 #
+# Each task also has a risk tier: low, medium or high. The stage with `scoresRisk: true` (intake) picks it with a
+# `RISK: LOW|MEDIUM|HIGH` line, and no other stage can change it; a task without one is unscored. `gateByRisk: true` on a stage with `gate: human` lets the tier open that gate:
+# a task whose tier `riskPolicy` maps to `auto` goes on without you, and the others wait as before. Set it on the
+# stage that carries the merge approval. `riskPolicy: { low, medium, high, unscored }` maps each tier to `auto` or
+# `human`; absent, low is auto and the rest wait. `riskPolicy: { everyTaskAuto: true }` opens the gate for every
+# task, scored or not. Path rules still hold a task whatever its tier.
+#
 # `brainstormStop: true` on one persona stage says where a task created with `fac new --brainstorm` holds. After that
 # stage it rests as `brainstorming`, uses no maxParallel slot, and waits while you talk with the stage's agent through
 # `fac say`. `fac brainstorm <id> --off` lets it go on. When no stage sets it, the task holds after the first stage that
@@ -175,6 +182,10 @@ tui:
 pathRules:
   needs-human: ['.github/**', '.factory/**']
 
+# Every task passes a gateByRisk gate whatever its risk tier; the path rules above still hold.
+riskPolicy:
+  everyTaskAuto: true
+
 vars:
   # Your deploy command. Runs from a detached checkout of origin/<baseBranch> after merge.
   # Fast-forward the main checkout and rebuild dist/ so the local fac binary is current.
@@ -193,6 +204,8 @@ stages:
   - name: intake
     description: Turn the raw request in brief.md into a structured brief with scope and acceptance criteria
     persona: intake
+    # Only this stage's RISK line sets the task's risk tier.
+    scoresRisk: true
     # A task created with --size goes straight to the next stage with its brief as written.
     skipWhen: sizeSet
 
@@ -343,7 +356,7 @@ stages:
       fi
 
   - name: ci
-    description: Watch CI checks on the pull request and fix failures, up to 3 rounds, then wait for you to approve the merge
+    description: Watch CI checks on the pull request and fix failures, up to 3 rounds, then wait for you to approve the merge unless its risk tier lets it through
     persona: ci-shepherd
     # This repo merges without a person; the shipped default is `gate: human`.
     gate: auto

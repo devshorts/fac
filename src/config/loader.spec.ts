@@ -747,6 +747,8 @@ stages:
         name: 'taste',
         description: 'Taste it',
         gate: 'auto',
+        gateByRisk: false,
+        scoresRisk: false,
         maxLoops: 2,
         conflictLoops: 2,
         personas: [
@@ -1188,6 +1190,81 @@ stages:
       writeRules('{ needs-human: [] }', '');
 
       expect(loadFactoryConfig(fixture.paths).workflow.pathRules).toEqual({ 'needs-human': [] });
+    });
+  });
+
+  describe('riskPolicy and gateByRisk', () => {
+    const CI = 'name: ci, description: Watch CI, run: "true"';
+
+    function writeWorkflow(input: { policy?: string; ci: string }): void {
+      const policy = input.policy === undefined ? '' : `riskPolicy: ${input.policy}\n`;
+      fixture.write('factory.yaml', `${policy}stages:\n  - { ${input.ci} }\n`);
+    }
+
+    it('loads a policy over the defaults and the stage flag', () => {
+      writeWorkflow({ policy: '{ high: auto, everyTaskAuto: true }', ci: `${CI}, gate: human, gateByRisk: true` });
+
+      const { workflow } = loadFactoryConfig(fixture.paths);
+
+      expect(workflow.riskPolicy).toEqual({
+        low: 'auto',
+        medium: 'human',
+        high: 'auto',
+        unscored: 'human',
+        everyTaskAuto: true,
+      });
+
+      expect(workflow.stages[0]).toMatchObject({ gateByRisk: true });
+    });
+
+    it('leaves riskPolicy undefined when the file has none', () => {
+      writeWorkflow({ ci: CI });
+
+      expect(loadFactoryConfig(fixture.paths).workflow.riskPolicy).toBeUndefined();
+    });
+
+    it.each([
+      { problem: 'an unknown tier', policy: '{ extreme: auto }', ci: CI, path: 'riskPolicy', message: 'extreme' },
+      { problem: 'an unknown gate', policy: '{ low: maybe }', ci: CI, path: 'riskPolicy.low', message: 'auto' },
+      {
+        problem: 'gateByRisk on an auto gate',
+        ci: `${CI}, gateByRisk: true`,
+        path: 'stages.0.gateByRisk',
+        message: 'gateByRisk needs gate: human',
+      },
+      {
+        problem: 'gateByRisk on an if-needed gate',
+        ci: `${CI}, gate: if-needed, gateByRisk: true`,
+        path: 'stages.0.gateByRisk',
+        message: 'gateByRisk needs gate: human',
+      },
+    ])('rejects $problem and names the key', ({ policy, ci, path: issuePath, message }) => {
+      writeWorkflow({ policy, ci });
+
+      const { issues } = fixture.configError();
+
+      expect(issues).toEqual([{ file: '.factory/factory.yaml', path: issuePath, message: stringContaining(message) }]);
+    });
+
+    it.each([
+      { key: 'sizeCap', fields: 'sizeCap: { file: plan.md, maxLines: 400 }' },
+      { key: 'beforeGate', fields: 'beforeGate: { run: "true" }' },
+      { key: 'proposesSplit', fields: 'proposesSplit: true' },
+    ])('rejects gateByRisk with $key', ({ key, fields }) => {
+      fixture.write(
+        'factory.yaml',
+        `stages:\n  - { name: plan, description: Plan it, persona: planner, gate: human, gateByRisk: true, ${fields} }\n`
+      );
+
+      fixture.write('personas/planner.yaml', `${PLANNER}writes: [plan.md]\n`);
+
+      const { issues } = fixture.configError();
+
+      expect(issues).toContainEqual({
+        file: '.factory/factory.yaml',
+        path: `stages.0.${key}`,
+        message: stringContaining('gateByRisk'),
+      });
     });
   });
 });

@@ -30,6 +30,7 @@ import { holdFeedback } from './held-feedback.js';
 import { joinTexts } from './join-texts.js';
 import { settleLowEffortFix, startLowEffortFix } from './low-effort-fix.js';
 import { resumeFromProblem, stagesBetween } from './resume-stage.js';
+import { riskGateFor, type TaskRisk } from './risk-gate.js';
 import { withFreshAllowance } from './run-limits.js';
 import { findStage, nextStage, requireStage, stageIndex } from './stage-lookup.js';
 import { hasCurrentStageSession } from './stage-session.js';
@@ -144,9 +145,14 @@ export function waitsAtGate(gate: Gate, needsHuman: boolean | undefined): boolea
   return gate === 'human' || (gate === 'if-needed' && needsHuman !== false);
 }
 
-/** Whether the stage passed and its task will wait at the gate. */
-export function isWaitingPass(stage: Stage, result: StageResult): result is PassResult {
-  return result.kind === 'pass' && waitsAtGate(stage.gate, result.needsHuman);
+/** Whether the stage passed and its task will wait at the gate, which the task's risk tier may open. */
+export function isWaitingPass(stage: Stage, result: StageResult, taskRisk: TaskRisk): result is PassResult {
+  return result.kind === 'pass' && waitsAtGate(riskGateFor({ stage, ...taskRisk }), result.needsHuman);
+}
+
+/** The task's tier and the workflow's policy for the gate question. */
+export function taskRiskOf(task: TaskState, workflow: Workflow): TaskRisk {
+  return { risk: task.risk, policy: workflow.riskPolicy };
 }
 
 /** Drops lastFailure when it belongs to the stage that just passed. */
@@ -170,11 +176,13 @@ function clearBranchMoved(task: TaskState, workflow: Workflow): TaskState {
 }
 
 function applyPass(task: TaskState, workflow: Workflow, result: PassResult): TaskState {
-  const gate = requireStage(workflow, task.stage).gate;
   const cleared = clearBranchMoved(closeConflict(clearPassedFailure(task), workflow), workflow);
   const passed = { ...cleared, conflictLoops: { ...task.conflictLoops, [task.stage]: 0 } };
+  const stage = requireStage(workflow, task.stage);
 
-  return waitsAtGate(gate, result.needsHuman) ? awaitGate(passed, result) : advance(passed, workflow);
+  return isWaitingPass(stage, result, taskRiskOf(task, workflow))
+    ? awaitGate(passed, result)
+    : advance(passed, workflow);
 }
 
 type LoopTarget = NonNullable<ReturnType<typeof loopTarget>>;

@@ -2,6 +2,7 @@ import type { PersonaEntry, PersonaGroupStage, PersonaStage } from '../config/sc
 import type { TaskStore } from '../tasks/task-store.js';
 import type { PersonaRuns } from './driver-persona-runs.js';
 import type { PersonaOutcome } from './persona-results.js';
+import type { TaskRisk } from './risk-gate.js';
 
 import { personaEntries } from '../config/schema.js';
 import {
@@ -48,9 +49,10 @@ export class StageGateFiles {
     taskId: string;
     finished: ReadonlyArray<{ entry: PersonaEntry; result: PersonaOutcome }>;
     result: PersonaOutcome;
+    taskRisk: TaskRisk;
   }): PersonaOutcome {
-    const { stage, taskId, finished, result } = input;
-    if (!isWaitingPass(stage, result)) {
+    const { stage, taskId, finished, result, taskRisk } = input;
+    if (!isWaitingPass(stage, result, taskRisk)) {
       return result;
     }
     const sets: { persona: string; gate: GateQuestions }[] = [];
@@ -74,9 +76,14 @@ export class StageGateFiles {
   }
 
   /** When the task will wait and gate.json is not usable, adds the note that points at the persona's markdown. */
-  withPersonaGate(input: { stage: PersonaStage; taskId: string; result: PersonaOutcome }): PersonaOutcome {
-    const { stage, taskId, result } = input;
-    if (!isWaitingPass(stage, result)) {
+  withPersonaGate(input: {
+    stage: PersonaStage;
+    taskId: string;
+    result: PersonaOutcome;
+    taskRisk: TaskRisk;
+  }): PersonaOutcome {
+    const { stage, taskId, result, taskRisk } = input;
+    if (!isWaitingPass(stage, result, taskRisk)) {
       return result;
     }
     const read = this.read(stage, stage, taskId);

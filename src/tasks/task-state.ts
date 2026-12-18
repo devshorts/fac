@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { RunnerKindSchema, TaskSizeSchema } from '../config/schema.js';
+import { RiskTierSchema, RunnerKindSchema, TaskSizeSchema } from '../config/schema.js';
 
 export const TaskStatusSchema = z.enum([
   'ready',
@@ -97,6 +97,8 @@ export const RunRecordSchema = z.strictObject({
   ...RunUsageSchema.shape,
   /** SIZE signal parsed from this run. */
   size: TaskSizeSchema.optional(),
+  /** RISK signal parsed from this run. */
+  risk: RiskTierSchema.optional(),
   /** YES/NO signals that later stages' skipUnless read from this stage, upper-case name -> YES. */
   flags: z.record(z.string(), z.boolean()).optional(),
   /** Persona runs only; absent for a chat and for a run that did not pass. */
@@ -297,6 +299,8 @@ export const TaskStateSchema = z.strictObject({
   runs: z.array(RunRecordSchema).default([]),
   /** Absent: unsized, every stage runs. */
   size: TaskSizingSchema.optional(),
+  /** Latest RISK signal from a persona run; absent = unscored. */
+  risk: RiskTierSchema.optional(),
   /** Folders of the scopes the task touches, parents first, as of its last persona or command stage; absent = none. */
   scopes: z.array(z.string().min(1)).min(1).optional(),
   /** Fractional-index key (fractional-indexing package); compared by code point. Read only while the task is queued. */

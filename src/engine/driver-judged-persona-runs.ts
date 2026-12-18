@@ -21,7 +21,7 @@ import { personaPrompt } from './persona-prompt.js';
 import { buildResumeMessage } from './prompt.js';
 import { type LimitHit, limitNote, limitText, taskLimitHit } from './run-limits.js';
 import { parseSignals } from './signals.js';
-import { flagsReadFrom } from './stage-lookup.js';
+import { findStage, flagsReadFrom } from './stage-lookup.js';
 import { TaskFileSnapshot } from './task-file-snapshot.js';
 import { needScopeChecks } from './task-scopes.js';
 import { withSizeSignal } from './task-sizing.js';
@@ -190,10 +190,13 @@ export class JudgedPersonaRuns {
   }): PersonaOutcome {
     const { record, persona, files } = input;
     const signals = parseSignals(input.turnTexts, flagsReadFrom(this.deps.config.workflow, input.stage));
-    const { verdict, needsHuman, size, flags } = signals;
-    record.updateRun(input.runId, { verdict, needsHuman, size, flags });
+    const { verdict, needsHuman, size, risk, flags } = signals;
+    record.updateRun(input.runId, { verdict, needsHuman, size, risk, flags });
     if (size !== undefined) {
       record.update(task => ({ ...task, size: withSizeSignal(task.size, size) }));
+    }
+    if (risk !== undefined && findStage(this.deps.config.workflow, input.stage)?.scoresRisk === true) {
+      record.update(task => ({ ...task, risk }));
     }
     const lastTurn = input.turnTexts.at(-1) ?? '';
     if (persona.captureTo !== undefined) {

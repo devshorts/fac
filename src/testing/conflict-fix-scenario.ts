@@ -44,7 +44,7 @@ export class ConflictFixScenario {
 
     const stages = workflow.stages
       // Without the gate a drive runs to the end.
-      .map(stage => (stage.name === 'ci' ? { ...stage, gate: 'auto' as const } : stage))
+      .map(stage => (stage.name === 'ci' ? { ...stage, gate: 'auto' as const, gateByRisk: false } : stage))
       .map(stage =>
         stage.name === 'pr' && prConflictLoops !== undefined ? { ...stage, conflictLoops: prConflictLoops } : stage
       )

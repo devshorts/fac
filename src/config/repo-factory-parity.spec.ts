@@ -34,6 +34,7 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
   delete parsed.tui;
   delete parsed.limits;
   delete parsed.pathRules;
+  delete parsed.riskPolicy;
   delete parsed.vars?.deploy;
   delete parsed.vars?.check;
   delete parsed.vars?.mergeCheck;
@@ -42,6 +43,7 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
   const ci = parsed.stages.find(stage => stage.name === 'ci');
   if (ci !== undefined) {
     delete ci.gate;
+    delete ci.gateByRisk;
     delete ci.runsAfterConflict;
   }
   const build = parsed.stages.find(stage => stage.name === 'build');
@@ -57,7 +59,7 @@ function sharedWorkflow(dir: string): Record<string, unknown> {
 }
 
 describe("this repo's .factory against the shipped defaults", () => {
-  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, maxParallel, pruneAfterDays, tui, limits, pathRules, vars.deploy, vars.check, vars.mergeCheck, vars.allowUnsignedCommits, vars.autoMerge, the ci gate and runsAfterConflict, build.limits, and intake.escalate', () => {
+  it('keeps .factory/factory.yaml equal to the shipped workflow apart from setup, maxParallel, pruneAfterDays, tui, limits, pathRules, riskPolicy, vars.deploy, vars.check, vars.mergeCheck, vars.allowUnsignedCommits, vars.autoMerge, the ci gate, gateByRisk and runsAfterConflict, build.limits, and intake.escalate', () => {
     expect(sharedWorkflow(repoFactoryDir)).toEqual(sharedWorkflow(defaultsDir));
   });
 
@@ -66,6 +68,15 @@ describe("this repo's .factory against the shipped defaults", () => {
 
     expect(repoConfig.workflow.tui.powerline).toBe(true);
     expect(ShippedConfig.load().workflow.tui.powerline).toBe(false);
+  });
+
+  it('auto-merges every task in this repo and gates the shipped ci stage by risk', () => {
+    const repoConfig = loadFactoryConfig(new FactoryPaths(path.dirname(defaultsDir)));
+    const shipped = ShippedConfig.load().workflow;
+
+    expect(repoConfig.workflow.riskPolicy?.everyTaskAuto).toBe(true);
+    expect(shipped.riskPolicy).toBeUndefined();
+    expect(shipped.stages.find(stage => stage.name === 'ci')).toMatchObject({ gate: 'human', gateByRisk: true });
   });
 
   it.each([

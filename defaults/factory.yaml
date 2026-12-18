@@ -93,6 +93,13 @@
 # stage's onFail. A matching file that you have not approved yet stops the task again. The rules come from the
 # factory.yaml on baseBranch, so a task cannot lift them.
 #
+# Each task also has a risk tier: low, medium or high. The stage with `scoresRisk: true` (intake) picks it with a
+# `RISK: LOW|MEDIUM|HIGH` line, and no other stage can change it; a task without one is unscored. `gateByRisk: true` on a stage with `gate: human` lets the tier open that gate:
+# a task whose tier `riskPolicy` maps to `auto` goes on without you, and the others wait as before. Set it on the
+# stage that carries the merge approval. `riskPolicy: { low, medium, high, unscored }` maps each tier to `auto` or
+# `human`; absent, low is auto and the rest wait. `riskPolicy: { everyTaskAuto: true }` opens the gate for every
+# task, scored or not. Path rules still hold a task whatever its tier.
+#
 # `brainstormStop: true` on one persona stage says where a task created with `fac new --brainstorm` holds. After that
 # stage it rests as `brainstorming`, uses no maxParallel slot, and waits while you talk with the stage's agent through
 # `fac say`. `fac brainstorm <id> --off` lets it go on. When no stage sets it, the task holds after the first stage that
@@ -198,6 +205,8 @@ stages:
   - name: intake
     description: Turn the raw request in brief.md into a structured brief with scope and acceptance criteria
     persona: intake
+    # Only this stage's RISK line sets the task's risk tier.
+    scoresRisk: true
     # A task created with --size goes straight to the next stage with its brief as written.
     skipWhen: sizeSet
 
@@ -348,13 +357,15 @@ stages:
       fi
 
   - name: ci
-    description: Watch CI checks on the pull request and fix failures, up to 3 rounds, then wait for you to approve the merge
+    description: Watch CI checks on the pull request and fix failures, up to 3 rounds, then wait for you to approve the merge unless its risk tier lets it through
     persona: ci-shepherd
     # A person approves the merge here, after the ci-shepherd passes: `fac approve` merges, `fac reply` sends
     # the ci-shepherd back with your feedback. Gates apply after a stage passes, so this gate, not
     # one on merge, is what stops the task before `gh pr merge`.
-    # To merge automatically, set `gate: auto` or delete the gate line.
+    # gateByRisk lets a task whose risk tier riskPolicy maps to auto (by default: low) merge without waiting.
+    # To merge every task automatically, set `gate: auto` and delete gateByRisk.
     gate: human
+    gateByRisk: true
     # A conflict fix runs CI again before merging. A repo with vars.autoMerge can drop this: GitHub then
     # waits for the required checks of the fixed branch before it merges.
     runsAfterConflict: true
@@ -363,7 +374,7 @@ stages:
   - name: merge
     description: Once you approve it at the ci gate (and the path rules' approval, when the pull request changes a listed path), run vars.mergeCheck and vars.check on the branch merged with the current base branch, then squash-merge the pull request, queue the next parts of a split task, and queue a held task for any open medium review findings
     # The merge approval is the ci stage's gate above; a gate here would wait only after merging.
-    # To merge automatically, set the ci stage's gate to `auto` or delete its gate line.
+    # To merge automatically, set the ci stage's `gate: auto` and delete its gateByRisk line.
     waitForDependencies: true
     waitForConflicts: true
     enforcesPathRules: true

@@ -204,7 +204,10 @@ describe('shipped workflow', () => {
 
     expect(gates).toEqual(SHIPPED_GATES);
     expect(mergeIndex).toBe(ciIndex + 1);
-    expect(rawWorkflow).toContain("To merge automatically, set the ci stage's gate to `auto`");
+
+    expect(rawWorkflow).toContain(
+      "To merge automatically, set the ci stage's `gate: auto` and delete its gateByRisk line"
+    );
   });
 
   it('holds a task for its dependencies before merge only, and documents the setting', () => {

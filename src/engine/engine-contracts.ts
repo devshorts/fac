@@ -1,4 +1,13 @@
-import type { FactoryConfig, Persona, PersonaStage, SizeCap, Stage, TaskSize, Workflow } from '../config/schema.js';
+import type {
+  FactoryConfig,
+  Persona,
+  PersonaStage,
+  RiskTier,
+  SizeCap,
+  Stage,
+  TaskSize,
+  Workflow,
+} from '../config/schema.js';
 import type { ChangeSet } from '../git/change-set.js';
 import type { WorktreeChanges } from '../git/git-service.js';
 import type { FailedCheckRun } from '../github/branch-checks.js';
@@ -222,6 +231,8 @@ export interface ParsedSignals {
   needsHuman?: boolean;
   /** Last `SIZE: SMALL|MEDIUM|LARGE`. */
   size?: TaskSize;
+  /** Last `RISK: LOW|MEDIUM|HIGH`. */
+  risk?: RiskTier;
   /** Last `<NAME>: YES|NO` for each requested name; present only when at least one was found. */
   flags?: Record<string, boolean>;
   /** Present only when the last turn's last line that starts with `NO_CHANGES:` says YES. */
@@ -229,9 +240,10 @@ export interface ParsedSignals {
 }
 
 /**
- * signals.ts: pure. Last `VERDICT: PASS|FAIL`, `NEEDS_HUMAN: YES|NO`, `SIZE: SMALL|MEDIUM|LARGE` and
- * `<NAME>: YES|NO` for each of flagNames, across all turns (case-insensitive). `NO_CHANGES: YES` counts only at the start
- * of a line of the last turn, because it ends the task and an agent may quote it.
+ * signals.ts: pure. Last `VERDICT: PASS|FAIL`, `NEEDS_HUMAN: YES|NO`, `SIZE: SMALL|MEDIUM|LARGE`,
+ * `RISK: LOW|MEDIUM|HIGH` and `<NAME>: YES|NO` for each of flagNames, across all turns (case-insensitive).
+ * `NO_CHANGES: YES` counts only at the start of a line of the last turn, because it ends the task and an agent may
+ * quote it.
  */
 export type ParseSignals = (turnTexts: readonly string[], flagNames?: readonly string[]) => ParsedSignals;
 

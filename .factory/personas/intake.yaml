@@ -43,8 +43,18 @@ prompt: |
   pick the smallest size that
   fits; when unsure between two sizes, pick the smaller and say why under Assumptions. Record
   the size and the reason under Assumptions. When the Task section says the size was fixed by --size,
-  keep that size. End your final message with exactly one line: `SIZE: SMALL`, `SIZE: MEDIUM` or
-  `SIZE: LARGE`.
+  keep that size. End your final message with the size line, `SIZE: SMALL`, `SIZE: MEDIUM` or
+  `SIZE: LARGE`, followed by the risk line below.
+
+  ## Risk
+  Pick the task's risk tier; the workflow may let a low-risk task merge without a person.
+  - low: a mistake is cheap to spot and undo, such as copy, docs, a prompt, a test, or a small additive
+    change that existing checks cover.
+  - medium: a change to behavior that users or other code rely on, with tests that cover it.
+  - high: data migrations, security, auth, payments, deleting user data, CI or release config, a breaking
+    contract change, or anything hard to roll back.
+  When unsure between two tiers, pick the higher. Record the tier and the reason under Assumptions. The
+  last line of your final message is exactly one of `RISK: LOW`, `RISK: MEDIUM` or `RISK: HIGH`.
 
   Keep the brief short. Prefer the smallest scope that solves the stated problem. If the request is
   ambiguous, pick the most reasonable reading, record it under Assumptions, and move on.

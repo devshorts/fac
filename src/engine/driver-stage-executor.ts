@@ -13,6 +13,7 @@ import type { PersonaRuns } from './driver-persona-runs.js';
 import type { StageRequest, StageRun } from './driver-stage-run.js';
 import type { TaskRecord } from './driver-task-record.js';
 import type { StageResult } from './engine-contracts.js';
+import type { TaskRisk } from './risk-gate.js';
 
 import { renderGateNote, usesPrNumber } from '../config/gate-note.js';
 import {
@@ -61,7 +62,7 @@ import { isSessionWarm } from './stage-session.js';
 import { stageFitsSize, stageSkipReason } from './stage-skip.js';
 import { StageTurn } from './stage-turn.js';
 import { needScopeChecks, NO_SCOPES, TaskScopes, type TouchedScopes } from './task-scopes.js';
-import { isWaitingPass } from './transitions.js';
+import { isWaitingPass, taskRiskOf } from './transitions.js';
 import { turnWaitNote, withoutTurnWait } from './turn-wait-note.js';
 
 const MS_PER_MINUTE = 60_000;
@@ -278,7 +279,12 @@ export class StageExecutor {
 
     return stage.proposesSplit === true && result.kind === 'pass'
       ? this.withProposedSplit(stage, run, result)
-      : this.gateFiles.withPersonaGate({ stage, taskId: run.record.taskId, result });
+      : this.gateFiles.withPersonaGate({
+          stage,
+          taskId: run.record.taskId,
+          result,
+          taskRisk: this.taskRisk(run.record.state),
+        });
   }
 
   /**
@@ -306,7 +312,13 @@ export class StageExecutor {
 
     const result = combinePersonaResults(finished);
 
-    return this.gateFiles.withMergedGate({ stage, taskId: record.taskId, finished, result });
+    return this.gateFiles.withMergedGate({
+      stage,
+      taskId: record.taskId,
+      finished,
+      result,
+      taskRisk: this.taskRisk(record.state),
+    });
   }
 
   /** One run of the stage's persona, after the files an earlier run left for the gate are gone. */
@@ -493,6 +505,10 @@ export class StageExecutor {
     return { kind: 'skipped' };
   }
 
+  private taskRisk(task: TaskState): TaskRisk {
+    return taskRiskOf(task, this.deps.config.workflow);
+  }
+
   /**
    * Runs the scan's candidates in the worktree and writes check-trials.json. Failing checks still pass the stage; a
    * missing or invalid candidates.json fails it, which blocks the task.
@@ -542,7 +558,7 @@ export class StageExecutor {
   private async withBeforeGate(input: { stage: Stage; result: StageResult }, run: StageRun): Promise<StageResult> {
     const { stage, result } = input;
     const beforeGate = beforeGateOf(stage);
-    if (beforeGate === undefined || !isWaitingPass(stage, result)) {
+    if (beforeGate === undefined || !isWaitingPass(stage, result, this.taskRisk(run.record.state))) {
       return result;
     }
 
@@ -586,7 +602,7 @@ export class StageExecutor {
       return { kind: 'fail', reason: read.reason, failureContext: read.reason };
     }
 
-    const gated = this.gateFiles.withPersonaGate({ stage, taskId, result });
+    const gated = this.gateFiles.withPersonaGate({ stage, taskId, result, taskRisk: this.taskRisk(record.state) });
     if (gated.kind !== 'pass' || read.kind !== 'ok') {
       return gated;
     }
@@ -615,11 +631,11 @@ export class StageExecutor {
   /** When a passing stage will wait at its gate, renders the stage's gateNote into the result. */
   private async withStageNote(input: { stage: Stage; result: StageResult }, run: StageRun): Promise<StageResult> {
     const { stage, result } = input;
-    if (stage.gateNote === undefined || !isWaitingPass(stage, result)) {
+    const task = run.record.state;
+    if (stage.gateNote === undefined || !isWaitingPass(stage, result, this.taskRisk(task))) {
       return result;
     }
 
-    const task = run.record.state;
     const env = this.commandEnv(task, needScopeChecks(run.touched));
 
     const prNumber = usesPrNumber(stage.gateNote)

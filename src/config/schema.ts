@@ -119,6 +119,25 @@ export type Gate = z.infer<typeof GateSchema>;
 export const TaskSizeSchema = z.enum(['small', 'medium', 'large']);
 export type TaskSize = z.infer<typeof TaskSizeSchema>;
 
+export const RiskTierSchema = z.enum(['low', 'medium', 'high']);
+export type RiskTier = z.infer<typeof RiskTierSchema>;
+
+/** The gate a gateByRisk stage applies for a tier. */
+export const RiskGateSchema = z.enum(['auto', 'human']);
+export type RiskGate = z.infer<typeof RiskGateSchema>;
+
+/** Which tasks pass a gateByRisk stage without waiting, by the RISK signal of the task. */
+export const RiskPolicySchema = z.strictObject({
+  low: RiskGateSchema.default('auto'),
+  medium: RiskGateSchema.default('human'),
+  high: RiskGateSchema.default('human'),
+  /** A task without a RISK signal. */
+  unscored: RiskGateSchema.default('human'),
+  /** Every task, scored or not, passes a gateByRisk gate; path rules still hold. */
+  everyTaskAuto: z.boolean().default(false),
+});
+export type RiskPolicy = z.infer<typeof RiskPolicySchema>;
+
 /** The sizes a stage, or a persona of a stage, runs for; every size when it lists none. */
 export function sizesOf(runs: { sizes?: readonly TaskSize[] }): readonly TaskSize[] {
   return runs.sizes ?? TaskSizeSchema.options;
@@ -142,6 +161,10 @@ const stageCommon = {
   name: z.string().regex(NAME),
   description: z.string().min(1),
   gate: GateSchema.default('auto'),
+  /** gate must be human; the workflow's riskPolicy may open it for the task's risk tier. */
+  gateByRisk: z.boolean().default(false),
+  /** Only a persona of a stage with this set can give the task its `RISK:` tier; set it on intake. */
+  scoresRisk: z.boolean().default(false),
   /** Sizes this stage runs for; absent = every size. A task without a size runs every stage. */
   sizes: z.array(TaskSizeSchema).min(1).optional(),
   /**
@@ -440,6 +463,27 @@ export function beforeGateOf(stage: Stage): BeforeGate | undefined {
   return 'beforeGate' in stage ? stage.beforeGate : undefined;
 }
 
+/** gateByRisk may open a gate, so the stage needs gate: human and no option that relies on a gate that always waits. */
+function checkGateByRisk(stage: Stage, index: number, ctx: z.RefinementCtx): void {
+  if (stage.gate !== 'human') {
+    ctx.addIssue({ code: 'custom', path: ['stages', index, 'gateByRisk'], message: 'gateByRisk needs gate: human' });
+  }
+
+  const waiting = [
+    canProposeSplit(stage) ? 'proposesSplit' : undefined,
+    sizeCapOf(stage) === undefined ? undefined : 'sizeCap',
+    beforeGateOf(stage) === undefined ? undefined : 'beforeGate',
+  ];
+
+  for (const key of waiting.filter(name => name !== undefined)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['stages', index, key],
+      message: `${key} needs a gate that always waits, so not with gateByRisk`,
+    });
+  }
+}
+
 export function isCommandStage(stage: Stage): stage is CommandStage {
   return 'run' in stage;
 }
@@ -598,6 +642,8 @@ export const WorkflowSchema = z
     layoutPersona: z.string().optional(),
     /** Files that need a person's approval; absent = none. A task is held to the copy on the base branch. */
     pathRules: PathRulesSchema.optional(),
+    /** Which tasks pass a gateByRisk stage without waiting; absent = RiskPolicySchema defaults. */
+    riskPolicy: RiskPolicySchema.optional(),
     stages: z.array(StageSchema).min(1),
     tui: TuiSettingsSchema.prefault({}),
   })
@@ -648,6 +694,10 @@ export const WorkflowSchema = z
           path: ['stages', index, 'beforeGate'],
           message: 'beforeGate needs gate: human or if-needed',
         });
+      }
+
+      if (stage.gateByRisk) {
+        checkGateByRisk(stage, index, ctx);
       }
 
       for (const name of unknownGateNotePlaceholders(stage.gateNote ?? '', workflow.vars)) {

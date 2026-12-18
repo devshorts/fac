@@ -1,7 +1,7 @@
 import type { ParseSignals } from './engine-contracts.js';
 
 import { parseNoChanges } from './no-changes-line.js';
-import { flagPattern, NEEDS_HUMAN, SIZE, SIZES, VERDICT } from './signal-patterns.js';
+import { flagPattern, NEEDS_HUMAN, RISK, RISKS, SIZE, SIZES, VERDICT } from './signal-patterns.js';
 
 function lastMatch(texts: readonly string[], pattern: RegExp): string | undefined {
   let found: string | undefined;
@@ -30,6 +30,8 @@ export const parseSignals: ParseSignals = (turnTexts, flagNames = []) => {
   const needsHuman = lastMatch(turnTexts, NEEDS_HUMAN);
   const sizeWord = lastMatch(turnTexts, SIZE);
   const size = sizeWord === undefined ? undefined : SIZES[sizeWord];
+  const riskWord = lastMatch(turnTexts, RISK);
+  const risk = riskWord === undefined ? undefined : RISKS[riskWord];
   const flags = parseFlags(turnTexts, flagNames);
   const noChanges = parseNoChanges(turnTexts.at(-1) ?? '');
 
@@ -37,6 +39,7 @@ export const parseSignals: ParseSignals = (turnTexts, flagNames = []) => {
     ...(verdict === undefined ? {} : { verdict: verdict === 'PASS' ? 'pass' : 'fail' }),
     ...(needsHuman === undefined ? {} : { needsHuman: needsHuman === 'YES' }),
     ...(size === undefined ? {} : { size }),
+    ...(risk === undefined ? {} : { risk }),
     ...(flags === undefined ? {} : { flags }),
     ...(noChanges === undefined ? {} : { noChanges }),
   };

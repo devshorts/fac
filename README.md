@@ -144,7 +144,8 @@ itself under one lock for all tasks.
   `skipWhen: sizeSet` skips a stage when `fac new --size` set the size), the cap on the planned size
   (`sizeCap`; see [Size cap](#size-cap)), the cost and time of a run and a task (`limits`; see
   [Spend and time limits](#spend-and-time-limits)), the files whose changes need your approval (`pathRules`; see
-  [Path rules](#path-rules)), where a task created with `--brainstorm` holds (`brainstormStop: true` on one
+  [Path rules](#path-rules)), which tasks merge without you by risk tier (`riskPolicy` and `gateByRisk`; see
+  [Risk tiers](#risk-tiers)), where a task created with `--brainstorm` holds (`brainstormStop: true` on one
   persona stage), the base
   branch, a `setup` command for new worktrees (it runs again when a task moves to a newer base, so it
   must be safe to repeat), and `vars` (exported as `FAC_VAR_<NAME>`). Set `vars.deploy` before the
@@ -375,6 +376,33 @@ stages:
 
 Path rules stop fac, not an agent that pushes or runs `gh` itself. Protect the branch on GitHub with CODEOWNERS and
 required reviews as the backstop.
+
+### Risk tiers
+
+Intake gives each task a risk tier, `low`, `medium` or `high`, with a `RISK: LOW|MEDIUM|HIGH` line beside its `SIZE:`
+line. Only a stage with `scoresRisk: true` (the shipped `intake`) sets the tier; a `RISK:` line from any other stage is
+recorded on its run and changes nothing. A task without the line, such as one created with `fac new --size`, is unscored. The tier opens a human gate for
+the tasks your policy trusts:
+
+```yaml
+riskPolicy:
+  low: auto # default auto
+  medium: human # default human
+  high: human # default human
+  unscored: human # default human
+  everyTaskAuto: false
+stages:
+  - name: ci
+    gate: human
+    gateByRisk: true
+    # ...
+```
+
+- **`gateByRisk: true`** on a stage with `gate: human` lets a task whose tier maps to `auto` pass that gate without
+  waiting; the others wait for `fac approve` as before. The shipped `ci` stage has it. A stage without it ignores the tier.
+- **`riskPolicy`** maps each tier, and `unscored`, to `auto` or `human`. Without it, `low` is `auto` and the rest wait.
+- **`everyTaskAuto: true`** opens every `gateByRisk` gate, whatever the tier.
+- **Path rules still hold** a task that changes a listed file, whatever its tier.
 
 ### Before a gate
 

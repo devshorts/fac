@@ -89,3 +89,35 @@ describe('a pause requested while a stage runs', () => {
     expect(h.runner.runs).toHaveLength(4);
   });
 });
+
+describe('a pause requested while a chat runs on a resting task', () => {
+  it('records the pause source and reason in the note', async () => {
+    const h = harness();
+    const task = h.newTask();
+
+    const rest = () => {
+      h.app.pause(task.id, { source: 'tui' });
+    };
+
+    h.runner.enqueue({ turns: [{ text: 'Taken in.', during: rest }] });
+    await h.drive(task.id);
+
+    const during = () => {
+      h.app.pause(task.id, { source: 'skill', reason: 'reorder' });
+    };
+
+    h.app.resume(task.id);
+    h.app.say(task.id, 'what is left?');
+    h.runner.enqueue({ turns: [{ text: 'Nothing.', during }] });
+
+    const paused = await h.drive(task.id);
+
+    expect(paused).toMatchObject({ status: 'paused', stage: 'intake', note: NOTE });
+    expect(h.runner.runs).toHaveLength(2);
+
+    expect(h.runner.runs[1]?.request).toMatchObject({
+      firstMessage: 'what is left?',
+      resumeSessionId: h.runner.runs[0]?.sessionId,
+    });
+  });
+});

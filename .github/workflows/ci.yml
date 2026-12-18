@@ -21,12 +21,12 @@ jobs:
       - run: pnpm build
 
   test:
-    name: test (${{ matrix.shard }}/6)
+    name: test (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -40,7 +40,7 @@ jobs:
           git config --global user.name "fac ci"
           git config --global user.email "ci@example.invalid"
           git config --global init.defaultBranch main
-      - run: pnpm test --shard=${{ matrix.shard }}/6
+      - run: pnpm test --shard=${{ matrix.shard }}/8
 
   # Branch protection requires only this job. Add a job to `needs` to make it required.
   all-required:

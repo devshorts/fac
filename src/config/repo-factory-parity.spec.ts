@@ -135,7 +135,7 @@ describe("this repo's .factory against the shipped defaults", () => {
     });
   });
 
-  it('keeps .factory/personas/builder.yaml equal to the shipped one apart from lowEffort and PR description capture', () => {
+  it('keeps .factory/personas/builder.yaml equal to the shipped one apart from local checks, lowEffort and PR description capture', () => {
     const repoBuilder = YAML.parse(read(repoFactoryDir, 'personas/builder.yaml')) as Record<string, unknown>;
     const { lowEffort, captureTo, prompt, ...shared } = repoBuilder;
 
@@ -147,10 +147,13 @@ describe("this repo's .factory against the shipped defaults", () => {
     expect(captureTo).toBe('pr-description.md');
     expect(lowEffort).toEqual({ model: 'sonnet' });
 
-    expect(String(prompt).split('Write your final message')[0]).toBe(
-      String(defaultPrompt).split('Your final message:')[0]
+    expect(String(prompt).split('If the feedback includes')[0]).toBe(
+      String(defaultPrompt).split('If the feedback includes')[0]
     );
 
+    expect(prompt).toContain('only specs you added or edited in this run');
+    expect(prompt).toContain('skip local tests');
+    expect(prompt).not.toContain('full check once');
     expect(prompt).toContain('pull request description');
     expect(shared).toEqual(defaults);
   });

@@ -31,10 +31,10 @@ describe("this repo's own .factory/factory.yaml", () => {
     expect(personas.get('intake')?.prompt).toContain('localized fix');
   });
 
-  it('sets vars.check to the changed-only check and the build', () => {
+  it('leaves the full check to CI', () => {
     const config = loadFactoryConfig(new FactoryPaths(REPO_ROOT));
 
-    expect(config.workflow.vars.check).toBe('pnpm check:changed && pnpm build');
+    expect(config.workflow.vars.check).toBeUndefined();
   });
 
   it('keeps the ci and merge gates automatic', () => {

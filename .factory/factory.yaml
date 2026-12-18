@@ -190,10 +190,7 @@ vars:
   # Your deploy command. Runs from a detached checkout of origin/<baseBranch> after merge.
   # Fast-forward the main checkout and rebuild dist/ so the local fac binary is current.
   deploy: 'git -C "$FAC_REPO_ROOT" pull --ff-only origin main && pnpm --dir "$FAC_REPO_ROOT" install --frozen-lockfile && pnpm --dir "$FAC_REPO_ROOT" build'
-  # The builder runs this once before its final commit (see defaults/factory.yaml); CI runs every spec.
-  check: 'pnpm check:changed && pnpm build'
-  # The merge stage runs this before `check` on the branch merged with the latest main, only when CI has not passed
-  # (see skipMergeChecks), so a lint or type error fails fast.
+  # Verify the merged tree locally only when CI has not passed.
   mergeCheck: 'pnpm install --frozen-lockfile --prefer-offline --silent && pnpm verify'
   # CI already tested the branch merged with main; a later move of main is left to CI and the next tasks.
   skipMergeChecks: 'true'

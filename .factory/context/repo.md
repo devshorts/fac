@@ -1,9 +1,8 @@
 # fac repo facts
 
 - TypeScript CLI + Ink TUI, Node 24, pnpm, ESM, strict tsc, vitest.
-- `pnpm verify` runs the format check, ESLint, knip and typecheck in under a minute; `pnpm check` runs it and every test; `pnpm check:changed` runs it and the specs affected by changes since origin/main; the factory runs this and CI runs `pnpm check`; `pnpm build` writes dist/. All must pass
-  before a change is done. `pnpm lint:fix` fixes what it can; a pre-commit hook lints the staged files and runs knip, but git skips it during a rebase, so run `pnpm verify` after
-  resolving a conflict.
+- Builders run only specs added or edited in the current run, by explicit path. CI runs
+  `pnpm verify` (format, ESLint, knip and typecheck), `pnpm build` and the full test suite.
 - eslint-suppressions.json lists old test-isolation violations. Never add to it; when a change fixes some, run
   `pnpm exec eslint . --prune-suppressions`.
 - Contracts live in src/config/schema.ts, src/tasks/task-state.ts, src/tasks/task-store.ts,

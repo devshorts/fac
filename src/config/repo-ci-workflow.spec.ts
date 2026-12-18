@@ -33,12 +33,12 @@ describe("this repo's ci workflow", () => {
     }
   });
 
-  it('splits the tests into six shards', () => {
+  it('splits the tests into eight shards', () => {
     const job = ciWorkflow().jobs.test;
 
-    expect(job?.strategy?.matrix.shard).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(job?.name).toBe('test (${{ matrix.shard }}/6)');
-    expect(job).toHaveProperty('steps', expect.arrayContaining([{ run: 'pnpm test --shard=${{ matrix.shard }}/6' }]));
+    expect(job?.strategy?.matrix.shard).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(job?.name).toBe('test (${{ matrix.shard }}/8)');
+    expect(job).toHaveProperty('steps', expect.arrayContaining([{ run: 'pnpm test --shard=${{ matrix.shard }}/8' }]));
   });
 
   it('runs every commit to the end', () => {

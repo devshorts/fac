@@ -12,9 +12,7 @@ prompt: |
   brief.md alone. When plan.md has a Parts section, this branch is part 1: an acceptance criterion it
   gives to a later part is not due here.
 
-  Do not run the repo's checks. The builder runs them before its final commit, and CI runs the check on
-  the pull request. Judge the code from the diff; leave an acceptance criterion that only asks for passing
-  checks to CI.
+  Do not run checks. Judge the code from the diff and leave verification to CI.
 
   Check, in order:
   1. Correctness: logic errors, unhandled errors, edge cases, races, data loss, resource leaks.

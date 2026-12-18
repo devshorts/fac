@@ -11,6 +11,7 @@ import {
   beforeGateOf,
   conflictWaitOf,
   enforcesPathRules,
+  NO_TOOLS_RUNNER_RULE,
   OLLAMA_MODEL_RULE,
   runLimitsOf,
   sizeCapOf,
@@ -1001,6 +1002,19 @@ stages:
     fixture.write('personas/planner.yaml', PLANNER);
 
     expect(fixture.configError().issues.map(problem => problem.path)).toEqual([issue]);
+  });
+
+  it('rejects an escalate step to agy for a persona without tools', () => {
+    fixture.write(
+      'factory.yaml',
+      WORKFLOW.replace('persona: planner\n', 'persona: planner\n    escalate: [{ after: 1, runner: agy }]\n')
+    );
+
+    fixture.write('personas/planner.yaml', `${PLANNER}permissions: none\n`);
+
+    expect(fixture.configError().issues).toEqual([
+      { file: '.factory/factory.yaml', path: 'stages.0.escalate.0.runner', message: NO_TOOLS_RUNNER_RULE },
+    ]);
   });
 
   it.each([

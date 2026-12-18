@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import { z } from 'zod';
 
 import type { RuntimeEnv } from '../../env/runtime-env.js';
@@ -6,6 +5,7 @@ import type { UiLayout } from './layout-schema.js';
 
 import { parseJson } from '../../config/zod-issues.js';
 import { writeFileAtomically } from '../../files/atomic-write.js';
+import { readTextOrEmpty } from '../../files/read-text.js';
 import { type UiPreferences, UiPreferencesSchema } from '../ui-preferences.js';
 import { validateLayout } from './layout-validation.js';
 
@@ -42,11 +42,7 @@ export class LayoutHistoryFile {
 
   /** '' when the file is missing or unreadable. */
   text(): string {
-    try {
-      return fs.readFileSync(this.file, 'utf8');
-    } catch {
-      return '';
-    }
+    return readTextOrEmpty(this.file);
   }
 }
 

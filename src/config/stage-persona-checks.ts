@@ -3,6 +3,7 @@ import path from 'node:path';
 import { escalatedLaunch, hasEffortFlag } from './low-effort.js';
 import {
   isPersonaGroupStage,
+  NO_TOOLS_RUNNER_RULE,
   OLLAMA_MODEL_RULE,
   type Persona,
   personaEntries,
@@ -55,10 +56,12 @@ function escalationProblems(stage: Stage, personas: ReadonlyMap<string, Persona>
     return escalate.flatMap((step, index): StageProblem[] => {
       const { runner, model, effort } = escalatedLaunch(persona, step);
       const path = `${prefix}.${index}`;
+      const runsWithoutTools = persona.permissions === 'none' && runner === 'agy';
       const missingModel = runner === 'ollama' && model === undefined;
       const unusedEffort = effort !== undefined && !hasEffortFlag(runner);
 
       return [
+        ...(runsWithoutTools ? [{ path: `${path}.runner`, message: NO_TOOLS_RUNNER_RULE }] : []),
         ...(missingModel ? [{ path: `${path}.model`, message: OLLAMA_MODEL_RULE }] : []),
         ...(unusedEffort ? [{ path: `${path}.effort`, message: `${runner} has no effort flag` }] : []),
       ];

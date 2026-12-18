@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import { z } from 'zod';
 
 import type { RuntimeEnv } from '../../../env/runtime-env.js';
@@ -6,6 +5,7 @@ import type { RuntimeEnv } from '../../../env/runtime-env.js';
 import { parseJson } from '../../../config/zod-issues.js';
 import { errorMessage, FactoryError } from '../../../engine/errors.js';
 import { writeFileAtomically } from '../../../files/atomic-write.js';
+import { readTextOrEmpty } from '../../../files/read-text.js';
 
 /** A request the layout agent has answered. */
 export interface PastRequest {
@@ -38,16 +38,8 @@ export class LayoutRequestsFile {
 
   /** Oldest first; [] when the file is missing or malformed. */
   load(): readonly PastRequest[] {
-    const parsed = parseJson(RequestsSchema, this.text());
+    const parsed = parseJson(RequestsSchema, readTextOrEmpty(this.file));
 
     return parsed.ok ? parsed.value.requests : [];
-  }
-
-  private text(): string {
-    try {
-      return fs.readFileSync(this.file, 'utf8');
-    } catch {
-      return '';
-    }
   }
 }

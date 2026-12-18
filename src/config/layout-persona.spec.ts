@@ -36,6 +36,15 @@ describe('requireLayoutPersona', () => {
     expect(find).toThrow(/personas\/layout-editor\.yaml is missing.*`fac init`.*layoutPersona/);
   });
 
+  it('names the file, the command and the key for a missing persona', () => {
+    const find = () => requireLayoutPersona(configWith([], 'arranger'));
+
+    expect(find).toThrow(
+      '.factory/personas/arranger.yaml is missing; it defines the agent that changes the layout. Run `fac init` to ' +
+        'add the shipped personas, or set layoutPersona in .factory/factory.yaml to a persona you have.'
+    );
+  });
+
   it('refuses a persona that has tools', () => {
     const find = () => requireLayoutPersona(configWith([personaNamed('layout-editor', 'task-files')]));
 

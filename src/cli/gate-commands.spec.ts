@@ -351,6 +351,17 @@ describe('fac answer', () => {
     );
   });
 
+  it('says the gate decides again when only notes are sent', async () => {
+    const cli = new GateCli();
+    const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });
+
+    await cli.run('answer', task.id, '--json', JSON.stringify({ answers: {}, notes: 'Ship it soon.' }));
+
+    expect(cli.output()).toBe(
+      `Sent notes to ${task.id}; the stage revises, and its gate decides again whether the task waits.`
+    );
+  });
+
   it('records --source skill', async () => {
     const cli = new GateCli();
     const task = await GateFixture.awaitingTask(cli.h, { 'gate.json': GateFixture.validGateFile() });

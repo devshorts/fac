@@ -7,6 +7,7 @@ import type { PullRequestService } from '../github/pull-request-service.js';
 import type { ChatLogParser } from '../runners/runner.js';
 import type { SplitProposal } from '../tasks/split-proposal.js';
 import type {
+  AnswerResult,
   BaseBranchFailure,
   CancelInput,
   CancelPreview,
@@ -252,7 +253,7 @@ export class FactoryApp implements FactoryAppApi {
     return newestFirst(this.deps.store.list().map(task => this.decisionsOf(task)));
   }
 
-  answer(taskId: string, answers: GateAnswers, source: GateSource): StartOutcome {
+  answer(taskId: string, answers: GateAnswers, source: GateSource): AnswerResult {
     const gate = this.currentGate(this.requireStatus(taskId, ['awaiting_gate'], 'answer'));
     const answered = resolveGateAnswers(gate, answers);
     const text = formatGateReply({ answered, notes: answers.notes });
@@ -589,7 +590,7 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   reply(taskId: string, text: string, source: GateSource): StartOutcome {
-    return this.appendGateReply(taskId, { text, source, answers: [] });
+    return this.appendGateReply(taskId, { text, source, answers: [] }).outcome;
   }
 
   resume(taskId: string, options: ResumeOptions = {}): StartOutcome {
@@ -795,21 +796,23 @@ export class FactoryApp implements FactoryAppApi {
   private appendGateReply(
     taskId: string,
     reply: { text: string; source: GateSource; answers: AnsweredQuestion[] }
-  ): StartOutcome {
+  ): AnswerResult {
     const body = this.requireText(reply.text, 'reply');
     const task = this.requireStatus(taskId, ['awaiting_gate'], 'reply to');
     this.requireReplyTarget(task);
     this.requireNotWaiting(task);
-    const answers = reply.answers.length === 0 ? {} : { answers: reply.answers };
+    const settles = reply.answers.length > 0;
 
-    return this.sendInTurn(taskId, {
+    const outcome = this.sendInTurn(taskId, {
       type: 'reply',
       stage: task.stage,
       text: body,
       at: this.nowIso(),
       source: reply.source,
-      ...answers,
+      ...(settles ? { answers: reply.answers } : {}),
     });
+
+    return { outcome, settles };
   }
 
   private currentGate(task: TaskState): GateQuestions {

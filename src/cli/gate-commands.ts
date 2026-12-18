@@ -93,9 +93,7 @@ export function answerCommand(context: CliContext): CommandSpec {
       const answers = parseGateAnswers(answersText(context, invocation));
       const source = requestSource(invocation);
       const app = await context.openApp();
-      const outcome = app.answer(taskId, answers, source);
-
-      context.io.out(answeredText(taskId, outcome));
+      context.io.out(answeredText(taskId, app.answer(taskId, answers, source)));
     },
   };
 }

@@ -445,7 +445,7 @@ describe('FactoryApp queue with a sibling below', () => {
 type GateAction = (h: DriverHarness, taskId: string) => StartOutcome;
 
 const GATE_ACTIONS: readonly { name: string; act: GateAction }[] = [
-  { name: 'answer', act: (h, id) => h.app.answer(id, { answers: { store: 'Redis' } }, 'cli') },
+  { name: 'answer', act: (h, id) => h.app.answer(id, { answers: { store: 'Redis' } }, 'cli').outcome },
   { name: 'approve', act: (h, id) => h.app.approve(id, 'cli') },
   { name: 'reply', act: (h, id) => h.app.reply(id, 'Use the cache.', 'cli') },
 ];

@@ -363,6 +363,12 @@ export interface DriveOptions {
 /** started: a driver was started or is alive. waits: the task goes on once a slot is free and its turn comes. */
 export type StartOutcome = 'started' | 'waits';
 
+/** settles: the reply carried answers, so a passing revision goes past the gate. */
+export interface AnswerResult {
+  outcome: StartOutcome;
+  settles: boolean;
+}
+
 export interface CancelInput {
   source: HoldSource;
   reason?: string;
@@ -497,9 +503,10 @@ export interface FactoryAppApi {
   onboardingReview(taskId: string, options: { color: boolean }): OnboardingReview | undefined;
   /**
    * Resolves answers against gateQuestions(taskId) and sends them as a reply with the same text `fac reply` would
-   * get. The reply event carries the resolved answers when at least one question was answered.
+   * get. The reply event carries the resolved answers when at least one question was answered, and then settles is
+   * true.
    */
-  answer(taskId: string, answers: GateAnswers, source: GateSource): StartOutcome;
+  answer(taskId: string, answers: GateAnswers, source: GateSource): AnswerResult;
   /**
    * Sends a message: to the agent that updates the brief while a change task is queued, else to the agent of the
    * current stage. Throws FactoryError when nothing would hear it, or when the brief agent's persona is missing.

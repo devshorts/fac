@@ -18,8 +18,11 @@ const workflow = EngineFixtures.workflow({
   ],
 });
 
+/** Holds for each file with the id `<file>@1`. */
 function hold(task: TaskState, ...files: string[]): TaskState {
-  return applyStageResult({ task, workflow, result: { kind: 'path-hold', files }, now: FIXTURE_NOW });
+  const contents = Object.fromEntries(files.map(file => [file, `${file}@1`]));
+
+  return applyStageResult({ task, workflow, result: { kind: 'path-hold', files, contents }, now: FIXTURE_NOW });
 }
 
 function after(task: TaskState, event: InboxEvent): { task: TaskState; effect: InboxEffect } {
@@ -46,7 +49,7 @@ describe('a path hold', () => {
       ...task,
       status: 'awaiting_gate',
       gateHeldByFac: true,
-      pathHold: { files: ['a.sql', 'b.sql'] },
+      pathHold: { files: ['a.sql', 'b.sql'], contents: { 'a.sql': 'a.sql@1', 'b.sql': 'b.sql@1' } },
       note: 'Changes files that need a human: a.sql, b.sql. Approve to go on with "merge", or reply to send it back to "build"',
       updatedAt: FIXTURE_NOW,
     });
@@ -66,19 +69,35 @@ describe('a path hold', () => {
 describe('approving a path hold', () => {
   const APPROVE: InboxEvent = { type: 'approve', stage: 'merge', at: AT };
 
-  it('lets the same stage run and records the files', () => {
+  it('lets the same stage run and records the content of the files', () => {
     const task = merging({ pendingFeedback: 'mind the index' });
 
     expect(after(hold(task, 'a.sql'), APPROVE)).toEqual({
-      task: { ...task, status: 'ready', approvedPaths: ['a.sql'], updatedAt: FIXTURE_NOW },
+      task: { ...task, status: 'ready', approvedFiles: { 'a.sql': 'a.sql@1' }, updatedAt: FIXTURE_NOW },
       effect: { kind: 'none' },
     });
   });
 
-  it('adds to the files approved before', () => {
-    const held = hold(merging({ approvedPaths: ['b.sql', 'd.sql'] }), 'a.sql', 'c.sql');
+  it('adds to the files approved before and replaces the content of a file approved again', () => {
+    const held = hold(merging({ approvedFiles: { 'a.sql': 'a.sql@0', 'b.sql': 'b.sql@0' } }), 'a.sql', 'c.sql');
 
-    expect(after(held, APPROVE).task.approvedPaths).toEqual(['a.sql', 'b.sql', 'c.sql', 'd.sql']);
+    expect(after(held, APPROVE).task.approvedFiles).toEqual({
+      'a.sql': 'a.sql@1',
+      'b.sql': 'b.sql@0',
+      'c.sql': 'c.sql@1',
+    });
+  });
+
+  it('drops the names approved before contents were recorded', () => {
+    const held = hold(merging({ approvedPaths: ['b.sql'] }), 'a.sql');
+
+    expect(after(held, APPROVE).task).not.toHaveProperty('approvedPaths');
+  });
+
+  it('approves nothing for a hold written before contents were recorded', () => {
+    const held: TaskState = { ...hold(merging(), 'a.sql'), pathHold: { files: ['a.sql'] } };
+
+    expect(after(held, APPROVE).task).toMatchObject({ status: 'ready', approvedFiles: {} });
   });
 
   it('ignores a second approve', () => {

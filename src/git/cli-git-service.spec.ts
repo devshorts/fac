@@ -11,6 +11,7 @@ import { SshStub } from '../testing/ssh-stub.js';
 import { TempRepo } from '../testing/temp-repo.js';
 import { CliGitService, parseNumStat } from './cli-git-service.js';
 import { GitError } from './git-error.js';
+import { DELETED_CONTENT } from './git-service.js';
 import { parseUnifiedDiff } from './unified-diff.js';
 
 describe('CliGitService', () => {
@@ -773,6 +774,38 @@ describe('CliGitService', () => {
       expect(captureError(() => git.readFileAt(repo.root, { ref: 'nowhere', file: 'README.md' }))).toBeInstanceOf(
         GitError
       );
+    });
+  });
+
+  describe('contentIds', () => {
+    it('gives a committed file its blob id', () => {
+      commitFiles({ 'conf/a.yaml': 'a: 1\n', 'b.txt': 'b\n' });
+
+      expect(git.contentIds(repo.root, ['conf/a.yaml', 'b.txt'])).toEqual({
+        'conf/a.yaml': repo.git('rev-parse', 'HEAD:conf/a.yaml'),
+        'b.txt': repo.git('rev-parse', 'HEAD:b.txt'),
+      });
+    });
+
+    it('gives an uncommitted edit a new id', () => {
+      commitFile('a.txt', 'a\n');
+      repo.writeFile('a.txt', 'changed\n');
+
+      expect(git.contentIds(repo.root, ['a.txt'])['a.txt']).not.toBe(repo.git('rev-parse', 'HEAD:a.txt'));
+    });
+
+    it('marks a removed file deleted', () => {
+      commitFile('a.txt', 'a\n');
+      fs.rmSync(path.join(repo.root, 'a.txt'));
+
+      expect(git.contentIds(repo.root, ['a.txt', 'README.md'])).toEqual({
+        'a.txt': DELETED_CONTENT,
+        'README.md': repo.git('rev-parse', 'HEAD:README.md'),
+      });
+    });
+
+    it('returns nothing for no files', () => {
+      expect(git.contentIds(repo.root, [])).toEqual({});
     });
   });
 

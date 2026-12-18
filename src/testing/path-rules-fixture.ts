@@ -94,6 +94,11 @@ export class PathRulesFixture {
     });
   }
 
+  /** The blob id of `file` at the task worktree's HEAD. */
+  committedBlob(file: string): string {
+    return this.h.worktreeGit(this.h.task(this.taskId), 'rev-parse', `HEAD:${file}`);
+  }
+
   drive(): Promise<TaskState> {
     return this.h.drive(this.taskId);
   }

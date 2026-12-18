@@ -9,7 +9,7 @@ import type {
   Workflow,
 } from '../config/schema.js';
 import type { ChangeSet } from '../git/change-set.js';
-import type { WorktreeChanges } from '../git/git-service.js';
+import type { ContentId, WorktreeChanges } from '../git/git-service.js';
 import type { FailedCheckRun } from '../github/branch-checks.js';
 import type { OnboardingReview } from '../onboard/onboarding-review.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
@@ -63,8 +63,11 @@ export type StageResult =
   | { kind: 'stopped' }
   /** The stage's run, or its task, reached a limit of the workflow (engine/run-limits.ts). */
   | { kind: 'limit'; note: string }
-  /** The stage did not run: the task changes these files, and no person approved them (engine/path-rule-check.ts). */
-  | { kind: 'path-hold'; files: string[] }
+  /**
+   * The stage did not run: the task changes these files, and no person approved their current content
+   * (engine/path-rule-check.ts). contents has one entry per file.
+   */
+  | { kind: 'path-hold'; files: string[]; contents: Readonly<Record<string, ContentId>> }
   /** The stage did not run; stageSkipReason (engine/stage-skip.ts) says why. */
   | { kind: 'skipped' };
 
@@ -150,8 +153,8 @@ export type InboxEffect =
 /**
  * transitions.ts: pure. Applied only while no stage is running (messages during a run go through RunChannel).
  * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate; else ignored.
- * approve(stage) with pathHold: if awaiting_gate and stage === task.stage -> ready at the same stage, approvedPaths gains
- *   pathHold.files, note, pathHold and gateHeldByFac removed; the driver checks the branch again before the stage runs.
+ * approve(stage) with pathHold: if awaiting_gate and stage === task.stage -> ready at the same stage, approvedFiles gains
+ *   pathHold.contents, approvedPaths, note, pathHold and gateHeldByFac removed; the driver checks the branch again before the stage runs.
  * split(stage,tasks): if awaiting_gate and stage === task.stage -> split, note `split into <tasks joined by ", ">`,
  *   pendingFeedback, heldFeedback, gateHeldByFac, pathHold, beforeGateFailed and repliedStage dropped; else ignored.
  * reply(stage,text): if awaiting_gate and stage matches -> status ready, pendingFeedback = text, repliedStage = stage,

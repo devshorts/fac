@@ -130,9 +130,9 @@ export class StageExecutor {
       if (skipReason !== undefined) {
         return this.skip(stage, request.record, skipReason);
       }
-      const unapproved = enforcesPathRules(stage) ? await this.pathRules.unapproved(task) : [];
-      if (unapproved.length > 0) {
-        return { kind: 'path-hold', files: unapproved };
+      const unapproved = enforcesPathRules(stage) ? await this.pathRules.unapproved(task) : {};
+      if (Object.keys(unapproved).length > 0) {
+        return { kind: 'path-hold', files: Object.keys(unapproved).toSorted(), contents: unapproved };
       }
       if (isPersonaStage(stage) || isPersonaGroupStage(stage)) {
         request.record.update(deliverHeldFeedback);

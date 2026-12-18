@@ -54,6 +54,11 @@ export interface ReplaceRemoteBranchRequest extends FetchBranchRequest {
   expected: string;
 }
 
+/** The git blob id of a file's working-tree content, or DELETED_CONTENT for a file absent from the working tree. */
+export type ContentId = string;
+
+export const DELETED_CONTENT: ContentId = 'deleted';
+
 /** Refs to compare a checkout with; at least one. */
 export type DiffBases = readonly [string, ...string[]];
 
@@ -84,6 +89,8 @@ export interface GitService {
    * GitError for an unknown ref.
    */
   readFileAt(cwd: string, at: { ref: string; file: string }): string | undefined;
+  /** File, relative to cwd -> ContentId of its working-tree content, through the repo's filters (git hash-object). */
+  contentIds(cwd: string, files: readonly string[]): Record<string, ContentId>;
   addWorktree(request: AddWorktreeRequest): void;
   removeWorktree(request: RemoveWorktreeRequest): void;
   /** Throws GitError when the branch does not exist, is checked out, or is unmerged and force is false. */

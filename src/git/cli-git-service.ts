@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 
 import type {
   AddWorktreeRequest,
+  ContentId,
   DeleteBranchRequest,
   DiffBases,
   DiffNoIndexRequest,
@@ -22,6 +23,7 @@ import type {
 
 import { GitError } from './git-error.js';
 import { hashGitOutput } from './git-output-hash.js';
+import { DELETED_CONTENT } from './git-service.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -91,6 +93,18 @@ export class CliGitService implements GitService {
 
   checkoutRoot(cwd: string): string {
     return this.git(cwd, ['rev-parse', '--path-format=absolute', '--show-toplevel']);
+  }
+
+  contentIds(cwd: string, files: readonly string[]): Record<string, ContentId> {
+    const present = files.filter(file => existsSync(path.join(cwd, file)));
+    const args = ['hash-object', '--', ...present];
+    const ids = present.length === 0 ? [] : this.run(cwd, args).trim().split('\n');
+    if (ids.length !== present.length) {
+      throw new GitError(args, `printed ${ids.length} ids for ${present.length} files`);
+    }
+    const byFile = new Map(present.map((file, index) => [file, ids[index]]));
+
+    return Object.fromEntries(files.map(file => [file, byFile.get(file) ?? DELETED_CONTENT]));
   }
 
   currentBranch(cwd: string): string | undefined {

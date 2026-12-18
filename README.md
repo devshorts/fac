@@ -366,13 +366,16 @@ stages:
   `factory.yaml` holds an older copy of the merge stage, add it there: fac rejects rules that no stage enforces.
 - **What fac checks**: the branch's real diff against the newest `baseBranch`, uncommitted files included, and not what the
   plan or the agent says.
-- **`fac approve <id>`** accepts the files in the gate note and runs the stage. fac checks again each time the task reaches
-  it, so a matching file that a later fix adds needs another approval. A later edit to an approved file does not.
+- **`fac approve <id>`** accepts the files in the gate note, as they were when the task stopped, and runs the stage. fac
+  checks again each time the task reaches it, so a matching file that a later fix adds needs another approval. An
+  approval covers the content you saw: a later change to an approved file, committed or not, a deletion or a rename,
+  needs another approval.
 - **`fac reply <id> "<text>"`** sends the task back to the stage's `onFail` with your text. Without `onFail` you can only
   approve or cancel.
 - **The rules come from `factory.yaml` on the base branch**, so a task that edits its own copy is still held, and a new rule
-  applies once it is merged. If `.factory/` is not committed there, fac uses the copy in your main checkout. A task whose
-  base branch has invalid rules fails and does not merge.
+  applies once it is merged. If `.factory/` is not committed there, fac uses the copy in your main checkout. Edits to
+  that copy change the rules at once, so commit `.factory/factory.yaml`. A task whose base branch has invalid rules
+  fails and does not merge.
 
 Path rules stop fac, not an agent that pushes or runs `gh` itself. Protect the branch on GitHub with CODEOWNERS and
 required reviews as the backstop.

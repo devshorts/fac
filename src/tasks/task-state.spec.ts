@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { EngineFixtures } from '../testing/engine-fixtures.js';
 import {
   holdOf,
   InboxEventSchema,
@@ -7,6 +8,7 @@ import {
   isStopped,
   RESTING_STATUSES,
   RunRecordSchema,
+  TaskStateSchema,
   TaskStatusSchema,
   TERMINAL_STATUSES,
   TicketRefSchema,
@@ -48,6 +50,18 @@ describe('RunRecordSchema', () => {
     };
 
     expect(RunRecordSchema.parse(run)).toEqual(run);
+  });
+});
+
+describe('TaskStateSchema', () => {
+  it('parses a path hold and approved names written before contents were recorded', () => {
+    const task = EngineFixtures.task({
+      status: 'awaiting_gate',
+      pathHold: { files: ['a.sql'] },
+      approvedPaths: ['b.sql'],
+    });
+
+    expect(TaskStateSchema.parse(task)).toEqual(task);
   });
 });
 

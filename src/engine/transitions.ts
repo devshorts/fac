@@ -1,3 +1,4 @@
+import type { ContentId } from '../git/git-service.js';
 import type { ApplyInboxEvent, ApplyStageResult, InboxEffect, StageResult } from './engine-contracts.js';
 
 import { lastEscalation } from '../config/escalation.js';
@@ -328,13 +329,19 @@ function applyBlocked(task: TaskState, result: Extract<StageResult, { kind: 'blo
 function holdForPaths(
   task: TaskState,
   workflow: Workflow,
-  { files }: Extract<StageResult, { kind: 'path-hold' }>
+  { files, contents }: Extract<StageResult, { kind: 'path-hold' }>
 ): TaskState {
   const onFail = loopTarget(requireStage(workflow, task.stage))?.onFail;
   const reply = onFail === undefined ? '' : `, or reply to send it back to "${onFail}"`;
   const note = `Changes files that need a human: ${files.join(', ')}. Approve to go on with "${task.stage}"${reply}`;
 
-  return { ...withoutGateMarkers(task), status: 'awaiting_gate', gateHeldByFac: true, pathHold: { files }, note };
+  return {
+    ...withoutGateMarkers(task),
+    status: 'awaiting_gate',
+    gateHeldByFac: true,
+    pathHold: { files, contents },
+    note,
+  };
 }
 
 function applyResult(
@@ -549,11 +556,10 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
 }
 
 /** The stage has not run, so the task stays there and the driver checks its files once more. */
-function approvePaths(task: TaskState, files: readonly string[]): TaskState {
-  const { note: _note, ...rest } = withoutGateMarkers(task);
-  const approvedPaths = [...new Set([...(task.approvedPaths ?? []), ...files])].toSorted();
+function approvePaths(task: TaskState, contents: Readonly<Record<string, ContentId>> = {}): TaskState {
+  const { note: _note, approvedPaths: _names, ...rest } = withoutGateMarkers(task);
 
-  return { ...rest, status: 'ready', approvedPaths };
+  return { ...rest, status: 'ready', approvedFiles: { ...task.approvedFiles, ...contents } };
 }
 
 function approve(task: TaskState, workflow: Workflow, input: { stage: string; now: string }): Transition {
@@ -561,7 +567,7 @@ function approve(task: TaskState, workflow: Workflow, input: { stage: string; no
     return ignored(task);
   }
 
-  const approved = task.pathHold === undefined ? advance(task, workflow) : approvePaths(task, task.pathHold.files);
+  const approved = task.pathHold === undefined ? advance(task, workflow) : approvePaths(task, task.pathHold.contents);
 
   return { task: { ...approved, updatedAt: input.now }, effect: NO_EFFECT };
 }

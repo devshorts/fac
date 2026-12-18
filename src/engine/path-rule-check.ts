@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { PathRules } from '../config/path-rules.js';
 import type { Workflow } from '../config/schema.js';
 import type { RuntimeEnv } from '../env/runtime-env.js';
-import type { GitService } from '../git/git-service.js';
+import type { ContentId, GitService } from '../git/git-service.js';
 import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { TaskState } from '../tasks/task-state.js';
 
@@ -18,7 +18,7 @@ import { BASE_FETCH_TIMEOUT_MS } from './untouched-branch.js';
 export interface PathRuleCheckDeps {
   paths: FactoryPaths;
   workflow: Pick<Workflow, 'baseBranch' | 'pathRules'>;
-  git: Pick<GitService, 'fetchBranch' | 'readFileAt' | 'revParse' | 'worktreeChanges'>;
+  git: Pick<GitService, 'contentIds' | 'fetchBranch' | 'readFileAt' | 'revParse' | 'worktreeChanges'>;
   env: RuntimeEnv;
 }
 
@@ -34,23 +34,25 @@ export class PathRuleCheck {
   }
 
   /**
-   * Matching changed files that task.approvedPaths lacks; [] when the stage may run. Throws when the base branch or its
-   * rules cannot be read, so that a broken rule never lets a change through.
+   * Matching changed files whose working-tree content differs from the content in task.approvedFiles, with their
+   * current ContentId; {} when the stage may run. Throws when the base branch or its rules cannot be read, so that a
+   * broken rule never lets a change through.
    */
-  async unapproved(task: TaskState): Promise<string[]> {
+  async unapproved(task: TaskState): Promise<Record<string, ContentId>> {
     const { git, paths } = this.deps;
     const worktree = paths.absolute(task.worktree);
     const baseCommit = this.baseCommit(task.id, worktree);
     const rules = this.rulesAt(worktree, baseCommit);
     if (rules === undefined || rules['needs-human'].length === 0) {
-      return [];
+      return {};
     }
 
     const { committed, uncommitted } = await git.worktreeChanges(worktree, [baseCommit]);
     const changed = [...committed, ...uncommitted].map(file => file.path);
-    const approved = new Set(task.approvedPaths);
+    const current = git.contentIds(worktree, pathsNeedingHuman(rules, changed));
+    const approved = task.approvedFiles ?? {};
 
-    return pathsNeedingHuman(rules, changed).filter(file => !approved.has(file));
+    return Object.fromEntries(Object.entries(current).filter(([file, id]) => approved[file] !== id));
   }
 
   private baseCommit(taskId: string, worktree: string): string {

@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['src/**/*.live.spec.ts'],
+    globalSetup: ['src/testing/suite-temp-root.global-setup.ts'],
     /** ms; real model calls take tens of seconds. */
     testTimeout: 300_000,
     /** ms */

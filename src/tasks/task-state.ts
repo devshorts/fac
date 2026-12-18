@@ -239,7 +239,7 @@ export type Brainstorm = z.infer<typeof BrainstormSchema>;
 /** What a held task does once its brainstorm ends. */
 export type HoldNext = NonNullable<Brainstorm['held']>['next'];
 
-export const TaskStateSchema = z.strictObject({
+const TaskStateFieldsSchema = z.strictObject({
   id: TaskIdSchema,
   title: z.string(),
   kind: TaskKindSchema.default('change'),
@@ -286,6 +286,8 @@ export const TaskStateSchema = z.strictObject({
   heldFeedback: z.string().optional(),
   /** Stage whose gate got a reply, until the task waits at a gate again or leaves the stage; its skip rules do not apply. */
   repliedStage: z.string().optional(),
+  /** The reply to repliedStage carried gate answers, so that stage's next pass goes past the gate. */
+  repliedWithAnswers: z.literal(true).optional(),
   /** Latest fail result of a stage that has not passed since; cleared when that stage passes or on resume --from. */
   lastFailure: StageFailureSchema.optional(),
   /** Present from a rebase conflict until the task enters a stage it does not list, or a reply or resume --from. */
@@ -330,6 +332,11 @@ export const TaskStateSchema = z.strictObject({
   createdAt: z.string(),
   updatedAt: z.string(),
 });
+
+export const TaskStateSchema = TaskStateFieldsSchema.refine(
+  task => task.repliedWithAnswers === undefined || task.repliedStage !== undefined,
+  { message: 'repliedWithAnswers needs repliedStage', path: ['repliedWithAnswers'] }
+);
 export type TaskState = z.infer<typeof TaskStateSchema>;
 
 /** The task without heldSince: no StageHold keeps it out of a stage any more. */

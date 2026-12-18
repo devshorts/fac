@@ -12,3 +12,10 @@ export function resumedText(task: Pick<TaskState, 'id' | 'status'>, outcome: Sta
 
   return withStartOutcome(`${verb} ${task.id}.`, outcome);
 }
+
+export function answeredText(taskId: string, outcome: StartOutcome): string {
+  return withStartOutcome(
+    `Answered ${taskId}; the stage revises once, then the task goes past the gate unless fac holds it.`,
+    outcome
+  );
+}

@@ -54,7 +54,10 @@ describe('sending the answers of a gate', () => {
       ['T-001', { answers: { 'question-1': 'Choice 1.2', 'question-2': ['Choice 2.1 (Recommended)'] } }, 'tui'],
     ]);
 
-    expect(h.statusRow().trim()).toBe('Answered T-001; the stage will revise.');
+    expect(h.statusRow().trim()).toBe(
+      'Answered T-001; the stage revises once, then the task goes past the gate unless fac holds it.'
+    );
+
     expect(h.selectedTaskId()).toBe('T-001');
     expect(h.footerRow()).toContain(LIST_FOOTER);
     expect(screen.marked()).toEqual([]);

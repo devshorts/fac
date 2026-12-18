@@ -187,6 +187,9 @@ Key `answers` by question `id`. The value is the chosen label, a list of labels 
 the user skipped; put any other remarks in `notes`. For long or awkward JSON, write it to a
 file and pass `--file <path>`.
 
+After an answer the stage re-runs once, and a passing run goes past the gate. Use `fac reply` when the
+user wants to see the revision first.
+
 **`task.note` proposes tasks** (`Proposes 3 tasks: ...`). Show the `## Proposed split` section of `plan.md`
 and, from `split.json` in the task folder, each title with what it waits for. Then ask: "Create these tasks,
 build it whole, or change it?" Relay the answer with exactly one of:

@@ -3,7 +3,7 @@ import type { GateAnswers } from '../tasks/gate-questions.js';
 import type { AnsweredCount } from './gate-panel/gate-panel-state.js';
 import type { ConfirmScope } from './key-scopes.js';
 
-import { withStartOutcome } from '../views/start-outcome.js';
+import { answeredText, withStartOutcome } from '../views/start-outcome.js';
 
 /** The gate approval waiting for confirm-yes or confirm-no. */
 export interface PendingApproval {
@@ -52,7 +52,7 @@ const CONFIRM_PROMPTS: { readonly [Kind in PendingKind]: (pending: PendingByKind
   answer: ({ taskId, answered, total, answers }) => ({
     scope: 'gate-confirm',
     question: `Send ${answered} of ${total} answers for ${taskId}?`,
-    send: app => withStartOutcome(`Answered ${taskId}; the stage will revise.`, app.answer(taskId, answers, 'tui')),
+    send: app => answeredText(taskId, app.answer(taskId, answers, 'tui')),
     cancelled: 'Nothing sent; your picks stay.',
     removesWorktree: false,
   }),

@@ -110,13 +110,14 @@ export type StageResult =
  * skipped -> next stage (status ready) or done when last; ignores the gate; keeps note, pendingFeedback and loops.
  * path-hold -> awaiting_gate at the same stage, pathHold = { files }, gateHeldByFac, note `Changes files that need a human:
  *   <files joined by ", ">. Approve to go on with "<stage>"`, plus `, or reply to send it back to "<onFail>"` when the
- *   stage has one; every counter, lastFailure and pendingFeedback are unchanged.
+ *   stage has one; every counter, lastFailure, pendingFeedback, repliedStage and repliedWithAnswers are unchanged.
  * pass or skipped that moves to the next stage -> keeps conflictFix while that stage comes before conflictFix.stage,
  *   else removes it.
  * a stage the task leaves, to the next stage, back to onFail or to done -> its active lowEffortFixes entry becomes spent.
  * done with noChanges set -> note as for no-changes.
- * pass, skipped and no-changes, and a fail or conflict that goes back to onFail -> repliedStage removed; error, stopped,
- *   blocked, limit and a retry of the same stage keep it.
+ * pass, skipped and no-changes, and a fail or conflict that goes back to onFail -> repliedStage and repliedWithAnswers
+ *   removed; error, stopped, blocked and limit keep them; a retry of the same stage keeps repliedStage and removes
+ *   repliedWithAnswers.
  * brainstorm mode on (task.brainstorm) and the rules above give ready or awaiting_gate:
  *   pass or no-changes, untilStop absent or the stop reached -> brainstorming at the stage that ran, everything else as
  *   those rules left it, brainstorm = { held: { next: 'gate' for awaiting_gate, else 'advance', talked: false } }.
@@ -155,11 +156,14 @@ export type InboxEffect =
  * approve(stage): if awaiting_gate and stage === task.stage -> advance like a passing auto gate, but pendingFeedback
  *   (messages held at the gate) stays for the next agent run; else ignored.
  * approve(stage) with pathHold: if awaiting_gate and stage === task.stage -> ready at the same stage, approvedFiles gains
- *   pathHold.contents, approvedPaths, note, pathHold and gateHeldByFac removed; the driver checks the branch again before the stage runs.
+ *   pathHold.contents, approvedPaths, note, pathHold and gateHeldByFac removed, repliedStage and repliedWithAnswers kept;
+ *   the driver checks the branch again before the stage runs.
  * split(stage,tasks): if awaiting_gate and stage === task.stage -> split, note `split into <tasks joined by ", ">`,
  *   pendingFeedback, heldFeedback, gateHeldByFac, pathHold, beforeGateFailed and repliedStage dropped; else ignored.
  * reply(stage,text): if awaiting_gate and stage matches -> status ready, pendingFeedback = pendingFeedback, then text,
- *   repliedStage = stage, conflictFix removed, the stage's active lowEffortFixes entry becomes spent, effect revise; else ignored.
+ *   repliedStage = stage, conflictFix removed, the stage's active lowEffortFixes entry becomes spent, effect revise; else
+ *   ignored. With answers it also sets repliedWithAnswers, kept and dropped with repliedStage; while both are set for
+ *   the current stage, a pass without gateHeldByFac advances past the gate.
  * reply(stage,text) with pathHold: if awaiting_gate, stage matches and the stage has onFail -> stage=onFail, ready,
  *   pendingFeedback = pendingFeedback, then text, loops[s]=conflictLoops[s]=0 for stagesBetween(onFail, task.stage),
  *   cycles unchanged, note/pathHold/gateHeldByFac/conflictFix/lastFailure removed, the held stage's active
@@ -173,7 +177,8 @@ export type InboxEffect =
  *   pendingFeedback/conflictFix removed, openConflict kept, loops[s]=conflictLoops[s]=0 for stagesBetween(from, task.stage),
  *   cycles reset to 0 when it was blocked, an active lowEffortFixes[task.stage] becomes spent,
  *   pendingFeedback = `The "<stage>" stage failed: <reason>\n\n<context>` when lastFailure.stage === task.stage (the
- *   stage before the move back to from). noChanges and repliedStage are removed unless from === task.stage. Invalid from
+ *   stage before the move back to from). noChanges and repliedStage are removed unless from === task.stage;
+ *   repliedWithAnswers is always removed. Invalid from
  *   or other status: ignored.
  * resume(text) and resume(from,text): heldFeedback = heldFeedback, then text, also when the resume itself is ignored.
  * resume and resume(from) of a task that has reached limits.task -> costLimitBaseUsd = the cost of its runs so far.

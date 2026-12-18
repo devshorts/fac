@@ -2,7 +2,6 @@ import type { PersonaEntry, PersonaGroupStage, PersonaStage } from '../config/sc
 import type { TaskStore } from '../tasks/task-store.js';
 import type { PersonaRuns } from './driver-persona-runs.js';
 import type { PersonaOutcome } from './persona-results.js';
-import type { TaskRisk } from './risk-gate.js';
 
 import { personaEntries } from '../config/schema.js';
 import {
@@ -15,7 +14,7 @@ import {
   mergeGateQuestions,
   readGateQuestions,
 } from '../tasks/gate-questions.js';
-import { isWaitingPass } from './transitions.js';
+import { isWaitingPass, type PassGate } from './transitions.js';
 
 export interface StageGateFilesDeps {
   store: TaskStore;
@@ -49,10 +48,10 @@ export class StageGateFiles {
     taskId: string;
     finished: ReadonlyArray<{ entry: PersonaEntry; result: PersonaOutcome }>;
     result: PersonaOutcome;
-    taskRisk: TaskRisk;
+    passGate: PassGate;
   }): PersonaOutcome {
-    const { stage, taskId, finished, result, taskRisk } = input;
-    if (!isWaitingPass(stage, result, taskRisk)) {
+    const { stage, taskId, finished, result, passGate } = input;
+    if (!isWaitingPass(stage, result, passGate)) {
       return result;
     }
     const sets: { persona: string; gate: GateQuestions }[] = [];
@@ -80,10 +79,10 @@ export class StageGateFiles {
     stage: PersonaStage;
     taskId: string;
     result: PersonaOutcome;
-    taskRisk: TaskRisk;
+    passGate: PassGate;
   }): PersonaOutcome {
-    const { stage, taskId, result, taskRisk } = input;
-    if (!isWaitingPass(stage, result, taskRisk)) {
+    const { stage, taskId, result, passGate } = input;
+    if (!isWaitingPass(stage, result, passGate)) {
       return result;
     }
     const read = this.read(stage, stage, taskId);

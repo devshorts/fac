@@ -63,6 +63,18 @@ describe('TaskStateSchema', () => {
 
     expect(TaskStateSchema.parse(task)).toEqual(task);
   });
+
+  it('rejects repliedWithAnswers without repliedStage', () => {
+    const task = EngineFixtures.task({ repliedWithAnswers: true });
+
+    expect(TaskStateSchema.safeParse(task).success).toBe(false);
+  });
+
+  it('parses repliedWithAnswers with repliedStage', () => {
+    const task = EngineFixtures.task({ repliedStage: 'review', repliedWithAnswers: true });
+
+    expect(TaskStateSchema.parse(task)).toEqual(task);
+  });
 });
 
 describe('TicketRefSchema', () => {

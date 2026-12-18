@@ -42,14 +42,30 @@ type Transition = { task: TaskState; effect: InboxEffect };
 
 const NO_EFFECT: InboxEffect = { kind: 'none' };
 
+function withoutReply(task: TaskState): TaskState {
+  const { repliedStage: _replied, repliedWithAnswers: _answers, ...rest } = task;
+
+  return rest;
+}
+
+/** Answers settle the gate only while pendingFeedback still carries them to the stage. */
+function withoutAnswers(task: TaskState): TaskState {
+  const { repliedWithAnswers: _answers, ...rest } = task;
+
+  return rest;
+}
+
+function replyOf(task: TaskState): Pick<TaskState, 'repliedStage' | 'repliedWithAnswers'> {
+  const { repliedStage, repliedWithAnswers } = task;
+
+  return {
+    ...(repliedStage === undefined ? {} : { repliedStage }),
+    ...(repliedWithAnswers === undefined ? {} : { repliedWithAnswers }),
+  };
+}
+
 function withoutGateMarkers(task: TaskState): TaskState {
-  const {
-    gateHeldByFac: _held,
-    pathHold: _pathHold,
-    beforeGateFailed: _failed,
-    repliedStage: _replied,
-    ...rest
-  } = task;
+  const { gateHeldByFac: _held, pathHold: _pathHold, beforeGateFailed: _failed, ...rest } = withoutReply(task);
 
   return rest;
 }
@@ -153,14 +169,28 @@ export function waitsAtGate(gate: Gate, needsHuman: boolean | undefined): boolea
   return gate === 'human' || (gate === 'if-needed' && needsHuman !== false);
 }
 
-/** Whether the stage passed and its task will wait at the gate, which the task's risk tier may open. */
-export function isWaitingPass(stage: Stage, result: StageResult, taskRisk: TaskRisk): result is PassResult {
-  return result.kind === 'pass' && waitsAtGate(riskGateFor({ stage, ...taskRisk }), result.needsHuman);
+export interface PassGate {
+  taskRisk: TaskRisk;
+  /** The current stage's gate got answers. */
+  answered: boolean;
 }
 
-/** The task's tier and the workflow's policy for the gate question. */
-export function taskRiskOf(task: TaskState, workflow: Workflow): TaskRisk {
-  return { risk: task.risk, policy: workflow.riskPolicy };
+export function isWaitingPass(stage: Stage, result: StageResult, passGate: PassGate): result is PassResult {
+  if (result.kind !== 'pass') {
+    return false;
+  }
+  if (passGate.answered && result.gateHeldByFac !== true) {
+    return false;
+  }
+
+  return waitsAtGate(riskGateFor({ stage, ...passGate.taskRisk }), result.needsHuman);
+}
+
+export function passGateOf(task: TaskState, workflow: Workflow): PassGate {
+  return {
+    taskRisk: { risk: task.risk, policy: workflow.riskPolicy },
+    answered: task.repliedStage === task.stage && task.repliedWithAnswers === true,
+  };
 }
 
 /** Drops lastFailure when it belongs to the stage that just passed. */
@@ -188,7 +218,7 @@ function applyPass(task: TaskState, workflow: Workflow, result: PassResult): Tas
   const passed = { ...cleared, conflictLoops: { ...task.conflictLoops, [task.stage]: 0 } };
   const stage = requireStage(workflow, task.stage);
 
-  return isWaitingPass(stage, result, taskRiskOf(task, workflow))
+  return isWaitingPass(stage, result, passGateOf(task, workflow))
     ? awaitGate(passed, result)
     : advance(passed, workflow);
 }
@@ -229,7 +259,7 @@ function retryOrBlock(task: TaskState, stage: Stage, lastFailure: StageFailure):
 
   return next === undefined
     ? { ...task, lastFailure, status: 'blocked', note: lastFailure.reason }
-    : { ...next, lastFailure, pendingFeedback: lastFailure.context };
+    : { ...withoutAnswers(next), lastFailure, pendingFeedback: lastFailure.context };
 }
 
 /** A run error, such as a model the runner cannot serve, moves an escalating stage to its next step; otherwise the task fails. */
@@ -270,7 +300,7 @@ function loopBack(
 
   const settled = settleLowEffortFix(task);
   const counted = cause === 'failure' ? countStageFailure(settled, requireStage(workflow, target.onFail)) : settled;
-  const { note: _note, conflictFix: _fix, repliedStage: _replied, ...rest } = counted;
+  const { note: _note, conflictFix: _fix, ...rest } = withoutReply(counted);
 
   return {
     ...startLowEffortFix(rest, workflow, { target: target.onFail, cause }),
@@ -344,6 +374,7 @@ function holdForPaths(
 
   return {
     ...withoutGateMarkers(task),
+    ...replyOf(task),
     status: 'awaiting_gate',
     gateHeldByFac: true,
     pathHold: { files, contents },
@@ -393,16 +424,18 @@ function atGate(task: TaskState, stage: string): boolean {
   return task.status === 'awaiting_gate' && task.stage === stage;
 }
 
-function revise(task: TaskState, text: string, now: string): Transition {
+function revise(task: TaskState, input: { text: string; now: string; answered: boolean }): Transition {
   const { note: _note, conflictFix: _fix, ...rest } = withoutGateMarkers(settleLowEffortFix(task));
+  const answered = input.answered ? { repliedWithAnswers: true as const } : {};
 
   return {
     task: {
       ...rest,
+      ...answered,
       status: 'ready',
-      pendingFeedback: joinTexts([task.pendingFeedback, text]),
+      pendingFeedback: joinTexts([task.pendingFeedback, input.text]),
       repliedStage: task.stage,
-      updatedAt: now,
+      updatedAt: input.now,
     },
     effect: { kind: 'revise' },
   };
@@ -434,13 +467,17 @@ function replyToPathHold(task: TaskState, workflow: Workflow, input: { text: str
   return { task: moved, effect: NO_EFFECT };
 }
 
-function reply(task: TaskState, workflow: Workflow, input: { stage: string; text: string; now: string }): Transition {
+function reply(
+  task: TaskState,
+  workflow: Workflow,
+  input: { stage: string; text: string; now: string; answered: boolean }
+): Transition {
   if (!atGate(task, input.stage)) {
     return ignored(task);
   }
 
   return task.pathHold === undefined
-    ? revise(task, input.text, input.now)
+    ? revise(task, { text: input.text, now: input.now, answered: input.answered })
     : replyToPathHold(task, workflow, { text: input.text, now: input.now });
 }
 
@@ -545,12 +582,11 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
     pendingFeedback: _feedback,
     conflictFix: _fix,
     noChanges,
-    repliedStage,
     ...rest
-  } = settleLowEffortFix(withFreshAllowance(task, workflow));
+  } = withoutReply(settleLowEffortFix(withFreshAllowance(task, workflow)));
 
   const ending = from === task.stage && noChanges !== undefined ? { noChanges } : {};
-  const replied = from === task.stage && repliedStage !== undefined ? { repliedStage } : {};
+  const replied = from === task.stage && task.repliedStage !== undefined ? { repliedStage: task.repliedStage } : {};
   const feedback = lastFailure?.stage === task.stage ? { pendingFeedback: failureFeedback(lastFailure) } : {};
 
   const moved: TaskState = {
@@ -572,7 +608,7 @@ function resumeFrom(task: TaskState, workflow: Workflow, input: { from: string; 
 function approvePaths(task: TaskState, contents: Readonly<Record<string, ContentId>> = {}): TaskState {
   const { note: _note, approvedPaths: _names, ...rest } = withoutGateMarkers(task);
 
-  return { ...rest, status: 'ready', approvedFiles: { ...task.approvedFiles, ...contents } };
+  return { ...rest, ...replyOf(task), status: 'ready', approvedFiles: { ...task.approvedFiles, ...contents } };
 }
 
 function approve(task: TaskState, workflow: Workflow, input: { stage: string; now: string }): Transition {
@@ -631,7 +667,7 @@ function turnBrainstormOff(task: TaskState, workflow: Workflow, now: string): Tr
   if (held.talked && hasCurrentStageSession(task)) {
     const { noChanges: _noChanges, ...open } = rest;
 
-    return revise(open, BRAINSTORM_WRAP_UP, now);
+    return revise(open, { text: BRAINSTORM_WRAP_UP, now, answered: false });
   }
 
   return { task: { ...afterHold(rest, workflow, held.next), updatedAt: now }, effect: NO_EFFECT };
@@ -656,7 +692,12 @@ function applyEvent(task: TaskState, workflow: Workflow, input: { event: InboxEv
     case 'split':
       return split(task, { stage: event.stage, tasks: event.tasks, now });
     case 'reply':
-      return reply(task, workflow, { stage: event.stage, text: event.text, now });
+      return reply(task, workflow, {
+        stage: event.stage,
+        text: event.text,
+        now,
+        answered: event.answers !== undefined,
+      });
     case 'message':
       return message(task, { text: event.text, now });
     case 'pause':

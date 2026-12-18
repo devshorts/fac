@@ -72,10 +72,12 @@ fac new "Add CSV export to reports. Users want a CSV button on the reports page.
 fac                                        # watch and steer; queued tasks start when a slot is free
 ```
 
-Approve the onboarding gate (`fac questions <id>`, then `fac approve <id>`), then commit `.factory/`.
+Answer or approve the onboarding gate (`fac questions <id>`, then `fac answer <id>` or `fac approve <id>`), then
+commit `.factory/`.
 
 When a task waits on you with questions, press `right` in the dashboard, pick an
-option for each with `enter`, then press `a` and `y` to send the answers. To read the task's files first, press
+option for each with `enter`, then press `a` and `y` to send the answers. The stage revises once with them, then the
+task goes past the gate. To see the revision first, reply instead. To read the task's files first, press
 `enter` in the list to open it. The task opens on its Input tab, which holds the same questions: press `down`, then
 pick and send as in the dashboard. On the tab bar, `a` approves (confirmed with `y`) and `r` replies. From a shell, run
 `fac answer <id>`, `fac approve <id>` or `fac reply <id> "..."`.

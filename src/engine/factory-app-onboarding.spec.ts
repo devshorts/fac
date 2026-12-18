@@ -264,15 +264,15 @@ describe('FactoryApp onboarding', () => {
     expect(revised).toMatchObject({ status: 'awaiting_gate', stage: 'propose' });
   });
 
-  it('applies the revised proposal when an answer is followed by approve', async () => {
+  it('applies the revised proposal after an answer without stopping at the gate again', async () => {
     const h = harness();
     const gated = await atGate(h);
     h.runner.enqueue(OnboardingFixture.proposeRun({ proposal: { setup: 'npm ci', check: 'npm test' } }));
 
     h.app.answer(gated.id, { answers: { setup: 'npm ci', check: 'npm test' } }, 'cli');
-    await h.drive(gated.id);
-    await approveAndDrive(h, gated.id);
+    const done = await h.drive(gated.id);
 
+    expect(done.status).toBe('done');
     expect(loadFactoryConfig(h.repo.paths).workflow).toMatchObject({ setup: 'npm ci', vars: { check: 'npm test' } });
   });
 

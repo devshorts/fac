@@ -345,7 +345,10 @@ describe('fac answer', () => {
     expect(text).toContain(`${STORE_QUESTION} -> Redis (Recommended)`);
     expect(text).toContain('Ship it soon.');
     expect(cli.h.starter.started).toContain(task.id);
-    expect(cli.output()).toBe(`Answered ${task.id}; the stage will revise.`);
+
+    expect(cli.output()).toBe(
+      `Answered ${task.id}; the stage revises once, then the task goes past the gate unless fac holds it.`
+    );
   });
 
   it('records --source skill', async () => {

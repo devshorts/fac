@@ -17,7 +17,7 @@ import {
 import { parseGateAnswers } from '../tasks/gate-reply.js';
 import { type BoardLink, boardLinkLabel, gateBoardLinks } from '../views/gate-boards.js';
 import { localBoardUrl } from '../views/local-board-url.js';
-import { withStartOutcome } from '../views/start-outcome.js';
+import { answeredText } from '../views/start-outcome.js';
 import { answerCommandLine } from '../views/task-commands.js';
 import { formatOnboardingReview } from './onboarding-review-text.js';
 import { requestSource, SOURCE_OPTION } from './request-source.js';
@@ -64,7 +64,8 @@ export function questionsCommand(context: CliContext): CommandSpec {
 export function answerCommand(context: CliContext): CommandSpec {
   return {
     name: 'answer',
-    description: "Answer a gate's questions by id; the stage re-runs with your answers, like fac reply",
+    description:
+      "Answer a gate's questions by id; the stage re-runs once with your answers, then the task goes past the gate",
     group: 'Steering',
     arguments: [ID_ARGUMENT],
     options: [
@@ -93,7 +94,8 @@ export function answerCommand(context: CliContext): CommandSpec {
       const source = requestSource(invocation);
       const app = await context.openApp();
       const outcome = app.answer(taskId, answers, source);
-      context.io.out(withStartOutcome(`Answered ${taskId}; the stage will revise.`, outcome));
+
+      context.io.out(answeredText(taskId, outcome));
     },
   };
 }

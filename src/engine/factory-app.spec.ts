@@ -905,15 +905,13 @@ describe('FactoryApp gate questions', () => {
     h.app.answer(answered.id, { answers: { store: 'Redis' } }, 'tui');
     h.runner.enqueue(GateFixture.synthRun({ 'gate.json': GateFixture.validGateFile() }));
     await h.drive(answered.id);
-    h.app.approve(answered.id, 'cli');
     h.app.approve(approved.id, 'skill');
 
     expect(h.app.decisionLog(answered.id)).toMatchObject([
       { taskId: answered.id, kind: 'answer', stage: 'synthesize', source: 'tui' },
-      { taskId: answered.id, kind: 'approve', stage: 'synthesize', source: 'cli' },
     ]);
 
-    expect(h.app.allDecisions()).toHaveLength(3);
+    expect(h.app.allDecisions()).toHaveLength(2);
     expect(h.app.allDecisions()).toEqual(newestFirst([h.app.decisionLog(answered.id), h.app.decisionLog(approved.id)]));
     expect(() => h.app.decisionLog('T-999')).toThrow(new FactoryError('No task T-999'));
   });

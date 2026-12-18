@@ -661,7 +661,10 @@ stages:
         fi
       done > "$followups" || echo "could not collect the open findings in $followups" >&2
       if grep -q '[^[:space:]]' "$followups" 2>/dev/null; then
-        if ! eval "$FAC_CLI"' new --hold --brief-file "$followups" "Follow-ups from $FAC_TASK_ID: $FAC_TASK_TITLE"'; then
+        # fac new takes the title from the first line of the brief.
+        brief="$FAC_TASK_DIR/followups-brief.md"
+        if ! { printf '# Follow-ups from %s: %s\n\n' "$FAC_TASK_ID" "$FAC_TASK_TITLE" && cat "$followups"; } > "$brief" ||
+          ! eval "$FAC_CLI"' new --hold --brief-file "$brief"'; then
           echo "the follow-up task was not created; the open findings are in $followups" >&2
         fi
       fi

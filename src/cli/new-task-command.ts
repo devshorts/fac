@@ -31,22 +31,23 @@ export function newCommand(context: CliContext): CommandSpec {
     name: 'new',
     description: 'Create a task (branch + worktree) and queue it; it starts when a slot is free',
     group: 'Everyday',
-    arguments: [{ syntax: '<title...>', description: 'Task title; quotes are optional' }],
+    arguments: [
+      {
+        syntax: '[text...]',
+        description: 'What the task should do, saved as brief.md; fac takes the title from its first line',
+      },
+    ],
     options: [
-      { flags: '--brief <text>', description: 'Longer description of the work, saved as brief.md' },
-      { flags: '--brief-file <path>', description: 'Read the brief from a file instead' },
+      { flags: '--brief-file <path>', description: 'Read the brief from a file instead of the text' },
       ...SCHEDULING_OPTIONS,
     ],
     examples: [
+      { run: 'fac new Fix login timeout', explain: 'Create a task from one line; it starts when a slot is free' },
       {
-        run: 'fac new Add dark mode toggle',
-        explain: 'Create a task with only a title; it starts when a slot is free',
+        run: 'fac new "Fix login timeout\nSessions expire after 5 min; should be 30"',
+        explain: 'Give the intake persona more to work with; the first line becomes the title',
       },
-      {
-        run: 'fac new "Fix login timeout" --brief "Sessions expire after 5 min; should be 30"',
-        explain: 'Give the intake persona more to work with',
-      },
-      { run: 'fac new Rework billing --brief-file notes/billing.md', explain: 'Use a written brief' },
+      { run: 'fac new --brief-file notes/billing.md', explain: 'Use a written brief' },
       { run: 'fac new Fix typo in README --size small', explain: 'Skip planning and design for a tiny change' },
       { run: 'fac new Add export --after T-008 --after T-009', explain: 'Start only once T-008 and T-009 are done' },
       {
@@ -60,11 +61,7 @@ export function newCommand(context: CliContext): CommandSpec {
         explain: 'Settle the approach with the agent before any more work happens',
       },
     ],
-    action: invocation =>
-      createTaskFromCli(context, invocation, () => ({
-        title: invocation.text(0),
-        brief: readBrief(context, invocation),
-      })),
+    action: invocation => createTaskFromCli(context, invocation, () => ({ brief: readBrief(context, invocation) })),
   };
 }
 
@@ -114,14 +111,17 @@ function readSize(invocation: Invocation): TaskSize | undefined {
 }
 
 function readBrief(context: CliContext, invocation: Invocation): string {
-  const text = invocation.optionText('brief');
+  const text = invocation.optionalText(0) ?? '';
   const file = invocation.optionText('briefFile');
-  if (text !== undefined && file !== undefined) {
-    throw new FactoryError('Use either --brief or --brief-file, not both.');
+  if (text !== '' && file !== undefined) {
+    throw new FactoryError('Pass the brief as text or with --brief-file; both were given.');
   }
   if (file !== undefined) {
     return context.readFile(file);
   }
+  if (text.trim() === '') {
+    throw new FactoryError('fac new needs the brief, e.g. fac new Fix login timeout');
+  }
 
-  return text ?? '';
+  return text;
 }

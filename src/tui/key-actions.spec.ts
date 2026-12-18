@@ -1,12 +1,9 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
 
 import type { CancelReport, FactoryAppApi, TaskView } from '../engine/engine-contracts.js';
 import type { TaskStatus } from '../tasks/task-state.js';
 import type { GateTarget } from './gate-panel/gate-panel-state.js';
 import type { KeyAction } from './key-bindings.js';
-import type { NewTaskStep } from './new-task-form.js';
 import type { PendingApproval, PendingConfirm, PendingSplit } from './pending-confirm.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
@@ -16,7 +13,6 @@ import { GateFixture } from '../testing/gate-fixture.js';
 import { customKeys } from '../testing/key-overrides.js';
 import { RecordingGateTalk } from '../testing/recording-gate-talk.js';
 import { RecordingStagePicker } from '../testing/recording-stage-picker.js';
-import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import { SplitFixture } from '../testing/split-fixture.js';
 import { UiConfigFixture } from '../testing/ui-config-fixture.js';
 import { initialGatePanel } from './gate-panel/gate-panel-state.js';
@@ -64,7 +60,6 @@ class RecordingControls implements TuiControls {
   readonly foldToggles: string[] = [];
   formsClosed = 0;
   formsOpened = 0;
-  readonly formSteps: NewTaskStep[] = [];
   readonly gateFocuses: GateTarget[] = [];
   gateLeaves = 0;
   gatePicks = 0;
@@ -227,10 +222,6 @@ class RecordingControls implements TuiControls {
     this.selected.push(taskId);
   }
 
-  setNewTaskStep(step: NewTaskStep): void {
-    this.formSteps.push(step);
-  }
-
   showDecisions(): void {
     this.decisionsOpened += 1;
   }
@@ -307,7 +298,6 @@ async function press(
     selected: request.taskId === undefined ? undefined : h.app.getTask(request.taskId),
     nextFile: undefined,
     pendingConfirm: undefined,
-    newTaskStep: undefined,
     armedCancel: undefined,
     searching: false,
     changeTree: { folder: undefined, searching: false },
@@ -1126,14 +1116,6 @@ describe('S key', () => {
 });
 
 describe('new-task form', () => {
-  const startStep: NewTaskStep = {
-    kind: 'start',
-    title: 'Add CSV',
-    brief: 'Reports need CSV.',
-    size: 'small',
-    cursor: 1,
-  };
-
   it('n opens the form', async () => {
     const h = harness();
 
@@ -1142,75 +1124,14 @@ describe('new-task form', () => {
     expect(controls.formsOpened).toBe(1);
   });
 
-  it('form-pick at the start step clears the search, so the new task shows', async () => {
-    const h = harness();
-
-    const { controls } = await press(h, { action: 'form-pick', deps: { newTaskStep: startStep, searching: true } });
-
-    expect(controls.clearedSearches).toBe(1);
-  });
-
-  it('form-pick at the start step creates a held task with the brief and selects it', async () => {
-    const h = harness();
-
-    const { controls } = await press(h, { action: 'form-pick', deps: { newTaskStep: startStep } });
-
-    const [created] = h.app.listTasks();
-
-    expect(created?.task).toMatchObject({
-      title: 'Add CSV',
-      status: 'ready',
-      hold: { source: 'tui' },
-      size: { value: 'small' },
-    });
-
-    const taskId = created?.task.id ?? '';
-    expect(fs.readFileSync(path.join(h.app.paths.taskDir(taskId), 'brief.md'), 'utf8')).toContain('Reports need CSV.');
-    expect(controls.formsClosed).toBe(1);
-    expect(controls.selected).toEqual([taskId]);
-    expect(controls.notices).toEqual([`Created ${taskId}, size small; held: press p to start it.`]);
-  });
-
   it('form-cancel closes the form and creates nothing', async () => {
     const h = harness();
 
-    const { controls } = await press(h, { action: 'form-cancel', deps: { newTaskStep: startStep } });
+    const { controls } = await press(h, { action: 'form-cancel' });
 
     expect(h.app.listTasks()).toEqual([]);
     expect(controls.formsClosed).toBe(1);
     expect(controls.notices).toEqual(['New task cancelled.']);
-  });
-
-  it('form-next and form-prev move the choice', async () => {
-    const h = harness();
-    const step: NewTaskStep = { kind: 'size', title: 'Add CSV', brief: '', cursor: 1 };
-
-    const next = await press(h, { action: 'form-next', deps: { newTaskStep: step } });
-    const prev = await press(h, { action: 'form-prev', deps: { newTaskStep: step } });
-
-    expect([...next.controls.formSteps, ...prev.controls.formSteps]).toEqual([
-      { ...step, cursor: 2 },
-      { ...step, cursor: 0 },
-    ]);
-  });
-
-  it('form-pick on the $EDITOR brief keeps the saved text without fac comments', async () => {
-    const h = harness();
-    const step: NewTaskStep = { kind: 'brief-choice', title: 'Add CSV', cursor: 1 };
-    const handoff = new SavingEditorHandoff('Long brief\n<!-- fac: x -->\n');
-
-    const { controls } = await press(h, {
-      action: 'form-pick',
-      deps: { newTaskStep: step, launcher: { editor: 'vi', handoff } },
-    });
-
-    expect(controls.formSteps).toEqual([{ kind: 'size', title: 'Add CSV', brief: 'Long brief', cursor: 0 }]);
-  });
-
-  it('form-pick with no choice step throws', async () => {
-    const h = harness();
-
-    await expect(press(h, { action: 'form-pick' })).rejects.toThrow('No choice to pick.');
   });
 });
 

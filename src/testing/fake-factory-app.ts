@@ -41,6 +41,7 @@ import { orderQueue, planMove, queueEntries, type QueueMove, withRanks } from '.
 import { formatCommandLogLine } from '../runners/log-format.js';
 import { buildDecisionLog, type DecisionEntry, newestFirst } from '../tasks/decision-log.js';
 import { SPLIT_EXAMPLE } from '../tasks/split-proposal.js';
+import { deriveTaskTitle } from '../tasks/task-title.js';
 import { sampleChangeSet } from './changed-file-fixtures.js';
 import { FakeRunner } from './fake-runner.js';
 import { UnsuppliedFactoryApp } from './unsupplied-factory-app.js';
@@ -261,7 +262,7 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
 
     return [];
   });
-  /** Appends a ready task titled input.title with the next T-NNN id; never starts it. */
+  /** Appends a ready task titled input.title, else the title derived from the brief, with the next T-NNN id; never starts it. */
   override readonly newTask = vi.fn<(input: NewTaskInput) => NewTaskResult>(input => {
     const id = `T-${String(this.views.length + 1).padStart(3, '0')}`;
 
@@ -272,7 +273,8 @@ export class FakeFactoryApp extends UnsuppliedFactoryApp {
       ...(input.brainstorm === undefined ? {} : { brainstorm: { untilStop: input.brainstorm } }),
     });
 
-    const created = { ...view, task: { ...view.task, title: input.title } };
+    const title = input.title ?? deriveTaskTitle(input.brief, 'fac new Fix login timeout');
+    const created = { ...view, task: { ...view.task, title } };
     this.views = [...this.views, created];
 
     return { task: created.task, started: false };

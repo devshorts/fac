@@ -224,15 +224,9 @@ describe('helpLines', () => {
     const text = overlayText(DEFAULT_KEY_BINDINGS);
     const section = text.slice(text.indexOf('In the new-task form'));
 
-    expect(text.some(line => /^n +New task: title, brief, size and start, one step at a time$/.test(line))).toBe(true);
+    expect(text.some(line => /^n +New task: type what it should do$/.test(line))).toBe(true);
 
-    expect(section.slice(1, 6).map(line => line.split(/ {2,}/)[0])).toEqual([
-      'enter',
-      'left/h',
-      'right/l',
-      'enter',
-      'esc',
-    ]);
+    expect(section.slice(1, 3).map(line => line.split(/ {2,}/)[0])).toEqual(['enter', 'esc']);
   });
 
   it('starts every description at the column the longest default keys need', () => {
@@ -253,7 +247,7 @@ describe('helpLines', () => {
     const text = overlayText(customKeys({ dashboard: { new: ['ctrl+n', 'alt+n', 'ctrl+alt+n'] } }));
 
     const keyLine = text.indexOf('ctrl+n/alt+n/ctrl+alt+n');
-    expect(text[keyLine + 1]).toBe(`${' '.repeat(23)}New task: title, brief, size and start, one step at a time`);
+    expect(text[keyLine + 1]).toBe(`${' '.repeat(23)}New task: type what it should do`);
   });
 
   it('ends with the mouse note and names no file while no key is customized', () => {

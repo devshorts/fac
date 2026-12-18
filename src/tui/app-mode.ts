@@ -1,6 +1,6 @@
 import type { GraphTab } from './graph-overlay.js';
 import type { FeaturePrompt } from './key-feature.js';
-import type { NewTaskStep } from './new-task-form.js';
+import type { NewTaskForm } from './new-task-form.js';
 import type { PendingConfirm } from './pending-confirm.js';
 
 /** Which screen App shows under any overlay. */
@@ -19,7 +19,7 @@ export type AppMode =
   | { kind: 'help'; scroll: number }
   | { kind: 'layout-request' }
   | { kind: 'line'; taskId: string }
-  | { kind: 'new-task'; step: NewTaskStep }
+  | { kind: 'new-task'; form: NewTaskForm }
   | { kind: 'search'; target: SearchTarget };
 
 /** What is on top of the screen: a feature's open prompt, or else App's own mode. */

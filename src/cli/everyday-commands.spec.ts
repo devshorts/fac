@@ -7,9 +7,11 @@ import type { BranchChecks } from '../github/branch-checks.js';
 
 import { initFactory } from '../config/init.js';
 import { heldMessagesNote, RESUME_FAILURE_REASONS } from '../engine/held-messages.js';
+import { taskSlug } from '../engine/task-slug.js';
 import { processEnvironment } from '../env/process.environment.js';
 import { GhBranchChecks } from '../github/branch-checks.js';
 import { NodeProcessLauncher } from '../process/node-process-launcher.js';
+import { TASK_TITLE_MAX } from '../tasks/task-title.js';
 import { BriefFixture } from '../testing/brief-fixture.js';
 import { DriverHarness } from '../testing/driver-harness.js';
 import { GateFixture } from '../testing/gate-fixture.js';
@@ -54,6 +56,93 @@ class EverydayCli {
     return this.context.out.slice(start).join('\n');
   }
 }
+
+describe('fac new', () => {
+  function briefOf(cli: EverydayCli, taskId: string): string | undefined {
+    return cli.h.store.readTaskFile(taskId, 'brief.md');
+  }
+
+  it('takes its text as the brief and derives the title', async () => {
+    const cli = new EverydayCli();
+
+    await cli.run('new', '--no-start', 'Fix', 'login', 'timeout');
+
+    const task = cli.h.task('T-001');
+    expect(briefOf(cli, 'T-001')).toBe('# Fix login timeout\n\nFix login timeout');
+    expect(task.title).toBe('Fix login timeout');
+    expect(task.branch).toContain(taskSlug('Fix login timeout'));
+  });
+
+  it('keeps fac rename working on a derived title', async () => {
+    const cli = new EverydayCli();
+    await cli.run('new', '--no-start', 'Fix', 'login', 'timeout');
+
+    await cli.run('rename', 'T-001', 'Better');
+
+    expect(cli.h.task('T-001').title).toBe('Better');
+    expect(briefOf(cli, 'T-001')).toBe('# Better\n\nFix login timeout');
+  });
+
+  it('takes the title from the first line of multi-line text', async () => {
+    const cli = new EverydayCli();
+
+    await cli.run('new', '--no-start', 'Line one\nline two');
+
+    expect(cli.h.task('T-001').title).toBe('Line one');
+    expect(briefOf(cli, 'T-001')).toContain('Line one\nline two');
+  });
+
+  it('caps the title of a long first line', async () => {
+    const cli = new EverydayCli();
+
+    await cli.run('new', '--no-start', `${'word '.repeat(24)}end`);
+
+    expect(cli.h.task('T-001').title.length).toBeLessThanOrEqual(TASK_TITLE_MAX);
+  });
+
+  it('reads the brief from --brief-file and takes the title from its first line', async () => {
+    const cli = new EverydayCli();
+    const file = path.join(cli.h.repo.root, 'billing.md');
+    fs.writeFileSync(file, '# Rework billing\n\nMove invoices to the new API.\n');
+
+    await cli.run('new', '--no-start', '--brief-file', file);
+
+    expect(cli.h.task('T-001').title).toBe('Rework billing');
+    expect(briefOf(cli, 'T-001')).toContain('Move invoices to the new API.');
+  });
+
+  it('rejects text together with --brief-file', async () => {
+    const cli = new EverydayCli();
+
+    const creating = cli.run('new', 'X', '--brief-file', 'f.md');
+
+    await expect(creating).rejects.toThrow('Pass the brief as text or with --brief-file; both were given.');
+  });
+
+  it('asks for the brief, with an example, when none is given', async () => {
+    const cli = new EverydayCli();
+
+    await expect(cli.run('new', '--no-start')).rejects.toThrow(/e\.g\. fac new Fix login timeout/);
+  });
+
+  it('no longer takes --brief', () => {
+    const command = buildProgram(new EverydayCli().context).commands.find(entry => entry.name() === 'new');
+
+    expect(command?.options.map(option => option.long)).not.toContain('--brief');
+  });
+
+  it('documents the text, --brief-file and examples in the help', async () => {
+    let text = '';
+    const program = buildProgram(new EverydayCli().context).configureOutput({ writeOut: chunk => (text += chunk) });
+
+    await program.parseAsync(['help', 'new'], { from: 'user' });
+
+    expect(text).toContain('[text...]');
+    expect(text).toContain('--brief-file');
+    expect(text).toContain('$ fac new Fix login timeout');
+    expect(text).not.toContain('--brief <text>');
+  });
+});
 
 describe('fac new --size', () => {
   it('records a given size', async () => {

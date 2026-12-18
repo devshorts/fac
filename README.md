@@ -68,7 +68,7 @@ ln -s "$PWD/skill" ~/.claude/skills/factory
 cd ~/src/my-repo
 fac init --onboard                         # writes .factory/, then tunes it to this repo
 git add .factory && git commit -m "Add fac"
-fac new "Add CSV export to reports" --brief "Users want a CSV button on the reports page"
+fac new "Add CSV export to reports. Users want a CSV button on the reports page."
 fac                                        # watch and steer; queued tasks start when a slot is free
 ```
 
@@ -451,8 +451,8 @@ tabs:
   `gate-talk` (the message input under the gate questions), `tabs`,
   `overview`, `text` (Brief and Log), `context` (the list of task folder documents), `reader` (the document you opened from it), `files` (the list of files the task changed), `diff` (the
   diff of the selected one), `files-input` (the message input under the diff) and `input` (the Chat input) in the
-  task view, `confirm` (the approve prompt), `help`, `graph`, `decisions`, `stage-pick`, `new-task-text` (the typed
-  steps of the new-task form) and `new-task-choice` (its pick-one steps). A key changes only in the context you name,
+  task view, `confirm` (the approve prompt), `help`, `graph`, `decisions`, `stage-pick`, and `new-task-text`
+  (the text input of the new-task form). A key changes only in the context you name,
   so moving `approve` everywhere takes an entry in each context that has it. If you remap `confirm`, remap
   `gate-confirm` too, and if you remap `gate`, remap `gate-tab` too.
 - **A listed action replaces its default keys**; `[]` unbinds it. Actions you leave out keep their defaults.
@@ -508,7 +508,7 @@ with `.factory/`; the agent is its `layout-editor` persona, or the one that `lay
 
 In the TUI, `E` asks for a change, `U` undoes the last one and `0` restores the default; see
 [Dashboard keys](#dashboard-keys). The TUI stays usable while the agent works, and `E` then stops it. When fac has no
-widget for your request, the next new-task form (`n`) opens with a title for it.
+widget for your request, the next new-task form (`n`) opens with text for it.
 
 To change the tree by hand, save it to a file, edit it and apply it:
 
@@ -572,7 +572,7 @@ Run `fac` and press `?` for this list. These are the defaults; see [Keybindings]
 | m                            | dashboard: message the selected task. At a gate whose agent can hear you it talks and the gate stays open, else it replies; a paused, blocked or failed task resumes and its next agent run gets the text; a queued task gets its brief updated                   |
 | t                            | in the gate questions, type a message to the agent; the gate stays open. In the task view, focus the Chat input to message the agent without changing the task state                                                                                              |
 | enter, up/down, esc          | talking at a gate: enter sends like `fac say` and the gate stays open, up/down scroll the conversation, esc leaves the input (the draft stays)                                                                                                                    |
-| n                            | new task: title, brief, size and start, one step at a time                                                                                                                                                                                                        |
+| n                            | new task: type what it should do                                                                                                                                                                                                                                  |
 | o                            | open the latest agent session in claude/agy (pause or stop the task first); in Links on Overview, open the selected link                                                                                                                                          |
 | c                            | copy the command that resumes the latest agent session; in Links on Overview, copy the selected link                                                                                                                                                              |
 | f                            | open a task file in $EDITOR; press again for the next                                                                                                                                                                                                             |

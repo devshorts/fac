@@ -6,10 +6,7 @@ import { taskView } from '../testing/fake-factory-app.js';
 import { SavingEditorHandoff } from '../testing/saving-editor-handoff.js';
 import { KEYS, TuiHarness, type TuiHarnessOptions } from '../testing/tui-harness.js';
 import { PALETTE } from '../views/palette.js';
-import { EMPTY_TITLE_ERROR } from './new-task-form.js';
-
-const NARROW = { columns: 80 };
-const LONG_TITLE = 'Resize the dashboard panes by dragging the divider with the mouse';
+import { EMPTY_BRIEF_ERROR } from './new-task-form.js';
 
 const harnesses: TuiHarness[] = [];
 
@@ -34,19 +31,10 @@ afterEach(() => {
   });
 });
 
-/** Opens the form and types the title. */
-async function enterTitle(h: TuiHarness, title: string): Promise<void> {
+/** Opens the form, types the text and submits it. */
+async function createTask(h: TuiHarness, text: string): Promise<void> {
   await h.press('n');
-  await h.type(title);
-  await h.press(KEYS.enter);
-  await h.waitFor(() => h.statusRow().includes('Brief:'));
-}
-
-/** From the size step: enter accepts the default size, then the start step's chosen option. */
-async function finishDefaults(h: TuiHarness): Promise<void> {
-  await h.waitFor(frame => frame.includes('Size:'));
-  await h.press(KEYS.enter);
-  await h.waitFor(frame => frame.includes('Start:'));
+  await h.type(text);
   await h.press(KEYS.enter);
 }
 
@@ -55,66 +43,49 @@ function calls(h: TuiHarness): NewTaskInput[] {
 }
 
 describe('TUI new-task form', () => {
-  it('n opens the title prompt without the editor', async () => {
+  it('n opens one text input without the editor', async () => {
     const handoff = new SavingEditorHandoff('');
     const h = await started(handoff);
 
     await h.press('n');
 
-    await h.waitFor(frame => frame.includes('New task title:'));
-    expect(h.statusRow()).toContain('(enter for next, esc to cancel)');
-    expect(h.footerRow()).toContain('enter next  esc cancel');
+    await h.waitFor(frame => frame.includes('New task'));
+    expect(h.statusRow()).toContain('(enter to create, esc to cancel)');
+    expect(h.footerRow()).toContain('enter create  esc cancel');
     expect(handoff.runs).toEqual([]);
   });
 
-  it('creates one task with a one-line brief', async () => {
+  it('n opens one text input and enter creates the task', async () => {
     const h = await started();
+    const frames: string[] = [];
 
-    await enterTitle(h, 'Add CSV export');
-    expect(h.footerRow()).toContain('left/right choose  enter pick  esc cancel');
+    await h.press('n');
+    frames.push(h.frame());
+    await h.type('Add CSV export');
+    frames.push(h.frame());
     await h.press(KEYS.enter);
-    await h.type('Reports need CSV.');
-    await h.press(KEYS.enter);
-    await finishDefaults(h);
 
-    await h.waitFor(frame => frame.includes('Created T-003'));
-    expect(calls(h)).toEqual([{ title: 'Add CSV export', brief: 'Reports need CSV.', after: [] }]);
+    await h.waitFor(frame => frame.includes('Created T-003; queued until a slot is free.'));
+    expect(calls(h)).toEqual([{ brief: 'Add CSV export', after: [] }]);
+    expect(frames.join('\n')).not.toMatch(/Size:|Brief:|Start:/);
   });
 
-  it('uses $EDITOR for the brief', async () => {
-    const h = await started(new SavingEditorHandoff('Long brief\n<!-- fac: x -->\n'));
-
-    await enterTitle(h, 'Add CSV export');
-    await h.press(KEYS.right, KEYS.enter);
-    await finishDefaults(h);
-
-    await h.waitFor(frame => frame.includes('Created T-003'));
-    expect(calls(h)).toEqual([{ title: 'Add CSV export', brief: 'Long brief', after: [] }]);
-  });
-
-  it('passes the chosen size and a tui hold', async () => {
+  it('shows pasted line breaks as rows of the card', async () => {
     const h = await started();
+    await h.press('n');
 
-    await enterTitle(h, 'Add CSV export');
-    await h.press(KEYS.right, KEYS.right, KEYS.enter);
-    await h.waitFor(frame => frame.includes('Size:'));
-    await h.press(KEYS.right, KEYS.enter);
-    await h.waitFor(frame => frame.includes('Start:'));
-    await h.press(KEYS.right, KEYS.enter);
+    await h.press('first row\nsecond row');
 
-    await h.waitFor(frame => frame.includes('Created T-003, size small; held: press p to start it.'));
-
-    expect(calls(h)).toEqual([
-      { title: 'Add CSV export', brief: '', after: [], size: 'small', hold: { source: 'tui' } },
-    ]);
+    await h.waitFor(frame => frame.includes('second row'));
+    const rows = h.frame().split('\n');
+    const first = rows.findIndex(row => row.includes('first row'));
+    expect(rows[first + 1]).toContain('second row');
   });
 
   it('selects the new task and names it', async () => {
     const h = await started();
 
-    await enterTitle(h, 'Add CSV export');
-    await h.press(KEYS.right, KEYS.right, KEYS.enter);
-    await finishDefaults(h);
+    await createTask(h, 'Add CSV export');
 
     await h.waitFor(() => h.selectedTaskId() === 'T-003');
     expect(h.statusRow()).toContain('Created T-003');
@@ -129,9 +100,7 @@ describe('TUI new-task form', () => {
     await h.waitForReload();
     expect(h.footerRow()).toContain('m message');
 
-    await enterTitle(h, 'Add CSV export');
-    await h.press(KEYS.right, KEYS.right, KEYS.enter);
-    await finishDefaults(h);
+    await createTask(h, 'Add CSV export');
     await h.waitFor(() => h.selectedTaskId() === 'T-003');
     h.app.replaceView(taskView('T-003', { status: 'running' }));
 
@@ -140,23 +109,15 @@ describe('TUI new-task form', () => {
   });
 
   it.each([
-    { step: 'title', keys: [] },
-    { step: 'brief choice', keys: ['Add CSV', KEYS.enter] },
-    { step: 'one-line brief', keys: ['Add CSV', KEYS.enter, KEYS.enter] },
-    { step: 'size', keys: ['Add CSV', KEYS.enter, KEYS.right, KEYS.right, KEYS.enter] },
-    { step: 'start', keys: ['Add CSV', KEYS.enter, KEYS.right, KEYS.right, KEYS.enter, KEYS.enter] },
-  ])('esc at the $step step creates nothing', async ({ keys }) => {
+    { name: 'empty', text: '' },
+    { name: 'typed', text: 'Add CSV' },
+  ])('esc on $name text creates nothing', async ({ text }) => {
     const h = await started();
-
     await h.press('n');
-
-    for (const key of keys) {
-      if (key.length > 1 && !key.startsWith('\u001B')) {
-        await h.type(key);
-      } else {
-        await h.press(key);
-      }
+    if (text !== '') {
+      await h.type(text);
     }
+
     await h.press(KEYS.esc);
 
     await h.waitFor(frame => frame.includes('New task cancelled.'));
@@ -164,64 +125,22 @@ describe('TUI new-task form', () => {
     expect(h.app.listTasks()).toHaveLength(2);
   });
 
-  it('rejects an empty or blank title', async () => {
+  it('rejects empty or blank text and stays in the form', async () => {
     const h = await started();
 
     await h.press('n');
-    await h.waitFor(frame => frame.includes('New task title:'));
     await h.press(KEYS.enter);
-    await h.waitFor(frame => frame.includes(EMPTY_TITLE_ERROR));
+    await h.waitFor(frame => frame.includes(EMPTY_BRIEF_ERROR));
     await h.press(' ', ' ', ' ');
     await h.press(KEYS.enter);
 
-    await h.waitFor(frame => frame.includes(EMPTY_TITLE_ERROR) && frame.includes('New task title:'));
+    await h.waitFor(frame => frame.includes(EMPTY_BRIEF_ERROR) && frame.includes('New task'));
     expect(h.app.newTask).not.toHaveBeenCalled();
-    expect(h.styledFrame().styleOf(EMPTY_TITLE_ERROR)?.fg).toBe(PALETTE.red);
-  });
-
-  it('shows the title retyped after an empty submit at 80 columns', async () => {
-    const h = await started(new SavingEditorHandoff(''), { size: NARROW });
-    await h.press('n');
-    await h.waitFor(frame => frame.includes('New task title:'));
-    await h.press(KEYS.enter);
-    await h.waitFor(frame => frame.includes(EMPTY_TITLE_ERROR));
-
-    await h.type('Add CSV export to the reports');
-
-    expect(h.statusRow()).toContain(`${EMPTY_TITLE_ERROR} New task title: Add CSV export to the reports`);
-  });
-
-  it('clears the typed spaces after a blank title', async () => {
-    const h = await started();
-    await h.press('n');
-    await h.waitFor(frame => frame.includes('New task title:'));
-    await h.press(' ', ' ', ' ', KEYS.enter);
-    await h.waitFor(frame => frame.includes(EMPTY_TITLE_ERROR));
-
+    expect(h.styledFrame().styleOf(EMPTY_BRIEF_ERROR)?.fg).toBe(PALETTE.red);
     await h.type('Add CSV');
-
-    expect(h.statusRow()).toContain('New task title: Add CSV');
-  });
-
-  it('shows every brief option and the typed brief under a long title at 80 columns', async () => {
-    const h = await started(new SavingEditorHandoff(''), { size: NARROW });
-
-    await enterTitle(h, LONG_TITLE);
-    expect(h.statusRow()).toContain('[one line]  $EDITOR  no brief');
     await h.press(KEYS.enter);
-    await h.type('Drag the divider to resize.');
-
-    expect(h.statusRow()).toContain('Drag the divider to resize.');
-  });
-
-  it('keeps every brief option beside the empty editor error at 80 columns', async () => {
-    const h = await started(new SavingEditorHandoff(''), { size: NARROW });
-
-    await enterTitle(h, LONG_TITLE);
-    await h.press(KEYS.right, KEYS.enter);
-
-    await h.waitFor(frame => frame.includes('The editor brief was empty: pick again.'));
-    expect(h.statusRow()).toContain('one line  [$EDITOR]  no brief');
+    await h.waitFor(frame => frame.includes('Created T-003'));
+    expect(calls(h)).toEqual([{ brief: 'Add CSV', after: [] }]);
   });
 
   it('opens the first file of the new task with f after another file was opened', async () => {
@@ -237,9 +156,7 @@ describe('TUI new-task form', () => {
     await h.press(KEYS.down, KEYS.up, 'f');
     expect(handoff.runs.at(-1)?.at(-1)).toMatch(/T-001.*brief\.md$/);
 
-    await enterTitle(h, 'Add CSV export');
-    await h.press(KEYS.right, KEYS.right, KEYS.enter);
-    await finishDefaults(h);
+    await createTask(h, 'Add CSV export');
     await h.waitFor(() => h.selectedTaskId() === 'T-003');
     await h.press('f');
 
@@ -253,9 +170,7 @@ describe('TUI new-task form', () => {
       throw new Error('The base branch main has uncommitted changes.');
     });
 
-    await enterTitle(h, 'Add CSV export');
-    await h.press(KEYS.right, KEYS.right, KEYS.enter);
-    await finishDefaults(h);
+    await createTask(h, 'Add CSV export');
 
     await h.waitFor(frame => frame.includes('The base branch main has uncommitted changes.'));
     expect(h.styledFrame().styleOf('The base branch main')?.fg).toBe(PALETTE.red);

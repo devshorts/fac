@@ -25,6 +25,9 @@ function formatPath(segments: IssuePath): string {
     .join('');
 }
 
+/** Contexts fac used to have; a file that still names one loads without a problem. */
+export const RETIRED_KEY_SCOPES: readonly string[] = ['new-task-choice'];
+
 function isKeyScope(name: string): name is KeyScope {
   return (KEY_SCOPES as readonly string[]).includes(name);
 }
@@ -45,7 +48,7 @@ export class KeybindingsReader {
     for (const [context, actions] of Object.entries(this.shaped(MappingSchema, document, []) ?? {})) {
       if (isKeyScope(context)) {
         overrides.set(context, this.contextKeys(context, actions));
-      } else {
+      } else if (!RETIRED_KEY_SCOPES.includes(context)) {
         this.report([context], `unknown context; valid contexts: ${KEY_SCOPES.join(', ')}`);
       }
     }

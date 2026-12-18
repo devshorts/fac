@@ -334,14 +334,7 @@ describe('DEFAULT_KEY_BINDINGS.resolve', () => {
     expect(dropped).toEqual(Array.from({ length: 4 }, () => undefined));
   });
 
-  it('chooses with left/right and h/l, picks with enter and cancels with esc in the new-task form', () => {
-    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ leftArrow: true }), 'new-task-choice')).toBe('form-prev');
-    expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'new-task-choice')).toBe('form-prev');
-    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ rightArrow: true }), 'new-task-choice')).toBe('form-next');
-    expect(DEFAULT_KEY_BINDINGS.resolve('l', inkKey(), 'new-task-choice')).toBe('form-next');
-    expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'new-task-choice')).toBe('form-pick');
-    expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'new-task-choice')).toBe('form-cancel');
-    expect(DEFAULT_KEY_BINDINGS.resolve('q', inkKey(), 'new-task-choice')).toBeUndefined();
+  it('creates with enter and cancels with esc in the new-task form', () => {
     expect(DEFAULT_KEY_BINDINGS.resolve('\r', inkKey({ return: true }), 'new-task-text')).toBe('form-submit-text');
     expect(DEFAULT_KEY_BINDINGS.resolve('', inkKey({ escape: true }), 'new-task-text')).toBe('form-cancel');
     expect(DEFAULT_KEY_BINDINGS.resolve('h', inkKey(), 'new-task-text')).toBeUndefined();
@@ -491,8 +484,7 @@ describe('DEFAULT_KEY_BINDINGS.footer', () => {
     { scope: 'graph', expected: 'up/down scroll  left/right tab  esc close' },
     { scope: 'decisions', expected: 'up/down scroll  left/right task  esc close' },
     { scope: 'help', expected: 'up/down scroll  any key close' },
-    { scope: 'new-task-text', expected: 'enter next  esc cancel' },
-    { scope: 'new-task-choice', expected: 'left/right choose  enter pick  esc cancel' },
+    { scope: 'new-task-text', expected: 'enter create  esc cancel' },
   ] as const)('lists the footer of $scope', ({ scope, expected }) => {
     expect(
       DEFAULT_KEY_BINDINGS.footer(scope)

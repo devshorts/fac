@@ -89,7 +89,7 @@ import {
   TaskStatusSchema,
   TERMINAL_STATUSES,
 } from '../tasks/task-state.js';
-import { requireTaskTitle } from '../tasks/task-title.js';
+import { deriveTaskTitle, requireTaskTitle } from '../tasks/task-title.js';
 import { brainstormCommandLine, endBrainstormCommandLine } from './brainstorm-command-line.js';
 import { briefChatView } from './brief-chat-view.js';
 import { BriefUpdater } from './brief-updater.js';
@@ -133,6 +133,7 @@ export interface FactoryAppOpenDeps {
 
 /** ms between looks at a held task; each look reads every task. */
 const HELD_TASK_POLL_MS = 10_000;
+const NEW_TASK_EXAMPLE = 'fac new Fix login timeout';
 
 const DELETABLE: readonly TaskStatus[] = [...TERMINAL_STATUSES];
 const UNFINISHED: readonly TaskStatus[] = TaskStatusSchema.options.filter(status => !TERMINAL_STATUSES.has(status));
@@ -438,7 +439,11 @@ export class FactoryApp implements FactoryAppApi {
   }
 
   newTask(input: NewTaskInput): NewTaskResult {
-    const title = requireTaskTitle(input.title, 'fac new "Add dark mode"');
+    const title =
+      input.title === undefined
+        ? deriveTaskTitle(input.brief, NEW_TASK_EXAMPLE)
+        : requireTaskTitle(input.title, NEW_TASK_EXAMPLE);
+
     if (input.parent !== undefined) {
       requireKnownTask(tasksById(this.deps.store.list()), input.parent);
     }

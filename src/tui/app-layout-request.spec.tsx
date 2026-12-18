@@ -19,7 +19,7 @@ const SIDE_BY_SIDE = dashboardOf(row(LIST, DETAIL));
 const DETAIL_FIRST = dashboardOf(column(DETAIL, LIST));
 const INVALID = dashboardOf(row(LIST, DETAIL, { ratio: 2 }));
 const WORKING = 'Changing the layout...';
-const TITLE_PROMPT = 'New task title:';
+const NEW_TASK_HINT = 'New task: type what it should do';
 const BROKEN_YAML = 'layout: [\n';
 
 function dashboardOf(dashboard: LayoutNode): UiLayout {
@@ -256,17 +256,17 @@ describe('asking for a layout from the TUI', () => {
 });
 
 describe('the task offered for a missing widget', () => {
-  it('fills in the title of the next new task, once', async () => {
+  it('fills in the text of the next new task, once', async () => {
     const s = await LayoutScene.open();
     await s.ask('Add a clock', DECLINING);
     await s.shows('Layout unchanged (n files a task for it): No widget shows a clock.');
 
     await s.tui.press('n');
-    expect(s.tui.statusRow()).toContain(`${TITLE_PROMPT} Add a clock widget`);
+    expect(s.tui.frame()).toContain('> Add a clock widget');
 
     await s.tui.press(KEYS.esc, 'n');
-    expect(s.tui.statusRow()).toContain(TITLE_PROMPT);
-    expect(s.tui.statusRow()).not.toContain('Add a clock widget');
+    expect(s.tui.statusRow()).toContain(NEW_TASK_HINT);
+    expect(s.tui.frame()).not.toContain('Add a clock widget');
   });
 
   it('goes when the next request is sent', async () => {
@@ -278,8 +278,8 @@ describe('the task offered for a missing widget', () => {
 
     await s.tui.press('n');
 
-    expect(s.tui.statusRow()).toContain(TITLE_PROMPT);
-    expect(s.tui.statusRow()).not.toContain('Add a clock widget');
+    expect(s.tui.statusRow()).toContain(NEW_TASK_HINT);
+    expect(s.tui.frame()).not.toContain('Add a clock widget');
   });
 });
 

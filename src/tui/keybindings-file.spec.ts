@@ -115,6 +115,12 @@ describe('KeybindingsFile.load', () => {
     expect(keys.resolve('l', inkKey(), 'context')).toBeUndefined();
   });
 
+  it('skips a context that fac no longer has', () => {
+    const keys = withYaml('new-task-choice:\n  form-pick: [enter]\ndashboard:\n  graph: [G]\n').keybindings.load();
+
+    expect(keys.resolve('G', inkKey({ shift: true }), 'dashboard')).toBe('graph');
+  });
+
   it('allows a modified character in a text context', () => {
     const keys = withYaml('input: {nav-up: [ctrl+k]}\nprompt: {up: [alt+space]}').keybindings.load();
 
@@ -144,7 +150,7 @@ describe('KeybindingsFile.load', () => {
       name: 'an unknown context',
       yaml: 'dashbord: {approve: [g]}',
       problem:
-        'dashbord: unknown context; valid contexts: dashboard, prompt, prompt-lost, gate, gate-input, gate-confirm, gate-talk, gate-tab, gate-tab-prompt, tabs, overview, text, context, reader, files, diff, files-input, input, confirm, help, graph, decisions, stage-pick, new-task-text, new-task-choice',
+        'dashbord: unknown context; valid contexts: dashboard, prompt, prompt-lost, gate, gate-input, gate-confirm, gate-talk, gate-tab, gate-tab-prompt, tabs, overview, text, context, reader, files, diff, files-input, input, confirm, help, graph, decisions, stage-pick, new-task-text',
     },
     {
       name: 'an unknown action',

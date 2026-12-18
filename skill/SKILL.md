@@ -79,9 +79,9 @@ describes. Approving copies the drafts into `.factory/`; after that, suggest the
 ## Start a task
 
 ```sh
-fac new "<title>" --brief "<what and why>"
-fac new "<title>" --brief-file <path>
-fac new "<title>" --size small|medium|large
+fac new "<what and why>"                   # the text is the brief; its first line becomes the title
+fac new --brief-file <path>
+fac new "<what and why>" --size small|medium|large
 fac --linear <ticket>                      # title and brief from a Linear ticket, e.g. ENG-123; needs LINEAR_API_KEY
 ```
 

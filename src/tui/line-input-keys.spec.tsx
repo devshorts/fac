@@ -78,3 +78,36 @@ it('ignores a key read in the commit that makes the input inactive', async () =>
 
   expect(onDraftChange).not.toHaveBeenCalled();
 });
+
+function SendingPrompt({ onEmptySend, onSubmit }: { onEmptySend: () => void; onSubmit: (text: string) => boolean }) {
+  useLineInputKeys({
+    keyBindings: DEFAULT_KEY_BINDINGS,
+    scope: 'prompt',
+    active: true,
+    draft: EMPTY_EDITOR,
+    onDraftChange: () => undefined,
+    onKeyAction: () => undefined,
+    sendAction: 'send-prompt',
+    onEmptySend,
+    onSubmit,
+  });
+
+  return null;
+}
+
+it('calls onEmptySend when the send key is pressed on a blank draft', async () => {
+  const onEmptySend = vi.fn<() => void>();
+  const onSubmit = vi.fn<(text: string) => boolean>(() => true);
+  const instance = render(<SendingPrompt onEmptySend={onEmptySend} onSubmit={onSubmit} />);
+
+  onTestFinished(() => {
+    instance.unmount();
+  });
+
+  await vi.waitFor(() => {
+    instance.stdin.write('\r');
+    expect(onEmptySend).toHaveBeenCalled();
+  });
+
+  expect(onSubmit).not.toHaveBeenCalled();
+});

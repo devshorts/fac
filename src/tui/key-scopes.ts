@@ -11,8 +11,7 @@
  * graph: the graph overlay, with its workflow and files tabs.
  * decisions: the decisions overlay, with its task filter.
  * stage-pick: the "Resume <id> from:" stage picker.
- * new-task-text / new-task-choice: the new-task form's typed steps (title, one-line brief)
- * and its pick-one steps (brief, size, start).
+ * new-task-text: the new-task form's text input.
  */
 export const KEY_SCOPES = [
   'dashboard',
@@ -39,7 +38,6 @@ export const KEY_SCOPES = [
   'decisions',
   'stage-pick',
   'new-task-text',
-  'new-task-choice',
 ] as const;
 export type KeyScope = (typeof KEY_SCOPES)[number];
 

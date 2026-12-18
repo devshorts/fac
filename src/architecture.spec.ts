@@ -86,8 +86,8 @@ describe('the gate panel', () => {
 });
 
 describe('the TUI', () => {
-  /** Files with a word of their own that is also a shipped stage name: the size choice and a link label. */
-  const SAME_WORD = ['src/tui/new-task-form.ts', 'src/tui/task-view/task-view-model.ts'];
+  /** Files with a word of their own that is also a shipped stage name: a link label. */
+  const SAME_WORD = ['src/tui/task-view/task-view-model.ts'];
 
   it('names no stage, persona or task file of the shipped config', () => {
     const { workflow, personas } = ShippedConfig.load();

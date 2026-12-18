@@ -216,8 +216,6 @@ describe('TUI task search: keeping and clearing', () => {
     await h.press('n');
     await h.type('Brand new');
     await h.press(KEYS.enter);
-    await h.waitFor(frame => frame.includes('Brief:'));
-    await h.press(KEYS.right, KEYS.right, KEYS.enter, KEYS.enter, KEYS.enter);
     await h.waitFor(frame => frame.includes('Created T-006'));
 
     expect(listed(h)).toEqual([...ALL, 'T-006']);

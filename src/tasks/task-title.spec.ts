@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { InboxEvent } from './task-state.js';
 
 import { FactoryError } from '../engine/errors.js';
-import { latestTitle, requestedTitle, requireTaskTitle } from './task-title.js';
+import { deriveTaskTitle, latestTitle, requestedTitle, requireTaskTitle, TASK_TITLE_MAX } from './task-title.js';
 
 const AT = '2026-01-01T12:00:00.000Z';
 
@@ -17,6 +17,40 @@ describe('requireTaskTitle', () => {
 
     expect(requiring).toThrow(FactoryError);
     expect(requiring).toThrow(/^A task needs a title, e\.g\. fac new "Add dark mode"$/);
+  });
+});
+
+describe('deriveTaskTitle', () => {
+  const EXAMPLE = 'fac new Fix login timeout';
+
+  it.each([
+    ['Fix login timeout', 'Fix login timeout'],
+    ['\n\n  Fix it\nmore', 'Fix it'],
+    ['## Add   CSV\texport', 'Add CSV export'],
+    ['#\n# Real', 'Real'],
+  ])('derives the title of %j', (brief, title) => {
+    expect(deriveTaskTitle(brief, EXAMPLE)).toBe(title);
+  });
+
+  it('cuts a long first line at a word boundary', () => {
+    const brief = 'word '.repeat(20).trim();
+
+    const title = deriveTaskTitle(brief, EXAMPLE);
+
+    expect(title.length).toBeLessThanOrEqual(TASK_TITLE_MAX);
+    expect(title.length).toBeGreaterThan(TASK_TITLE_MAX / 2);
+    expect(title).toMatch(/^(word )*word$/);
+  });
+
+  it('hard-cuts a long word', () => {
+    expect(deriveTaskTitle('x'.repeat(100), EXAMPLE)).toBe('x'.repeat(TASK_TITLE_MAX));
+  });
+
+  it('rejects a brief with no text and shows the example', () => {
+    const deriving = () => deriveTaskTitle('  \n\t', EXAMPLE);
+
+    expect(deriving).toThrow(FactoryError);
+    expect(deriving).toThrow(/needs a brief, e\.g\. fac new Fix login timeout$/);
   });
 });
 

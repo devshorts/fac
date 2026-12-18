@@ -266,7 +266,8 @@ export type BuildCommandEnv = (input: {
 }) => Record<string, string>;
 
 export interface NewTaskInput {
-  title: string;
+  /** Absent: derived from `brief` by deriveTaskTitle. */
+  title?: string;
   brief: string;
   /** Present: the task joins the queue held and never auto-starts until released. */
   hold?: Hold;

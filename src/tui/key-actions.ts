@@ -10,7 +10,6 @@ import type { LayoutKeysControl } from './layout-request/layout-request-keys.js'
 import type { StagePickerControl } from './stage-picker/use-stage-picker.js';
 import type { FocusKey } from './task-view/task-view-focus.js';
 
-import { errorMessage } from '../engine/errors.js';
 import { type QueueMove, startedError } from '../queue/task-queue.js';
 import { isQueued } from '../tasks/task-state.js';
 import { resumedText } from '../views/start-outcome.js';
@@ -22,16 +21,6 @@ import { editFile, type EditorLauncher, editText } from './editor-launch.js';
 import { answeredCount, gateAnswers, type GateTarget, type ShownGate } from './gate-panel/gate-panel-state.js';
 import { type CoreAction, type InputOnlyAction, KEY_FEATURES, type KeyAction } from './key-bindings.js';
 import { assertDistinctActions, pressedKey, requireSelected } from './key-feature.js';
-import {
-  briefChoiceError,
-  type ChoiceStep,
-  isTextStep,
-  moveChoice,
-  newTaskConfirmation,
-  type NewTaskStep,
-  pickChoice,
-  stepAfterEditor,
-} from './new-task-form.js';
 import { pauseKeyEffect } from './pause-key.js';
 import { confirmPrompt, type PendingApproval, type PendingConfirm, type PendingSplit } from './pending-confirm.js';
 import { promptRoute, replyToGate } from './prompt-route.js';
@@ -133,9 +122,8 @@ export interface TuiControls extends ChangeTreeControls, TaskGraphControls {
   showMoreDiff(): void;
   /** Files tab: focuses the message input; says so when no changed file is selected. */
   focusFileChat(): void;
-  /** Opens the new-task form at its title step. */
+  /** Opens the new-task form. */
   openNewTask(): void;
-  setNewTaskStep(step: NewTaskStep): void;
   closeNewTask(): void;
   /** Arms the cancel of a task once its notice is read and shown; another key or CANCEL_ARM_MS disarms it. */
   armCancel(armed: ArmedCancel, readNotice: () => Promise<string>): Promise<void>;
@@ -154,8 +142,6 @@ export interface KeyActionDeps extends FeatureDeps<KeyAction>, TaskGraphDeps {
   readonly nextFile: string | undefined;
   /** Set while the approve prompt or the prompt before the answers are sent is open. */
   readonly pendingConfirm: PendingConfirm | undefined;
-  /** Set while the new-task form is open. */
-  readonly newTaskStep: NewTaskStep | undefined;
   /** Set between the first and second cancel press. */
   readonly armedCancel: ArmedCancel | undefined;
   /** The task list shows only the tasks a search matches. */
@@ -196,53 +182,6 @@ async function replyInEditor(deps: KeyActionDeps): Promise<void> {
     return;
   }
   deps.controls.notify(replyToGate(deps.app, { taskId: task.id, text }));
-}
-
-function requireChoiceStep(deps: KeyActionDeps): ChoiceStep {
-  const step = deps.newTaskStep;
-  if (step === undefined || isTextStep(step)) {
-    throw new Error('No choice to pick.');
-  }
-
-  return step;
-}
-
-async function editBrief(deps: KeyActionDeps, title: string): Promise<void> {
-  const template = draftTemplate(`Brief for "${title}". Save empty to pick again.`);
-  try {
-    const text = await editText(deps.launcher, template);
-    deps.controls.setNewTaskStep(stepAfterEditor(title, parseDraft(text)));
-  } catch (error) {
-    deps.controls.setNewTaskStep(briefChoiceError(title, errorMessage(error)));
-  }
-}
-
-/** Closes the form before creating the task so a thrown error still leaves the dashboard usable. */
-async function pickNewTaskChoice(deps: KeyActionDeps): Promise<void> {
-  const pick = pickChoice(requireChoiceStep(deps));
-  switch (pick.kind) {
-    case 'step':
-      deps.controls.setNewTaskStep(pick.step);
-
-      return;
-    case 'edit-brief':
-      await editBrief(deps, pick.title);
-
-      return;
-    case 'submit': {
-      deps.controls.closeNewTask();
-      const result = deps.app.newTask(pick.input);
-      deps.controls.clearSearch();
-      deps.controls.select(result.task.id);
-      deps.controls.notify(newTaskConfirmation(pick.input, result, deps.firstKey('pause', 'dashboard')));
-
-      return;
-    }
-  }
-}
-
-function moveNewTaskChoice(deps: KeyActionDeps, delta: -1 | 1): void {
-  deps.controls.setNewTaskStep(moveChoice(requireChoiceStep(deps), delta));
 }
 
 function cancelNewTask(deps: KeyActionDeps): void {
@@ -678,9 +617,6 @@ const CORE_CHANGES_TASKS: Record<CoreDispatchedAction, boolean> = {
   'prev-hunk': false,
   'next-hunk': false,
   'focus-file-chat': false,
-  'form-prev': false,
-  'form-next': false,
-  'form-pick': true,
   'form-cancel': false,
 };
 
@@ -929,13 +865,6 @@ function coreHandlers(deps: KeyActionDeps): Record<CoreDispatchedAction, KeyActi
     'focus-file-chat': () => {
       controls.focusFileChat();
     },
-    'form-prev': () => {
-      moveNewTaskChoice(deps, -1);
-    },
-    'form-next': () => {
-      moveNewTaskChoice(deps, 1);
-    },
-    'form-pick': () => pickNewTaskChoice(deps),
     'form-cancel': () => {
       cancelNewTask(deps);
     },

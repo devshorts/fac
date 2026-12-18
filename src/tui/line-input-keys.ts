@@ -31,8 +31,10 @@ interface LineInputBase {
 interface SendingInput {
   /** The action in `scope` that sends the draft. */
   readonly sendAction: InputOnlyAction;
-  /** Dispatched instead when the send key is pressed on an empty draft; without it, that press does nothing. */
+  /** Dispatched instead when the send key is pressed on an empty draft; without it or onEmptySend, that press does nothing. */
   readonly emptySendAction?: DispatchedAction;
+  /** Called when the send key is pressed on a blank draft and no emptySendAction is given. */
+  readonly onEmptySend?: () => void;
   /** Called on the send action with the trimmed text. Returns true when sent, so the draft clears. */
   readonly onSubmit: (text: string) => boolean;
 }
@@ -54,10 +56,12 @@ export function useLineInputKeys(request: LineInputKeys): void {
   const { keyBindings, scope, active, draft, onDraftChange, onKeyAction } = request;
   const latest = useLatestDraft(draft, onDraftChange);
 
-  const send = ({ emptySendAction, onSubmit }: SendingInput) => {
+  const send = ({ emptySendAction, onEmptySend, onSubmit }: SendingInput) => {
     if (isEmptyDraft(latest.read())) {
       if (emptySendAction !== undefined) {
         onKeyAction(emptySendAction);
+      } else {
+        onEmptySend?.();
       }
 
       return;

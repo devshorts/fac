@@ -35,9 +35,6 @@ export type CoreAction =
   | 'focus-gate'
   | 'focus-prompt'
   | 'form-cancel'
-  | 'form-next'
-  | 'form-pick'
-  | 'form-prev'
   | 'form-submit-text'
   | 'gate-down'
   | 'gate-leave'
@@ -203,7 +200,6 @@ const GATE_TAB_PROMPT: readonly KeyScope[] = ['gate-tab-prompt'];
 const GATE_INPUT: readonly KeyScope[] = ['gate-input'];
 const DASHBOARD_AND_TABS: readonly KeyScope[] = ['dashboard', 'tabs'];
 const FORM_TEXT: readonly KeyScope[] = ['new-task-text'];
-const FORM_CHOICE: readonly KeyScope[] = ['new-task-choice'];
 /** The scopes inside a view where tab is free. Overview steps through its cards, and Chat expands its tools. */
 const PANES: readonly KeyScope[] = ['text', 'context', 'reader', ...FILES, ...DIFF];
 
@@ -843,7 +839,7 @@ const TASK_KEY_ROWS: readonly KeyBinding<KeyAction>[] = [
     action: 'new',
     scopes: DASHBOARD,
     keys: ['n'],
-    description: 'New task: title, brief, size and start, one step at a time',
+    description: 'New task: type what it should do',
     helpSection: 'queue',
   },
   {
@@ -1014,36 +1010,13 @@ const NEW_TASK_ROWS: readonly CoreBinding[] = [
     action: 'form-submit-text',
     scopes: FORM_TEXT,
     keys: ['enter'],
-    description: 'Accept the title or the one-line brief and go to the next step',
-    footer: { label: 'next' },
-    helpSection: 'new-task',
-  },
-  {
-    action: 'form-prev',
-    scopes: FORM_CHOICE,
-    keys: ['left', 'h'],
-    description: 'Choose the previous option',
-    footer: { label: 'choose', actions: ['form-prev', 'form-next'] },
-    helpSection: 'new-task',
-  },
-  {
-    action: 'form-next',
-    scopes: FORM_CHOICE,
-    keys: ['right', 'l'],
-    description: 'Choose the next option',
-    helpSection: 'new-task',
-  },
-  {
-    action: 'form-pick',
-    scopes: FORM_CHOICE,
-    keys: ['enter'],
-    description: 'Pick the chosen option; at the start step, create the task',
-    footer: { label: 'pick' },
+    description: 'Create the task from the text',
+    footer: { label: 'create' },
     helpSection: 'new-task',
   },
   {
     action: 'form-cancel',
-    scopes: [...FORM_TEXT, ...FORM_CHOICE],
+    scopes: FORM_TEXT,
     keys: ['esc'],
     description: 'Cancel the form; no task is created',
     footer: { label: 'cancel' },

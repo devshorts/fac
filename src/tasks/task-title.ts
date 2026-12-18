@@ -13,6 +13,39 @@ export function requireTaskTitle(raw: string, example: string): string {
   return title;
 }
 
+export const TASK_TITLE_MAX = 72;
+
+/**
+ * First non-empty line of `brief`, leading #s stripped, whitespace collapsed, cut to TASK_TITLE_MAX at a word boundary.
+ * Throws a FactoryError that shows `example` when the brief has no text.
+ */
+export function deriveTaskTitle(brief: string, example: string): string {
+  const line = brief
+    .split('\n')
+    .map(raw =>
+      raw
+        .replace(/^\s*#+/, '')
+        .replaceAll(/\s+/g, ' ')
+        .trim()
+    )
+    .find(text => text !== '');
+
+  if (line === undefined) {
+    throw new FactoryError(`A task needs a brief, e.g. ${example}`);
+  }
+
+  return shortened(line);
+}
+
+function shortened(line: string): string {
+  if (line.length <= TASK_TITLE_MAX) {
+    return line;
+  }
+  const lastSpace = line.lastIndexOf(' ', TASK_TITLE_MAX);
+
+  return lastSpace >= TASK_TITLE_MAX / 2 ? line.slice(0, lastSpace) : line.slice(0, TASK_TITLE_MAX);
+}
+
 /** Title of the last rename event, else `title`. */
 export function latestTitle(title: string, events: readonly InboxEvent[]): string {
   return events.findLast(event => event.type === 'rename')?.title ?? title;

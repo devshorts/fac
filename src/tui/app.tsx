@@ -92,18 +92,10 @@ import {
   type LineEditorState,
 } from './line-editor.js';
 import { useLineInputKeys } from './line-input-keys.js';
-import { DraftLineInput, LineInput } from './line-input.js';
+import { LineInput } from './line-input.js';
 import { routeMouse } from './mouse-routing.js';
-import {
-  choiceLine,
-  isTextStep,
-  type NewTaskStep,
-  openingText,
-  submitText,
-  textStepCommand,
-  textStepRow,
-  titleStep,
-} from './new-task-form.js';
+import { NewTaskCard } from './new-task-card.js';
+import { blankForm, formInput, formStatus, newTaskConfirmation, type NewTaskForm, openForm } from './new-task-form.js';
 import { pauseKeyFooterEffect } from './pause-key.js';
 import { confirmPrompt, type PendingConfirm } from './pending-confirm.js';
 import { promptLabels, promptRoute, replyToGate, reportSent, sayToAgent, sendPrompt } from './prompt-route.js';
@@ -282,7 +274,7 @@ function keyScopeOf(mode: Mode, frame: ViewFrame | undefined, focus: DashboardFo
     return mode.scope;
   }
   if (mode.kind === 'new-task') {
-    return isTextStep(mode.step) ? 'new-task-text' : 'new-task-choice';
+    return 'new-task-text';
   }
 
   return frame === undefined ? dashboardScope(focus) : taskViewScope(frame, focus.gate);
@@ -625,7 +617,7 @@ export function App({
 
   const searchingChanges = shown.changeSearch !== '';
   const severalPanes = frame !== undefined && frame.panes.length > 1;
-  const formTextShown = mode.kind === 'new-task' && isTextStep(mode.step);
+  const formTextShown = mode.kind === 'new-task';
 
   const inserting = isInserting([
     { focused: inputFocused || talkFocused, draft: chatDraft },
@@ -840,10 +832,8 @@ export function App({
     setChangesRefresh(value => value + 1);
   };
 
-  /** Shows a step of the new-task form with a new draft, so nothing typed in an earlier step carries over. */
-  const showFormStep = (step: NewTaskStep) => {
-    setFormDraft({ text: openingText(step) });
-    setMode({ kind: 'new-task', step });
+  const showNewTaskForm = (form: NewTaskForm) => {
+    setMode({ kind: 'new-task', form });
   };
 
   const controls: TuiControls = {
@@ -1045,9 +1035,10 @@ export function App({
     },
     openNewTask: () => {
       setPromptFocus(NO_PROMPT);
-      showFormStep(titleStep(layoutRequest.takeTaskTitle()));
+      const form = openForm(layoutRequest.takeTaskTitle());
+      setFormDraft({ text: form.initialText ?? '' });
+      showNewTaskForm(form);
     },
-    setNewTaskStep: showFormStep,
     closeNewTask: () => {
       setMode({ kind: 'browse' });
     },
@@ -1101,7 +1092,6 @@ export function App({
       selected: current,
       nextFile,
       pendingConfirm: mode.kind === 'confirm' ? mode.pending : undefined,
-      newTaskStep: mode.kind === 'new-task' ? mode.step : undefined,
       armedCancel: cancel.armed,
       searching: search.length > 0,
       changeTree: { folder: frame?.shown.changeFolder, searching: searchingChanges },
@@ -1433,27 +1423,37 @@ export function App({
     );
   };
 
-  const newTaskContent = (step: NewTaskStep): ReactNode => {
-    if (!isTextStep(step)) {
-      return <StyledLineText line={choiceLine(step, size.columns)} />;
+  /** Closes the form before creating the task, so a thrown error still leaves the dashboard usable. */
+  const createNewTask = (text: string): boolean => {
+    setMode({ kind: 'browse' });
+    try {
+      const input = formInput(text);
+      const result = app.newTask(input);
+      controls.clearSearch();
+      controls.select(result.task.id);
+      notify(newTaskConfirmation(input, result, keyBindings.firstKey('pause', 'dashboard')));
+    } catch (error) {
+      notifyError(errorMessage(error));
     }
 
-    return (
-      <DraftLineInput
-        {...textStepRow(step, keyBindings)}
-        draft={formDraft}
-        onDraftChange={setFormDraft}
-        commandOf={(input, key) => textStepCommand(keyBindings, input, key)}
-        onSubmit={text => {
-          showFormStep(submitText(step, text));
-        }}
-        onCancel={() => {
-          runAction('form-cancel');
-        }}
-        width={size.columns}
-      />
-    );
+    refresh();
+
+    return true;
   };
+
+  const newTaskCard = (): ReactNode => (
+    <NewTaskCard
+      layout={help}
+      draft={formDraft}
+      onDraftChange={setFormDraft}
+      onSubmit={createNewTask}
+      onBlank={() => {
+        setFormDraft(EMPTY_EDITOR);
+        showNewTaskForm(blankForm());
+      }}
+      onKeyAction={runAction}
+    />
+  );
 
   const searchOf = (target: SearchTarget) =>
     target === 'changes'
@@ -1468,7 +1468,9 @@ export function App({
       return <StyledLineText line={mode.line(size.columns)} />;
     }
     if (mode.kind === 'new-task') {
-      return newTaskContent(mode.step);
+      const { text, error } = formStatus(mode.form, keyBindings);
+
+      return <StatusText text={text} error={error} width={size.columns} />;
     }
     if (mode.kind === 'line') {
       return (
@@ -1513,6 +1515,9 @@ export function App({
   };
 
   const body = (): ReactNode => {
+    if (mode.kind === 'new-task') {
+      return newTaskCard();
+    }
     if (mode.kind === 'help') {
       return <HelpOverlay layout={help} scroll={Math.min(mode.scroll, helpBottom)} />;
     }

@@ -200,7 +200,13 @@ describe('esc in a prompt that reports its own cancel', () => {
     },
     { name: 'the stage picker', status: 'paused', key: 'b', asks: 'Resume T-001 from:', says: 'Cancelled.' },
     { name: 'the reply line', status: 'awaiting_gate', key: 'r', asks: 'esc to cancel', says: 'Cancelled.' },
-    { name: 'the new-task form', status: 'paused', key: 'n', asks: 'New task title', says: 'New task cancelled.' },
+    {
+      name: 'the new-task form',
+      status: 'paused',
+      key: 'n',
+      asks: 'New task: type what it should do',
+      says: 'New task cancelled.',
+    },
   ] as const)('esc closes $name and shows what it cancelled', async ({ status, key, asks, says }) => {
     const screen = await StatusScreen.open({ statuses: [status] });
     await screen.showConfirmation();

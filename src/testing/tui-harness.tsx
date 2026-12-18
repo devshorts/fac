@@ -63,7 +63,7 @@ const WAIT_TIMEOUT_MS = 2000;
 const LINE_INPUT_HINT = 'esc to cancel)';
 /** The tail of the search input's hint. */
 const SEARCH_HINT = 'esc to clear)';
-const NEW_TASK_TEXT_FOOTER = 'enter next  esc cancel';
+const NEW_TASK_TEXT_FOOTER = 'enter create  esc cancel';
 const CHAT_INPUT_FOOTER = 'esc leave input';
 const PROMPT_FOOTER = 'esc leave prompt';
 const OWN_ANSWER_FOOTER = 'enter/esc done';

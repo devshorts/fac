@@ -112,9 +112,8 @@ describe('tui.palette: terminal', () => {
     { name: 'the reply prompt', keys: ['r'], shows: 'Reply to T-001:', status: 'awaiting_gate' },
     { name: 'the approve prompt', keys: ['a'], shows: 'Approve design for T-001?', status: 'awaiting_gate' },
     { name: 'the stage picker', keys: ['b'], shows: 'Resume T-001 from:', status: 'blocked' },
-    { name: 'the new-task title step', keys: ['n'], shows: 'New task title:' },
-    { name: 'the new-task title error', keys: ['n', KEYS.enter], shows: 'New task title:' },
-    { name: 'the new-task brief step', keys: ['n', 'x', KEYS.enter], shows: 'Brief:' },
+    { name: 'the new-task form', keys: ['n'], shows: 'New task: type what it should do' },
+    { name: 'the new-task form error', keys: ['n', KEYS.enter], shows: 'Type what the task should do first.' },
     { name: 'the help', keys: ['?'], shows: 'In the task list' },
     { name: 'the workflow graph', keys: ['g'], shows: ' workflow ' },
     { name: 'the files graph', keys: ['g', KEYS.tab], shows: ' files ' },
@@ -201,8 +200,8 @@ describe('tui.palette: terminal', () => {
   });
 
   it('inverts the default colors in the line-input cursor', async () => {
-    const h = await started();
-    await h.press('n');
+    const h = await started({ status: 'awaiting_gate' });
+    await h.press('r');
 
     await h.type('abc|');
 

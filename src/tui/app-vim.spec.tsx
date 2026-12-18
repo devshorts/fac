@@ -200,48 +200,43 @@ describe('the footer of a vim input', () => {
 
     await h.press('n');
 
-    expect(h.statusRow()).toContain(INSERT);
+    expect(h.frame()).toContain(INSERT);
     expect(h.footerRow()).toContain('esc normal mode');
   });
 });
 
 describe('the new-task form', () => {
-  it('starts each text step in INSERT with no text', async () => {
+  it('opens in INSERT with no text, and esc goes to NORMAL', async () => {
     const h = await started();
     await h.press('n');
+    expect(h.frame()).toContain(INSERT);
+
     await h.type('abc');
     await h.press(KEYS.esc);
-    expect(h.statusRow()).toMatch(/abc +-- NORMAL --/);
 
-    await h.press(KEYS.enter);
-    await h.waitFor(() => h.statusRow().includes('Brief:'));
-    await h.press(KEYS.enter);
-
-    expect(h.statusRow()).toMatch(/Brief: +-- INSERT --/);
-    expect(h.footerRow()).toContain('esc normal mode');
+    expect(h.frame()).toMatch(/> abc +-- NORMAL --/);
+    expect(h.app.newTask).not.toHaveBeenCalled();
   });
 
-  it('drops a cancelled title', async () => {
+  it('drops cancelled text', async () => {
     const h = await started();
     await h.press('n');
     await h.type('abc');
     await h.press(KEYS.esc, KEYS.esc, 'n');
 
-    expect(h.statusRow()).toContain(INSERT);
-    expect(h.statusRow()).not.toContain('abc');
+    expect(h.frame()).toContain(INSERT);
+    expect(h.frame()).not.toContain('> abc');
   });
 
-  it('drops keys read together with the enter that ends a step', async () => {
+  it('creates the task from the text read before the enter that sends it', async () => {
     const h = await started({ editMode: 'emacs' });
     await h.press('n');
 
     await h.press('ab\u007F\r\u007Fzzz');
-    await h.waitFor(() => h.statusRow().includes('Brief:'));
-    await h.press(KEYS.enter);
+    await h.waitFor(frame => frame.includes('Created T-002'));
 
-    expect(h.statusRow()).toContain('Brief:');
-    expect(h.statusRow()).toContain('enter for next');
-    expect(h.statusRow()).not.toContain('zzz');
+    expect(h.app.newTask).toHaveBeenCalledWith({ brief: 'a', after: [] });
+    expect(h.frame()).not.toContain('zzz');
   });
 });
 

@@ -7,7 +7,7 @@ import type { FactoryPaths } from '../paths/factory-paths.js';
 import type { TaskState } from '../tasks/task-state.js';
 import type { TaskStore } from '../tasks/task-store.js';
 
-import { InvalidScopeError, loadScope, type Scope, SCOPE_FILE } from '../config/scope-file.js';
+import { InvalidScopeError, loadScope, type Scope, SCOPE_FILE, type ScopeStepRules } from '../config/scope-file.js';
 import { resolveRef } from '../git/resolve-ref.js';
 import { FactoryError } from './errors.js';
 import { taskScopeDiffBases } from './task-diff-bases.js';
@@ -17,6 +17,7 @@ export interface TaskScopesDeps {
   workflow: Pick<Workflow, 'baseBranch' | 'plannedFilesIn'>;
   git: Pick<GitService, 'listFiles' | 'revParse' | 'worktreeChanges'>;
   store: Pick<TaskStore, 'readTaskFile'>;
+  stepRules: ScopeStepRules;
 }
 
 export interface SkippedScope {
@@ -45,14 +46,15 @@ export class TaskScopes {
    * worktree. Throws FactoryConfigError when a touched scope is invalid because of a file that the task changed.
    */
   async touchedBy(task: TaskState, checkout: string = this.deps.paths.absolute(task.worktree)): Promise<TouchedScopes> {
-    const folders = this.scopeFolders(checkout);
+    const folders = scopeFolders(this.deps.git, checkout);
     if (folders.length === 0) {
       return NO_SCOPES;
     }
 
     const changed = await this.changedPaths(task);
     const paths = changed.length > 0 ? changed : this.plannedPaths(task.id);
-    const loaded = touchedFolders(folders, paths).map(folder => loadOrSkip({ checkout, folder, changed }));
+    const { stepRules } = this.deps;
+    const loaded = touchedFolders(folders, paths).map(folder => loadOrSkip({ checkout, folder, changed, stepRules }));
 
     return {
       scopes: loaded.flatMap(({ scope }) => scope ?? []),
@@ -91,18 +93,18 @@ export class TaskScopes {
 
     return text === undefined ? [] : pathsNamedIn(text);
   }
+}
 
-  /** The root .factory/ is not a scope, and git still lists a tracked file that was deleted. */
-  private scopeFolders(checkout: string): string[] {
-    if (!fs.existsSync(checkout)) {
-      return [];
-    }
-
-    return this.deps.git
-      .listFiles(checkout, `:(glob)**/${SCOPE_FILE}`)
-      .filter(file => file !== SCOPE_FILE && fs.existsSync(path.join(checkout, file)))
-      .map(file => file.slice(0, -`/${SCOPE_FILE}`.length));
+/** Folders with a scope file in `checkout`. The root .factory/ is not a scope, and git still lists a deleted file. */
+export function scopeFolders(git: Pick<GitService, 'listFiles'>, checkout: string): string[] {
+  if (!fs.existsSync(checkout)) {
+    return [];
   }
+
+  return git
+    .listFiles(checkout, `:(glob)**/${SCOPE_FILE}`)
+    .filter(file => file !== SCOPE_FILE && fs.existsSync(path.join(checkout, file)))
+    .map(file => file.slice(0, -`/${SCOPE_FILE}`.length));
 }
 
 /** Whether fac has to run `check-scopes`: to run a check, or to warn about a scope it skips. */
@@ -139,13 +141,15 @@ export function pathsNamedIn(text: string): string[] {
     .map(word => word.replace(/^\.\//, ''));
 }
 
-function loadOrSkip(input: { checkout: string; folder: string; changed: readonly string[] }): {
-  scope?: Scope;
-  skipped?: SkippedScope;
-} {
-  const { checkout, folder, changed } = input;
+function loadOrSkip(input: {
+  checkout: string;
+  folder: string;
+  changed: readonly string[];
+  stepRules: ScopeStepRules;
+}): { scope?: Scope; skipped?: SkippedScope } {
+  const { checkout, folder, changed, stepRules } = input;
   try {
-    return { scope: loadScope(checkout, folder) };
+    return { scope: loadScope(checkout, folder, stepRules) };
   } catch (error) {
     if (!(error instanceof InvalidScopeError) || error.files.some(file => changed.includes(file))) {
       throw error;

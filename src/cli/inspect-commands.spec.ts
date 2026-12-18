@@ -5,6 +5,7 @@ import { packageDefaultsDir } from '../config/init.js';
 import { loadFactoryConfig } from '../config/loader.js';
 import { onboardWorkflow } from '../engine/task-workflow.js';
 import { FactoryPaths } from '../paths/factory-paths.js';
+import { EngineFixtures } from '../testing/engine-fixtures.js';
 import { ShippedConfig } from '../testing/shipped-config.js';
 import { TastingWorkflow } from '../testing/tasting-workflow.js';
 import { formatPersonas, formatWorkflow } from './inspect-commands.js';
@@ -30,6 +31,23 @@ describe('formatWorkflow', () => {
     expect(lines.find(candidate => candidate.startsWith('trial-checks'))).toMatch(
       /^trial-checks\s+trial-checks\s+auto\s/
     );
+  });
+});
+
+describe('formatWorkflow with a hook stage', () => {
+  it('names the hook kind in the RUNS column', () => {
+    const shipped = ShippedConfig.load();
+
+    const workflow = {
+      ...shipped.workflow,
+      stages: EngineFixtures.workflow({
+        stages: [{ name: 'checkpoint', description: 'Steps', hook: true }],
+      }).stages,
+    };
+
+    const lines = formatWorkflow({ ...shipped, workflow }).split('\n');
+
+    expect(lines[1]).toMatch(/^checkpoint\s+hook\s+auto\s/);
   });
 });
 

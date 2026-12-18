@@ -11,7 +11,7 @@ import { CliGitService } from '../git/cli-git-service.js';
 import { FileTaskStore } from '../tasks/file-task-store.js';
 import { CountingIdEnv } from '../testing/counting-id-env.js';
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { SCOPE_FOLDERS, ScopeFixture } from '../testing/scope-fixture.js';
+import { SCOPE_FOLDERS, SCOPE_HOOKS, ScopeFixture } from '../testing/scope-fixture.js';
 import { TempRepo } from '../testing/temp-repo.js';
 import { pathsNamedIn, TaskScopes, touchedFolders } from './task-scopes.js';
 
@@ -71,6 +71,7 @@ class ScopedTask {
       workflow: { baseBranch: 'main', ...workflow },
       git: new CliGitService(processEnvironment()),
       store: this.store,
+      stepRules: { hookPoints: new Set([SCOPE_HOOKS.early]), personas: new Map() },
     }).touchedBy(this.task);
   }
 }
@@ -204,6 +205,25 @@ describe('TaskScopes', () => {
     expect((await scoped.touched()).skipped).toEqual([
       { folder: unrelated, file: SCOPE_FILE_OF_UNRELATED, reason: `context.0: no such file: ${unrelated}/no.md` },
     ]);
+  });
+
+  it('skips a scope whose step names an undeclared hook point until the task changes the file', async () => {
+    const steps = [{ hook: SCOPE_HOOKS.late, run: 'true' }];
+    const scoped = scopedTask(ScopeFixture.files(unrelated, { steps }));
+    scoped.commit(`${unrelated}/x.ts`);
+    const reason = `steps.0.hook: hook point "${SCOPE_HOOKS.late}" is not declared in the workflow; declared: ${SCOPE_HOOKS.early}`;
+
+    expect(await scoped.touched()).toEqual({
+      scopes: [],
+      skipped: [{ folder: unrelated, file: SCOPE_FILE_OF_UNRELATED, reason }],
+    });
+
+    scoped.commitFiles({
+      files: ScopeFixture.files(unrelated, { steps, checks: ['true'] }),
+      message: 'edit the scope',
+    });
+
+    await expect(scoped.touched()).rejects.toThrow(reason.slice('steps.0.hook: '.length));
   });
 
   it('throws when the task deletes a context file that a scope names', async () => {

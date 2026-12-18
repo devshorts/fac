@@ -3,19 +3,38 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 
+import type { ConfiguredWorkflow, Persona } from './schema.js';
+
 import { type ConfigIssue, FactoryConfigError, parseYamlFile } from './loader.js';
+import { isHookStage } from './schema.js';
 
 /** Relative to the scope folder. */
 export const SCOPE_FILE = '.factory/scope.yaml';
 
 export const CONTEXT_FILE_MAX_BYTES = 64 * 1024;
 
+/** One step at a hook stage of the workflow: a shell command, or a run of one of the workflow's personas. */
+const ScopeStepSchema = z.union([
+  /** Runs at the root of the checkout with the FAC_* environment. */
+  z.strictObject({ hook: z.string().min(1), run: z.string().trim().min(1) }),
+  /** The persona's prompt gains the context docs of the scopes that name it. */
+  z.strictObject({ hook: z.string().min(1), persona: z.string().min(1) }),
+]);
+
+export type ScopeStep = z.infer<typeof ScopeStepSchema>;
+
+const ScopeStepsSchema = z.array(ScopeStepSchema).default([]);
+
 const ScopeFileSchema = z.strictObject({
   /** Shell commands, run at the root of the checkout with the FAC_* environment. */
   checks: z.array(z.string().trim().min(1)).default([]),
   /** Files given to every persona, relative to the scope folder; no absolute path, no `..` segment. */
   context: z.array(z.string().min(1).refine(isInsideFolder, 'must be a path inside the scope folder')).default([]),
+  steps: ScopeStepsSchema,
 });
+
+/** Only the steps, so that a problem elsewhere in the file is left to the task that loads it. */
+const ScopeStepsOnlySchema = z.looseObject({ steps: ScopeStepsSchema });
 
 export interface Scope {
   /** POSIX path relative to the repo root without a trailing slash, e.g. "a/b". Never ''. */
@@ -23,6 +42,51 @@ export interface Scope {
   checks: readonly string[];
   /** name: path relative to the repo root. */
   contextDocs: ReadonlyArray<{ name: string; content: string }>;
+  steps: readonly ScopeStep[];
+}
+
+/** What a scope step may name. */
+export interface ScopeStepRules {
+  /** Names of the workflow's hook stages. */
+  hookPoints: ReadonlySet<string>;
+  personas: ReadonlyMap<string, Pick<Persona, 'permissions'>>;
+}
+
+export function scopeStepRules({ workflow, personas }: ConfiguredWorkflow): ScopeStepRules {
+  return { hookPoints: new Set(workflow.stages.filter(isHookStage).map(stage => stage.name)), personas };
+}
+
+/** `file` names the scope file in the issues. */
+export function stepReferenceIssues(file: string, steps: readonly ScopeStep[], rules: ScopeStepRules): ConfigIssue[] {
+  return steps.flatMap((step, index) => {
+    const hook = rules.hookPoints.has(step.hook)
+      ? []
+      : [{ file, path: `steps.${index}.hook`, message: undeclaredHookMessage(step.hook, rules.hookPoints) }];
+
+    const persona = 'persona' in step ? personaProblem(step.persona, rules) : undefined;
+
+    return persona === undefined ? hook : [...hook, { file, path: `steps.${index}.persona`, message: persona }];
+  });
+}
+
+/** Leaves out a missing file and one whose steps do not parse: a task that loads it reports those. */
+export function scopeStepConfigIssues(input: {
+  checkout: string;
+  folders: readonly string[];
+  rules: ScopeStepRules;
+}): ConfigIssue[] {
+  const { checkout, folders, rules } = input;
+
+  return folders.flatMap(folder => {
+    const scopeFile = path.posix.join(folder, SCOPE_FILE);
+    const file = path.join(checkout, scopeFile);
+
+    const parsed = fs.existsSync(file)
+      ? parseYamlFile({ root: checkout, file, schema: ScopeStepsOnlySchema }, [])
+      : undefined;
+
+    return parsed === undefined ? [] : stepReferenceIssues(scopeFile, parsed.steps, rules);
+  });
 }
 
 export class InvalidScopeError extends FactoryConfigError {
@@ -35,8 +99,11 @@ export class InvalidScopeError extends FactoryConfigError {
   }
 }
 
-/** Throws InvalidScopeError, also when a context file is missing, not UTF-8 or over CONTEXT_FILE_MAX_BYTES. */
-export function loadScope(checkout: string, folder: string): Scope {
+/**
+ * Throws InvalidScopeError, also when a context file is missing, not UTF-8 or over CONTEXT_FILE_MAX_BYTES, and when a
+ * step names something `rules` do not allow.
+ */
+export function loadScope(checkout: string, folder: string, rules: ScopeStepRules): Scope {
   const scopeFile = path.posix.join(folder, SCOPE_FILE);
   const issues: ConfigIssue[] = [];
 
@@ -47,6 +114,11 @@ export function loadScope(checkout: string, folder: string): Scope {
 
   if (parsed === undefined) {
     throw new InvalidScopeError(issues, [scopeFile]);
+  }
+
+  const stepIssues = stepReferenceIssues(scopeFile, parsed.steps, rules);
+  if (stepIssues.length > 0) {
+    throw new InvalidScopeError(stepIssues, [scopeFile]);
   }
 
   const docs = parsed.context.map((entry, index) => ({
@@ -66,7 +138,25 @@ export function loadScope(checkout: string, folder: string): Scope {
     folder,
     checks: parsed.checks,
     contextDocs: docs.flatMap(({ name, content }) => (content === undefined ? [] : [{ name, content }])),
+    steps: parsed.steps,
   };
+}
+
+function undeclaredHookMessage(hook: string, declared: ReadonlySet<string>): string {
+  const names = declared.size === 0 ? 'it declares none' : `declared: ${[...declared].join(', ')}`;
+
+  return `hook point "${hook}" is not declared in the workflow; ${names}`;
+}
+
+function personaProblem(name: string, { personas }: ScopeStepRules): string | undefined {
+  const persona = personas.get(name);
+  if (persona === undefined) {
+    return `unknown persona "${name}"`;
+  }
+
+  return persona.permissions === 'full'
+    ? `persona "${name}" has permissions: full; scope steps share the worktree`
+    : undefined;
 }
 
 type ContextFileRead =

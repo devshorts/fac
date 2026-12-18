@@ -8,6 +8,7 @@ import {
   isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
+  isHookStage,
   isPersonaGroupStage,
   isTrialChecksStage,
   loopTarget,
@@ -113,6 +114,9 @@ function stageRunner(stage: Stage): string {
   }
   if (isCommandStage(stage)) {
     return 'command';
+  }
+  if (isHookStage(stage)) {
+    return 'hook';
   }
   if (isPersonaGroupStage(stage)) {
     return `personas ${stage.personas.map(entry => `${entry.persona}${entrySizesLabel(entry.sizes)}`).join(', ')}`;

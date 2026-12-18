@@ -61,6 +61,16 @@ describe('buildWorkflowGraph', () => {
     expect(node(graph, 'plan').skipUnless).toBeNull();
   });
 
+  it('names a hook stage by its kind', () => {
+    const { personas } = unsized();
+
+    const workflow = EngineFixtures.workflow({
+      stages: [{ name: 'checkpoint', description: 'Steps', hook: true }],
+    });
+
+    expect(node(buildWorkflowGraph({ personas, workflow }), 'checkpoint').runner).toEqual({ kind: 'hook' });
+  });
+
   it('a stage with several personas lists each with its runner, model and sizes', () => {
     const tasting = new TastingWorkflow({
       entries: { salt: { sizes: ['medium', 'large'] } },

@@ -26,6 +26,7 @@ import {
   isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
+  isHookStage,
   isPersonaGroupStage,
   isPersonaStage,
   isTrialChecksStage,
@@ -36,6 +37,7 @@ import {
   type Stage,
   type TrialChecksStage,
 } from '../config/schema.js';
+import { scopeStepRules } from '../config/scope-file.js';
 import { RunLogReader } from '../logs/run-log-reader.js';
 import { CheckTrialRunner } from '../onboard/check-trials.js';
 import { OnboardingApplier } from '../onboard/onboarding-applier.js';
@@ -47,7 +49,9 @@ import { COLD_SESSION_NOTE } from '../tasks/new-session-note.js';
 import { SPLIT_FILE, splitGateNote } from '../tasks/split-proposal.js';
 import { parseBlockedReason } from './blocked-report.js';
 import { buildCommandEnv } from './command-env.js';
+import { HookSteps } from './driver-hook-steps.js';
 import { JudgedPersonaRuns, type JudgedRunInput } from './driver-judged-persona-runs.js';
+import { DriverLog } from './driver-log.js';
 import { RunChannelFan } from './driver-run-channel-fan.js';
 import { StageGateFiles } from './driver-stage-gate-files.js';
 import { deliverHeldFeedback } from './held-feedback.js';
@@ -98,6 +102,8 @@ interface FinishedEntry extends PersonaResult {
 export class StageExecutor {
   private readonly gateFiles: StageGateFiles;
 
+  private readonly hookSteps: HookSteps;
+
   private readonly judgedRuns: JudgedPersonaRuns;
 
   private readonly noChangeCheck: NoChangeCheck;
@@ -116,9 +122,15 @@ export class StageExecutor {
       commandEnv: (task, hasScopes) => this.commandEnv(task, hasScopes),
     });
 
+    this.hookSteps = new HookSteps({
+      judgedRuns: this.judgedRuns,
+      runCommand: (command, run) => this.hookCommand(command, run),
+      log: new DriverLog(deps),
+    });
+
     this.noChangeCheck = new NoChangeCheck({ ...deps, baseBranch: deps.config.workflow.baseBranch });
     this.pathRules = new PathRuleCheck({ ...deps, workflow: deps.config.workflow });
-    this.scopes = new TaskScopes({ ...deps, workflow: deps.config.workflow });
+    this.scopes = new TaskScopes({ ...deps, workflow: deps.config.workflow, stepRules: scopeStepRules(deps.config) });
     this.turns = new StageTurn(deps);
   }
 
@@ -274,6 +286,14 @@ export class StageExecutor {
     return { kind: 'blocked', reason, failureContext: reason, note: reason };
   }
 
+  /** A failed command whose output has a BLOCKED: line yields a blocked result. */
+  private async hookCommand(command: string, run: StageRun): Promise<PersonaOutcome> {
+    const shell = await this.shellRun({ command, kind: 'command' }, run);
+    const result = shellStageResult(shell);
+
+    return result.kind === 'fail' ? (blockedResult(shell) ?? result) : result;
+  }
+
   private async persona(stage: PersonaStage, run: StageRun): Promise<StageResult> {
     const result = await this.personaRun(stage, run);
 
@@ -373,7 +393,7 @@ export class StageExecutor {
 
   /** Works out the scopes the task touches now and keeps their folders in its state. */
   private async refreshScopes(stage: Stage, record: TaskRecord): Promise<TouchedScopes> {
-    const runsWork = isPersonaStage(stage) || isPersonaGroupStage(stage) || isCommandStage(stage);
+    const runsWork = isPersonaStage(stage) || isPersonaGroupStage(stage) || isCommandStage(stage) || isHookStage(stage);
     if (!runsWork || record.state.kind !== 'change') {
       return NO_SCOPES;
     }
@@ -468,6 +488,12 @@ export class StageExecutor {
     }
     if (isCommandStage(stage)) {
       return stage.exclusive ? await this.commandInTurn(stage, run) : await this.command(stage, run);
+    }
+    if (isHookStage(stage)) {
+      return (
+        (await this.hookSteps.run(stage, run)) ??
+        this.skip(stage, run.record, 'no touched scope has steps at this hook')
+      );
     }
     if (isPersonaGroupStage(stage)) {
       return await this.personaGroup(stage, run);
@@ -663,7 +689,7 @@ function shellLogLines(logPath: string): string[] {
 }
 
 /** Undefined unless the run log of the failed command has a BLOCKED: line. */
-function blockedResult(shell: RecordedShellRun): StageResult | undefined {
+function blockedResult(shell: RecordedShellRun): Extract<StageResult, { kind: 'blocked' }> | undefined {
   const reason = parseBlockedReason(shellLogLines(shell.logPath));
 
   return reason === undefined ? undefined : { kind: 'blocked', reason, failureContext: shell.tail.join('\n') };
@@ -678,7 +704,7 @@ function beforeGateProblem(shell: ShellRunResult, maxMinutes: number): string {
   return lastLine ?? `the beforeGate command exited with code ${shell.exitCode}`;
 }
 
-function shellStageResult(result: ShellRunResult): StageResult {
+function shellStageResult(result: ShellRunResult): Extract<StageResult, { kind: 'fail' | 'pass' | 'stopped' }> {
   if (result.stopped) {
     return { kind: 'stopped' };
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EngineFixtures } from '../testing/engine-fixtures.js';
-import { brainstormStopIndex } from './schema.js';
+import { brainstormStopIndex, isHookStage, WorkflowSchema } from './schema.js';
 
 const fetch = { name: 'fetch', description: 'Fetch', run: 'true' };
 const plan = { name: 'plan', description: 'Plan', persona: 'planner' };
@@ -14,5 +14,16 @@ describe('brainstormStopIndex', () => {
     { name: 'the first stage when none runs a persona', stages: [fetch, { ...fetch, name: 'ship' }], index: 0 },
   ])('is $name', ({ stages, index }) => {
     expect(brainstormStopIndex(EngineFixtures.workflow({ stages }))).toBe(index);
+  });
+});
+
+describe('a hook stage', () => {
+  it('parses with its onFail and is told apart from the other kinds', () => {
+    const hook = { name: 'checkpoint', description: 'Scope steps', hook: true, onFail: 'plan' };
+
+    const workflow = WorkflowSchema.parse({ stages: [plan, hook] });
+
+    expect(workflow.stages[1]).toMatchObject({ name: 'checkpoint', onFail: 'plan', maxLoops: 2 });
+    expect(workflow.stages.map(isHookStage)).toEqual([false, true]);
   });
 });

@@ -3,6 +3,7 @@ import {
   isApplyOnboardingStage,
   isCleanupStage,
   isCommandStage,
+  isHookStage,
   isPersonaGroupStage,
   isTrialChecksStage,
   loopTarget,
@@ -37,6 +38,7 @@ export type GraphRunner =
   | { kind: 'apply-onboarding' }
   | { kind: 'cleanup' }
   | { kind: 'command' }
+  | { kind: 'hook' }
   | { kind: 'personas'; personas: GraphPersona[] } // in run order
   | { kind: 'trial-checks' };
 
@@ -118,6 +120,9 @@ function graphRunner(stage: Stage, personas: ReadonlyMap<string, Persona>): Grap
   }
   if (isCommandStage(stage)) {
     return { kind: 'command' };
+  }
+  if (isHookStage(stage)) {
+    return { kind: 'hook' };
   }
   if (isPersonaGroupStage(stage)) {
     return {

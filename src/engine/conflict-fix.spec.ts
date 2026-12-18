@@ -37,6 +37,14 @@ describe('startConflictFix', () => {
     });
   });
 
+  it('runs a hook stage between, since its steps may have to pass before the conflict stage', () => {
+    const hooked = EngineFixtures.workflow({
+      stages: [persona('build'), { name: 'checkpoint', description: 'Steps', hook: true }, command('pr')],
+    });
+
+    expect(startConflictFix(hooked, { onFail: 'build', conflictStage: 'pr' })).toBeUndefined();
+  });
+
   it.each([
     { name: 'onFail comes directly before the conflict stage', onFail: 'audit', conflictStage: 'pr' },
     { name: 'only command stages lie between', onFail: 'audit', conflictStage: 'merge' },

@@ -1,12 +1,13 @@
 import type { ConflictFix } from '../tasks/task-state.js';
 
-import { isCommandStage, type Workflow } from '../config/schema.js';
+import { isCommandStage, isHookStage, type Workflow } from '../config/schema.js';
 import { stageIndex } from './stage-lookup.js';
 
 /**
  * The fix a conflict at `conflictStage` starts: skips lists every persona stage without a human gate after onFail and
  * before conflictStage,
- * so the fixed branch goes straight back through the command stages, such as the push, to the stage that conflicted.
+ * so the fixed branch goes straight back through the command and hook stages, such as the push, to the stage that
+ * conflicted.
  * Undefined when there are none.
  */
 export function startConflictFix(
@@ -18,7 +19,7 @@ export function startConflictFix(
 
   // A stage a person approves at still runs: skipping it would skip the person.
   const skipped = between.filter(
-    stage => !isCommandStage(stage) && stage.gate !== 'human' && stage.runsAfterConflict !== true
+    stage => !isCommandStage(stage) && !isHookStage(stage) && stage.gate !== 'human' && stage.runsAfterConflict !== true
   );
 
   return skipped.length === 0 ? undefined : { stage: conflictStage, skips: skipped.map(stage => stage.name) };

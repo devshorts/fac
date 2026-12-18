@@ -333,10 +333,13 @@ context:
 - **Which scopes apply**: every folder with a scope file that holds a changed file. `services` and `services/billing` both
   apply to a change in `services/billing`, and their checks and context add up, outermost first. Until the branch has
   changes, the paths in the file that `plannedFilesIn` names (`plan.md` in the shipped workflow) pick the scopes.
-- **What a scope cannot do**: add or change personas, stages, gates, `maxParallel`, merge or deploy, or turn off a root
-  check. fac rejects other keys.
+- **`steps`** attach work to a hook point that `factory.yaml` declares (see below). Each step names the hook point and
+  either a shell command (`run`) or an existing persona (`persona`).
+- **What a scope cannot do**: add or change personas, stages, gates, hook points, `maxParallel`, merge or deploy, or turn
+  off a root check. fac rejects other keys.
 - **An invalid scope file** fails the task that changed it. Other tasks skip that scope with a warning until the file is
-  fixed.
+  fixed. A committed step that names a hook point the workflow does not declare, an unknown persona or a persona with
+  `permissions: full` stops every `fac` command until you fix the file.
 - **Permissions**: a persona with `permissions` other than `full` runs `vars.check` without the scope checks. The merge
   stage still runs them.
 - **Your own merge script**: if your `factory.yaml` holds an older copy of the merge stage, add
@@ -346,6 +349,46 @@ context:
   [path rules](#path-rules) to approve changes to a folder yourself.
 
 `fac status`, the task view and the web page show the scopes of a task.
+
+#### Hook points and scope steps
+
+The root workflow decides where scopes may add steps. A stage with `hook: true` is a hook point named for the stage, at
+its place in `stages`:
+
+```yaml
+# .factory/factory.yaml
+stages:
+  # ...
+  - name: pre-merge
+    description: Steps of the touched scopes
+    hook: true
+    onFail: build
+  - name: merge
+    # ...
+```
+
+```yaml
+# services/billing/.factory/scope.yaml
+steps:
+  - hook: pre-merge
+    run: make -C services/billing contract-check
+  - hook: pre-merge
+    persona: reviewer
+```
+
+- **When a task reaches a hook point**, the steps of every scope it touches at that hook point run at the same time,
+  nested scopes included, and the stage passes only when all pass. A task that touches no scope with steps there skips
+  the stage.
+- **A command step** runs from the root of the checkout with the `FAC_*` variables, like a command stage. A `BLOCKED:`
+  line blocks the task.
+- **A persona step** runs that persona with its own runner and settings, in a new session, and its prompt gains the
+  context of the scopes that name it. Several scopes that name one persona at a hook point share one run. The persona
+  needs `permissions` other than `full`, since the steps share the worktree. It writes its `writes` files into the task
+  folder, where they replace the files of a stage that ran the same persona.
+- **A failing step** names its scope and hook point, such as `services/billing at pre-merge`, in the task note and in
+  `driver.log`. The stage then fails like any other: back to its `onFail`, or blocked.
+- **The stage's other keys** work as on a command stage: `gate`, `sizes`, `skipUnless`, `onFail` and `maxLoops`. A rebase
+  conflict fix never skips a hook stage. `fac stages` shows its runner as `hook`.
 
 ### Path rules
 

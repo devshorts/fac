@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { packageDefaultsDir } from './config/init.js';
-import { SCOPE_FOLDERS } from './testing/scope-fixture.js';
+import { SCOPE_FOLDERS, SCOPE_HOOKS } from './testing/scope-fixture.js';
 import { ShippedConfig } from './testing/shipped-config.js';
 
 const ROOT = path.dirname(packageDefaultsDir());
@@ -70,6 +70,13 @@ describe('scopes', () => {
     const literals = new RegExp(`['"\`](?:${Object.values(SCOPE_FOLDERS).join('|')})(?:/|['"\`])`);
 
     expect("loadScope(root, 'services')").toMatch(literals);
+    expect(filesMatching('', literals)).toEqual([]);
+  });
+
+  it('names no hook point that the specs attach scope steps to', () => {
+    const literals = new RegExp(`['"\`](?:${Object.values(SCOPE_HOOKS).join('|')})['"\`]`);
+
+    expect("hookRuns('gatepost', scopes)").toMatch(literals);
     expect(filesMatching('', literals)).toEqual([]);
   });
 });

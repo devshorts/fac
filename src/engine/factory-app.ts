@@ -35,9 +35,10 @@ import type {
 } from './engine-contracts.js';
 
 import { requireBriefPersona } from '../config/brief-persona.js';
-import { loadFactoryConfig } from '../config/loader.js';
+import { FactoryConfigError, loadFactoryConfig } from '../config/loader.js';
 import { onOneLine } from '../config/one-line.js';
 import { loopTarget } from '../config/schema.js';
+import { scopeStepConfigIssues, scopeStepRules } from '../config/scope-file.js';
 import { pollUntil } from '../env/poll-until.js';
 import { type RuntimeEnv, systemEnv } from '../env/runtime-env.js';
 import { systemTimerScheduler } from '../env/timer-scheduler.js';
@@ -113,7 +114,7 @@ import { TaskLinkIndex, type TaskLinks, taskNeedsYou } from './task-links.js';
 import { TaskPartQueuer } from './task-part-queuer.js';
 import { TaskQueueService } from './task-queue-service.js';
 import { TaskRenamer } from './task-renamer.js';
-import { TaskScopes } from './task-scopes.js';
+import { scopeFolders, TaskScopes } from './task-scopes.js';
 import { TaskSplitter } from './task-splitter.js';
 import { configForTask } from './task-workflow.js';
 
@@ -202,6 +203,17 @@ export class FactoryApp implements FactoryAppApi {
     const git = new CliGitService(deps.environment);
     const paths = new FactoryPaths(FactoryApp.repoRootOf(git, cwd));
     const config = loadFactoryConfig(paths);
+    const rules = scopeStepRules(config);
+
+    const stepIssues = scopeStepConfigIssues({
+      checkout: paths.repoRoot,
+      folders: scopeFolders(git, paths.repoRoot),
+      rules,
+    });
+
+    if (stepIssues.length > 0) {
+      throw new FactoryConfigError(stepIssues, 'Invalid scope steps');
+    }
     const launcher = new NodeProcessLauncher({ environment: deps.environment });
 
     return new FactoryApp({
@@ -638,7 +650,8 @@ export class FactoryApp implements FactoryAppApi {
     const { workflow } = this.config;
     const task = this.load(taskId);
     const checkout = git.checkoutRoot(cwd);
-    const { scopes, skipped } = await new TaskScopes({ ...this.deps, workflow }).touchedBy(task, checkout);
+    const stepRules = scopeStepRules(this.config);
+    const { scopes, skipped } = await new TaskScopes({ ...this.deps, workflow, stepRules }).touchedBy(task, checkout);
 
     return {
       checkout,

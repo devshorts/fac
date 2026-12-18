@@ -1,12 +1,21 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 
-import { SCOPE_FOLDERS, ScopeFixture } from '../testing/scope-fixture.js';
+import { SCOPE_FOLDERS, SCOPE_HOOKS, ScopeFixture } from '../testing/scope-fixture.js';
 import { TempRepo } from '../testing/temp-repo.js';
 import { FactoryConfigError } from './loader.js';
-import { CONTEXT_FILE_MAX_BYTES, loadScope } from './scope-file.js';
+import { CONTEXT_FILE_MAX_BYTES, loadScope, scopeStepConfigIssues, type ScopeStepRules } from './scope-file.js';
 
 const FOLDER = SCOPE_FOLDERS.inner;
 const FILE = `${FOLDER}/.factory/scope.yaml`;
+const { early, late } = SCOPE_HOOKS;
+
+const RULES: ScopeStepRules = {
+  hookPoints: new Set([early, late]),
+  personas: new Map([
+    ['critic', { permissions: 'task-files' }],
+    ['builder', { permissions: 'full' }],
+  ]),
+};
 
 /** A repo, deleted when the test ends, with `files` in it. */
 function repoWith(files: Readonly<Record<string, Uint8Array | string>>): TempRepo {
@@ -26,7 +35,7 @@ function repoWith(files: Readonly<Record<string, Uint8Array | string>>): TempRep
 function loadError(files: Readonly<Record<string, Uint8Array | string>>): FactoryConfigError {
   const repo = repoWith(files);
   try {
-    loadScope(repo.root, FOLDER);
+    loadScope(repo.root, FOLDER, RULES);
   } catch (error) {
     if (error instanceof FactoryConfigError) {
       return error;
@@ -43,20 +52,69 @@ describe('loadScope', () => {
       ScopeFixture.files(FOLDER, { checks: ['make test', 'make lint'], docs: { './docs/ledger.md': '# Ledger\n' } })
     );
 
-    expect(loadScope(repo.root, FOLDER)).toEqual({
+    expect(loadScope(repo.root, FOLDER, RULES)).toEqual({
       folder: FOLDER,
       checks: ['make test', 'make lint'],
       contextDocs: [{ name: `${FOLDER}/docs/ledger.md`, content: '# Ledger\n' }],
+      steps: [],
     });
   });
 
-  it('treats both keys as optional', () => {
+  it('treats every key as optional', () => {
     const repo = repoWith(ScopeFixture.rawFile(FOLDER, '{}\n'));
 
-    expect(loadScope(repo.root, FOLDER)).toEqual({ folder: FOLDER, checks: [], contextDocs: [] });
+    expect(loadScope(repo.root, FOLDER, RULES)).toEqual({ folder: FOLDER, checks: [], contextDocs: [], steps: [] });
   });
 
-  it.each(['personas', 'gate', 'stages', 'maxParallel', 'merge', 'deploy', 'review', 'chekcs'])(
+  it('loads command and persona steps', () => {
+    const steps = [
+      { hook: early, run: 'make contract' },
+      { hook: late, persona: 'critic' },
+    ];
+
+    const repo = repoWith(ScopeFixture.files(FOLDER, { steps }));
+
+    expect(loadScope(repo.root, FOLDER, RULES).steps).toEqual(steps);
+  });
+
+  it('rejects a step at a hook point the workflow does not declare', () => {
+    const error = loadError(ScopeFixture.files(FOLDER, { steps: [{ hook: 'nowhere', run: 'true' }] }));
+
+    expect(error.issues).toEqual([
+      {
+        file: FILE,
+        path: 'steps.0.hook',
+        message: `hook point "nowhere" is not declared in the workflow; declared: ${early}, ${late}`,
+      },
+    ]);
+  });
+
+  it('says when the workflow declares no hook point', () => {
+    const repo = repoWith(ScopeFixture.files(FOLDER, { steps: [{ hook: early, run: 'true' }] }));
+
+    expect(() => loadScope(repo.root, FOLDER, { ...RULES, hookPoints: new Set() })).toThrow(
+      `hook point "${early}" is not declared in the workflow; it declares none`
+    );
+  });
+
+  it.each([
+    { persona: 'ghost', message: 'unknown persona "ghost"' },
+    { persona: 'builder', message: 'persona "builder" has permissions: full; scope steps share the worktree' },
+  ])('rejects persona $persona', ({ persona, message }) => {
+    const error = loadError(ScopeFixture.files(FOLDER, { steps: [{ hook: early, persona }] }));
+
+    expect(error.issues).toEqual([{ file: FILE, path: 'steps.0.persona', message }]);
+  });
+
+  it('rejects a step with both run and persona, or neither', () => {
+    const error = loadError(
+      ScopeFixture.rawFile(FOLDER, `steps:\n  - hook: ${early}\n    run: x\n    persona: critic\n  - hook: ${early}\n`)
+    );
+
+    expect(error.issues.map(issue => issue.path)).toEqual(['steps.0', 'steps.1']);
+  });
+
+  it.each(['personas', 'gate', 'stages', 'hooks', 'maxParallel', 'merge', 'deploy', 'review', 'chekcs'])(
     'rejects %s and names the file',
     key => {
       const error = loadError(ScopeFixture.rawFile(FOLDER, `${key}: x\n`));
@@ -104,5 +162,53 @@ describe('loadScope', () => {
     const error = loadError(ScopeFixture.rawFile(FOLDER, 'checks: [\n'));
 
     expect(error.message).toContain(`${FILE}: invalid YAML:`);
+  });
+});
+
+describe('scopeStepConfigIssues', () => {
+  it('reports the steps of every file that name an undeclared hook point', () => {
+    const repo = repoWith({
+      ...ScopeFixture.files(FOLDER, {
+        steps: [
+          { hook: early, run: 'true' },
+          { hook: 'nowhere', run: 'true' },
+        ],
+      }),
+      ...ScopeFixture.files(SCOPE_FOLDERS.unrelated, { steps: [{ hook: early, persona: 'ghost' }] }),
+    });
+
+    const issues = scopeStepConfigIssues({
+      checkout: repo.root,
+      folders: [FOLDER, SCOPE_FOLDERS.unrelated],
+      rules: RULES,
+    });
+
+    expect(issues).toEqual([
+      expect.objectContaining({ file: FILE, path: 'steps.1.hook' }),
+      {
+        file: `${SCOPE_FOLDERS.unrelated}/.factory/scope.yaml`,
+        path: 'steps.0.persona',
+        message: 'unknown persona "ghost"',
+      },
+    ]);
+  });
+
+  it('leaves every other problem of a file to the task that loads it', () => {
+    const repo = repoWith({
+      ...ScopeFixture.rawFile(
+        FOLDER,
+        `chekcs: [x]\ncontext: [missing.md]\nsteps:\n  - hook: ${early}\n    run: true\n`
+      ),
+      ...ScopeFixture.rawFile(SCOPE_FOLDERS.unrelated, 'steps: [\n'),
+      ...ScopeFixture.rawFile(SCOPE_FOLDERS.sibling, 'steps:\n  - hook: nowhere\n'),
+    });
+
+    const issues = scopeStepConfigIssues({
+      checkout: repo.root,
+      folders: [FOLDER, SCOPE_FOLDERS.unrelated, SCOPE_FOLDERS.sibling],
+      rules: RULES,
+    });
+
+    expect(issues).toEqual([]);
   });
 });

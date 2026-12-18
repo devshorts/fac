@@ -410,6 +410,13 @@ export type ApplyOnboardingStage = z.infer<typeof ApplyOnboardingStageSchema>;
 export const TrialChecksStageSchema = z.strictObject({ ...stageCommon, action: z.literal('trial-checks') });
 export type TrialChecksStage = z.infer<typeof TrialChecksStageSchema>;
 
+/**
+ * A hook point named for the stage: runs the steps that the touched scopes attach to it, all at once, and passes when
+ * every step passes. Skipped when no touched scope has a step here. See engine/driver-hook-steps.ts.
+ */
+export const HookStageSchema = z.strictObject({ ...stageCommon, ...loopFields, hook: z.literal(true) });
+export type HookStage = z.infer<typeof HookStageSchema>;
+
 export const StageSchema = z.union([
   PersonaStageSchema,
   PersonaGroupStageSchema,
@@ -417,6 +424,7 @@ export const StageSchema = z.union([
   CleanupStageSchema,
   ApplyOnboardingStageSchema,
   TrialChecksStageSchema,
+  HookStageSchema,
 ]);
 export type Stage = z.infer<typeof StageSchema>;
 
@@ -486,6 +494,10 @@ function checkGateByRisk(stage: Stage, index: number, ctx: z.RefinementCtx): voi
 
 export function isCommandStage(stage: Stage): stage is CommandStage {
   return 'run' in stage;
+}
+
+export function isHookStage(stage: Stage): stage is HookStage {
+  return 'hook' in stage;
 }
 
 export function isCleanupStage(stage: Stage): stage is CleanupStage {

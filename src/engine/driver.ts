@@ -449,7 +449,7 @@ export class TaskDriver {
     const halt = channel.haltRequested;
 
     if (halt !== undefined) {
-      this.applyEvent(record, { type: halt, at: record.nowIso() });
+      this.applyEvent(record, halt);
     } else if (result.kind === 'pass' && step.onPass !== undefined) {
       step.onPass();
     } else {

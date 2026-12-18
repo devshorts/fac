@@ -7,6 +7,8 @@ import { latestTitle } from '../tasks/task-title.js';
 import { withBrainstormRequests } from './brainstorm-hold.js';
 import { nextControl } from './run-control.js';
 
+type HaltEvent = Extract<InboxEvent, { type: 'pause' | 'stop' }>;
+
 export interface StageRunChannel extends RunChannel {
   /** Puts back texts taken from this channel. reason: why delivery failed; absent when no delivery was tried. */
   returnUndelivered(input: { texts: readonly string[]; reason?: string }): void;
@@ -25,13 +27,21 @@ export class InboxRunChannel implements StageRunChannel {
     return this.undeliveredReason;
   }
 
-  /** The pause or stop recorded during the run, including one read by the final leftovers() poll. */
-  get haltRequested(): 'pause' | 'stop' | undefined {
-    return this.requested === 'continue' ? undefined : this.requested;
+  /**
+   * The pause or stop recorded during the run, including one read by the final leftovers() poll. A pause is the event as
+   * written, so its source and reason reach the task note; a stop or cancel yields a stop event.
+   */
+  get haltRequested(): HaltEvent | undefined {
+    if (this.requested === 'stop') {
+      return { type: 'stop', at: this.record.nowIso() };
+    }
+
+    return this.requested === 'pause' ? this.pauseEvent : undefined;
   }
 
   /** Kept apart from the record, which stops saving once the driver halts, so no event is accepted twice. */
   private cursor: number;
+  private pauseEvent: Extract<InboxEvent, { type: 'pause' }> | undefined;
   private pending: InboxEvent[] = [];
 
   private requested: RunControl = 'continue';
@@ -61,11 +71,9 @@ export class InboxRunChannel implements StageRunChannel {
   /** Leftovers plus the control request as an event, for runs that do not own a stage (chat). */
   leftoversWithControl(): InboxEvent[] {
     const events = this.leftovers();
-    if (this.requested === 'continue') {
-      return events;
-    }
+    const halt = this.haltRequested;
 
-    return [...events, { type: this.requested, at: this.record.nowIso() }];
+    return halt === undefined ? events : [...events, halt];
   }
 
   /** Puts the messages back at the front of the leftovers, in their original order. */
@@ -93,7 +101,11 @@ export class InboxRunChannel implements StageRunChannel {
   }
 
   private accept(event: InboxEvent): void {
-    this.requested = nextControl(this.requested, event);
+    const next = nextControl(this.requested, event);
+    if (event.type === 'pause' && next === 'pause') {
+      this.pauseEvent = event;
+    }
+    this.requested = next;
 
     if (event.type !== 'stop' && event.type !== 'pause' && event.type !== 'rename') {
       this.pending.push(event);

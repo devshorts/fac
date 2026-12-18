@@ -439,14 +439,6 @@
       "count": 3
     }
   },
-  "src/web/task-change-watcher.spec.ts": {
-    "test-isolation/no-shared-test-state": {
-      "count": 4
-    },
-    "test-isolation/no-sleep": {
-      "count": 1
-    }
-  },
   "src/web/task-detail-response.spec.ts": {
     "test-isolation/no-shared-test-state": {
       "count": 7

@@ -12,10 +12,10 @@ import { personaEntries, runLimitsOf, type TaskSize } from './schema.js';
 const REPO_ROOT = path.dirname(packageDefaultsDir());
 
 describe("this repo's own .factory/factory.yaml", () => {
-  it('sets vars.check to its check and build commands', () => {
+  it('sets vars.check to the changed-only check and the build', () => {
     const config = loadFactoryConfig(new FactoryPaths(REPO_ROOT));
 
-    expect(config.workflow.vars.check).toBe('pnpm check && pnpm build');
+    expect(config.workflow.vars.check).toBe('pnpm check:changed && pnpm build');
   });
 
   it('keeps the ci and merge gates automatic', () => {

@@ -1,137 +1,146 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { TasksChangedEvent } from './web-api-contracts.js';
 
-import { TaskChangeWatcher } from './task-change-watcher.js';
+import { type FileWatch, TaskChangeWatcher, type WatchFiles } from './task-change-watcher.js';
 
 const TASK_IDS = ['T-001', 'T-002'];
+const COALESCE_MS = 100;
+const POLL_MS = 1000;
 
-describe('TaskChangeWatcher', () => {
-  let tasksDir: string;
-  let watcher: TaskChangeWatcher | undefined;
+class FakeFileWatch implements FileWatch {
+  closed = false;
+  private onChange: ((file: string) => void) | undefined;
 
-  beforeEach(() => {
-    tasksDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fac-watch-'));
+  close(): Promise<void> {
+    this.closed = true;
 
+    return Promise.resolve();
+  }
+
+  report(file: string): void {
+    this.onChange?.(file);
+  }
+
+  readonly start: WatchFiles = (_dir, onChange) => {
+    this.onChange = onChange;
+
+    return this;
+  };
+}
+
+class WatcherHarness {
+  readonly events: TasksChangedEvent[] = [];
+  readonly fileWatch = new FakeFileWatch();
+  readonly watcher: TaskChangeWatcher;
+
+  private constructor(private readonly tasksDir: string) {
     for (const id of TASK_IDS) {
       fs.mkdirSync(path.join(tasksDir, id, 'runs'), { recursive: true });
-      fs.writeFileSync(path.join(tasksDir, id, 'state.yaml'), 'status: ready\n');
+      this.write(id, 'state.yaml', { status: 'ready' });
     }
+
+    this.watcher = new TaskChangeWatcher(tasksDir, { coalesceMs: COALESCE_MS, pollMs: POLL_MS }, this.fileWatch.start);
+
+    this.watcher.subscribe(event => this.events.push(event));
+  }
+
+  static start(): WatcherHarness {
+    vi.useFakeTimers();
+    const harness = new WatcherHarness(fs.mkdtempSync(path.join(os.tmpdir(), 'fac-watch-')));
+
+    onTestFinished(async () => {
+      await harness.watcher.close();
+      vi.useRealTimers();
+      fs.rmSync(harness.tasksDir, { recursive: true, force: true });
+    });
+
+    return harness;
+  }
+
+  async advance(ms: number): Promise<void> {
+    await vi.advanceTimersByTimeAsync(ms);
+  }
+
+  change(id: string, name: string): void {
+    this.fileWatch.report(this.write(id, name, { changed: name }));
+  }
+
+  /** One JSON line: valid in state.yaml and in a .jsonl file. The watcher compares only mtime and size. */
+  write(id: string, name: string, content: Record<string, string>): string {
+    const file = path.join(this.tasksDir, id, name);
+    fs.writeFileSync(file, `${JSON.stringify(content)}\n`);
+
+    return file;
+  }
+}
+
+describe('TaskChangeWatcher', () => {
+  it('emits the task id once the coalesce window ends after a state.yaml change', async () => {
+    const harness = WatcherHarness.start();
+
+    harness.change('T-002', 'state.yaml');
+    await harness.advance(COALESCE_MS);
+
+    expect(harness.events).toEqual([{ taskIds: ['T-002'] }]);
   });
 
-  afterEach(async () => {
-    await watcher?.close();
-    fs.rmSync(tasksDir, { recursive: true, force: true });
-  });
-
-  /** Starts a watcher, waits until it reports changes in every watched folder, and drops the events that took. */
-  async function recordEvents(options: {
-    coalesceMs: number;
-    pollMs: number;
-    useWatcher?: boolean;
-  }): Promise<TasksChangedEvent[]> {
-    const events: TasksChangedEvent[] = [];
-    watcher = new TaskChangeWatcher(tasksDir, options);
-    watcher.subscribe(event => events.push(event));
-
-    for (const name of ['state.yaml', path.join('runs', 'r0.jsonl')]) {
-      await writeUntilReported(name, events);
-      await drain(events);
-    }
-
-    return events;
-  }
-
-  /** The OS reports no change made before its file watch is live, which can be after chokidar's ready event. */
-  async function writeUntilReported(name: string, events: TasksChangedEvent[]): Promise<void> {
-    await until(() => {
-      const reported = new Set(events.flatMap(event => event.taskIds));
-      const silent = TASK_IDS.filter(id => !reported.has(id));
-
-      silent.forEach(id => {
-        write(id, name, 'warm: up\n');
-      });
-
-      return silent.length === 0;
-    }, 10_000);
-  }
-
-  async function drain(events: TasksChangedEvent[]): Promise<void> {
-    while (events.length > 0) {
-      events.splice(0);
-      await settle(400);
-    }
-  }
-
-  function write(id: string, name: string, content: string): void {
-    fs.writeFileSync(path.join(tasksDir, id, name), content);
-  }
-
-  async function settle(ms: number): Promise<void> {
-    await new Promise(resolve => setTimeout(resolve, ms));
-  }
-
-  async function until(check: () => boolean, timeoutMs: number): Promise<void> {
-    for (let waited = 0; !check(); waited += 25) {
-      if (waited > timeoutMs) {
-        throw new Error(`no change event within ${timeoutMs} ms`);
-      }
-      await settle(25);
-    }
-  }
-
-  it('emits the task id within 3 s of a state.yaml rewrite', async () => {
-    const events = await recordEvents({ coalesceMs: 100, pollMs: 60_000 });
-
-    write('T-002', 'state.yaml', 'status: running\n');
-
-    await until(() => events.length > 0, 3000);
-    expect(events[0]).toEqual({ taskIds: ['T-002'] });
-  });
-
-  it('coalesces five writes within 50 ms into one event', async () => {
-    const events = await recordEvents({ coalesceMs: 250, pollMs: 60_000 });
+  it('coalesces five changes within the window into one event', async () => {
+    const harness = WatcherHarness.start();
 
     for (let index = 0; index < 5; index += 1) {
-      write('T-001', 'state.yaml', `status: running\nn: ${index}\n`);
-      await settle(10);
+      harness.change('T-001', 'state.yaml');
+      await harness.advance(10);
     }
-    await settle(1000);
+    await harness.advance(COALESCE_MS * 3);
 
-    expect(events).toEqual([{ taskIds: ['T-001'] }]);
+    expect(harness.events).toEqual([{ taskIds: ['T-001'] }]);
   });
 
   it('reports inbox and run log changes and ignores other files', async () => {
-    const events = await recordEvents({ coalesceMs: 100, pollMs: 60_000 });
+    const harness = WatcherHarness.start();
 
-    write('T-001', 'plan.md', '# plan\n');
-    write('T-002', 'inbox.jsonl', '{}\n');
-    write('T-001', path.join('runs', 'r1.jsonl'), '{}\n');
+    harness.change('T-001', 'plan.md');
+    await harness.advance(COALESCE_MS);
+    const afterPlan = [...harness.events];
+    harness.change('T-002', 'inbox.jsonl');
+    harness.change('T-001', path.join('runs', 'r1.jsonl'));
+    await harness.advance(COALESCE_MS);
 
-    await until(() => new Set(events.flatMap(event => event.taskIds)).size === 2, 3000);
-    await settle(300);
-    expect([...new Set(events.flatMap(event => event.taskIds))].toSorted()).toEqual(['T-001', 'T-002']);
+    expect(afterPlan).toEqual([]);
+    expect(harness.events).toEqual([{ taskIds: ['T-001', 'T-002'] }]);
   });
 
-  it('catches a change by rescanning when no watcher runs', async () => {
-    const events = await recordEvents({ coalesceMs: 50, pollMs: 200, useWatcher: false });
+  it('catches a change the file watch did not report by rescanning', async () => {
+    const harness = WatcherHarness.start();
 
-    write('T-001', 'state.yaml', 'status: blocked\nmore: bytes\n');
+    harness.write('T-001', 'state.yaml', { status: 'blocked', more: 'bytes' });
+    await harness.advance(POLL_MS + COALESCE_MS);
 
-    await until(() => events.length > 0, 3000);
-    expect(events[0]).toEqual({ taskIds: ['T-001'] });
+    expect(harness.events).toEqual([{ taskIds: ['T-001'] }]);
   });
 
-  it('stops emitting after close', async () => {
-    const events = await recordEvents({ coalesceMs: 50, pollMs: 100 });
-    await watcher?.close();
+  it('reports a change once when the rescan sees what the file watch already reported', async () => {
+    const harness = WatcherHarness.start();
 
-    write('T-001', 'state.yaml', 'status: done\nafter: close\n');
-    await settle(500);
+    harness.change('T-001', 'state.yaml');
+    await harness.advance(POLL_MS + COALESCE_MS);
 
-    expect(events).toEqual([]);
+    expect(harness.events).toEqual([{ taskIds: ['T-001'] }]);
+  });
+
+  it('closes the file watch and emits nothing after close', async () => {
+    const harness = WatcherHarness.start();
+
+    harness.change('T-001', 'state.yaml');
+    await harness.watcher.close();
+    harness.write('T-002', 'state.yaml', { status: 'done', after: 'close' });
+    await harness.advance(POLL_MS + COALESCE_MS);
+
+    expect(harness.fileWatch.closed).toBe(true);
+    expect(harness.events).toEqual([]);
   });
 });

@@ -18,9 +18,8 @@ import { RunLogCaches } from './run-log-caches.js';
 import { buildTaskRow, readTaskRowSource } from './task-row.js';
 import { PortInUseError, type RunningWebServer, startWebServer } from './web-server.js';
 
-const FAST_WATCH = { coalesceMs: 50, pollMs: 60_000 };
-/** The rescan sees a change made before the file watcher is ready. */
-const FAST_POLL = { coalesceMs: 50, pollMs: 50 };
+/** The 50 ms rescan catches a change made before chokidar is ready. */
+const FAST_WATCH = { coalesceMs: 50, pollMs: 50 };
 const INDEX_HTML = '<!doctype html><title>fac</title><script type="module" src="/assets/app.js"></script>';
 
 /** The body each path the tests fetch answers with. */
@@ -219,9 +218,7 @@ describe('startWebServer over fixture tasks', () => {
   });
 
   it('an open page hears of a rename', async () => {
-    const polling = await startWebServer({ app: fixture.app, env: fixedClock(), port: 0, watch: FAST_POLL, assetsDir });
-    onTestFinished(() => polling.close());
-    const events = await EventStreamReader.open(new URL('/api/events', polling.url).toString());
+    const events = await EventStreamReader.open(url('/api/events'));
 
     await fixture.app.rename('T-004', 'New title');
 

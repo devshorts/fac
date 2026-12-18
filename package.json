@@ -11,6 +11,7 @@
     "postbuild": "chmod +x dist/cli.js && node scripts/check-web-assets.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web/tsconfig.json && tsc --noEmit -p web/tsconfig.spec.json",
     "test": "vitest run --config vitest.turn.config.ts",
+    "test:changed": "vitest run --config vitest.turn.config.ts --changed origin/main",
     "test:live": "FAC_LIVE=1 vitest run --config vitest.live.config.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix && prettier --write .",
@@ -19,6 +20,7 @@
     "unused:check": "knip",
     "verify": "pnpm format:check && pnpm lint && pnpm unused:check && pnpm typecheck",
     "check": "pnpm verify && pnpm test",
+    "check:changed": "pnpm verify && pnpm test:changed",
     "prepare": "lefthook install"
   },
   "engines": {

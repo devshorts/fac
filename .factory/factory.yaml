@@ -190,10 +190,11 @@ vars:
   # Your deploy command. Runs from a detached checkout of origin/<baseBranch> after merge.
   # Fast-forward the main checkout and rebuild dist/ so the local fac binary is current.
   deploy: 'git -C "$FAC_REPO_ROOT" pull --ff-only origin main && pnpm --dir "$FAC_REPO_ROOT" install --frozen-lockfile && pnpm --dir "$FAC_REPO_ROOT" build'
-  # The builder runs this once before its final commit (see defaults/factory.yaml); CI runs the same checks.
-  check: 'pnpm check && pnpm build'
+  # The builder runs this once before its final commit (see defaults/factory.yaml); CI runs every spec.
+  check: 'pnpm check:changed && pnpm build'
   # The merge stage runs this before `check` on the branch merged with the latest main, so a lint or type error fails fast.
-  mergeCheck: 'pnpm install --frozen-lockfile --prefer-offline --silent && pnpm verify'
+  # `check` runs only changed specs; this runs them all.
+  mergeCheck: 'pnpm install --frozen-lockfile --prefer-offline --silent && pnpm verify && pnpm test'
   # Commit unsigned when 1Password stops signing, so tasks keep moving overnight.
   # Queue merges with `gh pr merge --auto`: GitHub merges once the required checks pass, so a conflict fix
   # goes from build straight to pr and merge.

@@ -1,4 +1,4 @@
-import { type FSWatcher, watch } from 'chokidar';
+import { watch } from 'chokidar';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -15,6 +15,24 @@ export interface WatchOptions {
 export const DEFAULT_WATCH: WatchOptions = { coalesceMs: 250, pollMs: 5000 };
 
 type Listener = (event: TasksChangedEvent) => void;
+
+export interface FileWatch {
+  close(): Promise<void>;
+}
+
+/** `onChange` gets the absolute path of each changed file. */
+export type WatchFiles = (dir: string, onChange: (file: string) => void) => FileWatch;
+
+/** Watches the tasks dir with chokidar, down to <id>/runs/<run>.jsonl. */
+const watchWithChokidar: WatchFiles = (dir, onChange) => {
+  const watcher = watch(dir, { ignoreInitial: true, depth: 2 });
+
+  watcher.on('all', (_event, file) => {
+    onChange(file);
+  });
+
+  return watcher;
+};
 
 /** <id>/state.yaml, <id>/inbox.jsonl and <id>/runs/<run>.jsonl, relative to the tasks dir. */
 const WATCHED_FILE = /^([^/]+)\/(?:state\.yaml|inbox\.jsonl|runs\/[^/]+\.jsonl)$/;
@@ -69,11 +87,12 @@ export class TaskChangeWatcher {
   private readonly pending = new Set<string>();
   private readonly rescanTimer: NodeJS.Timeout;
   private signatures: Map<string, string>;
-  private readonly watcher: FSWatcher | undefined;
+  private readonly watcher: FileWatch;
 
   constructor(
     private readonly tasksDir: string,
-    private readonly options: WatchOptions & { useWatcher?: boolean }
+    private readonly options: WatchOptions,
+    watchFiles: WatchFiles = watchWithChokidar
   ) {
     this.signatures = scanSignatures(tasksDir);
 
@@ -81,14 +100,16 @@ export class TaskChangeWatcher {
       this.rescan();
     }, options.pollMs);
 
-    this.watcher = options.useWatcher === false ? undefined : this.startWatcher();
+    this.watcher = watchFiles(tasksDir, file => {
+      this.mark(taskIdOf(path.relative(tasksDir, file)));
+    });
   }
 
   async close(): Promise<void> {
     clearInterval(this.rescanTimer);
     clearTimeout(this.flushTimer);
     this.listeners.clear();
-    await this.watcher?.close();
+    await this.watcher.close();
   }
 
   /** Returns the unsubscribe function. */
@@ -127,15 +148,5 @@ export class TaskChangeWatcher {
     changedTaskIds(this.signatures, next).forEach(id => {
       this.mark(id);
     });
-  }
-
-  private startWatcher(): FSWatcher {
-    const watcher = watch(this.tasksDir, { ignoreInitial: true, depth: 2 });
-
-    watcher.on('all', (_event, file) => {
-      this.mark(taskIdOf(path.relative(this.tasksDir, file)));
-    });
-
-    return watcher;
   }
 }

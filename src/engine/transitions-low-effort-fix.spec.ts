@@ -53,6 +53,18 @@ describe('low-effort fixes across transitions', () => {
     expect(again).toMatchObject({ stage: 'build', status: 'ready', lowEffortFixes: { build: 'spent' } });
   });
 
+  it('a conflict after a failure fix or an earlier conflict still uses low effort', () => {
+    const conflictAfterFailure = apply(approved(sentBack(FAIL)), CONFLICT);
+    const secondConflict = apply(approved(conflictAfterFailure), CONFLICT);
+
+    expect(conflictAfterFailure).toMatchObject({
+      stage: 'build',
+      status: 'ready',
+      lowEffortFixes: { build: 'active' },
+    });
+    expect(secondConflict).toMatchObject({ stage: 'build', status: 'ready', lowEffortFixes: { build: 'active' } });
+  });
+
   it('settles once the fixed stage is approved', () => {
     expect(approved(sentBack())).toMatchObject({ stage: 'ship', lowEffortFixes: { build: 'spent' } });
   });

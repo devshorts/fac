@@ -9,13 +9,25 @@ function withFix(task: TaskState, stage: string, fix: LowEffortFix): TaskState {
   return { ...task, lowEffortFixes: { ...task.lowEffortFixes, [stage]: fix } };
 }
 
-/** Sends the task back to `target` on low effort, unless its fixWith rules the cause out or it had its one such fix. */
+/**
+ * Sends the task back to `target` on low effort when its fixWith allows the cause. Rebase conflicts always use
+ * low effort (they come from other merges, not from this task's work); failures get at most one low-effort fix
+ * per stage per task.
+ */
 export function startLowEffortFix(
   task: TaskState,
   workflow: Workflow,
   fix: { target: string; cause: FixCause }
 ): TaskState {
   const { target, cause } = fix;
+  if (cause === 'conflict') {
+    if (fixModelOf(requireStage(workflow, target), 'conflict') === 'low-effort') {
+      return withFix(task, target, 'active');
+    }
+
+    return task.lowEffortFixes?.[target] === 'active' ? withFix(task, target, 'spent') : task;
+  }
+
   if (task.lowEffortFixes?.[target] !== undefined) {
     return withFix(task, target, 'spent');
   }

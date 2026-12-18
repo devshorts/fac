@@ -30,7 +30,8 @@
 # uses that model and effort, with the same prompt and permissions. `fixWith` on the stage that runs
 # again picks which fix runs do: `low-effort` (the default), `default` (the persona's own model), or
 # one per cause, e.g. `fixWith: { conflict: low-effort, failure: default }`. A stage gets one
-# low-effort fix per task; a later send-back to it runs on the persona's own model.
+# low-effort fix per task for failures (a later failure send-back runs on the persona's own model),
+# while rebase conflicts always run on low effort when fixWith allows it.
 #
 # `exclusive: true` on a run stage lets one task at a time run it. The others wait for their
 # turn and keep their maxParallel slot.

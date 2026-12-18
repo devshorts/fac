@@ -74,8 +74,10 @@ export type StageResult =
  *   `rebase conflict persisted after <n> attempts; conflicting files: <files joined by ", ">`, else stage=onFail,
  *   status ready, pendingFeedback = failureContext, and conflictFix = { stage, skips: the persona stages without a
  *   human gate after onFail and before this one }, absent when skips is empty.
- * fail or conflict that goes back to onFail -> lowEffortFixes[onFail] = active when it had no entry and its fixWith
- *   selects low-effort for the cause, spent when it had one.
+ * conflict that goes back to onFail -> lowEffortFixes[onFail] = active whenever its fixWith selects low-effort for
+ *   conflict (even after an earlier fix).
+ * fail that goes back to onFail -> lowEffortFixes[onFail] = active when it had no entry and its fixWith selects
+ *   low-effort for failure, spent when it had one.
  * conflict without onFail -> blocked (note=reason).
  * conflict (every branch) -> openConflict = { stage, since: now } when it has none and this stage or a later one has
  *   waitForConflicts; pass or skipped at a stage with waitForConflicts removes it.

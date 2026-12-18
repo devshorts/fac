@@ -57,14 +57,41 @@ describe('fixModelOf', () => {
 
 describe('low-effort fixes of a task', () => {
   const FIX = { target: 'build', cause: 'failure' } as const;
+  const CONFLICT_FIX = { target: 'build', cause: 'conflict' } as const;
 
-  it('gives a stage one low-effort fix, then none', () => {
+  it('gives a stage one low-effort fix for failures, then none', () => {
     const first = startLowEffortFix(EngineFixtures.task(), workflowWith(), FIX);
     const second = startLowEffortFix(first, workflowWith(), FIX);
 
     expect(first.lowEffortFixes).toEqual({ build: 'active' });
     expect(second.lowEffortFixes).toEqual({ build: 'spent' });
     expect([first, second].map(task => fixesOnLowEffort(task, 'build'))).toEqual([true, false]);
+  });
+
+  it('always uses low effort for rebase conflicts, even after an earlier failure or conflict fix', () => {
+    const afterFailure = settleLowEffortFix(
+      startLowEffortFix(EngineFixtures.task({ stage: 'build' }), workflowWith(), FIX)
+    );
+    const firstConflict = startLowEffortFix(afterFailure, workflowWith(), CONFLICT_FIX);
+    const afterFirstConflict = settleLowEffortFix(firstConflict);
+    const secondConflict = startLowEffortFix(afterFirstConflict, workflowWith(), CONFLICT_FIX);
+
+    expect(afterFailure.lowEffortFixes).toEqual({ build: 'spent' });
+    expect(firstConflict.lowEffortFixes).toEqual({ build: 'active' });
+    expect(secondConflict.lowEffortFixes).toEqual({ build: 'active' });
+    expect(fixesOnLowEffort(firstConflict, 'build')).toBe(true);
+    expect(fixesOnLowEffort(secondConflict, 'build')).toBe(true);
+  });
+
+  it('respects fixWith when conflict uses the default model', () => {
+    const task = EngineFixtures.task({ lowEffortFixes: { build: 'active' } });
+
+    expect(startLowEffortFix(task, workflowWith({ conflict: 'default' }), CONFLICT_FIX).lowEffortFixes).toEqual({
+      build: 'spent',
+    });
+
+    const fresh = EngineFixtures.task();
+    expect(startLowEffortFix(fresh, workflowWith({ conflict: 'default' }), CONFLICT_FIX)).toBe(fresh);
   });
 
   it('leaves the task alone when the stage fixes on its default model', () => {

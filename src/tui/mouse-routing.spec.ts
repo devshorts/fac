@@ -78,6 +78,7 @@ function viewFrame(viewState: ViewState, tabs: TaskViewTabs = DEFAULT_TABS): Vie
     events: [],
     runChats: [],
     runLogLinks: [],
+    boardLinks: [],
     taskDir: '/t',
   });
 

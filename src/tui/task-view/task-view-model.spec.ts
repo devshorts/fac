@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { InboxEvent } from '../../tasks/task-state.js';
+import type { BoardLink } from '../../views/gate-boards.js';
 import type { PullRequestRef } from '../../views/pull-request-ref.js';
 
 import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
@@ -52,6 +53,7 @@ describe('buildArtifactsSummary', () => {
     files: [],
     chat: [],
     runLogLinks: [],
+    boardLinks: [],
   };
 
   it('finds the PR in run logs with its state and puts it first among the links', () => {
@@ -178,6 +180,7 @@ describe('buildTaskViewModel', () => {
       runChats: RUN_CHATS,
       runLogLinks: [],
       taskDir: '/repo/.factory/tasks/T-001',
+      boardLinks: [],
       ...overrides,
     };
   }
@@ -307,6 +310,45 @@ describe('buildTaskViewModel', () => {
     expect(buildTaskViewModel(sources({ view, runChats: [] })).artifacts.links).toEqual([
       { label: 'design canvas', url: 'https://claude.ai/artifact/abc' },
     ]);
+  });
+
+  it('lists each local board of the gate after the other links', () => {
+    const boardLinks: BoardLink[] = [
+      { kind: 'board', name: 'direction-dense', url: 'http://localhost:4100/tasks/T-001/boards/direction-dense' },
+      { kind: 'board', name: 'states', url: 'http://localhost:4100/tasks/T-001/boards/states' },
+    ];
+
+    const { links } = buildTaskViewModel(sources({ boardLinks })).artifacts;
+
+    expect(links.slice(-2)).toEqual([
+      { label: 'Board direction-dense', url: boardLinks[0]?.url },
+      { label: 'Board states', url: boardLinks[1]?.url },
+    ]);
+  });
+
+  it('lists a published canvas once', () => {
+    const url = 'https://claude.ai/artifact/abc';
+    const view = taskView('T-001', { status: 'awaiting_gate', stage: 'design', artifactUrl: url });
+
+    const { links } = buildTaskViewModel(sources({ view, boardLinks: [{ kind: 'canvas', url }] })).artifacts;
+
+    expect(links.filter(link => link.url === url)).toHaveLength(1);
+  });
+
+  it('lists the canvas of the gate when no canvas was recorded', () => {
+    const url = 'https://claude.ai/artifact/new';
+
+    const { links } = buildTaskViewModel(
+      sources({ files: [], runChats: [], boardLinks: [{ kind: 'canvas', url }] })
+    ).artifacts;
+
+    expect(links).toEqual([{ label: 'Design canvas', url }]);
+  });
+
+  it('lists no board without gate links', () => {
+    const { links } = buildTaskViewModel(sources()).artifacts;
+
+    expect(links.filter(link => link.label.startsWith('Board '))).toEqual([]);
   });
 
   it('lists the ticket the task was made from', () => {

@@ -68,6 +68,7 @@ function viewData(events: InboxEvent[] = []): TaskViewData {
     events,
     runChats: [],
     runLogLinks: [PR_URL],
+    boardLinks: [],
     taskDir: '/repo/.factory/tasks/T-001',
   });
 

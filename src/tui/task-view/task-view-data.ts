@@ -1,4 +1,5 @@
 import type { FactoryAppApi, TaskView } from '../../engine/engine-contracts.js';
+import type { BoardLink } from '../../views/gate-boards.js';
 import type { RunChatCache } from '../../views/run-chat-cache.js';
 import type { RunLogLinkScanner } from '../../views/run-log-link-scanner.js';
 import type { TaskFileLines } from '../../views/task-artifacts.js';
@@ -19,10 +20,12 @@ export interface TaskViewDataRequest {
   readonly view: TaskView;
   /** Task file names in Context order. */
   readonly files: readonly string[];
+  /** The canvas or boards of the gate; [] unless the task waits at a valid gate. */
+  readonly boardLinks: readonly BoardLink[];
 }
 
 /** Reads the task files, inbox and run logs the task view shows, then builds its model. */
-export function readTaskViewData({ app, chats, links, view, files }: TaskViewDataRequest): TaskViewData {
+export function readTaskViewData({ app, chats, links, view, files, boardLinks }: TaskViewDataRequest): TaskViewData {
   const taskId = view.task.id;
   const taskDir = app.paths.taskDir(taskId);
   const fileTexts = files.map(name => ({ name, lines: readTaskFileLines(taskDir, name) }));
@@ -34,6 +37,7 @@ export function readTaskViewData({ app, chats, links, view, files }: TaskViewDat
     ...readConversation(app, { view, chats }),
     runLogLinks: links.read(taskId, view.task.runs),
     taskDir,
+    boardLinks,
   });
 
   return { model, files: fileTexts };

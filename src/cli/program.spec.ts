@@ -150,6 +150,12 @@ describe('fac help', () => {
     );
   });
 
+  it('lists publish-boards under Internal', () => {
+    const rootHelp = helpOf(program);
+
+    expect(rootHelp.slice(rootHelp.indexOf('Internal:'))).toMatch(/^\s+publish-boards <id>/m);
+  });
+
   it('prints the overview for help with no command', async () => {
     let text = '';
     const helpProgram = buildProgram(unusedContext).configureOutput({ writeOut: chunk => (text += chunk) });

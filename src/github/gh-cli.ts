@@ -1,8 +1,7 @@
-import type { Readable } from 'node:stream';
-
 import type { ProcessLauncher } from '../process/process-launcher.js';
 
 import { systemTimerScheduler, type TimerScheduler } from '../env/timer-scheduler.js';
+import { collectOutput } from '../process/collected-output.js';
 
 export interface GhCliDeps {
   launcher: ProcessLauncher;
@@ -40,25 +39,9 @@ export class GhCli {
     const timeout = timeoutMs === undefined ? undefined : this.timers.schedule(timeoutMs, () => void child.kill());
 
     try {
-      const [stdout, stderr, exitCode] = await Promise.all([
-        readAll(child.stdout),
-        readAll(child.stderr),
-        child.exited,
-      ]);
-
-      return { exitCode, stdout, stderr };
+      return await collectOutput(child);
     } finally {
       timeout?.cancel();
     }
   }
-}
-
-async function readAll(stream: Readable): Promise<string> {
-  let text = '';
-
-  for await (const chunk of stream) {
-    text += String(chunk);
-  }
-
-  return text;
 }

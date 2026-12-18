@@ -117,11 +117,16 @@ export function artifactCommand(context: CliContext): CommandSpec {
         throw new FactoryError('Give the canvas URL with --url <url>.');
       }
       const app = await context.openApp();
-      const stage = app.recordArtifact(taskId, url);
-      const marked = stage === undefined ? '' : ` Marked the boards of gate "${stage}" published.`;
-      context.io.out(`Recorded ${url} for ${taskId}.${marked}`);
+      context.io.out(recordedArtifactText(taskId, url, app.recordArtifact(taskId, url)));
     },
   };
+}
+
+/** What fac prints after it records a canvas link; stage is the gate it marked published, if any. */
+export function recordedArtifactText(taskId: string, url: string, stage: string | undefined): string {
+  const marked = stage === undefined ? '' : ` Marked the boards of gate "${stage}" published.`;
+
+  return `Recorded ${url} for ${taskId}.${marked}`;
 }
 
 function answersText(context: CliContext, invocation: Invocation): string {

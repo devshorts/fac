@@ -16,8 +16,8 @@ export class BuiltCli {
 
   private constructor(private readonly outDir: string) {}
 
-  static build(): BuiltCli {
-    const packageRoot = path.dirname(packageDefaultsDir());
+  /** packageRoot holds tsconfig.build.json and node_modules; defaults to this package. */
+  static build(packageRoot = path.dirname(packageDefaultsDir())): BuiltCli {
     const cacheDir = path.join(packageRoot, 'node_modules', '.cache');
     fs.mkdirSync(cacheDir, { recursive: true });
     const outDir = fs.mkdtempSync(path.join(cacheDir, 'fac-built-cli-'));

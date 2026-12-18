@@ -91,6 +91,7 @@ import {
   TERMINAL_STATUSES,
 } from '../tasks/task-state.js';
 import { deriveTaskTitle, requireTaskTitle } from '../tasks/task-title.js';
+import { BoardPublisher, type BoardPublishOutcome } from './board-publisher.js';
 import { brainstormCommandLine, endBrainstormCommandLine } from './brainstorm-command-line.js';
 import { briefChatView } from './brief-chat-view.js';
 import { BriefUpdater } from './brief-updater.js';
@@ -541,6 +542,23 @@ export class FactoryApp implements FactoryAppApi {
     }
 
     return pruned;
+  }
+
+  async publishBoards(taskId: string): Promise<BoardPublishOutcome> {
+    const task = this.load(taskId);
+    if (this.readCurrentGate(task)?.artifact === undefined) {
+      return { kind: 'noBoards' };
+    }
+    const { launcher } = this.deps;
+    const uninstall = installDriverSignalHandlers({ interrupt: () => launcher.killAll() });
+    try {
+      return await new BoardPublisher({ launcher }).publish({
+        taskDir: this.paths.taskDir(taskId),
+        record: url => this.recordArtifact(taskId, url),
+      });
+    } finally {
+      uninstall();
+    }
   }
 
   queue(): QueuedTaskView[] {

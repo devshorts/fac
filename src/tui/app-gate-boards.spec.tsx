@@ -73,6 +73,16 @@ describe('the boards of a gate on the dashboard', () => {
     expect(openedNames(screen)).toEqual(['design/direction-dense.dc.html']);
   });
 
+  it("lists the boards in the task view's Links card", async () => {
+    const screen = await GateScreen.open(GateFixture.boardsGate('plan'));
+
+    await screen.h.press(KEYS.enter, 'l');
+
+    expect(screen.h.activeTab()).toBe('Overview');
+    expect(screen.h.frame()).toContain('Board direction-dense');
+    expect(screen.h.frame()).toContain('Board states');
+  });
+
   it('uses the live web server', async () => {
     const screen = await GateScreen.open(GateFixture.boardsGate('plan'), {
       appProps: { dashboardUrl: () => WEB_URL },

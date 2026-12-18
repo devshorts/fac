@@ -5,6 +5,7 @@ import type { ConfiguredWorkflow } from '../../config/schema.js';
 import type { TaskView } from '../../engine/engine-contracts.js';
 import type { InboxEvent, TicketRef } from '../../tasks/task-state.js';
 import type { ChatBlock, ChatEntry } from '../../views/chat-model.js';
+import type { BoardLink } from '../../views/gate-boards.js';
 import type { PullRequestRef } from '../../views/pull-request-ref.js';
 import type { TaskViewLayout } from '../screen-layout.js';
 
@@ -12,6 +13,7 @@ import { configForTask } from '../../engine/task-workflow.js';
 import { buildDecisionLog } from '../../tasks/decision-log.js';
 import { BOARDS_NOT_PUBLISHED } from '../../tasks/gate-questions.js';
 import { TASK_BRIEF_FILE } from '../../tasks/task-brief.js';
+import { boardLinkLabel } from '../../views/gate-boards.js';
 import { type Artifact, findTaskLinks, type TaskFileLines } from '../../views/task-artifacts.js';
 import { conversationOf, type ConversationSources } from '../../views/task-conversation.js';
 import { decisionLogLines } from '../../views/task-decisions.js';
@@ -40,7 +42,7 @@ export interface ArtifactsSummary {
   readonly designFiles: readonly Artifact[];
   /**
    * Selectable links in display order: the PR url first (when found), then the design canvas recorded by
-   * `fac artifact`, then claude.ai artifact links. c/o act on these.
+   * `fac artifact`, then claude.ai artifact links, then the gate's boards. c/o act on these.
    */
   readonly links: readonly Artifact[];
 }
@@ -60,6 +62,8 @@ export interface TaskViewSources extends ConversationSources {
   readonly runLogLinks: readonly string[];
   /** The task folder, for design file urls. */
   readonly taskDir: string;
+  /** The canvas or boards of the gate; [] unless the task waits at a valid gate. */
+  readonly boardLinks: readonly BoardLink[];
 }
 
 export interface TaskViewModel {
@@ -105,6 +109,8 @@ export function buildArtifactsSummary(request: {
   files: readonly TaskFileLines[];
   chat: readonly ChatEntry[];
   runLogLinks: readonly string[];
+  /** Listed last, each url once. */
+  boardLinks: readonly BoardLink[];
 }): ArtifactsSummary {
   const found = findTaskLinks({
     artifactUrl: request.canvasUrl,
@@ -114,8 +120,15 @@ export function buildArtifactsSummary(request: {
     runLogLinks: request.runLogLinks,
   });
 
+  const listed = new Set(found.links.map(link => link.url));
+
+  const boards = request.boardLinks
+    .filter(link => !listed.has(link.url))
+    .map(link => ({ label: boardLinkLabel(link), url: link.url }));
+
   return {
     ...found,
+    links: [...found.links, ...boards],
     branch: request.branch,
     facts: request.facts,
     designFiles: designFileArtifacts(request.taskDir, request.files),
@@ -222,6 +235,7 @@ export function buildTaskViewModel(sources: TaskViewSources): TaskViewModel {
       files: sources.files,
       chat: entries,
       runLogLinks: sources.runLogLinks,
+      boardLinks: sources.boardLinks,
     }),
     boardsNotice: sources.view.boardsUnpublished ? BOARDS_NOT_PUBLISHED : undefined,
     decisions: decisionLogLines(

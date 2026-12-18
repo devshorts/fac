@@ -20,6 +20,7 @@ import type { GateAnswers, GateQuestions } from '../tasks/gate-questions.js';
 import type { SplitProposal } from '../tasks/split-proposal.js';
 import type { TaskFamily } from '../tasks/task-family.js';
 import type { GateSource, Hold, HoldSource, InboxEvent, RunRecord, TaskState, TicketRef } from '../tasks/task-state.js';
+import type { BoardPublishOutcome } from './board-publisher.js';
 import type { StartMode } from './detached-driver-starter.js';
 import type { ResumeTarget } from './resume-target.js';
 import type { StackLinkReport } from './stack-linker.js';
@@ -513,6 +514,11 @@ export interface FactoryAppApi {
    * Returns the stage whose gate.json it updated, or undefined when it left gate.json alone.
    */
   recordArtifact(taskId: string, url: string): string | undefined;
+  /**
+   * Publishes the current gate's boards with claude and records the canvas (recordArtifact). noBoards when gate.json
+   * has no artifact. Kills claude on SIGTERM/SIGINT. Throws FactoryError "No task <id>" for an unknown task.
+   */
+  publishBoards(taskId: string): Promise<BoardPublishOutcome>;
   /** The pull request body the pr stage posts (buildPrBody over readPrBodySources). Throws FactoryError
    * "No task <id>" for an unknown task, and when the folder has neither pr-description.md nor brief.md. */
   prBody(taskId: string): string;

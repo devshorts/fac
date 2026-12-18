@@ -8,6 +8,9 @@ export const HOSTILE_BRIEF = '# Hostile\n\n<script>alert(1)</script>\n\n<img src
 export const BLOCKED_NOTE = 'build failed twice; see review.md';
 const SYNTHESIZE_MS = 60_000;
 
+/** Fields a driver sets on a task that waits at a gate. */
+export type GateTaskFields = Partial<Pick<TaskState, 'beforeGateFailed' | 'gateHeldByFac' | 'note'>>;
+
 /**
  * Four tasks over GateFixture.harness(): T-001 awaits the synthesize gate with a valid gate.json, T-002 was never
  * started, T-003's brief holds raw HTML, and T-004 is blocked with a note. Small tasks skip synthesize; all four are
@@ -20,10 +23,14 @@ export class WebFixture {
 
   private constructor(readonly h: DriverHarness) {}
 
-  /** `gate` is T-001's; defaults to GateFixture.validGate(). */
-  static async create(gate: GateQuestions = GateFixture.validGate()): Promise<WebFixture> {
+  /** `gate` is T-001's; defaults to GateFixture.validGate(). `gateTask` is saved over T-001 once it waits. */
+  static async create(
+    gate: GateQuestions = GateFixture.validGate(),
+    gateTask: GateTaskFields = {}
+  ): Promise<WebFixture> {
     const h = GateFixture.harness({ sizes: ['medium', 'large'] });
-    await GateFixture.awaitingTask(h, { 'gate.json': JSON.stringify(gate) });
+    const awaiting = await GateFixture.awaitingTask(h, { 'gate.json': JSON.stringify(gate) });
+    h.store.save({ ...awaiting, ...gateTask });
     h.newTask('Idle task');
     const hostile = h.newTask('Hostile brief');
     h.store.writeTaskFile(hostile.id, 'brief.md', HOSTILE_BRIEF);

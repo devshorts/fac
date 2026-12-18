@@ -421,16 +421,25 @@ export function App({
   const webUrl = useMemo(() => dashboardUrl(), [dashboardUrl, tick]);
   const nextFile = detail.files[fileCursor % Math.max(detail.files.length, 1)];
 
-  const viewSources = useMemo(
-    () =>
-      viewed === undefined
-        ? undefined
-        : {
-            data: readTaskViewData({ app, chats, links, view: viewed, files: detail.files }),
-            attention: readAttention(app, viewed, []),
-          },
-    [app, chats, links, viewed, detail]
+  const boardLinks = useCallback(
+    ({ taskId, gate }: GateTarget) =>
+      gateBoardLinks(gate, name => localBoardUrl({ taskId, taskDir: app.paths.taskDir(taskId), name }, webUrl)),
+    [app, webUrl]
   );
+
+  const viewSources = useMemo(() => {
+    if (viewed === undefined) {
+      return undefined;
+    }
+    const viewAttention = readAttention(app, viewed, []);
+    const target = gateTargetOf(viewed.task.id, viewAttention);
+    const gateLinks = target === undefined ? [] : boardLinks(target);
+
+    return {
+      data: readTaskViewData({ app, chats, links, view: viewed, files: detail.files, boardLinks: gateLinks }),
+      attention: viewAttention,
+    };
+  }, [app, chats, links, viewed, detail, boardLinks]);
 
   const onList = screen.kind === 'list';
 
@@ -543,9 +552,6 @@ export function App({
   if (viewed !== undefined && !gateActive && gatePanels.focus !== 'none') {
     gatePanels.leave();
   }
-
-  const boardLinks = ({ taskId, gate }: GateTarget) =>
-    gateBoardLinks(gate, name => localBoardUrl({ taskId, taskDir: app.paths.taskDir(taskId), name }, webUrl));
 
   /**
    * Undefined while the gate panel or the message input has the keys, but for the gate tab's options, where the key

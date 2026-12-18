@@ -5,7 +5,7 @@ import { onTestFinished, vi } from 'vitest';
 import type { RuntimeEnv } from '../../../src/env/runtime-env.js';
 import type { GateQuestions } from '../../../src/tasks/gate-questions.js';
 
-import { WebFixture } from '../../../src/testing/web-fixture.js';
+import { type GateTaskFields, WebFixture } from '../../../src/testing/web-fixture.js';
 import { startWebServer } from '../../../src/web/web-server.js';
 import { App } from '../app.js';
 import { createDashboardClient } from '../dashboard-client.js';
@@ -18,6 +18,8 @@ export interface DashboardPageOptions {
   env?: Pick<RuntimeEnv, 'now'>;
   /** The gate T-001 waits at; defaults to the fixture's. */
   gate?: GateQuestions;
+  /** Fields saved over T-001 once it waits at the gate. */
+  gateTask?: GateTaskFields;
 }
 
 function stubNarrowLayout(): void {
@@ -53,12 +55,12 @@ export class DashboardPage {
   ) {}
 
   /** Starts a WebFixture and server for this test, renders App, and registers cleanup with onTestFinished. */
-  static async open({ wide = true, env, gate }: DashboardPageOptions = {}): Promise<DashboardPage> {
+  static async open({ wide = true, env, gate, gateTask }: DashboardPageOptions = {}): Promise<DashboardPage> {
     if (!wide) {
       stubNarrowLayout();
     }
 
-    const fixture = await WebFixture.create(gate);
+    const fixture = await WebFixture.create(gate, gateTask);
 
     // Vitest runs these callbacks last-registered first, so the server closes before its files are deleted.
     onTestFinished(() => fixture.dispose());

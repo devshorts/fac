@@ -4,6 +4,7 @@ import type { CommandSpec } from './command-spec.js';
 import { briefUpdateResult } from './brief-chat-text.js';
 import { checkScopesCommand } from './check-scopes-command.js';
 import { gitCommand } from './git-command.js';
+import { publishBoardsCommand } from './publish-boards-command.js';
 
 export function internalCommands(context: CliContext): CommandSpec[] {
   return [
@@ -14,6 +15,7 @@ export function internalCommands(context: CliContext): CommandSpec[] {
     linkStackCommand(context),
     queuePartsCommand(context),
     checkScopesCommand(context),
+    publishBoardsCommand(context),
   ];
 }
 

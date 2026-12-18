@@ -464,16 +464,16 @@ not run when the task goes on without waiting. The shipped workflow sets it on t
   gate: if-needed
   beforeGate:
     maxMinutes: 10
-    run: |
-      ...
+    run: eval "$FAC_CLI"' publish-boards "$FAC_TASK_ID"'
 ```
 
 - **`run`** runs in the worktree with the same `FAC_*` variables as a command stage.
 - **`maxMinutes`** is how long it may take before fac stops it; the default is 10.
 - **When it fails or runs too long, the task still waits.** The gate note ends with the last line it printed.
 
-The shipped command asks a headless `claude` to put the boards on a private claude.ai canvas under your login. It needs
-`claude` logged in to claude.ai. Delete `beforeGate` from the design stage to keep the boards on your machine.
+The shipped command, `fac publish-boards`, asks a headless `claude` to put the boards on a private claude.ai canvas
+under your login and records its link. It needs `claude` logged in to claude.ai. Delete `beforeGate` from the design
+stage to keep the boards on your machine.
 
 ### Keybindings
 

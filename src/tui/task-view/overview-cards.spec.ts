@@ -40,6 +40,7 @@ function modelOf(sources: CardSources): TaskViewModel {
     events,
     runChats: [],
     runLogLinks: [],
+    boardLinks: [],
     taskDir: '/t',
   });
 }

@@ -7,6 +7,7 @@ import {
   RECOMMENDED_SUFFIX,
   withoutRecommended,
 } from '../../src/tasks/gate-questions.js';
+import { hasFacGateNote } from '../../src/tasks/task-state.js';
 import { CopyCommand } from './copy-command.js';
 import { StatusPill } from './status-pill.js';
 
@@ -110,6 +111,7 @@ function NextContent({ row }: { row: TaskRow }) {
     case 'approve':
       return (
         <>
+          {hasFacGateNote(row.view.task) && row.view.task.note !== undefined && <div>{row.view.task.note}</div>}
           <GateContent gate={row.gate} keyFile={row.keyFile} />
           <CopyCommand command={next.command} />
         </>

@@ -1,34 +1,40 @@
-import { describe, expect, it, onTestFinished } from 'vitest';
+import path from 'node:path';
+import { it as base, describe, expect, onTestFinished } from 'vitest';
 
 import { BuiltCli } from '../testing/built-cli.js';
 import { GateFixture } from '../testing/gate-fixture.js';
 import { PublishClaudeStub, SYSTEM_PATH } from '../testing/publish-claude-stub.js';
+import { ShippedConfig } from '../testing/shipped-config.js';
 import { StageScriptRepo } from '../testing/stage-script-repo.js';
+import { packageDefaultsDir } from './init.js';
 
 const CANVAS = 'https://claude.ai/artifact/abc';
 const STAGE = 'design';
 
-/** fac as the script calls it when it must not call it. */
-const NO_FAC = ['false'];
+const it = base
+  .extend('packageRoot', { scope: 'worker' }, () => path.dirname(packageDefaultsDir()))
+  .extend('cli', { scope: 'file' }, ({ packageRoot }, { onCleanup }) => {
+    const cli = BuiltCli.build(packageRoot);
 
-function taskRepo(cliArgv: readonly string[] = NO_FAC): StageScriptRepo {
-  const repo = StageScriptRepo.create({ branch: 'factory/T-001-a', files: { 'notes.md': 'note\n' }, cliArgv });
+    onCleanup(() => {
+      cli.remove();
+    });
+
+    return cli;
+  });
+
+function taskRepo(cli: BuiltCli): StageScriptRepo {
+  const repo = StageScriptRepo.create({
+    branch: 'factory/T-001-a',
+    files: { 'notes.md': 'note\n' },
+    cliArgv: cli.argv,
+  });
 
   onTestFinished(() => {
     repo.remove();
   });
 
   return repo;
-}
-
-function builtCli(): BuiltCli {
-  const cli = BuiltCli.build();
-
-  onTestFinished(() => {
-    cli.remove();
-  });
-
-  return cli;
 }
 
 function claude(options: { output: string; exitCode?: number }): PublishClaudeStub {
@@ -42,8 +48,19 @@ function claude(options: { output: string; exitCode?: number }): PublishClaudeSt
 }
 
 describe('the shipped command that publishes boards before the gate', () => {
-  it('records the canvas claude published', async () => {
-    const repo = taskRepo(builtCli().argv);
+  it('runs one fac command', () => {
+    const run = ShippedConfig.beforeGate(ShippedConfig.load(), STAGE).run.trim();
+
+    expect(run).not.toContain('\n');
+    expect(run).toContain('publish-boards');
+
+    for (const shellLogic of ['case', '()', 'sed']) {
+      expect(run).not.toContain(shellLogic);
+    }
+  });
+
+  it('records the canvas claude published', async ({ cli }) => {
+    const repo = taskRepo(cli);
     const stub = claude({ output: `Published every board.\n\nCANVAS: ${CANVAS}` });
     repo.waitAtGate(GateFixture.boardsGate(STAGE));
 
@@ -77,8 +94,8 @@ describe('the shipped command that publishes boards before the gate', () => {
       exitCode: 0,
       reason: 'claude gave no canvas link',
     },
-  ])('fails with one line when $name', async ({ output, exitCode, reason }) => {
-    const repo = taskRepo();
+  ])('fails with one line when $name', async ({ output, exitCode, reason }, { cli }) => {
+    const repo = taskRepo(cli);
     repo.waitAtGate(GateFixture.boardsGate(STAGE));
 
     const result = await repo.runBeforeGate(STAGE, claude({ output, exitCode }).path());
@@ -88,8 +105,8 @@ describe('the shipped command that publishes boards before the gate', () => {
     expect(repo.readTaskJson('artifact.json')).toBeUndefined();
   });
 
-  it('fails with one line when claude is not installed', async () => {
-    const repo = taskRepo();
+  it('fails with one line when claude is not installed', async ({ cli }) => {
+    const repo = taskRepo(cli);
     repo.waitAtGate(GateFixture.boardsGate(STAGE));
 
     const result = await repo.runBeforeGate(STAGE, SYSTEM_PATH);
@@ -98,8 +115,8 @@ describe('the shipped command that publishes boards before the gate', () => {
     expect(result.tail).toEqual(['Boards not published: claude is not installed']);
   });
 
-  it('leaves a gate without boards alone', async () => {
-    const repo = taskRepo();
+  it('leaves a gate without boards alone', async ({ cli }) => {
+    const repo = taskRepo(cli);
     const stub = claude({ output: `CANVAS: ${CANVAS}` });
     repo.waitAtGate(GateFixture.validGate(STAGE));
 

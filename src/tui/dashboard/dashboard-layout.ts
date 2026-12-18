@@ -69,15 +69,26 @@ function arrangementOf({ list, detail }: { readonly list: Box; readonly detail: 
   return list.x === detail.x ? 'column' : 'row';
 }
 
+interface DashboardLayoutOptions {
+  /** Defaults to DEFAULT_LAYOUT. */
+  readonly layout?: UiLayout;
+  /** List lines the running tasks need; defaults to 0. */
+  readonly runningLines?: number;
+  /** Terminal rows drawn between the panes and the status row; they do not count against rowsForDetail. Defaults
+   * to 0. */
+  readonly reservedRows?: number;
+}
+
 /** The panes of the layout's dashboard; only the list in a terminal too short for the detail. */
 export function dashboardLayout(
   size: TerminalSize,
-  { layout = DEFAULT_LAYOUT, runningLines = 0 }: { readonly layout?: UiLayout; readonly runningLines?: number } = {}
+  { layout = DEFAULT_LAYOUT, runningLines = 0, reservedRows = 0 }: DashboardLayoutOptions = {}
 ): DashboardLayout {
   const { columns, rows } = size;
-  const bodyRows = dashboardBodyRows(rows);
+  const paneSize = { columns, rows: Math.max(rows - reservedRows, 0) };
+  const bodyRows = dashboardBodyRows(paneSize.rows);
   const catalog = catalogFor(bodyRows, runningLines);
-  const { panes, dividers } = screenBoxes({ layout, screen: 'dashboard', size, catalog });
+  const { panes, dividers } = screenBoxes({ layout, screen: 'dashboard', size: paneSize, catalog });
   const placed = { list: boxOf(panes, 'task-list'), detail: boxOf(panes, 'task-detail') };
   const direction = arrangementOf(placed);
   const rowsForDetail = direction === 'column' ? DASHBOARD_STACK_MIN_ROWS : DASHBOARD_ROW_MIN_ROWS;

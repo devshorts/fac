@@ -140,6 +140,22 @@ describe('dashboardLayout', () => {
     }
   );
 
+  it('takes reserved rows from the detail and not from the check that it fits', () => {
+    const layout = dashboardLayout({ columns: 80, rows: 24 }, { reservedRows: 1 });
+
+    expect(layout).toMatchObject({ arrangement: 'column', rowsForDetail: 24 });
+    expect(layout.list.height).toBe(8);
+    expect(layout.detail).toMatchObject({ y: 8, height: 12 });
+  });
+
+  it('takes reserved rows from the list when only the list shows', () => {
+    const layout = dashboardLayout({ columns: 80, rows: 23 }, { reservedRows: 1 });
+
+    expect(layout.arrangement).toBe('list-only');
+    expect(layout.list.height).toBe(19);
+    expect(layout.detail.height).toBe(0);
+  });
+
   it('has no divider for a row too narrow for both panes', () => {
     const layout = dashboardLayout({ columns: 69, rows: 40 }, { layout: dashboardOf(row(LIST, DETAIL)) });
 

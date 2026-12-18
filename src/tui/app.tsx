@@ -378,13 +378,13 @@ export function App({
   const runningLines = useMemo(() => runningListLines(allRows), [allRows]);
 
   const layout = useSavedLayout({ layouts, tick, onProblem: notifyError });
-  const dashboardSize = baseFailure === undefined ? size : { ...size, rows: size.rows - 1 };
 
   const arranged = useDashboardLayout({
     layout,
     preferences,
-    size: dashboardSize,
+    size,
     runningLines,
+    reservedRows: baseFailure === undefined ? 0 : 1,
     onError: notifyError,
   });
 

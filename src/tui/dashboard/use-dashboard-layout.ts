@@ -181,16 +181,20 @@ export function useDashboardLayout({
   preferences,
   size,
   runningLines,
+  reservedRows,
   onError,
 }: {
   readonly layout: UiLayout;
   readonly preferences: UiPreferencesStore;
+  /** The whole terminal. */
   readonly size: TerminalSize;
   readonly runningLines: number;
+  /** As in dashboardLayout. */
+  readonly reservedRows: number;
   readonly onError: (message: string) => void;
 }): DashboardLayoutControl {
   const { tree, dragging, setDragging, setRatio } = useDashboardTree({ source, preferences, onError });
-  const layout = dashboardLayout(size, { layout: tree, runningLines });
+  const layout = dashboardLayout(size, { layout: tree, runningLines, reservedRows });
   const { divider } = layout;
 
   const moveFirstTo = ({ range }: DividerBox, first: number) => {
